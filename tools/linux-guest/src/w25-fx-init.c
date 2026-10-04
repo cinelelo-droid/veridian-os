@@ -102,9 +102,13 @@ static void fx_ln_long(struct w25_ln *l, long v)
     }
 }
 
-/* The child-side pipe door, same fixed-fd convention as the
- * lifecycle persona: go-byte read end on fd 7. */
+/* The child-side pipe doors, same fixed-fd convention as the
+ * lifecycle persona: go-byte read end on fd 7; the stage
+ * ledger's write end rides fd 8 -- opened pre-exec, it persists
+ * across the execve (no CLOEXEC) so the exec'd image's own
+ * stage byte can reach the parent. */
 #define W25_FD_GO 7
+#define W25_FD_ST 8
 
 /* The separation witness: parent and fork'd child share this
  * page COW until the child's write splits it. 0x1111 lands
@@ -126,11 +130,14 @@ void w25_main(void)
     };
     static struct w25_ln ln;
     int go1[2];
+    int st2[2];
     char byte = 0;
-    long c, w, e;
+    char sb[16];
+    long c, w, e, rn;
     int st = 0;
-    int exited, xst, ok;
+    int exited, xst, ok, i;
     unsigned long ov, cv;
+    unsigned long n_cwr = 0, n_exe = 0;
 
     w25_ln_reset(&ln);
     hush(&ln);
@@ -147,8 +154,16 @@ void w25_main(void)
      * binary -> parent reaps. The go1 pipe is the wire-order
      * serializer -- the child blocks on its read end (fd 7 after
      * dup2) until the parent's `frk` line is on the wire, so the
-     * `cwr` mark can never byte-interleave with it. */
+     * `cwr` mark can never byte-interleave with it. The st2 pipe
+     * is the stage ledger: each child-side stage emits one byte
+     * ('C' after `cwr`, 'E' after the exec'd image's `exe`) that
+     * the parent drains post-reap, so the aggregate's cwr/exe
+     * fields count real events instead of literals. */
     if (w25_pipe(go1) < 0) {
+        w25_mark("veridian-ldd guest: w25fx pipe fail\n");
+        park();
+    }
+    if (w25_pipe(st2) < 0) {
         w25_mark("veridian-ldd guest: w25fx pipe fail\n");
         park();
     }
@@ -158,8 +173,22 @@ void w25_main(void)
         park();
     }
     if (c == 0) {
-        w25_dup2(go1[0], W25_FD_GO);
-        w25_read(W25_FD_GO, &byte, 1);
+        /* The gate is CHECKED (corr-w25-fork-exec, F-W25FX-REV-3):
+         * a failed dup2 or a 0/-errno go-byte read can no longer
+         * slip the child past the serializer -- each failure is
+         * fail-loud instead of letting `cwr` precede `frk`. */
+        if (w25_dup2(go1[0], W25_FD_GO) != W25_FD_GO) {
+            w25_mark("veridian-ldd guest: w25fx gof d\n");
+            w25_exit_group(125);
+        }
+        if (w25_dup2(st2[1], W25_FD_ST) != W25_FD_ST) {
+            w25_mark("veridian-ldd guest: w25fx gof s\n");
+            w25_exit_group(124);
+        }
+        if (w25_read(W25_FD_GO, &byte, 1) != 1) {
+            w25_mark("veridian-ldd guest: w25fx gof r\n");
+            w25_exit_group(123);
+        }
         /* The COW split, witnessed both ways: `ov` proves the
          * child inherited the parent's page (0x1111 written
          * pre-fork), `cv` is the child's own write into its
@@ -182,6 +211,9 @@ void w25_main(void)
             w25_ln_u32(&cl, cv);
             w25_ln_flush(&cl);
         }
+        /* Stage-confirm byte to the parent's ledger -- fd 8
+         * persists across the execve below. */
+        w25_write(W25_FD_ST, "C", 1);
         w25_execve("/bin/w25fxc", fx_argv, fx_envp);
         /* execve only returns on failure -- mark it verbatim and
          * die with a status that cannot alias the proof's 90. */
@@ -196,10 +228,17 @@ void w25_main(void)
 
     /* Release the child -- its cwr + exe markers now land while
      * the parent blocks in wait4, strictly before the
-     * wait-return line. */
-    w25_write(go1[1], "g", 1);
+     * wait-return line. The release write is checked too: a
+     * short write would leave the child parked on the gate, so
+     * the mark is fail-loud even though the parent then blocks
+     * in wait4. The parent's st2 write end closes here -- the
+     * post-reap drain relies on EOF once every child fd is gone. */
+    if (w25_write(go1[1], "g", 1) != 1) {
+        w25_mark("veridian-ldd guest: w25fx gof p\n");
+    }
     w25_close(go1[0]);
     w25_close(go1[1]);
+    w25_close(st2[1]);
 
     /* The blocking wait: returns only after the exec'd image's
      * exit crossed the wire. WIFEXITED == low 7 bits zero;
@@ -233,10 +272,39 @@ void w25_main(void)
     w25_ln_u32(&ln, fx_canary);
     w25_ln_flush(&ln);
 
+    /* Drain the stage ledger: once wait4 returned the pid, every
+     * child fd is closed and the read end hits EOF -- the drain
+     * cannot hang. cwr/exe count the REAL stage-confirm bytes
+     * the child pushed ('C' post-cwr, 'E' post-exe through the
+     * exec-preserved fd 8); frk/wat/ech/cow bind each field to
+     * its own stage's recorded state. A skipped stage reads 0
+     * and a doubled one reads 2 -- no per-stage literal remains
+     * (corr-w25-fork-exec, F-W25FX-REV-1). */
+    if (w == c) {
+        while ((rn = w25_read(st2[0], sb, sizeof sb)) > 0) {
+            for (i = 0; i < rn; i++) {
+                n_cwr += (sb[i] == 'C');
+                n_exe += (sb[i] == 'E');
+            }
+        }
+        w25_close(st2[0]);
+    }
+
     ok = (w == c) && exited && xst == 90 && e == -10 &&
-         fx_canary == 0x1111;
-    w25_ln_str(&ln, "veridian-ldd guest: w25fx all frk=1 cwr=1");
-    w25_ln_str(&ln, " exe=1 wat=1 ech=1 cow=1 ok=");
+         fx_canary == 0x1111 && n_cwr == 1 && n_exe == 1;
+    w25_ln_str(&ln, "veridian-ldd guest: w25fx all frk=");
+    w25_ln_u32(&ln, (unsigned long)(c > 0));
+    w25_ln_str(&ln, " cwr=");
+    w25_ln_u32(&ln, n_cwr);
+    w25_ln_str(&ln, " exe=");
+    w25_ln_u32(&ln, n_exe);
+    w25_ln_str(&ln, " wat=");
+    w25_ln_u32(&ln, (unsigned long)(w > 0));
+    w25_ln_str(&ln, " ech=");
+    w25_ln_u32(&ln, (unsigned long)(e == -10));
+    w25_ln_str(&ln, " cow=");
+    w25_ln_u32(&ln, (unsigned long)(fx_canary == 0x1111));
+    w25_ln_str(&ln, " ok=");
     w25_ln_u32(&ln, (unsigned long)ok);
     w25_ln_flush(&ln);
 

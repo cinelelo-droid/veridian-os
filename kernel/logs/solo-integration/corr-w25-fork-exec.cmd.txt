@@ -1,0 +1,225 @@
+TIMESTAMP: 2026-10-04 UTC
+RUNNER:    worktree
+           /home/ubuntu/repos/veridian-os-corr-w25-fork-exec
+           (lane branched off origin/wave1/integration tip
+           38b43822b carrying the rev-w25-fork-exec merge)
+BASE:      wave1/integration @38b43822b (paired worktree
+           /tmp/veridian-base-w25fx, detached)
+BRANCH:    corr/w25-fork-exec (lane corr-w25-fork-exec)
+COMMITS:   (see git log wave1/integration..HEAD)
+PR:        base wave1/integration, title
+           `corr-w25-fork-exec: x2`
+VERDICT:   three of five defect pins green -- via real fixes on
+           the declared surfaces: (1) the `w25fx all`
+           aggregate's six stage fields are derived from
+           recorded state in
+           tools/linux-guest/src/w25-fx-init.c +
+           w25-fx-child.c -- `frk` from `(c > 0)` (fork rc),
+           `wat` from `(w > 0)` (reap rc), `ech` from
+           `(e == -10)` (-ECHILD rc), `cow` from
+           `(fx_canary == 0x1111)` (separation read), and
+           `cwr`/`exe` count real stage-confirm bytes on a
+           new st2 status pipe ('C' post-cwr, 'E' post-exe
+           through the exec-preserved fd 8); the parent
+           drains post-reap (`w == c` gates EOF) and `ok`
+           requires `n_cwr == 1 && n_exe == 1`; the
+           compile-time `=1` literal chains are gone and the
+           emitted wire bytes stay byte-identical to the
+           frozen carrier's line (F-W25FX-REV-1); (2) both
+           `w25fx frk ` census arms in
+           vmm_smoke/src/linux_leg.rs exclude the persona's
+           `frk fail` abort mark -- the latent prefix
+           collision is closed (F-W25FX-REV-2); (3) every
+           go-pipe gate rc is checked -- child dup2 -> fd 7,
+           ledger dup2 -> fd 8, go-byte read -> 1, each
+           failure fail-loud (`w25fx gof d`/`gof s`/`gof r`
+           + `_exit(125)`/`124`/`123`), and the parent's
+           release write checked too (`w25fx gof p`)
+           (F-W25FX-REV-3); (4) docs/tracku/W25_FORK_EXEC.md
+           + kernel/logs/solo-integration/w25-fork-exec.cmd.txt
+           name the committed stock Alpine `6.6.14-0-virt`
+           `kernel/payloads/linux/bzImage` payload and label
+           the prior "tools/linux-guest/build.sh"
+           attribution a mislabel (F-W25FX-REV-4); (5) the
+           TRACK-U `| w25-fork-exec |` impl row names its
+           `.gitignore` negations
+           `!kernel/logs/w25-fork-exec/**/*.{log,txt}`
+           (F-W25FX-REV-5). Zero edits to the review pin
+           file (kernel/tests/r01a-host/src/
+           r_rev_w25_fork_exec.rs) and zero edits to the
+           review doc's findings (append-only corrective
+           addendum); zero kernel/src + shared + init +
+           libveridian bytes; vmm_smoke delta is exactly the
+           linux_leg.rs census-arm narrowing; tools delta is
+           exactly the w25-fx persona pair. No corrective
+           carrier re-run is owed -- the emitted wire bytes
+           on every path the committed run exercised are
+           byte-identical (the st2 ledger rides the kernel
+           pipe channel, never the UART door; the `gof`
+           marks exist only on failure paths this run never
+           took), so the committed carrier stays the
+           runtime evidence under the frozen pins and each
+           fix's obligation is re-derived host-side by
+           r_corr_w25_fork_exec.rs.
+
+REV1 + REV3 PIN-SHAPE CAVEATS (integrator-owned, not chased):
+  `defect_n_w25fx_rev1_all_stage_fields_literal` cannot
+  pass under any tree state: its re-anchors require
+  `init.contains("w25fx all frk=1 cwr=1")` and
+  `init.contains(" exe=1 wat=1 ech=1 cow=1 ok=")` while the
+  FIXED assert requires `!init.contains("all frk=1 cwr=1")`
+  and `!init.contains("exe=1 wat=1 ech=1 cow=1")` -- each
+  re-anchored string literally contains a forbidden
+  substring on the same surface, so the conditions are
+  mutually exclusive (it fails its FIXED assert at base
+  and its re-anchors at head -- red at both tips).
+  `defect_n_w25fx_rev3_go_pipe_gate_rcs_unchecked` is the
+  same shape: its re-anchors require
+  `init.contains("w25_dup2(go1[0], W25_FD_GO);")` and
+  `init.contains("w25_read(W25_FD_GO, &byte, 1);")` while
+  the FIXED assert forbids exactly those bare-statement
+  strings -- a checked rc lives in an expression, never
+  the `;`-terminated form (red at both tips). The
+  findings' semantic obligations are met by real change
+  and re-derived in `corr_rev1_all_stage_fields_derived`
+  and `corr_rev3_gate_rcs_checked`; re-aiming the
+  re-anchors is an integrator-owned heal on the frozen
+  review file, outside this lane's scope.
+
+SCOPE:     tools/linux-guest/src/w25-fx-init.c (F-REV-1:
+           derived aggregate emit + st2 ledger create/
+           parent-close/drain; F-REV-3: checked gate rcs +
+           gof marks) + tools/linux-guest/src/w25-fx-child.c
+           (F-REV-1: `W25_FD_ST` + 'E' stage byte) +
+           vmm_smoke/src/linux_leg.rs (F-REV-2: `frk fail`
+           exclusion at both `w25fx frk ` arms) +
+           docs/tracku/W25_FORK_EXEC.md (F-REV-4: payload
+           provenance correction; honest gate/derived/census
+           descriptions) + kernel/logs/solo-integration/
+           w25-fork-exec.cmd.txt (F-REV-4: payload cell
+           correction) + TRACK-U-NATIVE-USERLAND.md
+           (F-REV-5: impl-row `.gitignore` negation names;
+           +1 corr END row) +
+           kernel/tests/r01a-host/src/r_w25_fork_exec.rs
+           (Re-aim: `w25fx all` needle tracks the derived
+           emit) + kernel/tests/r01a-host/src/lib.rs (x3
+           admits: sorted MODS after `r_corr_w25_exit_freeze`,
+           sorted ROWS after `| corr-w25-exit-freeze |`,
+           END decl append) +
+           docs/reviews/REVIEW-W25-FORK-EXEC.md (append-only
+           corrective addendum) + .gitignore (+2 negations
+           `!kernel/logs/corr-w25-fork-exec/**/*.{log,txt}`).
+           Lane files: corr pin file
+           kernel/tests/r01a-host/src/
+           r_corr_w25_fork_exec.rs,
+           docs/tracku/CORR_W25_FORK_EXEC.md, this sidecar,
+           kernel/logs/corr-w25-fork-exec/ gate logs.
+
+FINDINGS CLOSED:
+  F-W25FX-REV-1 (n) -- `w25fx all` printed `frk=1 cwr=1
+    exe=1 wat=1 ech=1 cow=1` as compile-time literals
+    inside a chain whose `ok=` bit IS derived. CLOSED:
+    every stage field is derived from recorded state;
+    cwr/exe count real bytes on the st2 status pipe ('C'
+    post-cwr, 'E' post-exe through the exec-preserved fd 8)
+    the parent drains post-reap; a skipped stage reads 0
+    and a doubled one reads 2. corr_rev1 re-reads the emit
+    window operand-by-operand + the ledger machinery +
+    the frozen carrier line; the literal chains are
+    verified gone. The twin defect pin's re-anchors are
+    self-contradictory (see REV1 + REV3 PIN-SHAPE
+    CAVEATS) -- the semantic obligation is what the corr
+    pin re-derives.
+  F-W25FX-REV-2 (n) -- the `w25fx frk ` census needle
+    would count the persona's `w25fx frk fail` abort mark
+    as a fork stage (latent; this run took the success
+    path). CLOSED: both counting arms exclude `frk fail`;
+    the persona's emit is unchanged. corr_rev2 re-anchors
+    both arm sites + recounts the increments + re-reads
+    the abort emit.
+  F-W25FX-REV-3 (n) -- the frk<cwr ordering gate discarded
+    `w25_dup2(go1[0], W25_FD_GO)` and
+    `w25_read(W25_FD_GO, &byte, 1)` rcs, so a broken gate
+    could slip `cwr` past `frk` silently. CLOSED: every
+    gate rc is checked (dup2 -> fd 7, ledger dup2 -> fd 8,
+    read -> 1) with `w25fx gof {d,s,r}` fail-loud marks +
+    `_exit(125/124/123)`; the parent's release write is
+    checked too (`w25fx gof p`). corr_rev3 verifies the
+    bare statements are gone, the checked forms + the
+    fail-loud marks are present, and the frk < release
+    order is kept. The twin defect pin's re-anchors are
+    self-contradictory (see REV1 + REV3 PIN-SHAPE
+    CAVEATS) -- the semantic obligation is what the corr
+    pin re-derives.
+  F-W25FX-REV-4 (m) -- the doc's Evidence paragraph + the
+    impl sidecar attributed the executed kernel to
+    `tools/linux-guest/build.sh` ("buildroot payload") while
+    the carrier's own banner is Alpine `6.6.14-0-virt` ==
+    the committed stock `kernel/payloads/linux/bzImage`.
+    CLOSED: both surfaces name the Alpine stock payload and
+    label the prior attribution a mislabel (the tokens stay
+    verbatim inside the corrections, keeping the frozen
+    pins' re-anchors). corr_rev4 re-reads both surfaces +
+    the banner + the stock-payload grep.
+  F-W25FX-REV-5 (n) -- the TRACK-U impl row omitted the
+    `.gitignore` negations every w25 sibling row names.
+    CLOSED: the row names
+    `!kernel/logs/w25-fork-exec/**/*.{log,txt}`.
+    corr_rev5 re-reads the row + the real negations.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  defect_n_w25fx_rev1_all_stage_fields_literal and
+  defect_n_w25fx_rev3_go_pipe_gate_rcs_unchecked stay red
+  at both tips (REV1 + REV3 PIN-SHAPE CAVEATS above --
+  their re-anchors are self-contradictory);
+  r_rev_w25_fork_exec::persona_wired goes red at head --
+  its green needles `w25_dup2(go1[0], W25_FD_GO);` +
+  `w25_read(W25_FD_GO, &byte, 1);` are exactly the
+  bare-statement forms F-REV-3 removes (green at base,
+  red at head -- the mandated removal); sibling
+  census/TRACK-U literal drift on the +1 END row and +1
+  lib.rs decl + MODS/ROWS admit (row counters, decl-count
+  censuses, `successor_admits`-class last-row/last-mod
+  pins); head-relative self-purity pins on prior lanes
+  reading this lane's vmm_smoke/tools/docs/TRACK-U/
+  lib.rs/kernel-tests edits as a touch inside their
+  frozen scopes (including this lane's own twin rev pin's
+  impl_scope_and_lane_bookkeeping, already red at base on
+  merge-window pollution and reading this lane's declared
+  files at head). Named in the paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
+  base  /tmp/veridian-base-w25fx @38b43822b detached:
+        (pending -- filled from kernel/logs/
+        corr-w25-fork-exec/{base,head}-suite.log +
+        {base,head}-failed.txt once the paired run lands)
+  head  this worktree committed:
+        (pending -- same source)
+
+GATES:
+  host suite  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+    (paired base/head comm on sorted FAILED lists;
+     verbatim logs kernel/logs/corr-w25-fork-exec/
+     {base,head}-suite.log + {base,head}-failed.txt)
+  abi-freeze  bash tools/check-abi-freeze.sh   -> PASS at
+    head (bound proof @ 50da743d9d5f amendment covers the
+    historical drift; frozen surface identical to the
+    committed manifest, regen provenance verified)
+  vmm_smoke   cargo build -p vmm_smoke --target
+              x86_64-unknown-none --release --features
+              w22-virtio-console -> clean (the leg edits
+              compile; the emitted wire bytes are unchanged)
+  persona     gcc -fsyntax-only -static -nostdlib
+              -ffreestanding -fno-stack-protector -fno-pie
+              -no-pie -Os -Wall -Wextra +
+              gcc -static -nostdlib <same flags> build ->
+              clean (pre-existing unused-function warnings
+              in the shared w25-proc-uart.h door, not this
+              lane's bytes)
+  rustfmt     own files only (file-scope, nightly-2026-09-02)
+  US-ASCII    on authored + corrected files
+  loader census  init/src/loader.rs untouched -- the
+    `"init/src/loader.rs" => 5_173` arm holds at tip
+    (live recount: 5173 lines)

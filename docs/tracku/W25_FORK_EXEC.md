@@ -51,7 +51,12 @@ lane-local `fx_ln_long`).
   status word + decoded WEXITSTATUS), re-waits with WNOHANG ->
   `w25fx ech` (rc, expected -10), reads its own canary ->
   `w25fx cow`, aggregates `w25fx all ... ok=`, parks in
-  `pause()` (pid 1 must not exit).
+  `pause()` (pid 1 must not exit). Post-corr
+  (corr-w25-fork-exec, F-W25FX-REV-3): every gate syscall's rc
+  is CHECKED -- both child dup2s, the go-byte read, and the
+  parent's release write carry `w25fx gof {d,s,r,p}` fail-loud
+  marks (+ `_exit(125/124/123)` on the child paths), so a
+  failed gate can no longer slip `cwr` past `frk`.
 
 Every marker goes raw on COM1 (ioperm + outb + THR-empty poll),
 whole lines in a single pass -- the w19p discipline.
@@ -77,7 +82,15 @@ whole lines in a single pass -- the w19p discipline.
    0x1111 after the child's write+exec+exit: copy-on-write gave
    the child a private page, never the parent's.
 7. `w25fx all frk=1 cwr=1 exe=1 wat=1 ech=1 cow=1 ok=1` -- the
-   persona's own stage accounting agrees.
+   persona's own stage accounting agrees. Post-corr
+   (corr-w25-fork-exec, F-W25FX-REV-1): each field is DERIVED
+   from recorded state, never a compile-time literal --
+   frk=`(c>0)`, wat=`(w>0)`, ech=`(e==-10)`,
+   cow=`(fx_canary==0x1111)`, and cwr/exe count real bytes on a
+   child->parent status pipe (the pre-exec image pushes 'C'
+   after `cwr`; the exec'd image pushes 'E' through its
+   exec-preserved fd 8 -- itself fd-persistence-across-exec
+   evidence); the parent drains post-reap (`w == c` gates EOF).
 
 ## Leg-side census (vmm_smoke, test domain)
 
@@ -86,15 +99,29 @@ THR-fed line arm and the tail-flush mirror (`w25fx frk/cwr/exe/
 wat/ech/cow`), and the teardown census prints
 `w25fx done: frk= cwr= exe= wat= ech= cow=` -- model-side
 attestation that every stage crossed the UART door, leg-verified
-rather than guest-claimed.
+rather than guest-claimed. Post-corr
+(corr-w25-fork-exec, F-W25FX-REV-2): both `w25fx frk ` arms
+exclude the persona's `frk fail` abort mark -- the census counts
+the fork STAGE, not the failure path.
 
 ## Evidence
 
 Canonical: `kernel/logs/w25-fork-exec/carrier-release.host-smp1-m768.log`
-(buildroot payload via `tools/linux-guest/build.sh`, the packed
-persona initramfs overlaid at `target/linux-guest/initramfs.cpio`;
-86,705 lines; sha256
+(the stock Alpine 6.6.14-0-virt `kernel/payloads/linux/bzImage`
+payload, the packed persona initramfs overlaid at
+`target/linux-guest/initramfs.cpio`; 86,705 lines; sha256
 `d8f2447b01a1ecca6a4866604a3e5e4e9550efee8b2bf56c2926b17c13eed910`).
+
+Provenance correction (corr-w25-fork-exec, F-W25FX-REV-4): the
+payload is the repo's committed stock Alpine 6.6.14-0-virt
+`kernel/payloads/linux/bzImage` -- the carrier's own boot banner
+reads "Linux version 6.6.14-0-virt (buildozer@build-3-19-x86_64)
+(gcc (Alpine 13.2.1...) ...) #1-Alpine SMP". The prior
+"buildroot payload via `tools/linux-guest/build.sh`" label was
+wrong: build.sh produces a pinned-Buildroot image pair under
+`target/linux-guest/` and was never invoked for this run; the
+runner's `target/linux-guest/bzImage` was staged from the
+committed payload verbatim.
 
 Verbatim chain (carrier log):
 

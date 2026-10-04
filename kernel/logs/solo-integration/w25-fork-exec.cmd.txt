@@ -88,10 +88,15 @@ CARRIER invocation (run from repo root):
     --cpu host --smp 1 --memory 768 --release --timeout 3600 \
     --run-root target/w25-run \
     --log kernel/logs/w25-fork-exec/carrier-release.host-smp1-m768.log
-  payload: target/linux-guest/{bzImage,initramfs.cpio} from
-  tools/linux-guest/build.sh; initramfs overlaid with the
-  packed persona via tools/linux-guest/pack-w25-forkexec-initramfs.sh
-  before the run.
+  payload: target/linux-guest/{bzImage,initramfs.cpio}; bzImage is
+  the stock Alpine 6.6.14-0-virt kernel/payloads/linux/bzImage
+  (the carrier banner reads "Linux version 6.6.14-0-virt ..."),
+  initramfs overlaid with the packed persona via
+  tools/linux-guest/pack-w25-forkexec-initramfs.sh before the run.
+  Correction (corr-w25-fork-exec, F-W25FX-REV-4): this cell
+  previously read "from tools/linux-guest/build.sh" -- a
+  mislabel; build.sh produces a Buildroot image pair and was
+  never invoked, the committed stock payload was staged verbatim.
   (first attempt stopped early: the loader's own denial line
   named the +1 PT_LOAD page -- "staging demand 137 exceeds
   declared span 3888..4024; denied" -- the band was re-aimed
