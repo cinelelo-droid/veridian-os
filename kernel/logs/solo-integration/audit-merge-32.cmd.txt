@@ -1,0 +1,138 @@
+LANE audit-merge-32 -- merge-fidelity audit of f1337f17b..d826473ef
+TIMESTAMP: 2026-10-04T16:30Z (UTC)
+RUNNER: Devin session devin-c0bec29a99b849219977976a985049dd
+BRANCH: rev/audit-merge-32 (worktree /home/ubuntu/repos/veridian-os-audit-merge-32)
+PR BASE: wave1/integration (audited tip d826473ef)
+WINDOW: f1337f17b..d826473ef (since AUDIT-MERGE-31 landed at
+b4b4f00fa + its heal f1337f17b; plus the feat/w25-tcp-bulk gap pair
+d12146971 + f33dcba50 that landed between audit-31's audited tip
+457603047 and its landing -- dispatch brief names that lane in scope)
+SCOPE: read-only audit -- zero production bytes; findings pinned as
+expected-red defect assertions, integrator-owned.
+VERDICT: 0c/0M/1m/1n
+
+MERGES VERIFIED (14): nine first-parent spine landings in-window
+(d564b89cd feat/w25-guest-shell, 5ed91b5c8 rev/w25-tcp-bulk,
+273848669 feat/w25-exit-freeze, ddb7d96d3 rev/w25-guest-shell,
+79976ee71 feat/w25-vcpu-inject, 6124b3296 rev/w25-exit-freeze,
+4743cfa20 rev/w25-vcpu-inject, 6841cad71 corr/w25-exit-freeze,
+d826473ef corr/w25-vcpu-inject) + four lane-side fusions
+(d12146971 inside feat/w25-tcp-bulk, e9eac0fa2 + f85ba09b6 inside
+feat/w25-exit-freeze, 3878c39d8 inside rev/w25-guest-shell) + the
+containment gap landing f33dcba50 (feat/w25-tcp-bulk). Multiset
+union check (Counter(base) - dels(P1) - dels(P2) + adds(P1) +
+adds(P2) vs Counter(result)) + per-decl-block tail diff + TRACK-U
+row byte-exact variant check + marker sweep + decl dedup + live
+recounts. Union-clean except d564b89cd (authored m-AM32-1) and
+d12146971 (sanctioned re-aim supersessions + authored n-AM32-2).
+Five containment landings carry result trees byte-identical to P2
+(f33dcba50, 273848669, ddb7d96d3, 6124b3296, 6841cad71).
+
+FINDINGS (2, integrator-owned):
+  m-AM32-1: d564b89cd (feat/w25-guest-shell landing) authored an
+    orphaned `||||||| 8c6b04b55` base-marker line + stale base-side
+    `limit: 4021` row inside the stage_span: SlotSpan literal --
+    three `limit` members, a non-compiling tree. Healed one commit
+    later by fbc4a44f1 before any other merge consumed it.
+    Pin: defect_m_am32_1_loader_marker_orphan (asserts the healed
+    state; GREEN at tip by design -- discharged in-window).
+  n-AM32-2: d12146971 (feat/w25-tcp-bulk lane fusion) rewrote the
+    frozen `| w25-rtc-wallclock |` TRACK-U row's admit provenance
+    into self-reference -- cites `r_w25_rtc_wallclock` / the
+    w25-rtc-wallclock review row as its own predecessors (a splice
+    of the tcp-bulk row's admit text). Honest text per P2:
+    insert after `r_w25_blk_write_path` + after the
+    w25-blk-write-path review row.
+    Pin: defect_n_am32_2_rtc_row_self_neighbor (asserts the FIXED
+    state; expected-red until a corr lane restores it).
+WAIVED: r_w25_exit_freeze decl fusion-anchored at lib.rs:21421
+  (positional union artifact, audit-22 class); users census frozen
+  116 vs live 134 (chronic +2 in-window); TRACK-U/decl/MODS
+  frozen-pin +10 drift (sanctioned class); abi-freeze `ee1cbf3a`
+  chronic; corr-w25-vcpu-inject scope pin red-by-construction
+  post-merge (lane-authored latent red, union carried it
+  faithfully); eight head-drift rev/corr scope pins flipped by this
+  window's own six production files (mechanism enumerated in
+  docs/audits/AUDIT-MERGE-32.md); base-only "healed"
+  rev-w20-pdptr-shadow scope pin is a measurement-direction
+  artifact of its origin/wave1/integration..HEAD diff.
+
+GATES (verbatim tails):
+
+[1] paired host-suite FAILED-name diff
+    base run (detached f1337f17b, worktree /tmp/veridian-am32-base):
+      cd /tmp && RUST_MIN_STACK=16777216 \
+        R01A_HOST_REPO_ROOT=/tmp/veridian-am32-base \
+        cargo test --manifest-path \
+        /tmp/veridian-am32-base/kernel/tests/r01a-host/Cargo.toml --lib
+      test result: FAILED. 9711 passed; 637 failed; 19 ignored; 0 measured; 0 filtered out; finished in 64.49s
+    head run (lane worktree):
+      cd /tmp && RUST_MIN_STACK=16777216 \
+        R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-audit-merge-32 \
+        cargo test --manifest-path \
+        /home/ubuntu/repos/veridian-os-audit-merge-32/kernel/tests/r01a-host/Cargo.toml --lib
+      test result: FAILED. 9798 passed; 653 failed; 19 ignored; 0 measured; 0 filtered out; finished in 40.38s
+    sorted FAILED-name diff (kernel/logs/audit-merge-32/):
+      healed: 1 =
+        r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+          (measurement-direction artifact -- its diff
+          origin/wave1/integration..HEAD spans the window in
+          reverse on the base worktree)
+      new-red: 17 =
+        r_audit_merge32::tests::defect_n_am32_2_rtc_row_self_neighbor
+          (expected-red by design, n-AM32-2)
+        r_audit_merge32::tests::lane_bookkeeping
+          (asserts this sidecar exists -- greens once committed)
+        r_corr_w25_vcpu_inject::tests::corr_scope_zero_production_bytes
+          (red-by-construction post-merge; merge carried it
+          faithfully)
+        r_rev_w24_dns_udp::tests::scope_zero_production_bytes
+        r_rev_w24_hvc0_input::tests::scope_zero_production_bytes
+        r_rev_w24_multi_conn::tests::scope_zero_production_bytes
+        r_rev_w25_blk_write_path::tests::scope_zero_production_bytes
+        r_rev_w25_exit_freeze::tests::impl_scope_and_heals
+        r_rev_w25_guest_shell::tests::impl_scope_and_heals
+        r_rev_w25_tcp_bulk::tests::impl_scope_and_lane_bookkeeping
+        r_rev_w25_vcpu_inject::tests::impl_scope_and_merge_topology
+          (head-drift class -- zero-production-delta asserts flipped
+          by the window's own six production files)
+        r_rev_w25_guest_shell::tests::defect_n_w25gs_rev1_tracku_feed_transcript
+        r_rev_w25_guest_shell::tests::defect_n_w25gs_rev2_doorbell_trigger
+        r_rev_w25_guest_shell::tests::defect_n_w25gs_rev3_s5_commit_wording
+        r_rev_w25_tcp_bulk::tests::defect_n_w25tb_rev1_pin_prologue_demand_stale
+        r_rev_w25_tcp_bulk::tests::defect_n_w25tb_rev2_ack_pacing_overclaim
+        r_rev_w25_tcp_bulk::tests::defect_n_w25tb_rev3_hak_containment_unverifiable
+          (authored-red window-rev defect pins -- integrator-owned,
+          no corr lanes yet)
+      shared chronic: 636 FAILED names at both ends
+        (abi-freeze `ee1cbf3a`, frozen users-census / TRACK-U-row /
+        decl-census lags, superseded heal-chain arm asserts,
+        pre-window rev/corr defect + scope pins -- none authored
+        this window)
+
+[2] abi-freeze gate:
+      bash tools/check-abi-freeze.sh
+      FAIL: committed manifest is stale or the surface drifted without an
+        amendment -- pre-existing chronic `lost marker: ee1cbf3a`
+        state, identical at window base and tip; classified,
+        not re-baked (integrator-owned).
+
+[3] vmm_smoke target check (lane touched zero production, sanity):
+      cargo check -p vmm_smoke --target x86_64-unknown-none
+      Finished `dev` profile -- PASS.
+
+[4] rustfmt own files:
+      rustfmt --check kernel/tests/r01a-host/src/r_audit_merge32.rs
+      PASS (no diff). lib.rs/MODS/ROWS/END blocks not reformatted
+      per lane convention (never run cargo fmt on lib.rs).
+
+[5] US-ASCII: authored bytes pure ASCII
+      docs/audits/AUDIT-MERGE-32.md: clean
+      kernel/tests/r01a-host/src/r_audit_merge32.rs: clean
+      TRACK-U appended row + .gitignore appended negation +
+      this sidecar: clean (pre-existing non-ASCII at HEAD
+      unchanged, not authored).
+
+EXPECTED-RED enumeration: defect_n_am32_2 stays red until
+integrator-corrected on a corr lane; defect_m_am32_1 green at tip
+(healed in-window by fbc4a44f1); every other own pin green at tip.
