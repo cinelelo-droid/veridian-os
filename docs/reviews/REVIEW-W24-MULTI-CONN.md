@@ -300,3 +300,37 @@ defect's reality at the merge's first parent (no matching arm ->
 linux_leg.rs + net-init.c only; rev lane zero production bytes);
 rev bookkeeping (doc, evidence dir, TRACK-U row, lib.rs x3,
 .gitignore, US-ASCII). Plus the 2 `defect_n_w24mc_*` pins above.
+
+## Corrective addendum (corr-w24-multi-conn)
+
+Both findings are addressed on `corr/w24-multi-conn`
+(branched off the `wave1/integration` tip carrying this
+review's merge, `065c44fa0`). Finding text and the marked
+fix-plan sections above are unchanged; the rows name where
+each correction landed. Both are n-class bounds on the :7
+re-listen arms, and both close by real mechanism in
+`vmm_smoke/src/linux_leg.rs` -- the declared test domain,
+explicitly in scope for the peer-model fix this review
+named. Zero `kernel/src`/`shared`/`init`/`libveridian`/
+`tools` bytes; the frozen review pin file carries zero
+bytes in the lane delta. No corrective carrier re-run is
+owed: conn #1 still derives `0x77230000` (:254095) and
+conn #2 `0x77232000` (:288302) byte-exact -- the persona's
+conn-2 sport `59826` differs conn-1's learned `59820`, so
+the new TIME_WAIT guard does not gate the exercised path,
+the stale-SYN absorb and the RST-recycled re-listen are
+unreachable from the shipped persona, and no emitted line
+changes -- the committed carrier stays the runtime
+evidence under the frozen pins, and each fix's obligation
+is re-derived host-side by `r_corr_w24_multi_conn.rs`.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W24MC-REV-1 | CLOSED | `vmm_smoke/src/linux_leg.rs`: the `flags & W23_ACK == 0 && self.tcp_st <= 1` arm now detects the recycled listen (`self.tcp_st == 0 && self.tcp_syn != 0` -- `tcp_st` reaches 0 only through the RST arm), retires it into `tcp_cls` at that re-listen (the RST arm's own window stays cls-free), and derives `W23_ISN + (tcp_cls + 1) << 12` -- the same stream the pinned `st==4` arm serves -- so a post-RST reconnect never re-serves conn #1's exact `0x77230000`. The lane doc's fix paragraph now reads "session index = incarnations retired + 1" and the named residual states the history plainly (recycle used to re-serve the base `W23_ISN`; the stream is now consistent). |
+| F-W24MC-REV-2 | CLOSED | `vmm_smoke/src/linux_leg.rs`: the `st==4` arm now splits on the learned endpoint -- `sport == self.tcp_lport && gip == self.tcp_gip` absorbs the SYN as `tdp` (the dead conn's tuple is still learned at `st==4`, so an exact repeat is the stale retransmit, and nothing is staged), while only a NEW tuple takes the re-listen body. The exercised conn-2 path is unaffected (`59826` differs `59820`; `0x77232000` :288302 verbatim). The remaining bound is named in the lane doc's residuals: the guard is tuple-keyed, so a same-tuple SYN after real TIME_WAIT expiry is still absorbed -- unreachable from the guest's monotonic ephemeral allocator. |
+
+Defect pins: `defect_n_w24mc_rev1_isn_alias_bound` and
+`defect_n_w24mc_rev2_stale_syn_timewait` assert the
+corrected states and flip green on this branch with zero
+edits to this file's findings and zero edits to
+`kernel/tests/r01a-host/src/r_rev_w24_multi_conn.rs`.
