@@ -12274,6 +12274,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w23_post_userspace", /* Re-aim (w23-post-userspace): this lane's pin mod admitted sorted */
         "r_w23_second_pass", /* Re-aim (w23-second-pass): this lane's pin mod admitted sorted */
         "r_w23_tcp_handshake", /* Re-aim (w23-tcp-handshake): this lane's pin mod admitted sorted */
+        "r_w24_http_complete", /* Re-aim (w24-http-complete): this lane's pin mod admitted sorted */
         "r_w24_http_fetch", /* Re-aim (w24-http-fetch): this lane's pin mod admitted sorted */
         "r_w24_guest_tick", /* Re-aim (w24-guest-tick): this lane's pin mod admitted sorted */
         "r_w24_virtio_rng", /* Re-aim (w24-virtio-rng): this lane's pin mod admitted sorted */
@@ -13143,6 +13144,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w23-second-pass-rev |", /* Re-aim (rev-w23-second-pass): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w23-tcp-handshake |", /* Re-aim (w23-tcp-handshake): this lane's ledger row admitted sorted */
         "| w23-tcp-handshake-rev |", /* Re-aim (rev-w23-tcp-handshake): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w24-http-complete |", /* Re-aim (w24-http-complete): this lane's ledger row admitted sorted */
         "| w24-http-fetch |", /* Re-aim (w24-http-fetch): this lane's ledger row admitted sorted */
         "| w24-http-fetch-rev |", /* Re-aim (rev-w24-http-fetch): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-guest-tick |", /* Re-aim (w24-guest-tick): this lane's ledger row admitted sorted */
@@ -20417,3 +20419,24 @@ pub mod r_rev_w21_cf9_reset;
 // successor_admits hatch. /* Re-aim (corr-w21-cf9-reset):
 // this lane's END decl */
 pub mod r_corr_w21_cf9_reset;
+
+// LANE w24-http-complete -- the e2e completion of
+// `w24-http-fetch` on the merged tip: with w24-guest-tick's
+// faithful LAPIC TSC-deadline comparator landed (merged
+// `f0dd1563e`), the never-had-jiffies bound that froze the
+// impl lane's virtio probe at st=5/dok=0 is dead. The carrier
+// re-ran verbatim; the full HTTP exchange lands: the SECOND
+// tracked connection's handshake, the 37B GET, the staged
+// HTTP/1.0 200 + Content-Length-verbatim 2-segment body, the
+// server's FIN|ACK, the confirmed close, and both ledgers
+// (hcn..hdp honest, the :7 ledger intact) plus the live tick
+// census (fires real, apolls counted). Zero production bytes
+// -- the corr F-7 fix (FIN-on-ACK consumed same-pass) is
+// verified in merged truth, not re-edited. Lane doc
+// docs/tracku/W24_HTTP_COMPLETE.md; evidence
+// kernel/logs/w24-http-complete/; sidecar
+// kernel/logs/solo-integration/w24-http-complete.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w24-http-complete):
+// this lane's END decl */
+pub mod r_w24_http_complete;
