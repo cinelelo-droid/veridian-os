@@ -1,7 +1,7 @@
 # ext-vcpu-init -- target delivery contract
 
 Assigned base: 9c098e0c1981b9cde0919d279a9e9fc1861169a7. Final paired base:
-3657873bc721bad62aab416e0fbfe2e9ab3c3711. Branch: feat/ext-vcpu-init.
+63ca659c1f131e62846c44f966cc7b4a1d93121b. Branch: feat/ext-vcpu-init.
 
 The approved row 94 SYS_VM_VCPU_INIT is additive to row 93. Its register map,
 authority, refusal codes, BSP policy, WaitSipi fence and SIPI-release phase are
@@ -39,13 +39,13 @@ runner-recorded raw hash and the mechanical transliteration receipt are in
 hashes.txt; the cited ext-smp lines are unchanged.
 An earlier integration also advanced the AP carrier telemetry and entry
 budget. Its union preserves the warm-INIT path and the new AP telemetry.
-The paired full suite at source HEAD 4707d6fff075072cd9109d5692f9fde746a90f96
-was repeated: base 9806 passed / 655 failed / 19 ignored; head 9791 passed /
-677 failed / 19 ignored. Sorted comparison gives 23 added, one healed, and
-654 shared failures. Two incoming audit snapshots add shared failures;
-all previous failure names and the added/healed sets are unchanged.
-Every name is classified in post-audit32-classification.txt below.
-Current receipts have the post-audit32- prefix;
+The paired full suite at source HEAD 680a4cf89dd0fdd07aaccbb6f0913567e0fe2b4a
+was repeated: base 9820 passed / 658 failed / 19 ignored; head 9804 passed /
+681 failed / 19 ignored. Sorted comparison gives 24 added, one healed, and
+657 shared failures. Incoming review adds five shared defects and one head
+scope predicate; two incoming audit re-aims heal shared failures.
+Every name is classified in post-listen-rev-classification.txt below.
+Current receipts have the post-listen-rev- prefix;
 the preceding suite receipts remain unchanged.
 
 At the preceding pair all eight TCP bulk pins passed. Five older process/RTC
@@ -107,15 +107,13 @@ paired base and head; both logs are retained. Kernel checks, all seven INIT
 pins and scoped formatting pass. SMP is 10 pass/1 expected-red bookkeeping
 literal; VMCS is 4 pass/1 superseded END literal.
 
-The initial gated --amend bake passed. The freeze guard now fails on both
-the paired integration base and HEAD with `lost marker: ee1cbf3a`: the base
-removed this record from the freeze document while the committed manifest
-retains it. abi-freeze-base.log and abi-freeze.log reproduce the same
-failure. A gate PASS on this composition requires an integration repair;
-the guard and immutable record have not been bypassed. The latest paired
-freeze receipts are post-audit32-freeze-base.log and
-post-audit32-freeze-head.log; both reproduce the lost marker and stale
-manifest failure. Publication remains blocked by CONTRIBUTING's freeze gate.
+The initial gated --amend bake passed. The current freeze guard exits 0 on
+both paired base and HEAD: upstream restored the immutable ee1cbf3a marker
+as an honest one-cell ledger row. No owned record repair or guard bypass.
+Latest receipts are post-listen-rev-freeze-base.log and
+post-listen-rev-freeze-head.log; both end with frozen surface identical to
+committed manifest. The base raw log retains a nonfatal older provenance
+diagnostic before final PASS. Historical failed receipts remain unchanged.
 
 The preceding integration carries W25 TCP bulk's packet producer, net persona,
 and loader stage span 3888..4022. Kernel/shared/libveridian bytes, target
@@ -296,9 +294,9 @@ No completed-carrier, final AP failure count, userspace, AMD, teardown-probe
 or TCP-listen runtime claim. Existing guest images unchanged; latest listen
 and shell personas not rebuilt/exercised. Exact command and guest/staged
 hashes are in post-listen-carrier.cmd.txt and post-listen-raw-hashes.txt.
-Freeze still blocks publication; historical marker not repaired.
+That pair withheld publication for the unrepaired historical marker.
 
-Current integration adds audit-merge-32 and its integrator heals. Incoming
+The preceding integration adds audit-merge-32 and its integrator heals. Incoming
 doc, pin, sidecar and raw evidence are byte-identical; the incoming corrected
 RTC ledger prose is retained. Runtime sources, personas, carrier runner,
 prior defect assertions and INIT/VMCS engines equal 61f5307f5. Formal counts
@@ -310,4 +308,15 @@ The audit subset is 8/2: merge_unions_verified expects 808 TRACK-U rows vs
 base 809/head 810; sanctioned_supersessions_honest expects limit: 4022 vs
 measured TCP-listen 4024. These are the only new shared names: 652 + 2 = 654.
 Added/healed sets unchanged. INIT 7/0, SMP 10/1, VMCS 4/1; all checks and
-format pass. Paired clippy/freeze retain the same errors; push withheld.
+format pass. That pair retained freeze/clippy failures; no push at that pair.
+
+Current integration adds the TCP-listen review and restores the historical
+freeze marker upstream. Incoming review doc/pins/logs/sidecar and audit11-24
+literal re-aims are preserved byte-identical. Production, personas, runner,
+engines and delivery defect assertion bodies equal f88afb3a7; no new carrier
+for this audit-only union. Review 11/6: five expected-red evidence/record
+defects shared plus the old zero-production scope rejecting row 94 on head.
+Incoming audit11 marker and audit24 loader re-aims heal two shared failures:
+654 +5 -2 =657; added 23 +1 =24; healed unchanged. No owned assertion edits.
+All formal/build/format gates re-pass; only inherited paired clippy fails.
+Freeze blocker cleared upstream; verified branch can now be published.

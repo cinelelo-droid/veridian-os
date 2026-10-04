@@ -1,8 +1,8 @@
-TIMESTAMP: 2026-10-04T16:38:27Z
+TIMESTAMP: 2026-10-04T16:55:52Z
 RUNNER: Devin session 7347d290d54c4158b289f499d785f9e0
 ASSIGNED_BASE: 9c098e0c1981b9cde0919d279a9e9fc1861169a7
-PAIRED_BASE: 3657873bc721bad62aab416e0fbfe2e9ab3c3711
-BASE: 3657873bc721bad62aab416e0fbfe2e9ab3c3711
+PAIRED_BASE: 63ca659c1f131e62846c44f966cc7b4a1d93121b
+BASE: 63ca659c1f131e62846c44f966cc7b4a1d93121b
 BRANCH: feat/ext-vcpu-init
 COMMITS: implementation 3553a7e24; integrations d9748037f/31ca278a4/c7c6f3ce2;
 initial final evidence 6cde28d53;
@@ -19,22 +19,22 @@ prior evidence c8717b9c1; prior integration union 02b2cabba;
 prior evidence 784ee3488/62399e67b; prior integration union c1ebd51a9;
 prior evidence a20fab109/f123f6155; prior integration union baad99855;
 prior evidence f8e38df2c; prior integration union 0e1a92ab4;
-prior evidence 61f5307f5; current integration union 4707d6fff;
+prior evidence 61f5307f5; prior integration union 4707d6fff;
+prior evidence f88afb3a7; current integration union 680a4cf89;
 final evidence follows in the commit carrying this sidecar.
-PUBLICATION: pending; CONTRIBUTING requires freeze PASS before push. The
-authorized extractor and integration merge remain local until the inherited
-immutable-record/manifest mismatch is repaired.
+PUBLICATION: upstream restored historical freeze marker; base/head PASS.
+Publish authorized extractor and verified unions after receipt commit.
 SCOPE: ABI row 94; target transaction; entry fence; VMX/SVM preparation; warm
 decoder route; source extraction; carrier; evidence and bookkeeping.
 GATES: kernel check PASS; kernel check with acpi,hypervisor-vmx,hypervisor-svm
 PASS; ext-smp-ipi and ext-smp-ipi,w22-virtio-console VMM checks PASS;
 r_ext_vcpu_init 7/7 PASS;
 scoped nightly-2026-09-02 rustfmt PASS; ABI
-US-ASCII PASS; freeze FAIL on both current base/HEAD: lost marker ee1cbf3a
-(integration removed the record; immutable manifest retains it).
+US-ASCII PASS; freeze base/head exit0, frozen surface identical to manifest.
+Upstream restored | ee1cbf3a |; no owned record repair or guard change.
 CLIPPY: blocked on shared/src/sched_gate.rs:21 redundant_comparisons, identical
-on paired BASE and HEAD; post-audit32-clippy-base.log and
-post-audit32-clippy-head.log retain both current failures.
+on paired BASE and HEAD; post-listen-rev-clippy-base.log and
+post-listen-rev-clippy-head.log retain both current failures.
 FORMAL: fixed witness 512; guards 24576; target delivery 10268/726876; merged
 lock 513/1373; target lock 105/170; lifecycle 613/3404; extended VMCS
 2278/19532; prior products re-pass.
@@ -45,10 +45,10 @@ CARRIER_PREVIOUS_PAIR: phase0 head=1 age=1 wait=1, BSP attempts=2890 AP exits=12
 phase1 wait=0; AP re-entry cs-base=0x99000; exit 256 observed. External
 SIGTERM after continuous serial overran the configured 300 seconds;
 runner rc=1, terminal marker/final census absent. carrier-resumed.cmd.txt.
-PAIRED: base 9806 passed/655 failed/19 ignored; head 9791 passed/677
-failed/19 ignored; 23 added, 1 healed, 654 shared. Every name is classified
-in kernel/logs/ext-vcpu-init/post-audit32-classification.txt. Two new audit
-snapshots add shared failures; all prior names/added/healed sets unchanged.
+PAIRED: base 9820 passed/658 failed/19 ignored; head 9804 passed/681
+failed/19 ignored; 24 added, 1 healed, 657 shared. Every name is classified
+in kernel/logs/ext-vcpu-init/post-listen-rev-classification.txt. Shared
+654 +5 review defects -2 incoming audit heals; added +1 new review scope.
 DELIVERABLES: row 94 and dispatch; normative contract; target transaction;
 decoder; carrier; extracted products; freeze amendment; lane doc; ledger;
 sidecar; sorted MODS/ROWS and END declaration; evidence negation.
@@ -60,7 +60,7 @@ RESIDUALS: no post-INIT AP userspace claim; no AMD runtime carrier; the
 VM-owned shared pending shadow intentionally retains external candidates.
 NEVER_TOUCHED: prior defect assertion bodies; prior lane logs; historical
 TRACK-U rows; SYS_VM_RESET implementation/contract; rows 1-93 prose.
-CURRENT_RECEIPTS: kernel/logs/ext-vcpu-init/post-audit32-*. Previous
+CURRENT_RECEIPTS: kernel/logs/ext-vcpu-init/post-listen-rev-*. Previous
 receipts unchanged. Raw hashes retained; ASCII transliteration plus trailing
 blank removal for authored receipts; no incoming raw carrier bytes modified.
 PRIOR_PINS: all 8 r_w25_tcp_bulk pins passed at the preceding pair.
@@ -182,16 +182,26 @@ No final census/terminal/AP256/teardown probe/w25tl done; no completed-carrier,
 userspace/AMD/probe/listen runtime claim. Exact 420-second bound, guest
 and staged artifact hashes in post-listen-carrier.cmd.txt and raw-hashes.
 Guest inputs unchanged; latest listen/shell persona not rebuilt/exercised.
-Historical freeze marker not repaired; publication still blocked.
-CURRENT_UNION: audit-merge-32 doc/pins/sidecar/raw logs byte-identical to
+At that pair historical freeze marker not repaired; no publication then.
+PRECEDING_UNION: audit-merge-32 doc/pins/sidecar/raw logs byte-identical to
 integration; corrected RTC ledger retained; source/engines/prior assertions
 equal 61f5307f5. All admissions/negations retained; own row/module at END.
-CURRENT_DELTA: shared +2 audit snapshot literals: 808 rows vs 809/810;
+PRECEDING_DELTA: shared +2 audit snapshot literals: 808 rows vs 809/810;
 4022 limit vs measured 4024. Added/healed sets unchanged. Audit pins 8/2;
 both unchanged defect assertions pass via incoming integrator heals.
-CURRENT_CARRIER_DECISION: no new run for audit-only union; previous bounded
+PRECEDING_CARRIER_DECISION: no new run for audit-only union; previous bounded
 post-listen restart receipt is on byte-identical runtime/persona/runner.
 Fresh products/gates pass except identical paired freeze/clippy errors.
+CURRENT_UNION: TCP-listen review doc/pins/raw logs/sidecar and upstream
+audit11-24 re-aims preserved; upstream | ee1cbf3a | heals freeze. Current
+freeze logs exit0; base raw log retains older nonfatal provenance diagnostic.
+CURRENT_DELTA: five review defect pins shared; one new head-only scope
+rejects authorized row94; two audit pins pass via upstream literal re-aims.
+CURRENT_CARRIER_DECISION: no new run; production/persona/runner/engines and
+delivery defect assertions byte-identical to f88afb3a7. Latest bounded
+post-listen restart receipt retains its exact recorded scope.
+CURRENT_GATES: all format/build/formal pass; only inherited paired clippy
+fails. Freeze PASS allows push. Row93 and delivery pin assertions unchanged.
 No scheduled AP userspace/AMD claim; no post-reboot virtio-stall signature
 requiring a W20 control observed. Prior complete carrier remains authoritative
 for its recorded composition and entry-budget bound.
