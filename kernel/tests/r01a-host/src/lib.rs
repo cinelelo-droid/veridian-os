@@ -12096,6 +12096,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w24_virtio_rng", /* Re-aim (rev-w24-virtio-rng): review pin mod admitted sorted */
         "r_rev_w25_acpi_poweroff", /* Re-aim (rev-w25-acpi-poweroff): review pin mod admitted sorted */
         "r_rev_w25_blk_write_path", /* Re-aim (rev-w25-blk-write-path): review pin mod admitted sorted */
+        "r_rev_w25_guest_shell", /* Re-aim (rev-w25-guest-shell): review pin mod admitted sorted */
         "r_rev_w25_process_lifecycle", /* Re-aim (rev-w25-process-lifecycle): review pin mod admitted sorted */
         "r_rev_w25_rtc_wallclock", /* Re-aim (rev-w25-rtc-wallclock): review pin mod admitted sorted */
 
@@ -13249,6 +13250,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
         "| w25-blk-write-path-rev |", /* Re-aim (rev-w25-blk-write-path): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-guest-shell |", /* Re-aim (w25-guest-shell): this lane's ledger row admitted sorted */
+        "| w25-guest-shell-rev |", /* Re-aim (rev-w25-guest-shell): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-process-lifecycle |", /* Re-aim (w25-process-lifecycle): this lane's ledger row admitted sorted */
         "| w25-process-lifecycle-rev |", /* Re-aim (rev-w25-process-lifecycle): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-rtc-wallclock |", /* Re-aim (w25-rtc-wallclock): this lane's ledger row admitted sorted */
@@ -21708,3 +21710,31 @@ pub mod r_audit_merge31;
 // successor_admits hatch. /* Re-aim (w25-guest-shell):
 // this lane's END decl */
 pub mod r_w25_guest_shell;
+
+// LANE rev-w25-guest-shell -- the hostile independent review
+// of w25-guest-shell (merged at d564b89cd onto
+// wave1/integration, impl merge-base 8c6b04b55, lane tip
+// 1d201921b; integrator heals fbc4a44f1 + 848337d65 carry the
+// review base to 848337d65). Verdict SOUND: 0 critical / 0
+// major / 0 minor / 3 notes -- every claim re-derives
+// verbatim from the committed carrier (the session transcript
+// is on the wire in order, the RX bytes crossed the real
+// virtqueue per the rxc/rxb/used/rxpend census arithmetic,
+// the feed keys only observed TX via the tail window + mark
+// gate, the controlling-tty discriminator absences hold, the
+// 60-byte drain is honest, txb=367 and lines=14 recount
+// exactly, and the S5 door-write + teardown census are
+// byte-verbatim). The three findings are narration/record
+// class: the TRACK-U row's feed-transcript cite (stg=1 seq=0;
+// seq=4 prints at stg=4), the doc's doorbell trigger narrowed
+// to service_tx (the arm steps after EITHER queue dispatch),
+// and the doc naming the `w25 s5 door wr` record a `commit`.
+// Three defect_* pins assert the FIXED states and stay
+// expected-red until a corr lane.
+// Doc docs/reviews/REVIEW-W25-GUEST-SHELL.md; evidence
+// kernel/logs/rev-w25-guest-shell/; sidecar
+// kernel/logs/solo-integration/rev-w25-guest-shell.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-guest-shell):
+// this lane's END decl */
+pub mod r_rev_w25_guest_shell;

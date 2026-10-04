@@ -750,6 +750,11 @@ kernel/logs/w13-virtio-rng/**/target/
 # the seven defect pins stay expected-red until corr).
 !kernel/logs/rev-w25-process-lifecycle/**/*.log
 !kernel/logs/rev-w25-process-lifecycle/**/*.txt
+# rev-w25-guest-shell lane evidence dir (the hostile review's
+# re-derived needle slices + source audit + suite-diff; the
+# three defect pins stay expected-red until corr).
+!kernel/logs/rev-w25-guest-shell/**/*.log
+!kernel/logs/rev-w25-guest-shell/**/*.txt
 # corr-w25-rtc-wallclock lane evidence dir (the paired
 # base/head gate logs + sorted FAILED lists are evidence).
 !kernel/logs/corr-w25-rtc-wallclock/**/*.log

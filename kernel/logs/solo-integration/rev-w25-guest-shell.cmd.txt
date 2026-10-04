@@ -1,0 +1,179 @@
+TIMESTAMP: 2026-10-04 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-rev-w25-guest-shell
+           (lane head branched off origin/wave1-integration tip
+           848337d65 -- the impl merge incl. integrator heals;
+           merge d564b89cd parents f1337f17b main-side +
+           1d201921b lane-side; impl merge-base 8c6b04b55;
+           lane commits 35591ed9b impl + 1d201921b record +
+           heals fbc4a44f1/848337d65)
+BASE:      848337d65 (wave1/integration tip = healed merge tip)
+BRANCH:    rev/w25-guest-shell (lane rev-w25-guest-shell)
+COMMITS:   x1 (review deliverables only)
+PR:        base wave1/integration
+VERDICT:   SOUND -- 0 critical / 0 major / 0 minor / 3 notes.
+           Every substantive claim re-derives byte-exact against
+           the committed carrier log and the merged sources; the
+           interactive session is genuinely wire-mediated (guest
+           TX bytes feed the input door; the door cannot write to
+           the wire); the RX virtqueue path is real and the S5
+           teardown is a real ACPI commit. The three findings are
+           record-class imprecisions in the lane's own prose, none
+           touching a claimed mechanism.
+
+           Re-derived claims (all VERIFIED):
+           (a) session chain, verbatim wire order:
+               `[VMM][hvc0] \rveridian-ldd login: root` :53343
+               (fused prompt+echo -- prompt bytes sat unflushed
+               in the sink tail when the RX push landed; genuine
+               tx-through-tail evidence, not fabrication) ->
+               `# id` :53885 -> `uid=0(root) gid=0(root)
+               groups=0(root),10(wheel)` :54025 -> `# uname -a`
+               :54149 -> `Linux veridian-ldd 7.1.13 #1 ...`
+               :54283 -> `# echo w25sh-shell-ok` :54436 ->
+               `w25sh-shell-ok` :54467 -> `# poweroff -f` :54565.
+           (b) RX crossed the real virtqueue: census arithmetic
+               is exact -- rxb=109 = 60 drain-staged + 49 fed
+               (109 = 60+5+3+9+20+12, `rxb=109` :56611);
+               rxc=6 = 1 drain chain + 5 session pushes;
+               used=133 = txc127 + rxc6 :56612; rxpend=0 :56610.
+               console.rs service_rx :365 pops posted chains
+               (:373), gates writable descs (:381), copy_in to
+               guest GPA (:401), complete_and_raise (:408).
+           (c) feed-vs-observe direction is observe-first:
+               tail[128] is written ONLY inside emit() from the
+               guest's own TX bytes (:8690-8697); each push is
+               mark-gated on fresh observed output (`sink.txb ==
+               feed.mark` :8882; mark=txb :8924/:8934); the door
+               appends into the tty input queue, never to the wire.
+           (d) controlling tty held: zero `can't access tty`,
+               `Password:`, or `Login incorrect` in all 56,633
+               lines; w24's own carrier carries the discriminator
+               verbatim (kernel/logs/w24-userland-*/... :87455);
+               uid=0(root) is unforgeable through the input door.
+           (e) drain honest: `w22 rx head=0 bytes=60` :42114
+               consumes all 60 staged banner bytes; the 60 bytes
+               surface only as ldisc echoes (:48205/:48302/:48658),
+               never executed; persona re-drain reads the tty on
+               hvc0 itself (`drain n=60 lines=3` :51561, hvc0 emit
+               confirmed); tries=1 :56611.
+           (f) S5 commit real: `w25 slp sts wr v=0x80` :56572 +
+               `w25 slp ctl wr v=0x0` :56573 + `w25 s5 door wr
+               v=0x34 typ=5` :56579 = (5<<2)|SLP_EN on 0xB008;
+               teardown `slp_en=1 slp_typ=5 s5_exits=8159` :56618;
+               SYS_PROCESS_EXIT :56633.
+           (g) census recounts exact: `txb=367` = sum of the 14
+               `[VMM][hvc0]` content lengths via split('\n')
+               (str::lines() strips one \r per line and yields 353
+               -- the door's \n->\r\n translation means byte-exact
+               sums must split on \n only); `lines=14` matches the
+               [VMM][hvc0] line count; early-halt census
+               rxpend=60/stg=0 :37495-7 shows the staging side.
+           (h) guest image: pack-w25-guest-shell-initramfs.sh
+               member-swaps w25-shell-init.c compiled in (newc
+               member-span walk :69-80), inittab
+               `hvc0::respawn:/sbin/getty -L hvc0 0 vt100` :51;
+               persona mknod 229,0 + O_RDWR|O_NOCTTY|O_NONBLOCK
+               open + bounded drain + dual drain-emit (mark() +
+               hvc0 write) + execl -- no dup2() call (:164 comment
+               only).
+           (i) feature gating: every w25gs site is cfg'd
+               (W25_SH consts :8610-24, tail/emit/mark/push
+               :8646-8934, census sites :14461/:16003/:16581) --
+               zero unconditional w25gs bytes.
+           (j) provenance: carrier sha256
+               13de607627a02f71928bbe0a0b6a00e481532e4b01765ea8159d1d5838b7cffa
+               == impl .cmd.txt iter1_log_sha256; alternates
+               (ok-no-hvc 32ff615b..., denied-stage134 a5cfc1fa...)
+               are the recorded alternates, not stray copies.
+
+           Fabrication refutation targets (all survive):
+             - feed-fabrication: the push bytes are echoed back on
+               the wire by the guest's ldisc (the `root` in the
+               fused :53343 line is the GUEST's echo, observed TX).
+             - observe-feed confusion: tail[] has no write site
+               outside emit(); nothing else can stage observed
+               bytes into the mark gate.
+             - census drift: every ledger literal recounts exact
+               against the byte stream (txb/rxb/rxc/used/rxpend/
+               stg/seq/fed/tries).
+
+           Findings (3, all n-class):
+             F-W25GS-REV-1 (n): TRACK-U `| w25-guest-shell |`
+               impl row cites the feed transcript as
+               "`w25sh feed stg=1 n=5` / `stg=3 seq=1..4`" --
+               committed log prints `w25sh feed stg=1 seq=0 n=5`
+               :53300 and the seq=4 send is `stg=4 seq=4 n=12`
+               :54475 (stage-3 ladder = seq=1..3).
+             F-W25GS-REV-2 (n): docs/tracku/W25_GUEST_SHELL.md
+               :66-68 narrows the doorbell trigger to service_tx;
+               the arm steps after EITHER queue dispatch (q=0
+               service_rx included) -- call sites :11910 +
+               :14383 both run the stage machine.
+             F-W25GS-REV-3 (n): same doc names the `w25 s5 door
+               wr` record a "commit" (:90-91, wrapped literal);
+               the record is the door-write observation -- the
+               commit evidence is `slp_en=1 slp_typ=5` at teardown.
+
+           Checked-and-waived (hunted, not charged):
+             - the fused `login: root` wire line is TX-direction
+               truth, not fabricated input.
+             - bound-16 budget + rxst=26 greeting-only reads:
+               persona init bounds are honored on the wire.
+             - xslp_w=2 = ctl+door writes (sts read is separate).
+             - Password arm unfired -- correct: getty -L skips
+               the login binary entirely.
+             - two `w25 done:` ledgers (:56592 blk-ish img/out/wsec
+               vs :56618 ACPI evt/xslp/slp) are distinct legs of
+               the same census, consistent.
+             - sibling F-W25RTC-REV-4/F-W25PL-REV-7 precedent
+               (alternate log lacking .cmd.txt sha): NOT charged
+               -- both alternate shas are recorded in the impl
+               sidecar.
+
+GATES:
+  * Paired suite (cd /tmp, RUST_MIN_STACK=16777216,
+    R01A_HOST_REPO_ROOT=<wt>, --lib):
+      BASE (detached worktree @848337d65):
+        test result: FAILED. 9713 passed; 642 failed; 19 ignored; 0 measured; 0 filtered out; finished in 51.91s
+      HEAD (lane tip, all deliverables committed):
+        test result: FAILED. 9725 passed; 645 failed; 19 ignored; 0 measured; 0 filtered out; finished in 49.60s
+      comm -23 (healed): none
+      comm -13 (new reds): 3, ALL classified --
+        CLASS A (expected-red by design, assert FIXED state):
+          defect_n_w25gs_rev1_tracku_feed_transcript
+          defect_n_w25gs_rev2_doorbell_trigger
+          defect_n_w25gs_rev3_s5_commit_wording
+      (rev_lane_bookkeeping green at the committed tip -- the
+      final module re-run below confirms.)
+
+  * `bash tools/check-abi-freeze.sh` -- FAIL at base AND head
+    on the one pre-existing lost marker (`ee1cbf3a` manifest
+    debris): identical drift diff at both legs -- zero new
+    surface drift authored; integrator-owned, waived per
+    rev-lane convention.
+  * `cargo check --lib` -- pin crate compiles (warnings are
+    pre-existing fleet-wide).
+  * US-ASCII on authored files -- clean (the two non-ASCII
+    bytes source-audit.log carried from verbatim console.rs
+    comments were normalized to `--`).
+
+EXPECTED-RED classes, classified not chased:
+
+    - defect_n_w25gs_rev{1..3} -- assert FIXED states; corr lane
+      owns the heal.
+    - abi-freeze `lost marker: ee1cbf3a` -- standing tip defect
+      identical at base and head (integrator-owned).
+    - stage_span literal/supersession sibling pins -- the
+      `limit: 4021` band is the merged-tip truth; sibling
+      rev/impl pins asserting 4018/4013 literals drift red,
+      recorded in the impl sidecar.
+    - GitHub CI jobs fail ~2s never-started (billing-block
+      epoch); local gates are the verification.
+
+SCOPE: docs/reviews/REVIEW-W25-GUEST-SHELL.md,
+kernel/tests/r01a-host/src/r_rev_w25_guest_shell.rs,
+kernel/logs/rev-w25-guest-shell/ (evidence-slices.log +
+source-audit.log + suite-failed-diff.txt), this sidecar, TRACK-U
+END row `| w25-guest-shell-rev |`, lib.rs x3 admits,
+.gitignore +2 negations. ZERO kernel/src/shared/init/vmm_smoke/
+tools bytes authored + ZERO impl-pin/doc edits.
