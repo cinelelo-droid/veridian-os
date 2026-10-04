@@ -177,17 +177,58 @@ EXPECTED-RED (integrator-owned, not chased) --
 
 PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
   base  /tmp/veridian-base-w25ud @22d761b78 detached:
-        PATCH-IN:BASE_TAIL   (sorted list: kernel/logs/
-        corr-w25-udp-datagram/base-failed.txt)
+        test result: FAILED. 9887 passed; 665 failed; 19 ignored; finished in 45.82s
+        (665 sorted FAILED names:
+        kernel/logs/corr-w25-udp-datagram/base-failed.txt;
+        verbatim log base-suite.log)
   head  this worktree committed:
-        PATCH-IN:HEAD_TAIL   (sorted list: kernel/logs/
-        corr-w25-udp-datagram/head-failed.txt)
+        test result: FAILED. 9871 passed; 688 failed; 19 ignored; finished in 48.85s
+        (688 sorted FAILED names:
+        kernel/logs/corr-w25-udp-datagram/head-failed.txt;
+        verbatim log head-suite.log)
   base-only (healed, base-red -> head-green):
-        defect_n_w25ud_rev1_tracku_pin_count_off_by_one (F-REV-1
-        real change -- the row names 10 tests);
-        PATCH-IN:BASE_ONLY
-  head-only (new red):
-        PATCH-IN:HEAD_ONLY
+        r_rev_w25_udp_datagram::tests::defect_n_w25ud_rev1_tracku_pin_count_off_by_one (F-REV-1
+        real change -- the row names 10 tests)
+  head-only (new red, all classified EXPECTED-RED classes):
+        r_audit_merge24::tests::defect_am24_2_loader_arm_unreaimed
+        r_audit_merge32::tests::defect_m_am32_1_loader_marker_orphan
+        r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+        r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+        r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+        r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+        r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+        r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+        r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+        r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes
+        r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+        r_rev_w15_blk_mount::tests::zero_production_bytes
+        r_rev_w15_exception_delivery::tests::zero_production_bytes_rederived
+        r_rev_w15_net_bind::tests::zero_production_bytes_rederived
+        r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+        r_rev_w16_unsafe_docs::tests::bookkeeping
+        r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+        r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+        r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+        r_rev_w21_console_open::tests::zero_unowned_production_bytes
+        r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+        r_w24_http_complete::tests::lane_scope_is_evidence_only
+        r_w25_udp_datagram::tests::stage_span_reaimed
+        r_w25_vcpu_inject::tests::scope_zero_production_bytes
+  head-only classes (all integrator-owned, never chased):
+    r_audit_merge24::defect_am24_2 + r_audit_merge32::
+    defect_m_am32_1 -- audit loader-literal pins stale under
+    the union's stage_span/arm re-aim (audited 5_173 vs live
+    5_185);
+    r_w25_udp_datagram::stage_span_reaimed -- the impl pin's
+    own recorded band 4025 goes stale under the union's 4026
+    re-aim (the established class: every earlier lane's
+    stage_span pin is base-red on the same mechanism);
+    r_rev_*/r_corr_*/r_w* scope/self-purity pins -- their
+    <merge>..HEAD windows now read this lane's declared
+    test-domain files (linux_leg.rs + net-init.c + loader.rs
+    + pin/doc/tracker edits) -- head-relative by design;
+    r_rev_w16_unsafe_docs::bookkeeping -- census/purity class
+    on the lane's tracker/pin admits.
   still-red at both tips (not in comm):
         defect_n_w25ud_rev2 + defect_n_w25ud_rev3 red-by-shape
         (caveat above);
