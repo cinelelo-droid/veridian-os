@@ -909,6 +909,15 @@ pub struct Lapic {
     msi_undec: u32,
     msi_illegal: u32,
     msi_parked: u32,
+    /// W24 (cpuhp-online): a send that resolved `Remote` latches
+    /// here for the leg to forward onto the destination vCPU's
+    /// lapic -- real silicon posts the IPI over the APIC bus; this
+    /// model has no bus, so the sender's lapic keeps one outbound
+    /// slot and the drain lands it as the sibling's `ipi`/`nmi`
+    /// latch. `(dm, vector)`: dm 4 rides the receiver's NMI leg,
+    /// Fixed/Lowest the IF-gated `ipi` latch; INIT/SIPI-level
+    /// remote sends stay census-only (parked).
+    remote_ipi: Option<(u8, u8)>,
 }
 
 /// W13 ICR census snapshot — send count, the last raw ICR value,
@@ -1043,6 +1052,7 @@ impl Lapic {
             msi_undec: 0,
             msi_illegal: 0,
             msi_parked: 0,
+            remote_ipi: None,
         }
     }
 
@@ -1195,8 +1205,7 @@ impl Lapic {
                 let id = self.local_apic_id();
                 // Bits 10 (x2APIC en) + 11 (global en) guest-writable;
                 // BSP role and MMIO base remain pinned.
-                self.apic_base = (self.apic_base & !(0b11 << 10))
-                    | (value & (0b11 << 10));
+                self.apic_base = (self.apic_base & !(0b11 << 10)) | (value & (0b11 << 10));
                 #[cfg(feature = "ext-smp-ipi")]
                 {
                     self.regs[(0x802 - LAPIC_MSR_FIRST) as usize] =
@@ -1247,6 +1256,10 @@ impl Lapic {
                 (u64::from(self.icr_hi) << 32)
                     | u64::from(self.regs[(LAPIC_ICR - LAPIC_MSR_FIRST) as usize] & !(1 << 12))
             }
+            // x2APIC ID read: the numeric id, not the register-file's
+            // interface format -- an xAPIC-shaped seed read through
+            // the MSR window would hand the guest `1<<24`.
+            LAPIC_ID => u64::from(self.local_apic_id()),
             LAPIC_MSR_FIRST..=LAPIC_MSR_LAST => *self.reg(msr) as u64,
             _ => 0,
         }
@@ -1308,11 +1321,20 @@ impl Lapic {
         }
     }
 
-    /// Local APIC id as the register file carries it — xAPIC keeps
-    /// the id in ID[31:24], x2APIC the full 32 bits; the shorthand-0
-    /// physical compare masks per interface.
+    /// Local APIC id as a NUMBER. The register file carries the
+    /// interface's own encoding — xAPIC keeps the id in ID[31:24],
+    /// x2APIC the full 32 bits — and the model's AP seeding writes
+    /// the xAPIC form. Normalizing here is what lets the guest's
+    /// `cpuid_to_apicid` search resolve a nonzero id for the second
+    /// vCPU: a raw-read leak leaves the xAPIC MMIO read shifted
+    /// twice (id reads 0, the AP adopts cpu0's slot).
     pub fn local_apic_id(&self) -> u32 {
-        self.regs[(LAPIC_ID - LAPIC_MSR_FIRST) as usize]
+        let raw = self.regs[(LAPIC_ID - LAPIC_MSR_FIRST) as usize];
+        if self.x2apic_enabled() {
+            raw
+        } else {
+            raw >> 24
+        }
     }
 
     /// x2APIC mode — the guest's own `IA32_APIC_BASE` bit-10 write
@@ -1380,7 +1402,7 @@ impl Lapic {
             let hit = if self.x2apic_enabled() {
                 dest == id
             } else {
-                dest == (id >> 24) & 0xff
+                dest == id & 0xff
             };
             return if hit { IcrDest::Bsp } else { IcrDest::Remote };
         }
@@ -1472,6 +1494,22 @@ impl Lapic {
         // mode carries a vector — the malformed *count* does not
         // gate the latch (spec-edge for trigger-level), but
         // vector<16 and reserved DM are unlatchable shapes.
+        if let IcrDest::Remote = dest {
+            // W24 (cpuhp-online): the sibling-CPU send — the leg
+            // drains `remote_ipi` onto the destination vCPU's lapic.
+            // Without it an AP's `smp_call_function_single(cpu0)`
+            // (the tsc-sync `start_sync` kick) dies on the floor and
+            // `start_count` never reaches 2.
+            match dm {
+                0 | 1 => {
+                    if vector >= 16 {
+                        self.remote_ipi = Some((dm as u8, vector));
+                    }
+                }
+                4 => self.remote_ipi = Some((dm as u8, vector)),
+                _ => {}
+            }
+        }
         if let IcrDest::Bsp = dest {
             match dm {
                 0 | 1 => {
@@ -1722,6 +1760,37 @@ impl Lapic {
     /// ICR census: (sends observed, last raw ICR value).
     pub fn icr_state(&self) -> (u32, u64) {
         (self.icr_seen, self.last_icr)
+    }
+
+    /// W24: drain the sender's outbound remote-IPI slot -- the
+    /// leg forwards each `(dm, vector)` to the destination vCPU's
+    /// lapic via `latch_remote_ipi`. Same consume discipline as
+    /// the other latches: gated on the unit's enable so a send
+    /// observed while disabled stays latent, never lost.
+    pub fn take_remote_ipi(&mut self) -> Option<(u8, u8)> {
+        if self.icr_enabled() {
+            self.remote_ipi.take()
+        } else {
+            None
+        }
+    }
+
+    /// W24: the receiving side of the remote-IPI mailbox -- a
+    /// cross-CPU send lands on this lapic exactly like a
+    /// self-targeted send of the same mode: Fixed/LowestPriority
+    /// (dm 0|1) rides the IF-gated `ipi` latch, NMI (dm 4) the
+    /// unmaskable leg, both flagged non-MSI producers.
+    pub fn latch_remote_ipi(&mut self, dm: u8, vector: u8) {
+        match dm {
+            4 => {
+                self.nmi_pending = true;
+                self.nmi_from_msi = false;
+            }
+            _ => {
+                self.ipi = Some(vector);
+                self.ipi_from_msi = false;
+            }
+        }
     }
 
     /// W24: a TSC deadline is armed -- the park loop reads this

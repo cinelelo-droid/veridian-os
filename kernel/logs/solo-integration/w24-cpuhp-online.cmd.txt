@@ -1,0 +1,148 @@
+LANE w24-cpuhp-online
+TIMESTAMP 2026-10-04T02:20Z (evidence finalized; suite tail below)
+RUNNER Devin / Linux VMX-KVM carrier / host CPU 0, guest CPUs 0/1
+BASE origin/wave1/integration @ 99edf8e529700a7b26424ef09d462819669bcdfa
+BRANCH feat/w24-cpuhp-online
+COMMITS (implementation/proof commit on this branch; bookkeeping union)
+SCOPE vmm_smoke model layer only: the leg's per-vCPU slice
+      interleave + wake-commit storm gate, the AP lapic's remote-IPI
+      mailbox, and the LAPIC-id format normalization; carrier
+      evidence + doc + pins + END row + sidecar.
+VERDICT PASS -- the 2nd-vCPU cpuhp online handshake completes e2e.
+      Committed carrier ledger: `w24 sync v=1` (KICKED probe
+      resolves) -> `v=3 n=26` (ALIVE) -> `v=4 n=27` (SHOULD_ONLINE,
+      the BSP-side write lands) -> `w24 xipi dm=0 vec=0x0xfb` x3
+      (the AP's call-function IPIs bridged onto the BSP) ->
+      `w24 sync v=5 n=214` (CPU_ONLINE) -> `ext-smp AP bound:
+      AP-HLT-frontier` (the AP enters cpu_idle's HLT). Census
+      honest per-vCPU: bsp-attempts=2926 ap-attempts=236
+      ap-exits=236 ap-failures=0 rip-changes=186.
+      THREE CLOSED LAYERS, all vmm_smoke:
+      (1) the shared-door deadlock -- every >=32 inject commit
+      broadcasts to all populated vCPUs (kernel contract), the
+      IF=0 AP reparked each staged ext-int, and the door latched
+      behind a vector it could not consume while the BSP's wake
+      deliveries died; smp.step() now interleaves the AP slice
+      into the BSP halt park-poll (park_steps=188 park_commits=4).
+      (2) the LAPIC-id format -- local_apic_id() returned the
+      xAPIC interface format (1<<24) so cpuid_to_apicid resolved
+      the AP to cpu0's __per_cpu_offset and ALIVE landed in CPU0's
+      ap_sync_state; the accessor now normalizes (raw >> 24 under
+      xAPIC) and LAPIC_ID MSR reads + physical-dest decode consume
+      the numeric id -- v=3 -> v=4 on the next run.
+      (3) broadcast-inject starvation -- the leg's BSP due commits
+      (~1 per 3 exits, all broadcast) flooded the AP's staged
+      queue with spurious lapic_timer_shutdown ISRs (~600 exits
+      each; event_handler NULL inside cpu_init, rip frozen at
+      0xffffffff812d2cc1) -- while smp.ap_broadcast_noisy()
+      (populated, sync_last<5) the recurring BSP-bound sources
+      park latched, NMI + the ipi latch still flow. Then the AP's
+      check_tsc_sync_target -> smp_call_function_single(cpu0,
+      start_sync) needed an AP->BSP call-function IPI the model
+      dropped (IcrDest::Remote was census-only) -- Lapic gains one
+      outbound remote_ipi slot smp.step() drains onto bsp_lapic.
+      NEXT HONEST BOUND NAMED: AP-HLT-frontier -- no vCPU-scoped
+      inject exists (SYS_VM_INJECT_INTERRUPT is vm+vector only,
+      every >=32 commit broadcasts), so a BSP->AP IPI cannot be
+      delivered to the AP alone; named, not fabricated.
+NEVER_TOUCHED kernel/src; shared; libveridian; init; tools; F-SMP-1
+      contract; the door broadcast contract ([DECISAO]-grade); LAPIC
+      MMIO design; census counters; prior lane logs/pins; ABI frozen
+      record. Zero bytes outside vmm_smoke + lane evidence.
+
+REPRODUCTION (fixed tree -> canonical log)
+  VMM_SMOKE_FEATURES=ext-smp-ipi bash tools/run-w3-linux-guest-r2.sh
+    --linux-guest-carrier --cpu host --smp 1 --memory 768 --release
+    --timeout 900 --run-root /tmp/w24run8
+    --log <repo>/kernel/logs/w24-cpuhp-online/carrier-release.host-smp1-m768.log
+  Host SMP 1; guest ACPI/CPUID expose two CPUs. Payload: buildroot
+  2026.08 + Linux 7.1.13 at target/linux-guest/{bzImage,initramfs.cpio}.
+  Iteration 1/1 terminal_marker=observed, runner rc=0.
+  canonical sha256 a9bc28bd607376cf0671a9173a0b9c2bb5711da9fa7887e92a97ec2ccf8a1250
+  canonical lines 29659
+
+FORMAL REPRODUCTION (neutral cwd /tmp)
+  RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo> cargo test
+    --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+    r_w24_cpuhp_online -- --nocapture
+  7 pins: park-poll interleave + step plumbing; LAPIC-id
+  normalization (accessor + MSR read + dest decode); the storm
+  gate (ap_broadcast_noisy + parked recurring sources + ungated
+  ipi latch); the remote-IPI mailbox (slot + take/latch + w24 xipi
+  drain); committed-log verbatim transitions v=1/3/4/5 + xipi +
+  src=ipi delivery + AP-HLT-frontier + per-vCPU census +
+  park_commits=4 + entry-budget bound absence; docs; bookkeeping.
+  7/7 green.
+
+GATES EXECUTED
+  cargo check -p vmm_smoke --target x86_64-unknown-none
+    PASS rc=0: kernel/logs/w24-cpuhp-online/vmm-check.log
+  cargo check -p vmm_smoke --target x86_64-unknown-none --features ext-smp-ipi
+    PASS rc=0: kernel/logs/w24-cpuhp-online/feature-check.log
+  bash tools/check-abi-freeze.sh
+    PASS rc=0: kernel/logs/w24-cpuhp-online/abi-freeze.log
+    (regen provenance verified; 73 transitions amendment-covered)
+  rustfmt +nightly-2026-09-02 --edition 2021 --check <touched>
+    smp_entry.rs PASS (own hunks clean); r_w24_cpuhp_online.rs PASS.
+    consumer.rs: pre-existing drift at :272/:638/:696/:725/:1093/:1284
+    outside lane hunks -- recorded, not chased. linux_leg.rs: the
+    formatter declines the pre-existing let-chain (:5072, edition-2024
+    construct, pre-dates the lane) -- same record as prior lanes.
+    rustfmt-own.log
+  own-pins subset:
+    test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured;
+    9875 filtered out (post-sidecar; lane_bookkeeping included).
+  Full host suite, neutral cwd /tmp (HEAD, production bytes in
+    working tree):
+    RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<tree> cargo test
+      --manifest-path <tree>/kernel/tests/r01a-host/Cargo.toml --lib
+      -- --test-threads=1
+    test result: FAILED. 9287 passed; 576 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 220.94s
+    -- the pre-existing expected-red drift family (prior-lane
+    committed-byte asserts + the foreign-lane scope guards listed
+    under EXPECTED-RED); this lane's 7 pins are green.
+
+EXPECTED-RED / DRIFT (classified, not chased)
+  successor-admit drift: this lane's END row + END decl advance the
+  last-admit frontier; any prior pin asserting its own row/decl was
+  final goes expected-red -- integrator-owned class, unchanged by
+  this lane (successor_admits() covers the END asserts).
+  census drift: this lane's committed census (bound=AP-HLT-frontier,
+  ap-exits=236, long=1) advances w24-ap-bringup-bound's
+  (bound=entry-budget, ap-exits=36) and ext-smp-ipi's
+  (bound=unhandled-AP-EPT, ap-exits=11) -- each lane's pins keep
+  asserting ITS OWN committed log, which is unchanged.
+  foreign-lane scope guards (zero_production_bytes /
+  zero_unowned_production_bytes family) red by design on any
+  production-touching branch -- first-parent re-derived at merge;
+  classified here, not chased.
+  r_w24_cpuhp_online itself: all pins assert FIXED state on this
+  lane's committed evidence; zero expected-red inside this pin file.
+
+DELIVERABLES
+  kernel/logs/w24-cpuhp-online/carrier-release.host-smp1-m768.log
+    canonical carrier (fixed tree), 29659 lines
+  kernel/logs/w24-cpuhp-online/{vmm-check,feature-check,
+    abi-freeze,rustfmt-own}.log gate evidence
+  kernel/logs/w24-cpuhp-online/carrier-release.host-smp1-m768.cmd.txt
+    runner-written command record
+  kernel/tests/r01a-host/src/r_w24_cpuhp_online.rs (7 pins)
+  docs/tracku/W24_CPUHP_ONLINE.md
+  TRACK-U-NATIVE-USERLAND.md: one END row
+  kernel/tests/r01a-host/src/lib.rs: sorted MODS/ROWS + END decl
+  .gitignore: one evidence-log negation
+  vmm_smoke/src/boot/consumer.rs: LAPIC-id normalization +
+    remote_ipi mailbox + latch_remote_ipi
+  vmm_smoke/src/linux_leg.rs: park-poll interleave + storm gate +
+    bsp_lapic step plumbing
+  vmm_smoke/src/linux_leg/smp_entry.rs: remote-IPI drain +
+    ap_broadcast_noisy + sync/stack probes + 32768 budget
+
+EVIDENCE POLICY
+  Canonical logs are verbatim command output. US-ASCII: the lane
+  doc, sidecar, pin file and all gate logs are ASCII-only; the
+  carrier log is the carrier's own serial byte stream (the
+  committed format prior lanes carry). The claim is scoped to the
+  model layer: the door broadcast contract and the F-SMP-1 INIT
+  semantics are kernel-owned and were not re-litigated here.

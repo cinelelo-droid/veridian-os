@@ -566,3 +566,10 @@ kernel/logs/w13-virtio-rng/**/target/
 # needle slices, source audit, and paired suite-diff).
 !kernel/logs/rev-w21-cf9-reset/**/*.log
 !kernel/logs/w24-ap-bringup-bound/**/*.log
+
+# w24-cpuhp-online lane evidence dir (the committed carrier log
+# records the cpuhp handshake completion -- the verbatim
+# ap_sync_state transitions ALIVE->SHOULD_ONLINE->ONLINE, the
+# AP exits past the cpuhp_ap_sync_alive spin, and the
+# park-interleave ledger).
+!kernel/logs/w24-cpuhp-online/**/*.log

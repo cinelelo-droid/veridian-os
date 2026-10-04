@@ -2,6 +2,25 @@ use super::*;
 use crate::boot::smp::{self, Action, Phase, Startup};
 use libveridian::syscalls::vcpu_create;
 
+// W24 (cpuhp-online) address anchors -- resolved by `nm` on the
+// lane's own buildroot vmlinux (target/linux-guest/buildroot-2026.08
+// /output/build/linux-7.1.13/vmlinux), the same per-payload
+// convention `w16_task_census`'s INIT_TASK follows:
+//   __per_cpu_offset  -- the [NR_CPUS] u64 array; [1] is cpu1's delta
+//   cpuhp_state       -- DEFINE_PER_CPU(struct cpuhp_cpu_state)
+//   W24_AP_SYNC_STATE_OFF -- `ap_sync_state` atomic inside the struct
+const W24_PERCPU_OFFSET_VA: u64 = 0xffff_ffff_82b3_5c40; // nm __per_cpu_offset
+const W24_CPUHP_STATE_VA: u64 = 0xffff_ffff_8378_bfe0; // nm cpuhp_state
+const W24_THIS_CPU_OFF_VA: u64 = 0xffff_ffff_8378_8020; // nm this_cpu_off
+const W24_AP_SYNC_STATE_OFF: u64 = 0x38;
+// `lapic_cal_loops` (static int, nm-resolved) -- the AP's
+// calibrate_APIC_clock progress counter; watched so a parked
+// calibration loop names itself instead of an anonymous spin.
+const W24_LAPIC_CAL_LOOPS_VA: u64 = 0xffff_ffff_835b_1280;
+// Text window for stack-return-address filtering on AP stack dumps.
+const W24_TEXT_LO: u64 = 0xffff_ffff_8100_0000;
+const W24_TEXT_HI: u64 = 0xffff_ffff_8400_0000;
+
 pub struct Ap {
     startup: Startup,
     lapic: con::Lapic,
@@ -19,6 +38,22 @@ pub struct Ap {
     long: bool,
     user: bool,
     bound: &'static str,
+    // W24 (cpuhp-online): the guest's cpuhp handshake atomic --
+    // `per_cpu_ptr(&cpuhp_state, 1).ap_sync_state` resolved lazily
+    // through `__per_cpu_offset[1]`; `sync_last` is the last printed
+    // value so the ledger carries verbatim transitions only.
+    // `ap_sync_va` is the cell the AP's own `xchg` operand computes
+    // (its `this_cpu_off` base + the static cpuhp_state offset); it
+    // is watched in parallel so an off-cell write cannot be
+    // mistaken for the handshake never publishing.
+    sync_va: u64,
+    sync_last: i64,
+    ap_sync_va: u64,
+    ap_sync_last: i64,
+    alt_sync_va: u64,
+    alt_sync_last: i64,
+    // Last observed `lapic_cal_loops` value (-1 = unread yet).
+    cal_last: i64,
 }
 
 impl Ap {
@@ -41,6 +76,13 @@ impl Ap {
             long: false,
             user: false,
             bound: "no-SIPI",
+            sync_va: 0,
+            sync_last: -1,
+            ap_sync_va: 0,
+            ap_sync_last: -1,
+            alt_sync_va: 0,
+            alt_sync_last: -1,
+            cal_last: -1,
         }
     }
 
@@ -112,22 +154,52 @@ impl Ap {
         self.startup.phase == Phase::Stopped && self.startup.sipi >= 2
     }
 
+    /// W24 (cpuhp-online): true while the AP is populated and running
+    /// but has not yet published SYNC_STATE_ONLINE. In this window the
+    /// kernel inject door's broadcast contract (every >=32 commit
+    /// stages on all populated vCPUs) turns the leg's BSP-private
+    /// sources -- LAPIC-timer dues at ~1 commit per 3 BSP exits --
+    /// into a storm on the AP's staged queue: each delivery is a
+    /// *spurious* apic-timer interrupt (the AP's `lapic_events`
+    /// handler binds only inside `setup_local_APIC`), each costs
+    /// ~600 exits of ISR, and the AP's foreground starves on the
+    /// `cpu_init` call. While this holds the leg parks its
+    /// BSP-bound wake/due/cadence picks -- the latches stay armed
+    /// and deliver later, the interrupt-latency analogue.
+    pub fn ap_broadcast_noisy(&self) -> bool {
+        self.startup.phase == Phase::Active && self.sync_last < 5
+    }
+
     pub fn step(
         &mut self,
         gmap: &GpaMap,
         hpet: &mut hpet::Hpet,
         ioapic: &mut ioapic_guest::IoApic,
+        bsp_vcpu: u64,
+        bsp_lapic: &mut con::Lapic,
     ) {
         if self.startup.phase != Phase::Active {
             return;
         }
-        if self.entries >= 4096 {
-            self.stop("4096-entry-budget");
+        // W24 (cpuhp-online): the AP's post-spin bringup burns far
+        // more entries than the pre-online path that set 4096 --
+        // `calibrate_APIC_clock` alone spends hundreds of LAPIC
+        // mmio/MSR exits per measurement, and every emulated access
+        // is a whole vmenter/exit. 32768 covers full LAPIC
+        // calibration + `cpu_startup_entry` (the SYNC_STATE_ONLINE
+        // store) with headroom while still bounding a stuck loop.
+        if self.entries >= 32768 {
+            self.stop("32768-entry-budget");
             return;
         }
         let cap = smp::AP_SLOT;
         let (mut exit, mut p0, mut p1) = (0, 0, 0);
         self.entries += 1;
+        // W24 (cpuhp-online): the AP's own LAPIC keeps the same
+        // per-slice service quantum the BSP's does -- its TSC-deadline
+        // comparator is faithful either way, and a future AP-side
+        // wake source rides the identical due/peek_due path.
+        self.lapic.tick();
         if vcpu_run(cap, &mut exit, &mut p0, &mut p1).is_err() {
             self.failures += 1;
             self.stop("run-door-refused");
@@ -259,6 +331,180 @@ impl Ap {
             | VCPU_RUN_EXIT_KICK => {}
             VCPU_RUN_EXIT_UNKNOWN if p0 == 7 => {}
             _ => self.stop("unhandled-AP-exit"),
+        }
+        // W24 (cpuhp-online): the APIC-bus bridge -- an ICR send
+        // the AP's own lapic resolved `Remote` lands on the BSP's
+        // lapic here (Fixed/Lowest -> the `ipi` latch, NMI -> the
+        // unmaskable leg). The tsc-sync `start_sync` kick rides
+        // this path: `check_tsc_sync_target` calls
+        // `smp_call_function_single(cpu0, ...)`, and without the
+        // forward `start_count` never reaches 2.
+        while let Some((dm, vec)) = self.lapic.take_remote_ipi() {
+            bsp_lapic.latch_remote_ipi(dm, vec);
+            print("[vmm_smoke] w24 xipi dm=");
+            print_u64(u64::from(dm));
+            print(" vec=0x");
+            print_hex(u64::from(vec));
+            print(" n=");
+            print_u64(self.entries);
+            print("\n");
+        }
+        // W24 (cpuhp-online): the guest's cpuhp handshake atomic is
+        // one per-cpu cell -- the same location the BSP's
+        // `cpuhp_wait_for_sync_state` poll reads and the AP's
+        // `cpuhp_ap_update_sync_state` writes. Verbatim transitions
+        // land in the log (ALIVE -> SHOULD_ONLINE -> ONLINE).
+        self.sync_probe(gmap, bsp_vcpu);
+    }
+
+    /// W24 (cpuhp-online): read `per_cpu_ptr(&cpuhp_state, 1)
+    /// .ap_sync_state` and print each transition. The BSP's page
+    /// tables do the translation -- they provably map both the kernel
+    /// text and the per-cpu heap (the w16 census walks them); the
+    /// AP's own cr3 may not cover the direct map during bringup.
+    /// `sync_va` resolves lazily from `__per_cpu_offset[1]` (read
+    /// once) so the probe is silent until `setup_per_cpu_areas` has
+    /// populated the array. The `this_cpu_off` per-cpu cell is read
+    /// once alongside: it names the base the AP's `xchg` operand adds
+    /// to the static cpuhp_state offset, so the AP's write target is
+    /// compared against the BSP's poll cell verbatim rather than
+    /// assumed.
+    fn sync_probe(&mut self, gmap: &GpaMap, bsp_vcpu: u64) {
+        let cr3 = vcpu_sreg_read(bsp_vcpu, VCPU_SREG_CR3).unwrap_or(0);
+        if cr3 == 0 || cr3 & 0xfff != 0 {
+            return;
+        }
+        if self.sync_va == 0 {
+            let off = match w9_read_lin_u64(gmap, cr3, W24_PERCPU_OFFSET_VA + 8) {
+                Some(v) => v,
+                None => return,
+            };
+            if off == 0 {
+                return;
+            }
+            self.sync_va = W24_CPUHP_STATE_VA
+                .wrapping_add(off)
+                .wrapping_add(W24_AP_SYNC_STATE_OFF);
+            let this_off_va = W24_THIS_CPU_OFF_VA.wrapping_add(off);
+            let this_off = w9_read_lin_u64(gmap, cr3, this_off_va).unwrap_or(0);
+            self.ap_sync_va = W24_CPUHP_STATE_VA
+                .wrapping_add(this_off)
+                .wrapping_add(W24_AP_SYNC_STATE_OFF);
+            let gs = vcpu_sreg_read(smp::AP_SLOT, VCPU_SREG_GS_BASE).unwrap_or(0);
+            // If the AP's GS_BASE is not `off[1]` its `gs:this_cpu_off`
+            // read lands in a different cell than the one the BSP's
+            // `per_cpu_ptr` names -- the xchg target then derives from
+            // whatever that cell holds, so watch it too.
+            let alt_this =
+                w9_read_lin_u64(gmap, cr3, W24_THIS_CPU_OFF_VA.wrapping_add(gs)).unwrap_or(0);
+            self.alt_sync_va = W24_CPUHP_STATE_VA
+                .wrapping_add(alt_this)
+                .wrapping_add(W24_AP_SYNC_STATE_OFF);
+            print("[vmm_smoke] w24 sync va=");
+            print_hex(self.sync_va);
+            print(" off=");
+            print_hex(off);
+            print(" this_off=");
+            print_hex(this_off);
+            print(" apva=");
+            print_hex(self.ap_sync_va);
+            print(" gs=");
+            print_hex(gs);
+            print(" alt_this=");
+            print_hex(alt_this);
+            print(" altva=");
+            print_hex(self.alt_sync_va);
+            print("\n");
+        }
+        if let Some(v) = w9_read_lin_u64(gmap, cr3, self.sync_va) {
+            let v = v as u32 as i64;
+            if v != self.sync_last {
+                print("[vmm_smoke] w24 sync v=");
+                print_u64(v as u64);
+                print(" n=");
+                print_u64(self.entries);
+                print("\n");
+                self.sync_last = v;
+            }
+        } else if self.sync_last == -1 {
+            print("[vmm_smoke] w24 sync rd=fail n=");
+            print_u64(self.entries);
+            print("\n");
+            self.sync_last = -2;
+        }
+        // The AP's own write target may diverge from the BSP's poll
+        // cell if `this_cpu_off` for cpu 1 is not `__per_cpu_offset[1]`
+        // -- watch both so an off-cell write is not mistaken for the
+        // handshake never publishing.
+        if self.ap_sync_va != 0 && self.ap_sync_va != self.sync_va {
+            if let Some(v) = w9_read_lin_u64(gmap, cr3, self.ap_sync_va) {
+                let v = v as u32 as i64;
+                if v != self.ap_sync_last {
+                    print("[vmm_smoke] w24 apsync v=");
+                    print_u64(v as u64);
+                    print(" n=");
+                    print_u64(self.entries);
+                    print("\n");
+                    self.ap_sync_last = v;
+                }
+            }
+        }
+        if self.alt_sync_va != 0
+            && self.alt_sync_va != self.sync_va
+            && self.alt_sync_va != self.ap_sync_va
+        {
+            if let Some(v) = w9_read_lin_u64(gmap, cr3, self.alt_sync_va) {
+                let v = v as u32 as i64;
+                if v != self.alt_sync_last {
+                    print("[vmm_smoke] w24 altsync v=");
+                    print_u64(v as u64);
+                    print(" n=");
+                    print_u64(self.entries);
+                    print("\n");
+                    self.alt_sync_last = v;
+                }
+            }
+        }
+        // Once SHOULD_ONLINE landed the interesting question shifts
+        // from the handshake cell to WHERE the AP spends its
+        // timeslice: `lapic_cal_loops` names the calibration retry,
+        // and a periodic rip/rsp + stack-return-address dump names
+        // whatever loop holds the AP if it is not calibration.
+        if self.sync_last >= 4 && self.entries % 512 == 0 {
+            if let Some(raw) = w9_read_lin_u64(gmap, cr3, W24_LAPIC_CAL_LOOPS_VA) {
+                let v = raw as u32 as i32 as i64;
+                if v != self.cal_last {
+                    print("[vmm_smoke] w24 calloops=");
+                    print_u64(v as u64);
+                    print(" n=");
+                    print_u64(self.entries);
+                    print("\n");
+                    self.cal_last = v;
+                }
+            }
+            let rip = vcpu_reg_read(smp::AP_SLOT, VCPU_REG_RIP).unwrap_or(0);
+            let rsp = vcpu_reg_read(smp::AP_SLOT, VCPU_REG_RSP).unwrap_or(0);
+            print("[vmm_smoke] w24 stk n=");
+            print_u64(self.entries);
+            print(" rip=");
+            print_hex(rip);
+            print(" rsp=");
+            print_hex(rsp);
+            let mut shown = 0u32;
+            let mut i = 0u64;
+            // 24 qwords up-stack, kernel-text words only -- return
+            // addresses of whoever is looping on the AP.
+            while i < 24 && shown < 8 {
+                if let Some(w) = w9_read_lin_u64(gmap, cr3, rsp.wrapping_add(i * 8)) {
+                    if (W24_TEXT_LO..W24_TEXT_HI).contains(&w) {
+                        print(" ");
+                        print_hex(w);
+                        shown += 1;
+                    }
+                }
+                i += 1;
+            }
+            print("\n");
         }
     }
 

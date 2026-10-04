@@ -8875,6 +8875,16 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut lapic = con::Lapic::new();
     #[cfg(feature = "ext-smp-ipi")]
     let mut smp = smp_entry::Ap::new();
+    // W24 (cpuhp-online): park-poll bookkeeping -- the AP slices run
+    // inside the BSP's halt park, and the commit/refuse split the
+    // parked wake picks land on (the poll body names the
+    // broadcast-occupancy mechanism these count).
+    #[cfg(feature = "ext-smp-ipi")]
+    let mut w24_park_steps = 0u64;
+    #[cfg(feature = "ext-smp-ipi")]
+    let mut w24_park_commits = 0u64;
+    #[cfg(feature = "ext-smp-ipi")]
+    let mut w24_park_refused = 0u64;
     let mut w10_inject_log = 0u64;
     // W12 (pit-rtc): the i8254 PIT (ports 0x40-0x43 -- ch0's periodic
     // OUT edges ride IO-APIC pin 2, the ISO IRQ0->GSI2 line; ch2 keeps
@@ -9100,7 +9110,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 break;
             }
             smp.observe(vm_cptr, &lapic);
-            smp.step(&gmap, &mut hpet, &mut ioapic);
+            smp.step(&gmap, &mut hpet, &mut ioapic, vcpu_cptr, &mut lapic);
             if smp.complete() {
                 break;
             }
@@ -10321,9 +10331,30 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     // names `pending_nmi`/`pending_ipi` read the same
                     // latches as corr's `peek_*` — both spellings stay
                     // live because each lane's pin suite anchors one.)
+                    // W24 (cpuhp-online): while the AP is populated
+                    // but pre-ONLINE (`smp.ap_broadcast_noisy`) the
+                    // door's >=32 broadcast stages every commit on
+                    // the AP too -- the recurring BSP-bound sources
+                    // (due/cadence/ioapic/pic) would storm it before
+                    // its lapic_events handler exists, so those
+                    // picks park for the window. The `ipi` latch is
+                    // NOT gated: it carries the AP's own remote
+                    // sends (`smp_call_function_single`, the
+                    // tsc-sync kick) which the BSP must deliver.
+                    // NMI (vec 2, <32) still flows.
+                    let ap_noisy = {
+                        #[cfg(feature = "ext-smp-ipi")]
+                        {
+                            smp.ap_broadcast_noisy()
+                        }
+                        #[cfg(not(feature = "ext-smp-ipi"))]
+                        {
+                            false
+                        }
+                    };
                     let want_vector = if lapic.pending_nmi() {
                         lapic.peek_nmi()
-                    } else if rf & 0x200 != 0 {
+                    } else if rf & 0x200 != 0 && !ap_noisy {
                         // W17: the IPI/MSI latch wins ties over the
                         // recurring timer `due` -- a latched message
                         // edge cannot be re-generated, while `due`
@@ -10341,6 +10372,12 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         } else {
                             lapic.peek_due()
                         }
+                    } else if rf & 0x200 != 0 {
+                        // W24: gated window -- the `ipi` latch
+                        // alone still commits (remote sends are
+                        // the AP's progress signal); dues stay
+                        // parked on their latch.
+                        lapic.pending_ipi()
                     } else {
                         // W17: an armed IPI latch held behind IF=0
                         // names the gate a completion vector waits on
@@ -10458,7 +10495,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     // vector on a refusal. Peek to pick, `take_pending`
                     // only behind a committed inject -- the same
                     // consume-after-commit rule the LAPIC pick rides.
-                    if rf & 0x200 != 0 {
+                    if rf & 0x200 != 0 && !ap_noisy {
                         if !w15_inj_in_flight {
                             while let Some((pin, vec)) = ioapic.peek_pending() {
                                 w11_injects += 1;
@@ -10507,7 +10544,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             // `vm_inject_interrupt` in FIFO order; the
                             // leg rides its own pass so ioapic work
                             // cannot starve it.
-                            if !w15_inj_in_flight {
+                            if !w15_inj_in_flight && !ap_noisy {
                                 while let Some((irq, vec)) = pic.peek_pending() {
                                     w13_pic_injects += 1;
                                     w16_injects += 1;
@@ -12570,6 +12607,45 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 w15_park_service(&mut park);
                                 polls += 1;
                                 w15_park_polls += 1;
+                                // W24 (cpuhp-online): a parked
+                                // vCPU's slice does not suspend its
+                                // sibling's. The inject door stages
+                                // every >=32 commit on EVERY
+                                // populated vCPU and refuses while
+                                // any staged slot is occupied; a
+                                // bringup AP spinning IF=0 inside
+                                // the cpuhp handshake reparks each
+                                // staged ext-int it cannot take
+                                // (the run arm's defer arm re-arms
+                                // `staged_inject`), so the door
+                                // stays latched behind a vector
+                                // the sibling can never consume
+                                // and the parked BSP's own wake
+                                // dies at the door. Running the
+                                // AP's slice each poll ages its
+                                // parked head to the tail demote
+                                // (~1 free window per 32 consume
+                                // passes) and carries it through
+                                // the handshake once the BSP-side
+                                // SHOULD_ONLINE write lands.
+                                #[cfg(feature = "ext-smp-ipi")]
+                                {
+                                    smp.step(
+                                        &gmap,
+                                        &mut *park.hpet,
+                                        &mut *park.ioapic,
+                                        vcpu_cptr,
+                                        &mut *park.lapic,
+                                    );
+                                    w24_park_steps += 1;
+                                    // An AP bound inside the park
+                                    // slice ends the ledger here --
+                                    // the main loop's `complete()`
+                                    // check takes over the teardown.
+                                    if smp.complete() {
+                                        break;
+                                    }
+                                }
                                 // W17 (producer-absence): a commit
                                 // from this exit's own service pass
                                 // fills the door's one slot -- the
@@ -12620,13 +12696,34 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 // out-latch; a masked or filtered
                                 // edge drops on the wire and picks
                                 // none).
+                                // W24 (cpuhp-online): same broadcast
+                                // storm gate on the park path --
+                                // NMI rides, BSP-bound sources park.
+                                let ap_noisy = {
+                                    #[cfg(feature = "ext-smp-ipi")]
+                                    {
+                                        smp.ap_broadcast_noisy()
+                                    }
+                                    #[cfg(not(feature = "ext-smp-ipi"))]
+                                    {
+                                        false
+                                    }
+                                };
                                 let wake: Option<(u8, u8)> = if park.lapic.peek_nmi().is_some() {
                                     Some((2, 1))
-                                } else if rf & 0x200 != 0 {
-                                    if let Some(v) = park.lapic.peek_due() {
-                                        Some((v, 2))
-                                    } else if let Some(v) = park.lapic.pending_ipi() {
+                                } else if rf & 0x200 != 0
+                                    && (!ap_noisy || park.lapic.pending_ipi().is_some())
+                                {
+                                    // W24: the `ipi` latch is never
+                                    // storm-gated -- it carries the
+                                    // AP's remote sends the BSP
+                                    // must deliver to advance. The
+                                    // recurring sources park under
+                                    // the gate.
+                                    if let Some(v) = park.lapic.pending_ipi() {
                                         Some((v, 3))
+                                    } else if let Some(v) = park.lapic.peek_due() {
+                                        Some((v, 2))
                                     } else if let Some((_, v)) = park.ioapic.peek_pending() {
                                         Some((v, 4))
                                     } else if let Some((_, v)) = park.pic.peek_pending() {
@@ -12801,6 +12898,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                             }
                                         }
                                         w15_wake_deliveries += 1;
+                                        #[cfg(feature = "ext-smp-ipi")]
+                                        {
+                                            w24_park_commits += 1;
+                                        }
                                         w15_resume_pending = true;
                                         // A delivered wake is forward
                                         // progress -- same reset the
@@ -12827,6 +12928,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     // commits); the collision
                                     // counts in `w16_deferred`.
                                     w16_deferred += 1;
+                                    #[cfg(feature = "ext-smp-ipi")]
+                                    {
+                                        w24_park_refused += 1;
+                                    }
                                 }
                                 // W24 (guest-tick): the poll
                                 // bound names "nothing can ever
@@ -13899,6 +14004,19 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print(" slot_drains=");
     print_u64(w15_slot_drains);
     print("\n");
+    // W24 (cpuhp-online): the park-interleave ledger -- AP slices run
+    // inside BSP halt polls and the door-open/refuse split the
+    // parked wake commits landed on.
+    #[cfg(feature = "ext-smp-ipi")]
+    {
+        print("[vmm_smoke] w24 done: park_steps=");
+        print_u64(w24_park_steps);
+        print(" park_commits=");
+        print_u64(w24_park_commits);
+        print(" park_refused=");
+        print_u64(w24_park_refused);
+        print("\n");
+    }
     // W15 (init-runs): the frontier tail -- kernel-high seen?
     // userspace/init exits? first/last user RIP. `first_rip` stays
     // u64::MAX when no ring-3 exit ever landed.

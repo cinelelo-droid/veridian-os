@@ -12277,6 +12277,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w23_second_pass", /* Re-aim (w23-second-pass): this lane's pin mod admitted sorted */
         "r_w23_tcp_handshake", /* Re-aim (w23-tcp-handshake): this lane's pin mod admitted sorted */
         "r_w24_ap_bringup_bound", /* Re-aim (w24-ap-bringup-bound): this lane's pin mod admitted sorted */
+        "r_w24_cpuhp_online", /* Re-aim (w24-cpuhp-online): this lane's pin mod admitted sorted */
         "r_w24_http_fetch", /* Re-aim (w24-http-fetch): this lane's pin mod admitted sorted */
         "r_w24_guest_tick", /* Re-aim (w24-guest-tick): this lane's pin mod admitted sorted */
         "r_w24_virtio_rng", /* Re-aim (w24-virtio-rng): this lane's pin mod admitted sorted */
@@ -13148,6 +13149,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w23-tcp-handshake |", /* Re-aim (w23-tcp-handshake): this lane's ledger row admitted sorted */
         "| w23-tcp-handshake-rev |", /* Re-aim (rev-w23-tcp-handshake): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-ap-bringup-bound |", /* Re-aim (w24-ap-bringup-bound): this lane's ledger row admitted sorted */
+        "| w24-cpuhp-online |", /* Re-aim (w24-cpuhp-online): this lane's ledger row admitted sorted */
         "| w24-http-fetch |", /* Re-aim (w24-http-fetch): this lane's ledger row admitted sorted */
         "| w24-http-fetch-rev |", /* Re-aim (rev-w24-http-fetch): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-guest-tick |", /* Re-aim (w24-guest-tick): this lane's ledger row admitted sorted */
@@ -20492,3 +20494,22 @@ pub mod r_w24_ap_bringup_bound;
 // successor_admits hatch. /* Re-aim (corr-w24-guest-tick):
 // this lane's END decl */
 pub mod r_corr_w24_guest_tick;
+
+// ==========================================================================
+// LANE w24-cpuhp-online -- the 2nd-vCPU cpuhp handshake
+// completion. The inject door stages every >=32 commit on
+// EVERY populated vCPU and refuses while any staged slot is
+// occupied; the bringup AP's IF=0 cpuhp_ap_sync_alive spin
+// reparks each staged ext-int, latching the door behind an
+// undeliverable vector so the parked BSP's own wake tick
+// dies at the door. The leg runs the AP's slice inside the
+// halt park poll -- the AP's parked head ages to the tail
+// demote, the door reopens, the AP carries through
+// ALIVE -> SHOULD_ONLINE -> ONLINE. Pins
+// kernel/tests/r01a-host/src/r_w24_cpuhp_online.rs; lane doc
+// docs/tracku/W24_CPUHP_ONLINE.md; sidecar
+// kernel/logs/solo-integration/w24-cpuhp-online.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w24-cpuhp-online):
+// this lane's END decl */
+pub mod r_w24_cpuhp_online;
