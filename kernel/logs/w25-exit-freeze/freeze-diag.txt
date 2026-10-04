@@ -1,0 +1,41 @@
+=== W25 FREEZE SNAPSHOT 2026-10-04T11:49:53Z log_size=79553983 ===
+--- qemu threads stat (pid state utime stime):
+tid 398742: S utime=19 stime=15 pc=0
+tid 398743: S utime=0 stime=1 pc=0
+tid 398746: R utime=273179 stime=125129 pc=0
+tid 398748: S utime=0 stime=0 pc=0
+--- stacks:
+tid 398742 syscall: 271 0x57a23530fb10 0x4 0x7ffe5eec2050 0x0 0x8 0x0 0x7ffe5eec2030 0x788740718d0e
+[<0>] do_poll.constprop.0+0x315/0x3c0
+[<0>] do_sys_poll+0x1ef/0x290
+[<0>] __x64_sys_ppoll+0xde/0x170
+[<0>] x64_sys_call+0x1818/0x2480
+[<0>] do_syscall_64+0x89/0x180
+[<0>] entry_SYSCALL_64_after_hwframe+0x78/0x80
+---
+tid 398743 syscall: 202 0x57a1f7a89148 0x0 0xffffffff 0x0 0x0 0x0 0x78873fbfe5e8 0x78874071e8cd
+[<0>] futex_wait_queue+0x67/0xa0
+[<0>] __futex_wait+0x155/0x1d0
+[<0>] futex_wait+0x74/0x120
+[<0>] do_futex+0x16d/0x230
+[<0>] __x64_sys_futex+0x95/0x200
+[<0>] x64_sys_call+0x117b/0x2480
+[<0>] do_syscall_64+0x89/0x180
+[<0>] entry_SYSCALL_64_after_hwframe+0x78/0x80
+---
+tid 398746 syscall: running
+---
+tid 398748 syscall: 16 0xc 0xae80 0x0 0x1 0x57a1f762c0f0 0x7887340040b8 0x0 0x0
+[<0>] vhost_task_fn+0xdd/0xf0
+[<0>] ret_from_fork+0x44/0x70
+[<0>] ret_from_fork_asm+0x1b/0x30
+---
+--- top:
+top - 11:49:54 up  2:03,  0 users,  load average: 1.08, 1.17, 1.18
+Tasks:   1 total,   0 running,   1 sleeping,   0 stopped,   0 zombie
+%Cpu(s):  1.7 us,  0.2 sy, 12.1 ni, 85.6 id,  0.0 wa,  0.0 hi,  0.0 si,  0.4 st
+MiB Mem :  32094.9 total,   7145.0 free,   1753.6 used,  23196.2 buff/cache
+MiB Swap:      0.0 total,      0.0 free,      0.0 used.  29705.7 avail Mem 
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+ 398742 ubuntu    30  10 1168412 648780  20180 S 101.0   2.0  66:24.76 qemu-sy+

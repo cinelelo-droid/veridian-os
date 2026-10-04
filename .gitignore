@@ -679,6 +679,13 @@ kernel/logs/w13-virtio-rng/**/target/
 # match -> teardown dumps all 8 diverged sectors verbatim ->
 # `w25 done: img=1 out=1 wsec=8 flush=1 wb=8 pat=8 serr=0`).
 !kernel/logs/w25-blk-write-path/**/*.log
+# w25-exit-freeze lane evidence dir (the verbatim gate carriers:
+# the pre-fix record reproducing the gen-2 exit-free wedge the
+# w24-post-exec-io residual named, plus the post-fix carrier
+# running past the freeze site -- the `w25 spin` heartbeats name
+# whichever serviced-exit loop still runs when exits stop).
+!kernel/logs/w25-exit-freeze/**/*.log
+!kernel/logs/w25-exit-freeze/**/*.txt
 # rev-w24-post-exec-io lane evidence dir (the hostile review's
 # re-derived needle slices + source audit + suite-diff).
 !kernel/logs/rev-w24-post-exec-io/**/*.log
@@ -766,3 +773,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # canonical record of the interactive login session).
 !kernel/logs/w25-guest-shell/**/*.log
 !kernel/logs/w25-guest-shell/**/*.txt
+# rev-w25-tcp-bulk lane evidence dir (the hostile review's
+# re-derived needle slices + source audit + suite-diff; the
+# three defect pins stay expected-red until corr).
+!kernel/logs/rev-w25-tcp-bulk/**/*.log
+!kernel/logs/rev-w25-tcp-bulk/**/*.txt
