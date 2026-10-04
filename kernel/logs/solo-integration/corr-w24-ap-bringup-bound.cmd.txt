@@ -126,6 +126,24 @@ PAIRED ATTRIBUTION (sorted FAILED-name comm):
       TRACK-U END row / +1 decl / MODS-ROWS admits as a
       head-relative census drift on their frozen scopes)
 
+POST-PAIR FUSION: wave1/integration moved to 108a4b15d
+  (feat/w24-http-complete landed) before this lane's PR;
+  7907df269 merges it in. Resolution is landed-order union
+  on both contested surfaces: TRACK-U END rows (their row,
+  then this lane's) and lib.rs END decl blocks (their LANE
+  block + decl, then this lane's); sorted MODS/ROWS admits
+  merged clean (disjoint sorted regions). Post-merge the
+  w24-ap-bringup-bound pins stand 26 green / 1 red
+  (impl_scope_zero_production_bytes, classified above) and
+  the carried r_w24_http_complete pins stand 15 green / 2
+  red -- sorted_admit_positions (hard last-decl assert, the
+  same at-END drift class every END-append produces;
+  integrator-owned) and lane_scope_is_evidence_only
+  (base-relative self-purity reading this lane's
+  smp_entry.rs bytes as foreign production in its window;
+  goes green again at the merged tip where its self-diff is
+  empty). Both classified expected-red, not chased.
+
 GATES:
   host suite: cd /tmp && RUST_MIN_STACK=16777216
     R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
