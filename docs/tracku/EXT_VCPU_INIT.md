@@ -1,7 +1,7 @@
 # ext-vcpu-init -- target delivery contract
 
 Assigned base: 9c098e0c1981b9cde0919d279a9e9fc1861169a7. Final paired base:
-f1337f17be735fd84e266e487f8c63d33df06526. Branch: feat/ext-vcpu-init.
+5ed91b5c89da8a58aecd119270cba794cdd2511d. Branch: feat/ext-vcpu-init.
 
 The approved row 94 SYS_VM_VCPU_INIT is additive to row 93. Its register map,
 authority, refusal codes, BSP policy, WaitSipi fence and SIPI-release phase are
@@ -39,27 +39,28 @@ runner-recorded raw hash and the mechanical transliteration receipt are in
 hashes.txt; the cited ext-smp lines are unchanged.
 An earlier integration also advanced the AP carrier telemetry and entry
 budget. Its union preserves the warm-INIT path and the new AP telemetry.
-The final paired full suite at source HEAD 165dad60981c15ddc8447d86153a3af7be4d2235
-was repeated: base 9712 passed / 636 failed / 19 ignored; head 9698 passed /
-657 failed / 19 ignored. Sorted comparison gives 22 added, one healed, and
-635 shared failures. Both added and healed sets are byte-identical to the
-preceding pair; added names are the
-original 21 plus r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes.
-Current receipts have the post-am31- prefix;
+The final paired full suite at source HEAD 559c50f929e4d29c615e37538c6831d595f3e8c9
+was repeated: base 9724 passed / 644 failed / 19 ignored; head 9714 passed /
+661 failed / 19 ignored. Sorted comparison gives 18 added, one healed, and
+643 shared failures. The healed set is unchanged. Four old review scopes
+moved from added to shared after incoming loader provenance changes; the
+remaining added names are unchanged, including the RTC correction's scope.
+Current receipts have the post-shell- prefix;
 the preceding suite receipts remain unchanged.
 
 All eight incoming TCP bulk pins pass on both sides. Five older process/RTC
 staging pins now fail on both sides: their 4021 loader limit literals differ
 from the incoming 4022 limit. Every name is listed in the shared receipt;
 assertions are unchanged. The older defect_am12_1_dup_loader_arm now passes
-on both sides: integration re-aimed the census to the live 5118 loader lines.
+on both sides: integration re-aimed the census to the live 5127 loader lines.
 The defect assertion is unchanged. The preceding TCP pair's shared change
 was +5 -1 = +4; both defect-am31 fixed-state pins now also pass on base/head.
 The audit adds two shared reds: merge_unions_verified expects 797 TRACK-U
-rows versus 798 on base and 799 on head; sanctioned_supersessions_honest
+rows versus 800 on base and 801 on head; sanctioned_supersessions_honest
 still expects limit: 4021 versus the incoming 4022. Its other eight tests
 pass on both sides, including loader recount, sorted MODS and bookkeeping.
-These old snapshot literals remain unchanged. Net shared change is now +2.
+These old snapshot literals remain unchanged. The prior audit pair added
+two shared failures; the current shell/review pair adds another eight.
 The incoming RTC correction makes all four unchanged RTC defect pins green
 on both sides. Its seven corrective pins pass on base; six pass on head,
 with corr_scope_zero_production_bytes rejecting the authorized row-94
@@ -98,7 +99,7 @@ Other residuals are the shared
 shadow contract (old external broadcast candidates remain VM-owned), no AMD
 runtime carrier, and the named AP frontier. SVM source and feature compilation
 cover its delivery-surface reset. Evidence and paired attribution are under
-kernel/logs/ext-vcpu-init/. The 22 added failures are frozen review or
+kernel/logs/ext-vcpu-init/. The 18 added failures are frozen review or
 corrective scope predicates rejecting this authorized lane, including
 W24/W25 predicates whose checked ranges now include these production bytes.
 Clippy stops at the same shared sched_gate redundant-comparison error on the
@@ -112,8 +113,8 @@ removed this record from the freeze document while the committed manifest
 retains it. abi-freeze-base.log and abi-freeze.log reproduce the same
 failure. A gate PASS on this composition requires an integration repair;
 the guard and immutable record have not been bypassed. The latest paired
-freeze receipts are post-am31-freeze-base.log and
-post-am31-freeze-head.log; both reproduce the lost marker and stale
+freeze receipts are post-shell-freeze-base.log and
+post-shell-freeze-head.log; both reproduce the lost marker and stale
 manifest failure. Publication remains blocked by CONTRIBUTING's freeze gate.
 
 The preceding integration carries W25 TCP bulk's packet producer, net persona,
@@ -144,9 +145,29 @@ carrier. The runner used existing hash-pinned guest inputs; no new TCP guest
 persona exercise is claimed. Exact command and raw/normalized provenance
 are in post-tcp-carrier.cmd.txt and hashes.txt. No AP userspace/AMD claim.
 
-The latest integration adds audit-merge-31 records, pins and bookkeeping,
+The preceding integration adds audit-merge-31 records, pins and bookkeeping,
 including its MODS sort repair. Incoming records and every prior assertion
 are preserved verbatim. All production, guest personas, carrier runner and
 INIT/VMCS engines are byte-identical to 947365caa. The products and gates
 were re-derived; no new carrier was run for this audit-only composition.
 Runtime evidence retains the exact previous bounds recorded above.
+
+The latest integration adds W25 guest shell and the TCP bulk review. All
+seven shell pins pass on both sides. TCP review is 9 pass/4 fail on both
+sides: the three fixed-state note pins stay expected-red; its unchanged
+f33dcba50..HEAD zero-production predicate also rejects the incoming shell
+loader/persona/pack/VMM on base and that scope plus row 94 on head. Four
+older review scope pins (W24 DNS/HVC0/multi-conn and W25 block-write) now
+reject the loader provenance on base as well as this lane on head. Exact
+names and panic file lists are in post-shell-classification.txt and both
+suite receipts. No prior assertion or incoming evidence was changed.
+
+Kernel/shared/libveridian, INIT/VMCS extraction and carrier runner remain
+byte-identical to 65708ec8e. Incoming loader/persona/pack/report/pins/logs
+are byte-identical to integration; the VMM union differs only by the
+previous smp.solicit_warm call. New VMM feed code is w22-virtio-console
+gated. The carrier passes only ext-smp-ipi, with no default feature;
+post-shell-source.log re-derives that cfg (w22-virtio-console is absent).
+Both ext-smp-ipi and ext-smp-ipi,w22-virtio-console VMM checks pass. No new
+carrier was run for this composition; incoming shell runtime is validated
+by its committed pins, and prior warm-INIT runtime bounds remain unchanged.

@@ -1,8 +1,8 @@
-TIMESTAMP: 2026-10-04T13:53:30Z
+TIMESTAMP: 2026-10-04T14:18:40Z
 RUNNER: Devin session 7347d290d54c4158b289f499d785f9e0
 ASSIGNED_BASE: 9c098e0c1981b9cde0919d279a9e9fc1861169a7
-PAIRED_BASE: f1337f17be735fd84e266e487f8c63d33df06526
-BASE: f1337f17be735fd84e266e487f8c63d33df06526
+PAIRED_BASE: 5ed91b5c89da8a58aecd119270cba794cdd2511d
+BASE: 5ed91b5c89da8a58aecd119270cba794cdd2511d
 BRANCH: feat/ext-vcpu-init
 COMMITS: implementation 3553a7e24; integrations d9748037f/31ca278a4/c7c6f3ce2;
 initial final evidence 6cde28d53;
@@ -13,7 +13,8 @@ prior evidence 0855f9771; prior integration union 1ab182961;
 prior evidence db310feba; prior integration union 18b0fb95c;
 prior evidence 9720a68a9; prior integration union daaf78aae;
 prior evidence 8a40788bc; prior integration union 59327f879;
-prior evidence 9ca2e8a01/947365caa; current integration union 165dad609;
+prior evidence 9ca2e8a01/947365caa; prior integration union 165dad609;
+prior evidence 65708ec8e; current integration union 559c50f92;
 final evidence follows in the commit carrying this sidecar.
 PUBLICATION: pending; CONTRIBUTING requires freeze PASS before push. The
 authorized extractor and integration merge remain local until the inherited
@@ -21,13 +22,14 @@ immutable-record/manifest mismatch is repaired.
 SCOPE: ABI row 94; target transaction; entry fence; VMX/SVM preparation; warm
 decoder route; source extraction; carrier; evidence and bookkeeping.
 GATES: kernel check PASS; kernel check with acpi,hypervisor-vmx,hypervisor-svm
-PASS; ext-smp-ipi VMM check PASS; r_ext_vcpu_init 7/7 PASS;
+PASS; ext-smp-ipi and ext-smp-ipi,w22-virtio-console VMM checks PASS;
+r_ext_vcpu_init 7/7 PASS;
 scoped nightly-2026-09-02 rustfmt PASS; ABI
 US-ASCII PASS; freeze FAIL on both current base/HEAD: lost marker ee1cbf3a
 (integration removed the record; immutable manifest retains it).
 CLIPPY: blocked on shared/src/sched_gate.rs:21 redundant_comparisons, identical
-on paired BASE and HEAD; post-am31-clippy-base.log and
-post-am31-clippy-head.log retain both current failures.
+on paired BASE and HEAD; post-shell-clippy-base.log and
+post-shell-clippy-head.log retain both current failures.
 FORMAL: fixed witness 512; guards 24576; target delivery 10268/726876; merged
 lock 513/1373; target lock 105/170; lifecycle 613/3404; extended VMCS
 2278/19532; prior products re-pass.
@@ -38,9 +40,9 @@ CARRIER_PREVIOUS_PAIR: phase0 head=1 age=1 wait=1, BSP attempts=2890 AP exits=12
 phase1 wait=0; AP re-entry cs-base=0x99000; exit 256 observed. External
 SIGTERM after continuous serial overran the configured 300 seconds;
 runner rc=1, terminal marker/final census absent. carrier-resumed.cmd.txt.
-PAIRED: base 9712 passed/636 failed/19 ignored; head 9698 passed/657
-failed/19 ignored; 22 added, 1 healed, 635 shared. Every name is classified
-in kernel/logs/ext-vcpu-init/post-am31-classification.txt. Added failures are
+PAIRED: base 9724 passed/644 failed/19 ignored; head 9714 passed/661
+failed/19 ignored; 18 added, 1 healed, 643 shared. Every name is classified
+in kernel/logs/ext-vcpu-init/post-shell-classification.txt. Added failures are
 frozen review predicates that reject this authorized production-scope lane.
 DELIVERABLES: row 94 and dispatch; normative contract; target transaction;
 decoder; carrier; extracted products; freeze amendment; lane doc; ledger;
@@ -53,7 +55,7 @@ RESIDUALS: no post-INIT AP userspace claim; no AMD runtime carrier; the
 VM-owned shared pending shadow intentionally retains external candidates.
 NEVER_TOUCHED: prior defect assertion bodies; prior lane logs; historical
 TRACK-U rows; SYS_VM_RESET implementation/contract; rows 1-93 prose.
-CURRENT_RECEIPTS: kernel/logs/ext-vcpu-init/post-am31-*. Previous
+CURRENT_RECEIPTS: kernel/logs/ext-vcpu-init/post-shell-*. Previous
 receipts unchanged. Raw hashes retained; ASCII transliteration plus trailing
 blank removal for the new gate logs; no carrier bytes modified.
 INCOMING_PINS: all 8 r_w25_tcp_bulk pins pass on base and head.
@@ -68,9 +70,9 @@ remain shared expected-red.
 PRIOR_SHARED_DELTA: process review impl_scope_and_lane_bookkeeping; unchanged
 29b796009..HEAD zero-production predicate rejects RTC persona on base,
 RTC persona plus row-94 kernel/shared/VMM scope on head; formerly added.
-NEW_ADDED: r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+PRIOR_ADDED: r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
 rejects authorized row-94 kernel/shared/libveridian/VMM scope from merge-base.
-Prior 21 added names remain; healed name unchanged. Exact file lists/panics
+At the prior pair, 21 added names remained; healed name unchanged. Exact file lists/panics
 in paired logs; no prior pin assertion edited.
 RTC_CLOSED: all four unchanged RTC defect pins green on base/head; corrective
 pins 7 pass/0 fail on base, 6 pass/1 scope fail on head. Incoming RTC corrective
@@ -78,7 +80,8 @@ persona, record/addendum and pin comment edits preserved from integration.
 PRIOR_SHARED_DELTA: five old process/RTC stage limit=4021 literals fail on both
 sides after incoming loader limit=4022. Exact names/panics in paired receipts.
 SHARED_GREEN: unchanged defect_am12_1_dup_loader_arm passes on both sides;
-integration re-aimed loader expected_count to live 5118. Net shared +5 -1 = +4.
+integration re-aimed loader expected_count to live 5127 (5118 at TCP pair).
+Prior TCP pair net shared +5 -1 = +4.
 TCP_EQ: incoming TCP producer added/deleted lines match integration exactly;
 the warm solicitation call is retained. Incoming loader/persona/pins/logs
 match integration. Kernel/shared/libveridian and target INIT/VMCS sources
@@ -90,12 +93,26 @@ configured inner carrier budget 300s, exceeded during continuous serial.
 Runner sidecar, terminal marker and final census absent; no new exact final
 counts or AP userspace/AMD claim. Existing guest artifacts hash-pinned in
 post-tcp-carrier.cmd.txt; latest TCP guest persona was not rebuilt/exercised.
-NEW_SHARED: r_audit_merge31 merge_unions_verified: TRACK-U 798/799 versus
+PRIOR_SHARED_DELTA: r_audit_merge31 merge_unions_verified: TRACK-U 800/801 versus
 literal 797; sanctioned_supersessions_honest: old limit: 4021 needle.
 Incoming audit pins 8 pass/2 fail on both sides, including both unchanged
 fixed-state defect pins green through incoming census/sort repairs.
-ADDED_HEALED_EQ: both sets byte-identical to preceding TCP pair; net shared +2.
-SOURCE_EQ: all production, personas, runner and INIT/VMCS engines unchanged
+PRIOR_ADDED_HEALED_EQ: audit pair sets matched preceding TCP pair; shared +2.
+PRIOR_SOURCE_EQ: all production, personas, runner and INIT/VMCS engines unchanged
 from 947365caa. Incoming audit report/pins/logs/sidecar byte-identical to
 integration; prior assertions preserved. No new carrier for this audit-only
 integration; prior runtime receipts retain their recorded source/budget bounds.
+NEW_SHARED: r_rev_w25_tcp_bulk: three fixed-state note pins expected-red,
+plus impl_scope_and_lane_bookkeeping (f33dcba50..HEAD zero production):
+base lists incoming loader/shell persona/pack/VMM, head also lists row 94.
+MOVED_TO_SHARED: four old W24 DNS/HVC0/multi-conn and W25 block-write review
+scope pins now reject incoming init/src/loader.rs provenance on base too.
+PAIR_DELTA: added 22 -> 18; shared 635 -> 643; healed set unchanged.
+INCOMING_PINS: W25 guest-shell 7/0; TCP review 9/4 on both sides. All incoming
+documents/pins/logs/sidecars/personas preserved byte-for-byte.
+SOURCE_EQ: kernel/shared/libveridian, prior assertions, INIT/VMCS engines
+and carrier runner unchanged from 65708ec8e; VMM delta to integration exactly
+the previous smp.solicit_warm call. Loader/persona/pack match integration.
+CFG: new feed w22-virtio-console gated; ext-smp-ipi-only carrier config has
+no default feature, no w22-virtio-console (post-shell-source.log). No new
+carrier; earlier warm-INIT source/budget bounds stay as recorded.
