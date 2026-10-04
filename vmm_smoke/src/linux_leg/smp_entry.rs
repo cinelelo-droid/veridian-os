@@ -79,11 +79,13 @@ pub struct Ap {
     // W25 bound counters, zero by construction: `ap_delivered`
     // counts vector commits delivered to the AP vCPU alone and
     // `bsp_staged` counts vectors knowingly staged on the BSP
-    // for AP-bound sends. The leg never calls
-    // `SYS_VM_INJECT_INTERRUPT` -- row 56's ABI is `vm+vector`
-    // only and its kernel impl is broadcast-by-definition, so a
-    // scoped delivery cannot be honest and a broadcast cannot
-    // be scoped. The fields stay, the zero stays.
+    // for AP-bound sends. No scoped commit is ever attempted
+    // and no AP-bound send ever rides row 56 -- its ABI is
+    // `vm+vector` only and its kernel impl is
+    // broadcast-by-definition, so a scoped delivery cannot be
+    // honest and a broadcast cannot be scoped; the fields
+    // never observe the door's commits. The fields stay, the
+    // zero stays.
     ap_delivered: u64,
     bsp_staged: u64,
 }
@@ -736,8 +738,9 @@ impl Ap {
         // `bsp_staged` (vectors knowingly staged on the BSP for
         // AP sends) are the bound's counters -- both are zero
         // because `SYS_VM_INJECT_INTERRUPT` (row 56) is
-        // `vm+vector` with broadcast semantics, and the leg
-        // never commits it. `door=row56` names the ABI row the
+        // `vm+vector` with broadcast semantics and no scoped or
+        // AP-bound commit is ever attempted through it.
+        // `door=row56` names the ABI row the
         // [DECISAO] asks for a `vcpu` selector on.
         print("[vmm_smoke] w25inj done: probe=");
         print_u64(self.probe_sends);
