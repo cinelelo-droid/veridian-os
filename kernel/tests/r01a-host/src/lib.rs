@@ -12066,6 +12066,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w23_second_pass", /* Re-aim (rev-w23-second-pass): review pin mod admitted sorted */
         "r_rev_w23_tcp_handshake", /* Re-aim (rev-w23-tcp-handshake): review pin mod admitted sorted */
         "r_rev_w24_ap_bringup_bound", /* Re-aim (rev-w24-ap-bringup-bound): review pin mod admitted sorted */
+        "r_rev_w24_cpuhp_online", /* Re-aim (rev-w24-cpuhp-online): review pin mod admitted sorted */
         "r_rev_w24_guest_tick", /* Re-aim (rev-w24-guest-tick): review pin mod admitted sorted */
         "r_rev_w24_http_complete", /* Re-aim (rev-w24-http-complete): review pin mod admitted sorted */
         "r_rev_w24_http_fetch", /* Re-aim (rev-w24-http-fetch): review pin mod admitted sorted */
@@ -13162,6 +13163,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w24-ap-bringup-bound-rev |", /* Re-aim (rev-w24-ap-bringup-bound): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-blk-persist-verify |", /* Re-aim (w24-blk-persist-verify): this lane's ledger row admitted sorted */
         "| w24-cpuhp-online |", /* Re-aim (w24-cpuhp-online): this lane's ledger row admitted sorted */
+        "| w24-cpuhp-online-rev |", /* Re-aim (rev-w24-cpuhp-online): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-guest-tick |", /* Re-aim (w24-guest-tick): this lane's ledger row admitted sorted */ /* heal (audit-merge-27): row moved to sorted position -- the f0dd1563e stale-base union appended it after | w24-http-fetch-rev | */
         "| w24-guest-tick-rev |", /* Re-aim (rev-w24-guest-tick): review ledger row admitted sorted (pair-adjacent to the impl row) */ /* heal (audit-merge-27): row moved pair-adjacent to the impl row at sorted position */
         "| w24-http-complete |", /* Re-aim (w24-http-complete): this lane's ledger row admitted sorted */
@@ -20675,3 +20677,22 @@ pub mod r_w24_blk_persist_verify;
 // successor_admits hatch. /* Re-aim (w24-cpuhp-online):
 // this lane's END decl */
 pub mod r_w24_cpuhp_online;
+
+// ==========================================================================
+// LANE rev-w24-cpuhp-online -- the hostile independent review of
+// w24-cpuhp-online (impl `c2da36f3f`, merged on
+// wave1/integration at `683cc1ec5`). VERDICT SOUND -- 0c/0M/0m/
+// 2n: the sync-state walk, the xipi bridge (3 sends, 3
+// deliveries), the three vmm_smoke-only layers, the per-vCPU
+// census and the AP-HLT-frontier bound all re-derive from
+// committed bytes. Two note-grade defect pins (single-slot
+// remote-IPI overwrite; the bound omits SYS_VCPU_KICK) assert
+// FIXED states, expected-red until corr. Review doc
+// docs/reviews/REVIEW-W24-CPUHP-ONLINE.md; pins
+// kernel/tests/r01a-host/src/r_rev_w24_cpuhp_online.rs; evidence
+// kernel/logs/rev-w24-cpuhp-online/; sidecar
+// kernel/logs/solo-integration/rev-w24-cpuhp-online.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w24-cpuhp-online):
+// this lane's END decl */
+pub mod r_rev_w24_cpuhp_online;
