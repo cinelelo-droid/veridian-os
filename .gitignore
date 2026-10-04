@@ -894,3 +894,5 @@ kernel/logs/w13-virtio-rng/**/target/
 # source audit, paired suite-diff)
 !kernel/logs/rev-w25-mmap-fault/**/*.log
 !kernel/logs/rev-w25-mmap-fault/**/*.txt
+!kernel/logs/corr-w25-mmap-fault/**/*.log
+!kernel/logs/corr-w25-mmap-fault/**/*.txt

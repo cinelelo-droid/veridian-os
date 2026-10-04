@@ -325,11 +325,19 @@ void w25_main(void)
         park();
     }
 
-    /* The unmap rc -- the mapping is gone after this point. */
+    /* The unmap rc -- the mapping is gone after this point.
+     * Family parity with the other rc-carrying stages: a
+     * failed munmap emits its own `unm fail` abort mark and
+     * parks, so the census's `unm fail` exclusion is live and
+     * the wire record of a failed unmap is never silent. */
     rc_unm = w25_munmap(map, 4096);
     w25_ln_str(&ln, "veridian-ldd guest: w25mm unm rc=");
     w25_ln_u32(&ln, rc_unm < 0 ? 0 : (unsigned long)rc_unm);
     w25_ln_flush(&ln);
+    if (rc_unm != 0) {
+        w25_mark("veridian-ldd guest: w25mm unm fail\n");
+        park();
+    }
 
     ok = rc_act == 0 && map != 0 && dmd_ok && rc_ptn == 0 &&
          w25mm_hit == 2 && adr0_ok && adr1_ok && rw2_ok &&

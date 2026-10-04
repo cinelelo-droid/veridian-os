@@ -1,0 +1,32 @@
+$ gcc -fsyntax-only -static -nostdlib -ffreestanding -fno-stack-protector -fno-pie -no-pie -Os -Wall -Wextra tools/linux-guest/src/w25-mmap-init.c
+rc=0
+
+$ gcc -static -nostdlib -ffreestanding -fno-stack-protector -fno-pie -no-pie -Os -Wall -Wextra -o /tmp/w25mm-init-test tools/linux-guest/src/w25-mmap-init.c
+In file included from tools/linux-guest/src/w25-mmap-uart.h:41,
+                 from tools/linux-guest/src/w25-mmap-init.c:44:
+tools/linux-guest/src/w25-proc-uart.h:310:13: warning: ‘w25_ln_hex8’ defined but not used [-Wunused-function]
+  310 | static void w25_ln_hex8(struct w25_ln *l, unsigned long v)
+      |             ^~~~~~~~~~~
+tools/linux-guest/src/w25-proc-uart.h:214:13: warning: ‘w25_nanosleep’ defined but not used [-Wunused-function]
+  214 | static long w25_nanosleep(long sec, long nsec)
+      |             ^~~~~~~~~~~~~
+tools/linux-guest/src/w25-proc-uart.h:198:13: warning: ‘w25_wait4’ defined but not used [-Wunused-function]
+  198 | static long w25_wait4(long pid, int *status, int flags)
+      |             ^~~~~~~~~
+tools/linux-guest/src/w25-proc-uart.h:191:13: warning: ‘w25_execve’ defined but not used [-Wunused-function]
+  191 | static long w25_execve(const char *path, char *const *argv,
+      |             ^~~~~~~~~~
+tools/linux-guest/src/w25-proc-uart.h:186:13: warning: ‘w25_fork’ defined but not used [-Wunused-function]
+  186 | static long w25_fork(void)
+      |             ^~~~~~~~
+tools/linux-guest/src/w25-proc-uart.h:162:13: warning: ‘w25_dup2’ defined but not used [-Wunused-function]
+  162 | static long w25_dup2(int oldfd, int newfd)
+      |             ^~~~~~~~
+tools/linux-guest/src/w25-proc-uart.h:157:13: warning: ‘w25_pipe’ defined but not used [-Wunused-function]
+  157 | static long w25_pipe(int *fds)
+      |             ^~~~~~~~
+tools/linux-guest/src/w25-proc-uart.h:145:13: warning: ‘w25_read’ defined but not used [-Wunused-function]
+  145 | static long w25_read(int fd, char *s, unsigned long n)
+      |             ^~~~~~~~
+rc=0
+/tmp/w25mm-init-test: ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, BuildID[sha1]=d4a5e554e91ddf50bf0414ab58061e880d438744, not stripped

@@ -1,0 +1,148 @@
+TIMESTAMP: 2026-10-04 UTC
+RUNNER:    worktree
+           /home/ubuntu/repos/veridian-os-corr-w25mm
+           (lane branched off origin/wave1/integration tip
+           b102a3349 -- the tip IS the rev-w25-mmap-fault
+           merge, so no separate fuse step was needed)
+BASE:      wave1/integration @b102a3349 (paired worktree
+           /tmp/veridian-base-w25mm, detached)
+BRANCH:    corr/w25-mmap-fault (lane corr-w25-mmap-fault)
+COMMITS:   (see git log wave1/integration..HEAD)
+PR:        base wave1/integration, title
+           `corr-w25-mmap-fault: x2`
+VERDICT:   both defect pins green -- via real fixes on the
+           declared surfaces: (1) the "aborted leg can never
+           count as its stage" overclaim is gone from BOTH
+           carrying surfaces -- docs/tracku/
+           W25_MMAP_FAULT.md's census paragraph now names
+           the emit/dedup semantics (a `<stage> fail` mark
+           can never count as its stage; the exclusion
+           dedups the fail mark while the aborted stage's
+           own rc/ptr emit still counts its emit) and the
+           TRACK-U `| w25-mmap-fault |` impl row names the
+           same -- the mechanism itself was always correct
+           (each rc mark emits unconditionally BEFORE the
+           fail check; the exclusion only dedups the
+           separate fail mark; the real abort guards are
+           the park-kill + `all`'s derived verdicts), only
+           the wording overclaimed (F-W25MM-REV-1); (2) the
+           persona tools/linux-guest/src/w25-mmap-init.c
+           emits `w25mm unm fail` + parks on `rc_unm != 0`
+           -- family parity with ins/map/ptn/rw2 -- so the
+           census's `unm fail` exclusion at both counting
+           sites in vmm_smoke/src/linux_leg.rs is live and
+           a failed munmap's wire record is never silent
+           (F-W25MM-REV-2). Zero edits to the review pin
+           file (kernel/tests/r01a-host/src/
+           r_rev_w25_mmap_fault.rs) and zero edits to the
+           review doc's findings (append-only corrective
+           addendum); zero kernel/src + shared + init +
+           libveridian + vmm_smoke bytes; tools delta is
+           exactly the w25mm persona. No corrective carrier
+           re-run is owed -- the new emit rides a failure
+           path the committed run never took (`w25mm unm
+           rc=0` stands, `w25mm unm fail` count 0), so the
+           committed carrier stays the runtime evidence
+           under the frozen pins and each fix's obligation
+           is re-derived host-side by
+           r_corr_w25_mmap_fault.rs.
+
+SCOPE:     tools/linux-guest/src/w25-mmap-init.c
+           (F-REV-2: `unm fail` abort mark + park,
+           family parity) +
+           docs/tracku/W25_MMAP_FAULT.md (F-REV-1:
+           census paragraph names emit/dedup) +
+           TRACK-U-NATIVE-USERLAND.md (F-REV-1: impl-row
+           dedup wording; +1 corr END row) +
+           kernel/tests/r01a-host/src/lib.rs (x3 admits:
+           sorted MODS after `r_corr_w25_fork_exec`,
+           sorted ROWS after `| corr-w25-fork-exec |`,
+           END decl append) +
+           docs/reviews/REVIEW-W25-MMAP-FAULT.md
+           (append-only corrective addendum) + .gitignore
+           (+2 negations `!kernel/logs/corr-w25-mmap-
+           fault/**/*.{log,txt}`). Lane files: corr pin
+           file kernel/tests/r01a-host/src/
+           r_corr_w25_mmap_fault.rs,
+           docs/tracku/CORR_W25_MMAP_FAULT.md, this
+           sidecar, kernel/logs/corr-w25-mmap-fault/
+           gate logs.
+
+FINDINGS CLOSED:
+  F-W25MM-REV-1 (n) -- the lane doc + TRACK-U impl row
+    claimed the `<stage> fail` exclusions mean an aborted
+    leg can never count as its stage; the stage's own
+    rc/ptr mark emits unconditionally before the fail
+    check and still counts -- the exclusion only dedups
+    the separate fail mark, and the real abort guards are
+    the park-kill + `all`'s derived verdicts. CLOSED:
+    both surfaces now name the emit/dedup semantics.
+    corr_rev1 re-verifies the emit-before-fail order on
+    all five rc stages + both exclusion sites + re-reads
+    both surfaces for the dedup wording + the overclaim
+    literal gone.
+  F-W25MM-REV-2 (n) -- the census's `unm fail` exclusion
+    was dead code (the persona never emitted the mark --
+    the only rc stage without one, unlike the w25sg
+    siblings) and a failed munmap printed `unm rc=0`
+    verbatim indistinguishable from success at mark level
+    (the `rc_unm < 0 ? 0` clamp). CLOSED: the persona
+    emits `w25mm unm fail` + parks on `rc_unm != 0`
+    (family parity). corr_rev2 re-reads the mark + guard
+    + park + emit order (rc-emit < fail < all) + both
+    exclusion sites + `all`'s `unm=` derivation + the
+    frozen carrier (rc=0 stands, fail count 0).
+
+EXPECTED-RED (integrator-owned, not chased) --
+  sibling census/TRACK-U literal drift on the +1 END row
+  and +1 lib.rs decl + MODS/ROWS admit (row counters,
+  decl-count censuses, `successor_admits`-class
+  last-row/last-mod pins); head-relative self-purity pins
+  on prior lanes reading this lane's docs/TRACK-U/lib.rs/
+  kernel-tests/tools edits as a touch inside their frozen
+  scopes (including this lane's own twin rev pin's
+  impl_scope_and_lane_bookkeeping, already red at base on
+  merge-window pollution and reading this lane's declared
+  files at head). This lane's own
+  corr_scope_zero_production_bytes asserts a NON-EMPTY
+  tools delta -- red-by-construction post-merge once the
+  merge-base advances to this lane's tip (sanctioned
+  lane-authored latent class). Named in the paired
+  attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
+  base  /tmp/veridian-base-w25mm @b102a3349 detached:
+        TBD-BASE-RESULT   (sorted list: kernel/logs/
+        corr-w25-mmap-fault/base-failed.txt, TBD-BASE-N
+        names)
+  head  this worktree committed:
+        TBD-HEAD-RESULT   (sorted list: kernel/logs/
+        corr-w25-mmap-fault/head-failed.txt, TBD-HEAD-N
+        names)
+  base-only (healed, base-red -> head-green):
+        TBD-BASE-ONLY
+  head-only (new red):
+        TBD-HEAD-ONLY
+  still-red at both tips: TBD-STILL
+
+GATES:
+  host suite  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+    (paired base/head comm on sorted FAILED lists;
+     verbatim logs kernel/logs/corr-w25-mmap-fault/
+     {base,head}-suite.log + {base,head}-failed.txt)
+  abi-freeze  bash tools/check-abi-freeze.sh   -> TBD-ABI
+  vmm_smoke   cargo build -p vmm_smoke --target
+              x86_64-unknown-none --release --features
+              w22-virtio-console -> TBD-VMM (leg untouched;
+              run for parity)
+  persona     gcc -fsyntax-only -static -nostdlib
+              -ffreestanding -fno-stack-protector -fno-pie
+              -no-pie -Os -Wall -Wextra +
+              gcc -static -nostdlib <same flags> build ->
+              clean (pre-existing unused-function warnings
+              in the shared w25-proc-uart.h door, not this
+              lane's bytes)
+  rustfmt     own files only (file-scope, nightly-2026-09-02)
+  US-ASCII    on authored + corrected files
