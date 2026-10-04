@@ -1,0 +1,119 @@
+TIMESTAMP
+  2026-10-04 (rev-w25-tcp-listen lane day)
+
+RUNNER
+  Devin session -- hostile review lane; authored deliverables
+  only (docs/reviews, pin file, evidence dir, TRACK-U row,
+  lib.rs admits, .gitignore negations, this sidecar).
+  ZERO kernel/src/shared/init/vmm_smoke/tools bytes.
+
+BASE
+  detached worktree at 03d6a56a6b60ccf218c1f85aa074b053459f2446
+  -- the impl merge tip incl. integrator heals this lane
+  branched from (impl merged at
+  0776ed5807044a887f3d9a88dcd83e3872e5cf71, parents
+  d826473efe8bf9d01b5f62fe11b5bcf31c479fe8 /
+  6efd2f13e2b82bd508278dd716abe278ee4524f8; impl merge-base
+  79976ee71; heals touched TRACK-U + lib.rs only).
+
+BRANCH
+  rev/w25-tcp-listen (off 03d6a56a6)
+
+PR
+  base wave1/integration -- opened at lane end; no merge.
+
+VERDICT
+  SOUND -- 0 critical / 0 major / 1 minor / 4 notes.
+  Full findings: docs/reviews/REVIEW-W25-TCP-LISTEN.md.
+
+HOSTILE METHOD
+  Every claim of the lane's FIXED verdict re-derived from the
+  committed carrier bytes, not the prose: the carrier parsed
+  verbatim (all w25tl/guest markers extracted by needle, line
+  numbers recorded), the handshake sequence arithmetic
+  recomputed field-by-field (wire ISN family
+  0x7725_0000+conn<<12, every ack edge checked against the
+  protocol edge, the FIN's seq checked against the data
+  edge), the SYN|ACK's guest-stack provenance closed three
+  independent ways (no `staged` marker; the wire's only TCP
+  builder hardcodes sport=8425 so sport=8025 cannot be
+  wire-emitted; end_tx_frame parses only guest TX chains and
+  the arm LEARNS lst_gnxt rather than asserting a constant),
+  the /proc/net/tcp rows + PassiveOpens verified as real
+  guest fs state (rx_queue 0x27 == the 39-byte request
+  pre-recv; delta=1 is the inbound direction proof), every
+  census field re-derived, fabrication and direction-confusion
+  candidates enumerated and refuted.
+
+REVIEW INVOCATION
+  cat the lane's claims, then prove each or break it:
+  parse carrier verbatim -> recompute seq arithmetic ->
+  guest-stack vs wire-model provenance -> procfs/snmp
+  provenance -> census fields -> fabrication/direction hunt
+  -> SOUND|REVISE + defect_* pins.
+
+EVIDENCE (what this lane carries)
+  * docs/reviews/REVIEW-W25-TCP-LISTEN.md -- the review.
+  * kernel/tests/r01a-host/src/r_rev_w25_tcp_listen.rs -- 17
+    tests: 12 green re-derivation pins + 5 defect_* pins
+    asserting FIXED states (expected-red until corr).
+  * kernel/logs/rev-w25-tcp-listen/ -- evidence-slices.log
+    (verbatim needle extractions), source-audit.log
+    (mechanism anchors), suite-failed-diff.txt (paired
+    FAILED-name comm diff).
+  * kernel/logs/solo-integration/rev-w25-tcp-listen.cmd.txt --
+    this sidecar.
+  * TRACK-U-NATIVE-USERLAND.md -- the `| w25-tcp-listen-rev |`
+    END row.
+  * kernel/tests/r01a-host/src/lib.rs -- sorted MODS insert +
+    pair-adjacent ROWS insert + END decl append.
+  * .gitignore -- +2 negations
+    `!kernel/logs/rev-w25-tcp-listen/**/*.{log,txt}`.
+  * ZERO kernel/src/shared/init/vmm_smoke/tools bytes
+    authored; ZERO impl-pin/doc/sidecar edits.
+
+GATES
+  * host pin suite: paired base-vs-head below.
+  * bash tools/check-abi-freeze.sh -- FAIL, pre-existing
+    base-state red: the single stale `ee1cbf3a` marker row
+    (identical FAIL re-run on the detached base worktree;
+    integrator-owned, the same class every recent lane
+    sidecar names). Classified, not chased; zero lane files
+    are ABI-watched.
+  * cargo build -p vmm_smoke --target x86_64-unknown-none
+    --release --features w22-virtio-console -- clean
+    (release profile finished in 26.46s).
+  * rustfmt --edition 2021 --config skip_children=true --check
+    on the pin file -- clean; lib.rs keeps its hand-wrapped
+    style (no rustfmt on mod-declaring files).
+  * US-ASCII on all authored bytes.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm)
+  base  detached worktree @03d6a56a6:
+    test result: FAILED. 9798 passed; 653 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 53.90s
+  head  this worktree (lane tip):
+    test result: FAILED. 9810 passed; 658 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 46.33s
+  head-only (new red): exactly the five defect_* pins --
+    defect_m_w25tl_rev1_synack_dport_mislabel,
+    defect_n_w25tl_rev2_census_quote_drops_ldp,
+    defect_n_w25tl_rev3_req_prefix_only,
+    defect_n_w25tl_rev4_tracker_req_bytes_39,
+    defect_n_w25tl_rev5_fin_seq_mislabel --
+    expected-red by design until corr-w25-tcp-listen.
+    All 12 green pins pass (incl. rev_lane_bookkeeping).
+  healed (base-red -> head-green): none.
+  full diff: kernel/logs/rev-w25-tcp-listen/suite-failed-diff.txt
+
+RESIDUALS (named, out of scope)
+  * The lane's own named bound stands: a single tracked
+    inbound session at a time (a foreign knock/segment while
+    live counts `unx`, never answered); in-order delivery
+    only; the wire never retransmits.
+  * The data-riding-FIN path is unexercised on this carrier
+    (the guest closed bare) -- F-W25TL-REV-5 names the
+    latent mislabel it carries.
+  * check-abi-freeze's `ee1cbf3a` stale marker row is
+    integrator-owned pre-existing red on base and head
+    alike.

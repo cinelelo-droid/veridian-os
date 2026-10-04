@@ -104,28 +104,30 @@ GATES:
       R01A_HOST_REPO_ROOT=<repo> \
       cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib
     base d826473ef (solo):    9,790 pass / 651 fail / 19 ignored
-    base a16e9c434 (merged):  9,808 pass / 653 fail / 19 ignored
-    head (fused, final):      9,786 pass / 683 fail / 19 ignored
+    base a16e9c434 (merge 1): 9,808 pass / 653 fail / 19 ignored
+    base 63ca659c1 (merge 2): 9,820 pass / 658 fail / 19 ignored
+    head (fused, final):      9,807 pass / 679 fail / 19 ignored
     own pins: 8/8 green (machinery, wiring, carrier proof, census
       honesty, stage_span re-aim, docs, sidecar, bookkeeping).
-    paired comm diff vs the merged base: 0 healed; 30 newly-red,
-    all classified expected-red classes (listed, not fixed):
+    paired comm diff vs the newest merged base (63ca659c1, the
+    rev-w25-tcp-listen landing): 0 healed; 21 newly-red, all
+    classified expected-red classes (listed, not fixed):
       - r_audit_merge24::defect_am24_2_loader_arm_unreaimed:
         integrator-owned loader-arm literal drift -- the union
-        protocol re-opens it every fuse (arm now 5_157 live).
-      - head-relative scope/bookkeeping x19 (corr_scope_zero_
-        production_bytes x8, zero_production_bytes* x7,
-        review_bookkeeping / bookkeeping / lane_scope /
-        zero_unowned_production_bytes x4): these pins measure
-        whole base..HEAD bytes or hunt frozen literals; every
-        lane's landing trips them by design (n-AM24-5 class).
-      - r_rev_w18_*::review_bookkeeping x2 +
-        r_rev_w19_*::review_bookkeeping x5 +
-        r_rev_w16_unsafe_docs::bookkeeping: census literals
-        hunting pre-union band/stage values (4023/4024-era).
-      - r_w24_http_complete::lane_scope_is_evidence_only +
-        r_w25_vcpu_inject::scope_zero_production_bytes: same
-        head-relative scope class.
+        protocol re-opens it every fuse (arm still 5_157 live;
+        the rev lane touched zero init bytes so the count did
+        not move at this fuse).
+      - head-relative scope/bookkeeping x20: corr_scope_* x9
+        (zero_production_bytes x7 + is_records_domain x2),
+        r_rev_w15_*/w16_nohz zero_production_bytes* x4,
+        r_rev_w16_unsafe_docs::bookkeeping x1,
+        r_rev_w20/w21/w22 zero_unowned_production_bytes x3,
+        r_rev_w25_tcp_listen::impl_scope_and_lane_bookkeeping
+        x1, r_w24_http_complete::lane_scope_is_evidence_only
+        + r_w25_vcpu_inject::scope_zero_production_bytes x2:
+        these pins measure whole base..HEAD bytes or hunt
+        frozen literals; every lane's landing trips them by
+        design (n-AM24-5 class).
     (the intermediate solo run showed own bookkeeping reds
     pending this file + the lib.rs loader arm stale at 5_127;
     both closed -- the arm re-aimed 5_127 -> 5_137 solo, then
