@@ -652,8 +652,11 @@ mod tests {
         // Re-aim (integrator): loader grew past the audited 5_016
         // through the w25 wave (guest-shell/tcp-bulk/vcpu-inject/
         // tcp-listen unions) -- literal re-aimed to live 5_135.
+        // Re-aim (integrator): 5_135 -> 5_173 -- signal-delivery/
+        // fork-exec/udp-datagram unions kept growing the loader
+        // (stage_span band now 3888..4025); literal re-aimed to live.
         assert_eq!(
-            live, 5_135,
+            live, 5_173,
             "live loader recount drifted from the audited union truth"
         );
     }

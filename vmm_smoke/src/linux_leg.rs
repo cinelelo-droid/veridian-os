@@ -6133,6 +6133,21 @@ struct W12Wire {
     lst_rst: u64,
     lst_ckb: u64,
     lst_dup: u64,
+    // W25 (udp-datagram): the first UDP datagram exchange --
+    // the wire's datagram peer on `W25UD_PORT`. `ud_q`
+    // well-formed requests observed, `ud_a` answers staged,
+    // `ud_v` answers whose emitted datagram verify-folded
+    // clean before staging, `ud_b` malformed payloads
+    // dropped, `ud_k` bad-checksum datagrams dropped,
+    // `ud_f` verify-fold failures (a builder defect, never
+    // expected). A clean exchange reads ud_q>=1 ud_a=1
+    // ud_v=1 ud_b=0 ud_k=0 ud_f=0.
+    ud_q: u64,
+    ud_a: u64,
+    ud_v: u64,
+    ud_b: u64,
+    ud_k: u64,
+    ud_f: u64,
 }
 
 /// W21 (arp-resolve): the 16-bit one's-complement checksum the
@@ -6455,6 +6470,28 @@ const W25TL_REQ: &[u8] = b"GET /w25tl HTTP/1.0\r\nHost: veridian\r\n\r\n";
 /// the drained stream.
 const W25TL_RESP: &[u8] = b"veridian w25tl listen reply\n";
 
+/// W25 (udp-datagram): the first UDP datagram exchange -- a
+/// synthesized datagram peer on `W21_GW_IP`:`W25UD_PORT`
+/// answering `W25UD_REQ`+nonce requests with
+/// `W25UD_ANS`+nonce replies. The request's UDP checksum
+/// folds clean before the payload even parses (RFC 768: a
+/// zero field means none -- skipped, not a drop; nonzero
+/// must fold to zero), and the reply's checksum is computed
+/// into the datagram then verify-folded over the emitted
+/// bytes before staging -- checksum-verified BOTH ways.
+/// SYNTHESIZED, same doctrine: every wire-emitted byte is
+/// built in-model -- faithful peer, never loopback.
+const W25UD_PORT: u16 = 9525;
+/// W25: the request magic the persona's sendto() leads with
+/// -- the payload is magic + a guest-drawn nonce BE32, ten
+/// bytes.
+const W25UD_REQ: &[u8] = b"W25UDQ";
+/// W25: the answer magic -- the reply payload is magic + the
+/// request's nonce echoed BE32, fifteen bytes. The echoed
+/// nonce is the reply's causal bind to its request: a staged
+/// template could never carry the guest's drawn value.
+const W25UD_ANS: &[u8] = b"W25UD-REPLY";
+
 /// W25 (tcp-bulk): the staged bulk response head -- the same
 /// HTTP/1.0 shape as `w24_http_head` (a separate builder, so the
 /// w24 path stays byte-identical) with `Content-Length` emitted
@@ -6603,6 +6640,64 @@ fn w24_dns_pkt(
     let t = 34usize;
     let ulen = (8 + mn) as u16;
     out[t..t + 2].copy_from_slice(&W24_DNS_PORT.to_be_bytes());
+    out[t + 2..t + 4].copy_from_slice(&lport.to_be_bytes());
+    out[t + 4..t + 6].copy_from_slice(&ulen.to_be_bytes());
+    out[t + 6] = 0;
+    out[t + 7] = 0;
+    out[t + 8..t + 8 + mn].copy_from_slice(&msg[..mn]);
+    let end = t + 8 + mn;
+    let cs = w24_udp_cksum(&W21_GW_IP, gip, &out[t..end]);
+    out[t + 6..t + 8].copy_from_slice(&cs.to_be_bytes());
+    end
+}
+
+/// W25 (udp-datagram): one packet of the wire's datagram peer
+/// -- eth (dst = guest MAC / src = `W21_GW_MAC`) + IPv4 (src =
+/// `W21_GW_IP` / dst the guest's address, DF, ttl 64, proto
+/// 17, header checksum recomputed) + UDP (sport
+/// `W25UD_PORT`, dport the request's source port, length +
+/// checksum filled) + the answer payload: `W25UD_ANS` + the
+/// request's nonce BE32. The exact byte shape the wire
+/// emits -- not loopback, not a borrowed template. Returns
+/// the packet length.
+fn w25ud_pkt(
+    gmac: &[u8; 6],
+    gip: &[u8; 4],
+    lport: u16,
+    nonce: u32,
+    out: &mut [u8; 256],
+) -> usize {
+    out[0..6].copy_from_slice(gmac);
+    out[6..12].copy_from_slice(&W21_GW_MAC);
+    out[12] = 0x08;
+    out[13] = 0x00;
+    // The answer message: magic + the request's nonce echoed.
+    let mut msg = [0u8; 16];
+    msg[..W25UD_ANS.len()].copy_from_slice(W25UD_ANS);
+    msg[W25UD_ANS.len()..W25UD_ANS.len() + 4]
+        .copy_from_slice(&nonce.to_be_bytes());
+    let mn = W25UD_ANS.len() + 4;
+    // IPv4 -- ihl 5, DF set, ttl 64, proto 17.
+    let total = (20 + 8 + mn) as u16;
+    out[14] = 0x45;
+    out[15] = 0;
+    out[16..18].copy_from_slice(&total.to_be_bytes());
+    out[18] = 0;
+    out[19] = 0;
+    out[20] = 0x40;
+    out[21] = 0;
+    out[22] = 64;
+    out[23] = 17;
+    out[24] = 0;
+    out[25] = 0;
+    out[26..30].copy_from_slice(&W21_GW_IP);
+    out[30..34].copy_from_slice(gip);
+    let cs = w21_cksum(&out[14..34]);
+    out[24..26].copy_from_slice(&cs.to_be_bytes());
+    // UDP -- sport `W25UD_PORT`, dport the request's source.
+    let t = 34usize;
+    let ulen = (8 + mn) as u16;
+    out[t..t + 2].copy_from_slice(&W25UD_PORT.to_be_bytes());
     out[t + 2..t + 4].copy_from_slice(&lport.to_be_bytes());
     out[t + 4..t + 6].copy_from_slice(&ulen.to_be_bytes());
     out[t + 6] = 0;
@@ -8366,6 +8461,86 @@ impl W12Wire {
                             }
                         }
                     }
+                    // W25 (udp-datagram): the first UDP datagram
+                    // exchange -- the wire's datagram peer on
+                    // `W25UD_PORT` answering `W25UD_REQ`+nonce
+                    // requests. The request's checksum folds
+                    // clean before the payload parses (a zero
+                    // field is RFC 768's no-checksum, skipped
+                    // not dropped); the reply binds the
+                    // exchange by echoing the nonce, and its
+                    // own checksum verify-folds over the
+                    // emitted datagram before it stages -- a
+                    // faithful peer never emits a corrupt
+                    // packet. Malformed payloads and bad
+                    // checksums drop counted, never silent.
+                    if ulen >= 8 && t + ulen <= seg_end && dport == W25UD_PORT {
+                        let csum = u16::from_be_bytes([f[t + 6], f[t + 7]]);
+                        let gip = [f[26], f[27], f[28], f[29]];
+                        let mut gmac = [0u8; 6];
+                        gmac.copy_from_slice(&f[6..12]);
+                        let m = &f[t + 8..t + ulen];
+                        if csum != 0
+                            && w24_udp_cksum(&gip, &W21_GW_IP, &f[t..t + ulen]) != 0
+                        {
+                            self.ud_k += 1;
+                            if self.ud_k <= 4 {
+                                print("[vmm_smoke] w25ud ckbad\n");
+                            }
+                        } else if m.len() == W25UD_REQ.len() + 4
+                            && &m[..W25UD_REQ.len()] == W25UD_REQ
+                        {
+                            let sport = u16::from_be_bytes([f[t], f[t + 1]]);
+                            let nonce = u32::from_be_bytes([
+                                m[W25UD_REQ.len()],
+                                m[W25UD_REQ.len() + 1],
+                                m[W25UD_REQ.len() + 2],
+                                m[W25UD_REQ.len() + 3],
+                            ]);
+                            self.ud_q += 1;
+                            if self.ud_q <= 8 {
+                                print("[vmm_smoke] w25ud req nonce=");
+                                print_hex(u64::from(nonce));
+                                print(" sport=");
+                                print_u64(u64::from(sport));
+                                print("\n");
+                            }
+                            let mut p = [0u8; 256];
+                            let np = w25ud_pkt(&gmac, &gip, sport, nonce, &mut p);
+                            // The emitted datagram verify-folds
+                            // before it stages -- the wire-side
+                            // half of the checksum-verified
+                            // proof. `p[34..np]` is the whole
+                            // UDP datagram, checksum field
+                            // already filled, so a correctly
+                            // built packet folds to zero.
+                            if w24_udp_cksum(&W21_GW_IP, &gip, &p[34..np]) == 0 {
+                                self.ud_v += 1;
+                                if self.pend_n < self.pend.len() {
+                                    self.pend[self.pend_n][..np]
+                                        .copy_from_slice(&p[..np]);
+                                    self.pend_len[self.pend_n] = np;
+                                    self.pend_n += 1;
+                                    self.ud_a += 1;
+                                    if self.ud_a <= 4 {
+                                        print("[vmm_smoke] w25ud ans staged\n");
+                                    }
+                                } else {
+                                    self.pend_drop += 1;
+                                }
+                            } else {
+                                self.ud_f += 1;
+                                if self.ud_f <= 4 {
+                                    print("[vmm_smoke] w25ud vfail\n");
+                                }
+                            }
+                        } else {
+                            self.ud_b += 1;
+                            if self.ud_b <= 4 {
+                                print("[vmm_smoke] w25ud badq\n");
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -9191,6 +9366,27 @@ fn w15net_done(
     print_u64(wire.lst_ckb);
     print(" ldp=");
     print_u64(wire.lst_dup);
+    print("\n");
+    // W25 (udp-datagram): the datagram peer's own line -- a
+    // third census line so the served-session census and the
+    // w25tl line both stay byte-identical: `udq` well-formed
+    // requests observed, `uda` answers staged, `udv` answers
+    // verify-folded clean over the emitted datagram (== uda on
+    // a healthy wire), `udb` malformed drops, `udk`
+    // bad-checksum drops, `udf` verify-fold failures. A clean
+    // exchange reads udq>=1 uda=1 udv=1 udb=0 udk=0 udf=0.
+    print("[vmm_smoke] w25ud done: udq=");
+    print_u64(wire.ud_q);
+    print(" uda=");
+    print_u64(wire.ud_a);
+    print(" udv=");
+    print_u64(wire.ud_v);
+    print(" udb=");
+    print_u64(wire.ud_b);
+    print(" udk=");
+    print_u64(wire.ud_k);
+    print(" udf=");
+    print_u64(wire.ud_f);
     print("\n");
 }
 
@@ -13539,8 +13735,12 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         // install/send/deliver/
                                         // handler/sigreturn/fatal
                                         // step the door carried
-                                        // verbatim.
-                                        if uart.line(n).contains("w25sg ins ") {
+                                        // verbatim. `w25sg ins fail`
+                                        // is the persona's abort
+                                        // mark, not an install.
+                                        if uart.line(n).contains("w25sg ins ")
+                                            && !uart.line(n).contains("ins fail")
+                                        {
                                             w25sg_ins += 1;
                                         }
                                         if uart.line(n).contains("w25sg snd ") {
@@ -17065,8 +17265,11 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         }
         // W25 (signal-delivery): the same stage-marker scans on
         // the tail flush -- a final marker truncated mid-line
-        // still counts against its stage's ledger.
-        if uart.line(uart.pending()).contains("w25sg ins ") {
+        // still counts against its stage's ledger. The `ins fail`
+        // abort mark never counts as an install.
+        if uart.line(uart.pending()).contains("w25sg ins ")
+            && !uart.line(uart.pending()).contains("ins fail")
+        {
             w25sg_ins += 1;
         }
         if uart.line(uart.pending()).contains("w25sg snd ") {

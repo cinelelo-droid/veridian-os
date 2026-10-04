@@ -181,6 +181,7 @@ mod tests {
             "w25sg fork rc=",
             "w25sg snd pid=",
             "ppid=1",
+            "w25sg reap rc=46 st=00000000",
             "w25sg dlv sig=10",
             "sno=10",
             "code=0",
@@ -203,6 +204,7 @@ mod tests {
         // whole chain precedes the done census.
         let ins = log.find("w25sg ins rc=").unwrap();
         let snd = log.find("w25sg snd pid=").unwrap();
+        let reap = log.find("w25sg reap rc=").unwrap();
         let dlv = log.find("w25sg dlv sig=").unwrap();
         let hdl = log.find("w25sg hdl ok=").unwrap();
         let ret = log.find("w25sg ret rc=").unwrap();
@@ -212,7 +214,8 @@ mod tests {
         let cen = log.find("w25sig done: ins=").unwrap();
         assert!(
             ins < snd
-                && snd < dlv
+                && snd < reap
+                && reap < dlv
                 && dlv < hdl
                 && hdl < ret
                 && ret < arm

@@ -612,10 +612,14 @@ mod tests {
         assert!(lib.contains("| w25-fork-exec |"));
         let gi = read_anchor(GITIGNORE);
         assert!(gi.contains("!kernel/logs/w25-fork-exec/"));
-        // This rev lane authored zero production bytes.
+        // This rev lane authored zero production bytes: the
+        // window is frozen to the lane's authored commits
+        // (b202c7d21..13674306c) so later first-parent merges
+        // cannot drift the measurement (the head-relative
+        // self-purity class that reds sibling pins at tip).
         let rev = diff_names(
             "b202c7d21",
-            "HEAD",
+            "13674306c",
             &["kernel/src", "shared", "init", "vmm_smoke", "tools"],
         );
         assert!(
