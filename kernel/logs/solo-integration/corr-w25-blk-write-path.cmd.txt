@@ -116,15 +116,31 @@ EXPECTED-RED (integrator-owned, not chased) --
   touch inside their frozen scopes. Named in the paired
   attribution below.
 
-PAIRED ATTRIBUTION (sorted FAILED-name comm; TBD until the
-  committed-state paired run lands -- the `bookkeeping`-class
-  asserts require committed lane bytes):
-  base  /tmp/veridian-base-w25bwp @46efd095a detached: TBD
-  head  this worktree (post-commit): TBD
-  base-only (healed, base-red -> head-green): TBD -- the
-    five defect pins.
-  head-only (new red): TBD -- the EXPECTED-RED class above,
-    integrator-owned.
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
+  base  /tmp/veridian-base-w25bwp @46efd095a detached:
+        test result: FAILED. 9581 passed; 618 failed;
+        19 ignored; 0 measured; 0 filtered out; finished in
+        53.70s
+  head  this worktree (post-commit 88597bc9a):
+        test result: FAILED. 9593 passed; 614 failed;
+        19 ignored; 0 measured; 0 filtered out; finished in
+        48.30s
+  base-only (healed, base-red -> head-green) -- exactly the
+    five defect pins, nothing else:
+    r_rev_w25_blk_write_path::tests::defect_m_w25bwp_rev1_first_time_falsified
+    r_rev_w25_blk_write_path::tests::defect_n_w25bwp_rev2_wb_head_misquote
+    r_rev_w25_blk_write_path::tests::defect_n_w25bwp_rev3_descs_enumeration
+    r_rev_w25_blk_write_path::tests::defect_n_w25bwp_rev4_tracker_test_count
+    r_rev_w25_blk_write_path::tests::defect_n_w25bwp_rev5_w16intx_miscite
+  head-only (new red) -- exactly one, the EXPECTED-RED class:
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+    ("reviewed-lane byte touched: docs/tracku/
+    CORR_W25_BLK_WRITE_PATH.md" -- the w16-unsafe-docs review
+    lane's frozen-scope bookkeeping pin reads this lane's new
+    corr doc as a touch inside its frozen docs/tracku/ scope;
+    the same head-relative self-purity class every later lane
+    records. Integrator-owned; green again at the next fuse.)
+  618 - 5 healed + 1 new = 614: closed.
 
 GATES:
   host suite  cd /tmp && RUST_MIN_STACK=16777216 \
