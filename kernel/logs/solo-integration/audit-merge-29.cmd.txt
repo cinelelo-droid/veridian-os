@@ -1,0 +1,207 @@
+TIMESTAMP: 2026-10-04T07:35:00Z
+BASE: d0041fc3b (audit-merge-28's heal commit; the paired-diff
+  base is the window base itself)
+BRANCH: audit/merge-29 (wave1 line)
+VERDICT: 0c/0M/3m/1n
+WINDOW: d0041fc3b..30d337e66 first-parent -- 8 commits:
+  5 merge commits + 3 non-merge lane commits on the spine.
+  First-parent in landing order:
+  ad0af698c (rev-w24-hvc0-input lane commit -- review verdict
+    SOUND + defect pins x3),
+  1876154ed (lane-side fusion: wave1/integration d0041fc3b
+    INTO rev/w24-hvc0-input -- the audit-27 n-AM27-2
+    reversed-orientation pattern; adopted as spine; union
+    complete),
+  d7181e42e/daf08698e (corr-w24-hvc0-input close + sidecar
+    fast-forwards on the adopted chain),
+  2a0ed7ed4 (feat/w24-dns-udp landing -- UNION-INCOMPLETE,
+    m-AM29-1: r_w24_dns_udp END-decl tail truncated; caught
+    in-window as F-W24DNS-REV-3, healed at 30d337e66),
+  b792a4ea5 (rev/w24-dns-udp landing -- P2-contains-P1:
+    merge base == P1 2a0ed7ed4, result tree byte-identical
+    to P2 da4bc9f9b; union-complete by containment),
+  39e328f0a (feat/w24-multi-conn landing, stale base --
+    lane cut at daf08698e, merged against b792a4ea5; union
+    complete on all 5 contested files),
+  30d337e66 (corr/w24-dns-udp landing -- union complete;
+    restores the m-AM29-1 decl-tail pair verbatim).
+SCOPE: docs/audits/AUDIT-MERGE-29.md +
+  kernel/tests/r01a-host/src/r_audit_merge29.rs + lib.rs
+  admits (MODS sorted insert after "r_audit_merge_28", ROWS
+  sorted insert after the audit-merge-28 member, END decl
+  block appended, Re-aim (audit-merge-29) x3) +
+  TRACK-U-NATIVE-USERLAND.md +1 END row (| audit-merge-29 |,
+  776 -> 777) + this sidecar.
+  HEALS AUTHORED (integrator-owned, in-branch, narrated -- 1
+  heal mark):
+  1. "init/src/loader.rs" => 5_046 -> 5_052 census arm
+     re-aimed to live recount (m-AM24-2 reopen / m-AM29-3:
+     +6, all pre-window -- w24-hvc0-input's impl staging
+     growth at 063654d8d, landed 21bae1ee8).
+  ZERO bytes to kernel/src, shared/, vmm_smoke, init/, tools/
+  production surfaces (pin/test-assertion surfaces only).
+
+FINDINGS:
+#   m-AM29-1 (m, defect_am29_1 pinned, GREEN -- discharged
+#     in-window) -- merge 2a0ed7ed4 (feat/w24-dns-udp landing)
+#     truncated r_w24_dns_udp's END-decl comment-block tail:
+#     the `// Decl at END -- every prior END-reaching reader
+#     carries the` template line and the `// this lane's END
+#     decl */` closer dropped, leaving `// successor_admits
+#     hatch. /* Re-aim (w24-dns-udp):` dangling. Neither
+#     parent deleted them (P2 a6af70dbf authored the full
+#     block; P1's tip pre-dates the decl) -- the merge
+#     resolution truncated them: integrator-owned union
+#     loss, same class as m-AM28-1/m-AM28-2. rev-w24-dns-udp
+#     filed it as F-W24DNS-REV-3 (defect_n_w24dns_rev3_
+#     end_decl_pair); corr-w24-dns-udp restored the pair
+#     verbatim at 30d337e66.
+#   m-AM29-2 (m, defect_am29_2 pinned expected-red) --
+#     merge d1071bca3 (audit-merge-28's own landing,
+#     PRE-WINDOW) truncated r_audit_merge_28's END-decl
+#     comment-block tail by the same pair (the `// Decl at
+#     END` lead + `// this lane's END decl */` closer; the
+#     `/* Re-aim` opener left dangling). P2 8b22c6b2c carried
+#     the complete block; the result dropped it; still
+#     truncated at tip 30d337e66. Integrator-owned union
+#     loss; pin asserts the FIXED state and stays red until
+#     a corr lane restores the bytes verbatim.
+#   m-AM29-3 (m, m-AM24-2 reopen, HEALED) -- the loader
+#     census arm still read => 5_046 while live was 5,052
+#     (+6, all pre-window: w24-hvc0-input impl staging at
+#     063654d8d via 21bae1ee8). Re-aimed to 5_052 with
+#     narration; defect_am12_1_dup_loader_arm goes green on
+#     its arm==live clause; defect_am24_2_loader_arm_unreaimed
+#     stays red on its frozen live==5_016 clause --
+#     assertions never edited.
+#   n-AM29-1 (n) -- landing topology: rev-w24-hvc0-input +
+#     corr-w24-hvc0-input entered the spine by first-parent
+#     adoption through the lane-side fusion 1876154ed (P1
+#     lane, P2 spine), and b792a4ea5 is a P2-contains-P1
+#     landing. Unions verified complete; notes only.
+#
+#   Verified claims (re-derived this lane):
+#   * Union completeness proven at every contested junction
+#     except the two pinned truncations -- multiset
+#     union re-derivation (base - dels + adds per parent) is
+#     line-set exact at 1876154ed, b792a4ea5 (containment),
+#     39e328f0a, and 30d337e66 on .gitignore, TRACK-U,
+#     lib.rs, net-init.c, linux_leg.rs; the only drop in the
+#     whole window is 2a0ed7ed4's 2-line decl-tail loss.
+#   * 1876154ed's P2-side deletions (4 lib.rs lines) are the
+#     heal commit d0041fc3b's own authored removals
+#     (audit-28's admit reseat + arm re-aim), not union loss.
+#   * 30d337e66's single TRACK-U deletion is corr-w24-
+#     dns-udp's sanctioned row record-correction (33 -> 29
+#     byte query, closing F-W24DNS-REV-1).
+#   * TRACK-U |-row walk: 770 base -> 776 tip (+6 lane
+#     rows, one END row each, chronological) -> 777 with
+#     this lane.
+#   * lib.rs pub-mod census 988 -> 994 -> 995 with this
+#     lane; zero duplicate decl lines (the iommu
+#     cfg-exclusive pair legit); END-decl chronology intact
+#     modulo the pinned comment truncations (decl lines
+#     themselves all present). ROWS dup members x3 are
+#     pre-window and inherited (corr-w2-choreo-pool-headroom,
+#     rev-w5-sharedframe-nested, w5-sharedframe-nested) --
+#     n-screened, not window defects.
+#   * Review-surface discipline: CLOSED addendum counts
+#     REVIEW-W24-DNS-UDP x3 / REVIEW-W24-HVC0-INPUT x3; docs
+#     byte-identical except append-only corr addenda.
+#   * 6 in-window defect_* pins verbatim and green at tip
+#     (real corr fixes; zero assertion edits).
+#   * Live recounts at landing: TRACK-U rows 777; init/src
+#     7_163; loader arm singleton at live 5_052 post-heal.
+#   * init/src/loader.rs untouched in-window -- stage_span
+#     `limit: 4018` + fence 4018..4096 unchanged; no re-aim
+#     owed.
+#   * Heal censuses at tip: audit-17 x1, audit-18 x1,
+#     audit-19 x6, audit-20 x6, audit-21 x8, audit-22 x6,
+#     audit-23 x0, audit-24 x0, audit-25 x2, audit-26 x0,
+#     audit-merge-27 x4, audit-merge-28 x3, audit-merge-29
+#     x1 (this lane).
+#   * Marker sweep: zero <<<<<<< / ======= / >>>>>>> /
+#     ||||||| line-start markers in .gitignore, TRACK-U,
+#     lib.rs, linux_leg.rs, net-init.c at every merge result
+#     and at tip.
+#
+#   Expected-red (integrator-owned, not chased) --
+#     defect_am29_2 (this lane's own pin asserting the FIXED
+#     state -- red until a corr lane restores the dropped
+#     comment bytes) plus the sibling census/TRACK-U literal
+#     drift on the +1 END row and +1 lib.rs decl and the
+#     in-window superseded literals named below --
+#     classified, not chased.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm):
+  Base: clean worktree @d0041fc3b -- 9,449 passed /
+    592 failed.
+  Tip: this worktree @audit/merge-29 tip -- 9,520 passed /
+    595 failed.
+  comm -23 (base-red -> tip-green): 2 --
+    r_audit_merge12_w1::tests::defect_am12_1_dup_loader_arm
+      -- arm==live again post-heal (m-AM29-3 discharged),
+    r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+      -- head-relative self-purity pin settled (the
+      origin/wave1/integration..HEAD prod diff is empty once
+      HEAD sits at the remote tip).
+  comm -13 (base-green -> tip-red): 5 total, of which 2 were
+    this lane's own transient drafting states fixed before
+    commit (lane_bookkeeping red until this sidecar exists;
+    merge_unions_verified red on a needle that read a C
+    string literal split across lines -- retargeted to the
+    committed mark text). Commit-state newly-red: 3, all
+    sanctioned or by-design --
+      r_audit_merge29::tests::defect_am29_2_audit28_landing_
+        truncated_own_decl_tail (red by design),
+      r_rev_w24_http_fetch::tests::guest_client_block_rederives
+        (frozen 12,000-byte window after `w23 done`
+        undersized: in-window guest inserts pushed the
+        `w19 netinit park` mark from +8,088B to +29,647B --
+        the mark survives; sanctioned frozen-window
+        supersession, same class as AM-28's
+        w17_producer_absence finding),
+      r_w24_multi_conn::tests::lane_scope_is_test_domain
+        (head-relative scope pin authored in-window: at the
+        integration tip merge-base==HEAD so the lane delta
+        reads empty vs its frozen two-file expectation --
+        red on the spine, green in lane context).
+  Already-red at base, staying red (out of the comm diff):
+    r_audit_merge_28::tests::defect_states_verbatim +
+    r_audit_merge_28::tests::merge_unions_verified (frozen
+    audited-tip truth superseded: `=> 5_046` arm literal /
+    decl census 987 / arm==live), defect_am24_2 (frozen
+    live==5_016 clause), defect_am28_1/2 (red by design).
+  Window defect_* pins: all 6 verbatim and green at tip --
+  absent from both comm arms.
+
+GATES (verbatim tails):
+  abi-freeze:
+    $ bash tools/check-abi-freeze.sh
+    PASS (bound proof @ 50da743d9d5f) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+    PASS: no manifest-touching commits since latest gated manifest commit 50da743d9d5f -- provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+  host suite (pinned invocation, filtered):
+    $ cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=<worktree> \
+      cargo test --manifest-path \
+      <worktree>/kernel/tests/r01a-host/Cargo.toml \
+      --lib r_audit_merge29
+    test r_audit_merge29::tests::merge_survival_table ... ok
+    test r_audit_merge29::tests::window_lanes_admitted ... ok
+    test r_audit_merge29::tests::merge_unions_verified ... ok
+    test r_audit_merge29::tests::fusions_and_ff_landings_verified ... ok
+    test r_audit_merge29::tests::sanctioned_supersessions_honest ... ok
+    test r_audit_merge29::tests::heals_and_dedup_honest ... ok
+    test r_audit_merge29::tests::defect_states_verbatim ... ok
+    test r_audit_merge29::tests::lane_bookkeeping ... ok
+    test r_audit_merge29::tests::defect_am29_1_dns_udp_merge_truncated_decl_tail ... ok
+    test r_audit_merge29::tests::defect_am29_2_audit28_landing_truncated_own_decl_tail ... FAILED
+    failures:
+        r_audit_merge29::tests::defect_am29_2_audit28_landing_truncated_own_decl_tail
+    test result: FAILED. 9 passed; 1 failed; 0 ignored; 0 measured; 10124 filtered out
+    (the single failure is this lane's own defect_* pin
+    asserting the FIXED state -- expected-red until a corr
+    lane restores r_audit_merge_28's dropped comment bytes)
+  US-ASCII: this lane's authored files pass
+    (asserted by lane_bookkeeping).
