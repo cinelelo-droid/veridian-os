@@ -375,6 +375,26 @@ impl Uart16550 {
         v
     }
 
+    /// W24 (third-reset-bound): park-time snapshot for the feed
+    /// forensics -- one tuple so a parked run names the claim/RBR
+    /// state that swallowed the staged bytes: (ier, lsr, rbr_full,
+    /// staged bytes still queued, rdai_hold, rbr_reads, overruns,
+    /// rx_delivered, claimed, line-mode).
+    pub fn w24_park_state(&self) -> (u8, u8, bool, usize, u64, u64, u64, u64, bool, bool) {
+        (
+            self.ier,
+            self.lsr(),
+            self.rbr_full,
+            self.rxq_len,
+            self.rdai_hold,
+            self.rbr_reads,
+            self.overruns,
+            self.rx_delivered,
+            self.rx_claimed(),
+            self.line,
+        )
+    }
+
     /// `in` on a COM1 register (offset 0..=7 past `0x3F8`).
     /// DLAB steers +0/+1 to the divisor latch -- notably: reading +0
     /// with DLAB set returns DLL and does NOT drain RBR.

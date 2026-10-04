@@ -2572,9 +2572,12 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // 122 + w21-cf9 +4 = demand 126 summed over merge-base;
         // band 3888..4014 inside the same fence headroom
         // (4014..4096).
+        // Re-aim (w24-third-reset-bound): union demand 127
+        // (the w24 dexc/streak machinery adds one PT_LOAD page)
+        // summed over the w21-cf9 126 -- band 3888..4015.
         stage_span: SlotSpan {
             base: 3888,
-            limit: 4014, // Re-aim (w24-virtio-rng + w21-cf9-reset union): union demand 126 summed over merge-base (base 122 + w21-cf9 +4); inside fence 4014..4096
+            limit: 4015, // Re-aim (w24-third-reset-bound): union demand 127 summed over the w21-cf9 126; inside fence 4015..4096
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,

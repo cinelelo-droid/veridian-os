@@ -12273,6 +12273,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w23_second_pass", /* Re-aim (w23-second-pass): this lane's pin mod admitted sorted */
         "r_w23_tcp_handshake", /* Re-aim (w23-tcp-handshake): this lane's pin mod admitted sorted */
         "r_w24_http_fetch", /* Re-aim (w24-http-fetch): this lane's pin mod admitted sorted */
+        "r_w24_third_reset_bound", /* Re-aim (w24-third-reset-bound): this lane's pin mod admitted sorted */
         "r_w24_virtio_rng", /* Re-aim (w24-virtio-rng): this lane's pin mod admitted sorted */
 
         "r_w2_choreo_pool_headroom", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -13140,6 +13141,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w23-tcp-handshake-rev |", /* Re-aim (rev-w23-tcp-handshake): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-http-fetch |", /* Re-aim (w24-http-fetch): this lane's ledger row admitted sorted */
         "| w24-http-fetch-rev |", /* Re-aim (rev-w24-http-fetch): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w24-third-reset-bound |", /* Re-aim (w24-third-reset-bound): this lane's ledger row admitted sorted */
         "| w24-virtio-rng |", /* Re-aim (w24-virtio-rng): this lane's ledger row admitted sorted */
         "| w24-virtio-rng-rev |", /* Re-aim (rev-w24-virtio-rng): review ledger row admitted sorted (pair-adjacent to the impl row) */
 
@@ -20343,3 +20345,26 @@ pub mod r_audit_merge26;
 // successor_admits hatch. /* Re-aim (w21-cf9-reset):
 // this lane's END decl */
 pub mod r_w21_cf9_reset;
+
+// `r_w24_third_reset_bound` -- lane w24-third-reset-bound: root-cause
+// + close of the w21-cf9-reset residual bound -- on generation 2
+// (the stock `reboot -f` path, third reset attempt) the triple
+// fault never composed as a counted w17r req because the leg's
+// deliverability cascade is a *prediction* (gate-state + push
+// probes) that kept returning Inject while silicon's deliveries
+// faulted on the same push window forever -- and
+// `W17R_MAX_RESETS = 2` independently capped the door. The lane
+// adds the observed-fault layer: a post-commit stale-(rip,vec)
+// exception streak (W24_DLVRY_BOUNCE_BOUND=8) is consecutive
+// delivery faults with zero guest progress -- promote the doomed
+// Inject/BoundDf verdict to the Triple silicon converges to, plus
+// `W17R_MAX_RESETS` 2->3 so the third req counts and commits, and
+// a bounded `w24 dexc` dump that names the cascade's verdict
+// inputs (gate walks, push-site, push-window chains) verbatim.
+// Pin file kernel/tests/r01a-host/src/r_w24_third_reset_bound.rs;
+// lane doc docs/tracku/W24_THIRD_RESET_BOUND.md; sidecar
+// kernel/logs/solo-integration/w24-third-reset-bound.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w24-third-reset-bound):
+// this lane's END decl */
+pub mod r_w24_third_reset_bound;
