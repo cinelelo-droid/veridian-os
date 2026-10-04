@@ -721,3 +721,10 @@ kernel/logs/w13-virtio-rng/**/target/
 # corr).
 !kernel/logs/rev-w25-acpi-poweroff/**/*.log
 !kernel/logs/rev-w25-acpi-poweroff/**/*.txt
+# w25-rtc-wallclock lane evidence dir (the committed carrier log
+# records the first guest wall-clock read e2e: decoded 0x70/0x71
+# door hits -> the persona's parsed w25rtc wall/date/chk lines ->
+# w25rtc done: census -> clean SYS_PROCESS_EXIT teardown; the
+# baseline shows the same door firing raw exits undecoded, and
+# the staging-denied log the pre-reaim band drift).
+!kernel/logs/w25-rtc-wallclock/**/*.log
