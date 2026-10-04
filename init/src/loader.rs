@@ -2675,9 +2675,31 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // 119 PT_LOAD pages (96 + 12 + 11), demand 136, band
         // 3888..4024 inside the same fence headroom
         // (4024..4096).
+        // Re-aim (w25-signal-delivery): the merged tip already
+        // re-measured at demand = 135 before this lane's edits -- the
+        // w22-virtio-console-featured union ELF (readelf
+        // per-segment page-span + 16 stack + DDENV) gives 118
+        // PT_LOAD pages (95 + 12 + 11) at both base d826473ef
+        // and this lane's head; the +1 drift past the 134
+        // band came from merges after the w25-guest-shell
+        // re-aim. This lane's census arms + `w25sig done`
+        // print add zero PT_LOAD pages. Band 3888..4023
+        // inside the same fence headroom (4023..4096).
+        // Re-aim (merge w25-signal-delivery onto
+        // wave1/integration w25-tcp-listen union): the fused
+        // union ELF re-measured on this tree (raw-phdr
+        // page-span + 16 stack + DDENV, feature
+        // w22-virtio-console on) gives 119 PT_LOAD pages
+        // (96 + 12 + 11) -- this lane's census arms +
+        // `w25sig done` print add zero pages over the
+        // w25-tcp-listen union measure (both solo union
+        // measures: 118 at d826473ef, 119 theirs). Demand
+        // = 119 + 16 + 1 = 136 -- band re-aims
+        // 3888..4024 inside the same fence headroom
+        // (4024..4096).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 4024, // Re-aim (w25-tcp-listen): re-measured union ELF 119 PT_LOAD (96+12+11) + 16 stack + DDENV = demand 136; inside fence 4024..4096
+            limit: 4024, // Re-aim (merge w25-tcp-listen + w25-signal-delivery union): fused-union ELF re-measure 119 PT_LOAD (96+12+11) + 16 stack + DDENV = demand 136 (w25-tcp-listen solo union aim; w25-signal-delivery census arms add 0 pages); inside fence 4024..4096
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,

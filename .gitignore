@@ -816,3 +816,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # five defect pins stay expected-red until corr).
 !kernel/logs/rev-w25-tcp-listen/**/*.log
 !kernel/logs/rev-w25-tcp-listen/**/*.txt
+# w25-signal-delivery lane evidence dir (the carrier log is the
+# canonical e2e proof -- the six signal stages verbatim).
+!kernel/logs/w25-signal-delivery/**/*.log
+!kernel/logs/w25-signal-delivery/**/*.txt
