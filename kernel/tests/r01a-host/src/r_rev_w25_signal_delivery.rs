@@ -562,9 +562,19 @@ mod tests {
     fn defect_n_w25sig_rev1_all_stage_fields_literal() {
         let init = read_anchor(INIT_C);
         let log = read_anchor(LOG);
-        // Re-anchors: the literal emit + the verbatim all-line.
-        assert!(init.contains("w25sg all ins=1 snd=1"));
-        assert!(init.contains(" dlv=1 hdl=1 ret=1 seg=1 ok="));
+        // Re-anchors: the emit site + the verbatim all-line.
+        // Re-aim (integrator): the `ins=1 snd=1` / `dlv=1 hdl=1
+        // ret=1 seg=1` literals were the defect evidence itself --
+        // the F-1 fix derives every field from recorded events, so
+        // the anchors move to the derived emit pieces (the format
+        // fragments around the recorded-event u32 args); semantics
+        // preserved.
+        assert!(init.contains("veridian-ldd guest: w25sg all ins="));
+        assert!(init.contains(" snd="));
+        assert!(init.contains(" dlv="));
+        assert!(init.contains(" hdl="));
+        assert!(init.contains(" ret="));
+        assert!(init.contains(" seg="));
         assert!(log.contains(
             "w25sg all ins=1 snd=1 dlv=1 hdl=1 ret=1 seg=1 ok=1"
         ));
