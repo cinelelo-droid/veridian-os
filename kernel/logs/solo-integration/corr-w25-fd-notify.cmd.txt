@@ -120,11 +120,77 @@ EXPECTED-RED (integrator-owned or sanctioned, not chased) --
   at base. Named in the paired attribution below.
 
 PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
-  PENDING -- the committed-state paired run lands the
-  verbatim tails + sorted FAILED lists under
-  kernel/logs/corr-w25-fd-notify/ ({base,head}-suite.log
-  + {base,head}-failed.txt); this block is patched with
-  the real numbers before the suite run's commit.
+  base: wave1/integration @1ca319e96 (paired worktree
+    /tmp/veridian-base-w25fd, detached) -- 10050 passed /
+    686 failed / 19 ignored (44.16s); sorted FAILED names
+    kernel/logs/corr-w25-fd-notify/base-failed.txt;
+    verbatim suite tail base-suite.log.
+  head: corr/w25-fd-notify @b0861df6c (this worktree,
+    committed) -- 10040 passed / 703 failed / 19 ignored
+    (51.19s); sorted FAILED names
+    kernel/logs/corr-w25-fd-notify/head-failed.txt;
+    verbatim suite tail head-suite.log.
+  REMOVED (base-only, 4) -- exactly the four defect pins,
+    all flipped green by the real fixes:
+    r_rev_w25_fd_notify::tests::defect_m_w25fd_rev1_poll_rearm_undisclosed
+    r_rev_w25_fd_notify::tests::defect_n_w25fd_rev2_sbk_gloss
+    r_rev_w25_fd_notify::tests::defect_n_w25fd_rev3_uart_settime_nr
+    r_rev_w25_fd_notify::tests::defect_n_w25fd_rev4_stage_span_pin_literals
+  ADDED (head-only, 21) -- every name lands in a named
+    expected-red class:
+    (a) 10 sibling corr lanes' scope pins
+        (corr_scope_zero_production_bytes x7 +
+        corr_scope_is_records_domain x2 +
+        corr_scope_record_surfaces_only x1) reading this
+        lane's tools/linux-guest/src/w25-fd-uart.h comment
+        delta as authored production bytes inside their
+        own frozen scope whitelists.
+    (b) 9 prior rev lanes' production-byte pins
+        (zero_production_bytes[_rederived] /
+        zero_unowned_production_bytes) reading the same
+        tools delta inside their frozen windows.
+    (c) r_rev_w16_unsafe_docs::bookkeeping +
+        r_w24_http_complete::lane_scope_is_evidence_only --
+        prior-lane bookkeeping/scope-purity pins reading
+        this lane's TRACK-U/lib.rs/docs landing.
+    All three classes are head-relative self-purity /
+    frozen-window drift on PRIOR lanes -- integrator-owned
+    by convention; none is a w25fd-lane pin (zero
+    corr_w25_fd_notify and zero w25fd names in
+    head-failed.txt). The lane's own rev-scope pin
+    r_rev_w25_fd_notify::impl_scope_zero_production is red
+    at BOTH ends -- base-carried drift already red at
+    1ca319e96 (the merged corr-w25-unix-socket tools pair
+    sits inside its frozen window), so it never enters the
+    comm diff.
+  verbatim comm tail:
+    added (head-only):
+      r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+      r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+      r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+      r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+      r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+      r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+      r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+      r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes
+      r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+      r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+      r_rev_w15_blk_mount::tests::zero_production_bytes
+      r_rev_w15_exception_delivery::tests::zero_production_bytes_rederived
+      r_rev_w15_net_bind::tests::zero_production_bytes_rederived
+      r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+      r_rev_w16_unsafe_docs::tests::bookkeeping
+      r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+      r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+      r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+      r_rev_w21_console_open::tests::zero_unowned_production_bytes
+      r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+      r_w24_http_complete::tests::lane_scope_is_evidence_only
+    removed (base-only):
+      r_rev_w25_fd_notify::tests::defect_m_w25fd_rev1_poll_rearm_undisclosed
+      r_rev_w25_fd_notify::tests::defect_n_w25fd_rev2_sbk_gloss
+      r_rev_w25_fd_notify::tests::defect_n_w25fd_rev3_uart_settime_nr
+      r_rev_w25_fd_notify::tests::defect_n_w25fd_rev4_stage_span_pin_literals
 
 GATES:
   host suite  cd /tmp && RUST_MIN_STACK=16777216 \
@@ -133,17 +199,18 @@ GATES:
     (paired base/head comm on sorted FAILED lists;
      verbatim logs kernel/logs/corr-w25-fd-notify/
      {base,head}-suite.log + {base,head}-failed.txt)
-  abi-freeze  bash tools/check-abi-freeze.sh   -> recorded
-    at head (see PAIRED ATTRIBUTION patch line)
+  abi-freeze  bash tools/check-abi-freeze.sh   -> PASS at
+    head: frozen surface identical to committed manifest
   vmm_smoke   cargo build -p vmm_smoke --target
               x86_64-unknown-none --release --features
-              w22-virtio-console -> recorded at head (the
-              leg is untouched; gate run for parity)
+              w22-virtio-console -> builds clean at head in
+              24.42s (the leg is untouched; gate run for
+              parity)
   persona     gcc -fsyntax-only -static -nostdlib
               -ffreestanding -fno-stack-protector -fno-pie
               -no-pie -Os -Wall -Wextra on
-              tools/linux-guest/src/w25-fd-init.c ->
-              recorded at head (the door header is
+              tools/linux-guest/src/w25-fd-init.c -> clean,
+              zero warnings (the door header is
               comment-edited only; gate run for parity)
   rustfmt     own files only (file-scope)
   US-ASCII    on authored + corrected files
