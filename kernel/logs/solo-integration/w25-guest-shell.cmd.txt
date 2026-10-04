@@ -119,10 +119,41 @@ IN-LANE MECHANISM
     emit was added; kept as the intermediate-run record.
 
 GATES
-  * own pins: `r_w25_guest_shell` 7/7 green (see SUITE tail below)
-  * abi-freeze: PASS (tail below)
-  * featured + unfeatured cargo check on vmm_smoke: PASS both
-  * paired base/head suite FAILED diff: (below)
+  * own pins: `r_w25_guest_shell` 7/7 green in the head suite
+    (9684 passed / 646 failed / 10349 total at
+    35591ed9b -- zero r_w25_guest_shell among the FAILED set)
+  * abi-freeze: identical FAIL at base AND head -- pre-existing
+    defect_am30_2 (`ee1cbf3a` debris marker live mid-table in
+    docs/ring0/ABI-FREEZE-1.0.md; derived manifest carries the
+    extra marker row, committed manifest doesn't). Zero
+    kernel/src/shared bytes authored by this lane; the drift is
+    base-state, list-don't-fix per convention.
+  * cargo check -p vmm_smoke --target x86_64-unknown-none: PASS
+    unfeatured AND --features w22-virtio-console (linux_leg
+    touched -- both directions verified post-re-aim)
+  * paired suite FAILED diff: base 633 FAILED -> head 646 FAILED;
+    comm -23 (new at head) = 13, comm -13 (fixed) = 0:
+
+      NEW-AT-HEAD (all two declared classes):
+      - stage_span literal supersession (my sanctioned re-aim
+        moves the `limit:` literal 4021 -> 4022):
+        r_rev_w25_process_lifecycle::tests::denial_log_records_span_denial
+        r_rev_w25_process_lifecycle::tests::union_stage_span_remeasure_disclosed
+        r_rev_w25_rtc_wallclock::tests::stage_span_reaim_and_denial
+        r_w25_process_lifecycle::tests::stage_span_reaimed
+        r_w25_rtc_wallclock::tests::stage_span_reaim_holds
+      - frozen-scope review_bookkeeping (this lane's authored
+        vmm_smoke/tools/loader bytes trip their zero-production
+        asserts -- same class w24-hvc0-input recorded):
+        r_rev_w18_starve_bound::tests::review_bookkeeping
+        r_rev_w18_syscall_census::tests::review_bookkeeping
+        r_rev_w19_net_traffic::tests::review_bookkeeping
+        r_rev_w19_probe_wedge::tests::review_bookkeeping
+        r_rev_w19_reset_trampoline::tests::review_bookkeeping
+        r_rev_w19_rng_bind::tests::review_bookkeeping
+        r_rev_w19_second_boot::tests::review_bookkeeping
+        r_rev_w19_vm_reset_op::tests::review_bookkeeping
+      FIXED-AT-HEAD: 0
 
 EXPECTED-RED / DRIFT (list, don't chase)
   * `limit: 4021` literal pins in r_rev_w25_process_lifecycle
