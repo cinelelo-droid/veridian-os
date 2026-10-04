@@ -84,8 +84,28 @@ EXPECTED-RED (integrator-owned, not chased) --
   scopes. Named in the paired attribution below.
 
 PAIRED ATTRIBUTION (sorted FAILED-name comm):
-  TBD -- filled in post-commit with the paired base-vs-head
-  FAILED-name lists.
+  base  /tmp/veridian-base-w24bpv @0f0b657bc detached:
+    9370 passed / 574 failed / 19 ignored.
+  head  this worktree @9a3ae2a8c (post-commit):
+    9374 passed / 574 failed / 19 ignored.
+  base-only (healed, base-red -> head-green), 1 pin:
+    r_rev_w24_blk_persist_verify::tests::
+      defect_n_w24bpv_rev1_imgdelta_nine_sector_scope
+  head-only (new red), 1 pin -- the EXPECTED-RED class
+  above, integrator-owned:
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+      (frozen review pin asserts merge-base..HEAD carries
+      zero docs/tracku bytes; this lane's mandated doc
+      correction + corr doc are exactly that touch -- the
+      same self-purity class every later lane records)
+  Note: identical 574/574 failure totals mask the flip --
+  the comm-by-names diff is the attribution. Also observed:
+  r_rev_w24_blk_persist_verify::
+  impl_and_rev_zero_production_bytes is red at BOTH
+  endpoints (the merged w24-cpuhp-online landing
+  c2da36f3f authored vmm_smoke bytes inside its frozen
+  MERGE_TIP..HEAD first-parent walk) -- pre-existing base
+  red, not this lane's drift.
 
 GATES:
   host suite: cd /tmp && RUST_MIN_STACK=16777216
