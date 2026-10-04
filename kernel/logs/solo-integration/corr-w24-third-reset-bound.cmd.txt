@@ -132,8 +132,44 @@ EXPECTED-RED (integrator-owned, not chased) --
   design on the real fixes. Named in the paired attribution
   below.
 
-PAIRED ATTRIBUTION (sorted FAILED-name comm): TBD -- filled
-  by the committed-state run below.
+PAIRED ATTRIBUTION (sorted FAILED-name comm):
+  base  /tmp/wt-w1base @8d8fa8db1 detached:
+    9420 passed / 588 failed / 19 ignored.
+  head  this worktree @3c76418a3 (post-commit):
+    9422 passed / 594 failed / 19 ignored.
+  base-only (healed, base-red -> head-green), 7 pins -- the
+  lane's purpose plus two bonus heals:
+    r_rev_w24_third_reset_bound::tests::
+      defect_m_w24tr_rev1_carrier_cmd_attests_wrong_run
+    r_rev_w24_third_reset_bound::tests::
+      defect_m_w24tr_rev2_streak_reset_set_incomplete
+    r_rev_w24_third_reset_bound::tests::
+      defect_n_w24tr_rev3_door_fed_gen_label
+    r_rev_w24_third_reset_bound::tests::
+      defect_n_w24tr_rev4_attribution_stale
+    r_rev_w24_third_reset_bound::tests::
+      defect_n_w24tr_rev5_starvation_evidence_uncommitted
+    r_corr_w21_cf9_reset::tests::corr_scope_is_test_domain
+    r_corr_w24_http_fetch::tests::corr_scope_is_test_domain
+  head-only (new red), the EXPECTED-RED class above --
+  integrator-owned (this lane's vmm_smoke + docs/tracku +
+  TRACK-U/lib.rs bytes inside prior lanes' frozen scopes):
+    r_corr_w24_blk_persist_verify::tests::
+      corr_scope_zero_production_bytes
+    r_corr_w24_http_complete::tests::
+      corr_scope_zero_production_bytes
+    r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+    r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+    r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+    r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+    r_rev_w21_console_open::tests::zero_unowned_production_bytes
+    r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+    r_rev_w24_cpuhp_online::tests::scope_zero_production_bytes
+    r_rev_w24_init_progress::tests::scope_zero_production_bytes
+    r_rev_w24_third_reset_bound::tests::
+      impl_scope_and_rev_purity
+    r_w24_http_complete::tests::lane_scope_is_evidence_only
 
 GATES:
   host suite: cd /tmp && RUST_MIN_STACK=16777216
