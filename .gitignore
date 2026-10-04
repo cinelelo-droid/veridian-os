@@ -819,3 +819,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # canonical e2e proof -- the six signal stages verbatim).
 !kernel/logs/w25-signal-delivery/**/*.log
 !kernel/logs/w25-signal-delivery/**/*.txt
+# rev-w25-signal-delivery lane evidence dir (the hostile review's
+# slices + source audit + suite-diff -- six defect pins stay
+# expected-red until corr).
+!kernel/logs/rev-w25-signal-delivery/**/*.log
+!kernel/logs/rev-w25-signal-delivery/**/*.txt

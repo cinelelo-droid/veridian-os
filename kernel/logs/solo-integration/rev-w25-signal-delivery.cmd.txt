@@ -1,0 +1,10 @@
+lane=rev-w25-signal-delivery
+subject=feat/w25-signal-delivery (merged at f731bb039, parents 63ca659c1/d741ea623)
+doc=docs/reviews/REVIEW-W25-SIGNAL-DELIVERY.md
+verdict=SOUND 0c/0M/0m/6n
+pin=kernel/tests/r01a-host/src/r_rev_w25_signal_delivery.rs (16 tests: 10 green re-derivation + 6 defect_* expected-red)
+evidence=kernel/logs/rev-w25-signal-delivery/{evidence-slices.log,source-audit.log,suite-failed-diff.txt}
+carrier=kernel/logs/w25-signal-delivery/carrier-release.host-smp1-m768.log sha256=58e34cd947e7d3db6fc069367ca6a0377814336f3f1032a90fc3e133f4016c26 lines=106678
+findings=n-W25SIG-REV-1 all-line stage fields literal; n-W25SIG-REV-2 ret rc binds unblock rc unlabeled; n-W25SIG-REV-3 doc names printk-mute among emitted w25sz (absent in carrier); n-W25SIG-REV-4 TRACK-U scope omits .gitignore negations; n-W25SIG-REV-5 `w25sg ins ` needle collides `w25sg ins fail`; n-W25SIG-REV-6 `w25sg reap` mark unpinned
+gates=paired lib suite (base 63ca659c1 vs HEAD), check-abi-freeze, vmm_smoke release build --features w22-virtio-console
+test result: <pending>

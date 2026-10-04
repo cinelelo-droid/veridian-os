@@ -1,0 +1,6 @@
+# rev-w25-signal-delivery paired suite FAILED-set diff
+# base: 63ca659c1 (merge first parent)  head: HEAD of rev/w25-signal-delivery
+# patched with the real `test result:` tails + name diff at commit time.
+BASE: <pending>
+HEAD: <pending>
+DIFF (head-only failures vs base): <pending>

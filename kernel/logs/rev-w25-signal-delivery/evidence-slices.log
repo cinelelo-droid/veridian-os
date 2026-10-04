@@ -1,0 +1,43 @@
+# rev-w25-signal-delivery evidence slices -- verbatim extracts
+# carrier: kernel/logs/w25-signal-delivery/carrier-release.host-smp1-m768.log
+# sha256: 58e34cd947e7d3db6fc069367ca6a0377814336f3f1032a90fc3e133f4016c26
+# lines: 106678
+# extracted 2026-10-04T17:33:32Z -- all byte ranges verbatim
+
+=== banner ===
+[guest] [    0.000000] Linux version 7.1.13 (buildroot@buildroot) (x86_64-buildroot-linux-uclibc-gcc.br_real (Buildroot 2026.08) 15.3.0, GNU ld (GNU Binutils) 2.45.1) #1 SMP PREEMPT_DYNAMIC Fri Sep  4 15:16:40 UTC 2026
+
+=== the twelve w25sg marks + census (doc-claimed line numbers, verified) ===
+:46619 [guest] veridian-ldd guest: w25sg init pid=1 ppid=0
+:47802 [guest] veridian-ldd guest: w25sg ins rc=0 blk=0
+:48895 [guest] veridian-ldd guest: w25sg fork rc=46
+:50553 [guest] veridian-ldd guest: w25sg snd pid=46 ppid=1 sig=10 rc=0
+:51974 [guest] veridian-ldd guest: w25sg reap rc=46 st=00000000
+:53439 [guest] veridian-ldd guest: w25sg dlv sig=10 sno=10 code=0
+:54458 [guest] veridian-ldd guest: w25sg hdl ok=1
+:55804 [guest] veridian-ldd guest: w25sg ret rc=0 hit=1 hok=1
+:56949 [guest] veridian-ldd guest: w25sg fork2 rc=47
+:58246 [guest] veridian-ldd guest: w25sg arm pid=47 ppid=1
+:60023 [guest] veridian-ldd guest: w25sg seg rc=47 st=0000000b sig=11 core=0
+:62084 [guest] veridian-ldd guest: w25sg all ins=1 snd=1 dlv=1 hdl=1 ret=1 seg=1 ok=1
+:106669 [vmm_smoke] w25sig done: ins=1 snd=1 dlv=1 hdl=1 ret=1 seg=1
+
+=== hush marks (w25sz -- only two emit; printk-mute absent) ===
+44350:[guest] ver1idian-ldd guest: w25sz echo-off rc=0
+45339:[guest] veridian-ldd guest: w25sz mounts=0
+
+=== sibling ledgers + parked legs (no collision) ===
+34330:[vmm_smoke] w22con done: present=1 st=1 bell=0 txk=0 rxk=0 txc=0 txb=0 rxc=0 rxb=0 used=0 rxst=26 rxpend=60 lines=0 serr=0 nrst=0
+34332:[vmm_smoke] w25sh done: stg=0 seq=0 tries=0 fed=0
+106658:[vmm_smoke] w22con done: present=1 st=15 bell=1 txk=0 rxk=1 txc=0 txb=0 rxc=1 rxb=60 used=1 rxst=26 rxpend=0 lines=0 serr=0 nrst=0
+106660:[vmm_smoke] w25sh done: stg=0 seq=0 tries=0 fed=0
+106668:[vmm_smoke] w25p done: pl=0 pc=0 ph=0 cx=0
+106669:[vmm_smoke] w25sig done: ins=1 snd=1 dlv=1 hdl=1 ret=1 seg=1
+
+=== zero faults/panics ===
+0
+
+=== teardown tail ===
+[vmm_smoke] w18 live nr=0 ip=0x40182e di=0x7 si=0x7ffda72ea7bb dx=0x1 ax=0xffffffffffffffda hits=1
+[SYSCALL] SYS_CNODE_REVOKE: target slot is empty
+[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT

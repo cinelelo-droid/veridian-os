@@ -1,0 +1,227 @@
+# rev-w25-signal-delivery source audit -- file:line extracts
+# audited 2026-10-04T17:33:52Z at f731bb039
+
+=== persona: tools/linux-guest/src/w25-sig-init.c ===
+70:        w25_ln_str(ln, "veridian-ldd guest: w25sz printk-mute rc=");
+112:    int sno = si ? si[0] : -1;
+113:    int code = si ? si[2] : -1;
+127:    ok = (sig == W25_SIGUSR1 && sno == W25_SIGUSR1 && code == 0);
+128:    w25sg_ok = ok;
+138:static void w25sig_restorer(void)
+140:    __asm__ volatile("movq $15, %%rax\n\tsyscall"
+188:    long rc_act, rc_blk, rc_snd, rc_unb;
+190:    int sig_n, core, wif, ok_seg, ok;
+207:    act[2] = (unsigned long)w25sig_restorer;
+209:    rc_act = w25_rt_sigaction(W25_SIGUSR1, act, (unsigned long *)0);
+211:    rc_blk = w25_rt_sigprocmask(W25_SIG_BLOCK, &mask,
+220:        w25_mark("veridian-ldd guest: w25sg ins fail\n");
+232:    c = w25_fork();
+241:        rc_snd = w25_kill(w25_getppid(), W25_SIGUSR1);
+260:    w = w25_wait4(c, &st, 0);
+272:    rc_unb = w25_rt_sigprocmask(W25_SIG_UNBLOCK, &mask,
+276:    w25_ln_u32(&ln, rc_unb < 0 ? 0 : (unsigned long)rc_unb);
+291:    h = w25_fork();
+301:        *(volatile unsigned long *)0 = 0xdeadbeef;
+310:    w = w25_wait4(h, &st, 0);
+311:    sig_n = st & 0x7f;
+312:    core = (st & 0x80) != 0;
+313:    wif = w > 0 && sig_n != 0 && sig_n != 0x7f;
+314:    ok_seg = (w == h) && wif && sig_n == W25_SIGSEGV;
+320:    w25_ln_u32(&ln, (unsigned long)sig_n);
+327:    ok = rc_act == 0 && rc_blk == 0 && rc_unb == 0 &&
+328:         w25sg_hit == 1 && w25sg_ok == 1 && ok_seg;
+329:    w25_ln_str(&ln, "veridian-ldd guest: w25sg all ins=1 snd=1");
+
+=== signal layer: tools/linux-guest/src/w25-sig-uart.h ===
+8: *   sys_rt_sigaction(sig, act, oact, sigsetsize)   nr 13
+9: *   sys_rt_sigprocmask(how, set, oset, sigsetsize) nr 14
+15: * sigsetsize must be 8. SA_SIGINFO selects the three-argument
+22:#ifndef W25_SIG_UART_H
+23:#define W25_SIG_UART_H
+27:#define W25_SYS_rt_sigaction   13
+28:#define W25_SYS_rt_sigprocmask 14
+29:#define W25_SYS_rt_sigreturn   15
+30:#define W25_SYS_kill           62
+32:#define W25_SIG_BLOCK   0
+33:#define W25_SIG_UNBLOCK 1
+34:#define W25_SIG_SETMASK 2
+36:#define W25_SIGUSR1 10
+37:#define W25_SIGSEGV 11
+39:#define W25_SA_SIGINFO   0x00000004ul
+40:#define W25_SA_RESTORER  0x04000000ul
+43:#define W25_SIGBIT(n) (1ul << ((n) - 1))
+48:    return w25_sc4(W25_SYS_rt_sigaction, (unsigned long)sig,
+55:    return w25_sc4(W25_SYS_rt_sigprocmask, (unsigned long)how,
+61:    return w25_sc2(W25_SYS_kill, (unsigned long)pid,
+65:#endif /* W25_SIG_UART_H */
+
+=== shared layer: tools/linux-guest/src/w25-proc-uart.h ===
+116:#define W25_SYS_read       0
+117:#define W25_SYS_write      1
+119:#define W25_SYS_close      3
+121:#define W25_SYS_pipe       22
+122:#define W25_SYS_dup2       33
+124:#define W25_SYS_nanosleep  35
+126:#define W25_SYS_fork       57
+128:#define W25_SYS_wait4      61
+129:#define W25_SYS_getppid    110
+130:#define W25_SYS_mount      165
+131:#define W25_SYS_ioperm     173
+132:#define W25_SYS_exit_group 231
+136:    return w25_sc3(W25_SYS_ioperm, from, num, (unsigned long)on);
+159:    return w25_sc1(W25_SYS_pipe, (unsigned long)fds);
+164:    return w25_sc2(W25_SYS_dup2, (unsigned long)oldfd,
+170:    return w25_sc1(W25_SYS_close, (unsigned long)fd);
+182:    return w25_sc5(W25_SYS_mount, (unsigned long)src,
+188:    return w25_sc0(W25_SYS_fork);
+200:    return w25_sc4(W25_SYS_wait4, (unsigned long)pid,
+211:    return w25_sc0(W25_SYS_getppid);
+219:    return w25_sc2(W25_SYS_nanosleep, (unsigned long)&ts, 0);
+229:    w25_sc1(W25_SYS_exit_group, (unsigned long)code);
+
+=== census machinery: vmm_smoke/src/linux_leg.rs ===
+1358:        && p.uart_rx.wire_pending() == 0
+1383:        && p.uart_rx.wire_pending() == 0
+1401:        && p.uart_rx.wire_pending() == 0
+1418:        && p.uart_rx.wire_pending() == 0
+1437:        && p.uart_rx.wire_pending() == 0
+1453:        && p.uart_rx.wire_pending() == 0
+1470:        && p.uart_rx.wire_pending() == 0
+11400:    let mut w25sg_ins = 0u64;
+11401:    let mut w25sg_snd = 0u64;
+11402:    let mut w25sg_dlv = 0u64;
+11403:    let mut w25sg_hdl = 0u64;
+11404:    let mut w25sg_ret = 0u64;
+11405:    let mut w25sg_seg = 0u64;
+12538:                    && uart_rx.wire_pending() == 0
+12565:                    && uart_rx.wire_pending() == 0
+12584:                    && uart_rx.wire_pending() == 0
+12599:                    && uart_rx.wire_pending() == 0
+12620:                    && uart_rx.wire_pending() == 0
+12640:                    && uart_rx.wire_pending() == 0
+12694:                    && uart_rx.wire_pending() == 0
+13094:                            while let Some((pin, vec)) = ioapic.peek_pending() {
+13121:                                // `while let Some((pin, vec)) = ioapic.take_pending()`
+13124:                                // rides `peek_pending()` to
+13127:                                let _ = ioapic.take_pending();
+13142:                                while let Some((irq, vec)) = pic.peek_pending() {
+13162:                                    // `while let Some((irq, vec)) = pic.take_pending()`.
+13163:                                    let _ = pic.take_pending();
+13172:                        } else if ioapic.peek_pending().is_some()
+13173:                            || pic.peek_pending().is_some()
+13517:                                            w25sg_ins += 1;
+13520:                                            w25sg_snd += 1;
+13523:                                            w25sg_dlv += 1;
+13526:                                            w25sg_hdl += 1;
+13529:                                            w25sg_ret += 1;
+13532:                                            w25sg_seg += 1;
+15744:                                    } else if let Some((_, v)) = park.ioapic.peek_pending() {
+15746:                                    } else if let Some((_, v)) = park.pic.peek_pending() {
+15786:                                                park.ioapic.peek_pending().map(|(_, v)| (v, 4))
+15882:                                                let take = park.ioapic.take_pending();
+15891:                                                let take = park.pic.take_pending();
+16072:                                print_u64(park.uart_rx.wire_pending() as u64);
+16968:    if uart.pending() > 0 {
+16972:        if uart.line(uart.pending()).contains("w13-rx")
+16973:            || uart.line(uart.pending()).contains("w14-probe")
+16974:            || uart.line(uart.pending()).contains("w14dd")
+16975:            || uart.line(uart.pending()).contains("w14-done")
+16980:            .line(uart.pending())
+16988:        if uart.line(uart.pending()).contains("w20-alive")
+16989:            || uart.line(uart.pending()).contains("w20-done")
+16993:        if uart.line(uart.pending()).contains("/ #") {
+16996:        if w15_blk_line_hit(uart.line(uart.pending())) {
+17002:        if uart.line(uart.pending()).contains("w25pl ") {
+17005:        if uart.line(uart.pending()).contains("w25pc ") {
+17007:            if uart.line(uart.pending()).contains("w25pc exit") {
+17011:        if uart.line(uart.pending()).contains("w25ph ") {
+17017:        if uart.line(uart.pending()).contains("w25sg ins ") {
+17018:            w25sg_ins += 1;
+17020:        if uart.line(uart.pending()).contains("w25sg snd ") {
+17021:            w25sg_snd += 1;
+17023:        if uart.line(uart.pending()).contains("w25sg dlv ") {
+17024:            w25sg_dlv += 1;
+17026:        if uart.line(uart.pending()).contains("w25sg hdl ") {
+17027:            w25sg_hdl += 1;
+17029:        if uart.line(uart.pending()).contains("w25sg ret ") {
+17030:            w25sg_ret += 1;
+17032:        if uart.line(uart.pending()).contains("w25sg seg ") {
+17033:            w25sg_seg += 1;
+17036:        print(uart.line(uart.pending()));
+17704:    print("[vmm_smoke] w25sig done: ins=");
+17705:    print_u64(w25sg_ins);
+17707:    print_u64(w25sg_snd);
+17709:    print_u64(w25sg_dlv);
+17711:    print_u64(w25sg_hdl);
+17713:    print_u64(w25sg_ret);
+17715:    print_u64(w25sg_seg);
+
+=== consumer line semantics: vmm_smoke/src/boot/consumer.rs ===
+1746:    pub fn pending_nmi(&self) -> bool {
+1751:    pub fn pending_ipi(&self) -> Option<u8> {
+2085:    pub fn feed(&mut self, byte: u8) -> Option<usize> {
+2101:    pub fn line(&mut self, len: usize) -> &str {
+2116:    pub fn pending(&self) -> usize {
+
+=== stage_span re-aim: init/src/loader.rs ===
+        // headroom (4022..4096).
+        // Re-aim (w25-guest-shell): the interactive-shell feed
+        // (sink tail window + stage ladder + census arms) grew
+        // the union ELF one more PT_LOAD page -- the loader's
+        // own denial line on this tree names it ("staging demand
+        // 134 exceeds declared span 3888..4021; denied").
+        // Re-measured on the built ELF (readelf per-segment
+        // page-span + 16 stack + DDENV): 117 PT_LOAD pages
+        // (94 + 12 + 11), demand 134, band 3888..4022 inside
+        // the same fence headroom (4022..4096).
+        // Re-aim (w25-tcp-listen): the inbound-session wire
+        // machinery (the knock arm + the ephemeral-port
+        // session machine + the w25tl census) grew the first
+        // PT_LOAD two pages -- re-measured on the built ELF
+        // (readelf per-segment page-span + 16 stack + DDENV):
+        // 119 PT_LOAD pages (96 + 12 + 11), demand 136, band
+        // 3888..4024 inside the same fence headroom
+        // (4024..4096).
+        // Re-aim (w25-signal-delivery): the merged tip already
+        // re-measured at demand = 135 before this lane's edits -- the
+        // w22-virtio-console-featured union ELF (readelf
+        // per-segment page-span + 16 stack + DDENV) gives 118
+        // PT_LOAD pages (95 + 12 + 11) at both base d826473ef
+        // and this lane's head; the +1 drift past the 134
+        // band came from merges after the w25-guest-shell
+        // re-aim. This lane's census arms + `w25sig done`
+        // print add zero PT_LOAD pages. Band 3888..4023
+        // inside the same fence headroom (4023..4096).
+        // Re-aim (merge w25-signal-delivery onto
+        // wave1/integration w25-tcp-listen union): the fused
+        // union ELF re-measured on this tree (raw-phdr
+        // page-span + 16 stack + DDENV, feature
+        // w22-virtio-console on) gives 119 PT_LOAD pages
+        // (96 + 12 + 11) -- this lane's census arms +
+        // `w25sig done` print add zero pages over the
+        // w25-tcp-listen union measure (both solo union
+        // measures: 118 at d826473ef, 119 theirs). Demand
+        // = 119 + 16 + 1 = 136 -- band re-aims
+        // 3888..4024 inside the same fence headroom
+        // (4024..4096).
+        stage_span: SlotSpan {
+            base: 3888,
+            limit: 4024, // Re-aim (merge w25-tcp-listen + w25-signal-delivery union): fused-union ELF re-measure 119 PT_LOAD (96+12+11) + 16 stack + DDENV = demand 136 (w25-tcp-listen solo union aim; w25-signal-delivery census arms add 0 pages); inside fence 4024..4096
+
+=== lib.rs admits ===
+12106:        "r_rev_w25_signal_delivery", /* Re-aim (rev-w25-signal-delivery): review pin mod admitted sorted */
+13276:        "| w25-signal-delivery-rev |", /* Re-aim (rev-w25-signal-delivery): review ledger row admitted sorted (pair-adjacent to the impl row) */
+22040:pub mod r_rev_w25_signal_delivery;
+
+=== .gitignore negations ===
+818:# w25-signal-delivery lane evidence dir (the carrier log is the
+820:!kernel/logs/w25-signal-delivery/**/*.log
+821:!kernel/logs/w25-signal-delivery/**/*.txt
+822:# rev-w25-signal-delivery lane evidence dir (the hostile review's
+825:!kernel/logs/rev-w25-signal-delivery/**/*.log
+826:!kernel/logs/rev-w25-signal-delivery/**/*.txt
+
+=== live ELF re-measure (cargo +nightly-2026-09-02 build -p vmm_smoke --release --features w22-virtio-console, agent.ld) ===
+base d826473ef lineage: 118 PT_LOAD pages (95+12+11), demand 135, band 3888..4023 -- re-measured on this tree
+fused f731bb039:        119 PT_LOAD pages (96+12+11), demand 136, band 3888..4024 -- re-measured on this tree
+(featureless builds mismeasure 116/114 -- VMM_SMOKE_FEATURES only takes effect via the run script's --features plumbing)
