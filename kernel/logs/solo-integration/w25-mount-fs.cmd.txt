@@ -39,7 +39,7 @@ GOAL EVIDENCE (verbatim, carrier log):
             r2n=2048 cmp=1 umn=0 post=2 fin=1 marks=14 pw=0
             p1s=128 p1z=1920 img=1 part=1 sbm=1 fsec=82
   :---    [vmm_smoke] w22 img delta_sectors=0 dumped=0
-  :109897 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+  :109894 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
 
   log sha256: 57a3ef9b7797fc338161ce11d8e1df172273578565df92f1581dcfa8b25a9fee
   lines: 109,894 -- zero kernel faults / unhandled faults /
@@ -169,9 +169,16 @@ GATES:
     cd /tmp && RUST_MIN_STACK=16777216 \
       R01A_HOST_REPO_ROOT=<repo> \
       cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib
-    base f0a51649e (tip):   9,875 pass / 661 fail / 19 ignored
-      tail: test result: FAILED. 9875 passed; 661 failed; 19
-        ignored; 0 measured; 0 filtered out; finished in 74.33s
+    base f0a51649e (tip):   9,874 pass / 662 fail / 19 ignored
+      tail: test result: FAILED. 9874 passed; 662 failed; 19
+        ignored; 0 measured; 0 filtered out; finished in 98.41s
+      [F-W25MF-REV-1 correction (corr-w25-mount-fs): the
+      first-pass recording of this same base read "9,875
+      pass / 661 fail / 19 ignored" + tail "9875 passed;
+      661 failed ... finished in 74.33s" -- a one-test flip
+      vs the totals re-derived on the surviving commit. The
+      re-derived numbers are the record the second-pass
+      reconciliation below closes against.]
     head (lane, dirty):     9,867 pass / 676 fail / 19 ignored
       tail: test result: FAILED. 9867 passed; 676 failed; 19
         ignored; 0 measured; 0 filtered out; finished in 72.53s
@@ -208,6 +215,13 @@ GATES:
       r_w3_sharedframe_dma_bind x7 -- loader/file-set census
       literals my re-aim block re-derived; pre-existing drift,
       listed not claimed.
+      [F-W25MF-REV-1 note (corr-w25-mount-fs): the dirty-pass
+      claim above is the same non-self-deriving shape as the
+      second-pass claim corrected below -- head-only counts
+      include this lane's own pending pins and the dirty
+      tree is unrecoverable, so it stays recorded verbatim
+      as the lane wrote it; the reconciling record is the
+      post-commit block.]
   abi-freeze: bash tools/check-abi-freeze.sh exit code 0
     verbatim (never masked) -- "PASS: all 73 manifest-touching
     transition(s) since latest gated manifest commit
@@ -259,12 +273,20 @@ ZERO bytes.
 worktree-relative class heals, is appended below as
 second-pass evidence.)
 SECOND PASS (post-commit clean tree @ 45db51738):
-  head (lane, committed): 9,858 pass / 685 fail / 19 ignored
-    tail: test result: FAILED. 9858 passed; 685 failed; 19
-      ignored; 0 measured; 0 filtered out; finished in 41.98s
+  head (lane, committed): 9,876 pass / 667 fail / 19 ignored
+    tail: test result: FAILED. 9876 passed; 667 failed; 19
+      ignored; 0 measured; 0 filtered out; finished in 99.21s
+    [F-W25MF-REV-1 correction (corr-w25-mount-fs): the totals
+    are re-derived on the surviving lane-tip content commit
+    9fa35faaf -- the recorded @45db51738 tree did not survive
+    the lane's squash-merge (same 10,562-test inventory). The
+    lane's own recording was "9,858 pass / 685 fail / 19
+    ignored" + tail "9858 passed; 685 failed ... finished in
+    41.98s", which does not reproduce against the committed
+    bytes.]
   own pins: 7/7 green (machinery, wiring, carrier proof,
     census honest, docs, sidecar, bookkeeping).
-  paired comm diff vs base f0a51649e: 0 healed; 85 newly-red,
+  paired comm diff vs base f0a51649e: 0 healed; 5 newly-red,
     all classified expected-red classes (listed, not fixed):
     - stage_span literal drift x2: r_w25_udp_datagram::
       stage_span_reaimed + r_audit_merge32::
@@ -275,32 +297,27 @@ SECOND PASS (post-commit clean tree @ 45db51738):
       defect_am24_2_loader_arm_unreaimed asserts live ==
       5_173; arm is 5_183 after this lane's stage_span
       provenance block -- audit-owned literal.
-    - ledger presence x1: r_audit_merge6::ledger_presence_census.
-    - TRACK-U `| ` row-census x4: r_w3_sharedframe_dma_bind::
-      tracker_census, r_w3_sharedframe_protect::tracker_census,
-      r_w4_bzimage_consumer::w4_lane_grammar,
-      r_w2_choreo_pool_headroom::lane_bookkeeping class --
-      frozen row literals (625/714/...) drift +1 by this
-      lane's END row; sweep-class re-derives the literals.
-    - init/src LOC census x1: r_wave_a_c6::
-      init_src_file_set_and_loc_final asserts init total ==
-      7_060; the loader re-aim provenance moved it +10.
-    - kernel/* recount x3: r_wave4_corr::kernel_recount_measured,
-      r_wave5_corr::kernel_src_recount_at_lane_truth class --
-      lib.rs + this lane's pin file land inside the measured
-      kernel tree.
-    - committed-delta scope pins x17: r_corr_w24_* x8
-      (corr_scope_zero_production_bytes x6 +
-      corr_scope_is_records_domain x2), r_corr_w25_* x3,
-      r_rev_w15/w16/w20/w21/w22_* x8 -- they measure
-      base..HEAD and forbid production bytes; loader.rs is
-      this lane's sanctioned stage_span re-aim touch inside
-      that delta. Their windows re-aim on next fuse.
-    - model/space census + bookkeeping spread x48:
-      r_w3_sharedframe_*/r_w4_*/r_w5_*/r_w6-9_*
-      tracker_census + evidence_and_bookkeeping +
-      refusal/install shape pins -- literal census/recount
-      cells every landing drifts; the integrator's sweep
-      re-derives them.
-    - worktree-relative rev pins x8 from the dirty pass healed
-      at commit as predicted.
+    - committed-delta scope pins x2: r_rev_w21_cf9_reset::
+      zero_unowned_production_bytes + r_rev_w21_console_open::
+      zero_unowned_production_bytes measure base..HEAD and
+      forbid production bytes; init/src/loader.rs is this
+      lane's sanctioned stage_span re-aim touch inside that
+      delta. Their windows re-aim on next fuse.
+    [F-W25MF-REV-1 correction (corr-w25-mount-fs): the lane
+    recorded "0 healed; 85 newly-red" beside totals that
+    never reconciled (the recorded totals required a 24-name
+    net delta). Re-derived at the surviving commits
+    9fa35faaf vs f0a51649e: head-only x5, base-only x0, and
+    5 - 0 == 667 - 662 -- the claim now satisfies the
+    fail-set identity its own totals imply. Sorted
+    failed-name lists of both re-derived runs are committed
+    at kernel/logs/corr-w25-mount-fs/rev1-repro-base-failed.txt
+    and rev1-repro-head-failed.txt; the recorded nine-class
+    list (~77 names) matched no reproduced name-set, verbatim
+    text at git d7777a35a:kernel/logs/solo-integration/
+    w25-mount-fs.cmd.txt.]
+  (post-fuse lane tip a2d6a852d re-derived in the same
+   window for completeness: 9,910 pass / 673 fail vs the
+   same base -- 11 head-only / 0 base-only; the pre-fuse
+   tip is the record this block's 10,562-test inventory
+   names.)

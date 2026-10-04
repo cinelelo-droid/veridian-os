@@ -83,7 +83,7 @@ ITABLE = 8                     # inode-table blocks (64 x 128B)
 B_BMAP, B_IMAP, B_ITAB = 3, 4, 5
 B_ROOT, B_LF, B_W25D = 13, 14, 19
 B_HELLO, B_INNER = 15, 20      # hello 15..18, inner 20..21
-USED_BLOCKS = 22               # blocks 0..21 allocated
+USED_BLOCKS = 22               # boot reserve (block 0) + blocks 1..21
 FREE_BLOCKS = NBLOCKS - USED_BLOCKS
 FREE_INODES = NINODES - 14     # 1..14 allocated (1..10 reserved)
 fs = bytearray(NBLOCKS * BLK)
@@ -122,12 +122,27 @@ p32(gd + 0, B_BMAP); p32(gd + 4, B_IMAP); p32(gd + 8, B_ITAB)
 p16(gd + 12, FREE_BLOCKS); p16(gd + 14, FREE_INODES)
 p16(gd + 16, 3)                # bg_used_dirs_count
 
-# Block bitmap (block 3): mark blocks 0..21 allocated.
-for i in range(USED_BLOCKS):
+# Block bitmap (block 3): bit i <-> block i+1 for a
+# first_data_block=1 image -- block 0 is the boot reserve and
+# lives outside the bitmap entirely. Mark bits 0..20 for the
+# allocated set blocks 1..21.  Re-aim (corr-w25-mount-fs):
+# F-W25MF-REV-4 -- the bitmap frontier stops at block 21 and
+# the tail padding bits past the fs size must read as used,
+# or e2fsck reports block-bitmap nits.
+for i in range(USED_BLOCKS - 1):
+    fs[B_BMAP * BLK + i // 8] |= 1 << (i % 8)
+# Bitmap tail padding: bits for blocks at/past the fs frontier
+# (bit NBLOCKS-1 <-> block NBLOCKS, which does not exist) read
+# as used -- e2fsck wants every out-of-range bit set.
+for i in range(NBLOCKS - 1, BLK * 8):
     fs[B_BMAP * BLK + i // 8] |= 1 << (i % 8)
 # Inode bitmap (block 4): inodes 1..14 allocated (1..10 are the
-# fs's reserved set, 11..14 ours).
+# fs's reserved set, 11..14 ours); bit i <-> inode i+1.
 for i in range(14):
+    fs[B_IMAP * BLK + i // 8] |= 1 << (i % 8)
+# Inode bitmap tail padding: bits NINODES..8191 are reserve
+# space and must also read allocated for e2fsck-clean output.
+for i in range(NINODES, BLK * 8):
     fs[B_IMAP * BLK + i // 8] |= 1 << (i % 8)
 
 # Inodes (128B, table at block 5). i_blocks is in 512B units.

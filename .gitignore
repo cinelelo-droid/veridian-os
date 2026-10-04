@@ -900,3 +900,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # gate evidence proving the defect pins flipped green).
 !kernel/logs/corr-w25-fileio-persist/**/*.log
 !kernel/logs/corr-w25-fileio-persist/**/*.txt
+
+# corr-w25-mount-fs lane evidence dir (gate logs + suite diffs +
+# the re-derived paired-run failed lists -- the corrective
+# lane's deliverables)
+!kernel/logs/corr-w25-mount-fs/**/*.log
+!kernel/logs/corr-w25-mount-fs/**/*.txt

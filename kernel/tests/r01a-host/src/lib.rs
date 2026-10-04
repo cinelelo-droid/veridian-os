@@ -11740,6 +11740,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_exit_freeze", /* Re-aim (corr-w25-exit-freeze): corr pin mod admitted sorted */
         "r_corr_w25_fileio_persist", /* Re-aim (corr-w25-fileio-persist): corr pin mod admitted sorted */
         "r_corr_w25_fork_exec", /* Re-aim (corr-w25-fork-exec): corr pin mod admitted sorted */
+        "r_corr_w25_mount_fs", /* Re-aim (corr-w25-mount-fs): corr pin mod admitted sorted */
         "r_corr_w25_rtc_wallclock", /* Re-aim (corr-w25-rtc-wallclock): corr pin mod admitted sorted */
         "r_corr_w25_signal_delivery", /* Re-aim (corr-w25-signal-delivery): corr pin mod admitted sorted */
         "r_corr_w25_tcp_listen", /* Re-aim (corr-w25-tcp-listen): corr pin mod admitted sorted */
@@ -12777,6 +12778,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-exit-freeze |", /* Re-aim (corr-w25-exit-freeze): corr ledger row admitted sorted */
         "| corr-w25-fileio-persist |", /* Re-aim (corr-w25-fileio-persist): corr ledger row admitted sorted */
         "| corr-w25-fork-exec |", /* Re-aim (corr-w25-fork-exec): corr ledger row admitted sorted */
+        "| corr-w25-mount-fs |", /* Re-aim (corr-w25-mount-fs): corr ledger row admitted sorted */
         "| corr-w25-rtc-wallclock |", /* Re-aim (corr-w25-rtc-wallclock): corr ledger row admitted sorted */
         "| corr-w25-signal-delivery |", /* Re-aim (corr-w25-signal-delivery): corr ledger row admitted sorted */
         "| corr-w25-tcp-listen |", /* Re-aim (corr-w25-tcp-listen): corr ledger row admitted sorted */
@@ -22414,3 +22416,30 @@ pub mod r_rev_w25_mmap_fault;
 // successor_admits hatch. /* Re-aim (corr-w25-fileio-persist):
 // this lane's END decl */
 pub mod r_corr_w25_fileio_persist;
+
+// Lane `corr-w25-mount-fs`: the corrective leg closing the
+// four findings of `rev-w25-mount-fs` (REVISE 0c/0M/1m/3n),
+// branched off `wave1/integration` tip `d7777a35a` carrying
+// the review's merge. Record corrections on the impl sidecar
+// (the SECOND PASS paired-diff record re-derived at the
+// surviving commits 9fa35faaf vs f0a51649e -- head
+// 9,876/667 vs base 9,874/662, the true 0-healed/5-newly-red
+// name diff; teardown cite corrected to the carrier's own
+// last line :109894), the persona's mnt mark tuple now
+// measured off the kernel's own /proc/mounts row, and the
+// pack writer's bitmap frontier + tail padding corrected
+// (e2fsck-clean: 22/960 blocks, 14/64 files). Zero
+// kernel/src/shared/init/libveridian/vmm_smoke bytes; zero
+// edits to the review pin file or the review doc's findings
+// (append-only corrective addendum); no carrier re-emission
+// owed or possible -- the frozen carrier's sha/lines are
+// re-anchored, the emitters are corrected so a future run is
+// honest. Pin kernel/tests/r01a-host/src/
+// r_corr_w25_mount_fs.rs; doc docs/tracku/
+// W25_MOUNT_FS_CORR.md; sidecar kernel/logs/
+// solo-integration/corr-w25-mount-fs.cmd.txt; gate logs
+// kernel/logs/corr-w25-mount-fs/.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w25-mount-fs):
+// this lane's END decl */
+pub mod r_corr_w25_mount_fs;
