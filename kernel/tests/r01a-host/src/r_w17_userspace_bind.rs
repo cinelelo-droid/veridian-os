@@ -108,7 +108,13 @@ mod tests {
             ]),
             "WordBusNumber[0,0xFF] producer window missing"
         );
-        assert_eq!(acpi::DSDT_LEN, 36 + 155, "DSDT_LEN drifted");
+        assert_eq!(
+            acpi::DSDT_LEN,
+            36 + 168, /* Re-aim (w25-acpi-poweroff): 155 -> 168 -- the
+                       root-scope `\_S5_`{5,0} package tail the lane's
+                       S5 door needs */
+            "DSDT_LEN drifted"
+        );
         // The table still fits the 0x500..0x600 slot ahead of HPET.
         assert!(
             0x500 + acpi::DSDT_LEN <= 0x600,

@@ -703,3 +703,10 @@ kernel/logs/w13-virtio-rng/**/target/
 # re-derived needle slices + source audit + suite-diff).
 !kernel/logs/rev-w24-boot-gen3/**/*.log
 !kernel/logs/rev-w24-boot-gen3/**/*.txt
+# w25-acpi-poweroff lane evidence dir (the committed carrier log
+# records the first orderly poweroff e2e: the persona's
+# reboot(LINUX_REBOOT_CMD_POWER_OFF) -> acpi_power_off ->
+# acpi_hw_legacy_sleep SLP_TYP|SLP_EN door write at PM1a_CNT
+# 0xB004 -> S5 park + teardown census -- not an unbounded halt
+# storm).
+!kernel/logs/w25-acpi-poweroff/**/*.log
