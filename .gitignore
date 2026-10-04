@@ -740,4 +740,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # needle slices + source audit + suite-diff).
 !kernel/logs/rev-w25-rtc-wallclock/**/*.log
 !kernel/logs/rev-w25-rtc-wallclock/**/*.txt
+# rev-w25-process-lifecycle lane evidence dir (the hostile
+# review's re-derived needle slices + source audit + suite-diff;
+# the seven defect pins stay expected-red until corr).
+!kernel/logs/rev-w25-process-lifecycle/**/*.log
+!kernel/logs/rev-w25-process-lifecycle/**/*.txt
 !kernel/logs/ext-vcpu-init/**/*.log
