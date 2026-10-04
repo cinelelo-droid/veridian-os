@@ -629,15 +629,18 @@ mod tests {
         // re-measure (F-W25FP-REV-1: the featureless read was the
         // wrong member; featured demand 140); stale-side needle
         // re-aimed 4024 -> 4025.
+        // Re-aim (integrator): 4028 -> 4029 with the w25-unix-socket
+        // union (FEATURED demand 141); stale-side needle re-aimed
+        // 4025 -> 4028.
         assert_eq!(
-            loader.matches("limit: 4028").count(),
+            loader.matches("limit: 4029").count(),
             1,
-            "m-AM32-1: stage_span limit: 4028 census != 1 \
+            "m-AM32-1: stage_span limit: 4029 census != 1 \
              (the heal keeps exactly one surviving limit row)"
         );
         assert!(
-            !loader.contains("limit: 4025"),
-            "m-AM32-1: stale base-side limit: 4025 row present"
+            !loader.contains("limit: 4028"),
+            "m-AM32-1: stale base-side limit: 4028 row present"
         );
     }
 

@@ -663,8 +663,10 @@ mod tests {
         // union provenance block (+12, band now 3888..4025).
         // Re-aim (integrator): 5_206 -> 5_218 -- corr-w25-udp-datagram
         // union (+12, band now 3888..4028 FEATURED re-measure).
+        // Re-aim (integrator): 5_218 -> 5_225 -- w25-unix-socket
+        // union (+7, band now 3888..4029 FEATURED demand 141).
         assert_eq!(
-            live, 5_218,
+            live, 5_225,
             "live loader recount drifted from the audited union truth"
         );
     }
