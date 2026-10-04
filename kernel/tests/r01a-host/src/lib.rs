@@ -12102,6 +12102,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_acpi_poweroff", /* Re-aim (rev-w25-acpi-poweroff): review pin mod admitted sorted */
         "r_rev_w25_blk_write_path", /* Re-aim (rev-w25-blk-write-path): review pin mod admitted sorted */
         "r_rev_w25_exit_freeze", /* Re-aim (rev-w25-exit-freeze): review pin mod admitted sorted */
+        "r_rev_w25_fork_exec", /* Re-aim (rev-w25-fork-exec): review pin mod admitted sorted */
         "r_rev_w25_guest_shell", /* Re-aim (rev-w25-guest-shell): review pin mod admitted sorted */
         "r_rev_w25_process_lifecycle", /* Re-aim (rev-w25-process-lifecycle): review pin mod admitted sorted */
         "r_rev_w25_rtc_wallclock", /* Re-aim (rev-w25-rtc-wallclock): review pin mod admitted sorted */
@@ -13274,6 +13275,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-exit-freeze |", /* Re-aim (w25-exit-freeze): this lane's ledger row admitted sorted */
         "| w25-exit-freeze-rev |", /* Re-aim (rev-w25-exit-freeze): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fork-exec |", /* Re-aim (w25-fork-exec): this lane's ledger row admitted sorted */
+        "| w25-fork-exec-rev |", /* Re-aim (rev-w25-fork-exec): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-guest-shell |", /* Re-aim (w25-guest-shell): this lane's ledger row admitted sorted */
         "| w25-guest-shell-rev |", /* Re-aim (rev-w25-guest-shell): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-process-lifecycle |", /* Re-aim (w25-process-lifecycle): this lane's ledger row admitted sorted */
@@ -22091,6 +22093,7 @@ pub mod r_rev_w25_signal_delivery;
 // this lane's END decl */
 pub mod r_w25_fork_exec;
 
+
 // Lane `w25-udp-datagram`: the FIRST UDP datagram exchange e2e
 // -- guest sendto() of `W25UDQ`+nonce to the wire's synthesized
 // peer 10.0.2.2:9525, recvfrom() of the `W25UD-REPLY`+nonce
@@ -22156,3 +22159,19 @@ pub mod r_corr_w25_signal_delivery;
 // successor_admits hatch. /* Re-aim (rev-w25-udp-datagram):
 // this lane's END decl */
 pub mod r_rev_w25_udp_datagram;
+
+// LANE rev-w25-fork-exec -- the hostile independent review of
+// w25-fork-exec (merged b202c7d21): every claim re-derived
+// from the committed carrier + persona/leg sources + live ELF
+// re-measure at both tips. Verdict REVISE -- 0c/0M/1m/4n:
+// 11 green re-derivation pins + 5 expected-red defect pins
+// asserting the FIXED states (literal all-fields, frk-fail
+// needle collision, unchecked go-pipe gate rcs, payload
+// provenance mislabeled buildroot-vs-Alpine, tracker
+// gitignore omission) -- expected-red until a corr lane heals
+// the impl surfaces. Doc docs/reviews/REVIEW-W25-FORK-EXEC.md;
+// sidecar kernel/logs/solo-integration/rev-w25-fork-exec.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-fork-exec):
+// this lane's END decl */
+pub mod r_rev_w25_fork_exec;

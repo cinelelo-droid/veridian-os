@@ -847,3 +847,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # the w25-udp-datagram carrier).
 !kernel/logs/rev-w25-udp-datagram/**/*.log
 !kernel/logs/rev-w25-udp-datagram/**/*.txt
+
+# rev-w25-fork-exec lane evidence dir (the review's own logs are
+# committed as hostile-review deliverables)
+!kernel/logs/rev-w25-fork-exec/**/*.log
+!kernel/logs/rev-w25-fork-exec/**/*.txt
