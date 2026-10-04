@@ -113,6 +113,38 @@ kernel/logs/corr-w25-fileio-persist/)
 
 EXPECTED-RED (classified, not chased; verbatim tails in the
 gate logs)
+
+  PAIRED RESULT: base 683 failed / head 688 failed; the
+  base->head FAILED diff is exactly +11 / -6: the six
+  defect_n_w25fp_rev{2..7} pins flip green by real change
+  (defect_C green at both ends -- the integrator heal), and
+  eleven sibling scope pins go newly-red on ONE sanctioned
+  drift class:
+
+  * production-scope flat-check x10 + 1 -- frozen sibling
+    pins asserting "zero production-path bytes in the lane
+    delta" red on this lane's MANDATED
+    tools/linux-guest/pack-w25-fileio-initramfs.sh comment
+    fix (defect_n_w25fp_rev4 asserts `!pack.contains("3545")`
+    on that file -- a tools/ byte is unavoidable):
+    r_rev_w15_blk_mount::zero_production_bytes,
+    r_rev_w15_exception_delivery::zero_production_bytes_rederived,
+    r_rev_w15_net_bind::zero_production_bytes_rederived,
+    r_rev_w16_nohz_broadcast::zero_production_bytes,
+    r_rev_w20_pdptr_shadow::zero_unowned_production_bytes,
+    r_rev_w21_blk_write::zero_unowned_production_bytes,
+    r_rev_w21_cf9_reset::zero_unowned_production_bytes,
+    r_rev_w21_console_open::zero_unowned_production_bytes,
+    r_rev_w22_blk_persist::zero_unowned_production_bytes,
+    r_w24_http_complete::lane_scope_is_evidence_only
+    ("lane authored production bytes: tools/..."), and
+    r_rev_w16_unsafe_docs::bookkeeping ("reviewed-lane byte
+    touched: docs/tracku/CORR_W25_FILEIO_PERSIST.md" -- the
+    corr doc itself). These pins can only pass on a tree
+    where no tools/ byte moved in their scan window; the
+    F-4/F-deliverable edits are required, so the reds are
+    classified here, never chased.
+
   * r_rev_w25_fileio_persist::tests::impl_scope_verified --
     expected-red by frozen-scope union drift: the pin
     hard-pins `=> 5_194` / 5194 lines for init/src/loader.rs
@@ -123,7 +155,7 @@ gate logs)
   * stage_span/`limit: 4024`-class literal pins and
     census-literal pins on sibling lanes red on drift as
     sanctioned -- classified in their own lanes' sidecars.
-  (full FAILED list: kernel/logs/corr-w25-fileio-persist/
+  (full FAILED lists: kernel/logs/corr-w25-fileio-persist/
   {base,head}-failed.txt + {base,head}-suite.log)
 
 VERDICT: all seven findings closed -- one by the integrator

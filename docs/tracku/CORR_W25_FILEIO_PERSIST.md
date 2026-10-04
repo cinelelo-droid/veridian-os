@@ -144,10 +144,14 @@ Re-derived in `corr_rev7_dup_log_deduped`.
 `cd /tmp && RUST_MIN_STACK=16777216
 R01A_HOST_REPO_ROOT=<worktree> cargo test --manifest-path
 <worktree>/kernel/tests/r01a-host/Cargo.toml --lib` --
-paired base/head FAILED lists and full suite logs under
-`kernel/logs/corr-w25-fileio-persist/`; `bash
-tools/check-abi-freeze.sh` real exit; rustfmt on the pin
-file; US-ASCII on every authored surface. EXPECTED-RED
-classification lives in
+paired base/head: 683 -> 688 failed, and the FAILED diff is
+exactly -6 (the defect_n flips) / +11 (sibling
+production-scope flat-check pins tripping on the mandated
+`tools/` pack-script comment fix and the corr doc itself;
+classified EXPECTED-RED). Full logs + sorted FAILED lists
+under `kernel/logs/corr-w25-fileio-persist/`;
+`bash tools/check-abi-freeze.sh` real exit PASS; rustfmt on
+the pin file; US-ASCII on every authored surface. Full
+EXPECTED-RED classification lives in
 `kernel/logs/solo-integration/corr-w25-fileio-persist.cmd.txt`.
 No `vmm_smoke` check needed -- the leg file is untouched.
