@@ -224,8 +224,11 @@ CI CLASSIFICATION (PR #416, tcg-boot-smoke + host.yml checks):
   outage signature the w13 lanes classified -- wire ends
   `[uart] claimed by 19` / `U3WIRE` / `U`, missing
   veridian>/ls/ps/run/spawned/bogus markers. Reproduced
-  identically on BOTH this branch AND the merge-base tip
-  eb86f8ab9 (paired local A/B, serial.log tails identical).
+  identically on BOTH this branch AND the merge's first
+  parent eb86f8ab9 (paired local A/B: the serials differ on
+  84 lines across 34 hunks; identical only in the terminal
+  4-line stall signature, the 7-marker missing set, and the
+  BOOT-FAIL verdict).
   Base-carried chronic stall; the init spine through
   console+D1 mount is healthy on both trees; this diff
   carries zero kernel/src+shared bytes and nothing in the

@@ -427,3 +427,50 @@ types the select timeout `struct w25_timeval`. Pin:
 All six assert the FIXED state and stay expected-red until a
 corr lane; each re-anchors on the surrounding surface so a
 fix cannot accidentally pass by deleting the record.
+
+
+## Corrective addendum (corr-w25-unix-socket)
+
+All six findings are addressed on `corr/w25-unix-socket`
+(branched off `24dd6804f`, the `wave1/integration` tip that
+is this review's own merge). Finding text above is unchanged;
+the rows name where each correction landed. F-REV-1/F-REV-5 are
+claim-text corrections on the lane doc; F-REV-4 (plus its folded
+terminology nit) is claim-text on the lane sidecar; F-REV-3 and
+F-REV-6 are source corrections on the lane-local door
+(`tools/linux-guest/src/w25-unix-uart.h` loses the dead
+`w25_socket` helper and types the select timeout
+`struct w25_timeval`; the persona's tv0 follows in
+`w25-unix-init.c`); F-REV-2 closes by the record-true
+direction -- with the helper removed, the recorded warning set
+IS the pre-existing shared-header set (re-derived by live gcc
+invocations: `-fsyntax-only` emits zero warnings and the real
+`-c` build warns on no lane-local byte). No corrective carrier
+re-run is owed: every fix is record-text or compile-time-only,
+so the emitted wire bytes on every exercised path are unchanged
+and the committed carrier stays the runtime evidence under the
+frozen pins. The frozen persona-source sha256 asserts in
+`persona_reproduces_from_committed_source` supersede-red at
+head -- they pinned the pre-fix source bytes the defect pins
+demanded changed; classified, never edited. Zero
+`kernel/src`/`shared`/`init`/`libveridian` bytes and zero
+`vmm_smoke` bytes.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25UX-REV-1 | CLOSED | `docs/tracku/W25_UNIX_SOCKET.md` now names the carrier-proven Alpine `6.6.14-0-virt` guest kernel (the carrier's own `Linux version` line :7241 and the sidecar CARRIER block agree); the evidence-true .config attribute list stands. Re-derived in `corr_rev1_doc_names_proven_guest_kernel` (carrier + sidecar identities re-read, doc names the proven kernel, the wrong identity verified absent). |
+| F-W25UX-REV-2 | CLOSED | Record-true direction: the lane-local dead helper is removed, so the recorded "only the pre-existing unused-helper warnings the byte-identical shared header emits" set is now literally complete for the real build. Re-derived in `corr_rev2_gate_record_true_of_build` by live gcc invocations on this tree (`-fsyntax-only` emits zero warnings; the real `-c` build emits no warning sourced in `w25-unix-uart.h` -- only the pre-existing shared-header helpers warn, exactly as recorded). |
+| F-W25UX-REV-3 | CLOSED | The dead `w25_socket` helper is gone from `tools/linux-guest/src/w25-unix-uart.h`, together with its now-unreferenced nr-41 define and comment line; the door keeps the five wrappers the persona uses (poll/select/socketpair/sendmsg/recvmsg) and no caller of the removed helper exists. Re-derived in `corr_rev3_dead_helper_gone`. |
+| F-W25UX-REV-4 | CLOSED | The sidecar's CI classification now bounds the sameness to the terminal 4-line stall signature + the 7-marker missing set + the BOOT-FAIL verdict (the serials' 84-line/34-hunk diff is named, not hidden), and `eb86f8ab9` is named the merge's first parent -- the merge-base is `1fa3fa2b9`. Re-derived in `corr_rev4_ab_sameness_bounded` (the committed serials re-read: 476 vs 470 lines, differing content, byte-identical last-4 tails; both .cmd.txt records re-anchored on mode=claimed/BOOT-FAIL/missing-marker). |
+| F-W25UX-REV-5 | CLOSED | The doc's re-aim provenance now counts the mount-fs comparison correctly: +2 pages vs the w25-mount-fs tip (98 -> 100 first-LOAD, 122 -> 124 total). Re-derived in `corr_rev5_mount_fs_page_growth_is_two` from the frozen tips -- `git show ab34c4e5a:init/src/loader.rs` records limit 4027 / 122 PT_LOAD (98+13+11) / demand 139, the live loader keeps this lane's 124 PT_LOAD (100+13+11) / demand 141 record. |
+| F-W25UX-REV-6 | CLOSED | The door declares `struct w25_timeval {tv_sec, tv_usec}` and `w25_select` types its timeout with it; the persona's `tv0` is the timeval type (`tv_usec`), the call site verbatim. Layout-identical to timespec (two longs), so the {0,0} the wire recorded is unchanged -- the frozen carrier stays the runtime evidence. Re-derived in `corr_rev6_select_timeout_timeval` (the type + typed param + persona field re-read, the nsec field gone, the carrier sha256 re-verified verbatim). |
+
+Defect pins: `defect_m_w25ux_rev1_doc_names_proven_guest_kernel`,
+`defect_m_w25ux_rev2_gate_record_names_own_helper`,
+`defect_n_w25ux_rev3_socket_door_dead_helper`,
+`defect_n_w25ux_rev4_ab_record_bounds_sameness`,
+`defect_n_w25ux_rev5_mount_fs_page_growth_is_two`, and
+`defect_n_w25ux_rev6_select_timeout_timeval` assert the
+corrected states; all six flip green on this branch with zero
+edits to this file's findings and zero edits to
+`kernel/tests/r01a-host/src/r_rev_w25_unix_socket.rs`.

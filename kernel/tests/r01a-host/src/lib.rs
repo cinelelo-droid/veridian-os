@@ -11746,6 +11746,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_signal_delivery", /* Re-aim (corr-w25-signal-delivery): corr pin mod admitted sorted */
         "r_corr_w25_tcp_listen", /* Re-aim (corr-w25-tcp-listen): corr pin mod admitted sorted */
         "r_corr_w25_udp_datagram", /* Re-aim (corr-w25-udp-datagram): corr pin mod admitted sorted */
+        "r_corr_w25_unix_socket", /* Re-aim (corr-w25-unix-socket): corr pin mod admitted sorted */
         "r_corr_w25_vcpu_inject", /* Re-aim (corr-w25-vcpu-inject): corr pin mod admitted sorted */
         "r_d3_audit1",
         "r_d3_corr",
@@ -12788,6 +12789,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-signal-delivery |", /* Re-aim (corr-w25-signal-delivery): corr ledger row admitted sorted */
         "| corr-w25-tcp-listen |", /* Re-aim (corr-w25-tcp-listen): corr ledger row admitted sorted */
         "| corr-w25-udp-datagram |", /* Re-aim (corr-w25-udp-datagram): corr ledger row admitted sorted */
+        "| corr-w25-unix-socket |", /* Re-aim (corr-w25-unix-socket): corr ledger row admitted sorted */
         "| corr-w25-vcpu-inject |", /* Re-aim (corr-w25-vcpu-inject): corr ledger row admitted sorted */
         "| deep-interrupt-audit |", /* Re-aim (deep-interrupt-audit): audit row admitted sorted */
         "| door-3 |",    /* Re-aim (door-3): this lane's ledger row admitted sorted */
@@ -22564,3 +22566,23 @@ pub mod r_w25_fd_notify;
 // successor_admits hatch. /* Re-aim (rev-w25-unix-socket):
 // this lane's END decl */
 pub mod r_rev_w25_unix_socket;
+
+// LANE corr-w25-unix-socket -- the corrective leg closing the
+// six record/latent findings of rev-w25-unix-socket (REVISE
+// 0c/0M/2m/4n, merged 24dd6804f): the lane doc names the
+// carrier-proven Alpine 6.6.14-0-virt guest + the mount-fs
+// page-growth comparison corrected to +2; the sidecar's A/B
+// sameness bounded to the stall signature (+ merge's-first-
+// parent terminology); the door's dead w25_socket helper
+// removed (which makes the recorded gcc warning set true);
+// the select timeout typed w25_timeval. All six defect_* pins
+// flip green by real fixes on the declared surfaces; the
+// review's frozen persona-sha pin supersede-reds (it pinned
+// the pre-fix source bytes the defects demanded changed).
+// Doc docs/tracku/CORR_W25_UNIX_SOCKET.md; sidecar
+// kernel/logs/solo-integration/corr-w25-unix-socket.cmd.txt;
+// gate logs kernel/logs/corr-w25-unix-socket/.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w25-unix-socket):
+// this lane's END decl */
+pub mod r_corr_w25_unix_socket;
