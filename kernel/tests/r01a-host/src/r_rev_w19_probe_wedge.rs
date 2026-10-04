@@ -220,7 +220,13 @@ mod tests {
     #[test]
     fn descriptor_offsets_rederived() {
         let aml: &[u8] = &acpi::DSDT_AML;
-        assert_eq!(aml.len(), 155, "DSDT_AML size drifted");
+        assert_eq!(
+            aml.len(),
+            168, /* Re-aim (w25-acpi-poweroff): 155 -> 168 -- the
+                  root-scope `\_S5_`{5,0} package tail the lane's
+                  S5 door needs */
+            "DSDT_AML size drifted"
+        );
         // Locate the last large-item DWordSpace descriptor
         // (lead 0x87, len 23) anywhere in the blob.
         let mut desc_at = None;

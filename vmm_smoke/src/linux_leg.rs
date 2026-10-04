@@ -1084,6 +1084,48 @@ const W17R_DRAIN_EXITS: u64 = 8;
 const W17R_KBD_PORT: u16 = 0x64;
 const W17R_CF9_PORT: u16 = 0xCF9;
 
+/// W25 (acpi-poweroff): the PM1a fixed-register window the emitted
+/// FADT advertises (boot::acpi::PM1A_EVT_PORT / PM1A_CNT_PORT) --
+/// the PIIX-class conventional ports QEMU's piix4 pm registers
+/// answer at. ACPICA splits the 4-byte event block into PM1_STS
+/// @0xB000 and PM1_EN @0xB002 (16-bit each); the 2-byte control
+/// block is the single 16-bit PM1_CNT @0xB004 -- the S5 door the
+/// guest's orderly poweroff (`acpi_hw_legacy_sleep`) writes
+/// SLP_TYP|SLP_EN into.
+const W25_PM1A_EVT_PORT: u16 = 0xB000;
+const W25_PM1A_CNT_PORT: u16 = 0xB004;
+/// ACPI PM1_CNT bit positions (fixed register spec): SLP_TYPx at
+/// [12:10], SLP_EN at [13] -- the split write#1/write#2 sequence
+/// lands type first, enable second.
+const W25_SLP_EN: u16 = 1 << 13;
+const W25_SLP_TYP_SHIFT: u16 = 10;
+const W25_SLP_TYP_MASK: u16 = 0x7;
+/// W25 (acpi-poweroff): the V5 extended-sleep GAS pair the emitted
+/// FADT's `sleep_control_reg`/`sleep_status_reg` point at -- the
+/// door a reduced-hardware guest actually drives
+/// (`acpi_hw_extended_sleep`): SLEEP_CONTROL @0xB008 (8-bit, SLP_TYP
+/// at [4:2], SLP_EN at [5]) and SLEEP_STATUS @0xB00C (8-bit, WAK_STS
+/// at bit0, write-1-to-clear).
+const W25_SLP_CTL_PORT: u16 = 0xB008;
+const W25_SLP_STS_PORT: u16 = 0xB00C;
+/// Extended sleep-control layout (ACPICA's ACPI_X_* constants):
+/// type at bits [4:2], enable at bit 5.
+const W25_XSLP_EN: u8 = 1 << 5;
+const W25_XSLP_TYP_SHIFT: u8 = 2;
+const W25_XSLP_TYP_MASK: u8 = 0x7;
+/// W25 (acpi-poweroff): the PM1-touch print budget -- bounded like
+/// every other door census so a chatty ACPI init can't storm the
+/// log; the door line itself (the SLP_EN write) always prints.
+const W25_PM_LOG_BUDGET: u64 = 16;
+
+/// W25 (rtc-wallclock): the 0x70/0x71 door-touch transcript
+/// budget. The guest kernel's own rtc_cmos/mc146818 probe walks
+/// the register file once at boot (~14 index+data pairs), the
+/// persona's UIP poll + calendar sweep adds another dozen, so a
+/// shared bounded transcript names the decoded traffic without
+/// flooding the log; the census totals every touch regardless.
+const W25RTC_LOG_BUDGET: u64 = 96;
+
 /// W24 (third-reset-bound): the `w24 dexc` forensic dump's per-run
 /// print budget -- post-commit exception exits at a trampoline rip
 /// each get a full line-set (vector+code, mode/sregs, gate verdicts
@@ -1237,6 +1279,11 @@ struct W15Park<'a> {
     con_log: &'a mut u64,
     #[cfg(feature = "w22-virtio-console")]
     con_led: &'a mut W22ConLedger,
+    /// W25 (guest-shell): the scripted login feed -- the park poll
+    /// paces pushes on observed wire text like the serviced leg
+    /// does (a parked guest at `login:` still needs its answer).
+    #[cfg(feature = "w22-virtio-console")]
+    con_feed: &'a mut W25ShFeed,
 }
 
 /// One parked service quantum -- the same debits the serviced-exit
@@ -1545,6 +1592,7 @@ fn w15_park_service(p: &mut W15Park<'_>) {
         }
         if p.con_present {
             w14_poll(p.con.transport(), p.win_len, p.con_msix);
+            w25_sh_step(p.con_feed, p.con, p.con_sink);
         }
     }
     // W24 (post-exec-io): pending-cause re-posts -- after the
@@ -1666,6 +1714,32 @@ fn w15_tick_census(
     print(" rte8=");
     print_hex(ioapic.rte(8));
     print("\n");
+}
+
+/// W25 (rtc-wallclock): the mc146818 register-file names -- the
+/// calendar fields (sec/min/hr/dow/dom/mon/yr + the century byte
+/// at 0x32), the status registers A/B/C/D, the alarm triples, and
+/// `ram` for the plain CMOS bytes. The door-touch transcript names
+/// every served access with this decode.
+fn w25rtc_reg_name(idx: u8) -> &'static str {
+    match idx & 0x7f {
+        0x00 => "sec",
+        0x01 => "sec_a",
+        0x02 => "min",
+        0x03 => "min_a",
+        0x04 => "hr",
+        0x05 => "hr_a",
+        0x06 => "dow",
+        0x07 => "dom",
+        0x08 => "mon",
+        0x09 => "yr",
+        0x0a => "A",
+        0x0b => "B",
+        0x0c => "C",
+        0x0d => "D",
+        0x32 => "cen",
+        _ => "ram",
+    }
 }
 
 /// W23 (irq-storm): the bounded per-inject trace -- one line per
@@ -5816,6 +5890,37 @@ const W24_BODY: &[u8] = b"veridian w24 http fetch body -- wire-served\n";
 /// GET is served an honest 404 (`Content-Length: 0`).
 const W24_PATH: &[u8] = b"/w24";
 
+/// W25 (tcp-bulk): the lane's sustained multi-segment stream -- a
+/// `GET /w25` on the same :80 peer earns a staged HTTP/1.0 200
+/// whose body is `W25_BULK_LEN` bytes served across dozens of
+/// seq-chained PSH|ACK segments: the first transfer big enough to
+/// force real sliding seq/ack tracking + segment-boundary
+/// reassembly in the guest's TCP stack (w24's 3-segment response
+/// fit the pending queue whole; this stream cannot -- it flows
+/// through `w25_bulk_pump`, the live producer the rx-drain side
+/// feeds). In-order chained is the honest first bar: each staged
+/// segment's seq is the live send edge and the edge advances by
+/// exactly the payload it carried; out-of-order peer arrivals are
+/// the harder ask this lane does not take. SYNTHESIZED, same
+/// doctrine: every wire-emitted byte is built in-model -- faithful
+/// peer, never loopback.
+const W25_BULK_PATH: &[u8] = b"/w25";
+/// W25: the served body length -- >= 8 KiB so dozens of sequential
+/// peer->guest segments are forced (the bounded 8x256 pending
+/// queue holds ~1.5 KiB of staged stream at once).
+const W25_BULK_LEN: usize = 10 * 1024;
+/// W25: the payload bytes one staged body segment carries -- the
+/// wire's packet shape (eth 14 + ip 20 + tcp 20) leaves 202 bytes
+/// of the 256-slot; 200 keeps the arithmetic clean.
+const W25_BULK_SEG: usize = 200;
+/// W25: the FNV-1a fold constants -- the wire folds the SERVED
+/// body and the guest folds the RECEIVED body through the same
+/// function; equal sums on both ledgers is the byte-exact verdict
+/// (a folded sum catches a swapped/dup/lost segment that a plain
+/// byte count could miss).
+const W25_FNV_OFF: u64 = 0xcbf2_9ce4_8422_2325;
+const W25_FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
+
 /// W24 (dns-udp): the wire's first UDP service -- a synthesized
 /// authoritative nameserver on `W21_GW_IP`:53 answering real DNS
 /// queries (RFC 1035 wire format). The query's header + question
@@ -5960,6 +6065,33 @@ struct W12Wire {
     dns_o: u64,
     dns_b: u64,
     dns_k: u64,
+    // W25 (tcp-bulk): the :80 bulk stream's producer state --
+    // live only while a `GET /w25` response is mid-flight.
+    // `bulk_off` is body bytes staged so far; `bulk_edge` the
+    // chain edge every staged segment must carry -- a staged seq
+    // != edge counts `bos` (out-of-order serve), an edge-behind
+    // seq also counts `brt` (a re-serve of already-sent space);
+    // the pump's chain makes both honest 0 -- counted, not
+    // assumed. The learned endpoint lets the pump run from the
+    // drain path with no guest-tx feeding. `bulk_fin` once the
+    // closing FIN|ACK is queued. `bsg`/`bby` count body segments
+    // served / payload bytes delivered; `bak` counts the guest's
+    // sliding-edge ACKs observed while the stream is live; `bsum`
+    // folds the served body FNV-1a (the guest folds its RECEIVED
+    // body through the same function -- equal sums = byte-exact).
+    bulk_on: bool,
+    bulk_fin: bool,
+    bulk_off: usize,
+    bulk_edge: u32,
+    bulk_gmac: [u8; 6],
+    bulk_gip: [u8; 4],
+    bulk_lport: u16,
+    bsg: u64,
+    bby: u64,
+    bos: u64,
+    brt: u64,
+    bak: u64,
+    bsum: u64,
 }
 
 /// W21 (arp-resolve): the 16-bit one's-complement checksum the
@@ -6175,6 +6307,65 @@ fn w24_http_head(ok: bool, body: &[u8], out: &mut [u8; 128]) -> usize {
     out[n + 2] = b'\r';
     out[n + 3] = b'\n';
     n + 4
+}
+
+/// W25 (tcp-bulk): the served body's byte formula -- a
+/// position-mixed fill the guest persona re-derives verbatim (a
+/// mismatch counts, never masks): the mul/shift/xor mix gives
+/// every offset a distinct byte, so a swapped, missing, or
+/// duplicated segment flips `bad` or the fold.
+fn w25_bulk_byte(i: u64) -> u8 {
+    (i.wrapping_mul(31)
+        .wrapping_add(i >> 4)
+        .wrapping_add(0xa5)
+        & 0xff) as u8
+}
+
+/// W25 (tcp-bulk): the staged bulk response head -- the same
+/// HTTP/1.0 shape as `w24_http_head` (a separate builder, so the
+/// w24 path stays byte-identical) with `Content-Length` emitted
+/// from `W25_BULK_LEN` -- the body's full length, which no
+/// in-flight slice can carry -- so the headers the guest parses
+/// can never disagree with the stream.
+fn w25_http_head(out: &mut [u8; 128]) -> usize {
+    let status: &[u8] = b"HTTP/1.0 200 OK\r\n";
+    let mut n = 0usize;
+    out[n..n + status.len()].copy_from_slice(status);
+    n += status.len();
+    let cl: &[u8] = b"Content-Length: ";
+    out[n..n + cl.len()].copy_from_slice(cl);
+    n += cl.len();
+    let mut digits = [0u8; 10];
+    let mut d = digits.len();
+    let mut v = W25_BULK_LEN;
+    loop {
+        d -= 1;
+        digits[d] = b'0' + (v % 10) as u8;
+        v /= 10;
+        if v == 0 {
+            break;
+        }
+    }
+    let dl = digits.len() - d;
+    out[n..n + dl].copy_from_slice(&digits[d..]);
+    n += dl;
+    out[n] = b'\r';
+    out[n + 1] = b'\n';
+    out[n + 2] = b'\r';
+    out[n + 3] = b'\n';
+    n + 4
+}
+
+/// W25 (tcp-bulk): is this request segment a `GET /w25`? -- the
+/// same request-line shape the /w24 arm parses (method token,
+/// exact path, then a SP or CR delimiter so `/w25x` cannot
+/// alias), kept a separate predicate so the /w24 arm stays
+/// byte-identical.
+fn w25_bulk_request(req: &[u8]) -> bool {
+    req.starts_with(b"GET ")
+        && req.len() > 4 + W25_BULK_PATH.len()
+        && &req[4..4 + W25_BULK_PATH.len()] == W25_BULK_PATH
+        && (req[4 + W25_BULK_PATH.len()] == b' ' || req[4 + W25_BULK_PATH.len()] == b'\r')
 }
 
 /// W24 (dns-udp): the UDP datagram checksum -- one's-complement
@@ -6969,7 +7160,111 @@ impl W12Wire {
                                 // the live edge -> hux (the
                                 // F-W24HF-REV-7 corner).
                                 if self.http_st == 2 {
-                                    if plen > 0 {
+                                    if plen > 0 && self.bulk_on {
+                                        // W25 (tcp-bulk):
+                                        // pipelined guest data
+                                        // while the bulk body is
+                                        // still streaming -- a
+                                        // real peer consumes the
+                                        // bytes at the live edge
+                                        // and counts them
+                                        // unexpected mid-stream.
+                                        self.http_gnxt = self
+                                            .http_gnxt
+                                            .wrapping_add(plen as u32);
+                                        self.http_unx += 1;
+                                        if self.http_unx <= 8 {
+                                            print("[vmm_smoke] w24 http unx st=");
+                                            print_u64(u64::from(self.http_st));
+                                            print(" seq=");
+                                            print_hex(u64::from(seq));
+                                            print("\n");
+                                        }
+                                    } else if plen > 0
+                                        && w25_bulk_request(&f[t + doff..seg_end])
+                                    {
+                                        // W25 (tcp-bulk): the bulk
+                                        // request -- counted on the
+                                        // same request ledger, then
+                                        // the stream arms. The
+                                        // request bytes consume the
+                                        // live edge only: a FIN
+                                        // riding this segment is
+                                        // left to the fin-only arm
+                                        // below (one consume site,
+                                        // honest early-abort).
+                                        self.http_req += 1;
+                                        if self.http_req <= 8 {
+                                            print("[vmm_smoke] w24 http req n=");
+                                            print_u64(plen as u64);
+                                            print(" seq=");
+                                            print_hex(u64::from(seq));
+                                            print("\n");
+                                        }
+                                        self.http_gnxt = self
+                                            .http_gnxt
+                                            .wrapping_add(plen as u32);
+                                        print("[vmm_smoke] w25 bulk req n=");
+                                        print_u64(plen as u64);
+                                        print(" seq=");
+                                        print_hex(u64::from(seq));
+                                        print("\n");
+                                        // Arm the stream: the
+                                        // learned endpoint lets
+                                        // the pump run from the
+                                        // drain path; the ledger
+                                        // re-zeros so a later
+                                        // `GET /w25` re-serves a
+                                        // fresh stream.
+                                        self.bulk_on = true;
+                                        self.bulk_fin = false;
+                                        self.bulk_off = 0;
+                                        self.bulk_gmac = gmac;
+                                        self.bulk_gip = gip;
+                                        self.bulk_lport = sport;
+                                        self.bsg = 0;
+                                        self.bby = 0;
+                                        self.bos = 0;
+                                        self.brt = 0;
+                                        self.bak = 0;
+                                        self.bsum = W25_FNV_OFF;
+                                        // The headers segment
+                                        // rides the live send edge
+                                        // first -- the body follows
+                                        // through the pump.
+                                        let mut head = [0u8; 128];
+                                        let hlen = w25_http_head(&mut head);
+                                        let mut p = [0u8; 256];
+                                        let n = w24_tcp_seg(
+                                            &gmac,
+                                            &gip,
+                                            sport,
+                                            self.http_wnxt,
+                                            self.http_gnxt,
+                                            W23_PSH | W23_ACK,
+                                            false,
+                                            &head[..hlen],
+                                            &mut p,
+                                        );
+                                        if self.pend_n < self.pend.len() {
+                                            self.pend[self.pend_n][..n]
+                                                .copy_from_slice(&p[..n]);
+                                            self.pend_len[self.pend_n] = n;
+                                            self.pend_n += 1;
+                                            self.http_seg += 1;
+                                            print("[vmm_smoke] w25 bulk hdr seq=");
+                                            print_hex(u64::from(self.http_wnxt));
+                                            print(" n=");
+                                            print_u64(hlen as u64);
+                                            print(" staged\n");
+                                        } else {
+                                            self.pend_drop += 1;
+                                        }
+                                        self.http_wnxt = self
+                                            .http_wnxt
+                                            .wrapping_add(hlen as u32);
+                                        self.bulk_edge = self.http_wnxt;
+                                    } else if plen > 0 {
                                         // The request segment:
                                         // parse the request line
                                         // -- `GET /w24` earns the
@@ -7093,7 +7388,33 @@ impl W12Wire {
                                         self.http_wnxt = self.http_wnxt.wrapping_add(1);
                                         self.http_st = 3;
                                     }
+                                    else if plen == 0
+                                        && flags & W23_ACK != 0
+                                        && flags & W23_FIN == 0
+                                    {
+                                        // W25 (tcp-bulk): a pure
+                                        // ACK at the live edge --
+                                        // the guest's sliding ack
+                                        // edge advancing while the
+                                        // stream flows; the
+                                        // ack-driven pacing the
+                                        // pump is fed by, counted
+                                        // in-window. No payload to
+                                        // consume, nothing else
+                                        // changes (a non-bulk
+                                        // session sees the same
+                                        // silent accept).
+                                        if self.bulk_on {
+                                            self.bak += 1;
+                                        }
+                                    }
                                     if flags & W23_FIN != 0 && self.http_st == 2 {
+                                        // W25 (tcp-bulk): a guest
+                                        // FIN mid-stream aborts the
+                                        // unsent tail honestly --
+                                        // the peer's FIN|ACK closes
+                                        // what was served.
+                                        self.bulk_on = false;
                                         // A guest FIN with no
                                         // request payload (an
                                         // empty close) -- answer
@@ -7173,6 +7494,19 @@ impl W12Wire {
                                         }
                                     } else if flags & W23_ACK != 0 && plen == 0 {
                                         self.http_ack += 1;
+                                        if self.bulk_fin {
+                                            // W25 (tcp-bulk): the
+                                            // wire drains ungated,
+                                            // so the guest's sliding
+                                            // ack edge typically
+                                            // lands post-FIN here
+                                            // rather than mid-stream
+                                            // -- same session, same
+                                            // ledger. The st==2 arm
+                                            // covers the slower-guest
+                                            // window.
+                                            self.bak += 1;
+                                        }
                                     } else {
                                         self.http_unx += 1;
                                     }
@@ -7410,7 +7744,102 @@ impl W12Wire {
                 self.pend_drop += 1;
             }
         }
+        // W25 (tcp-bulk): every observed guest frame while the
+        // stream is live is a top-up opportunity -- the ack-driven
+        // refill runs here (past the frame borrow) alongside the
+        // drain-side pump inside `rx_fill`, so neither side's
+        // cadence can starve the other.
+        if self.bulk_on {
+            self.w25_bulk_pump();
+        }
         self.tx_frame_len = 0;
+    }
+
+    /// W25 (tcp-bulk): top the pending queue up with the next
+    /// honestly-chained bulk segment -- the live producer behind
+    /// `GET /w25`. Runs from `end_tx_frame`'s frame tail (the
+    /// request's first fill + every ack-driven refill) and from
+    /// `rx_fill`'s head-packet pop (the drain-side sustainment:
+    /// each completed packet feeds the next), so a >= 8 KiB body
+    /// flows through the bounded 8x256 queue in dozens of
+    /// seq-chained segments with no guest-tx cadence able to
+    /// starve it. Each staged segment's seq IS the live send
+    /// edge (`bulk_edge` re-derives it after every advance) and
+    /// the body's last byte is followed by the peer's own
+    /// FIN|ACK -- HTTP/1.0's server-initiated close.
+    fn w25_bulk_pump(&mut self) {
+        while self.bulk_on && self.http_st == 2 && self.pend_n < self.pend.len() {
+            if self.bulk_off < W25_BULK_LEN {
+                let chunk = W25_BULK_SEG.min(W25_BULK_LEN - self.bulk_off);
+                let mut payload = [0u8; W25_BULK_SEG];
+                for (k, b) in payload[..chunk].iter_mut().enumerate() {
+                    *b = w25_bulk_byte((self.bulk_off + k) as u64);
+                }
+                let seq = self.http_wnxt;
+                if seq != self.bulk_edge {
+                    // The chain edge slipped under the stream --
+                    // an honest anomaly: the served seq is NOT
+                    // prev+len. An edge-behind seq is also a
+                    // re-serve of already-sent space.
+                    self.bos += 1;
+                    if seq.wrapping_sub(self.bulk_edge) > 0x8000_0000 {
+                        self.brt += 1;
+                    }
+                }
+                let mut p = [0u8; 256];
+                let n = w24_tcp_seg(
+                    &self.bulk_gmac,
+                    &self.bulk_gip,
+                    self.bulk_lport,
+                    seq,
+                    self.http_gnxt,
+                    W23_PSH | W23_ACK,
+                    false,
+                    &payload[..chunk],
+                    &mut p,
+                );
+                self.pend[self.pend_n][..n].copy_from_slice(&p[..n]);
+                self.pend_len[self.pend_n] = n;
+                self.pend_n += 1;
+                self.bsg += 1;
+                self.bby += chunk as u64;
+                for b in payload[..chunk].iter() {
+                    self.bsum = (self.bsum ^ u64::from(*b)).wrapping_mul(W25_FNV_PRIME);
+                }
+                self.http_wnxt = self.http_wnxt.wrapping_add(chunk as u32);
+                self.bulk_edge = self.http_wnxt;
+                self.bulk_off += chunk;
+                print("[vmm_smoke] w25 bulk seg seq=");
+                print_hex(u64::from(seq));
+                print(" n=");
+                print_u64(chunk as u64);
+                print(" staged\n");
+            } else if !self.bulk_fin {
+                let mut p = [0u8; 256];
+                let n = w24_tcp_seg(
+                    &self.bulk_gmac,
+                    &self.bulk_gip,
+                    self.bulk_lport,
+                    self.http_wnxt,
+                    self.http_gnxt,
+                    W23_FIN | W23_ACK,
+                    false,
+                    &[],
+                    &mut p,
+                );
+                self.pend[self.pend_n][..n].copy_from_slice(&p[..n]);
+                self.pend_len[self.pend_n] = n;
+                self.pend_n += 1;
+                self.bulk_fin = true;
+                self.bulk_on = false;
+                self.http_wnxt = self.http_wnxt.wrapping_add(1);
+                self.http_fna += 1;
+                self.http_st = 3;
+                print("[vmm_smoke] w25 bulk fin staged\n");
+            } else {
+                self.bulk_on = false;
+            }
+        }
     }
 }
 
@@ -7474,6 +7903,12 @@ impl NetBackend for W12Wire {
             }
             self.pend_len[self.pend.len() - 1] = 0;
             self.rx_off = 0;
+            // W25 (tcp-bulk): the drain side of the stream --
+            // each completed head packet frees a slot the pump
+            // fills with the next chained segment (or the
+            // closing FIN), so the queue never empties mid-body
+            // and the guest's rx never waits on its own tx.
+            self.w25_bulk_pump();
         }
         n
     }
@@ -8017,6 +8452,30 @@ fn w15net_done(
     print_u64(wire.http_ckb);
     print(" hdp=");
     print_u64(wire.http_dup);
+    // W25 (tcp-bulk): the bulk stream's ledger -- `bsg` body
+    // segments served, `bby` payload bytes delivered, `bos`
+    // staged segments off the chain edge (out-of-order count;
+    // the pump's chain makes it honest 0 -- counted, not
+    // assumed), `brt` re-served seq space (retransmit count;
+    // the pump never re-serves), `bak` the guest's sliding-edge
+    // ACKs observed while the stream was live, `bfn` the closing
+    // FIN|ACK staged flag, `bsum` the FNV-1a fold of the served
+    // body. A clean bulk run reads bsg>=10 bby>=8192 bos=0
+    // brt=0 bfn=1 with `bsum` matching the guest's own fold.
+    print(" bsg=");
+    print_u64(wire.bsg);
+    print(" bby=");
+    print_u64(wire.bby);
+    print(" bos=");
+    print_u64(wire.bos);
+    print(" brt=");
+    print_u64(wire.brt);
+    print(" bak=");
+    print_u64(wire.bak);
+    print(" bfn=");
+    print_u64(u64::from(wire.bulk_fin));
+    print(" bsum=");
+    print_hex(wire.bsum);
     // W24 (dns-udp): the :53 nameserver's ledger -- `dnq`
     // well-formed queries observed, `dna` A-record answers
     // staged, `dno` non-A QTYPE empty answers staged, `dnb`
@@ -8336,6 +8795,30 @@ const W22_RX_GREET: &[u8] = b"w22-con-rx e2e-mark-0x022\n";
 #[cfg(feature = "w22-virtio-console")]
 const W24_HVC0_CMD: &[u8] = b"echo w24hvc0-ok\ncat /proc/version\n";
 
+/// W25 (guest-shell): the scripted login feed -- each line goes
+/// through the ONE staged-input door (`push_rx`, the merged lanes'
+/// convention) and ONLY after its trigger text lands on the wire.
+/// The interactivity evidence is that nothing session-shaped is
+/// staged at boot: every push follows a fresh sink observation
+/// (the getty `login:` prompt, a `Password:` ask, each shell `# `
+/// prompt tail).
+#[cfg(feature = "w22-virtio-console")]
+const W25_SH_USER: &[u8] = b"root\n";
+/// W25 (guest-shell): armed for an image that demands a password;
+/// the stock shadow's root field is empty so this stays unfired.
+#[cfg(feature = "w22-virtio-console")]
+const W25_SH_PASS: &[u8] = b"veridian\n";
+/// W25 (guest-shell): the canned commands plus the run's exit door
+/// (the S5 poweroff the acpi-poweroff lane armed), paced one per
+/// observed shell prompt.
+#[cfg(feature = "w22-virtio-console")]
+const W25_SH_SCRIPT: &[&[u8]] = &[
+    b"id\n",
+    b"uname -a\n",
+    b"echo w25sh-shell-ok\n",
+    b"poweroff -f\n",
+];
+
 /// W22: the `[VMM][hvc0]`-prefixed host-log door the model's
 /// `ConsoleSink` binds (r31-k 31-K1 verbatim). Every byte the guest
 /// puts on the transmitq arrives here in chain order; the door
@@ -8351,6 +8834,13 @@ struct W22ConSink {
     lines: u64,
     /// Total guest TX bytes consumed at this door.
     txb: u64,
+    /// W25 (guest-shell): the rolling last-TX window -- the scripted
+    /// feed keys its pushes on text observed on the wire (the getty
+    /// `login:` prompt, a `Password:` ask, each `# ` prompt tail),
+    /// so the sink keeps the trailing bytes addressable without a
+    /// second observer of the wire.
+    tail: [u8; 128],
+    tail_len: usize,
 }
 
 #[cfg(feature = "w22-virtio-console")]
@@ -8369,6 +8859,26 @@ impl W22ConSink {
         self.len = 0;
         self.lines += 1;
     }
+
+    /// W25 (guest-shell): `needle` appears anywhere in the rolling
+    /// tail window (an observed-truth check -- a prompt mid-window
+    /// is still the wire's recent word).
+    fn tail_has(&self, needle: &[u8]) -> bool {
+        let n = needle.len();
+        n > 0
+            && n <= self.tail_len
+            && self.tail[..self.tail_len]
+                .windows(n)
+                .any(|w| w == needle)
+    }
+
+    /// W25 (guest-shell): the tail window ENDS on `needle` -- the
+    /// wire's freshest bytes are the prompt (a mid-window copy is
+    /// stale context, not the current ask).
+    fn tail_ends(&self, needle: &[u8]) -> bool {
+        let n = needle.len();
+        n > 0 && n <= self.tail_len && self.tail[self.tail_len - n..self.tail_len] == *needle
+    }
 }
 
 #[cfg(feature = "w22-virtio-console")]
@@ -8376,6 +8886,12 @@ impl ConsoleSink for W22ConSink {
     fn emit(&mut self, bytes: &[u8]) {
         for &b in bytes {
             self.txb += 1;
+            if self.tail_len == self.tail.len() {
+                self.tail.copy_within(1.., 0);
+                self.tail_len -= 1;
+            }
+            self.tail[self.tail_len] = b;
+            self.tail_len += 1;
             if b == b'\n' {
                 self.flush();
             } else {
@@ -8527,6 +9043,113 @@ fn w22_service_rx(
 fn w24hvc0_done(cmdst: u64) {
     print("[vmm_smoke] w24hvc0 done: cmdst=");
     print_u64(cmdst);
+    print("\n");
+}
+
+/// W25 (guest-shell): the login-session feed state. `stage` walks
+/// the session ladder -- 0 waiting on getty's `login:` tail, 1
+/// username sent (a `Password:` ask or the `# ` prompt decides
+/// next), 2 password sent, 3 command pacing (one script line per
+/// `# ` tail), 4 the poweroff line sent. `seq` counts script lines
+/// already sent inside stage 3, `tries` bounds username sends
+/// against "Login incorrect" reprompts, `fed` counts push_rx-
+/// accepted bytes, and `mark` is the sink's TX byte count at the
+/// last push -- the freshness gate that makes every input follow
+/// new output (the lane's interactivity proof, and the retry
+/// pacing guard).
+#[cfg(feature = "w22-virtio-console")]
+#[derive(Default)]
+struct W25ShFeed {
+    stage: u8,
+    seq: u8,
+    tries: u8,
+    fed: u64,
+    mark: u64,
+}
+
+/// W25 (guest-shell): one feed step -- runs after each transmitq
+/// service (the wire just moved) and on the park polls. Reads the
+/// sink's rolling tail window and pushes at most one line through
+/// the staged-input door: `login:` at the tail's end takes the
+/// username (bounded re-sends only on a fresh reprompt after a
+/// failed login), `Password:` takes the password, each `# ` prompt
+/// tail takes the next script line. A stuck session degrades to a
+/// census line instead of a byte flood.
+#[cfg(feature = "w22-virtio-console")]
+fn w25_sh_step(feed: &mut W25ShFeed, con: &mut console::VirtioConsole, sink: &W22ConSink) {
+    if con.transport().needs_reset() || sink.txb == feed.mark {
+        return;
+    }
+    let login_prompt = sink.tail_ends(b"login:") || sink.tail_ends(b"login: ");
+    let shell_prompt = sink.tail_ends(b"# ");
+    let offer: &[u8] = match feed.stage {
+        0 if login_prompt => {
+            feed.stage = 1;
+            feed.tries = 1;
+            W25_SH_USER
+        }
+        1 if sink.tail_has(b"Password:") => {
+            feed.stage = 2;
+            W25_SH_PASS
+        }
+        1 if shell_prompt => {
+            feed.stage = 3;
+            feed.seq = 1;
+            W25_SH_SCRIPT[0]
+        }
+        1 if login_prompt && sink.tail_has(b"ncorrect") && feed.tries < 3 => {
+            feed.tries += 1;
+            W25_SH_USER
+        }
+        2 if shell_prompt => {
+            feed.stage = 3;
+            feed.seq = 1;
+            W25_SH_SCRIPT[0]
+        }
+        3 if shell_prompt && usize::from(feed.seq) < W25_SH_SCRIPT.len() => {
+            let i = usize::from(feed.seq);
+            feed.seq += 1;
+            if usize::from(feed.seq) == W25_SH_SCRIPT.len() {
+                feed.stage = 4;
+            }
+            W25_SH_SCRIPT[i]
+        }
+        _ => return,
+    };
+    match con.push_rx(offer) {
+        Ok(n) => {
+            feed.fed += n as u64;
+            feed.mark = sink.txb;
+            print("[vmm_smoke] w25sh feed stg=");
+            print_u64(u64::from(feed.stage));
+            print(" seq=");
+            print_u64(u64::from(feed.seq));
+            print(" n=");
+            print_u64(n as u64);
+            print("\n");
+        }
+        Err(_) => {
+            feed.mark = sink.txb;
+            print("[vmm_smoke] w25sh feed push_rx refused\n");
+        }
+    }
+}
+
+/// W25 (guest-shell): the lane's one-line census -- session stage
+/// reached, script lines sent, and bytes the staged-input door
+/// accepted. The wire evidence (the login prompt, the echoed
+/// inputs, the answers) lands inside the shared w22con line's
+/// txb/lines fields.
+#[cfg(feature = "w22-virtio-console")]
+fn w25sh_done(feed: &W25ShFeed) {
+    print("[vmm_smoke] w25sh done: stg=");
+    print_u64(u64::from(feed.stage));
+    print(" seq=");
+    print_u64(u64::from(feed.seq));
+    print(" tries=");
+    print_u64(u64::from(feed.tries));
+    print(" fed=");
+    print_u64(feed.fed);
     print("\n");
 }
 
@@ -9513,6 +10136,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // lane's own staged-input ledger, printed on `w24hvc0 done:`.
     #[cfg(feature = "w22-virtio-console")]
     let mut w24_hvc0in = 0u64;
+    // W25 (guest-shell): the scripted login feed -- the interactive
+    // session's own ledger, printed on `w25sh done:`.
+    #[cfg(feature = "w22-virtio-console")]
+    let mut w25_sh_feed = W25ShFeed::default();
     // The hvc0 door + datapath ledger + the negotiation/io census on
     // the "con" slot (shared W17IoCensus/W14Msix surfaces).
     #[cfg(feature = "w22-virtio-console")]
@@ -9521,6 +10148,8 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         len: 0,
         lines: 0,
         txb: 0,
+        tail: [0; 128],
+        tail_len: 0,
     };
     #[cfg(feature = "w22-virtio-console")]
     let mut w22_led = W22ConLedger::default();
@@ -10025,6 +10654,57 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w17r_pending = false;
     let mut w17r_cf9_shadow = 0u8;
     let mut w17r_req_log = 0u64;
+    // W25 (acpi-poweroff): the PM1a fixed-register latches + census.
+    // pm1a_evt splits into the 16-bit status/enable halves the
+    // guest's ACPI init clears (WAKE_STATUS, the all-ones scrub)
+    // and arms (fixed events); pm1a_cnt is the read-honored control
+    // word `acpi_hw_register_read` comes back for. The door
+    // observables: SLP_EN-bearing writes, the decoded SLP_TYP of
+    // the last enable write, and the exit stamp the S5 door
+    // committed the park at (u64::MAX = the guest never reached it).
+    let mut w25_pm1a_evt_sts = 0u16;
+    let mut w25_pm1a_evt_en = 0u16;
+    let mut w25_pm1a_cnt = 0u16;
+    let mut w25_evt_w = 0u64;
+    let mut w25_evt_r = 0u64;
+    let mut w25_cnt_w = 0u64;
+    let mut w25_cnt_r = 0u64;
+    let mut w25_slp_en_n = 0u64;
+    let mut w25_slp_typ = 0u8;
+    let mut w25_s5_exits = u64::MAX;
+    let mut w25_pm_log = 0u64;
+    // W25 (acpi-poweroff): the extended-sleep pair -- SLEEP_CONTROL's
+    // latch (the door byte the guest writes once) and the
+    // read/write census the teardown line prints.
+    let mut w25_xslp_ctl = 0u8;
+    let mut w25_xslp_w = 0u64;
+    let mut w25_xslp_r = 0u64;
+    // W25 (rtc-wallclock): the 0x70/0x71 door ledger -- index
+    // selects (0x70 writes) and index read-backs, 0x71 data reads
+    // and writes, with reads split by register class (reg-A UIP
+    // polls, the BCD calendar fields 0x00..=0x09 + century 0x32,
+    // the status regs B/C/D, plain CMOS RAM) plus the bounded
+    // decoded transcript count.
+    let mut w25r_idx = 0u64;
+    let mut w25r_ird = 0u64;
+    let mut w25r_drd = 0u64;
+    let mut w25r_dwr = 0u64;
+    let mut w25r_uip = 0u64;
+    let mut w25r_bcd = 0u64;
+    let mut w25r_sts = 0u64;
+    let mut w25r_ram = 0u64;
+    let mut w25r_log = 0u64;
+    // W25 (process-lifecycle): the lifecycle persona's chain
+    // markers, counted per emitting side as they cross the UART
+    // door -- `pl` is the parent's lines (init/fork/wait0/wait/
+    // fork2/done), `pc` the exit-child's (exec/exit), `ph` the
+    // held child's (hold), `cx` the subset of `pc` lines that are
+    // the exit marker itself (the last guest byte before the
+    // parent's wait-return can land).
+    let mut w25p_pl = 0u64;
+    let mut w25p_pc = 0u64;
+    let mut w25p_ph = 0u64;
+    let mut w25p_cx = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -11438,6 +12118,14 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             &mut w22_led,
                         );
                     }
+                    // W25 (guest-shell): the scripted login feed --
+                    // every push keys on text the transmitq service
+                    // just landed (the mark gate makes a static
+                    // tail free), so the step runs once after the
+                    // tx/rx polls.
+                    if w22_present {
+                        w25_sh_step(&mut w25_sh_feed, w22_con, &w22_sink);
+                    }
                 }
                 // W14 (virtio MSI-X): per-exit census poll -- the
                 // pinned BAR3 pages are guest RAM, so table/PBA
@@ -12098,6 +12786,28 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         ) {
                                             w16_noirq += 1;
                                         }
+                                        // W25 (process-lifecycle):
+                                        // the lifecycle chain's
+                                        // marker lines -- each is a
+                                        // fork/exec/wait step the
+                                        // door carried verbatim;
+                                        // `cx` singles out the
+                                        // child's exit marker so the
+                                        // census can say the wire
+                                        // itself ordered exit before
+                                        // wait-return.
+                                        if uart.line(n).contains("w25pl ") {
+                                            w25p_pl += 1;
+                                        }
+                                        if uart.line(n).contains("w25pc ") {
+                                            w25p_pc += 1;
+                                            if uart.line(n).contains("w25pc exit") {
+                                                w25p_cx += 1;
+                                            }
+                                        }
+                                        if uart.line(n).contains("w25ph ") {
+                                            w25p_ph += 1;
+                                        }
                                         print("[guest] ");
                                         print(uart.line(n));
                                         if !uart.line(n).ends_with('\n') {
@@ -12153,8 +12863,33 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             } else if port == con::PORT_B {
                                 pit2.write_gate(p1);
                             } else if port == rtc::RTC_INDEX_PORT {
+                                // W25 (rtc-wallclock): count the
+                                // index select and print it decoded
+                                // under the shared budget.
+                                w25r_idx += 1;
+                                if w25r_log < W25RTC_LOG_BUDGET {
+                                    w25r_log += 1;
+                                    print("[vmm_smoke] w25rtc io 0x70 wr sel=");
+                                    print(w25rtc_reg_name(p1 as u8));
+                                    print(" v=");
+                                    print_hex(p1 & 0xff);
+                                    print(" @exit=");
+                                    print_u64(exits);
+                                    print("\n");
+                                }
                                 rtc.write_index(p1);
                             } else if port == rtc::RTC_DATA_PORT {
+                                w25r_dwr += 1;
+                                if w25r_log < W25RTC_LOG_BUDGET {
+                                    w25r_log += 1;
+                                    print("[vmm_smoke] w25rtc io 0x71 wr reg=");
+                                    print(w25rtc_reg_name(rtc.index_byte()));
+                                    print(" v=");
+                                    print_hex(p1 & 0xff);
+                                    print(" @exit=");
+                                    print_u64(exits);
+                                    print("\n");
+                                }
                                 rtc.write_data(p1);
                             } else if port == pic::PIC_MASTER_CMD_PORT {
                                 // W16: i8259 ICW/OCW traffic was a
@@ -12273,6 +13008,183 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         print_u64(exits);
                                         print("\n");
                                     }
+                                }
+                            } else if (W25_PM1A_EVT_PORT..W25_PM1A_CNT_PORT)
+                                .contains(&port)
+                            {
+                                // W25 (acpi-poweroff): PM1a_EVT --
+                                // the 4-byte event block ACPICA
+                                // splits into PM1_STS @0xB000 and
+                                // PM1_EN @0xB002 (16-bit each). The
+                                // guest's ACPI init and sleep prep
+                                // write status clears (WAKE_STATUS
+                                // then the all-ones fixed-event
+                                // scrub) and enable arms (the
+                                // PWRBTN/RTC/GLOBAL fixed events)
+                                // here; the model keeps each half's
+                                // last written word byte-lane by
+                                // byte-lane so the read side is
+                                // honest for unaligned sizes too.
+                                w25_evt_w += 1;
+                                let size = con::io_size(p0) as u64;
+                                for i in 0..size {
+                                    let a = port.wrapping_add(i as u16);
+                                    let b = ((p1 >> (8 * i)) & 0xff) as u16;
+                                    if a < W25_PM1A_EVT_PORT + 2 {
+                                        let sh =
+                                            8 * u32::from(a - W25_PM1A_EVT_PORT);
+                                        w25_pm1a_evt_sts = (w25_pm1a_evt_sts
+                                            & !(0xffu16 << sh))
+                                            | (b << sh);
+                                    } else {
+                                        let sh = 8
+                                            * u32::from(a - W25_PM1A_EVT_PORT - 2);
+                                        w25_pm1a_evt_en = (w25_pm1a_evt_en
+                                            & !(0xffu16 << sh))
+                                            | (b << sh);
+                                    }
+                                }
+                                if w25_pm_log < W25_PM_LOG_BUDGET {
+                                    w25_pm_log += 1;
+                                    print("[vmm_smoke] w25 pm1 evt wr p=");
+                                    print_hex(u64::from(port));
+                                    print(" v=");
+                                    print_hex(p1);
+                                    print(" @exits=");
+                                    print_u64(exits);
+                                    print("\n");
+                                }
+                            } else if (W25_PM1A_CNT_PORT..W25_PM1A_CNT_PORT + 2)
+                                .contains(&port)
+                            {
+                                // W25 (acpi-poweroff): PM1a_CNT --
+                                // PM1_CNT, the fixed 16-bit control
+                                // register. The guest's boot-time
+                                // `acpi_enable` lands SCI_EN
+                                // through this arm; the poweroff
+                                // path's `acpi_hw_legacy_sleep`
+                                // splits the door into write#1
+                                // (SLP_TYP<<10) then write#2
+                                // (SLP_TYP<<10 | SLP_EN<<13). On
+                                // silicon the SLP_EN-bearing write
+                                // enters the sleep state the type
+                                // bits name -- for S5 that is the
+                                // machine powering off mid-write.
+                                // Every write latches byte-lanes
+                                // (unaligned sizes stay honest);
+                                // only the door value prints
+                                // unconditionally -- the census
+                                // counts the rest under the bound.
+                                w25_cnt_w += 1;
+                                let size = con::io_size(p0) as u64;
+                                for i in 0..size {
+                                    let a = port.wrapping_add(i as u16)
+                                        - W25_PM1A_CNT_PORT;
+                                    let b = ((p1 >> (8 * i)) & 0xff) as u16;
+                                    let sh = 8 * u32::from(a);
+                                    w25_pm1a_cnt = (w25_pm1a_cnt & !(0xffu16 << sh))
+                                        | (b << sh);
+                                }
+                                if w25_pm1a_cnt & W25_SLP_EN != 0 {
+                                    w25_slp_en_n += 1;
+                                    w25_slp_typ = ((w25_pm1a_cnt
+                                        >> W25_SLP_TYP_SHIFT)
+                                        & W25_SLP_TYP_MASK)
+                                        as u8;
+                                    print("[vmm_smoke] w25 s5 door wr v=");
+                                    print_hex(u64::from(w25_pm1a_cnt));
+                                    print(" typ=");
+                                    print_u64(u64::from(w25_slp_typ));
+                                    print(" @exits=");
+                                    print_u64(exits);
+                                    print("\n");
+                                    if w25_slp_typ == 5 {
+                                        // The S5 transition commits:
+                                        // on silicon the CPU drops
+                                        // into the powered-off state
+                                        // at this write, so the leg
+                                        // parks the vCPU instead of
+                                        // re-entering it -- the
+                                        // post-door stall's WAKE_STS
+                                        // poll never runs here.
+                                        w25_s5_exits = exits;
+                                    }
+                                } else if w25_pm_log < W25_PM_LOG_BUDGET {
+                                    w25_pm_log += 1;
+                                    print("[vmm_smoke] w25 pm1 cnt wr v=");
+                                    print_hex(u64::from(w25_pm1a_cnt));
+                                    print(" @exits=");
+                                    print_u64(exits);
+                                    print("\n");
+                                }
+                            } else if (W25_SLP_CTL_PORT..W25_SLP_STS_PORT + 4)
+                                .contains(&port)
+                            {
+                                // W25 (acpi-poweroff): the V5
+                                // extended-sleep window --
+                                // SLEEP_CONTROL @0xB008 is the door
+                                // byte `acpi_hw_extended_sleep`
+                                // writes ((slp_typ<<2)|SLP_EN<<5,
+                                // one write, type and enable
+                                // together); SLEEP_STATUS @0xB00C
+                                // takes the WAK_STS-clear write
+                                // first (bit0, write-1-to-clear --
+                                // the latch stays 0, silicon-style).
+                                // Byte lanes outside the two
+                                // registers are the dead-window
+                                // fill. The door write prints
+                                // unconditionally; the rest fall
+                                // under the bound.
+                                w25_xslp_w += 1;
+                                let size = con::io_size(p0) as u64;
+                                for i in 0..size {
+                                    let a = port.wrapping_add(i as u16);
+                                    let b = ((p1 >> (8 * i)) & 0xff) as u8;
+                                    if a == W25_SLP_CTL_PORT {
+                                        w25_xslp_ctl = b;
+                                    } else if a == W25_SLP_STS_PORT {
+                                        if w25_pm_log < W25_PM_LOG_BUDGET
+                                        {
+                                            w25_pm_log += 1;
+                                            print("[vmm_smoke] w25 slp sts wr v=");
+                                            print_hex(u64::from(b));
+                                            print(" @exits=");
+                                            print_u64(exits);
+                                            print("\n");
+                                        }
+                                    }
+                                }
+                                if w25_xslp_ctl & W25_XSLP_EN != 0 {
+                                    w25_slp_en_n += 1;
+                                    w25_slp_typ = (w25_xslp_ctl
+                                        >> W25_XSLP_TYP_SHIFT)
+                                        & W25_XSLP_TYP_MASK;
+                                    print("[vmm_smoke] w25 s5 door wr v=");
+                                    print_hex(u64::from(w25_xslp_ctl));
+                                    print(" typ=");
+                                    print_u64(u64::from(w25_slp_typ));
+                                    print(" @exits=");
+                                    print_u64(exits);
+                                    print("\n");
+                                    if w25_slp_typ == 5 {
+                                        // Same contract as the
+                                        // legacy door: on silicon
+                                        // the SLP_EN write powers
+                                        // the machine off
+                                        // mid-instruction, so the
+                                        // leg parks the vCPU at
+                                        // this exit instead of
+                                        // re-entering into the
+                                        // post-door WAK_STS stall.
+                                        w25_s5_exits = exits;
+                                    }
+                                } else if w25_pm_log < W25_PM_LOG_BUDGET {
+                                    w25_pm_log += 1;
+                                    print("[vmm_smoke] w25 slp ctl wr v=");
+                                    print_hex(u64::from(w25_xslp_ctl));
+                                    print(" @exits=");
+                                    print_u64(exits);
+                                    print("\n");
                                 }
                             } else if (PCI_CONFIG_ADDR_PORT..PCI_CONFIG_DATA_PORT + 4)
                                 .contains(&port)
@@ -12647,9 +13559,52 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             } else if port == con::PIT2_DATA_PORT {
                                 pit2.read(1)
                             } else if port == rtc::RTC_INDEX_PORT {
-                                u64::from(rtc.index_byte())
+                                w25r_ird += 1;
+                                let iv = u64::from(rtc.index_byte());
+                                if w25r_log < W25RTC_LOG_BUDGET {
+                                    w25r_log += 1;
+                                    print("[vmm_smoke] w25rtc io 0x70 rd v=");
+                                    print_hex(iv);
+                                    print(" sel=");
+                                    print(w25rtc_reg_name(iv as u8));
+                                    print(" @exit=");
+                                    print_u64(exits);
+                                    print("\n");
+                                }
+                                iv
                             } else if port == rtc::RTC_DATA_PORT {
-                                rtc.read_data()
+                                // W25 (rtc-wallclock): the read side
+                                // census splits by the latched index
+                                // -- reg-A reads are UIP polls, the
+                                // calendar/century indices are the
+                                // BCD fields, B/C/D the status regs,
+                                // the rest plain CMOS RAM.
+                                w25r_drd += 1;
+                                let ridx = rtc.index_byte() & 0x7f;
+                                match ridx {
+                                    0x0a => w25r_uip += 1,
+                                    0x00..=0x09 | 0x32 => {
+                                        w25r_bcd += 1;
+                                    }
+                                    0x0b..=0x0d => w25r_sts += 1,
+                                    _ => w25r_ram += 1,
+                                }
+                                let rv = rtc.read_data();
+                                if w25r_log < W25RTC_LOG_BUDGET {
+                                    w25r_log += 1;
+                                    print("[vmm_smoke] w25rtc io 0x71 rd reg=");
+                                    print(w25rtc_reg_name(ridx));
+                                    print(" v=");
+                                    print_hex(rv & 0xff);
+                                    if ridx == 0x0a {
+                                        print(" uip=");
+                                        print_u64((rv >> 7) & 1);
+                                    }
+                                    print(" @exit=");
+                                    print_u64(exits);
+                                    print("\n");
+                                }
+                                rv
                             } else if port == pic::PIC_MASTER_CMD_PORT {
                                 pic.read_cmd(true)
                             } else if port == pic::PIC_MASTER_DATA_PORT {
@@ -12682,6 +13637,80 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 // failed-init but keeps the
                                 // reset-path poll honest.
                                 0x04
+                            } else if (W25_PM1A_EVT_PORT..W25_PM1A_CNT_PORT)
+                                .contains(&port)
+                            {
+                                // W25 (acpi-poweroff): PM1a_EVT --
+                                // the read face of the event block:
+                                // PM1_STS @0xB000, PM1_EN @0xB002,
+                                // each a 16-bit latch the write arm
+                                // composes byte-lane by byte-lane
+                                // (a non-aligned access still
+                                // answers honestly).
+                                w25_evt_r += 1;
+                                let mut v = 0u64;
+                                let size = con::io_size(p0) as u64;
+                                for i in 0..size {
+                                    let a = port.wrapping_add(i as u16);
+                                    let b = if a < W25_PM1A_EVT_PORT + 2 {
+                                        (w25_pm1a_evt_sts
+                                            >> (8 * u32::from(a - W25_PM1A_EVT_PORT)))
+                                            & 0xff
+                                    } else {
+                                        (w25_pm1a_evt_en
+                                            >> (8 * u32::from(a - W25_PM1A_EVT_PORT - 2)))
+                                            & 0xff
+                                    };
+                                    v |= u64::from(b) << (8 * i);
+                                }
+                                v
+                            } else if (W25_PM1A_CNT_PORT..W25_PM1A_CNT_PORT + 2)
+                                .contains(&port)
+                            {
+                                // W25 (acpi-poweroff): PM1a_CNT --
+                                // PM1_CNT, the control word
+                                // `acpi_hw_register_read`
+                                // (PM1_CONTROL) comes back for
+                                // right before the split SLP_TYP/
+                                // SLP_EN write pair. The latched
+                                // value is what silicon would
+                                // return -- SCI_EN included, which
+                                // the guest's own enable write set.
+                                w25_cnt_r += 1;
+                                let mut v = 0u64;
+                                let size = con::io_size(p0) as u64;
+                                for i in 0..size {
+                                    let a = port.wrapping_add(i as u16) - W25_PM1A_CNT_PORT;
+                                    v |= u64::from((w25_pm1a_cnt >> (8 * u32::from(a))) & 0xff)
+                                        << (8 * i);
+                                }
+                                v
+                            } else if (W25_SLP_CTL_PORT..W25_SLP_STS_PORT + 4)
+                                .contains(&port)
+                            {
+                                // W25 (acpi-poweroff): the extended-
+                                // sleep pair's read face --
+                                // SLEEP_CONTROL returns its latch
+                                // (`acpi_hw_extended_sleep`'s
+                                // post-door WAK_STS poll reads the
+                                // pair back); SLEEP_STATUS reads
+                                // WAK_STS=0 -- the clear write
+                                // consumed it.
+                                w25_xslp_r += 1;
+                                let mut v = 0u64;
+                                let size = con::io_size(p0) as u64;
+                                for i in 0..size {
+                                    let a = port.wrapping_add(i as u16);
+                                    let b = if a == W25_SLP_CTL_PORT {
+                                        w25_xslp_ctl
+                                    } else if a == W25_SLP_STS_PORT {
+                                        0
+                                    } else {
+                                        0xff
+                                    };
+                                    v |= u64::from(b) << (8 * i);
+                                }
+                                v
                             } else if (PCI_CONFIG_ADDR_PORT..PCI_CONFIG_DATA_PORT + 4)
                                 .contains(&port)
                             {
@@ -12981,6 +14010,17 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 print("[vmm_smoke] w4 in-reply write failed\n");
                                 break;
                             }
+                        }
+                        // W25 (acpi-poweroff): an S5 door write on
+                        // this exit commits the park -- on silicon
+                        // the SLP_TYP=5 + SLP_EN write powers the
+                        // machine off mid-instruction, so the leg
+                        // stops re-entering the vCPU and falls to
+                        // the teardown census instead of letting
+                        // the guest's post-door stall poll
+                        // WAKE_STS into an unbounded halt storm.
+                        if w25_s5_exits != u64::MAX {
+                            break;
                         }
                     }
                     VCPU_RUN_EXIT_CPUID => {
@@ -13553,6 +14593,11 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         &mut w22_led,
                                     );
                                 }
+                                // W25 (guest-shell): a doorbell may
+                                // have just landed the session's
+                                // trigger text -- feed on the same
+                                // observed-wire keying.
+                                w25_sh_step(&mut w25_sh_feed, w22_con, &w22_sink);
                                 continue;
                             }
                             // Same dead-arm bound as the siblings'
@@ -13630,6 +14675,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             {
                                 w22con_done(w22_present, w22_con, &w22_sink, &w22_led);
                                 w24hvc0_done(w24_hvc0in);
+                                w25sh_done(&w25_sh_feed);
                                 w17io_done("con", &w22_io);
                             }
                             w9_halt_census(&gmap, vcpu_cptr);
@@ -13844,6 +14890,8 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 con_log: &mut w22_svc_log,
                                 #[cfg(feature = "w22-virtio-console")]
                                 con_led: &mut w22_led,
+                                #[cfg(feature = "w22-virtio-console")]
+                                con_feed: &mut w25_sh_feed,
                             };
                             let mut polls = 0u64;
                             let mut park_bound = false;
@@ -15170,6 +16218,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         {
                             w22con_done(w22_present, w22_con, &w22_sink, &w22_led);
                             w24hvc0_done(w24_hvc0in);
+                            w25sh_done(&w25_sh_feed);
                             w17io_done("con", &w22_io);
                             w14_msix_done("con", &w14_con);
                         }
@@ -15223,6 +16272,21 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         }
         if w15_blk_line_hit(uart.line(uart.pending())) {
             w15_blk_bind.vlines += 1;
+        }
+        // W25 (process-lifecycle): the same chain-marker scans on
+        // the tail flush -- a final marker truncated mid-line still
+        // counts against its side's ledger.
+        if uart.line(uart.pending()).contains("w25pl ") {
+            w25p_pl += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pc ") {
+            w25p_pc += 1;
+            if uart.line(uart.pending()).contains("w25pc exit") {
+                w25p_cx += 1;
+            }
+        }
+        if uart.line(uart.pending()).contains("w25ph ") {
+            w25p_ph += 1;
         }
         print("[guest] ");
         print(uart.line(uart.pending()));
@@ -15732,6 +16796,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         w22_sink.flush();
         w22con_done(w22_present, w22_con, &w22_sink, &w22_led);
         w24hvc0_done(w24_hvc0in);
+        w25sh_done(&w25_sh_feed);
         w17io_done("con", &w22_io);
     }
 
@@ -15805,6 +16870,80 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w21d_crd);
     print(" cwr=");
     print_u64(w21d_cwr);
+    print("\n");
+
+    // W25 (acpi-poweroff) census: the PM1a fixed-register ledger --
+    // event-block writes/reads (the guest's init status clears and
+    // enable arms), control-block writes/reads
+    // (`acpi_hw_register_read` is served the latch), the count of
+    // SLP_EN-bearing writes, the decoded SLP_TYP of the last enable
+    // write, and the exit stamp the S5 door parked the vCPU at --
+    // `none` names the guest never reaching the door (the
+    // poweroff-request absence itself is the verdict), a number
+    // names a clean S5 park. Every PM1a touch is counted; only the
+    // pre-door traffic prints under the bound.
+    print("[vmm_smoke] w25 done: evt_w=");
+    print_u64(w25_evt_w);
+    print(" evt_r=");
+    print_u64(w25_evt_r);
+    print(" cnt_w=");
+    print_u64(w25_cnt_w);
+    print(" cnt_r=");
+    print_u64(w25_cnt_r);
+    print(" xslp_w=");
+    print_u64(w25_xslp_w);
+    print(" xslp_r=");
+    print_u64(w25_xslp_r);
+    print(" slp_en=");
+    print_u64(w25_slp_en_n);
+    print(" slp_typ=");
+    print_u64(u64::from(w25_slp_typ));
+    print(" s5_exits=");
+    if w25_s5_exits == u64::MAX {
+        print("none");
+    } else {
+        print_u64(w25_s5_exits);
+    }
+    print("\n");
+
+    // W25 (rtc-wallclock) census: the 0x70/0x71 door ledger --
+    // every index select (0x70 write) and index read-back, every
+    // 0x71 data read and write, with the read side split by the
+    // latched index class: reg-A reads are UIP polls, the calendar
+    // indices 0x00..=0x09 + the century byte 0x32 are the BCD
+    // fields served, B/C/D the status regs, the rest CMOS RAM.
+    // `drd = uip+bcd+sts+ram` holds by construction.
+    print("[vmm_smoke] w25rtc done: idx=");
+    print_u64(w25r_idx);
+    print(" ird=");
+    print_u64(w25r_ird);
+    print(" drd=");
+    print_u64(w25r_drd);
+    print(" dwr=");
+    print_u64(w25r_dwr);
+    print(" uip=");
+    print_u64(w25r_uip);
+    print(" bcd=");
+    print_u64(w25r_bcd);
+    print(" sts=");
+    print_u64(w25r_sts);
+    print(" ram=");
+    print_u64(w25r_ram);
+    print("\n");
+
+    // W25 (process-lifecycle) census: the lifecycle persona's
+    // marker-line ledger, leg-verified -- every `pl`/`pc`/`ph`
+    // line the UART door carried, with `cx` the child-exit-marker
+    // subset. pl=6/pc=2/ph=1/cx=1 on a clean chain run; any short
+    // count names the step the wire never saw.
+    print("[vmm_smoke] w25p done: pl=");
+    print_u64(w25p_pl);
+    print(" pc=");
+    print_u64(w25p_pc);
+    print(" ph=");
+    print_u64(w25p_ph);
+    print(" cx=");
+    print_u64(w25p_cx);
     print("\n");
 
     // W18 (syscall-census) census: the exit-sampled frame ledger --

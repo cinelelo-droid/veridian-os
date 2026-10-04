@@ -2601,9 +2601,75 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // lane's w25 census block adds one more PT_LOAD page.
         // Band 3888..4020 inside the same fence headroom
         // (4020..4096).
+        // Re-aim (w25-acpi-poweroff): the merged tip already
+        // re-measured at 131 before this lane's edits (the
+        // loader's own denial line names it -- w24-hvc0's zero-
+        // growth claim drifted +1 past 130 at merge). This lane's
+        // PM1a EVT/CNT io arms + S5 door + census grew the union
+        // ELF one more PT_LOAD page -- re-measured demand on the
+        // built ELF (readelf PT_LOAD page-span + 16 stack +
+        // DDENV): 132 (115 PT_LOAD + 16 stack + DDENV), band
+        // 3888..4020 inside the same fence headroom (4020..4096).
+        // Re-aim (merge w25-acpi-poweroff onto w25-blk-write-path):
+        // both lanes solo-measured 132 (115 PT_LOAD pages) -- the
+        // union ELF built from this fused tree re-measures smaller:
+        // readelf per-segment page-span gives 113 PT_LOAD pages
+        // (base 18c2f7f27 measured 111; the two lanes' growths
+        // overlap), so demand = 113 + 16 stack + DDENV = 130 --
+        // the pre-lane band 3888..4018 covers it (fence 4018..4096).
+        // Re-aim (w25-rtc-wallclock): the merged tip already
+        // re-measured at 133 before this lane's edits -- the
+        // loader's own denial line names it ("staging demand 133
+        // exceeds declared span 3888..4018; denied"). Union ELF
+        // re-measured on this tree (readelf per-segment page-span +
+        // 16 stack + DDENV): 116 PT_LOAD pages at both the merge
+        // tip and this lane's head -- the lane's census counters +
+        // decoded door prints add zero PT_LOAD pages; the +3 drift
+        // past the 130 band came from merges after the last
+        // re-aim. Band 3888..4021 inside the same fence headroom
+        // (4021..4096).
+        // Re-aim (w25-process-lifecycle): the lifecycle census
+        // arms + `w25p done` print are part of that +3 drift --
+        // this lane's solo tree re-measured the union ELF at the
+        // same 116 PT_LOAD pages (93 + 12 + 11), demand = 116 +
+        // 16 stack + DDENV = 133, the loader's own denial line
+        // on the first carrier attempt (baseline-denial log
+        // committed). Same band 3888..4021, same fence.
+        // Re-aim (w25-tcp-bulk): the loader's own denial line
+        // on this tree names demand 133 -- re-measured on the
+        // carrier-staged agent.ld ELF (raw-phdr page-span +
+        // 16 stack + DDENV): 116 PT_LOAD + 16 + DDENV. The
+        // merged tip measures 112 PT_LOAD now (the 115 figure
+        // was the w25-blk-write-path lane's own-union count;
+        // later merges shrank the image); this lane's pump +
+        // request arm + census + persona plumbing adds four
+        // PT_LOAD pages over the tip (feature-gated console
+        // code counts inside the carrier build). Band
+        // 3888..4021 inside the same fence headroom
+        // (4021..4096).
+        // Re-aim (merge w25-tcp-bulk onto wave1/integration
+        // 457603047): both sides solo-measured 116 PT_LOAD
+        // pages (demand 133) -- the fused union ELF
+        // re-measured on this tree (raw-phdr page-span +
+        // 16 stack + DDENV, feature w22-virtio-console on)
+        // gives 117 PT_LOAD pages: the lanes' growths only
+        // partially overlap, netting +1 over either solo
+        // measure. Demand = 117 + 16 + 1 = 134 -- the
+        // solo-aimed band 3888..4021 denies it, so the band
+        // re-aims 4021 -> 4022 inside the same fence
+        // headroom (4022..4096).
+        // Re-aim (w25-guest-shell): the interactive-shell feed
+        // (sink tail window + stage ladder + census arms) grew
+        // the union ELF one more PT_LOAD page -- the loader's
+        // own denial line on this tree names it ("staging demand
+        // 134 exceeds declared span 3888..4021; denied").
+        // Re-measured on the built ELF (readelf per-segment
+        // page-span + 16 stack + DDENV): 117 PT_LOAD pages
+        // (94 + 12 + 11), demand 134, band 3888..4022 inside
+        // the same fence headroom (4022..4096).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 4020, // Re-aim (w25-blk-write-path): drift 131 + lane +1 = demand 132; inside fence 4020..4096
+            limit: 4022, // Re-aim (merge w25-guest-shell): fused-union ELF re-measure 117 PT_LOAD + 16 stack + DDENV = demand 134; inside fence 4022..4096
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,

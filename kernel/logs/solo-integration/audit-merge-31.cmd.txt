@@ -1,0 +1,88 @@
+LANE audit-merge-31 -- merge-fidelity audit of deaf14cb5..457603047
+TIMESTAMP: 2026-10-04T13:20Z (UTC)
+RUNNER: Devin session devin-422c0230a2674309935f449849ba7971
+BRANCH: rev/audit-merge-31 (worktree /home/ubuntu/repos/veridian-os-audit-merge-31)
+PR BASE: wave1/integration (audited tip 457603047)
+WINDOW: deaf14cb5..457603047 (since AUDIT-MERGE-30 landed at deaf14cb5)
+SCOPE: read-only audit -- zero production bytes; findings pinned as
+expected-red defect assertions, integrator-owned.
+VERDICT: 0c/0M/1m/1n
+
+MERGES VERIFIED (12): eight first-parent spine landings
+(fe7cd1483 feat/w25-acpi-poweroff, 16dd14b4f corr/w24-boot-gen3,
+d3b43f0d6 rev/w25-acpi-poweroff, a91e1b83e feat/w25-rtc-wallclock,
+29b796009 feat/w25-process-lifecycle, c202a613e
+rev/w25-rtc-wallclock, 8c6b04b55 rev/w25-process-lifecycle,
+457603047 corr/w25-rtc-wallclock) + four lane-side fusions
+(939ab65c2, 3d5998b76, 2edbcbd04, d6ff2b376). Multiset union
+check (Counter(base) - dels(P1) - dels(P2) + adds(P1) + adds(P2)
+vs Counter(result)) + per-decl-block tail diff + TRACK-U row
+byte-exact variant check + marker sweep + decl dedup + live
+recounts. All union-complete modulo sanctioned lane-fusion
+re-aim supersessions.
+
+FINDINGS (2, integrator-owned, expected-red):
+  m-AM31-1: init/src/loader.rs census arm stale +7 -- arm
+    `=> 5_088` vs live 5095 lines; lane fusion d6ff2b376
+    authored the +7-line stage_span `limit: 4021` provenance
+    without re-aiming the cell; propagated by containment
+    landing 29b796009. m-AM24-2 class.
+    Pin: defect_m_am31_1_loader_census_arm_stale.
+  n-AM31-2: MODS rev-cluster sort inversion at 8c6b04b55 --
+    `r_rev_w25_process_lifecycle` admitted after
+    `r_rev_w25_rtc_wallclock`; both members singletons.
+    Pin: defect_n_am31_2_mods_rev_cluster_sort.
+WAIVED: 2edbcbd04's ABI-FREEZE `||||||| ee1cbf3a` row inherited
+from stale pre-heal base 18c2f7f27 (healed upstream, absent at
+tip); users-census 116-vs-132 + TRACK-U 787-pin lags pre-window.
+
+GATES (verbatim tails):
+
+[1] paired host-suite FAILED-name diff
+    base run (detached 457603047, worktree /tmp/veridian-am31-base):
+      cd /tmp && RUST_MIN_STACK=16777216 \
+        R01A_HOST_REPO_ROOT=/tmp/veridian-am31-base \
+        cargo test --manifest-path \
+        /tmp/veridian-am31-base/kernel/tests/r01a-host/Cargo.toml --lib
+      test result: FAILED. 9700 passed; 630 failed; 19 ignored; 0 measured; 0 filtered out; finished in 47.86s
+    head run (lane worktree):
+      cd /tmp && RUST_MIN_STACK=16777216 \
+        R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-audit-merge-31 \
+        cargo test --manifest-path \
+        /home/ubuntu/repos/veridian-os-audit-merge-31/kernel/tests/r01a-host/Cargo.toml --lib
+      test result: FAILED. 9707 passed; 633 failed; 19 ignored; 0 measured; 0 filtered out; finished in 47.01s
+    sorted FAILED-name diff (kernel/logs/audit-merge-31/):
+      healed: 0
+      new-red: 3 =
+        r_audit_merge31::tests::defect_m_am31_1_loader_census_arm_stale
+          (expected-red by design, m-AM31-1)
+        r_audit_merge31::tests::defect_n_am31_2_mods_rev_cluster_sort
+          (expected-red by design, n-AM31-2)
+        r_audit_merge31::tests::lane_bookkeeping
+          (asserts this sidecar exists -- greens once committed)
+      shared chronic: 630 FAILED names at both ends
+        (abi-freeze `ee1cbf3a`, users-census + census-arm lags,
+        window rev-lane defect_* expected-reds, pre-window
+        superseded literal asserts -- none authored this window)
+
+[2] abi-freeze gate:
+      bash tools/check-abi-freeze.sh
+      FAIL: committed manifest is stale or the surface drifted without an
+        amendment -- pre-existing chronic `lost marker: ee1cbf3a`
+        state, identical at window base and tip; classified,
+        not re-baked (integrator-owned).
+
+[3] rustfmt own files:
+      rustfmt --edition 2021 --check kernel/tests/r01a-host/src/r_audit_merge31.rs
+      PASS (no diff). lib.rs/MODS/ROWS/END blocks not reformatted
+      per lane convention (never run cargo fmt on lib.rs).
+
+[4] US-ASCII: authored bytes pure ASCII
+      docs/audits/AUDIT-MERGE-31.md: clean
+      kernel/tests/r01a-host/src/r_audit_merge31.rs: clean
+      TRACK-U appended row + .gitignore appended negation: clean
+      (pre-existing non-ASCII at HEAD unchanged, not authored).
+
+EXPECTED-RED enumeration: the two defect_am31_* pins stay red
+until integrator heals land on a corr lane; every other own pin
+green at tip.

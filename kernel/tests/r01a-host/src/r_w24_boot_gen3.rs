@@ -360,7 +360,7 @@ mod tests {
         );
         let com1 = com1_stream(&log);
         assert!(
-            com1.matches("conprobe done").count() >= 3,
+            com1.matches("conprobe done").count() >= 4,
             "init probe passes missing from the guest stream"
         );
         // Gen-3's staged stream fed in full.

@@ -5,8 +5,20 @@
 //!   * RSDP v2 (`"RSD PTR "`) → XSDT;
 //!   * XSDT (rev 1) -> {FADT, MADT, HPET} addresses;
 //!   * FADT `"FACP"` rev 6.5 — **HW-reduced** (flags bit 20): no FACS,
-//!     no PM1/GPE/SMI blocks, no legacy 8259/PIT state — the guest has
-//!     no platform PM hardware; `Xdsdt` → DSDT;
+//!     no PM1b/GPE/SMI/PM-TMR blocks, no legacy 8259 ACPI surface;
+//!     the platform keeps the reduced shape (the IO-APIC timer route
+//!     a non-reduced FADT's `check_timer` probes is not emulated) and
+//!     advertises the PM register set an orderly S5 needs on a
+//!     reduced platform (w25-acpi-poweroff): the legacy PM1a blocks
+//!     (EVT 0xB000 len 4 -> PM1_STS/PM1_EN, CNT 0xB004 len 2 ->
+//!     PM1_CNT) plus the V5 extended-sleep GAS pair — SLEEP_CONTROL
+//!     at I/O 0xB008 and SLEEP_STATUS at 0xB00C, one byte each.
+//!     `acpi_sleep_state_supported(S5)` accepts a reduced FADT
+//!     exactly when both GAS addresses are nonzero and `\_S5_`
+//!     resolves; `acpi_power_off` then drives
+//!     `acpi_hw_extended_sleep`: WAK_STS-clear write to SLEEP_STATUS,
+//!     then `(slp_typ<<2)|0x20` to SLEEP_CONTROL — the door the leg
+//!     parks on; `Xdsdt` → DSDT;
 //!   * MADT `"APIC"` rev 3 -- one Local-x2APIC record per vCPU id the
 //!     caller lists, plus (w11) the I/O APIC record at 0xFEC0_0000 and
 //!     the IRQ0->GSI2 interrupt-source override the HPET legacy-
@@ -44,7 +56,9 @@ pub const X2APIC_ENTRY_LEN: usize = 16;
 /// Processor Local APIC record (type 0) -- 8 bytes.
 pub const MADT_LAPIC_ENTRY_LEN: usize = 8;
 /// DSDT body -- `ScopeOp(\_SB_)` enclosing `Device(PCI0)` (155 bytes,
-/// iasl-compiled): `_HID`=EisaId("PNP0A03"), `_UID`/`_BBN`/`_SEG` =
+/// iasl-compiled) plus the hand-encoded root-scope `\_S5_` package
+/// appended at the end (168 total): `_HID`=EisaId("PNP0A03"),
+/// `_UID`/`_BBN`/`_SEG` =
 /// zero, `_CRS` = WordBusNumber[0,0xFF] producer + WordIO[0,0xCF7] +
 /// WordIO[0xD00,0xFFFF] + DWordMemory[0xA0000,0xBFFFF] +
 /// DWordMemory[`CRS_MEM_MIN`,0x3FFFFFFF] -- the byte template carries
@@ -80,7 +94,7 @@ pub const MADT_LAPIC_ENTRY_LEN: usize = 8;
 /// `can't assign; no space`. The window now spans
 /// [0x40000000,0xEFFFFFFF] -- MMIO-only space above RAM and below the
 /// LAPIC/IOAPIC/HPET band -- so the BARs assign.
-pub const DSDT_AML: [u8; 155] = [
+pub const DSDT_AML: [u8; 168] = [
     0x10, 0x4A, 0x09, 0x5F, 0x53, 0x42, 0x5F, 0x5B, 0x82, 0x42, 0x09, 0x50, 0x43, 0x49, 0x30, 0x08,
     0x5F, 0x48, 0x49, 0x44, 0x0C, 0x41, 0xD0, 0x0A, 0x03, 0x08, 0x5F, 0x55, 0x49, 0x44, 0x00, 0x08,
     0x5F, 0x42, 0x42, 0x4E, 0x00, 0x08, 0x5F, 0x53, 0x45, 0x47, 0x00, 0x08, 0x5F, 0x43, 0x52, 0x53,
@@ -91,6 +105,13 @@ pub const DSDT_AML: [u8; 155] = [
     0x00, 0x0A, 0x00, 0xFF, 0xFF, 0x0B, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x87,
     0x17, 0x00, 0x00, 0x0C, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40, 0xFF, 0xFF, 0xFF,
     0xEF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xB0, 0x79, 0x00,
+    // w25-acpi-poweroff: `Name (\_S5_, Package (0x02) { 0x05, 0x00 })`
+    // at AML root scope -- the sleep-object the guest's
+    // `acpi_sleep_state_supported(ACPI_STATE_S5)` needs before it will
+    // register `acpi_power_off`; `type_a = 5` is the SLP_TYP value the
+    // leg's PM1a door decodes. (PkgLength 0x06 covers its own field
+    // byte + NumElements + the two ByteConst elements.)
+    0x08, 0x5C, 0x5F, 0x53, 0x35, 0x5F, 0x12, 0x06, 0x02, 0x0A, 0x05, 0x0A, 0x00,
 ];
 /// Index into `DSDT_AML` of the last DWordMemory descriptor's `_MIN`
 /// u32 — the window floor `emit_dsdt` rewrites per boot.
@@ -146,8 +167,34 @@ pub const HPET_ETBID: u32 = (0x8086 << 16) | (1 << 15) | (1 << 13) | (2 << 8);
 /// table publishes; the field is informational on this guest).
 pub const HPET_MIN_TICK: u16 = 0x80;
 
-/// FADT `flags` bit 20 — HW_REDUCED_ACPI (ACPI 5.0+).
+/// FADT `flags` bit 20 — HW_REDUCED_ACPI (ACPI 5.0+). The platform
+/// keeps the reduced shape: there is no i8259 ACPI surface and the
+/// IO-APIC timer route a non-reduced FADT's `check_timer` probes is
+/// not emulated (clearing the flag panics the guest in
+/// `setup_IO_APIC` — measured on this lane's carrier). A reduced
+/// FADT still reaches S5: `acpi_sleep_state_supported` accepts it
+/// once SLEEP_CONTROL and SLEEP_STATUS below carry nonzero GAS
+/// addresses.
 pub const FADT_HW_REDUCED: u32 = 1 << 20;
+/// PM1a event block's I/O base -- the PIIX-class conventional port
+/// (QEMU's piix4 pm registers live here too). ACPICA splits the
+/// 4-byte block into PM1_STS at +0 and PM1_EN at +2, 16-bit each.
+pub const PM1A_EVT_PORT: u32 = 0xB000;
+/// PM1a event block's byte length (status + enable, 2 regs x 16 bit).
+pub const PM1A_EVT_LEN: u8 = 4;
+/// PM1a control block's I/O base -- the legacy SLP_TYP<<10 |
+/// SLP_EN<<13 door (`acpi_hw_legacy_sleep`); the model serves it
+/// though a reduced-hardware guest drives the extended door below.
+pub const PM1A_CNT_PORT: u32 = 0xB004;
+/// PM1a control block's byte length (one 16-bit register).
+pub const PM1A_CNT_LEN: u8 = 2;
+/// FADT `sleep_control_reg` GAS port (V5 extended sleep, 8-bit):
+/// `acpi_hw_extended_sleep` writes `(slp_typ<<2)|SLP_EN<<5` here —
+/// the door a reduced-hardware guest's orderly poweroff reaches.
+pub const SLP_CTL_PORT: u32 = 0xB008;
+/// FADT `sleep_status_reg` GAS port (V5, 8-bit): the guest writes
+/// WAK_STS (bit0) to clear wake status before the door write.
+pub const SLP_STS_PORT: u32 = 0xB00C;
 /// FADT `ia_pc_boot_flags` bit 2 — VGA not present (serial-only VM).
 pub const IA_PC_VGA_NOT_PRESENT: u16 = 1 << 2;
 /// Conventional SCI interrupt number.
@@ -175,6 +222,19 @@ fn put_u16(out: &mut [u8], off: usize, v: u16) {
 }
 fn put_u32(out: &mut [u8], off: usize, v: u32) {
     out[off..off + 4].copy_from_slice(&v.to_le_bytes());
+}
+/// Generic Address Structure — 12 bytes `{space_id, bit_width,
+/// bit_offset, access_size, address}`; emits a SYSTEM_IO (space 1 —
+/// space 0 is SYSTEM_MEMORY, which would sink the door writes into
+/// guest RAM with no IO exit), 8-bit, byte-access register at `port`
+/// — the exact shape the V5 sleep register pair takes
+/// (w25-acpi-poweroff).
+fn put_gas(out: &mut [u8], off: usize, port: u32) {
+    out[off] = 1; // space_id = ACPI_ADR_SPACE_SYSTEM_IO (0 is SYSTEM_MEMORY!)
+    out[off + 1] = 8; // bit_width — the V5 sleep regs are one byte
+    out[off + 2] = 0; // bit_offset
+    out[off + 3] = 1; // access_size = byte
+    put_u64(out, off + 4, port as u64);
 }
 fn put_u64(out: &mut [u8], off: usize, v: u64) {
     out[off..off + 8].copy_from_slice(&v.to_le_bytes());
@@ -222,19 +282,35 @@ pub fn emit_xsdt(out: &mut [u8], entries: &[u64]) -> usize {
     len
 }
 
-/// FADT rev 6.5, HW-reduced: only the fields a reduced-ACPI guest
-/// reads are non-zero — `sci_interrupt`, `ia_pc_boot_flags` (VGA
-/// absent), `flags`, `Xdsdt`, `minor_revision`. Everything else
-/// (FACS/DSDT legacy pointers, PM1/GPE/PM-TMR blocks, SMI_CMD, sleep
-/// registers, reset GAS) stays zero — absent hardware, honestly absent.
+/// FADT rev 6.5, HW-reduced with the PM register set a reduced
+/// guest's orderly S5 needs (w25-acpi-poweroff): `sci_interrupt`,
+/// `ia_pc_boot_flags` (VGA absent), `flags`=HW_REDUCED, the legacy
+/// PM1a event/control blocks at the PIIX-conventional bases with
+/// their lengths, the V5 extended-sleep GAS pair (SLEEP_CONTROL at
+/// 0xB008, SLEEP_STATUS at 0xB00C — one byte each, SYSTEM_IO), `Xdsdt`,
+/// `minor_revision`. FACS/DSDT legacy pointers, PM1b/GPE/PM-TMR
+/// blocks, SMI_CMD, reset GAS stay zero — absent hardware, honestly
+/// absent; the legacy u32 block fields are the canonical form
+/// ACPICA converts into the (zero) X_ GAS twins, so no 64-bit
+/// duplicates are emitted.
 pub fn emit_fadt(out: &mut [u8; FADT_LEN], dsdt_gpa: u64) {
     out.fill(0);
     sdt_header(out, *b"FACP", FADT_LEN as u32, 6);
     put_u16(out, 46, SCI_IRQ);
+    put_u32(out, 56, PM1A_EVT_PORT);
+    put_u32(out, 64, PM1A_CNT_PORT);
+    out[88] = PM1A_EVT_LEN;
+    out[89] = PM1A_CNT_LEN;
     put_u16(out, 109, IA_PC_VGA_NOT_PRESENT);
     put_u32(out, 112, FADT_HW_REDUCED);
     out[131] = 5; // minor_revision — ACPI 6.5
     put_u64(out, 140, dsdt_gpa); // Xdsdt
+    // V5 sleep register pair — SYSTEM_IO GAS, 8-bit, byte access:
+    // SLEEP_CONTROL is the (slp_typ<<2)|SLP_EN door, SLEEP_STATUS the
+    // WAK_STS-clear target. Both addresses nonzero is what
+    // `acpi_sleep_state_supported` requires on a reduced FADT.
+    put_gas(out, 244, SLP_CTL_PORT);
+    put_gas(out, 256, SLP_STS_PORT);
     out[9] = checksum(out);
 }
 
