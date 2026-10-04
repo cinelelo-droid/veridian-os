@@ -1,6 +1,34 @@
-# rev-w25-signal-delivery paired suite FAILED-set diff
-# base: 63ca659c1 (merge first parent)  head: HEAD of rev/w25-signal-delivery
-# patched with the real `test result:` tails + name diff at commit time.
-BASE: <pending>
-HEAD: <pending>
-DIFF (head-only failures vs base): <pending>
+rev-w25-signal-delivery paired suite FAILED-name diff.
+BASE: detached worktree at f731bb039 (the impl merge tip this
+lane branched from, parents 63ca659c1 / d741ea623).
+HEAD: rev/w25-signal-delivery lane tip (all deliverables
+committed, e4da2a2ee).
+
+Invocation (both legs, verbatim):
+  cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+  cargo +nightly-2026-09-02 test --manifest-path <wt>/ \
+  kernel/tests/r01a-host/Cargo.toml --lib
+
+Verbatim result tails:
+
+  BASE  test result: FAILED. 9826 passed; 660 failed; 19
+        ignored; 0 measured; 0 filtered out; finished in 57.36s
+  HEAD  test result: FAILED. 9836 passed; 666 failed; 19
+        ignored; 0 measured; 0 filtered out; finished in 56.60s
+
+Sorted FAILED-name comm (names extracted from the last
+`failures:` block of each leg):
+
+  HEAD-ONLY (new red at head):
+    r_rev_w25_signal_delivery::tests::defect_n_w25sig_rev1_all_stage_fields_literal
+    r_rev_w25_signal_delivery::tests::defect_n_w25sig_rev2_ret_rc_provenance_unlabeled
+    r_rev_w25_signal_delivery::tests::defect_n_w25sig_rev3_printk_mute_mark_absent
+    r_rev_w25_signal_delivery::tests::defect_n_w25sig_rev4_tracker_gitignore_missing
+    r_rev_w25_signal_delivery::tests::defect_n_w25sig_rev5_ins_fail_prefix_collision
+    r_rev_w25_signal_delivery::tests::defect_n_w25sig_rev6_reap_mark_unpinned
+
+  HEALED (base-red -> head-green): none.
+
+Attribution: +10 green tests landed (9836 = 9826 + the 10
+green pins). The six defect_* pins are red-by-design,
+asserting the FIXED surfaces until corr-w25-signal-delivery.
