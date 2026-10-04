@@ -920,3 +920,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # via fd, plus the w25fd census)
 !kernel/logs/w25-fd-notify/**/*.log
 !kernel/logs/w25-fd-notify/**/*.txt
+
+# rev-w25-fd-notify lane evidence dir (the hostile review's
+# needle slices + source audit + suite-diff)
+!kernel/logs/rev-w25-fd-notify/**/*.log
+!kernel/logs/rev-w25-fd-notify/**/*.txt

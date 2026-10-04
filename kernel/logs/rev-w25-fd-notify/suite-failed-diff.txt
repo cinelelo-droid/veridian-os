@@ -1,0 +1,12 @@
+rev-w25-fd-notify paired suite FAILED-name diff.
+BASE: detached worktree at 3cd7bd761 (the impl merge tip,
+integrator heals folded in).
+HEAD: rev/w25-fd-notify lane tip (all deliverables committed).
+
+Invocation (both legs):
+  cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+  cargo test --manifest-path <wt>/kernel/tests/r01a-host/ \
+  Cargo.toml --lib
+
+PENDING -- replaced by the real paired-run diff in the
+sidecar's second-pass record commit.
