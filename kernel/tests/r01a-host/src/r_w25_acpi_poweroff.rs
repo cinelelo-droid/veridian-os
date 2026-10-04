@@ -230,10 +230,14 @@ mod tests {
     /// PM1a/S5 machinery adds one PT_LOAD page -- re-measured on
     /// the built ELF (readelf PT_LOAD page-span + 16 stack +
     /// DDENV): 132, band 3888..4020 inside the fence headroom.
+    /// Re-aim (merge w25-acpi-poweroff): on the fused union with
+    /// w25-blk-write-path the same readelf measure gives 113
+    /// PT_LOAD pages (base 111 + the two lanes' overlapping +2)
+    /// -- union demand 130, band back to 3888..4018.
     #[test]
     fn stage_span_reaim_holds() {
         let loader = read_anchor(LOADER_RS);
-        for needle in ["base: 3888,", "limit: 4020,", "w25-acpi-poweroff"] {
+        for needle in ["base: 3888,", "limit: 4018,", "w25-acpi-poweroff"] {
             assert!(loader.contains(needle), "loader.rs lost {needle}");
         }
     }

@@ -999,6 +999,18 @@ const W24_DUE_GRACE_TSC: u64 = 2_400_000_000;
 /// (~10 s) -- a deadline armed beyond the carrier's horizon
 /// (e.g. a minutes-out timer) cannot hang the run.
 const W24_ARMED_PARK_TSC: u64 = 24_000_000_000;
+/// W24 (post-exec-io): the pending-cause re-post budget per
+/// function -- a queue event whose ISR bit still stands is a
+/// cause the parked guest could not have retired; the device's
+/// own last message re-latches on the stride below until the
+/// guest's ISR read acks it or the budget ends (the bound stays
+/// honest -- a dead guest still names it).
+const W24_REIRQ_MAX: u64 = 8;
+/// W24 (post-exec-io): park polls between pending-cause re-posts
+/// -- one poll commits (or refuses) the re-latched message and
+/// the next poll's drain arm gives the door's occupant a consume
+/// slot, so a stride past two lets each attempt play out.
+const W24_REIRQ_STRIDE: u64 = 16;
 /// W17 (producer-absence): the run's downstream bound -- the
 /// ptdump rodata check (`note_page`'s `call __SCT__WARN_trap` at
 /// 0xffffffff812f3695, nokaslr) WARNs once per mismatched entry,
@@ -1194,6 +1206,12 @@ struct W15Park<'a> {
     /// generation's door phase.
     w21_script: &'a [u8],
     w21_script_off: &'a mut usize,
+    /// W24 (boot-gen3): the per-generation marker/characterization
+    /// script feed cursor -- the same parked-queue leg, staged
+    /// behind the w20 shell probe and ahead of the generation's
+    /// door phase.
+    w24_script: &'a [u8],
+    w24_script_off: &'a mut usize,
     /// W21 (cf9-reset): the running generation's userspace latch --
     /// the staged feeds hold all bytes until ring-3 evidence so a
     /// fresh boot's serial probe can't eat the irq4 raises a fed
@@ -1392,11 +1410,30 @@ fn w15_park_service(p: &mut W15Park<'_>) {
         *p.w20_script_off += n;
         *p.w20_scq += n as u64;
     }
+    // W24 (boot-gen3): the per-generation marker feed -- the same
+    // paced arm gate, staged behind the w20 bytes and ahead of
+    // the generation's door phase: a gen-2 disk write must reach
+    // the wire before its own reset, and gen-3's readback stream
+    // must precede its reboot driver. Gen-0/1 carry empty slices,
+    // so the gate is vacuous there and costs nothing.
+    if *p.w24_script_off < p.w24_script.len()
+        && *p.w20_script_off == p.w20_script.len()
+        && p.uart_rx.rdai_armed()
+        && p.uart_rx.rx_claimed()
+        && p.uart_rx.wire_pending() == 0
+        && p.uart_rx.lsr() & uart16550::LSR_DR == 0
+    {
+        let n = p
+            .uart_rx
+            .queue_staged(&p.w24_script[*p.w24_script_off..*p.w24_script_off + 1]);
+        *p.w24_script_off += n;
+    }
     // W21 (cf9-reset): the native-door probe feed -- the same
     // paced arm gate, staged behind the w20 bytes and ahead of the
     // reboot driver's so the generation's door write lands first.
     if *p.w21_script_off < p.w21_script.len()
         && *p.w20_script_off == p.w20_script.len()
+        && *p.w24_script_off == p.w24_script.len()
         && p.uart_rx.rdai_armed()
         && p.uart_rx.rx_claimed()
         && p.uart_rx.wire_pending() == 0
@@ -1542,6 +1579,46 @@ fn w15_park_service(p: &mut W15Park<'_>) {
         if p.con_present {
             w14_poll(p.con.transport(), p.win_len, p.con_msix);
         }
+    }
+    // W24 (post-exec-io): pending-cause re-posts -- after the
+    // drains so a completion this poll latches its own message
+    // first; the latches ride this park's wake pick upstream.
+    if p.w11_present {
+        w24_reirq(
+            p.blk.transport().isr(),
+            p.blk_msix.last_inject,
+            p.lapic,
+            p.blk_msix,
+            "blk",
+        );
+    }
+    if p.w12_present {
+        w24_reirq(
+            p.net.transport().isr(),
+            p.net_msix.last_inject,
+            p.lapic,
+            p.net_msix,
+            "net",
+        );
+    }
+    if p.w13_present {
+        w24_reirq(
+            p.rng.transport().isr(),
+            p.rng_msix.last_inject,
+            p.lapic,
+            p.rng_msix,
+            "rng",
+        );
+    }
+    #[cfg(feature = "w22-virtio-console")]
+    if p.con_present {
+        w24_reirq(
+            p.con.transport().isr(),
+            p.con_msix.last_inject,
+            p.lapic,
+            p.con_msix,
+            "con",
+        );
     }
 }
 
@@ -4314,6 +4391,37 @@ fn w22_newc_find(archive: &[u8], name: &[u8]) -> Option<(usize, usize)> {
     None
 }
 
+// The w25 write window: eight sectors the guest persona pwrite()s
+// the `W25WRIT` fill into, disjoint from w22's read window at
+// 16..24 so the img-delta dumps attribute cleanly to this lane.
+const W25_WIN_LO: u64 = 64;
+const W25_WIN_HI: u64 = 72;
+
+// Re-derive one byte of the lane's fill for sector `sec` byte
+// index `j`: the guest persona's generator is identical
+// (`i` = absolute image offset; 7-byte tag head, then
+// `0x40 + (i & 0x3f)`).
+fn w25_pattern_byte(sec: u64, j: u64) -> u8 {
+    let i = (sec - W25_WIN_LO) * blk::SECTOR_BYTES + j;
+    if i < 7 {
+        b"W25WRIT"[i as usize]
+    } else {
+        0x40 + (i & 0x3f) as u8
+    }
+}
+
+// True when sector `sec` of the live W11 backing equals the
+// fill byte-for-byte -- the `pat=` census member.
+fn w25_pattern_sector(sec: u64) -> bool {
+    for j in 0..blk::SECTOR_BYTES {
+        let v = unsafe { *((W11_DISK_VA + sec * blk::SECTOR_BYTES + j) as *const u8) };
+        if v != w25_pattern_byte(sec, j) {
+            return false;
+        }
+    }
+    true
+}
+
 /// W11/W13 (pci-hostbridge): the PCI config mechanism-1 decode —
 /// `cf8` is the `0xCF8` latch model, `port` the data-window port the
 /// access actually starts at (`0xCFC..=0xCFF`; the arm clamps a
@@ -4814,6 +4922,17 @@ struct W14Msix {
     msi_il: u64,
     msi_pk: u64,
     tr_irq: u64,
+    /// W24 (post-exec-io): the function's most recent `Inject`
+    /// message -- the (addr,data) the park's pending-cause re-post
+    /// re-writes to the LAPIC sink while its ISR bit stands.
+    last_inject: Option<(u64, u32)>,
+    /// W24 (post-exec-io): re-posts this function has emitted --
+    /// the bounded ledger behind `W24_REIRQ_MAX`.
+    reirq: u64,
+    /// W24 (post-exec-io): re-post arm evaluations -- the
+    /// `W24_REIRQ_STRIDE` cadence rides this counter so a sparse
+    /// service does not burst its whole budget in one stall.
+    reirq_tick: u64,
 }
 
 /// F-W14MSIX-REV-3 (corr-w14-virtio-msix): the vector shadow
@@ -4870,6 +4989,7 @@ fn w14_deliver(lapic: &mut con::Lapic, c: &mut W14Msix, irq: Option<InjectDecisi
     match irq {
         Some(InjectDecision::Inject { addr, data }) => {
             c.inj += 1;
+            c.last_inject = Some((addr, data));
             match lapic.msi_write(addr, data) {
                 con::MsiOutcome::Latched => c.msi_lat += 1,
                 con::MsiOutcome::NonApic => c.msi_na += 1,
@@ -4884,6 +5004,52 @@ fn w14_deliver(lapic: &mut con::Lapic, c: &mut W14Msix, irq: Option<InjectDecisi
         Some(InjectDecision::Disabled) => c.disabled += 1,
         None => {}
     }
+}
+
+/// W24 (post-exec-io): the pending-cause re-post -- a queue event
+/// whose ISR_QUEUE bit still stands is a cause the parked guest
+/// could not have retired, and its committed edge can strand
+/// between the door and the guest's dispatch (the consume's
+/// exception-priority demote + the fresh-head tail rotation hold
+/// a vector in `staged_inject_tail` while fresh exception heads
+/// fill every entry, and the deferred-park repark holds it in
+/// `staged_inject` -- both channels are invisible to this loop's
+/// latches). Re-writing the device's own last message re-latches
+/// the MSI into the LAPIC, where this park's wake pick commits it
+/// and each commit's fresh head rotates a tail-stranded element
+/// back to the consume front; a refusal is the door's own report
+/// that an occupant still waits, which the drain arm's in-flight
+/// mark turns into the next entry. Bounded by `W24_REIRQ_MAX` and
+/// strided by `W24_REIRQ_STRIDE` -- a delivered-then-reposted edge
+/// is the guest's own `vring_interrupt` no-op, and a dead guest
+/// still hits the park bound verbatim.
+fn w24_reirq(
+    isr: u8,
+    last_inject: Option<(u64, u32)>,
+    lapic: &mut con::Lapic,
+    c: &mut W14Msix,
+    name: &'static str,
+) {
+    c.reirq_tick += 1;
+    if c.reirq_tick % W24_REIRQ_STRIDE != 0 {
+        return;
+    }
+    if c.reirq >= W24_REIRQ_MAX
+        || isr & crate::virtio::pci::ISR_QUEUE == 0
+        || last_inject.is_none()
+    {
+        return;
+    }
+    let (addr, data) = last_inject.unwrap();
+    let _ = lapic.msi_write(addr, data);
+    c.reirq += 1;
+    print("[vmm_smoke] w24 reirq ");
+    print(name);
+    print(" n=");
+    print_u64(c.reirq);
+    print(" v=");
+    print_hex(u64::from(data & 0xFF));
+    print("\n");
 }
 
 /// W14: classify one CFC write's config-space offset for the census --
@@ -9747,6 +9913,11 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // the wire before the bound.
     let mut w24_door_fed = false;
     let mut w24_s17_fed = false;
+    // W24 (boot-gen3): the marker feed's completion latch -- one
+    // line when the generation's marker/readback script finishes
+    // staging, the same per-boot evidence the door/s17 markers
+    // carry.
+    let mut w24_m_fed = false;
     let mut w19sb_scrubs = 0u64;
     let mut w19sb_stage = 0u8;
     let mut w19sb_saw_hi = false;
@@ -9805,6 +9976,29 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     const W21_DOOR_SCRIPTS: [&[u8]; 3] = [b"cf9rst cf9\n", b"cf9rst kbd\n", b""];
     let mut w21_phase = 0usize;
     let mut w21_script_off = 0usize;
+    // W24 (boot-gen3): the per-generation marker/characterization
+    // scripts, indexed by boot generation the same way the door
+    // phase is -- staged between the w20 probe and the
+    // generation's door write so a gen-2 disk write reaches the
+    // wire before its own reset and gen-3's readback precedes
+    // its reboot driver. Gen-0/1 carry the empty slice (the
+    // vacuous feed preserves the predecessor's stream exactly).
+    // Gen-2 lands the bounded markers the surviving-state ledger
+    // reads in gen-3: one virtio-blk sector (seek=8, the same
+    // single-sector dd shape that completed in gen-0) and a
+    // low-RAM marker word the strict-devmem window allows
+    // (0x50000 sits inside the POST span the door re-POSTs, so
+    // gen-3's read doubles as the RAM-wipe witness). Gen-3 reads
+    // both back and re-runs the bounded net probe -- bounded
+    // commands only, so the stream cannot park the wire behind
+    // its own reboot driver.
+    const W24_GEN_SCRIPTS: [&[u8]; 4] = [
+        b"",
+        b"",
+        b"echo w24g2-mwr\ndevmem 0x50000 32 0x5747324d\necho w24g2-mwr-done\n",
+        b"echo w24g3-alive\ncat /proc/version\ndevmem 0x50000 32\nip link set eth0 up\ncat /sys/class/net/eth0/address /sys/class/net/eth0/operstate\ncat /sys/block/vda/size\necho w24g3-done\n",
+    ];
+    let mut w24_script_off = 0usize;
     // W21 (cf9-reset): the reset-door touch census -- every trapped
     // touch of the chipset reset doors, counted before the dispatch
     // arms so a byte the arm shape drops (a non-pulse 0x64 command,
@@ -10063,6 +10257,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         // fresh -- re-arm the feed markers.
                         w24_door_fed = false;
                         w24_s17_fed = false;
+                        w24_m_fed = false;
                         // PCI program state clears like silicon: BAR
                         // shadows re-arm empty and the doorbell trackers
                         // forget the old GPAs. The stale gmem routes do
@@ -10228,6 +10423,9 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         w21_phase =
                             (w21_phase + 1).min(W21_DOOR_SCRIPTS.len() - 1);
                         w21_script_off = 0;
+                        // W24 (boot-gen3): the new generation's
+                        // marker script stages fresh too.
+                        w24_script_off = 0;
                         if !author_vcpu_entry(vcpu_cptr) {
                             print("[vmm_smoke] w17r re-author failed\n");
                             break;
@@ -10241,6 +10439,39 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         // fetches first -- print them before entry so
                         // the log records what was actually there.
                         w19sb_probe(&gmap, vcpu_cptr, true);
+                        // W24 (boot-gen3): the surviving-state
+                        // ledger, verbatim, before the POST wipes
+                        // it -- what the ended generation left in
+                        // guest RAM, the disk backing's marker
+                        // sector, and the virtio transports'
+                        // negotiated state the commit leaves live
+                        // in-model. The gen-1 print is the
+                        // pre-write baseline the later commits
+                        // diff against.
+                        if w11_win_ok {
+                            w24g3_state_pre(w17r_commit as u64, plan.initrd_gpa);
+                            print("[vmm_smoke] w24g3 vstate g");
+                            print_u64(w17r_commit as u64);
+                            print(" blk st=0x");
+                            print_hex(u64::from(
+                                w11_blk.transport().device_status(),
+                            ));
+                            print(" feat=0x");
+                            print_hex(w11_blk.transport().features_accepted());
+                            print(" net st=0x");
+                            print_hex(u64::from(
+                                w12_net.transport().device_status(),
+                            ));
+                            print(" feat=0x");
+                            print_hex(w12_net.transport().features_accepted());
+                            print(" rng st=0x");
+                            print_hex(u64::from(
+                                w13_rng.transport().device_status(),
+                            ));
+                            print(" feat=0x");
+                            print_hex(w13_rng.transport().features_accepted());
+                            print("\n");
+                        }
                         // A real reset re-POSTs RAM; the door keeps
                         // it by contract. Re-zero the uncommitted
                         // spans so boot-N sees the same fresh memory
@@ -10265,6 +10496,14 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         // pseudo-descriptor and the busy TSS -- the
                         // two named walls) back into boot-2's reads.
                         w19sb_snap_restore(w19sb_snap_n);
+                        // W24 (boot-gen3): the post-POST ledger --
+                        // the same pages after the wipe, so the
+                        // RAM-freshness claim reads as evidence
+                        // (nz=0 on the POST spans, nz>0 on the
+                        // initrd span the restore preserved).
+                        if w11_win_ok {
+                            w24g3_state_post(w17r_commit as u64, plan.initrd_gpa);
+                        }
                         w17r_pending = false;
                     }
                 }
@@ -10828,6 +11067,27 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     w20_script_off += n;
                     w20_scq += n as u64;
                 }
+                // W24 (boot-gen3): the per-generation marker feed
+                // -- the same paced arm gate, staged behind the
+                // w20 bytes and ahead of the generation's door
+                // phase so a gen-2 disk write lands before its
+                // own reset and gen-3's readback stream precedes
+                // its reboot driver. The slice is the current
+                // generation's script; gen-0/1 are empty, so the
+                // gate is vacuous there.
+                let w24_script = W24_GEN_SCRIPTS
+                    [(w17r_commit as usize).min(W24_GEN_SCRIPTS.len() - 1)];
+                if w24_script_off < w24_script.len()
+                    && w20_script_off == W20_SCRIPT.len()
+                    && uart_rx.rdai_armed()
+                    && uart_rx.rx_claimed()
+                    && uart_rx.wire_pending() == 0
+                    && uart_rx.lsr() & uart16550::LSR_DR == 0
+                {
+                    let n = uart_rx
+                        .queue_staged(&w24_script[w24_script_off..w24_script_off + 1]);
+                    w24_script_off += n;
+                }
                 // W21 (cf9-reset): the native-door probe feed --
                 // the same paced arm gate, staged behind the w20
                 // bytes in FIFO order and ahead of the reboot
@@ -10838,6 +11098,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     W21_DOOR_SCRIPTS[w21_phase.min(W21_DOOR_SCRIPTS.len() - 1)];
                 if w21_script_off < w21_script.len()
                     && w20_script_off == W20_SCRIPT.len()
+                    && w24_script_off == w24_script.len()
                     && uart_rx.rdai_armed()
                     && uart_rx.rx_claimed()
                     && uart_rx.wire_pending() == 0
@@ -10850,6 +11111,18 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 // W24 (third-reset-bound): feed-completion markers
                 // -- a parked run names which scripts reached the
                 // wire before the bound fired.
+                // W24 (boot-gen3): the marker feed's completion
+                // marker -- the same per-generation latch, so a
+                // parked run names whether the marker/readback
+                // bytes reached the wire before the bound.
+                if w24_script_off == w24_script.len() && !w24_m_fed {
+                    w24_m_fed = true;
+                    print("[vmm_smoke] w24 m fed gen=");
+                    print_u64(w17r_commit as u64);
+                    print(" @exits=");
+                    print_u64(exits);
+                    print("\n");
+                }
                 if w21_script_off == w21_script.len() && !w24_door_fed {
                     w24_door_fed = true;
                     print("[vmm_smoke] w24 door fed gen=");
@@ -13628,6 +13901,11 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 w21_script: W21_DOOR_SCRIPTS
                                     [w21_phase.min(W21_DOOR_SCRIPTS.len() - 1)],
                                 w21_script_off: &mut w21_script_off,
+                                w24_script: W24_GEN_SCRIPTS[
+                                    (w17r_commit as usize)
+                                        .min(W24_GEN_SCRIPTS.len() - 1)
+                                ],
+                                w24_script_off: &mut w24_script_off,
                                 first_user_rip: &w15_first_user_rip,
                                 pit_edges: &mut w12_pit_edges,
                                 rtc_fires: &mut w12_rtc_fires,
@@ -13998,7 +14276,21 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     // outcome if it never
                                     // commits); the collision
                                     // counts in `w16_deferred`.
+                                    // W24 (post-exec-io): a
+                                    // refusal IS the door's own
+                                    // report that a committed
+                                    // occupant still waits for a
+                                    // consume slot -- mark it
+                                    // in-flight so the drain arm
+                                    // gives the occupant the next
+                                    // entry (the only channel
+                                    // that re-gates it); each
+                                    // drain delivers or reparks,
+                                    // and a still-held latch
+                                    // retries the commit behind
+                                    // it.
                                     w16_deferred += 1;
+                                    w15_inj_in_flight = true;
                                     #[cfg(feature = "ext-smp-ipi")]
                                     {
                                         w24_park_refused += 1;
@@ -15186,6 +15478,8 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // landed on the backing; and each diverged sector dumps verbatim
     // (`w22 img wb`) so a host tool can apply them onto the authored
     // image file -- the write-back channel this architecture has.
+    let mut delta_secs = 0u64;
+    let mut wb_lines = 0u64;
     if w11_present && w22_img_len != 0 {
         print("[vmm_smoke] w22 b2 in=");
         print_u64(w14_cen.req_in - w22_b1_in);
@@ -15196,8 +15490,6 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         print(" chains=");
         print_u64(w14_cen.chains - w22_b1_chains);
         print("\n");
-        let mut delta_secs = 0u64;
-        let mut wb_lines = 0u64;
         let hex = b"0123456789abcdef";
         for sec in 0..(w22_img_len / 512) {
             let same = unsafe {
@@ -15256,6 +15548,35 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print(" b2_rsec=");
     print_u64(w14_cen.sec_r - w22_b1_rsec);
     print("\n");
+    // w25-blk-write-path census: the guest's own write datapath,
+    // judged on the live W11 backing. `out`/`wsec`/`flush` come
+    // from the shared w14 counters (run totals -- single boot,
+    // so no b1/b2 split applies); `wb` is the teardown img-delta
+    // count; `pat` re-derives each window sector byte-for-byte
+    // inside the backing frames.
+    if w11_present {
+        let mut w25_pat = 0u64;
+        for sec in W25_WIN_LO..W25_WIN_HI {
+            if w25_pattern_sector(sec) {
+                w25_pat += 1;
+            }
+        }
+        print("[vmm_smoke] w25 done: img=");
+        print_u64(if w22_img_len != 0 { 1 } else { 0 });
+        print(" out=");
+        print_u64(w14_cen.req_out);
+        print(" wsec=");
+        print_u64(w14_cen.sec_w);
+        print(" flush=");
+        print_u64(w14_cen.req_flush);
+        print(" wb=");
+        print_u64(delta_secs);
+        print(" pat=");
+        print_u64(w25_pat);
+        print(" serr=");
+        print_u64(w14_cen.serr);
+        print("\n");
+    }
 
     // W14 (virtio MSI-X): per-function delivery-chain census -- every
     // ledger field as run-totals, one line per presented function;
@@ -15844,6 +16165,114 @@ fn w22_page0_dirty() {
         }
         print_hex(unsafe { *((base + i) as *const u8) } as u64);
     }
+    print("\n");
+}
+
+/// W24 (boot-gen3): nonzero-byte census of one guest-physical page
+/// through the flat window, plus its first 16 bytes -- the same
+/// read-only flat-window idiom `w22_page0_dirty` uses, factored so
+/// both sides of the reset commit print the same shape.
+fn w24g3_page_census(gpa: u64) -> (u64, [u8; 16]) {
+    let base = W11_GVA_BASE + gpa;
+    let mut nz = 0u64;
+    let mut head = [0u8; 16];
+    for i in 0..4096u64 {
+        let b = unsafe { *((base + i) as *const u8) };
+        if i < 16 {
+            head[i as usize] = b;
+        }
+        if b != 0 {
+            nz += 1;
+        }
+    }
+    (nz, head)
+}
+
+/// W24 (boot-gen3): print a census's 16-byte head in the
+/// colon-separated form `w22 page0` already logs.
+fn w24g3_head(head: &[u8; 16]) {
+    print(" head=");
+    for (i, b) in head.iter().enumerate() {
+        if i != 0 {
+            print(":");
+        }
+        print_hex(u64::from(*b));
+    }
+}
+
+/// W24 (boot-gen3): the pre-POST ledger at a reset commit -- the
+/// ended generation's residue in guest RAM before `w19sb_rambo`
+/// re-POSTs it. The three pinned pages sit inside the wiped spans
+/// (0x50000 the low-RAM devmem marker site, 0x100000 the second
+/// kernel-image page where the gen-2 guest's uncompressed code
+/// ran, 0x400000 arbitrary committed RAM); the initrd page is the
+/// preserved-span control. The disk probe reads marker sector 8's
+/// backing bytes directly -- the VMM-private disk frames survive
+/// the commit by design, so whatever the ended generation's
+/// writes landed is exactly what the next boot's driver reads.
+fn w24g3_state_pre(generation: u64, initrd_gpa: u64) {
+    for gpa in [0x50000u64, 0x1_00000, 0x40_0000] {
+        let (nz, head) = w24g3_page_census(gpa);
+        print("[vmm_smoke] w24g3 rampre g");
+        print_u64(generation);
+        print(" gpa=0x");
+        print_hex(gpa);
+        print(" nz=");
+        print_u64(nz);
+        w24g3_head(&head);
+        print("\n");
+    }
+    let (nz, head) = w24g3_page_census(initrd_gpa);
+    print("[vmm_smoke] w24g3 rampre g");
+    print_u64(generation);
+    print(" gpa=0x");
+    print_hex(initrd_gpa);
+    print("(initrd) nz=");
+    print_u64(nz);
+    w24g3_head(&head);
+    print("\n");
+    let sec_va = W11_DISK_VA + 8 * 512;
+    let mut dnz = 0u64;
+    let mut dhead = [0u8; 16];
+    for i in 0..512u64 {
+        let b = unsafe { *((sec_va + i) as *const u8) };
+        if i < 16 {
+            dhead[i as usize] = b;
+        }
+        if b != 0 {
+            dnz += 1;
+        }
+    }
+    print("[vmm_smoke] w24g3 disksec g");
+    print_u64(generation);
+    print(" s=8 nz=");
+    print_u64(dnz);
+    w24g3_head(&dhead);
+    print("\n");
+}
+
+/// W24 (boot-gen3): the post-POST ledger -- the same pages after
+/// the RAM wipe and payload restore, so the RAM-freshness claim
+/// reads as evidence: nz=0 on the POST spans the guest's old
+/// bytes lived in, nz>0 on the initrd span the restore kept.
+fn w24g3_state_post(generation: u64, initrd_gpa: u64) {
+    for gpa in [0x50000u64, 0x1_00000, 0x40_0000] {
+        let (nz, _head) = w24g3_page_census(gpa);
+        print("[vmm_smoke] w24g3 rampost g");
+        print_u64(generation);
+        print(" gpa=0x");
+        print_hex(gpa);
+        print(" nz=");
+        print_u64(nz);
+        print("\n");
+    }
+    let (nz, _head) = w24g3_page_census(initrd_gpa);
+    print("[vmm_smoke] w24g3 rampost g");
+    print_u64(generation);
+    print(" gpa=0x");
+    print_hex(initrd_gpa);
+    print("(initrd) nz=");
+    print_u64(nz);
     print("\n");
 }
 
