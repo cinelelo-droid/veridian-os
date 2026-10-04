@@ -104,23 +104,45 @@ GATES:
       (expected-red by design, each red on its FIXED-state
       assertion); all 10 green re-derivation pins pass.
   * Paired suite (same invocation, full --lib):
-      BASE (detached worktree @3cd7bd761): PENDING
-      HEAD (lane tip, all deliverables committed): PENDING
-      comm -23 (healed): PENDING
-      comm -13 (new reds): PENDING -- expected: the four
-        defect_* pins, CLASS A expected-red by design.
-  * `bash tools/check-abi-freeze.sh` -- PENDING (expected:
-    identical pre-existing drift at both legs).
-  * `cargo check --lib` -- PENDING.
+      BASE (detached worktree @3cd7bd761):
+        test result: FAILED. 10016 passed; 677 failed; 19 ignored; 0 measured; 0 filtered out; finished in 68.72s
+      HEAD (lane tip, all deliverables committed):
+        test result: FAILED. 10025 passed; 682 failed; 19 ignored; 0 measured; 0 filtered out; finished in 69.47s
+      comm -23 (healed): none
+      comm -13 (new reds): 5, ALL classified --
+        CLASS A (expected-red by design, assert FIXED state):
+          defect_m_w25fd_rev1_poll_rearm_undisclosed
+          defect_n_w25fd_rev2_sbk_gloss
+          defect_n_w25fd_rev3_uart_settime_nr
+          defect_n_w25fd_rev4_stage_span_pin_literals
+        CLASS B (sibling supersession drift, classified not
+          chased):
+          corr_w25_fileio_persist::corr_scope_record_surfaces_only
+          -- that corr lane's scope pin asserts its lane's
+          kernel/tests delta is closed under its own files and
+          trips on this lane's new pin file; same drift class
+          as stage_span literal pins. Its scope list needs its
+          own re-aim on a later lane.
+      (all 10 green re-derivation pins pass at HEAD incl.
+      rev_lane_bookkeeping; no base failure went green.)
+  * `bash tools/check-abi-freeze.sh` -- PASS at base AND head
+    (frozen surface identical to committed manifest at both
+    legs; zero new surface drift authored).
+  * `cargo test --lib` compiled clean (the suite above); pin
+    crate warnings are pre-existing fleet-wide.
   * US-ASCII on authored files -- clean.
-  * rustfmt on r_rev_w25_fd_notify.rs -- PENDING.
+  * rustfmt on r_rev_w25_fd_notify.rs -- applied.
 
 EXPECTED-RED classes, classified not chased:
 
     - defect_{m,n}_w25fd_rev{1..4} -- assert FIXED states;
       corr lane owns the heal.
-    - abi-freeze pre-existing drift -- identical at base and
-      head (integrator-owned).
+    - abi-freeze: PASS at base and head (frozen surface
+      identical; no drift to classify this lane).
+    - corr_w25_fileio_persist::corr_scope_record_surfaces_only
+      -- sibling corr lane's closed-delta scope pin trips on
+      this lane's new pin file (supersession-drift class; its
+      scope list needs its own re-aim).
     - GitHub CI jobs fail ~2s never-started (billing-block
       epoch); local gates are the verification.
 
