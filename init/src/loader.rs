@@ -2617,9 +2617,17 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // (base 18c2f7f27 measured 111; the two lanes' growths
         // overlap), so demand = 113 + 16 stack + DDENV = 130 --
         // the pre-lane band 3888..4018 covers it (fence 4018..4096).
+        // Re-aim (w25-process-lifecycle): the lifecycle census
+        // arms + `w25p done` print grew the union ELF three PT_LOAD
+        // pages -- re-measured on the built runner ELF
+        // (elf_load_pages formula, readelf per-segment page-span):
+        // 116 PT_LOAD pages (93 + 12 + 11), demand = 116 + 16
+        // stack + DDENV = 133, the loader's own denial line on the
+        // first carrier attempt. Band 3888..4021 inside the same
+        // fence headroom (4021..4096).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 4018, // Re-aim (merge w25-acpi-poweroff): union ELF re-measure 113 PT_LOAD + 16 stack + DDENV = demand 130; inside fence 4018..4096
+            limit: 4021, // Re-aim (w25-process-lifecycle): union ELF re-measure 116 PT_LOAD + 16 stack + DDENV = demand 133; inside fence 4021..4096
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,

@@ -12321,6 +12321,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_acpi_poweroff", /* Re-aim (w25-acpi-poweroff): this lane's pin mod admitted sorted */
 
         "r_w25_blk_write_path", /* Re-aim (w25-blk-write-path): this lane's pin mod admitted sorted */
+        "r_w25_process_lifecycle", /* Re-aim (w25-process-lifecycle): this lane's pin mod admitted sorted */
 
         "r_w2_choreo_pool_headroom", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         /* Re-aim (w2-choreo-pool-headroom): lane pin mod admitted sorted */
@@ -13235,6 +13236,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-acpi-poweroff |", /* Re-aim (w25-acpi-poweroff): this lane's ledger row admitted sorted */
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
         "| w25-blk-write-path-rev |", /* Re-aim (rev-w25-blk-write-path): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-process-lifecycle |", /* Re-aim (w25-process-lifecycle): this lane's ledger row admitted sorted */
 
         "| w3-sharedframe-2mib |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         /* Re-aim (w3-sharedframe-2mib): lane ledger row admitted sorted */
@@ -21480,3 +21482,26 @@ pub mod r_w25_acpi_poweroff;
 // successor_admits hatch. /* Re-aim (corr-w24-boot-gen3):
 // this lane's END decl */
 pub mod r_corr_w24_boot_gen3;
+
+// LANE w25-process-lifecycle -- the userland process lifecycle
+// proved e2e for the first time as a dedicated persona path:
+// fork() -> child execve("/bin/w25exit") -> child _exit(42) ->
+// parent waitpid -> WIFEXITED + WEXITSTATUS==42 verified ->
+// chain printed -> clean park. The wait-blocking proof is wire
+// order (the child's exit marker is emitted immediately before
+// _exit, so the parent's wait-return can only land after it;
+// a WNOHANG probe runs first as the honest no-status-yet
+// control). PID/parentage is honest: getpid/getppid print on
+// every side, and a second fork+execve'd child (`w25hold`) stays
+// parked so the leg's task census walks it as a live task_struct.
+// The persona is three static binaries packed as a standalone
+// initramfs (tools/linux-guest/src/w25-proc-{init,exit,hold}.c +
+// pack-w25-proc-initramfs.sh); leg-side census arms count the
+// chain markers per emitting side (w25p pl/pc/ph/cx).
+// Canonical evidence kernel/logs/w25-process-lifecycle/;
+// doc docs/tracku/W25_PROCESS_LIFECYCLE.md; sidecar
+// kernel/logs/solo-integration/w25-process-lifecycle.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w25-process-lifecycle):
+// this lane's END decl */
+pub mod r_w25_process_lifecycle;
