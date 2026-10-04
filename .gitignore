@@ -889,3 +889,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # impl lane's carrier set, which rides its own negation above)
 !kernel/logs/rev-w25-fileio-persist/**/*.log
 !kernel/logs/rev-w25-fileio-persist/**/*.txt
+
+# rev-w25-mmap-fault lane evidence dir (needle slices,
+# source audit, paired suite-diff)
+!kernel/logs/rev-w25-mmap-fault/**/*.log
+!kernel/logs/rev-w25-mmap-fault/**/*.txt
