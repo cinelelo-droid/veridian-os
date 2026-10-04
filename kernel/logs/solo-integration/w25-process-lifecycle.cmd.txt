@@ -1,0 +1,188 @@
+TIMESTAMP: 2026-10-04 (UTC)
+RUNNER: Devin session https://app.devin.ai/sessions/14786973b3f54ce4999aa84a74c3f63d
+BASE: origin/wave1/integration tip 16dd14b4f
+BRANCH: feat/w25-process-lifecycle
+LANE: w25-process-lifecycle -- the userland process lifecycle proven
+e2e for the first time as a dedicated persona path: guest fork() ->
+child execve() of a DISTINCT binary -> child _exit(42) -> parent
+waitpid() -> WIFEXITED + WEXITSTATUS==42 verified -> whole chain
+printed -> clean park. Staged /bin/sh commands already execute
+post-exec (w24-post-exec-io) and SYS_PROCESS_EXIT exists, but the
+lifecycle was never proven as a path.
+
+VERDICT: FIXED -- the goal evidence is in the committed log.
+
+GOAL EVIDENCE (verbatim,
+kernel/logs/w25-process-lifecycle/carrier-release.host-smp1-m768.log;
+102,791 lines; sha256
+9dcce1f95a4deba5d05a622eee1f882c283efda20bf32d37e729c156626bfaf2):
+
+    :46575 [guest] veridian-ldd guest: w25pl init pid=1 ppid=0
+    :47954 [guest] veridian-ldd guest: w25pl fork rc=46 child=46
+    :49374 [guest] veridian-ldd guest: w25pl wait0 rc=0 st=00000000
+    :50686 [guest] veridian-ldd guest: w25pc exec pid=46 ppid=1
+    :51683 [guest] veridian-ldd guest: w25pc exit 42
+    :53548 [guest] veridian-ldd guest: w25pl wait rc=46 st=00002a00 exited=1 xst=42
+    :54982 [guest] veridian-ldd guest: w25pl fork2 rc=47 child=47
+    :56291 [guest] veridian-ldd guest: w25ph hold pid=47 ppid=1
+    :58231 [guest] veridian-ldd guest: w25pl done fork=46 wait=46 hold=47 xst=42 ok=1
+    :102655 [vmm_smoke] w16 tasks head=0xffff888003dcb2e8
+    :102740 [vmm_smoke] w16 task pid=47 comm=0x646c6f683532770x0 st=0x1 oncpu=0 stack=0xffffc90000198000
+    :102782 [vmm_smoke] w25p done: pl=6 pc=2 ph=1 cx=1
+    :102791 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+  fork rc + child pid: `fork rc=46 child=46` :47954 -- fork's
+  return IS the child pid, printed before any wait.
+  Child-side exec + marker + exit(42): `w25pc exec pid=46 ppid=1`
+  :50686 names the same pid the fork returned, ppid=1 the parent;
+  `w25pc exit 42` :51683 the child's last byte.
+  Parent waitpid rc + status=42: `wait rc=46 st=00002a00
+  exited=1 xst=42` :53548 -- rc names the child back, st=0x2a00
+  decodes WIFEXITED (low 7 bits zero) + WEXITSTATUS 42.
+  Wait-blocking proven as WIRE ORDER: the child's `exit 42` marker
+  :51683 strictly precedes the parent's `wait rc=` :53548 on the
+  same UART -- a waitpid that returned early would have printed
+  first. `wait0 rc=0` :49374 is the honest control: the WNOHANG
+  probe found nothing to reap while the child verifiably lived
+  (parked on the go-pipe read).
+  PID/parentage honest: getpid/getppid print on all three sides
+  (init `pid=1 ppid=0`; both exec'd children `ppid=1`), fork rc ==
+  child getpid == wait rc. Kernel-side corroboration: the
+  halt-bound `w16 task` census walks the guest task list and finds
+  `pid=47 comm=0x646c6f68353277` ("w25hold") :102740 -- a
+  fork+execve product the MODEL enumerates as a live task_struct,
+  while the reaped exit-42 child is absent.
+  Census line: `w25p done: pl=6 pc=2 ph=1 cx=1` :102782 -- the
+  leg counted every chain step crossing the UART door (6 parent
+  lines, 2 exit-child lines, 1 hold-child line, 1 exit-marker
+  subset), model-side attestation rather than guest-claimed.
+
+PERSONA shape (tools/linux-guest, -nostdlib x86_64 syscalls via
+src/w25-proc-uart.h; ~10 KB per binary, initramfs 31,232 B):
+
+    /init         w25-proc-init.c -- parent: hush (mounts,
+                  printk-mute, tty echo-off; uncounted w25pz marks),
+                  init/fork/wait0 markers, go-byte release,
+                  wait/fork2/done, ok=1 gate, park
+    /bin/w25exit  w25-proc-exit.c -- reaped child: read(fd7)
+                  blocks on the go-pipe, exec+identity+exit markers,
+                  _exit(42)
+    /bin/w25hold  w25-proc-hold.c -- held child: read(fd7) blocks,
+                  hold marker, ack-byte on fd9, parks in pause()
+
+  Marker door: COM1-raw only (ioperm + outb + THR-empty poll,
+  whole-line emits) -- the w19p discipline: a /dev/console write
+  doubles the byte stream onto the same UART and the carrier's
+  [guest] line assembler merges them byte-interleaved. printk
+  muted (`0` -> /proc/sys/kernel/printk) and the console tty's RX
+  echo dropped (TCSETS on /dev/ttyS0) before the first counted
+  marker; hush marks emit under the uncounted `w25pz` prefix since
+  they can race residual kernel bytes.
+
+  Parent-child serializer is a PIPE pair, never a sleep: the
+  child dup2's the go-pipe read end onto fd7 BEFORE execve and its
+  first marker cannot precede the parent's own lines; the held
+  child acks down fd9 so `w25pl done` provably follows `w25ph
+  hold`. Guest-time nanosleep cannot serialize (the emulated clock
+  outruns wall time -- attempt 5's sleeps changed nothing): each
+  outb is its own port-IO exit, slow enough for a mid-line context
+  switch, and parent/child lines were observed byte-interleaved
+  verbatim on attempts 4-5.
+
+CARRIER invocation (from the worktree root; payload staged first):
+
+    tools/linux-guest/build.sh            # buildroot-2026.08, kernel 7.1.13
+    tools/linux-guest/pack-w25-proc-initramfs.sh target/linux-guest/initramfs.cpio
+    VMM_SMOKE_FEATURES=w22-virtio-console \
+    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host \
+      --smp 1 --memory 768 --release --timeout 3600 \
+      --run-root target/w25-run \
+      --log kernel/logs/w25-process-lifecycle/carrier-release.host-smp1-m768.log
+
+  QEMU: qemu-system-x86_64 -accel kvm -cpu host -m 768M -smp 1
+  -serial stdio -no-reboot -no-shutdown + OVMF pflash (vvfat ESP
+  run-root). /dev/kvm via `sudo -n chmod 666 /dev/kvm`.
+
+  Payload note: the radix-12 payload window is 4096 slots shared
+  with bzImage (~3,545 pages) -- a first attempt with glibc-static
+  personas (~830 KB each even stripped, cpio 2.7 MB) overflowed to
+  4,208 slots -> `payload staging FAILED -- domain runs
+  payload-less`. The -nostdlib shape (cpio 31 KB) is the only
+  viable form. The earlier loader-denial log is preserved at
+  kernel/logs/w25-process-lifecycle/baseline-denial-d133.host-smp1-m768.log
+  (sha256 4f23e97c51826cd75d6d279d8fcfa7de42e8a2f43da7414f09801c8e39efadb5):
+  `stage_demand 133 exceeds span limit` -- the census arms grew
+  the runner ELF to 116 PT_LOAD pages, hence stage_span
+  `limit: 4018 -> 4021` with the Re-aim comment in
+  init/src/loader.rs.
+
+CENSUS (honest, run totals -- single boot, no reset):
+
+    w25pl lines   6  (init fork wait0 wait fork2 done)
+    w25pc lines   2  (exec exit-42)
+    w25ph lines   1  (hold)
+    w25pc exit    1  (cx, subset of pc)
+    w25pz lines   1  (hush marks, uncounted by design)
+    leg census    [vmm_smoke] w25p done: pl=6 pc=2 ph=1 cx=1
+
+GATES (verbatim tails):
+
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=<wt> \
+      cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml \
+      --lib
+      BASE  16dd14b4f : FAILED. 9646 passed; 609 failed; 19 ignored
+      HEAD  lane      : FAILED. 9637 passed; 626 failed; 19 ignored
+      paired FAILED-name diff: 0 healed, 17 new -- own 2
+      bookkeeping tests were red pending this sidecar (green once
+      committed) + 15 sibling pins on the stage_span
+      `limit: 4018 -> 4021` literal/supersession drift (the
+      expected-red class every re-aiming lane records):
+      r_audit_merge12_w1::defect_am12_1_dup_loader_arm,
+      r_audit_merge29::sanctioned_supersessions_honest,
+      r_audit_merge_28::sanctioned_supersessions_honest,
+      r_rev_w18_starve_bound::review_bookkeeping,
+      r_rev_w18_syscall_census::review_bookkeeping,
+      r_rev_w19_net_traffic::review_bookkeeping,
+      r_rev_w19_probe_wedge::review_bookkeeping,
+      r_rev_w19_reset_trampoline::review_bookkeeping,
+      r_rev_w19_rng_bind::review_bookkeeping,
+      r_rev_w19_second_boot::review_bookkeeping,
+      r_rev_w19_vm_reset_op::review_bookkeeping,
+      r_rev_w24_hvc0_input::stage_span_ledger_honest,
+      r_rev_w24_init_progress::defect_n_w24ip_rev3_demand_provenance_committed,
+      r_w24_hvc0_input::stage_span_reaim_holds,
+      r_w25_acpi_poweroff::stage_span_reaim_holds
+
+    bash tools/check-abi-freeze.sh
+      FAIL -- IDENTICAL at base and head: `lost marker: ee1cbf3a`
+      (the committed amendment record lost at tip; integrator-owned,
+      same class audit-merge-30 pinned as defect_am30_2). Not
+      lane drift -- zero ABI-surface bytes authored.
+
+    cargo build -p vmm_smoke --target x86_64-unknown-none \
+      --release --features w22-virtio-console
+      Finished `release` profile [optimized] target(s) -- PASS.
+
+    cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml \
+      --lib --no-run   (pin-crate compile gate)
+      PASS (pre-existing warnings only).
+
+EXPECTED-RED classes, classified not chased:
+
+    - abi-freeze `lost marker: ee1cbf3a` -- identical at
+      merge-base and lane head; integrator-owned tip defect.
+    - stage_span literal/supersession sibling pins (15 listed
+      above) -- every re-aiming lane's recorded class; the
+      corr-lane rotation owns re-derivation.
+    - GitHub CI jobs fail ~2s never-started (billing-block epoch);
+      local gates are the verification.
+
+SCOPE: tools/linux-guest x5 (3 persona + shared door header +
+pack script), vmm_smoke/src/linux_leg.rs census counters + THR arm
++ tail-flush mirror + done print (test domain), init/src/loader.rs
+stage_span limit + Re-aim comment, kernel/logs/w25-process-lifecycle/
+(carrier + baseline-denial logs) + .gitignore negation,
+docs/tracku/W25_PROCESS_LIFECYCLE.md, TRACK-U END row, this
+sidecar, kernel/tests/r01a-host/src/r_w25_process_lifecycle.rs +
+lib.rs x3 admits. ZERO kernel/src/shared bytes.

@@ -9935,6 +9935,17 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25r_sts = 0u64;
     let mut w25r_ram = 0u64;
     let mut w25r_log = 0u64;
+    // W25 (process-lifecycle): the lifecycle persona's chain
+    // markers, counted per emitting side as they cross the UART
+    // door -- `pl` is the parent's lines (init/fork/wait0/wait/
+    // fork2/done), `pc` the exit-child's (exec/exit), `ph` the
+    // held child's (hold), `cx` the subset of `pc` lines that are
+    // the exit marker itself (the last guest byte before the
+    // parent's wait-return can land).
+    let mut w25p_pl = 0u64;
+    let mut w25p_pc = 0u64;
+    let mut w25p_ph = 0u64;
+    let mut w25p_cx = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -11988,6 +11999,28 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                             "No irq handler",
                                         ) {
                                             w16_noirq += 1;
+                                        }
+                                        // W25 (process-lifecycle):
+                                        // the lifecycle chain's
+                                        // marker lines -- each is a
+                                        // fork/exec/wait step the
+                                        // door carried verbatim;
+                                        // `cx` singles out the
+                                        // child's exit marker so the
+                                        // census can say the wire
+                                        // itself ordered exit before
+                                        // wait-return.
+                                        if uart.line(n).contains("w25pl ") {
+                                            w25p_pl += 1;
+                                        }
+                                        if uart.line(n).contains("w25pc ") {
+                                            w25p_pc += 1;
+                                            if uart.line(n).contains("w25pc exit") {
+                                                w25p_cx += 1;
+                                            }
+                                        }
+                                        if uart.line(n).contains("w25ph ") {
+                                            w25p_ph += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -15444,6 +15477,21 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if w15_blk_line_hit(uart.line(uart.pending())) {
             w15_blk_bind.vlines += 1;
         }
+        // W25 (process-lifecycle): the same chain-marker scans on
+        // the tail flush -- a final marker truncated mid-line still
+        // counts against its side's ledger.
+        if uart.line(uart.pending()).contains("w25pl ") {
+            w25p_pl += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pc ") {
+            w25p_pc += 1;
+            if uart.line(uart.pending()).contains("w25pc exit") {
+                w25p_cx += 1;
+            }
+        }
+        if uart.line(uart.pending()).contains("w25ph ") {
+            w25p_ph += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -16084,6 +16132,21 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25r_sts);
     print(" ram=");
     print_u64(w25r_ram);
+    print("\n");
+
+    // W25 (process-lifecycle) census: the lifecycle persona's
+    // marker-line ledger, leg-verified -- every `pl`/`pc`/`ph`
+    // line the UART door carried, with `cx` the child-exit-marker
+    // subset. pl=6/pc=2/ph=1/cx=1 on a clean chain run; any short
+    // count names the step the wire never saw.
+    print("[vmm_smoke] w25p done: pl=");
+    print_u64(w25p_pl);
+    print(" pc=");
+    print_u64(w25p_pc);
+    print(" ph=");
+    print_u64(w25p_ph);
+    print(" cx=");
+    print_u64(w25p_cx);
     print("\n");
 
     // W18 (syscall-census) census: the exit-sampled frame ledger --
