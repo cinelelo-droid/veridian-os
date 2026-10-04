@@ -1,7 +1,7 @@
 # ext-vcpu-init -- target delivery contract
 
 Assigned base: 9c098e0c1981b9cde0919d279a9e9fc1861169a7. Final paired base:
-f33dcba500b665f9e91d53ace41f4f55a07dbbf8. Branch: feat/ext-vcpu-init.
+f1337f17be735fd84e266e487f8c63d33df06526. Branch: feat/ext-vcpu-init.
 
 The approved row 94 SYS_VM_VCPU_INIT is additive to row 93. Its register map,
 authority, refusal codes, BSP policy, WaitSipi fence and SIPI-release phase are
@@ -39,13 +39,13 @@ runner-recorded raw hash and the mechanical transliteration receipt are in
 hashes.txt; the cited ext-smp lines are unchanged.
 An earlier integration also advanced the AP carrier telemetry and entry
 budget. Its union preserves the warm-INIT path and the new AP telemetry.
-The final paired full suite at source HEAD 59327f87934d7588ba51f0fb309d73bb8e8438cd
-was repeated: base 9704 passed / 634 failed / 19 ignored; head 9690 passed /
-655 failed / 19 ignored. Sorted comparison gives 22 added, one healed, and
-633 shared failures. Both added and healed sets are byte-identical to the
+The final paired full suite at source HEAD 165dad60981c15ddc8447d86153a3af7be4d2235
+was repeated: base 9712 passed / 636 failed / 19 ignored; head 9698 passed /
+657 failed / 19 ignored. Sorted comparison gives 22 added, one healed, and
+635 shared failures. Both added and healed sets are byte-identical to the
 preceding pair; added names are the
 original 21 plus r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes.
-Current receipts have the post-tcp- prefix;
+Current receipts have the post-am31- prefix;
 the preceding suite receipts remain unchanged.
 
 All eight incoming TCP bulk pins pass on both sides. Five older process/RTC
@@ -53,7 +53,13 @@ staging pins now fail on both sides: their 4021 loader limit literals differ
 from the incoming 4022 limit. Every name is listed in the shared receipt;
 assertions are unchanged. The older defect_am12_1_dup_loader_arm now passes
 on both sides: integration re-aimed the census to the live 5118 loader lines.
-The defect assertion is unchanged. Net shared change is +5 -1 = +4.
+The defect assertion is unchanged. The preceding TCP pair's shared change
+was +5 -1 = +4; both defect-am31 fixed-state pins now also pass on base/head.
+The audit adds two shared reds: merge_unions_verified expects 797 TRACK-U
+rows versus 798 on base and 799 on head; sanctioned_supersessions_honest
+still expects limit: 4021 versus the incoming 4022. Its other eight tests
+pass on both sides, including loader recount, sorted MODS and bookkeeping.
+These old snapshot literals remain unchanged. Net shared change is now +2.
 The incoming RTC correction makes all four unchanged RTC defect pins green
 on both sides. Its seven corrective pins pass on base; six pass on head,
 with corr_scope_zero_production_bytes rejecting the authorized row-94
@@ -106,11 +112,11 @@ removed this record from the freeze document while the committed manifest
 retains it. abi-freeze-base.log and abi-freeze.log reproduce the same
 failure. A gate PASS on this composition requires an integration repair;
 the guard and immutable record have not been bypassed. The latest paired
-freeze receipts are post-tcp-freeze-base.log and
-post-tcp-freeze-head.log; both reproduce the lost marker and stale
+freeze receipts are post-am31-freeze-base.log and
+post-am31-freeze-head.log; both reproduce the lost marker and stale
 manifest failure. Publication remains blocked by CONTRIBUTING's freeze gate.
 
-The latest integration carries W25 TCP bulk's packet producer, net persona,
+The preceding integration carries W25 TCP bulk's packet producer, net persona,
 and loader stage span 3888..4022. Kernel/shared/libveridian bytes, target
 INIT/startup/VMCS engines, prior assertions and carrier runner remain
 byte-identical to 8a40788bc. The TCP producer's added/deleted lines are
@@ -120,7 +126,7 @@ integration. All target INIT and regression products were re-extracted
 and retain the counts above; the focused results remain 7/0 INIT, 10/1 SMP
 and 4/1 VMCS. Previous receipts retain their recorded composition bounds.
 
-The current source composition was also exercised in post-tcp-carrier.log:
+The preceding source composition was exercised in post-tcp-carrier.log:
 
 ```text
 [VM] SYS_VM_VCPU_INIT target=1 phase=0 req=1 init=1 sipi=0 busy=0 bsp=0 refused=0 ok=1 head=1 code=0 tail=0 age=1 exc=0 pfq=0 hlt=0 wait=1
@@ -137,3 +143,10 @@ commit/restart evidence with an external observation bound, not a completed
 carrier. The runner used existing hash-pinned guest inputs; no new TCP guest
 persona exercise is claimed. Exact command and raw/normalized provenance
 are in post-tcp-carrier.cmd.txt and hashes.txt. No AP userspace/AMD claim.
+
+The latest integration adds audit-merge-31 records, pins and bookkeeping,
+including its MODS sort repair. Incoming records and every prior assertion
+are preserved verbatim. All production, guest personas, carrier runner and
+INIT/VMCS engines are byte-identical to 947365caa. The products and gates
+were re-derived; no new carrier was run for this audit-only composition.
+Runtime evidence retains the exact previous bounds recorded above.
