@@ -679,3 +679,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # match -> teardown dumps all 8 diverged sectors verbatim ->
 # `w25 done: img=1 out=1 wsec=8 flush=1 wb=8 pat=8 serr=0`).
 !kernel/logs/w25-blk-write-path/**/*.log
+# rev-w24-post-exec-io lane evidence dir (the hostile review's
+# re-derived needle slices + source audit + suite-diff).
+!kernel/logs/rev-w24-post-exec-io/**/*.log
+!kernel/logs/rev-w24-post-exec-io/**/*.txt
