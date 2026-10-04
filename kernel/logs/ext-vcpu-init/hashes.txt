@@ -272,3 +272,4 @@ cdf02321b9fd5381e0e117527516eb0fe3f0470ca40c10c6c81315a2ceac44cf  kernel/logs/ex
 574797893e75973cd412d07ba40c33e04d922b81c0d17b484d268914aa9dfd28  kernel/logs/ext-vcpu-init/post-inject-vmm-console.log
 6f841befecc5b8b4ddedf9d3f0191fc95dc6251ae53e614e74651fffb6741e4c  kernel/logs/ext-vcpu-init/post-inject-vmm-w25-build.log
 dacb35d563c4f8760e602694f646966a274c91144c00b4d271004dad3e4ac374  kernel/logs/ext-vcpu-init/post-inject-vmm.log
+09cf3ff683fcc53418fd4e092f12d1c692f83dfbc9c0aab70cf620e31e159335  kernel/logs/ext-vcpu-init/post-inject.cmd.txt
