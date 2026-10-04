@@ -100,12 +100,31 @@ EXPECTED-RED (integrator-owned, not chased) --
   paired attribution below.
 
 PAIRED ATTRIBUTION (sorted FAILED-name comm):
-  Base: clean detached worktree /tmp/veridian-base-w24ap
-    @50bc5a094 -- TBD
-  Head (post-commit): committed corr/w24-ap-bringup-bound tip
-    TBD -- TBD
-  comm -23 (base-red -> head-green, healed): TBD
-  comm -13 (base-green -> head-red, new): TBD
+  base  /tmp/veridian-base-w24ap @50bc5a094 detached:
+    9300 passed / 570 failed / 19 ignored.
+  head  this worktree @4e48d4cd3 (post-commit):
+    9303 passed / 574 failed / 19 ignored.
+  comm -23 (healed, base-red -> head-green), 4 pins:
+    r_rev_w24_ap_bringup_bound::tests::defect_m_w24ap_rev1_diag_acc_mislabels
+    r_rev_w24_ap_bringup_bound::tests::defect_m_w24ap_rev2_kptr_scan_dead_band
+    r_rev_w24_ap_bringup_bound::tests::defect_n_w24ap_rev3_tracku_test_count
+    r_rev_w24_ap_bringup_bound::tests::defect_n_w24ap_rev4_companion_recipe_omitted
+  comm -13 (new red, head-only), 8 pins -- all the
+  EXPECTED-RED classes above, integrator-owned:
+    r_rev_w24_ap_bringup_bound::tests::impl_scope_zero_production_bytes
+      (frozen pin asserts zero vmm_smoke bytes in
+      merge-base..HEAD; the mandated F-1/F-2 smp_entry.rs fix
+      is exactly the production touch it freezes against)
+    r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+    r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+    r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+    r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+    r_rev_w21_console_open::tests::zero_unowned_production_bytes
+    r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+      (sibling self-purity pins reading this lane's +1
+      TRACK-U END row / +1 decl / MODS-ROWS admits as a
+      head-relative census drift on their frozen scopes)
 
 GATES:
   host suite: cd /tmp && RUST_MIN_STACK=16777216
