@@ -900,3 +900,10 @@ kernel/logs/w13-virtio-rng/**/target/
 # gate evidence proving the defect pins flipped green).
 !kernel/logs/corr-w25-fileio-persist/**/*.log
 !kernel/logs/corr-w25-fileio-persist/**/*.txt
+
+# w25-file-mmap lane evidence dir (the canonical carrier log --
+# the MAP_SHARED write-through -> msync -> cf9 reset -> gen-1
+# byte-verify chain plus the SIGBUS/MAP_PRIVATE negative legs
+# and the backing-scan census).
+!kernel/logs/w25-file-mmap/**/*.log
+!kernel/logs/w25-file-mmap/**/*.txt

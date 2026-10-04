@@ -2758,9 +2758,17 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // rebuild drift, honestly named. Demand 138, band
         // 3888..4026 inside the same fence headroom
         // (4026..4096).
+        // Re-aim (w25-file-mmap): this lane's gen-script table
+        // + twelve tally arms x three sites + the census block
+        // grew the first PT_LOAD two pages -- re-measured on
+        // the built union ELF (agent.ld-linked, FEATURED
+        // --features w22-virtio-console, readelf per-segment
+        // page-span + 16 stack + DDENV): 125 PT_LOAD pages
+        // (101+13+11), demand 142, band 3888..4030 inside the
+        // same fence headroom (4030..4096).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 4028, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fault, FEATURED re-measure): the earlier featureless re-measure (demand 137) was the wrong member -- the recorded carrier invocation passes --features w22-virtio-console and the hvc0 door is cfg-gated (F-W25FP-REV-1 critical); FEATURED union ELF re-measured on this tree (agent.ld-linked): 123 PT_LOAD pages (99+13+11) + 16 stack + DDENV = demand 140, band 3888..4028 inside fence headroom 4028..4096 /* Re-aim (union corr-w25-udp-datagram onto the FEATURED-healed tip): this lane's corr stage_span provenance block unioned; the band held at 4028 (the lane's own fused-union measure was the same demand 140 = 123 PT_LOAD 99+13+11) */
+            limit: 4030, // Re-aim (w25-file-mmap): FEATURED union ELF re-measured on this tree (agent.ld-linked, --features w22-virtio-console): 125 PT_LOAD pages (101+13+11) + 16 stack + DDENV = demand 142, band 3888..4030 inside fence headroom 4030..4096 /* Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fault, FEATURED re-measure): the earlier featureless re-measure (demand 137) was the wrong member -- the recorded carrier invocation passes --features w22-virtio-console and the hvc0 door is cfg-gated (F-W25FP-REV-1 critical); FEATURED union ELF re-measured on this tree (agent.ld-linked): 123 PT_LOAD pages (99+13+11) + 16 stack + DDENV = demand 140, band 3888..4028 inside fence headroom 4028..4096 /* Re-aim (union corr-w25-udp-datagram onto the FEATURED-healed tip): this lane's corr stage_span provenance block unioned; the band held at 4028 (the lane's own fused-union measure was the same demand 140 = 123 PT_LOAD 99+13+11) */ */
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,
