@@ -12108,6 +12108,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_acpi_poweroff", /* Re-aim (rev-w25-acpi-poweroff): review pin mod admitted sorted */
         "r_rev_w25_blk_write_path", /* Re-aim (rev-w25-blk-write-path): review pin mod admitted sorted */
         "r_rev_w25_exit_freeze", /* Re-aim (rev-w25-exit-freeze): review pin mod admitted sorted */
+        "r_rev_w25_fd_notify", /* Re-aim (rev-w25-fd-notify): review pin mod admitted sorted */
         "r_rev_w25_fileio_persist", /* Re-aim (rev-w25-fileio-persist): review pin mod admitted sorted */
         "r_rev_w25_fork_exec", /* Re-aim (rev-w25-fork-exec): review pin mod admitted sorted */
         "r_rev_w25_guest_shell", /* Re-aim (rev-w25-guest-shell): review pin mod admitted sorted */
@@ -13296,6 +13297,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-exit-freeze |", /* Re-aim (w25-exit-freeze): this lane's ledger row admitted sorted */
         "| w25-exit-freeze-rev |", /* Re-aim (rev-w25-exit-freeze): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fd-notify |", /* Re-aim (w25-fd-notify): this lane's ledger row admitted sorted */
+        "| w25-fd-notify-rev |", /* Re-aim (rev-w25-fd-notify): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fileio-persist |", /* Re-aim (w25-fileio-persist): this lane's ledger row admitted sorted */
         "| w25-fileio-persist-rev |", /* Re-aim (rev-w25-fileio-persist): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fork-exec |", /* Re-aim (w25-fork-exec): this lane's ledger row admitted sorted */
@@ -22586,3 +22588,26 @@ pub mod r_rev_w25_unix_socket;
 // successor_admits hatch. /* Re-aim (corr-w25-unix-socket):
 // this lane's END decl */
 pub mod r_corr_w25_unix_socket;
+
+// Lane `rev-w25-fd-notify`: the hostile independent review of
+// `w25-fd-notify` (impl merged into `wave1/integration` at
+// `3cd7bd761`, parents `f1f5cf8ad`/`7f3ddec1e`; integrator heals
+// folded into the merge: stage_span 4029->4030 (125 PT_LOAD,
+// demand 142), loader arm 5_231->5_238, three sibling-pin literal
+// re-aims). Verdict REVISE -- 0 critical / 0 major / 1 minor /
+// 3 notes: all sixteen stage marks verbatim + in order + once
+// each on the committed carrier, timerfd/eventfd/signalfd
+// mechanisms re-derived as the real syscalls, census recount
+// exact, zero production bytes in the review diff. Defects: the
+// doc/row/pin-docstring omit the 500ms timerfd re-arm that
+// `pol`'s ela=2287 actually measured (m); the sidecar `sbk`
+// gloss mislabels the SIG_BLOCK stage (n); the uart.h nr
+// comment calls timerfd_settime 284 (define is the correct
+// 286) (n); the impl pin's stage_span literals mix heals
+// (124/141 beside the 4030 heal's own 125/142) (n). Review doc
+// docs/reviews/REVIEW-W25-FD-NOTIFY.md; sidecar kernel/logs/
+// solo-integration/rev-w25-fd-notify.cmd.txt; evidence
+// kernel/logs/rev-w25-fd-notify/. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+// /* Re-aim (rev-w25-fd-notify): this lane's END decl */
+pub mod r_rev_w25_fd_notify;

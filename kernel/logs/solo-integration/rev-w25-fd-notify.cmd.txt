@@ -1,0 +1,155 @@
+TIMESTAMP: 2026-10-04 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-rev-fd-notify
+           (lane head branched off the impl merge tip 3cd7bd761
+           -- merge parents f1f5cf8ad main-side + 7f3ddec1e
+           lane-side; integrator heals folded into the merge:
+           stage_span limit 4029->4030 (125 PT_LOAD, demand 142),
+           loader arm 5_231->5_238, defect_m_am32_1 +
+           r_w25_unix_socket + r_w25_fd_notify pin-literal
+           re-aims; impl lane commits 88c2a120f + 7f3ddec1e)
+BASE:      3cd7bd761 (impl merge tip, heals included)
+BRANCH:    rev/w25-fd-notify (lane rev-w25-fd-notify)
+COMMITS:   x2 (commit 1 review deliverables; commit 2 the
+           paired-suite numbers patched into the diff file +
+           this sidecar)
+PR:        base wave1/integration
+VERDICT:   REVISE -- 0 critical / 0 major / 1 minor / 3 notes.
+           Every substantive claim re-derives byte-exact against
+           the committed carrier and the merged sources; all
+           sixteen stage marks print verbatim once each in
+           order, zero dlv emits, zero fail marks; the census
+           recounts the raw marks exactly; the production delta
+           is exactly the declared five files.
+
+           Re-derived claims (all VERIFIED):
+           (a) carrier identity: 95,599 lines, .cmd.txt sha256
+               34eabcab...a54725, terminal_marker=observed,
+               marker_misses=0, exit_status=0; teardown census
+               `w25fd done:` :95591 + SYS_PROCESS_EXIT :95599.
+           (b) mark chain verbatim + wire order:
+               init pid=1 ppid=0 :32971 -> tcr fd=3 :33853 ->
+               tst :34624 -> pol rc=1 ev=1 ela=2287 :36100 ->
+               twt n=8 exp=1 :37092 -> tpr exp=3 :38017 ->
+               efd fd=4 :38899 -> acc v=12 dr=-11 :39935 ->
+               sem fd=5 :40816 -> sct r1=r2=r3=1 dr=-11 :42072 ->
+               sbk :42844 -> ins :43615 -> sfd fd=6 :44497 ->
+               kil :45268 -> srd n=128 sig=10 pid=1 code=0
+               :46612 -> sdr rc=-11 :47538 -> all :50423.
+           (c) timerfd semantics: 30ms arm, the disclosed 500ms
+               re-arm adjacent to poll bracketed by
+               clock_gettime (the wait ela=2287 measured),
+               20ms periodic + 55ms nanosleep -> exp=3.
+           (d) eventfd both modes: 5+7 -> 12 -> -EAGAIN;
+               EFD_SEMAPHORE write 3 -> r1=r2=r3=1 -> -EAGAIN.
+           (e) signalfd is the real path: SIG_BLOCK -> the
+               never-run SA_SIGINFO|SA_RESTORER handler (movq
+               $15 restorer; pid-1 SIGNAL_UNKILLABLE requires
+               install for queueability) -> signalfd4(-1, mask,
+               8, NONBLOCK) kernel arg order -> kill(self,USR1)
+               -> 128-byte siginfo decode ssi_signo=10/
+               ssi_code=0(SI_USER)/ssi_pid=1 -> drained -EAGAIN;
+               dlv=0 -- the fd carried the signal.
+           (f) census machinery: 16 counters + THR arm + the
+               pending-tail mirror; each stage counted once.
+           (g) impl scope: first-parent prod delta = loader.rs
+               + w25-fd-init.c + w25-fd-uart.h + pack script +
+               linux_leg.rs; zero kernel/src/shared/libveridian;
+               this lane authored zero production bytes.
+
+           Findings (4):
+             F-W25FD-REV-1 (m): doc (:39-48) + TRACK-U impl row
+               + impl pin docstring narrate `30ms one-shot ->
+               poll(5000)` -- the carrier's pol measured the
+               SECOND settime, the 500ms re-arm at init.c
+               :226-230 (the 30ms arm expired in the emit gap;
+               persona comment :216-225 + impl sidecar :59-62
+               disclose it, the record surfaces omit it).
+             F-W25FD-REV-2 (n): impl sidecar :77 glosses `sbk`
+               as "the semaphore fd's storeback check" -- the
+               mark is the rt_sigprocmask SIG_BLOCK stage's
+               (init.c :372-374).
+             F-W25FD-REV-3 (n): w25-fd-uart.h :16 comment lists
+               sys_timerfd_settime `nr 284` -- x86_64 is 286
+               (284 = eventfd); the define is correct.
+             F-W25FD-REV-4 (n): impl pin stage_span asserts live
+               `limit: 4030` beside predecessor heal literals
+               124 PT_LOAD/demand 141 (the 4030 heal's own are
+               125/142).
+
+           Checked-and-waived (hunted, not charged):
+             - twt n=8 exp=1: the earlier arm expired once; the
+               re-arm resets the tick context -- honest reads.
+             - ela=2287 inside poll(5000) -- ~4.6x dilation on
+               the 500ms arm; honest timing.
+             - srd code=0 = SI_USER for kill() -- correct.
+             - the never-run handler install -- required for
+               pid-1 SIGNAL_UNKILLABLE queueability; dlv=0.
+             - `w25fd dlv` census arm counting zero -- a
+               legitimate zero-valued census field.
+             - the impl row's `5_218 -> 5_231` + `4028 -> 4029`
+               record the lane's on-branch re-aims; the merge
+               heals (5_238/4030) are integrator edits inside
+               the merge commit -- the row is accurate as a
+               record of the lane commit.
+             - timerfd_gettime 287 defined-no-wrapper-unused --
+               disclosed as a define only; doc mentions it in
+               the nr table only.
+
+GATES:
+  * Own-module pins (cd /tmp, RUST_MIN_STACK=16777216,
+    R01A_HOST_REPO_ROOT=<wt>, --lib r_rev_w25_fd_notify::):
+      test result: FAILED. 10 passed; 4 failed; 0 ignored;
+      0 measured; 10712 filtered out; finished in 0.80s
+      -- the 4 fails are exactly the four defect_* pins
+      (expected-red by design, each red on its FIXED-state
+      assertion); all 10 green re-derivation pins pass.
+  * Paired suite (same invocation, full --lib):
+      BASE (detached worktree @3cd7bd761):
+        test result: FAILED. 10016 passed; 677 failed; 19 ignored; 0 measured; 0 filtered out; finished in 68.72s
+      HEAD (lane tip, all deliverables committed):
+        test result: FAILED. 10025 passed; 682 failed; 19 ignored; 0 measured; 0 filtered out; finished in 69.47s
+      comm -23 (healed): none
+      comm -13 (new reds): 5, ALL classified --
+        CLASS A (expected-red by design, assert FIXED state):
+          defect_m_w25fd_rev1_poll_rearm_undisclosed
+          defect_n_w25fd_rev2_sbk_gloss
+          defect_n_w25fd_rev3_uart_settime_nr
+          defect_n_w25fd_rev4_stage_span_pin_literals
+        CLASS B (sibling supersession drift, classified not
+          chased):
+          corr_w25_fileio_persist::corr_scope_record_surfaces_only
+          -- that corr lane's scope pin asserts its lane's
+          kernel/tests delta is closed under its own files and
+          trips on this lane's new pin file; same drift class
+          as stage_span literal pins. Its scope list needs its
+          own re-aim on a later lane.
+      (all 10 green re-derivation pins pass at HEAD incl.
+      rev_lane_bookkeeping; no base failure went green.)
+  * `bash tools/check-abi-freeze.sh` -- PASS at base AND head
+    (frozen surface identical to committed manifest at both
+    legs; zero new surface drift authored).
+  * `cargo test --lib` compiled clean (the suite above); pin
+    crate warnings are pre-existing fleet-wide.
+  * US-ASCII on authored files -- clean.
+  * rustfmt on r_rev_w25_fd_notify.rs -- applied.
+
+EXPECTED-RED classes, classified not chased:
+
+    - defect_{m,n}_w25fd_rev{1..4} -- assert FIXED states;
+      corr lane owns the heal.
+    - abi-freeze: PASS at base and head (frozen surface
+      identical; no drift to classify this lane).
+    - corr_w25_fileio_persist::corr_scope_record_surfaces_only
+      -- sibling corr lane's closed-delta scope pin trips on
+      this lane's new pin file (supersession-drift class; its
+      scope list needs its own re-aim).
+    - GitHub CI jobs fail ~2s never-started (billing-block
+      epoch); local gates are the verification.
+
+SCOPE: docs/reviews/REVIEW-W25-FD-NOTIFY.md,
+kernel/tests/r01a-host/src/r_rev_w25_fd_notify.rs,
+kernel/logs/rev-w25-fd-notify/ (evidence-slices.log +
+source-audit.log + suite-failed-diff.txt), this sidecar, TRACK-U
+END row `| w25-fd-notify-rev |`, lib.rs x3 admits,
+.gitignore +2 negations. ZERO kernel/src/shared/init/vmm_smoke/
+tools bytes authored + ZERO impl-pin/doc edits.
