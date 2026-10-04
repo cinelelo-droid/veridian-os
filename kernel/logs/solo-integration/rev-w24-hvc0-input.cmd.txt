@@ -119,14 +119,27 @@ GATES
   * Host suite (both runs from /tmp, RUST_MIN_STACK=16777216):
       base 21bae1ee8 detached worktree /tmp/rev-w24hci-base:
         9441 passed / 590 failed / 19 ignored
-      HEAD rev/w24-hvc0-input worktree (pre-commit state):
-        9452 passed / 593 failed / 19 ignored
+      HEAD rev/w24-hvc0-input fused with origin/wave1/integration
+      d0041fc3b (audit-merge-28 + its heal landed mid-lane;
+      union END-append resolution):
+        9459 passed / 596 failed / 19 ignored
       comm -23 (healed): none
-      comm -13 (new reds): 3, ALL classified --
+      comm -13 (new reds): 6, ALL classified --
         CLASS A (expected-red by design, assert FIXED state):
           defect_n_w24hci_rev1_rxq_direction_label
           defect_n_w24hci_rev2_echo_timing_label
           defect_n_w24hci_rev3_census_label
+        SIBLING DRIFT via the fused tip (integrator-owned):
+          r_audit_merge_27::tests::heals_and_dedup_honest (its
+          5_032 loader-arm heal marker superseded by audit-28's
+          5_046 heal in lib.rs's expected_count table)
+          r_audit_merge_28::tests::defect_states_verbatim (its
+          own post-heal arm 5046 vs live 5052 -- the w24
+          hvc0-input impl merge added loader lines the audit
+          window predates)
+          r_audit_merge_28::tests::merge_unions_verified (decl
+          census literal staled by later END-decl appends,
+          incl. this lane's +1)
       Filtered rerun r_rev_w24_hvc0_input: 11 ok + 3 defect
       red (rev_lane_bookkeeping green -- all deliverables
       committed).
@@ -144,9 +157,10 @@ EXPECTED-RED (classified, not chased)
   * CLASS A -- defect_* x3 above: red until a corr lane edits
     the lane doc's three wording lapses. The rev lane never
     touches them.
-  * Sibling drift -- the 590 base reds (identical at HEAD):
-    integrator-owned census/TRACK-U literal drift across
-    earlier lanes plus upstream defect pins awaiting their
-    own corr lanes (e.g. prior rev lanes' scope pins now
-    walking past this impl merge); this lane repairs none and
-    adds none outside its own three.
+  * Sibling drift -- the 590 base reds (identical at HEAD)
+    plus the three audit-merge pins listed above (fused-tip
+    drift arriving mid-lane): integrator-owned census/TRACK-U
+    literal drift across earlier lanes plus upstream defect
+    pins awaiting their own corr lanes (e.g. prior rev lanes'
+    scope pins now walking past this impl merge); this lane
+    repairs none and adds none outside its own three.
