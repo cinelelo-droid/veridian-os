@@ -1268,7 +1268,7 @@ impl Lapic {
         let can_fire = !masked && vector != 0;
         match (lvtt >> 17) & 0b11 {
             0b10 => {
-                // TSC-deadline — one-shot comparator on the
+                // TSC-deadline -- one-shot comparator on the
                 // guest's REAL TSC: the armed deadline fires when
                 // host time reaches it, not on the next exit.
                 if can_fire && !self.pending && self.tsc_deadline != 0

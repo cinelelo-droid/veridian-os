@@ -390,3 +390,42 @@ bounds + disarmed escape verbatim, downstream probes +
 teardown, impl scope + zero rev production bytes) + the four
 defect_* pins above + `rev_lane_bookkeeping` (CLASS B: red
 pre-commit, green once this commit lands).
+
+## Corrective addendum (corr-w24-guest-tick)
+
+All four findings are addressed on `corr/w24-guest-tick`
+(branched off the `wave1/integration` tip carrying this
+review's merge, `6e2183013`). Finding text above is
+unchanged; each row names where the correction landed. All
+four closures are narration/byte-class: three are corrected
+claims in the impl lane doc (`docs/tracku/W24_GUEST_TICK.md`)
+and F-W24GT-REV-4 replaces the two authored em-dash bytes
+with `--` (`kernel/tests/r01a-host/src/r_w10_guest_tick.rs`
+comment span and `vmm_smoke/src/boot/consumer.rs` comment
+span -- the review put the consumer.rs span in scope).
+Zero `kernel/src`/`shared`/`init`/`tools` bytes. No
+corrective carrier re-run is owed: every finding is a
+committed-evidence narration slip or an authored-byte slip
+-- the committed carrier stays the runtime evidence under
+the frozen pins, and each fix's obligation is re-derived
+host-side by `r_corr_w24_guest_tick.rs` (the print-budget
+distribution is recomputed on both committed carriers, the
+two-door arm census is re-derived, the armed-park census
+trio is re-read, and the corrected spans are asserted
+byte-exact).
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W24GT-REV-1 | CLOSED | The lane doc's real-fire bullet now names the measured shape: the 59-print `w23 inj src=due` set is the `w23_inj_trace` shared 64-line budget spent on the run's earliest deliveries (59 due + 4 refl + 1 interleave-truncated line of 64 total; the other ~25k due commits never print), the printed-inj-to-arm distance is min=6 / median=6 / p90=184 / max=7398 log lines (~1-2 exits) identically on the pre-fix w24-virtio-rng carrier -- a budget artifact, not a delivery-distance measure -- and the real anchor-vs-faithful contrast is real-time ordering (tickprobe) plus the suite's semantic pin. The "hundreds-to-thousands of VM exits ... versus ~1 exit under the removed anchor" framing is dropped. Re-derived in `corr_rev1_print_budget_artifact_named` (the distribution recomputed on both committed carriers, the leg's `*logged < 64` cap re-read, the corrected doc text asserted). |
+| F-W24GT-REV-2 | CLOSED | The lane doc's arm-site claim now names the second door: 25310 arms at `rip=0xffffffff813d17a0` plus five at `rip=0xffffffff812d391d` -- the run's first five arms (the earliest clockevent programs, :26711/:26726/:26740/:34147/:34162) before the dominant door takes over at :34182. "All" is gone. Re-derived in `corr_rev2_second_door_named` (both rip censuses re-counted off the committed carrier, the five alt-door arms asserted to precede the first main-door arm, the corrected doc text asserted). |
+| F-W24GT-REV-3 | CLOSED | The lane doc's `apolls=0` gloss now names the unexercised armed-park path: with `wake=0` and `wake_deliveries=0` the park loop never observed an armed deadline this run -- the guest's armed waits resolved through the serviced-exit `due` door, so the ~1 s grace bound is wired but went unexercised. The "delivered before their ~1 s grace" claim is dropped. Re-derived in `corr_rev3_armed_park_unexercised_named` (`apolls=0`/`wake=0`/`wake_deliveries=0` re-read off the censuses, `w24_apolls += 1` re-read inside the `deadline_armed()` park branch, the corrected doc text asserted). |
+| F-W24GT-REV-4 | CLOSED | Both authored em-dash bytes are now `--`: "root-cause -- see docs/tracku/W24_GUEST_TICK." in `r_w10_guest_tick.rs` and "TSC-deadline -- one-shot comparator on the" in `vmm_smoke/src/boot/consumer.rs`. Re-derived in `corr_rev4_authored_bytes_ascii` (the corrected spans asserted present, the em-dash forms asserted absent, and the merge-base..HEAD diffs of both files asserted single-line). |
+
+Defect pins:
+`defect_m_w24gt_rev1_delivery_distance_mischaracterized`,
+`defect_n_w24gt_rev2_single_rip_overstatement`,
+`defect_n_w24gt_rev3_apolls_overread`, and
+`defect_n_w24gt_rev4_authored_emdash` assert the corrected
+states and flip green on this branch with zero edits to
+this file's findings and zero edits to
+`kernel/tests/r01a-host/src/r_rev_w24_guest_tick.rs`.
