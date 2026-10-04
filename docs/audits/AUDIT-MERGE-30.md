@@ -256,14 +256,49 @@ green at tip.
 Paired base-vs-tip sorted FAILED-name comm (method: `comm -23` =
 base-red that healed; `comm -13` = base-green turned red). Base suite
 @`30d337e66`: 9,511 passed / 594 failed. Tip suite on this lane's
-committed tree: see `kernel/logs/solo-integration/audit-merge-30.cmd.txt`
-PAIRED ATTRIBUTION for the verbatim name-level diff; the headline is:
-`r_audit_merge12_w1::tests::defect_am12_1_dup_loader_arm` flips green
-(the w25-bwp arm re-aim put `=> 5_061` back at live); this lane's own
-`defect_am30_2` is new red by design; the `r_w24_multi_conn` /
-`r_rev_w24_http_fetch` frozen-window pins stay red from the previous
-window unchanged. Every other window red is a defect_* pin asserting
-a FIXED state that a corr lane already discharged -- green at tip.
+committed tree: 9,618 passed / 608 failed (suite grew; totals are
+meaningless alone).
+
+**comm -23 (base-red -> tip-green), 2:**
+- `r_audit_merge12_w1::tests::defect_am12_1_dup_loader_arm` -- arm ==
+  live again (`=> 5_061` re-aim discharged it in-window).
+- `r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes` --
+  the head-relative self-purity pin settled once HEAD sits at a
+  committed tip.
+
+**comm -13 (base-green -> tip-red), 16 -- all classified, zero real
+loss:**
+- `r_audit_merge30::tests::defect_am30_2_abi_freeze_stray_base_marker`
+  -- this lane's own defect pin, red by design.
+- stage_span `4018 -> 4020` + arm `5_052 -> 5_061` sanctioned
+  supersessions by w25-blk-write-path's honest re-aims (frozen
+  literals hold audited-tip truth): `r_audit_merge_28::
+  sanctioned_supersessions_honest`, `r_rev_w24_hvc0_input::
+  stage_span_ledger_honest`, `r_rev_w24_init_progress::
+  stage_span_ledger_honest`, `r_rev_w24_init_progress::
+  defect_n_w24ip_rev3_demand_provenance_committed`,
+  `r_corr_w24_init_progress::corr_rev3_demand_provenance_committed`,
+  `r_w24_hvc0_input::stage_span_reaim_holds`,
+  `r_audit_merge29::sanctioned_supersessions_honest`,
+  `r_audit_merge29::heals_and_dedup_honest`.
+- corr-w24-multi-conn's sanctioned `stale_tw` corrective fix
+  (`a8f3395d7`, closing `defect_n_w24mc_rev2_stale_syn_timewait`)
+  rewrote the single-line endpoint match in linux_leg.rs -- frozen
+  verbatim needles superseded: `r_corr_w23_tcp_handshake::
+  corr_rev3_endpoint_blind_arms_named`, `r_w23_tcp_handshake::
+  wire_stages_synack`, `r_w24_http_complete::w23_peer_is_unchanged`,
+  `r_w24_http_fetch::w23_peer_is_unchanged`.
+- head-relative scope pins red on the spine by design (later lanes'
+  production bytes leak into their merge-base..HEAD diff):
+  `r_corr_w24_multi_conn::corr_scope_is_test_domain`,
+  `r_rev_w24_post_exec_io::impl_scope_and_zero_rev_production_bytes`.
+- `r_audit_merge29::merge_unions_verified` -- frozen census literals
+  (778 rows / 996 decls) superseded by post-window landings.
+
+All 13 window defect_* pins are absent from both comm arms: verbatim,
+green at tip. `defect_am29_2` entered the suite in-window already
+green -- the spine heal `3553b3468` restored the tail pair before the
+pin landed at `ea9a062a7`.
 
 ## Marker sweep
 
