@@ -1,0 +1,144 @@
+=== rev-w24-ap-bringup-bound source audit
+=== HEAD 855ecb1b00e01baa340d559d0e0b3bd48fb2f384
+
+### impl merge scope (855ecb1b0 = parent1 6e2183013 + parent2 12c7b92af; base b738f8dc5)
+ .gitignore                                         |     1 +
+ TRACK-U-NATIVE-USERLAND.md                         |     1 +
+ docs/tracku/W24_AP_BRINGUP_BOUND.md                |   220 +
+ .../solo-integration/w24-ap-bringup-bound.cmd.txt  |   139 +
+ kernel/logs/w24-ap-bringup-bound/abi-freeze.log    |     5 +
+ .../w24-ap-bringup-bound/carrier-base-diag.log     | 30534 ++++++++++++++++++
+ .../carrier-release.host-smp1-m768.cmd.txt         |    18 +
+ .../carrier-release.host-smp1-m768.log             | 30535 +++++++++++++++++++
+ kernel/logs/w24-ap-bringup-bound/feature-check.log |     3 +
+ kernel/logs/w24-ap-bringup-bound/rustfmt-own.log   |    19 +
+ kernel/logs/w24-ap-bringup-bound/vmm-check.log     |     3 +
+ kernel/tests/r01a-host/src/lib.rs                  |     8 +
+ .../tests/r01a-host/src/r_w24_ap_bringup_bound.rs  |   234 +
+ vmm_smoke/src/linux_leg.rs                         |    14 +-
+ vmm_smoke/src/linux_leg/smp_entry.rs               |    61 +
+ 15 files changed, 61792 insertions(+), 3 deletions(-)
+-- production-byte check:
+(empty = clean)
+
+### the fix sites (vmm_smoke/src/linux_leg.rs)
+7673:    let perms_rw = GMAP_PERM_READ | GMAP_PERM_WRITE;
+7674:    let perms_rwx = perms_rw | GMAP_PERM_EXEC;
+7940:    if gmem_map(gmem_cptr, slot, ZPAGE_GPA as u64, perms_rwx).is_err() {
+7954:    }) || gmem_map(gmem_cptr, slot, CMDLINE_GPA as u64, perms_rwx).is_err()
+7981:    }) || gmem_map(gmem_cptr, slot, GDT_GPA as u64, perms_rwx).is_err()
+8005:    }) || gmem_map(gmem_cptr, slot, ACPI_GPA as u64, perms_rwx).is_err()
+8019:            && gmem_map(gmem_cptr, slot, con::LAPIC_STUB_GPA, perms_rw).is_err())
+    // W24 (ap-bringup-bound): the authored sub-1MiB pages model
+    // conventional RAM -- silicon serves them executable, the way
+    // the zero runs and the cmdline page are already committed.
+    // The RW authoring strictness had no analog on hardware: a cold
+    // AP marching low RAM faulted on the missing EXEC at the ZPAGE
+    // (post-SIPI exec EPT violation at 0x7000), and the same
+    // artificial deny waited at GDT/ACPI. The initrd window keeps
+    // perms_rw -- a high-GPA data payload outside this class.
+    if gmem_map(gmem_cptr, slot, ZPAGE_GPA as u64, perms_rwx).is_err() {
+
+### diag arm call site + counters (vmm_smoke/src/linux_leg/smp_entry.rs)
+84:                    self.bound = "wait-SIPI";
+94:                    self.bound = "entry-budget";
+103:    fn stop(&mut self, bound: &'static str) {
+105:        self.bound = bound;
+124:        if self.entries >= 4096 {
+130:        self.entries += 1;
+140:            self.exits += 1;
+153:        if self.entries <= 32 || self.entries % 128 == 0 {
+155:            print_u64(self.entries);
+249:                    w24_ept_diag(gmap, p0, p1, rip);
+250:                    self.stop("unhandled-AP-EPT");
+265:    pub fn finish(&self, bsp_exits: u64) {
+283:        print_u64(self.entries);
+285:        print_u64(self.exits);
+383:fn w24_ept_diag(gmap: &GpaMap, gpa: u64, p1: u64, rip: u64) {
+
+### F-1: acc decode vs door encoding
+fn w24_ept_diag(gmap: &GpaMap, gpa: u64, p1: u64, rip: u64) {
+    let acc = match p1 >> 60 {
+        1 => "read",
+        2 => "exec",
+        3 => "cond",
+        _ => "?",
+    };
+    print("[vmm_smoke] w24 diag gpa=");
+    print_hex(gpa);
+    print(" acc=");
+    print(acc);
+    print(" rip=");
+    print_hex(rip);
+    print("\n");
+510:    Read = 0,
+511:    Write = 1,
+512:    Exec = 2,
+513:    ReadWrite = 3,
+541:                let p1 = gva.unwrap_or(0) | ((access as u64) << 60);
+2743:                MemAccess::Exec
+2745:                MemAccess::Write
+2747:                MemAccess::Read
+2979:                MemAccess::Exec
+2981:                MemAccess::Write
+2983:                MemAccess::Read
+
+### F-2: kptr band
+    let mut g = 0x98000u64;
+    while g < 0xa0000 {
+        if let Some(v) = gmap.read_u64(g) {
+            if (0xffff_ff80_0000_0000..0xffff_ffff_0000_0000).contains(&v) {
+                print("[vmm_smoke] w24 diag kptr @");
+                print_hex(g);
+                print(" v=");
+                print_hex(v);
+                print("\n");
+            }
+        }
+        g += 8;
+  kernel text observed: rip=0xffffffff812a058b (tr_start class) -- ABOVE 0xffffffff00000000 upper bound
+  physmap observed: GS_BASE 0xffff88808bc8c000 -- BELOW 0xffffff8000000000 lower bound
+
+### upstream layer: db1292091 ancestor + order
+db1292091 IS ancestor of merge tip
+231:    let first_entry = vmcs_clear || !unsafe { (*vcpu).ever_entered };
+232:    if first_entry {
+249:        vmx::configure_vmcs_guest_state(&mut vmcs.sregs)
+253:        // `configure_vmcs_guest_state` just wrote; a door-authored
+255:        vmx::apply_regs_to_vmcs(regs)
+276:        vmx::apply_regs_to_vmcs(regs)
+848:        if first_entry { "vmlaunch" } else { "vmresume" },
+955:    let status = if first_entry {
+1125:    vmx::sync_regs_from_vmcs(regs, &frame)
+1233:    vmx::sync_sregs_from_vmcs(&mut vmcs.sregs)
+
+### F-3: TRACK-U '5 tests' vs pin file count
+6
+1140:| w24-ap-bringup-bound | `feat/w24-ap-bringup-bound` | `w24-ap-bringup-bound: x1` | `docs/tracku/W24_AP_BRINGUP_BOUND.md` -- the AP bringup continuation: ext-smp-ipi's `unhandled-AP-EPT` bound at GPA 0x7000 (exec fetch into the authored ZPAGE's invented `perms_rw` NX) closed two layers deep. UPSTREAM: ext-vmcs-state (db1292091) already landed the evolved-VMCS-state restore -- the old run's st
+1141:| w24-ap-bringup-bound-rev | `rev/w24-ap-bringup-bound` | `rev-w24-ap-bringup-bound: x1` | `docs/reviews/REVIEW-W24-AP-BRINGUP-BOUND.md` (+ evidence `kernel/logs/rev-w24-ap-bringup-bound/` -- needle slices + source audit + suite-diff) -- the hostile independent review of `feat/w24-ap-bringup-bound` (impl `12c7b92af`, merged at `855ecb1b0`; doc `docs/tracku/W24_AP_BRINGUP_BOUND.md`; canonical 
+
+### F-4: companion recipe section (toggle mechanism search)
+COMPANION RUN (perms_rw restored on authored pages; diag armed)
+  Same command, run-root /tmp/w24-run2, log carrier-base-diag.log --
+  a same-tree A/B against the old permission shape. Identical frontier:
+  kernel-VA exits at n=11, cpuhp park rip, bound=entry-budget,
+  ap-exits=36, long=1, zero `w24 diag` output. The old bound's surface
+  is intermittent in the bounder's own terms: the stale-resume upstream
+  is gone, so the march never re-forms; the perms change removes the
+  fault's model surface for any future march, whatever its trigger.
+  sha256 6f3a49b819b8f9ab69f85eb5a5c19107b63fe7d38cd6933ff4eaf99b15609815
+3
+
+### lib.rs admits + gitignore + END decl
+kernel/tests/r01a-host/src/lib.rs:12064:        "r_rev_w24_ap_bringup_bound", /* Re-aim (rev-w24-ap-bringup-bound): review pin mod admitted sorted */
+kernel/tests/r01a-host/src/lib.rs:12279:        "r_w24_ap_bringup_bound", /* Re-aim (w24-ap-bringup-bound): this lane's pin mod admitted sorted */
+kernel/tests/r01a-host/src/lib.rs:13149:        "| w24-ap-bringup-bound |", /* Re-aim (w24-ap-bringup-bound): this lane's ledger row admitted sorted */
+kernel/tests/r01a-host/src/lib.rs:13150:        "| w24-ap-bringup-bound-rev |", /* Re-aim (rev-w24-ap-bringup-bound): review ledger row admitted sorted (pair-adjacent to the impl row) */
+kernel/tests/r01a-host/src/lib.rs:20464:// Re-aim (w24-ap-bringup-bound): this lane's END decl --
+kernel/tests/r01a-host/src/lib.rs:20465:// pins kernel/tests/r01a-host/src/r_w24_ap_bringup_bound.rs;
+kernel/tests/r01a-host/src/lib.rs:20467:// kernel/logs/solo-integration/w24-ap-bringup-bound.cmd.txt.
+kernel/tests/r01a-host/src/lib.rs:20468:pub mod r_w24_ap_bringup_bound;
+kernel/tests/r01a-host/src/lib.rs:20470:// LANE rev-w24-ap-bringup-bound -- the hostile independent review
+kernel/tests/r01a-host/src/lib.rs:20471:// of w24-ap-bringup-bound (impl merged at 855ecb1b0). Verdict:
+kernel/tests/r01a-host/src/lib.rs:20487:// kernel/logs/rev-w24-ap-bringup-bound/; sidecar
+kernel/tests/r01a-host/src/lib.rs:20488:// kernel/logs/solo-integration/rev-w24-ap-bringup-bound.cmd.txt.

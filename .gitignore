@@ -566,3 +566,6 @@ kernel/logs/w13-virtio-rng/**/target/
 # needle slices, source audit, and paired suite-diff).
 !kernel/logs/rev-w21-cf9-reset/**/*.log
 !kernel/logs/w24-ap-bringup-bound/**/*.log
+# rev-w24-ap-bringup-bound lane evidence dir (the hostile review's
+# needle slices, source audit, and paired suite-diff).
+!kernel/logs/rev-w24-ap-bringup-bound/**/*.log

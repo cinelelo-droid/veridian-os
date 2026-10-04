@@ -12061,6 +12061,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w23_post_userspace", /* Re-aim (rev-w23-post-userspace): review pin mod admitted sorted */
         "r_rev_w23_second_pass", /* Re-aim (rev-w23-second-pass): review pin mod admitted sorted */
         "r_rev_w23_tcp_handshake", /* Re-aim (rev-w23-tcp-handshake): review pin mod admitted sorted */
+        "r_rev_w24_ap_bringup_bound", /* Re-aim (rev-w24-ap-bringup-bound): review pin mod admitted sorted */
         "r_rev_w24_guest_tick", /* Re-aim (rev-w24-guest-tick): review pin mod admitted sorted */
         "r_rev_w24_http_fetch", /* Re-aim (rev-w24-http-fetch): review pin mod admitted sorted */
         "r_rev_w24_virtio_rng", /* Re-aim (rev-w24-virtio-rng): review pin mod admitted sorted */
@@ -13146,6 +13147,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w23-tcp-handshake |", /* Re-aim (w23-tcp-handshake): this lane's ledger row admitted sorted */
         "| w23-tcp-handshake-rev |", /* Re-aim (rev-w23-tcp-handshake): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-ap-bringup-bound |", /* Re-aim (w24-ap-bringup-bound): this lane's ledger row admitted sorted */
+        "| w24-ap-bringup-bound-rev |", /* Re-aim (rev-w24-ap-bringup-bound): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-http-fetch |", /* Re-aim (w24-http-fetch): this lane's ledger row admitted sorted */
         "| w24-http-fetch-rev |", /* Re-aim (rev-w24-http-fetch): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-guest-tick |", /* Re-aim (w24-guest-tick): this lane's ledger row admitted sorted */
@@ -20464,3 +20466,27 @@ pub mod r_rev_w24_guest_tick;
 // lane doc docs/tracku/W24_AP_BRINGUP_BOUND.md; sidecar
 // kernel/logs/solo-integration/w24-ap-bringup-bound.cmd.txt.
 pub mod r_w24_ap_bringup_bound;
+
+// LANE rev-w24-ap-bringup-bound -- the hostile independent review
+// of w24-ap-bringup-bound (impl merged at 855ecb1b0). Verdict:
+// REVISE -- 0c/0M/2m/2n. Every load-bearing claim re-derives SOUND:
+// the authored-page perms_rwx fix is faithful at source (initrd /
+// LAPIC residuals honestly scoped), the AP exit ledger is
+// byte-exact through all 32 printed exits, the two-layer
+// attribution is independently corroborated by ext-vmcs-state's
+// own committed carrier under the OLD perms_rw, and the cpuhp
+// park bound is honestly named (entry-budget = never-stopped
+// placeholder). The findings live in the lane's own new
+// diagnostic arm: `w24_ept_diag`'s access-class decode mislabels
+// Write as "read", leaves Read unnamed and invents "cond"
+// (m), and its kptr scan band is a VA hole that excludes the
+// kernel-text pointer it exists to find (m); the TRACK-U row
+// miscounts the pin file at 5 vs 6 (n), and the companion
+// recipe omits the uncommitted perms_rw toggle (n). Review doc
+// docs/reviews/REVIEW-W24-AP-BRINGUP-BOUND.md; evidence
+// kernel/logs/rev-w24-ap-bringup-bound/; sidecar
+// kernel/logs/solo-integration/rev-w24-ap-bringup-bound.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w24-ap-bringup-bound):
+// this lane's END decl */
+pub mod r_rev_w24_ap_bringup_bound;
