@@ -832,3 +832,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # canonical e2e proof -- the six fork/exec/wait stages verbatim).
 !kernel/logs/w25-fork-exec/**/*.log
 !kernel/logs/w25-fork-exec/**/*.txt
+
+# rev-w25-fork-exec lane evidence dir (the review's own logs are
+# committed as hostile-review deliverables)
+!kernel/logs/rev-w25-fork-exec/**/*.log
+!kernel/logs/rev-w25-fork-exec/**/*.txt
