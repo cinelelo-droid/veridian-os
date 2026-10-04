@@ -12075,6 +12075,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w24_guest_tick", /* Re-aim (rev-w24-guest-tick): review pin mod admitted sorted */
         "r_rev_w24_http_complete", /* Re-aim (rev-w24-http-complete): review pin mod admitted sorted */
         "r_rev_w24_http_fetch", /* Re-aim (rev-w24-http-fetch): review pin mod admitted sorted */
+        "r_rev_w24_hvc0_input", /* Re-aim (rev-w24-hvc0-input): review pin mod admitted sorted */
         "r_rev_w24_third_reset_bound", /* Re-aim (rev-w24-third-reset-bound): review pin mod admitted sorted */
         "r_rev_w24_init_progress", /* Re-aim (rev-w24-init-progress): review pin mod admitted sorted */
         "r_rev_w24_virtio_rng", /* Re-aim (rev-w24-virtio-rng): review pin mod admitted sorted */
@@ -13182,6 +13183,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w24-guest-tick |", /* Re-aim (w24-guest-tick): this lane's ledger row admitted sorted */ /* heal (audit-merge-27): row moved to sorted position -- the f0dd1563e stale-base union appended it after | w24-http-fetch-rev | */
         "| w24-guest-tick-rev |", /* Re-aim (rev-w24-guest-tick): review ledger row admitted sorted (pair-adjacent to the impl row) */ /* heal (audit-merge-27): row moved pair-adjacent to the impl row at sorted position */
         "| w24-hvc0-input |", /* Re-aim (w24-hvc0-input): this lane's ledger row admitted sorted */
+        "| w24-hvc0-input-rev |", /* Re-aim (rev-w24-hvc0-input): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-http-complete |", /* Re-aim (w24-http-complete): this lane's ledger row admitted sorted */
         "| w24-http-complete-rev |", /* Re-aim (rev-w24-http-complete): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-http-fetch |", /* Re-aim (w24-http-fetch): this lane's ledger row admitted sorted */
@@ -20889,3 +20891,21 @@ pub mod r_corr_w24_init_progress;
 // successor_admits hatch. /* Re-aim (w24-hvc0-input):
 // this lane's END decl */
 pub mod r_w24_hvc0_input;
+
+// `r_rev_w24_hvc0_input` -- lane rev-w24-hvc0-input: the hostile
+// independent review of feat/w24-hvc0-input (impl tip 063654d8d,
+// merged on wave1/integration at 21bae1ee8; impl base b297aeee9).
+// Verdict SOUND -- 0c/0M/0m/3n. Re-derives the virtio-console INPUT
+// round trip byte-exact from the committed carrier: the staged 34B
+// command on the push_rx door, the guest ldisc echoes, the persona's
+// /dev/hvc0 open + greeting read + /bin/sh exec, and the sink census
+// (txb=366 re-derived from the 8 terminated sink lines + the ~ #
+// tail; rxb=60 = 26+34; cmdst=34; rxpend=0; lines=9; serr=0 nrst=0).
+// Review doc docs/reviews/REVIEW-W24-HVC0-INPUT.md; sidecar
+// kernel/logs/solo-integration/rev-w24-hvc0-input.cmd.txt; evidence
+// kernel/logs/rev-w24-hvc0-input/. Three defect_n_w24hci_rev* pins
+// assert the corrected doc-wording states (expected-red until corr).
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w24-hvc0-input):
+// this lane's END decl */
+pub mod r_rev_w24_hvc0_input;

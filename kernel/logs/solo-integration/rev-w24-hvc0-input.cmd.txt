@@ -1,0 +1,152 @@
+----
+TIMESTAMP: 2026-10-04 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-rev-w24-hvc0-input
+           (lane head branched off origin/wave1-integration tip
+           21bae1ee8 -- the impl merge itself)
+BASE:      21bae1ee8 (wave1/integration tip at branch time)
+BRANCH:    rev/w24-hvc0-input (lane rev-w24-hvc0-input)
+COMMITS:   x1 (review deliverables only)
+PR:        base wave1/integration
+VERDICT:   SOUND -- 0 critical / 0 major / 0 minor / 3 note.
+           Every substantive claim re-derives byte-exact from
+           the committed carrier; the defects are three
+           doc-wording lapses, all pinned expected-red.
+
+           Re-derived claims (all VERIFIED):
+           (1) carrier identity: sha256
+           f21348554935c8e8cdaeb4efd30f66b9c3fa78da271e77699cc
+           f1bcc563ae7eb, 132,540 lines -- matches the committed
+           .cmd.txt (iter1_log_sha256 +
+           iter1_terminal_marker=observed); the
+           timestamp_start==timestamp_end coincidence is a
+           runner stamp artifact (run-w3-linux-guest-r2.sh
+           :450), not a claim.
+           (2) wire exchange verbatim on the [VMM][hvc0] sink,
+           all four elements in order at the tail: echo +
+           answer `w24hvc0-ok` (:87576 :87608), banner `Linux
+           version 7.1.13 (buildroot@buildroot) ... #1 SMP
+           PREEMPT_DYNAMIC Fri Sep  4 15:16:40 UTC 2026`
+           (:87854), surviving `~ # ` prompt tail (:132520).
+           (3) persona honest: initramfs member-swap actually
+           used (persona-only markers `mounts=0` :59910, `hvc0
+           open` :67202, `rx n=26` :80030, `shell exec` :81284
+           in the booted guest's console stream; garbled `begin`
+           :46601 and the ` egin` fragment :52753 are the shared
+           COM1 interleave, not absence); com1_raw door and hvc0
+           door never cross (persona source greps clean of
+           w22-con-rx / w24hvc0-ok / e2e-mark / /proc/version);
+           pack script is verbatim member pass-through swapping
+           only the init body.
+           (4) `can't access tty` bound honestly named: persona
+           opens /dev/hvc0 O_NOCTTY (:106), the shell's own
+           `sh: can't access tty; job control turned off`
+           (:87455) is the honest consequence, and the lane
+           names it rather than claiming a tty.
+           (5) w12_cfg_write pin_slot heal real: at BRANCH_POINT
+           5161d98bf loader.rs's w12_cfg_write already carries
+           `pin_slot: &mut u64` while w22_bar3_pin_slot is
+           absent -- the featured build broke E0061 before this
+           lane existed; sibling lane b3db53025 landed an
+           identical heal, so the pattern is integrator-blessed,
+           not lane-invented.
+           (6) census byte-exact vs the log (:132521): txb=366 =
+           362 across the 8 terminated sink lines + the 4-byte
+           `~ # ` tail (guest '\r' buffered inside text, door
+           '\r\n' on flush); rxb=60 = 26 greeting + 34 staged;
+           cmdst=34 (:132522) = the staged command's own length;
+           lines=9; used=106 = rx consumed 1 + tx 105; rxpend=0;
+           serr=0; nrst=0. The "pre-boot census" the doc names
+           is the :37448 st=1 mid-boot pair (F-3).
+           (7) stage_span chain honest: 4014 (union base ledger)
+           -> 4017 (w24-init-progress re-aim) -> 4018 (this
+           lane's union supersession: zero PT_LOAD pages added,
+           demand stays 130, band 3888..4018 inside fence
+           4018..4096) -- the loader comment ledger carries all
+           three re-aims in order.
+           (8) scope: impl delta = exactly the 12 claimed files,
+           zero kernel/src/shared bytes; vmm_smoke edits are all
+           #[cfg(feature = "w22-virtio-console")] staging/sink
+           plumbing + the w22_bar3_pin_slot call-site heal.
+
+           Findings:
+           F-W24HCI-REV-1 (n): lane doc :21 calls the rxq "(a
+           device-readable queue per spec)" -- backwards: the
+           rxq is device-WRITABLE (the device writes into the
+           buffers the guest posts), which the same sentence's
+           "writable descriptor chains" already says correctly.
+           FIXED: the doc calls the rxq device-writable.
+           F-W24HCI-REV-2 (n): lane doc :105-107 "(the echoes
+           precede userspace...)" is literally false on the
+           committed carrier -- the persona's `begin` marker
+           prints at :46601, before the first ldisc echo at
+           :48035. FIXED: the ordering claim matches the log.
+           F-W24HCI-REV-3 (n): lane doc :133 "The pre-boot
+           census pair" labels the :37448 census pre-boot; it
+           sits inside the w4 guest-halt dump mid-run
+           (exits=4855 at :37441), not pre-boot. FIXED: the
+           label names it mid-boot (or the line it cites).
+
+CARRIER ENV (recorded, not gated)
+  runner tools/run-w3-linux-guest-r2.sh; guest smp1 m768;
+  KERNEL features recorded in the impl .cmd.txt (the
+  `features=` line lists kernel-side flags; the vmm smoke
+  binary carried w22-virtio-console + w24-hvc0-input for the
+  staging + census legs this review re-derives).
+
+SCOPE (review-only lane)
+
+  * docs/reviews/REVIEW-W24-HVC0-INPUT.md -- verdict +
+    per-claim re-derivation + findings + checked-and-waived.
+  * kernel/logs/rev-w24-hvc0-input/ -- evidence-slices.log
+    (26 slices with carrier line numbers), source-audit.log
+    (scope diff, mechanism audit, census re-derivation,
+    findings detail), suite-failed-diff.txt (paired base/head
+    FAILED lists, comm, classification).
+  * kernel/tests/r01a-host/src/r_rev_w24_hvc0_input.rs --
+    14 tests: 10 green re-derivation pins + rev_lane_bookkeeping
+    + 3 defect_* pins asserting FIXED states (expected-red
+    until corr).
+  * lib.rs x3 admits (sorted MODS `"r_rev_w24_hvc0_input"`
+    after `r_rev_w24_http_fetch`; ROWS `| w24-hvc0-input-rev |`
+    pair-adjacent after `| w24-hvc0-input |`; END decl after
+    `r_w24_hvc0_input`), TRACK-U +1 END row, .gitignore +2
+    negations `!kernel/logs/rev-w24-hvc0-input/**/*.{log,txt}`.
+  * ZERO kernel/src/shared/init/vmm_smoke/tools/libveridian
+    bytes; ZERO edits to impl pins/doc/sidecar/row.
+
+GATES
+
+  * Host suite (both runs from /tmp, RUST_MIN_STACK=16777216):
+      base 21bae1ee8 detached worktree /tmp/rev-w24hci-base:
+        9441 passed / 590 failed / 19 ignored
+      HEAD rev/w24-hvc0-input worktree (pre-commit state):
+        9452 passed / 593 failed / 19 ignored
+      comm -23 (healed): none
+      comm -13 (new reds): 3, ALL classified --
+        CLASS A (expected-red by design, assert FIXED state):
+          defect_n_w24hci_rev1_rxq_direction_label
+          defect_n_w24hci_rev2_echo_timing_label
+          defect_n_w24hci_rev3_census_label
+      Filtered rerun r_rev_w24_hvc0_input: 11 ok + 3 defect
+      red (rev_lane_bookkeeping green -- all deliverables
+      committed).
+  * bash tools/check-abi-freeze.sh -> PASS.
+  * cargo check -p vmm_smoke --target x86_64-unknown-none ->
+    PASS both directions (default + --features
+    w22-virtio-console; the w24 lane leg lives inside the
+    featured union).
+  * rustfmt own pin file clean (file-scoped rustfmt); US-ASCII
+    all authored files (TRACK-U's non-ASCII is pre-existing
+    history; the appended row is clean).
+
+EXPECTED-RED (classified, not chased)
+
+  * CLASS A -- defect_* x3 above: red until a corr lane edits
+    the lane doc's three wording lapses. The rev lane never
+    touches them.
+  * Sibling drift -- the 590 base reds (identical at HEAD):
+    integrator-owned census/TRACK-U literal drift across
+    earlier lanes plus upstream defect pins awaiting their
+    own corr lanes (e.g. prior rev lanes' scope pins now
+    walking past this impl merge); this lane repairs none and
+    adds none outside its own three.

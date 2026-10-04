@@ -1,0 +1,144 @@
+SOURCE AUDIT -- rev-w24-hvc0-input (hostile independent review of
+w24-hvc0-input, impl tip 063654d8d, merged on wave1/integration at
+21bae1ee8; impl's own base = branch point 5161d98bf).
+
+== scope ==
+git diff --name-only 5161d98bf 063654d8d (impl delta):
+  .gitignore
+  TRACK-U-NATIVE-USERLAND.md
+  docs/tracku/W24_HVC0_INPUT.md
+  init/src/loader.rs
+  kernel/logs/solo-integration/w24-hvc0-input.cmd.txt
+  kernel/logs/w24-hvc0-input/carrier-release.host-smp1-m768.cmd.txt
+  kernel/logs/w24-hvc0-input/carrier-release.host-smp1-m768.log
+  kernel/tests/r01a-host/src/lib.rs
+  kernel/tests/r01a-host/src/r_w24_hvc0_input.rs
+  tools/linux-guest/pack-w24-hvc0-initramfs.sh
+  tools/linux-guest/src/w24-hvc0-init.c
+  vmm_smoke/src/linux_leg.rs
+ZERO kernel/src + shared bytes -- the impl's scope claim is TRUE.
+(vmm_smoke + init + tools are inside the impl lane's own bound; the
+rev lane's own bound is zero kernel/src/shared/init/vmm_smoke/tools
+bytes -- the rev delta is review files only.)
+
+== "input channel already wired" ==
+vmm_smoke/src/virtio/console.rs is untouched by the lane (zero bytes
+in the impl delta). The wired path stands as claimed:
+  push_rx(bytes) -> rx_pending 4 KiB FIFO -> service_rx fills
+  guest-posted receiveq chains -> used buffers + MSI-X queue irq.
+In linux_leg.rs the lane's own host side is exactly:
+  W24_HVC0_CMD = b"echo w24hvc0-ok\ncat /proc/version\n" (:7562, 34 B)
+  inside `if w22_present` (:8757), behind the W22_RX_GREET push_rx
+  (26 B staged into rxst): a second push_rx(W24_HVC0_CMD) into
+  w24_hvc0in (:8773), print "w24 hvc0in staged n=" (:8779).
+  Census: w24hvc0_done(cmdst) at all three w22con_done sites
+  (:12729, :14249, :14782); w22_sink.flush() only before the FINAL
+  census (:14780). All under cfg(feature = "w22-virtio-console").
+The "one staged-input door, one drain path" claim is verbatim true.
+
+== persona honesty ==
+tools/linux-guest/src/w24-hvc0-init.c carries ZERO embedded content
+strings: grep for "w22-con-rx", "w24hvc0-ok", "e2e-mark",
+"/proc/version" returns nothing. The `rx n=26 data=...` marker in
+the log (:80030) reports bytes the persona could only have obtained
+by reading /dev/hvc0. Persona mechanics in source:
+  mark(): com1_raw FIRST (ioperm(0x3f8)+outb PIO), then an O_NONBLOCK
+  /dev/console mirror (:40-77) -- so markers land on the [guest]
+  UART door and can never masquerade as [VMM][hvc0] traffic
+  (verified: zero `veridian-ldd`/`hvc0init` text on any
+  `[VMM][hvc0]` line; all markers on `[guest]`).
+  mounts + mknod /dev/hvc0 229:0 fallback; open
+  O_RDWR|O_NOCTTY|O_NONBLOCK bounded 600x100 ms; one greeting line
+  read byte-wise bounded 600x50 ms; fcntl drops O_NONBLOCK; dup2
+  hvc0->0/1/2; execl("/bin/sh","sh","-i"); park unreachable after a
+  successful execl (consistently absent from the log).
+Pack (pack-w24-hvc0-initramfs.sh): newc member walk, re-emits every
+non-`init` member byte-verbatim (data[m_off:m_next]), swaps only the
+`init` member body, pads to 512. uclibc-gcc preference documented
+(glibc static ~900 KB would overrun the loader's radix-12 window).
+
+== census re-derivation (final w22con done, :132521) ==
+The W22ConSink::emit is byte-verbatim -- every byte increments txb
+and is buffered; '\n' flushes a `[VMM][hvc0] ` line; the partial
+tail flushes at teardown (:14780 callsite -> :132520 `~ # `).
+Guest lines terminate \r\n (ldisc ONLCR): the guest's \r is
+buffered into the line text (each sink line in the file carries
+`text\r` before the door's own \r\n -- see :48035 `x022\r\r\n`
+in the raw bytes).
+txb = per-line (text + guest \r + guest \n) + the unterminated tail:
+  27 (`w22-con-rx e2e-mark-0x022`) + 17 (`echo w24hvc0-ok`)
+  + 19 (`cat /proc/version`) + 46 (`sh: can't access tty...`)
+  + 21 (`~ # echo w24hvc0-ok`) + 12 (`w24hvc0-ok`)
+  + 23 (`~ # cat /proc/version`) + 197 (`Linux version 7.1.13 ...`)
+  + 4 (`~ # ` tail) = 366 -- EXACT.
+lines=9 = 8 '\n'-flushes + 1 teardown flush. rxb=60 = greeting 26 +
+cmd 34 staged bytes filled into guest rxq buffers. rxst=26 (greeting
+push counter), cmdst=34 (cmd push counter), rxpend=0 (FIFO drained),
+used=106 = rxc(1)+txc(105), serr=0, nrst=0, bell=2, txk=1, rxk=1.
+Ordering: staged :12658 < mid-run census :37448 (rxpend=60, st=1 --
+still all staged, nothing delivered) < greeting echo :48035 <
+cmd echoes :48132/:48487 < hvc0 open :67202 < greeting read
+:80030 < shell exec :81284/:87296 < answers :87608/:87854 <
+teardown flush :132520 < final census :132521-132522.
+
+== 'can't access tty' bound ==
+`sh: can't access tty; job control turned off` (:87455) is exactly
+the busybox ash notice for an interactive shell with no controlling
+tty -- the persona opened O_RDWR|O_NOCTTY deliberately, so hvc0 is
+never the controlling terminal. Prompt, echoed commands, and output
+all live -- the bound is honestly named, not a hidden failure.
+
+== w12_cfg_write pin_slot heal ==
+At the impl's branch point 5161d98bf: `fn w12_cfg_write(` signature
+already carries `pin_slot: &mut u64` (grown at w21-cf9-reset), and
+the w22 Con call site passes `&mut w22_bar3_gpa,` then
+`&mut w22_bar3_log,` -- missing `&mut w22_bar3_pin_slot,` -> E0061
+under `--features w22-virtio-console` at tip. `w22_bar3_pin_slot`
+absent at 5161d98bf entirely. The heal is a REAL pre-existing tip
+break, not lane-caused. Sibling w24-init-progress (b3db53025)
+landed an identical heal mid-flight; the union kept one copy --
+the merged text is indistinguishable. Claim verified.
+`cargo check -p vmm_smoke --target x86_64-unknown-none` both
+directions at 21bae1ee8: clean (default + w22-virtio-console).
+
+== stage_span chain ==
+init/src/loader.rs `base: 3888, limit: 4018`; the comment chain
+records 4014 -> 4017 -> 4018 (lane demand 129 on the feat union,
+superseded to the merged union's own 130). The tip's literal is the
+union's own -- honest.
+
+== .cmd.txt runner artifacts ==
+`timestamp_start == timestamp_end` (both 04:11:24) is a runner
+artifact: tools/run-w3-linux-guest-r2.sh echoes timestamp_start at
+record-write time post-iteration (same shape in committed w14
+records). `features=` records KERNEL features; the carrier env
+(VMM_SMOKE_FEATURES=w22-virtio-console, --cpu host --smp 1
+--memory 768 --release --timeout 3600 --run-root /tmp/w24-hvc0-run2)
+is recorded in the sidecar's CARRIER section and self-proved by the
+log (`w22 virtio-console present: pci 00:05.0 id 0x1043` :12659).
+iter1_log_sha256 in the .cmd.txt matches the live sha256
+f21348554935c8e8cdaeb4efd30f66b9c3fa78da271e77699ccf1bcc563ae7eb;
+iter1_terminal_marker=observed matches :132540
+`exiting; teardown via SYS_PROCESS_EXIT`.
+
+== findings (all n-class doc wording; nothing mechanism-level) ==
+F-W24HCI-REV-1 (n): docs/tracku/W24_HVC0_INPUT.md :21 -- "(the rxq,
+a device-readable queue per spec)". Direction backwards: the
+receiveq is the DEVICE-WRITABLE queue per spec (the guest posts
+F_WRITE descriptor chains the device fills); device-readable is the
+transmitq. The same sentence correctly says "writable descriptor
+chains" -- the parenthetical contradicts its own sentence.
+F-W24HCI-REV-2 (n): doc :105-107 -- "all 60 staged bytes echoed back
+by the guest's line discipline the moment they landed (the echoes
+precede userspace: input was consumed at fill time)". Literally
+falsified: the persona IS userspace and its `begin` marker lands at
+:46601 (garbled `begiwn`), BEFORE the first echo at :48035. What the
+echoes precede is the persona's hvc0 open (:67202) and the sh exec
+(:81284/:87296). The load-bearing clause ("input was consumed at
+fill time") is TRUE -- rxpend=60 at the :37448 census, drained by
+delivery; only the "precede userspace" framing is false.
+F-W24HCI-REV-3 (n): doc :133 -- "The pre-boot census pair". The
+:37448 census is mid-boot: the guest kernel cmdline printed at
+:17363 and the census sits inside the `w4 guest halt` dump at
+exits=4855. It is pre-FILL (rxpend=60 proves nothing delivered),
+not pre-boot.

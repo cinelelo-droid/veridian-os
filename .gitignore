@@ -627,3 +627,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # on the receiveq -> guest hvc0 shell echo + execution -> answers on
 # the transmitq back to the [VMM][hvc0] door).
 !kernel/logs/w24-hvc0-input/**/*.log
+# rev-w24-hvc0-input lane evidence dir (the hostile review's
+# needle slices, source audit, and paired suite diff).
+!kernel/logs/rev-w24-hvc0-input/**/*.log
+!kernel/logs/rev-w24-hvc0-input/**/*.txt
