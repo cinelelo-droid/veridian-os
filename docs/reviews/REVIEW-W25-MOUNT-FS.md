@@ -296,3 +296,48 @@ padding) or a lane surface names the nit.
 All four assert the FIXED state and stay expected-red until a
 corr lane; each re-anchors on the surrounding surface so a fix
 cannot accidentally pass by deleting the record.
+
+## Corrective addendum (corr-w25-mount-fs)
+
+All four findings are addressed on `corr/w25-mount-fs`
+(branched off the `wave1/integration` tip carrying this
+review's merge, `d7777a35a`). Finding text above is
+unchanged; the rows name where each correction landed.
+F-W25MF-REV-1 and F-W25MF-REV-2 are record corrections on
+the impl sidecar
+(`kernel/logs/solo-integration/w25-mount-fs.cmd.txt`);
+F-W25MF-REV-3 is a machinery correction on the test-domain
+persona (`tools/linux-guest/src/w25-mount-init.c` measured
+emit); F-W25MF-REV-4 is a machinery correction on the pack
+writer
+(`tools/linux-guest/pack-w25-mount-initramfs.sh`). No
+carrier re-emission is owed or possible -- the frozen
+carrier's sha256/line-count re-anchors pin it verbatim, so
+the committed carrier stays the runtime evidence of the run
+that happened and the corrected emitters are what any
+future emission would print. Zero
+`kernel/src`/`shared`/`init`/`libveridian`/`vmm_smoke`
+bytes; zero edits to this file's findings and zero edits to
+`kernel/tests/r01a-host/src/r_rev_w25_mount_fs.rs`.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25MF-REV-1 | CLOSED | The impl sidecar's SECOND PASS block now self-derives: the paired comm diff was re-derived by `corr-w25-mount-fs` at the surviving commits `9fa35faaf` (the pre-squash `45db51738` content -- same 10,562-test inventory) vs `f0a51649e`, giving the true name diff 0 healed / 5 newly-red against the re-derived totals 9,876/667 and 9,874/662, so `5 - 0 == 667 - 662`. The recorded `9,858/685`, `9,875/661` and `0 healed; 85 newly-red` figures survive verbatim inside labeled-correction notes, and the sorted failed-name lists of both re-derived runs are committed at `kernel/logs/corr-w25-mount-fs/rev1-repro-{base,head}-failed.txt`. The dirty-pass block keeps its recorded text with a note naming the same non-self-deriving shape. Re-derived in `corr_rev1_sidecar_pairdiff_reconciles` (the claim's arithmetic re-parsed, the diffed commits named, the head-only set recomputed off the committed lists). |
+| F-W25MF-REV-2 | CLOSED | The GOAL EVIDENCE teardown cite now names the carrier's real last line `:109894` (the file's own 109,894-line count); the `:109897` cite is gone. Re-derived in `corr_rev2_teardown_cite_true` (the cite line re-read, the carrier's last line and line count re-parsed off the committed log). |
+| F-W25MF-REV-3 | CLOSED | The `w25mf mnt` mark in `tools/linux-guest/src/w25-mount-init.c` no longer prints call-argument literals: the persona slurps `/proc/mounts` BEFORE the mark prints and emits `dev=`/`fstype=`/`ro=` parsed off the kernel's own matched mount-table row (a mount that silently dropped MS_RDONLY now prints `ro=0`; on a correct run the emitted text is byte-identical to the frozen carrier's `w25mf mnt rc=0 dev=vda1 fstype=ext4 ro=1`). The independent `mtab hit=1` leg is untouched one mark later. Re-derived in `corr_rev3_mnt_mark_measured` (literal gone, slurp ordering re-read, the row-token emit sites verified, the frozen carrier's mark re-read verbatim). |
+| F-W25MF-REV-4 | CLOSED | The pack writer emits fsck-clean metadata: for the `first_data_block=1` image, block-bitmap bit i binds block i+1, so the allocated set is bits 0..20 (blocks 1..21) with block 0 as the boot reserve outside the bitmap but inside the used total (22 used / 938 free), and both bitmaps set their out-of-range tail padding (blocks past 960; inodes past 64). `e2fsck -fn` on the writer's image exits clean: `14/64 files, 22/960 blocks`. Re-derived in `corr_rev4_image_fsck_clean` (the corrected loops re-read, the used-set arithmetic recomputed off the authored layout, the committed writer's own python body re-run and the image e2fsck'd). |
+
+Defect pins: `defect_m_w25mf_rev1_sidecar_pairdiff_reconciles`,
+`defect_n_w25mf_rev2_teardown_line_cite`,
+`defect_n_w25mf_rev3_mnt_mark_literal_fields`, and
+`defect_n_w25mf_rev4_image_fsck_nits` assert the corrected
+states; all four flip green on this branch by real change with
+zero edits to this file's findings and zero edits to the
+review pin file (every re-anchor was satisfiable -- no
+caveat class is owed). The frozen carrier
+`kernel/logs/w25-mount-fs/carrier-release.host-smp1-m768.log`
+is untouched: its sha256
+`57a3ef9b7797fc338161ce11d8e1df172273578565df92f1581dcfa8b25a9fee`
+and 109,894-line count are re-anchored verbatim by the green
+pins, so it stays the runtime evidence of the run that
+happened.

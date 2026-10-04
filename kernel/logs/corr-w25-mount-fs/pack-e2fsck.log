@@ -1,0 +1,55 @@
+$ bash tools/linux-guest/pack-w25-mount-initramfs.sh /tmp/w25mf-e2e/w25mf-initramfs.cpio
+In file included from /home/ubuntu/repos/veridian-os/tools/linux-guest/src/w25-mount-init.c:39:
+/home/ubuntu/repos/veridian-os/tools/linux-guest/src/w25-proc-uart.h:310:13: warning: ‘w25_ln_hex8’ defined but not used [-Wunused-function]
+  310 | static void w25_ln_hex8(struct w25_ln *l, unsigned long v)
+      |             ^~~~~~~~~~~
+/home/ubuntu/repos/veridian-os/tools/linux-guest/src/w25-proc-uart.h:209:13: warning: ‘w25_getppid’ defined but not used [-Wunused-function]
+  209 | static long w25_getppid(void)
+      |             ^~~~~~~~~~~
+/home/ubuntu/repos/veridian-os/tools/linux-guest/src/w25-proc-uart.h:204:13: warning: ‘w25_getpid’ defined but not used [-Wunused-function]
+  204 | static long w25_getpid(void)
+      |             ^~~~~~~~~~
+/home/ubuntu/repos/veridian-os/tools/linux-guest/src/w25-proc-uart.h:198:13: warning: ‘w25_wait4’ defined but not used [-Wunused-function]
+  198 | static long w25_wait4(long pid, int *status, int flags)
+      |             ^~~~~~~~~
+/home/ubuntu/repos/veridian-os/tools/linux-guest/src/w25-proc-uart.h:191:13: warning: ‘w25_execve’ defined but not used [-Wunused-function]
+  191 | static long w25_execve(const char *path, char *const *argv,
+      |             ^~~~~~~~~~
+/home/ubuntu/repos/veridian-os/tools/linux-guest/src/w25-proc-uart.h:186:13: warning: ‘w25_fork’ defined but not used [-Wunused-function]
+  186 | static long w25_fork(void)
+      |             ^~~~~~~~
+/home/ubuntu/repos/veridian-os/tools/linux-guest/src/w25-proc-uart.h:162:13: warning: ‘w25_dup2’ defined but not used [-Wunused-function]
+  162 | static long w25_dup2(int oldfd, int newfd)
+      |             ^~~~~~~~
+/home/ubuntu/repos/veridian-os/tools/linux-guest/src/w25-proc-uart.h:157:13: warning: ‘w25_pipe’ defined but not used [-Wunused-function]
+  157 | static long w25_pipe(int *fds)
+      |             ^~~~~~~~
+[w25mf] wrote /tmp/w25mf-e2e/w25mf-initramfs.cpio (1060864 bytes)
+[w25mf] listing:
+2072 blocks
+dev
+sys
+proc
+tmp
+mnt
+init
+disk.img
+dev/console
+dev/null
+dev/ttyS0
+dev/vda
+dev/vda1
+477e118deac69b95b0ae7c1f05c2db570a63867295ae42c47dd1eab66e08f678  /home/ubuntu/repos/veridian-os/target/w25-mount-initramfs/init
+ae59405794e20ba23e28219c668bb47cb51a07565188955844508859d4bff476  /home/ubuntu/repos/veridian-os/target/w25-mount-initramfs/disk.img
+dee6b747082d81de5969e6fcd7a28193171cb08f7a8f229e7a5fc429398ed8aa  /tmp/w25mf-e2e/w25mf-initramfs.cpio
+pack RC=0
+
+$ dd + e2fsck -fn on the produced image
+e2fsck 1.46.5 (30-Dec-2021)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+veridian-w25mf: 14/64 files (0.0% non-contiguous), 22/960 blocks
+e2fsck RC=0

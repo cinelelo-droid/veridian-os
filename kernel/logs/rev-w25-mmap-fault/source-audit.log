@@ -1,0 +1,127 @@
+# rev-w25-mmap-fault source audit -- verbatim file:line anchors
+# for every mechanism claim. Extraction: grep -n <needle>
+# <file>. Non-ASCII source chars transliterated to keep this
+# log US-ASCII (em-dash -> ' -- ', section sign -> 'sec.').
+
+# === vmm_smoke/src/linux_leg.rs -- census machinery
+11938:    let mut w25mm_ins = 0u64;
+11939:    let mut w25mm_map = 0u64;
+11940:    let mut w25mm_dmd = 0u64;
+11941:    let mut w25mm_ptn = 0u64;
+11942:    let mut w25mm_dlv = 0u64;
+11943:    let mut w25mm_adr = 0u64;
+11944:    let mut w25mm_rw2 = 0u64;
+11945:    let mut w25mm_unm = 0u64;
+14139:                                            && !uart.line(n).contains("ins fail")
+14228:                                        if uart.line(n).contains("w25mm ins ")
+14229:                                            && !uart.line(n).contains("ins fail")
+14233:                                        if uart.line(n).contains("w25mm map ")
+14234:                                            && !uart.line(n).contains("map fail")
+14238:                                        if uart.line(n).contains("w25mm dmd ") {
+14241:                                        if uart.line(n).contains("w25mm ptn ")
+14242:                                            && !uart.line(n).contains("ptn fail")
+14246:                                        if uart.line(n).contains("w25mm dlv ") {
+14249:                                        if uart.line(n).contains("w25mm adr ") {
+14252:                                        if uart.line(n).contains("w25mm rw2 ")
+14253:                                            && !uart.line(n).contains("rw2 fail")
+14257:                                        if uart.line(n).contains("w25mm unm ")
+14258:                                            && !uart.line(n).contains("unm fail")
+17753:            && !uart.line(uart.pending()).contains("ins fail")
+17821:        if uart.line(uart.pending()).contains("w25mm ins ")
+17822:            && !uart.line(uart.pending()).contains("ins fail")
+17826:        if uart.line(uart.pending()).contains("w25mm map ")
+17827:            && !uart.line(uart.pending()).contains("map fail")
+17831:        if uart.line(uart.pending()).contains("w25mm dmd ") {
+17834:        if uart.line(uart.pending()).contains("w25mm ptn ")
+17835:            && !uart.line(uart.pending()).contains("ptn fail")
+17839:        if uart.line(uart.pending()).contains("w25mm dlv ") {
+17842:        if uart.line(uart.pending()).contains("w25mm adr ") {
+17845:        if uart.line(uart.pending()).contains("w25mm rw2 ")
+17846:            && !uart.line(uart.pending()).contains("rw2 fail")
+17850:        if uart.line(uart.pending()).contains("w25mm unm ")
+17851:            && !uart.line(uart.pending()).contains("unm fail")
+18733:    print("[vmm_smoke] w25mm done: ins=");
+
+# === kernel/src/arch/x86_64/vmxrun.rs -- guest #PF reflect path
+295:    // error code rides `reported_exception`  --  intr-info bit 11 marks
+327:                        (*vcpu).reported_exception,
+450:        // queued: `reported_exception` is only consumed when it will
+455:        let exc = match ((*vcpu).reported_exception, head) {
+456:            (Some((v, _)), Some(hv)) if v == hv => (*vcpu).reported_exception.take(),
+723:                    (*vcpu).reported_exception = exc;
+954:    let guest_cr2 = unsafe { (*vcpu).reported_pf_qual };
+957:        crate::arch::x86_64::interrupts::without_interrupts(|| unsafe {
+959:                vmx::write_cr2(cr2);
+969:        crate::arch::x86_64::interrupts::without_interrupts(|| unsafe {
+971:                vmx::write_cr2(cr2);
+1097:    // applied verbatim. `reported_exception` then pairs the zero
+1290:    // `VmExit::Exception` arms `reported_exception` so the leg's
+1301:    if let VmExit::Exception { vector: 14, .. } = exit {
+
+# === tools/linux-guest/src/w25-mmap-init.c -- persona
+4: * busybox), driving the guest kernel's mmap/mprotect + SIGSEGV
+8: *   rt_sigaction(SIGSEGV, SA_SIGINFO|SA_RESTORER handler)
+15: *     -> mprotect(map, len, PROT_NONE) -- the VMA stays mapped
+17: *     -> sigsetjmp'd probes: a byte LOAD at map+0x101 and a byte
+21: *        the faulting address, and siglongjmps back over the
+26: *     -> mprotect back to PROT_READ|PROT_WRITE -> write/read
+29: *     -> munmap(map, len) rc
+39: * count, si_addr verdicts, mprotect/munmap rcs -- so a
+99:static void w25mm_hex16(struct w25_ln *l, unsigned long v)
+112: * post-siglongjmp read observing the handler's writes is itself
+114:static volatile int w25mm_hit;
+115:static volatile int w25mm_sig;
+116:static volatile int w25mm_sno;
+117:static volatile int w25mm_code;
+118:static volatile unsigned long w25mm_got[4];
+119:static volatile unsigned long w25mm_sink;
+120:static struct w25_jb w25mm_jb;
+125: * the faulting address, then siglongjmps back over the probe.
+127: * POSIX-legal and the mask restore inside siglongjmp keeps
+129:static void w25mm_handler(int sig, void *info, void *uctx)
+138:    int h = w25mm_hit;
+141:    w25mm_sig = sig;
+142:    w25mm_sno = sno;
+143:    w25mm_code = code;
+145:        w25mm_got[h] = addr;
+146:    w25mm_hit = h + 1;
+156:    w25mm_hex16(&hl, addr);
+159:    w25_siglongjmp(&w25mm_jb, 1);
+163: * w25-sig precedent -- the siglongjmp design means a handler
+165:static void w25mm_restorer(void)
+199:    act[0] = (unsigned long)w25mm_handler;
+201:    act[2] = (unsigned long)w25mm_restorer;
+203:    rc_act = w25_rt_sigaction(W25_SIGSEGV, act, (unsigned long *)0);
+214:    rc_map = w25_mmap(0, 4096, W25_PROT_READ | W25_PROT_WRITE,
+218:    w25mm_hex16(&ln, map);
+237:    dmd_ok = (rd0 == 0x5a && rd1 == 0xa5);
+251:    rc_ptn = w25_mprotect(map, 4096, W25_PROT_NONE);
+265:    exp0 = map + 0x101;
+266:    if (w25_sigsetjmp(&w25mm_jb) == 0) {
+267:        w25mm_sink = *(volatile unsigned char *)exp0;
+270:    adr0_ok = (!esc0) && w25mm_hit >= 1 && w25mm_sig == W25_SIGSEGV &&
+271:              w25mm_sno == W25_SIGSEGV && w25mm_got[0] == exp0;
+273:    w25mm_hex16(&ln, exp0);
+275:    w25mm_hex16(&ln, w25mm_got[0]);
+281:     * proves the mask restore inside siglongjmp kept SIGSEGV
+283:    exp1 = map + 0x234;
+284:    if (w25_sigsetjmp(&w25mm_jb) == 0) {
+285:        *(volatile unsigned char *)exp1 = 0xa5;
+288:    adr1_ok = (!esc1) && w25mm_hit >= 2 && w25mm_sig == W25_SIGSEGV &&
+289:              w25mm_sno == W25_SIGSEGV && w25mm_got[1] == exp1;
+
+# === tools/linux-guest/src/w25-mmap-uart.h -- ABI constants
+22: * siginfo_t on a #PF delivery: si_signo @0, si_errno @4,
+23: * si_code @8, then the _sigfault union's si_addr @16 (the raw
+24: * CR2 value -- byte-exact, not page-granular). si_code decodes
+61:#define W25_SIGSEGV 11
+63:#define W25_SA_SIGINFO   0x00000004ul
+64:#define W25_SA_RESTORER  0x04000000ul
+66:#define W25_SEGV_MAPERR 1
+67:#define W25_SEGV_ACCERR 2
+
+# === init/src/loader.rs -- healed union band
+2703:        // tree names it ("staging demand 137 exceeds declared
+2707:        // pages (97 + 12 + 11), demand 137, band 3888..4025
+2712:        // line on this tree names it ("staging demand 137
+2751:            limit: 4025, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fault): fused union ELF re-measured on this tree (agent.ld-linked, w22-virtio-console): 120 PT_LOAD pages (97+13+10) + 16 stack + DDENV = demand 137, band 3888..4025 inside fence headroom 4025..4096

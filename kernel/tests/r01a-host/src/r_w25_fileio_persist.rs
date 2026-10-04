@@ -5,8 +5,10 @@
 //! reaches userspace again (w24-boot-gen3); this lane closes the
 //! loop guest-side through the real filesystem layer: gen-0's
 //! stock busybox shell mounts the staged disk image's ext2
-//! partition (`mount -t ext2 /dev/vda1 /mnt/data`), commits
-//! `echo W25FP-FILE-MARKER-.. > /mnt/data/f` + `sync` + `umount`
+//! partition (the shipped gen-0 chain `mount -t ext2 /dev/vda1
+//! /mnt/data || mount -t ext4 /dev/vda1 /mnt/data || mount
+//! /dev/vda1 /mnt/data`), commits
+//! `echo W25FP-FILE-MARKER-.. > /mnt/data/f` + `sync`
 //! -- never `dd`: the write rides VFS -> ext2 -> bio -> virtio_blk
 //! onto the private backing -- the cf9rst door commits the reset,
 //! and gen-1's shell remounts read-only and byte-compares the

@@ -11738,7 +11738,9 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w24_virtio_rng", /* Re-aim (corr-w24-virtio-rng): corr pin mod admitted sorted */
         "r_corr_w25_blk_write_path", /* Re-aim (corr-w25-blk-write-path): corr pin mod admitted sorted */
         "r_corr_w25_exit_freeze", /* Re-aim (corr-w25-exit-freeze): corr pin mod admitted sorted */
+        "r_corr_w25_fileio_persist", /* Re-aim (corr-w25-fileio-persist): corr pin mod admitted sorted */
         "r_corr_w25_fork_exec", /* Re-aim (corr-w25-fork-exec): corr pin mod admitted sorted */
+        "r_corr_w25_mount_fs", /* Re-aim (corr-w25-mount-fs): corr pin mod admitted sorted */
         "r_corr_w25_rtc_wallclock", /* Re-aim (corr-w25-rtc-wallclock): corr pin mod admitted sorted */
         "r_corr_w25_signal_delivery", /* Re-aim (corr-w25-signal-delivery): corr pin mod admitted sorted */
         "r_corr_w25_tcp_listen", /* Re-aim (corr-w25-tcp-listen): corr pin mod admitted sorted */
@@ -12107,6 +12109,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_fileio_persist", /* Re-aim (rev-w25-fileio-persist): review pin mod admitted sorted */
         "r_rev_w25_fork_exec", /* Re-aim (rev-w25-fork-exec): review pin mod admitted sorted */
         "r_rev_w25_guest_shell", /* Re-aim (rev-w25-guest-shell): review pin mod admitted sorted */
+        "r_rev_w25_mmap_fault", /* Re-aim (rev-w25-mmap-fault): review pin mod admitted sorted */
         "r_rev_w25_mount_fs", /* Re-aim (rev-w25-mount-fs): review pin mod admitted sorted */
         "r_rev_w25_process_lifecycle", /* Re-aim (rev-w25-process-lifecycle): review pin mod admitted sorted */
         "r_rev_w25_rtc_wallclock", /* Re-aim (rev-w25-rtc-wallclock): review pin mod admitted sorted */
@@ -12774,7 +12777,9 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w24-virtio-rng |", /* Re-aim (corr-w24-virtio-rng): corr ledger row admitted sorted */
         "| corr-w25-blk-write-path |", /* Re-aim (corr-w25-blk-write-path): corr ledger row admitted sorted */
         "| corr-w25-exit-freeze |", /* Re-aim (corr-w25-exit-freeze): corr ledger row admitted sorted */
+        "| corr-w25-fileio-persist |", /* Re-aim (corr-w25-fileio-persist): corr ledger row admitted sorted */
         "| corr-w25-fork-exec |", /* Re-aim (corr-w25-fork-exec): corr ledger row admitted sorted */
+        "| corr-w25-mount-fs |", /* Re-aim (corr-w25-mount-fs): corr ledger row admitted sorted */
         "| corr-w25-rtc-wallclock |", /* Re-aim (corr-w25-rtc-wallclock): corr ledger row admitted sorted */
         "| corr-w25-signal-delivery |", /* Re-aim (corr-w25-signal-delivery): corr ledger row admitted sorted */
         "| corr-w25-tcp-listen |", /* Re-aim (corr-w25-tcp-listen): corr ledger row admitted sorted */
@@ -13291,6 +13296,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-guest-shell |", /* Re-aim (w25-guest-shell): this lane's ledger row admitted sorted */
         "| w25-guest-shell-rev |", /* Re-aim (rev-w25-guest-shell): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-mmap-fault |", /* Re-aim (w25-mmap-fault): this lane's ledger row admitted sorted */
+        "| w25-mmap-fault-rev |", /* Re-aim (rev-w25-mmap-fault): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-mount-fs |", /* Re-aim (w25-mount-fs): this lane's ledger row admitted sorted */
         "| w25-mount-fs-rev |", /* Re-aim (rev-w25-mount-fs): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-process-lifecycle |", /* Re-aim (w25-process-lifecycle): this lane's ledger row admitted sorted */
@@ -22253,11 +22259,12 @@ pub mod r_w25_mount_fs;
 // sector-level persistence backing-side, w24-boot-gen3 proved a
 // re-booted generation reaches userspace; this lane crosses the
 // guest VFS boundary): the gen-0 stock shell mounts the staged
-// disk image's ext2 partition (`mount -t ext2 /dev/vda1
-// /mnt/data` -- MBR p1 at LBA 128 keeps the w14 `seek=9` scratch
+// disk image's ext2 partition (the shipped `mount -t ext2
+// /dev/vda1 /mnt/data || -t ext4 || plain` chain -- MBR p1 at
+// LBA 128 keeps the w14 `seek=9` scratch
 // and sibling pattern windows clear of fs metadata), commits
-// `echo W25FP-FILE-MARKER-2e9d4c8f0157ab > /mnt/data/f` + sync +
-// umount through VFS -> ext2 -> bio -> virtio_blk onto the
+// `echo W25FP-FILE-MARKER-2e9d4c8f0157ab > /mnt/data/f` + sync
+// through VFS -> ext2 -> bio -> virtio_blk onto the
 // model-private backing frames, the cf9rst door commits the
 // reset, and gen-1's shell remounts read-only + byte-compares
 // (`w25fp-file-match=1`). Leg side: `W25FP_GEN_SCRIPTS[4]`
@@ -22353,6 +22360,91 @@ pub mod r_rev_w25_fileio_persist;
 // successor_admits hatch. /* Re-aim (corr-w25-udp-datagram):
 // this lane's END decl */
 pub mod r_corr_w25_udp_datagram;
+
+
+// LANE rev-w25-mmap-fault -- the hostile independent review
+// of w25-mmap-fault (merged at f24404072 onto
+// wave1/integration, merge parents 0145bbc33 / 2b52e1879;
+// integrator heal 35c5a61cc folded the union stage_span band
+// 4024->4025 (demand 137) + loader arm 5_194->5_206 + the
+// r_audit_merge24/r_audit_merge32 needle re-aims). Verdict
+// SOUND: 0 critical / 0 major / 0 minor / 2 notes -- every
+// claim re-derives verbatim from the committed carrier (the
+// mark chain runs hush -> init -> ins -> map -> dmd -> ptn ->
+// dlv0 -> adr0 -> dlv1 -> adr1 -> rw2 -> unm -> all ->
+// census in order, si_addr is byte-exact on the raw CR2 at
+// map+0x101 / map+0x234 -- the three reason=0x0 exception
+// exits carry the same bytes as their quals, code=2 ACCERR
+// is the only honest class for in-VMA probes, the kernel's
+// reported_pf_qual/write_cr2 reflect path proves the guest's
+// own #PF machinery ran, and the census recounts each field
+// exactly). The two findings are record-class: the
+// "aborted leg can never count as its stage" overclaim (the
+// stage's own emit counts; the exclusion only dedups the
+// separate fail mark) on the doc + TRACK-U surfaces, and the
+// dead `unm fail` exclusion (the persona never emits it; a
+// failed munmap prints `unm rc=0` verbatim indistinguishable
+// at mark level). Two defect_* pins assert the FIXED states
+// and stay expected-red until a corr lane.
+// Doc docs/reviews/REVIEW-W25-MMAP-FAULT.md; evidence
+// kernel/logs/rev-w25-mmap-fault/; sidecar
+// kernel/logs/solo-integration/rev-w25-mmap-fault.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-mmap-fault):
+// this lane's END decl */
+pub mod r_rev_w25_mmap_fault;
+
+// LANE corr-w25-fileio-persist -- the corrective lane closing
+// all seven findings of rev-w25-fileio-persist (REVISE
+// 1c/0M/0m/6n). F-1's kernel-side truth was already healed by
+// the integrator inside the review merge (stage_span `limit:
+// 4028` covers the featured union demand 140); this lane
+// lands the record side of that finding (the impl sidecar's
+// union split + the TRACK-U row now name the featured
+// re-measure 99+13+11 and the heal 4025 -> 4028) and the
+// six record-class findings: `umount` off the impl pin
+// header + lib.rs END comment; verbatim landmark quotes in
+// the lane doc; the committed 3,540 + 544 = 4,084 payload
+// arithmetic on every authored surface; the TRACK-U impl
+// row's five misquotes rewritten verbatim; the shipped
+// `mount -t ext2 || -t ext4 || plain` chain named; the
+// byte-identical bksec172 duplicate evidence log
+// deduplicated to carrier-debug-packed-v2.log. Zero edits to
+// the defect_* assertions; the review doc gains only the
+// append-only corrective addendum. Doc docs/tracku/
+// CORR_W25_FILEIO_PERSIST.md; sidecar kernel/logs/
+// solo-integration/corr-w25-fileio-persist.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w25-fileio-persist):
+// this lane's END decl */
+pub mod r_corr_w25_fileio_persist;
+
+// Lane `corr-w25-mount-fs`: the corrective leg closing the
+// four findings of `rev-w25-mount-fs` (REVISE 0c/0M/1m/3n),
+// branched off `wave1/integration` tip `d7777a35a` carrying
+// the review's merge. Record corrections on the impl sidecar
+// (the SECOND PASS paired-diff record re-derived at the
+// surviving commits 9fa35faaf vs f0a51649e -- head
+// 9,876/667 vs base 9,874/662, the true 0-healed/5-newly-red
+// name diff; teardown cite corrected to the carrier's own
+// last line :109894), the persona's mnt mark tuple now
+// measured off the kernel's own /proc/mounts row, and the
+// pack writer's bitmap frontier + tail padding corrected
+// (e2fsck-clean: 22/960 blocks, 14/64 files). Zero
+// kernel/src/shared/init/libveridian/vmm_smoke bytes; zero
+// edits to the review pin file or the review doc's findings
+// (append-only corrective addendum); no carrier re-emission
+// owed or possible -- the frozen carrier's sha/lines are
+// re-anchored, the emitters are corrected so a future run is
+// honest. Pin kernel/tests/r01a-host/src/
+// r_corr_w25_mount_fs.rs; doc docs/tracku/
+// W25_MOUNT_FS_CORR.md; sidecar kernel/logs/
+// solo-integration/corr-w25-mount-fs.cmd.txt; gate logs
+// kernel/logs/corr-w25-mount-fs/.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w25-mount-fs):
+// this lane's END decl */
+pub mod r_corr_w25_mount_fs;
 
 // LANE w25-unix-socket -- the first AF_UNIX e2e in the guest:
 // socketpair(AF_UNIX, SOCK_STREAM) creates a connected pair
