@@ -12344,6 +12344,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_fileio_persist", /* Re-aim (w25-fileio-persist): this lane's pin mod admitted sorted */
         "r_w25_fork_exec", /* Re-aim (w25-fork-exec): this lane's pin mod admitted sorted */
         "r_w25_guest_shell", /* Re-aim (w25-guest-shell): this lane's pin mod admitted sorted */
+        "r_w25_mmap_fault", /* Re-aim (w25-mmap-fault): this lane's pin mod admitted sorted */
         "r_w25_mount_fs", /* Re-aim (w25-mount-fs): this lane's pin mod admitted sorted */
         "r_w25_process_lifecycle", /* Re-aim (w25-process-lifecycle): this lane's pin mod admitted sorted */
 
@@ -13283,6 +13284,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-fork-exec-rev |", /* Re-aim (rev-w25-fork-exec): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-guest-shell |", /* Re-aim (w25-guest-shell): this lane's ledger row admitted sorted */
         "| w25-guest-shell-rev |", /* Re-aim (rev-w25-guest-shell): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-mmap-fault |", /* Re-aim (w25-mmap-fault): this lane's ledger row admitted sorted */
         "| w25-mount-fs |", /* Re-aim (w25-mount-fs): this lane's ledger row admitted sorted */
         "| w25-process-lifecycle |", /* Re-aim (w25-process-lifecycle): this lane's ledger row admitted sorted */
         "| w25-process-lifecycle-rev |", /* Re-aim (rev-w25-process-lifecycle): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -22263,3 +22265,25 @@ pub mod r_w25_mount_fs;
 // successor_admits hatch. /* Re-aim (w25-fileio-persist):
 // this lane's END decl */
 pub mod r_w25_fileio_persist;
+
+// LANE w25-mmap-fault -- the first real page-fault e2e in the
+// guest: mmap(NULL, 4096, PROT_READ|PROT_WRITE,
+// MAP_PRIVATE|MAP_ANONYMOUS) materializes a fresh anonymous
+// private mapping (demand fault proven by write/read-back of
+// the page's two edges), mprotect(PROT_NONE) denies every
+// access class on the still-mapped VMA, and two sigsetjmp'd
+// probes (a byte LOAD at map+0x101, a byte STORE at
+// map+0x234) each deliver a real #PF SIGSEGV into the
+// SA_SIGINFO handler, which decodes si_addr in-context and
+// siglongjmps back -- `exp`/`got`/`addr` byte-exact on the
+// raw CR2, SEGV_ACCERR both times. Re-arm RW + persistence
+// verify + munmap rc close the chain; the `w25mm done`
+// census counts the eight stage marks (dlv/adr count both
+// probes) through the THR-line arm and the tail-flush mirror,
+// each rc-carrying stage's `fail` mark excluded. Doc
+// docs/tracku/W25_MMAP_FAULT.md; sidecar
+// kernel/logs/solo-integration/w25-mmap-fault.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w25-mmap-fault):
+// this lane's END decl */
+pub mod r_w25_mmap_fault;

@@ -11928,6 +11928,21 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25fp_ok = 0u64;
     let mut w25fp_mk = 0u64;
     let mut w25fp_stq = 0u64;
+    // W25 (mmap-fault): the mmap/mprotect persona's stage
+    // markers, counted per stage as they cross the UART door --
+    // `ins` the SIGSEGV handler install, `map` the anonymous
+    // mmap, `dmd` the demand-fault write/readback, `ptn` the
+    // PROT_NONE arm, `dlv` each in-handler delivery decode,
+    // `adr` each si_addr verdict, `rw2` the re-armed RW verify,
+    // `unm` the munmap rc.
+    let mut w25mm_ins = 0u64;
+    let mut w25mm_map = 0u64;
+    let mut w25mm_dmd = 0u64;
+    let mut w25mm_ptn = 0u64;
+    let mut w25mm_dlv = 0u64;
+    let mut w25mm_adr = 0u64;
+    let mut w25mm_rw2 = 0u64;
+    let mut w25mm_unm = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -14199,6 +14214,50 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("W25FP-FILE-MARKER") {
                                             w25fp_mk += 1;
+                                        }
+                                        // W25 (mmap-fault): the
+                                        // fault-delivery chain's
+                                        // stage markers -- each is
+                                        // an install/map/demand/
+                                        // protect/deliver/verdict/
+                                        // re-arm/unmap step the
+                                        // door carried verbatim.
+                                        // The `<stage> fail`
+                                        // abort marks never count
+                                        // as their stages.
+                                        if uart.line(n).contains("w25mm ins ")
+                                            && !uart.line(n).contains("ins fail")
+                                        {
+                                            w25mm_ins += 1;
+                                        }
+                                        if uart.line(n).contains("w25mm map ")
+                                            && !uart.line(n).contains("map fail")
+                                        {
+                                            w25mm_map += 1;
+                                        }
+                                        if uart.line(n).contains("w25mm dmd ") {
+                                            w25mm_dmd += 1;
+                                        }
+                                        if uart.line(n).contains("w25mm ptn ")
+                                            && !uart.line(n).contains("ptn fail")
+                                        {
+                                            w25mm_ptn += 1;
+                                        }
+                                        if uart.line(n).contains("w25mm dlv ") {
+                                            w25mm_dlv += 1;
+                                        }
+                                        if uart.line(n).contains("w25mm adr ") {
+                                            w25mm_adr += 1;
+                                        }
+                                        if uart.line(n).contains("w25mm rw2 ")
+                                            && !uart.line(n).contains("rw2 fail")
+                                        {
+                                            w25mm_rw2 += 1;
+                                        }
+                                        if uart.line(n).contains("w25mm unm ")
+                                            && !uart.line(n).contains("unm fail")
+                                        {
+                                            w25mm_unm += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -17755,6 +17814,44 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("W25FP-FILE-MARKER") {
             w25fp_mk += 1;
         }
+        // W25 (mmap-fault): the same stage-marker scans on the
+        // tail flush -- a final marker truncated mid-line still
+        // counts against its stage's ledger. The `<stage> fail`
+        // abort marks never count as their stages.
+        if uart.line(uart.pending()).contains("w25mm ins ")
+            && !uart.line(uart.pending()).contains("ins fail")
+        {
+            w25mm_ins += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mm map ")
+            && !uart.line(uart.pending()).contains("map fail")
+        {
+            w25mm_map += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mm dmd ") {
+            w25mm_dmd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mm ptn ")
+            && !uart.line(uart.pending()).contains("ptn fail")
+        {
+            w25mm_ptn += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mm dlv ") {
+            w25mm_dlv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mm adr ") {
+            w25mm_adr += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mm rw2 ")
+            && !uart.line(uart.pending()).contains("rw2 fail")
+        {
+            w25mm_rw2 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mm unm ")
+            && !uart.line(uart.pending()).contains("unm fail")
+        {
+            w25mm_unm += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -18626,6 +18723,29 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     }
     print(" bkref=");
     print_u64(w25fp_bkref);
+    print("\n");
+
+    // W25 (mmap-fault) census: the fault-delivery persona's
+    // marker-line ledger, leg-verified -- every `ins`/`map`/
+    // `dmd`/`ptn`/`dlv`/`adr`/`rw2`/`unm` line the UART door
+    // carried (dlv/adr count both probes), any short count names
+    // the fault-path step the wire never saw.
+    print("[vmm_smoke] w25mm done: ins=");
+    print_u64(w25mm_ins);
+    print(" map=");
+    print_u64(w25mm_map);
+    print(" dmd=");
+    print_u64(w25mm_dmd);
+    print(" ptn=");
+    print_u64(w25mm_ptn);
+    print(" dlv=");
+    print_u64(w25mm_dlv);
+    print(" adr=");
+    print_u64(w25mm_adr);
+    print(" rw2=");
+    print_u64(w25mm_rw2);
+    print(" unm=");
+    print_u64(w25mm_unm);
     print("\n");
 
     // W18 (syscall-census) census: the exit-sampled frame ledger --

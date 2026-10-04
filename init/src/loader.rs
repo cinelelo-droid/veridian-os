@@ -2734,6 +2734,18 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // DDENV): 119 PT_LOAD pages (95 + 13 + 11), demand 136,
         // band 3888..4024 inside the same fence headroom
         // (4024..4096).
+        // Re-aim (w25-mmap-fault): the merged tip already
+        // re-measured at demand 138 (121 PT_LOAD pages
+        // (97+13+11)+16 stack+DDENV, feature
+        // w22-virtio-console on) -- one page of drift past
+        // the 4025 band landed after the fork/udp union
+        // re-aim; this lane's eight w25mm census arms +
+        // `w25mm done` print grew the first PT_LOAD one
+        // more page -- re-measured on the built union ELF
+        // (readelf per-segment page-span + 16 stack +
+        // DDENV): 122 PT_LOAD pages (98+13+11), demand
+        // 139, band 3888..4027 inside the same fence
+        // headroom (4027..4096).
         stage_span: SlotSpan {
             base: 3888,
             limit: 4024, // Re-aim (union w25-mount-fs + w25-fileio-persist): the fused union ELF re-measures SMALLER than either solo tip (union layout overlaps both lanes' growths): 119 PT_LOAD pages (96+13+10) + 16 stack + DDENV = demand 136, band 3888..4024 inside fence headroom 4024..4096
