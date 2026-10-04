@@ -6082,11 +6082,38 @@ impl W12Wire {
                             // SYN-ACK -- seq the wire's own ISN,
                             // ack the guest's seq + 1. Its tx
                             // bytes print verbatim, bounded.
+                            //
+                            // F-W24MC-REV-1 (corr-w24-multi-conn):
+                            // st==0 with tcp_syn != 0 is a
+                            // recycled listen -- st returns to 0
+                            // only through the RST arm and only
+                            // after a SYN was already served, so
+                            // the dead incarnation retires at
+                            // this re-listen (the one site the
+                            // model still consults its ISN slot
+                            // in). `cls` therefore counts every
+                            // retirement -- the confirmed close
+                            // at st==3->4 OR the RST-recycle --
+                            // and the derivation below draws the
+                            // same closes+recycles+1 stream the
+                            // st==4 arm serves: the first
+                            // incarnation still gets the base
+                            // ISN, every later one a fresh seq
+                            // space that never aliases a served
+                            // session's.
+                            if self.tcp_st == 0 && self.tcp_syn != 0 {
+                                self.tcp_cls += 1;
+                            }
+                            let isn = W23_ISN.wrapping_add(if self.tcp_cls == 0 {
+                                0
+                            } else {
+                                (self.tcp_cls as u32).wrapping_add(1) << 12
+                            });
                             self.tcp_syn += 1;
                             self.tcp_lport = sport;
                             self.tcp_gip = gip;
                             self.tcp_gnxt = seq.wrapping_add(1);
-                            self.tcp_wnxt = W23_ISN.wrapping_add(1);
+                            self.tcp_wnxt = isn.wrapping_add(1);
                             self.tcp_st = 1;
                             if self.tcp_syn <= 4 {
                                 print("[vmm_smoke] w23 tcp syn seg=");
@@ -6105,7 +6132,7 @@ impl W12Wire {
                                 &gmac,
                                 &gip,
                                 sport,
-                                W23_ISN,
+                                isn,
                                 self.tcp_gnxt,
                                 W23_SYN | W23_ACK,
                                 true,
@@ -6119,7 +6146,7 @@ impl W12Wire {
                                 self.tcp_sya += 1;
                                 if self.tcp_sya <= 4 {
                                     print("[vmm_smoke] w23 tcp synack seq=");
-                                    print_hex(u64::from(W23_ISN));
+                                    print_hex(u64::from(isn));
                                     print(" ack=");
                                     print_hex(u64::from(self.tcp_gnxt));
                                     print(" staged\n");
@@ -6140,6 +6167,31 @@ impl W12Wire {
                             // connections. One tracked session
                             // per service stands -- concurrent
                             // means :7 live WHILE :80 is live.
+                            //
+                            // F-W24MC-REV-2 (corr-w24-multi-conn):
+                            // a SYN repeating the just-closed
+                            // conn's exact endpoint is the stale
+                            // retransmit silicon's TIME_WAIT
+                            // absorbs -- it must not re-open a
+                            // phantom session on the dead seq
+                            // space, so the model counts it as
+                            // the duplicate segment it is and
+                            // stages nothing. Only a NEW tuple
+                            // re-listens (the guest's next
+                            // ephemeral sport), which is the
+                            // same discrimination the serving
+                            // arm's endpoint match keeps.
+                            let stale_tw = sport == self.tcp_lport
+                                && gip == self.tcp_gip;
+                            if stale_tw {
+                                self.tcp_dup += 1;
+                                if self.tcp_dup <= 8 {
+                                    print("[vmm_smoke] w23 tcp dup seq=");
+                                    print_hex(u64::from(seq));
+                                    print("\n");
+                                }
+                            }
+                            if !stale_tw {
                             self.tcp_syn += 1;
                             self.tcp_lport = sport;
                             self.tcp_gip = gip;
@@ -6188,6 +6240,7 @@ impl W12Wire {
                                 }
                             } else {
                                 self.pend_drop += 1;
+                            }
                             }
                         } else if flags & W23_RST != 0 {
                             // The guest's reset -- the session
@@ -7530,10 +7583,15 @@ fn w15net_done(
     // ledger -- `tsy` SYNs observed, `sya` SYN-ACKs staged,
     // `tes` handshakes completed, `tdt` data segments observed,
     // `tka` ACKs staged, `trp` reply segments pushed, `tfi`
-    // guest FINs observed, `tfa` FIN|ACKs staged, `tcl` closes
-    // confirmed, `tux` unexpected segments, `trs` guest RSTs,
-    // `tcb` checksum-drop segments, `tdp` duplicate-sequence
-    // segments re-acked. A clean session reads
+    // guest FINs observed, `tfa` FIN|ACKs staged, `tcl`
+    // incarnations retired (the confirmed st==3->4 close OR the
+    // RST-recycled listen retired at the next re-listen --
+    // F-W24MC-REV-1's fix), `tux` unexpected segments, `trs`
+    // guest RSTs,
+    // `tcb` checksum-drop segments, `tdp` duplicate segments
+    // (below-live-edge retransmits re-acked OR stale
+    // same-endpoint SYNs the TIME_WAIT guard absorbs --
+    // F-W24MC-REV-2's fix). A clean session reads
     // tsy>=1 sya=tsy tes=1 tdt>=1 trp>=1 tka>=tdt tfi=1
     // tfa=1 tcl=1 tux=0 trs=0 tcb=0.
     print(" tsy=");

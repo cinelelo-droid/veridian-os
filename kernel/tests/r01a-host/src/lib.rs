@@ -11728,6 +11728,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w24_http_fetch", /* Re-aim (corr-w24-http-fetch): corr pin mod admitted sorted */
         "r_corr_w24_hvc0_input", /* Re-aim (corr-w24-hvc0-input): corr pin mod admitted sorted */
         "r_corr_w24_init_progress", /* Re-aim (corr-w24-init-progress): corr pin mod admitted sorted */ /* heal (audit-merge-28): admit moved to sorted position -- the lane's sorted admit unioned past the later-landing corr-w24-third-reset-bound member at merge b297aeee9 (position artifact, no semantic effect) */
+        "r_corr_w24_multi_conn", /* Re-aim (corr-w24-multi-conn): corr pin mod admitted sorted */
         "r_corr_w24_third_reset_bound", /* Re-aim (corr-w24-third-reset-bound): corr pin mod admitted sorted */
         "r_corr_w24_virtio_rng", /* Re-aim (corr-w24-virtio-rng): corr pin mod admitted sorted */
         "r_d3_audit1",
@@ -12714,6 +12715,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w24-http-fetch |", /* Re-aim (corr-w24-http-fetch): corr ledger row admitted sorted */
         "| corr-w24-hvc0-input |", /* Re-aim (corr-w24-hvc0-input): corr ledger row admitted sorted */
         "| corr-w24-init-progress |", /* Re-aim (corr-w24-init-progress): corr ledger row admitted sorted */ /* heal (audit-merge-28): row moved to sorted position -- same union artifact as the MODS admit at merge b297aeee9 */
+        "| corr-w24-multi-conn |", /* Re-aim (corr-w24-multi-conn): corr ledger row admitted sorted */
         "| corr-w24-third-reset-bound |", /* Re-aim (corr-w24-third-reset-bound): corr ledger row admitted sorted */
         "| corr-w24-virtio-rng |", /* Re-aim (corr-w24-virtio-rng): corr ledger row admitted sorted */
         "| deep-interrupt-audit |", /* Re-aim (deep-interrupt-audit): audit row admitted sorted */
@@ -21150,3 +21152,29 @@ pub mod r_rev_w24_multi_conn;
 // successor_admits hatch. /* Re-aim (audit-merge-29):
 // this lane's END decl */
 pub mod r_audit_merge29;
+
+// LANE corr-w24-multi-conn -- the corrective leg closing the
+// two findings of rev-w24-multi-conn
+// (docs/reviews/REVIEW-W24-MULTI-CONN.md, VERDICT SOUND --
+// 0c/0M/0m/2n; branched off wave1/integration tip 065c44fa0
+// carrying the review's merge). Both close by mechanism in
+// vmm_smoke/src/linux_leg.rs (the declared test domain): the
+// <=1 arm retires a RST-recycled incarnation at the
+// re-listen and derives off the same (tcp_cls+1)<<12 stream
+// the st==4 arm serves -- a post-RST reconnect never
+// re-serves conn #1's base ISN (F-W24MC-REV-1); and the
+// st==4 arm absorbs a SYN repeating the dead conn's exact
+// endpoint as a stale TIME_WAIT retransmit -- only a new
+// tuple re-listens (F-W24MC-REV-2). Zero kernel/src/shared/
+// init/libveridian/tools bytes and zero edits to the review
+// pin file or the review doc's findings; no carrier re-run
+// is owed (conn #1 0x77230000 / conn #2 0x77232000 byte-exact
+// and the new paths are unreachable from the shipped
+// persona -- no emitted lines change). Corr doc
+// docs/tracku/CORR_W24_MULTI_CONN.md; sidecar
+// kernel/logs/solo-integration/corr-w24-multi-conn.cmd.txt;
+// gate logs kernel/logs/corr-w24-multi-conn/.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w24-multi-conn):
+// this lane's END decl */
+pub mod r_corr_w24_multi_conn;
