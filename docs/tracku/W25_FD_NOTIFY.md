@@ -38,12 +38,16 @@ SA_SIGINFO|SA_RESTORER flag values.
 - `timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK|TFD_CLOEXEC)`
   (`w25fd tcr fd= rc=`), then `timerfd_settime` armed one-shot
   30ms relative (`w25fd tst rc=`).
-- The notification wait: `poll(&pfd, 1, 5000)` on the timerfd
-  brackets `clock_gettime` around the call -- poll only posts
-  POLLIN when the guest kernel's timer wheel fires the expiry
-  on the real LAPIC tick, so `rc=1 ev=1 ela=<ms> ok=1` is a
-  real guest-time wait measured on the same clock
-  (`w25fd pol`).
+- The notification wait: the 30ms `tst` arm expires inside
+  the emit gap between the marks, so the leg re-arms a fresh
+  500ms one-shot (`timerfd_settime`,
+  `it_value.tv_nsec = 500000000`) adjacent to
+  `poll(&pfd, 1, 5000)` on the timerfd; `clock_gettime`
+  brackets the call -- poll only posts POLLIN when the guest
+  kernel's timer wheel fires the expiry on the real LAPIC
+  tick, so `rc=1 ev=1 ela=<ms> ok=1` is a real guest-time
+  wait measured on the same clock (`w25fd pol`; the carrier's
+  `ela=2287` measured that 500ms arm).
 - `read(tfd, buf, 8)` returns the expiry count as a u64
   (`w25fd twt n=8 exp= ok=`); a 20ms periodic re-arm plus a
   55ms nanosleep accumulates `exp >= 2` (`w25fd tpr`) -- the

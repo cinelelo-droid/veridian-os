@@ -74,7 +74,10 @@ GOAL EVIDENCE (verbatim, carrier log):
     sct = write 3 then three reads r1=1 r2=1 r3=1 (counting-
           semaphore decrement, one unit per read) and a fourth
           read dr=-11 (-EAGAIN): the semaphore drained to zero.
-    sbk = the semaphore fd's storeback check rc=1.
+    sbk = rt_sigprocmask(SIG_BLOCK, {USR1}) rc=1 -- the
+          mask-block stage's mark: SIGUSR1 is blocked before
+          arming so the signalfd read (never a handler frame)
+          owns the delivery.
     ins = rt_sigaction(SIGUSR1, SA_SIGINFO|SA_RESTORER handler)
           rc==0 -- a real handler installed; pid 1 is
           SIGNAL_UNKILLABLE so the install is what keeps SIGUSR1
