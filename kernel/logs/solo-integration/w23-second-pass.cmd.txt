@@ -1,0 +1,130 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    /home/ubuntu/repos/veridian-os-w23
+           (worktree on feat/w23-second-pass, branched off
+           origin/wave1/integration tip bd95f2e44)
+BASE:      wave1/integration @bd95f2e44
+BRANCH:    feat/w23-second-pass (lane w23-second-pass)
+COMMITS:   (see git log feat/w23-second-pass)
+PR:        base wave1/integration
+VERDICT:   NAMED BOUND ROOT-CAUSED + UPSTREAM BOUND CLOSED;
+           SUCCESSOR NAMED HONESTLY. (1) The w22-named retfq
+           bound is FALSIFIED as a divergent second pass: the
+           observed gdtr=0x1da6010 is exactly the gdt64
+           pseudo-descriptor double-apply (0xed3010+0xed3000)
+           on member bytes past the old 2560-page snapshot
+           cover; rsp=0x3a0eff0 is the normal second-pass value
+           (rbx 0x2c37000+0xdd8000-16); cs word 0x10, not 0x1.
+           The fix is the already-merged 8-frame snap cover
+           (W19SB_SNAP_FRAMES=8) -- verified live: `snap=3540p`,
+           `member restored=3540p`, boot-2's gdtr=0xed3010
+           single-apply. (2) The bound this lane's fresh run
+           exposed and closed: `reboot=t` (BOOT_TRIPLE) makes
+           the guest's `reboot -f` run idt_invalidate + int3
+           at 0xffffffff812d0590; the leg's LMA fast path kept
+           Inject(vec)'ing the reported stage vec (0xd, the
+           escalated #GP -- not literal vec 3) into the empty
+           guest IDT -> 4096-exit loop, door never fired. FIX: the LMA reflect now
+           gates on w19_gate_state(vec)==Ok; a dead gate falls
+           to the shared cascade -> W19Dlvry::Triple ->
+           `w17r reset req triple` -> commit -> boot-2
+           progresses to real userspace. (3) Successor bound
+           named honestly: `w15 post-userspace bound: 8192
+           kernel exits, last user rip=0x49d890` with a live
+           task parked at sys_reboot(169) (boot-2's own
+           `reboot -f`) and the `No irq handler for 0.48`
+           virtio re-raise storm in-window -- the
+           virtio-transports storm the brief pre-named;
+           reported, not gold-plated.
+           Carrier logs: kernel/logs/w23-second-pass/
+           carrier-release.host-smp1-m768.log (163,433 lines,
+           single clean QEMU, iter1 sha256 c28b17456ba25291...),
+           carrier-release.host-smp1-m768.before.log
+           (142,994-line pre-fix run, sha256 7f091dd41139c8...).
+
+Lane: root-cause WHY boot-2's control flow diverges into a
+second pass that builds a different GDT/stack than boot-1's,
+and close it -- the guest must progress through startup_32
+toward real boot-2 userspace (docs/tracku/W22_SECOND_BOOT_BOUND.md).
+
+ROOT CAUSE (three layers, per docs/tracku/W23_SECOND_PASS.md):
+(1) NAMED retfq bound = stale member byte, not divergent
+control flow: startup_64's `leaq gdt64(%rip)` -> `addq
+%rax,2(%rax)` mutates member rva 0xdd3002 (pd field 0x10 ->
+0xed3010 boot-1); page ~3539 sat past the 5-frame snap cover,
+so the reset-commit restore never rewrote it; boot-2's
+identical addq re-applies -> 0xed3010+0xed3000 = 0x1da6010
+verbatim = the observed gdtr. All-zero GPA -> null CS -> #GP
+-> empty-IDT reflect -> loop. Closed at tip by
+W19SB_SNAP_FRAMES=8 (4096p >= 3540p member; parse refuses
+page_count > 4096 - first_slot). Residual re-decoded
+(corr-w23-second-pass, F-W23SP-REV-1): print_hex's `0x%x`
+unpadded tokens `0x660x20x10...` decode to bytes 66 02 10 --
+the pushed-rip cell IS the lea result 0x100266, the frame is
+exactly correct, no stale qword exists.
+(2) UPSTREAM bound = the int3 door never fired: BOOT_TRIPLE
+invalidates the IDT then faults on int3; on silicon the #BP
+delivery faults -> #DF -> triple -> reset. The leg's
+w19_deliver_verdict LMA branch assumed LMA => live IDT and
+returned Inject(vec) forever -> same-rip loop -> w9 bound.
+FIX (vmm_smoke/src/linux_leg.rs only): the LMA fast reflect
+is gated on vec's gate resolving (w19_gate_state == Ok ->
+unchanged push-probe + Inject); a dead gate falls through to
+the shared delivery cascade -> gate8 dead -> Triple -> door.
+Zero kernel/src/shared/ABI bytes; no reset-contract change.
+(3) Boot-2 verified: flat-32 entry -> startup_32/64 ->
+retfq passes (gdtr=0xed3010) -> decompressor -> kernel ->
+console -> real userspace -> parked sys_reboot(169) ->
+post-userspace bound (8192 kernel exits: PCI cfg churn +
+WRMSR + HLT + irq-0.48 storm) -> teardown.
+
+CARRIER COMMAND:
+  tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host \
+      --smp 1 --memory 768 --release --run-root /tmp/w23-run \
+      --log kernel/logs/w23-second-pass/carrier-release.host-smp1-m768.log
+  payload: target/linux-guest/{bzImage,initramfs.cpio}
+  (buildroot 2026.08, kernel 7.1.13; member 3540 pages)
+
+SUITE COMMAND:
+  cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-w23 \
+      cargo test --manifest-path \
+      /home/ubuntu/repos/veridian-os-w23/kernel/tests/r01a-host/Cargo.toml --lib
+
+GATES:
+  cargo check -p vmm_smoke --target x86_64-unknown-none  -> clean
+  bash tools/check-abi-freeze.sh                        -> PASS
+  rustfmt +nightly-2026-09-02 --edition 2021
+      --config skip_children=true on own files          -> clean
+  US-ASCII authored lines only
+
+SUITE:     test result: FAILED. 9050 passed; 533 failed; 19
+           ignored; 0 measured; 0 filtered out; finished in
+           25.29s (lane head, carrier-verified build)
+
+EXPECTED-RED (classified; list don't fix):
+  - r_w23_second_pass: 5/5 green (lane pins).
+  - Two w22 review pins tripped transiently on the leg edit's
+    byte-shift (windowed slices anchored on the LMA arm):
+    r_rev_w22_second_boot_bound::push_dead_probe_and_cpl0_gate
+    and ::defect_m_w22sbb_rev2_push_dead_binds_push_site -- both
+    GREEN again at head after the W23 comment names the
+    branch-head form `if efer & 0x400 != 0` and the IST-binding
+    phrase inside their [idx-1600, idx+600] windows. No pin
+    re-aimed; zero drift vs bd95f2e44 intended-state.
+  - r_rev_w19_reset_trampoline::cascade_structure_rederived:
+    PRE-EXISTING red -- its needle
+    `w19_deliver_verdict(&gmap, vcpu_cptr, vec8)` never matched
+    since the corr lane added the `_err_code` parameter
+    (call site `w19_deliver_verdict(\n  &gmap, vcpu_cptr, vec8,
+    _err_code,\n)` predates this lane). Integrator-owned.
+  - Standing review/defect classes red as before this lane:
+    r_rev_w22_blk_persist defect_{m,n}_w22bp_rev1..6,
+    r_rev_w22_virtio_console defect_{m,n}_w22vc_rev1..3,
+    review_bookkeeping reds on leg-touching lanes ("working
+    tree carries a production byte: vmm_smoke/src/linux_leg.rs"
+    -- the expected class for any lane that edits the leg),
+    r_rev_w5_sharedframe_nested / r_w3_sharedframe_dma_bind
+    sharedframe reds, r_wave{4,5,a_c6} census rows, and the
+    remaining wave-rolling drift (9050+533+19 vs w22-lane's
+    8971+509: +78/+24 landed on wave1/integration since).
+    All on files this lane never touched.

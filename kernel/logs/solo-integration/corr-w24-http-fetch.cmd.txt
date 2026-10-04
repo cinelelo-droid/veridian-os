@@ -1,0 +1,191 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-corr-w24-http-fetch
+           (lane branched off origin/wave1/integration tip
+           6cea376ba carrying the rev-w24-http-fetch merge)
+BASE:      wave1/integration @6cea376ba (paired worktree
+           /tmp/veridian-base-w24hf, detached)
+BRANCH:    corr/w24-http-fetch (lane corr-w24-http-fetch)
+COMMITS:   (see git log wave1/integration..HEAD)
+PR:        base wave1/integration, title
+           `corr-w24-http-fetch: x8`
+VERDICT:   all eight defect pins green -- seven via
+           doc/record corrections (frozen probe narrated
+           "reset + bare ACKNOWLEDGE, DRIVER never written"
+           on doc + sidecar + impl-pin comment,
+           F-W24HF-REV-1; `.gitignore` comment names the
+           env-blocked stall evidence + discrimination
+           carriers, F-W24HF-REV-2; "13 tests" on sidecar +
+           row, F-W24HF-REV-3; the TRACK-U row names the w23
+           chain's all-zero :7 ledger on this carrier,
+           F-W24HF-REV-4; the `due=15654` needle names its
+           own carrier, F-W24HF-REV-5; the endpoint-blind
+           :80 RST arm is named, F-W24HF-REV-6; the fired
+           `w15 post-userspace bound: 8192 kernel exits`
+           bound is named verbatim, F-W24HF-REV-8) and one
+           via a real state-machine fix in the :80 peer walk
+           (F-W24HF-REV-7: the syn_rcvd arm is no longer
+           `else if`-bound to the serving walk -- a FIN
+           riding the completing ACK is consumed into
+           `http_gnxt` in the same pass and answered
+           FIN|ACK -> st=3; the vmm_smoke-side fix the
+           review put in scope). Zero edits to the review
+           pin file (kernel/tests/r01a-host/src/
+           r_rev_w24_http_fetch.rs) and zero edits to the
+           review doc's findings (append-only corrective
+           addendum); zero kernel/src + shared + init +
+           tools bytes (the only code touch is
+           vmm_smoke/src/linux_leg.rs, the declared test
+           domain). No corrective carrier re-run is owed:
+           the exchange stays unreached under the
+           pre-existing guest-tick bound the w24-guest-tick
+           lane owns (impl stays honest-PARTIAL; no tick
+           implemented) -- the committed carrier
+           (kernel/logs/w24-http-fetch/
+           carrier-release.host-smp1-m768.log) stays the
+           runtime evidence under the frozen pins, and every
+           fix's obligation is re-derived host-side live by
+           the corr pins.
+
+SCOPE:     TRACK-U-NATIVE-USERLAND.md (impl row corrections:
+           w23 chain outcome + "13 tests"; +1 corr END row) +
+           kernel/tests/r01a-host/src/lib.rs (x3 admits:
+           sorted MODS after `r_corr_w23_tcp_handshake`,
+           sorted ROWS after `| corr-w23-tcp-handshake |`,
+           END decl append) + docs/tracku/W24_HTTP_FETCH.md
+           (completing-ACK bullet names the consumed-FIN
+           corner + fix; RST bullet named endpoint-blind;
+           stall bullet narrates the committed trace; the
+           fired bound named verbatim) +
+           kernel/logs/solo-integration/w24-http-fetch.cmd.txt
+           (stall trace + status lines + `due=15654` +
+           "13 tests") + kernel/tests/r01a-host/src/
+           r_w24_http_fetch.rs (tick-block comment narrates
+           the committed trace) + .gitignore (comment names
+           the stall evidence) + vmm_smoke/src/linux_leg.rs
+           (F-W24HF-REV-7: completing-ACK arm unbound from
+           the serving walk; catch-all guarded `st != 1`) +
+           docs/reviews/REVIEW-W24-HTTP-FETCH.md
+           (append-only corrective addendum). Lane files:
+           corr pin file kernel/tests/r01a-host/src/
+           r_corr_w24_http_fetch.rs, TRACK-U +1 END row
+           `| corr-w24-http-fetch |`,
+           docs/tracku/CORR_W24_HTTP_FETCH.md, this sidecar.
+
+FINDINGS CLOSED:
+  F-W24HF-REV-1 (m) -- "ACK|DRIVER written" was never true:
+    the carrier's complete status-port io trace is `wr v=0x0`
+    (reset) + rd + rd + `wr v=0x1` (bare ACKNOWLEDGE) + rd;
+    `v=0x3` absent and the guest sysfs readback prints
+    `status=0x00000001`. Corrected on the lane doc, both
+    sidecar lines, and the impl pin's tick-block comment.
+    corr_rev1 re-walks the trace in order off the carrier.
+  F-W24HF-REV-2 (m) -- the `.gitignore` comment claimed the
+    carrier records the full exchange; it now names the
+    env-blocked stall verbatim (five status-port accesses,
+    the yield-spin ifindex fail, parked pid1, clean
+    teardown) + the two discrimination carriers. corr_rev2
+    re-censuses the all-zero :80 ledger.
+  F-W24HF-REV-3 (m) -- "11 tests" on the impl sidecar + the
+    TRACK-U row is the real count 13 (re-counted live off
+    the impl pin). corr_rev3 re-counts + asserts both.
+  F-W24HF-REV-4 (m) -- the row claimed the w23 chain ran in
+    the same carrier ("regression: both pass"); its :7
+    ledger is all-zero (`tsy=0 ... tdp=0`) -- the ifindex
+    fail parks the whole net roster before either session.
+    The row now names the committed outcome (both exchanges
+    post-tick-lane targets). corr_rev4 re-checks the last
+    `w15net done:` census.
+  F-W24HF-REV-5 (n) -- `due=15339` is the stall-tip log's
+    value; the carrier prints `due=15654`. The needle now
+    names its own carrier. corr_rev5 re-greps both logs.
+  F-W24HF-REV-6 (n) -- the :80 RST arm fires before the
+    `http_lport`/`http_gip` endpoint match; the lane doc
+    now names it endpoint-blind (a served-port RST from any
+    endpoint resets the live session -- the w23 review's
+    exposure class). corr_rev6 re-derives the arm ordering.
+  F-W24HF-REV-7 (n) -- real fix in `vmm_smoke/src/
+    linux_leg.rs`: `if self.http_st == 2` is no longer
+    `else if`-bound to the syn_rcvd arm, so a segment that
+    just completed the handshake flows through the serving
+    walk in the same pass -- a riding FIN is consumed into
+    `http_gnxt` (+1), staged FIN|ACK, st=3 (empty-close
+    shape); a riding payload likewise reaches the request
+    arm. Failed completing ACKs still count `unx` exactly
+    once (the st==1 arm's own else; the catch-all is
+    guarded `else if self.http_st != 1`). The lane doc
+    names the corner + the consumed shape. corr_rev7
+    re-reads the corrected arm structure off the source.
+  F-W24HF-REV-8 (n) -- "the post-init park bound" named no
+    bound; the doc now names `w15 post-userspace bound:
+    8192 kernel exits` tripping while pid1 sat parked in
+    `pause()` (`nr=34` on the w18 frame) -- both verbatim
+    on the carrier. corr_rev8 re-greps both needles.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  Sibling census/TRACK-U literal drift on the +1 END row
+  and +1 lib.rs decl + MODS/ROWS admit (row counters,
+  decl-count censuses, `successor_admits`-class
+  last-row/last-mod pins); `r_rev_w24_http_fetch::
+  zero_production_bytes` red by design -- the frozen pin
+  asserts zero vmm_smoke bytes in the lane delta and this
+  lane's mandated F-7 fix touches
+  `vmm_smoke/src/linux_leg.rs` (the review put the peer fix
+  in scope); head-relative self-purity pins on prior lanes
+  reading this lane's edits as a production touch of their
+  own scope. Named in the paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm):
+  Base: clean detached worktree /tmp/veridian-base-w24hf
+    @6cea376ba -- 9209 passed / 558 failed / 19 ignored
+    (9,786 tests).
+  Head (post-commit): committed corr/w24-http-fetch tip
+    cf16190f8 -- 9221 passed / 557 failed / 19 ignored
+    (9,797 tests; +11 own corr pins, 8 healed, 7 new-red).
+  comm -23 (base-red -> head-green, healed):
+    exactly the EIGHT defect pins this lane exists to
+    close --
+    r_rev_w24_http_fetch::tests::
+      defect_m_w24hf_rev1_stall_narrated_past_driver
+      defect_m_w24hf_rev2_gitignore_overclaims_carrier
+      defect_m_w24hf_rev3_test_count_miscount
+      defect_m_w24hf_rev4_row_claims_w23_chain_ran
+      defect_n_w24hf_rev5_due_needle_wrong_log
+      defect_n_w24hf_rev6_rst_arm_endpoint_blind_unnamed
+      defect_n_w24hf_rev7_fin_on_completing_ack_unnamed
+      defect_n_w24hf_rev8_park_bound_misnamed
+  comm -13 (base-green -> head-red, new):
+    seven sanctioned self-purity reds, all integrator-owned
+    and classified, not chased --
+    r_rev_w24_http_fetch::tests::zero_production_bytes
+      the frozen review pin asserting the lane carries zero
+      vmm_smoke bytes in merge-base..HEAD; it trips on this
+      lane's mandated F-7 fix (vmm_smoke/src/linux_leg.rs)
+      -- the review itself put the :80 peer fix in scope.
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+      asserts zero docs/tracku bytes in merge-base..HEAD;
+      trips on this lane's mandated corr doc (same class
+      corr-w23-post-userspace + corr-w24-virtio-rng
+      recorded).
+    r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+    r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+    r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+    r_rev_w21_console_open::tests::zero_unowned_production_bytes
+    r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+      frozen head-relative self-purity pins asserting zero
+      vmm_smoke/ bytes in merge-base..HEAD; they read the
+      F-7 linux_leg.rs touch as production bytes in their
+      frozen lane scope. All heal at the next
+      wave1/integration fuse (the merge-base moves past the
+      lane commit).
+
+GATES:
+  host suite: cd /tmp && RUST_MIN_STACK=16777216
+    R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+  abi-freeze: bash tools/check-abi-freeze.sh
+  vmm_smoke: cargo check -p vmm_smoke --target
+    x86_64-unknown-none + stage_span demand re-measure on
+    the built ELF
+  rustfmt +nightly-2026-09-02 --edition 2021 on
+    r_corr_w24_http_fetch.rs + linux_leg.rs hunks
+  US-ASCII on authored + corrected files

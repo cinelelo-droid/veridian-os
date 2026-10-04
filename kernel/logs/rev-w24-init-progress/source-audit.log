@@ -1,0 +1,123 @@
+rev-w24-init-progress source audit -- committed-bytes checks.
+
+=== 1. F-W24IP-REV-1: the merged tip does not compile vmm_smoke =
+
+Merge under review: 1459e025aafe42ab90241f2e0c363ef6825c971c
+  parents: 208610375 (wave1/integration) + f53e1a7f4 (impl tip)
+  impl's own base: 8be51e6b5 (merge-base of the two parents)
+
+$ cargo check -p vmm_smoke --target x86_64-unknown-none   (merged tip)
+  error[E0502]: cannot borrow `uart_rx` as immutable because it
+    is also borrowed as mutable
+  error[E0503]: cannot use `w13_script_off` because it was
+    mutably borrowed
+  error[E0503]: cannot use `w14_script_off` because it was
+    mutably borrowed
+  error[E0503]: cannot use `w15_script_off` because it was
+    mutably borrowed
+  error[E0503]: cannot use `w20_script_off` because it was
+    mutably borrowed
+  error[E0503]: cannot use `w21_script_off` because it was
+    mutably borrowed
+  error[E0503]: cannot use `w17r_script_off` because it was
+    mutably borrowed
+  -- 7 errors total, all inside the `if park_bound` block.
+
+Mechanism (vmm_smoke/src/linux_leg.rs):
+  * `let mut park = W15Park { ... }` at ~12811 takes `&mut` on
+    uart_rx, w13_script_off, w14_script_off, w15_script_off,
+    w17r_script_off (field w17_script_off), w20_script_off,
+    w21_script_off (struct fields declared &'a mut at :1119+);
+    park's borrows stay live through its last use.
+  * The `if park_bound` block (~13245) first runs
+    w24-third-reset-bound's dump: `uart_rx.w24_park_state()`
+    plus bare reads `w13_script_off ... w17r_script_off`
+    (~13259-13303) -- 7 bare uses of park-borrowed locals.
+  * Then w24-init-progress's dump runs `park.uart_rx.ier()`
+    ... `park.uart_rx.rx_claimed()` (~13306-13324) -- extending
+    park's live borrows across every bare read above.
+  * Each parent compiles: feat tip f53e1a7f4 `cargo build -p
+    vmm_smoke` PASS (no third-reset block present); integration
+    parent 208610375 `cargo check` PASS (no park.uart_rx dump).
+    The defect is strictly union-created: git merged textually
+    clean, the borrow checker disagrees.
+  * Fix shape verified on a scratch copy (not committed):
+    prefix the seven bare reads with `park.` (7 edits) ->
+    `cargo check` PASS. The pin asserts the fix-agnostic
+    shape: no bare use of the seven borrowed locals before
+    the last `park.` use inside the bound block.
+
+=== 2. impl scope vs merge delta =================================
+
+$ git diff --name-only 8be51e6b5 f53e1a7f4   (impl lane delta)
+  .gitignore
+  TRACK-U-NATIVE-USERLAND.md
+  docs/tracku/W24_INIT_PROGRESS.md
+  init/src/loader.rs
+  kernel/logs/solo-integration/w24-init-progress.cmd.txt
+  kernel/logs/w24-init-progress/carrier-release.host-smp1-m768.cmd.txt
+  kernel/logs/w24-init-progress/carrier-release.host-smp1-m768.log
+  kernel/logs/w24-init-progress/carrier-release.noprobes-m768.cmd.txt
+  kernel/logs/w24-init-progress/carrier-release.noprobes-m768.log
+  kernel/tests/r01a-host/src/lib.rs
+  kernel/tests/r01a-host/src/r_w24_init_progress.rs
+  vmm_smoke/src/boot/uart16550.rs
+  vmm_smoke/src/linux_leg.rs
+
+  => zero kernel/src/shared/tools bytes; the vmm_smoke additions
+     are bound-side diagnostics only (park-uart dump + ring-dump
+     reuse + three read-only uart getters). BUT init/src/loader.rs
+     is touched -- the lane's own "zero ... init ... bytes" scope
+     headers are falsified by the lane's own file list
+     (F-W24IP-REV-2).
+
+=== 3. stage_span re-aim vs the built ELF ========================
+
+init/src/loader.rs re-aim ledger at ~2570-2590 (verbatim chain):
+  base 122 + w21-cf9 +4 = demand 126 -> band ..4014
+  w24-third-reset-bound: 127 (+1 PT_LOAD) -> 4015
+  w24-init-progress: 129 (112 PT_LOAD + 16 stack + DDENV)
+    re-measured on the triple union -> 4017
+  union third-reset + init-progress: 129 + 1 = 130 -> 4018
+stage_span block: `base: 3888, limit: 4018` with fence
+headroom 4018..4096 -- matches.
+
+Independent measurement (scratch trees, not committed):
+  * feat tip f53e1a7f4 vmm_smoke.elf built with the runner's
+    exact rustflags (`-Tagent.ld --entry=_start -z
+    max-page-size=4096 -C relocation-model=static -C
+    code-model=small --static --no-dynamic-linker`, release,
+    --features w22-virtio-console): 112 PT_LOAD pages ->
+    demand = 112 + 16 stack + 1 DDENV = 129 == capacity of
+    `limit: 4017` on the feat tip. EXACT.
+  * merged tip + compile fix applied (union builds): 113
+    PT_LOAD pages -> demand = 113 + 16 + 1 = 130 == capacity
+    of `limit: 4018` on the merged tip. EXACT.
+  The re-aim numbers are honest; only their provenance record
+  is missing (F-W24IP-REV-3).
+
+=== 4. bound-side diagnostics, no production behavior change ===
+
+  * uart16550.rs: three new getters are field reads only --
+    `pub fn ier(&self) -> u8` (:253), `pub fn
+    rdai_hold(&self) -> u64` (:258), `pub fn
+    rbr_full(&self) -> bool` (:263). No state change.
+  * linux_leg.rs: `w15 park uart:` prints only inside `if
+    park_bound` (post-bound forensics). `w21_blk_ring_dump`
+    factored out of the `cen.empty % 4096 == 0` site and
+    re-asked at the bound -- both call sites read-only dumps.
+    `w22_bar3_pin_slot` is a compile-required arg the w22
+    console call site was missing vs the existing
+    `w12_cfg_write(pin_slot: &mut u64)` signature (:4379);
+    it is plumbing, not behavior.
+  * loader.rs: stage_span is spec bookkeeping for the ELF's
+    real footprint (verified exact above); census bookkeeping,
+    no boot-path semantics changed.
+
+=== 5. rev lane's own scope =======================================
+
+  This lane authors ONLY: the review doc, this evidence dir,
+  the rev pin file + lib.rs x3 admits, the TRACK-U END row,
+  the rev sidecar, .gitignore +1 negation. ZERO
+  kernel/src/shared/init/vmm_smoke/tools bytes; ZERO edits to
+  the impl pin/doc/sidecar/row (defects go to corr lanes).

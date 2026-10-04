@@ -49,8 +49,8 @@ mod tests {
     use crate::source_pins::{read_anchor, repo_root};
     use crate::successor_admits;
     use crate::vmm_boot::consumer::{
-        Lapic, Pit2, LAPIC_BASE_MSR, LAPIC_DCR, LAPIC_ICR, LAPIC_LVTT, LAPIC_SVR,
-        LAPIC_TICKS_PER_EXIT, LAPIC_TMICT, LAPIC_TSCD_MSR, PIT2_TICKS_PER_EXIT,
+        guest_tsc, Lapic, Pit2, LAPIC_BASE_MSR, LAPIC_DCR, LAPIC_ICR, LAPIC_LVTT,
+        LAPIC_SVR, LAPIC_TMICT, LAPIC_TSCD_MSR, PIT2_TICKS_PER_EXIT,
     };
 
     const LOG: &str = "kernel/logs/w10-guest-tick/carrier-release.host-smp1-m512.log";
@@ -181,8 +181,10 @@ mod tests {
 
     /// The LAPIC model's working legs, re-driven host-side:
     /// SVR-bit8 gates delivery, TMICT arm + DCR debit + periodic
-    /// reload fire `due()`, TSCD MSR anchors `tsc_accum` (fires next
-    /// tick), `note_icr` decodes self/all-inc/targeted-dest8-bit0
+    /// reload fire `due()`, TSCD MSR (re-aimed w24) stores the
+    /// absolute deadline verbatim and fires only when the guest's
+    /// real TSC crosses it (a far-future arm never fires early),
+    /// `note_icr` decodes self/all-inc/targeted-dest8-bit0
     /// and refuses all-but-self. These all pass — the defects are
     /// elsewhere.
     #[test]
@@ -200,13 +202,24 @@ mod tests {
         assert!(apic.due(), "armed+SVR-on should be due");
         assert_eq!(apic.take_due(), Some(0xec));
         assert!(!apic.due(), "take_due consumed");
-        // TSCD: deadline write anchors accum; fires next tick.
+        // TSCD (re-aimed w24): a far-future arm must NOT fire on
+        // the next tick -- the w10 anchor fired every arm ~1 exit
+        // early and that was the guest's whole freeze. An
+        // already-past arm fires once.
         let mut apic2 = Lapic::new();
         apic2.write(LAPIC_SVR, (1 << 8) | 0xff);
         apic2.write(LAPIC_LVTT, (0b10 << 17) | 0xec); // TSCD mode
-        apic2.write(LAPIC_TSCD_MSR, 1_000_000_000_000);
+        apic2.write(LAPIC_TSCD_MSR, guest_tsc() + 1_000_000_000_000);
+        for _ in 0..16 {
+            apic2.tick();
+        }
+        assert!(!apic2.due(), "TSCD fired before the real expiry");
+        assert_eq!(apic2.tsc_fires(), 0);
+        apic2.write(LAPIC_TSCD_MSR, guest_tsc() - 1); // already past
         apic2.tick();
-        assert!(apic2.due(), "TSCD anchor did not fire");
+        assert!(apic2.due(), "TSCD past deadline did not fire");
+        assert_eq!(apic2.take_due(), Some(0xec));
+        assert!(!apic2.due(), "TSCD fire did not latch once");
         // note_icr via the ICR MSR: self-NMI shorthand (DM=4,
         // shorthand=1).
         let mut apic3 = Lapic::new();

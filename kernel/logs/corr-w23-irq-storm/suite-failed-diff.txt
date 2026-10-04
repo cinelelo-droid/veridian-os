@@ -1,0 +1,61 @@
+corr-w23-irq-storm paired suite diff
+base = 6c39bde8a (branch point), head = branch tip post-fuse
+(fusion merge of fb74ae0a5 = tip with corr-w23-second-pass +
+feat/w23-tcp-handshake landed).
+base:  9075 passed / 558 failed / 19 ignored (41.76s)
+head:  9092 passed / 561 failed / 19 ignored (28.86s)
+(head adds the 5 corr pin tests + the landed lanes' tests,
+all own pins green)
+
+comm -23 (resolved -- in base, not in head): the 3 defect
+pins this lane closes, plus the 4 defect pins the fused
+corr-w23-second-pass lane healed on tip (merge-inherited):
+  r_rev_w23_irq_storm::tests::defect_m_w23is_rev1_stale_fabricator_narration
+  r_rev_w23_irq_storm::tests::defect_n_w23is_rev2_guest_internal_overattribution
+  r_rev_w23_irq_storm::tests::defect_n_w23is_rev3_coverage_residual_unnamed
+  r_rev_w23_second_pass::tests::defect_m_w23sp_rev1_rip_cell_is_lea_result
+  r_rev_w23_second_pass::tests::defect_n_w23sp_rev2_reflected_vec_is_reported
+  r_rev_w23_second_pass::tests::defect_n_w23sp_rev3_commit_probe_emits_marker
+  r_rev_w23_second_pass::tests::defect_n_w23sp_rev4_gate_ok_defers_type
+
+comm -13 (new -- in head, not in base): 10, all in
+sanctioned classes:
+
+  r_corr_w22_second_boot_bound::tests::corr_bookkeeping
+  r_corr_w23_second_pass::tests::corr_bookkeeping
+    -- superseded literal: both pins froze the leg's
+    non-ASCII line census at 233; this lane's US-ASCII
+    authored rewrites (em-dash -> "--" inside the five
+    corrected blocks) reduced it to 229. Same class as
+    audit-24 n-AM24-6 (frozen-literal census drift).
+
+  r_rev_w23_irq_storm::tests::zero_production_bytes
+  r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+  r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+  r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+  r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+    -- head-relative self-purity (audit-24 n-AM24-5 class):
+    each asserts `git diff merge-base..HEAD` touches zero
+    production roots; the lane's mandated linux_leg.rs comment
+    hunk (comment text only, zero executable bytes) is a
+    vmm_smoke/src diff and trips the sweep.
+
+  r_rev_w16_unsafe_docs::tests::bookkeeping
+    -- integrator-owned merge-sweep (recorded by
+    corr-w22-virtio-console and prior corr sidecars): asserts
+    merge-base..HEAD touches zero docs/tracku/ bytes for the
+    frozen w16 rev lane; every corr lane's mandated corr doc
+    trips it.
+
+  r_rev_w21_arp_resolve::tests::wire_stages_only_on_observed_solicitation
+  r_w20_net_traffic::tests::carrier_up_and_marks_hardened
+    -- merge-inherited: verified FAILED on bare tip
+    fb74ae0a5 (integrator-owned drift after the
+    w23-tcp-handshake leg changes); not introduced by this
+    lane.
+
+zero committed-green pins broken outside sanctioned classes;
+zero heals authored. NOTE: the union resolution carries the
+tip-healed `| w23-second-pass |` impl row (corr-w23-second-
+pass's F-1 fix) verbatim -- an earlier draft resolution
+reverted it and was corrected before this record.

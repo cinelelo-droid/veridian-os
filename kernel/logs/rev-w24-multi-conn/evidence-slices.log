@@ -1,0 +1,69 @@
+# rev-w24-multi-conn evidence slices -- needles out of the committed carrier
+# kernel/logs/w24-multi-conn/carrier-release.host-smp1-m768.log
+# sha256 d59d3bd0f7b4e64ffc5611d7ea433ae3a77d0c8263f8c6fb735240dd0d6277f7, 383049 lines
+
+== serial baseline (conn #1, both services) ==
+254093:[vmm_smoke] w23 tcp syn seg=0x520x550xa0x00x20x20x20x760x650x720x690x640x80x00x450x00x00x3c0xa80x630x400x00x400x60x7a0x480xa0x00x20xf0xa0x00x20x20xe90xac0x00x70xbf0x50x370x830x00x00x00x00xa00x20xfa0xf00x10x1e0x00x00x20x40x50xb40x40x2
+254094:[vmm_smoke] w23 tcp syn sport=59820 seq=0xbf053783
+254095:[vmm_smoke] w23 tcp synack seq=0x77230000 ack=0xbf053784 staged
+254110:[vmm_smoke] w23 tcp estab seq=0xbf053784 ack=0x77230001
+259101:[vmm_smoke] w23 tcp closed
+270947:[guest] veridian-ldd guest: w23 done
+270960:[vmm_smoke] w24 http syn seg=0x520x550xa0x00x20x20x20x760x650x720x690x640x80x00x450x00x00x3c0x1a0x450x400x00x400x60x80x670xa0x00x20xf0xa0x00x20x20xaa0xf00x00x500x300x680x9f0xf0x00x00x00x00xa00x20xfa0xf00x800x940x00x00x20x40x50xb40x40x2
+270961:[vmm_smoke] w24 http syn sport=43760 seq=0x30689f0f conn=1
+270962:[vmm_smoke] w24 http synack seq=0x77241000 ack=0x30689f10 staged
+270977:[vmm_smoke] w24 http estab seq=0x30689f10 ack=0x77241001
+278468:[vmm_smoke] w24 http closed
+
+== conn #2 wire trail (concurrent pair) ==
+288300:[vmm_smoke] w23 tcp syn seg=0x520x550xa0x00x20x20x20x760x650x720x690x640x80x00x450x00x00x3c0xeb0x780x400x00x400x60x370x330xa0x00x20xf0xa0x00x20x20xe90xb20x00x70xb70xbb0x490x940x00x00x00x00xa00x20xfa0xf00x220x8f0x00x00x20x40x50xb40x40x2
+288301:[vmm_smoke] w23 tcp syn sport=59826 seq=0xb7bb4994 conn=2
+288302:[vmm_smoke] w23 tcp synack seq=0x77232000 ack=0xb7bb4995 staged
+288304:[vmm_smoke] w24 http syn seg=0x520x550xa0x00x20x20x20x760x650x720x690x640x80x00x450x00x00x3c0x360x9c0x400x00x400x60xec0xf0xa0x00x20xf0xa0x00x20x20xaa0xf40x00x500x130xb30x9c0xbb0x00x00x00x00xa00x20xfa0xf00x1b0x280x00x00x20x40x50xb40x40x2
+288305:[vmm_smoke] w24 http syn sport=43764 seq=0x13b39cbb conn=2
+288306:[vmm_smoke] w24 http synack seq=0x77242000 ack=0x13b39cbc staged
+288320:[vmm_smoke] w23 tcp estab seq=0xb7bb4995 ack=0x77232001
+288322:[vmm_smoke] w24 http estab seq=0x13b39cbc ack=0x77242001
+289495:[guest] veridian-ldd guest: w24mc syn a-err=115 b-err=115
+291113:[guest] veridian-ldd guest: w24mc both-open a_pr=1 a_err=0 b_pr=1 b_err=0
+292038:[guest] veridian-ldd guest: w24mc both-open=1
+293260:[guest] veridian-ldd guest: w24mc tcpdump-both-open begin
+300599:[guest]    0: 0F02000A:E9AC 0202000A:0007 06 00000000:00000000 03:00001645 00000000     0        0 0 3 00000000780266e8                                      
+304263:[guest]    1: 0F02000A:E9B2 0202000A:0007 01 00000000:00000000 00:00000000 00000000     0        0 436 2 000000008a529f5b 201 0 0 10 -1                      
+307939:[guest]    2: 0F02000A:AAF4 0202000A:0050 01 00000000:00000000 00:00000000 00000000     0        0 437 2 00000000a1a2bb77 201 0 0 10 -1                      
+307952:[vmm_smoke] w23 tcp data n=26 seq=0xb7bb4995
+307953:[vmm_smoke] w23 tcp ack staged
+307954:[vmm_smoke] w23 tcp reply n=23 staged
+309075:[guest] veridian-ldd guest: w24mc a send rc=26 errno=0
+309088:[vmm_smoke] w24 http req n=37 seq=0x13b39cbc
+309089:[vmm_smoke] w24 http req path=ok
+309090:[vmm_smoke] w24 http seg seq=0x77242001 n=39 staged
+309091:[vmm_smoke] w24 http seg seq=0x77242028 n=22 staged
+309092:[vmm_smoke] w24 http seg seq=0x7724203e n=22 staged
+309093:[vmm_smoke] w24 http finack staged
+310210:[guest] veridian-ldd guest: w24mc b send rc=37 errno=0
+311355:[guest] veridian-ldd guest: w24mc a recv rc=23 errno=0
+313292:[guest] veridian-ldd guest: w24mc a rxd=766572696469616e2077323320746370207265706c790a
+314250:[guest] veridian-ldd guest: w24mc a reply-ok=1
+314263:[vmm_smoke] w23 tcp fin seq=0xb7bb49af
+314264:[vmm_smoke] w23 tcp finack staged
+314279:[vmm_smoke] w23 tcp closed
+315386:[guest] veridian-ldd guest: w24mc a shutw rc=0 errno=0
+316509:[guest] veridian-ldd guest: w24mc b rx total=83 eof=1
+318127:[guest] veridian-ldd guest: w24mc b status=200 clen=44 body=44 eof=1 ok=1
+321076:[guest] veridian-ldd guest: w24mc b rxd=766572696469616e20773234206874747020666574636820626f6479202d2d20776972652d7365727665640a
+322177:[guest] veridian-ldd guest: w24mc a eof rc=0 errno=0
+322201:[vmm_smoke] w24 http closed
+323128:[guest] veridian-ldd guest: w24mc b close rc=0
+324086:[guest] veridian-ldd guest: w24mc a close rc=0
+325187:[guest] veridian-ldd guest: w24mc tcpdump-post begin
+332516:[guest]    0: 0F02000A:E9AC 0202000A:0007 06 00000000:00000000 03:00001523 00000000     0        0 0 3 00000000780266e8                                      
+336191:[guest]    1: 0F02000A:E9B2 0202000A:0007 06 00000000:00000000 03:00001717 00000000     0        0 0 3 000000005852744e                                      
+336940:[guest] veridian-ldd guest: w24mc done
+
+== markers + census ==
+33541:[vmm_smoke] w15net done: cfg=198,25 io=2,2 dfeat=0 acc=0 st=4 dok=0 fok=0 qpgm=0 qen=0 vecw=0 isr=0 dcfg=0 qsel=0 qsz=0 noff=0 qnd=0 rst=0 npf=0 atx=0 arx=0 dsc=0 etx=0 erx=0 txk=0 rxk=0 rxp=0 txc=0 txb=0 arm=0 rxf=0 rxb=0 used=0 irq=0 held=0 msd=0 serr=0 scq=0 b0=0x1400 b1=0x10000000 cmd=0x7 nrst=0 asol=0 arep=0 ies=0 ier=0 pdr=0 tsy=0 sya=0 tes=0 tdt=0 tka=0 trp=0 tfi=0 tfa=0 tcl=0 tux=0 trs=0 tcb=0 tdp=0 hcn=0 hsy=0 hya=0 hes=0 hrq=0 hbd=0 hsg=0 hak=0 hfa=0 hcl=0 hux=0 hrs=0 hcb=0 hdp=0
+336940:[guest] veridian-ldd guest: w24mc done
+382916:[vmm_smoke] w15 post-userspace bound: 8192 kernel exits, last user rip=0x404682
+383032:[vmm_smoke] w15net done: cfg=211,28 io=32,50 dfeat=12 acc=4 st=15 dok=1 fok=2 qpgm=18 qen=2 vecw=6 isr=0 dcfg=7 qsel=14 qsz=4 noff=2 qnd=0 rst=0 npf=2 atx=66314 arx=42 dsc=70 etx=0 erx=0 txk=1 rxk=1 rxp=16 txc=45 txb=2965 arm=1 rxf=25 rxb=1678 used=70 irq=54 held=0 msd=54 serr=0 scq=186 b0=0x1400 b1=0x10000000 cmd=0x407 nrst=0 asol=1 arep=1 ies=4 ier=4 pdr=0 tsy=2 sya=2 tes=2 tdt=2 tka=2 trp=2 tfi=2 tfa=2 tcl=2 tux=0 trs=0 tcb=0 tdp=0 hcn=2 hsy=2 hya=2 hes=2 hrq=2 hbd=0 hsg=6 hak=8 hfa=2 hcl=2 hux=0 hrs=0 hcb=0 hdp=0
+383049:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT

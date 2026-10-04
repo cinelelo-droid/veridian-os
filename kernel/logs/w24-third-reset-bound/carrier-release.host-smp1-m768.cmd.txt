@@ -1,0 +1,29 @@
+# Regenerated run record -- corr-w24-third-reset-bound (closes
+# F-W24TR-REV-1). The record this replaces attested a DIFFERENT
+# run: it was a leftover from the earlier `/tmp/w24-run2`
+# invocation (recorded sha256 eb1983c3... + run2 esp/ovmf
+# fingerprints) committed beside run5's log, so the canonical
+# log carried no invocation record of its own. Run5's real
+# cmd.txt was never committed. Regenerated honestly: every
+# field is either derived from the committed artifact / the
+# lane sidecar's RUNNER verbatim, or declared as a bound where
+# the live session recorded nothing (marked `-- bound:`).
+# Fields no longer recoverable are not fabricated.
+timestamp_start=2026-10-04T00:30:00+00:00 -- bound: run5 preceded the lane sidecar TIMESTAMP 2026-10-04T00:30Z that already records it DONE; the true wall start was never recorded
+mode=linux-guest-carrier
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor
+smp=1
+memory_mib=768
+timeout_s=900
+iteration=1 of 1
+backend=nested-VMX-KVM-Intel
+carrier_cpu=host
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg=unrecorded -- bound: run5's load at record-block write time was never committed
+command=qemu-system-x86_64 -accel kvm -cpu host -m 768M -smp 1 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:/tmp/w24-run5/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/w24-run5/ovmf/OVMF_VARS-w3lgr2.fd -display none
+iter1_terminal_marker=observed
+iter1_log_sha256=b81135bb49a740842431a455135fd16c7d31a27556075c2fba0906f77a3e503a
+timestamp_end=2026-10-04T00:30:00+00:00 -- bound: the lane sidecar TIMESTAMP already records run5 DONE; this record block was regenerated post-hoc by corr-w24-third-reset-bound
+marker_misses=0
+exit_status=0

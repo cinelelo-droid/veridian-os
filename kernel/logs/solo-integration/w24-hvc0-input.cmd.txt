@@ -1,0 +1,223 @@
+TIMESTAMP: 2026-10-04 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-w24-hvc0-input
+           (lane branched off origin/wave1/integration tip
+           5161d98bf, rebased onto b297aeee9 at the PR
+           junction -- union resolutions: .gitignore +
+           TRACK-U + lib.rs admits unioned, stage_span
+           superseded to the merged 130/4018; Buildroot
+           payload via tools/linux-guest recipe +
+           pack-w24-hvc0-initramfs.sh member-swap)
+BASE:      wave1/integration
+BRANCH:    feat/w24-hvc0-input (lane w24-hvc0-input)
+COMMITS:   (see git log feat/w24-hvc0-input)
+PR:        base wave1/integration, title
+           `w24-hvc0-input: virtio-console INPUT path e2e --
+           staged script -> hvc0 shell -> answers on the wire`
+VERDICT:   PASS -- the virtio-console input direction works
+           end-to-end on this host. Finding first: the input
+           channel was already wired virtio-faithfully
+           (push_rx -> rx_pending FIFO -> service_rx fills
+           guest-posted rxq chains -> used buffers + MSI-X);
+           the missing piece was a guest consumer that turns
+           input into output. The lane stages a 34-byte
+           command script (`echo w24hvc0-ok\ncat /proc/version\n`)
+           behind w22's 26-byte greeting on the same push_rx
+           door; the guest persona (static uclibc /init inside
+           the stock buildroot initramfs, member-swapped) reads
+           the greeting at init level, then dup2's hvc0 onto
+           stdin/stdout/stderr and execs an interactive
+           /bin/sh. On the wire verbatim: all three staged
+           lines ldisc-echoed pre-userspace, `sh: can't access
+           tty; job control turned off`, `~ # echo w24hvc0-ok`
+           -> `w24hvc0-ok`, `~ # cat /proc/version` -> the
+           `Linux version 7.1.13 (buildroot@buildroot) ...`
+           banner line, and a trailing `~ #` prompt emitted by
+           the teardown sink flush. Closing census `w22con
+           done: present=1 st=15 bell=2 txk=1 rxk=1 txc=105
+           txb=366 rxc=1 rxb=60 used=106 rxst=26 rxpend=0
+           lines=9 serr=0 nrst=0` + `w24hvc0 done: cmdst=34`
+           (all 60 staged bytes delivered, rxq drained, zero
+           service errors). Clean teardown via
+           SYS_PROCESS_EXIT. Zero kernel/src bytes; zero
+           console.rs bytes (the input channel needed no model
+           change).
+CARRIER:   VMM_SMOKE_FEATURES=w22-virtio-console
+           tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+           --cpu host --smp 1 --memory 768 --release --timeout 3600
+           --run-root /tmp/w24-hvc0-run2 --log
+           kernel/logs/w24-hvc0-input/carrier-release.host-smp1-m768.log
+           (nested VMX KVM-Intel, /dev/kvm; sha256
+           f21348554935c8e8cdaeb4efd30f66b9c3fa78da271e77699ccf1bcc563ae7eb,
+           132540 lines)
+
+EVIDENCE (each line the committed log carries verbatim)
+  * `w24 hvc0in staged n=34` + `w22 virtio-console present:
+    pci 00:05.0 id 0x1043` -- the console bound; greeting +
+    command script staged (60 bytes on the rx FIFO).
+  * `[VMM][hvc0] w22-con-rx e2e-mark-0x022` / `echo
+    w24hvc0-ok` / `cat /proc/version` -- all 60 staged bytes
+    echoed by the guest's line discipline the moment they
+    landed (echoes precede userspace: input consumed at fill
+    time).
+  * `[guest] ... veridian-ldd guest: w24 hvc0init mounts=0` /
+    `... w24 hvc0init hvc0 open` / `... w24 hvc0init rx n=26
+    data=w22-con-rx e2e-mark-0x022\x0a` / `... w24 hvc0init
+    shell exec` -- the persona's com1_raw markers on the serial
+    door, mid-line interleaved with kernel serial text (the
+    standing garble caveat); content verbatim inside.
+  * `[VMM][hvc0] sh: can't access tty; job control turned off`
+    -- busybox `/bin/sh -i` bound to hvc0 (no controlling tty;
+    prompt + echo + execution all still live).
+  * `[VMM][hvc0] ~ # echo w24hvc0-ok` -> `[VMM][hvc0]
+    w24hvc0-ok` -- the lane's e2e marker: prompt, command echo,
+    shell answer, verbatim.
+  * `[VMM][hvc0] ~ # cat /proc/version` -> `[VMM][hvc0] Linux
+    version 7.1.13 (buildroot@buildroot) (x86_64-buildroot-
+    linux-uclibc-gcc.br_real (Buildroot 2026.08) 15.3.0, GNU ld
+    (GNU Binutils) 2.45.1) #1 SMP PREEMPT_DYNAMIC Fri Sep  4
+    15:16:40 UTC 2026` -- a real binary's output, matching the
+    boot banner's kernel identity.
+  * `[VMM][hvc0] ~ #` at teardown -- the trailing prompt the
+    `w22_sink.flush()` addition emits; the wire's last bytes.
+  * Pre-boot census `w22con done: present=1 st=1 bell=0 txk=0
+    rxk=0 txc=0 txb=0 rxc=0 rxb=0 used=0 rxst=26 rxpend=60
+    lines=0 serr=0 nrst=0` (staged state before first fill) +
+    closing `w22con done: present=1 st=15 bell=2 txk=1 rxk=1
+    txc=105 txb=366 rxc=1 rxb=60 used=106 rxst=26 rxpend=0
+    lines=9 serr=0 nrst=0` + `w24hvc0 done: cmdst=34` -- both
+    queue doorbells, all 60 bytes delivered, 366 bytes of guest
+    traffic, cmdst pinned, NEEDS_RESET unlatched.
+  * `w4 run done: exits=22132 guest_bytes=1593
+    unsupported_msrs=0` + `exiting; teardown via
+    SYS_PROCESS_EXIT` -- a complete, bounded run.
+
+WHAT THE LANE BUILT
+  * vmm_smoke/src/linux_leg.rs -- `W24_HVC0_CMD` (34 B) +
+    second `push_rx` stage inside the w22_present arm +
+    `w24 hvc0in staged n=` announce; `w24hvc0 done: cmdst=`
+    census at each `w22con_done` site; `w22_sink.flush()`
+    before the final census (the prompt tail); `w24_hvc0in`
+    counter. Compile heal (in-lane, test-domain): `w12_cfg_write`
+    grew `pin_slot` at w21-cf9-reset and the console call site
+    was never updated (featured E0061 at tip) --
+    `w22_bar3_pin_slot` declared + passed, matching siblings.
+  * init/src/loader.rs -- stage_span re-aim only: on the
+    lane's own union the staging demand is 129 pages (the
+    loader's denial line names it); limit 4014 -> 4017.
+    Superseded at the integration-rebase junction: the merged
+    union measures 113 PT_LOAD pages + 16 stack + DDENV =
+    demand 130 (readelf on the w22-virtio-console release
+    ELF, runner rustflags -- this lane adds ZERO PT_LOAD
+    pages over the union), band carries limit 4018 inside
+    fence headroom 4018..4096 (the sanctioned class every
+    leg lane carries).
+  * tools/linux-guest/src/w24-hvc0-init.c -- the static /init
+    persona: com1_raw + O_NONBLOCK console markers; mounts;
+    /dev/hvc0 fallback mknod; bounded O_NONBLOCK open
+    (600 x 100 ms); byte-wise one-line greeting read (the
+    input-reached-the-guest marker `w24 hvc0init rx n=26
+    data=w22-con-rx e2e-mark-0x022`); fcntl drop O_NONBLOCK;
+    dup2 hvc0 -> 0/1/2; `execl /bin/sh -i`; park.
+  * tools/linux-guest/pack-w24-hvc0-initramfs.sh -- builds the
+    persona static (buildroot uclibc cross-gcc preferred --
+    ~46 KB; host-gcc glibc ~900 KB overflows the loader's
+    radix-12 payload-window bound: `[loader] payload window
+    over radix-12 bound` + silent early exit) and swaps ONLY
+    the /init member inside the built initramfs.cpio (python
+    newc walker; every other member byte-verbatim).
+  * kernel/tests/r01a-host/src/r_w24_hvc0_input.rs -- NEW pin
+    file: machinery needles (W24_HVC0_CMD bytes, second push_rx
+    door, w24hvc0_done sites, sink flush, pin_slot heal),
+    persona source needles, committed-log landmark needles
+    (staged n=34, three ldisc echoes, persona markers,
+    job-control line, both command answers, trailing prompt),
+    closing census field asserts (rxb=60, rxpend=0, txb>=366,
+    lines>=9, cmdst=34, serr=0, nrst=0), ordering asserts,
+    docs/bookkeeping + US-ASCII.
+
+GATES (verbatim tails)
+  * cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<repo> cargo test --manifest-path \
+    <repo>/kernel/tests/r01a-host/Cargo.toml --lib \
+    r_w24_hvc0_input ->
+      test result: ok. 9 passed; 0 failed; 0 ignored;
+      0 measured; 10041 filtered out
+  * Full --lib (paired base-vs-head, post-rebase) ->
+      head: test result: FAILED. 9428 passed; 603 failed;
+      19 ignored -- base @b297aeee9: FAILED. 9436 passed;
+      586 failed; 19 ignored. Sorted FAILED-list diff:
+      +17 candidate new reds, -0 flips; two healed
+      immediately by restoring the union's `limit:` inline
+      literal verbatim (`stage_span_ledger_honest` +
+      `corr_rev3_demand_provenance_committed`) -> 15 new
+      reds, all EXPECTED-RED classes below.
+  * bash tools/check-abi-freeze.sh ->
+      PASS: frozen surface identical to committed manifest
+      (regen provenance verified). One mid-walk FAIL line at
+      @240cc1078e09 ("amendment marker(s) cite evidence that
+      does not resolve: decision A-IPC5-1-ABSOLUTE-DEADLINE.md")
+      is a pre-existing provenance artifact on the base, not
+      this lane's surface.
+  * cargo check -p vmm_smoke --target x86_64-unknown-none ->
+      Finished dev profile, clean both with and without
+      --features w22-virtio-console (the featured direction was
+      BROKEN at tip by the w21-cf9-reset pin_slot drift -- E0061
+      16-vs-17 args at the console call site; healed in-lane).
+  * rustfmt --edition 2021 --check -> clean on
+    r_w24_hvc0_input.rs + lane regions of linux_leg.rs
+    (linux_leg.rs is not rustfmt-clean at HEAD; lane hunks
+    formatted to house style).
+  * git diff HEAD~1 -- kernel/src/ -> empty; recount at this
+    head is 248 files / 163741 LoC -- zero kernel/src bytes.
+
+EXPECTED-RED (+15 vs base; all classified, none this lane's
+mechanism -- verbatim head-minus-base new-red list,
+post-rebase onto b297aeee9)
+  * TRACK-U +1 END row census mirrors (integrator-owned,
+    list don't fix -- the sanctioned class every lane
+    records):
+    - r_rev_w22_virtio_console::tests::defect_n_w22vc_rev2_
+      tracku_test_count
+    - r_corr_w22_virtio_console::tests::corr_rev2_tracku_
+      count_rederived
+  * Scope/self-purity growth (head-relative class, n-AM24-5):
+    this lane authored bytes in `vmm_smoke`, `init/src`,
+    `tools/linux-guest` + the lib.rs/TRACK-U admits -- frozen
+    sibling scope pins count them as post-freeze production
+    bytes (each names this lane's files verbatim):
+    - r_corr_w24_blk_persist_verify::tests::corr_scope_zero_
+      production_bytes
+    - r_corr_w24_http_complete::tests::corr_scope_zero_
+      production_bytes
+    - r_rev_w15_blk_mount::tests::zero_production_bytes
+    - r_rev_w15_exception_delivery::tests::zero_production_
+      bytes_rederived
+    - r_rev_w15_net_bind::tests::zero_production_bytes_
+      rederived
+    - r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+    - r_rev_w16_unsafe_docs::tests::bookkeeping
+    - r_rev_w20_pdptr_shadow::tests::zero_unowned_production_
+      bytes
+    - r_rev_w21_blk_write::tests::zero_unowned_production_
+      bytes
+    - r_rev_w21_cf9_reset::tests::zero_unowned_production_
+      bytes
+    - r_rev_w21_console_open::tests::zero_unowned_production_
+      bytes
+    - r_rev_w22_blk_persist::tests::zero_unowned_production_
+      bytes
+    - r_w24_http_complete::tests::lane_scope_is_evidence_only
+  * Healed-by-restoration (recorded): the union `limit:`
+    inline literal was restored verbatim, keeping
+    r_rev_w24_init_progress::stage_span_ledger_honest +
+    r_corr_w24_init_progress::corr_rev3_demand_provenance_
+    committed green -- the lane's stage_span contribution on
+    the merged union is the appended supersession comment
+    only (limit stays 4018).
+  * Pre-existing base drift (NOT this lane -- this branch
+    moves zero kernel/src bytes): the other 571 shared reds
+    (`kernel/src recount drifted` family, `central-table user
+    census`, `R0_14`, `SYS_* name census`, `DSDT grew a root
+    bridge`, `vmxrun.rs` needle losses, sibling scope pins
+    already red at base, PoisonError cascades) ride through
+    identically on both trees.

@@ -38,8 +38,11 @@
 //! so the 3540-page member snapshot stops truncating (the w19 lane's
 //! `retf` wall recurred verbatim otherwise) -- then dies inside the
 //! w19sb second-boot machinery, not the blk path: a `No irq handler
-//! for 0.48` storm that never happens in boot 1 (the persisted
-//! virtio transports re-raise into a guest that has not armed yet),
+//! for 0.48` storm -- boot-generic, not persistence-specific: the
+//! same storm already fired x8 in boot 1 (:26294..29304, plus `0.64`
+//! :24428 and `0.32` :24829 singles, all pre-commit on a fresh
+//! never-persisted transport; the persisted-transports re-raise
+//! attribution stays plausible but loses its discriminator),
 //! then `w4 ept repeat bound gpa=0x1000000c`. `w22 b2 in=0` and
 //! `persist=`/`imgdelta=`/`done` never print. The persistence proof
 //! the log DOES carry is backing-side: the post-commit `w22 img wb`
@@ -255,9 +258,10 @@ mod tests {
         // The named bound, verbatim: boot 2's kernel re-boots to
         // stage=console (the second `Command line:` line proves the
         // decompressed kernel re-ran), then the w19sb machinery dies
-        // on a `No irq handler` storm (never seen in boot 1 -- the
-        // persisted virtio transports re-raise into an unarmed
-        // guest) and the EPT repeat bound at the decompressed
+        // on a `No irq handler` storm (boot-generic -- the same
+        // storm fired x8 in boot 1 pre-commit; the persisted
+        // transports re-raise attribution loses its discriminator)
+        // and the EPT repeat bound at the decompressed
         // kernel's image base. No boot-2 userspace marker ever
         // lands; `persist=`/`imgdelta=`/`done` stay absent.
         for needle in [

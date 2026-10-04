@@ -1,4 +1,25 @@
-timestamp_start=2026-10-03T12:37:43+00:00
+# Invocation record for the committed carrier log --
+# CORRECTED by corr-w22-second-boot-bound (F-W22SBB-REV-1).
+#
+# The record originally committed beside this log described
+# run2 (--run-root /tmp/w22-run2, iter1_log_sha256=63cd77ab...)
+# while the committed .log is the /tmp/w22-run carrier (sha256
+# 86019bb1..., the run-root the lane sidecar's CARRIER stanza
+# records). The /tmp/w22-run run's own .cmd.txt was never
+# committed, so this record is reconstructed: fields known
+# verbatim for it (the recorded sha256 of the committed
+# artifact, the run-root named in the sidecar's CARRIER
+# stanza, the iteration shape, and the environment facts of
+# the impl box) are stated; fields that cannot be re-derived
+# for it (wall-clock timestamps, load average, and the
+# per-run OVMF VARS filename suffix the script generates)
+# are marked unrecorded rather than carried over from
+# run2's record. The terminal-marker fact is verified by the
+# committed log itself -- it ends mid `w9 g[7]` with no
+# `w17r done` line and no `[vmm_smoke] exiting; teardown via
+# SYS_PROCESS_EXIT` marker, so the marker fact is `absent`;
+# the miss count and process exit status stay unrecorded.
+timestamp_start=unrecorded (the /tmp/w22-run run's own record never committed)
 mode=linux-guest-carrier
 features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor
 smp=1
@@ -9,10 +30,10 @@ backend=nested-VMX-KVM-Intel
 carrier_cpu=host
 host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
 cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
-load_avg= 12:37:43 up 59 min,  0 users,  load average: 2.08, 2.09, 1.98
-command=qemu-system-x86_64 -accel kvm -cpu host -m 768M -smp 1 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:/tmp/w22-run2/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/w22-run2/ovmf/OVMF_VARS-w3lgr2.fd -display none
-iter1_terminal_marker=observed
-iter1_log_sha256=63cd77ab261b8244a7c07b1155cbc656884bf4235419fc12664cb24b06b8a847
-timestamp_end=2026-10-03T12:37:43+00:00
-marker_misses=0
-exit_status=0
+load_avg=unrecorded (the /tmp/w22-run run's own record never committed)
+command=qemu-system-x86_64 -accel kvm -cpu host -m 768M -smp 1 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:/tmp/w22-run/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/w22-run/ovmf/OVMF_VARS-<per-run-suffix-unrecorded>.fd -display none
+iter1_terminal_marker=absent
+iter1_log_sha256=86019bb1b228c882271d4a712fad67d2dd7a5aef4bce943ded2eddc8caff465f
+timestamp_end=unrecorded (the /tmp/w22-run run's own record never committed)
+marker_misses=unrecorded
+exit_status=unrecorded

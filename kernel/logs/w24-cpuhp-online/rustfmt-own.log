@@ -1,0 +1,19 @@
+=== vmm_smoke/src/linux_leg.rs
+=== vmm_smoke/src/linux_leg/smp_entry.rs
+=== vmm_smoke/src/boot/consumer.rs
+=== kernel/tests/r01a-host/src/r_w24_cpuhp_online.rs
+=== docs/tracku/W24_CPUHP_ONLINE.md
+=== kernel/logs/solo-integration/w24-cpuhp-online.cmd.txt
+
+-- rustfmt +nightly-2026-09-02 --edition 2021 --check (lane-touched sources)
+error: let chains are only allowed in Rust 2024 or later
+    --> /home/ubuntu/repos/veridian-os-w24-cpuhp-online/vmm_smoke/src/linux_leg.rs:5072:32
+     |
+5072 | ...                   && let Some(e) = dev.transport().queue_engine(blk::Q_REQ)
+Diff in /home/ubuntu/repos/veridian-os-w24-cpuhp-online/vmm_smoke/src/boot/consumer.rs:272:
+Diff in /home/ubuntu/repos/veridian-os-w24-cpuhp-online/vmm_smoke/src/boot/consumer.rs:638:
+Diff in /home/ubuntu/repos/veridian-os-w24-cpuhp-online/vmm_smoke/src/boot/consumer.rs:696:
+Diff in /home/ubuntu/repos/veridian-os-w24-cpuhp-online/vmm_smoke/src/boot/consumer.rs:725:
+Diff in /home/ubuntu/repos/veridian-os-w24-cpuhp-online/vmm_smoke/src/boot/consumer.rs:1093:
+Diff in /home/ubuntu/repos/veridian-os-w24-cpuhp-online/vmm_smoke/src/boot/consumer.rs:1284:
+(consumer.rs pre-existing drift at :272/:638/:696/:725/:1093/:1285 -- outside lane hunks, recorded not chased; linux_leg.rs declines its pre-existing let-chain at :5050 like prior lanes)

@@ -1,0 +1,75 @@
+# rev-w24-http-fetch evidence slices -- verbatim needles re-derived by the review
+# carrier: kernel/logs/w24-http-fetch/carrier-release.host-smp1-m768.log (sha256 fbdede72621b98117d104dcb2379ca87cbfdef534959b76b1dadc71e672e146e, 199762 lines)
+
+== carrier: virtio io trace -- reset + bare ACKNOWLEDGE only, DRIVER never written (F-1 falsifies 'ACK|DRIVER written') ==
+25046:[vmm_smoke] w17 blk io wr off=20 n=1 v=0x0
+25061:[vmm_smoke] w17 blk io rd off=20 n=1 v=0x0
+25076:[vmm_smoke] w17 blk io rd off=20 n=1 v=0x0
+25091:[vmm_smoke] w17 blk io wr off=20 n=1 v=0x1
+25843:[vmm_smoke] w15 io wr off=20 n=1 v=0x0
+25858:[vmm_smoke] w15 io rd off=20 n=1 v=0x0
+25873:[vmm_smoke] w15 io rd off=20 n=1 v=0x0
+25888:[vmm_smoke] w15 io wr off=20 n=1 v=0x1
+26543:[vmm_smoke] w17 rng io wr off=20 n=1 v=0x0
+26558:[vmm_smoke] w17 rng io rd off=20 n=1 v=0x0
+26573:[vmm_smoke] w17 rng io rd off=20 n=1 v=0x0
+26588:[vmm_smoke] w17 rng io wr off=20 n=1 v=0x1
+
+== carrier: guest-side marks -- yield-spin survives to honest fail, then park ==
+28416:[guest] veridian-ldd guest: w19 netinit begin
+29335:[guest] veridian-ldd guest: w19 netinit mounts=0
+30238:[guest] veridian-ldd guest: w19 diag sysfs begin
+31462:[guest] veridian-ldd guest: w19 diag virtio0 status=0x00000001
+32685:[guest] veridian-ldd guest: w19 diag virtio1 status=0x00000001
+33908:[guest] veridian-ldd guest: w19 diag virtio2 status=0x00000001
+34855:[guest] veridian-ldd guest: w19 diag pci3 enable=1
+35767:[guest] veridian-ldd guest: w19 diag ndrv=9 vp=1
+36626:[guest] veridian-ldd guest: w19 diag pci2 en=1
+37485:[guest] veridian-ldd guest: w19 diag pci3 en=1
+38344:[guest] veridian-ldd guest: w19 diag pci4 en=1
+124422:[guest] veridian-ldd guest: w19 diag pci3 driver=../../../bus/pci/drivers/virtio-pci
+
+== carrier: tick deficiency + bound + pid1 park + teardown ==
+199707:[vmm_smoke] w15 post-userspace bound: 8192 kernel exits, last user rip=0x403bb2
+199720:[vmm_smoke] w18 frame pid=1 comm=0x74696e690x0 nr=34 ip=0x4518e7 ax=0xffffffffffffffda di=0x3f8 si=0x8 dx=0x0 r10=0xa usp=0x7ffc36eae398 oncpu=0
+199725:[vmm_smoke] w12 done: pit_edges=0 rtc_fires=0 rtc_seconds=396 pit_claimed=0 present=1 tx_chunks=0 tx_bytes=0 needs_reset=0 notify_pages=0
+199743:[vmm_smoke] w16intx done: io_raise=3 io_out=0 io_dlv=0 pic_raise=3 pic_dlv=0 pic_out=0 pic_eoi=0 inj=0 vec30=0 defer=0 entered=11528 lapic_eoi=0 iir_rd=2 deassert=0 noirq=2 wake=0 credit=3
+199744:[vmm_smoke] w23 done: vec30=0 io=0 pic=0 nmi=1 ipi=0 due=15654 wake=0 refl=42 out acc=0 mdrop=3 pend=0 filt=0
+199762:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+== carrier: frozen census -- io=3,2 st=5 dok=0, ALL-ZERO :7 and :80 ledgers (tsy=0 ... hcn=0) ==
+154542:[vmm_smoke] w17 rng done: cfg=159,25 io=3,2 dfeat=0 acc=0 st=5 dok=0 fok=0 qpgm=0 qen=0 vecw=0 isr=0 dcfg=0 bell=0
+199748:[vmm_smoke] w15net done: cfg=171,25 io=3,2 dfeat=0 acc=0 st=5 dok=0 fok=0 qpgm=0 qen=0 vecw=0 isr=0 dcfg=0 qsel=0 qsz=0 noff=0 qnd=0 rst=0 npf=0 atx=0 arx=0 dsc=0 etx=0 erx=0 txk=0 rxk=0 rxp=0 txc=0 txb=0 arm=0 rxf=0 rxb=0 used=0 irq=0 held=0 msd=0 serr=0 scq=0 b0=0x1400 b1=0x10000000 cmd=0x7 nrst=0 asol=0 arep=0 ies=0 ier=0 pdr=0 tsy=0 sya=0 tes=0 tdt=0 tka=0 trp=0 tfi=0 tfa=0 tcl=0 tux=0 trs=0 tcb=0 tdp=0 hcn=0 hsy=0 hya=0 hes=0 hrq=0 hbd=0 hsg=0 hak=0 hfa=0 hcl=0 hux=0 hrs=0 hcb=0 hdp=0
+199749:[vmm_smoke] w17 blk done: cfg=175,25 io=3,2 dfeat=0 acc=0 st=5 dok=0 fok=0 qpgm=0 qen=0 vecw=0 isr=0 dcfg=0 bell=0
+199750:[vmm_smoke] w17 rng done: cfg=159,25 io=3,2 dfeat=0 acc=0 st=5 dok=0 fok=0 qpgm=0 qen=0 vecw=0 isr=0 dcfg=0 bell=0
+
+== stall-tip-567084fe9.log: identical stall on the unmodified base; pid1 wedges in nr=230, never reaches the fail ==
+150923:[guest] veridian-ldd guest: w19 diag net=lo
+150939:[vmm_smoke] w15net done: cfg=171,25 io=3,2 dfeat=0 acc=0 st=5 dok=0 fok=0 qpgm=0 qen=0 vecw=0 isr=0 dcfg=0 qsel=0 qsz=0 noff=0 qnd=0 rst=0 npf=0 atx=0 arx=0 dsc=0 etx=0 erx=0 txk=0 rxk=0 rxp=0 txc=0 txb=0 arm=0 rxf=0 rxb=0 used=0 irq=0 held=0 msd=0 serr=0 scq=0 b0=0x1400 b1=0x10000000 cmd=0x7 nrst=0 asol=0 arep=0 ies=0 ier=0 pdr=0 tsy=0 sya=0 tes=0 tdt=0 tka=0 trp=0 tfi=0 tfa=0 tcl=0 tux=0 trs=0 tcb=0 tdp=0
+196124:[vmm_smoke] w18 frame pid=1 comm=0x74696e690x0 nr=230 ip=0x4a665a ax=0xffffffffffffffda di=0x0 si=0x0 dx=0x7ffcad9e0560 r10=0x0 usp=0x7ffcad9e04d0 oncpu=0
+196129:[vmm_smoke] w12 done: pit_edges=0 rtc_fires=0 rtc_seconds=389 pit_claimed=0 present=1 tx_chunks=0 tx_bytes=0 needs_reset=0 notify_pages=0
+196147:[vmm_smoke] w16intx done: io_raise=3 io_out=0 io_dlv=0 pic_raise=3 pic_dlv=0 pic_out=0 pic_eoi=0 inj=0 vec30=0 defer=0 entered=11217 lapic_eoi=0 iir_rd=2 deassert=0 noirq=2 wake=0 credit=3
+196148:[vmm_smoke] w23 done: vec30=0 io=0 pic=0 nmi=1 ipi=0 due=15339 wake=0 refl=40 out acc=0 mdrop=3 pend=0 filt=0
+196152:[vmm_smoke] w15net done: cfg=171,25 io=3,2 dfeat=0 acc=0 st=5 dok=0 fok=0 qpgm=0 qen=0 vecw=0 isr=0 dcfg=0 qsel=0 qsz=0 noff=0 qnd=0 rst=0 npf=0 atx=0 arx=0 dsc=0 etx=0 erx=0 txk=0 rxk=0 rxp=0 txc=0 txb=0 arm=0 rxf=0 rxb=0 used=0 irq=0 held=0 msd=0 serr=0 scq=0 b0=0x1400 b1=0x10000000 cmd=0x7 nrst=0 asol=0 arep=0 ies=0 ier=0 pdr=0 tsy=0 sya=0 tes=0 tdt=0 tka=0 trp=0 tfi=0 tfa=0 tcl=0 tux=0 trs=0 tcb=0 tdp=0
+w19 netinit fail count: 0
+
+== stall-w23tree-f12a298fc.log: identical stall on w23's tree (vec30=10 fabricated sparse ticks present, no rescue) ==
+156419:[guest] veridian-ldd guest: w19 diag net=lo
+156435:[vmm_smoke] w15net done: cfg=171,25 io=3,2 dfeat=0 acc=0 st=5 dok=0 fok=0 qpgm=0 qen=0 vecw=0 isr=0 dcfg=0 qsel=0 qsz=0 noff=0 qnd=0 rst=0 npf=0 atx=0 arx=0 dsc=0 etx=0 erx=0 txk=0 rxk=0 rxp=0 txc=0 txb=0 arm=0 rxf=0 rxb=0 used=0 irq=0 held=0 msd=0 serr=0 scq=0 b0=0x1400 b1=0x10000000 cmd=0x7 nrst=0 asol=0 arep=0 ies=0 ier=0 pdr=0 tsy=0 sya=0 tes=0 tdt=0 tka=0 trp=0 tfi=0 tfa=0 tcl=0 tux=0 trs=0 tcb=0 tdp=0
+201620:[vmm_smoke] w18 frame pid=1 comm=0x74696e690x0 nr=230 ip=0x4a665a ax=0xffffffffffffffda di=0x0 si=0x0 dx=0x7ffdf56367e0 r10=0x0 usp=0x7ffdf5636750 oncpu=0
+201625:[vmm_smoke] w12 done: pit_edges=0 rtc_fires=0 rtc_seconds=400 pit_claimed=0 present=1 tx_chunks=0 tx_bytes=0 needs_reset=0 notify_pages=0
+201643:[vmm_smoke] w16intx done: io_raise=11 io_out=0 io_dlv=0 pic_raise=0 pic_dlv=0 pic_out=0 pic_eoi=0 inj=0 vec30=10 defer=1 entered=11217 lapic_eoi=0 iir_rd=2 deassert=0 noirq=10 wake=0 credit=3
+201645:[vmm_smoke] w15net done: cfg=171,25 io=3,2 dfeat=0 acc=0 st=5 dok=0 fok=0 qpgm=0 qen=0 vecw=0 isr=0 dcfg=0 qsel=0 qsz=0 noff=0 qnd=0 rst=0 npf=0 atx=0 arx=0 dsc=0 etx=0 erx=0 txk=0 rxk=0 rxp=0 txc=0 txb=0 arm=0 rxf=0 rxb=0 used=0 irq=0 held=0 msd=0 serr=0 scq=0 b0=0x1400 b1=0x10000000 cmd=0x7 nrst=0 asol=0 arep=0 ies=0 ier=0 pdr=0 tsy=0 sya=0 tes=0 tdt=0 tka=0 trp=0 tfi=0 tfa=0 tcl=0 tux=0 trs=0 tcb=0 tdp=0
+w19 netinit fail count: 0
+
+== w23 canonical control: dok=1 + clean :7 session (proves the bound is environment, not the model) ==
+320824:[vmm_smoke] w15net done: cfg=211,28 io=32,50 dfeat=12 acc=4 st=15 dok=1 fok=2 qpgm=18 qen=2 vecw=6 isr=0 dcfg=7 qsel=14 qsz=4 noff=2 qnd=0 rst=0 npf=2 atx=54562 arx=18 dsc=33 etx=0 erx=0 txk=1 rxk=1 rxp=8 txc=22 txb=1547 arm=1 rxf=9 rxb=613 used=31 irq=29 held=0 msd=29 serr=0 scq=186 b0=0x1400 b1=0x10000000 cmd=0x407 nrst=0 asol=1 arep=1 ies=4 ier=4 pdr=0 tsy=1 sya=1 tes=1 tdt=1 tka=1 trp=1 tfi=1 tfa=1 tcl=1 tux=0 trs=0 tcb=0 tdp=0
+
+== carrier: the post-tick-lane target needles the two expected-red pins await (all ABSENT on the committed log) ==
+w24 connect    count: 0
+w24 send       count: 0
+w24 status     count: 0
+w24 rxd        count: 0
+w24 done       count: 0
+w24 http       count: 0
+hcn=1          count: 0

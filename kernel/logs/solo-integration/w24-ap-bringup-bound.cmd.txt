@@ -1,0 +1,142 @@
+LANE w24-ap-bringup-bound
+TIMESTAMP 2026-10-03T23:20Z (evidence finalized; paired suite tail below)
+RUNNER Devin / Linux VMX-KVM carrier / host CPU 0, guest CPUs 0/1
+BASE origin/wave1/integration @ b738f8dc57a73effe39dcc33846f1ded53a3bf15
+BRANCH feat/w24-ap-bringup-bound
+COMMITS dd42d2e1ac06d5ea3e5f3d7305200da6f8f213da (implementation/proof)
+        sidecar finalize commits 1a1da3f95.. (bookkeeping union)
+SCOPE vmm_smoke memory-model layer only: authored sub-1MiB guest pages
+      (ZPAGE 0x7000, GDT 0x9000, ACPI 0xF0000) to silicon perms_rwx;
+      bounded w24_ept_diag dump armed at every unhandled-AP-EPT stop;
+      carrier evidence + doc + pins + END row + sidecar.
+VERDICT PASS-bound-moved. ext-smp-ipi's `unhandled-AP-EPT` bound at GPA
+        0x7000 closed two layers deep: upstream by ext-vmcs-state
+        (db1292091, stale parked image resumed after CR emulation --
+        the old log's rip=0 march to the exec-denied fetch at 0x6fff);
+        model-layer by this lane (authored sub-1MiB pages carry silicon's
+        perms_rwx -- no invented NX on conventional RAM). The AP
+        progressed from an 11-exit real-mode bound to a 36-exit run
+        parked inside cpuhp_ap_sync_alive (rip 0xffffffff812ffbab) --
+        real-mode -> protected -> long mode -> secondary_startup_64 ->
+        cpuhp handshake. Next honest bound named: AP spinning on
+        ap_sync_state for the BSP-side SYNC_STATE_SHOULD_ONLINE write.
+        Census honest: bound=entry-budget, long=1, ap-exits=36,
+        ap-failures=0; userspace NOT reached (bounded carrier, same as
+        the prior lane -- no userspace claim).
+NEVER_TOUCHED kernel/src; shared; libveridian; init; tools; F-SMP-1
+              contract; LAPIC MMIO design; census counters; prior lane
+              logs/pins; ABI frozen record. Zero bytes outside
+              vmm_smoke + lane evidence.
+
+REPRODUCTION (fixed tree -> canonical log)
+  VMM_SMOKE_FEATURES=ext-smp-ipi bash tools/run-w3-linux-guest-r2.sh
+    --linux-guest-carrier --cpu host --smp 1 --memory 768 --release
+    --timeout 600 --run-root /tmp/w24-run1
+    --log <repo>/kernel/logs/w24-ap-bringup-bound/carrier-release.host-smp1-m768.log
+  Host SMP 1; guest ACPI/CPUID expose two CPUs. Payload: buildroot
+  2026.08 + Linux 7.1.13 at target/linux-guest/{bzImage,initramfs.cpio}.
+  Iteration 1/1 terminal_marker=observed, runner rc=0.
+  canonical sha256 a8e113c2ed8c5b199dce1af62f3c824d33b51c721d1b82565ced888ce74a451e
+
+COMPANION RUN (perms_rw restored on authored pages; diag armed)
+  Same command, run-root /tmp/w24-run2, log carrier-base-diag.log --
+  run with the three authored-page map sites (ZPAGE, GDT, ACPI in
+  linux_leg.rs) reverted from perms_rwx back to perms_rw as an
+  uncommitted source toggle, restored after the run; a same-tree
+  A/B against the old permission shape. Identical frontier:
+  kernel-VA exits at n=11, cpuhp park rip, bound=entry-budget,
+  ap-exits=36, long=1, zero `w24 diag` output. The old bound's surface
+  is intermittent in the bounder's own terms: the stale-resume upstream
+  is gone, so the march never re-forms; the perms change removes the
+  fault's model surface for any future march, whatever its trigger.
+  sha256 6f3a49b819b8f9ab69f85eb5a5c19107b63fe7d38cd6933ff4eaf99b15609815
+
+FORMAL REPRODUCTION (neutral cwd /tmp)
+  RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo> cargo test
+    --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+    r_w24_ap_bringup_bound -- --nocapture
+  6 pins: authored-page perms + initrd distinction + regression guards;
+  diag call/window/kptr needles; fixed-log verbatim ledger + old-bound
+  absence; base-diag frontier; docs; bookkeeping. 6/6 green.
+
+GATES EXECUTED
+  cargo check -p vmm_smoke --target x86_64-unknown-none
+    PASS rc=0: kernel/logs/w24-ap-bringup-bound/vmm-check.log
+  cargo check -p vmm_smoke --target x86_64-unknown-none --features ext-smp-ipi
+    PASS rc=0: kernel/logs/w24-ap-bringup-bound/feature-check.log
+  bash tools/check-abi-freeze.sh
+    PASS rc=0: kernel/logs/w24-ap-bringup-bound/abi-freeze.log
+    (regen provenance verified; 73 transitions amendment-covered)
+  rustfmt +nightly-2026-09-02 --edition 2021 --check <touched>
+    smp_entry.rs PASS; r_w24_ap_bringup_bound.rs PASS (1 hunk applied).
+    linux_leg.rs: formatter declines the pre-existing `let chains` at
+    :5050 (edition-2024 construct, pre-dates the lane -- not a lane
+    hunk; recorded, not chased). rustfmt-own.log
+  own-pins subset:
+    test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured;
+    9812 filtered out (post-sidecar; lane_bookkeeping included).
+  Full host suite, neutral cwd /tmp (HEAD + BASE, paired):
+    RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<tree> cargo test
+      --manifest-path <tree>/kernel/tests/r01a-host/Cargo.toml --lib
+      -- --test-threads=1
+    BASE (b738f8dc5 worktree /tmp/w24-base):
+      test result: FAILED. 9231 passed; 562 failed; 19 ignored;
+      0 measured; 0 filtered out; finished in 216.08s
+    HEAD (post-commit dd42d2e1a):
+      test result: FAILED. 9231 passed; 568 failed; 19 ignored;
+      0 measured; 0 filtered out; finished in 199.60s
+    Failure sets: 562 retained, 6 new, 0 healed. Attribution: the 6
+    new are foreign-lane scope guards diffing merge-base..HEAD on
+    this branch -- r_rev_w16_nohz_broadcast::zero_production_bytes,
+    r_rev_w16_unsafe_docs::bookkeeping ("reviewed-lane byte touched:
+    docs/tracku/W24_AP_BRINGUP_BOUND.md"), r_rev_w20_pdptr_shadow,
+    r_rev_w21_blk_write, r_rev_w21_console_open and
+    r_rev_w22_blk_persist ::zero_unowned_production_bytes. Each
+    asserts ITS OWN lane's delta carries zero kernel/src, shared/,
+    tools/ or vmm_smoke bytes (w16_unsafe_docs also owns the whole
+    docs/tracku/ write class); run on this branch the delta is this
+    lane's assigned vmm_smoke edit + lane doc, so they red by
+    design -- the integrator-owned lane-scope class, not a defect.
+    r_ext_smp_ipi::lane_admissions is red on both sides
+    (pre-existing successor-admit drift). Own 6 pins green.
+    (Pre-commit in-flight tail, production bytes uncommitted:
+    FAILED. 9229 passed; 570 failed; 19 ignored; 0 measured;
+    0 filtered out; finished in 158.92s -- the 8 extra were the
+    r_rev_w18_*/r_rev_w19_* working-tree variants of the same
+    guard family; they went green once the bytes committed.)
+
+EXPECTED-RED / DRIFT (classified, not chased)
+  successor-admit drift: this lane's END row + END decl advance the
+  last-admit frontier; any prior pin asserting its own row/decl was
+  final goes expected-red -- integrator-owned class, unchanged by this
+  lane (r_ext_smp_ipi's census pins read the committed log only; its
+  at-end admissions drift by design).
+  census drift: this lane's committed census (bound=entry-budget,
+  ap-exits=36, long=1) differs from ext-smp-ipi's committed census
+  (bound=unhandled-AP-EPT, ap-exits=11, long=0) -- the lane's own pins
+  assert the NEW committed ledger; ext-smp-ipi's pins keep asserting
+  ITS committed log, which is unchanged.
+  r_w24_ap_bringup_bound itself: all pins assert FIXED state on this
+  lane's committed evidence; zero expected-red inside this pin file.
+
+DELIVERABLES
+  kernel/logs/w24-ap-bringup-bound/carrier-release.host-smp1-m768.log
+    canonical carrier (fixed tree), 30535 lines
+  kernel/logs/w24-ap-bringup-bound/carrier-base-diag.log
+    companion A/B (perms_rw restored, diag armed), 30534 lines
+  kernel/logs/w24-ap-bringup-bound/{vmm-check,feature-check,
+    abi-freeze,rustfmt-own}.log gate evidence
+  kernel/tests/r01a-host/src/r_w24_ap_bringup_bound.rs (6 pins)
+  docs/tracku/W24_AP_BRINGUP_BOUND.md
+  TRACK-U-NATIVE-USERLAND.md: one END row
+  kernel/tests/r01a-host/src/lib.rs: sorted MODS/ROWS + END decl
+  .gitignore: one evidence-log negation
+  vmm_smoke/src/linux_leg.rs + linux_leg/smp_entry.rs: the fix + diag
+
+EVIDENCE POLICY
+  Canonical logs are verbatim command output. US-ASCII: the lane doc,
+  sidecar, pin file and all gate logs are ASCII-only; the two carrier
+  logs are the carrier's own serial byte stream (the committed format
+  prior lanes carry). The model-layer claim is scoped to what silicon
+  serves at sub-1MiB conventional RAM; no kernel/src semantics are
+  asserted or re-litigated here.

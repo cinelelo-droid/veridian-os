@@ -450,6 +450,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # log records the console pci fn bind + the hvc0 byte exchange
 # both directions, or the discriminated wedge bound verbatim).
 !kernel/logs/w22-virtio-console/**/*.log
+# corr-w22-virtio-console evidence dir (paired suite FAILED
+# lists + the re-emit/record-correction run record).
+!kernel/logs/corr-w22-virtio-console/**/*.log
 
 
 # w22-blk-persist lane evidence dir (carrier log +
@@ -470,4 +473,246 @@ kernel/logs/w13-virtio-rng/**/target/
 # re-derived needle slices, elf-compare, and suite-diff).
 !kernel/logs/rev-w22-virtio-console/**/*.log
 
+# rev-w23-second-pass lane evidence dir (the review's
+# re-derived needle slices for the SOUND verdict).
+!kernel/logs/rev-w23-second-pass/**/*.log
+
+
+# corr-w22-second-boot-bound lane evidence dir (mechanism corr
+# bounded to vmm_smoke + record/narration corrections; no
+# corrective carrier re-run is owed, no lane logs expected).
+!kernel/logs/corr-w22-second-boot-bound/**/*.log
+
+# w23-second-pass lane: the committed carrier logs under
+# kernel/logs/w23-second-pass/ are the lane evidence (before-fix
+# int3 loop + post-fix door-commit runs).
+!kernel/logs/w23-second-pass/**/*.log
+
+# w23-irq-storm lane evidence dir (the instrumented before/after
+# carrier logs carrying the storm's attribution + kill evidence).
+!kernel/logs/w23-irq-storm/**/*.log
+
+# rev-w23-irq-storm lane evidence dir (the hostile review's
+# re-derived needle slices + source audit + suite-diff).
+!kernel/logs/rev-w23-irq-storm/**/*.log
+
+# w23-tcp-handshake lane evidence dir (the committed carrier
+# log records the full TCP session verbatim -- SYN, the staged
+# SYN-ACK, handshake completion, data both ways, FIN/ACK close,
+# and the peer census ledger).
+!kernel/logs/w23-tcp-handshake/**/*.log
+
+# corr-w23-irq-storm lane evidence dir (paired suite FAILED
+# lists + the classification; doc-side corr, no carrier re-run).
+!kernel/logs/corr-w23-irq-storm/**/*.log
+
+# rev-w23-tcp-handshake lane evidence dir (the hostile
+# review's re-derived needle slices + source audit +
+# suite-diff).
+!kernel/logs/rev-w23-tcp-handshake/**/*.log
+
+# w23-post-userspace lane evidence dir (the committed carrier
+# log records the pre-commit stall: resets=0, gen=0, the w20
+# script frozen at 28/52, and the guest poweroff at exits=17250
+# -- the close is verified by the committed-log decomposition,
+# not a live second boot).
+!kernel/logs/w23-post-userspace/**/*.log
+
+# w24-virtio-rng lane evidence dir (the committed carrier log
+# records the entropy datapath verbatim -- the rngprobe bind
+# chain, the requestq drains with per-fill fingerprints, the
+# guest's /dev/hwrng hex, and the MSI-X completion).
+!kernel/logs/w24-virtio-rng/**/*.log
+
+# w24-guest-tick lane evidence dir (the committed carrier log
+# records the guest's first real jiffies verbatim -- the
+# tickprobe times()/nanosleep/poll markers, the LAPIC deadline
+# arms + real fires, the armed-park census, and the vec30=0
+# no-fabrication census).
+!kernel/logs/w24-guest-tick/**/*.log
+
+# rev-w23-post-userspace lane evidence dir (the hostile review's
+# re-derived needle slices + source audit + suite-diff).
+!kernel/logs/rev-w23-post-userspace/**/*.log
+
+# w24-http-fetch lane evidence dir (the committed carrier log
+# records the env-blocked stall verbatim -- the frozen virtio
+# probe's five status-port accesses, the yield-spin ifindex
+# fail, the parked pid1, and the clean teardown -- plus the
+# two discrimination carriers proving the stall pre-existing).
+!kernel/logs/w24-http-fetch/**/*.log
+
+# w24-http-complete lane evidence dir (the committed carrier
+# log records the completed exchange on the merged tip -- the
+# net function's probe reaches DRIVER_OK, the :7 regression
+# session and the :80 HTTP fetch walk end-to-end, both service
+# ledgers read the clean shapes, and the live tick census
+# carries real LAPIC TSC-deadline fires).
+!kernel/logs/w24-http-complete/**/*.log
+
+# rev-w24-virtio-rng lane evidence dir (the hostile review's
+# needle slices, source audit, and paired suite-diff).
+!kernel/logs/rev-w24-virtio-rng/**/*.log
+
+# rev-w24-guest-tick lane evidence dir (the hostile review's
+# re-derived needle slices, source audit, and paired suite-diff).
+!kernel/logs/rev-w24-guest-tick/**/*.log
+
+# rev-w24-http-fetch lane evidence dir (the hostile review's
+# re-derived needle slices + source audit + suite-diff).
+!kernel/logs/rev-w24-http-fetch/**/*.log
+
+# w21-cf9-reset lane: the committed carrier log under
+# kernel/logs/w21-cf9-reset/ is the lane evidence (the
+# guest's own native reset-door writes -- the 0xCF9
+# 0x02->0x0e canonical sequence and the 0xfe pulse to port
+# 0x64 -- latched into w17r reqs, two SYS_VM_RESET commits,
+# three boot generations to userspace).
+!kernel/logs/w21-cf9-reset/**/*.log
+
+# rev-w21-cf9-reset lane evidence dir (the hostile review's
+# needle slices, source audit, and paired suite-diff).
+!kernel/logs/rev-w21-cf9-reset/**/*.log
+!kernel/logs/w24-ap-bringup-bound/**/*.log
+
+# rev-w24-ap-bringup-bound lane evidence dir (the hostile review's
+# needle slices, source audit, and paired suite-diff).
+!kernel/logs/rev-w24-ap-bringup-bound/**/*.log
+
+# rev-w24-http-complete lane evidence dir (the hostile review's
+# re-derived needle slices, source audit, and paired suite-diff).
+!kernel/logs/rev-w24-http-complete/**/*.log
+
+# w24-blk-persist-verify lane evidence dir (the merged-tip re-run of
+# the w22 blk-persist scenario: boot-1 write -> cf9 commit -> boot-2
+# guest-side read-back of the persisted sector).
+!kernel/logs/w24-blk-persist-verify/**/*.log
+
+# w24-cpuhp-online lane evidence dir (the committed carrier log
+# records the cpuhp handshake completion -- the verbatim
+# ap_sync_state transitions ALIVE->SHOULD_ONLINE->ONLINE, the
+# AP exits past the cpuhp_ap_sync_alive spin, and the
+# park-interleave ledger).
+!kernel/logs/w24-cpuhp-online/**/*.log
+
+# rev-w24-blk-persist-verify lane evidence dir (the hostile review's
+# re-derivation slices: needle evidence + source audit + suite diff).
+!kernel/logs/rev-w24-blk-persist-verify/**/*.log
+# rev-w24-cpuhp-online lane evidence dir (the hostile review's
+# needle slices, source audit, and paired suite diff).
+!kernel/logs/rev-w24-cpuhp-online/**/*.log
+!kernel/logs/rev-w24-cpuhp-online/**/*.txt
+# w24-third-reset-bound lane: the committed carrier log under
+# kernel/logs/w24-third-reset-bound/ is the lane evidence (the
+# third-generation native reboot's delivery-storm triple -- the
+# stale-delivery streak promotion + the third counted w17r
+# req/commit -- plus the w24 dexc forensic dump naming the
+# cascade's verdict inputs verbatim).
+!kernel/logs/w24-third-reset-bound/**/*.log
+# w24-init-progress lane evidence dir (the committed carrier
+# log records how far the merged-tip guest init gets now that
+# w24-guest-tick landed -- the serial feed's step markers past
+# the old 28/52 freeze, each staged script's drain census, the
+# probe-chain completions, and the named frontier bound).
+!kernel/logs/w24-init-progress/**/*.log
+# rev-w24-third-reset-bound lane evidence dir (the hostile review's
+# needle slices, source audit, and paired suite diff).
+!kernel/logs/rev-w24-third-reset-bound/**/*.log
+!kernel/logs/rev-w24-third-reset-bound/**/*.txt
+# w24-boot-gen3 lane: the committed carrier log under
+# kernel/logs/w24-boot-gen3/ is the lane evidence (boot
+# generation 3's verbatim progress -- the re-fed probes, the
+# staged marker/readback stream, and the surviving-state ledger
+# printed at each reset commit).
+!kernel/logs/w24-boot-gen3/**/*.log
+# rev-w24-init-progress lane evidence dir (the hostile review's
+!kernel/logs/rev-w24-init-progress/**/*.log
+!kernel/logs/rev-w24-init-progress/**/*.txt
+# w24-hvc0-input lane evidence dir (the committed carrier log records
+# the virtio-console INPUT direction e2e: host-staged command script
+# on the receiveq -> guest hvc0 shell echo + execution -> answers on
+# the transmitq back to the [VMM][hvc0] door).
+!kernel/logs/w24-hvc0-input/**/*.log
+# rev-w24-hvc0-input lane evidence dir (the hostile review's
+# needle slices, source audit, and paired suite diff).
+!kernel/logs/rev-w24-hvc0-input/**/*.log
+!kernel/logs/rev-w24-hvc0-input/**/*.txt
+# w24-dns-udp lane evidence dir (the committed carrier log records
+# the first UDP e2e on the answer-on-demand wire: a real RFC 1035
+# DNS query for w24dns.test on UDP :53, the synthesized nameserver's
+# spec-valid response over virtio rx, and the guest's parsed A
+# record).
+!kernel/logs/w24-dns-udp/**/*.log
+
+# rev-w24-dns-udp lane evidence dir (the hostile review's
+# re-derived needle slices + source audit + suite-diff).
+!kernel/logs/rev-w24-dns-udp/**/*.log
+!kernel/logs/rev-w24-dns-udp/**/*.txt
+# w24-multi-conn lane evidence dir (the committed carrier log
+# records two concurrent guest TCP connections -- :7 echo + :80
+# HTTP held open at once, SYNs issued back-to-back, data on
+# both, FINs in either order -- proving per-conn peer state).
+!kernel/logs/w24-multi-conn/**/*.log
+# corr-w24-dns-udp lane evidence dir (the paired base/head
+# FAILED-name lists + suite diff -- the verbatim gate logs
+# proving exactly the three defect pins flipped green).
+!kernel/logs/corr-w24-dns-udp/**/*.log
+!kernel/logs/corr-w24-dns-udp/**/*.txt
+# rev-w24-multi-conn lane evidence dir (the hostile review's
+# re-derived needle slices + source audit + suite-diff).
+!kernel/logs/rev-w24-multi-conn/**/*.log
+!kernel/logs/rev-w24-multi-conn/**/*.txt
+# corr-w24-multi-conn lane evidence dir (the paired base/head
+# FAILED-name lists + suite logs -- the verbatim gate logs
+# proving exactly the two defect pins flipped green).
+!kernel/logs/corr-w24-multi-conn/**/*.log
+!kernel/logs/corr-w24-multi-conn/**/*.txt
+# w24-post-exec-io lane evidence dir (the carrier log + the
+# occupancy-probe record closing the w24-init-progress named bound:
+# the pending-cause re-post leg re-delivered the stranded queue MSI
+# -- verbatim staged echo + the dd read retiring on COM1 -- and the
+# probe's door-occupancy read names the consume-side strand).
+!kernel/logs/w24-post-exec-io/**/*.log
+# w25-blk-write-path lane evidence dir (the committed carrier
+# log records the guest's own virtio-blk WRITE datapath e2e:
+# pwrite REQ_OUT served -> fsync REQ_FLUSH -> shifted read-back
+# match -> teardown dumps all 8 diverged sectors verbatim ->
+# `w25 done: img=1 out=1 wsec=8 flush=1 wb=8 pat=8 serr=0`).
+!kernel/logs/w25-blk-write-path/**/*.log
+# rev-w24-post-exec-io lane evidence dir (the hostile review's
+# re-derived needle slices + source audit + suite-diff).
+!kernel/logs/rev-w24-post-exec-io/**/*.log
+!kernel/logs/rev-w24-post-exec-io/**/*.txt
+# rev-w25-blk-write-path lane evidence dir (the hostile
+# review's re-derived needle slices + source audit +
+# suite-diff).
+!kernel/logs/rev-w25-blk-write-path/**/*.log
+!kernel/logs/rev-w25-blk-write-path/**/*.txt
+# corr-w24-post-exec-io lane evidence dir (the paired base/head
+# FAILED-name lists + suite logs -- the verbatim gate logs
+# proving exactly the six defect pins flipped green).
+!kernel/logs/corr-w24-post-exec-io/**/*.log
+!kernel/logs/corr-w24-post-exec-io/**/*.txt
+# corr-w25-blk-write-path lane evidence dir (the paired
+# base/head FAILED-name lists + suite logs -- the verbatim
+# gate logs proving exactly the five defect pins flipped
+# green).
+!kernel/logs/corr-w25-blk-write-path/**/*.log
+!kernel/logs/corr-w25-blk-write-path/**/*.txt
+# rev-w24-boot-gen3 lane evidence dir (the hostile review's
+# re-derived needle slices + source audit + suite-diff).
+!kernel/logs/rev-w24-boot-gen3/**/*.log
+!kernel/logs/rev-w24-boot-gen3/**/*.txt
+# w25-acpi-poweroff lane evidence dir (the committed carrier log
+# records the first orderly poweroff e2e: the persona's
+# reboot(LINUX_REBOOT_CMD_POWER_OFF) -> acpi_power_off ->
+# acpi_hw_legacy_sleep SLP_TYP|SLP_EN door write at PM1a_CNT
+# 0xB004 -> S5 park + teardown census -- not an unbounded halt
+# storm).
+!kernel/logs/w25-acpi-poweroff/**/*.log
+# corr-w24-boot-gen3 lane evidence dir (the paired base/head
+# FAILED-name lists + suite logs -- the verbatim gate logs
+# proving exactly the three defect pins flipped green).
+!kernel/logs/corr-w24-boot-gen3/**/*.log
+!kernel/logs/corr-w24-boot-gen3/**/*.txt
 !kernel/logs/ext-vcpu-init/**/*.log

@@ -1,0 +1,180 @@
+----
+TIMESTAMP: 2026-10-04 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-rev-w24-dns-udp
+           (lane head branched off origin/wave1-integration tip
+           2a0ed7ed4 -- the impl merge itself)
+BASE:      2a0ed7ed4 (wave1/integration tip at branch time)
+BRANCH:    rev/w24-dns-udp (lane rev-w24-dns-udp)
+COMMITS:   x1 (review deliverables only)
+PR:        base wave1/integration
+VERDICT:   SOUND -- 0 critical / 0 major / 0 minor / 3 note.
+           Every substantive claim re-derives byte-exact from
+           the committed carrier; the defects are one ledger
+           falsification, one unnamed latent bound, and one
+           truncated ledger comment -- all n-class, all pinned
+           expected-red for a corr lane.
+
+           Re-derived claims (all VERIFIED):
+           (1) carrier identity: sha256
+           0f0e686f29b2879df789a084dd444fd1942452e792c9950fc68
+           b3bcc6fb23dab, 345,513 lines / 23,254,074 bytes --
+           matches the committed .cmd.txt (iter1_log_sha256 +
+           iter1_terminal_marker=observed); the
+           timestamp_start==timestamp_end coincidence is a
+           runner stamp artifact, not a claim.
+           (2) query bytes real RFC 1035: the log's `w24 dns
+           qry=` hex (:292418) decodes to a 29-byte message --
+           ID 0x2407, flags RD (0x0100), QD=1 AN/NS/AR=0,
+           QNAME 06 "w24dns" 04 "test" 00, QTYPE A QCLASS IN --
+           equal to the committed `static const unsigned char
+           qry[]` in net-init.c and to this review's own
+           composition; tx mark `len=29 rc=29` (:290195).
+           (3) response spec-valid: the `rrh=` hex (:297161)
+           decodes to ID echoed, flags 0x8580 (QR|AA|RD|RA,
+           RCODE 0), QD=1 AN=1, question bytes verbatim-equal
+           to the query's question span, answer NAME 0xC00C
+           (ptr to offset 12) TYPE A CLASS IN TTL 60 RDLEN 4
+           RDATA 0a000242=10.0.2.66; this review's test-local
+           port of `w24_dns_pkt` recomposes the identical
+           45-byte message and 87-byte frame.
+           (4) checksum fold real: `w24_udp_cksum` folds the
+           RFC 768 pseudo-header (ph[9]=17) with the datagram;
+           the emitted response's checksum receiver-folds to 0;
+           the guest's query carries a nonzero checksum
+           (recomputed 0x1492), so the `csum != 0` accept gate
+           exercised the fold; zero `w24 dns ckbad` prints;
+           NET_FEATURES negotiates MAC|STATUS only (no offload)
+           and the real UDP stack delivered len=45.
+           (5) guest parse verifies: `rx >= 12 && rb[0] ==
+           0x24 && rb[1] == 0x07 && (fl & 0x8000) && (fl &
+           0xf) == 0 && an >= 1` gates before ok=1;
+           `dns_name_end` walks each question and the answer's
+           name; `ty == 1 && cl == 1 && rl == 4 && p + 4 <= rx`
+           gates the RDATA print `resolved=10.0.2.66 ttl=60`
+           (:298482); `w24 dns done ok=1` (:299418).
+           (6) census byte-exact vs the log (:345497): dnq=1
+           == one `w24 dns qry id=` print; dna=1 == one `ans
+           staged`; dno/dnb/dnk = 0 == zero `nil staged` /
+           `badq` / `ckbad` prints anywhere in the log; the
+           :33536 mid-boot census is pre-exchange (dnq=0);
+           `serr=0 nrst=0 pdr=0` -- the staged answer found a
+           pend slot (dns_q counts the parse before staging;
+           pend_drop covers the overflow class).
+           (7) :53-only bound honestly named: the arm gates
+           `dport == W24_DNS_PORT` once; the doc names the
+           bound and the :9 probes' intentional silence; the
+           probes stayed uncounted (dnq=1 exactly).
+           (8) scope: impl delta = exactly linux_leg.rs +
+           net-init.c on the production paths, ZERO
+           kernel/src/shared bytes; impl tip `a6af70dbf` is P2
+           of merge `2a0ed7ed4` (ancestor-verified).
+
+           Findings:
+           F-W24DNS-REV-1 (n): the TRACK-U `| w24-dns-udp |`
+           row claims the persona sends "the composed 33-byte
+           query" -- falsified: the C array is 29 bytes, the
+           tx mark reads len=29 rc=29, the qry= dump is 58
+           hex chars, and the lane doc says "29-byte"
+           everywhere. FIXED: the row names 29 bytes.
+           F-W24DNS-REV-2 (n): the arm never parses QCLASS --
+           `let answer = qtype == 1` alone gates the A answer,
+           so a QTYPE=A QCLASS!=IN question receives a
+           response whose echoed question carries the non-IN
+           class while its answer asserts CLASS IN. Latent
+           (the persona only sends IN), unnamed anywhere.
+           FIXED (fix-agnostic): the doc names the class
+           bound or the arm requires QCLASS IN.
+           F-W24DNS-REV-3 (n): the lib.rs END-decl comment
+           block for `pub mod r_w24_dns_udp;` is truncated --
+           the `// Decl at END -- every prior END-reaching
+           reader carries the` lead is missing (`//
+           successor_admits hatch.` dangles) and the `/*
+           Re-aim (w24-dns-udp):` opener never gets its `//
+           this lane's END decl */` closer. FIXED: the decl
+           block carries the full convention pair.
+
+           Checked and waived: `qend <= 198` conservative
+           bound inside the named 256-byte shape; QDCOUNT
+           echoed 1 (one question per query is the declared
+           service); the guest skips verifying the echoed
+           question / NAME target (doc claims only "skips");
+           `w24 dns qry=` is the guest's self-print (the wire's
+           parsed line is the receipt); wire-wide doctrine
+           (no inbound IP-csum/fragment/eth-dst checks) is the
+           inherited sibling-arm shape; rxf/rxb are
+           wire-global counters; GitHub Actions billing-block
+           epoch leaves local gates as the verification.
+
+CARRIER ENV (recorded, not gated)
+  runner tools/run-w3-linux-guest-r2.sh; guest smp1 m768;
+  KERNEL features recorded in the impl .cmd.txt (the
+  `features=` line lists kernel-side flags); the carrier log
+  is the committed artifact this review re-derives from.
+
+SCOPE (review-only lane)
+
+  * docs/reviews/REVIEW-W24-DNS-UDP.md -- verdict +
+    per-claim re-derivation + findings + checked-and-waived.
+  * kernel/logs/rev-w24-dns-udp/ -- evidence-slices.log
+    (19 slices with carrier line numbers), source-audit.log
+    (arm gate ordering, checksum/builder verbatim, persona
+    verify chain, census prints, scope diffs),
+    suite-failed-diff.txt (paired base/head FAILED lists,
+    comm, classification).
+  * kernel/tests/r01a-host/src/r_rev_w24_dns_udp.rs --
+    15 tests: 11 green re-derivation pins + rev_lane_bookkeeping
+    + 3 defect_* pins asserting FIXED states (expected-red
+    until corr).
+  * lib.rs x3 admits (sorted MODS `"r_rev_w24_dns_udp"`
+    after `r_rev_w24_cpuhp_online`; ROWS `| w24-dns-udp-rev |`
+    pair-adjacent after `| w24-dns-udp |`; END decl append
+    after `r_w24_dns_udp` with the full comment pair),
+    TRACK-U +1 END row, .gitignore +2 negations
+    `!kernel/logs/rev-w24-dns-udp/**/*.{log,txt}`.
+  * ZERO kernel/src/shared/init/vmm_smoke/tools/libveridian
+    bytes; ZERO edits to impl pins/doc/sidecar/row.
+
+GATES
+
+  * Host suite (both runs from /tmp, RUST_MIN_STACK=16777216):
+      base 2a0ed7ed4 detached worktree
+      /home/ubuntu/repos/veridian-os-rev-w24-dns-udp-base:
+        test result: FAILED. 9477 passed; 592 failed; 19 ignored
+      HEAD rev/w24-dns-udp (all deliverables committed):
+        test result: FAILED. 9489 passed; 595 failed; 19 ignored
+      comm -23 (healed): none
+      comm -13 (new reds): 3, ALL classified --
+        CLASS A (expected-red by design, assert FIXED state):
+          defect_n_w24dns_rev1_tracku_query_len
+          defect_n_w24dns_rev2_qclass_bound
+          defect_n_w24dns_rev3_end_decl_pair
+      Intermediate-run note: the pre-commit head run (before
+      the TRACK-U row + evidence files landed) also listed
+      rev_lane_bookkeeping and r_audit_merge6's
+      ledger_presence_census -- the ledger census counts
+      TRACK-U rows vs lib.rs ROWS entries, so the admit pair
+      must land together; both green at the recorded run.
+      Filtered rerun r_rev_w24_dns_udp: 12 ok + 3 defect red
+      (rev_lane_bookkeeping green -- all deliverables
+      committed).
+  * bash tools/check-abi-freeze.sh -> PASS.
+  * rustfmt own pin file clean (file-scoped); US-ASCII all
+    authored files (TRACK-U's non-ASCII is pre-existing
+    history; the appended row is clean).
+  * pin crate compiles (cargo test --no-run clean; warnings
+    all pre-existing upstream).
+
+EXPECTED-RED (classified, not chased)
+
+  * CLASS A -- defect_* x3 above: red until a corr lane heals
+    the TRACK-U row literal, the QCLASS bound (doc or arm),
+    and the END-decl comment pair. The rev lane never touches
+    them.
+  * Sibling drift -- the 592 base reds (identical at HEAD):
+    integrator-owned drift across earlier lanes plus upstream
+    defect pins awaiting their own corr lanes (e.g.
+    `r_rev_w24_http_fetch::guest_client_block_rederives` --
+    its bounded window was moved past offset 12000 by this
+    lane's ~8KB DNS block, already documented in that lane's
+    sidecar); this lane repairs none and adds none outside
+    its own three.

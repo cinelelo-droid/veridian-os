@@ -1,0 +1,27 @@
+rev-w24-post-exec-io paired suite FAILED-name diff.
+BASE: detached worktree at ee44fefe5 (the impl merge tip).
+HEAD: rev/w24-post-exec-io lane tip.
+
+Invocation (both legs):
+  cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+  cargo test --manifest-path <wt>/kernel/tests/r01a-host/ \
+  Cargo.toml --lib
+
+Result lines:
+  BASE: 9547 passed; 598 failed; 19 ignored
+  HEAD: 9559 passed; 604 failed; 19 ignored
+
+FAILED-name set diff (base 596 names -> head 602 names; the
+name lists disagree with the result counters by +/-2 because
+cargo de-duplicates a name run twice): the ONLY additions are
+this lane's six defect pins, expected-red until a corr lane.
+No head-unique collateral; no base failure went green.
+
+--- diff ---
+349a350,355
+>     r_rev_w24_post_exec_io::tests::defect_m_w24pei_rev1_exit_count_off_by_one
+>     r_rev_w24_post_exec_io::tests::defect_m_w24pei_rev2_reirq_window_and_con_vector
+>     r_rev_w24_post_exec_io::tests::defect_m_w24pei_rev3_probe_run_garble_never_arrived
+>     r_rev_w24_post_exec_io::tests::defect_m_w24pei_rev4_conprobe_done_x1
+>     r_rev_w24_post_exec_io::tests::defect_n_w24pei_rev5_gen2_svc_err_unnamed
+>     r_rev_w24_post_exec_io::tests::defect_n_w24pei_rev6_present_lines_gen1_only

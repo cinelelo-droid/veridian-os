@@ -1,6 +1,6 @@
 //! Pins for lane `w22-virtio-console` -- a second virtio device
 //! class working end-to-end in the guest: virtio-console (virtio
-//! 1.x legacy, device id 3 / transitional pci id 0x1003). The
+//! 1.x, device id 3, modern pci id 0x1043). The
 //! guest probes PCI fn 00:05.0, negotiates FEATURES_OK+DRIVER_OK,
 //! opens /dev/hvc0, and the byte exchange runs both directions:
 //! the leg stages `w22-con-rx e2e-mark-0x022` on the receiveq at
@@ -53,7 +53,7 @@ mod tests {
     // ---- Model: the device class ---------------------------------
 
     /// The console model is the sec 5.3 two-queue device with the
-    /// transitional pci id and the sink door -- the byte-exchange
+    /// modern pci id and the sink door -- the byte-exchange
     /// surface the lane's contract rides on.
     #[test]
     fn model_is_the_console_device() {
@@ -346,7 +346,7 @@ mod tests {
         let doc = read_anchor(LANE_DOC);
         for needle in [
             "virtio-console",
-            "0x1003",
+            "0x1043",
             "hvc0",
             "FEATURES_OK",
             "DRIVER_OK",

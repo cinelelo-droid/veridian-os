@@ -1,0 +1,34 @@
+# rev-w24-multi-conn paired suite FAILED-name diff
+# invocation (both runs from /tmp, RUST_MIN_STACK=16777216,
+# R01A_HOST_REPO_ROOT=<tree>):
+#   cargo test --manifest-path <tree>/kernel/tests/r01a-host/Cargo.toml --lib
+# base: detached worktree at merge tip 39e328f0a
+#   (/home/ubuntu/repos/veridian-os-rev-w24-multi-conn-base)
+# head: rev/w24-multi-conn lane tip (all deliverables committed)
+#
+# cargo summaries:
+#   base: test result: FAILED. 9503 passed; 596 failed; 19 ignored
+#   head: test result: FAILED. 9514 passed; 598 failed; 19 ignored
+#
+# comm -23 (FAILED names at base, gone at head -- healed): NONE
+#
+# comm -13 (new-in-head FAILED names): 2, all classified:
+#
+#   CLASS A (expected-red by design, assert FIXED state):
+#     r_rev_w24_multi_conn::tests::defect_n_w24mc_rev1_isn_alias_bound
+#     r_rev_w24_multi_conn::tests::defect_n_w24mc_rev2_stale_syn_timewait
+#
+# Intermediate-run note: a pre-final head run also listed
+# r_rev_w24_multi_conn::tests::docs_sidecar_records_hold
+# (needle named `a-err=115`; the doc carries the claim as
+# `connect(as)` + `0202000A:0007`/`0202000A:0050` -- corrected
+# to the doc's own words) and rev_lane_bookkeeping (this file
+# + the sidecar not yet on disk); both green at the recorded
+# run above.
+#
+# The 596 base reds are sibling census/bookkeeping drift and
+# upstream defect_* pins awaiting their own corr lanes (e.g.
+# corr_w24_* scope guards, rev_w16_unsafe_docs::bookkeeping,
+# rev_w24_http_fetch::guest_client_block_rederives positional
+# window); this lane repairs none and adds none outside its own
+# two defect_* pins.

@@ -1,0 +1,42 @@
+rev-w24-init-progress paired host-suite diff.
+
+Invocation (both runs from /tmp, RUST_MIN_STACK=16777216):
+  base: R01A_HOST_REPO_ROOT=/tmp/w24ip-rev-base
+        cargo test --manifest-path
+        /tmp/w24ip-rev-base/kernel/tests/r01a-host/Cargo.toml --lib
+        (detached worktree at merge tip 1459e025a)
+  head: R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-w24-init-progress
+        cargo test --manifest-path
+        /home/ubuntu/repos/veridian-os-rev-w24-init-progress/kernel/tests/r01a-host/Cargo.toml --lib
+        (rev/w24-init-progress worktree, pre-commit state)
+
+Results:
+  base: 9394 passed / 582 failed / 19 ignored
+  head: 9403 passed / 587 failed / 19 ignored
+
+comm -23 (healed at head): none
+comm -13 (new reds at head): 5 -- ALL accounted for:
+
+  CLASS A (expected-red by design -- assert the FIXED state):
+    r_rev_w24_init_progress::tests::defect_m_w24ip_rev1_bound_block_borrow_conflict
+    r_rev_w24_init_progress::tests::defect_m_w24ip_rev2_scope_claim_names_loader
+    r_rev_w24_init_progress::tests::defect_n_w24ip_rev3_demand_provenance_committed
+
+  CLASS B (born-with-commit self-purity):
+    r_rev_w24_init_progress::tests::rev_lane_bookkeeping
+      -- awaited this file + the rev sidecar, both products of
+         the run itself; green once committed.
+
+  TRANSIENT (not a real regression):
+    r_audit_merge6::tests::ledger_presence_census
+      -- read TRACK-U mid-append during the head run (this
+         lane's +1 END row was being written); passes in
+         isolation on the same tree (verified: 1 test, ok).
+         Not integrator drift; an artifact of editing while
+         the suite ran.
+
+Sibling drift (the 582 base reds, identical at head):
+  integrator-owned census/TRACK-U literal drift across earlier
+  lanes plus upstream defect pins awaiting their own corr
+  lanes; this lane repairs none and adds none outside its own
+  four (3 defect + bookkeeping).

@@ -23,7 +23,7 @@ VERDICT:   BOUND MET -- the second virtio device class works
            marker -- both land at the named sink as
            `[VMM][hvc0] w22-con-rx e2e-mark-0x022` and
            `[VMM][hvc0] w22-con-tx e2e-mark-0x022`. Closing
-           census `w22con done: present=1 bell=2 txk=1 rxk=1
+           census `w22con done: present=1 st=15 bell=2 txk=1 rxk=1
            txc=28 txb=54 rxc=1 rxb=26 used=29 rxst=26 rxpend=0
            lines=2 serr=0 nrst=0`; clean teardown via
            SYS_PROCESS_EXIT. The w21 environment wedge (probes
@@ -35,8 +35,11 @@ CARRIER:   tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
            kernel/logs/w22-virtio-console/carrier-release.host-smp1-m768.log
            (nested VMX KVM-Intel, /dev/kvm;
            VMM_SMOKE_FEATURES=w22-virtio-console; sha256
-           fb104776f7ab3c2b56f48af351cfaa3f9a0b2564f42c32178a1941e75c5d3bbd,
-           252531 lines)
+           7a0abce9d464d26b87df1776ed62c680ae8977a0482a5d7cb5cbdf2eeee05a50,
+           252615 lines; log re-emitted at tip `9de1617fd` by
+           corr-w22-virtio-console per F-W22VC-REV-1 -- the prior
+           sha `fb104776f7ab...` log predates the committed ` st=`
+           emitter and was stale vs it)
 
 EVIDENCE (each line the committed log carries verbatim)
   * `w22 virtio-console present: pci 00:05.0 id 0x1043` -- the
@@ -62,7 +65,7 @@ EVIDENCE (each line the committed log carries verbatim)
     vec=0x0,0x1,0x2 vprog=3 tblwr=15 tblrd=29 ...` -- MSI-X
     enabled, three vectors programmed: the new class's
     interrupt plumbing exercised.
-  * Final `w22con done: present=1 bell=2 txk=1 rxk=1 txc=28
+  * Final `w22con done: present=1 st=15 bell=2 txk=1 rxk=1 txc=28
     txb=54 rxc=1 rxb=26 used=29 rxst=26 rxpend=0 lines=2 serr=0
     nrst=0` + `w17 con done: ... st=13 dok=1 fok=2 qpgm=38
     qen=2 vecw=6` -- the exchange counters + the negotiation

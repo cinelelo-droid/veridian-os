@@ -1,0 +1,147 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os
+           (lane branched off origin/wave1/integration tip
+           e537abc0c carrying the rev-w24-virtio-rng merge)
+BASE:      wave1/integration @e537abc0c (paired worktree
+           /tmp/veridian-base-w24vr, detached)
+BRANCH:    corr/w24-virtio-rng (lane corr-w24-virtio-rng)
+COMMITS:   (see git log wave1/integration..HEAD)
+PR:        base wave1/integration, title
+           `corr-w24-virtio-rng: x3`
+VERDICT:   all three defect pins green via doc/record
+           corrections only -- rng's real MSI-X data word
+           `0x24` cited with queue-attribution proof on every
+           surface + impl pin extraction fixed to assert it
+           (F-W24VR-REV-1); honest novelty named (first
+           byte-exact-verified userspace read, first on the
+           shipped cmdline since w19's own gated proof) on
+           doc title + row + pin header + lib.rs comment
+           (F-W24VR-REV-2); the real booted artifact
+           `target/linux-guest/initramfs.cpio` (tools/
+           linux-guest Buildroot recipe) named on every
+           surface (F-W24VR-REV-3). Zero edits to the review
+           pin file (kernel/tests/r01a-host/src/
+           r_rev_w24_virtio_rng.rs) and zero edits to the
+           review doc's findings (append-only corrective
+           addendum); zero kernel/src + shared + init +
+           tools + vmm_smoke bytes. No corrective carrier
+           re-run is owed: all three findings are
+           evidence-attribution / claim defects against
+           already-committed artifacts -- the committed
+           canonical log
+           (kernel/logs/w24-virtio-rng/carrier-release.host-smp1-m768.log,
+           sha256 4111b10c07f86f8b01b3e6fdcd38032c9f0925f353ba7b231da6c5eee86c84c1,
+           332,494 lines) stays the runtime evidence under the
+           frozen pins, and every fix's obligation is
+           re-derived host-side live by the corr pins.
+
+SCOPE:     TRACK-U-NATIVE-USERLAND.md (impl row claim cell
+           retitle + inject attribution + pin cell; +1 corr
+           END row) + kernel/tests/r01a-host/src/lib.rs
+           (r_w24_virtio_rng END-decl comment retitle; x3
+           admits: sorted MODS after `r_corr_w23_tcp_handshake`,
+           sorted ROWS after `| corr-w23-tcp-handshake |`,
+           END decl append) + docs/tracku/W24_VIRTIO_RNG.md
+           (title, intro scope, mechanism + evidence 0x24
+           attribution, `## The path` artifact naming) +
+           kernel/logs/solo-integration/w24-virtio-rng.cmd.txt
+           (VERDICT + EVIDENCE + SCOPE + pin description;
+           the `PR:` field's verbatim quote of the merged
+           commit subject kept as immutable history) +
+           kernel/tests/r01a-host/src/r_w24_virtio_rng.rs
+           (carrier_log_msix_completion re-aimed: rng
+           deliveries extracted by `w13 rng head=` adjacency,
+           asserted == 0x24 with count == `msi` census; the
+           fabricated `vec=` table-index want-set removed;
+           header + comments retitled) +
+           docs/reviews/REVIEW-W24-VIRTIO-RNG.md
+           (append-only corrective addendum). Lane files:
+           corr pin file kernel/tests/r01a-host/src/
+           r_corr_w24_virtio_rng.rs, TRACK-U +1 END row
+           `| corr-w24-virtio-rng |`,
+           docs/tracku/CORR_W24_VIRTIO_RNG.md, this sidecar.
+
+FINDINGS CLOSED:
+  F-W24VR-REV-1 (m) -- the MSI-X data-vector citation now
+    names rng's real delivered word `0x24` with the
+    queue-attribution proof. Committed carrier injects:
+    35 total -- `0x21` x1 (:41763 -> `w22 rx head=0`,
+    console rx), `0x22` x28 (console tx), `0x24` x4
+    (:42431->42432, :42463->42464, :53677->53678,
+    :258924->258925 -- each exactly one line before its
+    `w13 rng head=` chain print), `0x25` x2 (:43148, :332123
+    -> `w11 svc`, blk); the partition matches the census
+    verbatim (`w14 con done msi=29`, `w14 rng done msi=4`,
+    `w14 blk done msi=2`, `w14 net done msi=0`). The impl
+    pin's `vec=`-indexed want-set is replaced: `vec=` prints
+    the MSI-X TABLE-ENTRY indices the guest programmed, not
+    data words; `carrier_log_msix_completion` now extracts
+    rng's own deliveries (every inject whose next device
+    print is `w13 rng head=`) and asserts each == `0x24`
+    with count == `msi` -- it fails if rng delivers zero
+    interrupts. corr_rev1 re-derives the full inject
+    partition + adjacencies + census fields live.
+  F-W24VR-REV-2 (m) -- the unqualified "FIRST real
+    virtio_rng entropy read" headline is retitled to the
+    honest novelty: the guest's first byte-exact-verified
+    virtio_rng entropy read, the first userspace read on
+    the shipped cmdline since w19 proved bind+read under
+    its own gate (w19's committed carrier logs the
+    byte-identical `dd rc=64 bytes=64 hex=c78ba3cd9abd352b`
+    read; w20 dropped `rngprobe` from the shipped cmdline,
+    so tip boots between showed kernel-side fills only).
+    The "no guest data path through it had ever been
+    proven" phrasing is scoped to the post-w20 shipped
+    cmdline; the merged impl commit subject and the
+    sidecar's `PR:` quote of it stay immutable history --
+    named as such in the corrective addendum. corr_rev2
+    re-matches the w19 dd read + asserts the retitled
+    surfaces.
+  F-W24VR-REV-3 (n) -- every surface names the real booted
+    artifact `target/linux-guest/initramfs.cpio`: the
+    tools/linux-guest Buildroot recipe's `post-build.sh`
+    stages `/usr/bin/rng-probe` from `src/rng-probe.c`;
+    the committed `kernel/payloads/linux/initramfs.cpio`
+    pair (w15-era stock) carries zero probe strings --
+    re-scanned byte-wise in corr_rev3 (no `rngprobe`,
+    `rng-probe`, `hwrng`, `dd rc=`).
+
+EXPECTED-RED (integrator-owned, not chased) --
+  Sibling census/TRACK-U literal drift on the +1 END row
+  and +1 lib.rs decl (row counters, decl-count censuses,
+  `successor_admits`-class last-row/last-mod pins) and
+  head-relative self-purity pins on prior lanes reading
+  this lane's doc/record edits as a production touch of
+  their own scope -- classified, not chased. Named in the
+  paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm):
+  Base: clean worktree /tmp/veridian-base-w24vr @e537abc0c --
+    9190 passed / 553 failed / 19 ignored (9,762 tests).
+  Head (post-commit): committed corr/w24-virtio-rng tip
+    d3de9dae2 -- 9197 passed / 551 failed / 19 ignored
+    (9,767 tests; +5 own corr pins).
+  comm -23 (base-red -> head-green, healed):
+    exactly the THREE defect pins this lane exists to close --
+    r_rev_w24_virtio_rng::tests::
+      defect_m_w24vr_rev1_msix_data_vector_misattributed
+      defect_m_w24vr_rev2_first_read_claim_falsified
+      defect_n_w24vr_rev3_shipped_initramfs_artifact
+  comm -13 (base-green -> head-red, new):
+    one sanctioned self-purity red --
+    r_rev_w16_unsafe_docs::tests::bookkeeping, the frozen
+    w16 review pin asserting zero docs/tracku bytes in
+    merge-base..HEAD; it trips on this lane's mandated corr
+    doc (the same classification corr-w23-post-userspace
+    recorded). Integrator-owned; classified, not chased.
+
+GATES:
+  host suite: cd /tmp && RUST_MIN_STACK=16777216
+    R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+  abi-freeze: bash tools/check-abi-freeze.sh
+  vmm_smoke: cargo check -p vmm_smoke --target
+    x86_64-unknown-none
+  rustfmt +nightly-2026-09-02 --edition 2021 on
+    r_corr_w24_virtio_rng.rs only
+  US-ASCII on authored + corrected files

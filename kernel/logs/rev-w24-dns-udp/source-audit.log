@@ -1,0 +1,495 @@
+# rev-w24-dns-udp source audit -- mechanism orderings + scope audit
+# audited at review HEAD (merge tip 2a0ed7ed4); independent of the lane doc
+
+== linux_leg.rs: :53 arm gate ordering -- proto-17 dst-GW shape -> ihl/iptot/ulen bounds -> dport==W24_DNS_PORT -> cksum fold -> dns_b/dns_k drops -> dns_q + stage ==
+6788:                 && u16::from_be_bytes([f[12], f[13]]) == 0x0800
+6789:                 && f[14] >> 4 == 4
+6790:                 && f[23] == 17
+6791:                 && f[30..34] == W21_GW_IP
+6792:             {
+6793:                 // W24 (dns-udp): the first UDP service -- a real
+6794:                 // DNS query for the synthesized nameserver's :53.
+6795:                 // A zero UDP checksum field means none (RFC 768);
+6796:                 // nonzero must fold to zero. Only datagrams on
+6797:                 // `W24_DNS_PORT` parse as DNS -- other UDP still
+6798:                 // answers nothing (the :9 send probes stay silent
+6799:                 // by design). The question's stored name field
+6800:                 // ends at a 0 byte or the second byte of a 0xC0
+6801:                 // pointer; label bytes >= 0x40 (except a pointer)
+6802:                 // or a run past the datagram end are malformed.
+6803:                 // QTYPE A stages the staged-A answer; anything
+6804:                 // else stages an honest ANCOUNT-0 answer. A
+6805:                 // question too large for the wire's packet shape
+6806:                 // is the arm's own named bound (dns_b).
+6807:                 let ihl = usize::from(f[14] & 0x0f) * 4;
+6808:                 let iptot = usize::from(u16::from_be_bytes([f[16], f[17]]));
+6809:                 let t = 14 + ihl;
+6810:                 let seg_end = 14 + iptot;
+6811:                 if ihl >= 20 && iptot >= ihl + 8 && seg_end <= f.len() {
+6812:                     let ulen = usize::from(u16::from_be_bytes([f[t + 4], f[t + 5]]));
+6813:                     let dport = u16::from_be_bytes([f[t + 2], f[t + 3]]);
+6814:                     if ulen >= 8 && t + ulen <= seg_end && dport == W24_DNS_PORT {
+6815:                         let sport = u16::from_be_bytes([f[t], f[t + 1]]);
+6816:                         let csum = u16::from_be_bytes([f[t + 6], f[t + 7]]);
+6817:                         let gip = [f[26], f[27], f[28], f[29]];
+6818:                         let mut gmac = [0u8; 6];
+6819:                         gmac.copy_from_slice(&f[6..12]);
+6820:                         let m = &f[t + 8..t + ulen];
+6821:                         if csum != 0 && w24_udp_cksum(&gip, &W21_GW_IP, &f[t..t + ulen]) != 0 {
+6822:                             self.dns_k += 1;
+6823:                             if self.dns_k <= 4 {
+6824:                                 print("[vmm_smoke] w24 dns ckbad\n");
+6825:                             }
+6826:                         } else if m.len() >= 12 {
+6827:                             let qd = u16::from_be_bytes([m[4], m[5]]);
+6828:                             // Walk the question's stored name
+6829:                             // field: labels < 0x40 end at a 0
+6830:                             // byte; a 0xC0 pointer ends the field
+6831:                             // on its second byte; anything else
+6832:                             // is malformed.
+6833:                             let mut n = 12usize;
+6834:                             let mut name_end = 0usize;
+6835:                             while n < m.len() {
+6836:                                 let l = usize::from(m[n]);
+6837:                                 if l == 0 {
+6838:                                     name_end = n + 1;
+6839:                                     break;
+6840:                                 }
+6841:                                 if l & 0xc0 == 0xc0 {
+6842:                                     name_end = n + 2;
+6843:                                     break;
+6844:                                 }
+6845:                                 if l & 0xc0 != 0 || n + 1 + l > m.len() {
+6846:                                     break;
+6847:                                 }
+6848:                                 n += 1 + l;
+6849:                             }
+6850:                             let qend = name_end + 4;
+6851:                             if qd >= 1 && name_end != 0 && qend <= m.len() && qend <= 198 {
+6852:                                 let qtype = u16::from_be_bytes([m[name_end], m[name_end + 1]]);
+6853:                                 self.dns_q += 1;
+6854:                                 if self.dns_q <= 8 {
+6855:                                     print("[vmm_smoke] w24 dns qry id=");
+6856:                                     print_hex(u64::from(u16::from_be_bytes([m[0], m[1]])));
+6857:                                     print(" sport=");
+6858:                                     print_u64(u64::from(sport));
+6859:                                     print(" qtype=");
+6860:                                     print_u64(u64::from(qtype));
+6861:                                     print(" name=");
+6862:                                     let mut w = 12usize;
+6863:                                     let mut nm = [0u8; 128];
+6864:                                     let mut nl = 0usize;
+6865:                                     while w < name_end && nl + 1 < nm.len() {
+6866:                                         let l = usize::from(m[w]);
+6867:                                         if l == 0 || l & 0xc0 == 0xc0 {
+6868:                                             break;
+6869:                                         }
+6870:                                         if w != 12 {
+6871:                                             nm[nl] = b'.';
+6872:                                             nl += 1;
+6873:                                         }
+6874:                                         let r = l.min(nm.len() - nl).min(m.len() - w - 1);
+6875:                                         nm[nl..nl + r].copy_from_slice(&m[w + 1..w + 1 + r]);
+6876:                                         nl += r;
+6877:                                         w += 1 + l;
+6878:                                     }
+6879:                                     if let Ok(s) = core::str::from_utf8(&nm[..nl]) {
+6880:                                         print(s);
+6881:                                     }
+6882:                                     print("\n");
+6883:                                 }
+6884:                                 let answer = qtype == 1;
+6885:                                 let mut p = [0u8; 256];
+6886:                                 let np = w24_dns_pkt(&gmac, &gip, sport, m, qend, answer, &mut p);
+6887:                                 if self.pend_n < self.pend.len() {
+6888:                                     self.pend[self.pend_n][..np].copy_from_slice(&p[..np]);
+6889:                                     self.pend_len[self.pend_n] = np;
+6890:                                     self.pend_n += 1;
+6891:                                     if answer {
+6892:                                         self.dns_a += 1;
+6893:                                         if self.dns_a <= 4 {
+6894:                                             print("[vmm_smoke] w24 dns ans staged\n");
+6895:                                         }
+6896:                                     } else {
+6897:                                         self.dns_o += 1;
+6898:                                         if self.dns_o <= 4 {
+6899:                                             print("[vmm_smoke] w24 dns nil staged\n");
+6900:                                         }
+6901:                                     }
+6902:                                 } else {
+6903:                                     self.pend_drop += 1;
+6904:                                 }
+6905:                             } else {
+6906:                                 self.dns_b += 1;
+6907:                                 if self.dns_b <= 4 {
+6908:                                     print("[vmm_smoke] w24 dns badq\n");
+6909:                                 }
+6910:                             }
+6911:                         } else {
+6912:                             self.dns_b += 1;
+6913:                             if self.dns_b <= 4 {
+6914:                                 print("[vmm_smoke] w24 dns badq\n");
+6915:                             }
+6916:                         }
+6917:                     }
+6918:                 }
+6919:             }
+6920:         }
+
+== linux_leg.rs: :53 constants + state fields ==
+5465: /// parse wire-side; the response echoes the question section
+5466: /// verbatim and appends one A answer (`NAME` the `0xC00C`
+5467: /// compression pointer into the question's name field) carrying
+5468: /// `W24_DNS_ADDR`. A non-A QTYPE gets an honest empty answer
+5469: /// (ANCOUNT 0); a malformed datagram or a bad UDP checksum drops
+5470: /// counted, never silent. SYNTHESIZED, same doctrine: every
+5471: /// wire-emitted byte is built in-model -- faithful peer, never
+5472: /// loopback.
+5473: const W24_DNS_PORT: u16 = 53;
+5474: /// W24: the A-record address the answer carries -- a staged host
+5475: /// inside the 10.0.2.0/24 net so the resolved address reads
+5476: /// lane-clean in the log.
+5477: const W24_DNS_ADDR: [u8; 4] = [0x0a, 0x00, 0x02, 0x42]; // 10.0.2.66
+5478: /// W24: the TTL (seconds) the served answer carries.
+5479: const W24_DNS_TTL: u32 = 60;
+5480: 
+5596:     // W24 (dns-udp): the :53 peer's ledger -- `dns_q` well-formed
+5597:     // queries observed, `dns_a` A-record answers staged, `dns_o`
+5598:     // non-A QTYPE empty answers staged, `dns_b` malformed
+5599:     // datagrams dropped, `dns_k` bad-checksum datagrams dropped.
+5600:     // A clean exchange reads dns_q>=1 dns_a=1 dns_b=0 dns_k=0.
+5601:     dns_q: u64,
+5602:     dns_a: u64,
+5603:     dns_o: u64,
+5604:     dns_b: u64,
+5605:     dns_k: u64,
+5606: }
+
+== linux_leg.rs: w24_udp_cksum -- pseudo-header proto 17, two-phase fold ==
+5832: fn w24_udp_cksum(sip: &[u8; 4], dip: &[u8; 4], dg: &[u8]) -> u16 {
+5833:     let mut ph = [0u8; 12];
+5834:     ph[0..4].copy_from_slice(sip);
+5835:     ph[4..8].copy_from_slice(dip);
+5836:     ph[9] = 17; // IPPROTO_UDP
+5837:     let l = (dg.len() as u16).to_be_bytes();
+5838:     ph[10] = l[0];
+5839:     ph[11] = l[1];
+5840:     // One's-complement addition is associative -- fold the two
+5841:     // partial sums and complement the total.
+5842:     let mut s = u32::from(!w21_cksum(&ph)) + u32::from(!w21_cksum(dg));
+5843:     s = (s >> 16) + (s & 0xffff);
+5844:     s += s >> 16;
+5845:     !(s as u16)
+5846: }
+5847: 
+
+== linux_leg.rs: w24_dns_pkt -- eth+IPv4+UDP+DNS composer ==
+5849: /// guest MAC / src = `W21_GW_MAC`) + IPv4 (src = `W21_GW_IP` /
+5850: /// dst the guest's address, DF, ttl 64, proto 17, header
+5851: /// checksum recomputed) + UDP (sport `W24_DNS_PORT`, dport the
+5852: /// query's source port, length + checksum filled) + the DNS
+5853: /// response: the query's ID echoed, flags QR|AA|RA (RD echoes
+5854: /// the query's), QDCOUNT 1 with the question section verbatim,
+5855: /// and -- when `answer` -- one A answer (NAME the `0xC00C`
+5856: /// pointer into the question, CLASS IN, `W24_DNS_TTL`,
+5857: /// `W24_DNS_ADDR`); ANCOUNT 0 otherwise (an honest empty answer
+5858: /// for a record the peer does not serve). `qend` is the offset
+5859: /// in `qmsg` where the question section ends -- the parser that
+5860: /// walked the query's name field produced it. The exact byte
+5861: /// shape the wire emits -- not loopback, not a borrowed
+5862: /// template. Returns the packet length.
+5863: fn w24_dns_pkt(
+5864:     gmac: &[u8; 6],
+5865:     gip: &[u8; 4],
+5866:     lport: u16,
+5867:     qmsg: &[u8],
+5868:     qend: usize,
+5869:     answer: bool,
+5870:     out: &mut [u8; 256],
+5871: ) -> usize {
+5872:     out[0..6].copy_from_slice(gmac);
+5873:     out[6..12].copy_from_slice(&W21_GW_MAC);
+5874:     out[12] = 0x08;
+5875:     out[13] = 0x00;
+5876:     // The DNS response message: ID echoed, QR|AA|RA (+RD when
+5877:     // the query set it), the question section verbatim, one
+5878:     // answer when `answer`.
+5879:     let mut msg = [0u8; 220];
+5880:     msg[0] = qmsg[0];
+5881:     msg[1] = qmsg[1];
+5882:     let mut flags = 0x8480u16; // QR | AA | RA
+5883:     if u16::from_be_bytes([qmsg[2], qmsg[3]]) & 0x0100 != 0 {
+5884:         flags |= 0x0100; // RD echoes
+5885:     }
+5886:     msg[2..4].copy_from_slice(&flags.to_be_bytes());
+5887:     msg[4..6].copy_from_slice(&1u16.to_be_bytes());
+5888:     msg[6..8].copy_from_slice(&u16::from(answer).to_be_bytes());
+5889:     // NSCOUNT + ARCOUNT stay zero.
+5890:     let qsec = qend - 12;
+5891:     msg[12..12 + qsec].copy_from_slice(&qmsg[12..qend]);
+5892:     let mut mn = 12 + qsec;
+5893:     if answer {
+5894:         msg[mn] = 0xc0;
+5895:         msg[mn + 1] = 0x0c; // NAME = ptr into the question's name
+5896:         msg[mn + 2..mn + 4].copy_from_slice(&1u16.to_be_bytes()); // TYPE A
+5897:         msg[mn + 4..mn + 6].copy_from_slice(&1u16.to_be_bytes()); // CLASS IN
+5898:         msg[mn + 6..mn + 10].copy_from_slice(&W24_DNS_TTL.to_be_bytes());
+5899:         msg[mn + 10..mn + 12].copy_from_slice(&4u16.to_be_bytes()); // RDLEN
+5900:         msg[mn + 12..mn + 16].copy_from_slice(&W24_DNS_ADDR);
+5901:         mn += 16;
+5902:     }
+5903:     // IPv4 -- ihl 5, DF set, ttl 64, proto 17.
+5904:     let total = (20 + 8 + mn) as u16;
+5905:     out[14] = 0x45;
+5906:     out[15] = 0;
+5907:     out[16..18].copy_from_slice(&total.to_be_bytes());
+5908:     out[18] = 0;
+5909:     out[19] = 0;
+5910:     out[20] = 0x40;
+5911:     out[21] = 0;
+5912:     out[22] = 64;
+5913:     out[23] = 17;
+5914:     out[24] = 0;
+5915:     out[25] = 0;
+5916:     out[26..30].copy_from_slice(&W21_GW_IP);
+5917:     out[30..34].copy_from_slice(gip);
+5918:     let cs = w21_cksum(&out[14..34]);
+5919:     out[24..26].copy_from_slice(&cs.to_be_bytes());
+5920:     // UDP -- sport :53, dport the query's source port.
+5921:     let t = 34usize;
+5922:     let ulen = (8 + mn) as u16;
+5923:     out[t..t + 2].copy_from_slice(&W24_DNS_PORT.to_be_bytes());
+5924:     out[t + 2..t + 4].copy_from_slice(&lport.to_be_bytes());
+5925:     out[t + 4..t + 6].copy_from_slice(&ulen.to_be_bytes());
+5926:     out[t + 6] = 0;
+5927:     out[t + 7] = 0;
+5928:     out[t + 8..t + 8 + mn].copy_from_slice(&msg[..mn]);
+5929:     let end = t + 8 + mn;
+5930:     let cs = w24_udp_cksum(&W21_GW_IP, gip, &out[t..end]);
+5931:     out[t + 6..t + 8].copy_from_slice(&cs.to_be_bytes());
+5932:     end
+5933: }
+5934: 
+
+== linux_leg.rs: census fields on the w15net done line ==
+7543:     // staged, `dno` non-A QTYPE empty answers staged, `dnb`
+7544:     // malformed datagrams dropped, `dnk` bad-checksum datagrams
+7545:     // dropped. A clean exchange reads dnq>=1 dna=1 dnb=0 dnk=0.
+7546:     print(" dnq=");
+7547:     print_u64(wire.dns_q);
+7548:     print(" dna=");
+7549:     print_u64(wire.dns_a);
+7550:     print(" dno=");
+7551:     print_u64(wire.dns_o);
+7552:     print(" dnb=");
+7553:     print_u64(wire.dns_b);
+7554:     print(" dnk=");
+7555:     print_u64(wire.dns_k);
+7556:     print("\n");
+7557: }
+7558: 
+7559: /// W17 (userspace-bind): the blk/rng negotiation census -- the same
+7560: /// register-class ledger `W15NetCensus` carries for the net slot,
+7561: /// plus `bell` doorbell kicks and bounded cfg/io transcripts, so a
+7562: /// stalled driver-core bind names its depth verbatim per function.
+
+== net-init.c: SOCK_DGRAM socket + sendto + verify chain (guest persona) ==
+196: static long dns_name_end(const unsigned char *m, size_t n, size_t p)
+197: {
+198:     for (;;) {
+199:         if (p >= n)
+200:             return -1;
+201:         unsigned l = m[p];
+202:         if (l == 0)
+203:             return (long)p + 1;
+204:         if ((l & 0xc0) == 0xc0)
+205:             return p + 2 <= n ? (long)p + 2 : -1;
+206:         if ((l & 0xc0) != 0 || p + 1 + l > n)
+207:             return -1;
+208:         p += 1 + l;
+209:     }
+210: }
+211: 
+212: int main(void)
+213: {
+214:     char line[256];
+215:     struct ifreq ifr;
+216:     struct sockaddr_in *sin = (struct sockaddr_in *)&ifr.ifr_addr;
+217:     int sock = -1, ifindex = -1, tries;
+218: 
+219:     mark("veridian-ldd guest: w19 netinit begin\n");
+220: 
+1115:      * answer; the guest verifies ID/QR/RCODE/ANCOUNT, skips the
+1116:      * question section, parses the first RR's RDATA as the
+1117:      * resolved address. */
+1118:     {
+1119:         int ds = socket(AF_INET, SOCK_DGRAM, 0);
+1120:         if (ds < 0) {
+1121:             snprintf(line, sizeof line,
+1122:                      "veridian-ldd guest: w24 dns sock errno=%d\n",
+1123:                      errno);
+1124:             mark(line);
+1125:         } else {
+1126:             static const unsigned char qry[] = {
+1127:                 0x24, 0x07,                 /* ID */
+1128:                 0x01, 0x00,                 /* flags: RD */
+1129:                 0x00, 0x01,                 /* QDCOUNT 1 */
+1130:                 0x00, 0x00,                 /* ANCOUNT */
+1131:                 0x00, 0x00,                 /* NSCOUNT */
+1132:                 0x00, 0x00,                 /* ARCOUNT */
+1133:                 0x06, 'w', '2', '4', 'd', 'n', 's',
+1134:                 0x04, 't', 'e', 's', 't',
+1135:                 0x00,
+1136:                 0x00, 0x01,                 /* QTYPE A */
+1137:                 0x00, 0x01,                 /* QCLASS IN */
+1138:             };
+1139:             struct sockaddr_in ns;
+1140:             ssize_t rc;
+1141:             int dfl = fcntl(ds, F_GETFL, 0);
+1142:             if (dfl >= 0)
+1143:                 fcntl(ds, F_SETFL, dfl | O_NONBLOCK);
+1144:             memset(&ns, 0, sizeof ns);
+1145:             ns.sin_family = AF_INET;
+1146:             ns.sin_addr.s_addr = htonl(0x0a000202);
+1147:             ns.sin_port = htons(53);
+1148:             rc = sendto(ds, qry, sizeof qry, 0,
+1149:                         (const struct sockaddr *)&ns, sizeof ns);
+1150:             snprintf(line, sizeof line,
+1151:                      "veridian-ldd guest: w24 dns tx "
+1152:                      "name=w24dns.test id=0x2407 len=%u "
+1153:                      "rc=%zd errno=%d\n",
+1154:                      (unsigned)sizeof qry, rc,
+1155:                      rc < 0 ? errno : 0);
+1156:             mark(line);
+1157:             {
+1158:                 /* the query's own wire bytes, hex -- the
+1159:                  * verbatim header+question evidence. */
+1160:                 char hx[160];
+1161:                 size_t o = 0;
+1162:                 for (size_t k = 0; k < sizeof qry; k++)
+1163:                     o += snprintf(hx + o, sizeof hx - o, "%02x",
+1164:                                   qry[k]);
+1165:                 snprintf(line, sizeof line,
+1166:                          "veridian-ldd guest: w24 dns qry=%s\n",
+1167:                          hx);
+1168:                 mark(line);
+1169:             }
+1170:             if (rc >= 0) {
+1171:                 unsigned char rb[256];
+1172:                 ssize_t rx = recv_wait(ds, rb, sizeof rb, 10000);
+1173:                 if (rx < 0) {
+1174:                     snprintf(line, sizeof line,
+1175:                              "veridian-ldd guest: w24 dns rx "
+1176:                              "rc=%zd\n", rx);
+1177:                     mark(line);
+1178:                 } else {
+1179:                     /* rb is the DNS response message itself --
+1180:                      * a DGRAM recv strips IP+UDP. The header
+
+== net-init.c: response verify -- ID/QR/RCODE/ANCOUNT gates + name walks + RR gate ==
+1180:                      * a DGRAM recv strips IP+UDP. The header
+1181:                      * must echo our ID, set QR, carry RCODE 0
+1182:                      * and ANCOUNT >= 1. */
+1183:                     unsigned fl = 0, qd = 0, an = 0;
+1184:                     int ok = 0;
+1185:                     if (rx >= 12) {
+1186:                         fl = ((unsigned)rb[2] << 8) | rb[3];
+1187:                         qd = ((unsigned)rb[4] << 8) | rb[5];
+1188:                         an = ((unsigned)rb[6] << 8) | rb[7];
+1189:                     }
+1190:                     snprintf(line, sizeof line,
+1191:                              "veridian-ldd guest: w24 dns rx "
+1192:                              "len=%zd id=0x%02x%02x flags=0x%04x "
+1193:                              "qd=%u an=%u\n",
+1194:                              rx, rx >= 1 ? rb[0] : 0,
+1195:                              rx >= 2 ? rb[1] : 0, fl, qd, an);
+1196:                     mark(line);
+1197:                     {
+1198:                         /* the response's verbatim message head,
+1199:                          * hex. */
+1200:                         char hx[200];
+1201:                         size_t o = 0;
+1202:                         size_t lim = (size_t)rx < 90
+1203:                             ? (size_t)rx : 90;
+1204:                         for (size_t k = 0; k < lim; k++)
+1205:                             o += snprintf(hx + o, sizeof hx - o,
+1206:                                           "%02x", rb[k]);
+1207:                         snprintf(line, sizeof line,
+1208:                                  "veridian-ldd guest: w24 dns "
+1209:                                  "rrh=%s\n", hx);
+1210:                         mark(line);
+1211:                     }
+1212:                     if (rx >= 12 && rb[0] == 0x24 && rb[1] == 0x07
+1213:                         && (fl & 0x8000) && (fl & 0xf) == 0
+1214:                         && an >= 1) {
+1215:                         /* skip the question section, then parse
+1216:                          * the first answer RR. */
+1217:                         size_t p = 12;
+1218:                         for (unsigned q = 0; q < qd; q++) {
+1219:                             long e = dns_name_end(rb, (size_t)rx,
+1220:                                                   p);
+1221:                             if (e < 0) {
+1222:                                 p = (size_t)rx;
+1223:                                 break;
+1224:                             }
+1225:                             p = (size_t)e + 4;
+1226:                         }
+1227:                         if (p + 10 <= (size_t)rx) {
+1228:                             long ne = dns_name_end(rb,
+1229:                                                    (size_t)rx, p);
+1230:                             if (ne >= 0) {
+1231:                                 p = (size_t)ne;
+1232:                                 if (p + 10 <= (size_t)rx) {
+1233:                                     unsigned ty =
+1234:                                         ((unsigned)rb[p] << 8)
+1235:                                         | rb[p + 1];
+1236:                                     unsigned cl =
+1237:                                         ((unsigned)rb[p + 2] << 8)
+1238:                                         | rb[p + 3];
+1239:                                     unsigned long ttl =
+1240:                                         ((unsigned long)rb[p + 4]
+1241:                                          << 24)
+1242:                                         | ((unsigned long)
+1243:                                            rb[p + 5] << 16)
+1244:                                         | ((unsigned long)
+1245:                                            rb[p + 6] << 8)
+1246:                                         | rb[p + 7];
+1247:                                     unsigned rl =
+1248:                                         ((unsigned)rb[p + 8] << 8)
+1249:                                         | rb[p + 9];
+1250:                                     p += 10;
+1251:                                     if (ty == 1 && cl == 1
+1252:                                         && rl == 4
+1253:                                         && p + 4 <= (size_t)rx) {
+1254:                                         snprintf(
+1255:                                             line, sizeof line,
+1256:                                             "veridian-ldd guest: "
+1257:                                             "w24 dns "
+1258:                                             "resolved=%u.%u.%u.%u "
+1259:                                             "ttl=%lu\n",
+1260:                                             rb[p], rb[p + 1],
+1261:                                             rb[p + 2], rb[p + 3],
+1262:                                             ttl);
+1263:                                         mark(line);
+1264:                                         ok = 1;
+1265:                                     }
+1266:                                 }
+1267:                             }
+1268:                         }
+1269:                     }
+1270:                     snprintf(line, sizeof line,
+1271:                              "veridian-ldd guest: w24 dns "
+1272:                              "done ok=%d\n", ok);
+1273:                     mark(line);
+1274:                 }
+1275:             }
+1276:             close(ds);
+1277:         }
+1278:     }
+1279: 
+1280:     mark("veridian-ldd guest: w19 netinit park\n");
+
+== scope audit: impl delta (d0041fc3b..a6af70dbf) production-path names ==
+tools/linux-guest/src/net-init.c
+vmm_smoke/src/linux_leg.rs
+== rev delta (2a0ed7ed4..HEAD first-parent non-merge) production-path names ==

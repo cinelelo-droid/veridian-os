@@ -1,0 +1,100 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-rev-w23-irq-storm
+           (lane head branched off origin/wave1-integration tip
+           e867a289e -- the impl merge itself)
+BASE:      e867a289e (wave1/integration tip at branch time)
+BRANCH:    rev/w23-irq-storm (lane rev-w23-irq-storm)
+COMMITS:   x1 (review deliverables only)
+PR:        base wave1/integration
+VERDICT:   REVISE -- 0 critical / 0 major / 1 minor / 2 notes.
+           The mechanism re-derives SOUND end to end; the
+           findings are documentation-class.
+
+           Re-derived claims (all VERIFIED):
+           (1) before chain verbatim: 11 `w23 fire pin=2
+           out=masked-drop` -> 10 `src=vec30` injects -> 10
+           `w16 del vec=0x30 ty=0` -> 8 ratelimited guest
+           `0.48 No irq handler` prints; `defer=1` matches the
+           single occupied-slot refusal on the first fire.
+           (2) RTE[2] never programmed: zero `w23 rte` pin rows
+           in either log; every fire decodes `m=1 v=0x0` live.
+           (3) verdict-gated commit correct for every
+           IoOutcome class at BOTH fire sites (Inject/DeliverNow
+           -> out-latch drain; MaskedDrop/PendLatch/filtered
+           drop; PendLatch relatch-faithful through the unmask
+           -> DeliverNow path and served by both drains);
+           edge consumption unconditional -- silicon-faithful.
+           (4) all 8 vm_inject_interrupt sites audited clean --
+           no other path fabricates for a masked RTE.
+           (5) PIC twin-raise faithful (IRR latches regardless
+           of init/IMR; `pic_raise=0` -> `3`; init=0 both runs
+           = latches but never delivers -- 8259 shape).
+           (6) 0x64 = section-7c contract probe verbatim.
+           (7) 0x32 model-producer exclusion airtight
+           (sole armed 0x4016 writer vmxrun.rs:824, zero
+           `del vec=0x20`, zero `int $imm` in the extracted
+           33.8 MB vmlinux) -- but "guest-internal" names a
+           direction the evidence doesn't isolate (F-2).
+           (8) identical post-userspace bound byte-exact
+           (8192 kernel exits, last rip 0x402ae2,
+           user_exits=899 init_exits=899).
+
+           Findings:
+           F-W23IS-REV-1 (m): four comment blocks in
+           linux_leg.rs still narrate the removed masked-RTE
+           vec30/0x30 fallback as live behavior
+           (:8346-8354, :8588-8589, :8597-8600, :10568-10571;
+           + :10407-10411 census narration).
+           F-W23IS-REV-2 (n): "guest-internal" over-attributes
+           0x32 -- exclusion rules out MODEL producers only;
+           ext-int exiting off (pin=0x56 bit0 clear) lets a real
+           host wire edge vector into the guest IDT just as
+           invisibly (0x20 = 8259 ICW2 base).
+           F-W23IS-REV-3 (n): coverage residual unnamed --
+           acc=0 both logs (Inject/DeliverNow commit arm never
+           fired), zero `w16intx park fire` lines,
+           wake_deliveries=0; commit+park arms verified
+           structurally, not dynamically.
+
+SCOPE (review-only lane)
+
+  * docs/reviews/REVIEW-W23-IRQ-STORM.md -- verdict + per-claim
+    re-derivation + findings.
+  * kernel/logs/rev-w23-irq-storm/ -- evidence-slices.log
+    (before/after needle slices), source-audit.log (0x4016
+    writers, pin controls, vmlinux int census, inject-site
+    audit), suite-failed-diff.txt (paired base/head FAILED).
+  * kernel/tests/r01a-host/src/r_rev_w23_irq_storm.rs -- 13
+    tests: 10 green re-derivation pins + 3 defect_* pins
+    asserting the FIXED state (expected-red until corr).
+  * lib.rs x3 admits (sorted MODS + sorted ROWS pair-adjacent +
+    END decl), TRACK-U +1 END row, .gitignore +1 negation.
+  * ZERO kernel/src/shared/init/vmm_smoke/tools bytes; ZERO
+    edits to impl pins.
+
+GATES
+
+  * Host suite (both runs from /tmp, RUST_MIN_STACK=16777216):
+      base e867a289e worktree: 9058 passed / 551 failed /
+      19 ignored (FAILED list: comm -23 -> none healed)
+      HEAD rev/w23-irq-storm worktree: 9065 passed / 557
+      failed / 19 ignored
+      comm -13 (new reds): 6 -- ALL this lane's own pins:
+        CLASS A (expected-red by design, assert FIXED state):
+          defect_m_w23is_rev1_stale_fabricator_narration
+          defect_n_w23is_rev2_guest_internal_overattribution
+          defect_n_w23is_rev3_coverage_residual_unnamed
+        CLASS B (authoring-fix reds, now green):
+          fix_gating_all_outcome_classes (block-arm needle)
+          union_merge_hygiene (line-anchored row count -- this
+            lane's own TRACK-U row quotes the impl label)
+          rev_lane_bookkeeping (awaited suite-failed-diff.txt)
+      Post-fix filtered rerun r_rev_w23_irq_storm: 9 ok + 3
+      defect red + rev_lane_bookkeeping red awaiting this file;
+      10/10 green once committed.
+  * bash tools/check-abi-freeze.sh -> PASS (bound proof @
+    50da743d9d5f, provenance walk empty, frozen surface
+    identical).
+  * cargo check -p vmm_smoke --target x86_64-unknown-none ->
+    PASS (feature-off; the impl diff added zero cfg gates).
+  * rustfmt own pin file clean; US-ASCII all authored files.

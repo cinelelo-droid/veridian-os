@@ -794,11 +794,25 @@ pub const LAPIC_DFR: u32 = 0x80e;
 /// convention). Self-calibrating: `calibrate_APIC_clock` measures
 /// LAPIC ticks inside a PIT-ch2 window, both debited per exit.
 pub const LAPIC_TICKS_PER_EXIT: u64 = 2_500_000;
-/// Model TSC ticks per serviced exit — the
-/// `W9_PREEMPTION_TIMER_TSC` sampler quantum (30,000,000 TSC units ≈
-/// 10 ms at 3 GHz), so TSC-deadline compares in the same timebase the
-/// VMX exits quantize.
-pub const TSC_TICKS_PER_EXIT: u64 = 30_000_000;
+/// The guest's own TSC, read on the host -- guest `rdtsc`
+/// executes natively (RDTSC exiting is not armed in either proc
+/// control; the pin controls carry the VMX preemption timer
+/// alone; the SVM side writes `set_tsc_offset(0)`) and CPUID
+/// 0x15 advertises the host's real 2.4 GHz, so a deadline the
+/// guest arms is an absolute value on THIS clock -- the fire is
+/// `rdtsc() >= deadline`, not a per-exit accumulator's count.
+/// w24 root-cause: the removed accumulator anchor set the
+/// running count to the deadline at write time, so every arm
+/// fired on the next tick() call -- each delivery ran
+/// `hrtimer_interrupt` before its real expiry, the reprogram
+/// loop never reached a tick boundary, and jiffies stayed 0 for
+/// the entire boot.
+#[inline]
+pub fn guest_tsc() -> u64 {
+    // SAFETY: `rdtsc` is an always-available read on x86_64 -- no
+    // side effects, no privileged state touched.
+    unsafe { core::arch::x86_64::_rdtsc() }
+}
 
 /// x2APIC register file + LVT timer.
 pub struct Lapic {
@@ -807,11 +821,12 @@ pub struct Lapic {
     apic_base: u64,
     /// Register file — offsets 0x800..=0x8FF shadowed as u32s.
     regs: [u32; 0x100],
-    /// LVTT initial/current count + TSC accumulator + deadline.
+    /// LVTT initial/current count + armed TSC deadline + the
+    /// real-fire census.
     tmict: u64,
     tmcct: u64,
     tsc_deadline: u64,
-    tsc_accum: u64,
+    tsc_fires: u64,
     /// Last TMICT value observed through the xAPIC MMIO window — the
     /// stub page is guest RAM, so arms are detected by polling.
     mmio_tmict_last: u32,
@@ -827,7 +842,22 @@ pub struct Lapic {
     /// (F-W13SIPI-REV-6).
     due_vec: u8,
     /// ICR-latched fixed-mode self-IPI vector — IF-gated delivery.
+    /// W24 corr (F-W24CH-REV-1): this is the FRONT of an IRR-style
+    /// pending set -- the highest-vector pending send; distinct
+    /// lower vectors wait in `ipi_q` below.
     ipi: Option<u8>,
+    /// W24 corr (F-W24CH-REV-1): the pending set behind the `ipi`
+    /// front. On silicon every pending fixed/LowestPriority
+    /// interrupt holds its own IRR bit and the highest vector
+    /// delivers first; a send arriving while `ipi` is occupied
+    /// queues here (distinct vectors only -- a repeat of a pending
+    /// vector coalesces on the already-set bit). Bounded at
+    /// `IPI_Q_CAP`; a push past the bound counts `ipi_drop`.
+    ipi_q: [(u8, IpiSrc); IPI_Q_CAP],
+    ipi_q_len: usize,
+    /// Counted losses on the pending set -- vectors pushed past
+    /// the bound, a named drop, never a silent overwrite.
+    ipi_drop: u32,
     /// ICR-latched DM=NMI delivery — unmaskable, lands at IF=0.
     nmi_pending: bool,
     /// Census: sends observed on ICR and the last raw value — the
@@ -877,7 +907,8 @@ pub struct Lapic {
     svr_programmed: bool,
     /// W14: which producer last latched `ipi` -- the leg reports
     /// MSI-X deliveries separately from ICR self-IPIs; the flag
-    /// rides the single-slot latch and clears with it.
+    /// rides the front latch and clears with it, while entries
+    /// in `ipi_q` carry their own producer (F-W24CH-REV-1).
     ipi_from_msi: bool,
     /// W14 corr: which producer last latched `nmi_pending` -- the
     /// same single-slot discipline as `ipi_from_msi` so the drain
@@ -894,6 +925,26 @@ pub struct Lapic {
     msi_undec: u32,
     msi_illegal: u32,
     msi_parked: u32,
+    /// W24 (cpuhp-online): a send that resolved `Remote` latches
+    /// here for the leg to forward onto the destination vCPU's
+    /// lapic -- real silicon posts the IPI over the APIC bus; this
+    /// model has no bus, so the sender's lapic keeps one outbound
+    /// slot and the drain lands it as the sibling's `ipi`/`nmi`
+    /// latch. `(dm, vector)`: dm 4 rides the receiver's NMI leg,
+    /// Fixed/Lowest the IF-gated `ipi` latch; INIT/SIPI-level
+    /// remote sends stay census-only (parked).
+    remote_ipi: Option<(u8, u8)>,
+    /// W24 corr (F-W24CH-REV-1): the FIFO behind `remote_ipi` --
+    /// the APIC bus serializes each send, so a Remote-resolved
+    /// ICR write arriving while the head slot is undrained queues
+    /// here in arrival order instead of overwriting. Bounded at
+    /// `REMOTE_IPI_Q_CAP`; a push past the bound counts
+    /// `remote_ipi_drop`.
+    remote_ipi_q: [(u8, u8); REMOTE_IPI_Q_CAP],
+    remote_ipi_q_len: usize,
+    /// Counted losses on the outbound mailbox -- sends pushed
+    /// past the FIFO's bound, named not silent.
+    remote_ipi_drop: u32,
 }
 
 /// W13 ICR census snapshot — send count, the last raw ICR value,
@@ -975,6 +1026,20 @@ enum IcrDest {
     Undecoded,
 }
 
+/// W24 corr (F-W24CH-REV-1): bound on the IRR-style pending set
+/// behind the `ipi` front -- eight distinct waiting vectors beyond
+/// the front is deep enough that a push past it is a real loss
+/// worth counting (silicon's IRR is 256 bits; this model's doors
+/// drain a vector per committed inject).
+const IPI_Q_CAP: usize = 8;
+
+/// W24 corr (F-W24CH-REV-1): bound on the outbound remote-IPI
+/// FIFO behind `remote_ipi` -- the lane's carrier drives three
+/// sends on the mailbox; four queued sends beyond the head slot
+/// covers the burst with slack, and past that a send is a
+/// counted drop.
+const REMOTE_IPI_Q_CAP: usize = 4;
+
 impl Lapic {
     pub fn new() -> Self {
         // BSP (bit 8) + APIC global enable (bit 11) + the pinned
@@ -998,12 +1063,15 @@ impl Lapic {
             tmict: 0,
             tmcct: 0,
             tsc_deadline: 0,
-            tsc_accum: 0,
+            tsc_fires: 0,
             mmio_tmict_last: 0,
             mmio_icrl_last: 0,
             pending: false,
             due_vec: 0,
             ipi: None,
+            ipi_q: [(0, IpiSrc::Icr); IPI_Q_CAP],
+            ipi_q_len: 0,
+            ipi_drop: 0,
             nmi_pending: false,
             icr_seen: 0,
             last_icr: 0,
@@ -1028,6 +1096,10 @@ impl Lapic {
             msi_undec: 0,
             msi_illegal: 0,
             msi_parked: 0,
+            remote_ipi: None,
+            remote_ipi_q: [(0, 0); REMOTE_IPI_Q_CAP],
+            remote_ipi_q_len: 0,
+            remote_ipi_drop: 0,
         }
     }
 
@@ -1180,8 +1252,7 @@ impl Lapic {
                 let id = self.local_apic_id();
                 // Bits 10 (x2APIC en) + 11 (global en) guest-writable;
                 // BSP role and MMIO base remain pinned.
-                self.apic_base = (self.apic_base & !(0b11 << 10))
-                    | (value & (0b11 << 10));
+                self.apic_base = (self.apic_base & !(0b11 << 10)) | (value & (0b11 << 10));
                 #[cfg(feature = "ext-smp-ipi")]
                 {
                     self.regs[(0x802 - LAPIC_MSR_FIRST) as usize] =
@@ -1189,16 +1260,11 @@ impl Lapic {
                 }
             }
             LAPIC_TSCD_MSR => {
+                // W24 (guest-tick): the value is an ABSOLUTE
+                // deadline on the guest's own TSC (it read real
+                // rdtsc); the comparator in `tick()` fires when
+                // that clock reaches it. Zero disarms, same as hw.
                 self.tsc_deadline = value;
-                // The guest writes an ABSOLUTE host-TSC deadline (it
-                // read real rdtsc ~1e13); `tsc_accum` is model time
-                // from 0. Anchoring accum at the deadline makes the
-                // due comparator fire on the next tick — the guest
-                // arms ~10-50 ms out, one serviced exit in model
-                // cadence, so ordering stays honest.
-                if value > self.tsc_accum {
-                    self.tsc_accum = value;
-                }
             }
             LAPIC_TMICT => {
                 // Arm: hw reloads TMCCT from TMICT on the write.
@@ -1237,6 +1303,10 @@ impl Lapic {
                 (u64::from(self.icr_hi) << 32)
                     | u64::from(self.regs[(LAPIC_ICR - LAPIC_MSR_FIRST) as usize] & !(1 << 12))
             }
+            // x2APIC ID read: the numeric id, not the register-file's
+            // interface format -- an xAPIC-shaped seed read through
+            // the MSR window would hand the guest `1<<24`.
+            LAPIC_ID => u64::from(self.local_apic_id()),
             LAPIC_MSR_FIRST..=LAPIC_MSR_LAST => *self.reg(msr) as u64,
             _ => 0,
         }
@@ -1250,7 +1320,6 @@ impl Lapic {
 
     /// Per-serviced-exit debit — same cadence as `Pit2::tick`.
     pub fn tick(&mut self) {
-        self.tsc_accum += TSC_TICKS_PER_EXIT;
         let lvtt = self.regs[(LAPIC_LVTT - LAPIC_MSR_FIRST) as usize];
         let masked = lvtt & (1 << 16) != 0;
         let vector = lvtt & 0xff;
@@ -1259,13 +1328,16 @@ impl Lapic {
         let can_fire = !masked && vector != 0;
         match (lvtt >> 17) & 0b11 {
             0b10 => {
-                // TSC-deadline — one-shot comparator on the model TSC.
+                // TSC-deadline -- one-shot comparator on the
+                // guest's REAL TSC: the armed deadline fires when
+                // host time reaches it, not on the next exit.
                 if can_fire && !self.pending && self.tsc_deadline != 0
-                    && self.tsc_accum >= self.tsc_deadline
+                    && guest_tsc() >= self.tsc_deadline
                 {
                     self.pending = true;
                     self.due_vec = vector as u8; // the fire-time vector
                     self.tsc_deadline = 0;
+                    self.tsc_fires += 1;
                 }
             }
             _ => {
@@ -1296,11 +1368,20 @@ impl Lapic {
         }
     }
 
-    /// Local APIC id as the register file carries it — xAPIC keeps
-    /// the id in ID[31:24], x2APIC the full 32 bits; the shorthand-0
-    /// physical compare masks per interface.
+    /// Local APIC id as a NUMBER. The register file carries the
+    /// interface's own encoding — xAPIC keeps the id in ID[31:24],
+    /// x2APIC the full 32 bits — and the model's AP seeding writes
+    /// the xAPIC form. Normalizing here is what lets the guest's
+    /// `cpuid_to_apicid` search resolve a nonzero id for the second
+    /// vCPU: a raw-read leak leaves the xAPIC MMIO read shifted
+    /// twice (id reads 0, the AP adopts cpu0's slot).
     pub fn local_apic_id(&self) -> u32 {
-        self.regs[(LAPIC_ID - LAPIC_MSR_FIRST) as usize]
+        let raw = self.regs[(LAPIC_ID - LAPIC_MSR_FIRST) as usize];
+        if self.x2apic_enabled() {
+            raw
+        } else {
+            raw >> 24
+        }
     }
 
     /// x2APIC mode — the guest's own `IA32_APIC_BASE` bit-10 write
@@ -1368,7 +1449,7 @@ impl Lapic {
             let hit = if self.x2apic_enabled() {
                 dest == id
             } else {
-                dest == (id >> 24) & 0xff
+                dest == id & 0xff
             };
             return if hit { IcrDest::Bsp } else { IcrDest::Remote };
         }
@@ -1460,12 +1541,43 @@ impl Lapic {
         // mode carries a vector — the malformed *count* does not
         // gate the latch (spec-edge for trigger-level), but
         // vector<16 and reserved DM are unlatchable shapes.
+        if let IcrDest::Remote = dest {
+            // W24 (cpuhp-online): the sibling-CPU send — the leg
+            // drains `remote_ipi` onto the destination vCPU's lapic.
+            // Without it an AP's `smp_call_function_single(cpu0)`
+            // (the tsc-sync `start_sync` kick) dies on the floor and
+            // `start_count` never reaches 2.
+            // W24 corr (F-W24CH-REV-1): the head slot keeps the
+            // lane's shape; a send arriving while it is undrained
+            // queues FIFO into `remote_ipi_q` (the serialized
+            // APIC-bus analogue), and a push past the bound counts
+            // `remote_ipi_drop` -- no send silently overwrites
+            // another.
+            match dm {
+                0 | 1 => {
+                    if vector >= 16 {
+                        if self.remote_ipi.is_none() {
+                            self.remote_ipi = Some((dm as u8, vector));
+                        } else {
+                            self.remote_ipi_q_push(dm as u8, vector);
+                        }
+                    }
+                }
+                4 => {
+                    if self.remote_ipi.is_none() {
+                        self.remote_ipi = Some((dm as u8, vector));
+                    } else {
+                        self.remote_ipi_q_push(dm as u8, vector);
+                    }
+                }
+                _ => {}
+            }
+        }
         if let IcrDest::Bsp = dest {
             match dm {
                 0 | 1 => {
                     if vector >= 16 {
-                        self.ipi = Some(vector);
-                        self.ipi_from_msi = false;
+                        self.latch_ipi_vec(vector, IpiSrc::Icr);
                     }
                 }
                 4 => self.nmi_pending = true,
@@ -1577,8 +1689,7 @@ impl Lapic {
             match dm {
                 0 | 1 => {
                     if vector >= 16 {
-                        self.ipi = Some(vector);
-                        self.ipi_from_msi = true;
+                        self.latch_ipi_vec(vector, IpiSrc::Msi);
                     }
                 }
                 4 => self.nmi_pending = true,
@@ -1691,9 +1802,12 @@ impl Lapic {
     /// W14: `take_ipi` carrying the latch's producer -- the leg
     /// counts MSI-X deliveries (`IpiSrc::Msi`) apart from ICR
     /// self-IPIs; the single-slot flag clears with the consume.
+    /// W24 corr (F-W24CH-REV-1): on a consume the pending set's
+    /// next-highest vector promotes to the front -- the IRR
+    /// winner takes the delivery slot the consumed one held.
     pub fn take_ipi_kind(&mut self) -> Option<(u8, IpiSrc)> {
         if self.icr_enabled() {
-            self.ipi.take().map(|v| {
+            let out = self.ipi.take().map(|v| {
                 let src = if self.ipi_from_msi {
                     IpiSrc::Msi
                 } else {
@@ -1701,7 +1815,14 @@ impl Lapic {
                 };
                 self.ipi_from_msi = false;
                 (v, src)
-            })
+            });
+            if out.is_some() {
+                if let Some((v, src)) = self.ipi_q_pop_max() {
+                    self.ipi = Some(v);
+                    self.ipi_from_msi = src == IpiSrc::Msi;
+                }
+            }
+            out
         } else {
             None
         }
@@ -1710,6 +1831,154 @@ impl Lapic {
     /// ICR census: (sends observed, last raw ICR value).
     pub fn icr_state(&self) -> (u32, u64) {
         (self.icr_seen, self.last_icr)
+    }
+
+    /// W24: drain the sender's outbound remote-IPI slot -- the
+    /// leg forwards each `(dm, vector)` to the destination vCPU's
+    /// lapic via `latch_remote_ipi`. Same consume discipline as
+    /// the other latches: gated on the unit's enable so a send
+    /// observed while disabled stays latent, never lost.
+    /// W24 corr (F-W24CH-REV-1): drains FIFO -- the head slot
+    /// first, then the queued sends in arrival order; every send
+    /// a distinct read, none overwritten.
+    pub fn take_remote_ipi(&mut self) -> Option<(u8, u8)> {
+        if self.icr_enabled() {
+            let head = self.remote_ipi.take();
+            if head.is_some() && self.remote_ipi_q_len > 0 {
+                self.remote_ipi = Some(self.remote_ipi_q[0]);
+                self.remote_ipi_q.copy_within(1..self.remote_ipi_q_len, 0);
+                self.remote_ipi_q_len -= 1;
+            }
+            head
+        } else {
+            None
+        }
+    }
+
+    /// W24 corr (F-W24CH-REV-1): push a Remote-resolved send into
+    /// the outbound FIFO behind the head slot; a push past the
+    /// bound counts `remote_ipi_drop` -- a named loss, never a
+    /// silent overwrite.
+    fn remote_ipi_q_push(&mut self, dm: u8, vector: u8) {
+        if self.remote_ipi_q_len < REMOTE_IPI_Q_CAP {
+            self.remote_ipi_q[self.remote_ipi_q_len] = (dm, vector);
+            self.remote_ipi_q_len += 1;
+        } else {
+            self.remote_ipi_drop = self.remote_ipi_drop.saturating_add(1);
+        }
+    }
+
+    /// W24 corr: sends lost to a full outbound FIFO -- the leg's
+    /// census prints them, never silently.
+    pub fn remote_ipi_dropped(&self) -> u32 {
+        self.remote_ipi_drop
+    }
+
+    /// W24: the receiving side of the remote-IPI mailbox -- a
+    /// cross-CPU send lands on this lapic exactly like a
+    /// self-targeted send of the same mode: Fixed/LowestPriority
+    /// (dm 0|1) rides the IF-gated `ipi` latch, NMI (dm 4) the
+    /// unmaskable leg, both flagged non-MSI producers.
+    /// W24 corr (F-W24CH-REV-1): the fixed/Lowest arm no longer
+    /// overwrites -- the IRR-style pending set keeps distinct
+    /// vectors and a push past the bound counts `ipi_drop`.
+    pub fn latch_remote_ipi(&mut self, dm: u8, vector: u8) {
+        match dm {
+            4 => {
+                self.nmi_pending = true;
+                self.nmi_from_msi = false;
+            }
+            _ => self.latch_ipi_vec(vector, IpiSrc::Icr),
+        }
+    }
+
+    /// W24 corr (F-W24CH-REV-1): latch a fixed/LowestPriority
+    /// vector with its producer under IRR semantics -- a repeat of
+    /// a vector already pending coalesces on the set bit (IRR),
+    /// a higher vector takes the `ipi` front (the pending set's
+    /// delivery order), and a distinct lower vector waits in
+    /// `ipi_q`. A push past the bound counts `ipi_drop`.
+    fn latch_ipi_vec(&mut self, vector: u8, src: IpiSrc) {
+        if self.ipi == Some(vector) || self.ipi_q_contains(vector) {
+            return;
+        }
+        match self.ipi {
+            None => {
+                self.ipi = Some(vector);
+                self.ipi_from_msi = src == IpiSrc::Msi;
+            }
+            Some(front) if vector > front => {
+                let front_src = if self.ipi_from_msi {
+                    IpiSrc::Msi
+                } else {
+                    IpiSrc::Icr
+                };
+                self.ipi_q_push((front, front_src));
+                self.ipi = Some(vector);
+                self.ipi_from_msi = src == IpiSrc::Msi;
+            }
+            Some(_) => self.ipi_q_push((vector, src)),
+        }
+    }
+
+    /// W24 corr: vectors lost to a full pending set -- the leg's
+    /// census prints them, never silently.
+    pub fn ipi_dropped(&self) -> u32 {
+        self.ipi_drop
+    }
+
+    /// True when `vector` already pends anywhere in the set --
+    /// the IRR coalescing check (a repeated send sets no new bit).
+    fn ipi_q_contains(&self, vector: u8) -> bool {
+        self.ipi_q[..self.ipi_q_len]
+            .iter()
+            .any(|(v, _)| *v == vector)
+    }
+
+    /// Push a distinct pending vector into the set; a push past
+    /// the bound counts `ipi_drop`.
+    fn ipi_q_push(&mut self, entry: (u8, IpiSrc)) {
+        if self.ipi_q_len < IPI_Q_CAP {
+            self.ipi_q[self.ipi_q_len] = entry;
+            self.ipi_q_len += 1;
+        } else {
+            self.ipi_drop = self.ipi_drop.saturating_add(1);
+        }
+    }
+
+    /// Remove and return the highest-vector pending entry -- the
+    /// IRR winner that promotes into a consumed front's slot.
+    fn ipi_q_pop_max(&mut self) -> Option<(u8, IpiSrc)> {
+        if self.ipi_q_len == 0 {
+            return None;
+        }
+        let mut hi = 0usize;
+        for i in 1..self.ipi_q_len {
+            if self.ipi_q[i].0 > self.ipi_q[hi].0 {
+                hi = i;
+            }
+        }
+        let out = self.ipi_q[hi];
+        self.ipi_q.copy_within(hi + 1..self.ipi_q_len, hi);
+        self.ipi_q_len -= 1;
+        Some(out)
+    }
+
+    /// W24: a TSC deadline is armed -- the park loop reads this
+    /// to bound an armed wait by the deadline's real expiry.
+    pub fn deadline_armed(&self) -> bool {
+        self.tsc_deadline != 0
+    }
+
+    /// W24: the armed absolute deadline (0 = disarmed).
+    pub fn tsc_deadline(&self) -> u64 {
+        self.tsc_deadline
+    }
+
+    /// W24: real TSC-deadline fires latched this run -- the
+    /// lane's own census beside `due`/`take_due` deliveries.
+    pub fn tsc_fires(&self) -> u64 {
+        self.tsc_fires
     }
 
     /// IRR-style pending check — IA32_APIC_BASE bit 11 (APIC global

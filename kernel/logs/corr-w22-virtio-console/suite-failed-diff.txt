@@ -1,0 +1,33 @@
+# corr-w22-virtio-console paired base-vs-head FAILED-name diff
+# base = 9de1617fd (origin/wave1/integration tip, review merge)
+# head = 56cbbc95b (this lane commit)
+# suite: r01a-host --lib from /tmp, RUST_MIN_STACK=16777216,
+# R01A_HOST_REPO_ROOT=<tree>; sorted FAILED-name lists via
+# awk '/^failures:$/{f=1;next} f&&/^    [a-z]/{print $1}'
+#
+# base: 9035 passed / 523 failed; head: 9041 passed / 522 failed
+#
+# comm -23 base head (resolved on head) -- the 3 defect pins:
+#   r_rev_w22_virtio_console::tests::defect_m_w22vc_rev1_log_census_shape_stale
+#   r_rev_w22_virtio_console::tests::defect_n_w22vc_rev2_tracku_test_count
+#   r_rev_w22_virtio_console::tests::defect_n_w22vc_rev3_transitional_id_mislabel
+#
+# comm -13 base head (new on head) -- both sanctioned:
+#   r_rev_w16_unsafe_docs::tests::bookkeeping
+#   r_rev_w22_virtio_console::tests::closing_census_and_teardown_verbatim
+#
+# classification:
+#   closing_census_and_teardown_verbatim -- frozen green pin
+#     asserts the prior canonical log's literal line count
+#     (252_531); the honest F-1 re-emit produced 252,615
+#     lines. Sanctioned log-verbatim drift (the census field
+#     values + teardown needles re-derive clean inside the
+#     same test).
+#   r_rev_w16_unsafe_docs::tests::bookkeeping -- integrator-
+#     owned merge-sweep: the pin asserts git diff
+#     merge-base..HEAD touches zero docs/tracku/ bytes for
+#     the frozen w16 rev lane; every corr lane's mandated
+#     corr doc trips it (same class recorded by
+#     corr-w21-console-open / corr-w21-arp-resolve sidecars).
+# No other new red: base-only set = exactly the 3 defect
+# pins this lane closes; net head-vs-base = +6 green.

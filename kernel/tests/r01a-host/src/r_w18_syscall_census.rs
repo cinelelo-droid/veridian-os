@@ -165,9 +165,11 @@ mod tests {
     }
 
     /// The Lapic model's TSC-deadline semantics the census rests
-    /// on: mode-10 arm via MSR 0x6e0 anchors `tsc_accum` to the
-    /// guest's absolute deadline, and the per-exit tick fires the
-    /// latched vector on the next serviced exit.
+    /// on (re-aimed w24): mode-10 arm via MSR 0x6e0 stores the
+    /// guest's absolute deadline verbatim, and the per-exit tick
+    /// fires the latched vector once the guest's real TSC crosses
+    /// it -- the w24 fix replaced the one-exit-early `tsc_accum`
+    /// anchor with the real-time comparator.
     #[test]
     fn lapic_tsc_deadline_model_holds() {
         let consumer = read_anchor(CONSUMER_RS);
@@ -176,10 +178,8 @@ mod tests {
             "tsc_deadline: u64,",
             "LAPIC_TSCD_MSR => {",
             "self.tsc_deadline = value;",
-            "if value > self.tsc_accum {",
-            "self.tsc_accum += TSC_TICKS_PER_EXIT;",
             "0b10 => {",
-            "&& self.tsc_accum >= self.tsc_deadline",
+            "&& guest_tsc() >= self.tsc_deadline",
         ] {
             assert!(consumer.contains(needle), "consumer lost {needle}");
         }

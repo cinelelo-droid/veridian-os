@@ -1,0 +1,42 @@
+PAIRED SUITE DIFF -- rev-w24-hvc0-input
+Both runs: cd /tmp && RUST_MIN_STACK=16777216
+R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+<wt>/kernel/tests/r01a-host/Cargo.toml --lib
+
+base 21bae1ee8 (wave1/integration tip at branch time = the
+impl merge):
+  detached worktree /tmp/rev-w24hci-base
+  test result: 9441 passed / 590 failed / 19 ignored
+head rev/w24-hvc0-input fused with origin/wave1/integration
+d0041fc3b (audit-merge-28 + its heal landed mid-lane; union
+END-append resolution -- sibling row+decl first, then this
+lane's):
+  test result: 9459 passed / 596 failed / 19 ignored
+
+comm -23 base head (healed): none
+comm -13 base head (new reds): 6, ALL classified --
+
+  CLASS A (expected-red by design, assert FIXED state):
+    r_rev_w24_hvc0_input::tests::defect_n_w24hci_rev1_rxq_direction_label
+    r_rev_w24_hvc0_input::tests::defect_n_w24hci_rev2_echo_timing_label
+    r_rev_w24_hvc0_input::tests::defect_n_w24hci_rev3_census_label
+
+  SIBLING DRIFT arriving via the fused tip (integrator-owned,
+  not this lane's):
+    r_audit_merge_27::tests::heals_and_dedup_honest -- expects
+      the audit-merge-27 loader-arm heal `=> 5_032`; audit-28's
+      in-branch heal re-aimed the same arm 5_032 -> 5_046,
+      superseding the marker.
+    r_audit_merge_28::tests::defect_states_verbatim -- its own
+      post-heal loader arm recount reads 5046 vs live 5052
+      (drift inside the audit window's own census bookkeeping).
+    r_audit_merge_28::tests::merge_unions_verified -- its decl
+      census literal stales on every later END-decl append,
+      including this lane's (classic integrator-owned literal
+      drift; this lane adds exactly one decl + one row).
+
+  Zero collateral on production: this lane adds zero
+  kernel/src/shared/init/vmm_smoke/tools bytes.
+
+Filtered rerun r_rev_w24_hvc0_input: 11 ok + 3 defect red
+(rev_lane_bookkeeping green -- all deliverables committed).

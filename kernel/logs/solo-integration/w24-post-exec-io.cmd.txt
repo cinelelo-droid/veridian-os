@@ -1,0 +1,135 @@
+LANE w24-post-exec-io -- root-cause + close of the post-exec session
+bound w24-init-progress named (merged @1459e025a): the guest's /bin/sh
+executes staged commands (dd pid 60 st=0x102, bio svc'd status=0, used
+published um=2, MSI 0x25 committed ok=1) yet COM1 stayed silent after
+`conprobe done` and the completion never retired guest-side
+(dead-park 2048 polls, LAPIC pend/irr=0x0).
+
+Branch: feat/w24-post-exec-io off wave1/integration tip 53e573cef.
+PR base wave1/integration.
+
+============================================================================
+CANONICAL RUN -- kernel/logs/w24-post-exec-io/carrier-release.host-smp1-m768.log
+============================================================================
+
+  pkill -f '[q]emu-system-x86_64'   # pre-run zombie sweep
+  VMM_SMOKE_FEATURES=w22-virtio-console \
+    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+    --cpu host --smp 1 --memory 768 --release --timeout 2300 \
+    --run-root /tmp/run-w24-fix \
+    --log kernel/logs/w24-post-exec-io/carrier-release.host-smp1-m768.log
+
+Record (matches the runner's own carrier-release.host-smp1-m768.cmd.txt
+in the lane dir):
+
+  mode=linux-guest-carrier
+  features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor
+  backend=nested-VMX-KVM-Intel   carrier_cpu=host   smp=1   memory_mib=768
+  iter1_terminal_marker=NOT observed -- harvested mid-run: gen-2
+    wedged on the residual exit-free bound (zero VM-exits for 30+
+    min at ~100% host CPU, frozen after `w21 d | serial_8250`);
+    killed at 607,133 lines for evidence collection. See the doc's
+    "Residual bound" section.
+  iter1_log_sha256=c3417c59f0d9ab704e4029d83fbeab90d10e38a2690c901271090dec2c77c477
+  lines=607133  exits~109125  exit_status=SIGKILL (harvest)
+
+This is the FINAL-TREE run: the lane's fix (pending-cause re-post +
+refusal-marks-in-flight) is compiled in; every occupancy-probe
+instrument (uart thr/dllwr counters, ax orig_rax print, bound
+aring/uring/vecirq/lapic/hpet dumps, w24_due_last stamps, w14
+feed-gate reorder, w24 injchk door probes, loader stage_span bump)
+is REVERTED -- the probe record rides the companion log below.
+
+VERDICT -- FIXED on the bound / PARTIAL on the staged-dd
+illustration: the park-time re-post mechanism fired (32 `w24
+reirq` prints across blk/net/rng/con inside the canonical bound
+window), the reposted vectors committed `w10 inject ... ok=1`, NO
+`w15 park bound:` ever printed, and the guest stayed alive to
+execute the cf9 door verbatim (`w21rst door p=0xcf9` rd/wr/wr ->
+`w17r reset req cf9` -> `SYS_VM_RESET gen=1` @60936, past the
+canonical 60075 freeze). Leg (a) verbatim COM1 output stands
+(`w21 d |` rows, `w21 conprobe done`, `/bin/sh: can't access
+w21ctf9 cft9 prye`). PARTIAL (honest): the staged dd pipeline's
+own echo (`w14-probe`/`w14-done`) is unobserved -- the w14 tail
+is reset-preempted by design in stock order and gen-2 wedged on
+the residual bound before the shell resumed.
+
+============================================================================
+COMPANION RUN -- kernel/logs/w24-post-exec-io/carrier-probe.host-smp1-m768.log
+============================================================================
+
+Same command with a different --log/--run-root, run against the
+UNCOMMITTED occupancy-probe tree (per companion-run precedent): the
+w24 probe instruments carried the bound's mechanism read -- uart
+w24_probe_state (thr/dllwr write-side counters + lcr/mcr/dll/scr),
+pid1 orig_rax print, w24_due_last LAPIC-due stamp, bound dumps
+(w24 aring/uring, w21_vecirq_dump, w24 lapic lvtt/svr/deadline/
+fires/ipi, w24 uart ird+state, w24 hpet fired/cnt/claim), the w14
+feed-gate reorder (w14 staged behind w13 instead of the w17 tail),
+and the `w24 injchk` door-occupancy probes (v=0x78 then v=0xe --
+refused iff the door still held a pending/staged occupant;
+(occ,ok) names a stranded kernel-staged ext-int, (ok,*) names an
+empty stage). All reverted before commit. CORRECTION to the
+earlier assumption: `cf9rst` IS a real static binary (raw
+ioperm+outb cf9 door writer) -- on the release run's gen-1 it
+exec'd cleanly and fired the reset; on this probe run its exec
+line arrived byte-garbled so the door missed and dd ran to the
+bound.
+
+  sha256=3d6261f5a0787a9ed9f5ed294ed4c205dadd9616d0a18baa2c6e79c4a4682cc7
+  lines=340209  exits~60035  terminal marker observed
+  (`[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT`)
+
+============================================================================
+LANE ADDITIONS (vmm_smoke only; zero kernel/src/shared/init/tools bytes)
+============================================================================
+
+  vmm_smoke/src/linux_leg.rs
+    * `w24_reirq(isr, last_inject, lapic, c, name)` -- the
+      pending-cause re-post: while parked, a queue event whose
+      transport ISR_QUEUE bit still stands (never guest-cleared
+      under MSI) re-latches the function's last emitted (addr,data)
+      MSI-X message into the LAPIC on W24_REIRQ_STRIDE=16 polls,
+      bounded W24_REIRQ_MAX=8 per function; the latch rides the
+      park's own wake pick, and each commit's fresh head rotates a
+      tail-stranded element to the consume front.
+    * `W14Msix.{last_inject,reirq,reirq_tick}` + the
+      `c.last_inject = Some((addr,data))` capture in w14_deliver's
+      Inject arm; per-transport w24_reirq calls at the tail of
+      w15_park_service (blk/net/rng/con, presence + feature gated).
+    * `w15_inj_in_flight = true;` on the park wake pick's refused
+      arm -- a door refusal IS the occupancy report; the
+      slot-drain arm then gives the staged occupant the next entry.
+  .gitignore
+    * `!kernel/logs/w24-post-exec-io/**/*.log` negation.
+
+============================================================================
+GATES
+============================================================================
+
+  Serial host suite (paired diff vs the solo-integration base):
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-w24-post-exec-io \
+      cargo test --manifest-path \
+      /home/ubuntu/repos/veridian-os-w24-post-exec-io/kernel/tests/r01a-host/Cargo.toml \
+      --lib
+  abi-freeze: bash tools/check-abi-freeze.sh
+  vmm_smoke compile: cargo build -p vmm_smoke --target \
+    x86_64-unknown-none --features w22-virtio-console --release
+
+  Billing-block epoch: every GitHub check-run fails ~2s (org billing
+  gate); the local gates above decide lane truth.
+
+============================================================================
+EXPECTED-RED (classified, not chased)
+============================================================================
+
+  Paired diff base(582f) vs head(590f): zero base failures flip, and
+  the only head-new failures are the eight rev-lane
+  `review_bookkeeping` census pins
+  (r_rev_w18_starve_bound, r_rev_w18_syscall_census,
+  r_rev_w19_net_traffic, r_rev_w19_probe_wedge,
+  r_rev_w19_reset_trampoline, r_rev_w19_rng_bind,
+  r_rev_w19_second_boot, r_rev_w19_vm_reset_op) -- the standard
+  TRACK-U END-row drift class a new lane row trips; integrator-owned,
+  not chased. Own lane pins: r_w24_post_exec_io 12/12 green.
