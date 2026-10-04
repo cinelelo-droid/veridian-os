@@ -146,14 +146,12 @@ kept).
   compile clean.
 - Persona compile gate: `gcc -static -O2` on
   `tools/linux-guest/src/net-init.c` -- clean.
-- `bash tools/check-abi-freeze.sh` -- FAIL `lost marker:
-  ee1cbf3a`, PRE-EXISTING and base-identical (audit-30's
-  deaf14cb5 healed the stray `||||||| ee1cbf3a` row out of
-  ABI-FREEZE-1.0.md section-13 but the manifest was never
-  re-baked; the gated regen refuses absent a naming
-  section-13 amendment). Integrator-owned, listed not
-  chased -- the same classification every lane since
-  audit-30 records.
+- `bash tools/check-abi-freeze.sh` -- PASS on both base
+  @63ca659c1 and head (the historical `lost marker:
+  ee1cbf3a` drift is covered upstream by gated manifest
+  commit 50da743d9d5f's amendment; frozen surface
+  identical to the committed manifest, regen provenance
+  verified).
 - `rustfmt +nightly-2026-09-02 --edition 2021` on the
   authored pin file; lib.rs is NOT rustfmt-normalized (the
   crate tree is not rustfmt-clean at tip; authored hunks
