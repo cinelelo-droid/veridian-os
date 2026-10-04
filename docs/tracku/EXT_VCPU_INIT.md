@@ -1,7 +1,7 @@
 # ext-vcpu-init -- target delivery contract
 
 Assigned base: 9c098e0c1981b9cde0919d279a9e9fc1861169a7. Final paired base:
-16dd14b4f709be8be2a16c3b5e0b1e65b7a2136d. Branch: feat/ext-vcpu-init.
+a91e1b83e2f4d72849603c6f9b13c5d00f7944e0. Branch: feat/ext-vcpu-init.
 
 The approved row 94 SYS_VM_VCPU_INIT is additive to row 93. Its register map,
 authority, refusal codes, BSP policy, WaitSipi fence and SIPI-release phase are
@@ -39,11 +39,15 @@ runner-recorded raw hash and the mechanical transliteration receipt are in
 hashes.txt; the cited ext-smp lines are unchanged.
 The latest integration also advanced the AP carrier telemetry and entry
 budget. Its union preserves the warm-INIT path and the new AP telemetry.
-The paired full suite was repeated: base 9646 passed / 609 failed / 19
-ignored; head 9633 passed / 629 failed / 19 ignored. Sorted comparison gives
-21 added, one healed, and 608 shared failures.
+The final paired full suite at source HEAD c13711e221a70baf942a0aac1e3eceb53218acd1
+was repeated: base 9660 passed / 621 failed / 19 ignored; head 9647 passed /
+641 failed / 19 ignored. Sorted comparison gives 21 added, one healed, and
+620 shared failures. The added and healed name sets are byte-identical to
+the preceding pair. Current receipts have the post-integration- prefix;
+the preceding suite receipts remain unchanged.
 
-The current-composition carrier rerun is carrier-resumed.log. Verbatim:
+The earlier-composition carrier rerun at base 16dd14b4f is
+carrier-resumed.log. Verbatim:
 
 ```text
 [VM] SYS_VM_VCPU_INIT target=1 phase=0 req=1 init=1 sipi=0 busy=0 bsp=0 refused=0 ok=1 head=1 code=0 tail=0 age=1 exc=0 pfq=0 hlt=0 wait=1
@@ -83,4 +87,19 @@ the paired integration base and HEAD with `lost marker: ee1cbf3a`: the base
 removed this record from the freeze document while the committed manifest
 retains it. abi-freeze-base.log and abi-freeze.log reproduce the same
 failure. A gate PASS on this composition requires an integration repair;
-the guard and immutable record have not been bypassed.
+the guard and immutable record have not been bypassed. The latest paired
+freeze receipts are post-integration-freeze-base.log and
+post-integration-freeze-head.log; both reproduce the lost marker and stale
+manifest failure. Publication remains blocked by CONTRIBUTING's freeze gate.
+
+The latest integration adds W25 RTC telemetry and loader staging headroom.
+Target INIT production, startup decoding, entry helper, source extractors,
+legacy assertions and prior audit artifacts are byte-identical to e061d29d3.
+The incoming W25 pins, carrier logs, persona and loader are preserved
+byte-for-byte. All target INIT and regression products were re-extracted
+and retain the counts above. Kernel checks, the VMX/SVM feature check, the
+ext-smp-ipi VMM check and scoped formatting pass. The focused results remain
+7/0 INIT, 10/1 SMP and 4/1 VMCS; the two failures are the same superseded
+bookkeeping assertions. Current clippy repeats the sched_gate.rs:21 error
+on both base and head. No new carrier was run for this telemetry-only update;
+the carrier observations above are bounded to their recorded compositions.

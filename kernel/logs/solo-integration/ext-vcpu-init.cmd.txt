@@ -1,12 +1,13 @@
-TIMESTAMP: 2026-10-04T11:13:57Z
+TIMESTAMP: 2026-10-04T12:02:13Z
 RUNNER: Devin session 7347d290d54c4158b289f499d785f9e0
 ASSIGNED_BASE: 9c098e0c1981b9cde0919d279a9e9fc1861169a7
-PAIRED_BASE: 16dd14b4f709be8be2a16c3b5e0b1e65b7a2136d
-BASE: 16dd14b4f709be8be2a16c3b5e0b1e65b7a2136d
+PAIRED_BASE: a91e1b83e2f4d72849603c6f9b13c5d00f7944e0
+BASE: a91e1b83e2f4d72849603c6f9b13c5d00f7944e0
 BRANCH: feat/ext-vcpu-init
 COMMITS: implementation 3553a7e24; integrations d9748037f/31ca278a4/c7c6f3ce2;
 initial final evidence 6cde28d53;
-authorized extractor 6553e07d6; current integration union 3eed0ff53;
+authorized extractor 6553e07d6; prior integration union 3eed0ff53;
+prior evidence e061d29d3; current integration union c13711e22;
 final evidence follows in the commit carrying this sidecar.
 PUBLICATION: pending; CONTRIBUTING requires freeze PASS before push. The
 authorized extractor and integration merge remain local until the inherited
@@ -14,24 +15,26 @@ immutable-record/manifest mismatch is repaired.
 SCOPE: ABI row 94; target transaction; entry fence; VMX/SVM preparation; warm
 decoder route; source extraction; carrier; evidence and bookkeeping.
 GATES: kernel check PASS; kernel check with acpi,hypervisor-vmx,hypervisor-svm
-PASS; r_ext_vcpu_init 7/7 PASS; scoped nightly-2026-09-02 rustfmt PASS; ABI
+PASS; ext-smp-ipi VMM check PASS; r_ext_vcpu_init 7/7 PASS;
+scoped nightly-2026-09-02 rustfmt PASS; ABI
 US-ASCII PASS; freeze FAIL on both current base/HEAD: lost marker ee1cbf3a
 (integration removed the record; immutable manifest retains it).
 CLIPPY: blocked on shared/src/sched_gate.rs:21 redundant_comparisons, identical
-on paired BASE and HEAD; clippy-base.log and clippy.log retain both failures.
+on paired BASE and HEAD; post-integration-clippy-base.log and
+post-integration-clippy-head.log retain both current failures.
 FORMAL: fixed witness 512; guards 24576; target delivery 10268/726876; merged
 lock 513/1373; target lock 105/170; lifecycle 613/3404; extended VMCS
 2278/19532; prior products re-pass.
 CARRIER_INITIAL: PASS; terminal marker observed; warm commit=1, restart=1, refused=0,
 AP failures=0; entry-budget bound; carrier sha256
 51178d208a4dd0f1837c39a82593de36f0693a90f762643b39611d8794219261.
-CARRIER_CURRENT: phase0 head=1 age=1 wait=1, BSP attempts=2890 AP exits=12;
+CARRIER_PREVIOUS_PAIR: phase0 head=1 age=1 wait=1, BSP attempts=2890 AP exits=12;
 phase1 wait=0; AP re-entry cs-base=0x99000; exit 256 observed. External
 SIGTERM after continuous serial overran the configured 300 seconds;
 runner rc=1, terminal marker/final census absent. carrier-resumed.cmd.txt.
-PAIRED: base 9646 passed/609 failed/19 ignored; head 9633 passed/629
-failed/19 ignored; 21 added, 1 healed, 608 shared. Every name is classified
-in kernel/logs/ext-vcpu-init/paired-classification.txt. Added failures are
+PAIRED: base 9660 passed/621 failed/19 ignored; head 9647 passed/641
+failed/19 ignored; 21 added, 1 healed, 620 shared. Every name is classified
+in kernel/logs/ext-vcpu-init/post-integration-classification.txt. Added failures are
 frozen review predicates that reject this authorized production-scope lane.
 DELIVERABLES: row 94 and dispatch; normative contract; target transaction;
 decoder; carrier; extracted products; freeze amendment; lane doc; ledger;
@@ -44,3 +47,8 @@ RESIDUALS: no post-INIT AP userspace claim; no AMD runtime carrier; the
 VM-owned shared pending shadow intentionally retains external candidates.
 NEVER_TOUCHED: prior defect assertion bodies; prior lane logs; historical
 TRACK-U rows; SYS_VM_RESET implementation/contract; rows 1-93 prose.
+CURRENT_RECEIPTS: kernel/logs/ext-vcpu-init/post-integration-*. Previous
+receipts unchanged. Raw hashes retained; ASCII transliteration plus trailing
+blank removal for the new gate logs; no carrier bytes modified.
+CURRENT_CARRIER: not repeated for W25 RTC telemetry/loader update; prior
+carrier bounds remain scoped to their recorded source compositions.
