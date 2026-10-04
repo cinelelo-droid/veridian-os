@@ -119,6 +119,7 @@ static unsigned dec(unsigned char v, int binary)
 
 struct wall {
     unsigned sec, min, hour, dow, dom, mon, year, cen;
+    int pm; /* hour byte bit7: the PM meridian under the 12h face */
 };
 
 static void read_wall(struct wall *w, int binary)
@@ -126,14 +127,22 @@ static void read_wall(struct wall *w, int binary)
     w->sec = dec(rtc_read(0x00), binary);
     w->min = dec(rtc_read(0x02), binary);
     w->hour = dec(rtc_read(0x04) & 0x7f, binary);
+    /* Bit7 of the hour byte is the PM meridian under the 12h
+     * face (outside DM's scope) -- re-read the same register
+     * inside the UIP-stable sweep so the masked decode above
+     * stays the single calendar value. */
+    w->pm = (rtc_read(0x04) & 0x80) != 0;
     w->dow = dec(rtc_read(0x06), binary);
     w->dom = dec(rtc_read(0x07), binary);
     w->mon = dec(rtc_read(0x08), binary);
     w->year = dec(rtc_read(0x09), binary);
-    w->cen = dec(rtc_read(0x32), binary);
+    /* Century (0x32) is outside DM's scope -- silicon serves
+     * it as a fixed BCD byte and this model serves it
+     * verbatim, so decode BCD unconditionally. */
+    w->cen = bcd(rtc_read(0x32));
 }
 
-static void emit_wall(const struct wall *w)
+static void emit_wall(const struct wall *w, int h24)
 {
     emit_num(w->cen * 100 + w->year);
     emit("-");
@@ -151,6 +160,10 @@ static void emit_wall(const struct wall *w)
     emit(":");
     if (w->sec < 10) emit("0");
     emit_num(w->sec);
+    /* Under the 12h face the bare hour is ambiguous -- qualify
+     * the meridian (the PM bit captured off the hour byte). */
+    if (!h24)
+        emit(w->pm ? " PM" : " AM");
 }
 
 static void emit_epoch(unsigned long secs)
@@ -259,7 +272,7 @@ int main(void)
 
         /* The parsed wall clock, decoded per DM. */
         emit("veridian-ldd guest: w25rtc wall ");
-        emit_wall(&w0);
+        emit_wall(&w0, h24);
         emit("\n");
 
         /* The kernel's own wall clock (time(2)) -- the rtc_cmos
@@ -278,7 +291,7 @@ int main(void)
         read_wall(&w1, binary);
 
         emit("veridian-ldd guest: w25rtc wall2 ");
-        emit_wall(&w1);
+        emit_wall(&w1, h24);
         emit("\n");
 
         emit("veridian-ldd guest: w25rtc chk up=");

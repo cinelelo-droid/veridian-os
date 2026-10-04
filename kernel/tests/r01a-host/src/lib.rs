@@ -11735,6 +11735,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w24_third_reset_bound", /* Re-aim (corr-w24-third-reset-bound): corr pin mod admitted sorted */
         "r_corr_w24_virtio_rng", /* Re-aim (corr-w24-virtio-rng): corr pin mod admitted sorted */
         "r_corr_w25_blk_write_path", /* Re-aim (corr-w25-blk-write-path): corr pin mod admitted sorted */
+        "r_corr_w25_rtc_wallclock", /* Re-aim (corr-w25-rtc-wallclock): corr pin mod admitted sorted */
         "r_d3_audit1",
         "r_d3_corr",
         "r_deep_interrupt_audit", /* Re-aim (deep-interrupt-audit): audit mod admitted sorted */
@@ -12741,6 +12742,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w24-third-reset-bound |", /* Re-aim (corr-w24-third-reset-bound): corr ledger row admitted sorted */
         "| corr-w24-virtio-rng |", /* Re-aim (corr-w24-virtio-rng): corr ledger row admitted sorted */
         "| corr-w25-blk-write-path |", /* Re-aim (corr-w25-blk-write-path): corr ledger row admitted sorted */
+        "| corr-w25-rtc-wallclock |", /* Re-aim (corr-w25-rtc-wallclock): corr ledger row admitted sorted */
         "| deep-interrupt-audit |", /* Re-aim (deep-interrupt-audit): audit row admitted sorted */
         "| door-3 |",    /* Re-aim (door-3): this lane's ledger row admitted sorted */
         "| door-3-l1 |", /* Re-aim (door-3-l1): this lane's ledger row admitted sorted */
@@ -21524,7 +21526,7 @@ pub mod r_rev_w25_acpi_poweroff;
 // (0x70/0x71) the kernel's rtc_cmos probe already hits at
 // boot, decodes + censused for the first time. Measure-first
 // answer: the door exists AND the w12-era model already
-// implements the honest subset (UIP per spec timing, BCD
+// implements the honest subset (UIP warn-window timing, BCD
 // fields, century at 0x32, RegC clear, RegD VRT, fixed seed
 // 2026-01-01 00:00:00 -- never host-seeded); the lane adds
 // the door census + a bounded decoded transcript
@@ -21610,6 +21612,28 @@ pub mod r_rev_w25_rtc_wallclock;
 // successor_admits hatch. /* Re-aim (rev-w25-process-lifecycle):
 // this lane's END decl */
 pub mod r_rev_w25_process_lifecycle;
+
+// Lane corr-w25-rtc-wallclock: the corrective lane closing
+// the four findings of rev-w25-rtc-wallclock (REVISE
+// 0c/0M/1m/3n). F-W25RTC-REV-1 (m): the UIP overclaim is
+// corrected to warn-window-only on all four carrying
+// surfaces (lane doc, impl pin comments, TRACK-U impl row,
+// the w25-rtc-wallclock END-decl comment above) -- the
+// model keeps its honest ~244 us warn bound, zero rtc.rs
+// bytes. F-W25RTC-REV-2 (n): the persona captures the
+// hour byte's bit7 meridian and emits ` AM`/` PM` under
+// the 12h face only. F-W25RTC-REV-3 (n): the century byte
+// decodes `bcd()` unconditionally (0x32 is outside DM).
+// F-W25RTC-REV-4 (n): the denied log's reconstructed
+// .cmd.txt sibling is committed (live sha256, unrecorded
+// fields marked). Corr doc
+// docs/tracku/CORR_W25_RTC_WALLCLOCK.md; sidecar
+// kernel/logs/solo-integration/corr-w25-rtc-wallclock.cmd.txt;
+// gate logs kernel/logs/corr-w25-rtc-wallclock/.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w25-rtc-wallclock):
+// this lane's END decl */
+pub mod r_corr_w25_rtc_wallclock;
 
 // ext-vcpu-init: source-extracted target transaction and composed products.
 pub mod r_ext_vcpu_init;

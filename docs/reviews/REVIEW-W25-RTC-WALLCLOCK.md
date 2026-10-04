@@ -247,3 +247,34 @@ sidecar.
 | F-W25RTC-REV-4 | n | `baseline-staging-denied` lacks a committed `.cmd.txt` run header | `defect_n_w25rtc_rev4_denied_cmdtxt_missing` |
 
 c=0 M=0 m=1 n=3 --> verdict REVISE.
+
+## Corrective addendum (corr-w25-rtc-wallclock)
+
+All four findings are addressed on `corr/w25-rtc-wallclock`
+(branched off the `wave1/integration` tip carrying this
+review's merge, `c202a613e`). Finding text above is
+unchanged; the rows name where each correction landed. F-1
+is a claim-text correction (zero model bytes -- the honest
+warn-window bound stays), F-2/F-3 alter only unexercised
+persona paths (the evidence runs `24h=1` and `dm=0`
+throughout, so the emitted bytes are identical), and F-4 is
+provenance bookkeeping -- no corrective carrier re-run is
+owed and the committed carriers stay the runtime evidence
+under the frozen pins. Zero `kernel/src`/`shared`/`init`/
+`libveridian`/`vmm_smoke` bytes; the `tools` delta is
+exactly `tools/linux-guest/src/w25-rtc-init.c`.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25RTC-REV-1 | CLOSED | The claim-text arm: all four carrying surfaces now state warn-window-only UIP coverage -- `docs/tracku/W25_RTC_WALLCLOCK.md` ("reg-A UIP asserted for the warn window only ... the ~1984 us update-transfer cycle is not held"), `kernel/tests/r01a-host/src/r_w25_rtc_wallclock.rs` (docstring + comments; the "2 ms update-in-progress window" conflation gone), the TRACK-U `| w25-rtc-wallclock |` impl row, and the lib.rs END-decl comment. The model is untouched -- `sec_ticks >= 32760` stays. Re-derived in `corr_rev1_uip_claim_corrected` (8/32768 s = 244.14 us recomputed live vs the ~2.2 ms spec window; all four surfaces re-read overclaim-free AND naming the warn window). |
+| F-W25RTC-REV-2 | CLOSED | `tools/linux-guest/src/w25-rtc-init.c`: `read_wall` captures the hour byte's bit7 meridian into `w->pm` and `emit_wall(w, h24)` appends ` AM`/` PM` only under the 12h face -- the masked decode `rtc_read(0x04) & 0x7f` stays the single calendar value, and the exercised `24h=1` output is byte-identical. Re-derived in `corr_rev2_meridian_qualified`. |
+| F-W25RTC-REV-3 | CLOSED | The century byte now decodes `bcd(rtc_read(0x32))` unconditionally -- 0x32 is outside DM's scope (silicon serves it fixed-BCD; this model serves it verbatim via `self.cmos[]`), so a DM=binary print no longer reads year 3226. The exercised `dm=0` output is byte-identical. Re-derived in `corr_rev3_century_fixed_bcd`. |
+| F-W25RTC-REV-4 | CLOSED | `kernel/logs/w25-rtc-wallclock/baseline-staging-denied.host-smp1-m768.cmd.txt` committed -- a reconstructed invocation record with `iter1_log_sha256` recomputed live = the artifact sha256 `5a388cbd6d25af188c428de7a2e08fcbb42083f5df91b6a8a5142bc0dcd543a1`, the denial line + signal-15 termination verified off the log bytes, and un-derivable fields marked `unrecorded`. Re-derived in `corr_rev4_denied_cmdtxt_committed`. |
+
+Defect pins: `defect_m_w25rtc_rev1_uip_spec_window_claim`,
+`defect_n_w25rtc_rev2_persona_12h_meridian`,
+`defect_n_w25rtc_rev3_century_dm_decode`, and
+`defect_n_w25rtc_rev4_denied_cmdtxt_missing` assert the
+corrected states and flip green on this branch with zero
+edits to this file's findings and zero edits to
+`kernel/tests/r01a-host/src/r_rev_w25_rtc_wallclock.rs`.
