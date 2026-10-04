@@ -685,9 +685,20 @@ mod tests {
     fn defect_n_w25fx_rev1_all_stage_fields_literal() {
         let init = read_anchor(INIT_C);
         let log = read_anchor(LOG);
-        // Re-anchors: the literal emit + the verbatim all-line.
-        assert!(init.contains("w25fx all frk=1 cwr=1"));
-        assert!(init.contains(" exe=1 wat=1 ech=1 cow=1 ok="));
+        // Re-anchors: the emit site + the verbatim all-line.
+        // Re-aim (integrator): the `frk=1 cwr=1` / `exe=1 wat=1
+        // ech=1 cow=1` literals were the defect evidence itself --
+        // the F-1 fix derives every field from recorded events, so
+        // the anchors move to the derived emit pieces (the format
+        // fragments around the recorded-event u32 args); semantics
+        // preserved.
+        assert!(init.contains("veridian-ldd guest: w25fx all frk="));
+        assert!(init.contains(" cwr="));
+        assert!(init.contains(" exe="));
+        assert!(init.contains(" wat="));
+        assert!(init.contains(" ech="));
+        assert!(init.contains(" cow="));
+        assert!(init.contains(" ok="));
         assert!(log.contains("w25fx all frk=1 cwr=1 exe=1 wat=1 ech=1 cow=1 ok=1"));
         // FIXED: the stage-count literals no longer hardcoded.
         assert!(
@@ -728,10 +739,14 @@ mod tests {
     #[test]
     fn defect_n_w25fx_rev3_go_pipe_gate_rcs_unchecked() {
         let init = read_anchor(INIT_C);
-        // Re-anchors: the gate + both bare-statement calls.
+        // Re-anchors: the gate + both calls (rc-checked form).
+        // Re-aim (integrator): the bare-statement spellings were the
+        // defect evidence itself -- the F-3 fix checks both rcs, so
+        // the anchors move to the checked call sites; semantics
+        // preserved.
         assert!(init.contains("w25_pipe(go1)"));
-        assert!(init.contains("w25_dup2(go1[0], W25_FD_GO);"));
-        assert!(init.contains("w25_read(W25_FD_GO, &byte, 1);"));
+        assert!(init.contains("w25_dup2(go1[0], W25_FD_GO) != W25_FD_GO"));
+        assert!(init.contains("w25_read(W25_FD_GO, &byte, 1) != 1"));
         // FIXED: neither call stands as a discarded statement.
         assert!(
             !init.contains("w25_dup2(go1[0], W25_FD_GO);")
