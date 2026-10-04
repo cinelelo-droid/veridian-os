@@ -1,0 +1,18 @@
+=== paired FAILED-name comm diff: base d2bac3491 (detached) vs rev/w25-mount-fs committed head dd54ca23f ===
+=== invocation (both, from /tmp):
+    RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+
+base  d2bac3491 (detached worktree): 9,913 pass / 670 fail / 19 ignored (10,602 tests)
+head  rev/w25-mount-fs committed:    9,926 pass / 674 fail / 19 ignored (10,619 tests, +17 = this lane's pin file)
+
+reconciliation (the record this review demands of the impl's SECOND PASS):
+  newly - healed = 4 - 0 = 4 = 674 - 670 fail delta -- self-derives.
+
+--- head-only reds (comm -13): 4, all own defect_* pins expected-red until corr ---
+r_rev_w25_mount_fs::tests::defect_m_w25mf_rev1_sidecar_pairdiff_reconciles
+r_rev_w25_mount_fs::tests::defect_n_w25mf_rev2_teardown_line_cite
+r_rev_w25_mount_fs::tests::defect_n_w25mf_rev3_mnt_mark_literal_fields
+r_rev_w25_mount_fs::tests::defect_n_w25mf_rev4_image_fsck_nits
+
+--- base-only healed (comm -23): 0 ---
+(none -- zero unintended heals, zero drift reds)

@@ -1,0 +1,39 @@
+=== rev-w25-mount-fs evidence slices -- verbatim carrier extractions
+=== carrier: kernel/logs/w25-mount-fs/carrier-release.host-smp1-m768.log
+=== sha256: 57a3ef9b7797fc338161ce11d8e1df172273578565df92f1581dcfa8b25a9fee  lines: 109894
+
+--- all 14 w25mf marks, verbatim, at their committed line numbers ---
+47966:[guest] veridian-ldd guest: w25mf init pid=1
+49095:[guest] veridian-ldd guest: w25mf pwait tries=0
+50830:[guest] veridian-ldd guest: w25mf p1 dev=253:1 start=128 size=1920
+52609:[guest] veridian-ldd guest: w25mf mnt rc=0 dev=vda1 fstype=ext4 ro=1
+53684:[guest] veridian-ldd guest: w25mf mtab hit=1
+54845:[guest] veridian-ldd guest: w25mf opn rc=0 fd=3
+56707:[guest] veridian-ldd guest: w25mf rd rc=0 n=4096 first=5732354d46483031
+58225:[guest] veridian-ldd guest: w25mf stt rc=0 size=4096 blks=8
+59581:[guest] veridian-ldd guest: w25mf den rc=0 n=5 h=1 w=1
+60771:[guest] veridian-ldd guest: w25mf r2 rc=0 n=2048
+62148:[guest] veridian-ldd guest: w25mf cmp ok=1 hok=1 iok=1
+63190:[guest] veridian-ldd guest: w25mf umn rc=0 
+64254:[guest] veridian-ldd guest: w25mf post rc=2 
+65296:[guest] veridian-ldd guest: w25mf done ok=1
+
+--- w22 img stage + backing commit ---
+11022:[vmm_smoke] w22 img staged bytes=1048576 sectors=2048 off=0x2ca8
+11023:[vmm_smoke] w11 disk committed sectors=2048
+
+--- census + teardown, verbatim ---
+109885:[vmm_smoke] w25mf done: mnt=0 mtab=1 opn=0 fd=3 rd=0 rdn=4096 stt=0 stz=4096 den=0 dnn=5 dh=1 dw=1 r2=0 r2n=2048 cmp=1 umn=0 post=2 fin=1 marks=14 pw=0 p1s=128 p1z=1920 img=1 part=1 sbm=1 fsec=82
+109894:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+--- bonus ledgers: w18 syscall census (mount=165, getdents64=217) ---
+109837:[vmm_smoke] w18 live nr=217 ip=0x40179b di=0x3 si=0x404800 dx=0x800 ax=0xffffffffffffffda hits=1
+109886:[vmm_smoke] w18 done: samples=4 slots=1 ovf=0
+109887:[vmm_smoke] w18 nr=0 seen=2 done=2 err=0
+109888:[vmm_smoke] w18 nr=165 seen=1 done=1 err=0
+109889:[vmm_smoke] w18 nr=217 seen=1 done=0 err=0
+109892:[vmm_smoke] w18 live nr=217 ip=0x40179b di=0x3 si=0x404800 dx=0x800 ax=0xffffffffffffffda hits=1
+
+--- w14/w22 blk census: fsec inside REQ_IN window + img delta ---
+109850:[vmm_smoke] w22 img delta_sectors=0 dumped=0
+109851:[vmm_smoke] w22 done: img=1 sectors=2048 b1_out=0 b1_wsec=0 b1_flush=0 b2_in=20 b2_rsec=90
