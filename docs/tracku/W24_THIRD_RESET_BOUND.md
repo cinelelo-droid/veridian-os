@@ -288,14 +288,19 @@ newly-red set this lane owes:
   `w14_script_off == W14_SCRIPT.len()` needle was the w15
   feed-gate's predecessor check; the reorder moved w14 to the
   tail so the gate now reads w13.
-- Eight `review_bookkeeping` self-purity pins
-  (r_rev_w18_starve_bound, r_rev_w18_syscall_census,
-  r_rev_w19_net_traffic, r_rev_w19_probe_wedge,
-  r_rev_w19_reset_trampoline, r_rev_w19_rng_bind,
-  r_rev_w19_second_boot, r_rev_w19_vm_reset_op) -- their
-  `git diff --name-only HEAD` sweep asserts zero vmm_smoke/init
-  working-tree bytes, so they read red only while this lane's
-  edits sit uncommitted; they settle green at commit.
+- Six merge-relative self-purity pins on the committed tree
+  (r_rev_w16_nohz_broadcast::zero_production_bytes,
+  r_rev_w16_unsafe_docs::bookkeeping,
+  r_rev_w20_pdptr_shadow::zero_unowned_production_bytes,
+  r_rev_w21_blk_write::zero_unowned_production_bytes,
+  r_rev_w21_console_open::zero_unowned_production_bytes,
+  r_rev_w22_blk_persist::zero_unowned_production_bytes) --
+  their `merge-base HEAD origin/wave1/integration`..HEAD sweep
+  asserts zero vmm_smoke/init bytes for THEIR lane's head, so
+  any later lane that legitimately edits those dirs reads red
+  by design; they green again at the next merge point.
+  (The eight `review_bookkeeping` dirty-tree pins that were
+  red pre-commit settled green at commit as predicted.)
 
 Already-red siblings now carrying a second cause (stay red
 either way): `r_w17_clean_reboot::commit_machinery_verbatim`,
