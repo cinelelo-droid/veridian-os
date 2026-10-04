@@ -11721,6 +11721,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w24_ap_bringup_bound", /* Re-aim (corr-w24-ap-bringup-bound): corr pin mod admitted sorted */
         "r_corr_w24_blk_persist_verify", /* Re-aim (corr-w24-blk-persist-verify): corr pin mod admitted sorted */
         "r_corr_w24_cpuhp_online", /* Re-aim (corr-w24-cpuhp-online): corr pin mod admitted sorted */
+        "r_corr_w24_dns_udp", /* Re-aim (corr-w24-dns-udp): corr pin mod admitted sorted */
         "r_corr_w24_guest_tick", /* Re-aim (corr-w24-guest-tick): corr pin mod admitted sorted */
         "r_corr_w24_http_complete", /* Re-aim (corr-w24-http-complete): corr pin mod admitted sorted */
         "r_corr_w24_http_fetch", /* Re-aim (corr-w24-http-fetch): corr pin mod admitted sorted */
@@ -12704,6 +12705,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w24-ap-bringup-bound |", /* Re-aim (corr-w24-ap-bringup-bound): corr ledger row admitted sorted */
         "| corr-w24-blk-persist-verify |", /* Re-aim (corr-w24-blk-persist-verify): corr ledger row admitted sorted */
         "| corr-w24-cpuhp-online |", /* Re-aim (corr-w24-cpuhp-online): corr ledger row admitted sorted */
+        "| corr-w24-dns-udp |", /* Re-aim (corr-w24-dns-udp): corr ledger row admitted sorted */
         "| corr-w24-guest-tick |", /* Re-aim (corr-w24-guest-tick): corr ledger row admitted sorted */
         "| corr-w24-http-complete |", /* Re-aim (corr-w24-http-complete): corr ledger row admitted sorted */
         "| corr-w24-http-fetch |", /* Re-aim (corr-w24-http-fetch): corr ledger row admitted sorted */
@@ -21023,7 +21025,9 @@ pub mod r_corr_w24_hvc0_input;
 // lane doc docs/tracku/W24_DNS_UDP.md; sidecar
 // kernel/logs/solo-integration/w24-dns-udp.cmd.txt;
 // evidence kernel/logs/w24-dns-udp/.
+// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (w24-dns-udp):
+// this lane's END decl */
 pub mod r_w24_dns_udp;
 
 // `r_rev_w24_dns_udp` -- lane rev-w24-dns-udp: the hostile
@@ -21072,3 +21076,26 @@ pub mod r_rev_w24_dns_udp;
 // successor_admits hatch. /* Re-aim (w24-multi-conn):
 // this lane's END decl */
 pub mod r_w24_multi_conn;
+
+// LANE corr-w24-dns-udp -- the corrective leg closing the
+// three findings of rev-w24-dns-udp
+// (docs/reviews/REVIEW-W24-DNS-UDP.md, VERDICT SOUND --
+// 0c/0M/0m/3n; branched off wave1/integration tip b792a4ea5
+// carrying the review's merge). Record corrections only: the
+// TRACK-U `| w24-dns-udp |` row now names the true 29-byte
+// query (F-W24DNS-REV-1), the lane doc's Bounds section names
+// the QCLASS bound -- the arm answers by QTYPE alone and any
+// question class receives the same CLASS-IN answer set
+// (F-W24DNS-REV-2), and the w24-dns-udp END-decl comment pair
+// is restored verbatim (F-W24DNS-REV-3). Zero kernel/src/
+// shared/init/libveridian/tools/vmm_smoke bytes and zero
+// edits to the review pin file or the review doc's findings;
+// no carrier re-run is owed (no emitted lines change -- the
+// committed carrier stays the runtime evidence). Corr doc
+// docs/tracku/CORR_W24_DNS_UDP.md; sidecar
+// kernel/logs/solo-integration/corr-w24-dns-udp.cmd.txt;
+// gate logs kernel/logs/corr-w24-dns-udp/.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w24-dns-udp):
+// this lane's END decl */
+pub mod r_corr_w24_dns_udp;

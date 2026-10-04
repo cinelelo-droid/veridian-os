@@ -269,3 +269,37 @@ Corr flips exactly the three defect pins green:
 
 No production semantics change is required to go green for F-1
 and F-3; F-2 accepts either the doc naming or the arm gating.
+
+## Corrective addendum (corr-w24-dns-udp)
+
+All three findings are addressed on `corr/w24-dns-udp`
+(branched off the `wave1/integration` tip carrying this
+review's merge, `b792a4ea5`). Finding text and the marked
+fix-plan section above are unchanged; the rows name where
+each correction landed. All three are record corrections --
+the mechanism was never in doubt (the verdict is SOUND).
+Zero `kernel/src`/`shared`/`init`/`libveridian`/`tools`/
+`vmm_smoke` bytes; the frozen review pin file carries zero
+bytes in the lane delta. No corrective carrier re-run is
+owed: the fixes change ledger/doc/comment bytes only -- no
+emitted line changes, so the committed carrier stays the
+runtime evidence under the frozen pins, and each fix's
+obligation is re-derived host-side by
+`r_corr_w24_dns_udp.rs` (the 29-byte length re-derived off
+the committed C array + tx mark + `qry=` dump, the arm's
+qtype-only gate re-read off `linux_leg.rs`, the END-decl
+convention re-derived off the neighboring decl blocks, and
+the corrected surfaces re-read).
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W24DNS-REV-1 | CLOSED | `TRACK-U-NATIVE-USERLAND.md`'s `| w24-dns-udp |` row no longer claims "the composed 33-byte query" -- it now reads "the composed 29-byte query", matching the committed C array, the `len=29 rc=29` tx mark, and the 58-hex `qry=` dump. Re-derived in `corr_rev1_tracku_query_len_fixed` (the array needles + tx mark + `qry=` width re-asserted, then the row re-read with `33-byte` gone). |
+| F-W24DNS-REV-2 | CLOSED | The class bound is named: `docs/tracku/W24_DNS_UDP.md`'s "Bounds named honestly" section now states the arm answers by QTYPE alone -- QCLASS is never parsed, so a question of any class (a QTYPE=A QCLASS!=IN question included) receives the same CLASS-IN answer set; the wire serves the IN class only. The arm code is unchanged (the fix-agnostic closure the finding allows). Re-derived in `corr_rev2_qclass_bound_named` (the `qtype == 1` gate re-read unchanged, `qclass` absent from the leg, then the doc surface re-read). |
+| F-W24DNS-REV-3 | CLOSED | lib.rs's `pub mod r_w24_dns_udp;` decl block carries the full convention pair again -- the `// Decl at END -- every prior END-reaching reader carries the` lead restored ahead of the `// successor_admits hatch. /* Re-aim (w24-dns-udp):` line, and the `// this lane's END decl */` closer restored between it and the decl. Re-derived in `corr_rev3_end_decl_pair_restored` (the pair re-derived off the `r_corr_w24_hvc0_input` and `r_rev_w24_dns_udp` decl windows, then the impl window asserted verbatim). |
+
+Defect pins: `defect_n_w24dns_rev1_tracku_query_len`,
+`defect_n_w24dns_rev2_qclass_bound`, and
+`defect_n_w24dns_rev3_end_decl_pair` assert the corrected
+states and flip green on this branch with zero edits to
+this file's findings and zero edits to
+`kernel/tests/r01a-host/src/r_rev_w24_dns_udp.rs`.

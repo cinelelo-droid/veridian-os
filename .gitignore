@@ -647,3 +647,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # HTTP held open at once, SYNs issued back-to-back, data on
 # both, FINs in either order -- proving per-conn peer state).
 !kernel/logs/w24-multi-conn/**/*.log
+# corr-w24-dns-udp lane evidence dir (the paired base/head
+# FAILED-name lists + suite diff -- the verbatim gate logs
+# proving exactly the three defect pins flipped green).
+!kernel/logs/corr-w24-dns-udp/**/*.log
+!kernel/logs/corr-w24-dns-udp/**/*.txt
