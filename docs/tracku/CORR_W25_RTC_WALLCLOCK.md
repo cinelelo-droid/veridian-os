@@ -130,8 +130,13 @@ field).
   committed tree; paired base-vs-head FAILED-name comm
   recorded verbatim in the sidecar; verbatim suite logs +
   sorted FAILED lists in `kernel/logs/corr-w25-rtc-wallclock/`.
-- `bash tools/check-abi-freeze.sh` -- recorded verbatim in
-  the sidecar (zero kernel/src, zero shared/ touch).
+- `bash tools/check-abi-freeze.sh` -- FAIL `lost marker:
+  ee1cbf3a`, PRE-EXISTING and base-identical (audit-30's
+  deaf14cb5 healed the stray `||||||| ee1cbf3a` row out of
+  ABI-FREEZE-1.0.md section-13 but the manifest was never
+  re-baked; the gated regen refuses absent a naming section-13
+  amendment). Integrator-owned, listed not chased -- the
+  same classification every lane since audit-30 records.
 - Persona compile gate: `gcc -static -O2` on
   `tools/linux-guest/src/w25-rtc-init.c` (the pack script's
   own recipe) -- clean.

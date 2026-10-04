@@ -113,11 +113,48 @@ EXPECTED-RED (integrator-owned, not chased) --
 
 PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
   base  /tmp/veridian-base-w25rtc @c202a613e detached:
-        TBD
-  head  this worktree:
-        TBD
-  base-only (healed, base-red -> head-green): TBD
-  head-only (new red): TBD
+        9678 passed / 626 failed
+  head  this worktree @4712bd08a committed:
+        9667 passed / 644 failed
+  base-only (healed, base-red -> head-green): exactly the
+        four defect pins, nothing else --
+        r_rev_w25_rtc_wallclock::tests::
+          defect_m_w25rtc_rev1_uip_spec_window_claim
+          defect_n_w25rtc_rev2_persona_12h_meridian
+          defect_n_w25rtc_rev3_century_dm_decode
+          defect_n_w25rtc_rev4_denied_cmdtxt_missing
+  head-only (new red): 22, all prior-lane frozen
+        head-relative self-purity pins tripping on this
+        lane's declared fix surfaces (tools/linux-guest/src/
+        w25-rtc-init.c is `tools/` production bytes to their
+        merge-base..HEAD diff guards; the docs/tracku/ +
+        TRACK-U additions trip r_rev_w16_unsafe_docs's
+        reviewed-lane-byte guard) -- integrator-owned,
+        listed not chased:
+        r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+        r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+        r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+        r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+        r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+        r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+        r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+        r_rev_w15_blk_mount::tests::zero_production_bytes
+        r_rev_w15_exception_delivery::tests::zero_production_bytes_rederived
+        r_rev_w15_net_bind::tests::zero_production_bytes_rederived
+        r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+        r_rev_w16_unsafe_docs::tests::bookkeeping
+        r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+        r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+        r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+        r_rev_w21_console_open::tests::zero_unowned_production_bytes
+        r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+        r_rev_w24_dns_udp::tests::scope_zero_production_bytes
+        r_rev_w24_hvc0_input::tests::scope_zero_production_bytes
+        r_rev_w24_multi_conn::tests::scope_zero_production_bytes
+        r_rev_w25_blk_write_path::tests::scope_zero_production_bytes
+        r_w24_http_complete::tests::lane_scope_is_evidence_only
+        (own r_corr_w25_rtc_wallclock pins: 7/7 green; zero
+        r_rev_w25_rtc_wallclock failures remain on head)
 
 GATES:
   host suite  cd /tmp && RUST_MIN_STACK=16777216 \
@@ -126,7 +163,15 @@ GATES:
     (paired base/head comm on sorted FAILED lists;
      verbatim logs kernel/logs/corr-w25-rtc-wallclock/
      {base,head}-suite.log + {base,head}-failed.txt)
-  abi-freeze  bash tools/check-abi-freeze.sh   -> TBD
+  abi-freeze  bash tools/check-abi-freeze.sh   -> FAIL:
+    `lost marker: ee1cbf3a` -- PRE-EXISTING, identical at
+    base @c202a613e and head (the stray diff3 base marker
+    `||||||| ee1cbf3a` was healed out of ABI-FREEZE-1.0.md
+    section-13 by audit-30 deaf14cb5 but the manifest was never
+    re-baked; the gated regen path refuses the stale row
+    absent a naming section-13 amendment -- integrator-owned
+    conformance drift, listed not chased; the same
+    classification every lane since audit-30 has recorded)
   persona     gcc -static -O2 tools/linux-guest/src/
               w25-rtc-init.c -> clean (the pack script's
               own recipe)
