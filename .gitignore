@@ -838,3 +838,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # tuple, plus the w25ud census).
 !kernel/logs/w25-udp-datagram/**/*.log
 !kernel/logs/w25-udp-datagram/**/*.txt
+# rev-w25-udp-datagram lane evidence dir (needle slices,
+# source audit, suite-failed diff -- the hostile review of
+# the w25-udp-datagram carrier).
+!kernel/logs/rev-w25-udp-datagram/**/*.log
+!kernel/logs/rev-w25-udp-datagram/**/*.txt
