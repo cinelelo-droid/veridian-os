@@ -109,13 +109,17 @@ GATES
 
 PAIRED ATTRIBUTION (sorted FAILED-name comm)
   base  detached worktree @35c5a61cc:
-    <patched by the gate-runs commit>
+    test result: FAILED. 9924 passed; 673 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 56.34s
   head  this worktree (lane tip):
-    <patched by the gate-runs commit>
-  head-only (new red), comm -13:
-    <patched by the gate-runs commit>
-  healed (base-red -> head-green), comm -23:
-    <patched by the gate-runs commit>
+    test result: FAILED. 9937 passed; 675 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 55.22s
+  head-only (new red), comm -13 -- exactly this lane's two:
+    r_rev_w25_mmap_fault::tests::defect_n_w25mm_rev1_aborted_leg_overclaim
+    r_rev_w25_mmap_fault::tests::defect_n_w25mm_rev2_unm_fail_dead_exclusion
+  healed (base-red -> head-green), comm -23: 0
+  sibling drift: ZERO -- the only head-only reds are this
+    lane's own defect pins, red-by-design until corr.
   full diff: kernel/logs/rev-w25-mmap-fault/suite-failed-diff.txt
 
 RESIDUALS (named, out of scope)
