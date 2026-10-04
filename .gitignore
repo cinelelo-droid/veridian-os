@@ -832,3 +832,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # canonical e2e proof -- the six fork/exec/wait stages verbatim).
 !kernel/logs/w25-fork-exec/**/*.log
 !kernel/logs/w25-fork-exec/**/*.txt
+# w25-udp-datagram lane evidence dir (the verbatim carrier log --
+# the first UDP datagram exchange: sendto -> checksum-folded
+# request -> staged W25UD-REPLY echo -> recvfrom with the peer
+# tuple, plus the w25ud census).
+!kernel/logs/w25-udp-datagram/**/*.log
+!kernel/logs/w25-udp-datagram/**/*.txt

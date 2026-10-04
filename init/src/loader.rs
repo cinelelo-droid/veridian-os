@@ -2706,9 +2706,16 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // DDENV, feature w22-virtio-console on): 120 PT_LOAD
         // pages (97 + 12 + 11), demand 137, band 3888..4025
         // inside the same fence headroom (4025..4096).
+        // Re-aim (w25-udp-datagram): the datagram-peer arm +
+        // reply builder + the w25ud census grew the first
+        // PT_LOAD one more page -- the loader's own denial
+        // line on this tree names it ("staging demand 137
+        // exceeds declared span 3888..4024; denied"). Demand
+        // 137, band 3888..4025 inside the same fence headroom
+        // (4025..4096).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 4025, // Re-aim (w25-fork-exec): union ELF re-measure 120 PT_LOAD (97+12+11) + 16 stack + DDENV = demand 137 (the lane's census machinery adds +1 page over the 136 aim); inside fence 4025..4096
+            limit: 4025, // Re-aim (union w25-fork-exec + w25-udp-datagram): both lanes re-measured the union ELF at demand 137, band 3888..4025 inside fence headroom 4025..4096 (fork-exec: 120 PT_LOAD (97+12+11)+16 stack+DDENV; udp-datagram: +1 page over the 136 aim)
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,

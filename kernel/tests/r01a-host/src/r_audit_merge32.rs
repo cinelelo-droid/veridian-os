@@ -612,15 +612,19 @@ mod tests {
         // 4022 -> 4024 with the w25-tcp-listen stage_span re-aim;
         // the assertion keeps its meaning (exactly one surviving
         // limit row), only the census literal is re-aimed.
+        // Re-aim (integrator): 4024 -> 4025 with the w25-fork-exec +
+        // w25-udp-datagram union re-aim (both lanes measured demand
+        // 137); stale-side needle re-aimed 4021 -> 4024 (the now-
+        // superseded band).
         assert_eq!(
-            loader.matches("limit: 4024").count(),
+            loader.matches("limit: 4025").count(),
             1,
-            "m-AM32-1: stage_span limit: 4024 census != 1 \
+            "m-AM32-1: stage_span limit: 4025 census != 1 \
              (the heal keeps exactly one surviving limit row)"
         );
         assert!(
-            !loader.contains("limit: 4021"),
-            "m-AM32-1: stale base-side limit: 4021 row present"
+            !loader.contains("limit: 4024"),
+            "m-AM32-1: stale base-side limit: 4024 row present"
         );
     }
 
