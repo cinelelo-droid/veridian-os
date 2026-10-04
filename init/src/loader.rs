@@ -2667,9 +2667,19 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // page-span + 16 stack + DDENV): 117 PT_LOAD pages
         // (94 + 12 + 11), demand 134, band 3888..4022 inside
         // the same fence headroom (4022..4096).
+        // Re-aim (w25-signal-delivery): the merged tip already
+        // re-measured at demand = 135 before this lane's edits -- the
+        // w22-virtio-console-featured union ELF (readelf
+        // per-segment page-span + 16 stack + DDENV) gives 118
+        // PT_LOAD pages (95 + 12 + 11) at both base d826473ef
+        // and this lane's head; the +1 drift past the 134
+        // band came from merges after the w25-guest-shell
+        // re-aim. This lane's census arms + `w25sig done`
+        // print add zero PT_LOAD pages. Band 3888..4023
+        // inside the same fence headroom (4023..4096).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 4022, // Re-aim (merge w25-guest-shell): fused-union ELF re-measure 117 PT_LOAD + 16 stack + DDENV = demand 134; inside fence 4022..4096
+            limit: 4023, // Re-aim (w25-signal-delivery): union ELF re-measure 118 PT_LOAD + 16 stack + DDENV = demand 135 (tip drifted +1 past the w25-guest-shell aim; this lane adds 0); inside fence 4023..4096
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,

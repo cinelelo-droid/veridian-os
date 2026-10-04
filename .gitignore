@@ -801,3 +801,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # base/head gate logs + sorted FAILED lists are evidence).
 !kernel/logs/corr-w25-vcpu-inject/**/*.log
 !kernel/logs/corr-w25-vcpu-inject/**/*.txt
+# w25-signal-delivery lane evidence dir (the carrier log is the
+# canonical e2e proof -- the six signal stages verbatim).
+!kernel/logs/w25-signal-delivery/**/*.log
+!kernel/logs/w25-signal-delivery/**/*.txt
