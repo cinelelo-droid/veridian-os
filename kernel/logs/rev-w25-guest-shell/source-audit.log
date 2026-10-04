@@ -1,0 +1,110 @@
+# rev-w25-guest-shell source audit -- hostile re-derivation
+# audited: vmm_smoke/src/linux_leg.rs + vmm_smoke/src/virtio/console.rs + tools/linux-guest/src/w25-shell-init.c + tools/linux-guest/pack-w25-guest-shell-initramfs.sh + init/src/loader.rs
+
+## feed consts (linux_leg.rs, all w22-virtio-console-gated)
+8610:const W25_SH_USER: &[u8] = b"root\n";
+8614:const W25_SH_PASS: &[u8] = b"veridian\n";
+8619:const W25_SH_SCRIPT: &[&[u8]] = &[
+8891:            W25_SH_USER
+8895:            W25_SH_PASS
+8900:            W25_SH_SCRIPT[0]
+
+## sink tail window + helpers (TX-observed only)
+8646:    tail: [u8; 128],
+8670:    fn tail_has(&self, needle: &[u8]) -> bool {
+8674:            && self.tail[..self.tail_len]
+8682:    fn tail_ends(&self, needle: &[u8]) -> bool {
+8684:        n > 0 && n <= self.tail_len && self.tail[self.tail_len - n..self.tail_len] == *needle
+8690:    fn emit(&mut self, bytes: &[u8]) {
+8692:            self.txb += 1;
+8697:            self.tail[self.tail_len] = b;
+
+## feed state + mark gate + the one push_rx door
+8869:    mark: u64,
+8882:    if con.transport().needs_reset() || sink.txb == feed.mark {
+8921:    match con.push_rx(offer) {
+8924:            feed.mark = sink.txb;
+8934:            feed.mark = sink.txb;
+9969:        match w22_con.push_rx(W22_RX_GREET) {
+9981:        match w22_con.push_rx(W24_HVC0_CMD) {
+
+## step callsites (serviced-exit / doorbell / park) + census sites
+8963:fn w22con_done(present: bool, dev: &console::VirtioConsole, sink: &W22ConSink, c: &W22ConLedger) {
+11910:                        w25_sh_step(&mut w25_sh_feed, w22_con, &w22_sink);
+14383:                                w25_sh_step(&mut w25_sh_feed, w22_con, &w22_sink);
+14459:                                w22con_done(w22_present, w22_con, &w22_sink, &w22_led);
+14461:                                w25sh_done(&w25_sh_feed);
+16001:                            w22con_done(w22_present, w22_con, &w22_sink, &w22_led);
+16003:                            w25sh_done(&w25_sh_feed);
+16579:        w22con_done(w22_present, w22_con, &w22_sink, &w22_led);
+16581:        w25sh_done(&w25_sh_feed);
+
+## doorbell dispatch -- step after EITHER queue service
+5:                                    w22_service_tx(
+17:                                    // doorbell: buffers posted.
+25:                                    w22_service_rx(
+35:                                // W25 (guest-shell): a doorbell may
+39:                                w25_sh_step(&mut w25_sh_feed, w22_con, &w22_sink);
+40:                                continue;
+
+## console.rs RX path (the real virtqueue crossing)
+170:    RxPendingFull {
+196:            RxPendingFull { .. } => "console input staging full",
+238:    rx_pending: [u8; RX_PENDING_CAP],
+258:            rx_pending: [0; RX_PENDING_CAP],
+281:    pub fn rx_pending_len(&self) -> usize {
+318:    /// returns `Err(RxPendingFull { staged, offered })` when the FIFO
+325:    pub fn push_rx(&mut self, bytes: &[u8]) -> Result<usize, ConsoleError> {
+328:        self.rx_pending[self.rx_len..self.rx_len + n].copy_from_slice(&bytes[..n]);
+331:            return Err(ConsoleError::RxPendingFull {
+365:    pub fn service_rx(
+401:            mem.copy_in(d.addr, &self.rx_pending[consumed..consumed + n])
+405:        self.rx_pending.copy_within(consumed..self.rx_len, 0);
+
+## console.rs RX path (the real virtqueue crossing)
+18://! this phase -- the `config_generation`/config-irq resize path exists
+19://! in the transport (`bump_config_generation`/`raise_config_irq`) and
+20://! stays unused until a resize source lands.
+169:    /// bytes were accepted, `offered - staged` were refused.
+206:    /// Head descriptor index (the used-ring `id`).
+228:    pub irq: Option<InjectDecision>,
+239:    rx_len: usize,
+259:            rx_len: 0,
+282:        self.rx_len
+312:            self.rx_len = 0;
+319:    /// could not take it all -- the refused tail is never silent.
+325:    pub fn push_rx(&mut self, bytes: &[u8]) -> Result<usize, ConsoleError> {
+326:        let free = RX_PENDING_CAP - self.rx_len;
+328:        self.rx_pending[self.rx_len..self.rx_len + n].copy_from_slice(&bytes[..n]);
+329:        self.rx_len += n;
+365:    pub fn service_rx(
+
+## persona lifecycle (w25-shell-init.c)
+101:        mknod("/dev/hvc0", S_IFCHR | 0600, makedev(229, 0));
+108:    for (tries = 0; tries < 600; tries++) {
+109:        hvc = open("/dev/hvc0", O_RDWR | O_NOCTTY | O_NONBLOCK);
+130:        for (tries = 0; tries < 600 && lines < 3; tries++) {
+142:            if (++quiet >= 20)
+147:                 "veridian-ldd guest: w25 shellinit drain n=%d lines=%d\n",
+155:                 "w25 shellinit drain n=%d lines=%d\n", got, lines);
+156:        if (write(hvc, line, strlen(line)) < 0)
+168:    execl("/sbin/init", "init", (char *)NULL);
+
+## pack member-swap (newc cpio)
+5:# initramfs.cpio -- every other member (busybox, dev nodes, probes,
+6:# passwd/shadow, issue, hostname) rides through byte-verbatim, so the
+9:# The inittab line `hvc0::respawn:/sbin/getty -L hvc0 0 vt100` is the
+51:hvc0::respawn:/sbin/getty -L hvc0 0 vt100
+69:if not data.startswith(b"070701"):
+70:    raise SystemExit("input initramfs is not newc (070701)")
+75:# Walk the members; remember each member's byte span so unchanged ones
+76:# re-emit verbatim.
+77:members = []
+80:    if data[off:off + 6] != b"070701":
+
+## loader stage_span (post-heal band 3888..4022)
+2561:        // union ELF's staging demand re-measured on the built ELF
+2622:        // loader's own denial line names it ("staging demand 133
+2664:        // own denial line on this tree names it ("staging demand
+2671:            base: 3888,
+2672:            limit: 4022, // Re-aim (merge w25-guest-shell): fused-union ELF re-measure 117 PT_LOAD + 16 stack + DDENV = demand 134; inside fence 4022..4096

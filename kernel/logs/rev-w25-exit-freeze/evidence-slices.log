@@ -1,0 +1,70 @@
+=== rev-w25-exit-freeze evidence slices (verbatim, 2026-10-04T15:01:42Z) ===
+
+--- w24 carrier tail (the frozen run): kernel/logs/w24-post-exec-io/carrier-release.host-smp1-m768.log (607133 lines total) ---
+607077: [guest] w21 d | serial_8250          /dev/ttyS       4 64-95 serial
+607078: [HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+607079: [HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+607126: [HYP] VM-entry returned status=0x0
+607127: [vmm_smoke] w8 msr w0x6e0=0x4ee972bf204
+607128: [HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+607129: [HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+607130: [HYP] VM-entry vmresume phys=0x2bf7e000
+607131: [HYP] VM-exit reason=0x1e qual=0x3f80000 rip=0x401667 -> stop
+607132: [HYP] VM-entry returned status=0x0
+607133: [HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+
+--- w24 IPC_TIMEOUT_FIRED census: count=42 ---
+12746:[vmm_smoke] w8 msr w0xc0000080[SCHED] IPC_TIMEOUT_FIRED idx=8
+12873:[SCHED] IPC_TIMEOUT_FIRED idx=8
+13128:[SCHED] IPC_TIMEOUT_FIRED idx=8
+   ...
+24096:[SCHED] IPC_TIMEOUT_FIRED idx=8
+24309:[SCHED] IPC_TIMEOUT_FIRED idx=8
+24610:[SCHED] IPC_TIMEOUT_FIRED idx=8
+
+--- prefix carrier watchdog death: count=42, 1202637 lines, 218429 VM-exit lines ---
+12751:[SCHED] IPC_TIMEOUT_FIRED idx=8
+12873:[SCHED] IPC_TIMEOUT_FIRED idx=8
+   ...
+24318:[SCHED] IPC_TIMEOUT_FIRED idx=8
+24619:[SCHED] IPC_TIMEOUT_FIRED idx=8
+12608:[vmm_smoke] w25 enter 0
+13979:[vmm_smoke] w25 enter 256
+1200831:[vmm_smoke] w25 enter 218112
+1202113:[vmm_smoke] w25 enter 218368
+310036:[guest] w21 d | serial_8250          /dev/ttyS       4 64-95 serial
+607879:[guest] w21 d | serial_8250          /dev/ttyS       4 64-95 serial
+886882:[guest] w21 d | serial_8250          /dev/ttyS       4 64-95 serial
+1170285:[guest] w21 d | serial_8250          /dev/ttyS       4 64-95 serial
+[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+--- postfix carrier: 1202562 lines, 218423 VM-exit lines ---
+12606:[vmm_smoke] w15 watchdog armed
+12635:[vmm_smoke] w25 alive exits=[vmm_smoke] w9 timer rip=3
+LAPSED count: 53
+12628:[SCHED] IPC_TIMEOUT_LAPSED idx=8 deadline=1 now=6317001 door=SYS_RECV ep=237 domain=0x2bf6b000
+12655:[SCHED] IPC_TIMEOUT_LAPSED idx=8 deadline=1 now=6324001 door=SYS_RECV ep=237 domain=0x2bf6b000
+12671:[vmm_smoke] w4 exit [SCHED] IPC_TIMEOUT_LAPSED idx=8 deadline=1 now=6331001 door=SYS_RECV ep=237 domain=0x2bf6b000
+   ...
+23995:[SCHED] IPC_TIMEOUT_LAPSED idx=8 deadline=1 now=8865001 door=SYS_RECV ep=237 domain=0x2bf6b000
+24234:[SCHED] IPC_TIMEOUT_LAPSED idx=8 deadline=1 now=8926001 door=SYS_RECV ep=237 domain=0x2bf6b000
+24495:[SCHED] IPC_TIMEOUT_LAPSED idx=8 deadline=1 now=8984001 door=SYS_RECV ep=237 domain=0x2bf6b000
+stall count: 0; enter count: 854; spin count: 0
+1200727:[vmm_smoke] w25 enter 218112
+1202009:[vmm_smoke] w25 enter 218368
+310057:[guest] w21 d | serial_8250          /dev/ttyS       4 64-95 serial
+340050:[guest] w21 conprobe done
+607728:[guest] w21 d | serial_8250          /dev/ttyS       4 64-95 serial
+637083:[guest] w21 conprobe done
+886830:[guest] w21 d | serial_8250          /dev/ttyS       4 64-95 serial
+916183:[guest] w21 conprobe done
+1170200:[guest] w21 d | serial_8250          /dev/ttyS       4 64-95 serial
+1199560:[guest] w21 conprobe done
+   1202554+     1	[vmm_smoke] w18 live nr=169 ip=0x4837a0 di=0xfffffffffee1dead si=0x28121969 dx=0x1234567 ax=0xffffffffffffffda hits=386
+   1202554+     2	[vmm_smoke] w18 live nr=1 ip=0x484107 di=0x2 si=0x7ffe8109ffc8 dx=0x7 ax=0xffffffffffffffda hits=2
+   1202554+     3	[SYSCALL] SYS_CNODE_REVOKE: target slot is empty
+   1202554+     4	[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+   1202554+     5	[SYSCALL] SYS_PROCESS_EXIT: cspace destroy: cspace still owns a TCB object (A3 ordering)
+   1202554+     6	[#GP DEBUG] RIP=0x43c86c CS=0x23 err=0x0 RSP=0x7ffffffefea8
+   1202554+     7	[USERFAULT] ring-3 fault, no fault_handler -- parking thread 7 as Faulted (vector=13 rip=0x43c86c)
+   1202554+     8	[EXCEPTION] NMI at RIP=0xffffffff8008b875

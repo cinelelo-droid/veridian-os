@@ -12097,9 +12097,12 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w24_virtio_rng", /* Re-aim (rev-w24-virtio-rng): review pin mod admitted sorted */
         "r_rev_w25_acpi_poweroff", /* Re-aim (rev-w25-acpi-poweroff): review pin mod admitted sorted */
         "r_rev_w25_blk_write_path", /* Re-aim (rev-w25-blk-write-path): review pin mod admitted sorted */
+        "r_rev_w25_exit_freeze", /* Re-aim (rev-w25-exit-freeze): review pin mod admitted sorted */
+        "r_rev_w25_guest_shell", /* Re-aim (rev-w25-guest-shell): review pin mod admitted sorted */
         "r_rev_w25_process_lifecycle", /* Re-aim (rev-w25-process-lifecycle): review pin mod admitted sorted */
         "r_rev_w25_rtc_wallclock", /* Re-aim (rev-w25-rtc-wallclock): review pin mod admitted sorted */
         "r_rev_w25_tcp_bulk", /* Re-aim (rev-w25-tcp-bulk): review pin mod admitted sorted */
+        "r_rev_w25_vcpu_inject", /* Re-aim (rev-w25-vcpu-inject): review pin mod admitted sorted */
 
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -12334,6 +12337,7 @@ pub fn successor_admits(label: &str) -> bool {
 
         "r_w25_rtc_wallclock", /* Re-aim (w25-rtc-wallclock): this lane's pin mod admitted sorted */
         "r_w25_tcp_bulk", /* Re-aim (w25-tcp-bulk): this lane's pin mod admitted sorted */
+        "r_w25_vcpu_inject", /* Re-aim (w25-vcpu-inject): this lane's pin mod admitted sorted */
 
         "r_w2_choreo_pool_headroom", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         /* Re-aim (w2-choreo-pool-headroom): lane pin mod admitted sorted */
@@ -13253,13 +13257,17 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
         "| w25-blk-write-path-rev |", /* Re-aim (rev-w25-blk-write-path): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-exit-freeze |", /* Re-aim (w25-exit-freeze): this lane's ledger row admitted sorted */
+        "| w25-exit-freeze-rev |", /* Re-aim (rev-w25-exit-freeze): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-guest-shell |", /* Re-aim (w25-guest-shell): this lane's ledger row admitted sorted */
+        "| w25-guest-shell-rev |", /* Re-aim (rev-w25-guest-shell): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-process-lifecycle |", /* Re-aim (w25-process-lifecycle): this lane's ledger row admitted sorted */
         "| w25-process-lifecycle-rev |", /* Re-aim (rev-w25-process-lifecycle): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-rtc-wallclock |", /* Re-aim (w25-rtc-wallclock): this lane's ledger row admitted sorted */
         "| w25-rtc-wallclock-rev |", /* Re-aim (rev-w25-rtc-wallclock): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-tcp-bulk |", /* Re-aim (w25-tcp-bulk): this lane's ledger row admitted sorted */
         "| w25-tcp-bulk-rev |", /* Re-aim (rev-w25-tcp-bulk): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-vcpu-inject |", /* Re-aim (w25-vcpu-inject): this lane's ledger row admitted sorted */
+        "| w25-vcpu-inject-rev |", /* Re-aim (rev-w25-vcpu-inject): review ledger row admitted sorted (pair-adjacent to the impl row) */
 
         "| w3-sharedframe-2mib |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         /* Re-aim (w3-sharedframe-2mib): lane ledger row admitted sorted */
@@ -21756,6 +21764,99 @@ pub mod r_w25_guest_shell;
 // successor_admits hatch. /* Re-aim (rev-w25-tcp-bulk):
 // this lane's END decl */
 pub mod r_rev_w25_tcp_bulk;
+
+// LANE rev-w25-guest-shell -- the hostile independent review
+// of w25-guest-shell (merged at d564b89cd onto
+// wave1/integration, impl merge-base 8c6b04b55, lane tip
+// 1d201921b; integrator heals fbc4a44f1 + 848337d65 carry the
+// review base to 848337d65). Verdict SOUND: 0 critical / 0
+// major / 0 minor / 3 notes -- every claim re-derives
+// verbatim from the committed carrier (the session transcript
+// is on the wire in order, the RX bytes crossed the real
+// virtqueue per the rxc/rxb/used/rxpend census arithmetic,
+// the feed keys only observed TX via the tail window + mark
+// gate, the controlling-tty discriminator absences hold, the
+// 60-byte drain is honest, txb=367 and lines=14 recount
+// exactly, and the S5 door-write + teardown census are
+// byte-verbatim). The three findings are narration/record
+// class: the TRACK-U row's feed-transcript cite (stg=1 seq=0;
+// seq=4 prints at stg=4), the doc's doorbell trigger narrowed
+// to service_tx (the arm steps after EITHER queue dispatch),
+// and the doc naming the `w25 s5 door wr` record a `commit`.
+// Three defect_* pins assert the FIXED states and stay
+// expected-red until a corr lane.
+// Doc docs/reviews/REVIEW-W25-GUEST-SHELL.md; evidence
+// kernel/logs/rev-w25-guest-shell/; sidecar
+// kernel/logs/solo-integration/rev-w25-guest-shell.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-guest-shell):
+// this lane's END decl */
+pub mod r_rev_w25_guest_shell;
+
+// LANE w25-vcpu-inject -- the AP-HLT wake frontier, proven at byte
+// level, PARTIAL verdict: the first vCPU-scoped delivery cannot be
+// honest under the frozen ABI -- SYS_VM_INJECT_INTERRUPT (row 56)
+// carries `vm_cptr + vector` only (no vCPU selector on the wire,
+// RDX/R10/R8 literal-0) and its kernel impl is
+// broadcast-by-definition; SYS_VCPU_KICK (row 76) is scoped but
+// vectorless. The lane builds the route half (reverse xipi bridge
+// `xipi_to_ap` draining the BSP's Remote mailbox onto the AP's
+// `ipi` pending set; leg teardown probe `w25inj_probe` issuing
+// the guest-never-made fixed-vector send through the real ICR
+// decode; raw-latch reads `ipi_latched`/`nmi_latched`) and the
+// census reads `pend=1` beside `bound=AP-HLT-frontier` with
+// `delivered=0 bsp_staged=0` -- the latch proven, the door
+// absent, the F-SMP-1-style contract sketched. ZERO
+// kernel/src/shared/libveridian/init bytes. Doc
+// docs/tracku/W25_VCPU_INJECT.md; sidecar
+// kernel/logs/solo-integration/w25-vcpu-inject.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w25-vcpu-inject):
+// this lane's END decl */
+pub mod r_w25_vcpu_inject;
+
+// rev-w25-exit-freeze: the hostile independent review of
+// w25-exit-freeze (merged 273848669 onto wave1/integration).
+// Verdict REVISE -- 0c/1M/1m/4n: the carriers, instruments,
+// and fix wiring all re-derive verbatim, but the named
+// timer-death mechanism contradicts the merged code (the
+// contended try_lock bail re-arms via set_oneshot(10)) and the
+// postfix carrier's watchdog silence past :24495 is dual-read.
+// Six defect_* pins assert the FIXED surfaces and stay
+// expected-red until a corr lane.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-exit-freeze):
+// this lane's END decl */
+pub mod r_rev_w25_exit_freeze;
+
+// LANE rev-w25-vcpu-inject -- the hostile independent review of
+// feat/w25-vcpu-inject (merged at 79976ee71 onto wave1/integration,
+// merge parents ddb7d96d3/9f074b5d5, impl merge-base 848337d65).
+// VERDICT: REVISE -- 0c/0M/1m/1n. The bound re-derives byte-exact:
+// the probe's 0x42 send rode the real ICR decode (xAPIC Remote) onto
+// the BSP's outbound mailbox and `to_ap=1` proves it is the only
+// entry the AP's `ipi` set ever received, so `pend=1` names that
+// vector verbatim; non-delivery is proven by absence (no consume
+// call exists for the AP's pending set at all); the door surface
+// enumerates to row 56 broadcast-only + rows 52/53/71/72/76
+// vCPU-cptr doors none vector-bearing; no silent BSP landing (the
+// BSP's only `ipi` latches are the guest's own w24 AP->BSP sends).
+// m: the counters' "BY CONSTRUCTION" justification is false -- the
+// leg called row 56 21 times on this carrier (`w23` census
+// refl=5 due=11 wake=4 ipi=1), each >=32 commit broadcast-staging
+// on every populated non-dying vCPU incl. the AP; the bound
+// survives but the never-called/no-broadcast claim does not.
+// n: row 76 is not "the only vCPU-addressed door" -- four other
+// vCPU-cptr doors exist (it is the only vCPU-addressed *event*
+// door, vectorless). Two defect_* pins assert the FIXED states and
+// stay expected-red until a corr lane. Doc
+// docs/reviews/REVIEW-W25-VCPU-INJECT.md; evidence
+// kernel/logs/rev-w25-vcpu-inject/; sidecar
+// kernel/logs/solo-integration/rev-w25-vcpu-inject.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-vcpu-inject):
+// this lane's END decl */
+pub mod r_rev_w25_vcpu_inject;
 
 // ext-vcpu-init: source-extracted target transaction and composed products.
 pub mod r_ext_vcpu_init;

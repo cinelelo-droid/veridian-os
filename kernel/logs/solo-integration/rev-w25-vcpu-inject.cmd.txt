@@ -1,0 +1,158 @@
+TIMESTAMP: 2026-10-04 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-rev-w25-vcpu-inject
+           (lane branched off the impl merge tip 79976ee71 on
+           origin/wave1/integration; review of the committed
+           carrier kernel/logs/w25-vcpu-inject/
+           carrier-release.host-smp1-m768.log, sha256
+           de69b4bc97549784399b355bbbbd28ea4f9d1e26b746c35d74e282fad10df641,
+           29790 lines)
+BASE:      wave1/integration @ 79976ee71 (detached base worktree)
+BRANCH:    rev/w25-vcpu-inject (lane rev-w25-vcpu-inject)
+PR:        base wave1/integration
+VERDICT:   REVISE -- 0 critical / 0 major / 1 minor / 1 note.
+           The bound re-derives byte-exact: row 56
+           SYS_VM_INJECT_INTERRUPT is the only vector-staging
+           door (broadcast-by-definition at space.rs:11314-
+           11445; `inject_interrupt_vcpu` sole callsite
+           :11442); `reflection_targeted` (<32 +
+           reported_exception) is the only scoped carve-out
+           and fired on-carrier (5x src=refl @0x0e); the
+           teardown probe rode the real ICR decode (xAPIC
+           icrh=0x1000000, dest=1 -> Remote -> the w24
+           remote_ipi outbound mailbox) and
+           `w25inj xipi-to-ap dm=0 vec=0x0x42 n=236` +
+           `to_ap=1` prove the staged entry verbatim;
+           non-delivery proven by absence (no consume call
+           exists on the AP pending set; the AP parked at
+           `bound=AP-HLT-frontier` :29744 before the probe
+           :29745); no silent BSP landing (the BSP's only
+           `ipi` latches are the 3 guest AP->BSP 0xfb w24
+           sends, all pre-probe). Two narration-layer
+           findings, bound untouched: F-W25VI-REV-1 (m) the
+           counters' zero-BY-CONSTRUCTION justification is
+           false -- the leg committed through row 56 21
+           times on this very carrier (w23 census
+           refl=5 due=11 wake=4 ipi=1; src=ipi vec=0x0xfb
+           broadcast-staged the AP's own call-function
+           vector onto it); F-W25VI-REV-2 (n) the row-76
+           sole-door enumeration skips the four other
+           vcpu_cptr doors (KICK is the only vCPU-addressed
+           event door, vectorless). defect_* x2 assert
+           FIXED states, expected-red until
+           corr-w25-vcpu-inject.
+
+HOSTILE METHOD (what the review re-derived, not trusted):
+  * carrier verbatim: sha256 + line count re-measured; all
+    quoted literals extracted from the committed bytes.
+  * staged entry: `to_ap=1` means exactly one drain ever;
+    the drain's own print carries `dm=0 vec=0x0x42`
+    verbatim; sole producer of Remote-resolved entries is
+    `latch_remote_ipi` inside `xipi_to_ap` -- the `pend=1`
+    front is provably the probe's 0x42.
+  * non-delivery by absence, not assertion: every method
+    on the AP model's `self.lapic` enumerated -- the only
+    consume-shape calls are `take_remote_ipi` (outbound
+    FIFO head) and raw `ipi_latched`/`nmi_latched` peeks;
+    `take_ipi`/`take_ipi_kind`/`pending_ipi`/`pending_nmi`
+    are never invoked on it, and the AP is parked at
+    VCPU_RUN_EXIT_HALT -> `bound=AP-HLT-frontier` before
+    the probe runs.
+  * commit-door surface enumerated, not trusted: all 130
+    `pub const SYS_*` abi rows recounted; the vCPU-cptr
+    door set is {52 RUN, 53 PAUSE, 71 REGS, 72 SREGS, 76
+    KICK}; row 56 alone stages a vector; row 88 IRQ_CONTROL
+    is physical-IRQ lifecycle, not a guest-vector door.
+  * reflection carveout: `vector < 32 &&
+    reported_exception == vector` keyed on the vCPU's own
+    exception record, exercised on-carrier 5x at 0x0e.
+  * BSP landing check: the probe's ICR decode resolves
+    Remote (dest=1 != BSP id 0) -> outbound mailbox only;
+    `bsp_staged` is a declared-0 field with no assignment
+    site (grep-verified); the three `w24 xipi vec=0x0xfb`
+    BSP latches are the guest's own AP->BSP sends, all
+    before the probe.
+  * fabrication hunt: every census literal checked against
+    wire bytes; every counter traced to a real arm and a
+    real print site; `ap_delivered`/`bsp_staged` have no
+    writers by construction (honest values, but the
+    "never calls row 56" justification for them is the
+    finding).
+
+REVIEW INVOCATION (verbatim):
+
+  pin suite (base + head, paired):
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=<worktree> \
+      cargo test --manifest-path \
+        <worktree>/kernel/tests/r01a-host/Cargo.toml --lib
+
+  abi-freeze:
+    bash tools/check-abi-freeze.sh
+
+EVIDENCE (what this lane carries)
+  * docs/reviews/REVIEW-W25-VCPU-INJECT.md -- the review.
+  * kernel/tests/r01a-host/src/r_rev_w25_vcpu_inject.rs --
+    13 tests: 11 green re-derivation pins + 2 defect_*
+    pins asserting FIXED states (expected-red until
+    corr).
+  * kernel/logs/rev-w25-vcpu-inject/ -- evidence-slices.log
+    (verbatim needle extractions), source-audit.log
+    (mechanism anchors), suite-failed-diff.txt (paired
+    FAILED-name comm diff).
+  * kernel/logs/solo-integration/rev-w25-vcpu-inject.cmd.txt
+    -- this sidecar.
+  * TRACK-U-NATIVE-USERLAND.md -- the
+    `| w25-vcpu-inject-rev |` END row.
+  * kernel/tests/r01a-host/src/lib.rs -- sorted MODS insert
+    + pair-adjacent ROWS insert + END decl append.
+  * .gitignore -- +2 negations
+    `!kernel/logs/rev-w25-vcpu-inject/**/*.{log,txt}`.
+  * ZERO kernel/src/shared/init/vmm_smoke/tools/libveridian
+    bytes authored; ZERO impl-pin/doc/sidecar edits.
+
+GATES
+  * host pin suite: paired base-vs-head below.
+  * bash tools/check-abi-freeze.sh -- FAIL, pre-existing
+    base-state red: the single stale `ee1cbf3a` marker row
+    (identical on the merge tip; integrator-owned, the
+    same class every recent lane sidecar names).
+    Classified, not chased; zero lane files are
+    ABI-watched.
+  * rustfmt --edition 2021 --config skip_children=true
+    --check on the pin file -- clean; lib.rs keeps its
+    hand-wrapped style (no rustfmt on mod-declaring files).
+  * US-ASCII on all authored bytes.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm)
+  base  detached worktree @79976ee71:
+    test result: FAILED. 9751 passed; 648 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 42.85s
+  head  this worktree (lane tip):
+    test result: FAILED. 9762 passed; 650 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 38.00s
+  head-only (new red): exactly the two defect_* pins --
+    defect_m_w25vi_rev1_never_calls_row56_false,
+    defect_n_w25vi_rev2_kick_only_door_overbroad --
+    expected-red by design until corr-w25-vcpu-inject.
+    All 11 green re-derivation pins pass (+11:
+    9762 = 9751 + 11).
+  healed (base-red -> head-green): none.
+  full diff: kernel/logs/rev-w25-vcpu-inject/
+    suite-failed-diff.txt
+
+RESIDUALS (named, out of scope)
+  * The bound's own named residuals stand: the verdict is
+    PARTIAL -- the target-shaped commit exists only as a
+    staged mailbox entry; no enabled-AP consume path is
+    proven; icr_enabled=false on this carrier so the
+    pending-set gates are unexercised.
+  * `n=236` on the drain print is an entries-count, not a
+    delivery count; `ap-attempts=236` in the ext-smp census
+    is the same ledger.
+  * The probe's ICR write rides the x2APIC-shaped door
+    (`icrh=0x1000000`) while the BSP model is xAPIC -- the
+    destination-id field lands identically on this decode;
+    semantics identical for dest=1 on either model.
+  * kicks=0: the leg's kick door is BSP-only by design;
+    the AP never gets a VCPU_KICK, consistent with the
+    bound.
