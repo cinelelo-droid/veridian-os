@@ -2617,17 +2617,27 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // (base 18c2f7f27 measured 111; the two lanes' growths
         // overlap), so demand = 113 + 16 stack + DDENV = 130 --
         // the pre-lane band 3888..4018 covers it (fence 4018..4096).
+        // Re-aim (w25-rtc-wallclock): the merged tip already
+        // re-measured at 133 before this lane's edits -- the
+        // loader's own denial line names it ("staging demand 133
+        // exceeds declared span 3888..4018; denied"). Union ELF
+        // re-measured on this tree (readelf per-segment page-span +
+        // 16 stack + DDENV): 116 PT_LOAD pages at both the merge
+        // tip and this lane's head -- the lane's census counters +
+        // decoded door prints add zero PT_LOAD pages; the +3 drift
+        // past the 130 band came from merges after the last
+        // re-aim. Band 3888..4021 inside the same fence headroom
+        // (4021..4096).
         // Re-aim (w25-process-lifecycle): the lifecycle census
-        // arms + `w25p done` print grew the union ELF three PT_LOAD
-        // pages -- re-measured on the built runner ELF
-        // (elf_load_pages formula, readelf per-segment page-span):
-        // 116 PT_LOAD pages (93 + 12 + 11), demand = 116 + 16
-        // stack + DDENV = 133, the loader's own denial line on the
-        // first carrier attempt. Band 3888..4021 inside the same
-        // fence headroom (4021..4096).
+        // arms + `w25p done` print are part of that +3 drift --
+        // this lane's solo tree re-measured the union ELF at the
+        // same 116 PT_LOAD pages (93 + 12 + 11), demand = 116 +
+        // 16 stack + DDENV = 133, the loader's own denial line
+        // on the first carrier attempt (baseline-denial log
+        // committed). Same band 3888..4021, same fence.
         stage_span: SlotSpan {
             base: 3888,
-            limit: 4021, // Re-aim (w25-process-lifecycle): union ELF re-measure 116 PT_LOAD + 16 stack + DDENV = demand 133; inside fence 4021..4096
+            limit: 4021, // Re-aim (w25-rtc-wallclock): union ELF re-measure 116 PT_LOAD + 16 stack + DDENV = demand 133; inside fence 4021..4096
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,

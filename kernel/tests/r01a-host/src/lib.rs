@@ -12092,6 +12092,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w24_third_reset_bound", /* Re-aim (rev-w24-third-reset-bound): review pin mod admitted sorted */
         "r_rev_w24_init_progress", /* Re-aim (rev-w24-init-progress): review pin mod admitted sorted */
         "r_rev_w24_virtio_rng", /* Re-aim (rev-w24-virtio-rng): review pin mod admitted sorted */
+        "r_rev_w25_acpi_poweroff", /* Re-aim (rev-w25-acpi-poweroff): review pin mod admitted sorted */
         "r_rev_w25_blk_write_path", /* Re-aim (rev-w25-blk-write-path): review pin mod admitted sorted */
 
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
@@ -12322,6 +12323,8 @@ pub fn successor_admits(label: &str) -> bool {
 
         "r_w25_blk_write_path", /* Re-aim (w25-blk-write-path): this lane's pin mod admitted sorted */
         "r_w25_process_lifecycle", /* Re-aim (w25-process-lifecycle): this lane's pin mod admitted sorted */
+
+        "r_w25_rtc_wallclock", /* Re-aim (w25-rtc-wallclock): this lane's pin mod admitted sorted */
 
         "r_w2_choreo_pool_headroom", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         /* Re-aim (w2-choreo-pool-headroom): lane pin mod admitted sorted */
@@ -13234,9 +13237,11 @@ pub fn successor_admits(label: &str) -> bool {
         "| w24-virtio-rng |", /* Re-aim (w24-virtio-rng): this lane's ledger row admitted sorted */
         "| w24-virtio-rng-rev |", /* Re-aim (rev-w24-virtio-rng): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-acpi-poweroff |", /* Re-aim (w25-acpi-poweroff): this lane's ledger row admitted sorted */
+        "| w25-acpi-poweroff-rev |", /* Re-aim (rev-w25-acpi-poweroff): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
         "| w25-blk-write-path-rev |", /* Re-aim (rev-w25-blk-write-path): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-process-lifecycle |", /* Re-aim (w25-process-lifecycle): this lane's ledger row admitted sorted */
+        "| w25-rtc-wallclock |", /* Re-aim (w25-rtc-wallclock): this lane's ledger row admitted sorted */
 
         "| w3-sharedframe-2mib |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         /* Re-aim (w3-sharedframe-2mib): lane ledger row admitted sorted */
@@ -13529,7 +13534,7 @@ pub fn expected_count(path: &str) -> usize {
         // gained the deliver_bootcheck_choreo sweep call (+5).
         // Re-aim (wave-a-c6): the closing sweep — every init/src cell at
         // final truth (Wave A terminal shape, measured at the c6 base).
-        "init/src/loader.rs" => 5_077 /* Re-aim (merge w25-acpi-poweroff onto w25-blk-write-path union): live recount at fused tip -- union provenance block + band re-set to 4018 (union ELF 113 PT_LOAD, demand 130) */ /* heal (audit-merge-29): 5_046 -> 5_052 -- live recount at audited tip; the arm lagged +6 pre-window: w24-hvc0-input's impl staging growth landed at 21bae1ee8 without a cell re-aim (m-AM24-2 class drift reopened, integrator-owned) */ /* heal (audit-merge-28): 5_032 -> 5_046 -- live recount at audited tip; the arm lagged +14 in-window: w24-third-reset-bound's stage_span re-aim union added +3 at merge 208610375 and w24-init-progress's union re-aim added +11 at merge 1459e025a, neither re-deriving the cell (m-AM24-2 class drift reopened, integrator-owned) */ /* heal (audit-merge-27): 5_009 -> 5_032 -- live recount at audited tip; the arm lagged +15 at window base (5_024 live) and the w21-cf9-reset stage_span re-aim added +8 in-window at c1b5b8560 (m-AM24-2 stale loader arm, integrator-owned) */ /* Re-aim (merge-w22-2ndboot+virtconsole union): 4_998 +5 (2ndboot) +6 (virtconsole) = 5_009 live recount at merged tip */ /* Re-aim (w22-virtio-console): 4_998 -> 5_004 -- stage_span 4003 -> 4007 + w22 re-aim provenance block (union ELF demand 119, the denial line's live measure); live recount at lane tip */ /* Re-aim (w22-second-boot-bound): +5 loader -- window-base comment block + DOMAIN_PAYLOAD_WINDOW_BASE bound; live recount 5_003 */ /* Re-aim (w21-arp-resolve union): live recount 4_998 at fused tip -- 4_993 theirs + w21 stage_span block */ /* Re-aim (w21-arp-resolve): 4_984 -> 4_998 -- stage_span 4002 -> 4003 + w21 re-aim provenance block (union ELF demand 115); live recount at lane tip */ /* Re-aim (audit-merge-22): 4_984 -> 4_993 -- live recount at audited tip; two window lanes unioned stage_span re-aim provenance without a cell re-aim (w20-shell-interact +5 at 94ccdf77c, w20-pdptr-shadow +4 at 53fe01341) */ /* Re-aim (audit-merge-21): 4_949 -> 4_984 -- live recount at audited tip; four window lanes unioned loader doc/provenance growth without a cell re-aim (corr-w19-reset-trampoline +6 at abca8763c, w19-reset-stack-underrun +13 at 47bdffd4e, w19-second-boot +10 at f6dcccba1, w19-rng-bind +6 at 8c47187e5) */ /* Re-aim (fuse-w15-blk-mount): +17 loader -- w15-exception-delivery stage_span provenance unioned in without a cell re-aim; live recount 4_949 at fused tip */ /* Re-aim (merge-w14-console-echo-x2): +12 loader -- init-runs stage_span provenance union (live recount 4_932) */ /* Re-aim (merge-w15-halt-wake fuse): +5 loader -- w15-halt-wake stage_span provenance block unioned over the x2 chain (limit 3989 theirs, union demand 90 <= band 101) */ /* Re-aim (w14-console-echo, 2): +6 loader -- stage_span 3977 -> 3978 (agent.ld-linked union ELF re-measured demand 90 = 81 PT_LOAD + 8 stack + DDENV; the earlier 89/3977 read a stale pre-fuse target/vmm_smoke.elf) */ /* Re-aim (w14-console-echo): +7 loader -- stage_span provenance block fused over the blk-e2e union (demand re-measured 89, band holds 3888..3977) */ /* Re-aim (merge-corr-w14-virtio-blk-e2e): +6 loader -- stage_span 3976 -> 3977 (fused-union ELF re-measured demand 89 = 80 PT_LOAD + 8 stack + DDENV) + merge re-aim provenance */ /* Re-aim (merge-corr-w14-virtio-blk-e2e union): live recount at fused tip -- both re-aim provenance blocks kept (msix +6, blk-e2e +5 over 4_893) */ /* Re-aim (w14-virtio-msix): +6 loader -- stage_span 3975 -> 3976 + demand-88 provenance at lane tip */ /* Re-aim (corr-w14-virtio-blk-e2e): +5 loader -- stage_span limit 3975 -> 3976 (union ELF re-measured demand 88 = 79 PT_LOAD + 8 stack + DDENV) + re-aim provenance comment */ /* Re-aim (w14-userfault-thread7): +19 loader -- domain_stack_pages helper + vmm 8-page arm + stage_span 3975 live recount at lane tip */ /* Re-aim (merge-corr-w13-virtio-rng union): F-AM12-1 dup arm healed -- merged provenance, live recount 4_874 */ /* Re-aim (w13-virtio-rng): +5 loader -- rng staged-slot provenance comment at fused tip */ /* Re-aim (merge-w13-guest-oom union 2): live recount at fused tip -- 4_874 */ /* Re-aim (rev-w13-uart16550-rx fuse): live recount at fused tip — uart16550+self-ipi union 4,860 (theirs' 4_751 cell ran 100 behind live 4,851; re-derived) */ /* Re-aim (merge-w13-guest-oom union): 4_760 -> 4_861 */ /* Re-aim (w13-guest-oom): +9 loader live recount at lane tip */ /* Re-aim (w13-guest-oom): +10 loader -- grant band 208/24 -> 512/72, stage_span 3964 -> 3967 */ /* Re-aim (sweep-w13): +6 loader — w10-guest-tick DRIVER_DOMAINS pic spec entries at fused tip */ /* Re-aim (merge-sweep-w12): +8 loader — w12 virtio-net staged-slot provenance at fused tip */, /* Re-aim (merge-corr-w11-virtio-blk): +3 loader — vblk staged-slot provenance */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 — hpet/ioapic/insn staged-slot provenance comment */ /* Re-aim (w9-native-halt-console): 4,725 -> 4,731 (+6 — stage_span 3952->3954 + provenance comments for the w9 census growth) */ /* Re-aim (corr-w4-bzimage-consumer): 4,721 -> 4,725 (+4 — F-W4BZ-REV-2 setup_sects 0->4 normalization in stage_domain_payload) */ /* Re-aim (w4-bzimage-consumer): +461 — payload-window staging machinery + spec fields + stage_span re-aim (+458 at first aim, +3 final trim) */ /* Re-aim (corr-w2-choreo-pool-headroom): scoped verbs + gate fns */ /* Re-aim (pm-register): +9 — grant_untyped bootstrap untyped re-derived to R|W|G + provenance comment */ // Re-aim (least-privilege): +19 — ten ALL-mint narrowings + Re-aim provenance comments // Re-aim (door-8-r1): +14 — sync mints ALL→RW + n-DOOR-8-2 comment // Re-aim (slot-498): +11 — doorbell 498→499 + FATAL arms + provenance comment // Re-aim (merge pm-domain): spawn machinery moved to pm_loader.rs
+        "init/src/loader.rs" => 5_088 /* Re-aim (w25-rtc-wallclock): 5_077 -> 5_088 -- live recount at lane tip (+11: the stage_span re-aim provenance block for the 4018 -> 4021 band) */ /* Re-aim (merge w25-acpi-poweroff onto w25-blk-write-path union): live recount at fused tip -- union provenance block + band re-set to 4018 (union ELF 113 PT_LOAD, demand 130) */ /* heal (audit-merge-29): 5_046 -> 5_052 -- live recount at audited tip; the arm lagged +6 pre-window: w24-hvc0-input's impl staging growth landed at 21bae1ee8 without a cell re-aim (m-AM24-2 class drift reopened, integrator-owned) */ /* heal (audit-merge-28): 5_032 -> 5_046 -- live recount at audited tip; the arm lagged +14 in-window: w24-third-reset-bound's stage_span re-aim union added +3 at merge 208610375 and w24-init-progress's union re-aim added +11 at merge 1459e025a, neither re-deriving the cell (m-AM24-2 class drift reopened, integrator-owned) */ /* heal (audit-merge-27): 5_009 -> 5_032 -- live recount at audited tip; the arm lagged +15 at window base (5_024 live) and the w21-cf9-reset stage_span re-aim added +8 in-window at c1b5b8560 (m-AM24-2 stale loader arm, integrator-owned) */ /* Re-aim (merge-w22-2ndboot+virtconsole union): 4_998 +5 (2ndboot) +6 (virtconsole) = 5_009 live recount at merged tip */ /* Re-aim (w22-virtio-console): 4_998 -> 5_004 -- stage_span 4003 -> 4007 + w22 re-aim provenance block (union ELF demand 119, the denial line's live measure); live recount at lane tip */ /* Re-aim (w22-second-boot-bound): +5 loader -- window-base comment block + DOMAIN_PAYLOAD_WINDOW_BASE bound; live recount 5_003 */ /* Re-aim (w21-arp-resolve union): live recount 4_998 at fused tip -- 4_993 theirs + w21 stage_span block */ /* Re-aim (w21-arp-resolve): 4_984 -> 4_998 -- stage_span 4002 -> 4003 + w21 re-aim provenance block (union ELF demand 115); live recount at lane tip */ /* Re-aim (audit-merge-22): 4_984 -> 4_993 -- live recount at audited tip; two window lanes unioned stage_span re-aim provenance without a cell re-aim (w20-shell-interact +5 at 94ccdf77c, w20-pdptr-shadow +4 at 53fe01341) */ /* Re-aim (audit-merge-21): 4_949 -> 4_984 -- live recount at audited tip; four window lanes unioned loader doc/provenance growth without a cell re-aim (corr-w19-reset-trampoline +6 at abca8763c, w19-reset-stack-underrun +13 at 47bdffd4e, w19-second-boot +10 at f6dcccba1, w19-rng-bind +6 at 8c47187e5) */ /* Re-aim (fuse-w15-blk-mount): +17 loader -- w15-exception-delivery stage_span provenance unioned in without a cell re-aim; live recount 4_949 at fused tip */ /* Re-aim (merge-w14-console-echo-x2): +12 loader -- init-runs stage_span provenance union (live recount 4_932) */ /* Re-aim (merge-w15-halt-wake fuse): +5 loader -- w15-halt-wake stage_span provenance block unioned over the x2 chain (limit 3989 theirs, union demand 90 <= band 101) */ /* Re-aim (w14-console-echo, 2): +6 loader -- stage_span 3977 -> 3978 (agent.ld-linked union ELF re-measured demand 90 = 81 PT_LOAD + 8 stack + DDENV; the earlier 89/3977 read a stale pre-fuse target/vmm_smoke.elf) */ /* Re-aim (w14-console-echo): +7 loader -- stage_span provenance block fused over the blk-e2e union (demand re-measured 89, band holds 3888..3977) */ /* Re-aim (merge-corr-w14-virtio-blk-e2e): +6 loader -- stage_span 3976 -> 3977 (fused-union ELF re-measured demand 89 = 80 PT_LOAD + 8 stack + DDENV) + merge re-aim provenance */ /* Re-aim (merge-corr-w14-virtio-blk-e2e union): live recount at fused tip -- both re-aim provenance blocks kept (msix +6, blk-e2e +5 over 4_893) */ /* Re-aim (w14-virtio-msix): +6 loader -- stage_span 3975 -> 3976 + demand-88 provenance at lane tip */ /* Re-aim (corr-w14-virtio-blk-e2e): +5 loader -- stage_span limit 3975 -> 3976 (union ELF re-measured demand 88 = 79 PT_LOAD + 8 stack + DDENV) + re-aim provenance comment */ /* Re-aim (w14-userfault-thread7): +19 loader -- domain_stack_pages helper + vmm 8-page arm + stage_span 3975 live recount at lane tip */ /* Re-aim (merge-corr-w13-virtio-rng union): F-AM12-1 dup arm healed -- merged provenance, live recount 4_874 */ /* Re-aim (w13-virtio-rng): +5 loader -- rng staged-slot provenance comment at fused tip */ /* Re-aim (merge-w13-guest-oom union 2): live recount at fused tip -- 4_874 */ /* Re-aim (rev-w13-uart16550-rx fuse): live recount at fused tip — uart16550+self-ipi union 4,860 (theirs' 4_751 cell ran 100 behind live 4,851; re-derived) */ /* Re-aim (merge-w13-guest-oom union): 4_760 -> 4_861 */ /* Re-aim (w13-guest-oom): +9 loader live recount at lane tip */ /* Re-aim (w13-guest-oom): +10 loader -- grant band 208/24 -> 512/72, stage_span 3964 -> 3967 */ /* Re-aim (sweep-w13): +6 loader — w10-guest-tick DRIVER_DOMAINS pic spec entries at fused tip */ /* Re-aim (merge-sweep-w12): +8 loader — w12 virtio-net staged-slot provenance at fused tip */, /* Re-aim (merge-corr-w11-virtio-blk): +3 loader — vblk staged-slot provenance */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 — hpet/ioapic/insn staged-slot provenance comment */ /* Re-aim (w9-native-halt-console): 4,725 -> 4,731 (+6 — stage_span 3952->3954 + provenance comments for the w9 census growth) */ /* Re-aim (corr-w4-bzimage-consumer): 4,721 -> 4,725 (+4 — F-W4BZ-REV-2 setup_sects 0->4 normalization in stage_domain_payload) */ /* Re-aim (w4-bzimage-consumer): +461 — payload-window staging machinery + spec fields + stage_span re-aim (+458 at first aim, +3 final trim) */ /* Re-aim (corr-w2-choreo-pool-headroom): scoped verbs + gate fns */ /* Re-aim (pm-register): +9 — grant_untyped bootstrap untyped re-derived to R|W|G + provenance comment */ // Re-aim (least-privilege): +19 — ten ALL-mint narrowings + Re-aim provenance comments // Re-aim (door-8-r1): +14 — sync mints ALL→RW + n-DOOR-8-2 comment // Re-aim (slot-498): +11 — doorbell 498→499 + FATAL arms + provenance comment // Re-aim (merge pm-domain): spawn machinery moved to pm_loader.rs
         "init/src/loader/claim_span.rs" => 191,
         "init/src/pm_delegation.rs" => 784, /* Re-aim (sweep-w16-census): live recount 783 -> 784 at merged tip */ // Re-aim (w4-bzimage-consumer): +2 — spec payload/untyped_grants fields // Re-aim (r3-nits): +2 — R-PFD-R3-2 global first-crossing doc line // Re-aim (pm-failure-domain-r3): +40 — R-PFD-R2-1 presence-proven permanent verdict (SYS_TCB_FAULT_GET_SNAPSHOT oracle replaces the two-pass/one-yield confirm) + R-PFD-R2-2 all refusal prints under budget // Re-aim (pm-failure-domain-r2): +132 — R-PFD-R1-1 refusal classification (PM_PROBE_TCB_SLOT arm + two-pass permanent class) + bounded class-carrying prints // Re-aim (pm-failure-domain-r1): +39 — R-PFD-1 retry-per-yield delete + PM_DELETED handled latch + doc block nits // Re-aim (pm-failure-domain): +143 — PM_TID record + watch_pm/notify_pm_exit watch machinery // Re-aim (pm-domain): delegation-pack builder // Re-aim (pm-domain-r1-corr): +18 — loud pack-build failure + WRITE|GRANT sentinel mint + doc fixes
         "pm/src/spawn_pool.rs" => 400, /* Re-aim (w13-guest-oom): +3 — 1065..1112 pool-extension census comments */ // Re-aim (corr-probe-death-siblings): -1 — retired-probe doc rewrite on the reserved slot // Re-aim (pm-domain): init->pm move; Re-aim (door-3-l1): +BUDGET pull-safe const proof // Re-aim (door-3-l2): +25 — shared budget_*_words enumerators // Re-aim (pm-internals-r1-corr): -2 — F-PMINT-9 dead door constants out, F-PMINT-5/6 doc+guard in
@@ -21482,6 +21487,58 @@ pub mod r_w25_acpi_poweroff;
 // successor_admits hatch. /* Re-aim (corr-w24-boot-gen3):
 // this lane's END decl */
 pub mod r_corr_w24_boot_gen3;
+
+// Lane rev-w25-acpi-poweroff: the hostile independent review
+// of w25-acpi-poweroff (impl merged at fe7cd1483, impl
+// merge-base deaf14cb5). Verdict SOUND -- 0c/0M/0m/4n: every
+// substantive claim re-derives byte-exact on the committed
+// carriers -- the pre-door baseline is the literal POWER_OFF
+// -> kernel_halt alias (System halted -> bounded halt park,
+// zero PM-reg IO), the \_S5_ package is byte-exact in-guest,
+// acpi_hw_extended_sleep drives WAK_STS-clear 0x80 then the
+// (5<<2)|SLP_EN door byte 0x34, s5_exits=8917 is a clean park
+// (halt_entries=0, reboot syscall never returned), and the
+// space=0 bisect is honest (RAM door -> do_exit -> kill-init
+// panic; direct ioperm door fires the arm). Four n-findings:
+// WAK_STS-at-bit0 comments (spec constant is 0x80/bit7); the
+// .gitignore comment names the legacy PM1a door 0xB004 the
+// same commit did not ship (extended door 0xB008); the doc's
+// "same persona" baseline gloss (earlier revision, no dumps);
+// the two diag carriers lack committed .cmd.txt headers. Review
+// docs/reviews/REVIEW-W25-ACPI-POWEROFF.md; evidence
+// kernel/logs/rev-w25-acpi-poweroff/; sidecar
+// kernel/logs/solo-integration/rev-w25-acpi-poweroff.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-acpi-poweroff):
+// this lane's END decl */
+pub mod r_rev_w25_acpi_poweroff;
+
+// Lane w25-rtc-wallclock: the first guest wall-clock read
+// proved end to end -- the MC146818 CMOS index/data door
+// (0x70/0x71) the kernel's rtc_cmos probe already hits at
+// boot, decodes + censused for the first time. Measure-first
+// answer: the door exists AND the w12-era model already
+// implements the honest subset (UIP per spec timing, BCD
+// fields, century at 0x32, RegC clear, RegD VRT, fixed seed
+// 2026-01-01 00:00:00 -- never host-seeded); the lane adds
+// the door census + a bounded decoded transcript
+// (w25rtc io 0x70 wr sel= / 0x71 rd reg=, W25RTC_LOG_BUDGET
+// =96) and a static /init persona (w25-rtc-init.c) that
+// ioperm's the door pair, polls UIP, reads the calendar and
+// prints w25rtc wall/wall2/date parsed per reg-B DM plus the
+// uptime/jiffies cross-check (rtc_adv). Evidence:
+// kernel/logs/w25-rtc-wallclock/carrier-release
+// .host-smp1-m768.log (census idx=47 drd=45 uip=5 bcd=35
+// sts=5) + baseline-pre-census (raw exits, no decode) +
+// baseline-staging-denied (the pre-reaim band drift: union
+// ELF demand 133 over the declared 130 -- re-aimed to
+// 3888..4021; the lane adds zero PT_LOAD pages). Doc
+// docs/tracku/W25_RTC_WALLCLOCK.md; sidecar
+// kernel/logs/solo-integration/w25-rtc-wallclock.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w25-rtc-wallclock):
+// this lane's END decl */
+pub mod r_w25_rtc_wallclock;
 
 // LANE w25-process-lifecycle -- the userland process lifecycle
 // proved e2e for the first time as a dedicated persona path:
