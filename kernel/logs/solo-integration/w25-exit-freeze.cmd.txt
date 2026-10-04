@@ -34,13 +34,18 @@ Audited end to end:
   guest-side spin, not an unscheduled strand.
 
 PROVEN in-domain defect -- the watchdog's own death:
-  `IPC_TIMEOUT_FIRED idx=8` fires 43 times :22752-:24619 on the
+  `IPC_TIMEOUT_FIRED idx=8` fires 42 times :12751-:24619 on the
   instrumented carrier and at ~:24610 on w24's, then never
   again while exits ran another 30+ minutes. `timer_tick`'s
-  `CORE_QUEUES[cpu].try_lock()` bail skips BOTH `local_ticks`
-  advance and `schedule_next_timer` (the LAPIC oneshot re-arm):
-  one contended tick kills the sched clock and the deadline
-  machinery together. The watchdog's nap is a SYS_RECV +
+  `CORE_QUEUES[cpu].try_lock()` bail skips the `local_ticks`
+  advance and the deadline-driven `schedule_next_timer`, but
+  the merged bail branch re-arms via `TimerImpl::set_oneshot(10)`
+  (scheduler.rs:2315-2336, "otherwise the scheduler on this core
+  will permanently halt!"): the tick chain survives a single
+  contended tick, so a frozen sched clock needs a SUSTAINED
+  contention streak (every 10us retry still contending, e.g.
+  CORE_QUEUES held long-term by a wedged in-flight syscall).
+  The watchdog's nap is a SYS_RECV +
   R15-deadline arm -- a permanently non-lapsing deadline is a
   permanent BlockedOnReceive, and its own stall verdict dies
   with it (sched_now_us reads the same dead clock).
@@ -71,7 +76,8 @@ CARRIERS
 
 PREFIX (instrumented, pre-fix code path for the sentinel):
   kernel/logs/w25-exit-freeze/carrier-release.prefix.host-smp1-m768.log
-  1,202,637 lines, ~200,030 counted exits, clean completion
+  1,202,637 lines, 218,429 `VM-exit reason` lines (last `w25
+  enter` marker reads 218,368), clean completion
   (iter1_terminal_marker=observed; sha256 in the lane .cmd.txt).
   Freeze nondeterministic -- this run passed the w24 freeze
   region ~4x over; watchdog death still reproduced verbatim
@@ -86,6 +92,16 @@ POSTFIX (fused-watchdog fix):
   :607728 (w24 froze at :607133); teardown :1202558; ZERO `w25 stall`
   markers; IPC_TIMEOUT_LAPSED cadence replaces the pre-fix FIRE+silence
   death signature.
+  Honest scope (corr-w25-exit-freeze, REVIEW F-2): all
+  watchdog-side trace ends :24495 (last LAPSED, sched now=8.984s);
+  the single `w25 alive` (:12635) is byte-interleaved and never
+  lands the exits count, so zero-stall past :24495 is dual-read
+  (healthy silent bound vs absent sentinel) and survival past
+  the early window is unproven. The fix removes the
+  deadline-lapse class only: yield_now (:2588) and
+  arm_ipc_timeout (:2806) still take the blocking
+  CORE_QUEUES[cpu].lock(), so a queue-held wedge strands the
+  sentinel identically.
 
 ============================================================================
 GATES

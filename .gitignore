@@ -793,3 +793,8 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/rev-w25-vcpu-inject/**/*.log
 !kernel/logs/rev-w25-vcpu-inject/**/*.txt
 !kernel/logs/ext-vcpu-init/**/*.log
+# corr-w25-exit-freeze lane evidence dir (the paired
+# base-vs-head suite logs + sorted FAILED lists proving the
+# six defect pins flip green by real fixes).
+!kernel/logs/corr-w25-exit-freeze/**/*.log
+!kernel/logs/corr-w25-exit-freeze/**/*.txt
