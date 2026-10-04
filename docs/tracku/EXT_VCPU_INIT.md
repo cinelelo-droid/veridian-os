@@ -1,7 +1,7 @@
 # ext-vcpu-init -- target delivery contract
 
 Assigned base: 9c098e0c1981b9cde0919d279a9e9fc1861169a7. Final paired base:
-5ed91b5c89da8a58aecd119270cba794cdd2511d. Branch: feat/ext-vcpu-init.
+2738486699016ec590d0c31454aecc8d3c99c077. Branch: feat/ext-vcpu-init.
 
 The approved row 94 SYS_VM_VCPU_INIT is additive to row 93. Its register map,
 authority, refusal codes, BSP policy, WaitSipi fence and SIPI-release phase are
@@ -39,13 +39,13 @@ runner-recorded raw hash and the mechanical transliteration receipt are in
 hashes.txt; the cited ext-smp lines are unchanged.
 An earlier integration also advanced the AP carrier telemetry and entry
 budget. Its union preserves the warm-INIT path and the new AP telemetry.
-The final paired full suite at source HEAD 559c50f929e4d29c615e37538c6831d595f3e8c9
-was repeated: base 9724 passed / 644 failed / 19 ignored; head 9714 passed /
+The final paired full suite at source HEAD 02b2cabba4c1944764a9d24806b4a06bfd4fd064
+was repeated: base 9731 passed / 644 failed / 19 ignored; head 9721 passed /
 661 failed / 19 ignored. Sorted comparison gives 18 added, one healed, and
 643 shared failures. The healed set is unchanged. Four old review scopes
 moved from added to shared after incoming loader provenance changes; the
 remaining added names are unchanged, including the RTC correction's scope.
-Current receipts have the post-shell- prefix;
+Current receipts have the post-exit- prefix;
 the preceding suite receipts remain unchanged.
 
 All eight incoming TCP bulk pins pass on both sides. Five older process/RTC
@@ -56,7 +56,7 @@ on both sides: integration re-aimed the census to the live 5127 loader lines.
 The defect assertion is unchanged. The preceding TCP pair's shared change
 was +5 -1 = +4; both defect-am31 fixed-state pins now also pass on base/head.
 The audit adds two shared reds: merge_unions_verified expects 797 TRACK-U
-rows versus 800 on base and 801 on head; sanctioned_supersessions_honest
+rows versus 801 on base and 802 on head; sanctioned_supersessions_honest
 still expects limit: 4021 versus the incoming 4022. Its other eight tests
 pass on both sides, including loader recount, sorted MODS and bookkeeping.
 These old snapshot literals remain unchanged. The prior audit pair added
@@ -113,8 +113,8 @@ removed this record from the freeze document while the committed manifest
 retains it. abi-freeze-base.log and abi-freeze.log reproduce the same
 failure. A gate PASS on this composition requires an integration repair;
 the guard and immutable record have not been bypassed. The latest paired
-freeze receipts are post-shell-freeze-base.log and
-post-shell-freeze-head.log; both reproduce the lost marker and stale
+freeze receipts are post-exit-freeze-base.log and
+post-exit-freeze-head.log; both reproduce the lost marker and stale
 manifest failure. Publication remains blocked by CONTRIBUTING's freeze gate.
 
 The preceding integration carries W25 TCP bulk's packet producer, net persona,
@@ -152,7 +152,7 @@ INIT/VMCS engines are byte-identical to 947365caa. The products and gates
 were re-derived; no new carrier was run for this audit-only composition.
 Runtime evidence retains the exact previous bounds recorded above.
 
-The latest integration adds W25 guest shell and the TCP bulk review. All
+The preceding integration adds W25 guest shell and the TCP bulk review. All
 seven shell pins pass on both sides. TCP review is 9 pass/4 fail on both
 sides: the three fixed-state note pins stay expected-red; its unchanged
 f33dcba50..HEAD zero-production predicate also rejects the incoming shell
@@ -169,5 +169,37 @@ previous smp.solicit_warm call. New VMM feed code is w22-virtio-console
 gated. The carrier passes only ext-smp-ipi, with no default feature;
 post-shell-source.log re-derives that cfg (w22-virtio-console is absent).
 Both ext-smp-ipi and ext-smp-ipi,w22-virtio-console VMM checks pass. No new
-carrier was run for this composition; incoming shell runtime is validated
-by its committed pins, and prior warm-INIT runtime bounds remain unchanged.
+carrier was run for that composition; its seven pins reparse committed
+shell evidence, and prior warm-INIT runtime bounds remain unchanged.
+
+The latest integration adds W25 exit-freeze instrumentation and replaces
+the deadline-paced watchdog with a fused-clock yield nap plus courtesy
+receive. This source is active in the ext-smp-ipi carrier. Incoming source,
+seven pins, report, sidecar and raw CRLF logs are preserved; the VMM delta
+to integration remains exactly smp.solicit_warm. Kernel/shared/libveridian,
+runner, INIT/VMCS engines and prior assertions are unchanged from c8717b9c1.
+All seven new pins pass on both sides, and all three failure sets are
+byte-identical to post-shell: 18 added/1 healed/643 shared. Full products
+and plain/feature/console checks re-pass. post-exit-source.log records
+equality and hashes. The scoped merge whitespace check passes; a full
+merge-base scan reports protected prior CRLF carrier logs, diagnostic
+blanks and a focused EOF blank. Those receipts have not been rewritten.
+
+The active watchdog composition was rerun in post-exit-carrier.log:
+
+```text
+[VM] SYS_VM_VCPU_INIT target=1 phase=0 req=1 init=1 sipi=0 busy=0 bsp=0 refused=0 ok=1 head=1 code=0 tail=0 age=1 exc=0 pfq=0 hlt=0 wait=1
+[vmm_smoke] ext-smp warm INIT committed: WaitSipi=1 bsp-attempts=2898 ap-exits=12
+[VM] SYS_VM_VCPU_INIT target=1 phase=1 req=2 init=1 sipi=1 busy=0 bsp=0 refused=0 ok=1 head=0 code=0 tail=0 age=0 exc=0 pfq=0 hlt=0 wait=0
+[vmm_smoke] ext-smp AP entry: cs-base=0x99000 rip=0
+```
+
+Post-release AP exits 13..32 and 128 are observed. The outer 420-second
+build/run wrapper returned 124 at 2026-10-04T14:49:28Z; continuous serial
+again exceeded the configured 300-second read-timeout-branch deadline.
+Runner sidecar, final census, terminal marker and AP exit 256 are absent.
+The last vmlaunch line is an observation endpoint, not a proved arm wedge.
+post-exit-carrier.cmd.txt pins existing guest inputs and staged artifacts;
+latest shell persona was not rebuilt. Target reset/restart was reached;
+no post-reboot virtio-stall signature requiring a W20 control was observed.
+No new completed-carrier, AP userspace or AMD runtime claim.

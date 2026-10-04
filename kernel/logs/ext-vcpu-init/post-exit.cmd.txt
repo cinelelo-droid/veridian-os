@@ -1,0 +1,53 @@
+TIMESTAMP: 2026-10-04T14:49:28Z
+RUNNER: Devin session 7347d290d54c4158b289f499d785f9e0
+BASE: 2738486699016ec590d0c31454aecc8d3c99c077
+SOURCE_HEAD: 02b2cabba4c1944764a9d24806b4a06bfd4fd064
+PREVIOUS_HEAD: c8717b9c1c2c852b1d03401854541df00ce8b96c
+BRANCH: feat/ext-vcpu-init
+HOST_CWD: /tmp
+HOST_COMMAND: RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<worktree>
+cargo test --manifest-path <worktree>/kernel/tests/r01a-host/Cargo.toml --lib
+FOCUSED: same invocation with r_ext_vcpu_init, r_ext_smp_ipi,
+r_ext_vmcs_state and -- --nocapture; sequential per-worktree extractors.
+BASE_WORKTREE: /home/ubuntu/repos/veridian-os-vcpu-init-shell-base
+Reused clean detached baseline worktree, advanced to the recorded BASE.
+HEAD_WORKTREE: /home/ubuntu/repos/veridian-os
+BASE_RESULT: FAILED. 9731 passed; 644 failed; 19 ignored
+HEAD_RESULT: FAILED. 9721 passed; 661 failed; 19 ignored
+PAIR: LC_ALL=C sort -u and comm; 18 added; 1 healed; 643 shared.
+All three sets byte-identical to post-shell; full per-name classification
+retained with audit TRACK-U census refreshed to base 801/head 802.
+INCOMING: W25 exit-freeze 7/0 on both sides; all source/pins/report/logs/
+sidecar retained verbatim, including raw CRLF evidence.
+SOURCE_EQ: kernel/shared/libveridian, runner, INIT/VMCS engines, prior
+assertions unchanged from c8717b9c1; VMM delta exactly smp.solicit_warm
+relative to integration. Hashes/equality in post-exit-source.log.
+FORMAT: bash kernel/logs/ext-vcpu-init/check-format.sh; PASS.
+KERNEL: cargo check -p veridian-kernel --target x86_64-unknown-none; PASS.
+FEATURES: same check --features acpi,hypervisor-vmx,hypervisor-svm; PASS.
+VMM: cargo check -p vmm_smoke --target x86_64-unknown-none
+--features ext-smp-ipi and --features ext-smp-ipi,w22-virtio-console; PASS.
+CLIPPY: cargo clippy -p veridian-kernel --target x86_64-unknown-none;
+FAIL on both sides, shared/src/sched_gate.rs:21 redundant_comparisons.
+FREEZE: bash tools/check-abi-freeze.sh; FAIL on both sides;
+lost immutable marker ee1cbf3a. No guard or frozen record repair performed.
+FOCUSED_RESULT: INIT 7/0; SMP 10/1; VMCS 4/1; unchanged bookkeeping reds.
+All INIT/VMCS graph products match the preceding extraction.
+CARRIER_SOURCE: watchdog no longer deadline paced; unconditional fused
+clock + yield nap + courtesy receive, with rate-limited spin/enter/census
+instrumentation. A fresh carrier is required for this active source change.
+CARRIER: rerun, outer status 124 at 2026-10-04T14:49:28Z. Warm phase0
+head=1/age=1/wait=1, BSP attempts=2898/AP exits=12; phase1 wait=0; AP
+re-entry at cs-base=0x99000/rip=0; exits 13..32 and 128 after release.
+No terminal marker, final census or exit 256. post-exit-carrier.cmd.txt
+records guest/staged artifact hashes, exact command and observation bound.
+No completed-carrier/AP userspace/AMD claim. Latest shell persona not rebuilt.
+WHITESPACE: git diff --check c8717b9c1 HEAD excluding incoming raw
+kernel/logs/w25-exit-freeze PASS; whole merge-base whitespace scan fails
+on protected prior CRLF carriers/CLI blanks/focused EOF blank. No prior
+receipt rewritten. New receipts normalized only.
+NEVER_TOUCHED: prior assertions/receipts, SYS_VM_RESET contract,
+historical ledger rows and row 1-93 prose. Incoming evidence verbatim.
+NORMALIZATION: raw hashes retained; UTF-8 -> ASCII//TRANSLIT plus CRLF,
+trailing blank/EOF blank removal for current gate receipts.
+PUBLICATION: pending; freeze PASS required before push.
