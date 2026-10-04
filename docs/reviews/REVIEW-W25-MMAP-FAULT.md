@@ -221,3 +221,33 @@ unmap is silent.
   union re-aim -- sanctioned.
 - defect_* pins from sibling rev lanes stay red pending their corr
   lanes -- sanctioned.
+
+## Corrective addendum (corr-w25-mmap-fault)
+
+Both findings are addressed on `corr/w25-mmap-fault`
+(branched off `b102a3349`, the `wave1/integration` tip that
+is this review's own merge). Finding text above is
+unchanged; the rows name where each correction landed.
+F-W25MM-REV-1 is a claim-text correction on the two carrying
+surfaces (the lane doc's census paragraph + the TRACK-U impl
+row); F-W25MM-REV-2 is a machinery correction on the persona
+(`tools/linux-guest/src/w25-mmap-init.c` gains the `unm fail`
+abort mark + park -- family parity). No corrective carrier
+re-run is owed: the new emit rides a failure path the
+committed run never took (munmap succeeded, `w25mm unm rc=0`
+stands), so the emitted wire bytes on every exercised path
+are byte-identical and the committed carrier stays the
+runtime evidence under the frozen pins. Zero
+`kernel/src`/`shared`/`init`/`libveridian` bytes and zero
+`vmm_smoke` bytes (the census machinery was already correct).
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25MM-REV-1 | CLOSED | Both carrying surfaces now name the emit/dedup semantics instead of the overclaim. `docs/tracku/W25_MMAP_FAULT.md`'s census paragraph reads "a `<stage> fail` mark can never count as its stage -- the exclusion dedups the fail mark while the aborted stage's own `rc`/`ptr` emit still counts its emit"; the TRACK-U `| w25-mmap-fault |` impl row reads "each exclusion dedups the fail mark while the aborted stage's own rc emit still counts". The mechanism itself was always correct (each rc mark emits unconditionally before the fail check; the exclusion only dedups the separate fail mark; the real abort guards are the park-kill + `all`'s derived verdicts) -- only the wording overclaimed. Re-derived in `corr_rev1_dedup_semantics_named` (emit-before-fail-check order re-verified per stage, both surfaces re-read for the dedup wording, the overclaim literal verified gone). |
+| F-W25MM-REV-2 | CLOSED | The persona (`tools/linux-guest/src/w25-mmap-init.c`) now emits `w25mm unm fail` and parks on `rc_unm != 0` -- family parity with ins/map/ptn/rw2, the only rc-carrying stage that lacked a fail mark. The census's `unm fail` exclusion (both counting sites in `vmm_smoke/src/linux_leg.rs`) is live -- it now names a mark the persona can emit -- and a failed munmap's wire record is never silent (previously `unm rc=0` verbatim indistinguishable from success under the `rc_unm < 0 ? 0` clamp; only `all`'s derived field showed 0). Re-derived in `corr_rev2_unm_fail_abort_mark` (emit order rc-emit < fail < `all`, the `rc_unm != 0` guard + park re-read, both exclusion sites re-anchored, the frozen carrier re-read -- `w25mm unm rc=0` stands, `w25mm unm fail` count 0 on the clean run). |
+
+Defect pins: `defect_n_w25mm_rev1_aborted_leg_overclaim` and
+`defect_n_w25mm_rev2_unm_fail_dead_exclusion` assert the
+corrected states; both flip green on this branch with zero
+edits to this file's findings and zero edits to
+`kernel/tests/r01a-host/src/r_rev_w25_mmap_fault.rs`.

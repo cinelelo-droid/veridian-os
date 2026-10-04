@@ -89,8 +89,10 @@ Eight `w25mm_*` counters declared beside `w25fx_cow`, counted
 in the THR-fed uart line arm AND the tail-flush mirror
 (`uart.line(uart.pending())`). Each rc-carrying stage
 (ins/map/ptn/rw2/unm) excludes its `<stage> fail` abort mark
-in both counting sites, so an aborted leg can never count as
-its stage; `dmd`/`dlv`/`adr` count their marks outright
+in both counting sites, so a `<stage> fail` mark can never
+count as its stage -- the exclusion dedups the fail mark
+while the aborted stage's own `rc`/`ptr` emit still counts
+its emit; `dmd`/`dlv`/`adr` count their marks outright
 (dlv/adr count both probes). Teardown prints
 `w25mm done: ins= map= dmd= ptn= dlv= adr= rw2= unm=` after
 the `w25fx done` block.
