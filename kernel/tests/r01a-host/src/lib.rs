@@ -12334,6 +12334,7 @@ pub fn successor_admits(label: &str) -> bool {
 
         "r_w25_rtc_wallclock", /* Re-aim (w25-rtc-wallclock): this lane's pin mod admitted sorted */
         "r_w25_tcp_bulk", /* Re-aim (w25-tcp-bulk): this lane's pin mod admitted sorted */
+        "r_w25_tcp_listen", /* Re-aim (w25-tcp-listen): this lane's pin mod admitted sorted */
         "r_w25_vcpu_inject", /* Re-aim (w25-vcpu-inject): this lane's pin mod admitted sorted */
 
         "r_w2_choreo_pool_headroom", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -13261,6 +13262,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-rtc-wallclock-rev |", /* Re-aim (rev-w25-rtc-wallclock): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-tcp-bulk |", /* Re-aim (w25-tcp-bulk): this lane's ledger row admitted sorted */
         "| w25-tcp-bulk-rev |", /* Re-aim (rev-w25-tcp-bulk): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-tcp-listen |", /* Re-aim (w25-tcp-listen): this lane's ledger row admitted sorted */
         "| w25-vcpu-inject |", /* Re-aim (w25-vcpu-inject): this lane's ledger row admitted sorted */
 
         "| w3-sharedframe-2mib |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
@@ -21808,3 +21810,32 @@ pub mod r_rev_w25_guest_shell;
 // successor_admits hatch. /* Re-aim (w25-vcpu-inject):
 // this lane's END decl */
 pub mod r_w25_vcpu_inject;
+
+// LANE w25-tcp-listen -- the first INBOUND TCP session e2e:
+// the guest as server. vmm_smoke-only machinery (declared test
+// domain): the persona binds :8025 and announces the listener
+// with a UDP knock on the wire's rendezvous port :9425
+// (payload `W25TL` + the bound port BE16 -- answer-on-demand
+// doctrine, the peer's SYN staged on the observed knock,
+// never by time); the wire's SYNTHESIZED remote client
+// (source port 8425, the gateway host's own tuple) dials the
+// session: SYN -> the guest's real syn-recv answers SYN|ACK
+// -> completing ACK (the guest's child socket lands on the
+// accept queue; accept() returns it) -> request -> response ->
+// the guest's FIN -> the peer's FIN|ACK -> the final ACK ->
+// closed, the response verdict `rok` byte-exact at close.
+// /proc/net/tcp mid-session (0A LISTEN + 01 ESTABLISHED
+// rows) and Tcp PassiveOpens are the guest stack's own
+// ledger of the half-open -> established -> child path.
+// Census is a second line `w25tl done:` (lcn/knk/syn/sya/est/
+// rqs/drx/rby/aks/pak/fin/fna/cls/rok/lux/lrs/lck/ldp) so the
+// served-session census stays byte-identical. init/src
+// carries the stage_span re-aim the re-measured union ELF
+// named (119 PT_LOAD + 16 stack + DDENV = demand 136, band
+// 3888..4024). ZERO kernel/src bytes. Doc
+// docs/tracku/W25_TCP_LISTEN.md; sidecar
+// kernel/logs/solo-integration/w25-tcp-listen.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w25-tcp-listen):
+// this lane's END decl */
+pub mod r_w25_tcp_listen;

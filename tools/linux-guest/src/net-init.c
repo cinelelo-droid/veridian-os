@@ -62,7 +62,19 @@
  *      fold both sides print), reads /proc/net/snmp and
  *      /proc/net/netstat for the guest's own
  *      RetransSegs/TCPOFOQueue counters, then close()s.
- *      Then park: init must not exit.
+ *  10. w25 (tcp-listen): the first INBOUND session -- the
+ *      guest as SERVER: socket()+bind()+listen() on :8025,
+ *      then a UDP knock to the wire's rendezvous port
+ *      10.0.2.2:9425 announces the listener; the wire's
+ *      SYNTHESIZED peer dials a real TCP session in on
+ *      observation (answer-on-demand, never time-staged).
+ *      The guest stack's own syn-recv + accept-queue path
+ *      runs the 3-way handshake (SYN in, SYN|ACK out, ACK
+ *      in), accept() returns the child fd, the request
+ *      bytes arrive, the response leaves, close().
+ *      /proc/net/tcp and Tcp PassiveOpens are the guest
+ *      stack's own ledger of the half-open -> established
+ *      -> child-socket path. Then park: init must not exit.
  *
  * Static binary (-static) -- no loader in initramfs.
  */
@@ -1865,6 +1877,245 @@ int main(void)
             }
         }
         mark("veridian-ldd guest: w25b done\n");
+    }
+
+    /* w25tl (tcp-listen): the first INBOUND session -- the
+     * guest as SERVER. socket()+bind()+listen() on :8025,
+     * then a UDP knock to the wire's rendezvous port
+     * (10.0.2.2:9425, payload "W25TL" + the bound port BE16)
+     * announces the listener; the wire's SYNTHESIZED peer
+     * dials the session on observation, so the causal order
+     * is the guest's own -- bind+listen strictly before the
+     * SYN arrives. The guest stack's real syn-recv /
+     * accept-queue path runs the handshake; accept() returns
+     * the child fd; the request arrives; the response leaves;
+     * close(). /proc/net/tcp mid-session (the 0A LISTEN row +
+     * the child's 01 ESTABLISHED row) and Tcp PassiveOpens
+     * over the block are the guest stack's own ledger. */
+    {
+        char line[224];
+        long po0 = proc_col_val("/proc/net/snmp", "Tcp",
+                                "PassiveOpens");
+        int ls = socket(AF_INET, SOCK_STREAM, 0);
+        if (ls < 0) {
+            snprintf(line, sizeof line,
+                     "veridian-ldd guest: w25tl sock errno=%d\n",
+                     errno);
+            mark(line);
+        } else {
+            struct sockaddr_in me;
+            int rc = 0;
+            memset(&me, 0, sizeof me);
+            me.sin_family = AF_INET;
+            me.sin_port = htons(8025);
+            me.sin_addr.s_addr = htonl(INADDR_ANY);
+            rc = bind(ls, (struct sockaddr *)&me, sizeof me);
+            snprintf(line, sizeof line,
+                     "veridian-ldd guest: w25tl bind rc=%d "
+                     "errno=%d\n", rc, rc < 0 ? errno : 0);
+            mark(line);
+            if (rc == 0) {
+                rc = listen(ls, 4);
+                snprintf(line, sizeof line,
+                         "veridian-ldd guest: w25tl listen "
+                         "rc=%d\n", rc);
+                mark(line);
+            }
+            if (rc == 0) {
+                /* Nonblocking accept -- the same yield-spin
+                 * doctrine as every timed wait in this file
+                 * (kernel timed waits park forever under the
+                 * tickless guest). */
+                int fl = fcntl(ls, F_GETFL, 0);
+                if (fl >= 0)
+                    fcntl(ls, F_SETFL, fl | O_NONBLOCK);
+                /* The rendezvous knock -- the listen
+                 * announcement the wire observes; its peer
+                 * dials the inbound session on this frame,
+                 * never by time. */
+                {
+                    int ks = socket(AF_INET, SOCK_DGRAM, 0);
+                    if (ks < 0) {
+                        snprintf(line, sizeof line,
+                                 "veridian-ldd guest: w25tl "
+                                 "ksock errno=%d\n", errno);
+                        mark(line);
+                    } else {
+                        unsigned char knock[7] = {
+                            'W', '2', '5', 'T', 'L',
+                            (unsigned char)(8025 >> 8),
+                            (unsigned char)(8025 & 0xff)
+                        };
+                        struct sockaddr_in gw;
+                        ssize_t sr;
+                        memset(&gw, 0, sizeof gw);
+                        gw.sin_family = AF_INET;
+                        gw.sin_port = htons(9425);
+                        gw.sin_addr.s_addr = htonl(0x0a000202);
+                        sr = sendto(ks, knock, sizeof knock, 0,
+                                    (struct sockaddr *)&gw,
+                                    sizeof gw);
+                        snprintf(line, sizeof line,
+                                 "veridian-ldd guest: w25tl "
+                                 "knock rc=%zd errno=%d\n",
+                                 sr, sr < 0 ? errno : 0);
+                        mark(line);
+                        close(ks);
+                    }
+                }
+                /* Accept: yield-spin until the wire's SYN lands
+                 * the child socket on the accept queue. */
+                {
+                    int afd = -1, aerr = 0;
+                    long long end = mono_ms() + 30000;
+                    struct sockaddr_in peer;
+                    socklen_t pl = sizeof peer;
+                    for (;;) {
+                        memset(&peer, 0, sizeof peer);
+                        pl = sizeof peer;
+                        afd = accept(ls, (struct sockaddr *)&peer,
+                                     &pl);
+                        if (afd >= 0)
+                            break;
+                        aerr = errno;
+                        if (aerr != EAGAIN && aerr != EWOULDBLOCK)
+                            break;
+                        if (mono_ms() >= end) {
+                            aerr = -1;
+                            break;
+                        }
+                        spin_step();
+                    }
+                    {
+                        unsigned ip0 = 0, ip1 = 0, ip2 = 0,
+                                 ip3 = 0;
+                        unsigned pport = 0;
+                        if (afd >= 0) {
+                            const unsigned char *pb =
+                                (const unsigned char *)
+                                    &peer.sin_addr.s_addr;
+                            ip0 = pb[0];
+                            ip1 = pb[1];
+                            ip2 = pb[2];
+                            ip3 = pb[3];
+                            pport = ntohs(peer.sin_port);
+                        }
+                        snprintf(line, sizeof line,
+                                 "veridian-ldd guest: w25tl "
+                                 "accept fd=%d err=%d "
+                                 "peer=%u.%u.%u.%u:%u\n",
+                                 afd, afd < 0 ? aerr : 0,
+                                 ip0, ip1, ip2, ip3, pport);
+                        mark(line);
+                    }
+                    if (afd >= 0) {
+                        /* The guest stack's own mid-session
+                         * ledger: /proc/net/tcp's 0A LISTEN row
+                         * for the bound socket and the child's
+                         * 01 ESTABLISHED row -- the syn-recv +
+                         * accept-queue path made legible. */
+                        {
+                            int tf = open("/proc/net/tcp",
+                                          O_RDONLY);
+                            if (tf >= 0) {
+                                char tb[2048];
+                                ssize_t tr =
+                                    read(tf, tb, sizeof tb - 1);
+                                close(tf);
+                                if (tr > 0) {
+                                    tb[tr] = 0;
+                                    mark("veridian-ldd guest: "
+                                         "w25tl tcpdump begin\n");
+                                    mark(tb);
+                                }
+                            }
+                        }
+                        {
+                            int fl2 = fcntl(afd, F_GETFL, 0);
+                            if (fl2 >= 0)
+                                fcntl(afd, F_SETFL,
+                                      fl2 | O_NONBLOCK);
+                        }
+                        /* The request in. */
+                        {
+                            unsigned char rb[512];
+                            ssize_t rcv = recv_wait(
+                                afd, rb, sizeof rb - 1, 30000);
+                            snprintf(line, sizeof line,
+                                     "veridian-ldd guest: w25tl "
+                                     "recv rc=%zd errno=%d\n",
+                                     rcv,
+                                     rcv < 0 ? (rcv == -2
+                                                ? 0 : errno)
+                                             : 0);
+                            mark(line);
+                            if (rcv > 0) {
+                                rb[rcv] = 0;
+                                {
+                                    int ok =
+                                        rcv >= 10
+                                        && memcmp(rb,
+                                                  "GET /w25tl",
+                                                  10) == 0;
+                                    snprintf(line, sizeof line,
+                                             "veridian-ldd guest: "
+                                             "w25tl req ok=%d "
+                                             "n=%zd\n", ok, rcv);
+                                    mark(line);
+                                }
+                            }
+                        }
+                        /* The response out -- the wire's rok
+                         * ledger is the byte-exact verdict on
+                         * these bytes. */
+                        {
+                            static const char resp[] =
+                                "veridian w25tl listen reply\n";
+                            ssize_t sr = send(afd, resp,
+                                              sizeof resp - 1, 0);
+                            snprintf(line, sizeof line,
+                                     "veridian-ldd guest: w25tl "
+                                     "send rc=%zd errno=%d\n",
+                                     sr, sr < 0 ? errno : 0);
+                            mark(line);
+                        }
+                        {
+                            int crc = close(afd);
+                            snprintf(line, sizeof line,
+                                     "veridian-ldd guest: w25tl "
+                                     "close rc=%d\n", crc);
+                            mark(line);
+                        }
+                    }
+                }
+                {
+                    int crc = close(ls);
+                    snprintf(line, sizeof line,
+                             "veridian-ldd guest: w25tl lclose "
+                             "rc=%d\n", crc);
+                    mark(line);
+                }
+                /* The guest stack's own counters: Tcp
+                 * PassiveOpens counts every completed inbound
+                 * handshake -- the delta across this block is
+                 * the accept path's own proof. */
+                {
+                    long po1 = proc_col_val("/proc/net/snmp",
+                                            "Tcp", "PassiveOpens");
+                    snprintf(line, sizeof line,
+                             "veridian-ldd guest: w25tl snmp "
+                             "passive=%ld\n", po1);
+                    mark(line);
+                    snprintf(line, sizeof line,
+                             "veridian-ldd guest: w25tl "
+                             "passive-delta=%ld\n",
+                             po0 < 0 || po1 < 0 ? -1
+                                                : po1 - po0);
+                    mark(line);
+                }
+            }
+        }
+        mark("veridian-ldd guest: w25tl done\n");
     }
 
     mark("veridian-ldd guest: w19 netinit park\n");
