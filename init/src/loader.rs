@@ -2748,7 +2748,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // headroom (4027..4096).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 4025, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fault): fused union ELF re-measured on this tree (agent.ld-linked, w22-virtio-console): 120 PT_LOAD pages (97+13+10) + 16 stack + DDENV = demand 137, band 3888..4025 inside fence headroom 4025..4096
+            limit: 4028, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fault, FEATURED re-measure): the earlier featureless re-measure (demand 137) was the wrong member -- the recorded carrier invocation passes --features w22-virtio-console and the hvc0 door is cfg-gated (F-W25FP-REV-1 critical); FEATURED union ELF re-measured on this tree (agent.ld-linked): 123 PT_LOAD pages (99+13+11) + 16 stack + DDENV = demand 140, band 3888..4028 inside fence headroom 4028..4096
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,

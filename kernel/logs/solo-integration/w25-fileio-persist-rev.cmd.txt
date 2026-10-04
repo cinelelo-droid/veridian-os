@@ -1,0 +1,175 @@
+TIMESTAMP
+  2026-10-04 (rev-w25-fileio-persist lane day)
+
+RUNNER
+  Devin session -- hostile review lane; authored deliverables
+  only (docs/reviews, pin file, evidence dir, TRACK-U row,
+  lib.rs admits, .gitignore negations, this sidecar).
+  ZERO kernel/src/shared/init/vmm_smoke/tools bytes.
+
+BASE
+  detached worktree at 0145bbc33 -- the impl merge tip this
+  lane reviews (feat/w25-fileio-persist merged onto
+  wave1/integration at 0145bbc33, parents d2bac3491 /
+  272e6923a; merge-window production delta exactly the
+  declared three: init/src/loader.rs, vmm_smoke/src/
+  linux_leg.rs, tools/linux-guest/pack-w25-fileio-initramfs.sh;
+  ZERO kernel/src/shared/libveridian bytes).
+
+BRANCH
+  rev/w25-fileio-persist (off origin/wave1-integration tip
+  0145bbc33)
+
+PR
+  base wave1/integration -- opened at lane end; no merge.
+
+VERDICT
+  REVISE -- 1 critical / 0 major / 0 minor / 6 notes.
+  Full findings: docs/reviews/REVIEW-W25-FILEIO-PERSIST.md.
+
+HOSTILE METHOD
+  Every claim re-derived from the committed bytes, not the
+  prose: the canonical carrier re-hashed + re-counted at the
+  committed sha (sha256
+  b33df9acc4c166d9d326452fae34aeef3d598d8942e023ffaf8625357d8bff12,
+  1,144,990 lines == its `.cmd.txt` iter1_log_sha256,
+  iter1_terminal_marker=observed, marker_misses=0,
+  exit_status=0); every doc-cited landmark re-extracted at the
+  claimed 1-based line number verbatim; the write path
+  re-derived from the w11 svc window (type=1 REQ_OUT writes to
+  ext2 metadata AND the payload sector, type=4 `sync` flush,
+  8-sector writeback delta with the needle bytes in sector
+  0xac -- no dd signature); bksec/bkref semantics re-derived
+  from the census source (gated on w11_present + img_len,
+  pristine-member loop on w22_img_ref_va) and the stockcpio
+  negative control (all-zero census, bksec=none); the ordering
+  chain write < reset < match re-checked line by line;
+  feed pacing gates + the w21 door gate re-read at BOTH sites;
+  stq=598 re-counted byte-exact from the shipped script
+  strings (250 + 348); the probe-drop dead-park claim
+  re-verified verbatim (exits=6693); every companion log
+  sha256 + byte size re-computed; the union ELF re-measured
+  from scratch at THREE tips under BOTH build configs
+  (featured + featureless) -- which is where the review broke
+  the merge (F-W25FP-REV-1): the integrator's 119/136 figure
+  describes the FEATURELESS artifact while the lane's own
+  recorded invocation (VMM_SMOKE_FEATURES=w22-virtio-console)
+  ships the FEATURED member whose union demand is 140 > the
+  declared band 136; TRACK-U row + lib.rs admits + .gitignore
+  audited field-by-field; .cmd.txt invocation matched to the
+  carrier's own cmd.txt.
+
+REVIEW INVOCATION
+  cat the lane's claims, then prove each or break it:
+  carrier verbatim -> census recount + negative check ->
+  REQ_OUT/bio write-path window + wb delta -> bksec/bkref
+  source semantics -> ordering chain -> feed gates + door
+  gate -> probe-drop dead-park -> THREE-tip TWO-config ELF
+  re-measure -> companion sha256/size -> TRACK-U/.gitignore/
+  scope -> SOUND|REVISE + defect_* pins.
+
+EVIDENCE (what this lane carries)
+  * docs/reviews/REVIEW-W25-FILEIO-PERSIST.md -- the review.
+  * kernel/tests/r01a-host/src/r_rev_w25_fileio_persist.rs --
+    19 tests: 12 green re-derivation pins + 7 defect_* pins
+    asserting FIXED states (expected-red until corr).
+  * kernel/logs/rev-w25-fileio-persist/ --
+    evidence-slices.log (verbatim needle extractions),
+    source-audit.log (mechanism anchors + the ELF table),
+    suite-failed-diff.txt (paired FAILED-name comm diff).
+  * kernel/logs/solo-integration/w25-fileio-persist-rev.cmd.txt
+    -- this sidecar.
+  * TRACK-U-NATIVE-USERLAND.md -- the
+    `| w25-fileio-persist-rev |` END row.
+  * kernel/tests/r01a-host/src/lib.rs -- sorted MODS insert +
+    pair-adjacent ROWS insert + END decl append.
+  * .gitignore -- +2 negations
+    `!kernel/logs/rev-w25-fileio-persist/**/*.log` and
+    `!kernel/logs/rev-w25-fileio-persist/**/*.txt`.
+  * ZERO kernel/src/shared/init/vmm_smoke/tools bytes
+    authored; ZERO impl-pin/doc/sidecar edits.
+
+GATES
+  * host pin suite: paired base-vs-head below.
+  * bash tools/check-abi-freeze.sh -- REAL exit 0:
+      PASS (bound proof @ 50da743d9d5f) (amendment-backed
+      drift): 2 drifted row(s) covered by 1 new marker(s)
+      PASS: no manifest-touching commits since latest gated
+      manifest commit 50da743d9d5f -- provenance walk empty
+      PASS: frozen surface identical to committed manifest
+      (regen provenance verified)
+  * cargo +nightly-2026-09-02 build -p vmm_smoke --target
+    x86_64-unknown-none --release --features
+    w22-virtio-console -- clean (Finished `release` profile
+    [optimized] target(s) in 21.53s).
+  * rustfmt +nightly-2026-09-02 --edition 2021 on the one
+    authored .rs file -- clean (idempotent).
+  * loader census arm: lane authored ZERO init/src/loader.rs
+    bytes -> the committed arm 5_194 holds; the live recount
+    is also pinned green in impl_scope_verified.
+  * stage_span band: CROSSED on the shipped member -- the
+    featured union ELF demands 140 > the declared band 136
+    (`limit: 4024`); pinned expected-red as
+    defect_C_w25fp_rev1_stage_span_band until corr re-aims.
+  * US-ASCII on all authored bytes (pre-existing non-ASCII
+    elsewhere in TRACK-U/lib.rs/.gitignore headers is
+    untouched).
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm)
+  base  detached worktree @0145bbc33:
+    test result: FAILED. 9923 passed; 666 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 44.53s
+  head  this worktree (lane tip):
+    test result: FAILED. 9934 passed; 674 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 46.16s
+  head-only (new red): the seven defect_* pins --
+    defect_C_w25fp_rev1_stage_span_band,
+    defect_n_w25fp_rev2_umount_claim,
+    defect_n_w25fp_rev3_verbatim_quotes,
+    defect_n_w25fp_rev4_payload_arith,
+    defect_n_w25fp_rev5_tracku_row,
+    defect_n_w25fp_rev6_mount_arm,
+    defect_n_w25fp_rev7_dup_log --
+    expected-red by design until corr-w25-fileio-persist, plus
+    rev_lane_bookkeeping which is red in that run only because
+    suite-failed-diff.txt + this sidecar had not been written
+    yet; it went green on the post-sidecar verification run.
+    All 12 green re-derivation pins pass. Zero collateral
+    drift -- the 666-name pre-existing red set is identical
+    base vs head.
+  healed (base-red -> head-green): none.
+  full diff: kernel/logs/rev-w25-fileio-persist/suite-failed-diff.txt
+
+EXPECTED-RED DRIFT CLASSES (classified, not chased)
+  * defect_*_w25fp_rev* -- the review's own seven pins
+    asserting FIXED states (one C + six n); red until a corr
+    lane heals the impl surfaces.
+  * rev_lane_bookkeeping -- red only in the pre-sidecar head
+    run (evidence files written after that run); green on the
+    post-sidecar verification.
+  * `limit: 4024`-class sibling pins -- HELD at the merged
+    literal (none drifted); a corr re-aim to 4028+ is a
+    classified literal-drift event for any successor pin that
+    reads the band.
+  * census-literal drift: none observed.
+
+RESIDUALS (named, out of scope)
+  * F-W25FP-REV-1 (C) is a provisioning-class finding: the
+    merge's own carrier evidence is genuine and the mechanism
+    is real, but the declared band cannot host the member the
+    recorded invocation ships -- the merged tree denies
+    `vmm_smoke.elf` staging on every `VMM_SMOKE_FEATURES=
+    w22-virtio-console` run. The fix is one digit
+    (`limit: 4028`+); nothing else was faulted in the chain.
+  * The featured-vs-featureless split is a first-order review
+    hazard for every future stage_span re-aim: the same tree
+    re-measures 119 vs 123 PT_LOAD pages depending on
+    VMM_SMOKE_FEATURES. Any re-aim that names a PT_LOAD split
+    should name the feature set it was measured under.
+  * bkref=0 was probed for false-pass paths (missing pristine
+    member, stale in-image copy) -- `img=1` guards the former
+    and mke2fs authors no `f` file, so the claim stands.
+  * The gen-1 read-back proves byte-identity of the mounted
+    fs content on the backing, not that cf9 reset committed a
+    particular write order inside the guest; the census fields
+    claim only what the wire carried.

@@ -880,3 +880,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # deliverables)
 !kernel/logs/rev-w25-mount-fs/**/*.log
 !kernel/logs/rev-w25-mount-fs/**/*.txt
+# rev-w25-fileio-persist lane evidence dir (the review's own
+# needle slices + source audit + paired suite-diff -- not the
+# impl lane's carrier set, which rides its own negation above)
+!kernel/logs/rev-w25-fileio-persist/**/*.log
+!kernel/logs/rev-w25-fileio-persist/**/*.txt

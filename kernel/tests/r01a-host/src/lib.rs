@@ -12103,6 +12103,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_acpi_poweroff", /* Re-aim (rev-w25-acpi-poweroff): review pin mod admitted sorted */
         "r_rev_w25_blk_write_path", /* Re-aim (rev-w25-blk-write-path): review pin mod admitted sorted */
         "r_rev_w25_exit_freeze", /* Re-aim (rev-w25-exit-freeze): review pin mod admitted sorted */
+        "r_rev_w25_fileio_persist", /* Re-aim (rev-w25-fileio-persist): review pin mod admitted sorted */
         "r_rev_w25_fork_exec", /* Re-aim (rev-w25-fork-exec): review pin mod admitted sorted */
         "r_rev_w25_guest_shell", /* Re-aim (rev-w25-guest-shell): review pin mod admitted sorted */
         "r_rev_w25_mount_fs", /* Re-aim (rev-w25-mount-fs): review pin mod admitted sorted */
@@ -13281,6 +13282,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-exit-freeze |", /* Re-aim (w25-exit-freeze): this lane's ledger row admitted sorted */
         "| w25-exit-freeze-rev |", /* Re-aim (rev-w25-exit-freeze): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fileio-persist |", /* Re-aim (w25-fileio-persist): this lane's ledger row admitted sorted */
+        "| w25-fileio-persist-rev |", /* Re-aim (rev-w25-fileio-persist): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fork-exec |", /* Re-aim (w25-fork-exec): this lane's ledger row admitted sorted */
         "| w25-fork-exec-rev |", /* Re-aim (rev-w25-fork-exec): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-guest-shell |", /* Re-aim (w25-guest-shell): this lane's ledger row admitted sorted */
@@ -22302,3 +22304,23 @@ pub mod r_w25_mmap_fault;
 // successor_admits hatch. /* Re-aim (rev-w25-mount-fs):
 // this lane's END decl */
 pub mod r_rev_w25_mount_fs;
+
+// LANE rev-w25-fileio-persist -- the hostile independent review of
+// w25-fileio-persist (merged 0145bbc33): every claim re-derived
+// from the committed carriers verbatim + leg/loader sources + live
+// ELF re-measure at three tips under BOTH build configs. Verdict
+// REVISE -- 1C/0M/0m/6n: 12 green re-derivation pins + 7
+// expected-red defect pins asserting the FIXED states (union
+// stage_span under-provisioned for the shipped featured member
+// -- 123 PT_LOAD demand 140 > declared 136; stale `+ umount`
+// steps; field-collapsed "verbatim" landmarks; payload-window
+// arithmetic 4,088-vs-4,084; TRACK-U impl-row misquotes; mount
+// `-t ext2` arm attribution vs the shipped `|| ext4` chain; the
+// byte-identical duplicate evidence log) -- expected-red until a
+// corr lane heals the impl surfaces. Doc docs/reviews/
+// REVIEW-W25-FILEIO-PERSIST.md; sidecar kernel/logs/
+// solo-integration/w25-fileio-persist-rev.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-fileio-persist):
+// this lane's END decl */
+pub mod r_rev_w25_fileio_persist;
