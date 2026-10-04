@@ -205,3 +205,39 @@ them touch the FIXED verdict on the claim itself.
 - `defect_m_w24bg3_rev1_conprobe_bound_underpins`
 - `defect_n_w24bg3_rev2_write_bound_cmdtxt_missing`
 - `defect_n_w24bg3_rev3_exec_sh_evidence_unscoped`
+
+## Corrective addendum (corr-w24-boot-gen3)
+
+All three findings are addressed on `corr/w24-boot-gen3`
+(branched off the `wave1/integration` tip carrying this
+review's merge, `807f23e23`). Finding text above is
+unchanged; the table names where each correction landed.
+Every finding is record/pin-strength class, so every closure
+is a correction on the impl lane's own surfaces -- the impl
+pin's assertion bound, the missing committed run header, and
+the lane doc + TRACK-U row's evidence enumeration -- zero
+`kernel/src`/`shared`/`init`/`libveridian`/`tools`/
+`vmm_smoke` bytes, and the frozen review pin file carries
+zero bytes in the lane delta. No corrective carrier re-run is
+owed: every byte the findings cite is already on the four
+committed carriers (`kernel/logs/w24-boot-gen3/`), which stay
+the runtime evidence under the frozen pins, and each
+correction's obligation is re-derived host-side by
+`r_corr_w24_boot_gen3.rs` (the conprobe census + gen-3
+positioning re-parsed off the canonical log, the write-bound
+log's sha256 recomputed live against the committed record,
+the gen-3 window's exec/sh absence and transitive proof
+markers re-read, the corrected surfaces re-read).
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W24BG3-REV-1 | CLOSED | `kernel/tests/r01a-host/src/r_w24_boot_gen3.rs`'s `carrier_gen3_completes_init` now asserts `com1.matches("conprobe done").count() >= 4` -- the every-generation claim the docstring makes and the carrier carries (a carrier missing gen-3's own pass now fails the pin). Re-derived in `corr_rev1_conprobe_bound_covers_all_generations` (exactly 4 `conprobe done` on the com1 stream, the fourth inside gen-3's own window after `w17r reset commit n=3`; the `>= 3` bound verified gone). |
+| F-W24BG3-REV-2 | CLOSED | `kernel/logs/w24-boot-gen3/carrier-release.gen2-write-bound.cmd.txt` is committed beside its log: `iter1_log_sha256=681c18becd234329b0bc837ff5e261a4c81ba75a1d3c0610aaa26a94abfde083` equals the live `sha256sum` of the committed artifact, the terminal-marker/exit fields agree with the log's own last line (`exiting; teardown via SYS_PROCESS_EXIT`), un-derivable fields are marked `unrecorded`, and the header attributes the reconstruction to this lane (the `w24g3-run1` run-root is stated as inferred from the sibling numbering -- attempt 1 of run2/run3/run4 -- not verified off the log bytes). Re-derived in `corr_rev2_write_bound_record_verifies_log`. |
+| F-W24BG3-REV-3 | CLOSED | `docs/tracku/W24_BOOT_GEN3.md`'s canonical-run enumeration now reads `exec /bin/sh` "(transitively proven -- the staged readback stream was consumed in full and `reboot -f` executed; no contiguous `exec`/`/bin/sh` line exists in the com1 stream, the typed-echo drop convention)"; the TRACK-U row now reads "exec /bin/sh reached (transitively proven -- ...)". Re-derived in `corr_rev3_exec_sh_evidence_class_named` (zero `exec /bin/sh`/`/bin/sh:` inside gen-3's com1 window; the consumed-stream latches `w24 m fed gen=3`/`w24 s17 fed gen=3` and the second `reboot: Restarting system` printk verified inside the window). |
+
+Defect pins: `defect_m_w24bg3_rev1_conprobe_bound_underpins`,
+`defect_n_w24bg3_rev2_write_bound_cmdtxt_missing`, and
+`defect_n_w24bg3_rev3_exec_sh_evidence_unscoped` assert the
+corrected states and flip green on this branch with zero
+edits to this file's findings and zero edits to
+`kernel/tests/r01a-host/src/r_rev_w24_boot_gen3.rs`.

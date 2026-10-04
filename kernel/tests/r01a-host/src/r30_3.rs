@@ -362,6 +362,13 @@ mod tests {
         assert_eq!(r64(fadt, 140), layout.dsdt, "Xdsdt");
         let named: &[usize] = &[
             46, 47, 109, 110, 112, 113, 114, 115, 131, 140, 141, 142, 143, 144, 145, 146, 147,
+            /* Re-aim (w25-acpi-poweroff): the lane advertises PM1a
+               legacy fields (evt blk @56, cnt blk @64, lens @88/89)
+               and the V5 extended-sleep GAS pair (sleep_control_reg
+               @244..256 -> 0xB008, sleep_status_reg @256..268 ->
+               0xB00C) -- those bytes are nonzero by design now. */
+            56, 57, 58, 59, 64, 65, 66, 67, 88, 89, 244, 245, 246, 247, 248, 249, 250, 251,
+            252, 253, 254, 255, 256, 257, 258, 259, 260, 261, 262, 263, 264, 265, 266, 267,
         ];
         for off in 36..276 {
             if named.contains(&off) {

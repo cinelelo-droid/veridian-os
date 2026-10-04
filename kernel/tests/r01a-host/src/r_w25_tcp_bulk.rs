@@ -290,13 +290,19 @@ mod tests {
         assert!(field(line, "hcl=") >= 1, "hcl= must be >= 1");
     }
 
-    /// The stage_span re-aim the loader's own denial line
-    /// named: 116 PT_LOAD + 16 stack + DDENV = declared demand
-    /// 133, band 3888..4021, inside the fence.
+    /// The stage_span re-aim the fused union's ELF named:
+    /// 117 PT_LOAD + 16 stack + DDENV = declared demand 134,
+    /// band 3888..4022, inside the fence (both sides
+    /// solo-measured 116/133; the fused growths only
+    /// partially overlap, netting +1 page).
     #[test]
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
-        for needle in ["limit: 4021", "Re-aim (w25-tcp-bulk)", "demand 133"] {
+        for needle in [
+            "limit: 4022",
+            "Re-aim (w25-tcp-bulk)",
+            "Demand = 117 + 16 + 1 = 134",
+        ] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
     }

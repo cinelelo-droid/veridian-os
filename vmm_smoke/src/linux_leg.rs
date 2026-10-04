@@ -1083,6 +1083,48 @@ const W17R_DRAIN_EXITS: u64 = 8;
 const W17R_KBD_PORT: u16 = 0x64;
 const W17R_CF9_PORT: u16 = 0xCF9;
 
+/// W25 (acpi-poweroff): the PM1a fixed-register window the emitted
+/// FADT advertises (boot::acpi::PM1A_EVT_PORT / PM1A_CNT_PORT) --
+/// the PIIX-class conventional ports QEMU's piix4 pm registers
+/// answer at. ACPICA splits the 4-byte event block into PM1_STS
+/// @0xB000 and PM1_EN @0xB002 (16-bit each); the 2-byte control
+/// block is the single 16-bit PM1_CNT @0xB004 -- the S5 door the
+/// guest's orderly poweroff (`acpi_hw_legacy_sleep`) writes
+/// SLP_TYP|SLP_EN into.
+const W25_PM1A_EVT_PORT: u16 = 0xB000;
+const W25_PM1A_CNT_PORT: u16 = 0xB004;
+/// ACPI PM1_CNT bit positions (fixed register spec): SLP_TYPx at
+/// [12:10], SLP_EN at [13] -- the split write#1/write#2 sequence
+/// lands type first, enable second.
+const W25_SLP_EN: u16 = 1 << 13;
+const W25_SLP_TYP_SHIFT: u16 = 10;
+const W25_SLP_TYP_MASK: u16 = 0x7;
+/// W25 (acpi-poweroff): the V5 extended-sleep GAS pair the emitted
+/// FADT's `sleep_control_reg`/`sleep_status_reg` point at -- the
+/// door a reduced-hardware guest actually drives
+/// (`acpi_hw_extended_sleep`): SLEEP_CONTROL @0xB008 (8-bit, SLP_TYP
+/// at [4:2], SLP_EN at [5]) and SLEEP_STATUS @0xB00C (8-bit, WAK_STS
+/// at bit0, write-1-to-clear).
+const W25_SLP_CTL_PORT: u16 = 0xB008;
+const W25_SLP_STS_PORT: u16 = 0xB00C;
+/// Extended sleep-control layout (ACPICA's ACPI_X_* constants):
+/// type at bits [4:2], enable at bit 5.
+const W25_XSLP_EN: u8 = 1 << 5;
+const W25_XSLP_TYP_SHIFT: u8 = 2;
+const W25_XSLP_TYP_MASK: u8 = 0x7;
+/// W25 (acpi-poweroff): the PM1-touch print budget -- bounded like
+/// every other door census so a chatty ACPI init can't storm the
+/// log; the door line itself (the SLP_EN write) always prints.
+const W25_PM_LOG_BUDGET: u64 = 16;
+
+/// W25 (rtc-wallclock): the 0x70/0x71 door-touch transcript
+/// budget. The guest kernel's own rtc_cmos/mc146818 probe walks
+/// the register file once at boot (~14 index+data pairs), the
+/// persona's UIP poll + calendar sweep adds another dozen, so a
+/// shared bounded transcript names the decoded traffic without
+/// flooding the log; the census totals every touch regardless.
+const W25RTC_LOG_BUDGET: u64 = 96;
+
 /// W24 (third-reset-bound): the `w24 dexc` forensic dump's per-run
 /// print budget -- post-commit exception exits at a trampoline rip
 /// each get a full line-set (vector+code, mode/sregs, gate verdicts
@@ -1665,6 +1707,32 @@ fn w15_tick_census(
     print(" rte8=");
     print_hex(ioapic.rte(8));
     print("\n");
+}
+
+/// W25 (rtc-wallclock): the mc146818 register-file names -- the
+/// calendar fields (sec/min/hr/dow/dom/mon/yr + the century byte
+/// at 0x32), the status registers A/B/C/D, the alarm triples, and
+/// `ram` for the plain CMOS bytes. The door-touch transcript names
+/// every served access with this decode.
+fn w25rtc_reg_name(idx: u8) -> &'static str {
+    match idx & 0x7f {
+        0x00 => "sec",
+        0x01 => "sec_a",
+        0x02 => "min",
+        0x03 => "min_a",
+        0x04 => "hr",
+        0x05 => "hr_a",
+        0x06 => "dow",
+        0x07 => "dom",
+        0x08 => "mon",
+        0x09 => "yr",
+        0x0a => "A",
+        0x0b => "B",
+        0x0c => "C",
+        0x0d => "D",
+        0x32 => "cen",
+        _ => "ram",
+    }
 }
 
 /// W23 (irq-storm): the bounded per-inject trace -- one line per
@@ -10212,6 +10280,57 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w17r_pending = false;
     let mut w17r_cf9_shadow = 0u8;
     let mut w17r_req_log = 0u64;
+    // W25 (acpi-poweroff): the PM1a fixed-register latches + census.
+    // pm1a_evt splits into the 16-bit status/enable halves the
+    // guest's ACPI init clears (WAKE_STATUS, the all-ones scrub)
+    // and arms (fixed events); pm1a_cnt is the read-honored control
+    // word `acpi_hw_register_read` comes back for. The door
+    // observables: SLP_EN-bearing writes, the decoded SLP_TYP of
+    // the last enable write, and the exit stamp the S5 door
+    // committed the park at (u64::MAX = the guest never reached it).
+    let mut w25_pm1a_evt_sts = 0u16;
+    let mut w25_pm1a_evt_en = 0u16;
+    let mut w25_pm1a_cnt = 0u16;
+    let mut w25_evt_w = 0u64;
+    let mut w25_evt_r = 0u64;
+    let mut w25_cnt_w = 0u64;
+    let mut w25_cnt_r = 0u64;
+    let mut w25_slp_en_n = 0u64;
+    let mut w25_slp_typ = 0u8;
+    let mut w25_s5_exits = u64::MAX;
+    let mut w25_pm_log = 0u64;
+    // W25 (acpi-poweroff): the extended-sleep pair -- SLEEP_CONTROL's
+    // latch (the door byte the guest writes once) and the
+    // read/write census the teardown line prints.
+    let mut w25_xslp_ctl = 0u8;
+    let mut w25_xslp_w = 0u64;
+    let mut w25_xslp_r = 0u64;
+    // W25 (rtc-wallclock): the 0x70/0x71 door ledger -- index
+    // selects (0x70 writes) and index read-backs, 0x71 data reads
+    // and writes, with reads split by register class (reg-A UIP
+    // polls, the BCD calendar fields 0x00..=0x09 + century 0x32,
+    // the status regs B/C/D, plain CMOS RAM) plus the bounded
+    // decoded transcript count.
+    let mut w25r_idx = 0u64;
+    let mut w25r_ird = 0u64;
+    let mut w25r_drd = 0u64;
+    let mut w25r_dwr = 0u64;
+    let mut w25r_uip = 0u64;
+    let mut w25r_bcd = 0u64;
+    let mut w25r_sts = 0u64;
+    let mut w25r_ram = 0u64;
+    let mut w25r_log = 0u64;
+    // W25 (process-lifecycle): the lifecycle persona's chain
+    // markers, counted per emitting side as they cross the UART
+    // door -- `pl` is the parent's lines (init/fork/wait0/wait/
+    // fork2/done), `pc` the exit-child's (exec/exit), `ph` the
+    // held child's (hold), `cx` the subset of `pc` lines that are
+    // the exit marker itself (the last guest byte before the
+    // parent's wait-return can land).
+    let mut w25p_pl = 0u64;
+    let mut w25p_pc = 0u64;
+    let mut w25p_ph = 0u64;
+    let mut w25p_cx = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -12266,6 +12385,28 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         ) {
                                             w16_noirq += 1;
                                         }
+                                        // W25 (process-lifecycle):
+                                        // the lifecycle chain's
+                                        // marker lines -- each is a
+                                        // fork/exec/wait step the
+                                        // door carried verbatim;
+                                        // `cx` singles out the
+                                        // child's exit marker so the
+                                        // census can say the wire
+                                        // itself ordered exit before
+                                        // wait-return.
+                                        if uart.line(n).contains("w25pl ") {
+                                            w25p_pl += 1;
+                                        }
+                                        if uart.line(n).contains("w25pc ") {
+                                            w25p_pc += 1;
+                                            if uart.line(n).contains("w25pc exit") {
+                                                w25p_cx += 1;
+                                            }
+                                        }
+                                        if uart.line(n).contains("w25ph ") {
+                                            w25p_ph += 1;
+                                        }
                                         print("[guest] ");
                                         print(uart.line(n));
                                         if !uart.line(n).ends_with('\n') {
@@ -12321,8 +12462,33 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             } else if port == con::PORT_B {
                                 pit2.write_gate(p1);
                             } else if port == rtc::RTC_INDEX_PORT {
+                                // W25 (rtc-wallclock): count the
+                                // index select and print it decoded
+                                // under the shared budget.
+                                w25r_idx += 1;
+                                if w25r_log < W25RTC_LOG_BUDGET {
+                                    w25r_log += 1;
+                                    print("[vmm_smoke] w25rtc io 0x70 wr sel=");
+                                    print(w25rtc_reg_name(p1 as u8));
+                                    print(" v=");
+                                    print_hex(p1 & 0xff);
+                                    print(" @exit=");
+                                    print_u64(exits);
+                                    print("\n");
+                                }
                                 rtc.write_index(p1);
                             } else if port == rtc::RTC_DATA_PORT {
+                                w25r_dwr += 1;
+                                if w25r_log < W25RTC_LOG_BUDGET {
+                                    w25r_log += 1;
+                                    print("[vmm_smoke] w25rtc io 0x71 wr reg=");
+                                    print(w25rtc_reg_name(rtc.index_byte()));
+                                    print(" v=");
+                                    print_hex(p1 & 0xff);
+                                    print(" @exit=");
+                                    print_u64(exits);
+                                    print("\n");
+                                }
                                 rtc.write_data(p1);
                             } else if port == pic::PIC_MASTER_CMD_PORT {
                                 // W16: i8259 ICW/OCW traffic was a
@@ -12441,6 +12607,183 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         print_u64(exits);
                                         print("\n");
                                     }
+                                }
+                            } else if (W25_PM1A_EVT_PORT..W25_PM1A_CNT_PORT)
+                                .contains(&port)
+                            {
+                                // W25 (acpi-poweroff): PM1a_EVT --
+                                // the 4-byte event block ACPICA
+                                // splits into PM1_STS @0xB000 and
+                                // PM1_EN @0xB002 (16-bit each). The
+                                // guest's ACPI init and sleep prep
+                                // write status clears (WAKE_STATUS
+                                // then the all-ones fixed-event
+                                // scrub) and enable arms (the
+                                // PWRBTN/RTC/GLOBAL fixed events)
+                                // here; the model keeps each half's
+                                // last written word byte-lane by
+                                // byte-lane so the read side is
+                                // honest for unaligned sizes too.
+                                w25_evt_w += 1;
+                                let size = con::io_size(p0) as u64;
+                                for i in 0..size {
+                                    let a = port.wrapping_add(i as u16);
+                                    let b = ((p1 >> (8 * i)) & 0xff) as u16;
+                                    if a < W25_PM1A_EVT_PORT + 2 {
+                                        let sh =
+                                            8 * u32::from(a - W25_PM1A_EVT_PORT);
+                                        w25_pm1a_evt_sts = (w25_pm1a_evt_sts
+                                            & !(0xffu16 << sh))
+                                            | (b << sh);
+                                    } else {
+                                        let sh = 8
+                                            * u32::from(a - W25_PM1A_EVT_PORT - 2);
+                                        w25_pm1a_evt_en = (w25_pm1a_evt_en
+                                            & !(0xffu16 << sh))
+                                            | (b << sh);
+                                    }
+                                }
+                                if w25_pm_log < W25_PM_LOG_BUDGET {
+                                    w25_pm_log += 1;
+                                    print("[vmm_smoke] w25 pm1 evt wr p=");
+                                    print_hex(u64::from(port));
+                                    print(" v=");
+                                    print_hex(p1);
+                                    print(" @exits=");
+                                    print_u64(exits);
+                                    print("\n");
+                                }
+                            } else if (W25_PM1A_CNT_PORT..W25_PM1A_CNT_PORT + 2)
+                                .contains(&port)
+                            {
+                                // W25 (acpi-poweroff): PM1a_CNT --
+                                // PM1_CNT, the fixed 16-bit control
+                                // register. The guest's boot-time
+                                // `acpi_enable` lands SCI_EN
+                                // through this arm; the poweroff
+                                // path's `acpi_hw_legacy_sleep`
+                                // splits the door into write#1
+                                // (SLP_TYP<<10) then write#2
+                                // (SLP_TYP<<10 | SLP_EN<<13). On
+                                // silicon the SLP_EN-bearing write
+                                // enters the sleep state the type
+                                // bits name -- for S5 that is the
+                                // machine powering off mid-write.
+                                // Every write latches byte-lanes
+                                // (unaligned sizes stay honest);
+                                // only the door value prints
+                                // unconditionally -- the census
+                                // counts the rest under the bound.
+                                w25_cnt_w += 1;
+                                let size = con::io_size(p0) as u64;
+                                for i in 0..size {
+                                    let a = port.wrapping_add(i as u16)
+                                        - W25_PM1A_CNT_PORT;
+                                    let b = ((p1 >> (8 * i)) & 0xff) as u16;
+                                    let sh = 8 * u32::from(a);
+                                    w25_pm1a_cnt = (w25_pm1a_cnt & !(0xffu16 << sh))
+                                        | (b << sh);
+                                }
+                                if w25_pm1a_cnt & W25_SLP_EN != 0 {
+                                    w25_slp_en_n += 1;
+                                    w25_slp_typ = ((w25_pm1a_cnt
+                                        >> W25_SLP_TYP_SHIFT)
+                                        & W25_SLP_TYP_MASK)
+                                        as u8;
+                                    print("[vmm_smoke] w25 s5 door wr v=");
+                                    print_hex(u64::from(w25_pm1a_cnt));
+                                    print(" typ=");
+                                    print_u64(u64::from(w25_slp_typ));
+                                    print(" @exits=");
+                                    print_u64(exits);
+                                    print("\n");
+                                    if w25_slp_typ == 5 {
+                                        // The S5 transition commits:
+                                        // on silicon the CPU drops
+                                        // into the powered-off state
+                                        // at this write, so the leg
+                                        // parks the vCPU instead of
+                                        // re-entering it -- the
+                                        // post-door stall's WAKE_STS
+                                        // poll never runs here.
+                                        w25_s5_exits = exits;
+                                    }
+                                } else if w25_pm_log < W25_PM_LOG_BUDGET {
+                                    w25_pm_log += 1;
+                                    print("[vmm_smoke] w25 pm1 cnt wr v=");
+                                    print_hex(u64::from(w25_pm1a_cnt));
+                                    print(" @exits=");
+                                    print_u64(exits);
+                                    print("\n");
+                                }
+                            } else if (W25_SLP_CTL_PORT..W25_SLP_STS_PORT + 4)
+                                .contains(&port)
+                            {
+                                // W25 (acpi-poweroff): the V5
+                                // extended-sleep window --
+                                // SLEEP_CONTROL @0xB008 is the door
+                                // byte `acpi_hw_extended_sleep`
+                                // writes ((slp_typ<<2)|SLP_EN<<5,
+                                // one write, type and enable
+                                // together); SLEEP_STATUS @0xB00C
+                                // takes the WAK_STS-clear write
+                                // first (bit0, write-1-to-clear --
+                                // the latch stays 0, silicon-style).
+                                // Byte lanes outside the two
+                                // registers are the dead-window
+                                // fill. The door write prints
+                                // unconditionally; the rest fall
+                                // under the bound.
+                                w25_xslp_w += 1;
+                                let size = con::io_size(p0) as u64;
+                                for i in 0..size {
+                                    let a = port.wrapping_add(i as u16);
+                                    let b = ((p1 >> (8 * i)) & 0xff) as u8;
+                                    if a == W25_SLP_CTL_PORT {
+                                        w25_xslp_ctl = b;
+                                    } else if a == W25_SLP_STS_PORT {
+                                        if w25_pm_log < W25_PM_LOG_BUDGET
+                                        {
+                                            w25_pm_log += 1;
+                                            print("[vmm_smoke] w25 slp sts wr v=");
+                                            print_hex(u64::from(b));
+                                            print(" @exits=");
+                                            print_u64(exits);
+                                            print("\n");
+                                        }
+                                    }
+                                }
+                                if w25_xslp_ctl & W25_XSLP_EN != 0 {
+                                    w25_slp_en_n += 1;
+                                    w25_slp_typ = (w25_xslp_ctl
+                                        >> W25_XSLP_TYP_SHIFT)
+                                        & W25_XSLP_TYP_MASK;
+                                    print("[vmm_smoke] w25 s5 door wr v=");
+                                    print_hex(u64::from(w25_xslp_ctl));
+                                    print(" typ=");
+                                    print_u64(u64::from(w25_slp_typ));
+                                    print(" @exits=");
+                                    print_u64(exits);
+                                    print("\n");
+                                    if w25_slp_typ == 5 {
+                                        // Same contract as the
+                                        // legacy door: on silicon
+                                        // the SLP_EN write powers
+                                        // the machine off
+                                        // mid-instruction, so the
+                                        // leg parks the vCPU at
+                                        // this exit instead of
+                                        // re-entering into the
+                                        // post-door WAK_STS stall.
+                                        w25_s5_exits = exits;
+                                    }
+                                } else if w25_pm_log < W25_PM_LOG_BUDGET {
+                                    w25_pm_log += 1;
+                                    print("[vmm_smoke] w25 slp ctl wr v=");
+                                    print_hex(u64::from(w25_xslp_ctl));
+                                    print(" @exits=");
+                                    print_u64(exits);
+                                    print("\n");
                                 }
                             } else if (PCI_CONFIG_ADDR_PORT..PCI_CONFIG_DATA_PORT + 4)
                                 .contains(&port)
@@ -12815,9 +13158,52 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             } else if port == con::PIT2_DATA_PORT {
                                 pit2.read(1)
                             } else if port == rtc::RTC_INDEX_PORT {
-                                u64::from(rtc.index_byte())
+                                w25r_ird += 1;
+                                let iv = u64::from(rtc.index_byte());
+                                if w25r_log < W25RTC_LOG_BUDGET {
+                                    w25r_log += 1;
+                                    print("[vmm_smoke] w25rtc io 0x70 rd v=");
+                                    print_hex(iv);
+                                    print(" sel=");
+                                    print(w25rtc_reg_name(iv as u8));
+                                    print(" @exit=");
+                                    print_u64(exits);
+                                    print("\n");
+                                }
+                                iv
                             } else if port == rtc::RTC_DATA_PORT {
-                                rtc.read_data()
+                                // W25 (rtc-wallclock): the read side
+                                // census splits by the latched index
+                                // -- reg-A reads are UIP polls, the
+                                // calendar/century indices are the
+                                // BCD fields, B/C/D the status regs,
+                                // the rest plain CMOS RAM.
+                                w25r_drd += 1;
+                                let ridx = rtc.index_byte() & 0x7f;
+                                match ridx {
+                                    0x0a => w25r_uip += 1,
+                                    0x00..=0x09 | 0x32 => {
+                                        w25r_bcd += 1;
+                                    }
+                                    0x0b..=0x0d => w25r_sts += 1,
+                                    _ => w25r_ram += 1,
+                                }
+                                let rv = rtc.read_data();
+                                if w25r_log < W25RTC_LOG_BUDGET {
+                                    w25r_log += 1;
+                                    print("[vmm_smoke] w25rtc io 0x71 rd reg=");
+                                    print(w25rtc_reg_name(ridx));
+                                    print(" v=");
+                                    print_hex(rv & 0xff);
+                                    if ridx == 0x0a {
+                                        print(" uip=");
+                                        print_u64((rv >> 7) & 1);
+                                    }
+                                    print(" @exit=");
+                                    print_u64(exits);
+                                    print("\n");
+                                }
+                                rv
                             } else if port == pic::PIC_MASTER_CMD_PORT {
                                 pic.read_cmd(true)
                             } else if port == pic::PIC_MASTER_DATA_PORT {
@@ -12850,6 +13236,80 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 // failed-init but keeps the
                                 // reset-path poll honest.
                                 0x04
+                            } else if (W25_PM1A_EVT_PORT..W25_PM1A_CNT_PORT)
+                                .contains(&port)
+                            {
+                                // W25 (acpi-poweroff): PM1a_EVT --
+                                // the read face of the event block:
+                                // PM1_STS @0xB000, PM1_EN @0xB002,
+                                // each a 16-bit latch the write arm
+                                // composes byte-lane by byte-lane
+                                // (a non-aligned access still
+                                // answers honestly).
+                                w25_evt_r += 1;
+                                let mut v = 0u64;
+                                let size = con::io_size(p0) as u64;
+                                for i in 0..size {
+                                    let a = port.wrapping_add(i as u16);
+                                    let b = if a < W25_PM1A_EVT_PORT + 2 {
+                                        (w25_pm1a_evt_sts
+                                            >> (8 * u32::from(a - W25_PM1A_EVT_PORT)))
+                                            & 0xff
+                                    } else {
+                                        (w25_pm1a_evt_en
+                                            >> (8 * u32::from(a - W25_PM1A_EVT_PORT - 2)))
+                                            & 0xff
+                                    };
+                                    v |= u64::from(b) << (8 * i);
+                                }
+                                v
+                            } else if (W25_PM1A_CNT_PORT..W25_PM1A_CNT_PORT + 2)
+                                .contains(&port)
+                            {
+                                // W25 (acpi-poweroff): PM1a_CNT --
+                                // PM1_CNT, the control word
+                                // `acpi_hw_register_read`
+                                // (PM1_CONTROL) comes back for
+                                // right before the split SLP_TYP/
+                                // SLP_EN write pair. The latched
+                                // value is what silicon would
+                                // return -- SCI_EN included, which
+                                // the guest's own enable write set.
+                                w25_cnt_r += 1;
+                                let mut v = 0u64;
+                                let size = con::io_size(p0) as u64;
+                                for i in 0..size {
+                                    let a = port.wrapping_add(i as u16) - W25_PM1A_CNT_PORT;
+                                    v |= u64::from((w25_pm1a_cnt >> (8 * u32::from(a))) & 0xff)
+                                        << (8 * i);
+                                }
+                                v
+                            } else if (W25_SLP_CTL_PORT..W25_SLP_STS_PORT + 4)
+                                .contains(&port)
+                            {
+                                // W25 (acpi-poweroff): the extended-
+                                // sleep pair's read face --
+                                // SLEEP_CONTROL returns its latch
+                                // (`acpi_hw_extended_sleep`'s
+                                // post-door WAK_STS poll reads the
+                                // pair back); SLEEP_STATUS reads
+                                // WAK_STS=0 -- the clear write
+                                // consumed it.
+                                w25_xslp_r += 1;
+                                let mut v = 0u64;
+                                let size = con::io_size(p0) as u64;
+                                for i in 0..size {
+                                    let a = port.wrapping_add(i as u16);
+                                    let b = if a == W25_SLP_CTL_PORT {
+                                        w25_xslp_ctl
+                                    } else if a == W25_SLP_STS_PORT {
+                                        0
+                                    } else {
+                                        0xff
+                                    };
+                                    v |= u64::from(b) << (8 * i);
+                                }
+                                v
                             } else if (PCI_CONFIG_ADDR_PORT..PCI_CONFIG_DATA_PORT + 4)
                                 .contains(&port)
                             {
@@ -13149,6 +13609,17 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 print("[vmm_smoke] w4 in-reply write failed\n");
                                 break;
                             }
+                        }
+                        // W25 (acpi-poweroff): an S5 door write on
+                        // this exit commits the park -- on silicon
+                        // the SLP_TYP=5 + SLP_EN write powers the
+                        // machine off mid-instruction, so the leg
+                        // stops re-entering the vCPU and falls to
+                        // the teardown census instead of letting
+                        // the guest's post-door stall poll
+                        // WAKE_STS into an unbounded halt storm.
+                        if w25_s5_exits != u64::MAX {
+                            break;
                         }
                     }
                     VCPU_RUN_EXIT_CPUID => {
@@ -15391,6 +15862,21 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if w15_blk_line_hit(uart.line(uart.pending())) {
             w15_blk_bind.vlines += 1;
         }
+        // W25 (process-lifecycle): the same chain-marker scans on
+        // the tail flush -- a final marker truncated mid-line still
+        // counts against its side's ledger.
+        if uart.line(uart.pending()).contains("w25pl ") {
+            w25p_pl += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pc ") {
+            w25p_pc += 1;
+            if uart.line(uart.pending()).contains("w25pc exit") {
+                w25p_cx += 1;
+            }
+        }
+        if uart.line(uart.pending()).contains("w25ph ") {
+            w25p_ph += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -15972,6 +16458,80 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w21d_crd);
     print(" cwr=");
     print_u64(w21d_cwr);
+    print("\n");
+
+    // W25 (acpi-poweroff) census: the PM1a fixed-register ledger --
+    // event-block writes/reads (the guest's init status clears and
+    // enable arms), control-block writes/reads
+    // (`acpi_hw_register_read` is served the latch), the count of
+    // SLP_EN-bearing writes, the decoded SLP_TYP of the last enable
+    // write, and the exit stamp the S5 door parked the vCPU at --
+    // `none` names the guest never reaching the door (the
+    // poweroff-request absence itself is the verdict), a number
+    // names a clean S5 park. Every PM1a touch is counted; only the
+    // pre-door traffic prints under the bound.
+    print("[vmm_smoke] w25 done: evt_w=");
+    print_u64(w25_evt_w);
+    print(" evt_r=");
+    print_u64(w25_evt_r);
+    print(" cnt_w=");
+    print_u64(w25_cnt_w);
+    print(" cnt_r=");
+    print_u64(w25_cnt_r);
+    print(" xslp_w=");
+    print_u64(w25_xslp_w);
+    print(" xslp_r=");
+    print_u64(w25_xslp_r);
+    print(" slp_en=");
+    print_u64(w25_slp_en_n);
+    print(" slp_typ=");
+    print_u64(u64::from(w25_slp_typ));
+    print(" s5_exits=");
+    if w25_s5_exits == u64::MAX {
+        print("none");
+    } else {
+        print_u64(w25_s5_exits);
+    }
+    print("\n");
+
+    // W25 (rtc-wallclock) census: the 0x70/0x71 door ledger --
+    // every index select (0x70 write) and index read-back, every
+    // 0x71 data read and write, with the read side split by the
+    // latched index class: reg-A reads are UIP polls, the calendar
+    // indices 0x00..=0x09 + the century byte 0x32 are the BCD
+    // fields served, B/C/D the status regs, the rest CMOS RAM.
+    // `drd = uip+bcd+sts+ram` holds by construction.
+    print("[vmm_smoke] w25rtc done: idx=");
+    print_u64(w25r_idx);
+    print(" ird=");
+    print_u64(w25r_ird);
+    print(" drd=");
+    print_u64(w25r_drd);
+    print(" dwr=");
+    print_u64(w25r_dwr);
+    print(" uip=");
+    print_u64(w25r_uip);
+    print(" bcd=");
+    print_u64(w25r_bcd);
+    print(" sts=");
+    print_u64(w25r_sts);
+    print(" ram=");
+    print_u64(w25r_ram);
+    print("\n");
+
+    // W25 (process-lifecycle) census: the lifecycle persona's
+    // marker-line ledger, leg-verified -- every `pl`/`pc`/`ph`
+    // line the UART door carried, with `cx` the child-exit-marker
+    // subset. pl=6/pc=2/ph=1/cx=1 on a clean chain run; any short
+    // count names the step the wire never saw.
+    print("[vmm_smoke] w25p done: pl=");
+    print_u64(w25p_pl);
+    print(" pc=");
+    print_u64(w25p_pc);
+    print(" ph=");
+    print_u64(w25p_ph);
+    print(" cx=");
+    print_u64(w25p_cx);
     print("\n");
 
     // W18 (syscall-census) census: the exit-sampled frame ledger --

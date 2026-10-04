@@ -136,9 +136,12 @@ SCOPE
   * kernel/tests/r01a-host/src/lib.rs -- sorted MODS insert
     + sorted ROWS insert + END decl append.
   * init/src/loader.rs -- the staging band comment/const
-    re-aimed 4020 -> 4021 (measured demand 133 = 116
-    PT_LOAD + 16 stack + DDENV against the runner's
-    feature-enabled ELF).
+    re-aimed 4020 -> 4021 on the solo lane tree (measured
+    demand 133 = 116 PT_LOAD + 16 stack + DDENV against
+    the runner's feature-enabled ELF), then 4021 -> 4022
+    at the merge onto wave1/integration 457603047 (the
+    fused union ELF re-measures 117 PT_LOAD pages -- the
+    lanes' growths only partially overlap, demand 134).
   * TRACK-U-NATIVE-USERLAND.md -- the `| w25-tcp-bulk |`
     END row.
   * .gitignore -- `!kernel/logs/w25-tcp-bulk/**/*.log`.
@@ -176,14 +179,15 @@ PAIRED ATTRIBUTION (sorted FAILED-name comm)
   head-only (new red), 11 pins -- all EXPECTED-RED below:
     r_w25_blk_write_path::tests::stage_span_reaimed --
       superseded stage_span pin (asserts its lane-tip
-      `limit: 4020`; this lane re-aimed 4020 -> 4021 on a
-      live re-measure of the feature-enabled ELF's 116
-      PT_LOAD demand 133). Integrator-owned heal class
-      (m-AM24-2), same as every prior re-aim.
+      `limit: 4020`; this lane re-aimed 4020 -> 4022 across
+      the fused union: live re-measure of the feature-
+      enabled ELF gives 117 PT_LOAD, demand 134).
+      Integrator-owned heal class (m-AM24-2), same as
+      every prior re-aim.
     r_audit_merge30::tests::heals_and_dedup_honest +
     r_audit_merge30::tests::sanctioned_supersessions_honest --
       the audit pin asserts the loader's re-aimed literal;
-      moved by the same 4020 -> 4021 supersession.
+      moved by the same 4020 -> 4022 supersession.
     r_rev_w18_starve_bound::tests::review_bookkeeping
     r_rev_w18_syscall_census::tests::review_bookkeeping
     r_rev_w19_net_traffic::tests::review_bookkeeping
@@ -198,6 +202,64 @@ PAIRED ATTRIBUTION (sorted FAILED-name comm)
       w24-multi-conn sidecar listed as
       `zero_production_bytes*` territory reds.
   healed (base-red -> head-green): none.
+
+MERGE RE-VERIFY (onto wave1/integration 457603047)
+  Merge commit unifies 8 landed lanes (w25-acpi-poweroff +
+  rev, corr-w24-boot-gen3, w25-rtc-wallclock + rev,
+  w25-process-lifecycle + rev, corr-w25-rtc-wallclock).
+  Conflicts unioned append-only per convention: TRACK-U rows,
+  MODS/ROWS sorted inserts, END decls, .gitignore negation
+  blocks, the stage_span re-aim comment chain. The fused
+  union ELF re-measures 117 PT_LOAD pages (both sides
+  solo-measured 116; the lanes' growths only partially
+  overlap) -- demand 134 exceeds the solo-aimed 4021 band,
+  so the merge re-aims limit: 4021 -> 4022 and the
+  expected_count cell is live-recounted 5_088 -> 5_118.
+  head (fused tree):
+    test result: FAILED. 9672 passed; 666 failed; 19 ignored;
+    0 measured; 0 filtered out
+    (all 8 w25-tcp-bulk lane pins green on the fused tree)
+  new reds vs the pre-merge head run (44) -- all
+  EXPECTED-RED in the same classes:
+    stage_span supersessions (asserting the superseded
+      4018/4020/4021 literals):
+      r_w25_rtc_wallclock::tests::stage_span_reaim_holds
+      r_w25_process_lifecycle::tests::stage_span_reaimed
+      r_w25_acpi_poweroff::tests::stage_span_reaim_holds
+      r_rev_w25_rtc_wallclock::tests::stage_span_reaim_and_denial
+    territory pins tripping on this lane's declared
+      production bytes and/or the merged lanes' own drift
+      (zero_production_bytes / corr_scope_* / scope_*
+      classes): 15 r_corr_*/r_rev_* pins (w24 dns/hvc0/
+      post_exec_io/multi_conn/blk_persist/http_complete/
+      boot_gen3, w25 blk_write_path/rtc_wallclock,
+      w15 blk_mount/exception_delivery/net_bind,
+      w16 nohz_broadcast/unsafe_docs, w17 userspace_bind,
+      w20 pdptr_shadow, w21 blk_write/cf9_reset/
+      console_open, w22 blk_persist)
+    review-lane bookkeeping pins asserting their lane-tip
+      literals the fused state supersedes:
+      r_rev_w25_acpi_poweroff::tests::* (6: defect_n_* x4 +
+      impl_scope_and_lane_bookkeeping +
+      union_stage_span_remeasure_disclosed)
+      r_rev_w25_process_lifecycle::tests::* (10:
+      defect_n_* x7 + denial_log_records_span_denial +
+      impl_scope_and_lane_bookkeeping +
+      union_stage_span_remeasure_disclosed)
+      r_rev_w24_boot_gen3::tests::impl_scope_and_lane_bookkeeping
+      r_rev_w24_dns_udp::tests::scope_zero_production_bytes
+      r_rev_w24_hvc0_input::tests::scope_zero_production_bytes
+      r_rev_w24_multi_conn::tests::scope_zero_production_bytes
+      r_rev_w25_blk_write_path::tests::scope_zero_production_bytes
+      r_w24_http_complete::tests::lane_scope_is_evidence_only
+      r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+      r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+  carrier evidence unchanged: the committed run-4 log was
+  staged under the solo tree's 4021 band; the denial check
+  is per-build, so the log's guest-behavior verdict stands.
+  abi-freeze still FAILs identically on the fused tree --
+  the same single stale `ee1cbf3a` marker row; unchanged
+  base-red classification.
 
 RESIDUALS (named, out of scope)
   * In-order chained delivery only: the lane's own brief

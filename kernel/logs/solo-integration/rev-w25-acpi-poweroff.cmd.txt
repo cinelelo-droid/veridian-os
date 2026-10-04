@@ -1,0 +1,142 @@
+TIMESTAMP: 2026-10-04 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-rev-w25-acpi-poweroff
+           (lane head branched off origin/wave1-integration tip
+           16dd14b4f -- includes impl merge fe7cd1483, parents
+           deaf14cb5 (prior tip) + 41858f4c9 (lane tip))
+BASE:      16dd14b4f (wave1/integration tip at branch time)
+BRANCH:    rev/w25-acpi-poweroff (lane rev-w25-acpi-poweroff)
+COMMITS:   x2 (review deliverables only; c2 = sidecar/diff
+           recorded post-commit)
+PR:        base wave1/integration
+VERDICT:   SOUND -- 0 critical / 0 major / 0 minor / 4 notes.
+           Every substantive claim re-derives byte-exact and
+           all four refutation targets survive; the four
+           findings are comment/bookkeeping class, none
+           touching a claimed mechanism.
+
+           Re-derived claims (all VERIFIED):
+           (a) pre-door baseline: v6.6 __do_sys_reboot carries
+           the literal `if ((cmd == LINUX_REBOOT_CMD_POWER_OFF)
+           && !kernel_can_power_off()) cmd = LINUX_REBOOT_CMD_HALT;`
+           rewrite; the baseline carrier shows `w25 poweroff
+           req` :31296 -> `reboot: System halted` :31751 (the
+           kernel_halt printk -- kernel_power_off never ran)
+           -> `w4 guest halt after exits=5396` :33208 bounded
+           park -> `w15 done: halt_entries=1 ... park_polls=
+           2048` :33511 -> run done `exits=5396 guest_bytes=
+           1086` :33494; `w18 nr=169 seen=1 done=0` :33532;
+           w17r/w21cf9 censuses all-zero; zero `w25 slp`,
+           `w25 s5`, `w25 done:` lines anywhere -- the arms
+           did not exist pre-merge.
+           (b) `\_S5_` byte-exact: acpi.rs:114's appended 13
+           bytes 08 5C 5F 53 35 5F 12 06 02 0A 05 0A 00
+           re-read verbatim by the guest's own `w25 dsdt tail=`
+           :46047 (`PackageOp {2}{0x05 0x00}` -> type_a=5);
+           `w25 kmsg: ... supports S0 S5` :47894 confirms
+           acpi_sleep_state_supported registered it (v6.6
+           checks `.address` nonzero only -- the space=0 hole
+           the diag runs bisected).
+           (c) ACPICA sequence verbatim on the wire: FADT dump
+           :37158 `sctl=...b008 ssts=...b00c` (the new GAS
+           pair); after `reboot: Power down` :51146 the
+           extended arm records `w25 slp sts wr v=0x80` :52603
+           (ACPI_X_WAKE_STATUS clear -- the kernel's signature
+           value; the direct-door persona wrote v=0x1) and
+           `w25 s5 door wr v=0x34 typ=5` :52610 -- byte-exact
+           `((type_a << 2) | 0x20)` per acpi_hw_extended_sleep.
+           (d) s5_exits=8917 is the door exit = clean park,
+           not an unbounded halt: `w4 run done: exits=8917`
+           :52611 one exit later; `w15 done: halt_entries=0`
+           :52628 (vs baseline 1); consumer loop breaks on the
+           stamp (linux_leg.rs:13086); census :52647
+           `xslp_w=2 slp_en=1 slp_typ=5 s5_exits=8917`.
+           (e) all 9 census fields have real counter sites +
+           a real print site each (linux_leg.rs:9872-9888,
+           15923-15945) -- none fabricated.
+           (f) the syscall is RB_POWER_OFF verbatim: frame
+           `w18 new nr=169 ip=0x448647 di=0xfee1dead
+           si=0x28121969 dx=0x4321fedc` :50789 (magic1/magic2/
+           RB_POWER_OFF) -- the identical syscall `poweroff -f`
+           issues; `w18 nr=169 seen=1 done=0` :52651 (never
+           returned); `nr=103 done=1` :52650.
+           (g) space=0 bisect honest: diag4-s5-supported
+           registers S5 (`supports S0 S5` :47902), reaches
+           `Power down` :51154, then do_exit(0) panic
+           (`do_exit+0x949` -> `__do_sys_reboot+0x1e9`, RIP
+           0x448647 = the persona's own call-site) ->
+           panic->reboot (replayed panic in the w9 logbuf);
+           zero arm hits. diag4-direct-door-ok drives the door
+           over ioperm: `w25 direct door wr` :51649 ->
+           `w25 s5 door wr v=0x34 typ=5 @exits=8724` :51729 ->
+           census `s5_exits=8724`.
+
+           Findings (all n-class): F-W25PO-REV-1 linux_leg.rs
+           comments name `WAK_STS at bit0` twice (:1106-1107
+           and :12238) while ACPICA's constant is 0x80 (bit 7)
+           and the guest's own wire write is v=0x80.
+           F-W25PO-REV-2 the .gitignore comment describes the
+           door as `acpi_hw_legacy_sleep` SLP_TYP|SLP_EN at
+           PM1a_CNT 0xB004 while the same lane commit
+           0c7f96904 ("extended-sleep GAS door") shipped the
+           extended door at 0xB008. F-W25PO-REV-3 the lane
+           doc's "(same persona ...)" baseline gloss
+           overstates: the baseline ran an earlier persona
+           revision (zero dump lines anywhere, guest_bytes
+           1086 vs 1529). F-W25PO-REV-4 both diag carriers
+           lack committed .cmd.txt run headers -- their
+           sha256s (4ead0f0b.. / 2e1b39a5..) are uncross-
+           verifiable (the F-W24BG3-REV-2 precedent).
+           Waived: union stage_span re-measure (130, span
+           3888..4018 vs doc's 132/4020) disclosed verbatim in
+           loader.rs:2613-2622 + impl sidecar + pin comments;
+           "panic->reboot loop" carries one observed cycle +
+           deterministic re-execution; QEMU host-plane PM_TMR
+           @0xB008 is a different address plane; latch-based
+           door re-fire unreachable post-park; slp_en shares
+           one counter across both arms (one write each);
+           the GAS space byte itself is not dumped (the door
+           firing is the stronger proof); xslp_r=0 consistent
+           (no re-entry after park).
+
+EXPECTED-RED (paired base-vs-head FAILED-name diff):
+  this lane's defect pins, red by design until corr:
+    defect_n_w25po_rev1_wak_sts_bit_index
+    defect_n_w25po_rev2_gitignore_legacy_door
+    defect_n_w25po_rev3_same_persona_revision
+    defect_n_w25po_rev4_diag_cmdtxt_missing
+  sibling census/self-purity drift across the fleet is
+  integrator-owned (classified here, not chased): pre-existing
+  FAILED names identical on base and head legs.
+
+GATES (verbatim tails)
+
+  * cargo test --lib (paired, from /tmp):
+      base /tmp/w25rev-base (detached @16dd14b4f):
+        test result: FAILED. 9646 passed; 609 failed; 19 ignored; 0 measured; 0 filtered out; finished in 46.16s
+      head rev/w25-acpi-poweroff @6ae1970ad (all deliverables
+      committed):
+        test result: FAILED. 9659 passed; 613 failed; 19 ignored; 0 measured; 0 filtered out; finished in 61.30s
+      comm -23 (healed): none
+      comm -13 (new reds): 4, ALL classified --
+        CLASS A (expected-red by design, assert FIXED state):
+          defect_n_w25po_rev1_wak_sts_bit_index
+          defect_n_w25po_rev2_gitignore_legacy_door
+          defect_n_w25po_rev3_same_persona_revision
+          defect_n_w25po_rev4_diag_cmdtxt_missing
+      Module re-run (final tree): 13 passed; 4 failed -- the
+      four defect pins only; all green re-derivations hold.
+
+  * `bash tools/check-abi-freeze.sh` -- FAIL at base AND head
+    on one pre-existing lost marker (`ee1cbf3a`, the wave-a-c2
+    parion-staging merge): the committed manifest carries the
+    marker but the gated regen no longer reproduces it. Drift
+    diff base-vs-head is IDENTICAL (1 line) -- this lane adds
+    zero new surface drift; integrator-owned, classified not
+    chased. (The impl lane recorded PASS at its own tip; the
+    manifest regen drifted on the integration line since.)
+  * `cargo check --lib` -- compiles clean (warnings are
+    pre-existing fleet-wide)
+  * US-ASCII on authored files -- clean
+
+  Billing-block epoch: CI check-runs are not meaningful; the
+  local gates above are the lane's verification.
