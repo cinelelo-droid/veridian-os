@@ -140,17 +140,59 @@ GATES
     0-reflowed-lines against a formatted copy (production
     file keeps its hand-wrapped 64-col style).
   * bash tools/check-abi-freeze.sh -- PASS.
-  * host pin suite post-commit: the lane's 13 pins green;
+  * host pin suite post-commit: the lane's 15 pins green;
     paired base-vs-head FAILED-name diff names only the
     classified reds below.
   * US-ASCII on all authored bytes (verified: zero non-ASCII
     in the lane delta; pre-existing UTF-8 in touched files is
     base drift, untouched).
 
+PAIRED ATTRIBUTION (sorted FAILED-name comm)
+  base  /tmp/w24mc-base @daf08698e detached:
+    9470 passed / 591 failed / 19 ignored.
+  head  this worktree @a3a69a749 (post-commit):
+    9469 passed / 607 failed / 19 ignored
+    (head total = base + 15 lane pins, all green).
+  base-only (healed, base-red -> head-green): none.
+  head-only (new red), 16 pins -- all EXPECTED-RED below:
+    r_corr_w24_blk_persist_verify::tests::
+      corr_scope_zero_production_bytes
+    r_corr_w24_http_complete::tests::
+      corr_scope_zero_production_bytes
+    r_corr_w24_hvc0_input::tests::
+      corr_scope_zero_production_bytes
+    r_rev_w15_blk_mount::tests::zero_production_bytes
+    r_rev_w15_exception_delivery::tests::
+      zero_production_bytes_rederived
+    r_rev_w15_net_bind::tests::zero_production_bytes_rederived
+    r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+    r_rev_w20_pdptr_shadow::tests::
+      zero_unowned_production_bytes
+    r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+    r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+    r_rev_w21_console_open::tests::
+      zero_unowned_production_bytes
+    r_rev_w22_blk_persist::tests::
+      zero_unowned_production_bytes
+    r_rev_w24_hvc0_input::tests::
+      scope_zero_production_bytes
+    r_w24_http_complete::tests::lane_scope_is_evidence_only
+    r_rev_w24_http_fetch::tests::guest_client_block_rederives
+
 EXPECTED-RED (classified, not chased)
   * census literals / successor_admits sibling drift in prior
     lanes' pins -- integrator-owned, per the audit-merge-26
     row.
+  * 15 of the 16 head-only pins: scope guards asserting a
+    lane's own merge-base..HEAD carries zero bytes over
+    production/test-domain path sets (tools/ + vmm_smoke/).
+    Every later lane that lands required bytes in those
+    trees trips every such prior pin -- the same
+    integrator-owned class each wave-24 impl lane records.
+    (lane_scope_is_evidence_only is the same guard phrased
+    as the w24-http-complete lane's own declaration; the
+    same constant path-set logic applies.)
   * r_rev_w16_unsafe_docs::bookkeeping -- the rev lane's
     "reviewed-lane byte touched" guard is a repo-wide
     docs/tracku/ glob: vacuous at detached base, trips on any
@@ -158,6 +200,18 @@ EXPECTED-RED (classified, not chased)
     docs/tracku/W24_MULTI_CONN.md per the evidence bar).
     Same sanctioned drift class the w24-http-complete
     sidecar names verbatim.
+  * r_rev_w24_http_fetch::guest_client_block_rederives --
+    positional window pin: re-derives the w24 serial fetch
+    block inside a fixed 12000-char window after `w23 done`
+    and asserts `w19 netinit park` inside it. On base the
+    park mark sits 8088 chars in; this lane's mandated w24mc
+    persona block (between `w24 done` and the park mark)
+    pushes it to 21553 -- only `w19 netinit park` falls out
+    of the window, every w24-block needle still resolves and
+    the seq-order walk is unbroken. Any later persona
+    section trips it; expected positional drift, not a w24
+    fetch regression (the serial session's own evidence in
+    the carrier log is unchanged).
 
 BOUND (named, honest)
   * The wire peer is SYNTHESIZED -- not loopback, not a real
