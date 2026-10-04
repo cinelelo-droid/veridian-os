@@ -703,3 +703,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # re-derived needle slices + source audit + suite-diff).
 !kernel/logs/rev-w24-boot-gen3/**/*.log
 !kernel/logs/rev-w24-boot-gen3/**/*.txt
+# w25-tcp-bulk lane evidence dir (the verbatim carrier log --
+# the 10 KiB stream's seq-chained segment ledger + byte-exact
+# verify + teardown census).
+!kernel/logs/w25-tcp-bulk/**/*.log
+!kernel/logs/w25-tcp-bulk/**/*.txt

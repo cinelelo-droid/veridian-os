@@ -5625,6 +5625,37 @@ const W24_BODY: &[u8] = b"veridian w24 http fetch body -- wire-served\n";
 /// GET is served an honest 404 (`Content-Length: 0`).
 const W24_PATH: &[u8] = b"/w24";
 
+/// W25 (tcp-bulk): the lane's sustained multi-segment stream -- a
+/// `GET /w25` on the same :80 peer earns a staged HTTP/1.0 200
+/// whose body is `W25_BULK_LEN` bytes served across dozens of
+/// seq-chained PSH|ACK segments: the first transfer big enough to
+/// force real sliding seq/ack tracking + segment-boundary
+/// reassembly in the guest's TCP stack (w24's 3-segment response
+/// fit the pending queue whole; this stream cannot -- it flows
+/// through `w25_bulk_pump`, the live producer the rx-drain side
+/// feeds). In-order chained is the honest first bar: each staged
+/// segment's seq is the live send edge and the edge advances by
+/// exactly the payload it carried; out-of-order peer arrivals are
+/// the harder ask this lane does not take. SYNTHESIZED, same
+/// doctrine: every wire-emitted byte is built in-model -- faithful
+/// peer, never loopback.
+const W25_BULK_PATH: &[u8] = b"/w25";
+/// W25: the served body length -- >= 8 KiB so dozens of sequential
+/// peer->guest segments are forced (the bounded 8x256 pending
+/// queue holds ~1.5 KiB of staged stream at once).
+const W25_BULK_LEN: usize = 10 * 1024;
+/// W25: the payload bytes one staged body segment carries -- the
+/// wire's packet shape (eth 14 + ip 20 + tcp 20) leaves 202 bytes
+/// of the 256-slot; 200 keeps the arithmetic clean.
+const W25_BULK_SEG: usize = 200;
+/// W25: the FNV-1a fold constants -- the wire folds the SERVED
+/// body and the guest folds the RECEIVED body through the same
+/// function; equal sums on both ledgers is the byte-exact verdict
+/// (a folded sum catches a swapped/dup/lost segment that a plain
+/// byte count could miss).
+const W25_FNV_OFF: u64 = 0xcbf2_9ce4_8422_2325;
+const W25_FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
+
 /// W24 (dns-udp): the wire's first UDP service -- a synthesized
 /// authoritative nameserver on `W21_GW_IP`:53 answering real DNS
 /// queries (RFC 1035 wire format). The query's header + question
@@ -5769,6 +5800,33 @@ struct W12Wire {
     dns_o: u64,
     dns_b: u64,
     dns_k: u64,
+    // W25 (tcp-bulk): the :80 bulk stream's producer state --
+    // live only while a `GET /w25` response is mid-flight.
+    // `bulk_off` is body bytes staged so far; `bulk_edge` the
+    // chain edge every staged segment must carry -- a staged seq
+    // != edge counts `bos` (out-of-order serve), an edge-behind
+    // seq also counts `brt` (a re-serve of already-sent space);
+    // the pump's chain makes both honest 0 -- counted, not
+    // assumed. The learned endpoint lets the pump run from the
+    // drain path with no guest-tx feeding. `bulk_fin` once the
+    // closing FIN|ACK is queued. `bsg`/`bby` count body segments
+    // served / payload bytes delivered; `bak` counts the guest's
+    // sliding-edge ACKs observed while the stream is live; `bsum`
+    // folds the served body FNV-1a (the guest folds its RECEIVED
+    // body through the same function -- equal sums = byte-exact).
+    bulk_on: bool,
+    bulk_fin: bool,
+    bulk_off: usize,
+    bulk_edge: u32,
+    bulk_gmac: [u8; 6],
+    bulk_gip: [u8; 4],
+    bulk_lport: u16,
+    bsg: u64,
+    bby: u64,
+    bos: u64,
+    brt: u64,
+    bak: u64,
+    bsum: u64,
 }
 
 /// W21 (arp-resolve): the 16-bit one's-complement checksum the
@@ -5984,6 +6042,65 @@ fn w24_http_head(ok: bool, body: &[u8], out: &mut [u8; 128]) -> usize {
     out[n + 2] = b'\r';
     out[n + 3] = b'\n';
     n + 4
+}
+
+/// W25 (tcp-bulk): the served body's byte formula -- a
+/// position-mixed fill the guest persona re-derives verbatim (a
+/// mismatch counts, never masks): the mul/shift/xor mix gives
+/// every offset a distinct byte, so a swapped, missing, or
+/// duplicated segment flips `bad` or the fold.
+fn w25_bulk_byte(i: u64) -> u8 {
+    (i.wrapping_mul(31)
+        .wrapping_add(i >> 4)
+        .wrapping_add(0xa5)
+        & 0xff) as u8
+}
+
+/// W25 (tcp-bulk): the staged bulk response head -- the same
+/// HTTP/1.0 shape as `w24_http_head` (a separate builder, so the
+/// w24 path stays byte-identical) with `Content-Length` emitted
+/// from `W25_BULK_LEN` -- the body's full length, which no
+/// in-flight slice can carry -- so the headers the guest parses
+/// can never disagree with the stream.
+fn w25_http_head(out: &mut [u8; 128]) -> usize {
+    let status: &[u8] = b"HTTP/1.0 200 OK\r\n";
+    let mut n = 0usize;
+    out[n..n + status.len()].copy_from_slice(status);
+    n += status.len();
+    let cl: &[u8] = b"Content-Length: ";
+    out[n..n + cl.len()].copy_from_slice(cl);
+    n += cl.len();
+    let mut digits = [0u8; 10];
+    let mut d = digits.len();
+    let mut v = W25_BULK_LEN;
+    loop {
+        d -= 1;
+        digits[d] = b'0' + (v % 10) as u8;
+        v /= 10;
+        if v == 0 {
+            break;
+        }
+    }
+    let dl = digits.len() - d;
+    out[n..n + dl].copy_from_slice(&digits[d..]);
+    n += dl;
+    out[n] = b'\r';
+    out[n + 1] = b'\n';
+    out[n + 2] = b'\r';
+    out[n + 3] = b'\n';
+    n + 4
+}
+
+/// W25 (tcp-bulk): is this request segment a `GET /w25`? -- the
+/// same request-line shape the /w24 arm parses (method token,
+/// exact path, then a SP or CR delimiter so `/w25x` cannot
+/// alias), kept a separate predicate so the /w24 arm stays
+/// byte-identical.
+fn w25_bulk_request(req: &[u8]) -> bool {
+    req.starts_with(b"GET ")
+        && req.len() > 4 + W25_BULK_PATH.len()
+        && &req[4..4 + W25_BULK_PATH.len()] == W25_BULK_PATH
+        && (req[4 + W25_BULK_PATH.len()] == b' ' || req[4 + W25_BULK_PATH.len()] == b'\r')
 }
 
 /// W24 (dns-udp): the UDP datagram checksum -- one's-complement
@@ -6778,7 +6895,111 @@ impl W12Wire {
                                 // the live edge -> hux (the
                                 // F-W24HF-REV-7 corner).
                                 if self.http_st == 2 {
-                                    if plen > 0 {
+                                    if plen > 0 && self.bulk_on {
+                                        // W25 (tcp-bulk):
+                                        // pipelined guest data
+                                        // while the bulk body is
+                                        // still streaming -- a
+                                        // real peer consumes the
+                                        // bytes at the live edge
+                                        // and counts them
+                                        // unexpected mid-stream.
+                                        self.http_gnxt = self
+                                            .http_gnxt
+                                            .wrapping_add(plen as u32);
+                                        self.http_unx += 1;
+                                        if self.http_unx <= 8 {
+                                            print("[vmm_smoke] w24 http unx st=");
+                                            print_u64(u64::from(self.http_st));
+                                            print(" seq=");
+                                            print_hex(u64::from(seq));
+                                            print("\n");
+                                        }
+                                    } else if plen > 0
+                                        && w25_bulk_request(&f[t + doff..seg_end])
+                                    {
+                                        // W25 (tcp-bulk): the bulk
+                                        // request -- counted on the
+                                        // same request ledger, then
+                                        // the stream arms. The
+                                        // request bytes consume the
+                                        // live edge only: a FIN
+                                        // riding this segment is
+                                        // left to the fin-only arm
+                                        // below (one consume site,
+                                        // honest early-abort).
+                                        self.http_req += 1;
+                                        if self.http_req <= 8 {
+                                            print("[vmm_smoke] w24 http req n=");
+                                            print_u64(plen as u64);
+                                            print(" seq=");
+                                            print_hex(u64::from(seq));
+                                            print("\n");
+                                        }
+                                        self.http_gnxt = self
+                                            .http_gnxt
+                                            .wrapping_add(plen as u32);
+                                        print("[vmm_smoke] w25 bulk req n=");
+                                        print_u64(plen as u64);
+                                        print(" seq=");
+                                        print_hex(u64::from(seq));
+                                        print("\n");
+                                        // Arm the stream: the
+                                        // learned endpoint lets
+                                        // the pump run from the
+                                        // drain path; the ledger
+                                        // re-zeros so a later
+                                        // `GET /w25` re-serves a
+                                        // fresh stream.
+                                        self.bulk_on = true;
+                                        self.bulk_fin = false;
+                                        self.bulk_off = 0;
+                                        self.bulk_gmac = gmac;
+                                        self.bulk_gip = gip;
+                                        self.bulk_lport = sport;
+                                        self.bsg = 0;
+                                        self.bby = 0;
+                                        self.bos = 0;
+                                        self.brt = 0;
+                                        self.bak = 0;
+                                        self.bsum = W25_FNV_OFF;
+                                        // The headers segment
+                                        // rides the live send edge
+                                        // first -- the body follows
+                                        // through the pump.
+                                        let mut head = [0u8; 128];
+                                        let hlen = w25_http_head(&mut head);
+                                        let mut p = [0u8; 256];
+                                        let n = w24_tcp_seg(
+                                            &gmac,
+                                            &gip,
+                                            sport,
+                                            self.http_wnxt,
+                                            self.http_gnxt,
+                                            W23_PSH | W23_ACK,
+                                            false,
+                                            &head[..hlen],
+                                            &mut p,
+                                        );
+                                        if self.pend_n < self.pend.len() {
+                                            self.pend[self.pend_n][..n]
+                                                .copy_from_slice(&p[..n]);
+                                            self.pend_len[self.pend_n] = n;
+                                            self.pend_n += 1;
+                                            self.http_seg += 1;
+                                            print("[vmm_smoke] w25 bulk hdr seq=");
+                                            print_hex(u64::from(self.http_wnxt));
+                                            print(" n=");
+                                            print_u64(hlen as u64);
+                                            print(" staged\n");
+                                        } else {
+                                            self.pend_drop += 1;
+                                        }
+                                        self.http_wnxt = self
+                                            .http_wnxt
+                                            .wrapping_add(hlen as u32);
+                                        self.bulk_edge = self.http_wnxt;
+                                    } else if plen > 0 {
                                         // The request segment:
                                         // parse the request line
                                         // -- `GET /w24` earns the
@@ -6902,7 +7123,33 @@ impl W12Wire {
                                         self.http_wnxt = self.http_wnxt.wrapping_add(1);
                                         self.http_st = 3;
                                     }
+                                    else if plen == 0
+                                        && flags & W23_ACK != 0
+                                        && flags & W23_FIN == 0
+                                    {
+                                        // W25 (tcp-bulk): a pure
+                                        // ACK at the live edge --
+                                        // the guest's sliding ack
+                                        // edge advancing while the
+                                        // stream flows; the
+                                        // ack-driven pacing the
+                                        // pump is fed by, counted
+                                        // in-window. No payload to
+                                        // consume, nothing else
+                                        // changes (a non-bulk
+                                        // session sees the same
+                                        // silent accept).
+                                        if self.bulk_on {
+                                            self.bak += 1;
+                                        }
+                                    }
                                     if flags & W23_FIN != 0 && self.http_st == 2 {
+                                        // W25 (tcp-bulk): a guest
+                                        // FIN mid-stream aborts the
+                                        // unsent tail honestly --
+                                        // the peer's FIN|ACK closes
+                                        // what was served.
+                                        self.bulk_on = false;
                                         // A guest FIN with no
                                         // request payload (an
                                         // empty close) -- answer
@@ -6982,6 +7229,19 @@ impl W12Wire {
                                         }
                                     } else if flags & W23_ACK != 0 && plen == 0 {
                                         self.http_ack += 1;
+                                        if self.bulk_fin {
+                                            // W25 (tcp-bulk): the
+                                            // wire drains ungated,
+                                            // so the guest's sliding
+                                            // ack edge typically
+                                            // lands post-FIN here
+                                            // rather than mid-stream
+                                            // -- same session, same
+                                            // ledger. The st==2 arm
+                                            // covers the slower-guest
+                                            // window.
+                                            self.bak += 1;
+                                        }
                                     } else {
                                         self.http_unx += 1;
                                     }
@@ -7219,7 +7479,102 @@ impl W12Wire {
                 self.pend_drop += 1;
             }
         }
+        // W25 (tcp-bulk): every observed guest frame while the
+        // stream is live is a top-up opportunity -- the ack-driven
+        // refill runs here (past the frame borrow) alongside the
+        // drain-side pump inside `rx_fill`, so neither side's
+        // cadence can starve the other.
+        if self.bulk_on {
+            self.w25_bulk_pump();
+        }
         self.tx_frame_len = 0;
+    }
+
+    /// W25 (tcp-bulk): top the pending queue up with the next
+    /// honestly-chained bulk segment -- the live producer behind
+    /// `GET /w25`. Runs from `end_tx_frame`'s frame tail (the
+    /// request's first fill + every ack-driven refill) and from
+    /// `rx_fill`'s head-packet pop (the drain-side sustainment:
+    /// each completed packet feeds the next), so a >= 8 KiB body
+    /// flows through the bounded 8x256 queue in dozens of
+    /// seq-chained segments with no guest-tx cadence able to
+    /// starve it. Each staged segment's seq IS the live send
+    /// edge (`bulk_edge` re-derives it after every advance) and
+    /// the body's last byte is followed by the peer's own
+    /// FIN|ACK -- HTTP/1.0's server-initiated close.
+    fn w25_bulk_pump(&mut self) {
+        while self.bulk_on && self.http_st == 2 && self.pend_n < self.pend.len() {
+            if self.bulk_off < W25_BULK_LEN {
+                let chunk = W25_BULK_SEG.min(W25_BULK_LEN - self.bulk_off);
+                let mut payload = [0u8; W25_BULK_SEG];
+                for (k, b) in payload[..chunk].iter_mut().enumerate() {
+                    *b = w25_bulk_byte((self.bulk_off + k) as u64);
+                }
+                let seq = self.http_wnxt;
+                if seq != self.bulk_edge {
+                    // The chain edge slipped under the stream --
+                    // an honest anomaly: the served seq is NOT
+                    // prev+len. An edge-behind seq is also a
+                    // re-serve of already-sent space.
+                    self.bos += 1;
+                    if seq.wrapping_sub(self.bulk_edge) > 0x8000_0000 {
+                        self.brt += 1;
+                    }
+                }
+                let mut p = [0u8; 256];
+                let n = w24_tcp_seg(
+                    &self.bulk_gmac,
+                    &self.bulk_gip,
+                    self.bulk_lport,
+                    seq,
+                    self.http_gnxt,
+                    W23_PSH | W23_ACK,
+                    false,
+                    &payload[..chunk],
+                    &mut p,
+                );
+                self.pend[self.pend_n][..n].copy_from_slice(&p[..n]);
+                self.pend_len[self.pend_n] = n;
+                self.pend_n += 1;
+                self.bsg += 1;
+                self.bby += chunk as u64;
+                for b in payload[..chunk].iter() {
+                    self.bsum = (self.bsum ^ u64::from(*b)).wrapping_mul(W25_FNV_PRIME);
+                }
+                self.http_wnxt = self.http_wnxt.wrapping_add(chunk as u32);
+                self.bulk_edge = self.http_wnxt;
+                self.bulk_off += chunk;
+                print("[vmm_smoke] w25 bulk seg seq=");
+                print_hex(u64::from(seq));
+                print(" n=");
+                print_u64(chunk as u64);
+                print(" staged\n");
+            } else if !self.bulk_fin {
+                let mut p = [0u8; 256];
+                let n = w24_tcp_seg(
+                    &self.bulk_gmac,
+                    &self.bulk_gip,
+                    self.bulk_lport,
+                    self.http_wnxt,
+                    self.http_gnxt,
+                    W23_FIN | W23_ACK,
+                    false,
+                    &[],
+                    &mut p,
+                );
+                self.pend[self.pend_n][..n].copy_from_slice(&p[..n]);
+                self.pend_len[self.pend_n] = n;
+                self.pend_n += 1;
+                self.bulk_fin = true;
+                self.bulk_on = false;
+                self.http_wnxt = self.http_wnxt.wrapping_add(1);
+                self.http_fna += 1;
+                self.http_st = 3;
+                print("[vmm_smoke] w25 bulk fin staged\n");
+            } else {
+                self.bulk_on = false;
+            }
+        }
     }
 }
 
@@ -7283,6 +7638,12 @@ impl NetBackend for W12Wire {
             }
             self.pend_len[self.pend.len() - 1] = 0;
             self.rx_off = 0;
+            // W25 (tcp-bulk): the drain side of the stream --
+            // each completed head packet frees a slot the pump
+            // fills with the next chained segment (or the
+            // closing FIN), so the queue never empties mid-body
+            // and the guest's rx never waits on its own tx.
+            self.w25_bulk_pump();
         }
         n
     }
@@ -7824,6 +8185,30 @@ fn w15net_done(
     print_u64(wire.http_ckb);
     print(" hdp=");
     print_u64(wire.http_dup);
+    // W25 (tcp-bulk): the bulk stream's ledger -- `bsg` body
+    // segments served, `bby` payload bytes delivered, `bos`
+    // staged segments off the chain edge (out-of-order count;
+    // the pump's chain makes it honest 0 -- counted, not
+    // assumed), `brt` re-served seq space (retransmit count;
+    // the pump never re-serves), `bak` the guest's sliding-edge
+    // ACKs observed while the stream was live, `bfn` the closing
+    // FIN|ACK staged flag, `bsum` the FNV-1a fold of the served
+    // body. A clean bulk run reads bsg>=10 bby>=8192 bos=0
+    // brt=0 bfn=1 with `bsum` matching the guest's own fold.
+    print(" bsg=");
+    print_u64(wire.bsg);
+    print(" bby=");
+    print_u64(wire.bby);
+    print(" bos=");
+    print_u64(wire.bos);
+    print(" brt=");
+    print_u64(wire.brt);
+    print(" bak=");
+    print_u64(wire.bak);
+    print(" bfn=");
+    print_u64(u64::from(wire.bulk_fin));
+    print(" bsum=");
+    print_hex(wire.bsum);
     // W24 (dns-udp): the :53 nameserver's ledger -- `dnq`
     // well-formed queries observed, `dna` A-record answers
     // staged, `dno` non-A QTYPE empty answers staged, `dnb`

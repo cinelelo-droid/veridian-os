@@ -1,0 +1,213 @@
+TIMESTAMP: 2026-10-04 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-w25-tcp-bulk
+           (lane branched off origin/wave1/integration tip
+           deaf14cb5; Buildroot 2026.08 + linux 7.1.13 payload via
+           tools/linux-guest/build.sh + pack-net-initramfs.sh --
+           the net-init persona; packed init sha256
+           72ec6dd74f5bde4d80aa0da0e488e754a8ae5dd1bebb371bf7bb30635ca9de13,
+           initramfs sha256
+           eec9dd62e7d7bc64fb2db8c24bde9658fce67a01de44063d1944f5a25d0982f2)
+BASE:      wave1/integration
+BRANCH:    feat/w25-tcp-bulk (lane w25-tcp-bulk)
+COMMITS:   (see git log feat/w25-tcp-bulk)
+PR:        base wave1/integration
+VERDICT:   PASS -- the first sustained multi-segment bulk stream
+           through the guest's real TCP stack: GET /w25 answered
+           by a 10240-byte body across 52 seq-chained segments
+           (51 x 200B + a 40B tail; each seq = prev seq + prev
+           len exactly), read to the peer's FIN, verified
+           byte-exact two ways (formula re-derivation bad=0 +
+           wire-vs-guest FNV-1a folds equal
+           0x4987125ebbc4d925), guest SNMP counters clean
+           (RetransSegs=0, TCPOFOQueue=0), close ledger clean,
+           prior sessions unregressed. Committed log: sha256
+           b68a562cd0552b3049a9f7edaa616f98d0af69789da57735fab8a4cd19e49338,
+           432511 lines.
+
+CARRIER INVOCATION (verbatim):
+
+  build payload (buildroot 2026.08 + linux 7.1.13):
+    cd /home/ubuntu/repos/veridian-os-w25-tcp-bulk && \
+      tools/linux-guest/build.sh \
+      2>&1 | tee /home/ubuntu/buildroot-w25b.log
+    tools/linux-guest/pack-net-initramfs.sh \
+      target/linux-guest/initramfs.cpio
+
+  carrier run:
+    cd /home/ubuntu/repos/veridian-os-w25-tcp-bulk && \
+      VMM_SMOKE_FEATURES=w22-virtio-console \
+      tools/run-w3-linux-guest-r2.sh \
+        --linux-guest-carrier --cpu host --smp 1 --memory 768 \
+        --release --timeout 3600 \
+        --run-root /tmp/run-w25-tcp-bulk \
+        --log kernel/logs/w25-tcp-bulk/carrier-release.host-smp1-m768.log
+
+  pin suite:
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-w25-tcp-bulk \
+      cargo test --manifest-path \
+        /home/ubuntu/repos/veridian-os-w25-tcp-bulk/kernel/tests/r01a-host/Cargo.toml \
+        --lib
+
+EVIDENCE (what the committed log carries verbatim)
+  * third :80 session, honest handshake + request:
+    `w25b connect pr=1 err=0` (378170), `w25 bulk req n=37
+    seq=0x122a8f38` (378195 -- the GET's own guest seq),
+    `w25 bulk hdr seq=0x77243001 n=42 staged` (378196 --
+    ISN `W24_ISN + 3<<12`; headers generated from the same
+    length constant the stream serves).
+  * 52 `w25 bulk seg seq=... n=... staged` lines
+    (378197..378249): seqs 0x7724302b .. 0x7724573b at n=200
+    plus the 0x77245803 n=40 tail -- every seq exactly
+    prev+len by construction AND re-verified per stage (the
+    `bos`/`brt` anomaly counters stayed 0).
+  * guest read to the peer's FIN: `w25b send rc=37 errno=0`
+    (379282), `w25b rx total=10282 eof=1` (380417 -- 42
+    header + 10240 body, recv()==0 EOF), `w25b status=200
+    clen=10240 body=10240 eof=1 ok=1` (382101).
+  * byte-exact both directions: `w25b verify bad=0
+    sum=0x4987125ebbc4d925` (383598) -- the guest's fold of
+    what it received equals the wire's fold of what it
+    served (`bsum=` in the census).
+  * guest stack's own ledger clean: `w25b snmp retrans=0
+    ofo=0` (384746 -- /proc/net/snmp Tcp:RetransSegs and
+    /proc/net/netstat TcpExt:TCPOFOQueue whole-run).
+  * clean close: `w25b close rc=0` (385620), `w25b done`
+    (386347), `w19 netinit park` (387261).
+  * park-time census honest: last `w15net done:` reads
+    `tsy=2 ... tcl=2 tux=0 trs=0 tcb=0 tdp=0` on :7 and
+    `hcn=3 hsy=3 hya=3 hes=3 hrq=3 hbd=0 hsg=7 hak=25 hfa=3
+    hcl=3 hux=0 hrs=0 hcb=0 hdp=0` on :80, plus the new
+    bulk ledger `bsg=52 bby=10240 bos=0 brt=0 bak=17 bfn=1
+    bsum=0x4987125ebbc4d925` and `pdr=0` (the 8-deep staged
+    FIFO never dropped) with `dnq=1 dna=1 dno=0 dnb=0
+    dnk=0` (the DNS exchange clean as well).
+  * `w15 post-userspace bound: 8192 kernel exits` (432372)
+    tripped while pid1 sat parked in `pause()` -- the
+    designed end-state bound -- then `[vmm_smoke] exiting;
+    teardown via SYS_PROCESS_EXIT`; runner record
+    marker_misses=0, exit_status=0.
+
+MODEL DELTA (vmm_smoke/src/linux_leg.rs, declared test domain)
+  * `GET /w25` recognition + arm: `w25_bulk_request()`
+    (method token + exact path + SP/CR delimiter), the
+    request arm consumes only its payload edge (a riding FIN
+    stays with the fin-only arm), stages the
+    `HTTP/1.0 200 OK` + `Content-Length: 10240` headers
+    segment generated from the length constant, and arms the
+    serving ledger (endpoint learned from the request's own
+    source tuple; `bulk_edge` = post-headers send edge;
+    `bsum` seeded to the FNV-1a-64 offset; the ledger
+    re-zeros so a re-request re-serves).
+  * `w25_bulk_pump()`, the live producer: called from
+    `end_tx_frame`'s tail (the request's first fill + every
+    ack-driven refill) and `rx_fill`'s head-packet pop
+    (drain-side sustainment); each staged body segment
+    carries `seq == http_wnxt == bulk_edge` (prev+len by
+    construction, edge re-verified per stage); the last byte
+    is followed by the peer's FIN|ACK (`bfn`, st->3); a
+    guest FIN mid-stream aborts the unsent tail honestly.
+  * the bulk ack ledger `bak` counts the bulk session's
+    pure-ACKs at the live edge both mid-stream (`bulk_on`,
+    st==2 arm) and post-FIN (`bulk_fin`, st==3 hak arm) --
+    the wire's ungated drain lands most guest acks post-FIN
+    on this host (17 of the run's 25 hak counts).
+  * the census names the lane's counters after `hdp=`:
+    `bsg= bby= bos= brt= bak= bfn= bsum=`.
+  * ZERO kernel/src bytes ([DECISAO]-grade STOP). ZERO
+    shared/init bytes beyond the loader's pinned band line.
+    tools/linux-guest/src/net-init.c gains the w25b session
+    block (between the w24mc pair and `w19 netinit park`):
+    connect -> GET /w25 -> recv-to-EOF -> minimal HTTP parse
+    -> formula re-derivation + FNV-1a fold -> /proc SNMP
+    retrans/ofo counters -> close ledger.
+
+SCOPE
+  * kernel/logs/w25-tcp-bulk/ -- the committed carrier log
+    + runner .cmd.txt.
+  * kernel/logs/solo-integration/w25-tcp-bulk.cmd.txt --
+    this sidecar.
+  * kernel/tests/r01a-host/src/r_w25_tcp_bulk.rs -- 8 tests
+    (constants + persona block shape + pump call-sites +
+    seq-chain parse asserting every seg's seq == prev+len +
+    wire/guest fold equality + census fields + clean-run
+    ledgers + staging band + bookkeeping + test-domain
+    scope).
+  * kernel/tests/r01a-host/src/lib.rs -- sorted MODS insert
+    + sorted ROWS insert + END decl append.
+  * init/src/loader.rs -- the staging band comment/const
+    re-aimed 4020 -> 4021 (measured demand 133 = 116
+    PT_LOAD + 16 stack + DDENV against the runner's
+    feature-enabled ELF).
+  * TRACK-U-NATIVE-USERLAND.md -- the `| w25-tcp-bulk |`
+    END row.
+  * .gitignore -- `!kernel/logs/w25-tcp-bulk/**/*.log`.
+  * docs/tracku/W25_TCP_BULK.md -- the lane doc.
+
+GATES
+  * cargo build -p vmm_smoke --target x86_64-unknown-none
+    --release --features w22-virtio-console -- clean (the
+    literal VMM_SMOKE_FEATURES=... recipe also exercised;
+    it is a runner env var, so the bare build carries the
+    same flags via --features).
+  * rustfmt --edition 2021 --config skip_children=true --check
+    on the pin file -- clean; leg.rs/persona hunks keep their
+    files' local hand-wrapped style.
+  * bash tools/check-abi-freeze.sh -- FAIL, base-state red:
+    one stale `ee1cbf3a` marker row committed vs the
+    re-derived surface. Verified identical on a pristine
+    deaf14cb5 worktree (the tip commit's own heal removed
+    only the `||||||| ee1cbf3a` conflict-marker text in
+    ABI-FREEZE-1.0.md; the baked manifest row stayed).
+    Removing it requires a naming amendment in the frozen
+    ledger -- conformance-domain, not lane scope; zero lane
+    files are ABI-watched. Classified, not chased.
+  * host pin suite: paired base-vs-head below.
+  * US-ASCII on all authored bytes.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm)
+  base  /tmp/w25-tcp-bulk-base @deaf14cb5 detached:
+    test result: FAILED. 9628 passed; 612 failed; 19 ignored;
+    0 measured; 0 filtered out
+  head  this worktree (lane tip):
+    test result: FAILED. 9625 passed; 623 failed; 19 ignored;
+    0 measured; 0 filtered out
+    (head total = base + 8 lane pins, all green)
+  head-only (new red), 11 pins -- all EXPECTED-RED below:
+    r_w25_blk_write_path::tests::stage_span_reaimed --
+      superseded stage_span pin (asserts its lane-tip
+      `limit: 4020`; this lane re-aimed 4020 -> 4021 on a
+      live re-measure of the feature-enabled ELF's 116
+      PT_LOAD demand 133). Integrator-owned heal class
+      (m-AM24-2), same as every prior re-aim.
+    r_audit_merge30::tests::heals_and_dedup_honest +
+    r_audit_merge30::tests::sanctioned_supersessions_honest --
+      the audit pin asserts the loader's re-aimed literal;
+      moved by the same 4020 -> 4021 supersession.
+    r_rev_w18_starve_bound::tests::review_bookkeeping
+    r_rev_w18_syscall_census::tests::review_bookkeeping
+    r_rev_w19_net_traffic::tests::review_bookkeeping
+    r_rev_w19_probe_wedge::tests::review_bookkeeping
+    r_rev_w19_reset_trampoline::tests::review_bookkeeping
+    r_rev_w19_rng_bind::tests::review_bookkeeping
+    r_rev_w19_second_boot::tests::review_bookkeeping
+    r_rev_w19_vm_reset_op::tests::review_bookkeeping --
+      territory pins tripping on this lane's declared
+      production bytes (tools/linux-guest/src/net-init.c,
+      init/src/loader.rs); same expected-red class the
+      w24-multi-conn sidecar listed as
+      `zero_production_bytes*` territory reds.
+  healed (base-red -> head-green): none.
+
+RESIDUALS (named, out of scope)
+  * In-order chained delivery only: the lane's own brief
+    defers non-contiguous arrivals; the guest's
+    reassembly-of-holes path stays unproven (the `bos`/`brt`
+    anomaly counters and the guest's `ofo=` SNMP counter
+    name it when a harder leg asks).
+  * Fixed 200B segment size; the queue depth (8) and frame
+    bound (256) are the wire's own constants; varying-MTU /
+    loss-injection streams are a later leg. The wire never
+    itself retransmits (no loss on the virtio channel).
+  * abi-freeze base-state red (above): PARTIAL-honest by
+    classification, not by lane defect.

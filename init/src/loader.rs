@@ -2601,9 +2601,21 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // lane's w25 census block adds one more PT_LOAD page.
         // Band 3888..4020 inside the same fence headroom
         // (4020..4096).
+        // Re-aim (w25-tcp-bulk): the loader's own denial line
+        // on this tree names demand 133 -- re-measured on the
+        // carrier-staged agent.ld ELF (raw-phdr page-span +
+        // 16 stack + DDENV): 116 PT_LOAD + 16 + DDENV. The
+        // merged tip measures 112 PT_LOAD now (the 115 figure
+        // was the w25-blk-write-path lane's own-union count;
+        // later merges shrank the image); this lane's pump +
+        // request arm + census + persona plumbing adds four
+        // PT_LOAD pages over the tip (feature-gated console
+        // code counts inside the carrier build). Band
+        // 3888..4021 inside the same fence headroom
+        // (4021..4096).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 4020, // Re-aim (w25-blk-write-path): drift 131 + lane +1 = demand 132; inside fence 4020..4096
+            limit: 4021, // Re-aim (w25-tcp-bulk): denial line demand 133 = 116 PT_LOAD + 16 stack + DDENV; inside fence 4021..4096
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,
