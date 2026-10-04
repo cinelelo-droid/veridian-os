@@ -667,3 +667,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # -- verbatim staged echo + the dd read retiring on COM1 -- and the
 # probe's door-occupancy read names the consume-side strand).
 !kernel/logs/w24-post-exec-io/**/*.log
+# rev-w24-post-exec-io lane evidence dir (the hostile review's
+# re-derived needle slices + source audit + suite-diff).
+!kernel/logs/rev-w24-post-exec-io/**/*.log
+!kernel/logs/rev-w24-post-exec-io/**/*.txt

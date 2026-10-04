@@ -12083,6 +12083,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w24_http_fetch", /* Re-aim (rev-w24-http-fetch): review pin mod admitted sorted */
         "r_rev_w24_hvc0_input", /* Re-aim (rev-w24-hvc0-input): review pin mod admitted sorted */
         "r_rev_w24_multi_conn", /* Re-aim (rev-w24-multi-conn): review pin mod admitted sorted */
+        "r_rev_w24_post_exec_io", /* Re-aim (rev-w24-post-exec-io): review pin mod admitted sorted */
         "r_rev_w24_third_reset_bound", /* Re-aim (rev-w24-third-reset-bound): review pin mod admitted sorted */
         "r_rev_w24_init_progress", /* Re-aim (rev-w24-init-progress): review pin mod admitted sorted */
         "r_rev_w24_virtio_rng", /* Re-aim (rev-w24-virtio-rng): review pin mod admitted sorted */
@@ -13210,6 +13211,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w24-multi-conn |", /* Re-aim (w24-multi-conn): this lane's ledger row admitted sorted */
         "| w24-multi-conn-rev |", /* Re-aim (rev-w24-multi-conn): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-post-exec-io |", /* Re-aim (w24-post-exec-io): this lane's ledger row admitted sorted */
+        "| w24-post-exec-io-rev |", /* Re-aim (rev-w24-post-exec-io): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-third-reset-bound |", /* Re-aim (w24-third-reset-bound): this lane's ledger row admitted sorted */
         "| w24-third-reset-bound-rev |", /* Re-aim (rev-w24-third-reset-bound): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-virtio-rng |", /* Re-aim (w24-virtio-rng): this lane's ledger row admitted sorted */
@@ -21207,3 +21209,26 @@ pub mod r_corr_w24_multi_conn;
 // successor_admits hatch. /* Re-aim (w24-post-exec-io):
 // this lane's END decl */
 pub mod r_w24_post_exec_io;
+
+// LANE rev-w24-post-exec-io -- the hostile independent review of
+// w24-post-exec-io (impl 652e96c5e, merged @ee44fefe5). Verdict
+// REVISE -- 0 critical / 0 major / 4 minor / 2 notes: the
+// staged_inject_tail strand diagnosis, the w24_reirq pending-
+// cause re-post close, the refusal w15_inj_in_flight mark, the
+// FIXED carrier evidence (reirq census, reposted-vector ok=1
+// commits, zero park-bound, cf9 door chain to SYS_VM_RESET
+// gen=1), the honest PARTIAL, and the reverted probe instruments
+// all re-derive verbatim; the three refutation targets (MSI
+// fidelity, the in-flight mark's re-gate safety, the uart
+// foreground-dd consistency) all survive. Six defects are
+// committed-evidence narration class -- wrong counts and one
+// carrier-fact attribution on the frozen bytes -- pinned by
+// defect_m_w24pei_rev1..4 + defect_n_w24pei_rev5..6, expected-
+// red until a corr lane. Review doc
+// docs/reviews/REVIEW-W24-POST-EXEC-IO.md; evidence
+// kernel/logs/rev-w24-post-exec-io/; sidecar
+// kernel/logs/solo-integration/rev-w24-post-exec-io.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w24-post-exec-io):
+// this lane's END decl */
+pub mod r_rev_w24_post_exec_io;
