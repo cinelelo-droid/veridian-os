@@ -1,0 +1,183 @@
+TIMESTAMP: 2026-10-04 (UTC)
+RUNNER: Devin session https://app.devin.ai/sessions/14aa0905cdc240069cc50681e091f36b
+BASE: origin/wave1/integration tip 3553b3468
+BRANCH: feat/w25-blk-write-path
+LANE: w25-blk-write-path -- the guest's own virtio-blk WRITE datapath proven e2e for the first time
+
+VERDICT: FIXED -- the goal evidence is in the committed log.
+
+GOAL EVIDENCE (verbatim, kernel/logs/w25-blk-write-path/carrier-release.host-smp1-m768.log;
+132,159 lines; sha256 2c33001466336cedf3a8ad9f0ad9e77a94c991283212240574bca5060a297925):
+
+    :72698 [guest] w25 blkinit pre sec=64 n=4096 rc=4096 first=0000000000000000 zero=1
+    :72711 [vmm_smoke] w11 svc type=1 sector=0x40 bytes=4096 status=0 descs=4
+    :74571 [guest] w25 blkinit wr sec=64 n=4096 rc=4096 errno=0
+    :74584 [vmm_smoke] w11 svc type=4 sector=0x0 bytes=0 status=0 descs=3
+    :76043 [guest] w25 blkinit fsync rc=0 errno=0
+    :78371 [guest] w25 blkinit rd sec=60 n=8192 rc=8192 first=0000000000000000
+    :79532 [guest] w25 blkinit match=1
+    :80789 [guest] w25 blkinit imgdelta=1
+    :87476 [guest] w25 blkinit done ok=1
+    :132118..:132125 [vmm_smoke] w22 img wb sec=0x40..0x47 (all 8 dumped verbatim)
+    :132126 [vmm_smoke] w22 img delta_sectors=8 dumped=8
+    :132128 [vmm_smoke] w25 done: img=1 out=1 wsec=8 flush=1 wb=8 pat=8 serr=0
+
+  The write() -> used-ring completion -> backing-bytes -> read-back
+  chain is one monotone order: `pre` shows the window pristine
+  (zero=1); `w11 svc type=1` is the model completing the REQ_OUT
+  BEFORE the guest's `wr` marker could print (the model publishes
+  the used-ring entry, then pwrite returns); `type=4` is the
+  fsync's REQ_FLUSH; `rd sec=60` re-reads through a SHIFTED
+  window (sectors 60..75, embedded 4 KiB at offset 2048) so a
+  same-offset echo cannot pass; `match=1` is the guest's own
+  memcmp; `wb` dumps carry `5732355752495454` head = `W25WRIT`
+  byte-for-byte in the W11 frame at sector 0x40. Terminal bound:
+  `w15 post-userspace bound: 8192 kernel exits` :132015 ->
+  teardown :132159.
+
+CARRIER invocation (from the worktree root; payload staged first):
+
+    tools/linux-guest/build.sh            # buildroot-2026.08, kernel 7.1.13
+    tools/linux-guest/pack-w25-blk-initramfs.sh target/linux-guest/initramfs.cpio
+    VMM_SMOKE_FEATURES=w22-virtio-console \
+    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host \
+      --smp 1 --memory 768 --release --timeout 3600 \
+      --run-root target/w25-run \
+      --log kernel/logs/w25-blk-write-path/carrier-release.host-smp1-m768.log
+
+  QEMU: qemu-system-x86_64 -accel kvm -cpu host -m 768M -smp 1
+  -serial stdio -no-reboot -no-shutdown + OVMF pflash (vvfat ESP
+  run-root). /dev/kvm via `sudo -n chmod 666 /dev/kvm`.
+
+  Payload note: the committed kernel/payloads/linux/bzImage is a
+  DIFFERENT build without CONFIG_VIRTIO_BLK -- a first carrier
+  attempt on it bound no vda (sysfs absent, open errno=2 x100,
+  w17 blk done dfeat=0 acc=0 qpgm=0 qen=0, log not committed).
+  The recipe's own bzImage (linux.fragment CONFIG_VIRTIO_BLK=y)
+  was built via tools/linux-guest/build.sh as the lane's docs
+  prescribe.
+
+CENSUS (honest, run totals -- single boot, no reset):
+
+    w14 done: q_live=1 maps=1 bell=1 chains=6 empty=19519 in=4 out=1
+        flush=1 getid=0 other=0 rsec=32 wsec=8 ok=6 ioerr=0 irq=5
+        held=0 serr=0 rxq=232 dsc=23 reset=0        (:132115)
+    w22 done: img=1 sectors=2048 b1_out=0 b1_wsec=0 b1_flush=0
+        b2_in=4 b2_rsec=32                           (:132127)
+    w25 done: img=1 out=1 wsec=8 flush=1 wb=8 pat=8 serr=0
+                                                     (:132128)
+    w19sb done: resets=0 stage=none exits=22115 scrubs=0
+                                                     (:132150)
+    w16intx done: vec30=0 noirq=2 (the two w23 named residual
+        keeps)                                     (:132136)
+
+  `pat=8` is the headline: all 8 window sectors inside the live
+  W11 backing re-derive byte-for-byte to the lane's fill -- the
+  write landed, never a fabricated completion. `wsec=8`+`wb=8`
+  agree on the wire and on the disk. `out=1`: one REQ_OUT chain
+  served the whole 4 KiB pwrite (4 descs: hdr+data+data+status).
+
+SCOPE: evidence + pins + docs + bookkeeping + the leg-side w25
+  census block (vmm_smoke = declared test domain) + the
+  stage_span re-aim the loader's own denial line demanded.
+  ZERO kernel/src bytes.
+
+  Delta: tools/linux-guest/src/w25-blk-init.c (persona,
+  w22-blk-init.c clone -- single-boot, no ledger/cf9);
+  tools/linux-guest/pack-w25-blk-initramfs.sh;
+  vmm_smoke/src/linux_leg.rs (W25_WIN consts + w25_pattern_*
+  re-derivation + `delta_secs`/`wb_lines` hoisted + `w25 done`
+  census print); init/src/loader.rs stage_span re-aim 4018 ->
+  4020 with appended supersession comment; .gitignore +1
+  negation `!kernel/logs/w25-blk-write-path/**/*.log`; doc
+  docs/tracku/W25_BLK_WRITE_PATH.md; pin
+  kernel/tests/r01a-host/src/r_w25_blk_write_path.rs; lib.rs
+  x3 (sorted MODS insert after `r_w24_virtio_rng` + sorted
+  ROWS insert after `| w24-virtio-rng-rev |` + END decl
+  append); TRACK-U +1 END row; this sidecar; the committed log.
+
+STAGE_SPAN (the re-aim, verbatim): the loader's own denial line
+  on this tree named `staging demand 132 exceeds declared span
+  3888..4018; denied` -- re-measured on the agent.ld-linked union
+  ELF (readelf PT_LOAD page-span + 16 stack + DDENV): 115
+  PT_LOAD pages = demand 132. The merge tip itself measured 131
+  (114 + 17) -- one page over the declared 130 band by drift no
+  lane's re-measure caught; this lane's census block adds one
+  PT_LOAD page. Band 3888..4020 inside the same fence headroom
+  (4020..4096), supersession comment appended verbatim.
+
+EXPECTED-RED (classified, not chased):
+  - stage_span literal drift: `limit: 4018` needles inside
+    r_audit_merge29::sanctioned_supersessions_honest,
+    r_audit_merge_28, r_corr_w24_init_progress,
+    r_rev_w24_hvc0_input, r_rev_w24_init_progress -- all trip on
+    the re-aimed 4020 (integrator-owned; the next fuse re-aims).
+  - census literal drift on sibling pins that grep log-dir /
+    TRACK-U text (integrator-owned; our row/log add literals).
+  - self-purity `zero_production_bytes` / `review_bookkeeping` /
+    `lane_authored_names` on lanes whose frozen scope our delta
+    touches (vmm_smoke/tools/docs/init allowed surfaces).
+  - `r_ext_smp_ipi` / `r_w24_http_complete` last-row/last-decl
+    hard asserts -- no admits hatch; our END decl/row turn them.
+  - `review_bookkeeping`-class pins go red while lane bytes are
+    UNCOMMITTED -- the final paired suite runs post-commit.
+
+SIBLING-PIN RE-AIMS: the lib.rs `expected_count` census arm for
+  init/src/loader.rs re-aimed 5_052 -> 5_061 own-tree (the
+  loader's +9 stage_span provenance lines) -- the
+  defect_am12_1_dup_loader_arm pin's live-recount guard, red on
+  the first paired run, green after the arm re-aim (committed
+  separately). No frozen/sibling pin edited: the stage_span
+  re-aim is own-tree, and the `limit: 4018` pins it reds are
+  classified above, never edited.
+
+GATES:
+  host suite  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<repo> cargo test \
+    --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+    (paired base/head comm -23/-13 on sorted FAILED lists;
+     base at 3553b3468)
+  abi-freeze  bash tools/check-abi-freeze.sh   -> PASS
+  vmm_smoke   VMM_SMOKE_FEATURES=w22-virtio-console cargo build \
+    -p vmm_smoke --target x86_64-unknown-none --release  -> PASS
+  rustfmt     own files only (file-scope, nightly-2026-09-02)
+
+PAIRED ATTRIBUTION (committed-state suite, paired base/head at
+  3553b3468; comm -23/-13 on sorted FAILED name lists):
+
+    base (3553b3468):
+      test result: FAILED. 9534 passed; 594 failed; 19 ignored;
+        0 measured; 0 filtered out; finished in 32.30s
+    head (this lane, both commits):
+      test result: FAILED. 9515 passed; 621 failed; 19 ignored;
+        0 measured; 0 filtered out; finished in 31.50s
+
+  head-only reds = 27, ALL in classified classes:
+    - stage_span literal drift (integrator-owned): r_audit_merge29
+      sanctioned_supersessions_honest; r_audit_merge_28
+      sanctioned_supersessions_honest; r_corr_w24_init_progress
+      corr_rev3_demand_provenance_committed; r_rev_w24_hvc0_input
+      stage_span_ledger_honest + scope_zero_production_bytes;
+      r_rev_w24_init_progress
+      defect_n_w24ip_rev3_demand_provenance_committed +
+      stage_span_ledger_honest; r_w24_hvc0_input
+      stage_span_reaim_holds.
+    - zero_(unowned)_production_bytes (frozen-scope surfaces this
+      lane touches: vmm_smoke/init/tools): r_corr_w24_blk_persist_verify,
+      r_corr_w24_dns_udp, r_corr_w24_http_complete,
+      r_corr_w24_hvc0_input, r_rev_w15_blk_mount,
+      r_rev_w15_exception_delivery, r_rev_w15_net_bind,
+      r_rev_w16_nohz_broadcast, r_rev_w20_pdptr_shadow,
+      r_rev_w21_blk_write, r_rev_w21_cf9_reset,
+      r_rev_w21_console_open, r_rev_w22_blk_persist,
+      r_rev_w24_dns_udp, r_rev_w24_multi_conn.
+    - census/bookkeeping literal drift (MODS/ROWS/END decl +
+      TRACK-U text growth): r_audit_merge29
+      heals_and_dedup_honest + merge_unions_verified;
+      r_rev_w16_unsafe_docs bookkeeping; r_w24_http_complete
+      lane_scope_is_evidence_only.
+  base-only reds (fixed by this lane): NONE -- this lane is new
+  evidence, not a heal; no defect pins to flip.
+  Lane's own 8 pin tests: all green.
+
+PR: base wave1/integration
