@@ -632,15 +632,18 @@ mod tests {
         // Re-aim (integrator): 4028 -> 4029 with the w25-unix-socket
         // union (FEATURED demand 141); stale-side needle re-aimed
         // 4025 -> 4028.
+        // Re-aim (integrator): 4029 -> 4030 with the w25-fd-notify
+        // union (FEATURED demand 142); stale-side needle stays
+        // at the check that no superseded band literal survives.
         assert_eq!(
-            loader.matches("limit: 4029").count(),
+            loader.matches("limit: 4030").count(),
             1,
-            "m-AM32-1: stage_span limit: 4029 census != 1 \
+            "m-AM32-1: stage_span limit: 4030 census != 1 \
              (the heal keeps exactly one surviving limit row)"
         );
         assert!(
-            !loader.contains("limit: 4028"),
-            "m-AM32-1: stale base-side limit: 4028 row present"
+            !loader.contains("limit: 4029"),
+            "m-AM32-1: stale base-side limit: 4029 row present"
         );
     }
 

@@ -11962,6 +11962,31 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25ux_scs = 0u64;
     let mut w25ux_scr = 0u64;
     let mut w25ux_off = 0u64;
+    // W25 (fd-notify): the timerfd/eventfd/signalfd persona's
+    // stage markers, counted per stage as they cross the UART
+    // door -- `tcr`/`tst` the timerfd create + arm, `pol` the
+    // notification wait, `twt`/`tpr` the expiry reads, `efd`/
+    // `acc`/`sem`/`sct` the eventfd accumulate + semaphore
+    // legs, `sbk`/`ins`/`sfd`/`kil` the mask + never-run
+    // handler + signalfd create + raise, `srd`/`sdr` the
+    // siginfo read + drained re-read, `dlv` the handler's own
+    // emit (expected 0 -- the fd carried the signal).
+    let mut w25fd_tcr = 0u64;
+    let mut w25fd_tst = 0u64;
+    let mut w25fd_pol = 0u64;
+    let mut w25fd_twt = 0u64;
+    let mut w25fd_tpr = 0u64;
+    let mut w25fd_efd = 0u64;
+    let mut w25fd_acc = 0u64;
+    let mut w25fd_sem = 0u64;
+    let mut w25fd_sct = 0u64;
+    let mut w25fd_sbk = 0u64;
+    let mut w25fd_ins = 0u64;
+    let mut w25fd_sfd = 0u64;
+    let mut w25fd_kil = 0u64;
+    let mut w25fd_srd = 0u64;
+    let mut w25fd_sdr = 0u64;
+    let mut w25fd_dlv = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -14327,6 +14352,80 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                             && !uart.line(n).contains("off fail")
                                         {
                                             w25ux_off += 1;
+                                        }
+                                        // W25 (fd-notify): the
+                                        // notification chain's
+                                        // stage markers -- each
+                                        // is a create/arm/wait/
+                                        // read/raise/drain step
+                                        // the door carried
+                                        // verbatim. The
+                                        // `<stage> fail` abort
+                                        // marks never count as
+                                        // their stages.
+                                        if uart.line(n).contains("w25fd tcr ")
+                                            && !uart.line(n).contains("tcr fail")
+                                        {
+                                            w25fd_tcr += 1;
+                                        }
+                                        if uart.line(n).contains("w25fd tst ")
+                                            && !uart.line(n).contains("tst fail")
+                                        {
+                                            w25fd_tst += 1;
+                                        }
+                                        if uart.line(n).contains("w25fd pol ") {
+                                            w25fd_pol += 1;
+                                        }
+                                        if uart.line(n).contains("w25fd twt ") {
+                                            w25fd_twt += 1;
+                                        }
+                                        if uart.line(n).contains("w25fd tpr ") {
+                                            w25fd_tpr += 1;
+                                        }
+                                        if uart.line(n).contains("w25fd efd ")
+                                            && !uart.line(n).contains("efd fail")
+                                        {
+                                            w25fd_efd += 1;
+                                        }
+                                        if uart.line(n).contains("w25fd acc ") {
+                                            w25fd_acc += 1;
+                                        }
+                                        if uart.line(n).contains("w25fd sem ")
+                                            && !uart.line(n).contains("sem fail")
+                                        {
+                                            w25fd_sem += 1;
+                                        }
+                                        if uart.line(n).contains("w25fd sct ") {
+                                            w25fd_sct += 1;
+                                        }
+                                        if uart.line(n).contains("w25fd sbk ")
+                                            && !uart.line(n).contains("sbk fail")
+                                        {
+                                            w25fd_sbk += 1;
+                                        }
+                                        if uart.line(n).contains("w25fd ins ")
+                                            && !uart.line(n).contains("ins fail")
+                                        {
+                                            w25fd_ins += 1;
+                                        }
+                                        if uart.line(n).contains("w25fd sfd ")
+                                            && !uart.line(n).contains("sfd fail")
+                                        {
+                                            w25fd_sfd += 1;
+                                        }
+                                        if uart.line(n).contains("w25fd kil ")
+                                            && !uart.line(n).contains("kil fail")
+                                        {
+                                            w25fd_kil += 1;
+                                        }
+                                        if uart.line(n).contains("w25fd srd ") {
+                                            w25fd_srd += 1;
+                                        }
+                                        if uart.line(n).contains("w25fd sdr ") {
+                                            w25fd_sdr += 1;
+                                        }
+                                        if uart.line(n).contains("w25fd dlv ") {
+                                            w25fd_dlv += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -17964,6 +18063,74 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         {
             w25ux_off += 1;
         }
+        // W25 (fd-notify): the same stage-marker scans on the
+        // tail flush -- a final marker truncated mid-line still
+        // counts against its stage's ledger. The `<stage> fail`
+        // abort marks never count as their stages.
+        if uart.line(uart.pending()).contains("w25fd tcr ")
+            && !uart.line(uart.pending()).contains("tcr fail")
+        {
+            w25fd_tcr += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fd tst ")
+            && !uart.line(uart.pending()).contains("tst fail")
+        {
+            w25fd_tst += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fd pol ") {
+            w25fd_pol += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fd twt ") {
+            w25fd_twt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fd tpr ") {
+            w25fd_tpr += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fd efd ")
+            && !uart.line(uart.pending()).contains("efd fail")
+        {
+            w25fd_efd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fd acc ") {
+            w25fd_acc += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fd sem ")
+            && !uart.line(uart.pending()).contains("sem fail")
+        {
+            w25fd_sem += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fd sct ") {
+            w25fd_sct += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fd sbk ")
+            && !uart.line(uart.pending()).contains("sbk fail")
+        {
+            w25fd_sbk += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fd ins ")
+            && !uart.line(uart.pending()).contains("ins fail")
+        {
+            w25fd_ins += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fd sfd ")
+            && !uart.line(uart.pending()).contains("sfd fail")
+        {
+            w25fd_sfd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fd kil ")
+            && !uart.line(uart.pending()).contains("kil fail")
+        {
+            w25fd_kil += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fd srd ") {
+            w25fd_srd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fd sdr ") {
+            w25fd_sdr += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fd dlv ") {
+            w25fd_dlv += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -18882,6 +19049,47 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25ux_scr);
     print(" off=");
     print_u64(w25ux_off);
+    print("\n");
+
+    // W25 (fd-notify) census: the fd-notification persona's
+    // marker-line ledger, leg-verified -- every `tcr`/`tst`/
+    // `pol`/`twt`/`tpr`/`efd`/`acc`/`sem`/`sct`/`sbk`/`ins`/
+    // `sfd`/`kil`/`srd`/`sdr`/`dlv` line the UART door carried
+    // (dlv is the handler's own emit, expected 0: the fd, not a
+    // handler frame, carried the signal), any short count names
+    // the notification step the wire never saw.
+    print("[vmm_smoke] w25fd done: tcr=");
+    print_u64(w25fd_tcr);
+    print(" tst=");
+    print_u64(w25fd_tst);
+    print(" pol=");
+    print_u64(w25fd_pol);
+    print(" twt=");
+    print_u64(w25fd_twt);
+    print(" tpr=");
+    print_u64(w25fd_tpr);
+    print(" efd=");
+    print_u64(w25fd_efd);
+    print(" acc=");
+    print_u64(w25fd_acc);
+    print(" sem=");
+    print_u64(w25fd_sem);
+    print(" sct=");
+    print_u64(w25fd_sct);
+    print(" sbk=");
+    print_u64(w25fd_sbk);
+    print(" ins=");
+    print_u64(w25fd_ins);
+    print(" sfd=");
+    print_u64(w25fd_sfd);
+    print(" kil=");
+    print_u64(w25fd_kil);
+    print(" srd=");
+    print_u64(w25fd_srd);
+    print(" sdr=");
+    print_u64(w25fd_sdr);
+    print(" dlv=");
+    print_u64(w25fd_dlv);
     print("\n");
 
     // W18 (syscall-census) census: the exit-sampled frame ledger --

@@ -913,3 +913,10 @@ kernel/logs/w13-virtio-rng/**/target/
 # verbatim evidence carrier)
 !kernel/logs/w25-unix-socket/**/*.log
 !kernel/logs/w25-unix-socket/**/*.txt
+
+# w25-fd-notify lane evidence dir (the verbatim carrier log --
+# the first fd-notification e2e: timerfd expiry off the real
+# LAPIC tick + eventfd counter/semaphore + signalfd SIGUSR1
+# via fd, plus the w25fd census)
+!kernel/logs/w25-fd-notify/**/*.log
+!kernel/logs/w25-fd-notify/**/*.txt
