@@ -12095,6 +12095,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_acpi_poweroff", /* Re-aim (rev-w25-acpi-poweroff): review pin mod admitted sorted */
         "r_rev_w25_blk_write_path", /* Re-aim (rev-w25-blk-write-path): review pin mod admitted sorted */
         "r_rev_w25_rtc_wallclock", /* Re-aim (rev-w25-rtc-wallclock): review pin mod admitted sorted */
+        "r_rev_w25_process_lifecycle", /* Re-aim (rev-w25-process-lifecycle): review pin mod admitted sorted */
 
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -13242,6 +13243,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
         "| w25-blk-write-path-rev |", /* Re-aim (rev-w25-blk-write-path): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-process-lifecycle |", /* Re-aim (w25-process-lifecycle): this lane's ledger row admitted sorted */
+        "| w25-process-lifecycle-rev |", /* Re-aim (rev-w25-process-lifecycle): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-rtc-wallclock |", /* Re-aim (w25-rtc-wallclock): this lane's ledger row admitted sorted */
         "| w25-rtc-wallclock-rev |", /* Re-aim (rev-w25-rtc-wallclock): review ledger row admitted sorted (pair-adjacent to the impl row) */
 
@@ -21583,3 +21585,26 @@ pub mod r_w25_process_lifecycle;
 // successor_admits hatch. /* Re-aim (rev-w25-rtc-wallclock):
 // this lane's END decl */
 pub mod r_rev_w25_rtc_wallclock;
+
+// LANE rev-w25-process-lifecycle -- the hostile independent review
+// of w25-process-lifecycle (merged at 29b796009 onto
+// wave1/integration, impl merge-base a91e1b83e, lane tip d6ff2b376).
+// Verdict SOUND: 0 critical / 0 major / 0 minor / 7 notes -- every
+// goal claim re-derives verbatim from the committed carrier (fork rc
+// + child pid honest, exec markers provably from distinct binaries,
+// the wait blocked per the WNOHANG control + causal wire order, the
+// st=00002a00 decode is real arithmetic, the w16 walk finds the held
+// child and not the reaped one, all census fields have sites). The
+// seven findings are narration/record class: sidecar w25pz count +
+// non-verbatim denial quote + the unevidenced `payload staging
+// FAILED` cite, TRACK-U chain overstates the pin's edges, attempt
+// numbering inconsistent, the done-line xst=42 literal, and the
+// denial carrier's missing .cmd.txt. Seven defect_* pins assert the
+// FIXED states and stay expected-red until a corr lane.
+// Doc docs/reviews/REVIEW-W25-PROCESS-LIFECYCLE.md; evidence
+// kernel/logs/rev-w25-process-lifecycle/; sidecar
+// kernel/logs/solo-integration/rev-w25-process-lifecycle.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-process-lifecycle):
+// this lane's END decl */
+pub mod r_rev_w25_process_lifecycle;
