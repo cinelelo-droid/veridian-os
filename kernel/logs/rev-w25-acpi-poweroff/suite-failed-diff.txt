@@ -1,0 +1,29 @@
+rev-w25-acpi-poweroff paired suite FAILED-name diff.
+BASE: detached worktree at 16dd14b4f (wave1/integration tip at branch time).
+HEAD: rev/w25-acpi-poweroff lane tip 6ae1970ad (all deliverables committed).
+
+Invocation (both legs):
+  cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+  cargo test --manifest-path <wt>/kernel/tests/r01a-host/ \
+  Cargo.toml --lib
+
+Result lines:
+  BASE: test result: FAILED. 9646 passed; 609 failed; 19 ignored; 0 measured; 0 filtered out; finished in 46.16s
+  HEAD: test result: FAILED. 9659 passed; 613 failed; 19 ignored; 0 measured; 0 filtered out; finished in 61.30s
+
+FAILED-name set diff (base 609 names -> head 613 names):
+the ONLY additions are this lane's four defect_* pins,
+expected-red by design until a corr lane. All 13 green
+re-derivation pins pass. No head-unique collateral; no
+base failure went green.
+
+--- diff ---
+364a365,368
+> r_rev_w25_acpi_poweroff::tests::defect_n_w25po_rev1_wak_sts_bit_index
+> r_rev_w25_acpi_poweroff::tests::defect_n_w25po_rev2_gitignore_legacy_door
+> r_rev_w25_acpi_poweroff::tests::defect_n_w25po_rev3_same_persona_revision
+> r_rev_w25_acpi_poweroff::tests::defect_n_w25po_rev4_diag_cmdtxt_missing
+610c614
+< result: FAILED. 9646 passed; 609 failed; 19 ignored; 0 measured; 0 filtered out; finished in 46.16s
+---
+> result: FAILED. 9659 passed; 613 failed; 19 ignored; 0 measured; 0 filtered out; finished in 61.30s

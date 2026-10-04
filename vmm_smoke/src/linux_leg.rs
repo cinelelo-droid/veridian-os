@@ -1117,6 +1117,14 @@ const W25_XSLP_TYP_MASK: u8 = 0x7;
 /// log; the door line itself (the SLP_EN write) always prints.
 const W25_PM_LOG_BUDGET: u64 = 16;
 
+/// W25 (rtc-wallclock): the 0x70/0x71 door-touch transcript
+/// budget. The guest kernel's own rtc_cmos/mc146818 probe walks
+/// the register file once at boot (~14 index+data pairs), the
+/// persona's UIP poll + calendar sweep adds another dozen, so a
+/// shared bounded transcript names the decoded traffic without
+/// flooding the log; the census totals every touch regardless.
+const W25RTC_LOG_BUDGET: u64 = 96;
+
 /// W24 (third-reset-bound): the `w24 dexc` forensic dump's per-run
 /// print budget -- post-commit exception exits at a trampoline rip
 /// each get a full line-set (vector+code, mode/sregs, gate verdicts
@@ -1699,6 +1707,32 @@ fn w15_tick_census(
     print(" rte8=");
     print_hex(ioapic.rte(8));
     print("\n");
+}
+
+/// W25 (rtc-wallclock): the mc146818 register-file names -- the
+/// calendar fields (sec/min/hr/dow/dom/mon/yr + the century byte
+/// at 0x32), the status registers A/B/C/D, the alarm triples, and
+/// `ram` for the plain CMOS bytes. The door-touch transcript names
+/// every served access with this decode.
+fn w25rtc_reg_name(idx: u8) -> &'static str {
+    match idx & 0x7f {
+        0x00 => "sec",
+        0x01 => "sec_a",
+        0x02 => "min",
+        0x03 => "min_a",
+        0x04 => "hr",
+        0x05 => "hr_a",
+        0x06 => "dow",
+        0x07 => "dom",
+        0x08 => "mon",
+        0x09 => "yr",
+        0x0a => "A",
+        0x0b => "B",
+        0x0c => "C",
+        0x0d => "D",
+        0x32 => "cen",
+        _ => "ram",
+    }
 }
 
 /// W23 (irq-storm): the bounded per-inject trace -- one line per
@@ -9886,6 +9920,21 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25_xslp_ctl = 0u8;
     let mut w25_xslp_w = 0u64;
     let mut w25_xslp_r = 0u64;
+    // W25 (rtc-wallclock): the 0x70/0x71 door ledger -- index
+    // selects (0x70 writes) and index read-backs, 0x71 data reads
+    // and writes, with reads split by register class (reg-A UIP
+    // polls, the BCD calendar fields 0x00..=0x09 + century 0x32,
+    // the status regs B/C/D, plain CMOS RAM) plus the bounded
+    // decoded transcript count.
+    let mut w25r_idx = 0u64;
+    let mut w25r_ird = 0u64;
+    let mut w25r_drd = 0u64;
+    let mut w25r_dwr = 0u64;
+    let mut w25r_uip = 0u64;
+    let mut w25r_bcd = 0u64;
+    let mut w25r_sts = 0u64;
+    let mut w25r_ram = 0u64;
+    let mut w25r_log = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -11996,8 +12045,33 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             } else if port == con::PORT_B {
                                 pit2.write_gate(p1);
                             } else if port == rtc::RTC_INDEX_PORT {
+                                // W25 (rtc-wallclock): count the
+                                // index select and print it decoded
+                                // under the shared budget.
+                                w25r_idx += 1;
+                                if w25r_log < W25RTC_LOG_BUDGET {
+                                    w25r_log += 1;
+                                    print("[vmm_smoke] w25rtc io 0x70 wr sel=");
+                                    print(w25rtc_reg_name(p1 as u8));
+                                    print(" v=");
+                                    print_hex(p1 & 0xff);
+                                    print(" @exit=");
+                                    print_u64(exits);
+                                    print("\n");
+                                }
                                 rtc.write_index(p1);
                             } else if port == rtc::RTC_DATA_PORT {
+                                w25r_dwr += 1;
+                                if w25r_log < W25RTC_LOG_BUDGET {
+                                    w25r_log += 1;
+                                    print("[vmm_smoke] w25rtc io 0x71 wr reg=");
+                                    print(w25rtc_reg_name(rtc.index_byte()));
+                                    print(" v=");
+                                    print_hex(p1 & 0xff);
+                                    print(" @exit=");
+                                    print_u64(exits);
+                                    print("\n");
+                                }
                                 rtc.write_data(p1);
                             } else if port == pic::PIC_MASTER_CMD_PORT {
                                 // W16: i8259 ICW/OCW traffic was a
@@ -12667,9 +12741,52 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             } else if port == con::PIT2_DATA_PORT {
                                 pit2.read(1)
                             } else if port == rtc::RTC_INDEX_PORT {
-                                u64::from(rtc.index_byte())
+                                w25r_ird += 1;
+                                let iv = u64::from(rtc.index_byte());
+                                if w25r_log < W25RTC_LOG_BUDGET {
+                                    w25r_log += 1;
+                                    print("[vmm_smoke] w25rtc io 0x70 rd v=");
+                                    print_hex(iv);
+                                    print(" sel=");
+                                    print(w25rtc_reg_name(iv as u8));
+                                    print(" @exit=");
+                                    print_u64(exits);
+                                    print("\n");
+                                }
+                                iv
                             } else if port == rtc::RTC_DATA_PORT {
-                                rtc.read_data()
+                                // W25 (rtc-wallclock): the read side
+                                // census splits by the latched index
+                                // -- reg-A reads are UIP polls, the
+                                // calendar/century indices are the
+                                // BCD fields, B/C/D the status regs,
+                                // the rest plain CMOS RAM.
+                                w25r_drd += 1;
+                                let ridx = rtc.index_byte() & 0x7f;
+                                match ridx {
+                                    0x0a => w25r_uip += 1,
+                                    0x00..=0x09 | 0x32 => {
+                                        w25r_bcd += 1;
+                                    }
+                                    0x0b..=0x0d => w25r_sts += 1,
+                                    _ => w25r_ram += 1,
+                                }
+                                let rv = rtc.read_data();
+                                if w25r_log < W25RTC_LOG_BUDGET {
+                                    w25r_log += 1;
+                                    print("[vmm_smoke] w25rtc io 0x71 rd reg=");
+                                    print(w25rtc_reg_name(ridx));
+                                    print(" v=");
+                                    print_hex(rv & 0xff);
+                                    if ridx == 0x0a {
+                                        print(" uip=");
+                                        print_u64((rv >> 7) & 1);
+                                    }
+                                    print(" @exit=");
+                                    print_u64(exits);
+                                    print("\n");
+                                }
+                                rv
                             } else if port == pic::PIC_MASTER_CMD_PORT {
                                 pic.read_cmd(true)
                             } else if port == pic::PIC_MASTER_DATA_PORT {
@@ -15943,6 +16060,31 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     } else {
         print_u64(w25_s5_exits);
     }
+    print("\n");
+
+    // W25 (rtc-wallclock) census: the 0x70/0x71 door ledger --
+    // every index select (0x70 write) and index read-back, every
+    // 0x71 data read and write, with the read side split by the
+    // latched index class: reg-A reads are UIP polls, the calendar
+    // indices 0x00..=0x09 + the century byte 0x32 are the BCD
+    // fields served, B/C/D the status regs, the rest CMOS RAM.
+    // `drd = uip+bcd+sts+ram` holds by construction.
+    print("[vmm_smoke] w25rtc done: idx=");
+    print_u64(w25r_idx);
+    print(" ird=");
+    print_u64(w25r_ird);
+    print(" drd=");
+    print_u64(w25r_drd);
+    print(" dwr=");
+    print_u64(w25r_dwr);
+    print(" uip=");
+    print_u64(w25r_uip);
+    print(" bcd=");
+    print_u64(w25r_bcd);
+    print(" sts=");
+    print_u64(w25r_sts);
+    print(" ram=");
+    print_u64(w25r_ram);
     print("\n");
 
     // W18 (syscall-census) census: the exit-sampled frame ledger --
