@@ -2592,9 +2592,18 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // lane adds zero PT_LOAD pages over the 130 -- re-measured
         // on this tree (readelf PT_LOAD page-span + 16 stack +
         // DDENV). Band stays 3888..4018.
+        // Re-aim (w25-acpi-poweroff): the merged tip already
+        // re-measured at 131 before this lane's edits (the
+        // loader's own denial line names it -- w24-hvc0's zero-
+        // growth claim drifted +1 past 130 at merge). This lane's
+        // PM1a EVT/CNT io arms + S5 door + census grew the union
+        // ELF one more PT_LOAD page -- re-measured demand on the
+        // built ELF (readelf PT_LOAD page-span + 16 stack +
+        // DDENV): 132 (115 PT_LOAD + 16 stack + DDENV), band
+        // 3888..4020 inside the same fence headroom (4020..4096).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 4018, // Re-aim (union third-reset+init-progress): 129 + 1 = demand 130; inside fence 4018..4096
+            limit: 4020, // Re-aim (w25-acpi-poweroff): merged tip drifted to 131 + PM1a/S5 arms +1 = demand 132; inside fence 4020..4096
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,

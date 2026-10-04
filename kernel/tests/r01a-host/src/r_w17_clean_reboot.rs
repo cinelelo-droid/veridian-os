@@ -87,7 +87,13 @@ mod tests {
             let window_pos = after
                 .find("PCI_CONFIG_ADDR_PORT..PCI_CONFIG_DATA_PORT + 4")
                 .expect("config window follows the door arm");
-            assert!(window_pos < 4000, "door arm is not ahead of CF8 window");
+            assert!(
+                window_pos < 16000, /* Re-aim (w25-acpi-poweroff): 4000
+                     -> 16000 -- the lane's PM1a + extended-sleep
+                     arms landed between the reset doors and the PCI
+                     window; ordering (door ahead of CF8) unchanged */
+                "door arm is not ahead of CF8 window"
+            );
         }
     }
 

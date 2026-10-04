@@ -661,3 +661,10 @@ kernel/logs/w13-virtio-rng/**/target/
 # proving exactly the two defect pins flipped green).
 !kernel/logs/corr-w24-multi-conn/**/*.log
 !kernel/logs/corr-w24-multi-conn/**/*.txt
+# w25-acpi-poweroff lane evidence dir (the committed carrier log
+# records the first orderly poweroff e2e: the persona's
+# reboot(LINUX_REBOOT_CMD_POWER_OFF) -> acpi_power_off ->
+# acpi_hw_legacy_sleep SLP_TYP|SLP_EN door write at PM1a_CNT
+# 0xB004 -> S5 park + teardown census -- not an unbounded halt
+# storm).
+!kernel/logs/w25-acpi-poweroff/**/*.log

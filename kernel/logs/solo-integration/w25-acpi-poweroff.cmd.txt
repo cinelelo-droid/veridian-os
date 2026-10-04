@@ -1,0 +1,148 @@
+TIMESTAMP: 2026-10-04 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-w25-acpi-poweroff
+           (lane branched off origin/wave1/integration tip
+           18c2f7f27; guest persona via
+           tools/linux-guest/pack-w25-poweroff-initramfs.sh --
+           a standalone static /init carrying the poweroff
+           syscall, since the stock payload's init never
+           calls reboot(2))
+BASE:      wave1/integration
+BRANCH:    feat/w25-acpi-poweroff (lane w25-acpi-poweroff)
+COMMITS:   (see git log feat/w25-acpi-poweroff)
+PR:        base wave1/integration, title
+           `w25-acpi-poweroff: guest orderly shutdown e2e --
+           extended-sleep GAS door -> S5 park`
+VERDICT:   PASS -- guest poweroff composes e2e on the kernel's
+           own sys-off path: reboot(RB_POWER_OFF) ->
+           kernel_power_off -> do_kernel_power_off ->
+           acpi_power_off -> acpi_hw_extended_sleep ->
+           (SLP_TYP<<2)|SLP_EN door byte at SLEEP_CONTROL
+           0xB008 -> vCPU parked at the door exit -> census
+           -> clean teardown. No halt storm, no re-entry.
+CARRIER:   VMM_SMOKE_FEATURES=w22-virtio-console
+           tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+           --cpu host --smp 1 --memory 768 --release --timeout 900
+           --run-root ~/.devin-files/w25-canonical --log
+           kernel/logs/w25-acpi-poweroff/carrier-release.host-smp1-m768.log
+           (nested VMX KVM-Intel, /dev/kvm)
+
+MEASURE-FIRST BASELINE (pre-door, same persona, no \_S5_)
+  kernel/logs/w25-acpi-poweroff/baseline2-pre-door.host-smp1-m768.log:
+    [guest] veridian-ldd guest: w25 poweroff req
+    [guest] reboot: System halted
+    [vmm_smoke] w4 guest halt after exits=5396
+    [vmm_smoke] w4 run done: exits=5396 guest_bytes=1086 unsupported_msrs=0
+    [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+  -- with no S5 object advertised the guest's reboot(POWER_OFF)
+  aliases to kernel_halt (kernel_can_power_off() empty:
+  acpi_power_off never registers without \_S5_ + a live sleep
+  GAS pair); no PM1a write, no cf9, no kbd pulse -- the run
+  parks on the leg's halt bound. The door-less park is the
+  problem the lane fixes; no other door was exercised, so no
+  other machinery was built.
+
+THE BUG THE DIAG RUNS BISECTED
+  An earlier revision emitted the sleep GAS pair with
+  space_id=0 (SYSTEM_MEMORY): acpi_sleep_state_supported only
+  checks `.address` nonzero so S5 registered -- the guest kmsg
+  shows `ACPI: PM: (supports S0 S5)` -- but the door write
+  became a guest-RAM store at 0xB008: no IO exit, zero arm
+  hits, panic->reboot loop. Isolation: the persona's direct
+  ioperm+outb of the door byte fired the arm end-to-end
+  (diag4-direct-door-ok log: `w25 s5 door wr v=0x34 typ=5`),
+  proving model-side correct and the GAS space byte the only
+  defect. space_id=1 (ACPI_ADR_SPACE_SYSTEM_IO) fixed it; the
+  diag personas were then reverted so the kernel drives the
+  door.
+
+WHAT THE LANE BUILT
+  * vmm_smoke/src/boot/acpi.rs -- FADT flags bit 20 KEEPS
+    HW_REDUCED (honest for the no-PIC VM; clearing it panics
+    the guest's check_timer/IO-APIC timer route -- proven);
+    legacy PM1a fields still advertised (EVT 0xB000 len 4 /
+    CNT 0xB004 len 2); NEW `put_gas` emits SYSTEM_IO 8-bit
+    GAS regs: sleep_control_reg @244 -> 0xB008,
+    sleep_status_reg @256 -> 0xB00C; DSDT +13 B: hand-encoded
+    root-scope `\_S5_`{5,0} package (155 -> 168).
+  * vmm_smoke/src/linux_leg.rs -- extended-sleep window arm
+    (0xB008..0xB010): byte-lane ctl latch, W1C-style status
+    writes (latch stays 0), SLP_EN/SLP_TYP decode on every
+    ctl write, unconditional door print, S5 commit ->
+    w25_s5_exits -> consumer-loop break (no vCPU re-entry;
+    the post-door WAK_STS poll would stall forever). Legacy
+    PM1a EVT/CNT arms retained as bound-name latches with the
+    same door decode + park (canonical census: evt_w=0
+    cnt_w=0 -- the reduced guest never drives them). `w25
+    done:` tail census (evt_w/evt_r/cnt_w/cnt_r/xslp_w/
+    xslp_r/slp_en/slp_typ/s5_exits); W25_PM_LOG_BUDGET=16 on
+    non-door prints.
+  * tools/linux-guest/src/w25-poweroff-init.c + pack script --
+    the /init persona (com1_raw markers, FACP/DSDT byte dump
+    proving the advertised GAS pair byte-exact in-guest,
+    SYS_syslog kmsg scan surfacing the loglevel-suppressed
+    `supports S0 S5` registration line, sync(), reboot
+    (RB_POWER_OFF), miss marker, park).
+  * init/src/loader.rs -- stage_span re-aim only: merged tip
+    measured 131 pre-edit + lane's +1 PT_LOAD page = demand
+    132 (readelf PT_LOAD page-span 115 + 16 stack + DDENV),
+    band 3888..4020 inside fence headroom.
+  * kernel/tests/r01a-host/src/r_w25_acpi_poweroff.rs -- NEW
+    pin file (9 tests: FADT/DSDT needles incl. the SYSTEM_IO
+    space byte; extended+legacy arm consts/latches/door/park/
+    budget + ordering vs cf9+PCI; census needles; stage_span
+    re-aim; persona contract; canonical-log landmark + field +
+    ordering asserts; baseline absent-door asserts; docs +
+    bookkeeping + US-ASCII).
+
+EVIDENCE (each line the committed canonical log carries verbatim)
+  kernel/logs/w25-acpi-poweroff/carrier-release.host-smp1-m768.log:
+    [guest] veridian-ldd guest: w25 poweroff req
+    [guest] veridian-ldd guest: w25 facp fl=00100000
+        evt=0000b000 cnt=0000b004 sctl=000000000000b008
+        ssts=000000000000b00c
+    [guest] veridian-ldd guest: w25 dsdt tail=.. (\_S5_{5,0})
+    [guest] veridian-ldd guest: w25 kmsg: <6>[..] ACPI: PM:
+        (supports S0 S5)
+    [vmm_smoke] w25 slp sts wr v=0x80 @exits=8916
+    [vmm_smoke] w25 slp ctl wr v=0x0 @exits=8916
+    [vmm_smoke] w25 s5 door wr v=0x34 typ=5 @exits=8917
+    [vmm_smoke] w25 done: evt_w=0 evt_r=0 cnt_w=0 cnt_r=0
+        xslp_w=2 xslp_r=0 slp_en=1 slp_typ=5 s5_exits=8917
+    [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+  `v=0x80` = ACPICA's ACPI_X_WAKE_STATUS clear on
+  SLEEP_STATUS; `v=0x34` on SLEEP_CONTROL = (5<<2)|0x20 --
+  SLP_TYP 5 + SLP_EN, `\_S5_`'s type_a through the door byte.
+  The census is the teardown verdict: the park committed, one
+  door fire, both legacy blocks honestly zero, clean process
+  exit.
+
+GATES (verbatim tails)
+  * host suite (paired base 18c2f7f27 vs head; own pins):
+    `cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path \
+      <wt>/kernel/tests/r01a-host/Cargo.toml --lib`
+    head own-module filter `r_w25_acpi_poweroff`:
+      test result: ok. 9 passed; 0 failed; 0 ignored;
+      0 measured; 10152 filtered out
+    paired FAILED diff + EXPECTED-RED: see below.
+  * `VMM_SMOKE_FEATURES=w22-virtio-console cargo build -p
+    vmm_smoke --target x86_64-unknown-none --release`
+    -> Finished `release` profile, clean.
+  * `bash tools/check-abi-freeze.sh` ->
+    PASS: all 73 manifest-touching transition(s) since latest
+    gated manifest commit 3bb2feb4a4e3 are amendment-covered
+    PASS: frozen surface identical to committed manifest
+    (regen provenance verified)
+    (baseline-only historical diagnostic mid-list:
+    `FAIL (regen provenance @ 240cc1078e09)` marker-evidence
+    miss inside a covered window -- final verdict PASS.)
+  * `git diff origin/wave1/integration..HEAD -- kernel/src`
+    -> empty. US-ASCII authored files (pin/doc/persona/pack/
+    sidecar) verified byte-exact; files edited in place
+    follow their pre-existing conventions.
+
+EXPECTED-RED
+  TBD -- pending paired suite diff.
+
+PAIRED ATTRIBUTION
+  TBD -- pending paired suite diff.
