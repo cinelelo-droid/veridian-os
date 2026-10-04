@@ -1278,6 +1278,11 @@ struct W15Park<'a> {
     con_log: &'a mut u64,
     #[cfg(feature = "w22-virtio-console")]
     con_led: &'a mut W22ConLedger,
+    /// W25 (guest-shell): the scripted login feed -- the park poll
+    /// paces pushes on observed wire text like the serviced leg
+    /// does (a parked guest at `login:` still needs its answer).
+    #[cfg(feature = "w22-virtio-console")]
+    con_feed: &'a mut W25ShFeed,
 }
 
 /// One parked service quantum -- the same debits the serviced-exit
@@ -1586,6 +1591,7 @@ fn w15_park_service(p: &mut W15Park<'_>) {
         }
         if p.con_present {
             w14_poll(p.con.transport(), p.win_len, p.con_msix);
+            w25_sh_step(p.con_feed, p.con, p.con_sink);
         }
     }
     // W24 (post-exec-io): pending-cause re-posts -- after the
@@ -8208,6 +8214,30 @@ const W22_RX_GREET: &[u8] = b"w22-con-rx e2e-mark-0x022\n";
 #[cfg(feature = "w22-virtio-console")]
 const W24_HVC0_CMD: &[u8] = b"echo w24hvc0-ok\ncat /proc/version\n";
 
+/// W25 (guest-shell): the scripted login feed -- each line goes
+/// through the ONE staged-input door (`push_rx`, the merged lanes'
+/// convention) and ONLY after its trigger text lands on the wire.
+/// The interactivity evidence is that nothing session-shaped is
+/// staged at boot: every push follows a fresh sink observation
+/// (the getty `login:` prompt, a `Password:` ask, each shell `# `
+/// prompt tail).
+#[cfg(feature = "w22-virtio-console")]
+const W25_SH_USER: &[u8] = b"root\n";
+/// W25 (guest-shell): armed for an image that demands a password;
+/// the stock shadow's root field is empty so this stays unfired.
+#[cfg(feature = "w22-virtio-console")]
+const W25_SH_PASS: &[u8] = b"veridian\n";
+/// W25 (guest-shell): the canned commands plus the run's exit door
+/// (the S5 poweroff the acpi-poweroff lane armed), paced one per
+/// observed shell prompt.
+#[cfg(feature = "w22-virtio-console")]
+const W25_SH_SCRIPT: &[&[u8]] = &[
+    b"id\n",
+    b"uname -a\n",
+    b"echo w25sh-shell-ok\n",
+    b"poweroff -f\n",
+];
+
 /// W22: the `[VMM][hvc0]`-prefixed host-log door the model's
 /// `ConsoleSink` binds (r31-k 31-K1 verbatim). Every byte the guest
 /// puts on the transmitq arrives here in chain order; the door
@@ -8223,6 +8253,13 @@ struct W22ConSink {
     lines: u64,
     /// Total guest TX bytes consumed at this door.
     txb: u64,
+    /// W25 (guest-shell): the rolling last-TX window -- the scripted
+    /// feed keys its pushes on text observed on the wire (the getty
+    /// `login:` prompt, a `Password:` ask, each `# ` prompt tail),
+    /// so the sink keeps the trailing bytes addressable without a
+    /// second observer of the wire.
+    tail: [u8; 128],
+    tail_len: usize,
 }
 
 #[cfg(feature = "w22-virtio-console")]
@@ -8241,6 +8278,26 @@ impl W22ConSink {
         self.len = 0;
         self.lines += 1;
     }
+
+    /// W25 (guest-shell): `needle` appears anywhere in the rolling
+    /// tail window (an observed-truth check -- a prompt mid-window
+    /// is still the wire's recent word).
+    fn tail_has(&self, needle: &[u8]) -> bool {
+        let n = needle.len();
+        n > 0
+            && n <= self.tail_len
+            && self.tail[..self.tail_len]
+                .windows(n)
+                .any(|w| w == needle)
+    }
+
+    /// W25 (guest-shell): the tail window ENDS on `needle` -- the
+    /// wire's freshest bytes are the prompt (a mid-window copy is
+    /// stale context, not the current ask).
+    fn tail_ends(&self, needle: &[u8]) -> bool {
+        let n = needle.len();
+        n > 0 && n <= self.tail_len && self.tail[self.tail_len - n..self.tail_len] == *needle
+    }
 }
 
 #[cfg(feature = "w22-virtio-console")]
@@ -8248,6 +8305,12 @@ impl ConsoleSink for W22ConSink {
     fn emit(&mut self, bytes: &[u8]) {
         for &b in bytes {
             self.txb += 1;
+            if self.tail_len == self.tail.len() {
+                self.tail.copy_within(1.., 0);
+                self.tail_len -= 1;
+            }
+            self.tail[self.tail_len] = b;
+            self.tail_len += 1;
             if b == b'\n' {
                 self.flush();
             } else {
@@ -8397,6 +8460,113 @@ fn w22_service_rx(
 fn w24hvc0_done(cmdst: u64) {
     print("[vmm_smoke] w24hvc0 done: cmdst=");
     print_u64(cmdst);
+    print("\n");
+}
+
+/// W25 (guest-shell): the login-session feed state. `stage` walks
+/// the session ladder -- 0 waiting on getty's `login:` tail, 1
+/// username sent (a `Password:` ask or the `# ` prompt decides
+/// next), 2 password sent, 3 command pacing (one script line per
+/// `# ` tail), 4 the poweroff line sent. `seq` counts script lines
+/// already sent inside stage 3, `tries` bounds username sends
+/// against "Login incorrect" reprompts, `fed` counts push_rx-
+/// accepted bytes, and `mark` is the sink's TX byte count at the
+/// last push -- the freshness gate that makes every input follow
+/// new output (the lane's interactivity proof, and the retry
+/// pacing guard).
+#[cfg(feature = "w22-virtio-console")]
+#[derive(Default)]
+struct W25ShFeed {
+    stage: u8,
+    seq: u8,
+    tries: u8,
+    fed: u64,
+    mark: u64,
+}
+
+/// W25 (guest-shell): one feed step -- runs after each transmitq
+/// service (the wire just moved) and on the park polls. Reads the
+/// sink's rolling tail window and pushes at most one line through
+/// the staged-input door: `login:` at the tail's end takes the
+/// username (bounded re-sends only on a fresh reprompt after a
+/// failed login), `Password:` takes the password, each `# ` prompt
+/// tail takes the next script line. A stuck session degrades to a
+/// census line instead of a byte flood.
+#[cfg(feature = "w22-virtio-console")]
+fn w25_sh_step(feed: &mut W25ShFeed, con: &mut console::VirtioConsole, sink: &W22ConSink) {
+    if con.transport().needs_reset() || sink.txb == feed.mark {
+        return;
+    }
+    let login_prompt = sink.tail_ends(b"login:") || sink.tail_ends(b"login: ");
+    let shell_prompt = sink.tail_ends(b"# ");
+    let offer: &[u8] = match feed.stage {
+        0 if login_prompt => {
+            feed.stage = 1;
+            feed.tries = 1;
+            W25_SH_USER
+        }
+        1 if sink.tail_has(b"Password:") => {
+            feed.stage = 2;
+            W25_SH_PASS
+        }
+        1 if shell_prompt => {
+            feed.stage = 3;
+            feed.seq = 1;
+            W25_SH_SCRIPT[0]
+        }
+        1 if login_prompt && sink.tail_has(b"ncorrect") && feed.tries < 3 => {
+            feed.tries += 1;
+            W25_SH_USER
+        }
+        2 if shell_prompt => {
+            feed.stage = 3;
+            feed.seq = 1;
+            W25_SH_SCRIPT[0]
+        }
+        3 if shell_prompt && usize::from(feed.seq) < W25_SH_SCRIPT.len() => {
+            let i = usize::from(feed.seq);
+            feed.seq += 1;
+            if usize::from(feed.seq) == W25_SH_SCRIPT.len() {
+                feed.stage = 4;
+            }
+            W25_SH_SCRIPT[i]
+        }
+        _ => return,
+    };
+    match con.push_rx(offer) {
+        Ok(n) => {
+            feed.fed += n as u64;
+            feed.mark = sink.txb;
+            print("[vmm_smoke] w25sh feed stg=");
+            print_u64(u64::from(feed.stage));
+            print(" seq=");
+            print_u64(u64::from(feed.seq));
+            print(" n=");
+            print_u64(n as u64);
+            print("\n");
+        }
+        Err(_) => {
+            feed.mark = sink.txb;
+            print("[vmm_smoke] w25sh feed push_rx refused\n");
+        }
+    }
+}
+
+/// W25 (guest-shell): the lane's one-line census -- session stage
+/// reached, script lines sent, and bytes the staged-input door
+/// accepted. The wire evidence (the login prompt, the echoed
+/// inputs, the answers) lands inside the shared w22con line's
+/// txb/lines fields.
+#[cfg(feature = "w22-virtio-console")]
+fn w25sh_done(feed: &W25ShFeed) {
+    print("[vmm_smoke] w25sh done: stg=");
+    print_u64(u64::from(feed.stage));
+    print(" seq=");
+    print_u64(u64::from(feed.seq));
+    print(" tries=");
+    print_u64(u64::from(feed.tries));
+    print(" fed=");
+    print_u64(feed.fed);
     print("\n");
 }
 
@@ -9383,6 +9553,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // lane's own staged-input ledger, printed on `w24hvc0 done:`.
     #[cfg(feature = "w22-virtio-console")]
     let mut w24_hvc0in = 0u64;
+    // W25 (guest-shell): the scripted login feed -- the interactive
+    // session's own ledger, printed on `w25sh done:`.
+    #[cfg(feature = "w22-virtio-console")]
+    let mut w25_sh_feed = W25ShFeed::default();
     // The hvc0 door + datapath ledger + the negotiation/io census on
     // the "con" slot (shared W17IoCensus/W14Msix surfaces).
     #[cfg(feature = "w22-virtio-console")]
@@ -9391,6 +9565,8 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         len: 0,
         lines: 0,
         txb: 0,
+        tail: [0; 128],
+        tail_len: 0,
     };
     #[cfg(feature = "w22-virtio-console")]
     let mut w22_led = W22ConLedger::default();
@@ -11339,6 +11515,14 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             &mut w22_svc_log,
                             &mut w22_led,
                         );
+                    }
+                    // W25 (guest-shell): the scripted login feed --
+                    // every push keys on text the transmitq service
+                    // just landed (the mark gate makes a static
+                    // tail free), so the step runs once after the
+                    // tx/rx polls.
+                    if w22_present {
+                        w25_sh_step(&mut w25_sh_feed, w22_con, &w22_sink);
                     }
                 }
                 // W14 (virtio MSI-X): per-exit census poll -- the
@@ -13807,6 +13991,11 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         &mut w22_led,
                                     );
                                 }
+                                // W25 (guest-shell): a doorbell may
+                                // have just landed the session's
+                                // trigger text -- feed on the same
+                                // observed-wire keying.
+                                w25_sh_step(&mut w25_sh_feed, w22_con, &w22_sink);
                                 continue;
                             }
                             // Same dead-arm bound as the siblings'
@@ -13884,6 +14073,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             {
                                 w22con_done(w22_present, w22_con, &w22_sink, &w22_led);
                                 w24hvc0_done(w24_hvc0in);
+                                w25sh_done(&w25_sh_feed);
                                 w17io_done("con", &w22_io);
                             }
                             w9_halt_census(&gmap, vcpu_cptr);
@@ -14098,6 +14288,8 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 con_log: &mut w22_svc_log,
                                 #[cfg(feature = "w22-virtio-console")]
                                 con_led: &mut w22_led,
+                                #[cfg(feature = "w22-virtio-console")]
+                                con_feed: &mut w25_sh_feed,
                             };
                             let mut polls = 0u64;
                             let mut park_bound = false;
@@ -15423,6 +15615,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         {
                             w22con_done(w22_present, w22_con, &w22_sink, &w22_led);
                             w24hvc0_done(w24_hvc0in);
+                            w25sh_done(&w25_sh_feed);
                             w17io_done("con", &w22_io);
                             w14_msix_done("con", &w14_con);
                         }
@@ -16000,6 +16193,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         w22_sink.flush();
         w22con_done(w22_present, w22_con, &w22_sink, &w22_led);
         w24hvc0_done(w24_hvc0in);
+        w25sh_done(&w25_sh_feed);
         w17io_done("con", &w22_io);
     }
 

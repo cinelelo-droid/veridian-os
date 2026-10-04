@@ -745,3 +745,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # the seven defect pins stay expected-red until corr).
 !kernel/logs/rev-w25-process-lifecycle/**/*.log
 !kernel/logs/rev-w25-process-lifecycle/**/*.txt
+# w25-guest-shell lane evidence dir (the carrier log is the
+# canonical record of the interactive login session).
+!kernel/logs/w25-guest-shell/**/*.log
+!kernel/logs/w25-guest-shell/**/*.txt
