@@ -5459,6 +5459,25 @@ const W24_BODY: &[u8] = b"veridian w24 http fetch body -- wire-served\n";
 /// GET is served an honest 404 (`Content-Length: 0`).
 const W24_PATH: &[u8] = b"/w24";
 
+/// W24 (dns-udp): the wire's first UDP service -- a synthesized
+/// authoritative nameserver on `W21_GW_IP`:53 answering real DNS
+/// queries (RFC 1035 wire format). The query's header + question
+/// parse wire-side; the response echoes the question section
+/// verbatim and appends one A answer (`NAME` the `0xC00C`
+/// compression pointer into the question's name field) carrying
+/// `W24_DNS_ADDR`. A non-A QTYPE gets an honest empty answer
+/// (ANCOUNT 0); a malformed datagram or a bad UDP checksum drops
+/// counted, never silent. SYNTHESIZED, same doctrine: every
+/// wire-emitted byte is built in-model -- faithful peer, never
+/// loopback.
+const W24_DNS_PORT: u16 = 53;
+/// W24: the A-record address the answer carries -- a staged host
+/// inside the 10.0.2.0/24 net so the resolved address reads
+/// lane-clean in the log.
+const W24_DNS_ADDR: [u8; 4] = [0x0a, 0x00, 0x02, 0x42]; // 10.0.2.66
+/// W24: the TTL (seconds) the served answer carries.
+const W24_DNS_TTL: u32 = 60;
+
 /// The answer-on-demand wire — `tx_write` counts the frames the
 /// guest pushes and accumulates the chain in flight into
 /// `tx_frame`; `end_tx_frame` (called once per completed chain —
@@ -5574,6 +5593,16 @@ struct W12Wire {
     http_unx: u64,
     http_rst: u64,
     http_ckb: u64,
+    // W24 (dns-udp): the :53 peer's ledger -- `dns_q` well-formed
+    // queries observed, `dns_a` A-record answers staged, `dns_o`
+    // non-A QTYPE empty answers staged, `dns_b` malformed
+    // datagrams dropped, `dns_k` bad-checksum datagrams dropped.
+    // A clean exchange reads dns_q>=1 dns_a=1 dns_b=0 dns_k=0.
+    dns_q: u64,
+    dns_a: u64,
+    dns_o: u64,
+    dns_b: u64,
+    dns_k: u64,
 }
 
 /// W21 (arp-resolve): the 16-bit one's-complement checksum the
@@ -5791,6 +5820,118 @@ fn w24_http_head(ok: bool, body: &[u8], out: &mut [u8; 128]) -> usize {
     n + 4
 }
 
+/// W24 (dns-udp): the UDP datagram checksum -- one's-complement
+/// sum of the RFC 768 pseudo-header (src/dst addrs, zero+proto,
+/// datagram length) folded with the datagram itself; the same
+/// fold `w23_tcp_cksum` uses with protocol 17 in place of 6. On
+/// a guest datagram the field is already filled, so a valid one
+/// folds to zero -- `== 0` is the accept check; a zero field
+/// means no checksum (skipped, not a drop). On a synthesized
+/// datagram the field is zeroed first and the returned value is
+/// what it carries.
+fn w24_udp_cksum(sip: &[u8; 4], dip: &[u8; 4], dg: &[u8]) -> u16 {
+    let mut ph = [0u8; 12];
+    ph[0..4].copy_from_slice(sip);
+    ph[4..8].copy_from_slice(dip);
+    ph[9] = 17; // IPPROTO_UDP
+    let l = (dg.len() as u16).to_be_bytes();
+    ph[10] = l[0];
+    ph[11] = l[1];
+    // One's-complement addition is associative -- fold the two
+    // partial sums and complement the total.
+    let mut s = u32::from(!w21_cksum(&ph)) + u32::from(!w21_cksum(dg));
+    s = (s >> 16) + (s & 0xffff);
+    s += s >> 16;
+    !(s as u16)
+}
+
+/// W24 (dns-udp): one packet of the :53 nameserver -- eth (dst =
+/// guest MAC / src = `W21_GW_MAC`) + IPv4 (src = `W21_GW_IP` /
+/// dst the guest's address, DF, ttl 64, proto 17, header
+/// checksum recomputed) + UDP (sport `W24_DNS_PORT`, dport the
+/// query's source port, length + checksum filled) + the DNS
+/// response: the query's ID echoed, flags QR|AA|RA (RD echoes
+/// the query's), QDCOUNT 1 with the question section verbatim,
+/// and -- when `answer` -- one A answer (NAME the `0xC00C`
+/// pointer into the question, CLASS IN, `W24_DNS_TTL`,
+/// `W24_DNS_ADDR`); ANCOUNT 0 otherwise (an honest empty answer
+/// for a record the peer does not serve). `qend` is the offset
+/// in `qmsg` where the question section ends -- the parser that
+/// walked the query's name field produced it. The exact byte
+/// shape the wire emits -- not loopback, not a borrowed
+/// template. Returns the packet length.
+fn w24_dns_pkt(
+    gmac: &[u8; 6],
+    gip: &[u8; 4],
+    lport: u16,
+    qmsg: &[u8],
+    qend: usize,
+    answer: bool,
+    out: &mut [u8; 256],
+) -> usize {
+    out[0..6].copy_from_slice(gmac);
+    out[6..12].copy_from_slice(&W21_GW_MAC);
+    out[12] = 0x08;
+    out[13] = 0x00;
+    // The DNS response message: ID echoed, QR|AA|RA (+RD when
+    // the query set it), the question section verbatim, one
+    // answer when `answer`.
+    let mut msg = [0u8; 220];
+    msg[0] = qmsg[0];
+    msg[1] = qmsg[1];
+    let mut flags = 0x8480u16; // QR | AA | RA
+    if u16::from_be_bytes([qmsg[2], qmsg[3]]) & 0x0100 != 0 {
+        flags |= 0x0100; // RD echoes
+    }
+    msg[2..4].copy_from_slice(&flags.to_be_bytes());
+    msg[4..6].copy_from_slice(&1u16.to_be_bytes());
+    msg[6..8].copy_from_slice(&u16::from(answer).to_be_bytes());
+    // NSCOUNT + ARCOUNT stay zero.
+    let qsec = qend - 12;
+    msg[12..12 + qsec].copy_from_slice(&qmsg[12..qend]);
+    let mut mn = 12 + qsec;
+    if answer {
+        msg[mn] = 0xc0;
+        msg[mn + 1] = 0x0c; // NAME = ptr into the question's name
+        msg[mn + 2..mn + 4].copy_from_slice(&1u16.to_be_bytes()); // TYPE A
+        msg[mn + 4..mn + 6].copy_from_slice(&1u16.to_be_bytes()); // CLASS IN
+        msg[mn + 6..mn + 10].copy_from_slice(&W24_DNS_TTL.to_be_bytes());
+        msg[mn + 10..mn + 12].copy_from_slice(&4u16.to_be_bytes()); // RDLEN
+        msg[mn + 12..mn + 16].copy_from_slice(&W24_DNS_ADDR);
+        mn += 16;
+    }
+    // IPv4 -- ihl 5, DF set, ttl 64, proto 17.
+    let total = (20 + 8 + mn) as u16;
+    out[14] = 0x45;
+    out[15] = 0;
+    out[16..18].copy_from_slice(&total.to_be_bytes());
+    out[18] = 0;
+    out[19] = 0;
+    out[20] = 0x40;
+    out[21] = 0;
+    out[22] = 64;
+    out[23] = 17;
+    out[24] = 0;
+    out[25] = 0;
+    out[26..30].copy_from_slice(&W21_GW_IP);
+    out[30..34].copy_from_slice(gip);
+    let cs = w21_cksum(&out[14..34]);
+    out[24..26].copy_from_slice(&cs.to_be_bytes());
+    // UDP -- sport :53, dport the query's source port.
+    let t = 34usize;
+    let ulen = (8 + mn) as u16;
+    out[t..t + 2].copy_from_slice(&W24_DNS_PORT.to_be_bytes());
+    out[t + 2..t + 4].copy_from_slice(&lport.to_be_bytes());
+    out[t + 4..t + 6].copy_from_slice(&ulen.to_be_bytes());
+    out[t + 6] = 0;
+    out[t + 7] = 0;
+    out[t + 8..t + 8 + mn].copy_from_slice(&msg[..mn]);
+    let end = t + 8 + mn;
+    let cs = w24_udp_cksum(&W21_GW_IP, gip, &out[t..end]);
+    out[t + 6..t + 8].copy_from_slice(&cs.to_be_bytes());
+    end
+}
+
 impl W12Wire {
     /// W21 (arp-resolve): one completed TX chain is one frame —
     /// classify the accumulated post-header bytes and stage the
@@ -5805,6 +5946,11 @@ impl W12Wire {
     ///     reply: eth src/dst swapped, IP src/dst swapped,
     ///     type=0, id/seq/payload echoed, both checksums
     ///     recomputed.
+    ///   * UDP datagram to `W21_GW_IP`:`W24_DNS_PORT` carrying a
+    ///     well-formed DNS query -> spec-valid DNS response:
+    ///     ID echoed, question verbatim, one A answer
+    ///     (`W24_DNS_ADDR`); non-A QTYPEs an honest ANCOUNT-0
+    ///     answer (w24-dns-udp).
     fn end_tx_frame(&mut self) {
         let mut ans = [0u8; 256];
         let mut ans_len = 0usize;
@@ -6638,6 +6784,138 @@ impl W12Wire {
                         }
                     }
                 }
+            } else if f.len() >= 34
+                && u16::from_be_bytes([f[12], f[13]]) == 0x0800
+                && f[14] >> 4 == 4
+                && f[23] == 17
+                && f[30..34] == W21_GW_IP
+            {
+                // W24 (dns-udp): the first UDP service -- a real
+                // DNS query for the synthesized nameserver's :53.
+                // A zero UDP checksum field means none (RFC 768);
+                // nonzero must fold to zero. Only datagrams on
+                // `W24_DNS_PORT` parse as DNS -- other UDP still
+                // answers nothing (the :9 send probes stay silent
+                // by design). The question's stored name field
+                // ends at a 0 byte or the second byte of a 0xC0
+                // pointer; label bytes >= 0x40 (except a pointer)
+                // or a run past the datagram end are malformed.
+                // QTYPE A stages the staged-A answer; anything
+                // else stages an honest ANCOUNT-0 answer. A
+                // question too large for the wire's packet shape
+                // is the arm's own named bound (dns_b).
+                let ihl = usize::from(f[14] & 0x0f) * 4;
+                let iptot = usize::from(u16::from_be_bytes([f[16], f[17]]));
+                let t = 14 + ihl;
+                let seg_end = 14 + iptot;
+                if ihl >= 20 && iptot >= ihl + 8 && seg_end <= f.len() {
+                    let ulen = usize::from(u16::from_be_bytes([f[t + 4], f[t + 5]]));
+                    let dport = u16::from_be_bytes([f[t + 2], f[t + 3]]);
+                    if ulen >= 8 && t + ulen <= seg_end && dport == W24_DNS_PORT {
+                        let sport = u16::from_be_bytes([f[t], f[t + 1]]);
+                        let csum = u16::from_be_bytes([f[t + 6], f[t + 7]]);
+                        let gip = [f[26], f[27], f[28], f[29]];
+                        let mut gmac = [0u8; 6];
+                        gmac.copy_from_slice(&f[6..12]);
+                        let m = &f[t + 8..t + ulen];
+                        if csum != 0 && w24_udp_cksum(&gip, &W21_GW_IP, &f[t..t + ulen]) != 0 {
+                            self.dns_k += 1;
+                            if self.dns_k <= 4 {
+                                print("[vmm_smoke] w24 dns ckbad\n");
+                            }
+                        } else if m.len() >= 12 {
+                            let qd = u16::from_be_bytes([m[4], m[5]]);
+                            // Walk the question's stored name
+                            // field: labels < 0x40 end at a 0
+                            // byte; a 0xC0 pointer ends the field
+                            // on its second byte; anything else
+                            // is malformed.
+                            let mut n = 12usize;
+                            let mut name_end = 0usize;
+                            while n < m.len() {
+                                let l = usize::from(m[n]);
+                                if l == 0 {
+                                    name_end = n + 1;
+                                    break;
+                                }
+                                if l & 0xc0 == 0xc0 {
+                                    name_end = n + 2;
+                                    break;
+                                }
+                                if l & 0xc0 != 0 || n + 1 + l > m.len() {
+                                    break;
+                                }
+                                n += 1 + l;
+                            }
+                            let qend = name_end + 4;
+                            if qd >= 1 && name_end != 0 && qend <= m.len() && qend <= 198 {
+                                let qtype = u16::from_be_bytes([m[name_end], m[name_end + 1]]);
+                                self.dns_q += 1;
+                                if self.dns_q <= 8 {
+                                    print("[vmm_smoke] w24 dns qry id=");
+                                    print_hex(u64::from(u16::from_be_bytes([m[0], m[1]])));
+                                    print(" sport=");
+                                    print_u64(u64::from(sport));
+                                    print(" qtype=");
+                                    print_u64(u64::from(qtype));
+                                    print(" name=");
+                                    let mut w = 12usize;
+                                    let mut nm = [0u8; 128];
+                                    let mut nl = 0usize;
+                                    while w < name_end && nl + 1 < nm.len() {
+                                        let l = usize::from(m[w]);
+                                        if l == 0 || l & 0xc0 == 0xc0 {
+                                            break;
+                                        }
+                                        if w != 12 {
+                                            nm[nl] = b'.';
+                                            nl += 1;
+                                        }
+                                        let r = l.min(nm.len() - nl).min(m.len() - w - 1);
+                                        nm[nl..nl + r].copy_from_slice(&m[w + 1..w + 1 + r]);
+                                        nl += r;
+                                        w += 1 + l;
+                                    }
+                                    if let Ok(s) = core::str::from_utf8(&nm[..nl]) {
+                                        print(s);
+                                    }
+                                    print("\n");
+                                }
+                                let answer = qtype == 1;
+                                let mut p = [0u8; 256];
+                                let np = w24_dns_pkt(&gmac, &gip, sport, m, qend, answer, &mut p);
+                                if self.pend_n < self.pend.len() {
+                                    self.pend[self.pend_n][..np].copy_from_slice(&p[..np]);
+                                    self.pend_len[self.pend_n] = np;
+                                    self.pend_n += 1;
+                                    if answer {
+                                        self.dns_a += 1;
+                                        if self.dns_a <= 4 {
+                                            print("[vmm_smoke] w24 dns ans staged\n");
+                                        }
+                                    } else {
+                                        self.dns_o += 1;
+                                        if self.dns_o <= 4 {
+                                            print("[vmm_smoke] w24 dns nil staged\n");
+                                        }
+                                    }
+                                } else {
+                                    self.pend_drop += 1;
+                                }
+                            } else {
+                                self.dns_b += 1;
+                                if self.dns_b <= 4 {
+                                    print("[vmm_smoke] w24 dns badq\n");
+                                }
+                            }
+                        } else {
+                            self.dns_b += 1;
+                            if self.dns_b <= 4 {
+                                print("[vmm_smoke] w24 dns badq\n");
+                            }
+                        }
+                    }
+                }
             }
         }
         if ans_len > 0 {
@@ -7260,6 +7538,21 @@ fn w15net_done(
     print_u64(wire.http_ckb);
     print(" hdp=");
     print_u64(wire.http_dup);
+    // W24 (dns-udp): the :53 nameserver's ledger -- `dnq`
+    // well-formed queries observed, `dna` A-record answers
+    // staged, `dno` non-A QTYPE empty answers staged, `dnb`
+    // malformed datagrams dropped, `dnk` bad-checksum datagrams
+    // dropped. A clean exchange reads dnq>=1 dna=1 dnb=0 dnk=0.
+    print(" dnq=");
+    print_u64(wire.dns_q);
+    print(" dna=");
+    print_u64(wire.dns_a);
+    print(" dno=");
+    print_u64(wire.dns_o);
+    print(" dnb=");
+    print_u64(wire.dns_b);
+    print(" dnk=");
+    print_u64(wire.dns_k);
     print("\n");
 }
 

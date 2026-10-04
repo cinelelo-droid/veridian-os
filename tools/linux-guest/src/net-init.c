@@ -37,8 +37,16 @@
  *      segments, then the peer's FIN|ACK -- the
  *      server-initiated close). The guest reads to EOF
  *      (recv()==0), parses the status line + Content-Length and
- *      checks the body byte count against it, then close()s --
- *      then park: init must not exit.
+ *      checks the body byte count against it, then close()s.
+ *   8. w24 (dns-udp): the first real DNS exchange -- a real
+ *      RFC 1035 query (proper header + question) for the name
+ *      `w24dns.test` sent over a SOCK_DGRAM socket to the
+ *      wire's synthesized nameserver 10.0.2.2:53; the wire
+ *      answers with a spec-valid response (matching ID, one
+ *      A answer) delivered through the same virtio rx path
+ *      the ARP/ICMP/TCP answers rode, and the guest parses
+ *      the answer's A record and prints the resolved
+ *      address. Then park: init must not exit.
  *
  * Static binary (-static) -- no loader in initramfs.
  */
@@ -177,6 +185,27 @@ static void mark(const char *msg)
         if (write(fd, msg, n) < 0)
             { /* console gone is not a verdict */ }
         close(fd);
+    }
+}
+
+/* w24 (dns-udp): the stored-name-field walk shared by the
+ * question and answer parses -- returns the offset one past the
+ * field (a 0 byte ends it; a 0xc0 pointer ends it on the
+ * pointer's second byte), or -1 when malformed: a label byte
+ * >= 0x40 that is not a pointer, or a run past the message end. */
+static long dns_name_end(const unsigned char *m, size_t n, size_t p)
+{
+    for (;;) {
+        if (p >= n)
+            return -1;
+        unsigned l = m[p];
+        if (l == 0)
+            return (long)p + 1;
+        if ((l & 0xc0) == 0xc0)
+            return p + 2 <= n ? (long)p + 2 : -1;
+        if ((l & 0xc0) != 0 || p + 1 + l > n)
+            return -1;
+        p += 1 + l;
     }
 }
 
@@ -1074,6 +1103,178 @@ int main(void)
             }
         }
         mark("veridian-ldd guest: w24 done\n");
+    }
+
+    /* w24 (dns-udp): the real DNS query -> response -> parse
+     * cycle over UDP :53 -- the first UDP e2e on this wire
+     * (w19/w21 exercised only UDP *send* probes to :9, which no
+     * arm answered). The guest composes a proper RFC 1035
+     * message: 12-byte header (ID 0x2407, RD set, QDCOUNT 1)
+     * + question (w24dns.test, QTYPE A, QCLASS IN); the wire's
+     * nameserver echoes the ID + question and appends one A
+     * answer; the guest verifies ID/QR/RCODE/ANCOUNT, skips the
+     * question section, parses the first RR's RDATA as the
+     * resolved address. */
+    {
+        int ds = socket(AF_INET, SOCK_DGRAM, 0);
+        if (ds < 0) {
+            snprintf(line, sizeof line,
+                     "veridian-ldd guest: w24 dns sock errno=%d\n",
+                     errno);
+            mark(line);
+        } else {
+            static const unsigned char qry[] = {
+                0x24, 0x07,                 /* ID */
+                0x01, 0x00,                 /* flags: RD */
+                0x00, 0x01,                 /* QDCOUNT 1 */
+                0x00, 0x00,                 /* ANCOUNT */
+                0x00, 0x00,                 /* NSCOUNT */
+                0x00, 0x00,                 /* ARCOUNT */
+                0x06, 'w', '2', '4', 'd', 'n', 's',
+                0x04, 't', 'e', 's', 't',
+                0x00,
+                0x00, 0x01,                 /* QTYPE A */
+                0x00, 0x01,                 /* QCLASS IN */
+            };
+            struct sockaddr_in ns;
+            ssize_t rc;
+            int dfl = fcntl(ds, F_GETFL, 0);
+            if (dfl >= 0)
+                fcntl(ds, F_SETFL, dfl | O_NONBLOCK);
+            memset(&ns, 0, sizeof ns);
+            ns.sin_family = AF_INET;
+            ns.sin_addr.s_addr = htonl(0x0a000202);
+            ns.sin_port = htons(53);
+            rc = sendto(ds, qry, sizeof qry, 0,
+                        (const struct sockaddr *)&ns, sizeof ns);
+            snprintf(line, sizeof line,
+                     "veridian-ldd guest: w24 dns tx "
+                     "name=w24dns.test id=0x2407 len=%u "
+                     "rc=%zd errno=%d\n",
+                     (unsigned)sizeof qry, rc,
+                     rc < 0 ? errno : 0);
+            mark(line);
+            {
+                /* the query's own wire bytes, hex -- the
+                 * verbatim header+question evidence. */
+                char hx[160];
+                size_t o = 0;
+                for (size_t k = 0; k < sizeof qry; k++)
+                    o += snprintf(hx + o, sizeof hx - o, "%02x",
+                                  qry[k]);
+                snprintf(line, sizeof line,
+                         "veridian-ldd guest: w24 dns qry=%s\n",
+                         hx);
+                mark(line);
+            }
+            if (rc >= 0) {
+                unsigned char rb[256];
+                ssize_t rx = recv_wait(ds, rb, sizeof rb, 10000);
+                if (rx < 0) {
+                    snprintf(line, sizeof line,
+                             "veridian-ldd guest: w24 dns rx "
+                             "rc=%zd\n", rx);
+                    mark(line);
+                } else {
+                    /* rb is the DNS response message itself --
+                     * a DGRAM recv strips IP+UDP. The header
+                     * must echo our ID, set QR, carry RCODE 0
+                     * and ANCOUNT >= 1. */
+                    unsigned fl = 0, qd = 0, an = 0;
+                    int ok = 0;
+                    if (rx >= 12) {
+                        fl = ((unsigned)rb[2] << 8) | rb[3];
+                        qd = ((unsigned)rb[4] << 8) | rb[5];
+                        an = ((unsigned)rb[6] << 8) | rb[7];
+                    }
+                    snprintf(line, sizeof line,
+                             "veridian-ldd guest: w24 dns rx "
+                             "len=%zd id=0x%02x%02x flags=0x%04x "
+                             "qd=%u an=%u\n",
+                             rx, rx >= 1 ? rb[0] : 0,
+                             rx >= 2 ? rb[1] : 0, fl, qd, an);
+                    mark(line);
+                    {
+                        /* the response's verbatim message head,
+                         * hex. */
+                        char hx[200];
+                        size_t o = 0;
+                        size_t lim = (size_t)rx < 90
+                            ? (size_t)rx : 90;
+                        for (size_t k = 0; k < lim; k++)
+                            o += snprintf(hx + o, sizeof hx - o,
+                                          "%02x", rb[k]);
+                        snprintf(line, sizeof line,
+                                 "veridian-ldd guest: w24 dns "
+                                 "rrh=%s\n", hx);
+                        mark(line);
+                    }
+                    if (rx >= 12 && rb[0] == 0x24 && rb[1] == 0x07
+                        && (fl & 0x8000) && (fl & 0xf) == 0
+                        && an >= 1) {
+                        /* skip the question section, then parse
+                         * the first answer RR. */
+                        size_t p = 12;
+                        for (unsigned q = 0; q < qd; q++) {
+                            long e = dns_name_end(rb, (size_t)rx,
+                                                  p);
+                            if (e < 0) {
+                                p = (size_t)rx;
+                                break;
+                            }
+                            p = (size_t)e + 4;
+                        }
+                        if (p + 10 <= (size_t)rx) {
+                            long ne = dns_name_end(rb,
+                                                   (size_t)rx, p);
+                            if (ne >= 0) {
+                                p = (size_t)ne;
+                                if (p + 10 <= (size_t)rx) {
+                                    unsigned ty =
+                                        ((unsigned)rb[p] << 8)
+                                        | rb[p + 1];
+                                    unsigned cl =
+                                        ((unsigned)rb[p + 2] << 8)
+                                        | rb[p + 3];
+                                    unsigned long ttl =
+                                        ((unsigned long)rb[p + 4]
+                                         << 24)
+                                        | ((unsigned long)
+                                           rb[p + 5] << 16)
+                                        | ((unsigned long)
+                                           rb[p + 6] << 8)
+                                        | rb[p + 7];
+                                    unsigned rl =
+                                        ((unsigned)rb[p + 8] << 8)
+                                        | rb[p + 9];
+                                    p += 10;
+                                    if (ty == 1 && cl == 1
+                                        && rl == 4
+                                        && p + 4 <= (size_t)rx) {
+                                        snprintf(
+                                            line, sizeof line,
+                                            "veridian-ldd guest: "
+                                            "w24 dns "
+                                            "resolved=%u.%u.%u.%u "
+                                            "ttl=%lu\n",
+                                            rb[p], rb[p + 1],
+                                            rb[p + 2], rb[p + 3],
+                                            ttl);
+                                        mark(line);
+                                        ok = 1;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    snprintf(line, sizeof line,
+                             "veridian-ldd guest: w24 dns "
+                             "done ok=%d\n", ok);
+                    mark(line);
+                }
+            }
+            close(ds);
+        }
     }
 
     mark("veridian-ldd guest: w19 netinit park\n");
