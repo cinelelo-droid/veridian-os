@@ -857,3 +857,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # the corrective lane's deliverables)
 !kernel/logs/corr-w25-fork-exec/**/*.log
 !kernel/logs/corr-w25-fork-exec/**/*.txt
+
+# w25-mmap-fault lane evidence dir (the carrier log is the
+# verbatim evidence carrier)
+!kernel/logs/w25-mmap-fault/**/*.log
+!kernel/logs/w25-mmap-fault/**/*.txt

@@ -2713,9 +2713,21 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // exceeds declared span 3888..4024; denied"). Demand
         // 137, band 3888..4025 inside the same fence headroom
         // (4025..4096).
+        // Re-aim (w25-mmap-fault): the merged tip already
+        // re-measured at demand 138 (121 PT_LOAD pages
+        // (97+13+11)+16 stack+DDENV, feature
+        // w22-virtio-console on) -- one page of drift past
+        // the 4025 band landed after the fork/udp union
+        // re-aim; this lane's eight w25mm census arms +
+        // `w25mm done` print grew the first PT_LOAD one
+        // more page -- re-measured on the built union ELF
+        // (readelf per-segment page-span + 16 stack +
+        // DDENV): 122 PT_LOAD pages (98+13+11), demand
+        // 139, band 3888..4027 inside the same fence
+        // headroom (4027..4096).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 4025, // Re-aim (union w25-fork-exec + w25-udp-datagram): both lanes re-measured the union ELF at demand 137, band 3888..4025 inside fence headroom 4025..4096 (fork-exec: 120 PT_LOAD (97+12+11)+16 stack+DDENV; udp-datagram: +1 page over the 136 aim)
+            limit: 4027, // Re-aim (w25-mmap-fault): union ELF re-measured demand 139 (122 PT_LOAD (98+13+11)+16 stack+DDENV) over a drifted 138 base; band 3888..4027 inside fence headroom 4027..4096 (folded: union w25-fork-exec + w25-udp-datagram demand 137, band 3888..4025)
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,
