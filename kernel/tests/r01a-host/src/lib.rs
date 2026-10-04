@@ -12299,6 +12299,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w23_tcp_handshake", /* Re-aim (w23-tcp-handshake): this lane's pin mod admitted sorted */
         "r_w24_ap_bringup_bound", /* Re-aim (w24-ap-bringup-bound): this lane's pin mod admitted sorted */
         "r_w24_blk_persist_verify", /* Re-aim (w24-blk-persist-verify): this lane's pin mod admitted sorted */
+        "r_w24_boot_gen3", /* Re-aim (w24-boot-gen3): this lane's pin mod admitted sorted */
         "r_w24_cpuhp_online", /* Re-aim (w24-cpuhp-online): this lane's pin mod admitted sorted */
         "r_w24_dns_udp", /* Re-aim (w24-dns-udp): this lane's pin mod admitted sorted */
         "r_w24_guest_tick", /* Re-aim (w24-guest-tick): this lane's pin mod admitted sorted */ /* heal (audit-merge-27): admit moved to sorted position -- the f0dd1563e stale-base union appended it after r_w24_http_fetch (two-sided insert before the shared r_w24_virtio_rng anchor) */
@@ -13194,6 +13195,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w24-ap-bringup-bound |", /* Re-aim (w24-ap-bringup-bound): this lane's ledger row admitted sorted */
         "| w24-ap-bringup-bound-rev |", /* Re-aim (rev-w24-ap-bringup-bound): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-blk-persist-verify |", /* Re-aim (w24-blk-persist-verify): this lane's ledger row admitted sorted */
+        "| w24-boot-gen3 |", /* Re-aim (w24-boot-gen3): this lane's ledger row admitted sorted */
         "| w24-cpuhp-online |", /* Re-aim (w24-cpuhp-online): this lane's ledger row admitted sorted */
         "| w24-blk-persist-verify-rev |", /* Re-aim (rev-w24-blk-persist-verify): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-cpuhp-online-rev |", /* Re-aim (rev-w24-cpuhp-online): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -21228,3 +21230,23 @@ pub mod r_w24_post_exec_io;
 // successor_admits hatch. /* Re-aim (w25-blk-write-path):
 // this lane's END decl */
 pub mod r_w25_blk_write_path;
+
+// `r_w24_boot_gen3` -- lane w24-boot-gen3: characterize boot
+// generation 3 on the triple-commit carrier (w24-third-reset-bound
+// proved the door composes reqs=3/commit=3; this lane names what
+// the re-booted guest actually does). vmm_smoke-only: a fourth
+// staged input slot `W24_GEN_SCRIPTS[4]` paced through the same
+// wire arm between the w20 probe and the generation's door phase
+// (the door gate gains the appended w24-done term at both sites;
+// every pinned predecessor literal survives), gen-2 landing a
+// bounded virtio-blk sector marker + a low-RAM devmem marker and
+// gen-3 reading both back plus re-running the bounded net probe,
+// and a surviving-state ledger printed at each reset commit on
+// both sides of `w19sb_rambo` (rampre/rampost over three pinned
+// GPAs + the initrd control, disksec on the marker sector's
+// backing, vstate on the three virtio transports). Pin file
+// kernel/tests/r01a-host/src/r_w24_boot_gen3.rs; lane doc
+// docs/tracku/W24_BOOT_GEN3.md; sidecar
+// kernel/logs/solo-integration/w24-boot-gen3.cmd.txt.
+// successor_admits hatch. /* Re-aim (w24-boot-gen3):
+pub mod r_w24_boot_gen3;

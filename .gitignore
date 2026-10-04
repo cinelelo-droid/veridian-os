@@ -619,6 +619,12 @@ kernel/logs/w13-virtio-rng/**/target/
 # needle slices, source audit, and paired suite diff).
 !kernel/logs/rev-w24-third-reset-bound/**/*.log
 !kernel/logs/rev-w24-third-reset-bound/**/*.txt
+# w24-boot-gen3 lane: the committed carrier log under
+# kernel/logs/w24-boot-gen3/ is the lane evidence (boot
+# generation 3's verbatim progress -- the re-fed probes, the
+# staged marker/readback stream, and the surviving-state ledger
+# printed at each reset commit).
+!kernel/logs/w24-boot-gen3/**/*.log
 # rev-w24-init-progress lane evidence dir (the hostile review's
 !kernel/logs/rev-w24-init-progress/**/*.log
 !kernel/logs/rev-w24-init-progress/**/*.txt
