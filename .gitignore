@@ -602,3 +602,10 @@ kernel/logs/w13-virtio-rng/**/target/
 # needle slices, source audit, and paired suite diff).
 !kernel/logs/rev-w24-cpuhp-online/**/*.log
 !kernel/logs/rev-w24-cpuhp-online/**/*.txt
+# w24-third-reset-bound lane: the committed carrier log under
+# kernel/logs/w24-third-reset-bound/ is the lane evidence (the
+# third-generation native reboot's delivery-storm triple -- the
+# stale-delivery streak promotion + the third counted w17r
+# req/commit -- plus the w24 dexc forensic dump naming the
+# cascade's verdict inputs verbatim).
+!kernel/logs/w24-third-reset-bound/**/*.log

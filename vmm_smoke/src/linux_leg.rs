@@ -1028,7 +1028,11 @@ const W17_RODATA_WARN_BOUND: u64 = 2048;
 /// census'd teardown instead of riding MAX_CONSUMER_EXITS into the
 /// QEMU timeout.
 const W17R_STARVE_BOUND: u64 = 512;
-const W17R_MAX_RESETS: u64 = 2;
+// W24 (third-reset-bound): raised 2 -> 3 -- the third boot
+// generation exercises the same native reset the first two
+// committed (the stock `reboot -f` path), and its delivery
+// collapse is a real triple the door must count.
+const W17R_MAX_RESETS: u64 = 3;
 /// corr-w19vmr (F-W19VMR-REV-1): the reset door's busy-defer
 /// budget. `SYS_ERR_VM_INVALID` conflates the transient
 /// `VmBusy` states (a vCPU entered on a runner, a kick in
@@ -1064,6 +1068,25 @@ const W17R_DRAIN_EXITS: u64 = 8;
 /// ahead of the config window's latch decomposition).
 const W17R_KBD_PORT: u16 = 0x64;
 const W17R_CF9_PORT: u16 = 0xCF9;
+
+/// W24 (third-reset-bound): the `w24 dexc` forensic dump's per-run
+/// print budget -- post-commit exception exits at a trampoline rip
+/// each get a full line-set (vector+code, mode/sregs, gate verdicts
+/// and walk chains, resolved push site, per-slot push-window
+/// chains), so a small budget names the storm's mechanism verbatim
+/// without storming the log.
+const W24_DEXC_BUDGET: u64 = 12;
+/// W24 (third-reset-bound): the stale-delivery streak bound.
+/// Every consecutive exception exit at an identical (rip,vec)
+/// post-commit is one observed delivery fault of whatever the leg
+/// staged -- identical rip means zero guest progress between
+/// exits. Silicon collapses the cascade (delivery fault -> #DF
+/// -> triple) inside one pass; the exit loop instead replays
+/// stage-1 forever (the 4096-exit rip=0x9a039 wedge w21 named).
+/// Eight consecutive identical bounces is deep past the three
+/// cascade stages hardware walks -- promote the plain inject to
+/// the terminal the cascade converges to.
+const W24_DLVRY_BOUNCE_BOUND: u64 = 8;
 
 /// W19 (second-boot): post-commit stage ordinals -- a monotone
 /// ledger of how far the rebooted guest got, printed by the
@@ -1281,9 +1304,12 @@ fn w15_park_service(p: &mut W15Park<'_>) {
     // The w14 staged feed, under the same paced arm gate -- the one
     // leg whose queued bytes can still produce a deliverable vector
     // while parked (the wire leg above drains the completed chunk
-    // into IRQ4). Queued strictly behind the w13 bytes.
+    // into IRQ4). W24 (third-reset-bound): queued at the TAIL of
+    // the input FIFO -- behind the reboot driver -- because its
+    // dd/sync lines can park the guest's blk path and starve the
+    // reset doors queued behind them.
     if *p.w14_script_off < p.w14_script.len()
-        && *p.w13_script_off == p.script.len()
+        && *p.w17_script_off == p.w17_script.len()
         && p.uart_rx.rdai_armed()
         && p.uart_rx.rx_claimed()
         && p.uart_rx.wire_pending() == 0
@@ -1296,10 +1322,12 @@ fn w15_park_service(p: &mut W15Park<'_>) {
         p.blk_cen.rxq += n as u64;
     }
     // W15: the net-probe feed under the same paced arm gate --
-    // queued strictly behind the w14 bytes; `scq` counts the bytes
+    // W24 (third-reset-bound): queued directly behind the w13
+    // bytes (its commands are all bounded), while the unbounded
+    // w14 blk pipeline moves to the tail; `scq` counts the bytes
     // the uart took while parked.
     if *p.w15_script_off < p.w15_script.len()
-        && *p.w14_script_off == p.w14_script.len()
+        && *p.w13_script_off == p.script.len()
         && p.uart_rx.rdai_armed()
         && p.uart_rx.rx_claimed()
         && p.uart_rx.wire_pending() == 0
@@ -2365,6 +2393,161 @@ fn w19_wedge_census(gmap: &GpaMap, vcpu_cptr: u64) {
             W19Gate::NotPresent => "notpres",
         });
         w19_dump_walk(gmap, cr0, cr3, cr4, efer, lin);
+    }
+    print("\n");
+}
+
+/// W24 (third-reset-bound): bounded forensic dump for post-commit
+/// exception exits in the reboot trampoline region (rip <
+/// 0x100000). The gen>=2 wedge is a same-rip exception storm whose
+/// delivery the w19 cascade keeps marking deliverable: on the w21
+/// carrier the refused-EFER #GP at rip=0x9a039 re-exited 4096 times
+/// at the delivery push window (qual=0x193d98 in [rsp-0x10]) with
+/// zero `w19 dlvry`/escalation lines -- the verdict returned
+/// Inject(vec) every pass. This dump names the verdict's inputs
+/// verbatim for the first `W24_DEXC_BUDGET` matching exits so the
+/// gap between the leg's model and the hardware's verdict is the
+/// logged evidence, not theory: the reported vector+code, the live
+/// mode and segment image (a compat-mode push consults SS.limit,
+/// which the push probes never model), the gate translations the
+/// cascade consulted, the resolved push site, and each push-window
+/// slot's raw pagewalk chain (the leaf entry's W bit -- a delivery
+/// push is a WRITE, which `w22_push_dead`'s present-only walk
+/// cannot see).
+fn w24_dexc_probe(
+    gmap: &GpaMap,
+    vcpu_cptr: u64,
+    vec8: u8,
+    err_code: Option<u64>,
+    exits: u64,
+) {
+    let sreg = |id: u64| vcpu_sreg_read(vcpu_cptr, id).unwrap_or(u64::MAX);
+    let rip = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP).unwrap_or(u64::MAX);
+    let rsp = vcpu_reg_read(vcpu_cptr, VCPU_REG_RSP).unwrap_or(u64::MAX);
+    let rfl = vcpu_reg_read(vcpu_cptr, VCPU_REG_RFLAGS).unwrap_or(u64::MAX);
+    print("[vmm_smoke] w24 dexc @exits=");
+    print_u64(exits);
+    print(" v=");
+    print_hex(u64::from(vec8));
+    print(" err=");
+    match err_code {
+        Some(e) => print_hex(e),
+        None => {
+            print("none");
+        }
+    }
+    print(" rip=");
+    print_hex(rip);
+    print(" rsp=");
+    print_hex(rsp);
+    print(" rfl=");
+    print_hex(rfl);
+    print("\n");
+    let cr0 = sreg(VCPU_SREG_CR0);
+    let cr3 = sreg(VCPU_SREG_CR3);
+    let cr4 = sreg(VCPU_SREG_CR4);
+    let efer = sreg(VCPU_SREG_EFER);
+    let idt_b = sreg(VCPU_SREG_IDTR_BASE);
+    let idt_l = sreg(VCPU_SREG_IDTR_LIMIT);
+    print("[vmm_smoke] w24 dexc cr0=");
+    print_hex(cr0);
+    print(" cr3=");
+    print_hex(cr3);
+    print(" cr4=");
+    print_hex(cr4);
+    print(" efer=");
+    print_hex(efer);
+    print(" idt=");
+    print_hex(idt_b);
+    print("+");
+    print_hex(idt_l);
+    print(" gdt=");
+    print_hex(sreg(VCPU_SREG_GDTR_BASE));
+    print("+");
+    print_hex(sreg(VCPU_SREG_GDTR_LIMIT));
+    print("\n");
+    print("[vmm_smoke] w24 dexc cs=");
+    print_hex(sreg(VCPU_SREG_CS_SEL));
+    print("/");
+    print_hex(sreg(VCPU_SREG_CS_BASE));
+    print("+");
+    print_hex(sreg(VCPU_SREG_CS_LIMIT));
+    print("@");
+    print_hex(sreg(VCPU_SREG_CS_AR));
+    print(" ss=");
+    print_hex(sreg(VCPU_SREG_SS_SEL));
+    print("/");
+    print_hex(sreg(VCPU_SREG_SS_BASE));
+    print("+");
+    print_hex(sreg(VCPU_SREG_SS_LIMIT));
+    print("@");
+    print_hex(sreg(VCPU_SREG_SS_AR));
+    print(" tr=");
+    print_hex(sreg(VCPU_SREG_TR_SEL));
+    print("/");
+    print_hex(sreg(VCPU_SREG_TR_BASE));
+    print("+");
+    print_hex(sreg(VCPU_SREG_TR_LIMIT));
+    print("@");
+    print_hex(sreg(VCPU_SREG_TR_AR));
+    print("\n");
+    // The gates the cascade consults, named by its own verdict type,
+    // plus the raw walk chains (each level's entry verbatim -- the
+    // leaf's W/NX bits are the fields `w22_push_dead` cannot see).
+    for v in [u64::from(vec8), 8, 14] {
+        let gate_size = if efer & 0x400 != 0 {
+            16u64
+        } else if cr0 & 1 == 0 {
+            4u64
+        } else {
+            8u64
+        };
+        let eff = if efer & 0x400 != 0 {
+            idt_b
+        } else {
+            idt_b & 0xFFFF_FFFF
+        };
+        let lin = eff + v * gate_size;
+        print("[vmm_smoke] w24 gate");
+        print_u64(v);
+        print("=");
+        print_hex(lin);
+        print(":");
+        print(
+            match w19_gate_state(gmap, cr0, cr3, cr4, efer, idt_b, idt_l, v) {
+                W19Gate::Ok => "ok",
+                W19Gate::BeyondLimit => "blim",
+                W19Gate::Unmapped => "unmap",
+                W19Gate::NotPresent => "np",
+            },
+        );
+        w19_dump_walk(gmap, cr0, cr3, cr4, efer, lin);
+        print("\n");
+    }
+    // The push site the cascade binds: current rsp only while the
+    // gate's IST field is zero, else the TSS's istN entry -- None
+    // means the site is unresolvable and the verdict keeps the
+    // plain reflect verbatim.
+    let site = w22_push_rsp(gmap, vcpu_cptr, cr0, cr3, cr4, efer, idt_b, idt_l, vec8, rsp);
+    print("[vmm_smoke] w24 push site=");
+    match site {
+        Some(s) => print_hex(s),
+        None => {
+            print("none");
+        }
+    }
+    // Each slot the delivery writes: the five-qword frame at
+    // rsp-8..rsp-0x28 plus the code_carry error-code slot at
+    // rsp-0x30. The raw chain names every level's entry -- the
+    // leaf's W bit decides whether a WRITE can land at all, and a
+    // Miss on any slot is the delivery fault silicon escalates.
+    if let Some(base) = site.or(if rsp == u64::MAX { None } else { Some(rsp) }) {
+        for i in 1..=6u64 {
+            print(" pw");
+            print_u64(i);
+            print("=");
+            w19_dump_walk(gmap, cr0, cr3, cr4, efer, base.wrapping_sub(i * 8));
+        }
     }
     print("\n");
 }
@@ -9018,6 +9201,23 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // userspace band test, and the guest_bytes baseline sampled at
     // commit (any serial byte after it is the rebooted console).
     let mut w19sb_probe_n = 0u64;
+    // W24 (third-reset-bound): the forensic dump's print budget --
+    // one line-set per post-commit trampoline exception exit,
+    // enough to name the storm's first deliveries verbatim.
+    let mut w24_dexc_n = 0u64;
+    // W24 (third-reset-bound): the stale-delivery streak -- the
+    // (rip,vec) of the last exception exit and how many identical
+    // bounces followed it. Each identical re-exit is the hardware
+    // reporting another failed delivery at the same instruction.
+    let mut w24_dlv_rip = u64::MAX;
+    let mut w24_dlv_vec = 0xffu8;
+    let mut w24_dlv_streak = 0u64;
+    // W24 (third-reset-bound): feed-completion latches -- one line
+    // each when the generation's door script and the reboot driver
+    // finish staging, so a parked run names which bytes made it to
+    // the wire before the bound.
+    let mut w24_door_fed = false;
+    let mut w24_s17_fed = false;
     let mut w19sb_scrubs = 0u64;
     let mut w19sb_stage = 0u8;
     let mut w19sb_saw_hi = false;
@@ -9322,6 +9522,18 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         efer = 0;
                         fs_base = 0;
                         gs_base = 0;
+                        // W24 (third-reset-bound): the stale-delivery
+                        // streak is per-boot evidence -- a fresh
+                        // generation's identical-rip storm counts
+                        // from zero (the commit itself is the guest
+                        // progress the streak measures against).
+                        w24_dlv_rip = u64::MAX;
+                        w24_dlv_vec = 0xff;
+                        w24_dlv_streak = 0;
+                        // The new generation's scripts stage
+                        // fresh -- re-arm the feed markers.
+                        w24_door_fed = false;
+                        w24_s17_fed = false;
                         // PCI program state clears like silicon: BAR
                         // shadows re-arm empty and the doorbell trackers
                         // forget the old GPAs. The stale gmem routes do
@@ -10032,10 +10244,18 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     w13_script_off += n;
                 }
                 // W14: the staged blk-probe feed -- same paced arm
-                // gate, queued strictly behind the w13 bytes. `rxq`
+                // gate. W24 (third-reset-bound): the blk-probe
+                // stream now rides the TAIL of the input FIFO --
+                // its `dd|od|dd`/`sync` lines can park the guest's
+                // block path on this carrier (the observed bound:
+                // a killable bio wait behind an unreaped chain),
+                // which starves every byte queued behind it. The
+                // reset doors cannot afford a guest-side blk
+                // dependency, so the door + reboot scripts stage
+                // first and the probes ride after them. `rxq`
                 // counts bytes the wire actually took.
                 if w14_script_off < W14_SCRIPT.len()
-                    && w13_script_off == W13_SCRIPT.len()
+                    && w17r_script_off == W17_SCRIPT.len()
                     && uart_rx.rdai_armed()
                     && uart_rx.rx_claimed()
                     && uart_rx.wire_pending() == 0
@@ -10046,10 +10266,15 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     w14_cen.rxq += n as u64;
                 }
                 // W15 (net-bind): the net-probe feed -- same paced
-                // arm gate, queued strictly behind the w14 bytes;
-                // `scq` counts the queued bytes.
+                // arm gate. W24 (third-reset-bound): staged
+                // directly behind the w13 bytes now -- the net
+                // probe's commands are all bounded (udhcpc -n,
+                // ping -c1 -W2), so it keeps its evidence slot
+                // ahead of the reset doors while the unbounded
+                // w14 blk pipeline moves to the tail; `scq`
+                // counts the queued bytes.
                 if w15_script_off < W15_SCRIPT.len()
-                    && w14_script_off == W14_SCRIPT.len()
+                    && w13_script_off == W13_SCRIPT.len()
                     && uart_rx.rdai_armed()
                     && uart_rx.rx_claimed()
                     && uart_rx.wire_pending() == 0
@@ -10092,6 +10317,25 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     let n = uart_rx
                         .queue_staged(&w21_script[w21_script_off..w21_script_off + 1]);
                     w21_script_off += n;
+                }
+                // W24 (third-reset-bound): feed-completion markers
+                // -- a parked run names which scripts reached the
+                // wire before the bound fired.
+                if w21_script_off == w21_script.len() && !w24_door_fed {
+                    w24_door_fed = true;
+                    print("[vmm_smoke] w24 door fed gen=");
+                    print_u64(w21_phase as u64);
+                    print(" @exits=");
+                    print_u64(exits);
+                    print("\n");
+                }
+                if w17r_script_off == W17_SCRIPT.len() && !w24_s17_fed {
+                    w24_s17_fed = true;
+                    print("[vmm_smoke] w24 s17 fed gen=");
+                    print_u64(w17r_commit as u64);
+                    print(" @exits=");
+                    print_u64(exits);
+                    print("\n");
                 }
                 // W17 (clean-reboot): the reboot-driver feed, last
                 // in FIFO order -- gated on the w20 script being
@@ -10667,6 +10911,24 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         w16_tick_credit = 0;
                         pic.raise_line(pic::PIC_IRQ_PIT);
                     }
+                }
+                // W24 (third-reset-bound): a guest-instruction exit
+                // between two identical exceptions proves forward
+                // progress -- the staged inject landed and the guest
+                // executed an instruction boundary (pio/mmio/msr or an
+                // unclassified instruction exit). Reset the
+                // stale-delivery streak: the next identical exception
+                // is a fresh fault, not another delivery fault.
+                // HALT/PAUSE parks, EXTERNAL_INTERRUPT deliveries, and
+                // the leg's own KICK/TIMER wakeups are not guest
+                // progress, so they leave the streak alone.
+                if matches!(
+                    exit,
+                    VCPU_RUN_EXIT_IO | VCPU_RUN_EXIT_MSR | VCPU_RUN_EXIT_UNKNOWN
+                ) {
+                    w24_dlv_streak = 0;
+                    w24_dlv_rip = u64::MAX;
+                    w24_dlv_vec = 0xff;
                 }
                 match exit {
                     VCPU_RUN_EXIT_IO => {
@@ -12973,6 +13235,61 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 print(" polls without a deliverable vector if=");
                                 print_u64((rf >> 9) & 1);
                                 print("\n");
+                                // W24 (third-reset-bound): a park
+                                // after every staged byte was
+                                // consumed means the guest's read
+                                // path swallowed the tty input --
+                                // name the model-side claim/RBR
+                                // state plus every script offset
+                                // so the swallowed-bytes picture
+                                // is observable verbatim.
+                                {
+                                    let (
+                                        ier,
+                                        lsr,
+                                        rbr,
+                                        qlen,
+                                        hold,
+                                        rdr,
+                                        ov,
+                                        dlv,
+                                        claim,
+                                        line,
+                                    ) = uart_rx.w24_park_state();
+                                    print("[vmm_smoke] w24 park: ier=");
+                                    print_u64(ier as u64);
+                                    print(" lsr=");
+                                    print_u64(lsr as u64);
+                                    print(" rbr=");
+                                    print_u64(rbr as u64);
+                                    print(" q=");
+                                    print_u64(qlen as u64);
+                                    print(" hold=");
+                                    print_u64(hold);
+                                    print(" rd=");
+                                    print_u64(rdr);
+                                    print(" oe=");
+                                    print_u64(ov);
+                                    print(" dlv=");
+                                    print_u64(dlv);
+                                    print(" claim=");
+                                    print_u64(claim as u64);
+                                    print(" line=");
+                                    print_u64(line as u64);
+                                    print(" s13=");
+                                    print_u64(w13_script_off as u64);
+                                    print(" s14=");
+                                    print_u64(w14_script_off as u64);
+                                    print(" s15=");
+                                    print_u64(w15_script_off as u64);
+                                    print(" s20=");
+                                    print_u64(w20_script_off as u64);
+                                    print(" door=");
+                                    print_u64(w21_script_off as u64);
+                                    print(" s17=");
+                                    print_u64(w17r_script_off as u64);
+                                    print("\n");
+                                }
                                 // W16 (pf-delivery): a dry park
                                 // means no armed source can ever
                                 // wake the guest -- the blocked
@@ -13195,6 +13512,49 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         } else {
                             Some(p0 >> 8)
                         };
+                        // W24 (third-reset-bound): consecutive
+                        // same-(rip,vec) exception exits are observed
+                        // delivery faults -- an identical rip means
+                        // the injected event provably never landed
+                        // (zero guest progress between exits).
+                        // Silicon collapses the whole cascade --
+                        // delivery fault, generated #DF, triple --
+                        // inside one pass; this model replays
+                        // stage-1 forever. Post-commit, a streak at
+                        // the bound IS the triple: promote the
+                        // inject verdict so the reset door latches
+                        // what hardware already showed. Restricted
+                        // to post-commit state: the reboot
+                        // trampoline is the regime whose delivery
+                        // windows are provably dead, and pre-reset
+                        // same-rip refaults (a handler fixing the
+                        // page between exits) stay untouched.
+                        let w24_arm_rip =
+                            vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP).unwrap_or(u64::MAX);
+                        if w17r_commit != 0 {
+                            if w24_arm_rip == w24_dlv_rip && vec8 == w24_dlv_vec {
+                                w24_dlv_streak += 1;
+                            } else {
+                                w24_dlv_streak = 0;
+                                w24_dlv_rip = w24_arm_rip;
+                                w24_dlv_vec = vec8;
+                            }
+                        }
+                        // The forensic dump fires on the FIRST
+                        // confirmed bounce of a trampoline-region
+                        // storm (streak==1): the exit is now proven
+                        // a re-delivery at the same instruction, so
+                        // the dump names the state the cascade is
+                        // looping on -- once per storm site, bounded
+                        // across the run.
+                        if w17r_commit != 0
+                            && w24_dlv_streak == 1
+                            && w24_dexc_n < W24_DEXC_BUDGET
+                            && w24_arm_rip < 0x10_0000
+                        {
+                            w24_dexc_n += 1;
+                            w24_dexc_probe(&gmap, vcpu_cptr, vec8, _err_code, exits);
+                        }
                         // W16 (pf-delivery): a vector-14 exit is
                         // this lane's deliverable -- print the
                         // trapped site plus the error code the
@@ -13287,9 +13647,91 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 continue;
                             }
                         }
+                        // W24 (third-reset-bound): the observed
+                        // delivery fault. The cascade's probes are a
+                        // *prediction* of delivery -- when silicon
+                        // reports the same exception at the same rip
+                        // `W24_DLVRY_BOUNCE_BOUND` passes running,
+                        // the prediction is disproven by observation:
+                        // every identical exit is another failed
+                        // delivery, and the stages past it (#DF, then
+                        // triple) fault identically on silicon. The
+                        // honest terminal is the reset door -- promote
+                        // the doomed inject to the triple the cascade
+                        // converges to. The gate is surgical:
+                        // post-commit only, supervisor delivery
+                        // (CPL0 -- a userspace demand-fault storm at
+                        // one rip is a handler fixing pages, not a
+                        // dead delivery), and a trampoline-region rip
+                        // (<0x100000 -- the only post-commit code
+                        // there is the reboot teardown this bound
+                        // names).
                         let inj_vec = match w19_deliver_verdict(
                             &gmap, vcpu_cptr, vec8, _err_code,
                         ) {
+                            // W24 (third-reset-bound): the observed
+                            // delivery bounce. A post-commit streak
+                            // of identical (rip,vec) exception exits
+                            // is consecutive delivery faults -- the
+                            // cascade's predictions answered Inject
+                            // but silicon faulted every pass and
+                            // would already have collapsed
+                            // fault->#DF->triple in one pass. Promote
+                            // to the Triple arm's own latch: the
+                            // bound, the req, the print are the same
+                            // -- only the evidence differs (a
+                            // first-pass deterministic verdict vs a
+                            // proven replay). Gates stay surgical:
+                            // post-commit only (the streak counts
+                            // only when a commit already landed), a
+                            // supervisor delivery (CPL0 -- a
+                            // userspace demand-fault storm at one
+                            // rip is a handler fixing pages, not a
+                            // dead delivery), and a trampoline-region
+                            // rip (<0x100000 -- the only post-commit
+                            // code there is the reboot teardown this
+                            // bound names).
+                            W19Dlvry::Inject(_) | W19Dlvry::BoundDf
+                                if w24_dlv_streak >= W24_DLVRY_BOUNCE_BOUND
+                                    && w24_arm_rip < 0x10_0000
+                                    && vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CS_AR)
+                                        .map(|ar| (ar >> 5) & 3 == 0)
+                                        .unwrap_or(false) =>
+                            {
+                                if !w19_esc_dumped {
+                                    w19_esc_dumped = true;
+                                    w19_wedge_census(&gmap, vcpu_cptr);
+                                }
+                                if w19_esc_lines < 16 {
+                                    w19_esc_lines += 1;
+                                    print("[vmm_smoke] w24 dlvry: stale-delivery");
+                                    print(" v=");
+                                    print_hex(u64::from(vec8));
+                                    print(" rip=");
+                                    print_hex(w24_arm_rip);
+                                    print(" streak=");
+                                    print_u64(w24_dlv_streak);
+                                    print(" -> triple\n");
+                                }
+                                if w17r_commit < W17R_MAX_RESETS {
+                                    w17r_reqs += 1;
+                                    w17r_triple += 1;
+                                    w17r_pending = true;
+                                    if w17r_req_log < 8 {
+                                        w17r_req_log += 1;
+                                        print(
+                                            "[vmm_smoke] w17r reset req triple @exits=",
+                                        );
+                                        print_u64(exits);
+                                        print("\n");
+                                    }
+                                    continue;
+                                }
+                                print(
+                                    "[vmm_smoke] w19 bound: triple past reset door\n",
+                                );
+                                break;
+                            }
 
                             W19Dlvry::Inject(vv) => {
                                 if vv != vec8 {
