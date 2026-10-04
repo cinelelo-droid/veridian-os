@@ -1,0 +1,46 @@
+# rev-w25-blk-write-path paired suite FAILED-name diff
+#
+# Invocation (per lane convention, run from /tmp):
+#   cd /tmp && RUST_MIN_STACK=16777216 \
+#     R01A_HOST_REPO_ROOT=<repo> \
+#     cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+#
+# base = detached worktree veridian-os-rev-w25-blk-write-path-base
+#        @68a5f5ce6cce5a7adbe2a690e37cb062576c8d74 (the merge tip this
+#        review branched from, origin/wave1-integration)
+# head = rev/w25-blk-write-path (all review deliverables on disk)
+#
+# base tail:  test result: FAILED. 9547 passed; 606 failed; 19 ignored
+# head tail:  test result: FAILED. 9557 passed; 611 failed; 19 ignored
+#
+# FAILED-name lists = sorted unique names from the LAST `failures:`
+# block before `test result:` in each run.
+
+=== comm -23 (in base, not in head = healed) ===
+(none)
+
+=== comm -13 (in head, not in base = new reds) ===
+r_rev_w25_blk_write_path::tests::defect_m_w25bwp_rev1_first_time_falsified
+r_rev_w25_blk_write_path::tests::defect_n_w25bwp_rev2_wb_head_misquote
+r_rev_w25_blk_write_path::tests::defect_n_w25bwp_rev3_descs_enumeration
+r_rev_w25_blk_write_path::tests::defect_n_w25bwp_rev4_tracker_test_count
+r_rev_w25_blk_write_path::tests::defect_n_w25bwp_rev5_w16intx_miscite
+
+=== classification ===
+All 5 new reds are CLASS A -- this lane's own defect_* pins asserting
+FIXED states, expected-red by design until a corr lane heals the impl
+surfaces:
+  rev1 (m): five surfaces repeat the "first guest write e2e" premise
+    that merged w21-blk-write already proved.
+  rev2 (n): impl sidecar misquotes the wb head hex
+    (5732355752495454 vs committed 5732355752495447).
+  rev3 (n): impl sidecar enumerates two data descs; the write chain
+    is shell+hdr+ONE data+status (flush descs=3 proves the shell is
+    counted).
+  rev4 (n): TRACK-U impl row records "7 tests"; the impl pin
+    compiles 8 #[test] fns.
+  rev5 (n): impl sidecar cites `w16intx done` (:132136); that line
+    is :132138 (:132136 is `w16 done: pf_exits=42`).
+
+The 606 base reds are sibling drift (earlier lanes' expected-reds +
+integrator drift) -- identical at HEAD; this lane repairs none.
