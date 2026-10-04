@@ -33,8 +33,10 @@
 //!     TRACK-U END rows + singleton END decls in landing order +
 //!     sorted MODS/ROWS admits + docs + sidecars + .gitignore
 //!     negations. TRACK-U `| `-rows walk 770 -> 776 (+6 window
-//!     lanes), 777 with this lane's row; decl census 994 at tip,
-//!     995 with this lane's decl; init/src census 7,163 live.
+//!     lanes), 778 on this branch (the post-window
+//!     rev-w24-multi-conn landing `065c44fa0` unioned in ahead of
+//!     this lane's END row); decl census 994 at the audited tip,
+//!     996 on branch; init/src census 7,163 live.
 //!   * Verdict 0c/0M/3m/1n -- m-AM29-1 the dns-udp decl truncation
 //!     (healed in-window); m-AM29-2 the live unhealed
 //!     r_audit_merge_28 tail loss at `d1071bca3` (pinned
@@ -192,12 +194,14 @@ mod tests {
                 "TRACK-U {needle} census != 1 (dup or drop survived union)"
             );
         }
-        // TRACK-U row census: 770 at window base -> 776 at tip (+6
-        // window lanes), 777 with this lane's END row.
+        // TRACK-U row census: 770 at window base -> 776 at the
+        // audited tip (+6 window lanes), 778 on this branch (the
+        // post-window rev-w24-multi-conn landing `065c44fa0` unions
+        // in ahead of this lane's END row).
         assert_eq!(
             track.lines().filter(|l| l.starts_with("| ")).count(),
-            777, /* Re-aim (audit-merge-29): audited tip 776 + own row */
-            "TRACK-U row census drifted from audited 776 + own row"
+            778, /* Re-aim (audit-merge-29): audited tip 776 + rev-w24-multi-conn + own row */
+            "TRACK-U row census drifted from audited 776 + rev-mc + own row"
         );
         // END-decl chronology: each decl appears exactly once; the
         // window decls sit in landing order at END.
@@ -223,14 +227,15 @@ mod tests {
             last_pos = pos;
         }
         // Decl census + line-exact dedup at tip: 988 at window base
-        // -> 994 at tip (+6 window lanes), 995 with this lane's own
-        // END decl; zero duplicate `pub mod X;` lines (the `iommu`
-        // cfg-exclusive pair is the legit exception carried under
-        // attributes).
+        // -> 994 at the audited tip (+6 window lanes), 996 on this
+        // branch (the post-window rev-w24-multi-conn landing
+        // `065c44fa0` unions in ahead of this lane's END decl); zero
+        // duplicate `pub mod X;` lines (the `iommu` cfg-exclusive
+        // pair is the legit exception carried under attributes).
         let decl_total = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
-            decl_total, 995, /* Re-aim (audit-merge-29): audited tip 994 + own decl */
-            "decl census drifted from audited 994 + own decl"
+            decl_total, 996, /* Re-aim (audit-merge-29): audited tip 994 + rev-w24-multi-conn + own decl */
+            "decl census drifted from audited 994 + rev-mc + own decl"
         );
         let mut seen = std::collections::HashSet::new();
         for l in lib.lines().filter(|l| l.starts_with("pub mod ")) {

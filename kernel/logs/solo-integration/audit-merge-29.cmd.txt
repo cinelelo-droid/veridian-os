@@ -31,7 +31,8 @@ SCOPE: docs/audits/AUDIT-MERGE-29.md +
   sorted insert after the audit-merge-28 member, END decl
   block appended, Re-aim (audit-merge-29) x3) +
   TRACK-U-NATIVE-USERLAND.md +1 END row (| audit-merge-29 |,
-  776 -> 777) + this sidecar.
+  776 audited -> 778 on branch incl. the post-window
+  rev-w24-multi-conn landing 065c44fa0) + this sidecar.
   HEALS AUTHORED (integrator-owned, in-branch, narrated -- 1
   heal mark):
   1. "init/src/loader.rs" => 5_046 -> 5_052 census arm
@@ -94,11 +95,12 @@ FINDINGS:
 #   * 30d337e66's single TRACK-U deletion is corr-w24-
 #     dns-udp's sanctioned row record-correction (33 -> 29
 #     byte query, closing F-W24DNS-REV-1).
-#   * TRACK-U |-row walk: 770 base -> 776 tip (+6 lane
-#     rows, one END row each, chronological) -> 777 with
-#     this lane.
-#   * lib.rs pub-mod census 988 -> 994 -> 995 with this
-#     lane; zero duplicate decl lines (the iommu
+#   * TRACK-U |-row walk: 770 base -> 776 audited tip
+#     (+6 lane rows, one END row each, chronological) ->
+#     778 on this branch (post-window rev-w24-multi-conn
+#     landing 065c44fa0 unions ahead of this lane's row).
+#   * lib.rs pub-mod census 988 -> 994 -> 996 on this
+#     branch (audited tip + rev-w24-multi-conn + own); zero duplicate decl lines (the iommu
 #     cfg-exclusive pair legit); END-decl chronology intact
 #     modulo the pinned comment truncations (decl lines
 #     themselves all present). ROWS dup members x3 are
@@ -110,8 +112,9 @@ FINDINGS:
 #     byte-identical except append-only corr addenda.
 #   * 6 in-window defect_* pins verbatim and green at tip
 #     (real corr fixes; zero assertion edits).
-#   * Live recounts at landing: TRACK-U rows 777; init/src
-#     7_163; loader arm singleton at live 5_052 post-heal.
+#   * Live recounts at landing: TRACK-U rows 778 on
+#     branch; init/src 7_163; loader arm singleton at live
+#     5_052 post-heal.
 #   * init/src/loader.rs untouched in-window -- stage_span
 #     `limit: 4018` + fence 4018..4096 unchanged; no re-aim
 #     owed.

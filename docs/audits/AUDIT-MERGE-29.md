@@ -117,13 +117,16 @@ bytes re-land (the decl block at tip reads `Decl at END` lead +
 - **TRACK-U rows:** all 6 window rows are singleton END-appends in
   landing order (`w24-hvc0-input-rev`, `corr-w24-hvc0-input`,
   `w24-dns-udp`, `w24-dns-udp-rev`, `w24-multi-conn`,
-  `corr-w24-dns-udp`) -- line-start census 1 each at tip (777 with
-  this lane's row).
+  `corr-w24-dns-udp`) -- line-start census 1 each at tip (778 on
+  this branch: the post-window `| w24-multi-conn-rev |` row at
+  `065c44fa0` unioned in ahead of this lane's END row).
 - **END decls:** the same 6 `pub mod` decls are singletons in
   landing order at END (`r_rev_w24_hvc0_input`,
   `r_corr_w24_hvc0_input`, `r_w24_dns_udp`, `r_rev_w24_dns_udp`,
   `r_w24_multi_conn`, `r_corr_w24_dns_udp`; chronology verified
-  position-ascending; 995 decls with this lane's own).
+  position-ascending; 996 decls on this branch -- the post-window
+  `pub mod r_rev_w24_multi_conn;` decl unioned in ahead of this
+  lane's own).
 - **MODS/ROWS admits:** all 6 `r_*` mod admits + 6 `| lane |` row
   admits are singleton members in sorted position (the rev lanes'
   ROWS admits sit pair-adjacent to their impl rows).
@@ -157,8 +160,8 @@ via real fixes -- assertions untouched, all six green at tip.
 |---------|------------------------|-----|-------|------------|
 | `init/src/loader.rs` lines | 5,052 | 5,052 | 0 | untouched in-window |
 | `init/src` census total | 7,163 | 7,163 | 0 | loader arm lagged +6 **pre-window** (w24-hvc0-input impl `063654d8d` @ `21bae1ee8`); healed in-branch (m-AM29-3) |
-| TRACK-U `\| `-rows | 770 | 776 | +6 | 6 window lanes (777 with this lane's row) |
-| `pub mod` decls | 988 | 994 | +6 | 6 window lanes (995 with this lane's decl) |
+| TRACK-U `\| `-rows | 770 | 776 | +6 | 6 window lanes (778 on this branch -- post-window rev-w24-multi-conn `065c44fa0` unioned ahead of this lane's END row) |
+| `pub mod` decls | 988 | 994 | +6 | 6 window lanes (996 on this branch -- same post-window landing + this lane's decl) |
 | loader `stage_span` limit | 4,018 | 4,018 | 0 | no in-window re-aim |
 
 ## Expected-red classification (paired base->tip FAILED diff)
