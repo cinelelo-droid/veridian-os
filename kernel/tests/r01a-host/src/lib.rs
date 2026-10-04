@@ -12064,6 +12064,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w23_tcp_handshake", /* Re-aim (rev-w23-tcp-handshake): review pin mod admitted sorted */
         "r_rev_w24_ap_bringup_bound", /* Re-aim (rev-w24-ap-bringup-bound): review pin mod admitted sorted */
         "r_rev_w24_guest_tick", /* Re-aim (rev-w24-guest-tick): review pin mod admitted sorted */
+        "r_rev_w24_http_complete", /* Re-aim (rev-w24-http-complete): review pin mod admitted sorted */
         "r_rev_w24_http_fetch", /* Re-aim (rev-w24-http-fetch): review pin mod admitted sorted */
         "r_rev_w24_virtio_rng", /* Re-aim (rev-w24-virtio-rng): review pin mod admitted sorted */
 
@@ -13152,6 +13153,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w24-ap-bringup-bound |", /* Re-aim (w24-ap-bringup-bound): this lane's ledger row admitted sorted */
         "| w24-ap-bringup-bound-rev |", /* Re-aim (rev-w24-ap-bringup-bound): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-http-complete |", /* Re-aim (w24-http-complete): this lane's ledger row admitted sorted */
+        "| w24-http-complete-rev |", /* Re-aim (rev-w24-http-complete): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-http-fetch |", /* Re-aim (w24-http-fetch): this lane's ledger row admitted sorted */
         "| w24-http-fetch-rev |", /* Re-aim (rev-w24-http-fetch): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-guest-tick |", /* Re-aim (w24-guest-tick): this lane's ledger row admitted sorted */
@@ -20541,3 +20543,21 @@ pub mod r_rev_w24_ap_bringup_bound;
 // successor_admits hatch. /* Re-aim (w24-http-complete):
 // this lane's END decl */
 pub mod r_w24_http_complete;
+
+// LANE rev-w24-http-complete -- the hostile independent
+// review of w24-http-complete: every load-bearing claim
+// re-derived SOUND from committed bytes and merged sources
+// (the full exchange byte-exact, the bound dead with dok=1,
+// the corr F-7 fix in merged truth, the :7 regression intact,
+// both census ledgers clean, bookkeeping verbatim). Verdict
+// SOUND -- 0c/0M/0m/1n: the doc's verdict parenthetical
+// "(no bound tripped)" is falsified by the carrier's own
+// `w15 post-userspace bound: 8192 kernel exits` + `w18 err
+// bound:` teardown prints (n). Review doc
+// docs/reviews/REVIEW-W24-HTTP-COMPLETE.md; evidence
+// kernel/logs/rev-w24-http-complete/; sidecar
+// kernel/logs/solo-integration/rev-w24-http-complete.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w24-http-complete):
+// this lane's END decl */
+pub mod r_rev_w24_http_complete;

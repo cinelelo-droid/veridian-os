@@ -1,0 +1,127 @@
+# rev-w24-http-complete -- the hostile independent review of
+# w24-http-complete. Sidecar for `rev/w24-http-complete` cut at
+# wave1/integration tip
+# 108a4b15d20ac6cf5ac41e6c554efea8f9e76199 (the impl merge; parent1
+# 50bc5a094e2d10315e5926eae0da9e4500fb07ac; parent2 impl tip
+# bd3d3480bd75923db6cbcb89d46d468fe615c717). Review doc
+# docs/reviews/REVIEW-W24-HTTP-COMPLETE.md -- VERDICT SOUND,
+# 0 critical / 0 major / 0 minor / 1 note.
+#
+# ## SUBJECT UNDER REVIEW
+# Canonical `kernel/logs/w24-http-complete/carrier-release.host-smp1-m768.log`
+#   sha256 f5b50ba6687e0dc30dc21ba7e1b00b6a74efb40d65c22cb500cbefad52e23438
+#   334,414 lines -- matches the committed .cmd.txt + impl sidecar
+# Companion baseline (frozen stall, consulted):
+#   kernel/logs/w24-http-fetch/carrier-release.host-smp1-m768.log
+#   -- the impl lane's `st=5 dok=0` / `w19 netinit fail ifindex`
+#      carrier; the honest pre-tick baseline the impl pins assert
+#      the FIXED state against (declared expected-red on it).
+#
+# ## VERDICT -- SOUND (0c / 0M / 0m / 1n)
+# Every load-bearing claim re-derives SOUND from the committed
+# bytes, never the lane doc:
+# - THE EXCHANGE byte-exact and ordered: `w24 http syn seg=` ->
+#   `syn sport=33530 seq=0xa0bf6caf conn=1` -> `synack
+#   seq=0x77241000 ack=0xa0bf6cb0 staged` (ISN math re-derived:
+#   `0x7724_0000 + (conn=1)<<12 = 0x77241000`, ack = guest seq+1)
+#   -> `estab` -> `req n=37` + `req path=ok` -> `seg n=39` +
+#   `seg n=22` + `seg n=22` (the staged headers + 2-segment body)
+#   + `finack staged` -> guest marks ordered on COM1:
+#   `w24 connect pr=1 err=0` -> `send rc=37` -> `rx total=83
+#   eof=1` -> `status=200 clen=44 body=44 eof=1 ok=1` -> `rxd=`
+#   (hex-decodes byte-exact to W24_BODY, re-derived) -> `close
+#   rc=0` -> `tcpdump begin` -> the :7 TIME_WAIT row only (the
+#   :80 session took the peer's FIN first -- passive close fully
+#   closes, no LAST_ACK/TIME_WAIT row to print; TCP-correct) ->
+#   `w24 done` -> `w19 netinit park`.
+# - BOUND DEATH verified: last `w15net done:` carries `st=15
+#   dok=1 fok=2 qen=2`; zero `st=5 dok=0` and zero `w19 netinit
+#   fail ifindex` in this carrier (both verbatim-present in the
+#   frozen impl log -- the honest baseline); `w23 done:` reads
+#   `vec30=0 io=0 pic=0 due=25768 fires=25768 wake=0 apolls=0`
+#   (fires <= due+wake, src=due deliveries honest).
+# - PEER WALK: the corr F-W24HF-REV-7 fix in merged truth --
+#   `if self.http_st == 1` (:6130) then standalone `if
+#   self.http_st == 2` (:6158), zero `else if self.http_st == 2`;
+#   zero vmm_smoke bytes in the impl lane's delta.
+# - :7 REGRESSION intact same run: syn -> synack 0x77230000 ->
+#   estab -> data n=22 -> fin -> finack -> closed; the named :7
+#   `else if self.tcp_st == 2` residual verbatim at :5816.
+# - CENSUS field-exact: :80 `hcn=1 hsy=1 hya=1 hes=1 hrq=1 hbd=0
+#   hsg=3 hak=4 hfa=1 hcl=1 hux=0 hrs=0 hcb=0 hdp=0`; :7
+#   `tsy=1 sya=1 tes=1 tdt=1 tka=1 trp=1 tfi=1 tfa=1 tcl=1 tux=0
+#   trs=0 tcb=0 tdp=0`.
+# - BOOKKEEPING: sha/line-count byte-exact; merge delta = 8
+#   evidence/bookkeeping files, zero production bytes; sorted
+#   MODS + pair-adjacent ROWS + END decl last; TRACK-U single-
+#   line END row x17; .gitignore negation; US-ASCII authored.
+#   Impl pin count 17, all green on HEAD.
+#
+# ## FINDINGS (defect_* pins assert the FIXED state; expected-red
+# ## until a corr lane heals them; corr leaves them untouched)
+# - F-W24HC-REV-1 (n) `docs/tracku/W24_HTTP_COMPLETE.md` :92-97
+#   ends the verdict "(no bound tripped)" while its own carrier
+#   carries `w15 post-userspace bound: 8192 kernel exits, last
+#   user rip=0x403bb2` (:334282 -- the designed end-state bound
+#   the lane's own sidecar names verbatim) and `w18 err bound:`
+#   (:334411) before the terminal marker. F-W24HF-REV-8 class,
+#   direction reversed. FIXED = the verdict names the fired
+#   bound verbatim; no bare no-bound denial.
+#
+# Checked + waived (checked-and-waived section of the review
+# doc): the :80-row absence in the post-close tcpdump (passive
+# close is TCP-correct); `apolls=0` under a real counter
+# machinery; `fires==due` consistent with `vec30=0`; the 60-byte
+# `syn seg=` dump decoding to the real guest SYN; the single
+# `w24 connect pr=1 err=0` print (EINPROGRESS arm silent by
+# design); the impl's declared-expected-red frozen-log pins;
+# `hak=4` as an unclaimed peer-ACK-side counter.
+#
+# ## INVOCATIONS (verbatim, paired)
+# BASE worktree /tmp/wt-rev-w24hc-base detached at 108a4b15d;
+# HEAD = rev/w24-http-complete worktree.
+#   cd /tmp && RUST_MIN_STACK=16777216 \
+#     R01A_HOST_REPO_ROOT=<worktree> cargo test \
+#     --manifest-path <worktree>/kernel/tests/r01a-host/Cargo.toml \
+#     --lib -- --test-threads=1
+# BASE result (108a4b15d):   FAILED. 9317 passed; 570 failed;
+#   19 ignored
+# HEAD result (rev tip):     FAILED. 9327 passed; 572 failed;
+#   19 ignored (committed-head tail)
+# (BASE output /tmp/base-suite.log; HEAD /tmp/head-suite.log;
+#  paired FAILED-name diff committed at
+#  kernel/logs/rev-w24-http-complete/suite-failed-diff.txt)
+#
+# ## EXPECTED-RED classes held (classified, not chased):
+# - defect_* x1 red by design -- `defect_n_w24hc_rev1_`
+#   `bound_denial_fired` asserts the FIXED state of the impl
+#   lane's doc surface this lane must not touch (the verdict
+#   naming the fired bound verbatim, the "(no bound tripped)"
+#   denial gone). A corr lane flips it by healing the doc; the
+#   pin stays byte-identical.
+# - 570 standing failed at BASE identical at HEAD except +2:
+#   the defect pin (red by design) + `r_w24_http_complete::`
+#   `sorted_admit_positions` (the impl pin hard-asserts its own
+#   END decl last -- the mandated successor append turns it
+#   red; integrator-owned by the END-append class). Zero
+#   regressions, zero flips in the full name-level comm diff.
+#   A pre-fix head run also showed `guest_drives_fetch_at_`
+#   `source` red on a split-literal needle -- corrected and
+#   verified green by module rerun before commit.
+# - successor_admits drift: pins written after this commit may
+#   add later admits; sorted-list assertions use
+#   contains()-style probes, never whole-list equality.
+#
+# ## GOVERNANCE
+# - ZERO production bytes authored: `git log --first-parent
+#   --no-merges --name-only 108a4b15d..HEAD -- kernel/src shared
+#   init libveridian tools vmm_smoke/src` empty (pinned at HEAD).
+# - No kernel/src edit anywhere in the lane -- the
+#   [DECISAO]-grade fork gate was never approached.
+# - Diffs authored: REVIEW doc + pin file + lib.rs x3 + TRACK-U
+#   +1 row + .gitignore +4 lines + this sidecar + evidence x3.
+# - US-ASCII: every authored line ASCII-clean (verified
+#   per-file); evidence .logs quote carrier bytes verbatim
+#   (exempt class).
+# - Paired runs serial (--test-threads=1), /tmp-cd invocation +
+#   RUST_MIN_STACK=16777216 + R01A_HOST_REPO_ROOT=<worktree>.
