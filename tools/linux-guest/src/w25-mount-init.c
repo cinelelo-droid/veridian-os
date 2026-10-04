@@ -183,6 +183,13 @@ static void mf_rc(struct w25_ln *ln, const char *stage, long rc)
     w25_ln_str(ln, " ");
 }
 
+/* Append a counted byte span (not NUL-terminated) to the line. */
+static void mf_ln_span(struct w25_ln *ln, const char *s, unsigned long n)
+{
+    while (n-- && ln->n < W25_LN_MAX - 2)
+        ln->b[ln->n++] = *s++;
+}
+
 /* Read a small sysfs/proc text file into buf (NUL-terminated);
  * returns bytes read or negative errno. */
 static long mf_slurp(const char *path, char *buf, unsigned long n)
@@ -342,26 +349,72 @@ void w25_main(void)
      * kernel's VFS parses the ext2-layout superblock off the
      * virtio-blk partition and binds it at /mnt. */
     mnt_rc = w25_mount("/dev/vda1", "/mnt", "ext4", W25_MS_RDONLY);
-    mf_rc(&ln, "mnt", mnt_rc);
-    w25_ln_str(&ln, "dev=vda1 fstype=ext4 ro=1");
-    w25_ln_flush(&ln);
+    /* /proc/mounts cross-check runs BEFORE the mnt mark prints:
+     * the mark's dev/fstype/ro tuple is parsed off the kernel's
+     * own mount-table row (measured), never echoed from the call
+     * arguments -- a mount that silently dropped MS_RDONLY now
+     * prints ro=0.  Re-aim (corr-w25-mount-fs): F-W25MF-REV-3. */
+    {
+        const char *row = (const char *)0;
+        unsigned long rowlen = 0;
+        if (mnt_rc == 0) {
+            long mrc = mf_slurp("/proc/mounts", mbuf, sizeof mbuf);
+            if (mrc > 0) {
+                const char *want = "/dev/vda1 /mnt ext4 ro";
+                unsigned long wlen = 0, i;
+                while (want[wlen])
+                    wlen++;
+                for (i = 0; i + wlen <= (unsigned long)mrc; i++) {
+                    unsigned long j = 0;
+                    while (j < wlen && mbuf[i + j] == want[j])
+                        j++;
+                    if (j == wlen) {
+                        mtab_hit = 1;
+                        row = mbuf + i;
+                        break;
+                    }
+                }
+                if (row)
+                    while (row + rowlen < mbuf + mrc
+                           && row[rowlen] != '\n')
+                        rowlen++;
+            }
+        }
+        mf_rc(&ln, "mnt", mnt_rc);
+        if (row) {
+            /* measured "<dev> <dir> <fstype> <flags>" tokens. */
+            unsigned long s[4], e[4], p = 0, ds, de;
+            int t, is_ro = 0;
+            for (t = 0; t < 4; t++) {
+                while (p < rowlen && row[p] == ' ')
+                    p++;
+                s[t] = p;
+                while (p < rowlen && row[p] != ' ')
+                    p++;
+                e[t] = p;
+            }
+            ds = s[0];
+            de = e[0];
+            /* "/dev/vda1" -> "vda1": drop the "/dev/" prefix. */
+            if (de - ds > 5 && row[ds] == '/' && row[ds + 1] == 'd'
+                && row[ds + 2] == 'e' && row[ds + 3] == 'v'
+                && row[ds + 4] == '/')
+                ds += 5;
+            w25_ln_str(&ln, "dev=");
+            mf_ln_span(&ln, row + ds, de - ds);
+            w25_ln_str(&ln, " fstype=");
+            mf_ln_span(&ln, row + s[2], e[2] - s[2]);
+            if (e[3] - s[3] == 2 && row[s[3]] == 'r'
+                && row[s[3] + 1] == 'o')
+                is_ro = 1;
+            w25_ln_str(&ln, " ro=");
+            w25_ln_u32(&ln, (unsigned long)is_ro);
+        }
+        w25_ln_flush(&ln);
+    }
     if (mnt_rc == 0) {
         /* /proc/mounts cross-check: the kernel's own mount
          * table must carry the bound filesystem verbatim. */
-        long mrc = mf_slurp("/proc/mounts", mbuf, sizeof mbuf);
-        if (mrc > 0) {
-            const char *want = "/dev/vda1 /mnt ext4 ro";
-            unsigned long wlen = 0, i;
-            while (want[wlen])
-                wlen++;
-            for (i = 0; i + wlen <= (unsigned long)mrc; i++) {
-                unsigned long j = 0;
-                while (j < wlen && mbuf[i + j] == want[j])
-                    j++;
-                if (j == wlen)
-                    mtab_hit = 1;
-            }
-        }
         mf_kv(&ln, "mtab hit=");
         w25_ln_u32(&ln, (unsigned long)mtab_hit);
         w25_ln_flush(&ln);

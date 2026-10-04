@@ -5,7 +5,13 @@ Successor lane dispatched on `feat/w25-fileio-persist` off
 written through the guest's real filesystem layer survives a
 boot-generation reset byte-identically -- gen-0's shell mounts the
 staged disk image's ext2 partition on the virtio-blk device
-(`mount -t ext2 /dev/vda1 /mnt/data`), commits `echo
+(the shipped chain `mount -t ext2 /dev/vda1 /mnt/data ||
+mount -t ext4 /dev/vda1 /mnt/data || mount /dev/vda1
+/mnt/data`; `w25fp-mnt-rc=0` proves the mount succeeded
+without naming which arm bound it -- the guest .config
+records `# CONFIG_EXT2_FS is not set`, so `-t ext2` could
+only bind through the ext4 driver's EXT4_USE_FOR_EXT2
+fallback), commits `echo
 W25FP-FILE-MARKER-2e9d4c8f0157ab > /mnt/data/f` + `sync`
 (the write rides VFS -> ext2 -> bio -> virtio_blk REQ_OUT onto the
 model-private W11 backing -- never `dd`; `sync` is the durability
@@ -40,8 +46,12 @@ survives the serial wire's printk interleave.
 - The member `disk.img` appends immediately before `TRAILER!!!` so
   `w22_newc_find` picks it up like its sibling lanes' members.
 - Payload-window budget: the single radix-12 window carries kernel
-  3,545 pages + this archive, bounded at 4,095. The packed archive
-  is 2,222,080 B = 543 pages -> 4,088 total. To buy the disk.img
+  3,540 pages + this archive, bounded at 4,095 -- the committed
+  loader print says `payload window staged: 4084 pages`
+  (canonical carrier :12432; kernel member 3,540 verbatim at
+  `w4 map_range gpa=0x100000 pages=3540` :12709 and
+  `w19sb member snap=3540p` :12722), real arithmetic
+  3,540 + 544 = 4,084. To buy the disk.img
   pages, only `pf-probe` + `tick-probe` drop out. The virtio probes
   (`vsock-probe`, `rng-probe`, `con-probe`) stay: empirically their
   queue traffic is the deliverable vector that keeps the early
@@ -52,7 +62,7 @@ survives the serial wire's printk interleave.
   clean through gen-3). `usr/bin/cf9rst` stays -- the w21 door
   scripts reset through it.
 
-## Leg machinery (`vmm_smoke/src/linux_leg.rs`, all `w22-virtio-console` gated)
+## Leg machinery (`vmm_smoke/src/linux_leg.rs`; the hvc0 door machinery is `w22-virtio-console` gated -- the w25fp needle const, `w25fp_find` scans, tally fields and the census print compile unconditionally, so the w25fp strings are present in the featureless ELF)
 
 - `W25FP_GEN_SCRIPTS: [&[u8]; 4]` indexed by `w17r_commit`:
   gen-0 mount+write+sync+verdict (seven commands), gen-1
@@ -100,7 +110,8 @@ Verbatim landmarks, all present in the committed log:
   virtio0: [vda] 384 512-byte logical blocks` (276327) ->
   `[VMM][hvc0] w25fp-mnt-rc=0 w25fp-wr-done` (333159) -> `w17r
   reset req cf9 v=14 @exits=58906` (333657) -> `SYS_VM_RESET
-  gen=1` -> `w17r reset commit n=1 gen=1` (333665..333666).
+  gen=1` -> `w17r reset commit n=1 @exits=58907 gen=1`
+  (333665..333666).
 - Gen-1: `w25fp fed gen=1 @exits=74949` (418891) -> `[vda] 384`
   re-enumerates (563204) -> `cat /mnt/data/f` emits
   `[VMM][hvc0] W25FP-FILE-MARKER-2e9d4c8f0157ab` byte-identical
@@ -109,7 +120,8 @@ Verbatim landmarks, all present in the committed log:
   gen=2` -> `commit n=2` (617635..617644).
 - Gen-2 -> `w17r reset req triple` -> `SYS_VM_RESET gen=3` ->
   `commit n=3` (879721..879724) -> `w17r done: reqs=3 kbd=1 cf9=1
-  triple=1 commit=3 gen=3` (1144968) -> closing
+  triple=1 commit=3 defer=2 refused=0 gen=3 pending=0
+  script=90/90` (1144968) -> closing
   `w25fp done: img=1 gen=3 stq=598 mnt=2 wr=1 rd=1 ok=1 mk=1
   bksec=172 bkref=0` (1144975) -> `exiting; teardown via
   SYS_PROCESS_EXIT` (1144990).
@@ -131,9 +143,12 @@ Also committed beside it:
   `denied-stage136.log` -- the loader's own denial lines that
   drove the two stage_span re-aims (the hvc0 duplex grew the
   union ELF one PT_LOAD page each time).
-- `carrier-release.host-smp1-m768.bksec172-probe-dropped-variants.log`
-  -- the packed-archive variant that first proved `bksec=172
-  bkref=0` host-side before the mark channel existed.
+- `carrier-debug-packed-v2.log` -- the packed-archive variant that
+  first proved `bksec=172 bkref=0` host-side before the mark
+  channel existed (it also rode the tree under the byte-identical
+  alias `carrier-release.host-smp1-m768.bksec172-probe-dropped-variants.log`;
+  the duplicate was deduplicated to this one path by
+  corr-w25-fileio-persist).
 - `carrier-debug-stockcpio.log` + `carrier-debug-probes-dropped.log`
   -- the bisect pair naming the probe-skip bound (drop pf+tick,
   keep the virtio probes whose queue traffic is the park's

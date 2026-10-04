@@ -1,0 +1,2 @@
+$ gcc -fsyntax-only -nostdlib -ffreestanding -fno-stack-protector -fno-pie -no-pie -Os -Wall -Wextra tools/linux-guest/src/w25-mount-init.c
+RC=0
