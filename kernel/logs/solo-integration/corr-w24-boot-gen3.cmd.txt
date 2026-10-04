@@ -1,0 +1,117 @@
+TIMESTAMP: 2026-10-04 UTC
+RUNNER:    worktree
+           /home/ubuntu/repos/veridian-os-corr-w24-boot-gen3
+           (lane branched off origin/wave1/integration tip
+           807f23e23 carrying the rev-w24-boot-gen3 merge)
+BASE:      wave1/integration @807f23e23 (paired worktree
+           /tmp/veridian-base-w24bg3, detached)
+BRANCH:    corr/w24-boot-gen3 (lane corr-w24-boot-gen3)
+COMMITS:   (see git log wave1/integration..HEAD)
+PR:        base wave1/integration, title
+           `corr-w24-boot-gen3: x3`
+VERDICT:   all three defect pins green -- via real record
+           corrections on the impl lane's own surfaces: (1)
+           the impl pin's `carrier_gen3_completes_init` bound
+           `conprobe done >= 3` -> `>= 4` -- every generation,
+           as the pin's docstring claims and the carrier
+           carries (a gen-3-missing carrier now fails)
+           (F-W24BG3-REV-1); (2) `kernel/logs/w24-boot-gen3/
+           carrier-release.gen2-write-bound.cmd.txt`
+           committed beside its log -- `iter1_log_sha256`
+           recomputed live equals the artifact sha256
+           `681c18becd234329b0bc837ff5e261a4c81ba75a1d3c0610aaa26a94abfde083`,
+           terminal-marker/exit fields verified against the
+           log's own `SYS_PROCESS_EXIT` tail, un-derivable
+           fields marked `unrecorded`, the `w24g3-run1`
+           run-root stated as inferred (F-W24BG3-REV-2); (3)
+           the lane doc + TRACK-U impl row name the
+           `exec /bin/sh` enumeration's transitive evidence
+           class -- consumed staged stream + executed
+           `reboot -f`; no contiguous exec/sh line exists in
+           the com1 stream for any generation
+           (F-W24BG3-REV-3). Zero edits to the review pin
+           file (kernel/tests/r01a-host/src/
+           r_rev_w24_boot_gen3.rs) and zero edits to the
+           review doc's findings (append-only corrective
+           addendum); zero kernel/src + shared + init +
+           libveridian + tools + vmm_smoke bytes. No
+           corrective carrier re-run is owed: every byte the
+           findings cite is already on the four committed
+           carriers (kernel/logs/w24-boot-gen3/ -- the review
+           re-derived them), so those carriers stay the
+           runtime evidence under the frozen pins, and each
+           fix's obligation is re-derived host-side live by
+           the corr pins (conprobe census + gen-3-window
+           positioning re-parsed, the write-bound sha256
+           recomputed live, exec/sh absence + transitive
+           markers re-read, corrected surfaces re-read).
+
+SCOPE:     kernel/tests/r01a-host/src/r_w24_boot_gen3.rs
+           (F-1: `>= 3` -> `>= 4`) + kernel/logs/
+           w24-boot-gen3/carrier-release.gen2-write-bound.cmd.txt
+           (F-2: reconstructed run header committed) +
+           docs/tracku/W24_BOOT_GEN3.md (F-3: enumeration
+           names the transitive class) +
+           TRACK-U-NATIVE-USERLAND.md (F-3: impl-row
+           `exec /bin/sh` scoped transitive; +1 corr END row)
+           + kernel/tests/r01a-host/src/lib.rs (x3 admits:
+           sorted MODS after `r_corr_w24_blk_persist_verify`,
+           sorted ROWS after `| corr-w24-blk-persist-verify |`,
+           END decl append) + docs/reviews/
+           REVIEW-W24-BOOT-GEN3.md (append-only corrective
+           addendum) + .gitignore (+2 negations
+           `!kernel/logs/corr-w24-boot-gen3/**/*.{log,txt}`).
+           Lane files: corr pin file kernel/tests/r01a-host/
+           src/r_corr_w24_boot_gen3.rs, docs/tracku/
+           CORR_W24_BOOT_GEN3.md, this sidecar,
+           kernel/logs/corr-w24-boot-gen3/ gate logs.
+
+FINDINGS CLOSED:
+  F-W24BG3-REV-1 (m) -- the impl pin's
+    `carrier_gen3_completes_init` asserted `conprobe done`
+    `>= 3` while the docstring claims the probe pass on every
+    generation (the carrier carries exactly 4). The bound now
+    reads `>= 4`. corr_rev1 re-parses the com1 census (== 4,
+    the fourth inside gen-3's own window after `w17r reset
+    commit n=3`) and re-reads the corrected pin.
+  F-W24BG3-REV-2 (n) -- `carrier-release.gen2-write-bound.log`
+    was the only carrier with no committed `.cmd.txt`. The
+    reconstructed record now sits beside it; `iter1_log_sha256`
+    equals the live artifact hash. corr_rev2 recomputes the
+    sha256 live and re-reads the record's terminal/exit fields
+    against the log's own last line.
+  F-W24BG3-REV-3 (n) -- the lane doc + TRACK-U row enumerated
+    `exec /bin/sh` among gen-3's observed evidence; no
+    contiguous exec/sh line exists in any generation's com1
+    (the only `/bin/sh` line is gen-0's `can't access` error).
+    Both surfaces now name the transitive class. corr_rev3
+    re-parses the gen-3 window for exec/sh absence, verifies
+    the consumed-stream + second-reboot markers inside it, and
+    re-reads the corrected doc + row.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  Sibling census/TRACK-U literal drift on the +1 END row and
+  +1 lib.rs decl + MODS/ROWS admit (row counters, decl-count
+  censuses, `successor_admits`-class last-row/last-mod pins,
+  including r_ext_smp_ipi's at-END admissions and
+  r_w24_http_complete-class hard last-decl asserts);
+  head-relative self-purity pins on prior lanes reading this
+  lane's docs/tracku/TRACK-U/lib.rs/kernel-tests edits as a
+  touch inside their frozen scopes. Named in the paired
+  attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
+  TBD -- filled post-run.
+
+GATES:
+  host suite  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+    (paired base/head comm on sorted FAILED lists;
+     verbatim logs kernel/logs/corr-w24-boot-gen3/
+     {base,head}-suite.log + {base,head}-failed.txt)
+  pin crate   same invocation --lib --no-run compiles
+  abi-freeze  bash tools/check-abi-freeze.sh   -> PASS
+  vmm_smoke   not owed -- vmm_smoke/src/linux_leg.rs untouched
+  rustfmt     own files only (file-scope, nightly-2026-09-02)
+  US-ASCII    on authored + corrected files

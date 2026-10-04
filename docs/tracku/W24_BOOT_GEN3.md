@@ -107,7 +107,11 @@ Three carrier runs, all verbatim in `kernel/logs/w24-boot-gen3/`:
   predecessor's `w19 bound: triple past reset door`. Gen-3
   reaches userspace end-to-end: kernel banner, /init probes
   (`conprobe done` on every generation's stream), `exec
-  /bin/sh`, the staged commands, and the reboot driver.
+  /bin/sh` (transitively proven -- the staged readback stream
+  was consumed in full and `reboot -f` executed; no
+  contiguous `exec`/`/bin/sh` line exists in the com1
+  stream, the typed-echo drop convention), the staged
+  commands, and the reboot driver.
 - `carrier-release.gen2-write-bound.log` -- attempt 1. Its
   gen-2 script also wrote a marker sector via `dd
   conv=sync,fsync`; the virtio-blk WRITE path dead-ends in a
