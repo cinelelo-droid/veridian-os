@@ -150,7 +150,7 @@ GATES
 PAIRED ATTRIBUTION (sorted FAILED-name comm)
   base  /tmp/w24mc-base @daf08698e detached:
     9470 passed / 591 failed / 19 ignored.
-  head  this worktree @a3a69a749 (post-commit):
+  head  this worktree @73ba1530b (tested head; later commits carry no code):
     9469 passed / 607 failed / 19 ignored
     (head total = base + 15 lane pins, all green).
   base-only (healed, base-red -> head-green): none.
