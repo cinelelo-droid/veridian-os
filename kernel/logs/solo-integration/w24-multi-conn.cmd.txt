@@ -1,0 +1,180 @@
+TIMESTAMP: 2026-10-04 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-w24-multi-conn
+           (lane branched off origin/wave1/integration tip
+           daf08698e; Buildroot 2026.08 + linux 7.1.13 payload via
+           tools/linux-guest/build.sh + pack-net-initramfs.sh --
+           the net-init persona)
+BASE:      wave1/integration
+BRANCH:    feat/w24-multi-conn (lane w24-multi-conn)
+COMMITS:   (see git log feat/w24-multi-conn)
+PR:        base wave1/integration
+VERDICT:   PASS -- two TCP sessions genuinely concurrent end to
+           end. Both conn=2 handshakes overlapped on the wire
+           (:7 SYN before :80 SYN before EITHER estab), data on
+           both inside the overlap, both close directions in
+           both orders (guest A-FIN while B streams; peer B-FIN
+           inside B's response), byte-verbatim replies on both
+           conns (A: the 23-byte :7 echo memcmp'd; B: W24_BODY),
+           zero anomaly counters. The one real model defect
+           found -- the :7 listener dying with its first session
+           (SYN at tcp_st==4 fell to `tux`) -- is fixed in the
+           test domain with a re-listen arm and pinned.
+           Committed log: sha256
+           d59d3bd0f7b4e64ffc5611d7ea433ae3a77d0c8263f8c6fb735240dd0d6277f7,
+           383049 lines.
+
+CARRIER INVOCATION (verbatim):
+
+  build payload (buildroot 2026.08 + linux 7.1.13):
+    cd /home/ubuntu/repos/veridian-os-w24-multi-conn && \
+      tools/linux-guest/build.sh \
+      2>&1 | tee /home/ubuntu/buildroot-w24mc.log
+    tools/linux-guest/pack-net-initramfs.sh \
+      target/linux-guest/initramfs.cpio
+
+  carrier run:
+    cd /home/ubuntu/repos/veridian-os-w24-multi-conn && \
+      tools/run-w3-linux-guest-r2.sh \
+        --linux-guest-carrier --cpu host --smp 1 --memory 768 \
+        --release --timeout 3600 \
+        --run-root /tmp/run-w24-multi-conn \
+        --log kernel/logs/w24-multi-conn/carrier-release.host-smp1-m768.log
+
+  pin suite:
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-w24-multi-conn \
+      cargo test --manifest-path \
+        /home/ubuntu/repos/veridian-os-w24-multi-conn/kernel/tests/r01a-host/Cargo.toml \
+        --lib
+
+EVIDENCE (what the committed log carries verbatim)
+  * both conn=2 handshakes in flight together: `w23 tcp syn
+    sport=59826 seq=0xb7bb4994 conn=2` -> `w24 http syn
+    sport=43764 seq=0x13b39cbb conn=2` -> `w23 tcp synack
+    seq=0x77232000 staged` (:7 re-listen ISN, `tcp_cls+1<<12`)
+    + `w24 http synack seq=0x77242000 staged` (:80 `hcn<<12`)
+    -> `w23 tcp estab seq=0xb7bb4995 ack=0x77232001` +
+    `w24 http estab seq=0x13b39cbc ack=0x77242001` -- each
+    completing ACK lands on its own session's seq edge.
+  * guest-side concurrency: `w24mc syn a-err=115 b-err=115`
+    (both connects EINPROGRESS, issued back-to-back),
+    `w24mc both-open a_pr=1 a_err=0 b_pr=1 b_err=0`,
+    `w24mc both-open=1`, and one /proc/net/tcp read carrying
+    `0202000A:0007` ESTABLISHED + `0202000A:0050` ESTABLISHED
+    (with conn #1's :7 lingering TIME_WAIT st=06).
+  * interleaved segments inside the overlap: `w23 tcp data
+    n=26` (A's "veridian w24mc tcp a-data\n") then `w24 http
+    req n=37` + `req path=ok` (B's GET /w24) -- each inside
+    the other's established window.
+  * no cross-talk, guest-verified: `w24mc a recv rc=23`,
+    `w24mc a rxd=` hex-decoding to "veridian w23 tcp reply\n"
+    byte-exact, `w24mc a reply-ok=1`; `w24mc b rx total=83
+    eof=1`, `w24mc b status=200 clen=44 body=44 eof=1 ok=1`,
+    `w24mc b rxd=` decoding to W24_BODY; `w24mc a eof rc=0`
+    (A's own peer FIN|ACK, never B's bytes).
+  * FINs in either order, both directions: guest `shutdown
+    (as, SHUT_WR)` while B streams (`w23 tcp fin seq=` ->
+    `w23 tcp finack staged` -> `w23 tcp closed`) while the
+    peer had already FIN'd B server-side at req time; then
+    `w24 http closed` on B's guest FIN, `w24mc b close rc=0`,
+    `w24mc a close rc=0`, `w24mc tcpdump-post begin`,
+    `w24mc done`, `w19 netinit park`.
+  * serial regression intact in the same run: conn #1 :7
+    `synack seq=0x77230000` -> estab -> `data n=22` -> FIN
+    -> `w23 tcp closed`; conn #1 :80 `synack seq=0x77241000`
+    -> estab -> `req n=37` -> 3 segs -> `w24 http closed`.
+  * park-time census honest: last `w15net done:` reads `st=15
+    dok=1 fok=2 qen=2`, `tsy=2 sya=2 tes=2 tdt=2 tka=2 trp=2
+    tfi=2 tfa=2 tcl=2 tux=0 trs=0 tcb=0 tdp=0` on :7 and
+    `hcn=2 hsy=2 hya=2 hes=2 hrq=2 hbd=0 hsg=6 hak=8 hfa=2
+    hcl=2 hux=0 hrs=0 hcb=0 hdp=0` on :80, `pdr=0` (the
+    8-deep staged-reply FIFO never overflowed mid-overlap).
+  * `w15 post-userspace bound: 8192 kernel exits` tripped
+    while pid1 sat parked in `pause()` -- the designed
+    end-state bound -- then `[vmm_smoke] exiting; teardown
+    via SYS_PROCESS_EXIT`; runner record marker_misses=0,
+    exit_status=0.
+
+MODEL DELTA (vmm_smoke/src/linux_leg.rs, declared test domain)
+  * the :7 peer walk gains a `self.tcp_st == 4` re-listen arm
+    after the pinned `<= 1` SYN arm and before the RST arm:
+    re-learns the guest endpoint, derives the per-session ISN
+    as `W23_ISN + (tcp_cls + 1) << 12` (conn #2 serves under
+    `0x77232000`), stages the SYN-ACK, prints ` conn=` on the
+    syn line. The pinned `<= 1` gate text is preserved
+    verbatim; the corr/rev pins' ordering needle (RST arm
+    before the endpoint match) still holds.
+  * the :80 walk needed nothing: `http_st == 0 || 4`
+    re-listen + `http_conn` ISN offsets were already merged.
+  * ZERO kernel/src bytes ([DECISAO]-grade STOP). ZERO
+    shared/init bytes. tools/linux-guest/src/net-init.c gains
+    the w24mc concurrent-session persona block (between the
+    `w24 done` mark and `w19 netinit park`).
+
+SCOPE
+  * kernel/logs/w24-multi-conn/ -- the committed carrier log
+    + runner .cmd.txt.
+  * kernel/logs/solo-integration/w24-multi-conn.cmd.txt --
+    this sidecar.
+  * kernel/tests/r01a-host/src/r_w24_multi_conn.rs -- 13
+    tests (per-conn state fields + per-port builders + :7
+    re-listen arm shape/order + :80 re-listen pre-existing +
+    staged-frame isolation + persona both-sockets ordering +
+    canonical-log both-handshakes + interleave ordering +
+    clean census + hex-decoded no-cross-talk + both-open
+    tcpdump + honest run end + doc needles + sorted admits +
+    bookkeeping + test-domain scope).
+  * kernel/tests/r01a-host/src/lib.rs -- sorted MODS insert
+    (after r_w24_init_progress) + sorted ROWS insert (after
+    `| w24-init-progress-rev |`) + END decl append.
+  * TRACK-U-NATIVE-USERLAND.md -- the `| w24-multi-conn |`
+    END row.
+  * .gitignore -- `!kernel/logs/w24-multi-conn/**/*.log`.
+  * docs/tracku/W24_MULTI_CONN.md -- the lane doc.
+
+GATES
+  * cargo check -p vmm_smoke --target x86_64-unknown-none --
+    clean (the re-listen arm compiles).
+  * rustfmt --edition 2021 --config skip_children=true --check
+    on the pin file -- clean; the leg.rs hunk verified
+    0-reflowed-lines against a formatted copy (production
+    file keeps its hand-wrapped 64-col style).
+  * bash tools/check-abi-freeze.sh -- PASS.
+  * host pin suite post-commit: the lane's 13 pins green;
+    paired base-vs-head FAILED-name diff names only the
+    classified reds below.
+  * US-ASCII on all authored bytes (verified: zero non-ASCII
+    in the lane delta; pre-existing UTF-8 in touched files is
+    base drift, untouched).
+
+EXPECTED-RED (classified, not chased)
+  * census literals / successor_admits sibling drift in prior
+    lanes' pins -- integrator-owned, per the audit-merge-26
+    row.
+  * r_rev_w16_unsafe_docs::bookkeeping -- the rev lane's
+    "reviewed-lane byte touched" guard is a repo-wide
+    docs/tracku/ glob: vacuous at detached base, trips on any
+    lane that lands its required lane doc (this lane adds
+    docs/tracku/W24_MULTI_CONN.md per the evidence bar).
+    Same sanctioned drift class the w24-http-complete
+    sidecar names verbatim.
+
+BOUND (named, honest)
+  * The wire peer is SYNTHESIZED -- not loopback, not a real
+    NIC: every wire-emitted segment is built in-model from
+    constants + the learned guest endpoint.
+  * One tracked session per service at a time stands:
+    "concurrent" means :7 live WHILE :80 is live -- a second
+    SYN on the SAME port mid-session is still `tux`/`hux`
+    territory, unchanged.
+  * In-order delivery only: out-of-order beyond the live seq
+    edge -> the unexpected-segment counter, never answered
+    (dup SYNs/FINs get the honest re-answer).
+  * Named residual (unexercised, out of scope): the :7 walk
+    keeps its pre-existing `else if self.tcp_st == 2` serving
+    shape -- a FIN riding the completing ACK would be
+    accepted without consuming the FIN flag; this lane's
+    FINs arrive standalone after estab. Also pre-existing:
+    the :7 `<= 1` arm re-learns the endpoint on any SYN in
+    syn_rcvd without the endpoint check the :80 arm makes.
+    Both named in the lane doc, zero bytes changed.

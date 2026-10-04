@@ -631,3 +631,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # needle slices, source audit, and paired suite diff).
 !kernel/logs/rev-w24-hvc0-input/**/*.log
 !kernel/logs/rev-w24-hvc0-input/**/*.txt
+# w24-multi-conn lane evidence dir (the committed carrier log
+# records two concurrent guest TCP connections -- :7 echo + :80
+# HTTP held open at once, SYNs issued back-to-back, data on
+# both, FINs in either order -- proving per-conn peer state).
+!kernel/logs/w24-multi-conn/**/*.log
