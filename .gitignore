@@ -828,6 +828,16 @@ kernel/logs/w13-virtio-rng/**/target/
 # expected-red until corr).
 !kernel/logs/rev-w25-signal-delivery/**/*.log
 !kernel/logs/rev-w25-signal-delivery/**/*.txt
+# w25-fork-exec lane evidence dir (the carrier log is the
+# canonical e2e proof -- the six fork/exec/wait stages verbatim).
+!kernel/logs/w25-fork-exec/**/*.log
+!kernel/logs/w25-fork-exec/**/*.txt
+# w25-udp-datagram lane evidence dir (the verbatim carrier log --
+# the first UDP datagram exchange: sendto -> checksum-folded
+# request -> staged W25UD-REPLY echo -> recvfrom with the peer
+# tuple, plus the w25ud census).
+!kernel/logs/w25-udp-datagram/**/*.log
+!kernel/logs/w25-udp-datagram/**/*.txt
 # corr-w25-signal-delivery lane gate logs (paired suite output +
 # base/head gate logs + sorted FAILED lists are evidence).
 !kernel/logs/corr-w25-signal-delivery/**/*.log

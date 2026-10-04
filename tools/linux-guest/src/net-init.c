@@ -74,7 +74,19 @@
  *      bytes arrive, the response leaves, close().
  *      /proc/net/tcp and Tcp PassiveOpens are the guest
  *      stack's own ledger of the half-open -> established
- *      -> child-socket path. Then park: init must not exit.
+ *      -> child-socket path.
+ *  11. w25 (udp-datagram): the FIRST UDP datagram exchange --
+ *      a SOCK_DGRAM sendto() of `W25UDQ` + a lane nonce to the
+ *      wire's synthesized datagram peer 10.0.2.2:9525, then
+ *      recvfrom() of the `W25UD-REPLY` + nonce reply.
+ *      Checksum-verified both ways: the wire folds the
+ *      request's UDP checksum before parsing and verify-folds
+ *      the reply's emitted datagram before staging; the
+ *      guest's stack only delivers a clean-checksum datagram
+ *      to recvfrom(), which also reports the peer tuple.
+ *      /proc/net/udp and the Udp InDatagrams/OutDatagrams
+ *      deltas are the guest stack's own ledger. Then park:
+ *      init must not exit.
  *
  * Static binary (-static) -- no loader in initramfs.
  */
@@ -163,6 +175,30 @@ static ssize_t recv_wait(int fd, void *buf, size_t n, long long ms)
     long long end = mono_ms() + ms;
     for (;;) {
         ssize_t rc = recv(fd, buf, n, 0);
+        if (rc >= 0)
+            return rc;
+        if (errno != EAGAIN && errno != EWOULDBLOCK)
+            return rc;
+        if (mono_ms() >= end)
+            return -2;
+        spin_step();
+    }
+}
+
+/* w25 (udp-datagram): the recvfrom() twin of recv_wait --
+ * same never-blocking yield-spin, but reports the datagram's
+ * source address so the exchange's peer tuple is guest-verified
+ * (the wire's synthesized peer answers from 10.0.2.2:9525). */
+static ssize_t recvfrom_wait(int fd, void *buf, size_t n,
+                             long long ms, struct sockaddr_in *from,
+                             socklen_t *flen)
+{
+    long long end = mono_ms() + ms;
+    for (;;) {
+        *flen = sizeof *from;
+        memset(from, 0, sizeof *from);
+        ssize_t rc = recvfrom(fd, buf, n, 0,
+                              (struct sockaddr *)from, flen);
         if (rc >= 0)
             return rc;
         if (errno != EAGAIN && errno != EWOULDBLOCK)
@@ -2123,6 +2159,178 @@ int main(void)
             }
         }
         mark("veridian-ldd guest: w25tl done\n");
+    }
+
+    /* w25ud (udp-datagram): the FIRST UDP datagram exchange --
+     * SOCK_DGRAM sendto() to the wire's synthesized datagram
+     * peer 10.0.2.2:9525 carrying `W25UDQ` + a lane nonce BE32
+     * (10 bytes). The wire validates the request's UDP checksum
+     * and answers with `W25UD-REPLY` + the nonce echoed (15
+     * bytes), its own checksum computed AND verify-folded
+     * before the reply stages; the guest's UDP stack only
+     * delivers a clean-checksum datagram to recvfrom(), so the
+     * returned datagram IS the inbound checksum verification --
+     * checksum-verified both ways. recvfrom() reports the peer
+     * tuple, and Udp InDatagrams/OutDatagrams over the block is
+     * the guest stack's own ledger of the exchange. */
+    {
+        char line[224];
+        long uin0 = proc_col_val("/proc/net/snmp", "Udp",
+                                 "InDatagrams");
+        long uout0 = proc_col_val("/proc/net/snmp", "Udp",
+                                  "OutDatagrams");
+        int us = socket(AF_INET, SOCK_DGRAM, 0);
+        if (us < 0) {
+            snprintf(line, sizeof line,
+                     "veridian-ldd guest: w25ud sock errno=%d\n",
+                     errno);
+            mark(line);
+        } else {
+            static const unsigned char req[10] = {
+                'W', '2', '5', 'U', 'D', 'Q',
+                0x25, 0xda, 0x1e, 0x05 /* the lane nonce */
+            };
+            struct sockaddr_in gw;
+            ssize_t sr;
+            int dfl = fcntl(us, F_GETFL, 0);
+            if (dfl >= 0)
+                fcntl(us, F_SETFL, dfl | O_NONBLOCK);
+            memset(&gw, 0, sizeof gw);
+            gw.sin_family = AF_INET;
+            gw.sin_addr.s_addr = htonl(0x0a000202);
+            gw.sin_port = htons(9525);
+            sr = sendto(us, req, sizeof req, 0,
+                        (const struct sockaddr *)&gw, sizeof gw);
+            {
+                /* The guest stack's chosen ephemeral port --
+                 * the wire's `sport=` census names the same
+                 * endpoint. */
+                struct sockaddr_in me;
+                socklen_t ml = sizeof me;
+                unsigned lp = 0;
+                memset(&me, 0, sizeof me);
+                if (getsockname(us, (struct sockaddr *)&me,
+                                &ml) == 0)
+                    lp = ntohs(me.sin_port);
+                snprintf(line, sizeof line,
+                         "veridian-ldd guest: w25ud tx "
+                         "nonce=0x25da1e05 len=%u lport=%u "
+                         "rc=%zd errno=%d\n",
+                         (unsigned)sizeof req, lp, sr,
+                         sr < 0 ? errno : 0);
+                mark(line);
+            }
+            {
+                /* the request's own wire payload, hex. */
+                char hx[64];
+                size_t o = 0;
+                for (size_t k = 0; k < sizeof req; k++)
+                    o += snprintf(hx + o, sizeof hx - o, "%02x",
+                                  req[k]);
+                snprintf(line, sizeof line,
+                         "veridian-ldd guest: w25ud req=%s\n",
+                         hx);
+                mark(line);
+            }
+            if (sr >= 0) {
+                unsigned char rb[256];
+                struct sockaddr_in from;
+                socklen_t flen = sizeof from;
+                ssize_t rx = recvfrom_wait(us, rb, sizeof rb,
+                                           10000, &from, &flen);
+                if (rx < 0) {
+                    snprintf(line, sizeof line,
+                             "veridian-ldd guest: w25ud rx "
+                             "rc=%zd\n", rx);
+                    mark(line);
+                } else {
+                    /* rb is the datagram's payload -- a DGRAM
+                     * recvfrom strips IP+UDP (and the guest's
+                     * stack already dropped a bad checksum).
+                     * `from` reports the peer tuple. */
+                    const unsigned char *pb =
+                        (const unsigned char *)
+                            &from.sin_addr.s_addr;
+                    unsigned pport = ntohs(from.sin_port);
+                    int pok = pb[0] == 10 && pb[1] == 0
+                              && pb[2] == 2 && pb[3] == 2
+                              && pport == 9525;
+                    int ok = rx == 15
+                             && !memcmp(rb, "W25UD-REPLY", 11)
+                             && !memcmp(rb + 11, req + 6, 4)
+                             && pok;
+                    snprintf(line, sizeof line,
+                             "veridian-ldd guest: w25ud rx "
+                             "len=%zd peer=%u.%u.%u.%u:%u\n",
+                             rx, pb[0], pb[1], pb[2], pb[3],
+                             pport);
+                    mark(line);
+                    {
+                        /* the reply's verbatim payload, hex. */
+                        char hx[80];
+                        size_t o = 0;
+                        size_t lim = (size_t)rx < 24
+                            ? (size_t)rx : 24;
+                        for (size_t k = 0; k < lim; k++)
+                            o += snprintf(hx + o, sizeof hx - o,
+                                          "%02x", rb[k]);
+                        snprintf(line, sizeof line,
+                                 "veridian-ldd guest: w25ud "
+                                 "ans=%s\n", hx);
+                        mark(line);
+                    }
+                    snprintf(line, sizeof line,
+                             "veridian-ldd guest: w25ud "
+                             "ans ok=%d peerok=%d\n", ok, pok);
+                    mark(line);
+                }
+            }
+            /* The guest stack's own mid-exchange ledger: the
+             * /proc/net/udp row for this still-open socket
+             * (local 0.0.0.0:lport, rem 0.0.0.0:0). */
+            {
+                int uf = open("/proc/net/udp", O_RDONLY);
+                if (uf >= 0) {
+                    char ub[2048];
+                    ssize_t ur = read(uf, ub, sizeof ub - 1);
+                    close(uf);
+                    if (ur > 0) {
+                        ub[ur] = 0;
+                        mark("veridian-ldd guest: w25ud "
+                             "udpdump begin\n");
+                        mark(ub);
+                    }
+                }
+            }
+            {
+                int crc = close(us);
+                snprintf(line, sizeof line,
+                         "veridian-ldd guest: w25ud close "
+                         "rc=%d\n", crc);
+                mark(line);
+            }
+            /* Udp InDatagrams/OutDatagrams across the block --
+             * the guest stack's own counters for the request
+             * out and the checksum-clean reply in. */
+            {
+                long uin1 = proc_col_val("/proc/net/snmp",
+                                         "Udp", "InDatagrams");
+                long uout1 = proc_col_val("/proc/net/snmp",
+                                          "Udp", "OutDatagrams");
+                snprintf(line, sizeof line,
+                         "veridian-ldd guest: w25ud snmp "
+                         "in=%ld out=%ld\n", uin1, uout1);
+                mark(line);
+                snprintf(line, sizeof line,
+                         "veridian-ldd guest: w25ud "
+                         "udp-delta in=%ld out=%ld\n",
+                         uin0 < 0 || uin1 < 0 ? -1 : uin1 - uin0,
+                         uout0 < 0 || uout1 < 0 ? -1
+                                              : uout1 - uout0);
+                mark(line);
+            }
+        }
+        mark("veridian-ldd guest: w25ud done\n");
     }
 
     mark("veridian-ldd guest: w19 netinit park\n");
