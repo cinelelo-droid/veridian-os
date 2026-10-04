@@ -1,0 +1,148 @@
+=== rev-w24-third-reset-bound evidence slices ===
+carrier: kernel/logs/w24-third-reset-bound/carrier-release.host-smp1-m768.log
+1089452 kernel/logs/w24-third-reset-bound/carrier-release.host-smp1-m768.log
+b81135bb49a740842431a455135fd16c7d31a27556075c2fba0906f77a3e503a  kernel/logs/w24-third-reset-bound/carrier-release.host-smp1-m768.log
+
+--- req/commit/bound chain (grep -n) ---
+77882:[vmm_smoke] w24 door fed gen=0 @exits=12169
+90048:[vmm_smoke] w24 s17 fed gen=0 @exits=14420
+307140:[vmm_smoke] w17r reset req cf9 v=14 @exits=54099
+307148:[VM] SYS_VM_RESET gen=1 total=1 pend=0 head=0 code=0 tail=0 age=0 exc=0 pfq=1 hlt=0 backend=0 berr=0
+307149:[vmm_smoke] w17r reset commit n=1 @exits=54100 gen=1
+343363:[vmm_smoke] w24 door fed gen=1 @exits=61040
+355556:[vmm_smoke] w24 s17 fed gen=1 @exits=63297
+572595:[vmm_smoke] w17r reset req kbd v=254 @exits=102834
+572603:[VM] SYS_VM_RESET gen=2 total=1 pend=0 head=0 code=0 tail=0 age=0 exc=0 pfq=1 hlt=0 backend=0 berr=0
+572604:[vmm_smoke] w17r reset commit n=2 @exits=102835 gen=2
+572620:[vmm_smoke] w24 door fed gen=2 @exits=102836
+619463:[vmm_smoke] w24 s17 fed gen=2 @exits=111764
+831068:[vmm_smoke] w19 wedge: rip=0xffffffff812d0590 cr0=0x80050033 cr3=0x48d0000 cr4=0x1126f0 efer=0xd01 cs=0x10@0x0+0xffffffff
+831069:[vmm_smoke] w19 wedge: rip-walk=ok gpa=0x12d0590 insn=0xcc0xb80x6b0x00x00x00xe90x710xff0xff0xff0x800x3d0x960xa80x4e
+831070:[vmm_smoke] w19 wedge: idt=0x0+0x0 eff=0x0 gate8=0x80:np:blim chain=0x8000000004766067,0x4767067,0x0, gate14=0xe0:np:blim chain=0x8000000004766067,0x4767067,0x0,
+831071:[vmm_smoke] w19 dlvry v=0xd -> triple
+831072:[vmm_smoke] w17r reset req triple @exits=150347
+831074:[VM] SYS_VM_RESET gen=3 total=2 pend=0 head=0 code=0 tail=0 age=0 exc=1 pfq=1 hlt=0 backend=0 berr=0
+831075:[vmm_smoke] w17r reset commit n=3 @exits=150347 gen=3
+831091:[vmm_smoke] w24 door fed gen=2 @exits=150348
+877785:[vmm_smoke] w24 s17 fed gen=3 @exits=159271
+1089406:[vmm_smoke] w19 dlvry v=0xd -> triple
+1089407:[vmm_smoke] w19 bound: triple past reset door
+1089408:[vmm_smoke] w4 run done: exits=197859 guest_bytes=43451 unsupported_msrs=0
+1089436:[vmm_smoke] w17r done: reqs=3 kbd=1 cf9=1 triple=1 commit=3 defer=2 refused=0 gen=3 pending=0 script=90/90
+1089452:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+--- belt/dexc/park/tight-loop absence counts ---
+w24 dlvry        0
+w24 dexc         0
+w24 park:        0
+w9 tight-loop    0
+w15 park bound   0
+w17r reset req   3
+
+--- door-fed census (doc lists 3, log carries 4) ---
+77882:[vmm_smoke] w24 door fed gen=0 @exits=12169
+343363:[vmm_smoke] w24 door fed gen=1 @exits=61040
+572620:[vmm_smoke] w24 door fed gen=2 @exits=102836
+831091:[vmm_smoke] w24 door fed gen=2 @exits=150348
+
+--- guest restart markers ---
+829606:[guest] [ 1385.147099] reboot: Restarting system
+1087944:[guest] [ 1327.171768] reboot: Restarting system
+
+--- w14 done lines ---
+35061:[vmm_smoke] w14 done: q_live=0 maps=0 bell=0 chains=0 empty=0 in=0 out=0 flush=0 getid=0 other=0 rsec=0 wsec=0 ok=0 ioerr=0 irq=0 held=0 serr=0 rxq=0 dsc=0 reset=0
+1089417:[vmm_smoke] w14 done: q_live=0 maps=4 bell=4 chains=4 empty=177179 in=4 out=0 flush=0 getid=0 other=0 rsec=32 wsec=0 ok=4 ioerr=0 irq=4 held=0 serr=2 rxq=232 dsc=16 reset=0
+1089423:[vmm_smoke] w14 done: msi_delivered=21 msi_seen=4 latched=4 nonapic=0 remote=0 undec=0 illegal=0 parked=0
+
+--- ctx around gen-3 triple (lines 831060-831095) ---
+[HYP] VM-exit reason=0x1f qual=0x0 rip=0xffffffff812c5f49 -> stop
+[HYP] VM-entry returned status=0x0
+[vmm_smoke] w8 msr r0x179
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2bf63000
+[HYP] VM-exit reason=0x0 qual=0x0 rip=0xffffffff812d0590 -> stop
+[HYP] VM-entry returned status=0x0
+[vmm_smoke] w19 wedge: rip=0xffffffff812d0590 cr0=0x80050033 cr3=0x48d0000 cr4=0x1126f0 efer=0xd01 cs=0x10@0x0+0xffffffff
+[vmm_smoke] w19 wedge: rip-walk=ok gpa=0x12d0590 insn=0xcc0xb80x6b0x00x00x00xe90x710xff0xff0xff0x800x3d0x960xa80x4e
+[vmm_smoke] w19 wedge: idt=0x0+0x0 eff=0x0 gate8=0x80:np:blim chain=0x8000000004766067,0x4767067,0x0, gate14=0xe0:np:blim chain=0x8000000004766067,0x4767067,0x0,
+[vmm_smoke] w19 dlvry v=0xd -> triple
+[vmm_smoke] w17r reset req triple @exits=150347
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[VM] SYS_VM_RESET gen=3 total=2 pend=0 head=0 code=0 tail=0 age=0 exc=1 pfq=1 hlt=0 backend=0 berr=0
+[vmm_smoke] w17r reset commit n=3 @exits=150347 gen=3
+[vmm_smoke] w22 b3 out=0 wsec=0 flush=0 in=3 rsec=24 dsc=12 chains=3
+[vmm_smoke] w17r stale unmap n=5
+[vmm_smoke] w17r re-authored: flat-32 entry
+[vmm_smoke] w19sb staged head=refused ltrsite=refused
+[vmm_smoke] w19sb ram wiped=61481p
+[vmm_smoke] w22 page0 dirty=0b head=0xfc:0xfa:0x8d:0xa6:0xe8:0x1:0x0:0x0:0xe8:0x0:0x0:0x0:0x0:0x5d:0x83:0xed
+[vmm_smoke] w19sb member restored=3540p
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] vmcs guest sregs: 40 door fields applied
+[HYP] VM-entry vmresume phys=0x2bf63000
+[HYP] VM-exit reason=0xa qual=0x0 rip=0xec37c9 -> stop
+[HYP] VM-entry returned status=0x0
+[vmm_smoke] w10 icr v=0x0 n=0
+[vmm_smoke] w13 icr fx=0 lo=0 nmi=0 smi=0 init=0 sipi=0 ext=0 rem=0 und=0 ill=0
+[vmm_smoke] w24 door fed gen=2 @exits=150348
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x11fb
+[HYP] VM-entry vmresume phys=0x2bf63000
+[HYP] VM-exit reason=0xa qual=0x0 rip=0xec3812 -> stop
+
+--- gen-3 bound tail (1089400-1089452) ---
+[vmm_smoke] w8 msr r0x179
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2bf63000
+[HYP] VM-exit reason=0x0 qual=0x0 rip=0xffffffff812d0590 -> stop
+[HYP] VM-entry returned status=0x0
+[vmm_smoke] w19 dlvry v=0xd -> triple
+[vmm_smoke] w19 bound: triple past reset door
+[vmm_smoke] w4 run done: exits=197859 guest_bytes=43451 unsupported_msrs=0
+[vmm_smoke] w11 done: mmio_logs=48 hpet_fired=0 ioapic_delivered=0 undecoded=0
+[vmm_smoke] w12 done: pit_edges=0 rtc_fires=0 rtc_seconds=1989 pit_claimed=0 present=1 tx_chunks=5 tx_bytes=1206 needs_reset=0 notify_pages=0
+[vmm_smoke] w13 done: pic_raises=8 pic_injects=0 pic_out=0 pic_spurious=0 pic_imr=0x0
+[vmm_smoke] w13 done: rx_delivered=142 rbr_reads=146 oe=0 irq_edges=1 inj4=0 armed=1
+[vmm_smoke] w14 echo done: rx_in=142 irq4=1 inj4=0 rx_rd=146 tx_echo=39511 rx_lines=0 init_seen=0
+[vmm_smoke] w20 done: scq=208 script=52/52 rx_lines=0 prompt=0 ier=160 urd=1036,22,8275,8,8,44489,2361,12 uwd=43463,96,20,44,44,0,0,12 comx=24,24,24 rte4u=0 rte4m=1
+[vmm_smoke] w13 pci done: cf8_wr=3418 cf8_rd=8 cfc_wr=361 cfc_rd=3045 hb=340 blk=915 net=930 rng=853 absent=368 dis=0 mal=0 ro=14
+[vmm_smoke] w13 done: rng_present=1 rng_fills=12 rng_bytes=768 rng_needs_reset=0 rng_notify=1 req=12
+[vmm_smoke] w14 done: q_live=0 maps=4 bell=4 chains=4 empty=177179 in=4 out=0 flush=0 getid=0 other=0 rsec=32 wsec=0 ok=4 ioerr=0 irq=4 held=0 serr=2 rxq=232 dsc=16 reset=0
+[vmm_smoke] w15 blk: st=0x0 bits=0x4f trans=22 resets=4 fok=0 facc=0x0 offered=0x130000200 vlines=11
+[vmm_smoke] w22 done: img=0 sectors=16384 b1_out=0 b1_wsec=0 b1_flush=0 b2_in=1 b2_rsec=8
+[vmm_smoke] w14 blk done: cfg=821,94 bar=24,28 capwr=11 en=1 fm=0 vec=0xffff,0xffff,0xffff vprog=8 tblwr=34 tblrd=47 pba=0 dec=4,0,0,0 msi=4,0,0,0,0,0
+[vmm_smoke] w14 net done: cfg=832,98 bar=24,30 capwr=11 en=1 fm=0 vec=0xffff,0xffff,0xffff vprog=12 tblwr=51 tblrd=5 pba=0 dec=5,0,0,0 msi=5,0,0,0,0,0
+[vmm_smoke] w14 rng done: cfg=756,97 bar=24,31 capwr=11 en=1 fm=0 vec=0xffff,0xffff,0xffff vprog=8 tblwr=34 tblrd=12 pba=0 dec=12,0,0,0 msi=12,0,0,0,0,0
+[vmm_smoke] w14 done: msi_delivered=21 msi_seen=4 latched=4 nonapic=0 remote=0 undec=0 illegal=0 parked=0
+[vmm_smoke] w15 done: halt_entries=1119 wake_deliveries=0 resumed_exits=1119 park_polls=1119 slot_drains=1119
+[vmm_smoke] w15 done: kernel_hi=1 user_exits=75803 init_exits=75803 first_rip=0x40216f @exit=155514 last_rip=0x49d890 exc_lines=16
+[vmm_smoke] w16 done: pf_exits=1832
+[vmm_smoke] w16 done: window_exits=14
+[vmm_smoke] w16intx done: io_raise=8 io_out=0 io_dlv=0 pic_raise=8 pic_dlv=0 pic_out=0 pic_eoi=0 inj=0 vec30=0 defer=1 entered=74205 lapic_eoi=0 iir_rd=8275 deassert=1 noirq=2 wake=0 credit=379
+[vmm_smoke] w23 done: vec30=0 io=0 pic=0 nmi=0 ipi=21 due=84414 wake=0 refl=1836 out acc=0 mdrop=35 pend=0 filt=0
+[vmm_smoke] w23 rte: pend=0x0x0 irr=0x0x0
+[vmm_smoke] w23 pic: init=0 icw2=0x0x0/0x0x0 imr=0x0x0 spur=0 last irq=0 vec=0x0x0
+[vmm_smoke] w15 sys done: entries=43 returns=74244 injected=74205 efer_sce=1 esites=2 rsites=8 site_ovf=15088
+[vmm_smoke] w15net done: cfg=832,98 io=123,202 dfeat=48 acc=16 st=60 dok=4 fok=8 qpgm=72 qen=8 vecw=24 isr=0 dcfg=25 qsel=56 qsz=16 noff=8 qnd=0 rst=0 npf=2 atx=180386 arx=1 dsc=5 etx=1 erx=0 txk=1 rxk=1 rxp=0 txc=5 txb=1206 arm=1 rxf=0 rxb=0 used=5 irq=5 held=0 msd=5 serr=1 scq=186 b0=0x1400 b1=0x10006000 cmd=0x407 nrst=0 asol=0 arep=0 ies=0 ier=0 pdr=0 tsy=0 sya=0 tes=0 tdt=0 tka=0 trp=0 tfi=0 tfa=0 tcl=0 tux=0 trs=0 tcb=0 tdp=0 hcn=0 hsy=0 hya=0 hes=0 hrq=0 hbd=0 hsg=0 hak=0 hfa=0 hcl=0 hux=0 hrs=0 hcb=0 hdp=0
+[vmm_smoke] w17 blk done: cfg=821,94 io=86,138 dfeat=48 acc=16 st=60 dok=4 fok=8 qpgm=76 qen=4 vecw=16 isr=0 dcfg=8 bell=4
+[vmm_smoke] w17 rng done: cfg=756,97 io=74,138 dfeat=48 acc=16 st=56 dok=4 fok=8 qpgm=76 qen=4 vecw=16 isr=0 dcfg=0 bell=4
+[vmm_smoke] w17r done: reqs=3 kbd=1 cf9=1 triple=1 commit=3 defer=2 refused=0 gen=3 pending=0 script=90/90
+[vmm_smoke] w19sb done: resets=3 stage=userspace exits=197859 scrubs=0
+[vmm_smoke] w21 done: gp=2 efer_ok=8
+[vmm_smoke] w21cf9 done: d60=0 krd=1 kwr=1 f92=0 crd=1 cwr=2
+[vmm_smoke] w18 done: samples=425 slots=2 ovf=0
+[vmm_smoke] w18 nr=0 seen=1 done=1 err=0
+[vmm_smoke] w18 nr=1 seen=3 done=2 err=0
+[vmm_smoke] w18 nr=59 seen=5 done=5 err=0
+[vmm_smoke] w18 nr=103 seen=1 done=1 err=0
+[vmm_smoke] w18 nr=169 seen=1 done=0 err=0
+[vmm_smoke] w18 nr=217 seen=2 done=2 err=0
+[vmm_smoke] w18 first-ret nr=18446744073709551615 ip=0xffffffffffffffff ax=0xffffffffffffffff @exit=18446744073709551615
+[vmm_smoke] w18 err bound: band excl -ENOSYS entry stamp; real -ENOSYS completion unobservable live
+[vmm_smoke] w18 live nr=169 ip=0x4837a0 di=0xfffffffffee1dead si=0x28121969 dx=0x1234567 ax=0xffffffffffffffda hits=384
+[vmm_smoke] w18 live nr=1 ip=0x484107 di=0x2 si=0x7ffcbcdf9fc8 dx=0x7 ax=0xffffffffffffffda hits=2
+[SYSCALL] SYS_CNODE_REVOKE: target slot is empty
+[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT

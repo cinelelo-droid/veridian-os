@@ -609,3 +609,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # req/commit -- plus the w24 dexc forensic dump naming the
 # cascade's verdict inputs verbatim).
 !kernel/logs/w24-third-reset-bound/**/*.log
+# rev-w24-third-reset-bound lane evidence dir (the hostile review's
+# needle slices, source audit, and paired suite diff).
+!kernel/logs/rev-w24-third-reset-bound/**/*.log
+!kernel/logs/rev-w24-third-reset-bound/**/*.txt

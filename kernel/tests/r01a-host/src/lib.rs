@@ -12072,6 +12072,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w24_guest_tick", /* Re-aim (rev-w24-guest-tick): review pin mod admitted sorted */
         "r_rev_w24_http_complete", /* Re-aim (rev-w24-http-complete): review pin mod admitted sorted */
         "r_rev_w24_http_fetch", /* Re-aim (rev-w24-http-fetch): review pin mod admitted sorted */
+        "r_rev_w24_third_reset_bound", /* Re-aim (rev-w24-third-reset-bound): review pin mod admitted sorted */
         "r_rev_w24_virtio_rng", /* Re-aim (rev-w24-virtio-rng): review pin mod admitted sorted */
 
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
@@ -13176,6 +13177,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w24-http-fetch |", /* Re-aim (w24-http-fetch): this lane's ledger row admitted sorted */
         "| w24-http-fetch-rev |", /* Re-aim (rev-w24-http-fetch): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-third-reset-bound |", /* Re-aim (w24-third-reset-bound): this lane's ledger row admitted sorted */
+        "| w24-third-reset-bound-rev |", /* Re-aim (rev-w24-third-reset-bound): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-virtio-rng |", /* Re-aim (w24-virtio-rng): this lane's ledger row admitted sorted */
         "| w24-virtio-rng-rev |", /* Re-aim (rev-w24-virtio-rng): review ledger row admitted sorted (pair-adjacent to the impl row) */
 
@@ -20718,3 +20720,24 @@ pub mod r_rev_w24_cpuhp_online;
 // kernel/logs/solo-integration/w24-third-reset-bound.cmd.txt.
 // successor_admits hatch. /* Re-aim (w24-third-reset-bound):
 pub mod r_w24_third_reset_bound;
+
+// `r_rev_w24_third_reset_bound` -- lane rev-w24-third-reset-bound:
+// the hostile independent review of w24-third-reset-bound (impl tip
+// b72c5bd58, merged into wave1/integration at 208610375). Verdict
+// SOUND (0c/0M/2m/3n): the verbatim three-reset chain, the FIFO
+// reorder's pointwise feed gates, the bounce detector's
+// guards/parity, the unexercised belt census, and the impl/rev
+// zero-production-byte scope all re-derive from committed bytes.
+// Five defect_* pins assert FIXED states (expected-red until corr):
+// m=carrier cmd.txt attests a different run (recorded sha +
+// run-root fingerprints do not match the committed log/sidecar),
+// m=streak progress-reset exit set incomplete (unmonitored
+// instruction-boundary kinds), n=`w24 door fed` prints clamped
+// w21_phase not generation, n=lane doc's stale dirty-tree head
+// count (572 vs committed-state 570), n=starvation census
+// uncommitted evidence. Pin file
+// kernel/tests/r01a-host/src/r_rev_w24_third_reset_bound.rs; review
+// doc docs/reviews/REVIEW-W24-THIRD-RESET-BOUND.md; sidecar
+// kernel/logs/solo-integration/rev-w24-third-reset-bound.cmd.txt.
+// successor_admits hatch. /* Re-aim (rev-w24-third-reset-bound):
+pub mod r_rev_w24_third_reset_bound;
