@@ -1,0 +1,132 @@
+LANE:      corr-w25-fileio-persist
+BRANCH:    corr/w25-fileio-persist
+BASE:      origin/wave1/integration @ 2382535c6 (the tip
+           carrying the rev-w25-fileio-persist merge)
+DOC:       docs/tracku/CORR_W25_FILEIO_PERSIST.md
+PINS:      kernel/tests/r01a-host/src/r_corr_w25_fileio_persist.rs
+           (10 tests)
+
+CORRECTIVE lane closing all seven findings of the hostile
+review `rev-w25-fileio-persist` (verdict REVISE --
+1c/0M/0m/6n, docs/reviews/REVIEW-W25-FILEIO-PERSIST.md,
+merged 2382535c6). Zero edits to the defect_* assertions in
+kernel/tests/r01a-host/src/r_rev_w25_fileio_persist.rs and
+zero edits to the review doc's findings (append-only
+## Corrective addendum (corr-w25-fileio-persist)).
+
+FINDING -> FIX MAP
+  F-W25FP-REV-1 (C)  kernel truth already healed by the
+           integrator inside the review merge:
+           init/src/loader.rs:2751 carries stage_span
+           `limit: 4028` (band 3888..4028 = 140 slots >= the
+           featured union demand) + the FEATURED re-measure
+           provenance verbatim (123 PT_LOAD = 99+13+11 + 16
+           stack + DDENV = 140). defect_C was already green
+           at the corr base -- verified, not re-done. This
+           lane's share is the RECORD side: the impl
+           sidecar's "95+13+11" split and the TRACK-U impl
+           row's featureless-only band claim now name the
+           honest split (featureless 119 PT_LOAD = 96+13+10
+           = demand 136; featured 123 PT_LOAD = 99+13+11 =
+           demand 140) and the heal (4025 -> 4028).
+           Re-derived in corr_rev1_stage_span_featured_band.
+  F-W25FP-REV-2 (n)  `umount` dropped from the impl pin
+           header (r_w25_fileio_persist.rs) and the lib.rs
+           END comment above `pub mod r_w25_fileio_persist;`
+           ("umount through VFS" clause gone; "+ sync
+           through VFS" remains). Re-derived in
+           corr_rev2_umount_dropped.
+  F-W25FP-REV-3 (n)  lane doc "verbatim landmarks" now quote
+           the committed lines verbatim: `w17r done: reqs=3
+           kbd=1 cf9=1 triple=1 commit=3 defer=2 refused=0
+           gen=3 pending=0 script=90/90` (:1144968) and
+           `w17r reset commit n=1 @exits=58907 gen=1`
+           (:333666). The field-collapsed forms `commit=3
+           gen=3` / `commit n=1 gen=1` are gone everywhere.
+           Re-derived in corr_rev3_verbatim_landmarks.
+  F-W25FP-REV-4 (n)  every authored surface names the
+           committed figures 3,540 + 544 = 4,084 (the
+           loader's own `payload window staged: 4084 pages`
+           :12432; kernel member 3,540 pages verbatim
+           :12709/:12722): pack script comment, lane doc,
+           TRACK-U impl row, impl sidecar. Re-derived in
+           corr_rev4_payload_arith.
+  F-W25FP-REV-5 (n)  TRACK-U impl row's five misquotes
+           rewritten verbatim: /mnt.data -> /mnt/data x2;
+           the 135-denial names its real bound 3888..4022
+           (the 136-denial rides as `demand 136` without its
+           bound -- the pin forbids `3888..4023` on the row
+           unconditionally); `4023 -> 4024` -> lane diff
+           4022 -> 4024 + merge diff 4027 -> 4024;
+           `95+13+11` -> honest split 96+13+10 / 99+13+11;
+           "all `w22-virtio-console`-gated" -> honest gate
+           split (hvc0 door + sink fold cfg-gated; w25fp
+           needle/find/tallies/census print unconditional).
+           Re-derived in corr_rev5_tracku_row_verbatim.
+  F-W25FP-REV-6 (n)  the shipped fallback chain `mount -t
+           ext2 /dev/vda1 /mnt/data || mount -t ext4
+           /dev/vda1 /mnt/data || mount /dev/vda1 /mnt/data`
+           + the non-attribution (`mnt-rc=0` does not name
+           the arm; `# CONFIG_EXT2_FS is not set` so `-t
+           ext2` bound at most via ext4's EXT4_USE_FOR_EXT2)
+           named in the lane doc, impl pin header, TRACK-U
+           row and impl sidecar. Re-derived in
+           corr_rev6_mount_chain_named.
+  F-W25FP-REV-7 (n)  kernel/logs/w25-fileio-persist/
+           carrier-release.host-smp1-m768.bksec172-probe-
+           dropped-variants.log deleted (byte-identical to
+           carrier-debug-packed-v2.log, sha256 91c122e3..,
+           75,815,193 B); every surface citing the removed
+           name calls it an identical alias of the one
+           surviving path. Re-derived in
+           corr_rev7_dup_log_deduped.
+
+DEFECT PIN STATUS
+  defect_C_w25fp_rev1_stage_span_band   base GREEN -> head GREEN
+           (integrator heal; limit 4028 >= demand 140)
+  defect_n_w25fp_rev2_umount_claim      base red -> head GREEN
+  defect_n_w25fp_rev3_verbatim_quotes   base red -> head GREEN
+  defect_n_w25fp_rev4_payload_arith     base red -> head GREEN
+  defect_n_w25fp_rev5_tracku_row        base red -> head GREEN
+  defect_n_w25fp_rev6_mount_arm         base red -> head GREEN
+  defect_n_w25fp_rev7_dup_log           base red -> head GREEN
+  All seven satisfiable; no red-by-shape in this lane.
+
+CARRIER:   no emitted bytes changed (record surfaces only) --
+           no re-emit required; canonical carrier keeps
+           sha256 b33df9ac.., 1,144,990 lines.
+
+GATES (verbatim invocations; logs under
+kernel/logs/corr-w25-fileio-persist/)
+  RUNNER:  cd /tmp && RUST_MIN_STACK=16777216 \
+           R01A_HOST_REPO_ROOT=<worktree> \
+           cargo test --manifest-path \
+           <worktree>/kernel/tests/r01a-host/Cargo.toml \
+           --lib
+           paired base-vs-head suite runs: the FAILED-name
+           diff is exactly the six defect_n flips; defect_C
+           green at both ends.
+  ABI:     bash tools/check-abi-freeze.sh   (real exit)
+  FMT:     rustfmt on the pin file
+  ASCII:   every authored surface US-ASCII
+  vmm_smoke check: not required -- linux_leg.rs untouched.
+
+EXPECTED-RED (classified, not chased; verbatim tails in the
+gate logs)
+  * r_rev_w25_fileio_persist::tests::impl_scope_verified --
+    expected-red by frozen-scope union drift: the pin
+    hard-pins `=> 5_194` / 5194 lines for init/src/loader.rs
+    but the live tip carries 5_206 (the w25-mmap-fault union
+    moved the file after the rev pin was authored; the
+    lib.rs census arm tracks the live recount). Frozen
+    review pin -- never edited by a corr lane.
+  * stage_span/`limit: 4024`-class literal pins and
+    census-literal pins on sibling lanes red on drift as
+    sanctioned -- classified in their own lanes' sidecars.
+  (full FAILED list: kernel/logs/corr-w25-fileio-persist/
+  {base,head}-failed.txt + {base,head}-suite.log)
+
+VERDICT: all seven findings closed -- one by the integrator
+heal already in-tree (F-1, verified + record side landed),
+six by real record-side fixes; defect pins 7/7 green at
+head with the FIXED asserts verbatim.
