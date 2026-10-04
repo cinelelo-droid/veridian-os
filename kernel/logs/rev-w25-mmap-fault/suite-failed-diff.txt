@@ -1,9 +1,12 @@
 # rev-w25-mmap-fault paired suite-diff -- sorted FAILED-name comm
-# base = detached worktree @35c5a61cc (the merge tip the
-# review cut from); head = rev/w25-mmap-fault tip.
+# base = detached worktree @1fa3fa2b9 (the wave1/integration
+# tip this lane sits on post-rebase); head = rev/w25-mmap-fault tip.
+# (The review itself was cut from merge tip 35c5a61cc; the
+# first pairing ran there: 9924/673 -> 9937/675, same comm
+# result -- head-only exactly the two defect pins, 0 healed.)
 #
-# base: test result: FAILED. 9924 passed; 673 failed; 19 ignored; finished in 56.34s
-# head: test result: FAILED. 9937 passed; 675 failed; 19 ignored; finished in 55.22s
+# base: test result: FAILED. 9958 passed; 682 failed; 19 ignored; finished in 46.82s
+# head: test result: FAILED. 9971 passed; 684 failed; 19 ignored; finished in 42.22s
 #
 # head-only (new red), comm -13 -- exactly this lane's two:
 r_rev_w25_mmap_fault::tests::defect_n_w25mm_rev1_aborted_leg_overclaim

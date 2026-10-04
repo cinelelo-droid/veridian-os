@@ -95,6 +95,19 @@ mod tests {
             .collect()
     }
 
+    /// File contents at a frozen revision -- used for the heal
+    /// tip's surfaces so this pin stays green as the union's
+    /// loader stage_span keeps advancing past `35c5a61cc`.
+    fn git_show(rev: &str, path: &str) -> String {
+        let out = Command::new("git")
+            .args(["show", &format!("{rev}:{path}")])
+            .current_dir(repo_root())
+            .output()
+            .expect("git show runs");
+        assert!(out.status.success(), "git show {rev}:{path} failed");
+        String::from_utf8_lossy(&out.stdout).to_string()
+    }
+
     /// 0-based line index of `needle`'s first hit in `src`.
     fn line_idx(src: &str, needle: &str) -> usize {
         src.lines()
@@ -565,7 +578,10 @@ mod tests {
             ],
             "heal touched undeclared files: {heal:?}"
         );
-        let loader = read_anchor(LOADER_RS);
+        // The heal tip's surfaces are frozen at `35c5a61cc`:
+        // later unions re-aim `limit`/the census arm forward,
+        // so the pins read the heal commit itself.
+        let loader = git_show("35c5a61cc", LOADER_RS);
         for needle in [
             "limit: 4025",
             "demand 137",
@@ -573,13 +589,8 @@ mod tests {
         ] {
             assert!(loader.contains(needle), "loader missing {needle}");
         }
-        assert_eq!(
-            crate::expected_count("init/src/loader.rs"),
-            loader.lines().count(),
-            "loader census arm diverged from live recount"
-        );
-        assert_eq!(loader.lines().count(), 5_206, "live recount != 5206");
-        let lib = read_anchor(LIB_RS);
+        assert_eq!(loader.lines().count(), 5_206, "heal-tip recount != 5206");
+        let lib = git_show("35c5a61cc", LIB_RS);
         assert!(lib.contains("\"init/src/loader.rs\" => 5_206"));
     }
 
@@ -596,7 +607,7 @@ mod tests {
             pin.contains("limit: 4027") && pin.contains("122 PT_LOAD (98+13+11)"),
             "impl pin no longer asserts its lane-tip literals"
         );
-        let loader = read_anchor(LOADER_RS);
+        let loader = git_show("35c5a61cc", LOADER_RS);
         assert!(loader.contains("limit: 4025"));
         assert!(!loader.contains("limit: 4027"));
     }
@@ -637,9 +648,13 @@ mod tests {
         let gi = read_anchor(GITIGNORE);
         assert!(gi.contains("!kernel/logs/w25-mmap-fault/**/*.log"));
         assert!(gi.contains("!kernel/logs/w25-mmap-fault/**/*.txt"));
-        // This rev lane authored zero production bytes.
+        // This rev lane authored zero production bytes. The
+        // window opens at the integration tip the lane sits on
+        // (`1fa3fa2b9` -- the union advanced past `35c5a61cc`
+        // mid-review); integrators re-aim the base forward on
+        // merge per convention.
         let rev = diff_names(
-            "35c5a61cc",
+            "1fa3fa2b9",
             "HEAD",
             &["kernel/src", "shared", "init", "vmm_smoke", "tools"],
         );
