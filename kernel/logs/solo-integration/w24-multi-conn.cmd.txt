@@ -116,7 +116,7 @@ SCOPE
     + runner .cmd.txt.
   * kernel/logs/solo-integration/w24-multi-conn.cmd.txt --
     this sidecar.
-  * kernel/tests/r01a-host/src/r_w24_multi_conn.rs -- 13
+  * kernel/tests/r01a-host/src/r_w24_multi_conn.rs -- 15
     tests (per-conn state fields + per-port builders + :7
     re-listen arm shape/order + :80 re-listen pre-existing +
     staged-frame isolation + persona both-sockets ordering +

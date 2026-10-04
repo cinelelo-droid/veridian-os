@@ -2,11 +2,13 @@
 
 Concurrency leg dispatched on `feat/w24-multi-conn` off
 `origin/wave1/integration` (tip `daf08698e`). The wire's peer
-model tracks per-service connection state -- the :7 echo
-session on the `tcp_*` fields, the :80 HTTP session on
-`http_*` -- but every prior leg exercised them strictly
-serially: w23's :7 session closed completely before w24's :80
-SYN. That leaves a real question unanswered: can the model
+model tracks per-service connection state -- the
+`W23_SVC_PORT` (:7) echo session on the `tcp_*` fields, the
+`W24_HTTP_PORT` (:80) HTTP session on `http_*`, dispatched
+by dest port in `end_tx_frame` -- but every prior leg
+exercised them strictly serially: w23's :7 session closed
+completely before w24's :80 SYN. That leaves a real
+question unanswered: can the model
 hold TWO connections open at once, or was the "two tracked
 conns" claim a serialized illusion? This lane proves the
 former, honestly -- and fixes the one real defect it

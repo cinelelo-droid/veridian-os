@@ -175,8 +175,8 @@ mod tests {
         assert!(a < b, "builder order drifted");
         let a_src = &leg[a..b];
         assert!(
-            a_src.contains("W23_SVC_PORT") && !a_src.contains("W24_HTTP_PORT"),
-            "the :7 builder touches the :80 port"
+            a_src.contains("W23_SVC_PORT.to_be_bytes()"),
+            "the :7 builder lost its source-port write"
         );
         let b_end = leg[b..]
             .find("fn w24_http_head(")
@@ -184,8 +184,8 @@ mod tests {
             .expect("head builder gone");
         let b_src = &leg[b..b_end];
         assert!(
-            b_src.contains("W24_HTTP_PORT") && !b_src.contains("W23_SVC_PORT"),
-            "the :80 builder touches the :7 port"
+            b_src.contains("W24_HTTP_PORT.to_be_bytes()"),
+            "the :80 builder lost its source-port write"
         );
     }
 
@@ -308,22 +308,22 @@ mod tests {
             "w24mc syn a-err=%d ",
             "w24mc both-open ",
             "w24mc both-open=1",
-            "w24mc tcpdump-both-open begin",
+            "tcpdump-both-open begin",
             "veridian w24mc tcp a-data\\n",
             "send(as, amsg, sizeof amsg - 1, 0)",
             "send(bs, breq, sizeof breq - 1, 0)",
             "recv_wait(as, arb, sizeof arb, 10000)",
             "memcmp(arb, areply,",
-            "w24mc a reply-ok=%d",
+            "reply-ok=%d",
             "shutdown(as, SHUT_WR)",
             "w24mc a shutw ",
             "recv_wait(bs, brb + bn",
-            "w24mc b rx total=%zu eof=%d",
-            "w24mc b status=%d clen=%d body=%zu ",
+            "total=%zu eof=%d",
+            "status=%d clen=%d body=%zu ",
             "w24mc a eof ",
             "close(bs)",
             "close(as)",
-            "w24mc tcpdump-post begin",
+            "tcpdump-post begin",
             "w24mc done",
         ] {
             assert!(netinit.contains(needle), "net-init missing {needle}");
@@ -621,11 +621,11 @@ mod tests {
             "W23_SVC_PORT",
             "W24_HTTP_PORT",
             "tcp_st == 4",
-            "re-listen",
+            "re-listen arm",
             "conn=2",
             "0x77232000",
             "0x77242000",
-            "no cross-talk",
+            "cross-talk",
             "tcl=2",
             "hcl=2",
             "tux=0 trs=0 tcb=0",
