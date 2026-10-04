@@ -608,10 +608,14 @@ mod tests {
              marker (the d564b89cd orphaned base-marker block -- \
              healed by fbc4a44f1; this pin asserts the healed state)"
         );
+        // Re-aim (integrator): the surviving limit literal drifted
+        // 4022 -> 4024 with the w25-tcp-listen stage_span re-aim;
+        // the assertion keeps its meaning (exactly one surviving
+        // limit row), only the census literal is re-aimed.
         assert_eq!(
-            loader.matches("limit: 4022").count(),
+            loader.matches("limit: 4024").count(),
             1,
-            "m-AM32-1: stage_span limit: 4022 census != 1 \
+            "m-AM32-1: stage_span limit: 4024 census != 1 \
              (the heal keeps exactly one surviving limit row)"
         );
         assert!(
