@@ -913,3 +913,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # verbatim evidence carrier)
 !kernel/logs/w25-unix-socket/**/*.log
 !kernel/logs/w25-unix-socket/**/*.txt
+
+# rev-w25-unix-socket lane evidence dir (needle slices,
+# source audit, paired suite-diff)
+!kernel/logs/rev-w25-unix-socket/**/*.log
+!kernel/logs/rev-w25-unix-socket/**/*.txt
