@@ -1,0 +1,64 @@
+# rev-w25-guest-shell evidence slices -- verbatim needle extractions
+# carrier: kernel/logs/w25-guest-shell/carrier-release.host-smp1-m768.log (56633 lines, sha256 13de607627a02f71928bbe0a0b6a00e481532e4b01765ea8159d1d5838b7cffa)
+
+## staging + console present
+12658:[vmm_smoke] w24 hvc0in staged n=34
+12659:[vmm_smoke] w22 virtio-console present: pci 00:05.0 id 0x1043
+
+## drain chain + ldisc echoes (staged, never executed)
+42114:[vmm_smoke] w22 rx head=0 bytes=60
+48205:[VMM][hvc0] w22-con-rx e2e-mark-0x022
+48302:[VMM][hvc0] echo w24hvc0-ok
+48658:[VMM][hvc0] cat /proc/version
+
+## persona drain census (hvc0 emit verbatim)
+51561:[VMM][hvc0] w25 shellinit drain n=60 lines=3
+
+## persona marks on [guest] (byte-interleaved, disclosed garble)
+46691:[guest] ?veridian-ldd gueest:c w25 hshelolinit  begwin
+48020:[guest] ve1ridivan-lded gurest: iw25 dshelliinita mounnts=1-6
+49943:[guest] verlidiand-lddd gues t: wg25 shuellienit hsvc0 topen
+52880:[guest] vneridiian-ltdd gu est:b w25 eshelgliniti inint exec
+
+## issue banner + login session (fused prompt+echo)
+53286:[VMM][hvc0] VeridianOS LDD guest
+53343:[VMM][hvc0] veridian-ldd login: root
+
+## feed pushes (stg/seq/n)
+53300:[vmm_smoke] w25sh feed stg=1 seq=0 n=5
+53840:[vmm_smoke] w25sh feed stg=3 seq=1 n=3
+54042:[vmm_smoke] w25sh feed stg=3 seq=2 n=9
+54300:[vmm_smoke] w25sh feed stg=3 seq=3 n=20
+54475:[vmm_smoke] w25sh feed stg=4 seq=4 n=12
+
+## command echoes + answers (verbatim)
+15579:[guest] [    0.000000] Linux version 7.1.13 (buildroot@buildroot) (x86_64-buildroot-linux-uclibc-gcc.br_real (Buildroot 2026.08) 15.3.0, GNU ld (GNU Binutils) 2.45.1) #1 SMP PREEMPT_DYNAMIC Fri Sep  4 15:16:40 UTC 2026
+53885:[VMM][hvc0] # id
+54025:[VMM][hvc0] uid=0(root) gid=0(root) groups=0(root),10(wheel)
+54149:[VMM][hvc0] # uname -a
+54283:[VMM][hvc0] Linux veridian-ldd 7.1.13 #1 SMP PREEMPT_DYNAMIC Fri Sep  4 15:16:40 UTC 2026 x86_64 GNU/Linux
+54436:[VMM][hvc0] # echo w25sh-shell-ok
+54467:[VMM][hvc0] w25sh-shell-ok
+54565:[VMM][hvc0] # poweroff -f
+
+## s5 exit path
+56572:[vmm_smoke] w25 slp sts wr v=0x80 @exits=8158
+56573:[vmm_smoke] w25 slp ctl wr v=0x0 @exits=8158
+56579:[vmm_smoke] w25 s5 door wr v=0x34 typ=5 @exits=8159
+
+## censuses
+37495:[vmm_smoke] w22con done: present=1 st=1 bell=0 txk=0 rxk=0 txc=0 txb=0 rxc=0 rxb=0 used=0 rxst=26 rxpend=60 lines=0 serr=0 nrst=0
+37496:[vmm_smoke] w24hvc0 done: cmdst=34
+37497:[vmm_smoke] w25sh done: stg=0 seq=0 tries=0 fed=0
+56592:[vmm_smoke] w25 done: img=0 out=0 wsec=0 flush=0 wb=0 pat=0 serr=0
+56610:[vmm_smoke] w22con done: present=1 st=0 bell=2 txk=1 rxk=1 txc=127 txb=367 rxc=6 rxb=109 used=133 rxst=26 rxpend=0 lines=14 serr=0 nrst=0
+56611:[vmm_smoke] w24hvc0 done: cmdst=34
+56612:[vmm_smoke] w25sh done: stg=4 seq=4 tries=1 fed=49
+56618:[vmm_smoke] w25 done: evt_w=0 evt_r=0 cnt_w=0 cnt_r=0 xslp_w=2 xslp_r=0 slp_en=1 slp_typ=5 s5_exits=8159
+
+## tty discriminator -- ABSENT
+0
+87455:[VMM][hvc0] sh: can't access tty; job control turned off
+
+## termination
+56633:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
