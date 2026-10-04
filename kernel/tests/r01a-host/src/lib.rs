@@ -12105,6 +12105,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_exit_freeze", /* Re-aim (rev-w25-exit-freeze): review pin mod admitted sorted */
         "r_rev_w25_fork_exec", /* Re-aim (rev-w25-fork-exec): review pin mod admitted sorted */
         "r_rev_w25_guest_shell", /* Re-aim (rev-w25-guest-shell): review pin mod admitted sorted */
+        "r_rev_w25_mount_fs", /* Re-aim (rev-w25-mount-fs): review pin mod admitted sorted */
         "r_rev_w25_process_lifecycle", /* Re-aim (rev-w25-process-lifecycle): review pin mod admitted sorted */
         "r_rev_w25_rtc_wallclock", /* Re-aim (rev-w25-rtc-wallclock): review pin mod admitted sorted */
         "r_rev_w25_signal_delivery", /* Re-aim (rev-w25-signal-delivery): review pin mod admitted sorted */
@@ -13282,6 +13283,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-guest-shell |", /* Re-aim (w25-guest-shell): this lane's ledger row admitted sorted */
         "| w25-guest-shell-rev |", /* Re-aim (rev-w25-guest-shell): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-mount-fs |", /* Re-aim (w25-mount-fs): this lane's ledger row admitted sorted */
+        "| w25-mount-fs-rev |", /* Re-aim (rev-w25-mount-fs): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-process-lifecycle |", /* Re-aim (w25-process-lifecycle): this lane's ledger row admitted sorted */
         "| w25-process-lifecycle-rev |", /* Re-aim (rev-w25-process-lifecycle): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-rtc-wallclock |", /* Re-aim (w25-rtc-wallclock): this lane's ledger row admitted sorted */
@@ -22235,3 +22237,16 @@ pub mod r_corr_w25_fork_exec;
 // successor_admits hatch. /* Re-aim (w25-mount-fs):
 // this lane's END decl */
 pub mod r_w25_mount_fs;
+
+// Lane `rev-w25-mount-fs`: the hostile independent review of
+// `w25-mount-fs` (impl merged into `wave1/integration` at
+// `ab34c4e5a`). Verdict REVISE -- 0c/0M/1m/3n; four defect_*
+// pins assert the FIXED states and stay expected-red until a
+// corr lane.
+// Doc docs/reviews/REVIEW-W25-MOUNT-FS.md; evidence
+// kernel/logs/rev-w25-mount-fs/; sidecar
+// kernel/logs/solo-integration/w25-mount-fs-rev.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-mount-fs):
+// this lane's END decl */
+pub mod r_rev_w25_mount_fs;

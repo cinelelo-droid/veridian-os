@@ -1,0 +1,205 @@
+TIMESTAMP
+  2026-10-04 (rev-w25-mount-fs lane day)
+
+RUNNER
+  Devin session -- hostile review lane; authored deliverables
+  only (docs/reviews, pin file, evidence dir, TRACK-U row,
+  lib.rs admits, .gitignore negations, this sidecar).
+  ZERO kernel/src/shared/init/vmm_smoke/tools bytes.
+
+BASE
+  detached worktree at d2bac3491 -- origin/wave1/integration
+  tip this lane branched from (= merge ab34c4e5a of
+  feat/w25-mount-fs, parents 493ad8ef1 / a2d6a852d, plus the
+  integrator heal commit; the reviewed lane content is
+  9fa35faaf off f0a51649e). Lane-scope window for the review
+  target is the merge's own delta: impl diff carried
+  tools/linux-guest/src/w25-mount-init.c + pack script +
+  vmm_smoke/src/linux_leg.rs w25mf machinery (test domain) +
+  the sanctioned init/src/loader.rs stage_span re-aim
+  4025 -> 4027 + pins/docs/bookkeeping -- ZERO
+  kernel/src/shared bytes.
+
+BRANCH
+  rev/w25-mount-fs (off d2bac3491 = origin/wave1/integration)
+
+PR
+  base wave1/integration -- opened at lane end; no merge.
+
+VERDICT
+  REVISE -- 0 critical / 0 major / 1 minor / 3 notes.
+  Full findings: docs/reviews/REVIEW-W25-MOUNT-FS.md.
+  F-W25MF-REV-1 (m): the impl sidecar's SECOND PASS
+    paired-diff claims (85 newly-red / 0 healed) do not
+    reconcile with its own recorded totals (9,858p/685f head
+    vs 9,875p/661f base require newly-healed = 24; the dirty
+    block's 15/15 vs required 12 has the same shape) -- the
+    committed gate evidence does not self-derive.
+  F-W25MF-REV-2 (n): sidecar GOAL EVIDENCE cites the
+    teardown mark at :109897; the carrier's last line is
+    :109894.
+  F-W25MF-REV-3 (n): the `w25mf mnt` mark prints
+    `dev=vda1 fstype=ext4 ro=1` as a compile-time literal
+    among measured rc= (mitigated by the independent
+    /proc/mounts verbatim check one mark later).
+  F-W25MF-REV-4 (n): the authored ext2-layout image is real
+    but not e2fsck-clean (declared free-count one below
+    e2fsck's demanded set; bitmap tail padding unset;
+    same-size mke2fs reference is clean), undisclosed.
+
+HOSTILE METHOD
+  Every claim of the lane's deliverables re-derived from the
+  committed carrier bytes and merged source, never the prose:
+  all 14 w25mf marks re-extracted verbatim with their line
+  positions (init :47966, pwait :49095, p1 :50830, mnt
+  :52609, mtab :53684, opn :54845, rd :56707, stt :58225,
+  den :59581, r2 :60771, cmp :62148, umn :63190, post
+  :64254, done :65296) and each byte-matched to its committed
+  emitter at ab34c4e5a (the stale-log class -- a log that
+  outlives edited emitters -- DISPROVEN); carrier identity
+  recomputed (sha256
+  57a3ef9b7797fc338161ce11d8e1df172273578565df92f1581dcfa8b25a9fee,
+  109,894 lines, teardown the file's last line :109894);
+  the packed image rebuilt independently in /tmp and parsed
+  by `file` (Linux rev 1.0 ext2 filesystem), debugfs
+  (superblock/GDT/bitmaps/itable/dirents all valid; `cat`
+  returns the payloads byte-exact), dumpe2fs (960 blocks,
+  128 inodes, first inode 11), e2fsck -fn (two nits filed as
+  F-4), plus a same-size mke2fs reference for contrast; the
+  mount path audited at the syscall door (w25_sc5 nr 165
+  real args; lane-local fstat=5/getdents64=217/umount2=166;
+  .config EXT4=y, EXT2/ROMFS off, MSDOS_PARTITION=y); the
+  census ledger audited field-by-field (u64::MAX sentinels
+  >20, one line() fold at BOTH uart scan sites, whole-token
+  arms once each, fsec counts REQ_IN >= LBA 128, img/part/
+  sbm measured live on the W11 backing); the negative check
+  proven (a suppressed leg moves >20 census fields, never
+  reads as zero); the read-payload proven fs-sourced
+  (independent 0x40+(i&0x3f) fold over both files + the
+  post-umount ENOENT negative leg no faked mount produces);
+  bonus ledgers cross-checked (w18 nr=165 seen/done 1/1,
+  nr=217 seen=1; w14 fsec=82 inside rsec=90; w22 img
+  delta_sectors=0); sidecar invocation matched to the
+  carrier's own .cmd.txt record (same sha256 + terminal
+  marker + run params); TRACK-U row read field-by-field
+  (census quote verbatim, 7 tests, file/.config claims);
+  .gitignore negations + lane-scope window + dedup all
+  enumerated and refuted/verified. Break attempts run:
+  mount-silent-fail (census sentinel + absent marks ->
+  red), packed-vs-fs bytes (cmp fold + ENOENT leg +
+  fsec datapath -> red), census self-match (colon-vs-space
+  terminator -> immune), field-order drift (pinned
+  verbatim), suppressed-leg propagation (u64::MAX prints
+  18446744073709551615 -> red).
+
+REVIEW INVOCATION
+  cat the lane's claims, then prove each or break it:
+  parse carrier verbatim -> emitter-match at sha -> image
+  rebuild + debugfs/e2fsck -> mount door + .config ->
+  census field recount + sentinel audit -> negative-check
+  propagation -> payload provenance (packed-vs-fs) ->
+  sidecar/.cmd.txt pairing -> TRACK-U row -> SOUND|REVISE
+  + defect_* pins asserting FIXED states.
+
+EVIDENCE (what this lane carries)
+  * docs/reviews/REVIEW-W25-MOUNT-FS.md -- the review.
+  * kernel/tests/r01a-host/src/r_rev_w25_mount_fs.rs --
+    17 tests: 13 green re-derivation pins + 4 defect_* pins
+    asserting FIXED states (expected-red until corr).
+  * kernel/logs/rev-w25-mount-fs/ --
+    evidence-slices.log (verbatim needle extractions),
+    source-audit.log (mechanism anchors + independent
+    image verification),
+    suite-failed-diff.txt (paired FAILED-name comm diff).
+  * kernel/logs/solo-integration/w25-mount-fs-rev.cmd.txt
+    -- this sidecar.
+  * TRACK-U-NATIVE-USERLAND.md -- the
+    `| w25-mount-fs-rev |` END row.
+  * kernel/tests/r01a-host/src/lib.rs -- sorted MODS insert
+    (after r_rev_w25_guest_shell) + pair-adjacent ROWS
+    insert (after `| w25-mount-fs |`) + END decl append.
+  * .gitignore -- +2 negations
+    `!kernel/logs/rev-w25-mount-fs/**/*.{log,txt}`.
+
+GATES (verbatim records; expected-red classes named, not
+fixed -- this lane's own defect_* pins are red by design)
+
+  own pins (dirty tree, own-module filter):
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=<repo> \
+      cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml \
+        --lib r_rev_w25_mount_fs::
+    13 passed / 4 failed -- the four defect_* pins red as
+    designed:
+      defect_m_w25mf_rev1_sidecar_pairdiff_reconciles
+        (SECOND PASS diff claim does not reconcile with
+         recorded totals (newly 85, healed 0, fail delta 24))
+      defect_n_w25mf_rev2_teardown_line_cite
+        (sidecar still cites the teardown at :109897)
+      defect_n_w25mf_rev3_mnt_mark_literal_fields
+        (mnt mark still prints call-argument literals)
+      defect_n_w25mf_rev4_image_fsck_nits
+        (image fsck nits still undisclosed and unfixed)
+    All 13 green re-derivation pins pass.
+
+  gcc syntax gate (persona source, verbatim flags):
+    gcc -fsyntax-only -nostdlib -ffreestanding \
+      -fno-stack-protector -fno-pie -no-pie -Os -Wall -Wextra \
+      tools/linux-guest/src/w25-mount-init.c
+    -> clean (no diagnostics; exit 0)
+
+  rustfmt on the pin file authored here:
+    rustfmt --check kernel/tests/r01a-host/src/r_rev_w25_mount_fs.rs
+    -> clean (no diff; the file is authored rustfmt-shaped)
+
+  abi-freeze (real exit code, never masked):
+    bash tools/check-abi-freeze.sh
+    -> exit 0; verbatim tail:
+      PASS (bound proof @ 50da743d9d5f) (amendment-backed
+      drift): 2 drifted row(s) covered by 1 new marker(s)
+      PASS: no manifest-touching commits since latest gated
+      manifest commit 50da743d9d5f -- provenance walk empty
+      PASS: frozen surface identical to committed manifest
+      (regen provenance verified)
+
+  loader census arm: lib.rs keeps `=> 5_183` -- the union
+    did not drift on this lane (no vmm_smoke/init bytes
+    authored); no re-aim needed.
+  stage_span: `limit: 4027` band unchanged -- this lane adds
+    zero union-ELF bytes; demand stays inside fence
+    headroom; no re-aim needed.
+
+  US-ASCII: all authored files clean
+    (grep -qP '[^\x00-\x7F]' -> no hits).
+
+PAIRED PIN SUITE (the suite-diff gate)
+
+  FIRST PASS (dirty tree, deliverables authored not yet
+  committed):
+    <recorded post-run>
+
+  SECOND PASS (post-commit clean tree):
+    <recorded post-commit>
+
+PAIRED ATTRIBUTION
+  Every head-only red name in the paired diff must classify:
+  own defect_* pins (expected-red until corr), literal-drift
+  classes (stage_span/loader/row-census pins another lane's
+  END admits shift), or genuinely new. Healed names likewise
+  named. The arithmetic must self-derive (the exact defect
+  the reviewed lane's record failed -- this lane's own
+  record carries the reconciliation the review demands).
+
+RESIDUALS (honest, bounded)
+  * The image is verified a real ext2-layout fs; the two
+    e2fsck nits are cosmetic for this RO-mount lane and
+    filed as F-4 for the record.
+  * `w18 nr=217 seen=1 done=0`: getdents64 exit-frame
+    sampling records the dispatch, not the mid-loop returns;
+    the data itself is proven by den r2 marks. Waived.
+  * The `post rc=2` errno is ENOENT from the persona's
+    positive-errno decode of the failed open -- the wire's
+    2 is measured, not asserted.
+  * Census omits blks/first=/p1 dev= fields -- a selection;
+    they live verbatim on the wire and are pinned in the
+    impl pin file. Waived.
