@@ -637,3 +637,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # spec-valid response over virtio rx, and the guest's parsed A
 # record).
 !kernel/logs/w24-dns-udp/**/*.log
+
+# rev-w24-dns-udp lane evidence dir (the hostile review's
+# re-derived needle slices + source audit + suite-diff).
+!kernel/logs/rev-w24-dns-udp/**/*.log
+!kernel/logs/rev-w24-dns-udp/**/*.txt

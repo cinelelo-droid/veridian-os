@@ -12074,6 +12074,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w24_ap_bringup_bound", /* Re-aim (rev-w24-ap-bringup-bound): review pin mod admitted sorted */
         "r_rev_w24_blk_persist_verify", /* Re-aim (rev-w24-blk-persist-verify): review pin mod admitted sorted */
         "r_rev_w24_cpuhp_online", /* Re-aim (rev-w24-cpuhp-online): review pin mod admitted sorted */
+        "r_rev_w24_dns_udp", /* Re-aim (rev-w24-dns-udp): review pin mod admitted sorted */
         "r_rev_w24_guest_tick", /* Re-aim (rev-w24-guest-tick): review pin mod admitted sorted */
         "r_rev_w24_http_complete", /* Re-aim (rev-w24-http-complete): review pin mod admitted sorted */
         "r_rev_w24_http_fetch", /* Re-aim (rev-w24-http-fetch): review pin mod admitted sorted */
@@ -13186,6 +13187,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w24-blk-persist-verify-rev |", /* Re-aim (rev-w24-blk-persist-verify): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-cpuhp-online-rev |", /* Re-aim (rev-w24-cpuhp-online): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-dns-udp |", /* Re-aim (w24-dns-udp): this lane's ledger row admitted sorted */
+        "| w24-dns-udp-rev |", /* Re-aim (rev-w24-dns-udp): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-guest-tick |", /* Re-aim (w24-guest-tick): this lane's ledger row admitted sorted */ /* heal (audit-merge-27): row moved to sorted position -- the f0dd1563e stale-base union appended it after | w24-http-fetch-rev | */
         "| w24-guest-tick-rev |", /* Re-aim (rev-w24-guest-tick): review ledger row admitted sorted (pair-adjacent to the impl row) */ /* heal (audit-merge-27): row moved pair-adjacent to the impl row at sorted position */
         "| w24-hvc0-input |", /* Re-aim (w24-hvc0-input): this lane's ledger row admitted sorted */
@@ -21021,3 +21023,26 @@ pub mod r_corr_w24_hvc0_input;
 // evidence kernel/logs/w24-dns-udp/.
 // successor_admits hatch. /* Re-aim (w24-dns-udp):
 pub mod r_w24_dns_udp;
+
+// `r_rev_w24_dns_udp` -- lane rev-w24-dns-udp: the hostile
+// independent review of feat/w24-dns-udp (impl tip a6af70dbf,
+// merged on wave1/integration at 2a0ed7ed4; impl base = branch
+// point d0041fc3b). Verdict SOUND -- 0c/0M/0m/3n. Re-derives
+// the first UDP exchange byte-exact from the committed carrier:
+// the 29-byte RFC 1035 query decoded from the qry= hex and
+// matched to the committed C array; the spec-valid response
+// (ID echoed, flags 0x8580, QD verbatim, NAME 0xC00C / A / IN /
+// TTL 60 / 10.0.2.66) recomposed byte-for-byte by a test-local
+// w24_dns_pkt port; the UDP checksum fold proven both
+// directions (emitted datagram receiver-folds to 0; the query's
+// nonzero checksum exercised the accept path); the guest's
+// verify gate chain (ID/QR/RCODE/ANCOUNT + name walks + RR
+// bounds) before ok=1; the census exact (dnq=1 dna=1 dno=0
+// dnb=0 dnk=0). Review doc docs/reviews/REVIEW-W24-DNS-UDP.md;
+// sidecar kernel/logs/solo-integration/rev-w24-dns-udp.cmd.txt;
+// evidence kernel/logs/rev-w24-dns-udp/. Three
+// defect_n_w24dns_rev* pins assert the corrected states
+// (expected-red until corr). Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+// /* Re-aim (rev-w24-dns-udp): this lane's END decl */
+pub mod r_rev_w24_dns_udp;
