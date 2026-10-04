@@ -98,10 +98,34 @@ EXPECTED-RED (integrator-owned, not chased) --
   frozen scopes. Named in the paired attribution below.
 
 PAIRED ATTRIBUTION (sorted FAILED-name comm):
-  TBD -- filled post-commit after the paired base/head suite
-  runs; defect flips + head-only new reds itemized there.
+  base  /tmp/veridian-base-w24hci @1876154ed detached:
+    9461 passed / 594 failed / 19 ignored.
+  head  this worktree @6971f7c7d (post-commit):
+    9469 passed / 592 failed / 19 ignored.
+  base-only (healed, base-red -> head-green), 3 pins:
+    r_rev_w24_hvc0_input::tests::
+      defect_n_w24hci_rev1_rxq_direction_label
+    r_rev_w24_hvc0_input::tests::
+      defect_n_w24hci_rev2_echo_timing_label
+    r_rev_w24_hvc0_input::tests::
+      defect_n_w24hci_rev3_census_label
+  head-only (new red), 1 pin -- the EXPECTED-RED class
+  above, integrator-owned:
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+      (frozen review pin asserts merge-base..HEAD carries
+      zero docs/tracku bytes; this lane's mandated doc
+      corrections + corr doc are exactly that touch -- the
+      same self-purity class every later lane records)
 
 GATES:
+  host suite tails:
+    base: test result: FAILED. 9461 passed; 594 failed; 19
+      ignored; 0 measured; 0 filtered out
+    head: test result: FAILED. 9469 passed; 592 failed; 19
+      ignored; 0 measured; 0 filtered out
+    (592 head failures = 591 shared pre-existing reds + 1
+    integrator-owned self-purity red above; all six own pins
+    green, all three defect pins flipped green by real fixes)
   host suite: cd /tmp && RUST_MIN_STACK=16777216
     R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
     <wt>/kernel/tests/r01a-host/Cargo.toml --lib
