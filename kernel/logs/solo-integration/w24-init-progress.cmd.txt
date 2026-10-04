@@ -1,0 +1,166 @@
+LANE w24-init-progress -- how far the guest init gets on the merged tip.
+
+Branch: feat/w24-init-progress off wave1/integration tip 8be51e6b5 (with
+w24-guest-tick merged @f0dd1563e). PR base wave1/integration.
+
+============================================================================
+CANONICAL RUN -- kernel/logs/w24-init-progress/carrier-release.host-smp1-m768.log
+============================================================================
+
+  sudo -n chmod a+rw /dev/kvm
+  pkill -f '[q]emu-system-x86_64'   # pre-run zombie sweep
+  VMM_SMOKE_FEATURES=w22-virtio-console \
+    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+    --cpu host --smp 1 --memory 768 --release --timeout 3600 \
+    --run-root /tmp/run-w24-init-progress \
+    --log kernel/logs/w24-init-progress/carrier-release.host-smp1-m768.log
+
+Record (matches the runner's own carrier-release.host-smp1-m768.cmd.txt
+in the lane dir):
+
+  mode=linux-guest-carrier
+  features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor
+  backend=nested-VMX-KVM-Intel   carrier_cpu=host   smp=1   memory_mib=768
+  iter1_terminal_marker=observed (`[vmm_smoke] exiting; teardown via
+    SYS_PROCESS_EXIT`)
+  iter1_log_sha256=57a9c52a19deda0725600b2cbf87caf7c4225e3588295946cae840afa7a0ee65
+  lines=340188  exits~60074  exit_status=0
+
+This is the FINAL-TREE run: the lane's diagnostics (w15 park uart gate
+dump + w21_blk_ring_dump at the bound) were already in the binary; the
+cmdline is the canonical `pfprobe conprobe ... rngprobe tickprobe`.
+
+VERDICT -- both tick-bound wedges are dead; the frontier moved to the
+post-exec session:
+
+  * feed drains END TO END: `w20 done: scq=52 script=52/52` (old bound:
+    28/52), `w17r done: ... script=90/90` (old: reqs=0), `w13 done:
+    rx_delivered=583`, park-bound gate terms `wire=0 dr=0 claimed=1`.
+  * init persona completes: `/init reached` banner -> tickprobe
+    (`verdict jiffies=advancing sleeps=waking`, due=25315 real fires,
+    vec30=0 wake=0) -> rngprobe (pci 00:04.0 bound, `dd rc=64 bytes=64`
+    entropy, `w19 rngprobe end`) -> pfprobe -> conprobe -> `exec /bin/sh`
+    (pid 1 comm=0x6873).
+  * staged commands EXECUTE: dd (pid 60 comm=0x6464 st=0x102) + od
+    (pid 61 comm=0x646f) spawn; dd's bio `w11 svc type=0 sector=0x0
+    bytes=16384 status=0`; used published guest-visible `w21 blk ring
+    ai=2 last=2 used=2 um=2 uf=0x0 ul=0x1001`; MSI `w10 inject vec=0x25
+    ok=1`.
+  * NEW bound = post-exec session: (i) silent console -- after
+    `w21 conprobe done` COM1 output is ~1 byte (no prompt/echo/output)
+    while commands provably run; (ii) unretired completion -- dd stays
+    st=0x102 with `pend=0x0x0 irr=0x0x0`, dead-park `w15 park bound:
+    2048 polls`, `wake_deliveries=0`. Both legs are consumer-side in
+    the guest; the model serviced, published, and committed.
+  * regression legs intact in the same boot: blk/rng/net `dok=1`,
+    w22con `present=1 st=15`.
+
+============================================================================
+COMPANION RUN -- kernel/logs/w24-init-progress/carrier-release.noprobes-m768.log
+============================================================================
+
+Same command with a different --log/--run-root, run against an
+UNCOMMITTED source toggle (per companion-run precedent): the CMDLINE
+const at vmm_smoke/src/linux_leg.rs was locally reduced to
+
+  console=ttyS0,115200 earlycon=uart,io,0x3f8,115200 nokaslr rdinit=/init
+    rodata=off loglevel=3 nohz=off reboot=t tickprobe
+
+(pfprobe/conprobe/rngprobe stripped) so init goes straight to `exec
+/bin/sh` without ~40k exits of probe output. Reverted to the canonical
+cmdline before commit -- the noprobes form is NOT in the final tree.
+
+  sha256=e4ebdc775d6c30b3bf108455c2b6a8bfffed5fd3017dc8d25c5921cf15d189ac
+  lines=54481  terminal marker observed
+
+Companion verdict -- a SHARPER bound on the same consumer leg: with the
+probes stripped, the staged feed itself wedges at 60 bytes
+(`rx_delivered=60 rbr_reads=63`, `w20 done: scq=0 script=0/52`, `w17r
+script=0/90`) and the park-bound dump names the holding gate term:
+`w15 park uart: ier=0x0x7 hold=3810 wire=0 dr=1 over=0 edges=1
+claimed=1` -- DR=1: one staged byte sits in RBR unread; the staging
+gate's `LSR_DR==0` term then holds the rest of the feed (`hold=3810`
+withholds). The guest's UART-RX consumption raced to a stop after the
+lone `irq_edges=1` edge -- a delivery/edge pacing race, not jiffies
+(due fires continue), and not the canonical run's post-exec bound. In
+the probes run the gate raced past it (583 delivered off the same
+irq_edges=1 -- the guest drained via non-IRQ paths). Ring at the bound:
+`ai=1 last=1 used=1 um=1` (only the boot req#0; dd's bio never posted).
+
+============================================================================
+LANE ADDITIONS (vmm_smoke only; zero kernel/src/shared/init/tools bytes)
+============================================================================
+
+  vmm_smoke/src/linux_leg.rs
+    * `w15 park uart:` dump at the park bound -- the feed gate's five
+      terms verbatim (IER, rdai_hold, wire_pending, LSR_DR, overruns,
+      irq edges, rx_claimed).
+    * `w21_blk_ring_dump(dev, mem)` factored out of w11_service's
+      `cen.empty % 4096 == 0` site and re-asked at the park bound --
+      ai/last/used cursors, MSI-X entry {addr,data}, ring bases,
+      guest-memory used.{idx,flags,slot0 id,len}.
+    * `w22_bar3_pin_slot` arg at the w22-console w12_cfg_write call
+      sites (required to compile with VMM_SMOKE_FEATURES=w22-virtio-console).
+  vmm_smoke/src/boot/uart16550.rs
+    * `pub fn ier()`, `pub fn rdai_hold()`, `pub fn rbr_full()` getters.
+  init/src/loader.rs
+    * stage_span `limit` 4014 -> 4017 (PT_LOAD demand + stack + DDENV
+      headroom; census bookkeeping).
+  .gitignore
+    * `!kernel/logs/w24-init-progress/**/*.log` negation.
+
+============================================================================
+GATES
+============================================================================
+
+  Serial host suite (paired base-vs-head FAILED diff; ~400-500
+  pre-existing census/literal drift reds are normal):
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-w24-init-progress \
+      cargo test --manifest-path \
+      /home/ubuntu/repos/veridian-os-w24-init-progress/kernel/tests/r01a-host/Cargo.toml \
+      --lib
+    (head run post-commit; base worktree at
+     /home/ubuntu/repos/veridian-os-w24-base)
+
+  abi-freeze:
+    bash tools/check-abi-freeze.sh            -> PASS
+
+  pin crate compiles + vmm smoke target check:
+    cargo check -p vmm_smoke --target x86_64-unknown-none \
+      --features w22-virtio-console           -> PASS
+
+  US-ASCII authored lines; rustfmt on the pin file only (never whole
+  legacy files).
+
+EXPECTED-RED (sibling lane-scope purity pins that flip red because
+this lane's declared delta touches vmm_smoke/init paths those lanes
+guard as "zero production bytes" -- classified, not chased):
+
+  Paired FAILED-name diff, base (570) vs head post-commit (579) --
+  head-only additions, verbatim:
+
+    test r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes ... FAILED
+    test r_rev_w16_nohz_broadcast::tests::zero_production_bytes ... FAILED
+    test r_rev_w16_unsafe_docs::tests::bookkeeping ... FAILED
+    test r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes ... FAILED
+    test r_rev_w21_blk_write::tests::zero_unowned_production_bytes ... FAILED
+    test r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes ... FAILED
+    test r_rev_w21_console_open::tests::zero_unowned_production_bytes ... FAILED
+    test r_rev_w22_blk_persist::tests::zero_unowned_production_bytes ... FAILED
+    test r_w24_http_complete::tests::lane_scope_is_evidence_only ... FAILED
+
+  All 12 r_w24_init_progress pins pass. The eight
+  rev-w18/rev-w19 `review_bookkeeping` reds observed pre-commit
+  resolved on commit as designed. Zero base-side greens lost
+  (comm -23 empty).
+
+  Gate tails:
+    head suite:   test result: FAILED. 9343 passed; 579 failed;
+                  19 ignored; finished in 29.84s
+    base suite:   test result: FAILED. 9340 passed; 570 failed;
+                  19 ignored; finished in 30.28s
+    abi-freeze:   PASS: all 73 manifest-touching transition(s) are
+                  amendment-covered; frozen surface identical
+    cargo check -p vmm_smoke --target x86_64-unknown-none
+                  --features w22-virtio-console: Finished dev profile

@@ -250,6 +250,19 @@ impl Uart16550 {
     pub fn rx_claimed(&self) -> bool {
         self.ier & IER_RDAI != 0 && self.rdai_hold >= RDAI_QUIESCE
     }
+    /// Raw IER store -- park-bound diagnostics name the arm term.
+    pub fn ier(&self) -> u8 {
+        self.ier
+    }
+    /// Serviced-exit count since the last IER.RDAI edge -- the
+    /// `rx_claimed()` quiesce term's live value.
+    pub fn rdai_hold(&self) -> u64 {
+        self.rdai_hold
+    }
+    /// RBR holds an unread byte (LSR.DR term of the feed gates).
+    pub fn rbr_full(&self) -> bool {
+        self.rbr_full
+    }
 
     // -- input source -----------------------------------------------
     /// Queue host bytes onto the wire (the leg's scripted input leg
