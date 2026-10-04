@@ -425,3 +425,42 @@ placeholder + per-vCPU counters, impl production scope zero
 kernel/src/shared/init/tools, US-ASCII authored surfaces) + the
 four defect_* pins above + `rev_lane_bookkeeping` (CLASS B: red
 pre-commit, green once this commit lands).
+
+## Corrective addendum (corr-w24-ap-bringup-bound)
+
+All four findings are addressed on `corr/w24-ap-bringup-bound`
+(branched off the `wave1/integration` tip carrying this review's
+merge, `50bc5a094`). Finding text above is unchanged; each row
+names where the correction landed. Two closures are real
+machinery fixes in the lane's declared test domain
+(`vmm_smoke/src/linux_leg/smp_entry.rs`, the `w24_ept_diag`
+arm the findings name); two are record corrections (the impl
+TRACK-U row's pin cell and the impl sidecar's companion-run
+recipe). Zero `kernel/src`/`shared`/`init`/`tools` bytes; the
+frozen review pin file carries zero bytes in the lane delta. No
+corrective carrier re-run is owed: the diag arm is bound-side
+machinery that fired zero times on both committed carriers, so
+the committed carrier stays the runtime evidence under the
+frozen pins, and each fix's obligation is re-derived host-side
+by `r_corr_w24_ap_bringup_bound.rs` (the corrected match is
+re-read against the door's real `MemAccess` enum, the widened
+band is re-parsed and probed with the kernel-VA classes the
+committed carrier itself records, the impl pin's test count is
+re-counted live, and the sidecar's companion window is re-read
+for the named toggle).
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W24AP-REV-1 | CLOSED | The `match p1 >> 60` decode in `w24_ept_diag` now names the door's real `MemAccess` encoding (`p1 = gva | access<<60`; `Read=0, Write=1, Exec=2, ReadWrite=3`): `0 => "read"`, `1 => "write"`, `2 => "exec"`, `3 => "read-write"`, with `_ => "?"` reserved for a nibble a kernel-VA gva corrupts by ORing its own bits 60-63 into the field. `1 => "read"` and the invented `3 => "cond"` are gone. Re-derived in `corr_rev1_acc_decodes_real_classes` (the door enum re-read off `kernel/src/vm.rs`, each arm's label asserted against the class it names, both wrong arms asserted absent). |
+| F-W24AP-REV-2 | CLOSED | The kptr scan's band is `0xffff_8800_0000_0000..=0xffff_ffff_ffff_ffff` -- the whole kernel-VA top half from the physmap base. It covers the kernel-text class `trampoline_header->start` lands in (~0xffffffff81xxxxxx, the pointer the scan exists to find) and the physmap class (the committed exit-21 GS_BASE value 0xffff88808bc8c000). Re-derived in `corr_rev2_kptr_band_covers_kernel_vas` (the band's bounds re-parsed off the source line and probed against the committed carrier's own kernel-text rip and physmap values; the dead band asserted absent verbatim). |
+| F-W24AP-REV-3 | CLOSED | The TRACK-U `| w24-ap-bringup-bound |` row's pin cell now records "6 tests" -- the committed pin file's real count. Re-derived in `corr_rev3_tracku_row_recounted` (the impl pin's `#[test]` count re-counted live at 6, the corrected row asserted to carry it and drop the stale 5). |
+| F-W24AP-REV-4 | CLOSED | The impl sidecar's COMPANION RUN section now names the toggle: run 2 ran with the three authored-page map sites (ZPAGE, GDT, ACPI in `linux_leg.rs`) reverted from `perms_rwx` back to `perms_rw` as an uncommitted source toggle, restored after the run -- the "Same command" recipe is now reconstructible. Re-derived in `corr_rev4_companion_recipe_names_toggle` (the section window re-read for the named mechanism, and the toggle's object re-derived off `linux_leg.rs` -- the three sites carry `perms_rwx` at HEAD). |
+
+Defect pins:
+`defect_m_w24ap_rev1_diag_acc_mislabels`,
+`defect_m_w24ap_rev2_kptr_scan_dead_band`,
+`defect_n_w24ap_rev3_tracku_test_count`, and
+`defect_n_w24ap_rev4_companion_recipe_omitted` assert the
+corrected states and flip green on this branch with zero edits
+to this file's findings and zero edits to
+`kernel/tests/r01a-host/src/r_rev_w24_ap_bringup_bound.rs`.

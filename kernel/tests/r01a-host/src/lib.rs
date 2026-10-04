@@ -11716,6 +11716,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w23_post_userspace", /* Re-aim (corr-w23-post-userspace): corr pin mod admitted sorted */
         "r_corr_w23_second_pass", /* Re-aim (corr-w23-second-pass): corr pin mod admitted sorted */
         "r_corr_w23_tcp_handshake", /* Re-aim (corr-w23-tcp-handshake): corr pin mod admitted sorted */
+        "r_corr_w24_ap_bringup_bound", /* Re-aim (corr-w24-ap-bringup-bound): corr pin mod admitted sorted */
         "r_corr_w24_guest_tick", /* Re-aim (corr-w24-guest-tick): corr pin mod admitted sorted */
         "r_corr_w24_http_fetch", /* Re-aim (corr-w24-http-fetch): corr pin mod admitted sorted */
         "r_corr_w24_virtio_rng", /* Re-aim (corr-w24-virtio-rng): corr pin mod admitted sorted */
@@ -12675,6 +12676,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w23-post-userspace |", /* Re-aim (corr-w23-post-userspace): corr ledger row admitted sorted */
         "| corr-w23-second-pass |", /* Re-aim (corr-w23-second-pass): corr ledger row admitted sorted */
         "| corr-w23-tcp-handshake |", /* Re-aim (corr-w23-tcp-handshake): corr ledger row admitted sorted */
+        "| corr-w24-ap-bringup-bound |", /* Re-aim (corr-w24-ap-bringup-bound): corr ledger row admitted sorted */
         "| corr-w24-guest-tick |", /* Re-aim (corr-w24-guest-tick): corr ledger row admitted sorted */
         "| corr-w24-http-fetch |", /* Re-aim (corr-w24-http-fetch): corr ledger row admitted sorted */
         "| corr-w24-virtio-rng |", /* Re-aim (corr-w24-virtio-rng): corr ledger row admitted sorted */
@@ -20518,3 +20520,26 @@ pub mod r_corr_w24_guest_tick;
 // successor_admits hatch. /* Re-aim (rev-w24-ap-bringup-bound):
 // this lane's END decl */
 pub mod r_rev_w24_ap_bringup_bound;
+
+// ==========================================================================
+// LANE corr-w24-ap-bringup-bound -- the corrective leg closing all
+// four findings of rev-w24-ap-bringup-bound
+// (docs/reviews/REVIEW-W24-AP-BRINGUP-BOUND.md, VERDICT REVISE --
+// 0c/0M/2m/2n; branched off wave1/integration tip 50bc5a094
+// carrying the review's merge). `w24_ept_diag`'s access-class
+// decode now names the door's real MemAccess enum -- 0=read,
+// 1=write, 2=exec, 3=read-write, "?" for a kernel-VA-corrupted
+// nibble (F-1); the kptr scan band covers the kernel-VA top half
+// from the physmap base -- kernel text (tr_start's
+// ~0xffffffff81xxxxxx class) and physmap included (F-2); the
+// TRACK-U row records the real 6-test count (F-3); the companion
+// recipe names the uncommitted three-site perms_rw toggle (F-4).
+// The only code touch is vmm_smoke/src/linux_leg/smp_entry.rs --
+// the declared test domain; zero kernel/src/shared/init/tools
+// bytes. Corr doc docs/tracku/CORR_W24_AP_BRINGUP_BOUND.md;
+// sidecar kernel/logs/solo-integration/
+// corr-w24-ap-bringup-bound.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w24-ap-bringup-bound):
+// this lane's END decl */
+pub mod r_corr_w24_ap_bringup_bound;

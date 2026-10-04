@@ -381,10 +381,16 @@ fn author(vector: u8) -> bool {
 /// jump to. The bound's mechanism is named from the same bytes the
 /// guest fetched, not from a theory about them.
 fn w24_ept_diag(gmap: &GpaMap, gpa: u64, p1: u64, rip: u64) {
+    // p1 = gva | ((access as u64) << 60) over the door's
+    // MemAccess { Read=0, Write=1, Exec=2, ReadWrite=3 } -- decode
+    // the class against the real enum. A kernel-VA gva ORs its own
+    // bits 60-63 into the field, so a value above 3 is a corrupted
+    // class, not a real one.
     let acc = match p1 >> 60 {
-        1 => "read",
+        0 => "read",
+        1 => "write",
         2 => "exec",
-        3 => "cond",
+        3 => "read-write",
         _ => "?",
     };
     print("[vmm_smoke] w24 diag gpa=");
@@ -421,7 +427,11 @@ fn w24_ept_diag(gmap: &GpaMap, gpa: u64, p1: u64, rip: u64) {
     let mut g = 0x98000u64;
     while g < 0xa0000 {
         if let Some(v) = gmap.read_u64(g) {
-            if (0xffff_ff80_0000_0000..0xffff_ffff_0000_0000).contains(&v) {
+            // Kernel VAs Linux can store in the blob span the whole
+            // top half from the physmap base: physmap 0xffff8880..,
+            // vmalloc/vmemmap, kernel text 0xffffffff8.. -- tr_start
+            // lands ~0xffffffff81xxxxxx.
+            if (0xffff_8800_0000_0000..=0xffff_ffff_ffff_ffff).contains(&v) {
                 print("[vmm_smoke] w24 diag kptr @");
                 print_hex(g);
                 print(" v=");
