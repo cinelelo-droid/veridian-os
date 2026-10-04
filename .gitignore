@@ -594,3 +594,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # AP exits past the cpuhp_ap_sync_alive spin, and the
 # park-interleave ledger).
 !kernel/logs/w24-cpuhp-online/**/*.log
+
+# rev-w24-blk-persist-verify lane evidence dir (the hostile review's
+# re-derivation slices: needle evidence + source audit + suite diff).
+!kernel/logs/rev-w24-blk-persist-verify/**/*.log

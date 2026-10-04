@@ -12066,6 +12066,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w23_second_pass", /* Re-aim (rev-w23-second-pass): review pin mod admitted sorted */
         "r_rev_w23_tcp_handshake", /* Re-aim (rev-w23-tcp-handshake): review pin mod admitted sorted */
         "r_rev_w24_ap_bringup_bound", /* Re-aim (rev-w24-ap-bringup-bound): review pin mod admitted sorted */
+        "r_rev_w24_blk_persist_verify", /* Re-aim (rev-w24-blk-persist-verify): review pin mod admitted sorted */
         "r_rev_w24_guest_tick", /* Re-aim (rev-w24-guest-tick): review pin mod admitted sorted */
         "r_rev_w24_http_complete", /* Re-aim (rev-w24-http-complete): review pin mod admitted sorted */
         "r_rev_w24_http_fetch", /* Re-aim (rev-w24-http-fetch): review pin mod admitted sorted */
@@ -13162,6 +13163,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w24-ap-bringup-bound-rev |", /* Re-aim (rev-w24-ap-bringup-bound): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-blk-persist-verify |", /* Re-aim (w24-blk-persist-verify): this lane's ledger row admitted sorted */
         "| w24-cpuhp-online |", /* Re-aim (w24-cpuhp-online): this lane's ledger row admitted sorted */
+        "| w24-blk-persist-verify-rev |", /* Re-aim (rev-w24-blk-persist-verify): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-guest-tick |", /* Re-aim (w24-guest-tick): this lane's ledger row admitted sorted */ /* heal (audit-merge-27): row moved to sorted position -- the f0dd1563e stale-base union appended it after | w24-http-fetch-rev | */
         "| w24-guest-tick-rev |", /* Re-aim (rev-w24-guest-tick): review ledger row admitted sorted (pair-adjacent to the impl row) */ /* heal (audit-merge-27): row moved pair-adjacent to the impl row at sorted position */
         "| w24-http-complete |", /* Re-aim (w24-http-complete): this lane's ledger row admitted sorted */
@@ -20675,3 +20677,32 @@ pub mod r_w24_blk_persist_verify;
 // successor_admits hatch. /* Re-aim (w24-cpuhp-online):
 // this lane's END decl */
 pub mod r_w24_cpuhp_online;
+
+// ==========================================================================
+// `r_rev_w24_blk_persist_verify` -- lane rev-w24-blk-persist-
+// verify: the hostile independent review of w24-blk-persist-
+// verify (non-merge landing `162de50d6`, parent `f968a81f9`).
+// Re-derived from the committed carrier (198,710 lines, sha256
+// d25e335f85a0bdd70aa1a909af11beacaf582d27cb15ad68148da991d8
+// a04e9e -- byte-exact vs `.cmd.txt` + sidecar) + merged
+// sources, never the lane doc: boot-1 wrote + fsync'd
+// `W22PRST`/`W22GEN`, cf9 door committed `gen=1`; boot-2
+// reached `w15 userspace` @exit=19303, re-bound vda, read
+// back the ledger `W22GEN`+1 + the `W22PRST` window, printed
+// `boot=2 persist=1` + `imgdelta=1` + `blkinit done`; host
+// census `w22 b2 in=3 rsec=17` + `delta_sectors=9 dumped=9`
+// byte-exact; the rev-w22-charged values are now measured
+// truth, independently corroborated by the guest's own
+// `/sys/block/vda/stat` (4/25 then 3/17); the `0.48` storm +
+// `w4 ept repeat bound` are 0-hit (frozen w22 baseline carries
+// them verbatim). VERDICT SOUND -- 0c/0M/0m/1n; finding
+// F-W24BPV-REV-1 (n): the imgdelta bullet's "(the 9 written
+// sectors)" over-credits a window-scoped (8-sector) compare.
+// Review doc docs/reviews/REVIEW-W24-BLK-PERSIST-VERIFY.md;
+// evidence kernel/logs/rev-w24-blk-persist-verify/; sidecar
+// kernel/logs/solo-integration/rev-w24-blk-persist-verify.
+// cmd.txt. Zero kernel/src/shared/init/vmm_smoke/tools bytes.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w24-blk-persist-
+// verify): this lane's END decl */
+pub mod r_rev_w24_blk_persist_verify;
