@@ -1,0 +1,42 @@
+# rev-w24-cpuhp-online needle slices -- every claim re-derived
+# against the committed carrier bytes:
+# kernel/logs/w24-cpuhp-online/carrier-release.host-smp1-m768.log
+# sha256 a9bc28bd607376cf0671a9173a0b9c2bb5711da9fa7887e92a97ec2ccf8a1250
+# 29659 lines (recomputed live, matches committed .cmd.txt + sidecar)
+a9bc28bd607376cf0671a9173a0b9c2bb5711da9fa7887e92a97ec2ccf8a1250  kernel/logs/w24-cpuhp-online/carrier-release.host-smp1-m768.log
+29659 kernel/logs/w24-cpuhp-online/carrier-release.host-smp1-m768.log
+
+## SYNC-STATE WALK (ordered: va resolve -> v=1 KICKED -> v=3 ALIVE ->
+## v=4 SHOULD_ONLINE -> v=5 CPU_ONLINE)
+27184:[vmm_smoke] w24 sync va=0xffff88800f318018 off=0xffff88808bb8c000 this_off=0xffff88808bb8c000 apva=0xffff88800f318018 gs=0x0 alt_this=0x0 altva=0xffffffff8378c018
+27185:[vmm_smoke] w24 sync v=1 n=1
+27669:[vmm_smoke] w24 sync v=3 n=26
+27689:[vmm_smoke] w24 sync v=4 n=27
+29263:[vmm_smoke] w24 sync v=5 n=214
+
+## AP->BSP call-function IPI bridge (remote_ipi drain, three sends)
+28982:[vmm_smoke] w24 xipi dm=0 vec=0x0xfb n=174
+29291:[vmm_smoke] w24 xipi dm=0 vec=0x0xfb n=216
+29515:[vmm_smoke] w24 xipi dm=0 vec=0x0xfb n=230
+
+## BSP-side deliveries (park-wake path src=3 forwarded + src=2 own
+## deadline wakes; serviced path src=ipi)
+29128:[vmm_smoke] w15 wake vec=0xfb src=3 entry=1 polls=170
+29265:[vmm_smoke] w15 wake vec=0xec src=2 entry=2 polls=13
+29334:[vmm_smoke] w15 wake vec=0xfb src=3 entry=3 polls=1
+29381:[vmm_smoke] w15 wake vec=0xec src=2 entry=4 polls=1
+29566:[vmm_smoke] w23 inj src=ipi vec=0x0xfb @exit=2924
+29127:[vmm_smoke] w23 inj src=wake vec=0x0xfb @exit=2907
+29264:[vmm_smoke] w23 inj src=wake vec=0x0xec @exit=2910
+29333:[vmm_smoke] w23 inj src=wake vec=0x0xfb @exit=2913
+29380:[vmm_smoke] w23 inj src=wake vec=0x0xec @exit=2915
+
+## NAMED BOUND + census (byte-exact)
+29620:[vmm_smoke] ext-smp AP bound: AP-HLT-frontier
+29621:[vmm_smoke] ext-smp done: icr=4 init=1 deassert=1 sipi=2 drop=1 vector=0x99 bsp-attempts=2926 bsp-exits=2926 ap-attempts=236 ap-exits=236 ap-failures=0 rip-changes=186 protected=1 long=1 cpl3=0 bound=AP-HLT-frontier
+29639:[vmm_smoke] w24 done: park_steps=188 park_commits=4 park_refused=24
+29644:[vmm_smoke] w23 done: vec30=0 io=0 pic=0 nmi=0 ipi=1 due=11 wake=4 refl=5 out acc=0 mdrop=6 pend=0 filt=0 fires=14 apolls=0
+
+## alt-sync probe (single read v=0 -- gs=0 degenerate to BSP/template
+## cell, correct non-fire)
+27186:[vmm_smoke] w24 altsync v=0 n=1

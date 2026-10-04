@@ -598,3 +598,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # rev-w24-blk-persist-verify lane evidence dir (the hostile review's
 # re-derivation slices: needle evidence + source audit + suite diff).
 !kernel/logs/rev-w24-blk-persist-verify/**/*.log
+# rev-w24-cpuhp-online lane evidence dir (the hostile review's
+# needle slices, source audit, and paired suite diff).
+!kernel/logs/rev-w24-cpuhp-online/**/*.log
+!kernel/logs/rev-w24-cpuhp-online/**/*.txt
