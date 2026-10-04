@@ -58,8 +58,8 @@ lane-local door -- only the pre-existing shared-header
 helpers warn, exactly as the record claims.
 
 **F-W25UX-REV-3 (n) -- the socket door carried a dead
-`w25_socket` helper.** `w25-unix-uart.h` defined
-`static long w25_socket(int, int, int)` (the plain socket(2)
+`w25_socket` helper.** `w25-unix-uart.h` defined a
+`w25_socket(int, int, int)` wrapper (the plain socket(2)
 door, nr 41) that nothing called -- the persona builds the
 pair via `w25_socketpair` and passes descriptors via
 sendmsg/recvmsg. CLOSED: the helper, its unreferenced
@@ -70,8 +70,8 @@ persona calls. Re-derived in `corr_rev3_dead_helper_gone`
 the persona, the define + comment gone).
 
 **F-W25UX-REV-4 (n) -- the A/B record overstated the serial
-sameness.** The sidecar's CI CLASSIFICATION claimed
-"(paired local A/B, serial.log tails identical)"; the
+sameness.** The sidecar's CI CLASSIFICATION claimed the
+paired local A/B produced identical serial.log tails; the
 committed serials differ on 84 lines across 34 hunks (476
 vs 470 lines). CLOSED: the record now bounds the sameness to
 what is byte-identical -- the terminal 4-line stall
@@ -85,8 +85,8 @@ last-4 tails; both `.cmd.txt` records re-anchored on
 `mode=claimed`/`VERDICT: BOOT-FAIL`/missing-marker; the
 overclaim literal verified absent).
 
-**F-W25UX-REV-5 (n) -- the "+4 pages vs the w25-mount-fs
-tip" comparison was off by two.** The doc's re-aim
+**F-W25UX-REV-5 (n) -- the doc's "+4" mount-fs page
+comparison was off by two.** The doc's re-aim
 provenance over-counted: at the mount-fs merge
 (`ab34c4e5a`) the loader recorded `limit: 4027` with 122
 PT_LOAD pages (98+13+11, demand 139); this lane's union

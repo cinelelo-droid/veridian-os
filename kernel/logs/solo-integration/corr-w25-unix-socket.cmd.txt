@@ -106,14 +106,15 @@ FINDINGS CLOSED:
     emits zero warnings; the real -c build emits no
     warning sourced in w25-unix-uart.h.
   F-W25UX-REV-3 (n) -- the door carried a dead
-    `static long w25_socket(` helper nothing called.
+    `w25_socket` socket(2) helper nothing called.
     CLOSED: the helper + its unreferenced nr-41 define +
     its comment line are gone; the five used wrappers
     stay. corr_rev3 re-reads the wrapper set and asserts
     no caller remains.
   F-W25UX-REV-4 (n) -- the CI classification claimed
-    "serial.log tails identical"; the committed serials
-    differ on 84 lines across 34 hunks (476 vs 470).
+    identical serial.log tails on the A/B pair; the
+    committed serials differ on 84 lines across 34 hunks
+    (476 vs 470).
     CLOSED: the record bounds sameness to the terminal
     4-line stall signature + 7-marker missing set +
     BOOT-FAIL verdict, and names eb86f8ab9 the merge's
@@ -121,7 +122,7 @@ FINDINGS CLOSED:
     (differing lengths, byte-identical last-4 tails) and
     re-anchors both .cmd.txt records.
   F-W25UX-REV-5 (n) -- the doc's re-aim provenance
-    counted "+4 pages vs the w25-mount-fs tip"; the true
+    counted "+4 pages vs the mount-fs tip"; the true
     first-LOAD growth vs that tip is +2 (98 -> 100,
     122 -> 124 total). CLOSED: the doc's comparison now
     matches the named tip. corr_rev5 re-derives the
@@ -159,11 +160,87 @@ EXPECTED-RED (integrator-owned or sanctioned, not chased) --
   attribution below.
 
 PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
-  PENDING -- the committed-state paired run lands the
-  verbatim tails + sorted FAILED lists under
-  kernel/logs/corr-w25-unix-socket/ ({base,head}-suite.log
-  + {base,head}-failed.txt); this block is patched with
-  the real numbers before the suite run's commit.
+  base: wave1/integration @24dd6804f (paired worktree
+    /tmp/veridian-base-w25ux, detached) -- 10028 passed /
+    685 failed / 19 ignored (44.24s); sorted FAILED names
+    kernel/logs/corr-w25-unix-socket/base-failed.txt;
+    verbatim suite tail base-suite.log.
+  head: corr/w25-unix-socket @45cb6e568 (this worktree,
+    committed) -- 10021 passed / 701 failed / 19 ignored
+    (43.51s); sorted FAILED names
+    kernel/logs/corr-w25-unix-socket/head-failed.txt;
+    verbatim suite tail head-suite.log.
+  REMOVED (base-only, 6) -- exactly the six defect pins,
+    all flipped green by the real fixes:
+    r_rev_w25_unix_socket::tests::defect_m_w25ux_rev1_doc_names_proven_guest_kernel
+    r_rev_w25_unix_socket::tests::defect_m_w25ux_rev2_gate_record_names_own_helper
+    r_rev_w25_unix_socket::tests::defect_n_w25ux_rev3_socket_door_dead_helper
+    r_rev_w25_unix_socket::tests::defect_n_w25ux_rev4_ab_record_bounds_sameness
+    r_rev_w25_unix_socket::tests::defect_n_w25ux_rev5_mount_fs_page_growth_is_two
+    r_rev_w25_unix_socket::tests::defect_n_w25ux_rev6_select_timeout_timeval
+  ADDED (head-only, 22) -- every name lands in a named
+    expected-red class:
+    (a) r_rev_w25_unix_socket::tests::
+        persona_reproduces_from_committed_source -- the
+        review pin froze the pre-fix persona source
+        sha256s (init.c bec2b08d.., uart.h df5b029d..);
+        the defect-demanded edits discharge it by design.
+        Honest supersession red; classified, never edited.
+    (b) 10 sibling corr lanes' scope pins
+        (corr_scope_zero_production_bytes x8 +
+        corr_scope_is_records_domain x1 +
+        corr_scope_record_surfaces_only x1) reading this
+        lane's tools/linux-guest/src/w25-unix-* delta as
+        authored production bytes inside their own frozen
+        scope whitelists (panic: 'corr lane authored
+        production bytes: [w25-unix-init.c,
+        w25-unix-uart.h]').
+    (c) 9 prior rev lanes' production-byte pins
+        (zero_production_bytes[_rederived] /
+        zero_unowned_production_bytes) reading the same
+        tools delta inside their frozen windows (panic:
+        'production byte touched:
+        tools/linux-guest/src/w25-unix-init.c').
+    (d) r_rev_w16_unsafe_docs::bookkeeping +
+        r_w24_http_complete::lane_scope_is_evidence_only --
+        prior-lane bookkeeping/scope-purity pins reading
+        this lane's TRACK-U/lib.rs/docs landing.
+    All four classes are head-relative self-purity /
+    frozen-window drift on PRIOR lanes -- integrator-owned
+    by convention; none is a w25ux-lane pin (zero
+    corr_w25_unix_socket and zero w25ux names in
+    head-failed.txt).
+  verbatim comm tail:
+    added (head-only):
+      r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+      r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+      r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+      r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+      r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+      r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+      r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+      r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes
+      r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+      r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+      r_rev_w15_blk_mount::tests::zero_production_bytes
+      r_rev_w15_exception_delivery::tests::zero_production_bytes_rederived
+      r_rev_w15_net_bind::tests::zero_production_bytes_rederived
+      r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+      r_rev_w16_unsafe_docs::tests::bookkeeping
+      r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+      r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+      r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+      r_rev_w21_console_open::tests::zero_unowned_production_bytes
+      r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+      r_rev_w25_unix_socket::tests::persona_reproduces_from_committed_source
+      r_w24_http_complete::tests::lane_scope_is_evidence_only
+    removed (base-only):
+      r_rev_w25_unix_socket::tests::defect_m_w25ux_rev1_doc_names_proven_guest_kernel
+      r_rev_w25_unix_socket::tests::defect_m_w25ux_rev2_gate_record_names_own_helper
+      r_rev_w25_unix_socket::tests::defect_n_w25ux_rev3_socket_door_dead_helper
+      r_rev_w25_unix_socket::tests::defect_n_w25ux_rev4_ab_record_bounds_sameness
+      r_rev_w25_unix_socket::tests::defect_n_w25ux_rev5_mount_fs_page_growth_is_two
+      r_rev_w25_unix_socket::tests::defect_n_w25ux_rev6_select_timeout_timeval
 
 GATES:
   host suite  cd /tmp && RUST_MIN_STACK=16777216 \
@@ -172,12 +249,14 @@ GATES:
     (paired base/head comm on sorted FAILED lists;
      verbatim logs kernel/logs/corr-w25-unix-socket/
      {base,head}-suite.log + {base,head}-failed.txt)
-  abi-freeze  bash tools/check-abi-freeze.sh   -> recorded
-    at head (see PAIRED ATTRIBUTION patch line)
+  abi-freeze  bash tools/check-abi-freeze.sh   -> PASS at
+    head: 'frozen surface identical to committed manifest
+    (regen provenance verified)'
   vmm_smoke   cargo build -p vmm_smoke --target
               x86_64-unknown-none --release --features
-              w22-virtio-console -> recorded at head (the
-              leg is untouched; gate run for parity)
+              w22-virtio-console -> builds clean at head in
+              18.53s (the leg is untouched; gate run for
+              parity)
   persona     gcc -fsyntax-only -static -nostdlib
               -ffreestanding -fno-stack-protector -fno-pie
               -no-pie -Os -Wall -Wextra +
