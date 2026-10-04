@@ -1,0 +1,220 @@
+TIMESTAMP: 2026-10-04 UTC
+RUNNER:    worktree
+           /home/ubuntu/repos/veridian-os-corr-w24-multi-conn
+           (lane branched off origin/wave1/integration tip
+           065c44fa0 carrying the rev-w24-multi-conn merge)
+BASE:      wave1/integration @065c44fa0 (paired worktree
+           /tmp/veridian-base-w24mc, detached)
+BRANCH:    corr/w24-multi-conn (lane corr-w24-multi-conn)
+COMMITS:   (see git log wave1/integration..HEAD)
+PR:        base wave1/integration, title
+           `corr-w24-multi-conn: x2`
+VERDICT:   both defect pins green -- via real mechanism in
+           vmm_smoke/src/linux_leg.rs (the declared test
+           domain, explicitly in scope for the peer-model
+           fix the review named): (1) the `flags & W23_ACK
+           == 0 && self.tcp_st <= 1` arm now detects the
+           recycled listen (`self.tcp_st == 0 &&
+           self.tcp_syn != 0` -- `tcp_st` reaches 0 only
+           through the RST arm, so the guard fires exactly
+           once per dead incarnation), retires it into
+           `tcp_cls` at that re-listen (the RST arm's own
+           window stays cls-free -- the retirement is lazy
+           at the one site the model still consults the ISN
+           slot in), and derives `W23_ISN + (tcp_cls + 1)
+           << 12` -- the same stream the pinned `st==4` arm
+           serves -- so `tcp_cls` now means incarnations
+           retired (confirmed close OR RST-recycle) and a
+           post-RST reconnect never re-serves conn #1's
+           exact `0x77230000` to a different session
+           (F-W24MC-REV-1); (2) the `st==4` re-listen arm
+           now splits on the learned endpoint -- `sport ==
+           self.tcp_lport && gip == self.tcp_gip` absorbs
+           the SYN as `tdp` (the dead conn's tuple is still
+           learned at `st==4`, so an exact repeat is the
+           stale TIME_WAIT retransmit and nothing is
+           staged), while only a NEW tuple takes the
+           re-listen body (F-W24MC-REV-2). Zero edits to
+           the review pin file (kernel/tests/r01a-host/src/
+           r_rev_w24_multi_conn.rs) and zero edits to the
+           review doc's findings (append-only corrective
+           addendum); zero kernel/src + shared + init +
+           libveridian + tools bytes; the only
+           `vmm_smoke/src` file touched is linux_leg.rs.
+           No corrective carrier re-run is owed: conn #1
+           still derives `0x77230000` (:254095) and conn #2
+           `0x77232000` (:288302) byte-exact -- the
+           persona's conn-2 sport `59826` differs conn-1's
+           learned `59820`, so the new guard does not gate
+           the exercised path, the stale-SYN absorb and the
+           RST-recycled re-listen are unreachable from the
+           shipped persona, and no emitted line changes --
+           the committed carrier (kernel/logs/
+           w24-multi-conn/carrier-release.host-smp1-m768.log,
+           sha256 d59d3bd0f7b4e64ffc5611d7ea433ae3a77d0c826
+           3f8c6fb735240dd0d6277f7, 383,049 lines) stays
+           the runtime evidence under the frozen pins, and
+           each fix's obligation is re-derived host-side
+           live by the corr pins.
+
+SCOPE:     vmm_smoke/src/linux_leg.rs (<=1 arm lazy
+           retirement + ISN stream; st==4 arm stale-tuple
+           absorb; census `tcl`/`tdp` comments re-worded to
+           the widened meanings) + docs/tracku/
+           W24_MULTI_CONN.md (fix paragraph "session index
+           = incarnations retired + 1" + corrective-fixes
+           paragraph + 2 named-residual bullets) +
+           docs/reviews/REVIEW-W24-MULTI-CONN.md
+           (append-only corrective addendum) +
+           TRACK-U-NATIVE-USERLAND.md (| corr-w24-multi-conn
+           | END row) + kernel/tests/r01a-host/src/lib.rs
+           (x3 admits: sorted MODS after
+           `r_corr_w24_init_progress`, sorted ROWS after
+           `| corr-w24-init-progress |`, END decl append) +
+           .gitignore (+2 negations
+           !kernel/logs/corr-w24-multi-conn/**/*.{log,txt}).
+           Lane files: corr pin file kernel/tests/r01a-host/
+           src/r_corr_w24_multi_conn.rs, docs/tracku/
+           CORR_W24_MULTI_CONN.md, this sidecar, gate logs
+           kernel/logs/corr-w24-multi-conn/.
+
+FINDINGS CLOSED:
+  F-W24MC-REV-1 (n) -- the lane doc's "seqs never alias
+    across connections" invariant was unconditional, but
+    `tcp_cls` counted only confirmed `st==3->4` closes, the
+    RST arm returned `tcp_st` to 0 untouched, and the `<=1`
+    arm served the base `W23_ISN` to any SYN -- so a conn
+    RST'd after conn #1's close re-listened through `<=1`
+    and re-served conn #1's exact `0x77230000` to a
+    different session. Mechanism, not a narrower claim:
+    the `<=1` arm now retires the dead incarnation at the
+    recycled listen and derives off the same
+    `(tcp_cls + 1) << 12` stream the `st==4` arm serves
+    (airtight guard -- `st` reaches 0 only via the RST arm
+    and only after a SYN was served). Conn #1 keeps
+    `0x77230000` (:254095 verbatim). corr_rev1 re-reads the
+    RST window cls-free, the guard + `+= 1` + derivation in
+    arm order, the arithmetic for cls 0/1, both committed
+    synacks, and the doc's named bound.
+  F-W24MC-REV-2 (n) -- the `st==4` re-listen arm accepted
+    ANY `SYN && !ACK` post-close, so a stale retransmitted
+    SYN of the dead conn opened a phantom session on the
+    dead seq space where silicon's TIME_WAIT absorbs it.
+    Mechanism: the arm now absorbs the same-endpoint SYN
+    (`sport == tcp_lport && gip == tcp_gip`) as `tdp` and
+    only a new tuple re-listens; conn-2 unaffected (sport
+    `59826` differs `59820`; `0x77232000` :288302
+    verbatim). Residual named in the lane doc: the guard is
+    tuple-keyed, so a same-tuple SYN after real TIME_WAIT
+    expiry is still absorbed where silicon would
+    eventually accept it -- unreachable from the guest's
+    monotonic ephemeral allocator. corr_rev2 re-reads the
+    guard + absorb + no-pend ordering, the five accept
+    needles + the pinned ISN stream, the committed tuple
+    difference, and the named residual.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  Sibling census/TRACK-U literal drift on the +1 END row and
+  +1 lib.rs decl + MODS/ROWS admit (row counters, decl-count
+  censuses, `successor_admits`-class last-row/last-mod pins,
+  including r_ext_smp_ipi's at-END admissions); head-relative
+  self-purity pins on prior lanes reading this lane's
+  vmm_smoke/src + docs/TRACK-U/lib.rs edits as a touch
+  inside their frozen scopes -- frozen arm-shape needles
+  (`self.tcp_wnxt = W23_ISN.wrapping_add(1);` and the
+  endpoint-blind arm shape the mandated fix necessarily
+  rewrites) and frozen zero-touch bookkeeping pins on prior
+  lanes. Named in the paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm):
+  base  /tmp/veridian-base-w24mc @065c44fa0 detached:
+    9523 passed / 595 failed / 19 ignored.
+  head  this worktree @a8f3395d7 (commit 1, sidecar on
+    disk): 9513 passed / 610 failed / 19 ignored.
+  base-only (healed, base-red -> head-green), 4 pins:
+    r_rev_w24_multi_conn::tests::
+      defect_n_w24mc_rev1_isn_alias_bound
+    r_rev_w24_multi_conn::tests::
+      defect_n_w24mc_rev2_stale_syn_timewait
+      (the lane's purpose -- both findings closed by real
+      mechanism)
+    r_corr_w21_cf9_reset::tests::corr_scope_is_test_domain
+    r_corr_w24_http_fetch::tests::corr_scope_is_test_domain
+      (INCIDENTAL, not a claimed fix: sibling lane-scope
+      pins asserting `merge-base..HEAD vmm_smoke delta ==
+      linux_leg.rs` go green on ANY head carrying exactly
+      that delta -- this lane's mandated fix is exactly
+      that delta)
+  head-only (new red), 19 pins -- the EXPECTED-RED classes
+  above, integrator-owned:
+    frozen zero-touch scope pins reading the mandated
+    linux_leg.rs edit inside their frozen scopes (12):
+      r_corr_w24_blk_persist_verify::tests::
+        corr_scope_zero_production_bytes
+      r_corr_w24_dns_udp::tests::
+        corr_scope_zero_production_bytes
+      r_corr_w24_http_complete::tests::
+        corr_scope_zero_production_bytes
+      r_corr_w24_hvc0_input::tests::
+        corr_scope_zero_production_bytes
+      r_rev_w16_nohz_broadcast::tests::
+        zero_production_bytes
+      r_rev_w16_unsafe_docs::tests::bookkeeping
+        (zero docs/tracku bytes in its frozen scope --
+        this lane's corr doc + addendum are the touch)
+      r_rev_w20_pdptr_shadow::tests::
+        zero_unowned_production_bytes
+      r_rev_w21_blk_write::tests::
+        zero_unowned_production_bytes
+      r_rev_w21_cf9_reset::tests::
+        zero_unowned_production_bytes
+      r_rev_w21_console_open::tests::
+        zero_unowned_production_bytes
+      r_rev_w22_blk_persist::tests::
+        zero_unowned_production_bytes
+      r_rev_w24_dns_udp::tests::scope_zero_production_bytes
+      r_rev_w24_hvc0_input::tests::scope_zero_production_bytes
+      r_rev_w24_multi_conn::tests::scope_zero_production_bytes
+        (the reviewed lane's own frozen scope pin -- reads
+        this corrective lane's linux_leg.rs fix as a touch)
+    frozen arm-shape needles the mandated fix necessarily
+    rewrites (4):
+      r_corr_w23_tcp_handshake::tests::
+        corr_rev3_endpoint_blind_arms_named
+        (the <=1 arm no longer re-learns blindly -- the
+        fix keys on the recycled-listen guard)
+      r_w23_tcp_handshake::tests::wire_stages_synack
+      r_w24_http_complete::tests::w23_peer_is_unchanged
+      r_w24_http_fetch::tests::w23_peer_is_unchanged
+        (frozen `self.tcp_wnxt = W23_ISN.wrapping_add(1);`
+        -- the fix derives `isn` off the incarnation
+        stream, so the verbatim needle is gone)
+    frozen lane-scope pin (1):
+      r_w24_http_complete::tests::lane_scope_is_evidence_only
+  Arithmetic closes: 10123 head tests = 10118 base + 5
+  corr pins; 9513 passed = 9523 + 5 own green + 4 healed
+  (2 defect + 2 incidental) - 19 classified drift.
+
+GATES:
+  host suite tails:
+    base: test result: FAILED. 9523 passed; 595 failed; 19
+      ignored; 0 measured; 0 filtered out
+    head: test result: FAILED. 9513 passed; 610 failed;
+      19 ignored; 0 measured; 0 filtered out
+    (610 head failures = 591 shared pre-existing reds +
+    19 classified drift above; all five own pins green,
+    both defect pins flipped green by real fixes; verbatim
+    logs kernel/logs/corr-w24-multi-conn/
+    {base,head}-suite.log + {base,head}-failed.txt)
+  host suite: cd /tmp && RUST_MIN_STACK=16777216
+    R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+  abi-freeze: bash tools/check-abi-freeze.sh -> PASS
+    (frozen surface identical; provenance walk empty)
+  vmm_smoke build: VMM_SMOKE_FEATURES=w22-virtio-console
+    cargo build -p vmm_smoke --target x86_64-unknown-none
+    --release -> Compiling vmm_smoke + Finished release
+    (forced real rebuild via touch linux_leg.rs)
+  rustfmt +nightly-2026-09-02 --edition 2021 on
+    r_corr_w24_multi_conn.rs
+  US-ASCII on authored + corrected files
