@@ -20969,7 +20969,9 @@ pub mod r_w24_hvc0_input;
 // position + the m-AM24-2 loader arm re-aimed 5_032 -> 5_046.
 // Verdict 0c/0M/3m/1n. Report docs/audits/AUDIT-MERGE-28.md;
 // sidecar kernel/logs/solo-integration/audit-merge-28.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (audit-merge-28):
+// this lane's END decl */
 pub mod r_audit_merge_28;
 
 // `r_rev_w24_hvc0_input` -- lane rev-w24-hvc0-input: the hostile
