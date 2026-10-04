@@ -880,3 +880,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # deliverables)
 !kernel/logs/rev-w25-mount-fs/**/*.log
 !kernel/logs/rev-w25-mount-fs/**/*.txt
+
+# corr-w25-mount-fs lane evidence dir (gate logs + suite diffs +
+# the re-derived paired-run failed lists -- the corrective
+# lane's deliverables)
+!kernel/logs/corr-w25-mount-fs/**/*.log
+!kernel/logs/corr-w25-mount-fs/**/*.txt
