@@ -12170,6 +12170,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_tcp_listen", /* Re-aim (rev-w25-tcp-listen): review pin mod admitted sorted */
         "r_rev_w25_udp_datagram", /* Re-aim (rev-w25-udp-datagram): review pin mod admitted sorted */
         "r_rev_w25_unix_socket", /* Re-aim (rev-w25-unix-socket): review pin mod admitted sorted */
+        "r_rev_w25_unshare", /* Re-aim (rev-w25-unshare): review pin mod admitted sorted */
         "r_rev_w25_vcpu_inject", /* Re-aim (rev-w25-vcpu-inject): review pin mod admitted sorted */
 
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
@@ -13463,6 +13464,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-unix-socket |", /* Re-aim (w25-unix-socket): this lane's ledger row admitted sorted */
         "| w25-unix-socket-rev |", /* Re-aim (rev-w25-unix-socket): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-unshare |", /* Re-aim (w25-unshare): this lane's ledger row admitted sorted */
+        "| w25-unshare-rev |", /* Re-aim (rev-w25-unshare): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-vcpu-inject |", /* Re-aim (w25-vcpu-inject): this lane's ledger row admitted sorted */
         "| w25-vcpu-inject-rev |", /* Re-aim (rev-w25-vcpu-inject): review ledger row admitted sorted (pair-adjacent to the impl row) */
 
@@ -24332,6 +24334,32 @@ pub mod r_audit_merge37;
 pub mod r_w25_unshare;
 // ext-smp-concurrency: destination, HLT race, concurrent INIT and VMCS products.
 pub mod r_ext_smp_concurrency;
+// LANE rev-w25-unshare -- the hostile independent review
+// of w25-unshare (impl merged at `e2f08f05c` -- parents
+// `80d0f35ac` integration / `7f38c7014` lane; the review
+// cut is the merge itself). Verdict REVISE --
+// 0c/0M/0m/2n: every substantive claim re-derives
+// verbatim from the committed carrier (the eleven-stage
+// mark chain at its own line numbers; inode diffs
+// arithmetically consistent; setns rejoin proven by live
+// re-parse; NEWUSER=0 a real kernel answer verified
+// against the guest vmlinux kallsyms; emit-after-check
+// clean at all eleven arms; FEATURED union ELF rebuilt
+// byte-identical -> demand 159 -> band 3888..4047 HELD;
+// pack byte-identical; zero production bytes on the
+// merge diff). F-W25UN-REV-1 (n): "93,730 lines"
+// falsified on three claims surfaces (actual 93,728).
+// F-W25UN-REV-2 (n): the pack header names
+// CLONE_NEWPID|CLONE_THREAD; the code sends
+// CLONE_PARENT. defect pins assert the fixed states,
+// expected-red until corr. Doc
+// docs/reviews/REVIEW-W25-UNSHARE.md; evidence
+// kernel/logs/rev-w25-unshare/; sidecar
+// kernel/logs/solo-integration/rev-w25-unshare.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries
+// the successor_admits hatch. /* Re-aim
+// (rev-w25-unshare): this lane's END decl */
+pub mod r_rev_w25_unshare;
 
 // LANE w25-seccomp -- the first seccomp-BPF path proved e2e in
 // the LDD guest: prctl(PR_SET_NO_NEW_PRIVS) ->

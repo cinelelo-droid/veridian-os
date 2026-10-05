@@ -1284,6 +1284,12 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/ext-smp-concurrency/**/*.log
 !kernel/logs/ext-smp-concurrency/**/*.txt
 
+# rev-w25-unshare review evidence (the hostile review's
+# evidence slices + source audit + suite-failed diff live
+# under kernel/logs/rev-w25-unshare/).
+!kernel/logs/rev-w25-unshare/**/*.log
+!kernel/logs/rev-w25-unshare/**/*.txt
+
 # w25-seccomp lane evidence dir (the carrier log +
 # cmd.txt record under kernel/logs/w25-seccomp/)
 !kernel/logs/w25-seccomp/**/*.log
