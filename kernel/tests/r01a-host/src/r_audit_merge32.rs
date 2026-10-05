@@ -644,15 +644,18 @@ mod tests {
         // Re-aim (integrator): 4032 -> 4033 with the w25-fifo-pipe
         // union (FEATURED demand 145); stale-side needle 4031 ->
         // 4032.
+        // Re-aim (integrator): 4033 -> 4035 with the w25-fcntl-lock
+        // union (FEATURED demand 147 = 130 PT_LOAD 105+14+11);
+        // stale-side needle 4032 -> 4033.
         assert_eq!(
-            loader.matches("limit: 4033").count(),
+            loader.matches("limit: 4035").count(),
             1,
-            "m-AM32-1: stage_span limit: 4033 census != 1 \
+            "m-AM32-1: stage_span limit: 4035 census != 1 \
              (the heal keeps exactly one surviving limit row)"
         );
         assert!(
-            !loader.contains("limit: 4032"),
-            "m-AM32-1: stale base-side limit: 4032 row present"
+            !loader.contains("limit: 4033"),
+            "m-AM32-1: stale base-side limit: 4033 row present"
         );
     }
 

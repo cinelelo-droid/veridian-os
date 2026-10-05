@@ -451,11 +451,11 @@ mod tests {
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4033",
+            "limit: 4035" /* Re-aim (integrator): fcntl-lock union */,
             "Re-aim (w25-fifo-pipe union, FEATURED re-measure)",
-            "128 PT_LOAD pages (104+13+11)",
-            "demand 145",
-            "3888..4033",
+            "130 PT_LOAD pages (105+14+11)" /* Re-aim (integrator): fcntl-lock union */,
+            "demand 147" /* Re-aim (integrator): fcntl-lock union */,
+            "3888..4035" /* Re-aim (integrator): fcntl-lock union */,
             "agent.ld-linked",
         ] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
