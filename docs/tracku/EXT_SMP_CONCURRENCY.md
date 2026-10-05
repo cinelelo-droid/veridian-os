@@ -4,8 +4,12 @@ Base: c257458651c033ccf06e2718da2f6584093abbb3, branch
 feat/ext-smp-concurrency, PR base wave1/integration. The objective grants kernel
 implementation scope and forbids new ABI rows. The frozen surface is unchanged;
 the current ABI gate passes all 74 amendment-backed history transitions.
-The final union includes integration tip 744e8ff1414d41863633cc25f8073be3aad43a53;
-all intervening lanes and their assertions are retained.
+The carrier and complete pair use integration snapshot
+744e8ff1414d41863633cc25f8073be3aad43a53. The final union also includes
+ce49b875d594df5042b995a67f7e7cf708ab1685. This later carry changes other
+personas, host tests and documentation; all concurrency ELF/carrier inputs
+are byte-identical, certified in `late-integration-inputs.log`. Intervening
+lanes and assertions are retained, including upstream corrective fixes.
 
 ## Implementation and bounds
 
@@ -166,6 +170,15 @@ fixes or opt-in dispatch. No original assertion is changed. The global suite
 is red; the complete-diff classification gate and all named semantic products
 pass. The final selected regression run passes 32 tests, including the eight
 new tests and the original product regressions.
+
+After the ce49b875d carry, the six changed host modules were compared against
+a clean ce49b875d worktree: 74 unique names, base and current both 67 passed /
+7 failed, zero new reds or heals. Rust substring filters repeated eight corr
+memfd cases; every repeat agreed, and the checker validates each of the six
+harness summaries before counting unique names. `late-selected-gate.log`
+explicitly identifies this as a selected comparison. The complete-suite
+numbers above remain pinned to 744e8ff14. The 32 semantic regressions also
+pass on the merged tree (`regression-products-late-merge.log`).
 
 Commands, gate exits, deterministic rebuild hashes and paired-suite
 classification are recorded in

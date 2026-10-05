@@ -208,3 +208,54 @@ Final authoring command: python3 tools/check-ext-smp-authoring.py
 It checks added source lines and complete proof/sidecar/audit ASCII, frozen
 shared scalar ABI, libveridian syscall wrappers, manifest and integrated
 loader bytes against744e8ff14, plus committed verbatim fixture bytes.
+
+FINAL NON-PRODUCTION INTEGRATION CARRY
+Final base ce49b875d594df5042b995a67f7e7cf708ab1685 merged as bdfdd3676.
+Only other personas, host tests and records changed since744e8ff14. The
+compiled-input certificate late-integration-inputs.log compares kernel source
+and build files, VMM, init/loader, shared, libveridian, bootloader, Cargo,
+toolchain/linker/specs, ABI manifest and this carrier's runner/persona/pack/header.
+A second quiet diff f3c6a9794..bdfdd3676 verified our tested production inputs
+unchanged after the merge. Three append conflicts retained upstream blocks
+then our row/negations/END decl; every upstream correction is preserved.
+The authoring gate's final comparison base is ce49b875d, not the earlier744e.
+
+All six changed host modules were run on clean ce49b875d and merged head:
+  for task_module in r_corr_w25_dns_resolve r_corr_w25_memfd_seal r_corr_w25_rlimit_rusage r_rev_w25_memfd_seal r_rev_w25_rlimit_rusage r_w25_memfd_seal; do RUST_MIN_STACK=33554432 cargo test --manifest-path "$R01A_HOST_REPO_ROOT/kernel/tests/r01a-host/Cargo.toml" --lib "$task_module::" -- --test-threads=1; done
+  python3 tools/check-ext-smp-suite.py kernel/logs/ext-smp-concurrency/late-selected-base.log kernel/logs/ext-smp-concurrency/late-selected-current.log ce49b875d594df5042b995a67f7e7cf708ab1685 late-selected- --selected
+Six complete harness invocations; 82 attempts but 74 unique names, because
+Rust substring filtering repeats eight corr-memfd cases in the w25-memfd run.
+Each harness's declared count/summary is validated; repeated statuses must agree.
+BASE67 passed/7 failed/0 ignored, HEAD67/7/0; zero new reds/heals or removed names.
+These are SELECTED comparison counts; no whole-suite-at-ce49 count is claimed.
+BASE log SHA25645a7d07e52cb991128dfaad7d4b766508999660f75e2734bbc6b6a8f7f52a886;
+HEAD SHA256cdbf6758a0a88bcf7b2de2b7824587d377d51915f1582961a6a2351fa42c6c5a.
+Both selected processes exit1 (same inherited reds); classifier exit0.
+Final r_ext_ semantic command, same four historical skips as recorded above:
+32 passed, 0 failed, 11514 filtered, 11.80s; regression-products-late-merge.log.
+No production source changed after the checked carrier and complete pair.
+The final FEATURED union is rebuilt/re-measured after this carry; fresh log
+stage-span-union-late-merge.log additionally compares the ELF bytes against
+the fully paired snapshot artifact. Captured raw logs are marked generated
+for PR review, preserving their committed bytes and SHA256s.
+
+Required CONTRIBUTING build checks at final merged production tree:
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+  cargo check -p veridian-kernel -p veridian-shared -p init -p libveridian -p vmm_smoke -p vfs_server -p assistant -p userland_rt -p console -p shell -p tmpfs --target x86_64-unknown-none --features r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,hypervisor-vmx,guest-apic-bus,vmm_smoke/ext-smp-concurrency
+Verbatim outcomes are in check-kernel-final.log / check-workspace-final.log.
+Userland composition roster unchanged; no manifest member change. No TCG
+concurrency verdict: the inherited TCG NRIPS refusal remains its gate.
+Boundary posture: G-1 has this bounded nested-AMD carrier; G-2 remains gated
+on Intel silicon; G-3 host multi-AP HOLD remains unchanged. Two GUEST CPUs
+serialized on hostCPU0 are not a host multi-AP promotion. No R-6 host x2APIC
+or topology claim and no ABI boundary/row/argument promotion.
+
+TIMESTAMP: 2026-10-05 17:18 UTC (final publication audit).
+RUNNER: Windows PowerShell + WSL Ubuntu; Rust nightly-2026-09-02; AMD nested KVM.
+BASE: initial c25745865; complete pair744e8ff14; final integrationce49b875d.
+BRANCH: feat/ext-smp-concurrency; PR base wave1/integration.
+COMMITS: e7123b0dd implementation; 54de20e13 quiet wake; 2e7869211/db86fd448/bdfdd3676 integration carries; f3c6a9794 evidence; dc6110964 generated-log review metadata; final publication metadata follows.
+SCOPE: explicit goal grant for kernel/VMM/guest persona and formal proofs; no ABI rows/arguments changed.
+DELIVERABLES: contract, lane doc/ledger, END/MODS/ROWS admission, carrier raw bytes, products/counts, four fixed witnesses and base-red pins, complete/selected paired classifications, build/ABI/ASCII/span/repro gates.
+NEVER_TOUCHED: original user checkout edits; old assertions/defect pins; frozen ABI; integrated loader/provenance pins (upstream carries preserved).
+Build gates terminal exit0: kernel default and 11-package both-backend/private-bus check. Final union rebuild exit0, demand155 fits159 and ELF byte-identical to paired snapshot. Final ASCII/frozen-byte audit exit0.

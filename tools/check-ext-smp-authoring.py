@@ -5,7 +5,7 @@ import pathlib
 import subprocess
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-BASE = "744e8ff1414d41863633cc25f8073be3aad43a53"
+BASE = "ce49b875d594df5042b995a67f7e7cf708ab1685"
 
 
 def git(*args):

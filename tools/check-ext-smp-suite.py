@@ -77,13 +77,37 @@ for module in ["r_w25_dns_resolve", "r_w25_rlimit_rusage", "r_w25_tcp_listen", "
     )
 
 
-def suite(path):
+def suite(path, selected=False):
     raw = path.read_bytes()
-    text = raw.decode()
-    result = re.search(r"test result: (?:ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored;", text)
-    assert result, f"incomplete suite: {path}"
+    text = raw.decode().replace("\r\n", "\n")
+    results = re.findall(r"test result: (?:ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored;", text)
+    assert results, f"incomplete suite: {path}"
     records = dict(re.findall(r"^test (\S+) \.\.\. (ok|FAILED|ignored)(?:[^\n]*)$", text, re.M))
-    counts = tuple(map(int, result.groups()))
+    if selected:
+        # Failed assertion output can quote another run's test lines. Only
+        # records between each real harness header and its failures belong
+        # to that run's census.
+        headers = list(re.finditer(r"^running (\d+) tests\n", text, re.M))
+        assert len(headers) == 6, "missing selected harness header"
+        records = {}
+        for i, header in enumerate(headers):
+            end = headers[i + 1].start() if i + 1 < len(headers) else len(text)
+            body = text[header.end():end].split("\nfailures:\n", 1)[0]
+            run = dict(re.findall(r"^test (\S+) \.\.\. (ok|FAILED|ignored)(?:[^\n]*)$", body, re.M))
+            assert len(run) == int(header.group(1)), "incomplete selected harness records"
+            actual = tuple(sum(s == value for s in run.values()) for value in ["ok", "FAILED", "ignored"])
+            assert actual == tuple(map(int, results[i])), "selected harness summary disagrees"
+            # Rust module filters are substrings: r_w25_memfd_seal also
+            # matches the corr module's suffix. Count unique names once,
+            # but require repeated executions to have identical outcomes.
+            assert all(records[n] == run[n] for n in records.keys() & run.keys()), "repeated test changed outcome"
+            records.update(run)
+        modules = {"r_corr_w25_dns_resolve", "r_corr_w25_memfd_seal", "r_corr_w25_rlimit_rusage",
+                   "r_rev_w25_memfd_seal", "r_rev_w25_rlimit_rusage", "r_w25_memfd_seal"}
+        assert len(results) == 6 and {n.split("::")[0] for n in records} == modules, "incomplete late selected pair"
+        counts = tuple(sum(s == value for s in records.values()) for value in ["ok", "FAILED", "ignored"])
+    else:
+        counts = tuple(map(int, results[0]))
     observed = tuple(sum(s == value for s in records.values()) for value in ["ok", "FAILED", "ignored"])
     assert observed == counts, (path, counts, observed)
     return raw, text, records, counts
@@ -94,8 +118,9 @@ def main():
     head = pathlib.Path(sys.argv[2])
     base_sha = sys.argv[3] if len(sys.argv) > 3 else "c257458651c033ccf06e2718da2f6584093abbb3"
     prefix = sys.argv[4] if len(sys.argv) > 4 else ""
-    braw, btext, bs, bc = suite(base)
-    hraw, htext, hs, hc = suite(head)
+    selected = sys.argv[-1] == "--selected"
+    braw, btext, bs, bc = suite(base, selected)
+    hraw, htext, hs, hc = suite(head, selected)
     assert set(bs) <= set(hs), "prior test names removed"
     bred = {n for n, s in bs.items() if s == "FAILED"}
     hred = {n for n, s in hs.items() if s == "FAILED"}
@@ -105,7 +130,8 @@ def main():
     assert not unclassified, f"unclassified newly red: {unclassified}"
     assert all(hs[n] == "ok" for n in set(hs) - set(bs)), "new tests must pass"
     out = [
-        "Paired complete host suites; 32MiB Rust stack; one test thread; no filters.",
+        ("Paired selected late modules; all six changed modules; 32MiB stack; one thread; NOT a whole-suite claim."
+         if selected else "Paired complete host suites; 32MiB Rust stack; one test thread; no filters."),
         f"BASE {base_sha}, clean detached worktree.",
         "CURRENT implementation working tree; original-base and final integration pairs retained separately.",
         f"base={base.name} SHA256={hashlib.sha256(braw).hexdigest()}",
@@ -130,7 +156,8 @@ def main():
         (EVIDENCE / (prefix + name)).write_text("".join(n + "\n" for n in sorted(values)))
     (EVIDENCE / (prefix + "suite-classification.txt")).write_text("\n".join(out).rstrip() + "\n")
     print("\n".join(out[:9]))
-    print("PASS: complete census, every newly-red classified, no removed tests, every added test green")
+    print("PASS: " + ("selected-module census" if selected else "complete census")
+          + ", every newly-red classified, no removed tests, every added test green")
 
 
 if __name__ == "__main__":
