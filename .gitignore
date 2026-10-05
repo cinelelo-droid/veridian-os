@@ -908,3 +908,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # lane's deliverables)
 !kernel/logs/corr-w25-mount-fs/**/*.log
 !kernel/logs/corr-w25-mount-fs/**/*.txt
+
+# w25-pthread lane evidence dir (the carrier log is the
+# runtime evidence + the sidecar records the invocation).
+!kernel/logs/w25-pthread/**/*.log
+!kernel/logs/w25-pthread/**/*.txt
