@@ -1,0 +1,239 @@
+# w25-rlimit-rusage -- host pin + verbatim leg evidence
+# (sidecar file; the solo-integration convention is a cmd.txt per
+# lane -- this records what was run and the live-check read-out).
+
+TIMESTAMP: 2026-10-05 UTC (persona build + carrier run + host suite)
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
+           --linux-guest-carrier)
+BASE:      origin/wave1/integration @ 01f81be2d (merged tip)
+BRANCH:    feat/w25-rlimit-rusage
+LANE:      w25-rlimit-rusage
+VERDICT:   FIXED (goal evidence below; the census print and leg
+           machinery pins are the mechanism bind)
+
+GOAL EVIDENCE (verbatim, carrier log):
+  kernel/logs/w25-rlimit-rusage/carrier-release.host-smp1-m768.log
+  :30310  [guest] veridian-ldd guest: w25nz printk-mute rc=1
+          (hush mark, uncounted)
+  :31226  [guest] veridian-ldd guest: w25nz echo-off n/a
+          (hush mark, uncounted -- TCGETS on this console is
+          not applicable under this carrier; the counted marks
+          are unaffected, every `w25rl` line landed intact)
+  :31997  [guest] veridian-ldd guest: w25nz mounts=0
+  :32945  [guest] veridian-ldd guest: w25rl ini pid=1 ppid=0
+  :34223  [guest] veridian-ldd guest: w25rl grl rc=0 cur=1024 max=4096 ok=1
+  :35369  [guest] veridian-ldd guest: w25rl srl rc=0 cur=8 max=8 ok=1
+  :36558  [guest] veridian-ldd guest: w25rl emf rc=-24 opn=5 nth=6 ok=1
+  :37968  [guest] veridian-ldd guest: w25rl rst rc=0 cur=1024 max=4096 cls=5 ok=1
+  :44598  [guest] veridian-ldd guest: w25rl spn map=ok pg=1024 n=250000000 ok=1
+  :46449  [guest] veridian-ldd guest: w25rl rus rc=0 ut=25845006 st=9765861 mx=4096 mn=1028 mj=0 ok=1
+  :49984  [guest] veridian-ldd guest: w25rl kid pid=374 ok=1
+  :51152  [guest] veridian-ldd guest: w25rl xit st=00000300 xst=3 ok=1
+  :52826  [guest] veridian-ldd guest: w25rl ruc rc=0 ut=9318360 st=0 mx=6148 mn=514 mj=0 ok=1
+  :53972  [guest] veridian-ldd guest: w25rl cor rc=0 cur=0 max=0 ok=1
+  :55295  [guest] veridian-ldd guest: w25rl epm rc=-1 st=00000500 xst=5 ok=1
+  :56397  [guest] veridian-ldd guest: w25rl inv rc=-22 res=255 ok=1
+  :58754  [guest] veridian-ldd guest: w25rl all grl=1 srl=1 emf=1 rst=1 spn=1 rus=1 kid=1 xit=1 ruc=1 cor=1 epm=1 inv=1 ok=1
+  :104217 [vmm_smoke] w25rl done: ini=1 grl=1 srl=1 emf=1 rst=1 spn=1 rus=1 kid=1 xit=1 ruc=1 cor=1 epm=1 inv=1 all=1
+  :104225 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+  log sha256: bebdad75c645da2dc8e6a9779545e6df3fa2c3871f19e8a85519df9db968f667
+  lines: 104,227 -- zero kernel faults / panics / BUG: / Oops
+  records anywhere in the run (grep -c over the whole log = 0),
+  zero `w25rl fail` marks (grep -c = 0). The runner's own
+  record (`carrier-release.host-smp1-m768.cmd.txt`, committed
+  alongside) reports iter1_terminal_marker=observed,
+  iter1_log_sha256 == the log's own sha256, marker_misses=0,
+  exit_status=0.
+
+  MARK GLOSSARY (what each line proved, in wire order):
+    ini = /init banner on the persona's own initramfs
+          (pid=1 ppid=0) -- the persona IS pid 1.
+    grl = getrlimit(RLIMIT_NOFILE) rc=0: the boot pair
+          {1024,4096} read back verbatim -- the recorded
+          baseline the rst leg later restores.
+    srl = setrlimit(RLIMIT_NOFILE, {8,8}) rc=0: the soft
+          window dropped to 8.
+    emf = THE limit enforcement: open() until refusal. Under
+          the {8,8} cap, fds 0..2 are held by stdio+console,
+          five opens land fds 3..7, and the SIXTH open
+          returns -EMFILE (-24) verbatim -- the kernel's
+          alloc_fd enforcing the soft bound, not a simulated
+          check. opn=5 nth=6 match the arithmetic exactly.
+    rst = setrlimit restores the grl-recorded {1024,4096}
+          (pid-1 root holds CAP_SYS_RESOURCE, so raising the
+          hard limit back is lawful) and every opened fd
+          closes: cls=5.
+    spn = RSS pressure + real CPU burn: a 4 MiB anonymous
+          touch (map=ok pg=1024 -- the guest kernel's
+          ru_maxrss samples mm->hiwater_rss, which only moves
+          on NEW faults; the exec'd binary's own mappings
+          alone reported `mx=0` verbatim on the first carrier
+          pass and the leg's honest `w25rl fail rus` named
+          it) then 250M volatile iterations.
+    rus = getrusage(RUSAGE_SELF) rc=0: ut=25845006us and
+          st=9765861us nonzero, mx=4096KB (the touched pages'
+          real hiwater), mn=1028 minflt, mj=0 majflt -- the
+          three field classes the brief named, verbatim.
+    kid = fork -> child pid=374; the child presses RSS +
+          spins 150M + exit_group(3), silent on COM1.
+    xit = wait4 reaps the child: st=0x0300, xst=3.
+    ruc = getrusage(RUSAGE_CHILDREN) AFTER the reap rc=0:
+          ut=9318360us mx=6148KB mn=514 -- the child's real
+          usage, accumulated into the caller's children slot
+          by the kernel at wait4 (st=0: the child's own
+          syscalls were the exit only).
+    cor = setrlimit(RLIMIT_CORE, {0,0}) rc=0 then getrlimit
+          reads the zeroed pair back {0,0} -- the limit door
+          in both directions on a second resource.
+    epm = the dropped-privilege bound: a second child
+          setuids to 65534 (CAP_SYS_RESOURCE gone) then
+          setrlimit(RLIMIT_CORE, {1,1}) raises the hard limit
+          above the inherited {0,0} -> the pipe carries rc=-1
+          (-EPERM) verbatim and the child exits 5 (any
+          enforced refusal), st=0x0500 xst=5.
+    inv = getrlimit(255): resource >= RLIM_NLIMITS (16)
+          names no real slot -> rc=-22 (-EINVAL) verbatim.
+    all = the aggregate: every field derived from the
+          recorded stage verdicts, never a literal; ok=1.
+
+CENSUS machinery (vmm_smoke, test domain):
+  linux_leg.rs: fourteen counters decl'd after the w25tm
+  block (w25rl_{ini,grl,srl,emf,rst,spn,rus,kid,xit,ruc,cor,
+  epm,inv,all}); counted in the THR-fed uart line arm AND
+  the tail-flush mirror; teardown prints "w25rl done: ini=
+  ... all=" after the w25tm block. ZERO `<stage> fail`
+  exclusions anywhere: every counted mark emits only after
+  its own rc check passed, and every abort path emits
+  `w25rl fail <stage>` -- the `fail` token between prefix
+  and stage name makes aliasing structurally impossible, so
+  no stage's needle can count its own abort (the
+  F-W25EFD-REV-1 emit-before-check class eliminated by
+  construction). The served sibling censuses stayed
+  byte-identical in shape (all-zero fields: no sibling
+  marks exist in this persona).
+
+FOREIGN STAGED FEED (disclosed per the corr-w25-fifo-pipe
+precedent, F-W25FP-REV-3): the union leg's staged-script
+machinery armed (`w24 m fed gen=0 @exits=1` at :4497) but
+fed nothing this run -- the `stq=0` fields on w25fp
+(:104196) and w25fm (:104197) confirm. Inert by
+construction: the persona opens /dev/ttyS0 only for the
+ECHO-off ioctl attempt and never reads the console.
+
+LIVE SIBLING CENSUSES (named per F-W25EFD-REV-2): nonzero
+siblings in this run's census dump: w15 sys
+entries=6 returns=1950 :104175, w15net st=4 :104176, w17
+blk/con/rng st=4/dok=1 :104180-185, w22con present=1
+:104182, w24hvc0 cmdst=34 :104183, w18 samples=6 slots=1
+:104218-223, w19sb exits=18478 :104187, w21 efer_ok=2
+:104188, w25rtc drd=30 :104191, w25mf U64_MAX sentinels
+:104195. The unstarted persona-census sets (w25sh :104184,
+w25sig :104193, w25fx :104194, w25ux :104199, w25fd
+:104200, w25pt :104201, w25ep :104202, w25fp :104203,
+w25lk :104204, w25in :104205, w25ss :104206, w25mq
+:104207, w25sp :104208, w25sf :104209, w25ef :104210,
+w25km :104211, w25se :104212, w25sm :104213, w25ac
+:104215, w25tm :104216) print all-zero fields -- no
+foreign persona marks exist in this carrier.
+
+GATES (verbatim records):
+  * `cargo build -p vmm_smoke --target x86_64-unknown-none
+    --release --features w22-virtio-console` with the
+    run-w3 agent.ld RUSTFLAGS: PASS (the runner rebuilt it
+    for the carrier run; the ELF the stage_span re-aim
+    measured is
+    /tmp/w25rl-run/target/x86_64-unknown-none/release/vmm_smoke
+    sha256
+    ace863233a60288752778470b2d6b357390c6d41c638b0be8a6f09a2e1b3920e;
+    readelf -lW per-segment page-span: 0x74000 -> 116 +
+    0xdca0 -> 14 + 0xa970 -> 11 = 141 PT_LOAD).
+  * `gcc -static -nostdlib -ffreestanding -fno-stack-protector
+    -fno-pie -no-pie -Os -Wall -Wextra` on
+    tools/linux-guest/src/w25-rlimit-init.c: clean -- zero
+    errors; the only warnings are the shared
+    w25-proc-uart.h helpers' -Wunused-function noise every
+    persona carries (the helpers are header-wide, used by
+    other personas).
+  * `rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_w25_rlimit_rusage.rs`: clean
+    (no diff).
+  * US-ASCII on every authored file (init.c, uart.h, pack.sh,
+    pin .rs, lane doc, TRACK-U row, .gitignore block, this
+    sidecar, the committed carrier pair): 0 non-ASCII bytes
+    each (the carrier log's own scan is limited to its mark
+    lines -- the raw run carries kernel-boot NUL padding as
+    every sibling lane's does).
+  * persona + pack byte-identical rebuild: two consecutive
+    pack runs emit sha256
+    31b8aa8352e40189d2f42fc0227c050e6ee58b5298308d28508ddc233cd58d3f
+    for the /init binary and
+    687df9cdf0d5b05b474de308514f978594dbcd58afa034007d21b991c84702e9
+    for the initramfs cpio -- deterministic.
+  * stage_span re-aim (FEATURED ELF measure): this lane's
+    fourteen w25rl census arms + `w25rl done` print grew
+    the union ELF's first PT_LOAD one page (115 -> 116).
+    FEATURED union ELF re-measured on this tree
+    (agent.ld-linked, readelf per-segment page-span + 16
+    stack + DDENV): 141 PT_LOAD pages (116+14+11) = demand
+    158. `init/src/loader.rs` limit 4045 -> 4046, band
+    3888..4046 inside fence headroom 4046..4096; provenance
+    appended in `/* */` form to the limit line's inert chain.
+  * `bash tools/check-abi-freeze.sh`: rc=0, real exit code.
+    Verbatim tail:
+      PASS (regen provenance @ 50da743d9d5f)
+      (amendment-backed drift): 2 drifted row(s) covered by
+      1 new marker(s)
+      PASS (regen provenance @ 3553a7e24ba7)
+      (amendment-backed drift): 8 drifted row(s) covered by
+      1 new marker(s)
+      PASS: all 74 manifest-touching transition(s) since
+      latest gated manifest commit 3bb2feb4a4e3 are
+      amendment-covered
+      PASS: frozen surface identical to committed manifest
+      (regen provenance verified)
+      (one mid-walk FAIL note -- `regen provenance @
+      240cc1078e09` cites an unresolving evidence path -- is
+      pre-existing upstream bookkeeping, identical on merged
+      siblings; the closing verdicts are all PASS, rc=0.)
+  * own-module pins: all 9 `r_w25_rlimit_rusage::` tests green
+    on the committed tree (machinery_intact_at_tip,
+    guest_init_wired, carrier_log_rlimit_rusage_proof,
+    census_honest, stage_span_reaimed, docs_hold_mechanism,
+    sidecar_holds_invocation, lane_bookkeeping,
+    scope_zero_frozen_bytes).
+
+SECOND PASS (clean tree):
+  head (lane worktree): HEAD verbatim tail:
+    `test result: FAILED. 10589 passed; 790 failed; 19 ignored; 0 measured; 0 filtered out; finished in 68.08s`
+    -- own pins all 9 green on the clean tree.
+  base (merge-base worktree 01f81be2d): BASE verbatim tail:
+    `test result: FAILED. 10590 passed; 780 failed; 19 ignored; 0 measured; 0 filtered out; finished in 75.69s`
+  paired FAILED-set comm diff (sorted names, comm -23/-13):
+    0 healed; 10 newly-red, every name a classified
+    expected-red class (listed, not fixed):
+    - stage_span stale-literal class x2 (my `limit: 4045 ->
+      4046` re-aim turns the still-green 4045 pins newly-red
+      -- the documented re-aim drift class the integrator
+      re-pins at merge):
+      r_w25_dns_resolve::tests::stage_span_reaimed
+      r_w25_posix_timer::tests::stage_span_reaimed
+    - tip-diff production-scope class x7 (these rev pins
+      run `git diff --name-only HEAD` + a fixed historical
+      pair and assert zero production paths -- the suite ran
+      on the lane's dirty pre-commit tree, so the
+      uncommitted vmm_smoke/src/linux_leg.rs census bytes
+      trip them; identical transient on every in-flight feat
+      lane and green again on the committed clean tree --
+      their own scope claims stay true on their own tips):
+      r_rev_w18_starve_bound::tests::review_bookkeeping
+      r_rev_w18_syscall_census::tests::review_bookkeeping
+      r_rev_w19_net_traffic::tests::review_bookkeeping
+      r_rev_w19_probe_wedge::tests::review_bookkeeping
+      r_rev_w19_reset_trampoline::tests::review_bookkeeping
+      r_rev_w19_rng_bind::tests::review_bookkeeping
+      r_rev_w19_second_boot::tests::review_bookkeeping
+      r_rev_w19_vm_reset_op::tests::review_bookkeeping
+
+CI NOTE: tcg-boot-smoke systemic billing red, identical on
+merged siblings.

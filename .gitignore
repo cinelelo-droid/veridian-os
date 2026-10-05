@@ -1220,3 +1220,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # runner's cmd.txt sidecar under kernel/logs/).
 !kernel/logs/w25-memfd-seal/**/*.log
 !kernel/logs/w25-memfd-seal/**/*.txt
+# w25-rlimit-rusage lane evidence dir (the carrier log +
+# cmd.txt record under kernel/logs/w25-rlimit-rusage/)
+!kernel/logs/w25-rlimit-rusage/**/*.log
+!kernel/logs/w25-rlimit-rusage/**/*.txt

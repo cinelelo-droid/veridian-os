@@ -12646,6 +12646,27 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25me_gs0 = 0u64;
     let mut w25me_cl = 0u64;
     let mut w25me_all = 0u64;
+    // W25 (rlimit-rusage): per-stage census counters for the
+    // getrlimit -> setrlimit -> EMFILE enforcement -> restore ->
+    // spin -> getrusage -> fork/wait4 -> RUSAGE_CHILDREN ->
+    // RLIMIT_CORE -> dropped-privilege -EPERM -> -EINVAL
+    // persona's COM1 marks. A zero is a stage the wire never
+    // saw (the honest bound -- e.g. no enforced refusal would
+    // park the persona at `fail emf`), never an aborted post.
+    let mut w25rl_ini = 0u64;
+    let mut w25rl_grl = 0u64;
+    let mut w25rl_srl = 0u64;
+    let mut w25rl_emf = 0u64;
+    let mut w25rl_rst = 0u64;
+    let mut w25rl_spn = 0u64;
+    let mut w25rl_rus = 0u64;
+    let mut w25rl_kid = 0u64;
+    let mut w25rl_xit = 0u64;
+    let mut w25rl_ruc = 0u64;
+    let mut w25rl_cor = 0u64;
+    let mut w25rl_epm = 0u64;
+    let mut w25rl_inv = 0u64;
+    let mut w25rl_all = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -16298,6 +16319,48 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25me all ") {
                                             w25me_all += 1;
+                                        }
+                                        if uart.line(n).contains("w25rl ini ") {
+                                            w25rl_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25rl grl ") {
+                                            w25rl_grl += 1;
+                                        }
+                                        if uart.line(n).contains("w25rl srl ") {
+                                            w25rl_srl += 1;
+                                        }
+                                        if uart.line(n).contains("w25rl emf ") {
+                                            w25rl_emf += 1;
+                                        }
+                                        if uart.line(n).contains("w25rl rst ") {
+                                            w25rl_rst += 1;
+                                        }
+                                        if uart.line(n).contains("w25rl spn ") {
+                                            w25rl_spn += 1;
+                                        }
+                                        if uart.line(n).contains("w25rl rus ") {
+                                            w25rl_rus += 1;
+                                        }
+                                        if uart.line(n).contains("w25rl kid ") {
+                                            w25rl_kid += 1;
+                                        }
+                                        if uart.line(n).contains("w25rl xit ") {
+                                            w25rl_xit += 1;
+                                        }
+                                        if uart.line(n).contains("w25rl ruc ") {
+                                            w25rl_ruc += 1;
+                                        }
+                                        if uart.line(n).contains("w25rl cor ") {
+                                            w25rl_cor += 1;
+                                        }
+                                        if uart.line(n).contains("w25rl epm ") {
+                                            w25rl_epm += 1;
+                                        }
+                                        if uart.line(n).contains("w25rl inv ") {
+                                            w25rl_inv += 1;
+                                        }
+                                        if uart.line(n).contains("w25rl all ") {
+                                            w25rl_all += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -21060,6 +21123,48 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25me all ") {
             w25me_all += 1;
         }
+        if uart.line(uart.pending()).contains("w25rl ini ") {
+            w25rl_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25rl grl ") {
+            w25rl_grl += 1;
+        }
+        if uart.line(uart.pending()).contains("w25rl srl ") {
+            w25rl_srl += 1;
+        }
+        if uart.line(uart.pending()).contains("w25rl emf ") {
+            w25rl_emf += 1;
+        }
+        if uart.line(uart.pending()).contains("w25rl rst ") {
+            w25rl_rst += 1;
+        }
+        if uart.line(uart.pending()).contains("w25rl spn ") {
+            w25rl_spn += 1;
+        }
+        if uart.line(uart.pending()).contains("w25rl rus ") {
+            w25rl_rus += 1;
+        }
+        if uart.line(uart.pending()).contains("w25rl kid ") {
+            w25rl_kid += 1;
+        }
+        if uart.line(uart.pending()).contains("w25rl xit ") {
+            w25rl_xit += 1;
+        }
+        if uart.line(uart.pending()).contains("w25rl ruc ") {
+            w25rl_ruc += 1;
+        }
+        if uart.line(uart.pending()).contains("w25rl cor ") {
+            w25rl_cor += 1;
+        }
+        if uart.line(uart.pending()).contains("w25rl epm ") {
+            w25rl_epm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25rl inv ") {
+            w25rl_inv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25rl all ") {
+            w25rl_all += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -22837,6 +22942,42 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25me_cl);
     print(" all=");
     print_u64(w25me_all);
+    print("\n");
+
+    // W25 (rlimit-rusage): the rlimit/rusage census line -- ini
+    // through all are the persona's stage marks in wire order
+    // (emf is the kernel's real -EMFILE refusal at the lowered
+    // NOFILE bound; epm the dropped-privilege -EPERM raise).
+    // A zero is a stage the wire never saw (the honest bound),
+    // never an aborted post.
+    print("[vmm_smoke] w25rl done: ini=");
+    print_u64(w25rl_ini);
+    print(" grl=");
+    print_u64(w25rl_grl);
+    print(" srl=");
+    print_u64(w25rl_srl);
+    print(" emf=");
+    print_u64(w25rl_emf);
+    print(" rst=");
+    print_u64(w25rl_rst);
+    print(" spn=");
+    print_u64(w25rl_spn);
+    print(" rus=");
+    print_u64(w25rl_rus);
+    print(" kid=");
+    print_u64(w25rl_kid);
+    print(" xit=");
+    print_u64(w25rl_xit);
+    print(" ruc=");
+    print_u64(w25rl_ruc);
+    print(" cor=");
+    print_u64(w25rl_cor);
+    print(" epm=");
+    print_u64(w25rl_epm);
+    print(" inv=");
+    print_u64(w25rl_inv);
+    print(" all=");
+    print_u64(w25rl_all);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged
