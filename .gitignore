@@ -1350,3 +1350,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/corr-w25-sched/).
 !kernel/logs/corr-w25-sched/**/*.log
 !kernel/logs/corr-w25-sched/**/*.txt
+
+# w25-fanotify lane gate logs (paired base-vs-head suite logs +
+# sorted FAILED lists live under kernel/logs/w25-fanotify/; the
+# canonical carrier log + runner .cmd.txt ride the same dir).
+!kernel/logs/w25-fanotify/**/*.log
+!kernel/logs/w25-fanotify/**/*.txt

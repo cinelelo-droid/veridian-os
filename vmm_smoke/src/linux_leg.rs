@@ -13122,6 +13122,24 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25sd_inv = 0u64;
     let mut w25sd_all = 0u64;
     let mut w25sy_yld = 0u64;
+    // W25 (fanotify) census: the fanotify marker-line ledger,
+    // leg-verified -- every `init`/`fni`/`eno`/`fil`/`inv`/`mrk`/
+    // `wr`/`rd`/`ign`/`rmv`/`unq`/`ega`/`all` line the UART door
+    // carried; a short count names the fanotify stage the wire
+    // never saw.
+    let mut w25fn_ini = 0u64;
+    let mut w25fn_fni = 0u64;
+    let mut w25fn_eno = 0u64;
+    let mut w25fn_fil = 0u64;
+    let mut w25fn_inv = 0u64;
+    let mut w25fn_mrk = 0u64;
+    let mut w25fn_wr = 0u64;
+    let mut w25fn_rd = 0u64;
+    let mut w25fn_ign = 0u64;
+    let mut w25fn_rmv = 0u64;
+    let mut w25fn_unq = 0u64;
+    let mut w25fn_ega = 0u64;
+    let mut w25fn_all = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -16973,6 +16991,45 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25sy yld ") {
                                             w25sy_yld += 1;
+                                        }
+                                        if uart.line(n).contains("w25fn init ") {
+                                            w25fn_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25fn fni ") {
+                                            w25fn_fni += 1;
+                                        }
+                                        if uart.line(n).contains("w25fn eno ") {
+                                            w25fn_eno += 1;
+                                        }
+                                        if uart.line(n).contains("w25fn fil ") {
+                                            w25fn_fil += 1;
+                                        }
+                                        if uart.line(n).contains("w25fn inv ") {
+                                            w25fn_inv += 1;
+                                        }
+                                        if uart.line(n).contains("w25fn mrk ") {
+                                            w25fn_mrk += 1;
+                                        }
+                                        if uart.line(n).contains("w25fn wr ") {
+                                            w25fn_wr += 1;
+                                        }
+                                        if uart.line(n).contains("w25fn rd ") {
+                                            w25fn_rd += 1;
+                                        }
+                                        if uart.line(n).contains("w25fn ign ") {
+                                            w25fn_ign += 1;
+                                        }
+                                        if uart.line(n).contains("w25fn rmv ") {
+                                            w25fn_rmv += 1;
+                                        }
+                                        if uart.line(n).contains("w25fn unq ") {
+                                            w25fn_unq += 1;
+                                        }
+                                        if uart.line(n).contains("w25fn ega ") {
+                                            w25fn_ega += 1;
+                                        }
+                                        if uart.line(n).contains("w25fn all ") {
+                                            w25fn_all += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -21942,6 +21999,45 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25sy yld ") {
             w25sy_yld += 1;
         }
+        if uart.line(uart.pending()).contains("w25fn init ") {
+            w25fn_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fn fni ") {
+            w25fn_fni += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fn eno ") {
+            w25fn_eno += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fn fil ") {
+            w25fn_fil += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fn inv ") {
+            w25fn_inv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fn mrk ") {
+            w25fn_mrk += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fn wr ") {
+            w25fn_wr += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fn rd ") {
+            w25fn_rd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fn ign ") {
+            w25fn_ign += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fn rmv ") {
+            w25fn_rmv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fn unq ") {
+            w25fn_unq += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fn ega ") {
+            w25fn_ega += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fn all ") {
+            w25fn_all += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -23872,6 +23968,39 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25sd_all);
     print(" sy_yld=");
     print_u64(w25sy_yld);
+    print("\n");
+
+    // W25 (fanotify) census: the fanotify marker-line ledger,
+    // leg-verified -- every `init`/`fni`/`eno`/`fil`/`inv`/`mrk`/
+    // `wr`/`rd`/`ign`/`rmv`/`unq`/`ega`/`all` line the UART door
+    // carried; a short count names the fanotify stage the wire
+    // never saw.
+    print("[vmm_smoke] w25fn done: init=");
+    print_u64(w25fn_ini);
+    print(" fni=");
+    print_u64(w25fn_fni);
+    print(" eno=");
+    print_u64(w25fn_eno);
+    print(" fil=");
+    print_u64(w25fn_fil);
+    print(" inv=");
+    print_u64(w25fn_inv);
+    print(" mrk=");
+    print_u64(w25fn_mrk);
+    print(" wr=");
+    print_u64(w25fn_wr);
+    print(" rd=");
+    print_u64(w25fn_rd);
+    print(" ign=");
+    print_u64(w25fn_ign);
+    print(" rmv=");
+    print_u64(w25fn_rmv);
+    print(" unq=");
+    print_u64(w25fn_unq);
+    print(" ega=");
+    print_u64(w25fn_ega);
+    print(" all=");
+    print_u64(w25fn_all);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged
