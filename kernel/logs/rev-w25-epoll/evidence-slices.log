@@ -1,0 +1,53 @@
+# rev-w25-epoll evidence slices -- verbatim carrier lines
+# (file:line needles) backing every green claim in
+# docs/reviews/REVIEW-W25-EPOLL.md.
+#
+# carrier: kernel/logs/w25-epoll/carrier-release.host-smp1-m768.log
+# sha256 e349ee7088866ec15b240c1123c24e35d8615a5013e07f547fbe229b272dca45,
+# 98,011 lines (both recomputed on this tree at the review cut).
+#
+# --- guest kernel identity (the kernel that ran the wire)
+7240:[guest] [    0.000000] Linux version 6.6.14-0-virt (buildozer@build-3-19-x86_64) (gcc (Alpine 13.2.1_git20231014) 13.2.1 20231014, GNU ld (GNU Binutils) 2.41) #1-Alpine SMP PREEMPT_DYNAMIC Fri, 26 Jan 2024 11:08:07 +0000
+# --- hush marks (uncounted w25mz family) + persona entry
+30318:[guest] veridian-ldd guest: w25mz printk-mute rc=1
+31234:[guest] veridian-ldd guest: w25mz echo-off n/a
+32005:[guest] veridian-ldd guest: w25mz mounts=0
+32975:[guest] veridian-ldd guest: w25ep init pid=1 ppid=0
+# --- the lane chain (marks, wire order)
+33857:[guest] veridian-ldd guest: w25ep epc fd=3 rc=1
+34738:[guest] veridian-ldd guest: w25ep tfd fd=4 rc=1
+35510:[guest] veridian-ldd guest: w25ep add rc=1
+36281:[guest] veridian-ldd guest: w25ep arm rc=1
+37867:[guest] veridian-ldd guest: w25ep wt1 n=1 ev=1 dfd=4 ela=2321 ok=1
+38837:[guest] veridian-ldd guest: w25ep lvl n=1 ev=1 ok=1
+39994:[guest] veridian-ldd guest: w25ep trd n=8 exp=1 w0=0 ok=1
+41280:[guest] veridian-ldd guest: w25ep mod rc=1 n=1 dfd=487 ok=1
+42161:[guest] veridian-ldd guest: w25ep efd fd=5 rc=1
+42933:[guest] veridian-ldd guest: w25ep ead rc=1
+44013:[guest] veridian-ldd guest: w25ep evl n1=1 n2=1 v=1 ok=1
+45037:[guest] veridian-ldd guest: w25ep del rc=1 n=0 ok=1
+45963:[guest] veridian-ldd guest: w25ep sp a=6 b=7 rc=1
+46735:[guest] veridian-ldd guest: w25ep eta rc=1
+47836:[guest] veridian-ldd guest: w25ep et1 n=1 ev=1 dfd=6 ok=1
+48872:[guest] veridian-ldd guest: w25ep et2 rb=1 n=0 ok=1
+49842:[guest] veridian-ldd guest: w25ep et3 n=1 rb=2 ok=1
+52837:[guest] veridian-ldd guest: w25ep all epc=1 tfd=1 add=1 arm=1 wt1=1 lvl=1 trd=1 mod=1 efd=1 ead=1 evl=1 del=1 sp=1 eta=1 et1=1 et2=1 et3=1 ok=1
+# --- sibling census block + lane census + teardown
+#     (the lane tip predates the w25-file-mmap / w25-pthread /
+#     w25-fifo-pipe unions, so no w25fm/w25pt/fifo census lines
+#     exist here; the mount-fs w25mf, fileio w25fp, mmap-fault
+#     w25mm, unix w25ux and fd-notify w25fd censuses all print
+#     their unset idiom -- this persona emits no such marks)
+97998:[vmm_smoke] w25mf done: mnt=18446744073709551615 mtab=18446744073709551615 opn=18446744073709551615 fd=18446744073709551615 rd=18446744073709551615 rdn=18446744073709551615 stt=18446744073709551615 stz=18446744073709551615 den=18446744073709551615 dnn=18446744073709551615 dh=18446744073709551615 dw=18446744073709551615 r2=18446744073709551615 r2n=18446744073709551615 cmp=18446744073709551615 umn=18446744073709551615 post=18446744073709551615 fin=18446744073709551615 marks=0 pw=18446744073709551615 p1s=18446744073709551615 p1z=18446744073709551615 img=0 part=0 sbm=0 fsec=0
+97999:[vmm_smoke] w25fp done: img=0 gen=0 stq=0 mnt=0 wr=0 rd=0 ok=0 mk=0 bksec=none bkref=0
+98000:[vmm_smoke] w25mm done: ins=0 map=0 dmd=0 ptn=0 dlv=0 adr=0 rw2=0 unm=0
+98001:[vmm_smoke] w25ux done: sp=0 sel=0 a2b=0 pol=0 b2a=0 scs=0 scr=0 off=0
+98002:[vmm_smoke] w25fd done: tcr=0 tst=0 pol=0 twt=0 tpr=0 efd=0 acc=0 sem=0 sct=0 sbk=0 ins=0 sfd=0 kil=0 srd=0 sdr=0 dlv=0
+98003:[vmm_smoke] w25ep done: epc=1 tfd=1 add=1 arm=1 wt1=1 lvl=1 trd=1 mod=1 efd=1 ead=1 evl=1 del=1 sp=1 eta=1 et1=1 et2=1 et3=1
+98004:[vmm_smoke] w18 done: samples=6 slots=1 ovf=0
+98011:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+#
+# --- negative space: zero `w25ep <stage> fail` marks, zero
+#     panic/Oops/BUG:/unhandled, zero vec=0xd; the 80 vec=0xe
+#     records all sit at :29334 or earlier (the pre-persona
+#     boot window), none inside the chain window.

@@ -962,3 +962,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # w25fp/w25fc census)
 !kernel/logs/w25-fifo-pipe/**/*.log
 !kernel/logs/w25-fifo-pipe/**/*.txt
+
+# rev-w25-epoll lane evidence dir (the hostile review's needle
+# slices + source audit + paired suite FAILED-set diff)
+!kernel/logs/rev-w25-epoll/**/*.log
+!kernel/logs/rev-w25-epoll/**/*.txt

@@ -12108,6 +12108,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w24_virtio_rng", /* Re-aim (rev-w24-virtio-rng): review pin mod admitted sorted */
         "r_rev_w25_acpi_poweroff", /* Re-aim (rev-w25-acpi-poweroff): review pin mod admitted sorted */
         "r_rev_w25_blk_write_path", /* Re-aim (rev-w25-blk-write-path): review pin mod admitted sorted */
+        "r_rev_w25_epoll", /* Re-aim (rev-w25-epoll): review pin mod admitted sorted */
         "r_rev_w25_exit_freeze", /* Re-aim (rev-w25-exit-freeze): review pin mod admitted sorted */
         "r_rev_w25_fd_notify", /* Re-aim (rev-w25-fd-notify): review pin mod admitted sorted */
         "r_rev_w25_fileio_persist", /* Re-aim (rev-w25-fileio-persist): review pin mod admitted sorted */
@@ -13301,6 +13302,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
         "| w25-blk-write-path-rev |", /* Re-aim (rev-w25-blk-write-path): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-epoll |", /* Re-aim (w25-epoll): this lane's ledger row admitted sorted */
+        "| w25-epoll-rev |", /* Re-aim (rev-w25-epoll): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-exit-freeze |", /* Re-aim (w25-exit-freeze): this lane's ledger row admitted sorted */
         "| w25-exit-freeze-rev |", /* Re-aim (rev-w25-exit-freeze): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-file-mmap |", /* Re-aim (w25-file-mmap): this lane's ledger row admitted sorted */
@@ -22730,3 +22732,26 @@ pub mod r_w25_epoll;
 // /* Re-aim (w25-fifo-pipe): this lane's END decl */
 pub mod r_w25_fifo_pipe;
 
+
+// REVIEW w25-epoll -- the hostile independent review of the
+// merged w25-epoll lane (merge 83c74d96a, parents d0d93906c /
+// 8b93c31ec; review cut 528b8c25d). Verdict REVISE --
+// 0 critical / 0 major / 1 minor / 4 notes: the epoll
+// mechanism re-derives verbatim (19 marks, 17-arm census,
+// level re-report + MOD cookie + DEL silence + EPOLLET edge
+// legs all proven), with one code-level identity defect --
+// `W25_SYS_epoll_create1` bound to nr 213 = epoll_create, so
+// `epoll_create1(EPOLL_CLOEXEC)` never ran (the flag was
+// consumed as the ignored size hint) -- and four record
+// imprecisions (doc lvl bound 2000 vs coded 250; doc arm
+// bullet omits the silent re-arm; "seventeen-stage chain"
+// enumerates 19 marks; the gcc gate record attributes the
+// -Os warning set to -fsyntax-only). Doc
+// docs/reviews/REVIEW-W25-EPOLL.md; evidence
+// kernel/logs/rev-w25-epoll/; sidecar kernel/logs/
+// solo-integration/rev-w25-epoll.cmd.txt. Five defect_* pins
+// assert the FIXED states (expected-red until a corr lane).
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+// /* Re-aim (rev-w25-epoll): this lane's END decl */
+pub mod r_rev_w25_epoll;

@@ -1,0 +1,4 @@
+# rev-w25-epoll paired suite FAILED-set diff
+# base: detached worktree at 528b8c25d (review cut)
+# head: rev/w25-epoll tip (this worktree)
+# Pending the committed paired run; patched on second pass.

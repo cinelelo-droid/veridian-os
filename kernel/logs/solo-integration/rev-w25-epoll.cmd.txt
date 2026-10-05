@@ -1,0 +1,134 @@
+TIMESTAMP
+  2026-10-05 (rev-w25-epoll lane day)
+
+RUNNER
+  Devin session -- hostile review lane; authored deliverables
+  only (docs/reviews, pin file, evidence dir, TRACK-U row,
+  lib.rs admits, .gitignore negations, this sidecar).
+  ZERO kernel/src/shared/init/vmm_smoke/tools bytes.
+
+BASE
+  detached worktree at 528b8c25d -- the review cut point:
+  feat/w25-epoll merged onto wave1/integration at
+  83c74d96a (parents d0d93906c / 8b93c31ec; lane base
+  278cb16ad) + w25-fifo-pipe union + integrator heal
+  (union stage_span band -> 4033 demand 145, loader arm ->
+  5_260). Lane-scope window d0d93906c..83c74d96a prod delta =
+  exactly the lane's files; ZERO kernel/src/shared/
+  libveridian bytes (enumerated via `git diff --name-only`
+  and pinned).
+
+BRANCH
+  rev/w25-epoll (off 528b8c25d)
+
+PR
+  base wave1/integration -- opened at lane end; no merge.
+
+VERDICT
+  REVISE -- 0 critical / 0 major / 1 minor / 4 notes.
+  Full findings: docs/reviews/REVIEW-W25-EPOLL.md.
+
+HOSTILE METHOD
+  Every claim of the lane's deliverables re-derived from the
+  committed carrier bytes, not the prose: all nineteen w25ep/
+  w25mz mark lines re-extracted verbatim (sha256
+  e349ee7088866ec15b240c1123c24e35d8615a5013e07f547fbe229b272dca45,
+  98,011 lines -- recomputed, byte-identical to the impl
+  sidecar's `iter1_log_sha256`; every mark byte-exact at its
+  own line in causal order, census verbatim at :98003,
+  teardown the file's last line :98011); the stale-log class
+  disproven emit-by-emit (every printed fragment traced to a
+  literal in w25-epoll-init.c); the syscall work verified as
+  real syscalls against the x86_64 table -- which is how the
+  F-1 defect surfaced: the door's epoll_wait 232, epoll_ctl
+  233, timerfd_create 283, timerfd_settime 286, eventfd2 290,
+  socketpair 53, clock_gettime 228 are all correct, but
+  `epoll_create1` is bound to nr 213 = sys_epoll_create
+  (ignored `size`), not nr 291 = sys_epoll_create1(flags);
+  the persona's w25_epoll_create1(EPOLL_CLOEXEC) therefore
+  dispatched epoll_create(524288) -- a real epoll instance
+  minted (fd=3; the entire downstream chain is genuinely
+  proven) while the named call never ran and the flag was
+  consumed as the size hint (the nonzero flag value is what
+  kept the call valid); the ABI constants all re-verified
+  (EPOLLIN 0x1, EPOLLOUT 0x4, EPOLLET 0x80000000, CTL
+  ADD/DEL/MOD 1/2/3, EPOLL_CLOEXEC 0x80000, TFD/EFD sets,
+  AF_UNIX/SOCK_STREAM/NONBLOCK/CLOEXEC, CLOCK_MONOTONIC 1)
+  and the epoll_event layout is the kernel's packed 12-byte
+  shape; the level/edge semantics proven by mechanism
+  (CLOCK_MONOTONIC-bracketed wt1 ela=2321 for a 500ms arm;
+  lvl re-report with no read; trd drain -> bounded silence;
+  mod cookie 4->487 on the same fd; evl double report +
+  DEL silence on a plainly-readable fd; et1 fire / et2
+  partial-drain silence / et3 re-fire); the census audited
+  arm-by-arm (17 counters x2 sites, THR live-line + tail-
+  flush mirror, each of the 10 abort-capable stages
+  excluding its `<stage> fail`, print cannot self-match,
+  init/all uncounted); the persona reproduced byte-for-byte
+  on this box (init 04822a47... / initramfs 4937dce9...
+  match the sidecar); the FEATURED demand re-derived
+  (merge tip 127 PT_LOAD pages (103+13+11) + 16 stack +
+  DDENV = 144 -> `limit: 4032`; parent d0d93906c rebuild
+  measured 126 pages = 143 -- the +1 page is the lane's
+  own census arms; cut tip 128 pages = 145 -> 4033 after
+  the fifo-pipe union); the gcc gate claim re-run both
+  ways (-fsyntax-only emits ZERO warnings on this tree;
+  the real -Os build's 8 warnings are all byte-identical
+  shared w25-proc-uart.h, no lane-local dead code); merge
+  scope diffed file-by-file; TRACK-U impl row's census
+  quote read verbatim against the carrier.
+
+REVIEW INVOCATION
+  Per the dispatch: hostile review of merged w25-epoll
+  (PR #425, merged @83c74d96a) -- epoll level/edge/MOD/DEL
+  claims re-derived against carrier verbatim; zero
+  production bytes; defect_* expected-red pins for
+  confirmed defects; branch rev/w25-epoll; PR base
+  wave1/integration.
+
+EVIDENCE
+  kernel/logs/rev-w25-epoll/evidence-slices.log  -- verbatim
+     carrier lines: kernel identity :7240, the 3 w25mz hush
+     marks, all 19 w25ep marks at their lines, the census
+     block :97998-98004, teardown :98011, negative space.
+  kernel/logs/rev-w25-epoll/source-audit.log     -- file:line
+     anchors: the door defines + wrappers, the persona's
+     emit/derive sites per stage, the census arms/decls/
+     exclusions/print, the gcc gate re-run, the FEATURED
+     ELF re-measure, the merge-scope window.
+  kernel/logs/rev-w25-epoll/suite-failed-diff.txt -- the
+     paired suite diff (base 528b8c25d vs HEAD).
+  kernel/tests/r01a-host/src/r_rev_w25_epoll.rs  -- 19 pins:
+     14 green re-derivations + 5 defect_* expected-red.
+  docs/reviews/REVIEW-W25-EPOLL.md               -- verdict
+     + claim-by-claim re-derivation + findings + waivers.
+
+GATES
+  * `cd /tmp && RUST_MIN_STACK=16777216
+    R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib` -- the
+    paired base-vs-HEAD FAILED-set diff; own module pins
+    iterated first (14 green, 5 defect red-by-design).
+  * `bash tools/check-abi-freeze.sh` -- real exit.
+  * `cargo build -p vmm_smoke --target
+    x86_64-unknown-none --release --features
+    w22-virtio-console` -- the FEATURED ELF for the
+    stage_span re-measure (done at merge tip + parent).
+  * gcc persona rebuild via pack script -- byte-identical
+    artifacts (init/initramfs sha256 == sidecar records).
+  * `rustfmt --edition 2021` on the pin file -- clean.
+  * US-ASCII on all authored files -- verified.
+
+PAIRED ATTRIBUTION
+  FIRST PASS (this commit): deliverables landed; paired run
+  scheduled on the detached base worktree vs this worktree.
+  SECOND PASS: patched below after the run.
+
+RESIDUALS
+  - defect_m_w25ep_rev1_create1_binds_nr_291     EXPECTED-RED
+  - defect_n_w25ep_rev2_lvl_wait_is_250          EXPECTED-RED
+  - defect_n_w25ep_rev3_doc_discloses_wt1_rearm  EXPECTED-RED
+  - defect_n_w25ep_rev4_doc_counts_nineteen_marks EXPECTED-RED
+  - defect_n_w25ep_rev5_gate_record_bounds_warnings EXPECTED-RED
+  All five assert the FIXED state and go green only when a
+  corr lane heals the impl surfaces.
