@@ -24104,8 +24104,10 @@ pub mod r_rev_w25_dns_resolve;
 // owed (the impl pin never needled the falsified
 // enumeration). Record surfaces only -- zero emitted bytes
 // changed, the carrier was not re-run, and the FEATURED
-// union ELF re-measure rebuilds byte-identical (live limit
-// 4046 holds). Pins kernel/tests/r01a-host/src/
+// union ELF re-measure rebuilds byte-identical base-vs-head
+// (fresh measure demand 159 vs recorded `limit: 4046` --
+// base-carried drift, integrator-owned). Pins
+// kernel/tests/r01a-host/src/
 // r_corr_w25_dns_resolve.rs; doc docs/tracku/
 // CORR_W25_DNS_RESOLVE.md; sidecar kernel/logs/
 // solo-integration/corr-w25-dns-resolve.cmd.txt; evidence

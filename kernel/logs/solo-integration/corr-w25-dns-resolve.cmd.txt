@@ -90,11 +90,126 @@ EXPECTED-RED classes disclosed (see kernel/logs/corr-w25-dns-resolve/):
     base..HEAD diff windows -- head-only reds, integrator-owned
     bookkeeping, same class every corr lane discloses.
   * Base-carried drift (e.g. r_corr2_echo_gate_defaults asserting
-    TRACK-U `rows == 625` while the ledger carries 893 rows):
-    red at BOTH ends, listed not fixed -- pre-existing drift is the
+    TRACK-U `rows == 625` while the ledger carries 893 rows;
+    the stage_span stale-literal class asserting recorded
+    "4043"/"4045" bands vs live `limit: 4046`): red at BOTH
+    ends, listed not fixed -- pre-existing drift is the
     integrator's, not this lane's.
+
+DRIFT DISCLOSED (listed, not fixed -- integrator-owned):
+
+  * FEATURED union ELF re-measure on this tree (verbatim
+    invocation below) yields 142 PT_LOAD pages
+    (0x75000->117 + 0xddf8->14 + 0xa970->11) -> demand 159 =
+    142+16+DDENV, ONE PAGE over the recorded/live
+    `init/src/loader.rs` `limit: 4046` (demand 158 = 141
+    PT_LOAD 116+14+11, band 3888..4046). The overshoot exists
+    identically at base: the rebuild is byte-identical
+    base-vs-head (sha256
+    dd16fd28b034501c53f04403dab0ae153b86795abf3bd91c02612fb64b848724)
+    and vmm_smoke + every build input (Cargo.toml/lock,
+    agent.ld, rust-toolchain.toml pin nightly-2026-09-02, all
+    dep crates) is byte-identical since the rlimit-rusage
+    record (whose sidecar measured 0x74000->116 + 0xdca0->14 +
+    0xa970->11, ELF sha ace863233a...). Fresh measure under
+    this environment runs one page larger than the lanes'
+    recorded build -- environment-level drift in the recorded
+    chain, not a lane-induced delta. The re-aim is a `limit:`
+    line in init/src/loader.rs -- production surface outside
+    the corr record scope.
 
 CI note: tcg-boot-smoke systemic billing red, identical on merged
 siblings.
 
-GATE TAILS (verbatim): <filled after the paired run + ELF re-measure>
+GATE TAILS (verbatim):
+
+  base leg (detached worktree /tmp/corr-w25-dns-resolve-base @
+  d6297e9ad):
+    test result: FAILED. 10659 passed; 785 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 67.54s
+    (785 failures = the whole ambient red set at the merge tip,
+    incl. all 3 defect_*_w25dr_rev* expected-red + the
+    base-carried drift class -- stage_span stale literals,
+    gate_defaults rows==625, junction bookkeeping; red at BOTH
+    ends, not this lane's work)
+
+  head leg (this worktree, lane commit 8d661e18f):
+    test result: FAILED. 10662 passed; 790 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 65.47s
+
+  paired FAILED-set diff (sorted lists committed under
+  kernel/logs/corr-w25-dns-resolve/{base,head}-failed.txt):
+
+    healed (base-only, 3 -- the defect flips):
+      r_rev_w25_dns_resolve::tests::defect_m_w25dr_rev1_query_wireform_falsified
+      r_rev_w25_dns_resolve::tests::defect_n_w25dr_rev2_tracker_pin_count
+      r_rev_w25_dns_resolve::tests::defect_n_w25dr_rev3_unexercised_surface_unnamed
+
+    newly-red (head-only, 8 -- integrator-owned self-purity
+    bookkeeping class: prior lanes' frozen corr_scope_*/
+    bookkeeping pins tripping on this lane's new files inside
+    their own base..HEAD diff windows;
+    kernel/logs/corr-w25-dns-resolve/newly-red.txt):
+      r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+      r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+      r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+      r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+      r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+      r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+      r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+      r_rev_w16_unsafe_docs::tests::bookkeeping
+
+    red at both ends (782 -- the ambient base red incl. all
+    other lanes' expected-red defect pins and the base-carried
+    drift class; kernel/logs/corr-w25-dns-resolve/
+    red-at-both-ends.txt):
+      e.g. r_corr2_echo_gate_defaults::tests::evidence_and_bookkeeping
+        (TRACK-U `rows == 625` vs 893 live),
+        r_corr_echo_gate_defaults::tests::evidence_and_bookkeeping,
+        r_rev2_corr_echo_gate_defaults::tests::evidence_and_bookkeeping,
+        the stage_span stale-literal class (recorded "4043"/"4045"
+        bands vs live `limit: 4046`) -- all pre-existing,
+        listed not fixed.
+
+  FEATURED union ELF stage_span re-measure (vmm_smoke
+  untouched in the lane delta -- rebuilt byte-identical):
+    RUSTFLAGS="-C link-arg=-Tagent.ld \
+      -C link-arg=--entry=_start -C link-arg=-z \
+      -C link-arg=max-page-size=4096 \
+      -C relocation-model=static -C code-model=small \
+      -C link-arg=-static \
+      -C link-arg=--no-dynamic-linker" \
+      cargo build -p vmm_smoke --target \
+      x86_64-unknown-none --release \
+      --features w22-virtio-console
+    Finished `release` profile [optimized] target(s) in 20.85s
+    sha256sum: dd16fd28b034501c53f04403dab0ae153b86795ab
+        f3bd91c02612fb64b848724 (byte-identical base-vs-head:
+        the detached-base worktree build produced the same sha)
+    readelf -lW | LOAD awk per-segment page-span:
+        0x75000 -> 117
+        0xddf8 -> 14
+        0xa970 -> 11
+        total 142
+    demand = 142 PT_LOAD + 16 stack + DDENV = 159 -- ONE PAGE
+    over the recorded/live `init/src/loader.rs` `limit: 4046`
+    (demand 158, band 3888..4046). Pre-existing base-carried
+    drift (see DRIFT DISCLOSED above); no lane re-aim owed.
+
+  abi-freeze:
+    PASS (bound proof @ 3553a7e24ba7) (amendment-backed drift):
+    8 drifted row(s) covered by 1 new marker(s)
+    PASS: no manifest-touching commits since latest gated
+    manifest commit 3553a7e24ba7 -- provenance walk empty
+    PASS: frozen surface identical to committed manifest
+    (regen provenance verified)
+
+  rustfmt --edition 2021 --check r_corr_w25_dns_resolve.rs:
+    clean (no diff)
+  US-ASCII sweep on authored surfaces: clean (junction files'
+    pre-existing non-ASCII untouched; zero non-ASCII bytes
+    added)
+
+  focused own-module run (pre-suite sanity, final):
+    test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured;
+    11463 filtered out; finished in 0.08s

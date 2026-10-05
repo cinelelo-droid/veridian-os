@@ -32,8 +32,11 @@
 //! libveridian/vmm_smoke/tools bytes -- every fix lands on a
 //! record surface, no emitted byte changed, so the carrier
 //! was not re-run and the FEATURED union ELF re-measure
-//! rebuilds byte-identical (live `limit: 4046` holds; no
-//! re-aim owed).
+//! rebuilds byte-identical base-vs-head. The fresh measure
+//! runs one page over the recorded `limit: 4046` (demand
+//! 159 = 142 PT_LOAD vs the recorded 158/141) -- pre-existing
+//! base-carried drift, integrator-owned, listed not fixed;
+//! no lane re-aim owed.
 //!
 //! Corr doc `docs/tracku/CORR_W25_DNS_RESOLVE.md`; sidecar
 //! `kernel/logs/solo-integration/corr-w25-dns-resolve.cmd.txt`;

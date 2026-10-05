@@ -77,9 +77,20 @@ IS the reviewed tree; PR base `wave1/integration`.
   link-arg=-static -C link-arg=--no-dynamic-linker" cargo
   build -p vmm_smoke --target x86_64-unknown-none --release
   --features w22-virtio-console` + `readelf -lW`
-  per-segment page-span; live `limit: 4046` holds (demand
-  158 = 141 PT_LOAD 116+14+11 + 16 stack + DDENV, band
-  3888..4046).
+  per-segment page-span; rebuilt byte-identical base-vs-head
+  (sha256 dd16fd28... -- zero emitted-byte delta). Fresh
+  measure: 142 PT_LOAD pages (0x75000->117 + 0xddf8->14 +
+  0xa970->11), demand 159 = 142+16+DDENV -- ONE PAGE over
+  the recorded/live `limit: 4046` (demand 158, band
+  3888..4046). The overshoot exists identically at base:
+  vmm_smoke + every build input (Cargo.toml/lock, agent.ld,
+  rust-toolchain.toml pin nightly-2026-09-02, all dep
+  crates) is byte-identical since the 141-page record, so
+  this is pre-existing base-carried drift between the
+  lanes' recorded build and a fresh verbatim build --
+  INTEGRATOR-OWNED, listed not fixed (the re-aim is a
+  `limit:` line in `init/src/loader.rs`, production surface
+  outside the corr record scope).
 * `rustfmt --edition 2021` on `r_corr_w25_dns_resolve.rs`
 * US-ASCII sweep on every authored surface (`--` not the
   em-dash, `section-` not the section sign).

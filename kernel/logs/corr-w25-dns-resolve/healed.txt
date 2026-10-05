@@ -1,0 +1,3 @@
+r_rev_w25_dns_resolve::tests::defect_m_w25dr_rev1_query_wireform_falsified
+r_rev_w25_dns_resolve::tests::defect_n_w25dr_rev2_tracker_pin_count
+r_rev_w25_dns_resolve::tests::defect_n_w25dr_rev3_unexercised_surface_unnamed
