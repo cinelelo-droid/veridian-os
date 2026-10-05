@@ -12397,6 +12397,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_mmap_fault", /* Re-aim (w25-mmap-fault): this lane's pin mod admitted sorted */
         "r_w25_mount_fs", /* Re-aim (w25-mount-fs): this lane's pin mod admitted sorted */
         "r_w25_posix_mq", /* Re-aim (w25-posix-mq): this lane's pin mod admitted sorted */
+        "r_w25_posix_timer", /* Re-aim (w25-posix-timer): this lane's pin mod admitted sorted */
         "r_w25_process_lifecycle", /* Re-aim (w25-process-lifecycle): this lane's pin mod admitted sorted */
         "r_w25_pthread", /* Re-aim (w25-pthread): this lane's pin mod admitted sorted */
         "r_w25_ptrace", /* Re-aim (w25-ptrace): this lane's pin mod admitted sorted */
@@ -13387,6 +13388,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-mount-fs-rev |", /* Re-aim (rev-w25-mount-fs): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-posix-mq |", /* Re-aim (w25-posix-mq): this lane's ledger row admitted sorted */
         "| w25-posix-mq-rev |", /* Re-aim (rev-w25-posix-mq): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-posix-timer |", /* Re-aim (w25-posix-timer): this lane's ledger row admitted sorted */
         "| w25-process-lifecycle |", /* Re-aim (w25-process-lifecycle): this lane's ledger row admitted sorted */
         "| w25-process-lifecycle-rev |", /* Re-aim (rev-w25-process-lifecycle): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-pthread |", /* Re-aim (w25-pthread): this lane's ledger row admitted sorted */
@@ -23768,3 +23770,28 @@ pub mod r_rev_w25_ptrace;
 // END-reaching reader carries the successor_admits hatch.
 // /* Re-aim (audit-merge-35): this lane's END decl */
 pub mod r_audit_merge35;
+// LANE w25-posix-timer -- the first POSIX per-process timer
+// e2e from the guest: timer_create(CLOCK_MONOTONIC,
+// SIGEV_SIGNAL, signo SIGUSR1, cookie sigval) -> a 50ms
+// one-shot -> the SA_SIGINFO handler's si_value round-trip ->
+// timer_gettime armed/spent -> the deliberate handler-late
+// overrun (blocked 10ms/10ms coalescing -> si_overrun >= 1 +
+// timer_getoverrun agreeing) -> timer_delete never-fires
+// drain -> a fresh 30ms/30ms repeating timer's 2+ monotonic
+// deliveries + delete-stops -> the arm-then-delete
+// never-expiry negative. Persona
+// tools/linux-guest/src/w25-posix-timer-init.c over the
+// shared w25-proc-uart.h door + w25-sig-uart.h sig layer +
+// lane-local w25-posix-timer-uart.h (timer syscalls
+// 222..226, clock_gettime 228); pack
+// tools/linux-guest/pack-w25-posix-timer-initramfs.sh; census
+// arms inside vmm_smoke/src/linux_leg.rs (22 `w25tm` stage
+// counters, zero kernel/src bytes); evidence
+// kernel/logs/w25-posix-timer/; sidecar
+// kernel/logs/solo-integration/w25-posix-timer.cmd.txt; lane
+// doc docs/tracku/W25_POSIX_TIMER.md. Pins
+// kernel/tests/r01a-host/src/r_w25_posix_timer.rs. Decl at
+// END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w25-posix-timer):
+// this lane's END decl */
+pub mod r_w25_posix_timer;
