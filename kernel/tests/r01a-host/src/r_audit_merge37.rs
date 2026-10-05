@@ -254,10 +254,13 @@ mod tests {
         // TRACK-U row census: 888 at window bound -> 894 at
         // the audited tip (+6 lane rows, zero dup labels,
         // newest-appended END order preserved), +1 this
-        // lane's END row = 895 on this branch.
+        // lane's END row = 895 on this branch; union tip
+        // adds +8 (memfd-rev, corr-dns, rlimit-rev, corr-memfd,
+        // corr-rlimit, corr-posix-timer restore, audit-37,
+        // -3 lane-dup dedupe) = 900.
         assert_eq!(
             track.lines().filter(|l| l.starts_with("| ")).count(),
-            895, /* Re-aim (audit-merge-37): audited tip 894 + own row */
+            900, /* Re-aim (integrator, audit-merge-37 union): post-window drift */
             "TRACK-U row census drifted"
         );
         // Zero committed conflict markers on the junction
@@ -368,7 +371,7 @@ mod tests {
         }
         let decl_total = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
-            decl_total, 1_113, /* Re-aim (audit-merge-37): audited tip 1112 + own decl */
+            decl_total, 1_118, /* Re-aim (integrator, audit-merge-37 union): post-window drift */
             "decl census drifted"
         );
         let mut seen = std::collections::HashSet::new();
@@ -389,23 +392,22 @@ mod tests {
         }
     }
 
-    /// The memfd END-decl block's dropped lines recorded:
-    /// the block at tip reads "...end-to-end in the guest.
-    /// Every prior file\n// (memfd_create nr 319..." -- the
-    /// P2 lines `// lane proved real filesystem paths (ext2
-    /// mount, fileio` + `// persist, mmap faults); the
-    /// anonymous-file door` were dropped by f5e418750's
-    /// union (m-AM37-1; the pin asserting the healed text is
-    /// defect_m_am37_1 below -- this test documents the live
-    /// mangled text so a mid-state regression is caught).
+    /// The memfd END-decl block's healed junction recorded:
+    /// the integrator heal restored the P2 lines `// lane
+    /// proved real filesystem paths (ext2 mount, fileio` +
+    /// `// persist, mmap faults); the anonymous-file door`
+    /// that f5e418750's union dropped (m-AM37-1; the defect
+    /// pin asserting the healed text is defect_m_am37_1
+    /// below -- this test documents the live healed text so
+    /// a mid-state regression is caught).
     #[test]
     fn memfd_end_decl_live_text_documented() {
         let lib = read_anchor(LIB);
         assert!(
             lib.contains(
-                "// file-sealing end-to-end in the guest. Every prior file\n// (memfd_create nr 319 + F_ADD_SEALS/F_GET_SEALS fcntl on a"
+                "// file-sealing end-to-end in the guest. Every prior file\n// lane proved real filesystem paths (ext2 mount, fileio\n// persist, mmap faults); the anonymous-file door\n// (memfd_create nr 319 + F_ADD_SEALS/F_GET_SEALS fcntl on a"
             ),
-            "m-AM37-1 site drifted: the mangled memfd END-decl junction \
+            "m-AM37-1 site drifted: the healed memfd END-decl junction \
              no longer reads as recorded"
         );
     }
@@ -609,7 +611,7 @@ mod tests {
         // the needle/comment references).
         assert_eq!(
             sites,
-            759 + 11, // audited tip 759 + own-file `fn defect_` text sites
+            769 + 11, // union tip 769 (audited 759 + rev-memfd 5 + rev-rlimit 5) + own-file `fn defect_` text sites
             "defect fn-site census drifted (audited 759 + own-file sites)"
         );
     }
@@ -643,12 +645,17 @@ mod tests {
             .lines()
             .find(|l| l.starts_with("| w25-acct |"))
             .expect("acct row");
-        // The red witness is live: the buggy literal sits on
-        // the row the rev pin negates (m-AM37-2's surface).
+        // The red witness is dead: the integrator heal
+        // restored the row to the corr-modified variant
+        // (m-AM37-2 discharged) -- assert the corrected
+        // literal and the stale one's absence.
         assert!(
-            acct_row.contains("__acct_update_integrals"),
-            "m-AM37-2 basis drifted: acct row no longer carries the \
-             stale literal the merge kept"
+            acct_row.contains("acct_update_integrals"),
+            "m-AM37-2 heal regressed: acct row lost the corrected literal"
+        );
+        assert!(
+            !acct_row.contains("__acct_update_integrals"),
+            "m-AM37-2 heal regressed: acct row re-carries the stale literal"
         );
         // The sanctioned rev2 re-anchor: pin references the
         // corrected literals on its non-TRACKER surfaces.
