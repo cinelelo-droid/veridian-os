@@ -12125,6 +12125,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_inotify", /* Re-aim (rev-w25-inotify): review pin mod admitted sorted */
         "r_rev_w25_mmap_fault", /* Re-aim (rev-w25-mmap-fault): review pin mod admitted sorted */
         "r_rev_w25_mount_fs", /* Re-aim (rev-w25-mount-fs): review pin mod admitted sorted */
+        "r_rev_w25_posix_mq", /* Re-aim (rev-w25-posix-mq): review pin mod admitted sorted */
         "r_rev_w25_process_lifecycle", /* Re-aim (rev-w25-process-lifecycle): review pin mod admitted sorted */
         "r_rev_w25_pthread", /* Re-aim (rev-w25-pthread): review pin mod admitted sorted */
         "r_rev_w25_rtc_wallclock", /* Re-aim (rev-w25-rtc-wallclock): review pin mod admitted sorted */
@@ -13346,6 +13347,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-mount-fs |", /* Re-aim (w25-mount-fs): this lane's ledger row admitted sorted */
         "| w25-mount-fs-rev |", /* Re-aim (rev-w25-mount-fs): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-posix-mq |", /* Re-aim (w25-posix-mq): this lane's ledger row admitted sorted */
+        "| w25-posix-mq-rev |", /* Re-aim (rev-w25-posix-mq): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-process-lifecycle |", /* Re-aim (w25-process-lifecycle): this lane's ledger row admitted sorted */
         "| w25-process-lifecycle-rev |", /* Re-aim (rev-w25-process-lifecycle): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-pthread |", /* Re-aim (w25-pthread): this lane's ledger row admitted sorted */
@@ -23165,3 +23167,24 @@ pub mod r_rev_w25_sysv_shm;
 // successor_admits hatch.
 // /* Re-aim (w25-posix-mq): this lane's END decl */
 pub mod r_w25_posix_mq;
+
+
+
+// `r_rev_w25_posix_mq` -- lane rev-w25-posix-mq: the hostile
+// independent review of `feat/w25-posix-mq` (merged at
+// `1c243ad57` onto `wave1/integration`, parents `5f806601d` /
+// `ac9f74145`; review cut at the merge tip). All twelve w25mq
+// marks + the all aggregate + the census re-derived verbatim
+// from the committed carrier (sha256 359e9880.., 109,488
+// lines); the mq chain ABI re-checked against the x86_64
+// syscall table; the persona rebuilt byte-identical; the merge
+// window audited for production bytes (zero) and the 14
+// heal-touched pin files audited line by line. Verdict REVISE
+// -- 0c/0M/2m/5n; seven defect_* pins assert FIXED states and
+// stay expected-red until a corr lane heals the impl/merge
+// surfaces. Doc docs/reviews/REVIEW-W25-POSIX-MQ.md; sidecar
+// kernel/logs/solo-integration/rev-w25-posix-mq.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-posix-mq):
+// this lane's END decl */
+pub mod r_rev_w25_posix_mq;

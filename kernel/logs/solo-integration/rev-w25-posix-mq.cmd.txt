@@ -1,0 +1,163 @@
+TIMESTAMP
+  2026-10-05 (rev-w25-posix-mq lane day)
+
+RUNNER
+  Devin session -- hostile review lane; authored deliverables
+  only (docs/reviews, pin file, evidence dir, TRACK-U row,
+  lib.rs admits, .gitignore negations, this sidecar).
+  ZERO kernel/src/shared/init/vmm_smoke/tools bytes.
+
+BASE
+  detached worktree at 1c243ad57 -- the impl merge tip this
+  lane branched from (feat/w25-posix-mq merged onto
+  wave1/integration at 1c243ad57, parents 5f806601d /
+  ac9f74145; lane-scope window 1c243ad57^1..1c243ad57 = 27
+  files, prod delta exactly: init/src/loader.rs (band
+  literal only), tools/linux-guest/pack-w25-mq-initramfs.sh,
+  tools/linux-guest/src/w25-mq-init.c,
+  tools/linux-guest/src/w25-mq-uart.h,
+  vmm_smoke/src/linux_leg.rs -- the remaining 14 pin-file
+  entries are the integrator's stage_span heal class on
+  sibling pins, audited line by line for in-window drift).
+
+BRANCH
+  rev/w25-posix-mq (off 1c243ad57)
+
+PR
+  base wave1/integration -- opened at lane end; no merge.
+
+VERDICT
+  REVISE -- 0 critical / 0 major / 2 minor / 5 notes.
+  Full findings: docs/reviews/REVIEW-W25-POSIX-MQ.md.
+
+HOSTILE METHOD
+  Every claim of the lane's deliverables re-derived from the
+  committed carrier bytes, not the prose: all twelve w25mq
+  marks + the all aggregate + the w25mq census re-extracted
+  verbatim at the carrier's own 1-based line numbers (sha256
+  359e9880790b70c0f1144c971e9cfbd3861d125919979c5969f9a6c56e4474d4,
+  109,488 lines); each census field recounted against the
+  raw marks; the queue-name claim re-read hostile (bare
+  `w25mq`, not `/w25mq` -- TRACK-U's minted-name record is
+  the wrong form, F-3); the getattr flags decode re-derived
+  (fl=2048 is a kernel read-back, not a call literal); the
+  priority-drain order (30,7,5,0 vs send 5,30,0,7)
+  recomputed mark by mark; the notify ABI re-checked
+  against the kernel's 32-byte sigevent offsets and the
+  one-shot semantics (f1/f2/f3 = 1/1/2); the timeout window
+  verified real (CLOCK_REALTIME deadline, MONOTONIC
+  measured ms=399 inside the honest bound); the fork
+  semantics decoded (st=00000700 -> xst 7, rp=9 == sent
+  priority, cp=K7 == child payload); the emit-then-check
+  ordering of the only abort-capable stage read line by
+  line (opn emits unconditionally -- F-1); the persona ABI
+  re-checked against the x86_64 syscall table
+  (240/241/242/243/244/245/228/13/15) and the 8-long
+  mq_attr layout; the persona rebuilt byte-identical from
+  committed source (init 0b0071cf.., initramfs d78469df.. --
+  both match the sidecar's claims); the gcc gate claim
+  re-run (the -Os compile emits exactly the 6
+  shared-header -Wunused-function warnings, zero
+  lane-local); stage_span re-aim verified at the merge tip
+  (union 4038/demand 150/band 3888..4038 with the honest
+  supersession chain); merge window enumerated file-by-file
+  for production bytes (zero) AND the 14 heal-touched pin
+  files audited line by line (surfacing F-2 and F-7, both
+  authored inside this window); negative space scanned
+  (zero fail marks, vec=0xd absent, vec=0xe confined,
+  teardown last); TRACK-U row, doc, sidecar, and
+  .gitignore audited field-by-field.
+
+REVIEW INVOCATION
+  cat the lane's claims, then prove each or break it:
+  parse carrier verbatim -> census field recount ->
+  attr/notify/timeout/fork decode -> emit-order audit ->
+  ABI + pack reproducibility -> stage_span + merge-scope +
+  heal-window audit -> TRACK-U/.gitignore/sidecar
+  consistency -> SOUND|REVISE + defect_* pins.
+
+EVIDENCE (what this lane carries)
+  * docs/reviews/REVIEW-W25-POSIX-MQ.md -- the review.
+  * kernel/tests/r01a-host/src/r_rev_w25_posix_mq.rs --
+    23 tests: 16 green re-derivation pins + 7 defect_*
+    pins asserting FIXED states (expected-red until corr).
+  * kernel/logs/rev-w25-posix-mq/ --
+    evidence-slices.log (verbatim needle extractions),
+    source-audit.log (mechanism anchors),
+    suite-failed-diff.txt (paired FAILED-name comm diff).
+  * kernel/logs/solo-integration/rev-w25-posix-mq.cmd.txt
+    -- this sidecar.
+  * TRACK-U-NATIVE-USERLAND.md -- the
+    `| w25-posix-mq-rev |` END row.
+  * kernel/tests/r01a-host/src/lib.rs -- sorted MODS insert +
+    pair-adjacent ROWS insert + END decl append.
+  * .gitignore -- +2 negations
+    `!kernel/logs/rev-w25-posix-mq/**/*.{log,txt}`.
+  * ZERO kernel/src/shared/init/vmm_smoke/tools bytes
+    authored; ZERO impl-pin/doc/sidecar edits.
+
+GATES
+  * host pin suite: paired base-vs-head below.
+  * bash tools/check-abi-freeze.sh -- PASS (all
+    manifest-touching transitions since the gated manifest
+    amendment-covered; frozen surface identical to the
+    committed manifest).
+  * rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_rev_w25_posix_mq.rs --
+    clean (--check zero-diff).
+  * US-ASCII on all authored bytes.
+  * gcc -Os -Wall -Wextra re-compile of the committed
+    persona -- 6 warnings, all w25-proc-uart.h
+    -Wunused-function (the shared door's pre-existing
+    unused-helper set), zero lane-local -- matching the
+    lane's recorded gate verbatim.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm)
+  base  detached worktree @1c243ad57:
+    test result: FAILED. 10261 passed; 715 failed;
+    19 ignored; 0 measured; 0 filtered out; finished in 46.48s
+  head  this worktree (lane tip):
+    test result: FAILED. 10277 passed; 722 failed;
+    19 ignored; 0 measured; 0 filtered out; finished in 47.08s
+  head-only (new red): the seven defect_* pins --
+    defect_m_w25mq_rev1_abort_counts_stage,
+    defect_m_w25mq_rev2_am32_stale_needle_is_live,
+    defect_n_w25mq_rev3_tracku_minted_name,
+    defect_n_w25mq_rev4_mute_mark_attribution,
+    defect_n_w25mq_rev5_getattr_both_claim,
+    defect_n_w25mq_rev6_nfy_rc_mislabel,
+    defect_n_w25mq_rev7_heal_comment_arithmetic --
+    expected-red by design until a corr lane. All 16 green
+    pins pass (incl. review_bookkeeping).
+  no other head-only reds: the stage_span heal class and the
+    corr scope-record drift class are all base-stable at this
+    cut.
+  healed (base-red -> head-green): none.
+  full diff: kernel/logs/rev-w25-posix-mq/suite-failed-diff.txt
+
+RESIDUALS (named, out of scope)
+  * F-W25MQ-REV-1 (m) is an emit-order defect: the opn
+    stage mark prints unconditionally before the abort
+    check, so the doc's "an abort mark can never count as
+    its stage" is falsified on exactly the one stage the
+    honest-bound story names as abort-capable. The census
+    arm itself is correct -- it can only exclude an
+    `opn fail` line, not an unconditional stage mark.
+  * F-W25MQ-REV-2 (m) is merge-authored: the am32
+    loader-marker pin's stale-side needle was re-aimed to
+    the LIVE literal (4038), rendering the discharged pin
+    unsatisfiable and red forever for a reason unrelated to
+    its class. The lane side carried the correct stale
+    shape; the correct re-aim at this cut is 4037.
+  * F-W25MQ-REV-3..7 are all record/prose-class: TRACK-U
+    minted-name form, sidecar inverted causality, init.c
+    comment coverage overclaim, init.c rc field mislabel,
+    two heal-comment arithmetic lines. No mechanism, census
+    value, or syscall provenance was faulted -- the twelve
+    marks, the attr read-back, the priority order, the
+    notify f-counts, the measured timeout, the fork
+    semantics, and the unlink teardown are all genuine.
+  * The `w25mq done` census and the leg machinery are the
+    lane's own declared test domain (vmm_smoke); the
+    production bytes of the merge are exactly the persona
+    trio + the pack script + the loader band literal.
