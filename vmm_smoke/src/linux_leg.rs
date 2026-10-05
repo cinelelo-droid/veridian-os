@@ -13094,6 +13094,34 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25sc_ivm = 0u64;
     let mut w25sc_bad = 0u64;
     let mut w25sc_all = 0u64;
+    // W25 (sched): per-stage census counters for the
+    // getscheduler -> getparam -> priority bounds -> yield ->
+    // gated yield child + wait4 -> affinity round-trip ->
+    // setscheduler flip -> setparam -> restore -> nice door ->
+    // rr_get_interval -> -EINVAL bound persona's COM1 marks.
+    // `w25sy yld` is the child's one line, serialized inside the
+    // parent's go/ack pipe gate. A zero is a stage the wire
+    // never saw (the honest bound), never an aborted post.
+    let mut w25sd_ini = 0u64;
+    let mut w25sd_gsc = 0u64;
+    let mut w25sd_gpm = 0u64;
+    let mut w25sd_bnd = 0u64;
+    let mut w25sd_yld = 0u64;
+    let mut w25sd_kid = 0u64;
+    let mut w25sd_xit = 0u64;
+    let mut w25sd_aff = 0u64;
+    let mut w25sd_anr = 0u64;
+    let mut w25sd_ars = 0u64;
+    let mut w25sd_sst = 0u64;
+    let mut w25sd_prm = 0u64;
+    let mut w25sd_rst = 0u64;
+    let mut w25sd_npr = 0u64;
+    let mut w25sd_np2 = 0u64;
+    let mut w25sd_nrs = 0u64;
+    let mut w25sd_rri = 0u64;
+    let mut w25sd_inv = 0u64;
+    let mut w25sd_all = 0u64;
+    let mut w25sy_yld = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -16885,6 +16913,66 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25sc all ") {
                                             w25sc_all += 1;
+                                        }
+                                        if uart.line(n).contains("w25sd ini ") {
+                                            w25sd_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25sd gsc ") {
+                                            w25sd_gsc += 1;
+                                        }
+                                        if uart.line(n).contains("w25sd gpm ") {
+                                            w25sd_gpm += 1;
+                                        }
+                                        if uart.line(n).contains("w25sd bnd ") {
+                                            w25sd_bnd += 1;
+                                        }
+                                        if uart.line(n).contains("w25sd yld ") {
+                                            w25sd_yld += 1;
+                                        }
+                                        if uart.line(n).contains("w25sd kid ") {
+                                            w25sd_kid += 1;
+                                        }
+                                        if uart.line(n).contains("w25sd xit ") {
+                                            w25sd_xit += 1;
+                                        }
+                                        if uart.line(n).contains("w25sd aff ") {
+                                            w25sd_aff += 1;
+                                        }
+                                        if uart.line(n).contains("w25sd anr ") {
+                                            w25sd_anr += 1;
+                                        }
+                                        if uart.line(n).contains("w25sd ars ") {
+                                            w25sd_ars += 1;
+                                        }
+                                        if uart.line(n).contains("w25sd sst ") {
+                                            w25sd_sst += 1;
+                                        }
+                                        if uart.line(n).contains("w25sd prm ") {
+                                            w25sd_prm += 1;
+                                        }
+                                        if uart.line(n).contains("w25sd rst ") {
+                                            w25sd_rst += 1;
+                                        }
+                                        if uart.line(n).contains("w25sd npr ") {
+                                            w25sd_npr += 1;
+                                        }
+                                        if uart.line(n).contains("w25sd np2 ") {
+                                            w25sd_np2 += 1;
+                                        }
+                                        if uart.line(n).contains("w25sd nrs ") {
+                                            w25sd_nrs += 1;
+                                        }
+                                        if uart.line(n).contains("w25sd rri ") {
+                                            w25sd_rri += 1;
+                                        }
+                                        if uart.line(n).contains("w25sd inv ") {
+                                            w25sd_inv += 1;
+                                        }
+                                        if uart.line(n).contains("w25sd all ") {
+                                            w25sd_all += 1;
+                                        }
+                                        if uart.line(n).contains("w25sy yld ") {
+                                            w25sy_yld += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -21794,6 +21882,66 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25sc all ") {
             w25sc_all += 1;
         }
+        if uart.line(uart.pending()).contains("w25sd ini ") {
+            w25sd_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sd gsc ") {
+            w25sd_gsc += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sd gpm ") {
+            w25sd_gpm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sd bnd ") {
+            w25sd_bnd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sd yld ") {
+            w25sd_yld += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sd kid ") {
+            w25sd_kid += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sd xit ") {
+            w25sd_xit += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sd aff ") {
+            w25sd_aff += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sd anr ") {
+            w25sd_anr += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sd ars ") {
+            w25sd_ars += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sd sst ") {
+            w25sd_sst += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sd prm ") {
+            w25sd_prm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sd rst ") {
+            w25sd_rst += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sd npr ") {
+            w25sd_npr += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sd np2 ") {
+            w25sd_np2 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sd nrs ") {
+            w25sd_nrs += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sd rri ") {
+            w25sd_rri += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sd inv ") {
+            w25sd_inv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sd all ") {
+            w25sd_all += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sy yld ") {
+            w25sy_yld += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -23675,6 +23823,55 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25sc_bad);
     print(" all=");
     print_u64(w25sc_all);
+    print("\n");
+
+    // W25 (sched): the POSIX-scheduling census line -- ini
+    // through all are the parent's stage marks in wire order
+    // (sst is the sched_setscheduler flip + getscheduler verify;
+    // npr/np2/nrs the nice door, rri the fair slice read), then
+    // the yield child's single gated `w25sy yld` line. A zero is
+    // a stage the wire never saw (the honest bound), never an
+    // aborted post.
+    print("[vmm_smoke] w25sd done: ini=");
+    print_u64(w25sd_ini);
+    print(" gsc=");
+    print_u64(w25sd_gsc);
+    print(" gpm=");
+    print_u64(w25sd_gpm);
+    print(" bnd=");
+    print_u64(w25sd_bnd);
+    print(" yld=");
+    print_u64(w25sd_yld);
+    print(" kid=");
+    print_u64(w25sd_kid);
+    print(" xit=");
+    print_u64(w25sd_xit);
+    print(" aff=");
+    print_u64(w25sd_aff);
+    print(" anr=");
+    print_u64(w25sd_anr);
+    print(" ars=");
+    print_u64(w25sd_ars);
+    print(" sst=");
+    print_u64(w25sd_sst);
+    print(" prm=");
+    print_u64(w25sd_prm);
+    print(" rst=");
+    print_u64(w25sd_rst);
+    print(" npr=");
+    print_u64(w25sd_npr);
+    print(" np2=");
+    print_u64(w25sd_np2);
+    print(" nrs=");
+    print_u64(w25sd_nrs);
+    print(" rri=");
+    print_u64(w25sd_rri);
+    print(" inv=");
+    print_u64(w25sd_inv);
+    print(" all=");
+    print_u64(w25sd_all);
+    print(" sy_yld=");
+    print_u64(w25sy_yld);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged

@@ -1302,3 +1302,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/solo-integration/).
 !kernel/logs/w25-ipv6/**/*.log
 !kernel/logs/w25-ipv6/**/*.txt
+
+# w25-sched lane evidence dir (the carrier log + the
+# runner's cmd.txt record + the pre-aim baseline-denial
+# log under kernel/logs/w25-sched/).
+!kernel/logs/w25-sched/**/*.log
+!kernel/logs/w25-sched/**/*.txt
