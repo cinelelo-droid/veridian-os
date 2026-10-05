@@ -10,13 +10,13 @@ RUNNER:    worktree /home/ubuntu/repos/veridian-os
 BASE:      wave1/integration @6eaa8cd49 (paired worktree
            /tmp/veridian-base-w25un, detached)
 BRANCH:    corr/w25-unshare (lane corr-w25-unshare)
-COMMITS:   <commit-1-sha> corr-w25-unshare: close both
+COMMITS:   5316d0942 corr-w25-unshare: close both
            rev-w25-unshare findings
            + a gate commit landing the gate logs + this
            sidecar's patched numbers (the suite-tested
-           tree is <commit-1-sha>; the committed head
-           carries that same tree plus the gate logs and
-           this sidecar)
+           tree is 5316d0942; the committed head carries
+           that same tree plus the gate logs and this
+           sidecar)
 PR:        base wave1/integration, title
            `corr-w25-unshare: x2`
 VERDICT:   both findings closed -- every FIXED condition
@@ -65,38 +65,88 @@ EXPECTED-RED (integrator-owned, not chased) --
   corr lane's zero-production-bytes scope pin (a prior
   lane's frozen scope cannot name a successor lane's
   file); sibling census/TRACK-U literal drift on the +1
-  END row + +1 lib.rs decl + MODS/ROWS admits; the
-  defect_states_verbatim census arm drifts by this
-  lane's corr pin file's own `defect_` text mentions;
+  END row + +1 lib.rs decl + MODS/ROWS admits;
+  r_rev_w25_unshare::lane_bookkeeping_intact is a frozen
+  END-row assert ("impl row last or followed only by the
+  rev row") that the mandated +1 corr END row turns red
+  -- the same integrator-owned END-row class as
+  r_ext_smp_ipi::lane_admissions_are_at_end_and_evidence_is_ascii;
   sibling defect pins whose own corr legs have not
   landed. Named in the paired attribution below.
 
 PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
   base  /tmp/veridian-base-w25un @6eaa8cd49 detached:
-        PATCHED-POST-RUN (sorted list
-        kernel/logs/corr-w25-unshare/base-failed.txt;
-        verbatim suite log base-suite.log)
-  head  this worktree committed:
-        PATCHED-POST-RUN (sorted list
-        kernel/logs/corr-w25-unshare/head-failed.txt;
-        verbatim suite log head-suite.log)
-  base-only (healed, base-red -> head-green):
-        PATCHED-POST-RUN -- expected: both lane-side
-        defect pins flipped by real fix:
+        test result: FAILED. 10761 passed; 804 failed;
+        19 ignored; 0 measured; 0 filtered out;
+        finished in 79.81s
+        (sorted list kernel/logs/corr-w25-unshare/
+        base-failed.txt; verbatim suite log
+        base-suite.log)
+  head  /tmp/veridian-head-w25un @5316d0942 committed:
+        test result: FAILED. 10738 passed; 832 failed;
+        19 ignored; 0 measured; 0 filtered out;
+        finished in 76.61s
+        (sorted list kernel/logs/corr-w25-unshare/
+        head-failed.txt; verbatim suite log
+        head-suite.log)
+  base-only (healed, base-red -> head-green) -- both
+        lane-side defect pins flipped by real fix:
         r_rev_w25_unshare::tests::defect_n_w25un_rev1_carrier_line_count
-          -- all three surfaces record the true 93,728
+          -- the doc, the lane sidecar, and the TRACK-U
+             impl row all record the true 93,728
         r_rev_w25_unshare::tests::defect_n_w25un_rev2_pack_names_thread
-          -- the pack header names CLONE_NEWPID|CLONE_PARENT
-  head-only (new red):
-        PATCHED-POST-RUN -- expected: sibling
-        self-purity/scope pins only, all integrator-owned
-        expected-red.
+          -- the pack header names
+             CLONE_NEWPID|CLONE_PARENT
+  head-only (new red) -- 30 sibling self-purity/scope
+        pins, all integrator-owned expected-red (a
+        prior lane's frozen scope cannot name a
+        successor lane's file; this lane carries one
+        real tools byte + the usual record surfaces):
+        corr_scope_zero_production_bytes (7):
+          corr-w24-blk-persist-verify, corr-w24-dns-udp,
+          corr-w24-http-complete, corr-w24-hvc0-input,
+          corr-w25-blk-write-path, corr-w25-exit-freeze,
+          corr-w25-rtc-wallclock
+        corr_scope_is_records_domain (2):
+          corr-w24-boot-gen3, corr-w24-post-exec-io
+        corr_scope_record_surfaces_only (7):
+          corr-w25-eventfd, corr-w25-fifo-pipe,
+          corr-w25-fileio-persist, corr-w25-signalfd,
+          corr-w25-splice, corr-w25-sysv-msq,
+          corr-w25-sysv-shm
+        corr_scope_records_and_declared_surfaces_only (1):
+          corr-w25-dns-resolve
+        zero_production_bytes* (9):
+          r_rev_w15_blk_mount::zero_production_bytes,
+          r_rev_w15_exception_delivery::zero_production_bytes_rederived,
+          r_rev_w15_net_bind::zero_production_bytes_rederived,
+          r_rev_w16_nohz_broadcast::zero_production_bytes,
+          r_rev_w20_pdptr_shadow::zero_unowned_production_bytes,
+          r_rev_w21_blk_write::zero_unowned_production_bytes,
+          r_rev_w21_cf9_reset::zero_unowned_production_bytes,
+          r_rev_w21_console_open::zero_unowned_production_bytes,
+          r_rev_w22_blk_persist::zero_unowned_production_bytes
+        impl/lane scope (2):
+          r_rev_w25_file_mmap::impl_scope_zero_production,
+          r_w24_http_complete::lane_scope_is_evidence_only
+        bookkeeping/END-row (2):
+          r_rev_w16_unsafe_docs::bookkeeping (docs/tracku
+          guard), r_rev_w25_unshare::lane_bookkeeping_intact
+          (frozen END-row assert; the mandated +1 corr
+          END row)
 
 GATES:
   - host pin suite (paired, serialized): verbatim tails
     above + sorted FAILED lists under
     kernel/logs/corr-w25-unshare/
-  - bash tools/check-abi-freeze.sh: PATCHED-POST-RUN
+  - bash tools/check-abi-freeze.sh:
+    PASS (bound proof @ 3553a7e24ba7) (amendment-backed
+    drift): 8 drifted row(s) covered by 1 new marker(s)
+    PASS: no manifest-touching commits since latest
+    gated manifest commit 3553a7e24ba7 -- provenance
+    walk empty
+    PASS: frozen surface identical to committed manifest
+    (regen provenance verified)
   - rustfmt --edition 2021 --check on
     kernel/tests/r01a-host/src/r_corr_w25_unshare.rs:
     clean
