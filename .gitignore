@@ -1077,3 +1077,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # record under kernel/logs/w25-signalfd/)
 !kernel/logs/w25-signalfd/**/*.log
 !kernel/logs/w25-signalfd/**/*.txt
+
+# w25-sysv-sem lane evidence dir (the carrier log + cmd.txt
+# record under kernel/logs/w25-sysv-sem/)
+!kernel/logs/w25-sysv-sem/**/*.log
+!kernel/logs/w25-sysv-sem/**/*.txt
