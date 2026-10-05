@@ -226,7 +226,12 @@ GATES
     DDENV = demand 155; `init/src/loader.rs` `limit: 4043`
     band holds inside fence headroom (the lane's census
     arm + prints fit inside the existing band; the Re-aim
-    comment records the measure).
+    comment records the measure). Unioned onto the
+    posix-timer tip (`c48301e43` merge heal included): the
+    merged tree re-measures 140 PT_LOAD (115+14+11),
+    demand 157 -> `limit: 4045` HELD, the lane's provenance
+    appended after posix-timer's (union supersession
+    re-derived at merge).
   * `bash tools/check-abi-freeze.sh`: PASS overall (the
     chronic A-IPC5-1-ABSOLUTE-DEADLINE unresolved-evidence
     FAIL is identical at base AND head -- classified,

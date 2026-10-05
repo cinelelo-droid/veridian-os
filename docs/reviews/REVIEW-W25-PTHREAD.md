@@ -391,3 +391,32 @@ superseded by the w25-fifo-pipe union re-aim and its
 fixable surfaces (the frozen pin file, `init/src`) sit
 outside the corr record domain; the finding's semantic
 obligation is verified cured per the row above.
+
+## Carrier supersession note (corr-w25-ptrace)
+
+Written after the findings and the corrective addendum
+above; nothing in them was edited. The committed carrier
+cited throughout this review (111,378 lines, sha256
+`7c79d692684fef6db2654bd00d6fbb83de2779e35ee44f9957eac6a8849e7efd`)
+was re-emitted by `corr-w25-ptrace` closing
+`F-W25PT-REV-1` of `rev-w25-ptrace`: the ptrace union
+leg's census `ini`/`all` needles (`w25pt init `/`w25pt
+all `) aliased this persona's banner emits verbatim, and
+the frozen defect pins fixed the needles, so the foreign
+emits moved -- `w25pz init pid=` / `w25pz all map=`
+(the personas' own uncounted-aux prefix; no census arm
+counts `w25pz`). The re-emitted carrier is 111,388 lines,
+sha256 `9b776d5271ab57fd9710c19da819630f7ce5a8242c9748ad465adae8c6d3c42a`,
+with the new run's own tids (374/375, not 375/376) and
+mmap addresses (`00007fb56568*` not `00007f72c97d*`);
+every counted mark is verbatim at shifted line numbers,
+and the ptrace census prints `ini=0 ... all=0` on this
+carrier now (:111380). Consequence recorded in that
+lane's addendum: this file's `defect_m_w25pt_rev3`
+re-anchor cites the superseded wire's tid=376 literal --
+unsatisfiable post-heal, red at both paired ends; the
+finding it carries is verified-cured (the lane doc quotes
+the live wire). The mark quotes above describe the
+review-time carrier faithfully; the live cites moved in
+`docs/tracku/W25_PTHREAD.md` and
+`kernel/logs/solo-integration/w25-pthread.cmd.txt`.

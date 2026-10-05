@@ -160,3 +160,24 @@ EXPECTED-RED classes (pre-existing, base==head):
     pinned to earlier recounts (integrator-owned classes).
   * GitHub Actions billing: all CI jobs fail never-started;
     local gates decide truth.
+
+CORR SUPERSESSION (corr-w25-ptrace, F-W25PT-REV-1): the
+  carrier this review evidenced (111,378 lines, sha256
+  7c79d692684fef6db2654bd00d6fbb83de2779e35ee44f9957eac6a8849e7efd)
+  was re-emitted at corr-w25-ptrace: the ptrace union
+  census's ini/all needles aliased this persona's
+  `w25pt init`/`w25pt all` banner emits, and the frozen
+  defect pins fixed the needles, so the emits moved to
+  the uncounted `w25pz` prefix. Live carrier: 111,388
+  lines, sha256
+  9b776d5271ab57fd9710c19da819630f7ce5a8242c9748ad465adae8c6d3c42a,
+  new-run tids 374/375 (vs 375/376) and mmap addrs
+  00007fb56568*, marks verbatim at shifted lines.
+  defect_m_w25pt_rev3's log re-anchor cites the
+  superseded wire's tid=376 -- unsatisfiable post-heal,
+  honestly red at both ends; the finding stays
+  verified-cured (the lane doc quotes the live wire).
+  Review-time quotes above remain faithful to the
+  reviewed carrier; live cites moved in
+  docs/tracku/W25_PTHREAD.md +
+  kernel/logs/solo-integration/w25-pthread.cmd.txt.

@@ -189,7 +189,7 @@ mod tests {
             "w25_nanosleep(0, W25PT_EXIT_TAIL_NS)",
             "w25_nanosleep(0, W25PT_HOLD_NS)",
             "w25pt_gate_arm()",
-            "w25pt init pid=",
+            "w25pz init pid=",
             "w25pt map stk=",
             "w25pt tl0 set=",
             "w25pt crt tid=",
@@ -199,7 +199,7 @@ mod tests {
             "w25pt det done=",
             "w25pt shm a=",
             "w25pt unm rc=",
-            "w25pt all map=",
+            "w25pz all map=",
             "w25pt map fail",
             "w25pt crt fail",
             "w25pt unm fail",
@@ -283,7 +283,7 @@ mod tests {
     fn carrier_log_pthread_proof() {
         let log = read_anchor(CARRIER_LOG);
         for needle in [
-            "w25pt init pid=1 ppid=0",
+            "w25pz init pid=1 ppid=0",
             "w25pt map stk=",
             "w25pt tl0 set=",
             "w25pt crt tid=",
@@ -293,7 +293,7 @@ mod tests {
             "w25pt det done=1",
             "w25pt shm a=",
             "w25pt unm rc=0",
-            "w25pt all map=1 tl0=1 crt=1 jn=1 mtx=1 tls=1 det=1 shm=1 unm=1 ok=1",
+            "w25pz all map=1 tl0=1 crt=1 jn=1 mtx=1 tls=1 det=1 shm=1 unm=1 ok=1",
             "w25pt done: map=",
             "exiting; teardown via SYS_PROCESS_EXIT",
         ] {
@@ -385,7 +385,7 @@ mod tests {
         assert_eq!(hexfield(shm, "a="), 0xa5a5a5a5, "shm cell A wrong");
         assert_eq!(hexfield(shm, "b="), 0x5b5b5b5b, "shm cell B wrong");
         // Wire order IS the causal proof.
-        let init = log.find("w25pt init pid=").unwrap();
+        let init = log.find("w25pz init pid=").unwrap();
         let map = log.find("w25pt map stk=").unwrap();
         let tl0 = log.find("w25pt tl0 set=").unwrap();
         let crtp = log.find("w25pt crt tid=").unwrap();
@@ -395,7 +395,7 @@ mod tests {
         let det = log.find("w25pt det done=").unwrap();
         let shm = log.find("w25pt shm a=").unwrap();
         let unm = log.find("w25pt unm rc=").unwrap();
-        let all = log.find("w25pt all map=").unwrap();
+        let all = log.find("w25pz all map=").unwrap();
         let cen = log.find("w25pt done: map=").unwrap();
         assert!(
             init < map
@@ -455,7 +455,7 @@ mod tests {
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4043" /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */ /* Re-aim (integrator): union demand 145 at merge supersedes */,
+            "limit: 4043", /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */ /* Re-aim (integrator): union demand 145 at merge supersedes */
             "Re-aim (w25-pthread)",
             "124 PT_LOAD pages (100+13+11)",
             "demand 141",
@@ -480,7 +480,7 @@ mod tests {
             "detached",
             "arch_prctl",
             "MAP_SHARED",
-            "w25pt all",
+            "w25pz all",
             "FIXED",
         ] {
             assert!(doc.contains(needle), "lane doc missing {needle}");

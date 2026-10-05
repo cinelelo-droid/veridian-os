@@ -1,0 +1,284 @@
+# w25-posix-timer -- host pin + verbatim leg evidence
+# (sidecar file; the solo-integration convention is a cmd.txt per
+# lane -- this records what was run and the live-check read-out).
+
+TIMESTAMP: 2026-10-05 UTC (persona build + carrier run + host suite)
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
+           --linux-guest-carrier)
+BASE:      origin/wave1/integration @ a35fee92f (merged tip)
+BRANCH:    feat/w25-posix-timer
+LANE:      w25-posix-timer
+VERDICT:   FIXED (goal evidence below; the census print and leg
+           machinery pins are the mechanism bind)
+
+GOAL EVIDENCE (verbatim, carrier log):
+  kernel/logs/w25-posix-timer/carrier-release.host-smp1-m768.log
+  :30313  [guest] veridian-ldd guest: w25nz printk-mute rc=1
+          (hush mark, uncounted)
+  :31229  [guest] veridian-ldd guest: w25nz echo-off n/a
+          (hush mark, uncounted -- TCGETS on this console is
+          not applicable under this carrier; the counted marks
+          are unaffected, every `w25tm` line landed intact)
+  :32000  [guest] veridian-ldd guest: w25nz mounts=0
+  :32948  [guest] veridian-ldd guest: w25tm ini pid=1 ppid=0
+  :33719  [guest] veridian-ldd guest: w25tm ins rc=0
+  :34623  [guest] veridian-ldd guest: w25tm cre rc=0 tid=0
+  :35879  [guest] veridian-ldd guest: w25tm arm rc=0 ns=50000000 now=36910
+  :37377  [guest] veridian-ldd guest: w25tm gta rc=0 v=49 ivn=49998584 now=40974 ok=1
+  :39271  [guest] veridian-ldd guest: w25tm dlv sig=10 sno=10 code=-2 tid=0 ovr=0 ms=36979
+  :40549  [guest] veridian-ldd guest: w25tm hdl val=0x25c0ffee1122aa55 ok=1
+  :41519  [guest] veridian-ldd guest: w25tm gtz rc=0 v=0 ok=1
+  :42290  [guest] veridian-ldd guest: w25tm blk rc=0
+  :43326  [guest] veridian-ldd guest: w25tm rm2 rc=0 ns=10000000
+  :44263  [guest] veridian-ldd guest: w25tm unb rc=0 hit=2
+  :45827  [guest] veridian-ldd guest: w25tm odv sig=10 sno=10 code=-2 tid=0 ovr=364 ok=1
+  :46841  [guest] veridian-ldd guest: w25tm gto rc=0 gto=3 ok=1
+  :47612  [guest] veridian-ldd guest: w25tm del rc=0
+  :48549  [guest] veridian-ldd guest: w25tm dng n=318 fz=1
+  :49452  [guest] veridian-ldd guest: w25tm cr2 rc=0 tid=1
+  :50488  [guest] veridian-ldd guest: w25tm rp2 rc=0 ns=30000000
+  :51909  [guest] veridian-ldd guest: w25tm rep n=71 a=88672 b=92275 mono=1 ok=1
+  :52681  [guest] veridian-ldd guest: w25tm dl2 rc=0
+  :53628  [guest] veridian-ldd guest: w25tm neg n=159 fz=1
+  :54617  [guest] veridian-ldd guest: w25tm nvr fz=1 n=0 w=0
+  :58031  [guest] veridian-ldd guest: w25tm all ins=1 cre=1 arm=1 gta=1 dlv=1 hdl=1 gtz=1 blk=1 rm2=1 unb=1 odv=1 gto=1 del=1 dng=1 cr2=1 rp2=1 rep=1 dl2=1 neg=1 nvr=1 ok=1
+  :103212 [vmm_smoke] w25tm done: ini=1 ins=1 cre=1 arm=1 gta=1 dlv=1 hdl=1 gtz=1 blk=1 rm2=1 unb=1 odv=1 gto=1 del=1 dng=1 cr2=1 rp2=1 rep=1 dl2=1 neg=1 nvr=1 all=1
+  :103220 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+  log sha256: 2197739c07e368a4fbc317aa4b5e511c7389cbbd0e4fc517d951b4530acee124
+  lines: 103,220 -- zero kernel faults / panics / BUG: / Oops /
+  vec=0xd records anywhere in the run (grep -c over the whole
+  log for `panic\b`, `BUG:`, `Oops`, `vec=0xd`, `Kernel panic`:
+  0 hits; the three `[TIMER DEBUG]` lines at :208/:210/:212
+  match a naive `BUG` grep -- substring noise, not records).
+  The runner record reads `iter1_terminal_marker=observed` and
+  `marker_misses=0`, `exit_status=0` (carrier cmd.txt beside
+  the log; its own timestamp fields are the runner's).
+
+  what each counted mark proves:
+    ini = persona up as pid 1 (ppid 0) on the guest.
+    ins = rt_sigaction(SIGUSR1, SA_SIGINFO|SA_RESTORER,
+          restorer stub) rc=0 -- the si_value-carrying
+          delivery form installed.
+    cre = timer_create(CLOCK_MONOTONIC, SIGEV_SIGNAL,
+          signo=10, sigval=0x25c0ffee1122aa55) rc=0, tid=0 --
+          the posix-timers.c syscall ABI is live (the -ENOSYS
+          honest bound NOT taken; CONFIG_POSIX_TIMERS=y).
+    arm = timer_settime(tidA) one-shot, it_value 50ms: rc=0.
+    gta = timer_gettime(tidA) on the adjacent syscall, before
+          the arm mark's COM1 flush: it_value = 49ms
+          (49998584ns) -- nonzero while armed.
+    dlv = the one-shot expiry delivered the signal: the
+          handler's once-only snapshot prints sig=10,
+          si_signo=10, si_code=-2 (SI_TIMER verbatim),
+          si_tid=0, si_overrun=0, handler-stamp ms=36979.
+    hdl = the full 8-byte si_value round-tripped:
+          0x25c0ffee1122aa55 byte-exact + SI_TIMER code +
+          tid match -> ok=1.
+    gtz = timer_gettime on the spent one-shot: it_value
+          reads 0 -- the one-shot disarmed itself.
+    blk = rt_sigprocmask(SIG_BLOCK, {SIGUSR1}) rc=0.
+    rm2 = timer_settime(tidA) re-armed repeating 10ms/10ms
+          while SIGUSR1 is masked: rc=0.
+    unb = rt_sigprocmask(SIG_UNBLOCK) rc=0; the masked
+          window's expirations coalesced onto one pending
+          standard-signal instance and delivered on this
+          syscall's return path (hit=2 read back right
+          after).
+    odv = the unblock-path delivery, verbatim from the
+          handler's second once-only snapshot: si_overrun=364
+          -- the honest handler-late overrun (364 masked-
+          window expirations coalesced; the guest clock
+          races, so the count is large but real -- it is the
+          kernel's own si_overrun field, not an inference).
+    gto = timer_getoverrun(tidA) returns 3 (>= 1) -- the
+          syscall's own read of the overrun accounting (it
+          reports the most recent delivery's overrun; the
+          repeating timer kept delivering post-unblock, so
+          the last delivery's coalesce residue is 3).
+    del = timer_delete(tidA) rc=0.
+    dng = post-delete drain: route-1 hit count frozen at 318
+          across a 60ms window -- the deleted timer never
+          fires again.
+    cr2 = timer_create #2 rc=0, tid=1 (a fresh id -- the
+          deleted slot was not reused).
+    rp2 = timer_settime(tidB) repeating 30ms/30ms: rc=0.
+    rep = 71 live deliveries on route 2 (n >= 2), first and
+          last handler-recorded CLOCK_MONOTONIC stamps
+          a=88672 < b=92275 monotonic -> ok=1.
+    dl2 = timer_delete(tidB) rc=0.
+    neg = post-delete drain: route-2 hit count frozen at 159
+          -- delete stops further delivery.
+    nvr = tidC created, armed 60 SECONDS, deleted on the
+          adjacent syscalls: w=0 guest-ms between arm and
+          the delete's return (< 60000 -- the delete
+          provably landed inside the arm window), hit count
+          stays 0 -- a timer deleted before first expiry
+          never fires.
+    all = the aggregate: every field derived from a recorded
+          stage rc/verdict, never a literal; ok=1.
+
+  RACING CLOCK DISCLOSURE (measured, honest): under this
+  carrier the guest's CLOCK_MONOTONIC advances ~6.7s of
+  guest-ms per COM1 line flush (~6000x wall -- e.g. arm
+  now=36910 -> dlv ms=36979 for a nominal 50ms arm, and the
+  85ms masked window coalesced 364 expirations). The
+  persona's `now=`/`ms=`/`w=`/`a=`/`b=`/`n=` fields are
+  guest-clock readings: they prove ordering and adjacency,
+  not wall durations. That race is why the handler writes
+  memory only (w25tm_hit + once-only snapshots) and main
+  emits every mark -- an emitting handler could not know
+  when the wire was safe, and an armed gettime across a
+  flush boundary reads the spent timer (observed: gta read
+  v=0 on the first attempt when it sat behind the arm
+  print; moved adjacent, it reads v=49 honestly). The
+  temporal claims bind on syscall return values and the
+  kernel-written siginfo fields, which the racing clock
+  cannot fabricate.
+
+CENSUS machinery (vmm_smoke, test domain):
+  linux_leg.rs: twenty-two counters decl'd after the w25pt
+  block (w25tm_{ini,ins,cre,arm,gta,dlv,hdl,gtz,blk,rm2,unb,
+  odv,gto,del,dng,cr2,rp2,rep,dl2,neg,nvr,all}); counted in
+  the THR-fed uart line arm AND the tail-flush mirror;
+  teardown prints "w25tm done: ini= ... all=" after the w25pt
+  block. ZERO `<stage> fail` exclusions anywhere: every
+  counted mark emits only after its own rc check passed, and
+  every abort path emits `w25tm fail <stage>` -- the `fail`
+  token between prefix and stage name makes aliasing
+  structurally impossible, so no stage's needle can count
+  its own abort (the F-W25EFD-REV-1 emit-before-check class
+  eliminated by construction). The served sibling censuses
+  stayed byte-identical in shape (all-zero fields: no
+  sibling marks exist in this persona).
+
+FOREIGN STAGED FEED (disclosed per the corr-w25-fifo-pipe
+precedent, F-W25FP-REV-3): the union leg's staged-script
+machinery armed (`w24 m fed gen=0 @exits=1` at :4505) but
+fed nothing this run -- fileio's own `img=` census prints
+`stq=0` (:103193) and w25fm's (:103194) `stq=0`. Inert by
+construction: the persona opens /dev/ttyS0 only for the
+ECHO-off ioctl attempt and never reads the console.
+
+LIVE SIBLING CENSUSES (named per F-W25EFD-REV-2): nonzero
+siblings in this run's census dump: w18 `samples=6 slots=1
+ovf=0` :103213, w19sb `exits=18179` :103184, w21
+`efer_ok=2` :103185, w22con `present=1` :103179, w25rtc
+`drd=30` :103188, w25mf U64_MAX sentinels :103192. The
+unstarted persona-census sets (w25sh :103181, w25sig
+:103190, w25fx :103191, w25fp :103200, w25lk :103201,
+w25in :103202, w25ss :103203, w25mq :103204, w25sp :103205,
+w25sf :103206, w25ef :103207, w25km :103208, w25se :103209,
+w25sm :103210, w25pt :103211, w25ep :103199, w25fd :103197,
+w25ux :103196, w25mm :103195) print all-zero fields.
+
+GATES (verbatim records):
+  * `cargo build -p vmm_smoke --target x86_64-unknown-none
+    --release --features w22-virtio-console` with the
+    run-w3 agent.ld RUSTFLAGS: PASS (the runner rebuilt it
+    for the carrier run; the ELF the stage_span re-aim
+    measured is
+    /tmp/w25tm-run/target/x86_64-unknown-none/release/vmm_smoke
+    sha256
+    e5fd29d0ba6866e53b7aa27a151fddcade7921cd55dcc362cea896b64e770902;
+    readelf -lW per-segment page-span: 0x73000 -> 115 +
+    0xdac8 -> 14 + 0xa958 -> 11 = 140 PT_LOAD).
+  * `gcc -static -nostdlib -ffreestanding -fno-stack-protector
+    -fno-pie -no-pie -Os -Wall -Wextra` on
+    tools/linux-guest/src/w25-posix-timer-init.c: clean --
+    zero errors; the only warnings are the shared
+    w25-proc-uart.h helpers' -Wunused-function noise every
+    persona carries (the helpers are header-wide, used by
+    other personas).
+  * `rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_w25_posix_timer.rs`: clean
+    (no diff).
+  * US-ASCII on every authored file (init.c, uart.h, pack.sh,
+    pin .rs, lane doc, this sidecar): 0 non-ASCII bytes each.
+  * persona + pack byte-identical rebuild: two consecutive
+    pack runs emit sha256
+    69d70af4cab5250ebb61f85f2576f1022aafd2ec7c1fb70ef3a4761bab46c360
+    for the /init binary and
+    2649ea9769a19ab99a935c9868cf9ad6eb20be8947b072b2b670c1e73b1ace0a
+    for the initramfs cpio -- deterministic.
+  * stage_span re-aim (FEATURED ELF measure): this lane's
+    twenty-two w25tm census arms + `w25tm done` print grew
+    the union ELF's first PT_LOAD one page (114 -> 115).
+    FEATURED union ELF re-measured on this tree
+    (agent.ld-linked, readelf per-segment page-span + 16
+    stack + DDENV): 140 PT_LOAD pages (115+14+11) = demand
+    157. `init/src/loader.rs` limit 4044 -> 4045, band
+    3888..4045 inside fence headroom 4045..4096; provenance
+    appended in `/* */` form to the limit line's inert chain.
+  * `bash tools/check-abi-freeze.sh`: rc=0, real exit code.
+    Verbatim tail:
+      PASS (regen provenance @ 50da743d9d5f)
+      (amendment-backed drift): 2 drifted row(s) covered by
+      1 new marker(s)
+      PASS: all 74 manifest-touching transition(s) since
+      latest gated manifest commit 3bb2feb4a4e3 are
+      amendment-covered
+      PASS: frozen surface identical to committed manifest
+      (regen provenance verified)
+  * own-module pins: all 8 `r_w25_posix_timer::` tests green
+    on the committed tree (machinery_intact_at_tip,
+    guest_init_wired, carrier_log_timer_proof,
+    census_honest, stage_span_reaimed, docs_hold_mechanism,
+    sidecar_holds_invocation, lane_bookkeeping).
+
+SECOND PASS (clean tree):
+  head (lane worktree): HEAD verbatim tail:
+    `test result: FAILED. 10504 passed; 798 failed; 19 ignored; 0 measured; 0 filtered out; finished in 83.51s`
+    -- own pins all 8 green on the clean tree:
+    machinery_intact_at_tip, guest_init_wired,
+    carrier_log_timer_proof, census_honest,
+    stage_span_reaimed, docs_hold_mechanism,
+    sidecar_holds_invocation, lane_bookkeeping.
+  base (merge-base worktree a35fee92f): BASE verbatim tail:
+    `test result: FAILED. 10527 passed; 767 failed; 19 ignored; 0 measured; 0 filtered out; finished in 81.33s`
+  paired FAILED-set comm diff (sorted names, comm -23/-13):
+    0 healed; 31 newly-red, every name a classified
+    expected-red class (listed, not fixed):
+    - tip-diff production-scope class x29 (these pins run
+      `git diff --name-only <merge-base>..HEAD` on whatever
+      branch hosts the suite and assert zero production
+      paths (kernel/src|shared|tools|vmm_smoke) -- every
+      feat lane's own tools/linux-guest + vmm_smoke census
+      bytes trip them identically; the corr/rev lanes' own
+      scope claims stay true on their own tips):
+      r_corr_w24_blk_persist_verify::corr_scope_zero_production_bytes
+      r_corr_w24_boot_gen3::corr_scope_is_records_domain
+      r_corr_w24_dns_udp::corr_scope_zero_production_bytes
+      r_corr_w24_http_complete::corr_scope_zero_production_bytes
+      r_corr_w24_hvc0_input::corr_scope_zero_production_bytes
+      r_corr_w24_post_exec_io::corr_scope_is_records_domain
+      r_corr_w25_blk_write_path::corr_scope_zero_production_bytes
+      r_corr_w25_eventfd::corr_scope_record_surfaces_only
+      r_corr_w25_exit_freeze::corr_scope_zero_production_bytes
+      r_corr_w25_fifo_pipe::corr_scope_record_surfaces_only
+      r_corr_w25_fileio_persist::corr_scope_record_surfaces_only
+      r_corr_w25_rtc_wallclock::corr_scope_zero_production_bytes
+      r_corr_w25_signalfd::corr_scope_record_surfaces_only
+      r_corr_w25_splice::corr_scope_record_surfaces_only
+      r_corr_w25_sysv_msq::corr_scope_record_surfaces_only
+      r_corr_w25_sysv_shm::corr_scope_record_surfaces_only
+      r_rev_w15_blk_mount::zero_production_bytes
+      r_rev_w15_exception_delivery::zero_production_bytes_rederived
+      r_rev_w15_net_bind::zero_production_bytes_rederived
+      r_rev_w16_nohz_broadcast::zero_production_bytes
+      r_rev_w16_unsafe_docs::bookkeeping
+      r_rev_w20_pdptr_shadow::zero_unowned_production_bytes
+      r_rev_w21_blk_write::zero_unowned_production_bytes
+      r_rev_w21_cf9_reset::zero_unowned_production_bytes
+      r_rev_w21_console_open::zero_unowned_production_bytes
+      r_rev_w22_blk_persist::zero_unowned_production_bytes
+      r_rev_w25_file_mmap::impl_scope_zero_production
+      r_w24_http_complete::lane_scope_is_evidence_only
+      r_w25_vcpu_inject::scope_zero_production_bytes
+    - stage_span stale-literal class x2 (my `limit: 4044 ->
+      4045` re-aim turns the still-green 4044 pins newly-red
+      -- the documented re-aim drift class the integrator
+      unions re-aim; all older stage_span pins were already
+      red at base):
+      r_rev_w25_ptrace::stage_span_chain_honest
+      r_w25_ptrace::stage_span_reaimed

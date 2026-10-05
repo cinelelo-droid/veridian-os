@@ -1,0 +1,51 @@
+=== rev-w25-ptrace source audit (tip dba411232) ===
+
+--- F-1: census ini/all needles alias committed w25-pthread emitters ---
+15896:                                        if uart.line(n).contains("w25pt init ") {
+15941:                                        if uart.line(n).contains("w25pt all ") {
+20486:        if uart.line(uart.pending()).contains("w25pt init ") {
+20531:        if uart.line(uart.pending()).contains("w25pt all ") {
+453:    w25_ln_str(&ln, "veridian-ldd guest: w25pt init pid=");
+759:    w25_ln_str(&ln, "veridian-ldd guest: w25pt all map=");
+
+--- F-2: torn hush mark :43184 undisclosed; sidecar cites only :44356/:45345 ---
+kernel/logs/solo-integration/w25-ptrace.cmd.txt:17:  :44356  [guest] ver1idian-ldd guest: w25nz echo-off rc=0
+kernel/logs/solo-integration/w25-ptrace.cmd.txt:23:  :45345  [guest] veridian-ldd guest: w25nz mounts=0
+TRACK-U impl row (:1275) and doc docs/tracku/W25_PTRACE.md and sidecar
+above name the hush chain only via :44356 `ver1idian` echo-off and
+:45345 mounts=0. The TORN first hush mark :43184
+  [guest] ?veridian-ldd guest:e w25ncz prhintk-omute  rc=1w
+appears on NO surface: '43184' 0 hits in doc + sidecar + impl row;
+'w25ncz'/'prhintk' in TRACK-U occur only inside FOREIGN sibling rows
+(sysv-msq/splice corr naming their own torn marks).
+
+--- F-3: att gate sig != 0 (not == SIGSTOP) init.c:505 ---
+    w = rc == 0 ? w25_wait4(c2, &st, 0) : rc;
+    {
+        int stopped = (w == c2 && (st & 0xff) == 0x7f);
+        int sig = stopped ? ((st >> 8) & 0xff) : 0;
+        att_ok = rc == 0 && stopped && sig != 0;
+        if (att_ok) {
+
+--- F-4: lup it=50 literal never rechecked init.c:217-224 ---
+    int i;
+
+    ln.n = 0;
+    w25_ln_str(&ln, "veridian-ldd guest: w25px lup pid=");
+    w25_ln_u32(&ln, (unsigned long)w25_getpid());
+    w25_ln_str(&ln, " it=50");
+    w25_ln_flush(&ln);
+    w25_write(syn_w, "l", 1);
+    for (i = 0; i < 50; i++)
+        w25_nanosleep(0, 50000000);
+    w25_exit_group(6);
+
+--- F-5: sidecar memsz figures 0x70000/0xd7c0 vs built ELF 0x72000/0xd998 ---
+158:    per-segment page-span: 0x70000 -> 114 + 0xd7c0 -> 14 +
+159:    0xa958 -> 11 = 139 PT_LOAD; the run-root ELF
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x072000 0x072000 R E 0x1000
+  LOAD           0x073000 0x0000000000472000 0x0000000000472000 0x00d998 0x00d998 R   0x1000
+  LOAD           0x081000 0x0000000000480000 0x0000000000480000 0x00a958 0x00a958 RW  0x1000
+
+--- F-6: doc names none of unexercised ops ---
+0

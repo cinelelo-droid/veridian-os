@@ -1,0 +1,204 @@
+LANE:      rev-w25-ptrace
+VERDICT:   REVISE (0 critical / 0 major / 1 minor / 5 notes)
+           -- the hostile independent review of w25-ptrace
+           (impl merged at dba411232, PR #465; review cut at
+           the same tip). Review doc
+           docs/reviews/REVIEW-W25-PTRACE.md; pin
+           kernel/tests/r01a-host/src/r_rev_w25_ptrace.rs;
+           evidence kernel/logs/rev-w25-ptrace/.
+
+SUBJECT:   kernel/logs/w25-ptrace/carrier-release.host-smp1-m768.log
+           122,146 lines, sha256
+           0fd6d0c30e34159304f831d5f4837d28258492c2a6654af6272e38ea30ea1be3
+           (recomputed on this tree -- byte-identical to the
+           impl sidecar's recorded claim).
+
+RE-DERIVATION SUMMARY (all verified against committed bytes,
+never trusted from the doc/summary):
+  * carrier identity: sha256 + line count + runner record
+    (iter1_terminal_marker=observed, marker_misses=0,
+    exit_status=0; identical timestamp_start/end is the
+    runner's convention, shared verbatim by every sibling
+    carrier record).
+  * marks: all eighteen w25pt/w25px marks verbatim at the
+    carrier's own line numbers (:46625 :48891 :50464 :52688
+    :55551 :58088 :59249 :60758 :62395 :63579 :64841 :66593
+    :68285 :69415 :71758 :72941 :74123 :77551), wire order
+    strictly ascending, each counted stage exactly once;
+    census `w25pt done:` :122138 with 18 fields, all=1;
+    teardown :122146.
+  * decodes recomputed: st=0x137f -> stopped sig=19
+    (SIGSTOP); st=0x057f -> stopped sig=5 (SIGTRAP);
+    st=0x0700 -> exited xst=7; st=0x0600 -> exited xst=6;
+    esx/esr rc=-3 (-ESRCH); epm rc=-1 (-EPERM); rat rc=0
+    (the re-seize); canary a=0x405000 == the built ELF's
+    w25_canary symbol (.data), v=0x50ba5ec0ffee1122 the
+    initializer, poke w=rb=0xdead5eedc0de7744, obs v= the
+    resumed tracee's own readback; grg rip=0x4014f2 inside
+    .text [0x401000..0x4022c5) and inside w25_main
+    [0x4011e6..0x4022a8), orx=62 = SYS_kill, cs=0x33.
+  * emit-after-check: every counted stage's mark emits only
+    inside its ok-branch (or after the child_a early-exit
+    TRACEME check); the fail token sits BETWEEN prefix and
+    stage on all fourteen stages -- a counted needle can
+    never alias a fail line; zero fail-exclusion guards in
+    the census arms, none needed. The two banner marks
+    (w25pt init / w25px lup) are events, consistent with
+    the doc's own enumeration.
+  * census machinery: 18 counters in
+    vmm_smoke/src/linux_leg.rs, each armed exactly twice
+    (THR live-line :15896..:15947 + tail-flush mirror
+    :20486..:20537), `w25pt done:` printed after the w25sm
+    block (:22143; pthread's own `w25pt done: map=` prints
+    earlier at :21619 -- see F-1).
+  * byte-exact: the peek address is the child's SELF-REPORT
+    over the ctl pipe and equals the ELF's w25_canary
+    symbol verbatim; poke read back byte-exact by the
+    tracer AND by the resumed tracee.
+  * sequencing facts: the rat leg (init.c :567-576) runs
+    DETACH -> ATTACH -> wait4 -> conditional second DETACH
+    -- the re-seize's stop notification consumed before
+    the release, exactly the hazard the doc names; the
+    data=0 -> -EFAULT note is bring-up record, honestly
+    framed, kernel-true.
+  * merge window `git diff dba411232^1..dba411232
+    --name-only`: exactly thirteen files (.gitignore,
+    TRACK-U, doc, loader.rs re-aim, sidecar, carrier
+    log+cmd, lib.rs, impl pin, pack script, persona .c/.h,
+    linux_leg.rs census) -- zero kernel/src/shared/
+    libveridian bytes; init touched only at the loader
+    re-aim.
+  * stage_span independent re-measure: FEATURED union ELF
+    rebuilt on this tree (run-w3 agent.ld RUSTFLAGS,
+    --features w22-virtio-console), sha256
+    776698ebf6269824d5b2832d37cfbc6855e1ad2e0fd3d1deace555e7203960ab
+    byte-identical to the recorded run-root ELF; LOAD
+    memsz 0x72000/0xd998/0xa958 -> 114+14+11 = 139
+    PT_LOAD pages, +16 stack +DDENV = demand 156; live
+    `limit: 4044` in init/src/loader.rs; band 3888..4044
+    inside fence headroom 4044..4096. (The sidecar's
+    recorded intermediate byte figures are stale -- F-5.)
+  * persona+pack byte-identical rebuild: two consecutive
+    pack runs emit /init 17960 bytes sha256
+    3bb001d39ea424f8ad1ac821b9b7f5c069d39922274626ab60f1233f57540f3e
+    and cpio 18944 bytes sha256
+    50718a41e2a1dfbc901ce61191ca58f2449d57b2ca0660ede0f824dc4c4b8ed3
+    -- matching the recorded figures exactly.
+  * foreign censuses: every sibling persona-mark census
+    prints all-zero on this wire (w25rtc's nonzero fields
+    are hardware-read counters that fire on every boot;
+    w25fp/w25fm stq= are config echoes; w25mf prints its
+    -1 sentinel fill) -- the inertness claim holds as
+    recorded.
+  * negative space: zero w25pt fail / w25px fail marks,
+    zero panic/Oops/BUG/vec=0xd on the wire.
+  * gcc gates re-run: `-fsyntax-only` on
+    w25-ptrace-init.c emits zero errors AND zero warnings
+    (as recorded); the real `-Os -Wall -Wextra` build
+    warns on exactly the two shared w25-proc-uart.h
+    helpers (w25_execve, w25_dup2) -- the sidecar's own
+    parenthetical records this honestly.
+
+FINDINGS (defect_* pins assert the FIXED states --
+expected-red until corr):
+  F-W25PT-REV-1 (m) census ini/all arms' needles
+    `w25pt init `/`w25pt all ` alias the committed
+    w25-pthread persona's emit literals
+    (w25-pthread-init.c :453/:759) -- a pthread-persona
+    carrier under this union leg feeds ini=1+all=1 on the
+    ptrace census; 2 of 18 arms not lane-distinct.
+    (defect_m_w25pt_rev1_census_ini_all_alias_pthread)
+  F-W25PT-REV-2 (n) torn first hush mark :43184
+    (`[guest] ?veridian-ldd guest:e w25ncz
+    prhintk-omute  rc=1w`) undisclosed on every surface
+    (sidecar enumerates only :44356/:45345; doc/TRACK-U
+    name no hush marks) -- F-W25MSQ-REV-1 class; the mute
+    landed (rc=1 legible), disclosure defect only.
+    (defect_n_w25pt_rev2_torn_hush_mark_undisclosed)
+  F-W25PT-REV-3 (n) `att_ok` gates `sig != 0` -- any
+    nonzero stop passes -- while the claims name sig=19
+    SIGSTOP; tme/stp pin their signals, att does not.
+    (defect_n_w25pt_rev3_att_gate_accepts_any_sig)
+  F-W25PT-REV-4 (n) `w25px lup`'s `it=50` is a literal
+    uncoupled from the `i < 50` bound -- the only numeric
+    wire field no check derives.
+    (defect_n_w25pt_rev4_lup_bound_literal_ungated)
+  F-W25PT-REV-5 (n) sidecar records PT_LOAD intermediates
+    `0x70000 -> 114 + 0xd7c0 -> 14` that misquote the cited
+    ELF (real 0x72000/0xd998; 0x70000 spans 112 pages --
+    totals/sha/demand correct).
+    (defect_n_w25pt_rev5_sidecar_ptload_figures_stale)
+  F-W25PT-REV-6 (n) the unexercised ops surface
+    (PEEKTEXT/POKEDATA/PEEKUSER/POKEUSER, SETREGS,
+    GETFPREGS, SIGINFO, resume-time signal injection,
+    SYSCALL family, SEIZE/INTERRUPT/LISTEN + PTRACE_O_*
+    events, -EIO door) named nowhere.
+    (defect_n_w25pt_rev6_unexercised_surface_unnamed)
+
+EARLY-WIRE DISCLOSURE (this lane's own records): the
+torn `w25nz printk-mute` mark at carrier :43184 is an
+uncounted hush mark whose bytes were shredded on the
+early COM1 window; per lane convention this is disclosed
+verbatim here and never re-run for -- the carrier is the
+committed record.
+
+GATES (verbatim tails recorded below):
+  * paired suite base-vs-HEAD: sequential /tmp runs,
+    new reds = exactly the six defect_* pins + classified
+    expected-red classes (see SECOND PASS).
+  * `bash tools/check-abi-freeze.sh`: real exit.
+  * `rustfmt --edition 2021` on the pin file only.
+  * US-ASCII on every authored file (pin .rs, review doc,
+    this sidecar, evidence files): python byte scan.
+  * FEATURED ELF rebuild + readelf re-measure (above).
+  * tcg-boot-smoke CI: systemic billing red, identical on
+    merged siblings -- not chased.
+
+SECOND PASS (verbatim tails):
+
+  paired suite (SEQUENTIAL /tmp legs, base worktree at clean
+  dba411232 with its own CARGO_TARGET_DIR):
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<lane>-target \
+      cargo test --manifest-path \
+      <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+    base: test result: FAILED. 10492 passed; 764 failed;
+          19 ignored; 0 measured; 0 filtered out;
+          finished in 55.77s
+    head: test result: FAILED. 10507 passed; 771 failed;
+          19 ignored; 0 measured; 0 filtered out;
+          finished in 55.69s
+    FAILED-set comm diff: new reds = the six defect_* pins
+    (expected-red by design) + a transient
+    review_bookkeeping red that caught a non-ASCII TRACK-U
+    quote inside the evidence file -- the evidence was
+    rewritten and the pin re-ran green on the same binary
+    (r_rev_w25_ptrace::tests::review_bookkeeping ... ok);
+    resolved reds = none. Full record:
+    kernel/logs/rev-w25-ptrace/suite-failed-diff.txt.
+    All sixteen green re-derivation pins passed on the
+    first pass; the durable new-red set is exactly the six
+    defect pins.
+
+  abi-freeze:
+    bash tools/check-abi-freeze.sh
+    tail: PASS: all 74 manifest-touching transition(s)
+          since latest gated manifest commit 3bb2feb4a4e3
+          are amendment-covered
+          PASS: frozen surface identical to committed
+          manifest (regen provenance verified)
+          exit 0
+
+  rustfmt:
+    rustfmt --edition 2021 --check
+      kernel/tests/r01a-host/src/r_rev_w25_ptrace.rs
+    -> clean (exit 0)
+
+  US-ASCII sweep (python byte scan over authored files):
+    r_rev_w25_ptrace.rs, REVIEW-W25-PTRACE.md, this sidecar,
+    suite-failed-diff.txt, source-audit.log,
+    evidence-slices.log: zero non-ASCII bytes.
+
+  tcg-boot-smoke: systemic billing red, identical on merged
+  siblings -- not chased (repo-wide CI state, not a lane
+  attribute).

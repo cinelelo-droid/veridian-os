@@ -140,7 +140,11 @@ w22-virtio-console`) re-measured on this tree -- 138 PT_LOAD
 pages (113+14+11) + 16 stack + DDENV = demand 155; the
 `limit: 4043` band holds inside fence headroom 4043..4096
 (the lane's census arms + prints fit inside the existing
-band).
+band). Unioned onto the posix-timer tip the merged tree
+re-measures 140 PT_LOAD pages (115+14+11), demand 157 ->
+`limit: 4045` HELD (the w25dr arms fit inside the first
+LOAD's 115th page; union supersession re-derived at merge,
+lane measure recorded verbatim).
 
 ## Pins
 

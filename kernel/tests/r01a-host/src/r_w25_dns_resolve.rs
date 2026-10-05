@@ -39,9 +39,11 @@
 //! Scope: evidence + pins + docs + bookkeeping + the leg-side
 //! w25dr machinery (vmm_smoke is declared test domain) + the
 //! persona + its pack script + the init/src stage_span re-aim
-//! the re-measured demand named (demand 155 held, band
-//! 3888..4043 inside the fence). ZERO kernel/src bytes; ZERO
-//! shared/libveridian bytes; init touched only at loader.rs.
+//! the re-measured demand named (lane-tip measure 138 PT_LOAD
+//! demand 155 -> band 4043; the union onto the posix-timer
+//! tip re-derived 140 PT_LOAD demand 157 -> band 4045 HELD).
+//! ZERO kernel/src bytes; ZERO shared/libveridian bytes;
+//! init touched only at loader.rs.
 
 #[cfg(test)]
 mod tests {
@@ -438,13 +440,16 @@ mod tests {
     }
 
     /// The stage_span re-aim the union ELF's re-measure named:
-    /// the FEATURED union ELF on this tree measures 138 PT_LOAD
-    /// pages (113+14+11) + 16 stack + DDENV = demand 155 -- the
-    /// 3888..4043 band holds inside the same fence headroom.
+    /// the lane-tip measure was 138 PT_LOAD pages (113+14+11) +
+    /// 16 stack + DDENV = demand 155 -> band 4043; unioned onto
+    /// the posix-timer tip the FEATURED ELF re-measures 140
+    /// PT_LOAD pages (115+14+11) + 16 stack + DDENV = demand
+    /// 157 -- the 3888..4045 band holds inside the same fence
+    /// headroom (union supersession re-derived at merge).
     #[test]
     fn stage_span_reaimed() {
         let loader = read_anchor("init/src/loader.rs");
-        for needle in ["limit: 4043", "Re-aim (w25-dns-resolve", "demand 155"] {
+        for needle in ["limit: 4045", "Re-aim (w25-dns-resolve", "demand 157"] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
     }
