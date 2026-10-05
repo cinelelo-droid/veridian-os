@@ -6,7 +6,8 @@ RUNNER:    worktree
 BASE:      wave1/integration @5f806601d (paired worktree
            /tmp/veridian-base-w25ss, detached)
 BRANCH:    corr/w25-sysv-shm (lane corr-w25-sysv-shm)
-COMMITS:   (see git log wave1/integration..HEAD)
+COMMITS:   605871bce corr-w25-sysv-shm: close all 6
+           rev-w25-sysv-shm findings (record-domain)
 PR:        base wave1/integration, title
            `corr-w25-sysv-shm: x6`
 VERDICT:   all six defect pins green -- via real fixes on
@@ -142,17 +143,42 @@ EXPECTED-RED (integrator-owned, not chased) --
 
 PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
   base  /tmp/veridian-base-w25ss @5f806601d detached:
-        (pending -- commit 2 patches the verbatim tail +
-         sorted list kernel/logs/corr-w25-sysv-shm/
-         base-failed.txt)
-  head  this worktree committed:
-        (pending -- commit 2 patches the verbatim tail +
-         sorted list kernel/logs/corr-w25-sysv-shm/
-         head-failed.txt)
-  base-only (healed, base-red -> head-green): expected
-        exactly the six defect_*_w25ss_rev{1..6} pins,
-        each flipped by its real fix.
-  head-only (new red): the EXPECTED-RED classes above.
+        test result: FAILED. 10253 passed; 715 failed;
+        19 ignored; 0 measured; 0 filtered out
+        (sorted list kernel/logs/corr-w25-sysv-shm/
+        base-failed.txt, 715 entries; verbatim suite log
+        base-suite.log)
+  head  this worktree @605871bce committed:
+        test result: FAILED. 10265 passed; 712 failed;
+        19 ignored; 0 measured; 0 filtered out
+        (sorted list kernel/logs/corr-w25-sysv-shm/
+        head-failed.txt, 712 entries; verbatim suite log
+        head-suite.log)
+  base-only (healed, base-red -> head-green) -- exactly
+        the six defect pins, each flipped by its real fix:
+        r_rev_w25_sysv_shm::tests::defect_m_w25ss_rev1_abort_counts_stage
+        r_rev_w25_sysv_shm::tests::defect_n_w25ss_rev2_bookends_are_armed
+        r_rev_w25_sysv_shm::tests::defect_n_w25ss_rev3_echo_off_loss_attribution
+        r_rev_w25_sysv_shm::tests::defect_n_w25ss_rev4_fsyntax_warnings_misbound
+        r_rev_w25_sysv_shm::tests::defect_n_w25ss_rev5_all_aggregate_drops_chk
+        r_rev_w25_sysv_shm::tests::defect_n_w25ss_rev6_echo_off_quote_normalized
+  head-only (new red) -- three sibling self-purity pins,
+        all integrator-owned expected-red (a prior lane's
+        frozen scope cannot name a successor lane's file):
+        r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+          -- "undeclared kernel/tests byte in the lane
+             delta: kernel/tests/r01a-host/src/
+             r_corr_w25_sysv_shm.rs" (fifo lane's frozen
+             delta enumerates every kernel/tests file it
+             knows; this lane's pin file is a successor
+             byte it cannot declare)
+        r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+          -- same mechanism, same byte
+        r_rev_w16_unsafe_docs::tests::bookkeeping
+          -- "reviewed-lane byte touched: docs/tracku/
+             CORR_W25_SYSV_SHM.md" (w16 review pin guards
+             the docs/tracku surface against successor
+             lane docs it cannot name)
 
 GATES:
   host suite  cd /tmp && RUST_MIN_STACK=16777216 \
@@ -161,15 +187,15 @@ GATES:
     (paired base/head comm on sorted FAILED lists;
      verbatim logs kernel/logs/corr-w25-sysv-shm/
      {base,head}-suite.log + {base,head}-failed.txt)
-  abi-freeze  bash tools/check-abi-freeze.sh   -> result
-    verbatim in kernel/logs/corr-w25-sysv-shm/
-    abi-freeze.log
+  abi-freeze  bash tools/check-abi-freeze.sh   -> PASS
+    (rc=0; verbatim in kernel/logs/corr-w25-sysv-shm/
+    abi-freeze.log)
   vmm_smoke   cargo build -p vmm_smoke --target
               x86_64-unknown-none --release --features
               w22-virtio-console (no vmm_smoke edits this
-              lane; the build is a tree gate) -> verbatim
-              in kernel/logs/corr-w25-sysv-shm/
-              vmm-build.log
+              lane; the build is a tree gate) -> PASS
+              (rc=0; verbatim in kernel/logs/
+              corr-w25-sysv-shm/vmm-build.log)
   persona     gcc -fsyntax-only + real -Os build on
               tools/linux-guest/src/w25-sysvshm-init.c ->
               syntax check zero warnings, -Os build emits
