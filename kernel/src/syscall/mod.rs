@@ -8359,6 +8359,17 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             }
         }
+        abi::SYS_VM_VCPU_INIT => {
+            let caller_root = match current_cspace_root() {
+                Ok(r) => r.object_handle(),
+                Err(_) => return u64::MAX,
+            };
+            let mut space = crate::cap::space::CAP_SPACE.lock();
+            match space.vm_vcpu_init(caller_root, frame.rdi, frame.rsi, frame.rdx) {
+                Ok(()) => 0,
+                Err(err) => err.as_return_code(),
+            }
+        }
         _ => {
             crate::serial_println!("[SYSCALL] Unknown syscall: {}", syscall_num);
             u64::MAX // -1

@@ -658,14 +658,14 @@ mod tests {
         // (F-W25MQ-REV-2); the inotify-union comment's demand
         // literal also healed to the honest 148 (F-W25MQ-REV-7).
         assert_eq!(
-            loader.matches("limit: 4041").count(),
+            loader.matches("limit: 4043").count(),
             1,
-            "m-AM32-1: stage_span limit: 4039 census != 1 \
+            "m-AM32-1: stage_span limit: 4043 census != 1 \
              (the heal keeps exactly one surviving limit row)"
         );
         assert!(
-            !loader.contains("limit: 4041"),
-            "m-AM32-1: stale base-side limit: 4038 row present"
+            !loader.contains("limit: 4042"),
+            "m-AM32-1: stale base-side limit: 4042 row present"
         );
     }
 

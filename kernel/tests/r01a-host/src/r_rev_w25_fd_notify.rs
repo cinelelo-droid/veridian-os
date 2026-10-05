@@ -461,7 +461,7 @@ mod tests {
            heal literals 4030/125/142 -> 4031/126/143 and the arm
            5_238 -> 5_246; assertions keep their meaning (the
            merged loader state at the live literals). */
-        assert!(loader.contains("limit: 4041" /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */) /* Re-aim (integrator): fifo-pipe union 145 */);
+        assert!(loader.contains("limit: 4043" /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */) /* Re-aim (integrator): fifo-pipe union 145 */);
         assert!(loader.contains("131 PT_LOAD") /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fifo-pipe union */);
         assert!(loader.contains("demand 153") /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fifo-pipe union */);
         assert!(lib.contains("\"init/src/loader.rs\" => 5_260") /* Re-aim (integrator): fifo-pipe union */);
@@ -683,7 +683,7 @@ mod tests {
            keeps its meaning (impl pin cites the LIVE heal's own
            literals, not the predecessor's). */
         let loader = read_anchor(LOADER_RS);
-        assert!(loader.contains("limit: 4041" /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */) /* Re-aim (integrator): fifo-pipe union 145 */);
+        assert!(loader.contains("limit: 4043" /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */) /* Re-aim (integrator): fifo-pipe union 145 */);
         assert!(loader.contains("131 PT_LOAD") /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fifo-pipe union */);
         assert!(loader.contains("demand 153") /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fifo-pipe union */);
         // FIXED surface: the impl pin asserts the live heal's own

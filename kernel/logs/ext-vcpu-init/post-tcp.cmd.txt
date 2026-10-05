@@ -1,0 +1,46 @@
+TIMESTAMP: 2026-10-04T13:40:23Z
+RUNNER: Devin session 7347d290d54c4158b289f499d785f9e0
+BASE: f33dcba500b665f9e91d53ace41f4f55a07dbbf8
+SOURCE_HEAD: 59327f87934d7588ba51f0fb309d73bb8e8438cd
+PREVIOUS_HEAD: 8a40788bc74ee1c661622203c7feac80a00f872f
+BRANCH: feat/ext-vcpu-init
+HOST_CWD: /tmp
+HOST_COMMAND: RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<worktree>
+cargo test --manifest-path <worktree>/kernel/tests/r01a-host/Cargo.toml --lib
+FOCUSED: same invocation with r_ext_vcpu_init, r_ext_smp_ipi,
+r_ext_vmcs_state and -- --nocapture; sequential per-worktree extractors.
+BASE_WORKTREE: /home/ubuntu/repos/veridian-os-vcpu-init-tcp-base
+HEAD_WORKTREE: /home/ubuntu/repos/veridian-os
+BASE_RESULT: FAILED. 9704 passed; 634 failed; 19 ignored
+HEAD_RESULT: FAILED. 9690 passed; 655 failed; 19 ignored
+PAIR: LC_ALL=C sort -u and comm; 22 added; 1 healed; 633 shared.
+Both added/healed name sets are byte-identical to post-rtc-corr pair.
+NEW_SHARED: five old staging pins assert limit 4021; incoming limit is 4022
+on both sides. Exact names and panics retained in paired receipts.
+SHARED_GREEN: defect_am12_1_dup_loader_arm; incoming expected_count=5118
+matches live loader recount. Assert body unchanged. Net shared +5 -1 = +4.
+INCOMING: all eight TCP bulk pins green on base/head; original incoming
+report, pin module, loader, persona and logs byte-identical to integration.
+SOURCE_EQ: kernel/shared/libveridian and target INIT/VMCS engines unchanged
+from previous head. TCP producer added/deleted lines match integration;
+the existing warm solicitation call is retained in linux_leg.rs.
+FORMAT: bash kernel/logs/ext-vcpu-init/check-format.sh; PASS.
+KERNEL: cargo check -p veridian-kernel --target x86_64-unknown-none; PASS.
+FEATURES: same check --features acpi,hypervisor-vmx,hypervisor-svm; PASS.
+VMM: VMM_SMOKE_FEATURES=ext-smp-ipi cargo check -p vmm_smoke
+--target x86_64-unknown-none --features ext-smp-ipi; PASS.
+CLIPPY: cargo clippy -p veridian-kernel --target x86_64-unknown-none;
+FAIL on both sides, shared/src/sched_gate.rs:21 redundant_comparisons.
+FREEZE: bash tools/check-abi-freeze.sh; FAIL on both sides;
+lost immutable marker ee1cbf3a. No guard or frozen record repair performed.
+FOCUSED_RESULT: INIT 7/0; SMP 10/1; VMCS 4/1; the two remaining reds are
+superseded bookkeeping literals. Graph products match previous extraction.
+NEVER_TOUCHED: prior assertions, carrier receipts, SYS_VM_RESET contract,
+historical ledger rows, row 1-93 prose. Incoming evidence retained verbatim.
+NORMALIZATION: raw gate hashes retained; UTF-8 -> ASCII//TRANSLIT plus
+trailing blank/EOF blank removal. Prior logs unchanged.
+PUBLICATION: pending; freeze PASS required before push.
+CARRIER: repeated with current kernel/VMM and existing guest artifacts;
+warm target commit/release and AP restart observed. Outer 420-second
+build/run timeout returned 124, final census/terminal marker absent.
+post-tcp-carrier.cmd.txt records exact command, hashes and observation bound.

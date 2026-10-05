@@ -1,0 +1,125 @@
+# rev-w25-sysv-msq -- source audit transcript
+# every check re-derived on this tree @728154184
+
+## A. emit-after-check ordering (tools/linux-guest/src/w25-sysvmsq-init.c)
+-- every counted mark emits inside its `if (x_ok)` (or verified-branch) block;
+   the F-W25SE-REV-2 get/sal class is NOT repeated
+331:    if (get_ok) {
+332:        w25_ln_str(&ln, "veridian-ldd guest: w25sm get id=");
+336:        w25_ln_str(&ln, "veridian-ldd guest: w25sm fail get"
+348:    if (snd_ok) {
+349:        w25_ln_str(&ln, "veridian-ldd guest: w25sm snd r0=0"
+352:        w25_ln_str(&ln, "veridian-ldd guest: w25sm fail snd"
+370:    if (typ_ok) {
+389:    if (stt_ok) {
+415:    if (e2b_ok) {
+434:    if (noe_ok) {
+451:    if (nwt_ok) {
+489:    if (syc_ok) {
+509:    if (snw_ok) {
+525:        if (rp_ok) {
+547:    if (lsp_ok) {
+586:    if (sc2_ok) {
+606:    if (rm2_ok) {
+622:        if (rp2_ok) {
+645:    if (rmv_ok) {
+-- fail marks ride `w25sm fail <stage>`/`w25sn fail <stage>` (fail BETWEEN
+   prefix and stage -- a counted `w25sm <stage>` needle can never alias;
+   zero `<stage> fail` guards needed in the leg and zero present)
+-- child A: `w25sn arm rc=1` emits go-gated (after w25_read), `w25sn rcv`
+   only inside `rc == 11 && rx.mtype == 7` (:252-257)
+-- child B: `w25sn brm rc=1` go-gated, `w25sn drm` only inside
+   `rc == -W25_EIDRM` (:288-291)
+-- frk/fr2 emit after the fork succeeded (fail path emits `fail frk`/`fail fr2`)
+
+## B. the /proc/<pid>/syscall blocked-wait proof (a queue has no GETZCNT)
+    sm_syscall_nr(pid): opens /proc/<pid>/syscall, parses LEADING DIGITS of
+    the first field -> the in-kernel syscall number
+    sm_wait_msgrcv(pid): polls <= 400 x 5ms until nr == 70 (sys_msgrcv)
+    parent: syc nr=70 emits ONLY after a nr==70 read; sc2 same for child B.
+    Wire proves both waits real: syc :59790 after arm :58565; sc2 :68991
+    after brm :67797; rcv :61114 lands between; drm :70055 after sc2.
+
+## C. go/ack serialization at code level + wire level
+    w25_pipe(go)/w25_pipe(ack) per child; child emits arm/brm then writes
+    'a' on ack; parent reads ack before the staged syscall (msgsnd type-7 /
+    IPC_RMID), then reads ack again post-return; snw/rm2 emit POST-ack.
+    Wire: frk :57566 < arm :58565 < syc :59790 < rcv :61114 < snw :62275
+    < rp :63816 < lsp :65422 -- strictly ascending, single COM1 writer.
+
+## D. 120-byte msqid_ds mirror (w25-sysvmsq-uart.h) vs real x86_64 msqid64_ds
+    struct: ipc64_perm @0..47 + msg_stime @48 + msg_rtime @56 + msg_ctime @64
+    + msg_cbytes @72 + msg_qnum @80 + msg_qbytes @88 + msg_lspid @96 +
+    msg_lrpid @100 + msg_unused3 @104 + msg_unused4 @112 = 120 bytes.
+    stt decode verified: qnum@80=2, cbytes@72=22, lspid@96=1,
+    qbytes@88=16384, ctime@64!=0 -- consistent with queue {1,3} after typ.
+
+## E. syscall nrs + IPC constants (uapi x86_64, re-checked)
+    msgget=68 msgsnd=69 msgrcv=70 msgctl=71 -- correct
+    IPC_CREAT=01000 IPC_EXCL=02000 IPC_NOWAIT=04000 MSG_NOERROR=010000
+    MSG_EXCEPT=020000 IPC_RMID=0 IPC_SET=1 IPC_STAT=2 -- correct
+    errno: E2BIG=7 EAGAIN=11 EINVAL=22 ENOSYS=38 ENOMSG=42 EIDRM=43 -- correct
+
+## F. merge window e2a359498^1..e2a359498 (13 files, zero production outside
+   declared surfaces)
+    .gitignore
+    TRACK-U-NATIVE-USERLAND.md
+    docs/tracku/W25_SYSV_MSQ.md
+    init/src/loader.rs            -- provenance fold only: main side already
+                                     had `limit: 4042` (syslog-kmsg union);
+                                     merge appended the msq Re-aim chain
+    kernel/logs/solo-integration/w25-sysv-msq.cmd.txt
+    kernel/logs/w25-sysv-msq/carrier-release.host-smp1-m768.{cmd.txt,log}
+    kernel/tests/r01a-host/src/lib.rs
+    kernel/tests/r01a-host/src/r_w25_sysv_msq.rs
+    tools/linux-guest/pack-w25-sysvmsq-initramfs.sh
+    tools/linux-guest/src/w25-sysvmsq-init.c
+    tools/linux-guest/src/w25-sysvmsq-uart.h
+    vmm_smoke/src/linux_leg.rs
+    ZERO kernel/src/shared/libveridian bytes outside declared surfaces.
+
+## G. stage_span chain (FEATURED union ELF re-measured on THIS tree)
+    readelf -lW target/x86_64-unknown-none/release/vmm_smoke
+    (--features w22-virtio-console, agent.ld, release rustflags):
+      LOAD R+E  0x400000 size 0x071000 -> 113 pages
+      LOAD R    0x471000 size 0x00d888 ->  14 pages
+      LOAD RW   0x47f000 size 0x00a958 ->  11 pages
+    = 138 PT_LOAD pages (113+14+11) + 16 stack + DDENV = demand 155
+    -> live `limit: 4043` in init/src/loader.rs :2804 -- matches the
+    integrator heal's chain entry verbatim; the lane's own 137/154 -> 4042
+    measure stays recorded as lane-verbatim. sha256 of this build
+    15f89db89951928d.. (env-dependent; the page-span is the portable claim).
+
+## H. gcc gate re-run (real build, this lane)
+    gcc -static -nostdlib -Os -Wall -Wextra -o /tmp/w25msq-init \
+        tools/linux-guest/src/w25-sysvmsq-init.c
+    -> exactly 2 -Wunused-function warnings: w25_execve (:191) and
+    w25_dup2 (:162) in the shared w25-proc-uart.h layer (persona calls
+    neither). The impl sidecar claims warnings exist under the -Os build
+    without naming a count -- honest.
+
+## I. heal-diff audit (01789650c, 26 pin files re-aimed 4041/4042 -> 4043)
+    m-AM32-1 healed honestly: matches("limit: 4043")==1 AND
+    !contains("limit: 4042") -- satisfiable again.
+    DEFECT found: r_corr_w25_posix_mq::corr_rev2_stale_needle_not_live
+    tail assert `loader.matches("limit: 4043").count() == 0` ("a stale
+    4038 limit row survives") now counts the LIVE literal -- unsatisfiable
+    by construction (third recurrence of F-W25SE-REV-4(b): 4039->4041->4043).
+    Its sibling assert `audit.contains("!loader.contains(\"limit:
+    4038\")")` now fails on stale-literal drift (am32 honestly names 4042).
+    Pin already in audit-merge-34 new-red census -- carried-red at tip.
+    am34's own live-literal census (`matches("limit: 4041")==1` + the
+    n-AM34-2 fd-notify 4041-tag asserts) went red by the same heal's
+    drift class -- documented expected-red, not pinned (the heal
+    supersedes frozen literals; the class is recorded, never edited).
+
+## J. hush-mark enumeration (F-W25MSQ-REV-1 re-anchors)
+    persona emit order: printk-mute (:104) -> echo-off (:117) -> mounts (:126)
+    carrier: :43187 `?veridian-ldd guest:e w25ncz prhintk-omute  rc=1w`
+             :44359 `ver1idian-ldd guest: w25nz echo-off rc=0`
+             :45348 `veridian-ldd guest: w25nz mounts=0`
+    sidecar :17-23 names :44359 + :45348 only.
+    TRACK-U `| w25-sysv-msq |` row :1267: "the first hush mark carried the
+    `ver1idian` byte-mangle (`w25nz echo-off rc=0` :44359...)".
+    doc W25_SYSV_MSQ.md: zero hush-mark mentions.
+    The mute succeeded (rc=1 legible); the defect is ordering + disclosure.

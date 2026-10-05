@@ -543,6 +543,7 @@ pub const SYS_TCB_BIND_NOTIFICATION: u64 = 92;
 /// or the generation is exhausted (`SYS_ERR_VM_DENIED`).
 /// RAX = 0 + RDX = new boot generation on success.
 pub const SYS_VM_RESET: u64 = 93;
+pub const SYS_VM_VCPU_INIT: u64 = 94;
 /// Exit-status classes — kernel-assigned at the terminal transition;
 /// userland supplies only the low-32 `code` of `SYS_PROCESS_EXIT`.
 pub const EXIT_CLASS_EXITED: u64 = 1;

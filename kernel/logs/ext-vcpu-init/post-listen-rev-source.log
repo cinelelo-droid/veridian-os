@@ -1,0 +1,42 @@
+680a4cf89dd0fdd07aaccbb6f0913567e0fe2b4a
+63ca659c1f131e62846c44f966cc7b4a1d93121b
+.gitignore
+TRACK-U-NATIVE-USERLAND.md
+docs/reviews/REVIEW-W25-TCP-LISTEN.md
+docs/ring0/ABI-FREEZE-1.0.md
+kernel/logs/rev-w25-tcp-listen/evidence-slices.log
+kernel/logs/rev-w25-tcp-listen/source-audit.log
+kernel/logs/rev-w25-tcp-listen/suite-failed-diff.txt
+kernel/logs/solo-integration/rev-w25-tcp-listen.cmd.txt
+kernel/tests/r01a-host/src/lib.rs
+kernel/tests/r01a-host/src/r_audit_merge11_w1.rs
+kernel/tests/r01a-host/src/r_audit_merge12_w1.rs
+kernel/tests/r01a-host/src/r_audit_merge13_w1.rs
+kernel/tests/r01a-host/src/r_audit_merge14_w1.rs
+kernel/tests/r01a-host/src/r_audit_merge15_w1.rs
+kernel/tests/r01a-host/src/r_audit_merge16_w1.rs
+kernel/tests/r01a-host/src/r_audit_merge17_w1.rs
+kernel/tests/r01a-host/src/r_audit_merge18.rs
+kernel/tests/r01a-host/src/r_audit_merge19.rs
+kernel/tests/r01a-host/src/r_audit_merge20.rs
+kernel/tests/r01a-host/src/r_audit_merge21.rs
+kernel/tests/r01a-host/src/r_audit_merge22.rs
+kernel/tests/r01a-host/src/r_audit_merge23.rs
+kernel/tests/r01a-host/src/r_audit_merge24.rs
+kernel/tests/r01a-host/src/r_rev_w25_tcp_listen.rs
+runtime_persona_runner_formal_delivery_assertions_equal_f88afb3a7=PASS
+incoming_review_audit_reaims_preserved=PASS
+4a477d03409673ef8a682375ffa8ffccdcd959edda3a392a776963caf95f8292  kernel/src/vm.rs
+a113e1d0bd0d80348857edb9b4a81ea8b60a05e2a3c62b424aeca3ab38b27b41  kernel/src/cap/space.rs
+80b16d311077905762ec790ea9ad6413be48e7ae5a44bf8d884d632b623c13b4  kernel/src/arch/x86_64/vmxrun.rs
+7094e66f06e86122eb971cf0055f49c09d0052898f4e50917d115d743a04d485  vmm_smoke/src/linux_leg.rs
+bd56340feddcdb4a22a823c1842d13e8d615ef51df5b6c9798ea75874cc137f7  vmm_smoke/src/linux_leg/smp_entry.rs
+8c3cae9a786a8dda00d10a9ac6614011f9eafd25af59b8556f2739a492449a62  vmm_smoke/src/boot/smp.rs
+8105f79d988a8ac7485a310a4a525fe0ed3f9a137dc09331bebafdb87c27285a  tools/run-w3-linux-guest-r2.sh
+96eb33cdd6a5ba758c6911d9978e0262a33c66e2c5f7bfdfc61831b12eb8587e  kernel/logs/ext-vcpu-init/products.rs
+9e19341329f79b88b9c3d7d1857fc15ad9eb8d1e45aa2ef34c21233eb4989e2a  kernel/logs/ext-vcpu-init/adapters.rs
+f4a26692cc0f0a3a403b4c4ef339c316d5c0fbc0a6e3bd6ac78d2d55f9a91400  kernel/logs/ext-vcpu-init/init-roundtrip.rs
+864f384c47a5b1f16a8bb904250fe355c5b1ab9303cc69292c5db3c423630b5b  kernel/tests/r01a-host/src/r_ext_smp_ipi.rs
+ae93ddb862970fbd1f097e429cd9457aea0879c53067fd316c360ca7763ba197  kernel/tests/r01a-host/src/r_ext_vcpu_init.rs
+7792e9eef196ec7cacee7a250cfeb3daac24a5523aa6d14b93d0f4271e77b1c6  kernel/tests/r01a-host/src/r_ext_vmcs_state.rs
+f4aecb1031b5b27758c787f03b455a60f0585abb1b739ed6615d797d4348a1fb  kernel/logs/ext-vcpu-init/post-listen-carrier.log

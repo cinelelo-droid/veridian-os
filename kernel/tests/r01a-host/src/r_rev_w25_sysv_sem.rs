@@ -30,7 +30,7 @@
 //! level, the merge-scope diff (zero production bytes; the
 //! sibling pin edits are the integrator's stage_span heal
 //! class -- with three real defects authored, F-4/F-8),
-//! and the stage_span re-aim (union `limit: 4041`, 136
+//! and the stage_span re-aim (union `limit: 4043`, 136
 //! PT_LOAD (111+14+11), demand 153, band 3888..4041 --
 //! re-measured on this tree from the FEATURED union ELF).
 //!
@@ -84,7 +84,7 @@
 //!   pairs 136 PT_LOAD) so the pin is unsatisfiable at tip;
 //!   (b) `r_corr_w25_posix_mq::corr_rev2_stale_needle_not
 //!   _live`'s tail assert now counts the LIVE literal
-//!   `matches("limit: 4041").count() == 0` -- red by
+//!   `matches("limit: 4043").count() == 0` -- red by
 //!   construction (was already live-red at 4039); (c)
 //!   `r_audit_merge32::defect_m_am32_1`'s contradiction was
 //!   re-authored at 4041 (the exact F-W25MQ-REV-2 mistake
@@ -741,7 +741,7 @@ mod tests {
             "init/src/loader.rs",
         ]);
         assert!(loader_diff.contains("-            limit: 4040"));
-        assert!(loader_diff.contains("+            limit: 4041"));
+        assert!(loader_diff.contains("+            limit: 4043"));
         assert!(loader_diff.contains("Re-aim (w25-sysv-sem union, FEATURED re-measure)"));
     }
 
@@ -778,7 +778,7 @@ mod tests {
     fn stage_span_reaimed_honestly() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4041",
+            "limit: 4043",
             "Re-aim (w25-sysv-sem union, FEATURED re-measure)",
             "136 PT_LOAD pages (111+14+11)",
             "demand 153",
@@ -1028,7 +1028,7 @@ mod tests {
     /// surfaces -- (a) `r_w25_eventfd`'s lane-verbatim needle
     /// became the impossible "134 PT_LOAD 109+14+11 demand
     /// 153"; (b) `corr_rev2`'s tail assert counts the live
-    /// literal `matches("limit: 4041") == 0`; (c)
+    /// literal `matches("limit: 4043") == 0`; (c)
     /// `defect_m_am32_1`'s contradiction re-authored at
     /// 4041. FIXED: each needle names its superseded
     /// literal (the eventfd 151 measure; the stale-side
@@ -1044,12 +1044,12 @@ mod tests {
             "eventfd impossible needle healed before corr"
         );
         assert!(
-            corr.contains("loader.matches(\"limit: 4041\")"),
+            corr.contains("loader.matches(\"limit: 4043\")"),
             "corr_rev2 stale-side needle healed before corr"
         );
         assert!(
-            audit.contains("loader.matches(\"limit: 4041\")")
-                && audit.contains("!loader.contains(\"limit: 4041\")"),
+            audit.contains("loader.matches(\"limit: 4043\")")
+                && audit.contains("!loader.contains(\"limit: 4043\")"),
             "am32 contradiction healed before corr"
         );
         // FIXED: the verbatim-measure needle pairs 134 with

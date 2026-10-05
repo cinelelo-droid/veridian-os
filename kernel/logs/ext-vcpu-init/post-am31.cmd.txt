@@ -1,0 +1,44 @@
+TIMESTAMP: 2026-10-04T13:53:30Z
+RUNNER: Devin session 7347d290d54c4158b289f499d785f9e0
+BASE: f1337f17be735fd84e266e487f8c63d33df06526
+SOURCE_HEAD: 165dad60981c15ddc8447d86153a3af7be4d2235
+PREVIOUS_HEAD: 947365caad0b3139054348f5ecd2227ab93fd7b7
+BRANCH: feat/ext-vcpu-init
+HOST_CWD: /tmp
+HOST_COMMAND: RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<worktree>
+cargo test --manifest-path <worktree>/kernel/tests/r01a-host/Cargo.toml --lib
+FOCUSED: same invocation with r_ext_vcpu_init, r_ext_smp_ipi,
+r_ext_vmcs_state and -- --nocapture; sequential per-worktree extractors.
+BASE_WORKTREE: /home/ubuntu/repos/veridian-os-vcpu-init-am31-base
+HEAD_WORKTREE: /home/ubuntu/repos/veridian-os
+BASE_RESULT: FAILED. 9712 passed; 636 failed; 19 ignored
+HEAD_RESULT: FAILED. 9698 passed; 657 failed; 19 ignored
+PAIR: LC_ALL=C sort -u and comm; 22 added; 1 healed; 635 shared.
+Both added/healed sets byte-identical to post-tcp pair. Net shared +2.
+NEW_SHARED: r_audit_merge31 merge_unions_verified: TRACK-U 798 on base,
+799 on head versus literal 797; sanctioned_supersessions_honest: old
+limit: 4021 needle versus incoming loader limit 4022. Assertions unchanged.
+INCOMING: audit-merge-31 8 pass/2 fail on both sides; loader and sorted MODS
+fixed-state defect pins green through integration's census/sort repairs.
+All eight TCP bulk pins remain green on both sides.
+SOURCE_EQ: all production, personas, carrier runner and INIT/VMCS engines
+unchanged from 947365caa; incoming audit report/pins/logs/sidecar unchanged.
+FORMAT: bash kernel/logs/ext-vcpu-init/check-format.sh; PASS.
+KERNEL: cargo check -p veridian-kernel --target x86_64-unknown-none; PASS.
+FEATURES: same check --features acpi,hypervisor-vmx,hypervisor-svm; PASS.
+VMM: VMM_SMOKE_FEATURES=ext-smp-ipi cargo check -p vmm_smoke
+--target x86_64-unknown-none --features ext-smp-ipi; PASS.
+CLIPPY: cargo clippy -p veridian-kernel --target x86_64-unknown-none;
+FAIL on both sides, shared/src/sched_gate.rs:21 redundant_comparisons.
+FREEZE: bash tools/check-abi-freeze.sh; FAIL on both sides;
+lost immutable marker ee1cbf3a. No guard or frozen record repair performed.
+FOCUSED_RESULT: INIT 7/0; SMP 10/1; VMCS 4/1; two remaining reds are
+superseded bookkeeping literals. All graph products match prior extraction.
+NEVER_TOUCHED: prior assertions, receipts, SYS_VM_RESET contract,
+historical ledger rows and row 1-93 prose. Incoming evidence retained verbatim.
+NORMALIZATION: raw hashes retained; UTF-8 -> ASCII//TRANSLIT plus CRLF,
+trailing blank/EOF blank removal. Prior logs unchanged.
+CARRIER: no new carrier; audit-only source equality verified. Previous
+post-tcp warm restart has external 420-second build/run timeout bound,
+status 124, no final census; no AP userspace/AMD runtime claim.
+PUBLICATION: pending; freeze PASS required before push.

@@ -1059,6 +1059,26 @@ pub fn vm_reset(vm_cptr: u64) -> Result<u64, u64> {
     }
 }
 
+#[inline(always)]
+pub fn vm_vcpu_init(vm_cptr: u64, target: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_VM_VCPU_INIT, vm_cptr, target, 0, 0, 0) };
+    if ret == 0 {
+        Ok(())
+    } else {
+        Err(ret)
+    }
+}
+
+#[inline(always)]
+pub fn vm_vcpu_sipi(vm_cptr: u64, target: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_VM_VCPU_INIT, vm_cptr, target, 1, 0, 0) };
+    if ret == 0 {
+        Ok(())
+    } else {
+        Err(ret)
+    }
+}
+
 /// Set an MSR intercept on a `Vm`.  `flags` are `MSR_INTERCEPT_*`.
 #[inline(always)]
 pub fn vm_set_msr_intercept(vm_cptr: u64, msr: u32, flags: u64) -> Result<(), u64> {

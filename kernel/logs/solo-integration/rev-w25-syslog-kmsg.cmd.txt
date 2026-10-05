@@ -47,3 +47,11 @@
 # RESIDUALS: checked-and-waived per REVIEW-W25-SYSLOG-KMSG.md -- printk-mute lost mark (disclosed early-wire),
 #            w25se/w25ec absent from this carrier (pre-rebase build), `t=` attempts-vs-reads wording,
 #            red n=512 vs su2 delta, w18 sampling leg, dbg ctx window, enf O_RDWR.
+#
+# MERGE-RESOLUTION ADDENDUM: wave1/integration moved to 36c8ac12e (rev-w25-sysv-msq chain) before this PR
+#            merged; union resolution kept both sides on all 3 contested files (TRACK-U rows, lib.rs
+#            MODS/ROWS/END decls, .gitignore negations -- chronological append order). The union's
+#            stage_span supersession re-aimed the live literal 4042 -> 4043 (demand 154 -> 155,
+#            113+14+11 = 138 PT_LOAD re-measured on this tree); this lane's stage_span pin re-aimed onto
+#            the live literal per convention (sanctioned supersession, not a defect). Module re-run
+#            post-merge: 13p/3f (3 expected-red defect pins).

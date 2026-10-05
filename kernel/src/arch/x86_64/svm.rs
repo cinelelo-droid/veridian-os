@@ -1089,6 +1089,16 @@ impl VmcbPage {
         self.read_u32(0x64)
     }
 
+    pub(crate) fn reset_init_delivery(&mut self) -> Result<(), SvmError> {
+        let control = self.read_int_control()?;
+        self.set_int_control(control & !(1 << 8))?;
+        self.set_int_vector(0)?;
+        unsafe {
+            self.write_u64(0x68, 0)?;
+            self.write_u64(0xa8, 0)
+        }
+    }
+
     /// Phase 29 (DQ-29-8): arm the MISC2 INTR/NMI intercepts so a host
     /// tick during `VMRUN` produces `EXIT_INTR`/`EXIT_NMI` rather than
     /// being silently merged into the next unrelated exit. Kept out of

@@ -792,6 +792,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # two defect pins stay expected-red until corr).
 !kernel/logs/rev-w25-vcpu-inject/**/*.log
 !kernel/logs/rev-w25-vcpu-inject/**/*.txt
+!kernel/logs/ext-vcpu-init/**/*.log
 # corr-w25-exit-freeze lane evidence dir (the paired
 # base-vs-head suite logs + sorted FAILED lists proving the
 # six defect pins flip green by real fixes).
@@ -1026,6 +1027,11 @@ kernel/logs/w13-virtio-rng/**/target/
 # sorted FAILED-name diffs + healed/new-red classification)
 !kernel/logs/audit-merge-33/**/*.log
 !kernel/logs/audit-merge-33/**/*.txt
+
+# audit-merge-34 lane evidence dir (paired base/head suite tails +
+# sorted FAILED-name diffs + healed/new-red classification)
+!kernel/logs/audit-merge-34/**/*.log
+!kernel/logs/audit-merge-34/**/*.txt
 # w25-sysv-shm lane evidence dir (the verbatim carrier log --
 # the sysv-shm stage marks, the go/ack-serialized child marks,
 # and the w25ss done census line all live inside it)
@@ -1126,3 +1132,13 @@ kernel/logs/w13-virtio-rng/**/target/
 # evidence slices + source audit + paired suite diff)
 !kernel/logs/rev-w25-syslog-kmsg/**/*.log
 !kernel/logs/rev-w25-syslog-kmsg/**/*.txt
+
+# w25-sysv-msq lane evidence dir (the carrier log + cmd.txt
+# record under kernel/logs/w25-sysv-msq/)
+!kernel/logs/w25-sysv-msq/**/*.log
+!kernel/logs/w25-sysv-msq/**/*.txt
+
+# rev-w25-sysv-msq lane evidence dir (the hostile review's
+# evidence slices + source audit + paired suite diff)
+!kernel/logs/rev-w25-sysv-msq/**/*.log
+!kernel/logs/rev-w25-sysv-msq/**/*.txt

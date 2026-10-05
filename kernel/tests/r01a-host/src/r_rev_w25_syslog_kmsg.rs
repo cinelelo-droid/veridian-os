@@ -31,10 +31,14 @@
 //! READ_ALL=3 / SIZE_UNREAD=9 / SIZE_BUFFER=10; -EINVAL=22,
 //! -ENOENT=2), the merge-scope diff (13 files; ZERO
 //! kernel/src/shared/libveridian bytes), and the stage_span
-//! re-aim (union `limit: 4042`, 137 PT_LOAD (112+14+11),
-//! demand 154, band 3888..4042 -- re-measured on this tree
-//! from the FEATURED union ELF with the agent.ld rustflags;
-//! lib.rs loader arm 5_260 == live `wc -l` recount).
+//! re-aim (`limit: 4042` at review cut, 137 PT_LOAD
+//! (112+14+11), demand 154 -- re-measured on this tree from
+//! the FEATURED union ELF with the agent.ld rustflags; the
+//! w25-sysv-msq union then fused my arms on top and the
+//! integrator re-aimed to `limit: 4043` (138 PT_LOAD
+//! (113+14+11), demand 155) -- sanctioned supersession,
+//! re-measured live on the merged tree; lib.rs loader arm
+//! 5_260 == live `wc -l` recount).
 //!
 //! Three `defect_*` pins assert the corrected states and stay
 //! expected-red until a corr lane heals the impl surfaces:
@@ -503,17 +507,33 @@ mod tests {
     }
 
     /// The stage_span re-aim is honest arithmetic on the
-    /// re-measured FEATURED union ELF: 137 PT_LOAD pages
+    /// re-measured FEATURED union ELF. At the review cut the
+    /// lane's union entry measured 137 PT_LOAD pages
     /// (112+14+11) + 16 stack + DDENV = demand 154, band
     /// 3888..4042 inside fence headroom 4042..4096, loader
-    /// `limit: 4042`; the lib.rs arm cell 5_260 equals the
-    /// live line recount (the re-aim folded +0 lines inside
-    /// the same limit line).
+    /// `limit: 4042`; the w25-sysv-msq union fused the w25sm
+    /// arms underneath and the integrator re-aimed the same
+    /// line to `limit: 4043` (138 PT_LOAD (113+14+11), demand
+    /// 155, band 3888..4043 inside 4043..4096) -- the
+    /// sanctioned union supersession class, re-measured on
+    /// this merged tree (readelf per-segment page-span
+    /// 113+14+11). The lib.rs arm cell 5_260 equals the live
+    /// line recount (each re-aim folds +0 lines inside the
+    /// same limit line).
+    /* Re-aim (rev-w25-syslog-kmsg): needle re-aimed from the
+     * review-cut `limit: 4042` to the live fused literal
+     * `limit: 4043` -- the w25-sysv-msq landing (in the PR's
+     * wave1/integration merge window) unioned the w25km census
+     * arms on top of the w25sm arms and re-measured the
+     * FEATURED union ELF at demand 155; sanctioned union
+     * supersession, not a defect (same class the lane's own
+     * `union supersession re-derived` entries record). */
     #[test]
     fn stage_span_reaimed_honestly() {
         let loader = read_anchor(LOADER_RS);
-        let lim = line_idx(&loader, "limit: 4042");
+        let lim = line_idx(&loader, "limit: 4043");
         let line = loader.lines().nth(lim).unwrap_or("");
+        // The lane's own union provenance entry rides the line.
         assert!(line.contains("w25-syslog-kmsg"));
         assert!(line.contains("137 PT_LOAD"));
         assert!(line.contains("(112+14+11)"));
@@ -527,6 +547,16 @@ mod tests {
         // The lane-tip verbatim measure rides the same line.
         assert!(line.contains("4040"));
         assert!(line.contains("135 PT_LOAD"));
+        // The live fused entry (integrator union over sysv-msq).
+        assert!(line.contains("138 PT_LOAD"));
+        assert!(line.contains("(113+14+11)"));
+        assert!(line.contains("demand 155"));
+        assert!(line.contains("3888..4043"));
+        assert!(line.contains("4043..4096"));
+        // 113+14+11 = 138; 138+16+1 = 155; 3888+155 = 4043.
+        assert_eq!(113 + 14 + 11, 138);
+        assert_eq!(138 + 16 + 1, 155);
+        assert_eq!(3888 + 155, 4043);
         // lib.rs loader arm cell = the live wc -l recount.
         let lib = read_anchor(LIB_RS);
         assert!(lib.contains("\"init/src/loader.rs\" => 5_260"));

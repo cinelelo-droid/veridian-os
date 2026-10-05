@@ -1,0 +1,37 @@
+# rev-w25-sysv-msq -- paired suite FAILED-name diff
+#
+# invocation (each side, own detached worktree, /tmp cwd):
+#   cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+#     cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+#
+# base  detached worktree @728154184 (the live integration tip
+#       this lane branched from):
+#   test result: FAILED. 10470 passed; 724 failed; 19 ignored;
+#     0 measured; 0 filtered out; finished in 50.17s
+# head  detached worktree @<lane tip> (rev/w25-sysv-msq):
+#   test result: FAILED. 10483 passed; 726 failed; 19 ignored;
+#     0 measured; 0 filtered out; finished in 58.22s
+#
+# FAILED names extracted via:
+#   awk '/^failures:$/,/^test result:/' <log> | grep -E
+#   '^    [a-zA-Z0-9_:]+$' | sed 's/^ *//' | sort -u
+#
+# delta: +13 passed (the 13 new green re-derivation pins),
+#        +2 failed (the two defect_* pins).
+
+# comm -13 (head-only / NEW RED) -- exactly the lane's two
+# defect_* pins, expected-red by design until a corr lane:
+r_rev_w25_sysv_msq::tests::defect_m_w25sm_rev2_heal_live_literal_recommitted
+r_rev_w25_sysv_msq::tests::defect_n_w25sm_rev1_hush_first_mark_misnamed
+
+# comm -23 (base-only / HEALED): (empty -- zero base-reds healed)
+
+# carried-red attribution (in the BASE fail set too -- NOT new
+# red; the F-W25MSQ-REV-2 re-committed defect and the am34
+# census it rode in on):
+r_audit_merge34::tests::defect_states_verbatim
+r_audit_merge34::tests::live_literal_provenance_documented
+r_audit_merge34::tests::merge_unions_verified
+r_corr_w25_posix_mq::tests::corr_rev2_stale_needle_not_live
+r_corr_w25_posix_mq::tests::corr_scope_record_surfaces_only
+r_rev_w25_posix_mq::tests::defect_m_w25mq_rev2_am32_stale_needle_is_live

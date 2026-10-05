@@ -1,0 +1,290 @@
+# w25-sysv-msq -- host pin + verbatim leg evidence
+# (sidecar file; the solo-integration convention is a cmd.txt per
+# lane -- this records what was run and the live-check read-out).
+
+TIMESTAMP: 2026-10-05 UTC (persona build + carrier run + host suite)
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
+           --linux-guest-carrier)
+BASE:      origin/wave1/integration @ 2bc961864 (merged tip,
+           corr-w25-eventfd merge)
+BRANCH:    feat/w25-sysv-msq
+LANE:      w25-sysv-msq
+VERDICT:   FIXED (goal evidence below; the census print and leg
+           machinery pins are the mechanism bind)
+
+GOAL EVIDENCE (verbatim, carrier log):
+  kernel/logs/w25-sysv-msq/carrier-release.host-smp1-m768.log
+  :44359  [guest] ver1idian-ldd guest: w25nz echo-off rc=0
+          (hush mark, uncounted -- the `ver1idian` byte-mangle
+          class: the early-wire bytes land while the host-side
+          line assembly is still warm; the uncounted `w25nz`
+          prefix exists for exactly this. Every counted
+          `w25sm`/`w25sn` mark landed intact.)
+  :45348  [guest] veridian-ldd guest: w25nz mounts=0
+  :46628  [guest] veridian-ldd guest: w25sm init pid=1 ppid=0
+  :47647  [guest] veridian-ldd guest: w25sm get id=0
+  :49090  [guest] veridian-ldd guest: w25sm snd r0=0 r1=0 r2=0 ok=1
+  :50414  [guest] veridian-ldd guest: w25sm typ rc=10 mt=2 ok=1
+  :52475  [guest] veridian-ldd guest: w25sm stt rc=0 qn=2 cb=22 lsp=1 qb=16384 ct=1 ok=1
+  :53658  [guest] veridian-ldd guest: w25sm e2b rc=-7 ok=1
+  :54982  [guest] veridian-ldd guest: w25sm noe rc=32 mt=4 ok=1
+  :56218  [guest] veridian-ldd guest: w25sm nwt rc=-42 ok=1
+  :57566  [guest] veridian-ldd guest: w25sm frk rc=46 child=46
+  :58565  [guest] veridian-ldd guest: w25sn arm rc=1
+  :59790  [guest] veridian-ldd guest: w25sm syc nr=70 ok=1
+  :61114  [guest] veridian-ldd guest: w25sn rcv rc=11 mt=7 ok=1
+  :62275  [guest] veridian-ldd guest: w25sm snw rc=0 ok=1
+  :63816  [guest] veridian-ldd guest: w25sm rp rc=46 st=00000900 xst=9
+  :65422  [guest] veridian-ldd guest: w25sm lsp rc=0 lr=46 rt=1 qn=2 ok=1
+  :66768  [guest] veridian-ldd guest: w25sm fr2 rc=47 child=47
+  :67797  [guest] veridian-ldd guest: w25sn brm rc=1
+  :68991  [guest] veridian-ldd guest: w25sm sc2 nr=70 ok=1
+  :70055  [guest] veridian-ldd guest: w25sn drm rc=-43
+  :71215  [guest] veridian-ldd guest: w25sm rm2 rc=0 ok=1
+  :72777  [guest] veridian-ldd guest: w25sm rp2 rc=47 st=00000800 xst=8
+  :74199  [guest] veridian-ldd guest: w25sm rmv st=-22 sn=-22 ok=1
+  :78124  [guest] veridian-ldd guest: w25sm all get=1 snd=1 typ=1 stt=1 e2b=1 noe=1 nwt=1 frk=1 syc=1 snw=1 rp=1 lsp=1 fr2=1 sc2=1 rm2=1 rp2=1 rmv=1 ok=1
+  :122728 [vmm_smoke] w25sm done: ini=1 get=1 snd=1 typ=1 stt=1 e2b=1 noe=1 nwt=1 frk=1 syc=1 snw=1 rp=1 lsp=1 fr2=1 sc2=1 rm2=1 rp2=1 rmv=1 all=1 arm=1 rcv=1 brm=1 drm=1
+  :122735 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+  log sha256: c0543c63d4fc20aed145af196dbf4d3e0bb6fbd32d3f8d383c952d147e83659c
+  lines: 122,735 -- zero kernel faults / panics / BUG: / Oops /
+  vec=0xd records anywhere in the run (grep -c over the whole
+  log for `panic\b`, `BUG:`, `Oops`, `vec=0xd`, `Kernel panic`:
+  0 hits; the three `[TIMER DEBUG]` lines at :209/:211/:213
+  match a naive `BUG` grep -- substring noise, not records).
+  The runner record reads `iter1_terminal_marker=observed` and
+  `marker_misses=0`, `exit_status=0` (carrier cmd.txt beside
+  the log; its own timestamp fields are the runner's).
+
+  what each counted mark proves:
+    init = persona up as pid 1 (ppid 0) on the guest.
+    get  = msgget(IPC_PRIVATE, IPC_CREAT|0600) minted the
+           queue -- id=0 (the buildroot linux 7.1.13 kernel
+           carries CONFIG_SYSVIPC=y; verified in the staged
+           .config, so this is the real e2e, not the honest
+           -ENOSYS bound path).
+    snd  = three msgsnd landed mtypes 1/2/3 with payloads
+           10/10/12 bytes (r0/r1/r2 = their send rcs).
+    typ  = msgrcv(msgtyp=2) returned the type-2 message first
+           (rc=10 bytes, mt=2) though types 1 and 3 sit queued
+           ahead/behind -- per-type selection, not
+           head-of-queue.
+    stt  = msgctl(IPC_STAT) decoded the caller's live
+           msqid_ds (the real 120-byte struct): qnum=2,
+           cbytes=22, lspid=1 (init sent them), qbytes=16384,
+           ctime stamped.
+    e2b  = a 64-byte type-4 payload was queued, then
+           msgrcv(msgsz=32, flags=0) returned -E2BIG -- the
+           oversized-receive refusal, message stays queued.
+    noe  = the same receive under MSG_NOERROR returned rc=32
+           mt=4 -- the truncation consume.
+    nwt  = msgrcv(msgtyp=9|IPC_NOWAIT) on the {1,3} queue
+           returned -ENOMSG -- typed-empty, not queue-empty.
+    frk  = fork() minted child A (pid 46).
+    arm  = child A armed-mark rc=1 over the go/ack pipe pair,
+           then entered msgrcv(msgtyp=7).
+    syc  = parent read /proc/<pid>/syscall until it showed
+           nr 70 -- the kernel's own proof the child sits
+           inside sys_msgrcv before the wake was sent (a
+           queue has no GETZCNT analog, so the syscall-file
+           poll replaces the blind sleep).
+    rcv  = the parent's msgsnd(mtype=7, "w25msq-wake" 11B)
+           woke the child's blocked receive -- 11 bytes with
+           the type tag intact.
+    snw  = recorded-emit: the parent's wake-send rc=0,
+           sampled pre-wake, emitted after the child's ack --
+           COM1 single-writer through the wake.
+    rp   = wait4 reaped child A, status 0x900 (exit 9).
+    lsp  = msgctl(IPC_STAT) after the reap: msg_lrpid==46
+           (the kernel recorded WHO received) and msg_rtime
+           stamped; queue back to {1,3} (qn=2).
+    fr2  = fork() minted child B (pid 47).
+    brm  = child B armed-mark rc=1, then blocked in
+           msgrcv(msgtyp=7) on the same queue.
+    sc2  = parent's /proc/<pid>/syscall poll -> nr 70 again.
+    drm  = parent's msgctl(IPC_RMID) tore the queue out;
+           child B's blocked msgrcv returned -EIDRM --
+           removal wakes blocked waiters.
+    rm2  = recorded-emit: the RMID's rc=0, emitted after
+           child B's ack (same single-writer rule as snw).
+    rp2  = wait4 reaped child B, status 0x800 (exit 8).
+    rmv  = post-removal: msgctl(IPC_STAT) on the dead id ->
+           -EINVAL AND msgsnd on it -> -EINVAL.
+    all  = the aggregate: every field derives from a recorded
+           parent-side stage event; ok=1.
+
+CENSUS machinery (vmm_smoke, test domain):
+  linux_leg.rs: twenty-three counters decl'd beside the w25sx
+  block (w25sm_{ini,get,snd,typ,stt,e2b,noe,nwt,frk,syc,snw,
+  rp,lsp,fr2,sc2,rm2,rp2,rmv,all} + w25sn_{arm,rcv,brm,drm});
+  counted in the THR-fed uart line arm AND the tail-flush
+  mirror; teardown prints "w25sm done: ini= ... drm=" after
+  the w25se done block. ZERO `<stage> fail` exclusions
+  anywhere: every counted mark emits only after its own rc
+  check passed, and every abort path emits `w25sm fail
+  <stage>`/`w25sn fail <stage>` -- the `fail` token between
+  prefix and stage name makes aliasing structurally
+  impossible, so no stage's needle can count its own abort
+  (the F-W25EFD-REV-1 emit-before-check class eliminated by
+  construction; the sem lane needed four exclusions). The
+  `pipe`/`fork` abort paths sit under the same `w25sm fail`
+  prefix and alias nothing. The served sibling censuses
+  stayed byte-identical in shape (all-zero fields: no
+  sibling marks exist in this persona).
+
+FOREIGN STAGED FEED (disclosed per the corr-w25-fifo-pipe
+  precedent, F-W25FP-REV-3): the union leg's staged-script
+  machinery fired inside this run -- `w24 m fed gen=0 @exits=1`
+  latched at :9522 and `w25fp fed gen=0 @exits=18169` at
+  :107482; fileio's own `img=` census (:122712) prints
+  `stq=250` and w25fm's (:122713) `stq=115`. Inert by
+  construction: the persona opens /dev/ttyS0 only for the
+  ECHO-off ioctl and never reads the console, so the staged
+  bytes sat unread to teardown.
+
+LIVE SIBLING CENSUSES (named per F-W25EFD-REV-2): nonzero
+  siblings in this run's census dump: w18 `samples=1 slots=1
+  ovf=0` :122729, w23 `ipi=28` :122689, w19sb `exits=20953`
+  :122703, w21 `efer_ok=2` :122704, w25rtc `drd=30` :122707,
+  w25mf U64_MAX sentinels :122711, w25fp `stq=250` :122712,
+  w25fm `stq=115` :122713. The unstarted persona-census sets
+  (w25sh :122700, w25sp :122724, w25sf :122725, w25ef
+  :122726, w25se :122727, fifo-shape w25fp :122719) print
+  all-zero fields.
+
+GATES (verbatim records):
+  * `cargo build -p vmm_smoke --target x86_64-unknown-none
+    --release --features w22-virtio-console` with the
+    run-w3 agent.ld RUSTFLAGS: PASS --
+    `Finished `release` profile [optimized] target(s) in 6.40s`
+    -- the ELF the stage_span re-aim measured (readelf -lW
+    per-segment page-span: 0x70000 -> 112 + 0xd7c0 -> 14 +
+    0xa958 -> 11 = 137 PT_LOAD; the run-root ELF bytes
+    identical, sha256 03d2e254e258799fa9f408127d0374f10439d450e11b15e8e7933214af9ec12f
+    both trees).
+  * `gcc -static -nostdlib -ffreestanding -fno-stack-protector
+    -fno-pie -no-pie -Os -Wall -Wextra -fsyntax-only
+    tools/linux-guest/src/w25-sysvmsq-init.c`: clean -- zero
+    errors AND zero warnings on the touched .c
+    (-fsyntax-only runs no codegen, so it emits no
+    -Wunused-function diagnostics; the shared w25-proc-uart.h
+    helpers warn only in the pack script's real -Os build,
+    same as every persona).
+  * `rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_w25_sysv_msq.rs`: clean
+    (no diff).
+  * US-ASCII on every authored file (init.c, uart.h, pack.sh,
+    pin .rs, lane doc, this sidecar): 0 non-ASCII bytes each.
+  * stage_span re-aim (FEATURED ELF measure): this lane's
+    twenty-three w25sm/w25sn census arms + `w25sm done` print
+    grew the union ELF's first PT_LOAD one page (111 -> 112).
+    FEATURED union ELF re-measured on this tree
+    (agent.ld-linked, readelf per-segment page-span + 16
+    stack + DDENV): 137 PT_LOAD pages (112+14+11) = demand
+    154. `init/src/loader.rs` limit 4041 -> 4042, band
+    3888..4042 inside fence headroom 4042..4096; provenance
+    appended in `/* */` form to the limit line's inert chain
+    (the line stays a single `//` comment -- wrapping in a
+    real block comment breaks the build via nested-comment
+    imbalance).
+  * `bash tools/check-abi-freeze.sh`: rc=0, real exit code.
+    Verbatim tail:
+      PASS (bound proof @ 50da743d9d5f) (amendment-backed
+      drift): 2 drifted row(s) covered by 1 new marker(s)
+      PASS: no manifest-touching commits since latest gated
+      manifest commit 50da743d9d5f -- provenance walk empty
+      PASS: frozen surface identical to committed manifest
+      (regen provenance verified)
+  * own-module pins (pre-commit): `r_w25_sysv_msq::` 6 of 8
+    green pre-sidecar (machinery_intact_at_tip,
+    guest_init_wired, carrier_log_sysvmsq_proof,
+    census_honest, stage_span_reaimed, docs_hold_mechanism);
+    the two sidecar-backed tests red on this file's absence
+    and go green the moment it lands -- verified by the
+    second-pass run below.
+  * host pin suite (paired comm diff vs merge-base worktree):
+    verbatim tails + classified reds in the second-pass
+    section below.
+
+SECOND PASS (post-commit clean tree):
+  head (lane, committed @ d78b6f82c): HEAD verbatim tail:
+    `test result: FAILED. 10389 passed; 764 failed; 19 ignored; 0 measured; 0 filtered out; finished in 54.57s`
+    -- own pins all 8 green on the clean tree:
+    machinery_intact_at_tip, guest_init_wired,
+    carrier_log_sysvmsq_proof, census_honest,
+    stage_span_reaimed, docs_hold_mechanism,
+    sidecar_holds_invocation, lane_bookkeeping.
+  base (merge-base worktree 2bc961864): BASE verbatim tail:
+    `test result: FAILED. 10433 passed; 712 failed; 19 ignored; 0 measured; 0 filtered out; finished in 51.26s`
+  paired FAILED-set comm diff (sorted names, comm -23/-13):
+    0 healed; 52 newly-red, every name a classified
+    expected-red class (listed, not fixed):
+    - committed-delta scope/record pins x36 (n-AM24-5 class:
+      corr_scope_*/corr_rev*_*/defect_n_*_rev4_*/
+      zero_production_bytes/zero_unowned_production_bytes/
+      scope_zero_production_bytes/
+      lane_scope_is_evidence_only/impl_record_surfaces/
+      impl_scope_zero_production/review_bookkeeping/
+      bookkeeping -- these pins assert the merge-tip delta
+      surface and go red on the next lane's arrival by
+      design; the healing pass is the successor's):
+      r_corr_w24_blk_persist_verify::corr_scope_zero_production_bytes
+      r_corr_w24_boot_gen3::corr_scope_is_records_domain
+      r_corr_w24_dns_udp::corr_scope_zero_production_bytes
+      r_corr_w24_http_complete::corr_scope_zero_production_bytes
+      r_corr_w24_hvc0_input::corr_scope_zero_production_bytes
+      r_corr_w24_post_exec_io::corr_scope_is_records_domain
+      r_corr_w25_blk_write_path::corr_scope_zero_production_bytes
+      r_corr_w25_eventfd::corr_scope_record_surfaces_only
+      r_corr_w25_exit_freeze::corr_scope_zero_production_bytes
+      r_corr_w25_fd_notify::corr_rev4_pin_cites_live_heal_literals
+      r_corr_w25_fifo_pipe::corr_rev4_tracker_row_literals
+      r_corr_w25_fifo_pipe::corr_scope_record_surfaces_only
+      r_corr_w25_fileio_persist::corr_scope_record_surfaces_only
+      r_corr_w25_pthread::corr_rev1_heal_verified
+      r_corr_w25_rtc_wallclock::corr_scope_zero_production_bytes
+      r_corr_w25_signalfd::corr_scope_record_surfaces_only
+      r_corr_w25_splice::corr_scope_record_surfaces_only
+      r_corr_w25_sysv_shm::corr_scope_record_surfaces_only
+      r_rev_w15_blk_mount::zero_production_bytes
+      r_rev_w15_exception_delivery::zero_production_bytes_rederived
+      r_rev_w15_net_bind::zero_production_bytes_rederived
+      r_rev_w16_nohz_broadcast::zero_production_bytes
+      r_rev_w16_unsafe_docs::bookkeeping
+      r_rev_w20_pdptr_shadow::zero_unowned_production_bytes
+      r_rev_w21_blk_write::zero_unowned_production_bytes
+      r_rev_w21_cf9_reset::zero_unowned_production_bytes
+      r_rev_w21_console_open::zero_unowned_production_bytes
+      r_rev_w22_blk_persist::zero_unowned_production_bytes
+      r_rev_w25_epoll::review_bookkeeping
+      r_rev_w25_fd_notify::defect_n_w25fd_rev4_stage_span_pin_literals
+      r_rev_w25_fd_notify::impl_record_surfaces
+      r_rev_w25_fifo_pipe::defect_n_w25fp_rev4_tracker_row_stale_literals
+      r_rev_w25_fifo_pipe::impl_record_surfaces
+      r_rev_w25_file_mmap::impl_scope_zero_production
+      r_w24_http_complete::lane_scope_is_evidence_only
+      r_w25_vcpu_inject::scope_zero_production_bytes
+      (36 names)
+    - stage_span stale-literal pins x16 (the prior lanes'
+      stage_span_reaimed/demand pins needle the limit this
+      lane's own +1-page census growth re-aimed 4041 -> 4042
+      -- the same stale-literal class every lane charges; the
+      integrator re-aims them at merge):
+      r_rev_w25_epoll::stage_span_demand_rederived
+      r_rev_w25_posix_mq::stage_span_reaimed_honestly
+      r_rev_w25_signalfd::stage_span_reaimed_honestly
+      r_rev_w25_splice::stage_span_reaimed_honestly
+      r_rev_w25_sysv_shm::stage_span_reaimed_honestly
+      r_w25_epoll::stage_span_reaimed
+      r_w25_fcntl_lock::stage_span_reaimed
+      r_w25_fd_notify::stage_span_reaimed
+      r_w25_fifo_pipe::stage_span_reaimed
+      r_w25_inotify::stage_span_reaimed
+      r_w25_posix_mq::stage_span_reaimed
+      r_w25_pthread::stage_span_reaimed
+      r_w25_signalfd::stage_span_reaimed
+      r_w25_splice::stage_span_reaimed
+      r_w25_sysv_sem::stage_span_reaimed
+      r_w25_sysv_shm::stage_span_reaimed
+      (16 names)

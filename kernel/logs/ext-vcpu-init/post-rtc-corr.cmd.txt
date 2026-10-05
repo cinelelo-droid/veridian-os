@@ -1,0 +1,63 @@
+TIMESTAMP: 2026-10-04T13:20:50Z
+RUNNER: Devin session 7347d290d54c4158b289f499d785f9e0
+BASE: 4576030471e0d9ca33e66b796d420a8745e06c9f
+SOURCE_HEAD: daaf78aae36b6985030da72dfb69a1d2db260035
+PREVIOUS_HEAD: 9720a68a9644ed778216a8cd505a148bd60e2b54
+BRANCH: feat/ext-vcpu-init
+SCOPE: preserve incoming RTC corrections and target INIT extractor;
+repeat source products and paired gates; no authored prior assertion edits.
+HOST_CWD: /tmp
+HOST_COMMAND: RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<worktree>
+cargo test --manifest-path <worktree>/kernel/tests/r01a-host/Cargo.toml --lib
+FOCUSED: same invocation with r_ext_vcpu_init, r_ext_smp_ipi,
+r_ext_vmcs_state and -- --nocapture; sequential per-worktree extractors.
+BASE_WORKTREE: /home/ubuntu/repos/veridian-os-vcpu-init-rtc-corr-base
+HEAD_WORKTREE: /home/ubuntu/repos/veridian-os
+BASE_RESULT: FAILED. 9700 passed; 630 failed; 19 ignored
+HEAD_RESULT: FAILED. 9686 passed; 651 failed; 19 ignored
+COMPARE: LC_ALL=C sort -u; comm -13/-23/-12; 22 added/1 healed/629 shared
+PRIOR_SET: original 21 added names remain; healed name unchanged.
+NEW_ADDED: r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+passes on base and rejects authorized row-94 production changes on head:
+merge-base..HEAD zero kernel/shared/libveridian/init/VMM predicate.
+NEW_SHARED: process review impl_scope_and_lane_bookkeeping, formerly added;
+29b796009..HEAD zero-production predicate rejects RTC persona on base;
+persona plus row-94 kernel/shared/VMM changes on head.
+Exact panic/file lists retained in post-rtc-corr-suite-{base,head}.log.
+RTC_CLOSED: all four unchanged RTC defect pins green on base/head.
+CORR_PINS: base 7 green; head 6 green/1 scope red. All incoming edits retained.
+CLASSIFICATION: every name in post-rtc-corr-classification.txt.
+INIT: 7 passed/0 failed; source-derived products retain previous counts.
+SMP: 10 passed/1 failed; warm INIT semantic pin green, old END literal red.
+VMCS: 4 passed/1 failed; old END bookkeeping literal red.
+CHECK_KERNEL: cargo check -p veridian-kernel --target x86_64-unknown-none;
+exit 0, repeated with --features acpi,hypervisor-vmx,hypervisor-svm exit 0.
+CHECK_VMM: VMM_SMOKE_FEATURES=ext-smp-ipi cargo check -p vmm_smoke
+--target x86_64-unknown-none --features ext-smp-ipi; exit 0.
+FORMAT: bash kernel/logs/ext-vcpu-init/check-format.sh; exit 0.
+CLIPPY: cargo clippy -p veridian-kernel --target x86_64-unknown-none;
+base/head exit 101; shared/src/sched_gate.rs:21 redundant comparison.
+FREEZE: bash tools/check-abi-freeze.sh; base/head exit 1:
+FAIL: committed amendment/decision record was removed or rewritten:
+  lost marker: ee1cbf3a
+FAIL: committed manifest is stale or the surface drifted without an amendment
+PUBLICATION: guard and freeze record unchanged; required PASS before push.
+SOURCE_EQ: git diff --exit-code 9720a68a9 HEAD -- kernel/src shared/src
+libveridian/src init/src vmm_smoke/src tools/run-w3-linux-guest-r2.sh
+kernel/tests/r01a-host/src/r_ext_smp_ipi.rs
+kernel/tests/r01a-host/src/r_ext_vcpu_init.rs kernel/logs/ext-smp-ipi-audit/;
+exit 0: INIT/startup/VMCS/delivery sources, prior assertions, runner unchanged.
+INCOMING_EQ: git diff --exit-code origin/wave1/integration --
+docs/reviews/REVIEW-W25-RTC-WALLCLOCK.md docs/tracku/CORR_W25_RTC_WALLCLOCK.md
+docs/tracku/W25_RTC_WALLCLOCK.md kernel/logs/corr-w25-rtc-wallclock/
+kernel/tests/r01a-host/src/r_corr_w25_rtc_wallclock.rs
+kernel/tests/r01a-host/src/r_w25_rtc_wallclock.rs
+tools/linux-guest/src/w25-rtc-init.c; exit 0.
+BOOKKEEPING: incoming admits, RTC corrected row/comment and corrective
+END preserved; own INIT row/decl last; no conflict markers remain.
+DIFF_CHECK: owned source/bookkeeping and new evidence pass. Prior/incoming
+raw carrier logs remain unchanged, including their CRLF whitespace.
+CARRIER: no new run; prior receipts retain recorded source/observation bounds.
+Runner carries prebuilt bzImage/initramfs and does not build RTC persona.
+NORMALIZATION: new logs UTF-8 to ASCII//TRANSLIT, trailing blanks and EOF
+blank lines removed; original hashes in post-rtc-corr-raw-hashes.txt.
