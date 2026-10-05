@@ -1321,3 +1321,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # the sidecar lives under kernel/logs/solo-integration/).
 !kernel/logs/rev-w25-ipv6/**/*.log
 !kernel/logs/rev-w25-ipv6/**/*.txt
+
+# corr-w25-ipv6 lane gate logs (paired base-vs-head
+# suite logs + sorted FAILED lists live under
+# kernel/logs/corr-w25-ipv6/).
+!kernel/logs/corr-w25-ipv6/**/*.log
+!kernel/logs/corr-w25-ipv6/**/*.txt
