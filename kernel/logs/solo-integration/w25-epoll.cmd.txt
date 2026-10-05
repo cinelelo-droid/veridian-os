@@ -13,41 +13,47 @@ VERDICT:   FIXED (goal evidence below; the census print and leg
 
 GOAL EVIDENCE (verbatim, carrier log):
   kernel/logs/w25-epoll/carrier-release.host-smp1-m768.log
-  :30318  [guest] veridian-ldd guest: w25mz printk-mute rc=1
-  :31234  [guest] veridian-ldd guest: w25mz echo-off n/a
-  :32005  [guest] veridian-ldd guest: w25mz mounts=0
-  :32975  [guest] veridian-ldd guest: w25ep init pid=1 ppid=0
-  :33857  [guest] veridian-ldd guest: w25ep epc fd=3 rc=1
-  :34738  [guest] veridian-ldd guest: w25ep tfd fd=4 rc=1
-  :35510  [guest] veridian-ldd guest: w25ep add rc=1
-  :36281  [guest] veridian-ldd guest: w25ep arm rc=1
-  :37867  [guest] veridian-ldd guest: w25ep wt1 n=1 ev=1 dfd=4 ela=2321 ok=1
-  :38837  [guest] veridian-ldd guest: w25ep lvl n=1 ev=1 ok=1
-  :39994  [guest] veridian-ldd guest: w25ep trd n=8 exp=1 w0=0 ok=1
-  :41280  [guest] veridian-ldd guest: w25ep mod rc=1 n=1 dfd=487 ok=1
-  :42161  [guest] veridian-ldd guest: w25ep efd fd=5 rc=1
-  :42933  [guest] veridian-ldd guest: w25ep ead rc=1
-  :44013  [guest] veridian-ldd guest: w25ep evl n1=1 n2=1 v=1 ok=1
-  :45037  [guest] veridian-ldd guest: w25ep del rc=1 n=0 ok=1
-  :45963  [guest] veridian-ldd guest: w25ep sp a=6 b=7 rc=1
-  :46735  [guest] veridian-ldd guest: w25ep eta rc=1
-  :47836  [guest] veridian-ldd guest: w25ep et1 n=1 ev=1 dfd=6 ok=1
-  :48872  [guest] veridian-ldd guest: w25ep et2 rb=1 n=0 ok=1
-  :49842  [guest] veridian-ldd guest: w25ep et3 n=1 rb=2 ok=1
-  :52837  [guest] veridian-ldd guest: w25ep all epc=1 tfd=1 add=1 arm=1 wt1=1 lvl=1 trd=1 mod=1 efd=1 ead=1 evl=1 del=1 sp=1 eta=1 et1=1 et2=1 et3=1 ok=1
-  :97938  [vmm_smoke] w15 post-userspace bound: 8192 kernel exits, last user rip=0x40104a
-  :97953  [vmm_smoke] w4 run done: exits=17238 guest_bytes=2046 unsupported_msrs=0
-  :98003  [vmm_smoke] w25ep done: epc=1 tfd=1 add=1 arm=1 wt1=1 lvl=1 trd=1 mod=1 efd=1 ead=1 evl=1 del=1 sp=1 eta=1 et1=1 et2=1 et3=1
-  :98011  [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+  :30313  [guest] veridian-ldd guest: w25mz printk-mute rc=1
+  :31229  [guest] veridian-ldd guest: w25mz echo-off n/a
+  :32000  [guest] veridian-ldd guest: w25mz mounts=0
+  :32970  [guest] veridian-ldd guest: w25ep init pid=1 ppid=0
+  :33852  [guest] veridian-ldd guest: w25ep epc fd=3 rc=1
+  :34733  [guest] veridian-ldd guest: w25ep tfd fd=4 rc=1
+  :35505  [guest] veridian-ldd guest: w25ep add rc=1
+  :36276  [guest] veridian-ldd guest: w25ep arm rc=1
+  :37862  [guest] veridian-ldd guest: w25ep wt1 n=1 ev=1 dfd=4 ela=2695 ok=1
+  :38832  [guest] veridian-ldd guest: w25ep lvl n=1 ev=1 ok=1
+  :40096  [guest] veridian-ldd guest: w25ep trd n=8 exp=1 w0=0 ok=1
+  :41698  [guest] veridian-ldd guest: w25ep mod rc=1 n=1 dfd=487 ok=1
+  :42580  [guest] veridian-ldd guest: w25ep efd fd=5 rc=1
+  :43351  [guest] veridian-ldd guest: w25ep ead rc=1
+  :44431  [guest] veridian-ldd guest: w25ep evl n1=1 n2=1 v=1 ok=1
+  :45573  [guest] veridian-ldd guest: w25ep del rc=1 n=0 ok=1
+  :46498  [guest] veridian-ldd guest: w25ep sp a=6 b=7 rc=1
+  :47270  [guest] veridian-ldd guest: w25ep eta rc=1
+  :48372  [guest] veridian-ldd guest: w25ep et1 n=1 ev=1 dfd=6 ok=1
+  :49569  [guest] veridian-ldd guest: w25ep et2 rb=1 n=0 ok=1
+  :50538  [guest] veridian-ldd guest: w25ep et3 n=1 rb=2 ok=1
+  :53533  [guest] veridian-ldd guest: w25ep all epc=1 tfd=1 add=1 arm=1 wt1=1 lvl=1 trd=1 mod=1 efd=1 ead=1 evl=1 del=1 sp=1 eta=1 et1=1 et2=1 et3=1 ok=1
+  :98626  [vmm_smoke] w15 post-userspace bound: 8192 kernel exits, last user rip=0x40104a
+  :98643  [vmm_smoke] w4 run done: exits=17361 guest_bytes=2046 unsupported_msrs=0
+  :98695  [vmm_smoke] w25ep done: epc=1 tfd=1 add=1 arm=1 wt1=1 lvl=1 trd=1 mod=1 efd=1 ead=1 evl=1 del=1 sp=1 eta=1 et1=1 et2=1 et3=1
+  :98704  [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
 
-  log sha256: e349ee7088866ec15b240c1123c24e35d8615a5013e07f547fbe229b272dca45
-  lines: 98,011 -- zero kernel panics / BUG / Oops /
+  log sha256: 84b664b2dc1cabb126560f110d6dcad3cccd8f0d72823a16327d2aa44c8291b6
+  lines: 98,704 -- zero kernel panics / BUG / Oops /
   unhandled lines anywhere in the run; the 80 vec=0xe records
   are the pre-persona #PF demand-faults (boot + init demand
-  paging, all at or before line 29334 -- before the first
-  w25mz mark at 30318) and ZERO vec=0xd records. The runner
+  paging, all at or before line 29353 -- before the first
+  w25mz mark at 30313) and ZERO vec=0xd records. The runner
   record reads `iteration 1 terminal_marker=observed
-  sha256=e349ee70...` and `overall terminal-marker misses=0`.
+  sha256=84b664b2...` and `overall terminal-marker misses=0`.
+  (Re-aimed by corr-w25-epoll: the F-1 door re-bind changed
+  the persona's program, so the carrier was re-emitted on the
+  merged tip -- was sha256 e349ee70..dca45 / 98,011 lines /
+  wt1 ela=2321 at review; the mark set, wire order, census
+  fields, and zero-anomaly verdict re-verified verbatim on
+  the corrected binary's own run.)
 
   what each counted mark proves:
     init = pid 1 / ppid 0 identity emit -- the packed persona
@@ -63,7 +69,7 @@ GOAL EVIDENCE (verbatim, carrier log):
     arm  = timerfd_settime(tfd, 0, one-shot 500ms, NULL)
            rc==0 -- the arm landed on the guest timer wheel.
     wt1  = epoll_wait(epfd, evs, 1, 5000) returned n=1 with
-           events=EPOLLIN and data.fd=4 after ela=2321ms of
+           events=EPOLLIN and data.fd=4 after ela=2695ms of
            CLOCK_MONOTONIC -- a real blocked wait released
            only by the wheel posting the expiry (the arm
            mark's own 500ms expires inside the emit gap under
@@ -141,7 +147,7 @@ PERSONA (tools/linux-guest, model-side):
   src/w25-epoll-uart.h  -- the lane-local door: the epoll +
                             evented-fd syscall numbers on
                             x86_64 (socketpair 53,
-                            epoll_create1 213, clock_gettime
+                            epoll_create1 291, clock_gettime
                             228, epoll_wait 232, epoll_ctl
                             233, timerfd_create 283,
                             timerfd_settime 286, eventfd2
@@ -167,15 +173,20 @@ CARRIER invocation (run from repo root):
   VMM_SMOKE_FEATURES=w22-virtio-console \
     tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
     --cpu host --smp 1 --memory 768 --release --timeout 3600 \
-    --run-root target/w25-run \
+    --run-root $HOME/.devin-files/w25ep-corr-run \
     --log kernel/logs/w25-epoll/carrier-release.host-smp1-m768.log
+  (the invocation above is the corr-w25-epoll re-emit that
+  produced the committed carrier -- the F-1 door re-bind
+  changed the persona's program; the original run used
+  --run-root target/w25-run from worktree
+  /home/ubuntu/repos/veridian-os-w25-epoll)
   payload: target/linux-guest/{bzImage,initramfs.cpio}; bzImage
   is the stock Alpine 6.6.14-0-virt kernel/payloads/linux/bzImage
   (the carrier banner reads "Linux version 6.6.14-0-virt ..."),
   initramfs overlaid with the packed persona via
   tools/linux-guest/pack-w25-epoll-initramfs.sh before the run
-  (init sha256 04822a473708ab72ace25cdd465c2e6ad515fb6f413a71ace3352cd4e33ddfcb,
-  initramfs sha256 4937dce9c113eb421e375918bca86b59a9a365540b2238cea63857fffd05925d).
+  (init sha256 9df6d59cbb56c9f2bc96f0ddeaca2e53ff2b19411725d23a3b555e3b518e245b,
+  initramfs sha256 6ad8269c153c85cbb0f21f420385a246d604641f16fe090b75c6f255acc48078).
 
 CENSUS machinery (vmm_smoke, test domain):
   linux_leg.rs: seventeen w25ep_-prefixed counters decl'd beside
@@ -200,9 +211,13 @@ GATES (verbatim records):
   * `gcc -static -nostdlib -ffreestanding -fno-stack-protector
     -fno-pie -no-pie -Os -Wall -Wextra -fsyntax-only
     tools/linux-guest/src/w25-epoll-init.c`: clean -- zero
-    errors on the touched .c (only the pre-existing
-    unused-helper warnings the byte-identical shared header
-    emits for every persona).
+    errors AND zero warnings on the touched .c
+    (-fsyntax-only skips codegen, so -Wunused-function
+    cannot fire on this invocation; the 8 unused-helper
+    warnings belong to the pack script's real -Os build and
+    are all emitted by the byte-identical shared
+    w25-proc-uart.h -- the warning set bounded to the build
+    that produces it; fix corr-w25-epoll F-5).
   * `rustfmt --edition 2021
     kernel/tests/r01a-host/src/r_w25_epoll.rs`: clean.
   * stage_span re-aim (FEATURED ELF measure): this lane's
@@ -300,7 +315,7 @@ EXPECTED-RED (classes, never fixed in-lane):
 BOUNDARIES NAMED HONESTLY:
   - The wait-elapsed measure is CLOCK_MONOTONIC-bracketed
     around the epoll_wait call; under this carrier's
-    exit-trace dilation the observed 2321ms for a 500ms arm
+    exit-trace dilation the observed 2695ms for a 500ms arm
     is guest-time-honest (the timer wheel cadence is the
     guest's own; dilation stretches the whole bracket). The
     assertion is ela >= 1 (a real block), never a bound.

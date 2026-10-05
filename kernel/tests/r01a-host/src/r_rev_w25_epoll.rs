@@ -24,7 +24,15 @@
 //! embedded `.cmd.txt` record); the syscall numbers checked
 //! against the x86_64 table (the door's `epoll_create1` binds
 //! nr 213 = `epoll_create` -- see F-W25EP-REV-1); the
-//! FEATURED stage_span demand re-measured both ways (merge
+//! Re-aim (corr-w25-epoll): the F-1 fix re-bound the door to
+//! nr 291 and the persona's program changed, so the carrier
+//! was re-emitted on the merged tip -- the committed log is
+//! now the corrected binary's own run (sha256
+//! `84b664b2dc1cabb126560f110d6dcad3cccd8f0d72823a16327d2aa44c8291b6`,
+//! 98,704 lines, iter1 fields regenerated); every
+//! carrier-hashing assert below is re-aimed to the new
+//! emission, never weakened. The FEATURED stage_span demand
+//! was re-measured both ways at review (merge
 //! tip: 127 PT_LOAD pages (103+13+11) + 16 stack + DDENV =
 //! demand 144 -> `limit: 4032`; parent `d0d93906c`: 126
 //! pages = demand 143 -- the census arms grew the first LOAD
@@ -32,7 +40,9 @@
 //! `limit: 4033` after the fifo-pipe union); the persona
 //! rebuilt byte-identical from the committed sources (init
 //! sha256 `04822a47...`, initramfs `4937dce9...` -- matching
-//! the sidecar's recorded hashes); the gcc gate claim re-run
+//! the sidecar's recorded hashes; Re-aim (corr-w25-epoll):
+//! the F-1 rebuild's recorded hashes are init `9df6d59c...`,
+//! initramfs `6ad8269c...`); the gcc gate claim re-run
 //! both ways (`-fsyntax-only` emits ZERO warnings; the real
 //! -Os build's 8 warnings are all byte-identical shared
 //! `w25-proc-uart.h`); the merge delta enumerated
@@ -149,28 +159,34 @@ mod tests {
     #[test]
     fn carrier_identity_verbatim() {
         let log = read_anchor(LOG);
-        assert_eq!(log.lines().count(), 98_011, "carrier line count");
+        // Re-aim (corr-w25-epoll): the re-emitted carrier is
+        // 98,704 lines (98,011 at review).
+        assert_eq!(log.lines().count(), 98_704, "carrier line count");
         let sha = sha256_of(LOG);
         assert!(
-            sha.starts_with("e349ee7088866ec15b240c1123c24e35d8615a5013e07f547fbe229b272dca45"),
+            // Re-aim (corr-w25-epoll): sha of the carrier
+            // re-emitted on the merged tip.
+            sha.starts_with("84b664b2dc1cabb126560f110d6dcad3cccd8f0d72823a16327d2aa44c8291b6"),
             "carrier sha256 drifted: {sha}"
         );
         let side = read_anchor(LANE_SIDECAR);
         assert!(
-            side.contains("e349ee7088866ec15b240c1123c24e35d8615a5013e07f547fbe229b272dca45"),
+            side.contains("84b664b2dc1cabb126560f110d6dcad3cccd8f0d72823a16327d2aa44c8291b6"),
             "sidecar iter1_log_sha256 names the committed carrier"
         );
         let cmd = read_anchor(LOG_CMD);
         assert!(
             cmd.contains(
-                "iter1_log_sha256=e349ee7088866ec15b240c1123c24e35d8615a5013e07f547fbe229b272dca45"
+                "iter1_log_sha256=84b664b2dc1cabb126560f110d6dcad3cccd8f0d72823a16327d2aa44c8291b6"
             ),
             "carrier .cmd.txt names the same sha"
         );
         // The guest kernel that ran the wire: Alpine's stock
         // 6.6.14-0-virt payload (buildozer@build-3-19-x86_64,
         // Alpine gcc 13.2.1) -- proven at :7240.
-        let ver = log.lines().nth(7239).expect("kernel version line");
+        // Re-aim (corr-w25-epoll): :7243 on the re-emitted
+        // carrier.
+        let ver = log.lines().nth(7242).expect("kernel version line");
         assert!(ver.contains("Linux version 6.6.14-0-virt"));
         assert!(ver.contains("Alpine"));
         // Teardown mark is the file's final line.
@@ -188,26 +204,31 @@ mod tests {
     #[test]
     fn mark_chain_verbatim_and_ordered() {
         let log = read_anchor(LOG);
+        // Re-aim (corr-w25-epoll): mark positions of the
+        // re-emitted carrier (reviewed emission cited in the
+        // re-aim provenance on each line).
         let marks: [(&str, usize); 19] = [
-            ("w25mz printk-mute rc=1", 30_318),
-            ("w25mz echo-off n/a", 31_234),
-            ("w25mz mounts=0", 32_005),
-            ("w25ep init pid=1 ppid=0", 32_975),
-            ("w25ep epc fd=3 rc=1", 33_857),
-            ("w25ep tfd fd=4 rc=1", 34_738),
-            ("w25ep add rc=1", 35_510),
-            ("w25ep arm rc=1", 36_281),
-            ("w25ep wt1 n=1 ev=1 dfd=4 ela=2321 ok=1", 37_867),
-            ("w25ep lvl n=1 ev=1 ok=1", 38_837),
-            ("w25ep trd n=8 exp=1 w0=0 ok=1", 39_994),
-            ("w25ep mod rc=1 n=1 dfd=487 ok=1", 41_280),
-            ("w25ep efd fd=5 rc=1", 42_161),
-            ("w25ep ead rc=1", 42_933),
-            ("w25ep evl n1=1 n2=1 v=1 ok=1", 44_013),
-            ("w25ep del rc=1 n=0 ok=1", 45_037),
-            ("w25ep sp a=6 b=7 rc=1", 45_963),
-            ("w25ep eta rc=1", 46_735),
-            ("w25ep et1 n=1 ev=1 dfd=6 ok=1", 47_836),
+            ("w25mz printk-mute rc=1", 30_313),  // was 30_318
+            ("w25mz echo-off n/a", 31_229),      // was 31_234
+            ("w25mz mounts=0", 32_000),          // was 32_005
+            ("w25ep init pid=1 ppid=0", 32_970), // was 32_975
+            ("w25ep epc fd=3 rc=1", 33_852),     // was 33_857
+            ("w25ep tfd fd=4 rc=1", 34_733),     // was 34_738
+            ("w25ep add rc=1", 35_505),          // was 35_510
+            ("w25ep arm rc=1", 36_276),          // was 36_281
+            // ela=2695 on the re-emit (2321 at review -- the
+            // measure is CLOCK_MONOTONIC-honest, not bound).
+            ("w25ep wt1 n=1 ev=1 dfd=4 ela=2695 ok=1", 37_862), // was ela=2321 :37_867
+            ("w25ep lvl n=1 ev=1 ok=1", 38_832),                // was 38_837
+            ("w25ep trd n=8 exp=1 w0=0 ok=1", 40_096),          // was 39_994
+            ("w25ep mod rc=1 n=1 dfd=487 ok=1", 41_698),        // was 41_280
+            ("w25ep efd fd=5 rc=1", 42_580),                    // was 42_161
+            ("w25ep ead rc=1", 43_351),                         // was 42_933
+            ("w25ep evl n1=1 n2=1 v=1 ok=1", 44_431),           // was 44_013
+            ("w25ep del rc=1 n=0 ok=1", 45_573),                // was 45_037
+            ("w25ep sp a=6 b=7 rc=1", 46_498),                  // was 45_963
+            ("w25ep eta rc=1", 47_270),                         // was 46_735
+            ("w25ep et1 n=1 ev=1 dfd=6 ok=1", 48_372),          // was 47_836
         ];
         let mut prev = 0usize;
         for (needle, line) in marks {
@@ -218,11 +239,13 @@ mod tests {
         }
         // The remaining marks past et1 keep the order chain.
         for (needle, line) in [
-            ("w25ep et2 rb=1 n=0 ok=1", 48_872usize),
-            ("w25ep et3 n=1 rb=2 ok=1", 49_842),
+            // Re-aim (corr-w25-epoll): was 48_872 / 49_842 /
+            // 52_837 at review.
+            ("w25ep et2 rb=1 n=0 ok=1", 49_569usize),
+            ("w25ep et3 n=1 rb=2 ok=1", 50_538),
             (
                 "w25ep all epc=1 tfd=1 add=1 arm=1 wt1=1 lvl=1 trd=1 mod=1 efd=1 ead=1 evl=1 del=1 sp=1 eta=1 et1=1 et2=1 et3=1 ok=1",
-                52_837,
+                53_533,
             ),
         ] {
             let idx = line_idx(&log, needle);
@@ -233,15 +256,18 @@ mod tests {
     }
 
     /// The census line verbatim -- every field, exact order,
-    /// emitted exactly once, immediately after the `w25fd done`
-    /// sibling census block (all-zero for this persona) and
-    /// before the w18 census.
+    /// emitted exactly once, immediately after the all-zero
+    /// sibling census lines (the `w25fd done` block at
+    /// review; `w25pt done` sits between on the re-emit --
+    /// Re-aim corr-w25-epoll) and before the w18 census.
     #[test]
     fn census_line_verbatim() {
         let log = read_anchor(LOG);
         let expect = "[vmm_smoke] w25ep done: epc=1 tfd=1 add=1 arm=1 wt1=1 lvl=1 trd=1 mod=1 efd=1 ead=1 evl=1 del=1 sp=1 eta=1 et1=1 et2=1 et3=1";
         let idx = line_idx(&log, "w25ep done: epc=");
-        assert_eq!(idx, 98_002, "census must sit at :98003");
+        // Re-aim (corr-w25-epoll): :98695 on the re-emitted
+        // carrier (was :98003).
+        assert_eq!(idx, 98_694, "census must sit at :98695");
         let line = log.lines().nth(idx).expect("census line");
         assert!(line.contains(expect), "census fields drifted");
         assert_eq!(
@@ -250,9 +276,13 @@ mod tests {
             "census emits exactly once"
         );
         let prior = log.lines().nth(idx - 1).expect("sibling census line");
+        // Re-aim (corr-w25-epoll): the merged tip's leg prints
+        // the w25pt census between w25fd and w25ep (the
+        // pthread census machinery landed after the reviewed
+        // emission) -- still an all-zero sibling line.
         assert!(
-            prior.contains("w25fd done: tcr=0"),
-            "w25ep census prints right after w25fd done"
+            prior.contains("w25pt done: map=0"),
+            "w25ep census prints right after w25pt done"
         );
         assert!(
             line_idx(&log, "w18 done: samples") > idx,
@@ -477,11 +507,12 @@ mod tests {
             assert!(init.contains(needle), "mechanism missing: {needle}");
         }
         // On the wire: the measured values a stub cannot fake
-        // -- a real elapsed wait (ela=2321 for a 500ms arm),
-        // the level re-report, the MOD cookie, the DEL
-        // silence, the edge silence/re-fire.
+        // -- a real elapsed wait (ela=2695 for a 500ms arm on
+        // the re-emit; 2321 at review), the level re-report,
+        // the MOD cookie, the DEL silence, the edge
+        // silence/re-fire. Re-aim (corr-w25-epoll).
         for needle in [
-            "w25ep wt1 n=1 ev=1 dfd=4 ela=2321 ok=1",
+            "w25ep wt1 n=1 ev=1 dfd=4 ela=2695 ok=1",
             "w25ep lvl n=1 ev=1 ok=1",
             "w25ep trd n=8 exp=1 w0=0 ok=1",
             "w25ep mod rc=1 n=1 dfd=487 ok=1",
@@ -696,11 +727,12 @@ mod tests {
             cpio_invocations.len() == 1 && cpio_invocations[0].contains("-it"),
             "pack must not shell out to an archiver"
         );
-        // Recorded artifact hashes (re-derived on this box at
-        // review time: byte-identical rebuilds).
+        // Recorded artifact hashes. Re-aim (corr-w25-epoll):
+        // the F-1 rebuild's recorded hashes (reviewed:
+        // 04822a47.. / 4937dce9..).
         for needle in [
-            "04822a473708ab72ace25cdd465c2e6ad515fb6f413a71ace3352cd4e33ddfcb",
-            "4937dce9c113eb421e375918bca86b59a9a365540b2238cea63857fffd05925d",
+            "9df6d59cbb56c9f2bc96f0ddeaca2e53ff2b19411725d23a3b555e3b518e245b",
+            "6ad8269c153c85cbb0f21f420385a246d604641f16fe090b75c6f255acc48078",
         ] {
             assert!(
                 side.contains(needle),
@@ -710,8 +742,11 @@ mod tests {
         // The committed sources are the reviewed bytes.
         assert!(sha256_of(INIT_C)
             .starts_with("423ba13a336e0bbae0916a2cd70a2d342f52eb15c1a6a7bd6c82202be3a3683f"));
+        // Re-aim (corr-w25-epoll): the door's nr re-bind is
+        // the F-1 fix; sha of the corrected header
+        // (a3bbd8ca.. at review).
         assert!(sha256_of(UART_H)
-            .starts_with("a3bbd8cacef1d1300d911c411847c69396697d348a92da6dc2720b900b3ee7e2"));
+            .starts_with("c6f0c3d9524433de2120a2e5a676238e00ca604c56af50e0de0b12f26cfa647a"));
         assert!(sha256_of(PACK_SH)
             .starts_with("47a96857ba8c3e1b4e791574c30623b5fb440248b53502e3496ee31b2c8deed6"));
     }
@@ -723,7 +758,9 @@ mod tests {
     fn sidecar_invocation_matches_carrier() {
         let side = read_anchor(LANE_SIDECAR);
         let cmd = read_anchor(LOG_CMD);
-        let sha = "e349ee7088866ec15b240c1123c24e35d8615a5013e07f547fbe229b272dca45";
+        // Re-aim (corr-w25-epoll): sha of the re-emitted
+        // carrier (e349ee70.. at review).
+        let sha = "84b664b2dc1cabb126560f110d6dcad3cccd8f0d72823a16327d2aa44c8291b6";
         assert!(side.contains(sha), "sidecar names the carrier sha");
         assert!(cmd.contains(&format!("iter1_log_sha256={sha}")));
         for needle in [
@@ -734,14 +771,18 @@ mod tests {
             "memory_mib=768",
             "carrier_cpu=host",
             "command=qemu-system-x86_64",
-            "target/w25-run",
+            // Re-aim (corr-w25-epoll): the re-emit's run-root
+            // (target/w25-run at review).
+            "w25ep-corr-run",
         ] {
             assert!(cmd.contains(needle), ".cmd.txt missing {needle}");
         }
         for needle in [
             "VMM_SMOKE_FEATURES=w22-virtio-console",
             "--cpu host --smp 1 --memory 768",
-            "--run-root target/w25-run",
+            // Re-aim (corr-w25-epoll): the re-emit's recorded
+            // run-root (was target/w25-run).
+            "--run-root $HOME/.devin-files/w25ep-corr-run",
             "278cb16ad",
         ] {
             assert!(side.contains(needle), "sidecar missing {needle}");

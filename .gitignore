@@ -995,3 +995,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # corr-w25-pthread lane evidence dir (the paired gate logs)
 !kernel/logs/corr-w25-pthread/**/*.log
 !kernel/logs/corr-w25-pthread/**/*.txt
+# corr-w25-epoll lane evidence dir (the paired base/head suite
+# logs + sorted FAILED lists proving the five defect pins flip
+# green by real fixes + the abi-freeze/vmm/persona gate logs).
+!kernel/logs/corr-w25-epoll/**/*.log
+!kernel/logs/corr-w25-epoll/**/*.txt

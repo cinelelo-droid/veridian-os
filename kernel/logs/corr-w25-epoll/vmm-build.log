@@ -1,0 +1,40 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-corr-w25-epoll/crates/microtensor-core/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-corr-w25-epoll/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-corr-w25-epoll/roottask/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-corr-w25-epoll/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-corr-w25-epoll/provider_svc/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-corr-w25-epoll/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-corr-w25-epoll/roottask_exit/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-corr-w25-epoll/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-corr-w25-epoll/ipc_timeout/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-corr-w25-epoll/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-corr-w25-epoll/ipc_copyout/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-corr-w25-epoll/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-corr-w25-epoll/vmm_smoke/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-corr-w25-epoll/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-corr-w25-epoll/tcg_driver/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-corr-w25-epoll/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-corr-w25-epoll/crates/e1000-claim-stub/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-corr-w25-epoll/Cargo.toml
+   Compiling compiler_builtins v0.1.160 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/compiler-builtins/compiler-builtins)
+   Compiling core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+   Compiling alloc v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc)
+   Compiling scopeguard v1.2.0
+   Compiling veridian-shared v0.1.0 (/home/ubuntu/repos/veridian-os-corr-w25-epoll/shared)
+   Compiling lock_api v0.4.14
+   Compiling spinning_top v0.2.5
+   Compiling linked_list_allocator v0.10.6
+   Compiling libveridian v0.1.0 (/home/ubuntu/repos/veridian-os-corr-w25-epoll/libveridian)
+   Compiling vmm_smoke v0.1.0 (/home/ubuntu/repos/veridian-os-corr-w25-epoll/vmm_smoke)
+    Finished `release` profile [optimized] target(s) in 18.92s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
