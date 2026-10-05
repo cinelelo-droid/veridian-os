@@ -94,13 +94,51 @@ EXPECTED-RED (integrator-owned, not chased) --
 
 PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
   base  /tmp/veridian-base-w25sd @e84a710c5 detached:
-        10821 passed / 828 failed
-  head  this worktree @PENDING committed:
-        PENDING
-  base-only (healed, base-red -> head-green):
-        PENDING
-  head-only (new red):
-        PENDING
+        test result: FAILED. 10821 passed; 828 failed;
+        19 ignored; 0 measured; 0 filtered out;
+        finished in 75.98s
+        (sorted list kernel/logs/corr-w25-sched/
+        base-failed.txt; verbatim suite log
+        base-suite.log)
+  head  this worktree @fe48dcaf6 committed:
+        test result: FAILED. 10816 passed; 838 failed;
+        19 ignored; 0 measured; 0 filtered out;
+        finished in 73.27s
+        (sorted list kernel/logs/corr-w25-sched/
+        head-failed.txt; verbatim suite log
+        head-suite.log)
+  base-only (healed, base-red -> head-green): exactly the
+        F-2 defect pin, nothing else --
+        r_rev_w25_sched::tests::
+          defect_n_w25sd_rev2_mods_rows_sorted_admit
+        (defect_C_w25sd_rev1_stage_span_band was already
+        green at base -- the integrator's rev-w25-ipv6 F-1
+        heal -- so it does not appear in the diff at all)
+  head-only (new red): 11, all prior-lane frozen
+        head-relative self-purity/scope and END-row
+        bookkeeping pins tripping on this lane's declared
+        record surfaces -- integrator-owned, listed not
+        chased:
+        r_rev_w25_sched::tests::impl_bookkeeping_verbatim
+        r_rev_w25_sched::tests::rev_bookkeeping
+          (the rev lane's own END-row asserts displaced by
+          this lane's +1 TRACK-U END row -- the standard
+          successor-displacement class)
+        r_rev_w16_unsafe_docs::tests::bookkeeping
+          (reviewed-lane-byte guard on the docs/tracku
+          additions)
+        r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+        r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+        r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+        r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+        r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+        r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+        r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+        r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+          (sibling corr scope pins reading this lane's
+          TRACK-U/lib.rs edits inside their frozen scopes)
+        (own r_corr_w25_sched pins: 5/5 green; the two
+        defect pins green on head)
 
 GATES:
   host suite  cd /tmp && RUST_MIN_STACK=16777216 \
@@ -109,7 +147,10 @@ GATES:
     (paired base/head comm on sorted FAILED lists;
      verbatim logs kernel/logs/corr-w25-sched/
      {base,head}-suite.log + {base,head}-failed.txt)
-  abi-freeze  bash tools/check-abi-freeze.sh   -> PENDING
+  abi-freeze  bash tools/check-abi-freeze.sh   -> PASS
+    (all 74 manifest-touching transitions since the gated
+    manifest commit amendment-covered; frozen surface
+    identical to committed manifest)
   vmm_smoke   not owed -- vmm_smoke/src untouched
   rustfmt     own files only (file-scope)
   US-ASCII    on authored files
