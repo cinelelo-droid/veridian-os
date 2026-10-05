@@ -11742,6 +11742,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w24_virtio_rng", /* Re-aim (corr-w24-virtio-rng): corr pin mod admitted sorted */
         "r_corr_w25_acct", /* Re-aim (corr-w25-acct): corr pin mod admitted sorted */
         "r_corr_w25_blk_write_path", /* Re-aim (corr-w25-blk-write-path): corr pin mod admitted sorted */
+        "r_corr_w25_dns_resolve", /* Re-aim (corr-w25-dns-resolve): corr pin mod admitted sorted */
         "r_corr_w25_epoll", /* Re-aim (corr-w25-epoll): corr pin mod admitted sorted */
         "r_corr_w25_eventfd", /* Re-aim (corr-w25-eventfd): corr pin mod admitted sorted */
         "r_corr_w25_exit_freeze", /* Re-aim (corr-w25-exit-freeze): corr pin mod admitted sorted */
@@ -13378,6 +13379,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-blk-write-path-rev |", /* Re-aim (rev-w25-blk-write-path): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-dns-resolve |", /* Re-aim (w25-dns-resolve): this lane's ledger row admitted sorted */
         "| w25-dns-resolve-rev |", /* Re-aim (rev-w25-dns-resolve): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-dns-resolve |", /* Re-aim (corr-w25-dns-resolve): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-epoll |", /* Re-aim (w25-epoll): this lane's ledger row admitted sorted */
         "| w25-epoll-rev |", /* Re-aim (rev-w25-epoll): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-eventfd |", /* Re-aim (w25-eventfd): this lane's ledger row admitted sorted */
@@ -24123,3 +24125,40 @@ pub mod r_corr_w25_posix_timer;
 // successor_admits hatch. /* Re-aim (rev-w25-memfd-seal):
 // this lane's END decl */
 pub mod r_rev_w25_memfd_seal;
+
+
+// LANE corr-w25-dns-resolve -- the corrective lane closing
+// all three findings of rev-w25-dns-resolve
+// (docs/reviews/REVIEW-W25-DNS-RESOLVE.md, REVISE
+// 0c/0M/1m/2n; review merged at `d6297e9ad` onto
+// wave1/integration, so this lane's base IS the reviewed
+// tree). Fixes on the review's cited surfaces only: the
+// lane doc :78-79 + the TRACK-U w25-dns-resolve row now
+// describe the emitted query verbatim (id, RD flags, QD=1
+// `w25dr.test` A IN, no additional records -- the
+// option-less resolv.conf emits neither AD nor an OPT RR);
+// the row's pin count reads 11 tests (the committed
+// r_w25_dns_resolve.rs carries exactly 11); the doc gains a
+// "Not exercised" section naming the unexercised resolver
+// surface verbatim (AAAA/AF_UNSPEC, NXDOMAIN/NODATA, TC-bit
+// to TCP retry, retransmission, EDNS0, multi-NS/failover,
+// search-list, CNAME chase, multi-answer, hint variants).
+// All three defect pins flip green. No impl pin re-aims
+// owed (the impl pin never needled the falsified
+// enumeration). Record surfaces only -- zero emitted bytes
+// changed, the carrier was not re-run, and the FEATURED
+// union ELF re-measure rebuilds byte-identical base-vs-head
+// (fresh measure demand 159 vs the then-recorded
+// `limit: 4046` at base `d6297e9ad` -- union-tip
+// under-provisioning, integrator-owned; integrator-healed
+// at `9efdc3137`, `limit: 4046 -> 4047`, before this
+// lane's self-union). Pins
+// kernel/tests/r01a-host/src/
+// r_corr_w25_dns_resolve.rs; doc docs/tracku/
+// CORR_W25_DNS_RESOLVE.md; sidecar kernel/logs/
+// solo-integration/corr-w25-dns-resolve.cmd.txt; evidence
+// kernel/logs/corr-w25-dns-resolve/. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch. /* Re-aim (corr-w25-dns-resolve): this lane's END
+// decl */
+pub mod r_corr_w25_dns_resolve;

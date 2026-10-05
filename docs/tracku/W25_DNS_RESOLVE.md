@@ -75,8 +75,10 @@ falls through to the wire)):
   the real chain: nsswitch `files` misses (the packed hosts
   holds only localhost), `dns` res_ninit opens resolv.conf,
   and glibc's resolver composes and sends the wire query on a
-  SOCK_DGRAM socket (id, RD+AD flags, QD=1 `w25dr.test` A IN,
-  EDNS OPT RR). Since glibc 2.34 nss_dns lives inside libc.a,
+  SOCK_DGRAM socket (id, RD flags, QD=1 `w25dr.test` A IN, no
+  additional records -- the option-less resolv.conf emits
+  neither AD nor an OPT RR). Since glibc 2.34 nss_dns lives
+  inside libc.a,
   the statically linked getaddrinfo emits the real query --
   verified on the build host under strace (resolv.conf open ->
   SOCK_DGRAM connect :53 -> sendto -> poll -> recvfrom).
@@ -145,6 +147,45 @@ re-measures 140 PT_LOAD pages (115+14+11), demand 157 ->
 `limit: 4045` HELD (the w25dr arms fit inside the first
 LOAD's 115th page; union supersession re-derived at merge,
 lane measure recorded verbatim).
+
+## Not exercised (the resolver surface's negative space)
+
+Named so the next lane does not inherit the gap
+invisibly -- the proof covers one A query for one
+fabricated name against one synthesized zone entry; the
+unexercised resolver surface, verbatim:
+
+* AAAA / AF_UNSPEC dual-query -- this lane's hints are
+  {AF_INET, SOCK_STREAM}; the two-question v4+v6 path
+  (parallel A + AAAA, answer ordering, AI_ADDRCONFIG
+  filtering) is unrun.
+* NXDOMAIN / NODATA negative answers -- the zone only
+  ever serves the lane's own record; a name-error or
+  no-data answer through the libc parser is unrun.
+* TC-bit truncation and the retry to TCP -- a truncated
+  UDP answer's fall-over to a SOCK_STREAM query is
+  unrun.
+* Retransmission / timeout -- a lost or late answer's
+  resend cadence and the resolver's give-up path are
+  unrun (the wire answers the first query).
+* EDNS0 -- OPT-RR queries (payload-size negotiation,
+  the DNSSEC DO bit, larger-than-512 answers) are
+  unemitted and unparsed.
+* Multiple nameservers / failover -- the packed
+  resolv.conf carries one `nameserver`; second-NS
+  failover and the `rotate`/`timeout`/`attempts`
+  options are unrun.
+* Search-list expansion -- the lane name is queried
+  verbatim; `search`/`ndots` suffix walks are unrun.
+* CNAME chase -- an answer whose first record is a
+  CNAME needing a follow-up walk is unrun.
+* Multi-answer records -- ANCOUNT > 1 (round-robin or
+  mixed families) is unrun; this run's answer is
+  singleton.
+* getaddrinfo hint variants -- no-hints, AF_UNSPEC, a
+  non-numeric service (the services.db lookup), and
+  AI_ADDRCONFIG are unrun; this lane's hints are
+  {AF_INET, SOCK_STREAM} with numeric "7".
 
 ## Pins
 

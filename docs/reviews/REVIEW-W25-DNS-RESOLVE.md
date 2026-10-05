@@ -349,3 +349,33 @@ Re-derived independently in
 nineteen green re-derivation pins + three `defect_*` pins
 asserting the FIXED states (expected-red until corr).
 Evidence: `kernel/logs/rev-w25-dns-resolve/`.
+
+## Corrective addendum (corr-w25-dns-resolve)
+
+Written after the findings above; nothing in them was
+edited. Lane `corr/w25-dns-resolve` off
+`wave1/integration` tip `d6297e9ad` (the review's own
+merge tip); pin file
+`kernel/tests/r01a-host/src/r_corr_w25_dns_resolve.rs`;
+corr doc `docs/tracku/CORR_W25_DNS_RESOLVE.md`.
+
+| id | status | closure |
+|---|---|---|
+| F-W25DR-REV-1 | CLOSED | `docs/tracku/W25_DNS_RESOLVE.md` :78-79 and the TRACK-U `| w25-dns-resolve |` row now describe the emitted query verbatim -- id, RD flags, QD=1 `w25dr.test` A IN, no additional records (the option-less resolv.conf emits neither AD nor an OPT RR). The committed `w25dr qry=` bytes (flags 0x0100, ARCOUNT=0, the 28-byte message ending at QCLASS) are untouched -- the evidence was always honest; only the enumeration was invented. |
+| F-W25DR-REV-2 | CLOSED | The `| w25-dns-resolve |` row's pin count reads "11 tests", matching the committed `r_w25_dns_resolve.rs` (11 `#[test]`s; the lane doc's own "(11 tests)" was already right). |
+| F-W25DR-REV-3 | CLOSED | `docs/tracku/W25_DNS_RESOLVE.md` gains "Not exercised (the resolver surface's negative space)" enumerating the unexercised surface verbatim: AAAA/AF_UNSPEC dual-query, NXDOMAIN/NODATA negative answers, TC-bit truncation to TCP retry, retransmission/timeout, EDNS0, multiple nameservers/failover, search-list expansion, CNAME chase, multi-answer records, getaddrinfo hint variants (no-hints, AF_UNSPEC, non-numeric service, AI_ADDRCONFIG). |
+
+Defect pins: `kernel/tests/r01a-host/src/
+r_rev_w25_dns_resolve.rs` frozen verbatim --
+`defect_m_w25dr_rev1_query_wireform_falsified`,
+`defect_n_w25dr_rev2_tracker_pin_count`, and
+`defect_n_w25dr_rev3_unexercised_surface_unnamed` all
+flip green on the same basis (each FIXED state now
+holds on the healed surfaces).
+
+Paired gates in `kernel/logs/corr-w25-dns-resolve/`;
+verbatim tails in `kernel/logs/solo-integration/
+corr-w25-dns-resolve.cmd.txt`. The carrier was not
+re-run: every fix lands on record surfaces (the lane
+doc, the TRACK-U row), no emitted byte changed, and
+the committed wire evidence stands verbatim.
