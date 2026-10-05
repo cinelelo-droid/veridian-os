@@ -24302,7 +24302,9 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25fn_unq);
     print(" ega=");
     print_u64(w25fn_ega);
+    print(" all=");
     print_u64(w25fn_all);
+    print("\n");
     // W25 (timerfd): the timerfd(2) census line -- ini through
     // all are the persona's stage marks in wire order (tcr the
     // NONBLOCK|CLOEXEC mint; one the 50ms one-shot; per the
