@@ -1259,3 +1259,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # integrator-owned stale reds are classified, not chased).
 !kernel/logs/corr-w25-memfd-seal/**/*.log
 !kernel/logs/corr-w25-memfd-seal/**/*.txt
+
+# w25-unshare lane carrier evidence (the guest namespace
+# leg's carrier log + the runner's cmd.txt sidecar live
+# under kernel/logs/w25-unshare/).
+!kernel/logs/w25-unshare/**/*.log
+!kernel/logs/w25-unshare/**/*.txt
