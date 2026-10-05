@@ -178,5 +178,94 @@ EXPECTED-RED classes disclosed (see kernel/logs/corr-w25-posix-timer/):
     -- head-only reds, integrator-owned bookkeeping, same class
     every production-carrying corr lane discloses.
 
-GATE TAILS (verbatim, appended post-run):
-<tails pending>
+GATE TAILS (verbatim):
+
+  base leg (detached worktree /tmp/corr-w25tm-base @ abdd9f93c):
+    test result: FAILED. 10628 passed; 778 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 68.85s
+    (778 failures = the whole ambient red set at the merge tip,
+    incl. all five expected-red defect_* pins; rev6's heal guard
+    is green at tip)
+
+  head leg (this worktree, lane commit b96975051):
+    test result: FAILED. 10612 passed; 803 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 70.46s
+
+  paired FAILED-set diff (sorted lists committed under
+  kernel/logs/corr-w25-posix-timer/{base,head}-failed.txt):
+
+    healed (base-only, 4 -- the satisfiable defect flips):
+      r_rev_w25_posix_timer::tests::defect_m_w25tm_rev1_emit_before_check_everywhere
+      r_rev_w25_posix_timer::tests::defect_n_w25tm_rev3_route2_siginfo_unverified
+      r_rev_w25_posix_timer::tests::defect_n_w25tm_rev4_stale_comments
+      r_rev_w25_posix_timer::tests::defect_n_w25tm_rev5_unexercised_surface_unnamed
+
+    newly-red (head-only, 29 -- integrator-owned self-purity
+    bookkeeping class: prior lanes' frozen corr_scope_*/
+    zero_production_bytes/bookkeeping pins tripping on this
+    lane's new files + the persona's production-byte delta
+    inside their own base..HEAD diff windows;
+    kernel/logs/corr-w25-posix-timer/newly-red.txt):
+      r_corr_w24_blk_persist_verify corr_scope_zero_production_bytes
+      r_corr_w24_boot_gen3 corr_scope_is_records_domain
+      r_corr_w24_dns_udp corr_scope_zero_production_bytes
+      r_corr_w24_http_complete corr_scope_zero_production_bytes
+      r_corr_w24_hvc0_input corr_scope_zero_production_bytes
+      r_corr_w24_post_exec_io corr_scope_is_records_domain
+      r_corr_w25_blk_write_path corr_scope_zero_production_bytes
+      r_corr_w25_eventfd corr_scope_record_surfaces_only
+      r_corr_w25_exit_freeze corr_scope_zero_production_bytes
+      r_corr_w25_fifo_pipe corr_scope_record_surfaces_only
+      r_corr_w25_fileio_persist corr_scope_record_surfaces_only
+      r_corr_w25_rtc_wallclock corr_scope_zero_production_bytes
+      r_corr_w25_signalfd corr_scope_record_surfaces_only
+      r_corr_w25_splice corr_scope_record_surfaces_only
+      r_corr_w25_sysv_msq corr_scope_record_surfaces_only
+      r_corr_w25_sysv_shm corr_scope_record_surfaces_only
+      r_rev_w15_blk_mount zero_production_bytes
+      r_rev_w15_exception_delivery zero_production_bytes_rederived
+      r_rev_w15_net_bind zero_production_bytes_rederived
+      r_rev_w16_nohz_broadcast zero_production_bytes
+      r_rev_w16_unsafe_docs bookkeeping
+      r_rev_w20_pdptr_shadow zero_unowned_production_bytes
+      r_rev_w21_blk_write zero_unowned_production_bytes
+      r_rev_w21_cf9_reset zero_unowned_production_bytes
+      r_rev_w21_console_open zero_unowned_production_bytes
+      r_rev_w22_blk_persist zero_unowned_production_bytes
+      r_rev_w25_file_mmap impl_scope_zero_production
+      r_w24_http_complete lane_scope_is_evidence_only
+      r_w25_vcpu_inject scope_zero_production_bytes
+
+    red at both ends (classified, 1 of this lane's pins):
+      r_rev_w25_posix_timer::tests::defect_n_w25tm_rev2_window_phrasing_underestimates
+        -- unsatisfiable-by-construction re-anchor vs FIXED
+        negation; see EXPECTED-RED above.
+
+  abi-freeze tail:
+      PASS (bound proof @ 3553a7e24ba7) (amendment-backed drift):
+      8 drifted row(s) covered by 1 new marker(s)
+      PASS: no manifest-touching commits since latest gated
+      manifest commit 3553a7e24ba7 -- provenance walk empty
+      PASS: frozen surface identical to committed manifest
+      (regen provenance verified)
+
+  gcc tail: -fsyntax-only clean, zero diagnostics; the -Os
+    -Wall -Wextra build produces only the eight shared-header
+    -Wunused-function notes (w25_dup2/w25_execve/w25_fork/
+    w25_kill/w25_ln_hex8/w25_pipe/w25_read/w25_wait4) every
+    persona carries -- zero warnings from init.c itself.
+
+  FEATURED re-measure tail: `Finished release profile` on the
+    verbatim RUSTFLAGS invocation above; readelf -lW LOAD
+    spans 0x73000 -> 115 + 0xdbd8 -> 14 + 0xa970 -> 11 = 140
+    PT_LOAD pages + 16 stack + DDENV = demand 157 (band
+    3888..4045 HELD); ELF sha256
+    260e2b500500f6c538a8c8ae33b6f46fb195a9b952df9420d7194e097a0c2620.
+
+  rustfmt tail: no diff on the authored pin file.
+
+  US-ASCII tail: 0 non-ASCII lines on every authored/corrected
+    surface (tracked by corr_bookkeeping for the eight
+    lane-authored files; TRACK-U/loader.rs/linux_leg.rs carry
+    pre-existing non-ASCII outside this lane's hunks and are
+    covered by the row-level asserts).
