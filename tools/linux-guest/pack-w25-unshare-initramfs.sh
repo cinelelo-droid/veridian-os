@@ -13,7 +13,7 @@
 # unshare(CLONE_NEWNET), and unshare(CLONE_NEWUSER|
 # CLONE_NEWPID|CLONE_NEWNET) refusals plus its designed-open
 # unshare(CLONE_NEWUSER) answer -- every rc verbatim -- and
-# the parent's unshare(CLONE_NEWPID|CLONE_THREAD) invalid
+# the parent's unshare(CLONE_NEWPID|CLONE_PARENT) invalid
 # flag combo -- all serialized on the parent's single-writer
 # COM1.
 #

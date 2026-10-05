@@ -11774,6 +11774,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_tcp_listen", /* Re-aim (corr-w25-tcp-listen): corr pin mod admitted sorted */
         "r_corr_w25_udp_datagram", /* Re-aim (corr-w25-udp-datagram): corr pin mod admitted sorted */
         "r_corr_w25_unix_socket", /* Re-aim (corr-w25-unix-socket): corr pin mod admitted sorted */
+        "r_corr_w25_unshare", /* Re-aim (corr-w25-unshare): corr pin mod admitted sorted */
         "r_corr_w25_vcpu_inject", /* Re-aim (corr-w25-vcpu-inject): corr pin mod admitted sorted */
         "r_d3_audit1",
         "r_d3_corr",
@@ -13469,6 +13470,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-unix-socket-rev |", /* Re-aim (rev-w25-unix-socket): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-unshare |", /* Re-aim (w25-unshare): this lane's ledger row admitted sorted */
         "| w25-unshare-rev |", /* Re-aim (rev-w25-unshare): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-unshare |", /* Re-aim (corr-w25-unshare): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-vcpu-inject |", /* Re-aim (w25-vcpu-inject): this lane's ledger row admitted sorted */
         "| w25-vcpu-inject-rev |", /* Re-aim (rev-w25-vcpu-inject): review ledger row admitted sorted (pair-adjacent to the impl row) */
 
@@ -24488,3 +24490,27 @@ pub mod r_w25_ipv6;
 // successor_admits hatch. /* Re-aim (w25-sched): this
 // lane's END decl */
 pub mod r_w25_sched;
+// LANE corr-w25-unshare -- the corrective lane closing
+// the two findings of rev-w25-unshare (verdict REVISE --
+// 0c/0M/0m/2n; review merged at `6eaa8cd49` onto
+// `wave1/integration`). F-W25UN-REV-1 (n): the falsified
+// "93,730 lines" carrier count corrected to the true
+// 93,728 on all three claims surfaces
+// (docs/tracku/W25_UNSHARE.md, the lane sidecar
+// kernel/logs/solo-integration/w25-unshare.cmd.txt, the
+// TRACK-U `| w25-unshare |` row). F-W25UN-REV-2 (n):
+// the pack script header now names the
+// CLONE_NEWPID|CLONE_PARENT combo the packed persona
+// sends (w25-unshare-uart.h already documents THREAD is
+// not the version-invariant refusal). Both defect pins
+// green at head, assertions byte-identical to the
+// merged review. Corr doc
+// docs/tracku/CORR_W25_UNSHARE.md; review addendum
+// append-only at
+// docs/reviews/REVIEW-W25-UNSHARE.md; sidecar
+// kernel/logs/solo-integration/corr-w25-unshare.cmd.txt;
+// gate logs kernel/logs/corr-w25-unshare/. Decl at END
+// -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim
+// (corr-w25-unshare): this lane's END decl */
+pub mod r_corr_w25_unshare;

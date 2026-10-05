@@ -38,7 +38,7 @@ GOAL EVIDENCE (verbatim, carrier log):
   :93728  [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
 
   log sha256: eec016101e4518e070bb7a148078a305d02bfa3c9c1a2ee8ade68c00fc48cd2c
-  lines: 93,730 -- zero kernel faults / panics / BUG: / Oops
+  lines: 93,728 -- zero kernel faults / panics / BUG: / Oops
   records anywhere in the run (grep -c over the whole log = 0),
   zero `w25un fail` marks (grep -c = 0). The runner's own
   record (`carrier-release.host-smp1-m768.cmd.txt`, committed

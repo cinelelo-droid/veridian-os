@@ -1308,3 +1308,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # log under kernel/logs/w25-sched/).
 !kernel/logs/w25-sched/**/*.log
 !kernel/logs/w25-sched/**/*.txt
+
+# corr-w25-unshare lane gate logs (paired base-vs-head
+# suite logs + sorted FAILED lists live under
+# kernel/logs/corr-w25-unshare/).
+!kernel/logs/corr-w25-unshare/**/*.log
+!kernel/logs/corr-w25-unshare/**/*.txt
