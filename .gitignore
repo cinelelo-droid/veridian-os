@@ -1321,3 +1321,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # the sidecar lives under kernel/logs/solo-integration/).
 !kernel/logs/rev-w25-ipv6/**/*.log
 !kernel/logs/rev-w25-ipv6/**/*.txt
+
+# rev-w25-seccomp review evidence (the hostile review's
+# evidence slices + source audit + suite-failed diff live
+# under kernel/logs/rev-w25-seccomp/).
+!kernel/logs/rev-w25-seccomp/**/*.log
+!kernel/logs/rev-w25-seccomp/**/*.txt
