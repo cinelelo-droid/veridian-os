@@ -452,7 +452,7 @@ mod tests {
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4029",
+            "limit: 4031" /* Re-aim (integrator): union demand 143 at merge supersedes the lane-tip 4029 */,
             "Re-aim (w25-pthread)",
             "124 PT_LOAD pages (100+13+11)",
             "demand 141",
