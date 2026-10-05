@@ -317,32 +317,35 @@ void w25_main(void)
     w25_ln_u32(&ln, (unsigned long)m_e);
     w25_ln_flush(&ln);
 
-    /* --- opn: the inject side of the boundary -------------- */
+    /* --- opn: the inject side of the boundary -- the counted
+     * stage mark emits strictly AFTER the abort check, so an
+     * aborted leg posts census=0 on the stage -------------- */
     fd = w25_open("/dev/kmsg", O_WRONLY, 0);
     ok_opn = fd >= 0;
+    if (fd < 0) {
+        w25_mark("veridian-ldd guest: w25km opn fail\n");
+        park();
+    }
     w25_ln_str(&ln, "veridian-ldd guest: w25km opn fd=");
     km_ln_long(&ln, fd);
     w25_ln_str(&ln, " ok=");
     w25_ln_u32(&ln, (unsigned long)ok_opn);
     w25_ln_flush(&ln);
-    if (fd < 0) {
-        w25_mark("veridian-ldd guest: w25km opn fail\n");
-        park();
-    }
 
-    /* --- wrt: ONE record onto the ring --------------------- */
+    /* --- wrt: ONE record onto the ring -- emit-after-check,
+     * same census honesty as opn --------------------------- */
     rc = w25_write((int)fd, W25KM_MSG, sizeof(W25KM_MSG) - 1);
     ok_wrt = rc == (long)(sizeof(W25KM_MSG) - 1);
-    w25_ln_str(&ln, "veridian-ldd guest: w25km wrt n=");
-    km_ln_long(&ln, rc);
-    w25_ln_str(&ln, " ok=");
-    w25_ln_u32(&ln, (unsigned long)ok_wrt);
-    w25_ln_flush(&ln);
     w25_close((int)fd);
     if (!ok_wrt) {
         w25_mark("veridian-ldd guest: w25km wrt fail\n");
         park();
     }
+    w25_ln_str(&ln, "veridian-ldd guest: w25km wrt n=");
+    km_ln_long(&ln, rc);
+    w25_ln_str(&ln, " ok=");
+    w25_ln_u32(&ln, (unsigned long)ok_wrt);
+    w25_ln_flush(&ln);
 
     /* --- szb: the ring's text-arena size ------------------- */
     szb = w25_syslog(W25_SYSLOG_SIZE_BUFFER, (char *)0, 0);
@@ -476,13 +479,20 @@ void w25_main(void)
      * around the first token byte -- the record's true shape,
      * header and all. */
     if (hits > 0) {
-        long ti = 0, cs, ce;
-        for (ti = 0; ti + 24 <= n; ti++) {
-            long k;
-            for (k = 0; k < 24; k++)
+        long ti = 0, cs, ce, tlen = 0, k;
+        /* pos= is the first byte offset where the token's own
+         * chars actually match -- the compare bound is the
+         * token's real length, never its NUL terminator (the
+         * devkmsg dump is NUL-free, so a compare that ran
+         * through the terminator could never match and could
+         * only exhaust at the scan-end sentinel). */
+        while (W25KM_TOKEN[tlen])
+            tlen++;
+        for (ti = 0; ti + tlen <= n; ti++) {
+            for (k = 0; k < tlen; k++)
                 if (rbuf[ti + k] != W25KM_TOKEN[k])
                     break;
-            if (k == 24)
+            if (k == tlen)
                 break;
         }
         cs = ti - 48 < 0 ? 0 : ti - 48;

@@ -13,11 +13,14 @@
 //! Green re-derivation pins cover the claims that held up on the
 //! committed carrier verbatim
 //! (`kernel/logs/w25-pthread/carrier-release.host-smp1-m768.log`,
-//! 111,378 lines): the canonical log's identity + terminal
+//! 111,388 lines): the canonical log's identity + terminal
 //! markers + teardown; all eleven persona stage marks printing
 //! exactly once in the doc'd wire order (init < map < tl0 < crt
 //! < jn < mtx < tls < det < shm < unm < all < census) with zero
-//! ` fail` marks and zero ghost `w25pt leg` marks; the clone
+//! ` fail` marks and zero ghost `w25pt leg` marks -- the init/all
+//! banner marks ride the uncounted `w25pz` prefix since
+//! corr-w25-ptrace (F-W25PT-REV-1: the ptrace census's ini/all
+//! needles aliased them verbatim); the clone
 //! door (NPTL flag set verbatim = 0x3d0f00, arg registers
 //! ptid@rdx ctid@r10 tls@r8, the split-ctid CAS-publish); the
 //! real futex mutex (cmpxchg fast path, WAIT_PRIVATE/
@@ -31,7 +34,7 @@
 //! mm-SHARED-keyed shared FUTEX_WAIT, waits=1 woke=1 ctid=0
 //! ret=90 done=1); the detached drain (same flag set, the
 //! `w25pt_det_done` rendezvous + shared wake, the bound-poll
-//! ctid drain, tries=0 tid=376); the TLS parity verified on the
+//! ctid drain, tries=0 tid=375); the TLS parity verified on the
 //! main thread and joinable child A (ARCH_GET_FS readback +
 //! inline fs:0 self-word + fs:8 magic, MAIN_TLS/A110CACEDF000001);
 //! the MAP_SHARED cells (a=0xa5a5a5a5 b=0x5b5b5b5b, munmap
@@ -153,11 +156,11 @@ mod tests {
         let cmd = read_anchor(LOG_CMD);
         assert_eq!(
             log.lines().count(),
-            111_378,
-            "merged carrier must be the recorded 111,378-line run"
+            111_388,
+            "merged carrier must be the recorded 111,388-line run"
         );
         for needle in [
-            "iter1_log_sha256=7c79d692684fef6db2654bd00d6fbb83de2779e35ee44f9957eac6a8849e7efd",
+            "iter1_log_sha256=9b776d5271ab57fd9710c19da819630f7ce5a8242c9748ad465adae8c6d3c42a",
             "iter1_terminal_marker=observed",
             "marker_misses=0",
             "exit_status=0",
@@ -191,17 +194,17 @@ mod tests {
     fn mark_chain_wire_order_verbatim() {
         let log = read_anchor(LOG);
         let chain = [
-            "[guest] veridian-ldd guest: w25pt init pid=1 ppid=0",
-            "[guest] veridian-ldd guest: w25pt map stk=00007f72c97dd000 shm=00007f72c97dc000 ok=1",
+            "[guest] veridian-ldd guest: w25pz init pid=1 ppid=0",
+            "[guest] veridian-ldd guest: w25pt map stk=00007fb56568f000 shm=00007fb56568e000 ok=1",
             "[guest] veridian-ldd guest: w25pt tl0 set=0000000000405130 got=0000000000405130 fs0=0000000000405130 mgc=4d41494e5f544c53 ok=1",
-            "[guest] veridian-ldd guest: w25pt crt tid=375 ptid=375 ok=1",
+            "[guest] veridian-ldd guest: w25pt crt tid=374 ptid=374 ok=1",
             "[guest] veridian-ldd guest: w25pt jn waits=1 woke=1 ctid=0 ret=90 done=1 ok=1",
             "[guest] veridian-ldd guest: w25pt mtx waits=111 waitr=111 wakes=600 waker=111 ctr=600 ok=1",
-            "[guest] veridian-ldd guest: w25pt tls tid=375 fs=0000000000405120 fs0=0000000000405120 mgc=a110cacedf000001 ok=1",
-            "[guest] veridian-ldd guest: w25pt det done=1 ctid=0 tries=0 tid=376 ok=1",
+            "[guest] veridian-ldd guest: w25pt tls tid=374 fs=0000000000405120 fs0=0000000000405120 mgc=a110cacedf000001 ok=1",
+            "[guest] veridian-ldd guest: w25pt det done=1 ctid=0 tries=0 tid=375 ok=1",
             "[guest] veridian-ldd guest: w25pt shm a=00000000a5a5a5a5 b=000000005b5b5b5b ok=1",
             "[guest] veridian-ldd guest: w25pt unm rc=0",
-            "[guest] veridian-ldd guest: w25pt all map=1 tl0=1 crt=1 jn=1 mtx=1 tls=1 det=1 shm=1 unm=1 ok=1",
+            "[guest] veridian-ldd guest: w25pz all map=1 tl0=1 crt=1 jn=1 mtx=1 tls=1 det=1 shm=1 unm=1 ok=1",
         ];
         let mut last = 0usize;
         for (i, m) in chain.iter().enumerate() {
@@ -214,13 +217,14 @@ mod tests {
         assert_eq!(occ(&log, "w25pt leg"), 0, "no `w25pt leg` mark exists");
         assert_eq!(
             occ(&log, "[guest] veridian-ldd guest: w25pt "),
-            11,
-            "exactly eleven persona stage marks"
+            9,
+            "exactly nine counted persona stage marks"
         );
         assert_eq!(
             occ(&log, "[guest] veridian-ldd guest: w25pz "),
-            12,
-            "the hush + legP + dbg diagnostics ride the uncounted prefix"
+            14,
+            "the hush + legP + dbg diagnostics and the init/all \
+             banners ride the uncounted prefix"
         );
     }
 
@@ -268,7 +272,7 @@ mod tests {
         // PARENT_SETTID|CHILD_CLEARTID -- the NPTL create set
         // verbatim.
         assert!(
-            occ(&read_anchor(LOG), "w25pt crt tid=375 ptid=375") >= 1,
+            occ(&read_anchor(LOG), "w25pt crt tid=374 ptid=374") >= 1,
             "kernel PARENT_SETTID store equals the clone return"
         );
     }
@@ -367,9 +371,9 @@ mod tests {
             assert!(init.contains(needle), "init.c missing {needle}");
         }
         assert_eq!(
-            occ(&log, "w25pt det done=1 ctid=0 tries=0 tid=376 ok=1"),
+            occ(&log, "w25pt det done=1 ctid=0 tries=0 tid=375 ok=1"),
             1,
-            "rendezvous + drained slot observed; tid 376 distinct from A's 375"
+            "rendezvous + drained slot observed; tid 375 distinct from A's 374"
         );
     }
 
@@ -410,7 +414,7 @@ mod tests {
             "main-thread TLS parity verbatim"
         );
         assert_eq!(
-            occ(&log, "w25pt tls tid=375 fs=0000000000405120 fs0=0000000000405120 mgc=a110cacedf000001 ok=1"),
+            occ(&log, "w25pt tls tid=374 fs=0000000000405120 fs0=0000000000405120 mgc=a110cacedf000001 ok=1"),
             1,
             "child-A TLS parity verbatim"
         );

@@ -1,7 +1,7 @@
-# W25-SYSLOG-KMSG -- first kernel-log-boundary end-to-end
+# W25-SYSLOG-KMSG -- first kernel-log WRITE/consume boundary end-to-end
 
 This lane lands the first **kernel printk ring buffer
-boundary** path in the guest: a single -nostdlib /init persona
+WRITE/consume boundary** path in the guest: a single -nostdlib /init persona
 that opens `/dev/kmsg` `O_WRONLY` (the userspace INJECT side of
 the boundary) and writes ONE record `"<5>w25km-ring-token-
 7f3d2a\n"` -- devkmsg_write consumes the `<5>` level prefix, so
@@ -35,11 +35,19 @@ doors close the leg: `syslog(99)` and `syslog(READ_ALL, buf,
 returns `-ENOENT` -- the negative returns ARE the evidence,
 printed verbatim.
 
-Differentiated from the sibling lanes: no prior leg touched the
-printk ring at all -- the kernel log boundary (userspace
-record inject via `/dev/kmsg`, type-1 vs type-2 read cursors,
-unread-byte vs arena-byte size ops, the `<pri>[ts] text`
-syslog record format) was never exercised.
+Differentiated from the sibling lanes: the printk ring's
+read side was exercised before -- w19-rng-bind's `rng-probe`
+ran `SYSLOG_ACTION_SIZE_BUFFER` + `SYSLOG_ACTION_READ_ALL`
+inside its own guest leg and streamed the dumped record
+lines verbatim onto its carrier (`[rngprobe] dmesg:`), and
+`con-probe` opens `/dev/kmsg` -- but no prior leg wrote to
+or consumed the ring. This lane is the first guest-side
+exercise of the WRITE/consume boundary: userspace record
+inject via `/dev/kmsg` `O_WRONLY`, the type-2 destructive
+READ cursor paired with `SIZE_UNREAD` unread-byte
+accounting, byte-exact `<pri>[ts] text` record
+verification, and the syslog errno doors
+(`-EINVAL`/`-ENOENT`).
 
 The guest personality is `tools/linux-guest/src/w25-kmsg-init.c`
 (static `-nostdlib` init; whole-line marks on COM1 via the
@@ -122,7 +130,9 @@ The leg counts all twelve stage markers in both the THR-line
 arm and the tail-flush mirror (`w25km <stage> ` needles;
 `opn`/`wrt` are the abort-capable stages and carry the
 `<stage> fail` exclusions so an abort mark can never count as
-its stage) and prints
+its stage; the counted stage marks themselves emit strictly
+after their own abort checks, so an aborted leg posts
+census=0 on the stage) and prints
 `w25km done: ini= opn= wrt= szb= szu= red= su2= d2q= ral= inv= enf= all=`
 at census time, strictly after the w25sf block.
 

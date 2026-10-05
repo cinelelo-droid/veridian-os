@@ -45,12 +45,16 @@
  *   -> shared-memory visibility: one MAP_SHARED|MAP_ANONYMOUS
  *      page -- child A's cell and child B's cell read back
  *      byte-exact by the parent after their exits
- *   -> munmap both regions, `w25pt all` aggregate, park.
+ *   -> munmap both regions, `w25pz all` aggregate, park.
  *
  * Emit discipline is the w25 family discipline: COM1-raw ONLY,
  * whole-line emits, printk muted + tty echo off before the
  * first counted marker, hush marks under the uncounted `w25pz`
- * prefix. Emitting is PARENT-ONLY on purpose: two threads
+ * prefix -- the init/all banner marks ride it too: `w25pt`
+ * is the ptrace lane's namespace and its census ini/all
+ * needles aliased these two emits verbatim (F-W25PT-REV-1).
+ * The leg's own census counts only the nine map..unm stage
+ * marks. Emitting is PARENT-ONLY on purpose: two threads
  * emitting in one scheduling window byte-interleave on COM1
  * (each outb is a port-IO exit), so children record into the
  * shared task structs and the parent emits every verdict --
@@ -450,7 +454,7 @@ void w25_main(void)
     w25_ln_reset(&ln);
     hush(&ln);
 
-    w25_ln_str(&ln, "veridian-ldd guest: w25pt init pid=");
+    w25_ln_str(&ln, "veridian-ldd guest: w25pz init pid=");
     w25_ln_u32(&ln, (unsigned long)w25_getpid());
     w25_ln_str(&ln, " ppid=");
     w25_ln_u32(&ln, (unsigned long)w25_getppid());
@@ -756,7 +760,7 @@ void w25_main(void)
      * recorded tid/fs/fs0/magic cells, the join's futex
      * traffic, the mutex counter -- a suppressed thread or a
      * skipped stage changes a printed field. */
-    w25_ln_str(&ln, "veridian-ldd guest: w25pt all map=");
+    w25_ln_str(&ln, "veridian-ldd guest: w25pz all map=");
     w25_ln_u32(&ln, (unsigned long)ok_map);
     w25_ln_str(&ln, " tl0=");
     w25_ln_u32(&ln, (unsigned long)ok_tl0);

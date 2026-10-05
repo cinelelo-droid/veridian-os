@@ -1,0 +1,240 @@
+# w25-acct -- host pin + verbatim leg evidence
+# (sidecar file; the solo-integration convention is a cmd.txt per
+# lane -- this records what was run and the live-check read-out).
+
+TIMESTAMP: 2026-10-05 UTC (persona build + carrier run + host suite)
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
+           --linux-guest-carrier; backend nested-VMX-KVM-Intel,
+           smp=1, memory_mib=768, iteration 1 of 1)
+BASE:      origin/wave1/integration @ f7ce4b05a (merged tip,
+           corr-w25-syslog-kmsg union-resolve)
+BRANCH:    feat/w25-acct
+LANE:      w25-acct
+VERDICT:   FIXED (goal evidence below; the census print and leg
+           machinery pins are the mechanism bind)
+
+CONFIG DERIVATION (done before the leg was written): the guest
+  kernel's BSD-process-accounting support is real -- verified out
+  of the decompressed vmlinux's kallsyms: `acct_collect`,
+  `acct_process`, `__acct_update_integrals`, `acct_on` all present,
+  so CONFIG_BSD_PROCESS_ACCT + _V3 are built in. The live acct(2)
+  path is designed-for; the -ENOSYS bound stays wired as the
+  honest `w25ac fail arm` fallback and was NOT reached (arm rc=0).
+
+GOAL EVIDENCE (verbatim, carrier log):
+  kernel/logs/w25-acct/carrier-release.host-smp1-m768.log
+  :27320  [guest] veridian-ldd guest: w25nz printk-mute rc=1
+          (hush mark, uncounted -- the `w25nz` prefix exists for
+          exactly this: early-wire housekeeping noise the census
+          must never count)
+  :28235  [guest] veridian-ldd guest: w25nz echo-off n/a
+          (hush mark, honest bound: the TCGETS ioctl on the
+          ttyS0 fd was refused -- `n/a`, not fabricated as rc=0;
+          the echo-off attempt is best-effort by design)
+  :29007  [guest] veridian-ldd guest: w25nz mounts=0
+  :29977  [guest] veridian-ldd guest: w25ac init pid=1 ppid=0
+  :31189  [guest] veridian-ldd guest: w25ac fil fd=3 path=/acct.log ok=1
+  :32070  [guest] veridian-ldd guest: w25ac arm rc=0 ok=1
+  :33363  [guest] veridian-ldd guest: w25ax kid pid=361 comm=w25ackid ok=1
+  :34551  [guest] veridian-ldd guest: w25ac xit st=00000700 xst=7 ok=1
+  :35697  [guest] veridian-ldd guest: w25ac rec fd=3 n=64 nrec=1 ok=1
+  :38802  [guest] veridian-ldd guest: w25ac ver ri=0 nrec=1 ec=00000700
+          pid=361 ppid=1 uid=0 fl=03 vr=03 ut=303 st=0 io=0 rw=0
+          etx=43d68000 comm=w25ackid ok=1
+  :39684  [guest] veridian-ldd guest: w25ac dis rc=0 ok=1
+  :40587  [guest] veridian-ldd guest: w25ac eno rc=-2 ok=1
+  :41513  [guest] veridian-ldd guest: w25ac reg rc=-13 ok=1
+  :42848  [guest] veridian-ldd guest: w25ac epm rc=-1 st=00000500 xst=5 ok=1
+  :44808  [guest] veridian-ldd guest: w25ac all fil=1 arm=1 xit=1
+          rec=1 ver=1 dis=1 eno=1 reg=1 epm=1 ok=1
+  :90245  [vmm_smoke] w25ac done: ini=1 fil=1 arm=1 xit=1 rec=1
+          ver=1 dis=1 eno=1 reg=1 epm=1 all=1 xkd=1
+  :90256  [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+  log sha256: 5861886bdf9e03c7f5c34f8a2b9023b76436553390bbd72325abf6c0bd898ca6
+  lines: 90,256 -- zero kernel faults / panics / BUG: / Oops /
+  vec=0xd records anywhere in the run (grep -c over the whole
+  log for `panic\b`, `BUG:`, `Oops`, `vec=0xd`, `Kernel panic`:
+  0 hits). The runner record reads `iter1_terminal_marker=
+  observed` and `marker_misses=0`, `exit_status=0`
+  (/tmp/w25ac-run/logs/w3-linux-guest-r2.cmd.txt; its own
+  timestamp fields are the runner's).
+
+  what each counted mark proves:
+    init = persona up as pid 1 (ppid 0) on the guest.
+    fil  = /acct.log created on the tmpfs rootfs before arm
+           (acct(2) refuses a path that does not exist -- the
+           open happens inside the kernel at acct() time, so the
+           file must pre-exist; the cpio carries no /tmp, so the
+           file lives at the rootfs root -- a real constraint of
+           this initramfs, named).
+    arm  = acct("/acct.log") rc=0 -- accounting now armed; the
+           kernel starts appending acct_v3 records on every
+           process exit. The -ENOSYS/-EINVAL contract bound
+           NOT taken (config present, verified above).
+    kid(ax) = the child's birth announcement: PR_SET_NAME(15)
+           installed `w25ackid` (inside the 16-byte ac_comm),
+           then a bounded busy spin so utime lands nonzero,
+           then _exit(7). Emitted while the parent sits inside
+           wait4 -- single-writer COM1.
+    xit  = wait4 reaps the child: st=0x0700, exit code 7 decoded
+           ((st&0x7f)==0 exited, (st>>8)&0xff = 7).
+    rec  = /acct.log re-opened O_RDONLY and read to EOF: n=64
+           bytes = exactly ONE acct_v3 record (nrec=1). The
+           kernel appended the child's exit record inside the
+           armed window with zero stray records -- nothing else
+           exited between arm and reap.
+    ver  = the record decodes field-by-field: ac_comm
+           `w25ackid` verbatim, ac_exitcode 0x0700 (exit-7
+           encoding), pid=361 ppid=1 uid=0, fl=03
+           (AFORK|ASU), vr=03 (the v3 layout), comp_t utime
+           decoded nonzero (ut=303 -- the spin window) --
+           every acct_v3 invariant the syscall contract
+           guarantees lands byte-exact.
+    dis  = acct(NULL) rc=0 -- accounting disabled.
+    eno  = acct("/no-such-dir/x") -ENOENT verbatim -- the path
+           must exist.
+    reg  = acct("/dev/null") -EACCES verbatim -- the kernel
+           requires S_ISREG; a character device refuses after
+           the open.
+    epm  = a setuid(65534) child's acct("/acct.log") answers
+           -EPERM verbatim over the report pipe (xst=5): the
+           capable(CAP_SYS_PACCT) check precedes the path open
+           -- privilege is checked before the walk, and a
+           privilege-dropped process cannot arm.
+    all  = the aggregate: every field derives from a recorded
+           parent-side stage event; ok=1.
+
+CENSUS machinery (vmm_smoke, test domain):
+  linux_leg.rs: twelve counters decl'd beside the w25px_lup
+  block (w25ac_{ini,fil,arm,xit,rec,ver,dis,eno,reg,epm,all} +
+  w25ax_kid); counted in the THR-fed uart line arm AND the
+  tail-flush mirror; teardown prints "w25ac done: ini= ...
+  xkd=" after the w25pt block (the pre-existing w25pt-ptrace
+  census keeps its own `w25pt done:` shape -- the two
+  done-lines coexist; the child field prints as xkd so the
+  field parser never aliases it). ZERO `<stage> fail`
+  exclusions anywhere: every counted mark emits only after its
+  own rc check passed, and every abort path emits
+  `w25ac fail <stage>`/`w25ax fail <stage>` -- the `fail` token
+  between prefix and stage name makes aliasing structurally
+  impossible, so no stage's needle can count its own abort
+  (the emit-before-check class eliminated by construction).
+  The served sibling censuses stayed byte-identical in shape
+  (all-zero fields: no sibling marks exist in this persona).
+
+FOREIGN STAGED FEED (disclosed per the corr-w25-fifo-pipe
+  precedent, F-W25FP-REV-3): the union leg's staged-script
+  machinery fired once inside this run -- `w24 m fed gen=0
+  @exits=1` latched at :4500. Inert by construction: the
+  persona opens /dev/ttyS0 only for the (here-refused) ECHO-off
+  ioctl and never reads the console, so the staged byte sat
+  unread to teardown; fileio's own feeds did not fire this run
+  (w25fp `stq=0` :90226, w25fm `stq=0` :90227 -- all-zero
+  blocks).
+
+LIVE SIBLING CENSUSES (named per F-W25EFD-REV-2): nonzero
+  siblings in this run's census dump: w19sb `exits=15796`
+  :90217, w21 `efer_ok=2` :90218, w25rtc `idx=21 ird=0 drd=19
+  dwr=2 uip=4 bcd=11 sts=4 ram=0` :90221, w18 `samples=8
+  slots=2 ovf=0` :90246 (+ the w18 nr= bookkeeping lines
+  :90247-:90250). The unstarted persona-census sets print
+  all-zero fields (w25sh :90236, w25mq :90237, w25sp :90238,
+  w25sf :90239, w25ef :90240, w25km :90241, w25se :90242,
+  w25sm :90243, w25pt :90244).
+
+GATES (verbatim records):
+  * `cargo build -p vmm_smoke --target x86_64-unknown-none
+    --release --features w22-virtio-console` with the
+    run-w3 agent.ld RUSTFLAGS: PASS --
+    `Finished `release` profile [optimized] target(s) in 0.10s`
+    -- the ELF the stage_span re-measure read (readelf -lW
+    per-segment page-span: 0x72000 -> 114 + 0xda50 -> 14 +
+    0xa958 -> 11 = 139 PT_LOAD; the run-root ELF
+    sha256 687dcc50bf58842616e6e6b0a97f4f942e731d4216a3770a79ebc8c201e870b8).
+  * `gcc -static -nostdlib -ffreestanding -fno-stack-protector
+    -fno-pie -no-pie -Os -Wall -Wextra -fsyntax-only
+    tools/linux-guest/src/w25-acct-init.c`: clean -- zero
+    errors AND zero warnings on the touched .c.
+  * `rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_w25_acct.rs`: clean
+    (no diff post-format).
+  * US-ASCII on every authored file (init.c, uart.h, pack.sh,
+    pin .rs, lane doc, this sidecar): 0 non-ASCII bytes each.
+  * persona + pack byte-identical rebuild: three consecutive
+    pack runs (incl. the carrier-run build) emit sha256
+    1c973415619e08d5d64becd6a39e3713ea77192395f4c16011412b9e83bb6d47
+    for the /init binary and
+    ae6fc300e99d2eeb75b43263569a5be7657d6e9210169e459134389ec7e90fc3
+    for the initramfs cpio -- deterministic.
+  * stage_span re-aim (FEATURED ELF measure): this lane's
+    twelve w25ac/w25ax census arms + `w25ac done` print fit
+    inside the union ELF's existing first-LOAD 114th page --
+    +0 pages. FEATURED union ELF re-measured on this tree
+    (agent.ld-linked, readelf per-segment page-span + 16
+    stack + DDENV): 139 PT_LOAD pages (114+14+11) = demand
+    156, band 3888..4044 HELD inside fence headroom
+    4044..4096 -- `init/src/loader.rs` `limit: 4044`
+    UNCHANGED; the provenance append is comment-only.
+  * `bash tools/check-abi-freeze.sh`: rc=0 on BOTH the head
+    and the base worktree, byte-identical output. Verbatim
+    tail:
+      PASS (regen provenance @ 13b421ac1d6c) (amendment-backed
+      drift): 10 drifted row(s) covered by 1 new marker(s)
+      PASS (regen provenance @ 50da743d9d5f) (amendment-backed
+      drift): 2 drifted row(s) covered by 1 new marker(s)
+      PASS (regen provenance @ 3553a7e24ba7) (amendment-backed
+      drift): 8 drifted row(s) covered by 1 new marker(s)
+      PASS: all 74 manifest-touching transition(s) since
+      latest gated manifest commit 3bb2feb4a4e3 are
+      amendment-covered
+      PASS: frozen surface identical to committed manifest
+      (regen provenance verified)
+    (one mid-walk `FAIL (regen provenance @ 240cc1078e09):
+    amendment marker(s) cite evidence that does not resolve`
+    line is pre-existing drift -- identical on the base
+    worktree, rc=0 both ends; listed, not fixed.)
+  * own-module pins (pre-sidecar): `r_w25_acct::` 5 of 8
+    green pre-sidecar (machinery_intact_at_tip,
+    census_honest, stage_span_reaimed, carrier_log_acct_proof,
+    docs_hold_mechanism); guest_init_wired landed green with
+    the uart-header needle alignment + the arm-anchor fix;
+    the two sidecar/row-backed tests red on the absence of
+    this file / the TRACK-U row and go green the moment they
+    land.
+
+SECOND PASS (clean tree -- sidecar + TRACK-U row + the
+  uart-header needle fix all landed):
+  head (lane worktree): HEAD verbatim tail:
+    `test result: FAILED. 10500 passed; 770 failed; 19 ignored; 0 measured; 0 filtered out; finished in 58.10s`
+    -- own pins all 8 green on the clean tree:
+    machinery_intact_at_tip, guest_init_wired,
+    carrier_log_acct_proof, census_honest, stage_span_reaimed,
+    docs_hold_mechanism, sidecar_holds_invocation,
+    lane_bookkeeping.
+  base (merge-base worktree f7ce4b05a): BASE verbatim tail:
+    `test result: FAILED. 10500 passed; 762 failed; 19 ignored; 0 measured; 0 filtered out; finished in 58.97s`
+  paired FAILED-set comm diff (sorted names, comm -23/-13):
+    0 healed; 8 newly-red, every name the same classified
+    expected-red class -- review-row bookkeeping pins x8
+    (END-row census literals: the tracker's +1 row makes them
+    stale, the documented review_bookkeeping class; the
+    healing pass is the successor's, not this lane's):
+      r_rev_w18_starve_bound::review_bookkeeping
+      r_rev_w18_syscall_census::review_bookkeeping
+      r_rev_w19_net_traffic::review_bookkeeping
+      r_rev_w19_probe_wedge::review_bookkeeping
+      r_rev_w19_reset_trampoline::review_bookkeeping
+      r_rev_w19_rng_bind::review_bookkeeping
+      r_rev_w19_second_boot::review_bookkeeping
+      r_rev_w19_vm_reset_op::review_bookkeeping
+    (the interim cut, taken while this sidecar and the
+    TRACK-U row were still unwritten, showed 12 newly-red:
+    the same 8 plus r_audit_merge6::ledger_presence_census --
+    a row-presence census that went green the moment the
+    `| w25-acct |` END row landed -- and own three pending
+    pins guest_init_wired/lane_bookkeeping/
+    sidecar_holds_invocation, all green at the final cut.)
+    NOTE: +0 stage_span drift on this lane -- `limit: 4044`
+    held, so the usual stage_span stale-literal class has
+    ZERO members here.

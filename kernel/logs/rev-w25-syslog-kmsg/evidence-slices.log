@@ -1,0 +1,57 @@
+# rev-w25-syslog-kmsg -- evidence slices (verbatim greps)
+# carrier: kernel/logs/w25-syslog-kmsg/carrier-release.host-smp1-m768.log
+# sha256: 344f251c267439c172dad456c630d7f00cd240130e90a0ff7ccfc6954210cb2a
+# lines:  114040
+
+## A. the twelve persona marks + hush marks + census + teardown (own line numbers, wire order)
+44341:[guest] ver1idian-ldd guest: w25kz echo-off rc=0
+45330:[guest] veridian-ldd guest: w25kz mounts=0
+46773:[guest] veridian-ldd guest: w25km init pid=1 ppid=0 mnt=0
+47934:[guest] veridian-ldd guest: w25km opn fd=3 ok=1
+49094:[guest] veridian-ldd guest: w25km wrt n=27 ok=1
+50374:[guest] veridian-ldd guest: w25km szb n=262144 ok=1
+51632:[guest] veridian-ldd guest: w25km szu n=25366 ok=1
+52978:[guest] veridian-ldd guest: w25km red n=512 pri=5 ok=1
+54562:[guest] veridian-ldd guest: w25km su2 a=25366 b=24854 t=1 ok=1
+57306:[guest] veridian-ldd guest: w25km d2q rdc=53 hit=1 rec=<13>[   66.978127] w25km-ring-token-7f3d2a ok=1
+60719:[guest] veridian-ldd guest: w25kz dbg pos=25343 ctx=  47.505079]     TERM=linux|<13>[   66.978127] w25km-ring-token-7f3d2a|
+63865:[guest] veridian-ldd guest: w25km ral n=25366 hit=1 cnt=1 pri=13 rec=<13>[   66.978127] w25km-ring-token-7f3d2a ok=1
+65308:[guest] veridian-ldd guest: w25km inv rc=-22 rc2=-22 ok=1
+66522:[guest] veridian-ldd guest: w25km enf rc=-2 ok=1
+69429:[guest] veridian-ldd guest: w25km all ini=1 opn=1 wrt=1 szb=1 szu=1 red=1 su2=1 d2q=1 ral=1 inv=1 enf=1 ok=1
+114032:[vmm_smoke] w25km done: ini=1 opn=1 wrt=1 szb=1 szu=1 red=1 su2=1 d2q=1 ral=1 inv=1 enf=1 all=1
+114040:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+## B. hush marks -- printk-mute mark ABSENT between echo-off and mounts (disclosed early-wire class)
+printk-mute count: 0
+w25kz count: 3 (the three disclosed marks)
+
+## C. census ordering -- w25sf block strictly before w25km census; w25sig post-check all-0
+114015:[vmm_smoke] w25sig done: ins=0 snd=0 dlv=0 hdl=0 ret=0 seg=0
+114031:[vmm_smoke] w25sf done: ini=0 sbk=0 ins=0 sfd=0 ega=0 pl0=0 kil=0 pl1=0 srd=0 msk=0 ms2=0 unb=0 all=0
+114032:[vmm_smoke] w25km done: ini=1 opn=1 wrt=1 szb=1 szu=1 red=1 su2=1 d2q=1 ral=1 inv=1 enf=1 all=1
+114033:[vmm_smoke] w18 done: samples=7 slots=1 ovf=0
+
+## D. foreign staged feeds (disclosed, inert -- persona never reads ttyS0)
+9511:[vmm_smoke] w24 m fed gen=0 @exits=1
+107395:[vmm_smoke] w25fp fed gen=0 @exits=18162
+114018:[vmm_smoke] w25fp done: img=0 gen=0 stq=250 mnt=0 wr=0 rd=0 ok=0 mk=0 bksec=none bkref=0
+114019:[vmm_smoke] w25fm done: img=0 gen=0 stq=49 mnt=0 map=0 wrt=0 syn=0 fsy=0 dsy=0 prv=0 bus=0 vrd=0 ok=0 mk=0 wf=0 vf=0 bksec=none bkref=0 bkp=0
+
+## E. F-1 falsification evidence -- w19-rng-bind ran SYSLOG_ACTION_SIZE_BUFFER+READ_ALL in the guest
+w19:16820:[guest] [    0.000000] Command line: console=ttyS0,115200 earlycon=uart,io,0x3f8,115200 nokaslr rdinit=/init rodata=off pfprobe loglevel=3 nohz=off rn
+w19:59350:[guest] [rngprobe] dmesg: [    0.000000] BIOS-e820: [mem 0x0000000000000000-0x00000000000effff]  System RAM
+w19:59351:[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+tools/linux-guest/src/rng-probe.c:
+226:        int size = syscall(SYS_syslog, SYSLOG_ACTION_SIZE_BUFFER, NULL, 0);
+229:            int n = kbuf ? syscall(SYS_syslog, SYSLOG_ACTION_READ_ALL,
+tools/linux-guest/src/con-probe.c:
+241:    probe_one("/dev/kmsg", "kmsg");
+
+## F. negative space -- zero persona fail marks, zero vec=0xd, no panic/oops/BUG
+w25km opn fail: 0
+w25km wrt fail: 0
+Kernel panic: 0
+BUG:: 0
+Oops: 0
+vec=0xd: 0

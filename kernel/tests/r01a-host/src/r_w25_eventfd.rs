@@ -36,7 +36,7 @@
 //! pins + docs + bookkeeping + the loader band re-measure
 //! this lane's census arms were due (lane-tip measure held
 //! flat at 151; the signalfd merge union grew the first LOAD
-//! one page -> demand 153, band 3888..4040, limit 4039 ->
+//! one page -> demand 152, band 3888..4040, limit 4039 ->
 //! 4040 -- provenance recorded verbatim).
 //! ZERO kernel/src bytes; vmm_smoke is declared test domain.
 
@@ -543,7 +543,7 @@ mod tests {
     /// demand held flat at 151 (134 PT_LOAD 109+14+11); the
     /// signalfd merge unioned the arms on top and the first
     /// LOAD crossed a page boundary: 135 PT_LOAD (110+14+11)
-    /// = demand 153, band 3888..4040, limit 4039 -> 4040. The
+    /// = demand 152, band 3888..4040, limit 4039 -> 4040. The
     /// lane's provenance entry records both numbers verbatim
     /// in the loader's own chain.
     #[test]
@@ -555,7 +555,10 @@ mod tests {
             "136 PT_LOAD pages (111+14+11)",
             "demand 153",
             "3888..4041",
-            "134 PT_LOAD 109+14+11 demand 153", /* the lane-tip measure, recorded verbatim */
+            "134 PT_LOAD 109+14+11 demand 151", /* the lane-tip measure, recorded verbatim;
+            Re-aim (corr-w25-sysv-sem): the sysv-sem merge's mechanical heal had re-written this
+            needle to "134 PT_LOAD 109+14+11 demand 153" -- an impossible pairing existing nowhere
+            in the loader chain (F-W25SE-REV-4a); restored to the verbatim 151 measure */
             "agent.ld-linked",
         ] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");

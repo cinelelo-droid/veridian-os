@@ -1,0 +1,173 @@
+LANE: corr-w25-sysv-msq
+TIMESTAMP: 2026-10-05
+RUNNER: devin session 5b50a5023478470093d4a811522b21fd
+BASE: origin/wave1/integration @ 36c8ac12e (the review's
+      own merge -- carries rev-w25-sysv-msq + the
+      integrator's REV-2 heal)
+BRANCH: corr/w25-sysv-msq
+COMMITS: see `git log 36c8ac12e..HEAD`
+PR: (see TRACK-U + git remote)
+
+VERDICT: findings closed -- 2/2 (1 fixed on record
+         surfaces, 1 verified healed-by-integrator)
+
+SCOPE: record surfaces only. Zero kernel/src, shared,
+       init, libveridian, vmm_smoke, tools bytes. Zero
+       edits to the frozen review pin file
+       (kernel/tests/r01a-host/src/r_rev_w25_sysv_msq.rs)
+       and zero edits to the review doc's findings
+       (append-only `## Corrective addendum
+       (corr-w25-sysv-msq)`). No corrective carrier
+       re-run owed: the fix is claim-text -- the wire
+       bytes are evidence, quoted verbatim, never
+       repaired.
+
+FINDINGS CLOSED:
+  F-W25MSQ-REV-1 (n) -- the uncounted hush chain was
+    misordered + under-disclosed. The FIRST hush emit is
+    `w25nz printk-mute` (persona init.c :104, before
+    `w25nz echo-off` :117 and `w25nz mounts` :126); it
+    landed at carrier :43187 mangled worst of the three,
+    verbatim wire form:
+      :43187  [guest] ?veridian-ldd guest:e w25ncz
+              prhintk-omute  rc=1w
+    (the uncounted prefix itself shredded to `w25ncz`,
+    the keyword to `prhintk-omute`, a stray `w` on the
+    rc; rc=1 is legible, so the mute DID land). CLOSED on
+    all three claims surfaces: the impl sidecar's GOAL
+    EVIDENCE opens the enumeration at :43187 with the
+    mangled line quoted verbatim and labels :44359/:45348
+    the second/third hush marks; the `| w25-sysv-msq |`
+    TRACK-U impl row names printk-mute the first hush
+    mark at :43187 with the verbatim mangle; the lane
+    doc's census+evidence section enumerates the same
+    chain (printk-mute :43187 -> echo-off :44359 ->
+    mounts :45348). Re-derived host-side in
+    r_corr_w25_sysv_msq::corr_rev1_hush_chain_disclosed.
+    defect_n_w25sm_rev1_hush_first_mark_misnamed flips
+    green by this fix (its FIXED disjuncts hold: the
+    sidecar names printk-mute + 43187; the impl row names
+    43187).
+  F-W25MSQ-REV-2 (m, integrator-owned) -- the post-merge
+    heal `01789650c` had re-committed the live-literal
+    class in r_corr_w25_posix_mq::corr_rev2_*
+    (`loader.matches("limit: 4043") == 0` counted the LIVE
+    limit row; the audit-side assert named stale literal
+    4038, two supersessions old). HEALED BY THE
+    INTEGRATOR in this review's own merge `36c8ac12e`:
+    the stale-side needles were re-aimed to superseded
+    literals -- tail `loader.matches("limit: 4042") ==
+    0`, audit-side `!loader.contains("limit: 4042")`
+    tracking am32's own stale needle -- so the pin is
+    satisfiable again and green at tip (verified in this
+    lane's paired run). Zero bytes touched by this lane.
+    Re-derived in
+    r_corr_w25_sysv_msq::corr_rev2_healed_by_integrator.
+
+EXPECTED-RED (carried + sibling self-purity, not chased):
+  defect_m_w25sm_rev2_heal_live_literal_recommitted stays
+  red at BOTH paired ends: its FIXED-side asserts hold at
+  tip (the corr pin names superseded literals), but its
+  own cut-time re-anchor asserts the buggy shape
+  `loader.matches("limit: 4043")` is present -- which the
+  integrator's heal falsified. Unsatisfiable by
+  construction (the m-AM34-1 self-contradiction class: a
+  pin asserting both contains(live) and
+  !contains(live) on the same file). A frozen defect
+  assertion is never edited; the residual is disclosed in
+  the review doc's corrective addendum.
+  Sibling self-purity pins (integrator-owned): a prior
+  lane's frozen scope cannot name a successor lane's
+  file -- this lane's own corr pin, corr doc, review-doc
+  addendum, TRACK-U/lib.rs admits and gate logs trip the
+  sibling corr lanes' corr_scope_* pins and the w16
+  review pin's docs/tracku guard. Named in the paired
+  attribution below. defect_n flips green via the real
+  fix; every other red is base-carried.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
+  base  detached worktree @36c8ac12e (the dispatch cut):
+        test result: FAILED. 10490 passed; 726 failed;
+        19 ignored; 0 measured; 0 filtered out
+        (sorted list kernel/logs/corr-w25-sysv-msq/
+        suite-base-failed.txt, 726 entries; verbatim
+        suite log suite-base.log)
+  head  this worktree committed (corr/w25-sysv-msq):
+        test result: FAILED. 10489 passed; 732 failed;
+        19 ignored; 0 measured; 0 filtered out
+        (sorted list kernel/logs/corr-w25-sysv-msq/
+        suite-head-failed.txt, 732 entries; verbatim
+        suite log suite-head.log)
+  base-red-only (HEALED by this lane) -- one pin, the
+        lane's own defect flip:
+        r_rev_w25_sysv_msq::tests::defect_n_w25sm_rev1_hush_first_mark_misnamed
+          -- its FIXED disjuncts now hold on the corrected
+             record surfaces (impl sidecar names
+             printk-mute + 43187; the `| w25-sysv-msq |`
+             TRACK-U row names 43187); flipped green by
+             the real fix, never by an edited assertion.
+  head-only (new red) -- seven sibling self-purity pins,
+        all integrator-owned expected-red (a prior lane's
+        frozen scope cannot name a successor lane's file;
+        same disclosed class as corr-w25-sysv-shm et al.):
+        r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+        r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+        r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+        r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+        r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+        r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+          -- "undeclared file in the lane delta" (each
+             sibling corr lane's frozen delta enumerates
+             every file IT declared; this lane's pin file,
+             corr doc, review-doc addendum, TRACK-U/lib.rs
+             admits and gate logs are successor bytes they
+             cannot declare). Green again at merge (the
+             merged tip's own delta is empty).
+        r_rev_w16_unsafe_docs::tests::bookkeeping
+          -- "reviewed-lane byte touched: docs/tracku/
+             CORR_W25_SYSV_MSQ.md" (the w16 review pin
+             guards the docs/tracku surface against
+             successor lane docs it cannot name).
+  both-ends (carried red, unchanged by this lane) --
+        r_rev_w25_sysv_msq::tests::defect_m_w25sm_rev2_heal_live_literal_recommitted
+          -- red at base AND head: its cut-time re-anchor
+             asserts the buggy shape `loader.matches(
+             "limit: 4043")` is present, which the
+             integrator's heal in 36c8ac12e falsified --
+             unsatisfiable by construction (the m-AM34-1
+             self-contradiction class); its FIXED-side
+             asserts DO hold at tip (the healed corr pin
+             names superseded literals). Recorded, not
+             chased -- a frozen defect assertion is never
+             edited.
+  Classification: no lane-added defect reds (defect_n
+        healed, defect_m carried); the 7 head-only reds
+        are the disclosed sibling self-purity class;
+        every other red is base-carried identical
+        (tcg-boot-smoke systemic billing red, identical
+        on merged siblings).
+
+GATES:
+  host suite  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+    (paired base/head comm on sorted FAILED lists;
+     verbatim logs kernel/logs/corr-w25-sysv-msq/
+     suite-{base,head}.log + suite-{base,head}-failed.txt
+     + suite-failed-{new,healed}.txt)
+  abi-freeze  bash tools/check-abi-freeze.sh   -> PASS
+    (rc=0; verbatim in kernel/logs/corr-w25-sysv-msq/
+    abi-freeze.log -- final lines: "PASS: all 74
+    manifest-touching transition(s) since latest gated
+    manifest commit 3bb2feb4a4e3 are amendment-covered"
+    + "PASS: frozen surface identical to committed
+    manifest (regen provenance verified)")
+  rustfmt     rustfmt +nightly-2026-09-02 --edition 2021
+    on kernel/tests/r01a-host/src/r_corr_w25_sysv_msq.rs
+    (own authored file only; lib.rs is NOT
+    rustfmt-normalized -- the crate tree is not
+    rustfmt-clean at tip; authored hunks follow file
+    house style)
+  US-ASCII    verified on all authored + corrected files
+    (pre-existing non-ASCII bytes in TRACK-U/.gitignore
+    are historical content, preserved verbatim).

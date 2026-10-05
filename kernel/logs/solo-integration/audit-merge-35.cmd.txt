@@ -1,0 +1,118 @@
+TIMESTAMP: 2026-10-05 audit-merge-35 lane
+RUNNER: devin session (integrator-quality audit lane)
+BRANCH: audit/merge-35
+WINDOW: 728154184..4fc4e7a4d (paired base worktree @728154184,
+detached; bound = the landing right after audit-merge-34's
+own landing on the adoption path; off-spine bound adopted
+via 2125d81f6's P2 edge; gap non-merge 1d72441ab censused,
+not re-audited)
+SCOPE: ZERO kernel/src/shared/init/libveridian/vmm_smoke/tools
+authored bytes -- audit doc + lane doc + census pins +
+evidence logs + bookkeeping admits only (TRACK-U row,
+lib.rs x3, .gitignore negation pair).
+
+VERDICT: 0c/0M/1m/4n
+
+m-AM35-1 (live, integrator-owned): the 4fc4e7a4d TRACK-U
+multiset union kept P1's stale `| w25-sysv-msq |` row AND
+appended the corr lane's corrected variant -- same-label
+dup at ledger :1268/:1269; the stale row still asserts
+echo-off :44359 as the first hush mark, falsifying three
+in-window first-match readers at tip
+(corr_rev1_hush_chain_disclosed, records_surfaces_consistent,
+corr_rev4_stale_sides_name_superseded).
+defect_m_am35_1_msq_row_dup_union_survival asserts the healed
+singleton state -- EXPECTED-RED.
+
+n-AM35-1: corr MODS cluster interleaved r_corr_w25_sysv_sem
+before r_corr_w25_sysv_msq at the union (n-AM34-1 sibling
+class). n-AM35-2: ext-vcpu-init .gitignore carries only the
+*.log negation (174 committed .txt files), and its sidecar
+files a PASS/PAIRED: gate format without the
+test result/VERDICT tail. n-AM35-3: corr-w25-sysv-msq's ROWS
+admit pair-adjacent after | w25-sysv-msq-rev |, disclosed.
+n-AM35-4: df6378989's mixed-side pair (HEAD 4042-tracker +
+lane am32 4039-needle) leaves corr_rev2_stale_needle_not_live
+honestly residual-red at tip -- discharged re-anchor.
+
+GATE (own module needles, first pass):
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> \
+    cargo test --manifest-path \
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_audit_merge35::
+
+OWN-MODULE FIRST PASS (needle iteration, verbatim tail):
+  test result: FAILED. 6 passed; 4 failed; 0 ignored;
+  0 measured; 11267 filtered out -- red sites were this
+  lane's expected-red defect pin + the sidecar-gate-tail
+  needle + two doc needles since satisfied (tree == P2
+  literal; ext-vcpu-init sidecar format recorded
+  green-by-deviation).
+
+OWN-MODULE FINAL (post-deliverables, verbatim tail):
+  test result: FAILED. 9 passed; 1 failed; 0 ignored;
+  0 measured; 11267 filtered out -- the single red site is
+  this lane's expected-red defect pin.
+
+EXPECTED-RED (asserts healed states):
+  r_audit_merge35::tests::defect_m_am35_1_msq_row_dup_union_survival
+
+HEAD-ONLY RED (22 -- all classified in
+docs/audits/AUDIT-MERGE-35.md; sorted lists in
+kernel/logs/audit-merge-35/):
+  own expected-red: defect_m_am35_1_msq_row_dup_union_survival
+  successor-scope pins red only inside this lane's window
+  (checkout-relative merge-base..HEAD deltas; self-heal at
+  merge -- the zero_unowned_production_bytes class inverted):
+    corr_scope_record_surfaces_only x7 (eventfd, fifo-pipe,
+    fileio-persist, signalfd, splice, sysv-msq, sysv-shm),
+    r_rev_w16_unsafe_docs::bookkeeping
+  dup-row victims (m-AM35-1): corr_rev1_hush_chain_disclosed,
+    records_surfaces_consistent,
+    corr_rev4_stale_sides_name_superseded
+  discharged re-anchors (n-AM35-4 class):
+    defect_n_w25sm_rev1_hush_first_mark_misnamed,
+    corr_rev2_healed_by_integrator,
+    stage_emit_ordering_rederived,
+    corr_scope_declared_surfaces
+  unlanded-fix defect pins:
+    defect_m_w25sm_rev2_heal_live_literal_recommitted
+    (unsatisfiable-by-construction post-heal),
+    defect_m_w25km_rev1, defect_n_w25km_rev2,
+    defect_n_w25km_rev3
+  sibling self-purity (corr-w25-sysv-msq lane):
+    corr_rev2_enumeration_scoped,
+    commit_door_surface_enumerated
+
+BASE-ONLY GREEN (5, healed in-window):
+  defect_smp_warm_init_must_discard_only_target_delivery
+    (ext-vcpu-init real INIT fix),
+  defect_m_w25se_rev2_get_sal_emit_before_check +
+  defect_n_w25se_rev5_census_mechanism (corr-sysv-sem real
+    fixes),
+  stage_span_reaimed (F-4 heal unwound to honest demand-151),
+  zero_unowned_production_bytes (checkout-relative scope pin,
+    empty by construction at merged tip)
+
+OTHER GATES:
+  tools/check-abi-freeze.sh -> PASS (all 74 manifest-touching
+  transitions amendment-covered; frozen surface identical to
+  committed manifest). One embedded row FAIL observed
+  (regen provenance @ 240cc1078e09 cites unresolvable
+  `decision A-IPC5-1-ABSOLUTE-DEADLINE.md: | wording |`) --
+  identical output on merged siblings; waived.
+  rustfmt --edition 2021 --check on own pin file -> clean.
+  US-ASCII on all authored bytes -> clean (pre-existing
+  non-ASCII in junction files not touched by this lane).
+
+PAIRED BASE-VS-HEAD FULL SUITE (verbatim tails + sorted comm
+recorded in kernel/logs/audit-merge-35/):
+  base  detached worktree @728154184:
+    test result: FAILED. 10469 passed; 725 failed;
+    19 ignored; finished in 56.91s
+  head  audit/merge-35 committed tip 8719343b5:
+    test result: FAILED. 10516 passed; 742 failed;
+    19 ignored; finished in 73.26s
+
+CI: tcg-boot-smoke systemic billing red, identical on merged
+siblings.

@@ -1128,11 +1128,60 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w25-syslog-kmsg/**/*.log
 !kernel/logs/w25-syslog-kmsg/**/*.txt
 
+# rev-w25-syslog-kmsg lane evidence dir (the hostile review's
+# evidence slices + source audit + paired suite diff)
+!kernel/logs/rev-w25-syslog-kmsg/**/*.log
+!kernel/logs/rev-w25-syslog-kmsg/**/*.txt
+
 # w25-sysv-msq lane evidence dir (the carrier log + cmd.txt
 # record under kernel/logs/w25-sysv-msq/)
 !kernel/logs/w25-sysv-msq/**/*.log
 !kernel/logs/w25-sysv-msq/**/*.txt
 
+# rev-w25-sysv-msq lane evidence dir (the hostile review's
+# evidence slices + source audit + paired suite diff)
+!kernel/logs/rev-w25-sysv-msq/**/*.log
+!kernel/logs/rev-w25-sysv-msq/**/*.txt
+# corr-w25-sysv-sem lane gate logs (the paired base/head
+# suite logs + sorted FAILED lists + gate outputs)
+!kernel/logs/corr-w25-sysv-sem/**/*.log
+!kernel/logs/corr-w25-sysv-sem/**/*.txt
+
+# corr-w25-sysv-msq lane gate logs (the paired base/head
+# suite logs + sorted FAILED lists + gate tails)
+!kernel/logs/corr-w25-sysv-msq/**/*.log
+!kernel/logs/corr-w25-sysv-msq/**/*.txt
+
+# w25-ptrace lane evidence dir (the carrier log + cmd.txt
+# record under kernel/logs/w25-ptrace/)
+!kernel/logs/w25-ptrace/**/*.log
+!kernel/logs/w25-ptrace/**/*.txt
+# corr-w25-syslog-kmsg lane gate logs (paired host-suite
+# verbatim logs + sorted FAILED lists under
+# kernel/logs/corr-w25-syslog-kmsg/)
+!kernel/logs/corr-w25-syslog-kmsg/**/*.log
+!kernel/logs/corr-w25-syslog-kmsg/**/*.txt
+# rev-w25-ptrace lane evidence dir (the needle slices +
+# source audit + paired suite FAILED diff under
+# kernel/logs/rev-w25-ptrace/)
+!kernel/logs/rev-w25-ptrace/**/*.log
+!kernel/logs/rev-w25-ptrace/**/*.txt
+# audit-merge-35 lane evidence dir (the paired base/head
+# suite logs + sorted FAILED lists proving the window's
+# red-set bookkeeping; the defect pin stays expected-red
+# until the dup-row heal).
+!kernel/logs/audit-merge-35/**/*.log
+!kernel/logs/audit-merge-35/**/*.txt
+
+# w25-acct lane evidence dir (the carrier log + cmd.txt
+# record under kernel/logs/w25-acct/)
+!kernel/logs/w25-acct/**/*.log
+!kernel/logs/w25-acct/**/*.txt
+# corr-w25-ptrace lane gate logs (paired host-suite FAILED
+# diffs + abi-freeze + ELF re-measure tails live under
+# kernel/logs/corr-w25-ptrace/)
+!kernel/logs/corr-w25-ptrace/**/*.log
+!kernel/logs/corr-w25-ptrace/**/*.txt
 # ext-smp-concurrency carrier and proof evidence
 !kernel/logs/ext-smp-concurrency/**/*.log
 !kernel/logs/ext-smp-concurrency/**/*.txt
