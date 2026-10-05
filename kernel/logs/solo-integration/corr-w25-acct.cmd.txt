@@ -104,4 +104,91 @@ EXPECTED-RED classes disclosed (see kernel/logs/corr-w25-acct/):
 CI note: tcg-boot-smoke systemic billing red, identical on merged
 siblings.
 
-[GATE TAILS APPEND BELOW AT RUN TIME]
+GATE TAILS (verbatim):
+
+  base leg (detached worktree /tmp/corr-w25-acct-base @ 123dc87c0):
+    test result: FAILED. 10581 passed; 776 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 52.47s
+    (776 failures = the whole ambient red set at the merge tip,
+    incl. all 9 defect_* expected-red + 2 base-carried drift
+    greens merge_scope_zero_production_bytes /
+    stage_span_chain_honest -- both assert live `limit: 4044`
+    while the merged tip already carries `limit: 4045` from the
+    w25-posix-timer union re-aim; red at BOTH ends, not this
+    lane's work)
+
+  head leg (this worktree, lane commit 9d609c4df):
+    test result: FAILED. 10573 passed; 796 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 62.45s
+
+  paired FAILED-set diff (sorted lists committed under
+  kernel/logs/corr-w25-acct/{base,head}-failed.txt):
+
+    healed (base-only, 8 -- the defect flips):
+      r_rev_w25_acct::tests::defect_m_w25ac_rev1_doc_names_wrong_kernel
+      r_rev_w25_acct::tests::defect_n_w25ac_rev3_kallsyms_symbol_name
+      r_rev_w25_acct::tests::defect_n_w25ac_rev4_ac_version_comment_stale
+      r_rev_w25_acct::tests::defect_n_w25ac_rev5_ac_etime_units_mislabeled
+      r_rev_w25_acct::tests::defect_n_w25ac_rev6_spin_window_comment_stale
+      r_rev_w25_acct::tests::defect_n_w25ac_rev7_runner_record_uncommitted
+      r_rev_w25_acct::tests::defect_n_w25ac_rev8_gates_looser_than_claims
+      r_rev_w25_acct::tests::defect_n_w25ac_rev9_unexercised_surface_unnamed
+
+    newly-red (head-only, 28 -- integrator-owned self-purity
+    bookkeeping class: prior lanes' frozen corr_scope_*/
+    zero_production_bytes/bookkeeping/lane_scope pins tripping on
+    this lane's new files inside their own base..HEAD diff
+    windows; kernel/logs/corr-w25-acct/newly-red.txt):
+      r_corr_w24_blk_persist_verify corr_scope_zero_production_bytes
+      r_corr_w24_boot_gen3 corr_scope_is_records_domain
+      r_corr_w24_dns_udp corr_scope_zero_production_bytes
+      r_corr_w24_http_complete corr_scope_zero_production_bytes
+      r_corr_w24_hvc0_input corr_scope_zero_production_bytes
+      r_corr_w24_post_exec_io corr_scope_is_records_domain
+      r_corr_w25_blk_write_path corr_scope_zero_production_bytes
+      r_corr_w25_eventfd corr_scope_record_surfaces_only
+      r_corr_w25_exit_freeze corr_scope_zero_production_bytes
+      r_corr_w25_fifo_pipe corr_scope_record_surfaces_only
+      r_corr_w25_fileio_persist corr_scope_record_surfaces_only
+      r_corr_w25_rtc_wallclock corr_scope_zero_production_bytes
+      r_corr_w25_signalfd corr_scope_record_surfaces_only
+      r_corr_w25_splice corr_scope_record_surfaces_only
+      r_corr_w25_sysv_msq corr_scope_record_surfaces_only
+      r_corr_w25_sysv_shm corr_scope_record_surfaces_only
+      r_rev_w15_blk_mount zero_production_bytes
+      r_rev_w15_exception_delivery zero_production_bytes_rederived
+      r_rev_w15_net_bind zero_production_bytes_rederived
+      r_rev_w16_nohz_broadcast zero_production_bytes
+      r_rev_w16_unsafe_docs bookkeeping
+      r_rev_w20_pdptr_shadow zero_unowned_production_bytes
+      r_rev_w21_blk_write zero_unowned_production_bytes
+      r_rev_w21_cf9_reset zero_unowned_production_bytes
+      r_rev_w21_console_open zero_unowned_production_bytes
+      r_rev_w22_blk_persist zero_unowned_production_bytes
+      r_rev_w25_file_mmap impl_scope_zero_production
+      r_w24_http_complete lane_scope_is_evidence_only
+
+    red at both ends (classified, 3):
+      r_rev_w25_acct::tests::defect_n_w25ac_rev2_sidecar_census_mislabel
+        -- born-broken re-anchor; see EXPECTED-RED above.
+      r_rev_w25_acct::tests::merge_scope_zero_production_bytes
+      r_rev_w25_acct::tests::stage_span_chain_honest
+        -- base-carried drift (limit 4044 -> 4045 under the tip,
+        stale at base).
+
+  abi-freeze:
+    PASS (bound proof @ 3553a7e24ba7) (amendment-backed drift):
+    8 drifted row(s) covered by 1 new marker(s)
+    PASS: no manifest-touching commits since latest gated manifest
+    commit 3553a7e24ba7 -- provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen
+    provenance verified)
+
+  gcc -fsyntax-only on the tightened init.c: clean (0 warnings)
+  rustfmt --edition 2021 --check r_corr_w25_acct.rs: clean
+  US-ASCII sweep on authored surfaces: clean (junction files'
+  pre-existing em-dashes untouched; zero non-ASCII bytes added)
+
+  focused own-module run (pre-suite sanity):
+    test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured;
+    11376 filtered out; finished in 0.66s
