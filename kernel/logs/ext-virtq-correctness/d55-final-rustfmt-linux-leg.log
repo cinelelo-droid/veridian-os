@@ -1,0 +1,33 @@
+nightly-2025-09-02 rustfmt --edition 2024: complete authored function, four notify match statements, 26 restored fanotify guard boundaries.
+Exact snippets retain original indentation and line width; wrapper blocks contain no production logic.
+w24_reirq: PASS
+w11_blk notify match: PASS
+w12_net notify match: PASS
+w13_rng notify match: PASS
+w22_con notify match: PASS
+fanotify init: PASS
+fanotify fni: PASS
+fanotify eno: PASS
+fanotify fil: PASS
+fanotify inv: PASS
+fanotify mrk: PASS
+fanotify wr: PASS
+fanotify rd: PASS
+fanotify ign: PASS
+fanotify rmv: PASS
+fanotify unq: PASS
+fanotify ega: PASS
+fanotify all: PASS
+fanotify init: PASS
+fanotify fni: PASS
+fanotify eno: PASS
+fanotify fil: PASS
+fanotify inv: PASS
+fanotify mrk: PASS
+fanotify wr: PASS
+fanotify rd: PASS
+fanotify ign: PASS
+fanotify rmv: PASS
+fanotify unq: PASS
+fanotify ega: PASS
+fanotify all: PASS

@@ -12,7 +12,7 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     # Rebased checkpoint remains an ancestor in fresh clones of this branch;
     # its harness is byte-identical to the original eafaf727d4 checkpoint.
-    parser.add_argument("--harness-revision", default="b7d2da6e168b6f9ca2f203161e51a7f8a09884cb")
+    parser.add_argument("--harness-revision", default="590a52914236da65f29df8cf03d4ee367a245432")
     args = parser.parse_args()
     runner = Path(__file__).with_name("run-virtq-products.py")
     spec = importlib.util.spec_from_file_location("products", runner)

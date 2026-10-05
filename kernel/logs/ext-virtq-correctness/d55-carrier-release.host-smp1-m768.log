@@ -1,0 +1,26 @@
+carrier unavailable: no /dev/kvm
+guest-mark coverage: not-run
+All requested indirect/EVENT_IDX/reset/malformed/MSI-X guest marks: not-run.
+Replacement carrier: actual production-executed host BFS with modeled backend inputs.
+No guest launch, host-SMP1/m768 launch or persona mark is claimed by this filename.
+Base=d55eb9a6bea0754ba803eeac7f3a125ed81b28e7; toolchain=nightly-2025-09-02.
+The following lines are verbatim from final-products-head.log:
+composition aggregate: 294216 states; 3085632 transitions; 0 violations; 188448 completion edges; 72480 fired edges; 115968 suppressed edges; 0 reset edges; 0 rejection edges; 390 terminal states
+composition aggregate: 0 states cannot reach a terminal via safe edges
+reset aggregate: 214 states; 1072 transitions; 0 violations; 160 completion edges; 120 fired edges; 40 suppressed edges; 18 reset edges; 0 rejection edges; 8 terminal states
+reset aggregate: 0 states cannot reach a terminal via safe edges
+rejection aggregate: 45 states; 80 transitions; 0 violations; 10 completion edges; 10 fired edges; 0 suppressed edges; 10 reset edges; 20 rejection edges; 5 terminal states
+rejection aggregate: 0 states cannot reach a terminal via safe edges
+vcpu MSI leg: 957 states; 3172 transitions; 0 violations; 0 completion edges; 330 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 8 terminal states
+vcpu MSI leg: 0 states cannot reach a terminal via safe edges
+routing matrix roots: 1024; vectors 0/1/2/NONE; MEM/MSI-X/function/entry masks exhaustive
+routing aggregate: 4096 states; 16384 transitions; 0 violations; 8192 completion edges; 384 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1024 terminal states
+routing aggregate: 0 states cannot reach a terminal via safe edges
+notify decode: 12293 cases; 0 queue/address mismatches
+EVENT_IDX arithmetic: 1572864 cases; 0 crossing mismatches; all 65536 event residues
+driver avail_event direction: bound; continuously polled device, driver notification suppression not part of composition
+feature absence: 8 actual negotiations refused; RING_RESET and RING_PACKED never offered by all four devices
+indirect unnegotiated: refused; avail/used cursors unchanged
+used-index wrap cycle: 65536 states; 65536 completion transitions; 0 violations; 393216 event decisions; exact full-state closure
+devices aggregate: 84 states; 144 transitions; 0 violations; 24 completion edges; 12 fired edges; 12 suppressed edges; 0 reset edges; 24 rejection edges; 12 terminal states
+devices aggregate: 0 states cannot reach a terminal via safe edges

@@ -1,10 +1,11 @@
 # EXT-VIRTIO-QUEUE-CORRECTNESS
 
-The lane fixes four production queue defects and one inherited VMM syntax
-defect and proves the six requested invariants in the explicit finite
-products below. The implementation is on
+The lane fixes four production queue defects and proves the six requested
+invariants in the explicit finite products below. An inherited d55 VMM
+syntax defect was also found and repaired; the publication base has since
+incorporated that repair upstream, and its source/product pin is retained. The implementation is on
 `feat/ext-virtq-correctness`, rebased onto `origin/wave1/integration` at
-`d55eb9a6bea0754ba803eeac7f3a125ed81b28e7`; PR #497 targets that integration
+`db5a98f4e4e0eebebacc23b308a2529ae3f2c7e3`; PR #497 targets that integration
 branch. No `kernel/src`, `shared`, or `libveridian` bytes change.
 
 The corrected invariant 3 uses driver-written `used_event`: a completion
@@ -107,7 +108,7 @@ reset; the reset invariant concerns post-reset queue completions.
 | F-VIRTQ-2 | m | Suppress slot0, rewrite used_event=0, complete slot1: stale decision baseline fires again. Advance baseline for suppressed decisions and keep empty evaluation quiet. | `defect_suppressed_completion_advances_decision_cursor` |
 | F-VIRTQ-3 | M | Reject, repair, notify without reset: NEEDS_RESET-latched device still completes. Guard shared service and all four adapter pop paths. | `defect_needs_reset_latch_refuses_repaired_chain_until_reset` |
 | F-VIRTQ-4 | m | One accepted MSI and 16 park polls cause a sticky-ISR repost. Retain the historical helper as a no-op; LAPIC owns accepted messages. | `defect_sticky_isr_does_not_repost_msi` |
-| F-VIRTQ-5 | M | Latest integration omits 26 fanotify census guard terminators and fails whole production-leg parsing/build. Restore the independent guard boundaries; no guest marks are fabricated. This is a supplemental union build finding. | `defect_union_fanotify_census_blocks_close_before_relay` |
+| F-VIRTQ-5 | M | Earlier d55 integration omitted 26 fanotify census guard terminators and failed production-leg parsing/build. Independent guard boundaries were restored, and the publication base now includes them upstream. Supplemental union build finding; no guest marks fabricated. | `defect_union_fanotify_census_blocks_close_before_relay` |
 
 The pins derive green products from the current production sources. They do
 not assert edited-down violation counts. The module has 16 tests, including
@@ -115,7 +116,7 @@ the six invariant pins, five defect pins, extraction/snapshot binding,
 auxiliary oracle correction, carrier history and bookkeeping. Admission is
 `pub mod r_ext_virtq_correctness;` at lib.rs END, sorted MODS, pair-adjacent
 ROWS, one TRACK-U END row and two log ignore negations. The current root
-declaration census is 865; the ledger needle table has 872 entries.
+declaration census is 870; the ledger needle table has 877 entries.
 
 ## Auxiliary oracle corrections and historical records
 
@@ -131,7 +132,7 @@ stale payload cannot satisfy the oracle. No production change satisfies the
 old false backend-byte-count assertion. The historical witness script can
 still replay the erroneous assertion from revision `eafaf727d4b070b786b9460c73b9cffa286b764e`.
 Its default is the reachable rebased checkpoint ancestor
-`b7d2da6e168b6f9ca2f203161e51a7f8a09884cb`, whose harness SHA256 is identical
+`590a52914236da65f29df8cf03d4ee367a245432`, whose harness SHA256 is identical
 (`3e3d53a9c165d9d22cc9a4c953b140fa82544fdd0181ba6cceecdec2fd3a31c5`).
 The optional revision argument retains access to the original checkpoint.
 
@@ -190,9 +191,9 @@ toolchain. Authored sources and new records are US-ASCII. Captured raw logs
 and inherited source prefixes retain their original bytes; they are not
 silently normalized to pass formatting or ASCII checks.
 
-## Latest integration repair and gates
+## Historical d55 integration repair and gates
 
-The final rebase is onto d55eb9a6b. Its inherited fanotify merge omitted
+The prior checked rebase was onto d55eb9a6b. Its inherited fanotify merge omitted
 26 closing braces: 13 independent marker guards at each of the two UART
 relay sites. Both the untouched base and the pre-fix head fail whole-file
 parsing with the same unclosed-delimiter error. This is **F-VIRTQ-5, M,
@@ -209,7 +210,7 @@ is in `final-upstream-unclosed-build.log` and
 `final-upstream-linux-leg-parse.log`. No queue-graph violation is invented
 for this compile-time finding. Guest fanotify mark coverage is not-run.
 
-Latest own pins: **16 passed / 0 failed**, exit0 after 332.73s under concurrent
+Own pins at d55: **16 passed / 0 failed**, exit0 after 332.73s under concurrent
 gate load. ABI freeze PASS. All source-bound products are unchanged and
 rederived green. FEATURED on the final rebased inputs passes: PT_LOAD
 **109+15+11=135**, +16 stack +1 DDENV = **demand152** within capacity163,
@@ -217,19 +218,21 @@ slack11. ELF SHA256:
 `21249061b2719153a7df83a3dae89b8658b866cf5e10c69e1bf50b9518a4af67`.
 Only the lane's loader provenance suffix is refreshed; the latest inherited
 prefix and base3888/limit4051 remain byte-identical. The pinned toolchain
-remains nightly-2025-09-02. Latest full paired suites both completed, with no SIGKILL: base10888 passed /
+remains nightly-2025-09-02. The d55 full paired suites both completed, with no SIGKILL: base10888 passed /
 812 failed /19 ignored (1183.86s), head10857 passed /859 failed /19 ignored
 (942.74s). Raw diff: **2 healed /49 newly-red /0 own newly-red**. Every new
-red is classified in `final-suite-diff.txt`; eight working-tree scope checks
+red is classified in `d55-final-suite-diff.txt`; eight working-tree scope checks
 observed implementation staging during the run. All eight pass in the
 targeted rerun after committing every VMM source change, using the same
 compiled head binary and unchanged production/pin inputs. Its raw log is
-`final-clean-scope-targeted.log`. This does not rewrite the full-suite result.
+`d55-final-clean-scope-targeted.log`. This does not rewrite the full-suite result.
 The two healed pins are `r_corr_w25_posix_timer::tests::corr_rev6_merge_heal_integrity_verified`
 and `r_rev_w25_posix_timer::tests::healed_union_complete`: both check brace
 balance, and the actual repair changes delta27 to1. No old assertion is
 edited. The latest-base zero-healed gate is unmet; the user-requested ad493
-zero-healed gate passed separately. A delivery clarification is pending.
+zero-healed gate passed separately. The pending clarification at that revision
+is superseded by the upstream-fixed publication base; no zero-healed
+exception is requested or presumed for the new gate.
 
 ## Carrier
 
@@ -246,4 +249,21 @@ no-KVM bound and actual host derivation.
 The prior checkpoint's canonical carrier is archived byte-for-byte as
 `carrier-checkpoint-stop.log` with its command file. Historical SHA inventories
 refer to the original revisions, and remain unchanged. The final inventory
-is separate. No guest indirect/EVENT_IDX/reset/rejection/MSI-X mark is fabricated.
+is separate. The d55 carrier is retained under its d55-* archive prefix;
+its historical SHA256 and gate records are not substituted for the new base. No guest indirect/EVENT_IDX/reset/rejection/MSI-X mark is fabricated.
+
+## Publication union db5a98f4e
+
+The PR target advanced again to db5a98f4e after the d55 records were pushed.
+That upstream tip already closes all26 fanotify guards and parses correctly.
+The lane rebased onto it; its earlier26-brace patch has no remaining VMM
+byte delta. F-VIRTQ-5 and its source/product pin remain the honest record of
+the earlier d55 finding and now verify the upstream-corrected state.
+The d55 gate conflict and pending-choice narration above are historical;
+those current-byte records are preserved under d55-* and in
+EXT_VIRTQ_CORRECTNESS_D55_GATES.md. Final paired suites, own pins and products against the publication union
+are running. ABI freeze PASS; FEATURED build PASS, PT_LOAD110+15+11=136
++16 stack +1 DDENV=demand153 within3888..4053/capacity165, slack12. ELF
+SHA256 fdef32efef79075f82249f88fc62e4a7a365a5c4a5c277131d8bdd976be29e19.
+The loader receives only a provenance suffix, with the db5 prefix and band
+unchanged. No exception to zero-healed is presumed.

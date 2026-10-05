@@ -3,7 +3,7 @@
 mod tests {
     use std::{fs, path::PathBuf, process::Command, sync::OnceLock};
 
-    const BASE: &str = "d55eb9a6bea0754ba803eeac7f3a125ed81b28e7";
+    const BASE: &str = "db5a98f4e4e0eebebacc23b308a2529ae3f2c7e3";
     fn root() -> PathBuf {
         std::env::var_os("R01A_HOST_REPO_ROOT")
             .map(PathBuf::from)
@@ -222,7 +222,7 @@ mod tests {
     }
     #[test]
     fn defect_union_fanotify_census_blocks_close_before_relay() {
-        // Latest integration had 26 missing guard terminators. Extracted
+        // Historical d55 union had 26 missing guard terminators. Extracted
         // queue/helper products alone cannot reject a syntax error elsewhere
         // in run(); pin whole-file parsing alongside the rederived MSI leg.
         let check = Command::new("rustfmt")
@@ -308,7 +308,7 @@ mod tests {
             lib.lines()
                 .filter(|line| line.starts_with("pub mod r_"))
                 .count(),
-            865
+            870
         );
         assert!(lib.trim_end().ends_with("pub mod r_ext_virtq_correctness;"));
         let modules = &lib[lib.find("const MODS:").unwrap()..lib.find("const ROWS:").unwrap()];
