@@ -41,8 +41,11 @@
 //! Scope: persona + pack + leg census arms + evidence +
 //! pins + docs + bookkeeping + the loader band re-measure
 //! this lane's census arms were due (union re-measure on
-//! this tree: 146 PT_LOAD 120+15+11 = demand 163, band
-//! 3888..4051 HELD -- provenance recorded verbatim).
+//! this merged tree: the w25tf arms grew the first LOAD
+//! one page (120 -> 121) -- 147 PT_LOAD 121+15+11 = demand
+//! 164, band 3888..4052 -- provenance recorded verbatim,
+//! the superseded `limit: 4051` armed-literal asserts in
+//! sibling pins classified expected-red).
 //! ZERO kernel/src bytes; vmm_smoke is declared test domain.
 
 #[cfg(test)]
@@ -462,22 +465,29 @@ mod tests {
     /// due: re-measured on the FEATURED union ELF (agent.ld-
     /// linked, readelf per-segment page-span + 16 stack +
     /// DDENV, feature w22-virtio-console on): the nine w25tf
-    /// arms + `w25tf done` print fit inside the first LOAD's
-    /// existing 120th page -- 146 PT_LOAD pages (120+15+11)
-    /// = demand 163, band 3888..4051 HELD inside fence
-    /// headroom 4051..4096. The lane's provenance entry
+    /// arms + `w25tf done` print unioned on top of the
+    /// fanotify union grew the first LOAD one page
+    /// (120 -> 121) -- 147 PT_LOAD pages (121+15+11)
+    /// = demand 164, band 3888..4052 inside fence
+    /// headroom 4052..4096. The lane's provenance entry
     /// records the measure verbatim in the loader's own
-    /// chain.
+    /// chain (lane-tip measure 146/163 verbatim-held).
+    /// The merge's union also restored the w25fn
+    /// arm-closing `}`s d55eb9a6b dropped at both sites
+    /// -- disclosed in the provenance clause.
     #[test]
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4051",
+            "limit: 4052",
             "Re-aim (w25-timerfd, FEATURED re-measure)",
-            "146 PT_LOAD pages (120+15+11) = demand 163",
-            "3888..4051 HELD",
-            "b3b3adce00c9ce649b30060f6ab5240141ea1d090bf0c1332086c36c6b43a91d",
+            "147 PT_LOAD pages (121+15+11) = demand 164",
+            "3888..4052",
+            "4052..4096",
+            "79673515dc3741e5668431e5b79b103f21ba911f6e0993e2c8d33271f02f62fe",
             "agent.ld-linked",
+            "w25fn arm-closing",
+            "cb811a180",
         ] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }

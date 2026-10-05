@@ -1,0 +1,273 @@
+# w25-chroot-pivot -- host pin + verbatim leg evidence
+# (sidecar file; the solo-integration convention is a cmd.txt per
+# lane -- this records what was run and the live-check read-out).
+
+TIMESTAMP: 2026-10-05 UTC (persona build + carrier run + host suite)
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
+           --linux-guest-carrier); VMM_SMOKE_FEATURES=
+           w22-virtio-console (the hvc0 door the staged machinery
+           needs, the standard carrier feature); --timeout 1500
+           (the leg ends on the `w15 post-userspace bound: 8192
+           kernel exits` counter -- ~7 min of post-park guest
+           idle churn, more than the recipe's 300s example)
+BASE:      origin/wave1/integration @ 21dfae959 (merged tip)
+BRANCH:    feat/w25-chroot-pivot
+LANE:      w25-chroot-pivot
+VERDICT:   FIXED (goal evidence below; the census print and leg
+           machinery pins are the mechanism bind)
+
+GOAL EVIDENCE (verbatim, carrier log):
+  kernel/logs/w25-chroot-pivot/carrier-release.host-smp1-m768.log
+  :30318  [guest] veridian-ldd guest: w25cz printk-mute rc=1
+          (hush mark, uncounted)
+  :33239  [guest] veridian-ldd guest: w25ch ini mk=0 mnt=0 cpy=14632 ok=1
+  :34348  [guest] veridian-ldd guest: w25ch set pre=3 wit=374 ok=1
+  :35340  [guest] veridian-ldd guest: w25ch chr rc=0 cd=0 ok=1
+  :36596  [guest] veridian-ldd guest: w25ch cwd gcw=/ jonly=1 init=-2 ok=1
+  :38292  [guest] veridian-ldd guest: w25ch esc fd=0 gcw=(unreachable)/ saw=1 rel=4 dd=-2 ok=1
+  :39767  [guest] veridian-ldd guest: w25ch prc wi=1 wj=0 wl=1 ki=0 kj=1 kb=1 ok=1
+  :41397  [guest] veridian-ldd guest: w25ch pvt self=-16 wit=-22 intra=0 oroot=1 wex=6 ok=1
+  :42631  [guest] veridian-ldd guest: w25ch umo f0=0 det=-22 gone=-2 ok=1
+  :44459  [guest] veridian-ldd guest: w25ch all ini=1 set=1 chr=1 cwd=1 esc=1 prc=1 pvt=1 umo=1 ok=1
+  :44471  [vmm_smoke] w4 guest halt after exits=7574
+  :89840  [vmm_smoke] w15 post-userspace bound: 8192 kernel exits, last user rip=0x40104a
+  :89857  [vmm_smoke] w4 run done: exits=15764 guest_bytes=1690 unsupported_msrs=0
+  :89932  [vmm_smoke] w25ch done: ini=1 set=1 chr=1 cwd=1 esc=1 prc=1 pvt=1 umo=1 all=1
+  :89942  [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+  log sha256: c1126ff47d7eb9c8150889f917e106838e7ae36cb76375b2d164739cba02ecf5
+  lines: 89,942 -- zero kernel faults / panics / BUG: / Oops
+  records anywhere in the run (grep -ciE 'kernel (fault|
+  panic)|BUG:|Oops' over the whole log = 0), zero `w25ch fail`
+  marks (grep -c = 0). The runner's own record
+  (`carrier-release.host-smp1-m768.cmd.txt`, committed
+  alongside) reports iter1_terminal_marker=observed,
+  iter1_log_sha256 == the log's own sha256, marker_misses=0,
+  exit_status=0. Guest kernel: Alpine 6.6.14-0-virt (:7247) --
+  the same payload every sibling lane rides.
+
+  MARK GLOSSARY (what each line proved, in wire order):
+    ini = /init banner on the persona's own initramfs
+          (pid 1): mk=0 mkdir("/jail") rc, mnt=0 tmpfs on
+          /jail rc, cpy=14632 the persona's own bytes copied
+          to /jail/init + jailonly.txt sentinel staged.
+    set = witness setup: pre=3 the pre-chroot dir fd held
+          (open("/", O_RDONLY|O_DIRECTORY) before the jail),
+          wit=374 the witness child's pid on the cmd/rep
+          pipe pair (two half-duplex pipes, no
+          single-pipe deadlock).
+    chr = THE namespace switch: chroot("/jail") rc=0,
+          chdir("/") rc=0 -- the nr-161 door (kallsyms
+          __x64_sys_chroot verified) executed.
+    cwd = THE switch proof: getcwd returns "/" (the jail
+          root is now the process root); getdents/open
+          polarity: jonly=1 -- /jailonly.txt (staged only
+          inside the jail) opens; init=-2 -- the real-root
+          /init name is -ENOENT inside the jail. Proof by
+          listing polarity, not by trusting the rc.
+    esc = THE escape bound: fd=0 -- fchdir(pre) back through
+          the saved pre-chroot dir fd escapes (the documented
+          fd-pin door); gcw=(unreachable)/ -- the kernel's
+          RAW getcwd answer after the escape, recorded
+          verbatim (glibc's wrapper folds this to ENOENT; the
+          -nostdlib persona sees the kernel's own "(unreach-
+          able)" dialect -- both recorded dialects accepted);
+          saw=1 -- the escaped root now lists `init` (the
+          real-root name is visible again); rel=4 -- open
+          "init" succeeds relative to the escaped cwd;
+          dd=-2 -- after re-entering the jail and
+          chdir(".."), open("/init") is -ENOENT: the "..."
+          clamp holds, the jail is the point.
+    prc = process-boundary honesty, both directions:
+          wi=1 wj=0 wl=1 -- the pre-chroot WITNESS still
+          reports the OLD-root view over its reply pipe:
+          init seen=1, jailonly.txt absent=0, the empty
+          /jail mountpoint name seen=1 (chroot bound THIS
+          process only); ki=0 kj=1 kb=1 -- a child forked
+          INSIDE the jail reports the jail view: init
+          absent=0, jailonly.txt seen=1, /bin seen=1
+          (fs_struct shared, the jail inherited).
+    pvt = THE pivot verdict set, three verbatim kernel
+          answers plus one real pivot:
+          self=-16 -- pivot_root("/", "/oldroot") of the
+            jailed root by the jailed process = -EBUSY
+            verbatim (new_root must not be on the caller's
+            own root mount);
+          wit=-22 -- the still-old-rooted witness's
+            pivot_root("/jail","/jail/oldroot") = -EINVAL
+            verbatim: the initramfs rootfs has no parent
+            mount, so NOTHING can pivot out of it -- the
+            documented switch_root-on-initramfs bound, an
+            honest refusal not a capability miss;
+          intra=0 -- the legal pivot: second tmpfs at
+            /newroot inside the jail, then
+            pivot_root("/newroot","/newroot/oldroot") rc=0
+            because the caller's root (the jail tmpfs) HAS
+            a parent;
+          oroot=1 -- post-pivot /oldroot lists the old jail
+            tree (jailonly.txt observed through it);
+          wex=6 -- the witness reaped with its exit code
+            carrying the recorded errno.
+          (Host probe of the same shape: intra rc=0
+          identical; f0 side differs per fs.)
+    umo = umount of the peeled old root inside the jail:
+          f0=0 -- the flag-0 umount("/oldroot") freed
+          cleanly in the guest (the host ext4 answer was
+          -EBUSY; both are recorded verdicts); det=-22 --
+          a follow-up MNT_DETACH on the already-freed mount
+          returns -EINVAL verbatim; gone=-2 -- /oldroot/
+          jailonly.txt is -ENOENT post-umount.
+    all = the aggregate: every field derived from the
+          recorded stage verdicts, never a literal; ok=1.
+
+CENSUS machinery (vmm_smoke, test domain):
+  linux_leg.rs: nine counters decl'd after the w25sd/w25sy
+  block (w25ch_{ini,set,chr,cwd,esc,prc,pvt,umo,all});
+  counted in the THR-fed uart line arm AND the tail-flush
+  mirror; teardown prints "w25ch done: ini= ... all="
+  after the w25sd block. ZERO `<stage> fail` exclusions
+  anywhere: every counted mark emits only after its own
+  rc check passed, and every abort path emits `w25ch fail
+  <stage>` -- the `fail` token between prefix and stage
+  name makes aliasing structurally impossible, so no
+  stage's needle can count its own abort. The served
+  sibling censuses stayed byte-identical in shape
+  (all-zero fields: no sibling persona marks exist in
+  this persona).
+
+FOREIGN STAGED FEED (disclosed per the corr-w25-fifo-pipe
+precedent, F-W25FP-REV-3): the union leg's staged-script
+machinery armed (`w24 m fed gen=0 @exits=1` at :4500) but
+fed nothing this run -- the `stq=0` fields on w25fp
+(:89905) and w25fm (:89906) confirm. Inert by
+construction: the persona never reads the console.
+
+LIVE SIBLING CENSUSES (named per F-W25EFD-REV-2): nonzero
+siblings in this run's census dump: w15 done
+halt_entries=4099 wake_deliveries=0 resumed_exits=4099
+park_polls=4099 slot_drains=4099 / kernel_hi=1
+user_exits=1365 init_exits=1365 :89875-876, w15net st=4
+:89884, w22con present=1 :89891, w24hvc0 cmdst=34
+:89892, w19sb exits=15764 :89896, w21 efer_ok=2 :89897,
+w25rtc drd=30 :89900, w25mf U64_MAX sentinels :89904,
+w18 samples=8 slots=3 :89933. The unstarted
+persona-census sets (w25fp :89905, w25fm :89906,
+w25rl :89928, w25un :89929, w25sd :89931 among the
+all-zero rows) print all-zero fields -- no foreign
+persona marks exist in this carrier.
+
+GATES (verbatim records):
+  * `cargo build -p vmm_smoke --target x86_64-unknown-none
+    --release --features w22-virtio-console` with the
+    run-w3 agent.ld RUSTFLAGS: PASS (the runner rebuilt it
+    for the carrier run; the ELF the stage_span re-aim
+    measured is
+    target/x86_64-unknown-none/release/vmm_smoke sha256
+    45984de92c660e5a1196daa0010ff6f19e97b219a15a55ad334acee957ce02af;
+    readelf -lW per-segment page-span: 0x78000 -> 120 +
+    0xe2c8 -> 15 + 0xa9c8 -> 11 = 146 PT_LOAD).
+  * `gcc -static -nostdlib -ffreestanding -fno-stack-protector
+    -fno-pie -no-pie -Os -Wall -Wextra` on
+    tools/linux-guest/src/w25-chroot-init.c: clean -- zero
+    errors.
+  * `rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_w25_chroot_pivot.rs`:
+    clean (no diff); linux_leg.rs hunks match the ambient
+    file style (no whole-file reformat -- the shared file
+    stays byte-pinned outside the w25ch blocks; 91-line
+    pure-insert diff).
+  * US-ASCII on every authored file (init.c, uart.h,
+    pack.sh, pin .rs, lane doc, TRACK-U row, .gitignore
+    block, this sidecar, the committed carrier pair):
+    0 non-ASCII bytes each (the carrier log's own scan is
+    limited to its mark lines -- the raw run carries
+    kernel-boot NUL padding as every sibling lane's does).
+  * persona + pack byte-identical rebuild: two consecutive
+    pack runs emit sha256
+    5fa46d73333cee207d0a418c57ae13aba6c01c1f8467d80f19b859ae7c0e735a
+    for the /init binary and
+    990a8ba5cb165ad19451b52a74c73f75c70a4c0a67eac32904bc2344b2838b22
+    for the initramfs cpio -- deterministic, byte-identical
+    to the payload the carrier ran.
+  * stage_span re-aim (FEATURED ELF measure): this lane's
+    nine w25ch census arms + `w25ch done` print fit inside
+    the union ELF's existing first-LOAD 120th page.
+    FEATURED union ELF re-measured on this tree
+    (agent.ld-linked, readelf per-segment page-span + 16
+    stack + DDENV): 146 PT_LOAD pages (120+15+11) =
+    demand 163. `init/src/loader.rs` band 3888..4051
+    HOLDS inside fence headroom 4051..4096; provenance
+    appended in `/* */` form to the limit line's inert
+    chain.
+  * `bash tools/check-abi-freeze.sh`: rc=0, real exit code.
+    Verbatim tail:
+      PASS (regen provenance @ a97a5e5bfff1): 5 drifted
+      row(s) covered by 7 new marker(s)
+      PASS (regen provenance @ 16de06026d7a): no surface
+      drift (3 new marker(s) recorded)
+      PASS (regen provenance @ 3340e4aded46)
+      (amendment-backed drift): 1 drifted row(s) covered
+      by 1 new marker(s)
+      ... (74 manifest-touching transitions walked) ...
+      PASS: all 74 manifest-touching transition(s) since
+      latest gated manifest commit 3bb2feb4a4e3 are
+      amendment-covered
+      PASS: frozen surface identical to committed manifest
+      (regen provenance verified)
+  * own-module pins: all 9 `r_w25_chroot_pivot::` tests
+    green on the committed tree.
+
+SECOND PASS (clean tree):
+  head (lane worktree @ 50fb7059f): HEAD verbatim tail:
+    `test result: FAILED. 10805 passed; 859 failed; 19
+    ignored; 0 measured; 0 filtered out; finished in 79.88s`
+    -- own pins all 9 green on the clean tree.
+  base (merge-base worktree 21dfae959): BASE verbatim tail:
+    `test result: FAILED. 10827 passed; 828 failed; 19
+    ignored; 0 measured; 0 filtered out; finished in 77.23s`
+  paired FAILED-set comm diff (sorted names, comm -23/-13):
+    0 healed; 31 newly-red, every name the classified
+    tip-diff production-scope class (listed, not fixed --
+    these pins run `git diff --name-only <merge-base>..HEAD`
+    on whatever branch hosts the suite and assert zero
+    production paths under kernel/src|shared|libveridian|
+    init|tools|vmm_smoke -- every feat lane's own
+    tools/linux-guest + vmm_smoke + init/src/loader.rs
+    bytes trip them identically; the corr/rev lanes' own
+    scope claims stay true on their own tips; same
+    integrator-owned class every production-carrying lane
+    discloses, verbatim per w25-memfd-seal's sidecar):
+    r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+    r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+    r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+    r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+    r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+    r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+    r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+    r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+    r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes
+    r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+    r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+    r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+    r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+    r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+    r_rev_w15_blk_mount::tests::zero_production_bytes
+    r_rev_w15_exception_delivery::tests::zero_production_bytes_rederived
+    r_rev_w15_net_bind::tests::zero_production_bytes_rederived
+    r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+    r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+    r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+    r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+    r_rev_w21_console_open::tests::zero_unowned_production_bytes
+    r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+    r_rev_w25_file_mmap::tests::impl_scope_zero_production
+    r_w24_http_complete::tests::lane_scope_is_evidence_only
+    r_w25_vcpu_inject::tests::scope_zero_production_bytes
+
+CI NOTE: tcg-boot-smoke systemic billing red, identical on
+merged siblings.

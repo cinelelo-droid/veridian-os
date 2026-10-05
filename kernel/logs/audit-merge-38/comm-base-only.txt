@@ -1,0 +1,10 @@
+r_audit_merge6::tests::ledger_presence_census
+r_corr_w25_acct::tests::corr_rev3_kallsyms_entry_name
+r_corr_w25_posix_timer::tests::corr_bookkeeping
+r_corr_w25_posix_timer::tests::corr_rev2_windows_named_flush_dominated
+r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+r_rev_w25_acct::tests::defect_n_w25ac_rev3_kallsyms_symbol_name
+r_rev_w25_rlimit_rusage::tests::defect_m_w25rl_rev2_spn_mark_unconditional
+r_rev_w25_rlimit_rusage::tests::defect_n_w25rl_rev4_unexercised_surface
+r_rev_w25_rlimit_rusage::tests::defect_n_w25rl_rev5_sidecar_line_count
+r_rev_w25_rlimit_rusage::tests::review_bookkeeping

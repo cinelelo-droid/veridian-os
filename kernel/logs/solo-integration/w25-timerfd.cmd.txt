@@ -163,6 +163,20 @@ CENSUS machinery (vmm_smoke, test domain):
   w25-file-mmap log's garbled `w25tfm` fragments cannot form
   `w25tf <stage> ` needles).
 
+TIP-DEFECT DISCLOSURE (in-lane merge resolution): the
+  d55eb9a6b union-merge result (feat/w25-fanotify into
+  wave1/integration) dropped EVERY w25fn arm-closing `}` at
+  BOTH census sites (the THR-scan arm and the tail-flush
+  mirror -- twelve unclosed `if` arms; the fanotify lane
+  head cb811a180 carried them intact). A syntactically
+  broken vmm_smoke at tip -- same committed-defect class
+  as F-AM13-1's dup `pub mod` decls. This lane's union
+  resolution restored the `}`s verbatim from the lane
+  head -- a resolve-side repair the union owed, disclosed
+  in the loader provenance clause + this note, not silent
+  authorship. Reported upward for the integrator/audit
+  lanes to classify.
+
 FOREIGN STAGED FEEDS (same class as corr-w25-fifo-pipe's
   F-W25FP-REV-3 disclosure): the union leg's staged-script
   feeder paced a sibling lane's script onto the guest's COM1
@@ -211,10 +225,19 @@ EXPECTED-RED classification (the sanctioned classes only; full
   * census-literal drift -- pins asserting this lane's own
     census line text on OTHER lanes' trees stay green (this
     lane ADDS counters; no prior literal moves).
-  * superseded stage_span literal pins -- NOT present this
-    lane: the union re-measure HELD the band flat
-    (146 PT_LOAD 120+15+11 = demand 163 -> 3888..4051
-    unchanged), so no sibling literal was superseded.
+  * superseded stage_span armed-literal pins -- present
+    this lane: the union re-measure on the merged tip grew
+    the union ELF's first LOAD one page (the w25tf arms on
+    top of the fanotify union: 120 -> 121; 147 PT_LOAD
+    121+15+11 = demand 164), so `limit: 4051` re-aimed to
+    `4052` (band 3888..4052, headroom 4052..4096 held).
+    Sibling pins asserting the armed literal `limit: 4051`
+    go expected-red: r_audit_merge38 x3 sites +
+    r_w25_fanotify x1 -- the sanctioned superseded-armed-
+    literal class (same as the `=> 4_993`-`5_009` arm
+    progressions). The `146 PT_LOAD`/`demand 163` clause
+    texts stay in the loader's comment chain as history;
+    their .contains() pins keep green.
   * defect-residual pins -- rev lanes' defect_* asserts
     awaiting their corr lanes (expected-red by design).
   * tcg-boot-smoke CI is broken at infra level (billing

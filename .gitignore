@@ -1280,6 +1280,13 @@ kernel/logs/w13-virtio-rng/**/target/
 # under kernel/logs/w25-unshare/).
 !kernel/logs/w25-unshare/**/*.log
 !kernel/logs/w25-unshare/**/*.txt
+
+# w25-chroot-pivot lane carrier evidence (the FIRST
+# chroot/pivot_root guest leg's carrier log lives under
+# kernel/logs/w25-chroot-pivot/; the cmd.txt sidecar lives
+# under kernel/logs/solo-integration/).
+!kernel/logs/w25-chroot-pivot/**/*.log
+!kernel/logs/w25-chroot-pivot/**/*.txt
 # ext-smp-concurrency carrier and proof evidence
 !kernel/logs/ext-smp-concurrency/**/*.log
 !kernel/logs/ext-smp-concurrency/**/*.txt
@@ -1359,3 +1366,19 @@ kernel/logs/w13-virtio-rng/**/target/
 # the runner's cmd.txt record under kernel/logs/w25-timerfd/).
 !kernel/logs/w25-timerfd/**/*.log
 !kernel/logs/w25-timerfd/**/*.txt
+
+# audit-merge-38 lane evidence dir (the paired base/head
+# suite logs + sorted FAILED lists + the union
+# classification transcript under kernel/logs/
+# audit-merge-38/; the two m defect pins assert the
+# healed re-graft state and are green at this lane's
+# tip).
+!kernel/logs/audit-merge-38/**/*.log
+!kernel/logs/audit-merge-38/**/*.txt
+
+# w25-fanotify lane gate logs (paired base-vs-head suite logs +
+# sorted FAILED lists live under kernel/logs/w25-fanotify/; the
+# canonical carrier log + runner .cmd.txt ride the same dir).
+!kernel/logs/w25-fanotify/**/*.log
+!kernel/logs/w25-fanotify/**/*.txt
+

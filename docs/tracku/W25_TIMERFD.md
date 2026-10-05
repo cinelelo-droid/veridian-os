@@ -117,15 +117,24 @@ teardown.
 ## stage_span
 
 FEATURED union ELF (`-Tagent.ld`, `--features w22-virtio-console`),
-re-measured on this tree: the nine `w25tf` census arms plus the
-`w25tf done` print fit inside the first LOAD's existing 120th
-page -- 146 PT_LOAD pages (120+15+11) + 16 stack + DDENV =
-demand 163, band `3888..4051` HELD inside fence headroom
-`4051..4096` (`init/src/loader.rs` `limit: 4051` unchanged;
-merged-tip agent.ld ELF sha256
-`b3b3adce00c9ce649b30060f6ab5240141ea1d090bf0c1332086c36c6b43a91d`).
+re-measured on this merged tree (union onto `d55eb9a6b`):
+the nine `w25tf` census arms plus the `w25tf done` print
+unioned on top of the fanotify union grew the union ELF's
+first PT_LOAD one page (120 -> 121) -- 147 PT_LOAD pages
+(121+15+11) + 16 stack + DDENV = demand 164, band
+`3888..4052` inside fence headroom `4052..4096`
+(`init/src/loader.rs` `limit: 4051` -> `4052` re-aimed;
+lane-tip measure 146 PT_LOAD/163 held verbatim; merged-tip
+agent.ld ELF sha256
+`79673515dc3741e5668431e5b79b103f21ba911f6e0993e2c8d33271f02f62fe`).
 The measure is provenance-recorded verbatim in the loader's
-comment chain.
+comment chain, which also discloses that this merge's union
+restored the `w25fn` arm-closing `}`s that `d55eb9a6b`'s
+result dropped at both census sites (a resolve-side repair
+the union owed -- disclosed, not authored). The superseded
+`limit: 4051` armed-literal asserts in sibling pins
+(r_audit_merge38 x3, r_w25_fanotify x1) are the sanctioned
+superseded-literal expected-reds.
 
 Evidence: `kernel/logs/w25-timerfd/carrier-release.host-smp1-m768.log`.
 Pins: `kernel/tests/r01a-host/src/r_w25_timerfd.rs`.
