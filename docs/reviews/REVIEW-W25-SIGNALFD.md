@@ -447,3 +447,34 @@ a corr lane):
   local gates (paired suites, `tools/check-abi-freeze.sh`,
   `rustfmt`, `cargo build -p vmm_smoke --target
   x86_64-unknown-none`) are the verification record.
+
+## Corrective addendum (corr-w25-signalfd)
+
+All five findings are addressed on `corr/w25-signalfd`
+(branched off the `wave1/integration` tip `7ea45303e` --
+this review's own merge plus the integrator's heal).
+Finding text above is unchanged; the rows name where each
+correction landed. Every fix is claim-text on the lane doc
+`docs/tracku/W25_SIGNALFD.md`, the impl sidecar
+`kernel/logs/solo-integration/w25-signalfd.cmd.txt`, the
+`| w25-signalfd |` TRACK-U impl row, or the lib.rs admit
+order -- zero code bytes in the lane delta, so no
+corrective carrier re-run is owed and the committed
+carrier stays the runtime evidence under the frozen pins.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25SF-REV-1 | CLOSED | The lane doc's census claim is re-scoped to the fail-mark level: a `<stage> fail` line is excluded from its stage's count, and the paragraph now discloses that the four guarded stage marks (`sbk`/`ins`/`sfd`/`kil`) emit unconditionally BEFORE their own success checks -- on an abort path the wire carries both the stage mark and the fail line and the stage still counts; the exclusion dedups the fail line only. The persona code is unchanged. Re-derived in `corr_rev1_fail_line_scope_disclosed`. |
+| F-W25SF-REV-2 | CLOSED | The impl sidecar's prefix claim is scoped to `w25sf` alone (lane-unique, collision-checked at authoring, repo-wide grep) and now names `w25qz` as shared with the w25-posix-mq persona's own hush marks (emit sites in `w25-mq-init.c` -- the uncounted garble-tolerant hush channel both lanes ride). Re-derived in `corr_rev2_w25sf_unique_w25qz_shared`. |
+| F-W25SF-REV-3 | CLOSED | The `| w25-signalfd |` TRACK-U impl row now names which censuses the byte-identical-shape claim means: the zero-fielded sets (the fifo-shape `w25fp done:` at :109325 plus w25lk/w25in/w25ss/w25mq) are distinguished from the staged-feed consumers reporting nonzero `stq` -- the fileio-shape `w25fp done:` at :109318 (`stq=250`) and `w25fm done:` at :109319 (`stq=14`). Re-derived in `corr_rev3_sibling_census_named_by_shape`. |
+| F-W25SF-REV-4 | CLOSED | The impl sidecar's BUG gate record now names the real count: `grep -ci "BUG"` over the whole log yields 3 hits, all `[TIMER DEBUG] cpu=0 tick=` substring noise at :208/:210/:212 -- zero real BUG reports, so the safety conclusion stands. Re-derived in `corr_rev4_bug_grep_count_real`. |
+| F-W25SF-REV-5 | CLOSED | Integrator-owned union-fold class, healed-by-integrator: the integrator's heal `7ea45303e` already resorted the sibling `r_corr_w25_fileio_persist`/`r_corr_w25_fifo_pipe` MODS pair flagged under this finding's class, and the named signalfd admits are now reseated to sorted position -- `r_w25_signalfd` in MODS between `r_w25_signal_delivery` and `r_w25_splice`, the `| w25-signalfd |` + `| w25-signalfd-rev |` ROWS pair between `| w25-signal-delivery-rev |` and `| w25-splice |`. Re-derived in `corr_rev5_admits_reseated_sorted`. |
+
+Defect pins: `defect_n_w25sf_rev1_abort_still_counts_stage`,
+`defect_n_w25sf_rev2_w25qz_shared_prefix`,
+`defect_n_w25sf_rev3_sibling_census_not_all_zero`,
+`defect_n_w25sf_rev4_bug_grep_zero_hits_drift`, and
+`defect_n_w25sf_rev5_mods_rows_unsorted` assert the
+corrected states; all five flip green on this branch with
+zero edits to this file's findings and zero edits to
+`kernel/tests/r01a-host/src/r_rev_w25_signalfd.rs`.

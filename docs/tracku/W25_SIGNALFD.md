@@ -104,10 +104,17 @@ ECHO-off ioctl and never reads the console.
 ## Census
 
 The leg counts all thirteen stage markers in both the THR-line
-arm and the tail-flush mirror (`w25sf <stage> ` needles;
-`sbk`/`ins`/`sfd`/`kil` are the abort-capable stages and carry
-the `<stage> fail` exclusions so an abort mark can never count
-as its stage) and prints
+arm and the tail-flush mirror (`w25sf <stage> ` needles; exactly
+the four abort-capable stages -- sbk/ins/sfd/kil, the four real
+fail marks -- carry `<stage> fail` exclusions that bind the
+fail line itself: a `<stage> fail` line is excluded from its
+stage's count. The counted stage marks emit unconditionally
+BEFORE their own success checks (`w25sf sbk rc=`/`w25sf ins rc=`/
+`w25sf sfd fd=`/`w25sf kil rc=` precede the `sbk fail`/
+`ins fail`/`sfd fail`/`kil fail` branches), so on an abort path
+the wire carries BOTH the stage mark and the fail line and the
+stage still counts -- the exclusion dedups the fail line only)
+and prints
 `w25sf done: ini= sbk= ins= sfd= ega= pl0= kil= pl1= srd= msk= ms2= unb= all=`
 at census time, strictly after the w25mq block.
 
