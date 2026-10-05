@@ -196,13 +196,13 @@ GATES (verbatim records):
   * stage_span re-aim (FEATURED ELF measure): this lane's
     twenty w25fp/w25fc census arms + `w25fp done` print grew
     the union ELF's first PT_LOAD one page. The
-    w25-file-mmap + w25-pthread merges landed mid-lane and
-    carried their own arms onto the tip; the union was
-    re-measured on the merged tree (agent.ld-linked,
-    --features w22-virtio-console): 127 PT_LOAD pages
-    (103+13+11) + 16 stack + DDENV = demand 144.
-    `init/src/loader.rs` limit 4031 -> 4032, band 3888..4032
-    inside fence headroom 4032..4096; provenance comment
+    w25-file-mmap, w25-pthread and w25-epoll merges landed
+    mid-lane and carried their own arms onto the tip; the
+    union was re-measured on the merged tree (agent.ld-linked,
+    --features w22-virtio-console): 128 PT_LOAD pages
+    (104+13+11) + 16 stack + DDENV = demand 145.
+    `init/src/loader.rs` limit 4032 -> 4033, band 3888..4033
+    inside fence headroom 4033..4096; provenance comment
     appended on the limit line.
   * `bash tools/check-abi-freeze.sh`: rc=0, real exit code.
     Verbatim tail:

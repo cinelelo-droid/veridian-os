@@ -638,15 +638,18 @@ mod tests {
         // Re-aim (integrator): 4030 -> 4031 with the w25-file-mmap
         // union (FEATURED demand 143); stale-side needle 4029 ->
         // 4030.
+        // Re-aim (integrator): 4031 -> 4032 with the w25-epoll
+        // union (FEATURED demand 144); stale-side needle 4030 ->
+        // 4031.
         assert_eq!(
-            loader.matches("limit: 4031").count(),
+            loader.matches("limit: 4032").count(),
             1,
-            "m-AM32-1: stage_span limit: 4031 census != 1 \
+            "m-AM32-1: stage_span limit: 4032 census != 1 \
              (the heal keeps exactly one surviving limit row)"
         );
         assert!(
-            !loader.contains("limit: 4030"),
-            "m-AM32-1: stale base-side limit: 4030 row present"
+            !loader.contains("limit: 4031"),
+            "m-AM32-1: stale base-side limit: 4031 row present"
         );
     }
 

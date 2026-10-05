@@ -951,6 +951,10 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w25-pthread/**/*.log
 !kernel/logs/w25-pthread/**/*.txt
 
+# w25-epoll lane evidence dir (carrier run log + cmd record)
+!kernel/logs/w25-epoll/**/*.log
+!kernel/logs/w25-epoll/**/*.txt
+
 # w25-fifo-pipe lane evidence dir (the verbatim carrier log --
 # the first FIFO named-pipe e2e: mknod S_IFIFO nodes on the
 # mounted ext2 + blocking-open rendezvous + -EAGAIN empty

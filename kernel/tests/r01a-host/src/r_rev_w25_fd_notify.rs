@@ -461,10 +461,10 @@ mod tests {
            heal literals 4030/125/142 -> 4031/126/143 and the arm
            5_238 -> 5_246; assertions keep their meaning (the
            merged loader state at the live literals). */
-        assert!(loader.contains("limit: 4031"));
-        assert!(loader.contains("126 PT_LOAD"));
-        assert!(loader.contains("demand 143"));
-        assert!(lib.contains("\"init/src/loader.rs\" => 5_246"));
+        assert!(loader.contains("limit: 4032") /* Re-aim (integrator): epoll union 144 */);
+        assert!(loader.contains("127 PT_LOAD") /* Re-aim (integrator): epoll union */);
+        assert!(loader.contains("demand 144") /* Re-aim (integrator): epoll union */);
+        assert!(lib.contains("\"init/src/loader.rs\" => 5_259") /* Re-aim (integrator): epoll union */);
     }
 
     /// Impl scope: the merge's production delta is exactly the
@@ -683,17 +683,17 @@ mod tests {
            keeps its meaning (impl pin cites the LIVE heal's own
            literals, not the predecessor's). */
         let loader = read_anchor(LOADER_RS);
-        assert!(loader.contains("limit: 4031"));
-        assert!(loader.contains("126 PT_LOAD"));
-        assert!(loader.contains("demand 143"));
+        assert!(loader.contains("limit: 4032") /* Re-aim (integrator): epoll union 144 */);
+        assert!(loader.contains("127 PT_LOAD") /* Re-aim (integrator): epoll union */);
+        assert!(loader.contains("demand 144") /* Re-aim (integrator): epoll union */);
         // FIXED surface: the impl pin asserts the live heal's own
         // numbers, not the predecessor's.
         let pin = read_anchor(IMPL_PIN);
         assert!(
-            pin.contains("126 PT_LOAD") && pin.contains("demand 143"),
+            pin.contains("127 PT_LOAD") && pin.contains("demand 144") /* Re-aim (integrator): epoll union */,
             "impl pin stage_span still cites the predecessor \
              heal's literals beside the live `limit:` -- the live \
-             heal's own numbers are 126 PT_LOAD / demand 143"
+             heal's own numbers are 127 PT_LOAD / demand 144"
         );
     }
 }

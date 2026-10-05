@@ -87,10 +87,10 @@ fileio's decl and was renamed `w25fp_mntr` in this lane's block.
 ## stage_span
 
 FEATURED union ELF (`-Tagent.ld`, `--features w22-virtio-console`),
-re-measured on the merged tip (the w25-file-mmap + w25-pthread
-merges landed during this lane and unioned their own arms):
-127 PT_LOAD pages (103+13+11) + 16 stack + 1 DDENV = demand 144;
-band `3888..4032` inside fence headroom `4032..4096`. Provenance
+re-measured on the merged tip (the w25-file-mmap, w25-pthread
+and w25-epoll merges landed during this lane and unioned their
+own arms): 128 PT_LOAD pages (104+13+11) + 16 stack + 1 DDENV =
+demand 145; band `3888..4033` inside fence headroom `4033..4096`. Provenance
 comment sits on the `limit:` line in `init/src/loader.rs`; the pin
 `stage_span_reaimed` asserts the numbers.
 
