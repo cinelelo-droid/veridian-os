@@ -11752,6 +11752,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_fifo_pipe", /* Re-aim (corr-w25-fifo-pipe): corr pin mod admitted sorted */
         "r_corr_w25_fork_exec", /* Re-aim (corr-w25-fork-exec): corr pin mod admitted sorted */
         "r_corr_w25_inotify", /* Re-aim (corr-w25-inotify): corr pin mod admitted sorted */
+        "r_corr_w25_memfd_seal", /* Re-aim (corr-w25-memfd-seal): corr pin mod admitted sorted */
         "r_corr_w25_mmap_fault", /* Re-aim (corr-w25-mmap-fault): corr pin mod admitted sorted */
         "r_corr_w25_mount_fs", /* Re-aim (corr-w25-mount-fs): corr pin mod admitted sorted */
         "r_corr_w25_posix_mq", /* Re-aim (corr-w25-posix-mq): corr pin mod admitted sorted */
@@ -13405,6 +13406,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-inotify-rev |", /* Re-aim (rev-w25-inotify): review ledger row admitted sorted */
         "| w25-memfd-seal |", /* Re-aim (w25-memfd-seal): this lane's ledger row admitted sorted */
         "| w25-memfd-seal-rev |", /* Re-aim (rev-w25-memfd-seal): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-memfd-seal |", /* Re-aim (corr-w25-memfd-seal): corr ledger row admitted sorted (pair-adjacent to the review row) */
         "| w25-mmap-fault |", /* Re-aim (w25-mmap-fault): this lane's ledger row admitted sorted */
         "| w25-mmap-fault-rev |", /* Re-aim (rev-w25-mmap-fault): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-mount-fs |", /* Re-aim (w25-mount-fs): this lane's ledger row admitted sorted */
@@ -24200,3 +24202,28 @@ pub mod r_corr_w25_dns_resolve;
 // the successor_admits hatch. /* Re-aim
 // (rev-w25-rlimit-rusage): this lane's END decl */
 pub mod r_rev_w25_rlimit_rusage;
+// LANE corr-w25-memfd-seal -- the corrective lane closing
+// all five findings of rev-w25-memfd-seal
+// (REVIEW-W25-MEMFD-SEAL.md, REVISE 0c/0M/2m/3n): the F-1
+// emit-after-check reorder on w25-memfd-init.c (the pid==1
+// bound now runs before the counted ini emit; ok derived
+// `ini_ok = pid == 1` -- happy-path wire bytes byte-
+// identical, no carrier re-run owed), the F-2 seal-scope
+// corrections on the six surfaces (shmem/hugetlbfs-scoped,
+// the '/'-tmpfs born-seals=0 + writable-ACCEPTS bound,
+// run-1's -EPERM attributed to the FMODE_WRITE door), F-3's
+// sidecar figure corrected to the real 11608 B, F-4's
+// census claim scoped to persona-mark censuses, and F-5's
+// unexercised-surface section on the lane doc. All five
+// defect_* pins flip green on real fixes; the rev pin
+// `emit_after_check_contract` (which pinned the defect
+// shape) goes integrator-owned stale-red -- classified in
+// pin + corr doc + sidecar. Pins
+// kernel/tests/r01a-host/src/r_corr_w25_memfd_seal.rs; doc
+// docs/tracku/CORR_W25_MEMFD_SEAL.md; sidecar
+// kernel/logs/solo-integration/corr-w25-memfd-seal.cmd.txt;
+// evidence kernel/logs/corr-w25-memfd-seal/. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w25-memfd-seal):
+// this lane's END decl */
+pub mod r_corr_w25_memfd_seal;
