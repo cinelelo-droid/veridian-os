@@ -318,6 +318,22 @@ SECOND PASS (clean tree):
     lane's own pins are all green at head. The verbatim
     legs + the comm transcript ride kernel/logs/w25-sched/
     suite-head.log + suite-base.log + suite-comm.txt.
+  POST-PAIRING MERGE REFRESH: wave1/integration moved
+    80d0f35ac -> 6eaa8cd49 (w25-unshare + ext-smp-
+    concurrency + rev-w25-unshare landed) before the PR.
+    Forward-merged into the lane preserving all lane
+    admissions; five conflicts unioned (.gitignore negation
+    blocks, TRACK-U END rows, loader.rs mega-line, lib.rs
+    END decl, linux_leg.rs four append sites -- theirs
+    then mine, chronological). FEATURED union ELF
+    re-measured ON THE MERGED TREE (agent.ld-linked
+    RUSTFLAGS of the run-w3 carrier path): sha256
+    6199cf0d25fcabcad40d90264b9d6895f14b935d2985b1e90d2b4966ec318806,
+    143 PT_LOAD (118+14+11) = demand 160 -- identical to
+    the lane-tip measure; limit: 4048 stands and the
+    loader prov entry records the supersession verbatim.
+    loader.rs still 5,260 lines (the arm holds); MODS/ROWS
+    sorted inserts still adjacent-correct.
 
 CI NOTE: tcg-boot-smoke systemic billing red, identical on
 merged siblings.

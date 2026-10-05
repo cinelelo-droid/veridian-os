@@ -1,0 +1,5 @@
+elf=target/vmm_smoke.elf
+sha256=f497779772fcecc4f98d12dad477007569c090a880a62620888e88af1c7f0692
+PT_LOAD=[(4194304, 438272, 107), (4632576, 53560, 14), (4689920, 38624, 10)]
+load-pages=131 stack-pages=16 DDENV-pages=1 demand=148
+live-span=3888..4044 required-edge=4036 capacity=156 fits=True

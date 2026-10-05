@@ -97,6 +97,8 @@ hypervisor-common = []
 hypervisor-vmx = ["hypervisor-common"]
 hypervisor-svm = ["hypervisor-common"]
 hypervisor = ["hypervisor-vmx", "hypervisor-svm"]
+# Kernel-owned guest ICR transport; row 56 keeps its VM-wide semantics.
+guest-apic-bus = ["hypervisor", "acpi"]
 
 # Phase 5 / C4: component manifest subsystem (declarative, fail-closed).
 # Adds sha2 (no_std, default-features=false) as the sole authorized Cargo.lock

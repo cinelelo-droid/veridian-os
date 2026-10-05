@@ -1,0 +1,28 @@
+efer: exit=101 expected=red
+
+thread 'main' (8399) panicked at /mnt/c/Users/leo1l/.codex/worktrees/ext-smp-concurrency/veridian-os/target/ext-smp-defects/c25745865/witnesses.rs:72:43:
+assertion `left == right` failed: F-SMPC-1: WRMSR EFER loses required SVME
+  left: 2305
+ right: 6401
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+intercepts: exit=101 expected=red
+
+thread 'main' (8400) panicked at /mnt/c/Users/leo1l/.codex/worktrees/ext-smp-concurrency/veridian-os/target/ext-smp-defects/c25745865/witnesses.rs:73:49:
+assertion `left == right` failed: F-SMPC-2: INTR/NMI absent from MISC1
+  left: 0
+ right: 3
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+retirement: exit=101 expected=red
+
+thread 'main' (8401) panicked at /mnt/c/Users/leo1l/.codex/worktrees/ext-smp-concurrency/veridian-os/target/ext-smp-defects/c25745865/witnesses.rs:74:100:
+assertion `left == right` failed: F-SMPC-3: IO instruction repeats at old RIP
+  left: 4096
+ right: 4098
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+sibling-virq: exit=101 expected=red
+
+thread 'main' (8402) panicked at /mnt/c/Users/leo1l/.codex/worktrees/ext-smp-concurrency/veridian-os/target/ext-smp-defects/c25745865/witnesses.rs:75:111:
+assertion `left == right` failed: F-SMPC-4: drained VM shadow discards an armed sibling V_IRQ
+  left: 0
+ right: 256
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

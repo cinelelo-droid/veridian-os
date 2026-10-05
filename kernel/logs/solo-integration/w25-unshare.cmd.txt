@@ -1,0 +1,256 @@
+# w25-unshare -- host pin + verbatim leg evidence
+# (sidecar file; the solo-integration convention is a cmd.txt per
+# lane -- this records what was run and the live-check read-out).
+
+TIMESTAMP: 2026-10-05 UTC (persona build + carrier run + host suite)
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
+           --linux-guest-carrier); VMM_SMOKE_FEATURES=
+           w22-virtio-console (the hvc0 door the staged machinery
+           needs, the standard carrier feature)
+BASE:      origin/wave1/integration @ 8740e6201 (merged tip)
+BRANCH:    feat/w25-unshare
+LANE:      w25-unshare
+VERDICT:   FIXED (goal evidence below; the census print and leg
+           machinery pins are the mechanism bind)
+
+GOAL EVIDENCE (verbatim, carrier log):
+  kernel/logs/w25-unshare/carrier-release.host-smp1-m768.log
+  :30315  [guest] veridian-ldd guest: w25nz printk-mute rc=1
+          (hush mark, uncounted)
+  :31231  [guest] veridian-ldd guest: w25nz echo-off n/a
+          (hush mark, uncounted -- TCGETS on this console is
+          not applicable under this carrier; the counted marks
+          are unaffected, every `w25un` line landed intact)
+  :32002  [guest] veridian-ldd guest: w25nz mounts=0
+  :33060  [guest] veridian-ldd guest: w25un ini pid=1 ppid=0 ok=1
+  :35152  [guest] veridian-ldd guest: w25un nsp mnt=4026531841 pid=4026531836 net=4026531840 uts=4026531838 ok=1
+  :36034  [guest] veridian-ldd guest: w25un uns rc=0 ok=1
+  :38567  [guest] veridian-ldd guest: w25un dif mnt=4026531995 pid=4026531836 net=4026531840 uts=4026531996 dm=1 dp=0 dn=0 du=1 ok=1
+  :39977  [guest] veridian-ldd guest: w25un hnm rc=0 old=(none) new=w25un-ns ok=1
+  :41475  [guest] veridian-ldd guest: w25un sns rc1=0 rc2=0 dm=0 du=0 hst=(none) ok=1
+  :42414  [guest] veridian-ldd guest: w25un npd rc=-1 ok=1
+  :43317  [guest] veridian-ldd guest: w25un nnt rc=-1 ok=1
+  :44199  [guest] veridian-ldd guest: w25un nus rc=0 ok=1
+  :45103  [guest] veridian-ldd guest: w25un ncb rc=-1 ok=1
+  :46028  [guest] veridian-ldd guest: w25un inv rc=-22 ok=1
+  :48253  [guest] veridian-ldd guest: w25un all ini=1 nsp=1 uns=1 dif=1 hnm=1 sns=1 npd=1 nnt=1 nus=1 ncb=1 inv=1 ok=1
+  :93720  [vmm_smoke] w25un done: ini=1 nsp=1 uns=1 dif=1 hnm=1 sns=1 npd=1 nnt=1 nus=1 ncb=1 inv=1 all=1
+  :93728  [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+  log sha256: eec016101e4518e070bb7a148078a305d02bfa3c9c1a2ee8ade68c00fc48cd2c
+  lines: 93,730 -- zero kernel faults / panics / BUG: / Oops
+  records anywhere in the run (grep -c over the whole log = 0),
+  zero `w25un fail` marks (grep -c = 0). The runner's own
+  record (`carrier-release.host-smp1-m768.cmd.txt`, committed
+  alongside) reports iter1_terminal_marker=observed,
+  iter1_log_sha256 == the log's own sha256, marker_misses=0,
+  exit_status=0. Guest kernel: Alpine 6.6.14-0-virt (:7236) --
+  the same payload every sibling lane rides.
+
+  MARK GLOSSARY (what each line proved, in wire order):
+    ini = /init banner on the persona's own initramfs
+          (pid=1 ppid=0) -- the persona IS pid 1.
+    nsp = THE pre-unshare pin: readlink on all four
+          /proc/self/ns magic links records the boot
+          namespace inode identities verbatim
+          (mnt:[4026531841] pid:[4026531836]
+          net:[4026531840] uts:[4026531838] -- the classic
+          init-namespace inode set) AND opens O_RDONLY fds
+          on mnt+uts -- those fds pin the ORIGINAL
+          namespace objects for the later rejoin.
+    uns = unshare(CLONE_NEWNS|CLONE_NEWUTS) rc=0: the
+          x86_64 nr-272 door (verified against the payload's
+          kallsyms: __x64_sys_unshare present) executed.
+    dif = THE dif proof: re-reading all four links, mnt
+          resolves to a NEW inode (4026531841 -> 4026531995,
+          dm=1) and uts to a NEW inode (4026531838 ->
+          4026531996, du=1) while pid and net name the
+          ORIGINAL objects byte-identical (dp=0 dn=0) --
+          the kernel created exactly the two namespace
+          classes the flags asked for, nothing else.
+    hnm = sethostname("w25un-ns") rc=0 inside the new UTS
+          ns (nr 170): uname() read-back shows new=w25un-ns,
+          old=(none) captured pre-unshare.
+    sns = setns rejoin through BOTH nsp-pinned fds
+          (nr 308, nstype NEWNS/NEWUTS): rc1=0 rc2=0, and
+          the re-read links name the ORIGINAL inodes again
+          (dm=0 du=0 -- the kernel's nsproxy carries the
+          original objects back) with the original hostname
+          hst=(none) back -- the "parent unaffected" bound
+          proven honestly in a pid-1 context: the original
+          UTS object never saw the rename.
+    npd = the unprivileged bound: a setuid-65534 child
+          (CAP_SYS_ADMIN gone) attempts unshare(CLONE_NEWPID)
+          -> -EPERM (rc=-1) verbatim over its only channel,
+          a pipe.
+    nnt = same child, unshare(CLONE_NEWNET) -> -EPERM
+          verbatim.
+    nus = same child, unshare(CLONE_NEWUSER) -> 0
+          verbatim: the designed-open door works
+          unprivileged exactly as documented (the kernel's
+          real answer, recorded, not the refused one the
+          brief listed first).
+    ncb = same child AFTER its userns, unshare(CLONE_NEWUSER
+          |CLONE_NEWPID|CLONE_NEWNET) atomic -> -EPERM
+          verbatim: the unmapped-uid context cannot create
+          new pid/net namespaces. (The whole-triple-first
+          reading is a variant: an unshare(U|P|N) combo
+          BEFORE the standalone userns returns 0 on this
+          kernel -- the canonical `unshare -Urn` container
+          path, verified by host strace -- so the child's
+          order is npd->nnt->nus->ncb to keep both halves
+          honest.) ok is `definite answer + the recorded
+          rc`, never a fabricated errno.
+    inv = the parent's unshare(CLONE_NEWPID|CLONE_PARENT):
+          CLONE_PARENT is not an unshare-flag at all ->
+          rc=-22 (-EINVAL) verbatim, the
+          version-invariant invalid-combo bound (the
+          ~known-mask gate fires before any capability
+          check on every kernel/privilege level).
+    all = the aggregate: every field derived from the
+          recorded stage verdicts, never a literal; ok=1.
+
+CENSUS machinery (vmm_smoke, test domain):
+  linux_leg.rs: twelve counters decl'd after the w25rl
+  block (w25un_{ini,nsp,uns,dif,hnm,sns,npd,nnt,nus,ncb,
+  inv,all}); counted in the THR-fed uart line arm AND the
+  tail-flush mirror; teardown prints "w25un done: ini=
+  ... all=" after the w25rl block. ZERO `<stage> fail`
+  exclusions anywhere: every counted mark emits only after
+  its own rc check passed, and every abort path emits
+  `w25un fail <stage>` -- the `fail` token between prefix
+  and stage name makes aliasing structurally impossible,
+  so no stage's needle can count its own abort. The served
+  sibling censuses stayed byte-identical in shape (all-zero
+  fields: no sibling persona marks exist in this persona).
+
+FOREIGN STAGED FEED (disclosed per the corr-w25-fifo-pipe
+precedent, F-W25FP-REV-3): the union leg's staged-script
+machinery armed (`w24 m fed gen=0 @exits=1` at :4497) but
+fed nothing this run -- the `stq=0` fields on w25fp
+(:93696) and w25fm (:93697) confirm. Inert by
+construction: the persona opens /dev/ttyS0 only for the
+ECHO-off ioctl attempt and never reads the console.
+
+LIVE SIBLING CENSUSES (named per F-W25EFD-REV-2): nonzero
+siblings in this run's census dump: w15 sys
+halt_entries=4099 wake_deliveries=0 resumed_exits=4099
+park_polls=4099 slot_drains=4099 / kernel_hi=1
+user_exits=1712 init_exits=1712 :93667-668, w15net st=4
+:93676, w22con present=1 :93682, w24hvc0 cmdst=34 :93683,
+w19sb exits=16456 :93687, w21 efer_ok=2 :93688, w25rtc
+drd=30 :93691, w25mf U64_MAX sentinels :93695, w18
+samples=6 slots=1 :93721. The unstarted persona-census
+sets (w25fp :93696, w25fm :93697, w25rl :93719 among the
+all-zero rows) print all-zero fields -- no foreign
+persona marks exist in this carrier.
+
+GATES (verbatim records):
+  * `cargo build -p vmm_smoke --target x86_64-unknown-none
+    --release --features w22-virtio-console` with the
+    run-w3 agent.ld RUSTFLAGS: PASS (the runner rebuilt it
+    for the carrier run; the ELF the stage_span re-aim
+    measured is
+    ~/.devin-files/w25un-run/target/x86_64-unknown-none/
+    release/vmm_smoke sha256
+    149fc41277f0e32c535bb040b7cd511c3ed4d415da0bf18edf639559db8e92f4;
+    readelf -lW per-segment page-span: 0x75000 -> 117 +
+    0xdeb8 -> 14 + 0xa970 -> 11 = 142 PT_LOAD).
+  * `gcc -static -nostdlib -ffreestanding -fno-stack-protector
+    -fno-pie -no-pie -Os -Wall -Wextra` on
+    tools/linux-guest/src/w25-unshare-init.c: clean -- zero
+    errors; the only warnings are the shared
+    w25-proc-uart.h helpers' -Wunused-function noise every
+    persona carries.
+  * `rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_w25_unshare.rs`: clean
+    (no diff).
+  * US-ASCII on every authored file (init.c, uart.h, pack.sh,
+    pin .rs, lane doc, TRACK-U row, .gitignore block, this
+    sidecar, the committed carrier pair): 0 non-ASCII bytes
+    each (the carrier log's own scan is limited to its mark
+    lines -- the raw run carries kernel-boot NUL padding as
+    every sibling lane's does).
+  * persona + pack byte-identical rebuild: two consecutive
+    pack runs emit sha256
+    a06437a1ce4f04d5de3d4632142e1e763c5cf34a865f2fbeada9c9f6b94f1ca2
+    for the /init binary and
+    225a8e61a8d453d5158be8a04fb6b868123bc11fd9bb22cd2e2077b4430175ca
+    for the initramfs cpio -- deterministic, byte-identical
+    to the payload the carrier ran.
+  * stage_span re-aim (FEATURED ELF measure): this lane's
+    twelve w25un census arms + `w25un done` print fit inside
+    the union ELF's existing first-LOAD 117th page.
+    FEATURED union ELF re-measured on this tree
+    (agent.ld-linked, readelf per-segment page-span + 16
+    stack + DDENV): 142 PT_LOAD pages (117+14+11) = demand
+    159. `init/src/loader.rs` band 3888..4047 HOLDS inside
+    fence headroom 4047..4096; provenance appended in
+    `/* */` form to the limit line's inert chain.
+  * `bash tools/check-abi-freeze.sh`: rc=0, real exit code.
+    Verbatim tail:
+      PASS (bound proof @ 3553a7e24ba7)
+      (amendment-backed drift): 8 drifted row(s) covered by
+      1 new marker(s)
+      PASS: no manifest-touching commits since latest gated
+      manifest commit 3553a7e24ba7 -- provenance walk empty
+      PASS: frozen surface identical to committed manifest
+      (regen provenance verified)
+  * own-module pins: all 9 `r_w25_unshare::` tests green on
+    the committed tree (machinery_intact_at_tip,
+    guest_init_wired, carrier_log_unshare_proof,
+    census_honest, stage_span_reaimed, docs_hold_mechanism,
+    sidecar_holds_invocation, lane_bookkeeping,
+    scope_zero_frozen_bytes).
+
+SECOND PASS (clean tree):
+  head (lane worktree): HEAD verbatim tail:
+    `test result: FAILED. 10697 passed; 822 failed; 19 ignored; 0 measured; 0 filtered out; finished in 107.77s`
+    -- own pins all 9 green on the clean tree.
+  base (merge-base worktree 8740e6201): BASE verbatim tail:
+    `test result: FAILED. 10718 passed; 792 failed; 19 ignored; 0 measured; 0 filtered out; finished in 110.39s`
+  paired FAILED-set comm diff (sorted names, comm -23/-13):
+    0 healed; 30 newly-red, every name the classified
+    tip-diff production-scope class (listed, not fixed --
+    these pins run `git diff --name-only <merge-base>..HEAD`
+    on whatever branch hosts the suite and assert zero
+    production paths under kernel/src|shared|libveridian|
+    init|tools|vmm_smoke -- every feat lane's own
+    tools/linux-guest + vmm_smoke + init/src/loader.rs
+    bytes trip them identically; the corr/rev lanes' own
+    scope claims stay true on their own tips; same
+    integrator-owned class every production-carrying lane
+    discloses, verbatim per w25-memfd-seal's sidecar):
+    r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+    r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+    r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+    r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+    r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+    r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+    r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+    r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+    r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes
+    r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+    r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+    r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+    r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+    r_rev_w15_blk_mount::tests::zero_production_bytes
+    r_rev_w15_exception_delivery::tests::zero_production_bytes_rederived
+    r_rev_w15_net_bind::tests::zero_production_bytes_rederived
+    r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+    r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+    r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+    r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+    r_rev_w21_console_open::tests::zero_unowned_production_bytes
+    r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+    r_rev_w25_file_mmap::tests::impl_scope_zero_production
+    r_w24_http_complete::tests::lane_scope_is_evidence_only
+    r_w25_vcpu_inject::tests::scope_zero_production_bytes
+
+CI NOTE: tcg-boot-smoke systemic billing red, identical on
+merged siblings.
