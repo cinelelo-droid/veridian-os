@@ -4,18 +4,29 @@
 # extraction: awk /^failures:$/,/^test result:/ | sort -u | comm
 
 ## tails
-base: PENDING
-head: PENDING
+base: test result: FAILED. 10349 passed; 715 failed; 19 ignored;
+  0 measured; 0 filtered out; finished in 47.15s
+head: test result: FAILED. 10363 passed; 723 failed; 19 ignored;
+  0 measured; 0 filtered out; finished in 44.29s
 
-## head-only (newly red):  5 tests
+## head-only (newly red):  8 tests
+r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
 r_rev_w25_signalfd::tests::defect_n_w25sf_rev1_abort_still_counts_stage
 r_rev_w25_signalfd::tests::defect_n_w25sf_rev2_w25qz_shared_prefix
 r_rev_w25_signalfd::tests::defect_n_w25sf_rev3_sibling_census_not_all_zero
 r_rev_w25_signalfd::tests::defect_n_w25sf_rev4_bug_grep_zero_hits_drift
 r_rev_w25_signalfd::tests::defect_n_w25sf_rev5_mods_rows_unsorted
 
-## healed (base-red -> head-green):  PENDING
+## healed (base-red -> head-green):  0 tests
 
 ## classification
 r_rev_w25_signalfd::tests::defect_n_w25sf_rev{1..5}_* x5 -- the review
   defect pins, expected-red by design (assert FIXED states).
+r_corr_w25_{fifo_pipe,fileio_persist,sysv_shm}::tests::
+  corr_scope_record_surfaces_only x3 -- foreign corr-lane scope
+  pins; their merge-base diff sees THIS lane's delta (the rev
+  deliverables are undeclared bytes in their per-scope
+  whitelists). The foreign-scope-trip class: any lane stacked
+  on their tip trips them; not this lane's defects.

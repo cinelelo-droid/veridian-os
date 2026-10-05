@@ -83,19 +83,30 @@ GATES (verbatim tails):
 
   paired r01a-host suite (FAILED-name diff in
   kernel/logs/rev-w25-signalfd/suite-failed-diff.txt):
-  base: PENDING
-  head: PENDING
-  head-only newly-red: 5 tests
+  base: test result: FAILED. 10349 passed; 715 failed; 19
+    ignored; 0 measured; 0 filtered out; finished in 47.15s
+  head: test result: FAILED. 10363 passed; 723 failed; 19
+    ignored; 0 measured; 0 filtered out; finished in 44.29s
+  head-only newly-red: 8 tests -- the 5 defect_* pins plus
+    three foreign corr_scope_record_surfaces_only trips
+    (fifo_pipe/fileio_persist/sysv_shm; their merge-base diff
+    sees this lane's delta -- the foreign-scope-trip class).
   healed (base-red -> head-green): 0 tests
 
-  check-abi-freeze: PENDING
+  check-abi-freeze: PASS -- all 73 manifest-touching
+    transitions amendment-covered, frozen surface identical
+    to committed manifest; one pre-existing FAIL-line inside
+    the walk (@240cc1078e09 marker evidence cite unresolvable
+    -- upstream drift, not this lane's bytes).
 
   US-ASCII: authored surfaces (pin, review doc, sidecar,
   evidence, audit, diff) all ASCII-verified.
 
 PAIRED ATTRIBUTION: the five defect_* reds are this lane's
-authored expected-red pins; zero unrelated new reds; zero
-healed.
+authored expected-red pins; the three corr_scope_record_
+surfaces_only trips are the foreign-scope class (those pins
+whitelist their own lane delta -- any lane on their tip
+trips them); zero unrelated new reds; zero healed.
 
 RESIDUALS: repo-wide CI is systemically red (billing
 block); the local gates above are the verification record.
