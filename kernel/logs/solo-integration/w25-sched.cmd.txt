@@ -1,0 +1,259 @@
+# w25-sched -- host pin + verbatim leg evidence
+# (sidecar file; the solo-integration convention is a cmd.txt per
+# lane -- this records what was run and the live-check read-out).
+
+TIMESTAMP: 2026-10-05 UTC (persona build + carrier run + host suite)
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
+           --linux-guest-carrier)
+BASE:      origin/wave1/integration @ 80d0f35ac (merged tip)
+BRANCH:    feat/w25-sched
+LANE:      w25-sched
+VERDICT:   FIXED (goal evidence below; the census print and leg
+           machinery pins are the mechanism bind)
+
+GOAL EVIDENCE (verbatim, carrier log):
+  kernel/logs/w25-sched/carrier-release.host-smp1-m768.log
+  :30315  [guest] veridian-ldd guest: w25nz printk-mute rc=1
+          (hush mark, uncounted)
+  :31231  [guest] veridian-ldd guest: w25nz echo-off n/a
+          (hush mark, uncounted -- TCGETS on this console is
+          not applicable under this carrier; the counted marks
+          are unaffected, every `w25sd`/`w25sy` line landed
+          intact)
+  :32002  [guest] veridian-ldd guest: w25nz mounts=0
+  :32950  [guest] veridian-ldd guest: w25sd ini pid=1 ppid=0
+  :33854  [guest] veridian-ldd guest: w25sd gsc pol=0 ok=1
+  :34867  [guest] veridian-ldd guest: w25sd gpm rc=0 pri=0 ok=1
+  :36475  [guest] veridian-ldd guest: w25sd bnd mxo=0 mno=0 mxf=99 mnf=1 mxr=99 mnr=1 ok=1
+  :37357  [guest] veridian-ldd guest: w25sd yld rc=0 ok=1
+  :38343  [guest] veridian-ldd guest: w25sd kid pid=374 ok=1
+  :39345  [guest] veridian-ldd guest: w25sy yld n=8 bad=0 ok=1
+  :40645  [guest] veridian-ldd guest: w25sd xit st=00000700 xst=7 ack=a ok=1
+  :42077  [guest] veridian-ldd guest: w25sd aff rc=32 w0=0000000000000001 n=1 ok=1
+  :43641  [guest] veridian-ldd guest: w25sd anr rc=0 rc2=32 w0=0000000000000001 n=1 ok=1
+  :45118  [guest] veridian-ldd guest: w25sd ars rc=0 rc2=32 w0=0000000000000001 ok=1
+  :46131  [guest] veridian-ldd guest: w25sd sst rc=0 pol=1 ok=1
+  :47409  [guest] veridian-ldd guest: w25sd prm rc=0 rc2=0 req=7 pri=7 ok=1
+  :48423  [guest] veridian-ldd guest: w25sd rst rc=0 pol=0 ok=1
+  :49569  [guest] veridian-ldd guest: w25sd npr n0=20 rc=0 n2=25 ok=1
+  :50582  [guest] veridian-ldd guest: w25sd np2 rc=0 n3=10 ok=1
+  :51596  [guest] veridian-ldd guest: w25sd nrs rc=0 n4=20 ok=1
+  :52764  [guest] veridian-ldd guest: w25sd rri rc=0 sec=0 nsec=0 ok=1
+  :53822  [guest] veridian-ldd guest: w25sd inv rc=-22 pol=9 ok=1
+  :56839  [guest] veridian-ldd guest: w25sd all gsc=1 gpm=1 bnd=1 yld=1 kid=1 xit=1 aff=1 anr=1 ars=1 sst=1 prm=1 rst=1 npr=1 np2=1 nrs=1 rri=1 inv=1 ok=1
+  :102305 [vmm_smoke] w25sd done: ini=1 gsc=1 gpm=1 bnd=1 yld=1 kid=1 xit=1 aff=1 anr=1 ars=1 sst=1 prm=1 rst=1 npr=1 np2=1 nrs=1 rri=1 inv=1 all=1 sy_yld=1
+  :102312 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+  log sha256: d7196b90342e1b408e931ca4d9f8be33a280a665013d4ca584ddee18793685f0
+  lines: 102,313 -- zero kernel faults / panics / BUG: / Oops
+  records anywhere in the run (grep -c over the whole log = 0),
+  zero `w25sd fail` / `w25sy fail` marks (grep -c = 0). The
+  runner's own record
+  (`carrier-release.host-smp1-m768.cmd.txt`, committed
+  alongside) reports iter1_terminal_marker=observed,
+  iter1_log_sha256 == the log's own sha256, marker_misses=0,
+  exit_status=0.
+
+  MARK GLOSSARY (what each line proved, in wire order):
+    ini = /init banner on the persona's own initramfs
+          (pid=1 ppid=0) -- the persona IS pid 1.
+    gsc = sched_getscheduler(0) -> pol=0: the honest current
+          policy (SCHED_OTHER) read verbatim.
+    gpm = sched_getparam(0) -> rc=0 pri=0: the real
+          sched_priority for OTHER.
+    bnd = the bounds door re-derived exactly:
+          get_priority_max/min over OTHER/FIFO/RR print the
+          six canonical uapi values -- {0,0} for OTHER, 1..99
+          for FIFO and RR.
+    yld = sched_yield() -> rc=0.
+    kid = fork -> child pid=374; the child rides the go/ack
+          emit gate: reads the parent's go byte, yields 8
+          times, emits its ONE counted `w25sy yld` line
+          (serialized between the parent's kid/xit marks --
+          COM1 stays single-writer), writes the 'a' verdict
+          byte to the ack pipe, exits 7 (a bad yield would
+          exit 6 / print `w25sy fail yld`).
+    xit = wait4 reaps the child AND the ack verdict rides
+          inside the counted mark: st=0x0700 xst=7 ack=a --
+          w==c + WIFEXITED + the child's own clean verdict,
+          one emission covering the whole child leg.
+    aff = sched_getaffinity(0, 128, &mask) -> rc=32: the
+          kernel copied cpumask_size() bytes (this build's
+          NR_CPUS=256 bitmap is 32 bytes -- below the
+          128-byte uapi cpu_set_t), word0's cpu0 bit set,
+          popcount n=1.
+    anr = sched_setaffinity(0, 128, {cpu0}) -> rc=0 then
+          getaffinity round-trips the NARROWED bytes:
+          rc2=32 w0=..0001 n=1.
+    ars = sched_setaffinity back to the aff-recorded mask ->
+          rc=0, round-tripped again (rc2=32 w0=..0001).
+    sst = sched_setscheduler(0, SCHED_FIFO, {1}) under
+          pid-1's credential model: the kernel's honest
+          answer is SUCCESS (rc=0) -- init carries
+          CAP_SYS_NICE -- and sched_getscheduler(0) re-reads
+          pol=1: the brief's sanctioned success branch
+          ("if it succeeds, getscheduler verifies the policy
+          flip"); an -EPERM refusal would have printed
+          verbatim and verified pol=0 unchanged.
+    prm = sched_setparam(0, {7}) under FIFO -> rc=0, then
+          sched_getparam reads the priority back: req=7
+          pri=7 -- the RT band's param door in both
+          directions.
+    rst = sched_setscheduler(0, SCHED_OTHER, {0}) -> rc=0,
+          getscheduler re-reads pol=0: the boot policy
+          restored.
+    npr = the nice door's raw transform: getpriority
+          (PRIO_PROCESS, 0) returns the kernel's `20 - nice`
+          rlimit-space value (kernel/sys.c "Ugh") -- n0=20
+          at boot; setpriority(-5) succeeds under
+          CAP_SYS_NICE (a refusal would print verbatim) and
+          the second getpriority reads back n2=25 (nice -5).
+    np2 = setpriority(+10) -> rc=0, getpriority reads back
+          n3=10: the round-trip in the raising direction.
+    nrs = setpriority(0) -> rc=0, getpriority reads back
+          n4=20: nice restored.
+    rri = sched_rr_get_interval(0, &ts) -> rc=0 with the
+          kernel's real timespec fields: sec=0 nsec=0 on
+          this boot -- the fair class's get_rr_interval
+          answer under the restored OTHER policy (the CFS
+          slice read-back; a refusal would have printed the
+          observed errno verbatim instead).
+    inv = sched_get_priority_max(9): policy 9 names no uapi
+          class -> rc=-22 (-EINVAL) verbatim, pol field
+          echoes the probed 9.
+    all = the aggregate: every field derived from the
+          recorded stage verdicts, never a literal; ok=1.
+
+CENSUS machinery (vmm_smoke, test domain):
+  linux_leg.rs: twenty counters decl'd after the w25ac block
+  (w25sd_{ini,gsc,gpm,bnd,yld,kid,xit,aff,anr,ars,sst,prm,rst,
+  npr,np2,nrs,rri,inv,all} + w25sy_yld); counted in the
+  THR-fed uart line arm AND the tail-flush mirror; teardown
+  prints "w25sd done: ini= ... all= sy_yld=" after the w25tm
+  block. ZERO `<stage> fail` exclusions anywhere: every
+  counted mark emits only after its own rc check passed, and
+  every abort path emits `w25sd fail <stage>` /
+  `w25sy fail yld` -- the `fail` token between prefix and
+  stage name makes aliasing structurally impossible, so no
+  stage's needle can count its own abort (the
+  F-W25EFD-REV-1 emit-before-check class eliminated by
+  construction). The served sibling censuses stayed
+  byte-identical in shape (all-zero fields: no sibling marks
+  exist in this persona).
+
+MARK-PREFIX DISCLOSURE (on every surface): the dispatch
+  brief names `w25sc_`/`w25sx_` -- those collide with frozen
+  sibling marks (w25-sysv-shm's w25ss children
+  cat/chk/wr/cdt and w25-sysv-sem's w25se children
+  zrm/zw0/udo/brm/drm already answer needles starting
+  `w25s`), so the lane rides `w25sd` (parent stages) +
+  `w25sy` (the yield child) + `w25nz` (the shared uncounted
+  hush) per the w25-memfd-seal substitution precedent.
+SYSCALL-NR DISCLOSURE (on every surface): the brief's nr
+  list included 127/149, which on x86_64 name
+  rt_sigpending/mlock -- not scheduling doors. The verified
+  set the persona rides: 24 sched_yield, 140 getpriority,
+  141 setpriority, 142 sched_setparam, 143 sched_getparam,
+  144 sched_setscheduler, 145 sched_getscheduler, 146/147
+  get_priority_max/min, 148 sched_rr_get_interval, 203
+  sched_setaffinity, 204 sched_getaffinity -- re-checked
+  against the host's x86_64 uapi table at lane time.
+
+FOREIGN STAGED FEED (disclosed per the corr-w25-fifo-pipe
+precedent, F-W25FP-REV-3): the union leg's staged-script
+machinery armed (`w24 m fed gen=0 @exits=1` at :4503) but
+fed nothing this run -- the `stq=0` fields on w25fp
+(:102281) and w25fm (:102282) confirm. Inert by
+construction: the persona opens /dev/ttyS0 only for the
+ECHO-off ioctl attempt and never reads the console.
+
+LIVE SIBLING CENSUSES (named per F-W25EFD-REV-2): nonzero
+siblings in this run's census dump: w15 sys
+entries=5 returns=2485 :102260, w15net st=4 :102261, w17
+blk/rng/con st=4/st=4/dok=1 :102265-102270, w22con
+present=1 :102267, w24hvc0 cmdst=34 :102268, w19sb
+exits=18009 :102272, w21 efer_ok=2 :102273, w25rtc drd=30
+:102276, w25mf U64_MAX sentinels :102280, w18 samples=6
+slots=1 :102306. The unstarted persona-census sets (w25sh
+:102269, w25sig :102278, w25fx :102279, w25fp :102281,
+w25fm :102282, w25mm :102283, w25ux :102284, w25fd
+:102285, w25pt :102286, w25ep :102287, w25fp2 :102288,
+w25lk :102289, w25in :102290, w25ss :102291, w25mq
+:102292, w25sp :102293, w25sf :102294, w25ef :102295,
+w25km :102296, w25se :102297, w25sm :102298, w25pt2
+:102299, w25ac :102300, w25tm :102301) print all-zero
+fields -- no foreign persona marks exist in this carrier.
+
+GATES (verbatim records):
+  * `cargo build -p vmm_smoke --target x86_64-unknown-none
+    --release --features w22-virtio-console` with the
+    run-w3 agent.ld RUSTFLAGS: PASS (the runner rebuilt it
+    for the carrier run; the ELF the stage_span re-aim
+    measured is
+    /tmp/w25-sched-carrier-r2/target/x86_64-unknown-none/release/vmm_smoke
+    sha256
+    fcbadd9d5a9cda69b2d97b55c2623bfc9ed4bfef0ea00b2423fefdacd3a1d124;
+    readelf -lW per-segment page-span: 0x76000 -> 118 +
+    0xdf28 -> 14 + 0xa970 -> 11 = 143 PT_LOAD).
+  * `gcc -static -nostdlib -ffreestanding -fno-stack-protector
+    -fno-pie -no-pie -Os -Wall -Wextra` on
+    tools/linux-guest/src/w25-sched-init.c: clean -- zero
+    errors; the only warnings are the shared
+    w25-proc-uart.h helpers' -Wunused-function noise every
+    persona carries (the helpers are header-wide, used by
+    other personas).
+  * `rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_w25_sched.rs`: clean
+    (no diff).
+  * US-ASCII on every authored file (init.c, uart.h, pack.sh,
+    pin .rs, lane doc, TRACK-U row, .gitignore block, this
+    sidecar, the committed carrier pair): 0 non-ASCII bytes
+    each (the carrier log's own scan is limited to its mark
+    lines -- the raw run carries kernel-boot NUL padding as
+    every sibling lane's does).
+  * persona + pack byte-identical rebuild: two consecutive
+    pack runs emit sha256
+    efe40b8ac290c822f03cadca0139c0937cd1b793f9b131db07f9546cfb295fc1
+    for the /init binary and
+    0bcbdf01a77d4f1546bdbbf1ea3d50ff271b610321c45a0f9b1a50d7aa0544d2
+    for the initramfs cpio -- deterministic AND identical to
+    the cpio the carrier run staged
+    (target/linux-guest/initramfs.cpio same sha).
+  * stage_span re-aim (FEATURED ELF measure): this lane's
+    twenty w25sd/w25sy census arms + `w25sd done` print
+    grew the union ELF's first PT_LOAD one page (117 ->
+    118). FEATURED union ELF re-measured on this tree
+    (agent.ld-linked, readelf per-segment page-span + 16
+    stack + DDENV): 143 PT_LOAD pages (118+14+11) = demand
+    160. `init/src/loader.rs` limit 4047 -> 4048, band
+    3888..4048 inside fence headroom 4048..4096; provenance
+    appended in `/* */` form to the limit line's inert
+    chain. The pre-aim carrier pass is preserved verbatim
+    at kernel/logs/w25-sched/baseline-denial-d160.
+    host-smp1-m768.log (225 lines, sha256
+    29df130565c5c89add5ba9df4adce57fe7af7e7dd8ca9d6714c9ae8ec497958f)
+    -- its :216 carries the loader's own `staging demand
+    160 exceeds declared span 3888..4047; denied`.
+  * `bash tools/check-abi-freeze.sh`: rc=0, real exit code.
+    Verbatim tail:
+      PASS (bound proof @ 3553a7e24ba7) (amendment-backed
+      drift): 8 drifted row(s) covered by 1 new marker(s)
+      PASS: no manifest-touching commits since latest gated
+      manifest commit 3553a7e24ba7 -- provenance walk empty
+      PASS: frozen surface identical to committed manifest
+      (regen provenance verified)
+  * own-module pins: all 9 `r_w25_sched::` tests green on
+    the committed tree (machinery_intact_at_tip,
+    guest_init_wired, carrier_log_sched_proof,
+    census_honest, stage_span_reaimed, docs_hold_mechanism,
+    sidecar_holds_invocation, lane_bookkeeping,
+    scope_zero_frozen_bytes).
+
+SECOND PASS (clean tree): recorded below with the paired
+  base-vs-head legs' verbatim tails and the comm
+  classification (this section is finalized alongside the
+  suite legs; the pins this sidecar gates are the
+  existence + marker needles above).
+
+CI NOTE: tcg-boot-smoke systemic billing red, identical on
+merged siblings.
