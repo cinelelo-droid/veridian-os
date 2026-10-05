@@ -107,3 +107,10 @@ FINDINGS (reported, zero production bytes):
     Union lost at tip; subsequent guest legs build-blocked.
 
 VERDICT: REVISE
+
+POST-MERGE NOTE (merged onto 5c23fcc24 w25-timerfd tip):
+  F-5 already healed in-window -- the timerfd merge restored
+  every w25fn arm `}` and its prov clause discloses the repair;
+  defect_m_w25cp_rev5 now reads green. Remaining defect reds:
+  rev1/rev2/rev3/rev4 pending corr. stage_span pin re-bound to
+  >= 4051 (timerfd re-aimed the armed band to 4052).

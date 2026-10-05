@@ -437,10 +437,13 @@ mod tests {
     /// sits in the loader's mega-line and names the measured
     /// demand this review re-derived at `9e1be955a` -- 146
     /// PT_LOAD (120+15+11) + 16 stack + DDENV = 163, band
-    /// 3888..4051 HELD. The live limit literal is 4051. (The
-    /// tip-level union is currently unbuildable --
-    /// F-W25CP-REV-5; the clause's own re-measure at the
-    /// lane's merge reproduces verbatim, evidence log.)
+    /// 3888..4051 HELD. The live limit literal is >= 4051:
+    /// sanctioned re-aim supersessions may only grow the armed
+    /// band (w25-timerfd's re-aim moved it to 4052), never
+    /// below this lane's claim. (At the review cut the
+    /// tip-level union was unbuildable -- F-W25CP-REV-5; the
+    /// timerfd landing restored the braces and its own prov
+    /// clause discloses the repair.)
     #[test]
     fn stage_span_band_holds() {
         let loader = read_anchor(LOADER_RS);
@@ -456,10 +459,9 @@ mod tests {
         ] {
             assert!(clause.contains(needle), "prov clause missing {needle}");
         }
-        assert_eq!(
-            live_stage_span_limit(&loader),
-            4051,
-            "live limit drifted from the claimed band"
+        assert!(
+            live_stage_span_limit(&loader) >= 4051,
+            "live limit regressed below the chroot band"
         );
     }
 
@@ -844,6 +846,10 @@ mod tests {
     /// FIXED: every w25fn arm closes -- the post-fix shape
     /// mirrors the w25ch blocks: `<ctr> += 1;` followed by a
     /// `}` at the arm's own indent before the next `if`.
+    /// POST-MERGE NOTE: healed in the integration window by
+    /// w25-timerfd's landing (its prov clause discloses the
+    /// resolve-side repair verbatim), so this pin reads green
+    /// on the merged tree -- it was red at the review cut.
     #[test]
     fn defect_m_w25cp_rev5_w25fn_arm_braces() {
         let leg = read_anchor(LEG_RS);

@@ -41,3 +41,15 @@ Classification:
     lane causes by design; the next audit lane re-anchors the constant.
     Report-with-evidence per the integrator-owned findings rule --
     zero production bytes to fix here.
+
+POST-MERGE ADDENDUM (branch merged onto origin/wave1/integration
+tip 5c23fcc24, the w25-timerfd landing):
+  defect_m_w25cp_rev5_w25fn_arm_braces -> GREEN: the timerfd
+    merge restored all 26 w25fn arm braces (its own prov clause
+    discloses the resolve-side repair verbatim). F-5 stands as
+    recorded at review cut d55eb9a6b.
+  stage_span_band_holds: pin re-bound to live limit >= 4051
+    (timerfd's sanctioned re-aim armed 4052; a regression below
+    4051 would still fail).
+  Own pins on merged tree: 12 passed; 4 failed (rev1, rev2,
+    rev3, rev4 -- still expected-red pending corr).
