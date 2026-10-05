@@ -1,0 +1,74 @@
+# rev-w25-sysv-msq -- evidence slices (verbatim greps)
+# carrier: kernel/logs/w25-sysv-msq/carrier-release.host-smp1-m768.log
+# sha256: c0543c63d4fc20aed145af196dbf4d3e0bb6fbd32d3f8d383c952d147e83659c
+# lines:  122735
+
+## A. the twenty-three persona marks + census + teardown (own line numbers, wire order)
+46628:[guest] veridian-ldd guest: w25sm init pid=1 ppid=0
+47647:[guest] veridian-ldd guest: w25sm get id=0
+49090:[guest] veridian-ldd guest: w25sm snd r0=0 r1=0 r2=0 ok=1
+50414:[guest] veridian-ldd guest: w25sm typ rc=10 mt=2 ok=1
+52475:[guest] veridian-ldd guest: w25sm stt rc=0 qn=2 cb=22 lsp=1 qb=16384 ct=1 ok=1
+53658:[guest] veridian-ldd guest: w25sm e2b rc=-7 ok=1
+54982:[guest] veridian-ldd guest: w25sm noe rc=32 mt=4 ok=1
+56218:[guest] veridian-ldd guest: w25sm nwt rc=-42 ok=1
+57566:[guest] veridian-ldd guest: w25sm frk rc=46 child=46
+58565:[guest] veridian-ldd guest: w25sn arm rc=1
+59790:[guest] veridian-ldd guest: w25sm syc nr=70 ok=1
+61114:[guest] veridian-ldd guest: w25sn rcv rc=11 mt=7 ok=1
+62275:[guest] veridian-ldd guest: w25sm snw rc=0 ok=1
+63816:[guest] veridian-ldd guest: w25sm rp rc=46 st=00000900 xst=9
+65422:[guest] veridian-ldd guest: w25sm lsp rc=0 lr=46 rt=1 qn=2 ok=1
+66768:[guest] veridian-ldd guest: w25sm fr2 rc=47 child=47
+67797:[guest] veridian-ldd guest: w25sn brm rc=1
+68991:[guest] veridian-ldd guest: w25sm sc2 nr=70 ok=1
+70055:[guest] veridian-ldd guest: w25sn drm rc=-43
+71215:[guest] veridian-ldd guest: w25sm rm2 rc=0 ok=1
+72777:[guest] veridian-ldd guest: w25sm rp2 rc=47 st=00000800 xst=8
+74199:[guest] veridian-ldd guest: w25sm rmv st=-22 sn=-22 ok=1
+78124:[guest] veridian-ldd guest: w25sm all get=1 snd=1 typ=1 stt=1 e2b=1 noe=1 nwt=1 frk=1 syc=1 snw=1 rp=1 lsp=1 fr2=1 sc2=1 rm2=1 rp2=1 rmv=1 ok=1
+122728:[vmm_smoke] w25sm done: ini=1 get=1 snd=1 typ=1 stt=1 e2b=1 noe=1 nwt=1 frk=1 syc=1 snw=1 rp=1 lsp=1 fr2=1 sc2=1 rm2=1 rp2=1 rmv=1 all=1 arm=1 rcv=1 brm=1 drm=1
+122735:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+## B. hush marks -- ALL THREE uncounted w25nz emits; the FIRST (printk-mute) is
+##    the most-mangled mark in the carrier and is undisclosed on every claims
+##    surface (F-W25MSQ-REV-1): TRACK-U calls :44359 "the first hush mark".
+43187:[guest] ?veridian-ldd guest:e w25ncz prhintk-omute  rc=1w
+44359:[guest] ver1idian-ldd guest: w25nz echo-off rc=0
+45348:[guest] veridian-ldd guest: w25nz mounts=0
+persona emit order (init.c): w25nz printk-mute (:104) -> w25nz echo-off (:117) -> w25nz mounts (:126)
+sidecar GOAL EVIDENCE names: :44359, :45348 only -- :43187 absent from sidecar, doc, and TRACK-U
+
+## C. negative space -- zero persona fail marks, zero vec=0xd, zero panic/Oops/BUG:
+w25sm fail: 0
+w25sn fail: 0
+vec=0xd: 0
+panic: 0
+Oops: 0
+BUG:: 0
+plain-BUG substrings (all [TIMER DEBUG]):
+209:[TIMER DEBUG] cpu=0 tick=1
+211:[TIMER DEBUG] cpu=0 tick=2
+213:[TIMER DEBUG] cpu=0 tick=3
+vec census (re-derived):
+  exact `vec=0xe ` 6 records -- 5 x [HYP] w16 del vec=0xe ty=3 + 1 x [vmm_smoke] w15 excd vec=0xe (:41842)
+  `vec=0xec` 87 records -- w16 del 58 + w17 tail dup 8 + w17 demote 5 + w10 inject 16 (injector/HYP classes)
+  zero foreign vec classes; zero vec=0xd
+
+## D. foreign staged feeds + live sibling censuses + all-zero persona sets
+9522:[vmm_smoke] w24 m fed gen=0 @exits=1
+107482:[vmm_smoke] w25fp fed gen=0 @exits=18169
+122689:[vmm_smoke] w23 done: vec30=0 io=0 pic=0 nmi=0 ipi=28 due=6709 wake=0 refl=21 out acc=0 mdrop=4 pend=0 filt=0 fires=6710 apolls=0
+122700:[vmm_smoke] w25sh done: stg=0 seq=0 tries=0 fed=0
+122703:[vmm_smoke] w19sb done: resets=0 stage=none exits=20953 scrubs=0
+122704:[vmm_smoke] w21 done: gp=0 efer_ok=2
+122707:[vmm_smoke] w25rtc done: idx=32 ird=0 drd=30 dwr=2 uip=6 bcd=19 sts=5 ram=0
+122711:[vmm_smoke] w25mf done: mnt=18446744073709551615 mtab=18446744073709551615 ... (19 U64_MAX sentinels)
+122712:[vmm_smoke] w25fp done: img=0 gen=0 stq=250 mnt=0 wr=0 rd=0 ok=0 mk=0 bksec=none bkref=0
+122713:[vmm_smoke] w25fm done: img=0 gen=0 stq=115 mnt=0 map=0 wrt=0 syn=0 fsy=0 dsy=0 prv=0 bus=0 vrd=0 ok=0 mk=0 wf=0 vf=0 bksec=none bkref=0 bkp=0
+122719:[vmm_smoke] w25fp done: ini=0 pw=0 mnt=0 mkn=0 stt=0 frk=0 chk=0 opw=0 wrr=0 nbr=0 nbb=0 pol=0 b2a=0 rep=0 all=0 orw=0 ord=0 rdd=0 o2w=0 w2r=0
+122724:[vmm_smoke] w25sp done: ini=0 pw=0 mnt=0 mkf=0 pip=0 sp1=0 sp2=0 cmp=0 ein=0 eou=0 vms=0 tee=0 all=0
+122725:[vmm_smoke] w25sf done: ini=0 sbk=0 ins=0 sfd=0 ega=0 pl0=0 kil=0 pl1=0 srd=0 msk=0 ms2=0 unb=0 all=0
+122726:[vmm_smoke] w25ef done: ini=0 efd=0 acc=0 pol=0 sat=0 sem=0 sct=0 frk=0 shr=0 rp=0 tfd=0 one=0 per=0 all=0 wr=0
+122727:[vmm_smoke] w25se done: ini=0 get=0 sal=0 ga0=0 stat=0 ega=0 mno=0 mop=0 frk=0 zcn=0 zwk=0 rp=0 und=0 fr2=0 ncn=0 rm2=0 rp2=0 rmv=0 all=0 zrm=0 zw0=0 udo=0 brm=0 drm=0
+122729:[vmm_smoke] w18 done: samples=1 slots=1 ovf=0

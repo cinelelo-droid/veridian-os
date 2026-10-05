@@ -1131,3 +1131,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # record under kernel/logs/w25-sysv-msq/)
 !kernel/logs/w25-sysv-msq/**/*.log
 !kernel/logs/w25-sysv-msq/**/*.txt
+
+# rev-w25-sysv-msq lane evidence dir (the hostile review's
+# evidence slices + source audit + paired suite diff)
+!kernel/logs/rev-w25-sysv-msq/**/*.log
+!kernel/logs/rev-w25-sysv-msq/**/*.txt
