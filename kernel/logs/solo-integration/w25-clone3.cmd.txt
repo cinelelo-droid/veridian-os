@@ -238,8 +238,66 @@ GATES (verbatim records):
     verbatim tails + classified reds in the second-pass
     section below.
 
-SECOND PASS (post-commit clean tree):
-  filled post-suite -- see SECOND PASS RUN below.
+SECOND PASS (post-commit clean tree @ ed5bf535a):
+  head (lane, committed): HEAD verbatim tail:
+    `test result: FAILED. 10908 passed; 851 failed; 19 ignored; 0 measured; 0 filtered out; finished in 57.91s`
+  base (merge-tip worktree dc67fda86): BASE verbatim tail:
+    `test result: FAILED. 10932 passed; 818 failed; 19 ignored; 0 measured; 0 filtered out; finished in 54.60s`
+  paired FAILED-set comm diff (sorted names, comm -23/-13;
+    sorted lists committed at
+    kernel/logs/w25-clone3/gate/{head,base}.failed.txt):
+    0 healed; 33 newly-red, every name a classified
+    expected-red class (listed, not fixed):
+    - committed-delta scope/record pins x33 (n-AM24-5 class:
+      corr_scope_*/zero_production_bytes/
+      zero_unowned_production_bytes/impl_scope_zero_production/
+      lane_scope_is_evidence_only/bookkeeping literals --
+      these pins assert the merge-tip delta surface and go red
+      on the next lane's arrival by design; the healing pass
+      is the successor's):
+      r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+      r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+      r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+      r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+      r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+      r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+      r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+      r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+      r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+      r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+      r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes
+      r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+      r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+      r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+      r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+      r_corr_w25_sched::tests::corr_scope_zero_production_bytes
+      r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+      r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+      r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+      r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+      r_rev_w15_blk_mount::tests::zero_production_bytes
+      r_rev_w15_exception_delivery::tests::zero_production_bytes_rederived
+      r_rev_w15_net_bind::tests::zero_production_bytes_rederived
+      r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+      r_rev_w16_unsafe_docs::tests::bookkeeping
+      r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+      r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+      r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+      r_rev_w21_console_open::tests::zero_unowned_production_bytes
+      r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+      r_rev_w25_file_mmap::tests::impl_scope_zero_production
+      r_w24_http_complete::tests::lane_scope_is_evidence_only
+      r_w25_vcpu_inject::tests::scope_zero_production_bytes
+    - ZERO stage_span supersession reds: this lane's re-measure
+      HELD the armed band (limit 4059 unchanged -- demand 166
+      needs only the recorded headroom), so no sibling
+      stage_span literal flipped.
+    - ZERO defect-residual pins tripped.
+  own pins: r_w25_clone3 x9 all green on the head run.
+  abi-freeze verbatim tail (post-commit run, real exit 0):
+    `PASS (bound proof @ 3553a7e24ba7) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)`
+    `PASS: no manifest-touching commits since latest gated manifest commit 3553a7e24ba7 -- provenance walk empty`
+    `PASS: frozen surface identical to committed manifest (regen provenance verified)`
 
 # Post-push CI disclosure: GitHub Actions is failing repo-wide
 # at runner provisioning -- the tcg-boot-smoke job concludes
