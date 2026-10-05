@@ -285,20 +285,20 @@ mod tests {
             "linux_leg lost the cfg-gated ap_io run dispatch"
         );
         // The latch-window anchors the three w14 widows re-aimed
-        // on: w9_halt_census sits at +2495 past the latch and
-        // halt_streak>=48 at +4482 past the HALT|PAUSE arm.
+        // on: the w9_halt_census call sits at +2499 bytes past the
+        // latch and halt_streak>=48 at +4486 past the HALT|PAUSE arm.
         let arm = leg.find("halt_dumped = true;").expect("latch arm");
         let w9 = leg[arm..]
             .find("w9_halt_census(&gmap")
             .expect("w9 census call");
-        assert_eq!(w9, 2_495, "w9_halt_census latch offset drifted");
+        assert_eq!(w9, 2_499, "w9_halt_census latch offset drifted");
         let halt_arm = leg
             .find("VCPU_RUN_EXIT_HALT | VCPU_RUN_EXIT_PAUSE")
             .expect("HALT arm");
         let streak = leg[halt_arm..]
             .find("halt_streak >= 48")
             .expect("streak bound");
-        assert_eq!(streak, 4_482, "halt_streak arm offset drifted");
+        assert_eq!(streak, 4_486, "halt_streak arm offset drifted");
         // The audit-merge-37 census re-aims: the post-union
         // stage_span band is 3888..4048 (live limit singleton
         // 4048, live demand 160 at 4 mentions), the lib.rs
