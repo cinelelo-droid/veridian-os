@@ -12139,6 +12139,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_signal_delivery", /* Re-aim (rev-w25-signal-delivery): review pin mod admitted sorted */
         "r_rev_w25_signalfd", /* Re-aim (rev-w25-signalfd): review pin mod admitted sorted */
         "r_rev_w25_splice", /* Re-aim (rev-w25-splice): review pin mod admitted sorted */
+        "r_rev_w25_syslog_kmsg", /* Re-aim (rev-w25-syslog-kmsg): review pin mod admitted sorted */
         "r_rev_w25_sysv_sem", /* Re-aim (rev-w25-sysv-sem): review pin mod admitted sorted */
         "r_rev_w25_sysv_shm", /* Re-aim (rev-w25-sysv-shm): review pin mod admitted sorted */
         "r_rev_w25_tcp_bulk", /* Re-aim (rev-w25-tcp-bulk): review pin mod admitted sorted */
@@ -13385,6 +13386,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-splice-rev |", /* Re-aim (rev-w25-splice): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-signalfd |", /* Re-aim (w25-signalfd): this lane's ledger row admitted sorted */
         "| w25-syslog-kmsg |", /* Re-aim (w25-syslog-kmsg): this lane's ledger row admitted sorted */
+        "| w25-syslog-kmsg-rev |", /* Re-aim (rev-w25-syslog-kmsg): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-sysv-sem |", /* Re-aim (w25-sysv-sem): this lane's ledger row admitted sorted */
         "| w25-sysv-sem-rev |", /* Re-aim (rev-w25-sysv-sem): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-sysv-shm |", /* Re-aim (w25-sysv-shm): this lane's ledger row admitted sorted */
@@ -23548,3 +23550,27 @@ pub mod r_rev_w25_sysv_sem;
 // successor_admits hatch.
 // /* Re-aim (w25-syslog-kmsg): this lane's END decl */
 pub mod r_w25_syslog_kmsg;
+
+// `r_rev_w25_syslog_kmsg` -- lane rev-w25-syslog-kmsg: the
+// hostile independent review of w25-syslog-kmsg (merged
+// 5ec3f3167, PR #459). Verdict REVISE 0c/0M/1m/2n: every
+// carrier claim re-derived verbatim (sha256, 114,040 lines,
+// the twelve-mark chain + census at their own line numbers,
+// su2 byte-delta cross-mark arithmetic, both census arm
+// sites + fail exclusions, merge-scope 13-file zero-
+// production diff, FEATURED union re-measure 137 PT_LOAD
+// 112+14+11 demand 154 -> limit 4042); three defect_* pins
+// assert corrected states expected-red until corr --
+// F-W25KM-REV-1 (m) the "no prior leg touched the printk
+// ring at all" claim falsified by w19-rng-bind's rngprobe
+// SYSLOG_ACTION_SIZE_BUFFER+READ_ALL ring dump; F-W25KM-
+// REV-2 (n) the w25kz dbg pos= field printing the n-23
+// scan-exhaustion sentinel (dead 24-byte NUL compare);
+// F-W25KM-REV-3 (n) opn/wrt emit-before-check (self-
+// describing ok=0 mitigation). Review doc
+// docs/reviews/REVIEW-W25-SYSLOG-KMSG.md; sidecar
+// kernel/logs/solo-integration/rev-w25-syslog-kmsg.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+// /* Re-aim (rev-w25-syslog-kmsg): this lane's END decl */
+pub mod r_rev_w25_syslog_kmsg;
