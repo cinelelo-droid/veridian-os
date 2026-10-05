@@ -1,6 +1,6 @@
 # EXT-VIRTIO-QUEUE-CORRECTNESS
 
-The lane fixes four production VMM defects and proves the six requested
+The lane fixes four production queue defects and one inherited VMM syntax defect and proves the six requested
 invariants in the explicit finite products below. The implementation is on
 `feat/ext-virtq-correctness`, rebased onto `origin/wave1/integration` at
 `d55eb9a6bea0754ba803eeac7f3a125ed81b28e7`; PR #497 targets that integration
@@ -106,10 +106,11 @@ reset; the reset invariant concerns post-reset queue completions.
 | F-VIRTQ-2 | m | Suppress slot0, rewrite used_event=0, complete slot1: stale decision baseline fires again. Advance baseline for suppressed decisions and keep empty evaluation quiet. | `defect_suppressed_completion_advances_decision_cursor` |
 | F-VIRTQ-3 | M | Reject, repair, notify without reset: NEEDS_RESET-latched device still completes. Guard shared service and all four adapter pop paths. | `defect_needs_reset_latch_refuses_repaired_chain_until_reset` |
 | F-VIRTQ-4 | m | One accepted MSI and 16 park polls cause a sticky-ISR repost. Retain the historical helper as a no-op; LAPIC owns accepted messages. | `defect_sticky_isr_does_not_repost_msi` |
+| F-VIRTQ-5 | M | Latest integration omits 26 fanotify census guard terminators and fails whole production-leg parsing/build. Restore the independent guard boundaries; no guest marks are fabricated. This is a supplemental union build finding. | `defect_union_fanotify_census_blocks_close_before_relay` |
 
 The pins derive green products from the current production sources. They do
-not assert edited-down violation counts. The module has 15 tests, including
-the six invariant pins, four defect pins, extraction/snapshot binding,
+not assert edited-down violation counts. The module has 16 tests, including
+the six invariant pins, five defect pins, extraction/snapshot binding,
 auxiliary oracle correction, carrier history and bookkeeping. Admission is
 `pub mod r_ext_virtq_correctness;` at lib.rs END, sorted MODS, pair-adjacent
 ROWS, one TRACK-U END row and two log ignore negations. The current root
@@ -169,13 +170,13 @@ expectation, one NEEDS_RESET service expectation, one sticky-ISR repost
 needle, four old page-comparison notify needles, one provenance-END needle,
 and 30 sibling records/review-only scope pins. Old tests and defect assertions
 are unchanged. The corrected behavior is established by the green production
-products; sibling scope/needle re-aim belongs to integration. This is a
+products; sibling scope/needle re-aim belongs to integration. This is the archived ad493
 classified failed full suite, not a claim of whole-suite green.
 
 `bash tools/check-abi-freeze.sh`: PASS, independent bound3553a7e24ba7 and
 frozen surface identical. The requested FEATURED union release build at the
 rebased integration inputs passes with `--features w22-virtio-console` and
-the exact requested static RUSTFLAGS. `readelf -lW` gives PT_LOAD spans
+the exact requested static RUSTFLAGS. The archived ad493 `readelf -lW` gives PT_LOAD spans
 108+15+11=134 pages, +16 stack +1 DDENV = **demand151**. Live stage_span
 3888..4051 has capacity163, slack12. ELF SHA256:
 `81026a1fb2db2ba0c74dadcdf993c0802beffbf688a8c5f778f37f9744fe8c1b`.
@@ -188,6 +189,36 @@ toolchain. Authored sources and new records are US-ASCII. Captured raw logs
 and inherited source prefixes retain their original bytes; they are not
 silently normalized to pass formatting or ASCII checks.
 
+## Latest integration repair and gates
+
+The final rebase is onto d55eb9a6b. Its inherited fanotify merge omitted
+26 closing braces: 13 independent marker guards at each of the two UART
+relay sites. Both the untouched base and the pre-fix head fail whole-file
+parsing with the same unclosed-delimiter error. This is **F-VIRTQ-5, M,
+upstream integration build failure**, separate from the four queue semantic
+findings. The fix adds only the 26 missing terminators; marker conditions,
+counters, relay calls and guest persona bytes are unchanged.
+
+`defect_union_fanotify_census_blocks_close_before_relay` pins whole production
+file parsing and both copies of every guarded counter, alongside the
+rederived 957/3172/0 MSI leg and current-source snapshot hashes. Extracted
+helper products alone could not detect a syntax error elsewhere in run();
+this source pin supplies that missing binding. The compiler/parser witness
+is in `final-upstream-unclosed-build.log` and
+`final-upstream-linux-leg-parse.log`. No queue-graph violation is invented
+for this compile-time finding. Guest fanotify mark coverage is not-run.
+
+Latest own pins: **16 passed / 0 failed**, exit0 after 332.73s under concurrent
+gate load. ABI freeze PASS. All source-bound products are unchanged and
+rederived green. FEATURED on the final rebased inputs passes: PT_LOAD
+**109+15+11=135**, +16 stack +1 DDENV = **demand152** within capacity163,
+slack11. ELF SHA256:
+`21249061b2719153a7df83a3dae89b8658b866cf5e10c69e1bf50b9518a4af67`.
+Only the lane's loader provenance suffix is refreshed; the latest inherited
+prefix and base3888/limit4051 remain byte-identical. The pinned toolchain
+remains nightly-2025-09-02. Latest full paired-suite results are being
+recorded before publication and will replace this pending sentence.
+
 ## Carrier
 
 **carrier unavailable: no /dev/kvm**. **guest-mark coverage: not-run**.
@@ -195,7 +226,7 @@ The canonical `carrier-release.host-smp1-m768.log` explicitly identifies the
 replacement production-executed BFS and modeled backends. Its filename
 does not claim a guest launch or a host-SMP1/m768 run. The command file
 identifies both base and head executions; SHA256:
-`bf6963ad1dfbe8e9841abacb082ed0a851c8fba2bb468d26d1113e65db4a29d7`.
+`f4b5ec68b5555f6b3bd6713538ccfc81156db5c08ab9e3f00760827342006a17`.
 Verbatim key lines are recorded in the integration sidecar and final SHA
 inventory. The canonical header and every aggregate explicitly name the
 no-KVM bound and actual host derivation.

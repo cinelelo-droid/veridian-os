@@ -119,4 +119,4 @@ warning: fields `reirq` and `reirq_tick` are never read
      |     ^^^^^^^^^^
 
 warning: `vmm_smoke` (bin "vmm_smoke") generated 3 warnings
-    Finished `release` profile [optimized] target(s) in 26.28s
+    Finished `release` profile [optimized] target(s) in 29.22s

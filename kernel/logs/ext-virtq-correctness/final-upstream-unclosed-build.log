@@ -1,0 +1,123 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/crates/microtensor-core/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/roottask/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/provider_svc/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/roottask_exit/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/ipc_timeout/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/ipc_copyout/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/vmm_smoke/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/tcg_driver/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/crates/e1000-claim-stub/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: value assigned to `rdx` is never read
+   --> libveridian/src/syscalls.rs:765:13
+    |
+765 |     let mut rdx: u64 = 0;
+    |             ^^^
+    |
+    = help: maybe it is overwritten before being read?
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `r8` is never read
+   --> libveridian/src/syscalls.rs:766:13
+    |
+766 |     let mut r8: u64 = 0;
+    |             ^^
+    |
+    = help: maybe it is overwritten before being read?
+
+warning: value assigned to `r9` is never read
+   --> libveridian/src/syscalls.rs:767:13
+    |
+767 |     let mut r9: u64 = 0;
+    |             ^^
+    |
+    = help: maybe it is overwritten before being read?
+
+warning: value assigned to `generation` is never read
+    --> libveridian/src/syscalls.rs:1042:13
+     |
+1042 |     let mut generation: u64 = 0;
+     |             ^^^^^^^^^^
+     |
+     = help: maybe it is overwritten before being read?
+
+warning: value assigned to `generation` is never read
+    --> libveridian/src/syscalls.rs:1459:13
+     |
+1459 |     let mut generation: u64 = 0;
+     |             ^^^^^^^^^^
+     |
+     = help: maybe it is overwritten before being read?
+
+warning: value assigned to `reason` is never read
+    --> libveridian/src/syscalls.rs:2085:13
+     |
+2085 |     let mut reason: u64 = 0;
+     |             ^^^^^^
+     |
+     = help: maybe it is overwritten before being read?
+
+warning: value assigned to `iova` is never read
+    --> libveridian/src/syscalls.rs:2086:13
+     |
+2086 |     let mut iova: u64 = 0;
+     |             ^^^^
+     |
+     = help: maybe it is overwritten before being read?
+
+warning: value assigned to `device_attachment_id` is never read
+    --> libveridian/src/syscalls.rs:2087:13
+     |
+2087 |     let mut device_attachment_id: u64 = 0;
+     |             ^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: maybe it is overwritten before being read?
+
+warning: `libveridian` (lib) generated 8 warnings
+   Compiling vmm_smoke v0.1.0 (/workspace/veridian-os/vmm_smoke)
+error: this file contains an unclosed delimiter
+     --> vmm_smoke/src/linux_leg.rs:24813:3
+      |
+10972 | pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
+      |                                                          - unclosed delimiter
+...
+13330 |     while exits < con::MAX_CONSUMER_EXITS {
+      |                                           - unclosed delimiter
+...
+13864 |         match run_result {
+      |                          - unclosed delimiter
+13865 |             Ok(()) => {
+      |                       - unclosed delimiter
+...
+15188 |                 match exit {
+      |                            - unclosed delimiter
+15189 |                     VCPU_RUN_EXIT_IO => {
+      |                                         - another 21 unclosed delimiters begin from here
+...
+22071 |         if uart.line(uart.pending()).contains("w25fn all ") {
+      |                                                             - this delimiter might not be properly closed...
+...
+22077 |     }
+      |     - ...as it matches this but it has different indentation
+...
+24813 | }
+      |  ^
+
+error: could not compile `vmm_smoke` (bin "vmm_smoke") due to 1 previous error

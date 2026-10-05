@@ -15,7 +15,7 @@
   "vmm_smoke/src/boot/smp.rs": "8c3cae9a786a8dda00d10a9ac6614011f9eafd25af59b8556f2739a492449a62",
   "vmm_smoke/src/boot/uart16550.rs": "5182ec74b8b6020522745b599c2f3503925473b9e0a86a4c39d81a712ff52f3c",
   "vmm_smoke/src/boot/zeropage.rs": "129e649a2052ab7f478051391b72fa2359a8f109330337a6d4bb471e55906a1a",
-  "vmm_smoke/src/linux_leg.rs": "089edd731c8a080e0dd5e843a5aa2a9f63e1bb30801767f26ac4edd5d0dfaa3f",
+  "vmm_smoke/src/linux_leg.rs": "0089c531ab904c4a20f58556c36edc366db03a9b4138cb0ec941d23790cc7d73",
   "vmm_smoke/src/virtio/blk.rs": "231542b543f348bf60f0a18a6866379a86f02ef52552dbeced246f92b677c701",
   "vmm_smoke/src/virtio/console.rs": "6871174daf36276b21034d9fd1fe9693d1e0f058cff57f7efcd71344f03cae44",
   "vmm_smoke/src/virtio/guestmem.rs": "9367514524808154642138e66b381e45b3c5ac362d5eeb65ba66e9dc6bd3f2bd",

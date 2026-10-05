@@ -221,6 +221,57 @@ mod tests {
         );
     }
     #[test]
+    fn defect_union_fanotify_census_blocks_close_before_relay() {
+        // Latest integration had 26 missing guard terminators. Extracted
+        // queue/helper products alone cannot reject a syntax error elsewhere
+        // in run(); pin whole-file parsing alongside the rederived MSI leg.
+        let check = Command::new("rustfmt")
+            .args([
+                "--edition",
+                "2024",
+                "--config",
+                "skip_children=true",
+                "--emit",
+                "stdout",
+            ])
+            .arg(root().join("vmm_smoke/src/linux_leg.rs"))
+            .output()
+            .unwrap();
+        assert!(
+            check.status.success(),
+            "whole production leg does not parse: {}",
+            String::from_utf8_lossy(&check.stderr)
+        );
+        let leg = source("vmm_smoke/src/linux_leg.rs");
+        for (mark, counter) in [
+            ("init", "ini"),
+            ("fni", "fni"),
+            ("eno", "eno"),
+            ("fil", "fil"),
+            ("inv", "inv"),
+            ("mrk", "mrk"),
+            ("wr", "wr"),
+            ("rd", "rd"),
+            ("ign", "ign"),
+            ("rmv", "rmv"),
+            ("unq", "unq"),
+            ("ega", "ega"),
+            ("all", "all"),
+        ] {
+            let guard = format!("contains(\"w25fn {mark} \") {{");
+            assert_eq!(leg.matches(&guard).count(), 2);
+            for suffix in leg.split(&guard).skip(1) {
+                let mut lines = suffix.lines().filter(|line| !line.trim().is_empty());
+                assert_eq!(
+                    lines.next().unwrap().trim(),
+                    format!("w25fn_{counter} += 1;")
+                );
+                assert_eq!(lines.next().unwrap().trim(), "}");
+            }
+        }
+        green("vcpu MSI leg", 957, 3172);
+    }
+    #[test]
     fn auxiliary_blk_oracle_counts_sector_coverage() {
         green("devices aggregate", 84, 144);
         let model = source("docs/verification/virtq-products.rs");

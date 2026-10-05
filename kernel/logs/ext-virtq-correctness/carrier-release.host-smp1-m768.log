@@ -3,7 +3,7 @@ guest-mark coverage: not-run
 All requested indirect/EVENT_IDX/reset/malformed/MSI-X guest marks: not-run.
 Replacement carrier: actual production-executed host BFS with modeled backend inputs.
 No guest launch, host-SMP1/m768 launch or persona mark is claimed by this filename.
-Base=ad4937635ed7c12fe49d2d233a8a6deb76305881; toolchain=nightly-2025-09-02.
+Base=d55eb9a6bea0754ba803eeac7f3a125ed81b28e7; toolchain=nightly-2025-09-02.
 The following lines are verbatim from final-products-head.log:
 composition aggregate: 294216 states; 3085632 transitions; 0 violations; 188448 completion edges; 72480 fired edges; 115968 suppressed edges; 0 reset edges; 0 rejection edges; 390 terminal states
 composition aggregate: 0 states cannot reach a terminal via safe edges
