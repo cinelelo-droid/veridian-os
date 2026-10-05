@@ -995,3 +995,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # corr-w25-pthread lane evidence dir (the paired gate logs)
 !kernel/logs/corr-w25-pthread/**/*.log
 !kernel/logs/corr-w25-pthread/**/*.txt
+
+# audit-merge-33 lane evidence dir (paired base/head suite tails +
+# sorted FAILED-name diffs + healed/new-red classification)
+!kernel/logs/audit-merge-33/**/*.log
+!kernel/logs/audit-merge-33/**/*.txt

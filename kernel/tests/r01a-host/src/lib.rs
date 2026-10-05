@@ -11565,6 +11565,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge30", /* Re-aim (audit-merge-30): this lane's pin mod admitted sorted */
         "r_audit_merge31", /* Re-aim (audit-merge-31): this lane's pin mod admitted sorted */
         "r_audit_merge32", /* Re-aim (audit-merge-32): this lane's pin mod admitted sorted */
+        "r_audit_merge33", /* Re-aim (audit-merge-33): this lane's pin mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
@@ -12643,6 +12644,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-30 |", /* Re-aim (audit-merge-30): this lane's ledger row admitted sorted */
         "| audit-merge-31 |", /* Re-aim (audit-merge-31): this lane's ledger row admitted sorted */
         "| audit-merge-32 |", /* Re-aim (audit-merge-32): this lane's ledger row admitted sorted */
+        "| audit-merge-33 |", /* Re-aim (audit-merge-33): this lane's ledger row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
         "| audit-pm-internals |", /* Re-aim (audit-pm-internals): this lane's ledger row admitted sorted */
@@ -22925,3 +22927,21 @@ pub mod r_corr_w25_fifo_pipe;
 // END-reaching reader carries the successor_admits hatch.
 // /* Re-aim (corr-w25-pthread): this lane's END decl */
 pub mod r_corr_w25_pthread;
+
+// LANE audit-merge-33 -- the first-parent merge-fidelity audit of
+// a16e9c434..80d2768a0 (the integrator window since audit-merge-32's
+// landing f2615a919 + gap heals): fifty merge commits re-derived
+// per-file by blob-hash census -- 37 spine landings + 13 lane-side
+// fusions; 14 containment, 20 union-clean, 13 sanctioned re-aim
+// unions, 3 integrator-owned m-class TRACK-U defects
+// (07be3ab5a's ||||||| 1ca319e96 orphan + 232-row replay live;
+// 80d2768a0's ||||||| 1e5819442 orphan + quad-dup END rows live;
+// 9a5f0d61d's adopt-P1 drop of the w25-pthread re-aim provenance
+// healed in-window by d0d93906c). Verdict 0c/0M/3m/0n. Pin file
+// kernel/tests/r01a-host/src/r_audit_merge33.rs; report
+// docs/audits/AUDIT-MERGE-33.md; sidecar kernel/logs/
+// solo-integration/audit-merge-33.cmd.txt; evidence
+// kernel/logs/audit-merge-33/. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+// /* Re-aim (audit-merge-33): this lane's END decl */
+pub mod r_audit_merge33;
