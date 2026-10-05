@@ -181,6 +181,18 @@ CENSUS machinery (vmm_smoke, test domain):
   above this lane's (dash-namespace is theirs; this lane's
   space-form stream never matches its needles).
 
+FOREIGN STAGED FEED (disclosed under corr-w25-fifo-pipe,
+  F-W25FP-REV-3): the union leg's fileio-persist staged-script
+  machinery fired inside this run -- `w25fp fed gen=0
+  @exits=18167` latched at :107744 and fileio's own census
+  (:115983) prints `stq=250`: 250 bytes of the gen-0 slice
+  (mkdir/mount-fallback/W25FP-FILE-MARKER/sync commands) paced
+  one-per-exit onto this guest's COM1 RX. Sibling carriers
+  read `stq=0` -- this is the union carrier where the feed
+  actually fired. Inert by construction: the persona opens
+  /dev/ttyS0 only for the ECHO-off ioctl and never reads the
+  console, so the staged bytes sat unread to teardown.
+
 GATES (verbatim records):
   * `cargo build -p vmm_smoke --target x86_64-unknown-none
     --release --features w22-virtio-console`: PASS (~7s;
