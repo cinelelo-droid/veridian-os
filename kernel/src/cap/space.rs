@@ -7492,6 +7492,8 @@ impl CapabilitySpace {
             reported_exception: None,
             reported_pf_qual: None,
             pause_pending: false,
+            wait_sipi: false,
+            init_pending: false,
             kick_pending: core::sync::atomic::AtomicBool::new(false),
             dying_mirror: core::sync::atomic::AtomicBool::new(false),
             resident_cpu: core::sync::atomic::AtomicU8::new(vm::VCPU_RESIDENT_NONE),
@@ -11611,6 +11613,88 @@ impl CapabilitySpace {
             census.backend_errors,
         );
         Ok(generation)
+    }
+
+    /// Row 94. Lock order: CAP_SPACE -> target latch. No sibling latch
+    /// or VM pending cell is written. SIPI-release follows entry authoring.
+    pub(crate) fn vm_vcpu_init(
+        &mut self,
+        root_cnode: ObjectHandle,
+        vm_cptr: u64,
+        target: u64,
+        phase: u64,
+    ) -> Result<(), VmmError> {
+        static REQUESTS: AtomicU64 = AtomicU64::new(0);
+        static INITS: AtomicU64 = AtomicU64::new(0);
+        static SIPIS: AtomicU64 = AtomicU64::new(0);
+        static BUSY: AtomicU64 = AtomicU64::new(0);
+        static BSP: AtomicU64 = AtomicU64::new(0);
+        static REFUSED: AtomicU64 = AtomicU64::new(0);
+        REQUESTS.fetch_add(1, Ordering::Relaxed);
+        let mut census = vm::VmResetCensus::default();
+        let result = (|| {
+            if !self.slot_matches_handle(CapType::CNode, root_cnode) {
+                return Err(VmmError::CapSpace("CSpace root is dead or recycled"));
+            }
+            let cap = self
+                .lookup_slot_cap(root_cnode.id, vm_cptr)
+                .ok_or(VmmError::VmNotFound)?;
+            if cap.cap_type != CapType::Vm || !cap.has_right(CapRights::WRITE) {
+                return Err(VmmError::CapSpace("vm cap missing WRITE"));
+            }
+            Self::require_valid_cdt(&cap)?;
+            if target == 0 {
+                BSP.fetch_add(1, Ordering::Relaxed);
+                return Err(VmmError::InvalidArgument("BSP INIT requires VM reset"));
+            }
+            if target >= vm::MAX_VCPUS_PER_VM as u64 || phase > 1 {
+                return Err(VmmError::InvalidArgument("INIT selector or phase"));
+            }
+            let id = self
+                .vm_object(cap.object_ref)
+                .ok_or(VmmError::VmNotFound)?
+                .vcpu_table[target as usize]
+                .ok_or(VmmError::VcpuNotFound)?;
+            if self.any_thread_active_vcpu_is(id) {
+                BUSY.fetch_add(1, Ordering::Relaxed);
+                return Err(VmmError::VmBusy);
+            }
+            let vcpu = self.vcpu_object_mut(id).ok_or(VmmError::VcpuNotFound)?;
+            let vcpu_ptr = vcpu as *mut vm::VcpuObject;
+            let latch_ptr = unsafe { core::ptr::addr_of!((*vcpu_ptr).latch) };
+            let latch = unsafe { &*latch_ptr }.lock();
+            if latch.dying
+                || !matches!(latch.run_state, vm::VcpuRunState::Parked)
+                || unsafe { (*vcpu_ptr).kick_pending.load(Ordering::Acquire) }
+            {
+                BUSY.fetch_add(1, Ordering::Relaxed);
+                return Err(VmmError::VmBusy);
+            }
+            let vcpu = unsafe { &mut *vcpu_ptr };
+            if phase == 0 {
+                census = vm::VmObject::init_vcpu_delivery(vcpu);
+                INITS.fetch_add(1, Ordering::Relaxed);
+            } else {
+                if !vcpu.wait_sipi {
+                    return Err(VmmError::InvalidArgument("SIPI target not waiting"));
+                }
+                vcpu.wait_sipi = false;
+                SIPIS.fetch_add(1, Ordering::Relaxed);
+            }
+            Ok(())
+        })();
+        if result.is_err() {
+            REFUSED.fetch_add(1, Ordering::Relaxed);
+        }
+        crate::serial_println!(
+            "[VM] SYS_VM_VCPU_INIT target={} phase={} req={} init={} sipi={} busy={} bsp={} refused={} ok={} head={} code={} tail={} age={} exc={} pfq={} hlt={} wait={}",
+            target, phase, REQUESTS.load(Ordering::Relaxed), INITS.load(Ordering::Relaxed),
+            SIPIS.load(Ordering::Relaxed), BUSY.load(Ordering::Relaxed), BSP.load(Ordering::Relaxed),
+            REFUSED.load(Ordering::Relaxed), u8::from(result.is_ok()), census.staged_head,
+            census.staged_code, census.tail_elems, census.aged_heads, census.exceptions,
+            census.pf_quals, census.hlt_marks, u8::from(result.is_ok() && phase == 0)
+        );
+        result
     }
 
     /// `SYS_VM_SET_MSR_INTERCEPT` -- §2.1: configure MSR interception.

@@ -98,6 +98,10 @@ impl Startup {
             _ => Action::None,
         }
     }
+
+    pub fn init_committed(&mut self) {
+        self.phase = Phase::WaitSipi;
+    }
 }
 
 pub fn cpuid(id: u32, leaf: u32, sub: u32) -> (u64, u64, u64, u64) {

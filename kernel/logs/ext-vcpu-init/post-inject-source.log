@@ -1,0 +1,183 @@
+BASE: 4743cfa20564382e84d18890abf45ebede62a222
+SOURCE_HEAD: c1ebd51a9f74c34479c7973bb642a06a8a1644a7
+PREVIOUS_HEAD: 62399e67b68ba11112a285c67086dd4e409749a2
+Kernel/shared/libveridian/INIT/VMCS/runner equality to PREVIOUS_HEAD:
+git diff --exit-code: PASS (empty).
+Incoming consumer/pins/reviews/raw logs equality to integration:
+git diff --exit-code: PASS (empty).
+Scoped merge whitespace: PASS excluding incoming evidence directories.
+Prior raw CRLF receipts not rewritten. No runtime source equality claim.
+VMM delta to integration follows (target INIT and warm solicitation only):
+diff --git a/vmm_smoke/src/linux_leg.rs b/vmm_smoke/src/linux_leg.rs
+index 61aadb2c0..6aaf16dc5 100644
+--- a/vmm_smoke/src/linux_leg.rs
++++ b/vmm_smoke/src/linux_leg.rs
+@@ -10855,6 +10855,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
+                 break;
+             }
+             smp.observe(vm_cptr, &lapic);
++            smp.solicit_warm(vm_cptr, &mut lapic);
+             smp.step(&gmap, &mut hpet, &mut ioapic, vcpu_cptr, &mut lapic);
+             if smp.complete() {
+                 break;
+diff --git a/vmm_smoke/src/linux_leg/smp_entry.rs b/vmm_smoke/src/linux_leg/smp_entry.rs
+index 40e3b3741..81ea03926 100644
+--- a/vmm_smoke/src/linux_leg/smp_entry.rs
++++ b/vmm_smoke/src/linux_leg/smp_entry.rs
+@@ -1,6 +1,6 @@
+ use super::*;
+ use crate::boot::smp::{self, Action, Phase, Startup};
+-use libveridian::syscalls::vcpu_create;
++use libveridian::syscalls::{vcpu_create, vm_vcpu_init, vm_vcpu_sipi};
+
+ // W24 (cpuhp-online) address anchors -- resolved by `nm` on the
+ // lane's own buildroot vmlinux (target/linux-guest/buildroot-2026.08
+@@ -38,6 +38,13 @@ pub struct Ap {
+     long: bool,
+     user: bool,
+     bound: &'static str,
++    target: u64,
++    kernel_wait: bool,
++    warm_attempts: u64,
++    warm_commits: u64,
++    warm_restarts: u64,
++    warm_refused: u64,
++    solicited: bool,
+     // W24 (cpuhp-online): the guest's cpuhp handshake atomic --
+     // `per_cpu_ptr(&cpuhp_state, 1).ap_sync_state` resolved lazily
+     // through `__per_cpu_offset[1]`; `sync_last` is the last printed
+@@ -83,7 +90,7 @@ pub struct Ap {
+
+ impl Ap {
+     pub fn new() -> Self {
+-        print("[vmm_smoke] ext-smp topology: guest=2 bsp=0 ap=1 cold-only=1\n");
++        print("[vmm_smoke] ext-smp topology: guest=2 bsp=0 ap=1 target-INIT=1\n");
+         Self {
+             startup: Startup::new(),
+             lapic: con::Lapic::ap(),
+@@ -101,6 +108,13 @@ impl Ap {
+             long: false,
+             user: false,
+             bound: "no-SIPI",
++            target: 1,
++            kernel_wait: false,
++            warm_attempts: 0,
++            warm_commits: 0,
++            warm_restarts: 0,
++            warm_refused: 0,
++            solicited: false,
+             sync_va: 0,
+             sync_last: -1,
+             ap_sync_va: 0,
+@@ -142,31 +156,55 @@ impl Ap {
+             Action::None => "none",
+             Action::ColdInit => "cold-init",
+             Action::Start(_) => "sipi-start",
+-            Action::SelectiveResetDecision => "selective-reset-[DECISAO]",
++            Action::SelectiveResetDecision => "target-INIT",
+             Action::TargetedInterruptDecision => "target-inject-[DECISAO]",
+             Action::UnresolvedDestination => "logical-unresolved",
+         });
+         print("\n");
+         match action {
+-            Action::ColdInit => {
+-                if vcpu_create(vm, smp::AP_SLOT).is_err() {
+-                    self.stop("vcpu-create");
+-                } else {
++            Action::ColdInit => match vcpu_create(vm, smp::AP_SLOT) {
++                Err(_) => self.stop("vcpu-create"),
++                Ok(target) => {
++                    self.target = target;
+                     print("[vmm_smoke] ext-smp AP created: cap=9 apic=1 fresh=1 entries=0\n");
+                     self.bound = "wait-SIPI";
+                 }
+-            }
++            },
+             Action::Start(vector) => {
+                 if !author(vector) {
+                     self.stop("SIPI-author");
++                } else if self.kernel_wait && vm_vcpu_sipi(vm, self.target).is_err() {
++                    self.warm_refused += 1;
++                    self.stop("SIPI-release");
+                 } else {
++                    if self.kernel_wait {
++                        self.warm_restarts += 1;
++                        self.kernel_wait = false;
++                        self.lapic = con::Lapic::ap();
++                    }
+                     print("[vmm_smoke] ext-smp AP entry: cs-base=");
+                     print_hex(u64::from(vector) << 12);
+                     print(" rip=0\n");
+                     self.bound = "entry-budget";
+                 }
+             }
+-            Action::SelectiveResetDecision => self.stop("selective-INIT-[DECISAO]"),
++            Action::SelectiveResetDecision => {
++                self.warm_attempts += 1;
++                if vm_vcpu_init(vm, self.target).is_err() {
++                    self.warm_refused += 1;
++                    self.stop("target-INIT-refused");
++                } else {
++                    self.warm_commits += 1;
++                    self.kernel_wait = true;
++                    self.startup.init_committed();
++                    self.bound = "wait-SIPI";
++                    print("[vmm_smoke] ext-smp warm INIT committed: WaitSipi=1 bsp-attempts=");
++                    print_u64(self.bsp_entries);
++                    print(" ap-exits=");
++                    print_u64(self.exits);
++                    print("\n");
++                }
++            }
+             Action::TargetedInterruptDecision => self.stop("target-inject-[DECISAO]"),
+             _ => {}
+         }
+@@ -184,6 +222,24 @@ impl Ap {
+         self.startup.phase == Phase::Stopped && self.startup.sipi >= 2
+     }
+
++    pub fn solicit_warm(&mut self, vm: u64, bsp: &mut con::Lapic) {
++        if self.solicited || self.startup.phase != Phase::Active || !self.long || self.exits < 12 {
++            return;
++        }
++        self.solicited = true;
++        let vector = u64::from(self.startup.vector);
++        print("[vmm_smoke] ext-smp harness solicitation: warm INIT/SIPI after AP execution; guest-origin=0\n");
++        for lo in [0xc500, 0x600 | vector, 0x600 | vector] {
++            if bsp.icr_x2apic_enabled() {
++                bsp.write(0x830, (1 << 32) | lo);
++            } else {
++                bsp.xapic_write(0x310, 1 << 24);
++                bsp.xapic_write(0x300, lo);
++            }
++            self.observe(vm, bsp);
++        }
++    }
++
+     /// W24 (cpuhp-online): true while the AP is populated and running
+     /// but has not yet published SYNC_STATE_ONLINE. In this window the
+     /// kernel inject door's broadcast contract (every >=32 commit
+@@ -642,6 +698,14 @@ impl Ap {
+         print_u64(u64::from(self.long));
+         print(" cpl3=");
+         print_u64(u64::from(self.user));
++        print(" warm-attempts=");
++        print_u64(self.warm_attempts);
++        print(" warm-commits=");
++        print_u64(self.warm_commits);
++        print(" warm-restarts=");
++        print_u64(self.warm_restarts);
++        print(" warm-refused=");
++        print_u64(self.warm_refused);
+         // W24 corr (F-W24CH-REV-2): the kick census -- KICK exits
+         // observed on the AP's run door (0 on a carrier where the
+         // bound names the real frontier). W24 corr
+4a477d03409673ef8a682375ffa8ffccdcd959edda3a392a776963caf95f8292  kernel/src/vm.rs
+a113e1d0bd0d80348857edb9b4a81ea8b60a05e2a3c62b424aeca3ab38b27b41  kernel/src/cap/space.rs
+80b16d311077905762ec790ea9ad6413be48e7ae5a44bf8d884d632b623c13b4  kernel/src/arch/x86_64/vmxrun.rs
+9330ba05b83ae57bf423e87ca99ece0df9b1d778be43eb162f2e9bd4b3b49be9  kernel/src/arch/x86_64/svm.rs
+8c3cae9a786a8dda00d10a9ac6614011f9eafd25af59b8556f2739a492449a62  vmm_smoke/src/boot/smp.rs
+d00eb8abf686cd0c3c08bde4cd7b001ec58778be1e866395cc742248192f80c9  vmm_smoke/src/boot/consumer.rs
+9f549e2c719f79bab6b80914d4e62b45b20806deefbd8ce122f64bb99e176e70  vmm_smoke/src/linux_leg.rs
+f7e7921348af8755ed7d3ae06fd6e7ec1e54367c6c89f7b58529b2ee929053c2  vmm_smoke/src/linux_leg/smp_entry.rs
+de69b4bc97549784399b355bbbbd28ea4f9d1e26b746c35d74e282fad10df641  kernel/logs/w25-vcpu-inject/carrier-release.host-smp1-m768.log

@@ -1,0 +1,15 @@
+98fdc879a9358408bcd2ed30e0d035e3b63882beca2d6483e255245fec263b41  /home/ubuntu/.devin-files/pr306-shell-clippy-base.log
+5cb1e23368233a396c7ef763b253d76d3f9bee290f9e72e0721a18dd18b0458b  /home/ubuntu/.devin-files/pr306-shell-clippy-head.log
+653bf9d3b409b5fb689cd8796c3b2fcb9f27d5db56d4630a788d9116313e06d9  /home/ubuntu/.devin-files/pr306-shell-features.log
+68786805b6d343e87cf88072869c819d30ae97869dee3961636d4980b9fa7e84  /home/ubuntu/.devin-files/pr306-shell-focused-smp.log
+f69df7140c8413a84c78c818c2c62a56002528e6ba1ee79a5ad2c9bf97c1681e  /home/ubuntu/.devin-files/pr306-shell-focused-vmcs.log
+aa8cda417757b99d404098be157907586074e40cc6c15adfb3549f1d717da0a2  /home/ubuntu/.devin-files/pr306-shell-focused.log
+75340740289b1f1cd78839ba1deaca50cb8e13f89a822f04fd252be621d95ef6  /home/ubuntu/.devin-files/pr306-shell-format.log
+b93bfd0fd99f1e57d22effca3a65b6cc58cf78ef804e994e8a1f67d272cb69d8  /home/ubuntu/.devin-files/pr306-shell-freeze-base.log
+ec945181889d6f80792133d0fc672cd53a4e980b5f143fe342b45c9a3984bd20  /home/ubuntu/.devin-files/pr306-shell-freeze-head.log
+f1bc052433b29a28622b26926d0b33ac759a955ff2c5af304e44280539830cab  /home/ubuntu/.devin-files/pr306-shell-kernel.log
+a134e85d92a3311403ed01428f25d88f6060a6876aa2aa6e381ed934f06e505a  /home/ubuntu/.devin-files/pr306-shell-source.log
+b65bf3259322a3dda108b255f23096481f83d18feacfbeaa9b0d1b215bcce7a9  /home/ubuntu/.devin-files/pr306-shell-suite-base.log
+150eeb7c8f9d532271ab80454362e4a97de33e6c8febae363d8e8f195984ca29  /home/ubuntu/.devin-files/pr306-shell-suite-head.log
+a2e95e0767d94eb5cb914718a213ed5f853c0301a501272ccd7194b55c5d2a48  /home/ubuntu/.devin-files/pr306-shell-vmm-console.log
+2516549b41a5f60915785eaac42fee2dc11377058aa97c1415590285c5ec248b  /home/ubuntu/.devin-files/pr306-shell-vmm.log

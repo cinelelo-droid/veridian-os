@@ -1,0 +1,14 @@
+INIT/VMCS/ABI/engines/assertions/runner equal db2ab1d4d: PASS
+diff --git a/vmm_smoke/src/linux_leg.rs b/vmm_smoke/src/linux_leg.rs
+index 4d028f446..84edb1f8a 100644
+--- a/vmm_smoke/src/linux_leg.rs
++++ b/vmm_smoke/src/linux_leg.rs
+@@ -12619,6 +12619,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
+                 break;
+             }
+             smp.observe(vm_cptr, &lapic);
++            smp.solicit_warm(vm_cptr, &mut lapic);
+             smp.step(&gmap, &mut hpet, &mut ioapic, vcpu_cptr, &mut lapic);
+             if smp.complete() {
+                 break;
+Incoming source/doc/pins/raw evidence preserved byte-exact: PASS

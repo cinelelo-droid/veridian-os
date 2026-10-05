@@ -1,0 +1,30 @@
+RUNNER: Devin session 7347d290d54c4158b289f499d785f9e0
+BASE: f33dcba500b665f9e91d53ace41f4f55a07dbbf8
+SOURCE_HEAD: 59327f87934d7588ba51f0fb309d73bb8e8438cd
+COMMAND: timeout --signal=TERM --kill-after=15s 420s env
+VMM_SMOKE_FEATURES=ext-smp-ipi bash tools/run-w3-linux-guest-r2.sh
+--linux-guest-carrier --cpu host --smp 1 --memory 768 --release
+--timeout 300 --run-root target/ext-vcpu-init-post-tcp-carrier
+EXTERNAL_STOP: 2026-10-04T13:42:29Z
+DRIVER_LOG_CREATED: 2026-10-04T13:35:29.023740799Z; filesystem birth time.
+SERIAL_LOG_CREATED: 2026-10-04T13:37:00.801566788Z; filesystem birth time.
+EXTERNAL_STATUS: 124; outer 420-second build/run timeout.
+RUNNER_STATUS: unrecorded; wrapper terminated runner before its sidecar.
+TERMINAL_MARKER: absent; final ext-smp census absent.
+BOUND: continuous serial output again exceeded the runner's configured
+300-second read-timeout-branch deadline. Outer wall-time wrapper stopped
+the build/run process group; no QEMU process remained on observation.
+OBSERVED: harness-origin warm INIT after 12 AP exits; phase0 head=1 age=1
+wait=1, BSP attempts=2890; phase1 wait=0; AP re-entry cs-base=0x99000 rip=0.
+Post-release AP exits 13..32 and 128 printed. Exit 256 and final counts
+unobserved.
+No scheduled AP userspace or AMD runtime claim. No host virtio-stall
+discrimination owed: the target INIT/restart path itself was reached.
+GUEST_ARTIFACTS: existing runner inputs, not rebuilt from latest persona.
+No new TCP bulk guest exercise claimed; incoming TCP evidence stays intact.
+bzImage_sha256=cb96e81b3501ee54e65c61517e7b11431d8d09e9a902f7a154e9a09ec1749515
+initramfs_cpio_sha256=9d96e150c876accfe56221108e3ef3acf6df08805a1fa9595c0643f804c93b6c
+serial_raw_sha256=03019fd9928e13057f5217d6a1214103183e1fa3617a692f3cfb5cbb2630a0e8
+driver_raw_sha256=17a372d2e040680cad44eb2e650fe0ec73c8e4855b72ce646a9b1d0b3b7ca5ad
+NORMALIZATION: ASCII//TRANSLIT, CRLF -> LF, trailing blank/EOF blank removal;
+all cited ext-smp/census text unchanged. Normalized hashes in hashes.txt.

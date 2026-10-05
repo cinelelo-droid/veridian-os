@@ -1,0 +1,37 @@
+TIMESTAMP: 2026-10-04T14:49:28Z
+RUNNER: Devin session 7347d290d54c4158b289f499d785f9e0
+BASE: 2738486699016ec590d0c31454aecc8d3c99c077
+SOURCE_HEAD: 02b2cabba4c1944764a9d24806b4a06bfd4fd064
+COMMAND: timeout --signal=TERM --kill-after=15s 420s env
+VMM_SMOKE_FEATURES=ext-smp-ipi bash tools/run-w3-linux-guest-r2.sh
+--linux-guest-carrier --cpu host --smp 1 --memory 768 --release
+--timeout 300 --run-root target/ext-vcpu-init-post-exit-carrier
+EXTERNAL_STOP: 2026-10-04T14:49:28Z
+DRIVER_LOG_CREATED: 2026-10-04T14:42:28.915917871Z; filesystem birth time.
+SERIAL_LOG_CREATED: 2026-10-04T14:43:52.749741779Z; filesystem birth time.
+SERIAL_LOG_MODIFIED: 2026-10-04T14:49:28.847035794Z; filesystem mtime.
+EXTERNAL_STATUS: 124; outer 420-second build/run bound.
+RUNNER_STATUS: unrecorded; outer wrapper terminated before runner sidecar.
+TERMINAL_MARKER: absent; final ext-smp census absent; no AP exit 256 marker.
+OBSERVED: warm INIT after 12 AP exits; phase0 head=1 age=1 wait=1,
+BSP attempts=2898; phase1 wait=0; AP re-entry cs-base=0x99000 rip=0;
+post-release AP exits 13..32 and 128 printed. No final counts inferred.
+BOUND: continuous serial exceeded the runner's configured 300-second
+read-timeout-branch deadline; outer 420-second bound stopped build/run.
+No QEMU process for this run remained after stop. Last serial site:
+[HYP] VM-entry vmlaunch phys=0x2c15f000
+This is the observation endpoint, not proof of a VMCS-arm wedge.
+No scheduled AP userspace or AMD runtime claim. Target reset/restart reached;
+no post-reboot virtio-stall signature requiring a W20 control observed.
+SOURCE_DELTA: incoming unconditional fused-clock/yield watchdog and markers
+active; kernel/INIT/VMCS sources unchanged. All incoming evidence preserved.
+GUEST_ARTIFACTS: existing guest inputs; latest shell persona not rebuilt.
+NORMALIZATION: ASCII//TRANSLIT, CRLF -> LF, trailing blank/EOF blank removal;
+quoted census/marker text unchanged. Raw hashes in post-exit-raw-hashes.txt;
+normalized receipt and staged artifact hashes in hashes.txt and below.
+cb96e81b3501ee54e65c61517e7b11431d8d09e9a902f7a154e9a09ec1749515  target/linux-guest/bzImage
+9d96e150c876accfe56221108e3ef3acf6df08805a1fa9595c0643f804c93b6c  target/linux-guest/initramfs.cpio
+0cdb170e07f1fc89a988f7aa1eebd9798bf1d034d2e1f22b3ac9f7ac121399f5  target/vmm_smoke.elf
+7f9e186f6e84173ab2ad7352bc62340ff30d14cd3eed32ae5d1f812be913486f  target/ext-vcpu-init-post-exit-carrier/esp/EFI/veridian/kernel.bin
+82a6cdc223d9ea567f1c1e91e6b0e82f022cf8eafd4e0e81fbe103955250b27f  target/ext-vcpu-init-post-exit-carrier/esp/EFI/veridian/init.elf
+fd8e5a577fb826e3fd39274588993d9a712d5474ba2c82c3e6f870af401869e6  target/ext-vcpu-init-post-exit-carrier/esp/EFI/veridian/initramfs.tar

@@ -11794,6 +11794,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_exp_irq",      /* Re-aim (exp-irq): this lane's mod admitted sorted */
         "r_ext_reset_correctness", /* Re-aim (ext-reset-correctness): sorted module admit */
         "r_ext_smp_ipi",  /* Re-aim (ext-smp-ipi): module admit */
+        "r_ext_vcpu_init", /* Re-aim (ext-vcpu-init): sorted module admit */
         "r_ext_vmcs_state", /* Re-aim (ext-vmcs-state): sorted module admit */
         "r_fabric_hygiene", /* Re-aim (fabric-hygiene): this lane's mod admitted sorted */
         "r_fp1",
@@ -12873,6 +12874,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| exp-irq |",             /* Re-aim (exp-irq): this lane's ledger row admitted sorted */
         "| ext-reset-correctness |", /* Re-aim (ext-reset-correctness): sorted row admit */
         "| ext-smp-ipi |",         /* Re-aim (ext-smp-ipi): row admit */
+        "| ext-vcpu-init |",       /* Re-aim (ext-vcpu-init): sorted row admit */
         "| ext-vmcs-state |",      /* Re-aim (ext-vmcs-state): sorted row admit */
         "| fabric-hygiene |", /* Re-aim (fabric-hygiene): this lane's ledger row admitted sorted */
         "| fp-rev-1 |",
@@ -23585,3 +23587,6 @@ pub mod r_w25_sysv_msq;
 // END-reaching reader carries the successor_admits hatch.
 // /* Re-aim (audit-merge-34): this lane's END decl */
 pub mod r_audit_merge34;
+
+// ext-vcpu-init: source-extracted target transaction and composed products.
+pub mod r_ext_vcpu_init;
