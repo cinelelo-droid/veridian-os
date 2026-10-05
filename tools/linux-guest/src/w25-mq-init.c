@@ -9,9 +9,10 @@
  *   second mq_open on the same name (no O_CREAT, no NONBLOCK)
  *   binds mqd2 as the queue's BLOCKING description -- the same
  *   queue under two descriptors, per-description O_NONBLOCK.
- *   mq_getsetattr reports the creation shape on both (curmsgs
- *   empty, maxmsg/msgsize verbatim, flags differ by
- *   description).
+ *   mq_getsetattr reads the creation shape back on mqd1
+ *   (curmsgs empty, maxmsg/msgsize verbatim, O_NONBLOCK set
+ *   among the per-description flags); mqd2's blocking shape
+ *   is never queried.
  *   mq_timedreceive on the EMPTY nonblock mqd1 -> -EAGAIN;
  *   three sends at prios 5/30/0 + a fourth at 7 fill the
  *   queue, a fifth send -> -EAGAIN (full);
@@ -246,7 +247,7 @@ void w25_main(void)
         park();
     }
 
-    /* --- getattr: the creation shape on both descriptions --- */
+    /* --- getattr: the creation shape read back on mqd1 ----- */
     r = w25_mq_getsetattr((int)mqd1, 0, &oattr);
     ok_att = r == 0 && oattr.mq_maxmsg == 4 &&
              oattr.mq_msgsize == 64 && oattr.mq_curmsgs == 0 &&
@@ -372,7 +373,7 @@ void w25_main(void)
              w25mq_sig_no == W25_SIGUSR1 &&
              w25mq_sig_code == W25_SI_MESGQ;
     w25_ln_str(&ln, "veridian-ldd guest: w25mq nfy rc=");
-    mq_ln_long(&ln, n0);
+    mq_ln_long(&ln, r);
     w25_ln_str(&ln, " sg=");
     mq_ln_long(&ln, w25mq_sig_no);
     w25_ln_str(&ln, " cd=");

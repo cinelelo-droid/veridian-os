@@ -1064,3 +1064,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # evidence slices + source audit + paired suite diff)
 !kernel/logs/rev-w25-posix-mq/**/*.log
 !kernel/logs/rev-w25-posix-mq/**/*.txt
+# corr-w25-posix-mq lane gate logs (the paired base/head
+# suite logs + sorted FAILED lists + gate outputs)
+!kernel/logs/corr-w25-posix-mq/**/*.log
+!kernel/logs/corr-w25-posix-mq/**/*.txt

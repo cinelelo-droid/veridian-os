@@ -29,7 +29,7 @@
 //! pin edits are the integrator's stage_span heal class),
 //! the byte-identical persona rebuild (init `17e6cb06..`,
 //! initramfs `0528db15..`), and the stage_span re-aim
-//! (union `limit: 4037`, demand 151, band 3888..4037).
+//! (union `limit: 4037`, demand 149, band 3888..4037).
 //!
 //! Six `defect_*` pins assert the corrected states and stay
 //! expected-red until a corr lane heals the impl surfaces:

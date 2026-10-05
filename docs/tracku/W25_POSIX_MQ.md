@@ -92,10 +92,15 @@ four reserved); the `sigevent` the kernel reads is 32 bytes
 
 The leg counts all twelve stage markers in both the THR-line arm
 and the tail-flush mirror (`w25mq <stage> ` needles; `opn` is the
-only abort-capable stage and carries the `opn fail` exclusion so an
-abort mark can never count as its stage) and prints
+only abort-capable stage and carries the `opn fail` exclusion, so
+a `w25mq opn fail` line is excluded from its stage's count) and
+prints
 `w25mq done: ini= opn= att= ega= snd= ful= rcv= nfy= tmo= inh= unl= all=`
-at census time, strictly after the w25in block.
+at census time, strictly after the w25in block. (The `opn` stage
+emit rides the wire before its own success check, so on an
+aborted open the wire would carry both the stage mark and the
+`w25mq opn fail` line -- the exclusion binds the fail line
+itself, not the stage mark.)
 
 ## stage_span
 

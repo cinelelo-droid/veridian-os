@@ -648,18 +648,24 @@ mod tests {
         // union (FEATURED demand 147 = 130 PT_LOAD 105+14+11);
         // stale-side needle 4032 -> 4033.
         // Re-aim (integrator): 4035 -> 4036 with the w25-inotify
-        // union (FEATURED demand 151 = 131 PT_LOAD 106+14+11);
+        // union (FEATURED demand 148 = 131 PT_LOAD 106+14+11);
         // stale-side needle advances to the last merged literal
         // 4035.
+        // Re-aim (corr-w25-posix-mq): stale-side needle -> 4038,
+        // the literal the w25-splice union superseded -- the
+        // splice heal had re-aimed it to the live literal 4039,
+        // making the pin unsatisfiable by construction
+        // (F-W25MQ-REV-2); the inotify-union comment's demand
+        // literal also healed to the honest 148 (F-W25MQ-REV-7).
         assert_eq!(
             loader.matches("limit: 4039").count(),
             1,
-            "m-AM32-1: stage_span limit: 4036 census != 1 \
+            "m-AM32-1: stage_span limit: 4039 census != 1 \
              (the heal keeps exactly one surviving limit row)"
         );
         assert!(
-            !loader.contains("limit: 4039"),
-            "m-AM32-1: stale base-side limit: 4035 row present"
+            !loader.contains("limit: 4038"),
+            "m-AM32-1: stale base-side limit: 4038 row present"
         );
     }
 

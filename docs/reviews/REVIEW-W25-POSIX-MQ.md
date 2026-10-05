@@ -314,3 +314,45 @@ re-derivations + 7 defect pins = 23 tests), evidence
 TRACK-U `| w25-posix-mq-rev |` END row, lib.rs x3 admits,
 `.gitignore` +2 negations -- ZERO impl-pin/doc edits, ZERO
 production bytes.
+
+## Corrective addendum (corr-w25-posix-mq)
+
+All seven findings are addressed on `corr/w25-posix-mq`
+(branched off the `wave1/integration` tip `0d37c687a` --
+this review's own merge). Finding text above is unchanged;
+the rows name where each correction landed. The delta is
+record-domain plus one review-named persona surface
+(`tools/linux-guest/src/w25-mq-init.c`, the fix column's
+surface for F-5 and F-6) -- zero
+kernel/src/shared/init/libveridian/vmm_smoke bytes. The
+`nfy rc=` emit now reports the mq_notify return, so a
+rebuilt persona sha diverges from the frozen carrier's
+recorded pair -- disclosed; the committed carrier stays
+the runtime evidence of the run that happened and each
+fix's obligation is re-derived host-side by
+`kernel/tests/r01a-host/src/r_corr_w25_posix_mq.rs`.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25MQ-REV-1 | CLOSED | The lane doc's census claim in `docs/tracku/W25_POSIX_MQ.md` is re-scoped to the fail-mark level -- `opn` is the only abort-capable stage and carries the `opn fail` exclusion, so a `w25mq opn fail` line is excluded from its stage's count -- and now discloses the emit order: the `opn` stage emit rides the wire before its own success check, so on an aborted open the wire would carry both the stage mark and the fail line, and the exclusion binds the fail line itself, not the stage mark. The persona code is unchanged (the alternative emit-on-success fix was not taken -- record-domain leg). Re-derived in `corr_rev1_claim_scoped_to_fail_marks`. |
+| F-W25MQ-REV-2 | CLOSED | `r_audit_merge32.rs::defect_m_am32_1_loader_marker_orphan`'s stale-side needle now names the literal the w25-splice union superseded -- `!loader.contains("limit: 4038")` with the re-aim chain comment recording the provenance -- so the pin is satisfiable again and goes green (live census `matches("limit: 4039")` == 1; no `limit: 4038` row survives). The frozen rev defect pin's own re-anchors ride the superseded-literal class (frozen at the 4038-shape of the review cut; it stays red on any honest fix, classified not chased). The semantic obligation re-derives live in `corr_rev2_stale_needle_not_live`: the live limit is extracted off the `base: 3888` stage_span and the stale-side needle is proven not to name it. |
+| F-W25MQ-REV-3 | CLOSED | The `| w25-posix-mq |` impl row in `TRACK-U-NATIVE-USERLAND.md` now records `mints `w25mq`` -- the bare key the code opens ('/' names are the -EACCES abort the lane's own first-run record shows). The rev row's finding quote stays verbatim. Re-derived in `corr_rev3_tracku_row_names_bare_key`. |
+| F-W25MQ-REV-4 | CLOSED | The impl sidecar's hush-mark annotation in `kernel/logs/solo-integration/w25-posix-mq.cmd.txt` now attributes the garble to post-mute host-side print interleave -- the mark's own `rc=1` says the mute write landed and the same shred class persists into the :44359 mark -- distinguishing it from the sibling lanes' early-wire pre-mute loss. Re-derived in `corr_rev4_attribution_post_mute`. |
+| F-W25MQ-REV-5 | CLOSED | `tools/linux-guest/src/w25-mq-init.c`'s header and `att` stage comments now scope the mq_getsetattr claim to the mqd1 read-back (curmsgs empty, maxmsg/msgsize verbatim, O_NONBLOCK among the per-description flags) and disclose that mqd2's blocking shape is never queried. The single call site on mqd1 is unchanged. Re-derived in `corr_rev5_getattr_scoped_to_mqd1`. |
+| F-W25MQ-REV-6 | CLOSED | The `w25mq nfy rc=` emit in `tools/linux-guest/src/w25-mq-init.c` now prints `r` -- the mq_notify return (the emit follows the second `w25_mq_notify` call). `n0` stays captured for the arm guard and `ok_nfy`; the sigaction rc is no longer mislabeled as the notify rc. Re-derived in `corr_rev6_nfy_rc_reports_notify`; persona re-compile re-verified in `kernel/logs/corr-w25-posix-mq/gcc-persona.log`. |
+| F-W25MQ-REV-7 | CLOSED | Both heal-site records now pair honest arithmetic: `r_rev_w25_sysv_shm.rs` reads `union `limit: 4037`, demand 149` (the sysv-shm union: 132 PT_LOAD + 16 stack + DDENV -- matching the loader chain's own `demand 149, band 3888..4037` provenance) and `r_audit_merge32.rs` reads `demand 148 = 131 PT_LOAD` (131 + 16 + 1). Re-derived in `corr_rev7_heal_comments_pair_honestly`. |
+
+Defect pins: `defect_m_w25mq_rev1_abort_counts_stage`,
+`defect_m_w25mq_rev2_am32_stale_needle_is_live`,
+`defect_n_w25mq_rev3_tracku_minted_name`,
+`defect_n_w25mq_rev4_mute_mark_attribution`,
+`defect_n_w25mq_rev5_getattr_both_claim`,
+`defect_n_w25mq_rev6_nfy_rc_mislabel`, and
+`defect_n_w25mq_rev7_heal_comment_arithmetic` assert the
+corrected states; six flip green on this branch (the
+defects they name are cured -- F-2's semantic obligation
+is additionally re-derived live in `corr_rev2_*` while
+its frozen pin rides the superseded-literal class,
+red-by-construction on any post-4039 tree) with zero
+edits to this file's findings and zero edits to
+`kernel/tests/r01a-host/src/r_rev_w25_posix_mq.rs`.
