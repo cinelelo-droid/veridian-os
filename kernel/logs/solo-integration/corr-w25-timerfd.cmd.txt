@@ -107,21 +107,93 @@ EXPECTED-RED (integrator-owned, not chased) --
   integrator-owned expected-red). Named in the paired
   attribution below.
 
-PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
-  PENDING -- populated by commit 2 with the verbatim
-  suite tails + sorted lists under
-  kernel/logs/corr-w25-timerfd/.
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim;
+  full suite logs + sorted FAILED lists under
+  kernel/logs/corr-w25-timerfd/):
+  * base (wave1/integration @db5a98f4e, worktree
+    /tmp/corr-w25tf-base):
+      test result: FAILED. 10944 passed; 814 failed;
+      19 ignored; 0 measured; 0 filtered out;
+      finished in 70.21s
+  * head (corr/w25-timerfd):
+      test result: FAILED. 10918 passed; 846 failed;
+      19 ignored; 0 measured; 0 filtered out;
+      finished in 82.77s
+    (11783 tests = base 11777 + this lane's 6 new corr
+    pins, all green at head: -26 passed = +6 added
+    - 32 flips.)
+  * base-only reds (healed at head): ZERO -- comm -23
+    of the sorted lists is empty.
+  * head-only reds: 32, every one a prior lane's frozen
+    scope/bookkeeping pin tripping on this lane's
+    committed files by construction (comm -13):
+      r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+      r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+      r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+      r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+      r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+      r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+      r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+      r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+      r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+      r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+      r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes
+      r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+      r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+      r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+      r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+      r_corr_w25_sched::tests::corr_scope_zero_production_bytes
+      r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+      r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+      r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+      r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+      r_rev_w15_blk_mount::tests::zero_production_bytes
+      r_rev_w15_exception_delivery::tests::zero_production_bytes_rederived
+      r_rev_w15_net_bind::tests::zero_production_bytes_rederived
+      r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+      r_rev_w16_unsafe_docs::tests::bookkeeping
+      r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+      r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+      r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+      r_rev_w21_console_open::tests::zero_unowned_production_bytes
+      r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+      r_rev_w25_file_mmap::tests::impl_scope_zero_production
+      r_w24_http_complete::tests::lane_scope_is_evidence_only
+    Mechanism verified in the head suite log: the panic
+    strings name this lane's sanctioned surfaces, e.g.
+      corr lane authored tools bytes:
+      ["tools/linux-guest/pack-w25-timerfd-initramfs.sh"]
+      production byte touched:
+      tools/linux-guest/pack-w25-timerfd-initramfs.sh
+    -- a frozen name-only delta check cannot distinguish a
+    mode-bit-only fix from authored production bytes; the
+    blob is byte-identical at base and head. Integrator
+    heals at merge; not chased here.
+  * r_w25_timerfd module reds: exactly 1 at BOTH base and
+    head -- stage_span_reaimed (`limit: 4052` needle vs
+    the healed 4053 band; sanctioned superseded-armed-
+    literal class, integrator-owned, disclosed by the
+    review itself). Not touched.
 
 GATES (verbatim tails):
   * Own-module pins (cd /tmp, RUST_MIN_STACK=16777216,
     R01A_HOST_REPO_ROOT=<wt>, --lib r_corr_w25_timerfd::):
-      PENDING -- patched post-run.
-  * Scoped impl module (--lib r_w25_timerfd::): the
-    loosened bound green; the module's pre-existing
-    stage_span_reaimed red stands as the review
-    disclosed it (sanctioned superseded-armed-literal
-    class, integrator-owned -- the live band reads 4053).
+      test result: ok. 6 passed; 0 failed; 0 ignored;
+      0 measured; 11777 filtered out; finished in 0.10s
+  * Scoped impl module (--lib r_w25_timerfd::):
+      test result: FAILED. 13 passed; 1 failed;
+      0 ignored; 0 measured; 11769 filtered out;
+      finished in 0.22s
+    the one failure is stage_span_reaimed -- the
+    pre-existing sanctioned red above (red at base too).
+    The loosened armed-gettime bound pin is green.
   * `bash tools/check-abi-freeze.sh`:
-      PENDING -- patched post-run.
+      PASS (bound proof @ 3553a7e24ba7) (amendment-backed
+      drift): 8 drifted row(s) covered by 1 new marker(s)
+      PASS: no manifest-touching commits since latest
+      gated manifest commit 3553a7e24ba7 -- provenance
+      walk empty
+      PASS: frozen surface identical to committed
+      manifest (regen provenance verified)
   * No carrier re-run owed: mode-bit + record + pin-bound
     fixes only, zero emitted-byte change.
