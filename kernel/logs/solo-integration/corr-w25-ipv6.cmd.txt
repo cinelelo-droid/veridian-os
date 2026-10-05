@@ -10,7 +10,13 @@ RUNNER:    worktree /home/ubuntu/repos/veridian-os-corr-w25-ipv6
 BASE:      wave1/integration @42e2c5aad (paired worktree
            /tmp/veridian-base-w25v6, detached)
 BRANCH:    corr/w25-ipv6 (lane corr-w25-ipv6)
-COMMITS:   <filled at gate time>
+COMMITS:   073f2428e corr-w25-ipv6: close all three
+           rev-w25-ipv6 findings
+           + a gate commit landing the gate logs + this
+           sidecar's patched numbers (the suite-tested
+           tree is 073f2428e; the committed head carries
+           that same tree plus the gate logs and this
+           sidecar)
 PR:        base wave1/integration, title
            `corr-w25-ipv6: x3`
 VERDICT:   all three findings closed -- every FIXED
@@ -97,13 +103,68 @@ EXPECTED-RED (integrator-owned, not chased) --
   paired attribution below.
 
 PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
-  <filled at gate time>
+  base  /tmp/veridian-base-w25v6 @42e2c5aad detached:
+        test result: FAILED. 10796 passed; 822 failed;
+        19 ignored; 0 measured; 0 filtered out;
+        finished in 55.23s
+        (sorted list kernel/logs/corr-w25-ipv6/
+        base-failed.txt; verbatim suite log
+        base-suite.log)
+  head  /home/ubuntu/repos/veridian-os-corr-w25-ipv6
+        @073f2428e committed:
+        test result: FAILED. 10795 passed; 829 failed;
+        19 ignored; 0 measured; 0 filtered out;
+        finished in 57.65s
+        (sorted list kernel/logs/corr-w25-ipv6/
+        head-failed.txt; verbatim suite log
+        head-suite.log)
+  base-only (healed, base-red -> head-green) -- both
+        lane-side defect pins flipped by real fix
+        (F-W25V6-REV-1's pin was already green at both
+        ends via the integrator heal, so it never
+        enters the diff):
+        r_rev_w25_ipv6::tests::defect_m_w25v6_rev2_end_comment_describes_forked
+          -- the lib.rs END comment describes the shipped
+             single-process design
+        r_rev_w25_ipv6::tests::defect_n_w25v6_rev3_denial_provenance_unnamed
+          -- the lane doc + lane sidecar name the
+             furnishing sibling baseline-denial log
+  head-only (new red) -- 9 sibling self-purity/scope
+        pins, all integrator-owned expected-red (a
+        prior lane's frozen scope cannot name a
+        successor lane's file; this lane carries
+        record surfaces only):
+        corr_scope_record_surfaces_only (7):
+          corr-w25-eventfd, corr-w25-fifo-pipe,
+          corr-w25-fileio-persist, corr-w25-signalfd,
+          corr-w25-splice, corr-w25-sysv-msq,
+          corr-w25-sysv-shm
+        corr_scope_records_and_declared_surfaces_only (1):
+          corr-w25-dns-resolve
+        bookkeeping/docs-guard (1):
+          r_rev_w16_unsafe_docs::bookkeeping (docs/tracku
+          guard; the corr doc lands in docs/tracku)
+  red at BOTH ends (base-carried drift, not in the comm
+        diff) -- the frozen stage_span literals
+        superseded by the integrator's rev-F-1 heal:
+        r_w25_ipv6::tests::stage_span_reaimed and
+          r_w25_sched::tests::stage_span_reaimed assert
+          the pre-heal `limit: 4048` row;
+        r_rev_w25_ipv6::tests::stage_span_prov_chain
+          asserts the pre-heal chain (`== 4048`).
 
 GATES:
   - host pin suite (paired, serialized): verbatim tails
     above + sorted FAILED lists under
     kernel/logs/corr-w25-ipv6/
-  - bash tools/check-abi-freeze.sh: <filled at gate time>
+  - bash tools/check-abi-freeze.sh:
+    PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed
+    drift): 8 drifted row(s) covered by 1 new marker(s)
+    PASS: all 74 manifest-touching transition(s) since
+    latest gated manifest commit 3bb2feb4a4e3 are
+    amendment-covered
+    PASS: frozen surface identical to committed manifest
+    (regen provenance verified)
   - rustfmt --edition 2021 --check on
     kernel/tests/r01a-host/src/r_corr_w25_ipv6.rs
   - US-ASCII: every authored/corrected file .is_ascii()
