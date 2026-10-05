@@ -12115,6 +12115,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_blk_write_path", /* Re-aim (rev-w25-blk-write-path): review pin mod admitted sorted */
         "r_rev_w25_epoll", /* Re-aim (rev-w25-epoll): review pin mod admitted sorted */
         "r_rev_w25_exit_freeze", /* Re-aim (rev-w25-exit-freeze): review pin mod admitted sorted */
+        "r_rev_w25_fcntl_lock", /* Re-aim (rev-w25-fcntl-lock): review pin mod admitted sorted */
         "r_rev_w25_fd_notify", /* Re-aim (rev-w25-fd-notify): review pin mod admitted sorted */
         "r_rev_w25_file_mmap", /* Re-aim (rev-w25-file-mmap): review pin mod admitted sorted */
         "r_rev_w25_fifo_pipe", /* Re-aim (rev-w25-fifo-pipe): review pin mod admitted sorted */
@@ -13322,6 +13323,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-exit-freeze |", /* Re-aim (w25-exit-freeze): this lane's ledger row admitted sorted */
         "| w25-exit-freeze-rev |", /* Re-aim (rev-w25-exit-freeze): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fcntl-lock |", /* Re-aim (w25-fcntl-lock): this lane's ledger row admitted sorted */
+        "| w25-fcntl-lock-rev |", /* Re-aim (rev-w25-fcntl-lock): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-file-mmap |", /* Re-aim (w25-file-mmap): this lane's ledger row admitted sorted */
         "| w25-file-mmap-rev |", /* Re-aim (rev-w25-file-mmap): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fd-notify |", /* Re-aim (w25-fd-notify): this lane's ledger row admitted sorted */
@@ -23054,3 +23056,30 @@ pub mod r_audit_merge33;
 // /* Re-aim (w25-sysv-shm): this lane's END decl */
 pub mod r_w25_sysv_shm;
 
+// LANE rev-w25-fcntl-lock -- the hostile independent review of
+// `feat/w25-fcntl-lock` (merged at 9c304e991 onto
+// wave1/integration, parents f0fadda6c main-side + 97a3ba52d
+// lane-side; post-merge heal 5ec8ba0fb re-aimed stage_span to
+// the fcntl FEATURED-union literals 4035/147/130, the later
+// 4c43367c9 inotify merge re-aimed the live literals to
+// 4036/148/131). Verdict SOUND -- 0 critical / 0 major / 0
+// minor / 5 notes: every mechanism claim re-derived verbatim
+// (fork isolation -EAGAIN + owner report; the S-state sample
+// inside F_SETLKW behind the unlock; split/merge probes; OFD
+// cross-description -EAGAIN + l_pid=-1 + self-probe; the 19-arm
+// census recount; the fcntl door constants; impl scope), zero
+// production bytes in the review diff. Defects (all n): the
+// TRACK-U row + sidecar cnf gloss say "inherited fd" while the
+// child opens its own description; the sidecar opn gloss
+// records O_WRONLY (code is O_RDWR); the doc's "Bound 40
+// polls" is 41 under the code's `++tries > 40` guard; the pack
+// script's static vda fallback is 254-major-only while the
+// committed kernel is 253; the sidecar's "`w25lc ` arms take a
+// trailing space" claim is false for the bare lkw needle.
+// Review doc docs/reviews/REVIEW-W25-FCNTL-LOCK.md; sidecar
+// kernel/logs/solo-integration/rev-w25-fcntl-lock.cmd.txt;
+// evidence kernel/logs/rev-w25-fcntl-lock/. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+// /* Re-aim (rev-w25-fcntl-lock): this lane's END decl */
+pub mod r_rev_w25_fcntl_lock;
