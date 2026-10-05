@@ -68,9 +68,11 @@
 #define FM_BUSSZ 4096ul
 
 /* Pattern tags (16 B each). The position fill 0x40+(i&0x3f)
- * occupies 0x40..0x7f; every tag byte sits below 0x40, so the
- * tag can never appear inside the fill. The priv fill is the
- * complement, disjoint from the shared fill. */
+ * occupies 0x40..0x7f; the tag can never appear inside the
+ * fill because it carries bytes below 0x40 ('2' at 0x32, '-'
+ * at 0x2d) the fill alphabet cannot produce at those
+ * positions. The priv fill is the complement, disjoint from
+ * the shared fill. */
 static const char FM_TAG[16] = "W25FM-SHARED-a51";
 static const char FM_PTAG[16] = "W25FM-PRIVAT-b62";
 

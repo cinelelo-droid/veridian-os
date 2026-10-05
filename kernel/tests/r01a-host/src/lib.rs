@@ -11739,6 +11739,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_blk_write_path", /* Re-aim (corr-w25-blk-write-path): corr pin mod admitted sorted */
         "r_corr_w25_exit_freeze", /* Re-aim (corr-w25-exit-freeze): corr pin mod admitted sorted */
         "r_corr_w25_fd_notify", /* Re-aim (corr-w25-fd-notify): corr pin mod admitted sorted */
+        "r_corr_w25_file_mmap", /* Re-aim (corr-w25-file-mmap): corr pin mod admitted sorted */
         "r_corr_w25_fileio_persist", /* Re-aim (corr-w25-fileio-persist): corr pin mod admitted sorted */
         "r_corr_w25_fork_exec", /* Re-aim (corr-w25-fork-exec): corr pin mod admitted sorted */
         "r_corr_w25_mmap_fault", /* Re-aim (corr-w25-mmap-fault): corr pin mod admitted sorted */
@@ -12789,6 +12790,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-blk-write-path |", /* Re-aim (corr-w25-blk-write-path): corr ledger row admitted sorted */
         "| corr-w25-exit-freeze |", /* Re-aim (corr-w25-exit-freeze): corr ledger row admitted sorted */
         "| corr-w25-fd-notify |", /* Re-aim (corr-w25-fd-notify): corr ledger row admitted sorted */
+        "| corr-w25-file-mmap |", /* Re-aim (corr-w25-file-mmap): corr ledger row admitted sorted */
         "| corr-w25-fileio-persist |", /* Re-aim (corr-w25-fileio-persist): corr ledger row admitted sorted */
         "| corr-w25-fork-exec |", /* Re-aim (corr-w25-fork-exec): corr ledger row admitted sorted */
         "| corr-w25-mmap-fault |", /* Re-aim (corr-w25-mmap-fault): corr ledger row admitted sorted */
@@ -22754,3 +22756,29 @@ pub mod r_w25_fifo_pipe;
 // hatch.
 // /* Re-aim (rev-w25-file-mmap): this lane's END decl */
 pub mod r_rev_w25_file_mmap;
+
+// LANE corr-w25-file-mmap -- the corrective leg closing the
+// eight record/pin-strength findings of rev-w25-file-mmap
+// (REVISE 0c/0M/2m/6n, merged at 6eaf389cf -- the
+// integration tip IS the review's merge). Record surfaces
+// corrected in place: the impl sidecar + TRACK-U impl row
+// now attribute the MAP_PRIVATE leg to fmap.bin/the same fd
+// (F-REV-1), the row's pchk gloss names the shared view
+// (F-REV-2), sidecar + row name the probed fbus.bin's 4 KiB
+// EOF (F-REV-3); the helper tag comment + lane doc name the
+// real <0x40-byte reason (F-REV-4); the doc counts thirteen
+// tallies (F-REV-5) and seven gen-0 commands (F-REV-6); the
+// fm leg.rs comment names the helper-internal sync point
+// (F-REV-6); the impl pin asserts the full wr<dsy<bus<reset<
+// match<census chain (F-REV-7, extend-the-pin) and checks
+// each carried mnt-rc verdict per line (F-REV-8). All eight
+// defect_* pins flip green by real fixes on the declared
+// surfaces; zero edits to the review pin file and zero edits
+// to the review doc's findings (append-only corrective
+// addendum). Doc docs/tracku/CORR_W25_FILE_MMAP.md; sidecar
+// kernel/logs/solo-integration/corr-w25-file-mmap.cmd.txt;
+// gate logs kernel/logs/corr-w25-file-mmap/.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w25-file-mmap):
+// this lane's END decl */
+pub mod r_corr_w25_file_mmap;
