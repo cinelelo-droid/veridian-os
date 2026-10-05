@@ -47,6 +47,7 @@ timeout_s=300
 probe_timeout_s=120
 repeat_n=1
 carrier_cpu="Icelake-Server-v5,+invtsc"
+carrier_vendor="intel"
 mode="linux-guest-carrier"
 log_path=""
 esp_dir=""
@@ -66,6 +67,7 @@ Options:
                         — the W2 named-model accommodation; pass 'host' for
                         the canonical K-Intel env-gate record; recorded in
                         cmd.txt verbatim)
+  --vendor intel|amd      Host backend (default: intel); AMD requires --cpu host
   --smp N                 QEMU -smp N (default: 1)
   --memory MiB            QEMU RAM (default: 512 — the 22.8 MB carrier
                         initramfs over 256 MiB fails the agent-memory
@@ -90,6 +92,7 @@ while [[ $# -gt 0 ]]; do
         --hypervisor-probe) mode="hypervisor-probe"; shift ;;
         --userland-kv-smoke) mode="userland-kv-smoke"; shift ;;
         --cpu) carrier_cpu="${2:?}"; shift 2 ;;
+        --vendor) carrier_vendor="${2:?}"; shift 2 ;;
         --smp) smp="${2:?}"; shift 2 ;;
         --memory) memory_mib="${2:?}"; shift 2 ;;
         --repeat) repeat_n="${2:?}"; shift 2 ;;
@@ -121,11 +124,18 @@ command -v sha256sum >/dev/null || die "sha256sum not found"
 
 [[ -e /dev/kvm ]] || die "HostKvmUnavailable: /dev/kvm not found"
 test -r /dev/kvm -a -w /dev/kvm || die "HostKvmUnavailable: /dev/kvm not accessible"
-grep -Ewo 'svm|vmx' /proc/cpuinfo | grep -qx vmx || {
-    echo '[ERROR] HostKvmUnavailable: host CPU missing vmx — KI-2 leg stays authored-run-ready-parked' >&2
+case "$carrier_vendor" in
+    intel) carrier_flag=vmx; carrier_backend=nested-VMX-KVM-Intel ;;
+    amd)
+        [[ "$carrier_cpu" == host ]] || die "AMD carrier requires --cpu host"
+        carrier_flag=svm; carrier_backend=nested-SVM-KVM-AMD ;;
+    *) die "--vendor must be intel or amd" ;;
+esac
+grep -qw "$carrier_flag" /proc/cpuinfo || {
+    echo "[ERROR] HostKvmUnavailable: host CPU missing $carrier_flag" >&2
     exit 3
 }
-if [[ -r /sys/module/kvm_intel/parameters/nested ]]; then
+if [[ "$carrier_vendor" == intel && -r /sys/module/kvm_intel/parameters/nested ]]; then
     kvm_intel_nested="$(cat /sys/module/kvm_intel/parameters/nested)"
     log "[KVM] kvm_intel nested=$kvm_intel_nested"
     case "$kvm_intel_nested" in
@@ -135,7 +145,10 @@ if [[ -r /sys/module/kvm_intel/parameters/nested ]]; then
 else
     log "[KVM] kvm_intel nested parameter absent — bare-metal posture, nested check n/a"
 fi
-log "[KVM] vendor=intel cpu=$carrier_cpu smp=$smp mem=${memory_mib}M mode=$mode"
+if [[ "$carrier_vendor" == amd && -r /sys/module/kvm_amd/parameters/nested ]]; then
+    log "[KVM] kvm_amd nested=$(cat /sys/module/kvm_amd/parameters/nested)"
+fi
+log "[KVM] vendor=$carrier_vendor cpu=$carrier_cpu smp=$smp mem=${memory_mib}M mode=$mode"
 
 if [[ -n "$run_root" ]]; then
     mkdir -p "$run_root"/{logs,esp,ovmf,disks}
@@ -341,12 +354,18 @@ run_one() {
     local budget="$timeout_s"
     [[ "$mode" == "hypervisor-probe" ]] && budget="$probe_timeout_s"
     local deadline=$((SECONDS + budget))
+    iteration_started=$(date -Iseconds)
 
     : > "$iter_log"
     set +e
-    coproc QEMU_W3 { qemu-system-x86_64 "$@" 2>&1; }
+    coproc QEMU_W3 { exec qemu-system-x86_64 "$@" 2>&1; }
     local qemu_pid=$QEMU_W3_PID
     while true; do
+        # A continuously readable serial stream still owes the wall bound.
+        if [[ "$SECONDS" -ge "$deadline" ]]; then
+            kill "$qemu_pid" 2>/dev/null
+            break
+        fi
         local line=""
         if IFS= read -r -t 1 line <&"${QEMU_W3[0]}"; then
             printf '%s\n' "$line" >> "$iter_log"
@@ -368,7 +387,6 @@ run_one() {
     done
     wait "$qemu_pid" 2>/dev/null
     local status=$?
-    set -e
     # A killed QEMU reports 143/137; the marker + the serial are the
     # evidence — record both, return the marker verdict.
     if [[ "$saw_marker" -eq 1 ]]; then
@@ -393,6 +411,10 @@ case "$mode" in
         kernel_features="r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor"
         ;;
 esac
+
+if [[ -n "${KERNEL_EXTRA_FEATURES:-}" ]]; then
+    kernel_features="${kernel_features:+$kernel_features,}$KERNEL_EXTRA_FEATURES"
+fi
 
 if [[ "$skip_build" -eq 0 ]]; then
     if [[ "$mode" == "linux-guest-carrier" ]]; then
@@ -439,22 +461,20 @@ for ((i = 1; i <= repeat_n; i++)); do
     # Fresh OVMF VARS per rep (W1: stale VARS falls to the UEFI shell).
     find_ovmf_args
 
-    set +e
-    run_one "$iter_log" "${qemu_args[@]}"
-    iter_rc=$?
+    if run_one "$iter_log" "${qemu_args[@]}"; then iter_rc=0; else iter_rc=1; fi
     set -e
     [[ "$iter_rc" -eq 0 ]] || marker_misses=$((marker_misses + 1))
 
     cpu_model="$(lscpu 2>/dev/null | sed -n 's/^Model name:[[:space:]]*//p' | head -n 1)"
     {
-        echo "timestamp_start=$(date -Iseconds)"
+        echo "timestamp_start=$iteration_started"
         echo "mode=$mode"
         echo "features=$kernel_features"
         echo "smp=$smp"
         echo "memory_mib=$memory_mib"
         echo "timeout_s=$timeout_s"
         echo "iteration=$i of $repeat_n"
-        echo "backend=nested-VMX-KVM-Intel"
+        echo "backend=$carrier_backend"
         echo "carrier_cpu=$carrier_cpu"
         echo "host=$(uname -a)"
         echo "cpu_model=$cpu_model"

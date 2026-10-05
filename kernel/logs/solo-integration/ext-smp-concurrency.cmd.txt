@@ -1,0 +1,94 @@
+ext-smp-concurrency -- implementation and source-executed verification
+Base: c257458651c033ccf06e2718da2f6584093abbb3
+Branch: feat/ext-smp-concurrency; PR base: wave1/integration
+Host: Windows / WSL Ubuntu, AMD Ryzen 5 7500F, SVM/NPT/NRIPS,
+      nested AMD KVM enabled; no local VMX. Rust nightly-2026-09-02.
+Scope grant: goal-objective.md authorizes kernel implementation; no ABI rows
+or arguments changed. Original checkout's unrelated user edits were untouched.
+
+Native concurrency model: both backend arms execute on host CPU zero. Two
+independent Linux guest instruction streams interleave at hardware exits.
+Empty HLT polling and unsuccessful native entries are excluded from census.
+No simultaneous physical-host execution or Intel runtime claim.
+
+Carrier command (from the worktree with task cache and Cargo PATH exported):
+  bash tools/linux-guest/pack-ext-smp-concurrency-initramfs.sh target/linux-guest/initramfs.cpio
+  VMM_SMOKE_FEATURES=ext-smp-concurrency KERNEL_EXTRA_FEATURES=guest-apic-bus timeout 270 bash tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --vendor amd --cpu host --smp 1 --memory 768 --release --timeout 180 --run-root /home/leo1l/.cache/veridian-ext-smp-concurrency/exclusive-carrier --log "$PWD/kernel/logs/ext-smp-concurrency/svm-exclusive-carrier.log"
+  python3 tools/check-ext-smp-carrier.py kernel/logs/ext-smp-concurrency/svm-exclusive-carrier.log
+Carrier runner terminal_marker=observed; real exit 0; gate PASS.
+Verbatim runner arguments, artifacts and hashes: svm-exclusive-carrier.cmd.txt.
+Carrier SHA256 b1de7b2da2ca693a23bac83e805faee54176132869a7ded116870bfe17e7c94d.
+AP real HLT (cpuhp=5, child-ready=1) :14710; AP 0xffffffff822b56cf,
+BSP user 0x40154b. Targeted ICR :14714: sender0, vector253, dest1,
+shorthand0, targets0x2, other-parked0x2; AP acceptance follows.
+Futex WAKE returns 1 and its mark is post-check. Shared door 0x06000000:
+48 checked alternating acquisitions (24 each); hardware sequences
+11750..11892, 47 source switches. Guest PASS :14943, backend census :14946,
+checked door final :14947. Actual exits 12082 = BSP7270 + AP4812.
+Zero warm INIT/SIPI after the ordinary wake; warm counters all zero.
+Linux7.1.13 bzImage fff456431d7ac7a4e587808ce9c22271226e8ff3cbef96ae242579946f31bc3f;
+matching System.map identity is in guest-identity.log.
+Persona's shared anonymous futex gate is separate from the PFN-mapped door.
+AP local timer is masked before park; BSP timer is masked only across idle
+polling/ICR then restored. Guest PCI/legacy-UART enumeration disabled in this
+feature; earlycon/raw UART works. No PCI workload claim.
+
+Formal commands (cd /tmp avoids repository build-std for host tests):
+  RUST_MIN_STACK=33554432 R01A_HOST_REPO_ROOT=<worktree> CARGO_TARGET_DIR=<host-cache> cargo test --manifest-path <worktree>/kernel/tests/r01a-host/Cargo.toml --lib r_ext_smp_concurrency -- --test-threads=1 --nocapture
+  Same command with --lib r_ext_ and these four historical pins skipped:
+  --skip current_reset_commit_has_no_kernel_reset_operation
+  --skip reset_projection_preserves_the_existing_graph_
+  --skip lane_admissions_are_at_end_and_evidence_is_ascii
+  --skip bookkeeping_and_evidence_are_ascii
+Targeted result: 32 passed, 0 failed, 11196 filtered; includes own 8 and all
+original product regressions. Complete paired suites below omit every skip.
+Destination 104448 cases, HLT20/46, concurrent delivery2784/30536,
+VMCS520/1038; no isolation/lost-wake/image violations.
+HLT safety includes IF=0 and failed-entry return; eventual IF/fairness unproved.
+Original products: delivery4178/289896, locks244/710, IPI7/4032,
+reflection256, capacity2040; lifecycle354/1408, extended1394/10261,
+evolved-register cases72. INIT extension: delivery10268/726876,
+locks513/1373, target105/170, lifecycle613/3404, extended2278/19532,
+guard cases24576, ownership512. Source-executed production transitions.
+
+Real findings F-SMPC-1..4: lost guest SVME, wrong VMCB intercept word,
+missing intercepted-instruction retirement, sibling armed V_IRQ cleared.
+Fixed-state tests use live extracted production bodies, not hand-coded fixes.
+  python3 tools/check-ext-smp-defects.py
+  python3 tools/check-ext-smp-defects.py --rev c25745865 --expect-red
+Four corrected passes; four BASE semantic assertion failures (exit101),
+compilation required to succeed. 5126 additional SVM fixed-state cases PASS.
+Previous F-SMP-1/2/3 remain closed; no new concurrent-product violation.
+
+Rebuild / span:
+  bash tools/linux-guest/pack-ext-smp-concurrency-initramfs.sh target/ext-smp-rebuild-one.cpio
+  cp target/ext-smp-concurrency-initramfs/init target/ext-smp-rebuild-one.init
+  bash tools/linux-guest/pack-ext-smp-concurrency-initramfs.sh target/ext-smp-rebuild-two.cpio
+  cmp target/ext-smp-rebuild-one.init target/ext-smp-concurrency-initramfs/init
+  cmp target/ext-smp-rebuild-one.cpio target/ext-smp-rebuild-two.cpio
+  cmp target/ext-smp-rebuild-two.cpio target/linux-guest/initramfs.cpio
+PASS byte-identical twice, equal to the carrier input. Binary9744B SHA256
+62776211be3675e2a90e94aa312644eb8b5aa838e27664c85118d0c6eaf32b29;
+CPIO10752B SHA25654d2b18cc71f20cef0cd8c55569e0e991db3ecbe39d12de3406644df6af1c5d3.
+  RUSTFLAGS='-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker' cargo build -p vmm_smoke --target x86_64-unknown-none --release --features ext-smp-concurrency,w22-virtio-console
+  python3 tools/measure-ext-smp-span.py <featured-union-ELF>
+Union SHA256e68af8f94535a01ee7833d2d1e53fb24ef8637fb66f10c712e0d89536f23e48e;
+PT_LOAD133(108+14+11)+stack16+DDENV1=demand150; live3888..4043,
+capacity155, required edge4038 fits. Loader span/historical pins untouched.
+Default VMM and ext-smp-ipi VMM cargo checks PASS (release none target).
+
+Paired whole-suite final results and per-name assertion classification are
+recorded in suite-classification.txt after the complete final run. Both
+8MiB attempts stopped at the same inherited r21_2 stack overflow; final
+paired runs use 32MiB and one test thread. The base is a clean detached
+c25745865 worktree; current has the final implementation. Old pins stay intact.
+
+ABI / authoring:
+  bash tools/check-abi-freeze.sh
+  git diff --check
+  rustfmt --edition 2021 kernel/tests/r01a-host/src/r_ext_smp_concurrency.rs kernel/logs/ext-smp-concurrency/{bus-products,vmcs-concurrent,concurrent-products}.rs
+New authored lines/files are US-ASCII. Captured compiler diagnostics are
+verbatim outputs and may contain inherited Unicode; never silently rewritten.
+No shared ABI surface, syscall row, scalar argument, init loader, old proof
+assertion, old defect pin, or user checkout edits authored by this lane.
+CI billing-red is the supplied org-wide condition; local gates carry verdict.

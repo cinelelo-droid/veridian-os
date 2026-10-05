@@ -1132,3 +1132,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # record under kernel/logs/w25-sysv-msq/)
 !kernel/logs/w25-sysv-msq/**/*.log
 !kernel/logs/w25-sysv-msq/**/*.txt
+
+# ext-smp-concurrency carrier and proof evidence
+!kernel/logs/ext-smp-concurrency/**/*.log
+!kernel/logs/ext-smp-concurrency/**/*.txt
