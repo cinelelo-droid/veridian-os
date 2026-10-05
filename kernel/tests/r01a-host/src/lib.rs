@@ -11566,6 +11566,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge31", /* Re-aim (audit-merge-31): this lane's pin mod admitted sorted */
         "r_audit_merge32", /* Re-aim (audit-merge-32): this lane's pin mod admitted sorted */
         "r_audit_merge33", /* Re-aim (audit-merge-33): this lane's pin mod admitted sorted */
+        "r_audit_merge34", /* Re-aim (audit-merge-34): this lane's pin mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
@@ -12665,6 +12666,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-31 |", /* Re-aim (audit-merge-31): this lane's ledger row admitted sorted */
         "| audit-merge-32 |", /* Re-aim (audit-merge-32): this lane's ledger row admitted sorted */
         "| audit-merge-33 |", /* Re-aim (audit-merge-33): this lane's ledger row admitted sorted */
+        "| audit-merge-34 |", /* Re-aim (audit-merge-34): this lane's ledger row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
         "| audit-pm-internals |", /* Re-aim (audit-pm-internals): this lane's ledger row admitted sorted */
@@ -23457,3 +23459,20 @@ pub mod r_w25_sysv_sem;
 // successor_admits hatch. /* Re-aim (corr-w25-signalfd):
 // this lane's END decl */
 pub mod r_corr_w25_signalfd;
+// LANE audit-merge-34 -- integrator-quality audit of the
+// twenty-merge window 2b1cbd538..d5efe7493 (17 spine
+// landings + 3 lane-side fusions): every union merge
+// resolved contested junction files as true 3-way multiset
+// unions; four landings contained. Verdict 0c/0M/1m/3n --
+// one live integrator-owned defect (the m-AM32-1 pin's
+// stale-side needle re-aimed onto the live literal by five
+// unions; unsatisfiable at tip) plus three documented n
+// classes (MODS sortedness overshoot, unmarked sibling-pin
+// re-aim provenance, truncated r_w25_eventfd decl block).
+// Pins kernel/tests/r01a-host/src/r_audit_merge34.rs; report
+// docs/audits/AUDIT-MERGE-34.md; sidecar kernel/logs/
+// solo-integration/audit-merge-34.cmd.txt; evidence
+// kernel/logs/audit-merge-34/. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+// /* Re-aim (audit-merge-34): this lane's END decl */
+pub mod r_audit_merge34;
