@@ -12304,6 +12304,18 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25sc_chk = 0u64;
     let mut w25sc_wr = 0u64;
     let mut w25sc_cdt = 0u64;
+    let mut w25mq_ini = 0u64;
+    let mut w25mq_opn = 0u64;
+    let mut w25mq_att = 0u64;
+    let mut w25mq_ega = 0u64;
+    let mut w25mq_snd = 0u64;
+    let mut w25mq_ful = 0u64;
+    let mut w25mq_rcv = 0u64;
+    let mut w25mq_nfy = 0u64;
+    let mut w25mq_tmo = 0u64;
+    let mut w25mq_inh = 0u64;
+    let mut w25mq_unl = 0u64;
+    let mut w25mq_all = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -15315,6 +15327,49 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25sc cdt ") {
                                             w25sc_cdt += 1;
+                                        }
+                                        // W25 (posix-mq): the message-
+                                        // queue chain's stage markers
+                                        // (`w25mq <stage>`). `opn fail`
+                                        // is the only abort mark and
+                                        // never counts as its stage.
+                                        if uart.line(n).contains("w25mq init ") {
+                                            w25mq_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25mq opn ")
+                                            && !uart.line(n).contains("opn fail")
+                                        {
+                                            w25mq_opn += 1;
+                                        }
+                                        if uart.line(n).contains("w25mq att ") {
+                                            w25mq_att += 1;
+                                        }
+                                        if uart.line(n).contains("w25mq ega ") {
+                                            w25mq_ega += 1;
+                                        }
+                                        if uart.line(n).contains("w25mq snd ") {
+                                            w25mq_snd += 1;
+                                        }
+                                        if uart.line(n).contains("w25mq ful ") {
+                                            w25mq_ful += 1;
+                                        }
+                                        if uart.line(n).contains("w25mq rcv ") {
+                                            w25mq_rcv += 1;
+                                        }
+                                        if uart.line(n).contains("w25mq nfy ") {
+                                            w25mq_nfy += 1;
+                                        }
+                                        if uart.line(n).contains("w25mq tmo ") {
+                                            w25mq_tmo += 1;
+                                        }
+                                        if uart.line(n).contains("w25mq inh ") {
+                                            w25mq_inh += 1;
+                                        }
+                                        if uart.line(n).contains("w25mq unl ") {
+                                            w25mq_unl += 1;
+                                        }
+                                        if uart.line(n).contains("w25mq all ") {
+                                            w25mq_all += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -19468,6 +19523,44 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25sc cdt ") {
             w25sc_cdt += 1;
         }
+        if uart.line(uart.pending()).contains("w25mq init ") {
+            w25mq_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mq opn ")
+            && !uart.line(uart.pending()).contains("opn fail")
+        {
+            w25mq_opn += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mq att ") {
+            w25mq_att += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mq ega ") {
+            w25mq_ega += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mq snd ") {
+            w25mq_snd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mq ful ") {
+            w25mq_ful += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mq rcv ") {
+            w25mq_rcv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mq nfy ") {
+            w25mq_nfy += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mq tmo ") {
+            w25mq_tmo += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mq inh ") {
+            w25mq_inh += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mq unl ") {
+            w25mq_unl += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mq all ") {
+            w25mq_all += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -20786,6 +20879,36 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25sc_wr);
     print(" cdt=");
     print_u64(w25sc_cdt);
+    print("\n");
+
+    // W25 (posix-mq) census: the message-queue marker-line ledger,
+    // leg-verified -- every `init`/`opn`/`att`/`ega`/`snd`/`ful`/
+    // `rcv`/`nfy`/`tmo`/`inh`/`unl`/`all` line the UART door
+    // carried; any short count names the mq step the wire never saw.
+    print("[vmm_smoke] w25mq done: ini=");
+    print_u64(w25mq_ini);
+    print(" opn=");
+    print_u64(w25mq_opn);
+    print(" att=");
+    print_u64(w25mq_att);
+    print(" ega=");
+    print_u64(w25mq_ega);
+    print(" snd=");
+    print_u64(w25mq_snd);
+    print(" ful=");
+    print_u64(w25mq_ful);
+    print(" rcv=");
+    print_u64(w25mq_rcv);
+    print(" nfy=");
+    print_u64(w25mq_nfy);
+    print(" tmo=");
+    print_u64(w25mq_tmo);
+    print(" inh=");
+    print_u64(w25mq_inh);
+    print(" unl=");
+    print_u64(w25mq_unl);
+    print(" all=");
+    print_u64(w25mq_all);
     print("\n");
 
     // W18 (syscall-census) census: the exit-sampled frame ledger --

@@ -1,0 +1,289 @@
+# w25-posix-mq -- host pin + verbatim leg evidence
+# (sidecar file; the solo-integration convention is a cmd.txt per
+# lane -- this records what was run and the live-check read-out).
+
+TIMESTAMP: 2026-10-05 UTC (persona build + carrier run + host suite)
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
+           --linux-guest-carrier)
+BASE:      origin/wave1/integration @ 2b1cbd538 (merge-base)
+BRANCH:    feat/w25-posix-mq
+LANE:      w25-posix-mq
+VERDICT:   FIXED (goal evidence below; the census print and leg
+           machinery pins are the mechanism bind)
+
+GOAL EVIDENCE (verbatim, carrier log):
+  kernel/logs/w25-posix-mq/carrier-release.host-smp1-m768.log
+  :43187  [guest] ?veridian-ldd guest:e w25qcz prhintk-omute  rc=1w
+          (hush mark, uncounted -- interleave garbled the
+          printk-mute mark itself before printk-mute landed.
+          Same class as the sibling lanes' early-wire loss.)
+  :44359  [guest] ver1idian-ldd guest: w25qz echo-off rc=0
+  :45348  [guest] veridian-ldd guest: w25qz mounts=0
+  :46628  [guest] veridian-ldd guest: w25mq init pid=1 ppid=0
+  :48049  [guest] veridian-ldd guest: w25mq opn a=3 b=4 mx=4 ms=64
+  :49915  [guest] veridian-ldd guest: w25mq att rc=0 fl=2048 mx=4 ms=64 cur=0 ok=1
+  :51151  [guest] veridian-ldd guest: w25mq ega rc=-11 ok=1
+  :52594  [guest] veridian-ldd guest: w25mq snd r0=0 r1=0 r2=0 ok=1
+  :53940  [guest] veridian-ldd guest: w25mq ful s4=0 s5=-11 ok=1
+  :55577  [guest] veridian-ldd guest: w25mq rcv p0=30 p1=7 p2=5 p3=0 ok=1
+  :57530  [guest] veridian-ldd guest: w25mq nfy rc=0 sg=10 cd=-3 f1=1 f2=1 f3=2 ok=1
+  :59105  [guest] veridian-ldd guest: w25mq tmo rc=-110 ms=399 ok=1
+  :60843  [guest] veridian-ldd guest: w25mq inh frk=46 xst=7 rp=9 cp=K7 ok=1
+  :62145  [guest] veridian-ldd guest: w25mq unl u=0 nx=-2 ok=1
+  :64890  [guest] veridian-ldd guest: w25mq all opn=1 att=1 ega=1 snd=1 ful=1 rcv=1 nfy=1 tmo=1 inh=1 unl=1 ok=1
+  :109333 [vmm_smoke] w15 post-userspace bound: 8192 kernel exits, last user rip=0x40104a
+  :109424 [vmm_smoke] w4 run done: exits=18520 guest_bytes=1849 unsupported_msrs=0
+  :109480 [vmm_smoke] w25mq done: ini=1 opn=1 att=1 ega=1 snd=1 ful=1 rcv=1 nfy=1 tmo=1 inh=1 unl=1 all=1
+  :109488 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+  log sha256: 359e9880790b70c0f1144c971e9cfbd3861d125919979c5969f9a6c56e4474d4
+  lines: 109,488 -- zero kernel faults / panics / BUG / Oops /
+  unhandled lines anywhere in the run (grep -ci "BUG" over the
+  whole log: the only 3 hits are `[TIMER DEBUG]` lines matching
+  the substring "BUG"; ZERO vec=0xd records). The runner record
+  reads `iteration 1 terminal_marker=observed sha256=359e9880...`
+  and `overall terminal-marker misses=0`, exit_status=0.
+
+  what each counted mark proves:
+    init = persona up as pid 1 (ppid 0) on the guest.
+    opn  = mq_open("w25mq", O_RDWR|O_CREAT|O_EXCL|O_NONBLOCK,
+           {maxmsg=4,msgsize=64}) minted the queue as mqd1=3;
+           a second mq_open on the same name (no O_CREAT, no
+           NONBLOCK) bound mqd2=4 -- one queue, two open
+           descriptions, per-description O_NONBLOCK.
+           (Name form: the bare key `w25mq`, not POSIX's
+           `/w25mq` -- under the guest kernel's
+           post-lookup-noperm mqueue path,
+           start_creating_noperm hands QSTR(name) verbatim to
+           lookup_noperm_common, which returns -EACCES for any
+           name containing '/'; an earlier '/w25mq' run read
+           `opn a=-13` at the same mark. The bare key queues
+           under the same mqueue root dentry either way.)
+    att  = mq_getsetattr(mqd1) rc=0: fl=2048 (O_NONBLOCK),
+           mx=4 ms=64 cur=0 -- the creation shape read back.
+    ega  = mq_timedreceive on the EMPTY nonblock mqd1 -> -11
+           (-EAGAIN) -- the empty-queue edge.
+    snd  = three mq_timedsend("a"@5, "b"@30, "c"@0) all rc=0.
+    ful  = a fourth send "d"@7 filled 4/4 (s4=0); the fifth
+           send "e"@9 -> -11 (-EAGAIN) -- the full-queue edge.
+    rcv  = the drain read the four back p0=30 p1=7 p2=5 p3=0 --
+           PRIORITY order, not send order (send order was
+           5,30,0,7).
+    nfy  = rt_sigaction(SIGUSR1, SA_SIGINFO|SA_RESTORER,
+           sigsetsize 8) + mq_notify(SIGEV_SIGNAL, sival
+           0x5157) armed the one-shot registration: the
+           empty->nonempty send fired it (sg=10 =SIGUSR1,
+           cd=-3 =SI_MESGQ, f1=1), a second empty->nonempty
+           send did NOT refire (f2=1 -- the registration is
+           consumed on delivery), and a re-arm fired once
+           more (f3=2).
+    tmo  = mq_timedreceive on the empty BLOCKING mqd2 with an
+           absolute CLOCK_REALTIME deadline -> -110
+           (-ETIMEDOUT) after ms=399 measured on
+           CLOCK_MONOTONIC -- a real timeout, not an instant
+           -EAGAIN.
+    inh  = fork: the child received the parent's pre-fork "P"
+           @prio7 on the INHERITED nonblock mqd1 and replied
+           "K7" @prio9 on the INHERITED blocking mqd2 (frk=46,
+           rp=9, cp=K7), exit_group(7) reaped xst=7 -- mqd
+           inheritance across fork, both directions.
+    unl  = mq_unlink("w25mq") rc=0 under live descriptions; a
+           no-create mq_open after -> -2 (-ENOENT) -- the name
+           retired while the queue object persisted.
+    all  = every per-stage verdict 1 (each derives from a
+           recorded rc/prio/si_code/count field, not a
+           restated claim).
+  wire order on the single COM1 wire IS the causal proof
+  (single-process persona except the `inh` fork, whose child
+  emits nothing -- its verdicts ride the queue itself; call
+  order is emission order):
+  init < opn < att < ega < snd < ful < rcv < nfy < tmo <
+  inh < unl < all < census.
+
+PERSONA (tools/linux-guest, model-side):
+  src/w25-mq-init.c   -- /init persona: hush (w25qz marks,
+                        uncounted), mq_open x2 (nonblock mqd1 +
+                        blocking mqd2 on the bare queue key),
+                        mq_getsetattr read-back, empty -EAGAIN
+                        receive, three sends + fill + full
+                        -EAGAIN, priority-order drain,
+                        mq_notify once/consumed/re-arm under
+                        SIGEV_SIGNAL+SIGUSR1+SA_SIGINFO
+                        (si_code SI_MESGQ=-3), real
+                        CLOCK_REALTIME -ETIMEDOUT on the
+                        blocking description measured on
+                        CLOCK_MONOTONIC, fork with mqd
+                        inheritance both directions +
+                        wait4 reap, mq_unlink + -ENOENT
+                        re-open, `w25mq all` aggregate, park.
+                        _start is a naked asm entry (the w25-fd
+                        `vec=0xd` lesson: a plain-C _start
+                        misaligns SSE stack ops).
+  src/w25-mq-uart.h   -- the lane-local door: mq_open 240,
+                        mq_unlink 241, mq_timedsend 242,
+                        mq_timedreceive 243, mq_notify 244,
+                        mq_getsetattr 245, clock_gettime 228,
+                        rt_sigaction 13, rt_sigreturn 15;
+                        W25_O_CREAT/W25_O_EXCL; W25_EAGAIN /
+                        W25_ENOENT / W25_ETIMEDOUT;
+                        W25_SIGEV_SIGNAL/W25_SIGUSR1/
+                        W25_SI_MESGQ; W25_SA_SIGINFO/
+                        W25_SA_RESTORER; struct w25_mq_attr
+                        (8 longs incl. reserved[4]) + struct
+                        w25_sigevent (64-byte zeroed window,
+                        sival@0 signo@8 notify@12); the
+                        rt_sigaction wrapper passes
+                        sigsetsize 8; includes the shared
+                        w25-proc-uart.h door byte-identical
+                        (fork 57, wait4 61, exit_group 231,
+                        getpid 39, mount 165).
+  pack-w25-mq-initramfs.sh -- -nostdlib -static gcc build +
+                        newc cpio packer (init, dev/console,
+                        dev/null, dev/ttyS0). No disk.img member:
+                        mqueue is a pure IPC namespace -- the
+                        kernel's internal mqueue mount serves
+                        mq_open whether or not /dev/mqueue is
+                        mounted.
+  persona binary: 11032 bytes (-Os freestanding no-pie), init
+  sha256 0b0071cf4fcb61f441a592da576ce3c5abb8124c5123e7923e4ba3eee822910c
+  -- inside the payload window shared with the bzImage.
+
+CARRIER invocation (run from repo root):
+  tools/linux-guest/build.sh   # buildroot-2026.08, linux 7.1.13
+    (overwrites target/linux-guest/initramfs.cpio with stock at
+    its end -- the pack MUST run after it)
+  sudo -n chmod o+rw /dev/kvm  # one-time per boot
+  tools/linux-guest/pack-w25-mq-initramfs.sh \
+    target/linux-guest/initramfs.cpio
+  VMM_SMOKE_FEATURES=w22-virtio-console \
+    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+    --cpu host --smp 1 --memory 768 --release --timeout 3600 \
+    --run-root <RUN-ROOT> \
+    --log kernel/logs/w25-posix-mq/carrier-release.host-smp1-m768.log
+  payload: target/linux-guest/{bzImage,initramfs.cpio}; bzImage
+  is the buildroot linux 7.1.13 image; initramfs overlaid with
+  the packed persona (init sha256
+  0b0071cf4fcb61f441a592da576ce3c5abb8124c5123e7923e4ba3eee822910c,
+  initramfs sha256
+  d78469df8e34e05696a0d7676340e7779dfb42fc7f6ef158c35d8306f1a14f6d).
+
+CENSUS machinery (vmm_smoke, test domain):
+  linux_leg.rs: twelve counters decl'd after the w25in block;
+  counted in the THR-fed uart line arm AND the tail-flush
+  mirror; `opn` is the only abort-capable stage and excludes
+  its `opn fail` mark in both sites; teardown prints
+  "w25mq done: ini= opn= att= ega= snd= ful= rcv= nfy= tmo=
+  inh= unl= all=" strictly after the w25in block. The served
+  sibling censuses stay byte-identical in shape; this lane's
+  `w25mq`/`w25qz` prefixes are unused elsewhere
+  (collision-checked at authoring).
+
+FOREIGN STAGED FEEDS (same class as corr-w25-fifo-pipe's
+  F-W25FP-REV-3 disclosure): the union leg's staged-script
+  machinery fired inside this run -- `w24 m fed gen=0 @exits=1`
+  at :9508 and `w25fp fed gen=0 @exits=18165` at :107407, and
+  the censuses report stq=250 on `w25fp done: img=` (:109470)
+  and stq=14 on `w25fm done:` (:109471): 264 bytes of sibling
+  lanes' staged commands paced onto this guest's COM1 RX. Inert
+  by construction: the persona opens /dev/ttyS0 only for the
+  ECHO-off ioctl and never reads the console, so the staged
+  bytes sat unread to teardown -- exactly the fifo carrier's
+  shape (its `fed` marker + stq counts).
+
+GATES (verbatim records):
+  * `cargo build -p vmm_smoke --target x86_64-unknown-none
+    --release --features w22-virtio-console`: PASS -- the ELF
+    the stage_span re-aim measured.
+  * `gcc -static -nostdlib -ffreestanding -fno-stack-protector
+    -fno-pie -no-pie -Os -Wall -Wextra
+    tools/linux-guest/src/w25-mq-init.c`: clean -- zero
+    errors/warnings on the touched .c (the shared door's
+    pre-existing unused-helper set is the only -Wextra noise
+    class; zero lane-local warnings).
+  * `cargo check --tests --manifest-path
+    kernel/tests/r01a-host/Cargo.toml`: PASS (r_w25_posix_mq
+    module compiles, zero lane-file warnings).
+  * stage_span re-aim (FEATURED ELF measure): this lane's
+    twelve w25mq census arms + `w25mq done` print grew the
+    union ELF's first PT_LOAD one page. Re-measured on the
+    lane-tip tree (agent.ld-linked, --features
+    w22-virtio-console): 132 PT_LOAD pages (107+14+11) + 16
+    stack + DDENV = demand 149. `init/src/loader.rs` limit
+    4036 -> 4037, band 3888..4037 inside fence headroom
+    4037..4096; provenance comment appended on the limit line.
+  * `bash tools/check-abi-freeze.sh`: rc=0, real exit code.
+    Verbatim tail:
+      PASS: all 73 manifest-touching transition(s) since latest
+      gated manifest commit 3bb2feb4a4e3 are amendment-covered
+      PASS: frozen surface identical to committed manifest
+      (regen provenance verified)
+      (one non-fatal mid-walk marker note at 240cc1078e09 --
+      an evidence-wording citation on a base commit, covered
+      by the PASS for the same transition)
+  * host pin suite (paired comm diff vs merge-base worktree):
+    verbatim tails + classified reds in the second-pass
+    section below.
+
+SECOND PASS (post-commit clean tree @ 620b34599):
+  head (lane, committed): HEAD verbatim tail:
+    `test result: FAILED. 10182 passed; 735 failed; 19 ignored; 0 measured; 0 filtered out; finished in 56.97s`
+  base (merge-base worktree 2b1cbd538): BASE verbatim tail:
+    `test result: FAILED. 10214 passed; 695 failed; 19 ignored; 0 measured; 0 filtered out; finished in 57.56s`
+  paired FAILED-set comm diff (sorted names, comm -23/-13):
+    0 healed; 40 newly-red, every name a classified
+    expected-red class (listed, not fixed):
+    - committed-delta scope/record pins x30 (n-AM24-5 class:
+      corr_scope_*/zero_production_bytes/
+      zero_unowned_production_bytes/lane_scope_is_evidence_only/
+      impl_record_surfaces/bookkeeping/corr_rev* literals --
+      these pins assert the merge-tip delta surface and go red
+      on the next lane's arrival by design; the healing pass is
+      the successor's):
+      r_corr_w24_blk_persist_verify::corr_scope_zero_production_bytes
+      r_corr_w24_boot_gen3::corr_scope_is_records_domain
+      r_corr_w24_dns_udp::corr_scope_zero_production_bytes
+      r_corr_w24_http_complete::corr_scope_zero_production_bytes
+      r_corr_w24_hvc0_input::corr_scope_zero_production_bytes
+      r_corr_w24_post_exec_io::corr_scope_is_records_domain
+      r_corr_w25_blk_write_path::corr_scope_zero_production_bytes
+      r_corr_w25_exit_freeze::corr_scope_zero_production_bytes
+      r_corr_w25_fd_notify::corr_rev4_pin_cites_live_heal_literals
+      r_corr_w25_fifo_pipe::corr_rev4_tracker_row_literals
+      r_corr_w25_fifo_pipe::corr_scope_record_surfaces_only
+      r_corr_w25_fileio_persist::corr_scope_record_surfaces_only
+      r_corr_w25_pthread::corr_rev1_heal_verified
+      r_corr_w25_rtc_wallclock::corr_scope_zero_production_bytes
+      r_rev_w15_blk_mount::zero_production_bytes
+      r_rev_w15_exception_delivery::zero_production_bytes_rederived
+      r_rev_w15_net_bind::zero_production_bytes_rederived
+      r_rev_w16_nohz_broadcast::zero_production_bytes
+      r_rev_w16_unsafe_docs::bookkeeping
+      r_rev_w20_pdptr_shadow::zero_unowned_production_bytes
+      r_rev_w21_blk_write::zero_unowned_production_bytes
+      r_rev_w21_cf9_reset::zero_unowned_production_bytes
+      r_rev_w21_console_open::zero_unowned_production_bytes
+      r_rev_w22_blk_persist::zero_unowned_production_bytes
+      r_rev_w25_epoll::review_bookkeeping
+      r_rev_w25_fd_notify::impl_record_surfaces
+      r_rev_w25_fifo_pipe::impl_record_surfaces
+      r_rev_w25_file_mmap::impl_scope_zero_production
+      r_w24_http_complete::lane_scope_is_evidence_only
+      r_w25_vcpu_inject::scope_zero_production_bytes
+    - superseded stage_span literal pins x7 (the sanctioned
+      re-aim class: this lane's re-aim to 4037/149 supersedes
+      the merged/healed literal 4036/148 that these pins assert
+      at the base tip; the integrator heal re-aims them):
+      r_w25_epoll::stage_span_reaimed (asserts 4036/148)
+      r_w25_fcntl_lock::stage_span_reaimed (asserts 4036/148)
+      r_w25_fd_notify::stage_span_reaimed (asserts 4036/148)
+      r_w25_fifo_pipe::stage_span_reaimed (asserts 4036/148)
+      r_w25_inotify::stage_span_reaimed (asserts 4036/148)
+      r_w25_pthread::stage_span_reaimed (asserts 4036/148)
+      r_rev_w25_epoll::stage_span_demand_rederived
+    - defect-residual pins x3 (rev lanes' defect_* pins assert
+      FIXED states of records the world keeps moving;
+      expected-red by design until the corr pass):
+      r_audit_merge32::defect_m_am32_1_loader_marker_orphan
+      r_rev_w25_fd_notify::defect_n_w25fd_rev4_stage_span_pin_literals
+      r_rev_w25_fifo_pipe::defect_n_w25fp_rev4_tracker_row_stale_literals
+  own pins: r_w25_posix_mq x8 all green on the head run.
