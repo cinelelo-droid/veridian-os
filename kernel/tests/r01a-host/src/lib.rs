@@ -12133,6 +12133,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_pthread", /* Re-aim (rev-w25-pthread): review pin mod admitted sorted */
         "r_rev_w25_rtc_wallclock", /* Re-aim (rev-w25-rtc-wallclock): review pin mod admitted sorted */
         "r_rev_w25_signal_delivery", /* Re-aim (rev-w25-signal-delivery): review pin mod admitted sorted */
+        "r_rev_w25_signalfd", /* Re-aim (rev-w25-signalfd): review pin mod admitted sorted */
         "r_rev_w25_splice", /* Re-aim (rev-w25-splice): review pin mod admitted sorted */
         "r_rev_w25_sysv_shm", /* Re-aim (rev-w25-sysv-shm): review pin mod admitted sorted */
         "r_rev_w25_tcp_bulk", /* Re-aim (rev-w25-tcp-bulk): review pin mod admitted sorted */
@@ -13368,6 +13369,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-splice |", /* Re-aim (w25-splice): this lane's ledger row admitted sorted */
         "| w25-splice-rev |", /* Re-aim (rev-w25-splice): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-signalfd |", /* Re-aim (w25-signalfd): this lane's ledger row admitted sorted */
+        "| w25-signalfd-rev |", /* Re-aim (rev-w25-signalfd): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-sysv-shm |", /* Re-aim (w25-sysv-shm): this lane's ledger row admitted sorted */
         "| w25-sysv-shm-rev |", /* Re-aim (rev-w25-sysv-shm): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-tcp-bulk |", /* Re-aim (w25-tcp-bulk): this lane's ledger row admitted sorted */
@@ -23342,3 +23344,31 @@ pub mod r_corr_w25_posix_mq;
 // successor_admits hatch.
 // /* Re-aim (w25-signalfd): this lane's END decl */
 pub mod r_w25_signalfd;
+
+
+// LANE rev-w25-signalfd -- the hostile independent review of
+// w25-signalfd (impl merged at `a46d8c513`, PR #448).
+// Verdict REVISE 0c/0M/0m/5n: the thirteen-mark w25sf chain
+// + census re-derive verbatim from the committed carrier
+// (sha256 7905ff06.., 109,337 lines); the signalfd mechanism
+// substance (empty-queue -EAGAIN, mask-tracked poll
+// readiness, the 128-byte signalfd_siginfo deep-decode,
+// the live mask replacement, read-consumes proven by the
+// d1=1 unblock count) is fully proven. Five defect pins
+// assert FIXED states, expected-red until corr: F-W25SF-REV-1
+// (n) all four abort-capable stages emit the counted mark
+// before the fail check -- abort still counts the stage;
+// F-W25SF-REV-2 (n) `w25qz` is the posix-mq lane's hush
+// prefix, not lane-unique; F-W25SF-REV-3 (n) the row's
+// all-zero sibling-census parenthetical is falsified by
+// w25fp stq=250 + w25fm stq=14; F-W25SF-REV-4 (n) the
+// sidecar's `grep -ci "BUG"` record says 0 hits, the log
+// yields 3 (TIMER DEBUG noise); F-W25SF-REV-5 (n) MODS/ROWS
+// admits unsorted at the merge tip (union fold).
+// Review doc `docs/reviews/REVIEW-W25-SIGNALFD.md`; sidecar
+// `kernel/logs/solo-integration/rev-w25-signalfd.cmd.txt`;
+// evidence `kernel/logs/rev-w25-signalfd/`. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-signalfd):
+// this lane's END decl */
+pub mod r_rev_w25_signalfd;

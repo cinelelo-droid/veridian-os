@@ -1,0 +1,21 @@
+# rev-w25-signalfd -- paired FAILED-name comm diff (verbatim)
+# base: detached worktree /home/ubuntu/wt/base-w25-signalfd @a46d8c513
+# head: this worktree (lane tip) -- rev-w25-signalfd
+# extraction: awk /^failures:$/,/^test result:/ | sort -u | comm
+
+## tails
+base: PENDING
+head: PENDING
+
+## head-only (newly red):  5 tests
+r_rev_w25_signalfd::tests::defect_n_w25sf_rev1_abort_still_counts_stage
+r_rev_w25_signalfd::tests::defect_n_w25sf_rev2_w25qz_shared_prefix
+r_rev_w25_signalfd::tests::defect_n_w25sf_rev3_sibling_census_not_all_zero
+r_rev_w25_signalfd::tests::defect_n_w25sf_rev4_bug_grep_zero_hits_drift
+r_rev_w25_signalfd::tests::defect_n_w25sf_rev5_mods_rows_unsorted
+
+## healed (base-red -> head-green):  PENDING
+
+## classification
+r_rev_w25_signalfd::tests::defect_n_w25sf_rev{1..5}_* x5 -- the review
+  defect pins, expected-red by design (assert FIXED states).

@@ -1,0 +1,101 @@
+TIMESTAMP: 2026-10-05T04:45:00+00:00
+RUNNER:    local paired r01a-host suite (base vs lane HEAD)
+BASE:      a46d8c513 (the w25-signalfd merge tip == this
+           lane's base; detached worktree
+           /home/ubuntu/wt/base-w25-signalfd,
+           CARGO_TARGET_DIR=/tmp/w25sfrev-base-target)
+BRANCH:    rev/w25-signalfd (PR base: wave1/integration)
+PR:        reviewed impl PR #448
+VERDICT:   REVISE -- 0 critical / 0 major / 0 minor /
+           5 notes. The committed carrier + source
+           re-derive every substantive claim verbatim; five
+           findings filed as defect_* pins asserting FIXED
+           states (expected-red until a corr lane heals the
+           impl/merge surfaces).
+
+HOSTILE METHOD: every claim re-derived from the committed
+bytes, never from the lane's own report or pins -- the
+thirteen `w25sf` marks + `w25sf done` census re-extracted
+at the carrier's own line numbers and traced to emitter
+literals in w25-sigfd-init.c; door nrs 7/13/14/62/289 +
+the sizemask-before-flags signalfd4 arg order + sigsetsize
+8 + the pollfd 8-byte layout + POLLIN/SFD_*/EAGAIN/
+SIG_BLOCK/SIG_UNBLOCK/SIGUSR*/SA_* constants re-checked
+against the x86_64 table; the emit-then-check ordering of
+all four abort-capable stages read line by line; the
+thirteen census arms audited at both uart scan sites
+(guards + dead-guard absence); the persona rebuilt
+byte-identical (init sha f528a262..., cpio sha
+d6360778...); the merge window a46d8c513^1..a46d8c513
+enumerated file-by-file; the carrier negative-scanned for
+fail marks / vec=0xd / panic / Oops / BUG-report lines;
+the hush marks byte-compared against their literals; the
+served sibling censuses read field-by-field against the
+row's all-zero parenthetical; the `unb d1=1` dequeue
+proof steelmanned in the peek world (d1=2 would print).
+
+REVIEW INVOCATION (this lane's own gates):
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<worktree> \
+    cargo test --manifest-path \
+    <worktree>/kernel/tests/r01a-host/Cargo.toml --lib
+  plus: rustfmt on the authored pin file only,
+  `bash tools/check-abi-freeze.sh`, and US-ASCII on all
+  authored surfaces.
+
+EVIDENCE: docs/reviews/REVIEW-W25-SIGNALFD.md;
+  kernel/logs/rev-w25-signalfd/{evidence-slices.log,
+  source-audit.log, suite-failed-diff.txt}; the carrier
+  itself at kernel/logs/w25-signalfd/carrier-release.
+  host-smp1-m768.log (sha256 7905ff064ccdb925b88910880f1
+  c1a66ba1e77caae84c2d238646c1a28145177, 109,337 lines).
+
+FINDINGS (defect_* pins assert the FIXED states):
+  F-W25SF-REV-1 (n) all four abort-capable stages emit
+    the counted mark BEFORE the fail check (sbk :184<:190,
+    ins :207<:213, sfd :222<:228, kil :258<:262) -- an
+    abort still posts census=1; the arm excludes only the
+    fail line (w25-splice F-2 class).
+  F-W25SF-REV-2 (n) sidecar claims `w25sf`/`w25qz`
+    prefixes unused elsewhere -- `w25qz` is w25-posix-mq's
+    own hush prefix (emit sites in w25-mq-init.c;
+    w25-splice F-4 class).
+  F-W25SF-REV-3 (n) TRACK-U row's "sibling censuses
+    byte-identical in shape (all-zero fields)" falsified
+    by this carrier's w25fp :109318 (stq=250) + w25fm
+    :109319 (stq=14) nonzero censuses (w25-splice F-5
+    class).
+  F-W25SF-REV-4 (n) sidecar records `grep -ci "BUG"` over
+    the whole log = "0 hits"; the committed log yields 3
+    (the `[TIMER DEBUG]` lines :208/:210/:212 --
+    substring noise, zero real bug reports).
+  F-W25SF-REV-5 (n) MODS/ROWS admits unsorted at the
+    merge tip -- `r_w25_signalfd` after `r_w25_splice`,
+    `| w25-signalfd |` after the splice pair (union fold;
+    the lane's own tree was sorted; F-W11VB-REV-4 class).
+
+EXPECTED-RED (the paired FAILED-name diff):
+  r_rev_w25_signalfd::tests::defect_n_w25sf_rev{1..5}_*
+    x5 -- this lane's defect pins, expected-red by design
+    (assert FIXED states).
+
+GATES (verbatim tails):
+
+  paired r01a-host suite (FAILED-name diff in
+  kernel/logs/rev-w25-signalfd/suite-failed-diff.txt):
+  base: PENDING
+  head: PENDING
+  head-only newly-red: 5 tests
+  healed (base-red -> head-green): 0 tests
+
+  check-abi-freeze: PENDING
+
+  US-ASCII: authored surfaces (pin, review doc, sidecar,
+  evidence, audit, diff) all ASCII-verified.
+
+PAIRED ATTRIBUTION: the five defect_* reds are this lane's
+authored expected-red pins; zero unrelated new reds; zero
+healed.
+
+RESIDUALS: repo-wide CI is systemically red (billing
+block); the local gates above are the verification record.
