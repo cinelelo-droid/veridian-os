@@ -1,0 +1,73 @@
+TIMESTAMP: 2026-10-05 audit-merge-34 lane
+RUNNER: devin session (integrator-quality audit lane)
+BRANCH: audit/merge-34
+WINDOW: 2b1cbd538..d5efe7493 (paired base worktree @2b1cbd538)
+SCOPE: ZERO kernel/src/shared/init/libveridian/vmm_smoke/tools
+authored bytes -- audit doc + census pins + evidence logs +
+bookkeeping admits only (TRACK-U row, lib.rs x3, .gitignore
+negation pair).
+
+VERDICT: 0c/0M/1m/3n
+
+m-AM34-1 (live, integrator-owned): five in-window unions
+re-aimed r_audit_merge32::defect_m_am32_1's stale-side
+!contains needle to the live literal (4037/4038/4039/4039/4041
+at bee942bca/1c243ad57/a46027d44/a46d8c513/44f642181) -- the
+discharged pin is unsatisfiable by construction at tip.
+defect_m_am34_1 asserts the healed state (live-side !=
+stale-side literals) -- EXPECTED-RED.
+
+n-AM34-1: heal 7ea45303e MODS resort claim overshoots (corr
+file* cluster still ASCII-unsorted; inherited inversion in
+rev MODS + corr ROWS). n-AM34-2: ~60 sibling-pin live literals
+re-aimed with zero appended Re-aim (integrator): <lane> union
+tags. n-AM34-3: r_w25_eventfd END decl is the 2-line shared
+tail alone (contained landing -- lane-authored bytes).
+
+GATE (own module needles, first pass):
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> \
+    cargo test --manifest-path \
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_audit_merge34::
+
+OWN-MODULE FIRST PASS (needle iteration, verbatim tail):
+  test result: FAILED. 7 passed; 3 failed; 0 ignored;
+  0 measured; 11138 filtered out -- red sites are this
+  lane's expected-red defect pin + bookkeeping needles
+  satisfied by artifacts authored later in this commit.
+
+EXPECTED-RED (asserts healed states):
+  r_audit_merge34::tests::defect_m_am34_1_am32_negation_self_contradictory
+
+INHERITED-RED (pre-window defect, window-exposed):
+  r_audit_merge32::tests::defect_m_am32_1_loader_marker_orphan
+  (red since bee942bca, the m-AM34-1 live defect)
+
+OTHER GATES:
+  tools/check-abi-freeze.sh -> PASS (all 73 manifest-touching
+  transitions amendment-covered; frozen surface identical to
+  committed manifest). One embedded row FAIL observed
+  (regen provenance @ 240cc1078e09 cites unresolvable
+  'decision A-IPC5-1-ABSOLUTE-DEADLINE.md: | wording |') --
+  pre-window marker defect, inherited as-is, gate exit 0.
+
+PAIRED SUITE (verbatim tails):
+  base @2b1cbd538 detached worktree:
+    test result: FAILED. 10213 passed; 696 failed;
+    19 ignored; 0 measured; 0 filtered out; finished in 48.65s
+  head (branch tip worktree):
+    test result: FAILED. 10417 passed; 712 failed;
+    19 ignored; 0 measured; 0 filtered out; finished in 50.05s
+
+  sorted FAILED-name diff: 17 new-red / 1 healed
+    new-red = this lane's expected-red defect_m_am34_1 +
+      the live m-AM34-1 defect pin (am32, red since
+      bee942bca) + 15 window-lane admitted-but-unhealed
+      rev/corr expected-red pins -- zero functional
+      regressions
+    healed = r_rev_w20_pdptr_shadow::
+      zero_unowned_production_bytes
+  evidence: kernel/logs/audit-merge-34/{base-suite,
+    base-failed,head-suite,head-failed,new-red,healed}.log
+
+HEAD RUN COMPLETE
