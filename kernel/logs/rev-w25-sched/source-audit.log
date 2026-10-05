@@ -1,0 +1,114 @@
+=== rev-w25-sched source audit (merged tip d674daac2) ===
+
+AUDIT-1  emit-after-check: PASS
+  tools/linux-guest/src/w25-sched-init.c: every stage computes
+  <stage>_ok from the real syscall rc; the counted mark emits
+  only inside if (<stage>_ok); else 'w25sd fail <stage>' + park().
+  18 stage fail paths + pip/frk infra fails + w25sy fail yld.
+  The fail token sits between prefix and stage, so 'w25sd fail
+  aff' can never alias the counted needle 'w25sd aff ' -- zero
+  fail-exclusion guards in the leg are SOUND (not lazy).
+  sst_ok consistent-pair rule verified: (rc==0 && pol==FIFO)
+  || (rc<0 && pol==OTHER) -- a capability-refused setscheduler
+  cannot fake the flip.
+
+AUDIT-2  CAP_SYS_NICE: PASS (three kernel verdicts)
+  sst rc=0 pol=1  -- setscheduler(SCHED_FIFO) succeeds only
+                   under CAP_SYS_NICE; getscheduler re-read
+                   proves the policy flipped.
+  prm req=7 pri=7 -- setparam(7) admitted on the live FIFO
+                   policy and getparam reads it back.
+  npr n0=20 rc=0 n2=25 -- setpriority(-5) (nice lowering)
+                   requires CAP_SYS_NICE; getpriority shows
+                   the raw 20-nice 25.
+
+AUDIT-3  affinity round-trip: PASS (real bytes)
+  aff rc=32 w0=0000000000000001 n=1 -- kernel copied 32
+  bytes (cpumask_size()); cpu0-only is the honest answer
+  for a 1-vCPU guest.
+  anr rc=0 rc2=32 -- setaffinity(cpu0) + getaffinity
+  re-read: real narrow write + real read-back.
+  ars rc=0 rc2=32 -- restore of the aff-recorded mask
+  round-trips (ars_ok demands mw == w0).
+
+AUDIT-4  rr_get_interval: PASS (honest zero)
+  rri rc=0 sec=0 nsec=0 -- verified against real Linux
+  6.6.14 source (kernel/sched/fair.c get_rr_interval_fair
+  returns NS_TO_JIFFIES(se->slice), base_slice 750000 ns;
+  sub-jiffy at every HZ -> 0 jiffies -> timespec64 {0,0}).
+  The persona pre-seeds tv_sec=-9/tv_nsec=-9; the printed
+  0/0 proves the kernel copy-out ran. rri_ok gates on
+  rc==0 && tv_sec>=0 && tv_nsec>=0 -- a stale buffer would
+  print -9 and fail. The 'non-zero' expectation in the
+  mandate is calibrated against 6.6.14's real answer:
+  0/0 IS the honest value (host 6.8 answers 2ms).
+  WAIVED: doc/sidecar gloss 'CFS slice zero' is loose but
+  not false; the value itself is verbatim-honest.
+
+AUDIT-5  bad-policy bound: PASS
+  inv rc=-22 pol=9 verbatim (sched_get_priority_max(9)
+  answers -EINVAL).
+
+AUDIT-6  yield child gating: PASS
+  yield_kid blocks on the go byte before touching COM1,
+  emits exactly one w25sy line, then writes 'a'/'f' on the
+  ack pipe and exit_group(7). Parent writes go AFTER its
+  own kid mark and blocks on ack before wait4; xit_ok
+  folds exited && xst==7 && rc==1 && ch=='a'. Census
+  sy_yld=1 matches the single committed mark :39345.
+
+AUDIT-7  nr map: PASS (independent uapi re-check)
+  w25-sched-uart.h defines vs x86_64 uapi: 24 yield,
+  140 getpriority, 141 setpriority, 142 setparam, 143
+  getparam, 144 setscheduler, 145 getscheduler, 146
+  prio_max, 147 prio_min, 148 rr_get_interval, 203
+  setaffinity, 204 getaffinity -- all exact. The brief's
+  127/149 are rt_sigpending/mlock; the lane's correction
+  disclosure is verbatim on the door header + doc.
+
+AUDIT-8  mark substitution: PASS
+  The brief's w25sc_/w25sx_ prefixes DO collide: linux_leg
+  carries needles 'w25sc cat ', 'w25sc ini ', 'w25sc all ',
+  'w25sc bad ' (sysv-shm child + seccomp lanes) and
+  'w25sx zrm/zw0/udo/brm/drm ' (sysv-sem children).
+  Substitution to w25sd/w25sy/w25nz is sound and disclosed
+  on every authored surface.
+
+AUDIT-9  census machinery: PASS
+  linux_leg.rs: twenty 'let mut w25sd_* = 0u64' decls +
+  w25sy_yld; each stage needle 'contains("w25sd <st> ")'
+  armed at BOTH the THR-fed arm and the tail-flush mirror;
+  the done print carries all 20 fields.
+
+AUDIT-10 census honesty: PASS
+  w25sd done: all 20 fields =1; every mark is a singleton
+  in the carrier; zero fail marks; zero panic/BUG/Oops.
+
+AUDIT-11 pack/persona determinism: PASS
+  pack-w25-sched-initramfs.sh re-run by this review emits
+  init sha256 efe40b8a..5fc1 and cpio 0bcbdf01..d4d2 --
+  byte-identical to the sidecar record.
+
+AUDIT-12 stage_span prov artifacts: SEAT PASS / NUMBERS DEFECT
+  limit line carries 4048 with the sched prov at chain END;
+  the pre-aim denial log is preserved verbatim (225 lines,
+  sha 29df1305, ':216 staging demand 160 exceeds declared
+  span 3888..4047; denied'). BUT see F-W25SD-REV-1: the
+  recorded merged-tip measure 143/160 (sha 6199cf0d) is a
+  pre-ipv6 tree; the real d674daac2 union ELF measures 146
+  pages = demand 163 > 160.
+
+AUDIT-13 impl bookkeeping seats: SEAT PASS / ORDER DEFECT
+  TRACK-U END row + lib.rs x3 seats + gitignore pair all
+  exist. BUT see F-W25SD-REV-2: MODS/ROWS admits sit at
+  admission order not sorted position (n-AM35-1 class).
+
+AUDIT-14 merge scope: PASS
+  diff --name-only d674daac2^1..d674daac2: 17 files, zero
+  under kernel/src/, shared/, libveridian/; init touched
+  only at init/src/loader.rs.
+
+AUDIT-15 sidecar honesty: PASS
+  w25-sched.cmd.txt claims verified verbatim against the
+  committed bytes (marks, shas, denial, gcc/rustfmt/ascii
+  gates, paired-suite 34 classified + 0 healed).

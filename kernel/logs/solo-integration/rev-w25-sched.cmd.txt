@@ -1,0 +1,202 @@
+rev-w25-sched -- verbatim invocation record
+==================================================
+branch: rev/w25-sched (cut at wave1/integration tip
+d674daac2 -- the impl merge itself; PR base
+wave1/integration)
+
+worktree:
+  git -C /home/ubuntu/repos/veridian-os worktree add \
+    /home/ubuntu/repos/veridian-os-rev-w25-sched \
+    -b rev/w25-sched origin/wave1/integration
+  (cut point d674daac2 == the tip at dispatch)
+
+subject under review: feat/w25-sched merged at d674daac2
+(PR #492). Claims verified adversarially, not trusted.
+
+VERDICT: REVISE -- 1 critical / 0 major / 0 minor / 1 note
+---------------------------------------------------------
+F-W25SD-REV-1 (C, integrator-owned): the committed
+  stage_span band base: 3888, limit: 4048 = 160 slots
+  under-covers the merged-tip union ELF. This review
+  rebuilt the FEATURED union ELF ON d674daac2
+  (agent.ld-linked, --features w22-virtio-console, the
+  run-w3 RUSTFLAGS verbatim):
+    sha256 7bfd97320b36a57f7cc25faef96ea704bc1705bf5a2be
+           96100a6e711dad35bb9
+    LOAD0 0x400000 + 0x78000 -> 120 pages
+    LOAD1 0x478000 + 0xe230  -> 15 pages
+    LOAD2 0x487000 + 0xa9c8  -> 11 pages
+    146 PT_LOAD + 16 stack + 1 DDENV = demand 163 > 160
+  The staging belt denies the 161st page: the merge tip
+  refuses vmm_smoke staging (the F-W25RL-REV-1 /
+  F-W25FP-REV-1 class, under by 3). Root cause verbatim:
+  both the w25-ipv6 and w25-sched prov entries claim the
+  SAME first-LOAD delta "117 -> 118"; sched's "union
+  supersession re-derived at the merge onto 6eaa8cd49 --
+  identical numbers" records a PRE-IPV6 measure
+  (git merge-base --is-ancestor 9a623adb7 3e867891d ->
+  rc 1; the ipv6 merge 968072e91 landed on integration
+  AFTER the lane's last refresh). The recorded merged-tip
+  sha256 6199cf0d is not the real merged-tip ELF.
+  FIXED asserted: limit >= 4051 + prov names the real
+  union numbers.
+
+F-W25SD-REV-2 (n): the MODS/ROWS admits sit at admission
+  order -- "r_w25_sched" after "r_w25_seccomp", and
+  "| w25-sched |" after "| w25-seccomp |" -- while ascii
+  sched < seccomp, so the sorted seats are one row
+  earlier. TRACK-U row claims "sorted MODS insert after
+  r_w25_rtc_wallclock" + "sorted ROWS insert after
+  | w25-rtc-wallclock-rev |"; arm comments claim
+  "admitted sorted"; the impl sidecar claims "MODS/ROWS
+  sorted inserts still adjacent-correct" -- all falsified
+  by the committed byte order. n-AM35-1 class.
+  FIXED asserted: seats re-sorted.
+
+HOSTILE METHOD
+--------------
+* carrier marks re-parsed verbatim at their own line
+  numbers; wire order re-derived (ini<gsc<gpm<bnd<yld<
+  kid<sy<xit<aff<anr<ars<sst<prm<rst<npr<np2<nrs<rri<inv
+  <all<done).
+* CAP_SYS_NICE proven by kernel verdicts, not comments:
+  sst rc=0 pol=1, prm req=7 pri=7, npr nice -5 -> 25.
+* affinity: rc=32 real bytes + narrow/restore re-reads;
+  cpu0-only verified honest on the 1-vCPU guest.
+* rr_get_interval: real 6.6.14 source fetched
+  (kernel/sched/fair.c get_rr_interval_fair ->
+  NS_TO_JIFFIES(750us base slice) = 0 jiffies); the
+  persona's -9/-9 pre-seed makes a stale buffer
+  detectable -- printed 0/0 is the kernel's own copy-out.
+* emit-after-check audited at all 20 sites; fail paths
+  enumerated (18 stage + pip/frk + w25sy).
+* go/ack pipe gate traced through yield_kid source.
+* nr map re-derived against x86_64 uapi by hand.
+* census machinery counted in linux_leg.rs (20 decls,
+  needles armed x2 at THR arm + tail-flush mirror,
+  done print with all fields).
+* pack rebuild re-run: byte-identical shas.
+* FEATURED union ELF rebuilt ON THE MERGED TIP and
+  measured with the kernel's own elf_load_pages formula.
+* merge diff enumerated (17 files; zero frozen bytes).
+* MODS/ROWS order re-checked by byte-position.
+
+REVIEW INVOCATION (verbatim)
+----------------------------
+* ELF re-measure:
+  CARGO_TARGET_DIR=/tmp/w25sd-elf-target \
+    RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" \
+    cargo build -p vmm_smoke --target x86_64-unknown-none \
+    --release --features w22-virtio-console
+  -> sha256 7bfd9732..35bb9, 146 PT_LOAD pages,
+     demand 163 (F-W25SD-REV-1).
+* persona+pack rebuild:
+  bash tools/linux-guest/pack-w25-sched-initramfs.sh \
+    /tmp/w25sd-verify.cpio
+  -> init efe40b8ac290c822f03cadca0139c0937cd1b793f9b1
+     31db07f9546cfb295fc1, cpio 0bcbdf01a77d4f1546bdbbf
+     1ea3d50ff271b610321c45a0f9b1a50d7aa0544d2
+     (byte-identical to the sidecar record).
+* ancestor proof:
+  git merge-base --is-ancestor 9a623adb7 3e867891d ; rc=1
+  git merge-base --is-ancestor 9a623adb7 d674daac2 ; rc=0
+* impl 9-pin re-validation on the merged tip:
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-w25-sched \
+    CARGO_TARGET_DIR=/tmp/w25sd-rev-target cargo test \
+    --manifest-path kernel/tests/r01a-host/Cargo.toml \
+    --lib r_w25_sched::  -> 9 passed; 0 failed.
+
+EVIDENCE
+--------
+docs/reviews/REVIEW-W25-SCHED.md
+kernel/logs/rev-w25-sched/evidence-slices.log
+kernel/logs/rev-w25-sched/source-audit.log
+kernel/logs/rev-w25-sched/suite-failed-diff.txt
+
+GATES
+-----
+* rustfmt --edition 2021 kernel/tests/r01a-host/src/
+  r_rev_w25_sched.rs: clean.
+* US-ASCII on every authored file (pin .rs, review doc,
+  TRACK-U row, .gitignore block, this sidecar, the three
+  evidence files): 0 non-ASCII bytes each.
+* This lane authors ZERO kernel/src/shared/init/vmm_smoke/
+  tools bytes and ZERO impl-pin/doc edits: the only
+  touched surfaces are the review doc, the rev pin file,
+  the TRACK-U END row, the lib.rs x3 admits (sorted MODS
+  + pair-adjacent ROWS + END decl + loader arm row), the
+  .gitignore pair, and kernel/logs/rev-w25-sched/*.
+* abi-freeze: NOT re-run by this lane (the impl's PASS
+  record stands; zero production bytes authored, the
+  check covers kernel/shared surfaces this lane never
+  touched).
+
+PAIRED ATTRIBUTION (base d674daac2 vs head)
+-------------------------------------------
+paired suite (verbatim, sequential):
+
+  git -C /home/ubuntu/repos/veridian-os worktree add \
+    --detach /tmp/w25sd-base d674daac2
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/tmp/w25sd-base \
+    CARGO_TARGET_DIR=/tmp/w25sd-base-target cargo test \
+    --manifest-path /tmp/w25sd-base/kernel/tests/r01a-host/Cargo.toml --lib
+    -> FAILED. 10779 passed; 818 failed; 19 ignored
+       (base-tip inherited reds; zero intersect this lane)
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-w25-sched \
+    CARGO_TARGET_DIR=/tmp/w25sd-head-target cargo test \
+    --manifest-path /home/ubuntu/repos/veridian-os-rev-w25-sched/kernel/tests/r01a-host/Cargo.toml --lib
+    -> FAILED. 10794 passed; 820 failed; 19 ignored
+       (base 818 + exactly the two expected-red defect_*
+        pins; +15 green pins; 0 healed; diff in
+        kernel/logs/rev-w25-sched/suite-failed-diff.txt)
+
+  module-level re-check (verbatim):
+    --lib r_rev_w25_sched:: -> 15 passed; 2 failed
+    (the two defect_* pins red by design asserting the
+    FIXED states; every green re-derivation passes).
+    impl 9-pin re-validation --lib r_w25_sched:: ->
+    9 passed; 0 failed.
+
+RESIDUALS
+---------
+* CI (tcg-boot-smoke) systemically billing-red across the
+  wave -- pre-existing, integrator-owned, unchanged by
+  this lane.
+* The unexercised sched surface (sched_getparam on a
+  non-self pid, setaffinity multi-cpu masks, SCHED_RR
+  flip, SCHED_DEADLINE refusal, the rr_get_interval
+  nonzero-kernel path) is named nowhere on the lane's
+  claims surfaces -- recorded here as residual risk, not
+  a finding (the exercised chain is honestly claimed).
+
+POST-REVIEW FUSION (integrator window)
+--------------------------------------
+The base advanced two merges past the review tip
+(d674daac2 -> 42e2c5aad): corr/w25-unshare landed
+(2733b891f) and rev/w25-ipv6 landed (42e2c5aad). This
+lane fused origin/wave1/integration by union resolution:
+TRACK-U END rows theirs-then-mine, lib.rs END decls
+theirs-then-mine (r_corr_w25_unshare, r_rev_w25_ipv6,
+then r_rev_w25_sched), .gitignore keep-both, MODS/ROWS
+sorted both-kept (auto-merged clean).
+
+F-W25SD-REV-1 healed at merge: the integrator's
+rev-w25-ipv6 F-1 re-aim on the base already carries
+`limit: 4051` (= the reviewed demand 163, verbatim
+"146 PT_LOAD pages (120+15+11)") appended after the
+lane's stale clause -- the ipv6 review found the
+identical under-provision independently. The defect pin
+asserts the FIXED state and reads GREEN at merged
+truth; the prov asserts were re-aimed to the chain tail
+(prov entries are append-only). F-W25SD-REV-2 stands
+unhealed: MODS/ROWS still admission order on the fused
+tip, the defect_n pin still asserts the sorted seats
+expected-red.
+
+Module re-check on the fused tree (verbatim):
+    --lib r_rev_w25_sched:: -> 16 passed; 1 failed
+    (defect_C green at merged truth; defect_n red by
+    design; every green re-derivation passes).

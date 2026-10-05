@@ -1,0 +1,7 @@
+# paired FAILED-set comm (sorted names) -- rev-w25-sched
+# base: /tmp/w25sd-base @ d674daac2 -> FAILED. 10779 passed; 818 failed; 19 ignored
+# head: rev/w25-sched           -> FAILED. 10794 passed; 820 failed; 19 ignored
+# head-only (comm -23):
+r_rev_w25_sched::tests::defect_C_w25sd_rev1_stage_span_band
+r_rev_w25_sched::tests::defect_n_w25sd_rev2_mods_rows_sorted_admit
+# base-only (comm -13):

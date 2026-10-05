@@ -1327,3 +1327,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # under kernel/logs/rev-w25-seccomp/).
 !kernel/logs/rev-w25-seccomp/**/*.log
 !kernel/logs/rev-w25-seccomp/**/*.txt
+# rev-w25-sched review evidence dir (the hostile review's
+# needle slices + source audit + paired-suite diff under
+# kernel/logs/rev-w25-sched/).
+!kernel/logs/rev-w25-sched/**/*.log
+!kernel/logs/rev-w25-sched/**/*.txt
