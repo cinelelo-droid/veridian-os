@@ -12129,6 +12129,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_pthread", /* Re-aim (rev-w25-pthread): review pin mod admitted sorted */
         "r_rev_w25_rtc_wallclock", /* Re-aim (rev-w25-rtc-wallclock): review pin mod admitted sorted */
         "r_rev_w25_signal_delivery", /* Re-aim (rev-w25-signal-delivery): review pin mod admitted sorted */
+        "r_rev_w25_sysv_shm", /* Re-aim (rev-w25-sysv-shm): review pin mod admitted sorted */
         "r_rev_w25_tcp_bulk", /* Re-aim (rev-w25-tcp-bulk): review pin mod admitted sorted */
         "r_rev_w25_tcp_listen", /* Re-aim (rev-w25-tcp-listen): review pin mod admitted sorted */
         "r_rev_w25_udp_datagram", /* Re-aim (rev-w25-udp-datagram): review pin mod admitted sorted */
@@ -13352,6 +13353,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-signal-delivery |", /* Re-aim (w25-signal-delivery): this lane's ledger row admitted sorted */
         "| w25-signal-delivery-rev |", /* Re-aim (rev-w25-signal-delivery): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-sysv-shm |", /* Re-aim (w25-sysv-shm): this lane's ledger row admitted sorted */
+        "| w25-sysv-shm-rev |", /* Re-aim (rev-w25-sysv-shm): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-tcp-bulk |", /* Re-aim (w25-tcp-bulk): this lane's ledger row admitted sorted */
         "| w25-tcp-bulk-rev |", /* Re-aim (rev-w25-tcp-bulk): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-tcp-listen |", /* Re-aim (w25-tcp-listen): this lane's ledger row admitted sorted */
@@ -23111,3 +23113,25 @@ pub mod r_rev_w25_fcntl_lock;
 // successor_admits hatch. /* Re-aim (rev-w25-inotify): this
 // lane's END decl */
 pub mod r_rev_w25_inotify;
+// LANE rev-w25-sysv-shm -- the hostile independent review
+// of w25-sysv-shm (merged at bee942bca onto wave1/
+// integration). Re-derives the carrier verbatim -- sha256
+// 6db25f7e..aef6245 + 112,390-line census + all seventeen
+// marks at the carrier's own line numbers, the census
+// recount, field-exact decode arithmetic (nattch 3->1->0,
+// segsz/cpid, st=0x700 -> xst 7, rmv -EINVAL, distinct
+// attach VAs on one shmid), persona syscall/ABI honesty
+// (shmget/shmat/shmctl/shmdt 29/30/31/67 + the 112-byte
+// shmid_ds mirror), the go/ack serialization at code and
+// wire level, zero production bytes in the merge window,
+// byte-identical persona rebuild, and the stage_span
+// re-aim (union limit 4037, demand 149). Verdict REVISE --
+// 0c/0M/1m/5n; six defect_* pins assert FIXED states and
+// stay expected-red until a corr lane heals the impl
+// surfaces. Doc docs/reviews/REVIEW-W25-SYSV-SHM.md;
+// sidecar kernel/logs/solo-integration/rev-w25-sysv-shm.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-sysv-shm):
+// this lane's END decl */
+pub mod r_rev_w25_sysv_shm;
+
