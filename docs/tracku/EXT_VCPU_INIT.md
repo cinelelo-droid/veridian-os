@@ -1,7 +1,7 @@
 # ext-vcpu-init -- target delivery contract
 
 Assigned base: 9c098e0c1981b9cde0919d279a9e9fc1861169a7. Final paired base:
-3615b1612aa22b6a9f18206ea7ef3b9b466679c3. Branch: feat/ext-vcpu-init.
+72815418418f9551a6d0feb73e1781c13e7484c3. Branch: feat/ext-vcpu-init.
 
 The approved row 94 SYS_VM_VCPU_INIT is additive to row 93. Its register map,
 authority, refusal codes, BSP policy, WaitSipi fence and SIPI-release phase are
@@ -46,7 +46,7 @@ was repeated: base 9838 passed / 656 failed / 19 ignored; head 9823 passed /
 defects on both sides and adds one shared head-relative scope pin:
 base's merge-point diff is empty; head rejects authorized row94 production.
 Every name is classified in post-tcp-corr-classification.txt below.
-Current receipts have the post-tcp-corr- prefix;
+Those receipts have the post-tcp-corr- prefix;
 the preceding suite receipts remain unchanged.
 
 At the preceding pair all eight TCP bulk pins passed. Five older process/RTC
@@ -351,7 +351,7 @@ Exact command and guest/staged hashes in post-signal-carrier.cmd.txt and
 post-signal-raw-hashes.txt. No completed-carrier, final AP failure count,
 scheduled AP userspace, AMD, probe, TCP-listen or signal runtime claim.
 
-Current integration carries the TCP-listen correction verbatim: two VMM
+The preceding integration carries the TCP-listen correction verbatim: two VMM
 print fields, the persona's full39-byte compare, doc/ledger corrections,
 five CLOSED addendum rows, new pins/raw logs/sidecar. INIT/VMCS/ABI/engines/
 runner/delivery assertions equal2384b29cd; VMM delta to integration remains
@@ -364,3 +364,69 @@ paired clippy fails. Initial overlapping head/focused builds lost compiler
 objects in common engine paths (two extra reds); retained overlap receipt
 and isolated full rerun prove these were compile failures, not defect
 assertions. Canonical head9823/678/19 comes from the isolated run.
+
+## W25 union and audit34 refresh
+
+The intermediate 2bc961864 pair is retained under post-w25-union-:
+base10433/712/19, head10410/742/19, added31/healed1/shared711. Canonical
+base/head ran sequentially; earlier parallel failed-name sets match them.
+Shared655+56=711, all incoming changes also present on the paired base.
+Eight new scope predicates reject the authorized row94 production diff;
+the prior23 classifications and sole F-SMP-1 heal remain unchanged.
+
+Current source head285c66370 includes base728154184's SysV-message,
+syslog-kmsg, semaphore review and audit34 material. Incoming source,
+docs, pins, raw logs and sidecars are byte-identical to integration;
+one owned row/module remains at END. Kernel/ABI/INIT/VMCS/engines/
+delivery assertions/runner equal db2ab1d4d; VMM delta is warm solicitation.
+Source proof: post-am34-source.log. No new production change in this refresh.
+
+Current neutral-/tmp sequential suite, CARGO_INCREMENTAL=0:
+
+```text
+BASE 72815418418f9551a6d0feb73e1781c13e7484c3:
+test result: FAILED. 10470 passed; 724 failed; 19 ignored; 0 measured; 0 filtered out; finished in 50.17s
+HEAD 285c663701ec5e3b0505aa8c16969215752fe4df:
+test result: FAILED. 10447 passed; 754 failed; 19 ignored; 0 measured; 0 filtered out; finished in 52.03s
+```
+
+31 added/1 healed/723 shared; every name in post-am34-classification.txt.
+Added/healed sets equal the 2bc961864 pair. Shared711+13-1=723:
+three audit34 predicates, eight semaphore-review defects, its merge-scope
+pin and signalfd bookkeeping become shared; the obsolete audit32 loader
+marker pin heals on both sides at the incoming4043 stage band. The new/
+healed shared sets exactly equal the baseline failure-set deltas.
+Incoming claims/assertions remain intact; these are no own defect heals.
+
+INIT7/0, SMP10/1, VMCS4/1; the two reds are historical END literals.
+The source-derived counts remain512,24576,10268/726876,513/1373,
+105/170,613/3404,2278/19532; all regression products pass, zero nested
+NMI/stale-CR violations. Focused TCP impl/review/corrective, signal
+impl/review/corrective, SysV-message, syslog and audit34 filters re-run;
+exact commands/tails in post-am34.cmd.txt and corresponding logs.
+Their failed names are included in the complete paired classification.
+Format, kernel plain/VMX/SVM, VMM checks/release, manifest, static persona
+compile and paired freeze pass. Paired clippy repeats sched_gate.rs:21.
+
+Initial audit34 host compilations and carrier build hit disk-full before
+test/QEMU execution; those logs carry -disk-full and are noncanonical.
+Five stale untracked host-build caches were removed; source/evidence kept.
+Serial suites and carrier were then repeated with available disk space.
+
+Fresh carrier at285c66370, 2026-10-05T09:52:10Z..09:59:10Z, outer124:
+
+```text
+[VM] SYS_VM_VCPU_INIT target=1 phase=0 req=1 init=1 sipi=0 busy=0 bsp=0 refused=0 ok=1 head=1 code=0 tail=0 age=1 exc=0 pfq=0 hlt=0 wait=1
+[vmm_smoke] ext-smp warm INIT committed: WaitSipi=1 bsp-attempts=2902 ap-exits=12
+[VM] SYS_VM_VCPU_INIT target=1 phase=1 req=2 init=1 sipi=1 busy=0 bsp=0 refused=0 ok=1 head=0 code=0 tail=0 age=0 exc=0 pfq=0 hlt=0 wait=0
+[vmm_smoke] ext-smp AP entry: cs-base=0x99000 rip=0
+```
+
+Post-release AP13..32,128,256 observed. Last vmlaunch phys0x2bf6e000
+is an observation endpoint. No terminal marker, final census, runner
+sidecar or teardown probe. Outer420s includes builds; inner300s read
+timeout configured. Guest inputs unchanged and staged VMM byte-equal
+to built image. No completed-carrier, final AP failure count, scheduled
+AP userspace, AMD or new W25-persona runtime claim. No observed virtio
+stall signature establishing the W20-control condition. Normalized
+driver/serial receipts and original hashes are separately retained.

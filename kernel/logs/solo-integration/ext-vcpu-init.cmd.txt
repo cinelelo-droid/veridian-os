@@ -1,8 +1,8 @@
-TIMESTAMP: 2026-10-04T17:32:28Z
+TIMESTAMP: 2026-10-05T09:59:10Z
 RUNNER: Devin session 7347d290d54c4158b289f499d785f9e0
 ASSIGNED_BASE: 9c098e0c1981b9cde0919d279a9e9fc1861169a7
-PAIRED_BASE: 3615b1612aa22b6a9f18206ea7ef3b9b466679c3
-BASE: 3615b1612aa22b6a9f18206ea7ef3b9b466679c3
+PAIRED_BASE: 72815418418f9551a6d0feb73e1781c13e7484c3
+BASE: 72815418418f9551a6d0feb73e1781c13e7484c3
 BRANCH: feat/ext-vcpu-init
 COMMITS: implementation 3553a7e24; integrations d9748037f/31ca278a4/c7c6f3ce2;
 initial final evidence 6cde28d53;
@@ -22,11 +22,12 @@ prior evidence f8e38df2c; prior integration union 0e1a92ab4;
 prior evidence 61f5307f5; prior integration union 4707d6fff;
 prior evidence f88afb3a7; prior integration union 680a4cf89;
 prior evidence ca09f4b23,2384b29cd (published); prior union5104452e1;
-current integration union c3dc41cf5;
+prior integration union c3dc41cf5; prior receipt db2ab1d4d;
+prior W25 union 0549f9753; current integration union 285c66370;
 final evidence follows in the commit carrying this sidecar.
 PUBLICATION: upstream restored historical freeze marker; base/head PASS.
 Authorized extractor and preceding unions published at ca09f4b23.
-Publish latest signal union after fresh receipt commit.
+Publish latest audit34 union after fresh receipt commit.
 SCOPE: ABI row 94; target transaction; entry fence; VMX/SVM preparation; warm
 decoder route; source extraction; carrier; evidence and bookkeeping.
 GATES: kernel check PASS; kernel check with acpi,hypervisor-vmx,hypervisor-svm
@@ -36,8 +37,8 @@ scoped nightly-2026-09-02 rustfmt PASS; ABI
 US-ASCII PASS; freeze base/head exit0, frozen surface identical to manifest.
 Upstream restored | ee1cbf3a |; no owned record repair or guard change.
 CLIPPY: blocked on shared/src/sched_gate.rs:21 redundant_comparisons, identical
-on paired BASE and HEAD; post-tcp-corr-clippy-base.log and
-post-tcp-corr-clippy-head.log retain both current failures.
+on paired BASE and HEAD; post-am34-clippy-base.log and
+post-am34-clippy-head.log retain both current failures.
 FORMAL: fixed witness 512; guards 24576; target delivery 10268/726876; merged
 lock 513/1373; target lock 105/170; lifecycle 613/3404; extended VMCS
 2278/19532; prior products re-pass.
@@ -48,9 +49,10 @@ CARRIER_PREVIOUS_PAIR: phase0 head=1 age=1 wait=1, BSP attempts=2890 AP exits=12
 phase1 wait=0; AP re-entry cs-base=0x99000; exit 256 observed. External
 SIGTERM after continuous serial overran the configured 300 seconds;
 runner rc=1, terminal marker/final census absent. carrier-resumed.cmd.txt.
-PAIRED: base 9838 passed/656 failed/19 ignored; head 9823 passed/678
-failed/19 ignored; 23 added, 1 healed, 655 shared. Every name is classified
-in kernel/logs/ext-vcpu-init/post-tcp-corr-classification.txt. Shared659
+PAIRED: base 10470 passed/724 failed/19 ignored; head 10447 passed/754
+failed/19 ignored; 31 added, 1 healed, 723 shared. Every name classified
+in kernel/logs/ext-vcpu-init/post-am34-classification.txt.
+Earlier TCP-corr pair: 23 added/1 healed/655 shared. Shared659
 -5 corrected review defects +1 head-relative corrective scope=655;
 added/healed unchanged. Overlap compile failure excluded by isolated run.
 DELIVERABLES: row 94 and dispatch; normative contract; target transaction;
@@ -225,14 +227,14 @@ phys0x2c14b000 is an observation endpoint, not a proved arm wedge.
 Guest inputs unchanged; latest signal/listen/shell persona not exercised.
 Command and hashes in post-signal-carrier.cmd.txt/post-signal-raw-hashes.txt.
 No completed-carrier/final AP failure count/userspace/AMD/signal claim.
-CURRENT_UNION: incoming TCP-listen corrections/doc/addendum/pins/raw logs/
+PRIOR_TCP_UNION: incoming TCP-listen corrections/doc/addendum/pins/raw logs/
 sidecar preserved. INIT/VMCS/ABI/engines/runner/assertions equal2384b29cd;
 VMM diff to integration remains only warm solicitation. Shared659-5+1=655,
 added23/healed1 unchanged. Corrective scope base expects VMM diff file vs
 empty merge-point diff; head rejects authorized row94 production. INIT7/0,
 SMP10/1, VMCS4/1, TCP impl9/1/review16/1/corr7/1; format/build/formal,
 persona compile/manifest/paired freeze PASS, paired clippy unchanged.
-NO_NEW_CARRIER: per incoming corrective sidecar's source-only obligations;
+PRIOR_TCP_NO_NEW_CARRIER: per incoming corrective sidecar's source-only obligations;
 wire staged segments/edges unchanged, source changes only print metadata
 and full39-byte request check. Prior carrier exact source/bounds retained.
 OVERLAP: two transient linker missing-object failures in initial head full
@@ -241,3 +243,20 @@ head9823/678/19. Both receipts retained; no source/pin workaround.
 No scheduled AP userspace/AMD claim; no post-reboot virtio-stall signature
 requiring a W20 control observed. Prior complete carrier remains authoritative
 for its recorded composition and entry-budget bound.
+CURRENT_AM34: source285c66370/base728154184; post-am34-* receipts.
+SysV-message/syslog/semaphore-review/audit34 preserved byte-exact;
+INIT/VMCS/ABI/engines/runner/assertions equal db2ab1d4d. Warm solicitation
+is the only VMM diff. Canonical pair10470/724/19 vs10447/754/19;
+31 added/1 healed/723 shared, each classified; shared711+13-1=723
+equals baseline deltas. INIT7/0, SMP10/1, VMCS4/1 and regression graphs
+re-pass; scoped gates and paired freeze PASS; paired clippy unchanged.
+Initial host/carrier ENOSPC before execution retained under -disk-full;
+removed five stale untracked build caches and re-ran serially.
+CARRIER_AM34: 09:52:10Z..09:59:10Z on2026-10-05; outer124/420s
+including builds, inner300s read timeout configured. Phase0 head1/age1/
+wait1, BSP2902/AP12; phase1 wait0, re-entry0x99000; AP13..32,128,256.
+Last vmlaunch0x2bf6e000 only an endpoint; no terminal/final census/
+runner sidecar/teardown/AP userspace/completed-carrier/AMD or new persona
+runtime claim. Guest unchanged, staged VMM byte-equal; original hashes
+and separate normalized driver/serial logs retained. No virtio-stall
+signature establishing the conditional W20 control.

@@ -1,0 +1,58 @@
+[KVM] kvm_intel nested=Y
+[KVM] vendor=intel cpu=host smp=1 mem=768M mode=linux-guest-carrier
+[BUILD] VMM_SMOKE_FEATURES=ext-smp-ipi
+==================================================
+=   VeridianOS Linux-guest carrier builder (KI-2) =
+==================================================
+[BUILD] CARGO_TARGET_DIR=target/ext-vcpu-init-am34-carrier/target
+[BUILD] mode=release features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os/crates/microtensor-core/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os/roottask/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os/provider_svc/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os/roottask_exit/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os/ipc_timeout/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os/ipc_copyout/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os/vmm_smoke/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os/tcg_driver/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os/crates/e1000-claim-stub/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
+   Compiling compiler_builtins v0.1.160 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/compiler-builtins/compiler-builtins)
+   Compiling core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+   Compiling proc-macro2 v1.0.106
+   Compiling quote v1.0.45
+   Compiling unicode-ident v1.0.24
+   Compiling syn v1.0.109
+   Compiling syn v2.0.117
+   Compiling ptr_meta_derive v0.2.0
+   Compiling uefi-macros v0.17.0
+   Compiling alloc v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc)
+   Compiling ptr_meta v0.2.0
+   Compiling bitflags v2.11.1
+   Compiling uguid v2.2.1
+   Compiling bit_field v0.10.3
+   Compiling log v0.4.29
+   Compiling cfg-if v1.0.4
+   Compiling veridian-shared v0.1.0 (/home/ubuntu/repos/veridian-os/shared)
+   Compiling ucs2 v0.3.3
+   Compiling uefi-raw v0.9.0
+   Compiling uefi v0.33.0
+error: couldn't create a temp dir: No space left on device (os error 28) at path "/home/ubuntu/repos/veridian-os/target/ext-vcpu-init-am34-carrier/target/x86_64-unknown-uefi/release/build/uefi/1a8116536341426b/out/rmetaaVylDD"
+
+error: could not compile `uefi` (lib) due to 1 previous error
