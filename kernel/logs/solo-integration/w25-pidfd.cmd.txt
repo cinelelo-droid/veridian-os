@@ -226,7 +226,69 @@ GATES (verbatim records):
     verbatim tails + classified reds in the second-pass
     section below.
 
-SECOND PASS (post-commit clean tree):
-  <paired base-vs-head tails + FAILED-name comm diff recorded
-  here after the post-commit suite run; own pins
-  r_w25_pidfd x8 all green.>
+SECOND PASS (post-commit clean tree @ f6e5a33e9):
+  head (lane, committed): HEAD verbatim tail:
+    `test result: FAILED. 10850 passed; 842 failed; 19 ignored; 0 measured; 0 filtered out; finished in 53.92s`
+  base (merge-tip worktree 8cf83e4c1): BASE verbatim tail:
+    `test result: FAILED. 10877 passed; 806 failed; 19 ignored; 0 measured; 0 filtered out; finished in 59.51s`
+  paired FAILED-set comm diff (sorted names, comm -23/-13;
+    sorted lists committed at
+    kernel/logs/w25-pidfd/gate/{head,base}.failed.txt):
+    0 healed; 36 newly-red, every name a classified
+    expected-red class (listed, not fixed):
+    - committed-delta scope/record pins x33 (n-AM24-5 class:
+      corr_scope_*/zero_production_bytes/
+      zero_unowned_production_bytes/impl_scope_zero_production/
+      lane_scope_is_evidence_only/bookkeeping literals --
+      these pins assert the merge-tip delta surface and go red
+      on the next lane's arrival by design; the healing pass
+      is the successor's):
+      r_corr_ext_smp_pins::corr_scope_declared_surfaces
+      r_corr_w24_blk_persist_verify::corr_scope_zero_production_bytes
+      r_corr_w24_boot_gen3::corr_scope_is_records_domain
+      r_corr_w24_dns_udp::corr_scope_zero_production_bytes
+      r_corr_w24_http_complete::corr_scope_zero_production_bytes
+      r_corr_w24_hvc0_input::corr_scope_zero_production_bytes
+      r_corr_w24_post_exec_io::corr_scope_is_records_domain
+      r_corr_w25_blk_write_path::corr_scope_zero_production_bytes
+      r_corr_w25_dns_resolve::corr_scope_records_and_declared_surfaces_only
+      r_corr_w25_eventfd::corr_scope_record_surfaces_only
+      r_corr_w25_exit_freeze::corr_scope_zero_production_bytes
+      r_corr_w25_fifo_pipe::corr_scope_record_surfaces_only
+      r_corr_w25_fileio_persist::corr_scope_record_surfaces_only
+      r_corr_w25_ipv6::corr_scope_declared_surfaces
+      r_corr_w25_rtc_wallclock::corr_scope_zero_production_bytes
+      r_corr_w25_sched::corr_scope_zero_production_bytes
+      r_corr_w25_signalfd::corr_scope_record_surfaces_only
+      r_corr_w25_splice::corr_scope_record_surfaces_only
+      r_corr_w25_sysv_msq::corr_scope_record_surfaces_only
+      r_corr_w25_sysv_shm::corr_scope_record_surfaces_only
+      r_rev_w15_blk_mount::zero_production_bytes
+      r_rev_w15_exception_delivery::zero_production_bytes_rederived
+      r_rev_w15_net_bind::zero_production_bytes_rederived
+      r_rev_w16_nohz_broadcast::zero_production_bytes
+      r_rev_w16_unsafe_docs::bookkeeping
+      r_rev_w20_pdptr_shadow::zero_unowned_production_bytes
+      r_rev_w21_blk_write::zero_unowned_production_bytes
+      r_rev_w21_cf9_reset::zero_unowned_production_bytes
+      r_rev_w21_console_open::zero_unowned_production_bytes
+      r_rev_w22_blk_persist::zero_unowned_production_bytes
+      r_rev_w25_file_mmap::impl_scope_zero_production
+      r_w24_http_complete::lane_scope_is_evidence_only
+      r_w25_vcpu_inject::scope_zero_production_bytes
+    - superseded stage_span literal pins x3: this lane's
+      FEATURED re-measure moved the armed band limit 4051 ->
+      4052 (demand 164), so every pin still re-derived against
+      the 4051-era literal flips by design:
+      r_audit_merge38::tests::defect_m_am38_1_seccomp_stage_span_clause_dropped
+      r_audit_merge38::tests::stage_span_chain_verified
+      r_corr_w25_seccomp::corr_rev1_stage_span_healed_integrator_side
+      (the sibling lanes' own stale stage_span_reaimed pins
+      were already red at base -- same class, both ends).
+    - ZERO defect-residual pins tripped.
+  own pins: r_w25_pidfd x9 all green on the head run.
+  abi-freeze verbatim tail (post-commit run, real exit 0):
+    `PASS: all 74 manifest-touching transition(s) since latest
+    gated manifest commit 3bb2feb4a4e3 are amendment-covered`
+    `PASS: frozen surface identical to committed manifest
+    (regen provenance verified)`

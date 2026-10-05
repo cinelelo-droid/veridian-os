@@ -279,8 +279,7 @@ mod tests {
         // Both children never emit on COM1: the sleeping child
         // only reads, the killed child only pauses.
         assert!(
-            init.contains("parent-side ONLY")
-                && init.contains("never touch COM1"),
+            init.contains("parent-side ONLY") && init.contains("never touch COM1"),
             "single-writer guarantee comment missing"
         );
         // Naked-asm _start carries the parity fix (the w25-fd
