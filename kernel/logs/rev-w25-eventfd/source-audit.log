@@ -1,0 +1,99 @@
+# rev-w25-eventfd -- source audit transcript
+# every check re-derived on this tree @81185a94f (merge tip)
+
+## A. emit-then-check ordering (tools/linux-guest/src/w25-eventfd-init.c)
+#    -- three of four guarded stages emit the counted mark
+#       BEFORE their fail check; an abort still posts census=1 (F-1)
+-- efd: `w25ef efd fd=` emit precedes `if (efd < 0)` -> `efd fail`
+219:    w25_ln_str(&ln, "veridian-ldd guest: w25ef efd fd=");
+224:    if (efd < 0) {
+225:        w25_mark("veridian-ldd guest: w25ef efd fail\n");
+-- sem: `w25ef sem fd=` emit precedes `if (mfd < 0)` -> `sem fail`
+347:    w25_ln_str(&ln, "veridian-ldd guest: w25ef sem fd=");
+352:    if (mfd < 0) {
+353:        w25_mark("veridian-ldd guest: w25ef sem fail\n");
+-- frk: CONTROL -- the `c < 0` check precedes the emit (clean)
+396:        c = w25_fork();
+397:        if (c < 0) {
+398:            w25_mark("veridian-ldd guest: w25ef frk fail\n");
+404:        w25_ln_str(&ln, "veridian-ldd guest: w25ef frk rc=");
+#    (frk's second `frk fail` site at :450 is the
+#     post-child_run else path -- also behind a check)
+-- tfd: `w25ef tfd fd=` emit precedes `if (tfd < 0)` -> `tfd fail`
+457:    w25_ln_str(&ln, "veridian-ldd guest: w25ef tfd fd=");
+462:    if (tfd < 0) {
+463:        w25_mark("veridian-ldd guest: w25ef tfd fail\n");
+
+## B. the `one` leg's unverified interval half (F-3 evidence)
+#    -- the record says "spent spec all-zero" but `one_ok`
+#       re-checks only it_value; it_interval was preset to
+#       {1,1} and never re-asserted after gettime.
+493:        cur.it_value.tv_sec = 1;
+494:        cur.it_value.tv_nsec = 1;
+495:        cur.it_interval.tv_sec = 1;
+496:        cur.it_interval.tv_nsec = 1;
+497:        v3 = w25_timerfd_gettime((int)tfd, &cur);
+499:    one_ok = e1 == W25_POLLIN && n == 8 && exp == 1 &&
+500:             dr == -W25_EAGAIN && e2 == 0 && v3 == 0 &&
+501:             cur.it_value.tv_sec == 0 && cur.it_value.tv_nsec == 0;
+#    the `per` leg DOES check both halves (dis/ints
+#    asserted) -- the gap is specific to `one`.
+
+## C. doc claim under audit (docs/tracku/W25_EVENTFD.md :88-92)
+88:and the tail-flush mirror (fourteen parent `w25ef <stage> `
+89:needles + the child's `w25ec wr `; exactly the four abort-capable
+90:stages -- efd/sem/frk/tfd, the four real fail marks -- carry
+91:`<stage> fail` exclusions so an abort mark can never count as its
+92:stage; no dead guards, the rev-w25-inotify (n) exclusion-drift
+#    literally true at the MARK level (a `w25ef efd fail`
+#    line never satisfies the `w25ef efd ` arm) but reads as
+#    the stage-level claim; the stage mark already counted
+#    by the time the check runs (section A).
+
+## D. sidecar claims under audit (kernel/logs/solo-integration/w25-eventfd.cmd.txt)
+34-42: garbled hush marks disclosed verbatim
+       (`?veridian-ldd guest:e w25ecz prhintk-omute  rc=1w`,
+        `ver1idian-ldd guest: w25ez echo-off rc=0`) -- clean
+172:  served sibling censuses stay byte-identical in shape
+173:  (all-zero fields)
+#    F-2: falsified by this carrier's own census block --
+#    w25fp stq=250 (:114681), w25fm stq=54 (:114682), w25rtc
+#    drd=30 (:114676), w25mf U64_MAX sentinels (:114680),
+#    w18 samples=1/seen=1/hits=1 (:114695-114699), w23 ipi=28
+#    (:114658), w19sb exits=19478 (:114672), w21 efer_ok=2
+#    (:114673), w15net/w17 x3 (:114662/:114665/:114666/
+#    :114670), w15 blk st=0xf (:114645).
+181-184: sidecar ALSO discloses stq=250/stq=54 -- it
+         contradicts itself within ~10 lines; the phrase
+         propagated into TRACK-U impl row :1258 ("all-zero").
+
+## E. merge window 81185a94f^1..81185a94f -- 13 files
+.gitignore
+TRACK-U-NATIVE-USERLAND.md
+docs/tracku/W25_EVENTFD.md
+init/src/loader.rs
+kernel/logs/solo-integration/w25-eventfd.cmd.txt
+kernel/logs/w25-eventfd/carrier-release.host-smp1-m768.cmd.txt
+kernel/logs/w25-eventfd/carrier-release.host-smp1-m768.log
+kernel/tests/r01a-host/src/lib.rs
+kernel/tests/r01a-host/src/r_w25_eventfd.rs
+tools/linux-guest/pack-w25-eventfd-initramfs.sh
+tools/linux-guest/src/w25-eventfd-init.c
+tools/linux-guest/src/w25-eventfd-uart.h
+vmm_smoke/src/linux_leg.rs
+#    zero kernel/src | shared/ | libveridian bytes; init/
+#    touched only at the loader.rs band literal (4039 -> 4040)
+#    + the appended union provenance block.
+
+## F. persona reproduction (re-run this lane)
+init:  gcc -Os -Wall -Wextra -nostdlib -static -no-pie -> sha256
+       8ab0fe56bc6f6d766e084c008656a609d95803d9b9b8da23c102d4bd2a670d5d
+       byte-identical to the sidecar's record; 2 warnings, BOTH
+       the pre-existing shared-header unused helpers
+       (w25-proc-uart.h:191 w25_execve, :162 w25_dup2) -- zero
+       lane-local warnings.
+cpio:  pack-w25-eventfd-initramfs.sh -> sha256
+       7f58e679766a3c949f707a02b47c1915c474e583a898911c8731abb7c30d6475
+       byte-identical (15872 B newc; init + dev/console +
+       dev/ttyS0 nodes only -- no disk.img, no mke2fs, no
+       s_hash_seed surface).
