@@ -1,0 +1,142 @@
+rev-w25-unshare source audit -- per-surface re-derivation
+================================================================
+cut: rev/w25-unshare @ e2f08f05c (wave1/integration tip = merge)
+reviewer-held facts only; every line verified against committed bytes.
+
+tools/linux-guest/src/w25-unshare-init.c (616 lines)
+-------------------------------------------------
+stage-by-stage emission-gating audit (counted `w25un <stage>` marks):
+
+  stage  mark emits only after rc-check?  fail path            parks?
+  -----  ------------------------------  -------------------  ------
+  ini    YES (ini_ok = pid==1&&ppid==0)   w25un fail ini       park
+  nsp    YES (4x un_read_ns + 2x open +   w25un fail nsp       park
+         gethostname all &= into nsp_ok)
+  uns    YES (uns_ok = rc==0)             w25un fail uns       park
+  dif    YES (4x re-parse + dm/du/dp/dn   w25un fail dif       park
+         == 1,1,0,0 all &= into dif_ok)
+  hnm    YES (rc==0 && rc2==0 && streq    w25un fail hnm       park
+         new && !streq(new,old))
+  sns    YES (rc1==0&&rc2==0 && LIVE      w25un fail sns       park
+         re-parse dm=0 du=0 && streq
+         (hst_new,hst_old))
+  npd    YES (ep_ok && krc[0] < 0)        w25un fail npd       park
+  nnt    YES (ep_ok && krc[1] < 0)        w25un fail nnt       park
+  nus    YES (ep_ok && krc[2] <= 0)       w25un fail nus       park
+  ncb    YES (ep_ok && krc[3] <= 0)       w25un fail ncb       park
+  inv    YES (inv_ok = rc < 0)            w25un fail inv       (end)
+  all    derives every field from a
+         <stage>_ok AND-chain -- zero literal fields   (F-2 clean:
+         unlike w25rl's spn, every stage here is gated)
+
+emit helper: un_stage_head() prints "w25un " + "fail " (if !ok) +
+  stage -- a counted needle "w25un <stage> " can never alias a
+  fail mark; `fail` sits between prefix and stage. Structural,
+  zero guards needed.
+eleven un_stage_head call sites total; the `all` line composes
+  itself (not a stage call) -- matches commit 57a4f1188's claim.
+
+nsc_kid discipline: setuid(65534) FIRST (real priv-drop; npd/nnt
+  -EPERM prove it), then rcs[] = unshare(NEWPID), unshare(NEWNET),
+  unshare(NEWUSER), unshare(NEWUSER|NEWPID|NEWNET) -- the order is
+  load-bearing (the standalone NEWUSER door must run before the
+  triple, which is order-sensitive); 32 raw bytes over the pipe,
+  exit_group(6). Parent ep_ok = rd==32 && exited && xst==6.
+  Single-writer COM1: the child never prints; the pipe is its only
+  channel.
+
+tools/linux-guest/src/w25-unshare-uart.h (193 lines)
+-------------------------------------------------
+lane-local; includes the frozen shared door w25-proc-uart.h
+(syscall table tops at w25_sc5 -- the lane adds no new raw
+syscall forms there). Verified x86_64 numbers: uname 63,
+readlink 89, setuid 105, sethostname 170, unshare 272, setns 308;
+NO gethostname nr exists (171 is setdomainname) -- the hostname
+read-back rides uname's nodename field, honest about it.
+CLONE_* bits correct: FS 0x200, PARENT 0x8000, THREAD 0x10000,
+NEWNS 0x20000, NEWUTS 0x04000000, NEWIPC 0x08000000,
+NEWUSER 0x10000000, NEWPID 0x20000000, NEWNET 0x40000000.
+W25_EPERM 1 / W25_EINVAL 22.
+
+vmm_smoke/src/linux_leg.rs
+--------------------------
+12 counters w25un_ini..w25un_all; needles `contains("w25un
+<stage> ")` x2 sites (THR-line arm :16387..16420 + tail-flush
+mirror :21226..21259) plus `print!("[vmm_smoke] w25un done:
+ini=...")` :23084; zero fail-exclusion guards -- needle shape
+cannot alias. +125 lines on the merge diff, all lane-prefixed.
+
+init/src/loader.rs:2804
+-----------------------
+`base: 3888, limit: 4047` + mega-line prov chain. The w25-unshare
+entry is verbatim-appended at the END (oldest-first chain intact).
+Its claim "142 PT_LOAD pages (117+14+11) = demand 159, band
+3888..4047 HELD inside fence headroom 4047..4096" reproduces
+EXACTLY under this review's own rebuild (byte-identical ELF
+sha256 149fc41277f0e32c535bb040b7cd511c3ed4d415da0bf18edf639559db8e92f4).
+
+kernel/tests/r01a-host/src/lib.rs
+---------------------------------
+MODS :12434 "r_w25_unshare" sorted (after r_w25_unix_socket,
+before r_w25_vcpu_inject); ROWS :13459 "| w25-unshare |" sorted;
+END decl :24326 `pub mod r_w25_unshare;` last of the decls with
+the lane comment block. All three admits correct.
+
+.gitignore :1278-1282
+---------------------
+w25-unshare negation pair at END, singleton
+(!kernel/logs/w25-unshare/**/*.log + /**/*.txt).
+
+TRACK-U-NATIVE-USERLAND.md
+--------------------------
+`| w25-unshare |` row = file's last table row (:1296). Complete
+claim chain recorded; carrier sha + 93,730-line count (see F-1).
+
+kernel/logs/solo-integration/w25-unshare.cmd.txt (256 lines)
+------------------------------------------------------------
+sidecar: TIMESTAMP/RUNNER/BASE/BRANCH/PR/VERDICT/HOSTILE-free
+shape with gates verbatim (ELF measure, gcc clean, rustfmt clean,
+US-ASCII, byte-identical pack, abi-freeze rc=0, own 9/9 pins).
+SECOND PASS records head 10697/822 vs base@8740e6201 10718/792,
+0 healed, 30 newly-red -- every name the classified
+committed-delta-window production-scope class (corr_scope_*/
+zero_*/impl_scope/lane_scope pins trip on ANY feat lane's own
+tools/linux-guest + vmm_smoke + init bytes); none are the lane's
+own pins. Classification honest. The "lines: 93,730" field is
+falsified (F-1).
+
+docs/tracku/W25_UNSHARE.md (151 lines)
+--------------------------------------
+Lane doc: complete mechanism narrative matching the persona +
+carrier (flags, inode ids, hostname round-trip, child rcs, inv
+combo). "(93,730 lines" falsified (F-1). Unexercised surface
+enumerated honestly (NEWIPC/NEWCGROUP/NEWTIME classes +
+CLONE_FILES|CLONE_FS unshare'd state named as out-of-scope) --
+spot-checked, no overbroad "all doors" claim.
+
+tools/linux-guest/pack-w25-unshare-initramfs.sh (95 lines)
+--------------------------------------------------------
+Usage-gated single-OUTPUT script; gcc -static -nostdlib persona
+build + handwritten newc cpio (init + dev/console + dev/null +
+dev/ttyS0 + proc dir + TRAILER). Reproduces byte-identical.
+Header comment at :16 misnames the inv combo
+"CLONE_NEWPID|CLONE_THREAD" -- the code sends CLONE_PARENT
+(F-2).
+
+kernel/tests/r01a-host/src/r_w25_unshare.rs (744 lines)
+-----------------------------------------------------
+Impl's nine pins verified consistent with the artifacts they
+assert: machinery needles/counters, persona wiring, carrier
+proof lines + census, sidecar/doc/bookkeeping needles,
+stage_span re-aim, scope_zero_frozen_bytes over the merge
+window. All nine green on the merged tip (own-module run:
+9 passed, 0 failed).
+
+FINDINGS
+--------
+F-W25UN-REV-1 (n): falsified carrier line count "93,730" on
+  three surfaces (lane doc :109, sidecar :41, TRACK-U row);
+  actual 93,728. defect pin defect_n_w25un_rev1_carrier_line_count.
+F-W25UN-REV-2 (n): pack script header names
+  CLONE_NEWPID|CLONE_THREAD; code sends CLONE_NEWPID|CLONE_PARENT.
+  defect pin defect_n_w25un_rev2_pack_names_thread.

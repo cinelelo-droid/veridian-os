@@ -1280,3 +1280,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # under kernel/logs/w25-unshare/).
 !kernel/logs/w25-unshare/**/*.log
 !kernel/logs/w25-unshare/**/*.txt
+
+# rev-w25-unshare review evidence (the hostile review's
+# evidence slices + source audit + suite-failed diff live
+# under kernel/logs/rev-w25-unshare/).
+!kernel/logs/rev-w25-unshare/**/*.log
+!kernel/logs/rev-w25-unshare/**/*.txt

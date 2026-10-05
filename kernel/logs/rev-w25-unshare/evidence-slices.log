@@ -1,0 +1,135 @@
+# rev-w25-unshare: evidence slices (hostile re-derivation transcript)
+# cut: rev/w25-unshare @ review base e2f08f05c (wave1/integration tip = the merge itself)
+# date: 2026-10-05T18:16Z
+
+== carrier identity ==
+eec016101e4518e070bb7a148078a305d02bfa3c9c1a2ee8ade68c00fc48cd2c  kernel/logs/w25-unshare/carrier-release.host-smp1-m768.log
+93728 kernel/logs/w25-unshare/carrier-release.host-smp1-m768.log
+runner record kernel/logs/w25-unshare/carrier-release.host-smp1-m768.cmd.txt:
+  iter1_terminal_marker=observed
+  iter1_log_sha256=eec016101e4518e070bb7a148078a305d02bfa3c9c1a2ee8ade68c00fc48cd2c
+  marker_misses=0
+  exit_status=0
+
+== mark chain at carrier line numbers (re-parsed verbatim) ==
+33060:[guest] veridian-ldd guest: w25un ini pid=1 ppid=0 ok=1
+35152:[guest] veridian-ldd guest: w25un nsp mnt=4026531841 pid=4026531836 net=4026531840 uts=4026531838 ok=1
+36034:[guest] veridian-ldd guest: w25un uns rc=0 ok=1
+38567:[guest] veridian-ldd guest: w25un dif mnt=4026531995 pid=4026531836 net=4026531840 uts=4026531996 dm=1 dp=0 dn=0 du=1 ok=1
+39977:[guest] veridian-ldd guest: w25un hnm rc=0 old=(none) new=w25un-ns ok=1
+41475:[guest] veridian-ldd guest: w25un sns rc1=0 rc2=0 dm=0 du=0 hst=(none) ok=1
+42414:[guest] veridian-ldd guest: w25un npd rc=-1 ok=1
+43317:[guest] veridian-ldd guest: w25un nnt rc=-1 ok=1
+44199:[guest] veridian-ldd guest: w25un nus rc=0 ok=1
+45103:[guest] veridian-ldd guest: w25un ncb rc=-1 ok=1
+46028:[guest] veridian-ldd guest: w25un inv rc=-22 ok=1
+48253:[guest] veridian-ldd guest: w25un all ini=1 nsp=1 uns=1 dif=1 hnm=1 sns=1 npd=1 nnt=1 nus=1 ncb=1 inv=1 ok=1
+93720:[vmm_smoke] w25un done: ini=1 nsp=1 uns=1 dif=1 hnm=1 sns=1 npd=1 nnt=1 nus=1 ncb=1 inv=1 all=1
+
+== negative space ==
+"w25un fail": 0
+"panic": 0
+"Oops": 0
+"BUG:": 0
+"vec=0xd": 0
+(each counted "w25un <stage> " needle matches exactly once; "w25un done:" once)
+
+== hush marks (uncounted w25nz) ==
+30315:[guest] veridian-ldd guest: w25nz printk-mute rc=1
+31231:[guest] veridian-ldd guest: w25nz echo-off n/a
+32002:[guest] veridian-ldd guest: w25nz mounts=0
+
+== teardown tail ==
+[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT   (file's final line, :93728)
+
+== inode diff arithmetic (re-derived from the log's own fields) ==
+nsp :35152 records boot ids: mnt 4026531841 / pid 4026531836 / net 4026531840 / uts 4026531838
+  (the classic init_nsproxy inode set)
+dif :38567 records post-unshare: mnt 4026531995 (+154) / uts 4026531996 (+158),
+  pid 4026531836 and net 4026531840 BYTE-IDENTICAL -- dm=1 du=1 dp=0 dn=0,
+  exactly the two classes the flags asked for; the bits are consistent with
+  the printed inode ids, not asserted independently.
+
+== setns rejoin identity (source-audited, not stale) ==
+init.c sns leg: rc1=w25_setns(fd_m,CLONE_NEWNS) rc2=w25_setns(fd_u,CLONE_NEWUTS)
+  over the nsp-pinned O_RDONLY fds, then LIVE re-parse of /proc/self/ns/{mnt,uts}
+  into fresh rm/ruh buffers + live gethostname into hst_new; ok requires
+  dm=0 du=0 (rm==ino[0], ruh==ino[3] -- the SAVED nsp originals) and
+  streq(hst_new, hst_old). Carrier :41475 rc1=0 rc2=0 dm=0 du=0 hst=(none)
+  -- the original objects and the original hostname both back; a stale
+  re-read could not produce dm=0/du=0 because the dif leg just proved the
+  live links held 1995/1996.
+
+== NEWUSER=0 provenance (the kernel's real answer) ==
+guest kernel = committed kernel/payloads/linux/bzImage (Alpine 6.6.14-0-virt).
+vmlinux extracted for this review (zlib.decompressobj(31) at the \x1f\x8b\x08
+magic at file offset 16057 -> /tmp/vmlinux.w25un, 33,856,000 bytes);
+kallsyms carries the real machinery: unshare_userns, create_user_ns (x2),
+max_user_namespaces, copy_namespaces, copy_pid_ns, copy_net_ns,
+utsns_install, mntns_install, pidns_install, netns_install, copy_utsname,
+copy_mnt_ns, zap_pid_ns_processes, __x64_sys_{unshare,setns,sethostname,
+newuname,readlink}, proc_ns_operations.
+causal chain: npd/nnt answer -EPERM -> the child genuinely lost every cap
+to setuid(65534); nus answers 0 -> a REAL userns exists post-call; ncb's
+-EPERM is order-dependent on that userns (unmapped-uid context refuses the
+privilege classes inside the atomic triple) -- a stubbed 0 could not produce
+the order-sensitive refusal. NEWUSER=0 is the kernel's real answer.
+
+== FEATURED union ELF re-measure (merged tip, this review's own build) ==
+$ RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" CARGO_TARGET_DIR=/tmp/w25un-elf-measure cargo build -p vmm_smoke --target x86_64-unknown-none --release --features w22-virtio-console
+ELF sha256: 149fc41277f0e32c535bb040b7cd511c3ed4d415da0bf18edf639559db8e92f4
+  -- BYTE-IDENTICAL to the lane sidecar's recorded ELF sha.
+readelf -lW:
+  LOAD 0x001000 0x400000 0x075000 R E -> (0x400000+0x75000) spans 117 pages
+  LOAD 0x076000 0x475000 0x00deb8 R   -> 14 pages
+  LOAD 0x084000 0x483000 0x00a970 RW  -> 11 pages
+  total PT_LOAD = 142 -> demand = 142 + 16 stack + 1 DDENV = 159
+committed band: base 3888 limit 4047 -> 159 slots -> HELD exactly inside
+fence headroom 4047..4096. The lane's re-aim claim reproduces EXACTLY
+(unlike rev-w25-rlimit-rusage F-1's falsified measure; here the numbers
+are true).
+
+== prov entry at END (loader.rs:2804 mega-line tail, verbatim) ==
+/* Re-aim (w25-unshare, FEATURED re-measure): the twelve w25un census arms + `w25un done` print fit inside the union ELF's existing first-LOAD 117th page -- FEATURED union ELF re-measured on this tree (agent.ld-linked, readelf per-segment page-span + 16 stack + DDENV): 142 PT_LOAD pages (117+14+11) = demand 159, band 3888..4047 HELD inside fence headroom 4047..4096 */
+  -- verbatim-appended at the END; oldest-first chain unbroken (no Re-aim
+     entry follows it inside the row).
+
+== pack byte-identical reproduction (this review's own runs) ==
+$ bash tools/linux-guest/pack-w25-unshare-initramfs.sh /tmp/w25un-repro.cpio
+init sha256:  a06437a1ce4f04d5de3d4632142e1e763c5cf34a865f2fbeada9c9f6b94f1ca2
+cpio sha256:  225a8e61a8d453d5158be8a04fb6b868123bc11fd9bb22cd2e2077b4430175ca
+  -- byte-identical to the sidecar's recorded figures; deterministic.
+
+== impl's own pins on the merged tip ==
+$ cargo test --lib r_w25_unshare::   (RUST_MIN_STACK=16777216)
+  test result: ok. 9 passed; 0 failed -- all nine impl pins green.
+
+== merge scope (lane side of e2f08f05c, diff ^1..merge) ==
+13 files, +95,970/-1; ZERO bytes under kernel/src, shared, libveridian;
+init/src touched ONLY at init/src/loader.rs (the mega-line prov append).
+Files: .gitignore, TRACK-U-NATIVE-USERLAND.md, docs/tracku/W25_UNSHARE.md,
+init/src/loader.rs, kernel/logs/solo-integration/w25-unshare.cmd.txt,
+kernel/logs/w25-unshare/carrier-release.host-smp1-m768.{cmd.txt,log},
+kernel/tests/r01a-host/src/{lib.rs,r_w25_unshare.rs},
+tools/linux-guest/{pack-w25-unshare-initramfs.sh,
+src/w25-unshare-init.c,src/w25-unshare-uart.h},
+vmm_smoke/src/linux_leg.rs.
+
+== F-W25UN-REV-1: the falsified carrier line count ==
+three claims surfaces record "93,730 lines"; the committed file is
+93,728 (wc -l). Self-refuting: the sidecar's own citations top out at
+:93720 (census) / :93728 (EOF).
+  docs/tracku/W25_UNSHARE.md:109:        "(93,730 lines; the runner's sidecar"
+  kernel/logs/solo-integration/w25-unshare.cmd.txt:41:
+        "lines: 93,730 -- zero kernel faults / panics / BUG: / Oops"
+  TRACK-U-NATIVE-USERLAND.md (| w25-unshare | row):  "93,730 lines,"
+Same class as merged precedent F-W25RL-REV-5.
+
+== F-W25UN-REV-2: pack comment names the rejected flag ==
+tools/linux-guest/pack-w25-unshare-initramfs.sh:16:
+  "# the parent's unshare(CLONE_NEWPID|CLONE_THREAD) invalid"
+the code it packs (w25-unshare-init.c): unshare(W25_CLONE_NEWPID |
+W25_CLONE_PARENT). The lane's own w25-unshare-uart.h explains THREAD is
+NOT the version-invariant refusal (NEWPID|THREAD can answer 0 under caps
+on 6.x; only the ~known-mask gate via CLONE_PARENT yields -EINVAL on every
+kernel). The comment names the flag the lane itself rejected.

@@ -1,0 +1,51 @@
+rev-w25-unshare paired suite diff
+=================================
+base: detached worktree at the review cut e2f08f05c
+      (wave1/integration tip = the impl merge itself)
+head: this worktree (rev/w25-unshare), committed tip
+
+commands (verbatim):
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/tmp/rev-w25un-base \
+    CARGO_TARGET_DIR=/tmp/rev-w25un-base-target cargo test \
+    --manifest-path /tmp/rev-w25un-base/kernel/tests/r01a-host/Cargo.toml --lib
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+    CARGO_TARGET_DIR=/tmp/rev-w25un-head-target cargo test \
+    --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+
+result tails:
+  base: FAILED. 10758 passed; 786 failed; 19 ignored
+        (finished in 73.03s)
+  head: FAILED. 10768 passed; 789 failed; 19 ignored
+        (finished in 75.82s)
+
+newly-failed on head vs base (comm -23, complete list):
+  r_rev_w25_unshare::tests::defect_n_w25un_rev1_carrier_line_count
+  r_rev_w25_unshare::tests::defect_n_w25un_rev2_pack_names_thread
+  r_audit_merge37::tests::defect_states_verbatim
+
+newly-passed on head vs base (comm -13):
+  the eleven green pins of r_rev_w25_unshare.
+
+0 healed.
+
+Classification:
+  * the two defect_* pins are this review's own expected-red
+    asserts (they assert the FIXED states F-W25UN-REV-1/2 and
+    stay red until corr lands).
+  * r_audit_merge37::defect_states_verbatim is the audit
+    lane's whole-tree `fn defect_` site census -- it asserts
+    sites == 769 + 11 where 769 = audited 759 + rev-memfd 5 +
+    rev-rlimit 5. This review's pin file adds 2 more `fn
+    defect_` sites, so the census drifts to 782. It is the
+    standard committed-delta-window class every rev lane
+    causes (the integrator re-aims the census at merge, as
+    it did for rev-memfd-seal and rev-rlimit-rusage, verbatim
+    in the pin's own comment) -- not a lane defect.
+
+The 786 reds at base are inherited tip state, not this
+lane's doing: stale band pins asserting pre-w25 stage_span
+literals plus the sibling reviews' expected-red defect
+pins. Zero of them intersect this lane's surfaces beyond
+the census window named above.
