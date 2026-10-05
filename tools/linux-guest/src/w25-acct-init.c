@@ -17,8 +17,10 @@
  *   kid   fork(): the child sets its own comm via
  *         prctl(PR_SET_NAME, "w25ackid"), emits its arm mark
  *         (the parent sits inside wait4 -- single-writer COM1),
- *         spins ~0.3s of pure userspace CPU so the record's
- *         ac_utime decodes nonzero, then exit_group(7).
+ *         spins ~3s of pure userspace CPU so the record's
+ *         ac_utime decodes nonzero (the measured wire
+ *         record: ut=303 AHZ ticks = 3.03s), then
+ *         exit_group(7).
  *   xit   wait4 reaps the child: st=0x0700 xst=7. The kernel
  *         wrote the record inside do_exit BEFORE the reap, so
  *         the bytes are already on the file.
@@ -27,8 +29,9 @@
  *   ver   parse the records the kernel appended: locate the one
  *         whose ac_comm/ac_pid/ac_exitcode name our child and
  *         print the decoded fields verbatim -- ec=0x700, pid,
- *         ppid=1, uid=0, fl=AFORK, ut/st/io/rw comp_t-decoded,
- *         etx=ac_etime raw bits, comm=w25ackid.
+ *         ppid=1, uid=0, fl=AFORK|ASU (both pinned), ut/st/io/
+ *         rw comp_t-decoded, etx=ac_etime raw bits,
+ *         comm=w25ackid.
  *   dis   acct(NULL) rc=0 -- accounting off (the brief's close).
  *   eno   acct("/no-such-dir/x") -> the missing-file bound,
  *         -ENOENT verbatim.
@@ -152,7 +155,7 @@ static int ac_comm_is_kid(const char *r)
 }
 
 /* The accounting child: comm-set + arm mark (parent parked in
- * wait4 -- the single-writer COM1 invariant), then ~0.3s of
+ * wait4 -- the single-writer COM1 invariant), then ~3s of
  * pure user CPU so ac_utime decodes nonzero, then exit 7 -- the
  * kernel appends its acct_v3 record inside do_exit. A
  * PR_SET_NAME refusal is the honest bound: `fail` mark, exit 3
@@ -177,10 +180,12 @@ static void acct_kid(void)
     w25_ln_str(&ln, " comm=w25ackid ok=1");
     w25_ln_flush(&ln);
 
-    /* ~0.3s of userspace CPU: the accounting record's ac_utime
-     * field decodes to a nonzero USER_HZ count -- the "utime
-     * present" proof is a real kernel-measured value, not a
-     * zero the struct happened to carry. */
+    /* ~3s of userspace CPU (the committed carrier's record
+     * measured ut=303 AHZ ticks = 3.03s): the accounting
+     * record's ac_utime field decodes to a nonzero USER_HZ
+     * count -- the "utime present" proof is a real
+     * kernel-measured value, not a zero the struct happened
+     * to carry. */
     for (sp = 0; sp < 150000000UL; sp++)
         ;
     w25_exit_group(7);
@@ -307,7 +312,8 @@ void w25_main(void)
      * the kernel's O_APPEND writes land on the file; reading it
      * in the SAME boot proves the write path end-to-end (the
      * brief's own read-back). Records are fixed 64-byte acct_v3
-     * -- n must be a multiple of 64 and >= 1 record. */
+     * -- n must be a multiple of 64 and exactly 1 record (the
+     * zero-strays claim pins the count, not just presence). */
     fd = w25_open("/acct.log", O_RDONLY, 0);
     total = -1;
     if (fd >= 0) {
@@ -326,7 +332,10 @@ void w25_main(void)
     nrec = (total >= 0 && (total % W25_ACCT_V3_LEN) == 0)
            ? (int)(total / W25_ACCT_V3_LEN)
            : -1;
-    rec_ok = fd >= 0 && total >= W25_ACCT_V3_LEN && nrec >= 1;
+    /* Re-aim (corr-w25-acct): the gate pins nrec == 1 exactly
+     * -- the record stream claims zero strays, so a stray
+     * record aborts the leg rather than passing silently. */
+    rec_ok = fd >= 0 && total >= W25_ACCT_V3_LEN && nrec == 1;
     if (rec_ok) {
         w25_ln_str(&ln, "veridian-ldd guest: w25ac rec fd=");
         w25_ln_u32(&ln, (unsigned long)fd);
@@ -376,9 +385,13 @@ void w25_main(void)
                 rw = w25_av3_comp(r, 40);
             }
         }
+        /* Re-aim (corr-w25-acct): fl pins both observed bits
+         * (AFORK|ASU == 0x03, not AFORK alone) and vr pins the
+         * whole byte (0x03 -- version | byteorder unmasked,
+         * the uapi's 0x80 tags BIG-endian only). */
         ver_ok = found >= 0 && ec == 0x700 && pid == (unsigned long)c
-                 && ppid == 1 && uid == 0 && (fl & 0x01) != 0
-                 && (vr & 0x7f) == 3 && ut > 0;
+                 && ppid == 1 && uid == 0 && (fl & 0x03) == 0x03
+                 && vr == 0x03 && ut > 0;
         if (ver_ok) {
             w25_ln_str(&ln, "veridian-ldd guest: w25ac ver ri=");
             w25_ln_u32(&ln, (unsigned long)found);

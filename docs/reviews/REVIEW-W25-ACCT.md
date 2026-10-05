@@ -284,3 +284,44 @@ Re-derived independently in
 seventeen green re-derivation pins + nine `defect_*`
 pins asserting the FIXED states (expected-red until
 corr). Evidence: `kernel/logs/rev-w25-acct/`.
+
+## Corrective addendum (corr-w25-acct)
+
+Written after the findings above; nothing in them was
+edited. Lane `corr/w25-acct` off `wave1/integration` tip
+`123dc87c0` (the review's own merge tip); pin file
+`kernel/tests/r01a-host/src/r_corr_w25_acct.rs`; corr doc
+`docs/tracku/CORR_W25_ACCT.md`.
+
+| id | status | closure |
+|---|---|---|
+| F-W25AC-REV-1 | CLOSED | `docs/tracku/W25_ACCT.md`'s evidence paragraph names the real carrier: Alpine linux-virt `6.6.14-0-virt` (the log's own banner at :7242), replacing the buildroot 7.1.13 string. Evidence lines untouched. |
+| F-W25AC-REV-2 | CLOSED | The sidecar's census cite reads `w25ss :90236`, matching the wire mark (`[vmm_smoke] w25ss done:` at :90236). Note on the defect pin's re-anchor: `!leg.contains("w25sh")` is unsatisfiable post-fix -- `vmm_smoke/src/linux_leg.rs` legitimately carries the w25-guest-shell feed machinery (`w25sh_done`/`w25sh feed`/`w25sh done:` census sites behind `w22-virtio-console`, pinned by `r_w25_guest_shell.rs`). That clause stays red at both ends by construction (integrator-owned); the finding's actual claim surface (the sidecar) is verified cured -- `corr_rev2_sidecar_census_label` re-derives both halves. |
+| F-W25AC-REV-3 | CLOSED | Sidecar + the `| w25-acct |` TRACK-U row cite the real kallsyms entry `acct_update_integrals`; the doubled-underscore form never existed (inlined inside acct_collect) -- re-derived off the committed bzImage in `corr_rev3_kallsyms_entry_name`. The doc's own list was already right. |
+| F-W25AC-REV-4 | CLOSED | `w25-acct-uart.h` records the true wire byte `0x03` (ACCT_VERSION | byteorder 0x00, little-endian) and tags the uapi's 0x80 bit BIG-endian -- the comment was wrong on value AND tag; both halves healed. Wire's `vr=03` re-anchored. |
+| F-W25AC-REV-5 | CLOSED | The ac_etime comment names AHZ/USER_HZ ticks, not "elapsed seconds" (wire `etx=43d68000` decodes f32 429.0 ticks = 4.29s, satisfying etime >= utime). |
+| F-W25AC-REV-6 | CLOSED | init.c's three spin comments read ~3s / 3.03s, matching the measured `ut=303` AHZ ticks (303/100 = 3.03s at USER_HZ=100); the 150000000 loop bound is unchanged -- the comments were stale, the code was not. |
+| F-W25AC-REV-7 | CLOSED | `kernel/logs/w25-acct/carrier-release.host-smp1-m768.cmd.txt` committed beside the log -- an honestly-marked reconstruction (unrecorded fields `unknown`, never invented) carrying the verifiable `iter1_log_sha256=5861886b...`, `iter1_terminal_marker=observed`, `marker_misses=0`, `exit_status=0`; the sidecar's cite re-points to the committed path (the `/tmp/w25ac-run` cite is gone). |
+| F-W25AC-REV-8 | CLOSED | Both halves healed: the gates pin the wire verbatim -- `(fl & 0x03) == 0x03` (AFORK|ASU both, not AFORK alone), `vr == 0x03` (the whole byte, version|byteorder unmasked), `nrec == 1` (zero strays, not just presence) -- AND the sidecar's byte-exact claim is replaced with the actual checked/unchecked field sets. The tightened predicates still evaluate true on the committed wire (`fl=03 vr=03`, `nrec=1`); no corrective re-run owed. |
+| F-W25AC-REV-9 | CLOSED | `docs/tracku/W25_ACCT.md` gains a "Not exercised (the acct surface's negative space)" section enumerating the unexercised surface verbatim: directory arm, `acct(NULL)` unarmed, re-arm switch, multi-exit record ordering, zero-utime record, AFORK clearing on execve, and the unchecked record fields (ac_gid, ac_tty, ac_btime, ac_stime's value, ac_mem, ac_io/ac_rw values, ac_minflt/ac_majflt, ac_swaps, ac_etime's value). |
+
+Defect pins: `kernel/tests/r01a-host/src/r_rev_w25_acct.rs`
+frozen verbatim -- `defect_m_w25ac_rev1_doc_names_wrong_kernel`
+flips green (doc re-anchored on `6.6.14-0-virt`);
+`defect_n_w25ac_rev3`/`rev4`/`rev5`/`rev6`/`rev7`/`rev8`/`rev9`
+flip green on the same basis (each FIXED state now holds);
+`defect_n_w25ac_rev2_sidecar_census_mislabel` stays red at
+both ends -- its `!leg.contains("w25sh")` re-anchor needles
+the w25-guest-shell machinery that legitimately lives in
+linux_leg.rs (the review's own defect literal, not a lane
+surface); the finding itself is verified cured on the
+sidecar, and the born-broken clause is re-derived and
+classified in `corr_rev2_sidecar_census_label` rather than
+edited -- the review file was never touched.
+
+Paired gates in `kernel/logs/corr-w25-acct/`; verbatim
+tails in `kernel/logs/solo-integration/corr-w25-acct.cmd.txt`.
+The acct carrier itself was not re-run: every fix lands on
+record/comment/claim surfaces, and the tightened record
+gates evaluate true on the committed wire's own fields
+(fl=03, vr=03, nrec=1).

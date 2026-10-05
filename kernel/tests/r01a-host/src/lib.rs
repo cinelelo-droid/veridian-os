@@ -11740,6 +11740,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w24_post_exec_io", /* Re-aim (corr-w24-post-exec-io): corr pin mod admitted sorted */
         "r_corr_w24_third_reset_bound", /* Re-aim (corr-w24-third-reset-bound): corr pin mod admitted sorted */
         "r_corr_w24_virtio_rng", /* Re-aim (corr-w24-virtio-rng): corr pin mod admitted sorted */
+        "r_corr_w25_acct", /* Re-aim (corr-w25-acct): corr pin mod admitted sorted */
         "r_corr_w25_blk_write_path", /* Re-aim (corr-w25-blk-write-path): corr pin mod admitted sorted */
         "r_corr_w25_epoll", /* Re-aim (corr-w25-epoll): corr pin mod admitted sorted */
         "r_corr_w25_eventfd", /* Re-aim (corr-w25-eventfd): corr pin mod admitted sorted */
@@ -13364,6 +13365,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w24-virtio-rng-rev |", /* Re-aim (rev-w24-virtio-rng): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-acct |", /* Re-aim (w25-acct): this lane's ledger row admitted sorted */
         "| w25-acct-rev |", /* Re-aim (rev-w25-acct): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-acct |", /* Re-aim (corr-w25-acct): corr ledger row admitted pair-adjacent to the impl/rev rows */
         "| w25-acpi-poweroff |", /* Re-aim (w25-acpi-poweroff): this lane's ledger row admitted sorted */
         "| w25-acpi-poweroff-rev |", /* Re-aim (rev-w25-acpi-poweroff): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
@@ -23947,3 +23949,28 @@ pub mod r_rev_w25_acct;
 // successor_admits hatch. /* Re-aim (audit-merge-36):
 // this lane's END decl */
 pub mod r_audit_merge36;
+
+// LANE corr-w25-acct -- the corrective lane closing all nine
+// findings of rev-w25-acct (docs/reviews/REVIEW-W25-ACCT.md,
+// REVISE 0c/0M/1m/8n; review merged at 123dc87c0 onto
+// wave1/integration). Fixes on the review's cited surfaces
+// only: the lane doc's carrier name (Alpine linux-virt
+// 6.6.14-0-virt), the sidecar's w25ss census cite + real
+// kallsyms entry + honest gate-coverage claims + committed
+// runner-record cite, the TRACK-U w25-acct row's kallsyms
+// name, the uart.h ac_version/ac_etime comments, the init.c
+// ~3s spin comments + tightened fl/vr/nrec record gates, the
+// committed reconstructed .cmd.txt, and the doc's new
+// unexercised-surface section. One defect pin
+// (defect_n_w25ac_rev2_sidecar_census_mislabel) stays red at
+// both ends: its `!leg.contains("w25sh")` re-anchor needles
+// the w25-guest-shell machinery in linux_leg.rs --
+// integrator-owned, re-derived + classified in-pin. No impl
+// pin re-aims owed (the impl pin never needled the loose
+// gate text). Pins kernel/tests/r01a-host/src/
+// r_corr_w25_acct.rs; doc docs/tracku/CORR_W25_ACCT.md;
+// sidecar kernel/logs/solo-integration/corr-w25-acct.cmd.txt;
+// evidence kernel/logs/corr-w25-acct/. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch. /* Re-aim (corr-w25-acct): this lane's END decl */
+pub mod r_corr_w25_acct;

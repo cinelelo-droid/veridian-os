@@ -1206,3 +1206,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # heals the union-dropped comment lines).
 !kernel/logs/audit-merge-36/**/*.log
 !kernel/logs/audit-merge-36/**/*.txt
+# corr-w25-acct lane gate logs (paired host-suite verbatim
+# logs + sorted FAILED lists + abi-freeze/gcc tails under
+# kernel/logs/corr-w25-acct/)
+!kernel/logs/corr-w25-acct/**/*.log
+!kernel/logs/corr-w25-acct/**/*.txt
