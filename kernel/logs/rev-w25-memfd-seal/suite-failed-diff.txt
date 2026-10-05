@@ -1,0 +1,2 @@
+# rev-w25-memfd-seal paired suite diff -- PENDING (written after the committed-head run)
+# shape: <test-name>	BASE	HEAD with one line per status delta

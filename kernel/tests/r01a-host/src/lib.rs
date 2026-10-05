@@ -12140,6 +12140,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_fork_exec", /* Re-aim (rev-w25-fork-exec): review pin mod admitted sorted */
         "r_rev_w25_guest_shell", /* Re-aim (rev-w25-guest-shell): review pin mod admitted sorted */
         "r_rev_w25_inotify", /* Re-aim (rev-w25-inotify): review pin mod admitted sorted */
+        "r_rev_w25_memfd_seal", /* Re-aim (rev-w25-memfd-seal): review pin mod admitted sorted */
         "r_rev_w25_mmap_fault", /* Re-aim (rev-w25-mmap-fault): review pin mod admitted sorted */
         "r_rev_w25_mount_fs", /* Re-aim (rev-w25-mount-fs): review pin mod admitted sorted */
         "r_rev_w25_posix_mq", /* Re-aim (rev-w25-posix-mq): review pin mod admitted sorted */
@@ -13396,6 +13397,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-inotify |", /* Re-aim (w25-inotify): this lane's ledger row admitted sorted */
         "| w25-inotify-rev |", /* Re-aim (rev-w25-inotify): review ledger row admitted sorted */
         "| w25-memfd-seal |", /* Re-aim (w25-memfd-seal): this lane's ledger row admitted sorted */
+        "| w25-memfd-seal-rev |", /* Re-aim (rev-w25-memfd-seal): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-mmap-fault |", /* Re-aim (w25-mmap-fault): this lane's ledger row admitted sorted */
         "| w25-mmap-fault-rev |", /* Re-aim (rev-w25-mmap-fault): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-mount-fs |", /* Re-aim (w25-mount-fs): this lane's ledger row admitted sorted */
@@ -24011,3 +24013,22 @@ pub mod r_rev_w25_posix_timer;
 // successor_admits hatch. /* Re-aim (w25-memfd-seal): this
 // lane's END decl */
 pub mod r_w25_memfd_seal;
+// LANE rev-w25-memfd-seal -- the hostile independent review
+// of w25-memfd-seal (impl merged at f5e418750 onto
+// wave1/integration; review cut at the same tip). Re-derives
+// every claim from the committed carrier bytes: the 23-mark
+// chain + two censuses at own line numbers, the field
+// decodes, emit-after-check (re-derived honestly -- ini is
+// the single unconditional emit, F-1), the seal-scope
+// adjudication against upstream memfd semantics (F-2),
+// foreign-census inertness, merge scope, stage_span
+// FEATURED re-measure, persona+pack byte-identical rebuild.
+// Verdict REVISE 0c/0M/2m/3n -- five defect_* pins assert
+// the FIXED states (expected-red until corr). Review doc
+// docs/reviews/REVIEW-W25-MEMFD-SEAL.md; evidence
+// kernel/logs/rev-w25-memfd-seal/; sidecar
+// kernel/logs/solo-integration/rev-w25-memfd-seal.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-memfd-seal):
+// this lane's END decl */
+pub mod r_rev_w25_memfd_seal;
