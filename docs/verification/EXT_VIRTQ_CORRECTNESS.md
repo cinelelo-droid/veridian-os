@@ -1,7 +1,8 @@
 # EXT-VIRTIO-QUEUE-CORRECTNESS
 
-The lane fixes four production queue defects and one inherited VMM syntax defect and proves the six requested
-invariants in the explicit finite products below. The implementation is on
+The lane fixes four production queue defects and one inherited VMM syntax
+defect and proves the six requested invariants in the explicit finite
+products below. The implementation is on
 `feat/ext-virtq-correctness`, rebased onto `origin/wave1/integration` at
 `d55eb9a6bea0754ba803eeac7f3a125ed81b28e7`; PR #497 targets that integration
 branch. No `kernel/src`, `shared`, or `libveridian` bytes change.
@@ -146,8 +147,8 @@ state counts, transition counts or violation predicates.
 The full gate against the user-named ad4937635 completed with the results
 below, archived under `ad493-*`. The integration branch then advanced to
 d55eb9a6b; the lane rebased again. Latest-tip products, own pins, paired suites
-and FEATURED remeasurement are being recorded before publication. All
-previous evidence remains byte-for-byte in the archive.
+and FEATURED remeasurement also completed, with the zero-healed gate conflict
+described below. All previous evidence remains byte-for-byte in the archive.
 
 Toolchain override: `nightly-2025-09-02`, rustc
 `1.91.0-nightly (7aef4bec4 2025-09-01)`. The repository toolchain file is
@@ -163,8 +164,8 @@ all 807 pre-existing reds remain red. All 15 own pins also pass inside the
 full suite. Both full runs finished without SIGKILL; no suite fallback is used.
 
 Every newly-red name, diagnostic site and reason is recorded in
-`kernel/logs/ext-virtq-correctness/final-suite-diff.txt`, with verbatim
-failure blocks in `final-suite-newly-red-diagnostics.log`. Classification:
+`kernel/logs/ext-virtq-correctness/ad493-final-suite-diff.txt`, with verbatim
+failure blocks in `ad493-final-suite-newly-red-diagnostics.log`. Classification:
 three old empty-IRQ expectations, one retroactive EVENT_IDX replay
 expectation, one NEEDS_RESET service expectation, one sticky-ISR repost
 needle, four old page-comparison notify needles, one provenance-END needle,
@@ -216,8 +217,19 @@ slack11. ELF SHA256:
 `21249061b2719153a7df83a3dae89b8658b866cf5e10c69e1bf50b9518a4af67`.
 Only the lane's loader provenance suffix is refreshed; the latest inherited
 prefix and base3888/limit4051 remain byte-identical. The pinned toolchain
-remains nightly-2025-09-02. Latest full paired-suite results are being
-recorded before publication and will replace this pending sentence.
+remains nightly-2025-09-02. Latest full paired suites both completed, with no SIGKILL: base10888 passed /
+812 failed /19 ignored (1183.86s), head10857 passed /859 failed /19 ignored
+(942.74s). Raw diff: **2 healed /49 newly-red /0 own newly-red**. Every new
+red is classified in `final-suite-diff.txt`; eight working-tree scope checks
+observed implementation staging during the run. All eight pass in the
+targeted rerun after committing every VMM source change, using the same
+compiled head binary and unchanged production/pin inputs. Its raw log is
+`final-clean-scope-targeted.log`. This does not rewrite the full-suite result.
+The two healed pins are `r_corr_w25_posix_timer::tests::corr_rev6_merge_heal_integrity_verified`
+and `r_rev_w25_posix_timer::tests::healed_union_complete`: both check brace
+balance, and the actual repair changes delta27 to1. No old assertion is
+edited. The latest-base zero-healed gate is unmet; the user-requested ad493
+zero-healed gate passed separately. A delivery clarification is pending.
 
 ## Carrier
 

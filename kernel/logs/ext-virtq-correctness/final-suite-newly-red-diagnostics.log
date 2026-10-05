@@ -1,200 +1,242 @@
 ---- r31_1::tests::isr_and_queue_irq_paths stdout ----
 
-thread 'r31_1::tests::isr_and_queue_irq_paths' (36146) panicked at src/r31_1.rs:1351:9:
+thread 'r31_1::tests::isr_and_queue_irq_paths' (62829) panicked at src/r31_1.rs:1351:9:
 assertion `left == right` failed
   left: None
  right: Some(Inject { addr: 4276097024, data: 17 })
 
 ---- r31_1::tests::queue_irq_suppression stdout ----
 
-thread 'r31_1::tests::queue_irq_suppression' (36157) panicked at src/r31_1.rs:711:9:
+thread 'r31_1::tests::queue_irq_suppression' (62841) panicked at src/r31_1.rs:711:9:
 assertion failed: q2.needs_irq(&m).unwrap()
 
 ---- r31_2::tests::msix_hostilities stdout ----
 
-thread 'r31_2::tests::msix_hostilities' (36173) panicked at src/r31_2.rs:1708:13:
+thread 'r31_2::tests::msix_hostilities' (62858) panicked at src/r31_2.rs:1708:13:
 assertion `left == right` failed
   left: None
  right: Some(Unmapped)
 
 ---- r31_2::tests::notify_hostilities stdout ----
 
-thread 'r31_2::tests::notify_hostilities' (36175) panicked at src/r31_2.rs:1583:56:
+thread 'r31_2::tests::notify_hostilities' (62860) panicked at src/r31_2.rs:1583:56:
 called `Result::unwrap()` on an `Err` value: DeviceNeedsReset
+
+---- r_audit_merge38::tests::defect_states_verbatim stdout ----
+
+thread 'r_audit_merge38::tests::defect_states_verbatim' (65001) panicked at src/r_audit_merge38.rs:505:9:
+assertion `left == right` failed: whole-tree defect-site census
+  left: 807
+ right: 802
 
 ---- r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces stdout ----
 
-thread 'r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces' (38046) panicked at src/r_corr_ext_smp_pins.rs:413:13:
+thread 'r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces' (65894) panicked at src/r_corr_ext_smp_pins.rs:413:13:
 corr lane authored init bytes: ["init/src/loader.rs"]
 
 ---- r_corr_w12_virtio_net::tests::corr_rev3_rxq_doorbell_routes_service_rx stdout ----
 
-thread 'r_corr_w12_virtio_net::tests::corr_rev3_rxq_doorbell_routes_service_rx' (38159) panicked at src/r_corr_w12_virtio_net.rs:387:9:
+thread 'r_corr_w12_virtio_net::tests::corr_rev3_rxq_doorbell_routes_service_rx' (66018) panicked at src/r_corr_w12_virtio_net.rs:387:9:
 the rxq doorbell arm lost its route
 
 ---- r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes stdout ----
 
-thread 'r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes' (38569) panicked at src/r_corr_w24_blk_persist_verify.rs:258:9:
+thread 'r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes' (66818) panicked at src/r_corr_w24_blk_persist_verify.rs:258:9:
 corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/virtio/blk.rs", "vmm_smoke/src/virtio/console.rs", "vmm_smoke/src/virtio/net.rs", "vmm_smoke/src/virtio/pci.rs", "vmm_smoke/src/virtio/queue.rs", "vmm_smoke/src/virtio/rng.rs"]
 
 ---- r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain stdout ----
 
-thread 'r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain' (38578) panicked at src/r_corr_w24_boot_gen3.rs:354:9:
+thread 'r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain' (66932) panicked at src/r_corr_w24_boot_gen3.rs:354:9:
 corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/virtio/blk.rs", "vmm_smoke/src/virtio/console.rs", "vmm_smoke/src/virtio/net.rs", "vmm_smoke/src/virtio/pci.rs", "vmm_smoke/src/virtio/queue.rs", "vmm_smoke/src/virtio/rng.rs"]
 
 ---- r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes stdout ----
 
-thread 'r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes' (38593) panicked at src/r_corr_w24_dns_udp.rs:304:9:
+thread 'r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes' (66958) panicked at src/r_corr_w24_dns_udp.rs:304:9:
 corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/virtio/blk.rs", "vmm_smoke/src/virtio/console.rs", "vmm_smoke/src/virtio/net.rs", "vmm_smoke/src/virtio/pci.rs", "vmm_smoke/src/virtio/queue.rs", "vmm_smoke/src/virtio/rng.rs"]
 
 ---- r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes stdout ----
 
-thread 'r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes' (38610) panicked at src/r_corr_w24_http_complete.rs:200:9:
+thread 'r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes' (67041) panicked at src/r_corr_w24_http_complete.rs:200:9:
 corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/virtio/blk.rs", "vmm_smoke/src/virtio/console.rs", "vmm_smoke/src/virtio/net.rs", "vmm_smoke/src/virtio/pci.rs", "vmm_smoke/src/virtio/queue.rs", "vmm_smoke/src/virtio/rng.rs"]
 
 ---- r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes stdout ----
 
-thread 'r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes' (38639) panicked at src/r_corr_w24_hvc0_input.rs:319:9:
+thread 'r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes' (67085) panicked at src/r_corr_w24_hvc0_input.rs:319:9:
 corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/virtio/blk.rs", "vmm_smoke/src/virtio/console.rs", "vmm_smoke/src/virtio/net.rs", "vmm_smoke/src/virtio/pci.rs", "vmm_smoke/src/virtio/queue.rs", "vmm_smoke/src/virtio/rng.rs"]
 
 ---- r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain stdout ----
 
-thread 'r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain' (38666) panicked at src/r_corr_w24_post_exec_io.rs:466:9:
+thread 'r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain' (67982) panicked at src/r_corr_w24_post_exec_io.rs:466:9:
 corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/virtio/blk.rs", "vmm_smoke/src/virtio/console.rs", "vmm_smoke/src/virtio/net.rs", "vmm_smoke/src/virtio/pci.rs", "vmm_smoke/src/virtio/queue.rs", "vmm_smoke/src/virtio/rng.rs"]
 
 ---- r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes stdout ----
 
-thread 'r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes' (38708) panicked at src/r_corr_w25_blk_write_path.rs:407:9:
+thread 'r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes' (68024) panicked at src/r_corr_w25_blk_write_path.rs:407:9:
 corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/virtio/blk.rs", "vmm_smoke/src/virtio/console.rs", "vmm_smoke/src/virtio/net.rs", "vmm_smoke/src/virtio/pci.rs", "vmm_smoke/src/virtio/queue.rs", "vmm_smoke/src/virtio/rng.rs"]
 
 ---- r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only stdout ----
 
-thread 'r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only' (38717) panicked at src/r_corr_w25_dns_resolve.rs:416:9:
+thread 'r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only' (68033) panicked at src/r_corr_w25_dns_resolve.rs:416:9:
 corr lane authored production/persona bytes: ["init/src/loader.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/virtio/blk.rs", "vmm_smoke/src/virtio/console.rs", "vmm_smoke/src/virtio/net.rs", "vmm_smoke/src/virtio/pci.rs", "vmm_smoke/src/virtio/queue.rs", "vmm_smoke/src/virtio/rng.rs"]
 
 ---- r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only stdout ----
 
-thread 'r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only' (38744) panicked at src/r_corr_w25_eventfd.rs:389:13:
+thread 'r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only' (68060) panicked at src/r_corr_w25_eventfd.rs:389:13:
 corr lane authored init bytes: ["init/src/loader.rs"]
 
 ---- r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes stdout ----
 
-thread 'r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes' (38775) panicked at src/r_corr_w25_exit_freeze.rs:432:9:
+thread 'r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes' (68073) panicked at src/r_corr_w25_exit_freeze.rs:432:9:
 corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/virtio/blk.rs", "vmm_smoke/src/virtio/console.rs", "vmm_smoke/src/virtio/net.rs", "vmm_smoke/src/virtio/pci.rs", "vmm_smoke/src/virtio/queue.rs", "vmm_smoke/src/virtio/rng.rs"]
 
 ---- r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only stdout ----
 
-thread 'r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only' (38793) panicked at src/r_corr_w25_fifo_pipe.rs:344:13:
+thread 'r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only' (68091) panicked at src/r_corr_w25_fifo_pipe.rs:344:13:
 corr lane authored bytes in init: ["init/src/loader.rs"]
 
 ---- r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only stdout ----
 
-thread 'r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only' (38833) panicked at src/r_corr_w25_fileio_persist.rs:562:13:
+thread 'r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only' (68120) panicked at src/r_corr_w25_fileio_persist.rs:562:13:
 corr lane authored bytes in init: ["init/src/loader.rs"]
 
 ---- r_corr_w25_ipv6::tests::corr_scope_declared_surfaces stdout ----
 
-thread 'r_corr_w25_ipv6::tests::corr_scope_declared_surfaces' (38870) panicked at src/r_corr_w25_ipv6.rs:413:13:
+thread 'r_corr_w25_ipv6::tests::corr_scope_declared_surfaces' (68157) panicked at src/r_corr_w25_ipv6.rs:413:13:
 corr lane authored init bytes: ["init/src/loader.rs"]
 
 ---- r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes stdout ----
 
-thread 'r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes' (38987) panicked at src/r_corr_w25_rtc_wallclock.rs:354:9:
+thread 'r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes' (68274) panicked at src/r_corr_w25_rtc_wallclock.rs:354:9:
 corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/virtio/blk.rs", "vmm_smoke/src/virtio/console.rs", "vmm_smoke/src/virtio/net.rs", "vmm_smoke/src/virtio/pci.rs", "vmm_smoke/src/virtio/queue.rs", "vmm_smoke/src/virtio/rng.rs"]
 
 ---- r_corr_w25_sched::tests::corr_scope_zero_production_bytes stdout ----
 
-thread 'r_corr_w25_sched::tests::corr_scope_zero_production_bytes' (38994) panicked at src/r_corr_w25_sched.rs:303:9:
+thread 'r_corr_w25_sched::tests::corr_scope_zero_production_bytes' (68281) panicked at src/r_corr_w25_sched.rs:303:9:
 corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/virtio/blk.rs", "vmm_smoke/src/virtio/console.rs", "vmm_smoke/src/virtio/net.rs", "vmm_smoke/src/virtio/pci.rs", "vmm_smoke/src/virtio/queue.rs", "vmm_smoke/src/virtio/rng.rs"]
-
----- r_corr_w25_seccomp::tests::corr_rev1_stage_span_healed_integrator_side stdout ----
-
-thread 'r_corr_w25_seccomp::tests::corr_rev1_stage_span_healed_integrator_side' (38999) panicked at src/r_corr_w25_seccomp.rs:183:9:
-prov END is not the integrator ipv6-F-1 heal: ext-virtq-correctness, rebased union ad4937635 / nightly-2025-09-02): requested FEATURED build load spans 108+15+11=134 +16 stack +1 DDENV=demand 151, within capacity163; toolchain bound, inherited demand163 remains its own measurement; no band change.
 
 ---- r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only stdout ----
 
-thread 'r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only' (39025) panicked at src/r_corr_w25_signalfd.rs:387:13:
+thread 'r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only' (68312) panicked at src/r_corr_w25_signalfd.rs:387:13:
 corr lane authored init bytes: ["init/src/loader.rs"]
 
 ---- r_corr_w25_splice::tests::corr_scope_record_surfaces_only stdout ----
 
-thread 'r_corr_w25_splice::tests::corr_scope_record_surfaces_only' (39038) panicked at src/r_corr_w25_splice.rs:442:13:
+thread 'r_corr_w25_splice::tests::corr_scope_record_surfaces_only' (68325) panicked at src/r_corr_w25_splice.rs:442:13:
 corr lane authored init bytes: ["init/src/loader.rs"]
 
 ---- r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only stdout ----
 
-thread 'r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only' (39055) panicked at src/r_corr_w25_sysv_msq.rs:362:13:
+thread 'r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only' (68342) panicked at src/r_corr_w25_sysv_msq.rs:362:13:
 corr lane authored init bytes: ["init/src/loader.rs"]
 
 ---- r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only stdout ----
 
-thread 'r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only' (39083) panicked at src/r_corr_w25_sysv_shm.rs:441:13:
+thread 'r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only' (68370) panicked at src/r_corr_w25_sysv_shm.rs:441:13:
 corr lane authored init bytes: ["init/src/loader.rs"]
 
 ---- r_rev_w16_nohz_broadcast::tests::zero_production_bytes stdout ----
 
-thread 'r_rev_w16_nohz_broadcast::tests::zero_production_bytes' (42535) panicked at src/r_rev_w16_nohz_broadcast.rs:405:13:
+thread 'r_rev_w16_nohz_broadcast::tests::zero_production_bytes' (71800) panicked at src/r_rev_w16_nohz_broadcast.rs:405:13:
 production byte touched: vmm_smoke/src/linux_leg.rs
 
 ---- r_rev_w16_unsafe_docs::tests::bookkeeping stdout ----
 
-thread 'r_rev_w16_unsafe_docs::tests::bookkeeping' (42552) panicked at src/r_rev_w16_unsafe_docs.rs:843:13:
+thread 'r_rev_w16_unsafe_docs::tests::bookkeeping' (71817) panicked at src/r_rev_w16_unsafe_docs.rs:843:13:
 production byte touched: vmm_smoke/src/linux_leg.rs
+
+---- r_rev_w18_starve_bound::tests::review_bookkeeping stdout ----
+
+thread 'r_rev_w18_starve_bound::tests::review_bookkeeping' (71928) panicked at src/r_rev_w18_starve_bound.rs:591:13:
+production byte touched: vmm_smoke/src/linux_leg.rs
+
+---- r_rev_w18_syscall_census::tests::review_bookkeeping stdout ----
+
+thread 'r_rev_w18_syscall_census::tests::review_bookkeeping' (71962) panicked at src/r_rev_w18_syscall_census.rs:443:13:
+working tree carries a production byte: vmm_smoke/src/linux_leg.rs
+
+---- r_rev_w19_net_traffic::tests::review_bookkeeping stdout ----
+
+thread 'r_rev_w19_net_traffic::tests::review_bookkeeping' (72001) panicked at src/r_rev_w19_net_traffic.rs:638:13:
+working tree carries a production byte: vmm_smoke/src/linux_leg.rs
+
+---- r_rev_w19_probe_wedge::tests::review_bookkeeping stdout ----
+
+thread 'r_rev_w19_probe_wedge::tests::review_bookkeeping' (72078) panicked at src/r_rev_w19_probe_wedge.rs:552:13:
+working tree carries a production byte: vmm_smoke/src/linux_leg.rs
+
+---- r_rev_w19_reset_trampoline::tests::review_bookkeeping stdout ----
+
+thread 'r_rev_w19_reset_trampoline::tests::review_bookkeeping' (72112) panicked at src/r_rev_w19_reset_trampoline.rs:546:13:
+working tree carries a production byte: vmm_smoke/src/linux_leg.rs
+
+---- r_rev_w19_rng_bind::tests::review_bookkeeping stdout ----
+
+thread 'r_rev_w19_rng_bind::tests::review_bookkeeping' (72151) panicked at src/r_rev_w19_rng_bind.rs:649:13:
+working tree carries a production byte: init/src/loader.rs
+
+---- r_rev_w19_second_boot::tests::review_bookkeeping stdout ----
+
+thread 'r_rev_w19_second_boot::tests::review_bookkeeping' (72186) panicked at src/r_rev_w19_second_boot.rs:525:13:
+read-only scope violated: init/src/loader.rs
+
+---- r_rev_w19_vm_reset_op::tests::review_bookkeeping stdout ----
+
+thread 'r_rev_w19_vm_reset_op::tests::review_bookkeeping' (72224) panicked at src/r_rev_w19_vm_reset_op.rs:589:13:
+working tree carries a production byte: vmm_smoke/src/linux_leg.rs
 
 ---- r_rev_w20_net_traffic::tests::tx_is_real_guest_chain stdout ----
 
-thread 'r_rev_w20_net_traffic::tests::tx_is_real_guest_chain' (43024) panicked at src/r_rev_w20_net_traffic.rs:155:13:
+thread 'r_rev_w20_net_traffic::tests::tx_is_real_guest_chain' (72298) panicked at src/r_rev_w20_net_traffic.rs:155:13:
 txk accounting missing if page == nb2 + 0x1000 {
 
 ---- r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes stdout ----
 
-thread 'r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes' (43037) panicked at src/r_rev_w20_pdptr_shadow.rs:238:9:
+thread 'r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes' (72311) panicked at src/r_rev_w20_pdptr_shadow.rs:238:9:
 rev lane carried production bytes: ["init/src/loader.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/virtio/blk.rs", "vmm_smoke/src/virtio/console.rs", "vmm_smoke/src/virtio/net.rs", "vmm_smoke/src/virtio/pci.rs", "vmm_smoke/src/virtio/queue.rs", "vmm_smoke/src/virtio/rng.rs"]
 
 ---- r_rev_w21_blk_write::tests::zero_unowned_production_bytes stdout ----
 
-thread 'r_rev_w21_blk_write::tests::zero_unowned_production_bytes' (43074) panicked at src/r_rev_w21_blk_write.rs:416:13:
+thread 'r_rev_w21_blk_write::tests::zero_unowned_production_bytes' (72348) panicked at src/r_rev_w21_blk_write.rs:416:13:
 production byte touched: vmm_smoke/src/linux_leg.rs
 
 ---- r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes stdout ----
 
-thread 'r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes' (43089) panicked at src/r_rev_w21_cf9_reset.rs:317:9:
+thread 'r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes' (72363) panicked at src/r_rev_w21_cf9_reset.rs:317:9:
 rev lane carried production bytes: ["init/src/loader.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/virtio/blk.rs", "vmm_smoke/src/virtio/console.rs", "vmm_smoke/src/virtio/net.rs", "vmm_smoke/src/virtio/pci.rs", "vmm_smoke/src/virtio/queue.rs", "vmm_smoke/src/virtio/rng.rs"]
 
 ---- r_rev_w21_console_open::tests::zero_unowned_production_bytes stdout ----
 
-thread 'r_rev_w21_console_open::tests::zero_unowned_production_bytes' (43105) panicked at src/r_rev_w21_console_open.rs:288:9:
+thread 'r_rev_w21_console_open::tests::zero_unowned_production_bytes' (72379) panicked at src/r_rev_w21_console_open.rs:288:9:
 rev lane carried production bytes: ["init/src/loader.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/virtio/blk.rs", "vmm_smoke/src/virtio/console.rs", "vmm_smoke/src/virtio/net.rs", "vmm_smoke/src/virtio/pci.rs", "vmm_smoke/src/virtio/queue.rs", "vmm_smoke/src/virtio/rng.rs"]
 
 ---- r_rev_w22_blk_persist::tests::zero_unowned_production_bytes stdout ----
 
-thread 'r_rev_w22_blk_persist::tests::zero_unowned_production_bytes' (43133) panicked at src/r_rev_w22_blk_persist.rs:317:13:
+thread 'r_rev_w22_blk_persist::tests::zero_unowned_production_bytes' (72407) panicked at src/r_rev_w22_blk_persist.rs:317:13:
 production byte touched: init/src/loader.rs
 
 ---- r_rev_w25_file_mmap::tests::impl_scope_zero_production stdout ----
 
-thread 'r_rev_w25_file_mmap::tests::impl_scope_zero_production' (43733) panicked at src/r_rev_w25_file_mmap.rs:624:13:
+thread 'r_rev_w25_file_mmap::tests::impl_scope_zero_production' (73004) panicked at src/r_rev_w25_file_mmap.rs:624:13:
 rev lane touched production path: vmm_smoke/
 
 ---- r_w14_virtio_msix::tests::raise_to_sink_end_to_end stdout ----
 
-thread 'r_w14_virtio_msix::tests::raise_to_sink_end_to_end' (46060) panicked at src/r_w14_virtio_msix.rs:398:22:
+thread 'r_w14_virtio_msix::tests::raise_to_sink_end_to_end' (75318) panicked at src/r_w14_virtio_msix.rs:398:22:
 expected Inject, got None
 
 ---- r_w19_net_traffic::tests::doorbell_dispatch_and_service_ledger stdout ----
 
-thread 'r_w19_net_traffic::tests::doorbell_dispatch_and_service_ledger' (46236) panicked at src/r_w19_net_traffic.rs:83:36:
+thread 'r_w19_net_traffic::tests::doorbell_dispatch_and_service_ledger' (75494) panicked at src/r_w19_net_traffic.rs:83:36:
 missing `if page == nb2 + 0x1000` after offset 26
 
 ---- r_w22_virtio_console::tests::dispatch_arms_bound stdout ----
 
-thread 'r_w22_virtio_console::tests::dispatch_arms_bound' (46402) panicked at src/r_w22_virtio_console.rs:135:13:
+thread 'r_w22_virtio_console::tests::dispatch_arms_bound' (75653) panicked at src/r_w22_virtio_console.rs:135:13:
 linux_leg.rs lost if page == nb4 + 0x1000 {
 
 ---- r_w24_http_complete::tests::lane_scope_is_evidence_only stdout ----
 
-thread 'r_w24_http_complete::tests::lane_scope_is_evidence_only' (46506) panicked at src/r_w24_http_complete.rs:694:9:
+thread 'r_w24_http_complete::tests::lane_scope_is_evidence_only' (75749) panicked at src/r_w24_http_complete.rs:694:9:
 lane authored production bytes: init/src/loader.rs
 vmm_smoke/src/linux_leg.rs
 vmm_smoke/src/virtio/blk.rs
@@ -207,12 +249,12 @@ vmm_smoke/src/virtio/rng.rs
 
 ---- r_w24_post_exec_io::tests::reirq_arm_wired stdout ----
 
-thread 'r_w24_post_exec_io::tests::reirq_arm_wired' (46585) panicked at src/r_w24_post_exec_io.rs:98:13:
+thread 'r_w24_post_exec_io::tests::reirq_arm_wired' (75825) panicked at src/r_w24_post_exec_io.rs:98:13:
 linux_leg missing isr & crate::virtio::pci::ISR_QUEUE == 0
 
 ---- r_w25_vcpu_inject::tests::scope_zero_production_bytes stdout ----
 
-thread 'r_w25_vcpu_inject::tests::scope_zero_production_bytes' (46979) panicked at src/r_w25_vcpu_inject.rs:347:9:
+thread 'r_w25_vcpu_inject::tests::scope_zero_production_bytes' (76227) panicked at src/r_w25_vcpu_inject.rs:347:9:
 production bytes changed under the frozen surface: init/src/loader.rs
 
 

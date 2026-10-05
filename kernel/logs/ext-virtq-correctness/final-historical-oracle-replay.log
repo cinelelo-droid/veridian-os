@@ -1,5 +1,5 @@
 warning: variable does not need to be mutable
-   --> /workspace/ext-virtq-historical-oracle/products.rs:558:29
+   --> /workspace/ext-virtq-latest-oracle/products.rs:558:29
     |
 558 |                         let mut mem = GuestMem::new(&mut n.core.ram);
     |                             ----^^^

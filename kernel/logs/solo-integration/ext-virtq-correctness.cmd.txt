@@ -496,3 +496,335 @@ No full-suite SIGKILL; no accepted suite fallback used.
 Guest carrier bound remains: carrier unavailable: no /dev/kvm; guest-mark coverage: not-run.
 Historical wrong blk witness still replays, now defaulting to reachable rebased checkpoint06c90e7aa (harness byte-identical to eafaf727d4).
 Final evidence inventory: kernel/logs/ext-virtq-correctness/final-sha256.txt; hashes checked against actual captured files.
+
+
+LATEST UNION GATE d55eb9a6b (separate from completed requested ad493 gate):
+Rebase onto d55eb9a6bea0754ba803eeac7f3a125ed81b28e7 after integration advanced.
+F-VIRTQ-5 M: untouched latest base fails whole linux_leg parse/build with26 missing fanotify guard terminators. Fix is26 closers, no marker/condition/guest persona edits. Supplemental whole-file source pin + rederived957/3172/0 MSI leg.
+Own pins:16 passed;0 failed;11719 filtered;332.73s; exit0. Root census865; ROWS872.
+cd /tmp
+CARGO_BUILD_JOBS=2 RUSTUP_TOOLCHAIN=nightly-2025-09-02 RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/workspace/ext-virtq-base CARGO_TARGET_DIR=/workspace/ext-virtq-base-host cargo test --manifest-path /workspace/ext-virtq-base/kernel/tests/r01a-host/Cargo.toml --lib
+CARGO_BUILD_JOBS=2 RUSTUP_TOOLCHAIN=nightly-2025-09-02 RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/workspace/veridian-os CARGO_TARGET_DIR=/workspace/ext-virtq-head-host cargo test --manifest-path /workspace/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+Paired suite baseline=d55eb9a6bea0754ba803eeac7f3a125ed81b28e7; compiled head includes union-syntax fix.
+Both runs: cd /tmp, CARGO_BUILD_JOBS=2, RUST_MIN_STACK=16777216, nightly-2025-09-02, R01A_HOST_REPO_ROOT set to each worktree.
+BASE: 10888 passed; 812 failed; 19 ignored; exit101; 1183.86s.
+HEAD: 10857 passed; 859 failed; 19 ignored; exit101; 942.74s.
+HEALED: 2. NEWLY-RED: 49. OWN NEWLY-RED: 0. RETAINED-RED: 810.
+No SIGKILL fallback used. No existing test or defect_* assertion edited.
+Classification counts: defect-census=1, legacy-IRQ-replay=1, legacy-MSI-repost=1, legacy-empty-IRQ=3, legacy-reset-latch=1, notify-source-needle=4, sibling-scope=30, working-tree-scope=8
+All old scope/source contract pins below are left for integration re-aim; executable expectation changes are tied to the actual green production products.
+
+r31_1::tests::isr_and_queue_irq_paths
+  category: legacy-IRQ-replay
+  diagnostic: src/r31_1.rs:1351:9:
+  reason: F-VIRTQ-2: test changes used_event after a suppressed completion and expects that old completion to fire on reevaluation; corrected per-completion cursor suppresses the replay.
+
+r31_1::tests::queue_irq_suppression
+  category: legacy-empty-IRQ
+  diagnostic: src/r31_1.rs:711:9:
+  reason: Test expects needs_irq=true on a fresh legacy queue without any completion. Empty reevaluation is now quiet; new completion-based legacy and EVENT_IDX sequences are green.
+
+r31_2::tests::msix_hostilities
+  category: legacy-empty-IRQ
+  diagnostic: src/r31_2.rs:1708:13:
+  reason: Final subcase expects ISR_QUEUE and Unmapped from raise_queue_irq on a fresh legacy queue with no completion. No new completion now yields None; actual routing matrix with completions is green.
+
+r31_2::tests::notify_hostilities
+  category: legacy-reset-latch
+  diagnostic: src/r31_2.rs:1583:56:
+  reason: F-VIRTQ-3: final subcase explicitly requires sibling service after NEEDS_RESET. Shared/device service now refuses until status-zero reset; rejection/recovery products are green.
+
+r_audit_merge38::tests::defect_states_verbatim
+  category: defect-census
+  diagnostic: src/r_audit_merge38.rs:505:9:
+  reason: Whole-tree defect-site census grows from802 to807 by the five new fixed-state pins; prior assertions are unchanged.
+
+r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+  category: sibling-scope
+  diagnostic: src/r_corr_ext_smp_pins.rs:413:13:
+  reason: Prior records/review-only lane scope checks merge-base..HEAD and rejects this lane's authorized vmm_smoke implementation or loader provenance delta. Frozen kernel/src/shared/libveridian remain zero-diff; old pin is integration-owned.
+
+r_corr_w12_virtio_net::tests::corr_rev3_rxq_doorbell_routes_service_rx
+  category: notify-source-needle
+  diagnostic: src/r_corr_w12_virtio_net.rs:387:9:
+  reason: Old literal page==nb2+0x1000 branch replaced by notify_qid==Q_TX from actual notify_decode. RX remains the else arm, with queue-specific service; own decoder/isolation pins are green.
+
+r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+  category: sibling-scope
+  diagnostic: src/r_corr_w24_blk_persist_verify.rs:258:9:
+  reason: Prior records/review-only lane scope checks merge-base..HEAD and rejects this lane's authorized vmm_smoke implementation or loader provenance delta. Frozen kernel/src/shared/libveridian remain zero-diff; old pin is integration-owned.
+
+r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+  category: sibling-scope
+  diagnostic: src/r_corr_w24_boot_gen3.rs:354:9:
+  reason: Prior records/review-only lane scope checks merge-base..HEAD and rejects this lane's authorized vmm_smoke implementation or loader provenance delta. Frozen kernel/src/shared/libveridian remain zero-diff; old pin is integration-owned.
+
+r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+  category: sibling-scope
+  diagnostic: src/r_corr_w24_dns_udp.rs:304:9:
+  reason: Prior records/review-only lane scope checks merge-base..HEAD and rejects this lane's authorized vmm_smoke implementation or loader provenance delta. Frozen kernel/src/shared/libveridian remain zero-diff; old pin is integration-owned.
+
+r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+  category: sibling-scope
+  diagnostic: src/r_corr_w24_http_complete.rs:200:9:
+  reason: Prior records/review-only lane scope checks merge-base..HEAD and rejects this lane's authorized vmm_smoke implementation or loader provenance delta. Frozen kernel/src/shared/libveridian remain zero-diff; old pin is integration-owned.
+
+r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+  category: sibling-scope
+  diagnostic: src/r_corr_w24_hvc0_input.rs:319:9:
+  reason: Prior records/review-only lane scope checks merge-base..HEAD and rejects this lane's authorized vmm_smoke implementation or loader provenance delta. Frozen kernel/src/shared/libveridian remain zero-diff; old pin is integration-owned.
+
+r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+  category: sibling-scope
+  diagnostic: src/r_corr_w24_post_exec_io.rs:466:9:
+  reason: Prior records/review-only lane scope checks merge-base..HEAD and rejects this lane's authorized vmm_smoke implementation or loader provenance delta. Frozen kernel/src/shared/libveridian remain zero-diff; old pin is integration-owned.
+
+r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+  category: sibling-scope
+  diagnostic: src/r_corr_w25_blk_write_path.rs:407:9:
+  reason: Prior records/review-only lane scope checks merge-base..HEAD and rejects this lane's authorized vmm_smoke implementation or loader provenance delta. Frozen kernel/src/shared/libveridian remain zero-diff; old pin is integration-owned.
+
+r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+  category: sibling-scope
+  diagnostic: src/r_corr_w25_dns_resolve.rs:416:9:
+  reason: Prior records/review-only lane scope checks merge-base..HEAD and rejects this lane's authorized vmm_smoke implementation or loader provenance delta. Frozen kernel/src/shared/libveridian remain zero-diff; old pin is integration-owned.
+
+r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+  category: sibling-scope
+  diagnostic: src/r_corr_w25_eventfd.rs:389:13:
+  reason: Prior records/review-only lane scope checks merge-base..HEAD and rejects this lane's authorized vmm_smoke implementation or loader provenance delta. Frozen kernel/src/shared/libveridian remain zero-diff; old pin is integration-owned.
+
+r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes
+  category: sibling-scope
+  diagnostic: src/r_corr_w25_exit_freeze.rs:432:9:
+  reason: Prior records/review-only lane scope checks merge-base..HEAD and rejects this lane's authorized vmm_smoke implementation or loader provenance delta. Frozen kernel/src/shared/libveridian remain zero-diff; old pin is integration-owned.
+
+r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+  category: sibling-scope
+  diagnostic: src/r_corr_w25_fifo_pipe.rs:344:13:
+  reason: Prior records/review-only lane scope checks merge-base..HEAD and rejects this lane's authorized vmm_smoke implementation or loader provenance delta. Frozen kernel/src/shared/libveridian remain zero-diff; old pin is integration-owned.
+
+r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+  category: sibling-scope
+  diagnostic: src/r_corr_w25_fileio_persist.rs:562:13:
+  reason: Prior records/review-only lane scope checks merge-base..HEAD and rejects this lane's authorized vmm_smoke implementation or loader provenance delta. Frozen kernel/src/shared/libveridian remain zero-diff; old pin is integration-owned.
+
+r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+  category: sibling-scope
+  diagnostic: src/r_corr_w25_ipv6.rs:413:13:
+  reason: Prior records/review-only lane scope checks merge-base..HEAD and rejects this lane's authorized vmm_smoke implementation or loader provenance delta. Frozen kernel/src/shared/libveridian remain zero-diff; old pin is integration-owned.
+
+r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+  category: sibling-scope
+  diagnostic: src/r_corr_w25_rtc_wallclock.rs:354:9:
+  reason: Prior records/review-only lane scope checks merge-base..HEAD and rejects this lane's authorized vmm_smoke implementation or loader provenance delta. Frozen kernel/src/shared/libveridian remain zero-diff; old pin is integration-owned.
+
+r_corr_w25_sched::tests::corr_scope_zero_production_bytes
+  category: sibling-scope
+  diagnostic: src/r_corr_w25_sched.rs:303:9:
+  reason: Prior records/review-only lane scope checks merge-base..HEAD and rejects this lane's authorized vmm_smoke implementation or loader provenance delta. Frozen kernel/src/shared/libveridian remain zero-diff; old pin is integration-owned.
+
+r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+  category: sibling-scope
+  diagnostic: src/r_corr_w25_signalfd.rs:387:13:
+  reason: Prior records/review-only lane scope checks merge-base..HEAD and rejects this lane's authorized vmm_smoke implementation or loader provenance delta. Frozen kernel/src/shared/libveridian remain zero-diff; old pin is integration-owned.
+
+r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+  category: sibling-scope
+  diagnostic: src/r_corr_w25_splice.rs:442:13:
+  reason: Prior records/review-only lane scope checks merge-base..HEAD and rejects this lane's authorized vmm_smoke implementation or loader provenance delta. Frozen kernel/src/shared/libveridian remain zero-diff; old pin is integration-owned.
+
+r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+  category: sibling-scope
+  diagnostic: src/r_corr_w25_sysv_msq.rs:362:13:
+  reason: Prior records/review-only lane scope checks merge-base..HEAD and rejects this lane's authorized vmm_smoke implementation or loader provenance delta. Frozen kernel/src/shared/libveridian remain zero-diff; old pin is integration-owned.
+
+r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+  category: sibling-scope
+  diagnostic: src/r_corr_w25_sysv_shm.rs:441:13:
+  reason: Prior records/review-only lane scope checks merge-base..HEAD and rejects this lane's authorized vmm_smoke implementation or loader provenance delta. Frozen kernel/src/shared/libveridian remain zero-diff; old pin is integration-owned.
+
+r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+  category: sibling-scope
+  diagnostic: src/r_rev_w16_nohz_broadcast.rs:405:13:
+  reason: Prior records/review-only lane scope checks merge-base..HEAD and rejects this lane's authorized vmm_smoke implementation or loader provenance delta. Frozen kernel/src/shared/libveridian remain zero-diff; old pin is integration-owned.
+
+r_rev_w16_unsafe_docs::tests::bookkeeping
+  category: sibling-scope
+  diagnostic: src/r_rev_w16_unsafe_docs.rs:843:13:
+  reason: Bookkeeping includes merge-base..HEAD no-production-byte assertions. This implementation intentionally changes allowed VMM source; the old review-only scope assertion is integration-owned.
+
+r_rev_w18_starve_bound::tests::review_bookkeeping
+  category: working-tree-scope
+  diagnostic: src/r_rev_w18_starve_bound.rs:591:13:
+  reason: Verbatim failure flags the then-uncommitted vmm_smoke changes. The full run overlapped final implementation staging; a clean-tree targeted verification is recorded separately, without changing the captured full-suite verdict.
+
+r_rev_w18_syscall_census::tests::review_bookkeeping
+  category: working-tree-scope
+  diagnostic: src/r_rev_w18_syscall_census.rs:443:13:
+  reason: Verbatim failure flags the then-uncommitted vmm_smoke changes. The full run overlapped final implementation staging; a clean-tree targeted verification is recorded separately, without changing the captured full-suite verdict.
+
+r_rev_w19_net_traffic::tests::review_bookkeeping
+  category: working-tree-scope
+  diagnostic: src/r_rev_w19_net_traffic.rs:638:13:
+  reason: Verbatim failure flags the then-uncommitted vmm_smoke changes. The full run overlapped final implementation staging; a clean-tree targeted verification is recorded separately, without changing the captured full-suite verdict.
+
+r_rev_w19_probe_wedge::tests::review_bookkeeping
+  category: working-tree-scope
+  diagnostic: src/r_rev_w19_probe_wedge.rs:552:13:
+  reason: Verbatim failure flags the then-uncommitted vmm_smoke changes. The full run overlapped final implementation staging; a clean-tree targeted verification is recorded separately, without changing the captured full-suite verdict.
+
+r_rev_w19_reset_trampoline::tests::review_bookkeeping
+  category: working-tree-scope
+  diagnostic: src/r_rev_w19_reset_trampoline.rs:546:13:
+  reason: Verbatim failure flags the then-uncommitted vmm_smoke changes. The full run overlapped final implementation staging; a clean-tree targeted verification is recorded separately, without changing the captured full-suite verdict.
+
+r_rev_w19_rng_bind::tests::review_bookkeeping
+  category: working-tree-scope
+  diagnostic: src/r_rev_w19_rng_bind.rs:649:13:
+  reason: Verbatim failure flags the then-uncommitted vmm_smoke changes. The full run overlapped final implementation staging; a clean-tree targeted verification is recorded separately, without changing the captured full-suite verdict.
+
+r_rev_w19_second_boot::tests::review_bookkeeping
+  category: working-tree-scope
+  diagnostic: src/r_rev_w19_second_boot.rs:525:13:
+  reason: Verbatim failure flags the then-uncommitted vmm_smoke changes. The full run overlapped final implementation staging; a clean-tree targeted verification is recorded separately, without changing the captured full-suite verdict.
+
+r_rev_w19_vm_reset_op::tests::review_bookkeeping
+  category: working-tree-scope
+  diagnostic: src/r_rev_w19_vm_reset_op.rs:589:13:
+  reason: Verbatim failure flags the then-uncommitted vmm_smoke changes. The full run overlapped final implementation staging; a clean-tree targeted verification is recorded separately, without changing the captured full-suite verdict.
+
+r_rev_w20_net_traffic::tests::tx_is_real_guest_chain
+  category: notify-source-needle
+  diagnostic: src/r_rev_w20_net_traffic.rs:155:13:
+  reason: Old literal if page == nb2 + 0x1000 replaced by decoded notify_qid == Q_TX. TX counter/service are retained; own production per-queue decoder and composition pass.
+
+r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+  category: sibling-scope
+  diagnostic: src/r_rev_w20_pdptr_shadow.rs:238:9:
+  reason: Prior records/review-only lane scope checks merge-base..HEAD and rejects this lane's authorized vmm_smoke implementation or loader provenance delta. Frozen kernel/src/shared/libveridian remain zero-diff; old pin is integration-owned.
+
+r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+  category: sibling-scope
+  diagnostic: src/r_rev_w21_blk_write.rs:416:13:
+  reason: Prior records/review-only lane scope checks merge-base..HEAD and rejects this lane's authorized vmm_smoke implementation or loader provenance delta. Frozen kernel/src/shared/libveridian remain zero-diff; old pin is integration-owned.
+
+r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+  category: sibling-scope
+  diagnostic: src/r_rev_w21_cf9_reset.rs:317:9:
+  reason: Prior records/review-only lane scope checks merge-base..HEAD and rejects this lane's authorized vmm_smoke implementation or loader provenance delta. Frozen kernel/src/shared/libveridian remain zero-diff; old pin is integration-owned.
+
+r_rev_w21_console_open::tests::zero_unowned_production_bytes
+  category: sibling-scope
+  diagnostic: src/r_rev_w21_console_open.rs:288:9:
+  reason: Prior records/review-only lane scope checks merge-base..HEAD and rejects this lane's authorized vmm_smoke implementation or loader provenance delta. Frozen kernel/src/shared/libveridian remain zero-diff; old pin is integration-owned.
+
+r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+  category: sibling-scope
+  diagnostic: src/r_rev_w22_blk_persist.rs:317:13:
+  reason: Prior records/review-only lane scope checks merge-base..HEAD and rejects this lane's authorized vmm_smoke implementation or loader provenance delta. Frozen kernel/src/shared/libveridian remain zero-diff; old pin is integration-owned.
+
+r_rev_w25_file_mmap::tests::impl_scope_zero_production
+  category: sibling-scope
+  diagnostic: src/r_rev_w25_file_mmap.rs:624:13:
+  reason: Prior records/review-only lane scope checks merge-base..HEAD and rejects this lane's authorized vmm_smoke implementation or loader provenance delta. Frozen kernel/src/shared/libveridian remain zero-diff; old pin is integration-owned.
+
+r_w14_virtio_msix::tests::raise_to_sink_end_to_end
+  category: legacy-empty-IRQ
+  diagnostic: src/r_w14_virtio_msix.rs:398:22:
+  reason: Test arms a queue and MSI-X then calls raise_queue_irq before any used completion. It expects Inject into the LAPIC; the empty decision correctly returns None. Actual completed buffers and LAPIC consumption are green in the new products.
+
+r_w19_net_traffic::tests::doorbell_dispatch_and_service_ledger
+  category: notify-source-needle
+  diagnostic: src/r_w19_net_traffic.rs:83:36:
+  reason: Old ordered needle if page == nb2 + 0x1000 is now notify_qid == Q_TX from notify_decode. Counters, TX/RX services and bounded frame dumps remain in the same arms; decoder/composition pins pass.
+
+r_w22_virtio_console::tests::dispatch_arms_bound
+  category: notify-source-needle
+  diagnostic: src/r_w22_virtio_console.rs:135:13:
+  reason: Console dispatch now selects TX/RX using the actual decoded notify_qid instead of the old page == nb4 + 0x1000 source literal. Actual production console two-queue composition and per-queue decode pass.
+
+r_w24_http_complete::tests::lane_scope_is_evidence_only
+  category: sibling-scope
+  diagnostic: src/r_w24_http_complete.rs:694:9:
+  reason: Prior records/review-only lane scope checks merge-base..HEAD and rejects this lane's authorized vmm_smoke implementation or loader provenance delta. Frozen kernel/src/shared/libveridian remain zero-diff; old pin is integration-owned.
+
+r_w24_post_exec_io::tests::reirq_arm_wired
+  category: legacy-MSI-repost
+  diagnostic: src/r_w24_post_exec_io.rs:98:13:
+  reason: F-VIRTQ-4: old source needle requires sticky-ISR park repost. Actual LAPIC acceptance/consumption product proves the repost duplicates a message; helper is now a no-op.
+
+r_w25_vcpu_inject::tests::scope_zero_production_bytes
+  category: sibling-scope
+  diagnostic: src/r_w25_vcpu_inject.rs:347:9:
+  reason: Prior records/review-only lane scope checks merge-base..HEAD and rejects this lane's authorized vmm_smoke implementation or loader provenance delta. Frozen kernel/src/shared/libveridian remain zero-diff; old pin is integration-owned.
+
+HEALED (actual production syntax fix, not test edits):
+r_corr_w25_posix_timer::tests::corr_rev6_merge_heal_integrity_verified
+r_rev_w25_posix_timer::tests::healed_union_complete
+  Both assertions check global linux_leg brace balance. Base delta27 becomes1 after the26 missing terminators are restored.
+ZERO-HEALED GATE: unmet on latest base; user clarification pending. The requested ad493 gate has0 healed and is archived separately.
+ABI freeze PASS. No kernel/src/shared/libveridian bytes against latestbase. FEATURED exact RUSTFLAGS unchanged; spans109+15+11=135+16stack+1DDENV=demand152 <=163; slack11.
+LOAD vaddr=0x0000000000400000 memsz=0x06d000 page_span=109
+LOAD vaddr=0x000000000046d000 memsz=0x00e318 page_span=15
+LOAD vaddr=0x000000000047c000 memsz=0x00a848 page_span=11
+PT_LOAD sum=135 +16 stack +1 DDENV = demand152
+base=d55eb9a6bea0754ba803eeac7f3a125ed81b28e7; live band3888..4051 capacity163; slack11
+toolchain=nightly-2025-09-02; rustc1.91.0-nightly (7aef4bec4 2025-09-01)
+ELF sha256=21249061b2719153a7df83a3dae89b8658b866cf5e10c69e1bf50b9518a4af67
+Canonical carrier SHA=f4b5ec68b5555f6b3bd6713538ccfc81156db5c08ab9e3f00760827342006a17
+carrier unavailable: no /dev/kvm
+guest-mark coverage: not-run
+All requested indirect/EVENT_IDX/reset/malformed/MSI-X guest marks: not-run.
+Replacement carrier: actual production-executed host BFS with modeled backend inputs.
+No guest launch, host-SMP1/m768 launch or persona mark is claimed by this filename.
+Base=d55eb9a6bea0754ba803eeac7f3a125ed81b28e7; toolchain=nightly-2025-09-02.
+The following lines are verbatim from final-products-head.log:
+composition aggregate: 294216 states; 3085632 transitions; 0 violations; 188448 completion edges; 72480 fired edges; 115968 suppressed edges; 0 reset edges; 0 rejection edges; 390 terminal states
+composition aggregate: 0 states cannot reach a terminal via safe edges
+reset aggregate: 214 states; 1072 transitions; 0 violations; 160 completion edges; 120 fired edges; 40 suppressed edges; 18 reset edges; 0 rejection edges; 8 terminal states
+reset aggregate: 0 states cannot reach a terminal via safe edges
+rejection aggregate: 45 states; 80 transitions; 0 violations; 10 completion edges; 10 fired edges; 0 suppressed edges; 10 reset edges; 20 rejection edges; 5 terminal states
+rejection aggregate: 0 states cannot reach a terminal via safe edges
+vcpu MSI leg: 957 states; 3172 transitions; 0 violations; 0 completion edges; 330 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 8 terminal states
+vcpu MSI leg: 0 states cannot reach a terminal via safe edges
+routing matrix roots: 1024; vectors 0/1/2/NONE; MEM/MSI-X/function/entry masks exhaustive
+routing aggregate: 4096 states; 16384 transitions; 0 violations; 8192 completion edges; 384 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1024 terminal states
+routing aggregate: 0 states cannot reach a terminal via safe edges
+notify decode: 12293 cases; 0 queue/address mismatches
+EVENT_IDX arithmetic: 1572864 cases; 0 crossing mismatches; all 65536 event residues
+driver avail_event direction: bound; continuously polled device, driver notification suppression not part of composition
+feature absence: 8 actual negotiations refused; RING_RESET and RING_PACKED never offered by all four devices
+indirect unnegotiated: refused; avail/used cursors unchanged
+used-index wrap cycle: 65536 states; 65536 completion transitions; 0 violations; 393216 event decisions; exact full-state closure
+devices aggregate: 84 states; 144 transitions; 0 violations; 24 completion edges; 12 fired edges; 12 suppressed edges; 0 reset edges; 24 rejection edges; 12 terminal states
+devices aggregate: 0 states cannot reach a terminal via safe edges
+Zero-healed requirement quoted from original user brief; actual compiler repair heals2 prior brace-integrity pins. Delivery clarification pending; no exception presumed.
+
+CLEAN WORKING-TREE SCOPE RERUN:
+cd /tmp
+RUSTUP_TOOLCHAIN=nightly-2025-09-02 RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/workspace/veridian-os
+Already compiled final head test binary: /workspace/ext-virtq-head-host/debug/deps/r01a_host_invariants-16de265c4fb4a159
+Command per name: <binary> --exact <module>::tests::review_bookkeeping --nocapture
+Modules: r_rev_w18_starve_bound, r_rev_w18_syscall_census, r_rev_w19_net_traffic, r_rev_w19_probe_wedge, r_rev_w19_reset_trampoline, r_rev_w19_rng_bind, r_rev_w19_second_boot, r_rev_w19_vm_reset_op.
+All8 passed, each exit0. Captured final-clean-scope-targeted.log. Production and pin inputs unchanged from the full head suite.
+The full run's raw2-healed/49-new/0-own-new result is preserved, including the8 working-tree-only failures. This targeted rerun does not relabel the full run as green.
+FINAL LINUX-LEG FRAGMENT RUSTFMT:
+RUSTUP_TOOLCHAIN=nightly-2025-09-02 rustfmt --edition2024 --check
+Complete w24_reirq function,4 complete notify match statements,26 restored fanotify guard boundaries; exact indentation wrappers. All31 snippets pass. Captured final-rustfmt-linux-leg.log.
+
+FINAL HISTORICAL AUXILIARY WITNESS REPLAY:
+RUSTUP_TOOLCHAIN=nightly-2025-09-02 python3 docs/verification/virtq-blk-oracle-witness.py --repo /workspace/veridian-os --out /workspace/ext-virtq-latest-oracle
+Default historical harness revision b7d2da6e168b6f9ca2f203161e51a7f8a09884cb is an ancestor after the final rebase; byte-identical to original eafaf727d4 harness. Exit0. Historical STOP(b) text retained, explicitly superseded by the user's oracle clarification.
+Verbatim production-correct witness:
+blk witness: used.idx=1 used.entry=(0, 513); payload_bytes=512 payload_correct=true; status=0
+blk witness: backend.read bytes=1024 (two 512-byte sector reads); auxiliary oracle expects 512
+FINAL AUTHORING/SCOPE:
+PASS: allowed lane surfaces (134 tracked paths); zero kernel/src/shared/libveridian bytes
+PASS: loader line2804 is ASCII provenance suffix only; unchanged base3888/limit4051/prefix
+PASS: 3424 authored source/record lines are US-ASCII; loader suffix separately checked
+PASS: original specification stop and event-direction witness byte-identical to historical checkpoint
+PASS: all26 production snapshot SHA256 hashes match final VMM input bytes
+Raw subprocess logs retain bytes and are excluded from authored-line ASCII/whitespace normalization.
+git diff --check d55eb9a6b -- .gitignore TRACK-U-NATIVE-USERLAND.md docs kernel/tests/r01a-host/src vmm_smoke/src: exit0. Captured logs are excluded from whitespace normalization.
+Final current-byte inventory: kernel/logs/ext-virtq-correctness/final-sha256.txt. Historical inventories remain revision-specific.
