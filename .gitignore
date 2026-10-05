@@ -1396,3 +1396,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # under kernel/logs/rev-w25-fanotify/).
 !kernel/logs/rev-w25-fanotify/**/*.log
 !kernel/logs/rev-w25-fanotify/**/*.txt
+
+# audit-merge-39 lane gate logs + sorted FAILED lists + abi-freeze +
+# cargo-check tails are the audit evidence).
+!kernel/logs/audit-merge-39/**/*.log
+!kernel/logs/audit-merge-39/**/*.txt

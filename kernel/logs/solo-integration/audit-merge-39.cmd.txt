@@ -1,0 +1,86 @@
+audit-merge-39 -- integrator-quality audit of
+61dcd4de9..cf3122a21 on wave1/integration. Lane card:
+docs/tracku/AUDIT_MERGE_39.md; audit doc:
+docs/audits/AUDIT-MERGE-39.md; pins:
+kernel/tests/r01a-host/src/r_audit_merge39.rs; evidence:
+kernel/logs/audit-merge-39/.
+
+Lane admission (verbatim convention): branch audit/merge-39
+off origin/wave1-integration tip cf3122a21; PR base
+wave1/integration. TRACK-U +1 END row | audit-merge-39 | +
+lib.rs x3 (sorted MODS + sorted ROWS + END decl) + sidecar +
+gate logs + .gitignore +2 negations
+(!kernel/logs/audit-merge-39/**/*.{log,txt}). No in-lane
+heals this window: the three live integrator-owned defects
+are pinned expected-red (defect_m_am39_1/2/4). ZERO
+production bytes; ZERO
+kernel/src/shared/libveridian/init/vmm_smoke/tools bytes.
+
+==========================================================
+PAIRED-SUITE GATE -- host lib suite, base vs head
+==========================================================
+
+  base suite (detached worktree at 61dcd4de9):
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/tmp/am39-base \
+      CARGO_TARGET_DIR=/tmp/am39-base-host-target \
+      cargo test --manifest-path /tmp/am39-base/
+      kernel/tests/r01a-host/Cargo.toml --lib
+    test result: FAILED. 10859 passed; 806 failed; 19
+      ignored; 0 measured; 0 filtered out; finished in
+      57.41s
+    (kernel/logs/audit-merge-39/suite-base.log +
+      suite-base-failed.txt, 806 names sorted)
+  head suite (this lane's tip):
+    same recipe, R01A_HOST_REPO_ROOT=
+      /home/ubuntu/repos/veridian-os-audit39,
+      CARGO_TARGET_DIR=/tmp/am39-head-host-target
+    test result: FAILED. 10943 passed; 820 failed; 19
+      ignored; 0 measured; 0 filtered out; finished in
+      55.09s
+    (kernel/logs/audit-merge-39/suite-head.log +
+      suite-head-failed.txt)
+  comm diff (sorted FAILED-name set diff):
+    head-only 17 (comm-head-only.txt): this lane's
+      three expected-red defect pins + fourteen carryovers
+      -- r_audit_merge38 x5 (decl_census +
+      defect_states_verbatim frozen-census drift, waived;
+      merge_unions_verified + stage_span_chain_verified +
+      defect_m_am38_1's trailing probes superseded
+      literals, m-AM39-4), r_corr_w25_seccomp x2
+      (corr_rev1_stage_span superseded, m-AM39-4;
+      corr_scope_declared_surfaces post-merge closure,
+      waived), r_rev_w25_chroot_pivot x4 (expected-red
+      review pins), r_rev_w25_fanotify prov_chain (4051,
+      m-AM39-4), r_w25_fanotify + r_w25_timerfd
+      stage_span_reaimed (4051/4052, m-AM39-4);
+    base-only 3 (comm-base-only.txt): healed in-window --
+      r_rev_w25_seccomp defect_n_w25sc_rev2/3 +
+      r_rev_w20_pdptr_shadow zero_unowned flipped green
+    (comm-head-only.txt + comm-base-only.txt)
+
+==========================================================
+GATES
+==========================================================
+
+  cargo check (the c-AM39-1 discharge witness):
+    cd <wt> && CARGO_TARGET_DIR=/tmp/am39-target \
+      cargo check -p vmm_smoke --target x86_64-unknown-none
+    PASS -- Finished dev profile at tip
+    (kernel/logs/audit-merge-39/cargo-check.log)
+  abi-freeze:
+    cd <wt> && bash tools/check-abi-freeze.sh
+    exit 0 -- all 74 manifest-touching transitions
+      amendment-covered; frozen surface identical
+    (kernel/logs/audit-merge-39/abi-freeze.log; the
+      internal FAIL line on regen provenance @
+      240cc1078e09 is pre-window, inherited)
+  union classification transcript:
+    kernel/logs/audit-merge-39/classify.txt -- per-merge
+    blob classification (adopt-P1/P2/3-way) + multiset-union
+    diff results for the eleven reachable merges.
+  rustfmt own file: rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_audit_merge39.rs (clean)
+  US-ASCII: every authored file
+    (r_audit_merge39.rs, AUDIT-MERGE-39.md,
+    AUDIT_MERGE_39.md, this sidecar) -- ascii check pass

@@ -11573,6 +11573,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge36", /* Re-aim (audit-merge-36): this lane's pin mod admitted sorted */
         "r_audit_merge37", /* Re-aim (audit-merge-37): this lane's pin mod admitted sorted */
         "r_audit_merge38", /* Re-aim (audit-merge-38): this lane's pin mod admitted sorted */
+        "r_audit_merge39", /* Re-aim (audit-merge-39): this lane's pin mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
@@ -12726,6 +12727,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-36 |", /* Re-aim (audit-merge-36): this lane's ledger row admitted sorted */
         "| audit-merge-37 |", /* Re-aim (audit-merge-37): this lane's ledger row admitted sorted */
         "| audit-merge-38 |", /* Re-aim (audit-merge-38): this lane's ledger row admitted sorted */
+        "| audit-merge-39 |", /* Re-aim (audit-merge-39): this lane's ledger row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
         "| audit-pm-internals |", /* Re-aim (audit-pm-internals): this lane's ledger row admitted sorted */
@@ -24876,3 +24878,29 @@ pub mod r_rev_w25_chroot_pivot;
 // prior END-reaching reader carries the successor_admits hatch.
 /* Re-aim (rev-w25-fanotify): this lane's END decl */
 pub mod r_rev_w25_fanotify;
+
+// LANE: audit-merge-39 -- the integrator-quality audit of the
+// union-merge window 61dcd4de9..cf3122a21 (audit-merge-38's
+// audited tip -> tip). Eleven reachable merges verified (nine
+// on the first-parent chain incl. the corr-w25-seccomp and
+// w25-timerfd ff-adopted fusions, two lane-side fusions via
+// second parents) + two contained ff landings + four
+// integrator heals: verdict 2c/0M/4m/4n -- two c-class defects
+// committed mid-window and healed in-window (the d55eb9a6b
+// linux_leg.rs dedup-union brace drop healed by 42b7fbe15 +
+// 38de11f74; the 713cfda52 committed diff3 marker block healed
+// by dc67fda86), the b8d9b4c17 falsified stage_span measure
+// corrected by 8a1268a14 + cf3122a21 (F-M-1), and three live
+// integrator-owned m's pinned expected-red (the audit-merge-38
+// END-decl comment line dropped at 8cf83e4c1; the 8a1268a14
+// nn-1 heal applied to the wrong TRACK-U row; the superseded
+// band-literal drift family). Pins
+// kernel/tests/r01a-host/src/r_audit_merge39.rs; doc
+// docs/audits/AUDIT-MERGE-39.md +
+// docs/tracku/AUDIT_MERGE_39.md; sidecar
+// kernel/logs/solo-integration/audit-merge-39.cmd.txt;
+// gate logs kernel/logs/audit-merge-39/.
+// Decl at END -- every prior END-reaching reader carries
+// the successor_admits hatch. /* Re-aim (audit-merge-39):
+// this lane's END decl */
+pub mod r_audit_merge39;

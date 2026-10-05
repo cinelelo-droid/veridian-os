@@ -1,0 +1,127 @@
+
+==============================================================================
+MERGE 2c0b00781 [fusion corr/w25-seccomp] base=e84a710c5 P1=7f4da9d4e P2=61dcd4de9
+  Merge origin/wave1/integration into corr/w25-seccomp (bookkeeping append-order unions)
+  classes: {'3WAY': 3, 'P2': 42, 'P1': 9}; 3-way files: 3
+    [UNION-EXACT] .gitignore
+    [UNION-EXACT] TRACK-U-NATIVE-USERLAND.md
+    [UNION-EXACT] kernel/tests/r01a-host/src/lib.rs
+
+==============================================================================
+MERGE 8cf83e4c1 [audit-merge-38 landing] base=61dcd4de9 P1=ad4937635 P2=254249b15
+  Merge remote-tracking branch 'origin/audit/merge-38' into wave1/integration
+  classes: {'3WAY': 3, 'P2': 13, 'P1': 9}; 3-way files: 3
+    [UNION-EXACT] .gitignore
+    [UNION-EXACT] TRACK-U-NATIVE-USERLAND.md
+    [UNION-DIFF] kernel/tests/r01a-host/src/lib.rs
+        missing: 1x '// Decl at END -- every prior END-reaching reader carries' | extra: 
+
+==============================================================================
+MERGE ed7ea41e7 [fusion feat/w25-fanotify] base=61dcd4de9 P1=a2aacb704 P2=8cf83e4c1
+  Merge origin/wave1/integration into feat/w25-fanotify (union bookkeeping)
+  classes: {'3WAY': 4, 'P2': 21, 'P1': 10}; 3-way files: 4
+    [UNION-EXACT] .gitignore
+    [UNION-EXACT] TRACK-U-NATIVE-USERLAND.md
+    [UNION-DIFF] init/src/loader.rs
+        missing: 1x '            limit: 4051, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fau'; 1x '            limit: 4051, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fau' | extra: 1x '            limit: 4051, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fau'
+    [UNION-DIFF] kernel/tests/r01a-host/src/lib.rs
+        missing: 1x '        "init/src/loader.rs" => 5_260 /* heal (corr-ext-smp-pins): dedup the w25-sched uni'; 1x '        "init/src/loader.rs" => 5_260 /* heal (corr-ext-smp-pins): dedup the w25-sched uni' | extra: 1x '        "init/src/loader.rs" => 5_260 /* heal (corr-ext-smp-pins): dedup the w25-sched uni'
+
+==============================================================================
+MERGE 9e1be955a [w25-chroot-pivot landing] base=21dfae959 P1=8cf83e4c1 P2=834f87baa
+  Merge remote-tracking branch 'origin/feat/w25-chroot-pivot' into wave1/integration
+  classes: {'3WAY': 4, 'P1': 53, 'P2': 9}; 3-way files: 4
+    [UNION-EXACT] .gitignore
+    [UNION-EXACT] TRACK-U-NATIVE-USERLAND.md
+    [UNION-DIFF] init/src/loader.rs
+        missing: 1x '            limit: 4051, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fau'; 1x '            limit: 4051, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fau' | extra: 1x '            limit: 4051, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fau'
+    [UNION-DIFF] kernel/tests/r01a-host/src/lib.rs
+        missing: 1x '' | extra: 
+
+==============================================================================
+MERGE d55eb9a6b [w25-fanotify landing] base=8cf83e4c1 P1=9e1be955a P2=6482d3c9d
+  Merge remote-tracking branch 'origin/feat/w25-fanotify' into wave1/integration
+  classes: {'3WAY': 5, 'P1': 8, 'P2': 9}; 3-way files: 5
+    [UNION-EXACT] .gitignore
+    [UNION-EXACT] TRACK-U-NATIVE-USERLAND.md
+    [UNION-DIFF] init/src/loader.rs
+        missing: 1x '            limit: 4051, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fau'; 1x '            limit: 4051, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fau' | extra: 1x '            limit: 4051, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fau'
+    [UNION-EXACT] kernel/tests/r01a-host/src/lib.rs
+    [UNION-DIFF] vmm_smoke/src/linux_leg.rs
+        missing: 1x ''; 13x '        }'; 1x '    print("\\n");'; 13x '                                        }'; 1x '    print(" all=");' | extra: 
+
+==============================================================================
+MERGE 42b7fbe15 [fusion feat/w25-timerfd] base=ad4937635 P1=901f940fa P2=d55eb9a6b
+  Merge remote-tracking branch 'origin/wave1/integration' into feat/w25-timerfd
+  classes: {'3WAY': 8, 'P2': 29, 'P1': 5}; 3-way files: 8
+    [UNION-DIFF] .gitignore
+        missing:  | extra: 1x ''
+    [UNION-DIFF] TRACK-U-NATIVE-USERLAND.md
+        missing: 1x '| w25-timerfd | `feat/w25-timerfd` | `w25-timerfd: x1` | `docs/tracku/W25_TIMERFD.md` -- t' | extra: 1x ''; 1x '| w25-timerfd | `feat/w25-timerfd` | `w25-timerfd: x1` | `docs/tracku/W25_TIMERFD.md` -- t'
+    [UNION-DIFF] docs/tracku/W25_TIMERFD.md
+        missing: 1x 're-measured on this tree: the nine `w25tf` census arms plus the'; 1x "`w25tf done` print fit inside the first LOAD's existing 120th"; 1x 'page -- 146 PT_LOAD pages (120+15+11) + 16 stack + DDENV ='; 1x 'demand 163, band `3888..4051` HELD inside fence headroom'; 1x '`4051..4096` (`init/src/loader.rs` `limit: 4051` unchanged;'; 1x 'merged-tip agent.ld ELF sha256'; 1x '`b3b3adce00c9ce649b30060f6ab5240141ea1d090bf0c1332086c36c6b43a91d`).'; 1x 'comment chain.' | extra: 1x 're-measured on this merged tree (union onto `d55eb9a6b`):'; 1x 'the nine `w25tf` census arms plus the `w25tf done` print'; 1x "unioned on top of the fanotify union grew the union ELF's"; 1x 'first PT_LOAD one page (120 -> 121) -- 147 PT_LOAD pages'; 1x '(121+15+11) + 16 stack + DDENV = demand 164, band'; 1x '`3888..4052` inside fence headroom `4052..4096`'; 1x '(`init/src/loader.rs` `limit: 4051` -> `4052` re-aimed;'; 1x 'lane-tip measure 146 PT_LOAD/163 held verbatim; merged-tip'
+    [UNION-DIFF] init/src/loader.rs
+        missing: 1x '            limit: 4051, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fau'; 1x '            limit: 4051, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fau' | extra: 1x ''; 1x '            limit: 4052, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fau'
+    [UNION-DIFF] kernel/logs/solo-integration/w25-timerfd.cmd.txt
+        missing: 1x '  * superseded stage_span literal pins -- NOT present this'; 1x '    lane: the union re-measure HELD the band flat'; 1x '    (146 PT_LOAD 120+15+11 = demand 163 -> 3888..4051'; 1x '    unchanged), so no sibling literal was superseded.' | extra: 1x ''; 1x 'TIP-DEFECT DISCLOSURE (in-lane merge resolution): the'; 1x '  d55eb9a6b union-merge result (feat/w25-fanotify into'; 1x '  wave1/integration) dropped EVERY w25fn arm-closing `}` at'; 1x '  BOTH census sites (the THR-scan arm and the tail-flush'; 1x '  mirror -- twelve unclosed `if` arms; the fanotify lane'; 1x '  head cb811a180 carried them intact). A syntactically'; 1x '  broken vmm_smoke at tip -- same committed-defect class'
+    [UNION-DIFF] kernel/tests/r01a-host/src/lib.rs
+        missing:  | extra: 1x ''
+    [UNION-DIFF] kernel/tests/r01a-host/src/r_w25_timerfd.rs
+        missing: 1x '//! this tree: 146 PT_LOAD 120+15+11 = demand 163, band'; 1x '//! 3888..4051 HELD -- provenance recorded verbatim).'; 1x "    /// arms + `w25tf done` print fit inside the first LOAD's"; 1x '    /// existing 120th page -- 146 PT_LOAD pages (120+15+11)'; 1x '    /// = demand 163, band 3888..4051 HELD inside fence'; 1x "    /// headroom 4051..4096. The lane's provenance entry"; 1x '    /// chain.'; 1x '            "limit: 4051",' | extra: 1x '//! this merged tree: the w25tf arms grew the first LOAD'; 1x '//! one page (120 -> 121) -- 147 PT_LOAD 121+15+11 = demand'; 1x '//! 164, band 3888..4052 -- provenance recorded verbatim,'; 1x '//! the superseded `limit: 4051` armed-literal asserts in'; 1x '//! sibling pins classified expected-red).'; 1x '    /// arms + `w25tf done` print unioned on top of the'; 1x '    /// fanotify union grew the first LOAD one page'; 1x '    /// (120 -> 121) -- 147 PT_LOAD pages (121+15+11)'
+    [UNION-DIFF] vmm_smoke/src/linux_leg.rs
+        missing: 1x '' | extra: 13x '        }'; 13x '                                        }'
+
+==============================================================================
+MERGE e641cfbad [w25-pidfd landing] base=8cf83e4c1 P1=5c23fcc24 P2=dbd4f83a9
+  Merge remote-tracking branch 'origin/feat/w25-pidfd' into wave1/integration
+  classes: {'3WAY': 5, 'P1': 30, 'P2': 10}; 3-way files: 5
+    [UNION-DIFF] .gitignore
+        missing: 1x '' | extra: 
+    [UNION-EXACT] TRACK-U-NATIVE-USERLAND.md
+    [UNION-DIFF] init/src/loader.rs
+        missing: 1x '            limit: 4052, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fau'; 1x '            limit: 4052, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fau' | extra: 1x '            limit: 4052, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fau'
+    [UNION-EXACT] kernel/tests/r01a-host/src/lib.rs
+    [UNION-EXACT] vmm_smoke/src/linux_leg.rs
+
+==============================================================================
+MERGE bfd1fc44b [fusion rev/w25-chroot-pivot] base=d55eb9a6b P1=8963c1c00 P2=5c23fcc24
+  Merge remote-tracking branch 'origin/wave1/integration' into rev/w25-chroot-pivot
+  classes: {'3WAY': 3, 'P1': 6, 'P2': 15}; 3-way files: 3
+    [UNION-DIFF] .gitignore
+        missing: 1x '' | extra: 
+    [UNION-EXACT] TRACK-U-NATIVE-USERLAND.md
+    [UNION-DIFF] kernel/tests/r01a-host/src/lib.rs
+        missing: 1x '' | extra: 
+
+==============================================================================
+MERGE 713cfda52 [rev-w25-chroot-pivot landing] base=5c23fcc24 P1=38de11f74 P2=895e98ba8
+  Merge remote-tracking branch 'origin/rev/w25-chroot-pivot' into wave1/integration
+  !! COMMITTED MARKERS (5):
+     713cfda52:TRACK-U-NATIVE-USERLAND.md:1315:<<<<<<< HEAD
+     713cfda52:TRACK-U-NATIVE-USERLAND.md:1317:||||||| 5c23fcc24
+     713cfda52:TRACK-U-NATIVE-USERLAND.md:1318:=======
+     713cfda52:TRACK-U-NATIVE-USERLAND.md:1320:>>>>>>> origin/rev/w25-chroot-pivot
+     713cfda52:kernel/tests/r01a-host/src/lib.rs:24854:||||||| 5c23fcc24
+  classes: {'3WAY': 3, 'P2': 6, 'P1': 12}; 3-way files: 3
+    [UNION-DIFF] .gitignore
+        missing:  | extra: 1x '<<<<<<< HEAD'; 1x '||||||| 5c23fcc24'; 1x '======='; 1x '>>>>>>> origin/rev/w25-chroot-pivot'
+    [UNION-DIFF] TRACK-U-NATIVE-USERLAND.md
+        missing:  | extra: 1x '<<<<<<< HEAD'; 1x '||||||| 5c23fcc24'; 1x '======='; 1x '>>>>>>> origin/rev/w25-chroot-pivot'
+    [UNION-DIFF] kernel/tests/r01a-host/src/lib.rs
+        missing:  | extra: 1x ''; 1x '||||||| 5c23fcc24'
+
+==============================================================================
+MERGE dc67fda86 [rev-w25-fanotify landing] base=d55eb9a6b P1=713cfda52 P2=d11821d97
+  Merge remote-tracking branch 'origin/rev/w25-fanotify' into wave1/integration
+  classes: {'3WAY': 3, 'P1': 31, 'P2': 9}; 3-way files: 3
+    [UNION-DIFF] .gitignore
+        missing: 1x ''; 1x '<<<<<<< HEAD'; 1x '||||||| 5c23fcc24'; 1x '======='; 1x '>>>>>>> origin/rev/w25-chroot-pivot' | extra: 
+    [UNION-DIFF] TRACK-U-NATIVE-USERLAND.md
+        missing: 1x ''; 1x '<<<<<<< HEAD'; 1x '||||||| 5c23fcc24'; 1x '======='; 1x '>>>>>>> origin/rev/w25-chroot-pivot' | extra: 
+    [UNION-DIFF] kernel/tests/r01a-host/src/lib.rs
+        missing: 1x '||||||| 5c23fcc24' | extra: 1x ''
+
+==============================================================================
+MERGE db1d7d6e5 [review/w25-pidfd landing] base=b8d9b4c17 P1=8a1268a14 P2=5dd852911
+  Merge remote-tracking branch 'origin/review/w25-pidfd' into wave1/integration
+  classes: {'P1': 20, 'P2': 1}; 3-way files: 0
