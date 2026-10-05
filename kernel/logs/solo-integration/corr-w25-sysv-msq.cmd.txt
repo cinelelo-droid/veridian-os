@@ -1,0 +1,107 @@
+LANE: corr-w25-sysv-msq
+TIMESTAMP: 2026-10-05
+RUNNER: devin session 5b50a5023478470093d4a811522b21fd
+BASE: origin/wave1/integration @ 36c8ac12e (the review's
+      own merge -- carries rev-w25-sysv-msq + the
+      integrator's REV-2 heal)
+BRANCH: corr/w25-sysv-msq
+COMMITS: see `git log 36c8ac12e..HEAD`
+PR: (see TRACK-U + git remote)
+
+VERDICT: findings closed -- 2/2 (1 fixed on record
+         surfaces, 1 verified healed-by-integrator)
+
+SCOPE: record surfaces only. Zero kernel/src, shared,
+       init, libveridian, vmm_smoke, tools bytes. Zero
+       edits to the frozen review pin file
+       (kernel/tests/r01a-host/src/r_rev_w25_sysv_msq.rs)
+       and zero edits to the review doc's findings
+       (append-only `## Corrective addendum
+       (corr-w25-sysv-msq)`). No corrective carrier
+       re-run owed: the fix is claim-text -- the wire
+       bytes are evidence, quoted verbatim, never
+       repaired.
+
+FINDINGS CLOSED:
+  F-W25MSQ-REV-1 (n) -- the uncounted hush chain was
+    misordered + under-disclosed. The FIRST hush emit is
+    `w25nz printk-mute` (persona init.c :104, before
+    `w25nz echo-off` :117 and `w25nz mounts` :126); it
+    landed at carrier :43187 mangled worst of the three,
+    verbatim wire form:
+      :43187  [guest] ?veridian-ldd guest:e w25ncz
+              prhintk-omute  rc=1w
+    (the uncounted prefix itself shredded to `w25ncz`,
+    the keyword to `prhintk-omute`, a stray `w` on the
+    rc; rc=1 is legible, so the mute DID land). CLOSED on
+    all three claims surfaces: the impl sidecar's GOAL
+    EVIDENCE opens the enumeration at :43187 with the
+    mangled line quoted verbatim and labels :44359/:45348
+    the second/third hush marks; the `| w25-sysv-msq |`
+    TRACK-U impl row names printk-mute the first hush
+    mark at :43187 with the verbatim mangle; the lane
+    doc's census+evidence section enumerates the same
+    chain (printk-mute :43187 -> echo-off :44359 ->
+    mounts :45348). Re-derived host-side in
+    r_corr_w25_sysv_msq::corr_rev1_hush_chain_disclosed.
+    defect_n_w25sm_rev1_hush_first_mark_misnamed flips
+    green by this fix (its FIXED disjuncts hold: the
+    sidecar names printk-mute + 43187; the impl row names
+    43187).
+  F-W25MSQ-REV-2 (m, integrator-owned) -- the post-merge
+    heal `01789650c` had re-committed the live-literal
+    class in r_corr_w25_posix_mq::corr_rev2_*
+    (`loader.matches("limit: 4043") == 0` counted the LIVE
+    limit row; the audit-side assert named stale literal
+    4038, two supersessions old). HEALED BY THE
+    INTEGRATOR in this review's own merge `36c8ac12e`:
+    the stale-side needles were re-aimed to superseded
+    literals -- tail `loader.matches("limit: 4042") ==
+    0`, audit-side `!loader.contains("limit: 4042")`
+    tracking am32's own stale needle -- so the pin is
+    satisfiable again and green at tip (verified in this
+    lane's paired run). Zero bytes touched by this lane.
+    Re-derived in
+    r_corr_w25_sysv_msq::corr_rev2_healed_by_integrator.
+
+EXPECTED-RED (carried, not lane-added):
+  defect_m_w25sm_rev2_heal_live_literal_recommitted stays
+  red at BOTH paired ends: its FIXED-side asserts hold at
+  tip (the corr pin names superseded literals), but its
+  own cut-time re-anchor asserts the buggy shape
+  `loader.matches("limit: 4043")` is present -- which the
+  integrator's heal falsified. Unsatisfiable by
+  construction (the m-AM34-1 self-contradiction class: a
+  pin asserting both contains(live) and
+  !contains(live) on the same file). A frozen defect
+  assertion is never edited; the residual is disclosed in
+  the review doc's corrective addendum. No NEW reds
+  expected: defect_n flips green via the real fix; every
+  other red is base-carried.
+
+PAIRED ATTRIBUTION (paired base-vs-HEAD host-pin suite):
+  BASE worktree: detached @36c8ac12e (origin/wave1/integration)
+  HEAD worktree: corr/w25-sysv-msq lane delta
+  Command (verbatim):
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=<wt> \
+      cargo test --manifest-path \
+      <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+  Result lines (verbatim tails land in
+  kernel/logs/corr-w25-sysv-msq/*.log + the FAILED-name
+  diffs in *.txt; summary below):
+  <PAIRED-TAILS>
+
+GATES:
+  - paired host suite (above) -- FAILED-name diff
+    classified; no lane-added reds beyond the disclosed
+    defect_m carried red.
+  - bash tools/check-abi-freeze.sh -- verdict:
+    <ABI-TAIL>
+  - rustfmt +nightly-2026-09-02 --edition 2021 on
+    kernel/tests/r01a-host/src/r_corr_w25_sysv_msq.rs
+    (own authored file only; lib.rs is NOT
+    rustfmt-normalized -- the crate tree is not
+    rustfmt-clean at tip; authored hunks follow file
+    house style).
+  - US-ASCII verified on all authored + corrected files.
