@@ -28,7 +28,12 @@ VERDICT:   all 18 swept pins healed -- every failure
            `Re-aim (corr-ext-smp-pins)` provenance tag,
            zero OTHER-class and zero [DECISAO]-grade
            real-bug reds attributable to the merge;
-           plus 2 dup-arm-fix heals (F-AM12-1 fold).
+           plus 8 fold-caused heals (the 2 direct
+           F-AM12-1 pins + 6 marker/dedup-census
+           pins the dup had double-counted).
+           9 new reds, all the sanctioned
+           integrator-owned frozen-scope class
+           (attribution below).
 
 SWEPT PINS: 18 / 18 healed
   stale-lexical (15):
@@ -107,11 +112,41 @@ PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
         (sorted list kernel/logs/corr-ext-smp-pins/
         base-failed.txt; verbatim suite log
         base-suite.log)
-  head  <PENDING HEAD SUITE RUN>
-  base-only (healed, base-red -> head-green):
-        <PENDING>
-  head-only (new red):
-        <PENDING>
+  head  corr/ext-smp-pins @HEAD (this lane):
+        test result: FAILED. 10807 passed; 800 failed;
+        19 ignored; 0 measured; 0 filtered out;
+        finished in 75.83s
+        (sorted list kernel/logs/corr-ext-smp-pins/
+        head-failed.txt; verbatim suite log
+        head-suite.log)
+  base-only (healed, base-red -> head-green): 26
+        the 18 swept pins (table above) +
+        the 2 dup-arm-fix heals +
+        6 bonus marker/dedup-census heals the fold
+        caused (the dup row double-counted
+        `Re-aim (audit-merge-21)` / `heal (audit-merge-27)`
+        marks; the fold restored each singleton):
+          r_audit_merge21::tests::lane_bookkeeping
+          r_audit_merge22::tests::lane_bookkeeping
+          r_audit_merge_28::tests::heals_and_dedup_honest
+          r_audit_merge31::tests::heals_and_dedup_honest
+          r_audit_merge32::tests::heals_and_dedup_honest
+          r_audit_merge33::tests::heals_and_dedup_honest
+  head-only (new red): 9, all the sanctioned
+        integrator-owned frozen-scope class (a prior
+        lane's frozen scope cannot name a successor
+        lane's file -- same class corr-w25-unshare's
+        sidecar documents):
+        corr_scope_records_and_declared_surfaces_only (1):
+          r_corr_w25_dns_resolve
+        corr_scope_record_surfaces_only (7):
+          r_corr_w25_eventfd, r_corr_w25_fifo_pipe,
+          r_corr_w25_fileio_persist, r_corr_w25_signalfd,
+          r_corr_w25_splice, r_corr_w25_sysv_msq,
+          r_corr_w25_sysv_shm
+        bookkeeping (1):
+          r_rev_w16_unsafe_docs ("reviewed-lane byte
+          touched: docs/tracku/CORR_EXT_SMP_PINS.md")
 
 GATES:
   - host pin suite (paired, serialized): verbatim tails

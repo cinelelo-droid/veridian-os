@@ -102,6 +102,17 @@ Two pins flip green on the heal:
 | `r_audit_merge37::healed_09c0a491f_splice_verified` | its `arm census == 1` assert holds again |
 | `r_audit_merge12_w1::defect_am12_1_dup_loader_arm` | F-AM12-1's documented heal (one arm, value == live recount) lands |
 
+Six more pins flip green on the same fold: the dup
+row had double-counted `Re-aim (audit-merge-21)` and
+`heal (audit-merge-27)` provenance marks, and the
+fold restored each singleton census --
+`r_audit_merge21::lane_bookkeeping`,
+`r_audit_merge22::lane_bookkeeping`,
+`r_audit_merge_28::heals_and_dedup_honest`,
+`r_audit_merge31::heals_and_dedup_honest`,
+`r_audit_merge32::heals_and_dedup_honest`,
+`r_audit_merge33::heals_and_dedup_honest`.
+
 ## Own pins
 
 `kernel/tests/r01a-host/src/r_corr_ext_smp_pins.rs` -- 5
@@ -122,9 +133,17 @@ sidecar, US-ASCII, .gitignore negations).
 - Pin suite
   `cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt>
   cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib`
-  paired base-vs-head FAILED diff: the 18 swept pins
-  + the 2 dup-arm-fix heals flip green at head; zero
-  newly-red. Logs under
+  paired base-vs-head FAILED diff: 26 base-reds
+  flip green at head (18 swept + 2 fix-heals + 6
+  fold-caused census heals); 9 newly-red, all the
+  sanctioned integrator-owned frozen-scope class
+  (prior lanes' `corr_scope_*`/bookkeeping pins
+  cannot name a successor lane's file -- the class
+  `corr-w25-unshare`'s sidecar documents):
+  `r_corr_w25_dns_resolve::corr_scope_records_and_declared_surfaces_only`,
+  `corr_scope_record_surfaces_only` on
+  `r_corr_w25_{eventfd,fifo_pipe,fileio_persist,signalfd,splice,sysv_msq,sysv_shm}`,
+  `r_rev_w16_unsafe_docs::bookkeeping`. Logs under
   `kernel/logs/corr-ext-smp-pins/`.
 - `bash tools/check-abi-freeze.sh` PASS.
 - US-ASCII on authored surfaces; rustfmt on the own pin
