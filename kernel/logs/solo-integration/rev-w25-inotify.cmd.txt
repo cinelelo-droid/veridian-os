@@ -169,11 +169,25 @@ GATES:
       assertion); all 10 green re-derivation pins pass.
   * Paired suite (same invocation, full --lib, sequential):
       BASE (detached worktree @4c43367c9):
-        <patched in commit 2>
+        test result: FAILED. 10127 passed; 770 failed; 19 ignored; 0 measured; 0 filtered out; finished in 45.30s
       HEAD (lane tip, all deliverables committed):
-        <patched in commit 2>
-      comm -23 (healed): <patched>
-      comm -13 (new reds): <patched>
+        test result: FAILED. 10135 passed; 776 failed; 19 ignored; 0 measured; 0 filtered out; finished in 44.79s
+      comm -23 (healed): none
+      comm -13 (new reds): 6, ALL classified --
+        CLASS A (expected-red by design, assert FIXED state):
+          defect_m_w25in_rev1_diskimg_nondeterministic
+          defect_n_w25in_rev2_timeout_records_300
+          defect_n_w25in_rev3_six_exclusions_five_marks
+          defect_n_w25in_rev4_record_fields_ungated
+        CLASS B (sibling supersession drift, classified not
+          chased):
+          r_corr_w25_fifo_pipe::corr_scope_record_surfaces_only
+          r_corr_w25_fileio_persist::corr_scope_record_surfaces_only
+          -- those corr lanes' closed-delta scope pins trip on
+          this lane's new pin file; same drift class the
+          rev-w25-fd-notify run recorded for fileio_persist.
+      (all 10 green re-derivation pins pass at HEAD incl.
+      rev_lane_bookkeeping; no base failure went green.)
   * `bash tools/check-abi-freeze.sh` -- PASS at base AND head.
   * `cargo test --lib` compiled clean.
   * US-ASCII on authored files -- clean.
@@ -185,6 +199,11 @@ EXPECTED-RED classes, classified not chased:
       corr lane owns the heal.
     - abi-freeze: PASS at base and head (frozen surface
       identical; no drift to classify this lane).
+    - r_corr_w25_fifo_pipe::corr_scope_record_surfaces_only +
+      r_corr_w25_fileio_persist::corr_scope_record_surfaces_only
+      -- sibling corr lanes' closed-delta scope pins trip on
+      this lane's new pin file (supersession-drift class; their
+      scope lists need their own re-aims).
     - GitHub CI jobs fail ~2s never-started (billing-block
       epoch); local gates are the verification.
 

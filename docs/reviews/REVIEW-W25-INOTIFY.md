@@ -344,8 +344,8 @@ gated fields. Pin: `defect_n_w25in_rev4_record_fields_ungated`.
 
 ## Defect pins
 
-`kernel/tests/r01a-host/src/r_rev_w25_inotify.rs` -- 15 tests:
-11 green re-derivation pins (carrier identity + teardown,
+`kernel/tests/r01a-host/src/r_rev_w25_inotify.rs` -- 14 tests:
+10 green re-derivation pins (carrier identity + teardown,
 mark chain verbatim + wire order, event semantics, MOVED
 cookie pairing, rm_watch suppression, persona door +
 record layout, census machinery, impl record surfaces, impl
