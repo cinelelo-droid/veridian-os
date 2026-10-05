@@ -1,0 +1,228 @@
+TIMESTAMP: 2026-10-05 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-rev-file-mmap
+           (lane head branched off the impl merge tip 1e79969eb
+           -- merge parents 278cb16ad main-side + 1ba843add
+           lane-side; integrator heals folded into the merge:
+           stage_span limit 4028->4030 (125 PT_LOAD, demand 142),
+           loader arm 5_218->5_226, r_audit_merge32 +
+           r_corr_w25_fd_notify + r_rev_w25_fd_notify +
+           r_w25_fd_notify pin-literal re-aims; impl lane commits
+           62bea4dad..1ba843add)
+BASE:      1e79969eb (impl merge tip, heals included) -- the
+           branch rebased twice onto the moving wave1/integration
+           tip (w25-pthread + w25-epoll @83c74d96a, then
+           w25-fifo-pipe @528b8c25d; both times the merges
+           landed adjacent in lib.rs END + TRACK-U END +
+           .gitignore; union-resolved, own entries last). The
+           reviewed lane's merge tip stays an ancestor either
+           way.
+BRANCH:    rev/w25-file-mmap (lane rev-w25-file-mmap)
+COMMITS:   x2 (commit 1 review deliverables; commit 2 the
+           paired-suite numbers patched into the diff file +
+           this sidecar)
+PR:        base wave1/integration
+VERDICT:   REVISE -- 0 critical / 0 major / 2 minor / 6 notes.
+           Every substantive claim re-derives byte-exact against
+           the committed carrier and the merged sources; the
+           fold independently recomputes to 2867469361; the
+           backing sectors carry the tag + dirent verbatim; the
+           13-tally census recounts the marks exactly; the
+           attempt-1 wedge record is committed evidence. All
+           eight findings are record/pin-strength class -- none
+           touches the mechanism's truth.
+
+           Re-derived claims (all VERIFIED):
+           (a) carrier identity: 1,193,842 lines, .cmd.txt
+               sha256 a13f9250...688880, terminal_marker=observed,
+               marker_misses=0, exit_status=0; teardown census
+               `w25fm done:` :1193827 + `exiting; teardown` last
+               line :1193842; mode=linux-guest-carrier,
+               backend=nested-VMX-KVM-Intel, carrier_cpu=host,
+               smp=1, memory_mib=768, timeout_s=3600.
+           (b) mark chain verbatim + wire order (hvc0-verbatim
+               copies; uart shredded as the doc discloses):
+               fed gen=0 :148842 -> w opn fd=4 :344521 -> w trc
+               rc=0 :345552 -> w map ok=1 :347135 -> w wr n=8192
+               eq=1 fold=2867469361 :348789 -> w syn/fsy/dsy rc=0
+               :349849/:350889/:351961 -> w pmap :353559 -> w prv
+               wr=1 syn=0 unm=0 pchk=1 :355150 -> w bz z=1
+               :359877 -> w bus sig=7 sno=7 code=2 adlo=...0e000
+               esc=0 :362070 -> w unm rc=0 :363102 -> w-done
+               :364704 -> w25fm-mnt-rc=0 w-fed :364717 -> w17r
+               reset req cf9 :365188 -> SYS_VM_RESET gen=1
+               :365196 -> fed gen=1 :485527 -> v opn fd=4
+               :657945 -> v sz=8192 :658955 -> v map ok=1
+               :660531 -> v rd n=8192 eq=1 match=1 privabs=1
+               tag=W25FM-SHARED-a51 fold=2867469361 :663294 ->
+               v-done match=1 ok=1 :665608 -> mnt-rc=0 v-fed
+               :665621 -> SYS_VM_RESET gen=2 :666116 -> fed gen=3
+               :928407 -> w17r done reqs=3 commit=3 gen=3
+               :1193816 -> census :1193827.
+           (c) fold independently recomputed: persona fold
+               `f=0; f*33+b; &0xffffffff` over tag + 0x40+(i&0x3f)
+               fill, 8192 B -> 2867469361 == both wire values.
+           (d) backing evidence verbatim: img wb sec=0xae
+               :1193783 carries `573235464d2d5348415245442d613531`
+               (W25FM-SHARED-a51) = census bksec=174; sec=0x92
+               :1193781 carries `666d61702e62696e` (fmap.bin
+               dirent); priv tag hex absent on the backing;
+               bkref=0 + bkp=0.
+           (e) census semantics: 13 counters at three tally
+               sites + the teardown print; stq=519 == gen-0
+               259 B + gen-1 260 B script bytes; mnt=2 both
+               verdicts rc=0.
+           (f) wedge record real: attempt1 log carries w15 park
+               bound :364028, w21 blk ring ai=34 uev=27 :364031,
+               sync pid=82 comm=0x636e7973 st=0x2 (D-state)
+               :364122, w17r done reqs=0 script=90/90 :364177;
+               canon gen-0 carries no bare `sync`; durability is
+               the helper's fsync(file)+fsync(O_DIRECTORY dir).
+           (g) mount mechanism honest: mnt-rc never attributes
+               the bound arm; .config carries no EXT2_FS (ext4
+               binds ext2 via EXT4_USE_FOR_EXT2).
+           (h) machinery + scope: W25FM_GEN_SCRIPTS[4] verbatim,
+               feed at both sites behind w25fp + ahead of w21,
+               fed latch per generation; merge delta = the
+               declared 17 files; zero kernel/src/shared/
+               libveridian bytes.
+
+           Findings (8):
+             F-W25FM-REV-1 (m): impl sidecar :52-54 + TRACK-U
+               impl row narrate "MAP_PRIVATE leg on fbus.bin" --
+               the helper maps MAP_PRIVATE on the SAME fd
+               (fmap.bin); under the misattribution bkp=0 would
+               be vacuous about the file under test.
+             F-W25FM-REV-2 (n): impl row glosses pchk=1 as "the
+               private view holds it" -- pchk re-reads the SHARED
+               mapping still holding the shared tag.
+             F-W25FM-REV-3 (n): sidecar :89 + impl row call adlo
+               "the first byte past the 8 KiB file" -- fbus.bin
+               is 4 KiB (FM_BUSSZ 4096) mapped for 8 KiB.
+             F-W25FM-REV-4 (n): helper comment :71 + doc :66
+               claim "every tag byte sits below 0x40" -- 10/16
+               tag bytes sit inside the 0x40..0x7f fill alphabet
+               (conclusion holds via the <0x40 bytes; the stated
+               reason is arithmetically false).
+             F-W25FM-REV-5 (n): doc :101/:141 "Twelve wire
+               tallies"/"twelve tally arms" vs the declared 13.
+             F-W25FM-REV-6 (m): doc :99-100 + leg.rs :12308/
+               :12310 narrate "eight commands" incl. `sync` and
+               "`sync` is the durability point" -- the committed
+               gen-0 script is seven commands with no `sync`
+               (the stale sentence is inherited from the w25fp
+               block where it is true; the adjacent re-aim
+               comment contradicts it).
+             F-W25FM-REV-7 (n): sidecar :107-108 claims ordering
+               wr<dsy<bus<reset<match<census asserted in the pin
+               suite -- the impl pin asserts only
+               wr<reset<match<census.
+             F-W25FM-REV-8 (n): impl pin :334-335 mount check
+               `!contains(mnt-rc=) || contains(mnt-rc=0)` passes
+               on any carrier carrying at least one =0 verdict --
+               a mixed mnt-rc=1+0 carrier satisfies it.
+
+           Checked-and-waived (hunted, not charged):
+             - uart copies shredded under printk interleave --
+               hvc0 is the disclosed verbatim door; the tallies
+               recount regardless.
+             - `w prv` syn=0/unm=0 are return codes (msync +
+               munmap succeeded).
+             - `match=1`'s "only when all n bytes identical" is
+               equivalent in practice (eq implies sz+privabs).
+             - privabs "zero private-tag bytes" phrasing checks
+               the full 16-byte sequence -- loose but defensible.
+             - stage_span literals (doc/row record the lane
+               commit's 125/142/4030/5_226; live merged reads
+               126/143/4031/5_246 -- subsequent integrator heals;
+               the sanctioned record-of-commit class).
+             - `w bmap` reuses the freed private map range --
+               adlo = base+0x1000, self-consistent.
+             - `w25fm fed gen=2/3` print for the empty slices --
+               vacuous gate, harmless.
+             - the uart mnt needle binds `w25fm-mnt-rc=0` while
+               the hvc0 needle binds bare `w25fm-mnt-rc=` --
+               asymmetric but vacuous here (verdicts ride hvc0
+               only, both =0).
+             - the census prints once at teardown; "tallies at
+               all three doors" names the increment sites.
+             - the img wb dump lists write-back sectors only
+               (16 lines); file data 0xae..0xb4 + dirent 0x92 +
+               sibling W25FP tag 0xac.
+             - "one page past EOF" phrasing -- the probed page
+               is the wholly-beyond-EOF page of the 8 KiB
+               mapping; loose but defensible.
+             - w ins/bmap/bz/v opn/v unm are auxiliary marks
+               outside the census fields; the fields cover the
+               ledger they claim.
+             - the mount chain's per-arm attribution is
+               unknowable by construction; presence-only is the
+               honest check.
+
+GATES:
+  * Own-module pins (cd /tmp, RUST_MIN_STACK=16777216,
+    R01A_HOST_REPO_ROOT=<wt>, --lib r_rev_w25_file_mmap::):
+      test result: FAILED. 12 passed; 8 failed; 19 ignored
+      -- the 8 fails are exactly the defect_* pins
+      (expected-red by design, each red on its FIXED-state
+      assertion); all 12 green re-derivation pins pass.
+  * Paired suite (same invocation, full --lib):
+      BASE (detached worktree @528b8c25d, the post-rebase
+        wave1/integration tip):
+        test result: FAILED. 10012 passed; 762 failed;
+        19 ignored; 0 measured; 0 filtered out; 46.08s
+      HEAD (lane tip, all deliverables committed, this
+        sidecar's suite lines included):
+        test result: FAILED. 10023 passed; 771 failed;
+        19 ignored; 0 measured; 0 filtered out; 53.81s
+      comm -23 (healed): none -- no base failure went green.
+      comm -13 (new reds, 9):
+        - 8x defect_m/n_w25fm_rev{1..8} -- expected-red by
+          design until a corr lane heals the surfaces.
+        - r_corr_w25_fileio_persist::corr_scope_record_surfaces_only
+          -- foreign scope pin: asserts ITS lane's kernel/tests
+          delta is closed under its own files; trips on this
+          lane's new pin file. Same class as stage_span literal
+          drift (classified, not chased; the w25-fd-notify rev
+          lane hit the identical trip).
+      pre-rebase legs also saw rev_lane_bookkeeping (this
+      lane's own staged gate -- green once these lines land),
+      r40_rev_corr::s7_const_mutation_surfaces_in_derived_manifest
+      (scratch cleanup raced the concurrent suites; green solo
+      and on the clean rerun), and impl_scope_zero_production
+      (frozen base anchor tripped on the absorbed lanes' files
+      -- re-anchored to the live merge-base, sibling
+      convention). None is in the final diff.
+  * `bash tools/check-abi-freeze.sh` -- not part of this lane's
+    diff (zero ABI-surface bytes authored); the paired suite is
+    the gate.
+  * `cargo test --lib` compiled clean (the suite above); pin
+    crate warnings are pre-existing fleet-wide.
+  * US-ASCII on authored files -- clean.
+  * rustfmt on r_rev_w25_file_mmap.rs -- applied.
+
+EXPECTED-RED classes, classified not chased:
+
+    - defect_{m,n}_w25fm_rev{1..8} -- assert FIXED states;
+      corr lane owns the heal.
+    - foreign scope pins (corr_scope_record_surfaces_only):
+      corr-lane kernels enumerate their own lane delta; a rev
+      lane's new files are undeclared bytes to them. Classified,
+      not chased -- matches the w25-fd-notify rev lane.
+    - flakes: r40_rev_corr scratch cleanup raced the concurrent
+      base/head suite pair (green solo + on the clean rerun).
+    - rebase anchor drift: impl_scope_zero_production's own-
+      delta literal was frozen on 1e79969eb; rebasing absorbed
+      w25-pthread/w25-epoll lane files into the frozen range.
+      Re-derived to the sibling merge_base() convention
+      (git merge-base HEAD origin/wave1/integration) -- green
+      again, integrator-proof against future base moves.
+    - GitHub CI jobs may fail ~2s never-started (billing-block
+      epoch); local gates are the verification.
+
+SCOPE: docs/reviews/REVIEW-W25-FILE-MMAP.md,
+kernel/tests/r01a-host/src/r_rev_w25_file_mmap.rs,
+kernel/logs/rev-w25-file-mmap/ (evidence-slices.log +
+source-audit.log + suite-failed-diff.txt), this sidecar, TRACK-U
+END row `| w25-file-mmap-rev |`, lib.rs x3 admits,
+.gitignore +2 negations. ZERO kernel/src/shared/init/vmm_smoke/
+tools bytes authored + ZERO impl-pin/doc edits.
