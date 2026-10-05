@@ -1,0 +1,1 @@
+suite-failed-diff placeholder -- patched with the paired base-vs-HEAD FAILED-set diff after the suite run (commit 2).

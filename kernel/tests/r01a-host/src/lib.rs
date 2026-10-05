@@ -12110,6 +12110,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_blk_write_path", /* Re-aim (rev-w25-blk-write-path): review pin mod admitted sorted */
         "r_rev_w25_exit_freeze", /* Re-aim (rev-w25-exit-freeze): review pin mod admitted sorted */
         "r_rev_w25_fd_notify", /* Re-aim (rev-w25-fd-notify): review pin mod admitted sorted */
+        "r_rev_w25_file_mmap", /* Re-aim (rev-w25-file-mmap): review pin mod admitted sorted */
         "r_rev_w25_fileio_persist", /* Re-aim (rev-w25-fileio-persist): review pin mod admitted sorted */
         "r_rev_w25_fork_exec", /* Re-aim (rev-w25-fork-exec): review pin mod admitted sorted */
         "r_rev_w25_guest_shell", /* Re-aim (rev-w25-guest-shell): review pin mod admitted sorted */
@@ -13304,6 +13305,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-exit-freeze |", /* Re-aim (w25-exit-freeze): this lane's ledger row admitted sorted */
         "| w25-exit-freeze-rev |", /* Re-aim (rev-w25-exit-freeze): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-file-mmap |", /* Re-aim (w25-file-mmap): this lane's ledger row admitted sorted */
+        "| w25-file-mmap-rev |", /* Re-aim (rev-w25-file-mmap): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fd-notify |", /* Re-aim (w25-fd-notify): this lane's ledger row admitted sorted */
         "| w25-fd-notify-rev |", /* Re-aim (rev-w25-fd-notify): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fifo-pipe |", /* Re-aim (w25-fifo-pipe): this lane's ledger row admitted sorted */
@@ -22730,3 +22732,25 @@ pub mod r_w25_epoll;
 // /* Re-aim (w25-fifo-pipe): this lane's END decl */
 pub mod r_w25_fifo_pipe;
 
+
+// LANE rev-w25-file-mmap -- the hostile independent review of
+// w25-file-mmap (impl merged at 1e79969eb, parents 278cb16ad/
+// 1ba843add, heals folded into the merge: stage_span 4028->4030,
+// loader arm 5_218->5_226, pin-literal re-aims). Verdict REVISE
+// 0c/0M/2m/6n: every substantive claim re-derives byte-exact on
+// the committed carrier (fold independently recomputed to
+// 2867469361; backing sec=0xae carries the tag verbatim; census
+// recounts the marks); eight record/pin-strength defects, none
+// touching the mechanism's truth -- the MAP_PRIVATE leg's file
+// is misattributed on the sidecar + impl row (m), the gen-0
+// wire shape is narrated stale incl. `sync` (m); n: pchk gloss,
+// the probed file's size, the tag-byte arithmetic, the
+// twelve-vs-thirteen tally count, the pin-ordering overclaim,
+// the unsound mnt-verdict check. Pin file
+// kernel/tests/r01a-host/src/r_rev_w25_file_mmap.rs; review doc
+// docs/reviews/REVIEW-W25-FILE-MMAP.md; sidecar kernel/logs/
+// solo-integration/rev-w25-file-mmap.cmd.txt. Decl at END --
+// every prior END-reaching reader carries the successor_admits
+// hatch.
+// /* Re-aim (rev-w25-file-mmap): this lane's END decl */
+pub mod r_rev_w25_file_mmap;
