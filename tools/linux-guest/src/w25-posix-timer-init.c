@@ -18,30 +18,36 @@
  *   then the deliberate handler-late overrun leg:
  *     -> rt_sigprocmask(SIG_BLOCK, usr1) (`blk`)
  *     -> timer_settime(tidA, 10ms/10ms repeating) (`rm2`)
- *     -> ~85ms of blocked expirations coalesce onto one pending
- *        instance
+ *     -> an ~85ms wait budget of blocked expirations coalescing
+ *        onto one pending instance (the real masked span is
+ *        flush-dominated: ~3,640 guest-ms on the raced clock,
+ *        364 expirations at the 10ms interval)
  *     -> rt_sigprocmask(SIG_UNBLOCK) -> the pending signal
  *        delivers on the unblock return path: `odv` reports the
  *        si_overrun the kernel attached (>= 1 honest; a guest
  *        that cannot produce overruns prints the real 0)
- *     -> timer_getoverrun(tidA) (`gto`) -- the syscall's own
- *        read of the same overrun count
+ *     -> timer_getoverrun(tidA) (`gto`) -- the syscall's live
+ *        read of the LATEST delivery's overrun residue (3 on the
+ *        recorded run -- the timer kept delivering past the
+ *        unblock, so this is not `odv`'s latched 364)
  *     -> timer_delete(tidA) (`del`) -> post-delete drain shows
  *        the hit count frozen (`dng` -- a deleted timer never
  *        fires again)
  *   then the repeating-timer leg on a fresh timer:
  *     -> timer_create -> tidB (`cr2`), settime 30ms/30ms (`rp2`)
- *     -> ~95ms: 2+ deliveries, each interrupting nanosleep --
+ *     -> a ~95ms wait budget of live deliveries (the observed
+ *        first->last stamp span ran ~3,603 guest-ms on the raced
+ *        clock): 2+ deliveries, each interrupting nanosleep --
  *        the handler records CLOCK_MONOTONIC stamps of the first
  *        and last delivery (`rep` prints n, the two stamps, and
  *        the monotonic verdict)
  *     -> timer_delete(tidB) (`dl2`) -> drain -> hit count frozen
  *        (`neg` -- delete stops further delivery)
  *   then the never-armed-to-expiry negative:
- *     -> timer_create -> tidC, settime one-shot 60ms,
- *        timer_delete within the arm window, wait past the arm:
- *        hit count stays zero (`nvr` -- a deleted-before-first-
- *        expiry timer never fires)
+ *     -> timer_create -> tidC, settime one-shot 60 SECONDS,
+ *        timer_delete inside the arm window, then wait and
+ *        confirm the count: hit count stays zero (`nvr` -- a
+ *        deleted-before-first-expiry timer never fires)
  *   and the aggregate `all` line: every field derived from a
  *   recorded stage event, never a literal.
  *
@@ -178,7 +184,7 @@ static volatile int w25tm_route;
 static volatile unsigned long w25tm_expect;
 static volatile int w25tm_hit[4];
 static volatile unsigned long w25tm_t0, w25tm_tn;
-static volatile int w25tm_ok_dlv, w25tm_ok_odv;
+static volatile int w25tm_ok_dlv, w25tm_ok_odv, w25tm_ok_rep;
 static struct {
     int sig;
     int sno;
@@ -234,6 +240,7 @@ static void w25tm_handler(int sig, void *info, void *uctx)
         if (n == 1)
             w25tm_t0 = now;
         w25tm_tn = now;
+        w25tm_ok_rep &= ok;
     }
 }
 
@@ -283,11 +290,11 @@ void w25_main(void)
     act[3] = 0;
     rc = w25_rt_sigaction(W25_SIGUSR1, act, (unsigned long *)0);
     rc_ins = rc;
+    if (rc != 0)
+        fail(&ln, "ins");
     w25_ln_str(&ln, "veridian-ldd guest: w25tm ins rc=");
     w25_ln_i64(&ln, rc);
     w25_ln_flush(&ln);
-    if (rc != 0)
-        fail(&ln, "ins");
 
     /* timer_create on CLOCK_MONOTONIC, SIGEV_SIGNAL signo 10,
      * sigval = the lane cookie. -ENOSYS here is the honest bound:
@@ -298,13 +305,13 @@ void w25_main(void)
     sev.notify = W25_SIGEV_SIGNAL;
     rc = w25_timer_create(W25_CLOCK_MONOTONIC, &sev, &tidA);
     rc_cre = rc;
+    if (rc != 0)
+        fail(&ln, "cre");
     w25_ln_str(&ln, "veridian-ldd guest: w25tm cre rc=");
     w25_ln_i64(&ln, rc);
     w25_ln_str(&ln, " tid=");
     w25_ln_u32(&ln, (unsigned long)tidA);
     w25_ln_flush(&ln);
-    if (rc != 0)
-        fail(&ln, "cre");
 
     w25tm_route = 1;
     w25tm_expect = W25_COOKIE_A;
@@ -323,6 +330,8 @@ void w25_main(void)
     rc = w25_timer_settime(tidA, 0, &its,
                            (struct w25_itimerspec *)0);
     rc_arm = rc;
+    if (rc_arm != 0)
+        fail(&ln, "arm");
     rc = w25_timer_gettime(tidA, &cur);
     v_ms = (unsigned long)cur.it_value.tv_sec * 1000ul +
            (unsigned long)cur.it_value.tv_nsec / 1000000ul;
@@ -336,8 +345,8 @@ void w25_main(void)
         w25_ln_str(&ln, " now=");
         w25_ln_u32(&ln, w25_mono_ns() / 1000000ul);
         w25_ln_flush(&ln);
-        if (rc_arm != 0)
-            fail(&ln, "arm");
+        if (rc_gta != 0)
+            fail(&ln, "gta");
         w25_ln_str(&ln, "veridian-ldd guest: w25tm gta rc=");
         w25_ln_i64(&ln, rc_gta);
         w25_ln_str(&ln, " v=");
@@ -349,8 +358,6 @@ void w25_main(void)
         w25_ln_str(&ln, " ok=");
         w25_ln_u32(&ln, (unsigned long)ok_gta);
         w25_ln_flush(&ln);
-        if (rc_gta != 0)
-            fail(&ln, "gta");
     }
 
     /* Wait out the 50ms arm plus slack; the expiry posts the
@@ -402,6 +409,8 @@ void w25_main(void)
     v_ms = (unsigned long)cur.it_value.tv_sec * 1000ul +
            (unsigned long)cur.it_value.tv_nsec / 1000000ul;
     ok_gtz = (rc == 0 && v_ms == 0);
+    if (rc != 0)
+        fail(&ln, "gtz");
     w25_ln_str(&ln, "veridian-ldd guest: w25tm gtz rc=");
     w25_ln_i64(&ln, rc);
     w25_ln_str(&ln, " v=");
@@ -409,22 +418,22 @@ void w25_main(void)
     w25_ln_str(&ln, " ok=");
     w25_ln_u32(&ln, (unsigned long)ok_gtz);
     w25_ln_flush(&ln);
-    if (rc != 0)
-        fail(&ln, "gtz");
 
     /* The deliberate handler-late overrun leg: mask SIGUSR1,
-     * re-arm tidA repeating 10ms/10ms, hold ~85ms so several
-     * expirations coalesce onto the one pending standard-signal
-     * instance. */
+     * re-arm tidA repeating 10ms/10ms, hold ~85ms -- a wait
+     * budget, not the window: the real masked span is
+     * flush-dominated (~3,640 guest-ms on the raced clock, 364
+     * expirations at the 10ms interval) and the expirations
+     * coalesce onto the one pending standard-signal instance. */
     mask = W25_SIGBIT(W25_SIGUSR1);
     rc = w25_rt_sigprocmask(W25_SIG_BLOCK, &mask,
                           (unsigned long *)0);
     rc_blk = rc;
+    if (rc != 0)
+        fail(&ln, "blk");
     w25_ln_str(&ln, "veridian-ldd guest: w25tm blk rc=");
     w25_ln_i64(&ln, rc);
     w25_ln_flush(&ln);
-    if (rc != 0)
-        fail(&ln, "blk");
 
     its.it_interval.tv_sec = 0;
     its.it_interval.tv_nsec = 10000000;
@@ -433,13 +442,13 @@ void w25_main(void)
     rc = w25_timer_settime(tidA, 0, &its,
                            (struct w25_itimerspec *)0);
     rc_rm2 = rc;
+    if (rc != 0)
+        fail(&ln, "rm2");
     w25_ln_str(&ln, "veridian-ldd guest: w25tm rm2 rc=");
     w25_ln_i64(&ln, rc);
     w25_ln_str(&ln, " ns=");
     w25_ln_u32(&ln, (unsigned long)its.it_interval.tv_nsec);
     w25_ln_flush(&ln);
-    if (rc != 0)
-        fail(&ln, "rm2");
 
     w25_wait_ms(85);
 
@@ -451,13 +460,13 @@ void w25_main(void)
     rc = w25_rt_sigprocmask(W25_SIG_UNBLOCK, &mask,
                           (unsigned long *)0);
     rc_unb = rc;
+    if (rc != 0)
+        fail(&ln, "unb");
     w25_ln_str(&ln, "veridian-ldd guest: w25tm unb rc=");
     w25_ln_i64(&ln, rc);
     w25_ln_str(&ln, " hit=");
     w25_ln_u32(&ln, (unsigned long)w25tm_hit[1]);
     w25_ln_flush(&ln);
-    if (rc != 0)
-        fail(&ln, "unb");
     if (w25tm_hit[1] < 2)
         fail(&ln, "odv");
     /* The overrun-context delivery, verbatim from the
@@ -478,8 +487,13 @@ void w25_main(void)
     w25_ln_u32(&ln, (unsigned long)w25tm_ok_odv);
     w25_ln_flush(&ln);
 
-    /* timer_getoverrun's own read of the same overrun count. */
+    /* timer_getoverrun's own read is the LIVE latest-delivery
+     * overrun residue on the still-armed timer (3 on the
+     * recorded run -- tidA kept delivering past the unblock, so
+     * this is not `odv`'s latched 364). */
     gto = w25_timer_getoverrun(tidA);
+    if (gto < 0)
+        fail(&ln, "gto");
     w25_ln_str(&ln, "veridian-ldd guest: w25tm gto rc=");
     w25_ln_i64(&ln, gto < 0 ? gto : 0);
     w25_ln_str(&ln, " gto=");
@@ -487,19 +501,17 @@ void w25_main(void)
     w25_ln_str(&ln, " ok=");
     w25_ln_u32(&ln, (unsigned long)(gto >= 1 && w25tm_ok_odv));
     w25_ln_flush(&ln);
-    if (gto < 0)
-        fail(&ln, "gto");
 
     /* Delete tidA, then prove the deleted timer never fires:
      * drain the in-flight window, freeze the hit count, wait a
      * further multi-interval window, compare. */
     rc = w25_timer_delete(tidA);
     rc_del = rc;
+    if (rc != 0)
+        fail(&ln, "del");
     w25_ln_str(&ln, "veridian-ldd guest: w25tm del rc=");
     w25_ln_i64(&ln, rc);
     w25_ln_flush(&ln);
-    if (rc != 0)
-        fail(&ln, "del");
 
     w25_wait_ms(40);
     {
@@ -508,31 +520,34 @@ void w25_main(void)
         froz = (w25tm_hit[1] == held);
     }
     ok_dng = froz;
+    if (!froz)
+        fail(&ln, "dng");
     w25_ln_str(&ln, "veridian-ldd guest: w25tm dng n=");
     w25_ln_u32(&ln, (unsigned long)w25tm_hit[1]);
     w25_ln_str(&ln, " fz=");
     w25_ln_u32(&ln, (unsigned long)froz);
     w25_ln_flush(&ln);
-    if (!froz)
-        fail(&ln, "dng");
 
-    /* The repeating-timer leg on a fresh timer: 30ms/30ms, ~95ms
-     * of live deliveries. */
+    /* The repeating-timer leg on a fresh timer: 30ms/30ms, a
+     * ~95ms wait budget of live deliveries (the observed
+     * first->last stamp span ran ~3,603 guest-ms on the raced
+     * clock). */
     sev.value = W25_COOKIE_B;
     sev.signo = W25_SIGUSR1;
     sev.notify = W25_SIGEV_SIGNAL;
     rc = w25_timer_create(W25_CLOCK_MONOTONIC, &sev, &tidB);
     rc_cr2 = rc;
+    if (rc != 0)
+        fail(&ln, "cr2");
     w25_ln_str(&ln, "veridian-ldd guest: w25tm cr2 rc=");
     w25_ln_i64(&ln, rc);
     w25_ln_str(&ln, " tid=");
     w25_ln_u32(&ln, (unsigned long)tidB);
     w25_ln_flush(&ln);
-    if (rc != 0)
-        fail(&ln, "cr2");
 
-    w25tm_route = 2;
+    w25tm_ok_rep = 1;
     w25tm_expect = W25_COOKIE_B;
+    w25tm_route = 2;
 
     its.it_interval.tv_sec = 0;
     its.it_interval.tv_nsec = 30000000;
@@ -541,19 +556,24 @@ void w25_main(void)
     rc = w25_timer_settime(tidB, 0, &its,
                            (struct w25_itimerspec *)0);
     rc_rp2 = rc;
+    if (rc != 0)
+        fail(&ln, "rp2");
     w25_ln_str(&ln, "veridian-ldd guest: w25tm rp2 rc=");
     w25_ln_i64(&ln, rc);
     w25_ln_str(&ln, " ns=");
     w25_ln_u32(&ln, (unsigned long)its.it_interval.tv_nsec);
     w25_ln_flush(&ln);
-    if (rc != 0)
-        fail(&ln, "rp2");
 
     w25_wait_ms(95);
 
     /* Recurring expiry observed: n deliveries with monotonic
-     * CLOCK_MONOTONIC stamps recorded inside the handler. */
-    ok_rep = (w25tm_hit[2] >= 2 && w25tm_tn >= w25tm_t0);
+     * CLOCK_MONOTONIC stamps recorded inside the handler, plus
+     * each route-2 hit's siginfo verdict AND-folded into
+     * w25tm_ok_rep (a wrong COOKIE_B now fails the leg). */
+    ok_rep = (w25tm_hit[2] >= 2 && w25tm_tn >= w25tm_t0 &&
+              w25tm_ok_rep);
+    if (!ok_rep)
+        fail(&ln, "rep");
     w25_ln_str(&ln, "veridian-ldd guest: w25tm rep n=");
     w25_ln_u32(&ln, (unsigned long)w25tm_hit[2]);
     w25_ln_str(&ln, " a=");
@@ -565,17 +585,15 @@ void w25_main(void)
     w25_ln_str(&ln, " ok=");
     w25_ln_u32(&ln, (unsigned long)ok_rep);
     w25_ln_flush(&ln);
-    if (!ok_rep)
-        fail(&ln, "rep");
 
     /* Delete tidB, then prove delete stops further delivery. */
     rc = w25_timer_delete(tidB);
     rc_dl2 = rc;
+    if (rc != 0)
+        fail(&ln, "dl2");
     w25_ln_str(&ln, "veridian-ldd guest: w25tm dl2 rc=");
     w25_ln_i64(&ln, rc);
     w25_ln_flush(&ln);
-    if (rc != 0)
-        fail(&ln, "dl2");
 
     w25_wait_ms(40);
     {
@@ -584,13 +602,13 @@ void w25_main(void)
         froz = (w25tm_hit[2] == held);
     }
     ok_neg = froz;
+    if (!froz)
+        fail(&ln, "neg");
     w25_ln_str(&ln, "veridian-ldd guest: w25tm neg n=");
     w25_ln_u32(&ln, (unsigned long)w25tm_hit[2]);
     w25_ln_str(&ln, " fz=");
     w25_ln_u32(&ln, (unsigned long)froz);
     w25_ln_flush(&ln);
-    if (!froz)
-        fail(&ln, "neg");
 
     /* The never-fired negative: create, arm 60 SECONDS, delete
      * on the adjacent syscalls, wait, and read the hit count.
@@ -631,6 +649,8 @@ void w25_main(void)
         fail(&ln, "nvr");
     w25_wait_ms(120);
     ok_nvr = ok_nvr && (w25tm_hit[3] == 0);
+    if (!ok_nvr)
+        fail(&ln, "nvr");
     w25_ln_str(&ln, "veridian-ldd guest: w25tm nvr fz=");
     w25_ln_u32(&ln, (unsigned long)(w25tm_hit[3] == 0));
     w25_ln_str(&ln, " n=");
@@ -638,8 +658,6 @@ void w25_main(void)
     w25_ln_str(&ln, " w=");
     w25_ln_u32(&ln, v_ms);
     w25_ln_flush(&ln);
-    if (!ok_nvr)
-        fail(&ln, "nvr");
 
     w25tm_route = 0;
 

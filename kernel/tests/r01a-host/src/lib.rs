@@ -11754,6 +11754,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_mmap_fault", /* Re-aim (corr-w25-mmap-fault): corr pin mod admitted sorted */
         "r_corr_w25_mount_fs", /* Re-aim (corr-w25-mount-fs): corr pin mod admitted sorted */
         "r_corr_w25_posix_mq", /* Re-aim (corr-w25-posix-mq): corr pin mod admitted sorted */
+        "r_corr_w25_posix_timer", /* Re-aim (corr-w25-posix-timer): corr pin mod admitted sorted */
         "r_corr_w25_pthread", /* Re-aim (corr-w25-pthread): corr pin mod admitted sorted */
         "r_corr_w25_ptrace", /* Re-aim (corr-w25-ptrace): corr pin mod admitted sorted */
         "r_corr_w25_rtc_wallclock", /* Re-aim (corr-w25-rtc-wallclock): corr pin mod admitted sorted */
@@ -13407,6 +13408,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-posix-mq-rev |", /* Re-aim (rev-w25-posix-mq): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-posix-timer |", /* Re-aim (w25-posix-timer): this lane's ledger row admitted sorted */
         "| w25-posix-timer-rev |", /* Re-aim (rev-w25-posix-timer): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-posix-timer |", /* Re-aim (corr-w25-posix-timer): corr ledger row admitted pair-adjacent to the impl/rev rows */
         "| w25-process-lifecycle |", /* Re-aim (w25-process-lifecycle): this lane's ledger row admitted sorted */
         "| w25-process-lifecycle-rev |", /* Re-aim (rev-w25-process-lifecycle): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-pthread |", /* Re-aim (w25-pthread): this lane's ledger row admitted sorted */
@@ -24081,3 +24083,22 @@ pub mod r_w25_rlimit_rusage;
 // successor_admits hatch. /* Re-aim (rev-w25-dns-resolve):
 // this lane's END decl */
 pub mod r_rev_w25_dns_resolve;
+// LANE corr-w25-posix-timer -- the corrective lane closing all
+// six findings of rev-w25-posix-timer (REVIEW-W25-POSIX-TIMER.md,
+// REVISE 0c/0M/1m/5n): the F-1 emit-after-check reorder on
+// w25-posix-timer-init.c (17 checked marks now ride behind their
+// own checks; happy-path wire bytes byte-identical -- no carrier
+// re-emit owed), the F-2 window-vs-budget phrasing fixes, the
+// F-3 route-2 siginfo verdict latch (w25tm_ok_rep), the F-4 stale
+// comments on init.c + the impl pin + linux_leg.rs, the F-5
+// unexercised-surface section on the lane doc, and F-6's already-
+// healed union verified. One defect pin (rev2) pairs a buggy-
+// literal re-anchor with an opposite-polarity FIXED negation --
+// unsatisfiable-by-construction, integrator-owned, classified in
+// pin + corr doc + sidecar. Pins kernel/tests/r01a-host/src/
+// r_corr_w25_posix_timer.rs; doc docs/tracku/CORR_W25_POSIX_TIMER.md;
+// sidecar kernel/logs/solo-integration/corr-w25-posix-timer.cmd.txt;
+// evidence kernel/logs/corr-w25-posix-timer/. Decl at END -- every
+// prior END-reaching reader carries the successor_admits hatch.
+// /* Re-aim (corr-w25-posix-timer): this lane's END decl */
+pub mod r_corr_w25_posix_timer;

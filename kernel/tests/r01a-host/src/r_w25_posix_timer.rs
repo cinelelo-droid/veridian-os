@@ -20,15 +20,19 @@
 //! timer_create(CLOCK_MONOTONIC, SIGEV_SIGNAL, signo 10,
 //! sigval = a 64-bit cookie) -> a 50ms one-shot arm ->
 //! timer_gettime armed (it_value nonzero, `gta`) -> the expiry
-//! posts a real signal and the handler's `dlv`/`hdl` land on
-//! the wire from inside the delivery: si_code == SI_TIMER (-2)
-//! verbatim, si_tid the create-returned id, and the full
+//! posts a real signal, the handler latches the delivery
+//! fields into a once-only memory snapshot, and main's
+//! `dlv`/`hdl` print it verbatim at the next safe point:
+//! si_code == SI_TIMER (-2), si_tid the create-returned id,
+//! and the full
 //! 8-byte si_value round-trip of the caller's union sigval ->
 //! timer_gettime post-expiry reads it_value == 0 (`gtz`).
 //! Then the deliberate handler-late overrun leg: SIGUSR1
-//! masked (`blk`), tidA re-armed 10ms/10ms (`rm2`), ~85ms of
-//! expirations coalesce onto the one pending standard-signal
-//! instance, and the unblock's return path delivers it -- the
+//! masked (`blk`), tidA re-armed 10ms/10ms (`rm2`), an ~85ms
+//! wait budget of masked expirations coalescing onto the one
+//! pending standard-signal instance (the real masked span is
+//! flush-dominated: ~3,640 guest-ms on the raced clock), and
+//! the unblock's return path delivers it -- the
 //! handler's `odv` reports si_overrun >= 1 before `unb` even
 //! prints, and timer_getoverrun's own syscall read agrees
 //! (`gto`). timer_delete then proves the deleted timer never
@@ -37,7 +41,7 @@
 //! 30ms/30ms proves the repeating form: 2+ deliveries with
 //! monotonic CLOCK_MONOTONIC stamps the handler recorded
 //! (`rep`), and delete stops further delivery (`neg`: frozen
-//! again). The `nvr` leg arms a third timer 60ms out and
+//! again). The `nvr` leg arms a third timer 60 SECONDS out and
 //! deletes inside the arm window: the hit count stays zero --
 //! a deleted-before-first-expiry timer never fires.
 //!

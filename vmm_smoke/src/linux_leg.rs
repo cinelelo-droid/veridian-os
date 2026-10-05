@@ -12586,10 +12586,11 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // W25 (posix-timer): per-stage census counters for the
     // timer_create -> settime -> siginfo delivery -> gettime ->
     // getoverrun -> delete -> never-fires persona's COM1 marks.
-    // `dlv`/`hdl`/`odv` emit from inside the guest's signal
-    // handler; a zero is a stage the wire never saw (the honest
-    // bound -- e.g. -ENOSYS on timer_create would park the
-    // persona at `fail cre`), never an aborted post.
+    // `dlv`/`hdl`/`odv` are printed by guest main from the
+    // handler's once-only memory snapshots (the handler is
+    // memory-only); a zero is a stage the wire never saw (the
+    // honest bound -- e.g. -ENOSYS on timer_create would park
+    // the persona at `fail cre`), never an aborted post.
     let mut w25tm_ini = 0u64;
     let mut w25tm_ins = 0u64;
     let mut w25tm_cre = 0u64;
@@ -22839,9 +22840,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
 
     // W25 (posix-timer): the timer census line -- ini through nvr
     // are the persona's stage marks in wire order (dlv/hdl/odv
-    // emit from inside the guest's signal handler), all the
-    // aggregate. A zero is a stage the wire never saw (the
-    // honest bound), never an aborted post.
+    // are printed by guest main from the handler's latched
+    // once-only snapshots -- the handler writes memory only),
+    // all the aggregate. A zero is a stage the wire never saw
+    // (the honest bound), never an aborted post.
     print("[vmm_smoke] w25tm done: ini=");
     print_u64(w25tm_ini);
     print(" ins=");
