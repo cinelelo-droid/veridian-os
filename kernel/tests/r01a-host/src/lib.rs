@@ -12354,6 +12354,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_epoll", /* Re-aim (w25-epoll): this lane's pin mod admitted sorted */
         "r_w25_exit_freeze", /* Re-aim (w25-exit-freeze): this lane's pin mod admitted sorted */
         "r_w25_fd_notify", /* Re-aim (w25-fd-notify): this lane's pin mod admitted sorted */
+        "r_w25_fifo_pipe", /* Re-aim (w25-fifo-pipe): this lane's pin mod admitted sorted */
         "r_w25_file_mmap", /* Re-aim (w25-file-mmap): this lane's pin mod admitted sorted */
         "r_w25_fileio_persist", /* Re-aim (w25-fileio-persist): this lane's pin mod admitted sorted */
         "r_w25_fork_exec", /* Re-aim (w25-fork-exec): this lane's pin mod admitted sorted */
@@ -13305,6 +13306,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-file-mmap |", /* Re-aim (w25-file-mmap): this lane's ledger row admitted sorted */
         "| w25-fd-notify |", /* Re-aim (w25-fd-notify): this lane's ledger row admitted sorted */
         "| w25-fd-notify-rev |", /* Re-aim (rev-w25-fd-notify): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-fifo-pipe |", /* Re-aim (w25-fifo-pipe): this lane's ledger row admitted sorted */
         "| w25-fileio-persist |", /* Re-aim (w25-fileio-persist): this lane's ledger row admitted sorted */
         "| w25-fileio-persist-rev |", /* Re-aim (rev-w25-fileio-persist): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fork-exec |", /* Re-aim (w25-fork-exec): this lane's ledger row admitted sorted */
@@ -22704,3 +22706,27 @@ pub mod r_w25_pthread;
 // successor_admits hatch. /* Re-aim (w25-epoll): this lane's
 // END decl */
 pub mod r_w25_epoll;
+
+
+// LANE w25-fifo-pipe -- the first FIFO (named pipe) end-to-end
+// in the guest: mknod S_IFIFO nodes on the mounted ext2 image
+// (/tmp/w25fp + /tmp/w25fq), fork -> child O_RDONLY open
+// blocking until the parent's O_WRONLY lands (the /proc/<pid>/
+// stat sample reads the child in state S inside the open),
+// "W25FP-A2B" byte-exact parent->child, the second fifo's
+// O_RDONLY|O_NONBLOCK reader returning -EAGAIN while a writer
+// is open but empty and poll() reporting POLLIN when the
+// child's "W25FP-B2A" lands, the child reaped at exit 7.
+// Marks `w25fp <stage>`/`w25fc <stage>` + `w25fp done:` census;
+// persona tools/linux-guest/src/w25-fifo-init.c (lane-local
+// w25-fifo-uart.h over the shared w25-proc-uart.h door); the
+// `w25fp-`-dash namespace + `w25fp done: img=` census belong to
+// w25-fileio-persist -- this lane's space-form stream never
+// matches its needles. Evidence kernel/logs/w25-fifo-pipe/
+// carrier-release.host-smp1-m768.log; doc docs/tracku/
+// W25_FIFO_PIPE.md; sidecar kernel/logs/solo-integration/
+// w25-fifo-pipe.cmd.txt. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+// /* Re-aim (w25-fifo-pipe): this lane's END decl */
+pub mod r_w25_fifo_pipe;
+
