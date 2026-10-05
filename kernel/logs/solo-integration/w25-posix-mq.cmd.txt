@@ -212,15 +212,78 @@ GATES (verbatim records):
     4036 -> 4037, band 3888..4037 inside fence headroom
     4037..4096; provenance comment appended on the limit line.
   * `bash tools/check-abi-freeze.sh`: rc=0, real exit code.
+    Verbatim tail:
+      PASS: all 73 manifest-touching transition(s) since latest
+      gated manifest commit 3bb2feb4a4e3 are amendment-covered
+      PASS: frozen surface identical to committed manifest
+      (regen provenance verified)
+      (one non-fatal mid-walk marker note at 240cc1078e09 --
+      an evidence-wording citation on a base commit, covered
+      by the PASS for the same transition)
   * host pin suite (paired comm diff vs merge-base worktree):
     verbatim tails + classified reds in the second-pass
     section below.
 
-SECOND PASS (post-commit clean tree @ <SECOND-PASS-SHA>):
+SECOND PASS (post-commit clean tree @ 620b34599):
   head (lane, committed): HEAD verbatim tail:
-    `test result: <HEAD-TAIL>`
+    `test result: FAILED. 10182 passed; 735 failed; 19 ignored; 0 measured; 0 filtered out; finished in 56.97s`
   base (merge-base worktree 2b1cbd538): BASE verbatim tail:
-    `test result: <BASE-TAIL>`
+    `test result: FAILED. 10214 passed; 695 failed; 19 ignored; 0 measured; 0 filtered out; finished in 57.56s`
   paired FAILED-set comm diff (sorted names, comm -23/-13):
-    <PAIRED-DIFF-SUMMARY>
-  own pins: r_w25_posix_mq x8 <OWN-PINS-LINE>.
+    0 healed; 40 newly-red, every name a classified
+    expected-red class (listed, not fixed):
+    - committed-delta scope/record pins x30 (n-AM24-5 class:
+      corr_scope_*/zero_production_bytes/
+      zero_unowned_production_bytes/lane_scope_is_evidence_only/
+      impl_record_surfaces/bookkeeping/corr_rev* literals --
+      these pins assert the merge-tip delta surface and go red
+      on the next lane's arrival by design; the healing pass is
+      the successor's):
+      r_corr_w24_blk_persist_verify::corr_scope_zero_production_bytes
+      r_corr_w24_boot_gen3::corr_scope_is_records_domain
+      r_corr_w24_dns_udp::corr_scope_zero_production_bytes
+      r_corr_w24_http_complete::corr_scope_zero_production_bytes
+      r_corr_w24_hvc0_input::corr_scope_zero_production_bytes
+      r_corr_w24_post_exec_io::corr_scope_is_records_domain
+      r_corr_w25_blk_write_path::corr_scope_zero_production_bytes
+      r_corr_w25_exit_freeze::corr_scope_zero_production_bytes
+      r_corr_w25_fd_notify::corr_rev4_pin_cites_live_heal_literals
+      r_corr_w25_fifo_pipe::corr_rev4_tracker_row_literals
+      r_corr_w25_fifo_pipe::corr_scope_record_surfaces_only
+      r_corr_w25_fileio_persist::corr_scope_record_surfaces_only
+      r_corr_w25_pthread::corr_rev1_heal_verified
+      r_corr_w25_rtc_wallclock::corr_scope_zero_production_bytes
+      r_rev_w15_blk_mount::zero_production_bytes
+      r_rev_w15_exception_delivery::zero_production_bytes_rederived
+      r_rev_w15_net_bind::zero_production_bytes_rederived
+      r_rev_w16_nohz_broadcast::zero_production_bytes
+      r_rev_w16_unsafe_docs::bookkeeping
+      r_rev_w20_pdptr_shadow::zero_unowned_production_bytes
+      r_rev_w21_blk_write::zero_unowned_production_bytes
+      r_rev_w21_cf9_reset::zero_unowned_production_bytes
+      r_rev_w21_console_open::zero_unowned_production_bytes
+      r_rev_w22_blk_persist::zero_unowned_production_bytes
+      r_rev_w25_epoll::review_bookkeeping
+      r_rev_w25_fd_notify::impl_record_surfaces
+      r_rev_w25_fifo_pipe::impl_record_surfaces
+      r_rev_w25_file_mmap::impl_scope_zero_production
+      r_w24_http_complete::lane_scope_is_evidence_only
+      r_w25_vcpu_inject::scope_zero_production_bytes
+    - superseded stage_span literal pins x7 (the sanctioned
+      re-aim class: this lane's re-aim to 4037/149 supersedes
+      the merged/healed literal 4036/148 that these pins assert
+      at the base tip; the integrator heal re-aims them):
+      r_w25_epoll::stage_span_reaimed (asserts 4036/148)
+      r_w25_fcntl_lock::stage_span_reaimed (asserts 4036/148)
+      r_w25_fd_notify::stage_span_reaimed (asserts 4036/148)
+      r_w25_fifo_pipe::stage_span_reaimed (asserts 4036/148)
+      r_w25_inotify::stage_span_reaimed (asserts 4036/148)
+      r_w25_pthread::stage_span_reaimed (asserts 4036/148)
+      r_rev_w25_epoll::stage_span_demand_rederived
+    - defect-residual pins x3 (rev lanes' defect_* pins assert
+      FIXED states of records the world keeps moving;
+      expected-red by design until the corr pass):
+      r_audit_merge32::defect_m_am32_1_loader_marker_orphan
+      r_rev_w25_fd_notify::defect_n_w25fd_rev4_stage_span_pin_literals
+      r_rev_w25_fifo_pipe::defect_n_w25fp_rev4_tracker_row_stale_literals
+  own pins: r_w25_posix_mq x8 all green on the head run.
