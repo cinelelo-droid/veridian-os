@@ -1182,3 +1182,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/corr-w25-ptrace/)
 !kernel/logs/corr-w25-ptrace/**/*.log
 !kernel/logs/corr-w25-ptrace/**/*.txt
+# w25-posix-timer lane evidence dir (the carrier log + the
+# runner's cmd.txt sidecar under kernel/logs/).
+!kernel/logs/w25-posix-timer/**/*.log
+!kernel/logs/w25-posix-timer/**/*.txt
