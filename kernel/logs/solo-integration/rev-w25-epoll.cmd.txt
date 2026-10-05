@@ -120,9 +120,16 @@ GATES
   * US-ASCII on all authored files -- verified.
 
 PAIRED ATTRIBUTION
-  FIRST PASS (this commit): deliverables landed; paired run
-  scheduled on the detached base worktree vs this worktree.
-  SECOND PASS: patched below after the run.
+  Ran the pair on this box:
+    base 528b8c25d (detached worktree): FAILED. 10012
+      passed; 762 failed; 19 ignored -- 62.06s
+    head rev/w25-epoll tip:             FAILED. 10026
+      passed; 767 failed; 19 ignored -- 74.70s
+  Sorted FAILED-set diff = EXACTLY the five defect_* pins
+  added by this lane (expected-red by design); +14 passed
+  = this lane's green re-derivations; zero pre-existing
+  failures moved. Verbatim diff in
+  kernel/logs/rev-w25-epoll/suite-failed-diff.txt.
 
 RESIDUALS
   - defect_m_w25ep_rev1_create1_binds_nr_291     EXPECTED-RED
