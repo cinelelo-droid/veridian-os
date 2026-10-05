@@ -1,0 +1,127 @@
+=== rev-w25-sched evidence slices (review cut: wave1/integration tip d674daac2) ===
+
+--- A. carrier identity ---
+d7196b90342e1b408e931ca4d9f8be33a280a665013d4ca584ddee18793685f0  kernel/logs/w25-sched/carrier-release.host-smp1-m768.log
+102313 kernel/logs/w25-sched/carrier-release.host-smp1-m768.log
+14:iter1_terminal_marker=observed
+15:iter1_log_sha256=d7196b90342e1b408e931ca4d9f8be33a280a665013d4ca584ddee18793685f0
+17:marker_misses=0
+18:exit_status=0
+[SYSCALL] SYS_CNODE_REVOKE: target slot is empty
+[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+--- B. the twenty persona marks verbatim (line:mark) ---
+32950:w25sd ini pid=1 ppid=0
+33854:w25sd gsc pol=0 ok=1
+34867:w25sd gpm rc=0 pri=0 ok=1
+36475:w25sd bnd mxo=0 mno=0 mxf=99 mnf=1 mxr=99 mnr=1 ok=1
+37357:w25sd yld rc=0 ok=1
+38343:w25sd kid pid=374 ok=1
+39345:w25sy yld n=8 bad=0 ok=1
+40645:w25sd xit st=00000700 xst=7 ack=a ok=1
+42077:w25sd aff rc=32 w0=0000000000000001 n=1 ok=1
+43641:w25sd anr rc=0 rc2=32 w0=0000000000000001 n=1 ok=1
+45118:w25sd ars rc=0 rc2=32 w0=0000000000000001 ok=1
+46131:w25sd sst rc=0 pol=1 ok=1
+47409:w25sd prm rc=0 rc2=0 req=7 pri=7 ok=1
+48423:w25sd rst rc=0 pol=0 ok=1
+49569:w25sd npr n0=20 rc=0 n2=25 ok=1
+50582:w25sd np2 rc=0 n3=10 ok=1
+51596:w25sd nrs rc=0 n4=20 ok=1
+52764:w25sd rri rc=0 sec=0 nsec=0 ok=1
+53822:w25sd inv rc=-22 pol=9 ok=1
+56839:w25sd all gsc=1 gpm=1 bnd=1 yld=1 kid=1 xit=1 aff=1 anr=1 ars=1 sst=1 prm=1 rst=1 npr=1 np2=1 nrs=1 rri=1 inv=1 ok=1
+102305:[vmm_smoke] w25sd done: ini=1 gsc=1 gpm=1 bnd=1 yld=1 kid=1 xit=1 aff=1 anr=1 ars=1 sst=1 prm=1 rst=1 npr=1 np2=1 nrs=1 rri=1 inv=1 all=1 sy_yld=1
+
+--- C. w25nz uncounted noise-zone marks (disclosed prefix) ---
+30315:[guest] veridian-ldd guest: w25nz printk-mute rc=1
+31231:[guest] veridian-ldd guest: w25nz echo-off n/a
+32002:[guest] veridian-ldd guest: w25nz mounts=0
+
+--- D. negative space: fail/panic counts ---
+w25sd fail     0
+w25sy fail     0
+w25nz fail     0
+Kernel panic   0
+BUG:           0
+Oops           0
+
+--- E. F-W25SD-REV-1: merged-tip FEATURED union ELF re-measure ---
+build: cargo build -p vmm_smoke --target x86_64-unknown-none --release --features w22-virtio-console
+  RUSTFLAGS: -C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker
+  (the run-w3 carrier path's own flags, tools/run-w3-linux-guest-r2.sh :205/:283)
+
+measured ELF: sha256 7bfd97320b36a57f7cc25faef96ea704bc1705bf5a2be96100a6e711dad35bb9
+  (the prov chain records 6199cf0d25fcabcad40d90264b9d6895f14b935d2985b1e90d2b4966ec318806 -- a pre-ipv6 tree)
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x078000 0x078000 R E 0x1000
+  LOAD           0x079000 0x0000000000478000 0x0000000000478000 0x00e230 0x00e230 R   0x1000
+  LOAD           0x088000 0x0000000000487000 0x0000000000487000 0x00a9c8 0x00a9c8 RW  0x1000
+
+elf_load_pages arithmetic (init/src/loader.rs:840-855 verbatim shape):
+  LOAD0 0x400000 + 0x78000 -> 120 pages
+  LOAD1 0x478000 + 0xe230  -> 15 pages
+  LOAD2 0x487000 + 0xa9c8  -> 11 pages
+  PT_LOAD total 146 + 16 stack + 1 DDENV = demand 163
+  committed band base 3888 limit 4048 -> 160 slots
+  -> merged tip REFUSES vmm_smoke staging by 3 slots
+  (belt: stage >= spec.stage_span.limit; the lane's own
+   denial log pattern would read 'staging demand 163
+   exceeds declared span 3888..4048; denied')
+
+ancestor proof (verbatim `git merge-base --is-ancestor` rc):
+  git merge-base --is-ancestor 9a623adb7 3e867891d ; echo $?  -> 1
+    (ipv6 merge commit NOT an ancestor of the sched lane's
+     measured tip -- the recorded 6199cf0d measure predates it)
+  git merge-base --is-ancestor 9a623adb7 d674daac2 ; echo $?  -> 0
+    (ipv6 merge IS an ancestor of the merged tip under review)
+  d674daac2 parents: 968072e91 (ipv6 merge) + 3e867891d (sched)
+
+--- F. F-W25SD-REV-2: MODS/ROWS admission-order seats ---
+12427:        "r_w25_rtc_wallclock", /* Re-aim (w25-rtc-wallclock): this lane's pin mod admitted sorted */
+12428:        "r_w25_seccomp", /* Re-aim (w25-seccomp): this lane's pin mod admitted sorted */
+12429:        "r_w25_sched", /* Re-aim (w25-sched): this lane's pin mod admitted sorted */
+13443:        "| w25-rtc-wallclock-rev |", /* Re-aim (rev-w25-rtc-wallclock): review ledger row admitted sorted (pair-adjacent to the impl row) */
+13444:        "| w25-seccomp |", /* Re-aim (w25-seccomp): this lane's ledger row admitted sorted */
+13445:        "| w25-sched |", /* Re-aim (w25-sched): this lane's ledger row admitted sorted */
+13446:        "| w25-signal-delivery |", /* Re-aim (w25-signal-delivery): this lane's ledger row admitted sorted */
+  ascii: 'sched' < 'seccomp' ('c' < 'e') -- sorted seat is
+  rtc_wallclock < sched < seccomp in MODS, and
+  w25-rtc-wallclock-rev < w25-sched < w25-seccomp in ROWS.
+  TRACK-U row claims 'sorted MODS insert after r_w25_rtc_wallclock'
+  + 'sorted ROWS insert after | w25-rtc-wallclock-rev |' -- falsified.
+
+--- G. persona structural audit (emit-after-check + go/ack) ---
+20
+  ^ fail-path count (19 w25sd + 1 w25sy = 20 sites incl. pip/frk)
+5: * emits its own counted `w25sy yld` line through the go/ack
+19: *         times, emits ONE `w25sy yld n= bad=` line on COM1
+81: *   ini < gsc < gpm < bnd < yld < kid < (w25sy yld) < xit
+154:    w25_read(go_r, &ch, 1);
+162:        w25_ln_str(&ln, "veridian-ldd guest: w25sy yld n=8"
+175:    w25_write(ack_w, &ch, 1);
+344:        xit_ok = exited && xst == 7 && rc == 1 && ch == 'a';
+
+--- H. persona + pack byte-identical rebuild (this review) ---
+0bcbdf01a77d4f1546bdbbf1ea3d50ff271b610321c45a0f9b1a50d7aa0544d2  /tmp/w25sd-verify.cpio
+efe40b8ac290c822f03cadca0139c0937cd1b793f9b131db07f9546cfb295fc1  target/w25-sched-initramfs/init
+
+--- I. nr map vs x86_64 uapi (independent re-check) ---
+30:#define W25_SYS_sched_yield            24
+31:#define W25_SYS_getpriority            140
+32:#define W25_SYS_setpriority            141
+33:#define W25_SYS_sched_setparam         142
+34:#define W25_SYS_sched_getparam         143
+35:#define W25_SYS_sched_setscheduler     144
+36:#define W25_SYS_sched_getscheduler     145
+37:#define W25_SYS_sched_get_priority_max 146
+38:#define W25_SYS_sched_get_priority_min 147
+39:#define W25_SYS_sched_rr_get_interval  148
+40:#define W25_SYS_sched_setaffinity      203
+41:#define W25_SYS_sched_getaffinity      204
+
+--- J. paired-suite record (impl's own second pass) ---
+    37 kernel/logs/w25-sched/suite-comm.txt
+   950 kernel/logs/w25-sched/suite-head.log
+   950 kernel/logs/w25-sched/suite-base.log
+  1937 total
+1
