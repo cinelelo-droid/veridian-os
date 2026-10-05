@@ -1172,3 +1172,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # until the dup-row heal).
 !kernel/logs/audit-merge-35/**/*.log
 !kernel/logs/audit-merge-35/**/*.txt
+
+# w25-acct lane evidence dir (the carrier log + cmd.txt
+# record under kernel/logs/w25-acct/)
+!kernel/logs/w25-acct/**/*.log
+!kernel/logs/w25-acct/**/*.txt

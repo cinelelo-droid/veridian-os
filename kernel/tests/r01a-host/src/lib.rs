@@ -12380,6 +12380,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w24_post_exec_io", /* Re-aim (w24-post-exec-io): this lane's pin mod admitted sorted */
         "r_w24_third_reset_bound", /* Re-aim (w24-third-reset-bound): this lane's pin mod admitted sorted */
         "r_w24_virtio_rng", /* Re-aim (w24-virtio-rng): this lane's pin mod admitted sorted */
+        "r_w25_acct", /* Re-aim (w25-acct): this lane's pin mod admitted sorted */
         "r_w25_acpi_poweroff", /* Re-aim (w25-acpi-poweroff): this lane's pin mod admitted sorted */
 
         "r_w25_blk_write_path", /* Re-aim (w25-blk-write-path): this lane's pin mod admitted sorted */
@@ -13355,6 +13356,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w24-third-reset-bound-rev |", /* Re-aim (rev-w24-third-reset-bound): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-virtio-rng |", /* Re-aim (w24-virtio-rng): this lane's ledger row admitted sorted */
         "| w24-virtio-rng-rev |", /* Re-aim (rev-w24-virtio-rng): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-acct |", /* Re-aim (w25-acct): this lane's ledger row admitted sorted */
         "| w25-acpi-poweroff |", /* Re-aim (w25-acpi-poweroff): this lane's ledger row admitted sorted */
         "| w25-acpi-poweroff-rev |", /* Re-aim (rev-w25-acpi-poweroff): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
@@ -23768,3 +23770,24 @@ pub mod r_rev_w25_ptrace;
 // END-reaching reader carries the successor_admits hatch.
 // /* Re-aim (audit-merge-35): this lane's END decl */
 pub mod r_audit_merge35;
+
+// LANE w25-acct -- the first BSD process accounting leg proven
+// end to end from the guest: the persona (one static -nostdlib
+// initramfs /init) creates /acct.log on the tmpfs rootfs, arms
+// kernel accounting with acct(2) (CONFIG_BSD_PROCESS_ACCT is
+// pinned in the guest build -- the decompressed vmlinux
+// kallsyms carry __x64_sys_acct/acct_on/acct_process/acct_v3,
+// so this leg exercises the live path, not the -ENOSYS
+// bound), forks a PR_SET_NAME-stamped child that exits 7, and
+// reads the appended acct_v3 record back in the SAME boot
+// (comm/exitcode/pid/ppid/uid/AFORK/utime/stime verified
+// verbatim), then acct(NULL) disarms and the errno bounds
+// land (-ENOENT missing path, -EACCES non-regular, -EPERM on
+// the setuid-dropped child's pipe-reported rc). Census arms
+// live in vmm_smoke/src/linux_leg.rs (test domain; kernel/src
+// untouched). Doc docs/tracku/W25_ACCT.md; sidecar
+// kernel/logs/solo-integration/w25-acct.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w25-acct): this lane's
+// END decl */
+pub mod r_w25_acct;

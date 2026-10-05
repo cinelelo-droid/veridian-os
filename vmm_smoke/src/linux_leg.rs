@@ -12465,6 +12465,18 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25pt_all = 0u64;
     let mut w25px_tme = 0u64;
     let mut w25px_lup = 0u64;
+    let mut w25ac_ini = 0u64;
+    let mut w25ac_fil = 0u64;
+    let mut w25ac_arm = 0u64;
+    let mut w25ac_xit = 0u64;
+    let mut w25ac_rec = 0u64;
+    let mut w25ac_ver = 0u64;
+    let mut w25ac_dis = 0u64;
+    let mut w25ac_eno = 0u64;
+    let mut w25ac_reg = 0u64;
+    let mut w25ac_epm = 0u64;
+    let mut w25ac_all = 0u64;
+    let mut w25ax_kid = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -15946,6 +15958,42 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25px lup ") {
                                             w25px_lup += 1;
+                                        }
+                                        if uart.line(n).contains("w25ac init ") {
+                                            w25ac_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25ac fil ") {
+                                            w25ac_fil += 1;
+                                        }
+                                        if uart.line(n).contains("w25ac arm ") {
+                                            w25ac_arm += 1;
+                                        }
+                                        if uart.line(n).contains("w25ac xit ") {
+                                            w25ac_xit += 1;
+                                        }
+                                        if uart.line(n).contains("w25ac rec ") {
+                                            w25ac_rec += 1;
+                                        }
+                                        if uart.line(n).contains("w25ac ver ") {
+                                            w25ac_ver += 1;
+                                        }
+                                        if uart.line(n).contains("w25ac dis ") {
+                                            w25ac_dis += 1;
+                                        }
+                                        if uart.line(n).contains("w25ac eno ") {
+                                            w25ac_eno += 1;
+                                        }
+                                        if uart.line(n).contains("w25ac reg ") {
+                                            w25ac_reg += 1;
+                                        }
+                                        if uart.line(n).contains("w25ac epm ") {
+                                            w25ac_epm += 1;
+                                        }
+                                        if uart.line(n).contains("w25ac all ") {
+                                            w25ac_all += 1;
+                                        }
+                                        if uart.line(n).contains("w25ax kid ") {
+                                            w25ax_kid += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -20537,6 +20585,42 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25px lup ") {
             w25px_lup += 1;
         }
+        if uart.line(uart.pending()).contains("w25ac init ") {
+            w25ac_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ac fil ") {
+            w25ac_fil += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ac arm ") {
+            w25ac_arm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ac xit ") {
+            w25ac_xit += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ac rec ") {
+            w25ac_rec += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ac ver ") {
+            w25ac_ver += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ac dis ") {
+            w25ac_dis += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ac eno ") {
+            w25ac_eno += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ac reg ") {
+            w25ac_reg += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ac epm ") {
+            w25ac_epm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ac all ") {
+            w25ac_all += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ax kid ") {
+            w25ax_kid += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -22176,6 +22260,37 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25px_tme);
     print(" xlp=");
     print_u64(w25px_lup);
+    print("\n");
+
+    // W25 (acct): the BSD process accounting census line -- ini
+    // through all are the parent's legs (fil/arm/xit/rec/ver/dis
+    // plus the eno/reg/epm errno bounds); xkd is the accounted
+    // child's own arm mark. A zero is a stage the wire never saw
+    // (the honest bound), never an aborted post.
+    print("[vmm_smoke] w25ac done: ini=");
+    print_u64(w25ac_ini);
+    print(" fil=");
+    print_u64(w25ac_fil);
+    print(" arm=");
+    print_u64(w25ac_arm);
+    print(" xit=");
+    print_u64(w25ac_xit);
+    print(" rec=");
+    print_u64(w25ac_rec);
+    print(" ver=");
+    print_u64(w25ac_ver);
+    print(" dis=");
+    print_u64(w25ac_dis);
+    print(" eno=");
+    print_u64(w25ac_eno);
+    print(" reg=");
+    print_u64(w25ac_reg);
+    print(" epm=");
+    print_u64(w25ac_epm);
+    print(" all=");
+    print_u64(w25ac_all);
+    print(" xkd=");
+    print_u64(w25ax_kid);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged
