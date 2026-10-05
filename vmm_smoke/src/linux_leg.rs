@@ -12387,12 +12387,15 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // bit-identical to the predecessor's. The mount chain is the
     // honest ext2 -> ext4 -> plain fallback (the kernel carries
     // no CONFIG_EXT2_FS; the ext4 driver binds ext2 volumes via
-    // EXT4_USE_FOR_EXT2). `sync` is the durability point -- the
-    // cf9 reset door is a machine reset, not a fs-aware
-    // shutdown, so no umount rides the path. Eight commands on
-    // the gen-0 critical path and seven on gen-1's; the helper's
-    // marks duplex COM1-raw + /dev/hvc0 inside the binary, so
-    // the script side only owes the one combined verdict line.
+    // EXT4_USE_FOR_EXT2). The durability point rides inside
+    // the helper -- file fsync + directory fsync (`w dsy
+    // rc=`), strictly stronger than the bare `sync` applet
+    // that wedged the first attempt; the cf9 reset door is a
+    // machine reset, not a fs-aware shutdown, so no umount
+    // rides the path. Seven commands on the gen-0 critical
+    // path and seven on gen-1's; the helper's marks duplex
+    // COM1-raw + /dev/hvc0 inside the binary, so the script
+    // side only owes the one combined verdict line.
     const W25FM_GEN_SCRIPTS: [&[u8]; 4] = [
         // Re-aim (corr-w25-file-mmap): the bare `sync` applet
         // wedged in-wedge on this carrier (canon run: busybox

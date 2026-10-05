@@ -62,8 +62,10 @@ negative legs fileio's shape could not carry.
   console is ttyS0, the same wire as COM1, so a second copy would
   be a byte-interleaved duplicate, not a second door.
 - Pattern: `fmap.bin` is 8192 B -- bytes 0..16 the 16 B tag
-  `W25FM-SHARED-a51`, the rest `0x40+(i&0x3f)` (every tag byte
-  sits below 0x40 so the tag can never appear inside the fill).
+  `W25FM-SHARED-a51`, the rest `0x40+(i&0x3f)` (the tag can
+  never appear inside the fill: it carries bytes below 0x40 --
+  `2` at 0x32, `-` at 0x2d -- that the 0x40..0x7f fill alphabet
+  cannot produce at their positions).
   The `w` leg emits a rolling fold of the bytes actually read
   back through the mapping; the `v` leg emits its own fold --
   the two values landing equal is a cross-gen byte-identity
@@ -96,9 +98,11 @@ negative legs fileio's shape could not carry.
   paced one byte per gate at both feed sites (serviced-exit loop
   + park poll) behind the w25fp bytes and ahead of the w21 door
   feed; gen-2/3 carry empty slices. The gen-0 critical path is
-  eight commands (echo-start, mkdir, mount-chain, rc capture,
-  helper exec, brc capture, sync, hvc0 verdict); gen-1 seven.
-- Twelve wire tallies at all three doors (uart complete-line,
+  seven commands (echo-start, mkdir, mount-chain, rc capture,
+  helper exec, brc capture, hvc0 verdict) -- the sync point
+  rides inside the helper (file fsync + directory fsync, `w
+  dsy rc=`); gen-1 seven.
+- Thirteen wire tallies at all three doors (uart complete-line,
   uart tail flush, hvc0 sink): `mnt` (`w25fm-mnt-rc=0`),
   `map` (`w25fm w map va=`), `wrt` (`w25fm w wr `),
   `syn` (`w25fm w syn `), `fsy` (`w25fm w fsy `),
@@ -138,7 +142,7 @@ Canonical carrier log:
 (invocation + iter1_* fields + sha256 recorded in the sidecar
 `kernel/logs/solo-integration/w25-file-mmap.cmd.txt`).
 
-Loader stage_span: the lane's gen-script table + twelve tally
+Loader stage_span: the lane's gen-script table + thirteen tally
 arms + census block grew the FEATURED union ELF two PT_LOAD
 pages -- re-measured agent.ld-linked `--features
 w22-virtio-console`: 125 PT_LOAD pages (101+13+11) + 16 stack +

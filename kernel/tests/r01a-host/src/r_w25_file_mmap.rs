@@ -318,23 +318,37 @@ mod tests {
         ] {
             assert!(log.contains(needle), "canonical log missing {needle}");
         }
-        // Ordering: the write-side marks precede the first reset
-        // commit; the read-back verdict follows it; the verdict
-        // precedes the closing census; `bkref=0`/`bkp=0` name the
-        // pristine-member scan + the priv-page non-persistence.
+        // Ordering: the full chain wr < dsy < bus < reset <
+        // match < census -- the write-side marks precede the
+        // first reset commit, the read-back verdict follows it,
+        // and the verdict precedes the closing census;
+        // `bkref=0`/`bkp=0` name the pristine-member scan + the
+        // priv-page non-persistence.
         let wr = log.find("w25fm w wr n=").expect("no write mark");
+        let dsy = log.find("w25fm w dsy rc=").expect("no dir-sync mark");
+        let bus = log.find("w25fm w bus sig=").expect("no SIGBUS mark");
         let reset = log.find("SYS_VM_RESET gen=1").expect("no reset");
         let ok = log.find("w25fm v-done match=1").expect("no match");
         let done = log.find("w25fm done: img=1").expect("no census");
+        assert!(wr < dsy, "the write completes before the dir sync");
+        assert!(dsy < bus, "the dir sync precedes the SIGBUS probe");
+        assert!(bus < reset, "the SIGBUS probe precedes the reset");
         assert!(wr < reset, "the write completes before the reset");
         assert!(reset < ok, "the read-back verdict follows the reset");
         assert!(ok < done, "the verdict precedes the census");
-        // The mount verdict never names a failure on this run.
-        assert!(
-            !log.contains("[VMM][hvc0] w25fm-mnt-rc=")
-                || log.contains("[VMM][hvc0] w25fm-mnt-rc=0"),
-            "a mount verdict, if carried, is rc=0"
-        );
+        // Every carried mount verdict is rc=0 -- a per-line
+        // check, so a mixed mnt-rc=1+mnt-rc=0 carrier fails it.
+        let carried: Vec<&str> = log
+            .lines()
+            .filter(|l| l.contains("[VMM][hvc0] w25fm-mnt-rc="))
+            .collect();
+        assert!(!carried.is_empty(), "no mount verdict carried");
+        for line in carried {
+            assert!(
+                line.contains("w25fm-mnt-rc=0"),
+                "carried mount verdict is not rc=0: {line}"
+            );
+        }
     }
 
     // ---- Docs + bookkeeping ----------------------------------------

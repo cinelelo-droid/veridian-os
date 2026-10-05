@@ -283,3 +283,49 @@ ZERO kernel/src/shared/init/vmm_smoke/tools bytes authored; ZERO
 impl-pin/doc edits; the eight `defect_*` pins are expected-red by
 design (each asserts the FIXED state) until a corr lane heals the
 impl surfaces.
+
+## Corrective addendum (corr-w25-file-mmap)
+
+All eight findings are addressed on `corr/w25-file-mmap`
+(branched off `6eaf389cf`, the `wave1/integration` tip that is
+this review's own merge). Finding text above is unchanged; the
+rows name where each correction landed. F-REV-1/2/3 are
+claim-text corrections across the impl sidecar + TRACK-U impl
+row; F-REV-4 corrects a comment pair (helper C + lane doc);
+F-REV-5 corrects the doc's tally count; F-REV-6 corrects the
+doc + the fm `vmm_smoke/src/linux_leg.rs` block comment;
+F-REV-7 is the sanctioned extend-the-pin fix on
+`kernel/tests/r01a-host/src/r_w25_file_mmap.rs` (the pin now
+asserts the full ordering chain, so the sidecar's claim stands
+verbatim); F-REV-8 is the sanctioned impl-pin check fix (a
+per-line check over carried mount verdicts). No corrective
+carrier re-run is owed: every fix is record-text, comment text,
+or a pin-check strengthening, so the emitted wire bytes on every
+exercised path are unchanged and the committed carrier stays the
+runtime evidence under the frozen pins. Zero `kernel/src`/
+`shared`/`init`/`libveridian` bytes; the `vmm_smoke` and `tools`
+deltas are comment text only (verified off the real `-U0`
+diffs).
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25FM-REV-1 | CLOSED | The impl sidecar (`kernel/logs/solo-integration/w25-file-mmap.cmd.txt` :53-55) and the TRACK-U `| w25-file-mmap |` row now read `MAP_PRIVATE leg on fmap.bin (the same fd)` -- matching the helper's `W25_MAP_PRIVATE, (int)fd` bind -- so the `bkp=0` non-persistence proof is real again. Re-derived in `corr_rev1_private_leg_on_fmap` (fd/bfd bind order re-read off `tools/linux-guest/src/w25-fmmap.c`, both surfaces asserted, and the carrier's private-tag-absence + `pchk=1` mark re-read verbatim). |
+| F-W25FM-REV-2 | CLOSED | The TRACK-U impl row now glosses `pchk=1` as "the shared view still reads the shared tag" -- what the helper's pchk leg actually verifies. Re-derived in `corr_rev2_pchk_gloss_names_shared_view` (the helper's pchk comment re-read, the corrected gloss asserted, the carrier `w prv ... pchk=1` mark recounted once). |
+| F-W25FM-REV-3 | CLOSED | Both surfaces now name `adlo=00007f89b405e000` the first byte past the 4 KiB file's EOF (`fbus.bin` is `FM_BUSSZ 4096`, mapped for `FM_LEN 8192`). Re-derived in `corr_rev3_bus_probe_names_4kib_eof` (the `fm_ftruncate((int)bfd, FM_BUSSZ)` + `FM_LEN` mmap anchors re-read, the corrected wording asserted on both surfaces, the landmark kept, the carrier bus mark recounted once). |
+| F-W25FM-REV-4 | CLOSED | The helper comment and `docs/tracku/W25_FILE_MMAP.md` now state the real reason -- the tag carries bytes below 0x40 ('2' at 0x32, '-' at 0x2d) the `0x40..0x7f` fill alphabet cannot produce at their positions -- keeping the `never appear` conclusion. Re-derived in `corr_rev4_tag_byte_reason_corrected` (the byte arithmetic independently recomputed off the committed tag: 6 below 0x40, 10 inside the fill alphabet; the false claim asserted absent and the conclusion present on both surfaces). |
+| F-W25FM-REV-5 | CLOSED | The doc now reads "Thirteen wire tallies" and "thirteen tally arms", matching the 13 `w25fm_*` counters in `vmm_smoke/src/linux_leg.rs` and the census print. Re-derived in `corr_rev5_thirteen_wire_tallies` (all thirteen counter decls re-anchored, the doc asserted, the carrier census re-read verbatim). |
+| F-W25FM-REV-6 | CLOSED | The doc now names the seven-command gen-0 critical path (echo-start, mkdir, mount-chain, rc capture, helper exec, brc capture, hvc0 verdict) and the fm leg comment names the durability point inside the helper -- file fsync + directory fsync (`w dsy rc=`) -- strictly stronger than the bare `sync` applet that wedged attempt-1. The w25fp block's identical sentence stays: its script does run `sync`. Re-derived in `corr_rev6_seven_commands_helper_sync` (the gen-0 script re-anchored verbatim with no `sync`, the stale claim asserted gone from both surfaces, the helper's O_DIRECTORY dir-fsync re-read, the carrier `w dsy rc=0` mark recounted). |
+| F-W25FM-REV-7 | CLOSED | Resolved by the stronger sanctioned option: the impl pin now anchors `w25fm w dsy rc=` and `w25fm w bus sig=` and asserts `wr < dsy`, `dsy < bus`, `bus < reset` alongside `wr < reset`, `reset < ok`, `ok < done` -- the sidecar's ordering claim stands verbatim. Re-derived in `corr_rev7_ordering_full_chain_pinned` (the pin's anchors + links asserted, and the full wr < dsy < bus < reset < match < census chain re-derived on the committed carrier). |
+| F-W25FM-REV-8 | CLOSED | The impl pin's mount check is now a per-line check: it collects every `[VMM][hvc0] w25fm-mnt-rc=` line and asserts each carries `=0` -- a mixed `mnt-rc=1`+`mnt-rc=0` carrier now fails it. Re-derived in `corr_rev8_mnt_verdicts_checked_per_line` (the escape asserted gone, the per-line shape asserted, and the same check re-run on the committed carrier: exactly two verdict lines, both rc=0). |
+
+Defect pins: `defect_m_w25fm_rev1_priv_leg_file`,
+`defect_n_w25fm_rev2_pchk_gloss`,
+`defect_n_w25fm_rev3_bus_file_size`,
+`defect_n_w25fm_rev4_tag_byte_below_40`,
+`defect_n_w25fm_rev5_twelve_tallies`,
+`defect_m_w25fm_rev6_stale_sync_eight`,
+`defect_n_w25fm_rev7_ordering_overclaim`, and
+`defect_n_w25fm_rev8_mnt_check_unsound` assert the corrected
+states; all eight flip green on this branch with zero edits to
+this file's findings and zero edits to
+`kernel/tests/r01a-host/src/r_rev_w25_file_mmap.rs`.

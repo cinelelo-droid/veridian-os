@@ -51,7 +51,8 @@ copy):
     tagged stores (tag `W25FM-SHARED-a51` + patterned fill,
     fold 2867469361) -> msync(MS_SYNC) rc=0 -> fsync rc=0 ->
     directory fsync `w dsy rc=0` -> MAP_PRIVATE leg on
-    fbus.bin overwritten `W25FM-PRIVAT-b62` (pchk=1) -> SIGBUS
+    fmap.bin (the same fd) overwritten `W25FM-PRIVAT-b62`
+    (pchk=1) -> SIGBUS
     probe one page past EOF -> munmap -> `w-done`.
   gen-1 `v` = ro remount -> open -> fstat (`v sz=8192`) ->
     mmap MAP_PRIVATE read -> byte-compare vs the re-derived
@@ -86,8 +87,8 @@ VERBATIM LANDMARKS (canonical log, line numbers):
   :355150  w prv wr=1 syn=0 unm=0 pchk=1
   :362070  w bus sig=7 sno=7 code=2 adlo=00007f89b405e000 esc=0
            (SIGBUS si_code=2 = BUS_ADRERR, the first byte past
-           the 8 KiB file -- the beyond-EOF read faulted as
-           designed, not an escape)
+           the 4 KiB file's EOF -- the beyond-EOF read faulted
+           as designed, not an escape)
   :363102  w unm rc=0   :364704 w-done n=8192 bus=7 prv=1 ok=1
   :364717  w25fm-mnt-rc=0 w25fm-brc=0 w25fm-w-fed
   :365188  w17r reset req cf9 v=14 @exits=64761
