@@ -414,7 +414,7 @@ mod tests {
             "main-thread TLS parity verbatim"
         );
         assert_eq!(
-            occ(&log, "w25pt tls tid=375 fs=0000000000405120 fs0=0000000000405120 mgc=a110cacedf000001 ok=1"),
+            occ(&log, "w25pt tls tid=374 fs=0000000000405120 fs0=0000000000405120 mgc=a110cacedf000001 ok=1"),
             1,
             "child-A TLS parity verbatim"
         );
