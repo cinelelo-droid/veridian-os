@@ -12379,6 +12379,7 @@ pub fn successor_admits(label: &str) -> bool {
 
         "r_w25_rtc_wallclock", /* Re-aim (w25-rtc-wallclock): this lane's pin mod admitted sorted */
         "r_w25_signal_delivery", /* Re-aim (w25-signal-delivery): this lane's pin mod admitted sorted */
+        "r_w25_splice", /* Re-aim (w25-splice): this lane's pin mod admitted sorted */
         "r_w25_sysv_shm", /* Re-aim (w25-sysv-shm): this lane's pin mod admitted sorted */
         "r_w25_tcp_bulk", /* Re-aim (w25-tcp-bulk): this lane's pin mod admitted sorted */
         "r_w25_tcp_listen", /* Re-aim (w25-tcp-listen): this lane's pin mod admitted sorted */
@@ -13351,6 +13352,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-rtc-wallclock-rev |", /* Re-aim (rev-w25-rtc-wallclock): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-signal-delivery |", /* Re-aim (w25-signal-delivery): this lane's ledger row admitted sorted */
         "| w25-signal-delivery-rev |", /* Re-aim (rev-w25-signal-delivery): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-splice |", /* Re-aim (w25-splice): this lane's ledger row admitted sorted */
         "| w25-sysv-shm |", /* Re-aim (w25-sysv-shm): this lane's ledger row admitted sorted */
         "| w25-tcp-bulk |", /* Re-aim (w25-tcp-bulk): this lane's ledger row admitted sorted */
         "| w25-tcp-bulk-rev |", /* Re-aim (rev-w25-tcp-bulk): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -23111,3 +23113,25 @@ pub mod r_rev_w25_fcntl_lock;
 // successor_admits hatch. /* Re-aim (rev-w25-inotify): this
 // lane's END decl */
 pub mod r_rev_w25_inotify;
+
+// First splice/vmsplice/tee zero-copy end-to-end in the
+// guest: fd->pipe->fd byte-exact without a userspace copy,
+// SPLICE_F_NONBLOCK -EAGAIN both directions, tee
+// non-consuming duplicate. Persona
+// tools/linux-guest/src/w25-splice-init.c over the shared
+// w25-proc-uart.h door + lane-local w25-splice-uart.h
+// (splice 275 / tee 276 / vmsplice 278 / pipe2 293); pack
+// tools/linux-guest/pack-w25-splice-initramfs.sh carries
+// the mke2fs'd ext2 disk.img (VERIDIAN-W25SP-IMG @LBA128,
+// recorded per-run sha -- reproducibly-generated, not
+// byte-deterministic: s_hash_seed randomization class).
+// Thirteen w25sp census counters in linux_leg (x2 arm
+// sites + `w25sp done` print); fail-mark exclusions on
+// exactly the four abort-capable stages (pw/mnt/mkf/pip).
+// stage_span re-aim: FEATURED union 133 PT_LOAD pages
+// (108+14+11) + 16 stack + DDENV = demand 150, limit
+// 4037 -> 4038.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w25-splice): this
+// lane's END decl */
+pub mod r_w25_splice;

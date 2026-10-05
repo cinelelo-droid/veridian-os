@@ -1036,3 +1036,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # needle slices + source audit + suite-diff)
 !kernel/logs/rev-w25-fcntl-lock/**/*.log
 !kernel/logs/rev-w25-fcntl-lock/**/*.txt
+
+# w25-splice lane evidence dir (the verbatim carrier log --
+# the splice/vmsplice/tee stage marks and the w25sp done
+# census line all live inside it)
+!kernel/logs/w25-splice/**/*.log
+!kernel/logs/w25-splice/**/*.txt
