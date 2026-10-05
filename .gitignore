@@ -1241,6 +1241,30 @@ kernel/logs/w13-virtio-rng/**/target/
 # the five defect pins stay expected-red until corr).
 !kernel/logs/rev-w25-memfd-seal/**/*.log
 !kernel/logs/rev-w25-memfd-seal/**/*.txt
+# corr-w25-dns-resolve lane gate logs (paired base-vs-head
+# suite logs + sorted failed lists + healed/newly-red
+# classification under kernel/logs/corr-w25-dns-resolve/)
+!kernel/logs/corr-w25-dns-resolve/**/*.log
+!kernel/logs/corr-w25-dns-resolve/**/*.txt
+# rev-w25-rlimit-rusage lane evidence dir (the hostile
+# review's re-derived needle slices + source audit +
+# suite-diff; the four defect pins stay expected-red
+# until the heal/corr surfaces land).
+!kernel/logs/rev-w25-rlimit-rusage/**/*.log
+!kernel/logs/rev-w25-rlimit-rusage/**/*.txt
+
+# corr-w25-memfd-seal lane evidence dir (the paired
+# base-vs-head suite logs + sorted FAILED lists proving the
+# five defect pins flip green by real fixes; the
+# integrator-owned stale reds are classified, not chased).
+!kernel/logs/corr-w25-memfd-seal/**/*.log
+!kernel/logs/corr-w25-memfd-seal/**/*.txt
+
+# corr-w25-rlimit-rusage lane gate logs (paired base-vs-head
+# suite logs + sorted failed lists for the corrective lane
+# closing rev-w25-rlimit-rusage's five findings).
+!kernel/logs/corr-w25-rlimit-rusage/**/*.log
+!kernel/logs/corr-w25-rlimit-rusage/**/*.txt
 # ext-smp-concurrency carrier and proof evidence
 !kernel/logs/ext-smp-concurrency/**/*.log
 !kernel/logs/ext-smp-concurrency/**/*.txt

@@ -1,0 +1,79 @@
+# rev-w25-rlimit-rusage: evidence slices (hostile re-derivation transcript)
+# cut: rev/w25-rlimit-rusage @ review base d6297e9ad (wave1/integration tip)
+# date: 2026-10-05T15:44:53Z
+
+== carrier identity ==
+bebdad75c645da2dc8e6a9779545e6df3fa2c3871f19e8a85519df9db968f667  kernel/logs/w25-rlimit-rusage/carrier-release.host-smp1-m768.log
+104225 kernel/logs/w25-rlimit-rusage/carrier-release.host-smp1-m768.log
+
+== mark chain at carrier line numbers ==
+32945:[guest] veridian-ldd guest: w25rl ini pid=1 ppid=0
+34223:[guest] veridian-ldd guest: w25rl grl rc=0 cur=1024 max=4096 ok=1
+35369:[guest] veridian-ldd guest: w25rl srl rc=0 cur=8 max=8 ok=1
+36558:[guest] veridian-ldd guest: w25rl emf rc=-24 opn=5 nth=6 ok=1
+37968:[guest] veridian-ldd guest: w25rl rst rc=0 cur=1024 max=4096 cls=5 ok=1
+44598:[guest] veridian-ldd guest: w25rl spn map=ok pg=1024 n=250000000 ok=1
+46449:[guest] veridian-ldd guest: w25rl rus rc=0 ut=25845006 st=9765861 mx=4096 mn=1028 mj=0 ok=1
+49984:[guest] veridian-ldd guest: w25rl kid pid=374 ok=1
+51152:[guest] veridian-ldd guest: w25rl xit st=00000300 xst=3 ok=1
+52826:[guest] veridian-ldd guest: w25rl ruc rc=0 ut=9318360 st=0 mx=6148 mn=514 mj=0 ok=1
+53972:[guest] veridian-ldd guest: w25rl cor rc=0 cur=0 max=0 ok=1
+55295:[guest] veridian-ldd guest: w25rl epm rc=-1 st=00000500 xst=5 ok=1
+56397:[guest] veridian-ldd guest: w25rl inv rc=-22 res=255 ok=1
+58754:[guest] veridian-ldd guest: w25rl all grl=1 srl=1 emf=1 rst=1 spn=1 rus=1 kid=1 xit=1 ruc=1 cor=1 epm=1 inv=1 ok=1
+104217:[vmm_smoke] w25rl done: ini=1 grl=1 srl=1 emf=1 rst=1 spn=1 rus=1 kid=1 xit=1 ruc=1 cor=1 epm=1 inv=1 all=1
+
+== negative space ==
+"w25rl fail": 0
+"panic": 0
+"Oops": 0
+"BUG:": 0
+"vec=0xd": 0
+
+== hush marks (uncounted w25nz) ==
+30310:[guest] veridian-ldd guest: w25nz printk-mute rc=1
+31226:[guest] veridian-ldd guest: w25nz echo-off n/a
+31997:[guest] veridian-ldd guest: w25nz mounts=0
+
+== teardown tail ==
+[vmm_smoke] w18 live nr=2 ip=0x4013fa di=0x40208d si=0x902 dx=0x0 ax=0xffffffffffffffda hits=5
+[SYSCALL] SYS_CNODE_REVOKE: target slot is empty
+[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+== F-1: FEATURED union ELF re-measure (merged tree, recorded invocation) ==
+$ RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" CARGO_TARGET_DIR=/tmp/w25rl-elf-measure cargo build -p vmm_smoke --target x86_64-unknown-none --release --features w22-virtio-console
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x075000 0x075000 R E 0x1000
+  LOAD           0x076000 0x0000000000475000 0x0000000000475000 0x00ddf8 0x00ddf8 R   0x1000
+  LOAD           0x084000 0x0000000000483000 0x0000000000483000 0x00a970 0x00a970 RW  0x1000
+kernel elf_load_pages formula: pages = (align_up(vaddr+memsz) - align_down(vaddr)) / 4096
+  LOAD1 va=0x400000 memsz=0x75000 -> 117 pages
+  LOAD2 va=0x475000 memsz=0xddf8  -> 14 pages
+  LOAD3 va=0x483000 memsz=0xa970  -> 11 pages
+  total PT_LOAD = 142 -> demand = 142 + 16 stack + 1 DDENV = 159
+  committed band: base 3888 limit 4046 -> 158 slots -> under-provisioned by 1
+  belt: init/src/loader.rs 'stage >= spec.stage_span.limit' -> '[loader] staging overran declared span; denied' on the 159th page
+
+== F-1: the falsified prov entry (mega-line tail, loader.rs:2804) ==
+Re-aim (w25-rlimit-rusage, FEATURED re-measure): the fourteen w25rl census arms + `w25rl done` print grew the union ELF's first PT_LOAD one page (115 -> 116) -- FEATURED union ELF re-measured on this tree (agent.ld-linked, readelf per-segment page-span + 16 stack + DDENV): 141 PT_LOAD pages (116+14+11) = demand 158, band 3888..4046 inside fence headroom 4046..4096 *
+  -- claims '115 -> 116' (identical to the adjacent memfd-seal entry) + '141 PT_LOAD (116+14+11) = demand 158' = lane-tip measure as union fact; no supersession caveat
+
+== F-1: later staged-measure records on the new tip (same class) ==
+Re-aim (corr-w25-posix-timer, FEATURED re-measure): the corr lane's linux_leg.rs edits are comment-only (the F-4 stale-comment heals) plus the persona reorder lives in the init payload, not the union -- FEATURED union ELF re-measured on this tree (agent.ld-linked, readelf per-segment page-span + 16 
+Re-aim (integrator union): union tip demand 158 (141 PT_LOAD) -> band 3888..4046 HELD inside fence headroom 4046..4096 *
+  -- both assert bands (4045/4046 HELD) that under-cover the real union demand 159
+
+== F-3: stray prov tail on the foreign arm row ==
+13742:        "init/src/pm_delegation.rs" => 784, /* Re-aim (sweep-w16-census): live recount 783 -> 784 at merged tip */
+  ... carries the duplicated 'Re-aim (w25-rlimit-rusage): arm holds 5_260 ...' tail
+
+== EMFILE arithmetic re-derived ==
+  fds held before the emf loop: 0,1,2 (stdio+console); hush() transients closed
+  srl {8,8} -> five free slots -> opens land fds 3..7 (opn=5), sixth call refused: -EMFILE (-24), nth=6
+  carrier :36558 'emf rc=-24 opn=5 nth=6 ok=1' -- exact
+
+== pack byte-identical reproduction ==
+  init sha256: 31b8aa8352e40189d2f42fc0227c050e6ee58b5298308d28508ddc233cd58d3f (rebuilt, identical to sidecar)
+  cpio sha256: 687df9cdf0d5b05b474de308514f978594dbcd58afa034007d21b991c84702e9 (rebuilt, identical to sidecar)
+
+== merge scope: lane side carries zero frozen-dir bytes ==
+  (empty = clean)

@@ -90,14 +90,17 @@ needle, so the census needs zero fail guards):
                writes, not reads
     w25md reg  F_ADD_SEALS on a non-shmem regular file
                (/proc/sys/kernel/printk, O_WRONLY) answers
-               -EINVAL -- seals are memfd-only (the shmem
-               backing store is a create-time property, not
-               a filesystem property). The initramfs rootfs
-               IS tmpfs (CONFIG_TMPFS), so a file created
-               under '/' would be a shmem inode itself --
-               seal-capable but self-sealed, answering -EPERM;
-               procfs hands back a real S_IFREG inode with no
-               shmem backing store and fcntl takes -EINVAL
+               -EINVAL -- seals are shmem/hugetlbfs-scoped
+               (the kernel's seals pointer covers ANY shmem
+               inode -- every tmpfs regular file included --
+               plus hugetlbfs; it is absent elsewhere). The
+               initramfs rootfs IS tmpfs (CONFIG_TMPFS), so a
+               file created under '/' would itself carry a
+               seals pointer: born seals=0, a writable fd on
+               it ACCEPTS F_ADD_SEALS rc=0 -- the '/'-file
+               bound is unreachable because sealing succeeds
+               there; procfs hands back a real S_IFREG inode
+               with no seals pointer and fcntl takes -EINVAL
     w25md efl  memfd_create("w25mf", 0x80000000) answers
                -EINVAL -- unknown flag bits refuse the create
     w25md cl   close(fd) rc=0
@@ -158,3 +161,37 @@ re-aim chain (`Re-aim (w25-memfd-seal, FEATURED
 re-measure)`); the `init/src/loader.rs` census arm
 re-counted live (the provenance appends inside the same
 comment line -- +0 lines).
+
+## Unexercised surface (negative space, named not claimed)
+
+The unexercised seal surface -- the parts the persona never
+probes, enumerated so the record bounds its own claims:
+
+- **MFD_HUGETLB** -- the other sealable backing (hugetlbfs
+  carries the same seals pointer as shmem; a real
+  -EINVAL-vs-success discriminator the persona never opens).
+- **The born-sealed negative bound itself** -- the
+  flags=0x3 deviation's own justification: a memfd created
+  without MFD_ALLOW_SEALING is born F_SEAL_SEAL'd
+  (F_GET_SEALS==1 at birth, every F_ADD_SEALS answering
+  -EPERM). Asserted kernel truth against upstream
+  mm/memfd.c, never guest-exercised -- the persona only
+  ever creates with 0x3.
+- **F_SEAL_FUTURE_WRITE (0x10)** -- the future-write seal
+  (blocks later writable mmaps while honoring an existing
+  one); in F_ALL_SEALS but unused here.
+- **F_SEAL_EXEC (0x20)** -- the exec seal; likewise in
+  F_ALL_SEALS, never added.
+- **The writable-map-then-seal -EBUSY bound** --
+  F_ADD_SEALS F_SEAL_WRITE refuses with -EBUSY while a
+  writable shared mapping exists on the file; the persona
+  mmaps only PROT_READ|MAP_PRIVATE, so the bound is
+  unprobed.
+- **MAP_SHARED mapping semantics** -- shared mappings of a
+  sealed file interact with the WRITE/FUTURE_WRITE seals
+  differently than the private read the persona took.
+- **dup()/fork seal sharing** -- seals are inode-scoped:
+  a dup'd fd shares the mask (the second memfd's gs0==0
+  proves only cross-INODE independence); and the persona
+  is fork-free pid 1, so seal inheritance across fork is
+  unprobed.

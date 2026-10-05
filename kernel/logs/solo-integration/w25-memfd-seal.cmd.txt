@@ -38,10 +38,13 @@ VERDICT:   PASS -- the FIRST memfd_create + file-sealing
            Census `w25md done:` 17 fields all =1 +
            `w25me done:` 6 fields all =1 at the
            chronological tail (after `w25tm done:`); every
-           foreign w25 census printed all-zero fields;
-           zero `fail` marks -- every counted field derives
-           from an observed mark and emits AFTER its own
-           rc check. Committed log: sha256
+           foreign w25 persona-mark census printed all-zero
+           fields (the always-on w25rtc/w25fp/w25fm lines
+           print platform counters and `w25mf done:` prints
+           -1 sentinel fills -- see CENSUS); zero `fail`
+           marks -- every counted field derives from an
+           observed mark and emits AFTER its own rc check.
+           Committed log: sha256
            71d7bbf80fb8c98edc4ad477b03bb560af53ee99d2885edbfe6e8f54fbd4eefd,
            123914 lines. terminal-marker misses=0.
 
@@ -57,7 +60,7 @@ CARRIER INVOCATION (verbatim):
     its own initramfs.cpio in place at the end of a build,
     and the carrier consumes the PERSONA initramfs;
     verified: the packed init is the w25md persona binary,
-    11624 bytes.)
+    11608 bytes.)
 
   carrier run:
     cd /home/ubuntu/repos/veridian-os-w25-memfd-seal && \
@@ -68,9 +71,15 @@ CARRIER INVOCATION (verbatim):
         --run-root $HOME/.devin-files/w25md-run2 \
         --log kernel/logs/w25-memfd-seal/carrier-release.host-smp1-m768.log
     (run 1 on the first persona revision was superseded:
-    it proved the '/-created regular file is itself a
-    tmpfs/shmem inode and answers -EPERM on F_ADD_SEALS,
-    never -EINVAL -- run 2 above moves the reg bound onto
+    its `w25md fail reg rc=-1` on a '/-created file is
+    consistent only with memfd_add_seals's FIRST check,
+    `!(f_mode & FMODE_WRITE)` -- a read-only fd -- which
+    fires before the seals pointer is consulted on any
+    filesystem and discriminates nothing about seal state
+    (a '/-tmpfs file is a shmem inode: born seals=0, a
+    writable fd ACCEPTS F_ADD_SEALS rc=0 -- the '/'-file
+    bound is unreachable because sealing succeeds there).
+    run 2 above moves the reg bound onto
     /proc/sys/kernel/printk, a real non-shmem S_IFREG
     inode, and is the canonical evidence.)
 
@@ -135,7 +144,8 @@ after its own rc passed; aborts ride `w25md fail <stage>`/
   va kernel-chosen 0x51ffa000 cmp=1 um=0 -- the sealed-
   write file still mmap'd PROT_READ byte-exact; reg
   F_ADD_SEALS on /proc/sys/kernel/printk answered -22 ==
-  -EINVAL verbatim (memfd-only); efl unknown flag
+  -EINVAL verbatim (no shmem/hugetlbfs seals pointer on
+  the inode); efl unknown flag
   0x80000000 answered -22 == -EINVAL; cl rc=0. w25me:
   fd=3 again (the first free slot after cl) ino=3 !=
   ino=2 (a fresh inode), distinct 26B payload, gs0==0 --
@@ -154,9 +164,12 @@ CENSUS machinery (vmm_smoke, declared test domain --
   `w25md done:`/`w25me done:` prints append as the
   chronological tail after `w25tm done:` (line
   :123908-:123909, before `w18 done`) -- every foreign
-  w25 census on this run printed all-zero fields
-  (w25sp/w25sf/w25ef/w25km/w25se/w25sm/w25pt/w25ac/
-  w25tm all =0, :123899-:123907).
+  w25 persona-mark census on this run printed all-zero
+  fields (w25sp/w25sf/w25ef/w25km/w25se/w25sm/w25pt/w25ac/
+  w25tm all =0, :123899-:123907); the always-on lines are
+  not persona-mark censuses -- `w25mf done:` (:123886)
+  prints -1 sentinel fills and w25rtc/w25fp/w25fm print
+  platform counters (hardware reads/config echoes).
 
 DEVIATIONS (disclosed; brief-verbatim literals contradict
   kernel truth in two places + one file-choice detail):
@@ -180,12 +193,18 @@ DEVIATIONS (disclosed; brief-verbatim literals contradict
      /proc/sys/kernel/printk O_WRONLY on the procfs mount
      hush() made, NOT a file created under '/': the
      initramfs rootfs IS tmpfs (the buildroot kernel
-     ships CONFIG_TMPFS), so a '/'-created file is a
-     shmem inode itself -- seal-capable but self-sealed,
-     and F_ADD_SEALS answers -EPERM (proven by run 1:
-     `w25md fail reg rc=-1`). procfs hands back a real
-     S_IFREG inode with no shmem backing store, so fcntl
-     takes the -EINVAL door -- seals are memfd-only.
+     ships CONFIG_TMPFS), so a '/'-created file is itself
+     a shmem inode carrying a seals pointer -- born
+     seals=0, and a WRITABLE fd on it ACCEPTS F_ADD_SEALS
+     (rc=0): the '/'-file bound is unreachable because
+     sealing SUCCEEDS there, not because the file refuses
+     seals. run 1's `w25md fail reg rc=-1` was the
+     `!(f_mode & FMODE_WRITE)` door -- a read-only fd,
+     checked before the seals pointer on any filesystem --
+     not a seal-state answer. procfs hands back a real
+     S_IFREG inode with no shmem/hugetlbfs backing, so
+     fcntl takes the -EINVAL door -- the honest "seals
+     need a shmem/hugetlbfs backing" bound.
   4. the -ENOSYS honest bound is `w25md fail cre` + park
      -- never hit: the guest kernel carried
      memfd_create.

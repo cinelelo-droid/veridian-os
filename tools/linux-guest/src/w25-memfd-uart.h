@@ -38,11 +38,19 @@
  *
  * fcntl commands (uapi linux/fcntl.h): F_ADD_SEALS = 1033,
  * F_GET_SEALS = 1034 (F_LINUX_SPECIFIC_BASE 1024 + 9/10).
- * Seals are memfd-only: F_ADD_SEALS on a regular file answers
- * -EINVAL (the fd lacks FMODE_MEMFD -- only a memfd_create
- * handle carries it, a same-filesystem regular file does
- * not). PROT_READ/MAP_PRIVATE mmap of a F_SEAL_WRITE'd memfd
- * stays legal -- the seal blocks writes, not reads.
+ * Seals are shmem/hugetlbfs-scoped: F_ADD_SEALS on a file
+ * whose inode carries no seals pointer answers -EINVAL (the
+ * kernel's memfd_file_seals_ptr covers ANY shmem inode --
+ * every tmpfs regular file included -- plus hugetlbfs, and
+ * returns NULL elsewhere; no memfd-specific f_mode flag
+ * exists). A '/'-created tmpfs file is born seals=0 and a
+ * writable fd on it ACCEPTS F_ADD_SEALS (rc=0), so the
+ * '/'-file -EINVAL bound is unreachable because sealing
+ * succeeds there -- the negative bound needs a real
+ * non-shmem S_IFREG inode. (Re-aim corr-w25-memfd-seal,
+ * F-W25MD-REV-2.) PROT_READ/MAP_PRIVATE mmap of a
+ * F_SEAL_WRITE'd memfd stays legal -- the seal blocks
+ * writes, not reads.
  *
  * Errno surfaces the legs record verbatim: -EPERM (1) the
  * seal contract refusing write/grow/shrink/re-seal, -EINVAL
