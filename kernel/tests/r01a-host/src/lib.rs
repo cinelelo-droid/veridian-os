@@ -12124,6 +12124,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w24_third_reset_bound", /* Re-aim (rev-w24-third-reset-bound): review pin mod admitted sorted */
         "r_rev_w24_init_progress", /* Re-aim (rev-w24-init-progress): review pin mod admitted sorted */
         "r_rev_w24_virtio_rng", /* Re-aim (rev-w24-virtio-rng): review pin mod admitted sorted */
+        "r_rev_w25_acct", /* Re-aim (rev-w25-acct): review pin mod admitted sorted */
         "r_rev_w25_acpi_poweroff", /* Re-aim (rev-w25-acpi-poweroff): review pin mod admitted sorted */
         "r_rev_w25_blk_write_path", /* Re-aim (rev-w25-blk-write-path): review pin mod admitted sorted */
         "r_rev_w25_epoll", /* Re-aim (rev-w25-epoll): review pin mod admitted sorted */
@@ -13360,6 +13361,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w24-virtio-rng |", /* Re-aim (w24-virtio-rng): this lane's ledger row admitted sorted */
         "| w24-virtio-rng-rev |", /* Re-aim (rev-w24-virtio-rng): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-acct |", /* Re-aim (w25-acct): this lane's ledger row admitted sorted */
+        "| w25-acct-rev |", /* Re-aim (rev-w25-acct): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-acpi-poweroff |", /* Re-aim (w25-acpi-poweroff): this lane's ledger row admitted sorted */
         "| w25-acpi-poweroff-rev |", /* Re-aim (rev-w25-acpi-poweroff): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
@@ -23886,3 +23888,21 @@ pub mod r_w25_posix_timer;
 // successor_admits hatch. /* Re-aim (w25-dns-resolve):
 // this lane's END decl */
 pub mod r_w25_dns_resolve;
+
+// LANE rev-w25-acct -- the hostile independent review of
+// w25-acct (impl merged at 2b1b0155b onto wave1/integration;
+// review cut at the same tip). Re-derives every claim from
+// the committed carrier bytes: the thirteen-mark chain +
+// census at own line numbers, the acct_v3 field decodes,
+// emit-after-check, the fabrication bound (persona never
+// writes /acct.log), foreign-census inertness, merge scope,
+// stage_span FEATURED re-measure, kallsyms derivation.
+// Verdict REVISE 0c/0M/1m/8n -- nine defect_* pins assert
+// the FIXED states (expected-red until corr). Review doc
+// docs/reviews/REVIEW-W25-ACCT.md; evidence
+// kernel/logs/rev-w25-acct/; sidecar
+// kernel/logs/solo-integration/rev-w25-acct.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-acct): this
+// lane's END decl */
+pub mod r_rev_w25_acct;

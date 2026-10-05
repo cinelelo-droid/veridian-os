@@ -1,0 +1,154 @@
+=== rev-w25-acct source audit (tip 2b1b0155b) ===
+
+--- F-1 (m): doc claims "buildroot linux 7.1.13" carrier; wire banner is Alpine 6.6.14 ---
+docs/tracku/W25_ACCT.md:112:
+    -- verbatim guest marks from the buildroot linux 7.1.13
+    carrier (the CONFIG_BSD_PROCESS_ACCT pin is the kallsyms
+    evidence above).
+carrier :7242:
+    [guest] [    0.000000] Linux version 6.6.14-0-virt
+    (buildozer@build-3-19-x86_64) (gcc (Alpine 13.2.1_git20231014)
+    13.2.1 20231014, GNU ld (GNU Binutils) 2.41) #1-Alpine ...
+`file` on the committed payload:
+    kernel/payloads/linux/bzImage: Linux kernel x86 boot
+    executable bzImage, version 6.6.14-0-virt
+    (buildozer@build-3-19-x86_64) #1-Alpine ...
+The doc's config-derivation paragraph (:43-47) decompresses
+"the committed bzImage" -- which IS the Alpine 6.6.14 kernel,
+so the derivation is sound; only the carrier's name is wrong.
+Sibling carriers (~90) boot the 7.1.13 buildroot build; only
+w25-unix-socket and w25-acct carriers run the 6.6.14 Alpine
+kernel (both boot the committed payload verbatim).
+
+--- F-2 (n): sidecar cites "w25sh :90236"; wire shows w25ss ---
+kernel/logs/solo-integration/w25-acct.cmd.txt:142:
+    all-zero fields (w25sh :90236, w25mq :90237, w25sp :90238,
+carrier :90236:
+    [vmm_smoke] w25ss done: ini=0 get=0 at=0 frk=0 nt3=0 ...
+`w25sh` occurs 0 times in the whole carrier and 0 times in
+vmm_smoke/src/linux_leg.rs -- no such census exists.
+
+--- F-3 (n): sidecar + TRACK-U claim `__acct_update_integrals` present ---
+kernel/logs/solo-integration/w25-acct.cmd.txt:19:
+    `acct_process`, `__acct_update_integrals`, `acct_on` all present,
+TRACK-U-NATIVE-USERLAND.md (| w25-acct | row):
+    (`acct_collect`/`acct_process`/`__acct_update_integrals` present)
+Decompressed committed bzImage (gzip stream @16057, 33,856,000
+bytes), kallsyms-name counts (word-boundary):
+    __x64_sys_acct          1
+    acct_on                 1
+    acct_process            2
+    acct_collect            1
+    acct_account_cputime    1
+    acct_update_integrals   1   <-- the caller, real entry
+    __acct_update_integrals 0   <-- claimed, absent (inlined)
+    acct_v3                 1
+    IKCFG                   0   (no IKCONFIG marker, doc right)
+docs/tracku/W25_ACCT.md:45-46 names the correct
+`acct_update_integrals` -- the sidecar and TRACK-U invented
+the double-underscore form.
+
+--- F-4 (n): uart.h :33 documents ac_version 0x83; wire byte is 0x03 ---
+tools/linux-guest/src/w25-acct-uart.h:33-34:
+    @1  ac_version u8  -- ACCT_VERSION | ACCT_BYTEORDER: 0x83
+        on x86_64 (V3 + little-endian tag).
+carrier :38802:  ` vr=03 `  (the kernel wrote 3|0x00)
+Current uapi marks BIG-endian with 0x80 (little-endian = 0x00),
+so x86_64 writes 0x03 -- the comment has the value AND the
+endian tag backwards (0x83 would be the big-endian record).
+The verifier's `(vr & 0x7f) == 3` masks the discriminating
+bit, so the stale comment could not trip the gate (see F-8).
+
+--- F-5 (n): uart.h :42 calls ac_etime "elapsed seconds"; field is AHZ ticks ---
+tools/linux-guest/src/w25-acct-uart.h:42:
+    @28 ac_etime float -- elapsed seconds (printed raw hex --
+        -nostdlib has no float->int helpers).
+kernel/acct.c stores elapsed in AHZ (USER_HZ=100) ticks:
+    etx=0x43d68000 -> float 429.0 -> 429 ticks = 4.29s elapsed,
+    consistent with ut=303 ticks < elapsed. "Seconds" off by
+    the USER_HZ factor; the doc's own gloss (:88 "etx the raw
+    ac_etime bits") is fine -- only the header comment is wrong.
+
+--- F-6 (n): init.c "~0.3s" spin comment vs measured 3.03s ---
+tools/linux-guest/src/w25-acct-init.c:20:
+        spins ~0.3s of pure userspace CPU so the record's
+tools/linux-guest/src/w25-acct-init.c:155:
+ * pure user CPU so ac_utime decodes nonzero, then exit 7 -- the
+tools/linux-guest/src/w25-acct-init.c:180:
+    /* ~0.3s of userspace CPU: the accounting record's ac_utime
+carrier :38802:  ut=303 -> 303 AHZ ticks = 3.03s measured.
+The comment understates the measured window by 10x.
+
+--- F-7 (n): runner record uncommitted (the only w25-* dir without .cmd.txt) ---
+kernel/logs/w25-acct/ holds only carrier-release.host-smp1-m768.log;
+every sibling w25-* dir commits carrier-release.host-smp1-m768.cmd.txt
+(e.g. kernel/logs/w25-ptrace/carrier-release.host-smp1-m768.cmd.txt).
+kernel/logs/solo-integration/w25-acct.cmd.txt:58-61 quotes
+    `iter1_terminal_marker=observed`, `marker_misses=0`,
+    `exit_status=0` from /tmp/w25ac-run/logs/w3-linux-guest-r2.cmd.txt
+    -- an uncommitted /tmp path that exists nowhere in the tree
+    (verified: absent on this box).
+
+--- F-8 (n): ver/rec gates weaker than the "byte-exact" claim ---
+tools/linux-guest/src/w25-acct-init.c:379-381:
+    ver_ok = found >= 0 && ec == 0x700 && pid == (unsigned long)c
+             && ppid == 1 && uid == 0 && (fl & 0x01) != 0
+             && (vr & 0x7f) == 3 && ut > 0;
+  fl gate: AFORK only (wire shows fl=03 -- ASU unpinned).
+  vr gate: masks bit7 (0x83 would pass the same check).
+tools/linux-guest/src/w25-acct-init.c:329:
+    rec_ok = fd >= 0 && total >= W25_ACCT_V3_LEN && nrec >= 1;
+  nrec>=1 accepts stray records the doc's zero-strays claim denies.
+Unchecked fields: gid@12, tty@2, btime@24, stime value, mem@36,
+io/rw values, minflt@42, majflt@44, swaps@46, etime decode.
+kernel/logs/solo-integration/w25-acct.cmd.txt:91-93:
+      every acct_v3 invariant the syscall contract
+      guarantees lands byte-exact.
+"byte-exact" overclaims: fields are decoded-and-pinned, never
+byte-compared, and 9 of 15 fields are unchecked entirely.
+
+--- F-9 (n): unexercised surface named nowhere ---
+The doc's scope note covers record-order robustness
+(`nrec=1, no strays` + the (comm,pid,exitcode) match) and
+the errno bounds, but never names: acct() on a directory,
+acct(NULL) when never armed, re-arm file switching, record
+ordering under multiple concurrent exits, a zero-utime
+fast-exit record, the unchecked record fields above, or
+AFORK clearing on a successful execve (the child never execs).
+
+=== clean checks (verified, not findings) ===
+emit-after-check: every counted mark sits inside its own
+if (<stage>_ok) branch; the init banner is the event mark
+the doc enumerates; fail marks ride `w25ac fail <stage>`/
+`w25ax fail <stage>` -- `fail` between prefix and stage, so
+no counted needle aliases a fail line; the census arms carry
+zero fail-exclusion guards.
+single-writer COM1: kid emits while parent blocked in wait4;
+epm child writes only its report pipe (post-setuid no ioperm).
+census machinery: 12 counters, each +=1 at exactly 2 sites
+(THR arm :15962-15996 + tail-flush :20588-20622), `w25ac done:`
+printed at :22269 after the w25pt block; zero fail guards.
+errno bounds genuinely derived: eno/reg/epm are real kernel
+returns (-ENOENT missing path, -EACCES S_ISREG on /dev/null,
+-EPERM capable-before-open on the setuid(65534) child) --
+not assumed, verified on the wire.
+merge window `2b1b0155b^1..2b1b0155b`: twelve files, zero
+kernel/src/shared/libveridian bytes; init touched only at
+the loader.rs comment append (`limit: 4044` unchanged).
+stage_span: FEATURED union ELF rebuilt byte-identical
+(sha256 687dcc50bf58842616e6e6b0a97f4f942e731d4216a3770a79ebc8c201e870b8),
+LOAD memsz 0x72000->114 + 0xda50->14 + 0xa958->11 = 139,
+demand 156, live limit 4044.
+persona+pack: init sha256
+1c973415619e08d5d64becd6a39e3713ea77192395f4c16011412b9e83bb6d47
+(11456 B), cpio sha256
+ae6fc300e99d2eeb75b43263569a5be7657d6e9210169e459134389ec7e90fc3
+(12800 B) -- byte-identical across rebuilds.
+gcc gate: the recorded `-fsyntax-only` invocation emits zero
+diagnostics verbatim (honest scope); a real `-Os -Wall -Wextra`
+build warns 3x on the shared w25-proc-uart.h helpers
+(w25_nanosleep/w25_execve/w25_dup2) -- none in the touched .c,
+so the "zero warnings on the touched .c" claim holds.
+paired suite: own impl pins r_w25_acct::* all 8 green on this
+tree; the documented 0-healed/8-newly-red class verified
+against the rev lane's own paired run (suite-failed-diff.txt).

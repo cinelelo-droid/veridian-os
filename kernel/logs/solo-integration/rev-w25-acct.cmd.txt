@@ -1,0 +1,165 @@
+# rev-w25-acct -- hostile review of w25-acct (impl @2b1b0155b, PR #469)
+# (sidecar file; the solo-integration convention is a cmd.txt per
+# lane -- this records what was run and the live-check read-out).
+
+TIMESTAMP: 2026-10-05 UTC (review cut + paired gates + evidence)
+LANE:      rev-w25-acct
+VERDICT:   REVISE (0 critical / 0 major / 1 minor / 8 notes)
+           -- the hostile independent review of w25-acct
+           (impl merged at 2b1b0155b, PR #469; review cut at
+           the same tip). Review doc
+           docs/reviews/REVIEW-W25-ACCT.md; pin
+           kernel/tests/r01a-host/src/r_rev_w25_acct.rs;
+           evidence kernel/logs/rev-w25-acct/.
+
+SUBJECT:   kernel/logs/w25-acct/carrier-release.host-smp1-m768.log
+           90,256 lines, sha256
+           5861886bdf9e03c7f5c34f8a2b9023b76436553390bbd72325abf6c0bd898ca6
+           (recomputed on this tree -- byte-identical to the
+           impl sidecar's recorded claim). NOTE: the carrier's
+           committed `.cmd.txt` runner record is absent (the
+           only w25-* dir missing it -- filed F-7).
+
+RE-DERIVATION SUMMARY (all verified against committed bytes,
+never trusted from the doc/summary):
+  * carrier identity: sha256 + line count + kernel banner
+    `Linux version 6.6.14-0-virt (buildozer@build-3-19-x86_64)
+    #1-Alpine` at :7242 -- the Alpine kernel, also what the
+    committed payload's `file` banner reads. Clean tail:
+    `:90256 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT`.
+  * marks: all twelve w25ac/w25ax marks verbatim at the
+    carrier's own line numbers (:29977 :31189 :32070 :33363
+    :34551 :35697 :38802 :39684 :40587 :41513 :42848 :44808),
+    wire order strictly ascending, each counted stage exactly
+    once; census `w25ac done:` :90245 with 12 fields all=1;
+    teardown :90256.
+  * decodes recomputed: st=0x0700 -> exited xst=7; st=0x0500
+    -> xst=5 (the epm child); eno -ENOENT / reg -EACCES /
+    epm -EPERM verbatim; ac_exitcode=0x0700 = the do_exit
+    status encoding; fl=03 = AFORK|ASU; vr=03 = acct_v3
+    little-endian (0x80 is the BIG-endian tag under the
+    current uapi -- the committed comment's "0x83" is wrong
+    on value AND tag, F-4); comp_t ut=303 = 303 AHZ ticks =
+    3.03s; etx=0x43d68000 = float 429.0 = 429 AHZ ticks =
+    4.29s elapsed (>= utime, consistent).
+  * emit-after-check: every counted stage's mark emits only
+    inside its own `if (<stage>_ok)` branch; the fail marks
+    ride `w25ac fail <stage>`/`w25ax fail <stage>` -- `fail`
+    between prefix and stage makes a counted needle unable
+    to alias a fail line; zero fail-exclusion guards in the
+    census, none needed. The init banner is the enumerated
+    event mark.
+  * fabrication hunt closed: the persona creates /acct.log
+    O_WRONLY|O_CREAT|O_TRUNC and closes it BEFORE arm; the
+    kernel opens the path itself O_APPEND; the read-back is
+    O_RDONLY; the only w25_write call sites are the
+    printk-mute byte and the epm child's 8-byte report pipe
+    -- nothing in the persona can write the accounting file,
+    so the record is provably the kernel's do_exit->
+    acct_process append. The record's values are kernel-
+    measured (utime ticks -- the persona has no clock).
+  * errno bounds genuinely derived (not assumed): eno probes
+    a missing path, reg hands a character device (S_ISREG
+    refuses after the open), epm is a setuid(65534) child
+    whose verbatim rc rides the pipe -- capable(
+    CAP_SYS_PACCT) fires before the path open.
+  * census machinery: 12 counters in vmm_smoke/src/
+    linux_leg.rs, each `+= 1` at exactly 2 sites (THR arm
+    :15962-15996 + tail-flush :20588-20622), `w25ac done:`
+    printed :22269 after the w25pt block; zero fail guards.
+  * config derivation re-run in-test: committed bzImage =
+    the same 6.6.14-0-virt kernel the carrier booted; gzip
+    stream @16057 decompresses a 33,856,000-byte vmlinux;
+    kallsyms carry __x64_sys_acct/acct_on/acct_process/
+    acct_collect/acct_account_cputime/acct_update_integrals/
+    acct_v3; IKCFG absent. The impl sidecar+row name
+    `__acct_update_integrals` -- 0 hits, inlined (F-3).
+  * stage_span re-measure re-run: FEATURED union ELF
+    byte-identical (sha256
+    687dcc50bf58842616e6e6b0a97f4f942e731d4216a3770a79ebc8c201e870b8);
+    LOAD memsz 0x72000->114 + 0xda50->14 + 0xa958->11 = 139
+    PT_LOAD pages; demand 156 (+16 stack +1 DDENV); live
+    `limit: 4044` in init/src/loader.rs UNCHANGED -- held.
+  * persona+pack byte-identical x2: /init 11456 B sha256
+    1c973415619e08d5d64becd6a39e3713ea77192395f4c16011412b9e83bb6d47;
+    cpio 12800 B sha256
+    ae6fc300e99d2eeb75b43263569a5be7657d6e9210169e459134389ec7e90fc3.
+  * foreign censuses: every w25* persona-mark census on this
+    wire prints all-zero; w25ac is the only nonzero.
+  * negative space: zero fail marks / panic / BUG: / Oops /
+    vec=0xd; the unexercised acct surface named nowhere
+    (F-9).
+  * impl pins re-run: r_w25_acct::* all 8 green on this tree.
+
+FINDINGS (all corr-lane work; none requires re-running the
+carrier):
+  F-W25AC-REV-1 (m): W25_ACCT.md :112 claims "the buildroot
+    linux 7.1.13 carrier" -- the committed log's banner is
+    Alpine 6.6.14-0-virt (:7242); the config-derivation story
+    only coheres under the real identity.
+  F-W25AC-REV-2 (n): sidecar cites `w25sh :90236`; :90236 is
+    `w25ss done:` -- no w25sh census exists.
+  F-W25AC-REV-3 (n): sidecar+TRACK-U claim kallsyms
+    `__acct_update_integrals` present -- 0 hits (inlined);
+    `acct_update_integrals` is the real entry.
+  F-W25AC-REV-4 (n): uart.h :33 documents ac_version 0x83;
+    the wire byte is 0x03 (0x80 marks BIG-endian under the
+    current uapi -- comment wrong on value and tag).
+  F-W25AC-REV-5 (n): uart.h :42 calls ac_etime "elapsed
+    seconds"; the field is AHZ ticks (429 ticks = 4.29s).
+  F-W25AC-REV-6 (n): init.c "~0.3s" spin comments (:20/:155/
+    :180) vs measured ut=303 = 3.03s.
+  F-W25AC-REV-7 (n): carrier dir missing the committed
+    .cmd.txt every sibling ships; sidecar quotes uncommitted
+    /tmp runner fields.
+  F-W25AC-REV-8 (n): ver/rec gates weaker than the
+    "byte-exact" claim (fl&1 AFORK-only vs wire fl=03;
+    vr&0x7f masks byteorder; nrec>=1 accepts strays;
+    gid/tty/btime/mem/flts/swaps/etime-value unchecked).
+  F-W25AC-REV-9 (n): unexercised acct surface named nowhere
+    (directory arm, NULL-unarmed, re-arm switch, multi-exit
+    ordering, zero-utime, unchecked fields, AFORK-on-exec).
+
+GATES (verbatim tails; paired suites run SEQUENTIALLY from
+/tmp -- the repo .cargo/config.toml enables build-std inside
+the tree and concurrent runs flake mutex-poison cascades):
+  * base leg (detached worktree /home/ubuntu/wt-rev-w25-acct-base
+    @2b1b0155b = merge tip):
+      cd /tmp && RUST_MIN_STACK=16777216 \
+        R01A_HOST_REPO_ROOT=/home/ubuntu/wt-rev-w25-acct-base \
+        CARGO_TARGET_DIR=/tmp/rev-w25-acct-base-target \
+        cargo test --manifest-path \
+        /home/ubuntu/wt-rev-w25-acct-base/kernel/tests/r01a-host/Cargo.toml \
+        --lib
+      -> `test result: FAILED. 10535 passed; 767 failed;
+         19 ignored; 0 measured; 0 filtered out; finished in
+         53.70s`
+  * head leg (this worktree, rev/w25-acct):
+      cd /tmp && RUST_MIN_STACK=16777216 \
+        R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-w25-acct \
+        CARGO_TARGET_DIR=/tmp/rev-w25-acct-head-target \
+        cargo test --manifest-path \
+        /home/ubuntu/repos/veridian-os-rev-w25-acct/kernel/tests/r01a-host/Cargo.toml \
+        --lib
+      -> `test result: FAILED. 10553 passed; 776 failed;
+         19 ignored; 0 measured; 0 filtered out; finished in
+         59.43s`
+      all 18 re-derivation pins green; the 9 defect_*
+      expected-red; paired diff 0 healed / 9 newly-red
+      (kernel/logs/rev-w25-acct/suite-failed-diff.txt) --
+      every other failure is the pre-existing integrator-owned
+      census-drift + tcg-boot-smoke systemic billing red,
+      identical on merged siblings.
+  * `bash tools/check-abi-freeze.sh`: PASS -- tail:
+      PASS: all 74 manifest-touching transition(s) since
+        latest gated manifest commit 3bb2feb4a4e3 are
+        amendment-covered
+      PASS: frozen surface identical to committed manifest
+        (regen provenance verified)
+  * `rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_rev_w25_acct.rs`: clean (no
+    diff post-format).
+  * US-ASCII on every authored file (r_rev_w25_acct.rs,
+    REVIEW-W25-ACCT.md, evidence-slices.log,
+    source-audit.log, suite-failed-diff.txt, this sidecar):
+    0 non-ASCII bytes each.
