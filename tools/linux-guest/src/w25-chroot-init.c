@@ -54,10 +54,11 @@
  *         rc=0 because the caller's root (the jail tmpfs)
  *         HAS a parent -- and the peeled-off jail root is
  *         observable at /oldroot.
- *   umo   umount("/oldroot"): flags-0 answers verbatim
- *         (EBUSY where the peeled tree still carries
- *         children); MNT_DETACH frees the subtree;
- *         post-detach opens answer -ENOENT.
+ *   umo   umount("/oldroot"): flags-0 frees the peeled
+ *         jail tmpfs outright rc=0 (post-pivot
+ *         chroot_fs_refs moved every ref off it);
+ *         MNT_DETACH on the already-unmounted path answers
+ *         -EINVAL; post-umount opens answer -ENOENT.
  *   all   the aggregate verdict line.
  *
  * Emit discipline ("census arms emit AFTER rc check"): a
@@ -74,7 +75,8 @@
  * rcs ride pipes back (three longs per report) and the
  * parent prints them. The witness command protocol is one
  * byte per request on a dedicated cmd pipe: 'g' reports the
- * child's root view, 'p' performs the legal pivot. Two
+ * child's root view, 'p' drives the witness's own pivot
+ * attempt (refused -EINVAL verbatim). Two
  * half-duplex pipes, never one bidirectional -- a reader
  * that holds both ends of a request pipe can eat its own
  * go-byte (the host probe caught exactly that wedge).
@@ -608,7 +610,7 @@ void w25_main(void)
             park();
     }
 
-    /* umo -- flags-0 verbatim refusal, then MNT_DETACH. */
+    /* umo -- flags-0 frees outright, then MNT_DETACH -EINVAL. */
     {
         long f0, det, gone, gsaw;
 

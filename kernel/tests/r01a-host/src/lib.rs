@@ -11747,6 +11747,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w24_virtio_rng", /* Re-aim (corr-w24-virtio-rng): corr pin mod admitted sorted */
         "r_corr_w25_acct", /* Re-aim (corr-w25-acct): corr pin mod admitted sorted */
         "r_corr_w25_blk_write_path", /* Re-aim (corr-w25-blk-write-path): corr pin mod admitted sorted */
+        "r_corr_w25_chroot_pivot", /* Re-aim (corr-w25-chroot-pivot): corr pin mod admitted sorted */
         "r_corr_w25_dns_resolve", /* Re-aim (corr-w25-dns-resolve): corr pin mod admitted sorted */
         "r_corr_w25_epoll", /* Re-aim (corr-w25-epoll): corr pin mod admitted sorted */
         "r_corr_w25_eventfd", /* Re-aim (corr-w25-eventfd): corr pin mod admitted sorted */
@@ -13411,6 +13412,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-blk-write-path-rev |", /* Re-aim (rev-w25-blk-write-path): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-chroot-pivot |", /* Re-aim (w25-chroot-pivot): this lane's ledger row admitted sorted */
         "| w25-chroot-pivot-rev |", /* Re-aim (rev-w25-chroot-pivot): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-chroot-pivot |", /* Re-aim (corr-w25-chroot-pivot): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-dns-resolve |", /* Re-aim (w25-dns-resolve): this lane's ledger row admitted sorted */
         "| w25-dns-resolve-rev |", /* Re-aim (rev-w25-dns-resolve): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-dns-resolve |", /* Re-aim (corr-w25-dns-resolve): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -24876,3 +24878,20 @@ pub mod r_rev_w25_chroot_pivot;
 // prior END-reaching reader carries the successor_admits hatch.
 /* Re-aim (rev-w25-fanotify): this lane's END decl */
 pub mod r_rev_w25_fanotify;
+
+// LANE: corr-w25-chroot-pivot -- the corrective lane closing
+// the five findings of rev-w25-chroot-pivot (REVIEW doc
+// docs/reviews/REVIEW-W25-CHROOT-PIVOT.md, REVISE 0c/0M/2m/2n
+// + one integrator-window union-loss): four narration fixes
+// across the impl pin/persona/leg surfaces (F-1 pivot actor,
+// F-2 umo verdicts), the TRACK-U run-done colon (F-3), the
+// sidecar /jail/bin/init target (F-4), and the F-5 w25fn
+// brace heal verified green at tip (integrator-owned).
+// Pins kernel/tests/r01a-host/src/r_corr_w25_chroot_pivot.rs;
+// corr doc docs/tracku/CORR_W25_CHROOT_PIVOT.md; sidecar
+// kernel/logs/solo-integration/corr-w25-chroot-pivot.cmd.txt;
+// gate logs kernel/logs/corr-w25-chroot-pivot/. Decl at END
+// -- every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (corr-w25-chroot-pivot): this lane's END decl */
+pub mod r_corr_w25_chroot_pivot;
