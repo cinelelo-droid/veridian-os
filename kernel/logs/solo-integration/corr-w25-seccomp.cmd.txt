@@ -1,0 +1,123 @@
+LANE: corr-w25-seccomp (corrective leg of the w25-seccomp
+      rev lane -- closes the three findings of
+      docs/reviews/REVIEW-W25-SECCOMP.md, verdict REVISE
+      1c/0M/0m/2n)
+TIMESTAMP: 2026-10-05 (UTC)
+RUNNER: devin session devin-b489b33f671a465bb9f2fde650811e95
+BASE: e84a710c5 (origin/wave1/integration tip = the
+      rev-w25-sched merge; the rev-w25-seccomp merge itself
+      is 6e1dc64f5, already under it)
+BRANCH: corr/w25-seccomp (worktree
+      /home/ubuntu/repos/veridian-os-corr-w25-seccomp)
+COMMITS: see `git log e84a710c5..HEAD --oneline` on the
+      branch -- the record-surface commit
+      (TRACK-U + init.c + review addendum + corr doc + pin +
+      lib.rs x3 + .gitignore) then the gate-evidence commit
+      (paired logs + this sidecar's verbatim tails).
+PR: base wave1/integration (URL recorded in the lane report
+      and the TRACK-U row).
+
+FINDINGS CLOSED (3):
+
+  F-W25SC-REV-1 (C) -- stage_span band under-provision.
+      Integrator-owned, healed BEFORE this lane's base:
+      init/src/loader.rs carries `limit: 4051` live and the
+      prov chain's END entry (`Re-aim (integrator,
+      rev-w25-ipv6 F-1)`) records the merged tip's real
+      FEATURED union measure -- 146 PT_LOAD pages
+      (120+15+11) + 16 stack + DDENV = demand 163, band
+      3888..4051 inside fence headroom 4051..4096 -- so the
+      band holds the union (3888 + 163 = 4051). Honest
+      account: the defect pin
+      (defect_C_w25sc_rev1_stage_span_band_denies) froze
+      the intermediate heal literal (`limit: 4048` /
+      `demand 160`) that this re-aim superseded -- it reads
+      red at BOTH ends of this lane's paired diff.
+      Integrator-owned supersession: the pin is untouched
+      per the zero-edits rule and the re-aim is not this
+      lane's to write. Verified, surface healed.
+
+  F-W25SC-REV-2 (n) -- TRACK-U | w25-seccomp | row recorded
+      "8 tests" vs the committed nine #[test]s in
+      r_w25_seccomp.rs. Fix: the row records "9 tests".
+      defect_n_w25sc_rev2_tracku_test_count flips green on
+      its own re-derivation (nine #[test]s counted, "9
+      tests" in the row, no "8 tests").
+
+  F-W25SC-REV-3 (n) -- w25-seccomp-init.c header kil bullet
+      labelled the leg SCMP_ACT_KILL (0x00000000
+      thread-kill) where program K encodes
+      SECCOMP_RET_KILL_PROCESS (0x80000000) for geteuid/107,
+      and predicted "coredump bit comes too -> st=0x9f"
+      where the committed carrier records `w25sc kil
+      st=0000001f wif=1 sig=31 crd=0 ok=1` at :37985
+      (SIGSYS=31 WIFSIGNALED, coredump bit clear). Fix: the
+      bullet + kil section banner now name
+      SECCOMP_RET_KILL_PROCESS and record st=0x1f crd=0.
+      defect_n_w25sc_rev3_kil_comment_falsified flips
+      green.
+
+SCOPE: zero kernel/src, shared, init, libveridian, vmm_smoke
+      bytes. tools delta = exactly
+      tools/linux-guest/src/w25-seccomp-init.c (comment
+      bytes only -- the emitted initramfs bytes are
+      comment-blind, so no carrier re-emit is owed; the
+      persona .c is a guest payload source, not a union-ELF
+      member, so no FEATURED re-measure is owed either --
+      live 3888/4051/163 unchanged). The frozen review pin
+      file is byte-identical. Touched surfaces: TRACK-U
+      (impl-row count + END row), review doc append-only
+      addendum, corr doc, pin module, lib.rs x3, .gitignore
+      +2, sidecar, gate logs.
+
+EXPECTED-RED (paired base-vs-head FAILED-name diff):
+
+  healed-on-head (the two nit defect pins -- the real fix):
+      defect_n_w25sc_rev2_tracku_test_count
+      defect_n_w25sc_rev3_kil_comment_falsified
+
+  red-at-both-ends (base-carried -- never enter the comm
+  diff; classified here so the paired attribution is
+  honest):
+      defect_C_w25sc_rev1_stage_span_band_denies
+          -- frozen on the superseded intermediate heal
+          (4048/160); live is 4051/163. Integrator-owned.
+      r_rev_w25_seccomp::lane_bookkeeping_intact
+          -- asserts the | w25-seccomp-rev | row is last;
+          the corr lane's END row follows it by design.
+      stage_span_prov_verbatim_at_end-class pins
+          -- prov END is the integrator ipv6-F-1 entry, not
+          the w25-seccomp lineage's.
+
+  head-only newly-red (own + sibling self-purity/scope
+  classes; all integrator-owned, none lane-authored):
+      ~27-30 sibling corr-scope / zero-production-bytes /
+      scope-pins that classify this lane's single tools
+      byte (the F-3 comment site) as their undeclared
+      surface -- the paired diff attributes them to the
+      integration queue, not this lane.
+
+PAIRED ATTRIBUTION: comm-diff = healed-the-2-defect-pins +
+      own newly-red only, per the dispatch contract.
+
+GATES:
+  1. Own module (smoke):
+       cd /tmp && RUST_MIN_STACK=16777216 \
+         R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-corr-w25-seccomp \
+         cargo test --manifest-path \
+           /home/ubuntu/repos/veridian-os-corr-w25-seccomp/kernel/tests/r01a-host/Cargo.toml \
+           --lib r_corr_w25_seccomp
+       -> 6/6 green (see head-suite.log tail).
+  2. Paired base/head host suite (from /tmp, detached base
+     worktree at e84a710c5 vs this branch):
+       base -> kernel/logs/corr-w25-seccomp/base-suite.log
+       head -> kernel/logs/corr-w25-seccomp/head-suite.log
+       sorted FAILED names -> {base,head}-failed.txt
+  3. abi-freeze: bash tools/check-abi-freeze.sh -> PASS.
+  4. rustfmt --edition 2021 on the pin module only;
+     US-ASCII on every authored surface.
+
+VERDICT: CLOSED -- the two record-class nits healed by real
+      fix, the critical verified integrator-healed with the
+      superseded pin disclosed untouched. The paired diff is
+      clean of lane-authored reds.

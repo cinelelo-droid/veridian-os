@@ -167,10 +167,15 @@ mod tests {
             "4051",
             "stage_span band drifted below the integrator heal"
         );
+        // The prov chain rides the `limit:` mega-line of the
+        // stage_span spec (the line the limit literal sits on).
+        let base = line_idx(&loader, "base: 3888");
         let row = loader
             .lines()
-            .find(|l| l.contains("base: 3888"))
-            .expect("stage_span spec row");
+            .skip(base)
+            .take(4)
+            .find(|l| l.trim_start().starts_with("limit:"))
+            .expect("stage_span limit row");
         // The live band covers the real union demand:
         // 3888 + 163 = 4051 slots inside fence 4051..4096.
         assert_eq!(3888 + 163, 4051, "band arithmetic");
