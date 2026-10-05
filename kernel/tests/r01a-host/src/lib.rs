@@ -11756,6 +11756,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_signal_delivery", /* Re-aim (corr-w25-signal-delivery): corr pin mod admitted sorted */
         "r_corr_w25_signalfd", /* Re-aim (corr-w25-signalfd): corr pin mod admitted sorted */
         "r_corr_w25_splice", /* Re-aim (corr-w25-splice): corr pin mod admitted sorted */
+        "r_corr_w25_sysv_sem", /* Re-aim (corr-w25-sysv-sem): corr pin mod admitted sorted */
         "r_corr_w25_sysv_shm", /* Re-aim (corr-w25-sysv-shm): corr pin mod admitted sorted */
         "r_corr_w25_tcp_listen", /* Re-aim (corr-w25-tcp-listen): corr pin mod admitted sorted */
         "r_corr_w25_udp_datagram", /* Re-aim (corr-w25-udp-datagram): corr pin mod admitted sorted */
@@ -12842,6 +12843,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-signal-delivery |", /* Re-aim (corr-w25-signal-delivery): corr ledger row admitted sorted */
         "| corr-w25-signalfd |", /* Re-aim (corr-w25-signalfd): corr ledger row admitted sorted */
         "| corr-w25-splice |", /* Re-aim (corr-w25-splice): corr ledger row admitted sorted */
+        "| corr-w25-sysv-sem |", /* Re-aim (corr-w25-sysv-sem): corr ledger row admitted sorted */
         "| corr-w25-sysv-shm |", /* Re-aim (corr-w25-sysv-shm): corr ledger row admitted sorted */
         "| corr-w25-tcp-listen |", /* Re-aim (corr-w25-tcp-listen): corr ledger row admitted sorted */
         "| corr-w25-udp-datagram |", /* Re-aim (corr-w25-udp-datagram): corr ledger row admitted sorted */
@@ -23636,3 +23638,26 @@ pub mod r_ext_vcpu_init;
 // successor_admits hatch. /* Re-aim (rev-w25-sysv-msq):
 // this lane's END decl */
 pub mod r_rev_w25_sysv_msq;
+// LANE corr-w25-sysv-sem -- the corrective leg closing the
+// eight findings of rev-w25-sysv-sem (REVISE 0c/0M/4m/4n):
+// the semop batch defect record naming the true {s0 -1,
+// s1 +2, s2 0|NOWAIT} batch (F-1, record-domain), the get/sal
+// counted-stage emits moved behind their abort checks in
+// w25-sysvsem-init.c (F-2, the lane's only code byte), the
+// semid64_ds size repaired to the real 104-byte layout
+// (F-3), the stage_span union arithmetic un-crossed on the
+// five stale-side heal surfaces (F-4, healed-by-integrator
+// class), the sidecar stage-prefix claim rewritten as the
+// trailing-space exclusion (F-5), the doc's printk-mute
+// claim re-scoped to attempted-but-unevidenced (F-6), the
+// gcc warning-set record rebound to the real -Os build's
+// two-warning set (F-7), and the r_corr_w25_posix_mq +
+// r_rev_w25_splice comment pairings restored to honest
+// arithmetic (F-8, healed-by-integrator class). Zero edits
+// to the review pin file / review doc findings (append-only
+// corrective addendum). Doc docs/tracku/CORR_W25_SYSV_SEM.md;
+// sidecar kernel/logs/solo-integration/corr-w25-sysv-sem.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w25-sysv-sem):
+// this lane's END decl */
+pub mod r_corr_w25_sysv_sem;

@@ -72,7 +72,7 @@ GOAL EVIDENCE (verbatim, carrier log):
            stamped it) -- the metadata path.
     ega  = semop {s3 -1|IPC_NOWAIT} returned -EAGAIN on the
            empty sem -- the refusal path.
-    mno  = the three-op batch {s0 -1, s3 0|NOWAIT, s1 -1}
+    mno  = the three-op batch {s0 -1, s1 +2, s2 0|NOWAIT}
            returned -EAGAIN AND the live GETALL still read
            {2,1,1,0} -- the whole batch rolled back (atomic
            non-application, not partial application).
@@ -148,12 +148,15 @@ GATES (verbatim records):
     tools/linux-guest/src/w25-sysvsem-init.c`: clean -- zero
     errors AND zero warnings on the touched .c
     (-fsyntax-only runs no codegen, so it emits no
-    -Wunused-function diagnostics). The three
-    -Wunused-function warnings (w25_nanosleep, w25_execve,
-    w25_dup2 -- all in the byte-identical shared
-    w25-proc-uart.h) belong to the pack script's real -Os
-    build (`gcc $CFLAGS -o init`) and print for every
-    persona, not for this syntax check.
+    -Wunused-function diagnostics). The two
+    -Wunused-function warnings (w25_execve, w25_dup2 --
+    both in the byte-identical shared w25-proc-uart.h)
+    belong to the pack script's real -Os build
+    (`gcc $CFLAGS -o init`) and print for every
+    persona, not for this syntax check. (w25_nanosleep
+    is exempt on this persona: init.c calls it twice,
+    so the compiler sees a live caller; the warning
+    set was re-verified on the real -Os compile.)
   * `rustfmt --edition 2021
     kernel/tests/r01a-host/src/r_w25_sysv_sem.rs`: clean
     (no diff).

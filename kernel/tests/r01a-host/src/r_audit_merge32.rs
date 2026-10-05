@@ -657,6 +657,22 @@ mod tests {
         // making the pin unsatisfiable by construction
         // (F-W25MQ-REV-2); the inotify-union comment's demand
         // literal also healed to the honest 148 (F-W25MQ-REV-7).
+        // Re-aim (integrator): stale-side needle 4038 -> 4039
+        // (landing on the live literal of the pre-sysv-sem tip --
+        // the F-W25MQ-REV-2 class recurring), then 4039 -> 4041
+        // with the w25-sysv-sem union's own heal (FEATURED
+        // demand 153; the contradiction re-authored at the new
+        // live literal, F-W25SE-REV-4c), then 4041 -> 4042 with
+        // the w25-syslog-kmsg + w25-sysv-msq integrator heal
+        // (FEATURED demand 155).
+        // Re-aim (corr-w25-sysv-sem): stale-side needle -> 4039,
+        // the literal the w25-sysv-sem union superseded --
+        // F-W25SE-REV-4's closure names the superseded literal
+        // 4039 (the contradictory shape `!contains(live)` is
+        // deliberately NOT re-authored: the live-literal negation
+        // is the unsatisfiable-pairing class the guards exist to
+        // forbid; the integrator's own heal at 4042 stays folded
+        // into the chain).
         assert_eq!(
             loader.matches("limit: 4043").count(),
             1,
@@ -664,8 +680,8 @@ mod tests {
              (the heal keeps exactly one surviving limit row)"
         );
         assert!(
-            !loader.contains("limit: 4042"),
-            "m-AM32-1: stale base-side limit: 4042 row present"
+            !loader.contains("limit: 4039"),
+            "m-AM32-1: stale base-side limit: 4039 row present"
         );
     }
 
