@@ -323,7 +323,12 @@ mod tests {
         let gsc = init.find("w25_sched_getscheduler(0)").unwrap();
         let gpm = init.find("w25_sched_getparam(0, &prm0)").unwrap();
         let bnd = init.find("w25_sched_prio_max(W25_SCHED_OTHER)").unwrap();
-        let yld = init.find("rc = w25_sched_yield()").unwrap();
+        // The parent's yld anchor must skip the child's own
+        // yield loop inside yield_kid (defined before
+        // w25_main): anchor on the counted emit string.
+        let yld = init
+            .find("veridian-ldd guest: w25sd yld rc=0")
+            .unwrap();
         let kid = init.find("yield_kid(go[0], ack[1])").unwrap();
         let xit = init.find("w25_wait4(c, &st, 0)").unwrap();
         let aff = init

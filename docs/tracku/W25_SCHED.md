@@ -62,9 +62,10 @@ impossible, zero fail-exclusion guards):
   policy (SCHED_OTHER=0 printed verbatim).
 - `gpm` -- sched_getparam(0): rc=0 and the kernel's real
   sched_priority (0 under OTHER) printed verbatim.
-- `bnd` -- sched_get_priority_max/min over OTHER, FIFO,
-  RR: the six canonical uapi bounds re-derived exactly
-  (mxo=0 mno=0 mxf=99 mnf=1 mxr=99 mnr=1).
+- `bnd` -- sched_get_priority_max /
+  sched_get_priority_min over SCHED_OTHER, SCHED_FIFO,
+  SCHED_RR: the six canonical uapi bounds re-derived
+  exactly (mxo=0 mno=0 mxf=99 mnf=1 mxr=99 mnr=1).
 - `yld` -- sched_yield() -> rc=0.
 - `kid` -- fork a child; `w25sd kid pid=` emits the real
   child pid (the child's own emissions ride the go/ack
