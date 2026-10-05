@@ -34,8 +34,10 @@
 //!
 //! Scope: persona + pack + leg census arms + evidence +
 //! pins + docs + bookkeeping + the loader band re-measure
-//! this lane's census arms were due (demand held flat at
-//! 151, band 3888..4039 unchanged -- provenance recorded).
+//! this lane's census arms were due (lane-tip measure held
+//! flat at 151; the signalfd merge union grew the first LOAD
+//! one page -> demand 152, band 3888..4040, limit 4039 ->
+//! 4040 -- provenance recorded verbatim).
 //! ZERO kernel/src bytes; vmm_smoke is declared test domain.
 
 #[cfg(test)]
@@ -537,19 +539,23 @@ mod tests {
     /// The stage_span re-measure this lane's census arms were
     /// due: re-measured on the FEATURED union ELF (readelf
     /// per-segment page-span + 16 stack + DDENV, feature
-    /// w22-virtio-console on) -- the demand held flat at 151
-    /// (134 PT_LOAD 109+14+11), the band 3888..4039 unchanged;
-    /// the lane's provenance entry records it in the loader's
-    /// own chain.
+    /// w22-virtio-console on). On this lane's own tip the
+    /// demand held flat at 151 (134 PT_LOAD 109+14+11); the
+    /// signalfd merge unioned the arms on top and the first
+    /// LOAD crossed a page boundary: 135 PT_LOAD (110+14+11)
+    /// = demand 152, band 3888..4040, limit 4039 -> 4040. The
+    /// lane's provenance entry records both numbers verbatim
+    /// in the loader's own chain.
     #[test]
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4039", /* Re-aim (w25-eventfd): union re-measure held */
+            "limit: 4040", /* Re-aim (w25-eventfd): union re-measure, merged truth */
             "Re-aim (w25-eventfd union, FEATURED re-measure)",
-            "134 PT_LOAD pages (109+14+11)",
-            "demand 151",
-            "3888..4039",
+            "135 PT_LOAD pages (110+14+11)",
+            "demand 152",
+            "3888..4040",
+            "134 PT_LOAD 109+14+11 demand 151", /* the lane-tip measure, recorded verbatim */
             "agent.ld-linked",
         ] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");

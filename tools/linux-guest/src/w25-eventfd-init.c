@@ -121,6 +121,27 @@ static void ef_ln_long(struct w25_ln *l, long v)
     }
 }
 
+/* Wide decimal for the saturated-counter read-out: the
+ * ULLONG_MAX-1 drain is 20 digits and the shared door's
+ * w25_ln_u32 scratch (t[16]) does not fit it -- the pinned
+ * header is not ours to grow, so the lane carries its own
+ * correctly-sized printer. */
+static void ef_ln_u64(struct w25_ln *l, unsigned long v)
+{
+    char t[24];
+    int i = 0;
+    if (v == 0) {
+        w25_ln_str(l, "0");
+        return;
+    }
+    while (v) {
+        t[i++] = (char)('0' + (v % 10));
+        v /= 10;
+    }
+    while (i && l->n < W25_LN_MAX - 2)
+        l->b[l->n++] = t[--i];
+}
+
 /* Arm `fd` for a RELATIVE expiry: `ms` out, `ival_ms` period
  * (0 = one-shot). Returns the settime rc. */
 static long ef_arm_ms(int fd, long ms, long ival_ms)
@@ -157,7 +178,7 @@ static void child_run(int go_r, int ack_w, int efd)
     w25_ln_str(&ln, "veridian-ldd guest: w25ec wr rc=");
     ef_ln_long(&ln, rc);
     w25_ln_str(&ln, " v=");
-    w25_ln_u32(&ln, rc == 8 ? v : 0);
+    ef_ln_u64(&ln, rc == 8 ? v : 0);
     w25_ln_flush(&ln);
     w25_write(ack_w, "a", 1);
     w25_exit_group(14);
@@ -229,7 +250,7 @@ void w25_main(void)
     }
     acc_ok = n == 8 && u64v == 12 && dr == -W25_EAGAIN;
     w25_ln_str(&ln, "veridian-ldd guest: w25ef acc v=");
-    w25_ln_u32(&ln, u64v);
+    ef_ln_u64(&ln, u64v);
     w25_ln_str(&ln, " dr=");
     ef_ln_long(&ln, dr);
     w25_ln_str(&ln, " ok=");
@@ -313,7 +334,7 @@ void w25_main(void)
     w25_ln_str(&ln, " ev=");
     ef_ln_long(&ln, e1);
     w25_ln_str(&ln, " dr=");
-    w25_ln_u32(&ln, rd);
+    ef_ln_u64(&ln, rd);
     w25_ln_str(&ln, " e2=");
     ef_ln_long(&ln, e2);
     w25_ln_str(&ln, " ok=");
@@ -402,7 +423,7 @@ void w25_main(void)
         dr = w25_read((int)efd, (char *)u8b, 8);
         shr_ok = n == 8 && rd == 26 && dr == -W25_EAGAIN;
         w25_ln_str(&ln, "veridian-ldd guest: w25ef shr v=");
-        w25_ln_u32(&ln, rd);
+        ef_ln_u64(&ln, rd);
         w25_ln_str(&ln, " dr=");
         ef_ln_long(&ln, dr);
         w25_ln_str(&ln, " ok=");
@@ -485,7 +506,7 @@ void w25_main(void)
     w25_ln_str(&ln, " n=");
     ef_ln_long(&ln, n);
     w25_ln_str(&ln, " exp=");
-    w25_ln_u32(&ln, exp);
+    ef_ln_u64(&ln, exp);
     w25_ln_str(&ln, " dr=");
     ef_ln_long(&ln, dr);
     w25_ln_str(&ln, " p0=");
@@ -530,9 +551,9 @@ void w25_main(void)
     w25_ln_str(&ln, " n=");
     ef_ln_long(&ln, n);
     w25_ln_str(&ln, " exp=");
-    w25_ln_u32(&ln, exp);
+    ef_ln_u64(&ln, exp);
     w25_ln_str(&ln, " ex2=");
-    w25_ln_u32(&ln, ex2);
+    ef_ln_u64(&ln, ex2);
     w25_ln_str(&ln, " dis=");
     ef_ln_long(&ln, dr);
     w25_ln_str(&ln, " dr=");
