@@ -578,7 +578,7 @@ int main(void)
      * log between kernel bursts stay verbatim, and every field
      * still derives from an observed rc, never a fabricated
      * mark. */
-    for (int i = 0; i < 240; i++) {
+    for (int i = 0; i < 24; i++) {
         long long t;
         snprintf(line, sizeof line,
                  "veridian-ldd guest: w25dr rpl grc=%d gai=%d "

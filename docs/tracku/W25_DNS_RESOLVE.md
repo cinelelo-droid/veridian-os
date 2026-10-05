@@ -109,8 +109,9 @@ falls through to the wire)):
   persona clears ECHO|ECHONL on /dev/console + /dev/ttyS0
   before its first mark, then re-emits the verdict as a
   compact `w25dr rpl grc=0 gai=1 conn=1 echo=1 ok=1
-  rd=10.0.2.2 nai=1` recap every ~250ms in the tail before
-  the park -- verbatim copies through the census window.
+  rd=10.0.2.2 nai=1` recap 24x on a ~250ms cadence in the
+  tail before the park -- verbatim copies through the
+  census window.
   The park itself is pause() (the w19/w25 persona
   convention): a yield-spin emits a user exit per step and
   starves the leg's post-userspace 8192-kernel-exit bound
