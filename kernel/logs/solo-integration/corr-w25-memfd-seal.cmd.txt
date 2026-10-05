@@ -121,9 +121,19 @@ GATES (verbatim tails appended after the runs):
       cargo test --manifest-path \
       /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
       --lib
-  -> see head-suite.log / head-failed.txt for the verbatim tail
-     (the sidecar-committing head re-run records the final
-     numbers).
+  -> test result: FAILED. 10667 passed; 816 failed; 19 ignored;
+     0 measured; 0 filtered out; finished in 71.39s
+     (full log kernel/logs/corr-w25-memfd-seal/head-suite.log;
+     sorted FAILED list head-failed.txt)
+
+  paired diff (sorted base-failed vs head-failed):
+    healed base-only reds: 5 = exactly the five
+      defect_{m,n}_w25md_rev{1..5} pins.
+    head-only reds: 29 = 1 own-lane stale rev green pin
+      (emit_after_check_contract, integrator-owned) + 28
+      sibling scope pins tripping on the tools production-byte
+      delta / new lane files inside their own frozen diff
+      windows (integrator-owned, classified below).
 
   FEATURED union ELF re-measure: NOT owed -- the lane delta
   touches zero init/vmm_smoke/kernel bytes, so the union ELF

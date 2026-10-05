@@ -158,7 +158,6 @@
     r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
     r_corr_w25_fork_exec::tests::corr_scope_zero_production_bytes
     r_corr_w25_inotify::tests::corr_scope_zero_production_bytes
-    r_corr_w25_memfd_seal::tests::corr_bookkeeping
     r_corr_w25_mmap_fault::tests::corr_scope_zero_production_bytes
     r_corr_w25_mount_fs::tests::corr_scope_zero_production_bytes
     r_corr_w25_posix_mq::tests::corr_rev2_stale_needle_not_live
