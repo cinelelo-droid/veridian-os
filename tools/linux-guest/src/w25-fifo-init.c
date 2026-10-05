@@ -32,7 +32,7 @@
  * owns the `w25fp-`-dash namespace (w25fp-mnt-rc= et al.) and
  * its own earlier `w25fp done: img=` census print; this lane's
  * space-form `w25fp <stage>` needles never match its lines and
- * this lane's `w25fp done: pw=` census prints strictly after
+ * this lane's `w25fp done: ini=` census prints strictly after
  * it, so the first-occurrence pins hold both ways.
  *
  * Mark interleave is impossible by construction, the w25-proc
@@ -43,7 +43,7 @@
  * (or dead). Wire order is therefore the causal order:
  *
  *   orw < chk(st=S) < opw < wrr < ord < rdd < nbr < o2w
- *     < nbb(-EAGAIN) < w2r < pol(POLLIN) < b2a < rep < all
+ *     < nbb(-EAGAIN) < pol(POLLIN) < w2r < b2a < rep < all
  *
  * -nostdlib static binary -- the radix-12 payload budget rules
  * glibc statics out, same as w25-proc/w25-unix/w25-fd.

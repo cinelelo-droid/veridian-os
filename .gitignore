@@ -987,3 +987,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # corr-w25-file-mmap lane evidence dir (the paired gate logs)
 !kernel/logs/corr-w25-file-mmap/**/*.log
 !kernel/logs/corr-w25-file-mmap/**/*.txt
+
+# corr-w25-fifo-pipe lane evidence dir (the paired gate logs)
+!kernel/logs/corr-w25-fifo-pipe/**/*.log
+!kernel/logs/corr-w25-fifo-pipe/**/*.txt

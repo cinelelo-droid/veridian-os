@@ -11740,6 +11740,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_exit_freeze", /* Re-aim (corr-w25-exit-freeze): corr pin mod admitted sorted */
         "r_corr_w25_fd_notify", /* Re-aim (corr-w25-fd-notify): corr pin mod admitted sorted */
         "r_corr_w25_file_mmap", /* Re-aim (corr-w25-file-mmap): corr pin mod admitted sorted */
+        "r_corr_w25_fifo_pipe", /* Re-aim (corr-w25-fifo-pipe): corr pin mod admitted sorted */
         "r_corr_w25_fileio_persist", /* Re-aim (corr-w25-fileio-persist): corr pin mod admitted sorted */
         "r_corr_w25_fork_exec", /* Re-aim (corr-w25-fork-exec): corr pin mod admitted sorted */
         "r_corr_w25_mmap_fault", /* Re-aim (corr-w25-mmap-fault): corr pin mod admitted sorted */
@@ -12794,6 +12795,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-exit-freeze |", /* Re-aim (corr-w25-exit-freeze): corr ledger row admitted sorted */
         "| corr-w25-fd-notify |", /* Re-aim (corr-w25-fd-notify): corr ledger row admitted sorted */
         "| corr-w25-file-mmap |", /* Re-aim (corr-w25-file-mmap): corr ledger row admitted sorted */
+        "| corr-w25-fifo-pipe |", /* Re-aim (corr-w25-fifo-pipe): corr ledger row admitted sorted */
         "| corr-w25-fileio-persist |", /* Re-aim (corr-w25-fileio-persist): corr ledger row admitted sorted */
         "| corr-w25-fork-exec |", /* Re-aim (corr-w25-fork-exec): corr ledger row admitted sorted */
         "| corr-w25-mmap-fault |", /* Re-aim (corr-w25-mmap-fault): corr ledger row admitted sorted */
@@ -22863,3 +22865,25 @@ pub mod r_rev_w25_fifo_pipe;
 // successor_admits hatch. /* Re-aim (corr-w25-file-mmap):
 // this lane's END decl */
 pub mod r_corr_w25_file_mmap;
+// LANE corr-w25-fifo-pipe -- the corrective leg of the
+// w25-fifo-pipe chain: closes all four findings of
+// rev-w25-fifo-pipe (docs/reviews/REVIEW-W25-FIFO-PIPE.md,
+// REVISE 0c/0M/1m/3n, merged a75b429b9). Record-surface
+// closures: the persona header's wire-order comment now
+// lists pol(POLLIN) before w2r (the re-gated second go
+// byte; carrier pol :64486 < w2r :65484) and names the
+// census `w25fp done: ini=`; the lane doc + impl sidecar +
+// TRACK-U impl row now disclose fileio's gen-0 staged feed
+// (`w25fp fed gen=0 @exits=18167`, stq=250 -- inert, the
+// persona never reads the console); the impl row's
+// pins-cell carries the merged literals 4033/145/128 + 20
+// stage marks. The four defect_*_w25fp_rev* pins flip
+// green; zero edits to the rev pin file or the review
+// doc's findings (append-only corrective addendum). Doc
+// docs/tracku/CORR_W25_FIFO_PIPE.md; sidecar
+// kernel/logs/solo-integration/corr-w25-fifo-pipe.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries
+// the successor_admits hatch.
+// /* Re-aim (corr-w25-fifo-pipe): this lane's END decl */
+pub mod r_corr_w25_fifo_pipe;
+

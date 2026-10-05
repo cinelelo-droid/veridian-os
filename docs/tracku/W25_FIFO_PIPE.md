@@ -84,6 +84,16 @@ lane's `w25fp done: ini=` prints strictly after fileio's -- the pins
 assert both orders. The `w25fp_mnt` counter name itself collided with
 fileio's decl and was renamed `w25fp_mntr` in this lane's block.
 
+Staged-feed disclosure (corr-w25-fifo-pipe): this union carrier also
+carries fileio-persist's entire gen-0 staged script on this guest's
+COM1 RX -- the leg's `w25fp fed gen=0 @exits=18167` latch fired at
+:107744 and fileio's own census prints `w25fp done: img=1 gen=0
+stq=250` (:115983), counting the 250 staged bytes (the
+mkdir/mount-fallback/`W25FP-FILE-MARKER`/sync command slice paced
+one-per-exit; sibling carriers read `stq=0`). Inert by construction:
+the persona opens /dev/ttyS0 only for the ECHO-off ioctl and never
+reads the console, so the staged bytes sat unread to teardown.
+
 ## stage_span
 
 FEATURED union ELF (`-Tagent.ld`, `--features w22-virtio-console`),

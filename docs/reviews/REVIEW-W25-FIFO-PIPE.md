@@ -295,3 +295,26 @@ tools/check-abi-freeze.sh`, `cargo check --lib`, rustfmt on
 own files, US-ASCII on every authored file. Verbatim tails +
 EXPECTED-RED record:
 `kernel/logs/solo-integration/rev-w25-fifo-pipe.cmd.txt`.
+
+## Corrective addendum (corr-w25-fifo-pipe)
+
+Lane `corr/w25-fifo-pipe` closes all four findings below.
+Zero edits to the findings text above or to the defect_\*
+pin assertions in
+`kernel/tests/r01a-host/src/r_rev_w25_fifo_pipe.rs` -- the
+closures land on the impl record surfaces (persona header,
+lane doc, impl sidecar, TRACK-U impl row) the findings
+named.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25FP-REV-1 | CLOSED | `w25-fifo-init.c`'s header wire-order list now reads `nbb(-EAGAIN) < pol(POLLIN) < w2r` -- matching the committed carrier (`pol` :64486 strictly before `w2r` :65484) and the lane's own pin; the re-gate's second `go` byte is what the order reflects. |
+| F-W25FP-REV-2 | CLOSED | the same header's namespace note now names `w25fp done: ini=` -- the leg's verbatim census print (`pw` remains the second field). |
+| F-W25FP-REV-3 | CLOSED | the lane doc (`docs/tracku/W25_FIFO_PIPE.md`), the impl sidecar (`kernel/logs/solo-integration/w25-fifo-pipe.cmd.txt`), and the TRACK-U impl row each now disclose fileio's gen-0 staged feed on this carrier (`w25fp fed gen=0 @exits=18167` :107744, `stq=250` on the `img=` census) and its inertness (persona opens /dev/ttyS0 only for the ECHO-off ioctl, never reads the console). |
+| F-W25FP-REV-4 | CLOSED | the TRACK-U impl row's pins-cell now cites the merged literals `4033/145/128 PT_LOAD` and the correct mark count (20 stage marks) -- consistent with the narrative cell. |
+
+Defect pins: the four `defect_*_w25fp_rev{1..4}`
+expected-red pins asserting the FIXED states flip green on
+this lane's edits (the surfaces they needle are exactly the
+ones corrected above); no re-anchor in any of them required
+a stale literal on a corrected surface.

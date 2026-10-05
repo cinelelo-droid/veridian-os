@@ -1,0 +1,227 @@
+TIMESTAMP: 2026-10-05 UTC
+RUNNER:    worktree
+           /home/ubuntu/repos/veridian-os-corr-fifo-pipe
+           (lane branched off rev-w25-fifo-pipe head
+           245d0b7ba, fused to origin/wave1/integration tip
+           a75b429b9 -- the tip IS the rev-w25-fifo-pipe
+           merge, so the fuse was a fast-forward)
+BASE:      wave1/integration @a75b429b9 (paired worktree
+           /tmp/veridian-base-w25fp, detached)
+BRANCH:    corr/w25-fifo-pipe (lane corr-w25-fifo-pipe)
+COMMITS:   (see git log wave1/integration..HEAD)
+PR:        base wave1/integration, title
+           `corr-w25-fifo-pipe: x4`
+VERDICT:   all four defect pins green -- via real fixes on
+           the declared surfaces: (1) the w25-fifo-init.c
+           header's wire-order list now reads
+           `nbb(-EAGAIN) < pol(POLLIN) < w2r` -- matching
+           the committed carrier (pol :64486 < w2r :65484,
+           the re-gated second `go` byte) and the lane's
+           own pin (F-W25FP-REV-1); (2) the same header's
+           namespace note now names `w25fp done: ini=` --
+           the leg's verbatim print, `pw` stays the second
+           field (F-W25FP-REV-2); (3) the lane doc
+           (docs/tracku/W25_FIFO_PIPE.md), the impl sidecar
+           (kernel/logs/solo-integration/
+           w25-fifo-pipe.cmd.txt FOREIGN STAGED FEED block),
+           and the TRACK-U `| w25-fifo-pipe |` row each now
+           disclose fileio-persist's gen-0 staged feed on
+           this carrier (`w25fp fed gen=0 @exits=18167`
+           :107744, `stq=250` on the `img=` census;
+           siblings `stq=0`; inert -- the persona opens
+           /dev/ttyS0 only for the ECHO-off ioctl and never
+           reads the console) (F-W25FP-REV-3); (4) the
+           impl row's pins-cell now cites the merged
+           literals `4033/145/128 PT_LOAD` + `20 stage
+           marks` beside the narrative cell's own numbers
+           (F-W25FP-REV-4). Zero edits to the review pin
+           file (kernel/tests/r01a-host/src/
+           r_rev_w25_fifo_pipe.rs) and zero edits to the
+           review doc's findings (append-only corrective
+           addendum); zero kernel/src + shared + init +
+           libveridian + vmm_smoke bytes; tools delta is
+           exactly the w25-fifo-init.c comment fix. No
+           corrective carrier re-run is owed -- every fix
+           is record-text only, so the exercised wire bytes
+           are byte-identical and the committed carrier
+           (kernel/logs/w25-fifo-pipe/
+           carrier-release.host-smp1-m768.log, sha256
+           f0fb97727b94dc86f24d519bff562c2137614c1bef9f1c9c8a02331327cde966,
+           115,994 lines) stays the runtime evidence under
+           the frozen pins.
+
+SCOPE:     tools/linux-guest/src/w25-fifo-init.c
+           (F-1 wire-order + F-2 census-name comment
+           corrections only) + docs/tracku/
+           W25_FIFO_PIPE.md (F-3 disclosure) +
+           kernel/logs/solo-integration/
+           w25-fifo-pipe.cmd.txt (F-3 FOREIGN STAGED FEED
+           block) + TRACK-U-NATIVE-USERLAND.md (F-3/F-4
+           impl-row edits + this lane's END row) +
+           docs/reviews/REVIEW-W25-FIFO-PIPE.md
+           (append-only corrective addendum) +
+           docs/tracku/CORR_W25_FIFO_PIPE.md +
+           kernel/tests/r01a-host/src/
+           r_corr_w25_fifo_pipe.rs + lib.rs x3 admits +
+           .gitignore +2 negations +
+           kernel/logs/corr-w25-fifo-pipe/ gate logs +
+           this sidecar. ZERO kernel/src/shared/init/
+           libveridian/vmm_smoke bytes; ZERO edits to the
+           rev pin file; ZERO edits to the review doc's
+           findings text.
+
+FINDINGS CLOSED:
+  F-W25FP-REV-1 (m) -- the persona header's wire-order
+    comment (:44-46) listed `nbb(-EAGAIN) < w2r <
+    pol(POLLIN)`, the persona's rev-1 emit order, never
+    re-gated after `w2r` moved behind the second `go`
+    byte (carrier: pol :64486 < w2r :65484; lane pin:
+    `polp < w2r`). CLOSED: the header lists
+    `nbb(-EAGAIN) < pol(POLLIN) < w2r`. corr_rev1
+    re-reads the carrier mark positions + the child's
+    gated emit and asserts the corrected ordering.
+  F-W25FP-REV-2 (n) -- the same header's namespace note
+    (:33-35) called this lane's census `w25fp done: pw=`;
+    the leg's print is `w25fp done: ini=` (`pw` is the
+    second field). CLOSED: the comment names `w25fp done:
+    ini=`. corr_rev2 re-anchors the leg's print literal +
+    the carrier's `ini=1 pw=1` line and asserts the
+    corrected name.
+  F-W25FP-REV-3 (n) -- fileio-persist's gen-0 staged
+    script fed inside this carrier (`w25fp fed gen=0
+    @exits=18167` :107744; `stq=250` on fileio's own
+    `img=` census, siblings `stq=0`) with no record
+    surface naming the foreign bytes; inert by
+    construction (the persona opens /dev/ttyS0 only for
+    the ECHO-off ioctl). CLOSED: lane doc + impl sidecar
+    + TRACK-U impl row each name the feed + its
+    inertness. corr_rev3 re-reads the carrier markers +
+    the leg's W25FP_GEN_SCRIPTS machinery and asserts
+    every named surface names the feed.
+  F-W25FP-REV-4 (n) -- the TRACK-U impl row's pins-cell
+    cited the pre-union measure `4031/143/126 PT_LOAD` +
+    "all 21 marks" beside the narrative cell's correct
+    `4033/145/128` + 20 stage marks. CLOSED: the
+    pins-cell carries the merged literals + correct
+    count. corr_rev4 re-reads the loader literals,
+    recounts the carrier's 20 exactly-once stage marks,
+    and asserts the row's stale forms absent + merged
+    forms present.
+
+EXPECTED-RED (integrator-owned or sanctioned, not chased) --
+  sibling corr lanes' scope pins
+  (corr_scope_zero_production_bytes /
+  corr_scope_is_records_domain /
+  corr_scope_record_surfaces_only class) reading this
+  lane's tools/w25-fifo-init.c comment delta + new
+  pin/doc/log bytes as a touch inside their own frozen
+  scope whitelists; prior rev lanes' production-byte pins
+  (zero_production_bytes[_rederived] /
+  zero_unowned_production_bytes) reading the same tools
+  delta inside their frozen windows; prior-lane
+  bookkeeping/scope-purity pins reading this lane's
+  TRACK-U/lib.rs/docs landing; and the rev lanes' own
+  base-carried drift reds already red at base. Named in
+  the paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
+  base: wave1/integration @a75b429b9 (paired worktree
+    /tmp/veridian-base-w25fp, detached) -- 10059 passed /
+    786 failed / 19 ignored (47.98s); sorted FAILED names
+    kernel/logs/corr-w25-fifo-pipe/base-failed.txt;
+    verbatim suite tail base-suite.log.
+  head: corr/w25-fifo-pipe @HEAD (this worktree,
+    committed) -- 10047 passed / 805 failed / 19 ignored
+    (54.15s); sorted FAILED names
+    kernel/logs/corr-w25-fifo-pipe/head-failed.txt;
+    verbatim suite tail head-suite.log.
+  REMOVED (base-only, 4) -- exactly the four defect pins,
+    all flipped green by the real fixes:
+    r_rev_w25_fifo_pipe::tests::defect_m_w25fp_rev1_header_wire_order_inverted
+    r_rev_w25_fifo_pipe::tests::defect_n_w25fp_rev2_header_census_name
+    r_rev_w25_fifo_pipe::tests::defect_n_w25fp_rev3_fileio_feed_undisclosed
+    r_rev_w25_fifo_pipe::tests::defect_n_w25fp_rev4_tracker_row_stale_literals
+  ADDED (head-only, 23) -- every name lands in a named
+    expected-red class:
+    (a) 10 sibling corr lanes' scope pins
+        (corr_scope_zero_production_bytes x7 +
+        corr_scope_is_records_domain x2 +
+        corr_scope_record_surfaces_only x1) reading this
+        lane's tools/linux-guest/src/w25-fifo-init.c
+        comment delta + new pin/doc/log bytes as authored
+        production bytes inside their own frozen scope
+        whitelists.
+    (b) 9 prior rev lanes' production-byte pins
+        (zero_production_bytes[_rederived] /
+        zero_unowned_production_bytes) reading the same
+        tools delta inside their frozen windows.
+    (c) r_rev_w16_unsafe_docs::bookkeeping +
+        r_w24_http_complete::lane_scope_is_evidence_only --
+        prior-lane bookkeeping/scope-purity pins reading
+        this lane's TRACK-U/lib.rs/docs landing.
+    (d) r_rev_w25_fifo_pipe::impl_scope_zero_production +
+        r_rev_w25_file_mmap::impl_scope_zero_production --
+        rev-lane frozen production windows superseded by
+        the sanctioned corr-leg tools comment fix (the
+        corr scope pin documents that delta as exactly
+        the w25-fifo-init.c comment correction).
+    Classes (a)-(c) are head-relative self-purity /
+    frozen-window drift on PRIOR lanes -- integrator-owned
+    by convention; class (d) is the same supersession on
+    rev-lane frozen windows. None is a corr-w25-fifo-pipe
+    or w25-fifo-pipe impl pin (zero corr_w25_fifo_pipe and
+    zero r_w25_fifo_pipe names in head-failed.txt).
+  verbatim comm tail:
+    added (head-only):
+      r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+      r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+      r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+      r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+      r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+      r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+      r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+      r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes
+      r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+      r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+      r_rev_w15_blk_mount::tests::zero_production_bytes
+      r_rev_w15_exception_delivery::tests::zero_production_bytes_rederived
+      r_rev_w15_net_bind::tests::zero_production_bytes_rederived
+      r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+      r_rev_w16_unsafe_docs::tests::bookkeeping
+      r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+      r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+      r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+      r_rev_w21_console_open::tests::zero_unowned_production_bytes
+      r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+      r_rev_w25_file_mmap::tests::impl_scope_zero_production
+      r_rev_w25_fifo_pipe::tests::impl_scope_zero_production
+      r_w24_http_complete::tests::lane_scope_is_evidence_only
+    removed (base-only):
+      r_rev_w25_fifo_pipe::tests::defect_m_w25fp_rev1_header_wire_order_inverted
+      r_rev_w25_fifo_pipe::tests::defect_n_w25fp_rev2_header_census_name
+      r_rev_w25_fifo_pipe::tests::defect_n_w25fp_rev3_fileio_feed_undisclosed
+      r_rev_w25_fifo_pipe::tests::defect_n_w25fp_rev4_tracker_row_stale_literals
+
+GATES:
+  host suite  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+    (paired base/head comm on sorted FAILED lists;
+     verbatim logs kernel/logs/corr-w25-fifo-pipe/
+     {base,head}-suite.log + {base,head}-failed.txt)
+    base 10059p/786f/19i (47.98s);
+    head 10047p/805f/19i (54.15s);
+    test result lines recorded verbatim in the logs.
+  abi-freeze  bash tools/check-abi-freeze.sh -- run fresh
+    at head: PASS (frozen surface identical to committed
+    manifest; all 73 manifest-touching transition(s)
+    amendment-covered).
+  own-module  cargo test --lib r_corr_w25_fifo_pipe::
+    -- 7/7 green at working tree; lane set 28/28 green
+    (r_corr_ + r_rev_ + r_w25_ w25_fifo_pipe modules).
+  rustfmt --edition 2021 on the authored pin file;
+    lib.rs is NOT rustfmt-normalized (authored hunks
+    follow file house style).
+  US-ASCII on every authored/corrected file (TRACK-U's
+    698 pre-existing non-ASCII history lines stand; both
+    touched rows are ASCII).
