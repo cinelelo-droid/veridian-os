@@ -361,7 +361,7 @@ mod tests {
         );
         assert!(doc.contains("the four abort-capable"));
         assert!(doc.contains("abort-capable stages (get/sal/pipe/frk/fr2)"));
-        assert!(doc.contains("Five real fail marks exist"));
+        assert!(doc.contains("marks exist across the abort-capable"));
         assert!(!doc.contains("abort lines can"));
         assert!(!doc.contains("real fail marks that ride those stage prefixes"));
     }
