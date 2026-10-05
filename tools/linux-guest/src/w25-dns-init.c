@@ -65,6 +65,7 @@
 #include <sys/mount.h>
 #include <sys/socket.h>
 #include <sys/time.h>
+#include <termios.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -226,6 +227,34 @@ int main(void)
     int ok_gai = 0, ok_conn = 0, ok_echo = 0;
     int gai_rc = -1, rd_nai = 0;
     char rd_str[64] = "-";
+
+    /* The leg stages every lane's shell scripts into UART RX
+     * byte-wise (w13..w24..w25fp..). This initramfs ships no
+     * shell, so the typed bytes only round-trip through the tty
+     * line discipline's ECHO and weave into this persona's marks
+     * mid-line -- the first carrier run left every guest mark
+     * decodable-but-garbled. Clear ECHO on the console ld so the
+     * staged input queues silently and the marks stay verbatim;
+     * TCSANOW keeps it a plain ioctl, not a blocking change. */
+    {
+        struct termios tio;
+        int ef = open("/dev/console", O_RDWR | O_NOCTTY);
+        if (ef >= 0) {
+            if (tcgetattr(ef, &tio) == 0) {
+                tio.c_lflag &= ~(ECHO | ECHONL);
+                tcsetattr(ef, TCSANOW, &tio);
+            }
+            close(ef);
+        }
+        int sf = open("/dev/ttyS0", O_RDWR | O_NOCTTY);
+        if (sf >= 0) {
+            if (tcgetattr(sf, &tio) == 0) {
+                tio.c_lflag &= ~(ECHO | ECHONL);
+                tcsetattr(sf, TCSANOW, &tio);
+            }
+            close(sf);
+        }
+    }
 
     mark("veridian-ldd guest: w25dr init begin\n");
 
