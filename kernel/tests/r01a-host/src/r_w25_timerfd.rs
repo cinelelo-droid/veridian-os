@@ -348,8 +348,18 @@ mod tests {
         assert_eq!(sfield(gtm, "g="), 0, "gettime rc != 0");
         let rem_s = sfield(gtm, "s=");
         let rem_ns = sfield(gtm, "ns=");
+        /* Re-aim (corr-w25-timerfd): rem_s <= 59 ->
+         * rem_s <= 60. The committed bound was over-tight
+         * by construction: a valid run can print s=60 when
+         * the guest clock has not ticked between the 60s
+         * arm and the adjacent gettime. The contract is
+         * (0,60] on the remaining seconds field; the
+         * (s,ns) != (0,0) pin below carries the open end.
+         * (rev N-2 supersession of this lane's own
+         * re-derivation self-pin -- loosening the pin,
+         * not the evidence.) */
         assert!(
-            rem_s >= 0 && rem_s <= 59,
+            rem_s >= 0 && rem_s <= 60,
             "remaining sec {rem_s} out of (0,60]"
         );
         assert!(rem_ns >= 0, "remaining nsec negative");

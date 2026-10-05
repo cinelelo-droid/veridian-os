@@ -11778,6 +11778,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_sysv_msq", /* Re-aim (corr-w25-sysv-msq): corr pin mod admitted sorted */
         "r_corr_w25_sysv_shm", /* Re-aim (corr-w25-sysv-shm): corr pin mod admitted sorted */
         "r_corr_w25_tcp_listen", /* Re-aim (corr-w25-tcp-listen): corr pin mod admitted sorted */
+        "r_corr_w25_timerfd", /* Re-aim (corr-w25-timerfd): corr pin mod admitted sorted */
         "r_corr_w25_udp_datagram", /* Re-aim (corr-w25-udp-datagram): corr pin mod admitted sorted */
         "r_corr_w25_unix_socket", /* Re-aim (corr-w25-unix-socket): corr pin mod admitted sorted */
         "r_corr_w25_unshare", /* Re-aim (corr-w25-unshare): corr pin mod admitted sorted */
@@ -13494,6 +13495,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-tcp-listen |", /* Re-aim (w25-tcp-listen): this lane's ledger row admitted sorted */
         "| w25-tcp-listen-rev |", /* Re-aim (rev-w25-tcp-listen): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-timerfd |", /* Re-aim (w25-timerfd): this lane's ledger row admitted sorted */
+        "| corr-w25-timerfd |", /* Re-aim (corr-w25-timerfd): corr ledger row admitted (pair-adjacent to the impl row; the findings-only review carries no rev row) */
         "| w25-udp-datagram |", /* Re-aim (w25-udp-datagram): this lane's ledger row admitted sorted */
         "| w25-udp-datagram-rev |", /* Re-aim (rev-w25-udp-datagram): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-unix-socket |", /* Re-aim (w25-unix-socket): this lane's ledger row admitted sorted */
@@ -24895,3 +24897,19 @@ pub mod r_rev_w25_fanotify;
 // successor_admits hatch.
 /* Re-aim (corr-w25-chroot-pivot): this lane's END decl */
 pub mod r_corr_w25_chroot_pivot;
+
+// LANE: corr-w25-timerfd -- the corrective lane closing the
+// three findings of rev-w25-timerfd (REVIEW doc
+// docs/tracku/reviews/w25-timerfd.md, REVISE 0c/0M/1m/2n):
+// the pack script's mode bit 100644 -> 100755
+// (F-W25TF-REV-1), the append-only 12-of-13-closers claim
+// tighten on the impl sidecar (N-1), and the armed-gettime
+// bound loosened to the (0,60] contract (N-2). Pins
+// kernel/tests/r01a-host/src/r_corr_w25_timerfd.rs; corr doc
+// docs/tracku/CORR_W25_TIMERFD.md; sidecar
+// kernel/logs/solo-integration/corr-w25-timerfd.cmd.txt;
+// gate logs kernel/logs/corr-w25-timerfd/. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (corr-w25-timerfd): this lane's END decl */
+pub mod r_corr_w25_timerfd;

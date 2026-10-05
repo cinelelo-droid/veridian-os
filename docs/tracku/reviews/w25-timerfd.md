@@ -196,3 +196,23 @@ lane's exact paths; no path an unregistered review file can occupy escapes
 them, so the class is expected-red by construction on any review branch.
 `r_w25_timerfd` module itself is 7/8 green on tip (the one red is the
 sanctioned superseded stage_span literal). abi-freeze: PASS.
+
+## Corrective addendum (corr-w25-timerfd)
+
+Lane `corr-w25-timerfd`, branched off
+`origin/wave1/integration` tip `db5a98f4e` (the review's own
+merge). Closure:
+
+| id | status | closure |
+|---|---|---|
+| F-W25TF-REV-1 | CLOSED | `tools/linux-guest/pack-w25-timerfd-initramfs.sh` is now committed mode `100755` (`chmod 755`), blob byte-identical to the base -- the sidecar's verbatim pack invocation replays on the committed tree and every `pack-w25-*` sibling reads 100755 in the index (the disclosed `pack-ext-smp-concurrency-initramfs.sh` outlier sits outside the `pack-w25-*` class and is another lane's file). Evidence unaffected. |
+| N-1 | CLOSED | Append-only tighten where the claim lives: `kernel/logs/solo-integration/w25-timerfd.cmd.txt` keeps the verbatim TIP-DEFECT DISCLOSURE and now carries a `CORRECTIVE ADDENDUM (corr-w25-timerfd)` recording the measured 12 of 13 own-indent closers per site (the thirteenth arm's closer shared with the enclosing block's `}`); "twelve unclosed `if` arms" was exact, "EVERY" was loose for the thirteenth arm. Substance unchanged -- real semantic break, resolve-side repair intact on tip at both sites. |
+| N-2 | CLOSED | `kernel/tests/r01a-host/src/r_w25_timerfd.rs` now asserts `rem_s >= 0 && rem_s <= 60` under the unchanged `(0,60]` panic text -- the over-tight self-pin loosened to the mechanism's contract with a `Re-aim (corr-w25-timerfd)` supersession comment; the `(s,ns) != (0,0)` open-end pin is untouched and the committed `s=59 ns=999998535` evidence satisfies the loosened bound. |
+
+Defect pins: none -- this review was findings-only (no
+`r_rev_w25_timerfd.rs`, zero `defect_*` assertions); the
+corr module `r_corr_w25_timerfd` pins the fixed states
+directly (index mode 100755 + blob identity, the broken
+merge's 12-unclosed-arm adjacencies + shared closer + tip's
+13-closed-per-site, the `(0,60]` bound + supersession
+comment + carrier re-parse).

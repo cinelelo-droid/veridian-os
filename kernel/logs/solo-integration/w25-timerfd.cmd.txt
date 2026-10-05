@@ -305,3 +305,24 @@ SECOND PASS -- paired base-vs-HEAD suite diff
 # is billing-red repo-wide as already disclosed). Nothing in
 # this lane modifies CI config; the local gates above remain
 # the operative evidence.
+
+CORRECTIVE ADDENDUM (corr-w25-timerfd, append-only) --
+  N-1 claim tighten; the verbatim record above stands.
+
+  The TIP-DEFECT DISCLOSURE (:166-178) says the d55eb9a6b
+  union "dropped EVERY w25fn arm-closing `}` at BOTH census
+  sites ... twelve unclosed `if` arms". Measured per the
+  hostile review's N-1: each census site carries 13 w25fn
+  counting arms; the merge dropped 12 of 13 own-indent `}`
+  closers per site -- the thirteenth (last) arm's closer is
+  shared with the enclosing block's `}` and was not lost.
+  "Twelve unclosed `if` arms" is exact per site; "EVERY" is
+  loose for the thirteenth arm. Substance unchanged: the
+  dropped closers left every deeper arm unreachable (a real
+  semantic break, not just brace loss), and the
+  resolve-side verbatim repair stands on tip at both
+  sites -- the loader clause records it.
+
+  Recorded by corr-w25-timerfd; the finding's closure
+  ledger lives in the review doc's own corrective
+  addendum (docs/tracku/reviews/w25-timerfd.md END).

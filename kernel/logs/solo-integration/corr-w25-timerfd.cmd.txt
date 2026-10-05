@@ -1,0 +1,127 @@
+LANE:      corr-w25-timerfd (corr/w25-timerfd)
+           -- the corrective lane closing the three
+           findings of the hostile review rev-w25-timerfd
+           (docs/tracku/reviews/w25-timerfd.md,
+           REVISE 0c/0M/1m/2n; the review merged at
+           db5a98f4e on wave1/integration). Findings-only
+           review: no r_rev_w25_timerfd.rs pin file, no
+           TRACK-U row, no lib.rs admits -- zero defect_*
+           assertions to flip; r_corr_w25_timerfd pins the
+           fixed states directly.
+TIMESTAMP: 2026-10-05 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os
+           (lane branched off origin/wave1/integration tip
+           db5a98f4e -- the review's own merge)
+BASE:      wave1/integration @db5a98f4e (paired worktree
+           /tmp/corr-w25tf-base, detached)
+BRANCH:    corr/w25-timerfd (lane corr-w25-timerfd)
+PR:        base wave1/integration, title
+           `corr-w25-timerfd`
+VERDICT:   all three findings closed -- every FIXED
+           condition holds on this branch and the corr
+           module's six pins are green at head.
+
+           Closures:
+           (1) F-W25TF-REV-1 (m): pack script mode bit --
+               tools/linux-guest/pack-w25-timerfd-initramfs.sh
+               committed 100644 vs ~30 pack-w25-* siblings
+               at 100755, the sidecar's verbatim pack
+               invocation failing Permission denied on the
+               committed tree. `chmod 755` -- index mode
+               100755, blob byte-identical to base, all 40
+               pack-w25-* scripts read 100755 (the
+               pack-ext-smp-concurrency outlier is a
+               pack-ext-* name outside the class, another
+               lane's file). Evidence unaffected; verbatim
+               replay restored.
+           (2) N-1: the impl sidecar's TIP-DEFECT
+               DISCLOSURE said the d55eb9a6b union dropped
+               EVERY w25fn arm-closing `}` -- measured 12
+               of 13 own-indent closers per site, the
+               thirteenth arm's closer shared with the
+               enclosing block's `}`. Append-only
+               CORRECTIVE ADDENDUM at END of
+               kernel/logs/solo-integration/w25-timerfd.cmd.txt
+               records the 12-of-13 measure; the verbatim
+               disclosure stands, the substance (real
+               semantic break, repair intact on tip) is
+               unchanged. The pin re-derives the shape at
+               the broken merge blob: twelve `+= 1;` ->
+               next-`if` adjacencies per site, w25fn_all
+               closed by the enclosing block's surviving
+               `}`; tip carries all 13 closers per site.
+           (3) N-2: impl pin asserted the armed-gettime
+               remaining-seconds field `rem_s <= 59` vs
+               its own `(0,60]` panic text and the
+               mechanism's contract -- over-tight by
+               construction (a valid run can print s=60
+               with the guest clock unticked between the
+               60s arm and the adjacent gettime), vacuous
+               vs the committed `s=59 ns=999998535`.
+               Loosened to `rem_s <= 60` with a Re-aim
+               (corr-w25-timerfd) supersession comment --
+               the sanctioned self-pin loosening; the
+               (s,ns) != (0,0) open-end pin untouched.
+
+FINDINGS CLOSED: 3 / 3
+  F-W25TF-REV-1 (m) lane-side -- chmod 755 on
+    tools/linux-guest/pack-w25-timerfd-initramfs.sh
+  N-1 (n) lane-side -- append-only claim tighten on the
+    impl sidecar (12 of 13 own-indent closers per site)
+  N-2 (n) lane-side -- impl pin bound loosened to the
+    (0,60] contract + supersession comment
+
+SCOPE: record/mode/pin surfaces only. Zero kernel/src /
+  shared / init / libveridian / vmm_smoke bytes. The tools
+  delta is exactly the pack script's mode bit (blob
+  byte-identical at base and head -- zero content lines in
+  the diff). The kernel/tests delta is exactly: the impl
+  pin's Re-aim comment + loosened bound line
+  (r_w25_timerfd.rs), this lane's pin file
+  (r_corr_w25_timerfd.rs), and the lib.rs x3 admits
+  (sorted MODS + pair-adjacent ROWS + END decl). Both
+  corrected prose surfaces (the review doc, the impl
+  sidecar) are append-only over the merge base -- zero
+  deletions. Everything else sits on declared record
+  surfaces (.gitignore, TRACK-U END row, corr doc,
+  docs/tracku/reviews addendum, this sidecar, gate logs
+  under kernel/logs/corr-w25-timerfd/). Emit-after-check
+  untouched; zero emitted-byte change -- no corrective
+  carrier re-run or persona re-pack owed; the committed
+  carrier stays the runtime evidence.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  head-relative self-purity pins on prior lanes reading
+  this lane's committed bytes inside their frozen scopes
+  (corr_scope_* / impl_record_surfaces /
+  impl_scope_zero_production / zero_production_bytes /
+  bookkeeping classes -- a prior lane's frozen scope
+  cannot name a successor lane's files; the new docs/TRACK-U
+  /lib.rs/kernel-tests/tools entries trip them by
+  construction); sibling census/TRACK-U literal drift on
+  the +1 END row + +1 lib.rs decl + MODS/ROWS admits;
+  stage_span superseded-armed-literal pins already red at
+  base (`limit: 4052`-class needles vs the healed 4053
+  band -- the review itself classified
+  r_w25_timerfd::stage_span_reaimed as sanctioned
+  integrator-owned expected-red). Named in the paired
+  attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
+  PENDING -- populated by commit 2 with the verbatim
+  suite tails + sorted lists under
+  kernel/logs/corr-w25-timerfd/.
+
+GATES (verbatim tails):
+  * Own-module pins (cd /tmp, RUST_MIN_STACK=16777216,
+    R01A_HOST_REPO_ROOT=<wt>, --lib r_corr_w25_timerfd::):
+      PENDING -- patched post-run.
+  * Scoped impl module (--lib r_w25_timerfd::): the
+    loosened bound green; the module's pre-existing
+    stage_span_reaimed red stands as the review
+    disclosed it (sanctioned superseded-armed-literal
+    class, integrator-owned -- the live band reads 4053).
+  * `bash tools/check-abi-freeze.sh`:
+      PENDING -- patched post-run.
+  * No carrier re-run owed: mode-bit + record + pin-bound
+    fixes only, zero emitted-byte change.

@@ -1401,3 +1401,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/corr-w25-chroot-pivot/).
 !kernel/logs/corr-w25-chroot-pivot/**/*.log
 !kernel/logs/corr-w25-chroot-pivot/**/*.txt
+# corr-w25-timerfd lane gate logs (paired base-vs-head
+# suite logs + sorted FAILED lists live under
+# kernel/logs/corr-w25-timerfd/).
+!kernel/logs/corr-w25-timerfd/**/*.log
+!kernel/logs/corr-w25-timerfd/**/*.txt
