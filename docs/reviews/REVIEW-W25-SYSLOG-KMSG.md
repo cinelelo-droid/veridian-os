@@ -251,3 +251,33 @@ Pin file: `kernel/tests/r01a-host/src/r_rev_w25_syslog_kmsg.rs`
 pins). Evidence slices + source audit + paired suite diff
 under `kernel/logs/rev-w25-syslog-kmsg/`; invocation sidecar
 `kernel/logs/solo-integration/rev-w25-syslog-kmsg.cmd.txt`.
+
+## Corrective addendum (corr-w25-syslog-kmsg)
+
+Lane `corr-w25-syslog-kmsg` (branch `corr/w25-syslog-kmsg`
+off `wave1/integration` @`2125d81f6` -- the tip carrying this
+review's own merge) closes all three findings. One fix is
+record-domain; two are code fixes inside the vmm_smoke
+census-machinery scope (the persona driver
+`tools/linux-guest/src/w25-kmsg-init.c` the census counts).
+Success-path emitted wire bytes are byte-identical, so no
+corrective carrier re-run is owed and the committed carrier
+stays the runtime evidence under the frozen pins.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25KM-REV-1 | CLOSED | `docs/tracku/W25_SYSLOG_KMSG.md` and the `| w25-syslog-kmsg |` TRACK-U impl row now name the true first-set: the ring's read side was exercised before (w19-rng-bind's `rng-probe` ran `SYSLOG_ACTION_SIZE_BUFFER` + `SYSLOG_ACTION_READ_ALL` in-guest and streamed the dumped ring lines as `[rngprobe] dmesg:`; `con-probe` opens `/dev/kmsg`), while this lane remains the first guest-side WRITE/consume boundary -- `/dev/kmsg` `O_WRONLY` record inject, the type-2 destructive READ cursor paired with `SIZE_UNREAD` unread-byte accounting, byte-exact record verification, the errno doors. The invariant claims are untouched. |
+| F-W25KM-REV-2 | CLOSED | The `w25kz dbg` scan now compares the token's real 23-char length (`tlen` derived by scanning `W25KM_TOKEN`, inner bound `k < tlen`, outer bound `ti + tlen <= n`), so `pos=` derives as the first byte offset where the token actually matches -- 25343 on the committed wire, honestly the token's own offset inside its closing record, no longer the `n - 23` exhaustion sentinel. Emitted line bytes unchanged. |
+| F-W25KM-REV-3 | CLOSED | `w25km opn fd=` and `w25km wrt n=` now emit strictly after their abort checks (`fd < 0` / `!ok_wrt` park on the `<stage> fail` mark alone), so an aborted leg posts census=0 on the stage. The arm exclusions stay as guards, no longer load-bearing; the `ok=` self-describing verdicts are unchanged. Success-path emitted bytes unchanged. |
+
+Defect pins:
+`defect_m_w25km_rev1_first_kmsg_claim_falsified`,
+`defect_n_w25km_rev2_dbg_pos_scan_sentinel`,
+`defect_n_w25km_rev3_opn_wrt_emit_before_check` -- all three
+flip green on this tree by the real fixes, not by assertion
+edits. Zero `kernel/src`/`shared`/`init`/`libveridian`/
+`vmm_smoke` bytes in the lane delta; the tools delta is
+exactly the w25-kmsg persona (census-machinery scope).
+Corr doc `docs/tracku/CORR_W25_SYSLOG_KMSG.md`; sidecar
+`kernel/logs/solo-integration/corr-w25-syslog-kmsg.cmd.txt`;
+gate logs `kernel/logs/corr-w25-syslog-kmsg/`.

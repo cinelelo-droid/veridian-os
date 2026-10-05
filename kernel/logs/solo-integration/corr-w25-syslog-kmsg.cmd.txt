@@ -1,0 +1,178 @@
+TIMESTAMP: 2026-10-05 UTC
+RUNNER:    worktree
+           /home/ubuntu/repos/veridian-os-corr-w25-syslog-kmsg
+           (lane branched off origin/wave1/integration tip
+           2125d81f6 -- the tip carrying the rev-w25-syslog-kmsg
+           merge, PR #462)
+BASE:      wave1/integration @2125d81f6 (paired worktree
+           /tmp/veridian-base-w25km, detached)
+BRANCH:    corr/w25-syslog-kmsg (lane corr-w25-syslog-kmsg)
+COMMITS:   <patch-on-commit-2> corr-w25-syslog-kmsg: close all
+           3 rev-w25-syslog-kmsg findings
+           + a gate commit landing the gate logs + this
+           sidecar's patched numbers
+PR:        base wave1/integration, title
+           `corr-w25-syslog-kmsg: x3`
+VERDICT:   all three defect pins green -- via real fixes:
+           (1) the lane doc's and the `| w25-syslog-kmsg |`
+           TRACK-U impl row's blanket FIRST over the whole
+           printk ring is re-scoped to the true first-set --
+           the ring's READ side was exercised before
+           (w19-rng-bind's `rng-probe` ran
+           SYSLOG_ACTION_SIZE_BUFFER + SYSLOG_ACTION_READ_ALL
+           in-guest, `[rngprobe] dmesg:` stream on its
+           committed carrier; `con-probe` opens /dev/kmsg)
+           while this lane stays the first guest-side
+           WRITE/consume boundary -- F-W25KM-REV-1; (2) the
+           `w25kz dbg pos=` scan now compares the token's
+           real 23-char length (`k < tlen` derived from
+           W25KM_TOKEN, `ti + tlen <= n`) instead of a dead
+           24-byte compare through the NUL terminator, so
+           pos= derives as the first byte offset where the
+           token's own chars match -- 25343 on the committed
+           wire is honestly the token's own offset inside its
+           closing record, no longer the n-23 exhaustion
+           sentinel -- F-W25KM-REV-2; (3) `w25km opn fd=` and
+           `w25km wrt n=` emit strictly AFTER their abort
+           checks (the `<stage> fail` mark alone emits on an
+           abort path), so an aborted leg posts census=0 on
+           the stage -- the arm exclusions stay as guards, no
+           longer load-bearing -- F-W25KM-REV-3. Zero edits
+           to the review pin file
+           (kernel/tests/r01a-host/src/r_rev_w25_syslog_kmsg.rs)
+           and zero edits to the review doc's findings
+           (append-only corrective addendum); zero kernel/src
+           + shared + init + libveridian + vmm_smoke bytes;
+           the tools delta is exactly the w25-kmsg persona
+           (vmm_smoke census-machinery scope). No corrective
+           carrier re-run is owed -- every success-path
+           emitted wire byte is byte-identical (`opn fd=3
+           ok=1`, `wrt n=27 ok=1`, `dbg pos=25343` + same ctx
+           window), so the committed carrier
+           kernel/logs/w25-syslog-kmsg/carrier-release.host-
+           smp1-m768.log (114,040 lines, sha256
+           344f251c267439c172dad456c630d7f00cd240130e90a0ff7cc
+           fc6954210cb2a) stays the runtime evidence under
+           the frozen pins and each fix's obligation is
+           re-derived host-side by
+           r_corr_w25_syslog_kmsg.rs.
+
+SCOPE:     docs/tracku/W25_SYSLOG_KMSG.md (F-1: first-set
+           re-scope + emit-after-check census sentence) +
+           TRACK-U-NATIVE-USERLAND.md (F-1: the
+           `| w25-syslog-kmsg |` impl row's first-set claim
+           re-scoped; +1 corr END row) +
+           tools/linux-guest/src/w25-kmsg-init.c (F-2: the
+           dbg scan bound to the token's real length; F-3:
+           opn/wrt emit-after-check reorder) +
+           kernel/tests/r01a-host/src/lib.rs (x3 admits:
+           sorted MODS after `r_corr_w25_splice`, sorted ROWS
+           after `| corr-w25-splice |`, END decl append) +
+           docs/reviews/REVIEW-W25-SYSLOG-KMSG.md
+           (append-only corrective addendum) + .gitignore
+           (+2 negations
+           `!kernel/logs/corr-w25-syslog-kmsg/**/*.{log,txt}`).
+           Lane files: corr pin file
+           kernel/tests/r01a-host/src/r_corr_w25_syslog_kmsg.rs,
+           docs/tracku/CORR_W25_SYSLOG_KMSG.md, this sidecar,
+           kernel/logs/corr-w25-syslog-kmsg/ gate logs.
+
+FINDINGS CLOSED:
+  F-W25KM-REV-1 (m) -- the doc (:38-42) and impl row claimed
+    a blanket FIRST over the whole printk ring; w19-rng-bind
+    falsified the read side (rng-probe.c :226-229
+    SYSLOG_ACTION_SIZE_BUFFER + SYSLOG_ACTION_READ_ALL; w19
+    carrier :16820 cmdline `rngprobe`, :59350+ `[rngprobe]
+    dmesg:` stream; con-probe.c :241 opens /dev/kmsg).
+    CLOSED: both surfaces now name the true first-set --
+    read side exercised before, this lane first on the
+    WRITE/consume boundary. corr_rev1 re-anchors the
+    w19/con evidence on committed bytes + re-reads both
+    corrected claims.
+  F-W25KM-REV-2 (n) -- the `w25kz dbg pos=` scan compared a
+    fixed 24 bytes (23-char token + NUL), unreachable on
+    the NUL-free dump, so pos= printed the exhaustion
+    sentinel n-23 (carrier :60719 pos=25343 == ral n=25366
+    -23 :63865). CLOSED: the scan compares `k < tlen` under
+    `ti + tlen <= n`, tlen derived from W25KM_TOKEN -- pos=
+    is the first byte offset where the token's own chars
+    match (25343 = the token's real offset in its closing
+    record). corr_rev2 re-anchors the honest loop, simulates
+    it vs the dead form on synthetic buffers (mid-buffer ->
+    real offset vs n-23 sentinel; wire shape -> 25343
+    honestly), and re-reads the frozen carrier lines.
+  F-W25KM-REV-3 (n) -- `w25km opn fd=`/`w25km wrt n=`
+    emitted before their abort checks, so an aborted leg
+    still posted census=1 on the stage (the arm excluded
+    only the fail line). CLOSED: both counted emits moved
+    strictly after their abort checks; an abort emits the
+    `<stage> fail` mark alone and counts 0. corr_rev3
+    re-anchors both emit>fail orders, simulates the census
+    arm predicate over abort/success wires (post-fix 0,
+    pre-fix 1), and re-counts the exclusions at both
+    linux_leg scan sites (:15765+:15770, :20301+:20306).
+
+EXPECTED-RED (integrator-owned, not chased) --
+  sibling census/TRACK-U literal drift on the +1 END row
+  and +1 lib.rs decl + MODS/ROWS admits (row counters,
+  decl-count censuses, `successor_admits`-class
+  last-row/last-mod pins); head-relative self-purity
+  pins on prior lanes reading this lane's
+  docs/TRACK-U/lib.rs/kernel-tests/logs/tools edits as a
+  touch inside their frozen scopes (committed-delta
+  scope/record pin classes: corr_scope_*,
+  impl_record_surfaces, impl_scope_zero_production,
+  review_bookkeeping/bookkeeping, zero_(unowned)_
+  production_bytes*); sibling defect pins whose own corr
+  legs have not landed (e.g. rev-w25-sysv-msq's own
+  defect_* set). Named in the paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
+  base  /tmp/veridian-base-w25km @2125d81f6 detached:
+        test result: <PATCHED-AFTER-RUN>
+        (sorted list kernel/logs/corr-w25-syslog-kmsg/
+        base-failed.txt; verbatim suite log base-suite.log)
+  head  this worktree @<PATCHED-AFTER-RUN> committed:
+        test result: <PATCHED-AFTER-RUN>
+        (sorted list kernel/logs/corr-w25-syslog-kmsg/
+        head-failed.txt; verbatim suite log head-suite.log)
+  base-only (healed, base-red -> head-green) -- expected
+        exactly the three defect pins, each flipped by its
+        real fix:
+        r_rev_w25_syslog_kmsg::tests::defect_m_w25km_rev1_first_kmsg_claim_falsified
+        r_rev_w25_syslog_kmsg::tests::defect_n_w25km_rev2_dbg_pos_scan_sentinel
+        r_rev_w25_syslog_kmsg::tests::defect_n_w25km_rev3_opn_wrt_emit_before_check
+  head-only (new red) -- sibling self-purity pins, all
+        integrator-owned expected-red (a prior lane's
+        frozen scope cannot name a successor lane's file):
+        <PATCHED-AFTER-RUN>
+
+GATES (verbatim tails):
+  host pin suite (paired):
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=<wt> \
+      cargo test --manifest-path \
+      <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+    base test result: <PATCHED-AFTER-RUN>
+    head test result: <PATCHED-AFTER-RUN>
+    (sorted FAILED comm expected = exactly the three
+    defect pins base-only + integrator-owned self-purity
+    pins head-only; suite logs + sorted lists committed
+    under kernel/logs/corr-w25-syslog-kmsg/)
+  bash tools/check-abi-freeze.sh
+    <PATCHED-AFTER-RUN>
+  persona rebuild:
+    gcc -static -nostdlib -ffreestanding
+      -fno-stack-protector -fno-pie -no-pie -Os -Wall
+      -Wextra -o /tmp/w25km-init w25-kmsg-init.c
+    exit 0 (only pre-existing -Wunused-function notices
+    on the shared uart header set); 10,904-byte binary,
+    same size as the recorded build.
+  rustfmt --edition 2021 on the authored pin file only
+    (lib.rs is NOT rustfmt-normalized -- the crate tree
+    is not rustfmt-clean at tip; authored hunks follow
+    file house style)
+  US-ASCII: all authored + corrected files (this sidecar,
+  the corr doc, the pin file, the lane doc, TRACK-U rows,
+  the review doc addendum, .gitignore, the persona diff)
+  verified ASCII-clean.

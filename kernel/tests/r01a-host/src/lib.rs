@@ -11756,6 +11756,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_signal_delivery", /* Re-aim (corr-w25-signal-delivery): corr pin mod admitted sorted */
         "r_corr_w25_signalfd", /* Re-aim (corr-w25-signalfd): corr pin mod admitted sorted */
         "r_corr_w25_splice", /* Re-aim (corr-w25-splice): corr pin mod admitted sorted */
+        "r_corr_w25_syslog_kmsg", /* Re-aim (corr-w25-syslog-kmsg): corr pin mod admitted sorted */
         "r_corr_w25_sysv_shm", /* Re-aim (corr-w25-sysv-shm): corr pin mod admitted sorted */
         "r_corr_w25_tcp_listen", /* Re-aim (corr-w25-tcp-listen): corr pin mod admitted sorted */
         "r_corr_w25_udp_datagram", /* Re-aim (corr-w25-udp-datagram): corr pin mod admitted sorted */
@@ -12842,6 +12843,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-signal-delivery |", /* Re-aim (corr-w25-signal-delivery): corr ledger row admitted sorted */
         "| corr-w25-signalfd |", /* Re-aim (corr-w25-signalfd): corr ledger row admitted sorted */
         "| corr-w25-splice |", /* Re-aim (corr-w25-splice): corr ledger row admitted sorted */
+        "| corr-w25-syslog-kmsg |", /* Re-aim (corr-w25-syslog-kmsg): corr ledger row admitted sorted */
         "| corr-w25-sysv-shm |", /* Re-aim (corr-w25-sysv-shm): corr ledger row admitted sorted */
         "| corr-w25-tcp-listen |", /* Re-aim (corr-w25-tcp-listen): corr ledger row admitted sorted */
         "| corr-w25-udp-datagram |", /* Re-aim (corr-w25-udp-datagram): corr ledger row admitted sorted */
@@ -23636,3 +23638,28 @@ pub mod r_ext_vcpu_init;
 // successor_admits hatch. /* Re-aim (rev-w25-sysv-msq):
 // this lane's END decl */
 pub mod r_rev_w25_sysv_msq;
+
+
+// LANE corr-w25-syslog-kmsg -- the corrective leg closing
+// the three findings of `rev-w25-syslog-kmsg` (REVISE
+// 0c/0M/1m/2n; review doc
+// `docs/reviews/REVIEW-W25-SYSLOG-KMSG.md`, merged onto
+// `wave1/integration` at `2125d81f6` -- this lane branched
+// off that tip). One record-surface fix plus two persona
+// code fixes inside the vmm_smoke census-machinery scope
+// (`tools/linux-guest/src/w25-kmsg-init.c`): the doc/TRACK-U
+// blanket FIRST claim re-scoped to the true first-set
+// (F-W25KM-REV-1), the `w25kz dbg pos=` scan bound to the
+// token's real length so pos= derives as the real match
+// offset (F-W25KM-REV-2), and the `w25km opn fd=`/`w25km
+// wrt n=` counted emits reordered strictly after their
+// abort checks (F-W25KM-REV-3). Zero edits to the review
+// pin file / the review doc's findings (append-only
+// corrective addendum); success-path emitted wire bytes
+// unchanged -- no corrective carrier re-run owed. Doc
+// docs/tracku/CORR_W25_SYSLOG_KMSG.md; sidecar
+// kernel/logs/solo-integration/corr-w25-syslog-kmsg.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w25-syslog-kmsg):
+// this lane's END decl */
+pub mod r_corr_w25_syslog_kmsg;
