@@ -1382,7 +1382,16 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w25-fanotify/**/*.log
 !kernel/logs/w25-fanotify/**/*.txt
 
+<<<<<<< HEAD
 # w25-pidfd lane evidence dir (carrier log + gate logs live
 # under kernel/logs/w25-pidfd/).
 !kernel/logs/w25-pidfd/**/*.log
 !kernel/logs/w25-pidfd/**/*.txt
+||||||| 5c23fcc24
+=======
+# rev-w25-chroot-pivot lane evidence logs (needle slices +
+# source audit + suite-failed diff live under
+# kernel/logs/rev-w25-chroot-pivot/).
+!kernel/logs/rev-w25-chroot-pivot/**/*.log
+!kernel/logs/rev-w25-chroot-pivot/**/*.txt
+>>>>>>> origin/rev/w25-chroot-pivot

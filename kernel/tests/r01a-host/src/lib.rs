@@ -12143,6 +12143,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_acct", /* Re-aim (rev-w25-acct): review pin mod admitted sorted */
         "r_rev_w25_acpi_poweroff", /* Re-aim (rev-w25-acpi-poweroff): review pin mod admitted sorted */
         "r_rev_w25_blk_write_path", /* Re-aim (rev-w25-blk-write-path): review pin mod admitted sorted */
+        "r_rev_w25_chroot_pivot", /* Re-aim (rev-w25-chroot-pivot): review pin mod admitted sorted */
         "r_rev_w25_dns_resolve", /* Re-aim (rev-w25-dns-resolve): review pin mod admitted sorted */
         "r_rev_w25_epoll", /* Re-aim (rev-w25-epoll): review pin mod admitted sorted */
         "r_rev_w25_eventfd", /* Re-aim (rev-w25-eventfd): review pin mod admitted sorted */
@@ -13408,6 +13409,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
         "| w25-blk-write-path-rev |", /* Re-aim (rev-w25-blk-write-path): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-chroot-pivot |", /* Re-aim (w25-chroot-pivot): this lane's ledger row admitted sorted */
+        "| w25-chroot-pivot-rev |", /* Re-aim (rev-w25-chroot-pivot): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-dns-resolve |", /* Re-aim (w25-dns-resolve): this lane's ledger row admitted sorted */
         "| w25-dns-resolve-rev |", /* Re-aim (rev-w25-dns-resolve): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-dns-resolve |", /* Re-aim (corr-w25-dns-resolve): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -24849,3 +24851,13 @@ pub mod r_w25_timerfd;
 // reader carries the successor_admits hatch. /* Re-aim
 // (w25-pidfd): this lane's END decl */
 pub mod r_w25_pidfd;
+||||||| 5c23fcc24
+
+// LANE: rev-w25-chroot-pivot -- the hostile independent review of
+// feat/w25-chroot-pivot (verdict REVISE 0c/0M/2m/2n + one
+// integrator-window union-loss; report
+// docs/reviews/REVIEW-W25-CHROOT-PIVOT.md; evidence
+// kernel/logs/rev-w25-chroot-pivot/). Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (rev-w25-chroot-pivot): this lane's END decl */
+pub mod r_rev_w25_chroot_pivot;

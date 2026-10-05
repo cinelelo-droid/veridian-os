@@ -1,0 +1,137 @@
+=== rev-w25-chroot-pivot evidence-slices ===
+cut: d55eb9a6bea0754ba803eeac7f3a125ed81b28e7  merge: 9e1be955a183581e7a6842991a51ee0fde870a1a
+
+=== carrier identity ===
+89942 kernel/logs/w25-chroot-pivot/carrier-release.host-smp1-m768.log
+c1126ff47d7eb9c8150889f917e106838e7ae36cb76375b2d164739cba02ecf5  kernel/logs/w25-chroot-pivot/carrier-release.host-smp1-m768.log
+0
+0
+
+=== mark chain verbatim at carrier line numbers ===
+33239: [guest] veridian-ldd guest: w25ch ini mk=0 mnt=0 cpy=14632 ok=1
+34348: [guest] veridian-ldd guest: w25ch set pre=3 wit=374 ok=1
+35340: [guest] veridian-ldd guest: w25ch chr rc=0 cd=0 ok=1
+36596: [guest] veridian-ldd guest: w25ch cwd gcw=/ jonly=1 init=-2 ok=1
+38292: [guest] veridian-ldd guest: w25ch esc fd=0 gcw=(unreachable)/ saw=1 rel=4 dd=-2 ok=1
+39767: [guest] veridian-ldd guest: w25ch prc wi=1 wj=0 wl=1 ki=0 kj=1 kb=1 ok=1
+41397: [guest] veridian-ldd guest: w25ch pvt self=-16 wit=-22 intra=0 oroot=1 wex=6 ok=1
+42631: [guest] veridian-ldd guest: w25ch umo f0=0 det=-22 gone=-2 ok=1
+44459: [guest] veridian-ldd guest: w25ch all ini=1 set=1 chr=1 cwd=1 esc=1 prc=1 pvt=1 umo=1 ok=1
+44471: [vmm_smoke] w4 guest halt after exits=7574
+89840: [vmm_smoke] w15 post-userspace bound: 8192 kernel exits, last user rip=0x40104a
+89857: [vmm_smoke] w4 run done: exits=15764 guest_bytes=1690 unsupported_msrs=0
+89932: [vmm_smoke] w25ch done: ini=1 set=1 chr=1 cwd=1 esc=1 prc=1 pvt=1 umo=1 all=1
+89942: [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+=== uart nr table ===
+79:#define W25_SYS_getcwd     79
+80:#define W25_SYS_chdir      80
+81:#define W25_SYS_fchdir     81
+82:#define W25_SYS_mkdir      83
+83:#define W25_SYS_pivot_root 155
+84:#define W25_SYS_chroot     161
+85:#define W25_SYS_umount     166
+86:#define W25_SYS_getdents64 217
+
+=== shared door carries none of this lane's nrs ===
+0
+=== kallsyms on committed payload vmlinux (Alpine 6.6.14-0-virt bzImage) ===
+vmlinux bytes: 33856000
+PRESENT __x64_sys_chroot
+PRESENT __x64_sys_pivot_root
+PRESENT __x64_sys_getcwd
+PRESENT __x64_sys_chdir
+PRESENT __x64_sys_fchdir
+PRESENT __x64_sys_mkdir
+PRESENT __x64_sys_umount
+PRESENT __x64_sys_getdents64
+ABSENT  __x64_sys_umount2
+
+=== emit-after-check audit (persona source) ===
+336:    int ini_ok = 0, set_ok = 0, chr_ok = 0, cwd_ok = 0;
+337:    int esc_ok = 0, prc_ok = 0, pvt_ok = 0, umo_ok = 0;
+361:        ini_ok = mk1 == 0 && mnt == 0 && mk2 == 0 && mk3 == 0
+363:        ch_stage_head(&ln, ini_ok, "ini");
+395:        set_ok = pre_fd >= 0 && p1 == 0 && p2 == 0 && wit > 0;
+396:        ch_stage_head(&ln, set_ok, "set");
+414:        chr_ok = rc == 0 && cd == 0;
+415:        ch_stage_head(&ln, chr_ok, "chr");
+439:        cwd_ok = gcw > 0 && ch_streq(buf, "/") && jonly == 1
+441:        ch_stage_head(&ln, cwd_ok, "cwd");
+485:        esc_ok = e1 == 0 && (gcw == -2 || unre) && saw == 1
+488:        ch_stage_head(&ln, esc_ok, "esc");
+532:        prc_ok = g1 == 1 && g2 == 24 && wr[0] == 1
+536:        ch_stage_head(&ln, prc_ok, "prc");
+589:        pvt_ok = self == -16 && g2 == 24 && wr[0] == -22
+593:        ch_stage_head(&ln, pvt_ok, "pvt");
+619:        umo_ok = gone == -2 && gsaw == 0
+621:        ch_stage_head(&ln, umo_ok, "umo");
+
+=== gcc persona rebuild (lane's own CFLAGS) ===
+7
+14632
+(warn count above; size must equal carrier cpy=14632)
+
+=== FEATURED union ELF re-measure at 9e1be955a ===
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x078000 0x078000 R E 0x1000
+  LOAD           0x079000 0x0000000000478000 0x0000000000478000 0x00e2c8 0x00e2c8 R   0x1000
+  LOAD           0x088000 0x0000000000487000 0x0000000000487000 0x00a9c8 0x00a9c8 RW  0x1000
+PT_LOAD pages: 146 demand: 163
+45984de92c660e5a1196daa0010ff6f19e97b219a15a55ad334acee957ce02af  target/x86_64-unknown-none/release/vmm_smoke
+
+=== F-5 union-loss evidence: tip brace deltas ===
+9e1be955a                    delta=1
+d55eb9a6b                    delta=27
+origin/feat/w25-fanotify     delta=1
+error: this file contains an unclosed delimiter
+      |                                                          - unclosed delimiter
+      |                                           - unclosed delimiter
+      |                          - unclosed delimiter
+      |                       - unclosed delimiter
+
+=== merge scope (9e1be955a^1..9e1be955a) ===
+.gitignore
+TRACK-U-NATIVE-USERLAND.md
+docs/tracku/W25_CHROOT_PIVOT.md
+init/src/loader.rs
+kernel/logs/solo-integration/w25-chroot-pivot.cmd.txt
+kernel/logs/w25-chroot-pivot/carrier-release.host-smp1-m768.cmd.txt
+kernel/logs/w25-chroot-pivot/carrier-release.host-smp1-m768.log
+kernel/tests/r01a-host/src/lib.rs
+kernel/tests/r01a-host/src/r_w25_chroot_pivot.rs
+tools/linux-guest/pack-w25-chroot-initramfs.sh
+tools/linux-guest/src/w25-chroot-init.c
+tools/linux-guest/src/w25-chroot-uart.h
+vmm_smoke/src/linux_leg.rs
+
+=== F-1/F-2 defect surface slices ===
+kernel/tests/r01a-host/src/r_w25_chroot_pivot.rs:271:        // verbatim) and the witness's legal pivot second.
+tools/linux-guest/src/w25-chroot-init.c:77: * child's root view, 'p' performs the legal pivot. Two
+vmm_smoke/src/linux_leg.rs:24014:    // witness's legal pivot; umo the flag-0 refusal plus the
+kernel/tests/r01a-host/src/r_w25_chroot_pivot.rs:46://! at /oldroot -> umount("/oldroot"): flags-0 refuses -EBUSY
+kernel/tests/r01a-host/src/r_w25_chroot_pivot.rs:48://! children), MNT_DETACH frees the whole subtree,
+tools/linux-guest/src/w25-chroot-init.c:58: *         (EBUSY where the peeled tree still carries
+tools/linux-guest/src/w25-chroot-init.c:59: *         children); MNT_DETACH frees the subtree;
+tools/linux-guest/src/w25-chroot-init.c:611:    /* umo -- flags-0 verbatim refusal, then MNT_DETACH. */
+tools/linux-guest/src/w25-chroot-uart.h:45: *                     verbatim (EBUSY while the peeled tree
+vmm_smoke/src/linux_leg.rs:24014:    // witness's legal pivot; umo the flag-0 refusal plus the
+
+=== F-3/F-4 slices ===
+      6 w4 run done
+      1 w4 run done exits=15764
+      1 w4 run done: exits=12291
+      1 w4 run done: exits=13958 guest_bytes=5255 unsupported_msrs=0
+      2 w4 run done: exits=16108
+      1 w4 run done: exits=16293
+      1 w4 run done: exits=197859
+      1 w4 run done: exits=22132
+      1 w4 run done: exits=29764
+      1 w4 run done: exits=29764 guest_bytes=13885 unsupported_msrs=3
+      1 w4 run done: exits=40925
+      1 w4 run done: exits=5090 guest_bytes=1338
+      1 w4 run done: exits=58830
+      1 w4 run done: exits=8530
+      2 w4 run done: exits=8997
+53:          to /jail/init + jailonly.txt sentinel staged.

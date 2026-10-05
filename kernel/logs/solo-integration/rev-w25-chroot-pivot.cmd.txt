@@ -1,0 +1,116 @@
+LANE: rev-w25-chroot-pivot (hostile review of feat/w25-chroot-pivot)
+TIMESTAMP: 2026-10-05T21Z
+RUNNER: this Devin session (manual, sequential legs)
+BASE: d55eb9a6bea0754ba803eeac7f3a125ed81b28e7 (origin/wave1/integration
+      tip; subject merge 9e1be955a183581e7a6842991a51ee0fde870a1a)
+BRANCH: rev/w25-chroot-pivot
+PR: (opened on push; base wave1/integration)
+VERDICT: REVISE -- 0c/0M/2m/2n + one integrator-window union-loss (m)
+
+HOSTILE METHOD: re-derived every claim from committed bytes --
+carrier re-parsed verbatim (mark chain at the log's own line
+numbers, pvt/umo fields decoded against kernel semantics),
+uart nr table checked against the x86_64 uapi table AND the
+payload vmlinux's own kallsyms (decompressed from the
+committed bzImage, 33,856,000 bytes: all eight __x64_sys_*
+present, __x64_sys_umount2 absent), persona gcc-rebuilt
+(14,632 bytes == the carrier's `ini cpy=14632` verbatim),
+emit-after-check audited at every arm site in the persona
+source (ok-assignment strictly before ch_stage_head), the
+FEATURED union ELF rebuilt at the lane's own merge
+9e1be955a (the tip's union is unbuildable -- F-W25CP-REV-5),
+merge-scope diff asserted, paired suite run against a
+detached worktree of the review cut.
+
+REVIEW INVOCATION (paired suite, sequential legs):
+  base leg:
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-w25cp-base \
+      CARGO_TARGET_DIR=/tmp/rev-w25cp-base-target cargo test \
+      --manifest-path /home/ubuntu/repos/veridian-os-rev-w25cp-base/kernel/tests/r01a-host/Cargo.toml --lib
+  head leg:
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-w25-chroot-pivot \
+      CARGO_TARGET_DIR=/tmp/rev-w25cp-head-target cargo test \
+      --manifest-path /home/ubuntu/repos/veridian-os-rev-w25-chroot-pivot/kernel/tests/r01a-host/Cargo.toml --lib
+
+EVIDENCE:
+  kernel/logs/rev-w25-chroot-pivot/evidence-slices.log -- carrier
+    needle slices at line numbers, kallsyms list, emit-gating
+    table, gcc rebuild, ELF re-measure + sha256, brace deltas,
+    merge scope, defect surface slices, TRACK-U literal grep.
+  kernel/logs/rev-w25-chroot-pivot/source-audit.log -- per-surface
+    re-derivation (persona emit gating, uart header, leg census
+    arms + F-5 union-loss, impl pin, doc, TRACK-U, sidecar,
+    loader prov, lib.rs, carrier, merge scope).
+  kernel/logs/rev-w25-chroot-pivot/suite-failed-diff.txt -- paired
+    suite comm diff + classification.
+
+GATES (this lane's own authored surfaces):
+  * `gcc -static -nostdlib -ffreestanding -fno-stack-protector
+    -fno-pie -no-pie -Os -Wall -Wextra` on the persona: clean
+    (7 unused-function warnings in the frozen shared door only);
+    rebuilt init = 14,632 bytes == carrier `cpy=14632`.
+  * FEATURED union ELF at 9e1be955a: 146 PT_LOAD pages
+    (120+15+11) + 16 stack + DDENV = demand 163 -> band
+    3888..4051 HELD; ELF sha256
+    45984de92c660e5a1196daa0010ff6f19e97b219a15a55ad334acee957ce02af.
+    At the cut the build FAILS (unclosed delimiter in the w25fn
+    census arms -- F-W25CP-REV-5, integrator-window).
+  * `rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_rev_w25_chroot_pivot.rs`: clean.
+  * US-ASCII on every authored file: 0 non-ASCII bytes.
+  * own pins: 11 green re-derivation pins pass; the 5 defect_*
+    pins are expected-red until corr/integrator heals land.
+  * abi-freeze: bash tools/check-abi-freeze.sh -- PASS tail
+    recorded below.
+  * paired suite (verbatim tails):
+      base leg: test result: FAILED. 10891 passed; 809 failed;
+        19 ignored; 0 measured; 0 filtered out
+      head leg: test result: FAILED. 10901 passed; 815 failed;
+        19 ignored; 0 measured; 0 filtered out
+    comm -13 newly-red at head (full list):
+      r_audit_merge38::tests::defect_states_verbatim
+      r_rev_w25_chroot_pivot::tests::defect_m_w25cp_rev1_pivot_actor
+      r_rev_w25_chroot_pivot::tests::defect_m_w25cp_rev2_umo_narration
+      r_rev_w25_chroot_pivot::tests::defect_m_w25cp_rev5_w25fn_arm_braces
+      r_rev_w25_chroot_pivot::tests::defect_n_w25cp_rev3_tracku_run_done_colon
+      r_rev_w25_chroot_pivot::tests::defect_n_w25cp_rev4_sidecar_jail_path
+    comm -23 newly-green at head: none
+    The audit-merge38 census pin's drift is integrator-owned
+    (its hardcoded 792 predates this lane's +5 `fn defect_`
+    sites -> 797 live); the next audit lane re-anchors.
+  * abi-freeze verbatim tail:
+      PASS: all 74 manifest-touching transition(s) since latest
+      gated manifest commit 3bb2feb4a4e3 are amendment-covered
+      PASS: frozen surface identical to committed manifest
+      (regen provenance verified)
+    (one pre-existing non-fatal FAIL line inside the walk --
+    `decision A-IPC5-1-ABSOLUTE-DEADLINE.md: | wording |`
+    evidence-resolution warning at 240cc1078e09; identical on
+    sibling lanes; final verdict PASS, exit 0.)
+
+FINDINGS (reported, zero production bytes):
+  F-W25CP-REV-1 (m): pivot-actor misattribution -- 4 surfaces
+    narrate the witness's pivot as "the legal pivot"; carrier
+    records wit=-22 (the parent's intra-jail pivot is the rc=0).
+  F-W25CP-REV-2 (m): umo verdict misnarration -- 5 surfaces
+    narrate "flags-0 refuses -EBUSY / MNT_DETACH frees"; carrier
+    records f0=0 det=-22 (flag-0 freed; DETACH then -EINVAL).
+  F-W25CP-REV-3 (n): TRACK-U row `w4 run done exits=15764`
+    drops the carrier's verbatim colon.
+  F-W25CP-REV-4 (n): sidecar glossary "to /jail/init" -- real
+    copy target is /jail/bin/init.
+  F-W25CP-REV-5 (m, integrator-window): merge tip d55eb9a6b
+    does not compile -- 26 `}` dropped across the two w25fn
+    census scan sites (lane HEAD balanced; merge ate them).
+    Union lost at tip; subsequent guest legs build-blocked.
+
+VERDICT: REVISE
+
+POST-MERGE NOTE (merged onto 5c23fcc24 w25-timerfd tip):
+  F-5 already healed in-window -- the timerfd merge restored
+  every w25fn arm `}` and its prov clause discloses the repair;
+  defect_m_w25cp_rev5 now reads green. Remaining defect reds:
+  rev1/rev2/rev3/rev4 pending corr. stage_span pin re-bound to
+  >= 4051 (timerfd re-aimed the armed band to 4052).
