@@ -1,0 +1,208 @@
+TIMESTAMP: 2026-10-05 UTC
+RUNNER:    worktree
+           /home/ubuntu/repos/veridian-os-corr-w25-eventfd
+           (lane branched off origin/wave1/integration tip
+           df79c9ef7 -- the tip carrying the rev-w25-eventfd
+           merge itself)
+BASE:      wave1/integration @df79c9ef7 (paired worktree
+           /tmp/veridian-base-w25efd, detached)
+BRANCH:    corr/w25-eventfd (lane corr-w25-eventfd)
+COMMITS:   04c7ef1f8 corr-w25-eventfd: close all 3
+           rev-w25-eventfd findings (record-domain)
+           + a gate commit landing the gate logs + this
+           sidecar's patched numbers (the suite-tested
+           tree is 04c7ef1f8; the committed head carries
+           that same tree plus the gate logs and this
+           sidecar)
+PR:        base wave1/integration, title
+           `corr-w25-eventfd: x3`
+VERDICT:   all three defect pins green -- via real fixes
+           on the declared record surfaces: (1) the lane
+           doc's census claim is re-scoped to the
+           fail-mark level -- a `<stage> fail` line is
+           excluded from its stage's count -- with the
+           emit-before-check order disclosed: `w25ef efd
+           fd=`/`w25ef sem fd=`/`w25ef tfd fd=` emit
+           unconditionally BEFORE their own success checks
+           (`if (efd < 0)`/`if (mfd < 0)`/`if (tfd < 0)`
+           -> the `efd fail`/`sem fail`/`tfd fail`
+           branches), so on an abort path the wire carries
+           BOTH the stage mark and the fail line and the
+           stage still counts (the exclusion dedups the
+           fail line only); `frk` alone emits only on
+           success (the `c < 0` -> `frk fail` check
+           precedes the `w25ef frk rc=` emit) --
+           F-W25EFD-REV-1; (2) the impl sidecar + the
+           `| w25-eventfd |` TRACK-U impl row scope the
+           sibling-census byte-identical-shape claim to
+           the genuinely zero-fielded sets (the unstarted
+           lanes' lines + the fifo-shape `w25fp done:`
+           :114688 + w25lk/w25in/w25ss/w25mq/w25sp) and
+           name the live siblings' nonzero counts verbatim
+           (fileio-shape `w25fp` `stq=250` :114681, `w25fm`
+           `stq=54` :114682, `w25rtc` `drd=30` :114676,
+           `w25mf` U64_MAX sentinels :114680, `w18`
+           `samples=1` :114695, `w23` `ipi=28` :114658,
+           `w19sb` `exits=19478` :114672, `w21` `efer_ok=2`
+           :114673) -- F-W25EFD-REV-2; (3) the `one` leg's
+           spent-spec record is re-scoped to the asserted
+           `it_value` field on the impl sidecar + lane doc
+           -- the preset-dirtied `it_interval` half
+           disclosed as a silent-pass guard `one_ok` does
+           not re-check -- F-W25EFD-REV-3. Zero edits to
+           the review pin file
+           (kernel/tests/r01a-host/src/
+           r_rev_w25_eventfd.rs) and zero edits to the
+           review doc's findings (append-only corrective
+           addendum); zero kernel/src + shared + init +
+           libveridian + vmm_smoke + tools bytes. No
+           corrective carrier re-run is owed -- no emitted
+           wire byte changes (claim-text fixes only), so
+           the committed carrier
+           kernel/logs/w25-eventfd/carrier-release.host-
+           smp1-m768.log (114,701 lines, sha256
+           09cca556d609381adc400f58442bb6a9e3b450b1b12b3aa
+           6115e27144196044a) stays the runtime evidence
+           under the frozen pins and each fix's obligation
+           is re-derived host-side by
+           r_corr_w25_eventfd.rs.
+
+SCOPE:     docs/tracku/W25_EVENTFD.md (F-1: census claim
+           bound to the fail line + emit-order disclosure
+           + frk named clean; F-3: spent-spec record scoped
+           to it_value) +
+           kernel/logs/solo-integration/w25-eventfd.cmd.txt
+           (F-2: zero-fielded sets + live siblings' nonzero
+           counts named; F-3: it_value scope + the
+           preset-guard disclosure) +
+           TRACK-U-NATIVE-USERLAND.md (F-2: the
+           `| w25-eventfd |` impl row names the
+           zero-fielded sets + the nonzero consumers; F-3:
+           gettime it_value scope on the same row; +1 corr
+           END row) +
+           kernel/tests/r01a-host/src/lib.rs (x3 admits:
+           sorted MODS after `r_corr_w25_epoll`, sorted
+           ROWS after `| corr-w25-epoll |`, END decl
+           append) + docs/reviews/REVIEW-W25-EVENTFD.md
+           (append-only corrective addendum) + .gitignore
+           (+2 negations
+           `!kernel/logs/corr-w25-eventfd/**/*.{log,txt}`).
+           Lane files: corr pin file
+           kernel/tests/r01a-host/src/r_corr_w25_eventfd.rs,
+           docs/tracku/CORR_W25_EVENTFD.md, this sidecar,
+           kernel/logs/corr-w25-eventfd/ gate logs.
+
+FINDINGS CLOSED:
+  F-W25EFD-REV-1 (n) -- three of four guarded stages emit
+    the counted stage mark BEFORE their own fail check
+    (`w25ef efd fd=` :219 < `if (efd < 0)` :224; `sem fd=`
+    :347 < `if (mfd < 0)` :352; `tfd fd=` :457 < `if (tfd
+    < 0)` :462), so an aborted mint still posts census=1
+    -- the arm exclusion dedups the fail line only; `frk`
+    is clean (`c < 0` :397 precedes the `w25ef frk rc=`
+    emit :404). CLOSED: the lane doc's census paragraph is
+    re-scoped to the fail-mark level and discloses the
+    emit-before-check order (abort path: wire carries BOTH
+    the stage mark and the fail line; the stage still
+    counts; `frk` emits only on success). corr_rev1
+    re-anchors all three emit<check orders + the clean
+    frk order in w25-eventfd-init.c + recounts the fail
+    exclusions at both linux_leg scan sites + re-reads
+    the corrected claim.
+  F-W25EFD-REV-2 (n) -- the impl sidecar's "(all-zero
+    fields)" parenthetical (:172-173) is falsified by this
+    carrier's own census block (the staged-feed consumers
+    `w25fp done:` :114681 `stq=250` + `w25fm done:`
+    :114682 `stq=54` plus w25rtc drd=30 :114676, w25mf
+    U64_MAX sentinels :114680, w18 samples=1 :114695, w23
+    ipi=28 :114658, w19sb exits=19478 :114672, w21
+    efer_ok=2 :114673); the phrase propagated into the
+    impl's TRACK-U row. CLOSED: both record surfaces scope
+    the claim to the genuinely zero-fielded sets (the
+    unstarted lanes' lines + fifo-shape w25fp :114688 +
+    w25lk/w25in/w25ss/w25mq/w25sp) and name the nonzero
+    counts verbatim. corr_rev2 re-reads the census lines
+    at their own carrier line numbers + the corrected
+    sidecar + the corrected impl row.
+  F-W25EFD-REV-3 (n) -- the `one` leg presets
+    `cur.it_interval={1,1}` before gettime (:495-496) but
+    `one_ok` (:499-501) re-checks only `it_value` -- the
+    interval half of the spent-spec record is unverified.
+    CLOSED: the impl sidecar + lane doc record the spent
+    spec at the it_value level and disclose the
+    preset-dirtied it_interval half as a silent-pass
+    guard `one_ok` does not re-check. corr_rev3
+    re-anchors preset < gettime < conjunct in
+    w25-eventfd-init.c + re-derives the conjunct's
+    it_value-only shape + re-reads the scoped record on
+    both surfaces.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  sibling census/TRACK-U literal drift on the +1 END row
+  and +1 lib.rs decl + MODS/ROWS admits (row counters,
+  decl-count censuses, `successor_admits`-class
+  last-row/last-mod pins); head-relative self-purity
+  pins on prior lanes reading this lane's
+  docs/TRACK-U/lib.rs/kernel-tests/logs edits as a touch
+  inside their frozen scopes (committed-delta
+  scope/record pin classes: corr_scope_*,
+  impl_record_surfaces, impl_scope_zero_production,
+  review_bookkeeping/bookkeeping, zero_(unowned)_
+  production_bytes*). Named in the paired attribution
+  below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
+  base  /tmp/veridian-base-w25efd @df79c9ef7 detached:
+        test result: FAILED. 10424 passed; 715 failed; 19 ignored; 0 measured; 0 filtered out; finished in 91.37s
+        (sorted list kernel/logs/corr-w25-eventfd/
+        base-failed.txt, 715 entries; verbatim suite log
+        base-suite.log)
+  head  this worktree @04c7ef1f8 committed:
+        test result: FAILED. 10427 passed; 718 failed; 19 ignored; 0 measured; 0 filtered out; finished in 90.50s
+        (sorted list kernel/logs/corr-w25-eventfd/
+        head-failed.txt, 718 entries; verbatim suite log
+        head-suite.log)
+  base-only (healed, base-red -> head-green) -- exactly
+        the three defect pins, each flipped by its real
+        fix:
+        r_rev_w25_eventfd::tests::defect_n_w25efd_rev1_abort_still_counts_stage
+        r_rev_w25_eventfd::tests::defect_n_w25efd_rev2_sibling_censuses_not_all_zero
+        r_rev_w25_eventfd::tests::defect_n_w25efd_rev3_one_interval_unverified
+  head-only (new red) -- sibling self-purity pins, all
+        integrator-owned expected-red (a prior lane's
+        frozen scope cannot name a successor lane's
+        file):
+                r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+        r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+        r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+        r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+        r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+        r_rev_w16_unsafe_docs::tests::bookkeeping
+
+GATES (verbatim tails):
+  host pin suite (paired):
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=<wt> \
+      cargo test --manifest-path \
+      <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+    base test result: FAILED. 10424 passed; 715 failed; 19 ignored; 0 measured; 0 filtered out; finished in 91.37s
+    head test result: FAILED. 10427 passed; 718 failed; 19 ignored; 0 measured; 0 filtered out; finished in 90.50s
+    (sorted FAILED comm = exactly the three defect pins
+    base-only + the sibling self-purity pins head-only;
+    suite logs + sorted lists committed under
+    kernel/logs/corr-w25-eventfd/)
+  cargo build -p vmm_smoke --target x86_64-unknown-none
+    --release --features w22-virtio-console
+    Finished `release` profile [optimized] target(s) in 20.31s
+  bash tools/check-abi-freeze.sh
+    PASS (bound proof @ 50da743d9d5f) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+    PASS: no manifest-touching commits since latest gated manifest commit 50da743d9d5f -- provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+  rustfmt --edition 2021 on the authored pin file only
+    (lib.rs is NOT rustfmt-normalized -- the crate tree
+    is not rustfmt-clean at tip; authored hunks follow
+    file house style)
+  US-ASCII: all authored + corrected files (this sidecar,
+  the corr doc, the pin file, the lane doc, the impl
+  sidecar, TRACK-U, the review doc addendum, .gitignore)
+  verified ASCII-clean.

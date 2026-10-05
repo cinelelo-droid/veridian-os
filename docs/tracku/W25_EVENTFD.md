@@ -15,7 +15,10 @@ copy could only show 5), `wait4` reaps the child's exit 14. Then
 `timerfd_create(CLOCK_MONOTONIC)` arms a 200ms **one-shot** (poll
 posts POLLIN, the read returns expiration count **1**, the drain
 `-EAGAIN`s, a bounded re-poll stays silent, `timerfd_gettime`
-reports the spent spec all-zero) and a 100ms/100ms **periodic**
+reports the spent spec's `it_value` all-zero (the asserted
+`one_ok` conjunct; the preset-dirtied `it_interval` half is
+a silent-pass guard and is not re-read)) and a 100ms/100ms
+**periodic**
 (~350ms of guest sleep accumulates **>=2** expirations into one
 read, a further ~250ms adds **>=1** more -- the wheel keeps firing
 between reads -- disarm + drain leaves `-EAGAIN` and a silent
@@ -89,9 +92,17 @@ The leg counts all fifteen stage markers in both the THR-line arm
 and the tail-flush mirror (fourteen parent `w25ef <stage> `
 needles + the child's `w25ec wr `; exactly the four abort-capable
 stages -- efd/sem/frk/tfd, the four real fail marks -- carry
-`<stage> fail` exclusions so an abort mark can never count as its
-stage; no dead guards, the rev-w25-inotify (n) exclusion-drift
-class avoided) and prints
+`<stage> fail` exclusions that bind the fail line itself: a
+`<stage> fail` line is excluded from its stage's count. On
+efd/sem/tfd the counted stage mark emits unconditionally BEFORE
+the stage's own success check (`w25ef efd fd=`/`w25ef sem fd=`/
+`w25ef tfd fd=` precede the `efd fail`/`sem fail`/`tfd fail`
+branches), so on an abort path the wire carries BOTH the stage
+mark and the fail line and the stage still counts -- the
+exclusion dedups the fail line only; `frk` alone emits only on
+success (the `c < 0` -> `frk fail` check precedes the
+`w25ef frk rc=` emit). No dead guards, the rev-w25-inotify (n)
+exclusion-drift class avoided) and prints
 `w25ef done: ini= efd= acc= pol= sat= sem= sct= frk= shr= rp= tfd=
 one= per= all= wr=` at census time, strictly after `w25sp done:`
 (source order).
