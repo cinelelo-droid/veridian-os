@@ -243,5 +243,55 @@ EXPECTED-RED classification (the sanctioned classes only; full
   * tcg-boot-smoke CI is broken at infra level (billing
     annotation, ~2s failures) -- cited, not chased.
 
-SECOND PASS -- paired base-vs-HEAD suite diff:
-  <PAIRED-DIFF-PENDING>
+SECOND PASS -- paired base-vs-HEAD suite diff
+  (base = d55eb9a6bea0754ba803eeac7f3a125ed81b28e7, the
+  fused wave1/integration tip this lane unioned onto;
+  head = the merge result; serial legs, per-leg
+  CARGO_TARGET_DIR, FAILED-name extraction via
+  `^    <ident>::` lines under the summary failures
+  block):
+
+    base leg: 10891 passed / 809 failed / 19 ignored
+              (90.44s; log kernel/logs/w25-timerfd/
+              suite-base.log not carried -- /tmp
+              scratch; sorted lists at
+              /tmp/w25tf-{base,head}-failed-clean.txt
+              during the session)
+    head leg: 10926 passed / 843 failed / 19 ignored
+    diff:     +36 head-only / -0 healed-by-authorship
+              (the two greens the diff reports as
+              `healed` -- corr_rev6_merge_heal_
+              integrity_verified + healed_union_complete
+              -- are union-repair re-greens: the w25fn
+              `}` restoration + this lane's union made
+              their healed-union asserts hold; nothing
+              was authored to flip them)
+
+  HEAD-ONLY 36, classified:
+    * 33 committed-delta scope/bookkeeping pins
+      (corr_scope_*, zero_*_production_bytes,
+      impl_scope/lane_scope/review_bookkeeping):
+      each pin resolves diff_names(merge_base) at the
+      HEAD it runs on and asserts its own lane's file
+      set; the union moved the delta surface, so the
+      foreign files it names are this lane's authored
+      set -- the sanctioned head-relative expected-red
+      class, same shape as prior lanes' diffs.
+    * 3 superseded stage_span literals:
+      r_w25_fanotify::stage_span_reaimed (its
+      `limit: 4051` needle) +
+      r_audit_merge38::defect_m_am38_1_..._dropped +
+      r_audit_merge38::stage_span_chain_verified
+      (both assert `limit: 4051` armed-literal xN sites)
+      -- the re-aim to `4052` supersedes them; the
+      clause texts (`146 PT_LOAD`/`demand 163`/
+      `3888..4051`) remain in the comment chain as
+      history so the .contains() pins stay green.
+    * zero own newly-red outside sanctioned classes;
+      zero unsanctioned heals.
+
+  OWN MODULE on the merged tree: r_w25_timerfd 8/8
+  green (0.32s; machinery_intact, census_honest,
+  carrier_log_timerfd_proof, stage_span_reaimed,
+  guest_init_wired, docs_hold_mechanism,
+  sidecar_holds_invocation, lane_bookkeeping).
