@@ -292,3 +292,16 @@ SECOND PASS (post-commit clean tree @ f6e5a33e9):
     gated manifest commit 3bb2feb4a4e3 are amendment-covered`
     `PASS: frozen surface identical to committed manifest
     (regen provenance verified)`
+
+# Post-push CI disclosure: GitHub Actions is failing repo-wide
+# at runner provisioning at push time -- the tcg-boot-smoke job
+# on PR #506 concluded "failure" in ~4s with ZERO steps
+# executed (no checkout, no compile), job logs return
+# BlobNotFound, and the run's annotation reads verbatim:
+# "The job was not started because recent account payments
+# have failed or your spending limit needs to be increased."
+# The identical signature is on wave1/integration's own merge
+# pushes (run 37376779914) and every sibling lane's push in the
+# window (w25-timerfd/w25-fanotify disclose it verbatim in
+# their sidecars). Nothing in this lane modifies CI config;
+# the local gates above remain the operative evidence.
