@@ -11740,6 +11740,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w24_virtio_rng", /* Re-aim (corr-w24-virtio-rng): corr pin mod admitted sorted */
         "r_corr_w25_blk_write_path", /* Re-aim (corr-w25-blk-write-path): corr pin mod admitted sorted */
         "r_corr_w25_epoll", /* Re-aim (corr-w25-epoll): corr pin mod admitted sorted */
+        "r_corr_w25_eventfd", /* Re-aim (corr-w25-eventfd): corr pin mod admitted sorted */
         "r_corr_w25_exit_freeze", /* Re-aim (corr-w25-exit-freeze): corr pin mod admitted sorted */
         "r_corr_w25_fd_notify", /* Re-aim (corr-w25-fd-notify): corr pin mod admitted sorted */
         "r_corr_w25_file_mmap", /* Re-aim (corr-w25-file-mmap): corr pin mod admitted sorted */
@@ -12120,6 +12121,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_acpi_poweroff", /* Re-aim (rev-w25-acpi-poweroff): review pin mod admitted sorted */
         "r_rev_w25_blk_write_path", /* Re-aim (rev-w25-blk-write-path): review pin mod admitted sorted */
         "r_rev_w25_epoll", /* Re-aim (rev-w25-epoll): review pin mod admitted sorted */
+        "r_rev_w25_eventfd", /* Re-aim (rev-w25-eventfd): review pin mod admitted sorted */
         "r_rev_w25_exit_freeze", /* Re-aim (rev-w25-exit-freeze): review pin mod admitted sorted */
         "r_rev_w25_fcntl_lock", /* Re-aim (rev-w25-fcntl-lock): review pin mod admitted sorted */
         "r_rev_w25_fd_notify", /* Re-aim (rev-w25-fd-notify): review pin mod admitted sorted */
@@ -12818,6 +12820,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w24-virtio-rng |", /* Re-aim (corr-w24-virtio-rng): corr ledger row admitted sorted */
         "| corr-w25-blk-write-path |", /* Re-aim (corr-w25-blk-write-path): corr ledger row admitted sorted */
         "| corr-w25-epoll |", /* Re-aim (corr-w25-epoll): corr ledger row admitted sorted */
+        "| corr-w25-eventfd |", /* Re-aim (corr-w25-eventfd): corr ledger row admitted sorted */
         "| corr-w25-exit-freeze |", /* Re-aim (corr-w25-exit-freeze): corr ledger row admitted sorted */
         "| corr-w25-fd-notify |", /* Re-aim (corr-w25-fd-notify): corr ledger row admitted sorted */
         "| corr-w25-file-mmap |", /* Re-aim (corr-w25-file-mmap): corr ledger row admitted sorted */
@@ -13343,6 +13346,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-epoll |", /* Re-aim (w25-epoll): this lane's ledger row admitted sorted */
         "| w25-epoll-rev |", /* Re-aim (rev-w25-epoll): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-eventfd |", /* Re-aim (w25-eventfd): this lane's ledger row admitted sorted */
+        "| w25-eventfd-rev |", /* Re-aim (rev-w25-eventfd): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-exit-freeze |", /* Re-aim (w25-exit-freeze): this lane's ledger row admitted sorted */
         "| w25-exit-freeze-rev |", /* Re-aim (rev-w25-exit-freeze): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fcntl-lock |", /* Re-aim (w25-fcntl-lock): this lane's ledger row admitted sorted */
@@ -23459,6 +23463,31 @@ pub mod r_w25_sysv_sem;
 // successor_admits hatch. /* Re-aim (corr-w25-signalfd):
 // this lane's END decl */
 pub mod r_corr_w25_signalfd;
+// successor_admits hatch. /* Re-aim (rev-w25-eventfd): this
+// lane's END decl */
+pub mod r_rev_w25_eventfd;
+
+
+// LANE corr-w25-eventfd -- the corrective leg closing the
+// three findings of `rev-w25-eventfd` (REVISE 0c/0M/0m/3n;
+// review doc `docs/reviews/REVIEW-W25-EVENTFD.md`, merged
+// at `df79c9ef7`). Record-domain only: every fix is
+// claim-text on `docs/tracku/W25_EVENTFD.md`, the impl
+// sidecar `kernel/logs/solo-integration/w25-eventfd.cmd.txt`,
+// or the `| w25-eventfd |` TRACK-U impl row -- the census
+// claim bound to the fail line with emit-before-check
+// disclosed on efd/sem/tfd (F-1), the sibling-census claim
+// scoped to the zero-fielded sets with the nonzero live
+// siblings named (F-2), and the `one` leg's spent-spec
+// record scoped to the asserted it_value field (F-3).
+// Zero edits to the review pin file / review doc findings
+// (append-only corrective addendum); zero code bytes in the
+// lane delta. Doc docs/tracku/CORR_W25_EVENTFD.md; sidecar
+// kernel/logs/solo-integration/corr-w25-eventfd.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w25-eventfd):
+// this lane's END decl */
+pub mod r_corr_w25_eventfd;
 // LANE audit-merge-34 -- integrator-quality audit of the
 // twenty-merge window 2b1cbd538..d5efe7493 (17 spine
 // landings + 3 lane-side fusions): every union merge

@@ -1,0 +1,136 @@
+TIMESTAMP: 2026-10-05T05:35:00+00:00
+RUNNER:    local paired r01a-host suite (base vs lane HEAD)
+BASE:      81185a94f (the w25-eventfd merge tip == this lane's
+           base; detached worktree
+           /home/ubuntu/repos/veridian-os-base-w25-eventfd,
+           CARGO_TARGET_DIR=/tmp/w25efdrev-base-target)
+BRANCH:    rev/w25-eventfd (PR base: wave1/integration)
+VERDICT:   REVISE -- 0 critical / 0 major / 0 minor / 3 notes.
+           The committed carrier + source re-derive every
+           substantive claim verbatim; three findings filed as
+           defect_* pins asserting FIXED states (expected-red
+           until a corr lane heals the impl surfaces).
+
+HOSTILE METHOD: every claim re-derived from the committed
+bytes, never from the lane's own report or pins -- the
+fifteen `w25ef`/`w25ec` marks + the `w25ef done` census
+re-extracted at the carrier's own line numbers and traced
+to emitter literals in w25-eventfd-init.c; door nrs 7/228/
+283/286/287/290 + EFD_/TFD_ flag values + the itimerspec/
+pollfd layouts re-checked against the x86_64 table; the
+emit-then-check ordering of all four abort-capable stages
+read line by line; the go/ack emit gate between the two
+processes re-walked in source; the fifteen census arms
+audited at both uart scan sites (fail-exclusion sets +
+dead-guard absence); the persona AND its initramfs rebuilt
+byte-identical (init sha 8ab0fe56..., cpio sha
+7f58e679...); the merge window 81185a94f^1..81185a94f
+enumerated file-by-file; the carrier negative-scanned for
+fail marks / vec=0xd / vec=0xe / panic-ish marks; the two
+garbled hush marks byte-compared against their literals;
+the stage_span union re-measured live on this tree
+(readelf per-segment page-span).
+
+REVIEW INVOCATION (this lane's own gates):
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<worktree> \
+    cargo test --manifest-path \
+    <worktree>/kernel/tests/r01a-host/Cargo.toml --lib
+  plus: rustfmt on the authored pin file only,
+  `bash tools/check-abi-freeze.sh`, the FEATURED
+  `cargo build -p vmm_smoke --target x86_64-unknown-none
+  --release --features w22-virtio-console`, the gcc
+  persona rebuild + cpio repack, and US-ASCII on all
+  authored surfaces.
+
+EVIDENCE: docs/reviews/REVIEW-W25-EVENTFD.md;
+  kernel/logs/rev-w25-eventfd/{evidence-slices.log,
+  source-audit.log, suite-failed-diff.txt}; the carrier
+  itself at kernel/logs/w25-eventfd/carrier-release.
+  host-smp1-m768.log (sha256 09cca556d609381adc400f58442
+  bb6a9e3b450b1b12b3aa6115e27144196044a, 114,701 lines).
+
+FINDINGS (defect_* pins assert the FIXED states):
+  F-W25EFD-REV-1 (n) three of four guarded stages emit
+    the counted mark BEFORE their own fail check
+    (`w25ef efd fd=` :219 < `if (efd < 0)` :224 -> `efd
+    fail` :225; `sem fd=` :347 < :352 -> :353; `tfd fd=`
+    :457 < :462 -> :463), so an aborted mint still posts
+    census=1 -- the arm's `!<stage> fail` exclusion only
+    dedups the fail line. `frk` is clean (`c < 0` check
+    :397 precedes emit :404). The doc's "an abort mark
+    can never count as its stage" (:91) is literally true
+    at mark level only.
+  F-W25EFD-REV-2 (n) the sidecar's "The served sibling
+    censuses stay byte-identical in shape (all-zero
+    fields)" (:172-173) is falsified by this carrier's
+    own census block: `w25fp done: ... stq=250` (:114681)
+    and `w25fm done: ... stq=54` (:114682) -- the two
+    feeds the sidecar itself cites (:181-184) -- plus
+    w25rtc drd=30 (:114676), w25mf U64_MAX sentinels
+    (:114680), w18 samples=1/seen=1/hits=1 (:114695-
+    :114699), w23 ipi=28 (:114658), w19sb exits=19478
+    (:114672), w21 efer_ok=2 (:114673), w15net/w17x3
+    (:114662/:114665/:114666/:114670), w15 blk st=0xf
+    (:114645). The sidecar self-contradicts within ~10
+    lines; the phrase also propagated into the impl's
+    TRACK-U row.
+  F-W25EFD-REV-3 (n) the `one` leg's "spent spec all-
+    zero" record is half unasserted -- `one_ok` presets
+    `cur.it_interval={1,1}` before gettime (:495-496) but
+    re-checks only `it_value` (:499-501); a kernel
+    regression returning nonzero it_interval still posts
+    ok=1.
+
+EXPECTED-RED (the paired FAILED-name diff):
+  r_rev_w25_eventfd::tests::defect_n_w25efd_rev{1,2,3}_*
+    x3 -- this lane's defect pins, expected-red by design
+    (assert FIXED states).
+
+GATES (verbatim tails):
+
+  paired r01a-host suite (FAILED-name diff in
+  kernel/logs/rev-w25-eventfd/suite-failed-diff.txt):
+  base: test result: FAILED. 10349 passed; 732 failed; 19
+    ignored; 0 measured; 0 filtered out; finished in 54.73s
+  head: test result: FAILED. 10366 passed; 735 failed; 19
+    ignored; 0 measured; 0 filtered out; finished in 83.85s
+  head-only newly-red: 3 tests
+  healed (base-red -> head-green): 0 tests
+  (an earlier concurrent attempt flaked s7 + da1 on the
+  shared /tmp scratch dir + a cold parallel link artifact;
+  both re-verified green individually on both trees -- see
+  the diff file's run note)
+
+  own module:
+  `cargo test --lib r_rev_w25_eventfd::` -> 16 passed, 3
+    defect_* FAILED (expected-red), review_bookkeeping ok.
+
+  check-abi-freeze: PASS -- bound proof @ 50da743d9d5f
+  (2 drifted rows covered by 1 new marker; frozen surface
+  identical to committed manifest)
+
+  FEATURED vmm_smoke build: Finished `release` profile
+  [optimized] target(s) in 47.83s (w22-virtio-console,
+  agent.ld link flags).
+
+  persona rebuild: init sha256
+  8ab0fe56bc6f6d766e084c008656a609d95803d9b9b8da23c102d4
+  bd2a670d5d -- byte-identical to the sidecar record;
+  cpio sha256
+  7f58e679766a3c949f707a02b47c1915c474e583a898911c8731a
+  bb7c30d6475 -- byte-identical (15872 B). gcc emits the
+  two pre-existing shared-header warnings verbatim
+  (w25-proc-uart.h:191 w25_execve, :162 w25_dup2) under
+  the pack script's real -Os build -- zero lane-local.
+
+  US-ASCII: authored surfaces (pin, review doc, sidecar,
+  evidence, audit, diff) all ASCII-verified.
+
+PAIRED ATTRIBUTION: the three defect_* reds are this
+lane's authored expected-red pins; zero unrelated new
+reds; zero healed.
+
+RESIDUALS: repo-wide CI is systemically red (billing
+block); the local gates above are the verification
+record.

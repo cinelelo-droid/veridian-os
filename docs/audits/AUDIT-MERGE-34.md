@@ -185,6 +185,16 @@ shape census.
 - Conflict markers at tip: zero on TRACK-U, lib.rs,
   .gitignore, init/src/loader.rs, vmm_smoke/src/linux_leg.rs
 
+Post-merge note: `wave1/integration` advanced past the audit
+tip before this lane landed (`df79c9ef7` rev/w25-eventfd +
+`2bc961864` corr/w25-eventfd). Union-adopted at merge;
+branch totals become TRACK-U 870, decls 1,088, MODS 1,116,
+ROWS 823, `fn defect_` sites 706 (+3 rev pins). Outside the
+audited window; own pins' literals re-aimed to merged truth
+under `Re-aim (audit-merge-34)`. Sibling n-AM34-3
+observation: `r_rev_w25_eventfd` also lands with the
+2-line shared-tail-only END decl.
+
 ## Paired-suite gate
 
 Detached base worktree `@2b1cbd538` vs branch tip worktree,

@@ -85,7 +85,10 @@ exit_status=0, zero panic/BUG/Oops/vec=0xd):
              read returns the 8-byte expiration count 1, the
              next NONBLOCK read -EAGAINs, a bounded re-poll
              (150ms) stays silent, timerfd_gettime reports the
-             spent spec all-zero
+             spent spec's it_value all-zero (the asserted
+             one_ok conjunct; the it_interval half is preset
+             to {1,1} before the call as the silent-pass
+             guard and is not re-checked)
   :67023  w25ef per rc=0 n=8 exp=4 ex2=3 dis=0 dr=-11 p0=0 ok=1
           -- 100ms/100ms periodic: ~350ms of guest sleep
              accumulates 4 expirations into ONE read, ~250ms
@@ -169,9 +172,19 @@ CENSUS machinery (vmm_smoke, test domain):
   -- four real fail marks, four guards, no dead guard;
   teardown prints "w25ef done: ini= efd= acc= pol= sat= sem=
   sct= frk= shr= rp= tfd= one= per= all= wr=" after the
-  w25sf done block. The served sibling censuses stay byte-identical in
-  shape (all-zero fields); the `w25ef`/`w25ec`/`w25ez`
-  prefixes are unused elsewhere as counted mark prefixes
+  w25sf done block. The unstarted sibling censuses stay
+  byte-identical zero-fielded sets (w25tl/w25ud/w25sh/
+  w25p/w25sig/w25fx/w25mm/w25ux/w25fd/w25pt/w25ep + the
+  fifo-shape `w25fp done:` :114688 + w25lk/w25in/w25ss/
+  w25mq/w25sp); the live siblings report their own nonzero
+  counts verbatim -- the staged-feed consumers `w25fp
+  done:` `stq=250` :114681 + `w25fm done:` `stq=54`
+  :114682, `w25rtc done:` `drd=30` :114676, the `w25mf`
+  U64_MAX sentinels :114680, `w18` `samples=1` :114695,
+  `w23 done:` `ipi=28` :114658, `w19sb` `exits=19478`
+  :114672, `w21` `efer_ok=2` :114673 -- and the
+  `w25ef`/`w25ec`/`w25ez` prefixes are unused elsewhere as
+  counted mark prefixes
   (collision-checked at authoring, repo-wide grep --
   `w25ecz` garbles cannot form `w25ec wr`).
 

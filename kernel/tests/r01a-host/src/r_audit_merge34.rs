@@ -60,9 +60,9 @@
 //!     consistent (136 PT_LOAD 111+14+11 + 16 stack + DDENV =
 //!     demand 153, band 3888..4041 = limit - base); loader
 //!     arm `=> 5_260` == live 5_260; 33 new rev-lane defect
-//!     pins (696 `fn defect_` text sites at audited tip, 703
-//!     with this file). This lane
-//!     authored zero heals; its own admits bind
+//!     pins (696 `fn defect_` text sites at audited tip, 706
+//!     post-merge incl. own file + 3 post-window rev pins).
+//!     This lane authored zero heals; its own admits bind
 //!     `Re-aim (audit-merge-34)`.
 //!
 //! The merge-survival table (20 merges in landing order):
@@ -289,12 +289,14 @@ mod tests {
         let gi = read_anchor(GITIGNORE);
         let loader = read_anchor(LOADER);
         // TRACK-U row census: 850 at window base -> 867 at the
-        // audited tip (+17 window lanes, zero removed), 868 on
-        // this branch with this lane's END row.
+        // audited tip (+17 window lanes, zero removed), +2
+        // post-window landings (rev-w25-eventfd, corr-w25-eventfd
+        // merged at df79c9ef7/2bc961864 after this lane's audit
+        // tip), +1 this lane's END row = 870 on this branch.
         assert_eq!(
             track.lines().filter(|l| l.starts_with("| ")).count(),
-            868, /* Re-aim (audit-merge-34): audited tip 867 + own row */
-            "TRACK-U row census drifted from audited 867 + own row"
+            870, /* Re-aim (audit-merge-34): audited tip 867 + 2 post-window lanes + own row */
+            "TRACK-U row census drifted"
         );
         // END-decl chronology: each window lane's decl appears
         // once and the END chain sits in landing order; this
@@ -317,6 +319,10 @@ mod tests {
             "pub mod r_rev_w25_signalfd;",
             "pub mod r_w25_sysv_sem;",
             "pub mod r_corr_w25_signalfd;",
+            // Post-window landings admitted after this lane's
+            // audited tip (union-adopted at merge).
+            "pub mod r_rev_w25_eventfd;",
+            "pub mod r_corr_w25_eventfd;",
             // This lane's own decl lands at END.
             "pub mod r_audit_merge34;",
         ];
@@ -332,11 +338,12 @@ mod tests {
             last_pos = pos;
         }
         // Decl census: 1,068 at window base -> 1,085 at the
-        // audited tip (+17), 1,086 on this branch.
+        // audited tip (+17), +2 post-window decls, +1 own decl =
+        // 1,088 on this branch.
         let decl_total = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
-            decl_total, 1_086, /* Re-aim (audit-merge-34): audited tip 1085 + own decl */
-            "decl census drifted from audited 1085 + own decl"
+            decl_total, 1_088, /* Re-aim (audit-merge-34): audited tip 1085 + 2 post-window + own decl */
+            "decl census drifted"
         );
         let mut seen = std::collections::HashSet::new();
         for l in lib.lines().filter(|l| l.starts_with("pub mod ")) {
@@ -564,7 +571,9 @@ mod tests {
             }
         }
         assert_eq!(
-            sites, 703,
+            // Audited tip 696 + 7 own-file sites + 3 post-window
+            // rev-w25-eventfd defect pins (union-adopted).
+            sites, 706,
             "defect fn-site census drifted (audited 696 + 7 own-file sites)"
         );
     }
