@@ -973,3 +973,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # needle slices + source audit + paired suite diff)
 !kernel/logs/rev-w25-pthread/**/*.log
 !kernel/logs/rev-w25-pthread/**/*.txt
+
+# rev-w25-epoll lane evidence dir (the hostile review's needle
+# slices + source audit + paired suite FAILED-set diff)
+!kernel/logs/rev-w25-epoll/**/*.log
+!kernel/logs/rev-w25-epoll/**/*.txt
