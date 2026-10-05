@@ -1,0 +1,54 @@
+paired suite-failed diff -- rev/w25-ipv6 vs base @d674daac2
+================================================================
+method (verbatim commands, run SEQUENTIALLY from /tmp, separate
+CARGO_TARGET_DIRs; FAILED-name sets extracted by
+`grep -oE '^    [a-zA-Z0-9_:]+::tests::[a-zA-Z0-9_]+' | sed 's/^    //'
+ | sort -u`, then `comm -23/-13`):
+
+  base leg:
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/tmp/rwv6-base \
+      CARGO_TARGET_DIR=/tmp/rwv6-base-target \
+      cargo test --manifest-path \
+      /tmp/rwv6-base/kernel/tests/r01a-host/Cargo.toml \
+      --lib
+    -> test result: FAILED. 10779 passed; 818 failed; 19 ignored
+       (55.14s); 816 distinct FAILED names extracted.
+    base worktree: /tmp/rwv6-base @d674daac2 detached (the
+    integration tip the review cut from).
+
+  head leg:
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-w25-ipv6 \
+      CARGO_TARGET_DIR=/tmp/rwv6-head-target \
+      cargo test --manifest-path \
+      /home/ubuntu/repos/veridian-os-rev-w25-ipv6/kernel/tests/r01a-host/Cargo.toml \
+      --lib
+    -> test result: FAILED. 10792 passed; 821 failed; 19 ignored
+       (55.36s); 819 distinct FAILED names extracted.
+
+HEALED (red at base, green at head): 0
+
+NEWLY-RED (green/absent at base, red at head): 3, all
+expected-red `defect_*` pins authored by this lane --
+each asserts the FIXED state for a recorded finding and
+stays red until a corr lane heals the surface:
+  r_rev_w25_ipv6::tests::defect_m_w25v6_rev1_stage_span_underprovisioned
+      (panics "no prov entry names this defect's lane" on
+      the first gate; the limit arm also still reads 4048
+      < the 4051 the fixed state needs)
+  r_rev_w25_ipv6::tests::defect_m_w25v6_rev2_end_comment_describes_forked
+      (panics on the stale `a REAL forked ::1 TCP6
+      listener` text inside the lib.rs END block)
+  r_rev_w25_ipv6::tests::defect_n_w25v6_rev3_denial_provenance_unnamed
+      (panics "no w25-ipv6 surface names the committed
+      denial log")
+
+No other pin moved: all 15 green re-derivation pins pass
+on the head tree; every sibling-lane pin is red-or-green
+identically to base. The lane's delta is review-only
+(docs + own pin file + evidence + bookkeeping) -- ZERO
+production/lane bytes, so no committed-delta scope/records
+class trips: the honest newly-red figure is 3 (the defect
+class), not the ~30 an impl lane's tools+docs+tests delta
+carries.

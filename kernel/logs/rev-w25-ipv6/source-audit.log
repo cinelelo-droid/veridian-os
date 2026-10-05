@@ -1,0 +1,140 @@
+# rev-w25-ipv6 source audit -- adversarial re-derivation notes
+# All paths read on the reviewed tip d674daac2 (the union of
+# ipv6-merge 968072e91 + sched-merge); the merge under review is
+# 968072e91 (parents 9848de921 / lane tip 9a623adb7).
+
+== emit-after-check audit: every counted w25v6 emit site vs
+   its gate (init.c line refs) ==
+:v6_open (:177) emits "veridian-ldd guest: w25v6 " +
+  optional "fail " + stage -- the fail token makes abort
+  marks structurally incapable of aliasing counted needles.
+Counted stages (29 = bm 0x1fffffff), emit style:
+  arg-style (ok_<s> assigned before the emit):
+    ini:482(ok_ini) lsk:664 lbn:675 wbn:690 lst:704
+    tx:872 rx:898 eco:917 usb:990 ubn:999 utx:1020
+    udp:1064 wsk:1083 wck:1173 rf1:1195 rf2:1213 rf3:1231
+    verdict:1298(all_ok)
+  gate-style (v6_open("<s>", 1) inside `if (ok_<s>)`):
+    ifup:572 if6:604 ll:645 con:733 gsn:760 acp:787
+    apn:820 gpn:843 wac:960 urx:1052 wtx:1117 wrx:1161
+  audited: every arg-style site follows its `ok_<s> =`
+  assignment in source order; every gate-style ok-emit sits
+  inside the `if (ok_<s>)` block. NO counted stage emits a
+  literal ok=1 before its check (the memfd-seal ini defect
+  class is absent here).
+  done:1263 + rpl:1312 emit unconditionally but carry only
+  computed conjunction fields; cls:929 emits
+  `sc == 0 && sa2 == 0 && cc == 0 && ca == 0` from observed
+  shutdown/close rcs; verdict:1298 carries all_ok.
+
+== both-ends-real claim ==
+acp (:777) = w25v6_accept(lsk, &peer, &alen) returns fd=6 on
+the wire -- a NEW descriptor (lsk fd=3, conn fd=4, usb fd=5,
+wsk fd=7 on the log's own allocation order). ok_acp requires
+peer family AF_INET6 + byte-exact ::1 (15-zero loop +
+addr[15]==1) + peer.sin6_port != 0.
+apn (:809-816): getpeername(acp) vs self (connector's
+getsockname, captured at gsn, never overwritten): ok_apn =
+rc==0 && ::1 && self.sin6_port != 0 &&
+peer.sin6_port == self.sin6_port. `eq=1` prints inside the
+gate. The claim "getpeername(accepted) ==
+getsockname(connector)" re-derives byte-exact on addr (::1
+both, printed observed) + port (50052 both). scope printed
+sc=0 observed on both (not folded into eq -- waived).
+gpn (:830-840): getpeername(conn) == ::1:9666 the listener.
+
+== NDP / wire leg (linux_leg.rs) ==
+v6_* counters declared :6501-6511; W25V6_PEER=fe80::2 :7097,
+W25V6_PORT=9566, W25V6_REQ=b"W25V6Q", W25V6_ANS=
+b"W25V6-REPLY". w25v6_cksum6 (:7115) folds the RFC 8200
+pseudo-header (src/dst 16B + u32 len + nh) + datagram;
+returns !(S(ph)+S(dg)) -> 0 on a valid filled packet (the
+accept check `!= 0` routes to v6_udk), the fill value on a
+zeroed-field build. w25v6_na_pkt (:7137): hop 255, type 136,
+flags 0x6000_0000 (S|O, no R), target W25V6_PEER, TLLA
+option type2/len1 W21_GW_MAC, checksum filled before return.
+w25v6_udp6_pkt (:7177): eth swap + v6 src PEER/dst guest-ll
+hop 64 + UDP sport 9566/dport request-source + length +
+checksum fill + W25V6_ANS+nonce payload.
+0x86dd dispatch arm (:9120, end of end_tx_frame's chain):
+  ty 135 target==PEER -> v6_nsq++ + stage w25v6_na_pkt (nas)
+  ty 135 other target -> v6_dad++ (never answered -- an NA
+    would veto the guest's own addrconf)
+  ty 133 -> v6_rsq++ (never answered -- an RA would install
+    ::/0 and collapse the -ENETUNREACH bound)
+  nh==0 hbh -> v6_unx++
+  nh==17 UDP6 dst==PEER && dport==9566: cksum6 accept check
+    (fail -> v6_udk), payload==W25V6Q+nonce -> v6_udq +
+    build reply + self verify-fold -> v6_udv then stage ->
+    v6_uda; verify-fail -> v6_udf; malformed -> v6_udb.
+census print `w25v6 done:` appended after `w25dr done:`
+inside w15net_done (:9843 fn; printed at :34353 early
+all-zero + :244434 teardown).
+Synthesized side honestly disclosed: NA + UDP6 reply are
+built in-model; the guest's NS/RS/MLD egress is real.
+
+== refusals ==
+rf1 (:1195): connect to fec0::dead:1 site-local -> rc -101
+ENETUNREACH (the wire never installs ::/0).
+rf2 (:1213): bind to never-assigned 2001:db8::5 -> rc -99
+EADDRNOTAVAIL.
+rf3 (:1231): re-bind ::1:9666 while lsk fd=3 still open ->
+rc -98 EADDRINUSE.
+Same-family valid binds rc=0 in-run: lbn ::1:9666, wbn
+:::9667, ubn ::1:9668 -> refusals not over-broad.
+
+== in-process justification ==
+Carrier carries the w15 excd ledger: vec=0xe header +
+tr/ar/dt record :41868-:41869 + v=0xe entries :41888,
+:41896, :41905, :48218 (cpl=3 + cpl=0). The ledger
+machinery is real; run4's own COW-fault log is not
+committed but the claim is disclosed verbatim in the
+sidecar's superseded-runs record. Persona: no fork/clone/
+wait4 calls; init.c:31 "No fork". TRUE.
+
+== stage_span chain (F-W25V6-REV-1) ==
+loader.rs :2804 `base: 3888, limit: 4048` -- prov entry
+`/* Re-aim (w25-ipv6, FEATURED re-measure) ... */` at the
+chain END; the w25-sched entry is unioned inside the ipv6
+block (merged text shape). Denial literal `staging demand
+160 exceeds declared span 3888..4047; denied` verified
+verbatim at kernel/logs/w25-sched/
+baseline-denial-d160.host-smp1-m768.log:216 -- the sibling's
+committed baseline; NO w25-ipv6 surface names it (F-3).
+FEATURED union ELF re-measured with the recorded recipe
+(byte-identical control at 3e867891d):
+  9a623adb7 lane tip : 118+14+11 = 143 -> demand 160
+  968072e91 merge    : 119+15+11 = 145 -> demand 162 > 160
+  d674daac2 tip      : 120+15+11 = 146 -> demand 163 > 160
+  capacity = limit - base = 160. OVER-PROVISIONED at this
+  lane's own merge and on the tip -- the next carrier run
+  denies at staging.
+
+== merge scope ==
+`git diff --name-only 968072e91^1 968072e91` = 13 files:
+.gitignore, TRACK-U-NATIVE-USERLAND.md, docs/tracku/
+W25_IPV6.md, init/src/loader.rs (numstat 1+/1- = the
+limit-line rewrite), kernel/logs/solo-integration/
+w25-ipv6.cmd.txt, carrier pair, lib.rs, r_w25_ipv6.rs,
+pack-w25-ipv6-initramfs.sh, w25-ipv6-init.c,
+w25-ipv6-uart.h, vmm_smoke/src/linux_leg.rs.
+ZERO kernel/src/shared/libveridian bytes; init touched only
+at the declared re-aim line. TRUE.
+
+== lib.rs END admit comment (F-W25V6-REV-2) ==
+lib.rs :24407-24409 describes "a REAL forked ::1 TCP6
+listener child (accept/getpeername/read/write/shutdown,
+pipe report, exit 42)" -- run4's abandoned design. The
+shipped persona is single-process; every other surface
+(lane doc :75-83, sidecar :64-101, TRACK-U row "NO FORK")
+records the in-process disclosure. The admit comment alone
+is stale. m-class.
+
+== bookkeeping ==
+TRACK-U `| w25-ipv6 |` singleton (:1300) naming the real
+sha + bm + NO FORK + re-aim; MODS sorted
+(r_rev_w25_inotify < r_rev_w25_ipv6 < r_rev_w25_memfd_seal),
+ROWS pair-adjacent after `| w25-ipv6 |`; .gitignore pair at
+:1297-1304 for the impl dir. Sidecar records runs 1-4
+superseded + run5 canonical + paired numbers + the expected-
+red classification. All lane surfaces US-ASCII.
