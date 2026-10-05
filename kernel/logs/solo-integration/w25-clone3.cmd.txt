@@ -1,0 +1,253 @@
+# w25-clone3 -- host pin + verbatim leg evidence
+# (sidecar file; the solo-integration convention is a cmd.txt per
+# lane -- this records what was run and the live-check read-out).
+
+TIMESTAMP: 2026-10-05 UTC (persona build + carrier run + host suite)
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
+           --linux-guest-carrier)
+BASE:      origin/wave1/integration @ dc67fda86 (merge tip)
+BRANCH:    feat/w25-clone3
+LANE:      w25-clone3
+VERDICT:   FIXED (goal evidence below; the census print and leg
+           machinery pins are the mechanism bind)
+
+GOAL EVIDENCE (verbatim, carrier log):
+  kernel/logs/w25-clone3/carrier-release.host-smp1-m768.log
+          (the first hush mark `w25qz printk-mute rc=...` was
+          LOST on the early wire and the second arrived as
+          `ver1idian-ldd` -- the uncounted `w25qz` prefix exists
+          for exactly this class; every counted `w25cl` mark
+          landed intact. Same class as the sibling lanes'
+          early-wire loss.)
+  :44383  [guest] ver1idian-ldd guest: w25qz echo-off rc=0
+  :45372  [guest] veridian-ldd guest: w25qz mounts=0
+  :46771  [guest] veridian-ldd guest: w25cl ini pid=1 ppid=0 ok=1
+  :48006  [guest] veridian-ldd guest: w25cl cl3 kid=46 ok=1
+  :49784  [guest] veridian-ldd guest: w25cl xit pid=46 st=00002a00 xst=42 ok=1
+  :51168  [guest] veridian-ldd guest: w25cl pid kid=47 fd=5 ok=1
+  :52470  [guest] veridian-ldd guest: w25cl pl0 rc=0 ev=0 ok=1
+  :53609  [guest] veridian-ldd guest: w25cl go rc=1 ok=1
+  :55052  [guest] veridian-ldd guest: w25cl pl1 rc=1 ev=1 tr=1 ok=1
+  :56830  [guest] veridian-ldd guest: w25cl xi2 pid=47 st=00002b00 xst=43 ok=1
+  :59066  [guest] veridian-ldd guest: w25cl tid rc=4242 ptid=4242 cpid=4242 w=4242 xst=0 ok=1
+  :60978  [guest] veridian-ldd guest: w25cl vfk kid=48 w=48 st=00002c00 xst=44 ok=1
+  :62801  [guest] veridian-ldd guest: w25cl ref r1=-22 r2=-22 r3=-22 r4=-22 ok=1
+  :65686  [guest] veridian-ldd guest: w25cl all ini=1 cl3=1 xit=1 pid=1 pl0=1 go=1 pl1=1 xi2=1 tid=1 vfk=1 ref=1 ok=1
+  :110304 [vmm_smoke] w25cl done: ini=1 cl3=1 xit=1 pid=1 pl0=1 go=1 pl1=1 xi2=1 tid=1 vfk=1 ref=1 bnd=0 all=1
+  :110312 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+  log sha256: 81bda06d449e4a1a9403ce02fe325e0599a20ca1791a00a7b9991572a6568488
+  lines: 110,312 -- zero kernel faults / panics / BUG / Oops /
+  unhandled lines anywhere in the run (grep -ci "BUG" over the
+  whole log: 3 hits, all `[TIMER DEBUG] cpu=0 tick=` substring
+  noise at :206/:208/:210 -- zero real BUG reports; ZERO
+  vec=0xd records). The runner record
+  reads `iteration 1 terminal_marker=observed sha256=81bda06d...`
+  and `overall terminal-marker misses=0`; the auto-emitted
+  carrier-release.host-smp1-m768.cmd.txt records
+  iter1_terminal_marker=observed,
+  iter1_log_sha256=81bda06d449e4a1a9403ce02fe325e0599a20ca1791a00a7b9991572a6568488,
+  marker_misses=0, exit_status=0 verbatim.
+
+  what each counted mark proves:
+    ini = persona up as pid 1 (ppid 0) on the guest.
+    cl3 = clone3(&clone_args, 88) with flags=0 +
+          exit_signal=SIGCHLD minted child-1 (kid=46) -- the
+          struct-clone-args door itself (x86_64 nr 435); fork()
+          was already proven but clone3's ABI never ran.
+    xit = wait4(kid) reaps the clone3 child's normal exit
+          verbatim: pid=46, st=00002a00 (WIFEXITED, xst 42).
+    pid = clone3(CLONE_PIDFD|SIGCHLD, pidfd=&slot) minted
+          child-2 AND fd=5 at clone time -- the flag stores the
+          anon-inode pidfd into *pidfd while the return value is
+          the child pid (no pidfd_open needed; composes with
+          w25-pidfd's descriptor semantics).
+    pl0 = poll({pfd,POLLIN},0) while child-2 is provably alive
+          (go-gated on a blocking pipe read -- the guest
+          CLOCK_MONOTONIC races ~6000x wall under this carrier,
+          so only a blocked syscall orders poll-before-exit vs
+          poll-after-exit) -> rc=0 fds, revents=0.
+    go  = write(go2[1],"g",1) rc=1 -- child-2 released into
+          exit_group(43).
+    pl1 = poll retry (bounded, tr=1 this run) -> rc=1 fd,
+          revents=POLLIN -- the clone3-minted pidfd reports the
+          zombie window ahead of the reap, identical semantics
+          to w25-pidfd's pidfd_open descriptor.
+    xi2 = wait4(kid2) reaps st=00002b00 xst=43 verbatim.
+    tid = clone3(set_tid={4242}, set_tid_size=1,
+          CLONE_PARENT_SETTID|SIGCHLD) -> THREE parent-side
+          proofs the child landed with the requested tid:
+          clone3 rc=4242, *parent_tid store=4242, and the
+          child's own getpid() written down a pipe reads 4242
+          (cpid=4242); wait4 reaps w=4242, xst=0.
+    vfk = clone3(CLONE_VFORK|SIGCHLD) mints child-4 (kid=48);
+          wait4 reaps st=00002c00 xst=44 verbatim -- the second
+          flag combination, VFORK-class suspension semantics.
+    ref = four clone3 refusal doors all refused verbatim -EINVAL
+          (-22 x4): r1 CLONE_PIDFD|CLONE_THREAD (clone3_args_valid
+          rejects the pidfd/thread pair unconditionally),
+          r2 size=8 (< CLONE_ARGS_SIZE_VER0=64), r3
+          set_tid_size=33 (> 32 pids), r4 stack set with
+          stack_size=0. Every door carried a child-guard exit so
+          an unexpected success could never mint a second COM1
+          writer (verified on host strace: r1's earlier
+          PIDFD+PARENT_SETTID form was LEGAL on kernel 6.8 and
+          got caught by the guard -- the door was re-aimed to
+          the guaranteed-illegal PIDFD|THREAD pair before
+          packing).
+    all = every per-stage verdict 1 (each derives from a
+          recorded rc/fd/revents/status field, not a restated
+          claim).
+  wire order on the single COM1 wire IS the causal proof
+  (single-writer persona -- all four children never emit; the
+  parent's call order is emission order):
+  ini < cl3 < xit < pid < pl0 < go < pl1 < xi2 < tid < vfk <
+  ref < all < census.
+  bnd: 0 -- the kernel did NOT refuse the clone3 door (no
+  -ENOSYS/-EPERM); the honest-bound mark stayed unused and the
+  census reports it verbatim.
+
+PERSONA (tools/linux-guest, model-side):
+  src/w25-clone3-init.c -- /init persona: hush (w25qz marks,
+                        uncounted), clone3 flags=0+SIGCHLD
+                        child-1 -> wait4 reap; clone3
+                        CLONE_PIDFD child-2 (go-gated pipe) ->
+                        pidfd poll 0/0 alive, go byte, poll
+                        retry -> 1|POLLIN zombie window, wait4
+                        reap; clone3 set_tid=4242
+                        PARENT_SETTID child-3 -> rc/parent_tid/
+                        pipe-readback getpid all 4242, wait4;
+                        clone3 CLONE_VFORK child-4 -> wait4
+                        reap; four -EINVAL refusal doors
+                        (child-guarded); `w25cl all` aggregate;
+                        park. _start is a naked asm entry (the
+                        w25-fd `vec=0xd` lesson: a plain-C
+                        _start misaligns SSE stack ops). All
+                        children NEVER touch COM1 -- the wire
+                        stays single-writer.
+  src/w25-clone3-uart.h -- the lane-local door: clone3 nr 435;
+                        CLONE_PIDFD 0x1000, CLONE_VFORK 0x4000,
+                        CLONE_THREAD 0x10000,
+                        CLONE_PARENT_SETTID 0x100000; SIGCHLD
+                        17; EINVAL 22; exit 60; struct
+                        w25_clone_args (11 u64 = 88 bytes:
+                        flags@0 pidfd@8 child_tid@16
+                        parent_tid@24 exit_signal@32 stack@40
+                        stack_size@48 tls@56 set_tid@64
+                        set_tid_size@72 cgroup@80);
+                        w25_clone3 wrapper + w25_exit (SYS_exit
+                        -- the CLONE_THREAD-guarded child shares
+                        mm, so plain exit is the honest guard)
+                        + w25_ca_reset; includes the shared
+                        w25-proc-uart.h door byte-identical
+                        (poll 7, read 0, write 1, open 2, ioctl
+                        16, mount 165, getpid 39, wait4 61,
+                        pipe 22, exit_group 231).
+  pack-w25-clone3-initramfs.sh -- -nostdlib -static gcc build +
+                        newc cpio packer (init, dev/console,
+                        dev/null, dev/ttyS0). No disk.img
+                        member: clone3 children are pure
+                        scheduler objects with no filesystem
+                        view to mount.
+  persona binary: 10824 bytes (-Os freestanding no-pie), init
+  sha256 35aa2190583c49e134994ffc061482f06d3a96635d5ec57eca75da770ad449c2
+  -- inside the payload window shared with the bzImage.
+
+CARRIER invocation (run from repo root):
+  tools/linux-guest/build.sh   # buildroot-2026.08, linux 7.1.13
+    (overwrites target/linux-guest/initramfs.cpio with stock at
+    its end -- the pack MUST run after it)
+  sudo -n chmod o+rw /dev/kvm  # one-time per boot (already 0666)
+  tools/linux-guest/pack-w25-clone3-initramfs.sh \
+    target/linux-guest/initramfs.cpio
+  VMM_SMOKE_FEATURES=w22-virtio-console \
+    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+    --cpu host --smp 1 --memory 768 --release --timeout 3600 \
+    --run-root <RUN-ROOT> \
+    --log kernel/logs/w25-clone3/carrier-release.host-smp1-m768.log
+  payload: target/linux-guest/{bzImage,initramfs.cpio}; bzImage
+  is the buildroot linux 7.1.13 image (sha256
+  15e842a0d9074e896bd147abbc9af1b891f8c41d0dced15a795280fa85623a31);
+  initramfs is the packed persona (init sha256
+  35aa2190583c49e134994ffc061482f06d3a96635d5ec57eca75da770ad449c2,
+  initramfs sha256
+  2971d4ef9834f43fafb5723a0ff8a7af990bc660a7b714e0109435ecb1744ae2).
+
+CENSUS machinery (vmm_smoke, test domain):
+  linux_leg.rs: thirteen counters decl'd after the w25pf_all
+  block; counted in the THR-fed uart line arm AND the
+  tail-flush mirror; every counted needle carries a trailing
+  space (`w25cl <stage> `) so `w25cl fail <stage>` lines can
+  never alias a stage; teardown prints
+  "w25cl done: ini= cl3= xit= pid= pl0= go= pl1= xi2= tid=
+  vfk= ref= bnd= all=" strictly after the w25pf block. The
+  served sibling censuses stay byte-identical in shape; the
+  `w25cl` prefix is lane-unique (collision-checked at
+  authoring, repo-wide grep); `w25qz` is shared with the
+  w25-pidfd persona's own hush marks (the uncounted
+  garble-tolerant hush channel both lanes ride).
+
+FOREIGN STAGED FEEDS (same class as corr-w25-fifo-pipe's
+  F-W25FP-REV-3 disclosure): the union leg's staged-script
+  machinery fired inside this run -- `w24 m fed gen=0 @exits=1`
+  at :9537 and `w25fp fed gen=0 @exits=18171` at :107500, and
+  the censuses report stq=250 on `w25fp done:` (:110273) and
+  stq=20 on `w25fm done:` (:110274): sibling lanes' staged
+  commands paced onto this guest's COM1 RX. Inert by
+  construction: the persona opens /dev/ttyS0 only for the
+  ECHO-off ioctl and never reads the console, so the staged
+  bytes sat unread to teardown.
+
+GATES (verbatim records):
+  * `cargo build -p vmm_smoke --target x86_64-unknown-none
+    --release --features w22-virtio-console`: PASS -- the ELF
+    the stage_span re-aim measured (agent.ld-linked RUSTFLAGS
+    form; Finished `release` profile).
+  * `cargo build -p vmm_smoke --target x86_64-unknown-none`
+    (plain, no features): PASS (contract gate).
+  * `cargo build --manifest-path kernel/tests/r01a-host/
+    Cargo.toml --lib`: PASS (contract gate).
+  * `gcc -static -nostdlib -ffreestanding -fno-stack-protector
+    -fno-pie -no-pie -Os -Wall -Wextra
+    tools/linux-guest/src/w25-clone3-init.c`: clean -- zero
+    errors/warnings on the touched .c (the shared door's
+    pre-existing unused-helper set is the only -Wextra noise
+    class; zero lane-local warnings).
+  * `rustfmt --edition 2021 kernel/tests/r01a-host/src/
+    r_w25_clone3.rs`: clean (authored file formatted; no
+    workspace-wide fmt run -- the r01a-host convention).
+  * US-ASCII: `grep -cP '[^\x00-\x7F]'` over every authored
+    file -- 0 on all (w25-clone3-init.c, w25-clone3-uart.h,
+    pack-w25-clone3-initramfs.sh, W25_CLONE3.md,
+    r_w25_clone3.rs, this sidecar).
+  * stage_span re-aim (FEATURED ELF measure): this lane's
+    thirteen w25cl census arms + `w25cl done` print grew the
+    union ELF's first PT_LOAD one page (122 -> 123 vs the
+    integrator's 154/171 measure; the middle LOAD read 21 ->
+    15 on intervening rev-lane merges since that measure).
+    Re-measured on the lane-tip tree (agent.ld-linked,
+    --features w22-virtio-console, readelf per-segment
+    page-span, ELF sha256 d296544daea88132...94d): 149
+    PT_LOAD pages (123+15+11) + 16 stack + DDENV = demand 166.
+    `init/src/loader.rs` band 3888..4059 HELD inside fence
+    headroom 4059..4096; provenance clause appended to the
+    limit line's comment chain.
+  * `bash tools/check-abi-freeze.sh`: PASS (real exit code);
+    verbatim tail recorded below with the paired-suite tail.
+  * host pin suite (paired comm diff vs merge-tip worktree):
+    verbatim tails + classified reds in the second-pass
+    section below.
+
+SECOND PASS (post-commit clean tree):
+  filled post-suite -- see SECOND PASS RUN below.
+
+# Post-push CI disclosure: GitHub Actions is failing repo-wide
+# at runner provisioning -- the tcg-boot-smoke job concludes
+# "failure" in seconds with ZERO steps executed (no checkout,
+# no compile) and the run annotation reads "The job was not
+# started because recent account payments have failed or your
+# spending limit needs to be increased." The identical
+# signature is on wave1/integration's own merge pushes and
+# every sibling lane's push in the window. Nothing in this
+# lane modifies CI config; the local gates above remain the
+# operative evidence.

@@ -1396,3 +1396,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # under kernel/logs/rev-w25-fanotify/).
 !kernel/logs/rev-w25-fanotify/**/*.log
 !kernel/logs/rev-w25-fanotify/**/*.txt
+# w25-clone3 lane evidence logs (the carrier log + cmd.txt live
+# under kernel/logs/w25-clone3/).
+!kernel/logs/w25-clone3/**/*.log
+!kernel/logs/w25-clone3/**/*.txt

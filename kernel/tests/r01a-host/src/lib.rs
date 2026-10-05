@@ -12413,6 +12413,7 @@ pub fn successor_admits(label: &str) -> bool {
 
         "r_w25_blk_write_path", /* Re-aim (w25-blk-write-path): this lane's pin mod admitted sorted */
         "r_w25_chroot_pivot", /* Re-aim (w25-chroot-pivot): this lane's pin mod admitted sorted */
+        "r_w25_clone3", /* Re-aim (w25-clone3): this lane's pin mod admitted sorted */
         "r_w25_dns_resolve", /* Re-aim (w25-dns-resolve): this lane's pin mod admitted sorted */
         "r_w25_epoll", /* Re-aim (w25-epoll): this lane's pin mod admitted sorted */
         "r_w25_eventfd", /* Re-aim (w25-eventfd): this lane's pin mod admitted sorted */
@@ -13411,6 +13412,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-blk-write-path-rev |", /* Re-aim (rev-w25-blk-write-path): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-chroot-pivot |", /* Re-aim (w25-chroot-pivot): this lane's ledger row admitted sorted */
         "| w25-chroot-pivot-rev |", /* Re-aim (rev-w25-chroot-pivot): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-clone3 |", /* Re-aim (w25-clone3): this lane's ledger row admitted sorted */
         "| w25-dns-resolve |", /* Re-aim (w25-dns-resolve): this lane's ledger row admitted sorted */
         "| w25-dns-resolve-rev |", /* Re-aim (rev-w25-dns-resolve): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-dns-resolve |", /* Re-aim (corr-w25-dns-resolve): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -24876,3 +24878,23 @@ pub mod r_rev_w25_chroot_pivot;
 // prior END-reaching reader carries the successor_admits hatch.
 /* Re-aim (rev-w25-fanotify): this lane's END decl */
 pub mod r_rev_w25_fanotify;
+
+// LANE: w25-clone3 -- the FIRST clone3 path end-to-end in the
+// guest: clone3 nr 435 with the struct-clone-args ABI (88
+// bytes), flags=0+SIGCHLD fork-equivalent child + wait4 reap,
+// CLONE_PIDFD minted fd + live/zombie poll, set_tid 4242 +
+// CLONE_PARENT_SETTID three-way tid proof, CLONE_VFORK
+// completion reap, four verbatim -EINVAL refusal doors.
+// Persona tools/linux-guest/src/w25-clone3-init.c over the
+// lane-local door w25-clone3-uart.h (on w25-pidfd-uart.h's
+// poll door); pack tools/linux-guest/pack-w25-clone3-initramfs.sh;
+// census arms vmm_smoke/src/linux_leg.rs; evidence
+// kernel/logs/w25-clone3/carrier-release.host-smp1-m768.log;
+// pins kernel/tests/r01a-host/src/r_w25_clone3.rs; doc
+// docs/tracku/W25_CLONE3.md; sidecar
+// kernel/logs/solo-integration/w25-clone3.cmd.txt; .gitignore
+// +2 negations !kernel/logs/w25-clone3/**/*.{log,txt}.
+// TRACK-U +1 END row | w25-clone3 |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch. /* Re-aim (w25-clone3): this lane's END decl */
+pub mod r_w25_clone3;
