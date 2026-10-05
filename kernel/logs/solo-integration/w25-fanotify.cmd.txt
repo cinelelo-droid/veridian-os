@@ -267,3 +267,35 @@ SECOND PASS (post-commit clean tree @ cb811a180):
       r_w24_http_complete::lane_scope_is_evidence_only
       r_w25_vcpu_inject::scope_zero_production_bytes
   own pins: r_w25_fanotify x8 all green on the head run.
+
+
+# ============================================================
+# POST-MERGE NOTE (union onto integration tip 8cf83e4c1)
+# ============================================================
+# Integration moved 61dcd4de9 -> 8cf83e4c1 mid-lane (corr-w25-seccomp
+# ad4937635 + audit-merge-38 landed). Merged origin/wave1/integration
+# into this branch: four conflict sites, ALL append-order unions:
+#   .gitignore                    -- kept corr-w25-seccomp +
+#     audit-merge-38 blocks, then this lane's w25-fanotify block.
+#   TRACK-U-NATIVE-USERLAND.md    -- kept corr-w25-seccomp +
+#     audit-merge-38 END rows, then | w25-fanotify | at END.
+#   init/src/loader.rs:2805       -- theirs (audit-merge-38 heal +
+#     w25-seccomp prov re-graft in chronological position) + this
+#     lane's Re-aim (w25-fanotify) tail appended verbatim.
+#   kernel/tests/r01a-host/src/lib.rs x2 -- census-arm 5_260 cell:
+#     theirs (heal (audit-merge-38) re-graft + Re-aim (rev-w25-sched))
+#     + Re-aim (w25-fanotify) tail; END decls unioned
+#     (r_corr_w25_seccomp, r_audit_merge38, r_w25_fanotify).
+# Zero evidence bytes touched; merge commit ed7ea41e7.
+#
+# Post-merge sanity: own pins re-run on the merged tree --
+#   cargo test --lib r_w25_fanotify -> 8 passed; 0 failed (0.21s).
+#
+# CI disclosure: GitHub Actions is failing repo-wide at runner
+# provisioning at push time -- every job concludes "failure" in
+# ~4-9s with ZERO steps executed (no checkout, no compile), and job
+# logs return BlobNotFound. The same instant-failure pattern is on
+# sibling lanes' current pushes (corr-w25-seccomp, audit-merge-38,
+# w25-chroot-pivot) and tcg-boot-smoke is billing-red repo-wide as
+# already disclosed. Nothing in this lane modifies CI config; the
+# local gates above remain the operative evidence.
