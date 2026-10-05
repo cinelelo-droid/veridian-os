@@ -1,0 +1,222 @@
+LANE:      rev-w25-dns-resolve
+VERDICT:   REVISE (0 critical / 0 major / 1 minor / 2 notes)
+           -- the hostile independent review of
+           w25-dns-resolve (impl self-unioned at merge
+           d4cb8b158, parents 393c5121b lane /
+           c48301e43 integration; review cut at
+           wave1/integration tip abdd9f93c). Review doc
+           docs/reviews/REVIEW-W25-DNS-RESOLVE.md; pin
+           kernel/tests/r01a-host/src/r_rev_w25_dns_resolve.rs;
+           evidence kernel/logs/rev-w25-dns-resolve/.
+
+SUBJECT:   kernel/logs/w25-dns-resolve/carrier-release.host-smp1-m768.log
+           176,983 lines, sha256
+           a947c38647c67733ed1679b0bc8b5cdd32bf9282619c9fee4ec2a06009781dfc
+           (recomputed on this tree -- byte-identical to the
+           impl sidecar's recorded claim).
+
+RE-DERIVATION SUMMARY (all verified against committed bytes,
+never trusted from the doc/pins):
+  * carrier identity: sha256 + line count + runner record
+    (iter1_terminal_marker=observed, marker_misses=0,
+    exit_status=0).
+  * persona mark chain verbatim at the carrier's own line
+    numbers, wire order strictly ascending, each counted
+    stage mark exactly once: :45161 init begin (carries
+    the disclosed `?veriedian` echo-residue glitch -- one
+    leg-staged byte echoed through the tty before the
+    persona's tcsetattr ECHO-off landed; impl sidecar
+    :91-93) -> :46181 mounts=0 -> :48198 netinit
+    if=eth0 idx=2 mac=02:76:65:72:69:64 -> :49373 ifup ->
+    :50814 resolv ns=10.0.2.2 ok=1 -> :52575 gai rc=0 ->
+    :53755 ai0=10.0.2.2:7 -> :55383 resolved=10.0.2.2
+    port=7 nai=1 -> :56636 conn pr=1 err=0 -> :57902 send
+    rc=18 -> :59203 recv rc=23 -> :61427 rxd -> :62469
+    echo ok=1 -> :63762 shutw -> :65021 eof -> :66084
+    close rc=0 -> :67245 tcpdump -> :75895 TIME_WAIT row
+    -> :77533 done gai=1 conn=1 echo=1 ok=1 -> rpl
+    :79796..:132355 x24 -> :176819 post-userspace bound ->
+    :176938 w15net -> :176941 w25dr census -> :176983
+    teardown.
+  * wire decodes recomputed byte-by-byte from the emitted
+    hex (the leg prints per-byte `0x%x` unpadded):
+    - query :50900 (28 bytes): id 0x93c5, flags 0x0100
+      (RD set; QR/opcode/AA/TC/RA/AD/CD/RCODE all clear),
+      QDCOUNT 1, ANCOUNT/NSCOUNT/ARCOUNT 0, qname
+      05"w25dr"04"test"00, QTYPE A, QCLASS IN -- the
+      message ends at QCLASS, no additional section.
+      The arm's own decode print :50899 agrees (id/sport
+      51759/qtype/name).
+    - answer :50902 (44 bytes): id echo, flags 0x8580 =
+      QR|AA|RD|RA (w24_dns_pkt's `0x8480 | RD-echo`),
+      QD=1 AN=1, question section byte-identical to the
+      query's, A record NAME 0xc00c / TYPE A / CLASS IN /
+      TTL 60 (W24_DNS_TTL) / RDLENGTH 4 / RDATA
+      0a.00.02.02 = 10.0.2.2; `rd=10.0.2.2` suffix
+      matches the served record.
+  * adjudication (a)+(b): "first real DNS resolution e2e"
+    is HONEST -- the RESOLVER PATH is real glibc
+    end-to-end (the persona's only resolution call is
+    getaddrinfo("w25dr.test", "7", AF_INET|SOCK_STREAM);
+    the packed cpio carries exactly /init + resolv.conf
+    `nameserver 10.0.2.2` + nsswitch `hosts: files dns` +
+    hosts localhost-only -- the files miss falls through
+    to a real wire query; id 0x93c5 + sport 51759 are
+    libc/kernel-chosen, never baked -- the impl sidecar
+    records an earlier run emitting 0x445d/53563), and
+    the BACKEND is the wire's staged :53 zone disclosed
+    SYNTHESIZED on every claims surface (doc "Peer wire
+    SYNTHESIZED", init.c header, sidecar "the wire's
+    synthesized :53 endpoint" / "stages the synthesized
+    answer", impl pin needles SYNTHESIZED) -- the
+    established w23/w24 peer doctrine.
+  * resolved==served-RDATA==rd; the resolved sockaddr
+    drove a live :7 session (conn pr=1 err=0; send rc=18
+    == len("w25dr resolve use\n"); recv rc=23 ==
+    len("veridian w23 tcp reply\n"); rxd hex decodes
+    byte-exact; echo ok=1 behind the memcmp; shutw/eof/
+    close; TIME_WAIT row 0F02000A:981A->0202000A:0007 st
+    06; w15net tsy=1 sya=1 tes=1 tdt=1 trp=1 tux=0 tcb=0
+    corroborate).
+  * emit-after-check: the F-W25TM-REV-1 census class is
+    ABSENT here -- persona ok_gai (:414, inside
+    gai==0&&res!=NULL) / ok_echo (:502, inside the memcmp
+    match) / ok_conn (:530, inside pr>0&&err==0) set only
+    inside their success branches and the done snprintf
+    (:566) reads all three after every check (an abort
+    leaves the field 0 -- a failed stage counts 0, never
+    a fabricated mark; no `w25dr fail` emitter exists);
+    leg dr_q increments inside the well-formed gate,
+    dr_a/dr_o inside their staged branches after the
+    pending slot commits, per-event prints gated on their
+    own counters, census reads the counters at teardown.
+  * census recount honest: drq=1 == the `w25dr qry=`
+    print count (1), dra=1 == `w25dr ans=` prints (1),
+    dro=0 == zero staged empty answers for the lane name;
+    w15net dnq=1 dna=1 dno=0 dnb=0 dnk=0 field-exact;
+    boot-time census :36031 all-zero; the census prints
+    exactly twice.
+  * persona + pack byte-identical rebuilds reproduced on
+    this tree: init sha256
+    6e3c7c5320c42c60baecf4d89eb5e46d053375712536c44cbb0118d73884ac63,
+    cpio sha256
+    0633247a944abbbb621415f099d922561bc6fc0d6b44f1895687f7e6251e6c76
+    -- matching the impl sidecar's recorded figures; the
+    cpio lists exactly /init + dev/sys/proc/tmp dirs +
+    the three resolver config files.
+  * stage_span provenance chain: live `limit: 4045` at
+    init/src/loader.rs :2804 carries the w25-dns-resolve
+    entry verbatim ("the w25dr census arms + zone-select
+    code unioned on top of posix-timer fit inside the
+    first LOAD's existing 115th page -- FEATURED union
+    ELF re-measured on this merged tree ... 140 PT_LOAD
+    pages (115+14+11) = demand 157, band 3888..4045 HELD
+    inside fence headroom 4045..4096 (lane-tip measure
+    recorded verbatim: 138 PT_LOAD 113+14+11 demand 155
+    -> 4043; union supersession re-derived at merge)").
+  * merge self-union verified complete + correct:
+    `git diff d4cb8b158^1 d4cb8b158 -- vmm_smoke/src/
+    linux_leg.rs` touches zero w25dr/W25_DNS/dr_*/
+    w24_dns_pkt lines (the lane arms survived verbatim);
+    the arm block sliced lane-tip vs HEAD is
+    byte-identical; `git diff --name-only d4cb8b158^2
+    d4cb8b158` carries zero kernel/src/shared/libveridian
+    paths and init touched only at loader.rs (the re-aim
+    names 4045).
+  * foreign persona censuses inert: every sibling
+    `w25* done:` mark census prints all-zero (the named
+    always-on platform/config counters -- w25rtc hardware
+    reads, w25mf -1 sentinels, w25fp/w25fm bksec/stq
+    echoes, the w25 s5 record -- excepted); negative
+    space clean: zero `w25dr fail`, zero panic/Oops/BUG/
+    vec=0xd.
+
+FINDINGS (three; the defect_* pins assert the FIXED states
+and stay expected-red until corr):
+  * F-W25DR-REV-1 (m): the emitted query's wireform is
+    falsified on two claims surfaces -- docs/tracku/
+    W25_DNS_RESOLVE.md :78-79 "(id, RD+AD flags, QD=1
+    `w25dr.test` A IN, EDNS OPT RR)" and the TRACK-U
+    `| w25-dns-resolve |` row "(id, RD+AD, QD=1, EDNS
+    OPT)". The committed bytes carry flags 0x0100 (RD
+    only -- AD=0, CD=0) and ARCOUNT=0 (28-byte message
+    ends at QCLASS; no OPT RR exists). The packed
+    resolv.conf carries no `options`, so stock glibc
+    emits neither AD nor EDNS0 -- the invented attributes
+    contradict both the committed evidence and the
+    committed config. The sidecar's own enumeration ("id
+    93c5, RD flags, QDCOUNT 1") is the honest one; the
+    evidence is fine, the description is not.
+    FIXED: both surfaces describe the emitted query
+    verbatim.
+  * F-W25DR-REV-2 (n): the TRACK-U `| w25-dns-resolve |`
+    row's pin column claims "12 tests"; the committed
+    r_w25_dns_resolve.rs carries exactly 11 #[test]s
+    (the lane doc's own "(11 tests)" is correct).
+    FIXED: the row's pin count matches the file.
+  * F-W25DR-REV-3 (n): the proof covers one A query for
+    one fabricated name against one synthesized zone
+    entry; the unexercised resolver surface is named
+    nowhere -- AAAA/AF_UNSPEC dual-query, NXDOMAIN/NODATA
+    negative answers, TC->TCP retry, retransmit/timeout,
+    EDNS0, multiple nameservers/failover, search-list
+    expansion, CNAME chase, multi-answer, getaddrinfo
+    hint variants (the F-W25PT-REV-6 class).
+    FIXED: a claims surface enumerates it verbatim.
+
+GATES (verbatim tails recorded below):
+  * paired suite base-vs-HEAD: sequential /tmp runs,
+    fresh target dirs; new reds = the defect_* pin set.
+  * `bash tools/check-abi-freeze.sh`: real exit.
+  * `rustfmt --edition 2021` on the pin file only.
+  * US-ASCII on every authored file: python byte scan.
+  * gcc persona rebuild: `gcc -static -O2
+    tools/linux-guest/src/w25-dns-init.c` -> sha256
+    byte-identical to the recorded 6e3c7c53..; the pack
+    script re-run -> cpio sha256 byte-identical to the
+    recorded 0633247a..; cpio contents listed (/init +
+    resolv.conf/nsswitch.conf/hosts).
+  * tcg-boot-smoke CI: systemic billing red, identical on
+    merged siblings -- not chased.
+
+SECOND PASS (verbatim tails):
+  * own module -- 18 passed; 3 failed (the three
+    expected-red defect pins):
+      test result: FAILED. 18 passed; 3 failed; 0 ignored;
+      0 measured; 11425 filtered out; finished in 0.27s
+  * paired suite, BASE detached @ abdd9f93c:
+      test result: FAILED. 10628 passed; 778 failed; 19
+      ignored; 0 measured; 0 filtered out; finished in 51.48s
+  * paired suite, HEAD rev/w25-dns-resolve:
+      test result: FAILED. 10645 passed; 782 failed; 19
+      ignored; 0 measured; 0 filtered out; finished in 50.62s
+  * FAILED-set diff: +3 = exactly the three defect_* pins
+    (review_bookkeeping additionally shows in the raw diff
+    only because it gates on this evidence dir existing --
+    it goes green once the dir + this sidecar are
+    committed; module-only rerun confirms it).
+    -0 removed. Full diff in
+    kernel/logs/rev-w25-dns-resolve/suite-failed-diff.txt.
+  * `bash tools/check-abi-freeze.sh` exit 0:
+      PASS (bound proof @ 3553a7e24ba7) (amendment-backed
+      drift): 8 drifted row(s) covered by 1 new marker(s)
+      PASS: no manifest-touching commits since latest
+      gated manifest commit 3553a7e24ba7 -- provenance
+      walk empty
+      PASS: frozen surface identical to committed
+      manifest (regen provenance verified)
+  * rustfmt --edition 2021 on the pin file: clean.
+  * US-ASCII sweep over all authored files: clean.
+
+PAIRED ATTRIBUTION (what HEAD changed vs base):
+  +21 tests total in this lane's module (18 green
+  re-derivation pins + 3 defect_*). The FAILED-set diff
+  shows zero foreign changes -- every other red predates
+  this lane identically on both trees.
+
+RESIDUALS:
+  * tcg-boot-smoke CI: systemic billing red, identical on
+    merged siblings -- not chased.
+  * The defect pins go green one by one as the corr lane
+    heals surfaces (records corrections for F-1/F-2, a
+    doc paragraph for F-3).

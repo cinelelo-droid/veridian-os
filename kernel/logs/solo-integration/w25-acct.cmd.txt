@@ -16,7 +16,7 @@ VERDICT:   FIXED (goal evidence below; the census print and leg
 CONFIG DERIVATION (done before the leg was written): the guest
   kernel's BSD-process-accounting support is real -- verified out
   of the decompressed vmlinux's kallsyms: `acct_collect`,
-  `acct_process`, `__acct_update_integrals`, `acct_on` all present,
+  `acct_process`, `acct_update_integrals`, `acct_on` all present,
   so CONFIG_BSD_PROCESS_ACCT + _V3 are built in. The live acct(2)
   path is designed-for; the -ENOSYS bound stays wired as the
   honest `w25ac fail arm` fallback and was NOT reached (arm rc=0).
@@ -57,8 +57,10 @@ GOAL EVIDENCE (verbatim, carrier log):
   log for `panic\b`, `BUG:`, `Oops`, `vec=0xd`, `Kernel panic`:
   0 hits). The runner record reads `iter1_terminal_marker=
   observed` and `marker_misses=0`, `exit_status=0`
-  (/tmp/w25ac-run/logs/w3-linux-guest-r2.cmd.txt; its own
-  timestamp fields are the runner's).
+  (kernel/logs/w25-acct/carrier-release.host-smp1-m768.cmd.txt
+  -- committed beside the log; reconstructed from the fields
+  recorded here by corr-w25-acct, unrecorded fields marked
+  unknown rather than invented).
 
   what each counted mark proves:
     init = persona up as pid 1 (ppid 0) on the guest.
@@ -89,8 +91,18 @@ GOAL EVIDENCE (verbatim, carrier log):
            encoding), pid=361 ppid=1 uid=0, fl=03
            (AFORK|ASU), vr=03 (the v3 layout), comp_t utime
            decoded nonzero (ut=303 -- the spin window) --
-           every acct_v3 invariant the syscall contract
-           guarantees lands byte-exact.
+           and the gate set pins exactly these checked
+           invariants: ac_comm `w25ackid` verbatim,
+           ac_exitcode == 0x700, ac_pid == the forked child,
+           ac_ppid == 1, ac_uid == 0, (fl & 0x03) == 0x03
+           (AFORK|ASU both), vr == 0x03 the full byte
+           (version | byteorder unmasked), ut comp_t-decoded
+           nonzero, nrec == 1 (zero strays). The unchecked
+           set the gates never bound -- ac_gid, ac_tty,
+           ac_btime, ac_stime's value, ac_mem, ac_io/ac_rw
+           values, ac_minflt/ac_majflt, ac_swaps,
+           ac_etime's value -- is named in the lane doc's
+           negative-space list.
     dis  = acct(NULL) rc=0 -- accounting disabled.
     eno  = acct("/no-such-dir/x") -ENOENT verbatim -- the path
            must exist.
@@ -139,7 +151,7 @@ LIVE SIBLING CENSUSES (named per F-W25EFD-REV-2): nonzero
   dwr=2 uip=4 bcd=11 sts=4 ram=0` :90221, w18 `samples=8
   slots=2 ovf=0` :90246 (+ the w18 nr= bookkeeping lines
   :90247-:90250). The unstarted persona-census sets print
-  all-zero fields (w25sh :90236, w25mq :90237, w25sp :90238,
+  all-zero fields (w25ss :90236, w25mq :90237, w25sp :90238,
   w25sf :90239, w25ef :90240, w25km :90241, w25se :90242,
   w25sm :90243, w25pt :90244).
 

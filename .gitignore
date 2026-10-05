@@ -1182,6 +1182,65 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/corr-w25-ptrace/)
 !kernel/logs/corr-w25-ptrace/**/*.log
 !kernel/logs/corr-w25-ptrace/**/*.txt
+# w25-posix-timer lane evidence dir (the carrier log + the
+# runner's cmd.txt sidecar under kernel/logs/).
+!kernel/logs/w25-posix-timer/**/*.log
+!kernel/logs/w25-posix-timer/**/*.txt
+
+# w25-dns-resolve lane evidence dir (the carrier log + cmd.txt
+# record under kernel/logs/w25-dns-resolve/)
+!kernel/logs/w25-dns-resolve/**/*.log
+!kernel/logs/w25-dns-resolve/**/*.txt
+
+# rev-w25-acct lane evidence dir (the hostile review's needle
+# slices + source audit + suite-diff under
+# kernel/logs/rev-w25-acct/)
+!kernel/logs/rev-w25-acct/**/*.log
+!kernel/logs/rev-w25-acct/**/*.txt
+!kernel/logs/corr-w25-ptrace/**/*.txt
+
+# audit-merge-36 lane evidence dir (the paired base/head
+# suite logs + sorted FAILED lists + verification
+# transcripts under kernel/logs/audit-merge-36/; the two
+# defect pins stay expected-red until the integrator
+# heals the union-dropped comment lines).
+!kernel/logs/audit-merge-36/**/*.log
+!kernel/logs/audit-merge-36/**/*.txt
+# corr-w25-acct lane gate logs (paired host-suite verbatim
+# logs + sorted FAILED lists + abi-freeze/gcc tails under
+# kernel/logs/corr-w25-acct/)
+!kernel/logs/corr-w25-acct/**/*.log
+!kernel/logs/corr-w25-acct/**/*.txt
+# rev-w25-posix-timer lane evidence dir (the hostile
+# review's re-derived needle slices + source audit + suite-diff;
+# the six defect pins stay expected-red until corr).
+!kernel/logs/rev-w25-posix-timer/**/*.log
+!kernel/logs/rev-w25-posix-timer/**/*.txt
+# w25-memfd-seal lane evidence dir (the carrier log + the
+# runner's cmd.txt sidecar under kernel/logs/).
+!kernel/logs/w25-memfd-seal/**/*.log
+!kernel/logs/w25-memfd-seal/**/*.txt
+# w25-rlimit-rusage lane evidence dir (the carrier log +
+# cmd.txt record under kernel/logs/w25-rlimit-rusage/)
+!kernel/logs/w25-rlimit-rusage/**/*.log
+!kernel/logs/w25-rlimit-rusage/**/*.txt
+# rev-w25-dns-resolve lane evidence dir (the hostile
+# review's re-derived needle slices + source audit +
+# suite-diff; the three defect pins stay expected-red
+# until corr).
+!kernel/logs/rev-w25-dns-resolve/**/*.log
+!kernel/logs/rev-w25-dns-resolve/**/*.txt
+# corr-w25-posix-timer lane evidence dir (the paired
+# base-vs-head suite logs + sorted FAILED lists proving the
+# satisfiable defect pins flip green by real fixes; rev2's
+# unsatisfiable re-anchor red is classified, not chased).
+!kernel/logs/corr-w25-posix-timer/**/*.log
+!kernel/logs/corr-w25-posix-timer/**/*.txt
+# rev-w25-memfd-seal lane evidence dir (the hostile
+# review's re-derived needle slices + source audit + suite-diff;
+# the five defect pins stay expected-red until corr).
+!kernel/logs/rev-w25-memfd-seal/**/*.log
+!kernel/logs/rev-w25-memfd-seal/**/*.txt
 # ext-smp-concurrency carrier and proof evidence
 !kernel/logs/ext-smp-concurrency/**/*.log
 !kernel/logs/ext-smp-concurrency/**/*.txt

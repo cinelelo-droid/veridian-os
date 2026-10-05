@@ -1,0 +1,275 @@
+TIMESTAMP 2026-10-05 (UTC)
+RUNNER    corr/w25-posix-timer lane worktree
+          /home/ubuntu/repos/veridian-os-corr-w25-posix-timer
+BASE      origin/wave1/integration tip abdd9f93c (the rev-w25-posix-timer
+          merge a64f08bb9's own tip; review of feat/w25-posix-timer, PR
+          #476, REVISE 0c/0M/1m/5n; integrator heal c48301e43 in history)
+BRANCH    corr/w25-posix-timer
+TASK      close all six findings of rev-w25-posix-timer on the review's
+          cited surfaces + corr pin + bookkeeping (TRACK-U +1 END row,
+          lib.rs x3, corr doc, this sidecar, gate logs, .gitignore
+          negations, append-only review addendum). ZERO edits to the
+          review pin file and the review doc's findings section; ZERO
+          kernel/src/shared/libveridian bytes; init = loader.rs
+          provenance append only; vmm_smoke = linux_leg.rs comments
+          only; tools = w25-posix-timer-init.c only.
+VERDICT   C-leaning corrective: all six findings closed -- five defect
+          pins flip green by real fix; defect_n_w25tm_rev2's doc
+          re-anchor is unsatisfiable-by-construction (integrator-owned,
+          classified). No carrier re-run: happy-path wire bytes are
+          byte-identical under the emit reorder + the rep ok= fold
+          (every recorded rc=0 stays true; ok= stays 1).
+
+FINDING -> FIX MAP (each re-derived in kernel/tests/r01a-host/src/
+r_corr_w25_posix_timer.rs):
+
+  F-W25TM-REV-1 (m)  seventeen checked marks emitted BEFORE their
+                     checks while five surfaces claimed emit-after-
+                     check and the ENOSYS bound predicted the wrong
+                     census. Real fix: every checked mark now emits
+                     behind its own check in w25-posix-timer-init.c
+                     (the dlv/odv shape everywhere -- the rc marks
+                     ins/cre/arm/gta/gtz/blk/rm2/unb/gto/del/cr2/rp2/
+                     dl2 emit after `fail(&ln, "<s>")`; the verdict
+                     marks dng/rep/neg/nvr emit after their verdict
+                     checks; arm's check lands right after rc_arm = rc
+                     so the arm emit sits between gettime and the gta
+                     check, preserving the adjacent-syscall design).
+                     Happy-path wire bytes byte-identical -> the
+                     frozen carrier stays the evidence; the five
+                     claim surfaces are TRUE, kept verbatim; a
+                     -ENOSYS cre now really posts only `w25tm fail
+                     cre` -> zero armed stages.
+  F-W25TM-REV-2 (n)  window phrasing quoted the wait budgets as the
+                     spans ("hold ~85ms so several expirations" /
+                     "85ms masked window coalesced" / "~95ms of live
+                     deliveries"; real spans ~3,640 masked guest-ms,
+                     364 x 10ms, and ~3,603 guest-ms rep a<b) and
+                     getoverrun was "the same overrun count" (it
+                     reads the LATEST delivery's residue -- 3 on the
+                     wire, not odv's latched 364). Fixed on all five
+                     cited surfaces: init.c header + masked/rep/gto
+                     comments, lane sidecar window line, lane doc
+                     gto/rep bullets, impl pin header, the
+                     `| w25-posix-timer |` TRACK-U row. The defect
+                     pin's doc re-anchor asserts the buggy literal's
+                     PRESENCE where its FIXED clause asserts the same
+                     literal's ABSENCE -- UNSATISFIABLE-BY-
+                     CONSTRUCTION (the F-W25MQ-REV-2 pairing /
+                     m-AM34-1 self-contradiction class); the honest
+                     doc fix was applied anyway and the pin's red
+                     lands on that re-anchor -- integrator-owned,
+                     classified here + in the corr doc + the TRACK-U
+                     corr row, the frozen review pin file never
+                     edited. The c/sc re-anchors stay satisfiable
+                     ("hold ~85ms" / "85ms masked window" retained,
+                     the banned long phrases dropped).
+  F-W25TM-REV-3 (n)  route-2's computed siginfo verdict (COOKIE_B
+                     si_value + sno/code) was discarded on all 71
+                     repeating hits; "si_code -2 on every delivery"
+                     was over-broad. Real fix: `w25tm_ok_rep` AND-folds
+                     each route-2 hit's verdict inside the handler
+                     (primed before the arm, folded into rep's ok= --
+                     a wrong COOKIE_B now fails the leg; emitted bytes
+                     unchanged since every recorded verdict was ok).
+                     The doc claim is re-scoped to "each
+                     siginfo-reported delivery" (the two route-1
+                     snapshots dlv/odv print verbatim).
+  F-W25TM-REV-4 (n)  stale comments: init.c "one-shot 60ms" + impl
+                     pin "60ms out" (the real nvr arm is
+                     it_value.tv_sec = 60 SECONDS) and linux_leg.rs
+                     "emit from inside the guest's signal handler" x2
+                     (the handler is memory-only; guest main prints
+                     the latched snapshots). All sites now match the
+                     code; the impl pin's "land on the wire from
+                     inside the delivery" line reworded to the same
+                     snapshot shape.
+  F-W25TM-REV-5 (n)  the unexercised posix-timer surface named
+                     nowhere. W25_POSIX_TIMER.md gains "Unexercised
+                     surface (negative space, named not claimed)":
+                     SIGEV_THREAD_ID, CLOCK_REALTIME, TIMER_ABSTIME,
+                     disarm-by-zero it_value, timer_getoverrun's 0
+                     path, SIGEV_NONE, NULL sigevent (SIGALRM
+                     default), the one-shot re-arm variants.
+  F-W25TM-REV-6 (n)  merge a64f08bb9 folded ~70 `}` closers in
+                     linux_leg.rs; healed at c48301e43 before the
+                     reviewed tip. Verified on this tree: heal
+                     subject in history, x2 union arms (w25tm ini/all
+                     + w25ac fil/arm + w25ax kid), both done prints,
+                     naive brace delta <= 2.
+
+NO carrier re-run owed: the emit reorder + the rep ok= fold keep the
+happy-path wire bytes byte-identical (every recorded rc=0 is still
+true at the new emission point; `w25tm rep ... ok=1` is unchanged).
+The frozen carrier
+kernel/logs/w25-posix-timer/carrier-release.host-smp1-m768.log (sha256
+2197739c07e368a4fbc317aa4b5e511c7389cbbd0e4fc517d951b4530acee124)
+stays the runtime evidence; the lane sidecar's 23 carrier line cites
+are kept verbatim.
+
+PERSONA-SHA DISCLOSURE: the w25-posix-timer-init.c source changed, so
+the lane sidecar's recorded persona sha256
+(69d70af4cab5250ebb61f85f2576f1022aafd2ec7c1fb70ef3a4761bab46c360)
+and cpio sha256
+(2649ea9769a19ab99a935c9868cf9ad6eb20be8947b072b2b670c1e73b1ace0a)
+describe the PRE-corr persona/payload -- they stay verbatim as the
+frozen carrier's own provenance; this paragraph + CORR doc disclose
+the divergence (persona_reproduces_from_committed_source asserts
+sidecar text only, so it stays green).
+
+GATES (verbatim tails appended after the runs):
+
+  paired host suite, base leg (detached at abdd9f93c):
+  $ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<base-wt> \
+      CARGO_TARGET_DIR=/tmp/corr-w25tm-base-target \
+      cargo test --manifest-path \
+      <base-wt>/kernel/tests/r01a-host/Cargo.toml --lib
+
+  paired host suite, head leg (this worktree):
+  $ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+      CARGO_TARGET_DIR=/tmp/corr-w25tm-head-target \
+      cargo test --manifest-path \
+      <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+
+  FEATURED union ELF re-measure (mandatory):
+  $ RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start \
+      -C link-arg=-z -C link-arg=max-page-size=4096 \
+      -C relocation-model=static -C code-model=small \
+      -C link-arg=-static -C link-arg=--no-dynamic-linker" \
+      cargo build -p vmm_smoke --target x86_64-unknown-none \
+      --release --features w22-virtio-console
+  $ readelf -lW target/x86_64-unknown-none/release/vmm_smoke
+    -> 140 PT_LOAD pages (0x73000 -> 115 + 0xdbd8 -> 14 +
+    0xa970 -> 11) + 16 stack + DDENV = demand 157, band
+    3888..4045 HELD inside fence headroom 4045..4096; the
+    corr lane's linux_leg.rs edits are comment-only so the
+    union shape is unchanged (built ELF sha256
+    260e2b500500f6c538a8c8ae33b6f46fb195a9b952df9420d7194e097a0c2620
+    differs from the recorded carrier ELF only in the
+    comment-adjacent line-metadata bytes). Provenance appended
+    to the `limit: 4045` chain in init/src/loader.rs.
+
+  $ bash tools/check-abi-freeze.sh
+  $ gcc -static -nostdlib -ffreestanding -fno-stack-protector -fno-pie \
+      -no-pie -Os -Wall -Wextra -fsyntax-only \
+      tools/linux-guest/src/w25-posix-timer-init.c
+  $ gcc -static -nostdlib -ffreestanding -fno-stack-protector -fno-pie \
+      -no-pie -Os -Wall -Wextra -o /tmp/w25tm-init \
+      tools/linux-guest/src/w25-posix-timer-init.c
+      (clean -- zero warnings from init.c; the eight -Wunused-function
+      notes are the shared w25-*-uart.h helpers every persona carries)
+  $ rustfmt --edition 2021 kernel/tests/r01a-host/src/r_corr_w25_posix_timer.rs
+  $ grep -qP '[^\x00-\x7F]' on every authored surface (all clean)
+
+EXPECTED-RED classes disclosed (see kernel/logs/corr-w25-posix-timer/):
+
+  * defect_n_w25tm_rev2_window_phrasing_underestimates --
+    unsatisfiable-by-construction: the doc-side re-anchor asserts
+    `~95ms of live deliveries` is present while the FIXED clause
+    asserts the same literal is absent. Red at BOTH ends on the
+    re-anchor ("defect literal drifted"); the finding's real
+    surfaces are verified cured (each re-read by
+    corr_rev2_windows_named_flush_dominated). Integrator-owned;
+    the frozen review pin file was never edited.
+  * Prior lanes' frozen self-purity pins (corr_scope_* /
+    review_bookkeeping / END-row census / zero_production_bytes
+    classes) that trip on this lane's new files + the persona's
+    production-byte delta inside their own base..HEAD diff windows
+    -- head-only reds, integrator-owned bookkeeping, same class
+    every production-carrying corr lane discloses.
+
+CI note: tcg-boot-smoke systemic billing red, identical on merged
+siblings (PR #480's only check; the job log blob does not exist --
+same red class every lane sidecar records).
+
+GATE TAILS (verbatim):
+
+  base leg (detached worktree /tmp/corr-w25tm-base @ abdd9f93c):
+    test result: FAILED. 10628 passed; 778 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 68.85s
+    (778 failures = the whole ambient red set at the merge tip,
+    incl. all five expected-red defect_* pins; rev6's heal guard
+    is green at tip)
+
+  head leg (this worktree, lane commit b96975051):
+    test result: FAILED. 10612 passed; 803 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 70.46s
+
+  paired FAILED-set diff (sorted lists committed under
+  kernel/logs/corr-w25-posix-timer/{base,head}-failed.txt):
+
+    healed (base-only, 4 -- the satisfiable defect flips):
+      r_rev_w25_posix_timer::tests::defect_m_w25tm_rev1_emit_before_check_everywhere
+      r_rev_w25_posix_timer::tests::defect_n_w25tm_rev3_route2_siginfo_unverified
+      r_rev_w25_posix_timer::tests::defect_n_w25tm_rev4_stale_comments
+      r_rev_w25_posix_timer::tests::defect_n_w25tm_rev5_unexercised_surface_unnamed
+
+    newly-red (head-only, 29 -- integrator-owned self-purity
+    bookkeeping class: prior lanes' frozen corr_scope_*/
+    zero_production_bytes/bookkeeping pins tripping on this
+    lane's new files + the persona's production-byte delta
+    inside their own base..HEAD diff windows;
+    kernel/logs/corr-w25-posix-timer/newly-red.txt):
+      r_corr_w24_blk_persist_verify corr_scope_zero_production_bytes
+      r_corr_w24_boot_gen3 corr_scope_is_records_domain
+      r_corr_w24_dns_udp corr_scope_zero_production_bytes
+      r_corr_w24_http_complete corr_scope_zero_production_bytes
+      r_corr_w24_hvc0_input corr_scope_zero_production_bytes
+      r_corr_w24_post_exec_io corr_scope_is_records_domain
+      r_corr_w25_blk_write_path corr_scope_zero_production_bytes
+      r_corr_w25_eventfd corr_scope_record_surfaces_only
+      r_corr_w25_exit_freeze corr_scope_zero_production_bytes
+      r_corr_w25_fifo_pipe corr_scope_record_surfaces_only
+      r_corr_w25_fileio_persist corr_scope_record_surfaces_only
+      r_corr_w25_rtc_wallclock corr_scope_zero_production_bytes
+      r_corr_w25_signalfd corr_scope_record_surfaces_only
+      r_corr_w25_splice corr_scope_record_surfaces_only
+      r_corr_w25_sysv_msq corr_scope_record_surfaces_only
+      r_corr_w25_sysv_shm corr_scope_record_surfaces_only
+      r_rev_w15_blk_mount zero_production_bytes
+      r_rev_w15_exception_delivery zero_production_bytes_rederived
+      r_rev_w15_net_bind zero_production_bytes_rederived
+      r_rev_w16_nohz_broadcast zero_production_bytes
+      r_rev_w16_unsafe_docs bookkeeping
+      r_rev_w20_pdptr_shadow zero_unowned_production_bytes
+      r_rev_w21_blk_write zero_unowned_production_bytes
+      r_rev_w21_cf9_reset zero_unowned_production_bytes
+      r_rev_w21_console_open zero_unowned_production_bytes
+      r_rev_w22_blk_persist zero_unowned_production_bytes
+      r_rev_w25_file_mmap impl_scope_zero_production
+      r_w24_http_complete lane_scope_is_evidence_only
+      r_w25_vcpu_inject scope_zero_production_bytes
+
+    red at both ends (classified, 1 of this lane's pins):
+      r_rev_w25_posix_timer::tests::defect_n_w25tm_rev2_window_phrasing_underestimates
+        -- unsatisfiable-by-construction re-anchor vs FIXED
+        negation; see EXPECTED-RED above.
+
+  abi-freeze tail:
+      PASS (bound proof @ 3553a7e24ba7) (amendment-backed drift):
+      8 drifted row(s) covered by 1 new marker(s)
+      PASS: no manifest-touching commits since latest gated
+      manifest commit 3553a7e24ba7 -- provenance walk empty
+      PASS: frozen surface identical to committed manifest
+      (regen provenance verified)
+
+  gcc tail: -fsyntax-only clean, zero diagnostics; the -Os
+    -Wall -Wextra build produces only the eight shared-header
+    -Wunused-function notes (w25_dup2/w25_execve/w25_fork/
+    w25_kill/w25_ln_hex8/w25_pipe/w25_read/w25_wait4) every
+    persona carries -- zero warnings from init.c itself.
+
+  FEATURED re-measure tail: `Finished release profile` on the
+    verbatim RUSTFLAGS invocation above; readelf -lW LOAD
+    spans 0x73000 -> 115 + 0xdbd8 -> 14 + 0xa970 -> 11 = 140
+    PT_LOAD pages + 16 stack + DDENV = demand 157 (band
+    3888..4045 HELD); ELF sha256
+    260e2b500500f6c538a8c8ae33b6f46fb195a9b952df9420d7194e097a0c2620.
+
+  rustfmt tail: no diff on the authored pin file.
+
+  US-ASCII tail: 0 non-ASCII lines on every authored/corrected
+    surface (tracked by corr_bookkeeping for the eight
+    lane-authored files; TRACK-U/loader.rs/linux_leg.rs carry
+    pre-existing non-ASCII outside this lane's hunks and are
+    covered by the row-level asserts).

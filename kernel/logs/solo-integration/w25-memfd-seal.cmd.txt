@@ -1,0 +1,310 @@
+TIMESTAMP: 2026-10-05 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-w25-memfd-seal
+           (lane branched off origin/wave1/integration tip
+           123dc87c0; Buildroot 2026.08 + linux 7.1.13 payload via
+           tools/linux-guest/build.sh + the lane's own
+           pack-w25-memfd-initramfs.sh -- a dedicated static-init
+           persona over the shared w25-proc-uart.h door +
+           lane-local w25-memfd-uart.h, standalone newc cpio,
+           no busybox; packed init sha256
+           ecdf26727f439bd0d24f7152c1fa63330b3ab36701075163dc53ad01b6a9823a,
+           initramfs sha256
+           c46b94f6e537493e58e64bdf196cfec2d5419abd977beb643880baec6a9a439e,
+           bzImage sha256
+           d1e7f250675466d7245ca53eeecf6110bb624d81b18e37c2391c6dc5ea4e0cb1)
+BASE:      wave1/integration
+BRANCH:    feat/w25-memfd-seal (lane w25-memfd-seal)
+COMMITS:   (see git log feat/w25-memfd-seal)
+PR:        base wave1/integration
+VERDICT:   PASS -- the FIRST memfd_create + file-sealing
+           end-to-end in the guest. Every prior file lane
+           proved real filesystem paths (ext2 mount, fileio
+           persist, mmap faults); the anonymous-file door
+           (memfd_create nr 319 + F_ADD_SEALS/F_GET_SEALS
+           fcntl on a real shmem inode) was never exercised.
+           A real kernel object carried a real sealing
+           contract enforced by the guest kernel: the
+           persona's memfd accepted writes and a pre-seal
+           grow+shrink, then F_ADD_SEALS of the full 0x0f
+           mask made write/ftruncate grow/ftruncate
+           shrink/re-seal each answer -EPERM verbatim while
+           F_GET_SEALS walked 0 -> 15 and a PROT_READ mmap
+           stayed byte-exact -- seals block writes, never
+           reads. Both -EINVAL bounds held honest
+           (F_ADD_SEALS on a non-shmem regular file,
+           memfd_create unknown flag) and a second memfd
+           proved a fresh inode (distinct st_ino, distinct
+           content, F_GET_SEALS==0 -- seals never leak).
+           Census `w25md done:` 17 fields all =1 +
+           `w25me done:` 6 fields all =1 at the
+           chronological tail (after `w25tm done:`); every
+           foreign w25 census printed all-zero fields;
+           zero `fail` marks -- every counted field derives
+           from an observed mark and emits AFTER its own
+           rc check. Committed log: sha256
+           71d7bbf80fb8c98edc4ad477b03bb560af53ee99d2885edbfe6e8f54fbd4eefd,
+           123914 lines. terminal-marker misses=0.
+
+CARRIER INVOCATION (verbatim):
+
+  build payload (buildroot 2026.08 + linux 7.1.13):
+    cd /home/ubuntu/repos/veridian-os-w25-memfd-seal && \
+      tools/linux-guest/build.sh \
+      2>&1 | tee /home/ubuntu/build-linux-guest-w25md.log
+    tools/linux-guest/pack-w25-memfd-initramfs.sh \
+      target/linux-guest/initramfs.cpio
+    (pack ran after build.sh finished -- build.sh leaves
+    its own initramfs.cpio in place at the end of a build,
+    and the carrier consumes the PERSONA initramfs;
+    verified: the packed init is the w25md persona binary,
+    11624 bytes.)
+
+  carrier run:
+    cd /home/ubuntu/repos/veridian-os-w25-memfd-seal && \
+      VMM_SMOKE_FEATURES=w22-virtio-console \
+      tools/run-w3-linux-guest-r2.sh \
+        --linux-guest-carrier --cpu host --smp 1 --memory 768 \
+        --release --timeout 3600 \
+        --run-root $HOME/.devin-files/w25md-run2 \
+        --log kernel/logs/w25-memfd-seal/carrier-release.host-smp1-m768.log
+    (run 1 on the first persona revision was superseded:
+    it proved the '/-created regular file is itself a
+    tmpfs/shmem inode and answers -EPERM on F_ADD_SEALS,
+    never -EINVAL -- run 2 above moves the reg bound onto
+    /proc/sys/kernel/printk, a real non-shmem S_IFREG
+    inode, and is the canonical evidence.)
+
+  pin suite:
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-w25-memfd-seal \
+      cargo test --manifest-path \
+      /home/ubuntu/repos/veridian-os-w25-memfd-seal/kernel/tests/r01a-host/Cargo.toml \
+      --lib
+
+GUEST DELTA (persona, emit-after-check on every counted
+stage -- a `w25md <stage>`/`w25me <stage>` mark emits only
+after its own rc passed; aborts ride `w25md fail <stage>`/
+`w25me fail <stage>` and zero printed):
+
+  hush marks (uncounted w25nz prefix):
+    :44374 w25nz echo-off0 rc=0
+    :45557 w25nz echo-off1 rc=0
+    :46577 w25nz mounts=0
+  (the :44374 line's persona-name field is UART-garbled --
+  `ver1idian-ldd` -- the RX echo weave had not finished
+  draining when the first hush mark landed; that is exactly
+  what the uncounted w25nz prefix exists for: a garbled byte
+  can never bend a counted mark.)
+  w25md chain (verbatim, at doc line numbers):
+    :47945 w25md ini pid=1 ppid=0 ok=1
+    :49441 w25md cre fd=3 fl=3 ino=2 ok=1
+    :50765 w25md wrt rc=28 n=28 ok=1
+    :52111 w25md lrd rc=28 cmp=1 ok=1
+    :53651 w25md tr0 grc=0 src=0 cmp=1 ok=1
+    :54812 w25md gs0 rc=0 ok=1
+    :56211 w25md sl1 rc=0 mask=15 ok=1
+    :57393 w25md wep rc=-1 ok=1
+    :58576 w25md trg rc=-1 ok=1
+    :59759 w25md trs rc=-1 ok=1
+    :60942 w25md sl2 rc=-1 ok=1
+    :62125 w25md gs1 rc=15 ok=1
+    :63818 w25md map va=51ffa000 cmp=1 um=0 ok=1
+    :65023 w25md reg rc=-22 ok=1
+    :66259 w25md efl rc=-22 ok=1
+    :67367 w25md cl rc=0 ok=1
+    :70966 w25md all cre=1 wrt=1 lrd=1 tr0=1 gs0=1 sl1=1
+           wep=1 trg=1 trs=1 sl2=1 gs1=1 map=1 reg=1 efl=1
+           cl=1 ok=1
+  w25me chain (fresh-inode proof):
+    :72484 w25me cre fd=3 ino=3 dif=1 ok=1
+    :73808 w25me wrt rc=26 n=26 ok=1
+    :75154 w25me lrd rc=26 cmp=1 ok=1
+    :76315 w25me gs0 rc=0 ok=1
+    :77454 w25me cl rc=0 ok=1
+    :79298 w25me all cre=1 wrt=1 lrd=1 gs0=1 cl=1 ok=1
+
+  field decodes re-derived: cre fd=3 (the first free
+  descriptor after the hush's open/close dance) fl=3
+  (MFD_CLOEXEC|MFD_ALLOW_SEALING -- see DEVIATIONS) ino=2
+  (kernel-issued tmpfs inode nr); wrt/lrd 28B payload
+  byte-exact; tr0 grow 8192 then shrink back both rc=0
+  and bytes intact (the pre-seal truncate bound); gs0==0
+  at birth; sl1 applied the full 0x0f mask; wep/trg/trs/
+  sl2 each -1 == -EPERM verbatim (F_SEAL_SEAL closed the
+  door on itself); gs1==15 the full mask read back; map
+  va kernel-chosen 0x51ffa000 cmp=1 um=0 -- the sealed-
+  write file still mmap'd PROT_READ byte-exact; reg
+  F_ADD_SEALS on /proc/sys/kernel/printk answered -22 ==
+  -EINVAL verbatim (memfd-only); efl unknown flag
+  0x80000000 answered -22 == -EINVAL; cl rc=0. w25me:
+  fd=3 again (the first free slot after cl) ino=3 !=
+  ino=2 (a fresh inode), distinct 26B payload, gs0==0 --
+  the first fd's seal mask does not leak.
+
+CENSUS machinery (vmm_smoke, declared test domain --
+  kernel/src/shared/libveridian ZERO bytes):
+
+  23 stage counters (`let mut w25md_*` x17 +
+  `let mut w25me_*` x6) declared after `w25tm_all`, armed
+  at BOTH arm sites -- the THR-line `uart.line(n)`
+  .contains() arm after w25tm's arm AND the tail-flush
+  `uart.line(uart.pending())` mirror -- emit-after-check:
+  the persona emits a mark only after its own rc passed,
+  so an armed count is a passed-stage count. The two
+  `w25md done:`/`w25me done:` prints append as the
+  chronological tail after `w25tm done:` (line
+  :123908-:123909, before `w18 done`) -- every foreign
+  w25 census on this run printed all-zero fields
+  (w25sp/w25sf/w25ef/w25km/w25se/w25sm/w25pt/w25ac/
+  w25tm all =0, :123899-:123907).
+
+DEVIATIONS (disclosed; brief-verbatim literals contradict
+  kernel truth in two places + one file-choice detail):
+
+  1. wire prefixes `w25md`/`w25me`, NOT `w25mf`/`w25mx`:
+     the dispatch's mark pair is w25-mount-fs's own --
+     its frozen counted marks + hush prefix own those
+     needles and two censuses cannot share a prefix. The
+     memfd NAME strings stay brief-verbatim `w25mf`/
+     `w25mx` (inode-internal, never on the wire).
+  2. create flags = 0x3 (MFD_CLOEXEC|MFD_ALLOW_SEALING),
+     NOT the brief's "MFD_CLOEXEC default flags": Linux
+     births a memfd with F_SEAL_SEAL set unless
+     MFD_ALLOW_SEALING clears it -- under the brief's
+     literal the very first F_GET_SEALS reads 1 and every
+     F_ADD_SEALS answers -EPERM, so the mandated
+     birth-0-then-add lifecycle cannot exist. The
+     creating fd carries MFD_CLOEXEC and every mark
+     records fl=3.
+  3. the `reg` negative bound opens
+     /proc/sys/kernel/printk O_WRONLY on the procfs mount
+     hush() made, NOT a file created under '/': the
+     initramfs rootfs IS tmpfs (the buildroot kernel
+     ships CONFIG_TMPFS), so a '/'-created file is a
+     shmem inode itself -- seal-capable but self-sealed,
+     and F_ADD_SEALS answers -EPERM (proven by run 1:
+     `w25md fail reg rc=-1`). procfs hands back a real
+     S_IFREG inode with no shmem backing store, so fcntl
+     takes the -EINVAL door -- seals are memfd-only.
+  4. the -ENOSYS honest bound is `w25md fail cre` + park
+     -- never hit: the guest kernel carried
+     memfd_create.
+
+GATES (verbatim records):
+  * `cargo build -p vmm_smoke --target x86_64-unknown-none
+    --release --features w22-virtio-console` with the
+    run-w3 agent.ld RUSTFLAGS: PASS (the runner rebuilt it
+    for the carrier run; the ELF the stage_span re-aim
+    measured is
+    /home/ubuntu/.devin-files/w25md-run2/target/x86_64-unknown-none/release/vmm_smoke
+    sha256
+    ae3e0409fa3870fb7a8097ae6483ef5ae85ec93cd3c9065fbbe8ad16ef50e79d;
+    readelf -lW per-segment page-span: 0x74000 -> 116 +
+    0xdd20 -> 14 + 0xa970 -> 11 = 141 PT_LOAD).
+  * `gcc -static -nostdlib -ffreestanding -fno-stack-protector
+    -fno-pie -no-pie -Os -Wall -Wextra` on
+    tools/linux-guest/src/w25-memfd-init.c: clean --
+    zero errors; the only warnings are the shared
+    w25-proc-uart.h helpers' -Wunused-function noise every
+    persona carries (the helpers are header-wide, used by
+    other personas).
+  * `rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_w25_memfd_seal.rs`: clean
+    (no diff).
+  * US-ASCII on every authored file (init.c, uart.h, pack.sh,
+    pin .rs, lane doc, this sidecar): 0 non-ASCII bytes each.
+  * persona + pack byte-identical rebuild: two consecutive
+    pack runs emit sha256
+    ecdf26727f439bd0d24f7152c1fa63330b3ab36701075163dc53ad01b6a9823a
+    for the /init binary and
+    c46b94f6e537493e58e64bdf196cfec2d5419abd977beb643880baec6a9a439e
+    for the initramfs cpio -- deterministic.
+  * stage_span re-aim (FEATURED ELF measure): this lane's
+    twenty-three w25md/w25me census arms + two done prints
+    grew the union ELF's first PT_LOAD one page (115 ->
+    116). FEATURED union ELF re-measured on this tree
+    (agent.ld-linked, readelf per-segment page-span + 16
+    stack + DDENV): 141 PT_LOAD pages (116+14+11) = demand
+    158. `init/src/loader.rs` limit 4045 -> 4046, band
+    3888..4046 inside fence headroom 4046..4096; provenance
+    appended in `/* */` form to the limit line's inert
+    chain.
+  * `bash tools/check-abi-freeze.sh`: rc=0, real exit code.
+    Verbatim tail:
+      PASS (regen provenance @ a9fcc5d5a37f): no surface
+      drift (3 new marker(s) recorded)
+      PASS: all 74 manifest-touching transition(s) since
+      latest gated manifest commit 3bb2feb4a4e3 are
+      amendment-covered
+      PASS: frozen surface identical to committed manifest
+      (regen provenance verified)
+    (one mid-walk `FAIL (regen provenance @ 240cc1078e09):
+    amendment marker(s) cite evidence that does not
+    resolve: decision A-IPC5-1-ABSOLUTE-DEADLINE.md:
+    | wording |` is pre-existing tip drift -- listed, not
+    fixed; the manifest walk ends PASS.)
+  * own-module pins: all 8 `r_w25_memfd_seal::` tests green
+    on the committed tree (machinery_intact_at_tip,
+    guest_init_wired, carrier_log_seal_proof,
+    census_honest, stage_span_reaimed, docs_hold_mechanism,
+    sidecar_holds_invocation, lane_bookkeeping).
+
+SECOND PASS (clean tree):
+  head (lane worktree): HEAD verbatim tail:
+    `test result: FAILED. 10558 passed; 807 failed; 19 ignored; 0 measured; 0 filtered out; finished in 58.28s`
+    -- own pins all 8 green on the clean tree:
+    machinery_intact_at_tip, guest_init_wired,
+    carrier_log_seal_proof, census_honest,
+    stage_span_reaimed, docs_hold_mechanism,
+    sidecar_holds_invocation, lane_bookkeeping.
+  base (merge-base worktree 123dc87c0): BASE verbatim tail:
+    `test result: FAILED. 10581 passed; 776 failed; 19 ignored; 0 measured; 0 filtered out; finished in 66.20s`
+  paired FAILED-set comm diff (sorted names, comm -23/-13):
+    0 healed; 31 newly-red, every name a classified
+    expected-red class (listed, not fixed):
+    - tip-diff production-scope class x29 (these pins run
+      `git diff --name-only <merge-base>..HEAD` on whatever
+      branch hosts the suite and assert zero production
+      paths (kernel/src|shared|tools|vmm_smoke) -- every
+      feat lane's own tools/linux-guest + vmm_smoke census
+      bytes trip them identically; the corr/rev lanes' own
+      scope claims stay true on their own tips):
+      r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+      r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+      r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+      r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+      r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+      r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+      r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+      r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+      r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes
+      r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+      r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+      r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+      r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+      r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+      r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+      r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+      r_rev_w15_blk_mount::tests::zero_production_bytes
+      r_rev_w15_exception_delivery::tests::zero_production_bytes_rederived
+      r_rev_w15_net_bind::tests::zero_production_bytes_rederived
+      r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+      r_rev_w16_unsafe_docs::tests::bookkeeping
+      r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+      r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+      r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+      r_rev_w21_console_open::tests::zero_unowned_production_bytes
+      r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+      r_rev_w25_file_mmap::tests::impl_scope_zero_production
+      r_w24_http_complete::tests::lane_scope_is_evidence_only
+      r_w25_vcpu_inject::tests::scope_zero_production_bytes
+    - stage_span stale-literal class x2 (my `limit: 4045 ->
+      4046` re-aim turns the still-green 4045 pins newly-red
+      -- the documented re-aim drift class the integrator
+      unions re-aim; all older stage_span pins were already
+      red at base):
+      r_w25_dns_resolve::tests::stage_span_reaimed
+      r_w25_posix_timer::tests::stage_span_reaimed
+
+CI: tcg-boot-smoke systemic billing red, identical on
+  merged siblings.

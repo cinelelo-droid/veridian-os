@@ -6254,6 +6254,13 @@ const W24_DNS_PORT: u16 = 53;
 const W24_DNS_ADDR: [u8; 4] = [0x0a, 0x00, 0x02, 0x42]; // 10.0.2.66
 /// W24: the TTL (seconds) the served answer carries.
 const W24_DNS_TTL: u32 = 60;
+/// W25 (dns-resolve): the zone's second served name -- the
+/// lane's getaddrinfo() target. Its A record is the gateway's
+/// own address so the resolved value lands on a live TCP peer
+/// (the :7 echo arm) for the persona's connect() proof.
+const W25_DNS_NAME: &[u8] = b"w25dr.test";
+/// W25: the lane record's RDATA -- `W21_GW_IP` itself.
+const W25_DNS_ADDR: [u8; 4] = W21_GW_IP; // 10.0.2.2
 
 /// The answer-on-demand wire — `tx_write` counts the frames the
 /// guest pushes and accumulates the chain in flight into
@@ -6463,6 +6470,14 @@ struct W12Wire {
     ud_b: u64,
     ud_k: u64,
     ud_f: u64,
+    // W25 (dns-resolve): the zone lookup's ledger -- `dr_q`
+    // well-formed queries for the lane's served name
+    // (`W25_DNS_NAME`) observed, `dr_a` lane-record answers
+    // staged, `dr_o` non-A (empty) answers staged for it. A
+    // clean resolution reads dr_q>=1 dr_a=1 dro>=0.
+    dr_q: u64,
+    dr_a: u64,
+    dr_o: u64,
 }
 
 /// W21 (arp-resolve): the 16-bit one's-complement checksum the
@@ -6896,9 +6911,13 @@ fn w24_udp_cksum(sip: &[u8; 4], dip: &[u8; 4], dg: &[u8]) -> u16 {
 /// `W24_DNS_ADDR`); ANCOUNT 0 otherwise (an honest empty answer
 /// for a record the peer does not serve). `qend` is the offset
 /// in `qmsg` where the question section ends -- the parser that
-/// walked the query's name field produced it. The exact byte
-/// shape the wire emits -- not loopback, not a borrowed
-/// template. Returns the packet length.
+/// walked the query's name field produced it. `rd` is the
+/// caller's zone selection for the answer's RDATA -- the
+/// w24-dns-udp gate passes `W24_DNS_ADDR`, the w25-dns-resolve
+/// lane name passes `W25_DNS_ADDR` (W25: the caller selects the
+/// served record). The exact byte shape the wire emits -- not
+/// loopback, not a borrowed template. Returns the packet
+/// length.
 fn w24_dns_pkt(
     gmac: &[u8; 6],
     gip: &[u8; 4],
@@ -6906,6 +6925,7 @@ fn w24_dns_pkt(
     qmsg: &[u8],
     qend: usize,
     answer: bool,
+    rd: &[u8; 4],
     out: &mut [u8; 256],
 ) -> usize {
     out[0..6].copy_from_slice(gmac);
@@ -6937,6 +6957,11 @@ fn w24_dns_pkt(
         msg[mn + 6..mn + 10].copy_from_slice(&W24_DNS_TTL.to_be_bytes());
         msg[mn + 10..mn + 12].copy_from_slice(&4u16.to_be_bytes()); // RDLEN
         msg[mn + 12..mn + 16].copy_from_slice(&W24_DNS_ADDR);
+        // W25 (dns-resolve): the caller's `rd` is the served
+        // record's RDATA -- the w24 gate passes `W24_DNS_ADDR`
+        // itself, so for the w24 name this second write repeats
+        // the same bytes; the lane's name overrides.
+        msg[mn + 12..mn + 16].copy_from_slice(rd);
         mn += 16;
     }
     // IPv4 -- ihl 5, DF set, ttl 64, proto 17.
@@ -8614,7 +8639,34 @@ impl W12Wire {
                             let qend = name_end + 4;
                             if qd >= 1 && name_end != 0 && qend <= m.len() && qend <= 198 {
                                 let qtype = u16::from_be_bytes([m[name_end], m[name_end + 1]]);
+                                // W25 (dns-resolve): the
+                                // question's dotted name decodes
+                                // unconditionally now -- the
+                                // zone lookup keys the answer's
+                                // RDATA on it (was: print-path
+                                // only).
+                                let mut w = 12usize;
+                                let mut nm = [0u8; 128];
+                                let mut nl = 0usize;
+                                while w < name_end && nl + 1 < nm.len() {
+                                    let l = usize::from(m[w]);
+                                    if l == 0 || l & 0xc0 == 0xc0 {
+                                        break;
+                                    }
+                                    if w != 12 {
+                                        nm[nl] = b'.';
+                                        nl += 1;
+                                    }
+                                    let r = l.min(nm.len() - nl).min(m.len() - w - 1);
+                                    nm[nl..nl + r].copy_from_slice(&m[w + 1..w + 1 + r]);
+                                    nl += r;
+                                    w += 1 + l;
+                                }
+                                let is_w25 = &nm[..nl] == W25_DNS_NAME;
                                 self.dns_q += 1;
+                                if is_w25 {
+                                    self.dr_q += 1;
+                                }
                                 if self.dns_q <= 8 {
                                     print("[vmm_smoke] w24 dns qry id=");
                                     print_hex(u64::from(u16::from_be_bytes([m[0], m[1]])));
@@ -8623,42 +8675,83 @@ impl W12Wire {
                                     print(" qtype=");
                                     print_u64(u64::from(qtype));
                                     print(" name=");
-                                    let mut w = 12usize;
-                                    let mut nm = [0u8; 128];
-                                    let mut nl = 0usize;
-                                    while w < name_end && nl + 1 < nm.len() {
-                                        let l = usize::from(m[w]);
-                                        if l == 0 || l & 0xc0 == 0xc0 {
-                                            break;
-                                        }
-                                        if w != 12 {
-                                            nm[nl] = b'.';
-                                            nl += 1;
-                                        }
-                                        let r = l.min(nm.len() - nl).min(m.len() - w - 1);
-                                        nm[nl..nl + r].copy_from_slice(&m[w + 1..w + 1 + r]);
-                                        nl += r;
-                                        w += 1 + l;
-                                    }
                                     if let Ok(s) = core::str::from_utf8(&nm[..nl]) {
                                         print(s);
                                     }
                                     print("\n");
                                 }
+                                if is_w25 && self.dr_q <= 8 {
+                                    // W25 (dns-resolve): the
+                                    // lane's query verbatim --
+                                    // the wire-side egress
+                                    // evidence: the received
+                                    // datagram's DNS payload
+                                    // (header + question) in
+                                    // hex.
+                                    print("[vmm_smoke] w25dr qry=");
+                                    for b in m[..qend].iter() {
+                                        print_hex(u64::from(*b));
+                                    }
+                                    print("\n");
+                                }
                                 let answer = qtype == 1;
+                                // W25 (dns-resolve): the zone
+                                // select -- the lane's name
+                                // serves the gateway's own
+                                // record so the resolved value
+                                // lands on a live peer; every
+                                // other name keeps w24's
+                                // record.
+                                let rd: &[u8; 4] = if is_w25 {
+                                    &W25_DNS_ADDR
+                                } else {
+                                    &W24_DNS_ADDR
+                                };
                                 let mut p = [0u8; 256];
-                                let np = w24_dns_pkt(&gmac, &gip, sport, m, qend, answer, &mut p);
+                                let np = w24_dns_pkt(&gmac, &gip, sport, m, qend,
+                                                     answer, rd, &mut p);
                                 if self.pend_n < self.pend.len() {
                                     self.pend[self.pend_n][..np].copy_from_slice(&p[..np]);
                                     self.pend_len[self.pend_n] = np;
                                     self.pend_n += 1;
                                     if answer {
                                         self.dns_a += 1;
+                                        if is_w25 {
+                                            self.dr_a += 1;
+                                        }
                                         if self.dns_a <= 4 {
                                             print("[vmm_smoke] w24 dns ans staged\n");
                                         }
+                                        if is_w25 && self.dr_a <= 4 {
+                                            // W25 (dns-resolve):
+                                            // the lane's emitted
+                                            // response verbatim
+                                            // -- the staged
+                                            // datagram's DNS
+                                            // message (header +
+                                            // question + A
+                                            // record, RDATA tail)
+                                            // in hex, then the
+                                            // served record
+                                            // readable.
+                                            print("[vmm_smoke] w25dr ans=");
+                                            for b in p[42..np].iter() {
+                                                print_hex(u64::from(*b));
+                                            }
+                                            print(" rd=");
+                                            for (i, b) in rd.iter().enumerate() {
+                                                if i != 0 {
+                                                    print(".");
+                                                }
+                                                print_u64(u64::from(*b));
+                                            }
+                                            print("\n");
+                                        }
                                     } else {
                                         self.dns_o += 1;
+                                        if is_w25 {
+                                            self.dr_o += 1;
+                                        }
                                         if self.dns_o <= 4 {
                                             print("[vmm_smoke] w24 dns nil staged\n");
                                         }
@@ -9707,6 +9800,19 @@ fn w15net_done(
     print_u64(wire.ud_k);
     print(" udf=");
     print_u64(wire.ud_f);
+    print("\n");
+    // W25 (dns-resolve): the zone lookup's own line -- a fourth
+    // census line so the served-session and datagram censuses
+    // both stay byte-identical: `drq` well-formed queries for
+    // the lane's served name, `dra` lane-record answers staged,
+    // `dro` non-A (empty) answers staged for it. A clean run
+    // reads drq>=1 dra=1 dro>=0.
+    print("[vmm_smoke] w25dr done: drq=");
+    print_u64(wire.dr_q);
+    print(" dra=");
+    print_u64(wire.dr_a);
+    print(" dro=");
+    print_u64(wire.dr_o);
     print("\n");
 }
 
@@ -12484,6 +12590,91 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25ac_epm = 0u64;
     let mut w25ac_all = 0u64;
     let mut w25ax_kid = 0u64;
+    // W25 (posix-timer): per-stage census counters for the
+    // timer_create -> settime -> siginfo delivery -> gettime ->
+    // getoverrun -> delete -> never-fires persona's COM1 marks.
+    // `dlv`/`hdl`/`odv` are printed by guest main from the
+    // handler's once-only memory snapshots (the handler is
+    // memory-only); a zero is a stage the wire never saw (the
+    // honest bound -- e.g. -ENOSYS on timer_create would park
+    // the persona at `fail cre`), never an aborted post.
+    let mut w25tm_ini = 0u64;
+    let mut w25tm_ins = 0u64;
+    let mut w25tm_cre = 0u64;
+    let mut w25tm_arm = 0u64;
+    let mut w25tm_gta = 0u64;
+    let mut w25tm_dlv = 0u64;
+    let mut w25tm_hdl = 0u64;
+    let mut w25tm_gtz = 0u64;
+    let mut w25tm_blk = 0u64;
+    let mut w25tm_rm2 = 0u64;
+    let mut w25tm_unb = 0u64;
+    let mut w25tm_odv = 0u64;
+    let mut w25tm_gto = 0u64;
+    let mut w25tm_del = 0u64;
+    let mut w25tm_dng = 0u64;
+    let mut w25tm_cr2 = 0u64;
+    let mut w25tm_rp2 = 0u64;
+    let mut w25tm_rep = 0u64;
+    let mut w25tm_dl2 = 0u64;
+    let mut w25tm_neg = 0u64;
+    let mut w25tm_nvr = 0u64;
+    let mut w25tm_all = 0u64;
+    // W25 (memfd-seal): the persona's stage counters -- `w25md`
+    // is the primary memfd (the seal lifecycle) and `w25me` the
+    // second memfd's fresh-inode proof. The dispatch text's
+    // `w25mf`/`w25mx` pair was already claimed by w25-mount-fs
+    // (its counted marks + hush prefix), so this lane rides the
+    // fresh `w25md`/`w25me` wire pair; the memfd NAME strings
+    // stay brief-verbatim `w25mf`/`w25mx`. Emit-after-check:
+    // a stage mark only exists if the guest's own rc check
+    // passed; `w25md fail <stage>`/`w25me fail <stage>` are
+    // never counted (the `fail` token cannot alias a stage
+    // needle).
+    let mut w25md_ini = 0u64;
+    let mut w25md_cre = 0u64;
+    let mut w25md_wrt = 0u64;
+    let mut w25md_lrd = 0u64;
+    let mut w25md_tr0 = 0u64;
+    let mut w25md_gs0 = 0u64;
+    let mut w25md_sl1 = 0u64;
+    let mut w25md_wep = 0u64;
+    let mut w25md_trg = 0u64;
+    let mut w25md_trs = 0u64;
+    let mut w25md_sl2 = 0u64;
+    let mut w25md_gs1 = 0u64;
+    let mut w25md_map = 0u64;
+    let mut w25md_reg = 0u64;
+    let mut w25md_efl = 0u64;
+    let mut w25md_cl = 0u64;
+    let mut w25md_all = 0u64;
+    let mut w25me_cre = 0u64;
+    let mut w25me_wrt = 0u64;
+    let mut w25me_lrd = 0u64;
+    let mut w25me_gs0 = 0u64;
+    let mut w25me_cl = 0u64;
+    let mut w25me_all = 0u64;
+    // W25 (rlimit-rusage): per-stage census counters for the
+    // getrlimit -> setrlimit -> EMFILE enforcement -> restore ->
+    // spin -> getrusage -> fork/wait4 -> RUSAGE_CHILDREN ->
+    // RLIMIT_CORE -> dropped-privilege -EPERM -> -EINVAL
+    // persona's COM1 marks. A zero is a stage the wire never
+    // saw (the honest bound -- e.g. no enforced refusal would
+    // park the persona at `fail emf`), never an aborted post.
+    let mut w25rl_ini = 0u64;
+    let mut w25rl_grl = 0u64;
+    let mut w25rl_srl = 0u64;
+    let mut w25rl_emf = 0u64;
+    let mut w25rl_rst = 0u64;
+    let mut w25rl_spn = 0u64;
+    let mut w25rl_rus = 0u64;
+    let mut w25rl_kid = 0u64;
+    let mut w25rl_xit = 0u64;
+    let mut w25rl_ruc = 0u64;
+    let mut w25rl_cor = 0u64;
+    let mut w25rl_epm = 0u64;
+    let mut w25rl_inv = 0u64;
+    let mut w25rl_all = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -16018,6 +16209,183 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25ax kid ") {
                                             w25ax_kid += 1;
+                                        }
+                                        if uart.line(n).contains("w25tm ini ") {
+                                            w25tm_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25tm ins ") {
+                                            w25tm_ins += 1;
+                                        }
+                                        if uart.line(n).contains("w25tm cre ") {
+                                            w25tm_cre += 1;
+                                        }
+                                        if uart.line(n).contains("w25tm arm ") {
+                                            w25tm_arm += 1;
+                                        }
+                                        if uart.line(n).contains("w25tm gta ") {
+                                            w25tm_gta += 1;
+                                        }
+                                        if uart.line(n).contains("w25tm dlv ") {
+                                            w25tm_dlv += 1;
+                                        }
+                                        if uart.line(n).contains("w25tm hdl ") {
+                                            w25tm_hdl += 1;
+                                        }
+                                        if uart.line(n).contains("w25tm gtz ") {
+                                            w25tm_gtz += 1;
+                                        }
+                                        if uart.line(n).contains("w25tm blk ") {
+                                            w25tm_blk += 1;
+                                        }
+                                        if uart.line(n).contains("w25tm rm2 ") {
+                                            w25tm_rm2 += 1;
+                                        }
+                                        if uart.line(n).contains("w25tm unb ") {
+                                            w25tm_unb += 1;
+                                        }
+                                        if uart.line(n).contains("w25tm odv ") {
+                                            w25tm_odv += 1;
+                                        }
+                                        if uart.line(n).contains("w25tm gto ") {
+                                            w25tm_gto += 1;
+                                        }
+                                        if uart.line(n).contains("w25tm del ") {
+                                            w25tm_del += 1;
+                                        }
+                                        if uart.line(n).contains("w25tm dng ") {
+                                            w25tm_dng += 1;
+                                        }
+                                        if uart.line(n).contains("w25tm cr2 ") {
+                                            w25tm_cr2 += 1;
+                                        }
+                                        if uart.line(n).contains("w25tm rp2 ") {
+                                            w25tm_rp2 += 1;
+                                        }
+                                        if uart.line(n).contains("w25tm rep ") {
+                                            w25tm_rep += 1;
+                                        }
+                                        if uart.line(n).contains("w25tm dl2 ") {
+                                            w25tm_dl2 += 1;
+                                        }
+                                        if uart.line(n).contains("w25tm neg ") {
+                                            w25tm_neg += 1;
+                                        }
+                                        if uart.line(n).contains("w25tm nvr ") {
+                                            w25tm_nvr += 1;
+                                        }
+                                        if uart.line(n).contains("w25tm all ") {
+                                            w25tm_all += 1;
+                                        }
+                                        if uart.line(n).contains("w25md ini ") {
+                                            w25md_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25md cre ") {
+                                            w25md_cre += 1;
+                                        }
+                                        if uart.line(n).contains("w25md wrt ") {
+                                            w25md_wrt += 1;
+                                        }
+                                        if uart.line(n).contains("w25md lrd ") {
+                                            w25md_lrd += 1;
+                                        }
+                                        if uart.line(n).contains("w25md tr0 ") {
+                                            w25md_tr0 += 1;
+                                        }
+                                        if uart.line(n).contains("w25md gs0 ") {
+                                            w25md_gs0 += 1;
+                                        }
+                                        if uart.line(n).contains("w25md sl1 ") {
+                                            w25md_sl1 += 1;
+                                        }
+                                        if uart.line(n).contains("w25md wep ") {
+                                            w25md_wep += 1;
+                                        }
+                                        if uart.line(n).contains("w25md trg ") {
+                                            w25md_trg += 1;
+                                        }
+                                        if uart.line(n).contains("w25md trs ") {
+                                            w25md_trs += 1;
+                                        }
+                                        if uart.line(n).contains("w25md sl2 ") {
+                                            w25md_sl2 += 1;
+                                        }
+                                        if uart.line(n).contains("w25md gs1 ") {
+                                            w25md_gs1 += 1;
+                                        }
+                                        if uart.line(n).contains("w25md map ") {
+                                            w25md_map += 1;
+                                        }
+                                        if uart.line(n).contains("w25md reg ") {
+                                            w25md_reg += 1;
+                                        }
+                                        if uart.line(n).contains("w25md efl ") {
+                                            w25md_efl += 1;
+                                        }
+                                        if uart.line(n).contains("w25md cl ") {
+                                            w25md_cl += 1;
+                                        }
+                                        if uart.line(n).contains("w25md all ") {
+                                            w25md_all += 1;
+                                        }
+                                        if uart.line(n).contains("w25me cre ") {
+                                            w25me_cre += 1;
+                                        }
+                                        if uart.line(n).contains("w25me wrt ") {
+                                            w25me_wrt += 1;
+                                        }
+                                        if uart.line(n).contains("w25me lrd ") {
+                                            w25me_lrd += 1;
+                                        }
+                                        if uart.line(n).contains("w25me gs0 ") {
+                                            w25me_gs0 += 1;
+                                        }
+                                        if uart.line(n).contains("w25me cl ") {
+                                            w25me_cl += 1;
+                                        }
+                                        if uart.line(n).contains("w25me all ") {
+                                            w25me_all += 1;
+                                        }
+                                        if uart.line(n).contains("w25rl ini ") {
+                                            w25rl_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25rl grl ") {
+                                            w25rl_grl += 1;
+                                        }
+                                        if uart.line(n).contains("w25rl srl ") {
+                                            w25rl_srl += 1;
+                                        }
+                                        if uart.line(n).contains("w25rl emf ") {
+                                            w25rl_emf += 1;
+                                        }
+                                        if uart.line(n).contains("w25rl rst ") {
+                                            w25rl_rst += 1;
+                                        }
+                                        if uart.line(n).contains("w25rl spn ") {
+                                            w25rl_spn += 1;
+                                        }
+                                        if uart.line(n).contains("w25rl rus ") {
+                                            w25rl_rus += 1;
+                                        }
+                                        if uart.line(n).contains("w25rl kid ") {
+                                            w25rl_kid += 1;
+                                        }
+                                        if uart.line(n).contains("w25rl xit ") {
+                                            w25rl_xit += 1;
+                                        }
+                                        if uart.line(n).contains("w25rl ruc ") {
+                                            w25rl_ruc += 1;
+                                        }
+                                        if uart.line(n).contains("w25rl cor ") {
+                                            w25rl_cor += 1;
+                                        }
+                                        if uart.line(n).contains("w25rl epm ") {
+                                            w25rl_epm += 1;
+                                        }
+                                        if uart.line(n).contains("w25rl inv ") {
+                                            w25rl_inv += 1;
+                                        }
+                                        if uart.line(n).contains("w25rl all ") {
+                                            w25rl_all += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -20674,6 +21042,183 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25ax kid ") {
             w25ax_kid += 1;
         }
+        if uart.line(uart.pending()).contains("w25tm ini ") {
+            w25tm_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tm ins ") {
+            w25tm_ins += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tm cre ") {
+            w25tm_cre += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tm arm ") {
+            w25tm_arm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tm gta ") {
+            w25tm_gta += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tm dlv ") {
+            w25tm_dlv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tm hdl ") {
+            w25tm_hdl += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tm gtz ") {
+            w25tm_gtz += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tm blk ") {
+            w25tm_blk += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tm rm2 ") {
+            w25tm_rm2 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tm unb ") {
+            w25tm_unb += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tm odv ") {
+            w25tm_odv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tm gto ") {
+            w25tm_gto += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tm del ") {
+            w25tm_del += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tm dng ") {
+            w25tm_dng += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tm cr2 ") {
+            w25tm_cr2 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tm rp2 ") {
+            w25tm_rp2 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tm rep ") {
+            w25tm_rep += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tm dl2 ") {
+            w25tm_dl2 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tm neg ") {
+            w25tm_neg += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tm nvr ") {
+            w25tm_nvr += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tm all ") {
+            w25tm_all += 1;
+        }
+        if uart.line(uart.pending()).contains("w25md ini ") {
+            w25md_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25md cre ") {
+            w25md_cre += 1;
+        }
+        if uart.line(uart.pending()).contains("w25md wrt ") {
+            w25md_wrt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25md lrd ") {
+            w25md_lrd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25md tr0 ") {
+            w25md_tr0 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25md gs0 ") {
+            w25md_gs0 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25md sl1 ") {
+            w25md_sl1 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25md wep ") {
+            w25md_wep += 1;
+        }
+        if uart.line(uart.pending()).contains("w25md trg ") {
+            w25md_trg += 1;
+        }
+        if uart.line(uart.pending()).contains("w25md trs ") {
+            w25md_trs += 1;
+        }
+        if uart.line(uart.pending()).contains("w25md sl2 ") {
+            w25md_sl2 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25md gs1 ") {
+            w25md_gs1 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25md map ") {
+            w25md_map += 1;
+        }
+        if uart.line(uart.pending()).contains("w25md reg ") {
+            w25md_reg += 1;
+        }
+        if uart.line(uart.pending()).contains("w25md efl ") {
+            w25md_efl += 1;
+        }
+        if uart.line(uart.pending()).contains("w25md cl ") {
+            w25md_cl += 1;
+        }
+        if uart.line(uart.pending()).contains("w25md all ") {
+            w25md_all += 1;
+        }
+        if uart.line(uart.pending()).contains("w25me cre ") {
+            w25me_cre += 1;
+        }
+        if uart.line(uart.pending()).contains("w25me wrt ") {
+            w25me_wrt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25me lrd ") {
+            w25me_lrd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25me gs0 ") {
+            w25me_gs0 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25me cl ") {
+            w25me_cl += 1;
+        }
+        if uart.line(uart.pending()).contains("w25me all ") {
+            w25me_all += 1;
+        }
+        if uart.line(uart.pending()).contains("w25rl ini ") {
+            w25rl_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25rl grl ") {
+            w25rl_grl += 1;
+        }
+        if uart.line(uart.pending()).contains("w25rl srl ") {
+            w25rl_srl += 1;
+        }
+        if uart.line(uart.pending()).contains("w25rl emf ") {
+            w25rl_emf += 1;
+        }
+        if uart.line(uart.pending()).contains("w25rl rst ") {
+            w25rl_rst += 1;
+        }
+        if uart.line(uart.pending()).contains("w25rl spn ") {
+            w25rl_spn += 1;
+        }
+        if uart.line(uart.pending()).contains("w25rl rus ") {
+            w25rl_rus += 1;
+        }
+        if uart.line(uart.pending()).contains("w25rl kid ") {
+            w25rl_kid += 1;
+        }
+        if uart.line(uart.pending()).contains("w25rl xit ") {
+            w25rl_xit += 1;
+        }
+        if uart.line(uart.pending()).contains("w25rl ruc ") {
+            w25rl_ruc += 1;
+        }
+        if uart.line(uart.pending()).contains("w25rl cor ") {
+            w25rl_cor += 1;
+        }
+        if uart.line(uart.pending()).contains("w25rl epm ") {
+            w25rl_epm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25rl inv ") {
+            w25rl_inv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25rl all ") {
+            w25rl_all += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -22345,6 +22890,150 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25ac_all);
     print(" xkd=");
     print_u64(w25ax_kid);
+    print("\n");
+
+    // W25 (posix-timer): the timer census line -- ini through nvr
+    // are the persona's stage marks in wire order (dlv/hdl/odv
+    // are printed by guest main from the handler's latched
+    // once-only snapshots -- the handler writes memory only),
+    // all the aggregate. A zero is a stage the wire never saw
+    // (the honest bound), never an aborted post.
+    print("[vmm_smoke] w25tm done: ini=");
+    print_u64(w25tm_ini);
+    print(" ins=");
+    print_u64(w25tm_ins);
+    print(" cre=");
+    print_u64(w25tm_cre);
+    print(" arm=");
+    print_u64(w25tm_arm);
+    print(" gta=");
+    print_u64(w25tm_gta);
+    print(" dlv=");
+    print_u64(w25tm_dlv);
+    print(" hdl=");
+    print_u64(w25tm_hdl);
+    print(" gtz=");
+    print_u64(w25tm_gtz);
+    print(" blk=");
+    print_u64(w25tm_blk);
+    print(" rm2=");
+    print_u64(w25tm_rm2);
+    print(" unb=");
+    print_u64(w25tm_unb);
+    print(" odv=");
+    print_u64(w25tm_odv);
+    print(" gto=");
+    print_u64(w25tm_gto);
+    print(" del=");
+    print_u64(w25tm_del);
+    print(" dng=");
+    print_u64(w25tm_dng);
+    print(" cr2=");
+    print_u64(w25tm_cr2);
+    print(" rp2=");
+    print_u64(w25tm_rp2);
+    print(" rep=");
+    print_u64(w25tm_rep);
+    print(" dl2=");
+    print_u64(w25tm_dl2);
+    print(" neg=");
+    print_u64(w25tm_neg);
+    print(" nvr=");
+    print_u64(w25tm_nvr);
+    print(" all=");
+    print_u64(w25tm_all);
+    print("\n");
+
+    // W25 (memfd-seal): the memfd census line -- w25md ini
+    // through all are the primary memfd's stage marks in wire
+    // order (the seal lifecycle plus the -EPERM/-EINVAL bound
+    // stages), w25me the second memfd's fresh-inode proof, all
+    // the aggregates. A zero is a stage the wire never saw
+    // (the honest bound -- e.g. -ENOSYS on a kernel without
+    // memfd), never an aborted post.
+    print("[vmm_smoke] w25md done: ini=");
+    print_u64(w25md_ini);
+    print(" cre=");
+    print_u64(w25md_cre);
+    print(" wrt=");
+    print_u64(w25md_wrt);
+    print(" lrd=");
+    print_u64(w25md_lrd);
+    print(" tr0=");
+    print_u64(w25md_tr0);
+    print(" gs0=");
+    print_u64(w25md_gs0);
+    print(" sl1=");
+    print_u64(w25md_sl1);
+    print(" wep=");
+    print_u64(w25md_wep);
+    print(" trg=");
+    print_u64(w25md_trg);
+    print(" trs=");
+    print_u64(w25md_trs);
+    print(" sl2=");
+    print_u64(w25md_sl2);
+    print(" gs1=");
+    print_u64(w25md_gs1);
+    print(" map=");
+    print_u64(w25md_map);
+    print(" reg=");
+    print_u64(w25md_reg);
+    print(" efl=");
+    print_u64(w25md_efl);
+    print(" cl=");
+    print_u64(w25md_cl);
+    print(" all=");
+    print_u64(w25md_all);
+    print("\n");
+    print("[vmm_smoke] w25me done: cre=");
+    print_u64(w25me_cre);
+    print(" wrt=");
+    print_u64(w25me_wrt);
+    print(" lrd=");
+    print_u64(w25me_lrd);
+    print(" gs0=");
+    print_u64(w25me_gs0);
+    print(" cl=");
+    print_u64(w25me_cl);
+    print(" all=");
+    print_u64(w25me_all);
+    print("\n");
+
+    // W25 (rlimit-rusage): the rlimit/rusage census line -- ini
+    // through all are the persona's stage marks in wire order
+    // (emf is the kernel's real -EMFILE refusal at the lowered
+    // NOFILE bound; epm the dropped-privilege -EPERM raise).
+    // A zero is a stage the wire never saw (the honest bound),
+    // never an aborted post.
+    print("[vmm_smoke] w25rl done: ini=");
+    print_u64(w25rl_ini);
+    print(" grl=");
+    print_u64(w25rl_grl);
+    print(" srl=");
+    print_u64(w25rl_srl);
+    print(" emf=");
+    print_u64(w25rl_emf);
+    print(" rst=");
+    print_u64(w25rl_rst);
+    print(" spn=");
+    print_u64(w25rl_spn);
+    print(" rus=");
+    print_u64(w25rl_rus);
+    print(" kid=");
+    print_u64(w25rl_kid);
+    print(" xit=");
+    print_u64(w25rl_xit);
+    print(" ruc=");
+    print_u64(w25rl_ruc);
+    print(" cor=");
+    print_u64(w25rl_cor);
+    print(" epm=");
+    print_u64(w25rl_epm);
+    print(" inv=");
+    print_u64(w25rl_inv);
+    print(" all=");
+    print_u64(w25rl_all);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged

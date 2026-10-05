@@ -109,8 +109,9 @@ the child field named `xkd`.
 ## Evidence
 
 `kernel/logs/w25-acct/carrier-release.host-smp1-m768.log`
--- verbatim guest marks from the buildroot linux 7.1.13
-carrier (the CONFIG_BSD_PROCESS_ACCT pin is the kallsyms
+-- verbatim guest marks from the Alpine linux-virt
+`6.6.14-0-virt` carrier (the carrier's own banner at
+:7242; the CONFIG_BSD_PROCESS_ACCT pin is the kallsyms
 evidence above). Invocation and verbatim gate output
 recorded in `kernel/logs/solo-integration/w25-acct.cmd.txt`.
 
@@ -158,3 +159,34 @@ counted marks landed intact regardless), so the
 w13/w14/w15/w20/w21/w24/w25fp/w25fm/w17 staged scripts park
 unread in the RX FIFO (`w24 m fed gen=0 @exits=1` at
 :4500 named).
+
+## Not exercised (the acct surface's negative space)
+
+Named so the next lane does not inherit the gap
+invisibly -- the door's unexercised surface, verbatim:
+
+* `acct()` on a DIRECTORY -- a second S_ISREG-class bound
+  (`/dev/null` proved the character-device arm; a real
+  directory's refusal is unrun).
+* `acct(NULL)` when accounting was never armed -- the
+  disarm-on-unarmed answer is unrun (this lane's `dis`
+  always follows a live arm).
+* Re-arm switching the target file -- `acct(a)` while a
+  record stream is armed on `b`: the kernel's re-arm
+  semantics unproven.
+* Record ordering under multiple exits in one armed
+  window -- this run produced exactly one record
+  (`nrec=1`); multi-record append order is unrun.
+* A zero-utime fast-exit record -- the other comp_t
+  extreme (this run's `ut=303` exercised only the
+  nonzero side).
+* `ac_flag`'s AFORK bit clearing on a successful execve
+  -- this lane's child never execs, so only the set side
+  is observed.
+* The record fields the `ver` gate never checks:
+  `ac_gid` (@12), `ac_tty` (@2), `ac_btime` (@24),
+  `ac_stime`'s value (@34, printed but not bound),
+  `ac_mem` (@36), `ac_io`/`ac_rw` values (@38/@40,
+  printed zero this run), `ac_minflt`/`ac_majflt`
+  (@42/@44), `ac_swaps` (@46), and `ac_etime`'s value
+  (@28, raw bits printed, magnitude unbound).

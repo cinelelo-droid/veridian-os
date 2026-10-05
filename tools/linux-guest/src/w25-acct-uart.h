@@ -30,8 +30,10 @@
  *                       never execs, so the bit stays set),
  *                       ASU 0x02 / ACORE 0x08 / AXSIG 0x10 the
  *                       other defined bits.
- *   @1  ac_version u8  -- ACCT_VERSION | ACCT_BYTEORDER: 0x83
- *                       on x86_64 (V3 + little-endian tag).
+ *   @1  ac_version u8  -- ACCT_VERSION | ACCT_BYTEORDER: 0x03
+ *                       on x86_64 (V3 + little-endian byteorder
+ *                       0x00; the uapi's 0x80 bit tags the
+ *                       BIG-endian record, not this one).
  *   @2  ac_tty u16
  *   @4  ac_exitcode u32 -- the do_exit status verbatim:
  *                       exit_group(7) records 0x00000700, the
@@ -39,7 +41,8 @@
  *   @8  ac_uid u32 / @12 ac_gid u32
  *   @16 ac_pid u32 / @20 ac_ppid u32
  *   @24 ac_btime u32   -- process start, epoch seconds.
- *   @28 ac_etime float -- elapsed seconds (printed raw hex --
+ *   @28 ac_etime float -- elapsed AHZ ticks (USER_HZ=100
+ *                       units, not seconds -- printed raw hex --
  *                       -nostdlib has no float->int helpers).
  *   @32 ac_utime comp_t / @34 ac_stime comp_t -- user/system
  *                       CPU in USER_HZ clock_t units.
