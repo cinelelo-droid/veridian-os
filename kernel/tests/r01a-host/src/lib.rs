@@ -12148,6 +12148,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_process_lifecycle", /* Re-aim (rev-w25-process-lifecycle): review pin mod admitted sorted */
         "r_rev_w25_pthread", /* Re-aim (rev-w25-pthread): review pin mod admitted sorted */
         "r_rev_w25_ptrace", /* Re-aim (rev-w25-ptrace): review pin mod admitted sorted */
+        "r_rev_w25_rlimit_rusage", /* Re-aim (rev-w25-rlimit-rusage): review pin mod admitted sorted */
         "r_rev_w25_rtc_wallclock", /* Re-aim (rev-w25-rtc-wallclock): review pin mod admitted sorted */
         "r_rev_w25_signal_delivery", /* Re-aim (rev-w25-signal-delivery): review pin mod admitted sorted */
         "r_rev_w25_signalfd", /* Re-aim (rev-w25-signalfd): review pin mod admitted sorted */
@@ -13415,6 +13416,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-ptrace-rev |", /* Re-aim (rev-w25-ptrace): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-ptrace |", /* Re-aim (corr-w25-ptrace): corr ledger row admitted pair-adjacent to the impl/rev rows */
         "| w25-rlimit-rusage |", /* Re-aim (w25-rlimit-rusage): this lane's ledger row admitted sorted */
+        "| w25-rlimit-rusage-rev |", /* Re-aim (rev-w25-rlimit-rusage): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-rtc-wallclock |", /* Re-aim (w25-rtc-wallclock): this lane's ledger row admitted sorted */
         "| w25-rtc-wallclock-rev |", /* Re-aim (rev-w25-rtc-wallclock): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-signal-delivery |", /* Re-aim (w25-signal-delivery): this lane's ledger row admitted sorted */
@@ -24081,3 +24083,39 @@ pub mod r_w25_rlimit_rusage;
 // successor_admits hatch. /* Re-aim (rev-w25-dns-resolve):
 // this lane's END decl */
 pub mod r_rev_w25_dns_resolve;
+
+// Lane `rev-w25-rlimit-rusage` (hostile review of
+// w25-rlimit-rusage, impl merged `09c0a491f` + heal
+// `d6cb11ed9`; review cut at `d6297e9ad`). Verdict REVISE --
+// 1c/0M/1m/2n. Every substantive claim re-derived verbatim
+// from the committed carrier bytes: all fourteen `w25rl`
+// marks at their own carrier lines (ini :32945 .. all
+// :58754, census :104217, every field =1, zero `w25rl
+// fail`), the -EMFILE arithmetic exact (fds 0..2 held ->
+// opn=5 nth=6 rc=-24 vs {8,8}), rusage fields
+// kernel-derived (mx=4096 == the 1024-page press; ruc
+// attribution ordered reap < read < epm-fork), -EPERM for
+// the dropped-privilege hard-limit raise, cor {0,0} real
+// round-trip, frozen shared door (sc6 lane-local), pack
+// byte-identical (31b8aa83../687df9cd.. reproduced live).
+// Findings: F-1 (C, integrator-owned healed at merge) the
+// union stage_span band under-provisions the shipped
+// member by one slot -- merged FEATURED ELF = 142 PT_LOAD
+// (117+14+11) demand 159 vs band 3888..4046 = 158, and the
+// rlimit prov records the lane-tip measure verbatim as
+// union fact (the "115 -> 116" delta duplicated from the
+// adjacent memfd entry; no supersession caveat);
+// F-2 (m) the spn counted mark emits unconditionally with
+// a literal ok=1 (no `w25rl fail spn` path, `all`
+// hardcodes spn=1, the ok AND-chain omits spn) --
+// emit-after-check violated; F-3 (n, integrator-owned)
+// stray duplicated rlimit prov tail on the
+// init/src/pm_delegation.rs arm row; F-4 (n) the
+// unexercised surface unnamed (prlimit64, RUSAGE_THREAD,
+// RLIMIT_* resources, cur>max -EINVAL, soft<hard,
+// RLIM_INFINITY, EMFILE-across-fork, wait4 rusage). Pins
+// kernel/tests/r01a-host/src/r_rev_w25_rlimit_rusage.rs.
+// Decl at END -- every prior END-reaching reader carries
+// the successor_admits hatch. /* Re-aim
+// (rev-w25-rlimit-rusage): this lane's END decl */
+pub mod r_rev_w25_rlimit_rusage;
