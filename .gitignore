@@ -1206,3 +1206,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # heals the union-dropped comment lines).
 !kernel/logs/audit-merge-36/**/*.log
 !kernel/logs/audit-merge-36/**/*.txt
+# w25-rlimit-rusage lane evidence dir (the carrier log +
+# cmd.txt record under kernel/logs/w25-rlimit-rusage/)
+!kernel/logs/w25-rlimit-rusage/**/*.log
+!kernel/logs/w25-rlimit-rusage/**/*.txt
