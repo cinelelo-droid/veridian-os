@@ -38,7 +38,7 @@ stage_span provenance-chain append order, and `fn defect_`
 text-site censuses were re-counted live at the tip.
 Expected-red enumeration uses the sorted FAILED-name diff
 between paired base (`728154184`, detached worktree) and head
-(`4fc4e7a4d` + this lane's deliverables) host-suite runs --
+(this lane's committed tip `8719343b5`) host-suite runs --
 never totals.
 
 ## Merge census
@@ -210,9 +210,9 @@ red on the same downstream check.
 base  detached worktree @728154184:
       test result: FAILED. 10469 passed; 725 failed; 19 ignored;
       0 measured; 0 filtered out; finished in 56.91s
-head  audit/merge-35 committed tip:
-      test result: FAILED. 10515 passed; 733 failed; 19 ignored;
-      0 measured; 0 filtered out
+head  audit/merge-35 committed tip (8719343b5):
+      test result: FAILED. 10516 passed; 742 failed; 19 ignored;
+      0 measured; 0 filtered out; finished in 73.26s
 (sorted lists kernel/logs/audit-merge-35/suite-{base,head}-failed.txt;
  verbatim suite logs suite-{base,head}.log)
 ```
@@ -229,22 +229,30 @@ Sorted FAILED-name comm:
   `r_rev_w20_pdptr_shadow::zero_unowned_production_bytes`
   (checkout-relative scope pin -- diffs HEAD vs the fetched
   tip, empty by construction at the merged tip).
-- **head-only (new red in-window, 13):** three m-AM35-1
+- **head-only (new red, 22):** one own-lane expected-red
+  (`defect_m_am35_1_msq_row_dup_union_survival`); eight
+  successor-scope pins red only inside this lane's window --
+  seven `corr_scope_record_surfaces_only` (eventfd,
+  fifo-pipe, fileio-persist, signalfd, splice, sysv-msq,
+  sysv-shm) + `r_rev_w16_unsafe_docs::bookkeeping` -- which
+  diff `merge-base(HEAD, origin/wave1/integration)..HEAD`
+  against each lane's declared file set and self-heal at
+  merge (the `zero_unowned_production_bytes` class
+  inverted); thirteen window-authored reds -- three m-AM35-1
   dup-row victims (`corr_rev1_hush_chain_disclosed`,
   `records_surfaces_consistent`,
-  `corr_rev4_stale_sides_name_superseded`); four discharged
+  `corr_rev4_stale_sides_name_superseded`), four discharged
   re-anchors (`defect_n_w25sm_rev1_hush_first_mark_misnamed`,
   `corr_rev2_healed_by_integrator`,
   `stage_emit_ordering_rederived`,
-  `corr_scope_declared_surfaces`); four defect pins whose
+  `corr_scope_declared_surfaces`), four defect pins whose
   fixes have not landed (`defect_m_w25sm_rev2_heal_live_literal_recommitted`
   unsatisfiable-by-construction, `defect_m_w25km_rev1`,
-  `defect_n_w25km_rev2`, `defect_n_w25km_rev3`); two
+  `defect_n_w25km_rev2`, `defect_n_w25km_rev3`), two
   vcpu-inject sibling self-purity pins
   (`corr_rev2_enumeration_scoped`,
   `commit_door_surface_enumerated`). All integrator-owned or
-  expected-red classes -- no lane-authored or unexplained
-  reds.
+  expected-red classes -- no unexplained reds.
 - Of the 28 head-only reds corr-w25-sysv-sem's own sidecar
   predicted on its lane pair, 27 self-heal at the merged
   tip (checkout-relative deltas go empty) as the sidecar

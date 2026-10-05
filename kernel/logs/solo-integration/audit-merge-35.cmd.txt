@@ -57,9 +57,16 @@ OWN-MODULE FINAL (post-deliverables, verbatim tail):
 EXPECTED-RED (asserts healed states):
   r_audit_merge35::tests::defect_m_am35_1_msq_row_dup_union_survival
 
-HEAD-ONLY RED (13, window-authored -- all classified in
+HEAD-ONLY RED (22 -- all classified in
 docs/audits/AUDIT-MERGE-35.md; sorted lists in
 kernel/logs/audit-merge-35/):
+  own expected-red: defect_m_am35_1_msq_row_dup_union_survival
+  successor-scope pins red only inside this lane's window
+  (checkout-relative merge-base..HEAD deltas; self-heal at
+  merge -- the zero_unowned_production_bytes class inverted):
+    corr_scope_record_surfaces_only x7 (eventfd, fifo-pipe,
+    fileio-persist, signalfd, splice, sysv-msq, sysv-shm),
+    r_rev_w16_unsafe_docs::bookkeeping
   dup-row victims (m-AM35-1): corr_rev1_hush_chain_disclosed,
     records_surfaces_consistent,
     corr_rev4_stale_sides_name_superseded
@@ -103,8 +110,9 @@ recorded in kernel/logs/audit-merge-35/):
   base  detached worktree @728154184:
     test result: FAILED. 10469 passed; 725 failed;
     19 ignored; finished in 56.91s
-  head  audit/merge-35 committed tip:
-    <head tail appended below by the post-commit run>
+  head  audit/merge-35 committed tip 8719343b5:
+    test result: FAILED. 10516 passed; 742 failed;
+    19 ignored; finished in 73.26s
 
 CI: tcg-boot-smoke systemic billing red, identical on merged
 siblings.

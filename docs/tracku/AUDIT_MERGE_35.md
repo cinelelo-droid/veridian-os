@@ -58,10 +58,12 @@ doc is the lane summary.
   sibling pin edits by corr-sysv-sem are all sanctioned
   live-literal re-aims preserving semantics.
 - Paired suite (bound detached vs committed tip): base
-  10469p/725f, head 10515p/733f; sorted comm = 5 healed /
-  13 new, every new red classified (3 m-AM35-1 dup victims,
-  4 discharged re-anchors, 4 unlanded-fix defect pins, 2
-  self-purity).
+  10469p/725f, head 10516p/742f; sorted comm = 5 healed /
+  22 new, every new red classified (1 own expected-red
+  defect_m_am35_1, 8 successor-scope pins red only inside
+  this lane's window -- self-heal at merge, 3 m-AM35-1 dup
+  victims, 4 discharged re-anchors, 4 unlanded-fix defect
+  pins, 2 self-purity).
 
 ## Findings
 
