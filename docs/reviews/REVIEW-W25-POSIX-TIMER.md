@@ -444,3 +444,44 @@ eighteen green re-derivation pins + six `defect_*` pins
 asserting the FIXED states (expected-red until corr,
 except rev6 which pins the healed state). Evidence:
 `kernel/logs/rev-w25-posix-timer/`.
+
+## Corrective addendum (corr-w25-posix-timer)
+
+Written after the findings above; nothing in them was
+edited. Lane `corr/w25-posix-timer` off
+`origin/wave1/integration` tip `abdd9f93c` (carrying the
+review's own merge `a64f08bb9` + heal `c48301e43`); pin
+file `kernel/tests/r01a-host/src/r_corr_w25_posix_timer.rs`;
+corr doc `docs/tracku/CORR_W25_POSIX_TIMER.md`.
+
+| id | status | closure |
+|---|---|---|
+| F-W25TM-REV-1 | CLOSED | Remedy applied: all seventeen checked marks now emit behind their own checks in `tools/linux-guest/src/w25-posix-timer-init.c` -- each `fail(&ln, "<s>")` abort branch precedes the success emit (the dlv/odv shape everywhere; `nvr`'s verdict check precedes its emit). Happy-path wire bytes are byte-identical (every recorded rc=0 is still true at the new emission point), so the frozen carrier stays the evidence and the five emit-after-check claims + the ENOSYS "zero armed stages" bound are TRUE, kept verbatim. |
+| F-W25TM-REV-2 | CLOSED | init.c's comments + the lane sidecar + the lane doc + the impl pin header + the `| w25-posix-timer |` TRACK-U row now name the flush-dominated guest-ms spans (~3,640 masked, ~3,603 rep a<b) with the 85ms/95ms figures as wait budgets; `gto` is described as the live LATEST-delivery overrun read (3 on the wire), not `odv`'s latched 364. The defect pin's doc re-anchor asserts the buggy literal's PRESENCE while its FIXED clause asserts the same literal's ABSENCE -- unsatisfiable-by-construction (integrator-owned; classified in the corr doc + sidecar, never edited). |
+| F-W25TM-REV-3 | CLOSED | The handler's route-2 branch AND-folds each hit's siginfo verdict into `w25tm_ok_rep`, primed before the arm and folded into `rep`'s ok= -- a wrong COOKIE_B now fails the leg; emitted bytes stay identical (every recorded verdict was ok). The doc's si_code claim is re-scoped to the siginfo-reported deliveries. |
+| F-W25TM-REV-4 | CLOSED | All three sites match the code: init.c reads "one-shot 60 SECONDS" (the real `it_value.tv_sec = 60` arm), the impl pin header reads "60 SECONDS out" and names the snapshot shape, and both linux_leg.rs sites credit guest main with printing dlv/hdl/odv from the handler's memory-only snapshots. |
+| F-W25TM-REV-5 | CLOSED | `docs/tracku/W25_POSIX_TIMER.md` gains an "Unexercised surface (negative space, named not claimed)" section enumerating SIGEV_THREAD_ID, CLOCK_REALTIME, TIMER_ABSTIME, disarm-by-zero it_value, timer_getoverrun's 0 path, SIGEV_NONE, NULL sigevent (the SIGALRM default), and the one-shot re-arm variants. |
+| F-W25TM-REV-6 | CLOSED | Verified on this tree: heal `c48301e43` is in history; the union carries every w25tm + w25ac + w25ax arm at both scan sites, both done prints exist, and the naive brace delta is inside the guard. |
+
+Defect pins: `kernel/tests/r01a-host/src/r_rev_w25_posix_timer.rs`
+frozen verbatim -- `defect_m_w25tm_rev1_emit_before_check_everywhere`,
+`defect_n_w25tm_rev3_route2_siginfo_unverified`,
+`defect_n_w25tm_rev4_stale_comments`,
+`defect_n_w25tm_rev5_unexercised_surface_unnamed`, and
+`defect_n_w25tm_rev6_merge_heal_integrity` flip green on the
+real fixes (rev6 was already green on the healed tip).
+`defect_n_w25tm_rev2_window_phrasing_underestimates` stays
+red: its re-anchor asserts `~95ms of live deliveries` is
+present in the doc while its FIXED clause asserts the same
+literal is absent -- the unsatisfiable-by-construction pin
+class (the honest doc fix was applied anyway; the red is
+classified integrator-owned in the corr doc + sidecar, and
+the frozen review pin file was never touched).
+
+Paired gates in `kernel/logs/corr-w25-posix-timer/`; verbatim
+tails + the FEATURED re-measure invocation in
+`kernel/logs/solo-integration/corr-w25-posix-timer.cmd.txt`.
+The posix-timer carrier was not re-run: no fix changes the
+emitted wire bytes (every recorded rc=0 stays true at the
+new emission points and `rep`'s emitted ok= is unchanged),
+so the frozen log remains the evidence verbatim.
