@@ -1,0 +1,16 @@
+rev-w25-fcntl-lock paired suite FAILED-name diff.
+FIRST PASS -- placeholder; the real paired numbers + comm diff
+land at second pass after the committed-head suite run.
+
+BASE: detached worktree at 4c43367c9 (the branch-base tip =
+wave1/integration at rev-lane start: w25-inotify merge folded
+in, post-merge heal 5ec8ba0fb carried).
+HEAD: rev/w25-fcntl-lock lane tip (all deliverables committed).
+
+Invocation (both legs):
+  cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+  cargo test --manifest-path <wt>/kernel/tests/r01a-host/ \
+  Cargo.toml --lib
+
+Expected-red additions: the five defect_* pins of this lane
+(defect_n_w25lk_rev1..rev5), red by design until a corr lane.

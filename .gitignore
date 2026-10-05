@@ -1016,3 +1016,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # ext2, plus the w25lk/w25lc census)
 !kernel/logs/w25-fcntl-lock/**/*.log
 !kernel/logs/w25-fcntl-lock/**/*.txt
+
+# rev-w25-fcntl-lock lane evidence dir (the hostile review's
+# needle slices + source audit + suite-diff)
+!kernel/logs/rev-w25-fcntl-lock/**/*.log
+!kernel/logs/rev-w25-fcntl-lock/**/*.txt
