@@ -42,7 +42,7 @@ GOAL EVIDENCE (verbatim, carrier log):
   :53822  [guest] veridian-ldd guest: w25sd inv rc=-22 pol=9 ok=1
   :56839  [guest] veridian-ldd guest: w25sd all gsc=1 gpm=1 bnd=1 yld=1 kid=1 xit=1 aff=1 anr=1 ars=1 sst=1 prm=1 rst=1 npr=1 np2=1 nrs=1 rri=1 inv=1 ok=1
   :102305 [vmm_smoke] w25sd done: ini=1 gsc=1 gpm=1 bnd=1 yld=1 kid=1 xit=1 aff=1 anr=1 ars=1 sst=1 prm=1 rst=1 npr=1 np2=1 nrs=1 rri=1 inv=1 all=1 sy_yld=1
-  :102312 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+  :102313 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
 
   log sha256: d7196b90342e1b408e931ca4d9f8be33a280a665013d4ca584ddee18793685f0
   lines: 102,313 -- zero kernel faults / panics / BUG: / Oops
