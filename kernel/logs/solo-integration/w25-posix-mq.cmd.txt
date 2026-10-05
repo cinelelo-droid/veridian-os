@@ -14,9 +14,11 @@ VERDICT:   FIXED (goal evidence below; the census print and leg
 GOAL EVIDENCE (verbatim, carrier log):
   kernel/logs/w25-posix-mq/carrier-release.host-smp1-m768.log
   :43187  [guest] ?veridian-ldd guest:e w25qcz prhintk-omute  rc=1w
-          (hush mark, uncounted -- interleave garbled the
-          printk-mute mark itself before printk-mute landed.
-          Same class as the sibling lanes' early-wire loss.)
+          (hush mark, uncounted -- post-mute host-side print
+          interleave garbled the printk-mute mark's own bytes;
+          rc=1 says the mute write landed, and the same shred
+          class persists into the next mark at :44359 -- not
+          the sibling lanes' early-wire pre-mute loss.)
   :44359  [guest] ver1idian-ldd guest: w25qz echo-off rc=0
   :45348  [guest] veridian-ldd guest: w25qz mounts=0
   :46628  [guest] veridian-ldd guest: w25mq init pid=1 ppid=0

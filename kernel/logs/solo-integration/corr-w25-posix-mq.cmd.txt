@@ -1,0 +1,240 @@
+TIMESTAMP: 2026-10-05 UTC
+RUNNER:    worktree
+           /home/ubuntu/repos/veridian-os-corr
+           (lane branched off origin/wave1/integration tip
+           0d37c687a -- the rev-w25-posix-mq merge itself)
+BASE:      wave1/integration @0d37c687a (paired worktree
+           /tmp/veridian-base-w25mq, detached)
+BRANCH:    corr/w25-posix-mq (lane corr-w25-posix-mq)
+COMMITS:   cd29913a0 corr-w25-posix-mq: close all 7
+           rev-w25-posix-mq findings (record-domain +
+           named persona surface)
+PR:        base wave1/integration, title
+           `corr-w25-posix-mq: x7`
+VERDICT:   the seven findings are closed by real
+           corrections on the declared surfaces: (1) the
+           lane doc's never-count claim re-scoped to the
+           fail-mark level with the opn emit-before-check
+           order disclosed (an abort path carries both the
+           stage mark and the fail line; the exclusion
+           binds the fail line itself) -- F-W25MQ-REV-1;
+           (2) r_audit_merge32.rs's stale-side needle
+           re-aimed to the literal the w25-splice union
+           superseded (`!loader.contains("limit: 4038")`),
+           making defect_m_am32_1 satisfiable again; the
+           frozen rev pin's own 4038-shaped re-anchors
+           ride the superseded-literal class and the
+           semantic obligation re-derives live in
+           corr_rev2 -- F-W25MQ-REV-2; (3) the TRACK-U
+           impl row names the bare `w25mq` key --
+           F-W25MQ-REV-3; (4) the impl sidecar's hush-mark
+           annotation attributes the garble to post-mute
+           host-side print interleave (rc=1 cite +
+           :44359 persisting-shred cite) -- F-W25MQ-REV-4;
+           (5) init.c comments scope the getsetattr claim
+           to the mqd1 read-back and disclose mqd2 never
+           queried -- F-W25MQ-REV-5; (6) the `w25mq nfy
+           rc=` emit prints `r` -- the mq_notify return;
+           n0 stays captured for the arm guard + ok_nfy --
+           F-W25MQ-REV-6; (7) both heal-site records pair
+           honest arithmetic (`limit: 4037` -> demand 149;
+           131 PT_LOAD -> demand 148) -- F-W25MQ-REV-7.
+           Zero edits to the review pin file
+           (kernel/tests/r01a-host/src/r_rev_w25_posix_mq.rs)
+           and zero edits to the review doc's findings
+           (append-only corrective addendum); zero
+           kernel/src + shared + init + libveridian +
+           vmm_smoke bytes; the tools delta is exactly the
+           review-named fix surface
+           tools/linux-guest/src/w25-mq-init.c. No
+           corrective carrier re-run is owed -- the emit
+           correction changes the NEXT run's wire byte
+           (the rebuilt persona sha diverges from the
+           frozen carrier's recorded 0b0071cf../
+           d78469df.. pair -- disclosed, the pack script
+           untouched), so the committed carrier stays the
+           runtime evidence of the run that happened and
+           each fix's obligation is re-derived host-side
+           by r_corr_w25_posix_mq.rs.
+
+SCOPE:     docs/tracku/W25_POSIX_MQ.md (F-1: census claim
+           re-scoped + emit order disclosed) +
+           kernel/logs/solo-integration/w25-posix-mq.cmd.txt
+           (F-4: post-mute attribution) +
+           TRACK-U-NATIVE-USERLAND.md (F-3: impl row names
+           the bare key; +1 corr END row) +
+           tools/linux-guest/src/w25-mq-init.c (F-5:
+           comments scoped to mqd1; F-6: nfy rc= prints
+           the mq_notify return) +
+           kernel/tests/r01a-host/src/r_audit_merge32.rs
+           (F-2: stale-side needle -> 4038; F-7: demand
+           148 pairing + chain comment) +
+           kernel/tests/r01a-host/src/r_rev_w25_sysv_shm.rs
+           (F-7: demand 149 pairing) +
+           docs/reviews/REVIEW-W25-POSIX-MQ.md
+           (append-only corrective addendum) +
+           kernel/tests/r01a-host/src/lib.rs (x3 admits:
+           sorted MODS after `r_corr_w25_mount_fs`, sorted
+           ROWS after `| corr-w25-mount-fs |`, END decl
+           append) + .gitignore (+2 negations
+           `!kernel/logs/corr-w25-posix-mq/**/*.{log,txt}`).
+           Lane files: corr pin file
+           kernel/tests/r01a-host/src/r_corr_w25_posix_mq.rs,
+           docs/tracku/CORR_W25_POSIX_MQ.md, this sidecar,
+           kernel/logs/corr-w25-posix-mq/ gate logs.
+
+FINDINGS CLOSED:
+  F-W25MQ-REV-1 (m) -- the counted `w25mq opn a=` mark
+    emits unconditionally BEFORE `if (!ok_opn)`; an
+    aborted open still counts its stage mark (the arm
+    excludes only the `opn fail` line), falsifying the
+    doc's never-count claim. CLOSED: the claim is
+    re-scoped to the fail-mark level and the emit order
+    is disclosed; the persona code is unchanged.
+    corr_rev1 re-anchors the emit order in init.c +
+    recounts the fail exclusions at both scan sites +
+    re-reads the corrected claim.
+  F-W25MQ-REV-2 (m) -- defect_m_am32_1's stale-side
+    needle was healed to the LIVE literal (unsatisfiable:
+    matches("limit: <live>") == 1 AND !contains). CLOSED:
+    the stale-side needle names the literal the
+    w25-splice union superseded -- 4038 at this tip --
+    and the pin is satisfiable again. The frozen rev
+    pin's re-anchors (audit "matches(4038)" + loader
+    4038-census) ride the superseded-literal class;
+    corr_rev2 extracts the live limit and proves the
+    stale side never names it.
+  F-W25MQ-REV-3 (n) -- TRACK-U impl row recorded "mints
+    `/w25mq`"; the code opens bare `w25mq` ('/' is the
+    -EACCES abort of the lane's own first-run record).
+    CLOSED: the row names the bare key. corr_rev3
+    re-reads the emitter + the corrected row.
+  F-W25MQ-REV-4 (n) -- the impl sidecar attributed the
+    hush-mark garble to a pre-mute era; the mark carries
+    rc=1 (mute landed) and the shred persists into the
+    :44359 mark. CLOSED: the annotation names the
+    post-mute host-side print-interleave class.
+    corr_rev4 re-measures the mute<loss chronology +
+    re-reads the corrected attribution.
+  F-W25MQ-REV-5 (n) -- init.c comments claimed
+    getsetattr reports the creation shape on both
+    descriptions; the code reads mqd1 only. CLOSED: the
+    header + stage comments scope to the mqd1 read-back
+    and disclose mqd2 never queried. corr_rev5 re-reads
+    the single call site + the scoped comments.
+  F-W25MQ-REV-6 (n) -- `w25mq nfy rc=` printed n0 (the
+    rt_sigaction return); the mq_notify rc lived in r
+    unprinted. CLOSED: the emit prints r; n0 stays for
+    the arm guard + ok_nfy. corr_rev6 proves the emit
+    binds the notify return + n0 is out of the window.
+  F-W25MQ-REV-7 (n) -- heal comments paired wrong
+    arithmetic: r_rev_w25_sysv_shm.rs "union
+    `limit: 4037`, demand 150" (true: 149) and
+    r_audit_merge32.rs "demand 150 = 131 PT_LOAD" (true:
+    148). CLOSED: both records pair the honest literals.
+    corr_rev7 re-derives the pairing against the
+    loader's own union provenance.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  defect_m_w25mq_rev2_am32_stale_needle_is_live rides
+  the superseded-literal class: its frozen re-anchors
+  name the review-cut 4038 shape
+  (`audit.contains("matches(\"limit: 4038\")")` + a
+  loader `limit: 4038` census of 1), both impossible
+  after the splice union's 4039 re-aim -- the pin stays
+  red on any honest fix, classified not edited, and the
+  semantic obligation re-derives in corr_rev2_*. Plus
+  the usual sibling census/TRACK-U literal drift on the
+  +1 END row and +1 lib.rs decl + MODS/ROWS admits (row
+  counters, decl-count censuses, `successor_admits`-
+  class last-row/last-mod pins); head-relative
+  self-purity pins on prior lanes reading this lane's
+  docs/TRACK-U/lib.rs/kernel-tests/logs edits as a
+  touch inside their frozen scopes (committed-delta
+  scope/record pin classes: corr_scope_*,
+  impl_record_surfaces, impl_scope_zero_production,
+  review_bookkeeping/bookkeeping,
+  zero_(unowned)_production_bytes*). Named in the
+  paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
+  base  /tmp/veridian-base-w25mq @0d37c687a detached:
+        test result: FAILED. 10310 passed; 713 failed;
+        19 ignored; 0 measured; 0 filtered out
+        (sorted list kernel/logs/corr-w25-posix-mq/
+        base-failed.txt, 713 entries; verbatim suite log
+        base-suite.log)
+  head  this worktree @cd29913a0 committed:
+        test result: FAILED. 10302 passed; 731 failed;
+        19 ignored; 0 measured; 0 filtered out
+        (sorted list kernel/logs/corr-w25-posix-mq/
+        head-failed.txt, 731 entries; verbatim suite log
+        head-suite.log)
+  base-only (healed, base-red -> head-green) -- exactly
+        the five flippable defect pins + the am32 pin the
+        F-2 fix re-satisfies, each flipped by its real fix:
+        r_audit_merge32::tests::defect_m_am32_1_loader_marker_orphan
+        r_rev_w25_posix_mq::tests::defect_m_w25mq_rev1_abort_counts_stage
+        r_rev_w25_posix_mq::tests::defect_n_w25mq_rev3_tracku_minted_name
+        r_rev_w25_posix_mq::tests::defect_n_w25mq_rev4_mute_mark_attribution
+        r_rev_w25_posix_mq::tests::defect_n_w25mq_rev5_getattr_both_claim
+        r_rev_w25_posix_mq::tests::defect_n_w25mq_rev6_nfy_rc_mislabel
+        (defect_m_w25mq_rev2_* red on BOTH sides -- the
+        superseded-literal class above; defect_n_w25mq_rev7
+        green on BOTH sides -- it was vacuously green at
+        base while the defect persisted, and the honest
+        pairings now make its green mean something.)
+  head-only (new red) -- 24 sibling self-purity pins,
+        all integrator-owned expected-red (a prior lane's
+        frozen scope cannot name a successor lane's file;
+        each panic names this lane's legit surfaces as a
+        "byte touched" inside its own frozen delta):
+        r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+        r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+        r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+        r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+        r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+        r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+        r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+        r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes
+        r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+        r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+        r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+        r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+        r_rev_w15_blk_mount::tests::zero_production_bytes
+        r_rev_w15_exception_delivery::tests::zero_production_bytes_rederived
+        r_rev_w15_net_bind::tests::zero_production_bytes_rederived
+        r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+        r_rev_w16_unsafe_docs::tests::bookkeeping
+        r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+        r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+        r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+        r_rev_w21_console_open::tests::zero_unowned_production_bytes
+        r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+        r_w25_file_mmap::tests::impl_scope_zero_production
+        r_w24_http_complete::tests::lane_scope_is_evidence_only
+
+GATES:
+  host suite  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+    (paired base/head comm on sorted FAILED lists;
+     verbatim logs kernel/logs/corr-w25-posix-mq/
+     {base,head}-suite.log + {base,head}-failed.txt)
+  abi-freeze  bash tools/check-abi-freeze.sh
+    (verbatim in kernel/logs/corr-w25-posix-mq/
+    abi-freeze.log)
+  vmm_smoke   cargo build -p vmm_smoke --target
+              x86_64-unknown-none --release --features
+              w22-virtio-console (no vmm_smoke edits this
+              lane; the build is a tree gate)
+              (verbatim in kernel/logs/corr-w25-posix-mq/
+              vmm-build.log)
+  persona     gcc -fsyntax-only + the pack script's real
+              -Os build on
+              tools/linux-guest/src/w25-mq-init.c
+              (verbatim in kernel/logs/corr-w25-posix-mq/
+              gcc-persona.log)
+  rustfmt     own files only (file-scope,
+              nightly-2026-09-02)
+  US-ASCII    on authored + corrected files

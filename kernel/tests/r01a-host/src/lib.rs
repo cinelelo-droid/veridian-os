@@ -11748,6 +11748,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_inotify", /* Re-aim (corr-w25-inotify): corr pin mod admitted sorted */
         "r_corr_w25_mmap_fault", /* Re-aim (corr-w25-mmap-fault): corr pin mod admitted sorted */
         "r_corr_w25_mount_fs", /* Re-aim (corr-w25-mount-fs): corr pin mod admitted sorted */
+        "r_corr_w25_posix_mq", /* Re-aim (corr-w25-posix-mq): corr pin mod admitted sorted */
         "r_corr_w25_pthread", /* Re-aim (corr-w25-pthread): corr pin mod admitted sorted */
         "r_corr_w25_rtc_wallclock", /* Re-aim (corr-w25-rtc-wallclock): corr pin mod admitted sorted */
         "r_corr_w25_signal_delivery", /* Re-aim (corr-w25-signal-delivery): corr pin mod admitted sorted */
@@ -12818,6 +12819,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-inotify |", /* Re-aim (corr-w25-inotify): corr ledger row admitted sorted */
         "| corr-w25-mmap-fault |", /* Re-aim (corr-w25-mmap-fault): corr ledger row admitted sorted */
         "| corr-w25-mount-fs |", /* Re-aim (corr-w25-mount-fs): corr ledger row admitted sorted */
+        "| corr-w25-posix-mq |", /* Re-aim (corr-w25-posix-mq): corr ledger row admitted sorted */
         "| corr-w25-pthread |", /* Re-aim (corr-w25-pthread): corr ledger row admitted sorted */
         "| corr-w25-rtc-wallclock |", /* Re-aim (corr-w25-rtc-wallclock): corr ledger row admitted sorted */
         "| corr-w25-signal-delivery |", /* Re-aim (corr-w25-signal-delivery): corr ledger row admitted sorted */
@@ -23287,3 +23289,25 @@ pub mod r_rev_w25_posix_mq;
 // successor_admits hatch. /* Re-aim (rev-w25-splice):
 // this lane's END decl */
 pub mod r_rev_w25_splice;
+// LANE corr-w25-posix-mq -- the corrective leg closing the
+// seven findings of rev-w25-posix-mq (REVISE 0c/0M/2m/5n,
+// review merged at `0d37c687a`): the lane doc's
+// never-count claim re-scoped to the fail-mark level with
+// the opn emit-before-check order disclosed (F-1), the
+// am32 stale-side needle re-aimed to the literal the
+// w25-splice union superseded (F-2), the TRACK-U impl row
+// naming the bare `w25mq` key (F-3), the impl sidecar's
+// mute-mark attribution moved to the post-mute host-side
+// class (F-4), the getattr comments scoped to the mqd1
+// read-back (F-5), `nfy rc=` printing the mq_notify return
+// (F-6), and the two heal-site comments re-paired with
+// honest demand arithmetic (F-7). Zero edits to the review
+// pin file / review doc findings (append-only corrective
+// addendum); the tools delta is exactly the review-named
+// init.c fix surface -- record surfaces otherwise. Corr
+// doc docs/tracku/CORR_W25_POSIX_MQ.md; sidecar
+// kernel/logs/solo-integration/corr-w25-posix-mq.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries
+// the successor_admits hatch. /* Re-aim
+// (corr-w25-posix-mq): this lane's END decl */
+pub mod r_corr_w25_posix_mq;
