@@ -1,0 +1,37 @@
+In file included from /home/ubuntu/repos/veridian-os-corr-w25-epoll/tools/linux-guest/src/w25-epoll-uart.h:67,
+                 from /home/ubuntu/repos/veridian-os-corr-w25-epoll/tools/linux-guest/src/w25-epoll-init.c:59:
+/home/ubuntu/repos/veridian-os-corr-w25-epoll/tools/linux-guest/src/w25-proc-uart.h:310:13: warning: ‘w25_ln_hex8’ defined but not used [-Wunused-function]
+  310 | static void w25_ln_hex8(struct w25_ln *l, unsigned long v)
+      |             ^~~~~~~~~~~
+/home/ubuntu/repos/veridian-os-corr-w25-epoll/tools/linux-guest/src/w25-proc-uart.h:227:13: warning: ‘w25_exit_group’ defined but not used [-Wunused-function]
+  227 | static void w25_exit_group(int code)
+      |             ^~~~~~~~~~~~~~
+/home/ubuntu/repos/veridian-os-corr-w25-epoll/tools/linux-guest/src/w25-proc-uart.h:214:13: warning: ‘w25_nanosleep’ defined but not used [-Wunused-function]
+  214 | static long w25_nanosleep(long sec, long nsec)
+      |             ^~~~~~~~~~~~~
+/home/ubuntu/repos/veridian-os-corr-w25-epoll/tools/linux-guest/src/w25-proc-uart.h:198:13: warning: ‘w25_wait4’ defined but not used [-Wunused-function]
+  198 | static long w25_wait4(long pid, int *status, int flags)
+      |             ^~~~~~~~~
+/home/ubuntu/repos/veridian-os-corr-w25-epoll/tools/linux-guest/src/w25-proc-uart.h:191:13: warning: ‘w25_execve’ defined but not used [-Wunused-function]
+  191 | static long w25_execve(const char *path, char *const *argv,
+      |             ^~~~~~~~~~
+/home/ubuntu/repos/veridian-os-corr-w25-epoll/tools/linux-guest/src/w25-proc-uart.h:186:13: warning: ‘w25_fork’ defined but not used [-Wunused-function]
+  186 | static long w25_fork(void)
+      |             ^~~~~~~~
+/home/ubuntu/repos/veridian-os-corr-w25-epoll/tools/linux-guest/src/w25-proc-uart.h:162:13: warning: ‘w25_dup2’ defined but not used [-Wunused-function]
+  162 | static long w25_dup2(int oldfd, int newfd)
+      |             ^~~~~~~~
+/home/ubuntu/repos/veridian-os-corr-w25-epoll/tools/linux-guest/src/w25-proc-uart.h:157:13: warning: ‘w25_pipe’ defined but not used [-Wunused-function]
+  157 | static long w25_pipe(int *fds)
+      |             ^~~~~~~~
+[w25ep] wrote /tmp/w25ep-initramfs-check.cpio (16384 bytes)
+[w25ep] listing:
+32 blocks
+dev
+proc
+init
+dev/console
+dev/null
+dev/ttyS0
+9df6d59cbb56c9f2bc96f0ddeaca2e53ff2b19411725d23a3b555e3b518e245b  /home/ubuntu/repos/veridian-os-corr-w25-epoll/target/w25-epoll-initramfs/init
+6ad8269c153c85cbb0f21f420385a246d604641f16fe090b75c6f255acc48078  /tmp/w25ep-initramfs-check.cpio

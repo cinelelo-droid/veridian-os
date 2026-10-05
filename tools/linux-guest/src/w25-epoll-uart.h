@@ -10,7 +10,13 @@
  *   sys_socketpair(domain, type, protocol, sv)      nr 53
  *   sys_epoll_wait(epfd, events, max, timeout_ms)   nr 232
  *   sys_epoll_ctl(epfd, op, fd, event)              nr 233
- *   sys_epoll_create1(flags)                        nr 213
+ *   sys_epoll_create1(flags)                        nr 291
+ *     (fix corr-w25-epoll F-1: this door carried nr
+ *      213 = sys_epoll_create, the legacy call whose
+ *      positive `size` hint is ignored -- the persona's
+ *      EPOLL_CLOEXEC flags value was consumed as that
+ *      hint and the named call never dispatched; nr 291
+ *      is sys_epoll_create1(flags) and applies CLOEXEC)
  *   sys_clock_gettime(clk, ts)                      nr 228
  *   sys_timerfd_create(clk, flags)                  nr 283
  *   sys_timerfd_settime(fd, flags, new, old)        nr 286
@@ -61,7 +67,7 @@
 #include "w25-proc-uart.h"
 
 #define W25_SYS_socketpair       53
-#define W25_SYS_epoll_create1    213
+#define W25_SYS_epoll_create1    291
 #define W25_SYS_clock_gettime    228
 #define W25_SYS_epoll_wait       232
 #define W25_SYS_epoll_ctl        233

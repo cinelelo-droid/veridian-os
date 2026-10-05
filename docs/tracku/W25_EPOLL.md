@@ -28,7 +28,7 @@ driver). The radix-12 payload window rules glibc statics out
 direct x86_64 syscall through the shared
 `src/w25-proc-uart.h` door plus the lane-local
 `src/w25-epoll-uart.h` epoll layer: socketpair (nr 53),
-epoll_create1/epoll_wait/epoll_ctl (213/232/233),
+epoll_create1/epoll_wait/epoll_ctl (291/232/233),
 clock_gettime (228), timerfd_create/timerfd_settime
 (283/286), eventfd2 (290). The `w25_epoll_event` record is
 the kernel's packed 12-byte layout (`__attribute__((packed))`
@@ -36,21 +36,26 @@ the kernel's packed 12-byte layout (`__attribute__((packed))`
 0x00000001, EPOLLET 0x80000000, EPOLL_CTL_ADD/DEL/MOD
 1/2/3, NONBLOCK/CLOEXEC flag sets carried per-fd.
 
-The seventeen-stage chain, one mark per stage, abort marks
-`<stage> fail` on the ten abort-capable stages:
+The nineteen-mark chain -- the seventeen census-armed
+stages plus the uncounted `init`/`all` bookends -- one
+mark per stage, abort marks `<stage> fail` on the ten
+abort-capable stages:
 
 - `init` -- pid 1 identity emit.
 - `epc` -- `epoll_create1(EPOLL_CLOEXEC)` mints the epoll fd.
 - `tfd` -- `timerfd_create(CLOCK_MONOTONIC, NONBLOCK|CLOEXEC)`.
 - `add` -- `epoll_ctl(ADD)` registers the timerfd for EPOLLIN
   with `data.fd = tfd`.
-- `arm` -- `timerfd_settime` a 500ms one-shot, adjacent to
-  the wait so the arm itself is measured.
+- `arm` -- `timerfd_settime` a 500ms one-shot. Under the
+  carrier's ~40x exit-trace dilation the marked arm's own
+  500ms expires inside the emit gap before the wait runs,
+  so the wt1 leg re-arms a fresh silent one-shot adjacent
+  to the call -- the measured wait observes that re-arm.
 - `wt1` -- `epoll_wait(5000)` returns 1 event: EPOLLIN with
   the registered fd cookie; `ela=` is CLOCK_MONOTONIC ms
   taken around the call (a real elapsed wait off the guest
   timer wheel -- not a fabricated readable).
-- `lvl` -- a second `epoll_wait(2000)` with NO read in
+- `lvl` -- a second `epoll_wait(250)` with NO read in
   between returns the same fd again: level-triggered
   re-report proof.
 - `trd` -- `read(tfd)` the 8-byte u64 expiry count (`exp>=1`),

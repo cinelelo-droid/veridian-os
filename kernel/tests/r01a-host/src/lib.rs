@@ -11737,6 +11737,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w24_third_reset_bound", /* Re-aim (corr-w24-third-reset-bound): corr pin mod admitted sorted */
         "r_corr_w24_virtio_rng", /* Re-aim (corr-w24-virtio-rng): corr pin mod admitted sorted */
         "r_corr_w25_blk_write_path", /* Re-aim (corr-w25-blk-write-path): corr pin mod admitted sorted */
+        "r_corr_w25_epoll", /* Re-aim (corr-w25-epoll): corr pin mod admitted sorted */
         "r_corr_w25_exit_freeze", /* Re-aim (corr-w25-exit-freeze): corr pin mod admitted sorted */
         "r_corr_w25_fd_notify", /* Re-aim (corr-w25-fd-notify): corr pin mod admitted sorted */
         "r_corr_w25_fileio_persist", /* Re-aim (corr-w25-fileio-persist): corr pin mod admitted sorted */
@@ -12790,6 +12791,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w24-third-reset-bound |", /* Re-aim (corr-w24-third-reset-bound): corr ledger row admitted sorted */
         "| corr-w24-virtio-rng |", /* Re-aim (corr-w24-virtio-rng): corr ledger row admitted sorted */
         "| corr-w25-blk-write-path |", /* Re-aim (corr-w25-blk-write-path): corr ledger row admitted sorted */
+        "| corr-w25-epoll |", /* Re-aim (corr-w25-epoll): corr ledger row admitted sorted */
         "| corr-w25-exit-freeze |", /* Re-aim (corr-w25-exit-freeze): corr ledger row admitted sorted */
         "| corr-w25-fd-notify |", /* Re-aim (corr-w25-fd-notify): corr ledger row admitted sorted */
         "| corr-w25-fileio-persist |", /* Re-aim (corr-w25-fileio-persist): corr ledger row admitted sorted */
@@ -22834,4 +22836,29 @@ pub mod r_rev_w25_epoll;
 // successor_admits hatch. /* Re-aim (rev-w25-fifo-pipe): this
 // lane's END decl */
 pub mod r_rev_w25_fifo_pipe;
+
+// LANE corr-w25-epoll -- the corrective lane closing the five
+// findings of rev-w25-epoll (verdict REVISE -- 0c/0M/1m/4n,
+// report docs/reviews/REVIEW-W25-EPOLL.md). F-1 (m): the
+// lane-local door's `W25_SYS_epoll_create1` bound nr 213 =
+// epoll_create (ignored `size`) -- re-bound to nr 291 =
+// epoll_create1(flags) so the named call genuinely runs and
+// EPOLL_CLOEXEC applies; the persona changed, so the carrier
+// was re-emitted on the merged tip (the committed
+// kernel/logs/w25-epoll/carrier-release.host-smp1-m768.log is
+// the corrected binary's own run; `w25ep epc fd=3 rc=1` proves
+// the nr-291 dispatch -- a wrong nr parks at `epc fail`).
+// F-2/F-3/F-4 record fixes on docs/tracku/W25_EPOLL.md (lvl
+// bound 250; the wt1 silent re-arm disclosed; the
+// nineteen-mark chain counted) + F-5 on the impl sidecar
+// (the -fsyntax-only record no longer attributes the -Os
+// build's warning set). Pin file
+// kernel/tests/r01a-host/src/r_corr_w25_epoll.rs; corr doc
+// docs/tracku/CORR_W25_EPOLL.md; sidecar
+// kernel/logs/solo-integration/corr-w25-epoll.cmd.txt;
+// paired suite + gate logs kernel/logs/corr-w25-epoll/.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w25-epoll): this
+// lane's END decl */
+pub mod r_corr_w25_epoll;
 

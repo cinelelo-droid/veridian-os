@@ -446,3 +446,35 @@ cannot go green by deletion):
 - `defect_n_w25ep_rev3_doc_discloses_wt1_rearm`
 - `defect_n_w25ep_rev4_doc_counts_nineteen_marks`
 - `defect_n_w25ep_rev5_gate_record_bounds_warnings`
+
+## Corrective addendum (corr-w25-epoll)
+
+Corrective lane `corr-w25-epoll` (PR `corr-w25-epoll: x5`,
+base `wave1/integration`; branched off the fused tip
+`a75b429b9`) closes all five findings; the review doc's
+findings are untouched -- this addendum is append-only.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25EP-REV-1 (m) | CLOSED | `tools/linux-guest/src/w25-epoll-uart.h` binds `W25_SYS_epoll_create1` to nr 291 = `sys_epoll_create1(flags)` (the door comment table names it and carries the fix provenance); the rebuilt init ELF dispatches `mov $0x123,%eax; mov $0x80000,%edi; syscall` with zero `0xd5` (213) sites; the carrier was re-emitted on the merged tip and the corrected binary's own `w25ep epc fd=3 rc=1` is the named call dispatching (a wrong nr parks at `epc fail`); the lane doc (`(291/232/233)`), impl sidecar (`epoll_create1 291`), and impl pin needle name the bound nr. |
+| F-W25EP-REV-2 (n) | CLOSED | `docs/tracku/W25_EPOLL.md`'s `lvl` bullet names the coded bound `epoll_wait(250)` (the 2000 was the evl leg's first wait transplanted); init.c and the impl sidecar's per-mark record already agreed at 250. |
+| F-W25EP-REV-3 (n) | CLOSED | The `arm` bullet discloses the emit-gap expiry: the marked arm's own 500ms expires inside the ~40x exit-trace dilation before the wait runs, so the `wt1` leg re-arms a fresh silent one-shot adjacent to the call and `ela=` measures that re-arm (init.c carries exactly two `ep_arm_ms(tfd,500)` sites; the persona comment + impl sidecar BOUNDARIES already disclosed it). |
+| F-W25EP-REV-4 (n) | CLOSED | The doc heads the wire list as the nineteen-mark chain -- the seventeen census-armed stages plus the uncounted `init`/`all` bookends (one mark per stage). |
+| F-W25EP-REV-5 (n) | CLOSED | The impl sidecar's gcc gate record says the `-fsyntax-only` run emits zero warnings (the flag skips codegen, so `-Wunused-function` cannot fire) and bounds the 8 unused-helper warnings to the pack script's real `-Os` build -- all byte-identical shared `w25-proc-uart.h`; re-verified live on this tree. |
+
+Defect pins: the five `defect_*` assertions in
+`kernel/tests/r01a-host/src/r_rev_w25_epoll.rs` stand
+unedited; the corr pin file
+`kernel/tests/r01a-host/src/r_corr_w25_epoll.rs` re-derives
+every closure (per-finding behavioral asserts, the
+re-emitted carrier's iter1 consistency, defect-pin verbatim
+audit, lane-scope delta, corr bookkeeping) -- 8 tests, all
+green; the paired base-vs-head FAILED-set diff is exactly
+the five defect flips (logs + sorted lists in
+`kernel/logs/corr-w25-epoll/`; invocation + attribution in
+`kernel/logs/solo-integration/corr-w25-epoll.cmd.txt`).
+Carrier re-emitted on the merged tip:
+`kernel/logs/w25-epoll/carrier-release.host-smp1-m768.log`
+(+ `.cmd.txt` iter1 fields regenerated) is the corrected
+binary's own run; every surface that hashed the reviewed
+emission verbatim was re-aimed, never weakened.

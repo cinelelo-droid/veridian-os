@@ -257,7 +257,10 @@ mod tests {
         let uart = read_anchor(UART_H);
         for needle in [
             "W25_SYS_socketpair       53",
-            "W25_SYS_epoll_create1    213",
+            // Re-aim (corr-w25-epoll): F-1 fix -- the door now
+            // binds the named syscall nr 291 (was 213 =
+            // epoll_create, the ignored-size legacy call).
+            "W25_SYS_epoll_create1    291",
             "W25_SYS_clock_gettime    228",
             "W25_SYS_epoll_wait       232",
             "W25_SYS_epoll_ctl        233",
