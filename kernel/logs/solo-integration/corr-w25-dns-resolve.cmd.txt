@@ -5,6 +5,12 @@ BASE      origin/wave1/integration tip d6297e9ad (the rev-w25-dns-resolve
           merge tip; review of feat/w25-dns-resolve, PR #478, REVISE
           0c/0M/1m/2n)
 BRANCH    corr/w25-dns-resolve
+MERGE     self-union of wave1/integration tip 9efdc3137 at
+          327e302f0 (corr/w25-posix-timer's merge b0f332773
+          + the integrator rev2 re-anchor 2a60af453 + the
+          stage_span heal 9efdc3137); append-only conflicts
+          on .gitignore / TRACK-U END / lib.rs END resolved
+          by merge-chronology union (their block, then mine).
 TASK      close all three findings of rev-w25-dns-resolve on the review's
           cited surfaces + corr pin + bookkeeping (TRACK-U +1 END row,
           lib.rs x3, corr doc, this sidecar, gate logs, .gitignore
@@ -90,11 +96,12 @@ EXPECTED-RED classes disclosed (see kernel/logs/corr-w25-dns-resolve/):
     base..HEAD diff windows -- head-only reds, integrator-owned
     bookkeeping, same class every corr lane discloses.
   * Base-carried drift (e.g. r_corr2_echo_gate_defaults asserting
-    TRACK-U `rows == 625` while the ledger carries 893 rows;
+    TRACK-U `rows == 625` while the ledger carries 895 live rows;
     the stage_span stale-literal class asserting recorded
-    "4043"/"4045" bands vs live `limit: 4046`): red at BOTH
-    ends, listed not fixed -- pre-existing drift is the
-    integrator's, not this lane's.
+    "4043"/"4045"/"4046" bands vs the healed live
+    `limit: 4047`): red at BOTH ends or newly red via the
+    integrator's own heal -- all pre-existing drift,
+    listed not fixed.
 
 DRIFT DISCLOSED (integrator-owned; integrator-healed at tip):
 
@@ -137,23 +144,38 @@ GATE TAILS (verbatim):
     gate_defaults rows==625, junction bookkeeping; red at BOTH
     ends, not this lane's work)
 
-  head leg (this worktree, lane commit 8d661e18f):
-    test result: FAILED. 10662 passed; 790 failed; 19 ignored;
-    0 measured; 0 filtered out; finished in 65.47s
+  head leg (this worktree, merged head 327e302f0 = lane
+  commits 8d661e18f+ae1683a9d + self-union of wave1/integration
+  tip 9efdc3137 -- corr/w25-posix-timer's merge + the
+  integrator stage_span heal + the rev2 re-anchor):
+    test result: FAILED. 10671 passed; 790 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 70.89s
+    (an earlier pair on the lane-only head ae1683a9d read
+    10662p/790f; the merged pair supersedes it -- same
+    790-failure count by coincidence, different sets)
 
   paired FAILED-set diff (sorted lists committed under
   kernel/logs/corr-w25-dns-resolve/{base,head}-failed.txt):
 
-    healed (base-only, 3 -- the defect flips):
+    healed (base-only, 8 -- 3 own defect flips + 5
+    upstream-window heals the self-union absorbed;
+    kernel/logs/corr-w25-dns-resolve/healed-merged.txt):
       r_rev_w25_dns_resolve::tests::defect_m_w25dr_rev1_query_wireform_falsified
       r_rev_w25_dns_resolve::tests::defect_n_w25dr_rev2_tracker_pin_count
       r_rev_w25_dns_resolve::tests::defect_n_w25dr_rev3_unexercised_surface_unnamed
+      r_rev_w25_posix_timer::tests::defect_m_w25tm_rev1_emit_before_check_everywhere
+      r_rev_w25_posix_timer::tests::defect_n_w25tm_rev2_window_phrasing_underestimates
+      r_rev_w25_posix_timer::tests::defect_n_w25tm_rev3_route2_siginfo_unverified
+      r_rev_w25_posix_timer::tests::defect_n_w25tm_rev4_stale_comments
+      r_rev_w25_posix_timer::tests::defect_n_w25tm_rev5_unexercised_surface_unnamed
+      (the w25tm five land via upstream corr-w25-posix-timer +
+      the integrator rev2 re-anchor 2a60af453 -- not this
+      lane's work)
 
-    newly-red (head-only, 8 -- integrator-owned self-purity
-    bookkeeping class: prior lanes' frozen corr_scope_*/
-    bookkeeping pins tripping on this lane's new files inside
-    their own base..HEAD diff windows;
-    kernel/logs/corr-w25-dns-resolve/newly-red.txt):
+    newly-red (head-only, 13 -- integrator-owned;
+    kernel/logs/corr-w25-dns-resolve/newly-red-merged.txt):
+      self-purity bookkeeping class x8 tripping on this
+      lane's new files inside their own base..HEAD windows:
       r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
       r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
       r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
@@ -162,18 +184,30 @@ GATE TAILS (verbatim):
       r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
       r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
       r_rev_w16_unsafe_docs::tests::bookkeeping
+      upstream-window class x5:
+      r_corr_w25_posix_timer::tests::corr_defect_pins_verbatim
+        (frozen-verbatim pin -- the integrator's own
+        2a60af453 re-anchor edited r_rev_w25_posix_timer.rs)
+      r_corr_w25_posix_timer::tests::corr_rev2_windows_named_flush_dominated
+      r_corr_w25_posix_timer::tests::corr_scope_declared_surfaces
+        (their lane's window now contains the upstream
+        window; integrator-owned bookkeeping)
+      r_w25_memfd_seal::tests::stage_span_reaimed
+      r_w25_rlimit_rusage::tests::stage_span_reaimed
+        (recorded `limit: 4046` literals stale vs the healed
+        live 4047 -- the integrator's own stage_span heal)
 
-    red at both ends (782 -- the ambient base red incl. all
+    red at both ends (777 -- the ambient base red incl. all
     other lanes' expected-red defect pins and the base-carried
     drift class; kernel/logs/corr-w25-dns-resolve/
-    red-at-both-ends.txt):
+    red-at-both-ends-merged.txt):
       e.g. r_corr2_echo_gate_defaults::tests::evidence_and_bookkeeping
-        (TRACK-U `rows == 625` vs 893 live),
+        (TRACK-U `rows == 625` vs 895 live),
         r_corr_echo_gate_defaults::tests::evidence_and_bookkeeping,
         r_rev2_corr_echo_gate_defaults::tests::evidence_and_bookkeeping,
         the stage_span stale-literal class (recorded "4043"/"4045"
-        bands vs live `limit: 4046`) -- all pre-existing,
-        listed not fixed.
+        bands vs the healed live `limit: 4047`) -- all
+        pre-existing, listed not fixed.
 
   FEATURED union ELF stage_span re-measure (vmm_smoke
   untouched in the lane delta -- rebuilt byte-identical):
@@ -186,10 +220,12 @@ GATE TAILS (verbatim):
       cargo build -p vmm_smoke --target \
       x86_64-unknown-none --release \
       --features w22-virtio-console
-    Finished `release` profile [optimized] target(s) in 20.85s
+    Finished `release` profile [optimized] target(s) in 8.36s
     sha256sum: dd16fd28b034501c53f04403dab0ae153b86795ab
-        f3bd91c02612fb64b848724 (byte-identical base-vs-head:
-        the detached-base worktree build produced the same sha)
+        f3bd91c02612fb64b848724 (byte-identical base-vs-head
+        AND through the upstream window: the merged-head
+        rebuild at 327e302f0 produces the same sha -- the
+        upstream linux_leg.rs delta is 16 pure comment lines)
     readelf -lW | LOAD awk per-segment page-span:
         0x75000 -> 117
         0xddf8 -> 14
@@ -201,7 +237,8 @@ GATE TAILS (verbatim):
     under-provisioning, integrator-owned; integrator-healed
     at 9efdc3137 (limit 4046 -> 4047, identical 142/159
     re-derived) -- see DRIFT DISCLOSED above; no lane re-aim
-    owed.
+    owed. On the merged head the healed band 3888..4047 is
+    exactly demand 159 (zero slack, HELD).
 
   abi-freeze:
     PASS (bound proof @ 3553a7e24ba7) (amendment-backed drift):
@@ -217,6 +254,8 @@ GATE TAILS (verbatim):
     pre-existing non-ASCII untouched; zero non-ASCII bytes
     added)
 
-  focused own-module run (pre-suite sanity, final):
+  focused own-module run (post-merge, merged head 327e302f0):
     test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured;
-    11463 filtered out; finished in 0.08s
+    11472 filtered out; finished in 0.06s
+  abi-freeze re-run on the merged head: PASS (same tail as
+    above -- the frozen surface is untouched by the union).

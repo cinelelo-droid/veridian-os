@@ -65,9 +65,11 @@ IS the reviewed tree; PR base `wave1/integration`.
 * `cd /tmp && RUST_MIN_STACK=16777216
   R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
   <wt>/kernel/tests/r01a-host/Cargo.toml --lib` -- paired
-  base-vs-head; the FAILED diff is the three healed defect
-  flips (any base-carried drift stays red at both ends,
-  listed not fixed).
+  base-vs-head; the FAILED diff on the merged head heals
+  the three own defect flips (+5 upstream-window heals the
+  self-union absorbed; 13 head-only reds all
+  integrator-owned classes; any base-carried drift stays
+  red at both ends, listed not fixed).
 * `bash tools/check-abi-freeze.sh`
 * FEATURED union ELF stage_span re-measure (vmm_smoke
   untouched in the lane delta -- rebuilt byte-identical):
