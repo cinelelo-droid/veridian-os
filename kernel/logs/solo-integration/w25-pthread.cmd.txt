@@ -98,9 +98,11 @@ CARRIER INVOCATION (verbatim):
 CENSUS MACHINERY (vmm_smoke/src/linux_leg.rs, test domain):
   nine w25pt_* counters (map tl0 crt jn mtx tls det shm unm),
   counted in the THR-fed uart line arm and the tail-flush
-  mirror; crt fail/jn fail/det fail abort marks excluded in
-  BOTH counting sites; teardown prints `w25pt done:` after
-  the sibling census blocks.
+  mirror; map fail/crt fail/unm fail abort marks excluded in
+  BOTH counting sites (jn/det never emit fail marks; the
+  exclusion is per-mark, `crt fail` also covering the
+  detached clone's failure path); teardown prints
+  `w25pt done:` after the sibling census blocks.
 
 GATES AT RECORD TIME:
   - gcc -fsyntax-only persona: PASS.

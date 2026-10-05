@@ -15,8 +15,11 @@
 //! FUTEX_WAIT on the child's exit-cleared ctid slot, a detached
 //! child whose exit is proven by the kernel draining its ctid
 //! slot, a TLS descriptor installed per-thread through
-//! clone's arg5 and verified three ways (ARCH_GET_FS readback,
-//! the inline fs:0 self-word load, the fs:8 magic), and
+//! clone's arg5 and verified three ways on the threads the
+//! leg checks -- the main thread and joinable child A
+//! (ARCH_GET_FS readback, the inline fs:0 self-word load, the
+//! fs:8 magic; detached child B's fs/fs0/mgc are recorded but
+//! unchecked), and
 //! MAP_SHARED byte-visibility across provably-exited threads --
 //! was never exercised. This lane's persona (one static binary
 //! packed as a standalone initramfs, -nostdlib, no busybox)

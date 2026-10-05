@@ -40,9 +40,12 @@
  * word, 1) when held; unlock() = store 0 +
  * futex(FUTEX_WAKE_PRIVATE, word, 1) -- the FUTEX_WAIT /
  * FUTEX_WAKE pair the guest kernel's futex queue carries, with
- * real sleeps because each holder sched_yields inside the
- * critical section (a single-vCPU guest still parks the peer
- * on the queue).
+ * real sleeps because each holder nanosleeps 1ms inside the
+ * critical section (W25PT_HOLD_NS): removing the holder from
+ * the runnable set is what makes the single-vCPU guest park
+ * the peer on the queue inside the hold. A sched_yield in the
+ * same spot was disproven -- the running leg raced all 300
+ * iterations before the peer was ever scheduled.
  *
  * TLS: sys_clone's fifth argument installs the child's %fs base
  * verbatim; the child proves it two ways -- arch_prctl(

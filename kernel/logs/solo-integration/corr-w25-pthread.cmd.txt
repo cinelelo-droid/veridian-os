@@ -1,0 +1,263 @@
+TIMESTAMP: 2026-10-05 UTC
+RUNNER:    worktree
+           /home/ubuntu/repos/veridian-os-corr-w25-pthread
+           (lane branched off origin/wave1/integration tip
+           1e5819442 -- the tip IS the rev-w25-pthread
+           merge, so no separate fuse step was needed)
+BASE:      wave1/integration @1e5819442 (paired worktree
+           /tmp/veridian-base-w25pt, detached)
+BRANCH:    corr/w25-pthread (lane corr-w25-pthread)
+COMMITS:   (see git log wave1/integration..HEAD)
+PR:        base wave1/integration, title
+           `corr-w25-pthread: x1`
+VERDICT:   five defect pins green -- via real fixes on the
+           declared surfaces -- and one (rev1) verified
+           cured but red-by-shape: (1) F-W25PT-REV-1 (M,
+           integrator-owned) verified cured -- heal
+           d0d93906c restored the loader.rs `Re-aim
+           (w25-pthread)` provenance block verbatim
+           (lane-tip FEATURED measure 124 PT_LOAD
+           (100+13+11), demand 141, band 3888..4029,
+           `band holds 4031`) and the impl pin asserts the
+           live union literal `limit: 4033`; the pin's own
+           frozen literals (loader `limit: 4031`, pin
+           `"limit: 4029"`/`"limit: 4031"`) were superseded
+           by the w25-fifo-pipe union re-aim (demand 145 at
+           528b8c25d) so it stays honestly red -- the
+           finding is closed, the pin-shape supersession is
+           integrator-owned; (2) F-W25PT-REV-2 (m):
+           tools/linux-guest/src/w25-pt-uart.h + the lib.rs
+           END decls name the measured 1ms nanosleep hold
+           (init.c W25PT_HOLD_NS) and mark the in-CS yield
+           variant disproven; (3) F-W25PT-REV-3 (m):
+           docs/tracku/W25_PTHREAD.md quotes the det line
+           wire-verbatim `det done=1 ctid=0 tries=0
+           tid=376 ok=1` (tid 376 the detached child B);
+           (4) F-W25PT-REV-4 (m): the lane doc, the impl
+           sidecar, the TRACK-U impl row, and the lib.rs
+           END decls all name the real abort-capable
+           map/crt/unm fail-mark exclusion set at both
+           counting sites (jn/det emit no fail marks); (5)
+           F-W25PT-REV-5 (n): the doc's wire order names
+           only the eleven real stage marks -- the ghost
+           `leg` mark is gone; (6) F-W25PT-REV-6 (m): the
+           doc + impl pin scope the TLS-parity claim to
+           the verified threads (the main thread and
+           joinable child A -- detached child B's
+           fs/fs0/mgc are recorded, not checked). Zero
+           edits to the review pin file
+           (kernel/tests/r01a-host/src/
+           r_rev_w25_pthread.rs) and zero edits to the
+           review doc's findings (append-only corrective
+           addendum at END); zero kernel/src + shared +
+           init + libveridian + vmm_smoke bytes; tools
+           delta is exactly the w25-pt-uart.h comment fix.
+           No corrective carrier re-run is owed -- every
+           fix is record-text, so the emitted wire bytes on
+           every exercised path are unchanged and the
+           committed carrier (kernel/logs/w25-pthread/
+           carrier-release.host-smp1-m768.log, 111,378
+           lines, sha256 7c79d692684fef6db2654bd00d6fbb83
+           de2779e35ee44f9957eac6a8849e7efd) stays the
+           runtime evidence under the frozen pins; each
+           fix's obligation is re-derived host-side by
+           r_corr_w25_pthread.rs.
+
+SCOPE:     tools/linux-guest/src/w25-pt-uart.h
+           (F-REV-2: mutex-door mechanism comment names the
+           nanosleep hold + yield disproven) +
+           docs/tracku/W25_PTHREAD.md (F-REV-3: det quote
+           wire-verbatim; F-REV-4: census exclusions name
+           map/crt/unm; F-REV-5: wire order without ghost
+           `leg`; F-REV-6: goal line + parity paragraph
+           scoped to verified threads) +
+           TRACK-U-NATIVE-USERLAND.md (F-REV-4: impl row
+           names `map fail`/`crt fail`/`unm fail` exclusion
+           x2; +1 corr END row) +
+           kernel/logs/solo-integration/
+           w25-pthread.cmd.txt (F-REV-4: exclusion gloss
+           names map/crt/unm at both sites) +
+           kernel/tests/r01a-host/src/r_w25_pthread.rs
+           (F-REV-6: docstring scopes the three-way claim
+           to the verified threads) +
+           kernel/tests/r01a-host/src/lib.rs (x3 admits:
+           sorted MODS after `r_corr_w25_mount_fs`, sorted
+           ROWS after `| corr-w25-mount-fs |`, END decl
+           append; F-REV-2/4: w25-pthread + rev + mmap-fault
+           decl comments corrected in place) +
+           docs/reviews/REVIEW-W25-PTHREAD.md
+           (append-only corrective addendum) + .gitignore
+           (+2 negations `!kernel/logs/corr-w25-pthread/
+           **/*.{log,txt}`). Lane files: corr pin file
+           kernel/tests/r01a-host/src/
+           r_corr_w25_pthread.rs,
+           docs/tracku/CORR_W25_PTHREAD.md, this
+           sidecar, kernel/logs/corr-w25-pthread/
+           gate logs.
+
+FINDINGS CLOSED:
+  F-W25PT-REV-1 (M) -- the merge @9a5f0d61d dropped the
+    lane's loader.rs `Re-aim (w25-pthread)` provenance and
+    never re-aimed the impl pin's 4029 literal while its
+    message declared both heals. CLOSED (verified,
+    integrator-owned): heal d0d93906c landed both halves
+    verbatim; the pin's re-anchors froze the review-time
+    union literals (4031 on the loader, 4029/4031 on the
+    pin) superseded by the w25-fifo-pipe union re-aim
+    (live 4033, demand 145) -- honestly red by shape, the
+    finding's semantic obligation met and re-derived in
+    corr_rev1_heal_verified (the loader's live `limit:`
+    extracted and required verbatim in the pin).
+  F-W25PT-REV-2 (m) -- uart.h + the lib.rs END-decl
+    comments claimed the in-CS sched_yield mechanism the
+    1ms nanosleep replaced. CLOSED: the header narrates
+    the nanosleep hold (W25PT_HOLD_NS) and records the
+    yield variant disproven; the decls name the
+    nanosleep-inside-lock handoff / "the in-CS sched_yield
+    mechanism the 1ms nanosleep replaced".
+    corr_rev2_nanosleep_mechanism_named re-reads init.c's
+    W25PT_HOLD_NS + w25_nanosleep arms and both corrected
+    surfaces.
+  F-W25PT-REV-3 (m) -- the doc's proves-prose quoted `det
+    done=1 ctid=0 tid=375` (child A's tid) against the
+    wire's `det done=1 ctid=0 tries=0 tid=376 ok=1`.
+    CLOSED: the quote matches the wire verbatim.
+    corr_rev3_det_quote_wire_verbatim recounts the
+    carrier's det line (tid=376) and crt line (tid=375)
+    exactly once each.
+  F-W25PT-REV-4 (m) -- the doc/sidecar/row/END-comment
+    miscited the census exclusion set as crt/jn/det where
+    the leg excludes the abort-capable map/crt/unm.
+    CLOSED on all four carrying surfaces.
+    corr_rev4_exclusion_set_named re-reads the leg's three
+    exclusions at both counting sites (no jn/det fail
+    needles) and asserts every surface names the real set.
+  F-W25PT-REV-5 (n) -- the doc's wire-order prose inserted
+    a ghost `leg` mark between crt and jn. CLOSED: the
+    order names only the eleven real stage marks.
+    corr_rev5_wire_order_real_marks recounts `w25pt leg `
+    zero times on the carrier and in the persona.
+  F-W25PT-REV-6 (m) -- "TLS parity in each child" /
+    "verified three ways" was unearned for detached child
+    B whose fs/fs0/mgc are recorded but never checked.
+    CLOSED: the doc + impl pin scope the claim to the
+    verified threads (main thread + joinable child A);
+    B's record-only status is disclosed. Verification
+    code unchanged -- closure is claim scope;
+    corr_rev6_tls_claim_scoped re-anchors the record-only
+    writes and the absence of tb-> verifies.
+
+EXPECTED-RED (integrator-owned or sanctioned, not chased) --
+  defect_M_w25pt_rev1_loader_provenance_lost: frozen
+  review-time literals (loader `limit: 4031`; pin
+  `"limit: 4029"`/`"limit: 4031"`) superseded by the
+  w25-fifo-pipe union re-aim (live `limit: 4033`, demand
+  145 at 528b8c25d); fixable surfaces sit outside the
+  corr record domain (frozen rev file + init/src).
+  Same class as corr-w25-signal-delivery's
+  self-contradictory re-anchors and corr-w25-unix-socket's
+  sha-frozen pin -- honestly red; classified, never
+  edited.
+  impl_record_surfaces: green rev pin censes
+  `"init/src/loader.rs" => 5_246` (the review-time census
+  arm cell); the live union arm is `5_260` post-fifo-pipe
+  -- base-carried frozen-literal supersession, red at both
+  ends, never enters the comm diff.
+  Plus the standard drift classes: sibling
+  census/TRACK-U literal drift on the +1 END row and +1
+  lib.rs decl + MODS/ROWS admit (row counters, decl-count
+  censuses, `successor_admits`-class last-row/last-mod
+  pins); head-relative self-purity pins on prior lanes
+  reading this lane's docs/TRACK-U/lib.rs/tools edits as
+  a touch inside their frozen scopes; and the rev lanes'
+  own base-carried drift reds already red at base.
+  Named in the paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
+  base: wave1/integration @1e5819442 (paired worktree
+    /tmp/veridian-base-w25pt, detached) -- 10036 passed /
+    777 failed / 19 ignored (48.89s); sorted FAILED names
+    kernel/logs/corr-w25-pthread/base-failed.txt;
+    verbatim suite tail base-suite.log.
+  head: corr/w25-pthread @562d44bdc (the suite-tested
+    tree -- the committed head carries this same tree
+    plus the gate logs + this sidecar) -- 10028 passed /
+    794 failed / 19 ignored (54.26s); sorted FAILED names
+    kernel/logs/corr-w25-pthread/head-failed.txt;
+    verbatim suite tail head-suite.log.
+  REMOVED (base-only, 5) -- exactly the five record-fix
+    defect pins, all flipped green by the real fixes:
+    r_rev_w25_pthread::tests::defect_m_w25pt_rev2_yield_mechanism_stale
+    r_rev_w25_pthread::tests::defect_m_w25pt_rev3_det_quote_wrong_tid
+    r_rev_w25_pthread::tests::defect_m_w25pt_rev4_exclusion_set_miscite
+    r_rev_w25_pthread::tests::defect_n_w25pt_rev5_wire_order_leg_mark
+    r_rev_w25_pthread::tests::defect_m_w25pt_rev6_tls_b_unverified
+  ADDED (head-only, 22) -- every name lands in a named
+    expected-red class:
+    (a) 10 sibling corr lanes' scope pins
+        (corr_scope_zero_production_bytes x8 +
+        corr_scope_is_records_domain x1 +
+        corr_scope_record_surfaces_only x1) reading this
+        lane's tools/linux-guest/src/w25-pt-uart.h comment
+        delta as authored production bytes inside their
+        own frozen scope whitelists.
+    (b) 10 prior rev lanes' production-byte pins
+        (zero_production_bytes[_rederived] /
+        zero_unowned_production_bytes /
+        impl_scope_zero_production) reading the same
+        tools delta inside their frozen windows.
+    (c) r_rev_w16_unsafe_docs::bookkeeping +
+        r_w24_http_complete::lane_scope_is_evidence_only --
+        prior-lane bookkeeping/scope-purity pins reading
+        this lane's TRACK-U/lib.rs/docs landing.
+    All three classes are head-relative self-purity /
+    frozen-window drift on PRIOR lanes -- integrator-owned
+    by convention; none is a w25pt-lane pin (zero
+    corr_w25_pthread names in head-failed.txt). The lane's
+    own reds -- defect_M_w25pt_rev1_loader_provenance_lost
+    (frozen 4031/4029 literals superseded by the
+    fifo-pipe union 4033) and impl_record_surfaces
+    (frozen 5_246 census cell vs live union 5_260) -- are
+    red at BOTH ends, so they never enter the comm diff.
+  verbatim comm tail:
+    added (head-only):
+      r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+      r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+      r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+      r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+      r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+      r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+      r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+      r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes
+      r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+      r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+      r_rev_w15_blk_mount::tests::zero_production_bytes
+      r_rev_w15_exception_delivery::tests::zero_production_bytes_rederived
+      r_rev_w15_net_bind::tests::zero_production_bytes_rederived
+      r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+      r_rev_w16_unsafe_docs::tests::bookkeeping
+      r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+      r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+      r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+      r_rev_w21_console_open::tests::zero_unowned_production_bytes
+      r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+      r_rev_w25_file_mmap::tests::impl_scope_zero_production
+      r_w24_http_complete::tests::lane_scope_is_evidence_only
+    removed (base-only):
+      r_rev_w25_pthread::tests::defect_m_w25pt_rev2_yield_mechanism_stale
+      r_rev_w25_pthread::tests::defect_m_w25pt_rev3_det_quote_wrong_tid
+      r_rev_w25_pthread::tests::defect_m_w25pt_rev4_exclusion_set_miscite
+      r_rev_w25_pthread::tests::defect_n_w25pt_rev5_wire_order_leg_mark
+      r_rev_w25_pthread::tests::defect_m_w25pt_rev6_tls_b_unverified
+
+GATES:
+  host suite  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+    (paired base/head comm on sorted FAILED lists;
+     verbatim logs kernel/logs/corr-w25-pthread/
+     {base,head}-suite.log + {base,head}-failed.txt)
+  abi-freeze  bash tools/check-abi-freeze.sh   -> PASS at
+    head: frozen surface identical to committed manifest
+  rustfmt     own files only (file-scope)
+  US-ASCII    on authored + corrected files

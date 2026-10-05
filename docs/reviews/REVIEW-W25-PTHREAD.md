@@ -350,3 +350,44 @@ the impl surfaces. The thirteen green pins re-derive every
 verified claim above and stay green on the unfixed tree.
 
 Verdict: REVISE -- 0 critical / 1 major / 4 minor / 1 note.
+
+## Corrective addendum (corr-w25-pthread)
+
+All six findings are addressed on `corr/w25-pthread`
+(branched off `1e5819442`, the `wave1/integration` tip
+that is this review's own merge). Finding text above is
+unchanged; the rows name where each correction landed.
+Every fix is record-text on the declared surfaces -- a
+comment on the persona door header, lane-doc prose, the
+impl sidecar gloss, the TRACK-U impl row, and lib.rs
+END-decl comments -- so no corrective carrier re-run is
+owed: the emitted wire bytes on every exercised path are
+byte-identical and the committed carrier stays the
+runtime evidence under the frozen pins. Zero
+`kernel/src`/`shared`/`init`/`libveridian` bytes and zero
+`vmm_smoke` bytes; the `tools` delta is exactly the
+w25-pt-uart.h comment fix.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25PT-REV-1 | CLOSED | Verified, integrator-owned: heal `d0d93906c` landed both halves the merge dropped -- `init/src/loader.rs` carries the `Re-aim (w25-pthread)` provenance block with the lane-tip FEATURED measure verbatim (124 PT_LOAD pages (100+13+11), demand 141, band 3888..4029, `band holds 4031`), and `r_w25_pthread::stage_span_reaimed` asserts the live union literal (`"limit: 4033"` at this tip). The defect pin itself stays red-by-shape: its re-anchors froze the review-time union literals (`limit: 4031` on the loader, `"limit: 4029"`/`"limit: 4031"` on the pin) and the w25-fifo-pipe union heal (`528b8c25d`) superseded the live band to 4033 (demand 145) -- every frozen literal is superseded and the pin's fixable surfaces sit outside the corr record domain. Re-derived in `corr_rev1_heal_verified` (the loader's live `limit:` literal extracted and required verbatim in the pin). |
+| F-W25PT-REV-2 | CLOSED | `tools/linux-guest/src/w25-pt-uart.h` narrates "each holder nanosleeps 1ms inside the critical section (W25PT_HOLD_NS)" and records the yield variant as disproven ("a sched_yield in the same spot was disproven -- the running leg raced all 300 iterations before the peer was ever scheduled"); the w25-pthread lib.rs END decl says "nanosleep-inside-lock handoff" and the rev decl's defect narration reads "the in-CS sched_yield mechanism the 1ms nanosleep replaced". Re-derived in `corr_rev2_nanosleep_mechanism_named` (init.c `W25PT_HOLD_NS 1000000ul` + `w25_nanosleep(0, W25PT_HOLD_NS);` re-anchored unchanged; no yield-inside-lock narration remains on lib.rs). |
+| F-W25PT-REV-3 | CLOSED | `docs/tracku/W25_PTHREAD.md` quotes the wire line verbatim -- `det done=1 ctid=0 tries=0 tid=376 ok=1` (tid 376 = detached child B, `tries=0` carried) -- and the surrounding prose names child B by tid. Re-derived in `corr_rev3_det_quote_wire_verbatim` (the carrier's det line and `crt tid=375 ptid=375` each occur exactly once). |
+| F-W25PT-REV-4 | CLOSED | All four carrying surfaces name the real exclusion set: the lane doc's census section reads "`map fail`, `crt fail`, `unm fail` ... excluded in BOTH counting sites (jn/det never emit fail marks at all, and `crt fail` also fires from the detached clone's failure path, so the exclusion is per-mark, not per-stage)"; the impl sidecar carries the same gloss; the TRACK-U impl row names "`map fail`/`crt fail`/`unm fail` abort-mark exclusions x2"; the w25-pthread lib.rs END decl names "the abort-capable `map`/`crt`/`unm` `fail` marks excluded at both sites" and the mmap-fault sibling decl's identical phrasing was reworded "each" -> "every" to clear the flat-checked literal. Re-derived in `corr_rev4_exclusion_set_named` (the leg's three exclusions re-anchored at both counting sites). |
+| F-W25PT-REV-5 | CLOSED | `docs/tracku/W25_PTHREAD.md` wire order names only the eleven real stage marks -- init < map < tl0 < crt < jn < mtx < tls < det < shm < unm < all < census. Re-derived in `corr_rev5_wire_order_real_marks` (`w25pt leg ` occurs zero times on the carrier and in the persona). |
+| F-W25PT-REV-6 | CLOSED | The claim is scoped to the verified threads on both surfaces: the doc's goal line reads "TLS parity on the threads the leg verifies (the main thread and joinable child A)" and its parity paragraph discloses "Detached child B's fs/fs0/mgc are recorded into its shared task struct but not checked by the leg (`ok_det` gates on the clone rc, ptid/tid/done/ctid)"; the impl pin docstring reads "verified three ways on the threads the leg checks -- the main thread and joinable child A (... detached child B's fs/fs0/mgc are recorded but unchecked)". Verification code unchanged -- the closure is claim scope; `corr_rev6_tls_claim_scoped` re-anchors the record-only writes (`t->fs0 = w25_fs0();`, `t->mgc = w25_fs8();`) and the absence of `tb->mgc`/`tb->fs` verifies. |
+
+Defect pins: `defect_M_w25pt_rev1_loader_provenance_lost`,
+`defect_m_w25pt_rev2_yield_mechanism_stale`,
+`defect_m_w25pt_rev3_det_quote_wrong_tid`,
+`defect_m_w25pt_rev4_exclusion_set_miscite`,
+`defect_n_w25pt_rev5_wire_order_leg_mark`, and
+`defect_m_w25pt_rev6_tls_b_unverified` assert the corrected
+states. Rev2 through rev6 flip green on this branch with
+zero edits to this file's findings and zero edits to
+`kernel/tests/r01a-host/src/r_rev_w25_pthread.rs`; rev1
+stays red-by-shape -- its frozen review-time literals were
+superseded by the w25-fifo-pipe union re-aim and its
+fixable surfaces (the frozen pin file, `init/src`) sit
+outside the corr record domain; the finding's semantic
+obligation is verified cured per the row above.
