@@ -98,18 +98,70 @@ EXPECTED-RED (integrator-owned, not chased) --
 
 PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
   base  /tmp/veridian-base-w25cp @dc67fda86 detached:
-        BASE-SUITE-TAIL
+        test result: FAILED. 10932 passed; 818 failed;
+        19 ignored; 0 measured; 0 filtered out;
+        finished in 52.76s
         (sorted list kernel/logs/corr-w25-chroot-pivot/
         base-failed.txt; verbatim suite log
         base-suite.log)
   head  committed tip on corr/w25-chroot-pivot:
-        HEAD-SUITE-TAIL
+        test result: FAILED. 10912 passed; 846 failed;
+        19 ignored; 0 measured; 0 filtered out;
+        finished in 55.14s
         (sorted list kernel/logs/corr-w25-chroot-pivot/
         head-failed.txt; verbatim suite log
         head-suite.log)
-  base-only (healed, base-red -> head-green) --
-        BASE-ONLY-LIST
-  head-only (new red) -- HEAD-ONLY-LIST
+  base-only (healed, base-red -> head-green) -- exactly
+    the four lane-side defect pins of this review:
+        r_rev_w25_chroot_pivot::tests::defect_m_w25cp_rev1_pivot_actor
+        r_rev_w25_chroot_pivot::tests::defect_m_w25cp_rev2_umo_narration
+        r_rev_w25_chroot_pivot::tests::defect_n_w25cp_rev3_tracku_run_done_colon
+        r_rev_w25_chroot_pivot::tests::defect_n_w25cp_rev4_sidecar_jail_path
+    (the fifth, defect_m_w25cp_rev5_w25fn_arm_braces, was
+    already green at base -- integrator-healed by the
+    w25-timerfd union before this lane started.)
+  head-only (new red) -- 32 pins, every one an
+    integrator-owned self-purity assert on a PRIOR lane
+    reading this lane's committed bytes inside its frozen
+    scope (a frozen scope cannot name a successor lane's
+    files): 20 corr_scope_* record/declared-surface pins
+    on prior corr lanes; 11 rev-lane
+    zero_production_bytes / zero_unowned_production_bytes
+    / impl_scope_zero_production / bookkeeping pins; 1
+    lane_scope_is_evidence_only. Zero defect pins, zero
+    behavior pins, zero w25_chroot_pivot module names:
+        r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+        r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+        r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+        r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+        r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+        r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+        r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+        r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+        r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+        r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+        r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes
+        r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+        r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+        r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+        r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+        r_corr_w25_sched::tests::corr_scope_zero_production_bytes
+        r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+        r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+        r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+        r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+        r_rev_w15_blk_mount::tests::zero_production_bytes
+        r_rev_w15_exception_delivery::tests::zero_production_bytes_rederived
+        r_rev_w15_net_bind::tests::zero_production_bytes_rederived
+        r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+        r_rev_w16_unsafe_docs::tests::bookkeeping
+        r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+        r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+        r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+        r_rev_w21_console_open::tests::zero_unowned_production_bytes
+        r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+        r_rev_w25_file_mmap::tests::impl_scope_zero_production
+        r_w24_http_complete::tests::lane_scope_is_evidence_only
 
 GATES:
   - host pin suite (paired, serialized): verbatim tails
@@ -121,10 +173,25 @@ GATES:
   - RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo>
     cargo test --manifest-path
     <repo>/kernel/tests/r01a-host/Cargo.toml --lib
-    r_rev_w25_chroot_pivot: REV-MODULE-TAIL
-  - bash tools/check-abi-freeze.sh: ABI-FREEZE-TAIL
+    r_rev_w25_chroot_pivot:
+    test result: ok. 16 passed; 0 failed; 0 ignored;
+    0 measured; 11761 filtered out; finished in 0.08s
+    (all five defect_* pins green, rev5 included)
+  - RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo>
+    cargo test --manifest-path
+    <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+    r_corr_w25_chroot_pivot:
+    test result: ok. 8 passed; 0 failed; 0 ignored;
+    0 measured; 11769 filtered out; finished in 0.04s
+  - bash tools/check-abi-freeze.sh: PASS (three lines --
+    bound proof @ 3553a7e24ba7 amendment-backed drift
+    8 rows / 1 marker; provenance walk empty; frozen
+    surface identical to committed manifest)
   - rustfmt --edition 2021 --check on
     kernel/tests/r01a-host/src/r_corr_w25_chroot_pivot.rs:
     clean
   - US-ASCII: every authored/corrected file .is_ascii()
-    (pinned in corr_bookkeeping)
+    (pinned in corr_bookkeeping; TRACK-U/lib.rs/
+    linux_leg.rs carry pre-existing non-ASCII bytes, so
+    the pin asserts line-level ASCII on this lane's
+    authored lines there)
