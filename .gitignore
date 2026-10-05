@@ -968,3 +968,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # needle slices + source audit + suite-diff)
 !kernel/logs/rev-w25-file-mmap/**/*.log
 !kernel/logs/rev-w25-file-mmap/**/*.txt
+
+# rev-w25-pthread lane evidence dir (the hostile review's
+# needle slices + source audit + paired suite diff)
+!kernel/logs/rev-w25-pthread/**/*.log
+!kernel/logs/rev-w25-pthread/**/*.txt

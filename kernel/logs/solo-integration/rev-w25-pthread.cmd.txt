@@ -1,0 +1,162 @@
+TIMESTAMP: 2026-10-05 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-rev-pthread
+           (lane head branched off the impl merge tip 9a5f0d61d
+           -- merge parents 1e79969eb main-side + fc6efa04f
+           lane-side; integrator heals DECLARED in the merge
+           message (loader Re-aim (w25-pthread) provenance
+           block + r_w25_pthread pin-needle re-aim 4029->4031)
+           never landed in the tree -- F-W25PT-REV-1)
+BASE:      9a5f0d61d (impl merge tip)
+BRANCH:    rev/w25-pthread (lane rev-w25-pthread)
+COMMITS:   x1 (review deliverables + paired-suite numbers in
+           the diff file + this sidecar)
+PR:        base wave1/integration
+VERDICT:   REVISE -- 0 critical / 1 major / 4 minor / 1 note.
+           Every substantive claim re-derives byte-exact against
+           the committed carrier and the merged sources; all
+           eleven stage marks print verbatim once each in
+           order, zero fail marks, zero `w25pt leg` marks; the
+           census recounts the raw marks exactly; the
+           production delta is exactly the declared five files
+           with ZERO kernel/src/libveridian bytes.
+
+           Re-derived claims (all VERIFIED):
+           (a) carrier identity: 111,378 lines, .cmd.txt
+               sha256 7c79d692...a9e7efd,
+               iter1_terminal_marker=observed, marker_misses=0,
+               exit_status=0, mode=linux-guest-carrier,
+               smp=1, m=768; teardown census `w25pt done:`
+               :111370 + SYS_PROCESS_EXIT last line; the
+               FEATURED VMM member evidenced by `w24hvc0 done:
+               cmdst=34` (:41336, :111355).
+           (b) mark chain verbatim + wire order: init :32974
+               -> map :34670 -> tl0 :37291 -> crt :38448 ->
+               jn :56315 -> mtx :58144 -> tls :60456 ->
+               det :61898 -> shm :63506 -> unm :64278 ->
+               all :66216 -> census :111370; each once; the
+               `w25pz` hush/legP/dbg diagnostics ride the
+               uncounted prefix (12 lines).
+           (c) clone door: NPTL flag set verbatim = 0x3d0f00
+               (VM|FS|FILES|SIGHAND|SYSVSEM|THREAD|SETTLS|
+               PARENT_SETTID|CHILD_CLEARTID), arg registers
+               ptid@rdx ctid@r10 tls@r8 stack@rsi; the
+               split-ctid door (kernel PARENT_SETTID stores
+               ptid at create -- wire crt tid=375 ptid=375;
+               parent CAS-publishes tid into ctid).
+           (d) futex mutex: cmpxchg fast path +
+               WAIT_PRIVATE/WAKE_PRIVATE when contended; the
+               1ms nanosleep inside the critical section is
+               the load-bearing mechanism (sched_yield in the
+               same spot was disproven: running leg raced all
+               300 iterations, waits=0); gate armed+fired;
+               legP renders w25pt_dbg_a[]; carrier
+               waits=111 waitr=111 wakes=600 waker=111
+               ctr=600 ok=1.
+           (e) join: child parks on w25pt_join_in (shared
+               FUTEX_WAIT) + 200ms exit tail; parent polls
+               ta->ctid with shared FUTEX_WAIT (exit wake is
+               mm-SHARED-keyed, a _PRIVATE wait sleeps
+               through); carrier jn waits=1 woke=1 ctid=0
+               ret=90 done=1 ok=1.
+           (f) detached: same flag set, det_done rendezvous +
+               shared wake, bound-poll on the kernel-drained
+               ctid; carrier det done=1 ctid=0 tries=0
+               tid=376 ok=1.
+           (g) TLS: main + child A verified three ways
+               (GET_FS readback + fs:0 self-word + fs:8
+               magic; tl0 mgc=4d41494e5f544c53 "MAIN_TLS",
+               tls mgc=a110cacedf000001); child B's record
+               fields written but unverified -- F-W25PT-REV-6.
+           (h) shm: MAP_SHARED|ANONYMOUS page, shm[0]=
+               0xa5a5a5a5 (A) + shm[8]=0x5b5b5b5b (B),
+               parent read-back byte-exact; unm rc=0.
+           (i) census: 9 counters x2 sites (THR arm +
+               tail-flush mirror), abort-capable map/crt/unm
+               fail-mark exclusions at both sites, `w25pt
+               done` print once; raw mark recount 11/11.
+           (j) emit discipline: single-emitter real -- child
+               bodies carry no emit calls; children record
+               into shared structs.
+           (k) impl scope: P1..P2 (eb86f8ab9..fc6efa04f)
+               production-path delta = init/src/loader.rs +
+               vmm_smoke/src/linux_leg.rs + persona trio;
+               ZERO kernel/src/libveridian bytes.
+           (l) loader arm cell `init/src/loader.rs` => 5_246
+               (zero loader line growth this lane) verified.
+
+           Findings (F-W25PT-REV-*):
+           (M) F-1: merge @9a5f0d61d kept the main-side
+               loader.rs line verbatim -- `limit: 4031`,
+               chain ending at w25-file-mmap, NO `Re-aim
+               (w25-pthread)` block -- and the impl pin's
+               stage_span needles were never re-aimed (still
+               assert `limit: 4029` + the block). The merge
+               message declares both heals as done; neither
+               landed: `r_w25_pthread::stage_span_reaimed`
+               fails at the merge tip ("loader.rs missing
+               limit: 4029"). Committed tree red + false
+               merge record; integrator-owned.
+           (m) F-2: w25-pt-uart.h :43 mutex-door comment +
+               lib.rs END decl comment claim sched_yield-
+               inside-lock sleeps/handoff; the measured
+               mechanism is `w25_nanosleep(0, W25PT_HOLD_NS)`
+               inside the CS.
+           (m) F-3: doc quotes `det done=1 ctid=0 tid=375` --
+               child A's tid; wire reads `det done=1 ctid=0
+               tries=0 tid=376 ok=1`.
+           (m) F-4: doc census section + impl sidecar :101 +
+               TRACK-U impl row + lib.rs END comment miscite
+               the census exclusion set as crt/jn/det; the
+               leg excludes the abort-capable map/crt/unm at
+               both sites (jn/det never emit fail marks;
+               `crt fail` also fires from the detached
+               clone's failure).
+           (n) F-5: doc wire-order prose inserts a ghost
+               `leg` mark between crt and jn (no `w25pt leg`
+               mark exists).
+           (m) F-6: 'TLS parity in each child' / 'verified
+               three ways' unearned for detached child B --
+               fs/fs0/mgc recorded (init.c :405-408) but
+               ok_det checks rc/ptid/tid/done/ctid only and
+               no mark prints them.
+
+GATES:
+  * own-module suite:
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=<wt> \
+      cargo test --manifest-path \
+      <wt>/kernel/tests/r01a-host/Cargo.toml --lib \
+      r_rev_w25_pthread
+    --> 19 tests: 13 green ok, 6 defect_* FAILED by design.
+  * paired base-vs-HEAD FAILED-set comm diff:
+    base @ 9a5f0d61d (worktree /tmp/wt-base-pthread):
+      10071 ok / 687 FAILED (10758 tests).
+    head (lane files): 10084 ok / 693 FAILED (10777 tests).
+    comm: the only new reds are the lane's six defect_*
+    expected-red pins; ZERO reds healed; ZERO unexpected
+    reds. Full record:
+    kernel/logs/rev-w25-pthread/suite-failed-diff.txt
+  * abi-freeze: bash tools/check-abi-freeze.sh -- PASS at
+    this tip: all 73 manifest-touching transitions since
+    gated commit 3bb2feb4a4e3 are amendment-covered, frozen
+    surface identical to the committed manifest (one
+    unresolvable-evidence cite on A-IPC5-1's marker prints a
+    transitional FAIL line but the gate's verdict is PASS;
+    the chronic ee1cbf3a class is gone from this manifest
+    generation).
+  * US-ASCII on all authored surfaces: clean.
+  * rustfmt on the pin file: clean.
+
+EXPECTED-RED classes (pre-existing, base==head):
+  * r_w25_pthread::stage_span_reaimed -- RED AT BOTH ENDS,
+    exactly the defect F-W25PT-REV-1 pins (the merge dropped
+    the lane's loader provenance + never re-aimed the pin
+    literal); heals when a corr lane restores the block and
+    re-aims to the union band.
+  * sibling stage_span literal pins hunting frozen limit
+    literals (the re-aim-supersession class; their lanes
+    re-aim on next fuse).
+  * committed-delta scope pins + audit loader-arm cell pins
+    pinned to earlier recounts (integrator-owned classes).
+  * GitHub Actions billing: all CI jobs fail never-started;
+    local gates decide truth.
