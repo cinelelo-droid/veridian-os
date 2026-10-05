@@ -41,3 +41,17 @@ publication are audited separately after their terminal results.
 Final paired audit: BASE10656/819/19, HEAD10644/839/19; inherited819, newly-red20, newly-green0, all8 added tests pass; no prior names removed. Every new assertion classified; original pins intact. Complete suites exit1; classification gate exit0.
 
 Late ce49b875d carry changes no concurrency production inputs. Six changed modules: same67/7 on both sides, zero new reds; final32 semantic tests pass. Whole counts remain pinned744e8ff14.
+
+Publication carry80d0f35ac merged394ae55fb: zero compiled/carrier input delta.
+Separate audit37 selected pair16/0 versus13/3; three exact historical censuses
+classified with actual assertions, no prior pin altered. Complete counts
+remain744e8ff14; this is not a new whole-suite claim. Fresh FEATURED rebuild
+byte-identical18f2ccdca00afa446ff2d611e6d7d4fd0a1cbf6d171028b7df3e36b23f51dd02,
+demand155 fits159 at publication tip. PR487 created and attached.
+Publication semantic32/0 PASS; strict carrier gate reconfirms raw73278e88...
+and13932 backend exits. Publication ABI freeze PASS, no manifest transitions
+after gated bound3553a7e24ba7; earlier74-transition proof retained separately.
+Temporary worktrees archived, main kept; original user's3 changed files intact.
+Publication authored ASCII/frozen gate PASS26 deltas, original committed raw
+carrier bytes identical. Every own new red from complete/selected pairs is
+classified. All evidence producers terminal before final SHA256 inventory.

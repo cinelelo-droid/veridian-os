@@ -76,6 +76,22 @@ for module in ["r_w25_dns_resolve", "r_w25_rlimit_rusage", "r_w25_tcp_listen", "
         "kernel implementation, so this is a scope-policy conflict; the original assertion is preserved."
     )
 
+REASONS["r_audit_merge37::tests::decl_census"] = (
+    "Exact historical pub-mod census is 1118; this lane adds the source-executed guest_apic "
+    "module and r_ext_smp_concurrency, producing 1120. Both canonical admissions and END "
+    "ordering pass; no existing declaration is removed. The old census assertion is preserved."
+)
+REASONS["r_audit_merge37::tests::defect_states_verbatim"] = (
+    "Exact historical fn-defect text-site census is 780; the two new real-finding semantic "
+    "test functions add two sites, producing 782. Four fixed-state/base-red witnesses pass "
+    "without changing any prior defect assertion. The audit census is preserved."
+)
+REASONS["r_audit_merge37::tests::merge_unions_verified"] = (
+    "Exact historical TRACK-U row census is 900; this lane's singleton END row produces 901. "
+    "All audit-37 lane admissions, sorted positions, restored junctions and bookkeeping pass. "
+    "The old row-count assertion is preserved; this is the authorized new-lane admission."
+)
+
 
 def suite(path, selected=False):
     raw = path.read_bytes()
@@ -88,7 +104,8 @@ def suite(path, selected=False):
         # records between each real harness header and its failures belong
         # to that run's census.
         headers = list(re.finditer(r"^running (\d+) tests\n", text, re.M))
-        assert len(headers) == 6, "missing selected harness header"
+        expected_headers = 1 if selected == "audit37" else 6
+        assert len(headers) == expected_headers, "missing selected harness header"
         records = {}
         for i, header in enumerate(headers):
             end = headers[i + 1].start() if i + 1 < len(headers) else len(text)
@@ -104,7 +121,9 @@ def suite(path, selected=False):
             records.update(run)
         modules = {"r_corr_w25_dns_resolve", "r_corr_w25_memfd_seal", "r_corr_w25_rlimit_rusage",
                    "r_rev_w25_memfd_seal", "r_rev_w25_rlimit_rusage", "r_w25_memfd_seal"}
-        assert len(results) == 6 and {n.split("::")[0] for n in records} == modules, "incomplete late selected pair"
+        if selected == "audit37":
+            modules = {"r_audit_merge37"}
+        assert len(results) == expected_headers and {n.split("::")[0] for n in records} == modules, "incomplete late selected pair"
         counts = tuple(sum(s == value for s in records.values()) for value in ["ok", "FAILED", "ignored"])
     else:
         counts = tuple(map(int, results[0]))
@@ -118,7 +137,7 @@ def main():
     head = pathlib.Path(sys.argv[2])
     base_sha = sys.argv[3] if len(sys.argv) > 3 else "c257458651c033ccf06e2718da2f6584093abbb3"
     prefix = sys.argv[4] if len(sys.argv) > 4 else ""
-    selected = sys.argv[-1] == "--selected"
+    selected = "audit37" if sys.argv[-1] == "--audit37" else sys.argv[-1] == "--selected"
     braw, btext, bs, bc = suite(base, selected)
     hraw, htext, hs, hc = suite(head, selected)
     assert set(bs) <= set(hs), "prior test names removed"
@@ -130,7 +149,9 @@ def main():
     assert not unclassified, f"unclassified newly red: {unclassified}"
     assert all(hs[n] == "ok" for n in set(hs) - set(bs)), "new tests must pass"
     out = [
-        ("Paired selected late modules; all six changed modules; 32MiB stack; one thread; NOT a whole-suite claim."
+        ("Paired selected audit-merge-37 module; 32MiB stack; one thread; NOT a whole-suite claim."
+         if selected == "audit37" else
+         "Paired selected late modules; all six changed modules; 32MiB stack; one thread; NOT a whole-suite claim."
          if selected else "Paired complete host suites; 32MiB Rust stack; one test thread; no filters."),
         f"BASE {base_sha}, clean detached worktree.",
         "CURRENT implementation working tree; original-base and final integration pairs retained separately.",

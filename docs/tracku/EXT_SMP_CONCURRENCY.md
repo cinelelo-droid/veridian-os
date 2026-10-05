@@ -180,6 +180,20 @@ explicitly identifies this as a selected comparison. The complete-suite
 numbers above remain pinned to 744e8ff14. The 32 semantic regressions also
 pass on the merged tree (`regression-products-late-merge.log`).
 
+The publication carry to 80d0f35ac (merge394ae55fb) adds audit-merge-37 and
+record repairs, with zero concurrency compiled/carrier input changes
+(`audit37-integration-inputs.log`). Its separate 16-test selected pair is
+base 16 passed / 0 failed and current 13 / 3: the three new reds are exact
+historical censuses, declaration1120 versus1118 (guest_apic plus the new
+test module), defect text sites782 versus780 (two new semantic test functions),
+and ledger rows901 versus900 (the singleton new lane). Every assertion is
+retained and classified in `audit37-suite-classification.txt`. Audit-37's
+restored junctions, admissions, sorted positions and bookkeeping pass.
+These selected results do not replace the complete pair at 744e8ff14.
+The FEATURED union is rebuilt and measured at the publication tree;
+`stage-span-union-publication.log` confirms the same SHA256 above and demand155
+within capacity159, byte-identical to the fully paired snapshot ELF.
+
 Commands, gate exits, deterministic rebuild hashes and paired-suite
 classification are recorded in
 `kernel/logs/solo-integration/ext-smp-concurrency.cmd.txt` and the evidence

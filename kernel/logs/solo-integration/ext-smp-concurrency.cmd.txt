@@ -250,12 +250,62 @@ on Intel silicon; G-3 host multi-AP HOLD remains unchanged. Two GUEST CPUs
 serialized on hostCPU0 are not a host multi-AP promotion. No R-6 host x2APIC
 or topology claim and no ABI boundary/row/argument promotion.
 
-TIMESTAMP: 2026-10-05 17:18 UTC (final publication audit).
+TIMESTAMP: 2026-10-05 17:39 UTC (final publication audit).
 RUNNER: Windows PowerShell + WSL Ubuntu; Rust nightly-2026-09-02; AMD nested KVM.
-BASE: initial c25745865; complete pair744e8ff14; final integrationce49b875d.
+BASE: initial c25745865; complete pair744e8ff14; late integrationce49b875d; publication integration80d0f35ac.
 BRANCH: feat/ext-smp-concurrency; PR base wave1/integration.
 COMMITS: e7123b0dd implementation; 54de20e13 quiet wake; 2e7869211/db86fd448/bdfdd3676 integration carries; f3c6a9794 evidence; dc6110964 generated-log review metadata; final publication metadata follows.
 SCOPE: explicit goal grant for kernel/VMM/guest persona and formal proofs; no ABI rows/arguments changed.
 DELIVERABLES: contract, lane doc/ledger, END/MODS/ROWS admission, carrier raw bytes, products/counts, four fixed witnesses and base-red pins, complete/selected paired classifications, build/ABI/ASCII/span/repro gates.
 NEVER_TOUCHED: original user checkout edits; old assertions/defect pins; frozen ABI; integrated loader/provenance pins (upstream carries preserved).
 Build gates terminal exit0: kernel default and 11-package both-backend/private-bus check. Final union rebuild exit0, demand155 fits159 and ELF byte-identical to paired snapshot. Final ASCII/frozen-byte audit exit0.
+
+PUBLICATION CARRY (PR487)
+Base advanced to80d0f35ac1ca192befea919d3085fe706fff817f after PR creation.
+Merged394ae55fb; three append conflicts retain upstream records then own END
+entries. No runtime/compiler/ABI/persona inputs change; no inherited assertion
+or upstream evidence bytes rewritten. An unrestricted merge-vs-old-HEAD
+whitespace check observes upstream raw-log whitespace; the authored delta
+against80d0f35ac remains strictly checked.
+Input certificate commands (git diff --quiet, both exit0):
+  git diff --quiet ce49b875d594df5042b995a67f7e7cf708ab1685 80d0f35ac1ca192befea919d3085fe706fff817f -- kernel/src kernel/Cargo.toml kernel/build.rs vmm_smoke/src vmm_smoke/Cargo.toml init/src shared/src libveridian/src bootloader/src Cargo.toml Cargo.lock rust-toolchain.toml agent.ld conformance/abi-freeze-1.0.manifest.txt tools/run-w3-linux-guest-r2.sh tools/linux-guest/src/ext-smp-concurrency-init.c tools/linux-guest/pack-ext-smp-concurrency-initramfs.sh tools/linux-guest/src/w25-proc-uart.h
+  git diff --quiet e5a3abcafd493103404549c40452ce457c28412a HEAD -- <same paths>
+Both outcomes captured in audit37-integration-inputs.log.
+Clean detached BASE80d0f35ac and HEAD394ae55fb selected comparison:
+  cd /tmp && RUST_MIN_STACK=33554432 R01A_HOST_REPO_ROOT=<worktree> CARGO_TARGET_DIR=<isolated host cache> cargo test --manifest-path <worktree>/kernel/tests/r01a-host/Cargo.toml --lib r_audit_merge37:: -- --test-threads=1
+BASE16/0/0 exit0, HEAD13/3/0 exit101, same16 names. Three new reds are exact
+censuses: decl1120/1118, defect text-site782/780, ledger901/900. Other13 pass.
+  python3 tools/check-ext-smp-suite.py kernel/logs/ext-smp-concurrency/audit37-base-selected.log kernel/logs/ext-smp-concurrency/audit37-head-selected.log 80d0f35ac1ca192befea919d3085fe706fff817f audit37- --audit37
+Classification exit0; audit37-selected-gate.log. Raw BASE SHA256
+e945773c0ec755d069b2ae65f93b691f0661846d2517d7be2efd1e9ffa8a78a9;
+HEAD310b7a0ba73f6836bae21d7f069c572a7868510b9d419e05e04449058f63911c.
+This SELECTED result does not replace the unfiltered744e8ff14 complete pair.
+Fresh final FEATURED rebuild uses the exact RUSTFLAGS and cargo command at
+the earlier span command, CARGO_TARGET_DIR=review-span-build; exit0 recorded
+in union-build-publication.log. Then:
+  python3 tools/measure-ext-smp-span.py /home/leo1l/.cache/veridian-ext-smp-concurrency/review-span-build/x86_64-unknown-none/release/vmm_smoke
+  cmp /home/leo1l/.cache/veridian-ext-smp-concurrency/review-span-build/x86_64-unknown-none/release/vmm_smoke target/ext-smp-featured-union-review-tip.elf
+Both exit0; stage-span-union-publication.log SHA18f2ccdca00afa446ff2d611e6d7d4fd0a1cbf6d171028b7df3e36b23f51dd02,
+138PT_LOAD+17=demand155; requirededge4043 fits live3888..4047 capacity159.
+PR URL: https://github.com/cinelelo-droid/veridian-os/pull/487 (created/attached).
+Publication semantic command is the same r_ext_ filter and four historical
+skips recorded earlier: exit0, 32 passed/0 failed/11530 filtered, 11.48s;
+regression-products-publication.log. Complete suites used no skips.
+  bash tools/check-abi-freeze.sh
+Publication exit0, abi-freeze-publication.log: bound proof3553a7e24ba7
+amendment-covered; no later manifest-touching transitions; committed and
+regenerated frozen surfaces identical. The earlier74-transition proof remains
+verbatim in abi-freeze-review-tip.log; it is not the publication run's count.
+  python3 tools/check-ext-smp-carrier.py kernel/logs/ext-smp-concurrency/svm-review-tip-confirmation.log
+Publication exit0, carrier-publication-gate.log reconfirms the original raw
+SHA, actual13932 exits, parked destination1 wake and checked48 handoffs.
+Temporary baseline/union worktrees archived with recoverable app snapshots;
+the main review worktree and preserved FEATURED ELF remain. Original checkout
+still has exactly its prior3 changed files (49 additions/4 deletions).
+Final ASCII/frozen-input command: python3 tools/check-ext-smp-authoring.py
+against80d0f35ac, exit0: 26 authored file deltas, proofs/sidecar ASCII,
+frozen ABI and loader identical, original carrier committed bytes identical.
+authoring-publication-gate.log retains the captured WSL result. A final native
+Python execution of the same script checks the last publication edits;
+authoring-publication-final.log records that result. Evidence SHA256 inventory
+is regenerated only after all producers are terminal; it excludes itself.
