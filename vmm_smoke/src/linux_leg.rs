@@ -5537,50 +5537,17 @@ fn w25_spinbeat(site: &'static str, n: u64) {
     }
 }
 
-/// W24 (post-exec-io): the pending-cause re-post -- a queue event
-/// whose ISR_QUEUE bit still stands is a cause the parked guest
-/// could not have retired, and its committed edge can strand
-/// between the door and the guest's dispatch (the consume's
-/// exception-priority demote + the fresh-head tail rotation hold
-/// a vector in `staged_inject_tail` while fresh exception heads
-/// fill every entry, and the deferred-park repark holds it in
-/// `staged_inject` -- both channels are invisible to this loop's
-/// latches). Re-writing the device's own last message re-latches
-/// the MSI into the LAPIC, where this park's wake pick commits it
-/// and each commit's fresh head rotates a tail-stranded element
-/// back to the consume front; a refusal is the door's own report
-/// that an occupant still waits, which the drain arm's in-flight
-/// mark turns into the next entry. Bounded by `W24_REIRQ_MAX` and
-/// strided by `W24_REIRQ_STRIDE` -- a delivered-then-reposted edge
-/// is the guest's own `vring_interrupt` no-op, and a dead guest
-/// still hits the park bound verbatim.
+/// MSI-X does not acknowledge queue messages through the sticky ISR bit.
+/// The LAPIC already owns each accepted message until delivery. Replaying
+/// last_inject on park polls duplicates an edge and can replay another
+/// queue's vector. Keep the historical census slot, with no reposts.
 fn w24_reirq(
-    isr: u8,
-    last_inject: Option<(u64, u32)>,
-    lapic: &mut con::Lapic,
-    c: &mut W14Msix,
-    name: &'static str,
+    _isr: u8,
+    _last_inject: Option<(u64, u32)>,
+    _lapic: &mut con::Lapic,
+    _c: &mut W14Msix,
+    _name: &'static str,
 ) {
-    c.reirq_tick += 1;
-    if c.reirq_tick % W24_REIRQ_STRIDE != 0 {
-        return;
-    }
-    if c.reirq >= W24_REIRQ_MAX
-        || isr & crate::virtio::pci::ISR_QUEUE == 0
-        || last_inject.is_none()
-    {
-        return;
-    }
-    let (addr, data) = last_inject.unwrap();
-    let _ = lapic.msi_write(addr, data);
-    c.reirq += 1;
-    print("[vmm_smoke] w24 reirq ");
-    print(name);
-    print(" n=");
-    print_u64(c.reirq);
-    print(" v=");
-    print_hex(u64::from(data & 0xFF));
-    print("\n");
 }
 
 /// W14: classify one CFC write's config-space offset for the census --
@@ -18631,6 +18598,13 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             0
                         };
                         if w11_present && nb != 0 && (p0 & !0xFFF) == nb {
+                            let _notify_qid = match w11_blk.transport().notify_decode(p0) {
+                                Ok(qid) => qid,
+                                Err(_) => {
+                                    print("[vmm_smoke] ext-virtq notify decode bound\n");
+                                    break;
+                                }
+                            };
                             if w11_notify_gpa != nb {
                                 if cur.frame(slot)
                                     && gmem_map(
@@ -18715,6 +18689,13 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             && nb2 != 0
                             && (p0 & !0xFFF).wrapping_sub(nb2) < W12_NOTIFY_LEN
                         {
+                            let notify_qid = match w12_net.transport().notify_decode(p0) {
+                                Ok(qid) => qid,
+                                Err(_) => {
+                                    print("[vmm_smoke] ext-virtq notify decode bound\n");
+                                    break;
+                                }
+                            };
                             let page = p0 & !0xFFF;
                             if w12_notify_base != nb2 {
                                 w12_notify_base = nb2;
@@ -18755,7 +18736,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     continue;
                                 }
                             }
-                            if page == nb2 + 0x1000 {
+                            if notify_qid == crate::virtio::net::Q_TX {
                                 w15_cen.txk += 1;
                                 // W19: the kick lands verbatim —
                                 // queue + gpa, bounded like the
@@ -18833,6 +18814,13 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             0
                         };
                         if w13_present && nb3 != 0 && (p0 & !0xFFF) == nb3 {
+                            let _notify_qid = match w13_rng.transport().notify_decode(p0) {
+                                Ok(qid) => qid,
+                                Err(_) => {
+                                    print("[vmm_smoke] ext-virtq notify decode bound\n");
+                                    break;
+                                }
+                            };
                             if w13_notify_gpa != nb3 {
                                 if cur.frame(slot)
                                     && gmem_map(
@@ -18913,6 +18901,13 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 && nb4 != 0
                                 && (p0 & !0xFFF).wrapping_sub(nb4) < W22_NOTIFY_LEN
                             {
+                                let notify_qid = match w22_con.transport().notify_decode(p0) {
+                                    Ok(qid) => qid,
+                                    Err(_) => {
+                                        print("[vmm_smoke] ext-virtq notify decode bound\n");
+                                        break;
+                                    }
+                                };
                                 let page = p0 & !0xFFF;
                                 if w22_notify_base != nb4 {
                                     w22_notify_base = nb4;
@@ -18949,7 +18944,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         continue;
                                     }
                                 }
-                                if page == nb4 + 0x1000 {
+                                if notify_qid == crate::virtio::console::Q_TX {
                                     w22_led.txk += 1;
                                     if w22_svc_log < 16 {
                                         w22_svc_log += 1;

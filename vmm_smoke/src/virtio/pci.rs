@@ -1292,6 +1292,9 @@ impl<'a, const NQ: usize> VirtioPciDevice<'a, NQ> {
         gpa: u64,
         scratch: &mut [Option<ValidatedDesc>],
     ) -> Result<DoorbellOutcome, VirtioPciError> {
+        if self.needs_reset() {
+            return Err(VirtioPciError::DeviceNeedsReset);
+        }
         let qid = self.notify_decode(gpa)?;
         if self.queue_engine(qid).is_none() {
             return Err(self.fail(VirtioPciError::NotifyUnconfiguredQueue { qid }));
@@ -1395,11 +1398,13 @@ impl<'a, const NQ: usize> VirtioPciDevice<'a, NQ> {
             },
             None => true, // pre-enable queues still surface their ISR bit
         };
-        if !fire {
-            return Ok(None);
-        }
+        // A suppressed completion still advances the decision baseline.
+        // Otherwise a later used_event write can replay an old crossing.
         if let Some(e) = self.queue_engine_mut(qid) {
             e.note_irq_eval();
+        }
+        if !fire {
+            return Ok(None);
         }
         self.isr |= ISR_QUEUE;
         self.msix_decide(mem, vector).map(Some)

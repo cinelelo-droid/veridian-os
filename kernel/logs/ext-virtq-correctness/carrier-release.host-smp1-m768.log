@@ -1,0 +1,18 @@
+carrier unavailable: no /dev/kvm
+guest-mark coverage: not-run
+Indirect guest completion: not-run
+EVENT_IDX suppressed-and-fired guest sequence: not-run
+Queue-reset guest sequence: not-run
+Malformed-descriptor guest rejection: not-run
+Per-queue guest MSI-X route check: not-run
+Replacement evidence: production-executed host BFS products.
+Lane remains stopped under condition (b): auxiliary blk oracle error.
+The following lines are verbatim from the separately retained run logs:
+composition aggregate: 294216 states; 3085632 transitions; 0 violations; 188448 completion edges; 72480 fired edges; 115968 suppressed edges; 0 reset edges; 0 rejection edges; 390 terminal states
+reset aggregate: 214 states; 1072 transitions; 0 violations; 160 completion edges; 120 fired edges; 40 suppressed edges; 18 reset edges; 0 rejection edges; 6 terminal states
+rejection aggregate: 45 states; 80 transitions; 0 violations; 10 completion edges; 10 fired edges; 0 suppressed edges; 10 reset edges; 20 rejection edges; 5 terminal states
+vcpu MSI leg: 297 states; 783 transitions; 0 violations; 0 completion edges; 198 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 4 terminal states
+used-index wrap cycle: 65536 states; 65536 completion transitions; 0 violations; 393216 event decisions; exact full-state closure
+devices aggregate: 76 states; 132 transitions; 4 violations; 20 completion edges; 8 fired edges; 12 suppressed edges; 0 reset edges; 24 rejection edges; 10 terminal states
+blk witness: used.idx=1 used.entry=(0, 513); payload_bytes=512 payload_correct=true; status=0
+blk witness: backend.read bytes=1024 (two 512-byte sector reads); auxiliary oracle expects 512

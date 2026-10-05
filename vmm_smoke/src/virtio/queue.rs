@@ -697,7 +697,8 @@ impl SplitQueue {
     /// Walk an indirect descriptor table: entries chain via `next`
     /// bounded by the table's entry count, `INDIRECT` inside is refused
     /// (nested), and the walk shares the caller's chain budget
-    /// (`chain_bound` = `qsize`, cumulative over `count`).
+    /// (`chain_bound` = `qsize + 1`, cumulative over `count`; the extra
+    /// scratch entry records the indirect table's metadata shell).
     #[allow(clippy::too_many_arguments)]
     fn walk_indirect_table(
         &self,
@@ -849,7 +850,7 @@ impl SplitQueue {
     /// Indirect leg of a chain: validate the outer descriptor's table
     /// bounds (len multiple of 16, addr aligned, in-RAM, entry cap), then
     /// walk the table — nested indirect refused, `next` bound by entry
-    /// count, whole-chain budget `qsize` including the outer descriptor.
+    /// count, whole-chain payload budget `qsize`, excluding the shell.
     #[allow(clippy::too_many_arguments)]
     fn walk_indirect(
         &self,
@@ -890,8 +891,8 @@ impl SplitQueue {
                 entries,
             });
         }
-        // The outer descriptor itself consumes one slot of the chain
-        // budget; the indirect entries share the rest.
+        // Retain the shell for the device adapters' data filtering, but
+        // do not charge it against the qsize payload-descriptor budget.
         Self::push_desc(out, *count, outer, TableKind::Direct, outer_index)?;
         *count += 1;
 
@@ -899,7 +900,7 @@ impl SplitQueue {
             mem,
             outer.addr,
             entries,
-            usize::from(self.size()),
+            usize::from(self.size()) + 1,
             visited,
             out,
             count,
@@ -986,10 +987,13 @@ impl SplitQueue {
     /// should raise an interrupt now.
     ///
     /// With `event_idx` negotiated the driver's `used_event` gates the
-    /// interrupt — fire iff it falls inside `(old, new]` (spec
+    /// interrupt: fire iff its slot falls inside `[old, new)` (spec
     /// `vring_need_event` wrap-aware form). Without it, `avail.flags`'s
     /// `NO_INTERRUPT` bit is the suppression.
     pub fn needs_irq(&self, mem: &GuestMem) -> Result<bool, VirtqError> {
+        if self.used_published == self.used_at_last_irq_eval {
+            return Ok(false);
+        }
         if self.features.event_idx {
             let event = self.used_event(mem)?;
             let new = self.used_published;
@@ -1009,7 +1013,7 @@ impl SplitQueue {
 }
 
 /// Wrap-aware event-index comparison (virtio spec §2.7.10 `vring_need_event`):
-/// true iff `event_idx` lies in `(old, new]` in u16 ring order.
+/// true iff `event_idx` lies in `[old, new)` in u16 ring order.
 #[must_use]
 pub const fn vring_need_event(event_idx: u16, new_idx: u16, old_idx: u16) -> bool {
     (new_idx.wrapping_sub(event_idx).wrapping_sub(1)) < new_idx.wrapping_sub(old_idx)

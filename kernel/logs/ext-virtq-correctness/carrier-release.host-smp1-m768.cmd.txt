@@ -1,0 +1,13 @@
+No guest launch was executed: /dev/kvm absent.
+The carrier log explicitly aggregates selected lines from host products.
+Production commands actually executed, with RUSTUP_TOOLCHAIN=nightly-2025-09-02:
+python3 docs/verification/run-virtq-products.py --repo /workspace/ext-virtq-base --out /workspace/ext-virtq-products-base --scenario composition
+python3 docs/verification/run-virtq-products.py --repo /workspace/ext-virtq-base --out /workspace/ext-virtq-products-base-aux --scenario rejection
+/workspace/ext-virtq-products-base-aux/products leg
+/workspace/ext-virtq-products-base-aux/products reset
+python3 docs/verification/run-virtq-products.py --repo /workspace/veridian-os --out /workspace/ext-virtq-products-head --scenario all
+python3 docs/verification/run-virtq-products.py --repo /workspace/veridian-os --out /workspace/ext-virtq-products-head --scenario devices
+/workspace/ext-virtq-products-head/products contracts
+/workspace/ext-virtq-products-head/products wrap
+python3 docs/verification/virtq-blk-oracle-witness.py --repo /workspace/veridian-os --out /workspace/ext-virtq-oracle-stop
+No carrier PASS or whole-lane green verdict is claimed.

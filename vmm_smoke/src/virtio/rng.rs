@@ -374,6 +374,9 @@ impl<'a> VirtioRng<'a> {
         mem: &GuestMem,
         scratch: &mut [Option<ValidatedDesc>],
     ) -> Result<Option<AvailChain>, RngError> {
+        if self.dev.needs_reset() {
+            return Err(RngError::Transport(VirtioPciError::DeviceNeedsReset));
+        }
         if self.dev.queue_engine(Q_REQ).is_none() {
             return Err(self.fail(RngError::Transport(
                 VirtioPciError::NotifyUnconfiguredQueue { qid: Q_REQ },

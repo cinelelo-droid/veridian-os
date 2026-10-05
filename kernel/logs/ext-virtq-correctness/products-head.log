@@ -1,0 +1,43 @@
+warning: unused imports: `QueueFeatures`, `QueueLayout`, and `SplitQueue`
+  --> /workspace/ext-virtq-products-head/products.rs:15:33
+   |
+15 | use virtio::queue::{self as vq, QueueFeatures, QueueLayout, SplitQueue};
+   |                                 ^^^^^^^^^^^^^  ^^^^^^^^^^^  ^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+   --> /workspace/ext-virtq-products-head/products.rs:621:29
+    |
+621 |                         let mut mem = GuestMem::new(&mut n.core.ram);
+    |                             ----^^^
+    |                             |
+    |                             help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: 2 warnings emitted
+
+composition origin=0 indirect=false event=false: 15088 states; 147792 transitions; 0 violations; 9664 completion edges; 4832 fired edges; 4832 suppressed edges; 0 reset edges; 0 rejection edges; 20 terminal states
+composition origin=0 indirect=false event=true: 33948 states; 366480 transitions; 0 violations; 21744 completion edges; 7248 fired edges; 14496 suppressed edges; 0 reset edges; 0 rejection edges; 45 terminal states
+composition origin=0 indirect=true event=false: 15088 states; 147792 transitions; 0 violations; 9664 completion edges; 4832 fired edges; 4832 suppressed edges; 0 reset edges; 0 rejection edges; 20 terminal states
+composition origin=0 indirect=true event=true: 33948 states; 366480 transitions; 0 violations; 21744 completion edges; 7248 fired edges; 14496 suppressed edges; 0 reset edges; 0 rejection edges; 45 terminal states
+composition origin=65534 indirect=false event=false: 15088 states; 147792 transitions; 0 violations; 9664 completion edges; 4832 fired edges; 4832 suppressed edges; 0 reset edges; 0 rejection edges; 20 terminal states
+composition origin=65534 indirect=false event=true: 33948 states; 366480 transitions; 0 violations; 21744 completion edges; 7248 fired edges; 14496 suppressed edges; 0 reset edges; 0 rejection edges; 45 terminal states
+composition origin=65534 indirect=true event=false: 15088 states; 147792 transitions; 0 violations; 9664 completion edges; 4832 fired edges; 4832 suppressed edges; 0 reset edges; 0 rejection edges; 20 terminal states
+composition origin=65534 indirect=true event=true: 33948 states; 366480 transitions; 0 violations; 21744 completion edges; 7248 fired edges; 14496 suppressed edges; 0 reset edges; 0 rejection edges; 45 terminal states
+composition origin=65535 indirect=false event=false: 15088 states; 147792 transitions; 0 violations; 9664 completion edges; 4832 fired edges; 4832 suppressed edges; 0 reset edges; 0 rejection edges; 20 terminal states
+composition origin=65535 indirect=false event=true: 33948 states; 366480 transitions; 0 violations; 21744 completion edges; 7248 fired edges; 14496 suppressed edges; 0 reset edges; 0 rejection edges; 45 terminal states
+composition origin=65535 indirect=true event=false: 15088 states; 147792 transitions; 0 violations; 9664 completion edges; 4832 fired edges; 4832 suppressed edges; 0 reset edges; 0 rejection edges; 20 terminal states
+composition origin=65535 indirect=true event=true: 33948 states; 366480 transitions; 0 violations; 21744 completion edges; 7248 fired edges; 14496 suppressed edges; 0 reset edges; 0 rejection edges; 45 terminal states
+composition aggregate: 294216 states; 3085632 transitions; 0 violations; 188448 completion edges; 72480 fired edges; 115968 suppressed edges; 0 reset edges; 0 rejection edges; 390 terminal states
+reset indirect=false: 107 states; 536 transitions; 0 violations; 80 completion edges; 60 fired edges; 20 suppressed edges; 9 reset edges; 0 rejection edges; 3 terminal states
+reset indirect=true: 107 states; 536 transitions; 0 violations; 80 completion edges; 60 fired edges; 20 suppressed edges; 9 reset edges; 0 rejection edges; 3 terminal states
+reset aggregate: 214 states; 1072 transitions; 0 violations; 160 completion edges; 120 fired edges; 40 suppressed edges; 18 reset edges; 0 rejection edges; 6 terminal states
+rejection kind=0: 9 states; 16 transitions; 0 violations; 2 completion edges; 2 fired edges; 0 suppressed edges; 2 reset edges; 4 rejection edges; 1 terminal states
+rejection kind=1: 9 states; 16 transitions; 0 violations; 2 completion edges; 2 fired edges; 0 suppressed edges; 2 reset edges; 4 rejection edges; 1 terminal states
+rejection kind=2: 9 states; 16 transitions; 0 violations; 2 completion edges; 2 fired edges; 0 suppressed edges; 2 reset edges; 4 rejection edges; 1 terminal states
+rejection kind=3: 9 states; 16 transitions; 0 violations; 2 completion edges; 2 fired edges; 0 suppressed edges; 2 reset edges; 4 rejection edges; 1 terminal states
+rejection kind=4: 9 states; 16 transitions; 0 violations; 2 completion edges; 2 fired edges; 0 suppressed edges; 2 reset edges; 4 rejection edges; 1 terminal states
+rejection aggregate: 45 states; 80 transitions; 0 violations; 10 completion edges; 10 fired edges; 0 suppressed edges; 10 reset edges; 20 rejection edges; 5 terminal states
+vcpu MSI leg: 297 states; 783 transitions; 0 violations; 0 completion edges; 198 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 4 terminal states

@@ -490,6 +490,9 @@ impl<'a> VirtioConsole<'a> {
         mem: &GuestMem,
         scratch: &mut [Option<ValidatedDesc>],
     ) -> Result<Option<AvailChain>, ConsoleError> {
+        if self.dev.needs_reset() {
+            return Err(ConsoleError::Transport(VirtioPciError::DeviceNeedsReset));
+        }
         if self.dev.queue_engine(qid).is_none() {
             return Err(self.fail(ConsoleError::Transport(
                 VirtioPciError::NotifyUnconfiguredQueue { qid },

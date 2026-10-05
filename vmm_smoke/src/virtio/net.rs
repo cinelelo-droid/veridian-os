@@ -598,6 +598,9 @@ impl<'a> VirtioNet<'a> {
         mem: &GuestMem,
         scratch: &mut [Option<ValidatedDesc>],
     ) -> Result<Option<AvailChain>, NetError> {
+        if self.dev.needs_reset() {
+            return Err(NetError::Transport(VirtioPciError::DeviceNeedsReset));
+        }
         if self.dev.queue_engine(qid).is_none() {
             return Err(self.fail(NetError::Transport(
                 VirtioPciError::NotifyUnconfiguredQueue { qid },

@@ -634,6 +634,9 @@ impl<'a> VirtioBlk<'a> {
         mem: &GuestMem,
         scratch: &mut [Option<ValidatedDesc>],
     ) -> Result<Option<AvailChain>, BlkError> {
+        if self.dev.needs_reset() {
+            return Err(BlkError::Transport(VirtioPciError::DeviceNeedsReset));
+        }
         if self.dev.queue_engine(Q_REQ).is_none() {
             return Err(self.fail(BlkError::Transport(
                 VirtioPciError::NotifyUnconfiguredQueue { qid: Q_REQ },

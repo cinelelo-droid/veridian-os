@@ -102,3 +102,72 @@ The final source/record ASCII audit treats captured subprocess logs as raw
 bytes. It does not silently rewrite inherited Unicode or HTTP CRLF output.
 Authoring and publication checks are recorded in stop-authoring.log and the
 SHA inventory in kernel/logs/ext-virtq-correctness/sha256.txt.
+
+
+CONTINUATION 2026-10-05: corrected used_event invariant; new stop (b)
+Base fetched/rebased: 42e2c5aadfa57260f366e205526bfea01904d85e
+Branch: feat/ext-virtq-correctness; PR497 remains draft.
+Historical event-direction stop/log/source retained unchanged.
+Toolchain: RUSTUP_TOOLCHAIN=nightly-2025-09-02
+rustc 1.91.0-nightly (7aef4bec4 2025-09-01)
+
+BASE PAIRED-SUITE LEG (actually completed; no SIGKILL this time):
+cd /tmp
+CARGO_BUILD_JOBS=2 RUSTUP_TOOLCHAIN=nightly-2025-09-02 RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/workspace/ext-virtq-base CARGO_TARGET_DIR=/workspace/ext-virtq-base-host cargo test --manifest-path /workspace/ext-virtq-base/kernel/tests/r01a-host/Cargo.toml --lib
+Exit101; 10793 passed; 825 failed; 19 ignored; 1140.26s.
+Raw suite-base-jobs2.log and exact 825-name suite-base-reds.txt retained.
+Paired head leg: not-run after explicit modeling stop.
+Healed/newly-red classification: unavailable, not claimed zero.
+This is a stop-bound incomplete gate, not a SIGKILL environment fallback.
+
+PRODUCTION-BOUND PRODUCTS:
+Commands are recorded in carrier-release.host-smp1-m768.cmd.txt.
+Input hashes: production-inputs-{base,base-aux,head}.txt.
+products-base.log: composition aggregate: 212199 states; 2223072 transitions; 33840 violations; 104520 completion edges; 45024 fired edges; 59496 suppressed edges; 0 reset edges; 0 rejection edges; 585 terminal states
+products-head.log: composition aggregate: 294216 states; 3085632 transitions; 0 violations; 188448 completion edges; 72480 fired edges; 115968 suppressed edges; 0 reset edges; 0 rejection edges; 390 terminal states
+reset-base.log: reset aggregate: 139 states; 690 transitions; 36 violations; 80 completion edges; 60 fired edges; 20 suppressed edges; 14 reset edges; 0 rejection edges; 3 terminal states
+products-head.log: reset aggregate: 214 states; 1072 transitions; 0 violations; 160 completion edges; 120 fired edges; 40 suppressed edges; 18 reset edges; 0 rejection edges; 6 terminal states
+rejection-base.log: rejection aggregate: 20 states; 40 transitions; 10 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 20 rejection edges; 0 terminal states
+products-head.log: rejection aggregate: 45 states; 80 transitions; 0 violations; 10 completion edges; 10 fired edges; 0 suppressed edges; 10 reset edges; 20 rejection edges; 5 terminal states
+leg-base.log: vcpu MSI leg: 297 states; 783 transitions; 8 violations; 0 completion edges; 198 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 4 terminal states
+products-head.log: vcpu MSI leg: 297 states; 783 transitions; 0 violations; 0 completion edges; 198 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 4 terminal states
+devices-head.log: devices aggregate: 76 states; 132 transitions; 4 violations; 20 completion edges; 8 fired edges; 12 suppressed edges; 0 reset edges; 24 rejection edges; 10 terminal states
+wrap-head.log: used-index wrap cycle: 65536 states; 65536 completion transitions; 0 violations; 393216 event decisions; exact full-state closure
+
+STOP (b): auxiliary blk backend-read accounting oracle is wrong.
+Shortest BFS prefix: prepare/publish, completion, driver check.
+blk witness: used.idx=1 used.entry=(0, 513); payload_bytes=512 payload_correct=true; status=0
+blk witness: backend.read bytes=1024 (two 512-byte sector reads); auxiliary oracle expects 512
+STOP (b): production completion is correct; auxiliary backend-read accounting oracle is wrong; failing assertion retained
+The failing assertion and four violating endpoint edges remain unchanged.
+No production patch is made to satisfy that false oracle.
+An explicit stop-instruction clarification was requested asynchronously.
+No completed-lane pin/census/ledger admission or own-pin pass is fabricated.
+Extended MSI-X matrix: not derived; fixture QueueWriteWhileEnabled refusal.
+
+ABI:
+bash tools/check-abi-freeze.sh
+Exit0; PASS bound3553a7e24ba7; frozen surface identical.
+Zero kernel/src/shared/libveridian diff against integration base.
+
+FEATURED BUILD (actually completed):
+RUSTUP_TOOLCHAIN=nightly-2025-09-02 RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" cargo build -p vmm_smoke --target x86_64-unknown-none --release --features w22-virtio-console
+readelf -lW target/x86_64-unknown-none/release/vmm_smoke
+Exit0; load spans108+15+11=134; +16 stack +1 DDENV=demand151.
+Live stage3888..4051 capacity163; slack12; no loader expansion/prov append.
+ELF SHA81026a1fb2db2ba0c74dadcdf993c0802beffbf688a8c5f778f37f9744fe8c1b.
+
+CARRIER:
+carrier unavailable: no /dev/kvm
+guest-mark coverage: not-run
+carrier-release.host-smp1-m768.log is explicitly an aggregation of host
+product lines and the bound; never a live guest carrier.
+SHAfe4ef447ec837a67bb2a43a8bca222516d492623b43a4ec7a36bacb8cca5617d.
+All indirect/EVENT_IDX/reset/malformed/MSI-X guest marks are not-run.
+No persona changes or fabricated guest marks.
+
+Authoring: new proof Rust rustfmt formatted; authored additions US-ASCII.
+Whole-production-file rustfmt check has inherited formatting diffs;
+that final gate remains incomplete at the explicit modeling stop.
+Continuation evidence hashes: continuation-sha256.txt.
+Full report: docs/verification/EXT_VIRTQ_CORRECTNESS_CONTINUATION_STOP.md.
