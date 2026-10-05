@@ -62,6 +62,20 @@ for module in [
         "not a failed delivery/VMCS safety assertion. Original review pin remains intact."
     )
 
+REASONS["r_rev_w15_init_runs::tests::zero_production_bytes_rederived"] = (
+    "Historical read-only review scope pin rejects kernel/src/arch/x86_64/svm.rs. "
+    "The current goal explicitly grants kernel implementation; F-SMPC-1..4 have "
+    "live fixed-state and base expected-red witnesses. This assertion is a zero-production-path "
+    "rule, not an ABI manifest comparison; the 74-transition ABI gate passes. The old pin stays intact."
+)
+for module in ["r_w25_dns_resolve", "r_w25_rlimit_rusage", "r_w25_tcp_listen", "r_w25_udp_datagram"]:
+    REASONS[f"{module}::tests::scope_zero_frozen_bytes"] = (
+        "That userspace lane's scope gate requires zero changed kernel paths and names the seven "
+        "authorized kernel implementation files in this lane. No shared scalar ABI or manifest "
+        "byte changed: ABI freeze passes all 74 transitions. The current goal explicitly grants "
+        "kernel implementation, so this is a scope-policy conflict; the original assertion is preserved."
+    )
+
 
 def suite(path):
     raw = path.read_bytes()
@@ -114,7 +128,7 @@ def main():
     for name, values in [("suite-base-failed.txt", bred), ("suite-current-failed.txt", hred),
                          ("suite-new-red.txt", newred), ("suite-new-green.txt", green)]:
         (EVIDENCE / (prefix + name)).write_text("".join(n + "\n" for n in sorted(values)))
-    (EVIDENCE / (prefix + "suite-classification.txt")).write_text("\n".join(out) + "\n")
+    (EVIDENCE / (prefix + "suite-classification.txt")).write_text("\n".join(out).rstrip() + "\n")
     print("\n".join(out[:9]))
     print("PASS: complete census, every newly-red classified, no removed tests, every added test green")
 

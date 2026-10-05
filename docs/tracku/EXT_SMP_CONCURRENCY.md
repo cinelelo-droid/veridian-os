@@ -4,7 +4,7 @@ Base: c257458651c033ccf06e2718da2f6584093abbb3, branch
 feat/ext-smp-concurrency, PR base wave1/integration. The objective grants kernel
 implementation scope and forbids new ABI rows. The frozen surface is unchanged;
 the current ABI gate passes all 74 amendment-backed history transitions.
-The final union includes integration tip 7e11d791444670748d884b6a7b1456d52073d10e;
+The final union includes integration tip 744e8ff1414d41863633cc25f8073be3aad43a53;
 all intervening lanes and their assertions are retained.
 
 ## Implementation and bounds
@@ -98,23 +98,23 @@ captured EFER on reads, rather than an earlier userspace copy.
 
 ## Native carrier evidence
 
-`kernel/logs/ext-smp-concurrency/svm-quiescent-carrier.log` is the final verbatim
+`kernel/logs/ext-smp-concurrency/svm-review-tip-confirmation.log` is the final verbatim
 AMD SVM nested-KVM run; SHA256
-`8f12c046a8f77c59f7325caf44a8b9bca227ef0b738a78f802becab7f3b66de0`.
+`73278e88b362d86e9b03eeffb889113867f56c471abd2099c6d69d0f66e5a54d`.
 `tools/check-ext-smp-carrier.py` independently derives the census and ordering
 from that file. It only joins VMM line fragments interrupted by the known
 kernel IPC-timeout diagnostic; the captured file is never rewritten.
 
 | Anchor | Raw line or result |
 | --- | --- |
-| Checked cpuhp=5, child-ready=1, real AP HLT | 14856; AP RIP 0xffffffff822b56cf (`pv_native_safe_halt`), BSP user RIP 0x40154d |
-| Ordinary physical destination 1, shorthand none | 14865; raw 0x1000000000000fd, targets=0x2, other-parked=0x2 |
-| AP accepts vector 253 | 14867; after the targeted ICR |
-| Shared futex waiter wakes | 14876; count=1, rc-checked=1, before the first handoff |
-| Actual port-0x507 handoff exits | 48 alternating source/value pairs; sequences 11742..11889; 47 source switches |
-| Checked guest PASS | 15097; door count=48, writes=24/24, CPU IDs=0/1 |
-| Actual backend exits | 15099; 12074 total = BSP 6969 + AP 5105; empty polls and failed entries excluded |
-| VMM page verification | 15100; lock/count/identity/writes/child status checked before verified=1 |
+| Checked cpuhp=5, child-ready=1, real AP HLT | 16284; AP RIP 0xffffffff822b56cf (`pv_native_safe_halt`), BSP user RIP 0x40154d |
+| Ordinary physical destination 1, shorthand none | 16288; raw 0x1000000000000fd, targets=0x2, other-parked=0x2 |
+| AP accepts vector 253 | 16290; after the targeted ICR |
+| Shared futex waiter wakes | 16299; count=1, rc-checked=1, before the first handoff |
+| Actual port-0x507 handoff exits | 48 alternating source/value pairs; sequences 13611..13752; 47 source switches |
+| Checked guest PASS | 16515; door count=48, writes=24/24, CPU IDs=0/1 |
+| Actual backend exits | 16517; 13932 total = BSP 7962 + AP 5970; empty polls and failed entries excluded |
+| VMM page verification | 16518; lock/count/identity/writes/child status checked before verified=1 |
 | Warm startup after ordinary wake | 0 INIT/SIPI; warm attempts/commits/restarts/refusals all zero |
 
 The guest kernel is Linux 7.1.13 with its matching System.map. Guest bzImage
@@ -123,12 +123,25 @@ The host exposes AMD SVM and no VMX. Intel VMCS safety has source-executed
 evidence only. There is no two-host-CPU runtime claim or unbounded liveness
 claim.
 
-The final FEATURED union (`ext-smp-concurrency,w22-virtio-console`) has 135
-PT_LOAD pages (110+14+11), plus 16 stack and one DDENV page: demand 152.
-The live band 3888..4044 has capacity 156; required edge 4040 fits. The loader
+An earlier run of this same final source, `svm-review-tip-carrier.log`, was
+rejected by the strict gate before the child-ready HLT: the AP's early EFER
+WRMSR operand was 0xffff888000098000 and its next entry was invalid. Its
+verbatim SHA256 is
+`9e95ecc69834f31e82e67acd73b62fa2a978ac4a062f449b62b51aec171d9201`.
+The runner's teardown marker alone was insufficient; this run supplies no
+concurrency verdict. The confirmation run above passed with unchanged source.
+The startup discrepancy is not isolated to a production transition and is not
+claimed as a fifth fixed finding. Repeatable startup under arbitrary host
+schedules remains outside the single successful carrier claim.
+
+The final FEATURED union (`ext-smp-concurrency,w22-virtio-console`) has 138
+PT_LOAD pages (113+14+11), plus 16 stack and one DDENV page: demand 155.
+The live band 3888..4047 has capacity 159; required edge 4043 fits. The loader
 span change arrived through integration; this lane authors no loader span or
 historical provenance pin change. ELF SHA256 is
-`5b816a2f4865050851fa230c1ee198328a16d9384bc3e52a58ac83f92fe35843`.
+`18f2ccdca00afa446ff2d611e6d7d4fd0a1cbf6d171028b7df3e36b23f51dd02`.
+The actual carrier ELF has 134 PT_LOAD pages (110+14+10), demand 151,
+SHA256 `6f147bba99b70b905b3597968b4ebee3bee7dc67c0ce5964684d60d3347a497e`.
 
 The original-base carrier fixture remains verbatim as
 `svm-exclusive-carrier.log`, SHA256
@@ -138,7 +151,21 @@ paired complete suites are preserved separately: base 10476 passed / 725
 failed / 19 ignored; implementation 10460 / 749 / 19, all eight added tests
 green. Every one of the 24 newly-red names is classified in
 `original-suite-classification.txt`; one scope/history pin observed the
-integration ref advancing. The final complete pair uses pinned 7e11d7914.
+integration ref advancing. A second complete pair uses pinned 7e11d7914:
+base 10548 passed / 763 failed / 19 ignored; current 10533 / 786 / 19,
+all eight added tests green, 23 newly-red names classified, no healed tests.
+
+The final complete pair pins 744e8ff14, with no filters: base 10656 passed /
+819 failed / 19 ignored (11494 tests); current 10644 / 839 / 19 (11502 tests).
+All eight added tests pass; 819 reds are inherited, 20 are newly red, and none
+are healed. `review-tip-suite-classification.txt` retains every actual new
+assertion and its reason. Five newly encountered scope pins explicitly demand
+zero changed kernel paths; the objective grants those implementation changes.
+The remaining new reds are historical lexical needles displaced by the real
+fixes or opt-in dispatch. No original assertion is changed. The global suite
+is red; the complete-diff classification gate and all named semantic products
+pass. The final selected regression run passes 32 tests, including the eight
+new tests and the original product regressions.
 
 Commands, gate exits, deterministic rebuild hashes and paired-suite
 classification are recorded in

@@ -136,3 +136,75 @@ frozen surface byte-identical. Authoring audit compares changed lines against
 7e11d7914 and checks proof/sidecar ASCII plus unchanged frozen surfaces/loader.
 .gitattributes preserves captured log bytes and allows their terminal CRs;
 source/proof whitespace checks remain strict.
+
+FINAL REVIEW SNAPSHOT AND COMPLETE PAIRED CENSUS
+Integration744e8ff1414d41863633cc25f8073be3aad43a53 was merged as db86fd448.
+Three append conflicts retained both sides; intervening source/assertions stay.
+The final production tree is unchanged after this merge; later commits only
+publish classification tooling, documentation and captured evidence.
+
+Final native carrier command (same vendor/cpu/memory/features as above):
+  VMM_SMOKE_FEATURES=ext-smp-concurrency KERNEL_EXTRA_FEATURES=guest-apic-bus timeout 270 bash tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --vendor amd --cpu host --smp 1 --memory 768 --release --timeout 180 --run-root /home/leo1l/.cache/veridian-ext-smp-concurrency/review-tip-confirmation --log "$PWD/kernel/logs/ext-smp-concurrency/svm-review-tip-confirmation.log"
+  python3 tools/check-ext-smp-carrier.py kernel/logs/ext-smp-concurrency/svm-review-tip-confirmation.log
+Runner exit0, strict carrier-review-tip-confirmation-gate.log PASS.
+SHA25673278e88b362d86e9b03eeffb889113867f56c471abd2099c6d69d0f66e5a54d.
+Raw anchors: checked AP idle16284 (cpuhp5, child-ready1, HLTffffffff822b56cf;
+BSP40154d), ordinary ICR16288 (dest1, shorthand0, targets2, other-parked2),
+AP vector253 acceptance16290, checked futex WAKE=1 at16299, PASS16515,
+actual backend census16517, verified shared page16518, warm counters16519.
+13932 actual exits=BSP7962+AP5970; 48 checked alternating handoffs (24 each),
+47 hardware source switches, sequences13611..13752. No warm INIT/SIPI wake.
+The earlier same-source svm-review-tip-carrier.log was REJECTED by the strict
+checker (no checked child-ready HLT): early AP EFER WRMSR operand
+ffff888000098000, followed by invalid entry. It remains verbatim with
+SHA2569e95ecc69834f31e82e67acd73b62fa2a978ac4a062f449b62b51aec171d9201.
+Its teardown marker supplies no workload PASS. Source was unchanged for the
+successful confirmation. No fifth isolated/fixed finding is invented; arbitrary
+schedule startup repeatability is outside this one checked carrier claim.
+
+Final artifact gates:
+  python3 tools/measure-ext-smp-span.py target/ext-smp-featured-union-review-tip.elf
+FEATURED union138 PT_LOAD(113+14+11)+stack16+DDENV1=demand155;
+live3888..4047 cap159, required edge4043 fits; SHA256
+18f2ccdca00afa446ff2d611e6d7d4fd0a1cbf6d171028b7df3e36b23f51dd02.
+Carrier134 PT_LOAD(110+14+10)+17=demand151, SHA256
+6f147bba99b70b905b3597968b4ebee3bee7dc67c0ce5964684d60d3347a497e.
+The integrated loader span and all old provenance pins remain unedited.
+  bash tools/linux-guest/pack-ext-smp-concurrency-initramfs.sh target/ext-smp-review-rebuild-one.cpio
+  cp target/ext-smp-concurrency-initramfs/init target/ext-smp-review-rebuild-one.init
+  bash tools/linux-guest/pack-ext-smp-concurrency-initramfs.sh target/ext-smp-review-rebuild-two.cpio
+  cmp target/ext-smp-review-rebuild-one.init target/ext-smp-concurrency-initramfs/init
+  cmp target/ext-smp-review-rebuild-one.cpio target/ext-smp-review-rebuild-two.cpio
+  cmp target/ext-smp-review-rebuild-two.cpio target/linux-guest/initramfs.cpio
+PASS in persona-repro-review-tip.log. Final binary3702d5f4972b4f5e60b6f7ec97dcc776ae6a2dd9b2707d38b36ffc08697555fd;
+CPIO72228d385d69e39ce7827d214361b8dae281331dbbc993185caa9bfb4b8f1463.
+Old main-worktree rebuild temporaries belonged to the prior persona; this fresh
+pair, and the earlier copied quiet pair, both equal the final carrier input.
+  cargo check -p vmm_smoke --target x86_64-unknown-none --release
+  cargo check -p vmm_smoke --target x86_64-unknown-none --release --features ext-smp-ipi
+Both final review-tip checks exit0. Union native build exit0. ABI review-tip
+exit0: all74 amendment-backed transitions PASS, frozen surface identical.
+Final selected r_ext_ run: 32 passed, 0 failed, 11470 filtered; named semantic
+products retain all assertions. Complete runs below omit every skip/filter.
+
+Final whole suites (cd /tmp, pinned input worktrees, no filters):
+  RUST_MIN_STACK=33554432 R01A_HOST_REPO_ROOT=<base744e-worktree> CARGO_TARGET_DIR=<base-host-cache> cargo test --manifest-path <base744e-worktree>/kernel/tests/r01a-host/Cargo.toml --lib -- --test-threads=1
+  RUST_MIN_STACK=33554432 R01A_HOST_REPO_ROOT=<final-worktree> CARGO_TARGET_DIR=<host-cache> cargo test --manifest-path <final-worktree>/kernel/tests/r01a-host/Cargo.toml --lib -- --test-threads=1
+Both processes terminal with real exit1 (global suites remain red).
+BASE10656 passed /819 failed /19 ignored; HEAD10644 /839 /19.
+BASE11494 tests, HEAD11502; all8 added tests green, inherited-red819,
+newly-red20, newly-green0; no prior names removed.
+BASE log SHA25692dbefbb8103420fdbd854bf736ff07fbde61b47a1d833519af27659615e4b98;
+HEAD SHA256c0f88fa6de4fbdc8214feb16e738a27e49b36fddc8e916890c11f77e576ec105.
+  python3 tools/check-ext-smp-suite.py kernel/logs/ext-smp-concurrency/suite-review-tip-base.log kernel/logs/ext-smp-concurrency/suite-review-tip-current.log 744e8ff1414d41863633cc25f8073be3aad43a53 review-tip-
+Classification exit0, suite-review-tip-gate.log PASS; all20 names and actual
+assertions in review-tip-suite-classification.txt. Five newly encountered
+scope pins prohibit any kernel path; they conflict with the goal's explicit
+implementation grant, not the unchanged ABI manifest. Other new failures are
+historical lexical needles. All original assertions remain intact.
+No whole-suite green or Intel-hardware verdict is claimed.
+
+Final authoring command: python3 tools/check-ext-smp-authoring.py
+It checks added source lines and complete proof/sidecar/audit ASCII, frozen
+shared scalar ABI, libveridian syscall wrappers, manifest and integrated
+loader bytes against744e8ff14, plus committed verbatim fixture bytes.

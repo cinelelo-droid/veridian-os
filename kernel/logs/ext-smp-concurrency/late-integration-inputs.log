@@ -1,0 +1,3 @@
+Compared 744e8ff1414d41863633cc25f8073be3aad43a53 -> ce49b875d594df5042b995a67f7e7cf708ab1685.
+PASS: no delta in kernel source/build inputs, VMM, init/loader, shared, libveridian, bootloader, Cargo/toolchain/linker/specs, ABI manifest, carrier runner, concurrency persona/pack or its UART header.
+The later delta is other personas, host tests and documentation/evidence. Final concurrency ELF/carrier inputs and stage-span geometry are identical to the fully paired snapshot.
