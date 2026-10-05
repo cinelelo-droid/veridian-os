@@ -180,6 +180,13 @@ pin assertions are byte-identical to the merged review.
   resolves to their own landed tip) are red at both
   ends -- the same base-carried classes, not this lane's
   attribution.
+- `tcg-boot-smoke` CI is red at the base: the check
+  failed on PR #483 (the review lane, merged at this
+  lane's base `10ef2adec`), on impl PR #479, and on the
+  sibling corr PR #484 -- a repo-wide/infrastructure
+  class. This lane's one code byte is a `linux-guest`
+  persona outside the boot-smoke build set
+  (manifest members only), so it cannot be a cause.
 
 ## Gates
 
