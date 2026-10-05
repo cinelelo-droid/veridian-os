@@ -242,7 +242,9 @@ the audit confirms the rename is complete and consistent:
 base  detached worktree @4fc4e7a4d:
       test result: FAILED. 10514 passed; 734 failed; 19
       ignored; 0 measured; 0 filtered out; finished in 54.89s
-head  audit/merge-36 committed tip (9aa884831):
+head  audit/merge-36 committed tip (a0d94162f; suite
+      recorded at 9aa884831, content-identical minus these
+      evidence files):
       test result: FAILED. 10551 passed; 773 failed; 19
       ignored; 0 measured; 0 filtered out; finished in 60.02s
 (sorted lists kernel/logs/audit-merge-36/suite-{base,head}-failed.txt;
