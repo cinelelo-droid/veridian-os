@@ -374,9 +374,7 @@ r_rev_w20_shell_interact::tests::stage_span_and_rngprobe_reaim
 r_rev_w21_arp_resolve::tests::wire_stages_only_on_observed_solicitation
 r_rev_w21_blk_write::tests::zero_unowned_production_bytes
 r_rev_w21_cf9_reset::tests::door_semantics_rederived
-r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
 r_rev_w21_console_open::tests::staged_door_gate_and_fifo_rederived
-r_rev_w21_console_open::tests::zero_unowned_production_bytes
 r_rev_w21_efer_door::tests::production_scope_exactly_three_files
 r_rev_w22_blk_persist::tests::defect_m_w22bp_rev1_tracku_b2_census
 r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
@@ -453,6 +451,12 @@ r_rev_w25_pthread::tests::impl_record_surfaces
 r_rev_w25_rtc_wallclock::tests::stage_span_reaim_and_denial
 r_rev_w25_signal_delivery::tests::impl_scope_and_lane_bookkeeping
 r_rev_w25_signal_delivery::tests::stage_span_reaim_verified
+r_rev_w25_sysv_shm::tests::defect_m_w25ss_rev1_abort_counts_stage
+r_rev_w25_sysv_shm::tests::defect_n_w25ss_rev2_bookends_are_armed
+r_rev_w25_sysv_shm::tests::defect_n_w25ss_rev3_echo_off_loss_attribution
+r_rev_w25_sysv_shm::tests::defect_n_w25ss_rev4_fsyntax_warnings_misbound
+r_rev_w25_sysv_shm::tests::defect_n_w25ss_rev5_all_aggregate_drops_chk
+r_rev_w25_sysv_shm::tests::defect_n_w25ss_rev6_echo_off_quote_normalized
 r_rev_w25_tcp_bulk::tests::defect_n_w25tb_rev1_pin_prologue_demand_stale
 r_rev_w25_tcp_bulk::tests::defect_n_w25tb_rev2_ack_pacing_overclaim
 r_rev_w25_tcp_bulk::tests::defect_n_w25tb_rev3_hak_containment_unverifiable

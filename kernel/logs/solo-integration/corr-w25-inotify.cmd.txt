@@ -4,8 +4,13 @@ RUNNER:    worktree
            (lane branched off the rev-w25-inotify head
            51be454b1 fused to origin/wave1/integration tip
            570195f5d -- the review's own merge)
-BASE:      wave1/integration @570195f5d (paired worktree
-           /tmp/veridian-base-w25in, detached)
+BASE:      wave1/integration @1c243ad57 (paired worktree
+           /tmp/veridian-base-w25in, detached) -- lane
+           branched off the review head @570195f5d, then
+           fused the newer tip mid-lane (merge eec996f9d:
+           w25-posix-mq impl + rev-w25-sysv-shm; END-append
+           zones resolved theirs-then-mine; paired suite
+           re-run vs the new merge-base)
 BRANCH:    corr/w25-inotify (lane corr-w25-inotify)
 COMMITS:   (see git log wave1/integration..HEAD)
 PR:        base wave1/integration, title
@@ -150,14 +155,14 @@ EXPECTED-RED (integrator-owned / established classes, never
   Named in the paired attribution below.
 
 PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
-  base  /tmp/veridian-base-w25in @570195f5d detached:
-        test result: FAILED. 10238 passed; 709 failed; 19 ignored; finished in 49.24s
-        (709 sorted FAILED names:
+  base  /tmp/veridian-base-w25in @1c243ad57 detached:
+        test result: FAILED. 10261 passed; 715 failed; 19 ignored; finished in 45.87s
+        (715 sorted FAILED names:
         kernel/logs/corr-w25-inotify/base-failed.txt;
         verbatim log base-suite.log)
   head  this worktree committed:
-        test result: FAILED. 10226 passed; 728 failed; 19 ignored; finished in 46.99s
-        (728 sorted FAILED names:
+        test result: FAILED. 10251 passed; 732 failed; 19 ignored; finished in 46.77s
+        (732 sorted FAILED names:
         kernel/logs/corr-w25-inotify/head-failed.txt;
         verbatim log head-suite.log)
   base-only (healed, base-red -> head-green): exactly the
@@ -166,7 +171,7 @@ PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
         r_rev_w25_inotify::tests::defect_n_w25in_rev2_timeout_records_300
         r_rev_w25_inotify::tests::defect_n_w25in_rev3_six_exclusions_five_marks
         r_rev_w25_inotify::tests::defect_n_w25in_rev4_record_fields_ungated
-  head-only (new red x23, all classified EXPECTED-RED
+  head-only (new red x21, all classified EXPECTED-RED
         classes):
         r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
         r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
@@ -186,8 +191,6 @@ PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
         r_rev_w16_unsafe_docs::tests::bookkeeping
         r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
         r_rev_w21_blk_write::tests::zero_unowned_production_bytes
-        r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
-        r_rev_w21_console_open::tests::zero_unowned_production_bytes
         r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
         r_rev_w25_file_mmap::tests::impl_scope_zero_production
         r_w24_http_complete::tests::lane_scope_is_evidence_only
