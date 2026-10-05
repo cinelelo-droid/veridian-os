@@ -1344,3 +1344,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/corr-ext-smp-pins/).
 !kernel/logs/corr-ext-smp-pins/**/*.log
 !kernel/logs/corr-ext-smp-pins/**/*.txt
+
+# corr-w25-sched lane gate logs (paired base-vs-head
+# suite logs + sorted FAILED lists live under
+# kernel/logs/corr-w25-sched/).
+!kernel/logs/corr-w25-sched/**/*.log
+!kernel/logs/corr-w25-sched/**/*.txt
