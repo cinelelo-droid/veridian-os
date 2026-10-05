@@ -12140,6 +12140,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_mmap_fault", /* Re-aim (rev-w25-mmap-fault): review pin mod admitted sorted */
         "r_rev_w25_mount_fs", /* Re-aim (rev-w25-mount-fs): review pin mod admitted sorted */
         "r_rev_w25_posix_mq", /* Re-aim (rev-w25-posix-mq): review pin mod admitted sorted */
+        "r_rev_w25_posix_timer", /* Re-aim (rev-w25-posix-timer): review pin mod admitted sorted */
         "r_rev_w25_process_lifecycle", /* Re-aim (rev-w25-process-lifecycle): review pin mod admitted sorted */
         "r_rev_w25_pthread", /* Re-aim (rev-w25-pthread): review pin mod admitted sorted */
         "r_rev_w25_ptrace", /* Re-aim (rev-w25-ptrace): review pin mod admitted sorted */
@@ -13392,6 +13393,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-posix-mq |", /* Re-aim (w25-posix-mq): this lane's ledger row admitted sorted */
         "| w25-posix-mq-rev |", /* Re-aim (rev-w25-posix-mq): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-posix-timer |", /* Re-aim (w25-posix-timer): this lane's ledger row admitted sorted */
+        "| w25-posix-timer-rev |", /* Re-aim (rev-w25-posix-timer): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-process-lifecycle |", /* Re-aim (w25-process-lifecycle): this lane's ledger row admitted sorted */
         "| w25-process-lifecycle-rev |", /* Re-aim (rev-w25-process-lifecycle): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-pthread |", /* Re-aim (w25-pthread): this lane's ledger row admitted sorted */
@@ -23856,3 +23858,7 @@ pub mod r_corr_w25_ptrace;
 // END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (w25-posix-timer):
 pub mod r_w25_posix_timer;
+// kernel/tests/r01a-host/src/r_rev_w25_posix_timer.rs. Decl at
+// END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-posix-timer):
+pub mod r_rev_w25_posix_timer;

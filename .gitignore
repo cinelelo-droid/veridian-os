@@ -1186,3 +1186,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # runner's cmd.txt sidecar under kernel/logs/).
 !kernel/logs/w25-posix-timer/**/*.log
 !kernel/logs/w25-posix-timer/**/*.txt
+# rev-w25-posix-timer lane evidence dir (the hostile
+# review's re-derived needle slices + source audit + suite-diff;
+# the six defect pins stay expected-red until corr).
+!kernel/logs/rev-w25-posix-timer/**/*.log
+!kernel/logs/rev-w25-posix-timer/**/*.txt

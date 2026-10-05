@@ -1,0 +1,34 @@
+=== rev-w25-posix-timer evidence slices (cut at tip c48301e43, carrier kernel/logs/w25-posix-timer/carrier-release.host-smp1-m768.log sha256 2197739c07e368a4fbc317aa4b5e511c7389cbbd0e4fc517d951b4530acee124, 103220 lines) ===
+
+--- hush chain (uncounted w25nz, all clean) ---
+[guest] veridian-ldd guest: w25nz printk-mute rc=1
+[guest] veridian-ldd guest: w25nz echo-off n/a
+[guest] veridian-ldd guest: w25nz mounts=0
+
+--- 22 counted marks at own lines ---
+32948:[guest] veridian-ldd guest: w25tm ini pid=1 ppid=0
+33719:[guest] veridian-ldd guest: w25tm ins rc=0
+34623:[guest] veridian-ldd guest: w25tm cre rc=0 tid=0
+35879:[guest] veridian-ldd guest: w25tm arm rc=0 ns=50000000 now=36910
+37377:[guest] veridian-ldd guest: w25tm gta rc=0 v=49 ivn=49998584 now=40974 ok=1
+39271:[guest] veridian-ldd guest: w25tm dlv sig=10 sno=10 code=-2 tid=0 ovr=0 ms=36979
+40549:[guest] veridian-ldd guest: w25tm hdl val=0x25c0ffee1122aa55 ok=1
+41519:[guest] veridian-ldd guest: w25tm gtz rc=0 v=0 ok=1
+42290:[guest] veridian-ldd guest: w25tm blk rc=0
+43326:[guest] veridian-ldd guest: w25tm rm2 rc=0 ns=10000000
+44263:[guest] veridian-ldd guest: w25tm unb rc=0 hit=2
+45827:[guest] veridian-ldd guest: w25tm odv sig=10 sno=10 code=-2 tid=0 ovr=364 ok=1
+46841:[guest] veridian-ldd guest: w25tm gto rc=0 gto=3 ok=1
+47612:[guest] veridian-ldd guest: w25tm del rc=0
+48549:[guest] veridian-ldd guest: w25tm dng n=318 fz=1
+49452:[guest] veridian-ldd guest: w25tm cr2 rc=0 tid=1
+50488:[guest] veridian-ldd guest: w25tm rp2 rc=0 ns=30000000
+51909:[guest] veridian-ldd guest: w25tm rep n=71 a=88672 b=92275 mono=1 ok=1
+52681:[guest] veridian-ldd guest: w25tm dl2 rc=0
+53628:[guest] veridian-ldd guest: w25tm neg n=159 fz=1
+54617:[guest] veridian-ldd guest: w25tm nvr fz=1 n=0 w=0
+58031:[guest] veridian-ldd guest: w25tm all ins=1 cre=1 arm=1 gta=1 dlv=1 hdl=1 gtz=1 blk=1 rm2=1 unb=1 odv=1 gto=1 del=1 dng=1 cr2=1 rp2=1 rep=1 dl2=1 neg=1 nvr=1 ok=1
+
+--- census + teardown ---
+[vmm_smoke] w25tm done: ini=1 ins=1 cre=1 arm=1 gta=1 dlv=1 hdl=1 gtz=1 blk=1 rm2=1 unb=1 odv=1 gto=1 del=1 dng=1 cr2=1 rp2=1 rep=1 dl2=1 neg=1 nvr=1 all=1
+[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
