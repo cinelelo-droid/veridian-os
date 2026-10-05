@@ -1177,3 +1177,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # record under kernel/logs/w25-acct/)
 !kernel/logs/w25-acct/**/*.log
 !kernel/logs/w25-acct/**/*.txt
+# corr-w25-ptrace lane gate logs (paired host-suite FAILED
+# diffs + abi-freeze + ELF re-measure tails live under
+# kernel/logs/corr-w25-ptrace/)
+!kernel/logs/corr-w25-ptrace/**/*.log
+!kernel/logs/corr-w25-ptrace/**/*.txt

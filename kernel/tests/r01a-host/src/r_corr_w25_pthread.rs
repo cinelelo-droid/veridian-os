@@ -74,9 +74,13 @@
 //! corrective carrier re-run is owed -- the emitted wire bytes
 //! on every exercised path are unchanged and the committed
 //! carrier (`kernel/logs/w25-pthread/
-//! carrier-release.host-smp1-m768.log`, 111,378 lines, sha256
-//! 7c79d692684fef6db2654bd00d6fbb83de2779e35ee44f9957eac6a8849e
-//! 7efd) stays the runtime evidence under the frozen pins.
+//! carrier-release.host-smp1-m768.log`, sha256
+//! `7c79d692684fef6db2654bd00d6fbb83de2779e35ee44f9957eac6a8849e7efd`
+//! at cut time -- superseded by corr-w25-ptrace's
+//! F-W25PT-REV-1 re-emit (the init/all banners ride
+//! `w25pz` now; sha256
+//! `9b776d5271ab57fd9710c19da819630f7ce5a8242c9748ad465adae8c6d3c42a`,
+//! 111,388 lines) stays the runtime evidence under the frozen pins.
 //! Zero `kernel/src`/`shared`/`init`/`libveridian` bytes and
 //! zero `vmm_smoke` bytes; the `tools` delta is exactly the
 //! w25-pt-uart.h comment fix.
@@ -270,8 +274,9 @@ mod tests {
     // === F-W25PT-REV-3: the doc's det quote matches the wire
 
     /// Re-derived: the carrier's det line is
-    /// `det done=1 ctid=0 tries=0 tid=376 ok=1` (tid 376 = the
-    /// detached child B, distinct from child A's 375), and the
+    /// `det done=1 ctid=0 tries=0 tid=375 ok=1` (tid 375 = the
+    /// detached child B, distinct from child A's 374 on the
+    /// corr-w25-ptrace re-emit), and the
     /// doc quotes it verbatim -- no `det done=1 ctid=0 tid=375`
     /// quote remains.
     #[test]
@@ -279,12 +284,12 @@ mod tests {
         let log = read_anchor(LOG);
         let doc = read_anchor(LANE_DOC);
         assert_eq!(
-            occ(&log, "w25pt det done=1 ctid=0 tries=0 tid=376 ok=1"),
+            occ(&log, "w25pt det done=1 ctid=0 tries=0 tid=375 ok=1"),
             1,
-            "the wire det line is tid=376 (child B)"
+            "the wire det line is tid=375 (child B)"
         );
         assert_eq!(
-            occ(&log, "w25pt crt tid=375 ptid=375"),
+            occ(&log, "w25pt crt tid=374 ptid=374"),
             1,
             "375 is child A's tid"
         );
@@ -293,7 +298,7 @@ mod tests {
             "doc still quotes child A's tid on the det line"
         );
         assert!(
-            doc.contains("det done=1 ctid=0 tries=0 tid=376 ok=1"),
+            doc.contains("det done=1 ctid=0 tries=0 tid=375 ok=1"),
             "doc's det quote does not match the wire"
         );
     }

@@ -187,3 +187,25 @@ init.c) stand verbatim in `corr_rev6_tls_claim_scoped`.
   rustfmt-normalized (the crate tree is not rustfmt-clean
   at tip; authored hunks follow file house style).
 - US-ASCII verified on all authored + corrected files.
+
+## Carrier supersession note (corr-w25-ptrace)
+
+The committed carrier cited above (111,378 lines, sha256
+`7c79d692684fef6db2654bd00d6fbb83de2779e35ee44f9957eac6a8849e7efd`)
+was re-emitted by `corr-w25-ptrace` closing
+`rev-w25-ptrace`'s F-1: the ptrace union leg's census
+`ini`/`all` needles aliased this persona's `w25pt
+init`/`w25pt all` banner emits, so they moved to the
+uncounted `w25pz` prefix. Live carrier: 111,388 lines,
+sha256
+`9b776d5271ab57fd9710c19da819630f7ce5a8242c9748ad465adae8c6d3c42a`;
+the new run's tids are 374/375 (the quotes above name the
+review-time wire's 375/376), marks verbatim at shifted
+line numbers. `defect_m_w25pt_rev3`'s own log re-anchor
+cites the superseded `tid=376` -- unsatisfiable
+post-heal, honestly red at both ends; the finding is
+verified-cured on the live wire (the lane doc quotes
+`det done=1 ctid=0 tries=0 tid=375 ok=1`). This lane's
+"no corrective carrier re-run owed" ruling held for its
+own record-text delta; the re-emit belongs to the lane
+whose emit bytes changed.

@@ -146,6 +146,32 @@ w25pt all tme=1 pek=1 pok=1 grg=1 cnt=1 xit=1 obs=1 esx=1 att=1 stp=1 rat=1 dtc=
 w25pt done: ini=1 tme=1 pek=1 pok=1 grg=1 cnt=1 xit=1 obs=1 esx=1 att=1 stp=1 rat=1 dtc=1 esr=1 epm=1 all=1 xtm=1 xlp=1
 ```
 
+The carrier also carries the uncounted `w25nz`
+hush chain -- three marks emitted before the first
+counted mark (persona emit order: `printk-mute` ->
+`echo-off` -> `mounts`; the printk write is muted and
+the tty echo dropped before any counted line can
+garble).
+
+The FIRST hush mark is `w25nz printk-mute`, which
+landed at :43184 mangled worst of the three, verbatim
+wire form:
+
+```
+[guest] ?veridian-ldd guest:e w25ncz prhintk-omute  rc=1w
+```
+
+-- the uncounted prefix itself shredded to `w25ncz`,
+the keyword to `prhintk-omute`, a stray `w` on the rc;
+rc=1 is legible, so the mute DID land and the
+post-mute printk silence is real. `w25nz echo-off`
+landed at :44356 carrying the `ver1idian` byte-mangle
+on the banner word; `w25nz mounts=` landed clean at
+:45345. The `w25nz` prefix is uncounted by design --
+early-wire bytes land while the host-side line
+assembly warms up -- and every counted
+`w25pt`/`w25px` mark landed intact.
+
 Two sequencing facts the run taught, recorded so the next
 lane does not re-derive them:
 
@@ -164,6 +190,41 @@ Foreign staged feeds named inert: the persona never
 reads the console (the /dev/ttyS0 open is the ECHO-off
 ioctl only), so the w13/w14/w15/w20/w21/w24/w25fp/w25fm/
 w17 staged scripts park unread in the RX FIFO.
+
+## Not exercised (the door's negative space)
+
+This lane covers the TRACEME/ATTACH attach models,
+PEEKDATA/POKETEXT word transfers, GETREGS reads, the
+CONT/SINGLESTEP/DETACH control ops, and the
+-ESRCH/-EPERM refusal edges. The rest of the ptrace
+surface is unexercised and this lane claims nothing for
+it:
+
+* `PTRACE_PEEKTEXT`/`PTRACE_POKEDATA` (the flipped
+  text/data direction of each exercised arm -- the lane
+  ran PEEKDATA + POKETEXT), `PTRACE_PEEKUSER`/
+  `PTRACE_POKEUSER` (the user-area/register peek-poke
+  forms), `PTRACE_SETREGS` (register WRITE -- only the
+  read direction is proven), `PTRACE_GETFPREGS`/
+  `PTRACE_SETFPREGS` (FP/XSAVE state), and
+  `PTRACE_GETSIGINFO`/`PTRACE_SETSIGINFO` (the siginfo
+  door).
+* Resume-time signal injection: every CONT/RESTART here
+  passed `data=0`; resuming a tracee while delivering a
+  nonzero signal is unproven.
+* The `PTRACE_SYSCALL` family (per-syscall-entry/exit
+  stops), `PTRACE_SYSGOOD`, `PTRACE_SYSEMU`/
+  `PTRACE_SYSCALL_SINGLESTEP`, and the `PTRACE_SEIZE`/
+  `PTRACE_INTERRUPT`/`PTRACE_LISTEN` group-stop machinery
+  together with its `PTRACE_O_*` option event stops
+  (exec/fork/vfork/clone/exit/seccomp).
+* The `-EIO` unmapped-peek door is named by mechanism
+  (the kernel's copied != word-size bound on
+  generic_ptrace_peekdata) but never fired on this wire
+  -- every peek hit a mapped address.
+* `PTRACE_GETREGS` on a running (not stopped) tracee --
+  every regs read here ran after a proven stop; the
+  -EIO/-EINVAL running-read refusal edge is unproven.
 
 ## stage_span
 

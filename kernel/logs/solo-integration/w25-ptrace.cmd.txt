@@ -14,13 +14,22 @@ VERDICT:   FIXED (goal evidence below; the census print and leg
 
 GOAL EVIDENCE (verbatim, carrier log):
   kernel/logs/w25-ptrace/carrier-release.host-smp1-m768.log
+  :43184  [guest] ?veridian-ldd guest:e w25ncz prhintk-omute  rc=1w
+          (the FIRST hush mark -- the persona's `w25nz
+          printk-mute` emit landed mangled on the wire: the
+          prefix itself shredded to `w25ncz`, the keyword to
+          `prhintk-omute`, a stray `w` on the rc. rc=1 is
+          legible, so the mute DID land and the post-mute
+          printk silence is real. The wire bytes are the
+          evidence -- recorded verbatim, never repaired.)
   :44356  [guest] ver1idian-ldd guest: w25nz echo-off rc=0
-          (hush mark, uncounted -- the `ver1idian` byte-mangle
-          class: the early-wire bytes land while the host-side
-          line assembly is still warm; the uncounted `w25nz`
-          prefix exists for exactly this. Every counted
-          `w25pt`/`w25px` mark landed intact.)
+          (second hush mark, uncounted -- the `ver1idian`
+          byte-mangle class: the early-wire bytes land while
+          the host-side line assembly is still warm; the
+          uncounted `w25nz` prefix exists for exactly this.
+          Every counted `w25pt`/`w25px` mark landed intact.)
   :45345  [guest] veridian-ldd guest: w25nz mounts=0
+          (third hush mark, uncounted -- landed clean.)
   :46625  [guest] veridian-ldd guest: w25pt init pid=1 ppid=0
   :48891  [guest] veridian-ldd guest: w25px tme rc=0 a=0x0000000000405000 v=0x50ba5ec0ffee1122
   :50464  [guest] veridian-ldd guest: w25pt tme st=0000137f sig=19 ok=1
@@ -155,7 +164,7 @@ GATES (verbatim records):
     run-w3 agent.ld RUSTFLAGS: PASS --
     `Finished `release` profile [optimized] target(s) in 19.58s`
     -- the ELF the stage_span re-aim measured (readelf -lW
-    per-segment page-span: 0x70000 -> 114 + 0xd7c0 -> 14 +
+    per-segment page-span: 0x72000 -> 114 + 0xd998 -> 14 +
     0xa958 -> 11 = 139 PT_LOAD; the run-root ELF
     sha256 776698ebf6269824d5b2832d37cfbc6855e1ad2e0fd3d1deace555e7203960ab).
   * `gcc -static -nostdlib -ffreestanding -fno-stack-protector

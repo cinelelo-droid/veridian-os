@@ -90,14 +90,17 @@ sched_yield (24), nanosleep (35), gettid (186), exit (60).
 - `MAP_SHARED` visibility: each child stores its magic into
   its own shm slot; the parent reads both back after join +
   rendezvous (`w25pt shm a= b=`).
-- `munmap` both mappings (`w25pt unm rc=`), then the `w25pt
+- `munmap` both mappings (`w25pt unm rc=`), then the `w25pz
   all` aggregate -- every field derived from a recorded event
   -- and `park()` (pid 1 never exits).
 
 Emit discipline is the w25 family discipline, hardened for
 threads: COM1-raw only, whole-line emits, printk muted + tty
 echo off before the first counted marker, hush marks under
-the uncounted `w25pz` prefix -- and **single-emitter**: only
+the uncounted `w25pz` prefix -- the init/all banner marks
+ride it too (renamed off `w25pt` at corr-w25-ptrace: the
+ptrace leg's census ini/all needles aliased these emits
+verbatim, F-W25PT-REV-1) -- and **single-emitter**: only
 the parent writes COM1. Children record into shared structs;
 the parent prints them. A child-emitted whole line still
 fragments on the guest UART (observed: child marks dropped or
@@ -121,29 +124,32 @@ blocks.
 ## Evidence (verbatim, committed carrier log)
 
 `kernel/logs/w25-pthread/carrier-release.host-smp1-m768.log`
-(111,378 lines, sha256
-7c79d692684fef6db2654bd00d6fbb83de2779e35ee44f9957eac6a8849e7efd,
+(111,388 lines, sha256
+9b776d5271ab57fd9710c19da819630f7ce5a8242c9748ad465adae8c6d3c42a --
+the corr-w25-ptrace F-W25PT-REV-1 re-emit on the merged tip;
+the pre-rename carrier ran 111,378 lines sha256
+7c79d692684fef6db2654bd00d6fbb83de2779e35ee44f9957eac6a8849e7efd),
 zero kernel faults / unhandled faults / panics / BUG lines;
 the runner record reads terminal-marker observed,
 marker_misses=0):
 
-    w25pt init pid=1 ppid=0
-    w25pt map stk=00007f72c97dd000 shm=00007f72c97dc000 ok=1
+    w25pz init pid=1 ppid=0
+    w25pt map stk=00007fb56568f000 shm=00007fb56568e000 ok=1
     w25pt tl0 set=0000000000405130 got=0000000000405130 fs0=0000000000405130 mgc=4d41494e5f544c53 ok=1
-    w25pt crt tid=375 ptid=375 ok=1
+    w25pt crt tid=374 ptid=374 ok=1
     w25pt jn waits=1 woke=1 ctid=0 ret=90 done=1 ok=1
     w25pt mtx waits=111 waitr=111 wakes=600 waker=111 ctr=600 ok=1
-    w25pt tls tid=375 fs=0000000000405120 fs0=0000000000405120 mgc=a110cacedf000001 ok=1
-    w25pt det done=1 ctid=0 tries=0 tid=376 ok=1
+    w25pt tls tid=374 fs=0000000000405120 fs0=0000000000405120 mgc=a110cacedf000001 ok=1
+    w25pt det done=1 ctid=0 tries=0 tid=375 ok=1
     w25pt shm a=00000000a5a5a5a5 b=000000005b5b5b5b ok=1
     w25pt unm rc=0
-    w25pt all map=1 tl0=1 crt=1 jn=1 mtx=1 tls=1 det=1 shm=1 unm=1 ok=1
+    w25pz all map=1 tl0=1 crt=1 jn=1 mtx=1 tls=1 det=1 shm=1 unm=1 ok=1
     [vmm_smoke] w25pt done: map=1 tl0=1 crt=1 jn=1 mtx=1 tls=1 det=1 shm=1 unm=1
     [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
 
 What each field proves:
 
-- `crt tid=375 ptid=375` -- the clone returned the kernel's
+- `crt tid=374 ptid=374` -- the clone returned the kernel's
   real tid and `CLONE_PARENT_SETTID` stored the identical
   value before create returned: the NPTL create door, not a
   fork-shaped shim.
@@ -163,9 +169,9 @@ What each field proves:
   `CLONE_SETTLS` base reads back byte-identical through both
   `arch_prctl` and the inline `fs:0`/`fs:8` loads, carrying
   the lane's descriptor magic.
-- `det done=1 ctid=0 tries=0 tid=376 ok=1` -- the
-  detached child ran its own tid (376, distinct from
-  child A's 375), signalled done with zero bound-poll
+- `det done=1 ctid=0 tries=0 tid=375 ok=1` -- the
+  detached child ran its own tid (375, distinct from
+  child A's 374), signalled done with zero bound-poll
   retries, and the kernel drained its ctid with no join
   ever performed.
 - `shm a=0xa5a5a5a5 b=0x5b5b5b5b` -- both children's

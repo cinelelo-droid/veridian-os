@@ -163,6 +163,9 @@ static void pt_ln_hex16(struct w25_ln *l, unsigned long v)
                                           * byte-exact */
 #define W25_POKE_V 0xdead5eedc0de7744UL /* the word POKETEXT
                                           * installs over it */
+#define W25_LUP_ITERS 50 /* child B's nanosleep leg bound --
+                            * the `it=` field prints the bound,
+                            * not a literal next to it */
 
 static volatile unsigned long w25_canary = W25_CANARY;
 
@@ -216,10 +219,11 @@ static void child_b(int syn_w)
     ln.n = 0;
     w25_ln_str(&ln, "veridian-ldd guest: w25px lup pid=");
     w25_ln_u32(&ln, (unsigned long)w25_getpid());
-    w25_ln_str(&ln, " it=50");
+    w25_ln_str(&ln, " it=");
+    w25_ln_u32(&ln, W25_LUP_ITERS);
     w25_ln_flush(&ln);
     w25_write(syn_w, "l", 1);
-    for (i = 0; i < 50; i++)
+    for (i = 0; i < W25_LUP_ITERS; i++)
         w25_nanosleep(0, 50000000);
     w25_exit_group(6);
 }
@@ -504,7 +508,7 @@ void w25_main(void)
     {
         int stopped = (w == c2 && (st & 0xff) == 0x7f);
         int sig = stopped ? ((st >> 8) & 0xff) : 0;
-        att_ok = rc == 0 && stopped && sig != 0;
+        att_ok = rc == 0 && stopped && sig == W25_SIGSTOP;
         if (att_ok) {
             w25_ln_str(&ln, "veridian-ldd guest: w25pt att rc=0"
                             " st=");

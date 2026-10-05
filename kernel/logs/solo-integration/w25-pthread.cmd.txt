@@ -13,29 +13,37 @@ VERDICT:   FIXED (goal evidence below; the census print and leg
 
 GOAL EVIDENCE (verbatim, carrier log):
   kernel/logs/w25-pthread/carrier-release.host-smp1-m768.log
-  :30317  [guest] veridian-ldd guest: w25pz printk-mute rc=1
-  :31233  [guest] veridian-ldd guest: w25pz echo-off n/a
-  :32004  [guest] veridian-ldd guest: w25pz mounts=0
-  :32974  [guest] veridian-ldd guest: w25pt init pid=1 ppid=0
-  :34670  [guest] veridian-ldd guest: w25pt map stk=00007f72c97dd000 shm=00007f72c97dc000 ok=1
-  :37291  [guest] veridian-ldd guest: w25pt tl0 set=0000000000405130 got=0000000000405130 fs0=0000000000405130 mgc=4d41494e5f544c53 ok=1
-  :38448  [guest] veridian-ldd guest: w25pt crt tid=375 ptid=375 ok=1
-  :56315  [guest] veridian-ldd guest: w25pt jn waits=1 woke=1 ctid=0 ret=90 done=1 ok=1
-  :58144  [guest] veridian-ldd guest: w25pt mtx waits=111 waitr=111 wakes=600 waker=111 ctr=600 ok=1
-  :60456  [guest] veridian-ldd guest: w25pt tls tid=375 fs=0000000000405120 fs0=0000000000405120 mgc=a110cacedf000001 ok=1
-  :61898  [guest] veridian-ldd guest: w25pt det done=1 ctid=0 tries=0 tid=376 ok=1
-  :63506  [guest] veridian-ldd guest: w25pt shm a=00000000a5a5a5a5 b=000000005b5b5b5b ok=1
-  :64278  [guest] veridian-ldd guest: w25pt unm rc=0
-  :66216  [guest] veridian-ldd guest: w25pt all map=1 tl0=1 crt=1 jn=1 mtx=1 tls=1 det=1 shm=1 unm=1 ok=1
-  :111370 [vmm_smoke] w25pt done: map=1 tl0=1 crt=1 jn=1 mtx=1 tls=1 det=1 shm=1 unm=1
-  :111378 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+  :30311  [guest] veridian-ldd guest: w25pz printk-mute rc=1
+  :31227  [guest] veridian-ldd guest: w25pz echo-off n/a
+  :31998  [guest] veridian-ldd guest: w25pz mounts=0
+  :32968  [guest] veridian-ldd guest: w25pz init pid=1 ppid=0
+  :34664  [guest] veridian-ldd guest: w25pt map stk=00007fb56568f000 shm=00007fb56568e000 ok=1
+  :37285  [guest] veridian-ldd guest: w25pt tl0 set=0000000000405130 got=0000000000405130 fs0=0000000000405130 mgc=4d41494e5f544c53 ok=1
+  :38442  [guest] veridian-ldd guest: w25pt crt tid=374 ptid=374 ok=1
+  :56309  [guest] veridian-ldd guest: w25pt jn waits=1 woke=1 ctid=0 ret=90 done=1 ok=1
+  :58138  [guest] veridian-ldd guest: w25pt mtx waits=111 waitr=111 wakes=600 waker=111 ctr=600 ok=1
+  :60450  [guest] veridian-ldd guest: w25pt tls tid=374 fs=0000000000405120 fs0=0000000000405120 mgc=a110cacedf000001 ok=1
+  :61892  [guest] veridian-ldd guest: w25pt det done=1 ctid=0 tries=0 tid=375 ok=1
+  :63500  [guest] veridian-ldd guest: w25pt shm a=00000000a5a5a5a5 b=000000005b5b5b5b ok=1
+  :64272  [guest] veridian-ldd guest: w25pt unm rc=0
+  :66210  [guest] veridian-ldd guest: w25pz all map=1 tl0=1 crt=1 jn=1 mtx=1 tls=1 det=1 shm=1 unm=1 ok=1
+  :111367 [vmm_smoke] w25pt done: map=1 tl0=1 crt=1 jn=1 mtx=1 tls=1 det=1 shm=1 unm=1
+  :111388 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
 
-  log sha256: 7c79d692684fef6db2654bd00d6fbb83de2779e35ee44f9957eac6a8849e7efd
-  lines: 111,378 -- zero kernel faults / unhandled faults /
+  log sha256: 9b776d5271ab57fd9710c19da819630f7ce5a8242c9748ad465adae8c6d3c42a
+  lines: 111,388 -- zero kernel faults / unhandled faults /
   panics / BUG lines anywhere in the run (the three "DEBUG"
   substrings are [TIMER DEBUG] boot lines); the runner record
   reads `iter1_terminal_marker=observed`
-  sha256=7c79d692... and `marker_misses=0`.
+  sha256=9b776d52... and `marker_misses=0`.
+
+  (corr-w25-ptrace re-emit: the pre-rename carrier ran
+  111,378 lines sha256
+  7c79d692684fef6db2654bd00d6fbb83de2779e35ee44f9957eac6a8849e7efd
+  with `w25pt init`/`w25pt all` banner marks; the ptrace
+  union census now prints alongside this lane's own --
+  :111380 `w25pt done: ini=0 tme=0 ... all=0 xtm=0 xlp=0`,
+  the foreign-persona census feed gone.)
 
   what each counted mark proves:
     init/map/tl0 = persona is /init; the mmap'd child stack +
@@ -44,7 +52,7 @@ GOAL EVIDENCE (verbatim, carrier log):
       carry "MAIN_TLS" magic byte-identical -- the TLS door on
       the main thread.
     crt = clone(VM|FS|FILES|SIGHAND|SYSVSEM|THREAD|SETTLS|
-      PARENT_SETTID|CHILD_CLEARTID) returned tid 375 and the
+      PARENT_SETTID|CHILD_CLEARTID) returned tid 374 and the
       kernel's ptid store matches verbatim -- the NPTL
       pthread_create door, not a fork-shaped shim.
     jn  = pthread_join as FUTEX_WAIT (shared op -- the exit
@@ -68,7 +76,7 @@ GOAL EVIDENCE (verbatim, carrier log):
     tls = the child's clone-installed %fs base reads back
       via ARCH_GET_FS AND the inline fs:0/fs:8 loads, byte-
       identical (fs==fs0), carrying a110cacedf000001.
-    det = the detached child (tid 376, distinct from A's 375)
+    det = the detached child (tid 375, distinct from A's 374)
       ran its own task, signalled det_done, exited -- the
       kernel drained its ctid with no join ever performed
       (tries=0: the first poll already read 0).
@@ -165,3 +173,19 @@ BOUNDARIES NAMED HONESTLY:
     (ret=90), not a void** out-param.
   * 1-vCPU only: contention is proven on UP scheduling; SMP
     contention on the guest is a different lane's stage.
+
+CORR (corr-w25-ptrace, F-W25PT-REV-1): the init/all banner
+  marks moved off `w25pt` onto the uncounted `w25pz` prefix
+  -- the ptrace leg's census ini/all needles (`w25pt init `/
+  `w25pt all `) aliased these two emits verbatim, so a
+  pthread-persona carrier fed ini=1/all=1 on that census.
+  Persona rebuilt (init sha256
+  53b68cbf01c7554f1b0a9de93a146aecc7a790e03b34a8e475975ceedd0c6c3d,
+  cpio sha256
+  9e356bad42ab709c799452a9795a283b216aa84fda927311bdc51579fe535327,
+  16896 bytes) and the carrier re-emitted on the merged tip
+  under the verbatim invocation below; marks otherwise
+  verbatim (the wire above is the new run's -- boot noise
+  shifts the cited line numbers slightly and the tids/
+  mmap addresses are the new run's own; the census chain
+  is unchanged).

@@ -382,3 +382,26 @@ Re-derived independently in
 sixteen green re-derivation pins + six `defect_*` pins
 asserting the FIXED states (expected-red until corr).
 Evidence: `kernel/logs/rev-w25-ptrace/`.
+
+## Corrective addendum (corr-w25-ptrace)
+
+Written after the findings above; nothing in them was
+edited. Lane `corr/w25-ptrace` off `wave1/integration`
+tip `a35fee92f`; pin file
+`kernel/tests/r01a-host/src/r_corr_w25_ptrace.rs`; corr
+doc `docs/tracku/CORR_W25_PTRACE.md`.
+
+| Finding | Status | How |
+|---|---|---|
+| F-W25PT-REV-1 | CLOSED | The frozen census needles (`leg.contains("w25pt init ")`/`"w25pt all "`) leave only the foreign side movable: the w25-pthread persona's `w25pt init`/`w25pt all` banner emits renamed onto the uncounted `w25pz` prefix (the personas' own uncounted-aux namespace -- hush marks and dbg lines already ride it; no census arm on any lane counts `w25pz`). The `w25px`/`w25th` renames offered above are either already the ptrace lane's own aux prefix or foreign to the pthread persona's convention; `w25pz` is the convention-true choice. Persona rebuilt (init sha256 `53b68cbf..`, cpio sha256 `9e356bad..`), the pthread carrier re-emitted on the merged tip under the verbatim invocation -- new carrier 111,388 lines sha256 `9b776d5271ab57fd9710c19da819630f7ce5a8242c9748ad465adae8c6d3c42a`, marker_misses=0, the union leg's ptrace census printing `ini=0 ... all=0 xtm=0 xlp=0` at :111380 (the foreign feed gone). Every pinned cite re-aimed: `r_w25_pthread.rs`, the `r_rev_w25_pthread.rs` green pins, `r_corr_w25_pthread.rs`, `W25_PTHREAD.md`, the impl/rev/corr sidecars, three TRACK-U rows. Consequence honestly classified: `defect_m_w25pt_rev3_det_quote_wrong_tid`'s own log re-anchor cites the superseded wire's `tid=376` (the re-emit's tids are the new run's own, 374/375) -- that frozen re-anchor is unsatisfiable post-heal; the finding itself is verified-cured (the doc quotes the live wire verbatim). The frozen defect assertions were never edited. |
+| F-W25PT-REV-2 | CLOSED | The impl sidecar (`kernel/logs/solo-integration/w25-ptrace.cmd.txt`), the lane doc (`docs/tracku/W25_PTRACE.md`), and the `| w25-ptrace |` TRACK-U row each enumerate the three-mark uncounted hush chain in emit order -- :43184 printk-mute (persona init.c :109, torn worst, verbatim `[guest] ?veridian-ldd guest:e w25ncz prhintk-omute  rc=1w`), :44356 echo-off (`ver1idian` mangle), :45345 mounts (clean). |
+| F-W25PT-REV-3 | CLOSED | `att_ok = rc == 0 && stopped && sig == W25_SIGSTOP` (init.c :511); the any-nonzero acceptance is gone, the wire's `sig=19` still satisfies the tightened gate -- run-exercised emit bytes unchanged, no carrier re-run owed. |
+| F-W25PT-REV-4 | CLOSED | `w25px lup`'s `it=` field emits `W25_LUP_ITERS` (`#define W25_LUP_ITERS 50`, init.c :166), the same constant the nanosleep loop bound reads (:226) -- one value, one source; the wire's ` it=50` unchanged. |
+| F-W25PT-REV-5 | CLOSED | The impl sidecar's GATES record now cites the real LOAD memsz intermediates of the cited ELF (sha256 `776698eb..`): `0x72000 -> 114 + 0xd998 -> 14 + 0xa958 -> 11`; the `0x70000 -> 114`/`0xd7c0` figures are gone. |
+| F-W25PT-REV-6 | CLOSED | `docs/tracku/W25_PTRACE.md` carries a "## Not exercised (the door's negative space)" section enumerating the full surface verbatim: PEEKTEXT/POKEDATA/PEEKUSER/POKEUSER, SETREGS, GETFPREGS, GETSIGINFO/SETSIGINFO, resume-time signal injection (data != 0 never sent), the SYSCALL/SYSGOOD/SYSEMU stops, the SEIZE/INTERRUPT/LISTEN family + PTRACE_O_* event stops, the -EIO unmapped-peek door, GETREGS on a running tracee. |
+
+Paired gates in `kernel/logs/corr-w25-ptrace/`; verbatim
+tails in `kernel/logs/solo-integration/corr-w25-ptrace.cmd.txt`.
+The ptrace carrier itself was not re-run: F-3/F-4 keep
+every run-exercised emitted byte identical and F-1/F-2/
+F-5/F-6 touch no emitted bytes on this persona.
