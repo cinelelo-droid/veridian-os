@@ -570,6 +570,9 @@ pub struct VcpuRunContext {
 /// §1.1 `Vm` -- one per VMM component instance.
 #[allow(dead_code)] // several fields are consumed by A2–A4 paths
 pub struct VmObject {
+    /// Private guest ICR mailboxes. Lock order: vCPU latch -> VMX gate -> bus.
+    #[cfg(feature = "guest-apic-bus")]
+    pub guest_apic: Mutex<crate::guest_apic::Bus>,
     /// Bound backend, fixed at creation.
     pub backend: VmmBackend,
     /// §1.1 lifecycle state.
@@ -602,6 +605,10 @@ pub struct VmObject {
     /// Backend payload (feature-gated; `ModelOnly` only in host tests).
     pub backend_state: VmBackendState,
 }
+
+#[cfg(feature = "guest-apic-bus")]
+#[path = "vm/guest_apic_runtime.rs"]
+pub(crate) mod guest_apic_runtime;
 
 /// §1.2 `Vcpu` -- the unit of execution, never shared across `Vm`s.
 #[allow(dead_code)] // latch/last_cpu/ever_entered consumed by A3/A4
@@ -1877,6 +1884,13 @@ impl VmObject {
             }
             vcpu.last_exit_hlt = false;
         }
+        #[cfg(feature = "guest-apic-bus")]
+        {
+            let mut bus = self.guest_apic.lock();
+            for target in 0..crate::guest_apic::MAX_APICS {
+                bus.local[target] = crate::guest_apic::Local::new();
+            }
+        }
         self.boot_generation = next;
         Ok((next, census))
     }
@@ -2075,6 +2089,11 @@ impl VcpuObject {
                 return Ok(VmExit::Kick);
             }
 
+            #[cfg(feature = "guest-apic-bus")]
+            if guest_apic_runtime::sleeping(vcpu, vm)? {
+                return Ok(VmExit::Halt);
+            }
+
             entered_backend = true;
             // Branch on the actual backend.
             match unsafe { &mut (*vcpu).backend_state } {
@@ -2186,13 +2205,41 @@ impl VcpuObject {
             }
         })();
 
+        #[cfg(feature = "guest-apic-bus")]
+        let result = result.and_then(|exit| guest_apic_runtime::observe(vcpu, vm, gmem, exit));
+        #[cfg(feature = "guest-apic-bus")]
+        if entered_backend {
+            if let Ok(exit) = &result {
+                static EXITS: AtomicU64 = AtomicU64::new(0);
+                static PER_CPU: [AtomicU64; MAX_VCPUS_PER_VM] = [const { AtomicU64::new(0) }; MAX_VCPUS_PER_VM];
+                let target = unsafe { (*vcpu).table_slot as usize };
+                let hardware = !matches!(unsafe { &(*vcpu).backend_state }, VcpuBackendState::ModelOnly { .. });
+                let failed_entry = matches!(exit, VmExit::Unknown { raw } if *raw == u64::MAX || *raw & 0x8000_0000 != 0);
+                if hardware && !failed_entry {
+                let n = EXITS.fetch_add(1, Ordering::Relaxed);
+                PER_CPU[target].fetch_add(1, Ordering::Relaxed);
+                let door = matches!(exit, VmExit::Io { port: 0x506 | 0x507, .. });
+                if n < 512 || n % 128 == 0 || door || matches!(exit, VmExit::Halt) {
+                    crate::serial_println!("[HYP] concurrency exit: seq={} source={} exit={:?}",
+                        n, unsafe { (*vcpu).table_slot }, exit);
+                }
+                if matches!(exit, VmExit::Io { port: 0x507, write: true, value: 0x534d5000, .. }) {
+                    crate::serial_println!("[HYP] concurrency backend census: total={} bsp={} ap={} polls=excluded entry-failures=excluded",
+                        n + 1, PER_CPU[0].load(Ordering::Relaxed), PER_CPU[1].load(Ordering::Relaxed));
+                }
+                }
+            }
+        }
+
         // §9.5/A-13-2 and §9.6: currency records (`last_cpu`, `ever_entered`,
         // the run-CPU history mask) describe a *successful* entry only -- a
         // refused or unsupported arm must not fabricate currency that
         // `detach()` would later read as a live VMCS/VMCB.  The `Entered`
         // latch above already covered the whole in-flight span; these
         // records are separate from it and belong to the entry commit.
-        if result.is_ok() {
+        let completed_guest_exit = !cfg!(feature = "guest-apic-bus")
+            || !matches!(result, Ok(VmExit::Unknown { raw }) if raw == u64::MAX || raw & 0x8000_0000 != 0);
+        if result.is_ok() && completed_guest_exit {
             unsafe {
                 // F-W10GT-REV-3 (corr-w10-guest-tick): the exception's
                 // error code rides the vCPU so the next entry's
@@ -2208,7 +2255,11 @@ impl VcpuObject {
                 // parked in hlt" by the recorded exit kind -- the
                 // VMCS activity field reads active after the HLT
                 // exit itself.
-                (*vcpu).last_exit_hlt = matches!(result, Ok(VmExit::Halt));
+                if entered_backend || matches!(result, Ok(VmExit::Halt)) {
+                    (*vcpu).last_exit_hlt = matches!(result, Ok(VmExit::Halt));
+                    #[cfg(feature = "guest-apic-bus")]
+                    { (*vm).guest_apic.lock().local[(*vcpu).table_slot as usize].halted = (*vcpu).last_exit_hlt; }
+                }
                 // W16 (pf-delivery): `reported_pf_qual` is the guest's
                 // CR2 shadow -- it persists across exits (the guest's
                 // CR2 only moves when a #PF rewrites it or the guest
@@ -3091,6 +3142,12 @@ fn svm_err_to_vmm(err: crate::arch::x86_64::svm::SvmError) -> VmmError {
     }
 }
 
+/// Only emulated, instruction-caused exits retire through NRIP. An NPF,
+/// asynchronous interrupt or invalid entry still owes its instruction.
+pub const fn svm_exit_advances_rip(code: u64) -> bool {
+    matches!(code, VM_SVM_EXIT_CPUID | VM_SVM_EXIT_HLT | VM_SVM_EXIT_IOIO | VM_SVM_EXIT_MSR)
+}
+
 /// Phase 29 (P29-R5/R6): the SVM arm of `VcpuObject::run`, split out so
 /// the capability gates are auditable in isolation. The NRIPS/NP gates
 /// fire BEFORE any guest state or VMCB control field is touched -- a
@@ -3196,12 +3253,18 @@ fn svm_vcpu_run(
     } else {
         None
     };
-    let (vector, ctl) = match pending {
-        Some(vector) => (vector as u32, 1 << 8), // V_IRQ
-        None => (0, 0),
-    };
-    vmcb.set_int_vector(vector).map_err(svm_err_to_vmm)?;
-    vmcb.set_int_control(ctl).map_err(svm_err_to_vmm)?;
+    if let Some(vector) = pending {
+        vmcb.set_int_vector(vector as u32).map_err(svm_err_to_vmm)?;
+        let ctl = vmcb.read_int_control().map_err(svm_err_to_vmm)?;
+        vmcb.set_int_control(ctl | (1 << 8)).map_err(svm_err_to_vmm)?;
+    }
+    #[cfg(feature = "guest-apic-bus")]
+    {
+        let ctl = vmcb.read_int_control().map_err(svm_err_to_vmm)?;
+        let priority = (vmcb.read_int_vector().map_err(svm_err_to_vmm)? >> 4) & 15;
+        vmcb.set_int_control((ctl & !(15 << 16)) | (priority << 16) | (1 << 24))
+            .map_err(svm_err_to_vmm)?;
+    }
     // §9.4/F-VMM-1-5: consume the pause marker -- whether a pending
     // pause was honored at this entry decides the exit fold below: an
     // HLT exit after a consumed pause reports `VmExit::Pause` (backend
@@ -3210,11 +3273,42 @@ fn svm_vcpu_run(
     unsafe { (*vcpu).pause_pending = false; }
     vmcb.set_guest_rax(frame.rax).map_err(svm_err_to_vmm)?;
 
+    #[cfg(feature = "guest-apic-bus")]
+    let mut apic_claim = {
+        let shadow = if vmcb.read_u64(0x68).map_err(svm_err_to_vmm)? & 1 != 0 { 3 } else { 0 };
+        let occupied = vmcb.read_int_control().map_err(svm_err_to_vmm)? & 0x100 != 0
+            || vmcb.read_u64(0xa8).map_err(svm_err_to_vmm)? & (1 << 31) != 0;
+        let target = unsafe { (*vcpu).table_slot as usize };
+        let flags = vmcb.read_guest_rflags().map_err(svm_err_to_vmm)?;
+        static CLAIM_LOG: AtomicU64 = AtomicU64::new(0);
+        let local = unsafe { &(*vm).guest_apic }.lock().local[target];
+        if local.pending.irr.iter().any(|bits| *bits != 0)
+            && CLAIM_LOG.fetch_add(1, Ordering::Relaxed) < 24 {
+            crate::serial_println!("[HYP] concurrency claim wait: target={} rip={:#x} flags={:#x} shadow={:#x} ctl={:#x} event={:#x} local={:?}",
+                target, vmcb.read_rip().unwrap_or(0), flags, shadow,
+                vmcb.read_int_control().unwrap_or(0), vmcb.read_u64(0xa8).unwrap_or(0), local);
+        }
+        let claim = guest_apic_runtime::claim(vm, unsafe { (*vcpu).table_slot as usize },
+            vmcb.read_guest_rflags().map_err(svm_err_to_vmm)?, shadow, occupied);
+        // This backend currently has no virtual-NMI-mask lifecycle. Keep an
+        // unsupported NMI pending instead of fabricating safe reinjection.
+        if claim.encoding() & 0x700 == 0x200 {
+            return Err(VmmError::UnsupportedBackendFeature("svm guest APIC NMI requires virtual NMI mask"));
+        }
+        if claim.encoding() != 0 { vmcb.write_u64(0xa8, claim.encoding()).map_err(svm_err_to_vmm)?; }
+        claim
+    };
+
     // One vmrun per SYS_VCPU_RUN (P29-R6). Host interrupts stay masked
     // across the entry so a preempting tick parks in the LAPIC IRR --
     // its vector is readable below -- then dispatches normally once the
     // guard drops (DQ-29-8: `ExternalInterrupt`, never `Timer`).
     let (_stub_status, lapic_vector) = crate::arch::x86_64::interrupts::without_interrupts(|| {
+        #[cfg(feature = "guest-apic-bus")]
+        // Service a tick already pending from syscall preparation. Otherwise
+        // each VMRUN can immediately exit on that same unacknowledged IRQ.
+        // No host/guest save-state switch has begun; no bus lock is held.
+        unsafe { core::arch::asm!("sti", "nop", "cli", options(nostack)); }
         // SAFETY: callee contract -- `svm_vmrun_stub` asm entry; VMCB/frame state per the vmrun call convention.
         let status = unsafe { svm::svm_vmrun_stub(vmcb.phys(), hsave_pa, frame) };
         (status, svm::lapic_exit_vector())
@@ -3242,6 +3336,25 @@ fn svm_vcpu_run(
         rdx: frame.rdx,
         vector,
     };
+    #[cfg(feature = "guest-apic-bus")]
+    if apic_claim.encoding() != 0 {
+        vmcb.write_u64(0xa8, 0).map_err(svm_err_to_vmm)?;
+        if raw_exitcode == VM_SVM_EXIT_INVALID {
+            return Err(VmmError::ProbeFailed("svm invalid entry with guest APIC claim"));
+        }
+        apic_claim.complete(record.exitintinfo & (1 << 31) != 0);
+    }
+    if svm_exit_advances_rip(raw_exitcode) {
+        // IOIO supplies its next RIP in EXITINFO2; NRIPS supplies the
+        // other intercepted instruction lengths. Never guess a length.
+        let next = if raw_exitcode == VM_SVM_EXIT_IOIO { record.exitinfo2 } else { record.nrip };
+        if next <= record.rip || next - record.rip > 15 {
+            return Err(VmmError::ProbeFailed("svm intercepted instruction has no valid next RIP"));
+        }
+        vmcb.set_guest_rip(next).map_err(svm_err_to_vmm)?;
+        let shadow = vmcb.read_u64(0x68).map_err(svm_err_to_vmm)?;
+        vmcb.write_u64(0x68, shadow & !1).map_err(svm_err_to_vmm)?;
+    }
     if raw_exitcode == VM_SVM_EXIT_VINTR {
         // The pending virtual interrupt was consumed by hardware -- drop
         // V_IRQ so the next entry does not re-inject it.

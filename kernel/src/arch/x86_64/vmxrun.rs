@@ -851,6 +851,20 @@ pub(crate) fn vcpu_run(
         }
     }
 
+    #[cfg(feature = "guest-apic-bus")]
+    let mut apic_claim = crate::vm::guest_apic_runtime::claim(vm,
+        unsafe { (*vcpu).table_slot as usize },
+        unsafe { vmx::vmread_field(0x6820) }.map_err(|e| vmx_err_to_vmm(e, "ICR flags read"))?,
+        unsafe { vmx::vmread_field(0x4824) }.map_err(|e| vmx_err_to_vmm(e, "ICR shadow read"))?,
+        intr_info & (1 << 31) != 0);
+    #[cfg(feature = "guest-apic-bus")]
+    let intr_info = if apic_claim.encoding() != 0 {
+        let info = apic_claim.encoding();
+        unsafe { vmx::vmwrite_field(0x4016, info) }
+            .map_err(|e| vmx_err_to_vmm(e, "ICR entry write"))?;
+        info
+    } else { intr_info };
+
     crate::serial_println!(
         "[HYP] VM-entry {} phys={:#x}",
         if first_entry { "vmlaunch" } else { "vmresume" },
@@ -1023,7 +1037,7 @@ pub(crate) fn vcpu_run(
         // propagates so a retried run re-presents it rather than
         // silently losing the inject. Same silent-loss class as
         // the deferred latch, on the surface that contract missed.
-        if intr_info & (1u64 << 31) != 0 {
+        if intr_info & (1u64 << 31) != 0 && inject_vector.is_some() {
             unsafe {
                 (*vcpu).staged_inject = inject_vector;
                 (*vcpu).staged_inject_code = exc
@@ -1072,6 +1086,12 @@ pub(crate) fn vcpu_run(
     // (SDM Vol.3C basic-exit-reason table): every other reason
     // leaves RIP pointing at the instruction the guest still owes.
     let entry_failed = ctx.reason & (1u64 << 31) != 0;
+    #[cfg(feature = "guest-apic-bus")]
+    if !entry_failed {
+        let vectoring = unsafe { vmx::vmread_field(0x4408) }
+            .map_err(|e| vmx_err_to_vmm(e, "ICR vectoring read"))?;
+        apic_claim.complete(vectoring & (1 << 31) != 0);
+    }
     // W17 (pf-rev F-W16PF-REV-2): an armed event whose entry
     // bounced on invalid guest state (reason bit31 -- the
     // 0x80000021 image) never delivered; the head consume already
@@ -1079,7 +1099,7 @@ pub(crate) fn vcpu_run(
     // retry's own consume re-presents it through the same single
     // inject path. A deferred vector is never armed, so this can
     // never collide with the re-park above.
-    if entry_failed && intr_info & (1u64 << 31) != 0 {
+    if entry_failed && intr_info & (1u64 << 31) != 0 && inject_vector.is_some() {
         unsafe {
             (*vcpu).staged_inject = inject_vector;
             (*vcpu).staged_inject_code = exc

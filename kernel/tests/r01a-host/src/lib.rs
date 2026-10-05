@@ -8009,6 +8009,8 @@ pub mod syscall {
 // Vm-family registries and the A1 host tests compile it.
 #[path = "../../../src/vm.rs"]
 pub mod vm;
+#[path = "../../../src/guest_apic.rs"]
+pub mod guest_apic;
 
 // Phase 18 / R0.6 A1: the production DmaDomain object model
 // (kernel/src/dma_domain.rs) — unconditional module, mounted so
@@ -11569,6 +11571,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge34", /* Re-aim (audit-merge-34): this lane's pin mod admitted sorted */
         "r_audit_merge35", /* Re-aim (audit-merge-35): this lane's pin mod admitted sorted */
         "r_audit_merge36", /* Re-aim (audit-merge-36): this lane's pin mod admitted sorted */
+        "r_audit_merge37", /* Re-aim (audit-merge-37): this lane's pin mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
@@ -11804,6 +11807,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_exp_revoke",   /* Re-aim (exp-revoke): this lane's pin mod admitted sorted */
         "r_exp_irq",      /* Re-aim (exp-irq): this lane's mod admitted sorted */
         "r_ext_reset_correctness", /* Re-aim (ext-reset-correctness): sorted module admit */
+        "r_ext_smp_concurrency", /* Re-aim (ext-smp-concurrency): sorted module admit */
         "r_ext_smp_ipi",  /* Re-aim (ext-smp-ipi): module admit */
         "r_ext_vcpu_init", /* Re-aim (ext-vcpu-init): sorted module admit */
         "r_ext_vmcs_state", /* Re-aim (ext-vmcs-state): sorted module admit */
@@ -12431,6 +12435,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_tcp_listen", /* Re-aim (w25-tcp-listen): this lane's pin mod admitted sorted */
         "r_w25_udp_datagram", /* Re-aim (w25-udp-datagram): this lane's pin mod admitted sorted */
         "r_w25_unix_socket", /* Re-aim (w25-unix-socket): this lane's pin mod admitted sorted */
+        "r_w25_unshare", /* Re-aim (w25-unshare): this lane's pin mod admitted sorted */
         "r_w25_vcpu_inject", /* Re-aim (w25-vcpu-inject): this lane's pin mod admitted sorted */
 
         "r_w2_choreo_pool_headroom", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -12701,6 +12706,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-34 |", /* Re-aim (audit-merge-34): this lane's ledger row admitted sorted */
         "| audit-merge-35 |", /* Re-aim (audit-merge-35): this lane's ledger row admitted sorted */
         "| audit-merge-36 |", /* Re-aim (audit-merge-36): this lane's ledger row admitted sorted */
+        "| audit-merge-37 |", /* Re-aim (audit-merge-37): this lane's ledger row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
         "| audit-pm-internals |", /* Re-aim (audit-pm-internals): this lane's ledger row admitted sorted */
@@ -12903,6 +12909,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| exp-revoke |",          /* Re-aim (exp-revoke): this lane's ledger row admitted sorted */
         "| exp-irq |",             /* Re-aim (exp-irq): this lane's ledger row admitted sorted */
         "| ext-reset-correctness |", /* Re-aim (ext-reset-correctness): sorted row admit */
+        "| ext-smp-concurrency |", /* Re-aim (ext-smp-concurrency): sorted row admit */
         "| ext-smp-ipi |",         /* Re-aim (ext-smp-ipi): row admit */
         "| ext-vcpu-init |",       /* Re-aim (ext-vcpu-init): sorted row admit */
         "| ext-vmcs-state |",      /* Re-aim (ext-vmcs-state): sorted row admit */
@@ -13455,6 +13462,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-udp-datagram-rev |", /* Re-aim (rev-w25-udp-datagram): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-unix-socket |", /* Re-aim (w25-unix-socket): this lane's ledger row admitted sorted */
         "| w25-unix-socket-rev |", /* Re-aim (rev-w25-unix-socket): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-unshare |", /* Re-aim (w25-unshare): this lane's ledger row admitted sorted */
         "| w25-vcpu-inject |", /* Re-aim (w25-vcpu-inject): this lane's ledger row admitted sorted */
         "| w25-vcpu-inject-rev |", /* Re-aim (rev-w25-vcpu-inject): review ledger row admitted sorted (pair-adjacent to the impl row) */
 
@@ -24003,6 +24011,8 @@ pub mod r_rev_w25_posix_timer;
 
 // LANE w25-memfd-seal -- the FIRST memfd_create +
 // file-sealing end-to-end in the guest. Every prior file
+// lane proved real filesystem paths (ext2 mount, fileio
+// persist, mmap faults); the anonymous-file door
 // (memfd_create nr 319 + F_ADD_SEALS/F_GET_SEALS fcntl on a
 // real shmem inode) was never exercised. The -nostdlib
 // persona walks the lifecycle: create with
@@ -24256,6 +24266,72 @@ pub mod r_corr_w25_memfd_seal;
 // successor_admits hatch. /* Re-aim
 // (corr-w25-rlimit-rusage): this lane's END decl */
 pub mod r_corr_w25_rlimit_rusage;
+// LANE audit-merge-37 -- integrator-quality audit of the
+// window since audit-merge-36's own landing `db4f870c6`
+// (bound `01f81be2d`, audited tip `9efdc3137`). Six merges
+// verified: `73c0c1c27` corr-w25-acct, `abdd9f93c`
+// rev-w25-posix-timer, `f5e418750` w25-memfd-seal,
+// `09c0a491f` w25-rlimit-rusage, `d6297e9ad`
+// rev-w25-dns-resolve, `b0f332773` corr-w25-posix-timer,
+// plus the three integrator heals `d6cb11ed9`/`2a60af453`/
+// `9efdc3137` verified verbatim-minimal. Verdict
+// 1c/0M/3m/2n: b0f332773 committed a live diff3 marker
+// block in .gitignore :1219-1242 (union content inside
+// complete -- c-AM37-1); f5e418750 dropped two END-decl
+// comment lines from the r_w25_memfd_seal block
+// (m-AM37-1); 73c0c1c27 resolved `| w25-acct |` to P1's
+// stale `__acct_update_integrals` variant (m-AM37-2);
+// b0f332773 resolved `| w25-posix-timer |` to P1's pre-F-2
+// phrasing (m-AM37-3); one .gitignore separator blank lost
+// (n-AM37-1); the 9efdc3137 prov rewrite re-derived
+// memfd's entry to union-final figures, disclosed
+// (n-AM37-2). The 09c0a491f arm-row splice defect healed
+// in-window via d6cb11ed9 + 9efdc3137. Pins
+// kernel/tests/r01a-host/src/r_audit_merge37.rs; doc
+// docs/audits/AUDIT-MERGE-37.md; lane doc
+// docs/tracku/AUDIT_MERGE_37.md; sidecar
+// kernel/logs/solo-integration/audit-merge-37.cmd.txt;
+// evidence kernel/logs/audit-merge-37/. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (audit-merge-37): this
+// lane's END decl */
+pub mod r_audit_merge37;
+// LANE w25-unshare -- the FIRST Linux namespace path
+// end-to-end in the guest. Prior process paths covered
+// fork/exec/waitpid, ptrace, acct, rlimit, signal, posix
+// timers, sysv sem/mq/shm, fifo/unix sockets; the
+// namespace doors (unshare nr 272, setns nr 308, the
+// /proc/self/ns magic links over readlink nr 89, the
+// CLONE_NEW* flag bits, sethostname nr 170 + uname nr 63
+// for the hostname read-back) were never exercised.
+// Persona tools/linux-guest/src/w25-unshare-init.c
+// (-nostdlib static /init over the frozen w25-proc-uart.h
+// + the lane-local w25-unshare-uart.h door; pack
+// tools/linux-guest/pack-w25-unshare-initramfs.sh,
+// standalone newc cpio): readlink the four
+// /proc/self/ns links for the pre-unshare inode identities
+// verbatim -> unshare(CLONE_NEWNS|CLONE_NEWUTS) rc=0 ->
+// re-read all four for the dif=1/dif=0 new-vs-kept proof
+// -> sethostname("w25un-ns") inside the new UTS ns ->
+// setns back through the nsp-pinned fds to the original
+// objects (inodes equal, original hostname back) -> the
+// unprivileged child's four verbatim rcs over a pipe
+// (NEWPID -EPERM, NEWNET -EPERM, NEWUSER the designed-open
+// door rc=0, the post-userns atomic triple -EPERM) -> the
+// parent's unshare(CLONE_NEWPID|CLONE_PARENT) -EINVAL --
+// the version-invariant invalid combo. Emit-after-check:
+// every `w25un <stage>` mark emits only after its own rc
+// check; aborts `w25un fail <stage>` (zero fail guards).
+// Census `w25un done:` field-exact at teardown. Carrier
+// kernel/logs/w25-unshare/carrier-release.host-smp1-m768.log
+// sha256 + marker fields; sidecar
+// kernel/logs/solo-integration/w25-unshare.cmd.txt. Decl
+// at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w25-unshare):
+// this lane's END decl */
+pub mod r_w25_unshare;
+// ext-smp-concurrency: destination, HLT race, concurrent INIT and VMCS products.
+pub mod r_ext_smp_concurrency;
 
 // LANE w25-seccomp -- the first seccomp-BPF path proved e2e in
 // the LDD guest: prctl(PR_SET_NO_NEW_PRIVS) ->

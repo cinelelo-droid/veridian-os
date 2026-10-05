@@ -1,0 +1,34 @@
+Paired selected audit-merge-37 module; 32MiB stack; one thread; NOT a whole-suite claim.
+BASE 80d0f35ac1ca192befea919d3085fe706fff817f, clean detached worktree.
+CURRENT implementation working tree; original-base and final integration pairs retained separately.
+base=audit37-base-selected.log SHA256=e945773c0ec755d069b2ae65f93b691f0661846d2517d7be2efd1e9ffa8a78a9
+head=audit37-head-selected.log SHA256=310b7a0ba73f6836bae21d7f069c572a7868510b9d419e05e04449058f63911c
+BASE passed/failed/ignored=(16, 0, 0); CURRENT=(13, 3, 0)
+inherited-red=0 newly-red=3 newly-green=0 added-tests=0
+Every new failure is classified below, with its actual assertion output.
+Original pins are preserved; green semantic products do not imply the whole suite is green.
+
+r_audit_merge37::tests::decl_census
+CLASS: Exact historical pub-mod census is 1118; this lane adds the source-executed guest_apic module and r_ext_smp_concurrency, producing 1120. Both canonical admissions and END ordering pass; no existing declaration is removed. The old census assertion is preserved.
+ACTUAL ASSERTION:
+thread 'r_audit_merge37::tests::decl_census' (1030) panicked at src/r_audit_merge37.rs:373:9:
+assertion `left == right` failed: decl census drifted
+  left: 1120
+ right: 1118
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+r_audit_merge37::tests::defect_states_verbatim
+CLASS: Exact historical fn-defect text-site census is 780; the two new real-finding semantic test functions add two sites, producing 782. Four fixed-state/base-red witnesses pass without changing any prior defect assertion. The audit census is preserved.
+ACTUAL ASSERTION:
+thread 'r_audit_merge37::tests::defect_states_verbatim' (1034) panicked at src/r_audit_merge37.rs:612:9:
+assertion `left == right` failed: defect fn-site census drifted (audited 759 + own-file sites)
+  left: 782
+ right: 780
+
+r_audit_merge37::tests::merge_unions_verified
+CLASS: Exact historical TRACK-U row census is 900; this lane's singleton END row produces 901. All audit-37 lane admissions, sorted positions, restored junctions and bookkeeping pass. The old row-count assertion is preserved; this is the authorized new-lane admission.
+ACTUAL ASSERTION:
+thread 'r_audit_merge37::tests::merge_unions_verified' (1041) panicked at src/r_audit_merge37.rs:261:9:
+assertion `left == right` failed: TRACK-U row census drifted
+  left: 901
+ right: 900

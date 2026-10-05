@@ -1266,6 +1266,24 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/corr-w25-rlimit-rusage/**/*.log
 !kernel/logs/corr-w25-rlimit-rusage/**/*.txt
 
+# audit-merge-37 lane evidence dir (the paired base/head
+# suite logs + sorted FAILED lists + the union
+# classification transcript under kernel/logs/
+# audit-merge-37/; the c + three m defect pins stay
+# expected-red until the integrator resolves the marker
+# block + restores the dropped lines/row texts).
+!kernel/logs/audit-merge-37/**/*.log
+!kernel/logs/audit-merge-37/**/*.txt
+
+# w25-unshare lane carrier evidence (the guest namespace
+# leg's carrier log + the runner's cmd.txt sidecar live
+# under kernel/logs/w25-unshare/).
+!kernel/logs/w25-unshare/**/*.log
+!kernel/logs/w25-unshare/**/*.txt
+# ext-smp-concurrency carrier and proof evidence
+!kernel/logs/ext-smp-concurrency/**/*.log
+!kernel/logs/ext-smp-concurrency/**/*.txt
+
 # w25-seccomp lane evidence dir (the carrier log +
 # cmd.txt record under kernel/logs/w25-seccomp/)
 !kernel/logs/w25-seccomp/**/*.log

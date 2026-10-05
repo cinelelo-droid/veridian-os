@@ -116,8 +116,7 @@ const SVM_INTERCEPT_IOIO: u64 = 1 << 27;
 const SVM_INTERCEPT_MSR: u64 = 1 << 28;
 const SVM_INTERCEPT_SHUTDOWN: u64 = 1 << 31;
 const SVM_INTERCEPT_VMRUN: u64 = 1 << 32;
-// MISC2 intercepts (APM Vol. 2, VMCB offsets 0x010-0x013): INTR = bit 32
-// of the combined intercept word, NMI = bit 33.
+// APM Vol. 2: INTR/NMI are MISC1 bits 0/1 at offset 0x00c.
 const SVM_INTERCEPT_INTR: u32 = 1 << 0;
 const SVM_INTERCEPT_NMI: u32 = 1 << 1;
 /// F-VMM-1-8: the MISC1 bits `set_intercepts_basic` owns — the word is
@@ -129,8 +128,8 @@ const BASIC_MISC1_INTERCEPTS: u64 = SVM_INTERCEPT_CPUID
     | SVM_INTERCEPT_MSR
     | SVM_INTERCEPT_SHUTDOWN
     | SVM_INTERCEPT_VMRUN;
-/// Same shape for MISC2 — `set_intr_intercepts` owns INTR|NMI only.
-const INTR_MISC2_INTERCEPTS: u32 = SVM_INTERCEPT_INTR | SVM_INTERCEPT_NMI;
+/// Physical interrupt intercepts, separate from the MISC2 VMRUN bit.
+const INTR_MISC1_INTERCEPTS: u32 = SVM_INTERCEPT_INTR | SVM_INTERCEPT_NMI;
 
 
 const SVM_EXIT_CPUID: u64 = 0x072;
@@ -1099,17 +1098,17 @@ impl VmcbPage {
         }
     }
 
-    /// Phase 29 (DQ-29-8): arm the MISC2 INTR/NMI intercepts so a host
+    /// Phase 29 (DQ-29-8): arm the MISC1 INTR/NMI intercepts so a host
     /// tick during `VMRUN` produces `EXIT_INTR`/`EXIT_NMI` rather than
     /// being silently merged into the next unrelated exit. Kept out of
     /// `set_intercepts_basic` so the basic set stays narrow.
     pub(crate) fn set_intr_intercepts(&mut self) -> Result<(), SvmError> {
         // F-VMM-1-8: read-modify-write — only INTR/NMI are owned here;
-        // preserve the rest of the sparse MISC2 word.
-        let misc2 = self.read_u32(VMCB_CONTROL_INTERCEPT_MISC2)?;
+        // Preserve every other MISC1 bit and the entire MISC2 word.
+        let misc1 = self.read_u32(VMCB_CONTROL_INTERCEPT_MISC1)?;
         self.write_u32(
-            VMCB_CONTROL_INTERCEPT_MISC2,
-            (misc2 & !INTR_MISC2_INTERCEPTS) | INTR_MISC2_INTERCEPTS,
+            VMCB_CONTROL_INTERCEPT_MISC1,
+            (misc1 & !INTR_MISC1_INTERCEPTS) | INTR_MISC1_INTERCEPTS,
         )
     }
 
@@ -1154,7 +1153,8 @@ impl VmcbPage {
     }
 
     pub fn set_guest_efer(&mut self, value: u64) -> Result<(), SvmError> {
-        self.write_u64(VMCB_SAVE_EFER, value)
+        // APM 15.5.1 requires guest SVME for a valid VMRUN image.
+        self.write_u64(VMCB_SAVE_EFER, value | EFER_SVME)
     }
 
     pub fn set_guest_rip(&mut self, value: u64) -> Result<(), SvmError> {
@@ -1377,7 +1377,8 @@ impl VmcbPage {
                     self.write_u32(block + 4, value as u32)
                 }
             }
-            36..=39 => self.write_u64(SREG_CR_FIELDS[idx - 36], value),
+            39 => self.set_guest_efer(value),
+            36..=38 => self.write_u64(SREG_CR_FIELDS[idx - 36], value),
             _ => Err(SvmError::VmcbOffsetOutOfRange(idx)),
         }
     }
@@ -1667,7 +1668,17 @@ pub(crate) unsafe fn svm_vmrun_stub(
             "mov rdi, [rsi + 40]",
             "mov rsi, [rsi + 32]",
             "mov rax, [rsp + 16]",
+            // CLGI still fences the host; VMRUN sets GIF for the guest.
+            // With V_INTR_MASKING, host IF=1 permits physical tick exits
+            // even while the guest's IF is zero. VMEXIT clears GIF, so
+            // CLI below executes before any host interrupt can dispatch.
+            ".if {preemptible}",
+            "sti",
+            ".endif",
             ".byte 0x0f, 0x01, 0xd8",
+            ".if {preemptible}",
+            "cli",
+            ".endif",
             "push rdi",
             "mov rdi, [rsp + 16]",
             "mov [rdi + 0], rax",
@@ -1708,6 +1719,7 @@ pub(crate) unsafe fn svm_vmrun_stub(
             lateout("r9") _,
             lateout("r10") _,
             lateout("r11") _,
+            preemptible = const cfg!(feature = "guest-apic-bus") as u32,
         );
     }
     status
@@ -1814,10 +1826,22 @@ impl SvmInterceptBitmaps {
     /// `crate::vm::provision_vm_state` when the Vm selects the SVM
     /// backend.
     pub fn new() -> Result<Self, SvmError> {
-        Ok(Self {
+        let mut maps = Self {
             iopm: SvmPage::new_zeroed_order("vm-iopm", IOPM_ORDER)?,
             msrpm: SvmPage::new_zeroed_order("vm-msrpm", MSRPM_ORDER)?,
-        })
+        };
+        #[cfg(feature = "guest-apic-bus")]
+        {
+            // The Linux device model owns guest port I/O and APIC MSRs.
+            // Keep unrelated MSRs native: VMCB VMLOAD/VMSAVE owns STAR,
+            // LSTAR, CSTAR, SFMASK and KERNEL_GS_BASE across vCPU switches.
+            unsafe { core::ptr::write_bytes(maps.iopm.virt as *mut u8, 0xff, 12 * 1024); }
+            for msr in [0x1b, 0x6e0, 0xc0000080, 0xc0000100, 0xc0000101] {
+                maps.intercept_msr(msr, true, true, true)?;
+            }
+            for msr in 0x800..=0x8ff { maps.intercept_msr(msr, true, true, true)?; }
+        }
+        Ok(maps)
     }
 
     pub fn iopm_phys(&self) -> u64 {

@@ -4291,7 +4291,10 @@ fn w15_exc_forensics(gmap: &GpaMap, vcpu_cptr: u64, vector: u64) {
 // after the probe gates and before the shell exec. The pinned
 // needles stay verbatim; the token order puts the w24 evidence
 // before the reboot driver's terminal doors.
+#[cfg(not(feature = "ext-smp-concurrency"))]
 const CMDLINE: &[u8] = b"console=ttyS0,115200 earlycon=uart,io,0x3f8,115200 nokaslr rdinit=/init rodata=off pfprobe conprobe loglevel=3 nohz=off reboot=t rngprobe tickprobe\0";
+#[cfg(feature = "ext-smp-concurrency")]
+const CMDLINE: &[u8] = b"earlycon=uart,io,0x3f8,115200 nokaslr rdinit=/init loglevel=6 nohz=off pci=off 8250.nr_uarts=0\0";
 
 /// Per-pool draw cursor over the grant band — the child retypes its
 /// guest-RAM zeros and authored frames from the low pools first (init
@@ -4365,8 +4368,10 @@ fn w17r_reserve_payload(
     };
     put(2, KERNEL_GPA as u64, kernel_end_gpa - KERNEL_GPA as u64);
     put(3, initrd_gpa, initrd_end_gpa - initrd_gpa);
+    #[cfg(feature = "ext-smp-concurrency")]
+    put(4, 0x0600_0000, 4096);
     page[zeropage::E820_ENTRIES_OFF..zeropage::E820_ENTRIES_OFF + 4]
-        .copy_from_slice(&4u32.to_le_bytes());
+        .copy_from_slice(&(if cfg!(feature = "ext-smp-concurrency") { 5u32 } else { 4u32 }).to_le_bytes());
 }
 
 /// W17 (clean-reboot): re-map an authored frame's slot at
@@ -11851,6 +11856,8 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut extint_ring = [0u64; 4];
     let mut extint_ring_len = 0usize;
     let mut extint_streak = 0u64;
+    #[cfg(feature = "ext-smp-concurrency")]
+    let mut rep_progress = [u64::MAX; 3];
     let mut extint_dumped = false;
     // W9 (native-halt-console): tight-exit-loop bound — an intercepted
     // exit class recurring at the same guest RIP thousands of times in
@@ -12668,6 +12675,27 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25rl_epm = 0u64;
     let mut w25rl_inv = 0u64;
     let mut w25rl_all = 0u64;
+    // W25 (unshare): per-stage census counters for the
+    // /proc/self/ns readlink -> unshare(NEWNS|NEWUTS) ->
+    // dif -> sethostname -> setns-rejoin -> NEWPID -EPERM ->
+    // NEWNET -EPERM -> NEWUSER designed-open ->
+    // NEWUSER|NEWPID|NEWNET atomic bound -> NEWPID|PARENT
+    // -EINVAL persona's COM1 marks. A zero is a stage the
+    // wire never saw (the honest bound -- e.g. a refused
+    // unshare would park the persona at `fail uns`), never
+    // an aborted post.
+    let mut w25un_ini = 0u64;
+    let mut w25un_nsp = 0u64;
+    let mut w25un_uns = 0u64;
+    let mut w25un_dif = 0u64;
+    let mut w25un_hnm = 0u64;
+    let mut w25un_sns = 0u64;
+    let mut w25un_npd = 0u64;
+    let mut w25un_nnt = 0u64;
+    let mut w25un_nus = 0u64;
+    let mut w25un_ncb = 0u64;
+    let mut w25un_inv = 0u64;
+    let mut w25un_all = 0u64;
     // W25 (seccomp): the seccomp-BPF persona's stage tallies --
     // nnp through all are the persona's marks in wire order (epm
     // is the ERRNO-verdict -EPERM on the filtered getppid, kil
@@ -12908,6 +12936,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 break;
             }
             smp.observe(vm_cptr, &lapic);
+            #[cfg(not(feature = "ext-smp-concurrency"))]
             smp.solicit_warm(vm_cptr, &mut lapic);
             smp.step(&gmap, &mut hpet, &mut ioapic, vcpu_cptr, &mut lapic);
             if smp.complete() {
@@ -13402,9 +13431,16 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         let mut exit = 0u64;
         let mut p0 = 0u64;
         let mut p1 = 0u64;
+        #[cfg(feature = "ext-smp-concurrency")]
+        let ap_io = smp.take_io();
+        #[cfg(feature = "ext-smp-concurrency")]
+        let vcpu_cptr = if ap_io.is_some() { crate::boot::smp::AP_SLOT } else { vcpu_cptr };
         #[cfg(feature = "ext-smp-ipi")]
         {
-            smp.bsp_entries += 1;
+            #[cfg(feature = "ext-smp-concurrency")]
+            if ap_io.is_none() { smp.bsp_entries += 1; }
+            #[cfg(not(feature = "ext-smp-concurrency"))]
+            { smp.bsp_entries += 1; }
         }
         // W25 (exit-freeze): the in-flight marker -- the last
         // `w25 enter` line with no following exit output names the
@@ -13417,7 +13453,14 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
             print_u64(exits);
             print("\n");
         }
-        match vcpu_run(vcpu_cptr, &mut exit, &mut p0, &mut p1) {
+        #[cfg(feature = "ext-smp-concurrency")]
+        let run_result = if let Some((kind, info, value)) = ap_io {
+            exit = kind; p0 = info; p1 = value;
+            Ok(())
+        } else { vcpu_run(vcpu_cptr, &mut exit, &mut p0, &mut p1) };
+        #[cfg(not(feature = "ext-smp-concurrency"))]
+        let run_result = vcpu_run(vcpu_cptr, &mut exit, &mut p0, &mut p1);
+        match run_result {
             Ok(()) => {
                 // W7 (linux-guest-init): the entry-fail storm — KVM's
                 // guest-state re-check bounces a nested `vmresume` at a
@@ -14743,6 +14786,8 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 }
                 match exit {
                     VCPU_RUN_EXIT_IO => {
+                        #[cfg(feature = "ext-smp-concurrency")]
+                        if smp.service_door(&gmap, vcpu_cptr, 0, p0, p1) { continue; }
                         let port = con::io_port(p0);
                         // W21: ISA serial windows this leg does not
                         // serve (COM2/3/4) -- counted before the
@@ -16382,6 +16427,42 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         if uart.line(n).contains("w25rl all ") {
                                             w25rl_all += 1;
                                         }
+                                        if uart.line(n).contains("w25un ini ") {
+                                            w25un_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25un nsp ") {
+                                            w25un_nsp += 1;
+                                        }
+                                        if uart.line(n).contains("w25un uns ") {
+                                            w25un_uns += 1;
+                                        }
+                                        if uart.line(n).contains("w25un dif ") {
+                                            w25un_dif += 1;
+                                        }
+                                        if uart.line(n).contains("w25un hnm ") {
+                                            w25un_hnm += 1;
+                                        }
+                                        if uart.line(n).contains("w25un sns ") {
+                                            w25un_sns += 1;
+                                        }
+                                        if uart.line(n).contains("w25un npd ") {
+                                            w25un_npd += 1;
+                                        }
+                                        if uart.line(n).contains("w25un nnt ") {
+                                            w25un_nnt += 1;
+                                        }
+                                        if uart.line(n).contains("w25un nus ") {
+                                            w25un_nus += 1;
+                                        }
+                                        if uart.line(n).contains("w25un ncb ") {
+                                            w25un_ncb += 1;
+                                        }
+                                        if uart.line(n).contains("w25un inv ") {
+                                            w25un_inv += 1;
+                                        }
+                                        if uart.line(n).contains("w25un all ") {
+                                            w25un_all += 1;
+                                        }
                                         // W25 (seccomp): the
                                         // seccomp-BPF persona's
                                         // stage marks in wire
@@ -17673,6 +17754,8 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         if con::msr_is_write(p0) {
                             match con::msr_write_kind(msr) {
                                 con::MsrWrite::Efer => {
+                                    #[cfg(feature = "ext-smp-concurrency")]
+                                    let p1 = (p1 & !0x400) | (vcpu_sreg_read(vcpu_cptr, VCPU_SREG_EFER).unwrap_or(efer) & 0x400);
                                     // Union (corr-w8-sparse-init-null
                                     // + corr-w7-linux-guest-init):
                                     // forward the door write again —
@@ -17745,7 +17828,12 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             }
                         } else {
                             let v = match con::msr_read_kind(msr) {
-                                con::MsrWrite::Efer => efer,
+                                con::MsrWrite::Efer => {
+                                    #[cfg(feature = "ext-smp-concurrency")]
+                                    { vcpu_sreg_read(vcpu_cptr, VCPU_SREG_EFER).unwrap_or(efer) }
+                                    #[cfg(not(feature = "ext-smp-concurrency"))]
+                                    { efer }
+                                },
                                 con::MsrWrite::FsBase => fs_base,
                                 con::MsrWrite::GsBase => gs_base,
                                 con::MsrWrite::Apic => lapic.read(msr),
@@ -18257,6 +18345,17 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         }
                     }
                     VCPU_RUN_EXIT_HALT | VCPU_RUN_EXIT_PAUSE => {
+                        #[cfg(feature = "ext-smp-concurrency")]
+                        if exit == VCPU_RUN_EXIT_HALT {
+                            // Poll both run doors: the kernel owns the private
+                            // ICR wake, so the old userspace broadcast mailbox
+                            // cannot decide when this vCPU is deliverable.
+                            if !halt_dumped {
+                                halt_dumped = true;
+                                print("[vmm_smoke] concurrency BSP HLT wait\n");
+                            }
+                            continue;
+                        }
                         // W9 (native-halt-console): the first halt
                         // dumps the guest-side park picture (IF, IDT,
                         // stack); the run then resumes — a caller that
@@ -19696,6 +19795,17 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         // A parked guest recurs on a tiny RIP set — the
                         // first long streak runs the full census and a
                         // still-longer one is the honest bound.
+                        #[cfg(feature = "ext-smp-concurrency")]
+                        {
+                            // REP can retire iterations while its RIP stays
+                            // fixed across host ticks (the decompressor copy).
+                            let progress = [VCPU_REG_RCX, VCPU_REG_RSI, VCPU_REG_RDI]
+                                .map(|reg| vcpu_reg_read(vcpu_cptr, reg).unwrap_or(u64::MAX));
+                            if progress != rep_progress {
+                                extint_streak = 0;
+                                rep_progress = progress;
+                            }
+                        }
                         if !extint_dumped && extint_streak >= 16 {
                             extint_dumped = true;
                             print("[vmm_smoke] w9 extint park census\n");
@@ -21229,6 +21339,42 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25rl all ") {
             w25rl_all += 1;
         }
+        if uart.line(uart.pending()).contains("w25un ini ") {
+            w25un_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25un nsp ") {
+            w25un_nsp += 1;
+        }
+        if uart.line(uart.pending()).contains("w25un uns ") {
+            w25un_uns += 1;
+        }
+        if uart.line(uart.pending()).contains("w25un dif ") {
+            w25un_dif += 1;
+        }
+        if uart.line(uart.pending()).contains("w25un hnm ") {
+            w25un_hnm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25un sns ") {
+            w25un_sns += 1;
+        }
+        if uart.line(uart.pending()).contains("w25un npd ") {
+            w25un_npd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25un nnt ") {
+            w25un_nnt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25un nus ") {
+            w25un_nus += 1;
+        }
+        if uart.line(uart.pending()).contains("w25un ncb ") {
+            w25un_ncb += 1;
+        }
+        if uart.line(uart.pending()).contains("w25un inv ") {
+            w25un_inv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25un all ") {
+            w25un_all += 1;
+        }
         // W25 (seccomp): the same per-stage needles in the
         // tail-flush mirror -- an unfinished line's marks count
         // exactly once (the THR-line scan already cleared the
@@ -21279,6 +21425,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         // w25-vcpu-inject: the leg's teardown probe rides the
         // real ICR decode once, at census time, so `icr=` and
         // `bound=` stay frozen names. `lapic` is the BSP's unit.
+        #[cfg(not(feature = "ext-smp-concurrency"))]
         smp.w25inj_probe(&mut lapic);
         smp.finish(exits, &lapic);
     }
@@ -23083,6 +23230,38 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25rl_inv);
     print(" all=");
     print_u64(w25rl_all);
+    print("\n");
+
+    // W25 (unshare) census: ini through all are the persona's
+    // stage marks in wire order (npd/nnt are the unprivileged
+    // -EPERM refusals; nus the designed-open userns answer;
+    // ncb the order-sensitive atomic triple; inv the
+    // NEWPID|PARENT -EINVAL). A zero is a stage the wire
+    // never saw (the honest bound), never an aborted post.
+    print("[vmm_smoke] w25un done: ini=");
+    print_u64(w25un_ini);
+    print(" nsp=");
+    print_u64(w25un_nsp);
+    print(" uns=");
+    print_u64(w25un_uns);
+    print(" dif=");
+    print_u64(w25un_dif);
+    print(" hnm=");
+    print_u64(w25un_hnm);
+    print(" sns=");
+    print_u64(w25un_sns);
+    print(" npd=");
+    print_u64(w25un_npd);
+    print(" nnt=");
+    print_u64(w25un_nnt);
+    print(" nus=");
+    print_u64(w25un_nus);
+    print(" ncb=");
+    print_u64(w25un_ncb);
+    print(" inv=");
+    print_u64(w25un_inv);
+    print(" all=");
+    print_u64(w25un_all);
     print("\n");
 
     // W25 (seccomp): the seccomp-BPF census line -- ini

@@ -5302,6 +5302,8 @@ impl CapabilitySpace {
             })?;
             gmem_id = gmem_handle.id;
             let vm_handle = self.alloc_vm(VmObject {
+                #[cfg(feature = "guest-apic-bus")]
+                guest_apic: Mutex::new(crate::guest_apic::Bus::new()),
                 backend,
                 lifecycle: VmLifecycle::Created,
                 vcpu_table: [None; vm::MAX_VCPUS_PER_VM],
@@ -7524,6 +7526,8 @@ impl CapabilitySpace {
             .as_mut()
             .expect("vm object resolved above")
             .vcpu_table[table_slot] = Some(vcpu_id);
+        #[cfg(feature = "guest-apic-bus")]
+        { self.vm_object_mut(vm_id).expect("owning VM").guest_apic.lock().populated |= 1 << table_slot; }
         Ok(table_slot as u64)
     }
 
@@ -11659,6 +11663,9 @@ impl CapabilitySpace {
                 BUSY.fetch_add(1, Ordering::Relaxed);
                 return Err(VmmError::VmBusy);
             }
+            #[cfg(feature = "guest-apic-bus")]
+            let apic_vm = self.vm_object_mut(cap.object_ref).ok_or(VmmError::VmNotFound)?
+                as *mut vm::VmObject;
             let vcpu = self.vcpu_object_mut(id).ok_or(VmmError::VcpuNotFound)?;
             let vcpu_ptr = vcpu as *mut vm::VcpuObject;
             let latch_ptr = unsafe { core::ptr::addr_of!((*vcpu_ptr).latch) };
@@ -11680,6 +11687,13 @@ impl CapabilitySpace {
                 }
                 vcpu.wait_sipi = false;
                 SIPIS.fetch_add(1, Ordering::Relaxed);
+            }
+            #[cfg(feature = "guest-apic-bus")]
+            {
+                // Target latch stays held across both delivery-domain clears.
+                let mut bus = unsafe { &(*apic_vm).guest_apic }.lock();
+                if phase == 0 { bus.reset_target(target as usize); }
+                else { bus.release_target(target as usize); }
             }
             Ok(())
         })();
@@ -16615,6 +16629,12 @@ impl CapabilitySpace {
         if let Some(vm) = self.vm_object_mut(vm_id) {
             if vm.vcpu_table.get(table_slot) == Some(&Some(vcpu_id)) {
                 vm.vcpu_table[table_slot] = None;
+                    #[cfg(feature = "guest-apic-bus")]
+                    {
+                        let mut bus = vm.guest_apic.lock();
+                        bus.populated &= !(1 << table_slot);
+                        bus.reset_target(table_slot);
+                    }
             }
         }
 
