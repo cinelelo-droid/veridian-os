@@ -7,10 +7,13 @@ RUNNER:    worktree
 BASE:      wave1/integration @2125d81f6 (paired worktree
            /tmp/veridian-base-w25km, detached)
 BRANCH:    corr/w25-syslog-kmsg (lane corr-w25-syslog-kmsg)
-COMMITS:   <patch-on-commit-2> corr-w25-syslog-kmsg: close all
-           3 rev-w25-syslog-kmsg findings
+COMMITS:   3d4e39b96 corr-w25-syslog-kmsg: close all 3
+           rev-w25-syslog-kmsg findings
            + a gate commit landing the gate logs + this
-           sidecar's patched numbers
+           sidecar's patched numbers (the suite-tested
+           tree is 3d4e39b96; the committed head carries
+           that same tree plus the gate logs and this
+           sidecar)
 PR:        base wave1/integration, title
            `corr-w25-syslog-kmsg: x3`
 VERDICT:   all three defect pins green -- via real fixes:
@@ -129,23 +132,60 @@ EXPECTED-RED (integrator-owned, not chased) --
 
 PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
   base  /tmp/veridian-base-w25km @2125d81f6 detached:
-        test result: <PATCHED-AFTER-RUN>
+        test result: FAILED. 10503 passed; 729 failed;
+        19 ignored; 0 measured; 0 filtered out;
+        finished in 53.11s
         (sorted list kernel/logs/corr-w25-syslog-kmsg/
-        base-failed.txt; verbatim suite log base-suite.log)
-  head  this worktree @<PATCHED-AFTER-RUN> committed:
-        test result: <PATCHED-AFTER-RUN>
+        base-failed.txt, 729 entries; verbatim suite log
+        base-suite.log)
+  head  this worktree @3d4e39b96 committed:
+        test result: FAILED. 10485 passed; 753 failed;
+        19 ignored; 0 measured; 0 filtered out;
+        finished in 56.49s
         (sorted list kernel/logs/corr-w25-syslog-kmsg/
-        head-failed.txt; verbatim suite log head-suite.log)
+        head-failed.txt, 753 entries; verbatim suite log
+        head-suite.log)
   base-only (healed, base-red -> head-green) -- expected
         exactly the three defect pins, each flipped by its
         real fix:
         r_rev_w25_syslog_kmsg::tests::defect_m_w25km_rev1_first_kmsg_claim_falsified
         r_rev_w25_syslog_kmsg::tests::defect_n_w25km_rev2_dbg_pos_scan_sentinel
         r_rev_w25_syslog_kmsg::tests::defect_n_w25km_rev3_opn_wrt_emit_before_check
-  head-only (new red) -- sibling self-purity pins, all
+  head-only (new red) -- 27 sibling self-purity pins, all
         integrator-owned expected-red (a prior lane's
         frozen scope cannot name a successor lane's file):
-        <PATCHED-AFTER-RUN>
+        r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+        r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+        r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+        r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+        r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+        r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+        r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+        r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+        r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes
+        r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+        r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+        r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+        r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+        r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+        r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+        r_rev_w15_blk_mount::tests::zero_production_bytes
+        r_rev_w15_exception_delivery::tests::zero_production_bytes_rederived
+        r_rev_w15_net_bind::tests::zero_production_bytes_rederived
+        r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+        r_rev_w16_unsafe_docs::tests::bookkeeping
+        r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+        r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+        r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+        r_rev_w21_console_open::tests::zero_unowned_production_bytes
+        r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+        r_rev_w25_file_mmap::tests::impl_scope_zero_production
+        r_w24_http_complete::tests::lane_scope_is_evidence_only
+        -- every name is a committed-delta scope/record/
+        bookkeeping pin on a prior lane; this lane's pin
+        file, review-doc addendum, TRACK-U row, corr doc,
+        tools persona edit and gate logs are successor
+        bytes those frozen scopes cannot declare
 
 GATES (verbatim tails):
   host pin suite (paired):
@@ -153,14 +193,25 @@ GATES (verbatim tails):
       R01A_HOST_REPO_ROOT=<wt> \
       cargo test --manifest-path \
       <wt>/kernel/tests/r01a-host/Cargo.toml --lib
-    base test result: <PATCHED-AFTER-RUN>
-    head test result: <PATCHED-AFTER-RUN>
-    (sorted FAILED comm expected = exactly the three
-    defect pins base-only + integrator-owned self-purity
-    pins head-only; suite logs + sorted lists committed
-    under kernel/logs/corr-w25-syslog-kmsg/)
+    base test result: FAILED. 10503 passed; 729 failed;
+        19 ignored; 0 measured; 0 filtered out;
+        finished in 53.11s
+    head test result: FAILED. 10485 passed; 753 failed;
+        19 ignored; 0 measured; 0 filtered out;
+        finished in 56.49s
+    (sorted FAILED comm = exactly the three defect pins
+    base-only + 27 sibling self-purity pins head-only;
+    suite logs + sorted lists committed under
+    kernel/logs/corr-w25-syslog-kmsg/)
   bash tools/check-abi-freeze.sh
-    <PATCHED-AFTER-RUN>
+    PASS: all 74 manifest-touching transition(s) since
+    latest gated manifest commit 3bb2feb4a4e3 are
+    amendment-covered
+    PASS: frozen surface identical to committed manifest
+    (regen provenance verified); one pre-existing
+    historical-commit regen note at 240cc1078e09
+    (A-IPC5-1-ABSOLUTE-DEADLINE.md wording cite),
+    not this lane's transition
   persona rebuild:
     gcc -static -nostdlib -ffreestanding
       -fno-stack-protector -fno-pie -no-pie -Os -Wall
