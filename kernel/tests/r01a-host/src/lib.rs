@@ -12129,6 +12129,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_acct", /* Re-aim (rev-w25-acct): review pin mod admitted sorted */
         "r_rev_w25_acpi_poweroff", /* Re-aim (rev-w25-acpi-poweroff): review pin mod admitted sorted */
         "r_rev_w25_blk_write_path", /* Re-aim (rev-w25-blk-write-path): review pin mod admitted sorted */
+        "r_rev_w25_dns_resolve", /* Re-aim (rev-w25-dns-resolve): review pin mod admitted sorted */
         "r_rev_w25_epoll", /* Re-aim (rev-w25-epoll): review pin mod admitted sorted */
         "r_rev_w25_eventfd", /* Re-aim (rev-w25-eventfd): review pin mod admitted sorted */
         "r_rev_w25_exit_freeze", /* Re-aim (rev-w25-exit-freeze): review pin mod admitted sorted */
@@ -13374,6 +13375,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
         "| w25-blk-write-path-rev |", /* Re-aim (rev-w25-blk-write-path): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-dns-resolve |", /* Re-aim (w25-dns-resolve): this lane's ledger row admitted sorted */
+        "| w25-dns-resolve-rev |", /* Re-aim (rev-w25-dns-resolve): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-epoll |", /* Re-aim (w25-epoll): this lane's ledger row admitted sorted */
         "| w25-epoll-rev |", /* Re-aim (rev-w25-epoll): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-eventfd |", /* Re-aim (w25-eventfd): this lane's ledger row admitted sorted */
@@ -24048,3 +24050,34 @@ pub mod r_w25_memfd_seal;
 // successor_admits hatch. /* Re-aim (w25-rlimit-rusage):
 // this lane's END decl */
 pub mod r_w25_rlimit_rusage;
+
+// LANE rev-w25-dns-resolve -- the hostile independent review of
+// w25-dns-resolve (impl merged at `d4cb8b158`, the lane's
+// self-union; review cut at wave1/integration tip `abdd9f93c`).
+// REVISE 0c/0M/1m/2n: every substantive claim re-derives
+// verbatim from the committed carrier -- the query/answer wire
+// bytes re-decode field-exact (id 0x93c5, flags 0x0100 RD-only
+// / 0x8580 QR|AA|RD|RA, qname w25dr.test, A record RDATA
+// 10.0.2.2 == the resolved value driving a live :7 session),
+// emit-after-check holds on both sides (ok_* fields inside
+// their success branches; dr_* counters inside their gates --
+// the F-W25TM-REV-1 class absent), the census recounts the
+// verbatim prints (drq=1 dra=1 dro=0, zero fabricated marks),
+// the synthesized peer is disclosed on every claims surface,
+// persona+cpio rebuild byte-identical (6e3c7c53../0633247a..),
+// stage_span limit 4045 with the lane's provenance entry
+// verbatim, and the self-union is complete (merge-vs-feat diff
+// touches zero w25dr lines; arm block byte-identical to the
+// lane tip). Findings: F-1 (m) the emitted query's wireform is
+// falsified on two surfaces (doc :78-79 + TRACK-U row claim
+// RD+AD flags + an EDNS OPT RR -- the committed bytes carry
+// flags 0x0100 RD-only and ARCOUNT=0, consistent with the
+// option-less resolv.conf); F-2 (n) the TRACK-U row's "12
+// tests" miscounts the committed 11; F-3 (n) the unexercised
+// resolver surface unnamed (AAAA/AF_UNSPEC, NXDOMAIN, TC->TCP,
+// retry, EDNS0, multi-NS, search, CNAME, hints variants). Pins
+// kernel/tests/r01a-host/src/r_rev_w25_dns_resolve.rs. Decl at
+// END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-dns-resolve):
+// this lane's END decl */
+pub mod r_rev_w25_dns_resolve;

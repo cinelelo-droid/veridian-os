@@ -1224,3 +1224,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # cmd.txt record under kernel/logs/w25-rlimit-rusage/)
 !kernel/logs/w25-rlimit-rusage/**/*.log
 !kernel/logs/w25-rlimit-rusage/**/*.txt
+# rev-w25-dns-resolve lane evidence dir (the hostile
+# review's re-derived needle slices + source audit +
+# suite-diff; the three defect pins stay expected-red
+# until corr).
+!kernel/logs/rev-w25-dns-resolve/**/*.log
+!kernel/logs/rev-w25-dns-resolve/**/*.txt
