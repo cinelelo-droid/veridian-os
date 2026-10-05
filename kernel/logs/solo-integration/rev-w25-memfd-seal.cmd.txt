@@ -1,0 +1,205 @@
+# rev-w25-memfd-seal -- hostile review of w25-memfd-seal
+# (impl @f5e418750, PR #477)
+# (sidecar file; the solo-integration convention is a cmd.txt
+# per lane -- this records what was run and the live-check
+# read-out).
+
+TIMESTAMP: 2026-10-05 UTC (review cut + paired gates + evidence)
+LANE:      rev-w25-memfd-seal
+VERDICT:   REVISE (0 critical / 0 major / 2 minor / 3 notes)
+           -- the hostile independent review of w25-memfd-seal
+           (impl merged at f5e418750, PR #477; review cut at
+           the same tip). Review doc
+           docs/reviews/REVIEW-W25-MEMFD-SEAL.md; pin
+           kernel/tests/r01a-host/src/r_rev_w25_memfd_seal.rs;
+           evidence kernel/logs/rev-w25-memfd-seal/.
+
+SUBJECT:   kernel/logs/w25-memfd-seal/carrier-release.host-smp1-m768.log
+           123,914 lines, sha256
+           71d7bbf80fb8c98edc4ad477b03bb560af53ee99d2885edbfe6e8f54fbd4eefd
+           (recomputed on this tree -- byte-identical to the
+           impl sidecar's recorded claim). The committed
+           `.cmd.txt` runner record IS present beside the
+           log (marker_misses=0 + iter1_terminal_marker=
+           observed + exit_status=0).
+
+RE-DERIVATION SUMMARY (all verified against committed bytes,
+never trusted from the doc/summary):
+  * carrier identity: sha256 + line count recomputed; clean
+    tail `:123914 [vmm_smoke] exiting; teardown via
+    SYS_PROCESS_EXIT`.
+  * marks: all 23 w25md/w25me marks verbatim at the carrier's
+    own line numbers (:47945 :49441 :50765 :52111 :53651
+    :54812 :56211 :57393 :58576 :59759 :60942 :62125 :63818
+    :65023 :66259 :67367 :70966; then :72484 :73808 :75154
+    :76315 :77454 :79298), wire order strictly ascending,
+    each counted stage exactly once; censuses `w25md done:`
+    :123908 (17 fields all=1) + `w25me done:` :123909
+    (6 fields all=1) as the chronological tail after
+    `w25tm done:`; teardown :123914.
+  * decodes recomputed: cre fd=3 fl=3
+    (MFD_CLOEXEC|MFD_ALLOW_SEALING) ino=2; wrt/lrd 28B
+    byte-exact; tr0 pre-seal grow/shrink bound both rc=0
+    bytes intact; gs0==0 at birth; sl1 applied 0x0f;
+    wep/trg/trs/sl2 each -1 == -EPERM verbatim; gs1==15
+    read-back; map va=51ffa000 kernel-chosen cmp=1 um=0;
+    reg/efl each -22 == -EINVAL; w25me fd=3 (first free
+    slot after cl) ino=3 != ino=2 dif=1 computed (not
+    literal); distinct 26B payload; gs0==0 -- seals never
+    leak across memfds.
+  * emit-after-check re-derived HONESTLY: 22 of 23 counted
+    marks emit inside their *_ok/e_* branch (the `all`
+    aggregates emit computed flags after their `ok =`
+    conjunction); `w25md ini` is the SINGLE unconditional
+    emit -- init.c :239-244 posts a literal `ok=1` BEFORE
+    `if (pid != 1) park()` (:245-246). The lane's own
+    comment discloses it ("the mark emits unconditionally")
+    but the stated contract on six surfaces (init.c :66-73,
+    doc stage lead + census section, this-sidecar-format's
+    GUEST DELTA + CENSUS claims on the impl sidecar, impl
+    pin header, TRACK-U row) asserts "every" -- false at
+    ini. The fail-token anti-alias construction is real:
+    `w25md fail <stage>` can never match a counted needle;
+    zero fail-exclusion guards exist and none are needed.
+  * kernel semantics re-derived from upstream mm/memfd.c +
+    fs/fcntl.c, not from the lane's description:
+    memfd_file_seals_ptr covers ANY shmem inode (every
+    tmpfs regular file) + hugetlbfs -- seals are
+    shmem/hugetlbfs-scoped, not memfd-scoped; there is no
+    FMODE_MEMFD (uart.h :42 invents it). memfd_add_seals
+    order: !(f_mode & FMODE_WRITE) -> -EPERM FIRST on any
+    filesystem; bad seal bits -> -EINVAL; seals_ptr NULL ->
+    -EINVAL; *seals & F_SEAL_SEAL -> -EPERM. So a
+    '/'-created tmpfs file is born seals=0 and a writable
+    fd on it ACCEPTS F_ADD_SEALS (rc=0) -- the '/'-file
+    bound is unreachable for the OPPOSITE reason the lane
+    states (the file IS sealable, not self-sealed). Run-1's
+    observed `w25md fail reg rc=-1` is consistent only with
+    the FMODE_WRITE door (a read-only fd) -- it proves
+    nothing about self-sealing. The committed bound is
+    still real: -EINVAL on the procfs non-shmem inode is
+    the honest "seals need a shmem/hugetlbfs backing" door.
+  * flags=0x3 deviation adjudicated TRUE: a
+    non-ALLOW_SEALING memfd is born F_SEAL_SEAL'd (kernel
+    truth) -- the mandated birth-0-then-add lifecycle could
+    not exist under the brief's literal flags.
+  * census machinery: 17 `let mut w25md_*` + 6
+    `let mut w25me_*` counters in linux_leg.rs, each needle
+    armed at exactly two sites (THR live-line arm +
+    tail-flush mirror); `w25md done:`/:22793 + `w25me
+    done:`/:22828 print blocks follow the w25tm block;
+    field print order = census field order.
+  * merge scope: `f5e418750^1..f5e418750` = 13 files
+    exactly (.gitignore, TRACK-U, lane doc, loader.rs,
+    impl sidecar, carrier log + its .cmd.txt, lib.rs,
+    impl pin, pack.sh, init.c, uart.h, linux_leg.rs) --
+    zero kernel/src/shared/libveridian bytes; loader.rs
+    delta is the single limit-line rewrite 4045 -> 4046
+    with the re-aim provenance appended inside the same
+    comment line.
+  * stage_span prov chain verbatim: acct entry ("twelve
+    w25ac/w25ax census arms ... first-LOAD 114th page ...
+    demand 156, band 3888..4044 HELD"), dns entry (140
+    PT_LOAD, HELD 4045), memfd entry (141 PT_LOAD pages
+    (116+14+11) = demand 158, band 3888..4046) -- all
+    present, no prov loss.
+  * FEATURED union ELF rebuilt on this tree
+    (`--features w22-virtio-console`, run-w3 agent.ld
+    RUSTFLAGS): sha256
+    ae3e0409fa3870fb7a8097ae6483ef5ae85ec93cd3c9065fbbe8ad16ef50e79d
+    byte-identical to the impl sidecar's recorded build;
+    readelf LOAD memsz 0x74000 -> 116 + 0xdd20 -> 14 +
+    0xa970 -> 11 = 141 PT_LOAD pages; +16 stack + DDENV =
+    demand 158; live `limit: 4046`, band 3888..4046 inside
+    fence headroom 4046..4096.
+  * persona + pack rebuilt byte-identically: init sha256
+    ecdf26727f439bd0d24f7152c1fa63330b3ab36701075163dc53ad01b6a9823a
+    (11608 bytes -- see F-3), cpio sha256
+    c46b94f6e537493e58e64bdf196cfec2d5419abd977beb643880baec6a9a439e.
+  * negative space: zero `w25md fail`/`w25me fail`/
+    panic/Oops/BUG/vec=0xd; `w25md ` x18 + `w25me ` x7
+    (marks + census prints only); `w25mx ` x0; `w25mf ` x1
+    (the mount-fs sentinel census :123886). Foreign
+    persona-mark censuses all-zero; the always-on
+    w25rtc/w25mf/w25fp/w25fm lines carry platform counters
+    or -1 sentinel fills, not persona marks.
+
+FINDINGS (expected-red until a corr lane heals; defect_*
+pins assert the FIXED state):
+  F-W25MD-REV-1 (m): `w25md ini` emit-before-check +
+    literal ok=1 (init.c :239-244 vs :245-246) -- the only
+    counted stage whose emit precedes its bound; six
+    surfaces assert emit-after-check on every counted mark.
+  F-W25MD-REV-2 (m): seal scope misdescribed on six
+    surfaces -- seals are shmem/hugetlbfs-scoped not
+    memfd-scoped (no FMODE_MEMFD exists); a '/'-tmpfs file
+    is born seals=0 and accepts F_ADD_SEALS on a writable
+    fd; run-1's -EPERM was the FMODE_WRITE door, not a
+    self-sealing file. The demonstrated -EINVAL bound on
+    procfs is real and stays.
+  F-W25MD-REV-3 (n): the impl sidecar records init `11624
+    bytes`; the binary its own co-cited sha256 proves is
+    11608 bytes (stale run-1 figure).
+  F-W25MD-REV-4 (n): the impl sidecar's "every foreign w25
+    census printed all-zero fields" over-reads the wire --
+    w25mf prints -1 sentinel fills (:123886) and
+    w25rtc/w25fp/w25fm print platform counters; the
+    enumerated =0 list is exact.
+  F-W25MD-REV-5 (n): unexercised seal surface named nowhere
+    (MFD_HUGETLB, the born-sealed bound itself,
+    F_SEAL_FUTURE_WRITE/F_SEAL_EXEC, writable-map-then-seal
+    -EBUSY, MAP_SHARED, dup/fork seal sharing).
+
+SECOND PASS (clean tree -- verbatim `test result:` tails;
+paired suites run SEQUENTIALLY from /tmp, separate
+CARGO_TARGET_DIRs):
+  head (lane worktree, committed head): HEAD verbatim tail:
+    `test result: FAILED. 10643 passed; 793 failed; 19
+     ignored; 0 measured; 0 filtered out; finished in 73.74s`
+    -- all 17 re-derivation pins green; the 5 defect_* pins
+    expected-red.
+  base (detached worktree /home/ubuntu/wt-rev-w25-memfd-seal-base
+  @f5e418750 = the merge tip): BASE verbatim tail:
+    `test result: FAILED. 10633 passed; 781 failed; 19
+     ignored; 0 measured; 0 filtered out; finished in 74.41s`
+  paired FAILED-set comm diff (sorted names, comm -23/-13):
+    0 healed; 12 newly-red, every name a classified
+    expected-red class (full record in
+    kernel/logs/rev-w25-memfd-seal/suite-failed-diff.txt):
+    - defect_* expected-red x5 (this review's own pins,
+      asserting FIXED states -- red until corr):
+      r_rev_w25_memfd_seal::tests::defect_m_w25md_rev1_ini_emits_before_check
+      r_rev_w25_memfd_seal::tests::defect_m_w25md_rev2_seal_scope_misdescribed
+      r_rev_w25_memfd_seal::tests::defect_n_w25md_rev3_sidecar_init_size_wrong
+      r_rev_w25_memfd_seal::tests::defect_n_w25md_rev4_foreign_census_claim_overbroad
+      r_rev_w25_memfd_seal::tests::defect_n_w25md_rev5_unexercised_surface_unnamed
+    - tip-diff record-scope class x7 (foreign
+      corr_scope_record_surfaces_only pins trip on any lane's
+      own deliverables via merge-base diff; self-heal at tip
+      post-merge -- the same class the impl sidecar lists
+      x29):
+      r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+      r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+      r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+      r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+      r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+      r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+      r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+
+GATES (verbatim tails):
+  * paired suite legs + tails: SECOND PASS above; invocation
+    verbatim in kernel/logs/rev-w25-memfd-seal/
+    suite-failed-diff.txt.
+  * `bash tools/check-abi-freeze.sh`: PASS -- tail:
+      PASS: all 74 manifest-touching transition(s) since
+        latest gated manifest commit 3bb2feb4a4e3 are
+        amendment-covered
+      PASS: frozen surface identical to committed manifest
+        (regen provenance verified)
+  * `rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_rev_w25_memfd_seal.rs`:
+    clean (no diff post-format).
+  * US-ASCII on every authored file (r_rev_w25_memfd_seal.rs,
+    REVIEW-W25-MEMFD-SEAL.md, evidence-slices.log,
+    source-audit.log, suite-failed-diff.txt, this sidecar):
+    0 non-ASCII bytes each.

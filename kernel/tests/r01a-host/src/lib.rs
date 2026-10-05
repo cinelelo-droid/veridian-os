@@ -11743,6 +11743,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w24_virtio_rng", /* Re-aim (corr-w24-virtio-rng): corr pin mod admitted sorted */
         "r_corr_w25_acct", /* Re-aim (corr-w25-acct): corr pin mod admitted sorted */
         "r_corr_w25_blk_write_path", /* Re-aim (corr-w25-blk-write-path): corr pin mod admitted sorted */
+        "r_corr_w25_dns_resolve", /* Re-aim (corr-w25-dns-resolve): corr pin mod admitted sorted */
         "r_corr_w25_epoll", /* Re-aim (corr-w25-epoll): corr pin mod admitted sorted */
         "r_corr_w25_eventfd", /* Re-aim (corr-w25-eventfd): corr pin mod admitted sorted */
         "r_corr_w25_exit_freeze", /* Re-aim (corr-w25-exit-freeze): corr pin mod admitted sorted */
@@ -11752,12 +11753,14 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_fifo_pipe", /* Re-aim (corr-w25-fifo-pipe): corr pin mod admitted sorted */
         "r_corr_w25_fork_exec", /* Re-aim (corr-w25-fork-exec): corr pin mod admitted sorted */
         "r_corr_w25_inotify", /* Re-aim (corr-w25-inotify): corr pin mod admitted sorted */
+        "r_corr_w25_memfd_seal", /* Re-aim (corr-w25-memfd-seal): corr pin mod admitted sorted */
         "r_corr_w25_mmap_fault", /* Re-aim (corr-w25-mmap-fault): corr pin mod admitted sorted */
         "r_corr_w25_mount_fs", /* Re-aim (corr-w25-mount-fs): corr pin mod admitted sorted */
         "r_corr_w25_posix_mq", /* Re-aim (corr-w25-posix-mq): corr pin mod admitted sorted */
         "r_corr_w25_posix_timer", /* Re-aim (corr-w25-posix-timer): corr pin mod admitted sorted */
         "r_corr_w25_pthread", /* Re-aim (corr-w25-pthread): corr pin mod admitted sorted */
         "r_corr_w25_ptrace", /* Re-aim (corr-w25-ptrace): corr pin mod admitted sorted */
+        "r_corr_w25_rlimit_rusage", /* Re-aim (corr-w25-rlimit-rusage): corr pin mod admitted sorted */
         "r_corr_w25_rtc_wallclock", /* Re-aim (corr-w25-rtc-wallclock): corr pin mod admitted sorted */
         "r_corr_w25_signal_delivery", /* Re-aim (corr-w25-signal-delivery): corr pin mod admitted sorted */
         "r_corr_w25_signalfd", /* Re-aim (corr-w25-signalfd): corr pin mod admitted sorted */
@@ -12143,6 +12146,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_fork_exec", /* Re-aim (rev-w25-fork-exec): review pin mod admitted sorted */
         "r_rev_w25_guest_shell", /* Re-aim (rev-w25-guest-shell): review pin mod admitted sorted */
         "r_rev_w25_inotify", /* Re-aim (rev-w25-inotify): review pin mod admitted sorted */
+        "r_rev_w25_memfd_seal", /* Re-aim (rev-w25-memfd-seal): review pin mod admitted sorted */
         "r_rev_w25_mmap_fault", /* Re-aim (rev-w25-mmap-fault): review pin mod admitted sorted */
         "r_rev_w25_mount_fs", /* Re-aim (rev-w25-mount-fs): review pin mod admitted sorted */
         "r_rev_w25_posix_mq", /* Re-aim (rev-w25-posix-mq): review pin mod admitted sorted */
@@ -12150,6 +12154,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_process_lifecycle", /* Re-aim (rev-w25-process-lifecycle): review pin mod admitted sorted */
         "r_rev_w25_pthread", /* Re-aim (rev-w25-pthread): review pin mod admitted sorted */
         "r_rev_w25_ptrace", /* Re-aim (rev-w25-ptrace): review pin mod admitted sorted */
+        "r_rev_w25_rlimit_rusage", /* Re-aim (rev-w25-rlimit-rusage): review pin mod admitted sorted */
         "r_rev_w25_rtc_wallclock", /* Re-aim (rev-w25-rtc-wallclock): review pin mod admitted sorted */
         "r_rev_w25_signal_delivery", /* Re-aim (rev-w25-signal-delivery): review pin mod admitted sorted */
         "r_rev_w25_signalfd", /* Re-aim (rev-w25-signalfd): review pin mod admitted sorted */
@@ -13379,6 +13384,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-blk-write-path-rev |", /* Re-aim (rev-w25-blk-write-path): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-dns-resolve |", /* Re-aim (w25-dns-resolve): this lane's ledger row admitted sorted */
         "| w25-dns-resolve-rev |", /* Re-aim (rev-w25-dns-resolve): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-dns-resolve |", /* Re-aim (corr-w25-dns-resolve): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-epoll |", /* Re-aim (w25-epoll): this lane's ledger row admitted sorted */
         "| w25-epoll-rev |", /* Re-aim (rev-w25-epoll): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-eventfd |", /* Re-aim (w25-eventfd): this lane's ledger row admitted sorted */
@@ -13402,6 +13408,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-inotify |", /* Re-aim (w25-inotify): this lane's ledger row admitted sorted */
         "| w25-inotify-rev |", /* Re-aim (rev-w25-inotify): review ledger row admitted sorted */
         "| w25-memfd-seal |", /* Re-aim (w25-memfd-seal): this lane's ledger row admitted sorted */
+        "| w25-memfd-seal-rev |", /* Re-aim (rev-w25-memfd-seal): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-memfd-seal |", /* Re-aim (corr-w25-memfd-seal): corr ledger row admitted sorted (pair-adjacent to the review row) */
         "| w25-mmap-fault |", /* Re-aim (w25-mmap-fault): this lane's ledger row admitted sorted */
         "| w25-mmap-fault-rev |", /* Re-aim (rev-w25-mmap-fault): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-mount-fs |", /* Re-aim (w25-mount-fs): this lane's ledger row admitted sorted */
@@ -13419,6 +13427,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-ptrace-rev |", /* Re-aim (rev-w25-ptrace): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-ptrace |", /* Re-aim (corr-w25-ptrace): corr ledger row admitted pair-adjacent to the impl/rev rows */
         "| w25-rlimit-rusage |", /* Re-aim (w25-rlimit-rusage): this lane's ledger row admitted sorted */
+        "| w25-rlimit-rusage-rev |", /* Re-aim (rev-w25-rlimit-rusage): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-rlimit-rusage |", /* Re-aim (corr-w25-rlimit-rusage): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-rtc-wallclock |", /* Re-aim (w25-rtc-wallclock): this lane's ledger row admitted sorted */
         "| w25-rtc-wallclock-rev |", /* Re-aim (rev-w25-rtc-wallclock): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-signal-delivery |", /* Re-aim (w25-signal-delivery): this lane's ledger row admitted sorted */
@@ -24104,6 +24114,148 @@ pub mod r_rev_w25_dns_resolve;
 // prior END-reaching reader carries the successor_admits hatch.
 // /* Re-aim (corr-w25-posix-timer): this lane's END decl */
 pub mod r_corr_w25_posix_timer;
+// LANE rev-w25-memfd-seal -- the hostile independent review
+// of w25-memfd-seal (impl merged at f5e418750 onto
+// wave1/integration; review cut at the same tip). Re-derives
+// every claim from the committed carrier bytes: the 23-mark
+// chain + two censuses at own line numbers, the field
+// decodes, emit-after-check (re-derived honestly -- ini is
+// the single unconditional emit, F-1), the seal-scope
+// adjudication against upstream memfd semantics (F-2),
+// foreign-census inertness, merge scope, stage_span
+// FEATURED re-measure, persona+pack byte-identical rebuild.
+// Verdict REVISE 0c/0M/2m/3n -- five defect_* pins assert
+// the FIXED states (expected-red until corr). Review doc
+// docs/reviews/REVIEW-W25-MEMFD-SEAL.md; evidence
+// kernel/logs/rev-w25-memfd-seal/; sidecar
+// kernel/logs/solo-integration/rev-w25-memfd-seal.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-memfd-seal):
+// this lane's END decl */
+pub mod r_rev_w25_memfd_seal;
+
+
+// LANE corr-w25-dns-resolve -- the corrective lane closing
+// all three findings of rev-w25-dns-resolve
+// (docs/reviews/REVIEW-W25-DNS-RESOLVE.md, REVISE
+// 0c/0M/1m/2n; review merged at `d6297e9ad` onto
+// wave1/integration, so this lane's base IS the reviewed
+// tree). Fixes on the review's cited surfaces only: the
+// lane doc :78-79 + the TRACK-U w25-dns-resolve row now
+// describe the emitted query verbatim (id, RD flags, QD=1
+// `w25dr.test` A IN, no additional records -- the
+// option-less resolv.conf emits neither AD nor an OPT RR);
+// the row's pin count reads 11 tests (the committed
+// r_w25_dns_resolve.rs carries exactly 11); the doc gains a
+// "Not exercised" section naming the unexercised resolver
+// surface verbatim (AAAA/AF_UNSPEC, NXDOMAIN/NODATA, TC-bit
+// to TCP retry, retransmission, EDNS0, multi-NS/failover,
+// search-list, CNAME chase, multi-answer, hint variants).
+// All three defect pins flip green. No impl pin re-aims
+// owed (the impl pin never needled the falsified
+// enumeration). Record surfaces only -- zero emitted bytes
+// changed, the carrier was not re-run, and the FEATURED
+// union ELF re-measure rebuilds byte-identical base-vs-head
+// (fresh measure demand 159 vs the then-recorded
+// `limit: 4046` at base `d6297e9ad` -- union-tip
+// under-provisioning, integrator-owned; integrator-healed
+// at `9efdc3137`, `limit: 4046 -> 4047`, before this
+// lane's self-union). Pins
+// kernel/tests/r01a-host/src/
+// r_corr_w25_dns_resolve.rs; doc docs/tracku/
+// CORR_W25_DNS_RESOLVE.md; sidecar kernel/logs/
+// solo-integration/corr-w25-dns-resolve.cmd.txt; evidence
+// kernel/logs/corr-w25-dns-resolve/. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch. /* Re-aim (corr-w25-dns-resolve): this lane's END
+// decl */
+pub mod r_corr_w25_dns_resolve;
+
+// Lane `rev-w25-rlimit-rusage` (hostile review of
+// w25-rlimit-rusage, impl merged `09c0a491f` + heal
+// `d6cb11ed9`; review cut at `d6297e9ad`). Verdict REVISE --
+// 1c/0M/1m/2n. Every substantive claim re-derived verbatim
+// from the committed carrier bytes: all fourteen `w25rl`
+// marks at their own carrier lines (ini :32945 .. all
+// :58754, census :104217, every field =1, zero `w25rl
+// fail`), the -EMFILE arithmetic exact (fds 0..2 held ->
+// opn=5 nth=6 rc=-24 vs {8,8}), rusage fields
+// kernel-derived (mx=4096 == the 1024-page press; ruc
+// attribution ordered reap < read < epm-fork), -EPERM for
+// the dropped-privilege hard-limit raise, cor {0,0} real
+// round-trip, frozen shared door (sc6 lane-local), pack
+// byte-identical (31b8aa83../687df9cd.. reproduced live).
+// Findings: F-1 (C, integrator-owned healed at merge) the
+// union stage_span band under-provisions the shipped
+// member by one slot -- merged FEATURED ELF = 142 PT_LOAD
+// (117+14+11) demand 159 vs band 3888..4046 = 158, and the
+// rlimit prov records the lane-tip measure verbatim as
+// union fact (the "115 -> 116" delta duplicated from the
+// adjacent memfd entry; no supersession caveat);
+// F-2 (m) the spn counted mark emits unconditionally with
+// a literal ok=1 (no `w25rl fail spn` path, `all`
+// hardcodes spn=1, the ok AND-chain omits spn) --
+// emit-after-check violated; F-3 (n, integrator-owned)
+// stray duplicated rlimit prov tail on the
+// init/src/pm_delegation.rs arm row; F-4 (n) the
+// unexercised surface unnamed (prlimit64, RUSAGE_THREAD,
+// RLIMIT_* resources, cur>max -EINVAL, soft<hard,
+// RLIM_INFINITY, EMFILE-across-fork, wait4 rusage). Pins
+// kernel/tests/r01a-host/src/r_rev_w25_rlimit_rusage.rs.
+// Decl at END -- every prior END-reaching reader carries
+// the successor_admits hatch. /* Re-aim
+// (rev-w25-rlimit-rusage): this lane's END decl */
+pub mod r_rev_w25_rlimit_rusage;
+// LANE corr-w25-memfd-seal -- the corrective lane closing
+// all five findings of rev-w25-memfd-seal
+// (REVIEW-W25-MEMFD-SEAL.md, REVISE 0c/0M/2m/3n): the F-1
+// emit-after-check reorder on w25-memfd-init.c (the pid==1
+// bound now runs before the counted ini emit; ok derived
+// `ini_ok = pid == 1` -- happy-path wire bytes byte-
+// identical, no carrier re-run owed), the F-2 seal-scope
+// corrections on the six surfaces (shmem/hugetlbfs-scoped,
+// the '/'-tmpfs born-seals=0 + writable-ACCEPTS bound,
+// run-1's -EPERM attributed to the FMODE_WRITE door), F-3's
+// sidecar figure corrected to the real 11608 B, F-4's
+// census claim scoped to persona-mark censuses, and F-5's
+// unexercised-surface section on the lane doc. All five
+// defect_* pins flip green on real fixes; the rev pin
+// `emit_after_check_contract` (which pinned the defect
+// shape) goes integrator-owned stale-red -- classified in
+// pin + corr doc + sidecar. Pins
+// kernel/tests/r01a-host/src/r_corr_w25_memfd_seal.rs; doc
+// docs/tracku/CORR_W25_MEMFD_SEAL.md; sidecar
+// kernel/logs/solo-integration/corr-w25-memfd-seal.cmd.txt;
+// evidence kernel/logs/corr-w25-memfd-seal/. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w25-memfd-seal):
+// this lane's END decl */
+pub mod r_corr_w25_memfd_seal;
+// Lane `corr-w25-rlimit-rusage` (corrective for
+// rev-w25-rlimit-rusage's five findings; REVISE
+// 1c/0M/1m/3n; branched off `wave1/integration` tip
+// `10ef2adec` carrying the review's own merge plus the
+// integrator heal `9efdc3137`). F-1 (C) + F-3 (n)
+// integrator-owned, verified green at base, untouched;
+// F-2 (m) real fix in
+// tools/linux-guest/src/w25-rlimit-init.c -- the spn
+// counted mark emits only after the mmap-verdict rc check
+// with a `w25rl fail spn` path and derived ok field;
+// happy-path wire bytes byte-identical (the committed
+// carrier stays the runtime evidence). F-4 (n) the
+// lane doc's Not-exercised section names the unexercised
+// surface verbatim; F-5 (n) both sidecar surfaces record
+// the true `lines: 104,225`. Zero kernel/src/shared/
+// init/libveridian/vmm_smoke bytes; the tools delta is the
+// F-2 site alone. Pins
+// kernel/tests/r01a-host/src/r_corr_w25_rlimit_rusage.rs;
+// doc docs/tracku/CORR_W25_RLIMIT_RUSAGE.md; sidecar
+// kernel/logs/solo-integration/corr-w25-rlimit-rusage.cmd.txt;
+// evidence kernel/logs/corr-w25-rlimit-rusage/. Decl at
+// END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim
+// (corr-w25-rlimit-rusage): this lane's END decl */
+pub mod r_corr_w25_rlimit_rusage;
 // LANE audit-merge-37 -- integrator-quality audit of the
 // window since audit-merge-36's own landing `db4f870c6`
 // (bound `01f81be2d`, audited tip `9efdc3137`). Six merges

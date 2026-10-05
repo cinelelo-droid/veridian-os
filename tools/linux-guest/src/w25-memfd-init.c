@@ -42,16 +42,19 @@
  *         byte-exact, munmap rc=0 -- sealing blocks writes,
  *         not reads.
  *   reg   F_ADD_SEALS on a non-shmem regular file answers
- *         -EINVAL -- seals are memfd-only (the shmem backing
- *         store is a create-time property, not a filesystem
- *         property). The file is /proc/sys/kernel/printk
- *         opened O_WRONLY on the procfs mount hush() made:
- *         the initramfs rootfs IS tmpfs (the buildroot kernel
- *         ships CONFIG_TMPFS), so a file created under '/'
- *         would itself be a shmem inode -- seal-capable but
- *         self-sealed, answering -EPERM instead. procfs
- *         hands back a real S_IFREG inode with no shmem
- *         backing store, so fcntl takes the -EINVAL door.
+ *         -EINVAL -- seals are shmem/hugetlbfs-scoped (the
+ *         kernel's seals pointer covers ANY shmem inode,
+ *         every tmpfs regular file included, and returns
+ *         NULL elsewhere). The file is /proc/sys/kernel/
+ *         printk opened O_WRONLY on the procfs mount hush()
+ *         made: a '/'-created tmpfs file would itself carry
+ *         a seals pointer -- born seals=0, a writable fd on
+ *         it ACCEPTS F_ADD_SEALS (rc=0), so the '/'-file
+ *         bound is unreachable because sealing succeeds
+ *         there. procfs hands back a real S_IFREG inode
+ *         with no shmem backing store, so fcntl takes the
+ *         -EINVAL door. (Re-aim corr-w25-memfd-seal,
+ *         F-W25MD-REV-2.)
  *   efl   memfd_create("w25mf", 0x80000000) answers -EINVAL --
  *         unknown flag bits refuse the create.
  *   cl    close(fd) rc=0.
@@ -231,19 +234,24 @@ void w25_main(void)
 
     /* --- ini leg: the single-writer pid 1 --------------------
      * pid==1/ppid==0 by construction (this binary IS /init);
-     * the mark emits unconditionally -- its own check is the
-     * read-back values the census stores. */
+     * the bound runs FIRST like every other counted stage's
+     * check: a non-pid-1 persona parks before the counted
+     * mark can post, and ok is derived from the gate, never
+     * literal (Re-aim corr-w25-memfd-seal, F-W25MD-REV-1). */
     {
         long pid = w25_getpid();
         long ppid = w25_getppid();
+        int ini_ok;
+        if (pid != 1)
+            park(); /* not pid 1 -- the honest bound. */
+        ini_ok = pid == 1;
         w25_ln_str(&ln, "veridian-ldd guest: w25md ini pid=");
         w25_ln_u32(&ln, (unsigned long)pid);
         w25_ln_str(&ln, " ppid=");
         w25_ln_u32(&ln, (unsigned long)ppid);
-        w25_ln_str(&ln, " ok=1");
+        w25_ln_str(&ln, " ok=");
+        w25_ln_u32(&ln, (unsigned long)ini_ok);
         w25_ln_flush(&ln);
-        if (pid != 1)
-            park(); /* not pid 1 -- the honest bound. */
     }
 
     /* --- cre leg: memfd_create ------------------------------
@@ -448,15 +456,16 @@ void w25_main(void)
         park();
     }
 
-    /* --- reg leg: seals are memfd-only -----------------------
+    /* --- reg leg: seals are shmem/hugetlbfs-scoped -----------
      * F_ADD_SEALS on a non-shmem regular file answers -EINVAL.
      * The file is /proc/sys/kernel/printk opened O_WRONLY on
-     * the procfs mount hush() made: the initramfs rootfs is
-     * tmpfs (CONFIG_TMPFS), so anything created under '/'
-     * would itself be a shmem inode -- seal-capable but
-     * self-sealed, answering -EPERM instead. procfs hands
-     * back a real S_IFREG inode with no shmem backing store,
-     * so fcntl takes the -EINVAL door. */
+     * the procfs mount hush() made: a '/'-created tmpfs file
+     * would itself carry a seals pointer -- born seals=0, a
+     * writable fd on it ACCEPTS F_ADD_SEALS (rc=0), so the
+     * '/'-file bound is unreachable because sealing succeeds
+     * there. procfs hands back a real S_IFREG inode with no
+     * shmem backing store, so fcntl takes the -EINVAL door.
+     * (Re-aim corr-w25-memfd-seal, F-W25MD-REV-2.) */
     rfd = w25_open("/proc/sys/kernel/printk", O_WRONLY, 0);
     rc = rfd >= 0
          ? w25_fcntl((int)rfd, W25_F_ADD_SEALS, W25_F_SEAL_WRITE)

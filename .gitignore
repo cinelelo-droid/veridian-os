@@ -1216,7 +1216,6 @@ kernel/logs/w13-virtio-rng/**/target/
 # the six defect pins stay expected-red until corr).
 !kernel/logs/rev-w25-posix-timer/**/*.log
 !kernel/logs/rev-w25-posix-timer/**/*.txt
-<<<<<<< HEAD
 # w25-memfd-seal lane evidence dir (the carrier log + the
 # runner's cmd.txt sidecar under kernel/logs/).
 !kernel/logs/w25-memfd-seal/**/*.log
@@ -1231,21 +1230,49 @@ kernel/logs/w13-virtio-rng/**/target/
 # until corr).
 !kernel/logs/rev-w25-dns-resolve/**/*.log
 !kernel/logs/rev-w25-dns-resolve/**/*.txt
-||||||| abdd9f93c
-=======
 # corr-w25-posix-timer lane evidence dir (the paired
 # base-vs-head suite logs + sorted FAILED lists proving the
 # satisfiable defect pins flip green by real fixes; rev2's
 # unsatisfiable re-anchor red is classified, not chased).
 !kernel/logs/corr-w25-posix-timer/**/*.log
 !kernel/logs/corr-w25-posix-timer/**/*.txt
->>>>>>> origin/corr/w25-posix-timer
+# rev-w25-memfd-seal lane evidence dir (the hostile
+# review's re-derived needle slices + source audit + suite-diff;
+# the five defect pins stay expected-red until corr).
+!kernel/logs/rev-w25-memfd-seal/**/*.log
+!kernel/logs/rev-w25-memfd-seal/**/*.txt
+# corr-w25-dns-resolve lane gate logs (paired base-vs-head
+# suite logs + sorted failed lists + healed/newly-red
+# classification under kernel/logs/corr-w25-dns-resolve/)
+!kernel/logs/corr-w25-dns-resolve/**/*.log
+!kernel/logs/corr-w25-dns-resolve/**/*.txt
+# rev-w25-rlimit-rusage lane evidence dir (the hostile
+# review's re-derived needle slices + source audit +
+# suite-diff; the four defect pins stay expected-red
+# until the heal/corr surfaces land).
+!kernel/logs/rev-w25-rlimit-rusage/**/*.log
+!kernel/logs/rev-w25-rlimit-rusage/**/*.txt
+
+# corr-w25-memfd-seal lane evidence dir (the paired
+# base-vs-head suite logs + sorted FAILED lists proving the
+# five defect pins flip green by real fixes; the
+# integrator-owned stale reds are classified, not chased).
+!kernel/logs/corr-w25-memfd-seal/**/*.log
+!kernel/logs/corr-w25-memfd-seal/**/*.txt
+
+# corr-w25-rlimit-rusage lane gate logs (paired base-vs-head
+# suite logs + sorted failed lists for the corrective lane
+# closing rev-w25-rlimit-rusage's five findings).
+!kernel/logs/corr-w25-rlimit-rusage/**/*.log
+!kernel/logs/corr-w25-rlimit-rusage/**/*.txt
+
 
 # audit-merge-37 lane evidence dir (the paired base/head
 # suite logs + sorted FAILED lists + the union
 # classification transcript under kernel/logs/
-# audit-merge-37/; the c + three m defect pins stay
-# expected-red until the integrator resolves the marker
-# block + restores the dropped lines/row texts).
+# audit-merge-37/; the three m defect pins stay
+# expected-red until the integrator restores the dropped
+# lines/row texts; the c marker block was healed
+# post-window inside 744e8ff14's merge union).
 !kernel/logs/audit-merge-37/**/*.log
 !kernel/logs/audit-merge-37/**/*.txt

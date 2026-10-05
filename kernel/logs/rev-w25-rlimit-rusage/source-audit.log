@@ -1,0 +1,101 @@
+rev-w25-rlimit-rusage source audit -- per-surface re-derivation
+================================================================
+cut: rev/w25-rlimit-rusage @ d6297e9ad (wave1/integration tip)
+reviewer-held facts only; every line verified against committed bytes.
+
+tools/linux-guest/src/w25-rlimit-init.c (611 lines)
+-------------------------------------------------
+stage-by-stage emission-gating audit (counted `w25rl <stage>` marks):
+
+  stage  mark emits only after rc-check?  fail path            parks?
+  -----  ------------------------------  -------------------  ------
+  ini    n/a (identity stamp, no ok bit)  n/a                  n/a
+  grl    YES (inside if grl_ok)           w25rl fail grl       park
+  srl    YES (inside if srl_ok)           w25rl fail srl       park
+  emf    YES (emf_ok = rc<0 && opn>=1)    w25rl fail emf       park
+  rst    YES (inside if rst_ok)           w25rl fail rst       park
+  spn    NO  -- unconditional mark,       none                 no
+         literal `n=250000000 ok=1`                            (F-2)
+  rus    YES (rusage_emit fail-insert)    `w25rl fail rus`     park
+  kid    YES (reached only post-fork-ok)  w25rl fail frk       park
+  xit    YES (exited && xst==3)           w25rl fail xit       park
+  ruc    YES (rusage_emit fail-insert)    `w25rl fail ruc`     park
+  cor    YES (rc==0 && rc2==0 && rl2==0)  w25rl fail cor       park
+  epm    YES (rc==8 && kid_rc<0 && xst5)  w25rl fail epm       continue
+  inv    YES (rc<0)                       w25rl fail inv       continue
+  all    emits unconditionally at the end; every field derives
+         from <stage>_ok EXCEPT ` spn=1` literal; the `ok`
+         AND-chain omits spn entirely (no spn_ok)              (F-2)
+
+hush() fd discipline: printk-mute fd closed after write; ttyS0 fd
+closed unless it fell back to fd 0 (stdio) -- zero fds leak into
+the emf leg. fd census at emf = 3 held (0,1,2) -> opn=5 nth=6
+rc=-24 is exact arithmetic, not luck.
+
+usage_kid: rss_press(2MiB) + spin_cycles(150M) + exit_group(3);
+silent (COM1 single-writer = parent). epm_kid: setuid(65534) ->
+setrlimit(CORE,{1,1}) -> pipe the verbatim rc -> exit(rc<0?5:4).
+
+tools/linux-guest/src/w25-rlimit-uart.h (165 lines)
+-------------------------------------------------
+lane-local; includes the frozen shared door w25-proc-uart.h.
+syscall numbers: getrlimit 97, getrusage 98, setuid 105,
+setrlimit 160, mmap 9 -- x86_64 table, verified.
+w25_sc6 inline asm defined here only -- the shared door tops at
+w25_sc5 and the lane commit never touched it (git diff
+94758becd^..94758becd -- tools/linux-guest/src/w25-proc-uart.h is
+empty). Frozen-door claim HOLDS.
+"The enforcement contract the persona rides" names do_prlimit's
+`cur > max is -EINVAL` bound order -- context named as ridden;
+no leg sends cur>max (rolled into F-4's unexercised surface).
+
+vmm_smoke/src/linux_leg.rs
+--------------------------
+14 counters w25rl_ini..w25rl_all; needles `contains("w25rl
+<stage> ")` x2 sites (THR-arm + tail-flush) plus the `w25rl
+done:` census print; zero fail-exclusion guards -- `fail` sits
+between prefix and stage so aliasing is structurally impossible.
+The spn arm counts an unconditional mark (F-2 latent: the
+committed carrier is honest because the mmap succeeded).
+
+init/src/loader.rs:2804
+-----------------------
+`base: 3888, limit: 4046` + mega-line prov chain. The rlimit
+entry records the lane-tip FEATURED measure (141 PT_LOAD
+116+14+11 = demand 158) verbatim as a union "re-measured on this
+tree" fact and claims the 115 -> 116 delta the adjacent
+memfd-seal entry already recorded. Real merged union (rebuilt by
+this review): 117+14+11 = 142 PT_LOAD = demand 159 -> band
+under-covers by one slot; belt `stage >= limit` denies the last
+page (F-1, integrator-owned healed at merge).
+
+kernel/tests/r01a-host/src/lib.rs
+---------------------------------
+healed loader arm row (:13738): rlimit prov first, newest-first
+-- complete and correct. Stray duplicate `Re-aim
+(w25-rlimit-rusage): arm holds 5_260 ...` tail survives at the
+END of the init/src/pm_delegation.rs arm row (:13742) -- splice
+residue (F-3, integrator-owned healed at merge).
+MODS:12151 + ROWS:13419 admit r_rev_w25_rlimit_rusage /
+| w25-rlimit-rusage-rev | sorted + pair-adjacent; END decl
+appended.
+
+kernel/tests/r01a-host/src/r_w25_rlimit_rusage.rs
+-----------------------------------------------
+9 #[test] pins; TRACK-U row's "9 tests" claim honest.
+`stage_span_reaimed` asserts the committed literals
+("limit: 4046", "demand 158") -- goes red when the heal lands,
+by design (heals re-anchor stale pins).
+
+merge scope (09c0a491f, parents f5e418750 / 94758becd)
+----------------------------------------------------
+lane-side diff: .gitignore, TRACK-U, lane doc, cmd.txt x2,
+carrier log, lib.rs, r_w25_rlimit_rusage.rs, pack.sh,
+w25-rlimit-init.c, w25-rlimit-uart.h, init/src/loader.rs,
+vmm_smoke/src/linux_leg.rs -- ZERO kernel/src/shared/libveridian.
+integration-side diff adds only the union.
+
+carrier cmd.txt record
+----------------------
+iter1_terminal_marker=observed, iter1_log_sha256 == the log's own
+sha256, marker_misses=0, exit_status=0 -- all verified live.
