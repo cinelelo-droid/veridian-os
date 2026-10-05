@@ -202,11 +202,62 @@ GATES (verbatim records):
     `init/src/loader.rs` limit 4030 -> 4031, band 3888..4031
     inside fence headroom 4031..4096; provenance comment
     appended on the limit line.
-  * `bash tools/check-abi-freeze.sh`: (see second-pass section).
+  * `bash tools/check-abi-freeze.sh`: rc=0, real exit code.
+    Verbatim tail:
+      PASS (bound proof @ 50da743d9d5f) (amendment-backed
+      drift): 2 drifted row(s) covered by 1 new marker(s)
+      PASS: no manifest-touching commits since latest gated
+      manifest commit 50da743d9d5f -- provenance walk empty
+      PASS: frozen surface identical to committed manifest
+      (regen provenance verified)
   * host pin suite (paired comm diff vs merge-base worktree):
     verbatim tails + classified reds in the second-pass
     section below.
 
-SECOND PASS (post-commit clean tree):
-  (filled in after the committed suite run -- the pin file's
-  lane_bookkeeping + carrier proof gates assert this file.)
+SECOND PASS (post-commit clean tree @ 00946af17):
+  head (lane, committed): HEAD verbatim tail:
+    `test result: FAILED. 10032 passed; 712 failed; 19 ignored; 0 measured; 0 filtered out; finished in 51.07s`
+  base (merge-base worktree 1ca319e96): BASE verbatim tail:
+    `test result: FAILED. 10050 passed; 686 failed; 19 ignored; 0 measured; 0 filtered out; finished in 50.38s`
+  paired FAILED-set comm diff (sorted names, comm -23/-13):
+    0 healed; 26 newly-red, every name a classified
+    expected-red class (listed, not fixed):
+    - committed-delta scope/record pins x23 (n-AM24-5 class:
+      corr_scope_*/zero_production_bytes/
+      zero_unowned_production_bytes/lane_scope_is_evidence_only/
+      impl_record_surfaces/bookkeeping -- these pins assert the
+      merge-tip delta surface and go red on the next lane's
+      arrival by design; the healing pass is the successor's):
+      r_corr_w24_blk_persist_verify::corr_scope_zero_production_bytes
+      r_corr_w24_boot_gen3::corr_scope_is_records_domain
+      r_corr_w24_dns_udp::corr_scope_zero_production_bytes
+      r_corr_w24_http_complete::corr_scope_zero_production_bytes
+      r_corr_w24_hvc0_input::corr_scope_zero_production_bytes
+      r_corr_w24_post_exec_io::corr_scope_is_records_domain
+      r_corr_w25_blk_write_path::corr_scope_zero_production_bytes
+      r_corr_w25_exit_freeze::corr_scope_zero_production_bytes
+      r_corr_w25_fileio_persist::corr_scope_record_surfaces_only
+      r_corr_w25_rtc_wallclock::corr_scope_zero_production_bytes
+      r_rev_w15_blk_mount::zero_production_bytes
+      r_rev_w15_exception_delivery::zero_production_bytes_rederived
+      r_rev_w15_net_bind::zero_production_bytes_rederived
+      r_rev_w16_nohz_broadcast::zero_production_bytes
+      r_rev_w16_unsafe_docs::bookkeeping
+      r_rev_w20_pdptr_shadow::zero_unowned_production_bytes
+      r_rev_w21_blk_write::zero_unowned_production_bytes
+      r_rev_w21_cf9_reset::zero_unowned_production_bytes
+      r_rev_w21_console_open::zero_unowned_production_bytes
+      r_rev_w22_blk_persist::zero_unowned_production_bytes
+      r_rev_w25_fd_notify::impl_record_surfaces
+      r_w24_http_complete::lane_scope_is_evidence_only
+      r_w25_vcpu_inject::scope_zero_production_bytes
+    - superseded stage_span literal pins x2 (the sanctioned
+      re-aim class: each lane's re-aim supersedes the previous
+      lane's pinned literals; the integrator heal re-aims them):
+      r_w25_fd_notify::stage_span_reaimed (asserts 4030/142)
+      r_w25_unix_socket::stage_span_reaimed (asserts 4029/141)
+    - defect-residual pin x1 (rev lanes' defect_* pins assert
+      FIXED states of records the world keeps moving;
+      expected-red by design until the corr pass):
+      r_audit_merge32::defect_m_am32_1_loader_marker_orphan
+  own pins: r_w25_fifo_pipe x8 all green on the head run.
