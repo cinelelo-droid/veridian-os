@@ -251,7 +251,7 @@ GATES (verbatim records):
     verbatim tails + classified reds in the second-pass
     section below.
 
-SECOND PASS (paired suite on the lane's committed tree):
+SECOND PASS (post-commit clean tree @ 9efcb1195):
   head (lane): HEAD verbatim tail:
     `test result: FAILED. 10065 passed; 799 failed; 19 ignored; 0 measured; 0 filtered out; finished in 61.63s`
   base (merge-base worktree 93f257187): BASE verbatim tail:
