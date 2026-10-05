@@ -253,3 +253,24 @@ Pin: `defect_n_w25v6_rev3_denial_provenance_unnamed`.
 - `defect_n_w25v6_rev3_denial_provenance_unnamed` --
   expected-red until a lane surface names the furnishing
   baseline-denial log.
+
+## Corrective addendum (corr-w25-ipv6)
+
+Lane `corr-w25-ipv6`, branched off
+`origin/wave1/integration` tip `42e2c5aad` (this
+review's own merge). Closure:
+
+| id | status | closure |
+|---|---|---|
+| F-W25V6-REV-1 | CLOSED | Healed integrator-side before this lane branched: `init/src/loader.rs` reads `limit: 4051` with the prov entry `Re-aim (integrator, rev-w25-ipv6 F-1)` appended at the mega-line END recording the union re-measure (146 PT_LOAD = 120+15+11, demand 163, band 3888..4051 inside fence headroom 4051..4096). `defect_m_w25v6_rev1_stage_span_underprovisioned` verified green at tip; the surface is untouched by this lane. |
+| F-W25V6-REV-2 | CLOSED | The `// LANE w25-ipv6` END admit comment in `kernel/tests/r01a-host/src/lib.rs` now describes the shipped single-process design: a REAL in-process ::1 TCP6 session on the ::1:9666 listener (connect completes the loopback handshake inside the connecting syscall; accept() returns the session's other kernel endpoint; the accepted socket's getpeername == the connector's getsockname tuple `eq=1`; byte-exact full-duplex; NO FORK -- run4's forked-child design recorded as abandoned history). |
+| F-W25V6-REV-3 | CLOSED | The furnishing log is now named verbatim on two w25-ipv6 claims surfaces: `docs/tracku/W25_IPV6.md` ("Denial-line provenance") and the lane sidecar `kernel/logs/solo-integration/w25-ipv6.cmd.txt` both record that the cited `staging demand 160 exceeds declared span 3888..4047; denied` literal is witnessed by the committed sibling log `kernel/logs/w25-sched/baseline-denial-d160.host-smp1-m768.log` (:216, sha `29df1305..`), and that no loader-emitted `staging demand` line exists on the lane's own committed evidence. |
+
+Defect pins:
+`defect_m_w25v6_rev1_stage_span_underprovisioned`,
+`defect_m_w25v6_rev2_end_comment_describes_forked`,
+`defect_n_w25v6_rev3_denial_provenance_unnamed` --
+all assertions untouched (byte-identical to the
+merged review); rev1 flips green by the integrator's
+heal already on the base tip, rev2/rev3 flip green
+by this lane's real fixes.

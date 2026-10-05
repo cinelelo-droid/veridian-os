@@ -282,3 +282,21 @@ SECOND PASS -- paired base-vs-HEAD suite diff:
       already red at base (pre-existing integrator-owned
       stale literals); the +1 limit re-aim adds no
       newly-red stage_span pin.
+
+DENIAL-LINE PROVENANCE (corr-w25-ipv6, F-W25V6-REV-3):
+  the loader prov entry's cited denial literal `staging
+  demand 160 exceeds declared span 3888..4047; denied`
+  has no witness inside this lane's own committed
+  evidence set (carrier log + .cmd.txt + this sidecar +
+  lane doc + TRACK-U row recorded no loader-emitted
+  `staging demand` line -- the re-aimed carrier staged
+  cleanly and the denied run was never committed; the
+  literal is quoted above as the citation's subject,
+  not as a lane-produced denial record). The committed
+  witness is the sibling w25-sched lane's baseline log
+  kernel/logs/w25-sched/baseline-denial-d160.host-smp1-m768.log
+  (:216, sha256
+  29df130565c5c89add5ba9df4adce57fe7af7e7dd8ca9d6714c9ae8ec497958f),
+  which landed on integration two minutes after this
+  lane's merge and records the same demand-160 denial
+  this lane's prov entry cited.

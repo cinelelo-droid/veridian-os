@@ -247,3 +247,23 @@ end-to-end to the disclosed synthesized peer with the
 mandatory v6 checksum folded in both directions, and all
 three refusal bounds returned their verbatim errno
 names -- the first IPv6 path e2e in the guest.
+
+## Denial-line provenance (corr-w25-ipv6)
+
+The loader prov entry's cited denial line -- `staging
+demand 160 exceeds declared span 3888..4047; denied` --
+is witnessed verbatim by the committed sibling w25-sched
+baseline log
+`kernel/logs/w25-sched/baseline-denial-d160.host-smp1-m768.log`
+(:216; the loader's own refusal of a demand-160 staging
+against the pre-re-aim `limit: 4047` band, recorded on
+the same measure this lane's re-aim cited). That log
+landed on integration two minutes after this lane's
+merge; this lane's own committed evidence set (carrier
+log + `.cmd.txt` + lane sidecar + this doc + the
+TRACK-U row) recorded no loader-emitted `staging
+demand` line -- the lane's re-aimed carrier staged
+cleanly and the denied run that produced the line was
+never committed (the literal above is quoted here as
+the citation's subject, not as a lane-produced denial
+record). Recorded honestly per F-W25V6-REV-3.

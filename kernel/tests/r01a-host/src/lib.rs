@@ -11755,6 +11755,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_fifo_pipe", /* Re-aim (corr-w25-fifo-pipe): corr pin mod admitted sorted */
         "r_corr_w25_fork_exec", /* Re-aim (corr-w25-fork-exec): corr pin mod admitted sorted */
         "r_corr_w25_inotify", /* Re-aim (corr-w25-inotify): corr pin mod admitted sorted */
+        "r_corr_w25_ipv6", /* Re-aim (corr-w25-ipv6): corr pin mod admitted sorted */
         "r_corr_w25_memfd_seal", /* Re-aim (corr-w25-memfd-seal): corr pin mod admitted sorted */
         "r_corr_w25_mmap_fault", /* Re-aim (corr-w25-mmap-fault): corr pin mod admitted sorted */
         "r_corr_w25_mount_fs", /* Re-aim (corr-w25-mount-fs): corr pin mod admitted sorted */
@@ -13422,6 +13423,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-inotify-rev |", /* Re-aim (rev-w25-inotify): review ledger row admitted sorted */
         "| w25-ipv6 |", /* Re-aim (w25-ipv6): this lane's ledger row admitted sorted */
         "| w25-ipv6-rev |", /* Re-aim (rev-w25-ipv6): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-ipv6 |", /* Re-aim (corr-w25-ipv6): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-memfd-seal |", /* Re-aim (w25-memfd-seal): this lane's ledger row admitted sorted */
         "| w25-memfd-seal-rev |", /* Re-aim (rev-w25-memfd-seal): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-memfd-seal |", /* Re-aim (corr-w25-memfd-seal): corr ledger row admitted sorted (pair-adjacent to the review row) */
@@ -24413,12 +24415,22 @@ pub mod r_w25_seccomp;
 // shared door lacks; pack
 // tools/linux-guest/pack-w25-ipv6-initramfs.sh, standalone
 // newc cpio) walks: ifup lo+eth0 -> if_inet6 ledger dump ->
-// eth0 fe80::/10 poll -> a REAL forked ::1 TCP6 listener
-// child (accept/getpeername/read/write/shutdown, pipe
-// report, exit 42) -> in-process connect+accept on an
-// in6addr_any :9667 listener (the any-vs-loopback bind
-// semantics bound) -> getsockname/getpeername literals ->
-// byte-exact send/recv -> a ::1 UDP6 pair -> the link-local
+// eth0 fe80::/10 poll -> a REAL in-process ::1 TCP6
+// session on the ::1:9666 listener, single-process
+// throughout: connect() completes the loopback
+// handshake inside the connecting syscall; accept()
+// returns the session's OTHER kernel endpoint; the
+// accepted socket's getpeername == the connector's
+// getsockname tuple verbatim `eq=1`; `w25v6 lo req`/
+// `w25v6 lo rep` cross byte-exact full-duplex -- NO
+// FORK (run4's forked-child design abandoned: its
+// post-fork COW stack faults never resolved under the
+// nested guest, and the in-process pair exercises
+// every same door) -> the wildcard connect+accept on
+// an in6addr_any :9667 listener (the any-vs-loopback
+// bind semantics bound) -> getsockname/getpeername
+// literals -> byte-exact send/recv -> a ::1 UDP6 pair
+// -> the link-local
 // wire leg: sendto() the SYNTHESIZED fe80::2 peer's :9566
 // (NDP NS -> the wire's staged NA, hop-255 per RFC 4861;
 // UDP6 `W25V6Q`+nonce -> `W25V6-REPLY`+nonce, mandatory v6
@@ -24607,3 +24619,34 @@ pub mod r_rev_w25_seccomp;
 // the successor_admits hatch. /* Re-aim
 // (rev-w25-sched): this lane's END decl */
 pub mod r_rev_w25_sched;
+
+// LANE corr-w25-ipv6 -- the corrective lane closing the
+// three findings of rev-w25-ipv6 (verdict REVISE --
+// 0c/1M/1m/1n; review merged at `42e2c5aad` onto
+// `wave1/integration`). F-W25V6-REV-1 (M): healed
+// integrator-side at the base tip -- `init/src/loader.rs`
+// reads `limit: 4051` with `Re-aim (integrator,
+// rev-w25-ipv6 F-1)` appended at the prov mega-line END
+// (union re-measure 146 PT_LOAD = 120+15+11, demand 163,
+// band 3888..4051); defect pin verified green, surface
+// untouched. F-W25V6-REV-2 (m): this file's LANE w25-ipv6
+// END admit comment now describes the shipped
+// single-process design -- the in-process ::1 TCP6 pair
+// whose accepted socket's getpeername equals the
+// connector's getsockname tuple `eq=1` (run4's
+// forked-child design recorded as abandoned history).
+// F-W25V6-REV-3 (n): the furnishing log named verbatim on
+// two lane surfaces -- docs/tracku/W25_IPV6.md +
+// kernel/logs/solo-integration/w25-ipv6.cmd.txt record
+// the sibling witness
+// kernel/logs/w25-sched/baseline-denial-d160.host-smp1-m768.log
+// :216. Zero edits to the review pin file; the review doc
+// delta is the append-only corrective addendum. Record-
+// class fixes only -- no carrier re-emit owed, no ELF
+// input moved. Corr doc docs/tracku/CORR_W25_IPV6.md;
+// sidecar kernel/logs/solo-integration/corr-w25-ipv6.cmd.txt;
+// gate logs kernel/logs/corr-w25-ipv6/. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w25-ipv6):
+// this lane's END decl */
+pub mod r_corr_w25_ipv6;
