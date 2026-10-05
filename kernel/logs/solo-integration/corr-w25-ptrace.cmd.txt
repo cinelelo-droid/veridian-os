@@ -1,0 +1,265 @@
+TIMESTAMP: 2026-10-05 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os
+           (lane branched off origin/wave1-integration tip
+           a35fee92f -- the tip carrying the audit-merge-35
+           merge; the reviewed pin file merged earlier at
+           efafa8513, PR #467)
+BASE:      wave1/integration @a35fee92f (paired worktree
+           /tmp/veridian-base-w25pt, detached)
+BRANCH:    corr/w25-ptrace (lane corr-w25-ptrace)
+COMMITS:   95db1c47d corr-w25-ptrace: close all 6
+           rev-w25-ptrace findings
+           e3c7018de corr-w25-ptrace: re-aim tls_parity
+           green pin to the re-emitted wire (tid=374)
+           + a gate commit landing the gate logs + this
+           sidecar's patched numbers (the suite-tested
+           tree is e3c7018de; the committed head carries
+           that same tree plus the gate logs and this
+           sidecar)
+PR:        base wave1/integration, title
+           `corr-w25-ptrace: x6`
+VERDICT:   all six defect pins green -- via real fixes:
+           (1) the frozen census needles `w25pt init `/
+           `w25pt all ` left only the foreign side movable:
+           the w25-pthread persona's banner emits renamed
+           onto the uncounted `w25pz` prefix (the personas'
+           own uncounted-aux namespace; `w25px` is this
+           lane's own aux prefix, `w25ph` is the
+           process-hold lane's needle, `w25th` foreign) --
+           persona rebuilt (init sha256 53b68cbf.., cpio
+           sha256 9e356bad..) and the carrier re-emitted on
+           the merged tip under the verbatim invocation:
+           111,388 lines, sha256
+           9b776d5271ab57fd9710c19da819630f7ce5a8242c9748ad465adae8c6d3c42a,
+           marker_misses=0, the union leg's ptrace census
+           printing `ini=0 ... all=0 xtm=0 xlp=0` at
+           :111380 -- the foreign feed gone, proven on the
+           wire -- F-W25PT-REV-1; (2) the torn hush mark
+           enumerated in emit order on all three claims
+           surfaces with :43184's mangled wire form verbatim
+           (`[guest] ?veridian-ldd guest:e w25ncz
+           prhintk-omute  rc=1w`, rc=1 legible; :44356
+           echo-off `ver1idian` mangle; :45345 mounts
+           clean) -- F-W25PT-REV-2; (3) `att_ok` compares
+           `sig == W25_SIGSTOP` (init.c :511), wire still
+           sig=19 -- F-W25PT-REV-3; (4) `w25px lup`'s `it=`
+           field emits `W25_LUP_ITERS`, the same constant
+           the loop bound reads -- F-W25PT-REV-4; (5) the
+           impl sidecar's GATES record cites the real
+           intermediates `0x72000 -> 114 + 0xd998 -> 14 +
+           0xa958 -> 11` -- F-W25PT-REV-5; (6) the lane
+           doc's negative-space section enumerates the
+           unexercised ops surface verbatim --
+           F-W25PT-REV-6. Zero edits to the review pin file
+           (kernel/tests/r01a-host/src/r_rev_w25_ptrace.rs)
+           and zero edits to the review doc's findings
+           (append-only corrective addendum); zero
+           kernel/src + shared + init + libveridian +
+           vmm_smoke bytes; the tools delta is exactly the
+           two persona init files (vmm_smoke
+           census-machinery scope). The PTRACE carrier was
+           not re-run -- every run-exercised emitted byte
+           is byte-identical (F-3/F-4 keep sig=19 and
+           it=50 verbatim; F-1 is the foreign persona's
+           bytes; F-2/F-5/F-6 are records) -- the committed
+           carrier kernel/logs/w25-ptrace/carrier-release.
+           host-smp1-m768.log (122,146 lines, sha256
+           0fd6d0c30e34159304f831d5f4837d28258492c2a6654af6272e38ea30ea1be3)
+           stays the runtime evidence under the frozen
+           pins. The re-emitted pthread carrier superseded
+           the review-time wire (tids 375/376 -> 374/375,
+           mmap 00007f72c97d* -> 00007fb56568*, +10
+           boot-noise lines + the second census line);
+           every pinned cite re-aimed: r_w25_pthread.rs,
+           r_rev_w25_pthread.rs green pins + docstring,
+           r_corr_w25_pthread.rs, docs/tracku/
+           W25_PTHREAD.md, all three pthread sidecars,
+           docs/tracku/CORR_W25_PTHREAD.md, the
+           REVIEW-W25-PTHREAD.md supersession note, three
+           TRACK-U rows.
+
+CONSEQUENCE RECORDED (frozen-literal supersession):
+  r_rev_w25_pthread::tests::defect_m_w25pt_rev3_det_quote_wrong_tid
+  cites the superseded wire's `tid=376` inside its own log
+  re-anchor AND its doc cite -- unsatisfiable post-heal,
+  honestly red at both paired ends (same class as that
+  lane's defect_M_w25pt_rev1_loader_provenance_lost, still
+  red-by-shape). The finding it carries is verified-cured:
+  the lane doc quotes the live wire `det done=1 ctid=0
+  tries=0 tid=375 ok=1` verbatim. The frozen defect
+  assertions were never edited.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  head-relative self-purity pins on prior lanes reading
+  this lane's docs/TRACK-U/lib.rs/kernel-tests/logs/tools
+  edits as a touch inside their frozen scopes
+  (committed-delta scope/record pin classes:
+  corr_scope_*, impl_record_surfaces,
+  impl_scope_zero_production, review_bookkeeping/
+  bookkeeping, zero_(unowned)_production_bytes*); the
+  frozen-scope collision is structural -- a prior lane's
+  frozen scope cannot name a successor lane's file, and
+  this lane's tools/ persona delta trips every frozen
+  "zero tools/" guard. Identical class on the merged
+  corr-w25-syslog-kmsg sibling (27 names there).
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
+  base  /tmp/veridian-base-w25pt @a35fee92f detached:
+        test result: FAILED. 10527 passed; 767 failed;
+        19 ignored; 0 measured; 0 filtered out;
+        finished in 63.87s
+        (sorted list kernel/logs/corr-w25-ptrace/
+        base-failed.txt, 767 entries; verbatim suite log
+        suite-base.log)
+  head  this worktree @e3c7018de committed:
+        test result: FAILED. 10512 passed; 791 failed;
+        19 ignored; 0 measured; 0 filtered out;
+        finished in 82.16s
+        (sorted list kernel/logs/corr-w25-ptrace/
+        head-failed.txt, 791 entries; verbatim suite log
+        suite-head.log)
+  base-only (healed, base-red -> head-green) -- exactly
+        the six defect pins, each flipped by its real fix:
+        r_rev_w25_ptrace::tests::defect_m_w25pt_rev1_census_ini_all_alias_pthread
+        r_rev_w25_ptrace::tests::defect_n_w25pt_rev2_torn_hush_mark_undisclosed
+        r_rev_w25_ptrace::tests::defect_n_w25pt_rev3_att_gate_accepts_any_sig
+        r_rev_w25_ptrace::tests::defect_n_w25pt_rev4_lup_bound_literal_ungated
+        r_rev_w25_ptrace::tests::defect_n_w25pt_rev5_sidecar_ptload_figures_stale
+        r_rev_w25_ptrace::tests::defect_n_w25pt_rev6_unexercised_surface_unnamed
+  head-only (new red) -- 30 names, all classified:
+        1 lane's own bookkeeping pin resolving at the
+          gate commit that lands this sidecar:
+          r_corr_w25_ptrace::tests::corr_bookkeeping
+          ("sidecar absent" -- green on the committed head)
+        1 frozen-literal supersession (the CONSEQUENCE
+          RECORDED block above):
+          r_rev_w25_pthread::tests::defect_m_w25pt_rev3_det_quote_wrong_tid
+        28 sibling self-purity pins, the frozen-scope
+          collision above:
+          r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+          r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+          r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+          r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+          r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+          r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+          r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+          r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+          r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes
+          r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+          r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+          r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+          r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+          r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+          r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+          r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+          r_rev_w15_blk_mount::tests::zero_production_bytes
+          r_rev_w15_exception_delivery::tests::zero_production_bytes_rederived
+          r_rev_w15_net_bind::tests::zero_production_bytes_rederived
+          r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+          r_rev_w16_unsafe_docs::tests::bookkeeping
+          r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+          r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+          r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+          r_rev_w21_console_open::tests::zero_unowned_production_bytes
+          r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+          r_rev_w25_file_mmap::tests::impl_scope_zero_production
+          r_w24_http_complete::tests::lane_scope_is_evidence_only
+  sibling defect pins whose own corr legs have not
+  landed: none in the ptrace set (all six flipped); the
+  foreign defect_m_w25pt_rev3 red is the supersession
+  recorded above, not an open finding.
+
+GATES (verbatim tails):
+  host pin suite (paired):
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=<wt> \
+      cargo test --manifest-path \
+      <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+    base test result: FAILED. 10527 passed; 767 failed;
+        19 ignored; 0 measured; 0 filtered out;
+        finished in 63.87s
+    head test result: FAILED. 10512 passed; 791 failed;
+        19 ignored; 0 measured; 0 filtered out;
+        finished in 82.16s
+    (the FAILED diff is the PAIRED ATTRIBUTION above;
+    own pins 9/9 green on the committed head -- the
+    corr_bookkeeping "sidecar absent" red resolved when
+    the gate commit landed this file)
+
+  abi freeze:
+    bash tools/check-abi-freeze.sh
+    PASS (bound proof @ 3553a7e24ba7) (amendment-backed
+        drift): 8 drifted row(s) covered by 1 new marker(s)
+    PASS: no manifest-touching commits since latest gated
+        manifest commit 3553a7e24ba7 -- provenance walk
+        empty
+    PASS: frozen surface identical to committed manifest
+        (regen provenance verified)
+
+  FEATURED union ELF stage_span re-measure (vmm_smoke
+  untouched in the lane delta -- rebuilt byte-identical):
+    RUSTFLAGS="-C link-arg=-Tagent.ld \
+      -C link-arg=--entry=_start -C link-arg=-z \
+      -C link-arg=max-page-size=4096 \
+      -C relocation-model=static -C code-model=small \
+      -C link-arg=-static \
+      -C link-arg=--no-dynamic-linker" \
+      cargo build -p vmm_smoke --target \
+      x86_64-unknown-none --release \
+      --features w22-virtio-console
+    Finished `release` profile [optimized] target(s)
+        in 33.71s
+    sha256sum: 776698ebf6269824d5b2832d37cfbc6855e1ad
+        2e0fd3d1deace555e7203960ab (byte-identical)
+    readelf -lW | LOAD awk +17:
+        0x72000 -> 114
+        0xd998 -> 14
+        0xa958 -> 11
+        total 139
+    demand = 139 PT_LOAD + 16 stack + DDENV = 156;
+    init/src/loader.rs live literal `limit: 4044` holds,
+    band 3888..4044 inside fence headroom 4044..4096.
+    No re-aim owed.
+
+  persona rebuilds:
+    w25-ptrace-init (F-3/F-4 sites only; emitted bytes
+      byte-identical):
+      gcc -static -nostdlib -ffreestanding
+        -fno-stack-protector -fno-pie -no-pie -Os
+        -Wall -Wextra -- compiles clean
+      init sha256
+        db7c62998efadac657250d664f079d42305b13391bd26314be0f94b79f4313a8
+      cpio sha256
+        b6b5838f404c953da75ddffefad7ca3b622a9e7da94943a36eaabe21640af8c5
+      (carrier NOT re-run -- wire bytes identical)
+    w25-pthread-init (F-1 rename; emitted bytes changed):
+      init sha256
+        53b68cbf01c7554f1b0a9de93a146aecc7a790e03b34a8e475975ceedd0c6c3d
+      cpio sha256
+        9e356bad42ab709c799452a9795a283b216aa84fda927311bdc51579fe535327
+        (16,896 bytes)
+      carrier re-emit (verbatim invocation):
+        VMM_SMOKE_FEATURES=w22-virtio-console \
+          tools/run-w3-linux-guest-r2.sh \
+          --linux-guest-carrier --cpu host --smp 1 \
+          --memory 768 --release --timeout 3600 \
+          --run-root target/w25-run --log \
+          kernel/logs/w25-pthread/carrier-release.host-smp1-m768.log
+      runner record kernel/logs/w25-pthread/
+        carrier-release.host-smp1-m768.cmd.txt:
+        iter1_terminal_marker=observed
+        iter1_log_sha256=9b776d5271ab57fd9710c19da819630f7ce5a8242c9748ad465adae8c6d3c42a
+        marker_misses=0
+        exit_status=0
+      111,388 lines; union-leg ptrace census :111380
+        `w25pt done: ini=0 tme=0 pek=0 pok=0 grg=0 cnt=0
+        xit=0 obs=0 esx=0 att=0 stp=0 rat=0 dtc=0 esr=0
+        epm=0 all=0 xtm=0 xlp=0` -- F-1's live proof.
+
+  rustfmt --edition 2021 on the touched pin files
+  (r_corr_w25_ptrace.rs, r_w25_pthread.rs,
+  r_rev_w25_pthread.rs, r_corr_w25_pthread.rs); US-ASCII
+  on all authored surfaces.
+
+CI: billing-red on the tcg-boot-smoke job -- systemic,
+identical on merged siblings; not this lane's gate.
