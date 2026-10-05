@@ -348,11 +348,7 @@ mod tests {
             );
         }
         let doc = read_anchor(REVIEW_DOC);
-        for id in [
-            "F-W25EFD-REV-1",
-            "F-W25EFD-REV-2",
-            "F-W25EFD-REV-3",
-        ] {
+        for id in ["F-W25EFD-REV-1", "F-W25EFD-REV-2", "F-W25EFD-REV-3"] {
             assert!(doc.contains(id), "finding {id} absent from the review doc");
         }
         let addendum = doc
@@ -462,11 +458,7 @@ mod tests {
         assert!(anchor_path(CORR_DOC).exists(), "corr doc absent");
         assert!(anchor_path(SIDECAR).exists(), "sidecar absent");
         let corr = read_anchor(CORR_DOC);
-        for id in [
-            "F-W25EFD-REV-1",
-            "F-W25EFD-REV-2",
-            "F-W25EFD-REV-3",
-        ] {
+        for id in ["F-W25EFD-REV-1", "F-W25EFD-REV-2", "F-W25EFD-REV-3"] {
             assert!(corr.contains(id), "corr doc missing {id}");
         }
         for path in [
