@@ -1106,3 +1106,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # needle slices + source audit + paired-suite diff)
 !kernel/logs/rev-w25-eventfd/**/*.log
 !kernel/logs/rev-w25-eventfd/**/*.txt
+
+# corr-w25-eventfd lane gate logs (the paired base/head
+# suite logs + sorted FAILED lists + gate outputs)
+!kernel/logs/corr-w25-eventfd/**/*.log
+!kernel/logs/corr-w25-eventfd/**/*.txt

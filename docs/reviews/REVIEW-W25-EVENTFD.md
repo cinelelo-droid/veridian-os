@@ -429,3 +429,30 @@ a corr lane):
   x86_64-unknown-none --release --features
   w22-virtio-console`, gcc persona rebuild + cpio repack)
   are the verification record.
+
+## Corrective addendum (corr-w25-eventfd)
+
+All three findings are addressed on `corr/w25-eventfd`
+(branched off the `wave1/integration` tip `df79c9ef7` --
+this review's own merge). Finding text above is
+unchanged; the rows name where each correction landed.
+Every fix is claim-text on the lane doc
+`docs/tracku/W25_EVENTFD.md`, the impl sidecar
+`kernel/logs/solo-integration/w25-eventfd.cmd.txt`, or
+the `| w25-eventfd |` TRACK-U impl row -- zero code
+bytes in the lane delta, so no corrective carrier re-run
+is owed and the committed carrier stays the runtime
+evidence under the frozen pins.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25EFD-REV-1 | CLOSED | The lane doc's census claim is re-scoped to the fail-mark level: a `<stage> fail` line is excluded from its stage's count, and the paragraph now discloses that the efd/sem/tfd stage marks emit unconditionally BEFORE their own success checks -- on an abort path the wire carries both the stage mark and the fail line and the stage still counts; `frk` alone emits only on success. The persona code is unchanged. Re-derived in `corr_rev1_fail_line_scope_disclosed`. |
+| F-W25EFD-REV-2 | CLOSED | The impl sidecar and the `| w25-eventfd |` TRACK-U impl row now scope the sibling-census shape claim to the genuinely zero-fielded sets (the unstarted lanes' lines plus the fifo-shape `w25fp done:` :114688 and w25lk/w25in/w25ss/w25mq/w25sp) and name the live siblings' nonzero counts verbatim (fileio-shape `w25fp` `stq=250` :114681, `w25fm` `stq=54` :114682, `w25rtc` `drd=30` :114676, `w25mf` U64_MAX sentinels :114680, `w18` `samples=1` :114695, `w23` `ipi=28` :114658, `w19sb` `exits=19478` :114672, `w21` `efer_ok=2` :114673). Re-derived in `corr_rev2_sibling_census_scoped`. |
+| F-W25EFD-REV-3 | CLOSED | The `one` leg's spent-spec record is re-scoped to the asserted field: the impl sidecar and the lane doc now say `timerfd_gettime` reports the spent spec's `it_value` all-zero, disclosing that the preset-dirtied `it_interval` half is a silent-pass guard `one_ok` does not re-check. Re-derived in `corr_rev3_interval_scoped_to_it_value`. |
+
+Defect pins: `defect_n_w25efd_rev1_abort_still_counts_stage`,
+`defect_n_w25efd_rev2_sibling_censuses_not_all_zero`, and
+`defect_n_w25efd_rev3_one_interval_unverified` assert the
+corrected states; all three flip green on this branch
+with zero edits to this file's findings and zero edits
+to `kernel/tests/r01a-host/src/r_rev_w25_eventfd.rs`.
