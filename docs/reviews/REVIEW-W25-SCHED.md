@@ -207,3 +207,22 @@ truth. **F-W25SD-REV-2 stands unhealed** (MODS/ROWS
 still admission order on the fused tip). Fused-tree
 module re-check: 16 passed / 1 failed (defect_n red by
 design).
+
+## Corrective addendum (corr-w25-sched)
+
+The two findings are addressed on `corr/w25-sched`
+(branched off the `wave1/integration` tip carrying this
+review's merge and the integrator's follow-on healing,
+`e84a710c5`). Finding text above is unchanged; the rows
+name where each correction landed.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25SD-REV-1 | CLOSED | Untouched, verified -- the integrator's rev-w25-ipv6 F-1 re-aim already on this lane's base carries `init/src/loader.rs` `limit: 4051` plus the verbatim union prov (`146 PT_LOAD pages (120+15+11) + 16 stack + DDENV = demand 163`), so the band 3888..4051 admits the real merged demand with `3888 + 163 <= 4051`. Re-derived in `corr_rev1_stage_span_band_covers_union_demand` (the live `limit:` literal re-extracted, the union demand recomputed from the prov chain's own numbers, the prov entries re-asserted). |
+| F-W25SD-REV-2 | CLOSED | The two admit seats are re-sorted in `kernel/tests/r01a-host/src/lib.rs` -- MODS now `r_w25_rtc_wallclock` < `r_w25_sched` < `r_w25_seccomp` and ROWS now `| w25-rtc-wallclock-rev |` < `| w25-sched |` < `| w25-seccomp |`, each the literal next-entry seat the lane's sorted-insert claims name -- so every pre-existing "sorted" claim is true again instead of editing the claims (the narrowest fix: two seats moved, zero other-lane rows, record-class n-AM35-1 ordering; the bytes sorted `sched < seccomp` where the TRACK-U impl row, the arm comments, and `kernel/logs/solo-integration/w25-sched.cmd.txt` "MODS/ROWS sorted inserts still adjacent-correct" said they sat). Re-derived in `corr_rev2_mods_rows_sorted_admit` (the three-entry windows around the sched seats re-extracted off the committed bytes, all three claim surfaces re-read true). |
+
+Defect pins: `defect_C_w25sd_rev1_stage_span_band` and
+`defect_n_w25sd_rev2_mods_rows_sorted_admit` assert the
+corrected states and flip green on this branch with zero
+edits to this file's findings and zero edits to
+`kernel/tests/r01a-host/src/r_rev_w25_sched.rs`.

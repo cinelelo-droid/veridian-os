@@ -11764,6 +11764,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_ptrace", /* Re-aim (corr-w25-ptrace): corr pin mod admitted sorted */
         "r_corr_w25_rlimit_rusage", /* Re-aim (corr-w25-rlimit-rusage): corr pin mod admitted sorted */
         "r_corr_w25_rtc_wallclock", /* Re-aim (corr-w25-rtc-wallclock): corr pin mod admitted sorted */
+        "r_corr_w25_sched", /* Re-aim (corr-w25-sched): corr pin mod admitted sorted */
         "r_corr_w25_signal_delivery", /* Re-aim (corr-w25-signal-delivery): corr pin mod admitted sorted */
         "r_corr_w25_signalfd", /* Re-aim (corr-w25-signalfd): corr pin mod admitted sorted */
         "r_corr_w25_splice", /* Re-aim (corr-w25-splice): corr pin mod admitted sorted */
@@ -12429,8 +12430,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_rlimit_rusage", /* Re-aim (w25-rlimit-rusage): this lane's pin mod admitted sorted */
 
         "r_w25_rtc_wallclock", /* Re-aim (w25-rtc-wallclock): this lane's pin mod admitted sorted */
+        "r_w25_sched", /* Re-aim (w25-sched): this lane's pin mod admitted sorted */ /* Re-aim (corr-w25-sched): F-W25SD-REV-2 -- seat re-sorted from admission order (was after seccomp) */
         "r_w25_seccomp", /* Re-aim (w25-seccomp): this lane's pin mod admitted sorted */
-        "r_w25_sched", /* Re-aim (w25-sched): this lane's pin mod admitted sorted */
         "r_w25_signal_delivery", /* Re-aim (w25-signal-delivery): this lane's pin mod admitted sorted */
         "r_w25_signalfd", /* Re-aim (w25-signalfd): this lane's pin mod admitted sorted */
         "r_w25_splice", /* Re-aim (w25-splice): this lane's pin mod admitted sorted */
@@ -12878,6 +12879,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-posix-mq |", /* Re-aim (corr-w25-posix-mq): corr ledger row admitted sorted */
         "| corr-w25-pthread |", /* Re-aim (corr-w25-pthread): corr ledger row admitted sorted */
         "| corr-w25-rtc-wallclock |", /* Re-aim (corr-w25-rtc-wallclock): corr ledger row admitted sorted */
+        "| corr-w25-sched |", /* Re-aim (corr-w25-sched): corr ledger row admitted sorted */
         "| corr-w25-signal-delivery |", /* Re-aim (corr-w25-signal-delivery): corr ledger row admitted sorted */
         "| corr-w25-signalfd |", /* Re-aim (corr-w25-signalfd): corr ledger row admitted sorted */
         "| corr-w25-splice |", /* Re-aim (corr-w25-splice): corr ledger row admitted sorted */
@@ -13446,8 +13448,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-rlimit-rusage |", /* Re-aim (corr-w25-rlimit-rusage): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-rtc-wallclock |", /* Re-aim (w25-rtc-wallclock): this lane's ledger row admitted sorted */
         "| w25-rtc-wallclock-rev |", /* Re-aim (rev-w25-rtc-wallclock): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-sched |", /* Re-aim (w25-sched): this lane's ledger row admitted sorted */ /* Re-aim (corr-w25-sched): F-W25SD-REV-2 -- seat re-sorted from admission order (was after seccomp) */
         "| w25-seccomp |", /* Re-aim (w25-seccomp): this lane's ledger row admitted sorted */
-        "| w25-sched |", /* Re-aim (w25-sched): this lane's ledger row admitted sorted */
         "| w25-seccomp-rev |", /* Re-aim (rev-w25-seccomp): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-sched-rev |", /* Re-aim (rev-w25-sched): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-signal-delivery |", /* Re-aim (w25-signal-delivery): this lane's ledger row admitted sorted */
@@ -24607,3 +24609,25 @@ pub mod r_rev_w25_seccomp;
 // the successor_admits hatch. /* Re-aim
 // (rev-w25-sched): this lane's END decl */
 pub mod r_rev_w25_sched;
+
+// Lane corr-w25-sched: the corrective lane closing the two
+// findings of rev-w25-sched (REVISE 1c/0M/0m/1n).
+// F-W25SD-REV-1 (C, integrator-owned): healed at merge --
+// the integrator's rev-w25-ipv6 F-1 re-aim carries `limit:
+// 4051` + the verbatim 146 PT_LOAD / demand 163 union
+// prov, so the defect pin reads green untouched.
+// F-W25SD-REV-2 (n): the impl lane's MODS/ROWS admits sat
+// at admission order while the lane's own surfaces claimed
+// sorted inserts -- CLOSED by re-sorting the two seats
+// (sched before seccomp in both successor_admits tables),
+// which makes the pre-existing sorted claims true again.
+// Record-class fix: zero kernel/src/shared/init/libveridian
+// bytes, zero vmm_smoke/tools/persona bytes -- no carrier
+// re-emit owed (the emitted bytes are unchanged). Corr doc
+// docs/tracku/CORR_W25_SCHED.md; sidecar
+// kernel/logs/solo-integration/corr-w25-sched.cmd.txt;
+// gate logs kernel/logs/corr-w25-sched/.
+// Decl at END -- every prior END-reaching reader carries
+// the successor_admits hatch. /* Re-aim (corr-w25-sched):
+// this lane's END decl */
+pub mod r_corr_w25_sched;
