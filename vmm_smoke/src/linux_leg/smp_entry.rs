@@ -22,6 +22,20 @@ const W24_TEXT_LO: u64 = 0xffff_ffff_8100_0000;
 const W24_TEXT_HI: u64 = 0xffff_ffff_8400_0000;
 
 pub struct Ap {
+    #[cfg(feature = "ext-smp-concurrency")]
+    halted: bool,
+    #[cfg(feature = "ext-smp-concurrency")]
+    halt_returns: u64,
+    #[cfg(feature = "ext-smp-concurrency")]
+    idle_seen: bool,
+    #[cfg(feature = "ext-smp-concurrency")]
+    deferred_io: Option<(u64, u64, u64)>,
+    #[cfg(feature = "ext-smp-concurrency")]
+    handoffs: [u32; 2],
+    #[cfg(feature = "ext-smp-concurrency")]
+    last_holder: u8,
+    #[cfg(feature = "ext-smp-concurrency")]
+    workload_done: bool,
     startup: Startup,
     lapic: con::Lapic,
     seen: u32,
@@ -94,6 +108,20 @@ impl Ap {
     pub fn new() -> Self {
         print("[vmm_smoke] ext-smp topology: guest=2 bsp=0 ap=1 target-INIT=1\n");
         Self {
+            #[cfg(feature = "ext-smp-concurrency")]
+            halted: false,
+            #[cfg(feature = "ext-smp-concurrency")]
+            halt_returns: 0,
+            #[cfg(feature = "ext-smp-concurrency")]
+            idle_seen: false,
+            #[cfg(feature = "ext-smp-concurrency")]
+            deferred_io: None,
+            #[cfg(feature = "ext-smp-concurrency")]
+            handoffs: [0; 2],
+            #[cfg(feature = "ext-smp-concurrency")]
+            last_holder: 1,
+            #[cfg(feature = "ext-smp-concurrency")]
+            workload_done: false,
             startup: Startup::new(),
             lapic: con::Lapic::ap(),
             seen: 0,
@@ -221,7 +249,73 @@ impl Ap {
     }
 
     pub fn complete(&self) -> bool {
+        #[cfg(feature = "ext-smp-concurrency")]
+        if self.workload_done { return true; }
         self.startup.phase == Phase::Stopped && self.startup.sipi >= 2
+    }
+
+    #[cfg(feature = "ext-smp-concurrency")]
+    pub fn take_io(&mut self) -> Option<(u64, u64, u64)> { self.deferred_io.take() }
+
+    #[cfg(feature = "ext-smp-concurrency")]
+    pub fn service_door(&mut self, gmap: &GpaMap, cap: u64, source: usize, p0: u64, value: u64) -> bool {
+        let port = con::io_port(p0);
+        if port == 0x506 && !con::io_is_write(p0) && con::io_size(p0) == 4 {
+            let idle = self.halted && self.sync_last >= 5;
+            if vcpu_reg_write(cap, VCPU_REG_RAX, u64::from(idle)).is_err() {
+                self.stop("door-idle-reply");
+            } else if idle && source == 0 && !self.idle_seen
+                && gmap.read_u64(0x0600_0018).is_some_and(|word| word >> 32 == 1) {
+                self.idle_seen = true;
+                print("[vmm_smoke] concurrency AP idle: cpuhp=5 child-ready=1 halted=1 ap-rip=");
+                print_hex(vcpu_reg_read(smp::AP_SLOT, VCPU_REG_RIP).unwrap_or(0));
+                print(" bsp-rip="); print_hex(vcpu_reg_read(cap, VCPU_REG_RIP).unwrap_or(0)); print("\n");
+            }
+            return true;
+        }
+        if port != 0x507 || !con::io_is_write(p0) || con::io_size(p0) != 4 { return false; }
+        let mut bytes = [0u8; 44];
+        if gmap.read(0x0600_0000, &mut bytes) != bytes.len() {
+            self.stop("door-page-read");
+            return true;
+        }
+        let word = |i: usize| u32::from_le_bytes(bytes[i * 4..i * 4 + 4].try_into().unwrap());
+        if value == 0x46555831 {
+            if source != 0 || !self.idle_seen || word(7) != 1 || word(8) != 1 || word(9) != 0 {
+                self.stop("futex-wake-census-mismatch");
+            } else {
+                print("[vmm_smoke] concurrency futex wake: source=0 count=1 rc-checked=1\n");
+            }
+            return true;
+        }
+        if value == 0x534d5000 {
+            let good = self.handoffs == [24, 24] && word(0) == 0 && word(2) == 48
+                && word(3) == 24 && word(4) == 24 && word(5) == 0 && word(6) == 1
+                && word(9) == 0 && word(10) == 1 && source == 0;
+            print("[vmm_smoke] concurrency door final: verified=");
+            print_u64(u64::from(good));
+            print(" handoffs="); print_u64(u64::from(self.handoffs[0] + self.handoffs[1]));
+            print(" bsp-writes="); print_u64(u64::from(word(3)));
+            print(" ap-writes="); print_u64(u64::from(word(4)));
+            print(" page=0x6000000\n");
+            if good { self.workload_done = true; } else { self.stop("door-final-mismatch"); }
+            return true;
+        }
+        let holder = (value & 1) as usize;
+        let iteration = (value >> 16) as u32;
+        let good = holder == source && self.last_holder as usize != holder
+            && iteration == self.handoffs[holder] + 1 && word(0) == 1
+            && word(1) == holder as u32 && word(3 + holder) == iteration
+            && word(5 + holder) == holder as u32
+            && word(2) == self.handoffs[0] + self.handoffs[1] + 1;
+        if !good { self.stop("door-handoff-mismatch"); return true; }
+        self.handoffs[holder] += 1;
+        self.last_holder = holder as u8;
+        print("[vmm_smoke] concurrency handoff: source="); print_u64(source as u64);
+        print(" iteration="); print_u64(u64::from(iteration));
+        print(" count="); print_u64(u64::from(word(2)));
+        print(" lock=1 page=0x6000000\n");
+        true
     }
 
     pub fn solicit_warm(&mut self, vm: u64, bsp: &mut con::Lapic) {
@@ -255,7 +349,10 @@ impl Ap {
     /// BSP-bound wake/due/cadence picks -- the latches stay armed
     /// and deliver later, the interrupt-latency analogue.
     pub fn ap_broadcast_noisy(&self) -> bool {
-        self.startup.phase == Phase::Active && self.sync_last < 5
+        #[cfg(feature = "ext-smp-concurrency")]
+        { return self.startup.phase == Phase::Active; }
+        #[cfg(not(feature = "ext-smp-concurrency"))]
+        { self.startup.phase == Phase::Active && self.sync_last < 5 }
     }
 
     pub fn step(
@@ -266,6 +363,8 @@ impl Ap {
         bsp_vcpu: u64,
         bsp_lapic: &mut con::Lapic,
     ) {
+        #[cfg(feature = "ext-smp-concurrency")]
+        if self.deferred_io.is_some() { return; }
         if self.startup.phase != Phase::Active {
             return;
         }
@@ -276,7 +375,10 @@ impl Ap {
         // is a whole vmenter/exit. 32768 covers full LAPIC
         // calibration + `cpu_startup_entry` (the SYNC_STATE_ONLINE
         // store) with headroom while still bounding a stuck loop.
-        if self.entries >= 32768 {
+        let budget = self.entries;
+        #[cfg(feature = "ext-smp-concurrency")]
+        let budget = self.exits - self.halt_returns;
+        if budget >= 32768 {
             self.stop("32768-entry-budget");
             return;
         }
@@ -300,6 +402,11 @@ impl Ap {
             self.exits += 1;
         }
         let rip = vcpu_reg_read(cap, VCPU_REG_RIP).unwrap_or(u64::MAX);
+        #[cfg(feature = "ext-smp-concurrency")]
+        {
+            if exit == VCPU_RUN_EXIT_HALT { self.halt_returns += 1; }
+            self.halted = exit == VCPU_RUN_EXIT_HALT;
+        }
         let cr0 = vcpu_sreg_read(cap, VCPU_SREG_CR0).unwrap_or(0);
         let efer = vcpu_sreg_read(cap, VCPU_SREG_EFER).unwrap_or(0);
         let cs = vcpu_sreg_read(cap, VCPU_SREG_CS_SEL).unwrap_or(0);
@@ -337,6 +444,16 @@ impl Ap {
         }
         match exit {
             VCPU_RUN_EXIT_UNKNOWN if p0 == 28 => {}
+            #[cfg(feature = "ext-smp-concurrency")]
+            VCPU_RUN_EXIT_IO => {
+                if !self.service_door(gmap, cap, 1, p0, p1) {
+                    // The next main-loop dispatch uses the AP cap for the
+                    // common device models' replies, with no second entry.
+                    self.deferred_io = Some((exit, p0, p1));
+                }
+            }
+            #[cfg(feature = "ext-smp-concurrency")]
+            VCPU_RUN_EXIT_UNKNOWN if matches!(p0, 48 | 0x400 | 0x7c | 32) => {}
             VCPU_RUN_EXIT_CPUID => {
                 let (a, b, c, d) =
                     smp::cpuid(smp::AP_ID, con::cpuid_leaf(p0), con::cpuid_subleaf(p0));
@@ -375,6 +492,10 @@ impl Ap {
                             _ => VCPU_SREG_GS_BASE,
                         };
                         if con::msr_is_write(p0) {
+                            #[cfg(feature = "ext-smp-concurrency")]
+                            let p1 = if msr == 0xc000_0080 {
+                                (p1 & !0x400) | (vcpu_sreg_read(cap, reg).unwrap_or(0) & 0x400)
+                            } else { p1 };
                             if vcpu_sreg_write(cap, reg, p1).is_err() {
                                 self.stop("AP-MSR-sreg");
                             }
@@ -399,6 +520,12 @@ impl Ap {
                     || (ioapic_guest::IOAPIC_GPA
                         ..ioapic_guest::IOAPIC_GPA + ioapic_guest::IOAPIC_WINDOW)
                         .contains(&p0);
+                #[cfg(feature = "ext-smp-concurrency")]
+                if !mmio {
+                    self.deferred_io = Some((exit, p0, p1));
+                    self.sync_probe(gmap, bsp_vcpu);
+                    return;
+                }
                 if !mmio
                     || !w11_mmio_service(
                         gmap,
@@ -416,7 +543,12 @@ impl Ap {
                     self.stop("unhandled-AP-EPT");
                 }
             }
-            VCPU_RUN_EXIT_HALT => self.stop("AP-HLT-frontier"),
+            VCPU_RUN_EXIT_HALT => {
+                #[cfg(not(feature = "ext-smp-concurrency"))]
+                self.stop("AP-HLT-frontier");
+                #[cfg(feature = "ext-smp-concurrency")]
+                { self.bound = "AP-HLT-wait"; }
+            }
             VCPU_RUN_EXIT_SHUTDOWN => self.stop("AP-triple-fault"),
             VCPU_RUN_EXIT_EXCEPTION => self.stop("AP-exception-frontier"),
             VCPU_RUN_EXIT_TIMER
@@ -632,6 +764,14 @@ impl Ap {
         // and a periodic rip/rsp + stack-return-address dump names
         // whatever loop holds the AP if it is not calibration.
         if self.sync_last >= 4 && self.entries % 512 == 0 {
+            #[cfg(feature = "ext-smp-concurrency")]
+            if self.entries == 512 || self.entries % 8192 == 0 {
+                let bsp_rip = vcpu_reg_read(bsp_vcpu, VCPU_REG_RIP).unwrap_or(0);
+                print("[vmm_smoke] concurrency clock: tsc-khz=");
+                print_u64(w9_read_lin_u64(gmap, cr3, 0xffff_ffff_82ed_f414).unwrap_or(0) as u32 as u64);
+                print(" jiffies="); print_u64(w9_read_lin_u64(gmap, cr3, 0xffff_ffff_82c0_7a00).unwrap_or(0));
+                print(" bsp-rip="); print_hex(bsp_rip); print("\n");
+            }
             if let Some(raw) = w9_read_lin_u64(gmap, cr3, W24_LAPIC_CAL_LOOPS_VA) {
                 let v = raw as u32 as i32 as i64;
                 if v != self.cal_last {
@@ -688,7 +828,7 @@ impl Ap {
         print_u64(bsp_exits);
         print(" ap-attempts=");
         print_u64(self.entries);
-        print(" ap-exits=");
+        print(if cfg!(feature = "ext-smp-concurrency") { " ap-door-returns=" } else { " ap-exits=" });
         print_u64(self.exits);
         print(" ap-failures=");
         print_u64(self.failures);

@@ -1280,3 +1280,6 @@ kernel/logs/w13-virtio-rng/**/target/
 # under kernel/logs/w25-unshare/).
 !kernel/logs/w25-unshare/**/*.log
 !kernel/logs/w25-unshare/**/*.txt
+# ext-smp-concurrency carrier and proof evidence
+!kernel/logs/ext-smp-concurrency/**/*.log
+!kernel/logs/ext-smp-concurrency/**/*.txt

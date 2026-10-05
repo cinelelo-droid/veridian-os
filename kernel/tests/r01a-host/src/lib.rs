@@ -8009,6 +8009,8 @@ pub mod syscall {
 // Vm-family registries and the A1 host tests compile it.
 #[path = "../../../src/vm.rs"]
 pub mod vm;
+#[path = "../../../src/guest_apic.rs"]
+pub mod guest_apic;
 
 // Phase 18 / R0.6 A1: the production DmaDomain object model
 // (kernel/src/dma_domain.rs) — unconditional module, mounted so
@@ -11805,6 +11807,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_exp_revoke",   /* Re-aim (exp-revoke): this lane's pin mod admitted sorted */
         "r_exp_irq",      /* Re-aim (exp-irq): this lane's mod admitted sorted */
         "r_ext_reset_correctness", /* Re-aim (ext-reset-correctness): sorted module admit */
+        "r_ext_smp_concurrency", /* Re-aim (ext-smp-concurrency): sorted module admit */
         "r_ext_smp_ipi",  /* Re-aim (ext-smp-ipi): module admit */
         "r_ext_vcpu_init", /* Re-aim (ext-vcpu-init): sorted module admit */
         "r_ext_vmcs_state", /* Re-aim (ext-vmcs-state): sorted module admit */
@@ -12905,6 +12908,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| exp-revoke |",          /* Re-aim (exp-revoke): this lane's ledger row admitted sorted */
         "| exp-irq |",             /* Re-aim (exp-irq): this lane's ledger row admitted sorted */
         "| ext-reset-correctness |", /* Re-aim (ext-reset-correctness): sorted row admit */
+        "| ext-smp-concurrency |", /* Re-aim (ext-smp-concurrency): sorted row admit */
         "| ext-smp-ipi |",         /* Re-aim (ext-smp-ipi): row admit */
         "| ext-vcpu-init |",       /* Re-aim (ext-vcpu-init): sorted row admit */
         "| ext-vmcs-state |",      /* Re-aim (ext-vmcs-state): sorted row admit */
@@ -24324,3 +24328,5 @@ pub mod r_audit_merge37;
 // successor_admits hatch. /* Re-aim (w25-unshare):
 // this lane's END decl */
 pub mod r_w25_unshare;
+// ext-smp-concurrency: destination, HLT race, concurrent INIT and VMCS products.
+pub mod r_ext_smp_concurrency;

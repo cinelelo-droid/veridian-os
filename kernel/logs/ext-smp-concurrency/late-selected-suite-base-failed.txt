@@ -1,0 +1,7 @@
+r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+r_corr_w25_memfd_seal::tests::corr_defect_pins_verbatim
+r_corr_w25_memfd_seal::tests::corr_scope_declared_surfaces
+r_corr_w25_rlimit_rusage::tests::corr_scope_declared_surfaces
+r_rev_w25_memfd_seal::tests::merge_scope_zero_production_bytes
+r_rev_w25_memfd_seal::tests::stage_span_chain_honest
+r_w25_memfd_seal::tests::stage_span_reaimed

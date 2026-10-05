@@ -7,6 +7,7 @@ license.workspace = true
 
 [features]
 ext-smp-ipi = []
+ext-smp-concurrency = ["ext-smp-ipi"]
 w22-virtio-console = []
 
 [dependencies]

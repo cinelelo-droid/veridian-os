@@ -1,0 +1,6 @@
+carrier=kernel/logs/ext-smp-concurrency/svm-review-tip-confirmation.log
+sha256=73278e88b362d86e9b03eeffb889113867f56c471abd2099c6d69d0f66e5a54d
+backend-exits=13932 bsp=7962 ap=5970; empty HLT polls and failed entries excluded
+AP-idle-rip=0xffffffff822b56cf BSP-user-rip=0x40154d
+handoffs=48 BSP=24 AP=24 hardware-source-switches=47 seq-first=13611 seq-last=13752
+PASS: cpuhp -> child futex park -> real HLT -> destination-1 IPI -> AP acceptance -> futex wake -> shared spinlock census
