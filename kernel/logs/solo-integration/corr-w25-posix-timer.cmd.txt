@@ -178,6 +178,10 @@ EXPECTED-RED classes disclosed (see kernel/logs/corr-w25-posix-timer/):
     -- head-only reds, integrator-owned bookkeeping, same class
     every production-carrying corr lane discloses.
 
+CI note: tcg-boot-smoke systemic billing red, identical on merged
+siblings (PR #480's only check; the job log blob does not exist --
+same red class every lane sidecar records).
+
 GATE TAILS (verbatim):
 
   base leg (detached worktree /tmp/corr-w25tm-base @ abdd9f93c):
