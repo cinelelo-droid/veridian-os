@@ -11569,6 +11569,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge34", /* Re-aim (audit-merge-34): this lane's pin mod admitted sorted */
         "r_audit_merge35", /* Re-aim (audit-merge-35): this lane's pin mod admitted sorted */
         "r_audit_merge36", /* Re-aim (audit-merge-36): this lane's pin mod admitted sorted */
+        "r_audit_merge37", /* Re-aim (audit-merge-37): this lane's pin mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
@@ -12700,6 +12701,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-34 |", /* Re-aim (audit-merge-34): this lane's ledger row admitted sorted */
         "| audit-merge-35 |", /* Re-aim (audit-merge-35): this lane's ledger row admitted sorted */
         "| audit-merge-36 |", /* Re-aim (audit-merge-36): this lane's ledger row admitted sorted */
+        "| audit-merge-37 |", /* Re-aim (audit-merge-37): this lane's ledger row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
         "| audit-pm-internals |", /* Re-aim (audit-pm-internals): this lane's ledger row admitted sorted */
@@ -24256,3 +24258,33 @@ pub mod r_corr_w25_memfd_seal;
 // successor_admits hatch. /* Re-aim
 // (corr-w25-rlimit-rusage): this lane's END decl */
 pub mod r_corr_w25_rlimit_rusage;
+// LANE audit-merge-37 -- integrator-quality audit of the
+// window since audit-merge-36's own landing `db4f870c6`
+// (bound `01f81be2d`, audited tip `9efdc3137`). Six merges
+// verified: `73c0c1c27` corr-w25-acct, `abdd9f93c`
+// rev-w25-posix-timer, `f5e418750` w25-memfd-seal,
+// `09c0a491f` w25-rlimit-rusage, `d6297e9ad`
+// rev-w25-dns-resolve, `b0f332773` corr-w25-posix-timer,
+// plus the three integrator heals `d6cb11ed9`/`2a60af453`/
+// `9efdc3137` verified verbatim-minimal. Verdict
+// 1c/0M/3m/2n: b0f332773 committed a live diff3 marker
+// block in .gitignore :1219-1242 (union content inside
+// complete -- c-AM37-1); f5e418750 dropped two END-decl
+// comment lines from the r_w25_memfd_seal block
+// (m-AM37-1); 73c0c1c27 resolved `| w25-acct |` to P1's
+// stale `__acct_update_integrals` variant (m-AM37-2);
+// b0f332773 resolved `| w25-posix-timer |` to P1's pre-F-2
+// phrasing (m-AM37-3); one .gitignore separator blank lost
+// (n-AM37-1); the 9efdc3137 prov rewrite re-derived
+// memfd's entry to union-final figures, disclosed
+// (n-AM37-2). The 09c0a491f arm-row splice defect healed
+// in-window via d6cb11ed9 + 9efdc3137. Pins
+// kernel/tests/r01a-host/src/r_audit_merge37.rs; doc
+// docs/audits/AUDIT-MERGE-37.md; lane doc
+// docs/tracku/AUDIT_MERGE_37.md; sidecar
+// kernel/logs/solo-integration/audit-merge-37.cmd.txt;
+// evidence kernel/logs/audit-merge-37/. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (audit-merge-37): this
+// lane's END decl */
+pub mod r_audit_merge37;
