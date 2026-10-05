@@ -1,0 +1,301 @@
+# w25-fanotify -- host pin + verbatim leg evidence
+# (sidecar file; the solo-integration convention is a cmd.txt per
+# lane -- this records what was run and the live-check read-out).
+
+TIMESTAMP: 2026-10-05 UTC (persona build + carrier run + host suite)
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
+           --linux-guest-carrier)
+BASE:      origin/wave1/integration @ 61dcd4de9 (merged tip)
+BRANCH:    feat/w25-fanotify
+LANE:      w25-fanotify
+VERDICT:   FIXED (goal evidence below; the census print and leg
+           machinery pins are the mechanism bind)
+
+GOAL EVIDENCE (verbatim, carrier log):
+  kernel/logs/w25-fanotify/carrier-release.host-smp1-m768.log
+  :44382  [guest] ver1idian-ldd guest: w25fz echo-off rc=0
+          (hush mark, uncounted -- the leading byte was eaten by
+          interleave before printk-mute landed; same class as the
+          sibling lanes' early-wire loss -- disclosed, never
+          re-run to chase)
+  :45371  [guest] veridian-ldd guest: w25fz mounts=0
+  :46651  [guest] veridian-ldd guest: w25fn init pid=1 ppid=0
+  :47812  [guest] veridian-ldd guest: w25fn fni fd=3 ok=1
+  :48994  [guest] veridian-ldd guest: w25fn eno rc=-2 ok=1
+  :50437  [guest] veridian-ldd guest: w25fn fil fd=4 wr=1 cl=0 ok=1
+  :51673  [guest] veridian-ldd guest: w25fn inv rc=-22 ok=1
+  :53235  [guest] veridian-ldd guest: w25fn mrk rc=0 mask=0000001b ok=1
+  :55785   [guest] veridian-ldd guest: w25fn wr n=1 m1=0000000a m2=00000000 el=24 v=3 ml=24 fd=4 pid=1 ok=1
+  :58366   [guest] veridian-ldd guest: w25fn rd n=1 m1=00000011 m2=00000000 el=24 v=3 ml=24 fd=5 pid=1 ok=1
+  :60003  [guest] veridian-ldd guest: w25fn ign rc=0 n=1 m1=00000010 ok=1
+  :61349  [guest] veridian-ldd guest: w25fn rmv rc=0 rd=-11 ok=1
+  :62510  [guest] veridian-ldd guest: w25fn unq fd=7 ok=1
+  :63716  [guest] veridian-ldd guest: w25fn ega rc=-11 ok=1
+  :66579  [guest] veridian-ldd guest: w25fn all fni=1 eno=1 fil=1 inv=1 mrk=1 wr=1 rd=1 ign=1 rmv=1 unq=1 ega=1 ok=1
+  :111028  [vmm_smoke] w15 post-userspace bound: ...
+  :111194 [vmm_smoke] w25fn done: init=1 fni=1 eno=1 fil=1 inv=1 mrk=1 wr=1 rd=1 ign=1 rmv=1 unq=1 ega=1 all=1
+  :111201   [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+  log sha256: 7281a57c688a8c77e9ad06a363ea7dd3c66664642f110c6150b4c5c6cc0e07f8
+  lines: 111,201 -- zero kernel faults / panics / BUG / Oops /
+  unhandled lines anywhere in the run (grep -ci over the whole
+  log: only 4 benign substring hits (TSS IST 'Double Fault', IOMMU 'blocked', w8 'fault gpa' -- zero panics/BUG/Oops/unhandled/vec=0xd records) -- only benign substring hits if any). The
+  runner record reads `iteration 1 terminal_marker=observed
+  sha256=7281a57c...` and `overall terminal-marker
+  misses=0`.
+
+  what each counted mark proves:
+    init = persona up as pid 1 (ppid 0) on the guest.
+    fni  = fanotify_init(FAN_CLASS_NOTIF|FAN_NONBLOCK, O_RDONLY)
+           minted instance fd 3 -- the permission-free class:
+           CLASS_CONTENT rides CAP_SYS_ADMIN + the unset
+           FANOTIFY_ACCESS_PERMISSIONS config (init flag EINVAL),
+           so NOTIF is the first path and there is no fallback.
+    eno  = mark ADD on a nonexistent path -> rc=-2 (-ENOENT
+           verbatim, the refuse bound).
+    fil  = open("/tmpfile", O_WRONLY|O_CREAT) + write + close
+           before any mark -- the object exists for later marks.
+    inv  = mark ADD|MOUNT|FILESYSTEM (two mark-type bits) -> -22
+           (-EINVAL verbatim; the mark-type switch's default arm
+           fires before any path concern).
+    mrk  = fanotify_mark(fd, ADD, 0x1b, AT_FDCWD, "/tmpfile")
+           rc=0 -- ACCESS|MODIFY|CLOSE_WATCH bound to the real
+           inode.
+    wr   = write+close on the file queued exactly one merged
+           record: mask 0x0a = FAN_MODIFY|FAN_CLOSE_WRITE (the
+           fsnotify merge arm coalesces same-mark posts before a
+           drain; the unmerged pair is accepted by the gate but
+           the merged shape is what the kernel shipped).
+           el=24 v=3 ml=24 pid=1 are the metadata fields.
+    rd   = read+close queued one merged record mask 0x11 =
+           FAN_ACCESS|FAN_CLOSE_NOWRITE.
+    ign  = FAN_MARK_ADD|FAN_MARK_IGNORED_MASK ACCESS then
+           read+close: only CLOSE_NOWRITE (0x10) reached the
+           queue -- the ignored ACCESS was suppressed.
+    rmv  = FAN_MARK_REMOVE 0x1b rc=0; a post-removal write+close
+           queued NOTHING -- the read answers -11 (-EAGAIN):
+           the mark is gone (the removal suppression claim).
+    unq  = a second fanotify_init(NOTIF|NONBLOCK|UNLIMITED_QUEUE)
+           minted fd 7 -- the queue-limits bound accepted.
+    ega  = a bare read on the fully-drained queue -> -11.
+    all  = every per-stage verdict 1 (each derives from a
+           recorded rc/mask/fd).
+  wire order on the single COM1 wire IS the causal proof
+  (single-process persona; call order is emission order):
+  init < fni < eno < fil < inv < mrk < wr < rd < ign < rmv <
+  unq < ega < all < census.
+
+PERSONA (tools/linux-guest, model-side):
+  src/w25-fanotify-init.c -- /init persona: hush (w25fz marks,
+                           uncounted), 12-stage wire above plus
+                           the `all` aggregate and `w25fn fail
+                           <stage>` abort arm, park. _start is a
+                           naked asm entry (the w25-fd vec=0xd
+                           lesson: a plain-C _start misaligns SSE
+                           stack ops).
+  src/w25-fanotify-uart.h -- the lane-local door: fanotify_init
+                           300, fanotify_mark 301, AT_FDCWD -100,
+                           O_CREAT 0x40; the init flags
+                           (CLOEXEC/NONBLOCK/CLASS_NOTIF/
+                           CLASS_CONTENT/UNLIMITED_QUEUE), mark
+                           flags (ADD/REMOVE/MOUNT/IGNORED_MASK/
+                           FILESYSTEM), mask bits (ACCESS/MODIFY/
+                           CLOSE_WRITE/CLOSE_NOWRITE/CLOSE),
+                           the packed w25_fanotify_metadata
+                           layout (u32 event_len, u8 vers,
+                           u8 reserved, u16 metadata_len, u64
+                           mask, s32 fd, s32 pid -- 24 bytes,
+                           vers=3); includes the shared
+                           w25-proc-uart.h door byte-identical.
+  pack-w25-fanotify-initramfs.sh -- -nostdlib -static gcc build +
+                           newc cpio packer (init, dev/console,
+                           dev/null, dev/ttyS0, TRAILER!!!,
+                           512-pad); no disk.img (fanotify needs
+                           no mounted fs -- ramfs inodes carry
+                           real fsnotify marks).
+  persona binary: ~11KB (-Os freestanding no-pie).
+
+  KERNEL CONFIG DELTA (disclosed): buildroot's x86_64 defconfig
+  ships `# CONFIG_FANOTIFY is not set` -- the first carrier run
+  honestly recorded `w25fn fni fd=-38` (-ENOSYS) -> `w25fn fail
+  fni`. The lane appends `CONFIG_FANOTIFY=y` to
+  tools/linux-guest/linux.fragment (lane recipe territory, the
+  w19-rng-bind precedent: CONFIG_HW_RANDOM was added the same
+  way); CONFIG_FANOTIFY_ACCESS_PERMISSIONS stays unset, so the
+  CLASS_CONTENT -EINVAL bound remains honest. ZERO kernel/src
+  bytes -- this is the guest kernel's kconfig fragment, not
+  VeridianOS source.
+
+CARRIER invocation (run from repo root):
+  tools/linux-guest/build.sh   # buildroot-2026.08, linux 7.1.13
+    (overwrites target/linux-guest/initramfs.cpio with stock at
+    its end -- the pack MUST run after it)
+  sudo -n chmod o+rw /dev/kvm  # one-time per boot
+  tools/linux-guest/pack-w25-fanotify-initramfs.sh \
+    target/linux-guest/initramfs.cpio
+  VMM_SMOKE_FEATURES=w22-virtio-console \
+    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+    --cpu host --smp 1 --memory 768 --release --timeout 700 \
+    --run-root <RUN-ROOT> \
+    --log kernel/logs/w25-fanotify/carrier-release.host-smp1-m768.log
+  payload: target/linux-guest/{bzImage,initramfs.cpio}; bzImage
+  is the buildroot linux 7.1.13 image rebuilt with
+  CONFIG_FANOTIFY=y; initramfs is the packed persona
+  (init sha256 e4f3db100bdc3b8de343dfe57a31a6b11a41d0bce0c0881f00bb08b3e0f74187, initramfs sha256 ffb8dbfcfd7672d9a318cd4952543ff8a72eee473a1576bc83742ef7a01ecae1 --
+  reproducible repack-to-repack).
+  timeout note: --timeout 700 vs the sibling lanes' 300 -- the
+  union leg's post-persona phases pace on guest VM-exits and
+  this guest's parked persona produced exits at ~half the rate
+  the inotify carrier saw (same command line, same device set;
+  two 300s runs died mid-leg at ~83k lines with terminal_marker
+  absent; the leg itself was still progressing). The 700s window
+  covers the leg's full arc.
+
+CENSUS machinery (vmm_smoke, test domain):
+  linux_leg.rs: thirteen counters decl'd after the w25sy yld
+  block; counted in the THR-fed uart line arm AND the tail-flush
+  mirror; `w25fn <stage>` needle strings cannot alias the
+  `w25fn fail <stage>` form (fail token between prefix and
+  stage) so ZERO exclusion guards -- same convention as
+  w25-unshare; teardown prints "w25fn done: init= fni= eno=
+  fil= inv= mrk= wr= rd= ign= rmv= unq= ega= all=" after the
+  `w25sd done` block. The served sibling censuses stay
+  byte-identical in shape; this lane's `w25fn`/`w25fz` prefixes
+  are unused elsewhere (collision-checked at authoring).
+
+FOREIGN STAGED FEEDS (same class as corr-w25-fifo-pipe's
+  F-W25FP-REV-3 disclosure): the union leg's staged-script
+  machinery fired inside this run -- `w24 m fed gen=0 @exits=1`
+  at :9538, `w25fp fed gen=0 @exits=18152` at :107352,
+  and the censuses report stq=250 on `w25fp done: img=`
+  (:111167) and stq=28 on `w25fm done:` (:111168):
+  sibling lanes' staged commands paced onto this guest's COM1
+  RX. Inert by construction: the persona opens /dev/ttyS0 only
+  for the ECHO-off ioctl and never reads the console, so the
+  staged bytes sat unread to teardown.
+
+GATES (verbatim records):
+  * `cargo build -p vmm_smoke --target x86_64-unknown-none
+    --release --features w22-virtio-console`: PASS (the ELF the
+    stage_span re-aim measured).
+  * `gcc -static -nostdlib -ffreestanding -fno-stack-protector
+    -fno-pie -no-pie -Os -Wall -Wextra
+    tools/linux-guest/src/w25-fanotify-init.c`: clean -- zero
+    errors on the touched .c (the 7 warnings are the real -Os
+    build's pre-existing unused-helper set in the
+    byte-identical shared w25-proc-uart.h: w25_pipe, w25_dup2,
+    w25_execve, w25_fork, w25_wait4, w25_nanosleep,
+    w25_exit_group; zero lane-local warnings).
+  * `cargo check --tests --manifest-path
+    kernel/tests/r01a-host/Cargo.toml`: PASS.
+  * stage_span re-aim (FEATURED ELF measure): this lane's
+    thirteen w25fn census arms + `w25fn done` print grew the
+    union ELF ZERO pages. Re-measured on the lane-tip tree
+    (agent.ld-linked, --features w22-virtio-console): 146
+    PT_LOAD pages (120+15+11) + 16 stack + DDENV = demand 163.
+    `init/src/loader.rs` limit 4051 HOLDS, band 3888..4051
+    inside fence headroom; provenance comment appended on the
+    limit line; the lib.rs arm literal `5_260` re-verified live.
+  * `bash tools/check-abi-freeze.sh`: rc=0, real exit code.
+    Verbatim tail:
+      PASS (regen provenance @ 0752d69abb40) (amendment-backed
+      drift): 28 drifted row(s) covered by 2 new marker(s)
+      PASS (regen provenance @ 4660f9f89ee1) (amendment-backed
+      drift): 1 drifted row(s) covered by 1 new marker(s)
+      PASS (regen provenance @ c6a079d557d3) (amendment-backed
+      drift): 18 drifted row(s) covered by 2 new marker(s)
+      PASS (regen provenance @ 13b421ac1d6c) (amendment-backed
+      drift): 10 drifted row(s) covered by 1 new marker(s)
+      PASS (regen provenance @ 50da743d9d5f) (amendment-backed
+      drift): 2 drifted row(s) covered by 1 new marker(s)
+      PASS (regen provenance @ 3553a7e24ba7) (amendment-backed
+      drift): 8 drifted row(s) covered by 1 new marker(s)
+      PASS: all 74 manifest-touching transition(s) since latest
+      gated manifest commit 3bb2feb4a4e3 are amendment-covered
+      PASS: frozen surface identical to committed manifest
+      (regen provenance verified)
+  * host pin suite (paired comm diff vs merge-base worktree):
+    verbatim tails + classified reds in the second-pass
+    section below.
+
+SECOND PASS (post-commit clean tree @ cb811a180):
+  head (lane, committed): HEAD verbatim tail:
+    `test result: FAILED. 10835 passed; 838 failed; 19 ignored; 0 measured; 0 filtered out; finished in 52.34s`
+  base (merge-base worktree 61dcd4de9): BASE verbatim tail:
+    `test result: FAILED. 10860 passed; 805 failed; 19 ignored; 0 measured; 0 filtered out; finished in 52.33s`
+  paired FAILED-set comm diff (sorted names, comm -23/-13):
+    0 healed; 33 newly-red, every name a
+    classified expected-red class (listed, not fixed):
+    every name the n-AM24-5 class:
+    committed-delta scope/record pins x33 (corr_scope_*/
+    zero_production_bytes/zero_unowned_production_bytes/
+    impl_scope/lane_scope_is_evidence_only/bookkeeping -- these
+    pins assert the merge-tip delta surface and go red on the
+    next lane's arrival by design; the healing pass is the
+    successor's; none assert fanotify-owned bytes):
+      r_corr_ext_smp_pins::corr_scope_declared_surfaces
+      r_corr_w24_blk_persist_verify::corr_scope_zero_production_bytes
+      r_corr_w24_boot_gen3::corr_scope_is_records_domain
+      r_corr_w24_dns_udp::corr_scope_zero_production_bytes
+      r_corr_w24_http_complete::corr_scope_zero_production_bytes
+      r_corr_w24_hvc0_input::corr_scope_zero_production_bytes
+      r_corr_w24_post_exec_io::corr_scope_is_records_domain
+      r_corr_w25_blk_write_path::corr_scope_zero_production_bytes
+      r_corr_w25_dns_resolve::corr_scope_records_and_declared_surfaces_only
+      r_corr_w25_eventfd::corr_scope_record_surfaces_only
+      r_corr_w25_exit_freeze::corr_scope_zero_production_bytes
+      r_corr_w25_fifo_pipe::corr_scope_record_surfaces_only
+      r_corr_w25_fileio_persist::corr_scope_record_surfaces_only
+      r_corr_w25_ipv6::corr_scope_declared_surfaces
+      r_corr_w25_rtc_wallclock::corr_scope_zero_production_bytes
+      r_corr_w25_sched::corr_scope_zero_production_bytes
+      r_corr_w25_signalfd::corr_scope_record_surfaces_only
+      r_corr_w25_splice::corr_scope_record_surfaces_only
+      r_corr_w25_sysv_msq::corr_scope_record_surfaces_only
+      r_corr_w25_sysv_shm::corr_scope_record_surfaces_only
+      r_rev_w15_blk_mount::zero_production_bytes
+      r_rev_w15_exception_delivery::zero_production_bytes_rederived
+      r_rev_w15_net_bind::zero_production_bytes_rederived
+      r_rev_w16_nohz_broadcast::zero_production_bytes
+      r_rev_w16_unsafe_docs::bookkeeping
+      r_rev_w20_pdptr_shadow::zero_unowned_production_bytes
+      r_rev_w21_blk_write::zero_unowned_production_bytes
+      r_rev_w21_cf9_reset::zero_unowned_production_bytes
+      r_rev_w21_console_open::zero_unowned_production_bytes
+      r_rev_w22_blk_persist::zero_unowned_production_bytes
+      r_rev_w25_file_mmap::impl_scope_zero_production
+      r_w24_http_complete::lane_scope_is_evidence_only
+      r_w25_vcpu_inject::scope_zero_production_bytes
+  own pins: r_w25_fanotify x8 all green on the head run.
+
+
+# ============================================================
+# POST-MERGE NOTE (union onto integration tip 8cf83e4c1)
+# ============================================================
+# Integration moved 61dcd4de9 -> 8cf83e4c1 mid-lane (corr-w25-seccomp
+# ad4937635 + audit-merge-38 landed). Merged origin/wave1/integration
+# into this branch: four conflict sites, ALL append-order unions:
+#   .gitignore                    -- kept corr-w25-seccomp +
+#     audit-merge-38 blocks, then this lane's w25-fanotify block.
+#   TRACK-U-NATIVE-USERLAND.md    -- kept corr-w25-seccomp +
+#     audit-merge-38 END rows, then | w25-fanotify | at END.
+#   init/src/loader.rs:2805       -- theirs (audit-merge-38 heal +
+#     w25-seccomp prov re-graft in chronological position) + this
+#     lane's Re-aim (w25-fanotify) tail appended verbatim.
+#   kernel/tests/r01a-host/src/lib.rs x2 -- census-arm 5_260 cell:
+#     theirs (heal (audit-merge-38) re-graft + Re-aim (rev-w25-sched))
+#     + Re-aim (w25-fanotify) tail; END decls unioned
+#     (r_corr_w25_seccomp, r_audit_merge38, r_w25_fanotify).
+# Zero evidence bytes touched; merge commit ed7ea41e7.
+#
+# Post-merge sanity: own pins re-run on the merged tree --
+#   cargo test --lib r_w25_fanotify -> 8 passed; 0 failed (0.21s).
+#
+# CI disclosure: GitHub Actions is failing repo-wide at runner
+# provisioning at push time -- every job concludes "failure" in
+# ~4-9s with ZERO steps executed (no checkout, no compile), and job
+# logs return BlobNotFound. The same instant-failure pattern is on
+# sibling lanes' current pushes (corr-w25-seccomp, audit-merge-38,
+# w25-chroot-pivot) and tcg-boot-smoke is billing-red repo-wide as
+# already disclosed. Nothing in this lane modifies CI config; the
+# local gates above remain the operative evidence.

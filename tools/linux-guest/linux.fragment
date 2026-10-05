@@ -95,3 +95,9 @@ CONFIG_CMDLINE="console=tty0 console=ttyS0 console=hvc0"
 # audit surface: /proc/config.gz exposes the exact config the image ran
 CONFIG_IKCONFIG=y
 CONFIG_IKCONFIG_PROC=y
+
+# w25-fanotify: the fanotify door (x86_64 nr 300/301) is off in
+# the buildroot defconfig base -- FSNOTIFY + INOTIFY_USER were
+# already on. FANOTIFY_ACCESS_PERMISSIONS stays unset: the
+# CONTENT/PRE_CONTENT classes keep their honest -EINVAL bound.
+CONFIG_FANOTIFY=y
