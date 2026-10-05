@@ -1000,3 +1000,11 @@ kernel/logs/w13-virtio-rng/**/target/
 # green by real fixes + the abi-freeze/vmm/persona gate logs).
 !kernel/logs/corr-w25-epoll/**/*.log
 !kernel/logs/corr-w25-epoll/**/*.txt
+
+# w25-fcntl-lock lane evidence dir (the verbatim carrier log --
+# the first POSIX advisory record-locking e2e: F_SETLK -EAGAIN
+# conflict + F_GETLK owner report + F_SETLKW blocking wake +
+# lock split/merge + OFD per-description verdict on the mounted
+# ext2, plus the w25lk/w25lc census)
+!kernel/logs/w25-fcntl-lock/**/*.log
+!kernel/logs/w25-fcntl-lock/**/*.txt

@@ -12361,6 +12361,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_blk_write_path", /* Re-aim (w25-blk-write-path): this lane's pin mod admitted sorted */
         "r_w25_epoll", /* Re-aim (w25-epoll): this lane's pin mod admitted sorted */
         "r_w25_exit_freeze", /* Re-aim (w25-exit-freeze): this lane's pin mod admitted sorted */
+        "r_w25_fcntl_lock", /* Re-aim (w25-fcntl-lock): this lane's pin mod admitted sorted */
         "r_w25_fd_notify", /* Re-aim (w25-fd-notify): this lane's pin mod admitted sorted */
         "r_w25_fifo_pipe", /* Re-aim (w25-fifo-pipe): this lane's pin mod admitted sorted */
         "r_w25_file_mmap", /* Re-aim (w25-file-mmap): this lane's pin mod admitted sorted */
@@ -13316,6 +13317,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-epoll-rev |", /* Re-aim (rev-w25-epoll): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-exit-freeze |", /* Re-aim (w25-exit-freeze): this lane's ledger row admitted sorted */
         "| w25-exit-freeze-rev |", /* Re-aim (rev-w25-exit-freeze): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-fcntl-lock |", /* Re-aim (w25-fcntl-lock): this lane's ledger row admitted sorted */
         "| w25-file-mmap |", /* Re-aim (w25-file-mmap): this lane's ledger row admitted sorted */
         "| w25-file-mmap-rev |", /* Re-aim (rev-w25-file-mmap): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fd-notify |", /* Re-aim (w25-fd-notify): this lane's ledger row admitted sorted */
@@ -22952,3 +22954,38 @@ pub mod r_corr_w25_pthread;
 // lane's END decl */
 pub mod r_corr_w25_epoll;
 
+
+
+// LANE w25-fcntl-lock -- the FIRST POSIX advisory record-
+// locking e2e in the guest: prior lanes proved filesystem
+// membership (w25-mount-fs), file persistence
+// (w25-fileio-persist) and fifo rendezvous (w25-fifo-pipe)
+// but fcntl record locks were never exercised. Persona
+// (tools/linux-guest/src/w25-flock-init.c, -nostdlib static
+// init, lane-local door w25-flock-uart.h over the shared
+// w25-proc-uart.h; pack pack-w25-flock-initramfs.sh authors
+// the byte-deterministic disk.img -- MBR type-0x83 @LBA128,
+// VERIDIAN-W25LK-IMG tag, 128 KiB ext2 -O none, UUID ...f7)
+// mounts /dev/vda1 RW at /tmp via -t ext4, opens w25lkf,
+// takes F_WRLCK [0,8), forks: child's own-fd F_SETLK ->
+// -EAGAIN (locks not inherited), F_GETLK names the parent
+// owner (pid=1), F_SETLKW parks it S-state in /proc stat
+// until the parent's F_UNLCK wakes it; child splits [0,8)
+// on F_UNLCK [3,5) (hole F_UNLCK, edges WRLCK len 3, owner
+// = child pid), re-locks the hole (merge reads one [0,8)
+// lock), exits 7. OFD leg: F_OFD_SETLK on fd2 conflicts an
+// F_OFD_SETLK on fd3 (-EAGAIN across descriptions in the
+// SAME process), fd3 F_OFD_GETLK reports WRLCK l_pid=-1,
+// fd2 self-probe F_UNLCK, re-set + unlock rc=0. Marks
+// `w25lk <stage>`/`w25lc <stage>` + `w25lk done:` census
+// (19 counters; `w25lz` hush uncounted); go/ack pipe
+// serializer gates every emission (`wkw` rides a go byte
+// queued behind the parent's `unl` flush -- the fifo
+// lane's w2r-behind-pol class). Evidence
+// kernel/logs/w25-fcntl-lock/carrier-release.host-smp1-m768.log;
+// doc docs/tracku/W25_FCNTL_LOCK.md; sidecar
+// kernel/logs/solo-integration/w25-fcntl-lock.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries
+// the successor_admits hatch. /* Re-aim (w25-fcntl-lock):
+// this lane's END decl */
+pub mod r_w25_fcntl_lock;
