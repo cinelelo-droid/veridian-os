@@ -12225,6 +12225,39 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25fc_rdd = 0u64;
     let mut w25fc_o2w = 0u64;
     let mut w25fc_w2r = 0u64;
+    // W25 (fcntl-lock) census: the POSIX advisory record-locking
+    // ledger -- `pw`/`mnt`/`opn`/`lk1` the block-device probe,
+    // ext4-RW mount, lock-file open, and the parent's F_WRLCK
+    // [0,8) take; `frk`/`chk` the fork + the S-state sample of
+    // the child inside F_SETLKW; `unl` the parent unlock that
+    // wakes it; `spl`/`mrg` the F_GETLK-verified split and
+    // re-merge; `ofd` the open-file-description lock verdict
+    // (per-description conflicts, l_pid=-1 owner reports);
+    // `rep`/`all` the wait4 reap + aggregate. The `w25lc`
+    // counters are the child side: `cnf` the -EAGAIN conflict,
+    // `own` the F_GETLK owner report, `lkw` the pre-block mark,
+    // `wkw` the post-wake acquire, `spx`/`mgx` the child's
+    // split/unlock and re-lock. `<stage> fail` abort marks
+    // never count.
+    let mut w25lk_ini = 0u64;
+    let mut w25lk_pw = 0u64;
+    let mut w25lk_mnt = 0u64;
+    let mut w25lk_opn = 0u64;
+    let mut w25lk_lk1 = 0u64;
+    let mut w25lk_frk = 0u64;
+    let mut w25lk_chk = 0u64;
+    let mut w25lk_unl = 0u64;
+    let mut w25lk_spl = 0u64;
+    let mut w25lk_mrg = 0u64;
+    let mut w25lk_ofd = 0u64;
+    let mut w25lk_rep = 0u64;
+    let mut w25lk_all = 0u64;
+    let mut w25lc_cnf = 0u64;
+    let mut w25lc_own = 0u64;
+    let mut w25lc_lkw = 0u64;
+    let mut w25lc_wkw = 0u64;
+    let mut w25lc_spx = 0u64;
+    let mut w25lc_mgx = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -15009,6 +15042,91 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25fc w2r ") {
                                             w25fc_w2r += 1;
+                                        }
+                                        // w25lk: the fcntl-lock
+                                        // parent side -- the
+                                        // mount/open/lock chain,
+                                        // the wake poll, the
+                                        // split/merge probes,
+                                        // the OFD verdict, the
+                                        // reap + aggregate.
+                                        if uart.line(n).contains("w25lk init ")
+                                            && !uart.line(n).contains("init fail")
+                                        {
+                                            w25lk_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25lk pw ")
+                                            && !uart.line(n).contains("pw fail")
+                                        {
+                                            w25lk_pw += 1;
+                                        }
+                                        if uart.line(n).contains("w25lk mnt ")
+                                            && !uart.line(n).contains("mnt fail")
+                                        {
+                                            w25lk_mnt += 1;
+                                        }
+                                        if uart.line(n).contains("w25lk opn ")
+                                            && !uart.line(n).contains("opn fail")
+                                        {
+                                            w25lk_opn += 1;
+                                        }
+                                        if uart.line(n).contains("w25lk lk1 ")
+                                            && !uart.line(n).contains("lk1 fail")
+                                        {
+                                            w25lk_lk1 += 1;
+                                        }
+                                        if uart.line(n).contains("w25lk frk ")
+                                            && !uart.line(n).contains("frk fail")
+                                        {
+                                            w25lk_frk += 1;
+                                        }
+                                        if uart.line(n).contains("w25lk chk ") {
+                                            w25lk_chk += 1;
+                                        }
+                                        if uart.line(n).contains("w25lk unl ") {
+                                            w25lk_unl += 1;
+                                        }
+                                        if uart.line(n).contains("w25lk spl ") {
+                                            w25lk_spl += 1;
+                                        }
+                                        if uart.line(n).contains("w25lk mrg ") {
+                                            w25lk_mrg += 1;
+                                        }
+                                        if uart.line(n).contains("w25lk ofd ") {
+                                            w25lk_ofd += 1;
+                                        }
+                                        if uart.line(n).contains("w25lk rep ") {
+                                            w25lk_rep += 1;
+                                        }
+                                        if uart.line(n).contains("w25lk all ") {
+                                            w25lk_all += 1;
+                                        }
+                                        // w25lc: the forked
+                                        // child side -- `cnf`
+                                        // the -EAGAIN conflict,
+                                        // `own` the owner probe,
+                                        // `lkw` the bare
+                                        // pre-block mark, `wkw`
+                                        // the woken acquire,
+                                        // `spx`/`mgx` the split
+                                        // and re-lock.
+                                        if uart.line(n).contains("w25lc cnf ") {
+                                            w25lc_cnf += 1;
+                                        }
+                                        if uart.line(n).contains("w25lc own ") {
+                                            w25lc_own += 1;
+                                        }
+                                        if uart.line(n).contains("w25lc lkw") {
+                                            w25lc_lkw += 1;
+                                        }
+                                        if uart.line(n).contains("w25lc wkw ") {
+                                            w25lc_wkw += 1;
+                                        }
+                                        if uart.line(n).contains("w25lc spx ") {
+                                            w25lc_spx += 1;
+                                        }
+                                        if uart.line(n).contains("w25lc mgx ") {
+                                            w25lc_mgx += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -18960,6 +19078,83 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25fc w2r ") {
             w25fc_w2r += 1;
         }
+        // w25lk: the fcntl-lock parent side -- the mount/open/
+        // lock chain, the wake poll, the split/merge probes,
+        // the OFD verdict, the reap + aggregate. `<stage> fail`
+        // abort marks never count.
+        if uart.line(uart.pending()).contains("w25lk init ")
+            && !uart.line(uart.pending()).contains("init fail")
+        {
+            w25lk_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25lk pw ")
+            && !uart.line(uart.pending()).contains("pw fail")
+        {
+            w25lk_pw += 1;
+        }
+        if uart.line(uart.pending()).contains("w25lk mnt ")
+            && !uart.line(uart.pending()).contains("mnt fail")
+        {
+            w25lk_mnt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25lk opn ")
+            && !uart.line(uart.pending()).contains("opn fail")
+        {
+            w25lk_opn += 1;
+        }
+        if uart.line(uart.pending()).contains("w25lk lk1 ")
+            && !uart.line(uart.pending()).contains("lk1 fail")
+        {
+            w25lk_lk1 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25lk frk ")
+            && !uart.line(uart.pending()).contains("frk fail")
+        {
+            w25lk_frk += 1;
+        }
+        if uart.line(uart.pending()).contains("w25lk chk ") {
+            w25lk_chk += 1;
+        }
+        if uart.line(uart.pending()).contains("w25lk unl ") {
+            w25lk_unl += 1;
+        }
+        if uart.line(uart.pending()).contains("w25lk spl ") {
+            w25lk_spl += 1;
+        }
+        if uart.line(uart.pending()).contains("w25lk mrg ") {
+            w25lk_mrg += 1;
+        }
+        if uart.line(uart.pending()).contains("w25lk ofd ") {
+            w25lk_ofd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25lk rep ") {
+            w25lk_rep += 1;
+        }
+        if uart.line(uart.pending()).contains("w25lk all ") {
+            w25lk_all += 1;
+        }
+        // w25lc: the forked child side -- `cnf` the -EAGAIN
+        // conflict, `own` the owner probe, `lkw` the bare
+        // pre-block mark, `wkw` the woken acquire, `spx`/`mgx`
+        // the split and re-lock.
+        if uart.line(uart.pending()).contains("w25lc cnf ") {
+            w25lc_cnf += 1;
+        }
+        if uart.line(uart.pending()).contains("w25lc own ") {
+            w25lc_own += 1;
+        }
+        if uart.line(uart.pending()).contains("w25lc lkw") {
+            w25lc_lkw += 1;
+        }
+        if uart.line(uart.pending()).contains("w25lc wkw ") {
+            w25lc_wkw += 1;
+        }
+        if uart.line(uart.pending()).contains("w25lc spx ") {
+            w25lc_spx += 1;
+        }
+        if uart.line(uart.pending()).contains("w25lc mgx ") {
+            w25lc_mgx += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -20150,6 +20345,55 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25fc_o2w);
     print(" w2r=");
     print_u64(w25fc_w2r);
+    print("\n");
+
+    // W25 (fcntl-lock) census: the POSIX advisory record-lock
+    // marker-line ledger, leg-verified -- every parent
+    // `pw`/`mnt`/`opn`/`lk1`/`frk`/`chk`/`unl`/`spl`/`mrg`/`ofd`/
+    // `rep`/`all` line and every child `cnf`/`own`/`lkw`/`wkw`/
+    // `spx`/`mgx` line the UART door carried; any short count
+    // names the fcntl step the wire never saw. Prints strictly
+    // after w25-fifo-pipe's own `w25fp done` census (the
+    // `w25fp`/`w25fc` namespaces are theirs; this ledger is the
+    // `w25lk`/`w25lc` stream).
+    print("[vmm_smoke] w25lk done: ini=");
+    print_u64(w25lk_ini);
+    print(" pw=");
+    print_u64(w25lk_pw);
+    print(" mnt=");
+    print_u64(w25lk_mnt);
+    print(" opn=");
+    print_u64(w25lk_opn);
+    print(" lk1=");
+    print_u64(w25lk_lk1);
+    print(" frk=");
+    print_u64(w25lk_frk);
+    print(" chk=");
+    print_u64(w25lk_chk);
+    print(" unl=");
+    print_u64(w25lk_unl);
+    print(" spl=");
+    print_u64(w25lk_spl);
+    print(" mrg=");
+    print_u64(w25lk_mrg);
+    print(" ofd=");
+    print_u64(w25lk_ofd);
+    print(" rep=");
+    print_u64(w25lk_rep);
+    print(" all=");
+    print_u64(w25lk_all);
+    print(" cnf=");
+    print_u64(w25lc_cnf);
+    print(" own=");
+    print_u64(w25lc_own);
+    print(" lkw=");
+    print_u64(w25lc_lkw);
+    print(" wkw=");
+    print_u64(w25lc_wkw);
+    print(" spx=");
+    print_u64(w25lc_spx);
+    print(" mgx=");
+    print_u64(w25lc_mgx);
     print("\n");
 
     // W18 (syscall-census) census: the exit-sampled frame ledger --

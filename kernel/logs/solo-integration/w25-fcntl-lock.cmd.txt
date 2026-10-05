@@ -1,0 +1,295 @@
+# w25-fcntl-lock -- host pin + verbatim leg evidence
+# (sidecar file; the solo-integration convention is a cmd.txt per
+# lane -- this records what was run and the live-check read-out).
+
+TIMESTAMP: 2026-10-05 UTC (persona build + carrier run + host suite)
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
+           --linux-guest-carrier)
+BASE:      origin/wave1/integration @ 93f257187 (merged tip)
+BRANCH:    feat/w25-fcntl-lock
+LANE:      w25-fcntl-lock
+VERDICT:   FIXED (goal evidence below; the census print and leg
+           machinery pins are the mechanism bind)
+
+GOAL EVIDENCE (verbatim, carrier log):
+  kernel/logs/w25-fcntl-lock/carrier-release.host-smp1-m768.log
+  :43469  [guest] ?veridian-ldd guest:e w25lcz prhintk-omute  rc=1w
+          (hush-line shred, uncounted -- the printk-mute mark
+          interleaved with the `veridian-ldd` banner on the
+          single COM1 wire before mute landed; same class as
+          the sibling lanes' early-wire loss; `w25lcz` never
+          matches a census needle -- `w25lc ` arms take a
+          trailing space)
+  :44641  [guest] ver1idian-ldd guest: w25lz echo-off rc=0
+          (hush mark, uncounted -- leading byte eaten by
+          interleave; same class as sibling)
+  :45630  [guest] veridian-ldd guest: w25lz mounts=0
+  :46910  [guest] veridian-ldd guest: w25lk init pid=1 ppid=0
+  :47973  [guest] veridian-ldd guest: w25lk pw tries=0
+  :49655  [guest] veridian-ldd guest: w25lk mnt rc=0 dev=vda1 fstype=ext4
+  :50864  [guest] veridian-ldd guest: w25lk opn fd=3 wrt=32
+  :51883  [guest] veridian-ldd guest: w25lk lk1 rc=0
+  :53240  [guest] veridian-ldd guest: w25lk frk rc=49 child=49
+  :54445  [guest] veridian-ldd guest: w25lc cnf rc=-11 ok=1
+  :56104  [guest] veridian-ldd guest: w25lc own typ=1 ls=0 ll=8 pid=1 ok=1
+  :56952  [guest] veridian-ldd guest: w25lc lkw
+  :58135  [guest] veridian-ldd guest: w25lk chk st=S tr=1
+  :59154  [guest] veridian-ldd guest: w25lk unl rc=0
+  :60315  [guest] veridian-ldd guest: w25lc wkw rc=0 ok=1
+  :61476  [guest] veridian-ldd guest: w25lc spx rc=0 ok=1
+  :63842  [guest] veridian-ldd guest: w25lk spl mt=2 lt=1 ls=0 ll=3 lp=49 ht=1 hs=5 hl=3 hp=49 ok=1
+  :65003  [guest] veridian-ldd guest: w25lc mgx rc=0 ok=1
+  :66684  [guest] veridian-ldd guest: w25lk mrg typ=1 ls=0 ll=8 pid=49 ok=1
+  :68788  [guest] veridian-ldd guest: w25lk ofd s1=0 s2=-11 gt=1 gp=-1 gv=2 s3=0 ux=0 ok=1
+  :70351  [guest] veridian-ldd guest: w25lk rep rc=49 st=00000700 xst=7
+  :73236  [guest] veridian-ldd guest: w25lk all pw=1 mnt=1 opn=1 lk1=1 frk=1 chk=1 unl=1 spl=1 mrg=1 ofd=1 rep=1 ok=1
+  :117681 [vmm_smoke] w15 post-userspace bound: 8192 kernel exits, last user rip=0x40104a
+  :117774 [vmm_smoke] w4 run done: exits=20004 guest_bytes=2130 unsupported_msrs=0
+  :117831 [vmm_smoke] w25lk done: ini=1 pw=1 mnt=1 opn=1 lk1=1 frk=1 chk=1 unl=1 spl=1 mrg=1 ofd=1 rep=1 all=1 cnf=1 own=1 lkw=1 wkw=1 spx=1 mgx=1
+  :117840 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+  log sha256: 2574e7dde9ef82dbf5a17e698fe4469ecd50c4b9292d7aaec6fc8382b4a74178
+  lines: 117,840 -- zero kernel faults / panics / BUG / Oops /
+  unhandled lines anywhere in the run (grep -ci over the whole
+  log: the only 3 hits are `[TIMER DEBUG]` lines matching the
+  substring "BUG"; ZERO vec=0xd records). The runner record
+  reads `iteration 1 terminal_marker=observed sha256=2574e7dd...`
+  and `overall terminal-marker misses=0`.
+
+  what each counted mark proves:
+    init = persona up as pid 1 (ppid 0) on the guest.
+    pw   = /dev/vda1 block device present (virtio-blk probe;
+           tries=0 -- enumerated by the time init polled).
+    mnt  = mount("/dev/vda1", "/tmp", "ext4", 0) rc=0 -- the
+           authored disk.img's ext2-layout filesystem mounted RW
+           through the ext4 driver family (buildroot kernel has
+           no ext2 driver; ext4 covers the family -- fileio/mount
+           precedent). Advisory record locks live per-open-file-
+           description on the inode, so the mounted-fs door is
+           the honest one.
+    opn  = open("/tmp/w25lkf", O_CREAT|O_TRUNC|O_WRONLY, 0644)
+           fd=3 + 32-byte payload write -- a real file inside
+           the mounted fs for locks to land on.
+    lk1  = parent F_SETLK F_WRLCK [0,8) on fd 3 rc=0 -- the
+           first lock claims the whole test range.
+    frk  = fork() -> child pid 49. POSIX record locks are NOT
+           inherited across fork -- the child is a foreign owner.
+    cnf  = child's F_SETLK F_WRLCK [0,8) on ITS inherited fd
+           -> -11 (-EAGAIN): the parent's lock conflicts with a
+           non-inheriting child (raw rc=-11, not a restated
+           errno).
+    own  = child's F_GETLK on [0,8) returns l_type=F_WRLCK(1),
+           l_start=0, l_len=8, l_pid=1 -- the kernel reports the
+           conflicting lock's owner verbatim (parent is pid 1).
+    lkw  = child pre-mark before its F_SETLKW F_WRLCK [0,8) --
+           the mark itself is bare; the blocking proof is the
+           parent's `chk` below.
+    chk  = parent sampled /proc/49/stat -> state 'S' on try 1:
+           kernel-side proof the child was ASLEEP inside
+           F_SETLKW before the unlock arrived (a real blocking-
+           wait sample, not a schedule artifact -- go3 is acked
+           only after `lkw` flushed).
+    unl  = parent F_SETLK F_UNLCK [0,8) rc=0 -- releases the
+           range the child waits on.
+    wkw  = child's parked F_SETLKW returned rc=0 -- wake-on-
+           unlock delivered the lock to the sleeper.
+    spx  = child F_SETLK F_UNLCK [3,5) rc=0 -- unlock of the
+           middle of its [0,8) lock.
+    spl  = parent's three F_GETLK probes on the child's inode:
+           mt=2 (mid [3,5) probe returns F_UNLCK=2 -- the hole),
+           lt=1 ls=0 ll=3 lp=49 (lower edge F_WRLCK [0,3)
+           owned by child pid 49), ht=1 hs=5 hl=3 hp=49 (upper
+           edge F_WRLCK [5,8) pid 49) -- the kernel SPLIT the
+           child's lock into two fragments around the hole.
+           g1/g2/g3 getlk rcs folded into ok=1.
+    mgx  = child re-locked the hole: F_SETLK F_WRLCK [3,5)
+           rc=0.
+    mrg  = parent F_GETLK probe: typ=1 ls=0 ll=8 pid=49 -- the
+           fragments coalesced back into one [0,8) F_WRLCK
+           owned by the child.
+    ofd  = the OFD-lock leg on the parent's OWN new opens
+           fd2/fd3 of the same file, range [16,24):
+           s1=0 (F_OFD_SETLK F_WRLCK on fd2 lands),
+           s2=-11 (F_OFD_SETLK F_WRLCK on fd3 -> -EAGAIN --
+           OFD locks conflict across DIFFERENT open file
+           descriptions even inside one process),
+           gt=1 gp=-1 (F_OFD_GETLK on fd3 reports the conflict:
+           l_type=F_WRLCK, l_pid=-1 -- OFD locks carry no pid;
+           the honest kernel-verdict is the -1),
+           gv=2 (the GETLK-conflict probe's returned l_type on
+           the own-description leg is F_UNLCK=2 -- fd2's own
+           lock does not conflict with itself),
+           s3=0 ux=0 (F_OFD_SETLK F_UNLCK on fd2 releases).
+    rep  = wait4 reaped child 49, status 0x700 -> exit code 7.
+    all  = every per-stage verdict 1 (each derives from a
+           recorded rc/field, not a restated claim).
+  wire order on the single COM1 wire IS the causal proof:
+  init < pw < mnt < opn < lk1 < frk < cnf < own < lkw < chk <
+  unl < wkw < spx < spl < mgx < mrg < ofd < rep < all <
+  census. The go/ack pipe pair serializes every emission --
+  child marks emit only while the parent is parked on an ack
+  read; parent marks only while the child is inside a blocking
+  fcntl or parked on its go read. `wkw` rides a go byte the
+  parent queues behind its `unl` flush (the fifo lane's
+  w2r-behind-pol class); `chk`'s go3 ack lands only after
+  `lkw` flushed so the sampled 'S' is a real F_SETLKW
+  observation; the child's exit is gated on a go7 written
+  after `mrg`/`ofd` so the split/merge/OFD probes still see
+  live locks (exit would release them).
+
+PERSONA (tools/linux-guest, model-side):
+  src/w25-flock-init.c  -- /init persona: hush (w25lz marks,
+                            uncounted), /dev/vda1 wait loop,
+                            ext4 RW mount of the authored ext2
+                            image at /tmp, open+write the test
+                            file, F_SETLK [0,8), go/ack
+                            serializer, fork, child conflict
+                            (-11) + F_GETLK owner report +
+                            F_SETLKW park, parent /proc/<pid>/stat
+                            S-state poll, unlock, child wake +
+                            [3,5) UNLCK split, parent 3-probe
+                            GETLK split verify, child re-lock
+                            merge, OFD leg on fd2/fd3 [16,24),
+                            go7-gated child exit(7), wait4 reap,
+                            `w25lk all` aggregate, park.
+                            _start is a naked asm entry with the
+                            `andq $-16,%rsp` parity fix (the
+                            w25-fd `vec=0xd` lesson: a plain-C
+                            _start misaligns SSE stack ops).
+  src/w25-flock-uart.h  -- the lane-local door: fcntl nr 72;
+                            F_GETLK=5/F_SETLK=6/F_SETLKW=7;
+                            F_OFD_GETLK=36/F_OFD_SETLK=37/
+                            F_OFD_SETLKW=38; F_WRLCK=1/
+                            F_UNLCK=2; EAGAIN=11; O_CREAT/O_TRUNC/
+                            O_WRONLY; the 32-byte x86_64 `struct
+                            w25_flock` (s16 l_type@0, s16
+                            l_whence@2, pad4, s64 l_start@8,
+                            s64 l_len@16, s32 l_pid@24, pad4);
+                            includes the shared w25-proc-uart.h
+                            door byte-identical.
+  pack-w25-flock-initramfs.sh -- -nostdlib -static gcc build +
+                            newc cpio packer (init, dev/console,
+                            dev/null, dev/ttyS0, dev/vda[1]
+                            static fallbacks) + byte-deterministic
+                            disk.img (MBR type-0x83 @LBA128,
+                            `VERIDIAN-W25LK-IMG` tag at sector 1,
+                            128 KiB ext2 via `mke2fs -b 1024 -N 16
+                            -O none -L W25LK -U ...f7` +
+                            E2FSPROGS_FAKE_TIME=0, appended before
+                            TRAILER!!!).
+  persona binary: 15,296 bytes (-Os freestanding no-pie) --
+  inside the payload window shared with the bzImage.
+  host replica `/tmp/lkcheck.c` (fork + pipes replicating the
+  full go/ack dance on a mounted fs) validated every expected
+  field value on real Linux fcntl semantics before the carrier
+  run was spent: `cnf rc=-1 e=11`, `own typ=1 ls=0 ll=8
+  pid=<parent>`, `chk st=S`, `wkw rc=0`, split mid `typ=2` /
+  edges `typ=1 ls=0 ll=3` + `hs=5 hl=3 pid=<child>`, merged
+  `typ=1 ls=0 ll=8`, `ofd s1=0 s2=-1(e11) gt=1 gp=-1 gv=2
+  s3=0 ux=0`, `xst=7` -- the run above matches byte-for-byte
+  (child pid 49 both worlds).
+
+CARRIER invocation (run from repo root):
+  tools/linux-guest/build.sh   # buildroot-2026.08, linux 7.1.13
+    (overwrites target/linux-guest/initramfs.cpio with stock at
+    its end -- the pack MUST run after it)
+  sudo -n chmod o+rw /dev/kvm  # one-time per boot
+  tools/linux-guest/pack-w25-flock-initramfs.sh \
+    target/linux-guest/initramfs.cpio
+  VMM_SMOKE_FEATURES=w22-virtio-console \
+    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+    --cpu host --smp 1 --memory 768 --release --timeout 3600 \
+    --run-root target/w25-run \
+    --log kernel/logs/w25-fcntl-lock/carrier-release.host-smp1-m768.log
+  payload: target/linux-guest/{bzImage,initramfs.cpio}; bzImage
+  is the buildroot linux 7.1.13 image; initramfs overlaid with
+  the packed persona (init sha256
+  8213de36e42b6aa0b080fe2886744d4add6e6e6486f4def6781972e995533e33,
+  initramfs sha256
+  443e03bd2a6b38e026035d8eea85591c3d3c486a3363346e0d8f13256d0f007c).
+
+CENSUS machinery (vmm_smoke, test domain):
+  linux_leg.rs: nineteen counters decl'd beside the w25fc
+  block; counted in the THR-fed uart line arm AND the tail-
+  flush mirror; the abort-capable stages (pw/mnt/opn/lk1/frk)
+  exclude their `<stage> fail` marks in both sites; `w25lc
+  lkw` carries no trailing space (bare mark -- its own needle
+  is the whole mark); teardown prints "w25lk done: ini= pw=
+  mnt= opn= lk1= frk= chk= unl= spl= mrg= ofd= rep= all=
+  cnf= own= lkw= wkw= spx= mgx=" after the fifo lane's census
+  block, before W18's. The nineteen fields all derive from
+  marks that derive from recorded rc/field values. Sibling
+  censuses (`w25fd done`, fileio `w25fp done: img=`, fifo
+  `w25fp done:`) print on the same run byte-identical in
+  shape -- each lane's namespace is disjoint.
+
+GATES (verbatim records):
+  * `RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start
+    -C link-arg=-z -C link-arg=max-page-size=4096 -C
+    relocation-model=static -C code-model=small -C
+    link-arg=-static -C link-arg=--no-dynamic-linker" cargo
+    build -p vmm_smoke --target x86_64-unknown-none --release
+    --features w22-virtio-console`: PASS (~26s; the ELF the
+    stage_span re-aim measured).
+  * `gcc -static -nostdlib -ffreestanding -fno-stack-protector
+    -fno-pie -no-pie -Os -Wall -Wextra` persona build via the
+    pack script: clean -- zero errors on the touched .c (only
+    the pre-existing unused-helper warnings the byte-identical
+    shared header emits for every persona).
+  * `rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_w25_fcntl_lock.rs`: clean.
+  * stage_span re-aim (FEATURED ELF measure): this lane's
+    nineteen w25lk/w25lc census arms + `w25lk done` print grew
+    the union ELF two pages. Re-measured on this lane's tree
+    (agent.ld-linked, --features w22-virtio-console): 130
+    PT_LOAD pages (105+14+11) + 16 stack + DDENV = demand 147.
+    `init/src/loader.rs` limit 4033 -> 4035, band 3888..4035
+    inside fence headroom 4035..4096; provenance comment
+    appended on the limit line.
+  * `bash tools/check-abi-freeze.sh`: rc=0, real exit code.
+  * host pin suite (paired comm diff vs merge-base worktree):
+    verbatim tails + classified reds in the second-pass
+    section below.
+
+SECOND PASS (paired suite on the lane's committed tree):
+  head (lane): HEAD verbatim tail:
+    `test result: FAILED. 10065 passed; 799 failed; 19 ignored; 0 measured; 0 filtered out; finished in 61.63s`
+  base (merge-base worktree 93f257187): BASE verbatim tail:
+    `test result: FAILED. 10076 passed; 780 failed; 19 ignored; 0 measured; 0 filtered out; finished in 50.90s`
+  paired FAILED-set comm diff (sorted names, comm -23/-13):
+    0 healed; 18 newly-red, every name a classified
+    expected-red class (listed, not fixed):
+    - rev-lane production-byte / bookkeeping surfaces x8
+      (rev pins asserting their reviewed tree's surface --
+      this lane's linux_leg.rs census arms + loader.rs
+      re-aim moved the working-tree surface; the healing
+      pass is the successor's):
+      r_rev_w18_starve_bound::review_bookkeeping
+      r_rev_w18_syscall_census::review_bookkeeping
+      r_rev_w19_net_traffic::review_bookkeeping
+      r_rev_w19_probe_wedge::review_bookkeeping
+      r_rev_w19_reset_trampoline::review_bookkeeping
+      r_rev_w19_rng_bind::review_bookkeeping
+      r_rev_w19_second_boot::review_bookkeeping
+      r_rev_w19_vm_reset_op::review_bookkeeping
+    - committed-delta record pins x3 (assert the merge-tip
+      delta surface / cited heal literals -- red on the next
+      lane's arrival by design):
+      r_corr_w25_fd_notify::corr_rev4_pin_cites_live_heal_literals
+      r_rev_w25_fd_notify::impl_record_surfaces
+      r_rev_w25_fifo_pipe::impl_record_surfaces
+    - superseded stage_span literal pins x6 (the sanctioned
+      re-aim class: this lane's `limit: 4035` / demand 147
+      supersedes the previous lanes' pinned literals; the
+      integrator heal re-aims them):
+      r_w25_epoll::stage_span_reaimed (asserts 4033)
+      r_w25_fd_notify::stage_span_reaimed (asserts 4033)
+      r_w25_fifo_pipe::stage_span_reaimed (asserts 4033)
+      r_w25_pthread::stage_span_reaimed (asserts 4033)
+      r_rev_w25_epoll::stage_span_demand_rederived
+      r_rev_w25_fd_notify::defect_n_w25fd_rev4_stage_span_pin_literals
+    - defect-residual pin x1 (rev lanes' defect_* pins assert
+      FIXED states of records the world keeps moving;
+      expected-red by design until the corr pass):
+      r_audit_merge32::defect_m_am32_1_loader_marker_orphan
+  own pins: r_w25_fcntl_lock x8 all green on the head run.
