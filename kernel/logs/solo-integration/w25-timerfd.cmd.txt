@@ -295,3 +295,13 @@ SECOND PASS -- paired base-vs-HEAD suite diff
   carrier_log_timerfd_proof, stage_span_reaimed,
   guest_init_wired, docs_hold_mechanism,
   sidecar_holds_invocation, lane_bookkeeping).
+
+# Post-merge CI disclosure: GitHub Actions is failing repo-wide
+# at runner provisioning at push time -- every job on PR #505
+# concluded "failure" in seconds with ZERO steps executed (no
+# checkout, no compile) and job logs return BlobNotFound; the
+# identical signature is on the sibling lanes' pushes
+# (w25-fanotify's sidecar discloses it verbatim; tcg-boot-smoke
+# is billing-red repo-wide as already disclosed). Nothing in
+# this lane modifies CI config; the local gates above remain
+# the operative evidence.
