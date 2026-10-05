@@ -215,7 +215,7 @@ mod tests {
     #[test]
     fn corr_rev4_tracker_row_literals() {
         let loader = read_anchor(LOADER_RS);
-        for needle in ["limit: 4035" /* Re-aim (integrator): fcntl-lock union */, "130 PT_LOAD" /* Re-aim (integrator): fcntl-lock union */, "demand 147" /* Re-aim (integrator): fcntl-lock union */] {
+        for needle in ["limit: 4036" /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */, "131 PT_LOAD" /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */, "demand 148" /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */] {
             assert!(loader.contains(needle), "loader missing {needle}");
         }
         // The carrier's mark count is 20 stage marks + `all`.

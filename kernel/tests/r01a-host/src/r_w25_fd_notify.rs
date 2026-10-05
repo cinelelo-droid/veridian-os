@@ -486,10 +486,10 @@ mod tests {
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4035" /* Re-aim (integrator): fcntl-lock union */ /* Re-aim (integrator): fifo-pipe union demand 145 -> band 4033 */,
+            "limit: 4036" /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */ /* Re-aim (integrator): fifo-pipe union demand 145 -> band 4033 */,
             "Re-aim (w25-fd-notify)",
-            "130 PT_LOAD" /* Re-aim (integrator): fcntl-lock union */ /* Re-aim (integrator): fifo-pipe union */,
-            "demand 147" /* Re-aim (integrator): fcntl-lock union */ /* Re-aim (integrator): fifo-pipe union */,
+            "131 PT_LOAD" /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */ /* Re-aim (integrator): fifo-pipe union */,
+            "demand 148" /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */ /* Re-aim (integrator): fifo-pipe union */,
         ] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }

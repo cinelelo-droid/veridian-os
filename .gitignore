@@ -964,6 +964,14 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w25-fifo-pipe/**/*.log
 !kernel/logs/w25-fifo-pipe/**/*.txt
 
+# w25-inotify lane evidence dir (the verbatim carrier log --
+# the first inotify e2e: a watch on a mounted-ext2 dir draining
+# IN_CREATE/MODIFY/ATTRIB, the MOVED_FROM->MOVED_TO cookie pair,
+# IN_DELETE, the bare -EAGAIN empty-queue read, rm_watch's
+# IN_IGNORED + post-removal suppression, plus the w25in census)
+!kernel/logs/w25-inotify/**/*.log
+!kernel/logs/w25-inotify/**/*.txt
+
 # rev-w25-file-mmap lane evidence dir (the hostile review's
 # needle slices + source audit + suite-diff)
 !kernel/logs/rev-w25-file-mmap/**/*.log
