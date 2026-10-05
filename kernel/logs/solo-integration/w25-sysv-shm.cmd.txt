@@ -210,4 +210,69 @@ GATES (verbatim records):
     section below.
 
 SECOND PASS (post-commit clean tree):
-  PENDING -- filled after the paired base/head run.
+  head (lane, committed): HEAD verbatim tail:
+    `test result: FAILED. 10081 passed; 808 failed; 19 ignored; 0 measured; 0 filtered out; finished in 58.29s`
+  base (merge-base worktree f0fadda6c): BASE verbatim tail:
+    `test result: FAILED. 10111 passed; 770 failed; 19 ignored; 0 measured; 0 filtered out; finished in 52.11s`
+  paired FAILED-set comm diff (sorted names, comm -23/-13):
+    0 healed; 38 newly-red, every name a classified
+    expected-red class (listed, not fixed):
+    - committed-delta scope/record pins x27 (n-AM24-5 class:
+      corr_scope_*/zero_production_bytes/
+      zero_unowned_production_bytes/lane_scope_is_evidence_only/
+      impl_record_surfaces/impl_scope_zero_production/
+      review_bookkeeping/bookkeeping -- these pins assert the
+      merge-tip delta surface and go red on the next lane's
+      arrival by design; the healing pass is the successor's):
+      r_corr_w24_blk_persist_verify::corr_scope_zero_production_bytes
+      r_corr_w24_boot_gen3::corr_scope_is_records_domain
+      r_corr_w24_dns_udp::corr_scope_zero_production_bytes
+      r_corr_w24_http_complete::corr_scope_zero_production_bytes
+      r_corr_w24_hvc0_input::corr_scope_zero_production_bytes
+      r_corr_w24_post_exec_io::corr_scope_is_records_domain
+      r_corr_w25_blk_write_path::corr_scope_zero_production_bytes
+      r_corr_w25_exit_freeze::corr_scope_zero_production_bytes
+      r_corr_w25_fifo_pipe::corr_scope_record_surfaces_only
+      r_corr_w25_fileio_persist::corr_scope_record_surfaces_only
+      r_corr_w25_rtc_wallclock::corr_scope_zero_production_bytes
+      r_rev_w15_blk_mount::zero_production_bytes
+      r_rev_w15_exception_delivery::zero_production_bytes_rederived
+      r_rev_w15_net_bind::zero_production_bytes_rederived
+      r_rev_w16_nohz_broadcast::zero_production_bytes
+      r_rev_w16_unsafe_docs::bookkeeping
+      r_rev_w20_pdptr_shadow::zero_unowned_production_bytes
+      r_rev_w21_blk_write::zero_unowned_production_bytes
+      r_rev_w21_cf9_reset::zero_unowned_production_bytes
+      r_rev_w21_console_open::zero_unowned_production_bytes
+      r_rev_w22_blk_persist::zero_unowned_production_bytes
+      r_rev_w25_epoll::review_bookkeeping
+      r_rev_w25_fd_notify::impl_record_surfaces
+      r_rev_w25_fifo_pipe::impl_record_surfaces
+      r_rev_w25_file_mmap::impl_scope_zero_production
+      r_w24_http_complete::lane_scope_is_evidence_only
+      r_w25_vcpu_inject::scope_zero_production_bytes
+    - superseded stage_span literal pins x10 (the sanctioned
+      re-aim class: each lane's re-aim supersedes the previous
+      lanes' pinned literals; the integrator heal re-aims them):
+      r_corr_w25_fd_notify::corr_rev4_pin_cites_live_heal_literals
+        (asserts limit 4033 / 128 PT_LOAD / demand 145)
+      r_corr_w25_fifo_pipe::corr_rev4_tracker_row_literals
+        (asserts limit 4033 / 128 PT_LOAD / demand 145)
+      r_corr_w25_pthread::corr_rev1_heal_verified
+        (re-derives the live stage_span literal)
+      r_rev_w25_epoll::stage_span_demand_rederived
+      r_rev_w25_fd_notify::defect_n_w25fd_rev4_stage_span_pin_literals
+      r_rev_w25_fifo_pipe::defect_n_w25fp_rev4_tracker_row_stale_literals
+      r_w25_epoll::stage_span_reaimed
+        (asserts healed literals limit 4033 / demand 145)
+      r_w25_fd_notify::stage_span_reaimed
+        (asserts healed literals limit 4033 / demand 145)
+      r_w25_fifo_pipe::stage_span_reaimed
+        (asserts limit 4033 / 128 PT_LOAD / demand 145)
+      r_w25_pthread::stage_span_reaimed
+        (asserts limit 4033 / 124 PT_LOAD / demand 141)
+    - defect-residual pin x1 (rev lanes' defect_* pins assert
+      FIXED states of records the world keeps moving;
+      expected-red by design until the corr pass):
+      r_audit_merge32::defect_m_am32_1_loader_marker_orphan
+  own pins: r_w25_sysv_shm x8 all green on the head run.
