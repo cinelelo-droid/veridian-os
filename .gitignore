@@ -1197,3 +1197,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/rev-w25-acct/)
 !kernel/logs/rev-w25-acct/**/*.log
 !kernel/logs/rev-w25-acct/**/*.txt
+
+# w25-memfd-seal lane evidence dir (the carrier log + the
+# runner's cmd.txt sidecar under kernel/logs/).
+!kernel/logs/w25-memfd-seal/**/*.log
+!kernel/logs/w25-memfd-seal/**/*.txt
