@@ -1000,3 +1000,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # green by real fixes + the abi-freeze/vmm/persona gate logs).
 !kernel/logs/corr-w25-epoll/**/*.log
 !kernel/logs/corr-w25-epoll/**/*.txt
+# w25-sysv-shm lane evidence dir (the verbatim carrier log --
+# the sysv-shm stage marks, the go/ack-serialized child marks,
+# and the w25ss done census line all live inside it)
+!kernel/logs/w25-sysv-shm/**/*.log
+!kernel/logs/w25-sysv-shm/**/*.txt
