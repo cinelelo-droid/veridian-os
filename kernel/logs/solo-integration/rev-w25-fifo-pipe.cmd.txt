@@ -116,23 +116,55 @@ VERDICT:   REVISE -- 0 critical / 0 major / 1 minor / 3 notes.
 GATES:
   * Own-module pins (cd /tmp, RUST_MIN_STACK=16777216,
     R01A_HOST_REPO_ROOT=<wt>, --lib r_rev_w25_fifo_pipe::):
-      test result: TBD
+      test result: FAILED. 9 passed; 4 failed; 0 ignored;
+      0 measured; 10793 filtered out; finished in 1.13s
+      -- the 4 fails are exactly the four defect_* pins
+      (expected-red by design, each red on its FIXED-state
+      assertion); all 9 green re-derivation pins pass.
   * Paired suite (same invocation, full --lib):
       BASE (detached worktree @528b8c25d):
-        test result: TBD
-      HEAD (lane tip, all deliverables committed):
-        test result: TBD
-      comm -23 (healed): TBD
-      comm -13 (new reds): TBD
-  * `bash tools/check-abi-freeze.sh` -- TBD
-  * `cargo test --lib` compiled clean -- TBD
-  * US-ASCII on authored files -- TBD
-  * rustfmt on r_rev_w25_fifo_pipe.rs -- TBD
+        test result: FAILED. 10012 passed; 762 failed; 19 ignored; 0 measured; 0 filtered out; finished in 72.92s
+      HEAD (lane tip a8f2c5b31, all deliverables committed):
+        test result: FAILED. 10020 passed; 767 failed; 19 ignored; 0 measured; 0 filtered out; finished in 79.18s
+      comm -23 (healed): none
+      comm -13 (new reds): 5, ALL classified --
+        CLASS A (expected-red by design, assert FIXED state):
+          defect_m_w25fp_rev1_header_wire_order_inverted
+          defect_n_w25fp_rev2_header_census_name
+          defect_n_w25fp_rev3_fileio_feed_undisclosed
+          defect_n_w25fp_rev4_tracker_row_stale_literals
+        CLASS B (sibling supersession drift, classified not
+          chased):
+          corr_w25_fileio_persist::corr_scope_record_surfaces_only
+          -- that corr lane's closed-delta scope pin enumerates
+          its own lane-window kernel/tests files and trips on
+          this lane's new pin file (same drift class the
+          rev-w25-fd-notify lane recorded for this exact pin).
+          Its scope list needs its own re-aim on a later lane.
+      (all 9 green re-derivation pins pass at HEAD incl.
+      rev_lane_bookkeeping; no base failure went green.)
+  * `bash tools/check-abi-freeze.sh` -- PASS at base AND head
+    (identical walk: frozen surface identical to committed
+    manifest; the one mid-walk FAIL note on the 240cc1078e09
+    amendment's `A-IPC5-1-ABSOLUTE-DEADLINE.md` wording
+    reference is pre-existing at base and covered by its own
+    PASS line at both legs -- zero new surface drift authored).
+  * `cargo test --lib` compiled clean (the suite above); pin
+    crate warnings are pre-existing fleet-wide.
+  * US-ASCII on authored files -- clean.
+  * rustfmt on r_rev_w25_fifo_pipe.rs -- applied.
 
 EXPECTED-RED classes, classified not chased:
 
     - defect_{m,n}_w25fp_rev{1..4} -- assert FIXED states;
       corr lane owns the heal.
+    - abi-freeze: PASS at base and head (frozen surface
+      identical; the pre-existing 240cc1078e09 marker-note
+      FAIL line is covered by its own PASS at both legs).
+    - corr_w25_fileio_persist::corr_scope_record_surfaces_only
+      -- sibling corr lane's closed-delta scope pin trips on
+      this lane's new pin file (supersession-drift class; its
+      scope list needs its own re-aim).
     - GitHub CI jobs fail ~2s never-started (billing-block
       epoch); local gates are the verification.
 
