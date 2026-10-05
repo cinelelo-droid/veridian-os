@@ -1,0 +1,126 @@
+# rev-w25-fanotify -- hostile independent review of w25-fanotify
+# (merged at d55eb9a6b onto wave1/integration; parents
+# 9e1be955a integration / 6482d3c9d lane). Sidecar file: the
+# solo-integration convention is a cmd.txt per lane -- this
+# records what was re-derived and the live-check read-out.
+
+TIMESTAMP: 2026-10-05 UTC (hostile re-derivation + paired suite)
+BRANCH:    rev/w25-fanotify (off origin/wave1-integration tip
+           d55eb9a6b)
+LANE:      w25-fanotify-rev
+PR BASE:   wave1/integration
+VERDICT:   REVISE -- 2 critical / 1 major / 0 minor / 0 note;
+           all three findings are merge-resolution union loss,
+           integrator-owned. Lane-authored claims all verified
+           TRUE.
+
+REVIEWED SURFACES (committed tree, never trusted):
+  kernel/tests/r01a-host/src/r_w25_fanotify.rs       8 impl pins
+  tools/linux-guest/src/w25-fanotify-init.c          536 lines
+  tools/linux-guest/src/w25-fanotify-uart.h          uapi door
+  tools/linux-guest/pack-w25-fanotify-initramfs.sh   packer
+  tools/linux-guest/linux.fragment                   CONFIG delta
+  docs/tracku/W25_FANOTIFY.md + TRACK-U row + lib.rs admits
+  init/src/loader.rs stage_span mega-line + 5_260 arm cell
+  kernel/logs/w25-fanotify/carrier-release.host-smp1-m768.log
+    sha256 7281a57c688a8c77e9ad06a363ea7dd3c66664642f110c6150b4c5c6cc0e07f8
+    111,201 lines; cmd.txt marker_misses=0, exit_status=0,
+    iter1_terminal_marker=observed, iter1_log_sha256 match.
+
+FINDINGS:
+  F-W25FN-REV-1 (C)  linux_leg.rs: 26 `}` closers dropped on
+    the w25fn counting arms (THR arm :17031 + tail-flush
+    :22052) -> 13 nested ifs -> `cargo check -p vmm_smoke`
+    fails "unclosed delimiter" on the committed tip. Leg
+    uncompilable; census machinery + union ELF + carrier
+    re-run all dead.
+  F-W25FN-REV-2 (C)  stage_span band 3888..4051 = 163 slots <
+    true union demand 164: healed-tree FEATURED ELF re-measure
+    = 147 PT_LOAD (121+15+11) + 16 stack + DDENV. Both prov
+    entries claim identical 146/163 measured on single-lane
+    trees; the union was never measured (F-1 blocks it).
+  F-W25FN-REV-3 (M)  census print lost `print(" all=")` +
+    `print("\n")` -> `ega=11` glue, `all=` absent, w18 done
+    line glued. Latent behind F-1.
+
+VERIFIED-TRUE CLAIMS (verbatim re-derivation):
+  nrs 300/301 vs host uapi headers; packed 24-byte metadata
+  record (el=24 v=3 ml=24 fd pid); fsnotify merge arithmetic
+  0x02|0x08=0x0a, 0x01|0x10=0x11, carrier n=1 records both;
+  IGNORED_MASK n=1 m1=0x10; REMOVE then bare read -EAGAIN
+  (rd=-11, ega rc=-11); UNLIMITED_QUEUE fd=7; all 13 marks at
+  claimed lines in wire order; zero `w25fn fail`; emit-after-
+  check structural; fragment +6 tail, ACCESS_PERMISSIONS
+  unset, -ENOSYS first run disclosed; persona repack
+  byte-identical (init e4f3db10..4187, cpio ffb8dbfc..ecae);
+  merge scope zero kernel/src/shared/libveridian bytes;
+  impl MODS/ROWS sorted + END decl chronological + loader
+  arm 5_260 live + .gitignore pair + 8 impl pins.
+
+GATES (verbatim records in kernel/logs/rev-w25-fanotify/):
+  * FEATURED union ELF re-measure x3 trees:
+      fn-p1 (9e1be955a): sha256 45984de9..2af  146 PT_LOAD
+      fn-p2 (6482d3c9d): sha256 ae859076..976  146 PT_LOAD
+      fn-healed (d55eb9a6b + 26 closers + 2 prints):
+                         sha256 be418d81..816  147 PT_LOAD
+                         -> demand 164 > band 163
+  * `cargo check -p vmm_smoke --target x86_64-unknown-none`
+    on committed tip: FAIL "unclosed delimiter" (F-1);
+    on healed scratch copy: PASS.
+  * persona rebuild: gcc -static -nostdlib -Os x7 warnings
+    (all -Wunused-function in the shared header), init
+    sha256 e4f3db10..4187 matches the recorded value.
+  * `bash tools/check-abi-freeze.sh`: rc=0, real exit code.
+    Verbatim tail:
+      PASS: all 74 manifest-touching transition(s) since
+      latest gated manifest commit 3bb2feb4a4e3 are
+      amendment-covered
+      PASS: frozen surface identical to committed manifest
+      (regen provenance verified)
+    (the single mid-walk `FAIL (regen provenance @
+    240cc1078e09)` line is a pre-existing historical
+    provenance note -- byte-identical on base and head
+    runs, rc=0 on both).
+  * paired suite (base = detached d55eb9a6b worktree, head =
+    this branch):
+    head (rev, committed): HEAD verbatim tail:
+      `test result: FAILED. 10894 passed; 823 failed; 19
+      ignored; 0 measured; 0 filtered out; finished in 75.67s`
+    base (merge-tip worktree d55eb9a6b): BASE verbatim tail:
+      `test result: FAILED. 10891 passed; 809 failed; 19
+      ignored; 0 measured; 0 filtered out; finished in 85.86s`
+    paired FAILED-set comm diff (sorted names, comm -23/-13):
+      0 healed; 14 head-only newly-red:
+        this review's three defect_* pins (expected-red by
+        design, asserting FIXED states; the base tree lacks
+        the pin file entirely):
+          r_rev_w25_fanotify::defect_C_w25fn_rev1_union_arm_closers
+          r_rev_w25_fanotify::defect_C_w25fn_rev2_stage_span_band
+          r_rev_w25_fanotify::defect_m_w25fn_rev3_census_all_label
+        plus the ambient n-AM24-5 committed-delta scope/record
+        family that goes red on the next lane's arrival (the
+        healing pass is the successor's; none assert
+        fanotify-owned bytes):
+          r_audit_merge38::defect_states_verbatim
+          r_corr_ext_smp_pins::corr_scope_declared_surfaces
+          r_corr_w25_dns_resolve::corr_scope_records_and_declared_surfaces_only
+          r_corr_w25_eventfd::corr_scope_record_surfaces_only
+          r_corr_w25_fifo_pipe::corr_scope_record_surfaces_only
+          r_corr_w25_fileio_persist::corr_scope_record_surfaces_only
+          r_corr_w25_ipv6::corr_scope_declared_surfaces
+          r_corr_w25_signalfd::corr_scope_record_surfaces_only
+          r_corr_w25_splice::corr_scope_record_surfaces_only
+          r_corr_w25_sysv_msq::corr_scope_record_surfaces_only
+          r_corr_w25_sysv_shm::corr_scope_record_surfaces_only
+      own pins: r_rev_w25_fanotify 14 green on the head run
+      (all re-derivation + bookkeeping pins); the impl's own
+      r_w25_fanotify x8 pins green on head (absent from the
+      FAILED-set diff).
+    rustfmt --edition 2021 on the authored pin file: clean.
+    US-ASCII on all authored files: clean.
+
+ZERO production bytes authored by this lane: docs/reviews/
+REVIEW-W25-FANOTIFY.md, kernel/tests/r01a-host/src/
+r_rev_w25_fanotify.rs, kernel/logs/rev-w25-fanotify/*,
+this sidecar, TRACK-U +1 END row, lib.rs x3 admits,
+.gitignore +2 negations -- records domain only.
