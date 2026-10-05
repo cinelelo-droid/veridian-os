@@ -6,8 +6,13 @@ RUNNER:    worktree
 BASE:      wave1/integration @4ce57e000 (paired worktree
            /tmp/veridian-base-w25sp, detached)
 BRANCH:    corr/w25-splice (lane corr-w25-splice)
-COMMITS:   <head-sha> corr-w25-splice: close all 6
+COMMITS:   2f2f034a0 corr-w25-splice: close all 6
            rev-w25-splice findings (record-domain)
+           + a gate commit landing the gate logs + this
+           sidecar's patched numbers (the suite-tested
+           tree is 2f2f034a0; the committed head carries
+           that same tree plus the gate logs and this
+           sidecar)
 PR:        base wave1/integration, title
            `corr-w25-splice: x6`
 VERDICT:   all six defect pins green -- via real fixes on
@@ -159,19 +164,53 @@ EXPECTED-RED (integrator-owned, not chased) --
 
 PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
   base  /tmp/veridian-base-w25sp @4ce57e000 detached:
-        <pending -- patched by the gate commit>
+        test result: FAILED. 10327 passed; 719 failed;
+        19 ignored; 0 measured; 0 filtered out;
+        finished in 90.27s
         (sorted list kernel/logs/corr-w25-splice/
-        base-failed.txt; verbatim suite log
-        base-suite.log)
-  head  this worktree @<head-sha> committed:
-        <pending -- patched by the gate commit>
+        base-failed.txt, 719 entries; verbatim suite
+        log base-suite.log)
+  head  this worktree @2f2f034a0 committed:
+        test result: FAILED. 10338 passed; 717 failed;
+        19 ignored; 0 measured; 0 filtered out;
+        finished in 83.25s
         (sorted list kernel/logs/corr-w25-splice/
-        head-failed.txt; verbatim suite log
-        head-suite.log)
-  base-only (healed, base-red -> head-green):
-        <pending -- patched by the gate commit>
-  head-only (new red):
-        <pending -- patched by the gate commit>
+        head-failed.txt, 717 entries; verbatim suite
+        log head-suite.log)
+  base-only (healed, base-red -> head-green) -- exactly
+        the six defect pins, each flipped by its real
+        fix:
+        r_rev_w25_splice::tests::defect_m_w25sp_rev1_nonblock_flag_not_isolated
+        r_rev_w25_splice::tests::defect_n_w25sp_rev2_abort_still_counts_stage
+        r_rev_w25_splice::tests::defect_n_w25sp_rev3_sidecar_line_counts_drift
+        r_rev_w25_splice::tests::defect_n_w25sp_rev4_w25iz_shared_prefix
+        r_rev_w25_splice::tests::defect_n_w25sp_rev5_w25fp_census_not_all_zero
+        r_rev_w25_splice::tests::defect_n_w25sp_rev6_garbled_hush_marks_undisclosed
+  head-only (new red) -- four sibling self-purity pins,
+        all integrator-owned expected-red (a prior lane's
+        frozen scope cannot name a successor lane's
+        file):
+        r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+          -- "undeclared kernel/tests byte in the lane
+             delta: kernel/tests/r01a-host/src/
+             r_corr_w25_splice.rs" (fifo lane's frozen
+             delta enumerates every kernel/tests file it
+             knows; this lane's pin file is a successor
+             byte it cannot declare)
+        r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+          -- same mechanism, same byte
+        r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+          -- "undeclared file in the lane delta:
+             docs/reviews/REVIEW-W25-SPLICE.md" (sysv-shm
+             lane's frozen delta names its own review
+             doc; this lane's append-only addendum on a
+             successor review doc is a byte it cannot
+             declare)
+        r_rev_w16_unsafe_docs::tests::bookkeeping
+          -- "reviewed-lane byte touched: docs/tracku/
+             CORR_W25_SPLICE.md" (w16 review pin guards
+             the docs/tracku surface against successor
+             lane docs it cannot name)
 
 GATES:
   host suite  cd /tmp && RUST_MIN_STACK=16777216 \
@@ -180,15 +219,17 @@ GATES:
     (paired base/head comm on sorted FAILED lists;
      verbatim logs kernel/logs/corr-w25-splice/
      {base,head}-suite.log + {base,head}-failed.txt)
-  abi-freeze  bash tools/check-abi-freeze.sh   -> <pending>
-    (verbatim in kernel/logs/corr-w25-splice/
-    abi-freeze.log)
+  abi-freeze  bash tools/check-abi-freeze.sh   -> PASS
+    (rc=0; verbatim in kernel/logs/corr-w25-splice/
+    abi-freeze.log -- 2 drifted rows covered by 1 new
+    marker, 73 transitions amendment-covered, frozen
+    surface identical)
   vmm_smoke   cargo build -p vmm_smoke --target
               x86_64-unknown-none --release --features
               w22-virtio-console (no vmm_smoke edits this
-              lane; the build is a tree gate) -> <pending>
-              (verbatim in kernel/logs/corr-w25-splice/
-              vmm-build.log)
+              lane; the build is a tree gate) -> PASS
+              (rc=0; verbatim in kernel/logs/
+              corr-w25-splice/vmm-build.log)
   hygiene     rustfmt --edition 2021 on the authored pin
               file only; US-ASCII on all authored/corrected
               surfaces (asserted by corr_bookkeeping
