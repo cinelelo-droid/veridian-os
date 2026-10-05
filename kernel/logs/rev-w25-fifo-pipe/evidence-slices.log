@@ -1,0 +1,42 @@
+# rev-w25-fifo-pipe evidence slices -- verbatim needle extractions
+# carrier: kernel/logs/w25-fifo-pipe/carrier-release.host-smp1-m768.log (115994 lines, sha256 f0fb97727b94dc86f24d519bff562c2137614c1bef9f1c9c8a02331327cde966)
+
+## .cmd.txt record (carrier-release.host-smp1-m768.cmd.txt)
+iter1_terminal_marker=observed
+iter1_log_sha256=f0fb97727b94dc86f24d519bff562c2137614c1bef9f1c9c8a02331327cde966
+marker_misses=0
+exit_status=0
+
+## the twenty stage marks + the hush pair (verbatim, in wire order)
+44648:[guest] ver1idian-ldd guest: w25fz echo-off rc=0
+45637:[guest] veridian-ldd guest: w25fz mounts=0
+46917:[guest] veridian-ldd guest: w25fp init pid=1 ppid=0
+47980:[guest] veridian-ldd guest: w25fp pw tries=0
+49662:[guest] veridian-ldd guest: w25fp mnt rc=0 dev=vda1 fstype=ext4
+50689:[guest] veridian-ldd guest: w25fp mkn rc=0
+52393:[guest] veridian-ldd guest: w25fp stt m1=000011a4 m2=000011a4 ok=1
+53740:[guest] veridian-ldd guest: w25fp frk rc=49 child=49
+54598:[guest] veridian-ldd guest: w25fc orw
+55794:[guest] veridian-ldd guest: w25fp chk st=S tr=1
+56814:[guest] veridian-ldd guest: w25fp opw fd=7
+57812:[guest] veridian-ldd guest: w25fp wrr n=9
+58831:[guest] veridian-ldd guest: w25fc ord fd=7
+59939:[guest] veridian-ldd guest: w25fc rdd n=9 ok=1
+60959:[guest] veridian-ldd guest: w25fp nbr fd=8
+61979:[guest] veridian-ldd guest: w25fc o2w fd=7
+63184:[guest] veridian-ldd guest: w25fp nbb rc=-11 ok=1
+64486:[guest] veridian-ldd guest: w25fp pol pre=0 n=1 ev=1
+65484:[guest] veridian-ldd guest: w25fc w2r n=9
+66592:[guest] veridian-ldd guest: w25fp b2a n=9 ok=1
+68154:[guest] veridian-ldd guest: w25fp rep rc=49 st=00000700 xst=7
+71396:[guest] veridian-ldd guest: w25fp all pw=1 mnt=1 mkn=1 stt=1 frk=1 chk=1 opw=1 wrr=1 nbr=1 nbb=1 pol=1 b2a=1 rep=1 ok=1
+
+## the two `w25fp done:` census lines (the collision pair) + the fileio feed marker
+107744:[vmm_smoke] w25fp fed gen=0 @exits=18167
+115983:[vmm_smoke] w25fp done: img=1 gen=0 stq=250 mnt=0 wr=0 rd=0 ok=0 mk=0 bksec=none bkref=0
+115987:[vmm_smoke] w25fp done: ini=1 pw=1 mnt=1 mkn=1 stt=1 frk=1 chk=1 opw=1 wrr=1 nbr=1 nbb=1 pol=1 b2a=1 rep=1 all=1 orw=1 ord=1 rdd=1 o2w=1 w2r=1
+
+## tail: park bound, run-done, teardown
+115842:[vmm_smoke] w15 post-userspace bound: 8192 kernel exits, last user rip=0x40104a
+115934:[vmm_smoke] w4 run done: exits=19660 guest_bytes=2065 unsupported_msrs=0
+115994:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT

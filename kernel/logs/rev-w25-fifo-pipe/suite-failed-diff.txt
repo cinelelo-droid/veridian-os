@@ -1,0 +1,2 @@
+# paired suite FAILED-set diff (base detached @528b8c25d vs HEAD)
+# TBD -- patched by commit 2 with the real comm output

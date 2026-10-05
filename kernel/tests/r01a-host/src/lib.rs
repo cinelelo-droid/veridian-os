@@ -12110,6 +12110,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_blk_write_path", /* Re-aim (rev-w25-blk-write-path): review pin mod admitted sorted */
         "r_rev_w25_exit_freeze", /* Re-aim (rev-w25-exit-freeze): review pin mod admitted sorted */
         "r_rev_w25_fd_notify", /* Re-aim (rev-w25-fd-notify): review pin mod admitted sorted */
+        "r_rev_w25_fifo_pipe", /* Re-aim (rev-w25-fifo-pipe): review pin mod admitted sorted */
         "r_rev_w25_fileio_persist", /* Re-aim (rev-w25-fileio-persist): review pin mod admitted sorted */
         "r_rev_w25_fork_exec", /* Re-aim (rev-w25-fork-exec): review pin mod admitted sorted */
         "r_rev_w25_guest_shell", /* Re-aim (rev-w25-guest-shell): review pin mod admitted sorted */
@@ -13307,6 +13308,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-fd-notify |", /* Re-aim (w25-fd-notify): this lane's ledger row admitted sorted */
         "| w25-fd-notify-rev |", /* Re-aim (rev-w25-fd-notify): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fifo-pipe |", /* Re-aim (w25-fifo-pipe): this lane's ledger row admitted sorted */
+        "| w25-fifo-pipe-rev |", /* Re-aim (rev-w25-fifo-pipe): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fileio-persist |", /* Re-aim (w25-fileio-persist): this lane's ledger row admitted sorted */
         "| w25-fileio-persist-rev |", /* Re-aim (rev-w25-fileio-persist): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fork-exec |", /* Re-aim (w25-fork-exec): this lane's ledger row admitted sorted */
@@ -22729,4 +22731,26 @@ pub mod r_w25_epoll;
 // END-reaching reader carries the successor_admits hatch.
 // /* Re-aim (w25-fifo-pipe): this lane's END decl */
 pub mod r_w25_fifo_pipe;
+
+
+// LANE rev-w25-fifo-pipe -- the hostile independent review of
+// w25-fifo-pipe (merged 9c95ccac8 onto wave1/integration, review
+// cut 528b8c25d): every claim re-derived from the committed
+// carrier verbatim + persona/leg/loader sources. Verdict REVISE
+// -- 0c/0M/1m/3n: the evidence is genuine (all 20 stage marks
+// once each in wire order, `pol` < `w2r` the re-gated second
+// go-byte, the EAGAIN/POLLIN/S/xst=7 fields verbatim; the merge's
+// production delta is exactly the declared five files) -- but
+// the persona header inverts `w2r`/`pol` in its wire-order
+// comment, names the census `w25fp done: pw=` (the print is
+// `ini=`), no record surface discloses fileio's staged feed
+// (`w25fp fed gen=0 @exits=18167`, stq=250 -- inert, the persona
+// never reads the console), and the TRACK-U impl row's pins-cell
+// cites the pre-union measure 4031/143/126 beside the narrative
+// 4033/145/128. Doc docs/reviews/REVIEW-W25-FIFO-PIPE.md;
+// sidecar kernel/logs/solo-integration/rev-w25-fifo-pipe.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-fifo-pipe): this
+// lane's END decl */
+pub mod r_rev_w25_fifo_pipe;
 

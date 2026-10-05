@@ -1,0 +1,145 @@
+TIMESTAMP: 2026-10-05 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-rev-fifo
+           (lane head branched off the review cut 528b8c25d --
+           impl merged at 9c95ccac8, merge parents 83c74d96a
+           main-side + 15ca3c5e3 lane-side; integrator heals
+           folded into the merge: stage_span limit 4032->4033
+           (FEATURED union 128 PT_LOAD (104+13+11), demand 145),
+           loader arm 5_259->5_260, the w25fp_mnt->w25fp_mntr
+           census-decl rename; post-merge 528b8c25d re-aimed
+           pin literals only; impl lane commits 00946af17 +
+           2e5f17560 + the merge-time heals)
+BASE:      528b8c25d (post-merge integration tip, review cut)
+BRANCH:    rev/w25-fifo-pipe (lane rev-w25-fifo-pipe)
+COMMITS:   x2 (commit 1 review deliverables; commit 2 the
+           paired-suite numbers patched into the diff file +
+           this sidecar)
+PR:        base wave1/integration
+VERDICT:   REVISE -- 0 critical / 0 major / 1 minor / 3 notes.
+           Every substantive claim re-derives byte-exact against
+           the committed carrier and the merged sources; all
+           twenty stage marks print verbatim once each in
+           order (`pol` strictly before `w2r`), zero fail marks;
+           the census recounts the raw marks exactly; the
+           `w25fp done:` census-prefix collision is real on
+           this carrier but honestly needle-resolved; the merge
+           production delta is exactly the declared five files.
+
+           Re-derived claims (all VERIFIED):
+           (a) carrier identity: 115,994 lines, .cmd.txt sha256
+               f0fb9772...cde966, terminal_marker=observed,
+               marker_misses=0, exit_status=0; fileio census
+               `w25fp done: img=` :115983 -> lane census
+               `w25fp done: ini=` :115987 -> teardown
+               SYS_PROCESS_EXIT :115994.
+           (b) mark chain verbatim + wire order:
+               init pid=1 ppid=0 :46917 -> pw tries=0 :47980 ->
+               mnt rc=0 dev=vda1 fstype=ext4 :49662 -> mkn
+               rc=0 :50689 -> stt m1=m2=000011a4 ok=1 :52393 ->
+               frk rc=49 child=49 :53740 -> w25fc orw :54598 ->
+               chk st=S tr=1 :55794 -> opw fd=7 :56814 -> wrr
+               n=9 :57812 -> ord fd=7 :58831 -> rdd n=9 ok=1
+               :59939 -> nbr fd=8 :60959 -> o2w fd=7 :61979 ->
+               nbb rc=-11 ok=1 :63184 -> pol pre=0 n=1 ev=1
+               :64486 -> w2r n=9 :65484 -> b2a n=9 ok=1 :66592
+               -> rep rc=49 st=00000700 xst=7 :68154 -> all
+               ...ok=1 :71396.
+           (c) fifo semantics real: fp_wait_blk poll-wait on
+               /dev/vda1; mount -t ext4 over the deterministic
+               ext2 image (disclosed carve-out); mknod
+               S_IFIFO|0644 x2 + stat st_mode==0x11a4 both;
+               fork + go/ack serializer; child orw + blocking
+               O_RDONLY sampled st=S by fp_proc_state before
+               opw; W25FP-A2B byte-exact; the o2w-sequenced
+               -EAGAIN carve-out (empty fifo w/o writer = EOF);
+               pre-poll 0 -> poll(10000)=1 POLLIN on B2A;
+               wait4 st=0x700 xst=7.
+           (d) census machinery honest: 20 counters
+               (w25fp_mntr the mnt rename -- fileio owns bare
+               w25fp_mnt), THR arm :14926-15008 + tail-flush
+               mirror :18880-18958, fail exclusions on
+               pw/mnt/mkn/stt/frk/opw/nbr in both sites, one
+               `w25fp done: ini=` print strictly after fileio's
+               `img=` (:19807 < :20110 in leg source; :115983
+               < :115987 on the wire).
+           (e) impl scope: first-parent prod delta = loader.rs
+               + pack-w25-fifo-initramfs.sh + w25-fifo-init.c +
+               w25-fifo-uart.h + linux_leg.rs; zero
+               kernel/src/shared/libveridian; post-merge heal
+               528b8c25d zero prod; this lane authored zero
+               production bytes.
+
+           Findings (4):
+             F-W25FP-REV-1 (m): init.c :44-46 header wire-order
+               comment lists `nbb(-EAGAIN) < w2r < pol(POLLIN)`
+               -- inverts w2r/pol vs the committed carrier
+               (pol :64486 < w2r :65484) and the lane's own
+               pin; the header was never re-gated when w2r
+               moved behind the second go byte (the rev-1
+               immediate-emit shredded both mark heads -- the
+               lane doc narrates the fix, the header does not).
+             F-W25FP-REV-2 (n): init.c :33-35 namespace note
+               calls this lane's census `w25fp done: pw=` --
+               the leg's print is `w25fp done: ini=` (pw is
+               the second field).
+             F-W25FP-REV-3 (n): fileio's gen-0 staged script
+               fed inside THIS carrier -- `w25fp fed gen=0
+               @exits=18167` :107744 + `stq=250` on fileio's
+               own census :115983 (250 bytes of mount/mkdir/
+               W25FP-FILE-MARKER/sync commands paced onto this
+               guest's COM1 RX by W25FP_GEN_SCRIPTS[0]; sibling
+               carriers stq=0). Inert by construction (the
+               persona opens /dev/ttyS0 only for the ECHO-off
+               ioctl, never reads the console) -- undisclosed
+               on the lane doc, the impl sidecar, and the
+               TRACK-U impl row.
+             F-W25FP-REV-4 (n): the TRACK-U impl row's pins-cell
+               cites the pre-union measure `stage_span re-aim
+               (4031/143/126 PT_LOAD)` + "all 21 marks" beside
+               the narrative cell's correct merged literals
+               (4033/145/128) and the carrier's 20 stage marks.
+
+           Checked-and-waived (hunted, not charged):
+             - chk st=S tr=1 first-sample-already-S theory: the
+               serializer leaves the fifo open as the child's
+               only pre-opw blocking point; tr=1 bounds it.
+             - doc "the pins assert both orders" gloss is
+               source-order only; carrier order matches anyway.
+             - w25fp_mntr rename substring-safety: every fileio
+               needle uses boundary forms (+= / let mut).
+             - w25fz echo-off `ver1idian` garble: printk
+               interleave on an uncounted hush mark; disclosed.
+             - `pw=` substring inside `opw=` in the `all` line
+               (field() matches): census reads all-1s, the
+               impl sidecar discloses the note.
+
+GATES:
+  * Own-module pins (cd /tmp, RUST_MIN_STACK=16777216,
+    R01A_HOST_REPO_ROOT=<wt>, --lib r_rev_w25_fifo_pipe::):
+      test result: TBD
+  * Paired suite (same invocation, full --lib):
+      BASE (detached worktree @528b8c25d):
+        test result: TBD
+      HEAD (lane tip, all deliverables committed):
+        test result: TBD
+      comm -23 (healed): TBD
+      comm -13 (new reds): TBD
+  * `bash tools/check-abi-freeze.sh` -- TBD
+  * `cargo test --lib` compiled clean -- TBD
+  * US-ASCII on authored files -- TBD
+  * rustfmt on r_rev_w25_fifo_pipe.rs -- TBD
+
+EXPECTED-RED classes, classified not chased:
+
+    - defect_{m,n}_w25fp_rev{1..4} -- assert FIXED states;
+      corr lane owns the heal.
+    - GitHub CI jobs fail ~2s never-started (billing-block
+      epoch); local gates are the verification.
+
+SCOPE: docs/reviews/REVIEW-W25-FIFO-PIPE.md,
+kernel/tests/r01a-host/src/r_rev_w25_fifo_pipe.rs,
+kernel/logs/rev-w25-fifo-pipe/ (evidence-slices.log +
+source-audit.log + suite-failed-diff.txt), this sidecar, TRACK-U
+END row `| w25-fifo-pipe-rev |`, lib.rs x3 admits,
+.gitignore +2 negations. ZERO kernel/src/shared/init/vmm_smoke/
+tools bytes authored + ZERO impl-pin/doc edits.
