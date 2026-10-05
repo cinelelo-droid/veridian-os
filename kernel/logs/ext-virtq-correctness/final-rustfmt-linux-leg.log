@@ -1,33 +1,33 @@
-nightly-2025-09-02 rustfmt --edition 2024: complete authored function, four notify match statements, 26 restored fanotify guard boundaries.
-Exact snippets retain original indentation and line width; wrapper blocks contain no production logic.
+nightly-2025-09-02 rustfmt --edition2024: complete authored function, four complete notify match statements and26 upstream-fixed guard boundaries.
+Wrappers preserve exact statement indentation/width and contain no production logic.
 w24_reirq: PASS
 w11_blk notify match: PASS
 w12_net notify match: PASS
 w13_rng notify match: PASS
 w22_con notify match: PASS
-fanotify init: PASS
-fanotify fni: PASS
-fanotify eno: PASS
-fanotify fil: PASS
-fanotify inv: PASS
-fanotify mrk: PASS
-fanotify wr: PASS
-fanotify rd: PASS
-fanotify ign: PASS
-fanotify rmv: PASS
-fanotify unq: PASS
-fanotify ega: PASS
-fanotify all: PASS
-fanotify init: PASS
-fanotify fni: PASS
-fanotify eno: PASS
-fanotify fil: PASS
-fanotify inv: PASS
-fanotify mrk: PASS
-fanotify wr: PASS
-fanotify rd: PASS
-fanotify ign: PASS
-fanotify rmv: PASS
-fanotify unq: PASS
-fanotify ega: PASS
-fanotify all: PASS
+upstream-fixed fanotify init: PASS
+upstream-fixed fanotify fni: PASS
+upstream-fixed fanotify eno: PASS
+upstream-fixed fanotify fil: PASS
+upstream-fixed fanotify inv: PASS
+upstream-fixed fanotify mrk: PASS
+upstream-fixed fanotify wr: PASS
+upstream-fixed fanotify rd: PASS
+upstream-fixed fanotify ign: PASS
+upstream-fixed fanotify rmv: PASS
+upstream-fixed fanotify unq: PASS
+upstream-fixed fanotify ega: PASS
+upstream-fixed fanotify all: PASS
+upstream-fixed fanotify init: PASS
+upstream-fixed fanotify fni: PASS
+upstream-fixed fanotify eno: PASS
+upstream-fixed fanotify fil: PASS
+upstream-fixed fanotify inv: PASS
+upstream-fixed fanotify mrk: PASS
+upstream-fixed fanotify wr: PASS
+upstream-fixed fanotify rd: PASS
+upstream-fixed fanotify ign: PASS
+upstream-fixed fanotify rmv: PASS
+upstream-fixed fanotify unq: PASS
+upstream-fixed fanotify ega: PASS
+upstream-fixed fanotify all: PASS

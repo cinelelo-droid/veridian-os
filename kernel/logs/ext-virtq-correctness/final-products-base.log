@@ -1,5 +1,5 @@
 warning: variable does not need to be mutable
-   --> /workspace/ext-virtq-latest-base/products.rs:558:29
+   --> /workspace/ext-virtq-db5-base/products.rs:558:29
     |
 558 |                         let mut mem = GuestMem::new(&mut n.core.ram);
     |                             ----^^^

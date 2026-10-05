@@ -1,3 +1,4 @@
-From https://github.com/cinelelo-droid/veridian-os
- * branch                wave1/integration -> FETCH_HEAD
-   ad4937635..d55eb9a6b  wave1/integration -> origin/wave1/integration
+git rev-parse origin/wave1/integration FETCH_HEAD
+db5a98f4e4e0eebebacc23b308a2529ae3f2c7e3
+db5a98f4e4e0eebebacc23b308a2529ae3f2c7e3
+Fetched origin wave1/integration before rebase; the recorded publication union is db5a98f4e. No later target state is claimed by these checks.

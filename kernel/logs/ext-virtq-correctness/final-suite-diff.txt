@@ -1,10 +1,10 @@
-Paired suite baseline=d55eb9a6bea0754ba803eeac7f3a125ed81b28e7; compiled head includes union-syntax fix.
+Paired suite baseline=db5a98f4e4e0eebebacc23b308a2529ae3f2c7e3; compiled head includes four queue fixes; syntax guards already fixed upstream.
 Both runs: cd /tmp, CARGO_BUILD_JOBS=2, RUST_MIN_STACK=16777216, nightly-2025-09-02, R01A_HOST_REPO_ROOT set to each worktree.
-BASE: 10888 passed; 812 failed; 19 ignored; exit101; 1183.86s.
-HEAD: 10857 passed; 859 failed; 19 ignored; exit101; 942.74s.
-HEALED: 2. NEWLY-RED: 49. OWN NEWLY-RED: 0. RETAINED-RED: 810.
+BASE: 10941 passed; 817 failed; 19 ignored; exit101; 1160.00s.
+HEAD: 10917 passed; 857 failed; 19 ignored; exit101; 1212.35s.
+HEALED: 0. NEWLY-RED: 40. OWN NEWLY-RED: 0. RETAINED-RED: 817.
 No SIGKILL fallback used. No existing test or defect_* assertion edited.
-Classification counts: defect-census=1, legacy-IRQ-replay=1, legacy-MSI-repost=1, legacy-empty-IRQ=3, legacy-reset-latch=1, notify-source-needle=4, sibling-scope=30, working-tree-scope=8
+Classification counts: legacy-IRQ-replay=1, legacy-MSI-repost=1, legacy-empty-IRQ=3, legacy-reset-latch=1, notify-source-needle=4, sibling-scope=30
 All old scope/source contract pins below are left for integration re-aim; executable expectation changes are tied to the actual green production products.
 
 r31_1::tests::isr_and_queue_irq_paths
@@ -26,11 +26,6 @@ r31_2::tests::notify_hostilities
   category: legacy-reset-latch
   diagnostic: src/r31_2.rs:1583:56:
   reason: F-VIRTQ-3: final subcase explicitly requires sibling service after NEEDS_RESET. Shared/device service now refuses until status-zero reset; rejection/recovery products are green.
-
-r_audit_merge38::tests::defect_states_verbatim
-  category: defect-census
-  diagnostic: src/r_audit_merge38.rs:505:9:
-  reason: Whole-tree defect-site census grows from802 to807 by the five new fixed-state pins; prior assertions are unchanged.
 
 r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
   category: sibling-scope
@@ -147,46 +142,6 @@ r_rev_w16_unsafe_docs::tests::bookkeeping
   diagnostic: src/r_rev_w16_unsafe_docs.rs:843:13:
   reason: Bookkeeping includes merge-base..HEAD no-production-byte assertions. This implementation intentionally changes allowed VMM source; the old review-only scope assertion is integration-owned.
 
-r_rev_w18_starve_bound::tests::review_bookkeeping
-  category: working-tree-scope
-  diagnostic: src/r_rev_w18_starve_bound.rs:591:13:
-  reason: Verbatim failure flags the then-uncommitted vmm_smoke changes. The full run overlapped final implementation staging; a clean-tree targeted verification is recorded separately, without changing the captured full-suite verdict.
-
-r_rev_w18_syscall_census::tests::review_bookkeeping
-  category: working-tree-scope
-  diagnostic: src/r_rev_w18_syscall_census.rs:443:13:
-  reason: Verbatim failure flags the then-uncommitted vmm_smoke changes. The full run overlapped final implementation staging; a clean-tree targeted verification is recorded separately, without changing the captured full-suite verdict.
-
-r_rev_w19_net_traffic::tests::review_bookkeeping
-  category: working-tree-scope
-  diagnostic: src/r_rev_w19_net_traffic.rs:638:13:
-  reason: Verbatim failure flags the then-uncommitted vmm_smoke changes. The full run overlapped final implementation staging; a clean-tree targeted verification is recorded separately, without changing the captured full-suite verdict.
-
-r_rev_w19_probe_wedge::tests::review_bookkeeping
-  category: working-tree-scope
-  diagnostic: src/r_rev_w19_probe_wedge.rs:552:13:
-  reason: Verbatim failure flags the then-uncommitted vmm_smoke changes. The full run overlapped final implementation staging; a clean-tree targeted verification is recorded separately, without changing the captured full-suite verdict.
-
-r_rev_w19_reset_trampoline::tests::review_bookkeeping
-  category: working-tree-scope
-  diagnostic: src/r_rev_w19_reset_trampoline.rs:546:13:
-  reason: Verbatim failure flags the then-uncommitted vmm_smoke changes. The full run overlapped final implementation staging; a clean-tree targeted verification is recorded separately, without changing the captured full-suite verdict.
-
-r_rev_w19_rng_bind::tests::review_bookkeeping
-  category: working-tree-scope
-  diagnostic: src/r_rev_w19_rng_bind.rs:649:13:
-  reason: Verbatim failure flags the then-uncommitted vmm_smoke changes. The full run overlapped final implementation staging; a clean-tree targeted verification is recorded separately, without changing the captured full-suite verdict.
-
-r_rev_w19_second_boot::tests::review_bookkeeping
-  category: working-tree-scope
-  diagnostic: src/r_rev_w19_second_boot.rs:525:13:
-  reason: Verbatim failure flags the then-uncommitted vmm_smoke changes. The full run overlapped final implementation staging; a clean-tree targeted verification is recorded separately, without changing the captured full-suite verdict.
-
-r_rev_w19_vm_reset_op::tests::review_bookkeeping
-  category: working-tree-scope
-  diagnostic: src/r_rev_w19_vm_reset_op.rs:589:13:
-  reason: Verbatim failure flags the then-uncommitted vmm_smoke changes. The full run overlapped final implementation staging; a clean-tree targeted verification is recorded separately, without changing the captured full-suite verdict.
-
 r_rev_w20_net_traffic::tests::tx_is_real_guest_chain
   category: notify-source-needle
   diagnostic: src/r_rev_w20_net_traffic.rs:155:13:
@@ -252,8 +207,5 @@ r_w25_vcpu_inject::tests::scope_zero_production_bytes
   diagnostic: src/r_w25_vcpu_inject.rs:347:9:
   reason: Prior records/review-only lane scope checks merge-base..HEAD and rejects this lane's authorized vmm_smoke implementation or loader provenance delta. Frozen kernel/src/shared/libveridian remain zero-diff; old pin is integration-owned.
 
-HEALED (actual production syntax fix, not test edits):
-r_corr_w25_posix_timer::tests::corr_rev6_merge_heal_integrity_verified
-r_rev_w25_posix_timer::tests::healed_union_complete
-  Both assertions check global linux_leg brace balance. Base delta27 becomes1 after the26 missing terminators are restored.
-ZERO-HEALED GATE: unmet on latest base; user clarification pending. The requested ad493 gate has0 healed and is archived separately.
+HEALED: none. Original zero-healed requirement satisfied.
+The two historical d55 brace-integrity heals now pass in both base and head; no exception used.

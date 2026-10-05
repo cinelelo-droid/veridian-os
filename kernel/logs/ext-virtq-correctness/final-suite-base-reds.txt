@@ -67,7 +67,10 @@ r_audit_merge37::tests::decl_census
 r_audit_merge37::tests::defect_states_verbatim
 r_audit_merge37::tests::merge_unions_verified
 r_audit_merge38::tests::decl_census
+r_audit_merge38::tests::defect_m_am38_1_seccomp_stage_span_clause_dropped
+r_audit_merge38::tests::defect_states_verbatim
 r_audit_merge38::tests::merge_unions_verified
+r_audit_merge38::tests::stage_span_chain_verified
 r_audit_merge4::tests::central_table_at_merged_truth
 r_audit_merge4::tests::marker_provenance
 r_audit_merge8::tests::merge_unions_verified
@@ -147,6 +150,7 @@ r_corr_w24_init_progress::tests::corr_scope_zero_production_bytes
 r_corr_w24_multi_conn::tests::corr_scope_is_test_domain
 r_corr_w24_third_reset_bound::tests::corr_scope_zero_production_bytes
 r_corr_w25_acct::tests::corr_scope_records_and_declared_surfaces_only
+r_corr_w25_chroot_pivot::tests::corr_scope_comment_only_surfaces
 r_corr_w25_epoll::tests::corr_scope_zero_production_bytes
 r_corr_w25_fd_notify::tests::corr_rev4_pin_cites_live_heal_literals
 r_corr_w25_fd_notify::tests::corr_scope_zero_production_bytes
@@ -163,7 +167,6 @@ r_corr_w25_mount_fs::tests::corr_scope_zero_production_bytes
 r_corr_w25_posix_mq::tests::corr_rev2_stale_needle_not_live
 r_corr_w25_posix_mq::tests::corr_scope_record_surfaces_only
 r_corr_w25_posix_timer::tests::corr_defect_pins_verbatim
-r_corr_w25_posix_timer::tests::corr_rev6_merge_heal_integrity_verified
 r_corr_w25_posix_timer::tests::corr_scope_declared_surfaces
 r_corr_w25_pthread::tests::corr_rev1_heal_verified
 r_corr_w25_pthread::tests::corr_scope_record_surfaces_only
@@ -440,6 +443,7 @@ r_rev_w25_epoll::tests::review_bookkeeping
 r_rev_w25_epoll::tests::stage_span_demand_rederived
 r_rev_w25_eventfd::tests::stage_span_reaimed_honestly
 r_rev_w25_exit_freeze::tests::impl_scope_and_heals
+r_rev_w25_fanotify::tests::prov_chain_union_entries_present
 r_rev_w25_fcntl_lock::tests::defect_n_w25lk_rev1_cnf_fd_provenance
 r_rev_w25_fcntl_lock::tests::defect_n_w25lk_rev2_opn_gloss_flags
 r_rev_w25_fcntl_lock::tests::defect_n_w25lk_rev3_chk_poll_bound
@@ -471,7 +475,6 @@ r_rev_w25_mmap_fault::tests::impl_scope_and_lane_bookkeeping
 r_rev_w25_mount_fs::tests::review_bookkeeping
 r_rev_w25_posix_mq::tests::defect_m_w25mq_rev2_am32_stale_needle_is_live
 r_rev_w25_posix_mq::tests::stage_span_reaimed_honestly
-r_rev_w25_posix_timer::tests::healed_union_complete
 r_rev_w25_posix_timer::tests::stage_span_chain_honest
 r_rev_w25_process_lifecycle::tests::defect_n_w25pl_rev1_w25pz_count
 r_rev_w25_process_lifecycle::tests::defect_n_w25pl_rev2_denial_quote_verbatim
@@ -699,6 +702,7 @@ r_w25_blk_write_path::tests::stage_span_reaimed
 r_w25_dns_resolve::tests::stage_span_reaimed
 r_w25_epoll::tests::stage_span_reaimed
 r_w25_eventfd::tests::stage_span_reaimed
+r_w25_fanotify::tests::stage_span_reaimed
 r_w25_fcntl_lock::tests::stage_span_reaimed
 r_w25_fd_notify::tests::stage_span_reaimed
 r_w25_fifo_pipe::tests::stage_span_reaimed
@@ -725,6 +729,7 @@ r_w25_sysv_sem::tests::stage_span_reaimed
 r_w25_sysv_shm::tests::stage_span_reaimed
 r_w25_tcp_bulk::tests::stage_span_reaimed
 r_w25_tcp_listen::tests::stage_span_reaimed
+r_w25_timerfd::tests::stage_span_reaimed
 r_w25_udp_datagram::tests::stage_span_reaimed
 r_w25_unix_socket::tests::stage_span_reaimed
 r_w25_unshare::tests::stage_span_reaimed

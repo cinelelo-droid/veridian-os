@@ -8,6 +8,11 @@ incorporated that repair upstream, and its source/product pin is retained. The i
 `db5a98f4e4e0eebebacc23b308a2529ae3f2c7e3`; PR #497 targets that integration
 branch. No `kernel/src`, `shared`, or `libveridian` bytes change.
 
+Final publication gates:16 own pins green, all seven products green,
+paired diff0 healed/40 newly-red/0 own newly-red with all817 baseline reds
+retained and every new red classified; ABI PASS; FEATURED demand153 within
+capacity165. Carrier unavailable: no /dev/kvm; guest-mark coverage not-run.
+
 The corrected invariant 3 uses driver-written `used_event`: a completion
 requests an interrupt iff its used-index advance crosses that event. The
 original [specification stop](EXT_VIRTQ_CORRECTNESS_STOP.md) and literal
@@ -143,7 +148,7 @@ both requests finish before the optional reset. Neither is a production
 defect. The latter changes terminal classification, not graph safety edges,
 state counts, transition counts or violation predicates.
 
-## Gates and environment
+## Historical requested ad493 gates and environment
 
 The full gate against the user-named ad4937635 completed with the results
 below, archived under `ad493-*`. The integration branch then advanced to
@@ -241,7 +246,7 @@ The canonical `carrier-release.host-smp1-m768.log` explicitly identifies the
 replacement production-executed BFS and modeled backends. Its filename
 does not claim a guest launch or a host-SMP1/m768 run. The command file
 identifies both base and head executions; SHA256:
-`f4b5ec68b5555f6b3bd6713538ccfc81156db5c08ab9e3f00760827342006a17`.
+`d51a1f7b1869ce7b7b17c42c224066bc9a0b48be7e92bf777f3e394ce1608ec2`.
 Verbatim key lines are recorded in the integration sidecar and final SHA
 inventory. The canonical header and every aggregate explicitly name the
 no-KVM bound and actual host derivation.
@@ -261,9 +266,21 @@ byte delta. F-VIRTQ-5 and its source/product pin remain the honest record of
 the earlier d55 finding and now verify the upstream-corrected state.
 The d55 gate conflict and pending-choice narration above are historical;
 those current-byte records are preserved under d55-* and in
-EXT_VIRTQ_CORRECTNESS_D55_GATES.md. Final paired suites, own pins and products against the publication union
-are running. ABI freeze PASS; FEATURED build PASS, PT_LOAD110+15+11=136
+EXT_VIRTQ_CORRECTNESS_D55_GATES.md. Own pins at the publication union: **16 passed/0 failed**, exit0,181.38s.
+All seven production products rederived green with the table counts above;
+every safe state reaches a terminal. Both full paired suites completed:
+base10941 passed/817 failed/19 ignored, exit101,1160.00s; head10917 passed/857
+failed/19 ignored, exit101,1212.35s. **0 healed /40 newly-red /0 own
+newly-red /817 retained-red**. All16 own pins pass in the full head suite.
+No SIGKILL and no suite fallback. The original zero-healed gate is satisfied;
+the earlier delivery question is superseded, with no exception required.
+Every new red is classified in final-suite-diff.txt with verbatim failure
+blocks:3 old empty-IRQ expectations,1 retroactive IRQ replay,1 latched-reset
+service expectation,1 old MSI repost needle,4 notify-source needles and30
+sibling scope pins. No existing test or defect assertion changed. This is
+a classified failed full suite, not a claim of whole-suite green.
+ABI freeze PASS; FEATURED build PASS, PT_LOAD110+15+11=136
 +16 stack +1 DDENV=demand153 within3888..4053/capacity165, slack12. ELF
 SHA256 fdef32efef79075f82249f88fc62e4a7a365a5c4a5c277131d8bdd976be29e19.
 The loader receives only a provenance suffix, with the db5 prefix and band
-unchanged. No exception to zero-healed is presumed.
+unchanged. No exception to zero-healed is used.
