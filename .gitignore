@@ -1016,3 +1016,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # ext2, plus the w25lk/w25lc census)
 !kernel/logs/w25-fcntl-lock/**/*.log
 !kernel/logs/w25-fcntl-lock/**/*.txt
+
+# audit-merge-33 lane evidence dir (paired base/head suite tails +
+# sorted FAILED-name diffs + healed/new-red classification)
+!kernel/logs/audit-merge-33/**/*.log
+!kernel/logs/audit-merge-33/**/*.txt
