@@ -224,6 +224,8 @@ int main(void)
     struct sockaddr_in *sin = (struct sockaddr_in *)&ifr.ifr_addr;
     int sock = -1, ifindex = -1, tries;
     int ok_gai = 0, ok_conn = 0, ok_echo = 0;
+    int gai_rc = -1, rd_nai = 0;
+    char rd_str[64] = "-";
 
     mark("veridian-ldd guest: w25dr init begin\n");
 
@@ -341,6 +343,7 @@ int main(void)
         hints.ai_family = AF_INET;
         hints.ai_socktype = SOCK_STREAM;
         gai = getaddrinfo("w25dr.test", "7", &hints, &res);
+        gai_rc = gai;
         snprintf(line, sizeof line,
                  "veridian-ldd guest: w25dr gai name=w25dr.test "
                  "svc=7 rc=%d%s%s\n",
@@ -371,6 +374,8 @@ int main(void)
                     (struct sockaddr_in *)res->ai_addr;
                 char ab[64];
                 inet_ntop(AF_INET, &a->sin_addr, ab, sizeof ab);
+                snprintf(rd_str, sizeof rd_str, "%s", ab);
+                rd_nai = n;
                 snprintf(line, sizeof line,
                          "veridian-ldd guest: w25dr "
                          "resolved=%s port=%u nai=%d\n",
@@ -535,6 +540,27 @@ int main(void)
              ok_gai, ok_conn, ok_echo,
              ok_gai && ok_conn && ok_echo);
     mark(line);
+
+    /* The carrier's serial drain interleaves kernel-side bytes
+     * into guest COM1 bursts mid-line, so a one-shot mark can
+     * land garbled when it races the exit trace. The parked tail
+     * is the quiet window: re-emit the whole verdict as one
+     * compact recap on a slow cadence -- copies that reach the
+     * log between kernel bursts stay verbatim, and every field
+     * still derives from an observed rc, never a fabricated
+     * mark. */
+    for (int i = 0; i < 240; i++) {
+        long long t;
+        snprintf(line, sizeof line,
+                 "veridian-ldd guest: w25dr rpl grc=%d gai=%d "
+                 "conn=%d echo=%d ok=%d rd=%s nai=%d\n",
+                 gai_rc, ok_gai, ok_conn, ok_echo,
+                 ok_gai && ok_conn && ok_echo, rd_str, rd_nai);
+        mark(line);
+        t = mono_ms();
+        while (mono_ms() - t < 250)
+            spin_step();
+    }
 
 park:
     /* pid 1 must not exit -- park forever on the yield-spin so

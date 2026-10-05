@@ -101,7 +101,7 @@ mod tests {
             "let rd: &[u8; 4] = if is_w25 {",
             "msg[mn + 12..mn + 16].copy_from_slice(&W24_DNS_ADDR);",
             "msg[mn + 12..mn + 16].copy_from_slice(rd);",
-            "w24_dns_pkt(\n                                    &gmac, &gip, sport, m, qend, answer, rd, &mut p,\n                                );",
+            "w24_dns_pkt(&gmac, &gip, sport, m, qend,\n                                                     answer, rd, &mut p);",
             "w25dr qry=",
             "w25dr ans=",
             " rd=",
@@ -122,8 +122,7 @@ mod tests {
             "dns dport arm must stay unique"
         );
         assert_eq!(
-            leg.matches("w24_dns_pkt(\n                                    &gmac")
-                .count(),
+            leg.matches("w24_dns_pkt(&gmac").count(),
             1,
             "w24_dns_pkt call site must stay unique"
         );

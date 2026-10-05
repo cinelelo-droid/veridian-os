@@ -8703,9 +8703,8 @@ impl W12Wire {
                                     &W24_DNS_ADDR
                                 };
                                 let mut p = [0u8; 256];
-                                let np = w24_dns_pkt(
-                                    &gmac, &gip, sport, m, qend, answer, rd, &mut p,
-                                );
+                                let np = w24_dns_pkt(&gmac, &gip, sport, m, qend,
+                                                     answer, rd, &mut p);
                                 if self.pend_n < self.pend.len() {
                                     self.pend[self.pend_n][..np].copy_from_slice(&p[..np]);
                                     self.pend_len[self.pend_n] = np;
