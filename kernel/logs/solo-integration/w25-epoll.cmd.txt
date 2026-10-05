@@ -215,20 +215,73 @@ GATES (verbatim records):
     inside fence headroom 4031..4096; expected_count arm
     `"init/src/loader.rs"` 5_238 -> 5_251 (+13, live recount
     at lane tip -- the re-aim provenance block).
-  * `bash tools/check-abi-freeze.sh`: lands in the record
-    commit.
+  * `bash tools/check-abi-freeze.sh`: rc=0, real exit code.
+    Verbatim tail:
+      PASS (bound proof @ 50da743d9d5f) (amendment-backed
+      drift): 2 drifted row(s) covered by 1 new marker(s)
+      PASS: no manifest-touching commits since latest gated
+      manifest commit 50da743d9d5f -- provenance walk empty
+      PASS: frozen surface identical to committed manifest
+      (regen provenance verified)
   * host pin suite (paired comm diff vs merge-base worktree
     278cb16ad): verbatim tails + classified reds in the
     second-pass section below.
 
-SECOND PASS (post-commit clean tree):
-  head (lane, committed): verbatim tail lands in the record
-    commit.
+SECOND PASS (post-commit clean tree @ 32cdcdcd7):
+  head (lane, committed): HEAD verbatim tail:
+    `test result: FAILED. 10039 passed; 712 failed; 19 ignored; 0 measured; 0 filtered out; finished in 49.71s`
   base (merge-base worktree 278cb16ad): BASE verbatim tail:
-    lands in the record commit.
+    `test result: FAILED. 10060 passed; 683 failed; 19 ignored; 0 measured; 0 filtered out; finished in 47.08s`
   paired FAILED-set comm diff (sorted names, comm -23/-13):
-    lands in the record commit (only classified expected-red
-    names are permitted to appear).
+    0 healed; 29 newly-red, every name a classified
+    expected-red class (listed, not fixed):
+    - committed-delta scope pins x22 (n-AM24-5 class: these
+      measure the whole base..HEAD byte delta; this lane's
+      landing trips them by design):
+      r_corr_w24_blk_persist_verify::corr_scope_zero_production_bytes,
+      r_corr_w24_boot_gen3::corr_scope_is_records_domain,
+      r_corr_w24_dns_udp::corr_scope_zero_production_bytes,
+      r_corr_w24_http_complete::corr_scope_zero_production_bytes,
+      r_corr_w24_hvc0_input::corr_scope_zero_production_bytes,
+      r_corr_w24_post_exec_io::corr_scope_is_records_domain,
+      r_corr_w25_blk_write_path::corr_scope_zero_production_bytes,
+      r_corr_w25_exit_freeze::corr_scope_zero_production_bytes,
+      r_corr_w25_fileio_persist::corr_scope_record_surfaces_only,
+      r_corr_w25_rtc_wallclock::corr_scope_zero_production_bytes,
+      r_rev_w15_blk_mount::zero_production_bytes,
+      r_rev_w15_exception_delivery::zero_production_bytes_rederived,
+      r_rev_w15_net_bind::zero_production_bytes_rederived,
+      r_rev_w16_nohz_broadcast::zero_production_bytes,
+      r_rev_w16_unsafe_docs::bookkeeping,
+      r_rev_w20_pdptr_shadow::zero_unowned_production_bytes,
+      r_rev_w21_blk_write::zero_unowned_production_bytes,
+      r_rev_w21_cf9_reset::zero_unowned_production_bytes,
+      r_rev_w21_console_open::zero_unowned_production_bytes,
+      r_rev_w22_blk_persist::zero_unowned_production_bytes,
+      r_w24_http_complete::lane_scope_is_evidence_only,
+      r_w25_vcpu_inject::scope_zero_production_bytes
+    - stage_span literal supersession x5 (sibling pins holding
+      the 4030/5_238 heal literals this lane's 4031/5_251
+      re-aim supersedes; their lanes re-aim on next fuse):
+      r_w25_fd_notify::stage_span_reaimed,
+      r_w25_unix_socket::stage_span_reaimed,
+      r_rev_w25_fd_notify::defect_n_w25fd_rev4_stage_span_pin_literals,
+      r_rev_w25_fd_notify::impl_record_surfaces,
+      r_corr_w25_fd_notify::corr_rev4_pin_cites_live_heal_literals
+    - census substring collision x1 (the rev pin counts bare
+      `"sp fail"` occurrences file-wide; this lane's own
+      abort-capable `w25ep sp` stage adds its two exclusion
+      sites, lifting the count 2 -> 4. The w25ux census arms
+      themselves are byte-untouched -- still armed exactly
+      twice each. Class name: sibling stage-name collision;
+      the rev pin's counting key is wider than its stage):
+      r_rev_w25_unix_socket::negative_check_cannot_pass_stubbed
+    - integrator-owned audit loader-arm x1 (the 5_238 cell
+      moved to 5_251 under this lane's loader growth;
+      m-AM24-2 class):
+      r_audit_merge32::defect_m_am32_1_loader_marker_orphan
+  own pins: 8/8 green at record time (none of
+    r_w25_epoll::* appears in the head FAILED set).
 
 EXPECTED-RED (classes, never fixed in-lane):
   - n-AM24-5 committed-delta scope pins: they measure the
