@@ -149,6 +149,12 @@ carrying the committed `kernel/payloads/linux/bzImage` +
 this lane's packed initramfs). The verbatim `w25tm` wire
 marks + the host census line sit in the GOAL EVIDENCE block
 of `kernel/logs/solo-integration/w25-posix-timer.cmd.txt`.
+The aggregate and census lines, verbatim:
+
+```text
+[guest] veridian-ldd guest: w25tm all ins=1 cre=1 arm=1 gta=1 dlv=1 hdl=1 gtz=1 blk=1 rm2=1 unb=1 odv=1 gto=1 del=1 dng=1 cr2=1 rp2=1 rep=1 dl2=1 neg=1 nvr=1 ok=1
+[vmm_smoke] w25tm done: ini=1 ins=1 cre=1 arm=1 gta=1 dlv=1 hdl=1 gtz=1 blk=1 rm2=1 unb=1 odv=1 gto=1 del=1 dng=1 cr2=1 rp2=1 rep=1 dl2=1 neg=1 nvr=1 all=1
+```
 
 Stage facts the wire carried: si_code -2 (SI_TIMER) on
 every delivery, si_tid == the create-returned timer id,
