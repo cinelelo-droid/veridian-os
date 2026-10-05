@@ -1,4 +1,4 @@
 # Verbatim captured evidence must keep its bytes across platform checkouts.
 # Terminal CRs and compiler formatting belong to the captured output.
-kernel/logs/ext-smp-concurrency/*.log -text -whitespace
+kernel/logs/ext-smp-concurrency/*.log -text -whitespace linguist-generated=true
 kernel/logs/ext-smp-concurrency/*.txt -text
