@@ -1216,3 +1216,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # the six defect pins stay expected-red until corr).
 !kernel/logs/rev-w25-posix-timer/**/*.log
 !kernel/logs/rev-w25-posix-timer/**/*.txt
+# rev-w25-dns-resolve lane evidence dir (the hostile
+# review's re-derived needle slices + source audit +
+# suite-diff; the three defect pins stay expected-red
+# until corr).
+!kernel/logs/rev-w25-dns-resolve/**/*.log
+!kernel/logs/rev-w25-dns-resolve/**/*.txt
