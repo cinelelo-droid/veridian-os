@@ -486,10 +486,10 @@ mod tests {
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4030" /* Re-aim (integrator): union featured demand 142 -> band 4030 */,
+            "limit: 4031" /* Re-aim (integrator): file-mmap union featured demand 143 -> band 4031 */,
             "Re-aim (w25-fd-notify)",
-            "125 PT_LOAD",
-            "demand 142",
+            "126 PT_LOAD" /* Re-aim (integrator): file-mmap union */,
+            "demand 143" /* Re-aim (integrator): file-mmap union */,
         ] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }

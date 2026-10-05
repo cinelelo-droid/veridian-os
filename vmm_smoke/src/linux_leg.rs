@@ -1229,6 +1229,14 @@ struct W15Park<'a> {
     w25fp_script: &'a [u8],
     w25fp_script_off: &'a mut usize,
     w25fp_stq: &'a mut u64,
+    /// W25 (file-mmap): the per-generation mmap-persistence feed
+    /// cursor -- the same parked-queue leg, staged behind the w25fp
+    /// bytes and ahead of the generation's door phase, so gen-0's
+    /// mount/mmap-write commits before `cf9rst` and gen-1's
+    /// read-back precedes its own reset driver.
+    w25fm_script: &'a [u8],
+    w25fm_script_off: &'a mut usize,
+    w25fm_stq: &'a mut u64,
     /// W21 (cf9-reset): the running generation's userspace latch --
     /// the staged feeds hold all bytes until ring-3 evidence so a
     /// fresh boot's serial probe can't eat the irq4 raises a fed
@@ -1470,6 +1478,27 @@ fn w15_park_service(p: &mut W15Park<'_>) {
         *p.w25fp_script_off += n;
         *p.w25fp_stq += n as u64;
     }
+    // W25 (file-mmap): the mmap-persistence feed -- the same
+    // paced arm gate, staged behind the w25fp bytes and ahead of
+    // the generation's door phase: gen-0's mount + MAP_SHARED
+    // write-through must reach the wire before `cf9rst`, gen-1's
+    // read-back before its own reset driver. Gen-2+ carry empty
+    // slices, so the gate is vacuous there and costs nothing.
+    if *p.w25fm_script_off < p.w25fm_script.len()
+        && *p.w20_script_off == p.w20_script.len()
+        && *p.w24_script_off == p.w24_script.len()
+        && *p.w25fp_script_off == p.w25fp_script.len()
+        && p.uart_rx.rdai_armed()
+        && p.uart_rx.rx_claimed()
+        && p.uart_rx.wire_pending() == 0
+        && p.uart_rx.lsr() & uart16550::LSR_DR == 0
+    {
+        let n = p
+            .uart_rx
+            .queue_staged(&p.w25fm_script[*p.w25fm_script_off..*p.w25fm_script_off + 1]);
+        *p.w25fm_script_off += n;
+        *p.w25fm_stq += n as u64;
+    }
     // W21 (cf9-reset): the native-door probe feed -- the same
     // paced arm gate, staged behind the w20 bytes and ahead of the
     // reboot driver's so the generation's door write lands first.
@@ -1477,6 +1506,7 @@ fn w15_park_service(p: &mut W15Park<'_>) {
         && *p.w20_script_off == p.w20_script.len()
         && *p.w24_script_off == p.w24_script.len()
         && *p.w25fp_script_off == p.w25fp_script.len()
+        && *p.w25fm_script_off == p.w25fm_script.len()
         && p.uart_rx.rdai_armed()
         && p.uart_rx.rx_claimed()
         && p.uart_rx.wire_pending() == 0
@@ -4828,6 +4858,39 @@ fn w25fp_find(base: u64, len: u64) -> Option<u64> {
     for i in 0..=len - n {
         let mut eq = true;
         for (j, &w) in W25FP_NEEDLE.iter().enumerate() {
+            if unsafe { *((base + i + j as u64) as *const u8) } != w {
+                eq = false;
+                break;
+            }
+        }
+        if eq {
+            return Some(i);
+        }
+    }
+    None
+}
+
+// W25 (file-mmap): the pattern tags the gen-0 helper writes
+// through the mounted ext2's MAP_SHARED mapping -- the shared tag
+// is the persisted byte string the gen-1 compare re-reads and the
+// census's `bksec`/`bkref` scans quote; the private tag rides the
+// COW leg and must NEVER appear in the fs backing (`bkp` counts
+// live-backing hits -- any nonzero names a priv-page writeback).
+const W25FM_NEEDLE: &[u8] = b"W25FM-SHARED-a51";
+const W25FM_PNEEDLE: &[u8] = b"W25FM-PRIVAT-b62";
+
+// First byte offset of `needle` inside `base..base+len` -- the
+// same byte-wise convention as w25fp_find (the tag can straddle
+// the 512 B sector grid inside an ext2 data block), generic over
+// the needle so the shared/priv scans share the walk.
+fn w25fm_find(needle: &[u8], base: u64, len: u64) -> Option<u64> {
+    let n = needle.len() as u64;
+    if len < n {
+        return None;
+    }
+    for i in 0..=len - n {
+        let mut eq = true;
+        for (j, &w) in needle.iter().enumerate() {
             if unsafe { *((base + i + j as u64) as *const u8) } != w {
                 eq = false;
                 break;
@@ -10006,6 +10069,23 @@ struct W22ConSink {
     w25fp_rd: u64,
     w25fp_ok: u64,
     w25fp_mk: u64,
+    /// W25 (file-mmap): the mmap lane's stage tallies on this door
+    /// -- the helper's marks duplex COM1-raw + one held-open hvc0
+    /// write, so this door counts the verbatim copies like the
+    /// fileio sibling's.
+    w25fm_mnt: u64,
+    w25fm_map: u64,
+    w25fm_wrt: u64,
+    w25fm_syn: u64,
+    w25fm_fsy: u64,
+    w25fm_dsy: u64,
+    w25fm_prv: u64,
+    w25fm_bus: u64,
+    w25fm_vrd: u64,
+    w25fm_ok: u64,
+    w25fm_mk: u64,
+    w25fm_wf: u64,
+    w25fm_vf: u64,
 }
 
 #[cfg(feature = "w22-virtio-console")]
@@ -10031,6 +10111,47 @@ impl W22ConSink {
         }
         if w25fp_has(s, b"W25FP-FILE-MARKER") {
             self.w25fp_mk += 1;
+        }
+        // W25 (file-mmap): the same stage scans on this door --
+        // the helper's whole-line hvc0 duplex lands here verbatim.
+        if w25fp_has(s, b"w25fm-mnt-rc=0") {
+            self.w25fm_mnt += 1;
+        }
+        if w25fp_has(s, b"w25fm w map va=") {
+            self.w25fm_map += 1;
+        }
+        if w25fp_has(s, b"w25fm w wr ") {
+            self.w25fm_wrt += 1;
+        }
+        if w25fp_has(s, b"w25fm w syn ") {
+            self.w25fm_syn += 1;
+        }
+        if w25fp_has(s, b"w25fm w fsy ") {
+            self.w25fm_fsy += 1;
+        }
+        if w25fp_has(s, b"w25fm w dsy ") {
+            self.w25fm_dsy += 1;
+        }
+        if w25fp_has(s, b"w25fm w prv ") {
+            self.w25fm_prv += 1;
+        }
+        if w25fp_has(s, b"w25fm w bus ") {
+            self.w25fm_bus += 1;
+        }
+        if w25fp_has(s, b"w25fm v rd ") {
+            self.w25fm_vrd += 1;
+        }
+        if w25fp_has(s, b"w25fm v-done match=1") {
+            self.w25fm_ok += 1;
+        }
+        if w25fp_has(s, b"W25FM-SHARED") {
+            self.w25fm_mk += 1;
+        }
+        if w25fp_has(s, b"w25fm-w-fed") {
+            self.w25fm_wf += 1;
+        }
+        if w25fp_has(s, b"w25fm-v-fed") {
+            self.w25fm_vf += 1;
         }
         print("[VMM][hvc0] ");
         // SAFETY: the mirror is byte-verbatim -- guest bytes pass
@@ -11338,6 +11459,19 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         w25fp_rd: 0,
         w25fp_ok: 0,
         w25fp_mk: 0,
+        w25fm_mnt: 0,
+        w25fm_map: 0,
+        w25fm_wrt: 0,
+        w25fm_syn: 0,
+        w25fm_fsy: 0,
+        w25fm_dsy: 0,
+        w25fm_prv: 0,
+        w25fm_bus: 0,
+        w25fm_vrd: 0,
+        w25fm_ok: 0,
+        w25fm_mk: 0,
+        w25fm_wf: 0,
+        w25fm_vf: 0,
     };
     #[cfg(feature = "w22-virtio-console")]
     let mut w22_led = W22ConLedger::default();
@@ -11933,6 +12067,28 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25fp_ok = 0u64;
     let mut w25fp_mk = 0u64;
     let mut w25fp_stq = 0u64;
+    // W25 (file-mmap): the mmap-persistence ledger's wire
+    // tallies -- `mnt` the mount verdict lines, `map`/`wrt`/
+    // `syn`/`fsy` the gen-0 helper's stage marks, `prv`/`bus`
+    // the negative legs, `vrd` the gen-1 read-back mark, `ok`
+    // the byte-identical compare verdict, `mk` every line
+    // carrying the shared tag, `wf`/`vf` the per-generation
+    // script verdict lines, `stq` the staged bytes the feed
+    // pushed.
+    let mut w25fm_mnt = 0u64;
+    let mut w25fm_map = 0u64;
+    let mut w25fm_wrt = 0u64;
+    let mut w25fm_syn = 0u64;
+    let mut w25fm_fsy = 0u64;
+    let mut w25fm_dsy = 0u64;
+    let mut w25fm_prv = 0u64;
+    let mut w25fm_bus = 0u64;
+    let mut w25fm_vrd = 0u64;
+    let mut w25fm_ok = 0u64;
+    let mut w25fm_mk = 0u64;
+    let mut w25fm_wf = 0u64;
+    let mut w25fm_vf = 0u64;
+    let mut w25fm_stq = 0u64;
     // W25 (mmap-fault): the mmap/mprotect persona's stage
     // markers, counted per stage as they cross the UART door --
     // `ins` the SIGSEGV handler install, `map` the anonymous
@@ -12023,6 +12179,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // one line when the generation's mount/write or readback
     // script finishes staging.
     let mut w25fp_fed = false;
+    // W25 (file-mmap): the mmap feed's completion latch -- one
+    // line when the generation's mount/mmap-write or read-back
+    // script finishes staging.
+    let mut w25fm_fed = false;
     let mut w19sb_scrubs = 0u64;
     let mut w19sb_stage = 0u8;
     let mut w19sb_saw_hi = false;
@@ -12133,6 +12293,37 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         b"",
     ];
     let mut w25fp_script_off = 0usize;
+    // W25 (file-mmap): the per-generation mmap-persistence feed,
+    // selected by the same `w17r_commit` index convention --
+    // gen-0's slice mounts the staged disk image's ext2
+    // partition and drives the lane helper's write leg (open
+    // O_RDWR|O_CREAT|O_TRUNC, ftruncate 8192, MAP_SHARED
+    // write-through, msync MS_SYNC, fsync, the MAP_PRIVATE COW
+    // leg, the SIGBUS beyond-EOF probe), gen-1's remounts
+    // read-only and drives the verify leg's byte-exact compare,
+    // gen-2/3 carry the empty slice so their streams are
+    // bit-identical to the predecessor's. The mount chain is the
+    // honest ext2 -> ext4 -> plain fallback (the kernel carries
+    // no CONFIG_EXT2_FS; the ext4 driver binds ext2 volumes via
+    // EXT4_USE_FOR_EXT2). `sync` is the durability point -- the
+    // cf9 reset door is a machine reset, not a fs-aware
+    // shutdown, so no umount rides the path. Eight commands on
+    // the gen-0 critical path and seven on gen-1's; the helper's
+    // marks duplex COM1-raw + /dev/hvc0 inside the binary, so
+    // the script side only owes the one combined verdict line.
+    const W25FM_GEN_SCRIPTS: [&[u8]; 4] = [
+        // Re-aim (corr-w25-file-mmap): the bare `sync` applet
+        // wedged in-wedge on this carrier (canon run: busybox
+        // sync pid=82 in D-state while every queue read drained
+        // -> w15 park bound tore the run at gen=0) -- the lane's
+        // sync point rides inside the helper instead (file
+        // fsync + dir fsync -> `w dsy rc=`).
+        b"echo w25fm-g0-start\nmkdir -p /mnt/fm\nmount -t ext2 /dev/vda1 /mnt/fm || mount -t ext4 /dev/vda1 /mnt/fm || mount /dev/vda1 /mnt/fm\nrc=$?\n/usr/bin/w25fmmap w /mnt/fm/fmap.bin /mnt/fm/fbus.bin\nbrc=$?\necho w25fm-mnt-rc=$rc w25fm-brc=$brc w25fm-w-fed > /dev/hvc0\n",
+        b"echo w25fm-g1-start\nmkdir -p /mnt/fm\nmount -t ext2 -o ro /dev/vda1 /mnt/fm || mount -t ext4 -o ro /dev/vda1 /mnt/fm || mount -o ro /dev/vda1 /mnt/fm\nrc=$?\n/usr/bin/w25fmmap v /mnt/fm/fmap.bin\nbrc=$?\necho w25fm-mnt-rc=$rc w25fm-vrc=$brc w25fm-v-fed > /dev/hvc0\n",
+        b"",
+        b"",
+    ];
+    let mut w25fm_script_off = 0usize;
     // W21 (cf9-reset): the reset-door touch census -- every trapped
     // touch of the chipset reset doors, counted before the dispatch
     // arms so a byte the arm shape drops (a non-pulse 0x64 command,
@@ -12398,6 +12589,9 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         // W25 (fileio-persist): the file feed's
                         // latch re-arms the same way.
                         w25fp_fed = false;
+                        // W25 (file-mmap): the mmap feed's latch
+                        // re-arms the same way.
+                        w25fm_fed = false;
                         // PCI program state clears like silicon: BAR
                         // shadows re-arm empty and the doorbell trackers
                         // forget the old GPAs. The stale gmem routes do
@@ -12570,6 +12764,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         // generation's file script stages fresh
                         // too -- gen-1's slice is the read-back.
                         w25fp_script_off = 0;
+                        // W25 (file-mmap): the new generation's
+                        // mmap script stages fresh too -- gen-1's
+                        // slice is the byte-verify leg.
+                        w25fm_script_off = 0;
                         if !author_vcpu_entry(vcpu_cptr) {
                             print("[vmm_smoke] w17r re-author failed\n");
                             break;
@@ -13272,21 +13470,48 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     w25fp_script_off += n;
                     w25fp_stq += n as u64;
                 }
+                // W25 (file-mmap): the per-generation
+                // mmap-persistence feed -- the same paced arm
+                // gate, staged behind the w25fp bytes and ahead
+                // of the generation's door phase so gen-0's
+                // mount + MAP_SHARED write-through lands before
+                // `cf9rst` and gen-1's read-back precedes its own
+                // reset driver. The slice is the current
+                // generation's script; gen-2/3 are empty, so the
+                // gate is vacuous there.
+                let w25fm_script = W25FM_GEN_SCRIPTS
+                    [(w17r_commit as usize).min(W25FM_GEN_SCRIPTS.len() - 1)];
+                if w25fm_script_off < w25fm_script.len()
+                    && w20_script_off == W20_SCRIPT.len()
+                    && w24_script_off == w24_script.len()
+                    && w25fp_script_off == w25fp_script.len()
+                    && uart_rx.rdai_armed()
+                    && uart_rx.rx_claimed()
+                    && uart_rx.wire_pending() == 0
+                    && uart_rx.lsr() & uart16550::LSR_DR == 0
+                {
+                    let n = uart_rx
+                        .queue_staged(&w25fm_script[w25fm_script_off..w25fm_script_off + 1]);
+                    w25fm_script_off += n;
+                    w25fm_stq += n as u64;
+                }
                 // W21 (cf9-reset): the native-door probe feed --
                 // the same paced arm gate, staged behind the w20
                 // bytes in FIFO order and ahead of the reboot
                 // driver's so the door write lands before
                 // `reboot -f` in each boot. The slice is the
                 // current generation's script. W25
-                // (fileio-persist): the same guard now also waits
-                // on the file feed so the generation's mount/write
-                // or read-back precedes the door write.
+                // (fileio-persist + file-mmap): the same guard
+                // now also waits on both lane feeds so the
+                // generation's mount/write or read-back precedes
+                // the door write.
                 let w21_script =
                     W21_DOOR_SCRIPTS[w21_phase.min(W21_DOOR_SCRIPTS.len() - 1)];
                 if w21_script_off < w21_script.len()
                     && w20_script_off == W20_SCRIPT.len()
                     && w24_script_off == w24_script.len()
                     && w25fp_script_off == w25fp_script.len()
+                    && w25fm_script_off == w25fm_script.len()
                     && uart_rx.rdai_armed()
                     && uart_rx.rx_claimed()
                     && uart_rx.wire_pending() == 0
@@ -13318,6 +13543,18 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 if w25fp_script_off == w25fp_script.len() && !w25fp_fed {
                     w25fp_fed = true;
                     print("[vmm_smoke] w25fp fed gen=");
+                    print_u64(w17r_commit as u64);
+                    print(" @exits=");
+                    print_u64(exits);
+                    print("\n");
+                }
+                // W25 (file-mmap): the mmap feed's completion
+                // marker -- the same per-generation latch, so a
+                // parked run names whether the mount/mmap-write
+                // or read-back bytes reached the wire.
+                if w25fm_script_off == w25fm_script.len() && !w25fm_fed {
+                    w25fm_fed = true;
+                    print("[vmm_smoke] w25fm fed gen=");
                     print_u64(w17r_commit as u64);
                     print(" @exits=");
                     print_u64(exits);
@@ -14258,6 +14495,54 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("W25FP-FILE-MARKER") {
                                             w25fp_mk += 1;
+                                        }
+                                        // W25 (file-mmap): the
+                                        // mmap lane's stage
+                                        // markers on the uart
+                                        // wire -- the helper's
+                                        // COM1-raw copies land
+                                        // here whole-line, the
+                                        // script verdict line's
+                                        // hvc0-only copy does
+                                        // not.
+                                        if uart.line(n).contains("w25fm-mnt-rc=0") {
+                                            w25fm_mnt += 1;
+                                        }
+                                        if uart.line(n).contains("w25fm w map va=") {
+                                            w25fm_map += 1;
+                                        }
+                                        if uart.line(n).contains("w25fm w wr ") {
+                                            w25fm_wrt += 1;
+                                        }
+                                        if uart.line(n).contains("w25fm w syn ") {
+                                            w25fm_syn += 1;
+                                        }
+                                        if uart.line(n).contains("w25fm w fsy ") {
+                                            w25fm_fsy += 1;
+                                        }
+                                        if uart.line(n).contains("w25fm w dsy ") {
+                                            w25fm_dsy += 1;
+                                        }
+                                        if uart.line(n).contains("w25fm w prv ") {
+                                            w25fm_prv += 1;
+                                        }
+                                        if uart.line(n).contains("w25fm w bus ") {
+                                            w25fm_bus += 1;
+                                        }
+                                        if uart.line(n).contains("w25fm v rd ") {
+                                            w25fm_vrd += 1;
+                                        }
+                                        if uart.line(n).contains("w25fm v-done match=1") {
+                                            w25fm_ok += 1;
+                                        }
+                                        if uart.line(n).contains("W25FM-SHARED") {
+                                            w25fm_mk += 1;
+                                        }
+                                        if uart.line(n).contains("w25fm-w-fed") {
+                                            w25fm_wf += 1;
+                                        }
+                                        if uart.line(n).contains("w25fm-v-fed") {
+                                            w25fm_vf += 1;
                                         }
                                         // W25 (mmap-fault): the
                                         // fault-delivery chain's
@@ -16473,6 +16758,12 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 ],
                                 w25fp_script_off: &mut w25fp_script_off,
                                 w25fp_stq: &mut w25fp_stq,
+                                w25fm_script: W25FM_GEN_SCRIPTS[
+                                    (w17r_commit as usize)
+                                        .min(W25FM_GEN_SCRIPTS.len() - 1)
+                                ],
+                                w25fm_script_off: &mut w25fm_script_off,
+                                w25fm_stq: &mut w25fm_stq,
                                 first_user_rip: &w15_first_user_rip,
                                 pit_edges: &mut w12_pit_edges,
                                 rtc_fires: &mut w12_rtc_fires,
@@ -17982,6 +18273,48 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("W25FP-FILE-MARKER") {
             w25fp_mk += 1;
         }
+        // W25 (file-mmap): the same stage scans on the tail
+        // flush -- a final marker truncated mid-line still
+        // counts against its stage's ledger.
+        if uart.line(uart.pending()).contains("w25fm-mnt-rc=0") {
+            w25fm_mnt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fm w map va=") {
+            w25fm_map += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fm w wr ") {
+            w25fm_wrt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fm w syn ") {
+            w25fm_syn += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fm w fsy ") {
+            w25fm_fsy += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fm w dsy ") {
+            w25fm_dsy += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fm w prv ") {
+            w25fm_prv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fm w bus ") {
+            w25fm_bus += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fm v rd ") {
+            w25fm_vrd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fm v-done match=1") {
+            w25fm_ok += 1;
+        }
+        if uart.line(uart.pending()).contains("W25FM-SHARED") {
+            w25fm_mk += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fm-w-fed") {
+            w25fm_wf += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fm-v-fed") {
+            w25fm_vf += 1;
+        }
         // W25 (mmap-fault): the same stage-marker scans on the
         // tail flush -- a final marker truncated mid-line still
         // counts against its stage's ledger. The `<stage> fail`
@@ -19002,6 +19335,120 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     }
     print(" bkref=");
     print_u64(w25fp_bkref);
+    print("\n");
+
+    // W25 (file-mmap) census: the mmap-persistence ledger,
+    // leg-verified -- `img` whether the initramfs staged a
+    // disk.img member, `gen` the boot generation the run ended
+    // on, `stq` the staged feed bytes, `mnt` the mount verdict
+    // lines, `map`/`wrt`/`syn`/`fsy` the gen-0 helper's stage
+    // marks (each duplexed COM1-raw + hvc0, so each mark counts
+    // once per door), `prv`/`bus` the MAP_PRIVATE-COW and
+    // SIGBUS-beyond-EOF negative legs, `vrd` the gen-1 read-back
+    // mark, `ok` the byte-identical compare verdict, `mk` every
+    // wire line the shared tag appeared on, `wf`/`vf` the
+    // per-generation script verdict lines, `bksec` the live-
+    // backing sector the shared-tag scan landed in (`none` when
+    // absent), `bkref` the same scan over the staged image's
+    // pristine copy -- 0 proves the tag bytes reached the backing
+    // through the guest's fs layer, not the packed image -- and
+    // `bkp` the live-backing count of the private tag: nonzero
+    // would name a COW page written back to the fs.
+    let w25fm_bksec = if w11_present && w22_img_len != 0 {
+        match w25fm_find(W25FM_NEEDLE, W11_DISK_VA, w22_img_len) {
+            Some(off) => off / 512,
+            None => u64::MAX,
+        }
+    } else {
+        u64::MAX
+    };
+    let mut w25fm_bkref = 0u64;
+    if w22_img_ref_va != 0 && w22_img_len != 0 {
+        let mut at = 0u64;
+        while at < w22_img_len {
+            match w25fm_find(W25FM_NEEDLE, w22_img_ref_va + at, w22_img_len - at) {
+                Some(off) => {
+                    w25fm_bkref += 1;
+                    at += off + W25FM_NEEDLE.len() as u64;
+                }
+                None => break,
+            }
+        }
+    }
+    let mut w25fm_bkp = 0u64;
+    if w11_present && w22_img_len != 0 {
+        let mut at = 0u64;
+        while at < w22_img_len {
+            match w25fm_find(W25FM_PNEEDLE, W11_DISK_VA + at, w22_img_len - at) {
+                Some(off) => {
+                    w25fm_bkp += 1;
+                    at += off + W25FM_PNEEDLE.len() as u64;
+                }
+                None => break,
+            }
+        }
+    }
+    // The hvc0 door's verbatim copies fold into the same
+    // tallies -- a verdict that survived only on the console
+    // channel still counts (feature-off builds add zero).
+    #[cfg(feature = "w22-virtio-console")]
+    {
+        w25fm_mnt += w22_sink.w25fm_mnt;
+        w25fm_map += w22_sink.w25fm_map;
+        w25fm_wrt += w22_sink.w25fm_wrt;
+        w25fm_syn += w22_sink.w25fm_syn;
+        w25fm_fsy += w22_sink.w25fm_fsy;
+        w25fm_dsy += w22_sink.w25fm_dsy;
+        w25fm_prv += w22_sink.w25fm_prv;
+        w25fm_bus += w22_sink.w25fm_bus;
+        w25fm_vrd += w22_sink.w25fm_vrd;
+        w25fm_ok += w22_sink.w25fm_ok;
+        w25fm_mk += w22_sink.w25fm_mk;
+        w25fm_wf += w22_sink.w25fm_wf;
+        w25fm_vf += w22_sink.w25fm_vf;
+    }
+    print("[vmm_smoke] w25fm done: img=");
+    print_u64(if w22_img_len != 0 { 1 } else { 0 });
+    print(" gen=");
+    print_u64(w17r_commit as u64);
+    print(" stq=");
+    print_u64(w25fm_stq);
+    print(" mnt=");
+    print_u64(w25fm_mnt);
+    print(" map=");
+    print_u64(w25fm_map);
+    print(" wrt=");
+    print_u64(w25fm_wrt);
+    print(" syn=");
+    print_u64(w25fm_syn);
+    print(" fsy=");
+    print_u64(w25fm_fsy);
+    print(" dsy=");
+    print_u64(w25fm_dsy);
+    print(" prv=");
+    print_u64(w25fm_prv);
+    print(" bus=");
+    print_u64(w25fm_bus);
+    print(" vrd=");
+    print_u64(w25fm_vrd);
+    print(" ok=");
+    print_u64(w25fm_ok);
+    print(" mk=");
+    print_u64(w25fm_mk);
+    print(" wf=");
+    print_u64(w25fm_wf);
+    print(" vf=");
+    print_u64(w25fm_vf);
+    print(" bksec=");
+    if w25fm_bksec == u64::MAX {
+        print("none");
+    } else {
+        print_u64(w25fm_bksec);
+    }
+    print(" bkref=");
+    print_u64(w25fm_bkref);
+    print(" bkp=");
+    print_u64(w25fm_bkp);
     print("\n");
 
     // W25 (mmap-fault) census: the fault-delivery persona's

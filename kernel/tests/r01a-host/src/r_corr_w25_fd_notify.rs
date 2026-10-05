@@ -268,22 +268,26 @@ mod tests {
     #[test]
     fn corr_rev4_pin_cites_live_heal_literals() {
         let loader = read_anchor(LOADER_RS);
-        assert!(loader.contains("limit: 4030"));
-        // The 4030 heal's own literals, in the same union
-        // re-aim comment the pin sits beside.
+        /* Re-aim (integrator): file-mmap union moved the live
+           heal literals 4030/125/142 -> 4031/126/143; assertions
+           keep their meaning (pin cites the LIVE heal's own
+           literals), only the literals re-aimed. */
+        assert!(loader.contains("limit: 4031"));
         assert!(
-            loader.contains("125 PT_LOAD pages (101+13+11)"),
+            loader.contains("126 PT_LOAD pages (102+13+11)"),
             "live heal PT_LOAD literal missing"
         );
-        assert!(loader.contains("demand 142"), "live heal demand missing");
+        assert!(loader.contains("demand 143"), "live heal demand missing");
         // The predecessor heal's literals remain in the chain
         // (the earlier blocks are honest provenance).
         assert!(loader.contains("124 PT_LOAD"));
         assert!(loader.contains("demand 141"));
         // FIXED: the impl pin cites the live heal's literals.
+        /* Re-aim (integrator): file-mmap union moved the live
+           literals 125/142 -> 126/143. */
         let pin = read_anchor(IMPL_PIN);
         assert!(
-            pin.contains("125 PT_LOAD") && pin.contains("demand 142"),
+            pin.contains("126 PT_LOAD") && pin.contains("demand 143"),
             "impl pin still cites only the predecessor literals"
         );
     }
