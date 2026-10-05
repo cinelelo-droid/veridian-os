@@ -140,12 +140,16 @@ void _start(void)
      * its user instruction stream; restore its timer immediately below. */
     apic[0x320 / 4] = bsp_timer_lvt | (1U << 16);
     unsigned polls = 0;
+    unsigned quiet = 0;
     for (;;) {
         /* Always cross an exit boundary, including before ready is set.
          * Otherwise a short pure spin can exhaust its bound before the
          * exit-granularity scheduler ever runs the child's instruction stream. */
         unsigned parked = idle();
-        if (door->ready && parked) break;
+        /* Masking a timer does not discard an earlier IRR occupant. Allow
+         * that interrupt to finish before selecting the explicit wake edge. */
+        quiet = door->ready && parked ? quiet + 1 : 0;
+        if (quiet == 4) break;
         if (++polls > 200000 || door->error) fail();
     }
     /* Physical destination 1, shorthand none, fixed RESCHEDULE_VECTOR.

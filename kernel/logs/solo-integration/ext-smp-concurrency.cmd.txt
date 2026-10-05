@@ -92,3 +92,47 @@ verbatim outputs and may contain inherited Unicode; never silently rewritten.
 No shared ABI surface, syscall row, scalar argument, init loader, old proof
 assertion, old defect pin, or user checkout edits authored by this lane.
 CI billing-red is the supplied org-wide condition; local gates carry verdict.
+
+FINAL INTEGRATION UNION
+Integration moved to 7e11d791444670748d884b6a7b1456d52073d10e during the
+original-base run. Implementation commit e7123b0dd remains based on c25745865;
+merge 2e7869211 preserves the intervening lanes. Three append conflicts in
+gitignore/ledger/END declarations were combined, retaining both sides.
+Kernel virtualization changes merged cleanly; no unrelated old assertion or
+review defect pin was re-aimed by this lane.
+
+The original 32MiB complete pair finished (no filters):
+  BASE10476 passed /725 failed /19 ignored; HEAD10460 /749 /19.
+  8 added tests green, 24 newly-red, 0 newly-green; every actual assertion
+  classified in original-suite-classification.txt, with both raw log hashes.
+  One history-scope pin saw newly fetched upstream changes, explicitly named.
+A second complete pair pins BASE7e11d7914, using a clean detached worktree
+and an isolated union worktree. Its final results are in suite-classification.txt.
+
+Final carrier command: same features/vendor/cpu/memory as above, with
+  --run-root /home/leo1l/.cache/veridian-ext-smp-concurrency/quiescent-carrier
+  --log "$PWD/kernel/logs/ext-smp-concurrency/svm-quiescent-carrier.log"
+The persona requires four consecutive checked idle replies, permitting a
+timer IRR occupant queued before masking to finish. The gate still requires
+other-parked=0x2 on the explicit 0xfd ICR; it was not weakened.
+Runner exit0, terminal_marker=observed; carrier-quiescent-gate.log PASS.
+Verbatim SHA2568f12c046a8f77c59f7325caf44a8b9bca227ef0b738a78f802becab7f3b66de0.
+Anchors: AP idle :14856 (APffffffff822b56cf, BSP40154d), scoped ICR :14865,
+AP vector253 accepted :14867, checked futex WAKE=1 :14876, guest PASS :15097,
+backend census :15099, verified door :15100. Exits12074=BSP6969+AP5105;
+48 handoffs, 24 each, 47 hardware source switches, sequences11742..11889.
+Warm attempts/commits/restarts/refusals all0. No warm INIT/SIPI wake.
+
+Final persona9744B SHA2563702d5f4972b4f5e60b6f7ec97dcc776ae6a2dd9b2707d38b36ffc08697555fd;
+CPIO10752B SHA25672228d385d69e39ce7827d214361b8dae281331dbbc993185caa9bfb4b8f1463.
+Two rebuilds byte-identical and equal to final carrier input; persona-repro-final.log.
+Final carrier ELF SHA256f497779772fcecc4f98d12dad477007569c090a880a62620888e88af1c7f0692:
+131 PT_LOAD(107+14+10)+17=demand148; live3888..4044 capacity156, fits.
+Final FEATURED union SHA2565b816a2f4865050851fa230c1ee198328a16d9384bc3e52a58ac83f92fe35843:
+135 PT_LOAD(110+14+11)+17=demand152; required edge4040, capacity156, fits.
+Loader4044 arrived through integration; no lane-authored loader change.
+Final ABI gate abi-freeze-integration.log: PASS all74 history transitions;
+frozen surface byte-identical. Authoring audit compares changed lines against
+7e11d7914 and checks proof/sidecar ASCII plus unchanged frozen surfaces/loader.
+.gitattributes preserves captured log bytes and allows their terminal CRs;
+source/proof whitespace checks remain strict.

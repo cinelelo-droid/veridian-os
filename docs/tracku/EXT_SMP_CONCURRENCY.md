@@ -4,6 +4,8 @@ Base: c257458651c033ccf06e2718da2f6584093abbb3, branch
 feat/ext-smp-concurrency, PR base wave1/integration. The objective grants kernel
 implementation scope and forbids new ABI rows. The frozen surface is unchanged;
 the current ABI gate passes all 74 amendment-backed history transitions.
+The final union includes integration tip 7e11d791444670748d884b6a7b1456d52073d10e;
+all intervening lanes and their assertions are retained.
 
 ## Implementation and bounds
 
@@ -38,6 +40,8 @@ from the PFN-mapped `/dev/mem` door. The child masks its local timer before
 parking; the parent masks its own local timer during idle polling and the
 explicit ICR write, then restores it immediately. This removes scheduler
 timer IPIs from the checked wake window while the BSP continues executing.
+Four consecutive checked idle replies allow a timer IRR occupant queued before
+the mask to finish; masking itself does not discard that event.
 After a checked AP-idle reply, the parent writes xAPIC ICR-high dest=1
 and ICR-low fixed RESCHEDULE_VECTOR 0xfd, shorthand=none. The wake uses no
 warm INIT/SIPI. The two processes then alternate 24 spinlock acquisitions
@@ -94,23 +98,23 @@ captured EFER on reads, rather than an earlier userspace copy.
 
 ## Native carrier evidence
 
-`kernel/logs/ext-smp-concurrency/svm-exclusive-carrier.log` is the verbatim
+`kernel/logs/ext-smp-concurrency/svm-quiescent-carrier.log` is the final verbatim
 AMD SVM nested-KVM run; SHA256
-`b1de7b2da2ca693a23bac83e805faee54176132869a7ded116870bfe17e7c94d`.
+`8f12c046a8f77c59f7325caf44a8b9bca227ef0b738a78f802becab7f3b66de0`.
 `tools/check-ext-smp-carrier.py` independently derives the census and ordering
 from that file. It only joins VMM line fragments interrupted by the known
 kernel IPC-timeout diagnostic; the captured file is never rewritten.
 
 | Anchor | Raw line or result |
 | --- | --- |
-| Checked cpuhp=5, child-ready=1, real AP HLT | 14710; AP RIP 0xffffffff822b56cf (`pv_native_safe_halt`), BSP user RIP 0x40154b |
-| Ordinary physical destination 1, shorthand none | 14714; raw 0x1000000000000fd, targets=0x2, other-parked=0x2 |
-| AP accepts vector 253 | Immediately after the targeted ICR; checked by carrier gate |
-| Shared futex waiter wakes | count=1, rc-checked=1, before the first handoff |
-| Actual port-0x507 handoff exits | 48 alternating source/value pairs; sequences 11750..11892; 47 source switches |
-| Checked guest PASS | 14943; door count=48, writes=24/24, CPU IDs=0/1 |
-| Actual backend exits | 14946; 12082 total = BSP 7270 + AP 4812; empty polls and failed entries excluded |
-| VMM page verification | 14947; lock/count/identity/writes/child status checked before verified=1 |
+| Checked cpuhp=5, child-ready=1, real AP HLT | 14856; AP RIP 0xffffffff822b56cf (`pv_native_safe_halt`), BSP user RIP 0x40154d |
+| Ordinary physical destination 1, shorthand none | 14865; raw 0x1000000000000fd, targets=0x2, other-parked=0x2 |
+| AP accepts vector 253 | 14867; after the targeted ICR |
+| Shared futex waiter wakes | 14876; count=1, rc-checked=1, before the first handoff |
+| Actual port-0x507 handoff exits | 48 alternating source/value pairs; sequences 11742..11889; 47 source switches |
+| Checked guest PASS | 15097; door count=48, writes=24/24, CPU IDs=0/1 |
+| Actual backend exits | 15099; 12074 total = BSP 6969 + AP 5105; empty polls and failed entries excluded |
+| VMM page verification | 15100; lock/count/identity/writes/child status checked before verified=1 |
 | Warm startup after ordinary wake | 0 INIT/SIPI; warm attempts/commits/restarts/refusals all zero |
 
 The guest kernel is Linux 7.1.13 with its matching System.map. Guest bzImage
@@ -119,11 +123,22 @@ The host exposes AMD SVM and no VMX. Intel VMCS safety has source-executed
 evidence only. There is no two-host-CPU runtime claim or unbounded liveness
 claim.
 
-The final FEATURED union (`ext-smp-concurrency,w22-virtio-console`) has 133
-PT_LOAD pages (108+14+11), plus 16 stack and one DDENV page: demand 150.
-The live band 3888..4043 has capacity 155; required edge 4038 fits. No loader
-span or historical provenance pin was changed. ELF SHA256 is
-`e68af8f94535a01ee7833d2d1e53fb24ef8637fb66f10c712e0d89536f23e48e`.
+The final FEATURED union (`ext-smp-concurrency,w22-virtio-console`) has 135
+PT_LOAD pages (110+14+11), plus 16 stack and one DDENV page: demand 152.
+The live band 3888..4044 has capacity 156; required edge 4040 fits. The loader
+span change arrived through integration; this lane authors no loader span or
+historical provenance pin change. ELF SHA256 is
+`5b816a2f4865050851fa230c1ee198328a16d9384bc3e52a58ac83f92fe35843`.
+
+The original-base carrier fixture remains verbatim as
+`svm-exclusive-carrier.log`, SHA256
+`b1de7b2da2ca693a23bac83e805faee54176132869a7ded116870bfe17e7c94d`.
+It independently passed 48 handoffs and the strict parked-target gate. Its
+paired complete suites are preserved separately: base 10476 passed / 725
+failed / 19 ignored; implementation 10460 / 749 / 19, all eight added tests
+green. Every one of the 24 newly-red names is classified in
+`original-suite-classification.txt`; one scope/history pin observed the
+integration ref advancing. The final complete pair uses pinned 7e11d7914.
 
 Commands, gate exits, deterministic rebuild hashes and paired-suite
 classification are recorded in
