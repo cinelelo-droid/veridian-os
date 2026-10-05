@@ -945,3 +945,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # and the backing-scan census).
 !kernel/logs/w25-file-mmap/**/*.log
 !kernel/logs/w25-file-mmap/**/*.txt
+
+# w25-pthread lane evidence dir (the carrier log is the
+# runtime evidence + the sidecar records the invocation).
+!kernel/logs/w25-pthread/**/*.log
+!kernel/logs/w25-pthread/**/*.txt

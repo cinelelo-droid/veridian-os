@@ -12360,6 +12360,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_mmap_fault", /* Re-aim (w25-mmap-fault): this lane's pin mod admitted sorted */
         "r_w25_mount_fs", /* Re-aim (w25-mount-fs): this lane's pin mod admitted sorted */
         "r_w25_process_lifecycle", /* Re-aim (w25-process-lifecycle): this lane's pin mod admitted sorted */
+        "r_w25_pthread", /* Re-aim (w25-pthread): this lane's pin mod admitted sorted */
 
         "r_w25_rtc_wallclock", /* Re-aim (w25-rtc-wallclock): this lane's pin mod admitted sorted */
         "r_w25_signal_delivery", /* Re-aim (w25-signal-delivery): this lane's pin mod admitted sorted */
@@ -13314,6 +13315,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-mount-fs-rev |", /* Re-aim (rev-w25-mount-fs): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-process-lifecycle |", /* Re-aim (w25-process-lifecycle): this lane's ledger row admitted sorted */
         "| w25-process-lifecycle-rev |", /* Re-aim (rev-w25-process-lifecycle): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-pthread |", /* Re-aim (w25-pthread): this lane's ledger row admitted sorted */
         "| w25-rtc-wallclock |", /* Re-aim (w25-rtc-wallclock): this lane's ledger row admitted sorted */
         "| w25-rtc-wallclock-rev |", /* Re-aim (rev-w25-rtc-wallclock): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-signal-delivery |", /* Re-aim (w25-signal-delivery): this lane's ledger row admitted sorted */
@@ -22648,3 +22650,29 @@ pub mod r_corr_w25_fd_notify;
 // solo-integration/w25-file-mmap.cmd.txt. Decl at END -- every
 // prior END-reaching reader carries the successor_admits hatch.
 pub mod r_w25_file_mmap;
+
+
+// Lane `w25-pthread`: the first thread e2e in the guest --
+// pthread_create via clone with the NPTL flag set verbatim
+// (CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_SYSVSEM|
+// CLONE_THREAD|CLONE_SETTLS|CLONE_PARENT_SETTID|
+// CLONE_CHILD_CLEARTID), a futex-word mutex actually contended
+// between parent and child on the single vCPU (a start gate
+// forces both contenders inside the leg before the first
+// yield-inside-lock handoff), pthread_join as a shared-keyed
+// FUTEX_WAIT on the exit-cleared ctid slot (the kernel's
+// clear_child_tid wake is mm-shared-keyed -- a _PRIVATE wait
+// never matches it, and CLEARTID does not itself store the
+// tid at create; the parent CAS-publishes it), a detached
+// child's rendezvous + kernel-drained ctid, per-thread TLS
+// installed through clone's arg5 (ARCH_GET_FS readback + the
+// inline fs:0/fs:8 loads), and MAP_SHARED byte-visibility
+// across provably-exited threads. The `w25pt done` census
+// counts the nine stage marks through the THR-line arm and
+// the tail-flush mirror, each rc-carrying stage's `fail`
+// mark excluded. Doc docs/tracku/W25_PTHREAD.md; sidecar
+// kernel/logs/solo-integration/w25-pthread.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w25-pthread):
+// this lane's END decl */
+pub mod r_w25_pthread;

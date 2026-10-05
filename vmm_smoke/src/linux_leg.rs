@@ -12143,6 +12143,25 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25fd_srd = 0u64;
     let mut w25fd_sdr = 0u64;
     let mut w25fd_dlv = 0u64;
+    // W25 (pthread): the thread persona's stage markers,
+    // counted per stage as they cross the UART door -- `map`
+    // the stack+shm mapping pair, `tl0` the main-thread TLS
+    // parity check, `crt` each pthread_create (NPTL flag set
+    // verbatim -- two creates carry the line), `jn` the
+    // futex-wait join on the exit-cleared ctid slot, `mtx` the
+    // contended-futex-mutex ledger, `tls` the child TLS
+    // readback, `det` the detached child's rendezvous+drain,
+    // `shm` the shared-page visibility check, `unm` the
+    // munmap rc.
+    let mut w25pt_map = 0u64;
+    let mut w25pt_tl0 = 0u64;
+    let mut w25pt_crt = 0u64;
+    let mut w25pt_jn = 0u64;
+    let mut w25pt_mtx = 0u64;
+    let mut w25pt_tls = 0u64;
+    let mut w25pt_det = 0u64;
+    let mut w25pt_shm = 0u64;
+    let mut w25pt_unm = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -14711,6 +14730,45 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25fd dlv ") {
                                             w25fd_dlv += 1;
+                                        }
+                                        // W25 (pthread): the
+                                        // same stage-marker
+                                        // scans. The `<stage>
+                                        // fail` abort marks
+                                        // never count as their
+                                        // stages.
+                                        if uart.line(n).contains("w25pt map ")
+                                            && !uart.line(n).contains("map fail")
+                                        {
+                                            w25pt_map += 1;
+                                        }
+                                        if uart.line(n).contains("w25pt tl0 ") {
+                                            w25pt_tl0 += 1;
+                                        }
+                                        if uart.line(n).contains("w25pt crt ")
+                                            && !uart.line(n).contains("crt fail")
+                                        {
+                                            w25pt_crt += 1;
+                                        }
+                                        if uart.line(n).contains("w25pt jn ") {
+                                            w25pt_jn += 1;
+                                        }
+                                        if uart.line(n).contains("w25pt mtx ") {
+                                            w25pt_mtx += 1;
+                                        }
+                                        if uart.line(n).contains("w25pt tls ") {
+                                            w25pt_tls += 1;
+                                        }
+                                        if uart.line(n).contains("w25pt det ") {
+                                            w25pt_det += 1;
+                                        }
+                                        if uart.line(n).contains("w25pt shm ") {
+                                            w25pt_shm += 1;
+                                        }
+                                        if uart.line(n).contains("w25pt unm ")
+                                            && !uart.line(n).contains("unm fail")
+                                        {
+                                            w25pt_unm += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -18464,6 +18522,44 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25fd dlv ") {
             w25fd_dlv += 1;
         }
+        // W25 (pthread): the same stage-marker scans on the
+        // tail flush -- a final marker truncated mid-line
+        // still counts against its stage's ledger. The
+        // `<stage> fail` abort marks never count as their
+        // stages.
+        if uart.line(uart.pending()).contains("w25pt map ")
+            && !uart.line(uart.pending()).contains("map fail")
+        {
+            w25pt_map += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pt tl0 ") {
+            w25pt_tl0 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pt crt ")
+            && !uart.line(uart.pending()).contains("crt fail")
+        {
+            w25pt_crt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pt jn ") {
+            w25pt_jn += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pt mtx ") {
+            w25pt_mtx += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pt tls ") {
+            w25pt_tls += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pt det ") {
+            w25pt_det += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pt shm ") {
+            w25pt_shm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pt unm ")
+            && !uart.line(uart.pending()).contains("unm fail")
+        {
+            w25pt_unm += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -19537,6 +19633,30 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25fd_sdr);
     print(" dlv=");
     print_u64(w25fd_dlv);
+    print("\n");
+
+    // W25 (pthread) census: the UART-carried stage ledger --
+    // every `map`/`tl0`/`crt`/`jn`/`mtx`/`tls`/`det`/`shm`/`unm`
+    // line the door carried (crt counts both creates), any
+    // short count names the stage the wire never saw.
+    print("[vmm_smoke] w25pt done: map=");
+    print_u64(w25pt_map);
+    print(" tl0=");
+    print_u64(w25pt_tl0);
+    print(" crt=");
+    print_u64(w25pt_crt);
+    print(" jn=");
+    print_u64(w25pt_jn);
+    print(" mtx=");
+    print_u64(w25pt_mtx);
+    print(" tls=");
+    print_u64(w25pt_tls);
+    print(" det=");
+    print_u64(w25pt_det);
+    print(" shm=");
+    print_u64(w25pt_shm);
+    print(" unm=");
+    print_u64(w25pt_unm);
     print("\n");
 
     // W18 (syscall-census) census: the exit-sampled frame ledger --
