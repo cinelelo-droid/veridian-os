@@ -12162,6 +12162,34 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25pt_det = 0u64;
     let mut w25pt_shm = 0u64;
     let mut w25pt_unm = 0u64;
+    // W25 (epoll): the epoll persona's stage markers, counted
+    // per stage as they cross the UART door -- `epc`/`tfd` the
+    // instance + timerfd create, `add`/`arm`/`wt1` the
+    // EPOLL_CTL_ADD + one-shot arm + blocked wait, `lvl`/`trd`
+    // the level re-report on the unread expiry + the
+    // drain-quiet wait, `mod` the MOD'd-cookie re-derivation,
+    // `efd`/`ead`/`evl` the eventfd counter's two level
+    // reports + drain, `del` the deleted-interest silent wait,
+    // `sp`/`eta`/`et1`/`et2`/`et3` the socketpair EPOLLET edge
+    // legs (edge fire, partial-drain silence, new-write
+    // re-fire).
+    let mut w25ep_epc = 0u64;
+    let mut w25ep_tfd = 0u64;
+    let mut w25ep_add = 0u64;
+    let mut w25ep_arm = 0u64;
+    let mut w25ep_wt1 = 0u64;
+    let mut w25ep_lvl = 0u64;
+    let mut w25ep_trd = 0u64;
+    let mut w25ep_mod = 0u64;
+    let mut w25ep_efd = 0u64;
+    let mut w25ep_ead = 0u64;
+    let mut w25ep_evl = 0u64;
+    let mut w25ep_del = 0u64;
+    let mut w25ep_sp = 0u64;
+    let mut w25ep_eta = 0u64;
+    let mut w25ep_et1 = 0u64;
+    let mut w25ep_et2 = 0u64;
+    let mut w25ep_et3 = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -14769,6 +14797,87 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                             && !uart.line(n).contains("unm fail")
                                         {
                                             w25pt_unm += 1;
+                                        }
+                                        // W25 (epoll): the
+                                        // multiplexing chain's
+                                        // stage markers -- each
+                                        // is a create/ctl/arm/
+                                        // wait/read/write/drain
+                                        // step the door carried
+                                        // verbatim. The
+                                        // `<stage> fail` abort
+                                        // marks never count as
+                                        // their stages.
+                                        if uart.line(n).contains("w25ep epc ")
+                                            && !uart.line(n).contains("epc fail")
+                                        {
+                                            w25ep_epc += 1;
+                                        }
+                                        if uart.line(n).contains("w25ep tfd ")
+                                            && !uart.line(n).contains("tfd fail")
+                                        {
+                                            w25ep_tfd += 1;
+                                        }
+                                        if uart.line(n).contains("w25ep add ")
+                                            && !uart.line(n).contains("add fail")
+                                        {
+                                            w25ep_add += 1;
+                                        }
+                                        if uart.line(n).contains("w25ep arm ")
+                                            && !uart.line(n).contains("arm fail")
+                                        {
+                                            w25ep_arm += 1;
+                                        }
+                                        if uart.line(n).contains("w25ep wt1 ") {
+                                            w25ep_wt1 += 1;
+                                        }
+                                        if uart.line(n).contains("w25ep lvl ") {
+                                            w25ep_lvl += 1;
+                                        }
+                                        if uart.line(n).contains("w25ep trd ") {
+                                            w25ep_trd += 1;
+                                        }
+                                        if uart.line(n).contains("w25ep mod ")
+                                            && !uart.line(n).contains("mod fail")
+                                        {
+                                            w25ep_mod += 1;
+                                        }
+                                        if uart.line(n).contains("w25ep efd ")
+                                            && !uart.line(n).contains("efd fail")
+                                        {
+                                            w25ep_efd += 1;
+                                        }
+                                        if uart.line(n).contains("w25ep ead ")
+                                            && !uart.line(n).contains("ead fail")
+                                        {
+                                            w25ep_ead += 1;
+                                        }
+                                        if uart.line(n).contains("w25ep evl ") {
+                                            w25ep_evl += 1;
+                                        }
+                                        if uart.line(n).contains("w25ep del ")
+                                            && !uart.line(n).contains("del fail")
+                                        {
+                                            w25ep_del += 1;
+                                        }
+                                        if uart.line(n).contains("w25ep sp ")
+                                            && !uart.line(n).contains("sp fail")
+                                        {
+                                            w25ep_sp += 1;
+                                        }
+                                        if uart.line(n).contains("w25ep eta ")
+                                            && !uart.line(n).contains("eta fail")
+                                        {
+                                            w25ep_eta += 1;
+                                        }
+                                        if uart.line(n).contains("w25ep et1 ") {
+                                            w25ep_et1 += 1;
+                                        }
+                                        if uart.line(n).contains("w25ep et2 ") {
+                                            w25ep_et2 += 1;
+                                        }
+                                        if uart.line(n).contains("w25ep et3 ") {
+                                            w25ep_et3 += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -18560,6 +18669,82 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         {
             w25pt_unm += 1;
         }
+        // W25 (epoll): the same stage-marker scans on the
+        // tail flush -- a final marker truncated mid-line
+        // still counts against its stage's ledger. The
+        // `<stage> fail` abort marks never count as their
+        // stages.
+        if uart.line(uart.pending()).contains("w25ep epc ")
+            && !uart.line(uart.pending()).contains("epc fail")
+        {
+            w25ep_epc += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ep tfd ")
+            && !uart.line(uart.pending()).contains("tfd fail")
+        {
+            w25ep_tfd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ep add ")
+            && !uart.line(uart.pending()).contains("add fail")
+        {
+            w25ep_add += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ep arm ")
+            && !uart.line(uart.pending()).contains("arm fail")
+        {
+            w25ep_arm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ep wt1 ") {
+            w25ep_wt1 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ep lvl ") {
+            w25ep_lvl += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ep trd ") {
+            w25ep_trd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ep mod ")
+            && !uart.line(uart.pending()).contains("mod fail")
+        {
+            w25ep_mod += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ep efd ")
+            && !uart.line(uart.pending()).contains("efd fail")
+        {
+            w25ep_efd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ep ead ")
+            && !uart.line(uart.pending()).contains("ead fail")
+        {
+            w25ep_ead += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ep evl ") {
+            w25ep_evl += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ep del ")
+            && !uart.line(uart.pending()).contains("del fail")
+        {
+            w25ep_del += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ep sp ")
+            && !uart.line(uart.pending()).contains("sp fail")
+        {
+            w25ep_sp += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ep eta ")
+            && !uart.line(uart.pending()).contains("eta fail")
+        {
+            w25ep_eta += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ep et1 ") {
+            w25ep_et1 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ep et2 ") {
+            w25ep_et2 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ep et3 ") {
+            w25ep_et3 += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -19657,6 +19842,48 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25pt_shm);
     print(" unm=");
     print_u64(w25pt_unm);
+    print("\n");
+
+    // W25 (epoll) census: the epoll persona's marker-line
+    // ledger, leg-verified -- every `epc`/`tfd`/`add`/`arm`/
+    // `wt1`/`lvl`/`trd`/`mod`/`efd`/`ead`/`evl`/`del`/`sp`/
+    // `eta`/`et1`/`et2`/`et3` line the UART door carried, any
+    // short count names the multiplexing step the wire never
+    // saw.
+    print("[vmm_smoke] w25ep done: epc=");
+    print_u64(w25ep_epc);
+    print(" tfd=");
+    print_u64(w25ep_tfd);
+    print(" add=");
+    print_u64(w25ep_add);
+    print(" arm=");
+    print_u64(w25ep_arm);
+    print(" wt1=");
+    print_u64(w25ep_wt1);
+    print(" lvl=");
+    print_u64(w25ep_lvl);
+    print(" trd=");
+    print_u64(w25ep_trd);
+    print(" mod=");
+    print_u64(w25ep_mod);
+    print(" efd=");
+    print_u64(w25ep_efd);
+    print(" ead=");
+    print_u64(w25ep_ead);
+    print(" evl=");
+    print_u64(w25ep_evl);
+    print(" del=");
+    print_u64(w25ep_del);
+    print(" sp=");
+    print_u64(w25ep_sp);
+    print(" eta=");
+    print_u64(w25ep_eta);
+    print(" et1=");
+    print_u64(w25ep_et1);
+    print(" et2=");
+    print_u64(w25ep_et2);
+    print(" et3=");
+    print_u64(w25ep_et3);
     print("\n");
 
     // W18 (syscall-census) census: the exit-sampled frame ledger --

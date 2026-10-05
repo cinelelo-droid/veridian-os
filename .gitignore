@@ -950,3 +950,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # runtime evidence + the sidecar records the invocation).
 !kernel/logs/w25-pthread/**/*.log
 !kernel/logs/w25-pthread/**/*.txt
+
+# w25-epoll lane evidence dir (carrier run log + cmd record)
+!kernel/logs/w25-epoll/**/*.log
+!kernel/logs/w25-epoll/**/*.txt
