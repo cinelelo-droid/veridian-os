@@ -106,7 +106,7 @@ field == 1 on this carrier, `all=1`.
 FIXED. Carrier
 `kernel/logs/w25-unshare/carrier-release.host-smp1-m768.log`
 sha256 `eec016101e4518e070bb7a148078a305d02bfa3c9c1a2ee8a
-de68c00fc48cd2c` (93,730 lines; the runner's sidecar
+de68c00fc48cd2c` (93,728 lines; the runner's sidecar
 `carrier-release.host-smp1-m768.cmd.txt` reports
 `iter1_terminal_marker=observed`, `iter1_log_sha256` ==
 the log's own sha256, `marker_misses=0`,

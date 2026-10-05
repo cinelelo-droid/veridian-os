@@ -261,3 +261,20 @@ pack reproduction, the kernel answers all verify true)
 but both misstate facts a reader of the surfaces would
 carry away. The defect_* pins assert the FIXED states and
 stay expected-red until corr lands.
+
+## Corrective addendum (corr-w25-unshare)
+
+Lane `corr-w25-unshare`, branched off
+`origin/wave1/integration` tip `6eaa8cd49` (this
+review's own merge). Closure:
+
+| id | status | closure |
+|---|---|---|
+| F-W25UN-REV-1 | CLOSED | All three claims surfaces now record the committed carrier's true 93,728 lines (`wc -l` re-derived): `docs/tracku/W25_UNSHARE.md`, the lane sidecar `kernel/logs/solo-integration/w25-unshare.cmd.txt` (`lines: 93,728`), and the TRACK-U `\| w25-unshare \|` row. |
+| F-W25UN-REV-2 | CLOSED | `tools/linux-guest/pack-w25-unshare-initramfs.sh`'s header now names the `unshare(CLONE_NEWPID\|CLONE_PARENT)` combo the packed code sends (`w25-unshare-init.c`: `W25_CLONE_NEWPID \| W25_CLONE_PARENT`, carrier `inv rc=-22`); `w25-unshare-uart.h` already documents that THREAD is not the version-invariant refusal. |
+
+Defect pins:
+`defect_n_w25un_rev1_carrier_line_count`,
+`defect_n_w25un_rev2_pack_names_thread` -- both
+assertions untouched; both flip green on their own
+re-derivations.

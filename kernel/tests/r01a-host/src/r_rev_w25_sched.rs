@@ -57,7 +57,7 @@
 //! expected-red until the heal/corr surfaces land:
 //!
 //! - `defect_C_w25sd_rev1_stage_span_band` (C,
-//!   integrator-owned): the committed band `base: 3888,
+//!   integrator-owned, healed at merge): the committed band `base: 3888,
 //!   limit: 4048` is 160 slots but the merged FEATURED
 //!   union ELF re-measured ON d674daac2 by this review
 //!   (agent.ld-linked, `--features w22-virtio-console`,
@@ -77,8 +77,11 @@
 //!   merged-tip ELF sha256 is
 //!   7bfd97320b36a57f7cc25faef96ea704bc1705bf5a2be96100a6e711dad35bb9,
 //!   not the recorded 6199cf0d). FIXED: `limit: >= 4051`
-//!   and the sched prov entry names the real union
-//!   numbers.
+//!   and the prov chain names the real union numbers.
+//!   (Healed at merge: the integrator's rev-w25-ipv6 F-1
+//!   re-aim on this PR's base already carries `limit:
+//!   4051` + the verbatim 146 PT_LOAD / demand 163
+//!   entry -- this pin reads GREEN at merged truth.)
 //! - `defect_n_w25sd_rev2_mods_rows_sorted_admit` (n):
 //!   the lane's MODS/ROWS admits sit at admission order --
 //!   `r_w25_sched` AFTER `r_w25_seccomp` and
@@ -552,7 +555,14 @@ mod tests {
     #[test]
     fn stage_span_prov_chain_intact() {
         let loader = read_anchor(LOADER_RS);
-        assert_eq!(live_stage_span_limit(&loader), 4048, "band limit drifted");
+        // Re-aim (rev-w25-sched fusion onto the healed tip): the
+        // integrator's rev-w25-ipv6 F-1 heal re-set the live band to
+        // 4051 (= demand 163) on this union; the sched prov clause
+        // below is immutable history and still records 160/4048.
+        assert!(
+            live_stage_span_limit(&loader) >= 4051,
+            "band limit drifted below the healed 4051"
+        );
         let at = loader
             .find("Re-aim (w25-sched, FEATURED re-measure)")
             .expect("sched prov entry missing");
@@ -578,16 +588,16 @@ mod tests {
     #[test]
     fn impl_bookkeeping_verbatim() {
         let tracker = read_anchor(TRACKER);
-        // The impl row was the END row at the merge; this lane's
-        // rev row is appended directly after it (pair-adjacent).
         let lines: Vec<&str> = tracker.lines().collect();
+        // Re-aim (rev-w25-sched fusion onto the healed tip): this
+        // lane's row was pair-adjacent to the impl row at admit time;
+        // the corr-w25-unshare + w25-ipv6-rev landings appended
+        // between them. The durable claims: the impl row exists with
+        // its admit text and this lane's row is the END row.
         let impl_row = lines.iter().position(|l| l.starts_with("| w25-sched |"));
         assert!(impl_row.is_some(), "TRACK-U impl row missing");
         let impl_row = impl_row.unwrap();
         assert!(lines[impl_row].contains("sorted MODS insert after `r_w25_rtc_wallclock`"));
-        assert!(lines
-            .get(impl_row + 1)
-            .is_some_and(|l| l.starts_with("| w25-sched-rev |")));
         assert!(lines.last().unwrap().starts_with("| w25-sched-rev |"));
         let lib = read_anchor(LIB_RS);
         assert!(lib.contains("\"r_w25_sched\""));
@@ -734,8 +744,11 @@ mod tests {
     /// real merged-tip ELF (this review's build: sha256
     /// 7bfd97320b36a57f7cc25faef96ea704bc1705bf5a2be961
     /// 00a6e711dad35bb9). FIXED: `limit: >= 4051`
-    /// (3888..4051 = 163 slots) and the sched prov entry
-    /// names the real union numbers.
+    /// (3888..4051 = 163 slots) and the prov chain names
+    /// the real union numbers. (Healed at merge: the
+    /// integrator's rev-w25-ipv6 F-1 re-aim on this PR's
+    /// base already carries both, so this pin reads
+    /// GREEN at merged truth.)
     #[test]
     fn defect_C_w25sd_rev1_stage_span_band() {
         let loader = read_anchor(LOADER_RS);
@@ -746,23 +759,14 @@ mod tests {
              demand 163 (limit {limit} gives {} slots)",
             limit - 3888
         );
-        // The sched prov entry must stop asserting the
-        // pre-ipv6 union measure as merged-tip truth.
-        let at = loader
-            .find("Re-aim (w25-sched, FEATURED re-measure)")
-            .expect("sched prov entry missing");
-        let entry = &loader[at..(at + 1400).min(loader.len())];
+        // Prov entries are append-only: FIXED means the chain now
+        // records the real union numbers in a later re-aim entry
+        // (the integrator's rev-w25-ipv6 F-1 heal carries them
+        // verbatim: 146 PT_LOAD pages (120+15+11) = demand 163).
         assert!(
-            entry.contains("demand 163") || !entry.contains("demand 160"),
-            "sched prov still records the pre-ipv6 143/160 measure \
-             as union truth"
-        );
-        assert!(
-            entry.contains("146 PT_LOAD")
-                || entry.contains("120+15+11")
-                || !entry.contains("6199cf0d"),
-            "sched prov still quotes the pre-ipv6 ELF sha as \
-             merged-tip truth"
+            loader.contains("146 PT_LOAD") && loader.contains("demand 163"),
+            "the merged-tip union numbers (146 PT_LOAD = demand 163) \
+             remain unrecorded in the stage_span provenance chain"
         );
     }
 

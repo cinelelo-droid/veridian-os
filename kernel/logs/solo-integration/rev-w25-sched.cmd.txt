@@ -171,3 +171,32 @@ RESIDUALS
   nonzero-kernel path) is named nowhere on the lane's
   claims surfaces -- recorded here as residual risk, not
   a finding (the exercised chain is honestly claimed).
+
+POST-REVIEW FUSION (integrator window)
+--------------------------------------
+The base advanced two merges past the review tip
+(d674daac2 -> 42e2c5aad): corr/w25-unshare landed
+(2733b891f) and rev/w25-ipv6 landed (42e2c5aad). This
+lane fused origin/wave1/integration by union resolution:
+TRACK-U END rows theirs-then-mine, lib.rs END decls
+theirs-then-mine (r_corr_w25_unshare, r_rev_w25_ipv6,
+then r_rev_w25_sched), .gitignore keep-both, MODS/ROWS
+sorted both-kept (auto-merged clean).
+
+F-W25SD-REV-1 healed at merge: the integrator's
+rev-w25-ipv6 F-1 re-aim on the base already carries
+`limit: 4051` (= the reviewed demand 163, verbatim
+"146 PT_LOAD pages (120+15+11)") appended after the
+lane's stale clause -- the ipv6 review found the
+identical under-provision independently. The defect pin
+asserts the FIXED state and reads GREEN at merged
+truth; the prov asserts were re-aimed to the chain tail
+(prov entries are append-only). F-W25SD-REV-2 stands
+unhealed: MODS/ROWS still admission order on the fused
+tip, the defect_n pin still asserts the sorted seats
+expected-red.
+
+Module re-check on the fused tree (verbatim):
+    --lib r_rev_w25_sched:: -> 16 passed; 1 failed
+    (defect_C green at merged truth; defect_n red by
+    design; every green re-derivation passes).

@@ -1,0 +1,134 @@
+TIMESTAMP: 2026-10-05T18:43Z
+LANE: rev-w25-ipv6 -- hostile independent review of
+  feat/w25-ipv6 (impl merged at 968072e91, PR #491, merge
+  parents 9848de921 / 9a623adb7). Review cut at
+  d674daac2, the integration tip AFTER w25-sched landed --
+  every anchor verified against the union the merge
+  produced. Verdict REVISE -- 0c/1M/1m/1n.
+  Doc docs/reviews/REVIEW-W25-IPV6.md; pins
+  kernel/tests/r01a-host/src/r_rev_w25_ipv6.rs; evidence
+  kernel/logs/rev-w25-ipv6/.
+
+RE-DERIVATION SUMMARY (every claim recomputed from
+committed bytes, never trusted):
+  * carrier identity byte-identical: 244,483 lines, sha256
+    7d2c30d84118e2d293dc3ae6c87d765b19e248978b3e4f2d9da60ed6d20b589c
+    re-measured; .cmd.txt record marker_misses=0 /
+    iter1_terminal_marker=observed / exit_status=0;
+    SYS_PROCESS_EXIT teardown tail; zero `w25v6 fail`,
+    zero panic/BUG/Oops.
+  * mark chain verbatim at the carrier's own line numbers:
+    33 marks + done + verdict + 24x rpl verified verbatim
+    (line refs in the review doc + r_rev_w25_ipv6.rs
+    MARKS table).
+  * BOTH-ENDS-REAL re-derived: accept() returned fd=6, a
+    NEW descriptor (log's own allocation order lsk=3,
+    conn=4, usb=5, acp=6, wsk=7); apn's gate is a real
+    `peer.sin6_port == self.sin6_port` + byte-exact ::1
+    check on getpeername(accepted) vs getsockname(conn);
+    the carrier's own numbers agree -- gsn pt=50052 ==
+    apn pt=50052, gpn names ::1:9666. NOT fabricated
+    tuple strings.
+  * NDP leg honestly split: guest NS real guest-emitted
+    (nsq src = the learned link-local verbatim :88148);
+    NA staged in-model (hop-255, type 136, S|O =
+    0x6000_0000, TLLA, pseudo-header checksum); v6
+    checksums mandatory both dirs -- request folded as an
+    accept check (else v6_udk drop, udk=0), emitted reply
+    verify-folded pre-stage (udv=1); wck gate checks
+    magic + nonce + peer fe80::2 + port 9566 + scope_id ==
+    ifindex.
+  * refusals verbatim and NOT over-broad: rf1 rc=-101
+    ENETUNREACH (site-local), rf2 rc=-99 EADDRNOTAVAIL
+    (never-assigned), rf3 rc=-98 EADDRINUSE (held-tuple
+    re-bind while lsk open); same-family binds rc=0
+    in-run (lbn ::1:9666, wbn :::9667, ubn ::1:9668).
+  * emit-after-check audited mechanically on all 29
+    counted stages: arg-style sites follow their ok_<s>
+    assignments; gate-style ok-emits sit inside
+    `if (ok_<s>)`; v6_open injects the `fail ` token on
+    !ok. No counted stage emits ok=1 before its check.
+  * census honest: done 14 fields all=1 (:147518),
+    verdict bm=0x1fffffff (:149058) = all 29 counted bits,
+    wire census :244434 verbatim after w25dr; field
+    recounts match the wire's own marks (1 nsq, 1 na, 3
+    rsq, 4 hbh->unx, 1 req->udq, 1 ans->uda, 1 verify->
+    udv).
+  * in-process justification real: w15 excd ledger in the
+    committed carrier (v=0xe records at :41888/:41896/
+    :41905/:48218); persona is single-process (no
+    fork/clone/wait4; "No fork" init.c:31); run4's COW
+    observation recorded in the sidecar.
+  * merge scope: 13 files, ZERO kernel/src/shared/
+    libveridian bytes; init only loader.rs limit-line
+    (numstat 1+/1-).
+  * stage_span prov chain: `base: 3888, limit: 4048` at
+    loader.rs:2804, `Re-aim (w25-ipv6` entry at the chain
+    END with the sched entry unioned inside.
+
+FINDINGS:
+  F-W25V6-REV-1 (major): merged tip's FEATURED union ELF
+    demands 163 pages (146 PT_LOAD = 120+15+11 on
+    d674daac2; 162 at the merge 968072e91 itself) > band
+    capacity 160 (limit 4048 - base 3888). The lane's
+    own-tip measure was honest (143 -> 160) and the recipe
+    reproduces the recorded merged-tree sha byte-identical
+    (6199cf0d.. at 3e867891d), but the union supersession
+    re-measure post-merge was skipped. Next carrier on
+    this tip prints `staging demand 163 exceeds declared
+    span 3888..4048; denied`. Fix = integrator re-aim
+    (fence headroom runs to 4096).
+    Pin: defect_m_w25v6_rev1_stage_span_underprovisioned.
+  F-W25V6-REV-2 (minor): lib.rs END admit comment for
+    LANE w25-ipv6 describes run4's abandoned forked-child
+    design ("a REAL forked ::1 TCP6 listener child ...
+    exit 42"); shipped persona is single-process.
+    Pin: defect_m_w25v6_rev2_end_comment_describes_forked.
+  F-W25V6-REV-3 (notes): the prov entry's cited denial
+    literal `staging demand 160 exceeds declared span
+    3888..4047; denied` exists verbatim only in the
+    sibling kernel/logs/w25-sched/
+    baseline-denial-d160.host-smp1-m768.log :216 (landed
+    2 min after this lane's merge); no w25-ipv6 surface
+    names the furnishing log.
+    Pin: defect_n_w25v6_rev3_denial_provenance_unnamed.
+
+GATES:
+  * paired suite (sequential from /tmp):
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/tmp/rwv6-base \
+      CARGO_TARGET_DIR=/tmp/rwv6-base-target \
+      cargo test --manifest-path \
+      /tmp/rwv6-base/kernel/tests/r01a-host/Cargo.toml --lib
+    -> FAILED. 10779 passed; 818 failed; 19 ignored
+       (53.89s)
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-w25-ipv6 \
+      CARGO_TARGET_DIR=/tmp/rwv6-head-target \
+      cargo test --manifest-path \
+      /home/ubuntu/repos/veridian-os-rev-w25-ipv6/kernel/tests/r01a-host/Cargo.toml --lib
+    -> FAILED. 10792 passed; 821 failed; 19 ignored
+       (55.36s). paired diff: HEALED 0, NEWLY-RED exactly
+       the lane's 3 expected-red defect_* pins (verbatim
+       comm lists in kernel/logs/rev-w25-ipv6/
+       suite-failed-diff.txt).
+  * bash tools/check-abi-freeze.sh -> PASS (all 74
+    manifest-touching transitions amendment-covered;
+    frozen surface identical to committed manifest).
+  * rustfmt --edition 2021 r_rev_w25_ipv6.rs -> clean.
+  * US-ASCII sweep on all 6 authored files -> clean.
+
+DELTA:
+  docs/reviews/REVIEW-W25-IPV6.md (new)
+  kernel/tests/r01a-host/src/r_rev_w25_ipv6.rs (new,
+    15 green + 3 defect pins)
+  kernel/logs/rev-w25-ipv6/{evidence-slices.log,
+    source-audit.log, suite-failed-diff.txt} (new)
+  kernel/logs/solo-integration/rev-w25-ipv6.cmd.txt (new)
+  TRACK-U-NATIVE-USERLAND.md (+1 END row | w25-ipv6-rev |)
+  kernel/tests/r01a-host/src/lib.rs (x3: sorted MODS
+    insert, pair-adjacent ROWS, END decl append)
+  .gitignore (+2 negations for kernel/logs/rev-w25-ipv6/)
+  ZERO production/lane bytes (no kernel/src, no
+  shared/libveridian, no vmm_smoke, no tools/, no
+  loader.rs, no impl surfaces).

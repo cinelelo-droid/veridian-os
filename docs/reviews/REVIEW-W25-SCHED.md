@@ -189,3 +189,21 @@ re-sorted (`rtc_wallclock < sched < seccomp` in MODS;
   the paired-suite FAILED diff (base d674daac2 vs head).
 - `kernel/logs/solo-integration/rev-w25-sched.cmd.txt` --
   this lane's sidecar.
+
+## Post-review fusion note (append-only)
+
+The base advanced two merges past the review tip
+(d674daac2 -> 42e2c5aad): corr/w25-unshare (2733b891f)
+and rev/w25-ipv6 (42e2c5aad). The ipv6 review's
+F-W25V6-REV-1 is the identical under-provision finding
+(demand 163 > band 160, independently derived), and the
+integrator healed it on the base: `limit: 4051` with a
+verbatim "146 PT_LOAD pages (120+15+11) = demand 163"
+re-aim appended after this lane's stale sched clause
+(prov entries are append-only). **F-W25SD-REV-1 is
+therefore healed at merge** -- this lane's defect pin
+asserts the FIXED state and reads GREEN at merged
+truth. **F-W25SD-REV-2 stands unhealed** (MODS/ROWS
+still admission order on the fused tip). Fused-tree
+module re-check: 16 passed / 1 failed (defect_n red by
+design).
