@@ -211,12 +211,12 @@ mod tests {
         let ledger = read_anchor(TRACKER);
         let row = tracker_row(&ledger, "w25-memfd-seal");
         for (name, src) in [
-            ("uart", &uart),
-            ("init.c", &c),
-            ("doc", &doc),
-            ("sidecar", &sc),
-            ("pin", &pin),
-            ("row", &row),
+            ("uart", uart.as_str()),
+            ("init.c", c.as_str()),
+            ("doc", doc.as_str()),
+            ("sidecar", sc.as_str()),
+            ("pin", pin.as_str()),
+            ("row", row),
         ] {
             for lit in ["FMODE_MEMFD", "self-sealed", "memfd-only"] {
                 assert!(
