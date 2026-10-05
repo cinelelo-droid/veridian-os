@@ -411,3 +411,34 @@ a corr lane):
   local gates (paired suites, `tools/check-abi-freeze.sh`,
   `rustfmt`, `cargo check -p vmm_smoke --target
   x86_64-unknown-none`) are the verification record.
+
+## Corrective addendum (corr-w25-sysv-shm)
+
+All six findings are addressed on `corr/w25-sysv-shm`
+(branched off the `wave1/integration` tip `5f806601d` -- this
+review's own merge). Finding text above is unchanged; the
+rows name where each correction landed. Every fix is
+claim-text on the lane doc `docs/tracku/W25_SYSV_SHM.md` or
+the impl sidecar `kernel/logs/solo-integration/
+w25-sysv-shm.cmd.txt` -- zero code bytes in the lane delta,
+so no corrective carrier re-run is owed and the committed
+carrier stays the runtime evidence under the frozen pins.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25SS-REV-1 | CLOSED | The doc's never-counts claim is re-scoped to the fail-mark level: the census paragraph now reads that a `<stage> fail` line is excluded from its stage's count, and discloses that the get/at stage emits ride the wire before their own success checks (an abort path would carry both lines; the exclusion binds the fail line itself, not the stage mark). The frk/cat fail-mark-only emit shape is named as the honest contrast. The persona code is unchanged. Re-derived in `corr_rev1_claim_scoped_to_fail_marks`. |
+| F-W25SS-REV-2 | CLOSED | The chain head in `docs/tracku/W25_SYSV_SHM.md` now names all seventeen census-armed marks -- the parent's ini/get/at/frk/nt3/b2a/rp/nt1/dt/nt0/rm/rmv/all plus the child's cat/chk/wr/cdt -- and states that ini and all are armed counters riding `w25ss_ini`/`w25ss_all` with `ini=`/`all=` fields in the done print. The "sixteen census-armed + uncounted bookends" enumeration and its 16+2=18 arithmetic are gone. Re-derived in `corr_rev2_seventeen_armed_marks_named`. |
+| F-W25SS-REV-3 | CLOSED | The impl sidecar's :44351 annotation now attributes the eaten leading byte to post-mute host-side print interleave, citing the carrier's own garbled mute mark at :43179 (`w25hcz prhintk-omute rc=1w`, rc=1 = the mute succeeded, ~1172 lines earlier) and distinguishing it from the sibling lanes' early-wire pre-mute loss class. Re-derived in `corr_rev3_attribution_post_mute`. |
+| F-W25SS-REV-4 | CLOSED | The sidecar's gcc gate record now reads zero errors AND zero warnings for the `-fsyntax-only` invocation (no codegen, so no `-Wunused-function` diagnostics) and binds the three named helper warnings (`w25_nanosleep`, `w25_execve`, `w25_dup2` -- all in the byte-identical shared `w25-proc-uart.h`) to the pack script's real `-Os` build, where they print for every persona. Re-verified live on this tree: `-fsyntax-only` emits nothing; the `-Os` build emits exactly those three. Re-derived in `corr_rev4_gate_record_binds_warnings`; verbatim gate output in `kernel/logs/corr-w25-sysv-shm/gcc-persona.log`. |
+| F-W25SS-REV-5 | CLOSED | The doc's `all` bullet now scopes the compare claim to the parent's `b2a` byte compare and states the child's `chk` eq mark rides the wire verbatim but feeds no `all` field -- the plural "byte compares" overstatement is gone. Re-derived in `corr_rev5_all_scoped_to_parent_compare`. |
+| F-W25SS-REV-6 | CLOSED | The doc's verbatim evidence block now quotes the carrier's own bytes for the :44351 line (`[guest] ver1idian-ldd guest: w25hz echo-off rc=0` -- leading byte shredded on the wire) instead of silently repairing it to `veridian-ldd`. Re-derived in `corr_rev6_quote_is_carrier_verbatim`. |
+
+Defect pins: `defect_m_w25ss_rev1_abort_counts_stage`,
+`defect_n_w25ss_rev2_bookends_are_armed`,
+`defect_n_w25ss_rev3_echo_off_loss_attribution`,
+`defect_n_w25ss_rev4_fsyntax_warnings_misbound`,
+`defect_n_w25ss_rev5_all_aggregate_drops_chk`, and
+`defect_n_w25ss_rev6_echo_off_quote_normalized` assert the
+corrected states; all six flip green on this branch with
+zero edits to this file's findings and zero edits to
+`kernel/tests/r01a-host/src/r_rev_w25_sysv_shm.rs`.

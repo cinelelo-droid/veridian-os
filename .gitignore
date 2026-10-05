@@ -1050,3 +1050,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # determinism gate logs)
 !kernel/logs/corr-w25-inotify/**/*.log
 !kernel/logs/corr-w25-inotify/**/*.txt
+# corr-w25-sysv-shm lane gate logs (the paired base/head
+# suite logs + sorted FAILED lists + gate outputs)
+!kernel/logs/corr-w25-sysv-shm/**/*.log
+!kernel/logs/corr-w25-sysv-shm/**/*.txt

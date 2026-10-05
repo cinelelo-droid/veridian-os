@@ -11751,6 +11751,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_pthread", /* Re-aim (corr-w25-pthread): corr pin mod admitted sorted */
         "r_corr_w25_rtc_wallclock", /* Re-aim (corr-w25-rtc-wallclock): corr pin mod admitted sorted */
         "r_corr_w25_signal_delivery", /* Re-aim (corr-w25-signal-delivery): corr pin mod admitted sorted */
+        "r_corr_w25_sysv_shm", /* Re-aim (corr-w25-sysv-shm): corr pin mod admitted sorted */
         "r_corr_w25_tcp_listen", /* Re-aim (corr-w25-tcp-listen): corr pin mod admitted sorted */
         "r_corr_w25_udp_datagram", /* Re-aim (corr-w25-udp-datagram): corr pin mod admitted sorted */
         "r_corr_w25_unix_socket", /* Re-aim (corr-w25-unix-socket): corr pin mod admitted sorted */
@@ -12817,6 +12818,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-pthread |", /* Re-aim (corr-w25-pthread): corr ledger row admitted sorted */
         "| corr-w25-rtc-wallclock |", /* Re-aim (corr-w25-rtc-wallclock): corr ledger row admitted sorted */
         "| corr-w25-signal-delivery |", /* Re-aim (corr-w25-signal-delivery): corr ledger row admitted sorted */
+        "| corr-w25-sysv-shm |", /* Re-aim (corr-w25-sysv-shm): corr ledger row admitted sorted */
         "| corr-w25-tcp-listen |", /* Re-aim (corr-w25-tcp-listen): corr ledger row admitted sorted */
         "| corr-w25-udp-datagram |", /* Re-aim (corr-w25-udp-datagram): corr ledger row admitted sorted */
         "| corr-w25-unix-socket |", /* Re-aim (corr-w25-unix-socket): corr ledger row admitted sorted */
@@ -23188,3 +23190,25 @@ pub mod r_w25_posix_mq;
 // carries the successor_admits hatch. /* Re-aim
 // (corr-w25-inotify): this lane's END decl */
 pub mod r_corr_w25_inotify;
+// LANE corr-w25-sysv-shm -- the corrective leg closing the
+// six findings of rev-w25-sysv-shm (REVISE 0c/0M/1m/5n):
+// the lane doc's never-counts claim re-scoped to the
+// fail-mark level with the get/at emit-before-check order
+// disclosed (F-1, record-domain), the chain head naming all
+// seventeen census-armed marks (F-2), the impl sidecar's
+// :44351 byte-loss attribution moved to the post-mute
+// host-side class (F-3), the gcc gate record binding the
+// three unused-helper warnings to the pack script's real
+// -Os build (F-4), the `all` bullet scoped to the parent's
+// b2a compare with chk's non-aggregation disclosed (F-5),
+// and the evidence block quoting the carrier's ver1idian
+// bytes verbatim (F-6). Zero edits to the review pin file /
+// review doc findings (append-only corrective addendum);
+// zero code bytes anywhere in the lane delta -- record
+// surfaces only. Doc docs/tracku/CORR_W25_SYSV_SHM.md;
+// sidecar kernel/logs/solo-integration/corr-w25-sysv-shm.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w25-sysv-shm):
+// this lane's END decl */
+pub mod r_corr_w25_sysv_shm;
+
