@@ -288,7 +288,9 @@ mod tests {
         // on: w9_halt_census sits at +2495 past the latch and
         // halt_streak>=48 at +4482 past the HALT|PAUSE arm.
         let arm = leg.find("halt_dumped = true;").expect("latch arm");
-        let w9 = leg[arm..].find("w9_halt_census").expect("w9 census");
+        let w9 = leg[arm..]
+            .find("w9_halt_census(&gmap")
+            .expect("w9 census call");
         assert_eq!(w9, 2_495, "w9_halt_census latch offset drifted");
         let halt_arm = leg
             .find("VCPU_RUN_EXIT_HALT | VCPU_RUN_EXIT_PAUSE")
