@@ -1,0 +1,233 @@
+TIMESTAMP: 2026-10-04 UTC
+RUNNER:    worktree
+           /home/ubuntu/repos/veridian-os-corr-w25sig
+           (lane branched off origin/wave1/integration tip
+           de260a897 carrying the rev-w25-signal-delivery merge)
+BASE:      wave1/integration @de260a897 (paired worktree
+           /tmp/veridian-base-w25sig, detached)
+BRANCH:    corr/w25-signal-delivery (lane corr-w25-signal-delivery)
+COMMITS:   (see git log wave1/integration..HEAD)
+PR:        base wave1/integration, title
+           `corr-w25-signal-delivery: x2`
+VERDICT:   five of six defect pins green -- via real fixes on
+           the declared surfaces: (1) the `w25sg all`
+           aggregate's six stage fields are derived from
+           recorded state in
+           tools/linux-guest/src/w25-sig-init.c -- `ins` from
+           `rc_act == 0 && rc_blk == 0` (install + mask rcs),
+           `snd` from `rc_ack == 1` (the sender's ack byte,
+           newly captured before the parent's go-write so the
+           field is derivable at all), `dlv` from
+           `w25sg_hit > 0`, `hdl` from `w25sg_ok`, `ret` from
+           `rc_unb == 0`, `seg` from `ok_seg`; the compile-time
+           `=1` literal chains are gone and the emitted wire
+           bytes stay byte-identical to the frozen carrier's
+           line (F-W25SIG-REV-1); (2) every `w25sg ret rc=`
+           mention in docs/tracku/W25_SIGNAL_DELIVERY.md names
+           the unblock procmask's return code within a short
+           window -- rt_sigreturn yields no user-visible rc
+           (F-W25SIG-REV-2); (3) the hush sentence names
+           `w25sz printk-mute` conditional on the
+           /proc/sys/kernel/printk open and absent this run;
+           the three-mark enumeration is gone
+           (F-W25SIG-REV-3); (4) the TRACK-U
+           `| w25-signal-delivery |` impl row names its
+           `.gitignore` negations
+           `!kernel/logs/w25-signal-delivery/**/*.{log,txt}`
+           (F-W25SIG-REV-4); (5) both `w25sg ins ` census arms
+           in vmm_smoke/src/linux_leg.rs exclude the persona's
+           `ins fail` abort mark -- the latent prefix
+           collision is closed (F-W25SIG-REV-5); (6) the impl
+           pin needles the verbatim `w25sg reap rc=46
+           st=00000000` chain element + snd<reap<dlv wire
+           order (F-W25SIG-REV-6). Zero edits to the review
+           pin file (kernel/tests/r01a-host/src/
+           r_rev_w25_signal_delivery.rs) and zero edits to the
+           review doc's findings (append-only corrective
+           addendum); zero kernel/src + shared + init +
+           libveridian bytes; vmm_smoke delta is exactly the
+           linux_leg.rs census-arm narrowing; tools delta is
+           exactly the w25-sig persona's derived emit. No
+           corrective carrier re-run is owed -- the emitted
+           wire bytes on every path the committed run
+           exercised are byte-identical (the derived operands
+           differ only in what a future run with different
+           events would print), so the committed carrier stays
+           the runtime evidence under the frozen pins and each
+           fix's obligation is re-derived host-side by
+           r_corr_w25_signal_delivery.rs.
+
+REV1 PIN-SHAPE CAVEAT (integrator-owned, not chased):
+  `defect_n_w25sig_rev1_all_stage_fields_literal` cannot
+  pass under any tree state: its re-anchors require
+  `init.contains("w25sg all ins=1 snd=1")` and
+  `init.contains(" dlv=1 hdl=1 ret=1 seg=1 ok=")` while the
+  FIXED assert requires `!init.contains("all ins=1 snd=1")`
+  and `!init.contains("dlv=1 hdl=1 ret=1 seg=1")` -- each
+  re-anchored string literally contains a forbidden
+  substring on the same surface, so the four conditions are
+  mutually exclusive (it fails its FIXED assert at base and
+  its re-anchors at head -- red at both tips). The finding's
+  semantic obligation is met by real change and re-derived
+  in `corr_rev1_all_stage_fields_derived`; re-aiming the
+  re-anchors is an integrator-owned heal on the frozen
+  review file, outside this lane's scope.
+
+SCOPE:     vmm_smoke/src/linux_leg.rs (F-REV-5: `ins fail`
+           exclusion at both `w25sg ins ` arms) +
+           tools/linux-guest/src/w25-sig-init.c (F-REV-1:
+           derived aggregate emit + `rc_ack` capture) +
+           kernel/tests/r01a-host/src/
+           r_w25_signal_delivery.rs (F-REV-6: reap needle +
+           snd<reap<dlv order) +
+           docs/tracku/W25_SIGNAL_DELIVERY.md (F-REV-2:
+           ret-rc provenance at all three mentions; F-REV-3:
+           hush sentence conditional) +
+           TRACK-U-NATIVE-USERLAND.md (F-REV-4: impl-row
+           `.gitignore` negation names; +1 corr END row) +
+           kernel/tests/r01a-host/src/lib.rs (x3 admits:
+           sorted MODS after `r_corr_w25_rtc_wallclock`,
+           sorted ROWS after `| corr-w25-rtc-wallclock |`,
+           END decl append) +
+           docs/reviews/REVIEW-W25-SIGNAL-DELIVERY.md
+           (append-only corrective addendum) + .gitignore
+           (+2 negations `!kernel/logs/corr-w25-signal-
+           delivery/**/*.{log,txt}`). Lane files: corr pin
+           file kernel/tests/r01a-host/src/
+           r_corr_w25_signal_delivery.rs,
+           docs/tracku/CORR_W25_SIGNAL_DELIVERY.md, this
+           sidecar, kernel/logs/corr-w25-signal-delivery/
+           gate logs.
+
+FINDINGS CLOSED:
+  F-W25SIG-REV-1 (n) -- `w25sg all` printed `ins=1 snd=1
+    dlv=1 hdl=1 ret=1 seg=1` as compile-time literals inside
+    a chain whose sibling fields are measured. CLOSED: every
+    stage field is derived from recorded state; a skipped or
+    repeated stage changes the printed number. corr_rev1
+    re-reads the emit window operand-by-operand + the new
+    ack-rc capture + the frozen carrier line; the literal
+    chains are verified gone. The twin defect pin's
+    re-anchors are self-contradictory (see REV1 PIN-SHAPE
+    CAVEAT) -- the semantic obligation is what the corr pin
+    re-derives.
+  F-W25SIG-REV-2 (n) -- `w25sg ret rc=` binds the unblock
+    rt_sigprocmask's rc (`rc_unb`), not the resume the mark
+    names; the doc never labeled it. CLOSED: all three
+    doc mentions name the provenance within a short window.
+    corr_rev2 re-checks every mention's window + the unblock
+    callsite + the frozen ret line.
+  F-W25SIG-REV-3 (n) -- the doc enumerated "(printk-mute /
+    echo-off / mounts) emit"; the carrier carries only
+    echo-off + mounts (the mute emit is `fd >= 0`-gated on
+    the printk sysctl open, which fails in-guest). CLOSED:
+    the doc names the mark conditional + absent this run.
+    corr_rev3 re-reads the gate + the carrier + every
+    `printk-mute` mention's window.
+  F-W25SIG-REV-4 (n) -- the TRACK-U impl row omitted the
+    `.gitignore` negations every w25 sibling row names.
+    CLOSED: the row names
+    `!kernel/logs/w25-signal-delivery/**/*.{log,txt}`.
+    corr_rev4 re-reads the row + the real negations.
+  F-W25SIG-REV-5 (n) -- the `w25sg ins ` census needle would
+    count the persona's `w25sg ins fail` abort mark as an
+    install (latent; this run took the success path).
+    CLOSED: both counting arms exclude `ins fail`; the
+    persona's emit is unchanged. corr_rev5 re-anchors both
+    arm sites + recounts the increments + re-reads the
+    abort emit.
+  F-W25SIG-REV-6 (n) -- the impl pin never needled the doc's
+    verbatim `w25sg reap rc=46 st=00000000` chain element.
+    CLOSED: the needle joins the chain list and the wire
+    order gains snd<reap<dlv. corr_rev6 re-reads the pin +
+    the carrier line + recomputes the `st=` decode
+    (WIFEXITED exit 0) + `rc=` names the sender pid.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  defect_n_w25sig_rev1_all_stage_fields_literal stays red at
+  both tips (REV1 PIN-SHAPE CAVEAT above -- its re-anchors
+  are self-contradictory); sibling census/TRACK-U literal
+  drift on the +1 END row and +1 lib.rs decl + MODS/ROWS
+  admit (row counters, decl-count censuses,
+  `successor_admits`-class last-row/last-mod pins);
+  head-relative self-purity pins on prior lanes reading
+  this lane's vmm_smoke/tools/docs/TRACK-U/lib.rs/
+  kernel-tests edits as a touch inside their frozen scopes
+  (including this lane's own twin rev pin's
+  impl_scope_and_lane_bookkeeping, already red at base on
+  merge-window pollution and reading this lane's declared
+  files at head). Named in the paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
+  base  /tmp/veridian-base-w25sig @de260a897 detached:
+        test result: FAILED. 9847 passed; 663 failed;
+        19 ignored; 0 measured; 0 filtered out; finished
+        in 42.47s   (sorted list: kernel/logs/
+        corr-w25-signal-delivery/base-failed.txt, 663 names)
+  head  this worktree committed:
+        test result: FAILED. 9841 passed; 678 failed;
+        19 ignored; 0 measured; 0 filtered out; finished
+        in 42.02s   (sorted list: kernel/logs/
+        corr-w25-signal-delivery/head-failed.txt, 678 names)
+  base-only (healed, base-red -> head-green), 5 names:
+        r_rev_w25_signal_delivery::tests::
+          defect_n_w25sig_rev2_ret_rc_provenance_unlabeled
+          defect_n_w25sig_rev3_printk_mute_mark_absent
+          defect_n_w25sig_rev4_tracker_gitignore_missing
+          defect_n_w25sig_rev5_ins_fail_prefix_collision
+          defect_n_w25sig_rev6_reap_mark_unpinned
+        -- exactly the fixable defect pins, each flipped by
+        its real fix.
+  head-only (new red), 20 names -- all head-relative
+  frozen-scope/census classes on prior lanes reading this
+  lane's declared commits inside their diff ranges; none
+  is a behavior regression from the fixes:
+        corr_scope_* / corr_scope_is_records_domain x9:
+          r_corr_w24_blk_persist_verify,
+          r_corr_w24_boot_gen3, r_corr_w24_dns_udp,
+          r_corr_w24_http_complete, r_corr_w24_hvc0_input,
+          r_corr_w24_post_exec_io, r_corr_w25_blk_write_path,
+          r_corr_w25_exit_freeze, r_corr_w25_rtc_wallclock
+        zero_(unowned)_production_bytes(_rederived) x9:
+          r_rev_w15_blk_mount, r_rev_w15_exception_delivery,
+          r_rev_w15_net_bind, r_rev_w16_nohz_broadcast,
+          r_rev_w20_pdptr_shadow, r_rev_w21_blk_write,
+          r_rev_w21_cf9_reset, r_rev_w21_console_open,
+          r_rev_w22_blk_persist
+        bookkeeping/census drift x2:
+          r_rev_w16_unsafe_docs::tests::bookkeeping,
+          r_w24_http_complete::tests::
+            lane_scope_is_evidence_only
+  still-red at both tips (not in comm): the six rev green
+  pins stay green; defect_n_w25sig_rev1 stays red-by-shape
+  (caveat above);
+  r_rev_w25_signal_delivery::impl_scope_and_lane_bookkeeping
+  stays red -- its hardcoded f731bb039..HEAD window was
+  already polluted at base by intervening merges and now
+  also reads this lane's declared files.
+
+GATES:
+  host suite  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+    (paired base/head comm on sorted FAILED lists;
+     verbatim logs kernel/logs/corr-w25-signal-delivery/
+     {base,head}-suite.log + {base,head}-failed.txt)
+  abi-freeze  bash tools/check-abi-freeze.sh   -> PASS at
+    head (bound proof @ 50da743d9d5f amendment covers the
+    historical ee1cbf3a-class drift; frozen surface
+    identical to the committed manifest, regen provenance
+    verified)
+  vmm_smoke   cargo build -p vmm_smoke --target
+              x86_64-unknown-none --release --features
+              w22-virtio-console -> clean (the leg edits
+              compile; the emitted wire bytes are unchanged)
+  persona     gcc -fsyntax-only -static -nostdlib
+              -ffreestanding -fno-stack-protector -fno-pie
+              -no-pie -Os -Wall -Wextra +
+              gcc -static -nostdlib <same flags> build ->
+              clean (pre-existing unused-function warnings
+              in the shared w25-proc-uart.h door, not this
+              lane's bytes)
+  rustfmt     own files only (file-scope, nightly-2026-09-02)
+  US-ASCII    on authored + corrected files

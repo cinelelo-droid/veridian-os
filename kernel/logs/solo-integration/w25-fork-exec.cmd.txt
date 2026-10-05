@@ -1,0 +1,213 @@
+# w25-fork-exec -- r01a host pin + verbatim leg evidence
+# (sidecar file; the solo-integration convention is a cmd.txt per
+# lane -- this records what was run and the live-check read-out).
+
+TIMESTAMP: 2026-10-04T18:40Z (host run + carrier run)
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
+           --linux-guest-carrier)
+BASE:      origin/wave1-integration @ 3615b1612
+BRANCH:    feat/w25-fork-exec
+LANE:      w25-fork-exec
+VERDICT:   FIXED (goal evidence below; the census print and leg
+           machinery pins are the mechanism bind)
+
+GOAL EVIDENCE (verbatim, carrier log):
+  kernel/logs/w25-fork-exec/carrier-release.host-smp1-m768.log
+  :30330  [guest] veridian-ldd guest: w25fz printk-mute rc=1
+  :31246  [guest] veridian-ldd guest: w25fz echo-off n/a
+  :32017  [guest] veridian-ldd guest: w25fz mounts=0
+  :32987  [guest] veridian-ldd guest: w25fx init pid=1 ppid=0
+  :34009  [guest] veridian-ldd guest: w25fx frk rc=374 pv=4369
+  :35381  [guest] veridian-ldd guest: w25fx cwr pid=374 ppid=1 ov=4369 cv=8738
+  :36828  [guest] veridian-ldd guest: w25fx exe pid=374 ppid=1 argc=3 aok=1 eok=1
+  :38039  [guest] veridian-ldd guest: w25fx wat rc=374 st=00005a00 ex=90
+  :38855  [guest] veridian-ldd guest: w25fx ech rc=-10
+  :39693  [guest] veridian-ldd guest: w25fx cow pv=4369
+  :41257  [guest] veridian-ldd guest: w25fx all frk=1 cwr=1 exe=1 wat=1 ech=1 cow=1 ok=1
+  :86694  [vmm_smoke] w25fx done: frk=1 cwr=1 exe=1 wat=1 ech=1 cow=1
+  :86705  [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+  log sha256: d8f2447b01a1ecca6a4866604a3e5e4e9550efee8b2bf56c2926b17c13eed910
+  lines: 86,705 -- zero kernel faults / unhandled faults / panics /
+  BUG lines anywhere in the run.
+
+  what each counted mark proves:
+    frk = fork() returned the child pid (374) to the parent; the
+          parent's canary reads 0x1111 (pv=4369) pre-child-write.
+    cwr = the child's own getpid equals the parent's fork rc (374);
+          it inherited the canary value (ov=4369 -- fork shares the
+          page) and its private write landed (cv=8738). The go-pipe
+          read (dup2'd fd 7) makes this line provably post-`frk`.
+    exe = a binary never linked into /init is emitting (the execve
+          proof) -- under the SAME pid 374 (the address-space
+          switch is in-place, not a respawn) and ppid=1 -- and the
+          kernel-built entry stack verified byte-exact in-image:
+          argc=3, argv {"w25fxc","ARGX","TWO=2"}, envp
+          {"W25FX_TAG=fork-exec","W25FX_IDX=7"} -> aok=1 eok=1.
+    wat = wait4(child, &st, 0) reaped exactly the fork'd pid
+          (rc=374); the raw status word 00005a00 decodes
+          WIFEXITED + WEXITSTATUS 90 -- and 90 only exists when
+          BOTH aok AND eok passed inside the new image (91 = argv
+          fail, 92 = envp fail): data-flow, not claim.
+    ech = the second wait4(child, &st, WNOHANG) on the consumed
+          zombie returned -10 == -ECHILD: the reap was accounted
+          exactly once.
+    cow = after the child's write+exec+exit the parent's canary
+          still reads 0x1111 (pv=4369): copy-on-write gave the
+          child a private page, never the parent's.
+  wire order on the single COM1 wire IS the ordering proof:
+  frk < cwr < exe < wat < ech < cow < all < census; pid 374 is
+  continuous across frk/cwr/exe/wat.
+
+PERSONA (tools/linux-guest, model-side):
+  src/w25-fx-init.c       -- /init persona: hush (w25fz), canary
+                            0x1111, go-pipe fd7, fork, wait4 x2,
+                            separation read, aggregate, park.
+  src/w25-fx-child.c      -- /bin/w25fxc: _start parses the entry
+                            stack in-image (argc/argv/envp
+                            byte-exact), emits `w25fx exe`, exits
+                            90/91/92 by verify class.
+  src/w25-proc-uart.h     -- the shared syscall+COM1 door, reused
+                            byte-identical (the rev pin on
+                            w25-proc-uart.h holds; the signed
+                            ECHILD print rides lane-local
+                            fx_ln_long inside w25-fx-init.c, not
+                            the shared header).
+  pack-w25-forkexec-initramfs.sh -- -nostdlib -static gcc build +
+                            newc cpio packer (init, bin/w25fxc,
+                            dev/console 5:1, dev/null 1:3,
+                            dev/ttyS0 4:64).
+  persona binaries: ~10KB each (-Os freestanding no-pie) --
+  inside the radix-12 4096-slot payload window shared with the
+  bzImage.
+
+CARRIER invocation (run from repo root):
+  sudo -n chmod 666 /dev/kvm   # one-time per boot
+  VMM_SMOKE_FEATURES=w22-virtio-console \
+    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+    --cpu host --smp 1 --memory 768 --release --timeout 3600 \
+    --run-root target/w25-run \
+    --log kernel/logs/w25-fork-exec/carrier-release.host-smp1-m768.log
+  payload: target/linux-guest/{bzImage,initramfs.cpio}; bzImage is
+  the stock Alpine 6.6.14-0-virt kernel/payloads/linux/bzImage
+  (the carrier banner reads "Linux version 6.6.14-0-virt ..."),
+  initramfs overlaid with the packed persona via
+  tools/linux-guest/pack-w25-forkexec-initramfs.sh before the run.
+  Correction (corr-w25-fork-exec, F-W25FX-REV-4): this cell
+  previously read "from tools/linux-guest/build.sh" -- a
+  mislabel; build.sh produces a Buildroot image pair and was
+  never invoked, the committed stock payload was staged verbatim.
+  (first attempt stopped early: the loader's own denial line
+  named the +1 PT_LOAD page -- "staging demand 137 exceeds
+  declared span 3888..4024; denied" -- the band was re-aimed
+  to 4025 and the run repeated end to end.)
+
+CENSUS machinery (vmm_smoke, test domain):
+  linux_leg.rs: six w25fx-prefixed counters decl'd beside
+  w25sg_seg; counted in the THR-fed uart line arm AND the
+  tail-flush mirror (uart.line(uart.pending())); teardown prints
+  "w25fx done: frk= cwr= exe= wat= ech= cow=" after the w14
+  done block. Other lanes' counters correctly read their own
+  values on this carrier (only w25fx marks are this persona's).
+
+GATES:
+  host pin suite (paired base-vs-head run):
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=<repo> \
+      cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+    base 3615b1612 (tip):  9,838 pass / 656 fail / 19 ignored
+      tail: test result: FAILED. 9838 passed; 656 failed; 19
+        ignored; 0 measured; 0 filtered out; finished in 44.58s
+    head (lane, first pass): 9,831 pass / 670 fail / 19 ignored
+      tail: test result: FAILED. 9831 passed; 670 failed; 19
+        ignored; 0 measured; 0 filtered out; finished in 43.99s
+    head (lane, committed):  9,820 pass / 681 fail / 19 ignored
+      tail: test result: FAILED. 9820 passed; 681 failed; 19
+        ignored; 0 measured; 0 filtered out; finished in 42.80s
+    own pins: 7/7 green (machinery, wiring, carrier proof,
+      census honesty, docs, sidecar, bookkeeping).
+    paired comm diff vs base: 0 healed; 14 newly-red, all
+    classified expected-red classes (listed, not fixed):
+      - stage_span literal drift x4: r_w25_tcp_listen::
+        stage_span_reaimed, r_w25_signal_delivery::
+        stage_span_reaimed, r_rev_w25_tcp_listen::
+        stage_span_reaim_verified hunt frozen `limit: 4024`
+        (or older) band literals -- the live band is 4025 after
+        this lane's re-aim; r_audit_merge32::
+        defect_m_am32_1_loader_marker_orphan counts
+        `limit: 4024` == 1. Their lanes re-aim on next fuse.
+      - loader-arm stale x2 (closed by this lane's recount):
+        r_audit_merge12_w1::defect_am12_1_dup_loader_arm and
+        r_audit_merge31::defect_m_am31_1_loader_census_arm_stale
+        asserted expected_count == live loader lines; the lib.rs
+        arm re-aimed 5_157 -> 5_166 (+9: this lane's re-aim
+        provenance block) heals both -- verified green post-re-aim.
+      - worktree-relative scope pins x8: r_rev_w18_*/
+        r_rev_w19_*::review_bookkeeping run `git diff --name-only
+        HEAD` and forbid production bytes in the delta; a dirty
+        lane tree carrying vmm_smoke/tools edits trips them by
+        design -- they heal at commit.
+  abi-freeze: PASS on this tree (bound proof @ 50da743d9d5f,
+    amendment-backed drift; no manifest-touching commits since
+    the gated manifest commit; frozen surface identical).
+  vmm_smoke check: VMM_SMOKE_FEATURES=w22-virtio-console
+    cargo check -p vmm_smoke --target x86_64-unknown-none: PASS
+    (linux_leg.rs touched; nightly-2026-09-02).
+  carrier build: --release with agent.ld union flags; the
+    run-w3 script's own build. PT_LOAD re-measure: tip union
+    ELF 119 pages (96+12+11) -> demand 136, matching the
+    merged `limit: 4024` aim; this lane's union ELF 120 pages
+    (97+12+11) -> demand 137 (the six census arms + print add
+    exactly one PT_LOAD page) -> landed `limit: 4025`, inside
+    the same fence headroom (4025..4096).
+  pin crate compiles: the paired host suite run above is the
+    compile proof (r01a-host --lib built clean at both tips).
+  rustfmt: r_w25_fork_exec.rs + linux_leg.rs clean.
+  US-ASCII: all authored files US-ASCII; "--" spelling
+    throughout, no em-dashes.
+
+EXPECTED-RED classification (sibling drift, listed not fixed):
+  - stage_span literal class: sibling pins hunt `limit: 4024`
+    (or older band values); the live band is 4025 after this
+    lane's re-aim (theirs re-aim on their next fuse).
+  - head-relative scope/bookkeeping pins: whole base..HEAD
+    byte measures and frozen-literal hunts trip on every
+    landing by design (n-AM24-5 class).
+  - abi-freeze manifest: `lost marker` class is chronic at
+    merge windows; zero kernel/src or shared/ byte changed
+    here.
+
+SCOPE held: vmm_smoke + tools/linux-guest + pins/docs/logs +
+loader stage_span provenance only. kernel/src: ZERO bytes.
+shared/: ZERO bytes.
+
+(final paired-diff tail after commit, when the worktree-relative
+class heals, is appended below as second-pass evidence.)
+SECOND PASS (post-commit clean tree @ d4a407614):
+  head (lane, committed): 9,820 pass / 681 fail / 19 ignored
+  paired comm diff vs base 3615b1612: 0 healed; 25 newly-red,
+  all classified expected-red classes (listed, not fixed):
+    - stage_span literal drift x4: r_w25_tcp_listen::
+      stage_span_reaimed, r_w25_signal_delivery::
+      stage_span_reaimed, r_rev_w25_tcp_listen::
+      stage_span_reaim_verified hunt frozen `limit: 4024`
+      (or older) band literals -- the live band is 4025 after
+      this lane's re-aim; r_audit_merge32::
+      defect_m_am32_1_loader_marker_orphan counts
+      `limit: 4024` == 1. Their lanes re-aim on next fuse.
+    - committed-delta scope pins x21: r_corr_w24_* x9
+      (corr_scope_zero_production_bytes x7 +
+      corr_scope_is_records_domain x2), r_rev_w15_* x3
+      (zero_production_bytes{,_rederived}),
+      r_rev_w16_nohz_broadcast::zero_production_bytes,
+      r_rev_w16_unsafe_docs::bookkeeping, r_rev_w20/w21/w22_*
+      zero_unowned_production_bytes x5,
+      r_w24_http_complete::lane_scope_is_evidence_only,
+      r_w25_vcpu_inject::scope_zero_production_bytes -- these
+      measure the committed base..HEAD byte delta; every lane's
+      landing trips them by design (n-AM24-5 class: this lane
+      commits vmm_smoke + tools bytes).
+  (the first-pass dirty-tree run showed the same classes through
+  their worktree side: the 8 r_rev_w18_*/w19_*::review_bookkeeping
+  `git diff HEAD` pins healed at commit as designed, and the 2
+  audit loader-arm pins healed via the 5_157 -> 5_166 recount.)

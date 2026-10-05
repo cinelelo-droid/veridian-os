@@ -2697,9 +2697,112 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // = 119 + 16 + 1 = 136 -- band re-aims
         // 3888..4024 inside the same fence headroom
         // (4024..4096).
+        // Re-aim (w25-fork-exec): this lane's six w25fx census
+        // arms + `w25fx done` print grew the union ELF one
+        // PT_LOAD page -- the loader's own denial line on this
+        // tree names it ("staging demand 137 exceeds declared
+        // span 3888..4024; denied"). Re-measured on the built
+        // ELF (readelf per-segment page-span + 16 stack +
+        // DDENV, feature w22-virtio-console on): 120 PT_LOAD
+        // pages (97 + 12 + 11), demand 137, band 3888..4025
+        // inside the same fence headroom (4025..4096).
+        // Re-aim (w25-udp-datagram): the datagram-peer arm +
+        // reply builder + the w25ud census grew the first
+        // PT_LOAD one more page -- the loader's own denial
+        // line on this tree names it ("staging demand 137
+        // exceeds declared span 3888..4024; denied"). Demand
+        // 137, band 3888..4025 inside the same fence headroom
+        // (4025..4096).
+        // Re-aim (w25-mount-fs): the W25MntMarks stage ledger +
+        // w25mf_u64 parser + the fsec counter + the w25mf census
+        // print grew the union ELF two PT_LOAD pages -- the
+        // loader's own denial line on this tree names it
+        // ("staging demand 139 exceeds declared span 3888..4025;
+        // denied"). Re-measured on the built ELF (readelf
+        // per-segment page-span + 16 stack + DDENV, feature
+        // w22-virtio-console on): 122 PT_LOAD pages
+        // (98 + 13 + 11), demand 139, band 3888..4027 inside
+        // the same fence headroom (4027..4096).
+        // Re-aim (w25-fileio-persist): the per-gen file-persist
+        // scripts + feed machinery + the hvc0 verdict duplex
+        // grew the union ELF two more PT_LOAD pages -- the
+        // loader's own denial lines on this tree name both
+        // ("staging demand 135 exceeds declared span
+        // 3888..4022; denied", then "staging demand 136 exceeds
+        // declared span 3888..4023; denied"). Re-measured on the
+        // built ELF (readelf per-segment page-span + 16 stack +
+        // DDENV): 119 PT_LOAD pages (95 + 13 + 11), demand 136,
+        // band 3888..4024 inside the same fence headroom
+        // (4024..4096).
+        // Re-aim (w25-mmap-fault): the merged tip already
+        // re-measured at demand 138 (121 PT_LOAD pages
+        // (97+13+11)+16 stack+DDENV, feature
+        // w22-virtio-console on) -- one page of drift past
+        // the 4025 band landed after the fork/udp union
+        // re-aim; this lane's eight w25mm census arms +
+        // `w25mm done` print grew the first PT_LOAD one
+        // more page -- re-measured on the built union ELF
+        // (readelf per-segment page-span + 16 stack +
+        // DDENV): 122 PT_LOAD pages (98+13+11), demand
+        // 139, band 3888..4027 inside the same fence
+        // headroom (4027..4096).
+        // Re-aim (corr-w25-udp-datagram): the rebuilt union
+        // ELF re-measured on this tree gives 121 PT_LOAD
+        // pages (97 + 13 + 11) -- the second LOAD grew one
+        // page over the recorded 120 -- so demand is 138 and
+        // the loader's own denial line on this tree names it
+        // ("staging demand 138 exceeds declared span
+        // 3888..4025; denied"). This lane's vmm_smoke delta
+        // is comment-only and the persona rides the initramfs
+        // (not the ELF's PT_LOADs), so the +1 page is
+        // rebuild drift, honestly named. Demand 138, band
+        // 3888..4026 inside the same fence headroom
+        // (4026..4096).
+        // Re-aim (w25-unix-socket): this lane's eight w25ux
+        // census arms + `w25ux done` print grew the FEATURED
+        // union ELF's first PT_LOAD one page -- re-measured on
+        // this tree (w22-virtio-console, agent.ld-linked): 124
+        // PT_LOAD pages (100+13+11) + 16 stack + DDENV = demand
+        // 141, one over the 4028 band; re-aimed 3888..4029
+        // inside the same fence headroom (4029..4096).
+        // Re-aim (w25-fd-notify): this lane's sixteen w25fd
+        // census arms (timerfd poll/read/wait legs + eventfd
+        // counter/semaphore legs + signalfd block/install/
+        // read/disarm legs + delivered negative check) +
+        // `w25fd done` print grew the union ELF one PT_LOAD
+        // page over the recorded 4028 band (the first LOAD
+        // 99 -> 100). Re-measured on the built union ELF
+        // (readelf per-segment page-span + 16 stack +
+        // DDENV, feature w22-virtio-console on): 124
+        // PT_LOAD pages (100 + 13 + 11), demand 141 --
+        // one page over band capacity 140 -- band re-aims
+        // 3888..4029 inside the same fence headroom
+        // (4029..4096).
+        // Re-aim (w25-file-mmap): this lane's gen-script table
+        // + twelve tally arms x three sites + the census block
+        // grew the first PT_LOAD two pages -- re-measured on
+        // the built union ELF (agent.ld-linked, FEATURED
+        // --features w22-virtio-console, readelf per-segment
+        // page-span + 16 stack + DDENV): 125 PT_LOAD pages
+        // (101+13+11), demand 142, band 3888..4030 inside the
+        // same fence headroom (4030..4096).
+        // Re-aim (w25-epoll): this lane's seventeen w25ep
+        // census arms (epoll_create1 + timerfd ADD/arm/
+        // blocked-wait legs + level re-report + drain legs +
+        // MOD cookie + eventfd ADD/level legs + DEL silence +
+        // socketpair EPOLLET edge legs) + `w25ep done` print
+        // grew the union ELF one PT_LOAD page over the
+        // recorded 4030 band (the first LOAD 101 -> 102).
+        // Re-measured on the built union ELF (readelf
+        // per-segment page-span + 16 stack + DDENV, feature
+        // w22-virtio-console on): 126 PT_LOAD pages (102 +
+        // 13 + 11), demand 143 -- one page over band
+        // capacity 142 -- band re-aims 3888..4031 inside
+        // the same fence headroom (4031..4096).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 4024, // Re-aim (merge w25-tcp-listen + w25-signal-delivery union): fused-union ELF re-measure 119 PT_LOAD (96+12+11) + 16 stack + DDENV = demand 136 (w25-tcp-listen solo union aim; w25-signal-delivery census arms add 0 pages); inside fence 4024..4096
+            limit: 4041, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fault, FEATURED re-measure): the earlier featureless re-measure (demand 137) was the wrong member -- the recorded carrier invocation passes --features w22-virtio-console and the hvc0 door is cfg-gated (F-W25FP-REV-1 critical); FEATURED union ELF re-measured on this tree (agent.ld-linked): 123 PT_LOAD pages (99+13+11) + 16 stack + DDENV = demand 140, band 3888..4028 inside fence headroom 4028..4096 /* Re-aim (union corr-w25-udp-datagram onto the FEATURED-healed tip): this lane's corr stage_span provenance block unioned; the band held at 4028 (the lane's own fused-union measure was the same demand 140 = 123 PT_LOAD 99+13+11) */ /* Re-aim (w25-unix-socket): the w25ux census arms grew the first LOAD one page -- FEATURED union ELF re-measured on this tree (agent.ld-linked): 124 PT_LOAD pages (100+13+11) + 16 stack + DDENV = demand 141, band 3888..4029 inside fence headroom 4029..4096 */ /* Re-aim (w25-fd-notify union, FEATURED re-measure): the w25fd census arms + done print grew the first LOAD one page -- FEATURED union ELF re-measured on this tree (agent.ld-linked): 125 PT_LOAD pages (101+13+11) + 16 stack + DDENV = demand 142, band 3888..4030 inside fence headroom 4030..4096 */ /* Re-aim (w25-file-mmap union, FEATURED re-measure): the w25fm tally arms grew the first LOAD one page -- FEATURED union ELF re-measured on this tree (agent.ld-linked): 126 PT_LOAD pages (102+13+11) + 16 stack + DDENV = demand 143, band 3888..4031 inside fence headroom 4031..4096 */ /* Re-aim (w25-epoll) union, FEATURED re-measure: the seventeen w25ep census arms grew the first LOAD one page -- FEATURED union ELF re-measured on this tree (agent.ld-linked): 127 PT_LOAD pages (103+13+11) + 16 stack + DDENV = demand 144, band 3888..4032 inside fence headroom 4032..4096 */ /* Re-aim (w25-pthread): lane-tip FEATURED measure 124 PT_LOAD pages (100+13+11), demand 141, band 3888..4029 -- union demand at merge already 143 (file-mmap union), band holds 4031 (lane measure recorded verbatim, supersession not a defect) */ /* Re-aim (w25-fifo-pipe union, FEATURED re-measure): the twenty w25fp/w25fc census arms + `w25fp done` print grew the first LOAD one page -- FEATURED union ELF re-measured on this merged tree (agent.ld-linked): 128 PT_LOAD pages (104+13+11) + 16 stack + DDENV = demand 145, band 3888..4033 inside fence headroom 4033..4096 */ /* Re-aim (w25-fcntl-lock union, FEATURED re-measure): the nineteen w25lk/w25lc census arms + `w25lk done` print grew the union ELF two pages (first LOAD 104 -> 105, second 13 -> 14) -- FEATURED union ELF re-measured on this tree (agent.ld-linked): 130 PT_LOAD pages (105+14+11) + 16 stack + DDENV = demand 147, band 3888..4035 inside fence headroom 4035..4096 */ /* Re-aim (w25-inotify union, FEATURED re-measure): the fifteen w25in census arms + `w25in done` print grew the union ELF one page (first LOAD 105 -> 106) -- FEATURED union ELF re-measured on this merged tree (agent.ld-linked): 131 PT_LOAD pages (106+14+11) + 16 stack + DDENV = demand 148, band 3888..4036 inside fence headroom 4036..4096 */ /* Re-aim (integrator, w25-sysv-shm union): sysv census arms + `w25ss done` print grew the union ELF one page (first LOAD 106 -> 107) -- FEATURED union ELF re-measured on this merged tree (agent.ld-linked): 132 PT_LOAD pages (107+14+11) + 16 stack + DDENV = demand 149, band 3888..4037 inside fence headroom 4037..4096 */ /* Re-aim (w25-posix-mq union, FEATURED re-measure): the twelve w25mq census arms + `w25mq done` print grew the union ELF one page (first LOAD 106 -> 107) -- FEATURED union ELF re-measured on this tree (agent.ld-linked): 132 PT_LOAD pages (107+14+11) + 16 stack + DDENV = demand 149, band 3888..4037 inside fence headroom 4037..4096 (lane measure recorded verbatim against its own tip; union supersession re-derived at merge) */ /* Re-aim (integrator, w25-posix-mq union): the mq census arms unioned on top of the sysv-shm union grew the first LOAD one more page (107 -> 108) -- FEATURED union ELF re-measured on this merged tree (agent.ld-linked): 133 PT_LOAD pages (108+14+11) + 16 stack + DDENV = demand 150, band 3888..4038 inside fence headroom 4038..4096 */ /* Re-aim (w25-splice union, FEATURED re-measure): the thirteen w25sp census arms + `w25sp done` print grew the union ELF one page (first LOAD 107 -> 108) -- FEATURED union ELF re-measured on this tree (agent.ld-linked, readelf per-segment page-span + 16 stack + DDENV): 133 PT_LOAD pages (108+14+11) = demand 150, band 3888..4038 inside fence headroom 4038..4096 (lane measure recorded verbatim against its own tip; union supersession re-derived at merge) */ /* Re-aim (integrator, w25-splice union): the sp census arms unioned on top of posix-mq grew the first LOAD one more page (108 -> 109) -- FEATURED union ELF re-measured on this merged tree (agent.ld-linked): 134 PT_LOAD pages (109+14+11) + 16 stack + DDENV = demand 151, band 3888..4039 inside fence headroom 4039..4096 */ /* Re-aim (w25-signalfd union, FEATURED re-measure): the thirteen w25sf census arms + `w25sf done` print fit inside the first LOAD's existing 108th page -- FEATURED union ELF re-measured on this tree (agent.ld-linked): 133 PT_LOAD pages (108+14+11) + 16 stack + DDENV = demand 150, band 3888..4038 HELD inside fence headroom 4038..4096 (lane measure recorded verbatim against its own tip; union supersession re-derived at merge) */ /* Re-aim (integrator, w25-signalfd union): the sf census arms unioned on top of splice also fit inside the first LOAD's 109th page -- FEATURED union ELF re-measured on this merged tree (agent.ld-linked): 134 PT_LOAD pages (109+14+11) + 16 stack + DDENV = demand 151, band 3888..4039 HELD inside fence headroom 4039..4096 */ /* Re-aim (w25-sysv-shm union, FEATURED re-measure): the seventeen w25ss/w25sc census arms + `w25ss done` print grew the union ELF two PT_LOAD pages -- FEATURED union ELF re-measured on this tree (agent.ld-linked, readelf per-segment page-span + 16 stack + DDENV): 130 PT_LOAD pages (105+14+11) = demand 147, band 3888..4035 inside fence headroom 4035..4096 (lane measure recorded verbatim against its own tip; union supersession re-derived at merge) */ /* Re-aim (w25-eventfd union, FEATURED re-measure): the fifteen w25ef/w25ec census arms + `w25ef done` print unioned on top of the signalfd union grew the first LOAD one page (109 -> 110) -- FEATURED union ELF re-measured on this merged tree (agent.ld-linked, readelf per-segment page-span + 16 stack + DDENV): 135 PT_LOAD pages (110+14+11) = demand 152, band 3888..4040 inside fence headroom 4040..4096 (lane-tip measure recorded verbatim: 134 PT_LOAD 109+14+11 demand 151 held flat; union supersession re-derived at merge) */ /* Re-aim (w25-sysv-sem union, FEATURED re-measure): the twenty-four w25se/w25sx census arms + `w25se done` print grew the union ELF's first PT_LOAD two pages (109 -> 111) -- FEATURED union ELF re-measured on this tree (agent.ld-linked, readelf per-segment page-span + 16 stack + DDENV): 136 PT_LOAD pages (111+14+11) = demand 153, band 3888..4041 inside fence headroom 4041..4096 (lane measure recorded verbatim against its own tip; union supersession re-derived at merge -- identical numbers) */
+
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,

@@ -1,0 +1,46 @@
+# rev-w25-pthread evidence slices -- verbatim extractions from the
+# committed carrier kernel/logs/w25-pthread/carrier-release.host-smp1-m768.log
+# (111,378 lines; sha256 7c79d692684fef6db2654bd00d6fbb83de2779e35ee44f9957eac6a8849e7efd
+#  per kernel/logs/w25-pthread/carrier-release.host-smp1-m768.cmd.txt).
+# Format: <1-based line>:<verbatim line>.
+
+## A. persona stage marks (11, in wire order)
+32974:[guest] veridian-ldd guest: w25pt init pid=1 ppid=0
+34670:[guest] veridian-ldd guest: w25pt map stk=00007f72c97dd000 shm=00007f72c97dc000 ok=1
+37291:[guest] veridian-ldd guest: w25pt tl0 set=0000000000405130 got=0000000000405130 fs0=0000000000405130 mgc=4d41494e5f544c53 ok=1
+38448:[guest] veridian-ldd guest: w25pt crt tid=375 ptid=375 ok=1
+56315:[guest] veridian-ldd guest: w25pt jn waits=1 woke=1 ctid=0 ret=90 done=1 ok=1
+58144:[guest] veridian-ldd guest: w25pt mtx waits=111 waitr=111 wakes=600 waker=111 ctr=600 ok=1
+60456:[guest] veridian-ldd guest: w25pt tls tid=375 fs=0000000000405120 fs0=0000000000405120 mgc=a110cacedf000001 ok=1
+61898:[guest] veridian-ldd guest: w25pt det done=1 ctid=0 tries=0 tid=376 ok=1
+63506:[guest] veridian-ldd guest: w25pt shm a=00000000a5a5a5a5 b=000000005b5b5b5b ok=1
+64278:[guest] veridian-ldd guest: w25pt unm rc=0
+66216:[guest] veridian-ldd guest: w25pt all map=1 tl0=1 crt=1 jn=1 mtx=1 tls=1 det=1 shm=1 unm=1 ok=1
+
+## B. uncounted w25pz diagnostics (12)
+30317:[guest] veridian-ldd guest: w25pz printk-mute rc=1
+31233:[guest] veridian-ldd guest: w25pz echo-off n/a
+32004:[guest] veridian-ldd guest: w25pz mounts=0
+39219:[guest] veridian-ldd guest: w25pz legP arm
+40013:[guest] veridian-ldd guest: w25pz legP gate
+41291:[guest] veridian-ldd guest: w25pz legP i=0 c=72 slp=71 wt=0 wrd=1
+44933:[guest] veridian-ldd guest: w25pz legP i=60 c=300 slp=300 wt=111 wrd=0
+47027:[guest] veridian-ldd guest: w25pz legP i=120 c=300 slp=300 wt=111 wrd=0
+49120:[guest] veridian-ldd guest: w25pz legP i=180 c=300 slp=300 wt=111 wrd=0
+51214:[guest] veridian-ldd guest: w25pz legP i=240 c=300 slp=300 wt=111 wrd=0
+52691:[guest] veridian-ldd guest: w25pz legP done
+54673:[guest] veridian-ldd guest: w25pz dbg tid=375 itr=300 gate=2 wrd=0 ctr=600 wts=111 ctid=375 jin=0
+
+## C. census + teardown
+111370:[vmm_smoke] w25pt done: map=1 tl0=1 crt=1 jn=1 mtx=1 tls=1 det=1 shm=1 unm=1
+111378:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+## D. FEATURED member evidence (hvc0 door)
+4488:[vmm_smoke] w24 hvc0in staged n=34
+41336:[vmm_smoke] w24hvc0 done: cmdst=34
+111355:[vmm_smoke] w24hvc0 done: cmdst=34
+
+## E. fail/fault/BUG substring census (no kernel faults)
+w25pt fail : 0
+w25pt leg  : 0
+kernel BUG : 0

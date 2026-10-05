@@ -1,0 +1,150 @@
+TIMESTAMP
+  2026-10-04 (rev-w25-fork-exec lane day)
+
+RUNNER
+  Devin session -- hostile review lane; authored deliverables
+  only (docs/reviews, pin file, evidence dir, TRACK-U row,
+  lib.rs admits, .gitignore negations, this sidecar).
+  ZERO kernel/src/shared/init/vmm_smoke/tools bytes.
+
+BASE
+  detached worktree at b202c7d21 -- the impl merge tip this
+  lane branched from (feat/w25-fork-exec merged onto
+  wave1/integration at b202c7d21, parents de260a897 /
+  772576788; lane-scope window de260a897..b202c7d21 = 13
+  files, prod delta exactly 5: init/src/loader.rs,
+  tools/linux-guest/pack-w25-forkexec-initramfs.sh,
+  tools/linux-guest/src/w25-fx-child.c,
+  tools/linux-guest/src/w25-fx-init.c,
+  vmm_smoke/src/linux_leg.rs).
+
+BRANCH
+  rev/w25-fork-exec (off b202c7d21)
+
+PR
+  base wave1/integration -- opened at lane end; no merge.
+
+VERDICT
+  REVISE -- 0 critical / 0 major / 1 minor / 4 notes.
+  Full findings: docs/reviews/REVIEW-W25-FORK-EXEC.md.
+
+HOSTILE METHOD
+  Every claim of the lane's deliverables re-derived from the
+  committed carrier bytes, not the prose: all eleven w25fx +
+  w25fz marks plus the w25fx census re-extracted verbatim at
+  the doc's own 1-based line numbers (sha256
+  d8f2447b01a1ecca6a4866604a3e5e4e9550efee8b2bf56c2926b17c13eed910,
+  86,705 lines); each census field recounted against the raw
+  ledger and its sibling families; pid / wait4-status /
+  -ECHILD / canary decode arithmetic recomputed (fork rc ==
+  child pid 374 corroborated by the child's own getpid inside
+  the exec'd image, st=0x5a00 -> WIFEXITED+WEXITSTATUS 90,
+  re-wait lands -ECHILD -10, ov=0x1111 cv=0x2222 pv=0x1111
+  excludes shared write-back); the persona audited as REAL
+  syscalls end to end (x86_64 nrs 57/59/61/39/110/22/33/0/1/3/
+  231 field-by-field, two distinct -nostdlib statics rebuilt
+  here -- init 10,512 B / child 9,672 B, syscall insns in
+  disassembly, kernel-chosen values no persona fabricates);
+  the executed kernel provenance chased to the committed stock
+  payload kernel/payloads/linux/bzImage (Alpine
+  6.6.14-0-virt banner match) -- finding the doc's + sidecar's
+  "buildroot payload via build.sh" claim false on both
+  surfaces (F-W25FX-REV-4); the census negative check closed
+  (fail-loud marks absent, each leg individually required,
+  pending() remnant-only mirror); stage_span re-aim verified
+  by live ELF measure at BOTH tips (pre-lane de260a897 119
+  PT_LOAD / demand 136, fused b202c7d21 120 / 137 / band
+  4025); TRACK-U row read field-by-field; .gitignore
+  negations + merge window scope audited.
+
+REVIEW INVOCATION
+  cat the lane's claims, then prove each or break it:
+  parse carrier verbatim -> census recount + fail-loud
+  negative check -> pid/wstatus/ECHILD/canary decode ->
+  persona syscall-realness + payload provenance -> stage_span
+  live re-measure -> TRACK-U/.gitignore/scope audit ->
+  SOUND|REVISE + defect_* pins.
+
+EVIDENCE (what this lane carries)
+  * docs/reviews/REVIEW-W25-FORK-EXEC.md -- the review.
+  * kernel/tests/r01a-host/src/r_rev_w25_fork_exec.rs --
+    16 tests: 11 green re-derivation pins + 5 defect_* pins
+    asserting FIXED states (expected-red until corr).
+  * kernel/logs/rev-w25-fork-exec/ --
+    evidence-slices.log (verbatim needle extractions),
+    source-audit.log (mechanism anchors),
+    suite-failed-diff.txt (paired FAILED-name comm diff).
+  * kernel/logs/solo-integration/rev-w25-fork-exec.cmd.txt
+    -- this sidecar.
+  * TRACK-U-NATIVE-USERLAND.md -- the
+    `| w25-fork-exec-rev |` END row.
+  * kernel/tests/r01a-host/src/lib.rs -- sorted MODS insert +
+    pair-adjacent ROWS insert + END decl append.
+  * .gitignore -- +2 negations
+    `!kernel/logs/rev-w25-fork-exec/**/*.log` and
+    `!kernel/logs/rev-w25-fork-exec/**/*.txt`.
+  * ZERO kernel/src/shared/init/vmm_smoke/tools bytes
+    authored; ZERO impl-pin/doc/sidecar edits.
+
+GATES
+  * host pin suite: paired base-vs-head below.
+  * bash tools/check-abi-freeze.sh -- clean (PASS: 2 drifted
+    rows covered by 1 amendment-backed marker; provenance walk
+    empty; frozen surface identical to committed manifest).
+  * cargo +nightly-2026-09-02 build -p vmm_smoke --target
+    x86_64-unknown-none --release --features
+    w22-virtio-console -- clean (finished in 18.72s);
+    check -p vmm_smoke same feature set -- clean (14.58s).
+  * US-ASCII on all authored bytes.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm)
+  base  detached worktree @b202c7d21:
+    test result: FAILED. 9849 passed; 668 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 35.32s
+  head  this worktree (lane tip):
+    test result: FAILED. 9859 passed; 674 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 34.10s
+  head-only (new red): the five defect_* pins --
+    defect_m_w25fx_rev4_payload_provenance_mislabeled,
+    defect_n_w25fx_rev1_all_stage_fields_literal,
+    defect_n_w25fx_rev2_frk_fail_prefix_collision,
+    defect_n_w25fx_rev3_go_pipe_gate_rcs_unchecked,
+    defect_n_w25fx_rev5_tracker_gitignore_missing --
+    expected-red by design until corr-w25-fork-exec, plus
+    rev_lane_bookkeeping which is red in that run only because
+    suite-failed-diff.txt had not been written yet; it went
+    green on the post-sidecar verification run. All 11 green
+    re-derivation pins pass.
+  healed (base-red -> head-green): none.
+  full diff: kernel/logs/rev-w25-fork-exec/suite-failed-diff.txt
+
+RESIDUALS (named, out of scope)
+  * F-W25FX-REV-4 (m) is a record-class finding: the executed
+    kernel IS the committed Alpine 6.6.14-0-virt payload
+    (verified inside kernel/payloads/linux/bzImage); only its
+    provenance label is wrong on two authored surfaces. The
+    mechanism evidence stands.
+  * F-W25FX-REV-1..3,5 (n) are record/naming-class: literal
+    aggregate fields, a latent needle collision, unchecked
+    gate rcs, a tracker-scope omission -- no census value,
+    decode, or syscall provenance was faulted.
+  * The COW witness bounds write-protect/copy vs shared
+    write-back but cannot distinguish a lazy COW fault from
+    an eager fork-time copy -- a distinction the doc does not
+    claim.
+  * The child verifies argc/argv/envp/terminator but not
+    argv[3]==NULL or the auxv words; the doc claims only the
+    enumerated fields.
+  * timestamp_start == timestamp_end in the carrier .cmd.txt
+    is the sibling convention (7 of 9 w25 carriers identical)
+    -- the wrapper writes both stamps post-run.
+  * The :41450 banner reprint is the w9 leg's guest-logbuf
+    dump, not a second guest boot.
+  * Sibling drift watch: no new reds beyond this lane's own
+    pins -- pre-existing expected-red/drift sets are shared
+    base-vs-head and classified in suite-failed-diff.txt.
+  * Mid-lane incident (self-reported): an accidental
+    workspace-wide `cargo fmt` invocation reformatted ~196
+    tracked files in this worktree; reverted before commit.
+    The paired run above is post-revert; the polluted run's
+    attribution is noted in suite-failed-diff.txt.

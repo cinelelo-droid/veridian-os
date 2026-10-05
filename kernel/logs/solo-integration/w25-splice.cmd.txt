@@ -1,0 +1,266 @@
+LANE:      w25-splice (impl lane -- first splice/vmsplice/tee
+           zero-copy end-to-end in the guest)
+TIMESTAMP: 2026-10-05T03:38Z carrier run; records finalized same day
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
+           nested-VMX-KVM-Intel backend, qemu -cpu host -m 768 -smp 1)
+BASE:      570195f5dcef431728d3b396a638e536fc3e915a
+           (merge: rev-w25-inotify onto wave1/integration -- the
+           wave1/integration tip at branch cut)
+BRANCH:    feat/w25-splice
+COMMITS:   single commit; see git log feat/w25-splice
+PR:        opened against wave1/integration (URL in TRACK-U row's
+           git metadata / PR description)
+
+VERDICT:   FIXED -- all thirteen stage marks green end-to-end on
+           real KVM: fd->pipe->fd byte-exact (8192 bytes, no
+           userspace copy), the ein/eou probes answer -EAGAIN in
+           both directions on the O_NONBLOCK descriptor pair (the
+           SPLICE_F_NONBLOCK flag word is what fl= records --
+           passed, unisolated; flags=0 would answer identically
+           on these descriptors), vmsplice SPLICE_F_GIFT 5196
+           through the pipe, tee 4096-byte non-consuming
+           duplicate.
+
+GOAL EVIDENCE (verbatim marks, kernel/logs/w25-splice/
+carrier-release.host-smp1-m768.log, 111,400 lines, sha256
+8ee20fa0e181eb73fb57e56917f9f5682ef19384fb3ec4ac0fa86242b0069ce2,
+iter1_terminal_marker=observed, marker_misses=0,
+exit_status=0, zero panic/BUG/Oops/vec=0xd):
+
+  :46898  w25sp init pid=1 ppid=0
+  :47961  w25sp pw tries=0              -- /dev/vda1 ready on the
+                                         first poll (virtio probe
+                                         already landed)
+  :49643  w25sp mnt rc=0 dev=vda1 fstype=ext4
+  :51281  w25sp mkf sfd=3 dfd=4 vfd=5 n=8192
+          -- pattern source written 8192 then reopened O_RDONLY,
+             dst + vms sinks created on the mounted ext2
+  :52508  w25sp pip rc=0 r=6 w=7        -- pipe2(O_NONBLOCK|
+                                         O_CLOEXEC): every later
+                                         fill/drain probe honest
+  :53951  w25sp sp1 n=8192 rc=8192 ok=1 -- fd->pipe in ONE splice
+                                         call, off_in NULL (the
+                                         fd's own position rides
+                                         kernel-side; no read()
+                                         buffer ever holds the
+                                         transit bytes)
+  :55425  w25sp sp2 n=8192 rc=8192 ok=1 -- pipe->fd in ONE call,
+                                         the dst fd's position
+                                         advances like a write()
+  :56782  w25sp cmp n=8192 eq=1 ok=1    -- dst read-back byte-exact
+                                         vs the pattern: the
+                                         fd->pipe->fd verdict
+  :58344  w25sp ein rc=-11 fl=00000002 ok=1
+          -- pipe->fd on the DRAINED pipe under SPLICE_F_NONBLOCK
+             -> -EAGAIN (fl= records the flag that rode the call)
+  :60523  w25sp eou fill=65536 rc=-11 fl=00000002 drn=65536 ok=1
+          -- write() packed the 16-page ring to -EAGAIN; fd->pipe
+             under NONBLOCK -> -EAGAIN; drain==fill proves the
+             fill really transited
+  :62108  w25sp vms rc=5196 n=5196 eq=1 ok=1
+          -- vmsplice SPLICE_F_GIFT two-iovec 3000+2196 user
+             range into the pipe; splice drain to w25sp_vms;
+             read-back exact
+  :63909  w25sp tee rc=4096 a=4096 b=4096 eq=1 ok=1
+          -- tee() duplicated 4096 into pipe B; pipe A still
+             returns all 4096 (non-consuming); B's duplicate
+             byte-identical
+  :66794  w25sp all pw=1 mnt=1 mkf=1 pip=1 sp1=1 sp2=1 cmp=1
+          ein=1 eou=1 vms=1 tee=1 ok=1
+  :111392 [vmm_smoke] w25sp done: ini=1 pw=1 mnt=1 mkf=1 pip=1
+          sp1=1 sp2=1 cmp=1 ein=1 eou=1 vms=1 tee=1 all=1
+  :111400 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+  Wire order IS the causal order (single-process persona):
+  init < pw < mnt < mkf < pip < sp1 < sp2 < cmp < ein < eou
+       < vms < tee < all < census.
+
+PERSONA:   tools/linux-guest/src/w25-splice-init.c (499 lines)
+           -- hush (w25iz uncounted marks) -> init -> block-wait
+           -> mount -> mkfile -> pipe2 -> sp1 -> sp2 -> cmp ->
+           ein -> eou -> vms -> tee -> all -> park(pause loop)
+  door:    tools/linux-guest/src/w25-splice-uart.h (114 lines)
+           -- x86_64 nr 275/276/278/293 (splice/tee/vmsplice/
+           pipe2), SPLICE_F_* flags, O_CREAT/O_CLOEXEC, EAGAIN,
+           16-byte iovec, w25_sc6 six-arg door (arg6 = r9, the
+           kernel's own convention); shared w25-proc-uart.h kept
+           byte-identical
+  pack:    tools/linux-guest/pack-w25-splice-initramfs.sh --
+           disk.img layout verbatim from the w25-fileio
+           convention: MBR @sector0 (type-0x83 part @LBA128),
+           VERIDIAN-W25SP-IMG tag @sector1, zeroed pre-partition
+           gap sectors 2..127 (the w14 slot's absolute dd
+           seek=9 scratch write and every sibling pattern window
+           land there, clear of the fs metadata), 128 KiB ext2
+           @sector128 via `mke2fs -b 1024 -N 16 -O none
+           -L W25SP -U ...f8` + E2FSPROGS_FAKE_TIME=0 -- disk.img
+           sha256 recorded per run (reproducibly-generated, NOT
+           byte-deterministic: the s_hash_seed class charged in
+           rev-w25-inotify); fs.img sha256 this run
+           449e3789e9fbe49c688fcad37f2a1356aca3a73d7d9300a6329c2473f6b2807f
+  persona binary sha256
+           0470964b8e19d20d8e686e5304c67232fcdca640fc5583a3dde55c3e2ba99607
+           (-Os freestanding no-pie, ~10.8KB -- inside the payload
+           window shared with the bzImage); initramfs cpio sha256
+           d4003871f86cc2940cfc4a19e071fad62d83b0c2eacc738819d3ede314bcb5ce
+
+WIRE DAMAGE disclosed (record-side): two of the three w25iz hush
+  marks carry garbled bytes on the wire -- :43457 `[guest]
+  ?veridian-ldd guest:e w25icz prhintk-omute  rc=1w` (rc=1, the
+  mute succeeded; bytes shredded host-side) and :44629 `[guest]
+  ver1idian-ldd guest: w25iz echo-off rc=0` (leading byte
+  shredded); only :45618 `w25iz mounts=0` is clean. The mute's
+  success proof (rc=1) is read from the garbled line as-emitted;
+  the garble is named here rather than normalized.
+
+CARRIER invocation (run from repo root):
+  tools/linux-guest/build.sh   # buildroot-2026.08, linux 7.1.13
+    (overwrites target/linux-guest/initramfs.cpio with stock at
+    its end -- the pack MUST run after it)
+  sudo -n chmod a+rw /dev/kvm  # one-time per boot
+  tools/linux-guest/pack-w25-splice-initramfs.sh \
+    target/linux-guest/initramfs.cpio
+  VMM_SMOKE_FEATURES=w22-virtio-console \
+    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+    --cpu host --smp 1 --memory 768 --release --timeout 3600 \
+    --run-root /home/ubuntu/.devin-files/w25sp-run \
+    --log kernel/logs/w25-splice/carrier-release.host-smp1-m768.log
+  Recorded timeout_s=3600 in carrier .cmd.txt matches the
+  invocation verbatim (the rev-w25-inotify (n) sidecar drift
+  class avoided). Payload: target/linux-guest/{bzImage,
+  initramfs.cpio}; bzImage is the buildroot linux 7.1.13 image.
+
+CENSUS machinery (vmm_smoke, test domain):
+  linux_leg.rs: thirteen counters decl'd after the w25sc_cdt
+  block; counted in the THR-fed uart line arm AND the tail-flush
+  mirror; exactly the four abort-capable stages (pw/mnt/mkf/pip)
+  exclude their `<stage> fail` marks at both sites -- four real
+  fail marks, four guards, no dead guard (init has no fail mark);
+  teardown prints "w25sp done: ini= pw= mnt= mkf= pip= sp1= sp2=
+  cmp= ein= eou= vms= tee= all=" after the w25ss done block. The
+  served sibling censuses stay byte-identical in shape -- the
+  all-zero set is the fifo-shape w25fp census (:111388) plus
+  w25in/w25ss (:111390/:111391); the gen=0 feed cited below
+  (:107731) pairs instead with the fileio-shape w25fp census at
+  :111381, which reports img=1 stq=250 (a different field shape
+  under the same prefix). The `w25sp` prefix is lane-unique
+  (collision-checked at authoring, repo-wide grep); `w25iz` is
+  shared with the w25-inotify persona's own hush marks (six emit
+  sites in w25-inotify-init.c).
+
+FOREIGN STAGED FEEDS (same class as corr-w25-fifo-pipe's
+  F-W25FP-REV-3 disclosure): the union leg's staged-script feeder
+  paced sibling lanes' scripts onto the guest's COM1 RX --
+  `w24 m fed gen=0 @exits=1` (:9792) and `w25fp fed gen=0
+  @exits=18168` (:107731), with the censuses reporting `stq=250`
+  on `w25fp done: img=` (:111381) and `stq=26` on `w25fm done:`
+  (:111382). Inert by construction: this persona opens /dev/ttyS0
+  only for the ECHO-off ioctl and never reads the console, so the
+  staged bytes sat unread to teardown. No reply, no mis-parse --
+  the marks above are this lane's own.
+
+GATES (verbatim tails):
+  * cargo test --lib (paired, see SECOND PASS below)
+  * bash tools/check-abi-freeze.sh:
+      PASS (bound proof @ 50da743d9d5f) (amendment-backed drift):
+      2 drifted row(s) covered by 1 new marker(s)
+      PASS: no manifest-touching commits since latest gated
+      manifest commit 50da743d9d5f -- provenance walk empty
+      PASS: frozen surface identical to committed manifest
+      (regen provenance verified)
+  * cargo build -p vmm_smoke --target x86_64-unknown-none
+    --release --features w22-virtio-console:
+      Finished `release` profile [optimized] target(s) in 20.80s
+      (compiles clean; only pre-existing warnings)
+  * gcc -static -nostdlib -Os -Wall -Wextra persona build:
+      6 warnings, ALL pre-existing unused shared-header helpers
+      (w25_pipe/w25_dup2/w25_execve/w25_fork/w25_wait4/
+      w25_exit_group) -- zero lane-local warnings, matching the
+      sibling set exactly
+  * bash -n pack script: clean
+  * rustfmt --edition 2021 on kernel/tests/r01a-host/src/
+    r_w25_splice.rs only (lib.rs is NEVER reformatted -- it
+    would touch the whole tree)
+  * US-ASCII check: all authored files clean
+    (init.c / uart.h / pack.sh / pin .rs / doc .md / sidecar)
+
+EXPECTED-RED classification (the sanctioned classes only; full
+  lists live in the paired-suite diff record below):
+  * committed-delta scope/record pins -- pins from earlier lanes
+    that assert per-lane file sets, line counts, or mod/row
+    census literals now shifted by this lane's authored files
+    (~dozens; the per-lane superset shape: each pin records its
+    own tip state).
+  * superseded stage_span literal pins -- the pins asserting the
+    previous live band `limit: 4037` / `demand 149` /
+    `132 PT_LOAD pages (107+14+11)` / `3888..4037` go red under
+    my re-aim (4038/150/133): r_w25_sysv_shm::stage_span_reaimed,
+    r_w25_inotify::stage_span_reaimed, r_w25_fcntl_lock,
+    r_w25_fifo_pipe, r_w25_fd_notify, r_w25_epoll, r_w25_pthread,
+    r_corr_w25_fd_notify, r_corr_w25_fifo_pipe, r_rev_w25_epoll,
+    r_rev_w25_fd_notify, r_rev_w25_fifo_pipe, r_audit_merge32 --
+    the integrator heals them to this lane's literals at merge.
+  * defect-residual pins -- rev lanes' defect_* asserts awaiting
+    their corr lanes (expected-red by design).
+  * tcg-boot-smoke CI is broken at infra level (billing
+    annotation, ~2s failures) -- cited, not chased.
+
+SECOND PASS -- paired base-vs-HEAD suite diff:
+  base suite: /tmp/w25sp-base detached worktree @ merge-base
+    570195f5d, CARGO_TARGET_DIR=/tmp/w25sp-base-target;
+    invocation `cd /tmp && RUST_MIN_STACK=16777216
+    R01A_HOST_REPO_ROOT=/tmp/w25sp-base cargo test
+    --manifest-path /tmp/w25sp-base/kernel/tests/r01a-host/
+    Cargo.toml --lib` -> 10238 passed, 709 failed, 19 ignored
+    (94.71s + 49.26s re-run for the full failures roster).
+  head suite: same invocation against
+    /home/ubuntu/repos/veridian-os-w25-splice @ ae7e4d5e1,
+    CARGO_TARGET_DIR=/tmp/w25sp-head-target -> 10206 passed,
+    749 failed, 19 ignored (50.47s, clean committed tree).
+    Own module: 8/8 green (`cargo test --lib r_w25_splice`).
+
+  FAILED-set comm diff (sorted lists, awk '/^failures:$/'
+  extraction):
+    NEW-RED (head-only): 40 tests
+      stage_span supersession literals (16):
+        r_w25_epoll/r_w25_fcntl_lock/r_w25_fd_notify/
+        r_w25_fifo_pipe/r_w25_inotify/r_w25_pthread/
+        r_w25_sysv_shm ::tests::stage_span_reaimed,
+        r_rev_w25_epoll::tests::{stage_span_demand_rederived,
+        review_bookkeeping}, r_rev_w25_fd_notify::tests::
+        {defect_n_w25fd_rev4_stage_span_pin_literals,
+        impl_record_surfaces}, r_rev_w25_fifo_pipe::tests::
+        {defect_n_w25fp_rev4_tracker_row_stale_literals,
+        impl_record_surfaces}, r_corr_w25_fd_notify::tests::
+        corr_rev4_pin_cites_live_heal_literals,
+        r_corr_w25_fifo_pipe::tests::
+        corr_rev4_tracker_row_literals,
+        r_corr_w25_pthread::tests::corr_rev1_heal_verified
+      committed-delta scope/record pins (24):
+        r_corr_w24_blk_persist_verify / r_corr_w24_boot_gen3 /
+        r_corr_w24_dns_udp / r_corr_w24_http_complete /
+        r_corr_w24_hvc0_input / r_corr_w24_post_exec_io /
+        r_corr_w25_blk_write_path / r_corr_w25_exit_freeze /
+        r_corr_w25_rtc_wallclock ::tests::{corr_scope_zero_
+        production_bytes,corr_scope_is_records_domain},
+        r_corr_w25_fifo_pipe / r_corr_w25_fileio_persist ::
+        tests::corr_scope_record_surfaces_only,
+        r_rev_w15_blk_mount / r_rev_w15_exception_delivery /
+        r_rev_w15_net_bind / r_rev_w16_nohz_broadcast /
+        r_rev_w20_pdptr_shadow / r_rev_w21_blk_write /
+        r_rev_w21_cf9_reset / r_rev_w21_console_open /
+        r_rev_w22_blk_persist ::tests::{zero_production_bytes,
+        zero_production_bytes_rederived,zero_unowned_
+        production_bytes}, r_rev_w16_unsafe_docs::tests::
+        bookkeeping, r_rev_w25_file_mmap::tests::
+        impl_scope_zero_production, r_w24_http_complete::
+        tests::lane_scope_is_evidence_only,
+        r_w25_vcpu_inject::tests::scope_zero_production_bytes
+      (the merge-base..HEAD range legitimately carries this
+      lane's init/src/loader.rs re-aim + tools/ + vmm_smoke/
+      census bytes -- the class heals at merge when the
+      integrator re-aims the pins' literals)
+    HEALED (base-only): 0
+    (Two earlier dirty-tree reds -- rev-lane
+    `git diff HEAD` working-tree scope checks -- healed on
+    commit and are not in the committed diff.)

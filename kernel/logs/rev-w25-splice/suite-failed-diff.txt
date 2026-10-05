@@ -1,0 +1,22 @@
+# rev-w25-splice -- paired FAILED-name comm diff (verbatim)
+# base: detached worktree /tmp/wt-base-splice @a46027d44
+# head: this worktree (lane tip) -- rev-w25-splice
+# extraction: awk /^failures:$/,/^test result:/ | sort -u | comm
+
+## tails
+base: test result: FAILED. 10294 passed; 706 failed; 19 ignored; 0 measured; 0 filtered out; finished in 47.32s
+head: test result: FAILED. 10311 passed; 712 failed; 19 ignored; 0 measured; 0 filtered out; finished in 46.75s
+
+## head-only (newly red):  6 tests
+r_rev_w25_splice::tests::defect_m_w25sp_rev1_nonblock_flag_not_isolated
+r_rev_w25_splice::tests::defect_n_w25sp_rev2_abort_still_counts_stage
+r_rev_w25_splice::tests::defect_n_w25sp_rev3_sidecar_line_counts_drift
+r_rev_w25_splice::tests::defect_n_w25sp_rev4_w25iz_shared_prefix
+r_rev_w25_splice::tests::defect_n_w25sp_rev5_w25fp_census_not_all_zero
+r_rev_w25_splice::tests::defect_n_w25sp_rev6_garbled_hush_marks_undisclosed
+
+## healed (base-red -> head-green):  0 tests
+
+## classification
+r_rev_w25_splice::tests::defect_{m,n}_w25sp_rev{1..6}_* x6 -- the review
+  defect pins, expected-red by design (assert FIXED states).

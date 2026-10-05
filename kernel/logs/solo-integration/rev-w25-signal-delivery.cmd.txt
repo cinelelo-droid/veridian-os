@@ -1,0 +1,119 @@
+TIMESTAMP
+  2026-10-04 (rev-w25-signal-delivery lane day)
+
+RUNNER
+  Devin session -- hostile review lane; authored deliverables
+  only (docs/reviews, pin file, evidence dir, TRACK-U row,
+  lib.rs admits, .gitignore negations, this sidecar).
+  ZERO kernel/src/shared/init/vmm_smoke/tools bytes.
+
+BASE
+  detached worktree at f731bb039 -- the impl merge tip this
+  lane branched from (feat/w25-signal-delivery merged onto
+  wave1/integration at f731bb039, parents 63ca659c1 /
+  d741ea623; lane-scope window 63ca659c1..f731bb039 = 13
+  files, prod delta exactly 5: init/src/loader.rs,
+  tools/linux-guest/pack-w25-sig-initramfs.sh,
+  tools/linux-guest/src/w25-sig-init.c,
+  tools/linux-guest/src/w25-sig-uart.h,
+  vmm_smoke/src/linux_leg.rs).
+
+BRANCH
+  rev/w25-signal-delivery (off f731bb039)
+
+PR
+  base wave1/integration -- opened at lane end; no merge.
+
+VERDICT
+  SOUND -- 0 critical / 0 major / 0 minor / 6 notes.
+  Full findings: docs/reviews/REVIEW-W25-SIGNAL-DELIVERY.md.
+
+HOSTILE METHOD
+  Every claim of the lane's deliverables re-derived from the
+  committed carrier bytes, not the prose: all twelve w25sg
+  marks + the w25sig census re-extracted verbatim at the
+  doc's own 1-based line numbers (sha256
+  58e34cd947e7d3db6fc069367ca6a0377814336f3f1032a90fc3e133f4016c26,
+  106,678 lines); each census field recounted against the
+  raw ledger and its siblings; pid / siginfo / wait4 status
+  decode arithmetic recomputed (SI_USER si_code=0, wstatus
+  zero-fill, second-fork SIGSEGV death); the signal chain
+  order verified mark-by-mark against syscall boundaries;
+  persona honesty audited (real fork'd children pid 46/47,
+  w25_kill(w25_getppid(), W25_SIGUSR1), movq $15 restorer,
+  volatile NULL store); the pending-delivery proof closed
+  (mask held continuously ins->unblock, exactly two
+  w25_rt_sigprocmask callsites); stage_span re-aim verified
+  by live ELF measure at both tips (base 118 PT_LOAD /
+  demand 135 / band 4023, fused 119 / 136 / 4024); TRACK-U
+  row read field-by-field against reality; .gitignore
+  negations, lane-scope merge window, and fabricated-census
+  candidates all enumerated and refuted.
+
+REVIEW INVOCATION
+  cat the lane's claims, then prove each or break it:
+  parse carrier verbatim -> census field recount -> pid /
+  siginfo / wstatus decode -> persona + pending-delivery
+  provenance -> stage_span live re-measure -> TRACK-U /
+  .gitignore / scope audit -> SOUND|REVISE + defect_* pins.
+
+EVIDENCE (what this lane carries)
+  * docs/reviews/REVIEW-W25-SIGNAL-DELIVERY.md -- the review.
+  * kernel/tests/r01a-host/src/r_rev_w25_signal_delivery.rs --
+    16 tests: 10 green re-derivation pins + 6 defect_* pins
+    asserting FIXED states (expected-red until corr).
+  * kernel/logs/rev-w25-signal-delivery/ --
+    evidence-slices.log (verbatim needle extractions),
+    source-audit.log (mechanism anchors),
+    suite-failed-diff.txt (paired FAILED-name comm diff).
+  * kernel/logs/solo-integration/rev-w25-signal-delivery.cmd.txt
+    -- this sidecar.
+  * TRACK-U-NATIVE-USERLAND.md -- the
+    `| w25-signal-delivery-rev |` END row.
+  * kernel/tests/r01a-host/src/lib.rs -- sorted MODS insert +
+    pair-adjacent ROWS insert + END decl append.
+  * .gitignore -- +2 negations
+    `!kernel/logs/rev-w25-signal-delivery/**/*.{log,txt}`.
+  * ZERO kernel/src/shared/init/vmm_smoke/tools bytes
+    authored; ZERO impl-pin/doc/sidecar edits.
+
+GATES
+  * host pin suite: paired base-vs-head below.
+  * bash tools/check-abi-freeze.sh -- clean (PASS; all 73
+    manifest-touching transitions amendment-covered, frozen
+    surface identical to committed manifest).
+  * cargo +nightly-2026-09-02 build -p vmm_smoke --target
+    x86_64-unknown-none --release --features
+    w22-virtio-console -- clean (finished in 18.47s).
+  * US-ASCII on all authored bytes.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm)
+  base  detached worktree @f731bb039:
+    test result: FAILED. 9826 passed; 660 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 57.36s
+  head  this worktree (lane tip e4da2a2ee):
+    test result: FAILED. 9836 passed; 666 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 56.60s
+  head-only (new red): exactly the six defect_* pins --
+    defect_n_w25sig_rev1_all_stage_fields_literal,
+    defect_n_w25sig_rev2_ret_rc_provenance_unlabeled,
+    defect_n_w25sig_rev3_printk_mute_mark_absent,
+    defect_n_w25sig_rev4_tracker_gitignore_missing,
+    defect_n_w25sig_rev5_ins_fail_prefix_collision,
+    defect_n_w25sig_rev6_reap_mark_unpinned --
+    expected-red by design until corr-w25-signal-delivery.
+    All 10 green pins pass (incl. rev_lane_bookkeeping).
+  healed (base-red -> head-green): none.
+  full diff: kernel/logs/rev-w25-signal-delivery/suite-failed-diff.txt
+
+RESIDUALS (named, out of scope)
+  * n-W25SIG-REV-1..6 are all record/naming-class: the six
+    defect pins assert doc/pin-file FIXED states only; no
+    mechanism, census value, or syscall provenance was
+    faulted.
+  * The `w25sg all` stage fields being all-line literals is
+    faithful coverage of this carrier but names no
+    byte-exact claim beyond it (F-W25SIG-REV-1).
+  * `w25sg ret rc=` binds the unblocking rt_sigprocmask rc,
+    not a rt_sigreturn completion -- benign here (rc=0 both
+    ways) but unlabeled in the doc (F-W25SIG-REV-2).

@@ -1,0 +1,51 @@
+rev-w25-fork-exec paired suite FAILED-name diff.
+BASE: detached worktree at b202c7d21 (the impl merge tip this
+lane branched from, parents de260a897 / 772576788).
+HEAD: rev/w25-fork-exec lane tip (all deliverables
+committed).
+
+Invocation (both legs, verbatim):
+  cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+  cargo +nightly-2026-09-02 test --manifest-path <wt>/ \
+  kernel/tests/r01a-host/Cargo.toml --lib
+
+Verbatim result tails:
+
+  BASE  test result: FAILED. 9849 passed; 668 failed; 19
+        ignored; 0 measured; 0 filtered out; finished in 35.32s
+  HEAD  test result: FAILED. 9859 passed; 674 failed; 19
+        ignored; 0 measured; 0 filtered out; finished in 34.10s
+
+Sorted FAILED-name comm (names extracted from the last
+`failures:` block of each leg):
+
+  HEAD-ONLY (new red at head):
+    r_rev_w25_fork_exec::tests::defect_m_w25fx_rev4_payload_provenance_mislabeled
+    r_rev_w25_fork_exec::tests::defect_n_w25fx_rev1_all_stage_fields_literal
+    r_rev_w25_fork_exec::tests::defect_n_w25fx_rev2_frk_fail_prefix_collision
+    r_rev_w25_fork_exec::tests::defect_n_w25fx_rev3_go_pipe_gate_rcs_unchecked
+    r_rev_w25_fork_exec::tests::defect_n_w25fx_rev5_tracker_gitignore_missing
+    r_rev_w25_fork_exec::tests::rev_lane_bookkeeping
+
+  rev_lane_bookkeeping is red in this run ONLY because this
+  file did not exist yet at run time -- it asserts the
+  deliverable exists; it went green on the verification run
+  after this file + the sidecar landed (see sidecar).
+
+  HEALED (base-red -> head-green): none.
+
+Notes:
+  * The six defect_*-class head-only reds are expected-red by
+    design: each asserts a FIXED state a corr lane heals.
+  * Zero sibling drift carried by this lane's admits: the
+    sorted MODS insert, pair-adjacent ROWS insert, and END
+    decl append drifted no other pin's census (the paired
+    comm is exactly the lane's own names). Sibling
+    stage_span/`limit: 4024`-class literal pins were already
+    red at base (pre-existing drift reds carried in both
+    legs' FAILED sets -- 668 shared names, none new).
+  * An earlier head run executed on a tree polluted by an
+    accidental workspace-wide `cargo fmt` (~196 reformat
+    mods); that run's 232-name head-only set was fmt drift,
+    the tree was reverted to the authored delta, and the run
+    above is the clean attribution.

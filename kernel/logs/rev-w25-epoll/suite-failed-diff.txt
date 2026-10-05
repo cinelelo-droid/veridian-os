@@ -1,0 +1,35 @@
+# rev-w25-epoll paired suite FAILED-set diff
+#
+# base: detached worktree at 528b8c25d (review cut -- merge
+#       83c74d96a + w25-fifo-pipe union + heal)
+# head: rev/w25-epoll tip (this worktree -- review doc +
+#       pin file + evidence + TRACK-U row + lib.rs admits +
+#       .gitignore negations + sidecar)
+#
+# invocation (each worktree):
+#   cd /tmp && RUST_MIN_STACK=16777216 \
+#     R01A_HOST_REPO_ROOT=<wt> \
+#     cargo test --manifest-path \
+#     <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+#
+# base run:  test result: FAILED. 10012 passed; 762 failed;
+#            19 ignored; finished in 62.06s
+# head run:  test result: FAILED. 10026 passed; 767 failed;
+#            19 ignored; finished in 74.70s
+#
+# FAILED-set diff (sorted test names; `diff` output verbatim):
+#
+#   443a444,448
+#   > test r_rev_w25_epoll::tests::defect_m_w25ep_rev1_create1_binds_nr_291 ... FAILED
+#   > test r_rev_w25_epoll::tests::defect_n_w25ep_rev2_lvl_wait_is_250 ... FAILED
+#   > test r_rev_w25_epoll::tests::defect_n_w25ep_rev3_doc_discloses_wt1_rearm ... FAILED
+#   > test r_rev_w25_epoll::tests::defect_n_w25ep_rev4_doc_counts_nineteen_marks ... FAILED
+#   > test r_rev_w25_epoll::tests::defect_n_w25ep_rev5_gate_record_bounds_warnings ... FAILED
+#
+# attribution: the delta is EXACTLY this lane's five
+# defect_* pins asserting the FIXED state -- expected-red
+# by design until a corr lane heals the impl surfaces.
+# +14 passed = this lane's green re-derivation pins.
+# Zero pre-existing failures moved; zero pins elsewhere
+# collided. The base's 762 failures are the inherited
+# expected-red/systemic load, identical in both sets.

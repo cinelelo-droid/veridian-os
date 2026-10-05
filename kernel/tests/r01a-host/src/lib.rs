@@ -11565,6 +11565,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge30", /* Re-aim (audit-merge-30): this lane's pin mod admitted sorted */
         "r_audit_merge31", /* Re-aim (audit-merge-31): this lane's pin mod admitted sorted */
         "r_audit_merge32", /* Re-aim (audit-merge-32): this lane's pin mod admitted sorted */
+        "r_audit_merge33", /* Re-aim (audit-merge-33): this lane's pin mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
@@ -11737,9 +11738,27 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w24_third_reset_bound", /* Re-aim (corr-w24-third-reset-bound): corr pin mod admitted sorted */
         "r_corr_w24_virtio_rng", /* Re-aim (corr-w24-virtio-rng): corr pin mod admitted sorted */
         "r_corr_w25_blk_write_path", /* Re-aim (corr-w25-blk-write-path): corr pin mod admitted sorted */
+        "r_corr_w25_epoll", /* Re-aim (corr-w25-epoll): corr pin mod admitted sorted */
+        "r_corr_w25_eventfd", /* Re-aim (corr-w25-eventfd): corr pin mod admitted sorted */
         "r_corr_w25_exit_freeze", /* Re-aim (corr-w25-exit-freeze): corr pin mod admitted sorted */
+        "r_corr_w25_fd_notify", /* Re-aim (corr-w25-fd-notify): corr pin mod admitted sorted */
+        "r_corr_w25_file_mmap", /* Re-aim (corr-w25-file-mmap): corr pin mod admitted sorted */
+        "r_corr_w25_fileio_persist", /* Re-aim (corr-w25-fileio-persist): corr pin mod admitted sorted */
+        "r_corr_w25_fifo_pipe", /* Re-aim (corr-w25-fifo-pipe): corr pin mod admitted sorted */
+        "r_corr_w25_fork_exec", /* Re-aim (corr-w25-fork-exec): corr pin mod admitted sorted */
+        "r_corr_w25_inotify", /* Re-aim (corr-w25-inotify): corr pin mod admitted sorted */
+        "r_corr_w25_mmap_fault", /* Re-aim (corr-w25-mmap-fault): corr pin mod admitted sorted */
+        "r_corr_w25_mount_fs", /* Re-aim (corr-w25-mount-fs): corr pin mod admitted sorted */
+        "r_corr_w25_posix_mq", /* Re-aim (corr-w25-posix-mq): corr pin mod admitted sorted */
+        "r_corr_w25_pthread", /* Re-aim (corr-w25-pthread): corr pin mod admitted sorted */
         "r_corr_w25_rtc_wallclock", /* Re-aim (corr-w25-rtc-wallclock): corr pin mod admitted sorted */
+        "r_corr_w25_signal_delivery", /* Re-aim (corr-w25-signal-delivery): corr pin mod admitted sorted */
+        "r_corr_w25_signalfd", /* Re-aim (corr-w25-signalfd): corr pin mod admitted sorted */
+        "r_corr_w25_splice", /* Re-aim (corr-w25-splice): corr pin mod admitted sorted */
+        "r_corr_w25_sysv_shm", /* Re-aim (corr-w25-sysv-shm): corr pin mod admitted sorted */
         "r_corr_w25_tcp_listen", /* Re-aim (corr-w25-tcp-listen): corr pin mod admitted sorted */
+        "r_corr_w25_udp_datagram", /* Re-aim (corr-w25-udp-datagram): corr pin mod admitted sorted */
+        "r_corr_w25_unix_socket", /* Re-aim (corr-w25-unix-socket): corr pin mod admitted sorted */
         "r_corr_w25_vcpu_inject", /* Re-aim (corr-w25-vcpu-inject): corr pin mod admitted sorted */
         "r_d3_audit1",
         "r_d3_corr",
@@ -12101,12 +12120,31 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w24_virtio_rng", /* Re-aim (rev-w24-virtio-rng): review pin mod admitted sorted */
         "r_rev_w25_acpi_poweroff", /* Re-aim (rev-w25-acpi-poweroff): review pin mod admitted sorted */
         "r_rev_w25_blk_write_path", /* Re-aim (rev-w25-blk-write-path): review pin mod admitted sorted */
+        "r_rev_w25_epoll", /* Re-aim (rev-w25-epoll): review pin mod admitted sorted */
+        "r_rev_w25_eventfd", /* Re-aim (rev-w25-eventfd): review pin mod admitted sorted */
         "r_rev_w25_exit_freeze", /* Re-aim (rev-w25-exit-freeze): review pin mod admitted sorted */
+        "r_rev_w25_fcntl_lock", /* Re-aim (rev-w25-fcntl-lock): review pin mod admitted sorted */
+        "r_rev_w25_fd_notify", /* Re-aim (rev-w25-fd-notify): review pin mod admitted sorted */
+        "r_rev_w25_file_mmap", /* Re-aim (rev-w25-file-mmap): review pin mod admitted sorted */
+        "r_rev_w25_fifo_pipe", /* Re-aim (rev-w25-fifo-pipe): review pin mod admitted sorted */
+        "r_rev_w25_fileio_persist", /* Re-aim (rev-w25-fileio-persist): review pin mod admitted sorted */
+        "r_rev_w25_fork_exec", /* Re-aim (rev-w25-fork-exec): review pin mod admitted sorted */
         "r_rev_w25_guest_shell", /* Re-aim (rev-w25-guest-shell): review pin mod admitted sorted */
+        "r_rev_w25_inotify", /* Re-aim (rev-w25-inotify): review pin mod admitted sorted */
+        "r_rev_w25_mmap_fault", /* Re-aim (rev-w25-mmap-fault): review pin mod admitted sorted */
+        "r_rev_w25_mount_fs", /* Re-aim (rev-w25-mount-fs): review pin mod admitted sorted */
+        "r_rev_w25_posix_mq", /* Re-aim (rev-w25-posix-mq): review pin mod admitted sorted */
         "r_rev_w25_process_lifecycle", /* Re-aim (rev-w25-process-lifecycle): review pin mod admitted sorted */
+        "r_rev_w25_pthread", /* Re-aim (rev-w25-pthread): review pin mod admitted sorted */
         "r_rev_w25_rtc_wallclock", /* Re-aim (rev-w25-rtc-wallclock): review pin mod admitted sorted */
+        "r_rev_w25_signal_delivery", /* Re-aim (rev-w25-signal-delivery): review pin mod admitted sorted */
+        "r_rev_w25_signalfd", /* Re-aim (rev-w25-signalfd): review pin mod admitted sorted */
+        "r_rev_w25_splice", /* Re-aim (rev-w25-splice): review pin mod admitted sorted */
+        "r_rev_w25_sysv_shm", /* Re-aim (rev-w25-sysv-shm): review pin mod admitted sorted */
         "r_rev_w25_tcp_bulk", /* Re-aim (rev-w25-tcp-bulk): review pin mod admitted sorted */
         "r_rev_w25_tcp_listen", /* Re-aim (rev-w25-tcp-listen): review pin mod admitted sorted */
+        "r_rev_w25_udp_datagram", /* Re-aim (rev-w25-udp-datagram): review pin mod admitted sorted */
+        "r_rev_w25_unix_socket", /* Re-aim (rev-w25-unix-socket): review pin mod admitted sorted */
         "r_rev_w25_vcpu_inject", /* Re-aim (rev-w25-vcpu-inject): review pin mod admitted sorted */
 
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
@@ -12336,14 +12374,33 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_acpi_poweroff", /* Re-aim (w25-acpi-poweroff): this lane's pin mod admitted sorted */
 
         "r_w25_blk_write_path", /* Re-aim (w25-blk-write-path): this lane's pin mod admitted sorted */
+        "r_w25_epoll", /* Re-aim (w25-epoll): this lane's pin mod admitted sorted */
+        "r_w25_eventfd", /* Re-aim (w25-eventfd): this lane's pin mod admitted sorted */
         "r_w25_exit_freeze", /* Re-aim (w25-exit-freeze): this lane's pin mod admitted sorted */
+        "r_w25_fcntl_lock", /* Re-aim (w25-fcntl-lock): this lane's pin mod admitted sorted */
+        "r_w25_fd_notify", /* Re-aim (w25-fd-notify): this lane's pin mod admitted sorted */
+        "r_w25_fifo_pipe", /* Re-aim (w25-fifo-pipe): this lane's pin mod admitted sorted */
+        "r_w25_file_mmap", /* Re-aim (w25-file-mmap): this lane's pin mod admitted sorted */
+        "r_w25_fileio_persist", /* Re-aim (w25-fileio-persist): this lane's pin mod admitted sorted */
+        "r_w25_fork_exec", /* Re-aim (w25-fork-exec): this lane's pin mod admitted sorted */
         "r_w25_guest_shell", /* Re-aim (w25-guest-shell): this lane's pin mod admitted sorted */
+        "r_w25_inotify", /* Re-aim (w25-inotify): this lane's pin mod admitted sorted */
+        "r_w25_mmap_fault", /* Re-aim (w25-mmap-fault): this lane's pin mod admitted sorted */
+        "r_w25_mount_fs", /* Re-aim (w25-mount-fs): this lane's pin mod admitted sorted */
+        "r_w25_posix_mq", /* Re-aim (w25-posix-mq): this lane's pin mod admitted sorted */
         "r_w25_process_lifecycle", /* Re-aim (w25-process-lifecycle): this lane's pin mod admitted sorted */
+        "r_w25_pthread", /* Re-aim (w25-pthread): this lane's pin mod admitted sorted */
 
         "r_w25_rtc_wallclock", /* Re-aim (w25-rtc-wallclock): this lane's pin mod admitted sorted */
         "r_w25_signal_delivery", /* Re-aim (w25-signal-delivery): this lane's pin mod admitted sorted */
+        "r_w25_signalfd", /* Re-aim (w25-signalfd): this lane's pin mod admitted sorted */
+        "r_w25_splice", /* Re-aim (w25-splice): this lane's pin mod admitted sorted */
+        "r_w25_sysv_sem", /* Re-aim (w25-sysv-sem): this lane's pin mod admitted sorted */
+        "r_w25_sysv_shm", /* Re-aim (w25-sysv-shm): this lane's pin mod admitted sorted */
         "r_w25_tcp_bulk", /* Re-aim (w25-tcp-bulk): this lane's pin mod admitted sorted */
         "r_w25_tcp_listen", /* Re-aim (w25-tcp-listen): this lane's pin mod admitted sorted */
+        "r_w25_udp_datagram", /* Re-aim (w25-udp-datagram): this lane's pin mod admitted sorted */
+        "r_w25_unix_socket", /* Re-aim (w25-unix-socket): this lane's pin mod admitted sorted */
         "r_w25_vcpu_inject", /* Re-aim (w25-vcpu-inject): this lane's pin mod admitted sorted */
 
         "r_w2_choreo_pool_headroom", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -12610,6 +12667,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-30 |", /* Re-aim (audit-merge-30): this lane's ledger row admitted sorted */
         "| audit-merge-31 |", /* Re-aim (audit-merge-31): this lane's ledger row admitted sorted */
         "| audit-merge-32 |", /* Re-aim (audit-merge-32): this lane's ledger row admitted sorted */
+        "| audit-merge-33 |", /* Re-aim (audit-merge-33): this lane's ledger row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
         "| audit-pm-internals |", /* Re-aim (audit-pm-internals): this lane's ledger row admitted sorted */
@@ -12760,9 +12818,27 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w24-third-reset-bound |", /* Re-aim (corr-w24-third-reset-bound): corr ledger row admitted sorted */
         "| corr-w24-virtio-rng |", /* Re-aim (corr-w24-virtio-rng): corr ledger row admitted sorted */
         "| corr-w25-blk-write-path |", /* Re-aim (corr-w25-blk-write-path): corr ledger row admitted sorted */
+        "| corr-w25-epoll |", /* Re-aim (corr-w25-epoll): corr ledger row admitted sorted */
+        "| corr-w25-eventfd |", /* Re-aim (corr-w25-eventfd): corr ledger row admitted sorted */
         "| corr-w25-exit-freeze |", /* Re-aim (corr-w25-exit-freeze): corr ledger row admitted sorted */
+        "| corr-w25-fd-notify |", /* Re-aim (corr-w25-fd-notify): corr ledger row admitted sorted */
+        "| corr-w25-file-mmap |", /* Re-aim (corr-w25-file-mmap): corr ledger row admitted sorted */
+        "| corr-w25-fifo-pipe |", /* Re-aim (corr-w25-fifo-pipe): corr ledger row admitted sorted */
+        "| corr-w25-fileio-persist |", /* Re-aim (corr-w25-fileio-persist): corr ledger row admitted sorted */
+        "| corr-w25-fork-exec |", /* Re-aim (corr-w25-fork-exec): corr ledger row admitted sorted */
+        "| corr-w25-inotify |", /* Re-aim (corr-w25-inotify): corr ledger row admitted sorted */
+        "| corr-w25-mmap-fault |", /* Re-aim (corr-w25-mmap-fault): corr ledger row admitted sorted */
+        "| corr-w25-mount-fs |", /* Re-aim (corr-w25-mount-fs): corr ledger row admitted sorted */
+        "| corr-w25-posix-mq |", /* Re-aim (corr-w25-posix-mq): corr ledger row admitted sorted */
+        "| corr-w25-pthread |", /* Re-aim (corr-w25-pthread): corr ledger row admitted sorted */
         "| corr-w25-rtc-wallclock |", /* Re-aim (corr-w25-rtc-wallclock): corr ledger row admitted sorted */
+        "| corr-w25-signal-delivery |", /* Re-aim (corr-w25-signal-delivery): corr ledger row admitted sorted */
+        "| corr-w25-signalfd |", /* Re-aim (corr-w25-signalfd): corr ledger row admitted sorted */
+        "| corr-w25-splice |", /* Re-aim (corr-w25-splice): corr ledger row admitted sorted */
+        "| corr-w25-sysv-shm |", /* Re-aim (corr-w25-sysv-shm): corr ledger row admitted sorted */
         "| corr-w25-tcp-listen |", /* Re-aim (corr-w25-tcp-listen): corr ledger row admitted sorted */
+        "| corr-w25-udp-datagram |", /* Re-aim (corr-w25-udp-datagram): corr ledger row admitted sorted */
+        "| corr-w25-unix-socket |", /* Re-aim (corr-w25-unix-socket): corr ledger row admitted sorted */
         "| corr-w25-vcpu-inject |", /* Re-aim (corr-w25-vcpu-inject): corr ledger row admitted sorted */
         "| deep-interrupt-audit |", /* Re-aim (deep-interrupt-audit): audit row admitted sorted */
         "| door-3 |",    /* Re-aim (door-3): this lane's ledger row admitted sorted */
@@ -13267,19 +13343,57 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-acpi-poweroff-rev |", /* Re-aim (rev-w25-acpi-poweroff): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
         "| w25-blk-write-path-rev |", /* Re-aim (rev-w25-blk-write-path): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-epoll |", /* Re-aim (w25-epoll): this lane's ledger row admitted sorted */
+        "| w25-epoll-rev |", /* Re-aim (rev-w25-epoll): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-eventfd |", /* Re-aim (w25-eventfd): this lane's ledger row admitted sorted */
+        "| w25-eventfd-rev |", /* Re-aim (rev-w25-eventfd): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-exit-freeze |", /* Re-aim (w25-exit-freeze): this lane's ledger row admitted sorted */
         "| w25-exit-freeze-rev |", /* Re-aim (rev-w25-exit-freeze): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-fcntl-lock |", /* Re-aim (w25-fcntl-lock): this lane's ledger row admitted sorted */
+        "| w25-fcntl-lock-rev |", /* Re-aim (rev-w25-fcntl-lock): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-file-mmap |", /* Re-aim (w25-file-mmap): this lane's ledger row admitted sorted */
+        "| w25-file-mmap-rev |", /* Re-aim (rev-w25-file-mmap): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-fd-notify |", /* Re-aim (w25-fd-notify): this lane's ledger row admitted sorted */
+        "| w25-fd-notify-rev |", /* Re-aim (rev-w25-fd-notify): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-fifo-pipe |", /* Re-aim (w25-fifo-pipe): this lane's ledger row admitted sorted */
+        "| w25-fifo-pipe-rev |", /* Re-aim (rev-w25-fifo-pipe): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-fileio-persist |", /* Re-aim (w25-fileio-persist): this lane's ledger row admitted sorted */
+        "| w25-fileio-persist-rev |", /* Re-aim (rev-w25-fileio-persist): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-fork-exec |", /* Re-aim (w25-fork-exec): this lane's ledger row admitted sorted */
+        "| w25-fork-exec-rev |", /* Re-aim (rev-w25-fork-exec): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-guest-shell |", /* Re-aim (w25-guest-shell): this lane's ledger row admitted sorted */
         "| w25-guest-shell-rev |", /* Re-aim (rev-w25-guest-shell): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-inotify |", /* Re-aim (w25-inotify): this lane's ledger row admitted sorted */
+        "| w25-inotify-rev |", /* Re-aim (rev-w25-inotify): review ledger row admitted sorted */
+        "| w25-mmap-fault |", /* Re-aim (w25-mmap-fault): this lane's ledger row admitted sorted */
+        "| w25-mmap-fault-rev |", /* Re-aim (rev-w25-mmap-fault): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-mount-fs |", /* Re-aim (w25-mount-fs): this lane's ledger row admitted sorted */
+        "| w25-mount-fs-rev |", /* Re-aim (rev-w25-mount-fs): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-posix-mq |", /* Re-aim (w25-posix-mq): this lane's ledger row admitted sorted */
+        "| w25-posix-mq-rev |", /* Re-aim (rev-w25-posix-mq): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-process-lifecycle |", /* Re-aim (w25-process-lifecycle): this lane's ledger row admitted sorted */
         "| w25-process-lifecycle-rev |", /* Re-aim (rev-w25-process-lifecycle): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-pthread |", /* Re-aim (w25-pthread): this lane's ledger row admitted sorted */
+        "| w25-pthread-rev |", /* Re-aim (rev-w25-pthread): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-rtc-wallclock |", /* Re-aim (w25-rtc-wallclock): this lane's ledger row admitted sorted */
         "| w25-rtc-wallclock-rev |", /* Re-aim (rev-w25-rtc-wallclock): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-signal-delivery |", /* Re-aim (w25-signal-delivery): this lane's ledger row admitted sorted */
+        "| w25-signal-delivery-rev |", /* Re-aim (rev-w25-signal-delivery): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-signalfd |", /* Re-aim (w25-signalfd): this lane's ledger row admitted sorted */
+        "| w25-signalfd-rev |", /* Re-aim (rev-w25-signalfd): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-splice |", /* Re-aim (w25-splice): this lane's ledger row admitted sorted */
+        "| w25-splice-rev |", /* Re-aim (rev-w25-splice): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-sysv-sem |", /* Re-aim (w25-sysv-sem): this lane's ledger row admitted sorted */
+        "| w25-sysv-shm |", /* Re-aim (w25-sysv-shm): this lane's ledger row admitted sorted */
+        "| w25-sysv-shm-rev |", /* Re-aim (rev-w25-sysv-shm): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-tcp-bulk |", /* Re-aim (w25-tcp-bulk): this lane's ledger row admitted sorted */
         "| w25-tcp-bulk-rev |", /* Re-aim (rev-w25-tcp-bulk): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-tcp-listen |", /* Re-aim (w25-tcp-listen): this lane's ledger row admitted sorted */
         "| w25-tcp-listen-rev |", /* Re-aim (rev-w25-tcp-listen): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-udp-datagram |", /* Re-aim (w25-udp-datagram): this lane's ledger row admitted sorted */
+        "| w25-udp-datagram-rev |", /* Re-aim (rev-w25-udp-datagram): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-unix-socket |", /* Re-aim (w25-unix-socket): this lane's ledger row admitted sorted */
+        "| w25-unix-socket-rev |", /* Re-aim (rev-w25-unix-socket): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-vcpu-inject |", /* Re-aim (w25-vcpu-inject): this lane's ledger row admitted sorted */
         "| w25-vcpu-inject-rev |", /* Re-aim (rev-w25-vcpu-inject): review ledger row admitted sorted (pair-adjacent to the impl row) */
 
@@ -13574,7 +13688,7 @@ pub fn expected_count(path: &str) -> usize {
         // gained the deliver_bootcheck_choreo sweep call (+5).
         // Re-aim (wave-a-c6): the closing sweep — every init/src cell at
         // final truth (Wave A terminal shape, measured at the c6 base).
-        "init/src/loader.rs" => 5_157 /* Re-aim (merge w25-signal-delivery onto wave1/integration): 5_135 -> 5_157 -- live recount at fused tip (+22: the w25-signal-delivery stage_span re-aim provenance block + the merge union re-aim block unioned in) */ /* Re-aim (w25-signal-delivery): 5_127 -> 5_137 -- live recount at lane tip (+10: the stage_span re-aim provenance block for the 4022 -> 4023 band) */ /* Re-aim (merge w25-tcp-listen): 5_127 -> 5_135 -- live recount at fused tip (+8: stage_span 4022->4024 re-aim provenance unioned in) */ /* Re-aim (merge w25-guest-shell): 5_118 -> 5_127 -- live recount at fused tip (+9: unioned stage_span re-aim provenance growth, m-AM24-2 class pre-empted at merge time) */ /* Re-aim (merge w25-tcp-bulk): 5_088 -> 5_118 -- fused-union live recount (+30: the unioned stage_span provenance chain -- the merged lanes' 4 re-aim blocks plus this lane's re-aim + merge re-aim blocks); live recount at fused tip */ /* Re-aim (w25-rtc-wallclock): 5_077 -> 5_088 -- live recount at lane tip (+11: the stage_span re-aim provenance block for the 4018 -> 4021 band) */ /* Re-aim (merge w25-acpi-poweroff onto w25-blk-write-path union): live recount at fused tip -- union provenance block + band re-set to 4018 (union ELF 113 PT_LOAD, demand 130) */ /* heal (audit-merge-29): 5_046 -> 5_052 -- live recount at audited tip; the arm lagged +6 pre-window: w24-hvc0-input's impl staging growth landed at 21bae1ee8 without a cell re-aim (m-AM24-2 class drift reopened, integrator-owned) */ /* heal (audit-merge-28): 5_032 -> 5_046 -- live recount at audited tip; the arm lagged +14 in-window: w24-third-reset-bound's stage_span re-aim union added +3 at merge 208610375 and w24-init-progress's union re-aim added +11 at merge 1459e025a, neither re-deriving the cell (m-AM24-2 class drift reopened, integrator-owned) */ /* heal (audit-merge-27): 5_009 -> 5_032 -- live recount at audited tip; the arm lagged +15 at window base (5_024 live) and the w21-cf9-reset stage_span re-aim added +8 in-window at c1b5b8560 (m-AM24-2 stale loader arm, integrator-owned) */ /* Re-aim (merge-w22-2ndboot+virtconsole union): 4_998 +5 (2ndboot) +6 (virtconsole) = 5_009 live recount at merged tip */ /* Re-aim (w22-virtio-console): 4_998 -> 5_004 -- stage_span 4003 -> 4007 + w22 re-aim provenance block (union ELF demand 119, the denial line's live measure); live recount at lane tip */ /* Re-aim (w22-second-boot-bound): +5 loader -- window-base comment block + DOMAIN_PAYLOAD_WINDOW_BASE bound; live recount 5_003 */ /* Re-aim (w21-arp-resolve union): live recount 4_998 at fused tip -- 4_993 theirs + w21 stage_span block */ /* Re-aim (w21-arp-resolve): 4_984 -> 4_998 -- stage_span 4002 -> 4003 + w21 re-aim provenance block (union ELF demand 115); live recount at lane tip */ /* Re-aim (audit-merge-22): 4_984 -> 4_993 -- live recount at audited tip; two window lanes unioned stage_span re-aim provenance without a cell re-aim (w20-shell-interact +5 at 94ccdf77c, w20-pdptr-shadow +4 at 53fe01341) */ /* Re-aim (audit-merge-21): 4_949 -> 4_984 -- live recount at audited tip; four window lanes unioned loader doc/provenance growth without a cell re-aim (corr-w19-reset-trampoline +6 at abca8763c, w19-reset-stack-underrun +13 at 47bdffd4e, w19-second-boot +10 at f6dcccba1, w19-rng-bind +6 at 8c47187e5) */ /* Re-aim (fuse-w15-blk-mount): +17 loader -- w15-exception-delivery stage_span provenance unioned in without a cell re-aim; live recount 4_949 at fused tip */ /* Re-aim (merge-w14-console-echo-x2): +12 loader -- init-runs stage_span provenance union (live recount 4_932) */ /* Re-aim (merge-w15-halt-wake fuse): +5 loader -- w15-halt-wake stage_span provenance block unioned over the x2 chain (limit 3989 theirs, union demand 90 <= band 101) */ /* Re-aim (w14-console-echo, 2): +6 loader -- stage_span 3977 -> 3978 (agent.ld-linked union ELF re-measured demand 90 = 81 PT_LOAD + 8 stack + DDENV; the earlier 89/3977 read a stale pre-fuse target/vmm_smoke.elf) */ /* Re-aim (w14-console-echo): +7 loader -- stage_span provenance block fused over the blk-e2e union (demand re-measured 89, band holds 3888..3977) */ /* Re-aim (merge-corr-w14-virtio-blk-e2e): +6 loader -- stage_span 3976 -> 3977 (fused-union ELF re-measured demand 89 = 80 PT_LOAD + 8 stack + DDENV) + merge re-aim provenance */ /* Re-aim (merge-corr-w14-virtio-blk-e2e union): live recount at fused tip -- both re-aim provenance blocks kept (msix +6, blk-e2e +5 over 4_893) */ /* Re-aim (w14-virtio-msix): +6 loader -- stage_span 3975 -> 3976 + demand-88 provenance at lane tip */ /* Re-aim (corr-w14-virtio-blk-e2e): +5 loader -- stage_span limit 3975 -> 3976 (union ELF re-measured demand 88 = 79 PT_LOAD + 8 stack + DDENV) + re-aim provenance comment */ /* Re-aim (w14-userfault-thread7): +19 loader -- domain_stack_pages helper + vmm 8-page arm + stage_span 3975 live recount at lane tip */ /* Re-aim (merge-corr-w13-virtio-rng union): F-AM12-1 dup arm healed -- merged provenance, live recount 4_874 */ /* Re-aim (w13-virtio-rng): +5 loader -- rng staged-slot provenance comment at fused tip */ /* Re-aim (merge-w13-guest-oom union 2): live recount at fused tip -- 4_874 */ /* Re-aim (rev-w13-uart16550-rx fuse): live recount at fused tip — uart16550+self-ipi union 4,860 (theirs' 4_751 cell ran 100 behind live 4,851; re-derived) */ /* Re-aim (merge-w13-guest-oom union): 4_760 -> 4_861 */ /* Re-aim (w13-guest-oom): +9 loader live recount at lane tip */ /* Re-aim (w13-guest-oom): +10 loader -- grant band 208/24 -> 512/72, stage_span 3964 -> 3967 */ /* Re-aim (sweep-w13): +6 loader — w10-guest-tick DRIVER_DOMAINS pic spec entries at fused tip */ /* Re-aim (merge-sweep-w12): +8 loader — w12 virtio-net staged-slot provenance at fused tip */, /* Re-aim (merge-corr-w11-virtio-blk): +3 loader — vblk staged-slot provenance */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 — hpet/ioapic/insn staged-slot provenance comment */ /* Re-aim (w9-native-halt-console): 4,725 -> 4,731 (+6 — stage_span 3952->3954 + provenance comments for the w9 census growth) */ /* Re-aim (corr-w4-bzimage-consumer): 4,721 -> 4,725 (+4 — F-W4BZ-REV-2 setup_sects 0->4 normalization in stage_domain_payload) */ /* Re-aim (w4-bzimage-consumer): +461 — payload-window staging machinery + spec fields + stage_span re-aim (+458 at first aim, +3 final trim) */ /* Re-aim (corr-w2-choreo-pool-headroom): scoped verbs + gate fns */ /* Re-aim (pm-register): +9 — grant_untyped bootstrap untyped re-derived to R|W|G + provenance comment */ // Re-aim (least-privilege): +19 — ten ALL-mint narrowings + Re-aim provenance comments // Re-aim (door-8-r1): +14 — sync mints ALL→RW + n-DOOR-8-2 comment // Re-aim (slot-498): +11 — doorbell 498→499 + FATAL arms + provenance comment // Re-aim (merge pm-domain): spawn machinery moved to pm_loader.rs
+        "init/src/loader.rs" => 5_260 /* Re-aim (w25-sysv-sem): arm holds 5_260 -- live recount at lane tip (the stage_span 4039 -> 4041 re-aim folded inside the same limit line; +0 lines; FEATURED union re-measure demand 153 = 136 PT_LOAD (111+14+11) + 16 stack + DDENV) */ /* Re-aim (w25-signalfd): arm holds 5_260 -- live recount at lane tip (signalfd provenance appended inside the same limit comment line, +0 lines; lane FEATURED union demand re-measured below) */ /* Re-aim (w25-posix-mq): arm holds 5_260 -- live recount at lane tip (posix-mq provenance inside the same comment line, +0 lines; lane FEATURED demand 149 -> limit 4037) */ /* Re-aim (w25-sysv-shm): 5_260 -> 5_260 -- live recount at lane tip (the stage_span 4033 -> 4035 re-aim folded inside the same limit line; +0 lines; FEATURED union re-measure demand 147 = 130 PT_LOAD (105+14+11) + 16 stack + DDENV) */ /* Re-aim (union w25-inotify onto w25 wave tip): arm holds 5_260 -- live recount at fused tip (inotify provenance inside the same comment line, +0 lines; fused FEATURED demand 148 -> limit 4036) */ /* Re-aim (union w25-fcntl-lock onto w25 wave tip): arm holds 5_260 -- live recount at fused tip (fcntl provenance appended inside the same comment line, +0 lines; fused FEATURED demand 147 -> limit 4035, measured by lane) */ /* Re-aim (union w25-fifo-pipe onto w25 wave tip): 5_259 -> 5_260 -- live recount at fused tip (+1: fifo stage_span provenance line unioned; fused FEATURED demand 145 -> limit 4033, measured by lane at fused tip) */ /* Re-aim (union w25-epoll onto w25 wave tip): 5_246 -> 5_259 -- live recount at fused tip (+13: epoll census arms + stage_span provenance unioned; fused FEATURED demand 144 -> limit 4032) */ /* Re-aim (union w25-file-mmap onto w25 wave tip): 5_238 -> 5_246 -- live recount at fused tip (+8: file-mmap gen-script table + twelve tally arms unioned; fused FEATURED union re-measure demand 143 = 126 PT_LOAD (102+13+11) -> limit 4031) */ /* Re-aim (union w25-fd-notify onto w25 wave tip): 5_225 -> 5_238 -- live recount at fused tip (+13: fd-notify stage_span provenance block + census code unioned; fused FEATURED limit set to union demand) */ /* Re-aim (union corr-w25-udp-datagram onto w25-mount-fs + w25-fileio-persist + w25-mmap-fault union): 5_206 -> 5_218 -- live recount at merged tip (+12: the corr stage_span re-aim provenance block unioned; the fused union ELF re-measured at demand 140 -> limit 4028) */ /* Re-aim (union w25-mmap-fault onto mount-fs+fileio union): 5_194 -> 5_206 -- live recount at fused tip (+12: mmap stage_span provenance block unioned; fused limit set to union demand 137) */ /* Re-aim (union w25-mount-fs + w25-fileio-persist): 5_183 -> 5_194 -- live recount at fused tip (+11: fileio stage_span provenance block unioned over the mount-fs 4027 line, fused limit set to the union demand 136) */ /* Re-aim (w25-mount-fs): 5_173 -> 5_183 -- live recount at lane tip (+10: the stage_span 4025 -> 4027 re-aim provenance block for this lane's +2 PT_LOAD census pages) */ /* Re-aim (merge w25-udp-datagram onto wave1/integration): 5_166 -> 5_173 -- live recount at fused tip (+7: the udp stage_span re-aim provenance block + the fused-union re-aim comment folded over the fork-exec 4025 line) */ /* Re-aim (w25-fork-exec): 5_157 -> 5_166 -- live recount at lane tip (+9: the stage_span 4024 -> 4025 re-aim provenance block for this lane's +1 PT_LOAD census page) */ /* Re-aim (merge w25-signal-delivery onto wave1/integration): 5_135 -> 5_157 -- live recount at fused tip (+22: the w25-signal-delivery stage_span re-aim provenance block + the merge union re-aim block unioned in) */ /* Re-aim (w25-signal-delivery): 5_127 -> 5_137 -- live recount at lane tip (+10: the stage_span re-aim provenance block for the 4022 -> 4023 band) */ /* Re-aim (merge w25-tcp-listen): 5_127 -> 5_135 -- live recount at fused tip (+8: stage_span 4022->4024 re-aim provenance unioned in) */ /* Re-aim (merge w25-guest-shell): 5_118 -> 5_127 -- live recount at fused tip (+9: unioned stage_span re-aim provenance growth, m-AM24-2 class pre-empted at merge time) */ /* Re-aim (merge w25-tcp-bulk): 5_088 -> 5_118 -- fused-union live recount (+30: the unioned stage_span provenance chain -- the merged lanes' 4 re-aim blocks plus this lane's re-aim + merge re-aim blocks); live recount at fused tip */ /* Re-aim (w25-rtc-wallclock): 5_077 -> 5_088 -- live recount at lane tip (+11: the stage_span re-aim provenance block for the 4018 -> 4021 band) */ /* Re-aim (merge w25-acpi-poweroff onto w25-blk-write-path union): live recount at fused tip -- union provenance block + band re-set to 4018 (union ELF 113 PT_LOAD, demand 130) */ /* heal (audit-merge-29): 5_046 -> 5_052 -- live recount at audited tip; the arm lagged +6 pre-window: w24-hvc0-input's impl staging growth landed at 21bae1ee8 without a cell re-aim (m-AM24-2 class drift reopened, integrator-owned) */ /* heal (audit-merge-28): 5_032 -> 5_046 -- live recount at audited tip; the arm lagged +14 in-window: w24-third-reset-bound's stage_span re-aim union added +3 at merge 208610375 and w24-init-progress's union re-aim added +11 at merge 1459e025a, neither re-deriving the cell (m-AM24-2 class drift reopened, integrator-owned) */ /* heal (audit-merge-27): 5_009 -> 5_032 -- live recount at audited tip; the arm lagged +15 at window base (5_024 live) and the w21-cf9-reset stage_span re-aim added +8 in-window at c1b5b8560 (m-AM24-2 stale loader arm, integrator-owned) */ /* Re-aim (merge-w22-2ndboot+virtconsole union): 4_998 +5 (2ndboot) +6 (virtconsole) = 5_009 live recount at merged tip */ /* Re-aim (w22-virtio-console): 4_998 -> 5_004 -- stage_span 4003 -> 4007 + w22 re-aim provenance block (union ELF demand 119, the denial line's live measure); live recount at lane tip */ /* Re-aim (w22-second-boot-bound): +5 loader -- window-base comment block + DOMAIN_PAYLOAD_WINDOW_BASE bound; live recount 5_003 */ /* Re-aim (w21-arp-resolve union): live recount 4_998 at fused tip -- 4_993 theirs + w21 stage_span block */ /* Re-aim (w21-arp-resolve): 4_984 -> 4_998 -- stage_span 4002 -> 4003 + w21 re-aim provenance block (union ELF demand 115); live recount at lane tip */ /* Re-aim (audit-merge-22): 4_984 -> 4_993 -- live recount at audited tip; two window lanes unioned stage_span re-aim provenance without a cell re-aim (w20-shell-interact +5 at 94ccdf77c, w20-pdptr-shadow +4 at 53fe01341) */ /* Re-aim (audit-merge-21): 4_949 -> 4_984 -- live recount at audited tip; four window lanes unioned loader doc/provenance growth without a cell re-aim (corr-w19-reset-trampoline +6 at abca8763c, w19-reset-stack-underrun +13 at 47bdffd4e, w19-second-boot +10 at f6dcccba1, w19-rng-bind +6 at 8c47187e5) */ /* Re-aim (fuse-w15-blk-mount): +17 loader -- w15-exception-delivery stage_span provenance unioned in without a cell re-aim; live recount 4_949 at fused tip */ /* Re-aim (merge-w14-console-echo-x2): +12 loader -- init-runs stage_span provenance union (live recount 4_932) */ /* Re-aim (merge-w15-halt-wake fuse): +5 loader -- w15-halt-wake stage_span provenance block unioned over the x2 chain (limit 3989 theirs, union demand 90 <= band 101) */ /* Re-aim (w14-console-echo, 2): +6 loader -- stage_span 3977 -> 3978 (agent.ld-linked union ELF re-measured demand 90 = 81 PT_LOAD + 8 stack + DDENV; the earlier 89/3977 read a stale pre-fuse target/vmm_smoke.elf) */ /* Re-aim (w14-console-echo): +7 loader -- stage_span provenance block fused over the blk-e2e union (demand re-measured 89, band holds 3888..3977) */ /* Re-aim (merge-corr-w14-virtio-blk-e2e): +6 loader -- stage_span 3976 -> 3977 (fused-union ELF re-measured demand 89 = 80 PT_LOAD + 8 stack + DDENV) + merge re-aim provenance */ /* Re-aim (merge-corr-w14-virtio-blk-e2e union): live recount at fused tip -- both re-aim provenance blocks kept (msix +6, blk-e2e +5 over 4_893) */ /* Re-aim (w14-virtio-msix): +6 loader -- stage_span 3975 -> 3976 + demand-88 provenance at lane tip */ /* Re-aim (corr-w14-virtio-blk-e2e): +5 loader -- stage_span limit 3975 -> 3976 (union ELF re-measured demand 88 = 79 PT_LOAD + 8 stack + DDENV) + re-aim provenance comment */ /* Re-aim (w14-userfault-thread7): +19 loader -- domain_stack_pages helper + vmm 8-page arm + stage_span 3975 live recount at lane tip */ /* Re-aim (merge-corr-w13-virtio-rng union): F-AM12-1 dup arm healed -- merged provenance, live recount 4_874 */ /* Re-aim (w13-virtio-rng): +5 loader -- rng staged-slot provenance comment at fused tip */ /* Re-aim (merge-w13-guest-oom union 2): live recount at fused tip -- 4_874 */ /* Re-aim (rev-w13-uart16550-rx fuse): live recount at fused tip — uart16550+self-ipi union 4,860 (theirs' 4_751 cell ran 100 behind live 4,851; re-derived) */ /* Re-aim (merge-w13-guest-oom union): 4_760 -> 4_861 */ /* Re-aim (w13-guest-oom): +9 loader live recount at lane tip */ /* Re-aim (w13-guest-oom): +10 loader -- grant band 208/24 -> 512/72, stage_span 3964 -> 3967 */ /* Re-aim (sweep-w13): +6 loader — w10-guest-tick DRIVER_DOMAINS pic spec entries at fused tip */ /* Re-aim (merge-sweep-w12): +8 loader — w12 virtio-net staged-slot provenance at fused tip */, /* Re-aim (merge-corr-w11-virtio-blk): +3 loader — vblk staged-slot provenance */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 — hpet/ioapic/insn staged-slot provenance comment */ /* Re-aim (w9-native-halt-console): 4,725 -> 4,731 (+6 — stage_span 3952->3954 + provenance comments for the w9 census growth) */ /* Re-aim (corr-w4-bzimage-consumer): 4,721 -> 4,725 (+4 — F-W4BZ-REV-2 setup_sects 0->4 normalization in stage_domain_payload) */ /* Re-aim (w4-bzimage-consumer): +461 — payload-window staging machinery + spec fields + stage_span re-aim (+458 at first aim, +3 final trim) */ /* Re-aim (corr-w2-choreo-pool-headroom): scoped verbs + gate fns */ /* Re-aim (pm-register): +9 — grant_untyped bootstrap untyped re-derived to R|W|G + provenance comment */ // Re-aim (least-privilege): +19 — ten ALL-mint narrowings + Re-aim provenance comments // Re-aim (door-8-r1): +14 — sync mints ALL→RW + n-DOOR-8-2 comment // Re-aim (slot-498): +11 — doorbell 498→499 + FATAL arms + provenance comment // Re-aim (merge pm-domain): spawn machinery moved to pm_loader.rs
         "init/src/loader/claim_span.rs" => 191,
         "init/src/pm_delegation.rs" => 784, /* Re-aim (sweep-w16-census): live recount 783 -> 784 at merged tip */ // Re-aim (w4-bzimage-consumer): +2 — spec payload/untyped_grants fields // Re-aim (r3-nits): +2 — R-PFD-R3-2 global first-crossing doc line // Re-aim (pm-failure-domain-r3): +40 — R-PFD-R2-1 presence-proven permanent verdict (SYS_TCB_FAULT_GET_SNAPSHOT oracle replaces the two-pass/one-yield confirm) + R-PFD-R2-2 all refusal prints under budget // Re-aim (pm-failure-domain-r2): +132 — R-PFD-R1-1 refusal classification (PM_PROBE_TCB_SLOT arm + two-pass permanent class) + bounded class-carrying prints // Re-aim (pm-failure-domain-r1): +39 — R-PFD-1 retry-per-yield delete + PM_DELETED handled latch + doc block nits // Re-aim (pm-failure-domain): +143 — PM_TID record + watch_pm/notify_pm_exit watch machinery // Re-aim (pm-domain): delegation-pack builder // Re-aim (pm-domain-r1-corr): +18 — loud pack-build failure + WRITE|GRANT sentinel mint + doc fixes
         "pm/src/spawn_pool.rs" => 400, /* Re-aim (w13-guest-oom): +3 — 1065..1112 pool-extension census comments */ // Re-aim (corr-probe-death-siblings): -1 — retired-probe doc rewrite on the reserved slot // Re-aim (pm-domain): init->pm move; Re-aim (door-3-l1): +BUDGET pull-safe const proof // Re-aim (door-3-l2): +25 — shared budget_*_words enumerators // Re-aim (pm-internals-r1-corr): -2 — F-PMINT-9 dead door constants out, F-PMINT-5/6 doc+guard in
@@ -22042,6 +22156,1338 @@ pub mod r_w25_signal_delivery;
 // successor_admits hatch. /* Re-aim (corr-w25-tcp-listen):
 // this lane's END decl */
 pub mod r_corr_w25_tcp_listen;
+
+// LANE rev-w25-signal-delivery -- the hostile independent
+// review of w25-signal-delivery (impl merged at f731bb039):
+// every substantive claim re-derived from the committed
+// carrier verbatim -- sha256 + line census + all twelve
+// marks at the doc's own line numbers, the census recount,
+// field-exact decode arithmetic (pid flow, WIFSIGNALED +
+// WTERMSIG==11, SI_USER==0), persona syscall/ABI honesty,
+// the pending-delivery proof (mask held ins->unblock,
+// snd<dlv data-flow-ordered), and the stage_span re-aim
+// live-measured at both tips (118/119 PT_LOAD, demand
+// 135/136, limit 4024). Verdict SOUND -- 0c/0M/0m/6n;
+// six defect_* pins assert FIXED states and stay
+// expected-red until a corr lane heals the impl surfaces.
+// Doc docs/reviews/REVIEW-W25-SIGNAL-DELIVERY.md; sidecar
+// kernel/logs/solo-integration/rev-w25-signal-delivery.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-signal-delivery):
+// this lane's END decl */
+pub mod r_rev_w25_signal_delivery;
+
+// LANE w25-fork-exec -- the fork+execve+waitpid chain proven
+// end to end in the guest as a dedicated persona path: parent
+// forks, the child writes its private COW page and execve's a
+// SECOND binary (/bin/w25fxc) that verifies the kernel-built
+// stack image (argc/argv/envp byte-exact) before exiting 90,
+// the parent reaps the exact status (0x5a00), the re-wait
+// lands -ECHILD, and the parent's own canary never moved --
+// per-process address-space separation under EPT, pid
+// continuity across the exec boundary. Persona pair
+// tools/linux-guest/src/w25-fx-{init,child}.c; census arms +
+// `w25fx done` print in vmm_smoke/src/linux_leg.rs (test
+// domain); canonical evidence
+// kernel/logs/w25-fork-exec/; doc
+// docs/tracku/W25_FORK_EXEC.md; sidecar
+// kernel/logs/solo-integration/w25-fork-exec.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w25-fork-exec):
+// this lane's END decl */
+pub mod r_w25_fork_exec;
+
+
+// Lane `w25-udp-datagram`: the FIRST UDP datagram exchange e2e
+// -- guest sendto() of `W25UDQ`+nonce to the wire's synthesized
+// peer 10.0.2.2:9525, recvfrom() of the `W25UD-REPLY`+nonce
+// reply, checksum-verified both ways (the wire folds the
+// request's checksum before parsing and verify-folds the
+// emitted reply; the guest stack only delivers a
+// clean-checksum datagram to recvfrom). Peer tuple, the
+// /proc/net/udp row and Udp InDatagrams/OutDatagrams deltas
+// corroborate; the `w25ud done:` census is the wire's verdict.
+// Wire machinery in vmm_smoke (test domain), persona in
+// tools/linux-guest/src/net-init.c. Evidence
+// kernel/logs/w25-udp-datagram/carrier-release.host-smp1-m768.log;
+// doc docs/tracku/W25_UDP_DATAGRAM.md; sidecar
+// kernel/logs/solo-integration/w25-udp-datagram.cmd.txt. ZERO
+// kernel/src + shared/libveridian/init bytes.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w25-udp-datagram):
+// this lane's END decl */
+pub mod r_w25_udp_datagram;
+
+// LANE corr-w25-signal-delivery -- the corrective leg closing
+// the six note-grade findings of rev-w25-signal-delivery
+// (SOUND 0c/0M/0m/6n): the w25sg all aggregate's stage
+// fields derived from recorded state (the compile-time `=1`
+// literals gone, wire bytes byte-identical), the `ret rc=`
+// provenance labeled at every doc mention, the printk-mute
+// hush mark named conditional on the absent sysctl open,
+// the TRACK-U impl row naming its .gitignore negations, the
+// `w25sg ins ` census arm excluding the persona's `ins fail`
+// abort mark in both counting sites, and the impl pin
+// needling the verbatim `w25sg reap` chain element +
+// snd<reap<dlv order. Zero edits to the review pin file /
+// review doc findings (append-only corrective addendum);
+// the rev1 defect pin's re-anchors are self-contradictory
+// (they needle the literal its FIXED assert forbids on the
+// same surface) -- documented, integrator-owned. Doc
+// docs/tracku/CORR_W25_SIGNAL_DELIVERY.md; sidecar
+// kernel/logs/solo-integration/corr-w25-signal-delivery.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w25-signal-delivery):
+// this lane's END decl */
+pub mod r_corr_w25_signal_delivery;
+
+// LANE rev-w25-udp-datagram -- the hostile independent review of
+// feat/w25-udp-datagram (merged at 077ec7088 onto wave1/integration,
+// merge parents b202c7d21/4ed8327e3). VERDICT: SOUND --
+// 0c/0M/0m/3n. The first UDP datagram exchange re-derives
+// byte-exact: sendto emits a real UDP datagram over virtio_net,
+// the wire's synthesized peer 10.0.2.2:9525 folds the request's
+// checksum and answers `W25UD-REPLY`+nonce (its own checksum
+// computed AND verify-folded before staging -- no offload
+// feature is negotiated either direction, so both ends checksum
+// in software), and recvfrom delivers it with the peer tuple;
+// the wire's raw counters grew exactly 52B/57B (the two frame
+// sizes) vs the w25-tcp-listen carrier -- independent of every
+// w25ud mark. The port-unreachable leg is honestly unclaimed
+// (doc-named residual); the synthesized-vs-real boundary is
+// named. Three defect_* pins assert the FIXED surfaces and stay
+// expected-red until a corr lane: TRACK-U "11 tests" vs the
+// real 10, the nonce-template never-could-carry overclaim, and
+// the tx mark's compile-time literal fields.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-udp-datagram):
+// this lane's END decl */
+pub mod r_rev_w25_udp_datagram;
+
+// LANE rev-w25-fork-exec -- the hostile independent review of
+// w25-fork-exec (merged b202c7d21): every claim re-derived
+// from the committed carrier + persona/leg sources + live ELF
+// re-measure at both tips. Verdict REVISE -- 0c/0M/1m/4n:
+// 11 green re-derivation pins + 5 expected-red defect pins
+// asserting the FIXED states (literal all-fields, frk-fail
+// needle collision, unchecked go-pipe gate rcs, payload
+// provenance mislabeled buildroot-vs-Alpine, tracker
+// gitignore omission) -- expected-red until a corr lane heals
+// the impl surfaces. Doc docs/reviews/REVIEW-W25-FORK-EXEC.md;
+// sidecar kernel/logs/solo-integration/rev-w25-fork-exec.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-fork-exec):
+// this lane's END decl */
+pub mod r_rev_w25_fork_exec;
+
+// LANE corr-w25-fork-exec -- the corrective leg closing the
+// five findings of rev-w25-fork-exec (REVISE 0c/0M/1m/4n):
+// the `w25fx all` aggregate's stage fields derived from
+// recorded state (the compile-time `=1` literals gone; cwr/exe
+// count real stage-confirm bytes on a new st2 status pipe,
+// fd 8 riding through the execve -- wire bytes byte-identical),
+// the `w25fx frk ` census arm excluding the persona's `frk
+// fail` abort mark in both counting sites, every go-pipe gate
+// rc checked (fail-loud `gof` marks), the payload provenance
+// naming the stock Alpine 6.6.14-0-virt bzImage on both
+// surfaces, and the TRACK-U impl row naming its .gitignore
+// negations. Zero edits to the review pin file / review doc
+// findings (append-only corrective addendum); the rev1 + rev3
+// defect pins' re-anchors are self-contradictory (they needle
+// the literal forms their FIXED asserts forbid on the same
+// surface) -- documented, integrator-owned. Doc
+// docs/tracku/CORR_W25_FORK_EXEC.md; sidecar
+// kernel/logs/solo-integration/corr-w25-fork-exec.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w25-fork-exec):
+// this lane's END decl */
+pub mod r_corr_w25_fork_exec;
+
+// Lane `w25-mount-fs`: the guest's FIRST real filesystem mount
+// proven end to end -- an MBR type-0x83 partition at LBA 128
+// inside the authored disk.img carries a hand-built
+// ext2-layout fs the guest mounts via
+// mount("/dev/vda1","/mnt","ext4",MS_RDONLY) (the 7.1.13 build
+// carries CONFIG_EXT4_FS=y and no ext2/romfs driver, so the
+// ext4 driver reading the ext2 layout IS the honest mount);
+// then open/read/fstat of /mnt/hello.txt (4096B),
+// getdents64 of the mount root naming hello.txt + w25dir, the
+// nested /mnt/w25dir/inner.bin read, the byte-exact compare
+// of BOTH files against the pack-time pattern re-derived
+// in-guest, umount2, and the ENOENT post-mount re-open a
+// faked mount could not produce. Census is run-measured:
+// every `w25mf` stage mark's own numbers off the wire
+// (`rc=`/`fd=`/`n=`/`size=` + the sysfs partition record),
+// the W25MntMarks ledger (u64::MAX = the stage never
+// emitted -- a stubbed leg cannot pass), and the leg-side
+// proofs measured on the live backing + REQ_IN ledger
+// (`part` the MBR entry verbatim, `sbm` the 0xEF53 magic,
+// `fsec` the partition-window read sectors). Wire machinery
+// in vmm_smoke (test domain); persona
+// tools/linux-guest/src/w25-mount-init.c + pack
+// tools/linux-guest/pack-w25-mount-initramfs.sh. Evidence
+// kernel/logs/w25-mount-fs/carrier-release.host-smp1-m768.log;
+// doc docs/tracku/W25_MOUNT_FS.md; sidecar
+// kernel/logs/solo-integration/w25-mount-fs.cmd.txt. ZERO
+// kernel/src + shared/libveridian bytes (init/src/loader.rs
+// touched only at the stage_span re-aim 4025 -> 4027).
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w25-mount-fs):
+// this lane's END decl */
+pub mod r_w25_mount_fs;
+
+// LANE w25-fileio-persist -- the guest's FIRST FILE-level
+// persistence proof across a reset commit (w22/w24 proved
+// sector-level persistence backing-side, w24-boot-gen3 proved a
+// re-booted generation reaches userspace; this lane crosses the
+// guest VFS boundary): the gen-0 stock shell mounts the staged
+// disk image's ext2 partition (the shipped `mount -t ext2
+// /dev/vda1 /mnt/data || -t ext4 || plain` chain -- MBR p1 at
+// LBA 128 keeps the w14 `seek=9` scratch
+// and sibling pattern windows clear of fs metadata), commits
+// `echo W25FP-FILE-MARKER-2e9d4c8f0157ab > /mnt/data/f` + sync
+// through VFS -> ext2 -> bio -> virtio_blk onto the
+// model-private backing frames, the cf9rst door commits the
+// reset, and gen-1's shell remounts read-only + byte-compares
+// (`w25fp-file-match=1`). Leg side: `W25FP_GEN_SCRIPTS[4]`
+// indexed by `w17r_commit` fed one byte per paced gate at both
+// feed sites behind w24 and gating the w21 door script; cursor +
+// fed latch re-arm per commit; closing `w25fp done:` census with
+// the leg's own needle scan over live backing (`bksec=`) and the
+// pristine staged member (`bkref=0` -- the bytes arrived through
+// the guest's fs, not the image). Report docs/tracku/
+// W25_FILEIO_PERSIST.md; sidecar
+// kernel/logs/solo-integration/w25-fileio-persist.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w25-fileio-persist):
+// this lane's END decl */
+pub mod r_w25_fileio_persist;
+
+// LANE w25-mmap-fault -- the first real page-fault e2e in the
+// guest: mmap(NULL, 4096, PROT_READ|PROT_WRITE,
+// MAP_PRIVATE|MAP_ANONYMOUS) materializes a fresh anonymous
+// private mapping (demand fault proven by write/read-back of
+// the page's two edges), mprotect(PROT_NONE) denies every
+// access class on the still-mapped VMA, and two sigsetjmp'd
+// probes (a byte LOAD at map+0x101, a byte STORE at
+// map+0x234) each deliver a real #PF SIGSEGV into the
+// SA_SIGINFO handler, which decodes si_addr in-context and
+// siglongjmps back -- `exp`/`got`/`addr` byte-exact on the
+// raw CR2, SEGV_ACCERR both times. Re-arm RW + persistence
+// verify + munmap rc close the chain; the `w25mm done`
+// census counts the eight stage marks (dlv/adr count both
+// probes) through the THR-line arm and the tail-flush mirror,
+// every rc-carrying stage's `fail` mark excluded. Doc
+// docs/tracku/W25_MMAP_FAULT.md; sidecar
+// kernel/logs/solo-integration/w25-mmap-fault.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w25-mmap-fault):
+// this lane's END decl */
+pub mod r_w25_mmap_fault;
+
+// Lane `rev-w25-mount-fs`: the hostile independent review of
+// `w25-mount-fs` (impl merged into `wave1/integration` at
+// `ab34c4e5a`). Verdict REVISE -- 0c/0M/1m/3n; four defect_*
+// pins assert the FIXED states and stay expected-red until a
+// corr lane.
+// Doc docs/reviews/REVIEW-W25-MOUNT-FS.md; evidence
+// kernel/logs/rev-w25-mount-fs/; sidecar
+// kernel/logs/solo-integration/w25-mount-fs-rev.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-mount-fs):
+// this lane's END decl */
+pub mod r_rev_w25_mount_fs;
+
+// LANE rev-w25-fileio-persist -- the hostile independent review of
+// w25-fileio-persist (merged 0145bbc33): every claim re-derived
+// from the committed carriers verbatim + leg/loader sources + live
+// ELF re-measure at three tips under BOTH build configs. Verdict
+// REVISE -- 1C/0M/0m/6n: 12 green re-derivation pins + 7
+// expected-red defect pins asserting the FIXED states (union
+// stage_span under-provisioned for the shipped featured member
+// -- 123 PT_LOAD demand 140 > declared 136; stale `+ umount`
+// steps; field-collapsed "verbatim" landmarks; payload-window
+// arithmetic 4,088-vs-4,084; TRACK-U impl-row misquotes; mount
+// `-t ext2` arm attribution vs the shipped `|| ext4` chain; the
+// byte-identical duplicate evidence log) -- expected-red until a
+// corr lane heals the impl surfaces. Doc docs/reviews/
+// REVIEW-W25-FILEIO-PERSIST.md; sidecar kernel/logs/
+// solo-integration/w25-fileio-persist-rev.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-fileio-persist):
+// this lane's END decl */
+pub mod r_rev_w25_fileio_persist;
+
+
+// LANE corr-w25-udp-datagram -- the corrective leg closing the
+// three note findings of rev-w25-udp-datagram (SOUND
+// 0c/0M/0m/3n): the impl TRACK-U row's pin count corrected to
+// the real 10 (merged claim 11 preserved as labeled
+// provenance), the W25UD_ANS comment naming the real
+// extract-and-echo bind (arm reads the nonce from the
+// request's bytes, guest memcmp's against req+6; the nonce is
+// a compile-time persona constant, never an unpredictability
+// claim), and the persona's `w25ud tx` mark measuring every
+// field (nonce extracted from req[6..10], len = the sendto
+// result) -- emitted text byte-identical on this run, carrier
+// re-emitted on the merged tip so the runtime evidence is the
+// corrected binary's own output. Zero edits to the defect_*
+// assertions / review findings (append-only corrective
+// addendum); defect_n_w25ud_rev1 flips green, rev2+rev3 stay
+// red-by-shape (their re-anchors needle the removed literal
+// evidence -- integrator-owned re-aim owed). Doc
+// docs/tracku/CORR_W25_UDP_DATAGRAM.md; sidecar
+// kernel/logs/solo-integration/corr-w25-udp-datagram.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w25-udp-datagram):
+// this lane's END decl */
+pub mod r_corr_w25_udp_datagram;
+
+
+// LANE rev-w25-mmap-fault -- the hostile independent review
+// of w25-mmap-fault (merged at f24404072 onto
+// wave1/integration, merge parents 0145bbc33 / 2b52e1879;
+// integrator heal 35c5a61cc folded the union stage_span band
+// 4024->4025 (demand 137) + loader arm 5_194->5_206 + the
+// r_audit_merge24/r_audit_merge32 needle re-aims). Verdict
+// SOUND: 0 critical / 0 major / 0 minor / 2 notes -- every
+// claim re-derives verbatim from the committed carrier (the
+// mark chain runs hush -> init -> ins -> map -> dmd -> ptn ->
+// dlv0 -> adr0 -> dlv1 -> adr1 -> rw2 -> unm -> all ->
+// census in order, si_addr is byte-exact on the raw CR2 at
+// map+0x101 / map+0x234 -- the three reason=0x0 exception
+// exits carry the same bytes as their quals, code=2 ACCERR
+// is the only honest class for in-VMA probes, the kernel's
+// reported_pf_qual/write_cr2 reflect path proves the guest's
+// own #PF machinery ran, and the census recounts each field
+// exactly). The two findings are record-class: the
+// "aborted leg can never count as its stage" overclaim (the
+// stage's own emit counts; the exclusion only dedups the
+// separate fail mark) on the doc + TRACK-U surfaces, and the
+// dead `unm fail` exclusion (the persona never emits it; a
+// failed munmap prints `unm rc=0` verbatim indistinguishable
+// at mark level). Two defect_* pins assert the FIXED states
+// and stay expected-red until a corr lane.
+// Doc docs/reviews/REVIEW-W25-MMAP-FAULT.md; evidence
+// kernel/logs/rev-w25-mmap-fault/; sidecar
+// kernel/logs/solo-integration/rev-w25-mmap-fault.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-mmap-fault):
+// this lane's END decl */
+pub mod r_rev_w25_mmap_fault;
+
+// LANE corr-w25-fileio-persist -- the corrective lane closing
+// all seven findings of rev-w25-fileio-persist (REVISE
+// 1c/0M/0m/6n). F-1's kernel-side truth was already healed by
+// the integrator inside the review merge (stage_span `limit:
+// 4028` covers the featured union demand 140); this lane
+// lands the record side of that finding (the impl sidecar's
+// union split + the TRACK-U row now name the featured
+// re-measure 99+13+11 and the heal 4025 -> 4028) and the
+// six record-class findings: `umount` off the impl pin
+// header + lib.rs END comment; verbatim landmark quotes in
+// the lane doc; the committed 3,540 + 544 = 4,084 payload
+// arithmetic on every authored surface; the TRACK-U impl
+// row's five misquotes rewritten verbatim; the shipped
+// `mount -t ext2 || -t ext4 || plain` chain named; the
+// byte-identical bksec172 duplicate evidence log
+// deduplicated to carrier-debug-packed-v2.log. Zero edits to
+// the defect_* assertions; the review doc gains only the
+// append-only corrective addendum. Doc docs/tracku/
+// CORR_W25_FILEIO_PERSIST.md; sidecar kernel/logs/
+// solo-integration/corr-w25-fileio-persist.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w25-fileio-persist):
+// this lane's END decl */
+pub mod r_corr_w25_fileio_persist;
+
+// Lane `corr-w25-mount-fs`: the corrective leg closing the
+// four findings of `rev-w25-mount-fs` (REVISE 0c/0M/1m/3n),
+// branched off `wave1/integration` tip `d7777a35a` carrying
+// the review's merge. Record corrections on the impl sidecar
+// (the SECOND PASS paired-diff record re-derived at the
+// surviving commits 9fa35faaf vs f0a51649e -- head
+// 9,876/667 vs base 9,874/662, the true 0-healed/5-newly-red
+// name diff; teardown cite corrected to the carrier's own
+// last line :109894), the persona's mnt mark tuple now
+// measured off the kernel's own /proc/mounts row, and the
+// pack writer's bitmap frontier + tail padding corrected
+// (e2fsck-clean: 22/960 blocks, 14/64 files). Zero
+// kernel/src/shared/init/libveridian/vmm_smoke bytes; zero
+// edits to the review pin file or the review doc's findings
+// (append-only corrective addendum); no carrier re-emission
+// owed or possible -- the frozen carrier's sha/lines are
+// re-anchored, the emitters are corrected so a future run is
+// honest. Pin kernel/tests/r01a-host/src/
+// r_corr_w25_mount_fs.rs; doc docs/tracku/
+// W25_MOUNT_FS_CORR.md; sidecar kernel/logs/
+// solo-integration/corr-w25-mount-fs.cmd.txt; gate logs
+// kernel/logs/corr-w25-mount-fs/.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w25-mount-fs):
+// this lane's END decl */
+pub mod r_corr_w25_mount_fs;
+
+
+// LANE corr-w25-mmap-fault -- the corrective leg closing the
+// two note findings of rev-w25-mmap-fault (verdict SOUND --
+// 0c/0M/0m/2n, merged at b102a3349). F-W25MM-REV-1 CLOSED by
+// wording corrections on both carrying surfaces --
+// docs/tracku/W25_MMAP_FAULT.md's census paragraph and the
+// TRACK-U `| w25-mmap-fault |` impl row now name the
+// emit/dedup semantics (a `<stage> fail` mark can never
+// count as its stage; the exclusion dedups the fail mark
+// while the aborted stage's own rc emit still counts).
+// F-W25MM-REV-2 CLOSED by family parity in
+// tools/linux-guest/src/w25-mmap-init.c -- the persona emits
+// `w25mm unm fail` + parks on `rc_unm != 0`, so the census's
+// `unm fail` exclusion is live and a failed munmap's wire
+// record is never silent (the `all` aggregate's derived
+// `unm=` field still binds rc_unm == 0). Both defect pins
+// (defect_n_w25mm_rev1_aborted_leg_overclaim +
+// defect_n_w25mm_rev2_unm_fail_dead_exclusion) flip green on
+// this tree; zero edits to the frozen review pin file and
+// zero edits to the review doc's findings (append-only
+// corrective addendum). No corrective carrier re-run owed --
+// the new emit rides a failure path the committed run never
+// took (`w25mm unm rc=0` stands), so the exercised wire
+// bytes are byte-identical. Zero kernel/src/shared/init/
+// libveridian bytes; zero vmm_smoke bytes (the leg was
+// already correct); tools delta is exactly the persona.
+// Doc docs/tracku/CORR_W25_MMAP_FAULT.md; sidecar
+// kernel/logs/solo-integration/corr-w25-mmap-fault.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w25-mmap-fault):
+// this lane's END decl */
+pub mod r_corr_w25_mmap_fault;
+
+// LANE w25-unix-socket -- the first AF_UNIX e2e in the guest:
+// socketpair(AF_UNIX, SOCK_STREAM) creates a connected pair
+// (no bind, no path, no wire), a->b exchange witnessed by a
+// select() empty->ready flip on the b end and drained
+// byte-exact, b->a exchange witnessed by a poll() empty->
+// POLLIN flip on the a end and drained byte-exact, then
+// SCM_RIGHTS passes a /proc/sys/kernel/ostype fd through
+// sendmsg/recvmsg -- the received fd is a NEW number naming
+// the SAME open file description, proven by the shared file
+// offset (sender consumed "Lin", the passed fd reads "ux",
+// not a fresh-path "Li"). The `w25ux done` census counts the
+// eight stage marks (sp/sel/a2b/pol/b2a/scs/scr/off) through
+// the THR-line arm and the tail-flush mirror, each stage's
+// `fail` mark excluded. Doc docs/tracku/W25_UNIX_SOCKET.md;
+// sidecar kernel/logs/solo-integration/w25-unix-socket.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w25-unix-socket):
+// this lane's END decl */
+pub mod r_w25_unix_socket;
+
+// Lane `w25-fd-notify`: the guest's fd-notification family
+// proven end to end for the first time as a dedicated persona
+// path -- timerfd expiry delivered by fd notification (poll
+// posts POLLIN off the guest's own timer wheel firing on the
+// real LAPIC tick; the expiry count then read off the fd as
+// 8 bytes; a periodic re-arm accumulating >= 2 over a
+// nanosleep), the eventfd counter in both modes (accumulate
+// 5+7 -> read 12 -> -EAGAIN on the emptied NONBLOCK fd; the
+// EFD_SEMAPHORE counting mode returning 1 per read while the
+// counter holds, then -EAGAIN), and signalfd carrying a
+// blocked SIGUSR1's siginfo via fd (rt_sigprocmask SIG_BLOCK,
+// a real SA_SIGINFO|SA_RESTORER handler installed so pid 1's
+// SIGNAL_UNKILLABLE drop of SIG_DFL can never fire, signalfd4
+// over the mask, kill(self, USR1), a 128-byte
+// signalfd_siginfo decode -- ssi_signo=10, ssi_code=SI_USER,
+// ssi_pid=self -- and a second read draining -EAGAIN; the
+// handler's dlv latch stays 0, the fd carried the signal).
+// Every `all` field derives from a recorded event; the leg's
+// sixteen w25fd census arms + `w25fd done` print leg-verify
+// each stage mark. Persona + pack + leg census arms +
+// evidence + pins + docs + bookkeeping + the stage_span
+// 4028->4029 re-aim this lane's census page demanded.
+// ZERO kernel/src bytes; vmm_smoke is declared test domain.
+// Pin kernel/tests/r01a-host/src/r_w25_fd_notify.rs; doc
+// docs/tracku/W25_FD_NOTIFY.md; sidecar kernel/logs/
+// solo-integration/w25-fd-notify.cmd.txt; canonical log
+// kernel/logs/w25-fd-notify/carrier-release.host-smp1-m768.log.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w25-fd-notify):
+// this lane's END decl */
+pub mod r_w25_fd_notify;
+
+// LANE rev-w25-unix-socket -- the hostile review of merged
+// w25-unix-socket (merge 1751b6438 + heals f1f5cf8ad).
+// Verdict REVISE: 0c/0M/2m/4n -- the first AF_UNIX e2e is
+// true and pinned (all thirteen wire marks re-derived
+// verbatim, the select/poll empty->ready flips measured,
+// SCM_RIGHTS same-OFD semantics proven by the shared file
+// offset, the persona byte-reproducible, zero production
+// bytes in the merge, the FEATURED demand re-derived at
+// 141 with the +1 page attributed causally by a parent-tip
+// rebuild). The findings are record/latent class: the lane
+// doc names a Buildroot kernel that never ran this wire
+// (the carrier proves Alpine 6.6.14-0-virt), the gcc gate
+// record misattributes the unused-helper set and hides the
+// lane-local door's dead w25_socket helper, the tcg A/B
+// record overstates serial sameness (the stall signature
+// is identical; the tails are not), the doc's mount-fs
+// page-growth comparison is +4 where +2 is true, and the
+// door types select's timeout timespec where the kernel
+// reads timeval. Six defect_* pins assert the FIXED states
+// and stay expected-red until a corr lane.
+// Doc docs/reviews/REVIEW-W25-UNIX-SOCKET.md; evidence
+// kernel/logs/rev-w25-unix-socket/; sidecar
+// kernel/logs/solo-integration/rev-w25-unix-socket.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-unix-socket):
+// this lane's END decl */
+pub mod r_rev_w25_unix_socket;
+
+// LANE corr-w25-unix-socket -- the corrective leg closing the
+// six record/latent findings of rev-w25-unix-socket (REVISE
+// 0c/0M/2m/4n, merged 24dd6804f): the lane doc names the
+// carrier-proven Alpine 6.6.14-0-virt guest + the mount-fs
+// page-growth comparison corrected to +2; the sidecar's A/B
+// sameness bounded to the stall signature (+ merge's-first-
+// parent terminology); the door's dead w25_socket helper
+// removed (which makes the recorded gcc warning set true);
+// the select timeout typed w25_timeval. All six defect_* pins
+// flip green by real fixes on the declared surfaces; the
+// review's frozen persona-sha pin supersede-reds (it pinned
+// the pre-fix source bytes the defects demanded changed).
+// Doc docs/tracku/CORR_W25_UNIX_SOCKET.md; sidecar
+// kernel/logs/solo-integration/corr-w25-unix-socket.cmd.txt;
+// gate logs kernel/logs/corr-w25-unix-socket/.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w25-unix-socket):
+// this lane's END decl */
+pub mod r_corr_w25_unix_socket;
+
+// Lane `rev-w25-fd-notify`: the hostile independent review of
+// `w25-fd-notify` (impl merged into `wave1/integration` at
+// `3cd7bd761`, parents `f1f5cf8ad`/`7f3ddec1e`; integrator heals
+// folded into the merge: stage_span 4029->4030 (125 PT_LOAD,
+// demand 142), loader arm 5_231->5_238, three sibling-pin literal
+// re-aims). Verdict REVISE -- 0 critical / 0 major / 1 minor /
+// 3 notes: all sixteen stage marks verbatim + in order + once
+// each on the committed carrier, timerfd/eventfd/signalfd
+// mechanisms re-derived as the real syscalls, census recount
+// exact, zero production bytes in the review diff. Defects: the
+// doc/row/pin-docstring omit the 500ms timerfd re-arm that
+// `pol`'s ela=2287 actually measured (m); the sidecar `sbk`
+// gloss mislabels the SIG_BLOCK stage (n); the uart.h nr
+// comment calls timerfd_settime 284 (define is the correct
+// 286) (n); the impl pin's stage_span literals mix heals
+// (124/141 beside the 4030 heal's own 125/142) (n). Review doc
+// docs/reviews/REVIEW-W25-FD-NOTIFY.md; sidecar kernel/logs/
+// solo-integration/rev-w25-fd-notify.cmd.txt; evidence
+// kernel/logs/rev-w25-fd-notify/. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+// /* Re-aim (rev-w25-fd-notify): this lane's END decl */
+pub mod r_rev_w25_fd_notify;
+
+// LANE corr-w25-fd-notify -- the corrective leg closing the
+// four record findings of rev-w25-fd-notify (REVISE
+// 0c/0M/1m/3n, merged 1ca319e96): the doc, TRACK-U impl row,
+// and impl pin docstring now name the 500ms timerfd re-arm
+// `pol`'s ela=2287 actually measured (F-REV-1); the impl
+// sidecar's `sbk` gloss names the rt_sigprocmask SIG_BLOCK
+// mask-block stage (F-REV-2); the w25-fd-uart.h nr comment
+// carries nr 286 matching the define (F-REV-3); the impl
+// pin's stage_span assertion cites the live 4030 heal's own
+// literals 125 PT_LOAD / demand 142 (F-REV-4, the sanctioned
+// impl-pin literal fix). All four defect_* pins flip green
+// by real fixes on the declared surfaces; zero edits to the
+// review pin file and zero edits to the review doc's
+// findings (append-only corrective addendum). Doc
+// docs/tracku/CORR_W25_FD_NOTIFY.md; sidecar
+// kernel/logs/solo-integration/corr-w25-fd-notify.cmd.txt;
+// gate logs kernel/logs/corr-w25-fd-notify/.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w25-fd-notify):
+// this lane's END decl */
+pub mod r_corr_w25_fd_notify;
+
+// Re-aim (w25-file-mmap): the lane's pin mod appends at END --
+// the file-backed MAP_SHARED write-through -> msync -> cf9
+// reset -> gen-1 byte-verify proof on the staged ext2 image,
+// with the MAP_PRIVATE-COW and SIGBUS-beyond-EOF negative legs
+// and the bksec/bkref/bkp backing scans. Pin file
+// kernel/tests/r01a-host/src/r_w25_file_mmap.rs; lane doc
+// docs/tracku/W25_FILE_MMAP.md; sidecar kernel/logs/
+// solo-integration/w25-file-mmap.cmd.txt. Decl at END -- every
+// prior END-reaching reader carries the successor_admits hatch.
+pub mod r_w25_file_mmap;
+
+
+// Lane `w25-pthread`: the first thread e2e in the guest --
+// pthread_create via clone with the NPTL flag set verbatim
+// (CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_SYSVSEM|
+// CLONE_THREAD|CLONE_SETTLS|CLONE_PARENT_SETTID|
+// CLONE_CHILD_CLEARTID), a futex-word mutex actually contended
+// between parent and child on the single vCPU (a start gate
+// forces both contenders inside the leg before the first
+// nanosleep-inside-lock handoff), pthread_join as a shared-keyed
+// FUTEX_WAIT on the exit-cleared ctid slot (the kernel's
+// clear_child_tid wake is mm-shared-keyed -- a _PRIVATE wait
+// never matches it, and CLEARTID does not itself store the
+// tid at create; the parent CAS-publishes it), a detached
+// child's rendezvous + kernel-drained ctid, per-thread TLS
+// installed through clone's arg5 (ARCH_GET_FS readback + the
+// inline fs:0/fs:8 loads), and MAP_SHARED byte-visibility
+// across provably-exited threads. The `w25pt done` census
+// counts the nine stage marks through the THR-line arm and
+// the tail-flush mirror, the abort-capable `map`/`crt`/`unm`
+// `fail` marks excluded at both sites. Doc
+// docs/tracku/W25_PTHREAD.md; sidecar
+// kernel/logs/solo-integration/w25-pthread.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w25-pthread):
+// this lane's END decl */
+pub mod r_w25_pthread;
+
+// LANE w25-epoll -- the impl leg running the guest's epoll
+// event-multiplexer family end to end as a dedicated persona
+// path for the first time: epoll_create1(CLOEXEC) mints the
+// interest list, EPOLL_CTL_ADD registers the timerfd, a
+// 500ms one-shot timerfd_settime arms it adjacent to a
+// blocked epoll_wait that returns EPOLLIN with the data.fd
+// cookie after a real elapsed wait, a second wait with no
+// read re-reports the still-ready fd (level-triggered), the
+// drained expiry goes silent, EPOLL_CTL_MOD rewrites the
+// cookie to 487 on the next report, eventfd's counter
+// level-reports twice then EPOLL_CTL_DEL silences a
+// still-readable fd, and the socketpair EPOLLET legs fire
+// on the write, stay silent on a one-byte partial drain,
+// and re-fire on the next write. Persona
+// tools/linux-guest/src/w25-epoll-init.c +
+// w25-epoll-uart.h + pack-w25-epoll-initramfs.sh; leg
+// census vmm_smoke/src/linux_leg.rs (seventeen w25ep arms
+// + w25ep done print); evidence kernel/logs/w25-epoll/
+// carrier-release.host-smp1-m768.log; doc
+// docs/tracku/W25_EPOLL.md; sidecar kernel/logs/
+// solo-integration/w25-epoll.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w25-epoll): this lane's
+// END decl */
+pub mod r_w25_epoll;
+
+
+// LANE w25-fifo-pipe -- the first FIFO (named pipe) end-to-end
+// in the guest: mknod S_IFIFO nodes on the mounted ext2 image
+// (/tmp/w25fp + /tmp/w25fq), fork -> child O_RDONLY open
+// blocking until the parent's O_WRONLY lands (the /proc/<pid>/
+// stat sample reads the child in state S inside the open),
+// "W25FP-A2B" byte-exact parent->child, the second fifo's
+// O_RDONLY|O_NONBLOCK reader returning -EAGAIN while a writer
+// is open but empty and poll() reporting POLLIN when the
+// child's "W25FP-B2A" lands, the child reaped at exit 7.
+// Marks `w25fp <stage>`/`w25fc <stage>` + `w25fp done:` census;
+// persona tools/linux-guest/src/w25-fifo-init.c (lane-local
+// w25-fifo-uart.h over the shared w25-proc-uart.h door); the
+// `w25fp-`-dash namespace + `w25fp done: img=` census belong to
+// w25-fileio-persist -- this lane's space-form stream never
+// matches its needles. Evidence kernel/logs/w25-fifo-pipe/
+// carrier-release.host-smp1-m768.log; doc docs/tracku/
+// W25_FIFO_PIPE.md; sidecar kernel/logs/solo-integration/
+// w25-fifo-pipe.cmd.txt. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+// /* Re-aim (w25-fifo-pipe): this lane's END decl */
+pub mod r_w25_fifo_pipe;
+
+
+// LANE rev-w25-file-mmap -- the hostile independent review of
+// w25-file-mmap (impl merged at 1e79969eb, parents 278cb16ad/
+// 1ba843add, heals folded into the merge: stage_span 4028->4030,
+// loader arm 5_218->5_226, pin-literal re-aims). Verdict REVISE
+// 0c/0M/2m/6n: every substantive claim re-derives byte-exact on
+// the committed carrier (fold independently recomputed to
+// 2867469361; backing sec=0xae carries the tag verbatim; census
+// recounts the marks); eight record/pin-strength defects, none
+// touching the mechanism's truth -- the MAP_PRIVATE leg's file
+// is misattributed on the sidecar + impl row (m), the gen-0
+// wire shape is narrated stale incl. `sync` (m); n: pchk gloss,
+// the probed file's size, the tag-byte arithmetic, the
+// twelve-vs-thirteen tally count, the pin-ordering overclaim,
+// the unsound mnt-verdict check. Pin file
+// kernel/tests/r01a-host/src/r_rev_w25_file_mmap.rs; review doc
+// docs/reviews/REVIEW-W25-FILE-MMAP.md; sidecar kernel/logs/
+// solo-integration/rev-w25-file-mmap.cmd.txt. Decl at END --
+// every prior END-reaching reader carries the successor_admits
+// hatch.
+// /* Re-aim (rev-w25-file-mmap): this lane's END decl */
+pub mod r_rev_w25_file_mmap;
+
+// LANE rev-w25-pthread -- the hostile independent review of
+// `w25-pthread` (impl merged into `wave1/integration` at
+// `9a5f0d61d`, parents `1e79969eb`/`fc6efa04f`; integrator heals
+// DECLARED in the merge message -- the Re-aim (w25-pthread)
+// loader provenance block and the pin-needle re-aim 4029->4031 --
+// never landed in the tree). Verdict REVISE -- 0 critical /
+// 1 major / 4 minor / 1 note: all eleven stage marks verbatim +
+// in order + once each on the committed carrier, clone/futex/
+// join/TLS/shm mechanisms re-derived as the real syscalls, the
+// nine-counter census recount exact, single-emitter discipline
+// real, zero production bytes in the review diff. Defects: the
+// merge lost the lane's loader.rs Re-aim (w25-pthread)
+// provenance and never re-aimed the impl pin's 4029 literal
+// (stage_span_reaimed red at merge tip, false merge record)
+// (M); the uart.h mutex-door + END-decl comments still claim
+// the in-CS sched_yield mechanism the 1ms nanosleep replaced
+// (m); the doc's det quote carries child A's tid 375 against
+// the wire's 376 (m); the doc/sidecar/row/END-comment miscite
+// the census exclusions as crt/jn/det where the leg excludes
+// the abort-capable map/crt/unm (m); the doc's wire-order prose
+// carries a ghost `leg` mark (n); 'TLS parity in each child' /
+// 'verified three ways' is unearned for detached child B whose
+// fs/fs0/mgc are recorded but never checked (m). Review doc
+// docs/reviews/REVIEW-W25-PTHREAD.md; sidecar kernel/logs/
+// solo-integration/rev-w25-pthread.cmd.txt; evidence
+// kernel/logs/rev-w25-pthread/. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+// /* Re-aim (rev-w25-pthread): this lane's END decl */
+pub mod r_rev_w25_pthread;
+
+// REVIEW w25-epoll -- the hostile independent review of the
+// merged w25-epoll lane (merge 83c74d96a, parents d0d93906c /
+// 8b93c31ec; review cut 528b8c25d). Verdict REVISE --
+// 0 critical / 0 major / 1 minor / 4 notes: the epoll
+// mechanism re-derives verbatim (19 marks, 17-arm census,
+// level re-report + MOD cookie + DEL silence + EPOLLET edge
+// legs all proven), with one code-level identity defect --
+// `W25_SYS_epoll_create1` bound to nr 213 = epoll_create, so
+// `epoll_create1(EPOLL_CLOEXEC)` never ran (the flag was
+// consumed as the ignored size hint) -- and four record
+// imprecisions (doc lvl bound 2000 vs coded 250; doc arm
+// bullet omits the silent re-arm; "seventeen-stage chain"
+// enumerates 19 marks; the gcc gate record attributes the
+// -Os warning set to -fsyntax-only). Doc
+// docs/reviews/REVIEW-W25-EPOLL.md; evidence
+// kernel/logs/rev-w25-epoll/; sidecar kernel/logs/
+// solo-integration/rev-w25-epoll.cmd.txt. Five defect_* pins
+// assert the FIXED states (expected-red until a corr lane).
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+// /* Re-aim (rev-w25-epoll): this lane's END decl */
+pub mod r_rev_w25_epoll;
+
+// LANE rev-w25-fifo-pipe -- the hostile independent review of
+// w25-fifo-pipe (merged 9c95ccac8 onto wave1/integration, review
+// cut 528b8c25d): every claim re-derived from the committed
+// carrier verbatim + persona/leg/loader sources. Verdict REVISE
+// -- 0c/0M/1m/3n: the evidence is genuine (all 20 stage marks
+// once each in wire order, `pol` < `w2r` the re-gated second
+// go-byte, the EAGAIN/POLLIN/S/xst=7 fields verbatim; the merge's
+// production delta is exactly the declared five files) -- but
+// the persona header inverts `w2r`/`pol` in its wire-order
+// comment, names the census `w25fp done: pw=` (the print is
+// `ini=`), no record surface discloses fileio's staged feed
+// (`w25fp fed gen=0 @exits=18167`, stq=250 -- inert, the persona
+// never reads the console), and the TRACK-U impl row's pins-cell
+// cites the pre-union measure 4031/143/126 beside the narrative
+// 4033/145/128. Doc docs/reviews/REVIEW-W25-FIFO-PIPE.md;
+// sidecar kernel/logs/solo-integration/rev-w25-fifo-pipe.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-fifo-pipe): this
+// lane's END decl */
+pub mod r_rev_w25_fifo_pipe;
+
+
+// LANE corr-w25-file-mmap -- the corrective leg closing the
+// eight record/pin-strength findings of rev-w25-file-mmap
+// (REVISE 0c/0M/2m/6n, merged at 6eaf389cf -- the
+// integration tip IS the review's merge). Record surfaces
+// corrected in place: the impl sidecar + TRACK-U impl row
+// now attribute the MAP_PRIVATE leg to fmap.bin/the same fd
+// (F-REV-1), the row's pchk gloss names the shared view
+// (F-REV-2), sidecar + row name the probed fbus.bin's 4 KiB
+// EOF (F-REV-3); the helper tag comment + lane doc name the
+// real <0x40-byte reason (F-REV-4); the doc counts thirteen
+// tallies (F-REV-5) and seven gen-0 commands (F-REV-6); the
+// fm leg.rs comment names the helper-internal sync point
+// (F-REV-6); the impl pin asserts the full wr<dsy<bus<reset<
+// match<census chain (F-REV-7, extend-the-pin) and checks
+// each carried mnt-rc verdict per line (F-REV-8). All eight
+// defect_* pins flip green by real fixes on the declared
+// surfaces; zero edits to the review pin file and zero edits
+// to the review doc's findings (append-only corrective
+// addendum). Doc docs/tracku/CORR_W25_FILE_MMAP.md; sidecar
+// kernel/logs/solo-integration/corr-w25-file-mmap.cmd.txt;
+// gate logs kernel/logs/corr-w25-file-mmap/.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w25-file-mmap):
+// this lane's END decl */
+pub mod r_corr_w25_file_mmap;
+// LANE corr-w25-fifo-pipe -- the corrective leg of the
+// w25-fifo-pipe chain: closes all four findings of
+// rev-w25-fifo-pipe (docs/reviews/REVIEW-W25-FIFO-PIPE.md,
+// REVISE 0c/0M/1m/3n, merged a75b429b9). Record-surface
+// closures: the persona header's wire-order comment now
+// lists pol(POLLIN) before w2r (the re-gated second go
+// byte; carrier pol :64486 < w2r :65484) and names the
+// census `w25fp done: ini=`; the lane doc + impl sidecar +
+// TRACK-U impl row now disclose fileio's gen-0 staged feed
+// (`w25fp fed gen=0 @exits=18167`, stq=250 -- inert, the
+// persona never reads the console); the impl row's
+// pins-cell carries the merged literals 4033/145/128 + 20
+// stage marks. The four defect_*_w25fp_rev* pins flip
+// green; zero edits to the rev pin file or the review
+// doc's findings (append-only corrective addendum). Doc
+// docs/tracku/CORR_W25_FIFO_PIPE.md; sidecar
+// kernel/logs/solo-integration/corr-w25-fifo-pipe.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries
+// the successor_admits hatch.
+// /* Re-aim (corr-w25-fifo-pipe): this lane's END decl */
+pub mod r_corr_w25_fifo_pipe;
+
+
+
+// LANE corr-w25-pthread -- the corrective lane closing the
+// six findings of `rev-w25-pthread` (verdict REVISE --
+// 0c/1M/4m/1n, merged at `1e5819442` onto `wave1/integration`;
+// defect pins
+// kernel/tests/r01a-host/src/r_rev_w25_pthread.rs). Five
+// record fixes land on the declared surfaces: the uart.h
+// door + END-decl comments name the measured 1ms nanosleep
+// hold (W25PT_HOLD_NS) instead of the disproven in-CS yield
+// mechanism; the doc's det quote is wire-verbatim (tid=376,
+// the detached child B); the lane doc, impl sidecar, TRACK-U
+// impl row, and END decls name the real abort-capable
+// `map`/`crt`/`unm` `fail` exclusion set; the doc's wire
+// order carries only the eleven real marks; the doc + impl
+// pin scope the TLS-parity claim to the verified threads
+// (the main thread and joinable child A -- detached child
+// B's fs/fs0/mgc are recorded, not checked).
+// `defect_M_w25pt_rev1_loader_provenance_lost` stays
+// honestly red: its frozen review-time literals (loader
+// `limit: 4031`, pin `"limit: 4029"`/`"limit: 4031"`) were
+// superseded by the w25-fifo-pipe union re-aim
+// (`limit: 4033`, demand 145 at 528b8c25d), and the pin's
+// surfaces (the frozen rev file / init/src) are outside the
+// corr record domain -- the finding itself is verified
+// cured: integrator heal d0d93906c restored the `Re-aim
+// (w25-pthread)` provenance block verbatim and the impl pin
+// asserts the live union literal. Pin file
+// kernel/tests/r01a-host/src/r_corr_w25_pthread.rs; corr doc
+// docs/tracku/CORR_W25_PTHREAD.md; sidecar kernel/logs/
+// solo-integration/corr-w25-pthread.cmd.txt; evidence
+// kernel/logs/corr-w25-pthread/. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+// /* Re-aim (corr-w25-pthread): this lane's END decl */
+pub mod r_corr_w25_pthread;
+// LANE corr-w25-epoll -- the corrective lane closing the five
+// findings of rev-w25-epoll (verdict REVISE -- 0c/0M/1m/4n,
+// report docs/reviews/REVIEW-W25-EPOLL.md). F-1 (m): the
+// lane-local door's `W25_SYS_epoll_create1` bound nr 213 =
+// epoll_create (ignored `size`) -- re-bound to nr 291 =
+// epoll_create1(flags) so the named call genuinely runs and
+// EPOLL_CLOEXEC applies; the persona changed, so the carrier
+// was re-emitted on the merged tip (the committed
+// kernel/logs/w25-epoll/carrier-release.host-smp1-m768.log is
+// the corrected binary's own run; `w25ep epc fd=3 rc=1` proves
+// the nr-291 dispatch -- a wrong nr parks at `epc fail`).
+// F-2/F-3/F-4 record fixes on docs/tracku/W25_EPOLL.md (lvl
+// bound 250; the wt1 silent re-arm disclosed; the
+// nineteen-mark chain counted) + F-5 on the impl sidecar
+// (the -fsyntax-only record no longer attributes the -Os
+// build's warning set). Pin file
+// kernel/tests/r01a-host/src/r_corr_w25_epoll.rs; corr doc
+// docs/tracku/CORR_W25_EPOLL.md; sidecar
+// kernel/logs/solo-integration/corr-w25-epoll.cmd.txt;
+// paired suite + gate logs kernel/logs/corr-w25-epoll/.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w25-epoll): this
+// lane's END decl */
+pub mod r_corr_w25_epoll;
+
+
+
+// LANE w25-fcntl-lock -- the FIRST POSIX advisory record-
+// locking e2e in the guest: prior lanes proved filesystem
+// membership (w25-mount-fs), file persistence
+// (w25-fileio-persist) and fifo rendezvous (w25-fifo-pipe)
+// but fcntl record locks were never exercised. Persona
+// (tools/linux-guest/src/w25-flock-init.c, -nostdlib static
+// init, lane-local door w25-flock-uart.h over the shared
+// w25-proc-uart.h; pack pack-w25-flock-initramfs.sh authors
+// the byte-deterministic disk.img -- MBR type-0x83 @LBA128,
+// VERIDIAN-W25LK-IMG tag, 128 KiB ext2 -O none, UUID ...f7)
+// mounts /dev/vda1 RW at /tmp via -t ext4, opens w25lkf,
+// takes F_WRLCK [0,8), forks: child's own-fd F_SETLK ->
+// -EAGAIN (locks not inherited), F_GETLK names the parent
+// owner (pid=1), F_SETLKW parks it S-state in /proc stat
+// until the parent's F_UNLCK wakes it; child splits [0,8)
+// on F_UNLCK [3,5) (hole F_UNLCK, edges WRLCK len 3, owner
+// = child pid), re-locks the hole (merge reads one [0,8)
+// lock), exits 7. OFD leg: F_OFD_SETLK on fd2 conflicts an
+// F_OFD_SETLK on fd3 (-EAGAIN across descriptions in the
+// SAME process), fd3 F_OFD_GETLK reports WRLCK l_pid=-1,
+// fd2 self-probe F_UNLCK, re-set + unlock rc=0. Marks
+// `w25lk <stage>`/`w25lc <stage>` + `w25lk done:` census
+// (19 counters; `w25lz` hush uncounted); go/ack pipe
+// serializer gates every emission (`wkw` rides a go byte
+// queued behind the parent's `unl` flush -- the fifo
+// lane's w2r-behind-pol class). Evidence
+// kernel/logs/w25-fcntl-lock/carrier-release.host-smp1-m768.log;
+// doc docs/tracku/W25_FCNTL_LOCK.md; sidecar
+// kernel/logs/solo-integration/w25-fcntl-lock.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries
+// the successor_admits hatch. /* Re-aim (w25-fcntl-lock):
+// this lane's END decl */
+pub mod r_w25_fcntl_lock;
+
+// LANE w25-inotify -- the first inotify e2e in the guest:
+// an inotify_init1(NONBLOCK|CLOEXEC) instance watches a dir
+// on the RW-mounted ext2 (mkdir /tmp/w25in), and the packed
+// inotify_event queue drains verbatim -- IN_CREATE on the
+// child O_CREAT open, IN_MODIFY on write, IN_ATTRIB on
+// chmod, the rename's IN_MOVED_FROM->IN_MOVED_TO pair under
+// one nonzero cookie, IN_DELETE on unlink, a bare -EAGAIN
+// on the drained queue, inotify_rm_watch queueing
+// IN_IGNORED, and post-removal suppression (a create after
+// the watch is gone queues nothing). Persona
+// tools/linux-guest/src/w25-inotify-init.c (single-process,
+// -nostdlib static, marks under `w25in <stage>` on COM1-raw;
+// hush marks under the uncounted `w25iz` prefix), door
+// tools/linux-guest/src/w25-inotify-uart.h over shared
+// w25-proc-uart.h, pack
+// tools/linux-guest/pack-w25-inotify-initramfs.sh; census
+// 15 counters + THR-arm scans + tail-flush mirror + `w25in
+// done` print in vmm_smoke/src/linux_leg.rs. Evidence
+// kernel/logs/w25-inotify/carrier-release.host-smp1-m768.log;
+// doc docs/tracku/W25_INOTIFY.md; sidecar
+// kernel/logs/solo-integration/w25-inotify.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+// /* Re-aim (w25-inotify): this lane's END decl */
+pub mod r_w25_inotify;
+
+
+// LANE audit-merge-33 -- the first-parent merge-fidelity audit of
+// a16e9c434..80d2768a0 (the integrator window since audit-merge-32's
+// landing f2615a919 + gap heals): fifty merge commits re-derived
+// per-file by blob-hash census -- 37 spine landings + 13 lane-side
+// fusions; 14 containment, 20 union-clean, 13 sanctioned re-aim
+// unions, 3 integrator-owned m-class TRACK-U defects
+// (07be3ab5a's ||||||| 1ca319e96 orphan + 232-row replay live;
+// 80d2768a0's ||||||| 1e5819442 orphan + quad-dup END rows live;
+// 9a5f0d61d's adopt-P1 drop of the w25-pthread re-aim provenance
+// healed in-window by d0d93906c). Verdict 0c/0M/3m/0n. Pin file
+// kernel/tests/r01a-host/src/r_audit_merge33.rs; report
+// docs/audits/AUDIT-MERGE-33.md; sidecar kernel/logs/
+// solo-integration/audit-merge-33.cmd.txt; evidence
+// kernel/logs/audit-merge-33/. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+// /* Re-aim (audit-merge-33): this lane's END decl */
+pub mod r_audit_merge33;
+// LANE w25-sysv-shm -- the first SysV shared-memory IPC leg
+// inside the LDD linux guest: shmget(IPC_PRIVATE) + parent
+// shmat + fork-inherited attach + independent child shmat +
+// byte-exact verify both directions + IPC_STAT nattch
+// windows (3/1/0) + shmdt + IPC_RMID + the -EINVAL re-stat.
+// Evidence kernel/logs/w25-sysv-shm/
+// carrier-release.host-smp1-m768.log; doc
+// docs/tracku/W25_SYSV_SHM.md; sidecar kernel/logs/
+// solo-integration/w25-sysv-shm.cmd.txt. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+// /* Re-aim (w25-sysv-shm): this lane's END decl */
+pub mod r_w25_sysv_shm;
+
+// LANE rev-w25-fcntl-lock -- the hostile independent review of
+// `feat/w25-fcntl-lock` (merged at 9c304e991 onto
+// wave1/integration, parents f0fadda6c main-side + 97a3ba52d
+// lane-side; post-merge heal 5ec8ba0fb re-aimed stage_span to
+// the fcntl FEATURED-union literals 4035/147/130, the later
+// 4c43367c9 inotify merge re-aimed the live literals to
+// 4036/148/131). Verdict SOUND -- 0 critical / 0 major / 0
+// minor / 5 notes: every mechanism claim re-derived verbatim
+// (fork isolation -EAGAIN + owner report; the S-state sample
+// inside F_SETLKW behind the unlock; split/merge probes; OFD
+// cross-description -EAGAIN + l_pid=-1 + self-probe; the 19-arm
+// census recount; the fcntl door constants; impl scope), zero
+// production bytes in the review diff. Defects (all n): the
+// TRACK-U row + sidecar cnf gloss say "inherited fd" while the
+// child opens its own description; the sidecar opn gloss
+// records O_WRONLY (code is O_RDWR); the doc's "Bound 40
+// polls" is 41 under the code's `++tries > 40` guard; the pack
+// script's static vda fallback is 254-major-only while the
+// committed kernel is 253; the sidecar's "`w25lc ` arms take a
+// trailing space" claim is false for the bare lkw needle.
+// Review doc docs/reviews/REVIEW-W25-FCNTL-LOCK.md; sidecar
+// kernel/logs/solo-integration/rev-w25-fcntl-lock.cmd.txt;
+// evidence kernel/logs/rev-w25-fcntl-lock/. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+// /* Re-aim (rev-w25-fcntl-lock): this lane's END decl */
+pub mod r_rev_w25_fcntl_lock;
+// LANE rev-w25-inotify -- the hostile independent review of
+// w25-inotify (impl merged at `4c43367c9` onto
+// `wave1/integration`, merge parents `5ec8ba0fb` main-side +
+// `f9ae6c133` lane-side; integrator heals folded in: stage_span
+// `limit: 4034 -> 4036` (131 PT_LOAD, demand 148), loader arm
+// `5_260 held`, eleven pin-file re-aims). Review doc
+// `docs/reviews/REVIEW-W25-INOTIFY.md`; evidence
+// `kernel/logs/rev-w25-inotify/`; sidecar
+// `kernel/logs/solo-integration/rev-w25-inotify.cmd.txt`.
+// VERDICT: REVISE -- 0c/0M/1m/3n. Green re-derivations cover
+// carrier identity + the fifteen mark chain verbatim + wire
+// order + the real inotify door (init1 294 / add_watch 254 /
+// rm_watch 255) + event semantics + MOVED cookie pairing +
+// rm_watch suppression + census machinery + impl scope;
+// defect_* x4 assert FIXED states (expected-red until corr):
+// (m) "byte-deterministic disk.img" disproven
+// (E2FSPROGS_FAKE_TIME=0 falsy + randomized s_hash_seed ->
+// same-box repacks differ), (n) sidecar `--timeout 3600` vs
+// recorded `timeout_s=300`, (n) six exclusion guards / five
+// real fail marks / contradictory records, (n) "drained and
+// verified" overstates the drain (ev->wd never read, mod/att
+// names ungated).
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-inotify): this
+// lane's END decl */
+pub mod r_rev_w25_inotify;
+// LANE rev-w25-sysv-shm -- the hostile independent review
+// of w25-sysv-shm (merged at bee942bca onto wave1/
+// integration). Re-derives the carrier verbatim -- sha256
+// 6db25f7e..aef6245 + 112,390-line census + all seventeen
+// marks at the carrier's own line numbers, the census
+// recount, field-exact decode arithmetic (nattch 3->1->0,
+// segsz/cpid, st=0x700 -> xst 7, rmv -EINVAL, distinct
+// attach VAs on one shmid), persona syscall/ABI honesty
+// (shmget/shmat/shmctl/shmdt 29/30/31/67 + the 112-byte
+// shmid_ds mirror), the go/ack serialization at code and
+// wire level, zero production bytes in the merge window,
+// byte-identical persona rebuild, and the stage_span
+// re-aim (union limit 4037, demand 149). Verdict REVISE --
+// 0c/0M/1m/5n; six defect_* pins assert FIXED states and
+// stay expected-red until a corr lane heals the impl
+// surfaces. Doc docs/reviews/REVIEW-W25-SYSV-SHM.md;
+// sidecar kernel/logs/solo-integration/rev-w25-sysv-shm.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-sysv-shm):
+// this lane's END decl */
+pub mod r_rev_w25_sysv_shm;
+
+
+
+// `r_w25_posix_mq` -- lane w25-posix-mq: the first POSIX
+// message-queue path proven end to end inside the guest -- a
+// single -nostdlib /init persona (tools/linux-guest/src/
+// w25-mq-init.c over the lane-local door w25-mq-uart.h + shared
+// w25-proc-uart.h, packed standalone by tools/linux-guest/
+// pack-w25-mq-initramfs.sh, no disk.img) driving mq_open
+// (O_RDWR|O_CREAT|O_EXCL|O_NONBLOCK, maxmsg=4 msgsize=64, plus
+// a second blocking mq_open on the same name), mq_getsetattr
+// read-back, empty-queue -EAGAIN, three sends at prios 5/30/0
+// + the fill send at 7 + the full-queue -EAGAIN at 9, the
+// drain reading back in PRIORITY order 30,7,5,0, mq_notify's
+// one-shot SIGEV_SIGNAL on SIGUSR1 (si_signo=10,
+// si_code=SI_MESGQ=-3, once-consumed + re-arm proof), a real
+// ~300ms CLOCK_REALTIME timeout on the blocking description
+// (-ETIMEDOUT measured on CLOCK_MONOTONIC), mqd inheritance
+// across fork (child receives the pre-fork "P"@7 on the
+// inherited nonblock mqd, replies "K7"@9 on the inherited
+// blocking mqd, reaped exit 7), and mq_unlink + the post-unlink
+// -ENOENT re-open. Evidence kernel/logs/w25-posix-mq/
+// carrier-release.host-smp1-m768.log; doc
+// docs/tracku/W25_POSIX_MQ.md; sidecar kernel/logs/
+// solo-integration/w25-posix-mq.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+// /* Re-aim (w25-posix-mq): this lane's END decl */
+pub mod r_w25_posix_mq;
+
+
+
+// LANE corr-w25-inotify -- the corrective leg closing the
+// four findings of rev-w25-inotify (VERDICT REVISE --
+// 0c/0M/1m/3n, review merged at `570195f5d`). Pack
+// determinism fix (`E2FSPROGS_FAKE_TIME=1` + a dd zeroize of
+// the superblock's 16-byte hash seed field inside the mke2fs
+// logical line) plus record-surface corrections (sidecar
+// `--timeout 300`, six `<stage> fail` exclusion sites on the
+// five real fail marks, gated-field scoping for the drained
+// records). Zero
+// `kernel/src`/`shared`/`libveridian`/`init`/`vmm_smoke`
+// bytes; the tools delta is exactly the pack script. Corr doc
+// `docs/tracku/CORR_W25_INOTIFY.md`; sidecar
+// `kernel/logs/solo-integration/corr-w25-inotify.cmd.txt`;
+// the review doc carries the append-only corrective
+// addendum. Decl at END -- every prior END-reaching reader
+// carries the successor_admits hatch. /* Re-aim
+// (corr-w25-inotify): this lane's END decl */
+pub mod r_corr_w25_inotify;
+// LANE corr-w25-sysv-shm -- the corrective leg closing the
+// six findings of rev-w25-sysv-shm (REVISE 0c/0M/1m/5n):
+// the lane doc's never-counts claim re-scoped to the
+// fail-mark level with the get/at emit-before-check order
+// disclosed (F-1, record-domain), the chain head naming all
+// seventeen census-armed marks (F-2), the impl sidecar's
+// :44351 byte-loss attribution moved to the post-mute
+// host-side class (F-3), the gcc gate record binding the
+// three unused-helper warnings to the pack script's real
+// -Os build (F-4), the `all` bullet scoped to the parent's
+// b2a compare with chk's non-aggregation disclosed (F-5),
+// and the evidence block quoting the carrier's ver1idian
+// bytes verbatim (F-6). Zero edits to the review pin file /
+// review doc findings (append-only corrective addendum);
+// zero code bytes anywhere in the lane delta -- record
+// surfaces only. Doc docs/tracku/CORR_W25_SYSV_SHM.md;
+// sidecar kernel/logs/solo-integration/corr-w25-sysv-shm.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w25-sysv-shm):
+// this lane's END decl */
+pub mod r_corr_w25_sysv_shm;
+
+
+// First splice/vmsplice/tee zero-copy end-to-end in the
+// guest: fd->pipe->fd byte-exact without a userspace copy,
+// SPLICE_F_NONBLOCK -EAGAIN both directions, tee
+// non-consuming duplicate. Persona
+// tools/linux-guest/src/w25-splice-init.c over the shared
+// w25-proc-uart.h door + lane-local w25-splice-uart.h
+// (splice 275 / tee 276 / vmsplice 278 / pipe2 293); pack
+// tools/linux-guest/pack-w25-splice-initramfs.sh carries
+// the mke2fs'd ext2 disk.img (VERIDIAN-W25SP-IMG @LBA128,
+// recorded per-run sha -- reproducibly-generated, not
+// byte-deterministic: s_hash_seed randomization class).
+// Thirteen w25sp census counters in linux_leg (x2 arm
+// sites + `w25sp done` print); fail-mark exclusions on
+// exactly the four abort-capable stages (pw/mnt/mkf/pip).
+// stage_span re-aim: FEATURED union 133 PT_LOAD pages
+// (108+14+11) + 16 stack + DDENV = demand 150, limit
+// 4037 -> 4038.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w25-splice): this
+// lane's END decl */
+pub mod r_w25_splice;
+
+
+
+// `r_rev_w25_posix_mq` -- lane rev-w25-posix-mq: the hostile
+// independent review of `feat/w25-posix-mq` (merged at
+// `1c243ad57` onto `wave1/integration`, parents `5f806601d` /
+// `ac9f74145`; review cut at the merge tip). All twelve w25mq
+// marks + the all aggregate + the census re-derived verbatim
+// from the committed carrier (sha256 359e9880.., 109,488
+// lines); the mq chain ABI re-checked against the x86_64
+// syscall table; the persona rebuilt byte-identical; the merge
+// window audited for production bytes (zero) and the 14
+// heal-touched pin files audited line by line. Verdict REVISE
+// -- 0c/0M/2m/5n; seven defect_* pins assert FIXED states and
+// stay expected-red until a corr lane heals the impl/merge
+// surfaces. Doc docs/reviews/REVIEW-W25-POSIX-MQ.md; sidecar
+// kernel/logs/solo-integration/rev-w25-posix-mq.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-posix-mq):
+// this lane's END decl */
+pub mod r_rev_w25_posix_mq;
+
+
+// LANE rev-w25-splice -- the hostile independent review of
+// w25-splice (impl merged at `a46027d44`, PR #445).
+// Verdict REVISE 0c/0M/1m/5n: the thirteen-mark w25sp
+// chain + census re-derive verbatim from the committed
+// carrier; the mechanism's substance (first splice/
+// vmsplice/tee zero-copy e2e) is fully proven. Six defect
+// pins assert FIXED states, expected-red until corr:
+// F-W25SP-REV-1 (m) ein/eou -EAGAIN cannot attribute to
+// SPLICE_F_NONBLOCK (pfd minted O_NONBLOCK both ends);
+// F-W25SP-REV-2 (n) all four guarded stages emit the
+// counted mark before the fail check -- abort still
+// counts the stage; F-W25SP-REV-3 (n) sidecar line counts
+// 470/102 vs real 499/114; F-W25SP-REV-4 (n) `w25iz` is
+// the inotify lane's hush prefix, not lane-unique;
+// F-W25SP-REV-5 (n) w25fp census nonzero under the fileio
+// reading the cited feed pairs with; F-W25SP-REV-6 (n)
+// two of three hush marks byte-mangled, undisclosed.
+// Review doc `docs/reviews/REVIEW-W25-SPLICE.md`; sidecar
+// `kernel/logs/solo-integration/rev-w25-splice.cmd.txt`;
+// evidence `kernel/logs/rev-w25-splice/`. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-splice):
+// this lane's END decl */
+pub mod r_rev_w25_splice;
+// LANE corr-w25-posix-mq -- the corrective leg closing the
+// seven findings of rev-w25-posix-mq (REVISE 0c/0M/2m/5n,
+// review merged at `0d37c687a`): the lane doc's
+// never-count claim re-scoped to the fail-mark level with
+// the opn emit-before-check order disclosed (F-1), the
+// am32 stale-side needle re-aimed to the literal the
+// w25-splice union superseded (F-2), the TRACK-U impl row
+// naming the bare `w25mq` key (F-3), the impl sidecar's
+// mute-mark attribution moved to the post-mute host-side
+// class (F-4), the getattr comments scoped to the mqd1
+// read-back (F-5), `nfy rc=` printing the mq_notify return
+// (F-6), and the two heal-site comments re-paired with
+// honest demand arithmetic (F-7). Zero edits to the review
+// pin file / review doc findings (append-only corrective
+// addendum); the tools delta is exactly the review-named
+// init.c fix surface -- record surfaces otherwise. Corr
+// doc docs/tracku/CORR_W25_POSIX_MQ.md; sidecar
+// kernel/logs/solo-integration/corr-w25-posix-mq.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries
+// the successor_admits hatch. /* Re-aim
+// (corr-w25-posix-mq): this lane's END decl */
+pub mod r_corr_w25_posix_mq;
+
+
+
+// `r_w25_signalfd` -- lane w25-signalfd: the first dedicated
+// signalfd path proven end to end inside the guest -- a single
+// -nostdlib /init persona (tools/linux-guest/src/
+// w25-sigfd-init.c over the lane-local door w25-sigfd-uart.h +
+// shared w25-proc-uart.h, packed standalone by
+// tools/linux-guest/pack-w25-sigfd-initramfs.sh, no disk.img)
+// driving rt_sigprocmask(SIG_BLOCK,{USR1|USR2}), the never-run
+// SA_SIGINFO|SA_RESTORER handler installs, signalfd4(-1,
+// {USR1},NONBLOCK|CLOEXEC), the empty-queue -EAGAIN read + poll
+// 0, kill(USR1) -> poll 1|POLLIN -> the 128-byte
+// signalfd_siginfo deep-decoded (ssi_signo 10, ssi_errno 0,
+// ssi_code SI_USER, ssi_pid own pid, ssi_uid 0, bytes 20..127
+// all zero), then the fd's mask replaced live (signalfd4(sfd,
+// {USR2}) -> same fd): a re-raised USR1 pends but reads
+// -EAGAIN and polls 0 (out-of-mask yet still queued), a raised
+// USR2 polls 1|POLLIN and reads its record, and
+// SIG_UNBLOCK delivers exactly the one masked-out USR1 to the
+// handler -- proving the fd-consumed record is gone and the
+// out-of-mask raise stayed pending the whole time. Evidence
+// kernel/logs/w25-signalfd/carrier-release.host-smp1-m768.log;
+// doc docs/tracku/W25_SIGNALFD.md; sidecar
+// kernel/logs/solo-integration/w25-signalfd.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+// /* Re-aim (w25-signalfd): this lane's END decl */
+pub mod r_w25_signalfd;
+
+
+// LANE corr-w25-splice -- the corrective leg closing the
+// six findings of `rev-w25-splice` (REVISE 0c/0M/1m/5n;
+// review doc `docs/reviews/REVIEW-W25-SPLICE.md`, merged
+// at `4ce57e000`). Record-domain only: every fix is
+// claim-text on `docs/tracku/W25_SPLICE.md` or the impl
+// sidecar `kernel/logs/solo-integration/w25-splice.cmd.txt`
+// -- the -EAGAIN claim re-scoped to the O_NONBLOCK
+// descriptor pair (F-1), the census claim bound to the
+// fail line with emit-before-check disclosed (F-2), real
+// persona line counts 499/114 (F-3), prefix uniqueness
+// scoped to w25sp with w25iz named shared with w25-inotify
+// (F-4), the w25fp all-zero set named by census shape
+// (F-5), and the WIRE DAMAGE disclosure quoting the
+// carrier's garbled hush bytes verbatim (F-6). Zero edits
+// to the review pin file / review doc findings (append-only
+// corrective addendum); zero code bytes in the lane delta.
+// Doc docs/tracku/CORR_W25_SPLICE.md; sidecar
+// kernel/logs/solo-integration/corr-w25-splice.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w25-splice):
+// this lane's END decl */
+pub mod r_corr_w25_splice;
+// successor_admits hatch. /* Re-aim (w25-eventfd): this
+// lane's END decl */
+pub mod r_w25_eventfd;
+
+
+// LANE rev-w25-signalfd -- the hostile independent review of
+// w25-signalfd (impl merged at `a46d8c513`, PR #448).
+// Verdict REVISE 0c/0M/0m/5n: the thirteen-mark w25sf chain
+// + census re-derive verbatim from the committed carrier
+// (sha256 7905ff06.., 109,337 lines); the signalfd mechanism
+// substance (empty-queue -EAGAIN, mask-tracked poll
+// readiness, the 128-byte signalfd_siginfo deep-decode,
+// the live mask replacement, read-consumes proven by the
+// d1=1 unblock count) is fully proven. Five defect pins
+// assert FIXED states, expected-red until corr: F-W25SF-REV-1
+// (n) all four abort-capable stages emit the counted mark
+// before the fail check -- abort still counts the stage;
+// F-W25SF-REV-2 (n) `w25qz` is the posix-mq lane's hush
+// prefix, not lane-unique; F-W25SF-REV-3 (n) the row's
+// all-zero sibling-census parenthetical is falsified by
+// w25fp stq=250 + w25fm stq=14; F-W25SF-REV-4 (n) the
+// sidecar's `grep -ci "BUG"` record says 0 hits, the log
+// yields 3 (TIMER DEBUG noise); F-W25SF-REV-5 (n) MODS/ROWS
+// admits unsorted at the merge tip (union fold).
+// Review doc `docs/reviews/REVIEW-W25-SIGNALFD.md`; sidecar
+// `kernel/logs/solo-integration/rev-w25-signalfd.cmd.txt`;
+// evidence `kernel/logs/rev-w25-signalfd/`. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-signalfd):
+// this lane's END decl */
+pub mod r_rev_w25_signalfd;
+
+// `r_w25_sysv_sem` -- lane w25-sysv-sem: the first SysV
+// semaphore IPC end-to-end inside the LDD linux guest -- a
+// -nostdlib /init persona (tools/linux-guest/src/
+// w25-sysvsem-init.c over the lane-local door
+// w25-sysvsem-uart.h + shared w25-proc-uart.h, packed
+// standalone by tools/linux-guest/pack-w25-sysvsem-
+// initramfs.sh, no disk.img) minting semget(IPC_PRIVATE,4)
+// -> SETALL {2,1,1,0} -> GETALL read-back -> IPC_STAT
+// (nsems==4, ctime nonzero) -> the IPC_NOWAIT -EAGAIN
+// refusal -> a three-op batch rolling back atomically -> a
+// two-op batch landing atomically -> fork -> child A arming
+// into wait-for-zero (GETZCNT=1 in-kernel proof) woken by
+// the parent's decrement, then riding SEM_UNDO out (GETVAL
+// restored 1 after reap) -> fork -> child B arming into the
+// blocked decrement (GETNCNT=1) torn out by IPC_RMID with
+// -EIDRM -> post-removal IPC_STAT -EINVAL. Evidence
+// kernel/logs/w25-sysv-sem/carrier-release.host-smp1-m768.log;
+// doc docs/tracku/W25_SYSV_SEM.md; sidecar
+// kernel/logs/solo-integration/w25-sysv-sem.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+// /* Re-aim (w25-sysv-sem): this lane's END decl */
+pub mod r_w25_sysv_sem;
+
+
+// LANE corr-w25-signalfd -- the corrective leg closing the
+// five findings of `rev-w25-signalfd` (REVISE 0c/0M/0m/5n;
+// review doc `docs/reviews/REVIEW-W25-SIGNALFD.md`, merged
+// at `d66e4f3cd`). Record-domain only: every fix is
+// claim-text on `docs/tracku/W25_SIGNALFD.md`, the impl
+// sidecar `kernel/logs/solo-integration/w25-signalfd.cmd.txt`,
+// the `| w25-signalfd |` TRACK-U impl row, or the lib.rs
+// admit order -- the census claim bound to the fail line
+// with emit-before-check disclosed (F-1), prefix uniqueness
+// scoped to `w25sf` with `w25qz` named shared with
+// w25-posix-mq (F-2), the sibling-census set named by shape
+// (F-3), the real BUG-substring count recorded (F-4), and
+// the signalfd MODS/ROWS admits reseated to sorted position
+// (F-5, integrator-owned union-fold class -- the integrator's
+// heal `7ea45303e` already resorted the sibling
+// fileio_persist/fifo_pair flagged under the same class).
+// Zero edits to the review pin file / review doc findings
+// (append-only corrective addendum); zero code bytes in the
+// lane delta. Doc docs/tracku/CORR_W25_SIGNALFD.md; sidecar
+// kernel/logs/solo-integration/corr-w25-signalfd.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w25-signalfd):
+// this lane's END decl */
+pub mod r_corr_w25_signalfd;
+// successor_admits hatch. /* Re-aim (rev-w25-eventfd): this
+// lane's END decl */
+pub mod r_rev_w25_eventfd;
+
+
+// LANE corr-w25-eventfd -- the corrective leg closing the
+// three findings of `rev-w25-eventfd` (REVISE 0c/0M/0m/3n;
+// review doc `docs/reviews/REVIEW-W25-EVENTFD.md`, merged
+// at `df79c9ef7`). Record-domain only: every fix is
+// claim-text on `docs/tracku/W25_EVENTFD.md`, the impl
+// sidecar `kernel/logs/solo-integration/w25-eventfd.cmd.txt`,
+// or the `| w25-eventfd |` TRACK-U impl row -- the census
+// claim bound to the fail line with emit-before-check
+// disclosed on efd/sem/tfd (F-1), the sibling-census claim
+// scoped to the zero-fielded sets with the nonzero live
+// siblings named (F-2), and the `one` leg's spent-spec
+// record scoped to the asserted it_value field (F-3).
+// Zero edits to the review pin file / review doc findings
+// (append-only corrective addendum); zero code bytes in the
+// lane delta. Doc docs/tracku/CORR_W25_EVENTFD.md; sidecar
+// kernel/logs/solo-integration/corr-w25-eventfd.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w25-eventfd):
+// this lane's END decl */
+pub mod r_corr_w25_eventfd;
 
 // ext-vcpu-init: source-extracted target transaction and composed products.
 pub mod r_ext_vcpu_init;

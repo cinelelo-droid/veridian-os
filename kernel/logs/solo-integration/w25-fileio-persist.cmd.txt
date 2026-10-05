@@ -1,0 +1,242 @@
+TIMESTAMP: 2026-10-04 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-w25-fileio-persist
+           (lane branched off origin/wave1-integration tip
+           5ed91b5c8; Buildroot payload via tools/linux-guest
+           recipe + pack-w25-fileio-initramfs.sh member-append:
+           byte-deterministic MBR + 128 KiB ext2 disk.img ahead
+           of TRAILER!!!, only pf-probe + tick-probe dropped for
+           the payload window)
+BASE:      wave1/integration
+BRANCH:    feat/w25-fileio-persist (lane w25-fileio-persist)
+COMMITS:   (see git log feat/w25-fileio-persist)
+PR:        base wave1/integration, title
+           `w25-fileio-persist: file-level guest persistence
+           across reset commits e2e`
+VERDICT:   PASS -- a file written through the guest's real
+           filesystem layer survives a boot-generation reset
+           byte-identically, end to end on this host.
+           w22/w24-blk-persist proved sector-level persistence
+           on the backing; w25-guest-shell proved the
+           interactive hvc0 session; this lane closes the loop
+           at FILE granularity on the guest's own VFS: gen-0's
+           shell mounts the staged disk.img ext2 partition on
+           the virtio-blk device (the shipped chain `mount
+           -t ext2 /dev/vda1 /mnt/data || mount -t ext4
+           /dev/vda1 /mnt/data || mount /dev/vda1 /mnt/data`;
+           mnt-rc=0 proves a mount bound without naming which
+           arm -- `# CONFIG_EXT2_FS is not set`, so `-t ext2`
+           bound at most via the ext4 driver's
+           EXT4_USE_FOR_EXT2 fallback), commits `echo
+           W25FP-FILE-MARKER-2e9d4c8f0157ab > /mnt/data/f` +
+           `sync` (VFS -> ext2 -> bio -> virtio_blk REQ_OUT --
+           never dd), the cf9 reset door commits gen-0 -> gen-1,
+           and gen-1's shell remounts read-only, `cat`s the file
+           back onto hvc0 byte-identical and reports
+           `w25fp-file-match=1`. All three w21 reset doors
+           exercised (cf9, kbd, triple): `w17r done: reqs=3
+           kbd=1 cf9=1 triple=1 commit=3 defer=2 refused=0
+           gen=3 pending=0 script=90/90`. Closing census
+           `w25fp done: img=1 gen=3 stq=598 mnt=2 wr=1 rd=1 ok=1
+           mk=1 bksec=172 bkref=0` -- bksec=172 names the live
+           W11 backing sector carrying the payload, bkref=0
+           proves the pristine packed member never carried it:
+           the bytes exist on the backing only because the
+           guest's ext2 wrote them there.
+
+CARRIER:   VMM_SMOKE_FEATURES=w22-virtio-console
+           tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+           --cpu host --smp 1 --memory 768 --release --timeout
+           3600 --run-root ~/.devin-files/w25fp-canon4 --log
+           kernel/logs/w25-fileio-persist/carrier-release.host-smp1-m768.log
+           (nested VMX KVM-Intel, /dev/kvm; canonical log
+           1,144,990 lines, sha256
+           b33df9acc4c166d9d326452fae34aeef3d598d8942e023ffaf8625357d8bff12;
+           run-side .cmd.txt committed beside it)
+
+EVIDENCE (line numbers into the canonical log; [VMM][hvc0]
+lines are the verbatim door -- the serial wire shreds marks
+under printk interleave)
+  * :12727 `[vmm_smoke] w22 img staged bytes=196608
+    sectors=384 off=0x1ee594` -- the authored disk.img member
+    staged into the W11 private frames.
+  * :113739 `[vmm_smoke] w25fp fed gen=0 @exits=18780` -- the
+    whole gen-0 script UART-consumed (stq counts to 598 at
+    census).
+  * :276327 guest `virtio_blk virtio0: [vda] 384 512-byte
+    logical blocks (197 kB/192 KiB)` -- the disk enumerates.
+  * :333159 `[VMM][hvc0] w25fp-mnt-rc=0 w25fp-wr-done` --
+    gen-0's combined verdict: mount rc=0, marker file written
+    through the VFS and sync'd.
+  * :333657 `[vmm_smoke] w17r reset req cf9 v=14 @exits=58906`
+    -> :333665 `[VM] SYS_VM_RESET gen=1` -> :333666 `w17r
+    reset commit n=1 @exits=58907 gen=1` -- the cf9 door
+    commits the write's generation.
+  * :418891 `w25fp fed gen=1 @exits=74949`; :563204 `[vda]
+    384` re-enumerates on the fresh boot.
+  * :616896 `[VMM][hvc0] W25FP-FILE-MARKER-2e9d4c8f0157ab` --
+    gen-1's `cat /mnt/data/f > /dev/hvc0` emits the file
+    content BYTE-IDENTICAL after the reset.
+  * :617156 `[VMM][hvc0] w25fp-mnt-rc=0 w25fp-file-match=1
+    w25fp-rd-done` -- gen-1's combined verdict: ro mount rc=0,
+    byte-compare match, read done.
+  * :617635-617644 `w17r reset req kbd` -> `SYS_VM_RESET
+    gen=2` -> `commit n=2`; :879721-879724 `w17r reset req
+    triple` -> `SYS_VM_RESET gen=3` -> `commit n=3`.
+  * :1144968 `w17r done: reqs=3 kbd=1 cf9=1 triple=1
+    commit=3 defer=2 refused=0 gen=3 pending=0 script=90/90`
+    -> :1144975 `w25fp done: img=1 gen=3 stq=598 mnt=2
+    wr=1 rd=1 ok=1 mk=1 bksec=172 bkref=0` -> :1144990
+    `exiting; teardown via SYS_PROCESS_EXIT`.
+  * ABSENT: any `w25fp-mnt-rc=` carrying a non-zero value; the
+    mount verdict never names a failure on this run.
+
+IN-LANE MECHANISM
+  * `vmm_smoke/src/linux_leg.rs` (the hvc0 door machinery +
+    the w22_sink fold are `w22-virtio-console`-gated; the
+    w25fp needle const, `w25fp_find` scans, tally fields and
+    census print compile unconditionally -- the w25fp
+    strings ride the featureless ELF):
+    `W25FP_GEN_SCRIPTS: [&[u8]; 4]` indexed by `w17r_commit`;
+    paced one-byte feeds at BOTH sites (serviced-exit loop +
+    park poll) staged behind w24, w21 door feed gated on
+    `w25fp_script_off == len`; feed latch + cursor re-arm per
+    commit (`w25fp fed gen=N`); verdict tallies on TWO doors
+    (uart complete-line + tail-flush windows AND
+    `W22ConSink::flush` `self.` tallies) folded into the
+    closing census; `w25fp_find` needle scans over the live
+    W11 backing (`bksec`) and the staged pristine member copy
+    (`bkref`).
+  * The critical path is deliberately seven commands in gen-0
+    (mkdir, mount, rc, VFS write, sync, hvc0 verdict): a
+    hlt-idle park tears down after 2,048 polls (~20 s guest
+    time) with no deliverable vector, and each extra hvc0
+    open/write/close costs ~40-50 exits of that window. The
+    committed `carrier-release.host-smp1-m768.marker-hvc0-
+    bound.log` records the richer variant (gen-0 cat duplex +
+    umount) landing the marker verbatim on hvc0 yet bounding
+    ~4 commands short of cf9rst.
+  * `tools/linux-guest/pack-w25-fileio-initramfs.sh`:
+    byte-deterministic MBR (one type-0x83 partition at LBA
+    128, `VERIDIAN-W25FP-IMG` tag sector 1, gap zeroed) +
+    `mke2fs -t ext2 -b 1024 -N 16 -O none` 128 KiB fs with
+    `E2FSPROGS_FAKE_TIME=0`; disk.img appends before TRAILER!!!;
+    `W25FP_DROP` defaults to dropping only pf-probe +
+    tick-probe (`none` keeps all five -- the virtio probes stay
+    because their queue traffic is the park's deliverable
+    vector; the bisect pair carrier-debug-{stockcpio,probes-
+    dropped}.log names the bound). Payload window: kernel
+    3,540 pages + archive 544 pages = 4,084 <= 4,095 (the
+    committed loader print `payload window staged: 4084
+    pages` verbatim).
+  * init/src/loader.rs stage_span re-aim (sanctioned class):
+    the hvc0 duplex grew the union ELF one PT_LOAD page twice;
+    the loader's own denial lines are committed verbatim as
+    `carrier-release.host-smp1-m768.denied-stage135.log`
+    (13,392 B, sha256
+    2bea4b64feecd0071fc3d5e33c547fb2f07be69bae7dc48f2c9e48487cb43153)
+    and `carrier-release.host-smp1-m768.denied-stage136.log`
+    (13,555 B, sha256
+    b70abe58cfc15c07ab078dcf90f81ff16817351d222fec01073a673c9e04bc9d);
+    the lane's re-measure counted 119 PT_LOAD (96+13+10)
+    FEATURELESS -> 136 -> band 3888..4024 inside fence
+    4024..4096, but the member the recorded
+    VMM_SMOKE_FEATURES=w22-virtio-console invocation ships
+    is the FEATURED union: 123 PT_LOAD (99+13+11) = demand
+    140. The integrator's F-W25FP-REV-1 heal re-aimed the
+    band 4025 -> 4028 (init/src/loader.rs:2751 carries the
+    re-measure provenance comment; closed on record by
+    corr-w25-fileio-persist).
+  * Also committed: `carrier-debug-packed-v2.log`
+    (75,815,193 B, sha256
+    91c122e3aa3b57f0cbd5a74c6e6a3910e34d56c28e18269d1b80b9fe1f36e374)
+    -- the packed-archive variant that first proved bksec=172
+    bkref=0 host-side before the mark channel existed; it
+    also rode the tree under the byte-identical alias
+    `carrier-release.host-smp1-m768.bksec172-probe-dropped-
+    variants.log`, which corr-w25-fileio-persist
+    deduplicated to this one path;
+    `carrier-debug-stockcpio.log` (80,860,017 B, sha256
+    dc2adfefcd7493185152e9a012b0612056fe618f9565dc6c6867dbd90859abe1)
+    + `carrier-debug-probes-dropped.log` (3,906,171 B, sha256
+    9336058113e180483d56196ec15ab6c902e8c402ab77b33db068d2d1be4e09c5)
+    -- the stock-archive boots clean, the all-probes-dropped
+    variant dead-parks at exits~6693;
+    `carrier-release.host-smp1-m768.marker-hvc0-bound.log`
+    (22,771,552 B, sha256
+    07a9238c3a0fefa6bca73839b4d8eaae1db6d1f2da512e7d55f85135220483e2)
+    -- see the critical-path bullet.
+
+GATES
+  * own pins: `r_w25_fileio_persist` 6/6 green in the head
+    suite -- zero r_w25_fileio_persist entries in the FAILED
+    set (full counts on the verbatim line below).
+  * abi-freeze: identical FAIL at base AND head -- pre-existing
+    `ee1cbf3a` lost-marker row (chronic since audit-30;
+    defect_am30_2 class). Zero kernel/src/shared bytes authored
+    by this lane; the drift is base-state, list-don't-fix per
+    convention.
+  * cargo check -p vmm_smoke --target x86_64-unknown-none:
+    PASS unfeatured AND --features w22-virtio-console
+    (linux_leg touched -- both directions verified).
+  * paired suite FAILED diff: base 644 FAILED -> head 667
+    FAILED; comm -23 (new at head) = 23, comm -13 (fixed) = 3:
+
+      NEW-AT-HEAD, verbatim from the paired comm (all declared
+      classes):
+        r_audit_merge12_w1::tests::defect_am12_1_dup_loader_arm
+        r_audit_merge31::tests::defect_m_am31_1_loader_census_arm_stale
+        r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+        r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+        r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+        r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+        r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+        r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+        r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+        r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+        r_rev_w15_blk_mount::tests::zero_production_bytes
+        r_rev_w15_exception_delivery::tests::zero_production_bytes_rederived
+        r_rev_w15_net_bind::tests::zero_production_bytes_rederived
+        r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+        r_rev_w16_unsafe_docs::tests::bookkeeping
+        r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+        r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+        r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+        r_rev_w21_console_open::tests::zero_unowned_production_bytes
+        r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+        r_rev_w25_tcp_bulk::tests::stage_span_reaim_verified
+        r_w24_http_complete::tests::lane_scope_is_evidence_only
+        r_w25_tcp_bulk::tests::stage_span_reaimed
+      (classes: stage_span literal supersession 4023 -> 4024 =
+      the two tcp_bulk pins; frozen-scope / zero-production /
+      scope-domain sibling asserts tripped by this lane's
+      authored vmm_smoke/init-src/tools/lib.rs/TRACK-U bytes =
+      the rest, same class w24-hvc0-input + w25-guest-shell
+      recorded; `r_audit_merge6::tests::ledger_presence_census`
+      flapped into one intermediate head cut's new-at-head set
+      and out of this committed cut.)
+      FIXED-AT-HEAD: 3 (incidental -- counts/ledger cells this
+      lane's admits happened to re-satisfy):
+        r_corr_ipc_fase0::evidence_and_bookkeeping
+        r_corr_ipc_fase1::tracker_census
+        r_sweep_w16_census::tests::t::census_at_sweep_truth
+
+  * head suite verbatim:
+    test result: FAILED. 9707 passed; 667 failed; 19 ignored; 0
+    measured; 0 filtered out (base run verbatim: test result:
+    FAILED. 9724 passed; 644 failed; 19 ignored -- base cut on
+    the detached 5ed91b5c8 worktree).
+
+EXPECTED-RED / DRIFT (list, don't chase)
+  * `limit: 4023` literal pins in r_w25_tcp_bulk +
+    r_rev_w25_tcp_bulk now assert a superseded band -- the
+    sanctioned stage_span re-aim moves the literal to 4024;
+    same expected-red class as every prior re-aim,
+    integrator-owned.
+  * frozen-scope sibling pins count this lane's authored bytes
+    in vmm_smoke/init/src/tools + lib.rs/TRACK-U admits as
+    post-freeze production bytes (same class recorded by
+    w24-hvc0-input and w25-guest-shell).
+  * Pre-existing base drift rides through identically:
+    kernel/src recount family, census literals, abi-freeze
+    ee1cbf3a marker row, PoisonError cascades -- untouched
+    (zero kernel/src/shared bytes authored here).

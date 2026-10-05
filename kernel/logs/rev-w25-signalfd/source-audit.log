@@ -1,0 +1,91 @@
+# rev-w25-signalfd -- source audit transcript
+# every check re-derived on this tree @a46d8c513 (merge tip) + rev head
+
+## A. emit-then-check ordering (tools/linux-guest/src/w25-sigfd-init.c)
+#    -- every abort-capable stage's counted mark emits BEFORE its fail check (F-1)
+-- sbk: `w25sf sbk rc=` emit precedes `if (rc != 0)` -> `sbk fail`
+184:    w25_ln_str(&ln, "veridian-ldd guest: w25sf sbk rc=");
+190:        w25_mark("veridian-ldd guest: w25sf sbk fail\n");
+-- ins: `w25sf ins rc=` emit precedes `if (!ok_ins)` -> `ins fail`
+207:    w25_ln_str(&ln, "veridian-ldd guest: w25sf ins rc=");
+213:        w25_mark("veridian-ldd guest: w25sf ins fail\n");
+-- sfd: `w25sf sfd fd=` emit precedes `if (sfd < 0)` -> `sfd fail`
+222:    w25_ln_str(&ln, "veridian-ldd guest: w25sf sfd fd=");
+228:        w25_mark("veridian-ldd guest: w25sf sfd fail\n");
+-- kil: `w25sf kil rc=` emit precedes `if (rc != 0)` -> `kil fail`
+258:    w25_ln_str(&ln, "veridian-ldd guest: w25sf kil rc=");
+262:        w25_mark("veridian-ldd guest: w25sf kil fail\n");
+
+## B. the w25qz prefix sharing (F-2 evidence)
+#    -- w25-posix-mq's persona emits the same hush prefix verbatim:
+52: * first counted marker, hush marks under the uncounted `w25qz`
+76: * under the uncounted `w25qz` prefix so a garbled byte can never
+90:        w25_ln_str(ln, "veridian-ldd guest: w25qz printk-mute rc=");
+103:        w25_ln_str(ln, "veridian-ldd guest: w25qz echo-off rc=");
+107:        w25_mark("veridian-ldd guest: w25qz echo-off n/a\n");
+112:    w25_ln_str(ln, "veridian-ldd guest: w25qz mounts=");
+#    the signalfd persona's own w25qz sites:
+41: * first counted marker, hush marks under the uncounted `w25qz`
+64: * under the uncounted `w25qz` prefix so a garbled byte can never
+78:        w25_ln_str(ln, "veridian-ldd guest: w25qz printk-mute rc=");
+91:        w25_ln_str(ln, "veridian-ldd guest: w25qz echo-off rc=");
+95:        w25_mark("veridian-ldd guest: w25qz echo-off n/a\n");
+100:    w25_ln_str(ln, "veridian-ldd guest: w25qz mounts=");
+#    zero census arms consume w25qz (uncounted by design):
+linux_leg.rs w25qz needle count: 0
+
+## C. MODS/ROWS admits unsorted at the merge tip (F-5 evidence)
+#    signalfd < splice lexically; tip order is splice then signalfd:
+12389:        "r_w25_splice", /* Re-aim (w25-splice): this lane's pin mod admitted sorted */
+12390:        "r_w25_signalfd", /* Re-aim (w25-signalfd): this lane's pin mod admitted sorted */
+13368:        "| w25-splice |", /* Re-aim (w25-splice): this lane's ledger row admitted sorted */
+13369:        "| w25-splice-rev |", /* Re-aim (rev-w25-splice): review ledger row admitted sorted (pair-adjacent to the impl row) */
+13370:        "| w25-signalfd |", /* Re-aim (w25-signalfd): this lane's ledger row admitted sorted */
+#    the lane's OWN tree (f0ed77a5c) had both sorted -- union-fold attribution:
+12384:        "r_w25_signal_delivery", /* Re-aim (w25-signal-delivery): this lane's pin mod admitted sorted */
+12385:        "r_w25_signalfd", /* Re-aim (w25-signalfd): this lane's pin mod admitted sorted */
+12386:        "r_w25_sysv_shm", /* Re-aim (w25-sysv-shm): this lane's pin mod admitted sorted */
+13359:        "| w25-signal-delivery-rev |", /* Re-aim (rev-w25-signal-delivery): review ledger row admitted sorted (pair-adjacent to the impl row) */
+13360:        "| w25-signalfd |", /* Re-aim (w25-signalfd): this lane's ledger row admitted sorted */
+13361:        "| w25-sysv-shm |", /* Re-aim (w25-sysv-shm): this lane's ledger row admitted sorted */
+
+## D. the dequeue-vs-peek isolation (steelmanned, NOT a finding)
+31: *   rt_sigprocmask(SIG_UNBLOCK, both) lifts the block: the
+120:static volatile long w25sf_dlv;
+129:    w25sf_dlv += 1;
+165:    long d0, d1, msk_rc;
+201:    w25sf_dlv = 0;
+270:    p1 = w25_poll(&pfd, 1, 2000);
+325:    msk_rc = w25_signalfd4((int)sfd, &mask2, 0);
+331:    p1 = w25_poll(&pfd, 1, 0);
+376:     * SIG_UNBLOCK then delivers the pending second USR1 to the
+377:     * handler (d1=1). Had the fd's first read not dequeued
+379:    d0 = w25sf_dlv;
+380:    rc = w25_rt_sigprocmask(W25_SIG_UNBLOCK, &both,
+383:    d1 = w25sf_dlv;
+384:    ok_unb = rc == 0 && d0 == 0 && d1 == 1 &&
+388:    w25_ln_str(&ln, " d1=");
+389:    sf_ln_long(&ln, d1);
+
+## E. persona line counts (this lane records real counts)
+w25-sigfd-init.c lines: 452
+w25-sigfd-uart.h lines: 123
+
+## F. merge window file list (zero production bytes)
+.gitignore
+TRACK-U-NATIVE-USERLAND.md
+docs/tracku/W25_SIGNALFD.md
+init/src/loader.rs
+kernel/logs/solo-integration/w25-signalfd.cmd.txt
+kernel/logs/w25-signalfd/carrier-release.host-smp1-m768.cmd.txt
+kernel/logs/w25-signalfd/carrier-release.host-smp1-m768.log
+kernel/tests/r01a-host/src/lib.rs
+kernel/tests/r01a-host/src/r_audit_merge32.rs
+kernel/tests/r01a-host/src/r_corr_w25_posix_mq.rs
+kernel/tests/r01a-host/src/r_rev_w25_posix_mq.rs
+kernel/tests/r01a-host/src/r_rev_w25_splice.rs
+kernel/tests/r01a-host/src/r_w25_signalfd.rs
+tools/linux-guest/pack-w25-sigfd-initramfs.sh
+tools/linux-guest/src/w25-sigfd-init.c
+tools/linux-guest/src/w25-sigfd-uart.h
+vmm_smoke/src/linux_leg.rs

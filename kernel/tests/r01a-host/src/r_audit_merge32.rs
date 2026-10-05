@@ -612,15 +612,60 @@ mod tests {
         // 4022 -> 4024 with the w25-tcp-listen stage_span re-aim;
         // the assertion keeps its meaning (exactly one surviving
         // limit row), only the census literal is re-aimed.
+        // Re-aim (integrator): 4024 -> 4025 with the w25-fork-exec +
+        // w25-udp-datagram union re-aim (both lanes measured demand
+        // 137); stale-side needle re-aimed 4021 -> 4024 (the now-
+        // superseded band).
+        // Re-aim (integrator): 4025 -> 4027 with the w25-mount-fs
+        // union re-aim (union ELF demand 139); stale-side needle
+        // re-aimed 4024 -> 4025.
+        // Re-aim (integrator): 4027 -> 4024 with the w25-fileio-persist
+        // union re-aim (union ELF re-measured SMALLER at demand 136);
+        // stale-side needle re-aimed 4025 -> 4027.
+        // Re-aim (integrator): 4024 -> 4025 with the w25-mmap-fault
+        // union re-aim (union ELF demand 137); stale-side needle
+        // re-aimed 4027 -> 4024.
+        // Re-aim (integrator): 4025 -> 4028 with the FEATURED union
+        // re-measure (F-W25FP-REV-1: the featureless read was the
+        // wrong member; featured demand 140); stale-side needle
+        // re-aimed 4024 -> 4025.
+        // Re-aim (integrator): 4028 -> 4029 with the w25-unix-socket
+        // union (FEATURED demand 141); stale-side needle re-aimed
+        // 4025 -> 4028.
+        // Re-aim (integrator): 4029 -> 4030 with the w25-fd-notify
+        // union (FEATURED demand 142); stale-side needle stays
+        // at the check that no superseded band literal survives.
+        // Re-aim (integrator): 4030 -> 4031 with the w25-file-mmap
+        // union (FEATURED demand 143); stale-side needle 4029 ->
+        // 4030.
+        // Re-aim (integrator): 4031 -> 4032 with the w25-epoll
+        // union (FEATURED demand 144); stale-side needle 4030 ->
+        // 4031.
+        // Re-aim (integrator): 4032 -> 4033 with the w25-fifo-pipe
+        // union (FEATURED demand 145); stale-side needle 4031 ->
+        // 4032.
+        // Re-aim (integrator): 4033 -> 4035 with the w25-fcntl-lock
+        // union (FEATURED demand 147 = 130 PT_LOAD 105+14+11);
+        // stale-side needle 4032 -> 4033.
+        // Re-aim (integrator): 4035 -> 4036 with the w25-inotify
+        // union (FEATURED demand 148 = 131 PT_LOAD 106+14+11);
+        // stale-side needle advances to the last merged literal
+        // 4035.
+        // Re-aim (corr-w25-posix-mq): stale-side needle -> 4038,
+        // the literal the w25-splice union superseded -- the
+        // splice heal had re-aimed it to the live literal 4039,
+        // making the pin unsatisfiable by construction
+        // (F-W25MQ-REV-2); the inotify-union comment's demand
+        // literal also healed to the honest 148 (F-W25MQ-REV-7).
         assert_eq!(
-            loader.matches("limit: 4024").count(),
+            loader.matches("limit: 4041").count(),
             1,
-            "m-AM32-1: stage_span limit: 4024 census != 1 \
+            "m-AM32-1: stage_span limit: 4039 census != 1 \
              (the heal keeps exactly one surviving limit row)"
         );
         assert!(
-            !loader.contains("limit: 4021"),
-            "m-AM32-1: stale base-side limit: 4021 row present"
+            !loader.contains("limit: 4041"),
+            "m-AM32-1: stale base-side limit: 4038 row present"
         );
     }
 

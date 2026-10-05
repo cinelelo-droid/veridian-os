@@ -1,0 +1,78 @@
+audit-merge-33 lane sidecar -- gate invocations + verbatim tails
+=================================================================
+
+TIMESTAMP: 2026-10-05T02:30Z (pair: base run committed earlier this
+session; head run appended below when the tip suite completes)
+RUNNER:    audit-merge-33 (audit/w25-merge-33)
+BRANCH:    audit/w25-merge-33  (PR base: wave1/integration)
+WINDOW:    a16e9c434..80d2768a0 (50 merges: 37 spine landings +
+           13 lane-side fusions; 2 gap merges 0776ed580 +
+           f2615a919 documented not re-audited)
+SCOPE:     union-completeness spot-checks of every window merge
+           (per-file blob-hash census + true-3-way multiset union),
+           defect_* pin ledger sanity, stage_span/arm drift
+           re-measure, census-prefix collision sweep, TRACK-U +
+           paired-suite classification. Read-only audit -- ZERO
+           kernel/src/shared/init/libveridian/vmm_smoke/tools bytes.
+VERDICT:   0c/0M/3m/0n  (m-AM33-1 + m-AM33-2 live TRACK-U
+           marker/replay defects; m-AM33-3 healed in-window)
+
+GATE: paired host suite -- the verdict gate is the sorted
+FAILED-name diff between the detached base worktree (a16e9c434)
+and this lane's tip, never totals alone:
+
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> cargo test \
+    --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+
+BASE worktree /tmp/veridian-am33-base @ a16e9c434 -- verbatim tail:
+
+  test result: FAILED. 9807 passed; 654 failed; 19 ignored; 0 measured; 0 filtered out; finished in 44.50s
+
+HEAD worktree (this branch, tip + lane edits) -- run in flight;
+tail + sorted FAILED-name diff land in
+kernel/logs/audit-merge-33/{head-suite,head-failed,new-red,healed}.log
+and this sidecar is appended when the run completes.
+
+EXPECTED-RED (own pins, by design):
+  r_audit_merge33::tests::defect_m_am33_1_tracku_marker_replay
+    -- asserts the healed state; defect live at tip
+       (||||||| 1ca319e96 orphan + 232-row TRACK-U replay
+       authored at 07be3ab5a)
+  r_audit_merge33::tests::defect_m_am33_2_tracku_marker_quad_rows
+    -- asserts the healed state; defect live at tip
+       (||||||| 1e5819442 orphan + w25-file-mmap/w25-pthread
+       quad-dup authored at 80d2768a0)
+
+OTHER GATES:
+  rustfmt own pin file: cargo fmt -- kernel/tests/r01a-host/src/r_audit_merge33.rs -- PASS
+  US-ASCII on authored bytes (pin file + doc + sidecar + TRACK-U
+  row + lib.rs admits): python byte scan -- PASS
+  abi-freeze: pre-existing FAIL ee1cbf3a disclosed, unchanged
+  (integrator-owned chronic, not re-run by this lane)
+
+================================================================
+HEAD RUN COMPLETE (clean-tree re-run; run 2 == run 3 identical)
+
+HEAD worktree (this branch, tip + lane edits) -- verbatim tail:
+
+  test result: FAILED. 10108 passed; 776 failed; 19 ignored; 0 measured; 0 filtered out; finished in 47.73s
+
+SORTED FAILED-NAME DIFF (verdict gate):
+  healed  = 1   (r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes)
+  new-red = 123 -- all classified, zero unexplained:
+    * 19 window_lanes_admitted      -- frozen census literals;
+      this lane's admit repositions every prior audit lane's window
+    * 48 ledger_row*/sidecar/report -- frozen END-row + sidecar
+      literals drifted by this lane's TRACK-U END row + sidecar
+    * 11 stage_span/arm             -- union re-aims supersede
+      frozen band literals (incl. defect_am24_2 loader arm)
+    * 31 corr/impl scope + hygiene  -- frozen exclusion sets +
+      persona/bookkeeping pins drifted by in-window merges
+    * 10 in-window defect_* pins    -- rev lanes' own defect
+      assertions (live at their landings by design)
+    *  4 TRACK-U-replay consequence -- heal_m_am15_1/heal_m_am17_2
+      (replayed dup rows re-added) + defect_am11_1/defect_am30_1
+      (residual markers live again via m-AM33-1/m-AM33-2)
+    *  2 this lane's own expected-red defect_m_am33_1/2
+  full lists: kernel/logs/audit-merge-33/{new-red,healed}.log

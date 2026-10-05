@@ -824,3 +824,291 @@ kernel/logs/w13-virtio-rng/**/target/
 # base/head gate logs + sorted FAILED lists are evidence).
 !kernel/logs/corr-w25-tcp-listen/**/*.log
 !kernel/logs/corr-w25-tcp-listen/**/*.txt
+# rev-w25-signal-delivery lane evidence dir (the hostile review's
+# slices + source audit + suite-diff -- six defect pins stay
+# expected-red until corr).
+!kernel/logs/rev-w25-signal-delivery/**/*.log
+!kernel/logs/rev-w25-signal-delivery/**/*.txt
+# w25-fork-exec lane evidence dir (the carrier log is the
+# canonical e2e proof -- the six fork/exec/wait stages verbatim).
+!kernel/logs/w25-fork-exec/**/*.log
+!kernel/logs/w25-fork-exec/**/*.txt
+# w25-udp-datagram lane evidence dir (the verbatim carrier log --
+# the first UDP datagram exchange: sendto -> checksum-folded
+# request -> staged W25UD-REPLY echo -> recvfrom with the peer
+# tuple, plus the w25ud census).
+!kernel/logs/w25-udp-datagram/**/*.log
+!kernel/logs/w25-udp-datagram/**/*.txt
+# corr-w25-signal-delivery lane gate logs (paired suite output +
+# base/head gate logs + sorted FAILED lists are evidence).
+!kernel/logs/corr-w25-signal-delivery/**/*.log
+!kernel/logs/corr-w25-signal-delivery/**/*.txt
+# rev-w25-udp-datagram lane evidence dir (needle slices,
+# source audit, suite-failed diff -- the hostile review of
+# the w25-udp-datagram carrier).
+!kernel/logs/rev-w25-udp-datagram/**/*.log
+!kernel/logs/rev-w25-udp-datagram/**/*.txt
+
+# rev-w25-fork-exec lane evidence dir (the review's own logs are
+# committed as hostile-review deliverables)
+!kernel/logs/rev-w25-fork-exec/**/*.log
+!kernel/logs/rev-w25-fork-exec/**/*.txt
+
+# corr-w25-fork-exec lane evidence dir (gate logs + suite diffs --
+# the corrective lane's deliverables)
+!kernel/logs/corr-w25-fork-exec/**/*.log
+!kernel/logs/corr-w25-fork-exec/**/*.txt
+# w25-mount-fs lane evidence dir (the verbatim carrier log --
+# the first real filesystem mount: MBR partition + ext2-layout
+# image -> mount("/dev/vda1","/mnt","ext4",MS_RDONLY) ->
+# open/read/fstat/getdents64/byte-exact -> umount + ENOENT
+# negative leg, plus the w25mf census).
+!kernel/logs/w25-mount-fs/**/*.log
+!kernel/logs/w25-mount-fs/**/*.txt
+# w25-fileio-persist lane evidence dir (the canonical carrier
+# record of the guest-VFS file write -> reset commit -> gen-1
+# read-back chain plus the backing-scan census).
+!kernel/logs/w25-fileio-persist/**/*.log
+!kernel/logs/w25-fileio-persist/**/*.txt
+
+# w25-mmap-fault lane evidence dir (the carrier log is the
+# verbatim evidence carrier)
+!kernel/logs/w25-mmap-fault/**/*.log
+!kernel/logs/w25-mmap-fault/**/*.txt
+# corr-w25-udp-datagram lane gate logs (paired suite output +
+# base/head gate logs + sorted FAILED lists are evidence).
+!kernel/logs/corr-w25-udp-datagram/**/*.log
+!kernel/logs/corr-w25-udp-datagram/**/*.txt
+
+# rev-w25-mount-fs lane evidence dir (needle slices, source
+# audit, paired suite-failed diff -- the hostile review's
+# deliverables)
+!kernel/logs/rev-w25-mount-fs/**/*.log
+!kernel/logs/rev-w25-mount-fs/**/*.txt
+# rev-w25-fileio-persist lane evidence dir (the review's own
+# needle slices + source audit + paired suite-diff -- not the
+# impl lane's carrier set, which rides its own negation above)
+!kernel/logs/rev-w25-fileio-persist/**/*.log
+!kernel/logs/rev-w25-fileio-persist/**/*.txt
+
+# rev-w25-mmap-fault lane evidence dir (needle slices,
+# source audit, paired suite-diff)
+!kernel/logs/rev-w25-mmap-fault/**/*.log
+!kernel/logs/rev-w25-mmap-fault/**/*.txt
+!kernel/logs/corr-w25-mmap-fault/**/*.log
+!kernel/logs/corr-w25-mmap-fault/**/*.txt
+
+# corr-w25-fileio-persist lane evidence dir (the paired
+# base/head gate logs + sorted FAILED lists -- the verbatim
+# gate evidence proving the defect pins flipped green).
+!kernel/logs/corr-w25-fileio-persist/**/*.log
+!kernel/logs/corr-w25-fileio-persist/**/*.txt
+
+# corr-w25-mount-fs lane evidence dir (gate logs + suite diffs +
+# the re-derived paired-run failed lists -- the corrective
+# lane's deliverables)
+!kernel/logs/corr-w25-mount-fs/**/*.log
+!kernel/logs/corr-w25-mount-fs/**/*.txt
+
+# w25-unix-socket lane evidence dir (the carrier log is the
+# verbatim evidence carrier)
+!kernel/logs/w25-unix-socket/**/*.log
+!kernel/logs/w25-unix-socket/**/*.txt
+
+# w25-fd-notify lane evidence dir (the verbatim carrier log --
+# the first fd-notification e2e: timerfd expiry off the real
+# LAPIC tick + eventfd counter/semaphore + signalfd SIGUSR1
+# via fd, plus the w25fd census)
+!kernel/logs/w25-fd-notify/**/*.log
+!kernel/logs/w25-fd-notify/**/*.txt
+
+# rev-w25-unix-socket lane evidence dir (needle slices,
+# source audit, paired suite-diff)
+!kernel/logs/rev-w25-unix-socket/**/*.log
+!kernel/logs/rev-w25-unix-socket/**/*.txt
+
+# corr-w25-unix-socket lane evidence dir (the paired gate logs)
+!kernel/logs/corr-w25-unix-socket/**/*.log
+!kernel/logs/corr-w25-unix-socket/**/*.txt
+
+# rev-w25-fd-notify lane evidence dir (the hostile review's
+# needle slices + source audit + suite-diff)
+!kernel/logs/rev-w25-fd-notify/**/*.log
+!kernel/logs/rev-w25-fd-notify/**/*.txt
+
+# rev-w25-inotify lane evidence dir (the hostile review's
+# needle slices + source audit + suite-diff)
+!kernel/logs/rev-w25-inotify/**/*.log
+!kernel/logs/rev-w25-inotify/**/*.txt
+
+# corr-w25-fd-notify lane evidence dir (the paired gate logs)
+!kernel/logs/corr-w25-fd-notify/**/*.log
+!kernel/logs/corr-w25-fd-notify/**/*.txt
+
+# w25-file-mmap lane evidence dir (the canonical carrier log --
+# the MAP_SHARED write-through -> msync -> cf9 reset -> gen-1
+# byte-verify chain plus the SIGBUS/MAP_PRIVATE negative legs
+# and the backing-scan census).
+!kernel/logs/w25-file-mmap/**/*.log
+!kernel/logs/w25-file-mmap/**/*.txt
+
+
+# w25-pthread lane evidence dir (the carrier log is the
+# runtime evidence + the sidecar records the invocation).
+!kernel/logs/w25-pthread/**/*.log
+!kernel/logs/w25-pthread/**/*.txt
+
+# w25-epoll lane evidence dir (carrier run log + cmd record)
+!kernel/logs/w25-epoll/**/*.log
+!kernel/logs/w25-epoll/**/*.txt
+
+# w25-fifo-pipe lane evidence dir (the verbatim carrier log --
+# the first FIFO named-pipe e2e: mknod S_IFIFO nodes on the
+# mounted ext2 + blocking-open rendezvous + -EAGAIN empty
+# nonblocking read + poll POLLIN + bidi payload, plus the
+# w25fp/w25fc census)
+!kernel/logs/w25-fifo-pipe/**/*.log
+!kernel/logs/w25-fifo-pipe/**/*.txt
+
+# w25-inotify lane evidence dir (the verbatim carrier log --
+# the first inotify e2e: a watch on a mounted-ext2 dir draining
+# IN_CREATE/MODIFY/ATTRIB, the MOVED_FROM->MOVED_TO cookie pair,
+# IN_DELETE, the bare -EAGAIN empty-queue read, rm_watch's
+# IN_IGNORED + post-removal suppression, plus the w25in census)
+!kernel/logs/w25-inotify/**/*.log
+!kernel/logs/w25-inotify/**/*.txt
+
+# rev-w25-file-mmap lane evidence dir (the hostile review's
+# needle slices + source audit + suite-diff)
+!kernel/logs/rev-w25-file-mmap/**/*.log
+!kernel/logs/rev-w25-file-mmap/**/*.txt
+
+# rev-w25-pthread lane evidence dir (the hostile review's
+# needle slices + source audit + paired suite diff)
+!kernel/logs/rev-w25-pthread/**/*.log
+!kernel/logs/rev-w25-pthread/**/*.txt
+
+# rev-w25-epoll lane evidence dir (the hostile review's needle
+# slices + source audit + paired suite FAILED-set diff)
+!kernel/logs/rev-w25-epoll/**/*.log
+!kernel/logs/rev-w25-epoll/**/*.txt
+
+# rev-w25-fifo-pipe lane evidence dir (the hostile review's
+# needle slices + source audit + suite-diff)
+!kernel/logs/rev-w25-fifo-pipe/**/*.log
+!kernel/logs/rev-w25-fifo-pipe/**/*.txt
+
+# corr-w25-file-mmap lane evidence dir (the paired gate logs)
+!kernel/logs/corr-w25-file-mmap/**/*.log
+!kernel/logs/corr-w25-file-mmap/**/*.txt
+
+# corr-w25-fifo-pipe lane evidence dir (the paired gate logs)
+!kernel/logs/corr-w25-fifo-pipe/**/*.log
+!kernel/logs/corr-w25-fifo-pipe/**/*.txt
+
+# corr-w25-pthread lane evidence dir (the paired gate logs)
+!kernel/logs/corr-w25-pthread/**/*.log
+!kernel/logs/corr-w25-pthread/**/*.txt
+# corr-w25-epoll lane evidence dir (the paired base/head suite
+# logs + sorted FAILED lists proving the five defect pins flip
+# green by real fixes + the abi-freeze/vmm/persona gate logs).
+!kernel/logs/corr-w25-epoll/**/*.log
+!kernel/logs/corr-w25-epoll/**/*.txt
+
+# w25-fcntl-lock lane evidence dir (the verbatim carrier log --
+# the first POSIX advisory record-locking e2e: F_SETLK -EAGAIN
+# conflict + F_GETLK owner report + F_SETLKW blocking wake +
+# lock split/merge + OFD per-description verdict on the mounted
+# ext2, plus the w25lk/w25lc census)
+!kernel/logs/w25-fcntl-lock/**/*.log
+!kernel/logs/w25-fcntl-lock/**/*.txt
+
+# audit-merge-33 lane evidence dir (paired base/head suite tails +
+# sorted FAILED-name diffs + healed/new-red classification)
+!kernel/logs/audit-merge-33/**/*.log
+!kernel/logs/audit-merge-33/**/*.txt
+# w25-sysv-shm lane evidence dir (the verbatim carrier log --
+# the sysv-shm stage marks, the go/ack-serialized child marks,
+# and the w25ss done census line all live inside it)
+!kernel/logs/w25-sysv-shm/**/*.log
+!kernel/logs/w25-sysv-shm/**/*.txt
+
+# rev-w25-fcntl-lock lane evidence dir (the hostile review's
+# needle slices + source audit + suite-diff)
+!kernel/logs/rev-w25-fcntl-lock/**/*.log
+!kernel/logs/rev-w25-fcntl-lock/**/*.txt
+# rev-w25-sysv-shm lane evidence dir (the hostile review's
+# evidence slices + source audit + paired suite diff)
+!kernel/logs/rev-w25-sysv-shm/**/*.log
+!kernel/logs/rev-w25-sysv-shm/**/*.txt
+
+# w25-posix-mq lane evidence dir (the carrier log + cmd.txt record)
+!kernel/logs/w25-posix-mq/**/*.log
+!kernel/logs/w25-posix-mq/**/*.txt
+
+# corr-w25-inotify lane evidence dir (paired base/head suite
+# tails + sorted FAILED-name diffs + abi-freeze + pack
+# determinism gate logs)
+!kernel/logs/corr-w25-inotify/**/*.log
+!kernel/logs/corr-w25-inotify/**/*.txt
+# corr-w25-sysv-shm lane gate logs (the paired base/head
+# suite logs + sorted FAILED lists + gate outputs)
+!kernel/logs/corr-w25-sysv-shm/**/*.log
+!kernel/logs/corr-w25-sysv-shm/**/*.txt
+# corr-w25-splice lane gate logs (the paired base/head
+# suite logs + sorted FAILED lists + gate outputs)
+!kernel/logs/corr-w25-splice/**/*.log
+!kernel/logs/corr-w25-splice/**/*.txt
+
+# w25-splice lane evidence dir (the verbatim carrier log --
+# the splice/vmsplice/tee stage marks and the w25sp done
+# census line all live inside it)
+!kernel/logs/w25-splice/**/*.log
+!kernel/logs/w25-splice/**/*.txt
+# rev-w25-posix-mq lane evidence dir (the hostile review's
+# evidence slices + source audit + paired suite diff)
+!kernel/logs/rev-w25-posix-mq/**/*.log
+!kernel/logs/rev-w25-posix-mq/**/*.txt
+# rev-w25-splice lane evidence dir (the hostile review's
+# needle slices, source audit, paired-suite diff)
+!kernel/logs/rev-w25-splice/**/*.log
+!kernel/logs/rev-w25-splice/**/*.txt
+# corr-w25-posix-mq lane gate logs (the paired base/head
+# suite logs + sorted FAILED lists + gate outputs)
+!kernel/logs/corr-w25-posix-mq/**/*.log
+!kernel/logs/corr-w25-posix-mq/**/*.txt
+
+# w25-signalfd lane evidence dir (the carrier log + cmd.txt
+# record under kernel/logs/w25-signalfd/)
+!kernel/logs/w25-signalfd/**/*.log
+!kernel/logs/w25-signalfd/**/*.txt
+
+# w25-eventfd lane evidence dir (the verbatim carrier log --
+# the eventfd/timerfd stage marks, the forked child's w25ec
+# mark, and the w25ef done census line all live inside it)
+!kernel/logs/w25-eventfd/**/*.log
+!kernel/logs/w25-eventfd/**/*.txt
+# rev-w25-signalfd lane evidence dir (the hostile review's
+# evidence slices + source audit + paired suite diff)
+!kernel/logs/rev-w25-signalfd/**/*.log
+!kernel/logs/rev-w25-signalfd/**/*.txt
+
+# w25-sysv-sem lane evidence dir (the carrier log + cmd.txt
+# record under kernel/logs/w25-sysv-sem/)
+!kernel/logs/w25-sysv-sem/**/*.log
+!kernel/logs/w25-sysv-sem/**/*.txt
+
+# corr-w25-signalfd lane gate logs (the paired base/head
+# suite logs + sorted FAILED lists + gate outputs)
+!kernel/logs/corr-w25-signalfd/**/*.log
+!kernel/logs/corr-w25-signalfd/**/*.txt
+
+# rev-w25-eventfd review evidence dir (the hostile review's
+# needle slices + source audit + paired-suite diff)
+!kernel/logs/rev-w25-eventfd/**/*.log
+!kernel/logs/rev-w25-eventfd/**/*.txt
+
+# corr-w25-eventfd lane gate logs (the paired base/head
+# suite logs + sorted FAILED lists + gate outputs)
+!kernel/logs/corr-w25-eventfd/**/*.log
+!kernel/logs/corr-w25-eventfd/**/*.txt

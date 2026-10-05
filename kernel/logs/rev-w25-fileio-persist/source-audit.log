@@ -1,0 +1,97 @@
+== ELF re-measure (loader's own formula: per-PT_LOAD (vaddr+memsz+0xFFF&~0xFFF - vaddr&~0xFFF)/4096 + domain_stack_pages 16 + DDENV 1) ==
+-- toolchain: nightly-2026-09-02 (pinned rust-toolchain); flags from tools/run-w3-linux-guest-r2.sh build leg
+
+feat'd build (--features w22-virtio-console == the recorded carrier invocation; hvc0 door is cfg-gated):
+  solo  272e6923a (0145bbc33^2): 95+12+11 = 118 PT_LOAD -> demand 135; declared 4024 -> FITS (+1)
+  base  d2bac3491 (0145bbc33^1): 98+13+11 = 122 PT_LOAD -> demand 139; declared 4027 -> FITS (0)
+  union 0145bbc33             : 99+13+11 = 123 PT_LOAD -> demand 140; declared 4024 -> DENIED (-4)
+
+featureless build (run-qemu-linux-kvm.sh default; no console device):
+  solo  272e6923a: 92+12+10 = 114 -> demand 131
+  base  d2bac3491: 96+12+10 = 118 -> demand 135
+  union 0145bbc33: 96+13+10 = 119 -> demand 136  <== the integrator's quoted figure (wrong artifact)
+
+claim: 'union re-measures SMALLER than either solo tip' -- FALSE under both configs:
+  featured:   union 123 > solo 118 > base ... union is LARGER than both parents
+  featureless: union 119 > base 118 > solo 114 -- union is LARGER than both parents
+
+== demand mechanics (init/src/loader.rs verbatim) ==
+        let start_page = phdr.p_vaddr & !0xFFF;
+        let end_page = mem_end & !0xFFF;
+        pages += (end_page - start_page) / 4096;
+    }
+    Some(pages)
+    let Some(elf_pages) = elf_load_pages(ehdr, elf_data) else {
+        print("[loader] Invalid program header offset\n");
+        return false;
+    };
+    let stage_demand = elf_pages + domain_stack_pages(spec) + 1;
+    if !claim_span::stage_demand_fits(spec.stage_span, stage_demand) {
+        print("[loader] staging demand ");
+        tcg_print_u64(stage_demand);
+        print(" exceeds declared span ");
+        tcg_print_u64(spec.stage_span.base);
+        print("..");
+        tcg_print_u64(spec.stage_span.limit);
+        print("; denied\n");
+        return false;
+    }
+pub fn stage_demand_fits(span: SlotSpan, demand_pages: u64) -> bool {
+    match span.base.checked_add(demand_pages) {
+        Some(end) => end <= span.limit,
+        None => false,
+    }
+fn domain_stack_pages(spec: &DriverDomainSpec) -> u64 {
+    if spec.elf_name == "vmm_smoke.elf" {
+        16
+    } else {
+        DOMAIN_STACK_PAGES
+    }
+}
+
+== stage_span literal at tip ==
+        stage_span: SlotSpan {
+            base: 3888,
+            limit: 4024, // Re-aim (union w25-mount-fs + w25-fileio-persist): the fused union ELF re-measures SMALLER than either solo tip (union layout overlaps both lanes' growths): 119 PT_LOAD pages (96+13+10) + 16 stack + DDENV = demand 136, band 3888..4024 inside fence headroom 4024..4096
+3888 + 140 = 4028 > 4024 -> [loader] staging demand 140 exceeds declared span 3888..4024; denied
+== feed pacing gates (both sites identical) ==
+1230:    w25fp_script_off: &'a mut usize,
+1366:        && p.uart_rx.wire_pending() == 0
+1367:        && p.uart_rx.lsr() & uart16550::LSR_DR == 0
+1391:        && p.uart_rx.wire_pending() == 0
+1392:        && p.uart_rx.lsr() & uart16550::LSR_DR == 0
+1409:        && p.uart_rx.wire_pending() == 0
+1410:        && p.uart_rx.lsr() & uart16550::LSR_DR == 0
+1426:        && p.uart_rx.wire_pending() == 0
+1427:        && p.uart_rx.lsr() & uart16550::LSR_DR == 0
+1445:        && p.uart_rx.wire_pending() == 0
+1446:        && p.uart_rx.lsr() & uart16550::LSR_DR == 0
+1459:    if *p.w25fp_script_off < p.w25fp_script.len()
+
+== gen script byte totals (computed) ==
+gen-0: 250 gen-1: 348 stq claimed: 598
+
+== cfg-gated console (shipped member carries it) ==
+83
+10:w22-virtio-console = []
+239:    if [[ -n "${VMM_SMOKE_FEATURES:-}" ]]; then
+240:        vmm_args=(--features "$VMM_SMOKE_FEATURES")
+241:        log "[BUILD] VMM_SMOKE_FEATURES=$VMM_SMOKE_FEATURES"
+
+== mount-variant: guest .config (mount-fs lane's resolution of the same bzImage lineage) ==
+25:    CONFIG_EXT4_FS=y
+26:    # CONFIG_EXT2_FS is not set
+4682:/// verdict, `umn` the umount rc, `post` the ENOENT re-open rc,
+12069:    // not a fs-aware shutdown, so no umount rides the path.
+
+== TRACK-U impl-row misquotes ==
+1202:| w25-signal-delivery | `feat/w25-signal-delivery` | `w25-signal-delivery: x1` | `docs/tracku/W25_SIGNAL_DELIVERY.md` -- the FIRST POSIX signal path proven end to end in the guest (branched off `origin/wave1/integration` tip `d826473ef`; process-lifecycle fork/execve/waitpid/exit + the interactive shell were already proven, but the signal path -- handler install, cross-process send, kernel frame delivery, handler execution, sigreturn context restore, default-action terminate -- was never exercised). Persona (`tools/linux-guest/src/w25-sig-init.c` + `pack-w25-sig-initramfs.sh`, one -nostdlib static /init over the shared `w25-proc-uart.h` door + the lane-local `w25-sig-uart.h` rt_* layer, ~10 KB): `rt_sigaction(SIGUSR1, SA_SIGINFO|SA_RESTORER handler)` -> `rt_sigprocmask(SIG_BLOCK, usr1)` -> fork -> second-process child `kill(ppid, SIGUSR1)` -> parent reap -> `rt_sigprocmask(SIG_UNBLOCK)` -- the pending signal delivers ON the unblock return path: the kernel builds an rt_sigframe on the live user stack and enters the SA_SIGINFO handler (`w25sg dlv sig=10 sno=10 code=0`), which verifies the delivery payload (`w25sg hdl ok=1`: sig==10, si_signo==10, si_code==SI_USER naming kill origin); handler `ret` lands on the restorer trampoline's `rt_sigreturn`, the interrupted frame restores, and the resumed parent reads the handler's globals (`w25sg ret rc=0 hit=1 hok=1`). The fatal half forks a child that marks armed then stores through NULL -- #PF in user mode, no handler, the kernel's default action terminates it; wait4 observes WIFSIGNALED + WTERMSIG==11 verbatim (`w25sg seg rc=<pid> st=<hex> sig=11 core=<d>`). Pending-block ordering is the honest interleave control: `snd` provably precedes `dlv`/`hdl` (the send lands masked, the go/ack pipe pair makes the unblock data-flow-ordered, not a clock guess). Leg (`vmm_smoke`, test domain): six `w25sg`-prefix stage scans in the THR-fed line arm + tail-flush mirror, teardown census `w25sig done: ins=1 snd=1 dlv=1 hdl=1 ret=1 seg=1`. Loader stage_span re-aim: the merged tip already drifted to demand 135 (118 PT_LOAD = 95+12+11 at BOTH base and head -- the +1 arrived with merges after w25-guest-shell's re-aim; this lane's census arms add zero PT_LOAD pages) -- `limit: 4022 -> 4023` solo, superseded at the w25-tcp-listen merge: fused union ELF 119 PT_LOAD (96+12+11), demand 136, landed `limit: 4024` both-provenance. Verdict FIXED. | host pins `kernel/tests/r01a-host/src/r_w25_signal_delivery.rs` (+`pub mod r_w25_signal_delivery;` at lib.rs END, sorted MODS insert after `r_w25_rtc_wallclock` + sorted ROWS insert after the w25-rtc-wallclock review row) -- machinery needles + both-arm counts, persona contract (rt_* nrs, SA_* flags, sigsetsize 8, marks verbatim), committed-log landmarks (ins/snd/dlv/hdl/ret/seg/all verbatim + wire-order asserts snd<dlv<hdl<ret, arm<seg, chain<census + `sig=11` + ppid=1 parentage + seg rc names crasher pid) + census field-exact + stage_span re-aim + docs/sidecar/bookkeeping + US-ASCII; 8 tests | Re-aim (w25-signal-delivery): TRACK-U +1 END row; lib.rs x3 (sorted MODS/ROWS + END decl append); `init/src/loader.rs` stage_span `limit: 4022 -> 4023 -> 4024` + provenance comments (tip drift solo aim, then merge-union aim at fused tip -- fused ELF re-measured 119 PT_LOAD both-lane census arms inside); lib.rs loader arm `=> 5_157` union recount; `vmm_smoke/src/linux_leg.rs` w25sg counters + two counting arms + `w25sig done` print (test domain); `tools/linux-guest/` w25-sig-init.c + w25-sig-uart.h + pack-w25-sig-initramfs.sh; `.gitignore` +2 negations `!kernel/logs/w25-signal-delivery/**/*.{log,txt}` -- ZERO kernel/src/shared bytes; `limit: 4022`-class sibling pins + census literals may red on drift -- classified in sidecar, not chased | gates: `cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo> cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib` (own pins green, paired base/head FAILED comm) + `bash tools/check-abi-freeze.sh` + `VMM_SMOKE_FEATURES=w22-virtio-console cargo check -p vmm_smoke --target x86_64-unknown-none` (linux_leg touched) + carrier `VMM_SMOKE_FEATURES=w22-virtio-console tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host --smp 1 --memory 768 --release --timeout 3600` + persona `gcc -static -nostdlib` compile + US-ASCII -- verbatim tails + EXPECTED-RED in `kernel/logs/solo-integration/w25-signal-delivery.cmd.txt`; carrier `kernel/logs/w25-signal-delivery/carrier-release.host-smp1-m768.log`; PR base `wave1/integration` |
+1212:| w25-fileio-persist | `feat/w25-fileio-persist` | `w25-fileio-persist: x2` | `docs/tracku/W25_FILEIO_PERSIST.md` -- the FIRST FILE-level guest persistence proven e2e across a boot-generation reset (branched off `origin/wave1-integration` tip `5ed91b5c8`; w22/w24-blk-persist proved sector-level persistence backing-side, w25-guest-shell proved the interactive hvc0 session -- the fs-layer file claim was never closed). Finding: the persistence path was already sound (authored `disk.img` member rides the initramfs, `w22_newc_find` stages it into W11 private frames, guest enumerates `[vda] 384 512-byte logical blocks` = 196,608 B of MBR+ext2); what needed building was (a) the image inside the payload window's radix-12 bound and (b) an evidence channel that survives the serial wire's printk interleave. Image path `tools/linux-guest/pack-w25-fileio-initramfs.sh` authors byte-deterministic disk.img: MBR one type-0x83 partition at LBA 128 (128-sector gap keeps the w14 `seek=9` scratch + sibling pattern windows clear of fs metadata), `VERIDIAN-W25FP-IMG` tag at sector 1, 128 KiB ext2 `mke2fs -b 1024 -N 16 -O none` + `E2FSPROGS_FAKE_TIME=0`, member appended before `TRAILER!!!`; payload window 3,545 kernel pages + 543 archive pages = 4,088 <= 4,095, buying the pages by dropping ONLY pf-probe+tick-probe (the virtio probes stay -- their queue traffic is the park's deliverable vector; dropping all five dead-parks the boot deterministically at exits~6693). Leg side (`vmm_smoke`, all `w22-virtio-console`-gated, feature-off byte-identical): `W25FP_GEN_SCRIPTS: [&[u8]; 4]` indexed by `w17r_commit` -- gen-0 seven-command critical path (`echo w25fp-g0-start` / mkdir / `mount -t ext2 /dev/vda1 /mnt.data`-or-ext4 / rc / `echo W25FP-FILE-MARKER-2e9d4c8f0157ab > /mnt/data/f` / `sync` / `w25fp-mnt-rc=$rc w25fp-wr-done > /dev/hvc0`) -- never `dd`, the write rides VFS -> ext2 -> bio -> virtio_blk REQ_OUT, `sync` is the durability point since cf9 is a machine reset not an fs-aware shutdown; gen-1 ro-mount + `cat /mnt.data/f > /dev/hvc0` + `[ "$(cat f)" = marker ]` compare + `w25fp-mnt-rc=$rc w25fp-file-match=$M w25fp-rd-done > /dev/hvc0`; gen-2/3 empty slices (streams bit-identical). Feeds paced one byte per `rdai_armed && rx_claimed && wire_pending==0 && LSR_DR==0` at BOTH feed sites (serviced-exit + park poll), staged behind w24, w21 door gated `w25fp_script_off == len` so a generation's file work precedes its reset write; latch+cursor re-arm per commit, `w25fp fed gen=N` per gen. Verdict tallies on TWO doors: uart complete-line + tail-flush windows AND `W22ConSink::flush` (`self.` tallies) -- the serial wire shreds marks under printk interleave, so ONE combined verdict line per gen duplexes onto hvc0 (each open/write/close costs ~40-50 exits inside the ~20 s / 2,048-poll park bound; an earlier richer-duplex variant landed the marker verbatim yet bounded ~4 commands short of cf9rst -- committed as `carrier-release.host-smp1-m768.marker-hvc0-bound.log`). stage_span re-aims (sanctioned class): the hvc0 duplex grew the union ELF one PT_LOAD page twice -- the loader's own denial lines `staging demand 135 exceeds declared span 3888..4023` then `demand 136` are committed verbatim (`denied-stage135.log` / `denied-stage136.log`); re-measured 119 PT_LOAD (95+13+11) + 16 stack + DDENV = 136 -> band 3888..4024 inside fence 4024..4096. Verbatim landmarks in canonical `kernel/logs/w25-fileio-persist/carrier-release.host-smp1-m768.log` (1,144,990 lines, sha256 `b33df9acc4c166d9d326452fae34aeef3d598d8942e023ffaf8625357d8bff12`): `w22 img staged bytes=196608 sectors=384` :12727 -> `w25fp fed gen=0 @exits=18780` :113739 -> `[vda] 384` :276327 -> `[VMM][hvc0] w25fp-mnt-rc=0 w25fp-wr-done` :333159 -> `w17r reset req cf9 v=14 @exits=58906` -> `SYS_VM_RESET gen=1` -> `reset commit n=1` :333657-333666 -> `w25fp fed gen=1` :418891 -> `[vda] 384` re-enum :563204 -> `[VMM][hvc0] W25FP-FILE-MARKER-2e9d4c8f0157ab` byte-identical :616896 -> `[VMM][hvc0] w25fp-mnt-rc=0 w25fp-file-match=1 w25fp-rd-done` :617156 -> `w17r reset req kbd` -> `SYS_VM_RESET gen=2` -> `commit n=2` :617635-617644 -> `w17r reset req triple` -> `SYS_VM_RESET gen=3` -> `commit n=3` :879721-879724 -> `w17r done: reqs=3 kbd=1 cf9=1 triple=1 commit=3 gen=3` :1144968 -> closing `w25fp done: img=1 gen=3 stq=598 mnt=2 wr=1 rd=1 ok=1 mk=1 bksec=172 bkref=0` :1144975 -> `exiting; teardown via SYS_PROCESS_EXIT`. `bksec=172` = the leg's own needle scan over the live W11 backing, `bkref=0` = the same scan over the staged pristine member copy (0 proves the marker exists on the backing ONLY because the guest's ext2 wrote it there). Also committed beside the canonical log: `bksec172-probe-dropped-variants.log` (host-side backing proof before the mark channel), `carrier-debug-{stockcpio,probes-dropped}.log` (the bisect pair naming the probe-skip bound), both `denied-*.log`, `marker-hvc0-bound.log`. ZERO kernel/src/shared bytes. | host pins `kernel/tests/r01a-host/src/r_w25_fileio_persist.rs` (+`pub mod r_w25_fileio_persist;` at lib.rs END, sorted MODS/ROWS admits) -- machinery needles (gen scripts, both feed sites gated w24-behind/w21-ahead, feed latch, two-door tallies incl `self.` sink forms, census folds), census+backing-scan (needle const, w25fp_find over live backing + pristine member, census fields, 3 tally sites per counter), pack contract (MBR+ext2 determinism, probe-drop set, payload window), committed-log landmarks (all needles + ordering write<reset<match<census + rc=0 check), docs/bookkeeping/US-ASCII; 6 tests | Re-aim (w25-fileio-persist): TRACK-U +1 END row; lib.rs x3 (sorted MODS insert + sorted ROWS insert + END decl append); `.gitignore` `!kernel/logs/w25-fileio-persist/**/*.log` + `*.txt`; `vmm_smoke/src/linux_leg.rs` (scripts + feeds + tallies + backing scan + census, all `w22-virtio-console`-gated); `init/src/loader.rs` stage_span `limit: 4023 -> 4024` + provenance comment (denial logs committed); `tools/linux-guest/pack-w25-fileio-initramfs.sh` new -- ZERO kernel/src/shared bytes; `limit: 4023`-class + frozen-scope sibling pins expected-red literal drift -- classified in sidecar, not chased | gates: `cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo> cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib` (own pins green, paired base/head FAILED comm) + `bash tools/check-abi-freeze.sh` PASS-or-classified + `cargo check -p vmm_smoke --target x86_64-unknown-none` both directions (linux_leg touched) + `VMM_SMOKE_FEATURES=w22-virtio-console` carrier `--release --timeout 3600` + rustfmt own files + US-ASCII -- verbatim tails + EXPECTED-RED in `kernel/logs/solo-integration/w25-fileio-persist.cmd.txt`; PR base `wave1/integration` |
+
+== payload-window arithmetic vs the carrier's own loader print ==
+12432:[loader] payload window staged: 4084 pages, 72 pool grants
+12709:[vmm_smoke] w4 map_range gpa=0x100000 pages=3540 intervals=1
+12722:[vmm_smoke] w19sb member snap=3540p
+tools/linux-guest/pack-w25-fileio-initramfs.sh:7:# ~14 MiB kernel member's 3540 pages plus this archive; the virtio
+tools/linux-guest/pack-w25-fileio-initramfs.sh:48:# 128K leaves the packed archive ~543 pages: kernel 3545 + 543
+docs/tracku/W25_FILEIO_PERSIST.md:44:  is 2,222,080 B = 543 pages -> 4,088 total. To buy the disk.img

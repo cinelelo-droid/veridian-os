@@ -1,0 +1,32 @@
+=== comm -13 (head-only / newly-red vs base d7777a35a) ===
+r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes
+r_corr_w25_mount_fs::tests::corr_bookkeeping
+r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+r_rev_w15_blk_mount::tests::zero_production_bytes
+r_rev_w15_exception_delivery::tests::zero_production_bytes_rederived
+r_rev_w15_net_bind::tests::zero_production_bytes_rederived
+r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+r_rev_w16_unsafe_docs::tests::bookkeeping
+r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+r_rev_w21_console_open::tests::zero_unowned_production_bytes
+r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+r_w24_http_complete::tests::lane_scope_is_evidence_only
+
+=== comm -23 (base-only / healed) ===
+r_rev_w25_mount_fs::tests::defect_m_w25mf_rev1_sidecar_pairdiff_reconciles
+r_rev_w25_mount_fs::tests::defect_n_w25mf_rev2_teardown_line_cite
+r_rev_w25_mount_fs::tests::defect_n_w25mf_rev3_mnt_mark_literal_fields
+r_rev_w25_mount_fs::tests::defect_n_w25mf_rev4_image_fsck_nits
+
+=== still-red at both tips ===
+671
+(count of names red at both tips)

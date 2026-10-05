@@ -1,0 +1,5 @@
+r_audit_merge24::tests::defect_am24_2_loader_arm_unreaimed
+r_audit_merge32::tests::defect_m_am32_1_loader_marker_orphan
+r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+r_rev_w21_console_open::tests::zero_unowned_production_bytes
+r_w25_udp_datagram::tests::stage_span_reaimed

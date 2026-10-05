@@ -1,0 +1,167 @@
+# w25-pthread -- host pin + verbatim leg evidence
+# (sidecar file; the solo-integration convention is a cmd.txt per
+# lane -- this records what was run and the live-check read-out).
+
+TIMESTAMP: 2026-10-05 UTC (persona build + carrier run + host suite)
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
+           --linux-guest-carrier)
+BASE:      origin/wave1-integration @ eb86f8ab9
+BRANCH:    feat/w25-pthread
+LANE:      w25-pthread
+VERDICT:   FIXED (goal evidence below; the census print and leg
+           machinery pins are the mechanism bind)
+
+GOAL EVIDENCE (verbatim, carrier log):
+  kernel/logs/w25-pthread/carrier-release.host-smp1-m768.log
+  :30317  [guest] veridian-ldd guest: w25pz printk-mute rc=1
+  :31233  [guest] veridian-ldd guest: w25pz echo-off n/a
+  :32004  [guest] veridian-ldd guest: w25pz mounts=0
+  :32974  [guest] veridian-ldd guest: w25pt init pid=1 ppid=0
+  :34670  [guest] veridian-ldd guest: w25pt map stk=00007f72c97dd000 shm=00007f72c97dc000 ok=1
+  :37291  [guest] veridian-ldd guest: w25pt tl0 set=0000000000405130 got=0000000000405130 fs0=0000000000405130 mgc=4d41494e5f544c53 ok=1
+  :38448  [guest] veridian-ldd guest: w25pt crt tid=375 ptid=375 ok=1
+  :56315  [guest] veridian-ldd guest: w25pt jn waits=1 woke=1 ctid=0 ret=90 done=1 ok=1
+  :58144  [guest] veridian-ldd guest: w25pt mtx waits=111 waitr=111 wakes=600 waker=111 ctr=600 ok=1
+  :60456  [guest] veridian-ldd guest: w25pt tls tid=375 fs=0000000000405120 fs0=0000000000405120 mgc=a110cacedf000001 ok=1
+  :61898  [guest] veridian-ldd guest: w25pt det done=1 ctid=0 tries=0 tid=376 ok=1
+  :63506  [guest] veridian-ldd guest: w25pt shm a=00000000a5a5a5a5 b=000000005b5b5b5b ok=1
+  :64278  [guest] veridian-ldd guest: w25pt unm rc=0
+  :66216  [guest] veridian-ldd guest: w25pt all map=1 tl0=1 crt=1 jn=1 mtx=1 tls=1 det=1 shm=1 unm=1 ok=1
+  :111370 [vmm_smoke] w25pt done: map=1 tl0=1 crt=1 jn=1 mtx=1 tls=1 det=1 shm=1 unm=1
+  :111378 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+  log sha256: 7c79d692684fef6db2654bd00d6fbb83de2779e35ee44f9957eac6a8849e7efd
+  lines: 111,378 -- zero kernel faults / unhandled faults /
+  panics / BUG lines anywhere in the run (the three "DEBUG"
+  substrings are [TIMER DEBUG] boot lines); the runner record
+  reads `iter1_terminal_marker=observed`
+  sha256=7c79d692... and `marker_misses=0`.
+
+  what each counted mark proves:
+    init/map/tl0 = persona is /init; the mmap'd child stack +
+      MAP_SHARED page landed at a real 47-bit user address;
+      arch_prctl(ARCH_SET_FS) + GET_FS/fs:0/fs:8 readback all
+      carry "MAIN_TLS" magic byte-identical -- the TLS door on
+      the main thread.
+    crt = clone(VM|FS|FILES|SIGHAND|SYSVSEM|THREAD|SETTLS|
+      PARENT_SETTID|CHILD_CLEARTID) returned tid 375 and the
+      kernel's ptid store matches verbatim -- the NPTL
+      pthread_create door, not a fork-shaped shim.
+    jn  = pthread_join as FUTEX_WAIT (shared op -- the exit
+      wake is mm-shared-keyed) on the ctid slot: waits=1
+      woke=1 is a REAL registered sleep the kernel's
+      CLONE_CHILD_CLEARTID clear+wake released; ctid=0
+      post-wake, ret=90 done=1 the child's own fields.
+      The rendezvous word (child parks until the parent
+      publishes) + 200ms exit tail are what hold the slot
+      live to the parent's first poll -- without them the
+      asymmetric leg (child finishes its 300 while the
+      parent is at ~40) drains ctid early and the join
+      counts the door but never the wake.
+    mtx = the contended mutex: waits=111 waitr=111 is 111
+      real futex sleeps+wakes; waker=111 the unlock-side
+      wakes that found them; wakes=600 one wake attempt per
+      release; ctr=600 the exact 2*300. The 1ms nanosleep
+      INSIDE the lock is what forces the peer onto the futex
+      queue on the guest's 1-vCPU run -- sched_yield in the
+      same spot left the running leg racing alone (waits=0).
+    tls = the child's clone-installed %fs base reads back
+      via ARCH_GET_FS AND the inline fs:0/fs:8 loads, byte-
+      identical (fs==fs0), carrying a110cacedf000001.
+    det = the detached child (tid 376, distinct from A's 375)
+      ran its own task, signalled det_done, exited -- the
+      kernel drained its ctid with no join ever performed
+      (tries=0: the first poll already read 0).
+    shm = both children's MAP_SHARED stores visible in the
+      parent (0xa5a5a5a5 / 0x5b5b5b5b): shared-memory
+      visibility through the real mm.
+    unm = munmap rc=0 on both mappings.
+    all = every stage's guest-recorded verdict is 1.
+    census = the leg counted each stage exactly once.
+
+PERSONA (single-emitter discipline):
+  tools/linux-guest/src/w25-pthread-init.c + w25-pt-uart.h,
+  packed by tools/linux-guest/pack-w25-pthread-initramfs.sh
+  (gcc -static -nostdlib -ffreestanding -Os; direct x86_64
+  syscalls only; children never write COM1 -- the parent
+  emits every counted mark whole-line).
+
+CARRIER INVOCATION (verbatim):
+  VMM_SMOKE_FEATURES=w22-virtio-console \
+    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+    --cpu host --smp 1 --memory 768 --release --timeout 3600 \
+    --run-root target/w25-run \
+    --log kernel/logs/w25-pthread/carrier-release.host-smp1-m768.log
+  initramfs: bash tools/linux-guest/pack-w25-pthread-initramfs.sh \
+    target/linux-guest/initramfs.cpio
+
+CENSUS MACHINERY (vmm_smoke/src/linux_leg.rs, test domain):
+  nine w25pt_* counters (map tl0 crt jn mtx tls det shm unm),
+  counted in the THR-fed uart line arm and the tail-flush
+  mirror; map fail/crt fail/unm fail abort marks excluded in
+  BOTH counting sites (jn/det never emit fail marks; the
+  exclusion is per-mark, `crt fail` also covering the
+  detached clone's failure path); teardown prints
+  `w25pt done:` after the sibling census blocks.
+
+GATES AT RECORD TIME:
+  - gcc -fsyntax-only persona: PASS.
+  - host persona run under taskset -c 0: all stages green
+    (jn waits=1 woke=1, mtx waits>0 waker>0 ctr=600).
+  - own-module pins r_w25_pthread::*: 8/8.
+  - paired suite: see "SECOND PASS" below.
+  - abi-freeze: same classified chronic expected-red as base.
+  - stage_span re-aim: limit 4029 (FEATURED union ELF
+    re-measured on this tree: 124 PT_LOAD pages + 16 stack +
+    DDENV = demand 141).
+
+SECOND PASS (paired suite, merge-base worktree eb86f8ab9 vs
+head ce53b912d):
+
+test result: FAILED. 9986 passed; 699 failed; 19 ignored; 0
+  measured; 0 filtered out; finished in 48.61s (head, verbatim)
+test result: FAILED. 10002 passed; 675 failed; 19 ignored; 0
+  measured; 0 filtered out; finished in 48.27s (base, verbatim)
+
+  own pins: 8/8 green (none of r_w25_pthread::* in the head
+    FAILED set).
+  head-only FAILED adds: 24 -- all inside classified
+    expected-red classes, none lane-authored logic:
+    * n-AM24-5 committed-delta scope pins (~21): every lane's
+      landing trips the whole base..HEAD byte-delta scope
+      checks (corr_scope_zero_production_bytes /
+      zero_production_bytes / lane_scope_is_evidence_only /
+      bookkeeping variants across ~20 sibling+rev pins) --
+      this lane's init/tools/vmm_smoke/doc bytes are the
+      measured delta.
+    * m-AM24-2 loader-arm drift (integrator-owned):
+      r_audit_merge32::defect_m_am32_1_loader_marker_orphan --
+      the audit pin's pinned loader-arm cell trips on this
+      lane's arm recount.
+    * re-aim-supersession:
+      r_rev_w25_udp_datagram::loader_arm_and_stage_span --
+      the udp rev lane's stage_span literal hunts the
+      superseded 4028 band.
+  base-only FAILED removals: 0.
+
+  EXPECTED-RED classes (pre-existing, base==head):
+  * abi-freeze `lost marker: ee1cbf3a` -- chronic, classified.
+  * sibling stage_span literal pins hunting frozen limit
+    literals trip on this lane's 4029 re-aim (the
+    re-aim-supersession class; their lanes re-aim on next
+    fuse).
+  * committed-delta scope pins (n-AM24-5 class).
+  * audit loader-arm pins pinned to earlier cell recounts
+    (integrator-owned m-AM24-2 class).
+  * GitHub Actions billing: all CI jobs fail never-started;
+    local gates decide truth.
+
+BOUNDARIES NAMED HONESTLY:
+  * clone/futex/arch_prctl/mmap all bound inside the real
+    Alpine 6.6.14-0-virt guest kernel -- no stub anywhere.
+  * The mutex is one futex word over two threads (NPTL's own
+    shape); FUTEX_LOCK_PI is a different door, not claimed.
+  * join's return value is proven via the shared record
+    (ret=90), not a void** out-param.
+  * 1-vCPU only: contention is proven on UP scheduling; SMP
+    contention on the guest is a different lane's stage.

@@ -1,0 +1,27 @@
+# rev-w25-posix-mq -- paired FAILED-name comm diff (verbatim)
+# base: detached worktree /tmp/wt-base-posixmq @1c243ad57
+# head: this worktree (lane tip) -- rev-w25-posix-mq
+# extraction: awk /^failures:$/,/^test result:/ | name-lines | sort -u | comm
+
+## tails
+base: test result: FAILED. 10261 passed; 715 failed; 19 ignored; 0 measured; 0 filtered out; finished in 46.48s
+head: test result: FAILED. 10277 passed; 722 failed; 19 ignored; 0 measured; 0 filtered out; finished in 47.08s
+
+## head-only (newly red):  7 tests
+r_rev_w25_posix_mq::tests::defect_m_w25mq_rev1_abort_counts_stage
+r_rev_w25_posix_mq::tests::defect_m_w25mq_rev2_am32_stale_needle_is_live
+r_rev_w25_posix_mq::tests::defect_n_w25mq_rev3_tracku_minted_name
+r_rev_w25_posix_mq::tests::defect_n_w25mq_rev4_mute_mark_attribution
+r_rev_w25_posix_mq::tests::defect_n_w25mq_rev5_getattr_both_claim
+r_rev_w25_posix_mq::tests::defect_n_w25mq_rev6_nfy_rc_mislabel
+r_rev_w25_posix_mq::tests::defect_n_w25mq_rev7_heal_comment_arithmetic
+
+## healed (base-red -> head-green):  0 tests
+
+## classification
+r_rev_w25_posix_mq::tests::defect_{m,n}_w25mq_rev{1..7}_* x7 -- the review
+  defect pins, expected-red by design (assert FIXED states until a
+  corr lane heals the impl/merge surfaces).
+no sibling scope-drift or superseded-literal reds rode this window:
+  the stage_span heal class and the corr scope-record class are all
+  base-stable at this cut.

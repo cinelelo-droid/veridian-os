@@ -1,0 +1,149 @@
+TIMESTAMP
+  2026-10-05 (rev-w25-sysv-shm lane day)
+
+RUNNER
+  Devin session -- hostile review lane; authored deliverables
+  only (docs/reviews, pin file, evidence dir, TRACK-U row,
+  lib.rs admits, .gitignore negations, this sidecar).
+  ZERO kernel/src/shared/init/vmm_smoke/tools bytes.
+
+BASE
+  detached worktree at bee942bca -- the impl merge tip this
+  lane branched from (feat/w25-sysv-shm merged onto
+  wave1/integration at bee942bca, parents 2b1cbd538 /
+  3791bfdb9; lane-scope window bee942bca^1..bee942bca = 25
+  files, prod delta exactly: init/src/loader.rs (band
+  literal only), tools/linux-guest/pack-w25-sysvshm-initramfs.sh,
+  tools/linux-guest/src/w25-sysvshm-init.c,
+  tools/linux-guest/src/w25-sysvshm-uart.h,
+  vmm_smoke/src/linux_leg.rs -- the remaining 12 files are
+  the integrator's stage_span heal class on sibling pins).
+
+BRANCH
+  rev/w25-sysv-shm (off bee942bca)
+
+PR
+  base wave1/integration -- opened at lane end; no merge.
+
+VERDICT
+  REVISE -- 0 critical / 0 major / 1 minor / 5 notes.
+  Full findings: docs/reviews/REVIEW-W25-SYSV-SHM.md.
+
+HOSTILE METHOD
+  Every claim of the lane's deliverables re-derived from the
+  committed carrier bytes, not the prose: all seventeen
+  w25ss/w25sc marks + the w25ss census re-extracted verbatim
+  at the carrier's own 1-based line numbers (sha256
+  6db25f7e8e255280a493ee191a340722ec51d7eb478c43636a3ab7b68aef6245,
+  112,390 lines); each census field recounted against the
+  raw marks; nattch/segsz/cpid and wait4-status decode
+  arithmetic recomputed (3->1->0 attach windows, 4096,
+  cp=1 creator, st=00000700 -> xst 7, rc=-22 = -EINVAL);
+  the distinct-VA claim checked byte-exact (0x7fb5c87a1000
+  vs 0x7fb5c87a0000, same shmid 0); the emit-then-check
+  ordering of every abort-capable stage read line by line
+  (get/at emit unconditionally -- F-1; frk/cat/pipe are
+  fail-mark-only honest); the go/ack serialization proven
+  at code level AND wire level; persona ABI re-checked
+  against the x86_64 syscall table + the 112-byte
+  shmid64_ds layout; the persona rebuilt byte-identical
+  from committed source (init 17e6cb06.., initramfs
+  0528db15.. -- both match the sidecar's claims); the gcc
+  gate claim re-run both ways (-fsyntax-only emits zero
+  warnings; the real -Os compile emits the 3 shared-header
+  warnings); stage_span re-aim verified at the merge tip
+  (union 4037/demand 149/band 3888..4037 with the honest
+  supersession chain); merge window enumerated
+  file-by-file for production bytes (zero); negative space
+  scanned (zero fail marks, vec=0xd absent, vec=0xe all
+  boot-window, teardown last); TRACK-U row, doc, sidecar,
+  and .gitignore audited field-by-field.
+
+REVIEW INVOCATION
+  cat the lane's claims, then prove each or break it:
+  parse carrier verbatim -> census field recount ->
+  nattch/teardown decode -> emit-order + go/ack audit ->
+  ABI + pack reproducibility -> stage_span + merge-scope
+  audit -> TRACK-U/.gitignore/sidecar consistency ->
+  SOUND|REVISE + defect_* pins.
+
+EVIDENCE (what this lane carries)
+  * docs/reviews/REVIEW-W25-SYSV-SHM.md -- the review.
+  * kernel/tests/r01a-host/src/r_rev_w25_sysv_shm.rs --
+    21 tests: 15 green re-derivation pins + 6 defect_*
+    pins asserting FIXED states (expected-red until corr).
+  * kernel/logs/rev-w25-sysv-shm/ --
+    evidence-slices.log (verbatim needle extractions),
+    source-audit.log (mechanism anchors),
+    suite-failed-diff.txt (paired FAILED-name comm diff).
+  * kernel/logs/solo-integration/rev-w25-sysv-shm.cmd.txt
+    -- this sidecar.
+  * TRACK-U-NATIVE-USERLAND.md -- the
+    `| w25-sysv-shm-rev |` END row.
+  * kernel/tests/r01a-host/src/lib.rs -- sorted MODS insert +
+    pair-adjacent ROWS insert + END decl append.
+  * .gitignore -- +2 negations
+    `!kernel/logs/rev-w25-sysv-shm/**/*.{log,txt}`.
+  * ZERO kernel/src/shared/init/vmm_smoke/tools bytes
+    authored; ZERO impl-pin/doc/sidecar edits.
+
+GATES
+  * host pin suite: paired base-vs-head below.
+  * bash tools/check-abi-freeze.sh -- PASS (all 73
+    manifest-touching transitions since the gated manifest
+    amendment-covered; frozen surface identical to the
+    committed manifest; one pre-existing regen-provenance
+    citation nit inside the walk, itself PASS-covered).
+  * cargo check -p vmm_smoke --target x86_64-unknown-none
+    -- clean (Finished dev profile, 12.62s).
+  * rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_rev_w25_sysv_shm.rs --
+    clean (--check zero-diff).
+  * US-ASCII on all authored bytes.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm)
+  base  detached worktree @bee942bca:
+    test result: FAILED. 10221 passed; 696 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 50.96s
+  head  this worktree (lane tip e42ed3254):
+    test result: FAILED. 10234 passed; 704 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 58.52s
+  head-only (new red): the six defect_* pins --
+    defect_m_w25ss_rev1_abort_counts_stage,
+    defect_n_w25ss_rev2_bookends_are_armed,
+    defect_n_w25ss_rev3_echo_off_loss_attribution,
+    defect_n_w25ss_rev4_fsyntax_warnings_misbound,
+    defect_n_w25ss_rev5_all_aggregate_drops_chk,
+    defect_n_w25ss_rev6_echo_off_quote_normalized --
+    expected-red by design until a corr lane. All 15 green
+    pins pass (incl. review_bookkeeping).
+  plus two sibling scope pins of the documented expected-red
+    drift class: r_corr_w25_fifo_pipe::corr_scope_record_
+    surfaces_only + r_corr_w25_fileio_persist::corr_scope_
+    record_surfaces_only -- they assert their own lane delta
+    (merge-base..HEAD restricted to their declared surfaces),
+    false on any sibling-lane branch; green again on their
+    own branch shape. Recorded verbatim, not chased.
+  healed (base-red -> head-green): none.
+  full diff: kernel/logs/rev-w25-sysv-shm/suite-failed-diff.txt
+
+RESIDUALS (named, out of scope)
+  * F-W25SS-REV-1 (m) is an emit-order defect: the get/at
+    stage marks print unconditionally before the abort
+    check, so the doc's "an aborted leg can never count as
+    its stage" is falsified on exactly the two stages the
+    honest-bound story names (frk/cat/pipe emit
+    fail-mark-only and are honest). The census arms
+    themselves are correct -- the arm can only exclude a
+    `<stage> fail` line, not an unconditional mark.
+  * F-W25SS-REV-2..6 are all record/prose-class: doc
+    miscount, sidecar inverted causality, sidecar warning
+    misbinding, doc coverage overclaim, doc verbatim
+    normalization. No mechanism, census value, or syscall
+    provenance was faulted -- the seventeen marks, the
+    nattch windows, the byte-exact verifies, the distinct
+    VAs, and the -EINVAL teardown are all genuine.
+  * The `w25ss done` census and the leg machinery are the
+    lane's own declared test domain (vmm_smoke); the
+    production bytes of the merge are exactly the persona
+    trio + the pack script + the loader band literal.

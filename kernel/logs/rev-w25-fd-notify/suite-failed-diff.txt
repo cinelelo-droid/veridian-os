@@ -1,0 +1,33 @@
+rev-w25-fd-notify paired suite FAILED-name diff.
+BASE: detached worktree at 3cd7bd761 (the impl merge tip,
+integrator heals folded in).
+HEAD: rev/w25-fd-notify lane tip (all deliverables committed).
+
+Invocation (both legs):
+  cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+  cargo test --manifest-path <wt>/kernel/tests/r01a-host/ \
+  Cargo.toml --lib
+
+Result lines:
+  BASE: test result: FAILED. 10016 passed; 677 failed; 19 ignored; 0 measured; 0 filtered out; finished in 68.72s
+  HEAD: test result: FAILED. 10025 passed; 682 failed; 19 ignored; 0 measured; 0 filtered out; finished in 69.47s
+
+FAILED-name set diff (base 677 names -> head 682 names):
+the four defect_* pins of this lane, expected-red by design
+until a corr lane, plus ONE collateral: the sibling
+corr-w25-fileio-persist lane's `corr_scope_record_surfaces_only`
+asserts its own lane's kernel/tests delta is closed under its
+own files and trips on this lane's new pin file -- the same
+supersession-drift class as stage_span literal pins (the corr
+lane's scope list needs its own re-aim; classified, not
+chased). All 10 green re-derivation pins pass; no base failure
+went green.
+
+--- diff ---
+132a133
+> r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+389a391,394
+> r_rev_w25_fd_notify::tests::defect_m_w25fd_rev1_poll_rearm_undisclosed
+> r_rev_w25_fd_notify::tests::defect_n_w25fd_rev2_sbk_gloss
+> r_rev_w25_fd_notify::tests::defect_n_w25fd_rev3_uart_settime_nr
+> r_rev_w25_fd_notify::tests::defect_n_w25fd_rev4_stage_span_pin_literals

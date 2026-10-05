@@ -1,0 +1,100 @@
+# rev-w25-eventfd -- evidence slices (verbatim greps)
+# carrier: kernel/logs/w25-eventfd/carrier-release.host-smp1-m768.log
+# sha256: 09cca556d609381adc400f58442bb6a9e3b450b1b12b3aa6115e27144196044a
+# lines:  114701
+
+## A. the fifteen persona marks + census + teardown (own line numbers, wire order)
+46788:[guest] veridian-ldd guest: w25ef init pid=1 ppid=0 clk=0
+47949:[guest] veridian-ldd guest: w25ef efd fd=3 rc=1
+49326:[guest] veridian-ldd guest: w25ef acc v=12 dr=-11 ok=1
+50769:[guest] veridian-ldd guest: w25ef pol e0=4 e1=5 e2=4 ok=1
+52970:[guest] veridian-ldd guest: w25ef sat w2=-11 ev=1 dr=18446744073709551614 e2=4 ok=1
+54131:[guest] veridian-ldd guest: w25ef sem fd=4 rc=1
+55759:[guest] veridian-ldd guest: w25ef sct r1=1 r2=1 r3=1 dr=-11 ok=1
+57107:[guest] veridian-ldd guest: w25ef frk rc=46 child=46
+58257:[guest] veridian-ldd guest: w25ec wr rc=8 v=21
+59603:[guest] veridian-ldd guest: w25ef shr v=26 dr=-11 ok=1
+61337:[guest] veridian-ldd guest: w25ef rp rc=46 st=00000e00 xst=14 ok=1
+62467:[guest] veridian-ldd guest: w25ef tfd fd=9 rc=1
+64573:[guest] veridian-ldd guest: w25ef one rc=0 ev=1 n=8 exp=1 dr=-11 p0=0 ok=1
+67023:[guest] veridian-ldd guest: w25ef per rc=0 n=8 exp=4 ex2=3 dis=0 dr=-11 p0=0 ok=1
+70103:[guest] veridian-ldd guest: w25ef all efd=1 acc=1 pol=1 sat=1 sem=1 sct=1 frk=1 shr=1 rp=1 tfd=1 one=1 per=1 ok=1
+114694:[vmm_smoke] w25ef done: ini=1 efd=1 acc=1 pol=1 sat=1 sem=1 sct=1 frk=1 shr=1 rp=1 tfd=1 one=1 per=1 all=1 wr=1
+114701:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+## B. hush marks -- two of three byte-mangled on the wire (DISCLOSED in sidecar :34-42)
+43184:[guest] ?veridian-ldd guest:e w25ecz prhintk-omute  rc=1w
+44356:[guest] ver1idian-ldd guest: w25ez echo-off rc=0
+45345:[guest] veridian-ldd guest: w25ez mounts=0
+
+## C. foreign staged feeds + served sibling censuses (F-2 evidence: nonzero served censuses)
+9518:[vmm_smoke] w24 m fed gen=0 @exits=1
+107396:[vmm_smoke] w25fp fed gen=0 @exits=18160
+114645:[vmm_smoke] w15 blk: st=0xf bits=0xf trans=4 resets=0 fok=1 facc=0x130000200 offered=0x130000200 vlines=0
+114658:[vmm_smoke] w23 done: vec30=0 io=0 pic=0 nmi=0 ipi=28 due=6097 wake=0 refl=15 out acc=0 mdrop=4 pend=0 filt=0 fires=6097 apolls=0
+114662:[vmm_smoke] w15net done: cfg=211,28 io=30,50 dfeat=12 acc=4 st=14 dok=1 fok=2 qpgm=18 qen=2 vecw=6 isr=0 dcfg=6 qsel=14 qsz=4 noff=2 qnd=0 rst=0 npf=0 atx=16574 arx=0 dsc=0 etx=0 erx=0 txk=0 rxk=0 rxp=0 txc=0 txb=0 arm=0 rxf=0 rxb=0 used=0 irq=0 held=0 msd=0 serr=0 scq=186 b0=0x1400 b1=0x10000000 cmd=0x407 nrst=0 asol=0 arep=0 ies=0 ier=0 pdr=0 tsy=0 sya=0 tes=0 tdt=0 tka=0 trp=0 tfi=0 tfa=0 tcl=0 tux=0 trs=0 tcb=0 tdp=0 hcn=0 hsy=0 hya=0 hes=0 hrq=0 hbd=0 hsg=0 hak=0 hfa=0 hcl=0 hux=0 hrs=0 hcb=0 hdp=0 bsg=0 bby=0 bos=0 brt=0 bak=0 bfn=0 bsum=0x0 dnq=0 dna=0 dno=0 dnb=0 dnk=0
+114665:[vmm_smoke] w17 blk done: cfg=209,28 io=21,34 dfeat=12 acc=4 st=14 dok=1 fok=2 qpgm=19 qen=1 vecw=4 isr=0 dcfg=2 bell=1
+114666:[vmm_smoke] w17 rng done: cfg=192,28 io=17,34 dfeat=12 acc=4 st=12 dok=1 fok=2 qpgm=19 qen=1 vecw=4 isr=0 dcfg=0 bell=1
+114670:[vmm_smoke] w17 con done: cfg=211,28 io=24,50 dfeat=12 acc=4 st=12 dok=1 fok=2 qpgm=38 qen=2 vecw=6 isr=0 dcfg=2 bell=0
+114672:[vmm_smoke] w19sb done: resets=0 stage=none exits=19478 scrubs=0
+114673:[vmm_smoke] w21 done: gp=0 efer_ok=2
+114676:[vmm_smoke] w25rtc done: idx=32 ird=0 drd=30 dwr=2 uip=6 bcd=19 sts=5 ram=0
+114680:[vmm_smoke] w25mf done: mnt=18446744073709551615 mtab=18446744073709551615 opn=18446744073709551615 fd=18446744073709551615 rd=18446744073709551615 rdn=18446744073709551615 stt=18446744073709551615 stz=18446744073709551615 den=18446744073709551615 dnn=18446744073709551615 dh=18446744073709551615 dw=18446744073709551615 r2=18446744073709551615 r2n=18446744073709551615 cmp=18446744073709551615 umn=18446744073709551615 post=18446744073709551615 fin=18446744073709551615 marks=0 pw=18446744073709551615 p1s=18446744073709551615 p1z=18446744073709551615 img=0 part=0 sbm=0 fsec=0
+114681:[vmm_smoke] w25fp done: img=0 gen=0 stq=250 mnt=0 wr=0 rd=0 ok=0 mk=0 bksec=none bkref=0
+114682:[vmm_smoke] w25fm done: img=0 gen=0 stq=54 mnt=0 map=0 wrt=0 syn=0 fsy=0 dsy=0 prv=0 bus=0 vrd=0 ok=0 mk=0 wf=0 vf=0 bksec=none bkref=0 bkp=0
+114695:[vmm_smoke] w18 done: samples=1 slots=1 ovf=0
+114696:[vmm_smoke] w18 nr=165 seen=1 done=0 err=0
+114698:[vmm_smoke] w18 err bound: band excl -ENOSYS entry stamp; real -ENOSYS completion unobservable live
+114699:[vmm_smoke] w18 live nr=165 ip=0x4011ff di=0x403002 si=0x40300b dx=0x403002 ax=0xffffffffffffffda hits=1
+
+## D. negative space -- zero persona fail marks, zero vec=0xd; vec=0xe all host-side records
+persona fail marks (w25ef <stage> fail / w25ec fail): 0
+vec=0xd: 0
+vec=0xe needle hits: 90 -- every one is host-side bookkeeping
+  (w4 exception / w10 inject / w15 excd / w16 del / w17 demote /
+  w17 tail dup; vec=0xec substring noise included), never a guest
+  fault record.
+panic / Oops / BUG:: 0
+
+## E. census arms + exclusions (vmm_smoke/src/linux_leg.rs, both scan sites)
+15543:                                        if uart.line(n).contains("w25ef init ") {
+15546:                                        if uart.line(n).contains("w25ef efd ")
+15547:                                            && !uart.line(n).contains("efd fail")
+15551:                                        if uart.line(n).contains("w25ef acc ") {
+15554:                                        if uart.line(n).contains("w25ef pol ") {
+15557:                                        if uart.line(n).contains("w25ef sat ") {
+15560:                                        if uart.line(n).contains("w25ef sem ")
+15561:                                            && !uart.line(n).contains("sem fail")
+15565:                                        if uart.line(n).contains("w25ef sct ") {
+15568:                                        if uart.line(n).contains("w25ef frk ")
+15569:                                            && !uart.line(n).contains("frk fail")
+15573:                                        if uart.line(n).contains("w25ef shr ") {
+15576:                                        if uart.line(n).contains("w25ef rp ") {
+15579:                                        if uart.line(n).contains("w25ef tfd ")
+15580:                                            && !uart.line(n).contains("tfd fail")
+15584:                                        if uart.line(n).contains("w25ef one ") {
+15587:                                        if uart.line(n).contains("w25ef per ") {
+15590:                                        if uart.line(n).contains("w25ef all ") {
+15593:                                        if uart.line(n).contains("w25ec wr ") {
+19887:        if uart.line(uart.pending()).contains("w25ef init ") {
+19890:        if uart.line(uart.pending()).contains("w25ef efd ")
+19891:            && !uart.line(uart.pending()).contains("efd fail")
+19895:        if uart.line(uart.pending()).contains("w25ef acc ") {
+19898:        if uart.line(uart.pending()).contains("w25ef pol ") {
+19901:        if uart.line(uart.pending()).contains("w25ef sat ") {
+19904:        if uart.line(uart.pending()).contains("w25ef sem ")
+19905:            && !uart.line(uart.pending()).contains("sem fail")
+19909:        if uart.line(uart.pending()).contains("w25ef sct ") {
+19912:        if uart.line(uart.pending()).contains("w25ef frk ")
+19913:            && !uart.line(uart.pending()).contains("frk fail")
+19917:        if uart.line(uart.pending()).contains("w25ef shr ") {
+19920:        if uart.line(uart.pending()).contains("w25ef rp ") {
+19923:        if uart.line(uart.pending()).contains("w25ef tfd ")
+19924:            && !uart.line(uart.pending()).contains("tfd fail")
+19928:        if uart.line(uart.pending()).contains("w25ef one ") {
+19931:        if uart.line(uart.pending()).contains("w25ef per ") {
+19934:        if uart.line(uart.pending()).contains("w25ef all ") {
+19937:        if uart.line(uart.pending()).contains("w25ec wr ") {
+21295:    print("[vmm_smoke] w25sp done: ini=");
+21328:    print("[vmm_smoke] w25sf done: ini=");
+21363:    print("[vmm_smoke] w25ef done: ini=");

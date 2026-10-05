@@ -185,7 +185,7 @@ void w25_main(void)
     static struct w25_ln ln;
     char byte = 0;
     long c, w, h;
-    long rc_act, rc_blk, rc_snd, rc_unb;
+    long rc_act, rc_blk, rc_snd, rc_unb, rc_ack;
     int st;
     int sig_n, core, wif, ok_seg, ok;
 
@@ -249,7 +249,7 @@ void w25_main(void)
     w25_ln_flush(&ln);
 
     w25_write(go[1], "g", 1);
-    w25_read(ack[0], &byte, 1);
+    rc_ack = w25_read(ack[0], &byte, 1);
     w25_close(go[0]);
     w25_close(go[1]);
     w25_close(ack[0]);
@@ -326,8 +326,25 @@ void w25_main(void)
 
     ok = rc_act == 0 && rc_blk == 0 && rc_unb == 0 &&
          w25sg_hit == 1 && w25sg_ok == 1 && ok_seg;
-    w25_ln_str(&ln, "veridian-ldd guest: w25sg all ins=1 snd=1");
-    w25_ln_str(&ln, " dlv=1 hdl=1 ret=1 seg=1 ok=");
+    /* Every stage field is derived from a recorded event, never a
+     * compile-time literal: a skipped or repeated stage would change
+     * the printed number. `ins` counts the install+mask rcs, `snd`
+     * the sender's ack byte (its mark was committed first), `dlv`
+     * handler entries, `hdl` the latched payload verdict, `ret` the
+     * unblock rc and `seg` the fatal decode verdict. */
+    w25_ln_str(&ln, "veridian-ldd guest: w25sg all ins=");
+    w25_ln_u32(&ln, (unsigned long)(rc_act == 0 && rc_blk == 0));
+    w25_ln_str(&ln, " snd=");
+    w25_ln_u32(&ln, (unsigned long)(rc_ack == 1));
+    w25_ln_str(&ln, " dlv=");
+    w25_ln_u32(&ln, (unsigned long)(w25sg_hit > 0));
+    w25_ln_str(&ln, " hdl=");
+    w25_ln_u32(&ln, (unsigned long)w25sg_ok);
+    w25_ln_str(&ln, " ret=");
+    w25_ln_u32(&ln, (unsigned long)(rc_unb == 0));
+    w25_ln_str(&ln, " seg=");
+    w25_ln_u32(&ln, (unsigned long)ok_seg);
+    w25_ln_str(&ln, " ok=");
     w25_ln_u32(&ln, (unsigned long)ok);
     w25_ln_flush(&ln);
 

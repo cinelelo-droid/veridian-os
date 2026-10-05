@@ -1,0 +1,174 @@
+TIMESTAMP
+  2026-10-04 (rev-w25-unix-socket lane day)
+
+RUNNER
+  Devin session -- hostile review lane; authored deliverables
+  only (docs/reviews, pin file, evidence dir, TRACK-U row,
+  lib.rs admits, .gitignore negations, this sidecar).
+  ZERO kernel/src/shared/init/vmm_smoke/tools bytes.
+
+BASE
+  detached worktree at f1f5cf8ad -- the review cut point:
+  feat/w25-unix-socket merged onto wave1/integration at
+  1751b6438 (parents eb86f8ab9 / 234ff9e71) + integrator heal
+  f1f5cf8ad (union stage_span band -> 4029 demand 141, loader
+  arm -> 5_225, r_audit_merge24/r_audit_merge32 needle re-aims).
+  Lane-scope window eb86f8ab9..f1f5cf8ad prod delta = exactly
+  the lane's files; ZERO kernel/src/shared/libveridian bytes
+  (enumerated via `git diff --name-only` and pinned).
+
+BRANCH
+  rev/w25-unix-socket (off f1f5cf8ad)
+
+PR
+  base wave1/integration -- opened at lane end; no merge.
+
+VERDICT
+  REVISE -- 0 critical / 0 major / 2 minor / 4 notes.
+  Full findings: docs/reviews/REVIEW-W25-UNIX-SOCKET.md.
+
+HOSTILE METHOD
+  Every claim of the lane's deliverables re-derived from the
+  committed carrier bytes, not the prose: all thirteen w25ux
+  mark lines plus the three w25uz hush lines re-extracted
+  verbatim (sha256
+  34a477909920fef3c762c546c0c51fad24532ca06051f37aa2d558958596f4aa,
+  88,143 lines -- recomputed, byte-identical to the impl
+  sidecar's `iter1_log_sha256`; every mark byte-exact at its
+  own line in causal order, census verbatim at :88135,
+  teardown the file's last line :88143); the stale-log class
+  disproven emit-by-emit (every printed fragment traced to a
+  literal in w25-unix-init.c at f1f5cf8ad); the socket work
+  verified as real syscalls (door wires nr 7/23/46/47/53 +
+  AF_UNIX/SOCK_STREAM/POLLIN/SOL_SOCKET/SCM_RIGHTS, correct
+  msghdr/cmsghdr/pollfd layouts, real arg order in the
+  persona); SCM_RIGHTS same-OFD semantics proven by mechanism
+  (`f` packed at CMSG_HDR, `g != f` installed by recvmsg,
+  `read(g)` continues the shared offset -- "ux", never a
+  fresh-path "Li"); the census audited arm-by-arm (8
+  counters x2 sites, THR live-line + tail-flush mirror, each
+  `<stage> fail` excluded, print cannot self-match); the
+  persona reproduced byte-for-byte on this box (init
+  b7c0fea0... / initramfs 5ea4dec7... match the sidecar);
+  the FEATURED demand re-derived (124 PT_LOAD pages
+  (100+13+11) + 16 stack + DDENV = 141 -> `limit: 4029`
+  inside fence 4096) with the +1 page causally attributed by
+  a parent-tip rebuild at eb86f8ab9 (123 pages = demand
+  140); the tcg-a-b record checked line-by-line (serials
+  differ on 84 lines/34 hunks; only the terminal 4-line
+  stall signature, 7-marker missing set, and BOOT-FAIL
+  verdict are identical); merge scope diffed file-by-file;
+  TRACK-U row read field-by-field.
+
+REVIEW INVOCATION
+  cat the lane's claims, then prove each or break it:
+  parse carrier verbatim -> mark positions + order -> census
+  recount -> emitters-produce-carrier -> real-socket ABI ->
+  scm same-OFD proof -> negative-check stub audit -> persona
+  rebuild (gcc -static -nostdlib + python 070701 pack) ->
+  stage_span demand re-derivation + parent-tip causal
+  attribution -> paired base-vs-head suite -> TRACK-U /
+  .gitignore / scope audit -> SOUND|REVISE + defect_* pins.
+
+EVIDENCE (what this lane carries)
+  * docs/reviews/REVIEW-W25-UNIX-SOCKET.md -- the review.
+  * kernel/tests/r01a-host/src/r_rev_w25_unix_socket.rs --
+    20 tests: 14 green re-derivation pins + 6 defect_* pins
+    asserting FIXED states (expected-red until corr).
+  * kernel/logs/rev-w25-unix-socket/ --
+    evidence-slices.log (verbatim needle extractions),
+    source-audit.log (mechanism anchors),
+    suite-failed-diff.txt (paired FAILED-name comm diff).
+  * kernel/logs/solo-integration/rev-w25-unix-socket.cmd.txt
+    -- this sidecar.
+  * TRACK-U-NATIVE-USERLAND.md -- the
+    `| w25-unix-socket-rev |` END row.
+  * kernel/tests/r01a-host/src/lib.rs -- sorted MODS insert +
+    pair-adjacent ROWS insert + END decl append.
+  * .gitignore -- +2 negations
+    `!kernel/logs/rev-w25-unix-socket/**/*.{log,txt}`.
+  * ZERO kernel/src/shared/init/vmm_smoke/tools bytes
+    authored; ZERO impl-pin/doc/sidecar edits.
+
+GATES
+  * own-module pin run (head worktree):
+    `cd /tmp && RUST_MIN_STACK=16777216
+     R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+     <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+     r_rev_w25_unix_socket::` -- "test result: FAILED. 14
+    passed; 6 failed; 0 ignored; 0 measured; 10704 filtered
+    out" after the sidecar landed: exactly the 6 defect
+    pins red-by-design; all 14 substantive pins green.
+  * host pin suite: paired base-vs-head below.
+  * bash tools/check-abi-freeze.sh -- PASS:
+    "PASS (bound proof @ 50da743d9d5f) (amendment-backed
+    drift): 2 drifted row(s) covered by 1 new marker(s)",
+    "PASS: no manifest-touching commits since latest gated
+    manifest commit 50da743d9d5f -- provenance walk empty",
+    "PASS: frozen surface identical to committed manifest
+    (regen provenance verified)".
+  * `rustfmt --edition 2021 --config skip_children=true
+    --check` on the pin file -- clean; lib.rs keeps its
+    hand-wrapped style (no rustfmt on mod-declaring files).
+  * US-ASCII on all authored bytes (pin file, review doc,
+    both evidence logs, TRACK-U row, lib.rs comment block,
+    .gitignore block, this sidecar).
+  * persona rebuild gate (hostile, run on this box):
+    `gcc -static -nostdlib -ffreestanding -fno-stack-protector
+    -fno-pie -no-pie -Os -Wall -Wextra -o <work>/init
+    tools/linux-guest/src/w25-unix-init.c` then
+    `tools/linux-guest/pack-w25-unix-initramfs.sh` -- init
+    sha256 b7c0fea0... + cpio sha256 5ea4dec7... reproduce
+    the sidecar's recorded artifacts byte-for-byte.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm)
+  base  detached worktree @f1f5cf8ad (the wave1/integration
+    tip = the reviewed merge + heal, the exact bytes under
+    review):
+    test result: FAILED. 10009 passed; 676 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 61.00s
+  head  this worktree (lane tip):
+    test result: FAILED. 10021 passed; 684 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 63.62s
+  head-only (new red), comm -13 -- 8 names, all this lane's:
+    r_rev_w25_unix_socket::tests::defect_m_w25ux_rev1_doc_names_proven_guest_kernel
+    r_rev_w25_unix_socket::tests::defect_m_w25ux_rev2_gate_record_names_own_helper
+    r_rev_w25_unix_socket::tests::defect_n_w25ux_rev3_socket_door_dead_helper
+    r_rev_w25_unix_socket::tests::defect_n_w25ux_rev4_ab_record_bounds_sameness
+    r_rev_w25_unix_socket::tests::defect_n_w25ux_rev5_mount_fs_page_growth_is_two
+    r_rev_w25_unix_socket::tests::defect_n_w25ux_rev6_select_timeout_timeval
+    r_rev_w25_unix_socket::tests::persona_reproduces_from_committed_source
+    r_rev_w25_unix_socket::tests::review_bookkeeping
+  healed (base-red -> head-green), comm -23: 0
+  authoring-time note: the last two are red only because they
+    assert this sidecar + the suite-diff file exist -- both
+    land in this commit; the post-land own-module run shows
+    all 14 green pins green.
+  sibling drift: ZERO -- the only head-only reds are this
+    lane's own pins, 6 red-by-design until corr.
+  full diff: kernel/logs/rev-w25-unix-socket/suite-failed-diff.txt
+  reviewer base note: this review pairs against the merge tip
+    f1f5cf8ad (the reviewed bytes). The IMPL sidecar recorded
+    its pairing against merge-base 1fa3fa2b9 (the impl
+    convention measuring own delta, 26 names in its dirty
+    block) -- internally consistent, waived in the review.
+
+RESIDUALS (named, out of scope)
+  * F-W25UX-REV-1..6 are record/latent class: the six defect
+    pins assert doc/sidecar/source FIXED states only; no
+    mechanism, census value, or socket semantics was faulted.
+  * Guarded literals (w=9 written into the buffer a stage
+    later reads; "Lin" as ostype prefix inside a length-3
+    fence; ok=1 emitted after all parks) waived -- each is
+    fenced by a preceding real check.
+  * The scr->off ordering (cmsg install proven before the
+    read through g) is the causal chain itself, not a
+    staging shortcut -- verified in source order.
+  * `mounts=`-family idiom and the w18 sampler are sibling
+    conventions, not claims on this wire.
+  * timestamp_start==timestamp_end in the lane sidecar is
+    the systemic clock-pin convention, waived.
+  * `w25_socket` (the dead helper, F-3) is reachable only
+    for sockaddr-carrying calls the lane never makes --
+    harmless but undeclared dead code; the pin asserts the
+    FIXED state (helper gone or record names it).

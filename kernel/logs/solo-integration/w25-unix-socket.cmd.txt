@@ -1,0 +1,267 @@
+# w25-unix-socket -- host pin + verbatim leg evidence
+# (sidecar file; the solo-integration convention is a cmd.txt per
+# lane -- this records what was run and the live-check read-out).
+
+TIMESTAMP: 2026-10-04 UTC (persona build + carrier run + host suite)
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
+           --linux-guest-carrier)
+BASE:      origin/wave1-integration @ 1fa3fa2b9
+BRANCH:    feat/w25-unix-socket
+LANE:      w25-unix-socket
+VERDICT:   FIXED (goal evidence below; the census print and leg
+           machinery pins are the mechanism bind)
+
+GOAL EVIDENCE (verbatim, carrier log):
+  kernel/logs/w25-unix-socket/carrier-release.host-smp1-m768.log
+  :30318  [guest] veridian-ldd guest: w25uz printk-mute rc=1
+  :31234  [guest] veridian-ldd guest: w25uz echo-off n/a
+  :32005  [guest] veridian-ldd guest: w25uz mounts=0
+  :32975  [guest] veridian-ldd guest: w25ux init pid=1 ppid=0
+  :33901  [guest] veridian-ldd guest: w25ux sp a=3 b=4 rc=0
+  :35024  [guest] veridian-ldd guest: w25ux sel pre=0 n=1 fd=4 rdy=1
+  :35972  [guest] veridian-ldd guest: w25ux a2b w=9 r=9 ok=1
+  :36964  [guest] veridian-ldd guest: w25ux pol pre=0 n=1 ev=1
+  :37911  [guest] veridian-ldd guest: w25ux b2a w=9 r=9 ok=1
+  :38771  [guest] veridian-ldd guest: w25ux scs rc=1 f=5
+  :39785  [guest] veridian-ldd guest: w25ux scr rc=1 g=6 cmsg=1
+  :40887  [guest] veridian-ldd guest: w25ux off pre=Lin dat=ux ok=1
+  :42693  [guest] veridian-ldd guest: w25ux all sp=1 sel=1 a2b=1 pol=1 b2a=1 scs=1 scr=1 off=1 ok=1
+  :88134  [vmm_smoke] w25mm done: ins=0 map=0 dmd=0 ptn=0 dlv=0 adr=0 rw2=0 unm=0
+  :88135  [vmm_smoke] w25ux done: sp=1 sel=1 a2b=1 pol=1 b2a=1 scs=1 scr=1 off=1
+  :88143  [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+  log sha256: 34a477909920fef3c762c546c0c51fad24532ca06051f37aa2d558958596f4aa
+  lines: 88,143 -- the runner record reads
+  `terminal_marker=observed` sha256=34a47790... and
+  `overall terminal-marker misses=0`, exit_status=0.
+
+  what each counted mark proves:
+    sp  = socketpair(AF_UNIX, SOCK_STREAM, 0, sv) rc=0, a=3 b=4 --
+          the guest's proto_ops door created the connected pair;
+          no bind, no path, no wire.
+    sel = the select leg's empty->ready witness: pre=0 (the b end
+          read NOT-ready BEFORE the write -- the flag is not
+          stale-set), n=1 with the b bit lit after the 9-byte
+          a->b write. fd=4 names the watched fd verbatim.
+    a2b = the a->b drain: write returned 9, the b-end read
+          returned 9, bytes byte-exact "W25UX-A2B" -- real
+          af_unix stream transport, first direction.
+    pol = the poll leg's empty->POLLIN witness: pre=0 on the a
+          end pre-write, n=1 with revents&POLLIN after the b->a
+          write -- the second readiness ABI flipping the same
+          way.
+    b2a = the b->a drain: 9 written, 9 read, "W25UX-B2A"
+          byte-exact -- the pair carries both directions.
+    scs = sendmsg(a, iov{"F",1} + cmsg{SOL_SOCKET, SCM_RIGHTS,
+          f=5}) rc=1 -- the ostype fd rode the pair as
+          ancillary data; f names the sender's fd verbatim.
+    scr = recvmsg(b, iov{8} + cbuf{32}) rc=1, cmsg=1
+          (level=SOL_SOCKET type=SCM_RIGHTS, len>=CMSG_LEN4),
+          g=6 -- the kernel installed a NEW fd number in the
+          receiver naming the SAME open file description
+          (g != f is printed, not claimed).
+    off = the shared-offset proof: the sender consumed "Lin"
+          (pre=Lin) off ostype before the handoff; a 2-byte read
+          on the passed fd continues "ux" (dat=ux) -- offset 3
+          carried across. A reopened path would reread "Li";
+          byte-continuation is the open-file-description
+          identity.
+  wire order on the single COM1 wire IS the causal proof:
+  init < sp < sel < a2b < pol < b2a < scs < scr < off < all <
+  census. Each `sel`/`pol` mark carries its own pre=0 sampled
+  BEFORE its write, so readiness is proven a flip, never a
+  constant; a skipped stage parks before `all` (every `all`
+  field is a derived boolean), so the census cannot pass with
+  any leg stubbed.
+
+PERSONA (tools/linux-guest, model-side):
+  src/w25-unix-init.c   -- /init persona: hush (w25uz marks,
+                            uncounted), socketpair -> select-
+                            witnessed a->b -> poll-witnessed
+                            b->a -> ostype consume ->
+                            sendmsg/recvmsg SCM_RIGHTS ->
+                            shared-offset read -> `w25ux all`
+                            aggregate -> park.
+  src/w25-unix-uart.h   -- the lane-local door: socketpair/
+                            sendmsg/recvmsg/poll/select syscall
+                            numbers (53/46/47/7/23), AF_UNIX +
+                            SOCK_STREAM + POLLIN + SOL_SOCKET +
+                            SCM_RIGHTS constants, the x86_64
+                            msghdr/cmsghdr/pollfd layouts and
+                            CMSG_LEN4/CMSG_SPACE4 arithmetic.
+  src/w25-proc-uart.h   -- the shared syscall+COM1 door, reused
+                            byte-identical (sibling pins on it
+                            hold).
+  pack-w25-unix-initramfs.sh -- -nostdlib -static gcc build +
+                            newc cpio packer (init, dev/console
+                            5:1, dev/null 1:3, dev/ttyS0 4:64).
+  persona binary: ~4.5KB (-Os freestanding no-pie) -- inside the
+  radix-12 4096-slot payload window shared with the bzImage.
+
+CARRIER invocation (run from repo root):
+  sudo -n chmod o+rw /dev/kvm   # one-time per boot
+  tools/linux-guest/pack-w25-unix-initramfs.sh \
+    target/linux-guest/initramfs.cpio
+  VMM_SMOKE_FEATURES=w22-virtio-console \
+    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+    --cpu host --smp 1 --memory 768 --release --timeout 3600 \
+    --run-root target/w25-run \
+    --log kernel/logs/w25-unix-socket/carrier-release.host-smp1-m768.log
+  payload: target/linux-guest/{bzImage,initramfs.cpio}; bzImage
+  is the stock Alpine 6.6.14-0-virt kernel/payloads/linux/bzImage,
+  initramfs overlaid with the packed persona via
+  tools/linux-guest/pack-w25-unix-initramfs.sh before the run
+  (init sha256 b7c0fea00114236fbd16023fb02cdc5027327e29f0d0992854714921b6a0b137,
+  initramfs sha256 5ea4dec7e1b8ab1c786becb533a99fb5053dc16f6c2183c6b50aac42b3beb310).
+
+CENSUS machinery (vmm_smoke, test domain):
+  linux_leg.rs: eight w25ux-prefixed counters decl'd beside
+  w25mm_unm; counted in the THR-fed uart line arm AND the
+  tail-flush mirror (uart.line(uart.pending())); every stage
+  excludes its `<stage> fail` abort mark in both counting
+  sites; teardown prints "w25ux done: sp= sel= a2b= pol= b2a=
+  scs= scr= off=" after the w25mm done block. The served
+  sibling census `w25mm done` stayed on the wire byte-identical
+  in shape (all-zero fields: no w25mm marks exist in this
+  persona).
+
+GATES (verbatim records):
+  * `cargo build -p vmm_smoke --target x86_64-unknown-none
+    --release --features w22-virtio-console`: PASS (18.43s;
+    the ELF the stage_span re-aim measured).
+  * `gcc -static -nostdlib -ffreestanding -fno-stack-protector
+    -fno-pie -no-pie -Os -Wall -Wextra -fsyntax-only
+    tools/linux-guest/src/w25-unix-init.c`: clean -- zero
+    warnings on the touched .c (only the pre-existing
+    unused-helper warnings the byte-identical shared header
+    emits for every persona).
+  * `rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_w25_unix_socket.rs`: clean
+    after one for-fail array wrap.
+  * stage_span re-aim: the merged tip's FEATURED union ELF
+    measured demand 140 (123 PT_LOAD (99+13+11)+16 stack+DDENV);
+    this lane's eight w25ux census arms + `w25ux done` print
+    grew the first PT_LOAD one more page -- re-measured on the
+    built union ELF (w22-virtio-console, agent.ld-linked): 124
+    PT_LOAD pages (100+13+11), demand 141. `init/src/loader.rs`
+    limit 4028 -> 4029, band 3888..4029 inside the same fence
+    headroom (4029..4096).
+  * `bash tools/check-abi-freeze.sh`: rc=0, real exit code.
+    Verbatim tail:
+      PASS (bound proof @ 50da743d9d5f) (amendment-backed
+      drift): 2 drifted row(s) covered by 1 new marker(s)
+      PASS: no manifest-touching commits since latest gated
+      manifest commit 50da743d9d5f -- provenance walk empty
+      PASS: frozen surface identical to committed manifest
+      (regen provenance verified)
+    (the chronic `lost marker: ee1cbf3a` red did not appear in
+    this run -- the gate reads clean at this tip; the
+    EXPECTED-RED entry below stays as the standing class.)
+  * host pin suite (paired comm diff vs merge-base worktree
+    1fa3fa2b9): verbatim tails + classified reds in the
+    second-pass section below.
+
+SECOND PASS (post-commit clean tree @ f6af7c5ff):
+  head (lane, committed): HEAD verbatim tail:
+    `test result: FAILED. 9940 passed; 708 failed; 19 ignored; 0 measured; 0 filtered out; finished in 58.79s`
+  base (merge-base worktree 1fa3fa2b9): BASE verbatim tail:
+    `test result: FAILED. 9958 passed; 682 failed; 19 ignored; 0 measured; 0 filtered out; finished in 52.60s`
+  paired FAILED-set comm diff (sorted names, comm -23/-13):
+    0 healed; 26 newly-red, every name a classified
+    expected-red class (listed, not fixed):
+    - committed-delta scope pins x21 (n-AM24-5 class: these
+      measure the whole base..HEAD byte delta; this lane's
+      landing trips them by design):
+      r_corr_w24_blk_persist_verify::corr_scope_zero_production_bytes,
+      r_corr_w24_boot_gen3::corr_scope_is_records_domain,
+      r_corr_w24_dns_udp::corr_scope_zero_production_bytes,
+      r_corr_w24_http_complete::corr_scope_zero_production_bytes,
+      r_corr_w24_hvc0_input::corr_scope_zero_production_bytes,
+      r_corr_w24_post_exec_io::corr_scope_is_records_domain,
+      r_corr_w25_blk_write_path::corr_scope_zero_production_bytes,
+      r_corr_w25_exit_freeze::corr_scope_zero_production_bytes,
+      r_corr_w25_rtc_wallclock::corr_scope_zero_production_bytes,
+      r_rev_w15_blk_mount::zero_production_bytes,
+      r_rev_w15_exception_delivery::zero_production_bytes_rederived,
+      r_rev_w15_net_bind::zero_production_bytes_rederived,
+      r_rev_w16_nohz_broadcast::zero_production_bytes,
+      r_rev_w16_unsafe_docs::bookkeeping,
+      r_rev_w20_pdptr_shadow::zero_unowned_production_bytes,
+      r_rev_w21_blk_write::zero_unowned_production_bytes,
+      r_rev_w21_cf9_reset::zero_unowned_production_bytes,
+      r_rev_w21_console_open::zero_unowned_production_bytes,
+      r_rev_w22_blk_persist::zero_unowned_production_bytes,
+      r_w24_http_complete::lane_scope_is_evidence_only,
+      r_w25_vcpu_inject::scope_zero_production_bytes
+    - audit loader-arm pins x4 (the earlier recorded cells
+      moved under this lane's loader growth; the integrator-
+      owned m-AM24-2 family):
+      r_audit_merge12_w1::defect_am12_1_dup_loader_arm,
+      r_audit_merge24::defect_am24_2_loader_arm_unreaimed,
+      r_audit_merge31::defect_m_am31_1_loader_census_arm_stale,
+      r_audit_merge32::defect_m_am32_1_loader_marker_orphan
+    - stage_span literal supersession x1 (the frozen literal
+      this lane's 4029 re-aim supersedes; its lane re-aims on
+      next fuse):
+      r_rev_w25_udp_datagram::loader_arm_and_stage_span
+  own pins: 8/8 green at record time (none of
+    r_w25_unix_socket::* appears in the head FAILED set).
+
+test result: FAILED. 9940 passed; 708 failed; 19 ignored; 0
+  measured; 0 filtered out; finished in 58.79s (head, verbatim)
+test result: FAILED. 9958 passed; 682 failed; 19 ignored; 0
+  measured; 0 filtered out; finished in 52.60s (base, verbatim)
+
+CI CLASSIFICATION (PR #416, tcg-boot-smoke + host.yml checks):
+- Hosted Actions is dead account-wide: every check on this head
+  (9c6c83a1c) and on the base merges (1fa3fa2b9, 2382535c6,
+  735da525b) reports conclusion=failure within <=4s of
+  started_at -- 19/19 jobs, no step executes, job-log blobs
+  absent (BlobNotFound). No real run exists to attribute.
+- tcg-boot-smoke locally (the workflow's exact script,
+  tools/check-boot-smoke.sh, -accel tcg -cpu max, claimed
+  mode): BOOT-FAIL timeout with the byte-identical repo-wide
+  outage signature the w13 lanes classified -- wire ends
+  `[uart] claimed by 19` / `U3WIRE` / `U`, missing
+  veridian>/ls/ps/run/spawned/bogus markers. Reproduced
+  identically on BOTH this branch AND the merge's first
+  parent eb86f8ab9 (paired local A/B: the serials differ on
+  84 lines across 34 hunks; identical only in the terminal
+  4-line stall signature, the 7-marker missing set, and the
+  BOOT-FAIL verdict).
+  Base-carried chronic stall; the init spine through
+  console+D1 mount is healthy on both trees; this diff
+  carries zero kernel/src+shared bytes and nothing in the
+  default-manifest boot path beyond the stage_span bound's
+  +1 widening (band 3888..4029 < fence 4096). Recorded, not
+  chased -- same disposition as corr-w13-pci-hostbridge's
+  sidecar classification.
+- Local gates (the truth): pins 8/8, abi-freeze rc=0,
+  featured release build + measure, carrier e2e complete.
+
+EXPECTED-RED (pre-existing, base==head, never re-baked):
+  * abi-freeze `lost marker: ee1cbf3a` -- chronic, classified;
+    did not fire this run.
+  * sibling stage_span literal pins hunting frozen `limit:
+    4024`/`4025`/`4027`/`4028` strings trip on this lane's 4029
+    re-aim (the re-aim-supersession class; their lanes re-aim
+    on next fuse).
+  * committed-delta scope pins (n-AM24-5 class: every lane's
+    landing trips the whole base..HEAD byte-delta pins).
+  * audit loader-arm pins pinned to the older cells trip on
+    this lane's recount (integrator-owned m-AM24-2 class).
+  * GitHub Actions billing: all CI jobs fail never-started;
+    local gates decide truth.
+
+BOUNDARIES NAMED HONESTLY:
+  * AF_UNIX SOCK_STREAM + select + poll + sendmsg/recvmsg +
+    SCM_RIGHTS all bound inside the real Alpine 6.6.14-0-virt
+    guest kernel -- no partial was needed.
+  * The offset-continuation proof binds the SAME open file
+    description; unix rights-garbage-collection corners
+    (in-flight cycles) are not exercised -- SOCK_DGRAM and
+    bound-path sockets are named gaps for a successor lane.
+  * The select/poll probes use zero timeout (the write already
+    landed) -- blocking-readiness semantics are not claimed.
+  * `w25ux all` fields are derived booleans; `ok=1` is printed
+    only because every preceding stage's fail path parks.

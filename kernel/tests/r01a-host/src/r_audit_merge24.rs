@@ -652,8 +652,21 @@ mod tests {
         // Re-aim (integrator): loader grew past the audited 5_016
         // through the w25 wave (guest-shell/tcp-bulk/vcpu-inject/
         // tcp-listen unions) -- literal re-aimed to live 5_135.
+        // Re-aim (integrator): 5_135 -> 5_173 -- signal-delivery/
+        // fork-exec/udp-datagram unions kept growing the loader
+        // (stage_span band now 3888..4025); literal re-aimed to live.
+        // Re-aim (integrator): 5_173 -> 5_183 -- the w25-mount-fs
+        // union re-aim block (+10, band now 3888..4027).
+        // Re-aim (integrator): 5_183 -> 5_194 -- the w25-fileio-persist
+        // union provenance block (+11, band now 3888..4024).
+        // Re-aim (integrator): 5_194 -> 5_206 -- the w25-mmap-fault
+        // union provenance block (+12, band now 3888..4025).
+        // Re-aim (integrator): 5_206 -> 5_218 -- corr-w25-udp-datagram
+        // union (+12, band now 3888..4028 FEATURED re-measure).
+        // Re-aim (integrator): 5_218 -> 5_225 -- w25-unix-socket
+        // union (+7, band now 3888..4029 FEATURED demand 141).
         assert_eq!(
-            live, 5_135,
+            live, 5_225,
             "live loader recount drifted from the audited union truth"
         );
     }
