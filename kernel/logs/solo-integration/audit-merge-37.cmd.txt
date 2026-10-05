@@ -1,0 +1,106 @@
+LANE: audit-merge-37
+BRANCH: audit/merge-37 (off origin/wave1-integration tip 9efdc3137)
+TIMESTAMP: 2026-10-05T15:31:00Z
+RUNNER: devin-e6e2ab80607749d49aaaf1aad6be159d
+PR BASE: wave1/integration
+
+WINDOW: 01f81be2d..9efdc3137 (since audit-merge-36's own
+landing db4f870c6). Nine first-parent commits: six merges
+(73c0c1c27 corr-w25-acct, abdd9f93c rev-w25-posix-timer,
+f5e418750 w25-memfd-seal, 09c0a491f w25-rlimit-rusage,
+d6297e9ad rev-w25-dns-resolve, b0f332773
+corr-w25-posix-timer) + three integrator heals
+(d6cb11ed9, 2a60af453, 9efdc3137) verified verbatim-minimal.
+
+SCOPE: union-resolve quality on the junction files
+(.gitignore/TRACK-U-NATIVE-USERLAND.md/
+kernel/tests/r01a-host/src/lib.rs/init/src/loader.rs/
+vmm_smoke/src/linux_leg.rs); TRACK-U row census +
+END-order + dup labels; END decl census vs `pub mod`
+census vs MODS/ROWS arm census; END-decl closer drops;
+arm-row placement (the 09c0a491f splice healed by
+d6cb11ed9 + 9efdc3137); stage_span limit chain (4047 ==
+3888+159; prov mega-line completeness);
+defect_* pin verbatim-ness; emit-after-check census arms;
+audit-merge-36 residuals re-verified at the audited tip.
+
+VERDICT: 1c/0M/3m/2n.
+
+FINDINGS:
+  c-AM37-1 (c, live): b0f332773 committed a live diff3
+    conflict block in .gitignore :1219-1242; union content
+    inside complete. heal_c_am37_1 EXPECTED-RED.
+  m-AM37-1 (m, live): f5e418750 dropped two END-decl
+    comment lines mid-sentence from r_w25_memfd_seal's block
+    (lib.rs :23992-94). defect_m_am37_1 EXPECTED-RED.
+  m-AM37-2 (m, live): 73c0c1c27 resolved `| w25-acct |` to
+    P1's pre-F-3 variant; `__acct_update_integrals` live
+    :1278; defect_n_w25ac_rev3 red witness.
+    defect_m_am37_2 EXPECTED-RED.
+  m-AM37-3 (m, live): b0f332773 resolved
+    `| w25-posix-timer |` to P1's pre-F-2 phrasing (:1280).
+    defect_m_am37_3 EXPECTED-RED.
+  n-AM37-1: one .gitignore separator blank lost at
+    f5e418750's junction.
+  n-AM37-2: 9efdc3137 rewrote memfd's prov entry to
+    union-final 116->117/142/159 (disclosed; the step is
+    the rlimit fold's growth).
+  healed in-window: the 09c0a491f arm-row mis-splice +
+    pm_delegation dup healed verbatim by d6cb11ed9, tail
+    dropped by 9efdc3137.
+
+VERIFIED EVENTS:
+  - multiset-union classification all 6 merges x 5 junction
+    files (kernel/logs/audit-merge-37/classify.txt).
+  - TRACK-U rows 888 -> 894 (+6 chronological, zero dup
+    labels; +1 own = 895); `pub mod` 1,106 -> 1,112 (+6;
+    +1 own = 1,113); `fn defect_` sites 750 -> 759.
+  - loader arm `=> 5_260` == live 5,260 lines; arm row at
+    table position before claim_span; pm_delegation
+    singleton + tail-free.
+  - stage_span `limit: 4047` singleton; base 3888; demand
+    159 x3 on the mega-line; prov order ptrace -> acct ->
+    posix-timer -> dns union -> memfd -> rlimit ->
+    corr-posix-timer -> integrator union -> integrator F-1.
+  - FEATURED ELF re-measure (agent.ld): PT_LOAD
+    0x75000->117 + 0xddf8->14 + 0xa970->11 = 142 -> demand
+    159 == band 3888..4047 (fence headroom 4047..4096).
+  - linux_leg.rs: UNION-EXACT x2; 118 w25 census-arm sites
+    all inside contains-guards; FEATURED release build clean.
+  - AM36 residuals: defect_m_am36_1/2 green at tip;
+    defect_n_w25ac_rev3 red (witness m-AM37-2);
+    defect_n_w25tm_rev2 re-anchored green (2a60af453);
+    defect_m_w25pt_rev3 residual-red supersession unchanged.
+
+GATES:
+  base suite (01f81be2d detached worktree):
+    cd /tmp && RUST_MIN_STACK=16777216
+      R01A_HOST_REPO_ROOT=<wt>
+      CARGO_TARGET_DIR=/tmp/am37-base-target
+      cargo test --manifest-path
+      <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+    test result: <FILL>
+  head suite (this lane tip):
+    same recipe, CARGO_TARGET_DIR=/tmp/am37-head-target
+    test result: <FILL>
+  comm diff: <FILL>
+  own-module: cargo test --lib r_audit_merge37::
+    test result: <FILL>
+  FEATURED vmm_smoke build: <FILL>
+  check-abi-freeze: <FILL>
+  US-ASCII: authored files CLEAN.
+  CI note: tcg-boot-smoke systemic billing red,
+    identical on merged siblings.
+
+EXPECTED-RED (head): the four pinned live defects --
+heal_c_am37_1_gitignore_markers,
+defect_m_am37_1_memfd_end_decl_lines_dropped,
+defect_m_am37_2_acct_row_resolved_to_prefix,
+defect_m_am37_3_posix_timer_row_resolved_to_prefix --
+plus the inherited live reds at both ends (the
+defect_n_w25ac_rev3 witness of m-AM37-2, the residual
+supersessions, and the pre-window expected-red set).
+PAIRED ATTRIBUTION: head-only reds = the four own-file
+pins; base-only = the base-side names for the same
+censuses (audit-merge-36 bookkeeping successor-drift
+class if any).

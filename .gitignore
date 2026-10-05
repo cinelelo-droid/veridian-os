@@ -1240,3 +1240,12 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/corr-w25-posix-timer/**/*.log
 !kernel/logs/corr-w25-posix-timer/**/*.txt
 >>>>>>> origin/corr/w25-posix-timer
+
+# audit-merge-37 lane evidence dir (the paired base/head
+# suite logs + sorted FAILED lists + the union
+# classification transcript under kernel/logs/
+# audit-merge-37/; the c + three m defect pins stay
+# expected-red until the integrator resolves the marker
+# block + restores the dropped lines/row texts).
+!kernel/logs/audit-merge-37/**/*.log
+!kernel/logs/audit-merge-37/**/*.txt
