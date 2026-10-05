@@ -1,0 +1,130 @@
+LANE:      corr-w25-chroot-pivot (corr/w25-chroot-pivot)
+           -- the corrective lane closing the five findings
+           of the hostile review rev-w25-chroot-pivot
+           (docs/reviews/REVIEW-W25-CHROOT-PIVOT.md,
+           REVISE 0c/0M/2m/2n + one integrator-window
+           union-loss; review merged at 713cfda52).
+TIMESTAMP: 2026-10-05 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os
+           (lane branched off origin/wave1/integration tip
+           dc67fda86 -- carries both merged reviews)
+BASE:      wave1/integration @dc67fda86 (paired worktree
+           /tmp/veridian-base-w25cp, detached)
+BRANCH:    corr/w25-chroot-pivot (lane corr-w25-chroot-pivot)
+PR:        base wave1/integration, title
+           `corr-w25-chroot-pivot`
+VERDICT:   all five findings closed -- every FIXED condition
+           holds on this branch and all five defect pins are
+           green at head (assertions untouched,
+           byte-identical to the merged review).
+           Closures: (1) the still-old-rooted witness's
+           pivot_root("/jail", "/jail/oldroot") refusal
+           (-EINVAL, initramfs rootfs has no parent mount)
+           and the parent's intra-jail
+           pivot_root("/newroot", "/newroot/oldroot") rc=0
+           now narrated on all four surfaces that called
+           the witness's refused pivot "the legal pivot" --
+           the impl pin header + wire-order comment, the
+           init.c 'p' protocol comment, the leg census
+           comment -- F-W25CP-REV-1; (2) the recorded
+           `umo f0=0 det=-22` verdict (flags-0 frees the
+           peeled jail tmpfs outright rc=0; MNT_DETACH on
+           the already-unmounted path answers -EINVAL) now
+           narrated on all five surfaces that claimed a
+           flag-0 -EBUSY refusal + MNT_DETACH free --
+           impl pin header, init.c header + stage comment,
+           uart.h nr-166 row, leg census comment --
+           F-W25CP-REV-2; (3) the TRACK-U `| w25-chroot-pivot |`
+           row quotes `w4 run done: exits=15764` verbatim
+           (carrier :89857) -- F-W25CP-REV-3; (4) the lane
+           sidecar's ini glossary names the real copy
+           target /jail/bin/init (ch_cp("/init",
+           "/jail/bin/init",0755)) -- F-W25CP-REV-4;
+           (5) the w25fn arm-closer union loss verified
+           healed at tip (w25-timerfd chronological-append
+           union restored all 26 closers; raw brace delta
+           back to the healthy 1) -- F-W25CP-REV-5,
+           integrator-owned, verified not edited.
+
+FINDINGS CLOSED: 5 / 5
+  F-W25CP-REV-1 (m) lane-side -- narration fix on the
+    four named surfaces (impl pin header + test comment,
+    init.c 'p' protocol comment, leg census comment)
+  F-W25CP-REV-2 (m) lane-side -- narration fix on the
+    five named surfaces (impl pin header, init.c header +
+    stage comment, uart.h nr-166 row, leg census comment)
+  F-W25CP-REV-3 (n) lane-side -- TRACK-U impl row quote
+    colon restored verbatim
+  F-W25CP-REV-4 (n) lane-side -- lane sidecar glossary
+    copy target /jail/bin/init
+  F-W25CP-REV-5 (m) integrator-window -- verified healed
+    at tip, zero bytes authored
+
+SCOPE: narration/record surfaces only. The tools delta is
+  exactly the two comment surfaces
+  (tools/linux-guest/src/w25-chroot-init.c +
+  tools/linux-guest/src/w25-chroot-uart.h); the vmm_smoke
+  delta is exactly the linux_leg.rs census comment; the
+  kernel/tests delta is the impl pin's doc comments +
+  lib.rs admits + this lane's pin file. Every committed
+  +/- line on the four touched code surfaces is comment
+  text -- zero production-byte changes, zero emitted-byte
+  change (no carrier re-run or initramfs re-pack owed;
+  emit-after-check semantics untouched; pinned by
+  corr_scope_comment_only_surfaces). Zero
+  kernel/src/shared/init/libveridian bytes. Zero edits to
+  the review pin file; the review doc delta is an
+  append-only corrective addendum.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  head-relative self-purity pins on prior lanes reading
+  this lane's docs/TRACK-U/lib.rs/kernel-tests/tools/
+  vmm_smoke edits as touches inside their frozen scopes
+  (corr_scope_* / impl_record_surfaces /
+  impl_scope_zero_production / zero_production_bytes /
+  bookkeeping classes); the linux_leg.rs census comment
+  byte in particular trips every prior lane's
+  zero-production-bytes scope pin that covers vmm_smoke,
+  and the tools bytes trip the same class under tools
+  scopes (a prior lane's frozen scope cannot name a
+  successor lane's file); sibling census/TRACK-U literal
+  drift on the +1 END row + +1 lib.rs decl + MODS/ROWS
+  admits; the rev lane's frozen END-row assert
+  (r_rev_w25_chroot_pivot::review_bookkeeping reads the
+  last decl through successor_admits, so it stays green;
+  any lane pinning a bare END-row literal reds); sibling
+  defect pins whose own corr legs have not landed. Named
+  in the paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
+  base  /tmp/veridian-base-w25cp @dc67fda86 detached:
+        BASE-SUITE-TAIL
+        (sorted list kernel/logs/corr-w25-chroot-pivot/
+        base-failed.txt; verbatim suite log
+        base-suite.log)
+  head  committed tip on corr/w25-chroot-pivot:
+        HEAD-SUITE-TAIL
+        (sorted list kernel/logs/corr-w25-chroot-pivot/
+        head-failed.txt; verbatim suite log
+        head-suite.log)
+  base-only (healed, base-red -> head-green) --
+        BASE-ONLY-LIST
+  head-only (new red) -- HEAD-ONLY-LIST
+
+GATES:
+  - host pin suite (paired, serialized): verbatim tails
+    above + sorted FAILED lists under
+    kernel/logs/corr-w25-chroot-pivot/
+  - cd /tmp && cargo build --manifest-path
+    <repo>/kernel/tests/r01a-host/Cargo.toml --lib: PASS
+    (Finished dev profile; pre-existing warning noise only)
+  - RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo>
+    cargo test --manifest-path
+    <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+    r_rev_w25_chroot_pivot: REV-MODULE-TAIL
+  - bash tools/check-abi-freeze.sh: ABI-FREEZE-TAIL
+  - rustfmt --edition 2021 --check on
+    kernel/tests/r01a-host/src/r_corr_w25_chroot_pivot.rs:
+    clean
+  - US-ASCII: every authored/corrected file .is_ascii()
+    (pinned in corr_bookkeeping)

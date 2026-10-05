@@ -40,13 +40,18 @@
 //! inherited -> pivot_root: the jailed parent's self-pivot
 //! answers -EBUSY verbatim (new_root sits on the caller's own
 //! root mount -- a refusal is a real bound, recorded not
-//! retried) and the still-old-rooted witness performs the
-//! legal pivot on the SHARED mount namespace (the
-//! switch_root shape); the parent then observes the old root
-//! at /oldroot -> umount("/oldroot"): flags-0 refuses -EBUSY
-//! verbatim (the peeled rootfs still carries devtmpfs/proc
-//! children), MNT_DETACH frees the whole subtree,
-//! post-detach opens -ENOENT.
+//! retried) and the still-old-rooted witness's own
+//! pivot_root("/jail", "/jail/oldroot") is refused -EINVAL
+//! verbatim on the SHARED mount namespace (the switch_root
+//! shape -- the initramfs rootfs has no parent mount); the
+//! pivot that lands is the parent's intra-jail
+//! pivot_root("/newroot", "/newroot/oldroot") rc=0, and the
+//! parent then observes the old root
+//! at /oldroot -> umount("/oldroot"): flags-0 frees the
+//! peeled jail tmpfs outright rc=0 (post-pivot
+//! chroot_fs_refs moved every ref off it), the follow-up
+//! MNT_DETACH on the already-unmounted path answers -EINVAL,
+//! post-umount opens -ENOENT.
 //!
 //! Census discipline (dispatch contract): every counted
 //! `w25ch <stage>` mark is emitted ONLY after its stage's rc
@@ -268,7 +273,7 @@ mod tests {
         // before the bound, the bound before the pivot, the
         // pivot before the unmount. Inside pvt the self-pivot
         // attempt rides FIRST (the refusal is recorded
-        // verbatim) and the witness's legal pivot second.
+        // verbatim) and the witness's own refused pivot second.
         let ini = init.find("w25_mkdir(\"/jail\"").unwrap();
         let set = init.find("w25_fork()").unwrap();
         let chr = init.find("w25_chroot(\"/jail\")").unwrap();

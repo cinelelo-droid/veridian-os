@@ -41,10 +41,10 @@
  *                     parent. The peeled-off jail root is
  *                     then observable at /oldroot.
  *   nr 161 chroot     the jail itself.
- *   nr 166 umount     flags-0 umount of /oldroot answers
- *                     verbatim (EBUSY while the peeled tree
- *                     still carries children); MNT_DETACH
- *                     frees the whole subtree.
+ *   nr 166 umount     flags-0 umount of /oldroot frees the
+ *                     peeled jail tmpfs outright rc=0 (zero
+ *                     refs after chroot_fs_refs); MNT_DETACH
+ *                     on the freed path answers -EINVAL.
  *   nr 217 getdents64 the directory-listing proof that the
  *                     jail's "/" is the tmpfs root, not the
  *                     initramfs.

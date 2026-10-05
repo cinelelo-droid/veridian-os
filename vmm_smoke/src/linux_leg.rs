@@ -24249,8 +24249,9 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // ini through umo are the parent's stage marks in wire
     // order (esc is the fd-pin escape + ".." clamp; pvt the
     // verbatim self-EBUSY refusal plus the still-old-rooted
-    // witness's legal pivot; umo the flag-0 refusal plus the
-    // MNT_DETACH free), then all the aggregate. A zero is a
+    // witness's -EINVAL pivot refusal and the parent's
+    // intra-jail rc=0; umo the flag-0 free plus the
+    // MNT_DETACH -EINVAL), then all the aggregate. A zero is a
     // stage the wire never saw (the honest bound), never an
     // aborted post.
     print("[vmm_smoke] w25ch done: ini=");

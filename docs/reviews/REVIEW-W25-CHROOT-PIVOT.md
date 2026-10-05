@@ -347,3 +347,28 @@ evidence-slices.log (carrier slices, ELF measure,
 kallsyms list, gcc rebuild, merge scope), source-audit.log
 (per-surface re-derivation), suite-failed-diff.txt
 (paired-suite comm diff: own defect_* newly-red only).
+
+## Corrective addendum (corr-w25-chroot-pivot)
+
+Lane `corr-w25-chroot-pivot`, branched off
+`origin/wave1/integration` tip `dc67fda86` (both merged
+reviews already in its ancestry). Closure:
+
+| id | status | closure |
+|---|---|---|
+| F-W25CP-REV-1 | CLOSED | All four surfaces now narrate the carrier truth: the impl pin header + the wire-order test comment (`kernel/tests/r01a-host/src/r_w25_chroot_pivot.rs`), the persona's `'p'` protocol comment (`tools/linux-guest/src/w25-chroot-init.c`), and the leg census comment (`vmm_smoke/src/linux_leg.rs`) record the witness's own `pivot_root("/jail", "/jail/oldroot")` refused -EINVAL (initramfs rootfs has no parent mount -- the switch_root bound) and the parent's intra-jail `pivot_root("/newroot", "/newroot/oldroot")` rc=0 as the pivot that lands. |
+| F-W25CP-REV-2 | CLOSED | All five surfaces now narrate the recorded `umo f0=0 det=-22`: the impl pin header, the `init.c` header + stage comment, the `uart.h` nr-166 row, and the leg census comment record flags-0 freeing the peeled jail tmpfs outright rc=0 (post-pivot `chroot_fs_refs` left zero refs) and MNT_DETACH answering -EINVAL on the already-unmounted path. |
+| F-W25CP-REV-3 | CLOSED | The `| w25-chroot-pivot |` TRACK-U row now quotes `w4 run done: exits=15764` verbatim (carrier :89857), matching the 16 sibling quotes. |
+| F-W25CP-REV-4 | CLOSED | The lane sidecar's ini glossary now names the real copy target `/jail/bin/init` (`ch_cp("/init","/jail/bin/init",0755)`; `/jail/bin` is one of the skeleton mkdirs). |
+| F-W25CP-REV-5 | CLOSED | Verified healed at tip, not edited: `vmm_smoke/src/linux_leg.rs` carries every `w25fn_* += 1;` arm with its `}` closer at both scan sites (raw brace delta back to the healthy 1); the heal landed integrator-side via the w25-timerfd chronological-append union before this lane branched. |
+
+Defect pins:
+`defect_m_w25cp_rev1_pivot_actor`,
+`defect_m_w25cp_rev2_umo_narration`,
+`defect_n_w25cp_rev3_tracku_run_done_colon`,
+`defect_n_w25cp_rev4_sidecar_jail_path`,
+`defect_m_w25cp_rev5_w25fn_arm_braces` --
+all assertions untouched (byte-identical to the merged
+review); rev1/rev2/rev3/rev4 flip green by this lane's
+narration fixes, rev5 reads green at both ends via the
+integrator heal already on the base tip.

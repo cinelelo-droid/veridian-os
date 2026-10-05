@@ -50,7 +50,7 @@ GOAL EVIDENCE (verbatim, carrier log):
     ini = /init banner on the persona's own initramfs
           (pid 1): mk=0 mkdir("/jail") rc, mnt=0 tmpfs on
           /jail rc, cpy=14632 the persona's own bytes copied
-          to /jail/init + jailonly.txt sentinel staged.
+          to /jail/bin/init + jailonly.txt sentinel staged.
     set = witness setup: pre=3 the pre-chroot dir fd held
           (open("/", O_RDONLY|O_DIRECTORY) before the jail),
           wit=374 the witness child's pid on the cmd/rep

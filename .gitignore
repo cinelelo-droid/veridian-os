@@ -1396,3 +1396,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # under kernel/logs/rev-w25-fanotify/).
 !kernel/logs/rev-w25-fanotify/**/*.log
 !kernel/logs/rev-w25-fanotify/**/*.txt
+# corr-w25-chroot-pivot lane gate logs (paired base-vs-head
+# suite logs + sorted FAILED lists live under
+# kernel/logs/corr-w25-chroot-pivot/).
+!kernel/logs/corr-w25-chroot-pivot/**/*.log
+!kernel/logs/corr-w25-chroot-pivot/**/*.txt
