@@ -179,11 +179,56 @@ EXPECTED-RED (integrator-owned or sanctioned, not chased) --
   paired attribution below.
 
 PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
-  PENDING -- the committed-state paired run lands the
-  verbatim tails + sorted FAILED lists under
-  kernel/logs/corr-w25-file-mmap/ ({base,head}-suite.log
-  + {base,head}-failed.txt); this block is patched with
-  the real numbers before the suite run's commit.
+  base  /tmp/veridian-base-w25fm @6eaf389cf -> 10024
+    passed / 770 failed / 19 ignored (49.02s)
+  head  corr/w25-file-mmap tip -> 10021 passed / 784
+    failed / 19 ignored (49.41s); +11 corr tests, all green
+  REMOVED (base-red -> head-green) == exactly the eight
+    defect pins, nothing else:
+    r_rev_w25_file_mmap::tests::defect_m_w25fm_rev1_priv_leg_file
+    r_rev_w25_file_mmap::tests::defect_m_w25fm_rev6_stale_sync_eight
+    r_rev_w25_file_mmap::tests::defect_n_w25fm_rev2_pchk_gloss
+    r_rev_w25_file_mmap::tests::defect_n_w25fm_rev3_bus_file_size
+    r_rev_w25_file_mmap::tests::defect_n_w25fm_rev4_tag_byte_below_40
+    r_rev_w25_file_mmap::tests::defect_n_w25fm_rev5_twelve_tallies
+    r_rev_w25_file_mmap::tests::defect_n_w25fm_rev7_ordering_overclaim
+    r_rev_w25_file_mmap::tests::defect_n_w25fm_rev8_mnt_check_unsound
+  ADDED (base-green -> head-red) == 22, every one a
+    frozen-window scope pin on a sibling lane reading this
+    lane's sanctioned vmm_smoke/tools comment edits (and
+    the charged docs/tracku + impl-pin surfaces) as bytes
+    inside its own frozen window -- the EXPECTED-RED class
+    declared above, integrator-owned, not chased:
+    prior corr lanes' scope pins (10):
+      r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+      r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+      r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+      r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+      r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+      r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+      r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+      r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes
+      r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+      r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+    prior rev lanes' scope pins (11):
+      r_rev_w15_blk_mount::tests::zero_production_bytes
+      r_rev_w15_exception_delivery::tests::zero_production_bytes_rederived
+      r_rev_w15_net_bind::tests::zero_production_bytes_rederived
+      r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+      r_rev_w16_unsafe_docs::tests::bookkeeping
+      r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+      r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+      r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+      r_rev_w21_console_open::tests::zero_unowned_production_bytes
+      r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+      r_w24_http_complete::tests::lane_scope_is_evidence_only
+    this lane's own impl-scope pin (1):
+      r_rev_w25_file_mmap::tests::impl_scope_zero_production
+      -- head-only red because F-REV-4/F-REV-6 force
+      vmm_smoke/tools comment edits the frozen window
+      forbids; sanctioned, as declared in EXPECTED-RED.
+  No other deltas: every other red is carried identically
+  at base and head.
 
 GATES:
   host suite  cd /tmp && RUST_MIN_STACK=16777216 \
@@ -192,19 +237,20 @@ GATES:
     (paired base/head comm on sorted FAILED lists;
      verbatim logs kernel/logs/corr-w25-file-mmap/
      {base,head}-suite.log + {base,head}-failed.txt)
-  abi-freeze  bash tools/check-abi-freeze.sh   -> run
-    fresh at head; result recorded below with the paired
-    numbers
+  abi-freeze  bash tools/check-abi-freeze.sh   -> PASS at
+    head: frozen surface identical to committed manifest
   vmm_smoke   cargo build -p vmm_smoke --target
               x86_64-unknown-none --release --features
-              w22-virtio-console -> run at head (the leg
-              delta is comment text only; gate run for
-              parity)
+              w22-virtio-console -> builds clean at head in
+              19.62s (the leg delta is comment text only;
+              gate run for parity)
   persona     gcc -fsyntax-only -static -nostdlib
               -ffreestanding -fno-stack-protector -fno-pie
               -no-pie -Os -Wall -Wextra on
-              tools/linux-guest/src/w25-fmmap.c -> run at
-              head (comment-edited only; gate run for
-              parity)
-  rustfmt     own files only (file-scope)
-  US-ASCII    on authored + corrected files
+              tools/linux-guest/src/w25-fmmap.c -> clean,
+              zero warnings (comment-edited only; gate run
+              for parity)
+  rustfmt     own files only (file-scope) -> clean on
+              r_corr_w25_file_mmap.rs + r_w25_file_mmap.rs
+  US-ASCII    on authored + corrected files -> zero
+              non-ASCII added lines
