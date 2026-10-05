@@ -1026,3 +1026,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # and the w25ss done census line all live inside it)
 !kernel/logs/w25-sysv-shm/**/*.log
 !kernel/logs/w25-sysv-shm/**/*.txt
+# rev-w25-sysv-shm lane evidence dir (the hostile review's
+# evidence slices + source audit + paired suite diff)
+!kernel/logs/rev-w25-sysv-shm/**/*.log
+!kernel/logs/rev-w25-sysv-shm/**/*.txt

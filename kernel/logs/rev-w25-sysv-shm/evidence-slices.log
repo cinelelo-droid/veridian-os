@@ -1,0 +1,61 @@
+# rev-w25-sysv-shm -- evidence slices (verbatim greps)
+# carrier: kernel/logs/w25-sysv-shm/carrier-release.host-smp1-m768.log
+# sha256: 6db25f7e8e255280a493ee191a340722ec51d7eb478c43636a3ab7b68aef6245
+# lines:  112390
+
+## A. the seventeen persona marks + census + teardown (own line numbers, wire order)
+46620:[guest] veridian-ldd guest: w25ss init pid=1 ppid=0
+47639:[guest] veridian-ldd guest: w25ss get id=0
+49213:[guest] veridian-ldd guest: w25ss at va=00007fb5c87a1000 rc=1
+50561:[guest] veridian-ldd guest: w25ss frk rc=46 child=46
+52163:[guest] veridian-ldd guest: w25sc cat va=00007fb5c87a0000 rc=1
+53182:[guest] veridian-ldd guest: w25sc chk eq=1
+54149:[guest] veridian-ldd guest: w25sc wr rc=1
+55883:[guest] veridian-ldd guest: w25ss nt3 rc=0 nat=3 sz=4096 cp=1 ok=1
+56872:[guest] veridian-ldd guest: w25ss b2a eq=1
+57892:[guest] veridian-ldd guest: w25sc cdt rc=0
+59432:[guest] veridian-ldd guest: w25ss rp rc=46 st=00000700 xst=7
+60615:[guest] veridian-ldd guest: w25ss nt1 nat=1 ok=1
+61612:[guest] veridian-ldd guest: w25ss dt rc=0
+62796:[guest] veridian-ldd guest: w25ss nt0 nat=0 ok=1
+63763:[guest] veridian-ldd guest: w25ss rm rc=0
+64999:[guest] veridian-ldd guest: w25ss rmv rc=-22 ok=1
+67787:[guest] veridian-ldd guest: w25ss all get=1 at=1 frk=1 nt3=1 b2a=1 rp=1 nt1=1 dt=1 nt0=1 rm=1 rmv=1 ok=1
+112383:[vmm_smoke] w25ss done: ini=1 get=1 at=1 frk=1 nt3=1 b2a=1 rp=1 nt1=1 dt=1 nt0=1 rm=1 rmv=1 all=1 cat=1 chk=1 wr=1 cdt=1
+112390:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+## B. hush marks -- printk-mute lands BEFORE the echo-off shred
+43179:[guest] ?veridian-ldd guest:e w25hcz prhintk-omute  rc=1w
+44351:[guest] ver1idian-ldd guest: w25hz echo-off rc=0
+45340:[guest] veridian-ldd guest: w25hz mounts=0
+
+## C. negative space -- zero persona fail marks, zero vec=0xd, vec=0xe all boot-window
+persona fail marks: 0
+vec=0xd: 0
+vec=0xe (all <= :50579, w17 demote/dup class):
+49232:[HYP] w17 tail dup vec=0xec
+49258:[HYP] w17 demote vec=0xec exc=0xe
+49262:[HYP] w17 tail dup vec=0xec
+50579:[HYP] w17 tail dup vec=0xec
+
+## D. distinct-VA byte-exact claims (parent 0x7fb5c87a1000 / child 0x7fb5c87a0000)
+49213:[guest] veridian-ldd guest: w25ss at va=00007fb5c87a1000 rc=1
+52163:[guest] veridian-ldd guest: w25sc cat va=00007fb5c87a0000 rc=1
+
+## E. census arms + exclusions (vmm_smoke/src/linux_leg.rs, both scan sites)
+9128:                // W21: a chain that failed mid-stream never
+15254:                                        if uart.line(n).contains("w25ss get ")
+15255:                                            && !uart.line(n).contains("get fail")
+15259:                                        if uart.line(n).contains("w25ss at ")
+15260:                                            && !uart.line(n).contains("at fail")
+15287:                                        if uart.line(n).contains("w25ss rm ") {
+15290:                                        if uart.line(n).contains("w25ss rmv ") {
+15306:                                            && !uart.line(n).contains("cat fail")
+19415:        if uart.line(uart.pending()).contains("w25ss get ")
+19416:            && !uart.line(uart.pending()).contains("get fail")
+19420:        if uart.line(uart.pending()).contains("w25ss at ")
+19421:            && !uart.line(uart.pending()).contains("at fail")
+19448:        if uart.line(uart.pending()).contains("w25ss rm ") {
+19451:        if uart.line(uart.pending()).contains("w25ss rmv ") {
+19458:            && !uart.line(uart.pending()).contains("cat fail")
+20755:    print("[vmm_smoke] w25ss done: ini=");
