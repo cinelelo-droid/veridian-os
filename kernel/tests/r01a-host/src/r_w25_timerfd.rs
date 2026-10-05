@@ -487,13 +487,17 @@ mod tests {
     /// -- disclosed in the provenance clause.
     #[test]
     fn stage_span_reaimed() {
+        // Re-anchored to the armed band 4053 (sanctioned re-anchor,
+        // integrator): the pidfd union + F-M-1 convention correction
+        // moved the band 4052 -> 4053; the lane's own verbatim clause
+        // (147 PT_LOAD 121+15+11, sha 79673515..) stays pinned below.
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4052",
+            "limit: 4053",
             "Re-aim (w25-timerfd, FEATURED re-measure)",
             "147 PT_LOAD pages (121+15+11) = demand 164",
-            "3888..4052",
-            "4052..4096",
+            "3888..4053",
+            "4053..4096",
             "79673515dc3741e5668431e5b79b103f21ba911f6e0993e2c8d33271f02f62fe",
             "agent.ld-linked",
             "w25fn arm-closing",
