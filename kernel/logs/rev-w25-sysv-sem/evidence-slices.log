@@ -1,0 +1,48 @@
+# rev-w25-sysv-sem -- evidence slices (verbatim greps)
+# carrier: kernel/logs/w25-sysv-sem/carrier-release.host-smp1-m768.log
+# sha256: 6b324d4609276ab3f765dfaf8667cdec13f2371ffbc8db45b461bf937daba74b
+# lines:  122617
+
+## A. the twenty-four persona marks + census + teardown (own line numbers, wire order)
+46630:[guest] veridian-ldd guest: w25se init pid=1 ppid=0
+47649:[guest] veridian-ldd guest: w25se get id=0
+48669:[guest] veridian-ldd guest: w25se sal rc=0
+50394:[guest] veridian-ldd guest: w25se ga0 rc=0 v0=2 v1=1 v2=1 v3=0 ok=1
+51859:[guest] veridian-ldd guest: w25se stat rc=0 ns=4 ct=1 ok=1
+52954:[guest] veridian-ldd guest: w25se ega rc=-11
+54724:[guest] veridian-ldd guest: w25se mno rc=-11 v0=2 v1=1 v2=1 v3=0 ok=1
+56480:[guest] veridian-ldd guest: w25se mop rc=0 v0=1 v1=3 v2=1 v3=0 ok=1
+57828:[guest] veridian-ldd guest: w25se frk rc=46 child=46
+58827:[guest] veridian-ldd guest: w25sx zrm rc=1
+59977:[guest] veridian-ldd guest: w25se zcn n=1 ok=1
+60997:[guest] veridian-ldd guest: w25sx zw0 rc=0
+62017:[guest] veridian-ldd guest: w25sx udo rc=0
+63038:[guest] veridian-ldd guest: w25se zwk rc=0
+64547:[guest] veridian-ldd guest: w25se rp rc=46 st=00000900 xst=9
+65685:[guest] veridian-ldd guest: w25se und v=1 ok=1
+67031:[guest] veridian-ldd guest: w25se fr2 rc=47 child=47
+68060:[guest] veridian-ldd guest: w25sx brm rc=1
+69210:[guest] veridian-ldd guest: w25se ncn n=1 ok=1
+70274:[guest] veridian-ldd guest: w25sx drm rc=-43
+71293:[guest] veridian-ldd guest: w25se rm2 rc=0
+72856:[guest] veridian-ldd guest: w25se rp2 rc=47 st=00000800 xst=8
+74060:[guest] veridian-ldd guest: w25se rmv rc=-22 ok=1
+78008:[guest] veridian-ldd guest: w25se all get=1 sal=1 ga0=1 stat=1 ega=1 mno=1 mop=1 frk=1 zcn=1 zwk=1 rp=1 und=1 fr2=1 ncn=1 rm2=1 rp2=1 rmv=1 ok=1
+122610:[vmm_smoke] w25se done: ini=1 get=1 sal=1 ga0=1 stat=1 ega=1 mno=1 mop=1 frk=1 zcn=1 zwk=1 rp=1 und=1 fr2=1 ncn=1 rm2=1 rp2=1 rmv=1 all=1 zrm=1 zw0=1 udo=1 brm=1 drm=1
+122617:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+## B. hush marks -- printk-mute mark ABSENT between echo-off and mounts (F-6)
+44361:[guest] ver1idian-ldd guest: w25ez echo-off rc=0
+45350:[guest] veridian-ldd guest: w25ez mounts=0
+printk-mute count: 0
+
+## C. negative space -- zero persona fail marks, zero vec=0xd, no panic/oops/BUG
+fail marks: 0
+vec=0xd: 0
+panic/Oops/BUG:: 0
+vec=0xe (w17 boot-window class):
+9695:[HYP] w16 del vec=0xe ty=3 rip=0xffffffff834e374f
+10192:[HYP] w16 del vec=0xe ty=3 rip=0xffffffff834fc3de
+10202:[HYP] w16 del vec=0xe ty=3 rip=0xffffffff834fc3e4
+20131:[HYP] w16 del vec=0xe ty=3 rip=0xffffffff822ac1f3
+20140:[HYP] w16 del vec=0xe ty=3 rip=0xffffffff822ac1f3

@@ -1,0 +1,139 @@
+TIMESTAMP
+  2026-10-05 (rev-w25-sysv-sem lane day)
+
+RUNNER
+  Devin session -- hostile review lane; authored deliverables
+  only (docs/reviews, pin file, evidence dir, TRACK-U row,
+  lib.rs admits, .gitignore negations, this sidecar).
+  ZERO kernel/src/shared/init/vmm_smoke/tools bytes.
+
+BASE
+  detached worktree at 44f642181 -- the impl merge tip this
+  lane branched from (feat/w25-sysv-sem merged onto
+  wave1/integration at 44f642181, parents 7ea45303e /
+  973c16a05; lane-scope window 44f642181^1..44f642181 = 35
+  files, prod delta exactly: init/src/loader.rs (band
+  literal only), tools/linux-guest/pack-w25-sysvsem-initramfs.sh,
+  tools/linux-guest/src/w25-sysvsem-init.c,
+  tools/linux-guest/src/w25-sysvsem-uart.h,
+  vmm_smoke/src/linux_leg.rs + the 13 sanctioned lane
+  surfaces -- the remaining 22 files are the integrator's
+  stage_span heal class on sibling pins, three of which
+  carry real defects found here: F-4/F-8).
+
+BRANCH
+  rev/w25-sysv-sem (off 44f642181)
+
+PR
+  base wave1/integration -- opened at lane end; no merge.
+
+VERDICT
+  REVISE -- 0 critical / 0 major / 4 minor / 4 notes.
+  Full findings: docs/reviews/REVIEW-W25-SYSV-SEM.md.
+
+HOSTILE METHOD
+  Every claim of the lane's deliverables re-derived from
+  the committed carrier bytes, not the prose: all
+  twenty-four w25se/w25sx marks + the w25se census
+  re-extracted verbatim at the carrier's own 1-based line
+  numbers (sha256
+  6b324d4609276ab3f765dfaf8667cdec13f2371ffbc8db45b461bf937daba74b,
+  122,617 lines); each census field recounted against the
+  raw marks; every decode recomputed (nsems at +80 / ctime
+  at +64 of the real 104-byte semid64_ds, -11=-EAGAIN,
+  -43=-EIDRM, -22=-EINVAL, st=00000900->xst 9,
+  st=00000800->xst 8); syscall numbers + IPC constants
+  re-checked against the x86_64 uapi table (incl.
+  GETNCNT=14/GETZCNT=15 order); the emit-then-check
+  ordering of every abort-capable stage read line by line
+  (get/sal emit unconditionally -- F-2; frk/fr2/pipe are
+  fail-mark-only honest); the go/ack serialization proven
+  at code level AND wire level; the 24 census arms audited
+  at both uart sites with their four `!contains("<stage>
+  fail")` guards (no `w25se pipe ` needle exists); the gcc
+  gate claim re-run as a real -Os -Wall -Wextra compile
+  (exactly 2 warnings, not 3 -- F-7); the FEATURED union
+  ELF rebuilt and PT_LOAD page-spans re-measured (136 =
+  111+14+11, demand 153); merge window enumerated
+  file-by-file for production bytes (zero) and all 22
+  healed sibling pin diffs read line by line (F-4/F-8
+  found); negative space scanned (zero fail marks, vec=0xd
+  absent, vec=0xe all boot-window w16-class, teardown
+  last); doc, TRACK-U row, sidecar, and .gitignore audited
+  field-by-field.
+
+REVIEW INVOCATION
+  cat the lane's claims, then prove each or break it:
+  parse carrier verbatim -> census field recount ->
+  semctl/decode + wait4 arithmetic -> emit-order + go/ack
+  audit -> ABI + pack/gcc gate re-run -> stage_span ELF
+  re-measure + merge-scope audit (incl. every healed
+  sibling pin's diff) -> TRACK-U/.gitignore/sidecar
+  consistency -> SOUND|REVISE + defect_* pins.
+
+EVIDENCE (what this lane carries)
+  * docs/reviews/REVIEW-W25-SYSV-SEM.md -- the review.
+  * kernel/tests/r01a-host/src/r_rev_w25_sysv_sem.rs --
+    23 tests: 15 green re-derivation pins + 8 defect_*
+    pins asserting FIXED states (expected-red until corr).
+  * kernel/logs/rev-w25-sysv-sem/ --
+    evidence-slices.log (verbatim needle extractions),
+    source-audit.log (mechanism anchors),
+    suite-failed-diff.txt (paired FAILED-name comm diff).
+  * kernel/logs/solo-integration/rev-w25-sysv-sem.cmd.txt
+    -- this sidecar.
+  * TRACK-U-NATIVE-USERLAND.md -- the
+    `| w25-sysv-sem-rev |` END row.
+  * kernel/tests/r01a-host/src/lib.rs -- sorted MODS insert +
+    pair-adjacent ROWS insert + END decl append.
+  * .gitignore -- +2 negations
+    `!kernel/logs/rev-w25-sysv-sem/**/*.{log,txt}`.
+  * ZERO kernel/src/shared/init/vmm_smoke/tools bytes
+    authored; ZERO impl-pin/doc/sidecar edits.
+
+GATES
+  * host pin suite: paired base-vs-head below.
+  * bash tools/check-abi-freeze.sh -- PASS.
+  * cargo check -p vmm_smoke --target x86_64-unknown-none
+    -- clean.
+  * rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_rev_w25_sysv_sem.rs --
+    clean (--check zero-diff).
+  * US-ASCII on all authored bytes.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm)
+  base  detached worktree @44f642181:
+    test result: PATCH-IN (paired runs land with the gate
+    commit -- see suite-failed-diff.txt)
+  head  this worktree (lane tip):
+    test result: PATCH-IN
+  head-only (new red): the eight defect_* pins, expected-red
+    by design until a corr lane; the loader-diff needle
+    family self-checks on this tip.
+  healed (base-red -> head-green): none expected.
+  full diff: kernel/logs/rev-w25-sysv-sem/suite-failed-diff.txt
+
+RESIDUALS (named, out of scope)
+  * F-W25SE-REV-1..4 (m): doc/sidecar mno batch described
+    wrong (real batch {s0 -1, s1 +2, s2 0|NOWAIT}, last-op
+    refusal; the described batch cannot refuse); get/sal
+    emit-before-check (the F-W25SS-REV-1 class); the
+    88-byte/+56/+64 semid64_ds claim (real 104/+64/+80,
+    self-contradicting the doc's own +80 census paragraph);
+    the merge's mechanical heal writing live-literal
+    substitutions onto three stale-side sibling surfaces
+    (eventfd impossible verbatim needle, corr_rev2
+    count==0 on the live limit, am32 contradiction
+    re-authored at 4041).
+  * F-W25SE-REV-5..8 (n): census exclusion misattributed
+    to a trailing space + four-vs-five fail-mark
+    miscount (pipe fail rides an uncounted stem);
+    "printk is muted" asserted without the
+    `w25ez printk-mute` mark landing; warnings 3->2
+    (w25_nanosleep is USED here); corr_rev7 guard needles
+    drifted to pairings that never were the defect +
+    impossible demand-153/sub-4041-band comments.
+  * The `w25se done` census and the leg machinery are the
+    lane's own declared test domain (vmm_smoke); the
+    production bytes of the merge are exactly the persona
+    trio + the pack script + the loader band literal.

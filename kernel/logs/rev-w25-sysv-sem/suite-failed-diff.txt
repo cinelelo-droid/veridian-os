@@ -1,0 +1,12 @@
+# rev-w25-sysv-sem -- paired suite FAILED-name diff
+# PATCH-IN: real base-vs-head comm output lands with the
+# second "gate" commit (paired runs need the lane's bytes
+# committed -- base worktree detaches the merge tip
+# 44f642181, head worktree detaches this lane's tip).
+#
+# Convention:
+#   comm -23 = head-only reds (new this lane)
+#   comm -13 = base-only reds (healed / not carried)
+# Own defect_* x8 + own bookkeeping expectations classified
+# here verbatim; sibling carried-red classes listed, not
+# chased.
