@@ -1111,3 +1111,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # suite logs + sorted FAILED lists + gate outputs)
 !kernel/logs/corr-w25-eventfd/**/*.log
 !kernel/logs/corr-w25-eventfd/**/*.txt
+
+# w25-syslog-kmsg lane evidence dir (the carrier log + cmd.txt
+# record under kernel/logs/w25-syslog-kmsg/)
+!kernel/logs/w25-syslog-kmsg/**/*.log
+!kernel/logs/w25-syslog-kmsg/**/*.txt
