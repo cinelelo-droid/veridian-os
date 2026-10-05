@@ -1216,3 +1216,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # the six defect pins stay expected-red until corr).
 !kernel/logs/rev-w25-posix-timer/**/*.log
 !kernel/logs/rev-w25-posix-timer/**/*.txt
+# w25-memfd-seal lane evidence dir (the carrier log + the
+# runner's cmd.txt sidecar under kernel/logs/).
+!kernel/logs/w25-memfd-seal/**/*.log
+!kernel/logs/w25-memfd-seal/**/*.txt

@@ -12612,6 +12612,40 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25tm_neg = 0u64;
     let mut w25tm_nvr = 0u64;
     let mut w25tm_all = 0u64;
+    // W25 (memfd-seal): the persona's stage counters -- `w25md`
+    // is the primary memfd (the seal lifecycle) and `w25me` the
+    // second memfd's fresh-inode proof. The dispatch text's
+    // `w25mf`/`w25mx` pair was already claimed by w25-mount-fs
+    // (its counted marks + hush prefix), so this lane rides the
+    // fresh `w25md`/`w25me` wire pair; the memfd NAME strings
+    // stay brief-verbatim `w25mf`/`w25mx`. Emit-after-check:
+    // a stage mark only exists if the guest's own rc check
+    // passed; `w25md fail <stage>`/`w25me fail <stage>` are
+    // never counted (the `fail` token cannot alias a stage
+    // needle).
+    let mut w25md_ini = 0u64;
+    let mut w25md_cre = 0u64;
+    let mut w25md_wrt = 0u64;
+    let mut w25md_lrd = 0u64;
+    let mut w25md_tr0 = 0u64;
+    let mut w25md_gs0 = 0u64;
+    let mut w25md_sl1 = 0u64;
+    let mut w25md_wep = 0u64;
+    let mut w25md_trg = 0u64;
+    let mut w25md_trs = 0u64;
+    let mut w25md_sl2 = 0u64;
+    let mut w25md_gs1 = 0u64;
+    let mut w25md_map = 0u64;
+    let mut w25md_reg = 0u64;
+    let mut w25md_efl = 0u64;
+    let mut w25md_cl = 0u64;
+    let mut w25md_all = 0u64;
+    let mut w25me_cre = 0u64;
+    let mut w25me_wrt = 0u64;
+    let mut w25me_lrd = 0u64;
+    let mut w25me_gs0 = 0u64;
+    let mut w25me_cl = 0u64;
+    let mut w25me_all = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -16195,6 +16229,75 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25tm all ") {
                                             w25tm_all += 1;
+                                        }
+                                        if uart.line(n).contains("w25md ini ") {
+                                            w25md_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25md cre ") {
+                                            w25md_cre += 1;
+                                        }
+                                        if uart.line(n).contains("w25md wrt ") {
+                                            w25md_wrt += 1;
+                                        }
+                                        if uart.line(n).contains("w25md lrd ") {
+                                            w25md_lrd += 1;
+                                        }
+                                        if uart.line(n).contains("w25md tr0 ") {
+                                            w25md_tr0 += 1;
+                                        }
+                                        if uart.line(n).contains("w25md gs0 ") {
+                                            w25md_gs0 += 1;
+                                        }
+                                        if uart.line(n).contains("w25md sl1 ") {
+                                            w25md_sl1 += 1;
+                                        }
+                                        if uart.line(n).contains("w25md wep ") {
+                                            w25md_wep += 1;
+                                        }
+                                        if uart.line(n).contains("w25md trg ") {
+                                            w25md_trg += 1;
+                                        }
+                                        if uart.line(n).contains("w25md trs ") {
+                                            w25md_trs += 1;
+                                        }
+                                        if uart.line(n).contains("w25md sl2 ") {
+                                            w25md_sl2 += 1;
+                                        }
+                                        if uart.line(n).contains("w25md gs1 ") {
+                                            w25md_gs1 += 1;
+                                        }
+                                        if uart.line(n).contains("w25md map ") {
+                                            w25md_map += 1;
+                                        }
+                                        if uart.line(n).contains("w25md reg ") {
+                                            w25md_reg += 1;
+                                        }
+                                        if uart.line(n).contains("w25md efl ") {
+                                            w25md_efl += 1;
+                                        }
+                                        if uart.line(n).contains("w25md cl ") {
+                                            w25md_cl += 1;
+                                        }
+                                        if uart.line(n).contains("w25md all ") {
+                                            w25md_all += 1;
+                                        }
+                                        if uart.line(n).contains("w25me cre ") {
+                                            w25me_cre += 1;
+                                        }
+                                        if uart.line(n).contains("w25me wrt ") {
+                                            w25me_wrt += 1;
+                                        }
+                                        if uart.line(n).contains("w25me lrd ") {
+                                            w25me_lrd += 1;
+                                        }
+                                        if uart.line(n).contains("w25me gs0 ") {
+                                            w25me_gs0 += 1;
+                                        }
+                                        if uart.line(n).contains("w25me cl ") {
+                                            w25me_cl += 1;
+                                        }
+                                        if uart.line(n).contains("w25me all ") {
+                                            w25me_all += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -20888,6 +20991,75 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25tm all ") {
             w25tm_all += 1;
         }
+        if uart.line(uart.pending()).contains("w25md ini ") {
+            w25md_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25md cre ") {
+            w25md_cre += 1;
+        }
+        if uart.line(uart.pending()).contains("w25md wrt ") {
+            w25md_wrt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25md lrd ") {
+            w25md_lrd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25md tr0 ") {
+            w25md_tr0 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25md gs0 ") {
+            w25md_gs0 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25md sl1 ") {
+            w25md_sl1 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25md wep ") {
+            w25md_wep += 1;
+        }
+        if uart.line(uart.pending()).contains("w25md trg ") {
+            w25md_trg += 1;
+        }
+        if uart.line(uart.pending()).contains("w25md trs ") {
+            w25md_trs += 1;
+        }
+        if uart.line(uart.pending()).contains("w25md sl2 ") {
+            w25md_sl2 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25md gs1 ") {
+            w25md_gs1 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25md map ") {
+            w25md_map += 1;
+        }
+        if uart.line(uart.pending()).contains("w25md reg ") {
+            w25md_reg += 1;
+        }
+        if uart.line(uart.pending()).contains("w25md efl ") {
+            w25md_efl += 1;
+        }
+        if uart.line(uart.pending()).contains("w25md cl ") {
+            w25md_cl += 1;
+        }
+        if uart.line(uart.pending()).contains("w25md all ") {
+            w25md_all += 1;
+        }
+        if uart.line(uart.pending()).contains("w25me cre ") {
+            w25me_cre += 1;
+        }
+        if uart.line(uart.pending()).contains("w25me wrt ") {
+            w25me_wrt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25me lrd ") {
+            w25me_lrd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25me gs0 ") {
+            w25me_gs0 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25me cl ") {
+            w25me_cl += 1;
+        }
+        if uart.line(uart.pending()).contains("w25me all ") {
+            w25me_all += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -22609,6 +22781,62 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25tm_nvr);
     print(" all=");
     print_u64(w25tm_all);
+    print("\n");
+
+    // W25 (memfd-seal): the memfd census line -- w25md ini
+    // through all are the primary memfd's stage marks in wire
+    // order (the seal lifecycle plus the -EPERM/-EINVAL bound
+    // stages), w25me the second memfd's fresh-inode proof, all
+    // the aggregates. A zero is a stage the wire never saw
+    // (the honest bound -- e.g. -ENOSYS on a kernel without
+    // memfd), never an aborted post.
+    print("[vmm_smoke] w25md done: ini=");
+    print_u64(w25md_ini);
+    print(" cre=");
+    print_u64(w25md_cre);
+    print(" wrt=");
+    print_u64(w25md_wrt);
+    print(" lrd=");
+    print_u64(w25md_lrd);
+    print(" tr0=");
+    print_u64(w25md_tr0);
+    print(" gs0=");
+    print_u64(w25md_gs0);
+    print(" sl1=");
+    print_u64(w25md_sl1);
+    print(" wep=");
+    print_u64(w25md_wep);
+    print(" trg=");
+    print_u64(w25md_trg);
+    print(" trs=");
+    print_u64(w25md_trs);
+    print(" sl2=");
+    print_u64(w25md_sl2);
+    print(" gs1=");
+    print_u64(w25md_gs1);
+    print(" map=");
+    print_u64(w25md_map);
+    print(" reg=");
+    print_u64(w25md_reg);
+    print(" efl=");
+    print_u64(w25md_efl);
+    print(" cl=");
+    print_u64(w25md_cl);
+    print(" all=");
+    print_u64(w25md_all);
+    print("\n");
+    print("[vmm_smoke] w25me done: cre=");
+    print_u64(w25me_cre);
+    print(" wrt=");
+    print_u64(w25me_wrt);
+    print(" lrd=");
+    print_u64(w25me_lrd);
+    print(" gs0=");
+    print_u64(w25me_gs0);
+    print(" cl=");
+    print_u64(w25me_cl);
+    print(" all=");
+    print_u64(w25me_all);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged
