@@ -185,3 +185,14 @@ wording/bound polish that fit the same corrective commit. No census
 fabrication, no dropped arms remaining, no stolen attribution, no
 claim-vs-code mismatch on evidence values, no unsatisfiable pins beyond the
 one sanctioned supersession. The merge is trustworthy for load-bearing use.
+
+Review-lane bookkeeping: findings-only per contract -- no pin file, no
+TRACK-U row, no lib.rs admits; lane record at
+`kernel/logs/solo-integration/rev-w25-timerfd.cmd.txt`. Suite truth on this
+branch: base `b8d9b4c17` 10,903/814/19 vs HEAD 10,892/825/19 -- the +11
+new reds are all foreign-lane scope guards (`corr_scope_*` and
+`r_rev_w16_unsafe_docs::bookkeeping`) whose whitelists name their own
+lane's exact paths; no path an unregistered review file can occupy escapes
+them, so the class is expected-red by construction on any review branch.
+`r_w25_timerfd` module itself is 7/8 green on tip (the one red is the
+sanctioned superseded stage_span literal). abi-freeze: PASS.

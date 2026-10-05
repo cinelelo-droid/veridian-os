@@ -1,0 +1,165 @@
+LANE:      rev-w25-timerfd (hostile review lane -- independent
+           re-derivation of the merged w25-timerfd chain, userland
+           lane 46: timerfd_create/settime/gettime + poll timer
+           cadence end-to-end, census w25tf)
+TIMESTAMP: 2026-10-05 UTC (review executed at tip b8d9b4c17)
+RUNNER:    main worktree /home/ubuntu/repos/veridian-os on this
+           review branch; clean-base worktree /tmp/rev-w25tf-base
+           (detached at b8d9b4c17) for the paired-suite base pass
+BASE:      b8d9b4c17 (wave1/integration tip at review time --
+           w25-timerfd merged @ e641cfbad, w25-pidfd union +
+           integrator stage_span heal on top)
+BRANCH:    review/w25-timerfd (lane rev-w25-timerfd)
+COMMITS:   x1 (docs/tracku/reviews/w25-timerfd.md -- findings
+           only; no pin file, no TRACK-U row, no lib.rs admits
+           per the rev-lane contract's findings-only preference;
+           no vmm_smoke/kernel/src bytes touched by this lane)
+PR:        base wave1/integration, title rev-w25-timerfd
+VERDICT:   REVISE -- 0 critical / 0 major / 1 minor / 2 nits.
+           Every load-bearing claim re-derives clean: census arms
+           armed to production UART-line paths only, emit-after-
+           check holds line by line, every ledger number verbatim
+           in the recorded carrier log, w25fn } repair intact on
+           tip, sha256 evidence chain byte-identical.
+
+           Re-derived claims (all VERIFIED):
+           (a) census machinery: 9 counters at linux_leg.rs
+               :13159-13167; THR-line arms :17114-17142, tail-
+               flush mirror :22232-22263; `tcr` arm carries
+               `&& !contains("tcr fail")` at both sites; disjoint
+               line sets, no double-count; census print
+               :24314-24331 after the w25sd print block.
+           (b) emit-after-check, persona init.c: counted marks
+               print only post-rc-check; `w25tf tcr fail` is an
+               uncounted abort mark; `rc=1` is a verdict literal.
+           (c) syscall numbers: 283/286/287 timerfd_create/
+               settime/gettime + 7 poll + 228 clock_gettime
+               verified vs x86_64 uapi (uart.h).
+           (d) sha256 chain reproduces byte-identically from
+               committed source: init binary
+               ce560a6f9f27bc136269312b86547d424b65d1b8f271fe8b4bd932336fa0d1d5,
+               initramfs cpio
+               3759d835a74b478e31b0fa4f85d00afed76d6e6653348fde1ad9e987b767c040
+               (via `bash` on the pack script -- see F-1).
+           (e) host-kernel strace of the built persona re-derived
+               every syscall's args + rcs: timerfd_create -> 3;
+               50ms one-shot exp=1; 10/20ms periodic coalesced
+               exp=3 (host sleep; guest recorded exp=6, bound
+               >= 2 honest); armed gettime 59.999935s; ABSTIME
+               past-deadline rc=0 -> POLLIN exp=1; disarm ->
+               -EAGAIN + silent poll(150); /dev/null settime and
+               clockid 999 both -EINVAL.
+           (f) TRACK-U `| w25-timerfd |` row: every cited line
+               number + field verbatim in the recorded log --
+               :43188/:44360 garble disclosures, :45349 mounts,
+               :46792..:61045 stage marks, census :105655, exit
+               :105662, 105,662 lines, sha256 9415abb4..4a5de2,
+               zero `w25tf tcr fail`, zero panic/BUG/Oops.
+           (g) w25fn }-drop disclosure verified at d55eb9a6b
+               (12 of 13 own-indent closers dropped per site;
+               deeper arms unreachable -- semantic break), repair
+               intact on tip at both census sites, byte-identical
+               to fanotify head cb811a180.
+           (h) scope: lane diff touches zero kernel/src/shared/
+               libveridian bytes; vmm_smoke release build clean
+               on tip under the runner's exact RUSTFLAGS +
+               w22-virtio-console feature.
+           (i) pin module on tip: 7/8 green; stage_span_reaimed
+               red on `limit: 4052` -- sanctioned superseded-
+               armed-literal (integrator heal re-aimed to 4059,
+               both measures recorded verbatim in the loader
+               clause chain at init/src/loader.rs:2804).
+
+           Findings (1 minor + 2 nits):
+             F-W25TF-REV-1 (m): pack-w25-timerfd-initramfs.sh
+               committed mode 100644 -- every sibling pack-w25-*
+               script is 100755; the sidecar's recorded pack
+               invocation (w25-timerfd.cmd.txt:123-124) invokes
+               it by path and fails `Permission denied` on the
+               committed tree (reproduced). Evidence unaffected
+               (`bash <script>` re-derives both sha256s); fix is
+               chmod 755, not this lane's to make. (Sibling
+               outlier for context: pack-ext-smp-concurrency-
+               initramfs.sh, another lane's file, same defect.)
+             N-1: cmd.txt:168-170 "dropped EVERY w25fn
+               arm-closing `}`" -- measured 12 of 13 own-indent
+               closers per site (last arm's closer shared with
+               the enclosing block); "twelve unclosed `if` arms"
+               is exact per site, "EVERY" is loose for the
+               thirteenth. Substance verified.
+             N-2: r_w25_timerfd.rs:352 asserts rem_s <= 59 while
+               its panic text and the mechanism contract are
+               (0,60]; over-tight by construction, vacuous vs the
+               committed log (s=59 ns=999998535).
+
+           Checked-and-waived (hunted, not charged):
+             - `w25tcz`/`w25tz` garble fragments cannot collide
+               with `w25tf ` needles; census print's own `w25tf
+               done:` tail matches no stage needle -- no self-
+               count, no stolen attribution.
+             - `one`/`per`/`abs`/`dis` verdict fields carry
+               honest failure paths (ev=-1 on poll miss, exp
+               bounds, dis_ok requires silent poll) -- no mark is
+               a rubber stamp.
+             - no counter increments outside the two arm sites;
+               no `w25tf` emitters elsewhere in the tree.
+             - the `tcr` fail-guard excludes only the abort
+               mark; counted tcr lines contain no "tcr fail"
+               substring.
+             - `successor_admits` entries in lane_bookkeeping
+               resolve on tip (w25-pidfd decl present).
+             - paired-suite arithmetic from the lane's own
+               second pass (base d55eb9a6b 10,891/809, merge head
+               10,926/843, +36 head-only, 2 healed) verified
+               against the carried list files.
+
+GATES (at review HEAD, this lane's files only in the delta):
+  * Own-module pins (cd /tmp, RUST_MIN_STACK=16777216,
+    R01A_HOST_REPO_ROOT=<wt>, --lib r_w25_timerfd::):
+      test result: FAILED. 7 passed; 1 failed; 0 ignored;
+      0 measured; 11728 filtered out
+      -- the one red is stage_span_reaimed on the superseded
+      `limit: 4052` literal (integrator heal to 4059; the
+      sanctioned armed-literal class, integrator-owned).
+  * Paired suite (same invocation, full, prebuilt test binary,
+    R01A_HOST_REPO_ROOT pointed at each tree):
+      BASE (clean worktree @b8d9b4c17):
+        test result: FAILED. 10903 passed; 814 failed; 19 ignored;
+        0 measured; 0 filtered out; finished in 118.76s
+      HEAD (review branch, docs-only delta):
+        test result: FAILED. 10892 passed; 825 failed; 19 ignored;
+        0 measured; 0 filtered out; finished in 70.95s
+      comm -23 (healed): none
+      comm -13 (new reds): 11, ALL one class -- foreign-lane
+      scope guards whose whitelists name their own lane's exact
+      paths and admit no unregistered review file:
+        r_corr_ext_smp_pins::corr_scope_declared_surfaces
+        r_corr_w25_dns_resolve::corr_scope_records_and_declared_surfaces_only
+        r_corr_w25_eventfd::corr_scope_record_surfaces_only
+        r_corr_w25_fifo_pipe::corr_scope_record_surfaces_only
+        r_corr_w25_fileio_persist::corr_scope_record_surfaces_only
+        r_corr_w25_ipv6::corr_scope_declared_surfaces
+        r_corr_w25_signalfd::corr_scope_record_surfaces_only
+        r_corr_w25_splice::corr_scope_record_surfaces_only
+        r_corr_w25_sysv_msq::corr_scope_record_surfaces_only
+        r_corr_w25_sysv_shm::corr_scope_record_surfaces_only
+        r_rev_w16_unsafe_docs::bookkeeping
+      ("undeclared file/surface in the lane delta" /
+      "reviewed-lane byte touched" -- by construction for ANY
+      file a review branch adds anywhere; the only clean path is
+      editing other lanes' frozen pins, which is itself a
+      violation. Expected-red class for review branches;
+      disclosed, not chased. A sibling rev lane's branch trips
+      the same guards on its own file.)
+  * `bash tools/check-abi-freeze.sh` (tip):
+      PASS (bound proof @ 3553a7e24ba7) (amendment-backed drift)
+      PASS: no manifest-touching commits since latest gated
+      manifest commit 3553a7e24ba7
+      PASS: frozen surface identical to committed manifest
+  * vmm_smoke release build (tip, runner RUSTFLAGS +
+    --features w22-virtio-console): clean, 684,280-byte ELF.
+  * Carrier KVM re-run: /dev/kvm present; buildroot payload
+    build in flight at write-up. The persona's COM1 mark
+    emission under KVM and the ~6000x guest-clock claim are
+    REVIEW-BOUNDED (source + recorded log + host strace
+    verified; not re-executed here unless appended below).
