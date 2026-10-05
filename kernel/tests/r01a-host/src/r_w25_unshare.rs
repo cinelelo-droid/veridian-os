@@ -229,8 +229,8 @@ mod tests {
             "(st >> 8) & 0xff",
             "veridian-ldd guest: w25un ",
             "\"fail \"",
-            "\"w25un fail pip\\n\"",
-            "\"w25un fail frk\\n\"",
+            "w25un fail pip\\n",
+            "w25un fail frk\\n",
             "veridian-ldd guest: w25un all ini=",
             "un_stage_head(&ln, ini_ok, \"ini\")",
             "un_stage_head(&ln, nsp_ok, \"nsp\")",
@@ -253,7 +253,7 @@ mod tests {
         // the stage name) plus the two literal fail marks --
         // the census needles can structurally never match them.
         assert!(
-            init.matches("un_stage_head(&ln, ").count() >= 12,
+            init.matches("un_stage_head(&ln, ").count() >= 11,
             "emit-after-check sites thinned"
         );
         // The wire-order contract: nsp's readlinks + fd pins

@@ -62,9 +62,11 @@ zero fail-exclusion guards):
   original hostname (none) is back -- the "parent
   unaffected" bound proven honestly in a pid-1 context:
   the original UTS object never saw the rename.
-- `npd` -- a setuid-65534 child attempts
-  unshare(CLONE_NEWPID) -> -EPERM verbatim over a pipe.
-- `nnt` -- same child, unshare(CLONE_NEWNET) -> -EPERM.
+- `npd` -- a setuid-65534 child (CAP_SYS_ADMIN gone in
+  init_user_ns) attempts unshare(CLONE_NEWPID) -> -EPERM
+  verbatim over a pipe.
+- `nnt` -- same child, unshare(CLONE_NEWNET) -> -EPERM:
+  NEWNET's CAP_SYS_ADMIN gate answers identically.
 - `nus` -- same child, unshare(CLONE_NEWUSER) -> 0
   verbatim: the designed-open door works unprivileged,
   the kernel's real answer recorded.
@@ -81,8 +83,8 @@ zero fail-exclusion guards):
   CLONE_PARENT): CLONE_PARENT is not an unshare flag ->
   -EINVAL, the version-invariant invalid-combo bound (the
   ~known-mask gate fires before any capability check).
-- `all` -- the aggregate: every field derived from the
-  recorded stage verdicts, never a literal; ok=1.
+- `all` -- the `w25un all` aggregate: every field derived
+  from the recorded stage verdicts, never a literal; ok=1.
 
 Single-writer COM1: the parent emits every counted mark;
 the child is silent except its 32-byte pipe record. The
