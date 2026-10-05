@@ -1,0 +1,43 @@
+rev-w25-chroot-pivot paired suite FAILED-name diff
+base: detached worktree at d55eb9a6b (review cut)
+head: this lane's worktree
+
+Invocation (both legs, sequential):
+  cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+    CARGO_TARGET_DIR=/tmp/rev-w25cp-<leg>-target \
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+
+Extraction:
+  awk '/^failures:$/,/^test result:/' | grep -E '^    [a-zA-Z0-9_:]+$' \
+    | sed 's/^ *//' | sort -u
+
+Tallies:
+  base: 10891 passed; 809 failed; 19 ignored
+  head: 10901 passed; 815 failed; 19 ignored
+
+comm -13 (newly-red at head):
+
+  r_audit_merge38::tests::defect_states_verbatim
+  r_rev_w25_chroot_pivot::tests::defect_m_w25cp_rev1_pivot_actor
+  r_rev_w25_chroot_pivot::tests::defect_m_w25cp_rev2_umo_narration
+  r_rev_w25_chroot_pivot::tests::defect_m_w25cp_rev5_w25fn_arm_braces
+  r_rev_w25_chroot_pivot::tests::defect_n_w25cp_rev3_tracku_run_done_colon
+  r_rev_w25_chroot_pivot::tests::defect_n_w25cp_rev4_sidecar_jail_path
+
+comm -23 (newly-green at head): none
+
+Classification:
+
+  r_rev_w25_chroot_pivot::* x5 -- own defect_* expected-red pins,
+    each asserting the FIXED state of its finding (F-W25CP-REV-1..5).
+    Red until the corr lane lands.
+
+  r_audit_merge38::tests::defect_states_verbatim -- INTEGRATOR-OWNED
+    census drift, not this lane's defect. The audit pin asserts the
+    whole-tree `fn defect_` census == 792 + own-file 10, hardcoded at
+    audit-merge-38's tip. This lane adds exactly 5 `fn defect_` text
+    sites (grep -c "fn defect_" r_rev_w25_chroot_pivot.rs = 5), so the
+    live census reads 797 + 10 = 807. Delta-window drift every rev
+    lane causes by design; the next audit lane re-anchors the constant.
+    Report-with-evidence per the integrator-owned findings rule --
+    zero production bytes to fix here.

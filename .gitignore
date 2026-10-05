@@ -1377,3 +1377,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # canonical carrier log + runner .cmd.txt ride the same dir).
 !kernel/logs/w25-fanotify/**/*.log
 !kernel/logs/w25-fanotify/**/*.txt
+
+# rev-w25-chroot-pivot lane evidence logs (needle slices +
+# source audit + suite-failed diff live under
+# kernel/logs/rev-w25-chroot-pivot/).
+!kernel/logs/rev-w25-chroot-pivot/**/*.log
+!kernel/logs/rev-w25-chroot-pivot/**/*.txt

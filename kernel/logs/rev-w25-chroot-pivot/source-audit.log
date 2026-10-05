@@ -1,0 +1,117 @@
+rev-w25-chroot-pivot source audit -- per-surface re-derivation
+cut: d55eb9a6bea0754ba803eeac7f3a125ed81b28e7
+merge: 9e1be955a183581e7a6842991a51ee0fde870a1a
+
+tools/linux-guest/src/w25-chroot-init.c (680 lines)
+  Persona walks ini<set<chr<cwd<esc<prc<pvt<umo<all.
+  Emit gating audited line-by-line: every <stage>_ok
+  assignment precedes its ch_stage_head call (ini :361->363,
+  set :395->396, chr :414->415, cwd :439->441, esc :485->488,
+  prc :532->536, pvt :589->593, umo :619->621). ch_stage_head
+  inserts "fail " between the "w25ch " prefix and the stage
+  name when !ok -> abort marks cannot alias stage needles.
+  The aggregate `ok` at :635 derives every field from a
+  <stage>_ok; zero literal ok=1. Single-writer COM1 from the
+  parent; witness + jail children silent, verdicts ride
+  rep pipes back (three longs). Witness cmd protocol: 'g'
+  reports root view, 'p' drives its own pivot.
+  DEFECT SITES (F-1): :77 "'p' performs the legal pivot" --
+  the witness's pivot_root("/jail","/jail/oldroot") is the
+  -EINVAL refusal; the legal pivot is the parent's intra-
+  jail one. (F-2): :57-60 umo narrative "EBUSY where the
+  peeled tree still carries children; MNT_DETACH frees the
+  subtree" + :611 "flags-0 verbatim refusal" -- carrier
+  records f0=0 det=-22 (flag-0 freed, DETACH then -EINVAL).
+
+tools/linux-guest/src/w25-chroot-uart.h (141 lines)
+  nr table: getcwd 79 / chdir 80 / fchdir 81 / mkdir 83 /
+  pivot_root 155 / chroot 161 / umount 166 / getdents64 217
+  -- all exact vs x86_64 uapi. 166 is the flags-taking
+  door: payload vmlinux kallsyms carry __x64_sys_umount,
+  no __x64_sys_umount2 (re-derived from the committed
+  bzImage, 33,856,000-byte vmlinux, evidence-slices).
+  W25_MNT_DETACH 2, O_CREAT/O_TRUNC/O_DIRECTORY,
+  struct w25_dirent64 all present. Includes the frozen
+  shared door w25-proc-uart.h.
+  DEFECT SITE (F-2): :44-47 same umo narrative inversion.
+
+tools/linux-guest/pack-w25-chroot-initramfs.sh
+  Standalone newc (070701) cpio; dev/console + dev/ttyS0 +
+  dev/null + TRAILER!!!; gcc -static -nostdlib -ffreestanding
+  -fno-stack-protector -fno-pie -no-pie -Os -Wall -Wextra;
+  persona rebuild reproduces a 14,632-byte init -- equals
+  the carrier's `ini cpy=14632` field verbatim.
+
+vmm_smoke/src/linux_leg.rs
+  w25ch census machinery at tip: nine counters decl'd
+  :13125-13133 (after the w25sd/w25sy block); THR-fed arm
+  :17004-17029; tail-flush mirror :22025-22052; `w25ch
+  done:` print :24018 after `w25sd done:` :23968. Zero
+  `w25ch fail` guards (structurally dead). w25ch blocks
+  themselves brace-balanced.
+  DEFECT SITE (F-1): :24014 comment "the still-old-rooted
+  witness's legal pivot"; (F-2): :24014-15 "umo the flag-0
+  refusal plus the MNT_DETACH free".
+  UNION-LOSS (F-5, integrator-window): the w25fn census
+  arms at :17031-17056 and :22052-22082 are each missing
+  all thirteen `}` closers -- committed delta 27 vs the
+  lane's own balanced 1; `cargo build -p vmm_smoke` fails
+  "unclosed delimiter". The union at the cut cannot build
+  (no guest leg can run until healed).
+
+kernel/tests/r01a-host/src/r_w25_chroot_pivot.rs (758 lines)
+  Nine tests; assertions honest (require wit=-22, f0==-16
+  ||0 paired with det==0 fallback, gone=-2).
+  DEFECT SITES: header :43-44 "the still-old-rooted witness
+  performs the legal pivot" (contradicts the file's own
+  :296 "the legal pivot is the parent's intra-jail");
+  test comment :271 "the witness's legal pivot second";
+  header :46-48 "flags-0 refuses -EBUSY verbatim (the
+  peeled rootfs still carries devtmpfs/proc children),
+  MNT_DETACH frees the whole subtree" (carrier f0=0
+  det=-22; no such children existed in the jail).
+
+docs/tracku/W25_CHROOT_PIVOT.md (182 lines)
+  HONEST: names the witness's -EINVAL, the parent's legal
+  intra-jail pivot, umo f0=0 + follow-up MNT_DETACH -EINVAL
+  (with the host-probe -EBUSY contrast noted verbatim).
+
+TRACK-U-NATIVE-USERLAND.md :1311
+  Row narrative honest (wit=-22 bound + f0=0/det=-EINVAL
+  named verbatim); all :NNNNN anchors re-verified.
+  DEFECT SITE (F-3): `w4 run done exits=15764` drops the
+  carrier's colon (verbatim `w4 run done: exits=15764`;
+  every sibling quote keeps it).
+
+kernel/logs/solo-integration/w25-chroot-pivot.cmd.txt
+  Sidecar honest on pvt/umo verdicts + gate records.
+  DEFECT SITE (F-4): :52-53 "the persona's own bytes copied
+  to /jail/init" -- real target is /jail/bin/init
+  (ch_cp("/init","/jail/bin/init",0755)).
+
+init/src/loader.rs
+  stage_span mega-line: w25-chroot-pivot clause sits in the
+  chain before the w25-fanotify clause; claims 146 PT_LOAD
+  (120+15+11) = demand 163, band 3888..4051 HELD -- this
+  review re-measured the FEATURED union ELF at 9e1be955a:
+  LOAD page spans 120+15+11 = 146, +16 stack +1 DDENV =
+  163; live limit: 4051. Claim reproduces byte-identically.
+  (The tip-level union is unbuildable per F-5 -- the two
+  newest clauses cannot re-derive at the cut.)
+
+kernel/tests/r01a-host/src/lib.rs
+  impl admits at tip: sorted MODS "r_w25_chroot_pivot",
+  pair-adjacent ROWS "| w25-chroot-pivot |", END decl
+  `pub mod r_w25_chroot_pivot;` -- all singleton.
+
+kernel/logs/w25-chroot-pivot/carrier-release.host-smp1-m768.log
+  89,942 lines, sha256 c1126ff47d7eb9c8150889f917e106838e7
+  ae36cb76375b2d164739cba02ecf5 (re-computed). Nine stage
+  marks verbatim at :33239/:34348/:35340/:36596/:38292/
+  :39767/:41397/:42631/:44459, census :89932, teardown
+  :89942; wire order ascending; every mark singleton;
+  zero w25ch fail; zero panic/BUG:/Oops.
+
+merge scope (9e1be955a^1..9e1be955a): 13 files, exactly the
+  declared set -- zero kernel/src, zero shared, zero
+  libveridian; init touched only at loader.rs.
