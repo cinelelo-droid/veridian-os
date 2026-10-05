@@ -1,1 +1,55 @@
-suite-failed-diff placeholder -- patched with the paired base-vs-HEAD FAILED-set diff after the suite run (commit 2).
+rev-w25-file-mmap paired suite FAILED-name diff.
+BASE: detached worktree at 528b8c25d (wave1/integration tip --
+the lane's impl merge base 1e79969eb plus the w25-pthread +
+w25-epoll + w25-fifo-pipe merges it rebased onto across two
+mid-lane base moves; the reviewed lane's merge tip 1e79969eb
+is an ancestor either way).
+HEAD: rev/w25-file-mmap lane tip (all deliverables committed,
+including these patched suite numbers).
+
+Invocation (both legs):
+  cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+  cargo test --manifest-path <wt>/kernel/tests/r01a-host/ \
+  Cargo.toml --lib
+
+Result lines:
+  BASE: test result: FAILED. 10012 passed; 762 failed; 19 ignored; 0 measured; 0 filtered out; finished in 46.08s
+  HEAD: test result: FAILED. 10023 passed; 771 failed; 19 ignored; 0 measured; 0 filtered out; finished in 53.81s
+
+FAILED-name set diff (base 762 names -> head 771 names):
+the eight defect_* pins of this lane, expected-red by design
+until a corr lane, plus ONE collateral: the sibling
+corr-w25-fileio-persist lane's
+`corr_scope_record_surfaces_only` asserts its own lane's
+kernel/tests delta is closed under its own files and trips on
+this lane's new pin file -- the same supersession-drift class
+as stage_span literal pins (the corr lane's scope list needs
+its own re-aim; classified, not chased -- the w25-fd-notify
+rev lane hit the identical trip). All 12 green re-derivation
+pins pass; no base failure went green.
+
+For the record, during the pre-rebase legs (base @1e79969eb)
+the same diff plus two transients appeared: rev_lane_bookkeeping
+(this lane's own staged gate -- it asserts the sidecar carries
+the suite result, so it could only turn green at the commit
+that lands these numbers) and
+r40_rev_corr::s7_const_mutation_surfaces_in_derived_manifest
+(scratch cleanup raced the two concurrently-running suites;
+passes solo and on every clean rerun). impl_scope_zero_production
+re-anchored its own-delta check to the live merge-base at the
+rebase (the frozen 1e79969eb anchor tripped on the absorbed
+w25-pthread/w25-epoll lane files -- the sibling merge_base()
+convention, re-derived not waived).
+
+--- diff ---
+162a163
+> r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+445a447,454
+> r_rev_w25_file_mmap::tests::defect_m_w25fm_rev1_priv_leg_file
+> r_rev_w25_file_mmap::tests::defect_m_w25fm_rev6_stale_sync_eight
+> r_rev_w25_file_mmap::tests::defect_n_w25fm_rev2_pchk_gloss
+> r_rev_w25_file_mmap::tests::defect_n_w25fm_rev3_bus_file_size
+> r_rev_w25_file_mmap::tests::defect_n_w25fm_rev4_tag_byte_below_40
+> r_rev_w25_file_mmap::tests::defect_n_w25fm_rev5_twelve_tallies
+> r_rev_w25_file_mmap::tests::defect_n_w25fm_rev7_ordering_overclaim
+> r_rev_w25_file_mmap::tests::defect_n_w25fm_rev8_mnt_check_unsound

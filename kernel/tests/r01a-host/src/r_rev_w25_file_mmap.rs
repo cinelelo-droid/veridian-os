@@ -111,6 +111,20 @@ mod tests {
             .unwrap_or_else(|| panic!("needle missing: {needle}"))
     }
 
+    /// `git merge-base HEAD origin/wave1/integration` -- the
+    /// live branch anchor: a rev lane rebases onto the moving
+    /// integration tip, so its own delta is measured off the
+    /// merge-base, not a frozen sha.
+    fn merge_base() -> String {
+        let out = Command::new("git")
+            .args(["merge-base", "HEAD", "origin/wave1/integration"])
+            .current_dir(repo_root())
+            .output()
+            .expect("git merge-base runs");
+        assert!(out.status.success(), "merge-base failed");
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
     /// `git diff --name-only <a> <b> -- <paths...>` -> names.
     fn diff_names(from: &str, to: &str, paths: &[&str]) -> Vec<String> {
         let mut args = vec!["diff", "--name-only", from, to, "--"];
@@ -595,9 +609,10 @@ mod tests {
             );
         }
         // This lane authored zero production bytes: the rev
-        // branch's own delta over the merge touches only docs,
-        // pins, sidecar, evidence, tracker, lib.rs, .gitignore.
-        let own = diff_names("1e79969eb", "HEAD", &["."]);
+        // branch's own delta over the live merge-base touches
+        // only docs, pins, sidecar, evidence, tracker, lib.rs,
+        // .gitignore.
+        let own = diff_names(&merge_base(), "HEAD", &["."]);
         for forbidden in [
             "kernel/src/",
             "kernel/shared/",

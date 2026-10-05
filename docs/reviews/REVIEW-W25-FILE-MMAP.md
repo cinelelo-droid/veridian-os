@@ -71,7 +71,7 @@ exactly as the doc discloses:
     :365188  w17r reset req cf9 v=14 @exits=64761
     :365196  [VM] SYS_VM_RESET gen=1
     :485527  w25fm fed gen=1 @exits=87283
-    :655901  w25fm v opn fd=4
+    :657945  w25fm v opn fd=4
     :658955  w25fm v sz=8192
     :660531  w25fm v map va=00007fe73c9e3000 ok=1
     :663294  w25fm v rd n=8192 eq=1 match=1 privabs=1

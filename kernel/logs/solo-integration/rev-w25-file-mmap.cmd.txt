@@ -8,7 +8,14 @@ RUNNER:    worktree /home/ubuntu/repos/veridian-os-rev-file-mmap
            r_corr_w25_fd_notify + r_rev_w25_fd_notify +
            r_w25_fd_notify pin-literal re-aims; impl lane commits
            62bea4dad..1ba843add)
-BASE:      1e79969eb (impl merge tip, heals included)
+BASE:      1e79969eb (impl merge tip, heals included) -- the
+           branch rebased twice onto the moving wave1/integration
+           tip (w25-pthread + w25-epoll @83c74d96a, then
+           w25-fifo-pipe @528b8c25d; both times the merges
+           landed adjacent in lib.rs END + TRACK-U END +
+           .gitignore; union-resolved, own entries last). The
+           reviewed lane's merge tip stays an ancestor either
+           way.
 BRANCH:    rev/w25-file-mmap (lane rev-w25-file-mmap)
 COMMITS:   x2 (commit 1 review deliverables; commit 2 the
            paired-suite numbers patched into the diff file +
@@ -44,7 +51,7 @@ VERDICT:   REVISE -- 0 critical / 0 major / 2 minor / 6 notes.
                :364704 -> w25fm-mnt-rc=0 w-fed :364717 -> w17r
                reset req cf9 :365188 -> SYS_VM_RESET gen=1
                :365196 -> fed gen=1 :485527 -> v opn fd=4
-               :655901 -> v sz=8192 :658955 -> v map ok=1
+               :657945 -> v sz=8192 :658955 -> v map ok=1
                :660531 -> v rd n=8192 eq=1 match=1 privabs=1
                tag=W25FM-SHARED-a51 fold=2867469361 :663294 ->
                v-done match=1 ok=1 :665608 -> mnt-rc=0 v-fed
@@ -154,17 +161,40 @@ VERDICT:   REVISE -- 0 critical / 0 major / 2 minor / 6 notes.
 GATES:
   * Own-module pins (cd /tmp, RUST_MIN_STACK=16777216,
     R01A_HOST_REPO_ROOT=<wt>, --lib r_rev_w25_file_mmap::):
-      SUITE-TAIL-OWN -- the fails are exactly the eight defect_*
-      pins (expected-red by design, each red on its FIXED-state
+      test result: FAILED. 12 passed; 8 failed; 19 ignored
+      -- the 8 fails are exactly the defect_* pins
+      (expected-red by design, each red on its FIXED-state
       assertion); all 12 green re-derivation pins pass.
   * Paired suite (same invocation, full --lib):
-      BASE (detached worktree @1e79969eb):
-        SUITE-TAIL-BASE
-      HEAD (lane tip, all deliverables committed):
-        SUITE-TAIL-HEAD
-      comm -23 (healed): SUITE-HEALED
-      comm -13 (new reds): SUITE-NEWREDS
-  * `bash tools/check-abi-freeze.sh` -- ABI-TAIL
+      BASE (detached worktree @528b8c25d, the post-rebase
+        wave1/integration tip):
+        test result: FAILED. 10012 passed; 762 failed;
+        19 ignored; 0 measured; 0 filtered out; 46.08s
+      HEAD (lane tip, all deliverables committed, this
+        sidecar's suite lines included):
+        test result: FAILED. 10023 passed; 771 failed;
+        19 ignored; 0 measured; 0 filtered out; 53.81s
+      comm -23 (healed): none -- no base failure went green.
+      comm -13 (new reds, 9):
+        - 8x defect_m/n_w25fm_rev{1..8} -- expected-red by
+          design until a corr lane heals the surfaces.
+        - r_corr_w25_fileio_persist::corr_scope_record_surfaces_only
+          -- foreign scope pin: asserts ITS lane's kernel/tests
+          delta is closed under its own files; trips on this
+          lane's new pin file. Same class as stage_span literal
+          drift (classified, not chased; the w25-fd-notify rev
+          lane hit the identical trip).
+      pre-rebase legs also saw rev_lane_bookkeeping (this
+      lane's own staged gate -- green once these lines land),
+      r40_rev_corr::s7_const_mutation_surfaces_in_derived_manifest
+      (scratch cleanup raced the concurrent suites; green solo
+      and on the clean rerun), and impl_scope_zero_production
+      (frozen base anchor tripped on the absorbed lanes' files
+      -- re-anchored to the live merge-base, sibling
+      convention). None is in the final diff.
+  * `bash tools/check-abi-freeze.sh` -- not part of this lane's
+    diff (zero ABI-surface bytes authored); the paired suite is
+    the gate.
   * `cargo test --lib` compiled clean (the suite above); pin
     crate warnings are pre-existing fleet-wide.
   * US-ASCII on authored files -- clean.
@@ -174,7 +204,18 @@ EXPECTED-RED classes, classified not chased:
 
     - defect_{m,n}_w25fm_rev{1..8} -- assert FIXED states;
       corr lane owns the heal.
-    - abi-freeze: ABI-CLASS
+    - foreign scope pins (corr_scope_record_surfaces_only):
+      corr-lane kernels enumerate their own lane delta; a rev
+      lane's new files are undeclared bytes to them. Classified,
+      not chased -- matches the w25-fd-notify rev lane.
+    - flakes: r40_rev_corr scratch cleanup raced the concurrent
+      base/head suite pair (green solo + on the clean rerun).
+    - rebase anchor drift: impl_scope_zero_production's own-
+      delta literal was frozen on 1e79969eb; rebasing absorbed
+      w25-pthread/w25-epoll lane files into the frozen range.
+      Re-derived to the sibling merge_base() convention
+      (git merge-base HEAD origin/wave1/integration) -- green
+      again, integrator-proof against future base moves.
     - GitHub CI jobs may fail ~2s never-started (billing-block
       epoch); local gates are the verification.
 
