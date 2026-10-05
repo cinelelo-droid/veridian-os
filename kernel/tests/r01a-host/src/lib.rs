@@ -12131,6 +12131,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_pthread", /* Re-aim (rev-w25-pthread): review pin mod admitted sorted */
         "r_rev_w25_rtc_wallclock", /* Re-aim (rev-w25-rtc-wallclock): review pin mod admitted sorted */
         "r_rev_w25_signal_delivery", /* Re-aim (rev-w25-signal-delivery): review pin mod admitted sorted */
+        "r_rev_w25_splice", /* Re-aim (rev-w25-splice): review pin mod admitted sorted */
         "r_rev_w25_sysv_shm", /* Re-aim (rev-w25-sysv-shm): review pin mod admitted sorted */
         "r_rev_w25_tcp_bulk", /* Re-aim (rev-w25-tcp-bulk): review pin mod admitted sorted */
         "r_rev_w25_tcp_listen", /* Re-aim (rev-w25-tcp-listen): review pin mod admitted sorted */
@@ -13360,6 +13361,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-signal-delivery |", /* Re-aim (w25-signal-delivery): this lane's ledger row admitted sorted */
         "| w25-signal-delivery-rev |", /* Re-aim (rev-w25-signal-delivery): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-splice |", /* Re-aim (w25-splice): this lane's ledger row admitted sorted */
+        "| w25-splice-rev |", /* Re-aim (rev-w25-splice): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-sysv-shm |", /* Re-aim (w25-sysv-shm): this lane's ledger row admitted sorted */
         "| w25-sysv-shm-rev |", /* Re-aim (rev-w25-sysv-shm): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-tcp-bulk |", /* Re-aim (w25-tcp-bulk): this lane's ledger row admitted sorted */
@@ -23236,3 +23238,29 @@ pub mod r_corr_w25_sysv_shm;
 // successor_admits hatch. /* Re-aim (w25-splice): this
 // lane's END decl */
 pub mod r_w25_splice;
+
+
+// LANE rev-w25-splice -- the hostile independent review of
+// w25-splice (impl merged at `a46027d44`, PR #445).
+// Verdict REVISE 0c/0M/1m/5n: the thirteen-mark w25sp
+// chain + census re-derive verbatim from the committed
+// carrier; the mechanism's substance (first splice/
+// vmsplice/tee zero-copy e2e) is fully proven. Six defect
+// pins assert FIXED states, expected-red until corr:
+// F-W25SP-REV-1 (m) ein/eou -EAGAIN cannot attribute to
+// SPLICE_F_NONBLOCK (pfd minted O_NONBLOCK both ends);
+// F-W25SP-REV-2 (n) all four guarded stages emit the
+// counted mark before the fail check -- abort still
+// counts the stage; F-W25SP-REV-3 (n) sidecar line counts
+// 470/102 vs real 499/114; F-W25SP-REV-4 (n) `w25iz` is
+// the inotify lane's hush prefix, not lane-unique;
+// F-W25SP-REV-5 (n) w25fp census nonzero under the fileio
+// reading the cited feed pairs with; F-W25SP-REV-6 (n)
+// two of three hush marks byte-mangled, undisclosed.
+// Review doc `docs/reviews/REVIEW-W25-SPLICE.md`; sidecar
+// `kernel/logs/solo-integration/rev-w25-splice.cmd.txt`;
+// evidence `kernel/logs/rev-w25-splice/`. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-splice):
+// this lane's END decl */
+pub mod r_rev_w25_splice;
