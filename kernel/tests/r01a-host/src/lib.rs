@@ -11743,6 +11743,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_fork_exec", /* Re-aim (corr-w25-fork-exec): corr pin mod admitted sorted */
         "r_corr_w25_mmap_fault", /* Re-aim (corr-w25-mmap-fault): corr pin mod admitted sorted */
         "r_corr_w25_mount_fs", /* Re-aim (corr-w25-mount-fs): corr pin mod admitted sorted */
+        "r_corr_w25_pthread", /* Re-aim (corr-w25-pthread): corr pin mod admitted sorted */
         "r_corr_w25_rtc_wallclock", /* Re-aim (corr-w25-rtc-wallclock): corr pin mod admitted sorted */
         "r_corr_w25_signal_delivery", /* Re-aim (corr-w25-signal-delivery): corr pin mod admitted sorted */
         "r_corr_w25_tcp_listen", /* Re-aim (corr-w25-tcp-listen): corr pin mod admitted sorted */
@@ -12794,6 +12795,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-fork-exec |", /* Re-aim (corr-w25-fork-exec): corr ledger row admitted sorted */
         "| corr-w25-mmap-fault |", /* Re-aim (corr-w25-mmap-fault): corr ledger row admitted sorted */
         "| corr-w25-mount-fs |", /* Re-aim (corr-w25-mount-fs): corr ledger row admitted sorted */
+        "| corr-w25-pthread |", /* Re-aim (corr-w25-pthread): corr ledger row admitted sorted */
         "| corr-w25-rtc-wallclock |", /* Re-aim (corr-w25-rtc-wallclock): corr ledger row admitted sorted */
         "| corr-w25-signal-delivery |", /* Re-aim (corr-w25-signal-delivery): corr ledger row admitted sorted */
         "| corr-w25-tcp-listen |", /* Re-aim (corr-w25-tcp-listen): corr ledger row admitted sorted */
@@ -22319,7 +22321,7 @@ pub mod r_w25_fileio_persist;
 // verify + munmap rc close the chain; the `w25mm done`
 // census counts the eight stage marks (dlv/adr count both
 // probes) through the THR-line arm and the tail-flush mirror,
-// each rc-carrying stage's `fail` mark excluded. Doc
+// every rc-carrying stage's `fail` mark excluded. Doc
 // docs/tracku/W25_MMAP_FAULT.md; sidecar
 // kernel/logs/solo-integration/w25-mmap-fault.cmd.txt.
 // Decl at END -- every prior END-reaching reader carries the
@@ -22667,7 +22669,7 @@ pub mod r_w25_file_mmap;
 // CLONE_CHILD_CLEARTID), a futex-word mutex actually contended
 // between parent and child on the single vCPU (a start gate
 // forces both contenders inside the leg before the first
-// yield-inside-lock handoff), pthread_join as a shared-keyed
+// nanosleep-inside-lock handoff), pthread_join as a shared-keyed
 // FUTEX_WAIT on the exit-cleared ctid slot (the kernel's
 // clear_child_tid wake is mm-shared-keyed -- a _PRIVATE wait
 // never matches it, and CLEARTID does not itself store the
@@ -22677,8 +22679,9 @@ pub mod r_w25_file_mmap;
 // inline fs:0/fs:8 loads), and MAP_SHARED byte-visibility
 // across provably-exited threads. The `w25pt done` census
 // counts the nine stage marks through the THR-line arm and
-// the tail-flush mirror, each rc-carrying stage's `fail`
-// mark excluded. Doc docs/tracku/W25_PTHREAD.md; sidecar
+// the tail-flush mirror, the abort-capable `map`/`crt`/`unm`
+// `fail` marks excluded at both sites. Doc
+// docs/tracku/W25_PTHREAD.md; sidecar
 // kernel/logs/solo-integration/w25-pthread.cmd.txt.
 // Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (w25-pthread):
@@ -22772,7 +22775,7 @@ pub mod r_rev_w25_file_mmap;
 // provenance and never re-aimed the impl pin's 4029 literal
 // (stage_span_reaimed red at merge tip, false merge record)
 // (M); the uart.h mutex-door + END-decl comments still claim
-// the yield-inside-lock mechanism the 1ms nanosleep replaced
+// the in-CS sched_yield mechanism the 1ms nanosleep replaced
 // (m); the doc's det quote carries child A's tid 375 against
 // the wire's 376 (m); the doc/sidecar/row/END-comment miscite
 // the census exclusions as crt/jn/det where the leg excludes
@@ -22786,3 +22789,38 @@ pub mod r_rev_w25_file_mmap;
 // END-reaching reader carries the successor_admits hatch.
 // /* Re-aim (rev-w25-pthread): this lane's END decl */
 pub mod r_rev_w25_pthread;
+
+
+// LANE corr-w25-pthread -- the corrective lane closing the
+// six findings of `rev-w25-pthread` (verdict REVISE --
+// 0c/1M/4m/1n, merged at `1e5819442` onto `wave1/integration`;
+// defect pins
+// kernel/tests/r01a-host/src/r_rev_w25_pthread.rs). Five
+// record fixes land on the declared surfaces: the uart.h
+// door + END-decl comments name the measured 1ms nanosleep
+// hold (W25PT_HOLD_NS) instead of the disproven in-CS yield
+// mechanism; the doc's det quote is wire-verbatim (tid=376,
+// the detached child B); the lane doc, impl sidecar, TRACK-U
+// impl row, and END decls name the real abort-capable
+// `map`/`crt`/`unm` `fail` exclusion set; the doc's wire
+// order carries only the eleven real marks; the doc + impl
+// pin scope the TLS-parity claim to the verified threads
+// (the main thread and joinable child A -- detached child
+// B's fs/fs0/mgc are recorded, not checked).
+// `defect_M_w25pt_rev1_loader_provenance_lost` stays
+// honestly red: its frozen review-time literals (loader
+// `limit: 4031`, pin `"limit: 4029"`/`"limit: 4031"`) were
+// superseded by the w25-fifo-pipe union re-aim
+// (`limit: 4033`, demand 145 at 528b8c25d), and the pin's
+// surfaces (the frozen rev file / init/src) are outside the
+// corr record domain -- the finding itself is verified
+// cured: integrator heal d0d93906c restored the `Re-aim
+// (w25-pthread)` provenance block verbatim and the impl pin
+// asserts the live union literal. Pin file
+// kernel/tests/r01a-host/src/r_corr_w25_pthread.rs; corr doc
+// docs/tracku/CORR_W25_PTHREAD.md; sidecar kernel/logs/
+// solo-integration/corr-w25-pthread.cmd.txt; evidence
+// kernel/logs/corr-w25-pthread/. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+// /* Re-aim (corr-w25-pthread): this lane's END decl */
+pub mod r_corr_w25_pthread;

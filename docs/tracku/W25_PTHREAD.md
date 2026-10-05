@@ -10,8 +10,9 @@ write-0 + futex wake), a contended mutex driven on a real
 futex word, `pthread_join` as a `FUTEX_WAIT` on the child's
 ctid slot, a `detached` child that rendezvous-publishes and
 lets the kernel drain its slot, `arch_prctl`
-`ARCH_SET_FS`/`ARCH_GET_FS` TLS parity on both kinds of
-thread, and `MAP_SHARED` visibility as the shared-memory
+`ARCH_SET_FS`/`ARCH_GET_FS` TLS parity on the threads the
+leg verifies (the main thread and joinable child A),
+and `MAP_SHARED` visibility as the shared-memory
 channel both children publish into. All work is tools +
 vmm_smoke-side (the leg is declared test domain); zero
 kernel/src bytes.
@@ -79,10 +80,13 @@ sched_yield (24), nanosleep (35), gettid (186), exit (60).
   rendezvous, exits -- the parent wakes and then sees the
   kernel-drained ctid slot (`w25pt det done= ctid= tries=
   tid=`).
-- TLS parity in each child: `ARCH_GET_FS` returns the
+- TLS parity on the verified threads (the main thread
+  and joinable child A): `ARCH_GET_FS` returns the
   clone-installed base, `fs:0` reads the self-word, `fs:8`
   reads the per-child descriptor magic (`w25pt tls tid= fs=
-  fs0= mgc=`).
+  fs0= mgc=`). Detached child B's fs/fs0/mgc are recorded
+  into its shared task struct but not checked by the leg
+  (`ok_det` gates on the clone rc, ptid/tid/done/ctid).
 - `MAP_SHARED` visibility: each child stores its magic into
   its own shm slot; the parent reads both back after join +
   rendezvous (`w25pt shm a= b=`).
@@ -104,12 +108,13 @@ progress channel and the parent renders it.
 
 Nine `w25pt_*` counters declared beside the sibling lanes,
 counted in the THR-fed uart line arm AND the tail-flush
-mirror (`uart.line(uart.pending())`). The three rc/verdict-
-carrying stages (crt/jn/det: the create can fail, the join
-can drain early, the detached slot can still be live at poll)
-each exclude their `crt fail`/`jn fail`/`det fail` abort
-marks in BOTH counting sites, so a fail mark can never count
-as its stage. Teardown prints `w25pt done: map= tl0= crt=
+mirror (`uart.line(uart.pending())`). The three
+abort-capable marks -- `map fail`, `crt fail`, `unm fail`
+-- are excluded in BOTH counting sites, so a fail mark can
+never count as a stage mark (jn/det never emit fail marks
+at all, and `crt fail` also fires from the detached
+clone's failure path, so the exclusion is per-mark, not
+per-stage). Teardown prints `w25pt done: map= tl0= crt=
 jn= mtx= tls= det= shm= unm=` after the sibling census
 blocks.
 
@@ -158,9 +163,11 @@ What each field proves:
   `CLONE_SETTLS` base reads back byte-identical through both
   `arch_prctl` and the inline `fs:0`/`fs:8` loads, carrying
   the lane's descriptor magic.
-- `det done=1 ctid=0 tid=375` -- the detached child ran its
-  own tid (distinct from child A), signalled done, and the
-  kernel drained its ctid with no join ever performed.
+- `det done=1 ctid=0 tries=0 tid=376 ok=1` -- the
+  detached child ran its own tid (376, distinct from
+  child A's 375), signalled done with zero bound-poll
+  retries, and the kernel drained its ctid with no join
+  ever performed.
 - `shm a=0xa5a5a5a5 b=0x5b5b5b5b` -- both children's
   MAP_SHARED stores are visible in the parent: shared-memory
   visibility through the real mm.
@@ -168,7 +175,7 @@ What each field proves:
   stage's recorded verdict is 1.
 
 Wire order on the single COM1 wire IS the causal proof:
-init < map < tl0 < crt < leg < jn < mtx < tls < det < shm <
+init < map < tl0 < crt < jn < mtx < tls < det < shm <
 unm < all < census. A suppressed stage shrinks its census
 count; a lost wake prints `waits=0`/`woke=0`; an abort emits
 a `fail` mark the census excludes. The census cannot pass
