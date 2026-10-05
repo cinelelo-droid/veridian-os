@@ -12225,6 +12225,30 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25fc_rdd = 0u64;
     let mut w25fc_o2w = 0u64;
     let mut w25fc_w2r = 0u64;
+    // W25 (inotify): the fs-notification persona's stage markers,
+    // counted per stage as they cross the UART door -- `pw` the
+    // /dev/vda1 wait, `mnt` the RW ext2 mount on /tmp, `mkd` the
+    // watched dir's mkdir, `ino` the inotify_init1 instance,
+    // `adw` the add_watch, `cre`/`mod`/`att`/`mov`/`del` the
+    // drained event read-outs (create/modify/attrib, the rename
+    // pair's cookie, delete), `ega` the bare -EAGAIN on the
+    // drained queue, `rmw` the rm_watch + IN_IGNORED, `sup` the
+    // post-removal suppression read, `all` the aggregate.
+    let mut w25in_ini = 0u64;
+    let mut w25in_pw = 0u64;
+    let mut w25in_mnt = 0u64;
+    let mut w25in_mkd = 0u64;
+    let mut w25in_ino = 0u64;
+    let mut w25in_adw = 0u64;
+    let mut w25in_cre = 0u64;
+    let mut w25in_mod = 0u64;
+    let mut w25in_att = 0u64;
+    let mut w25in_mov = 0u64;
+    let mut w25in_del = 0u64;
+    let mut w25in_ega = 0u64;
+    let mut w25in_rmw = 0u64;
+    let mut w25in_sup = 0u64;
+    let mut w25in_all = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -15009,6 +15033,70 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25fc w2r ") {
                                             w25fc_w2r += 1;
+                                        }
+                                        // W25 (inotify): the fs-
+                                        // notification chain's
+                                        // stage markers
+                                        // (`w25in <stage>`).
+                                        // `<stage> fail` abort
+                                        // marks never count as
+                                        // their stages.
+                                        if uart.line(n).contains("w25in init ")
+                                            && !uart.line(n).contains("init fail")
+                                        {
+                                            w25in_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25in pw ")
+                                            && !uart.line(n).contains("pw fail")
+                                        {
+                                            w25in_pw += 1;
+                                        }
+                                        if uart.line(n).contains("w25in mnt ")
+                                            && !uart.line(n).contains("mnt fail")
+                                        {
+                                            w25in_mnt += 1;
+                                        }
+                                        if uart.line(n).contains("w25in mkd ")
+                                            && !uart.line(n).contains("mkd fail")
+                                        {
+                                            w25in_mkd += 1;
+                                        }
+                                        if uart.line(n).contains("w25in ino ")
+                                            && !uart.line(n).contains("ino fail")
+                                        {
+                                            w25in_ino += 1;
+                                        }
+                                        if uart.line(n).contains("w25in adw ")
+                                            && !uart.line(n).contains("adw fail")
+                                        {
+                                            w25in_adw += 1;
+                                        }
+                                        if uart.line(n).contains("w25in cre ") {
+                                            w25in_cre += 1;
+                                        }
+                                        if uart.line(n).contains("w25in mod ") {
+                                            w25in_mod += 1;
+                                        }
+                                        if uart.line(n).contains("w25in att ") {
+                                            w25in_att += 1;
+                                        }
+                                        if uart.line(n).contains("w25in mov ") {
+                                            w25in_mov += 1;
+                                        }
+                                        if uart.line(n).contains("w25in del ") {
+                                            w25in_del += 1;
+                                        }
+                                        if uart.line(n).contains("w25in ega ") {
+                                            w25in_ega += 1;
+                                        }
+                                        if uart.line(n).contains("w25in rmw ") {
+                                            w25in_rmw += 1;
+                                        }
+                                        if uart.line(n).contains("w25in sup ") {
+                                            w25in_sup += 1;
+                                        }
+                                        if uart.line(n).contains("w25in all ") {
+                                            w25in_all += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -18960,6 +19048,67 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25fc w2r ") {
             w25fc_w2r += 1;
         }
+        // W25 (inotify): the same stage-marker scans on the tail
+        // flush -- a final marker truncated mid-line still counts
+        // against its stage's ledger. `<stage> fail` abort marks
+        // never count as their stages.
+        if uart.line(uart.pending()).contains("w25in init ")
+            && !uart.line(uart.pending()).contains("init fail")
+        {
+            w25in_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25in pw ")
+            && !uart.line(uart.pending()).contains("pw fail")
+        {
+            w25in_pw += 1;
+        }
+        if uart.line(uart.pending()).contains("w25in mnt ")
+            && !uart.line(uart.pending()).contains("mnt fail")
+        {
+            w25in_mnt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25in mkd ")
+            && !uart.line(uart.pending()).contains("mkd fail")
+        {
+            w25in_mkd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25in ino ")
+            && !uart.line(uart.pending()).contains("ino fail")
+        {
+            w25in_ino += 1;
+        }
+        if uart.line(uart.pending()).contains("w25in adw ")
+            && !uart.line(uart.pending()).contains("adw fail")
+        {
+            w25in_adw += 1;
+        }
+        if uart.line(uart.pending()).contains("w25in cre ") {
+            w25in_cre += 1;
+        }
+        if uart.line(uart.pending()).contains("w25in mod ") {
+            w25in_mod += 1;
+        }
+        if uart.line(uart.pending()).contains("w25in att ") {
+            w25in_att += 1;
+        }
+        if uart.line(uart.pending()).contains("w25in mov ") {
+            w25in_mov += 1;
+        }
+        if uart.line(uart.pending()).contains("w25in del ") {
+            w25in_del += 1;
+        }
+        if uart.line(uart.pending()).contains("w25in ega ") {
+            w25in_ega += 1;
+        }
+        if uart.line(uart.pending()).contains("w25in rmw ") {
+            w25in_rmw += 1;
+        }
+        if uart.line(uart.pending()).contains("w25in sup ") {
+            w25in_sup += 1;
+        }
+        if uart.line(uart.pending()).contains("w25in all ") {
+            w25in_all += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -20150,6 +20299,43 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25fc_o2w);
     print(" w2r=");
     print_u64(w25fc_w2r);
+    print("\n");
+
+    // W25 (inotify) census: the fs-notification marker-line
+    // ledger, leg-verified -- every `init`/`pw`/`mnt`/`mkd`/
+    // `ino`/`adw`/`cre`/`mod`/`att`/`mov`/`del`/`ega`/`rmw`/`sup`/
+    // `all` line the UART door carried; any short count names the
+    // watch-lifecycle step the wire never saw.
+    print("[vmm_smoke] w25in done: ini=");
+    print_u64(w25in_ini);
+    print(" pw=");
+    print_u64(w25in_pw);
+    print(" mnt=");
+    print_u64(w25in_mnt);
+    print(" mkd=");
+    print_u64(w25in_mkd);
+    print(" ino=");
+    print_u64(w25in_ino);
+    print(" adw=");
+    print_u64(w25in_adw);
+    print(" cre=");
+    print_u64(w25in_cre);
+    print(" mod=");
+    print_u64(w25in_mod);
+    print(" att=");
+    print_u64(w25in_att);
+    print(" mov=");
+    print_u64(w25in_mov);
+    print(" del=");
+    print_u64(w25in_del);
+    print(" ega=");
+    print_u64(w25in_ega);
+    print(" rmw=");
+    print_u64(w25in_rmw);
+    print(" sup=");
+    print_u64(w25in_sup);
+    print(" all=");
+    print_u64(w25in_all);
     print("\n");
 
     // W18 (syscall-census) census: the exit-sampled frame ledger --

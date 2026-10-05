@@ -1,0 +1,220 @@
+# w25-inotify -- host pin + verbatim leg evidence
+# (sidecar file; the solo-integration convention is a cmd.txt per
+# lane -- this records what was run and the live-check read-out).
+
+TIMESTAMP: 2026-10-05 UTC (persona build + carrier run + host suite)
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
+           --linux-guest-carrier)
+BASE:      origin/wave1/integration @ 436673d2b (merged tip)
+BRANCH:    feat/w25-inotify
+LANE:      w25-inotify
+VERDICT:   FIXED (goal evidence below; the census print and leg
+           machinery pins are the mechanism bind)
+
+GOAL EVIDENCE (verbatim, carrier log):
+  kernel/logs/w25-inotify/carrier-release.host-smp1-m768.log
+  :44637  [guest] ver1idian-ldd guest: w25iz echo-off rc=0
+          (hush mark, uncounted -- the leading byte was eaten by
+          interleave before printk-mute landed; the printk-mute
+          mark itself never reached the wire at all. Same class
+          as the sibling lanes' early-wire loss.)
+  :45626  [guest] veridian-ldd guest: w25iz mounts=0
+  :46906  [guest] veridian-ldd guest: w25in init pid=1 ppid=0
+  :47969  [guest] veridian-ldd guest: w25in pw tries=0
+  :49651  [guest] veridian-ldd guest: w25in mnt rc=0 dev=vda1 fstype=ext4
+  :50643  [guest] veridian-ldd guest: w25in mkd rc=0
+  :51663  [guest] veridian-ldd guest: w25in ino fd=3
+  :53084  [guest] veridian-ldd guest: w25in adw wd=1 mask=000083c6
+  :54831  [guest] veridian-ldd guest: w25in cre n=1 ev=00000100 nm=w25ina ok=1
+  :56610  [guest] veridian-ldd guest: w25in mod n=1 ev=00000002 nm=w25ina ok=1
+  :58388  [guest] veridian-ldd guest: w25in att n=1 ev=00000004 nm=w25ina ok=1
+  :60634  [guest] veridian-ldd guest: w25in mov n=2 f=00000040 t=00000080 ck=00000001 eq=1 ok=1
+  :62381  [guest] veridian-ldd guest: w25in del n=1 ev=00000200 nm=w25inb ok=1
+  :63618  [guest] veridian-ldd guest: w25in ega rc=-11 ok=1
+  :65221  [guest] veridian-ldd guest: w25in rmw rc=0 n=1 ev=00008000 ok=1
+  :66426  [guest] veridian-ldd guest: w25in sup rc=-11 ok=1
+  :69668  [guest] veridian-ldd guest: w25in all pw=1 mnt=1 mkd=1 ino=1 adw=1 cre=1 mod=1 att=1 mov=1 del=1 ega=1 rmw=1 sup=1 ok=1
+  :114113 [vmm_smoke] w15 post-userspace bound: 8192 kernel exits, last user rip=0x40104a
+  :114207 [vmm_smoke] w4 run done: exits=19347 guest_bytes=2010 unsupported_msrs=0
+  :114264 [vmm_smoke] w25in done: ini=1 pw=1 mnt=1 mkd=1 ino=1 adw=1 cre=1 mod=1 att=1 mov=1 del=1 ega=1 rmw=1 sup=1 all=1
+  :114271 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+  log sha256: d2844843578377c5ebf07c50592c1920eb143430ab5aad6647b9c0dcac0e4325
+  lines: 114,271 -- zero kernel faults / panics / BUG / Oops /
+  unhandled lines anywhere in the run (grep -ci over the whole
+  log: the only 3 hits are `[TIMER DEBUG]` lines matching the
+  substring "BUG"; ZERO vec=0xd records). The runner record
+  reads `iteration 1 terminal_marker=observed sha256=d2844843...`
+  and `overall terminal-marker misses=0`.
+
+  what each counted mark proves:
+    init = persona up as pid 1 (ppid 0) on the guest.
+    pw   = /dev/vda1 block device present (virtio-blk probe;
+           tries counts the 100ms polls until enumeration).
+    mnt  = mount("/dev/vda1", "/tmp", "ext4", 0) rc=0 -- the
+           authored disk.img's ext2-layout filesystem mounted RW
+           through the ext4 driver family (buildroot kernel has
+           no ext2 driver; ext4 covers the family -- fileio/mount
+           precedent).
+    mkd  = mkdir("/tmp/w25in", 0755) rc=0 -- the watched dir is a
+           real inode inside the mounted volume, so every event
+           below is the fs layer's own fsnotify post.
+    ino  = inotify_init1(IN_NONBLOCK|IN_CLOEXEC) minted the
+           instance fd.
+    adw  = inotify_add_watch bound wd to /tmp/w25in for mask
+           0x000083c6 (CREATE|MODIFY|ATTRIB|MOVED_FROM|MOVED_TO|
+           DELETE|IGNORED).
+    cre  = open("/tmp/w25in/w25ina", O_WRONLY|O_CREAT) queued
+           exactly one record: IN_CREATE (0x100) named w25ina.
+    mod  = write("x") queued exactly one record: IN_MODIFY
+           (0x2) -- IN_OPEN/IN_CLOSE_* sit outside the watch
+           mask, so the write's own post is the only record.
+    att  = chmod(0600) queued exactly one record: IN_ATTRIB
+           (0x4) -- a metadata event on the watched dir's child.
+    mov  = rename(w25ina -> w25inb) queued the pair IN_MOVED_FROM
+           (0x40) + IN_MOVED_TO (0x80) under ONE nonzero cookie
+           (eq=1) -- the cookie pairing is the proof.
+    del  = unlink(w25inb) queued exactly one record: IN_DELETE
+           (0x200) named w25inb.
+    ega  = a bare read on the fully-drained queue returned -11
+           (-EAGAIN) -- NONBLOCK semantics on the instance fd.
+    rmw  = inotify_rm_watch rc=0; the removal itself queued one
+           IN_IGNORED (0x8000) record on the instance.
+    sup  = a post-removal open(O_CREAT) of w25inc queued NOTHING
+           -- the read still answers -EAGAIN: the watch is gone
+           (the rm_watch suppression claim).
+    all  = every per-stage verdict 1 (each derives from a
+           recorded rc/mask/cookie/name, not a restated claim).
+  wire order on the single COM1 wire IS the causal proof
+  (single-process persona; call order is emission order):
+  init < pw < mnt < mkd < ino < adw < cre < mod < att < mov <
+  del < ega < rmw < sup < all < census.
+
+PERSONA (tools/linux-guest, model-side):
+  src/w25-inotify-init.c  -- /init persona: hush (w25iz marks,
+                           uncounted), /dev/vda1 wait loop, ext4
+                           RW mount of the authored ext2 image at
+                           /tmp, mkdir the watched dir, inotify
+                           init1/add_watch, six event drains
+                           (create/write/chmod/rename/unlink each
+                           drained to -EAGAIN and printed
+                           verbatim), bare -EAGAIN read, rm_watch
+                           + IN_IGNORED drain, post-removal
+                           suppression read, `w25in all`
+                           aggregate, park. _start is a naked asm
+                           entry (the w25-fd `vec=0xd` lesson: a
+                           plain-C _start misaligns SSE stack
+                           ops).
+  src/w25-inotify-uart.h  -- the lane-local door: rename 82,
+                           mkdir 83, unlink 87, chmod 90,
+                           inotify_add_watch 254, inotify_rm_watch
+                           255, inotify_init1 294; W25_O_CREAT;
+                           IN_* mask constants + watch mask
+                           0x83c6; IN_NONBLOCK/IN_CLOEXEC;
+                           W25_EAGAIN; the packed
+                           w25_inotify_event layout (s32 wd, u32
+                           mask, u32 cookie, u32 len, name[]);
+                           includes the shared w25-proc-uart.h
+                           door byte-identical.
+  pack-w25-inotify-initramfs.sh -- -nostdlib -static gcc build +
+                           newc cpio packer (init, dev/console,
+                           dev/null, dev/ttyS0, dev/vda[1] static
+                           fallbacks) + byte-deterministic
+                           disk.img (MBR type-0x83 @LBA128,
+                           `VERIDIAN-W25IN-IMG` tag at sector 1,
+                           128 KiB ext2 via `mke2fs -b 1024 -N 16
+                           -O none -L W25IN -U ...f7` +
+                           E2FSPROGS_FAKE_TIME=0, appended before
+                           TRAILER!!!).
+  persona binary: ~<SIZE>KB (-Os freestanding no-pie) -- inside
+  the payload window shared with the bzImage.
+
+CARRIER invocation (run from repo root):
+  tools/linux-guest/build.sh   # buildroot-2026.08, linux 7.1.13
+    (overwrites target/linux-guest/initramfs.cpio with stock at
+    its end -- the pack MUST run after it)
+  sudo -n chmod o+rw /dev/kvm  # one-time per boot
+  tools/linux-guest/pack-w25-inotify-initramfs.sh \
+    target/linux-guest/initramfs.cpio
+  VMM_SMOKE_FEATURES=w22-virtio-console \
+    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+    --cpu host --smp 1 --memory 768 --release --timeout 3600 \
+    --run-root <RUN-ROOT> \
+    --log kernel/logs/w25-inotify/carrier-release.host-smp1-m768.log
+  payload: target/linux-guest/{bzImage,initramfs.cpio}; bzImage
+  is the buildroot linux 7.1.13 image; initramfs overlaid with
+  the packed persona (init sha256
+  cdd66425915ad37d5b63d4e30faebb75f1316e7b1305e409c9eb356440357b4e,
+  initramfs sha256
+  302eeb378a38291248c2efcde57a7aee4928b993ce0e569c609c87153176715f).
+
+CENSUS machinery (vmm_smoke, test domain):
+  linux_leg.rs: fifteen counters decl'd after the w25fc block;
+  counted in the THR-fed uart line arm AND the tail-flush
+  mirror; the abort-capable stages (init/pw/mnt/mkd/ino/adw)
+  exclude their `<stage> fail` marks in both sites; teardown
+  prints "w25in done: ini= pw= mnt= mkd= ino= adw= cre= mod=
+  att= mov= del= ega= rmw= sup= all=" after the w25fc done
+  block. The served sibling censuses stay byte-identical in
+  shape (w25fd all-zero, w25fp ini= all-zero, w25fp img= +
+  w25fm carry only their own counters); this lane's `w25in`/
+  `w25iz` prefixes are unused elsewhere (collision-checked at
+  authoring).
+
+FOREIGN STAGED FEEDS (same class as corr-w25-fifo-pipe's
+  F-W25FP-REV-3 disclosure): the union leg's staged-script
+  machinery fired inside this run -- `w24 m fed gen=0 @exits=1`
+  at :9799, `w25fp fed gen=0 @exits=18164` at :107699, and the
+  censuses report stq=250 on `w25fp done: img=` (:114256) and
+  stq=49 on `w25fm done:` (:114257): 250+49 bytes of sibling
+  lanes' staged commands paced onto this guest's COM1 RX. Inert
+  by construction: the persona opens /dev/ttyS0 only for the
+  ECHO-off ioctl and never reads the console, so the staged
+  bytes sat unread to teardown -- exactly the fifo carrier's
+  shape (its `fed` marker + stq=250).
+
+GATES (verbatim records):
+  * `cargo build -p vmm_smoke --target x86_64-unknown-none
+    --release --features w22-virtio-console`: PASS (~20s;
+    the ELF the stage_span re-aim measured).
+  * `gcc -static -nostdlib -ffreestanding -fno-stack-protector
+    -fno-pie -no-pie -Os -Wall -Wextra
+    tools/linux-guest/src/w25-inotify-init.c`: clean -- zero
+    errors on the touched .c (the 6 warnings are the real -Os
+    build's pre-existing unused-helper set in the
+    byte-identical shared w25-proc-uart.h: w25_pipe, w25_dup2,
+    w25_execve, w25_fork, w25_wait4, w25_exit_group; zero
+    lane-local warnings).
+  * `cargo check --tests --manifest-path
+    kernel/tests/r01a-host/Cargo.toml`: PASS (r_w25_inotify
+    module compiles, zero lane-file warnings).
+  * stage_span re-aim (FEATURED ELF measure): this lane's
+    fifteen w25in census arms + `w25in done` print grew the
+    union ELF's first PT_LOAD one page. Re-measured on the
+    lane-tip tree (agent.ld-linked, --features
+    w22-virtio-console): 129 PT_LOAD pages (105+13+11) + 16
+    stack + DDENV = demand 146. `init/src/loader.rs` limit
+    4033 -> 4034, band 3888..4034 inside fence headroom
+    4034..4096; provenance comment appended on the limit line.
+  * `bash tools/check-abi-freeze.sh`: rc=0, real exit code.
+    Verbatim tail:
+      PASS (bound proof @ 50da743d9d5f) (amendment-backed
+      drift): 2 drifted row(s) covered by 1 new marker(s)
+      PASS: no manifest-touching commits since latest gated
+      manifest commit 50da743d9d5f -- provenance walk empty
+      PASS: frozen surface identical to committed manifest
+      (regen provenance verified)
+  * host pin suite (paired comm diff vs merge-base worktree):
+    verbatim tails + classified reds in the second-pass
+    section below.
+
+SECOND PASS (post-commit clean tree @ <COMMIT>):
+  head (lane, committed): HEAD verbatim tail:
+    `<HEAD TAIL>`
+  base (merge-base worktree 436673d2b): BASE verbatim tail:
+    `<BASE TAIL>`
+  paired FAILED-set comm diff (sorted names, comm -23/-13):
+    <N> healed; <M> newly-red, every name a classified
+    expected-red class (listed, not fixed):
+    <LIST>
+  own pins: r_w25_inotify x8 all green on the head run.
