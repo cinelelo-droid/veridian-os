@@ -935,6 +935,11 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/rev-w25-fd-notify/**/*.log
 !kernel/logs/rev-w25-fd-notify/**/*.txt
 
+# rev-w25-inotify lane evidence dir (the hostile review's
+# needle slices + source audit + suite-diff)
+!kernel/logs/rev-w25-inotify/**/*.log
+!kernel/logs/rev-w25-inotify/**/*.txt
+
 # corr-w25-fd-notify lane evidence dir (the paired gate logs)
 !kernel/logs/corr-w25-fd-notify/**/*.log
 !kernel/logs/corr-w25-fd-notify/**/*.txt

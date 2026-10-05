@@ -1,0 +1,197 @@
+TIMESTAMP: 2026-10-05 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-rev-inotify-head
+           (lane head branched off the impl merge tip 4c43367c9
+           -- merge parents 5ec8ba0fb main-side + f9ae6c133
+           lane-side over recorded base 436673d2b; integrator
+           heals folded into the merge: stage_span
+           limit 4034->4036 (131 PT_LOAD, demand 148), loader
+           arm 5_260 held, eleven pin-file literal re-aims;
+           impl lane commits cac50b713 + f9ae6c133)
+BASE:      4c43367c9 (impl merge tip, heals included; also the
+           live origin/wave1/integration head)
+BRANCH:    rev/w25-inotify (lane rev-w25-inotify)
+COMMITS:   x2 (commit 1 review deliverables; commit 2 the
+           paired-suite numbers patched into the diff file +
+           this sidecar)
+PR:        base wave1/integration
+VERDICT:   REVISE -- 0 critical / 0 major / 1 minor / 3 notes.
+           Every substantive claim re-derives byte-exact against
+           the committed carrier and the merged sources; all
+           fifteen stage marks print verbatim once each in wire
+           order, zero fail marks; the census recounts the raw
+           marks exactly; the production delta is exactly the
+           declared five files.
+
+           Re-derived claims (all VERIFIED):
+           (a) carrier identity: 114,271 lines, .cmd.txt sha256
+               d2844843...c0e4325, terminal_marker=observed,
+               marker_misses=0, exit_status=0; census
+               `w25in done:` :114264 + SYS_PROCESS_EXIT :114271.
+           (b) mark chain verbatim + wire order:
+               init pid=1 ppid=0 :46906 -> pw tries=0 :47969 ->
+               mnt rc=0 dev=vda1 fstype=ext4 :49651 ->
+               mkd rc=0 :50643 -> ino fd=3 :51663 ->
+               adw wd=1 mask=000083c6 :53084 ->
+               cre n=1 ev=0x100 nm=w25ina :54831 ->
+               mod n=1 ev=0x2 nm=w25ina :56610 ->
+               att n=1 ev=0x4 nm=w25ina :58388 ->
+               mov n=2 f=0x40 t=0x80 ck=1 eq=1 :60634 ->
+               del n=1 ev=0x200 nm=w25inb :62381 ->
+               ega rc=-11 :63618 -> rmw rc=0 n=1 ev=0x8000
+               :65221 -> sup rc=-11 :66426 -> all :69668.
+           (c) inotify door correct: inotify_init1 294 /
+               inotify_add_watch 254 / inotify_rm_watch 255 +
+               rename 82 / mkdir 83 / unlink 87 / chmod 90 --
+               all verified against the x86_64 syscall table
+               (the epoll lane's nr-213 defect is NOT repeated;
+               the named call is the call that ran). Packed
+               record {wd s32, mask u32, cookie u32, len u32,
+               name[len]} + off += 16 + ev->len stride correct.
+           (d) event semantics real: IN_CREATE on O_CREAT,
+               IN_MODIFY on write, IN_ATTRIB on chmod,
+               IN_MOVED_FROM->IN_MOVED_TO under one nonzero
+               cookie, IN_DELETE on unlink, bare -EAGAIN on the
+               drained NONBLOCK queue, IN_IGNORED queued by
+               rm_watch, post-removal suppression (-EAGAIN).
+           (e) census machinery: 15 counters + THR arm +
+               pending-tail mirror; each stage counted once;
+               `w25in done:` strictly after `w25fp done: ini=`.
+           (f) impl scope: first-parent prod delta = loader.rs
+               + w25-inotify-init.c + w25-inotify-uart.h + pack
+               script + linux_leg.rs; zero kernel/src/shared/
+               libveridian; this lane authored zero production
+               bytes.
+           (g) stage_span + bookkeeping at tip: loader 4036 /
+               131 PT_LOAD / demand 148 / arm 5_260; impl pin
+               8 tests; abi-freeze PASS; init rebuild
+               byte-identical cdd6642591...
+
+           Findings (4):
+             F-W25IN-REV-1 (m): pack header (:47), doc (:31),
+               sidecar (:122), TRACK-U impl row all claim
+               "byte-deterministic disk.img" from
+               E2FSPROGS_FAKE_TIME=0 + fixed UUID -- disproven:
+               =0 is falsy (wall-clock inode timestamps) and
+               s_hash_seed (16B @ sb+0xEC) is always randomized;
+               two same-box repacks differ exactly 30 bytes
+               (af649697... vs c4909a69...). Recorded initramfs
+               sha 302eeb378a... is a one-draw value. Same
+               claim rides fifo/fileio/flock/fmmap packs --
+               shared class, out of scope.
+             F-W25IN-REV-2 (n): sidecar :141 invocation names
+               `--timeout 3600`; carrier .cmd.txt records
+               timeout_s=300 (runner default; siblings record
+               3600). The recorded invocation is not the run
+               that produced the committed log.
+             F-W25IN-REV-3 (n): doc "the five abort-capable
+               stages carry `<stage> fail` exclusions" vs code's
+               SIX guards at both scan sites vs sidecar/TRACK-U
+               naming all six arms "abort-capable ... incl.
+               init" -- the persona emits five fail marks;
+               there is no `w25in init fail` mark, the init
+               guard is dead.
+             F-W25IN-REV-4 (n): doc "every event ... drained and
+               verified" + "{wd, mask, cookie, len, name}"
+               overstate the drain: in_drain never reads ev->wd,
+               ev->len only bounds the name copy, cookie gated
+               only on the mov pair, and mod/att print nm=
+               verbatim but leave the name out of their ok bits
+               (cre/mov/del bind theirs via in_nm_eq).
+
+           Checked-and-waived (hunted, not charged):
+             - IN_NONBLOCK functionally proven (bare reads -11);
+               IN_CLOEXEC/IN_ISDIR unverifiable on this persona
+               (pid 1 never execs; no dir children) -- noted.
+             - IN_IGNORED inside WATCH_MASK redundant-but-
+               harmless (header comment itself notes it).
+             - adw mask=000083c6 echoes the requested constant,
+               not the kernel-stored mask -- harmless.
+             - torn hush mark ver1idian-ldd :44637 + missing
+               printk-mute mark: disclosed in impl sidecar.
+             - foreign staged feeds (w24 :9799, w25fp :107699,
+               stq=250): disclosed + verified; persona never
+               reads console.
+             - vec=0xe all pre-persona (:42146 last); "BUG" hits
+               are [TIMER DEBUG] substrings.
+             - eb[64] bare reads can't truncate-fake -EAGAIN
+               (undersized inotify read is EINVAL).
+             - suppression scope: single-directory path proven;
+               cross-dir isolation out of persona reach.
+             - doc's 4033->4034 stage_span numbers lane-tip-
+               scoped (doc says so); merge heal 4036 verified.
+             - abi-freeze inner marker FAIL line resolved under
+               amendment coverage -- final PASS.
+             - w25fp done: twice = two census families (img= +
+               ini=); w25in done: unique.
+             - smp.w25inj_probe is w25-vcpu-inject's probe;
+               name proximity coincidence.
+
+HOSTILE METHOD: every claim re-derived from the committed
+  carrier bytes + merged source, never the lane's own report:
+  15 w25in marks + 2 w25iz hush marks re-extracted at line
+  numbers and traced to emitter literals; syscall nrs + ABI
+  constants re-checked against /usr/include/asm/unistd_64.h;
+  drain read line-by-line for what it verifies vs what the
+  records say; 15 census arms + six fail-guards audited at
+  both uart scan sites; init rebuilt byte-for-byte (sha
+  matched); fs image repacked twice on one box to re-derive
+  "byte-deterministic"; merge window enumerated file-by-file.
+
+REVIEW INVOCATION:
+  git worktree add /home/ubuntu/repos/veridian-os-rev-inotify \
+    --detach 4c43367c9   # BASE (impl merge tip)
+  git worktree add .../veridian-os-rev-inotify-head \
+    -b rev/w25-inotify 4c43367c9   # HEAD
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> \
+    cargo test --manifest-path \
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+  (run SEQUENTIALLY -- the impl sidecar records a parallel
+  head+base flake on r19 TEST_LOCK)
+
+EVIDENCE:
+  kernel/logs/rev-w25-inotify/evidence-slices.log   -- needle
+    extractions verbatim (marks, census, teardown, absent
+    needles)
+  kernel/logs/rev-w25-inotify/source-audit.log      -- persona/
+    door/pack/leg/loader line-level re-derivation
+  kernel/logs/rev-w25-inotify/suite-failed-diff.txt -- paired
+    test-result tails + FAILED-set comm diff
+  docs/reviews/REVIEW-W25-INOTIFY.md                -- the review
+
+GATES:
+  * Own-module pins (cd /tmp, RUST_MIN_STACK=16777216,
+    R01A_HOST_REPO_ROOT=<wt>, --lib r_rev_w25_inotify::):
+      test result: FAILED. 10 passed; 4 failed; 0 ignored;
+      0 measured; 10916 filtered out; finished in 0.78s
+      -- the 4 fails are exactly the four defect_* pins
+      (expected-red by design, each red on its FIXED-state
+      assertion); all 10 green re-derivation pins pass.
+  * Paired suite (same invocation, full --lib, sequential):
+      BASE (detached worktree @4c43367c9):
+        <patched in commit 2>
+      HEAD (lane tip, all deliverables committed):
+        <patched in commit 2>
+      comm -23 (healed): <patched>
+      comm -13 (new reds): <patched>
+  * `bash tools/check-abi-freeze.sh` -- PASS at base AND head.
+  * `cargo test --lib` compiled clean.
+  * US-ASCII on authored files -- clean.
+  * rustfmt on r_rev_w25_inotify.rs -- applied.
+
+EXPECTED-RED classes, classified not chased:
+
+    - defect_{m,n}_w25in_rev{1..4} -- assert FIXED states;
+      corr lane owns the heal.
+    - abi-freeze: PASS at base and head (frozen surface
+      identical; no drift to classify this lane).
+    - GitHub CI jobs fail ~2s never-started (billing-block
+      epoch); local gates are the verification.
+
+SCOPE: docs/reviews/REVIEW-W25-INOTIFY.md,
+kernel/tests/r01a-host/src/r_rev_w25_inotify.rs,
+kernel/logs/rev-w25-inotify/ (evidence-slices.log +
+source-audit.log + suite-failed-diff.txt), this sidecar,
+TRACK-U END row `| w25-inotify-rev |`, lib.rs x3 admits,
+.gitignore +2 negations. ZERO kernel/src/shared/init/
+vmm_smoke/tools bytes authored + ZERO impl-pin/doc edits.

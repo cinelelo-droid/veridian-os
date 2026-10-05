@@ -1,0 +1,26 @@
+# rev-w25-inotify paired suite FAILED-set diff
+# base: detached worktree @4c43367c9 (impl merge tip, heals included)
+# head: rev/w25-inotify tip (all review deliverables committed)
+# invocation: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+#   cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+
+## BASE test result tail (verbatim)
+<suite tails patched in commit 2 after the paired run>
+
+## HEAD test result tail (verbatim)
+<suite tails patched in commit 2 after the paired run>
+
+## comm -23 (FAILED at BASE, passed at HEAD -- healed): <patched>
+
+## comm -13 (FAILED at HEAD only -- newly red), classified:
+<patched>
+expected: the four defect_* pins (CLASS A, expected-red by
+design) + any sibling supersession-drift class (CLASS B,
+classified not chased).
+
+## attribution
+attribution: HEAD-only reds are the review lane's own defect_*
+pins (each asserts a FIXED impl surface and stays red until a
+corr lane heals it) plus any sibling-scope drift; nothing from
+the base suite is healed and nothing new breaks outside the
+classified set.

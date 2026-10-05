@@ -12120,6 +12120,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_fileio_persist", /* Re-aim (rev-w25-fileio-persist): review pin mod admitted sorted */
         "r_rev_w25_fork_exec", /* Re-aim (rev-w25-fork-exec): review pin mod admitted sorted */
         "r_rev_w25_guest_shell", /* Re-aim (rev-w25-guest-shell): review pin mod admitted sorted */
+        "r_rev_w25_inotify", /* Re-aim (rev-w25-inotify): review pin mod admitted sorted */
         "r_rev_w25_mmap_fault", /* Re-aim (rev-w25-mmap-fault): review pin mod admitted sorted */
         "r_rev_w25_mount_fs", /* Re-aim (rev-w25-mount-fs): review pin mod admitted sorted */
         "r_rev_w25_process_lifecycle", /* Re-aim (rev-w25-process-lifecycle): review pin mod admitted sorted */
@@ -13332,6 +13333,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-guest-shell |", /* Re-aim (w25-guest-shell): this lane's ledger row admitted sorted */
         "| w25-guest-shell-rev |", /* Re-aim (rev-w25-guest-shell): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-inotify |", /* Re-aim (w25-inotify): this lane's ledger row admitted sorted */
+        "| w25-inotify-rev |", /* Re-aim (rev-w25-inotify): review ledger row admitted sorted */
         "| w25-mmap-fault |", /* Re-aim (w25-mmap-fault): this lane's ledger row admitted sorted */
         "| w25-mmap-fault-rev |", /* Re-aim (rev-w25-mmap-fault): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-mount-fs |", /* Re-aim (w25-mount-fs): this lane's ledger row admitted sorted */
@@ -23018,3 +23020,29 @@ pub mod r_w25_fcntl_lock;
 // /* Re-aim (w25-inotify): this lane's END decl */
 pub mod r_w25_inotify;
 
+// LANE rev-w25-inotify -- the hostile independent review of
+// w25-inotify (impl merged at `4c43367c9` onto
+// `wave1/integration`, merge parents `5ec8ba0fb` main-side +
+// `f9ae6c133` lane-side; integrator heals folded in: stage_span
+// `limit: 4034 -> 4036` (131 PT_LOAD, demand 148), loader arm
+// `5_260 held`, eleven pin-file re-aims). Review doc
+// `docs/reviews/REVIEW-W25-INOTIFY.md`; evidence
+// `kernel/logs/rev-w25-inotify/`; sidecar
+// `kernel/logs/solo-integration/rev-w25-inotify.cmd.txt`.
+// VERDICT: REVISE -- 0c/0M/1m/3n. Green re-derivations cover
+// carrier identity + the fifteen mark chain verbatim + wire
+// order + the real inotify door (init1 294 / add_watch 254 /
+// rm_watch 255) + event semantics + MOVED cookie pairing +
+// rm_watch suppression + census machinery + impl scope;
+// defect_* x4 assert FIXED states (expected-red until corr):
+// (m) "byte-deterministic disk.img" disproven
+// (E2FSPROGS_FAKE_TIME=0 falsy + randomized s_hash_seed ->
+// same-box repacks differ), (n) sidecar `--timeout 3600` vs
+// recorded `timeout_s=300`, (n) six exclusion guards / five
+// real fail marks / contradictory records, (n) "drained and
+// verified" overstates the drain (ev->wd never read, mod/att
+// names ungated).
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-inotify): this
+// lane's END decl */
+pub mod r_rev_w25_inotify;
