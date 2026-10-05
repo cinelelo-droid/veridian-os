@@ -934,3 +934,11 @@ kernel/logs/w13-virtio-rng/**/target/
 # needle slices + source audit + suite-diff)
 !kernel/logs/rev-w25-fd-notify/**/*.log
 !kernel/logs/rev-w25-fd-notify/**/*.txt
+
+# w25-fifo-pipe lane evidence dir (the verbatim carrier log --
+# the first FIFO named-pipe e2e: mknod S_IFIFO nodes on the
+# mounted ext2 + blocking-open rendezvous + -EAGAIN empty
+# nonblocking read + poll POLLIN + bidi payload, plus the
+# w25fp/w25fc census)
+!kernel/logs/w25-fifo-pipe/**/*.log
+!kernel/logs/w25-fifo-pipe/**/*.txt

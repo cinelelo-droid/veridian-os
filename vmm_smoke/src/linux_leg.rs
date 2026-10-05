@@ -11987,6 +11987,41 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25fd_srd = 0u64;
     let mut w25fd_sdr = 0u64;
     let mut w25fd_dlv = 0u64;
+    // W25 (fifo-pipe): the named-pipe persona's stage markers,
+    // counted per stage as they cross the UART door -- `pw` the
+    // /dev/vda1 wait, `mnt` the RW ext2 mount on /tmp, `mkn` the
+    // mknod pair, `stt` the S_IFIFO stat check, `frk` the fork,
+    // `chk` the /proc/<pid>/stat blocked-in-open sample, `opw`/
+    // `wrr` the parent writer open + payload write, `nbr`/`nbb`
+    // the nonblocking fifo2 open + -EAGAIN empty read, `pol` the
+    // POLLIN readiness wait, `b2a` the child->parent byte-exact
+    // drain, `rep` the wait4 reap, `all` the aggregate. The
+    // `w25fc` counters are the child side's emissions. NOTE:
+    // the `w25fp-`-dash namespace (`w25fp-mnt-rc=` etc.) and the
+    // earlier `w25fp done: img=` census print belong to
+    // w25-fileio-persist; this lane's space-form `w25fp <stage>`
+    // needles never match its lines, and this census prints
+    // strictly after it.
+    let mut w25fp_ini = 0u64;
+    let mut w25fp_pw = 0u64;
+    let mut w25fp_mntr = 0u64;
+    let mut w25fp_mkn = 0u64;
+    let mut w25fp_stt = 0u64;
+    let mut w25fp_frk = 0u64;
+    let mut w25fp_chk = 0u64;
+    let mut w25fp_opw = 0u64;
+    let mut w25fp_wrr = 0u64;
+    let mut w25fp_nbr = 0u64;
+    let mut w25fp_nbb = 0u64;
+    let mut w25fp_pol = 0u64;
+    let mut w25fp_b2a = 0u64;
+    let mut w25fp_rep = 0u64;
+    let mut w25fp_all = 0u64;
+    let mut w25fc_orw = 0u64;
+    let mut w25fc_ord = 0u64;
+    let mut w25fc_rdd = 0u64;
+    let mut w25fc_o2w = 0u64;
+    let mut w25fc_w2r = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -14426,6 +14461,99 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25fd dlv ") {
                                             w25fd_dlv += 1;
+                                        }
+                                        // W25 (fifo-pipe): the
+                                        // named-pipe chain's
+                                        // stage markers (space-
+                                        // form `w25fp <stage>`;
+                                        // the `w25fp-`-dash
+                                        // namespace above is
+                                        // w25-fileio-persist's).
+                                        // `<stage> fail` abort
+                                        // marks never count.
+                                        if uart.line(n).contains("w25fp init ")
+                                            && !uart.line(n).contains("init fail")
+                                        {
+                                            w25fp_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25fp pw ")
+                                            && !uart.line(n).contains("pw fail")
+                                        {
+                                            w25fp_pw += 1;
+                                        }
+                                        if uart.line(n).contains("w25fp mnt ")
+                                            && !uart.line(n).contains("mnt fail")
+                                        {
+                                            w25fp_mntr += 1;
+                                        }
+                                        if uart.line(n).contains("w25fp mkn ")
+                                            && !uart.line(n).contains("mkn fail")
+                                        {
+                                            w25fp_mkn += 1;
+                                        }
+                                        if uart.line(n).contains("w25fp stt ")
+                                            && !uart.line(n).contains("stt fail")
+                                        {
+                                            w25fp_stt += 1;
+                                        }
+                                        if uart.line(n).contains("w25fp frk ")
+                                            && !uart.line(n).contains("frk fail")
+                                        {
+                                            w25fp_frk += 1;
+                                        }
+                                        if uart.line(n).contains("w25fp chk ") {
+                                            w25fp_chk += 1;
+                                        }
+                                        if uart.line(n).contains("w25fp opw ")
+                                            && !uart.line(n).contains("opw fail")
+                                        {
+                                            w25fp_opw += 1;
+                                        }
+                                        if uart.line(n).contains("w25fp wrr ") {
+                                            w25fp_wrr += 1;
+                                        }
+                                        if uart.line(n).contains("w25fp nbr ")
+                                            && !uart.line(n).contains("nbr fail")
+                                        {
+                                            w25fp_nbr += 1;
+                                        }
+                                        if uart.line(n).contains("w25fp nbb ") {
+                                            w25fp_nbb += 1;
+                                        }
+                                        if uart.line(n).contains("w25fp pol ") {
+                                            w25fp_pol += 1;
+                                        }
+                                        if uart.line(n).contains("w25fp b2a ") {
+                                            w25fp_b2a += 1;
+                                        }
+                                        if uart.line(n).contains("w25fp rep ") {
+                                            w25fp_rep += 1;
+                                        }
+                                        if uart.line(n).contains("w25fp all ") {
+                                            w25fp_all += 1;
+                                        }
+                                        // w25fc: the forked
+                                        // child side -- `orw`
+                                        // the pre-open mark,
+                                        // `ord`/`rdd` the fifo1
+                                        // open-return + payload
+                                        // drain, `o2w`/`w2r` the
+                                        // fifo2 writer open +
+                                        // payload write.
+                                        if uart.line(n).contains("w25fc orw") {
+                                            w25fc_orw += 1;
+                                        }
+                                        if uart.line(n).contains("w25fc ord ") {
+                                            w25fc_ord += 1;
+                                        }
+                                        if uart.line(n).contains("w25fc rdd ") {
+                                            w25fc_rdd += 1;
+                                        }
+                                        if uart.line(n).contains("w25fc o2w ") {
+                                            w25fc_o2w += 1;
+                                        }
+                                        if uart.line(n).contains("w25fc w2r ") {
+                                            w25fc_w2r += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -18131,6 +18259,90 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25fd dlv ") {
             w25fd_dlv += 1;
         }
+        // W25 (fifo-pipe): the named-pipe chain's stage markers
+        // (space-form `w25fp <stage>`; the `w25fp-`-dash
+        // namespace above is w25-fileio-persist's). `<stage>
+        // fail` abort marks never count.
+        if uart.line(uart.pending()).contains("w25fp init ")
+            && !uart.line(uart.pending()).contains("init fail")
+        {
+            w25fp_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fp pw ")
+            && !uart.line(uart.pending()).contains("pw fail")
+        {
+            w25fp_pw += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fp mnt ")
+            && !uart.line(uart.pending()).contains("mnt fail")
+        {
+            w25fp_mntr += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fp mkn ")
+            && !uart.line(uart.pending()).contains("mkn fail")
+        {
+            w25fp_mkn += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fp stt ")
+            && !uart.line(uart.pending()).contains("stt fail")
+        {
+            w25fp_stt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fp frk ")
+            && !uart.line(uart.pending()).contains("frk fail")
+        {
+            w25fp_frk += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fp chk ") {
+            w25fp_chk += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fp opw ")
+            && !uart.line(uart.pending()).contains("opw fail")
+        {
+            w25fp_opw += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fp wrr ") {
+            w25fp_wrr += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fp nbr ")
+            && !uart.line(uart.pending()).contains("nbr fail")
+        {
+            w25fp_nbr += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fp nbb ") {
+            w25fp_nbb += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fp pol ") {
+            w25fp_pol += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fp b2a ") {
+            w25fp_b2a += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fp rep ") {
+            w25fp_rep += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fp all ") {
+            w25fp_all += 1;
+        }
+        // w25fc: the forked child side -- `orw` the pre-open
+        // mark, `ord`/`rdd` the fifo1 open-return + payload
+        // drain, `o2w`/`w2r` the fifo2 writer open + payload
+        // write.
+        if uart.line(uart.pending()).contains("w25fc orw") {
+            w25fc_orw += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fc ord ") {
+            w25fc_ord += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fc rdd ") {
+            w25fc_rdd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fc o2w ") {
+            w25fc_o2w += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fc w2r ") {
+            w25fc_w2r += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -19090,6 +19302,57 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25fd_sdr);
     print(" dlv=");
     print_u64(w25fd_dlv);
+    print("\n");
+
+    // W25 (fifo-pipe) census: the named-pipe marker-line ledger,
+    // leg-verified -- every `pw`/`mnt`/`mkn`/`stt`/`frk`/`chk`/
+    // `opw`/`wrr`/`nbr`/`nbb`/`pol`/`b2a`/`rep`/`all` parent line
+    // and every `orw`/`ord`/`rdd`/`o2w`/`w2r` child line the UART
+    // door carried; any short count names the FIFO step the wire
+    // never saw. Prints strictly after w25-fileio-persist's own
+    // `w25fp done: img=` census (the `w25fp-`-dash namespace is
+    // theirs; this ledger is the space-form `w25fp <stage>` /
+    // `w25fc` stream).
+    print("[vmm_smoke] w25fp done: ini=");
+    print_u64(w25fp_ini);
+    print(" pw=");
+    print_u64(w25fp_pw);
+    print(" mnt=");
+    print_u64(w25fp_mntr);
+    print(" mkn=");
+    print_u64(w25fp_mkn);
+    print(" stt=");
+    print_u64(w25fp_stt);
+    print(" frk=");
+    print_u64(w25fp_frk);
+    print(" chk=");
+    print_u64(w25fp_chk);
+    print(" opw=");
+    print_u64(w25fp_opw);
+    print(" wrr=");
+    print_u64(w25fp_wrr);
+    print(" nbr=");
+    print_u64(w25fp_nbr);
+    print(" nbb=");
+    print_u64(w25fp_nbb);
+    print(" pol=");
+    print_u64(w25fp_pol);
+    print(" b2a=");
+    print_u64(w25fp_b2a);
+    print(" rep=");
+    print_u64(w25fp_rep);
+    print(" all=");
+    print_u64(w25fp_all);
+    print(" orw=");
+    print_u64(w25fc_orw);
+    print(" ord=");
+    print_u64(w25fc_ord);
+    print(" rdd=");
+    print_u64(w25fc_rdd);
+    print(" o2w=");
+    print_u64(w25fc_o2w);
+    print(" w2r=");
+    print_u64(w25fc_w2r);
     print("\n");
 
     // W18 (syscall-census) census: the exit-sampled frame ledger --
