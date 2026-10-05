@@ -1,0 +1,76 @@
+LANE: rev-w25-unshare (hostile review of feat/w25-unshare)
+TIMESTAMP: 2026-10-05T18:16Z
+RUNNER: this Devin session (manual, sequential legs)
+BASE: e2f08f05c85a9f152a8fe7f90b473c07e30798ba (origin/wave1/integration
+      tip -- the feat/w25-unshare merge itself)
+BRANCH: rev/w25-unshare
+PR: (opened on push; base wave1/integration)
+VERDICT: REVISE -- 0c/0M/0m/2n
+
+HOSTILE METHOD: re-derived every claim from committed bytes --
+carrier re-parsed verbatim (mark chain at the log's own line
+numbers, inode diffs recomputed arithmetically, setns rejoin
+source-audited for live re-parse not stale reuse), NEWUSER=0
+provenance resolved against the guest vmlinux kallsyms,
+FEATURED union ELF rebuilt on the merged tip (byte-identical),
+pack byte-identical rebuild reproduced, persona gcc rebuilt
+clean, emit-after-check audited at every arm site in the persona
+source, merge-scope diff asserted, paired suite run against a
+detached worktree of the review cut.
+
+REVIEW INVOCATION (paired suite, sequential legs):
+  base leg:
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/tmp/rev-w25un-base \
+      CARGO_TARGET_DIR=/tmp/rev-w25un-base-target cargo test \
+      --manifest-path /tmp/rev-w25un-base/kernel/tests/r01a-host/Cargo.toml --lib
+  head leg:
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+      CARGO_TARGET_DIR=/tmp/rev-w25un-head-target cargo test \
+      --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+
+EVIDENCE:
+  kernel/logs/rev-w25-unshare/evidence-slices.log -- carrier
+    needle slices at line numbers, negative space, hush marks,
+    inode arithmetic, setns identity chain, NEWUSER provenance
+    (vmlinux extraction), ELF re-measure, pack reproduction,
+    impl-pin run, merge-scope list, both finding slices.
+  kernel/logs/rev-w25-unshare/source-audit.log -- per-surface
+    re-derivation (persona emit-gating table, uart header,
+    linux_leg census arms, loader prov chain, lib.rs/gitignore/
+    TRACK-U bookkeeping, sidecar + doc + pack + impl pins).
+  kernel/logs/rev-w25-unshare/suite-failed-diff.txt -- paired
+    suite comm diff + classification.
+
+GATES (this lane's own authored surfaces):
+  * `gcc -static -nostdlib -ffreestanding -fno-stack-protector
+    -fno-pie -no-pie -Os -Wall -Wextra` on the persona: clean
+    (rebuilt; init sha256 a06437a1..f1ca2 byte-identical).
+  * pack reproduction: cpio sha256 225a8e61..0175ca identical.
+  * FEATURED union ELF on the merged tip: sha256
+    149fc41277f0e32c535bb040b7cd511c3ed4d415da0bf18edf639559db8e92f4
+    byte-identical to the lane's recorded ELF; 142 PT_LOAD
+    (117+14+11) = demand 159 -> band 3888..4047 HELD.
+  * `rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_rev_w25_unshare.rs`: clean.
+  * US-ASCII on every authored file: 0 non-ASCII bytes.
+  * own pins: all 11 green re-derivation pins pass; the 2
+    defect_* pins are expected-red until corr lands.
+
+PAIRED ATTRIBUTION:
+  base@e2f08f05c vs head (rev tip): 10758/786 -> 10768/789;
+  0 healed; 3 newly-red = the two defect_* pins
+  (F-W25UN-REV-1/2, expected-red until corr) +
+  r_audit_merge37::defect_states_verbatim (whole-tree `fn
+  defect_` census drifts +2 for this lane's defect pins --
+  the standard committed-delta-window class every rev lane
+  causes; integrator re-aims the census at merge).
+  Verbatim list in kernel/logs/rev-w25-unshare/
+  suite-failed-diff.txt.
+
+RESIDUALS:
+  * defect_n_w25un_rev1_carrier_line_count -- red until corr
+    records 93,728 on the three claims surfaces.
+  * defect_n_w25un_rev2_pack_names_thread -- red until corr
+    names CLONE_PARENT in the pack header.
