@@ -12668,6 +12668,27 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25rl_epm = 0u64;
     let mut w25rl_inv = 0u64;
     let mut w25rl_all = 0u64;
+    // W25 (unshare): per-stage census counters for the
+    // /proc/self/ns readlink -> unshare(NEWNS|NEWUTS) ->
+    // dif -> sethostname -> setns-rejoin -> NEWPID -EPERM ->
+    // NEWNET -EPERM -> NEWUSER designed-open ->
+    // NEWUSER|NEWPID|NEWNET atomic bound -> NEWPID|PARENT
+    // -EINVAL persona's COM1 marks. A zero is a stage the
+    // wire never saw (the honest bound -- e.g. a refused
+    // unshare would park the persona at `fail uns`), never
+    // an aborted post.
+    let mut w25un_ini = 0u64;
+    let mut w25un_nsp = 0u64;
+    let mut w25un_uns = 0u64;
+    let mut w25un_dif = 0u64;
+    let mut w25un_hnm = 0u64;
+    let mut w25un_sns = 0u64;
+    let mut w25un_npd = 0u64;
+    let mut w25un_nnt = 0u64;
+    let mut w25un_nus = 0u64;
+    let mut w25un_ncb = 0u64;
+    let mut w25un_inv = 0u64;
+    let mut w25un_all = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -16362,6 +16383,42 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25rl all ") {
                                             w25rl_all += 1;
+                                        }
+                                        if uart.line(n).contains("w25un ini ") {
+                                            w25un_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25un nsp ") {
+                                            w25un_nsp += 1;
+                                        }
+                                        if uart.line(n).contains("w25un uns ") {
+                                            w25un_uns += 1;
+                                        }
+                                        if uart.line(n).contains("w25un dif ") {
+                                            w25un_dif += 1;
+                                        }
+                                        if uart.line(n).contains("w25un hnm ") {
+                                            w25un_hnm += 1;
+                                        }
+                                        if uart.line(n).contains("w25un sns ") {
+                                            w25un_sns += 1;
+                                        }
+                                        if uart.line(n).contains("w25un npd ") {
+                                            w25un_npd += 1;
+                                        }
+                                        if uart.line(n).contains("w25un nnt ") {
+                                            w25un_nnt += 1;
+                                        }
+                                        if uart.line(n).contains("w25un nus ") {
+                                            w25un_nus += 1;
+                                        }
+                                        if uart.line(n).contains("w25un ncb ") {
+                                            w25un_ncb += 1;
+                                        }
+                                        if uart.line(n).contains("w25un inv ") {
+                                            w25un_inv += 1;
+                                        }
+                                        if uart.line(n).contains("w25un all ") {
+                                            w25un_all += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -21166,6 +21223,42 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25rl all ") {
             w25rl_all += 1;
         }
+        if uart.line(uart.pending()).contains("w25un ini ") {
+            w25un_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25un nsp ") {
+            w25un_nsp += 1;
+        }
+        if uart.line(uart.pending()).contains("w25un uns ") {
+            w25un_uns += 1;
+        }
+        if uart.line(uart.pending()).contains("w25un dif ") {
+            w25un_dif += 1;
+        }
+        if uart.line(uart.pending()).contains("w25un hnm ") {
+            w25un_hnm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25un sns ") {
+            w25un_sns += 1;
+        }
+        if uart.line(uart.pending()).contains("w25un npd ") {
+            w25un_npd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25un nnt ") {
+            w25un_nnt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25un nus ") {
+            w25un_nus += 1;
+        }
+        if uart.line(uart.pending()).contains("w25un ncb ") {
+            w25un_ncb += 1;
+        }
+        if uart.line(uart.pending()).contains("w25un inv ") {
+            w25un_inv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25un all ") {
+            w25un_all += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -22980,6 +23073,38 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25rl_inv);
     print(" all=");
     print_u64(w25rl_all);
+    print("\n");
+
+    // W25 (unshare) census: ini through all are the persona's
+    // stage marks in wire order (npd/nnt are the unprivileged
+    // -EPERM refusals; nus the designed-open userns answer;
+    // ncb the order-sensitive atomic triple; inv the
+    // NEWPID|PARENT -EINVAL). A zero is a stage the wire
+    // never saw (the honest bound), never an aborted post.
+    print("[vmm_smoke] w25un done: ini=");
+    print_u64(w25un_ini);
+    print(" nsp=");
+    print_u64(w25un_nsp);
+    print(" uns=");
+    print_u64(w25un_uns);
+    print(" dif=");
+    print_u64(w25un_dif);
+    print(" hnm=");
+    print_u64(w25un_hnm);
+    print(" sns=");
+    print_u64(w25un_sns);
+    print(" npd=");
+    print_u64(w25un_npd);
+    print(" nnt=");
+    print_u64(w25un_nnt);
+    print(" nus=");
+    print_u64(w25un_nus);
+    print(" ncb=");
+    print_u64(w25un_ncb);
+    print(" inv=");
+    print_u64(w25un_inv);
+    print(" all=");
+    print_u64(w25un_all);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged
