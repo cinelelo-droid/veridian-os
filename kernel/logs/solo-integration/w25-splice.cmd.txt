@@ -195,7 +195,53 @@ SECOND PASS -- paired base-vs-HEAD suite diff:
     Cargo.toml --lib` -> 10238 passed, 709 failed, 19 ignored
     (94.71s + 49.26s re-run for the full failures roster).
   head suite: same invocation against
-    /home/ubuntu/repos/veridian-os-w25-splice (see below for the
-    FAILED-set comm result).
+    /home/ubuntu/repos/veridian-os-w25-splice @ ae7e4d5e1,
+    CARGO_TARGET_DIR=/tmp/w25sp-head-target -> 10206 passed,
+    749 failed, 19 ignored (50.47s, clean committed tree).
+    Own module: 8/8 green (`cargo test --lib r_w25_splice`).
 
-  <SECOND-PASS-RESULT>
+  FAILED-set comm diff (sorted lists, awk '/^failures:$/'
+  extraction):
+    NEW-RED (head-only): 40 tests
+      stage_span supersession literals (16):
+        r_w25_epoll/r_w25_fcntl_lock/r_w25_fd_notify/
+        r_w25_fifo_pipe/r_w25_inotify/r_w25_pthread/
+        r_w25_sysv_shm ::tests::stage_span_reaimed,
+        r_rev_w25_epoll::tests::{stage_span_demand_rederived,
+        review_bookkeeping}, r_rev_w25_fd_notify::tests::
+        {defect_n_w25fd_rev4_stage_span_pin_literals,
+        impl_record_surfaces}, r_rev_w25_fifo_pipe::tests::
+        {defect_n_w25fp_rev4_tracker_row_stale_literals,
+        impl_record_surfaces}, r_corr_w25_fd_notify::tests::
+        corr_rev4_pin_cites_live_heal_literals,
+        r_corr_w25_fifo_pipe::tests::
+        corr_rev4_tracker_row_literals,
+        r_corr_w25_pthread::tests::corr_rev1_heal_verified
+      committed-delta scope/record pins (24):
+        r_corr_w24_blk_persist_verify / r_corr_w24_boot_gen3 /
+        r_corr_w24_dns_udp / r_corr_w24_http_complete /
+        r_corr_w24_hvc0_input / r_corr_w24_post_exec_io /
+        r_corr_w25_blk_write_path / r_corr_w25_exit_freeze /
+        r_corr_w25_rtc_wallclock ::tests::{corr_scope_zero_
+        production_bytes,corr_scope_is_records_domain},
+        r_corr_w25_fifo_pipe / r_corr_w25_fileio_persist ::
+        tests::corr_scope_record_surfaces_only,
+        r_rev_w15_blk_mount / r_rev_w15_exception_delivery /
+        r_rev_w15_net_bind / r_rev_w16_nohz_broadcast /
+        r_rev_w20_pdptr_shadow / r_rev_w21_blk_write /
+        r_rev_w21_cf9_reset / r_rev_w21_console_open /
+        r_rev_w22_blk_persist ::tests::{zero_production_bytes,
+        zero_production_bytes_rederived,zero_unowned_
+        production_bytes}, r_rev_w16_unsafe_docs::tests::
+        bookkeeping, r_rev_w25_file_mmap::tests::
+        impl_scope_zero_production, r_w24_http_complete::
+        tests::lane_scope_is_evidence_only,
+        r_w25_vcpu_inject::tests::scope_zero_production_bytes
+      (the merge-base..HEAD range legitimately carries this
+      lane's init/src/loader.rs re-aim + tools/ + vmm_smoke/
+      census bytes -- the class heals at merge when the
+      integrator re-aims the pins' literals)
+    HEALED (base-only): 0
+    (Two earlier dirty-tree reds -- rev-lane
+    `git diff HEAD` working-tree scope checks -- healed on
+    commit and are not in the committed diff.)
