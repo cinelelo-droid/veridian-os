@@ -12141,6 +12141,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_signal_delivery", /* Re-aim (rev-w25-signal-delivery): review pin mod admitted sorted */
         "r_rev_w25_signalfd", /* Re-aim (rev-w25-signalfd): review pin mod admitted sorted */
         "r_rev_w25_splice", /* Re-aim (rev-w25-splice): review pin mod admitted sorted */
+        "r_rev_w25_sysv_msq", /* Re-aim (rev-w25-sysv-msq): review pin mod admitted sorted */
         "r_rev_w25_sysv_sem", /* Re-aim (rev-w25-sysv-sem): review pin mod admitted sorted */
         "r_rev_w25_sysv_shm", /* Re-aim (rev-w25-sysv-shm): review pin mod admitted sorted */
         "r_rev_w25_tcp_bulk", /* Re-aim (rev-w25-tcp-bulk): review pin mod admitted sorted */
@@ -13391,6 +13392,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-signalfd |", /* Re-aim (w25-signalfd): this lane's ledger row admitted sorted */
         "| w25-syslog-kmsg |", /* Re-aim (w25-syslog-kmsg): this lane's ledger row admitted sorted */
         "| w25-sysv-msq |", /* Re-aim (w25-sysv-msq): this lane's ledger row admitted sorted */
+        "| w25-sysv-msq-rev |", /* Re-aim (rev-w25-sysv-msq): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-sysv-sem |", /* Re-aim (w25-sysv-sem): this lane's ledger row admitted sorted */
         "| w25-sysv-sem-rev |", /* Re-aim (rev-w25-sysv-sem): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-sysv-shm |", /* Re-aim (w25-sysv-shm): this lane's ledger row admitted sorted */
@@ -23590,3 +23592,21 @@ pub mod r_audit_merge34;
 
 // ext-vcpu-init: source-extracted target transaction and composed products.
 pub mod r_ext_vcpu_init;
+
+
+// LANE rev-w25-sysv-msq -- the hostile independent review
+// of w25-sysv-msq (impl merged at e2a359498, review cut at
+// tip 728154184): all twenty-three w25sm/w25sn wire marks +
+// every claim re-derived from the committed carrier bytes;
+// verdict REVISE (0c/0M/1m/1n) -- a hush-mark disclosure
+// defect (:43187 printk-mute mangled to w25ncz, undisclosed;
+// :44359 misnamed "the first hush mark") and the integrator
+// heal's live-literal re-commit in r_corr_w25_posix_mq.
+// Pins kernel/tests/r01a-host/src/r_rev_w25_sysv_msq.rs;
+// report docs/reviews/REVIEW-W25-SYSV-MSQ.md; sidecar
+// kernel/logs/solo-integration/rev-w25-sysv-msq.cmd.txt;
+// evidence kernel/logs/rev-w25-sysv-msq/. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-sysv-msq):
+// this lane's END decl */
+pub mod r_rev_w25_sysv_msq;

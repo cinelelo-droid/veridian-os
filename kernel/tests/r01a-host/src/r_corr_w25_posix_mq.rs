@@ -257,11 +257,11 @@ mod tests {
         // And it exists, naming the literal the w25-splice
         // union superseded at this tip.
         assert!(
-            audit.contains("!loader.contains(\"limit: 4038\")"),
+            audit.contains("!loader.contains(\"limit: 4042\")"),
             "the stale-side assert is gone"
         );
         assert_eq!(
-            loader.matches("limit: 4043").count(),
+            loader.matches("limit: 4042").count(),
             0,
             "a stale 4038 limit row survives in loader.rs"
         );
