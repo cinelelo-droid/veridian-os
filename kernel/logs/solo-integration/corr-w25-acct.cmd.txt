@@ -1,0 +1,107 @@
+TIMESTAMP 2026-10-05 (UTC)
+RUNNER    corr/w25-acct lane worktree /home/ubuntu/repos/veridian-os-corr-w25-acct
+BASE      origin/wave1/integration tip 123dc87c0 (the rev-w25-acct merge tip;
+          review of feat/w25-acct, PR #473, REVISE 0c/0M/1m/8n)
+BRANCH    corr/w25-acct
+TASK      close all nine findings of rev-w25-acct on the review's cited
+          surfaces + corr pin + bookkeeping (TRACK-U +1 END row, lib.rs x3,
+          corr doc, this sidecar, gate logs, .gitignore negations,
+          append-only review addendum). ZERO edits to the review pin file
+          and the review doc's findings section; ZERO kernel/src/shared/
+          init/libveridian/vmm_smoke bytes.
+
+FINDING -> FIX MAP (each re-derived in kernel/tests/r01a-host/src/
+r_corr_w25_acct.rs):
+
+  F-W25AC-REV-1 (m)  W25_ACCT.md evidence paragraph names the real carrier
+                     Alpine linux-virt 6.6.14-0-virt (log banner :7242),
+                     dropping the buildroot 7.1.13 claim.
+  F-W25AC-REV-2 (n)  sidecar census cite reads w25ss :90236 (the real wire
+                     mark). The defect pin's `!leg.contains("w25sh")`
+                     re-anchor is BORN-BROKEN: vmm_smoke/src/linux_leg.rs
+                     legitimately carries the w25-guest-shell feed
+                     machinery (w25sh_done :10554, `w25sh feed stg=`
+                     :10533/:10543, `w25sh done:` :10555 + census sites
+                     :18066/:19621/:21405, all behind w22-virtio-console,
+                     pinned by r_w25_guest_shell.rs). The pin stays red at
+                     both ends by construction -- integrator-owned (the
+                     review's own defect literal needles another lane's
+                     wire token). The sanctioned surface (the sidecar) is
+                     verified cured; the clause is re-derived + classified
+                     in corr_rev2_sidecar_census_label, never edited.
+  F-W25AC-REV-3 (n)  sidecar :19 + TRACK-U `| w25-acct |` row cite the real
+                     kallsyms entry acct_update_integrals; the doubled-
+                     underscore form never existed (inlined inside
+                     acct_collect). Re-derived off the committed bzImage
+                     (gzip-stream decompress in-pin).
+  F-W25AC-REV-4 (n)  uart.h ac_version comment records wire byte 0x03
+                     (ACCT_VERSION | byteorder 0x00 LE) and tags the uapi's
+                     0x80 bit BIG-endian -- wrong on value AND tag before.
+  F-W25AC-REV-5 (n)  uart.h ac_etime comment names AHZ/USER_HZ ticks, not
+                     "elapsed seconds" (wire etx=43d68000 -> f32 429.0
+                     ticks = 4.29s).
+  F-W25AC-REV-6 (n)  init.c three `~0.3s` comments now read ~3s / 3.03s,
+                     matching measured ut=303 AHZ ticks; the 150000000
+                     bound is unchanged.
+  F-W25AC-REV-7 (n)  kernel/logs/w25-acct/carrier-release.host-smp1-m768
+                     .cmd.txt committed -- an honestly-marked
+                     reconstruction (`unknown` for fields the sidecar
+                     never recorded) carrying the verifiable
+                     iter1_log_sha256=5861886b...; the sidecar cite
+                     re-points from /tmp/w25ac-run to the committed path.
+  F-W25AC-REV-8 (n)  both halves healed: gates pin the wire verbatim
+                     ((fl & 0x03) == 0x03 AFORK|ASU, vr == 0x03 whole-byte,
+                     nrec == 1 zero-strays; tagged /* Re-aim (corr-w25-acct)
+                     */), AND the sidecar's byte-exact claim is replaced
+                     with the checked/unchecked field sets. Tightened
+                     gates still evaluate true on the committed wire
+                     (fl=03 vr=03 nrec=1) -- no corrective re-run owed.
+  F-W25AC-REV-9 (n)  W25_ACCT.md gains "Not exercised (the acct surface's
+                     negative space)": directory arm, acct(NULL) unarmed,
+                     re-arm switch, multi-exit ordering, zero-utime record,
+                     AFORK-on-execve, the unchecked record fields (ac_gid,
+                     ac_tty, ac_btime, ac_stime's value, ac_mem,
+                     ac_io/ac_rw values, ac_minflt/ac_majflt, ac_swaps,
+                     ac_etime's value).
+
+NO IMPL-PIN RE-AIMS: r_w25_acct.rs never needled the loose gate text
+(grep-verified), so the sanctioned literal re-aim convention had nothing
+to re-aim. The frozen review pin file r_rev_w25_acct.rs and the review
+doc's findings section are byte-identical (addendum appended only).
+
+GATES (verbatim tails appended after the runs):
+
+  paired host suite, base leg (detached at 123dc87c0):
+  $ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<base-wt> \
+      CARGO_TARGET_DIR=/tmp/corr-w25-acct-base-target \
+      cargo test --manifest-path \
+      <base-wt>/kernel/tests/r01a-host/Cargo.toml --lib
+
+  paired host suite, head leg (this worktree):
+  $ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+      CARGO_TARGET_DIR=/tmp/corr-w25-acct-head-target \
+      cargo test --manifest-path \
+      <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+
+  $ bash tools/check-abi-freeze.sh
+  $ gcc -static -nostdlib -ffreestanding -fno-stack-protector -fno-pie \
+      -no-pie -Os -Wall -Wextra -fsyntax-only \
+      tools/linux-guest/src/w25-acct-init.c
+  $ rustfmt --edition 2021 kernel/tests/r01a-host/src/r_corr_w25_acct.rs
+  $ grep -qP '[^\x00-\x7F]' on every authored surface (all clean)
+
+EXPECTED-RED classes disclosed (see kernel/logs/corr-w25-acct/):
+
+  * defect_n_w25ac_rev2_sidecar_census_mislabel -- born-broken re-anchor
+    (`!leg.contains("w25sh")` vs the w25-guest-shell machinery that
+    legitimately lives in linux_leg.rs): red at BOTH ends; the finding's
+    actual surface (the sidecar cite) is verified cured. Integrator-owned.
+  * Prior lanes' frozen self-purity pins (corr_scope_* /
+    review_bookkeeping / END-row census / zero_production_bytes classes)
+    that trip on this lane's new files -- head-only reds,
+    integrator-owned bookkeeping, same class every corr lane discloses.
+
+CI note: tcg-boot-smoke systemic billing red, identical on merged
+siblings.
+
+[GATE TAILS APPEND BELOW AT RUN TIME]
