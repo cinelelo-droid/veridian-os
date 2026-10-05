@@ -12116,6 +12116,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_mmap_fault", /* Re-aim (rev-w25-mmap-fault): review pin mod admitted sorted */
         "r_rev_w25_mount_fs", /* Re-aim (rev-w25-mount-fs): review pin mod admitted sorted */
         "r_rev_w25_process_lifecycle", /* Re-aim (rev-w25-process-lifecycle): review pin mod admitted sorted */
+        "r_rev_w25_pthread", /* Re-aim (rev-w25-pthread): review pin mod admitted sorted */
         "r_rev_w25_rtc_wallclock", /* Re-aim (rev-w25-rtc-wallclock): review pin mod admitted sorted */
         "r_rev_w25_signal_delivery", /* Re-aim (rev-w25-signal-delivery): review pin mod admitted sorted */
         "r_rev_w25_tcp_bulk", /* Re-aim (rev-w25-tcp-bulk): review pin mod admitted sorted */
@@ -13316,6 +13317,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-process-lifecycle |", /* Re-aim (w25-process-lifecycle): this lane's ledger row admitted sorted */
         "| w25-process-lifecycle-rev |", /* Re-aim (rev-w25-process-lifecycle): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-pthread |", /* Re-aim (w25-pthread): this lane's ledger row admitted sorted */
+        "| w25-pthread-rev |", /* Re-aim (rev-w25-pthread): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-rtc-wallclock |", /* Re-aim (w25-rtc-wallclock): this lane's ledger row admitted sorted */
         "| w25-rtc-wallclock-rev |", /* Re-aim (rev-w25-rtc-wallclock): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-signal-delivery |", /* Re-aim (w25-signal-delivery): this lane's ledger row admitted sorted */
@@ -22676,3 +22678,33 @@ pub mod r_w25_file_mmap;
 // successor_admits hatch. /* Re-aim (w25-pthread):
 // this lane's END decl */
 pub mod r_w25_pthread;
+
+// LANE rev-w25-pthread -- the hostile independent review of
+// `w25-pthread` (impl merged into `wave1/integration` at
+// `9a5f0d61d`, parents `1e79969eb`/`fc6efa04f`; integrator heals
+// DECLARED in the merge message -- the Re-aim (w25-pthread)
+// loader provenance block and the pin-needle re-aim 4029->4031 --
+// never landed in the tree). Verdict REVISE -- 0 critical /
+// 1 major / 4 minor / 1 note: all eleven stage marks verbatim +
+// in order + once each on the committed carrier, clone/futex/
+// join/TLS/shm mechanisms re-derived as the real syscalls, the
+// nine-counter census recount exact, single-emitter discipline
+// real, zero production bytes in the review diff. Defects: the
+// merge lost the lane's loader.rs Re-aim (w25-pthread)
+// provenance and never re-aimed the impl pin's 4029 literal
+// (stage_span_reaimed red at merge tip, false merge record)
+// (M); the uart.h mutex-door + END-decl comments still claim
+// the yield-inside-lock mechanism the 1ms nanosleep replaced
+// (m); the doc's det quote carries child A's tid 375 against
+// the wire's 376 (m); the doc/sidecar/row/END-comment miscite
+// the census exclusions as crt/jn/det where the leg excludes
+// the abort-capable map/crt/unm (m); the doc's wire-order prose
+// carries a ghost `leg` mark (n); 'TLS parity in each child' /
+// 'verified three ways' is unearned for detached child B whose
+// fs/fs0/mgc are recorded but never checked (m). Review doc
+// docs/reviews/REVIEW-W25-PTHREAD.md; sidecar kernel/logs/
+// solo-integration/rev-w25-pthread.cmd.txt; evidence
+// kernel/logs/rev-w25-pthread/. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+// /* Re-aim (rev-w25-pthread): this lane's END decl */
+pub mod r_rev_w25_pthread;
