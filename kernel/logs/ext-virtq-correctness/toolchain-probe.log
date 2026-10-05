@@ -1,0 +1,23 @@
+  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0  0   312    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0
+HTTP/1.1 200 OK
+date: Mon, 05 Oct 2026 19:21:55 GMT
+server: envoy
+
+HTTP/2 404 
+x-amz-request-id: Q69G2KB6RKC8WK3C
+x-amz-id-2: N91TcFv6weYYVR3TtQKz1ABc4KlOtW5PAGWwP6YikeYWRJ1Pbgm5sHNDSdmPX+Ehqh/4esGi7Ew=
+content-type: application/xml
+server: envoy
+accept-ranges: bytes
+age: 592
+date: Mon, 05 Oct 2026 19:21:56 GMT
+via: 1.1 varnish
+x-served-by: cache-sjc10047-SJC
+x-cache: HIT
+x-cache-hits: 0
+x-timer: S1791228116.287242,VS0,VE1
+content-length: 312
+x-envoy-upstream-service-time: 50
+

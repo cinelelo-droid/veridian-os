@@ -1,0 +1,8 @@
+event-direction BFS: 18 states; 61 transitions; 8 completion edges; 2 requested-invariant violations; 0 spec-direction violations
+shortest witness (4 transitions after legal negotiation/queue enable):
+  1: DriverSetsUsedEvent1
+  2: DriverWritesDescriptor
+  3: DriverPublishesAvail
+  4: NotifyCpu0
+  completion observation: Observation { old_used: 0, new_used: 1, used_event: 1, avail_event: 0, irq: None }
+STOP (b): completion IRQ reads used_event; avail_event controls driver kicks. No production fix or replacement invariant applied.

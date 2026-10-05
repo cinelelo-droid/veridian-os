@@ -1401,3 +1401,5 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/corr-w25-chroot-pivot/).
 !kernel/logs/corr-w25-chroot-pivot/**/*.log
 !kernel/logs/corr-w25-chroot-pivot/**/*.txt
+!kernel/logs/ext-virtq-correctness/**/*.log
+!kernel/logs/ext-virtq-correctness/**/*.txt

@@ -1,0 +1,10 @@
+PASS authored US-ASCII: docs/verification/EXT_VIRTQ_CORRECTNESS_STOP.md
+PASS authored US-ASCII: docs/verification/virtq-event-direction.rs
+PASS authored US-ASCII: kernel/logs/solo-integration/ext-virtq-correctness.cmd.txt
+PASS .gitignore: exactly two added ASCII negations; inherited Unicode unchanged
+PASS byte-identical to fetched base: frozen surfaces
+PASS byte-identical to fetched base: production/compiler/persona/host-pin inputs
+PASS tracked authoring whitespace check; subprocess evidence retained verbatim
+PASS rustfmt own-file check (skip_children=true), separately executed before audit
+No ELF input changed; no FEATURED remeasure claim
+STOP (b) preserved: 18 states / 61 transitions / 2 violations, no replacement green invariant

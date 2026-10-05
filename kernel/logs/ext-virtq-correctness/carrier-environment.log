@@ -1,0 +1,6 @@
+Native carrier preflight; not guest execution evidence.
+2026-10-05T19:21:56.324738+00:00
+dev_kvm_exists=False
+virtualization_flags=[]
+qemu_system_x86_64=None
+The canonical carrier log is absent; no carrier PASS or guest marks emitted.
