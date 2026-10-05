@@ -1177,3 +1177,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # record under kernel/logs/w25-acct/)
 !kernel/logs/w25-acct/**/*.log
 !kernel/logs/w25-acct/**/*.txt
+
+# rev-w25-acct lane evidence dir (the hostile review's needle
+# slices + source audit + suite-diff under
+# kernel/logs/rev-w25-acct/)
+!kernel/logs/rev-w25-acct/**/*.log
+!kernel/logs/rev-w25-acct/**/*.txt
