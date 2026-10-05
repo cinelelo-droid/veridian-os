@@ -1,0 +1,267 @@
+=== rev-w25-fanotify evidence slices (committed d55eb9a6b vs P2 6482d3c9d) ===
+
+--- A. merged-tip arm site 1 (THR-fed uart arm, linux_leg.rs:17030-17057) ---
+                                        }
+                                        if uart.line(n).contains("w25fn init ") {
+                                            w25fn_ini += 1;
+                                        if uart.line(n).contains("w25fn fni ") {
+                                            w25fn_fni += 1;
+                                        if uart.line(n).contains("w25fn eno ") {
+                                            w25fn_eno += 1;
+                                        if uart.line(n).contains("w25fn fil ") {
+                                            w25fn_fil += 1;
+                                        if uart.line(n).contains("w25fn inv ") {
+                                            w25fn_inv += 1;
+                                        if uart.line(n).contains("w25fn mrk ") {
+                                            w25fn_mrk += 1;
+                                        if uart.line(n).contains("w25fn wr ") {
+                                            w25fn_wr += 1;
+                                        if uart.line(n).contains("w25fn rd ") {
+                                            w25fn_rd += 1;
+                                        if uart.line(n).contains("w25fn ign ") {
+                                            w25fn_ign += 1;
+                                        if uart.line(n).contains("w25fn rmv ") {
+                                            w25fn_rmv += 1;
+                                        if uart.line(n).contains("w25fn unq ") {
+                                            w25fn_unq += 1;
+                                        if uart.line(n).contains("w25fn ega ") {
+                                            w25fn_ega += 1;
+                                        if uart.line(n).contains("w25fn all ") {
+                                            w25fn_all += 1;
+                                        print("[guest] ");
+
+--- A2. merged-tip arm site 2 (tail-flush mirror, linux_leg.rs:22051-22079) ---
+        }
+        if uart.line(uart.pending()).contains("w25fn init ") {
+            w25fn_ini += 1;
+        if uart.line(uart.pending()).contains("w25fn fni ") {
+            w25fn_fni += 1;
+        if uart.line(uart.pending()).contains("w25fn eno ") {
+            w25fn_eno += 1;
+        if uart.line(uart.pending()).contains("w25fn fil ") {
+            w25fn_fil += 1;
+        if uart.line(uart.pending()).contains("w25fn inv ") {
+            w25fn_inv += 1;
+        if uart.line(uart.pending()).contains("w25fn mrk ") {
+            w25fn_mrk += 1;
+        if uart.line(uart.pending()).contains("w25fn wr ") {
+            w25fn_wr += 1;
+        if uart.line(uart.pending()).contains("w25fn rd ") {
+            w25fn_rd += 1;
+        if uart.line(uart.pending()).contains("w25fn ign ") {
+            w25fn_ign += 1;
+        if uart.line(uart.pending()).contains("w25fn rmv ") {
+            w25fn_rmv += 1;
+        if uart.line(uart.pending()).contains("w25fn unq ") {
+            w25fn_unq += 1;
+        if uart.line(uart.pending()).contains("w25fn ega ") {
+            w25fn_ega += 1;
+        if uart.line(uart.pending()).contains("w25fn all ") {
+            w25fn_all += 1;
+        print("[guest] ");
+        print(uart.line(uart.pending()));
+
+--- B. P2 (6482d3c9d) same arm -- every if closed ---
+        }
+        if uart.line(uart.pending()).contains("w25rl xit ") {
+            w25rl_xit += 1;
+        }
+        if uart.line(uart.pending()).contains("w25rl ruc ") {
+            w25rl_ruc += 1;
+        }
+        if uart.line(uart.pending()).contains("w25rl cor ") {
+            w25rl_cor += 1;
+        }
+        if uart.line(uart.pending()).contains("w25rl epm ") {
+            w25rl_epm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25rl inv ") {
+            w25rl_inv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25rl all ") {
+            w25rl_all += 1;
+        }
+        if uart.line(uart.pending()).contains("w25un ini ") {
+            w25un_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25un nsp ") {
+            w25un_nsp += 1;
+        }
+        if uart.line(uart.pending()).contains("w25un uns ") {
+            w25un_uns += 1;
+        }
+        if uart.line(uart.pending()).contains("w25un dif ") {
+            w25un_dif += 1;
+        }
+        if uart.line(uart.pending()).contains("w25un hnm ") {
+            w25un_hnm += 1;
+        }
+--- B. P2 (6482d3c9d) arm sites -- every if properly closed ---
+                                        if uart.line(n).contains("w25fn init ") {
+                                            w25fn_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25fn fni ") {
+                                            w25fn_fni += 1;
+                                        }
+                                        if uart.line(n).contains("w25fn eno ") {
+                                            w25fn_eno += 1;
+                                        }
+                                        if uart.line(n).contains("w25fn fil ") {
+                                            w25fn_fil += 1;
+                                        }
+                                        if uart.line(n).contains("w25fn inv ") {
+                                            w25fn_inv += 1;
+                                        }
+                                        if uart.line(n).contains("w25fn mrk ") {
+                                            w25fn_mrk += 1;
+                                        }
+                                        if uart.line(n).contains("w25fn wr ") {
+                                            w25fn_wr += 1;
+                                        }
+                                        if uart.line(n).contains("w25fn rd ") {
+                                            w25fn_rd += 1;
+                                        }
+                                        if uart.line(n).contains("w25fn ign ") {
+                                            w25fn_ign += 1;
+                                        }
+                                        if uart.line(n).contains("w25fn rmv ") {
+                                            w25fn_rmv += 1;
+                                        }
+                                        if uart.line(n).contains("w25fn unq ") {
+
+--- B2. P2 tail-flush mirror ---
+        if uart.line(uart.pending()).contains("w25fn init ") {
+            w25fn_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fn fni ") {
+            w25fn_fni += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fn eno ") {
+            w25fn_eno += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fn fil ") {
+            w25fn_fil += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fn inv ") {
+            w25fn_inv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fn mrk ") {
+            w25fn_mrk += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fn wr ") {
+            w25fn_wr += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fn rd ") {
+            w25fn_rd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fn ign ") {
+            w25fn_ign += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fn rmv ") {
+            w25fn_rmv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fn unq ") {
+
+--- C. merged census-print block (24043-24070) vs P2 (24005-24032) ---
+    print("[vmm_smoke] w25fn done: init=");
+    print_u64(w25fn_ini);
+    print(" fni=");
+    print_u64(w25fn_fni);
+    print(" eno=");
+    print_u64(w25fn_eno);
+    print(" fil=");
+    print_u64(w25fn_fil);
+    print(" inv=");
+    print_u64(w25fn_inv);
+    print(" mrk=");
+    print_u64(w25fn_mrk);
+    print(" wr=");
+    print_u64(w25fn_wr);
+    print(" rd=");
+    print_u64(w25fn_rd);
+    print(" ign=");
+    print_u64(w25fn_ign);
+    print(" rmv=");
+    print_u64(w25fn_rmv);
+    print(" unq=");
+    print_u64(w25fn_unq);
+    print(" ega=");
+    print_u64(w25fn_ega);
+    print_u64(w25fn_all);
+    // samples, slots, per-nr seen/done/err, the first staged
+    // errno-band return a live frame carried (nr=MAX means none
+    // was caught between samples; the -ENOSYS entry stamp is
+    --- P2: ---
+
+    // samples, slots, per-nr seen/done/err, the first staged
+    // errno-band return a live frame carried (nr=MAX means none
+    // was caught between samples; the -ENOSYS entry stamp is
+    // excluded, so a genuine -ENOSYS completion is unobservable
+    // on a live frame), and the live-slot dump.
+    print("[vmm_smoke] w18 done: samples=");
+    print_u64(w18.samples);
+    print(" slots=");
+    print_u64(w18.slot_n as u64);
+    print(" ovf=");
+    print_u64(w18.slot_ovf);
+    print("\n");
+    let mut w18_nr_lines = 0u64;
+    let mut w18_nr_trunc = 0u64;
+    for nr in 0..w18.nr_seen.len() {
+        if w18.nr_seen[nr] == 0 && w18.nr_done[nr] == 0 {
+            continue;
+        }
+        if w18_nr_lines >= 48 {
+            w18_nr_trunc += 1;
+            continue;
+        }
+        w18_nr_lines += 1;
+        print("[vmm_smoke] w18 nr=");
+        print_u64(nr as u64);
+        print(" seen=");
+        print_u64(w18.nr_seen[nr]);
+
+--- D. brace census: opens vs closes ---
+9e1be955a: open-lines=2970 close-lines=2982
+6482d3c9d: open-lines=2978 close-lines=2990
+d55eb9a6b: open-lines=2996 close-lines=2982
+
+--- E. cargo check on merged tip (verbatim failure) ---
+package:   /home/ubuntu/repos/veridian-os/crates/microtensor-core/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
+package:   /home/ubuntu/repos/veridian-os/roottask/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
+package:   /home/ubuntu/repos/veridian-os/provider_svc/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
+package:   /home/ubuntu/repos/veridian-os/roottask_exit/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
+package:   /home/ubuntu/repos/veridian-os/ipc_timeout/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
+package:   /home/ubuntu/repos/veridian-os/ipc_copyout/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
+package:   /home/ubuntu/repos/veridian-os/vmm_smoke/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
+package:   /home/ubuntu/repos/veridian-os/tcg_driver/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
+package:   /home/ubuntu/repos/veridian-os/crates/e1000-claim-stub/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
+    Checking vmm_smoke v0.1.0 (/home/ubuntu/repos/veridian-os/vmm_smoke)
+error: this file contains an unclosed delimiter
+
+--- F. healed tree (26 closers + 2 prints restored) compiles ---
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+
+--- G. FEATURED union ELF re-measures (agent.ld-linked, --features w22-virtio-console) ---
+[pre-merge-w25ch @ 9e1be955a] 45984de92c660e5a1196daa0010ff6f19e97b219a15a55ad334acee957ce02af
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x078000 0x078000 R E 0x1000
+  LOAD           0x079000 0x0000000000478000 0x0000000000478000 0x00e2c8 0x00e2c8 R   0x1000
+  LOAD           0x088000 0x0000000000487000 0x0000000000487000 0x00a9c8 0x00a9c8 RW  0x1000
+[lane-tip-w25fn @ 6482d3c9d] ae8590760ef2de21b6ec104162b4bf2151b610ce7906e3fb610a4db6719376e3
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x078000 0x078000 R E 0x1000
+  LOAD           0x079000 0x0000000000478000 0x0000000000478000 0x00e2e0 0x00e2e0 R   0x1000
+  LOAD           0x088000 0x0000000000487000 0x0000000000487000 0x00a9c8 0x00a9c8 RW  0x1000
+[union @ d55eb9a6b+braceheal] be418d81885ccfa17e6dd0826063343d014bfbf427c4e328ac70496103f5b816
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x079000 0x079000 R E 0x1000
+  LOAD           0x07a000 0x0000000000479000 0x0000000000479000 0x00e380 0x00e380 R   0x1000
+  LOAD           0x089000 0x0000000000488000 0x0000000000488000 0x00a9c8 0x00a9c8 RW  0x1000

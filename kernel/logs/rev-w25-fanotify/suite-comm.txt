@@ -1,0 +1,19 @@
+# suite-comm: paired FAILED-set diff, rev-w25-fanotify (base = detached d55eb9a6b worktree, head = rev/w25-fanotify)
+# head-only (newly-red on head)
+r_audit_merge38::tests::defect_states_verbatim
+r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+r_rev_w25_fanotify::tests::defect_C_w25fn_rev1_union_arm_closers
+r_rev_w25_fanotify::tests::defect_C_w25fn_rev2_stage_span_band
+r_rev_w25_fanotify::tests::defect_m_w25fn_rev3_census_all_label
+
+# base-only (healed on head)
+

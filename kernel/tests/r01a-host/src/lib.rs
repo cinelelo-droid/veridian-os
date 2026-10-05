@@ -12147,6 +12147,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_epoll", /* Re-aim (rev-w25-epoll): review pin mod admitted sorted */
         "r_rev_w25_eventfd", /* Re-aim (rev-w25-eventfd): review pin mod admitted sorted */
         "r_rev_w25_exit_freeze", /* Re-aim (rev-w25-exit-freeze): review pin mod admitted sorted */
+        "r_rev_w25_fanotify", /* Re-aim (rev-w25-fanotify): review pin mod admitted sorted */
         "r_rev_w25_fcntl_lock", /* Re-aim (rev-w25-fcntl-lock): review pin mod admitted sorted */
         "r_rev_w25_fd_notify", /* Re-aim (rev-w25-fd-notify): review pin mod admitted sorted */
         "r_rev_w25_file_mmap", /* Re-aim (rev-w25-file-mmap): review pin mod admitted sorted */
@@ -13416,6 +13417,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-exit-freeze |", /* Re-aim (w25-exit-freeze): this lane's ledger row admitted sorted */
         "| w25-exit-freeze-rev |", /* Re-aim (rev-w25-exit-freeze): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fanotify |", /* Re-aim (w25-fanotify): this lane's ledger row admitted sorted */
+        "| w25-fanotify-rev |", /* Re-aim (rev-w25-fanotify): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fcntl-lock |", /* Re-aim (w25-fcntl-lock): this lane's ledger row admitted sorted */
         "| w25-fcntl-lock-rev |", /* Re-aim (rev-w25-fcntl-lock): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-file-mmap |", /* Re-aim (w25-file-mmap): this lane's ledger row admitted sorted */
@@ -24789,3 +24791,16 @@ pub mod r_w25_chroot_pivot;
 // successor_admits hatch.
 /* Re-aim (w25-fanotify): this lane's END decl */
 pub mod r_w25_fanotify;
+// LANE: rev-w25-fanotify -- the hostile independent review of
+// w25-fanotify (merged at d55eb9a6b; parents 9e1be955a
+// integration / 6482d3c9d lane). REVISE 2c/1M/0m/0n: the merge
+// dropped 26 arm closers (vmm_smoke uncompilable at tip), the
+// union band under-covers demand 164 by one slot, and the census
+// print lost its all= label + newline. Pins
+// kernel/tests/r01a-host/src/r_rev_w25_fanotify.rs; doc
+// docs/reviews/REVIEW-W25-FANOTIFY.md; sidecar
+// kernel/logs/solo-integration/rev-w25-fanotify.cmd.txt;
+// evidence kernel/logs/rev-w25-fanotify/. Decl at END -- every
+// prior END-reaching reader carries the successor_admits hatch.
+/* Re-aim (rev-w25-fanotify): this lane's END decl */
+pub mod r_rev_w25_fanotify;
