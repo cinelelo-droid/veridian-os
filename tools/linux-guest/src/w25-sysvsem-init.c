@@ -247,9 +247,6 @@ void w25_main(void)
     /* --- get leg: kernel mints the 4-sem set ---------------- */
     semid = w25_semget(W25_IPC_PRIVATE, 4, W25_IPC_CREAT | 0600);
     get_ok = semid >= 0;
-    w25_ln_str(&ln, "veridian-ldd guest: w25se get id=");
-    se_ln_long(&ln, semid);
-    w25_ln_flush(&ln);
     if (!get_ok) {
         /* Honest bound: ENOSYS (-38) lands here verbatim when
          * the guest kernel lacks CONFIG_SYSVIPC. */
@@ -258,6 +255,12 @@ void w25_main(void)
         w25_ln_flush(&ln);
         park();
     }
+    /* The counted stage mark rides only on success -- the
+     * emit sits behind the abort check (the frk/fr2 shape;
+     * F-W25SE-REV-2). */
+    w25_ln_str(&ln, "veridian-ldd guest: w25se get id=");
+    se_ln_long(&ln, semid);
+    w25_ln_flush(&ln);
 
     /* --- sal leg: SETALL seeds {2,1,1,0} ---------------------
      * s0 the multi-op playground, s1 the zero-wait, s2 the
@@ -268,15 +271,16 @@ void w25_main(void)
     setv[3] = 0;
     rc = w25_semctl(semid, 0, W25_SETALL, (unsigned long)setv);
     sal_ok = rc == 0;
-    w25_ln_str(&ln, "veridian-ldd guest: w25se sal rc=");
-    se_ln_long(&ln, rc);
-    w25_ln_flush(&ln);
     if (!sal_ok) {
         w25_ln_str(&ln, "veridian-ldd guest: w25se sal fail rc=");
         se_ln_long(&ln, rc);
         w25_ln_flush(&ln);
         park();
     }
+    /* Same emit-after-check shape as get. */
+    w25_ln_str(&ln, "veridian-ldd guest: w25se sal rc=");
+    se_ln_long(&ln, rc);
+    w25_ln_flush(&ln);
 
     /* --- ga0 leg: GETALL reads the seed verbatim ------------ */
     rc = se_getall(semid, vals);

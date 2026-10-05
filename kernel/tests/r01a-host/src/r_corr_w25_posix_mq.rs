@@ -60,7 +60,7 @@
 //!      paired wrong arithmetic into two union records:
 //!      `r_rev_w25_sysv_shm.rs` `limit: 4037` with demand
 //!      151 (its union was 149) and `r_audit_merge32.rs`
-//!      "demand 153 = 131 PT_LOAD" (131 PT_LOAD is demand
+//!      "demand 151 = 131 PT_LOAD" (131 PT_LOAD is demand
 //!      148). CLOSED: both records pair the honest literals.
 //!
 //! The lane doc `docs/tracku/W25_POSIX_MQ.md`, the impl
@@ -254,16 +254,20 @@ mod tests {
             !audit.contains(&format!("!loader.contains(\"limit: {live}\")")),
             "stale-side needle names the live literal"
         );
-        // And it exists, naming the literal the w25-splice
-        // union superseded at this tip.
+        // And it exists, naming the literal the w25-sysv-sem
+        // union superseded (Re-aim corr-w25-sysv-sem: tracked
+        // 4038 -> 4039 as the supersession advanced; the
+        // sysv-sem merge's mechanical heal had pointed this
+        // census at the live literal `loader.matches("limit: 4043")`
+        // -- unsatisfiable by construction, F-W25SE-REV-4b).
         assert!(
-            audit.contains("!loader.contains(\"limit: 4038\")"),
+            audit.contains("!loader.contains(\"limit: 4039\")"),
             "the stale-side assert is gone"
         );
         assert_eq!(
-            loader.matches("limit: 4043").count(),
+            loader.matches("limit: 4039").count(),
             0,
-            "a stale 4038 limit row survives in loader.rs"
+            "a stale 4039 limit row survives in loader.rs"
         );
     }
 
@@ -412,11 +416,16 @@ mod tests {
         // The audit32 inotify-union comment pairs 131 PT_LOAD
         // with its real demand: 131 + 16 stack + 1 DDENV = 148.
         assert!(audit.contains("demand 148 = 131 PT_LOAD"));
-        // The drifted pairings are gone.
+        // The drifted pairings are gone. (Re-aim
+        // corr-w25-sysv-sem: the sysv-sem merge's heal had
+        // bumped the defect needles to "`limit: 4037`, demand 153"
+        // and "demand 153 = 131 PT_LOAD" -- pairings that
+        // were never F-W25MQ-REV-7's; restored to the true 151
+        // pairings, F-W25SE-REV-8a.)
         assert!(!rev.contains("`limit: 4037`, demand 150"));
-        assert!(!rev.contains("`limit: 4037`, demand 153"));
+        assert!(!rev.contains("`limit: 4037`, demand 151"));
         assert!(!audit.contains("demand 150 = 131 PT_LOAD"));
-        assert!(!audit.contains("demand 153 = 131 PT_LOAD"));
+        assert!(!audit.contains("demand 151 = 131 PT_LOAD"));
     }
 
     // === The seven defect pins + finding ids are intact;

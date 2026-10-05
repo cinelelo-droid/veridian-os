@@ -1131,3 +1131,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # record under kernel/logs/w25-sysv-msq/)
 !kernel/logs/w25-sysv-msq/**/*.log
 !kernel/logs/w25-sysv-msq/**/*.txt
+# corr-w25-sysv-sem lane gate logs (the paired base/head
+# suite logs + sorted FAILED lists + gate outputs)
+!kernel/logs/corr-w25-sysv-sem/**/*.log
+!kernel/logs/corr-w25-sysv-sem/**/*.txt

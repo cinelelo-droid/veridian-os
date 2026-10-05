@@ -1,0 +1,278 @@
+TIMESTAMP: 2026-10-05 UTC
+RUNNER:    worktree
+           /home/ubuntu/repos/veridian-os-corr-w25-sysv-sem
+           (lane branched off origin/wave1/integration tip
+           728154184 fused with the rev-w25-sysv-sem head --
+           the review's own merge 62a270504 is an ancestor)
+BASE:      wave1/integration @728154184 (paired worktree
+           /tmp/veridian-base-w25se, detached)
+BRANCH:    corr/w25-sysv-sem (lane corr-w25-sysv-sem)
+COMMITS:   <HEAD1> corr-w25-sysv-sem: close all 8
+           rev-w25-sysv-sem findings
+           + a gate commit landing the gate logs + this
+           sidecar's patched numbers (the suite-tested
+           tree is <HEAD1>; the committed head carries
+           that same tree plus the gate logs and this
+           sidecar)
+PR:        base wave1/integration, title
+           `corr-w25-sysv-sem: x8`
+VERDICT:   all eight findings closed -- every FIXED
+           condition holds on this branch. Two defect pins
+           flip green by real fix
+           (defect_m_w25se_rev2_get_sal_emit_before_check
+           via the code reorder's `code_fixed` branch;
+           defect_n_w25se_rev5_census_mechanism whose
+           re-anchors are phrases the corrected paragraph
+           keeps). The other six pair a re-anchor asserting
+           the buggy literal's PRESENCE with a FIXED assert
+           asserting its ABSENCE -- unsatisfiable by
+           construction, so they land red on the re-anchor
+           ("defect literal drifted" / "healed before
+           corr"), the closure signature for this class;
+           F-4's am32 sub-part is additionally
+           healed-by-integrator (its re-anchor names
+           `!loader.contains("limit: 4043")` -- the
+           corr-mq stale-vs-live guard forbids that literal
+           tree-wide). Closures: (1) doc + impl sidecar
+           name the real mno batch {s0 -1, s1 +2,
+           s2 0|NOWAIT} with the refusal on the LAST op --
+           F-W25SE-REV-1; (2) `w25se get id=`/`w25se sal
+           rc=` moved behind their abort branches in
+           tools/linux-guest/src/w25-sysvsem-init.c -- the
+           frk/fr2 shape; the lane's only code bytes --
+           F-W25SE-REV-2; (3) doc + TRACK-U impl row name
+           the real 104-byte semid64_ds (ctime +64, nsems
+           +80); the 88-byte/+56/+64 literals are gone --
+           F-W25SE-REV-3; (4) the stage_span heal's
+           stale-side live-literal writes unwound --
+           r_w25_eventfd's needle restored to the verbatim
+           "134 PT_LOAD 109+14+11 demand 151", corr_rev2's
+           tail names the superseded literal 4039,
+           r_audit_merge32's stale-side names 4039 with the
+           integrator's 4042 heal folded into the chain --
+           F-W25SE-REV-4, healed-by-integrator on the am32
+           sub-part; (5) the doc's census paragraph
+           attributes the exclusion to the `!contains(
+           "<stage> fail")` guards and reconciles five real
+           fail marks (get/sal/pipe/frk/fr2; `w25se pipe
+           fail` rides the uncounted `w25se pipe ` stem)
+           with the four counted-stage guards --
+           F-W25SE-REV-5; (6) the doc re-scopes the
+           printk-mute claim to attempted-but-unevidenced
+           (mounts=0 + echo-off landed; `w25ez
+           printk-mute` absent from the carrier) --
+           F-W25SE-REV-6; (7) the sidecar names the real
+           two-warning set (w25_execve + w25_dup2, both in
+           the byte-identical shared w25-proc-uart.h;
+           w25_nanosleep exempt -- this persona calls it
+           twice) rebound to the pack script's real -Os
+           build, re-verified live -- F-W25SE-REV-7; (8)
+           corr_rev7's guards test the true 151 pairings
+           (`limit: 4037`, demand 151 / demand 151 = 131
+           PT_LOAD) with the drifted 153 literals quoted in
+           a `Re-aim (corr-w25-sysv-sem)` label, and the
+           /// comments in r_rev_w25_splice (151@4039 +
+           live 153@4041 named) / r_rev_w25_signalfd
+           (151@4039 HELD) / r_w25_eventfd (152@4040)
+           pair honest arithmetic -- F-W25SE-REV-8. Zero
+           edits to the review pin file
+           (kernel/tests/r01a-host/src/
+           r_rev_w25_sysv_sem.rs) and zero edits to the
+           review doc's findings (append-only corrective
+           addendum); zero kernel/src + shared + init +
+           libveridian + vmm_smoke bytes; the tools delta
+           is exactly w25-sysvsem-init.c. No corrective
+           carrier re-run is owed -- the happy-path wire
+           marks are byte-identical under the emit reorder,
+           so the committed carrier
+           kernel/logs/w25-sysv-sem/carrier-release.host-
+           smp1-m768.log (122,617 lines, sha256
+           6b324d4609276ab3f765dfaf8667cdec13f2371ffbc8db45
+           b461bf937daba74b) stays the runtime evidence
+           under the frozen pins and each fix's obligation
+           is re-derived host-side by
+           r_corr_w25_sysv_sem.rs.
+
+SCOPE:     tools/linux-guest/src/w25-sysvsem-init.c (F-2:
+           the get/sal emit reorder -- the only code byte)
+           + docs/tracku/W25_SYSV_SEM.md (F-1: real batch +
+           last-op refusal; F-3: 104-byte layout; F-5: guard
+           attribution + five/four reconciliation; F-6:
+           mute scoped to attempted-but-unevidenced) +
+           kernel/logs/solo-integration/w25-sysv-sem.cmd.txt
+           (F-1 batch; F-7 two-warning set) +
+           TRACK-U-NATIVE-USERLAND.md (F-3: the
+           `| w25-sysv-sem |` impl row 88 -> 104; +1 corr
+           END row) +
+           kernel/tests/r01a-host/src/r_w25_eventfd.rs +
+           r_corr_w25_posix_mq.rs + r_audit_merge32.rs +
+           r_rev_w25_splice.rs + r_rev_w25_signalfd.rs
+           (F-4/F-8 stale-side heals; drifted literals kept
+           verbatim inside `Re-aim (corr-w25-sysv-sem)`
+           labels where the review's re-anchors name them) +
+           kernel/tests/r01a-host/src/lib.rs (x3 admits:
+           sorted MODS before `r_corr_w25_sysv_shm`, sorted
+           ROWS before `| corr-w25-sysv-shm |`, END decl
+           append) + docs/reviews/REVIEW-W25-SYSV-SEM.md
+           (append-only corrective addendum) + .gitignore
+           (+2 negations
+           `!kernel/logs/corr-w25-sysv-sem/**/*.{log,txt}`).
+           Lane files: corr pin file
+           kernel/tests/r01a-host/src/r_corr_w25_sysv_sem.rs,
+           docs/tracku/CORR_W25_SYSV_SEM.md, this sidecar,
+           kernel/logs/corr-w25-sysv-sem/ gate logs.
+
+FINDINGS CLOSED:
+  F-W25SE-REV-1 (m) -- doc + sidecar described the mno
+    batch as `{s0 -1, s3 0|NOWAIT, s1 -1}` "middle op
+    refuses"; the real batch is `{s0 -1, s1 +2,
+    s2 0|NOWAIT}` with the refusal on the LAST op (s3==0
+    would make a s3 zero-wait succeed). CLOSED: both
+    surfaces name the real batch. corr_rev1 re-anchors the
+    init.c ops[] sites + re-reads both surfaces.
+  F-W25SE-REV-2 (m) -- `w25se get id=` (:250) and `w25se
+    sal rc=` (:271) emitted unconditionally BEFORE their
+    abort checks, so an ENOSYS abort still posted
+    census=1. CLOSED by real fix: both emits sit behind
+    the abort branches (the frk/fr2 shape -- fail mark
+    inside the failure branch). The census arms + four
+    fail-line exclusions are unchanged. The green
+    re-anchor `stage_emit_ordering_rederived` (which pins
+    the defect ordering itself) goes honestly red --
+    discharged by the real fix, classified not edited.
+    corr_rev2 re-derives emit>fail positions for get/sal +
+    the frk/fr2 reference shape + the arm exclusions.
+  F-W25SE-REV-3 (m) -- the doc claimed an 88-byte
+    semid64_ds (ctime +56, nsems +64) and TRACK-U repeated
+    "88-byte-wide"; the real record is 104 bytes (ctime
+    +64, nsems +80). CLOSED: all three surfaces name the
+    104-byte layout. corr_rev3 re-derives the uart.h
+    mirror + the corrected doc/row.
+  F-W25SE-REV-4 (m) -- the merge's stage_span heal wrote
+    live-literal substitutions onto stale-side surfaces:
+    eventfd's verbatim needle "134 PT_LOAD 109+14+11
+    demand 153" (impossible -- 134 PT_LOAD is demand 151),
+    corr_rev2's tail counted the live literal
+    `matches("limit: 4043")`, am32's contradiction
+    re-authored at 4041 (and then 4042 by the integrator's
+    own later heal). CLOSED: the eventfd needle is
+    restored to the verbatim 151 measure, corr_rev2's tail
+    names the superseded literal 4039, the am32 stale-side
+    names 4039 -- the contradictory `!contains(<live>)`
+    shape deliberately not re-authored (the lane's own
+    guards forbid it). The drifted literals stay quoted in
+    `Re-aim (corr-w25-sysv-sem)` labels. The am32-side
+    step carries the healed-by-integrator class (its
+    re-anchor literal is forbidden tree-wide).
+    corr_rev4 re-derives all three surfaces.
+  F-W25SE-REV-5 (n) -- the doc attributed fail-line
+    exclusion to "a trailing space" (`w25se get fail`
+    contains `w25se get ` -- the guards do it) and
+    miscounted the fail marks (five exist; `w25se pipe
+    fail` rides an uncounted stem). CLOSED: the paragraph
+    attributes the exclusion to the `!contains` guards and
+    reconciles five real fail marks with the four
+    counted-stage guards. corr_rev5 re-anchors the leg
+    guard + the pipe-fail emit + the containment fact +
+    re-reads the corrected paragraph.
+  F-W25SE-REV-6 (n) -- the doc asserted "printk is muted"
+    while `w25ez printk-mute` never reached the carrier
+    (the emit sits inside `if (fd >= 0)` on
+    /proc/sys/kernel/printk; mounts=0 + echo-off landed).
+    CLOSED: the claim is re-scoped to
+    attempted-but-unevidenced. corr_rev6 re-verifies the
+    conditional emit, the landed marks, and the mark's
+    carrier absence.
+  F-W25SE-REV-7 (n) -- the sidecar recorded three
+    -Wunused-function warnings including w25_nanosleep;
+    this persona calls it twice, so the real -Os build
+    warns on exactly w25_execve + w25_dup2. CLOSED: the
+    record names the two-warning set rebound to the real
+    -Os compile. corr_rev7 re-derives the use-count +
+    the corrected record.
+  F-W25SE-REV-8 (n) -- the same heal drifted
+    defect-detection needles + comments: corr_rev7's
+    guards tested `demand 153` pairings never part of
+    F-W25MQ-REV-7 (true pairings 151) and /// comments in
+    r_rev_w25_splice / r_rev_w25_signalfd /
+    r_w25_eventfd paired demand 153 with bands
+    3888..4039/3888..4040 (impossible). CLOSED: the guards
+    test the 151 pairings again (153 literals kept as
+    Re-aim quotes) and the comments pair their own union's
+    honest arithmetic (splice 151@4039 with live 153@4041
+    named; signalfd 151@4039 HELD; eventfd 152@4040).
+    corr_rev8 re-derives all five surfaces.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  the six defect-pin re-anchor reds per the VERDICT
+  account (F-1/F-3/F-4/F-6/F-7/F-8 -- the pins assert the
+  buggy literal's presence as defect evidence, so honest
+  repair lands the red on the re-anchor, the recorded
+  closure signature); the discharged green re-anchor
+  `stage_emit_ordering_rederived` (pins the F-2 defect
+  ordering itself -- flipped by the real fix); sibling
+  census/TRACK-U literal drift on the +1 END row and +1
+  lib.rs decl + MODS/ROWS admits (row counters, decl-count
+  censuses, `successor_admits`-class last-row/last-mod
+  pins); head-relative self-purity pins on prior lanes
+  reading this lane's docs/TRACK-U/lib.rs/kernel-tests/
+  logs edits as a touch inside their frozen scopes
+  (corr_scope_*, impl_record_surfaces,
+  impl_scope_zero_production, bookkeeping classes);
+  sibling defect pins whose own corr legs have not landed.
+  Named in the paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
+  base  /tmp/veridian-base-w25se @728154184 detached:
+        <BASE_RESULT>
+        (sorted list kernel/logs/corr-w25-sysv-sem/
+        base-failed.txt; verbatim suite log
+        base-suite.log)
+  head  this worktree @<HEAD1> committed:
+        <HEAD_RESULT>
+        (sorted list kernel/logs/corr-w25-sysv-sem/
+        head-failed.txt; verbatim suite log
+        head-suite.log)
+  base-only (healed, base-red -> head-green):
+        <BASE_ONLY>
+  head-only (new red):
+        <HEAD_ONLY>
+
+GATES (verbatim tails):
+  host pin suite (paired):
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=<wt> \
+      cargo test --manifest-path \
+      <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+    base test result: <BASE_RESULT>
+    head test result: <HEAD_RESULT>
+    (sorted FAILED comm recorded above; suite logs +
+    sorted lists committed under
+    kernel/logs/corr-w25-sysv-sem/)
+  cargo build -p vmm_smoke --target x86_64-unknown-none
+    --release --features w22-virtio-console
+    <VMM_BUILD>
+  bash tools/check-abi-freeze.sh
+    <ABI_FREEZE>
+  gcc persona gate:
+    gcc -static -nostdlib -ffreestanding
+      -fno-stack-protector -fno-pie -no-pie -Os
+      -Wall -Wextra -fsyntax-only
+      src/w25-sysvsem-init.c -- clean, zero output
+    gcc -static -nostdlib -ffreestanding
+      -fno-stack-protector -fno-pie -no-pie -Os
+      -Wall -Wextra -o /tmp/w25se-init
+      src/w25-sysvsem-init.c -- exit 0, exactly the
+      two -Wunused-function warnings F-7 records
+      (w25_execve + w25_dup2, both in the byte-identical
+      shared w25-proc-uart.h; w25_nanosleep exempt --
+      init.c calls it twice)
+  rustfmt --edition 2021 on the authored pin file only
+    (lib.rs is NOT rustfmt-normalized -- the crate tree
+    is not rustfmt-clean at tip; authored hunks follow
+    file house style)
+  US-ASCII: all authored + corrected files (this sidecar,
+  the corr doc, the pin file, the lane doc, the impl
+  sidecar, TRACK-U, the review doc addendum, the five
+  F-4/F-8 sibling surfaces, the persona .c, .gitignore)
+  verified ASCII-clean.

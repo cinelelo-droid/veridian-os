@@ -38,9 +38,9 @@ IPC_RMID/IPC_STAT 0/2, GETPID/GETVAL/GETALL/GETNCNT/
 GETZCNT 11/12/13/14/15, SETVAL/SETALL 16/17. The
 `w25_sembuf` record is the kernel's 6-byte packed
 {sem_num u16, sem_op i16, sem_flg i16}; the
-`w25_semid_ds` record mirrors the kernel's 88-byte
+`w25_semid_ds` record mirrors the kernel's 104-byte
 semid64_ds layout (48-byte ipc64_perm, otime at +48,
-ctime at +56, nsems u64 at +64).
+ctime at +64, nsems u64 at +80).
 
 The twenty-four-mark chain -- all twenty-four marks
 census-armed (the parent's ini/get/sal/ga0/stat/ega/
@@ -65,8 +65,8 @@ one COM1 wire:
 - `ega` -- a single-op `semop {s3 -1|IPC_NOWAIT}`
   answers -EAGAIN -- the refusal path on an empty
   sem.
-- `mno` -- a three-op batch {s0 -1, s3 0|NOWAIT,
-  s1 -1} whose middle op refuses: the whole batch
+- `mno` -- a three-op batch {s0 -1, s1 +2,
+  s2 0|NOWAIT} whose last op refuses: the whole batch
   rolls back, GETALL still {2,1,1,0} -- atomic
   non-application.
 - `mop` -- a two-op batch {s0 -1, s1 +2} lands
@@ -114,9 +114,14 @@ one COM1 wire:
 
 Same COM1-raw contract as every w25 lane: ioperm'd
 0x3f8, whole-line emits through `struct w25_ln`, no
-glibc. printk is muted and ttyS0 echo switched off
-first, under the uncounted `w25ez` hush prefix, so a
-garbled mute byte can never touch the census. The
+glibc. printk-mute is attempted and ttyS0 echo switched
+off first, under the uncounted `w25ez` hush prefix, so
+a garbled mute byte can never touch the census (the
+`w25ez printk-mute` mark is absent from the committed
+carrier -- its emit sits inside `if (fd >= 0)` on
+/proc/sys/kernel/printk, so on this wire the mute is
+attempted-but-unevidenced; mounts=0 and echo-off both
+landed). The
 multi-process legs reuse the go/ack pipe pair (fork
 inherits both ends): the child emits its armed mark
 only after go; the parent proceeds only after ack.
@@ -136,11 +141,18 @@ src/linux_leg.rs`, declared beside the w25sf block,
 armed in the THR-line scan and the tail-flush
 mirror arm (every `contains("w25se <stage> ")` /
 `contains("w25sx <stage> ")` needle carries a
-trailing space so `<stage> fail` abort lines can
-never inflate the count; the four abort-capable
-stages additionally exclude `"<stage> fail"`
-explicitly -- get/sal/frk/fr2 -- matching the four
-real fail marks that ride those stage prefixes).
+trailing space so a short stage stem can never
+prefix-match a longer sibling mark; the `<stage>
+fail` exclusion itself rides an explicit
+`!contains("<stage> fail")` guard -- `w25se get
+fail` contains `w25se get `, so the space alone
+cannot do it -- armed on the four abort-capable
+counted stages get/sal/frk/fr2, matching the four
+counted-stage fail marks exactly). Five real fail
+marks exist across the abort-capable stages
+(get/sal/pipe/frk/fr2) -- `w25se pipe fail` rides
+the uncounted `w25se pipe ` stem, so the four
+guards cover exactly the four counted stages.
 `w25se done:` prints all twenty-four fields in mark
 order after the `all` mark; the census is post-check
 (the leg's own marker reads happen before any other
