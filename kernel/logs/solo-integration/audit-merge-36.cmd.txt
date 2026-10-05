@@ -1,0 +1,113 @@
+TIMESTAMP: 2026-10-05 audit-merge-36 lane
+RUNNER: devin session (integrator-quality audit lane)
+BRANCH: audit/merge-36
+WINDOW: 4fc4e7a4d..7e11d7914 (paired base worktree
+@4fc4e7a4d, detached; bound = the corr-w25-sysv-msq landing
+immediately before the adoption spine; adopted lane commits
+3d4e39b96/1c9a77694 + off-spine w25-ptrace landing
+dba411232 censused, not re-audited)
+SCOPE: ZERO kernel/src/shared/init/libveridian/vmm_smoke/tools
+authored bytes -- audit doc + lane doc + census pins +
+evidence logs + bookkeeping admits only (TRACK-U row,
+lib.rs x3, .gitignore negation pair).
+
+VERDICT: 0c/0M/2m/3n
+
+m-AM36-1 (live, integrator-owned): efafa8513's lib.rs union
+dropped P2's `// this lane's END decl */` closer of the
+r_rev_w25_ptrace END block -- `/* Re-aim (rev-w25-ptrace):`
+dangles above `pub mod r_rev_w25_ptrace;` at :23750-51
+(m-AM28-1 dangling-opener class on a new site).
+defect_m_am36_1_rev_ptrace_end_decl_closer_dropped asserts
+the healed three-line sequence -- EXPECTED-RED.
+
+m-AM36-2 (live, integrator-owned): a35fee92f's lib.rs union
+dropped `// Decl at END -- every prior END-reaching reader
+carries the` from the r_corr_w25_syslog_kmsg END block (P1
+:23725, 204x -> M 203x); 2b1b0155b propagated the drop (the
+acct lane carried the line intact; the junction resolved to
+P1's truncated block) -- absent at tip :23730-31.
+defect_m_am36_2_corr_syslog_kmsg_decl_at_end_line_dropped
+asserts the healed state -- EXPECTED-RED.
+
+n-AM36-1: six separator-blank union losses (efafa8513 lib.rs
+-1 + .gitignore -1; a35fee92f .gitignore -1; 2b1b0155b
+lib.rs -2 + .gitignore -1). n-AM36-2: loader-arm mega-line
+resolved to strict supersets at f7ce4b05a/a35fee92f (zero
+entry loss); w25-acct + audit-merge-35 + corr-w25-ptrace
+appended no arm recount entries. n-AM36-3: corr-w25-ptrace's
+ROWS admit pair-adjacent after | w25-ptrace-rev |, disclosed
+(n-AM35-3 recurrence).
+
+VERIFIED GREEN-SIDE EVENTS: the m-AM35-1 in-merge heal inside
+a35fee92f (stale `| w25-sysv-msq |` variant deleted, :43187
+survivor, defect_m_am35_1 green at tip); the corr-w25-ptrace
+cross-lane w25pz rename complete (w25-pthread-init.c emits
+w25pz init/all, zero w25pt init/all literals left; the
+frozen w25pt init /all census needles now match only the
+ptrace persona; re-emitted carrier 111,388 lines sha256
+9b776d52.. with foreign-free census `w25pt done: ini=0`
+:111380; every pinned cite re-aimed); the six
+rev-w25-ptrace defect pins green on their landed fixes.
+discharged residual: defect_m_w25pt_rev3_det_quote_wrong_tid
+red at tip -- re-emitted carrier wire `tries=0 tid=375` vs
+the pin's frozen `tid=376` re-anchor (lane-disclosed
+supersession, was green at bound on the old carrier).
+
+GATE (own module needles, first pass):
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> \
+    cargo test --manifest-path \
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_audit_merge36::
+
+OWN-MODULE FIRST PASS (needle iteration, verbatim tail):
+  test result: FAILED. 8 passed; 5 failed; 0 ignored;
+  0 measured; 11330 filtered out -- red sites were this
+  lane's two expected-red defect pins + the sidecar
+  gate-tail needle + two census needles since satisfied
+  (own-file defect-site census set to the measured 741;
+  the w25pz sha-cite list corrected to the surfaces that
+  actually pin sha256 9b776d52.. -- the impl/corr pins
+  re-aim wire literals, not the sha).
+
+OTHER GATES:
+  bash tools/check-abi-freeze.sh:
+    PASS: all 74 manifest-touching transition(s) since latest
+    gated manifest commit 3bb2feb4a4e3 are amendment-covered
+    PASS: frozen surface identical to committed manifest
+    (regen provenance verified)
+  rustfmt --edition 2021 on r_audit_merge36.rs: applied clean
+  US-ASCII sweep on all authored bytes: clean (TRACK-U's
+  file-level non-ASCII is pre-existing; this lane's row :1280
+  carries zero non-ASCII).
+
+PAIRED BASE-VS-HEAD FULL SUITE (verbatim tails + sorted comm
+recorded in kernel/logs/audit-merge-36/):
+  base  detached worktree @4fc4e7a4d:
+    test result: FAILED. 10514 passed; 734 failed; 19
+    ignored; 0 measured; 0 filtered out; finished in 54.89s
+  head  audit/merge-36 committed tip a0d94162f (suite
+    recorded at 9aa884831, content-identical minus the
+    evidence files themselves):
+    test result: FAILED. 10551 passed; 773 failed; 19
+    ignored; 0 measured; 0 filtered out; finished in 60.02s
+
+COMM CLASSIFICATION (sorted lists in kernel/logs/
+audit-merge-36/): base-only = 7 window-healed (the msq/kmsg
+rev defects + corr hush-chain pin discharged by the window's
+landings incl. the m-AM35-1 in-merge heal + w20-pdptr's
+unowned-production-byte cleanup). head-only = 46, all in
+disclosed expected-red classes: stage_span stale-literal
+re-anchors x23 + tracker-row stale-literal x1 (the
+limit:4043->4044 re-aim superseded every pin anchored to the
+old literal); corr-scope record-surface/heal pins x14 (the
+window's merges + the w25pz cross-lane edit honestly grow
+their recorded deltas -- the pins doing their disclosure
+job); prior-audit census pins anchored at earlier tips x3
+(am32_1 loader-marker, am35 defect_states + merge_unions);
+review bookkeeping x2; this lane's two EXPECTED-RED defect
+pins m-AM36-1/m-AM36-2; and the lane-disclosed
+defect_m_w25pt_rev3 supersession. Zero unexplained new reds.
+
+CI: tcg-boot-smoke systemic billing red, identical on merged
+siblings.

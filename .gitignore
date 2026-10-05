@@ -1197,3 +1197,12 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/rev-w25-acct/)
 !kernel/logs/rev-w25-acct/**/*.log
 !kernel/logs/rev-w25-acct/**/*.txt
+!kernel/logs/corr-w25-ptrace/**/*.txt
+
+# audit-merge-36 lane evidence dir (the paired base/head
+# suite logs + sorted FAILED lists + verification
+# transcripts under kernel/logs/audit-merge-36/; the two
+# defect pins stay expected-red until the integrator
+# heals the union-dropped comment lines).
+!kernel/logs/audit-merge-36/**/*.log
+!kernel/logs/audit-merge-36/**/*.txt

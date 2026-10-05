@@ -1,0 +1,7 @@
+r_corr_w25_sysv_msq::tests::corr_rev1_hush_chain_disclosed
+r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+r_rev_w25_syslog_kmsg::tests::defect_m_w25km_rev1_first_kmsg_claim_falsified
+r_rev_w25_syslog_kmsg::tests::defect_n_w25km_rev2_dbg_pos_scan_sentinel
+r_rev_w25_syslog_kmsg::tests::defect_n_w25km_rev3_opn_wrt_emit_before_check
+r_rev_w25_sysv_msq::tests::defect_n_w25sm_rev1_hush_first_mark_misnamed
+r_rev_w25_sysv_msq::tests::records_surfaces_consistent
