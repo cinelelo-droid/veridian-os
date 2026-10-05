@@ -281,6 +281,10 @@ mod tests {
             ),
             ("kernel/src/mm/vmm.rs", 1),
             ("kernel/src/mm/tlb.rs", 3),
+            (
+                "kernel/src/vm/guest_apic_runtime.rs",
+                1, /* Re-aim (corr-ext-smp-pins): the ext-smp-concurrency grant's new bus runtime has drop(bus) at :315 */
+            ),
         ];
         let mut seen = std::collections::BTreeMap::new();
         let mut total = 0usize;
@@ -303,7 +307,8 @@ mod tests {
             "new drop() callsites outside the pinned set: {seen:?}"
         );
         assert_eq!(
-            total, 105, /* Re-aim (ipc-fase5): +1 — LAPSED leg drop(q) */
+            total, 106, /* Re-aim (corr-ext-smp-pins): +1 -- guest_apic_runtime drop(bus) */
+            /* Re-aim (ipc-fase5): +1 — LAPSED leg drop(q) */
             /* Re-aim (merge-corr-ipc-fase3): +1 — reply_leg/discard helper drop */ /* Re-aim (ipc-fase1): +1 — arch fastpath entry-lock drop before phys-address copy */
             "kernel drop() census drifted"
         );

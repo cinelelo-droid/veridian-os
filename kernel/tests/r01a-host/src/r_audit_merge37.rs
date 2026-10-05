@@ -260,7 +260,7 @@ mod tests {
         // -3 lane-dup dedupe) = 900.
         assert_eq!(
             track.lines().filter(|l| l.starts_with("| ")).count(),
-            900, /* Re-aim (integrator, audit-merge-37 union): post-window drift */
+            908, /* Re-aim (corr-ext-smp-pins): +7 rows landed post-union (w25-unshare, ext-smp-concurrency, w25-unshare-rev, w25-seccomp, w25-ipv6, w25-sched, corr-w25-unshare) +1 this lane's END row */ /* Re-aim (integrator, audit-merge-37 union): post-window drift */
             "TRACK-U row census drifted"
         );
         // Zero committed conflict markers on the junction
@@ -280,15 +280,17 @@ mod tests {
                 "{name} carries a residual conflict marker"
             );
         }
-        // Live literals honest at tip: `limit: 4047` exactly
+        // Live literals honest at tip: `limit: 4048` exactly
         // once, `base: 3888,` once, limit - base = demand,
-        // and `demand 159` appears exactly three times (the
-        // memfd + rlimit re-derived entries + the integrator
-        // rev-rlimit F-1 tail on the same limit line).
+        // and `demand 160` appears exactly four times (the
+        // ipv6 + sched re-derived entries + the sched denial
+        // quote + the w25-unshare HELD entry on the same
+        // limit line).
         assert_eq!(
-            loader.matches("limit: 4047").count(),
+            loader.matches("limit: 4048").count(),
             1,
-            "stage_span live limit singleton drifted"
+            "stage_span live limit singleton drifted -- Re-aim (corr-ext-smp-pins): \
+             post-union FEATURED re-measures moved the live limit 4047 -> 4048"
         );
         assert_eq!(
             loader.matches("base: 3888,").count(),
@@ -296,14 +298,16 @@ mod tests {
             "stage_span band base singleton drifted"
         );
         assert_eq!(
-            4047 - 3888,
-            159,
-            "band arithmetic: limit - base != audited demand"
+            4048 - 3888,
+            160,
+            "band arithmetic: limit - base != audited demand -- Re-aim (corr-ext-smp-pins): \
+             live band is 3888..4048 = demand 160"
         );
         assert_eq!(
-            loader.matches("demand 159").count(),
-            3,
-            "stage_span live demand triple drifted (memfd + rlimit + F-1 tail)"
+            loader.matches("demand 160").count(),
+            4,
+            "stage_span live demand quadruple drifted (ipv6 + sched + denial + HELD) \
+             -- Re-aim (corr-ext-smp-pins): post-union lanes re-measured demand 159 -> 160"
         );
         // The lib.rs loader arm tracks live.
         assert_eq!(
@@ -371,7 +375,7 @@ mod tests {
         }
         let decl_total = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
-            decl_total, 1_118, /* Re-aim (integrator, audit-merge-37 union): post-window drift */
+            decl_total, 1_127, /* Re-aim (corr-ext-smp-pins): +9 decls landed post-union incl. this lane's END decl */ /* Re-aim (integrator, audit-merge-37 union): post-window drift */
             "decl census drifted"
         );
         let mut seen = std::collections::HashSet::new();
@@ -611,7 +615,7 @@ mod tests {
         // the needle/comment references).
         assert_eq!(
             sites,
-            769 + 11, // union tip 769 (audited 759 + rev-memfd 5 + rev-rlimit 5) + own-file `fn defect_` text sites
+            773 + 11, // Re-aim (corr-ext-smp-pins): union tip 773 (audited 759 + rev-memfd 5 + rev-rlimit 5 + ext-smp-concurrency 2 + rev-w25-unshare 2) + own-file `fn defect_` text sites
             "defect fn-site census drifted (audited 759 + own-file sites)"
         );
     }

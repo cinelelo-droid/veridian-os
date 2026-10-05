@@ -84,7 +84,11 @@ mod tests {
         }
         let f = flat(&leg);
         assert!(
-            f.contains("ifexits%W25_ENTER_STRIDE==0{print(\"[vmm_smoke]w25enter\");print_u64(exits);print(\"\\n\");}matchvcpu_run(vcpu_cptr,&mutexit,&mutp0,&mutp1)"),
+            f.contains("ifexits%W25_ENTER_STRIDE==0{print(\"[vmm_smoke]w25enter\");print_u64(exits);print(\"\\n\");}#[cfg(feature=\"ext-smp-concurrency\")]letrun_result=ifletSome((kind,info,value))=ap_io{exit=kind;p0=info;p1=value;Ok(())}else{vcpu_run(vcpu_cptr,&mutexit,&mutp0,&mutp1)}"),
+            /* Re-aim (corr-ext-smp-pins): the ext-smp-concurrency grant
+               interposed the deferred-AP ap_io dispatch between the
+               enter marker and the match; both cfg arms still call
+               vcpu_run and the marker still leads the dispatch. */
             "enter marker must sit immediately before the vcpu_run match"
         );
     }

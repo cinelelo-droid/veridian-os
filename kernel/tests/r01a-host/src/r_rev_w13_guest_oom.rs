@@ -438,7 +438,7 @@ mod tests {
         let halt_arm = leg
             .find("VCPU_RUN_EXIT_HALT | VCPU_RUN_EXIT_PAUSE")
             .expect("HALT arm");
-        let window = &leg[halt_arm..halt_arm + 4_000 /* Re-aim (sweep-w16-census): halt census window widened -- census print sits at leg +258673 */];
+        let window = &leg[halt_arm..halt_arm + 4_600 /* Re-aim (corr-ext-smp-pins): the ext-smp ap_io dispatch pushed halt_streak>=48 to +4482 */ /* Re-aim (sweep-w16-census): halt census window widened -- census print sits at leg +258673 */];
         assert!(
             window.contains("w4 guest halt after exits="),
             "the halt arm prints the census waypoint"

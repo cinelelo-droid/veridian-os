@@ -123,7 +123,12 @@ mod tests {
         // `v` is genuinely 64-bit on every named kind.
         let leg = read_anchor(LEG);
         for needle in [
-            "con::MsrWrite::Efer => efer,",
+            "con::MsrWrite::Efer => {",
+            /* Re-aim (corr-ext-smp-pins): the ext-smp-concurrency grant
+               split the Efer reply arm into a cfg-gated block -- the
+               feature arm reads VCPU_SREG_EFER live and the
+               not(feature) arm keeps the cached `efer`
+               (linux_leg.rs:18223,18298). */
             "con::MsrWrite::FsBase => fs_base,",
             "con::MsrWrite::GsBase => gs_base,",
             "con::MsrWrite::Apic => lapic.read(msr),",

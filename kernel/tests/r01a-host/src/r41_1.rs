@@ -628,7 +628,10 @@ mod tests {
         );
         // Currency records stay result.is_ok()-gated (§9.5).
         assert!(
-            vm.contains("if result.is_ok() {"),
+            vm.contains("if result.is_ok() && completed_guest_exit {"),
+            /* Re-aim (corr-ext-smp-pins): the guest-apic-bus grant added
+               the completed_guest_exit conjunct (vm.rs:2241) -- the
+               is_ok gate survives inside the conjunct. */
             "run lost the currency-record success gate"
         );
     }
@@ -690,7 +693,12 @@ mod tests {
             "svm.rs lost the INT_CTL offset"
         );
         assert!(
-            vm.contains("Some(vector) => (vector as u32, 1 << 8), // V_IRQ"), /* Re-aim (sweep-w13): V_IRQ ctl now bound in the pending-consumption match arm, still 1 << 8 */
+            vm.contains("vmcb.set_int_control(ctl | (1 << 8))"),
+            /* Re-aim (corr-ext-smp-pins): the guest-apic-bus grant rewrote
+               the V_IRQ arm as a sibling-preserving write -- pending's
+               vector still lands via set_int_vector and the ctl word keeps
+               bit 8 armed (vm.rs:3256-59). */
+            /* Re-aim (sweep-w13): V_IRQ ctl now bound in the pending-consumption match arm, still 1 << 8 */
             "vm.rs lost the per-entry V_IRQ write"
         );
         assert!(

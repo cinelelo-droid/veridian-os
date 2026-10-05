@@ -1,0 +1,157 @@
+LANE:      corr-ext-smp-pins (corr/ext-smp-pins)
+           -- the sweep lane re-aiming the 18 pins left
+           expected-red by the ext-smp-concurrency merge
+           (0136f6ebc, the kernel implementation grant:
+           svm.rs set_guest_efer EFER_SVME + sreg idx39,
+           INTR/NMI intercepts MISC2->MISC1, STI-before-
+           VMRUN, svm_exit_advances_rip; vm.rs guest_apic
+           Bus + guest_apic_runtime mod + the V_IRQ
+           sibling-preserving write + halted flag; NEW
+           kernel/src/guest_apic.rs +
+           kernel/src/vm/guest_apic_runtime.rs under
+           feature guest-apic-bus; cap/space.rs populated
+           bitmap).
+TIMESTAMP: 2026-10-05 UTC
+RUNNER:    worktree
+           /home/ubuntu/repos/veridian-os-corr-ext-smp-pins
+           (lane branched off origin/wave1/integration tip
+           2733b891f)
+BASE:      wave1/integration @2733b891f (paired worktree
+           /tmp/corr-pins-base, detached)
+BRANCH:    corr/ext-smp-pins (lane corr-ext-smp-pins)
+PR:        base wave1/integration, title
+           `corr-ext-smp-pins: sweep 18 stale pins`
+VERDICT:   all 18 swept pins healed -- every failure
+           classified stale-lexical or census-literal
+           (the two sanctioned re-aim classes), each
+           re-aimed site carries a
+           `Re-aim (corr-ext-smp-pins)` provenance tag,
+           zero OTHER-class and zero [DECISAO]-grade
+           real-bug reds attributable to the merge;
+           plus 8 fold-caused heals (the 2 direct
+           F-AM12-1 pins + 6 marker/dedup-census
+           pins the dup had double-counted).
+           9 new reds, all the sanctioned
+           integrator-owned frozen-scope class
+           (attribution below).
+
+SWEPT PINS: 18 / 18 healed
+  stale-lexical (15):
+    r29_4::tests::nrips_precondition_precedes_guest_state
+    r29_7::tests::every_guest_efer_writer_keeps_svme_pin
+    r30_6::tests::currency_records_stay_behind_the_is_ok_gate
+    r41_1::tests::injection_staged_vs_live
+    r41_1::tests::run_gate_asymmetry
+    r_class_audit3::tests::c3a_drop_callsite_census_exact
+    r_corr_w17_producer_absence::tests::corr_rev1_model_64bit_replies_verbatim
+    r_rev_w13_guest_oom::tests::halt_semantics_from_code_and_log
+    r_rev_w14_console_echo::tests::census_shape_sites_and_ordering_rederived
+    r_rev_w14_userfault_thread7::tests::fault_site_entry_chain_rederived
+    r_vmm_audit1::tests::f_vmm_1_8_table_mut_direct_map_deref
+    r_vmm_corr::tests::f_vmm_1_8_safety_docs_and_owned_bits_rmw
+    r_vmm_rev1::tests::minors_and_notes_needles_verified
+    r_w14_console_echo::tests::halt_arm_census_ordering
+    r_w25_exit_freeze::tests::enter_marker_and_snapshot_wired
+  census literals (3):
+    r_audit_merge37::tests::decl_census          (1118 -> 1127)
+    r_audit_merge37::tests::merge_unions_verified (900 -> 908; loader band 4047/159 -> 4048/160)
+    r_audit_merge37::tests::defect_states_verbatim (769+11 -> 773+11)
+
+HEALED BY FIX (2, not re-aims): the w25-sched union
+  splice left TWO `"init/src/loader.rs" => 5_260`
+  match arms (lib.rs) with divergent provenance
+  chains (F-AM12-1 dup class); the lane folded them
+  onto one surviving row (heal tag at head, shared
+  chain verbatim, w25-ipv6 tail grafted verbatim).
+    r_audit_merge37::tests::healed_09c0a491f_splice_verified
+    r_audit_merge12_w1::tests::defect_am12_1_dup_loader_arm
+
+SCOPE: record surfaces only -- the 15 re-aimed sibling
+  pin files (assert literals + provenance tags only),
+  this lane's own pin file + lib.rs x3 + the dup-arm
+  fold + TRACK-U END row
+  + corr doc + this sidecar + gate logs + .gitignore
+  negations. Zero kernel/src/shared/init/libveridian/
+  vmm_smoke/tools/crates bytes (pinned by
+  corr_scope_declared_surfaces).
+
+NOT RE-AIMED (verified non-ext-smp-class):
+  - the eight working-tree scope pins
+    (r_rev_w18_starve_bound, r_rev_w18_syscall_census,
+    r_rev_w19_net_traffic, r_rev_w19_probe_wedge,
+    r_rev_w19_reset_trampoline, r_rev_w19_rng_bind,
+    r_rev_w19_second_boot, r_rev_w19_vm_reset_op,
+    r_rev_w20_pdptr_shadow::zero_unowned_production_bytes)
+    self-heal at a clean committed tip -- their
+    `git diff merge_base..HEAD`/`integration..HEAD`
+    needles are empty on committed state.
+  - r_rev_w16_intx_isr defect cluster
+    (defect_m_intxrev_rev1_gate_not_occupancy,
+    mechanisms_verbatim, starvation_free_by_shape,
+    inject_mechanism_rederived) and
+    r40_1::dispatch_arm_set_is_the_frozen_77 -- red at
+    the pre-merge base at the same sites; inherited
+    defect/prior-lane residuals, not ext-smp stale
+    literals. The w16 defect class is a pending-corr
+    finding, not a re-aimable needle.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  head-relative self-purity/scope pins on prior lanes
+  reading this lane's record-surface edits as touches
+  inside their frozen scopes (a prior lane's frozen
+  scope cannot name a successor lane's file); sibling
+  census/TRACK-U/lib.rs literal drift on the +1 END row
+  + +1 END decl + MODS/ROWS admits; inherited reds
+  already red at base (see PAIRED ATTRIBUTION).
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
+  base  /tmp/corr-pins-base @2733b891f detached:
+        test result: FAILED. 10785 passed; 817 failed;
+        19 ignored; 0 measured; 0 filtered out;
+        finished in 112.62s
+        (sorted list kernel/logs/corr-ext-smp-pins/
+        base-failed.txt; verbatim suite log
+        base-suite.log)
+  head  corr/ext-smp-pins @HEAD (this lane):
+        test result: FAILED. 10807 passed; 800 failed;
+        19 ignored; 0 measured; 0 filtered out;
+        finished in 75.83s
+        (sorted list kernel/logs/corr-ext-smp-pins/
+        head-failed.txt; verbatim suite log
+        head-suite.log)
+  base-only (healed, base-red -> head-green): 26
+        the 18 swept pins (table above) +
+        the 2 dup-arm-fix heals +
+        6 bonus marker/dedup-census heals the fold
+        caused (the dup row double-counted
+        `Re-aim (audit-merge-21)` / `heal (audit-merge-27)`
+        marks; the fold restored each singleton):
+          r_audit_merge21::tests::lane_bookkeeping
+          r_audit_merge22::tests::lane_bookkeeping
+          r_audit_merge_28::tests::heals_and_dedup_honest
+          r_audit_merge31::tests::heals_and_dedup_honest
+          r_audit_merge32::tests::heals_and_dedup_honest
+          r_audit_merge33::tests::heals_and_dedup_honest
+  head-only (new red): 9, all the sanctioned
+        integrator-owned frozen-scope class (a prior
+        lane's frozen scope cannot name a successor
+        lane's file -- same class corr-w25-unshare's
+        sidecar documents):
+        corr_scope_records_and_declared_surfaces_only (1):
+          r_corr_w25_dns_resolve
+        corr_scope_record_surfaces_only (7):
+          r_corr_w25_eventfd, r_corr_w25_fifo_pipe,
+          r_corr_w25_fileio_persist, r_corr_w25_signalfd,
+          r_corr_w25_splice, r_corr_w25_sysv_msq,
+          r_corr_w25_sysv_shm
+        bookkeeping (1):
+          r_rev_w16_unsafe_docs ("reviewed-lane byte
+          touched: docs/tracku/CORR_EXT_SMP_PINS.md")
+
+GATES:
+  - host pin suite (paired, serialized): verbatim tails
+    above + sorted FAILED lists under
+    kernel/logs/corr-ext-smp-pins/
+  - bash tools/check-abi-freeze.sh
+  - US-ASCII on authored surfaces; rustfmt on
+    r_corr_ext_smp_pins.rs; zero kernel/src bytes

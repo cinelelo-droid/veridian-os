@@ -94,7 +94,14 @@ mod tests {
         let callsites = svm.matches(".set_guest_efer(").count();
         let armed = svm.matches(".set_guest_efer(EFER_SVME)").count()
             + svm.matches(".set_guest_efer(self.msrs.efer|EFER_SVME)").count()
-            + svm.matches(".set_guest_efer(guest_efer)").count(); // host-inherited
+            + svm.matches(".set_guest_efer(guest_efer)").count() // host-inherited
+            + svm.matches(".set_guest_efer(value)").count(); // Re-aim (corr-ext-smp-pins): the sreg-idx39 arm delegates to the setter, which ORs EFER_SVME (svm.rs:1157,1380) -- armed by construction
+        // The delegation is only armed because the setter ORs the bit:
+        // keep that proved too.
+        assert!(
+            svm.contains("self.write_u64(VMCB_SAVE_EFER,value|EFER_SVME)"),
+            "set_guest_efer lost the EFER_SVME OR the idx39 arm inherits"
+        );
         assert_eq!(
             callsites, armed,
             "a new `set_guest_efer` call site appeared — audit it for \

@@ -448,10 +448,10 @@ mod tests {
         assert!(svm.contains("SAFETY:`phys`mustnameapage-aligned,PMM-ownedNPTframe"));
         assert!(svm.contains("letmisc1=self.read_u64(VMCB_CONTROL_INTERCEPT_MISC1)?;"));
         assert!(svm.contains("(misc1&!BASIC_MISC1_INTERCEPTS)|BASIC_MISC1_INTERCEPTS"));
-        assert!(svm.contains("letmisc2=self.read_u32(VMCB_CONTROL_INTERCEPT_MISC2)?;"));
-        assert!(svm.contains("(misc2&!INTR_MISC2_INTERCEPTS)|INTR_MISC2_INTERCEPTS"));
+        assert!(svm.contains("letmisc1=self.read_u32(VMCB_CONTROL_INTERCEPT_MISC1)?;")); // Re-aim (corr-ext-smp-pins): INTR/NMI intercepts moved MISC2->MISC1 (svm.rs:1108)
+        assert!(svm.contains("(misc1&!INTR_MISC1_INTERCEPTS)|INTR_MISC1_INTERCEPTS")); // Re-aim (corr-ext-smp-pins): INTR r-m-w now on misc1 vs INTR_MISC1_INTERCEPTS (svm.rs:1111)
         assert!(svm.contains("constBASIC_MISC1_INTERCEPTS:u64="));
-        assert!(svm.contains("constINTR_MISC2_INTERCEPTS:u32="));
+        assert!(svm.contains("constINTR_MISC1_INTERCEPTS:u32=")); // Re-aim (corr-ext-smp-pins): the owned-bits const renamed INTR_MISC2_->INTR_MISC1_INTERCEPTS (svm.rs:132)
         let vmx = flat(&read_anchor(VMX_RS));
         assert!(vmx.contains("SAFETY:`phys`mustnameapage-aligned,PMM-ownedEPTframe"));
     }
