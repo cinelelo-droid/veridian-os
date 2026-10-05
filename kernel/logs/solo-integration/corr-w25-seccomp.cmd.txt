@@ -12,8 +12,13 @@ BRANCH: corr/w25-seccomp (worktree
 COMMITS: see `git log e84a710c5..HEAD --oneline` on the
       branch -- the record-surface commit
       (TRACK-U + init.c + review addendum + corr doc + pin +
-      lib.rs x3 + .gitignore) then the gate-evidence commit
-      (paired logs + this sidecar's verbatim tails).
+      lib.rs x3 + .gitignore), the gate-evidence commit
+      (paired logs + this sidecar's verbatim tails), and the
+      upstream merge `2c0b00781` (wave1/integration tip
+      61dcd4de9: corr-w25-ipv6 + corr-ext-smp-pins +
+      corr-w25-sched landed mid-lane; conflicts were
+      bookkeeping append-order unions in TRACK-U / lib.rs
+      MODS+END / .gitignore; paired suite re-run post-merge).
 PR: base wave1/integration (URL recorded in the lane report
       and the TRACK-U row).
 
@@ -90,7 +95,7 @@ EXPECTED-RED (paired base-vs-head FAILED-name diff):
           the w25-seccomp lineage's.
 
   head-only newly-red (sibling self-purity/scope classes;
-  all integrator-owned, none lane-authored -- 31 actual,
+  all integrator-owned, none lane-authored -- 30 actual,
   verbatim list under GATES below):
       other lanes' frozen corr-scope / zero-production-bytes /
       END-bookkeeping pins that classify this lane's single
@@ -111,21 +116,25 @@ GATES (actual results, 2026-10-05):
            --lib r_corr_w25_seccomp
        -> 6 passed; 0 failed (6/6 green).
   2. Paired base/head host suite (from /tmp, detached base
-     worktree /tmp/vos-base-corr-w25sc at e84a710c5 vs this
+     worktree /tmp/vos-base-corr-w25sc at 61dcd4de9 (the
+     wave1/integration tip at merge -- corr-w25-ipv6,
+     corr-ext-smp-pins, corr-w25-sched landed mid-lane;
+     the merge is bookkeeping append-order unions) vs this
      branch HEAD):
        base -> kernel/logs/corr-w25-seccomp/base-suite.log
-           test result: FAILED. 10821 passed; 828 failed;
-           19 ignored; finished in 56.71s
+           test result: FAILED. 10860 passed; 805 failed;
+           19 ignored; finished in 110.66s
        head -> kernel/logs/corr-w25-seccomp/head-suite.log
-           test result: FAILED. 10798 passed; 857 failed;
-           19 ignored; finished in 60.88s
+           test result: FAILED. 10838 passed; 833 failed;
+           19 ignored; finished in 108.77s
        sorted FAILED names -> {base,head}-failed.txt
-       (828 base / 857 head).
+       (805 base / 833 head).
      comm -23 base-failed.txt head-failed.txt (healed,
      verbatim):
        r_rev_w25_seccomp::tests::defect_n_w25sc_rev2_tracku_test_count
        r_rev_w25_seccomp::tests::defect_n_w25sc_rev3_kil_comment_falsified
-     comm -13 (newly-red on head, 31 pins verbatim):
+     comm -13 (newly-red on head, 30 pins verbatim):
+       r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
        r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
        r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
        r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
@@ -138,7 +147,9 @@ GATES (actual results, 2026-10-05):
        r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes
        r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
        r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+       r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
        r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+       r_corr_w25_sched::tests::corr_scope_zero_production_bytes
        r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
        r_corr_w25_splice::tests::corr_scope_record_surfaces_only
        r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
@@ -150,13 +161,10 @@ GATES (actual results, 2026-10-05):
        r_rev_w16_unsafe_docs::tests::bookkeeping
        r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
        r_rev_w21_blk_write::tests::zero_unowned_production_bytes
-       r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
-       r_rev_w21_console_open::tests::zero_unowned_production_bytes
+       r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
        r_rev_w25_file_mmap::tests::impl_scope_zero_production
-       r_rev_w25_sched::tests::impl_bookkeeping_verbatim
-       r_rev_w25_sched::tests::rev_bookkeeping
        r_w24_http_complete::tests::lane_scope_is_evidence_only
-       -- all 31 are other lanes' frozen scope/self-purity /
+       -- all 30 are other lanes' frozen scope/self-purity /
        END-bookkeeping pins tripping on this lane's declared
        tools byte + END row; integrator/queue-owned, none
        lane-authored.

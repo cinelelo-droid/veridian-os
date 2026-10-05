@@ -1,16 +1,11 @@
 r26_2::tests::driver_domains_table_pairs_disjoint_source_pin
 r26_8::tests::driver_domains_table_pairs_disjoint_source_pin
-r29_4::tests::nrips_precondition_precedes_guest_state
 r29_5::tests::driver_domains_windows_in_bounds_and_disjoint
-r29_7::tests::every_guest_efer_writer_keeps_svme_pin
-r30_6::tests::currency_records_stay_behind_the_is_ok_gate
 r36_2::tests::migrated_span_bounds_source_pin
 r40_1::tests::const_table_census_96_names_87_rows
 r40_1::tests::dispatch_arm_set_is_the_frozen_77
 r41_1::tests::hypervisor_decision_point_count_is_55
-r41_1::tests::injection_staged_vs_live
 r41_1::tests::interrupt_window_is_svm_shaped
-r41_1::tests::run_gate_asymmetry
 r41_ev::tests::staging_span_relocation_probe
 r42_2::tests::arch_subsplits_verbatim_and_rederived
 r42_2::tests::per_cluster_table_sums_and_rederives
@@ -21,7 +16,6 @@ r_audit_merge10::tests::merge_unions_verified
 r_audit_merge11::tests::merge_unions_verified
 r_audit_merge11_w1::tests::merge_unions_verified
 r_audit_merge12::tests::merge_unions_verified
-r_audit_merge12_w1::tests::defect_am12_1_dup_loader_arm
 r_audit_merge12_w1::tests::merge_unions_verified
 r_audit_merge13::tests::merge_unions_verified
 r_audit_merge13_w1::tests::merge_unions_verified
@@ -35,10 +29,8 @@ r_audit_merge18::tests::merge_unions_verified
 r_audit_merge19::tests::heal_n_am19_1_decl_templates_restored
 r_audit_merge19::tests::merge_unions_verified
 r_audit_merge20::tests::merge_unions_verified
-r_audit_merge21::tests::lane_bookkeeping
 r_audit_merge21::tests::merge_unions_verified
 r_audit_merge21::tests::reaims_and_arithmetic_honest
-r_audit_merge22::tests::lane_bookkeeping
 r_audit_merge22::tests::merge_unions_verified
 r_audit_merge22::tests::reaims_and_arithmetic_honest
 r_audit_merge23::tests::merge_unions_verified
@@ -57,14 +49,11 @@ r_audit_merge29::tests::sanctioned_supersessions_honest
 r_audit_merge30::tests::heals_and_dedup_honest
 r_audit_merge30::tests::merge_unions_verified
 r_audit_merge30::tests::sanctioned_supersessions_honest
-r_audit_merge31::tests::heals_and_dedup_honest
 r_audit_merge31::tests::merge_unions_verified
 r_audit_merge31::tests::sanctioned_supersessions_honest
 r_audit_merge32::tests::defect_m_am32_1_loader_marker_orphan
-r_audit_merge32::tests::heals_and_dedup_honest
 r_audit_merge32::tests::merge_unions_verified
 r_audit_merge32::tests::sanctioned_supersessions_honest
-r_audit_merge33::tests::heals_and_dedup_honest
 r_audit_merge33::tests::merge_unions_verified
 r_audit_merge33::tests::sanctioned_supersessions_honest
 r_audit_merge34::tests::defect_states_verbatim
@@ -76,7 +65,6 @@ r_audit_merge36::tests::defect_states_verbatim
 r_audit_merge36::tests::merge_unions_verified
 r_audit_merge37::tests::decl_census
 r_audit_merge37::tests::defect_states_verbatim
-r_audit_merge37::tests::healed_09c0a491f_splice_verified
 r_audit_merge37::tests::merge_unions_verified
 r_audit_merge4::tests::central_table_at_merged_truth
 r_audit_merge4::tests::marker_provenance
@@ -87,7 +75,6 @@ r_audit_merge_27::tests::heals_and_dedup_honest
 r_audit_merge_27::tests::merge_unions_verified
 r_audit_merge_27::tests::sanctioned_supersessions_honest
 r_audit_merge_28::tests::defect_states_verbatim
-r_audit_merge_28::tests::heals_and_dedup_honest
 r_audit_merge_28::tests::merge_unions_verified
 r_audit_merge_28::tests::sanctioned_supersessions_honest
 r_boot_rev1::tests::rev1_recount_mechanical
@@ -95,7 +82,6 @@ r_class3_corr::tests::recount_cells_corrective_truth
 r_class_audit1::tests::recount_cells_merged_truth
 r_class_audit2::tests::class_census_counts
 r_class_audit2::tests::recount_cells
-r_class_audit3::tests::c3a_drop_callsite_census_exact
 r_class_audit3::tests::recount_cells_unchanged
 r_class_rev1::tests::recount_cells_unchanged
 r_class_rev_corr_rev1::tests::recount_cells_unchanged
@@ -112,6 +98,7 @@ r_conf_r2_rev1::tests::kernel_src_recount_unchanged
 r_conf_rev::tests::kernel_src_recount_unchanged
 r_corr2_echo_gate_defaults::tests::evidence_and_bookkeeping
 r_corr_echo_gate_defaults::tests::evidence_and_bookkeeping
+r_corr_ext_smp_pins::tests::corr_reaimed_literals_verified
 r_corr_ipc_fase0::evidence_and_bookkeeping
 r_corr_ipc_fase1::tracker_census
 r_corr_w10_ddenv_effective_scope::tests::corr_tracker_census
@@ -131,7 +118,6 @@ r_corr_w15_syscall_delivery::tests::corr_rev4_reflect_debit_gated_on_commit
 r_corr_w16_intx_isr::tests::corr_rev1_every_commit_names_the_door_state
 r_corr_w17_clean_reboot::tests::corr_rev1_commit_drains_kernel_parks
 r_corr_w17_clean_reboot::tests::corr_rev1_drain_bound_covers_queue_depth
-r_corr_w17_producer_absence::tests::corr_rev1_model_64bit_replies_verbatim
 r_corr_w19_net_traffic::tests::corr_rev6_stage_span_healed_upstream
 r_corr_w1_reclaim_thread::tests::evidence_and_bookkeeping
 r_corr_w1_vmx_exec_kvm::tests::evidence_and_bookkeeping
@@ -344,7 +330,6 @@ r_rev_w10_guest_tick::tests::rev_kernel_census_rederived
 r_rev_w11_hpet_ioapic::tests::rev_leg_wiring_if_gate_door_anchors
 r_rev_w11_hpet_ioapic::tests::rev_tracker_census_and_bookkeeping
 r_rev_w13_guest_oom::tests::defect_n_w13go_rev5_stage_span_comment_stale
-r_rev_w13_guest_oom::tests::halt_semantics_from_code_and_log
 r_rev_w13_guest_oom::tests::union_reaims_verified
 r_rev_w13_pci_hostbridge::tests::census_literals_rederived
 r_rev_w13_pic_8259::tests::review_evidence_and_bookkeeping
@@ -353,11 +338,9 @@ r_rev_w13_self_ipi::tests::stage_span_reaim_and_sibling_literals
 r_rev_w13_uart16550_rx::tests::census_literals_rederived
 r_rev_w13_uart16550_rx::tests::leg_wiring_single_door_rederived
 r_rev_w13_virtio_rng::tests::census_literals_rederived
-r_rev_w14_console_echo::tests::census_shape_sites_and_ordering_rederived
 r_rev_w14_console_echo::tests::diff3_heal_and_live_cells_rederived
 r_rev_w14_console_echo::tests::same_arm_zero_doors_and_pacing_rederived
 r_rev_w14_userfault_thread7::tests::census_literals_rederived
-r_rev_w14_userfault_thread7::tests::fault_site_entry_chain_rederived
 r_rev_w14_userfault_thread7::tests::fix_wiring_and_demand_rederived
 r_rev_w14_virtio_blk_e2e::tests::leg_wiring_feed_and_halt_rederived
 r_rev_w14_virtio_blk_e2e::tests::script_and_model_surface_rederived
@@ -473,8 +456,6 @@ r_rev_w25_guest_shell::tests::defect_n_w25gs_rev3_s5_commit_wording
 r_rev_w25_guest_shell::tests::impl_scope_and_heals
 r_rev_w25_inotify::tests::impl_record_surfaces
 r_rev_w25_inotify::tests::impl_scope_zero_production
-r_rev_w25_ipv6::tests::defect_m_w25v6_rev2_end_comment_describes_forked
-r_rev_w25_ipv6::tests::defect_n_w25v6_rev3_denial_provenance_unnamed
 r_rev_w25_ipv6::tests::stage_span_prov_chain
 r_rev_w25_memfd_seal::tests::merge_scope_zero_production_bytes
 r_rev_w25_memfd_seal::tests::stage_span_chain_honest
@@ -499,7 +480,8 @@ r_rev_w25_pthread::tests::impl_record_surfaces
 r_rev_w25_ptrace::tests::stage_span_chain_honest
 r_rev_w25_rlimit_rusage::tests::defect_C_w25rl_rev1_stage_span_band
 r_rev_w25_rtc_wallclock::tests::stage_span_reaim_and_denial
-r_rev_w25_sched::tests::defect_n_w25sd_rev2_mods_rows_sorted_admit
+r_rev_w25_sched::tests::impl_bookkeeping_verbatim
+r_rev_w25_sched::tests::rev_bookkeeping
 r_rev_w25_seccomp::tests::defect_C_w25sc_rev1_stage_span_band_denies
 r_rev_w25_seccomp::tests::defect_n_w25sc_rev2_tracku_test_count
 r_rev_w25_seccomp::tests::defect_n_w25sc_rev3_kil_comment_falsified
@@ -637,14 +619,11 @@ r_vfscore_r1_rev1::tests::recount_cells_merged_truth
 r_vfscore_r2_corr::tests::recount_cells_merged_truth
 r_vfscore_rev1::tests::recount_cells_merged_truth
 r_vmm_audit1::tests::f_vmm_1_2_inject_writes_fields_unlatched
-r_vmm_audit1::tests::f_vmm_1_8_table_mut_direct_map_deref
 r_vmm_corr::tests::f_vmm_1_1_doors_refuse_gpa_at_or_past_limit
 r_vmm_corr::tests::f_vmm_1_1_range_door_bounds_the_end
 r_vmm_corr::tests::f_vmm_1_2_field_writers_censused_latch_bound
 r_vmm_corr::tests::f_vmm_1_2_inject_delivers_under_the_held_latches
-r_vmm_corr::tests::f_vmm_1_8_safety_docs_and_owned_bits_rmw
 r_vmm_rev1::tests::inject_latch_census_verified
-r_vmm_rev1::tests::minors_and_notes_needles_verified
 r_w10_ddenv_effective_scope::tests::tracker_census
 r_w10_guest_tick::tests::evidence_and_bookkeeping
 r_w11_hpet_ioapic::tests::evidence_and_bookkeeping
@@ -658,7 +637,6 @@ r_w13_self_ipi::tests::evidence_and_bookkeeping
 r_w13_uart16550_rx::tests::evidence_and_bookkeeping
 r_w13_virtio_rng::tests::evidence_and_bookkeeping
 r_w14_console_echo::tests::evidence_and_bookkeeping
-r_w14_console_echo::tests::halt_arm_census_ordering
 r_w14_userfault_thread7::tests::stage_span_aimed_to_87
 r_w14_virtio_msix::tests::evidence_and_bookkeeping
 r_w15_blk_mount::tests::dsdt_empty_scope_pinned
@@ -714,7 +692,6 @@ r_w25_blk_write_path::tests::stage_span_reaimed
 r_w25_dns_resolve::tests::stage_span_reaimed
 r_w25_epoll::tests::stage_span_reaimed
 r_w25_eventfd::tests::stage_span_reaimed
-r_w25_exit_freeze::tests::enter_marker_and_snapshot_wired
 r_w25_fcntl_lock::tests::stage_span_reaimed
 r_w25_fd_notify::tests::stage_span_reaimed
 r_w25_fifo_pipe::tests::stage_span_reaimed
