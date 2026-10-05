@@ -160,10 +160,26 @@ pin assertions are byte-identical to the merged review.
   `limit: 4046` / `demand 158` literals that the
   integrator's `9efdc3137` heal replaced. Heal
   supersession -- not this lane's surface.
+- `r_rev_w25_rlimit_rusage::review_bookkeeping` is
+  base-carried red at both ends ("rev row not
+  singleton", 0 found): the review lane's own TRACK-U
+  `| w25-rlimit-rusage-rev |` row is committed at the
+  rev lane tip `10ef2adec^2` but ABSENT at the
+  integrator's merge result `10ef2adec` -- the
+  union-loss class (a merge resolution dropped the
+  lane's END row). Integrator-owned drift.
 - The rev lane's END decl comment block in lib.rs writes
   "1c/0M/1m/2n" while the review's own verdict is
   1c/0M/1m/3n -- a base-carried miscount in the frozen
   block, listed not fixed.
+- `r_rev_w25_rtc_wallclock::stage_span_reaim_and_denial`
+  ("loader.rs lost limit: 4021") and the sibling
+  `corr_scope_declared_surfaces` pins of corr lanes
+  already merged (corr-w25-sysv-sem, corr-w25-posix-timer
+  -- their frozen deltas read `[]` over a merge-base that
+  resolves to their own landed tip) are red at both
+  ends -- the same base-carried classes, not this lane's
+  attribution.
 
 ## Gates
 
