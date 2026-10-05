@@ -1,0 +1,150 @@
+audit-merge-38 -- integrator-quality audit of
+8740e6201..61dcd4de9 on wave1/integration. Lane card:
+docs/tracku/AUDIT_MERGE_38.md; audit doc:
+docs/audits/AUDIT-MERGE-38.md; pins:
+kernel/tests/r01a-host/src/r_audit_merge38.rs; evidence:
+kernel/logs/audit-merge-38/.
+
+Lane admission (verbatim convention): branch audit/merge-38
+off origin/wave1-integration tip 61dcd4de9; PR base
+wave1/integration. TRACK-U +1 END row | audit-merge-38 | +
+lib.rs x3 (sorted MODS + sorted ROWS + END decl) + sidecar +
+gate logs + .gitignore +2 negations
+(!kernel/logs/audit-merge-38/**/*.{log,txt}) + TWO
+sanctioned in-lane provenance re-grafts (heal-tagged):
+the w25-seccomp stage_span prov clause re-grafted on the
+loader mega-line between the unshare and ipv6 entries with
+its measured evidence verbatim and the falsified held-band
+tail superseded (m-AM38-1 -- rev-seccomp's defect_C pin
+negates `= demand 159, band 3888..4047 HELD` on that row),
+and the rev-w25-sched arm prov tail re-grafted verbatim at
+the surviving loader arm row's chain tail (m-AM38-2). ZERO
+other production bytes; ZERO kernel/src/shared/libveridian
+bytes.
+
+==========================================================
+PAIRED-SUITE GATE -- host lib suite, base vs head
+==========================================================
+
+  base suite (detached worktree at 8740e6201):
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/
+      veridian-os-am38-base \
+      CARGO_TARGET_DIR=<base-target> \
+      cargo test --manifest-path <base>/
+      kernel/tests/r01a-host/Cargo.toml --lib
+    test result: FAILED. 10717 passed; 793 failed; 19
+      ignored; 0 measured; 0 filtered out; finished in
+      83.27s
+    (kernel/logs/audit-merge-38/suite-base.log +
+      suite-base-failed.txt, 793 names sorted)
+  head suite (this lane's tip):
+    same recipe, R01A_HOST_REPO_ROOT=
+      /home/ubuntu/repos/veridian-os-audit-merge-38,
+      CARGO_TARGET_DIR=<head-target>
+    test result: FAILED. 10870 passed; 807 failed; 19
+      ignored; 0 measured; 0 filtered out; finished in
+      84.63s
+    (suite-head.log + suite-head-failed.txt, 807 names)
+  comm diff (sorted FAILED-name set diff):
+    head-only 24 (comm-head-only.txt), base-only 10
+      (comm-base-only.txt) -- fully classified below.
+  own-module: cargo test --lib r_audit_merge38::
+    test result: ok. 12 passed; 0 failed; 0 ignored; 0
+      measured; 11684 filtered out; finished in 0.14s
+    (both m-AM38 defect pins assert the healed re-graft
+      state and are GREEN at this lane's tip -- zero own
+      expected-red)
+  check-abi-freeze: PASS (all 74 manifest-touching
+    transitions since gated manifest 3bb2feb4a4e3
+    amendment-covered; frozen surface identical to the
+    committed manifest -- regen provenance verified).
+  US-ASCII: authored files CLEAN.
+  paired diff = this lane's own newly-red set only:
+    NONE -- zero r_audit_merge38::* names in either comm
+    list.
+
+PAIRED ATTRIBUTION (sorted comm of the FAILED-name sets):
+
+head-only (24), all classified -- every name is a
+window-lane-authored pin whose asserted surface was
+superseded by a LATER in-window landing (integrator-owned
+stale-pin class; re-aim candidates for future corr lanes);
+none are union-integrity faults and none are this lane's:
+
+  * superseded by the integrator F-1 stage_span heal
+    4048 -> 4051 / demand 163 (42e2c5aad):
+    r_rev_w25_ipv6::stage_span_prov_chain (asserts 4048);
+    r_rev_w25_seccomp::defect_C_w25sc_rev1_stage_span_band_
+    denies (asserts limit == 4048 -- born-red at the same
+    merge's F-1 heal; its held-band negation needle is
+    also the reason m-AM38-1's re-graft supersedes the
+    falsified `HELD` tail instead of re-committing it);
+    r_rev_w25_seccomp::stage_span_prov_verbatim_at_end
+    (asserts the prov chain ENDS at w25-seccomp -- the F-1
+    entry follows it);
+    r_rev_w25_unshare::stage_span_band_holds (asserts
+    limit == 4047 + unshare-at-END);
+    r_rev_w25_rlimit_rusage::defect_C_w25rl_rev1_
+    stage_span_band (asserts the pre-heal band);
+    r_corr_w25_rlimit_rusage::corr_rev1_stage_span_
+    integrator_healed (asserts the superseded heal
+    literal);
+    r_corr_ext_smp_pins::corr_reaimed_literals_verified
+    (asserts `limit: 4048` singleton -- authored while
+    4048 was live, superseded at its own landing);
+    impl stage_span_reaimed x4: r_w25_ipv6 / r_w25_sched /
+    r_w25_seccomp / r_w25_unshare (assert their own
+    lane-tip measured bands, superseded by 4051).
+  * audit-merge-37 pinned-tip censuses gone stale
+    (sanctioned drift -- its pinned rows/decls/defect
+    counts predate this window's landings):
+    r_audit_merge37::decl_census +
+    merge_unions_verified + defect_states_verbatim.
+  * ledger/census drift pins (row-count / position /
+    text assertions superseded by later landings):
+    r_corr_w25_rlimit_rusage::corr_scope_declared_surfaces;
+    r_corr_w25_unshare::corr_scope_declared_surfaces;
+    r_rev_w19_rng_bind::review_bookkeeping;
+    r_rev_w19_second_boot::review_bookkeeping;
+    r_rev_w25_sched::impl_bookkeeping_verbatim +
+    rev_bookkeeping;
+    r_rev_w25_seccomp::lane_bookkeeping_intact (asserts
+    | w25-seccomp | is the last ledger row) +
+    defect_n_w25sc_rev2_tracku_test_count +
+    defect_n_w25sc_rev3_kil_comment_falsified;
+    r_rev_w25_unshare::lane_bookkeeping_intact.
+
+base-only (10), all discharged in-window:
+  * healed at 613ea7a90 (the integrator m-AM37 heal):
+    r_corr_w25_acct::corr_rev3_kallsyms_entry_name;
+    r_rev_w25_acct::defect_n_w25ac_rev3_kallsyms_
+    symbol_name;
+    r_corr_w25_posix_timer::corr_bookkeeping +
+    corr_rev2_windows_named_flush_dominated.
+  * closed by the corr-w25-rlimit-rusage landing
+    (ce49b875d):
+    r_rev_w25_rlimit_rusage::defect_m_w25rl_rev2_spn_
+    mark_unconditional + defect_n_w25rl_rev4_unexercised_
+    surface + defect_n_w25rl_rev5_sidecar_line_count +
+    review_bookkeeping.
+  * re-aimed by the corr-ext-smp-pins re-aim sweep
+    (fc0405362):
+    r_audit_merge6::ledger_presence_census;
+    r_rev_w20_pdptr_shadow::zero_unowned_production_bytes.
+
+==========================================================
+CLASSIFICATION TRANSCRIPT
+==========================================================
+
+Every reachable merge in the window was classified by blob
+hash into adopt-P1 / adopt-P2 / reverted-to-base / true
+3-way; true 3-way files re-derived as multiset unions of
+the two sides' line deltas over the merge base, and
+positional deletions on the contested junction files
+line-level verified. Transcript:
+kernel/logs/audit-merge-38/classify.txt.
+
+==========================================================
+VERDICT: 0c/0M/2m/3n
+==========================================================
