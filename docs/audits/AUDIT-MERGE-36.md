@@ -240,18 +240,51 @@ the audit confirms the rename is complete and consistent:
 
 ```
 base  detached worktree @4fc4e7a4d:
-      test result: <BASE-TAIL>
-head  audit/merge-36 committed tip (<HEAD-SHA>):
-      test result: <HEAD-TAIL>
+      test result: FAILED. 10514 passed; 734 failed; 19
+      ignored; 0 measured; 0 filtered out; finished in 54.89s
+head  audit/merge-36 committed tip (9aa884831):
+      test result: FAILED. 10551 passed; 773 failed; 19
+      ignored; 0 measured; 0 filtered out; finished in 60.02s
 (sorted lists kernel/logs/audit-merge-36/suite-{base,head}-failed.txt;
  verbatim suite logs suite-{base,head}.log)
 ```
 
-Sorted FAILED-name comm: <TO-FILL after committed run>
+Sorted FAILED-name comm (comm-{base,head}-only.txt):
+- base-only = 7 window-healed: the w25-sysv-msq / w25-syslog-kmsg
+  rev defect pins + the corr hush-chain pin discharged inside the
+  window (including the m-AM35-1 in-merge heal) and
+  w20-pdptr-shadow's unowned-production-byte cleanup.
+- head-only = 46, all in disclosed expected-red classes:
+  stage_span stale-literal re-anchors x23 + tracker-row
+  stale-literal x1 (the `limit: 4043 -> 4044` re-aim superseded
+  every pin anchored to the old literal); corr-scope
+  record-surface/heal pins x14 (the window's merges and the
+  w25pz cross-lane edit honestly grow their recorded deltas --
+  the pins doing their disclosure job); prior-audit census pins
+  anchored at earlier tips x3 (am32_1 loader-marker, am35
+  defect_states_verbatim + merge_unions_verified); review
+  bookkeeping x2; this lane's two EXPECTED-RED defect pins; and
+  the lane-disclosed defect_m_w25pt_rev3 supersession. Zero
+  unexplained new reds.
 
 - Own lane: `defect_m_am36_1_*` and `defect_m_am36_2_*` are the
   expected-red pins authored by this lane; every other
   r_audit_merge36 pin is green.
+
+## Other gates
+
+- `bash tools/check-abi-freeze.sh`: PASS (all 74
+  manifest-touching transitions since 3bb2feb4a4e3
+  amendment-covered; frozen surface identical, regen provenance
+  verified).
+- `rustfmt --edition 2021` on `r_audit_merge36.rs` only:
+  applied clean (lib.rs and all other files untouched by the
+  formatter, per convention).
+- US-ASCII sweep on all authored bytes: clean.
+- Own-module focused run (verbatim tail):
+  `test result: FAILED. 11 passed; 2 failed; 0 ignored;
+  0 measured; 11330 filtered out` -- the two reds are exactly
+  the expected-red defect pins m-AM36-1/m-AM36-2.
 
 ## Verdict
 

@@ -71,14 +71,41 @@ OWN-MODULE FIRST PASS (needle iteration, verbatim tail):
   re-aim wire literals, not the sha).
 
 OTHER GATES:
-  <TO-FILL: abi-freeze + rustfmt + US-ASCII>
+  bash tools/check-abi-freeze.sh:
+    PASS: all 74 manifest-touching transition(s) since latest
+    gated manifest commit 3bb2feb4a4e3 are amendment-covered
+    PASS: frozen surface identical to committed manifest
+    (regen provenance verified)
+  rustfmt --edition 2021 on r_audit_merge36.rs: applied clean
+  US-ASCII sweep on all authored bytes: clean (TRACK-U's
+  file-level non-ASCII is pre-existing; this lane's row :1280
+  carries zero non-ASCII).
 
 PAIRED BASE-VS-HEAD FULL SUITE (verbatim tails + sorted comm
 recorded in kernel/logs/audit-merge-36/):
   base  detached worktree @4fc4e7a4d:
-    <TO-FILL>
-  head  audit/merge-36 committed tip <SHA>:
-    <TO-FILL>
+    test result: FAILED. 10514 passed; 734 failed; 19
+    ignored; 0 measured; 0 filtered out; finished in 54.89s
+  head  audit/merge-36 committed tip 9aa884831:
+    test result: FAILED. 10551 passed; 773 failed; 19
+    ignored; 0 measured; 0 filtered out; finished in 60.02s
+
+COMM CLASSIFICATION (sorted lists in kernel/logs/
+audit-merge-36/): base-only = 7 window-healed (the msq/kmsg
+rev defects + corr hush-chain pin discharged by the window's
+landings incl. the m-AM35-1 in-merge heal + w20-pdptr's
+unowned-production-byte cleanup). head-only = 46, all in
+disclosed expected-red classes: stage_span stale-literal
+re-anchors x23 + tracker-row stale-literal x1 (the
+limit:4043->4044 re-aim superseded every pin anchored to the
+old literal); corr-scope record-surface/heal pins x14 (the
+window's merges + the w25pz cross-lane edit honestly grow
+their recorded deltas -- the pins doing their disclosure
+job); prior-audit census pins anchored at earlier tips x3
+(am32_1 loader-marker, am35 defect_states + merge_unions);
+review bookkeeping x2; this lane's two EXPECTED-RED defect
+pins m-AM36-1/m-AM36-2; and the lane-disclosed
+defect_m_w25pt_rev3 supersession. Zero unexplained new reds.
 
 CI: tcg-boot-smoke systemic billing red, identical on merged
 siblings.
