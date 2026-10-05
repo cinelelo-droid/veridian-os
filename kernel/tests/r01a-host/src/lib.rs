@@ -12370,6 +12370,7 @@ pub fn successor_admits(label: &str) -> bool {
 
         "r_w25_blk_write_path", /* Re-aim (w25-blk-write-path): this lane's pin mod admitted sorted */
         "r_w25_epoll", /* Re-aim (w25-epoll): this lane's pin mod admitted sorted */
+        "r_w25_eventfd", /* Re-aim (w25-eventfd): this lane's pin mod admitted sorted */
         "r_w25_exit_freeze", /* Re-aim (w25-exit-freeze): this lane's pin mod admitted sorted */
         "r_w25_fcntl_lock", /* Re-aim (w25-fcntl-lock): this lane's pin mod admitted sorted */
         "r_w25_fd_notify", /* Re-aim (w25-fd-notify): this lane's pin mod admitted sorted */
@@ -13335,6 +13336,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-blk-write-path-rev |", /* Re-aim (rev-w25-blk-write-path): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-epoll |", /* Re-aim (w25-epoll): this lane's ledger row admitted sorted */
         "| w25-epoll-rev |", /* Re-aim (rev-w25-epoll): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-eventfd |", /* Re-aim (w25-eventfd): this lane's ledger row admitted sorted */
         "| w25-exit-freeze |", /* Re-aim (w25-exit-freeze): this lane's ledger row admitted sorted */
         "| w25-exit-freeze-rev |", /* Re-aim (rev-w25-exit-freeze): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fcntl-lock |", /* Re-aim (w25-fcntl-lock): this lane's ledger row admitted sorted */
@@ -23368,3 +23370,6 @@ pub mod r_w25_signalfd;
 // successor_admits hatch. /* Re-aim (corr-w25-splice):
 // this lane's END decl */
 pub mod r_corr_w25_splice;
+// successor_admits hatch. /* Re-aim (w25-eventfd): this
+// lane's END decl */
+pub mod r_w25_eventfd;
