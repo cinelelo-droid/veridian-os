@@ -7,11 +7,13 @@ RUNNER:    worktree
 BASE:      wave1/integration @728154184 (paired worktree
            /tmp/veridian-base-w25se, detached)
 BRANCH:    corr/w25-sysv-sem (lane corr-w25-sysv-sem)
-COMMITS:   <HEAD1> corr-w25-sysv-sem: close all 8
+COMMITS:   2c35b54c7 corr-w25-sysv-sem: close all 8
            rev-w25-sysv-sem findings
+           3043c25f0 corr-w25-sysv-sem: needle wrap fix
+           in corr_rev5
            + a gate commit landing the gate logs + this
            sidecar's patched numbers (the suite-tested
-           tree is <HEAD1>; the committed head carries
+           tree is 3043c25f0; the committed head carries
            that same tree plus the gate logs and this
            sidecar)
 PR:        base wave1/integration, title
@@ -224,19 +226,65 @@ EXPECTED-RED (integrator-owned, not chased) --
 
 PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
   base  /tmp/veridian-base-w25se @728154184 detached:
-        <BASE_RESULT>
+        test result: FAILED. 10470 passed; 724 failed;
+        19 ignored; 0 measured; 0 filtered out;
+        finished in 66.63s
         (sorted list kernel/logs/corr-w25-sysv-sem/
         base-failed.txt; verbatim suite log
         base-suite.log)
-  head  this worktree @<HEAD1> committed:
-        <HEAD_RESULT>
+  head  this worktree @3043c25f0 committed:
+        test result: FAILED. 10457 passed; 748 failed;
+        19 ignored; 0 measured; 0 filtered out;
+        finished in 48.26s
         (sorted list kernel/logs/corr-w25-sysv-sem/
         head-failed.txt; verbatim suite log
         head-suite.log)
   base-only (healed, base-red -> head-green):
-        <BASE_ONLY>
+        the two defect pins flipped by real fix
+        plus two stage_span-class pins whose integrator
+        drift this lane's F-4 repair unwound:
+        r_rev_w25_sysv_sem::tests::defect_m_w25se_rev2_get_sal_emit_before_check
+          -- get/sal counted emits moved behind their
+             abort branches; code_fixed assertions hold
+        r_rev_w25_sysv_sem::tests::defect_n_w25se_rev5_census_mechanism
+          -- guard attribution repaired verbatim; all
+             FIXED negations + mechanism re-anchors hold
+        r_corr_w25_posix_mq::tests::corr_rev2_stale_needle_not_live
+          -- integrator drift healed; the corrected
+             `limit: 4039` tail expectation is now met
+        r_w25_eventfd::tests::stage_span_reaimed
+          -- F-4 heal unwound; restored `demand 151`
+             needle matches the loader again
   head-only (new red):
-        <HEAD_ONLY>
+        sibling self-purity/scope pins plus
+        the discharged defect-ordering re-anchor, all
+        integrator-owned expected-red (a prior lane's
+        frozen scope cannot name a successor lane's
+        file; this lane is the first corr leg carrying
+        a real production byte):
+        r_rev_w25_sysv_sem::tests::stage_emit_ordering_rederived
+          -- the arm-level re-derivation of the buggy
+             order; honestly red on this lane's real fix
+        corr_scope_record_surfaces_only (6): corr-w25-eventfd,
+          corr-w25-fifo-pipe, corr-w25-fileio-persist,
+          corr-w25-signalfd, corr-w25-splice, corr-w25-sysv-shm
+          -- undeclared kernel/tests/docs successor bytes
+        corr_scope_zero_production_bytes (7): corr-w24-blk-persist-verify,
+          corr-w24-dns-udp, corr-w24-http-complete,
+          corr-w24-hvc0-input, corr-w25-blk-write-path,
+          corr-w25-exit-freeze, corr-w25-rtc-wallclock
+          -- the tools/linux-guest .c byte is a production
+             byte no prior corr frozen scope can declare
+        corr_scope_is_records_domain (2): corr-w24-boot-gen3,
+          corr-w24-post-exec-io -- same production-byte class
+        zero_production_bytes* (9): rev-w15-blk-mount,
+          rev-w15-exception-delivery, rev-w15-net-bind,
+          rev-w16-nohz-broadcast, rev-w20-pdptr-shadow,
+          rev-w21-blk-write, rev-w21-cf9-reset,
+          rev-w21-console-open, rev-w22-blk-persist
+        rev-w16-unsafe-docs::bookkeeping -- successor corr doc
+        rev-w25-file-mmap::impl_scope_zero_production
+        rev-w24-http-complete::lane_scope_is_evidence_only
 
 GATES (verbatim tails):
   host pin suite (paired):
@@ -244,16 +292,26 @@ GATES (verbatim tails):
       R01A_HOST_REPO_ROOT=<wt> \
       cargo test --manifest-path \
       <wt>/kernel/tests/r01a-host/Cargo.toml --lib
-    base test result: <BASE_RESULT>
-    head test result: <HEAD_RESULT>
+    base test result: test result: FAILED. 10470 passed; 724 failed;
+        19 ignored; 0 measured; 0 filtered out;
+        finished in 66.63s
+    head test result: test result: FAILED. 10457 passed; 748 failed;
+        19 ignored; 0 measured; 0 filtered out;
+        finished in 48.26s
     (sorted FAILED comm recorded above; suite logs +
     sorted lists committed under
     kernel/logs/corr-w25-sysv-sem/)
   cargo build -p vmm_smoke --target x86_64-unknown-none
     --release --features w22-virtio-console
-    <VMM_BUILD>
+    Finished `release` profile [optimized] target(s) in 28.27s
+    (exit 0)
   bash tools/check-abi-freeze.sh
-    <ABI_FREEZE>
+    PASS: all 73 manifest-touching transition(s) since
+    latest gated manifest commit 3bb2feb4a4e3 are
+    amendment-covered
+    PASS: frozen surface identical to committed manifest
+    (regen provenance verified); one pre-existing
+    historical-commit regen note at 240cc1078e09
   gcc persona gate:
     gcc -static -nostdlib -ffreestanding
       -fno-stack-protector -fno-pie -no-pie -Os
