@@ -40,7 +40,9 @@ GOAL EVIDENCE (verbatim, carrier log):
   log sha256: 7905ff064ccdb925b88910880f1c1a66ba1e77caae84c2d238646c1a28145177
   lines: 109,337 -- zero kernel faults / panics / BUG / Oops /
   unhandled lines anywhere in the run (grep -ci "BUG" over the
-  whole log: 0 hits; ZERO vec=0xd records). The runner record
+  whole log: 3 hits, all `[TIMER DEBUG] cpu=0 tick=` substring
+  noise at :208/:210/:212 -- zero real BUG reports; ZERO
+  vec=0xd records). The runner record
   reads `iteration 1 terminal_marker=observed sha256=7905ff06...`
   and `overall terminal-marker misses=0`.
 
@@ -161,8 +163,11 @@ CENSUS machinery (vmm_smoke, test domain):
   teardown prints "w25sf done: ini= sbk= ins= sfd= ega= pl0=
   kil= pl1= srd= msk= ms2= unb= all=" strictly after the w25mq
   block. The served sibling censuses stay byte-identical in
-  shape; this lane's `w25sf`/`w25qz` prefixes are unused
-  elsewhere (collision-checked at authoring).
+  shape; the `w25sf` prefix is lane-unique (collision-checked
+  at authoring, repo-wide grep); `w25qz` is shared with the
+  w25-posix-mq persona's own hush marks (emit sites in
+  `w25-mq-init.c` -- the prefix exists as the uncounted
+  garble-tolerant hush channel both lanes ride).
 
 FOREIGN STAGED FEEDS (same class as corr-w25-fifo-pipe's
   F-W25FP-REV-3 disclosure): the union leg's staged-script

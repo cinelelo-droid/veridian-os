@@ -11752,6 +11752,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_pthread", /* Re-aim (corr-w25-pthread): corr pin mod admitted sorted */
         "r_corr_w25_rtc_wallclock", /* Re-aim (corr-w25-rtc-wallclock): corr pin mod admitted sorted */
         "r_corr_w25_signal_delivery", /* Re-aim (corr-w25-signal-delivery): corr pin mod admitted sorted */
+        "r_corr_w25_signalfd", /* Re-aim (corr-w25-signalfd): corr pin mod admitted sorted */
         "r_corr_w25_splice", /* Re-aim (corr-w25-splice): corr pin mod admitted sorted */
         "r_corr_w25_sysv_shm", /* Re-aim (corr-w25-sysv-shm): corr pin mod admitted sorted */
         "r_corr_w25_tcp_listen", /* Re-aim (corr-w25-tcp-listen): corr pin mod admitted sorted */
@@ -12389,8 +12390,8 @@ pub fn successor_admits(label: &str) -> bool {
 
         "r_w25_rtc_wallclock", /* Re-aim (w25-rtc-wallclock): this lane's pin mod admitted sorted */
         "r_w25_signal_delivery", /* Re-aim (w25-signal-delivery): this lane's pin mod admitted sorted */
-        "r_w25_splice", /* Re-aim (w25-splice): this lane's pin mod admitted sorted */
         "r_w25_signalfd", /* Re-aim (w25-signalfd): this lane's pin mod admitted sorted */
+        "r_w25_splice", /* Re-aim (w25-splice): this lane's pin mod admitted sorted */
         "r_w25_sysv_shm", /* Re-aim (w25-sysv-shm): this lane's pin mod admitted sorted */
         "r_w25_tcp_bulk", /* Re-aim (w25-tcp-bulk): this lane's pin mod admitted sorted */
         "r_w25_tcp_listen", /* Re-aim (w25-tcp-listen): this lane's pin mod admitted sorted */
@@ -12827,6 +12828,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-pthread |", /* Re-aim (corr-w25-pthread): corr ledger row admitted sorted */
         "| corr-w25-rtc-wallclock |", /* Re-aim (corr-w25-rtc-wallclock): corr ledger row admitted sorted */
         "| corr-w25-signal-delivery |", /* Re-aim (corr-w25-signal-delivery): corr ledger row admitted sorted */
+        "| corr-w25-signalfd |", /* Re-aim (corr-w25-signalfd): corr ledger row admitted sorted */
         "| corr-w25-splice |", /* Re-aim (corr-w25-splice): corr ledger row admitted sorted */
         "| corr-w25-sysv-shm |", /* Re-aim (corr-w25-sysv-shm): corr ledger row admitted sorted */
         "| corr-w25-tcp-listen |", /* Re-aim (corr-w25-tcp-listen): corr ledger row admitted sorted */
@@ -13370,10 +13372,10 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-rtc-wallclock-rev |", /* Re-aim (rev-w25-rtc-wallclock): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-signal-delivery |", /* Re-aim (w25-signal-delivery): this lane's ledger row admitted sorted */
         "| w25-signal-delivery-rev |", /* Re-aim (rev-w25-signal-delivery): review ledger row admitted sorted (pair-adjacent to the impl row) */
-        "| w25-splice |", /* Re-aim (w25-splice): this lane's ledger row admitted sorted */
-        "| w25-splice-rev |", /* Re-aim (rev-w25-splice): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-signalfd |", /* Re-aim (w25-signalfd): this lane's ledger row admitted sorted */
         "| w25-signalfd-rev |", /* Re-aim (rev-w25-signalfd): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-splice |", /* Re-aim (w25-splice): this lane's ledger row admitted sorted */
+        "| w25-splice-rev |", /* Re-aim (rev-w25-splice): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-sysv-shm |", /* Re-aim (w25-sysv-shm): this lane's ledger row admitted sorted */
         "| w25-sysv-shm-rev |", /* Re-aim (rev-w25-sysv-shm): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-tcp-bulk |", /* Re-aim (w25-tcp-bulk): this lane's ledger row admitted sorted */
@@ -23403,3 +23405,29 @@ pub mod r_w25_eventfd;
 // successor_admits hatch. /* Re-aim (rev-w25-signalfd):
 // this lane's END decl */
 pub mod r_rev_w25_signalfd;
+
+
+// LANE corr-w25-signalfd -- the corrective leg closing the
+// five findings of `rev-w25-signalfd` (REVISE 0c/0M/0m/5n;
+// review doc `docs/reviews/REVIEW-W25-SIGNALFD.md`, merged
+// at `d66e4f3cd`). Record-domain only: every fix is
+// claim-text on `docs/tracku/W25_SIGNALFD.md`, the impl
+// sidecar `kernel/logs/solo-integration/w25-signalfd.cmd.txt`,
+// the `| w25-signalfd |` TRACK-U impl row, or the lib.rs
+// admit order -- the census claim bound to the fail line
+// with emit-before-check disclosed (F-1), prefix uniqueness
+// scoped to `w25sf` with `w25qz` named shared with
+// w25-posix-mq (F-2), the sibling-census set named by shape
+// (F-3), the real BUG-substring count recorded (F-4), and
+// the signalfd MODS/ROWS admits reseated to sorted position
+// (F-5, integrator-owned union-fold class -- the integrator's
+// heal `7ea45303e` already resorted the sibling
+// fileio_persist/fifo_pair flagged under the same class).
+// Zero edits to the review pin file / review doc findings
+// (append-only corrective addendum); zero code bytes in the
+// lane delta. Doc docs/tracku/CORR_W25_SIGNALFD.md; sidecar
+// kernel/logs/solo-integration/corr-w25-signalfd.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w25-signalfd):
+// this lane's END decl */
+pub mod r_corr_w25_signalfd;

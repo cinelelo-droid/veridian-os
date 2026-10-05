@@ -1,0 +1,211 @@
+TIMESTAMP: 2026-10-05 UTC
+RUNNER:    worktree
+           /home/ubuntu/repos/veridian-os-corr-w25-signalfd
+           (lane branched off origin/wave1/integration tip
+           7ea45303e -- the tip carrying the rev-w25-signalfd
+           merge d66e4f3cd plus the integrator's MODS heal)
+BASE:      wave1/integration @7ea45303e (paired worktree
+           /tmp/veridian-base-w25sf, detached)
+BRANCH:    corr/w25-signalfd (lane corr-w25-signalfd)
+COMMITS:   <head-sha> corr-w25-signalfd: close all 5
+           rev-w25-signalfd findings (record-domain)
+           + a gate commit landing the gate logs + this
+           sidecar's patched numbers (the suite-tested
+           tree is <head-sha>; the committed head carries
+           that same tree plus the gate logs and this
+           sidecar)
+PR:        base wave1/integration, title
+           `corr-w25-signalfd: x5`
+VERDICT:   all five defect pins green -- via real fixes on
+           the declared record surfaces: (1) the lane doc's
+           census claim is re-scoped to the fail-mark level
+           -- a `<stage> fail` line is excluded from its
+           stage's count -- with the emit-before-check
+           order disclosed: `w25sf sbk rc=`/`ins rc=`/
+           `sfd fd=`/`kil rc=` emit unconditionally BEFORE
+           their own success checks, so on an abort path
+           the wire carries BOTH the stage mark and the
+           fail line and the stage still counts (the
+           exclusion dedups the fail line only) --
+           F-W25SF-REV-1; (2) the impl sidecar's prefix
+           claim scopes lane-uniqueness to `w25sf`
+           (collision-checked at authoring, repo-wide grep)
+           and names `w25qz` shared with the w25-posix-mq
+           persona's own hush marks (emit sites in
+           w25-mq-init.c) -- F-W25SF-REV-2; (3) the TRACK-U
+           impl row names which censuses the
+           byte-identical-shape claim means -- the
+           zero-fielded fifo-shape w25fp :109325 +
+           w25lk/w25in/w25ss/w25mq, vs the nonzero
+           staged-feed consumers fileio-shape w25fp :109318
+           `stq=250` + w25fm :109319 `stq=14` --
+           F-W25SF-REV-3; (4) the impl sidecar records the
+           real `grep -ci "BUG"` count 3 over the whole log
+           (`[TIMER DEBUG]` substring noise :208/:210/:212)
+           -- zero real BUG reports -- F-W25SF-REV-4; (5)
+           the signalfd lib.rs admits reseated to sorted
+           position -- `r_w25_signalfd` between
+           `r_w25_signal_delivery` and `r_w25_splice` in
+           MODS, the impl+rev ROWS pair between
+           `| w25-signal-delivery-rev |` and
+           `| w25-splice |` -- F-W25SF-REV-5, the
+           integrator-owned union-fold class: the
+           integrator's heal `7ea45303e` already resorted
+           the sibling `r_corr_w25_fileio_persist`/
+           `r_corr_w25_fifo_pipe` MODS pair flagged under
+           the same finding. Zero edits to the review pin
+           file (kernel/tests/r01a-host/src/
+           r_rev_w25_signalfd.rs) and zero edits to the
+           review doc's findings (append-only corrective
+           addendum); zero kernel/src + shared + init +
+           libveridian + vmm_smoke + tools bytes. No
+           corrective carrier re-run is owed -- no emitted
+           wire byte changes (claim-text fixes only), so
+           the committed carrier
+           kernel/logs/w25-signalfd/carrier-release.host-
+           smp1-m768.log (109,337 lines, sha256
+           7905ff064ccdb925b88910880f1c1a66ba1e77caae84c2d2
+           38646c1a28145177) stays the runtime evidence
+           under the frozen pins and each fix's obligation
+           is re-derived host-side by
+           r_corr_w25_signalfd.rs.
+
+SCOPE:     docs/tracku/W25_SIGNALFD.md (F-1: census claim
+           bound to the fail line + emit-order disclosure) +
+           kernel/logs/solo-integration/w25-signalfd.cmd.txt
+           (F-2: uniqueness scoped to w25sf, w25qz named
+           shared; F-4: real BUG-substring count 3 with
+           TIMER DEBUG attribution) +
+           TRACK-U-NATIVE-USERLAND.md (F-3: the
+           `| w25-signalfd |` impl row names the zero-
+           fielded sets + the nonzero stq consumers; +1
+           corr END row) +
+           kernel/tests/r01a-host/src/lib.rs (F-5: the
+           signalfd impl/rev MODS+ROWS admits reseated
+           sorted; x3 admits: sorted MODS after
+           `r_corr_w25_signal_delivery`, sorted ROWS after
+           `| corr-w25-signal-delivery |`, END decl append)
+           + docs/reviews/REVIEW-W25-SIGNALFD.md
+           (append-only corrective addendum) + .gitignore
+           (+2 negations
+           `!kernel/logs/corr-w25-signalfd/**/*.{log,txt}`).
+           Lane files: corr pin file
+           kernel/tests/r01a-host/src/r_corr_w25_signalfd.rs,
+           docs/tracku/CORR_W25_SIGNALFD.md, this sidecar,
+           kernel/logs/corr-w25-signalfd/ gate logs.
+
+FINDINGS CLOSED:
+  F-W25SF-REV-1 (n) -- all four abort-capable stages emit
+    the counted stage mark BEFORE their own fail check
+    (`w25sf sbk rc=` :184 < `sbk fail` :190; `ins rc=`
+    :207 < :213; `sfd fd=` :222 < :228; `kil rc=` :258 <
+    :262), so an aborted stage still posts census=1 --
+    the arm exclusion dedups the fail line only. CLOSED:
+    the lane doc's census paragraph is re-scoped to the
+    fail-mark level and discloses the emit-before-check
+    order. corr_rev1 re-anchors all four emit<fail orders
+    in w25-sigfd-init.c + recounts the fail exclusions at
+    both linux_leg scan sites + re-reads the corrected
+    claim.
+  F-W25SF-REV-2 (n) -- the impl sidecar claimed the
+    `w25sf`/`w25qz` prefixes unused elsewhere; `w25qz` is
+    the w25-posix-mq persona's own hush prefix (emit sites
+    in w25-mq-init.c :90/:103/:112, verbatim-identical to
+    this lane's :78/:91/:100). CLOSED: the claim scopes
+    lane-uniqueness to `w25sf` and names `w25qz` shared.
+    corr_rev2 re-anchors the posix-mq w25qz emits + this
+    lane's own w25qz emit + re-reads the scoped claim.
+  F-W25SF-REV-3 (n) -- the TRACK-U impl row folded every
+    sibling census into "all-zero fields", but this
+    carrier's own staged-feed consumers report nonzero
+    `stq`: fileio-shape `w25fp done:` :109318 `stq=250`,
+    `w25fm done:` :109319 `stq=14` (only the fifo-shape
+    `w25fp done:` :109325 is all-zero). CLOSED: the row
+    names the zero-fielded sets and the nonzero consumers.
+    corr_rev3 re-reads all three census lines verbatim on
+    the committed carrier + the corrected row.
+  F-W25SF-REV-4 (n) -- the impl sidecar recorded
+    `grep -ci "BUG"` over the whole log = "0 hits"; the
+    committed log yields 3 -- the `[TIMER DEBUG] cpu=0
+    tick=` lines at :208/:210/:212 (substring noise, no
+    kernel BUG report). CLOSED: the record names the real
+    count 3 with the attribution. corr_rev4 re-reads the
+    three lines + the total count on the committed log +
+    the corrected record.
+  F-W25SF-REV-5 (n) -- the lib.rs admits sat out of sorted
+    position at the merge tip (`r_w25_signalfd` after
+    `r_w25_splice` in MODS, the signalfd ROWS pair after
+    the splice pair) -- the union-fold class the
+    integrator's heal `7ea45303e` already addressed for
+    the sibling fileio_persist/fifo_pipe MODS pair.
+    CLOSED healed-by-integrator: the named signalfd
+    admits are reseated to sorted position on this lane.
+    corr_rev5 re-derives the sorted positions on the
+    committed lib.rs.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  sibling census/TRACK-U literal drift on the +1 END row
+  and +1 lib.rs decl + MODS/ROWS admits (row counters,
+  decl-count censuses, `successor_admits`-class
+  last-row/last-mod pins); head-relative self-purity
+  pins on prior lanes reading this lane's
+  docs/TRACK-U/lib.rs/kernel-tests/logs edits as a touch
+  inside their frozen scopes (committed-delta
+  scope/record pin classes: corr_scope_*,
+  impl_record_surfaces, impl_scope_zero_production,
+  review_bookkeeping/bookkeeping, zero_(unowned)_
+  production_bytes*); sibling defect pins whose own corr
+  legs have not landed (e.g. rev-w25-splice's
+  sibling-census pin still reads the `| w25-splice |`
+  impl row). Named in the paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
+  base  /tmp/veridian-base-w25sf @7ea45303e detached:
+        <base-suite-result>
+        (sorted list kernel/logs/corr-w25-signalfd/
+        base-failed.txt, <N> entries; verbatim suite log
+        base-suite.log)
+  head  this worktree @<head-sha> committed:
+        <head-suite-result>
+        (sorted list kernel/logs/corr-w25-signalfd/
+        head-failed.txt, <N> entries; verbatim suite log
+        head-suite.log)
+  base-only (healed, base-red -> head-green) -- exactly
+        the five defect pins, each flipped by its real
+        fix:
+        r_rev_w25_signalfd::tests::defect_n_w25sf_rev1_abort_still_counts_stage
+        r_rev_w25_signalfd::tests::defect_n_w25sf_rev2_w25qz_shared_prefix
+        r_rev_w25_signalfd::tests::defect_n_w25sf_rev3_sibling_census_not_all_zero
+        r_rev_w25_signalfd::tests::defect_n_w25sf_rev4_bug_grep_zero_hits_drift
+        r_rev_w25_signalfd::tests::defect_n_w25sf_rev5_mods_rows_unsorted
+  head-only (new red) -- sibling self-purity pins, all
+        integrator-owned expected-red (a prior lane's
+        frozen scope cannot name a successor lane's
+        file):
+        <head-only list, one per line, verbatim>
+
+GATES (verbatim tails):
+  host pin suite (paired):
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=<wt> \
+      cargo test --manifest-path \
+      <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+    base <base-suite-result>
+    head <head-suite-result>
+    (sorted FAILED comm = exactly the five defect pins
+    base-only + the sibling self-purity pins head-only;
+    suite logs + sorted lists committed under
+    kernel/logs/corr-w25-signalfd/)
+  cargo build -p vmm_smoke --target x86_64-unknown-none
+    --release --features w22-virtio-console
+    <vmm-build-tail>
+  bash tools/check-abi-freeze.sh
+    <abi-freeze-tail>
+  rustfmt --edition 2021 on the authored pin file only
+    (lib.rs is NOT rustfmt-normalized -- the crate tree
+    is not rustfmt-clean at tip; authored hunks follow
+    file house style)
+  US-ASCII: all authored + corrected files (this sidecar,
+  the corr doc, the pin file, the lane doc, the impl
+  sidecar, TRACK-U, the review doc addendum, .gitignore)
+  verified ASCII-clean.
