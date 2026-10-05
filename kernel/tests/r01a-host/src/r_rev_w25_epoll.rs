@@ -642,7 +642,7 @@ mod tests {
     fn stage_span_demand_rederived() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4041" /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */,
+            "limit: 4043" /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */,
             "Re-aim (w25-epoll)",
             "127 PT_LOAD pages (103+13+11)",
             "demand 144",
@@ -883,7 +883,7 @@ mod tests {
         // neither byte).
         assert!(lib.contains("=> 5_260"), "loader census arm at cut");
         let loader = read_anchor(LOADER_RS);
-        assert!(loader.contains("limit: 4041" /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */), "stage_span band at cut");
+        assert!(loader.contains("limit: 4043" /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */), "stage_span band at cut");
         // Own surfaces: the review doc, the pin file, the
         // rev sidecar, and the TRACK-U rev row exist; own
         // file is US-ASCII.

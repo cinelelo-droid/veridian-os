@@ -484,7 +484,7 @@ mod tests {
         assert!(gi.contains("!kernel/logs/w25-fifo-pipe/"));
         // The merged loader state: heal literals verbatim.
         let loader = read_anchor(LOADER_RS);
-        assert!(loader.contains("limit: 4041" /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */));
+        assert!(loader.contains("limit: 4043" /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */));
         assert!(loader.contains("131 PT_LOAD") /* Re-aim (integrator): inotify union */);
         assert!(loader.contains("demand 153") /* Re-aim (integrator): inotify union */);
         assert!(lib.contains("\"init/src/loader.rs\" => 5_260"));
@@ -700,7 +700,7 @@ mod tests {
     fn defect_n_w25fp_rev4_tracker_row_stale_literals() {
         // Loader re-anchor (stays green): the merged literals.
         let loader = read_anchor(LOADER_RS);
-        assert!(loader.contains("limit: 4041" /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */));
+        assert!(loader.contains("limit: 4043" /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */));
         assert!(loader.contains("131 PT_LOAD") /* Re-aim (integrator): inotify union */);
         assert!(loader.contains("demand 153") /* Re-aim (integrator): inotify union */);
         // FIXED surface: the impl row no longer cites the

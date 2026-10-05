@@ -649,7 +649,7 @@ mod tests {
     fn stage_span_reaimed_honestly() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4041",
+            "limit: 4043",
             "Re-aim (integrator, w25-splice union)",
             "134 PT_LOAD pages (109+14+11)",
             "demand 153",

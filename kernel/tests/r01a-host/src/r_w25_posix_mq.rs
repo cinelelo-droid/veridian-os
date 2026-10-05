@@ -386,7 +386,7 @@ mod tests {
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4041",
+            "limit: 4043",
             "Re-aim (w25-posix-mq union, FEATURED re-measure)",
             "134 PT_LOAD pages (109+14+11)",
             "demand 153",
