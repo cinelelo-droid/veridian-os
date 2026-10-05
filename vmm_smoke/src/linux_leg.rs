@@ -15993,70 +15993,103 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25ac fil ") {
                                             w25ac_fil += 1;
+                                        }
                                         if uart.line(n).contains("w25ac arm ") {
                                             w25ac_arm += 1;
+                                        }
                                         if uart.line(n).contains("w25ac xit ") {
                                             w25ac_xit += 1;
+                                        }
                                         if uart.line(n).contains("w25ac rec ") {
                                             w25ac_rec += 1;
+                                        }
                                         if uart.line(n).contains("w25ac ver ") {
                                             w25ac_ver += 1;
+                                        }
                                         if uart.line(n).contains("w25ac dis ") {
                                             w25ac_dis += 1;
+                                        }
                                         if uart.line(n).contains("w25ac eno ") {
                                             w25ac_eno += 1;
+                                        }
                                         if uart.line(n).contains("w25ac reg ") {
                                             w25ac_reg += 1;
+                                        }
                                         if uart.line(n).contains("w25ac epm ") {
                                             w25ac_epm += 1;
+                                        }
                                         if uart.line(n).contains("w25ac all ") {
                                             w25ac_all += 1;
+                                        }
                                         if uart.line(n).contains("w25ax kid ") {
                                             w25ax_kid += 1;
+                                        }
                                         if uart.line(n).contains("w25tm ini ") {
                                             w25tm_ini += 1;
+                                        }
                                         if uart.line(n).contains("w25tm ins ") {
                                             w25tm_ins += 1;
+                                        }
                                         if uart.line(n).contains("w25tm cre ") {
                                             w25tm_cre += 1;
+                                        }
                                         if uart.line(n).contains("w25tm arm ") {
                                             w25tm_arm += 1;
+                                        }
                                         if uart.line(n).contains("w25tm gta ") {
                                             w25tm_gta += 1;
+                                        }
                                         if uart.line(n).contains("w25tm dlv ") {
                                             w25tm_dlv += 1;
+                                        }
                                         if uart.line(n).contains("w25tm hdl ") {
                                             w25tm_hdl += 1;
+                                        }
                                         if uart.line(n).contains("w25tm gtz ") {
                                             w25tm_gtz += 1;
+                                        }
                                         if uart.line(n).contains("w25tm blk ") {
                                             w25tm_blk += 1;
+                                        }
                                         if uart.line(n).contains("w25tm rm2 ") {
                                             w25tm_rm2 += 1;
+                                        }
                                         if uart.line(n).contains("w25tm unb ") {
                                             w25tm_unb += 1;
+                                        }
                                         if uart.line(n).contains("w25tm odv ") {
                                             w25tm_odv += 1;
+                                        }
                                         if uart.line(n).contains("w25tm gto ") {
                                             w25tm_gto += 1;
+                                        }
                                         if uart.line(n).contains("w25tm del ") {
                                             w25tm_del += 1;
+                                        }
                                         if uart.line(n).contains("w25tm dng ") {
                                             w25tm_dng += 1;
+                                        }
                                         if uart.line(n).contains("w25tm cr2 ") {
                                             w25tm_cr2 += 1;
+                                        }
                                         if uart.line(n).contains("w25tm rp2 ") {
                                             w25tm_rp2 += 1;
+                                        }
                                         if uart.line(n).contains("w25tm rep ") {
                                             w25tm_rep += 1;
+                                        }
                                         if uart.line(n).contains("w25tm dl2 ") {
                                             w25tm_dl2 += 1;
+                                        }
                                         if uart.line(n).contains("w25tm neg ") {
                                             w25tm_neg += 1;
+                                        }
                                         if uart.line(n).contains("w25tm nvr ") {
                                             w25tm_nvr += 1;
+                                        }
                                         if uart.line(n).contains("w25tm all ") {
                                             w25tm_all += 1;
+                                        }
                                         print("[guest] ");
                                         print(uart.line(n));
                                         if !uart.line(n).ends_with('\n') {
@@ -20652,70 +20685,103 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         }
         if uart.line(uart.pending()).contains("w25ac fil ") {
             w25ac_fil += 1;
+        }
         if uart.line(uart.pending()).contains("w25ac arm ") {
             w25ac_arm += 1;
+        }
         if uart.line(uart.pending()).contains("w25ac xit ") {
             w25ac_xit += 1;
+        }
         if uart.line(uart.pending()).contains("w25ac rec ") {
             w25ac_rec += 1;
+        }
         if uart.line(uart.pending()).contains("w25ac ver ") {
             w25ac_ver += 1;
+        }
         if uart.line(uart.pending()).contains("w25ac dis ") {
             w25ac_dis += 1;
+        }
         if uart.line(uart.pending()).contains("w25ac eno ") {
             w25ac_eno += 1;
+        }
         if uart.line(uart.pending()).contains("w25ac reg ") {
             w25ac_reg += 1;
+        }
         if uart.line(uart.pending()).contains("w25ac epm ") {
             w25ac_epm += 1;
+        }
         if uart.line(uart.pending()).contains("w25ac all ") {
             w25ac_all += 1;
+        }
         if uart.line(uart.pending()).contains("w25ax kid ") {
             w25ax_kid += 1;
+        }
         if uart.line(uart.pending()).contains("w25tm ini ") {
             w25tm_ini += 1;
+        }
         if uart.line(uart.pending()).contains("w25tm ins ") {
             w25tm_ins += 1;
+        }
         if uart.line(uart.pending()).contains("w25tm cre ") {
             w25tm_cre += 1;
+        }
         if uart.line(uart.pending()).contains("w25tm arm ") {
             w25tm_arm += 1;
+        }
         if uart.line(uart.pending()).contains("w25tm gta ") {
             w25tm_gta += 1;
+        }
         if uart.line(uart.pending()).contains("w25tm dlv ") {
             w25tm_dlv += 1;
+        }
         if uart.line(uart.pending()).contains("w25tm hdl ") {
             w25tm_hdl += 1;
+        }
         if uart.line(uart.pending()).contains("w25tm gtz ") {
             w25tm_gtz += 1;
+        }
         if uart.line(uart.pending()).contains("w25tm blk ") {
             w25tm_blk += 1;
+        }
         if uart.line(uart.pending()).contains("w25tm rm2 ") {
             w25tm_rm2 += 1;
+        }
         if uart.line(uart.pending()).contains("w25tm unb ") {
             w25tm_unb += 1;
+        }
         if uart.line(uart.pending()).contains("w25tm odv ") {
             w25tm_odv += 1;
+        }
         if uart.line(uart.pending()).contains("w25tm gto ") {
             w25tm_gto += 1;
+        }
         if uart.line(uart.pending()).contains("w25tm del ") {
             w25tm_del += 1;
+        }
         if uart.line(uart.pending()).contains("w25tm dng ") {
             w25tm_dng += 1;
+        }
         if uart.line(uart.pending()).contains("w25tm cr2 ") {
             w25tm_cr2 += 1;
+        }
         if uart.line(uart.pending()).contains("w25tm rp2 ") {
             w25tm_rp2 += 1;
+        }
         if uart.line(uart.pending()).contains("w25tm rep ") {
             w25tm_rep += 1;
+        }
         if uart.line(uart.pending()).contains("w25tm dl2 ") {
             w25tm_dl2 += 1;
+        }
         if uart.line(uart.pending()).contains("w25tm neg ") {
             w25tm_neg += 1;
+        }
         if uart.line(uart.pending()).contains("w25tm nvr ") {
             w25tm_nvr += 1;
+        }
         if uart.line(uart.pending()).contains("w25tm all ") {
             w25tm_all += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -22399,6 +22465,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25tm_ins);
     print(" cre=");
     print_u64(w25tm_cre);
+    print(" arm=");
     print_u64(w25tm_arm);
     print(" gta=");
     print_u64(w25tm_gta);
@@ -22434,7 +22501,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25tm_neg);
     print(" nvr=");
     print_u64(w25tm_nvr);
+    print(" all=");
     print_u64(w25tm_all);
+    print("\n");
+
     // samples, slots, per-nr seen/done/err, the first staged
     // errno-band return a live frame carried (nr=MAX means none
     // was caught between samples; the -ENOSYS entry stamp is
