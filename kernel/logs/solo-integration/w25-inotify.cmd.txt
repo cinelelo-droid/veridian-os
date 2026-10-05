@@ -84,7 +84,9 @@ GOAL EVIDENCE (verbatim, carrier log):
            -- the read still answers -EAGAIN: the watch is gone
            (the rm_watch suppression claim).
     all  = every per-stage verdict 1 (each derives from a
-           recorded rc/mask/cookie/name, not a restated claim).
+           recorded rc/mask; names gate cre/mov/del only and
+           the cookie gates the mov pair only -- scoped
+           corr-w25-inotify).
   wire order on the single COM1 wire IS the causal proof
   (single-process persona; call order is emission order):
   init < pw < mnt < mkd < ino < adw < cre < mod < att < mov <
@@ -124,7 +126,11 @@ PERSONA (tools/linux-guest, model-side):
                            `VERIDIAN-W25IN-IMG` tag at sector 1,
                            128 KiB ext2 via `mke2fs -b 1024 -N 16
                            -O none -L W25IN -U ...f7` +
-                           E2FSPROGS_FAKE_TIME=0, appended before
+                           E2FSPROGS_FAKE_TIME=1 + the s_hash_seed
+                           field dd-zeroized at offset 1260 --
+                           corrected corr-w25-inotify; the recorded
+                           `=0` was the falsy form and the seed
+                           rode fresh randomness), appended before
                            TRAILER!!!).
   persona binary: ~<SIZE>KB (-Os freestanding no-pie) -- inside
   the payload window shared with the bzImage.
@@ -138,7 +144,7 @@ CARRIER invocation (run from repo root):
     target/linux-guest/initramfs.cpio
   VMM_SMOKE_FEATURES=w22-virtio-console \
     tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
-    --cpu host --smp 1 --memory 768 --release --timeout 3600 \
+    --cpu host --smp 1 --memory 768 --release --timeout 300 \
     --run-root <RUN-ROOT> \
     --log kernel/logs/w25-inotify/carrier-release.host-smp1-m768.log
   payload: target/linux-guest/{bzImage,initramfs.cpio}; bzImage
@@ -146,13 +152,16 @@ CARRIER invocation (run from repo root):
   the packed persona (init sha256
   cdd66425915ad37d5b63d4e30faebb75f1316e7b1305e409c9eb356440357b4e,
   initramfs sha256
-  302eeb378a38291248c2efcde57a7aee4928b993ce0e569c609c87153176715f).
+  a4ca2034c1d0c2838c0e48918d55df269c3defa397666905aceaf45d7e630eb1
+  -- now reproducible repack-to-repack, corr-w25-inotify).
 
 CENSUS machinery (vmm_smoke, test domain):
   linux_leg.rs: fifteen counters decl'd after the w25fc block;
   counted in the THR-fed uart line arm AND the tail-flush
-  mirror; the abort-capable stages (init/pw/mnt/mkd/ino/adw)
-  exclude their `<stage> fail` marks in both sites; teardown
+  mirror; six `<stage> fail` exclusion sites
+  (init/pw/mnt/mkd/ino/adw) guard the five real fail marks in
+  both sites -- the init guard is dead code since no `w25in
+  init fail` mark exists (corrected corr-w25-inotify); teardown
   prints "w25in done: ini= pw= mnt= mkd= ino= adw= cre= mod=
   att= mov= del= ega= rmw= sup= all=" after the w25fc done
   block. The served sibling censuses stay byte-identical in

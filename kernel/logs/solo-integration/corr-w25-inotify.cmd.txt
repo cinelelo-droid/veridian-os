@@ -1,0 +1,182 @@
+TIMESTAMP: 2026-10-05 UTC
+RUNNER:    worktree
+           /home/ubuntu/repos/veridian-os-corr-w25-inotify
+           (lane branched off the rev-w25-inotify head
+           51be454b1 fused to origin/wave1/integration tip
+           570195f5d -- the review's own merge)
+BASE:      wave1/integration @570195f5d (paired worktree
+           /tmp/veridian-base-w25in, detached)
+BRANCH:    corr/w25-inotify (lane corr-w25-inotify)
+COMMITS:   (see git log wave1/integration..HEAD)
+PR:        base wave1/integration, title
+           `corr-w25-inotify: x4`
+VERDICT:   all four defect pins green -- via real fixes on
+           the declared surfaces: (1) the pack's mke2fs
+           logical line pins `E2FSPROGS_FAKE_TIME=1` (a
+           nonzero epoch -- the recorded `=0` was the falsy
+           form, wall-clock inode times) and chains a `dd`
+           zeroize of the superblock's 16-byte hash seed
+           field (sb+0xEC, file offset 1260) inside the same
+           backslash-joined invocation, so two runs of the
+           extracted line produce byte-identical images --
+           fs.img sha256
+           90d5a79e6f1b6914f5681956a72c2907698e5d964f7bd794a78
+           ad1197abc20de, repacked initramfs sha256
+           a4ca2034c1d0c2838c0e48918d55df269c3defa397666905ac
+           eaf45d7e630eb1, init ELF unchanged
+           cdd66425915ad37d5b63d4e30faebb75f1316e7b1305e409c9
+           eb356440357b4e (F-W25IN-REV-1); (2) the impl
+           sidecar's invocation block names the recorded
+           `--timeout 300`, matching the carrier .cmd.txt's
+           `timeout_s=300` (F-W25IN-REV-2); (3) the lane doc,
+           impl sidecar, and TRACK-U impl row each state the
+           real exclusion set -- six `<stage> fail` sites
+           (init/pw/mnt/mkd/ino/adw, both scan arms) guarding
+           the five real fail marks; no `w25in init fail`
+           mark exists and the init guard is dead code
+           (F-W25IN-REV-3); (4) doc-scope closure -- the
+           persona is byte-untouched and every claiming
+           surface scopes the derivation to the gated fields
+           (mask on every stage, names on cre/mov/del, cookie
+           on the mov pair, wd/len unbound)
+           (F-W25IN-REV-4).
+           Zero edits to the defect_* assertions
+           (kernel/tests/r01a-host/src/r_rev_w25_inotify.rs
+           untouched -- no re-aims needed at all: no pinned
+           literal outside the declared surfaces moved) and
+           zero edits to the review doc's findings
+           (append-only corrective addendum); zero kernel/src
+           + shared + init + vmm_smoke + libveridian bytes;
+           the tools delta is exactly the pack script.
+
+SCOPE:     tools/linux-guest/pack-w25-inotify-initramfs.sh
+           (F-REV-1: E2FSPROGS_FAKE_TIME=1 + the seed-field
+           dd zeroize riding the mke2fs logical line +
+           mechanism comments; the recorded `=0` literal
+           stays in-comment as provenance) +
+           kernel/logs/solo-integration/w25-inotify.cmd.txt
+           (F-REV-1: mechanism text names nonzero faketime +
+           the zeroized s_hash_seed field + the reproduced
+           initramfs sha256 a4ca2034...7e630eb1; F-REV-2:
+           `--timeout 300`; F-REV-3: six `<stage> fail`
+           exclusion sites on five real fail marks; F-REV-4:
+           the `all` gloss scopes rc/mask + names on
+           cre/mov/del + cookie on the mov pair) +
+           docs/tracku/W25_INOTIFY.md (F-REV-1: the disk.img
+           mechanism parenthetical; F-REV-3: six exclusion
+           sites on five real fail marks; F-REV-4: "drained"
+           + gated-field scoping at both claim sites) +
+           TRACK-U-NATIVE-USERLAND.md (+1 corr END row; the
+           impl row's mechanism / exclusions / field-scope
+           literals corrected in place) +
+           kernel/tests/r01a-host/src/lib.rs (x3 admits:
+           sorted MODS after `r_corr_w25_fork_exec`, sorted
+           ROWS after `| corr-w25-fork-exec |`, END decl
+           append) +
+           docs/reviews/REVIEW-W25-INOTIFY.md (append-only
+           corrective addendum) + .gitignore (+2 negations
+           `!kernel/logs/corr-w25-inotify/**/*.{log,txt}`).
+           Lane files: corr pin file
+           kernel/tests/r01a-host/src/r_corr_w25_inotify.rs,
+           docs/tracku/CORR_W25_INOTIFY.md, this sidecar,
+           kernel/logs/corr-w25-inotify/ gate logs.
+
+FINDINGS CLOSED:
+  F-W25IN-REV-1 (m) -- the pack claimed a
+    "byte-deterministic disk.img" while
+    `E2FSPROGS_FAKE_TIME=0` is the falsy form (mke2fs
+    stamped wall-clock inode times) and mke2fs randomized
+    the 16-byte s_hash_seed field (sb+0xEC, offset 1260)
+    per run -- two same-box repacks differed in 30 bytes.
+    CLOSED: the mke2fs logical line runs
+    `E2FSPROGS_FAKE_TIME=1` and chains `dd if=/dev/zero
+    of="$fs_img" bs=1 seek=1260 count=16 conv=notrunc`
+    inside the same invocation; every carrying surface
+    names the corrected mechanism. Re-derived live in
+    corr_rev1 -- the extracted line run twice produces
+    byte-identical images (fs sha256 90d5a79e...7abc20de;
+    initramfs stable at a4ca2034...7e630eb1 and recorded
+    on the impl sidecar; init ELF unchanged
+    cdd66425...357b4e).
+  F-W25IN-REV-2 (n) -- the impl sidecar's invocation block
+    named `--timeout 3600`; the carrier's committed
+    .cmd.txt records `timeout_s=300` (the runner default).
+    CLOSED: the invocation names `--timeout 300`.
+    corr_rev2 pins the run record + the recorded flag
+    agreeing.
+  F-W25IN-REV-3 (n) -- the doc counted "the five
+    abort-capable stages" while six `!<st> fail` guards sit
+    at both scan sites, and the sidecar + impl row named
+    all six arms abort-capable (there is no `w25in init
+    fail`). CLOSED: doc, sidecar, and impl row state the
+    real set -- six exclusion sites guarding the five real
+    fail marks, init guard disclosed as dead code.
+    corr_rev3 re-derives the six guards at both arms + the
+    five persona mark sites + all three record surfaces.
+  F-W25IN-REV-4 (n) -- the doc's "every event the fs layer
+    posts is drained and verified" + `{wd, mask, cookie,
+    len, name}` enumeration overstated the drain (ev->wd
+    never read; len bounds the name copy; cookie gated only
+    on the mov pair; mod/att names ungated). CLOSED on the
+    doc-scope path -- the persona is byte-untouched and the
+    doc's two sites, the sidecar's `all` gloss, and the
+    impl row scope the derivation to the gated fields.
+    corr_rev4 re-derives the stride re-anchor + all four
+    surfaces.
+
+EXPECTED-RED (integrator-owned / established classes, never
+  chased):
+  - n-AM24-5 committed-delta scope pins: they measure the
+    whole base..HEAD byte delta; this lane's landing trips
+    them by design.
+  - stage_span/loader literal drift: sibling pins holding
+    frozen band/arm literals trip whenever the merged tip
+    moves under them; integrator-owned re-aims. (At this
+    tip the loader reads `limit: 4037`, 132 PT_LOAD,
+    demand 149, arm `init/src/loader.rs => 5_260` -- the
+    sysv-shm union re-aim; pins frozen to 4036/131/148 are
+    base-carried red.)
+  - census/literal drift on the +1 END row + lib.rs admits
+    (row counters, decl-count censuses, `successor_admits`
+    last-row/last-mod pins).
+  - head-relative self-purity pins on prior lanes reading
+    this lane's declared files inside their diff windows
+    (incl. this lane's twin rev pin's merge-scope window --
+    impl_scope_zero_production's `4c43367c9..HEAD` rev
+    delta reads this lane's tools delta by design).
+  - billing-blocked CI: the org's pipeline is systemically
+    red (billing block / BlobNotFound); local gates carry
+    the truth.
+  Named in the paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
+  base  /tmp/veridian-base-w25in @570195f5d detached:
+        (see kernel/logs/corr-w25-inotify/base-suite.log
+        + base-failed.txt)
+  head  this worktree committed:
+        (see kernel/logs/corr-w25-inotify/head-suite.log
+        + head-failed.txt)
+  base-only (healed, base-red -> head-green): exactly the
+        four defect pins, one per finding:
+        r_rev_w25_inotify::tests::defect_m_w25in_rev1_diskimg_nondeterministic
+        r_rev_w25_inotify::tests::defect_n_w25in_rev2_timeout_records_300
+        r_rev_w25_inotify::tests::defect_n_w25in_rev3_six_exclusions_five_marks
+        r_rev_w25_inotify::tests::defect_n_w25in_rev4_record_fields_ungated
+  head-only (new red): classified below -- see GATES.
+
+GATES:
+  host suite  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path \
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+    -- paired base-vs-head FAILED-set comm; verbatim logs
+    kernel/logs/corr-w25-inotify/{base,head}-suite.log +
+    sorted FAILED-name lists {base,head}-failed.txt.
+  abi freeze  bash tools/check-abi-freeze.sh
+    -- verbatim tail kernel/logs/corr-w25-inotify/
+    abi-freeze.log.
+  pack determinism  pack-w25-inotify-initramfs.sh run twice
+    end-to-end; fs.img + initramfs byte-identical across
+    repacks -- kernel/logs/corr-w25-inotify/
+    pack-determinism.log.
+  rustfmt --edition 2021 kernel/tests/r01a-host/src/
+    r_corr_w25_inotify.rs; US-ASCII scan on authored files.

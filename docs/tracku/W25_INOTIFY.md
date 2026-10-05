@@ -3,8 +3,12 @@
 This lane lands the first **inotify** path in the guest: an
 `inotify_init1(IN_NONBLOCK|IN_CLOEXEC)` instance watches a real
 directory *inside the mounted* ext2 filesystem, and every event the
-fs layer posts is drained and verified -- `IN_CREATE` on the child
-open(O_CREAT), `IN_MODIFY` on its write, `IN_ATTRIB` on chmod,
+fs layer posts is drained; the gated fields are verified --
+each record's mask gates its stage, names gate the
+create/rename/delete drains, and the MOVED cookie gates the
+rename pair (an event's wd and len ride the wire unbound) --
+`IN_CREATE` on the child open(O_CREAT), `IN_MODIFY` on its
+write, `IN_ATTRIB` on chmod,
 `IN_MOVED_FROM` -> `IN_MOVED_TO` carrying one nonzero cookie on
 rename, `IN_DELETE` on unlink, a bare `-EAGAIN` on the drained
 queue, `inotify_rm_watch` queueing `IN_IGNORED`, and the
@@ -18,8 +22,11 @@ poll -- kernel-object fds, no filesystem namespace -- and
 instance here reports **filesystem events on a watched inode**:
 `inotify_add_watch` binds a wd to a real dentry on the mounted
 volume, the read stream is a packed `inotify_event` record queue
-(`{wd, mask, cookie, len, name}`), and the rename cookie pairing +
-`IN_IGNORED`-on-removal semantics are inotify's own.
+(`{wd, mask, cookie, len, name}`; the drains gate the mask
+on every stage, the name on cre/mov/del, and the cookie on
+the mov pair -- wd and len ride the record unbound), and the
+rename cookie pairing + `IN_IGNORED`-on-removal semantics
+are inotify's own.
 
 The guest personality is `tools/linux-guest/src/w25-inotify-init.c`
 (static `-nostdlib` init; whole-line marks on COM1 via the
@@ -29,7 +36,9 @@ repacks `target/linux-guest/initramfs.cpio` -- run it **after**
 `tools/linux-guest/build.sh`, which overwrites the cpio with the
 stock init at its end. The `disk.img` cpio member carries the
 byte-deterministic 128 KiB ext2 image (MBR type-0x83 @LBA128,
-`VERIDIAN-W25IN-IMG` tag) that mounts RW on `/tmp` via `-t ext4`
+`VERIDIAN-W25IN-IMG` tag; the pack pins a nonzero faketime
+epoch and dd-zeroizes the s_hash_seed field) that mounts RW
+on `/tmp` via `-t ext4`
 (the buildroot 7.1.13 kernel has no ext2 driver; ext4 covers the
 family).
 
@@ -72,9 +81,12 @@ prints the first one/two records verbatim.
 ## Census
 
 The leg counts all fifteen stage markers in both the THR-line arm
-and the tail-flush mirror (`w25in <stage> ` needles; the five
-abort-capable stages carry `<stage> fail` exclusions so an abort
-mark can never count as its stage) and prints
+and the tail-flush mirror (`w25in <stage> ` needles; six
+`<stage> fail` exclusion sites -- init/pw/mnt/mkd/ino/adw,
+one per counting arm -- guard the five real fail marks; the
+init site is dead code since no `w25in init fail` mark
+exists, and no abort mark can ever count as its stage) and
+prints
 `w25in done: ini= pw= mnt= mkd= ino= adw= cre= mod= att= mov= del= ega= rmw= sup= all=`
 at census time.
 
