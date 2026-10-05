@@ -13191,6 +13191,31 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25pf_bad = 0u64;
     let mut w25pf_bnd = 0u64;
     let mut w25pf_all = 0u64;
+    // W25 (clone3): the clone3 persona's stage marks
+    // (`w25cl <stage>`). clone3 exit_signal=SIGCHLD child ->
+    // wait4 reap -> CLONE_PIDFD minted fd -> live poll 0 -> go
+    // byte -> POLLIN zombie window -> wait4 reap -> set_tid +
+    // CLONE_PARENT_SETTID tid child -> wait4 exit-0 reap ->
+    // CLONE_VFORK child -> wait4 reap -> the four verbatim
+    // -EINVAL refusal doors. The `w25cl fail <stage>` abort
+    // token sits BEFORE the stage tag so a fail mark can never
+    // alias a stage needle; `bnd` is the -ENOSYS/-EPERM refusal
+    // mark (a zero is the refusal leg never having fired). A
+    // zero on a stage is a stage the wire never saw, never an
+    // aborted post.
+    let mut w25cl_ini = 0u64;
+    let mut w25cl_cl3 = 0u64;
+    let mut w25cl_xit = 0u64;
+    let mut w25cl_pid = 0u64;
+    let mut w25cl_pl0 = 0u64;
+    let mut w25cl_go = 0u64;
+    let mut w25cl_pl1 = 0u64;
+    let mut w25cl_xi2 = 0u64;
+    let mut w25cl_tid = 0u64;
+    let mut w25cl_vfk = 0u64;
+    let mut w25cl_ref = 0u64;
+    let mut w25cl_bnd = 0u64;
+    let mut w25cl_all = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -17194,6 +17219,52 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25pf all ") {
                                             w25pf_all += 1;
+                                        }
+                                        // W25 (clone3): the
+                                        // clone3 persona's stage
+                                        // marks (`w25cl <stage>`).
+                                        // The `w25cl fail` abort
+                                        // token precedes the stage
+                                        // tag -- it can never
+                                        // alias a stage needle.
+                                        if uart.line(n).contains("w25cl ini ") {
+                                            w25cl_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25cl cl3 ") {
+                                            w25cl_cl3 += 1;
+                                        }
+                                        if uart.line(n).contains("w25cl xit ") {
+                                            w25cl_xit += 1;
+                                        }
+                                        if uart.line(n).contains("w25cl pid ") {
+                                            w25cl_pid += 1;
+                                        }
+                                        if uart.line(n).contains("w25cl pl0 ") {
+                                            w25cl_pl0 += 1;
+                                        }
+                                        if uart.line(n).contains("w25cl go ") {
+                                            w25cl_go += 1;
+                                        }
+                                        if uart.line(n).contains("w25cl pl1 ") {
+                                            w25cl_pl1 += 1;
+                                        }
+                                        if uart.line(n).contains("w25cl xi2 ") {
+                                            w25cl_xi2 += 1;
+                                        }
+                                        if uart.line(n).contains("w25cl tid ") {
+                                            w25cl_tid += 1;
+                                        }
+                                        if uart.line(n).contains("w25cl vfk ") {
+                                            w25cl_vfk += 1;
+                                        }
+                                        if uart.line(n).contains("w25cl ref ") {
+                                            w25cl_ref += 1;
+                                        }
+                                        if uart.line(n).contains("w25cl bnd ") {
+                                            w25cl_bnd += 1;
+                                        }
+                                        if uart.line(n).contains("w25cl all ") {
+                                            w25cl_all += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -22313,6 +22384,49 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25pf all ") {
             w25pf_all += 1;
         }
+        // W25 (clone3): the clone3 persona's stage marks
+        // (`w25cl <stage>`), tail-flush mirror of the THR-line
+        // arm. The `w25cl fail` abort token precedes the stage
+        // tag -- it can never alias a stage needle.
+        if uart.line(uart.pending()).contains("w25cl ini ") {
+            w25cl_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cl cl3 ") {
+            w25cl_cl3 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cl xit ") {
+            w25cl_xit += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cl pid ") {
+            w25cl_pid += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cl pl0 ") {
+            w25cl_pl0 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cl go ") {
+            w25cl_go += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cl pl1 ") {
+            w25cl_pl1 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cl xi2 ") {
+            w25cl_xi2 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cl tid ") {
+            w25cl_tid += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cl vfk ") {
+            w25cl_vfk += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cl ref ") {
+            w25cl_ref += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cl bnd ") {
+            w25cl_bnd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cl all ") {
+            w25cl_all += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -24371,6 +24485,40 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25pf_bnd);
     print(" all=");
     print_u64(w25pf_all);
+    print("\n");
+    // W25 (clone3): the clone3 chain's per-stage census -- the
+    // fork-equivalent clone3 child and its SIGCHLD wait4 reap,
+    // the CLONE_PIDFD minted fd's live poll 0 and POLLIN
+    // zombie-window read with both reaps, the set_tid child's
+    // three-way tid proof, the CLONE_VFORK completion reap, and
+    // the four verbatim -EINVAL refusal doors (`bnd` stays 0
+    // unless the kernel refused the door -ENOSYS/-EPERM).
+    print("[vmm_smoke] w25cl done: ini=");
+    print_u64(w25cl_ini);
+    print(" cl3=");
+    print_u64(w25cl_cl3);
+    print(" xit=");
+    print_u64(w25cl_xit);
+    print(" pid=");
+    print_u64(w25cl_pid);
+    print(" pl0=");
+    print_u64(w25cl_pl0);
+    print(" go=");
+    print_u64(w25cl_go);
+    print(" pl1=");
+    print_u64(w25cl_pl1);
+    print(" xi2=");
+    print_u64(w25cl_xi2);
+    print(" tid=");
+    print_u64(w25cl_tid);
+    print(" vfk=");
+    print_u64(w25cl_vfk);
+    print(" ref=");
+    print_u64(w25cl_ref);
+    print(" bnd=");
+    print_u64(w25cl_bnd);
+    print(" all=");
+    print_u64(w25cl_all);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged

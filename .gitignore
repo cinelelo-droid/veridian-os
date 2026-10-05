@@ -1406,3 +1406,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/corr-w25-timerfd/).
 !kernel/logs/corr-w25-timerfd/**/*.log
 !kernel/logs/corr-w25-timerfd/**/*.txt
+# w25-clone3 lane evidence logs (the carrier log + cmd.txt live
+# under kernel/logs/w25-clone3/).
+!kernel/logs/w25-clone3/**/*.log
+!kernel/logs/w25-clone3/**/*.txt
