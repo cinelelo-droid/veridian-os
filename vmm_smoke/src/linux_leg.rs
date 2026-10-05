@@ -13122,6 +13122,22 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25sd_inv = 0u64;
     let mut w25sd_all = 0u64;
     let mut w25sy_yld = 0u64;
+    // W25 (timerfd): per-stage census counters for the
+    // timerfd_create(MONOTONIC, NONBLOCK|CLOEXEC) -> 50ms
+    // one-shot -> 10/20ms periodic accumulation -> armed
+    // gettime -> TFD_TIMER_ABSTIME -> disarm -> -EINVAL
+    // refusal-bounds persona's COM1 marks. A zero is a stage
+    // the wire never saw (the honest bound), never an aborted
+    // post.
+    let mut w25tf_ini = 0u64;
+    let mut w25tf_tcr = 0u64;
+    let mut w25tf_one = 0u64;
+    let mut w25tf_per = 0u64;
+    let mut w25tf_gtm = 0u64;
+    let mut w25tf_abs = 0u64;
+    let mut w25tf_dis = 0u64;
+    let mut w25tf_inv = 0u64;
+    let mut w25tf_all = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -16973,6 +16989,37 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25sy yld ") {
                                             w25sy_yld += 1;
+                                        }
+                                        // W25 (timerfd) stage markers (`w25tf <stage>`);
+                                        // the `tcr fail` abort mark never counts.
+                                        if uart.line(n).contains("w25tf init ") {
+                                            w25tf_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25tf tcr ")
+                                            && !uart.line(n).contains("tcr fail")
+                                        {
+                                            w25tf_tcr += 1;
+                                        }
+                                        if uart.line(n).contains("w25tf one ") {
+                                            w25tf_one += 1;
+                                        }
+                                        if uart.line(n).contains("w25tf per ") {
+                                            w25tf_per += 1;
+                                        }
+                                        if uart.line(n).contains("w25tf gtm ") {
+                                            w25tf_gtm += 1;
+                                        }
+                                        if uart.line(n).contains("w25tf abs ") {
+                                            w25tf_abs += 1;
+                                        }
+                                        if uart.line(n).contains("w25tf dis ") {
+                                            w25tf_dis += 1;
+                                        }
+                                        if uart.line(n).contains("w25tf inv ") {
+                                            w25tf_inv += 1;
+                                        }
+                                        if uart.line(n).contains("w25tf all ") {
+                                            w25tf_all += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -21942,6 +21989,38 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25sy yld ") {
             w25sy_yld += 1;
         }
+        // W25 (timerfd): same needles as the exit-loop site --
+        // the `w25tf` stage lines; the `tcr fail` abort mark
+        // never counts.
+        if uart.line(uart.pending()).contains("w25tf init ") {
+            w25tf_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tf tcr ")
+            && !uart.line(uart.pending()).contains("tcr fail")
+        {
+            w25tf_tcr += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tf one ") {
+            w25tf_one += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tf per ") {
+            w25tf_per += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tf gtm ") {
+            w25tf_gtm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tf abs ") {
+            w25tf_abs += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tf dis ") {
+            w25tf_dis += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tf inv ") {
+            w25tf_inv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tf all ") {
+            w25tf_all += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -23872,6 +23951,34 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25sd_all);
     print(" sy_yld=");
     print_u64(w25sy_yld);
+    print("\n");
+
+    // W25 (timerfd): the timerfd(2) census line -- ini through
+    // all are the persona's stage marks in wire order (tcr the
+    // NONBLOCK|CLOEXEC mint; one the 50ms one-shot; per the
+    // 10/20ms periodic accumulation; gtm the armed gettime;
+    // abs the TFD_TIMER_ABSTIME past-deadline fire; dis the
+    // it_value=0 disarm; inv the -EINVAL refusal bounds). A
+    // zero is a stage the wire never saw (the honest bound),
+    // never an aborted post.
+    print("[vmm_smoke] w25tf done: ini=");
+    print_u64(w25tf_ini);
+    print(" tcr=");
+    print_u64(w25tf_tcr);
+    print(" one=");
+    print_u64(w25tf_one);
+    print(" per=");
+    print_u64(w25tf_per);
+    print(" gtm=");
+    print_u64(w25tf_gtm);
+    print(" abs=");
+    print_u64(w25tf_abs);
+    print(" dis=");
+    print_u64(w25tf_dis);
+    print(" inv=");
+    print_u64(w25tf_inv);
+    print(" all=");
+    print_u64(w25tf_all);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged

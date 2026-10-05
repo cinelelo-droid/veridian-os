@@ -12444,6 +12444,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_sysv_shm", /* Re-aim (w25-sysv-shm): this lane's pin mod admitted sorted */
         "r_w25_tcp_bulk", /* Re-aim (w25-tcp-bulk): this lane's pin mod admitted sorted */
         "r_w25_tcp_listen", /* Re-aim (w25-tcp-listen): this lane's pin mod admitted sorted */
+        "r_w25_timerfd", /* Re-aim (w25-timerfd): this lane's pin mod admitted sorted */
         "r_w25_udp_datagram", /* Re-aim (w25-udp-datagram): this lane's pin mod admitted sorted */
         "r_w25_unix_socket", /* Re-aim (w25-unix-socket): this lane's pin mod admitted sorted */
         "r_w25_unshare", /* Re-aim (w25-unshare): this lane's pin mod admitted sorted */
@@ -13478,6 +13479,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-tcp-bulk-rev |", /* Re-aim (rev-w25-tcp-bulk): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-tcp-listen |", /* Re-aim (w25-tcp-listen): this lane's ledger row admitted sorted */
         "| w25-tcp-listen-rev |", /* Re-aim (rev-w25-tcp-listen): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-timerfd |", /* Re-aim (w25-timerfd): this lane's ledger row admitted sorted */
         "| w25-udp-datagram |", /* Re-aim (w25-udp-datagram): this lane's ledger row admitted sorted */
         "| w25-udp-datagram-rev |", /* Re-aim (rev-w25-udp-datagram): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-unix-socket |", /* Re-aim (w25-unix-socket): this lane's ledger row admitted sorted */
@@ -24725,3 +24727,15 @@ pub mod r_corr_w25_sched;
 // the successor_admits hatch. /* Re-aim
 // (corr-w25-seccomp): this lane's END decl */
 pub mod r_corr_w25_seccomp;
+
+// LANE w25-timerfd -- the guest's dedicated timerfd(2) fd-variant
+// surface proven end to end: TFD_NONBLOCK|TFD_CLOEXEC mint,
+// one-shot + periodic expiration counts, armed gettime,
+// TFD_TIMER_ABSTIME, disarm, -EINVAL bounds. Doc
+// docs/tracku/W25_TIMERFD.md; sidecar
+// kernel/logs/solo-integration/w25-timerfd.cmd.txt; pins
+// kernel/tests/r01a-host/src/r_w25_timerfd.rs.
+// Decl at END -- every prior END-reaching reader carries
+// the successor_admits hatch. /* Re-aim
+// (w25-timerfd): this lane's END decl */
+pub mod r_w25_timerfd;
