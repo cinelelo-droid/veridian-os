@@ -1060,3 +1060,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # census line all live inside it)
 !kernel/logs/w25-splice/**/*.log
 !kernel/logs/w25-splice/**/*.txt
+# rev-w25-posix-mq lane evidence dir (the hostile review's
+# evidence slices + source audit + paired suite diff)
+!kernel/logs/rev-w25-posix-mq/**/*.log
+!kernel/logs/rev-w25-posix-mq/**/*.txt
