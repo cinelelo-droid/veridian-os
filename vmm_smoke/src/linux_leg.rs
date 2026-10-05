@@ -12316,6 +12316,24 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25mq_inh = 0u64;
     let mut w25mq_unl = 0u64;
     let mut w25mq_all = 0u64;
+    // W25 (splice): the zero-copy fd<->pipe<->fd chain's
+    // stage-marker ledger -- the `w25sp` lines (init/pw/mnt/mkf/
+    // pip/sp1/sp2/cmp/ein/eou/vms/tee/all). `<stage> fail` abort
+    // marks never count; the census prints strictly after
+    // w25ss's ledger.
+    let mut w25sp_ini = 0u64;
+    let mut w25sp_pw = 0u64;
+    let mut w25sp_mnt = 0u64;
+    let mut w25sp_mkf = 0u64;
+    let mut w25sp_pip = 0u64;
+    let mut w25sp_sp1 = 0u64;
+    let mut w25sp_sp2 = 0u64;
+    let mut w25sp_cmp = 0u64;
+    let mut w25sp_ein = 0u64;
+    let mut w25sp_eou = 0u64;
+    let mut w25sp_vms = 0u64;
+    let mut w25sp_tee = 0u64;
+    let mut w25sp_all = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -15370,6 +15388,60 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25mq all ") {
                                             w25mq_all += 1;
+                                        }
+                                        // W25 (splice): the
+                                        // zero-copy chain's
+                                        // stage markers
+                                        // (`w25sp <stage>`).
+                                        // `<stage> fail` abort
+                                        // marks never count as
+                                        // their stages.
+                                        if uart.line(n).contains("w25sp init ") {
+                                            w25sp_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25sp pw ")
+                                            && !uart.line(n).contains("pw fail")
+                                        {
+                                            w25sp_pw += 1;
+                                        }
+                                        if uart.line(n).contains("w25sp mnt ")
+                                            && !uart.line(n).contains("mnt fail")
+                                        {
+                                            w25sp_mnt += 1;
+                                        }
+                                        if uart.line(n).contains("w25sp mkf ")
+                                            && !uart.line(n).contains("mkf fail")
+                                        {
+                                            w25sp_mkf += 1;
+                                        }
+                                        if uart.line(n).contains("w25sp pip ")
+                                            && !uart.line(n).contains("pip fail")
+                                        {
+                                            w25sp_pip += 1;
+                                        }
+                                        if uart.line(n).contains("w25sp sp1 ") {
+                                            w25sp_sp1 += 1;
+                                        }
+                                        if uart.line(n).contains("w25sp sp2 ") {
+                                            w25sp_sp2 += 1;
+                                        }
+                                        if uart.line(n).contains("w25sp cmp ") {
+                                            w25sp_cmp += 1;
+                                        }
+                                        if uart.line(n).contains("w25sp ein ") {
+                                            w25sp_ein += 1;
+                                        }
+                                        if uart.line(n).contains("w25sp eou ") {
+                                            w25sp_eou += 1;
+                                        }
+                                        if uart.line(n).contains("w25sp vms ") {
+                                            w25sp_vms += 1;
+                                        }
+                                        if uart.line(n).contains("w25sp tee ") {
+                                            w25sp_tee += 1;
+                                        }
+                                        if uart.line(n).contains("w25sp all ") {
+                                            w25sp_all += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -19561,6 +19633,56 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25mq all ") {
             w25mq_all += 1;
         }
+        // W25 (splice): same needles as the exit-loop site --
+        // the `w25sp` stage lines; `<stage> fail` aborts never
+        // count.
+        if uart.line(uart.pending()).contains("w25sp init ") {
+            w25sp_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sp pw ")
+            && !uart.line(uart.pending()).contains("pw fail")
+        {
+            w25sp_pw += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sp mnt ")
+            && !uart.line(uart.pending()).contains("mnt fail")
+        {
+            w25sp_mnt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sp mkf ")
+            && !uart.line(uart.pending()).contains("mkf fail")
+        {
+            w25sp_mkf += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sp pip ")
+            && !uart.line(uart.pending()).contains("pip fail")
+        {
+            w25sp_pip += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sp sp1 ") {
+            w25sp_sp1 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sp sp2 ") {
+            w25sp_sp2 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sp cmp ") {
+            w25sp_cmp += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sp ein ") {
+            w25sp_ein += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sp eou ") {
+            w25sp_eou += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sp vms ") {
+            w25sp_vms += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sp tee ") {
+            w25sp_tee += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sp all ") {
+            w25sp_all += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -20909,6 +21031,39 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25mq_unl);
     print(" all=");
     print_u64(w25mq_all);
+    print("\n");
+
+    // W25 (splice) census: the zero-copy marker-line ledger,
+    // leg-verified -- every `init`/`pw`/`mnt`/`mkf`/`pip`/`sp1`/
+    // `sp2`/`cmp`/`ein`/`eou`/`vms`/`tee`/`all` line the UART
+    // door carried; a short count names the splice stage the
+    // wire never saw.
+    print("[vmm_smoke] w25sp done: ini=");
+    print_u64(w25sp_ini);
+    print(" pw=");
+    print_u64(w25sp_pw);
+    print(" mnt=");
+    print_u64(w25sp_mnt);
+    print(" mkf=");
+    print_u64(w25sp_mkf);
+    print(" pip=");
+    print_u64(w25sp_pip);
+    print(" sp1=");
+    print_u64(w25sp_sp1);
+    print(" sp2=");
+    print_u64(w25sp_sp2);
+    print(" cmp=");
+    print_u64(w25sp_cmp);
+    print(" ein=");
+    print_u64(w25sp_ein);
+    print(" eou=");
+    print_u64(w25sp_eou);
+    print(" vms=");
+    print_u64(w25sp_vms);
+    print(" tee=");
+    print_u64(w25sp_tee);
+    print(" all=");
+    print_u64(w25sp_all);
     print("\n");
 
     // W18 (syscall-census) census: the exit-sampled frame ledger --
