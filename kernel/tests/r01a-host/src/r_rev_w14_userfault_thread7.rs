@@ -167,7 +167,7 @@ mod tests {
         // The halt arm latches once then calls the census.
         assert!(leg.contains("let mut halt_dumped = false;"));
         let arm = leg.find("halt_dumped = true;").expect("latch arm");
-        let window = &leg[arm..arm + 400];
+        let window = &leg[arm..arm + 2_600]; // Re-aim (corr-ext-smp-pins): the ext-smp ap_io dispatch pushed w9_halt_census to +2495
         assert!(window.contains("w9_halt_census"), "census inside the latch");
         // The streak bound and its reset exist verbatim.
         assert!(leg.contains("halt_streak >= 48"), "48-streak bound");

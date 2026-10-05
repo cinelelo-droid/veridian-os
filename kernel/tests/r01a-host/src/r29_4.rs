@@ -308,7 +308,11 @@ mod tests {
         }
         // §9.5: currency records are written only on a successful run.
         assert!(
-            vm.contains("if result.is_ok() {"),
+            vm.contains("if result.is_ok() && completed_guest_exit {"),
+            /* Re-aim (corr-ext-smp-pins): the ext-smp-concurrency grant
+               added the completed_guest_exit conjunct to the currency
+               gate (vm.rs:2241) so non-committed AP exits skip the
+               records -- the is_ok guard survives inside the conjunct. */
             "VcpuObject::run lost the result.is_ok() currency guard"
         );
     }

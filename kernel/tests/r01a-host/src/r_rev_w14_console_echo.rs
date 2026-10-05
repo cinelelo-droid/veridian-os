@@ -267,7 +267,7 @@ mod tests {
         let w9 = arm + leg[arm..].find("w9_halt_census(&gmap").unwrap();
         let w14 = arm + leg[arm..].find("w14_echo_census(").unwrap();
         assert!(arm < w9 && w9 < w14, "census lands after w9 in-arm");
-        let window = &leg[arm..(arm + 400).min(leg.len())];
+        let window = &leg[arm..(arm + 2_600).min(leg.len())]; // Re-aim (corr-ext-smp-pins): the ext-smp ap_io dispatch pushed w9_halt_census to +2495 (w14 stays outside at +2800)
         assert!(
             window.contains("w9_halt_census"),
             "sibling-pinned latch window intact"
