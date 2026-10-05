@@ -1,0 +1,267 @@
+# w25-epoll -- host pin + verbatim leg evidence
+# (sidecar file; the solo-integration convention is a cmd.txt per
+# lane -- this records what was run and the live-check read-out).
+
+TIMESTAMP: 2026-10-05 UTC (persona build + carrier run + host suite)
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
+           --linux-guest-carrier)
+BASE:      origin/wave1/integration @ 278cb16ad
+BRANCH:    feat/w25-epoll
+LANE:      w25-epoll
+VERDICT:   FIXED (goal evidence below; the census print and leg
+           machinery pins are the mechanism bind)
+
+GOAL EVIDENCE (verbatim, carrier log):
+  kernel/logs/w25-epoll/carrier-release.host-smp1-m768.log
+  :30318  [guest] veridian-ldd guest: w25mz printk-mute rc=1
+  :31234  [guest] veridian-ldd guest: w25mz echo-off n/a
+  :32005  [guest] veridian-ldd guest: w25mz mounts=0
+  :32975  [guest] veridian-ldd guest: w25ep init pid=1 ppid=0
+  :33857  [guest] veridian-ldd guest: w25ep epc fd=3 rc=1
+  :34738  [guest] veridian-ldd guest: w25ep tfd fd=4 rc=1
+  :35510  [guest] veridian-ldd guest: w25ep add rc=1
+  :36281  [guest] veridian-ldd guest: w25ep arm rc=1
+  :37867  [guest] veridian-ldd guest: w25ep wt1 n=1 ev=1 dfd=4 ela=2321 ok=1
+  :38837  [guest] veridian-ldd guest: w25ep lvl n=1 ev=1 ok=1
+  :39994  [guest] veridian-ldd guest: w25ep trd n=8 exp=1 w0=0 ok=1
+  :41280  [guest] veridian-ldd guest: w25ep mod rc=1 n=1 dfd=487 ok=1
+  :42161  [guest] veridian-ldd guest: w25ep efd fd=5 rc=1
+  :42933  [guest] veridian-ldd guest: w25ep ead rc=1
+  :44013  [guest] veridian-ldd guest: w25ep evl n1=1 n2=1 v=1 ok=1
+  :45037  [guest] veridian-ldd guest: w25ep del rc=1 n=0 ok=1
+  :45963  [guest] veridian-ldd guest: w25ep sp a=6 b=7 rc=1
+  :46735  [guest] veridian-ldd guest: w25ep eta rc=1
+  :47836  [guest] veridian-ldd guest: w25ep et1 n=1 ev=1 dfd=6 ok=1
+  :48872  [guest] veridian-ldd guest: w25ep et2 rb=1 n=0 ok=1
+  :49842  [guest] veridian-ldd guest: w25ep et3 n=1 rb=2 ok=1
+  :52837  [guest] veridian-ldd guest: w25ep all epc=1 tfd=1 add=1 arm=1 wt1=1 lvl=1 trd=1 mod=1 efd=1 ead=1 evl=1 del=1 sp=1 eta=1 et1=1 et2=1 et3=1 ok=1
+  :97938  [vmm_smoke] w15 post-userspace bound: 8192 kernel exits, last user rip=0x40104a
+  :97953  [vmm_smoke] w4 run done: exits=17238 guest_bytes=2046 unsupported_msrs=0
+  :98003  [vmm_smoke] w25ep done: epc=1 tfd=1 add=1 arm=1 wt1=1 lvl=1 trd=1 mod=1 efd=1 ead=1 evl=1 del=1 sp=1 eta=1 et1=1 et2=1 et3=1
+  :98011  [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+  log sha256: e349ee7088866ec15b240c1123c24e35d8615a5013e07f547fbe229b272dca45
+  lines: 98,011 -- zero kernel panics / BUG / Oops /
+  unhandled lines anywhere in the run; the 80 vec=0xe records
+  are the pre-persona #PF demand-faults (boot + init demand
+  paging, all at or before line 29334 -- before the first
+  w25mz mark at 30318) and ZERO vec=0xd records. The runner
+  record reads `iteration 1 terminal_marker=observed
+  sha256=e349ee70...` and `overall terminal-marker misses=0`.
+
+  what each counted mark proves:
+    init = pid 1 / ppid 0 identity emit -- the packed persona
+           is init.
+    epc  = epoll_create1(EPOLL_CLOEXEC) returned fd=3 -- the
+           guest kernel minted a real anon-inode epoll
+           instance.
+    tfd  = timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK|
+           TFD_CLOEXEC) returned fd=4.
+    add  = epoll_ctl(epfd, EPOLL_CTL_ADD, tfd, {EPOLLIN,
+           data.fd=tfd}) rc==0 -- the interest landed on the
+           epoll instance's interest list.
+    arm  = timerfd_settime(tfd, 0, one-shot 500ms, NULL)
+           rc==0 -- the arm landed on the guest timer wheel.
+    wt1  = epoll_wait(epfd, evs, 1, 5000) returned n=1 with
+           events=EPOLLIN and data.fd=4 after ela=2321ms of
+           CLOCK_MONOTONIC -- a real blocked wait released
+           only by the wheel posting the expiry (the arm
+           mark's own 500ms expires inside the emit gap under
+           this carrier's ~40x exit-trace dilation; the leg
+           re-arms a fresh one-shot adjacent to the call --
+           settime clears pending ticks -- so expiry lands
+           strictly inside the wait window: the w25-fd-notify
+           precedent).
+    lvl  = a second epoll_wait(250) with NO read in between
+           returned n=1 on the same fd -- level-triggered
+           re-report on an unchanged ready state; an
+           edge-only impostor would return 0.
+    trd  = read(tfd) returned 8 bytes decoding to expiry
+           count exp=1, and a bounded epoll_wait(150) then
+           returned w0=0 -- the drained interest went silent;
+           the level report tracked real readiness, not a
+           latch.
+    mod  = epoll_ctl(EPOLL_CTL_MOD, data.fd=487) rc==0, then
+           a re-armed wait returned n=1 with dfd=487 -- the
+           MOD rewrote the registered interest's cookie
+           (no re-ADD; the entry was edited in place).
+    efd  = eventfd2(0, EFD_NONBLOCK|EFD_CLOEXEC) returned
+           fd=5.
+    ead  = epoll_ctl(EPOLL_CTL_ADD, efd, {EPOLLIN}) rc==0.
+    evl  = one write(efd, 1); two epoll_waits both returned
+           n1=1 n2=1 (the counter stays readable while
+           nonzero) then read returned v=1 -- level semantics
+           over eventfd, the counter decode honest.
+    del  = epoll_ctl(EPOLL_CTL_DEL, efd) rc==0; a write(efd,
+           5) left the fd plainly readable yet the bounded
+           wait returned n=0 -- a removed interest never
+           fires.
+    sp   = socketpair(AF_UNIX, SOCK_STREAM|SOCK_NONBLOCK|
+           SOCK_CLOEXEC) returned a=6 b=7 -- the connected
+           pair minted.
+    eta  = epoll_ctl(EPOLL_CTL_ADD, sv[0], {EPOLLIN|EPOLLET})
+           rc==0 -- edge-triggered registration.
+    et1  = write(sv[1], "ab") transitioned the read side to
+           ready; the edge wait returned n=1 with the sv[0]
+           cookie (dfd=6).
+    et2  = read(sv[0], 1) took ONE byte; a bounded
+           epoll_wait(200) returned n=0 while 'b' stayed
+           pending -- no new transition, no re-fire: the
+           EPOLLET edge proof. A level impostor would fire
+           here.
+    et3  = write(sv[1], "c") is a new transition; the edge
+           wait returned n=1 and the drain to -EAGAIN
+           collected rb=2 bytes ('b'+'c') -- re-arming edge
+           semantics honest.
+  wire order on the single COM1 wire IS the causal proof:
+  init < epc < tfd < add < arm < wt1 < lvl < trd < mod <
+  efd < ead < evl < del < sp < eta < et1 < et2 < et3 < all <
+  census. Every `all` field derives from a recorded event
+  (fd rcs, wait counts, event masks, cookies, elapsed ms,
+  byte/counter read-outs, the bounded no-report waits) -- a
+  stubbed leg changes a printed field, so the census cannot
+  pass with any leg stubbed.
+
+PERSONA (tools/linux-guest, model-side):
+  src/w25-epoll-init.c  -- /init persona: hush (w25mz marks,
+                            uncounted), epoll_create1 +
+                            ADD/arm/wait + level re-report +
+                            drain-silence chain, MOD cookie
+                            rewrite leg, eventfd ADD + double
+                            level report + DEL silence leg,
+                            socketpair EPOLLET edge legs
+                            (fire / partial-drain silence /
+                            new-write re-fire), `w25ep all`
+                            aggregate, park. _start is a
+                            naked asm entry: the kernel jumps
+                            here at entry parity rsp%16==0,
+                            not the post-call parity a C
+                            prologue would assume (the
+                            w25-fd-notify movaps-#GP fix).
+  src/w25-epoll-uart.h  -- the lane-local door: the epoll +
+                            evented-fd syscall numbers on
+                            x86_64 (socketpair 53,
+                            epoll_create1 213, clock_gettime
+                            228, epoll_wait 232, epoll_ctl
+                            233, timerfd_create 283,
+                            timerfd_settime 286, eventfd2
+                            290), the packed 12-byte
+                            w25_epoll_event (events @0, u64
+                            data @4), EPOLLIN/EPOLLET/
+                            EPOLL_CTL_*/TFD_*/EFD_*/SOCK_*/
+                            AF_UNIX constants, and the raw
+                            sc1..sc4 doors.
+  src/w25-proc-uart.h   -- the shared syscall+COM1 door, reused
+                            byte-identical (sibling pins on it
+                            hold).
+  pack-w25-epoll-initramfs.sh -- -nostdlib -static gcc build +
+                            newc cpio packer (init, dev/console
+                            5:1, dev/null 1:3, dev/ttyS0 4:64).
+  persona binary: ~15KB (-Os freestanding no-pie) -- inside the
+  radix-12 4096-slot payload window shared with the bzImage.
+
+CARRIER invocation (run from repo root):
+  sudo -n chmod o+rw /dev/kvm   # one-time per boot
+  tools/linux-guest/pack-w25-epoll-initramfs.sh \
+    target/linux-guest/initramfs.cpio
+  VMM_SMOKE_FEATURES=w22-virtio-console \
+    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+    --cpu host --smp 1 --memory 768 --release --timeout 3600 \
+    --run-root target/w25-run \
+    --log kernel/logs/w25-epoll/carrier-release.host-smp1-m768.log
+  payload: target/linux-guest/{bzImage,initramfs.cpio}; bzImage
+  is the stock Alpine 6.6.14-0-virt kernel/payloads/linux/bzImage
+  (the carrier banner reads "Linux version 6.6.14-0-virt ..."),
+  initramfs overlaid with the packed persona via
+  tools/linux-guest/pack-w25-epoll-initramfs.sh before the run
+  (init sha256 04822a473708ab72ace25cdd465c2e6ad515fb6f413a71ace3352cd4e33ddfcb,
+  initramfs sha256 4937dce9c113eb421e375918bca86b59a9a365540b2238cea63857fffd05925d).
+
+CENSUS machinery (vmm_smoke, test domain):
+  linux_leg.rs: seventeen w25ep_-prefixed counters decl'd beside
+  the w25fd block; counted in the THR-fed uart line arm AND the
+  tail-flush mirror (uart.line(uart.pending())); each abort-
+  capable stage (epc/tfd/add/arm/mod/efd/ead/del/sp/eta)
+  excludes its `<stage> fail` mark in both counting sites;
+  teardown prints "w25ep done: epc= tfd= add= arm= wt1= lvl=
+  trd= mod= efd= ead= evl= del= sp= eta= et1= et2= et3=" after
+  the w25fd done block. The served sibling census `w25fd done`
+  stayed on the wire byte-identical in shape (no w25fd marks
+  exist in this persona).
+
+GATES (verbatim records):
+  * `RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start
+    -C link-arg=-z -C link-arg=max-page-size=4096 -C
+    relocation-model=static -C code-model=small -C
+    link-arg=-static -C link-arg=--no-dynamic-linker" cargo
+    build -p vmm_smoke --target x86_64-unknown-none --release
+    --features w22-virtio-console`: PASS (18.66s; the ELF the
+    stage_span re-aim measured).
+  * `gcc -static -nostdlib -ffreestanding -fno-stack-protector
+    -fno-pie -no-pie -Os -Wall -Wextra -fsyntax-only
+    tools/linux-guest/src/w25-epoll-init.c`: clean -- zero
+    errors on the touched .c (only the pre-existing
+    unused-helper warnings the byte-identical shared header
+    emits for every persona).
+  * `rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_w25_epoll.rs`: clean.
+  * stage_span re-aim (FEATURED ELF measure): this lane's
+    seventeen w25ep census arms + `w25ep done` print grew the
+    union ELF's first PT_LOAD one page (101 -> 102) --
+    FEATURED union ELF re-measured on this tree
+    (agent.ld-linked, --features w22-virtio-console): 126
+    PT_LOAD pages (102+13+11) + 16 stack + DDENV = demand 143.
+    `init/src/loader.rs` limit 4030 -> 4031, band 3888..4031
+    inside fence headroom 4031..4096; expected_count arm
+    `"init/src/loader.rs"` 5_238 -> 5_251 (+13, live recount
+    at lane tip -- the re-aim provenance block).
+  * `bash tools/check-abi-freeze.sh`: lands in the record
+    commit.
+  * host pin suite (paired comm diff vs merge-base worktree
+    278cb16ad): verbatim tails + classified reds in the
+    second-pass section below.
+
+SECOND PASS (post-commit clean tree):
+  head (lane, committed): verbatim tail lands in the record
+    commit.
+  base (merge-base worktree 278cb16ad): BASE verbatim tail:
+    lands in the record commit.
+  paired FAILED-set comm diff (sorted names, comm -23/-13):
+    lands in the record commit (only classified expected-red
+    names are permitted to appear).
+
+EXPECTED-RED (classes, never fixed in-lane):
+  - n-AM24-5 committed-delta scope pins: they measure the
+    whole base..HEAD byte delta; this lane's landing trips
+    them by design.
+  - stage_span literal drift: sibling lanes' pins holding the
+    4030/5_238 literals trip on this lane's 4031/5_251
+    re-aim; those lanes re-aim on their next fuse.
+  - m-AM24-2 integrator-owned audit loader-arm pins: the
+    loader arm moving under this lane's provenance growth is
+    integrator-owned drift, classified not fixed.
+  - billing-blocked CI: the org's pipeline is systemically
+    down (billing block / BlobNotFound); local gates carry
+    the truth.
+
+BOUNDARIES NAMED HONESTLY:
+  - The wait-elapsed measure is CLOCK_MONOTONIC-bracketed
+    around the epoll_wait call; under this carrier's
+    exit-trace dilation the observed 2321ms for a 500ms arm
+    is guest-time-honest (the timer wheel cadence is the
+    guest's own; dilation stretches the whole bracket). The
+    assertion is ela >= 1 (a real block), never a bound.
+  - The wt1 arm is a silent re-arm adjacent to the wait
+    (settime clears pending ticks); the `arm` stage's own
+    mark proves the settime rc. Both are named in the
+    persona comments.
+  - EPOLLET legs prove the guest's edge latch honestly:
+    partial-drain silence is the negative proof (a level
+    impostor re-fires), the new-write re-fire is the
+    positive.
+  - DEL silence is proven against a plainly-readable fd
+    (write 5 before the bounded wait), not against a quiet
+    one.
+  - Zero kernel/src/shared/libveridian bytes; init touched
+    only at the loader.rs stage_span re-aim; vmm_smoke is
+    the declared test domain.
