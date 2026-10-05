@@ -1364,3 +1364,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # tip).
 !kernel/logs/audit-merge-38/**/*.log
 !kernel/logs/audit-merge-38/**/*.txt
+
+# w25-pidfd lane evidence dir (carrier log + gate logs live
+# under kernel/logs/w25-pidfd/).
+!kernel/logs/w25-pidfd/**/*.log
+!kernel/logs/w25-pidfd/**/*.txt

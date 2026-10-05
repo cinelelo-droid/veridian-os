@@ -13122,6 +13122,32 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25sd_inv = 0u64;
     let mut w25sd_all = 0u64;
     let mut w25sy_yld = 0u64;
+    // W25 (pidfd): per-stage census counters for the
+    // fork+go-gated-sleeping-child -> pidfd_open -> poll-before-exit
+    // -> go -> poll-POLLIN-on-zombie -> wait4-reap -> second live
+    // child -> pidfd_open -> pidfd_send_signal(SIGKILL) ->
+    // wait4-killed-reap -> dead-pidfd/dead-pid/bad-fd refusal bounds
+    // persona's COM1 marks. The `w25pf fail <stage>` abort token
+    // sits BEFORE the stage tag so a fail mark can never alias a
+    // stage needle; `bnd` is the -ENOSYS/-EPERM refusal mark (a
+    // zero is the refusal leg never having fired). A zero on a
+    // stage is a stage the wire never saw, never an aborted post.
+    let mut w25pf_ini = 0u64;
+    let mut w25pf_frk = 0u64;
+    let mut w25pf_pfd = 0u64;
+    let mut w25pf_pl0 = 0u64;
+    let mut w25pf_go = 0u64;
+    let mut w25pf_pl1 = 0u64;
+    let mut w25pf_xit = 0u64;
+    let mut w25pf_fk2 = 0u64;
+    let mut w25pf_pf2 = 0u64;
+    let mut w25pf_sig = 0u64;
+    let mut w25pf_kld = 0u64;
+    let mut w25pf_sigd = 0u64;
+    let mut w25pf_ded = 0u64;
+    let mut w25pf_bad = 0u64;
+    let mut w25pf_bnd = 0u64;
+    let mut w25pf_all = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -16973,6 +16999,61 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25sy yld ") {
                                             w25sy_yld += 1;
+                                        }
+                                        // W25 (pidfd): the pidfd
+                                        // persona's stage marks
+                                        // (`w25pf <stage>`). The
+                                        // `w25pf fail` abort token
+                                        // precedes the stage tag --
+                                        // it can never alias a stage
+                                        // needle.
+                                        if uart.line(n).contains("w25pf ini ") {
+                                            w25pf_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25pf frk ") {
+                                            w25pf_frk += 1;
+                                        }
+                                        if uart.line(n).contains("w25pf pfd ") {
+                                            w25pf_pfd += 1;
+                                        }
+                                        if uart.line(n).contains("w25pf pl0 ") {
+                                            w25pf_pl0 += 1;
+                                        }
+                                        if uart.line(n).contains("w25pf go ") {
+                                            w25pf_go += 1;
+                                        }
+                                        if uart.line(n).contains("w25pf pl1 ") {
+                                            w25pf_pl1 += 1;
+                                        }
+                                        if uart.line(n).contains("w25pf xit ") {
+                                            w25pf_xit += 1;
+                                        }
+                                        if uart.line(n).contains("w25pf fk2 ") {
+                                            w25pf_fk2 += 1;
+                                        }
+                                        if uart.line(n).contains("w25pf pf2 ") {
+                                            w25pf_pf2 += 1;
+                                        }
+                                        if uart.line(n).contains("w25pf sig ") {
+                                            w25pf_sig += 1;
+                                        }
+                                        if uart.line(n).contains("w25pf kld ") {
+                                            w25pf_kld += 1;
+                                        }
+                                        if uart.line(n).contains("w25pf sigd ") {
+                                            w25pf_sigd += 1;
+                                        }
+                                        if uart.line(n).contains("w25pf ded ") {
+                                            w25pf_ded += 1;
+                                        }
+                                        if uart.line(n).contains("w25pf bad ") {
+                                            w25pf_bad += 1;
+                                        }
+                                        if uart.line(n).contains("w25pf bnd ") {
+                                            w25pf_bnd += 1;
+                                        }
+                                        if uart.line(n).contains("w25pf all ") {
+                                            w25pf_all += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -21942,6 +22023,58 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25sy yld ") {
             w25sy_yld += 1;
         }
+        // W25 (pidfd): the pidfd persona's stage marks
+        // (`w25pf <stage>`), tail-flush mirror of the THR-line
+        // arm. The `w25pf fail` abort token precedes the stage
+        // tag -- it can never alias a stage needle.
+        if uart.line(uart.pending()).contains("w25pf ini ") {
+            w25pf_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pf frk ") {
+            w25pf_frk += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pf pfd ") {
+            w25pf_pfd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pf pl0 ") {
+            w25pf_pl0 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pf go ") {
+            w25pf_go += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pf pl1 ") {
+            w25pf_pl1 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pf xit ") {
+            w25pf_xit += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pf fk2 ") {
+            w25pf_fk2 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pf pf2 ") {
+            w25pf_pf2 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pf sig ") {
+            w25pf_sig += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pf kld ") {
+            w25pf_kld += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pf sigd ") {
+            w25pf_sigd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pf ded ") {
+            w25pf_ded += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pf bad ") {
+            w25pf_bad += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pf bnd ") {
+            w25pf_bnd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pf all ") {
+            w25pf_all += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -23872,6 +24005,46 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25sd_all);
     print(" sy_yld=");
     print_u64(w25sy_yld);
+    print("\n");
+
+    // W25 (pidfd): the pidfd chain's per-stage census -- fork +
+    // go-gated sleeping child, the live-child poll-before-exit 0,
+    // the POLLIN zombie-window read, both wait4 reaps, the
+    // signal-through-pidfd kill, and the refusal bounds
+    // (dead-pidfd/dead-pid -ESRCH + bad-fd -EBADF; `bnd` stays 0
+    // unless the kernel refused the door -ENOSYS/-EPERM).
+    print("[vmm_smoke] w25pf done: ini=");
+    print_u64(w25pf_ini);
+    print(" frk=");
+    print_u64(w25pf_frk);
+    print(" pfd=");
+    print_u64(w25pf_pfd);
+    print(" pl0=");
+    print_u64(w25pf_pl0);
+    print(" go=");
+    print_u64(w25pf_go);
+    print(" pl1=");
+    print_u64(w25pf_pl1);
+    print(" xit=");
+    print_u64(w25pf_xit);
+    print(" fk2=");
+    print_u64(w25pf_fk2);
+    print(" pf2=");
+    print_u64(w25pf_pf2);
+    print(" sig=");
+    print_u64(w25pf_sig);
+    print(" kld=");
+    print_u64(w25pf_kld);
+    print(" sigd=");
+    print_u64(w25pf_sigd);
+    print(" ded=");
+    print_u64(w25pf_ded);
+    print(" bad=");
+    print_u64(w25pf_bad);
+    print(" bnd=");
+    print_u64(w25pf_bnd);
+    print(" all=");
+    print_u64(w25pf_all);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged

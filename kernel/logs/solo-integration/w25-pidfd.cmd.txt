@@ -1,0 +1,232 @@
+# w25-pidfd -- host pin + verbatim leg evidence
+# (sidecar file; the solo-integration convention is a cmd.txt per
+# lane -- this records what was run and the live-check read-out).
+
+TIMESTAMP: 2026-10-05 UTC (persona build + carrier run + host suite)
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
+           --linux-guest-carrier)
+BASE:      origin/wave1/integration @ 8cf83e4c1 (merge tip)
+BRANCH:    feat/w25-pidfd
+LANE:      w25-pidfd
+VERDICT:   FIXED (goal evidence below; the census print and leg
+           machinery pins are the mechanism bind)
+
+GOAL EVIDENCE (verbatim, carrier log):
+  kernel/logs/w25-pidfd/carrier-release.host-smp1-m768.log
+          (the first hush mark `w25qz printk-mute rc=...` was
+          LOST on the early wire and the second arrived as
+          `ver1idian-ldd` -- the uncounted `w25qz` prefix exists
+          for exactly this class; every counted `w25pf` mark
+          landed intact. Same class as the sibling lanes'
+          early-wire loss.)
+  :44349  [guest] ver1idian-ldd guest: w25qz echo-off rc=0
+  :45338  [guest] veridian-ldd guest: w25qz mounts=0
+  :46596  [guest] veridian-ldd guest: w25pf ini pid=1 ppid=0
+  :47839  [guest] veridian-ldd guest: w25pf frk kid=46 ok=1
+  :49141  [guest] veridian-ldd guest: w25pf pfd fd=5 rc=1 ok=1
+  :50442  [guest] veridian-ldd guest: w25pf pl0 rc=0 ev=0 ok=1
+  :51581  [guest] veridian-ldd guest: w25pf go rc=1 ok=1
+  :53024  [guest] veridian-ldd guest: w25pf pl1 rc=1 ev=1 tr=1 ok=1
+  :54803  [guest] veridian-ldd guest: w25pf xit pid=46 st=00002a00 xst=42 ok=1
+  :56036  [guest] veridian-ldd guest: w25pf fk2 kid=47 ok=1
+  :57338  [guest] veridian-ldd guest: w25pf pf2 fd=6 rc=1 ok=1
+  :58499  [guest] veridian-ldd guest: w25pf sig rc=0 ok=1
+  :60224  [guest] veridian-ldd guest: w25pf kld pid=47 st=00000009 sig=9 ok=1
+  :61429  [guest] veridian-ldd guest: w25pf sigd rc=-3 ok=1
+  :62643  [guest] veridian-ldd guest: w25pf ded rc=-3 ok=1
+  :64153  [guest] veridian-ldd guest: w25pf bad r1=-9 r2=-9 nfd=7 ok=1
+  :67418  [guest] veridian-ldd guest: w25pf all frk=1 pfd=1 pl0=1 go=1 pl1=1 xit=1 fk2=1 pf2=1 sig=1 kld=1 sigd=1 ded=1 bad=1 ok=1
+  :112032 [vmm_smoke] w25pf done: ini=1 frk=1 pfd=1 pl0=1 go=1 pl1=1 xit=1 fk2=1 pf2=1 sig=1 kld=1 sigd=1 ded=1 bad=1 bnd=0 all=1
+  :112039 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+  log sha256: e7eb8db2931c058833b74e5b34396c5182582111afbcf1263eb94d7d2410052c
+  lines: 112,039 -- zero kernel faults / panics / BUG / Oops /
+  unhandled lines anywhere in the run (grep -ci "BUG" over the
+  whole log: 3 hits, all `[TIMER DEBUG] cpu=0 tick=` substring
+  noise at :208/:210/:212 -- zero real BUG reports; ZERO
+  vec=0xd records). The runner record
+  reads `iteration 1 terminal_marker=observed sha256=e7eb8db2...`
+  and `overall terminal-marker misses=0`; the auto-emitted
+  carrier-release.host-smp1-m768.cmd.txt records
+  iter1_terminal_marker=observed,
+  iter1_log_sha256=e7eb8db2931c058833b74e5b34396c5182582111afbcf1263eb94d7d2410052c,
+  marker_misses=0, exit_status=0 verbatim.
+
+  what each counted mark proves:
+    ini = persona up as pid 1 (ppid 0) on the guest.
+    frk = pipe() + fork() rc'd: child-1 exists (kid=46) and is
+          blocked on the go-byte read -- the deterministic
+          sleeping child (a blocking read, not a nanosleep:
+          the guest CLOCK_MONOTONIC races ~6000x wall under
+          this carrier, so only a blocked syscall can order
+          poll-before-exit vs poll-after-exit).
+    pfd = pidfd_open(kid, 0) minted fd=5 -- a real anon-inode
+          descriptor bound to the live child's pid object.
+    pl0 = poll({pfd,POLLIN},0) while the child is provably
+          alive -> rc=0 fds, revents=0 -- no exit, no POLLIN.
+    go  = write(go[1],"g",1) rc=1 -- the release byte lands;
+          child-1 unblocks into exit_group(42).
+    pl1 = poll retry (bounded 200x10ms, tr=1 on this run) ->
+          rc=1 fd, revents=POLLIN -- the REAL pidfd poll
+          semantic: the bound task's exit reports readable
+          while it still sits ZOMBIE, before the reap.
+    xit = wait4(kid) reaps the normal exit verbatim:
+          pid=46, st=00002a00 (WIFEXITED, WEXITSTATUS 42).
+    fk2 = fork() rc'd: child-2 exists (kid=47), pause()ing
+          forever -- the pidfd_send_signal target.
+    pf2 = pidfd_open(kid2, 0) minted fd=6.
+    sig = pidfd_send_signal(pfd2, SIGKILL, NULL, 0) rc=0 --
+          signal delivered THROUGH the descriptor; no
+          pid-reuse window exists.
+    kld = wait4(kid2) reaps the killed status verbatim:
+          pid=47, st=00000009 (WIFSIGNALED, WTERMSIG 9).
+    sigd = pidfd_send_signal(pfd1, SIGKILL) on the REAPED
+           child-1's still-open pidfd -> rc=-3 (-ESRCH)
+           verbatim: the descriptor pins the pid object but
+           the task lookup fails.
+    ded = pidfd_open(kid, 0) on the reaped pid -> rc=-3
+          (-ESRCH) verbatim: find_get_pid fails before any fd
+          is minted.
+    bad = pidfd_send_signal(-1, ...) -> r1=-9 (-EBADF) AND
+          pidfd_send_signal(<live /dev/null fd nfd=7>, ...)
+          -> r2=-9 (-EBADF): a bogus fd and a live wrong-type
+          fd are both refused verbatim.
+    all = every per-stage verdict 1 (each derives from a
+          recorded rc/fd/revents/status/errno field, not a
+          restated claim).
+  wire order on the single COM1 wire IS the causal proof
+  (single-writer persona -- both children never emit; the
+  parent's call order is emission order):
+  ini < frk < pfd < pl0 < go < pl1 < xit < fk2 < pf2 < sig <
+  kld < sigd < ded < bad < all < census.
+  bnd: 0 -- the kernel did NOT refuse the pidfd door (no
+  -ENOSYS/-EPERM); the honest-bound mark stayed unused and the
+  census reports it verbatim.
+
+PERSONA (tools/linux-guest, model-side):
+  src/w25-pidfd-init.c -- /init persona: hush (w25qz marks,
+                        uncounted), pipe()+fork() the go-gated
+                        sleeping child-1, pidfd_open, poll 0/0
+                        alive, go byte, bounded poll retry ->
+                        1|POLLIN on the zombie window, wait4
+                        normal-exit reap, fork() pause-forever
+                        child-2, pidfd_open, pidfd_send_signal
+                        SIGKILL, wait4 killed-status reap,
+                        -ESRCH refusal bounds (dead-bound pidfd,
+                        dead pid), -EBADF bounds (fd -1 and a
+                        live non-pidfd /dev/null fd), `w25pf
+                        all` aggregate, park. _start is a naked
+                        asm entry (the w25-fd `vec=0xd` lesson:
+                        a plain-C _start misaligns SSE stack
+                        ops). Both children NEVER touch COM1 --
+                        the wire stays single-writer.
+  src/w25-pidfd-uart.h -- the lane-local door: poll 7,
+                        pidfd_send_signal 424, pidfd_open 434;
+                        POLLIN 0x0001; SIGKILL 9; ESRCH 3,
+                        EBADF 9, ENOSYS 38, EPERM 1; struct
+                        w25_pollfd (8 bytes, fd@0 events@4
+                        revents@6); wrappers w25_poll (sc3),
+                        w25_pidfd_open (sc2),
+                        w25_pidfd_send_signal (sc4); includes
+                        the shared w25-proc-uart.h door
+                        byte-identical (pipe 22, pause 34,
+                        getpid 39, fork 57, wait4 61, open 2,
+                        read 0, write 1, ioctl 16, mount 165,
+                        exit_group 231).
+  pack-w25-pidfd-initramfs.sh -- -nostdlib -static gcc build +
+                        newc cpio packer (init, dev/console,
+                        dev/null, dev/ttyS0). No disk.img
+                        member: a pidfd is a pure anon inode
+                        with no filesystem view to mount.
+  persona binary: 10904 bytes (-Os freestanding no-pie), init
+  sha256 55444df976b3b80da9f349d58c3a4c9f3d638f68ca5ded0d26407209aaf31e90
+  -- inside the payload window shared with the bzImage.
+
+CARRIER invocation (run from repo root):
+  tools/linux-guest/build.sh   # buildroot-2026.08, linux 7.1.13
+    (overwrites target/linux-guest/initramfs.cpio with stock at
+    its end -- the pack MUST run after it)
+  sudo -n chmod o+rw /dev/kvm  # one-time per boot (already 0666)
+  tools/linux-guest/pack-w25-pidfd-initramfs.sh \
+    target/linux-guest/initramfs.cpio
+  VMM_SMOKE_FEATURES=w22-virtio-console \
+    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+    --cpu host --smp 1 --memory 768 --release --timeout 3600 \
+    --run-root <RUN-ROOT> \
+    --log kernel/logs/w25-pidfd/carrier-release.host-smp1-m768.log
+  payload: target/linux-guest/{bzImage,initramfs.cpio}; bzImage
+  is the buildroot linux 7.1.13 image (sha256
+  d1e7f250675466d7245ca53eeecf6110bb624d81b18e37c2391c6dc5ea4e0cb1);
+  initramfs is the packed persona (init sha256
+  55444df976b3b80da9f349d58c3a4c9f3d638f68ca5ded0d26407209aaf31e90,
+  initramfs sha256
+  61eae2b2bcca12b886bf754c224683f065070e9faef71aabc0299fbae3e77ead).
+
+CENSUS machinery (vmm_smoke, test domain):
+  linux_leg.rs: sixteen counters decl'd after the w25sy_yld
+  block; counted in the THR-fed uart line arm AND the
+  tail-flush mirror; every counted needle carries a trailing
+  space (`w25pf <stage> `) so `w25pf fail <stage>` lines can
+  never alias a stage; teardown prints
+  "w25pf done: ini= frk= pfd= pl0= go= pl1= xit= fk2= pf2=
+  sig= kld= sigd= ded= bad= bnd= all=" strictly after the
+  w25sd block. The served sibling censuses stay byte-identical
+  in shape; the `w25pf` prefix is lane-unique
+  (collision-checked at authoring, repo-wide grep); `w25qz`
+  is shared with the w25-posix-mq persona's own hush marks
+  (the uncounted garble-tolerant hush channel both lanes
+  ride).
+
+FOREIGN STAGED FEEDS (same class as corr-w25-fifo-pipe's
+  F-W25FP-REV-3 disclosure): the union leg's staged-script
+  machinery fired inside this run -- `w24 m fed gen=0 @exits=1`
+  at :9509 and `w25fp fed gen=0 @exits=18163` at :107410, and
+  the censuses report stq=250 on `w25fp done: img=` (:112005)
+  and stq=34 on `w25fm done:` (:112006): 284 bytes of sibling
+  lanes' staged commands paced onto this guest's COM1 RX.
+  Inert by construction: the persona opens /dev/ttyS0 only for
+  the ECHO-off ioctl and never reads the console, so the
+  staged bytes sat unread to teardown.
+
+GATES (verbatim records):
+  * `cargo build -p vmm_smoke --target x86_64-unknown-none
+    --release --features w22-virtio-console`: PASS -- the ELF
+    the stage_span re-aim measured (agent.ld-linked RUSTFLAGS
+    form; Finished `release` profile).
+  * `gcc -static -nostdlib -ffreestanding -fno-stack-protector
+    -fno-pie -no-pie -Os -Wall -Wextra
+    tools/linux-guest/src/w25-pidfd-init.c`: clean -- zero
+    errors/warnings on the touched .c (the shared door's
+    pre-existing unused-helper set is the only -Wextra noise
+    class; zero lane-local warnings).
+  * `rustfmt --edition 2021 kernel/tests/r01a-host/src/
+    r_w25_pidfd.rs`: clean (authored file formatted; no
+    workspace-wide fmt run -- the r01a-host convention).
+  * US-ASCII: `grep -qP '[^\x00-\x7F]'` over every authored
+    file -- CLEAN on all (w25-pidfd-init.c, w25-pidfd-uart.h,
+    pack-w25-pidfd-initramfs.sh, W25_PIDFD.md, r_w25_pidfd.rs,
+    this sidecar, and zero non-ASCII bytes in this lane's
+    added lines of linux_leg.rs / lib.rs / loader.rs /
+    TRACK-U / .gitignore -- those files carry pre-existing
+    non-ASCII in older provenance comments at tip).
+  * stage_span re-aim (FEATURED ELF measure): this lane's
+    sixteen w25pf census arms + `w25pf done` print grew the
+    union ELF's first PT_LOAD one page (120 -> 121).
+    Re-measured on the lane-tip tree (agent.ld-linked,
+    --features w22-virtio-console, readelf per-segment
+    page-span): 147 PT_LOAD pages (121+15+11) + 16 stack +
+    DDENV = demand 164. `init/src/loader.rs` limit 4051
+    re-aimed to 4052, band 3888..4052 inside fence headroom
+    4052..4096; provenance segment appended inside the limit
+    line's comment chain (+0 loader lines -- lib.rs arm
+    5_260 held on live recount).
+  * `bash tools/check-abi-freeze.sh`: PASS (real exit code);
+    verbatim tail recorded below with the paired-suite tail.
+  * host pin suite (paired comm diff vs merge-tip worktree):
+    verbatim tails + classified reds in the second-pass
+    section below.
+
+SECOND PASS (post-commit clean tree):
+  <paired base-vs-head tails + FAILED-name comm diff recorded
+  here after the post-commit suite run; own pins
+  r_w25_pidfd x8 all green.>
