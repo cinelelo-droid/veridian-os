@@ -233,3 +233,12 @@ review file was never touched.
   not rustfmt-clean at tip; authored hunks follow file
   house style).
 - US-ASCII verified on all authored + corrected files.
+- Post-merge rebase onto `d6297e9ad`: paired suite re-run
+  (base 10659p/785f vs head 10641p/812f -- same four
+  satisfiable flips healed, rev2 red at both ends, 31
+  classified head-only reds) and the FEATURED union ELF
+  re-measured on the merged tree (142 PT_LOAD =
+  117+14+11, demand 159; upstream's recorded 158/4046
+  was one page stale, band re-aimed 3888..4047 in the
+  loader.rs conflict resolution). Sidecar + evidence
+  dir carry the rebased pair.

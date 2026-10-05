@@ -418,6 +418,10 @@ r_rev_w25_acpi_poweroff::tests::defect_n_w25po_rev4_diag_cmdtxt_missing
 r_rev_w25_acpi_poweroff::tests::impl_scope_and_lane_bookkeeping
 r_rev_w25_acpi_poweroff::tests::union_stage_span_remeasure_disclosed
 r_rev_w25_blk_write_path::tests::scope_zero_production_bytes
+r_rev_w25_dns_resolve::tests::defect_m_w25dr_rev1_query_wireform_falsified
+r_rev_w25_dns_resolve::tests::defect_n_w25dr_rev2_tracker_pin_count
+r_rev_w25_dns_resolve::tests::defect_n_w25dr_rev3_unexercised_surface_unnamed
+r_rev_w25_dns_resolve::tests::stage_span_chain_honest
 r_rev_w25_epoll::tests::negative_check_cannot_pass_stubbed
 r_rev_w25_epoll::tests::review_bookkeeping
 r_rev_w25_epoll::tests::stage_span_demand_rederived
@@ -455,6 +459,7 @@ r_rev_w25_posix_timer::tests::defect_n_w25tm_rev2_window_phrasing_underestimates
 r_rev_w25_posix_timer::tests::defect_n_w25tm_rev3_route2_siginfo_unverified
 r_rev_w25_posix_timer::tests::defect_n_w25tm_rev4_stale_comments
 r_rev_w25_posix_timer::tests::defect_n_w25tm_rev5_unexercised_surface_unnamed
+r_rev_w25_posix_timer::tests::stage_span_chain_honest
 r_rev_w25_process_lifecycle::tests::defect_n_w25pl_rev1_w25pz_count
 r_rev_w25_process_lifecycle::tests::defect_n_w25pl_rev2_denial_quote_verbatim
 r_rev_w25_process_lifecycle::tests::defect_n_w25pl_rev3_payload_failed_unevidenced
@@ -670,6 +675,7 @@ r_w24_multi_conn::tests::lane_scope_is_test_domain
 r_w24_virtio_rng::tests::stage_span_reaimed_for_featured_demand
 r_w25_acpi_poweroff::tests::stage_span_reaim_holds
 r_w25_blk_write_path::tests::stage_span_reaimed
+r_w25_dns_resolve::tests::stage_span_reaimed
 r_w25_epoll::tests::stage_span_reaimed
 r_w25_eventfd::tests::stage_span_reaimed
 r_w25_fcntl_lock::tests::stage_span_reaimed
@@ -679,6 +685,7 @@ r_w25_fileio_persist::tests::per_gen_feed_machinery
 r_w25_inotify::tests::stage_span_reaimed
 r_w25_mmap_fault::tests::stage_span_reaimed
 r_w25_posix_mq::tests::stage_span_reaimed
+r_w25_posix_timer::tests::stage_span_reaimed
 r_w25_process_lifecycle::tests::stage_span_reaimed
 r_w25_pthread::tests::stage_span_reaimed
 r_w25_ptrace::tests::stage_span_reaimed

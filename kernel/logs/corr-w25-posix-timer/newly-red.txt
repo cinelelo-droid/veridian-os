@@ -26,4 +26,6 @@ r_rev_w21_console_open::tests::zero_unowned_production_bytes
 r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
 r_rev_w25_file_mmap::tests::impl_scope_zero_production
 r_w24_http_complete::tests::lane_scope_is_evidence_only
+r_w25_memfd_seal::tests::stage_span_reaimed
+r_w25_rlimit_rusage::tests::stage_span_reaimed
 r_w25_vcpu_inject::tests::scope_zero_production_bytes

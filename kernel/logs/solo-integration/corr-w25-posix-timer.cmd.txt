@@ -4,6 +4,12 @@ RUNNER    corr/w25-posix-timer lane worktree
 BASE      origin/wave1/integration tip abdd9f93c (the rev-w25-posix-timer
           merge a64f08bb9's own tip; review of feat/w25-posix-timer, PR
           #476, REVISE 0c/0M/1m/5n; integrator heal c48301e43 in history)
+          -- REBASED post-dispatch onto d6297e9ad (the
+          rev-w25-dns-resolve merge tip: +w25-memfd-seal,
+          +w25-rlimit-rusage, +rev-w25-dns-resolve, +heal
+          d6cb11ed9); four append-adjacency conflicts resolved
+          per each file's own convention; loader.rs union
+          re-derived (REBASE block in GATE TAILS).
 BRANCH    corr/w25-posix-timer
 TASK      close all six findings of rev-w25-posix-timer on the review's
           cited surfaces + corr pin + bookkeeping (TRACK-U +1 END row,
@@ -147,7 +153,18 @@ GATES (verbatim tails appended after the runs):
     260e2b500500f6c538a8c8ae33b6f46fb195a9b952df9420d7194e097a0c2620
     differs from the recorded carrier ELF only in the
     comment-adjacent line-metadata bytes). Provenance appended
-    to the `limit: 4045` chain in init/src/loader.rs.
+    to the `limit: 4045` chain in init/src/loader.rs -- REBASE
+    re-measure (merged tip d6297e9ad): the upstream unions
+    added pages the recorded chain had not yet re-derived --
+    FEATURED union ELF re-measured on the merged tree (same
+    verbatim RUSTFLAGS invocation): 0x75000 -> 117 + 0xddf8 ->
+    14 + 0xa970 -> 11 = 142 PT_LOAD pages + 16 stack + DDENV
+    = demand 159, band re-aimed 3888..4047 inside fence
+    headroom 4047..4096 in the loader.rs conflict resolution
+    (upstream's recorded 158/4046 was one page stale vs the
+    true merged-tip measure; the corr lane's own delta is
+    comment-only). Merged ELF sha256
+    dd16fd28b034501c53f04403dab0ae153b86795abf3bd91c02612fb64b848724.
 
   $ bash tools/check-abi-freeze.sh
   $ gcc -static -nostdlib -ffreestanding -fno-stack-protector -fno-pie \
@@ -177,6 +194,14 @@ EXPECTED-RED classes disclosed (see kernel/logs/corr-w25-posix-timer/):
     production-byte delta inside their own base..HEAD diff windows
     -- head-only reds, integrator-owned bookkeeping, same class
     every production-carrying corr lane discloses.
+  * Union-supersession stage_span pins: the w25-memfd-seal +
+    w25-rlimit-rusage lanes' frozen `limit: 4046` asserts go
+    red under this lane's honest 4047 re-aim -- the same
+    documented class each union merge applies to the prior
+    generation's lane-tip literal pin. The posix-timer
+    impl/rev `limit: 4045` stage_span pins were already
+    upstream-red at d6297e9ad and stay red at BOTH ends of
+    the rebased pair; all four classified, none chased.
 
 CI note: tcg-boot-smoke systemic billing red, identical on merged
 siblings (PR #480's only check; the job log blob does not exist --
@@ -184,16 +209,24 @@ same red class every lane sidecar records).
 
 GATE TAILS (verbatim):
 
-  base leg (detached worktree /tmp/corr-w25tm-base @ abdd9f93c):
-    test result: FAILED. 10628 passed; 778 failed; 19 ignored;
-    0 measured; 0 filtered out; finished in 68.85s
-    (778 failures = the whole ambient red set at the merge tip,
-    incl. all five expected-red defect_* pins; rev6's heal guard
-    is green at tip)
+  REBASE (d6297e9ad tip) -- the suite re-ran on the rebased
+  pair; the b96975051-era tails above are superseded by:
 
-  head leg (this worktree, lane commit b96975051):
-    test result: FAILED. 10612 passed; 803 failed; 19 ignored;
-    0 measured; 0 filtered out; finished in 70.46s
+  base leg (detached worktree /tmp/corr-w25tm-up @ d6297e9ad):
+    test result: FAILED. 10659 passed; 785 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 58.04s
+    (785 failures = the whole ambient red set at the rebased
+    merge tip, incl. all five expected-red defect_* pins and
+    upstream's memfd/rlimit-era stage_span drift; rev6's heal
+    guard is green at tip)
+
+  head leg (this worktree, lane commit 506e50917, rebased tip):
+    test result: FAILED. 10641 passed; 812 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 59.19s
+
+  pre-rebase pair (kept verbatim -- superseded):
+    base @ abdd9f93c: 10628 passed; 778 failed; 68.85s
+    head @ b96975051: 10612 passed; 803 failed; 70.46s
 
   paired FAILED-set diff (sorted lists committed under
   kernel/logs/corr-w25-posix-timer/{base,head}-failed.txt):
@@ -204,11 +237,13 @@ GATE TAILS (verbatim):
       r_rev_w25_posix_timer::tests::defect_n_w25tm_rev4_stale_comments
       r_rev_w25_posix_timer::tests::defect_n_w25tm_rev5_unexercised_surface_unnamed
 
-    newly-red (head-only, 29 -- integrator-owned self-purity
+    newly-red (head-only, 31 -- integrator-owned self-purity
     bookkeeping class: prior lanes' frozen corr_scope_*/
     zero_production_bytes/bookkeeping pins tripping on this
     lane's new files + the persona's production-byte delta
-    inside their own base..HEAD diff windows;
+    inside their own base..HEAD diff windows, PLUS the two
+    union-supersession stage_span pins redded by the honest
+    4047 re-aim;
     kernel/logs/corr-w25-posix-timer/newly-red.txt):
       r_corr_w24_blk_persist_verify corr_scope_zero_production_bytes
       r_corr_w24_boot_gen3 corr_scope_is_records_domain
@@ -238,12 +273,22 @@ GATE TAILS (verbatim):
       r_rev_w22_blk_persist zero_unowned_production_bytes
       r_rev_w25_file_mmap impl_scope_zero_production
       r_w24_http_complete lane_scope_is_evidence_only
+      r_w25_memfd_seal stage_span_reaimed (frozen `limit: 4046`,
+        superseded by the 4047 re-aim -- the documented
+        union-supersession class)
+      r_w25_rlimit_rusage stage_span_reaimed (same class)
       r_w25_vcpu_inject scope_zero_production_bytes
 
-    red at both ends (classified, 1 of this lane's pins):
+    red at both ends (classified):
       r_rev_w25_posix_timer::tests::defect_n_w25tm_rev2_window_phrasing_underestimates
         -- unsatisfiable-by-construction re-anchor vs FIXED
         negation; see EXPECTED-RED above.
+      r_w25_posix_timer::tests::stage_span_reaimed +
+      r_rev_w25_posix_timer::tests::stage_span_chain_honest
+        -- frozen `limit: 4045` asserts, upstream-red since the
+        memfd/rlimit unions re-aimed to 4046 (red at BOTH ends
+        of the rebased pair; this lane's 4047 keeps the same
+        documented supersession class, not a new break).
 
   abi-freeze tail:
       PASS (bound proof @ 3553a7e24ba7) (amendment-backed drift):
@@ -261,10 +306,14 @@ GATE TAILS (verbatim):
 
   FEATURED re-measure tail: `Finished release profile` on the
     verbatim RUSTFLAGS invocation above; readelf -lW LOAD
-    spans 0x73000 -> 115 + 0xdbd8 -> 14 + 0xa970 -> 11 = 140
-    PT_LOAD pages + 16 stack + DDENV = demand 157 (band
-    3888..4045 HELD); ELF sha256
-    260e2b500500f6c538a8c8ae33b6f46fb195a9b952df9420d7194e097a0c2620.
+    spans 0x75000 -> 117 + 0xddf8 -> 14 + 0xa970 -> 11 = 142
+    PT_LOAD pages + 16 stack + DDENV = demand 159, band
+    re-aimed 3888..4047 (the 4046..4096 headroom recorded by
+    upstream's chain was one page stale); merged ELF sha256
+    dd16fd28b034501c53f04403dab0ae153b86795abf3bd91c02612fb64b848724.
+    (Lane-tip record kept verbatim: 140 PT_LOAD = demand 157,
+    band 3888..4045 HELD; ELF sha256
+    260e2b500500f6c538a8c8ae33b6f46fb195a9b952df9420d7194e097a0c2620.)
 
   rustfmt tail: no diff on the authored pin file.
 
