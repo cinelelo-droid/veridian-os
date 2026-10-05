@@ -12428,6 +12428,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_memfd_seal", /* Re-aim (w25-memfd-seal): this lane's pin mod admitted sorted */
         "r_w25_mmap_fault", /* Re-aim (w25-mmap-fault): this lane's pin mod admitted sorted */
         "r_w25_mount_fs", /* Re-aim (w25-mount-fs): this lane's pin mod admitted sorted */
+        "r_w25_pidfd", /* Re-aim (w25-pidfd): this lane's pin mod admitted sorted */
         "r_w25_posix_mq", /* Re-aim (w25-posix-mq): this lane's pin mod admitted sorted */
         "r_w25_posix_timer", /* Re-aim (w25-posix-timer): this lane's pin mod admitted sorted */
         "r_w25_process_lifecycle", /* Re-aim (w25-process-lifecycle): this lane's pin mod admitted sorted */
@@ -13443,6 +13444,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-mmap-fault-rev |", /* Re-aim (rev-w25-mmap-fault): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-mount-fs |", /* Re-aim (w25-mount-fs): this lane's ledger row admitted sorted */
         "| w25-mount-fs-rev |", /* Re-aim (rev-w25-mount-fs): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-pidfd |", /* Re-aim (w25-pidfd): this lane's ledger row admitted sorted */
         "| w25-posix-mq |", /* Re-aim (w25-posix-mq): this lane's ledger row admitted sorted */
         "| w25-posix-mq-rev |", /* Re-aim (rev-w25-posix-mq): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-posix-timer |", /* Re-aim (w25-posix-timer): this lane's ledger row admitted sorted */
@@ -24804,3 +24806,46 @@ pub mod r_w25_fanotify;
 // (w25-timerfd): this lane's END decl */
 pub mod r_w25_timerfd;
 
+// LANE w25-pidfd -- the FIRST pidfd path end-to-end in the
+// guest (x86_64 nrs 434 pidfd_open / 424 pidfd_send_signal):
+// branched off origin/wave1/integration tip 8cf83e4c1. Process
+// lifecycle was already proven (w25-process-lifecycle +
+// w25-fork-exec), the pidfd variant never ran. Persona
+// tools/linux-guest/src/w25-pidfd-init.c (-nostdlib static
+// /init over the shared w25-proc-uart.h door + the lane-local
+// w25-pidfd-uart.h ABI -- poll nr 7 / pidfd_send_signal 424 /
+// pidfd_open 434, POLLIN 0x0001, ESRCH 3, EBADF 9, ENOSYS 38,
+// EPERM 1, struct w25_pollfd {fd,events,revents}); pack
+// tools/linux-guest/pack-w25-pidfd-initramfs.sh (standalone
+// newc cpio, init + dev/{console,null,ttyS0}). The guest leg:
+// pipe()+fork() mints a go-gated sleeping child (a blocking
+// read, not a nanosleep -- the guest CLOCK_MONOTONIC races
+// ~6000x wall under the KVM carrier, so the nap cannot order
+// poll-before vs poll-after exit); pidfd_open(kid,0) mints the
+// fd; poll(pfd,POLLIN,0) on the provably-alive child reads 0/0;
+// the go byte releases the child into exit_group(42) and a
+// bounded 200x10ms poll retry reads 1|POLLIN on the zombie
+// window -- the real pidfd poll semantic, exit observable
+// ahead of the reap; wait4 reaps st=0x00002a00 xst=42. A
+// second pause-forever child takes pidfd_send_signal(SIGKILL)
+// -> wait4 reaps WIFSIGNALED st=0x00000009 verbatim. Refusal
+// bounds: pidfd_send_signal on the reaped child-1's pidfd ->
+// -ESRCH; pidfd_open on the reaped pid -> -ESRCH;
+// pidfd_send_signal on fd -1 and a live non-pidfd /dev/null fd
+// -> -EBADF. `all` aggregate; park. Honest bound: -ENOSYS/-EPERM
+// prints `w25pf bnd rc=<neg>` and parks, never a fabricated
+// pass. Marks emit ONLY after each stage's own rc check;
+// aborts print `w25pf fail <stage>` with the fail token before
+// the stage tag. Leg census (test domain): sixteen w25pf
+// counters, THR-line arm + tail-flush mirror, `w25pf done:`
+// print strictly after w25-sched's `w25sd done:`. Carrier
+// kernel/logs/w25-pidfd/carrier-release.host-smp1-m768.log
+// verbatim + auto .cmd.txt; sidecar
+// kernel/logs/solo-integration/w25-pidfd.cmd.txt; pins
+// kernel/tests/r01a-host/src/r_w25_pidfd.rs; lane doc
+// docs/tracku/W25_PIDFD.md; .gitignore +2 negations
+// !kernel/logs/w25-pidfd/**/*.{log,txt}. TRACK-U +1 END row
+// | w25-pidfd |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch. /* Re-aim
+// (w25-pidfd): this lane's END decl */
+pub mod r_w25_pidfd;
