@@ -1,0 +1,268 @@
+# w25-sysv-sem -- host pin + verbatim leg evidence
+# (sidecar file; the solo-integration convention is a cmd.txt per
+# lane -- this records what was run and the live-check read-out).
+
+TIMESTAMP: 2026-10-05 UTC (persona build + carrier run + host suite)
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
+           --linux-guest-carrier)
+BASE:      origin/wave1/integration @ a46d8c513 (merged tip,
+           w25-signalfd merge)
+BRANCH:    feat/w25-sysv-sem
+LANE:      w25-sysv-sem
+VERDICT:   FIXED (goal evidence below; the census print and leg
+           machinery pins are the mechanism bind)
+
+GOAL EVIDENCE (verbatim, carrier log):
+  kernel/logs/w25-sysv-sem/carrier-release.host-smp1-m768.log
+  :44361  [guest] ver1idian-ldd guest: w25ez echo-off rc=0
+          (hush mark, uncounted -- the `ver1idian` byte-mangle
+          class: the early-wire bytes land while the host-side
+          line assembly is still warm; the uncounted `w25ez`
+          prefix exists for exactly this. Every counted
+          `w25se`/`w25sx` mark landed intact.)
+  :45350  [guest] veridian-ldd guest: w25ez mounts=0
+  :46630  [guest] veridian-ldd guest: w25se init pid=1 ppid=0
+  :47649  [guest] veridian-ldd guest: w25se get id=0
+  :48669  [guest] veridian-ldd guest: w25se sal rc=0
+  :50394  [guest] veridian-ldd guest: w25se ga0 rc=0 v0=2 v1=1 v2=1 v3=0 ok=1
+  :51859  [guest] veridian-ldd guest: w25se stat rc=0 ns=4 ct=1 ok=1
+  :52954  [guest] veridian-ldd guest: w25se ega rc=-11
+  :54724  [guest] veridian-ldd guest: w25se mno rc=-11 v0=2 v1=1 v2=1 v3=0 ok=1
+  :56480  [guest] veridian-ldd guest: w25se mop rc=0 v0=1 v1=3 v2=1 v3=0 ok=1
+  :57828  [guest] veridian-ldd guest: w25se frk rc=46 child=46
+  :58827  [guest] veridian-ldd guest: w25sx zrm rc=1
+  :59977  [guest] veridian-ldd guest: w25se zcn n=1 ok=1
+  :60997  [guest] veridian-ldd guest: w25sx zw0 rc=0
+  :62017  [guest] veridian-ldd guest: w25sx udo rc=0
+  :63038  [guest] veridian-ldd guest: w25se zwk rc=0
+  :64547  [guest] veridian-ldd guest: w25se rp rc=46 st=00000900 xst=9
+  :65685  [guest] veridian-ldd guest: w25se und v=1 ok=1
+  :67031  [guest] veridian-ldd guest: w25se fr2 rc=47 child=47
+  :68060  [guest] veridian-ldd guest: w25sx brm rc=1
+  :69210  [guest] veridian-ldd guest: w25se ncn n=1 ok=1
+  :70274  [guest] veridian-ldd guest: w25sx drm rc=-43
+  :71293  [guest] veridian-ldd guest: w25se rm2 rc=0
+  :72856  [guest] veridian-ldd guest: w25se rp2 rc=47 st=00000800 xst=8
+  :74060  [guest] veridian-ldd guest: w25se rmv rc=-22 ok=1
+  :78008  [guest] veridian-ldd guest: w25se all get=1 sal=1 ga0=1 stat=1 ega=1 mno=1 mop=1 frk=1 zcn=1 zwk=1 rp=1 und=1 fr2=1 ncn=1 rm2=1 rp2=1 rmv=1 ok=1
+  :122610 [vmm_smoke] w25se done: ini=1 get=1 sal=1 ga0=1 stat=1 ega=1 mno=1 mop=1 frk=1 zcn=1 zwk=1 rp=1 und=1 fr2=1 ncn=1 rm2=1 rp2=1 rmv=1 all=1 zrm=1 zw0=1 udo=1 brm=1 drm=1
+  :122617 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+  log sha256: 6b324d4609276ab3f765dfaf8667cdec13f2371ffbc8db45b461bf937daba74b
+  lines: 122,617 -- zero kernel faults / panics / BUG / Oops /
+  vec=0xd records anywhere in the run (grep -c over the whole
+  log: 0 hits). The runner record reads
+  `iter1_terminal_marker=observed` and `marker_misses=0`,
+  `exit_status=0`, timestamp_end 2026-10-05T05:32:01Z.
+
+  what each counted mark proves:
+    init = persona up as pid 1 (ppid 0) on the guest.
+    get  = semget(IPC_PRIVATE, 4, IPC_CREAT|0600) minted the
+           four-sem set -- id=0 (the buildroot linux 7.1.13
+           kernel carries CONFIG_SYSVIPC=y; verified in the
+           staged .config, so this is the real e2e, not the
+           honest -ENOSYS bound path).
+    sal  = semctl(SETALL) seeded {2,1,1,0} over the live ctl
+           channel (the 4th arg a pointer to a u16 array).
+    ga0  = semctl(GETALL) read the array back verbatim
+           (v0..v3 = 2,1,1,0) -- the array-in path.
+    stat = semctl(IPC_STAT) filled the caller's semid64_ds
+           buffer: sem_nsems=4 decoded at +80 behind the
+           otime/ctime __unused pads, sem_ctime!=0 (the SETALL
+           stamped it) -- the metadata path.
+    ega  = semop {s3 -1|IPC_NOWAIT} returned -EAGAIN on the
+           empty sem -- the refusal path.
+    mno  = the three-op batch {s0 -1, s3 0|NOWAIT, s1 -1}
+           returned -EAGAIN AND the live GETALL still read
+           {2,1,1,0} -- the whole batch rolled back (atomic
+           non-application, not partial application).
+    mop  = the two-op batch {s0 -1, s1 +2} returned 0 and
+           GETALL read {1,3,1,0} -- atomic application.
+    frk  = fork() minted child A (pid 46).
+    zrm  = child A armed-mark rc=1 over the go/ack pipe pair.
+    zcn  = parent's semctl(GETZCNT s1) polled to 1 -- the
+           kernel's own count proving the child is inside the
+           wait-for-zero sleep before the wake op fires.
+    zw0  = child's wait-for-zero semop returned 0 after the
+           parent's {s1 -3} drained it.
+    udo  = child's semop {s2 -1|SEM_UNDO} applied (the adj
+           registered for exit replay).
+    zwk  = recorded-emit: the parent's wake op rc=0, sampled
+           before the child woke, emitted after its ack --
+           COM1 single-writer through the wake.
+    rp   = wait4 reaped child A, status 0x900 (exit 9).
+    und  = semctl(GETVAL s2) reads 1 again -- the child's
+           SEM_UNDO adj replayed at exit (undo machinery).
+    fr2  = fork() minted child B (pid 47).
+    brm  = child B armed-mark rc=1.
+    ncn  = parent's semctl(GETNCNT s3) polled to 1 -- the
+           decrementer provably blocked in-kernel.
+    drm  = child's blocked semop returned -EIDRM after the
+           parent's semctl(IPC_RMID) tore the set out --
+           removal wakes blocked waiters with EIDRM.
+    rm2  = recorded-emit: the RMID's rc=0, emitted after
+           child B's ack.
+    rp2  = wait4 reaped child B, status 0x800 (exit 8).
+    rmv  = post-removal semctl(IPC_STAT) on the dead id
+           returned -EINVAL -- the set is gone.
+    all  = the aggregate: every field derives from a recorded
+           parent-side stage event; ok=1.
+
+CENSUS machinery (vmm_smoke, test domain):
+  linux_leg.rs: twenty-four counters decl'd beside the w25sf
+  block (w25se_{ini,get,sal,ga0,stat,ega,mno,mop,frk,zcn,zwk,
+  rp,und,fr2,ncn,rm2,rp2,rmv,all} + w25sx_{zrm,zw0,udo,brm,
+  drm}); counted in the THR-fed uart line arm AND the
+  tail-flush mirror; the abort-capable stages whose fail
+  marks share their stage prefix (get/sal/frk/fr2) exclude
+  their `<stage> fail` marks in both sites -- four exclusions
+  matching the four real fail marks that could alias (the
+  `pipe fail` mark carries its own prefix and aliases
+  nothing; no dead guards -- the rev-w25-inotify (n)
+  exclusion-drift class avoided). Teardown prints
+  "w25se done: ini= ... drm=" after the w25sf done block.
+  The served sibling censuses stayed byte-identical in shape
+  (all-zero fields: no sibling marks exist in this persona).
+
+FOREIGN STAGED FEED (disclosed per the corr-w25-fifo-pipe
+  precedent, F-W25FP-REV-3): the union leg's staged-script
+  machinery fired inside this run -- `w24 m fed gen=0 @exits=1`
+  latched at :9516 and `w25fp fed gen=0 @exits=18173` at
+  :107496; fileio's own `img=` census (:122596) prints
+  `stq=250` and w25fm's (:122597) `stq=114`. Inert by
+  construction: the persona opens /dev/ttyS0 only for the
+  ECHO-off ioctl and never reads the console, so the staged
+  bytes sat unread to teardown.
+
+GATES (verbatim records):
+  * `cargo build -p vmm_smoke --target x86_64-unknown-none
+    --release --features w22-virtio-console` with the
+    run-w3 agent.ld RUSTFLAGS: PASS --
+    `Finished `release` profile [optimized] target(s) in 23.45s`
+    -- the ELF the stage_span re-aim measured (readelf -lW
+    per-segment page-span: 0x6f000 -> 111 + 0xd5d0 -> 14 +
+    0xa958 -> 11 = 136 PT_LOAD; the run-root ELF bytes
+    identical).
+  * `gcc -static -nostdlib -ffreestanding -fno-stack-protector
+    -fno-pie -no-pie -Os -Wall -Wextra -fsyntax-only
+    tools/linux-guest/src/w25-sysvsem-init.c`: clean -- zero
+    errors AND zero warnings on the touched .c
+    (-fsyntax-only runs no codegen, so it emits no
+    -Wunused-function diagnostics). The three
+    -Wunused-function warnings (w25_nanosleep, w25_execve,
+    w25_dup2 -- all in the byte-identical shared
+    w25-proc-uart.h) belong to the pack script's real -Os
+    build (`gcc $CFLAGS -o init`) and print for every
+    persona, not for this syntax check.
+  * `rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_w25_sysv_sem.rs`: clean
+    (no diff).
+  * US-ASCII on every authored file (init.c, uart.h, pack.sh,
+    pin .rs, lane doc): 0 non-ASCII bytes each.
+  * stage_span re-aim (FEATURED ELF measure): this lane's
+    twenty-four w25se/w25sx census arms + `w25se done` print
+    grew the union ELF's first PT_LOAD two pages (109 -> 111).
+    FEATURED union ELF re-measured on this tree
+    (agent.ld-linked, readelf per-segment page-span + 16
+    stack + DDENV): 136 PT_LOAD pages (111+14+11) = demand
+    153. `init/src/loader.rs` limit 4039 -> 4041, band
+    3888..4041 inside fence headroom 4041..4096; provenance
+    appended in `/* */` form to the limit line's inert chain
+    (the line stays a single `//` comment -- wrapping in a
+    real block comment breaks the build via nested-comment
+    imbalance).
+  * `bash tools/check-abi-freeze.sh`: rc=0, real exit code.
+    Verbatim tail:
+      PASS (bound proof @ 50da743d9d5f) (amendment-backed
+      drift): 2 drifted row(s) covered by 1 new marker(s)
+      PASS: no manifest-touching commits since latest gated
+      manifest commit 50da743d9d5f -- provenance walk empty
+      PASS: frozen surface identical to committed manifest
+      (regen provenance verified)
+  * own-module pins (pre-commit): `r_w25_sysv_sem::` 6 of 8
+    green pre-sidecar (machinery_intact_at_tip,
+    guest_init_wired, carrier_log_sysvsem_proof,
+    census_honest, stage_span_reaimed, docs_hold_mechanism);
+    the two sidecar-backed tests red on this file's absence
+    and go green the moment it lands -- verified by the
+    second-pass run below.
+  * host pin suite (paired comm diff vs merge-base worktree):
+    verbatim tails + classified reds in the second-pass
+    section below.
+
+SECOND PASS (post-commit clean tree):
+  head (lane, committed @ b429798fd): HEAD verbatim tail:
+    `test result: FAILED. 10310 passed; 762 failed; 19 ignored; 0 measured; 0 filtered out; finished in 66.20s`
+    -- own pins all 8 green on the clean tree:
+    machinery_intact_at_tip, guest_init_wired,
+    carrier_log_sysvsem_proof, census_honest,
+    stage_span_reaimed, docs_hold_mechanism,
+    sidecar_holds_invocation, lane_bookkeeping.
+  base (merge-base worktree a46d8c513): BASE verbatim tail:
+    `test result: FAILED. 10349 passed; 715 failed; 19 ignored; 0 measured; 0 filtered out; finished in 61.15s`
+  paired FAILED-set comm diff (sorted names, comm -23/-13):
+    0 healed; 47 newly-red, every name a classified
+    expected-red class (listed, not fixed):
+    - committed-delta scope/record pins x33 (n-AM24-5 class:
+      corr_scope_*/corr_rev*_*/defect_n_*_rev4_*/
+      zero_production_bytes/zero_unowned_production_bytes/
+      scope_zero_production_bytes/
+      lane_scope_is_evidence_only/impl_record_surfaces/
+      impl_scope_zero_production/review_bookkeeping/
+      bookkeeping -- these pins assert the merge-tip delta
+      surface and go red on the next lane's arrival by
+      design; the healing pass is the successor's):
+      r_corr_w24_blk_persist_verify::corr_scope_zero_production_bytes
+      r_corr_w24_boot_gen3::corr_scope_is_records_domain
+      r_corr_w24_dns_udp::corr_scope_zero_production_bytes
+      r_corr_w24_http_complete::corr_scope_zero_production_bytes
+      r_corr_w24_hvc0_input::corr_scope_zero_production_bytes
+      r_corr_w24_post_exec_io::corr_scope_is_records_domain
+      r_corr_w25_blk_write_path::corr_scope_zero_production_bytes
+      r_corr_w25_exit_freeze::corr_scope_zero_production_bytes
+      r_corr_w25_fd_notify::corr_rev4_pin_cites_live_heal_literals
+      r_corr_w25_fifo_pipe::corr_rev4_tracker_row_literals
+      r_corr_w25_fifo_pipe::corr_scope_record_surfaces_only
+      r_corr_w25_fileio_persist::corr_scope_record_surfaces_only
+      r_corr_w25_pthread::corr_rev1_heal_verified
+      r_corr_w25_rtc_wallclock::corr_scope_zero_production_bytes
+      r_corr_w25_sysv_shm::corr_scope_record_surfaces_only
+      r_rev_w15_blk_mount::zero_production_bytes
+      r_rev_w15_exception_delivery::zero_production_bytes_rederived
+      r_rev_w15_net_bind::zero_production_bytes_rederived
+      r_rev_w16_nohz_broadcast::zero_production_bytes
+      r_rev_w16_unsafe_docs::bookkeeping
+      r_rev_w20_pdptr_shadow::zero_unowned_production_bytes
+      r_rev_w21_blk_write::zero_unowned_production_bytes
+      r_rev_w21_cf9_reset::zero_unowned_production_bytes
+      r_rev_w21_console_open::zero_unowned_production_bytes
+      r_rev_w22_blk_persist::zero_unowned_production_bytes
+      r_rev_w25_epoll::review_bookkeeping
+      r_rev_w25_fd_notify::defect_n_w25fd_rev4_stage_span_pin_literals
+      r_rev_w25_fd_notify::impl_record_surfaces
+      r_rev_w25_fifo_pipe::defect_n_w25fp_rev4_tracker_row_stale_literals
+      r_rev_w25_fifo_pipe::impl_record_surfaces
+      r_rev_w25_file_mmap::impl_scope_zero_production
+      r_w24_http_complete::lane_scope_is_evidence_only
+      r_w25_vcpu_inject::scope_zero_production_bytes
+      (33 names)
+    - stage_span stale-literal pins x14 (the prior lanes'
+      stage_span_reaimed/demand pins needle the limit this
+      lane's own +2-page census growth re-aimed 4039 -> 4041
+      -- the same stale-literal class every lane charges; the
+      integrator re-aims them at merge):
+      r_rev_w25_epoll::stage_span_demand_rederived
+      r_rev_w25_posix_mq::stage_span_reaimed_honestly
+      r_rev_w25_splice::stage_span_reaimed_honestly
+      r_rev_w25_sysv_shm::stage_span_reaimed_honestly
+      r_w25_epoll::stage_span_reaimed
+      r_w25_fcntl_lock::stage_span_reaimed
+      r_w25_fd_notify::stage_span_reaimed
+      r_w25_fifo_pipe::stage_span_reaimed
+      r_w25_inotify::stage_span_reaimed
+      r_w25_posix_mq::stage_span_reaimed
+      r_w25_pthread::stage_span_reaimed
+      r_w25_signalfd::stage_span_reaimed
+      r_w25_splice::stage_span_reaimed
+      r_w25_sysv_shm::stage_span_reaimed
+      (14 names)

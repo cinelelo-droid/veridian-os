@@ -389,10 +389,10 @@ mod tests {
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4039",
+            "limit: 4041",
             "Re-aim (w25-signalfd union, FEATURED re-measure)",
             "134 PT_LOAD pages (109+14+11)",
-            "demand 151",
+            "demand 153",
             "3888..4038 HELD",
             "agent.ld-linked",
         ] {

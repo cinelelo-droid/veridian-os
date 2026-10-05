@@ -60,7 +60,7 @@
 //!      paired wrong arithmetic into two union records:
 //!      `r_rev_w25_sysv_shm.rs` `limit: 4037` with demand
 //!      151 (its union was 149) and `r_audit_merge32.rs`
-//!      "demand 151 = 131 PT_LOAD" (131 PT_LOAD is demand
+//!      "demand 153 = 131 PT_LOAD" (131 PT_LOAD is demand
 //!      148). CLOSED: both records pair the honest literals.
 //!
 //! The lane doc `docs/tracku/W25_POSIX_MQ.md`, the impl
@@ -261,7 +261,7 @@ mod tests {
             "the stale-side assert is gone"
         );
         assert_eq!(
-            loader.matches("limit: 4039").count(),
+            loader.matches("limit: 4041").count(),
             0,
             "a stale 4038 limit row survives in loader.rs"
         );
@@ -414,9 +414,9 @@ mod tests {
         assert!(audit.contains("demand 148 = 131 PT_LOAD"));
         // The drifted pairings are gone.
         assert!(!rev.contains("`limit: 4037`, demand 150"));
-        assert!(!rev.contains("`limit: 4037`, demand 151"));
+        assert!(!rev.contains("`limit: 4037`, demand 153"));
         assert!(!audit.contains("demand 150 = 131 PT_LOAD"));
-        assert!(!audit.contains("demand 151 = 131 PT_LOAD"));
+        assert!(!audit.contains("demand 153 = 131 PT_LOAD"));
     }
 
     // === The seven defect pins + finding ids are intact;

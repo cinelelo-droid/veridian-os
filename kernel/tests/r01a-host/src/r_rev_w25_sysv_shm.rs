@@ -601,11 +601,11 @@ mod tests {
     fn stage_span_reaimed_honestly() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4039",
+            "limit: 4041",
             "Re-aim (integrator, w25-sysv-shm union)",
             "132 PT_LOAD",
-            "demand 151",
-            "3888..4039",
+            "demand 153",
+            "3888..4041",
             "Re-aim (w25-sysv-shm union",
             "130 PT_LOAD",
             "demand 147",
