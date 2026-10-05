@@ -11568,6 +11568,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge33", /* Re-aim (audit-merge-33): this lane's pin mod admitted sorted */
         "r_audit_merge34", /* Re-aim (audit-merge-34): this lane's pin mod admitted sorted */
         "r_audit_merge35", /* Re-aim (audit-merge-35): this lane's pin mod admitted sorted */
+        "r_audit_merge36", /* Re-aim (audit-merge-36): this lane's pin mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
@@ -12684,6 +12685,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-33 |", /* Re-aim (audit-merge-33): this lane's ledger row admitted sorted */
         "| audit-merge-34 |", /* Re-aim (audit-merge-34): this lane's ledger row admitted sorted */
         "| audit-merge-35 |", /* Re-aim (audit-merge-35): this lane's ledger row admitted sorted */
+        "| audit-merge-36 |", /* Re-aim (audit-merge-36): this lane's ledger row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
         "| audit-pm-internals |", /* Re-aim (audit-pm-internals): this lane's ledger row admitted sorted */
@@ -23830,3 +23832,39 @@ pub mod r_w25_acct;
 // successor_admits hatch. /* Re-aim (corr-w25-ptrace):
 // this lane's END decl */
 pub mod r_corr_w25_ptrace;
+// LANE audit-merge-36 -- integrator-quality audit of the
+// window since audit-merge-35's own landing `a35fee92f`
+// (bound = `4fc4e7a4d`, the corr-w25-sysv-msq landing
+// immediately before the adoption spine; audited tip
+// `7e11d7914`). Seven first-parent commits, five merges
+// verified: `f7ce4b05a` corr-w25-syslog-kmsg's
+// reversed-orientation union-resolve folded the whole
+// w25-ptrace landing side (dba411232) in via P2 -- union-
+// exact on the three junction files, the contested
+// loader-arm mega-line resolving to P2's strict superset;
+// `efafa8513` rev-w25-ptrace; `a35fee92f` audit-merge-35
+// carrying the sanctioned in-merge m-AM35-1 heal (the
+// stale `| w25-sysv-msq |` dup deleted inside the merge,
+// defect green at tip); `2b1b0155b` w25-acct;
+// `7e11d7914` corr-w25-ptrace -- the cross-lane w25pz
+// rename verified complete (w25-pthread-init.c emits
+// `w25pz init`/`w25pz all`, the `w25pt init `/`w25pt all `
+// census needles now match only the ptrace persona, the
+// re-emitted carrier's sha cited on every pinned
+// surface). Verdict 0c/0M/2m/3n: two live integrator-owned
+// union losses -- `efafa8513` dropped r_rev_w25_ptrace's
+// `// this lane's END decl */` closer (m-AM36-1);
+// `a35fee92f` dropped r_corr_w25_syslog_kmsg's `// Decl at
+// END` template line and `2b1b0155b` propagated it
+// (m-AM36-2) -- plus six separator blanks (n-AM36-1), the
+// arm-mega-line superset resolves + recount convention
+// variance (n-AM36-2), and corr-ptrace's pair-adjacent
+// ROWS admit (n-AM36-3). Pins
+// kernel/tests/r01a-host/src/r_audit_merge36.rs; report
+// docs/audits/AUDIT-MERGE-36.md; sidecar
+// kernel/logs/solo-integration/audit-merge-36.cmd.txt;
+// evidence kernel/logs/audit-merge-36/. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (audit-merge-36):
+// this lane's END decl */
+pub mod r_audit_merge36;
