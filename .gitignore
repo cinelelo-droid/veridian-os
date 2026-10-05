@@ -1211,3 +1211,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/corr-w25-acct/)
 !kernel/logs/corr-w25-acct/**/*.log
 !kernel/logs/corr-w25-acct/**/*.txt
+# rev-w25-posix-timer lane evidence dir (the hostile
+# review's re-derived needle slices + source audit + suite-diff;
+# the six defect pins stay expected-red until corr).
+!kernel/logs/rev-w25-posix-timer/**/*.log
+!kernel/logs/rev-w25-posix-timer/**/*.txt

@@ -1,0 +1,247 @@
+LANE:      rev-w25-posix-timer
+VERDICT:   REVISE (0 critical / 0 major / 1 minor / 5 notes)
+           -- the hostile independent review of
+           w25-posix-timer (impl merged at a64f08bb9 +
+           integrator heal c48301e43, PR #471; review cut
+           at the same tip). Review doc
+           docs/reviews/REVIEW-W25-POSIX-TIMER.md; pin
+           kernel/tests/r01a-host/src/r_rev_w25_posix_timer.rs;
+           evidence kernel/logs/rev-w25-posix-timer/.
+
+SUBJECT:   kernel/logs/w25-posix-timer/carrier-release.host-smp1-m768.log
+           103,220 lines, sha256
+           2197739c07e368a4fbc317aa4b5e511c7389cbbd0e4fc517d951b4530acee124
+           (recomputed on this tree -- byte-identical to the
+           impl sidecar's recorded claim).
+
+RE-DERIVATION SUMMARY (all verified against committed bytes,
+never trusted from the doc/summary):
+  * carrier identity: sha256 + line count + runner record
+    (iter1_terminal_marker=observed, marker_misses=0,
+    exit_status=0; identical timestamp_start/end is the
+    runner's convention, shared verbatim by every sibling
+    carrier record).
+  * marks: all twenty-two w25tm marks verbatim at the
+    carrier's own line numbers (:32948 :33719 :34623
+    :35879 :37377 :39271 :40549 :41519 :42290 :43326
+    :44263 :45827 :46841 :47612 :48549 :49452 :50488
+    :51909 :52681 :53628 :54617 :58031), wire order
+    strictly ascending, each counted stage exactly once;
+    census `w25tm done:` :103212 with 22 fields, all=1;
+    teardown :103220.
+  * decodes recomputed: sig=10 SIGUSR1, sno=10 si_signo,
+    code=-2 SI_TIMER, tid=0 the create-returned kernel
+    timer id, ovr=0/364 the kernel-written si_overrun;
+    the handler's `si[0]/si[2]/si[4]/si[5]/&si[6]` reads
+    map byte-exactly onto the uapi _timer layout
+    (si_signo@0 si_code@8 si_tid@16 si_overrun@20
+    si_sigval@24) -- hdl's val=0x25c0ffee1122aa55 is the
+    DELIVERED frame's bytes, not a stored copy.
+    arm ns=50000000 verbatim; gta v=49 ivn=49998584 is the
+    adjacent-syscall armed read issued before the arm
+    mark's flush (init.c :323-326 before :332-338, the
+    design comment :312-318 verified); gtz v=0 the spent
+    read. rep a=88672 < b=92275 monotonic, 71 deliveries
+    over a 3,603 guest-ms span (~50.7ms/delivery on the
+    30ms interval -- the excess is raced-clock overhead,
+    consistent with the disclosure). nvr w=0 < 60000
+    proves the delete landed inside the 60s arm.
+  * ovr=364 adjudication: the masked window spans the rm2
+    mark's own COM1 flush + the wait + the unb entry --
+    ~3,640 guest-ms at the 10ms interval inside the
+    disclosed ~6.7s-guest-ms-per-flush racing domain.
+    Kernel-written field = ground truth; consistent with
+    the disclosure, NOT an artifact. (The "85ms masked
+    window" phrasing on three surfaces is the wait
+    budget, not the window -- F-2.) gto=3 is
+    timer_getoverrun's live latest-delivery read on the
+    still-armed timer, not the latched 364.
+  * emit-after-check re-read line-by-line: FALSE on five
+    surfaces (init.c :51-53, doc :74-79, sidecar :146-150,
+    impl pin :45-51, TRACK-U row) -- 17 of 19 checked
+    marks emit BEFORE the check they record (13
+    rc-first-after-emit + dng/rep/neg/nvr
+    verdict-after-emit; only dlv/odv check first). The
+    abort path counts the failed stage (its mark emitted)
+    -- the recorded ENOSYS bound "census recording zero
+    armed stages" predicts the wrong census. The
+    fail-token anti-alias construction IS true (a fail
+    line can never match a stage needle); zero
+    fail-exclusion guards exist and none is needed for
+    ALIASING -- the miscount is the emitted stage mark
+    itself. F-1 (m).
+  * census machinery: 22 counters in
+    vmm_smoke/src/linux_leg.rs, each armed exactly twice
+    (THR live-line :16027..:16091 + tail-flush mirror
+    :20719..:20783 scanning only the pending tail line --
+    disjoint, no double-count), `w25tm done:` printed
+    after the w25pt block (:22462..:22505), all 22 fields
+    in decl order.
+  * route-2 coverage gap: the handler computes the full
+    delivery verdict (sig/sno/code/val==COOKIE_B) on every
+    repeating-timer hit then DISCARDS it (route 2 latches
+    t0/tn only) -- tidB's delivered si_value is never
+    wire-verified; doc "si_code -2 on every delivery" is
+    over-broad (only 2 of 73 deliveries carried fields).
+    F-3.
+  * merge window `git diff a64f08bb9^1..a64f08bb9
+    --name-only`: exactly thirteen files (.gitignore,
+    TRACK-U, doc, loader.rs re-aim, sidecar, carrier
+    log+cmd, lib.rs, impl pin, pack script, persona .c/.h,
+    linux_leg.rs census) -- zero kernel/src/shared/
+    libveridian bytes; init touched only at the loader
+    re-aim.
+  * integrator heal verified: a64f08bb9's own linux_leg.rs
+    is build-broken (line-dedup folded ~70 identical `}`
+    closers; naive brace delta +67 vs the lane file's +1);
+    c48301e43 restores exactly the missing closers and the
+    healed union block is byte-identical to the lane's
+    arms unioned with the integration-side w25ac arms
+    (diff lane-vs-healed shows only the w25ac additions);
+    the healed file compiles (this review's FEATURED
+    build). Integrator-side slip already healed at tip --
+    F-6 (n).
+  * stage_span independent re-measure: FEATURED union ELF
+    rebuilt on this tree (run-w3 agent.ld RUSTFLAGS,
+    --features w22-virtio-console), sha256
+    11779d13f1d7276afe80ad0b5709f17572d070c2d5ec5ac2dd7c3dc379f07965;
+    LOAD memsz 0x73000->115 + 0xdb78->14 + 0xa958->11 =
+    140 PT_LOAD pages, +16 stack +DDENV = demand 157;
+    live `limit: 4045` in init/src/loader.rs; band
+    3888..4045 inside fence headroom 4045..4096 --
+    confirms the heal commit's recorded measure. The
+    lane-tip build (cfcf98a2f) reproduces the sidecar's
+    cited ELF byte-identically (sha256 e5fd29d0.., LOAD
+    0x73000/0xdac8/0xa958) -- the recorded intermediates
+    are honest lane-tip figures (the acct union grew
+    segment 2 to 0xdb78 on the merged tree, page count
+    unchanged). NO staleness here.
+  * persona+pack byte-identical rebuild: two consecutive
+    pack runs emit /init sha256
+    69d70af4cab5250ebb61f85f2576f1022aafd2ec7c1fb70ef3a4761bab46c360
+    and cpio sha256
+    2649ea9769a19ab99a935c9868cf9ad6eb20be8947b072b2b670c1e73b1ace0a
+    -- matching the recorded figures exactly.
+  * foreign censuses: every sibling persona-mark census
+    prints all-zero on this wire (w18 samples=6 slots=1,
+    w19sb exits=18179, w21 efer_ok=2, w22con present=1,
+    w25rtc drd=30 hardware reads, w25mf's U64_MAX sentinel
+    fill, w25fp/w25fm bksec/stq config echoes are the
+    named always-on platform counters, not persona marks;
+    the staged w24 feed `fed gen=0` at :4505 is inert).
+  * negative space: zero w25tm fail marks, zero
+    panic/Oops/BUG/vec=0xd on the wire; the three
+    `[TIMER DEBUG]` lines at :208/:210/:212 are the
+    kernel's own boot chatter the sidecar discloses.
+    Hush chain clean and untorn: :30313 printk-mute rc=1,
+    :31229 echo-off n/a, :32000 mounts=0.
+
+FINDINGS (defect_* pins assert the FIXED states --
+expected-red until corr, except rev6 which pins the
+already-healed state):
+  F-W25TM-REV-1 (m) seventeen of nineteen checked marks
+    emit their counted mark BEFORE the check they record
+    (ins/cre/arm/gta/gtz/blk/rm2/unb/gto/del/cr2/rp2/dl2
+    rc-first-after-emit; dng/rep/neg/nvr verdict-after-
+    emit; only dlv/odv check first) while five surfaces
+    claim emit-after-check "eliminated by construction"
+    and the ENOSYS bound predicts "zero armed stages"
+    (a -ENOSYS cre emits `w25tm cre rc=-38` + `w25tm fail
+    cre` and counts cre=1) -- the F-W25EFD-REV-1 class
+    lives here after all, pervasive. Recorded carrier
+    honest (every rc=0).
+    (defect_m_w25tm_rev1_emit_before_check_everywhere)
+  F-W25TM-REV-2 (n) "the 85ms masked window" / "~95ms of
+    live deliveries" / "several expirations" attribute
+    flush-dominated raced-clock windows to the wait
+    budgets (real spans ~3,640 guest-ms / 3,603 guest-ms);
+    `gto`'s "the same overrun count" misreads
+    timer_getoverrun's latest-delivery semantics (3 != the
+    latched 364, both honest).
+    (defect_n_w25tm_rev2_window_phrasing_underestimates)
+  F-W25TM-REV-3 (n) route-2's computed delivery verdict
+    (COOKIE_B si_value + sno/code) is discarded -- the
+    repeating timer's delivered siginfo never
+    wire-verified; "si_code -2 on every delivery"
+    over-broad.
+    (defect_n_w25tm_rev3_route2_siginfo_unverified)
+  F-W25TM-REV-4 (n) stale comments: init.c :41 "one-shot
+    60ms" + impl pin "60ms out" vs the real 60-SECOND nvr
+    arm; linux_leg.rs "dlv/hdl/odv emit from inside the
+    guest's signal handler" vs the memory-only handler.
+    (defect_n_w25tm_rev4_stale_comments)
+  F-W25TM-REV-5 (n) the unexercised posix-timer surface
+    named nowhere (SIGEV_THREAD_ID, CLOCK_REALTIME,
+    TIMER_ABSTIME, disarm-by-zero, getoverrun's 0 path,
+    SIGEV_NONE, NULL-sigevent, one-shot re-arm).
+    (defect_n_w25tm_rev5_unexercised_surface_unnamed)
+  F-W25TM-REV-6 (n) merge a64f08bb9 shipped a build-broken
+    linux_leg.rs (~70 folded `}` closers), healed at
+    c48301e43 before the tip -- verified byte-identical
+    to lane+acct arms and compilable; pin guards the
+    healed state.
+    (defect_n_w25tm_rev6_merge_heal_integrity)
+
+GATES (verbatim tails recorded below):
+  * paired suite base-vs-HEAD: sequential /tmp runs,
+    new reds = the defect_* pin set (see SECOND PASS).
+  * `bash tools/check-abi-freeze.sh`: real exit.
+  * `rustfmt --edition 2021` on the pin file only.
+  * US-ASCII on every authored file (pin .rs, review doc,
+    this sidecar, evidence files): python byte scan.
+  * FEATURED ELF rebuild + readelf re-measure (above).
+  * gcc gates re-run: `gcc -static -nostdlib -ffreestanding
+    -fno-stack-protector -fno-pie -no-pie -Os -Wall -Wextra`
+    on tools/linux-guest/src/w25-posix-timer-init.c -- zero
+    errors; the only warnings are the shared
+    w25-proc-uart.h / w25-sig-uart.h helpers'
+    -Wunused-function noise every persona carries
+    (w25_ln_hex8, w25_wait4, w25_execve, w25_kill -- the
+    helpers are header-wide, used by other personas).
+  * tcg-boot-smoke CI: systemic billing red, identical on
+    merged siblings -- not chased.
+
+SECOND PASS (verbatim tails):
+  * own module -- 19 passed; 5 failed (the five expected-red
+    defect pins; rev6 green):
+      test result: FAILED. 19 passed; 5 failed; 0 ignored;
+      0 measured; 11338 filtered out; finished in 0.19s
+  * paired suite, BASE detached @ c48301e43:
+      test result: FAILED. 10552 passed; 767 failed; 19
+      ignored; 0 measured; 0 filtered out; finished in 51.81s
+  * paired suite, HEAD rev/w25-posix-timer:
+      test result: FAILED. 10571 passed; 772 failed; 19
+      ignored; 0 measured; 0 filtered out; finished in 51.36s
+  * FAILED-set diff: +5 = exactly the five defect_* pins
+    (rev1 m + rev2/3/4/5 n); -0 removed. Full diff in
+    kernel/logs/rev-w25-posix-timer/suite-failed-diff.txt.
+  * `bash tools/check-abi-freeze.sh` exit 0:
+      PASS (regen provenance @ 13b421ac1d6c) (amendment-backed
+      drift): 10 drifted row(s) covered by 1 new marker(s)
+      PASS (regen provenance @ 50da743d9d5f) (amendment-backed
+      drift): 2 drifted row(s) covered by 1 new marker(s)
+      PASS (regen provenance @ 3553a7e24ba7) (amendment-backed
+      drift): 8 drifted row(s) covered by 1 new marker(s)
+      PASS: all 74 manifest-touching transition(s) since
+      latest gated manifest commit 3bb2feb4a4e3 are
+      amendment-covered
+      PASS: frozen surface identical to committed manifest
+      (regen provenance verified)
+  * rustfmt --edition 2021 on the pin file: clean.
+  * US-ASCII sweep over all authored files: clean.
+
+PAIRED ATTRIBUTION (what HEAD changed vs base):
+  +24 tests total in this lane's module (18 green
+  re-derivation pins + 6 defect_*; 19 of them pass today
+  including rev6's already-fixed heal pin; 5 expected-red
+  defect pins assert the FIXED states for corr). The
+  FAILED-set diff shows zero foreign changes -- every other
+  red predates this lane identically on both trees.
+
+RESIDUALS:
+  * tcg-boot-smoke CI: systemic billing red, identical on
+    merged siblings -- not chased.
+  * The defect pins go green one by one as the corr lane
+    heals surfaces (code-first fixes or documented
+    re-scopes); rev6 is the regression guard for the
+    integrator heal that already landed.
