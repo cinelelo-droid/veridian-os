@@ -1,0 +1,36 @@
+# rev-w25-inotify paired suite FAILED-set diff
+# base: detached worktree @4c43367c9 (impl merge tip, heals included)
+# head: rev/w25-inotify tip (all review deliverables committed)
+# invocation: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+#   cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+
+## BASE test result tail (verbatim)
+test result: FAILED. 10127 passed; 770 failed; 19 ignored; 0 measured; 0 filtered out; finished in 45.30s
+
+## HEAD test result tail (verbatim)
+test result: FAILED. 10135 passed; 776 failed; 19 ignored; 0 measured; 0 filtered out; finished in 44.79s
+
+## comm -23 (FAILED at BASE, passed at HEAD -- healed): none
+
+## comm -13 (FAILED at HEAD only -- newly red): 6, ALL classified --
+  CLASS A (expected-red by design, assert FIXED state):
+    r_rev_w25_inotify::tests::defect_m_w25in_rev1_diskimg_nondeterministic
+    r_rev_w25_inotify::tests::defect_n_w25in_rev2_timeout_records_300
+    r_rev_w25_inotify::tests::defect_n_w25in_rev3_six_exclusions_five_marks
+    r_rev_w25_inotify::tests::defect_n_w25in_rev4_record_fields_ungated
+  CLASS B (sibling supersession drift, classified not chased):
+    r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+    r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+    -- those corr lanes' closed-delta scope pins assert their
+    own lanes' kernel/tests file lists and trip on this lane's
+    new pin file; same drift class the rev-w25-fd-notify run
+    recorded for fileio_persist. Their scope lists need their
+    own re-aim on a later lane.
+
+## attribution
+attribution: all 10 green re-derivation pins pass at HEAD incl.
+rev_lane_bookkeeping; no base failure went green; the only new
+reds are the review lane's own defect_* pins (each asserts a
+FIXED impl surface and stays red until a corr lane heals it)
+plus the two sibling corr-scope drifts above. Passed delta
++8 = +10 new green pins - 2 corr pins flipped red.
