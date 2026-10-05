@@ -89,25 +89,42 @@ EVIDENCE (what this lane carries)
 
 GATES
   * host pin suite: paired base-vs-head below.
-  * bash tools/check-abi-freeze.sh -- PASS recorded below.
-  * cargo check -p vmm_smoke --target x86_64-unknown-none.
-  * rustfmt --edition 2021 on the authored pin file.
+  * bash tools/check-abi-freeze.sh -- PASS (all 73
+    manifest-touching transitions since the gated manifest
+    amendment-covered; frozen surface identical to the
+    committed manifest; one pre-existing regen-provenance
+    citation nit inside the walk, itself PASS-covered).
+  * cargo check -p vmm_smoke --target x86_64-unknown-none
+    -- clean (Finished dev profile, 12.62s).
+  * rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_rev_w25_sysv_shm.rs --
+    clean (--check zero-diff).
   * US-ASCII on all authored bytes.
 
 PAIRED ATTRIBUTION (sorted FAILED-name comm)
   base  detached worktree @bee942bca:
-    test result: PENDING -- suite running (placeholder).
-  head  this worktree (lane tip):
-    test result: PENDING -- suite running (placeholder).
-  head-only (new red): expected exactly the six defect_*
-    pins -- defect_m_w25ss_rev1_abort_counts_stage,
+    test result: FAILED. 10221 passed; 696 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 50.96s
+  head  this worktree (lane tip e42ed3254):
+    test result: FAILED. 10234 passed; 704 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 58.52s
+  head-only (new red): the six defect_* pins --
+    defect_m_w25ss_rev1_abort_counts_stage,
     defect_n_w25ss_rev2_bookends_are_armed,
     defect_n_w25ss_rev3_echo_off_loss_attribution,
     defect_n_w25ss_rev4_fsyntax_warnings_misbound,
     defect_n_w25ss_rev5_all_aggregate_drops_chk,
     defect_n_w25ss_rev6_echo_off_quote_normalized --
-    expected-red by design until a corr lane.
-  healed (base-red -> head-green): TBD.
+    expected-red by design until a corr lane. All 15 green
+    pins pass (incl. review_bookkeeping).
+  plus two sibling scope pins of the documented expected-red
+    drift class: r_corr_w25_fifo_pipe::corr_scope_record_
+    surfaces_only + r_corr_w25_fileio_persist::corr_scope_
+    record_surfaces_only -- they assert their own lane delta
+    (merge-base..HEAD restricted to their declared surfaces),
+    false on any sibling-lane branch; green again on their
+    own branch shape. Recorded verbatim, not chased.
+  healed (base-red -> head-green): none.
   full diff: kernel/logs/rev-w25-sysv-shm/suite-failed-diff.txt
 
 RESIDUALS (named, out of scope)
