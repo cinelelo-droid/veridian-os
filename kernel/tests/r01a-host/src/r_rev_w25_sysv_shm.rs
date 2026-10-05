@@ -29,7 +29,7 @@
 //! pin edits are the integrator's stage_span heal class),
 //! the byte-identical persona rebuild (init `17e6cb06..`,
 //! initramfs `0528db15..`), and the stage_span re-aim
-//! (union `limit: 4037`, demand 149, band 3888..4037).
+//! (union `limit: 4037`, demand 150, band 3888..4037).
 //!
 //! Six `defect_*` pins assert the corrected states and stay
 //! expected-red until a corr lane heals the impl surfaces:
@@ -601,11 +601,11 @@ mod tests {
     fn stage_span_reaimed_honestly() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4037",
+            "limit: 4038",
             "Re-aim (integrator, w25-sysv-shm union)",
             "132 PT_LOAD",
-            "demand 149",
-            "3888..4037",
+            "demand 150",
+            "3888..4038",
             "Re-aim (w25-sysv-shm union",
             "130 PT_LOAD",
             "demand 147",
