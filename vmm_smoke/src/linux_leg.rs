@@ -12369,6 +12369,35 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25ef_per = 0u64;
     let mut w25ef_all = 0u64;
     let mut w25ec_wr = 0u64;
+    // W25 (sysv-sem): the SysV semaphore IPC marker-line
+    // ledger -- the parent's `w25se` lines (init/get/sal/ga0/
+    // stat/ega/mno/mop/frk/zcn/zwk/rp/und/fr2/ncn/rm2/rp2/rmv/
+    // all) and the two forked children's `w25sx` lines
+    // (zrm/zw0/udo on child A, brm/drm on child B).
+    let mut w25se_ini = 0u64;
+    let mut w25se_get = 0u64;
+    let mut w25se_sal = 0u64;
+    let mut w25se_ga0 = 0u64;
+    let mut w25se_stat = 0u64;
+    let mut w25se_ega = 0u64;
+    let mut w25se_mno = 0u64;
+    let mut w25se_mop = 0u64;
+    let mut w25se_frk = 0u64;
+    let mut w25se_zcn = 0u64;
+    let mut w25se_zwk = 0u64;
+    let mut w25se_rp = 0u64;
+    let mut w25se_und = 0u64;
+    let mut w25se_fr2 = 0u64;
+    let mut w25se_ncn = 0u64;
+    let mut w25se_rm2 = 0u64;
+    let mut w25se_rp2 = 0u64;
+    let mut w25se_rmv = 0u64;
+    let mut w25se_all = 0u64;
+    let mut w25sx_zrm = 0u64;
+    let mut w25sx_zw0 = 0u64;
+    let mut w25sx_udo = 0u64;
+    let mut w25sx_brm = 0u64;
+    let mut w25sx_drm = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -15592,6 +15621,93 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25ec wr ") {
                                             w25ec_wr += 1;
+                                        }
+                                        // W25 (sysv-sem): the SysV
+                                        // semaphore chain's stage
+                                        // markers (`w25se <stage>`;
+                                        // the `w25sx` needles are
+                                        // the forked children's
+                                        // side). `<stage> fail`
+                                        // abort marks never count.
+                                        if uart.line(n).contains("w25se init ") {
+                                            w25se_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25se get ")
+                                            && !uart.line(n).contains("get fail")
+                                        {
+                                            w25se_get += 1;
+                                        }
+                                        if uart.line(n).contains("w25se sal ")
+                                            && !uart.line(n).contains("sal fail")
+                                        {
+                                            w25se_sal += 1;
+                                        }
+                                        if uart.line(n).contains("w25se ga0 ") {
+                                            w25se_ga0 += 1;
+                                        }
+                                        if uart.line(n).contains("w25se stat ") {
+                                            w25se_stat += 1;
+                                        }
+                                        if uart.line(n).contains("w25se ega ") {
+                                            w25se_ega += 1;
+                                        }
+                                        if uart.line(n).contains("w25se mno ") {
+                                            w25se_mno += 1;
+                                        }
+                                        if uart.line(n).contains("w25se mop ") {
+                                            w25se_mop += 1;
+                                        }
+                                        if uart.line(n).contains("w25se frk ")
+                                            && !uart.line(n).contains("frk fail")
+                                        {
+                                            w25se_frk += 1;
+                                        }
+                                        if uart.line(n).contains("w25se zcn ") {
+                                            w25se_zcn += 1;
+                                        }
+                                        if uart.line(n).contains("w25se zwk ") {
+                                            w25se_zwk += 1;
+                                        }
+                                        if uart.line(n).contains("w25se rp ") {
+                                            w25se_rp += 1;
+                                        }
+                                        if uart.line(n).contains("w25se und ") {
+                                            w25se_und += 1;
+                                        }
+                                        if uart.line(n).contains("w25se fr2 ")
+                                            && !uart.line(n).contains("fr2 fail")
+                                        {
+                                            w25se_fr2 += 1;
+                                        }
+                                        if uart.line(n).contains("w25se ncn ") {
+                                            w25se_ncn += 1;
+                                        }
+                                        if uart.line(n).contains("w25se rm2 ") {
+                                            w25se_rm2 += 1;
+                                        }
+                                        if uart.line(n).contains("w25se rp2 ") {
+                                            w25se_rp2 += 1;
+                                        }
+                                        if uart.line(n).contains("w25se rmv ") {
+                                            w25se_rmv += 1;
+                                        }
+                                        if uart.line(n).contains("w25se all ") {
+                                            w25se_all += 1;
+                                        }
+                                        if uart.line(n).contains("w25sx zrm ") {
+                                            w25sx_zrm += 1;
+                                        }
+                                        if uart.line(n).contains("w25sx zw0 ") {
+                                            w25sx_zw0 += 1;
+                                        }
+                                        if uart.line(n).contains("w25sx udo ") {
+                                            w25sx_udo += 1;
+                                        }
+                                        if uart.line(n).contains("w25sx brm ") {
+                                            w25sx_brm += 1;
+                                        }
+                                        if uart.line(n).contains("w25sx drm ") {
+                                            w25sx_drm += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -19937,6 +20053,89 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25ec wr ") {
             w25ec_wr += 1;
         }
+        // W25 (sysv-sem): same needles as the exit-loop site --
+        // the parent's `w25se` stage lines and the children's
+        // `w25sx` lines; `<stage> fail` aborts never count.
+        if uart.line(uart.pending()).contains("w25se init ") {
+            w25se_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25se get ")
+            && !uart.line(uart.pending()).contains("get fail")
+        {
+            w25se_get += 1;
+        }
+        if uart.line(uart.pending()).contains("w25se sal ")
+            && !uart.line(uart.pending()).contains("sal fail")
+        {
+            w25se_sal += 1;
+        }
+        if uart.line(uart.pending()).contains("w25se ga0 ") {
+            w25se_ga0 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25se stat ") {
+            w25se_stat += 1;
+        }
+        if uart.line(uart.pending()).contains("w25se ega ") {
+            w25se_ega += 1;
+        }
+        if uart.line(uart.pending()).contains("w25se mno ") {
+            w25se_mno += 1;
+        }
+        if uart.line(uart.pending()).contains("w25se mop ") {
+            w25se_mop += 1;
+        }
+        if uart.line(uart.pending()).contains("w25se frk ")
+            && !uart.line(uart.pending()).contains("frk fail")
+        {
+            w25se_frk += 1;
+        }
+        if uart.line(uart.pending()).contains("w25se zcn ") {
+            w25se_zcn += 1;
+        }
+        if uart.line(uart.pending()).contains("w25se zwk ") {
+            w25se_zwk += 1;
+        }
+        if uart.line(uart.pending()).contains("w25se rp ") {
+            w25se_rp += 1;
+        }
+        if uart.line(uart.pending()).contains("w25se und ") {
+            w25se_und += 1;
+        }
+        if uart.line(uart.pending()).contains("w25se fr2 ")
+            && !uart.line(uart.pending()).contains("fr2 fail")
+        {
+            w25se_fr2 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25se ncn ") {
+            w25se_ncn += 1;
+        }
+        if uart.line(uart.pending()).contains("w25se rm2 ") {
+            w25se_rm2 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25se rp2 ") {
+            w25se_rp2 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25se rmv ") {
+            w25se_rmv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25se all ") {
+            w25se_all += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sx zrm ") {
+            w25sx_zrm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sx zw0 ") {
+            w25sx_zw0 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sx udo ") {
+            w25sx_udo += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sx brm ") {
+            w25sx_brm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sx drm ") {
+            w25sx_drm += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -21393,6 +21592,63 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print("\n");
 
     // W18 (syscall-census) census: the exit-sampled frame ledger --
+    // W25 (sysv-sem) census: the SysV semaphore marker-line
+    // ledger, leg-verified -- every `init`/`get`/`sal`/`ga0`/
+    // `stat`/`ega`/`mno`/`mop`/`frk`/`zcn`/`zwk`/`rp`/`und`/`fr2`/
+    // `ncn`/`rm2`/`rp2`/`rmv`/`all` parent line and every
+    // `zrm`/`zw0`/`udo`/`brm`/`drm` child line the UART door
+    // carried; a short count names the sem stage the wire never
+    // saw (get=0 is the honest ENOSYS bound).
+    print("[vmm_smoke] w25se done: ini=");
+    print_u64(w25se_ini);
+    print(" get=");
+    print_u64(w25se_get);
+    print(" sal=");
+    print_u64(w25se_sal);
+    print(" ga0=");
+    print_u64(w25se_ga0);
+    print(" stat=");
+    print_u64(w25se_stat);
+    print(" ega=");
+    print_u64(w25se_ega);
+    print(" mno=");
+    print_u64(w25se_mno);
+    print(" mop=");
+    print_u64(w25se_mop);
+    print(" frk=");
+    print_u64(w25se_frk);
+    print(" zcn=");
+    print_u64(w25se_zcn);
+    print(" zwk=");
+    print_u64(w25se_zwk);
+    print(" rp=");
+    print_u64(w25se_rp);
+    print(" und=");
+    print_u64(w25se_und);
+    print(" fr2=");
+    print_u64(w25se_fr2);
+    print(" ncn=");
+    print_u64(w25se_ncn);
+    print(" rm2=");
+    print_u64(w25se_rm2);
+    print(" rp2=");
+    print_u64(w25se_rp2);
+    print(" rmv=");
+    print_u64(w25se_rmv);
+    print(" all=");
+    print_u64(w25se_all);
+    print(" zrm=");
+    print_u64(w25sx_zrm);
+    print(" zw0=");
+    print_u64(w25sx_zw0);
+    print(" udo=");
+    print_u64(w25sx_udo);
+    print(" brm=");
+    print_u64(w25sx_brm);
+    print(" drm=");
+    print_u64(w25sx_drm);
+    print("\n");
+
     // samples, slots, per-nr seen/done/err, the first staged
     // errno-band return a live frame carried (nr=MAX means none
     // was caught between samples; the -ENOSYS entry stamp is

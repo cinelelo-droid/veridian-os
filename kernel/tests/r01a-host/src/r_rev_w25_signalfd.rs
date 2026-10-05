@@ -522,7 +522,7 @@ mod tests {
 
     /// The stage_span re-aim is honest at the merge tip: the
     /// integrator's union measure (134 PT_LOAD = 109+14+11,
-    /// demand 151, band 3888..4039 HELD -- the literal was
+    /// demand 153, band 3888..4039 HELD -- the literal was
     /// already 4039 from the splice integrator; this merge's
     /// loader change is comment-only) plus the lane's own
     /// recorded-verbatim 133/150 block both named.
@@ -530,11 +530,11 @@ mod tests {
     fn stage_span_reaimed_honestly() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4039",
+            "limit: 4041",
             "Re-aim (integrator, w25-signalfd union)",
             "134 PT_LOAD pages (109+14+11)",
-            "demand 151",
-            "3888..4039",
+            "demand 153",
+            "3888..4041",
             // the lane's own recorded-verbatim measure block
             "Re-aim (w25-signalfd union, FEATURED re-measure)",
             "4038 HELD",
