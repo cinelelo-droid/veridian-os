@@ -398,3 +398,34 @@ a corr lane):
   local gates (paired suites, `tools/check-abi-freeze.sh`,
   `rustfmt`, `cargo check -p vmm_smoke --target
   x86_64-unknown-none`) are the verification record.
+
+## Corrective addendum (corr-w25-splice)
+
+All six findings are addressed on `corr/w25-splice`
+(branched off the `wave1/integration` tip `4ce57e000` --
+this review's own merge). Finding text above is unchanged;
+the rows name where each correction landed. Every fix is
+claim-text on the lane doc `docs/tracku/W25_SPLICE.md` or
+the impl sidecar `kernel/logs/solo-integration/
+w25-splice.cmd.txt` -- zero code bytes in the lane delta,
+so no corrective carrier re-run is owed and the committed
+carrier stays the runtime evidence under the frozen pins.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25SP-REV-1 | CLOSED | The -EAGAIN claim is re-scoped to the nonblocking-descriptor level on both records: the lane doc now reads that the ein/eou probes answer `-EAGAIN` in both directions on the `O_NONBLOCK` descriptor pair, with `fl=` named as the flag word passed (unisolated), and the impl sidecar's VERDICT says the same -- `flags=0` would answer identically on these descriptors, so the flag is honestly redundant. Re-derived in `corr_rev1_eagain_scoped_to_nonblocking_pair`. |
+| F-W25SP-REV-2 | CLOSED | The doc's census claim is re-scoped to the fail-mark level: a `<stage> fail` line is excluded from its stage's count, and the paragraph now discloses that the four guarded stage marks (`pw`/`mnt`/`mkf`/`pip`) emit unconditionally BEFORE their own success checks -- on an abort path the wire carries both lines and the stage still counts; the exclusion dedups the fail line only. The persona code is unchanged. Re-derived in `corr_rev2_fail_line_scope_disclosed`. |
+| F-W25SP-REV-3 | CLOSED | The impl sidecar's PERSONA block now records the committed files' real line counts: `w25-splice-init.c (499 lines)` and `w25-splice-uart.h (114 lines)` -- re-measured on this tree. Re-derived in `corr_rev3_sidecar_counts_real`. |
+| F-W25SP-REV-4 | CLOSED | The impl sidecar's prefix claim is scoped to `w25sp` alone (lane-unique, collision-checked at authoring, repo-wide grep) and now names `w25iz` as shared with the w25-inotify persona's own hush marks (six emit sites in `w25-inotify-init.c`). Re-derived in `corr_rev4_w25sp_unique_w25iz_shared`. |
+| F-W25SP-REV-5 | CLOSED | The impl sidecar now distinguishes the two `w25fp` census shapes: the all-zero set is the fifo-shape census (:111388) plus w25in/w25ss (:111390/:111391), while the cited gen=0 feed (:107731) pairs with the fileio-shape `w25fp done` census at :111381 reporting `img=1 stq=250` -- nonzero. Re-derived in `corr_rev5_w25fp_census_shapes_named`. |
+| F-W25SP-REV-6 | CLOSED | The impl sidecar carries a WIRE DAMAGE disclosure quoting the carrier's own bytes: :43457 `[guest] ?veridian-ldd guest:e w25icz prhintk-omute  rc=1w` (rc=1, the mute succeeded) and :44629 `[guest] ver1idian-ldd guest: w25iz echo-off rc=0` (leading byte shredded), with :45618 `w25iz mounts=0` named clean; the lane doc also names the garble. Re-derived in `corr_rev6_hush_garble_disclosed`. |
+
+Defect pins: `defect_m_w25sp_rev1_nonblock_flag_not_isolated`,
+`defect_n_w25sp_rev2_abort_still_counts_stage`,
+`defect_n_w25sp_rev3_sidecar_line_counts_drift`,
+`defect_n_w25sp_rev4_w25iz_shared_prefix`,
+`defect_n_w25sp_rev5_w25fp_census_not_all_zero`, and
+`defect_n_w25sp_rev6_garbled_hush_marks_undisclosed` assert the
+corrected states; all six flip green on this branch with
+zero edits to this file's findings and zero edits to
+`kernel/tests/r01a-host/src/r_rev_w25_splice.rs`.

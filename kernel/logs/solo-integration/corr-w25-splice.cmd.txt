@@ -1,0 +1,236 @@
+TIMESTAMP: 2026-10-05 UTC
+RUNNER:    worktree
+           /home/ubuntu/repos/veridian-os-corr-w25-splice
+           (lane branched off origin/wave1/integration tip
+           4ce57e000 -- the rev-w25-splice merge itself)
+BASE:      wave1/integration @4ce57e000 (paired worktree
+           /tmp/veridian-base-w25sp, detached)
+BRANCH:    corr/w25-splice (lane corr-w25-splice)
+COMMITS:   2f2f034a0 corr-w25-splice: close all 6
+           rev-w25-splice findings (record-domain)
+           + a gate commit landing the gate logs + this
+           sidecar's patched numbers (the suite-tested
+           tree is 2f2f034a0; the committed head carries
+           that same tree plus the gate logs and this
+           sidecar)
+PR:        base wave1/integration, title
+           `corr-w25-splice: x6`
+VERDICT:   all six defect pins green -- via real fixes on
+           the declared record surfaces: (1) the lane doc's
+           -EAGAIN claim and the impl sidecar's VERDICT are
+           re-scoped to the nonblocking-descriptor level --
+           the ein/eou probes answer -EAGAIN in both
+           directions on the `O_NONBLOCK` descriptor pair;
+           `fl=` records the SPLICE_F_NONBLOCK word passed,
+           unisolated; flags=0 would answer identically on
+           these descriptors -- F-W25SP-REV-1; (2) the
+           doc's census claim is re-scoped to the fail-mark
+           level -- a `<stage> fail` line is excluded from
+           its stage's count -- with the emit-before-check
+           order disclosed: `w25sp pw tries=`/`mnt rc=`/
+           `mkf sfd=`/`pip rc=` emit unconditionally BEFORE
+           their own success checks, so on an abort path
+           the wire carries BOTH the stage mark and the
+           fail line and the stage still counts (the
+           exclusion dedups the fail line only) --
+           F-W25SP-REV-2; (3) the impl sidecar's PERSONA
+           block records the real committed line counts --
+           w25-splice-init.c 499 lines, w25-splice-uart.h
+           114 lines -- F-W25SP-REV-3; (4) the sidecar's
+           prefix claim scopes lane-uniqueness to `w25sp`
+           (collision-checked at authoring, repo-wide grep)
+           and names `w25iz` shared with the w25-inotify
+           persona's own hush marks -- six emit sites in
+           w25-inotify-init.c -- F-W25SP-REV-4; (5) the
+           sidecar's sibling-census enumeration names the
+           all-zero set by shape -- the fifo-shape w25fp
+           census :111388 plus w25in/w25ss
+           (:111390/:111391) -- and pairs the cited gen=0
+           feed :107731 with the NONZERO fileio-shape w25fp
+           census :111381 (img=1 stq=250, a different field
+           shape under the same prefix) -- F-W25SP-REV-5;
+           (6) a WIRE DAMAGE disclosure block on the impl
+           sidecar quotes the carrier's real bytes
+           verbatim -- :43457 `?veridian-ldd guest:e w25icz
+           prhintk-omute  rc=1w` (rc=1, the mute
+           succeeded), :44629 `ver1idian-ldd guest: w25iz
+           echo-off rc=0` (the leading byte shredded), and
+           :45618 `w25iz mounts=0` clean -- and the lane
+           doc names the garble -- F-W25SP-REV-6. Zero
+           edits to the review pin file
+           (kernel/tests/r01a-host/src/r_rev_w25_splice.rs)
+           and zero edits to the review doc's findings
+           (append-only corrective addendum); zero
+           kernel/src + shared + init + libveridian +
+           vmm_smoke + tools bytes. No corrective carrier
+           re-run is owed -- no emitted wire byte changes
+           (claim-text fixes only), so the committed
+           carrier
+           kernel/logs/w25-splice/carrier-release.host-
+           smp1-m768.log (111,400 lines, sha256
+           8ee20fa0e181eb73fb57e56917f9f5682ef19384fb3ec4ac
+           0fa86242b0069ce2) stays the runtime evidence
+           under the frozen pins and each fix's obligation
+           is re-derived host-side by r_corr_w25_splice.rs.
+
+SCOPE:     docs/tracku/W25_SPLICE.md (F-1: -EAGAIN claim
+           re-scoped to the descriptor pair + ein/eou
+           stage-wire comments re-scoped; F-2: census claim
+           bound to the fail line + emit-order disclosure;
+           F-6: hush-garble paragraph naming :43457/:44629/
+           :45618) +
+           kernel/logs/solo-integration/w25-splice.cmd.txt
+           (F-1: VERDICT re-scope; F-3: real line counts
+           499/114; F-4: uniqueness scoped to w25sp, w25iz
+           named shared; F-5: census shapes named; F-6:
+           WIRE DAMAGE block) +
+           docs/reviews/REVIEW-W25-SPLICE.md (append-only
+           corrective addendum) +
+           TRACK-U-NATIVE-USERLAND.md (+1 corr END row) +
+           kernel/tests/r01a-host/src/lib.rs (x3 admits:
+           sorted MODS after `r_corr_w25_signal_delivery`,
+           sorted ROWS after `| corr-w25-signal-delivery |`,
+           END decl append) + .gitignore (+2 negations
+           `!kernel/logs/corr-w25-splice/**/*.{log,txt}`).
+           Lane files: corr pin file
+           kernel/tests/r01a-host/src/r_corr_w25_splice.rs,
+           docs/tracku/CORR_W25_SPLICE.md, this sidecar,
+           kernel/logs/corr-w25-splice/ gate logs.
+
+FINDINGS CLOSED:
+  F-W25SP-REV-1 (m) -- the ein/eou -EAGAIN probes could
+    not attribute their answer to SPLICE_F_NONBLOCK: `pfd`
+    is minted `O_NONBLOCK | W25_O_CLOEXEC` on both ends,
+    so flags=0 answers identically; `fl=00000002` records
+    the word passed, not its effect. CLOSED: doc + impl
+    sidecar re-scope the claim to the nonblocking-
+    descriptor level and bound the flag word's role.
+    corr_rev1 re-anchors the O_NONBLOCK confound (pipe2
+    mint, both splice directions, eirc/eorc checks, the
+    frozen ein/eou wire lines) + re-reads the corrected
+    claim on both records.
+  F-W25SP-REV-2 (n) -- all four guarded stages emit the
+    counted stage mark BEFORE their own fail check (pw
+    :180 < :184; mnt :194 < :199; mkf :225 < :235; pip
+    :243 < :251), so an aborted stage still posts
+    census=1 -- the arm exclusion dedups the fail line
+    only. CLOSED: the doc's claim is bound to the fail
+    line and the emit order is disclosed. corr_rev2
+    re-anchors all four emit<fail orders in init.c +
+    recounts the fail exclusions at both linux_leg scan
+    sites + re-reads the corrected claim.
+  F-W25SP-REV-3 (n) -- the sidecar recorded `init.c (470
+    lines)` / `uart.h (102 lines)`; the committed files
+    measure 499 / 114. CLOSED: the PERSONA block records
+    the real counts. corr_rev3 re-measures both files
+    live + re-reads the corrected record.
+  F-W25SP-REV-4 (n) -- the sidecar claimed the `w25sp`/
+    `w25iz` prefixes unused elsewhere; `w25iz` is the
+    w25-inotify persona's own hush prefix (six emits).
+    CLOSED: lane-uniqueness scopes to `w25sp`; `w25iz` is
+    named shared with w25-inotify. corr_rev4 re-anchors
+    the inotify persona's w25iz emits + this lane's own
+    w25iz emit + re-reads the scoped claim.
+  F-W25SP-REV-5 (n) -- the sidecar folded w25fp into the
+    "all-zero fields" sibling censuses; the cited :107731
+    gen=0 feed pairs with the NONZERO fileio-shape w25fp
+    census :111381 (img=1 stq=250); only the fifo-shape
+    census :111388 is all-zero. CLOSED: the enumeration
+    names each census by shape. corr_rev5 re-reads the
+    feed + both census lines verbatim + the corrected
+    naming.
+  F-W25SP-REV-6 (n) -- two of the three `w25iz` hush marks
+    are byte-mangled on the wire (:43457 prhintk-omute
+    rc=1w; :44629 ver1idian-ldd) and no record surface
+    disclosed it; only :45618 mounts=0 is clean. CLOSED:
+    the impl sidecar carries a WIRE DAMAGE disclosure
+    quoting the carrier's bytes and the lane doc names
+    the garble. corr_rev6 re-reads all three carrier
+    lines verbatim + the disclosure on both surfaces.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  sibling census/TRACK-U literal drift on the +1 END row
+  and +1 lib.rs decl + MODS/ROWS admits (row counters,
+  decl-count censuses, `successor_admits`-class
+  last-row/last-mod pins); head-relative self-purity
+  pins on prior lanes reading this lane's
+  docs/TRACK-U/lib.rs/kernel-tests/logs edits as a
+  touch inside their frozen scopes (committed-delta
+  scope/record pin classes: corr_scope_*,
+  impl_record_surfaces, impl_scope_zero_production,
+  review_bookkeeping/bookkeeping, zero_(unowned)_
+  production_bytes*). Named in the paired attribution
+  below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
+  base  /tmp/veridian-base-w25sp @4ce57e000 detached:
+        test result: FAILED. 10327 passed; 719 failed;
+        19 ignored; 0 measured; 0 filtered out;
+        finished in 90.27s
+        (sorted list kernel/logs/corr-w25-splice/
+        base-failed.txt, 719 entries; verbatim suite
+        log base-suite.log)
+  head  this worktree @2f2f034a0 committed:
+        test result: FAILED. 10338 passed; 717 failed;
+        19 ignored; 0 measured; 0 filtered out;
+        finished in 83.25s
+        (sorted list kernel/logs/corr-w25-splice/
+        head-failed.txt, 717 entries; verbatim suite
+        log head-suite.log)
+  base-only (healed, base-red -> head-green) -- exactly
+        the six defect pins, each flipped by its real
+        fix:
+        r_rev_w25_splice::tests::defect_m_w25sp_rev1_nonblock_flag_not_isolated
+        r_rev_w25_splice::tests::defect_n_w25sp_rev2_abort_still_counts_stage
+        r_rev_w25_splice::tests::defect_n_w25sp_rev3_sidecar_line_counts_drift
+        r_rev_w25_splice::tests::defect_n_w25sp_rev4_w25iz_shared_prefix
+        r_rev_w25_splice::tests::defect_n_w25sp_rev5_w25fp_census_not_all_zero
+        r_rev_w25_splice::tests::defect_n_w25sp_rev6_garbled_hush_marks_undisclosed
+  head-only (new red) -- four sibling self-purity pins,
+        all integrator-owned expected-red (a prior lane's
+        frozen scope cannot name a successor lane's
+        file):
+        r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+          -- "undeclared kernel/tests byte in the lane
+             delta: kernel/tests/r01a-host/src/
+             r_corr_w25_splice.rs" (fifo lane's frozen
+             delta enumerates every kernel/tests file it
+             knows; this lane's pin file is a successor
+             byte it cannot declare)
+        r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+          -- same mechanism, same byte
+        r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+          -- "undeclared file in the lane delta:
+             docs/reviews/REVIEW-W25-SPLICE.md" (sysv-shm
+             lane's frozen delta names its own review
+             doc; this lane's append-only addendum on a
+             successor review doc is a byte it cannot
+             declare)
+        r_rev_w16_unsafe_docs::tests::bookkeeping
+          -- "reviewed-lane byte touched: docs/tracku/
+             CORR_W25_SPLICE.md" (w16 review pin guards
+             the docs/tracku surface against successor
+             lane docs it cannot name)
+
+GATES:
+  host suite  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+    (paired base/head comm on sorted FAILED lists;
+     verbatim logs kernel/logs/corr-w25-splice/
+     {base,head}-suite.log + {base,head}-failed.txt)
+  abi-freeze  bash tools/check-abi-freeze.sh   -> PASS
+    (rc=0; verbatim in kernel/logs/corr-w25-splice/
+    abi-freeze.log -- 2 drifted rows covered by 1 new
+    marker, 73 transitions amendment-covered, frozen
+    surface identical)
+  vmm_smoke   cargo build -p vmm_smoke --target
+              x86_64-unknown-none --release --features
+              w22-virtio-console (no vmm_smoke edits this
+              lane; the build is a tree gate) -> PASS
+              (rc=0; verbatim in kernel/logs/
+              corr-w25-splice/vmm-build.log)
+  hygiene     rustfmt --edition 2021 on the authored pin
+              file only; US-ASCII on all authored/corrected
+              surfaces (asserted by corr_bookkeeping
+              .is_ascii() reads)

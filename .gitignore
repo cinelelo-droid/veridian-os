@@ -1054,6 +1054,10 @@ kernel/logs/w13-virtio-rng/**/target/
 # suite logs + sorted FAILED lists + gate outputs)
 !kernel/logs/corr-w25-sysv-shm/**/*.log
 !kernel/logs/corr-w25-sysv-shm/**/*.txt
+# corr-w25-splice lane gate logs (the paired base/head
+# suite logs + sorted FAILED lists + gate outputs)
+!kernel/logs/corr-w25-splice/**/*.log
+!kernel/logs/corr-w25-splice/**/*.txt
 
 # w25-splice lane evidence dir (the verbatim carrier log --
 # the splice/vmsplice/tee stage marks and the w25sp done

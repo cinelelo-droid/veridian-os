@@ -4,8 +4,11 @@ This lane lands the first **zero-copy** transport path in the guest:
 `splice` moves the 8192-byte pattern fd->pipe->fd on a real mounted
 filesystem with **no userspace copy** (no read() buffer ever holds the
 transit bytes -- off_in=NULL rides the fd's own position both ways),
-the `SPLICE_F_NONBLOCK` pair answers `-EAGAIN` in both directions
-(pipe->fd on the drained pipe, fd->pipe on the write()-packed pipe),
+the ein/eou probes answer `-EAGAIN` in both directions on the
+`O_NONBLOCK` descriptor pair (pipe->fd on the drained pipe, fd->pipe
+on the write()-packed pipe; `fl=` records the `SPLICE_F_NONBLOCK`
+word passed, unisolated -- the nonblocking descriptors alone answer
+`-EAGAIN` identically),
 `vmsplice` gifts a two-iovec user range (3000+2196 = 5196 bytes,
 `SPLICE_F_GIFT`) into the pipe for a splice-out drain into a second
 sink, and `tee` duplicates 4096 bytes into a second pipe **without
@@ -34,6 +37,14 @@ each run's sha is recorded in the sidecar) that mounts RW on `/tmp`
 via `-t ext4` (the buildroot 7.1.13 kernel has no ext2 driver; ext4
 covers the family).
 
+The persona's three `w25iz` hush marks ride the wire with real damage
+disclosed, not normalized: the printk-mute mark lands garbled at
+carrier :43457 (`[guest] ?veridian-ldd guest:e w25icz prhintk-omute
+rc=1w` -- rc=1, the mute succeeded), the echo-off mark at :44629
+lost its leading byte (`[guest] ver1idian-ldd guest: w25iz echo-off
+rc=0`), and only :45618 `w25iz mounts=0` is clean. The hush marks
+carry no census arm by design.
+
 ## Stage wire (verbatim marks)
 
 ```
@@ -45,7 +56,7 @@ w25sp pip rc=0 r=<fd> w=<fd>  # pipe2(O_NONBLOCK|O_CLOEXEC) -- every later probe
 w25sp sp1 n=8192 rc=<last> ok=1   # fd->pipe: off_in NULL, fd position consumed kernel-side
 w25sp sp2 n=8192 rc=<last> ok=1   # pipe->fd: the dst fd's position advances like a write()
 w25sp cmp n=8192 eq=1 ok=1        # dst read-back byte-exact vs the pattern
-w25sp ein rc=-11 fl=00000002 ok=1 # pipe->fd on the DRAINED pipe under SPLICE_F_NONBLOCK -> -EAGAIN
+w25sp ein rc=-11 fl=00000002 ok=1 # pipe->fd on the DRAINED pipe -> -EAGAIN; fl= records the flag passed
 w25sp eou fill=<n> rc=-11 fl=00000002 drn=<fill> ok=1  # write() packs the ring; fd->pipe -> -EAGAIN; drain==fill
 w25sp vms rc=5196 n=5196 eq=1 ok=1  # vmsplice GIFT 3000+2196 in; splice drain to w25sp_vms; read-back exact
 w25sp tee rc=4096 a=4096 b=4096 eq=1 ok=1  # tee dup into pipe B; A still returns 4096 (non-consuming)
@@ -72,8 +83,14 @@ convention). The `SPLICE_F_*` flag word (`MOVE`/`NONBLOCK`/`MORE`/
 The leg counts all thirteen stage markers in both the THR-line arm
 and the tail-flush mirror (`w25sp <stage> ` needles; exactly the four
 abort-capable stages -- pw/mnt/mkf/pip, the four real fail marks --
-carry `<stage> fail` exclusions so an abort mark can never count as
-its stage; no dead guards, the rev-w25-inotify (n) exclusion-drift
+carry `<stage> fail` exclusions that bind the fail line itself: a
+`<stage> fail` line is excluded from its stage's count. The counted
+stage marks emit unconditionally BEFORE their own success checks
+(`w25sp pw tries=`/`w25sp mnt rc=`/`w25sp mkf sfd=`/`w25sp pip rc=`
+precede the `pw fail`/`mnt fail`/`mkf fail`/`pip fail` branches), so
+on an abort path the wire carries BOTH the stage mark and the fail
+line and the stage still counts -- the exclusion dedups the fail
+line only; no dead guards, the rev-w25-inotify (n) exclusion-drift
 class avoided) and prints
 `w25sp done: ini= pw= mnt= mkf= pip= sp1= sp2= cmp= ein= eou= vms= tee= all=`
 at census time, strictly after `w25ss done:` (source order).
