@@ -50,8 +50,11 @@ deliveries, latches a once-only field snapshot:
 unblock-path coalesced delivery -- the signal is masked
 until the unblock syscall, so route-1 hit #2 IS the
 overrun-context delivery by construction). The repeating
-stage's deliveries ride `w25tm_hit` plus the stamps
-`w25tm_t0`/`w25tm_tn`. Main reads the snapshots at the safe
+stage's deliveries ride `w25tm_hit`, the stamps
+`w25tm_t0`/`w25tm_tn`, and the AND-folded siginfo verdict
+`w25tm_ok_rep` (each route-2 hit's sig/sno/code/COOKIE_B
+check folded in -- a wrong si_value would now fail `rep`).
+Main reads the snapshots at the safe
 point and prints `dlv`/`hdl`/`odv` verbatim.
 
 The record-then-emit shape is forced by a measured
@@ -106,16 +109,22 @@ cannot exist here):
   window's expirations coalesced onto one pending
   standard-signal instance, si_overrun >= 1 (the
   handler-late overrun, honestly reported).
-- `gto` -- timer_getoverrun(tidA), the syscall's own
-  read of the same overrun count (>= 1).
+- `gto` -- timer_getoverrun(tidA), the syscall's live
+  read of the LATEST delivery's overrun residue (>= 1;
+  3 on the recorded run -- the still-armed tidA kept
+  delivering past the unblock, so this is not `odv`'s
+  latched 364).
 - `del` -- timer_delete(tidA).
 - `dng` -- post-delete drain: hit count frozen across a
   multi-interval window (a deleted timer never fires).
 - `cr2` -- timer_create -> tidB (fresh sigval cookie).
 - `rp2` -- timer_settime(tidB) 30ms/30ms repeating.
-- `rep` -- ~95ms of live deliveries: n >= 2, the first
-  and last handler-recorded CLOCK_MONOTONIC stamps,
-  monotonic.
+- `rep` -- a ~95ms wait budget of live deliveries (the
+  observed first->last stamp span ran ~3,603 guest-ms on
+  the raced clock): n >= 2, the first and last
+  handler-recorded CLOCK_MONOTONIC stamps, monotonic,
+  with every route-2 hit's siginfo verdict AND-folded
+  into ok=.
 - `dl2` -- timer_delete(tidB).
 - `neg` -- post-delete drain: tidB's hit count frozen
   (delete stops further delivery).
@@ -157,7 +166,10 @@ The aggregate and census lines, verbatim:
 ```
 
 Stage facts the wire carried: si_code -2 (SI_TIMER) on
-every delivery, si_tid == the create-returned timer id,
+each siginfo-reported delivery (the two route-1
+snapshots `dlv`/`odv` print verbatim; the route-2
+deliveries' si_code checks run handler-side and fold
+into `rep`'s ok=), si_tid == the create-returned timer id,
 si_value == 0x25c0ffee1122aa55 byte-exact on the one-shot,
 si_overrun 364 on the blocked-repeat coalesced delivery
 (the masked window's expirations at racing-clock speed)
@@ -167,6 +179,24 @@ fresh repeating timer's 2+ monotonic deliveries (n=71,
 stamps a < b), and the arm-60s-delete timer's zero
 deliveries with w=0 (delete provably inside the arm
 window).
+
+## Unexercised surface (negative space, named not claimed)
+
+The exercised surface is CLOCK_MONOTONIC + SIGEV_SIGNAL +
+relative-interval arms. The following POSIX-timer surface
+is NOT exercised by this persona and no surface claims it:
+`SIGEV_THREAD_ID` (thread-directed delivery),
+`CLOCK_REALTIME` (only CLOCK_MONOTONIC is armed),
+`TIMER_ABSTIME` (every settime passes flags=0),
+disarm-by-zero `it_value` (timers are removed by
+timer_delete, never disarmed in place),
+`timer_getoverrun`'s 0 path (the only read is on a timer
+with a live overrun),
+`SIGEV_NONE` (no notification leg),
+NULL `sigevent` (the SIGALRM default notification leg),
+and re-arm of a fired one-shot (tidA's second arm is a
+repeating re-arm, not a re-primed one-shot; `nvr`'s timer
+is deleted inside its first arm).
 
 ## stage_span
 

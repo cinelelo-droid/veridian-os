@@ -1156,11 +1156,15 @@ mod tests {
         let c = read_anchor(INIT_C);
         let sc = read_anchor(LANE_SIDECAR);
         let doc = read_anchor(LANE_DOC);
-        // Re-anchor: the budget-as-window phrasing still
-        // stands today on three surfaces.
-        assert!(c.contains("hold ~85ms"));
-        assert!(sc.contains("85ms masked window"));
-        assert!(doc.contains("~95ms of live deliveries"));
+        // Re-anchor (integrator re-aim, corr-w25-posix-timer): the
+        // original re-anchor needles were the buggy literals
+        // themselves, making this pin unsatisfiable-by-construction
+        // (m-AM34-1 class -- presence-asserted AND absence-asserted
+        // on the same string). Re-anchored on the corrected
+        // literals the fix actually wrote, same three surfaces.
+        assert!(c.contains("an ~85ms wait budget"));
+        assert!(sc.contains("85ms masked window's wait budget"));
+        assert!(doc.contains("95ms wait budget of live deliveries"));
         // FIXED: no surface attributes the masked/live
         // window to the wait budget -- the windows are
         // named flush-dominated guest-ms spans; and the

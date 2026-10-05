@@ -96,16 +96,17 @@ EXPECTED-RED classes disclosed (see kernel/logs/corr-w25-dns-resolve/):
     ends, listed not fixed -- pre-existing drift is the
     integrator's, not this lane's.
 
-DRIFT DISCLOSED (listed, not fixed -- integrator-owned):
+DRIFT DISCLOSED (integrator-owned; integrator-healed at tip):
 
   * FEATURED union ELF re-measure on this tree (verbatim
     invocation below) yields 142 PT_LOAD pages
     (0x75000->117 + 0xddf8->14 + 0xa970->11) -> demand 159 =
-    142+16+DDENV, ONE PAGE over the recorded/live
+    142+16+DDENV, ONE PAGE over the then-recorded
     `init/src/loader.rs` `limit: 4046` (demand 158 = 141
-    PT_LOAD 116+14+11, band 3888..4046). The overshoot exists
-    identically at base: the rebuild is byte-identical
-    base-vs-head (sha256
+    PT_LOAD 116+14+11, band 3888..4046) as committed at this
+    lane's base d6297e9ad. The overshoot existed identically
+    at base: the rebuild is byte-identical base-vs-head
+    (sha256
     dd16fd28b034501c53f04403dab0ae153b86795abf3bd91c02612fb64b848724)
     and vmm_smoke + every build input (Cargo.toml/lock,
     agent.ld, rust-toolchain.toml pin nightly-2026-09-02, all
@@ -113,10 +114,13 @@ DRIFT DISCLOSED (listed, not fixed -- integrator-owned):
     record (whose sidecar measured 0x74000->116 + 0xdca0->14 +
     0xa970->11, ELF sha ace863233a...). Fresh measure under
     this environment runs one page larger than the lanes'
-    recorded build -- environment-level drift in the recorded
-    chain, not a lane-induced delta. The re-aim is a `limit:`
-    line in init/src/loader.rs -- production surface outside
-    the corr record scope.
+    recorded build -- union-tip under-provisioning, not a
+    lane-induced delta. INTEGRATOR-HEALED before this lane's
+    self-union: `9efdc3137` heal(integrator): union
+    stage_span band under-provisioned by 1 (rev-rlimit F-1)
+    re-derived the identical measure (142 PT_LOAD 117+14+11,
+    demand 159) and re-aimed `limit: 4046 -> 4047`. No lane
+    re-aim owed -- recorded as superseded.
 
 CI note: tcg-boot-smoke systemic billing red, identical on merged
 siblings.
@@ -192,9 +196,12 @@ GATE TAILS (verbatim):
         0xa970 -> 11
         total 142
     demand = 142 PT_LOAD + 16 stack + DDENV = 159 -- ONE PAGE
-    over the recorded/live `init/src/loader.rs` `limit: 4046`
-    (demand 158, band 3888..4046). Pre-existing base-carried
-    drift (see DRIFT DISCLOSED above); no lane re-aim owed.
+    over the then-recorded `init/src/loader.rs` `limit: 4046`
+    (demand 158, band 3888..4046) at base d6297e9ad. Union-tip
+    under-provisioning, integrator-owned; integrator-healed
+    at 9efdc3137 (limit 4046 -> 4047, identical 142/159
+    re-derived) -- see DRIFT DISCLOSED above; no lane re-aim
+    owed.
 
   abi-freeze:
     PASS (bound proof @ 3553a7e24ba7) (amendment-backed drift):

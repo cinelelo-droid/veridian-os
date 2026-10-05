@@ -98,8 +98,8 @@ GOAL EVIDENCE (verbatim, carrier log):
           the last delivery's coalesce residue is 3).
     del = timer_delete(tidA) rc=0.
     dng = post-delete drain: route-1 hit count frozen at 318
-          across a 60ms window -- the deleted timer never
-          fires again.
+          across the 40ms+70ms drain/freeze windows -- the
+          deleted timer never fires again.
     cr2 = timer_create #2 rc=0, tid=1 (a fresh id -- the
           deleted slot was not reused).
     rp2 = timer_settime(tidB) repeating 30ms/30ms: rc=0.
@@ -122,7 +122,10 @@ GOAL EVIDENCE (verbatim, carrier log):
   carrier the guest's CLOCK_MONOTONIC advances ~6.7s of
   guest-ms per COM1 line flush (~6000x wall -- e.g. arm
   now=36910 -> dlv ms=36979 for a nominal 50ms arm, and the
-  85ms masked window coalesced 364 expirations). The
+  85ms masked window's wait budget covered a real
+  flush-dominated masked span of ~3,640 guest-ms on the
+  raced clock -- 364 expirations coalesced at the 10ms
+  interval). The
   persona's `now=`/`ms=`/`w=`/`a=`/`b=`/`n=` fields are
   guest-clock readings: they prove ordering and adjacency,
   not wall durations. That race is why the handler writes

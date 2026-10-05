@@ -33,10 +33,13 @@
 //! record surface, no emitted byte changed, so the carrier
 //! was not re-run and the FEATURED union ELF re-measure
 //! rebuilds byte-identical base-vs-head. The fresh measure
-//! runs one page over the recorded `limit: 4046` (demand
-//! 159 = 142 PT_LOAD vs the recorded 158/141) -- pre-existing
-//! base-carried drift, integrator-owned, listed not fixed;
-//! no lane re-aim owed.
+//! ran one page over the then-recorded `limit: 4046` at
+//! base `d6297e9ad` (demand 159 = 142 PT_LOAD vs the
+//! recorded 158/141) -- pre-existing union-tip
+//! under-provisioning, integrator-owned; the integrator
+//! re-derived the same measure and healed at `9efdc3137`
+//! (`limit: 4046 -> 4047`) before this lane's self-union.
+//! No lane re-aim owed.
 //!
 //! Corr doc `docs/tracku/CORR_W25_DNS_RESOLVE.md`; sidecar
 //! `kernel/logs/solo-integration/corr-w25-dns-resolve.cmd.txt`;
