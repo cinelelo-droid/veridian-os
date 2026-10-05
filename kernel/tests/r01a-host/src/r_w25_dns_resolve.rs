@@ -216,18 +216,18 @@ mod tests {
             assert!(find(&log, needle) >= 1, "marker missing: {needle}");
         }
         // The query's wire form verbatim: the wire-side qry hex
-        // carries the qname label walk 05'w25dr'04'test'00; the
-        // ans hex carries the emitted A record (NAME c00c
-        // pointer, TYPE A, CLASS IN, TTL 60, RDLENGTH 4, RDATA
-        // 10.0.2.2).
+        // (the arm's per-byte 0x%x emit) carries the qname label
+        // walk 05'w25dr'04'test'00; the ans hex carries the
+        // emitted A record (NAME c00c pointer, TYPE A, CLASS IN,
+        // TTL 60, RDLENGTH 4, RDATA 10.0.2.2).
         let qry = log.lines().find(|l| l.contains("w25dr qry=")).unwrap_or("");
         assert!(
-            qry.contains("0577323564720474657374 00") || qry.contains("057732356472047465737400"),
+            qry.contains("0x50x770x320x350x640x720x40x740x650x730x740x0"),
             "w25dr qry missing the wire qname: {qry}"
         );
         let ans = log.lines().find(|l| l.contains("w25dr ans=")).unwrap_or("");
         assert!(
-            ans.contains("c00c000100010000003c00040a000202"),
+            ans.contains("0xc00xc0x00x10x00x10x00x00x00x3c0x00x40xa0x00x20x2"),
             "w25dr ans missing the served A record: {ans}"
         );
         // Order: wire observes the query and stages the answer
@@ -302,7 +302,7 @@ mod tests {
             .unwrap_or("");
         assert!(ans.contains("rd=10.0.2.2"), "served rd wrong: {ans}");
         assert!(
-            ans.contains("c00c000100010000003c00040a000202"),
+            ans.contains("0xc00xc0x00x10x00x10x00x00x00x3c0x00x40xa0x00x20x2"),
             "emitted RDATA wrong: {ans}"
         );
         let resolved = log

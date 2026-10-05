@@ -101,6 +101,20 @@ falls through to the wire)):
   check -- the emit-after-check class; each field derives
   from the stage's own success path, a stage that never ran
   counts 0 in its own field, never a fabricated mark.
+- MARK HYGIENE: the leg stages every prior lane's shell
+  scripts into UART RX byte-wise (uart_rx.queue_staged);
+  this initramfs ships no shell, so the typed bytes only
+  round-tripped through the tty line discipline's ECHO and
+  wove into marks mid-line (run 2: all garbled). The
+  persona clears ECHO|ECHONL on /dev/console + /dev/ttyS0
+  before its first mark, then re-emits the verdict as a
+  compact `w25dr rpl grc=0 gai=1 conn=1 echo=1 ok=1
+  rd=10.0.2.2 nai=1` recap every ~250ms in the tail before
+  the park -- verbatim copies through the census window.
+  The park itself is pause() (the w19/w25 persona
+  convention): a yield-spin emits a user exit per step and
+  starves the leg's post-userspace 8192-kernel-exit bound
+  forever, so the teardown census never fires.
 
 ## Evidence
 

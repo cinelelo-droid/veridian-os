@@ -592,8 +592,13 @@ int main(void)
     }
 
 park:
-    /* pid 1 must not exit -- park forever on the yield-spin so
-     * the carrier sees a live guest, not an init exit. */
+    /* pid 1 must not exit -- park the same way every prior
+     * persona does: pause() blocks pid1 in the kernel, the
+     * leg's post-userspace bound counts the uninterrupted
+     * kernel-exit streak, and the teardown census fires. A
+     * yield-spin here keeps emitting user exits and starves
+     * that bound -- the carrier would only end on timeout
+     * with no final census. */
     for (;;)
-        spin_step();
+        pause();
 }
