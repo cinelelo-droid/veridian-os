@@ -1,0 +1,307 @@
+LANE:      w25-timerfd (impl lane -- first dedicated timerfd(2)
+           fd-variant surface end-to-end in the guest)
+TIMESTAMP: 2026-10-05T21:41Z carrier run; records finalized
+           same day
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
+           nested-VMX-KVM-Intel backend, qemu -cpu host -m 768
+           -smp 1)
+BASE:      ad4937635ed7c12fe49d2d233a8a6deb76305881
+           (origin/wave1-integration tip at branch cut; the
+           w25-chroot-pivot + w25-fanotify merges landed during
+           the lane run -- union-fused, own module re-run on the
+           merged tree, FEATURED union ELF re-measured verbatim)
+BRANCH:    feat/w25-timerfd
+COMMITS:   see git log feat/w25-timerfd
+PR:        opened against wave1/integration (URL in TRACK-U
+           row's git metadata / PR description)
+
+VERDICT:   FIXED -- all nine stage marks green end-to-end on
+           real KVM: the TFD_NONBLOCK|TFD_CLOEXEC mint, the
+           50ms one-shot (poll POLLIN -> read exp=1 -> drain
+           -EAGAIN), the 10/20ms periodic accumulation
+           (exp=6 recorded verbatim; >=2 bound honored),
+           gettime on the armed 60s timer returning 59.999998s
+           remaining (the adjacent-syscall read: the racing
+           guest clock never got an emit window), the
+           TFD_TIMER_ABSTIME past-deadline arm rc=0 + fire
+           (bounded poll POLLIN -> read exp=1), the
+           it_value=0 disarm (-EAGAIN + silent poll), and both
+           refusal bounds verbatim (-EINVAL non-timer fd /
+           -EINVAL clockid 999).
+
+GOAL EVIDENCE (verbatim marks, kernel/logs/w25-timerfd/
+carrier-release.host-smp1-m768.log, 105,662 lines, sha256
+9415abb443bbb2cb72ab4a11a06771c48cad8e4c5fc1676e39ccc6d5f34a5de2,
+iter1_terminal_marker=observed, marker_misses=0,
+exit_status=0, zero panic/BUG/Oops/vec=0xd):
+
+  :43188  [guest] ?veridian-ldd guest:e w25tcz prhintk-omute  rc=1w
+          -- hush printk-mute, garbled on the wire by pre-mute
+             host-side byte loss (same class as w25ef's
+             w25ecz prhintk-omute); the `w25tcz` fragment never
+             collides with the counted `w25tf ` needles
+  :44360  [guest] ver1idian-ldd guest: w25tz echo-off rc=0
+          -- echo-off, same pre-mute garble class (v -> 1);
+             uncounted `w25tz` prefix by design
+  :45349  w25tz mounts=0          -- devtmpfs+proc mounted
+  :46792  w25tf init pid=1 ppid=0 clk=0
+          -- CLOCK_MONOTONIC readable before any timerfd arm
+  :47953  w25tf tcr fd=3 rc=1     -- timerfd_create(
+                                   CLOCK_MONOTONIC,
+                                   TFD_NONBLOCK|TFD_CLOEXEC)
+  :49829  w25tf one rc=0 ev=1 n=8 exp=1 dr=-11 ok=1
+          -- 50ms one-shot: poll posts POLLIN at expiry, the
+             read returns the 8-byte expiration count 1, the
+             drained NONBLOCK read -EAGAINs
+  :51673  w25tf per rc=0 n=8 exp=6 dis=0 dr=-11 ok=1
+          -- 10ms/20ms periodic: ~50ms of guest sleep
+             accumulates 6 expirations into ONE read (the
+             verbatim count; >=2 bound honored -- coalescing
+             semantics are real), settime all-zero disarms,
+             the drain -EAGAINs
+  :53637  w25tf gtm rc=0 g=0 s=59 ns=999998535 dis=0 ok=1
+          -- gettime on the 60s-ARMED timer rides the
+             ADJACENT syscall to the arm (no emit between --
+             the guest's monotonic clock races ~6000x wall):
+             remaining 59.999998s, nonzero; cleanup disarm
+             rc 0
+  :55589  w25tf abs ck=0 rc=0 ev=1 n=8 exp=1 dr=-11 ok=1
+          -- TFD_TIMER_ABSTIME at now-1s: the past absolute
+             deadline is a valid arm (rc 0, never -EINVAL) and
+             fires on the next hrtimer tick -- the bounded
+             poll posts POLLIN, the read returns exp=1, the
+             drain -EAGAINs
+  :57325  w25tf dis arm=0 rc=0 dr=-11 ev=0 ok=1
+          -- arm 60s, it_value=0 disarms; the read -EAGAINs,
+             a bounded poll (150ms) stays silent
+  :58790  w25tf inv rc1=-22 rc2=-22 ok=1
+          -- settime on the /dev/null fd -EINVAL verbatim;
+             timerfd_create on clockid 999 -EINVAL verbatim
+  :61045  w25tf all tcr=1 one=1 per=1 gtm=1 abs=1 dis=1
+          inv=1 ok=1
+  :105655 [vmm_smoke] w25tf done: ini=1 tcr=1 one=1 per=1
+          gtm=1 abs=1 dis=1 inv=1 all=1
+  :105662 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+  Wire order IS the causal order -- a single process, every
+  counted mark emits only after its own rc check:
+  init < tcr < one < per < gtm < abs < dis < inv < all
+       < census.
+
+PERSONA:   tools/linux-guest/src/w25-timerfd-init.c (~440 lines)
+           -- hush (w25tz uncounted marks) -> init -> tcr ->
+           one -> per -> gtm -> abs -> dis -> inv -> all ->
+           park(pause loop). Lane-local tf_ln_long signed
+           printer (the errno read-outs are negative) +
+           tf_arm_ms relative-arm helper; gettime on the armed
+           timer rides the ADJACENT syscall to the arm -- the
+           guest's monotonic clock races the wall (~6000x on
+           this carrier), any emit between would lapse it.
+  door:    tools/linux-guest/src/w25-timerfd-uart.h -- x86_64
+           nr 7/228/283/286/287 (poll/clock_gettime/
+           timerfd_create/settime/gettime), TFD_* flag values
+           (the shared O_NONBLOCK 04000 / O_CLOEXEC 02000000
+           octals + TFD_TIMER_ABSTIME 1), CLOCK_MONOTONIC,
+           POLLIN/POLLOUT, EAGAIN/EINVAL, 8-byte pollfd +
+           32-byte itimerspec (it_interval @0, it_value @16);
+           shared w25-proc-uart.h kept byte-identical
+  pack:    tools/linux-guest/pack-w25-timerfd-initramfs.sh --
+           the w25-epoll shape: standalone initramfs, no
+           disk.img (anon-inode objects need no mounted fs)
+  persona binary sha256
+           ce560a6f9f27bc136269312b86547d424b65d1b8f271fe8b4bd932336fa0d1d5
+           (-Os freestanding no-pie, ~16KB -- inside the
+           payload window shared with the bzImage); initramfs
+           cpio sha256 (the one that ran)
+           3759d835a74b478e31b0fa4f85d00afed76d6e6653348fde1ad9e987b767c040
+
+CARRIER invocation (run from repo root):
+  tools/linux-guest/build.sh   # buildroot-2026.08, linux 7.1.13
+    (overwrites target/linux-guest/initramfs.cpio with stock at
+    its end -- the pack MUST run after it)
+  sudo -n chmod a+rw /dev/kvm  # one-time per boot
+  tools/linux-guest/pack-w25-timerfd-initramfs.sh \
+    target/linux-guest/initramfs.cpio
+  VMM_SMOKE_FEATURES=w22-virtio-console \
+    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+    --cpu host --smp 1 --memory 768 --release --timeout 3600 \
+    --run-root /home/ubuntu/.devin-files/w25tf-run2 \
+    --log kernel/logs/w25-timerfd/carrier-release.host-smp1-m768.log
+  Recorded timeout_s=3600 in carrier .cmd.txt matches the
+  invocation verbatim (the rev-w25-inotify (n) sidecar drift
+  class avoided). Payload: target/linux-guest/{bzImage,
+  initramfs.cpio}; bzImage is the buildroot linux 7.1.13 image.
+
+  FIRST-ATTEMPT DISCLOSURE: the first carrier iteration of
+  this lane read -EAGAIN on the abs leg -- the ABSTIME arm at
+  now-1s was ACCEPTED (rc=0) but a zero-timeout poll raced
+  the hrtimer's next tick: a past absolute deadline fires
+  asynchronously on the next tick evaluation, never
+  synchronously inside settime, so ev=-1 and both reads
+  -EAGAINed. Fixed lane-side by bounding the wait
+  (poll 5000, same window as the one leg); the re-run above
+  is clean end to end (ev=1 n=8 exp=1).
+
+CENSUS machinery (vmm_smoke, test domain):
+  linux_leg.rs: nine counters decl'd after the w25sy block;
+  counted in the THR-fed uart line arm AND the tail-flush
+  mirror; exactly the one abort-capable stage (tcr) excludes
+  its `tcr fail` mark at both sites -- one real fail mark, one
+  guard, no dead guard; teardown prints "w25tf done: ini= tcr=
+  one= per= gtm= abs= dis= inv= all=" after the w25sd done
+  block (:105654 on this carrier; the unstarted sibling
+  censuses keep their byte-identical zero-fielded sets --
+  w25fd/w25pt x2/w25ep/w25fp/w25lk/w25in/w25ss/w25mq/w25sp/
+  w25sf/w25ef/w25km/w25se/w25sm/w25ac/w25tm/w25md/w25me/
+  w25rl/w25un/w25sc/w25sd -- while the live siblings report
+  their own counts verbatim: w25fp stq=235 :105628, w25rtc
+  drd=30 :105623, w25mf U64_MAX sentinels :105627, w18
+  samples=1 :105656, w23 ipi=28 :105603, w19sb exits=17818
+  :105619, w21 efer_ok=2 :105620). The `w25tf`/`w25tz`
+  prefixes are unused elsewhere as counted mark prefixes
+  (collision-checked at authoring, repo-wide grep -- the
+  w25-file-mmap log's garbled `w25tfm` fragments cannot form
+  `w25tf <stage> ` needles).
+
+TIP-DEFECT DISCLOSURE (in-lane merge resolution): the
+  d55eb9a6b union-merge result (feat/w25-fanotify into
+  wave1/integration) dropped EVERY w25fn arm-closing `}` at
+  BOTH census sites (the THR-scan arm and the tail-flush
+  mirror -- twelve unclosed `if` arms; the fanotify lane
+  head cb811a180 carried them intact). A syntactically
+  broken vmm_smoke at tip -- same committed-defect class
+  as F-AM13-1's dup `pub mod` decls. This lane's union
+  resolution restored the `}`s verbatim from the lane
+  head -- a resolve-side repair the union owed, disclosed
+  in the loader provenance clause + this note, not silent
+  authorship. Reported upward for the integrator/audit
+  lanes to classify.
+
+FOREIGN STAGED FEEDS (same class as corr-w25-fifo-pipe's
+  F-W25FP-REV-3 disclosure): the union leg's staged-script
+  feeder paced a sibling lane's script onto the guest's COM1
+  RX -- `w24 m fed gen=0 @exits=1` (:9508); the fileio persist
+  census reports `stq=235` on `w25fp done:` (:105628). Inert
+  by construction: this persona opens /dev/ttyS0 only for the
+  ECHO-off ioctl and never reads the console, so the staged
+  bytes sat unread to teardown. No reply, no mis-parse --
+  the marks above are this lane's own.
+
+GATES (verbatim tails):
+  * cargo test --lib (paired, see SECOND PASS below)
+  * bash tools/check-abi-freeze.sh:
+      PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed
+      drift): 8 drifted row(s) covered by 1 new marker(s)
+      ...
+      PASS: all 74 manifest-touching transition(s) since
+      latest gated manifest commit 3bb2feb4a4e3 are
+      amendment-covered
+      PASS: frozen surface identical to committed manifest
+      (regen provenance verified)  [exit 0]
+  * cargo build -p vmm_smoke --target x86_64-unknown-none
+    --release --features w22-virtio-console:
+      Finished `release` profile [optimized] target(s) in
+      25.43s (compiles clean; only pre-existing warnings)
+  * gcc -static -nostdlib -Os -Wall -Wextra persona build:
+      only the pre-existing unused shared-header helper
+      warnings (w25_ln_hex8/w25_exit_group/w25_wait4/
+      w25_execve/w25_fork/w25_dup2) -- zero lane-local
+      warnings (the door's w25_clock_gettime is wired by the
+      init clk= probe)
+  * bash -n pack script: clean
+  * rustfmt --edition 2021 on kernel/tests/r01a-host/src/
+    r_w25_timerfd.rs only (lib.rs is NEVER reformatted -- it
+    would touch the whole tree)
+  * US-ASCII check: all authored files clean
+    (init.c / uart.h / pack.sh / pin .rs / doc .md / sidecar)
+
+EXPECTED-RED classification (the sanctioned classes only; full
+  lists live in the paired-suite diff record below):
+  * committed-delta scope/record pins -- pins from earlier
+    lanes that assert per-lane file sets, line counts, or
+    mod/row census literals now shifted by this lane's
+    authored files (~dozens; the per-lane superset shape:
+    each pin records its own tip state).
+  * census-literal drift -- pins asserting this lane's own
+    census line text on OTHER lanes' trees stay green (this
+    lane ADDS counters; no prior literal moves).
+  * superseded stage_span armed-literal pins -- present
+    this lane: the union re-measure on the merged tip grew
+    the union ELF's first LOAD one page (the w25tf arms on
+    top of the fanotify union: 120 -> 121; 147 PT_LOAD
+    121+15+11 = demand 164), so `limit: 4051` re-aimed to
+    `4052` (band 3888..4052, headroom 4052..4096 held).
+    Sibling pins asserting the armed literal `limit: 4051`
+    go expected-red: r_audit_merge38 x3 sites +
+    r_w25_fanotify x1 -- the sanctioned superseded-armed-
+    literal class (same as the `=> 4_993`-`5_009` arm
+    progressions). The `146 PT_LOAD`/`demand 163` clause
+    texts stay in the loader's comment chain as history;
+    their .contains() pins keep green.
+  * defect-residual pins -- rev lanes' defect_* asserts
+    awaiting their corr lanes (expected-red by design).
+  * tcg-boot-smoke CI is broken at infra level (billing
+    annotation, ~2s failures) -- cited, not chased.
+
+SECOND PASS -- paired base-vs-HEAD suite diff
+  (base = d55eb9a6bea0754ba803eeac7f3a125ed81b28e7, the
+  fused wave1/integration tip this lane unioned onto;
+  head = the merge result; serial legs, per-leg
+  CARGO_TARGET_DIR, FAILED-name extraction via
+  `^    <ident>::` lines under the summary failures
+  block):
+
+    base leg: 10891 passed / 809 failed / 19 ignored
+              (90.44s; log kernel/logs/w25-timerfd/
+              suite-base.log not carried -- /tmp
+              scratch; sorted lists at
+              /tmp/w25tf-{base,head}-failed-clean.txt
+              during the session)
+    head leg: 10926 passed / 843 failed / 19 ignored
+    diff:     +36 head-only / -0 healed-by-authorship
+              (the two greens the diff reports as
+              `healed` -- corr_rev6_merge_heal_
+              integrity_verified + healed_union_complete
+              -- are union-repair re-greens: the w25fn
+              `}` restoration + this lane's union made
+              their healed-union asserts hold; nothing
+              was authored to flip them)
+
+  HEAD-ONLY 36, classified:
+    * 33 committed-delta scope/bookkeeping pins
+      (corr_scope_*, zero_*_production_bytes,
+      impl_scope/lane_scope/review_bookkeeping):
+      each pin resolves diff_names(merge_base) at the
+      HEAD it runs on and asserts its own lane's file
+      set; the union moved the delta surface, so the
+      foreign files it names are this lane's authored
+      set -- the sanctioned head-relative expected-red
+      class, same shape as prior lanes' diffs.
+    * 3 superseded stage_span literals:
+      r_w25_fanotify::stage_span_reaimed (its
+      `limit: 4051` needle) +
+      r_audit_merge38::defect_m_am38_1_..._dropped +
+      r_audit_merge38::stage_span_chain_verified
+      (both assert `limit: 4051` armed-literal xN sites)
+      -- the re-aim to `4052` supersedes them; the
+      clause texts (`146 PT_LOAD`/`demand 163`/
+      `3888..4051`) remain in the comment chain as
+      history so the .contains() pins stay green.
+    * zero own newly-red outside sanctioned classes;
+      zero unsanctioned heals.
+
+  OWN MODULE on the merged tree: r_w25_timerfd 8/8
+  green (0.32s; machinery_intact, census_honest,
+  carrier_log_timerfd_proof, stage_span_reaimed,
+  guest_init_wired, docs_hold_mechanism,
+  sidecar_holds_invocation, lane_bookkeeping).
+
+# Post-merge CI disclosure: GitHub Actions is failing repo-wide
+# at runner provisioning at push time -- every job on PR #505
+# concluded "failure" in seconds with ZERO steps executed (no
+# checkout, no compile) and job logs return BlobNotFound; the
+# identical signature is on the sibling lanes' pushes
+# (w25-fanotify's sidecar discloses it verbatim; tcg-boot-smoke
+# is billing-red repo-wide as already disclosed). Nothing in
+# this lane modifies CI config; the local gates above remain
+# the operative evidence.

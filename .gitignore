@@ -1362,6 +1362,10 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/corr-w25-seccomp/)
 !kernel/logs/corr-w25-seccomp/**/*.log
 !kernel/logs/corr-w25-seccomp/**/*.txt
+# w25-timerfd lane evidence dir (the verbatim carrier log +
+# the runner's cmd.txt record under kernel/logs/w25-timerfd/).
+!kernel/logs/w25-timerfd/**/*.log
+!kernel/logs/w25-timerfd/**/*.txt
 
 # audit-merge-38 lane evidence dir (the paired base/head
 # suite logs + sorted FAILED lists + the union
