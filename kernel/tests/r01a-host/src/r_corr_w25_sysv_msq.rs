@@ -207,19 +207,26 @@ mod tests {
         ] {
             assert!(surf.contains("43187"), "{name} omits :43187");
             assert!(surf.contains("printk-mute"), "{name} omits printk-mute");
+            // The mangled wire form must be recorded
+            // verbatim -- prose may line-wrap it, so the
+            // needle is checked on the flattened text
+            // (token order + adjacency preserved).
+            let flat = surf.split_whitespace().collect::<Vec<_>>().join(" ");
             assert!(
-                surf.contains("w25ncz prhintk-omute"),
+                flat.contains("w25ncz prhintk-omute"),
                 "{name} omits the verbatim mangled wire form"
             );
-            for line in surf
-                .lines()
-                .filter(|l| l.to_lowercase().contains("first hush mark"))
-            {
+            let low = surf.to_lowercase();
+            let mut at = 0;
+            while let Some(hit) = low[at..].find("first hush mark") {
+                let win_end = (at + hit + 160).min(surf.len());
+                let win = &low[at + hit..win_end];
                 assert!(
-                    line.contains("43187") || line.contains("printk-mute"),
+                    win.contains("43187") || win.contains("printk-mute"),
                     "{name} calls something other than :43187 the first \
-                     hush mark: {line}"
+                     hush mark: {win}"
                 );
+                at += hit + 15;
             }
         }
         // The defect pin's own FIXED disjunct on the impl
