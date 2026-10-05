@@ -103,14 +103,30 @@ GATES
 
 PAIRED ATTRIBUTION (sorted FAILED-name comm)
   base  detached worktree @44f642181:
-    test result: PATCH-IN (paired runs land with the gate
-    commit -- see suite-failed-diff.txt)
-  head  this worktree (lane tip):
-    test result: PATCH-IN
-  head-only (new red): the eight defect_* pins, expected-red
-    by design until a corr lane; the loader-diff needle
-    family self-checks on this tip.
-  healed (base-red -> head-green): none expected.
+    test result: FAILED. 10395 passed; 716 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 94.15s
+  head  detached worktree @b95d4ea27 (lane tip):
+    test result: FAILED. 10406 passed; 728 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 90.84s
+  head-only (new red): the eight defect_* pins --
+    defect_m_w25se_rev1_mno_batch_misdescribed,
+    defect_m_w25se_rev2_get_sal_emit_before_check,
+    defect_m_w25se_rev3_semid_ds_layout,
+    defect_m_w25se_rev4_heal_stale_side_live,
+    defect_n_w25se_rev5_census_mechanism,
+    defect_n_w25se_rev6_printk_mute_unproven,
+    defect_n_w25se_rev7_warnings_count,
+    defect_n_w25se_rev8_heal_guard_comment_drift --
+    expected-red by design until a corr lane. All 15 green
+    pins pass (incl. review_bookkeeping).
+  plus four sibling scope pins of the documented expected-red
+    drift class: r_corr_w25_fifo_pipe / r_corr_w25_fileio_
+    persist / r_corr_w25_splice / r_corr_w25_sysv_shm
+    corr_scope_record_surfaces_only -- they assert their own
+    lane delta (merge-base..HEAD restricted to their declared
+    surfaces), false on any sibling-lane branch; green again
+    on their own branch shape. Recorded verbatim, not chased.
+  healed (base-red -> head-green): none.
   full diff: kernel/logs/rev-w25-sysv-sem/suite-failed-diff.txt
 
 RESIDUALS (named, out of scope)

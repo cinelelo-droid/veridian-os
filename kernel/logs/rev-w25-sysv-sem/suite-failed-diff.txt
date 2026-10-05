@@ -1,12 +1,40 @@
 # rev-w25-sysv-sem -- paired suite FAILED-name diff
-# PATCH-IN: real base-vs-head comm output lands with the
-# second "gate" commit (paired runs need the lane's bytes
-# committed -- base worktree detaches the merge tip
-# 44f642181, head worktree detaches this lane's tip).
 #
-# Convention:
-#   comm -23 = head-only reds (new this lane)
-#   comm -13 = base-only reds (healed / not carried)
-# Own defect_* x8 + own bookkeeping expectations classified
-# here verbatim; sibling carried-red classes listed, not
-# chased.
+# base  detached worktree @44f642181 (the merge tip):
+#   test result: FAILED. 10395 passed; 716 failed; 19 ignored;
+#   0 measured; 0 filtered out; finished in 94.15s
+# head  detached worktree @b95d4ea27 (this lane's tip):
+#   test result: FAILED. 10406 passed; 728 failed; 19 ignored;
+#   0 measured; 0 filtered out; finished in 90.84s
+#
+# FAILED names extracted via:
+#   awk '/^failures:$/,/^test result:/' <log> | grep -E
+#   '^    [a-zA-Z0-9_:]+$' | sed 's/^ *//' | sort -u
+#
+## comm -23 (base-only / healed): NONE
+#
+## comm -13 (head-only / new red): 12
+#
+## -- own defect pins (expected-red until a corr lane):
+r_rev_w25_sysv_sem::tests::defect_m_w25se_rev1_mno_batch_misdescribed
+r_rev_w25_sysv_sem::tests::defect_m_w25se_rev2_get_sal_emit_before_check
+r_rev_w25_sysv_sem::tests::defect_m_w25se_rev3_semid_ds_layout
+r_rev_w25_sysv_sem::tests::defect_m_w25se_rev4_heal_stale_side_live
+r_rev_w25_sysv_sem::tests::defect_n_w25se_rev5_census_mechanism
+r_rev_w25_sysv_sem::tests::defect_n_w25se_rev6_printk_mute_unproven
+r_rev_w25_sysv_sem::tests::defect_n_w25se_rev7_warnings_count
+r_rev_w25_sysv_sem::tests::defect_n_w25se_rev8_heal_guard_comment_drift
+#
+## -- sibling scope pins of the documented expected-red drift
+##    class: each asserts its own lane delta (merge-base..HEAD
+##    restricted to its declared surfaces) -- false on any
+##    sibling-lane branch, green again on its own branch shape.
+##    Recorded verbatim, not chased:
+r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+#
+# All 15 green pins pass at head (incl. review_bookkeeping).
+# Carried-red family unchanged: 716 base failures all still
+# red at head; no new red outside the two classes above.
