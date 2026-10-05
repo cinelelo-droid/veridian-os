@@ -106,10 +106,11 @@ fn print(_: &str) {} fn print_hex(_: u64) {} fn print_u64(_: u64) {}
     for name in ["fn w14_msix(", "fn w14_deliver(", "fn w24_reirq("]:
         projected += item(leg, name) + "\n"
     projected += """
-pub fn trace(actions: &[u8]) -> (u32, u64, u64, String) {
+pub fn trace(actions: &[u8]) -> (u32, u64, u64, String, Vec<u8>) {
     let mut lapic = con::Lapic::new();
     let mut census = w14_msix();
     let mut isr = 0;
+    let mut delivered = Vec::new();
     for &action in actions {
         match action {
             0 | 1 => {
@@ -119,16 +120,19 @@ pub fn trace(actions: &[u8]) -> (u32, u64, u64, String) {
             }
             2 => w24_reirq(isr, census.last_inject, &mut lapic, &mut census, "proof"),
             3 => isr = 0,
+            4 => if let Some(vector) = lapic.take_ipi() { delivered.push(vector); },
             _ => panic!("bad leg action"),
         }
     }
     (lapic.msi_tally().seen, census.inj, census.reirq,
-        format!("{lapic:?}/{census:?}/{isr}"))
+        format!("{lapic:?}/{census:?}/{isr}"), delivered)
 }
 }
 """
     (out / "leg_projection.rs").write_text(projected)
     source = (Path(__file__).parent / "virtq-products.rs").read_text()
+    machinery = Path(__file__).parents[2] / "kernel/tests/r01a-host/src/pm_tests/virtq_graph_products.rs"
+    shutil.copyfile(machinery, out / "virtq_graph_products.rs")
     (out / "products.rs").write_text(source)
     (out / "inputs.json").write_text(json.dumps(inputs, indent=2, sort_keys=True) + "\n")
     subprocess.run(["rustc", "--edition=2024", "-O", str(out / "products.rs"),
@@ -143,7 +147,7 @@ def main():
     parser.add_argument("--scenario", default="all")
     args = parser.parse_args()
     executable = build(args.repo.resolve(), args.out.resolve())
-    subprocess.run([str(executable), args.scenario], check=True)
+    raise SystemExit(subprocess.run([str(executable), args.scenario]).returncode)
 
 
 if __name__ == "__main__":

@@ -572,12 +572,12 @@ impl<'a> VirtioConsole<'a> {
         match r {
             Some(Ok(_)) => {}
             Some(Err(e)) => {
-                return Err(self.fail(ConsoleError::Transport(VirtioPciError::Queue(e))))
+                return Err(self.fail(ConsoleError::Transport(VirtioPciError::Queue(e))));
             }
             None => {
                 return Err(self.fail(ConsoleError::Transport(
                     VirtioPciError::NotifyUnconfiguredQueue { qid },
-                )))
+                )));
             }
         }
         self.dev

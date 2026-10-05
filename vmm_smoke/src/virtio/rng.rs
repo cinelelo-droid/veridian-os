@@ -458,7 +458,7 @@ impl<'a> VirtioRng<'a> {
             None => {
                 return Err(self.fail(RngError::Transport(
                     VirtioPciError::NotifyUnconfiguredQueue { qid: Q_REQ },
-                )))
+                )));
             }
         }
         self.dev

@@ -1,0 +1,10 @@
+FINAL CORRECTED ORACLE; fetched base ad4937635ed7c12fe49d2d233a8a6deb76305881
+RUSTUP_TOOLCHAIN=nightly-2025-09-02; rustc 1.91.0-nightly (7aef4bec4 2025-09-01)
+Executed from /workspace/veridian-os:
+RUSTUP_TOOLCHAIN=nightly-2025-09-02 python3 docs/verification/run-virtq-products.py --repo /workspace/ext-virtq-base --out /workspace/ext-virtq-final-base --scenario all
+Base exit2: actual BFS production findings; raw final-products-base.log.
+RUSTUP_TOOLCHAIN=nightly-2025-09-02 python3 docs/verification/run-virtq-products.py --repo /workspace/veridian-os --out /workspace/ext-virtq-final-head --scenario all
+Head exit0: corrected oracle and all products green; raw final-products-head.log.
+carrier unavailable: no /dev/kvm
+guest-mark coverage: not-run
+No guest command was executed; host-SMP1/m768 in the canonical filename is inherited naming.

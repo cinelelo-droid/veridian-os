@@ -509,7 +509,10 @@ impl<'a> VirtioBlk<'a> {
                 }
                 let sectors = total / SECTOR_BYTES;
                 let capacity = backend.capacity();
-                if sector.checked_add(sectors).map_or(true, |end| end > capacity) {
+                if sector
+                    .checked_add(sectors)
+                    .map_or(true, |end| end > capacity)
+                {
                     return Err(self.fail(BlkError::SectorOutOfCapacity {
                         sector,
                         sectors,
@@ -527,13 +530,11 @@ impl<'a> VirtioBlk<'a> {
                     let mut at = 0u64;
                     while at < u64::from(d.len) {
                         let soff = (g_off % SECTOR_BYTES) as usize;
-                        let n = (u64::from(d.len) - at)
-                            .min(SECTOR_BYTES - g_off % SECTOR_BYTES)
+                        let n = (u64::from(d.len) - at).min(SECTOR_BYTES - g_off % SECTOR_BYTES)
                             as usize;
                         let sec = sector + g_off / SECTOR_BYTES;
                         if req_type == REQ_OUT {
-                            if let Err(source) =
-                                mem.copy_out(d.addr + at, &mut buf[soff..soff + n])
+                            if let Err(source) = mem.copy_out(d.addr + at, &mut buf[soff..soff + n])
                             {
                                 return Err(self.fail(BlkError::Payload { source }));
                             }
@@ -549,9 +550,7 @@ impl<'a> VirtioBlk<'a> {
                                 io_err = true;
                                 break 'descs;
                             }
-                            if let Err(source) =
-                                mem.copy_in(d.addr + at, &buf[soff..soff + n])
-                            {
+                            if let Err(source) = mem.copy_in(d.addr + at, &buf[soff..soff + n]) {
                                 return Err(self.fail(BlkError::Payload { source }));
                             }
                             bytes += n as u64;
@@ -689,18 +688,16 @@ impl<'a> VirtioBlk<'a> {
             .flatten()
             .any(|d| d.table == TableKind::Indirect)
         {
-            descs.iter()
+            descs
+                .iter()
                 .rposition(|d| matches!(d, Some(d) if d.table == TableKind::Direct))
         } else {
             None
         };
-        descs.iter().enumerate().filter_map(move |(i, d)| {
-            if Some(i) == shell {
-                None
-            } else {
-                *d
-            }
-        })
+        descs
+            .iter()
+            .enumerate()
+            .filter_map(move |(i, d)| if Some(i) == shell { None } else { *d })
     }
 
     /// Complete the chain (`written` bytes reported to the driver) then
@@ -718,13 +715,11 @@ impl<'a> VirtioBlk<'a> {
             .map(|e| e.complete(mem, chain, written));
         match r {
             Some(Ok(_)) => {}
-            Some(Err(e)) => {
-                return Err(self.fail(BlkError::Transport(VirtioPciError::Queue(e))))
-            }
+            Some(Err(e)) => return Err(self.fail(BlkError::Transport(VirtioPciError::Queue(e)))),
             None => {
                 return Err(self.fail(BlkError::Transport(
                     VirtioPciError::NotifyUnconfiguredQueue { qid: Q_REQ },
-                )))
+                )));
             }
         }
         self.dev

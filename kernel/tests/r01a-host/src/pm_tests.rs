@@ -22,3 +22,6 @@ pub mod public_api;
 pub mod query_api;
 pub mod relation_cardinality;
 pub mod relation_matrix;
+
+// EXT-VIRTQ: production-executed finite products, shared exact-key BFS.
+pub mod virtq_graph_products;

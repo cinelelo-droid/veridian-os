@@ -1,0 +1,206 @@
+# EXT-VIRTIO-QUEUE-CORRECTNESS
+
+The lane fixes four production VMM defects and proves the six requested
+invariants in the explicit finite products below. The implementation is on
+`feat/ext-virtq-correctness`, rebased onto `origin/wave1/integration` at
+`d55eb9a6bea0754ba803eeac7f3a125ed81b28e7`; PR #497 targets that integration
+branch. No `kernel/src`, `shared`, or `libveridian` bytes change.
+
+The corrected invariant 3 uses driver-written `used_event`: a completion
+requests an interrupt iff its used-index advance crosses that event. The
+original [specification stop](EXT_VIRTQ_CORRECTNESS_STOP.md) and literal
+[event-direction witness](virtq-event-direction.rs) remain unchanged. The
+two originally reported violations demonstrate the corrected negative case.
+`avail_event` governs the opposite, driver-to-device direction. Execution of
+the driver's conditional notification algorithm is bounded out; the VMM
+continuously polls independently of notifications.
+
+## Part A
+
+| Item | Implementation or honest refusal | Production-executed evidence |
+| --- | --- | --- |
+| Indirect descriptors | INDIRECT_DESC is offered and negotiated. Direct and guest-memory indirect walks validate the whole chain. The metadata shell no longer consumes the qsize payload budget. Without negotiation the walk refuses indirect descriptors without advancing avail/used cursors. | Composition includes full two-entry indirect tables; blk/net/rng endpoints include full four-entry tables. All four adapters complete indirect work. |
+| EVENT_IDX | Offered and negotiated. Completion decisions use `used_event` and the wrapping split-ring predicate. Every successful evaluation advances its baseline, including suppressed decisions; an empty reevaluation stays quiet. Legacy NO_INTERRUPT is also exercised. | 72480 fired and 115968 suppressed composition edges; endpoint sequences suppress completion 0 then fire completion 1; all 65536 event residues tested. Driver `avail_event` conditional kicks are bounded out as above. |
+| Queue reset | RING_RESET bit40 is never offered; eight actual attempted negotiations across all four devices refuse RING_RESET and PACKED. Existing status-zero device reset discards queue engines, features, vector bindings and ISR. Driver reinit initializes fresh ring RAM. | Reset is chosen with published, uncompleted work; 18 reset edges. New queues start at zero and return fresh RX bytes without old-epoch completions. |
+| Per-queue notify | Shared `notify_decode` selects the queue's own notify_index. The four Linux-leg first-NPF notify arms validate with that decoder; net/console dispatch using its returned qid. A notify services only that queue. | Both vCPU labels, early/repeated notifies and sibling-state equality in the composition; 12293 decoder addresses. Notify pages become ordinary mapped RAM after their first NPF, so subsequent guest stores are not all exits. Independent periodic polling is a separate service action. |
+| Malformed descriptors | Cycles, unknown flags, bad addresses, nested indirect tables and bad next indices reject without changing the used ring. Rejection latches NEEDS_RESET. All four adapters and the shared service refuse repaired work until status-zero reset. | Five rejection products plus malformed endpoint products; after reset valid work completes and repeated empty service stays quiet. |
+| MSI-X routing | Actual queue bindings select the correct table entry. Valid shared bindings, NONE, PCI MEM/MSI-X enable and function/entry masks retain their legal dispositions. Sticky ISR reads are not MSI acknowledgments; the Linux-leg park helper no longer reposts an accepted MSI. | Swapped q0->entry2/q1->entry1 in composition; 1024 routing roots; actual LAPIC acceptance/consumption in the two-message vCPU product. |
+
+The carrier is host execution of production transition bodies, with modeled
+block/network/entropy/console inputs. Guest marks for every row are **not-run**.
+No persona was changed, and no emit-after-check mark is invented.
+
+## Products and extraction
+
+[`run-virtq-products.py`](run-virtq-products.py) snapshots the complete
+production virtio and boot modules, and records 26 SHA256 input hashes before
+adding scaffolding. Snapshot-only Clone/Debug derives, private-state
+accessors and explicit cursor seeding permit BFS forks and wrap roots;
+production transition bodies are unchanged. The Linux-leg projection extracts
+literal `w14_msix`, `w14_deliver`, and `w24_reirq`, and uses the actual production
+LAPIC, including `take_ipi()`. Only printing functions are silent.
+
+[`virtq-products.rs`](virtq-products.rs) uses the shared graph engine mounted
+at `kernel/tests/r01a-host/src/pm_tests/virtq_graph_products.rs`. Its keys retain
+all production state, losslessly sparse guest RAM, backend state and protocol
+phases. BFS retains shortest parents, prints the first violating witness per
+root, and terminates violating edges without merging unsafe prefixes into
+safe states. Counts include self-loops and both CPU action labels. The
+500000-state resource assertion was not reached. Reverse reachability checks
+that every safe state can reach a terminal; it does not assert liveness under
+an unfair scheduler that forever chooses empty notifications.
+
+The same final harness is executed against the fetched base and head:
+
+| Product | Base states / transitions / violations | Head states / transitions / violations |
+| --- | --- | --- |
+| Composition, 12 roots | 212199 / 2223072 / 33840 | 294216 / 3085632 / 0 |
+| Reset, two roots | 139 / 690 / 36 | 214 / 1072 / 0 |
+| Malformed rejection, five roots | 20 / 40 / 10 | 45 / 80 / 0 |
+| vCPU MSI delivery, park and LAPIC consumption | 957 / 3172 / 28 | 957 / 3172 / 0 |
+| MSI-X routing, 1024 roots | 4096 / 16384 / 0 | 4096 / 16384 / 0 |
+| blk/net/rng endpoints, 12 roots | 63 / 114 / 12 | 84 / 144 / 0 |
+| Complete used-index wrap certificate | 65536 / 65536 / 0 | 65536 / 65536 / 0 |
+
+All head graph states can reach a terminal by safe edges. The wrap certificate
+executes every u16 index, checks 393216 event decisions and closes on identical
+full queue/RAM state. Independent integer-distance arithmetic checks
+1572864 cases: four old indices, six deltas and all 65536 event residues.
+Notify decoding checks 12293 addresses. Feature refusal executes eight actual
+negotiations. These are additional exhaustive finite certificates, not invented
+graph states.
+
+| Part B invariant | Product counts and verdict |
+| --- | --- |
+| 1. Used-index monotonicity | Proven in composition 294216/3085632/0 and full wrap 65536/65536/0. Logical progress is monotonic within an epoch; numeric u16 wrap and reset-to-zero are legal. Driver reads do not lose or repeat a completion. |
+| 2. Descriptor conservation | Violated and fixed for full indirect tables. Composition 294216/3085632/0, endpoints 84/144/0 and rejection 45/80/0 prove unique FIFO completion for valid owned descriptors. Malformed work is refused pending reset, and reset explicitly cancels outstanding old-epoch work. All safe states have a path to termination. |
+| 3. Corrected used_event iff/exactly-once | Violated and fixed: stale suppression cursor and sticky-ISR MSI replay. Composition 294216/3085632/0 checks both positive and negative cases; MSI leg 957/3172/0 checks accepted and consumed vectors without duplicates. Arithmetic 1572864/0 independently checks the crossing predicate. |
+| 4. Two-vCPU doorbell atomicity | Proven in composition 294216/3085632/0 with both notification labels and split driver writes. The current VMM serializes BSP/AP exit processing; each service is synchronous. No shared queue mutation occurs simultaneously in native VMM threads. |
+| 5. MSI-X isolation | Proven in composition 294216/3085632/0 and routing 4096/16384/0. Queue N uses only its own binding, including deliberately swapped and legally shared entries. Masked/disabled/unmapped routes do not masquerade as an injected MSI. |
+| 6. Queue-reset epochs | Proven in reset 214/1072/0 with 18 resets during published work. All engines/cursors/bindings are dropped; reinit has idx=0; no old payload or used completion leaks. No asynchronous AvailChain survives the actual synchronous service transaction. |
+
+The composition uses two queues of size2 with two owned heads each; roots
+cover origins 0, 65534 and 65535, direct/indirect and EVENT_IDX/legacy modes.
+Driver actions split descriptor payload/address/flags, ring-slot publication,
+avail-index publication and used reads. Publication follows the driver memory
+ordering/ownership contract: a published descriptor is not rewritten until
+its completion is read. Endpoints use size4 and full four-descriptor payloads.
+This is an explicit finite capacity/ownership domain, not an unbounded proof
+for arbitrary malicious guest rewrites or every supported queue size. The
+vCPU leg has two distinct accepted messages, ISR reads, LAPIC consumption
+and up to 32 park polls; the extracted fixed park helper is a no-op, so
+further park polls stutter without reposting an MSI.
+
+The corrected invariant's physical MSI-X kick uses the precondition that
+the route is enabled, unmasked and mapped. Other dispositions are checked
+separately in the routing matrix. That matrix does not prove the dynamic
+masked-PBA-to-unmask delivery lifecycle, nor Linux's conditional driver kick
+implementation. Already accepted LAPIC messages are not revoked by queue
+reset; the reset invariant concerns post-reset queue completions.
+
+## Findings and fixed-state pins
+
+| Finding | Class | Base witness and production fix | Fixed-state pin |
+| --- | --- | --- | --- |
+| F-VIRTQ-1 | M | Full indirect payload table hits ChainTooLong because the shell is counted. Allow qsize payload descriptors plus its retained metadata shell; live QMAX128 scratch136 holds129 entries. | `defect_indirect_shell_does_not_consume_payload_budget` |
+| F-VIRTQ-2 | m | Suppress slot0, rewrite used_event=0, complete slot1: stale decision baseline fires again. Advance baseline for suppressed decisions and keep empty evaluation quiet. | `defect_suppressed_completion_advances_decision_cursor` |
+| F-VIRTQ-3 | M | Reject, repair, notify without reset: NEEDS_RESET-latched device still completes. Guard shared service and all four adapter pop paths. | `defect_needs_reset_latch_refuses_repaired_chain_until_reset` |
+| F-VIRTQ-4 | m | One accepted MSI and 16 park polls cause a sticky-ISR repost. Retain the historical helper as a no-op; LAPIC owns accepted messages. | `defect_sticky_isr_does_not_repost_msi` |
+
+The pins derive green products from the current production sources. They do
+not assert edited-down violation counts. The module has 15 tests, including
+the six invariant pins, four defect pins, extraction/snapshot binding,
+auxiliary oracle correction, carrier history and bookkeeping. Admission is
+`pub mod r_ext_virtq_correctness;` at lib.rs END, sorted MODS, pair-adjacent
+ROWS, one TRACK-U END row and two log ignore negations. The current root
+declaration census is 865; the ledger needle table has 872 entries.
+
+## Auxiliary oracle corrections and historical records
+
+The [second stop record](EXT_VIRTQ_CORRECTNESS_CONTINUATION_STOP.md) and its
+76/132/4 endpoint result remain historical. The user's clarification makes
+clear that a bug in this lane's auxiliary oracle does not require stop (b).
+Production correctly performs two valid sector0 reads for the two 256-byte
+fragments of a 512-byte block payload. The corrected oracle counts a per-request
+`BTreeMap<sector,count>`, requires exactly the expected sector set and full
+512-byte backend reads, and checks all 512 output bytes, status and used length.
+Repeated valid reads are allowed. Each request poisons the output first, so
+stale payload cannot satisfy the oracle. No production change satisfies the
+old false backend-byte-count assertion. The historical witness script can
+still replay the erroneous assertion from revision `eafaf727d4b070b786b9460c73b9cffa286b764e`.
+Its default is the reachable rebased checkpoint ancestor
+`b7d2da6e168b6f9ca2f203161e51a7f8a09884cb`, whose harness SHA256 is identical
+(`3e3d53a9c165d9d22cc9a4c953b140fa82544fdd0181ba6cceecdec2fd3a31c5`).
+The optional revision argument retains access to the original checkpoint.
+
+Two other harness corrections leave the six safety invariants unchanged:
+the routing fixture binds vectors before queue enable (production correctly
+rejects later writes), and progress recognizes the legal terminal path where
+both requests finish before the optional reset. Neither is a production
+defect. The latter changes terminal classification, not graph safety edges,
+state counts, transition counts or violation predicates.
+
+## Gates and environment
+
+The full gate against the user-named ad4937635 completed with the results
+below, archived under `ad493-*`. The integration branch then advanced to
+d55eb9a6b; the lane rebased again. Latest-tip products, own pins, paired suites
+and FEATURED remeasurement are being recorded before publication. All
+previous evidence remains byte-for-byte in the archive.
+
+Toolchain override: `nightly-2025-09-02`, rustc
+`1.91.0-nightly (7aef4bec4 2025-09-01)`. The repository toolchain file is
+unchanged. Commands and raw logs are in `kernel/logs/ext-virtq-correctness/`
+and the appended integration sidecar.
+
+The full paired baseline at ad4937635 completed with CARGO_BUILD_JOBS=2:
+10864 passed / 807 failed / 19 ignored, exit101 after 936.86s. No SIGKILL.
+Own pins completed: **15 passed / 0 failed**, exit0 after 185.70s. Full head
+suite: **10838 passed / 848 failed / 19 ignored**, exit101 after 859.16s.
+The exact paired diff is **0 healed / 41 newly-red / 0 own newly-red**;
+all 807 pre-existing reds remain red. All 15 own pins also pass inside the
+full suite. Both full runs finished without SIGKILL; no suite fallback is used.
+
+Every newly-red name, diagnostic site and reason is recorded in
+`kernel/logs/ext-virtq-correctness/final-suite-diff.txt`, with verbatim
+failure blocks in `final-suite-newly-red-diagnostics.log`. Classification:
+three old empty-IRQ expectations, one retroactive EVENT_IDX replay
+expectation, one NEEDS_RESET service expectation, one sticky-ISR repost
+needle, four old page-comparison notify needles, one provenance-END needle,
+and 30 sibling records/review-only scope pins. Old tests and defect assertions
+are unchanged. The corrected behavior is established by the green production
+products; sibling scope/needle re-aim belongs to integration. This is a
+classified failed full suite, not a claim of whole-suite green.
+
+`bash tools/check-abi-freeze.sh`: PASS, independent bound3553a7e24ba7 and
+frozen surface identical. The requested FEATURED union release build at the
+rebased integration inputs passes with `--features w22-virtio-console` and
+the exact requested static RUSTFLAGS. `readelf -lW` gives PT_LOAD spans
+108+15+11=134 pages, +16 stack +1 DDENV = **demand151**. Live stage_span
+3888..4051 has capacity163, slack12. ELF SHA256:
+`81026a1fb2db2ba0c74dadcdf993c0802beffbf688a8c5f778f37f9744fe8c1b`.
+The compiler-specific measurement does not replace the integrator's
+inherited demand163 evidence. The loader mega-line receives only a provenance
+suffix; base/limit and its existing prefix remain unchanged.
+
+Authored Rust files and fragments are rustfmt checked with the pinned
+toolchain. Authored sources and new records are US-ASCII. Captured raw logs
+and inherited source prefixes retain their original bytes; they are not
+silently normalized to pass formatting or ASCII checks.
+
+## Carrier
+
+**carrier unavailable: no /dev/kvm**. **guest-mark coverage: not-run**.
+The canonical `carrier-release.host-smp1-m768.log` explicitly identifies the
+replacement production-executed BFS and modeled backends. Its filename
+does not claim a guest launch or a host-SMP1/m768 run. The command file
+identifies both base and head executions; SHA256:
+`bf6963ad1dfbe8e9841abacb082ed0a851c8fba2bb468d26d1113e65db4a29d7`.
+Verbatim key lines are recorded in the integration sidecar and final SHA
+inventory. The canonical header and every aggregate explicitly name the
+no-KVM bound and actual host derivation.
+
+The prior checkpoint's canonical carrier is archived byte-for-byte as
+`carrier-checkpoint-stop.log` with its command file. Historical SHA inventories
+refer to the original revisions, and remain unchanged. The final inventory
+is separate. No guest indirect/EVENT_IDX/reset/rejection/MSI-X mark is fabricated.

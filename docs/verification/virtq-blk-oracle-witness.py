@@ -10,6 +10,9 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--repo", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    # Rebased checkpoint remains an ancestor in fresh clones of this branch;
+    # its harness is byte-identical to the original eafaf727d4 checkpoint.
+    parser.add_argument("--harness-revision", default="b7d2da6e168b6f9ca2f203161e51a7f8a09884cb")
     args = parser.parse_args()
     runner = Path(__file__).with_name("run-virtq-products.py")
     spec = importlib.util.spec_from_file_location("products", runner)
@@ -17,7 +20,17 @@ def main():
     spec.loader.exec_module(module)
     out = args.out.resolve()
     module.build(args.repo.resolve(), out)
-    source = (out / "products.rs").read_text()
+    # This is historical evidence, not the corrected product's oracle.
+    source = subprocess.check_output([
+        "git", "show", args.harness_revision + ":docs/verification/virtq-products.rs"
+    ], cwd=args.repo, text=True)
+    source = source.replace("leg_projection::trace", "historical_trace")
+    source += '''
+fn historical_trace(actions: &[u8]) -> (u32, u64, u64, String) {
+    let (seen, injected, replayed, state, _) = leg_projection::trace(actions);
+    (seen, injected, replayed, state)
+}
+'''
     assert source.count("fn main() {") == 1
     source = source.replace("fn main() {", "fn product_main() {")
     source += r'''

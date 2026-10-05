@@ -491,7 +491,8 @@ impl SplitQueue {
     }
 
     /// The `old` end of `vring_need_event` -- used-count snapshot the
-    /// last fired interrupt decision recorded (W21 cf9-reset diag).
+    /// last evaluated interrupt decision recorded, including suppression
+    /// (W21 cf9-reset diag).
     #[inline]
     #[must_use]
     pub const fn used_at_last_irq_eval(&self) -> u16 {

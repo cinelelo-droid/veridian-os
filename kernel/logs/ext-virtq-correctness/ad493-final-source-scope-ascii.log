@@ -1,0 +1,5 @@
+PASS: allowed lane surfaces (66 paths); zero kernel/src/shared/libveridian bytes
+PASS: loader line2804 is provenance suffix only; unchanged base3888/limit4051/prefix
+PASS: 3448 authored source/record lines are US-ASCII; loader suffix separately checked
+PASS: original specification stop and event-direction witness byte-identical to historical checkpoint
+Raw subprocess logs retain bytes and are excluded from authored-line ASCII/whitespace normalization.

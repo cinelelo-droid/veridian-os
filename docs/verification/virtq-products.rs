@@ -6,8 +6,11 @@ mod boot;
 #[path = "virtio/mod.rs"]
 mod virtio;
 include!("leg_projection.rs");
+#[path = "virtq_graph_products.rs"]
+mod virtq_graph_products;
+use virtq_graph_products::{Counts, graph};
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::BTreeMap;
 use std::sync::OnceLock;
 use virtio::blk::{BlkBackend, BlkDeviceCfg, VirtioBlk};
 use virtio::console::{ConsoleDeviceCfg, ConsoleSink, VirtioConsole};
@@ -108,108 +111,6 @@ impl ConsoleSink for Sink {
     fn emit(&mut self, bytes: &[u8]) {
         self.0.extend_from_slice(bytes);
     }
-}
-
-#[derive(Default, Clone, Debug)]
-struct Counts {
-    states: usize,
-    transitions: u64,
-    violations: u64,
-    completions: u64,
-    fires: u64,
-    suppressed: u64,
-    resets: u64,
-    rejects: u64,
-    terminal: u64,
-}
-impl Counts {
-    fn add(&mut self, other: &Self) {
-        self.states += other.states;
-        self.transitions += other.transitions;
-        self.violations += other.violations;
-        self.completions += other.completions;
-        self.fires += other.fires;
-        self.suppressed += other.suppressed;
-        self.resets += other.resets;
-        self.rejects += other.rejects;
-        self.terminal += other.terminal;
-    }
-    fn print(&self, name: &str) {
-        println!(
-            "{name}: {} states; {} transitions; {} violations; {} completion edges; {} fired edges; {} suppressed edges; {} reset edges; {} rejection edges; {} terminal states",
-            self.states,
-            self.transitions,
-            self.violations,
-            self.completions,
-            self.fires,
-            self.suppressed,
-            self.resets,
-            self.rejects,
-            self.terminal
-        );
-    }
-}
-
-// BFS retains shortest parents and exact semantic keys; RAM is losslessly
-// encoded as nonzero (offset,value) pairs. Unvisited frontier owns snapshots.
-fn graph<M: Clone>(
-    name: &str,
-    start: M,
-    key: impl Fn(&M) -> String,
-    edges: impl Fn(&M) -> Vec<(String, M, Option<String>, Counts)>,
-    terminal: impl Fn(&M) -> bool,
-) -> Counts {
-    let mut seen = HashMap::from([(key(&start), 0usize)]);
-    let mut parents: Vec<Option<(usize, String)>> = vec![None];
-    let mut todo = VecDeque::from([(start, 0usize)]);
-    let mut counts = Counts::default();
-    let mut first = false;
-    while let Some((state, index)) = todo.pop_front() {
-        if terminal(&state) {
-            counts.terminal += 1;
-        }
-        for (action, next, violation, tally) in edges(&state) {
-            counts.transitions += 1;
-            counts.completions += tally.completions;
-            counts.fires += tally.fires;
-            counts.suppressed += tally.suppressed;
-            counts.resets += tally.resets;
-            counts.rejects += tally.rejects;
-            if let Some(reason) = violation {
-                counts.violations += 1;
-                if !first {
-                    first = true;
-                    let mut path = vec![action];
-                    let mut cursor = index;
-                    while let Some((parent, step)) = &parents[cursor] {
-                        path.push(step.clone());
-                        cursor = *parent;
-                    }
-                    path.reverse();
-                    println!("WITNESS {name}: {reason}; {} transitions", path.len());
-                    for (i, step) in path.iter().enumerate() {
-                        println!("  {}: {step}", i + 1);
-                    }
-                }
-                // Violating edges are terminal. No unsafe-prefix state is
-                // merged into a safe state or expanded to hide a violation.
-                continue;
-            }
-            let k = key(&next);
-            if !seen.contains_key(&k) {
-                let id = parents.len();
-                seen.insert(k, id);
-                parents.push(Some((index, action)));
-                assert!(
-                    parents.len() < 500_000,
-                    "explicit graph state bound reached"
-                );
-                todo.push_back((next, id));
-            }
-        }
-    }
-    counts.states = seen.len();
-    counts
 }
 
 fn sparse(ram: &[u8]) -> Vec<(usize, u8)> {
@@ -772,8 +673,12 @@ fn resets() -> Counts {
             phase: [0; 2],
             canceled: 0,
         };
+        // The scheduler may finish both old-epoch requests before choosing a
+        // reset. That legal no-reset execution is terminal too. Requiring an
+        // epoch change here misclassifies a completed execution as stuck; all
+        // reset-specific safety checks remain in the reset/reinit edges.
         let counts = graph(&name, start, Reset::key, Reset::edges, |m| {
-            m.epoch == 1 && m.phase == [4; 2]
+            m.phase == [4; 2]
         });
         counts.print(&name);
         total.add(&counts);
@@ -959,6 +864,7 @@ impl Leg {
             actions.push(2);
         }
         actions.push(3);
+        actions.push(4);
         let mut edges = Vec::new();
         for action in actions {
             let mut n = self.clone();
@@ -969,18 +875,25 @@ impl Leg {
             if action == 2 {
                 n.polls += 1;
             }
-            let (seen, injected, replayed, _) = leg_projection::trace(&n.actions);
+            let (seen, injected, replayed, _, delivered) = leg_projection::trace(&n.actions);
             let expected = n.sent.count_ones();
             let violation = if seen != expected || injected != u64::from(expected) || replayed != 0
             {
                 Some(format!(
                     "sticky ISR replayed MSI without a new completion: seen={seen} expected={expected} reposts={replayed}"
                 ))
+            } else if delivered.iter().any(|v| ![0x50, 0x51].contains(v))
+                || delivered.iter().filter(|v| **v == 0x50).count() > usize::from(n.sent & 1 != 0)
+                || delivered.iter().filter(|v| **v == 0x51).count() > usize::from(n.sent & 2 != 0)
+            {
+                Some(format!(
+                    "LAPIC duplicate/wrong-vector delivery: {delivered:?}"
+                ))
             } else {
                 None
             };
             edges.push((
-                format!("leg action={action} (0/1 new MSI,2 park poll,3 ISR read)"),
+                format!("leg action={action} (0/1 new MSI,2 park poll,3 ISR read,4 LAPIC consume)"),
                 n,
                 violation,
                 Counts {
@@ -1002,7 +915,7 @@ fn leg() -> Counts {
         },
         Leg::key,
         Leg::edges,
-        |m| m.sent == 3 && m.polls == 32,
+        |m| m.sent == 3 && m.polls == 32 && leg_projection::trace(&m.actions).4.len() == 2,
     );
     counts.print("vcpu MSI leg");
     counts
@@ -1123,13 +1036,19 @@ fn routing() -> Counts {
                         for masks in 0..8 {
                             let mut core = Composition::new(0, false, true);
                             let vectors = [v0, v1];
+                            // Vector assignment belongs to queue setup, before
+                            // enable. Reset and perform the actual setup path.
+                            core.dev
+                                .io_write(IO + pci::REG_DEVICE_STATUS as u16, 1, 0)
+                                .unwrap();
+                            setup(core.dev.proof_device(), true, true);
                             for q in 0..2 {
-                                iow(core.dev.proof_device(), pci::REG_QUEUE_SELECT, 2, q as u32);
-                                iow(
+                                enable(
                                     core.dev.proof_device(),
-                                    pci::REG_QUEUE_MSIX_VECTOR,
-                                    2,
-                                    u32::from(vectors[q]),
+                                    q as u16,
+                                    SIZE,
+                                    BASES[q],
+                                    vectors[q],
                                 );
                                 post_one(&mut core, q, false, true);
                                 let layout = core
@@ -1142,6 +1061,8 @@ fn routing() -> Counts {
                                     .write_obj_unaligned::<u16>(layout.used_event_gpa(), 0)
                                     .unwrap();
                             }
+                            iow(core.dev.proof_device(), pci::REG_DEVICE_STATUS, 1, 15);
+                            core.dev.push_rx(&[0xa5; 16]).unwrap();
                             core.dev
                                 .proof_device()
                                 .cfg_write(
@@ -1238,6 +1159,74 @@ fn contracts() {
     println!(
         "driver avail_event direction: bound; continuously polled device, driver notification suppression not part of composition"
     );
+    fn absent<const N: usize>(dev: &mut VirtioPciDevice<'_, N>, forbidden: u64) {
+        assert_eq!(dev.features_offered() & forbidden, 0);
+        dev.cfg_write(pci::CFG_BAR0 as u16, 4, u32::from(IO))
+            .unwrap();
+        dev.cfg_write(pci::CFG_COMMAND as u16, 2, u32::from(pci::PCI_COMMAND_IO))
+            .unwrap();
+        iow(dev, pci::REG_DEVICE_STATUS, 1, 1);
+        iow(dev, pci::REG_DEVICE_STATUS, 1, 3);
+        let requested = dev.features_offered() | forbidden;
+        iow(dev, pci::REG_DRIVER_FEATURE_SELECT, 4, 0);
+        iow(dev, pci::REG_DRIVER_FEATURE, 4, requested as u32);
+        iow(dev, pci::REG_DRIVER_FEATURE_SELECT, 4, 1);
+        iow(dev, pci::REG_DRIVER_FEATURE, 4, (requested >> 32) as u32);
+        assert_eq!(
+            dev.io_write(IO + pci::REG_DEVICE_STATUS as u16, 1, 11),
+            Err(pci::VirtioPciError::FeaturesRejected)
+        );
+        assert_eq!(dev.features_accepted(), 0);
+        assert_eq!(dev.device_status() & pci::STATUS_FEATURES_OK, 0);
+    }
+    const BLK: BlkDeviceCfg = BlkDeviceCfg::new(2);
+    const NET: NetDeviceCfg = NetDeviceCfg::new([2, 0, 0, 0, 0, 1], 1);
+    const RNG: RngDeviceCfg = RngDeviceCfg::new();
+    let mut refusals = 0;
+    for forbidden in [1u64 << 40, pci::VIRTIO_F_RING_PACKED] {
+        absent(
+            VirtioBlk::new(&BLK, 4, RAM_LEN as u64).proof_device(),
+            forbidden,
+        );
+        absent(
+            VirtioNet::new(&NET, 4, RAM_LEN as u64).proof_device(),
+            forbidden,
+        );
+        absent(
+            VirtioRng::new(&RNG, 4, RAM_LEN as u64).proof_device(),
+            forbidden,
+        );
+        absent(
+            VirtioConsole::new(cfg(), 4, RAM_LEN as u64).proof_device(),
+            forbidden,
+        );
+        refusals += 4;
+    }
+    println!(
+        "feature absence: {refusals} actual negotiations refused; RING_RESET and RING_PACKED never offered by all four devices"
+    );
+    let mut ram = vec![0; RAM_LEN];
+    let mut mem = GuestMem::new(&mut ram);
+    let layout = QueueLayout::compute(2, 0x1000, 0x1100, 0x1200, mem.len()).unwrap();
+    let mut e = SplitQueue::new(
+        layout,
+        QueueFeatures {
+            indirect: false,
+            event_idx: false,
+        },
+    );
+    desc(&mut mem, 0x1000, 0x1800, 16, vq::VIRTQ_DESC_F_INDIRECT, 0);
+    desc(&mut mem, 0x1800, 0x1400, 8, 0, 0);
+    mem.write_obj_unaligned::<u16>(0x1104, 0).unwrap();
+    mem.write_obj_unaligned::<u16>(0x1102, 1).unwrap();
+    assert!(matches!(
+        e.pop_avail(&mem, &mut [None; 4]),
+        Err(vq::VirtqError::IndirectNotNegotiated { .. })
+    ));
+    assert_eq!(e.last_avail(), 0);
+    assert_eq!(e.used_published(), 0);
+    assert_eq!(e.used_idx(&mem).unwrap(), 0);
+    println!("indirect unnegotiated: refused; avail/used cursors unchanged");
 }
 
 fn memory_key(mem: &GuestMem) -> Vec<(usize, u8)> {
@@ -1306,6 +1295,9 @@ fn wrap_cycle() {
 struct Backend {
     rng_bytes: usize,
     reads: usize,
+    // Coverage is per sector; multiplicity is diagnostic, not payload size.
+    sector_reads: BTreeMap<u64, usize>,
+    short_sector_read: bool,
     tx: Vec<u8>,
 }
 impl RngBackend for Backend {
@@ -1331,9 +1323,11 @@ impl BlkBackend for Backend {
     fn capacity(&self) -> u64 {
         2
     }
-    fn read(&mut self, _: u64, dst: &mut [u8]) -> Result<(), ()> {
+    fn read(&mut self, sector: u64, dst: &mut [u8]) -> Result<(), ()> {
         dst.fill(0xc7);
         self.reads += dst.len();
+        *self.sector_reads.entry(sector).or_default() += 1;
+        self.short_sector_read |= dst.len() != 512;
         Ok(())
     }
     fn write(&mut self, _: u64, _: &[u8]) -> Result<(), ()> {
@@ -1431,6 +1425,10 @@ impl Endpoint {
         let payload = match self {
             Self::Blk(_) => {
                 mem.copy_in(base + 0x400, &[0; 16]).unwrap();
+                // Poison each new request's output so a stale payload cannot
+                // satisfy the per-request sector-coverage oracle.
+                mem.copy_in(base + 0x500, &[0; 512]).unwrap();
+                mem.write_obj_unaligned::<u8>(base + 0x750, 0xff).unwrap();
                 vec![
                     (base + 0x400, 16, 0),
                     (base + 0x500, 256, write),
@@ -1477,7 +1475,9 @@ impl Endpoint {
         let base = BASES[self.qid() as usize];
         match self {
             Self::Blk(_) => {
-                backend.reads == count * 512
+                backend.sector_reads.len() == 1
+                    && backend.sector_reads.get(&0).is_some_and(|reads| *reads > 0)
+                    && !backend.short_sector_read
                     && mem.read_obj_unaligned::<u8>(base + 0x750).unwrap() == 0
                     && (0..512u64)
                         .all(|i| mem.read_obj_unaligned::<u8>(base + 0x500 + i).unwrap() == 0xc7)
@@ -1537,6 +1537,7 @@ impl Device {
             let mut violation = None;
             match self.phase {
                 0 | 3 => {
+                    n.backend.sector_reads.clear();
                     let index = if self.malformed || self.phase == 0 {
                         1
                     } else {
@@ -1644,21 +1645,22 @@ fn devices() -> Counts {
 
 fn main() {
     let scenario = std::env::args().nth(1).unwrap_or_else(|| "all".into());
+    let mut result = Counts::default();
     match scenario.as_str() {
         "composition" => {
-            composition();
+            result.add(&composition());
         }
         "reset" => {
-            resets();
+            result.add(&resets());
         }
         "rejection" => {
-            rejection();
+            result.add(&rejection());
         }
         "leg" => {
-            leg();
+            result.add(&leg());
         }
         "routing" => {
-            routing();
+            result.add(&routing());
         }
         "contracts" => {
             contracts();
@@ -1667,18 +1669,21 @@ fn main() {
             wrap_cycle();
         }
         "devices" => {
-            devices();
+            result.add(&devices());
         }
         "all" => {
-            composition();
-            resets();
-            rejection();
-            leg();
-            routing();
+            result.add(&composition());
+            result.add(&resets());
+            result.add(&rejection());
+            result.add(&leg());
+            result.add(&routing());
             contracts();
             wrap_cycle();
-            devices();
+            result.add(&devices());
         }
         other => panic!("unknown scenario {other}"),
+    }
+    if result.violations != 0 || result.progress_failures != 0 {
+        std::process::exit(2);
     }
 }
