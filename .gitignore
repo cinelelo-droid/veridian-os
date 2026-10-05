@@ -1172,3 +1172,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # until the dup-row heal).
 !kernel/logs/audit-merge-35/**/*.log
 !kernel/logs/audit-merge-35/**/*.txt
+
+# corr-w25-ptrace lane gate logs (paired host-suite FAILED
+# diffs + abi-freeze + ELF re-measure tails live under
+# kernel/logs/corr-w25-ptrace/)
+!kernel/logs/corr-w25-ptrace/**/*.log
+!kernel/logs/corr-w25-ptrace/**/*.txt

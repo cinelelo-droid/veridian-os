@@ -11753,6 +11753,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_mount_fs", /* Re-aim (corr-w25-mount-fs): corr pin mod admitted sorted */
         "r_corr_w25_posix_mq", /* Re-aim (corr-w25-posix-mq): corr pin mod admitted sorted */
         "r_corr_w25_pthread", /* Re-aim (corr-w25-pthread): corr pin mod admitted sorted */
+        "r_corr_w25_ptrace", /* Re-aim (corr-w25-ptrace): corr pin mod admitted sorted */
         "r_corr_w25_rtc_wallclock", /* Re-aim (corr-w25-rtc-wallclock): corr pin mod admitted sorted */
         "r_corr_w25_signal_delivery", /* Re-aim (corr-w25-signal-delivery): corr pin mod admitted sorted */
         "r_corr_w25_signalfd", /* Re-aim (corr-w25-signalfd): corr pin mod admitted sorted */
@@ -13393,6 +13394,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-pthread-rev |", /* Re-aim (rev-w25-pthread): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-ptrace |", /* Re-aim (w25-ptrace): this lane's ledger row admitted sorted */
         "| w25-ptrace-rev |", /* Re-aim (rev-w25-ptrace): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-ptrace |", /* Re-aim (corr-w25-ptrace): corr ledger row admitted pair-adjacent to the impl/rev rows */
         "| w25-rtc-wallclock |", /* Re-aim (w25-rtc-wallclock): this lane's ledger row admitted sorted */
         "| w25-rtc-wallclock-rev |", /* Re-aim (rev-w25-rtc-wallclock): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-signal-delivery |", /* Re-aim (w25-signal-delivery): this lane's ledger row admitted sorted */
@@ -23768,3 +23770,41 @@ pub mod r_rev_w25_ptrace;
 // END-reaching reader carries the successor_admits hatch.
 // /* Re-aim (audit-merge-35): this lane's END decl */
 pub mod r_audit_merge35;
+
+// LANE corr-w25-ptrace -- the corrective lane closing the
+// six findings of `rev-w25-ptrace` (REVISE 0c/0M/1m/5n;
+// review doc `docs/reviews/REVIEW-W25-PTRACE.md`, merged
+// onto `wave1/integration` at `efafa8513`; this lane
+// branched off tip `a35fee92f`). One coordinated census
+// fix across the foreign persona + pinned record surfaces
+// plus five narrow record/gate fixes: the w25-pthread
+// persona's `w25pt init`/`w25pt all` banner emits renamed
+// onto the uncounted `w25pz` prefix (the frozen ptrace
+// census needles assert `w25pt init `/`w25pt all `, so the
+// foreign emit literals are the only side permitted to
+// move -- carrier re-emitted on the merged tip, every
+// pinned wire cite re-aimed) (F-W25PT-REV-1); the torn
+// first hush mark :43184 (`?veridian-ldd guest:e w25ncz
+// prhintk-omute  rc=1w`) enumerated verbatim on the
+// sidecar/doc/TRACK-U row with the full three-mark chain
+// in emit order (F-W25PT-REV-2); `att_ok` tightened to
+// `sig == W25_SIGSTOP` (F-W25PT-REV-3); `w25px lup`'s
+// `it=` field emitted from the `W25_LUP_ITERS` loop bound
+// (F-W25PT-REV-4); the sidecar PT_LOAD intermediates
+// corrected to the cited ELF's real `0x72000/0xd998`
+// (F-W25PT-REV-5); the doc's negative-space section names
+// the unexercised ptrace ops surface verbatim
+// (F-W25PT-REV-6). Zero edits to the frozen review pin
+// file / the review doc's findings (append-only
+// corrective addendum); the ptrace carrier's emitted
+// bytes are byte-identical -- no ptrace re-run owed; the
+// pthread carrier was re-emitted for F-1's emit-byte
+// change. Pin file
+// kernel/tests/r01a-host/src/r_corr_w25_ptrace.rs; corr
+// doc docs/tracku/CORR_W25_PTRACE.md; sidecar
+// kernel/logs/solo-integration/corr-w25-ptrace.cmd.txt;
+// gate logs kernel/logs/corr-w25-ptrace/. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w25-ptrace):
+// this lane's END decl */
+pub mod r_corr_w25_ptrace;

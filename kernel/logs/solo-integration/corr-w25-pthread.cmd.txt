@@ -261,3 +261,16 @@ GATES:
     head: frozen surface identical to committed manifest
   rustfmt     own files only (file-scope)
   US-ASCII    on authored + corrected files
+
+CORR SUPERSESSION (corr-w25-ptrace, F-W25PT-REV-1): the
+  committed carrier cited above (111,378 lines, sha256
+  7c79d692...a9e7efd) was re-emitted at corr-w25-ptrace --
+  a corrective carrier re-run DID turn out to be owed,
+  by that lane not this one (its emit-byte change is the
+  `w25pt init`/`w25pt all` -> `w25pz` banner rename the
+  frozen ptrace census needles forced). Live carrier:
+  111,388 lines, sha256
+  9b776d5271ab57fd9710c19da819630f7ce5a8242c9748ad465adae8c6d3c42a,
+  tids 374/375, marks verbatim at shifted lines; every
+  record/pin cite re-aimed there. This lane's own
+  no-rerun ruling held for its own record-text delta.
