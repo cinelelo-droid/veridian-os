@@ -1,0 +1,344 @@
+LANE:      w25-eventfd (impl lane -- first eventfd+timerfd
+           native end-to-end in the guest)
+TIMESTAMP: 2026-10-05T04:43Z carrier run; records finalized
+           same day
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
+           nested-VMX-KVM-Intel backend, qemu -cpu host -m 768
+           -smp 1)
+BASE:      a46d8c5136cf715a87a08bad180b3d71a019e5e6
+           (merge: feat/w25-signalfd onto wave1/integration --
+           branch cut at a46027d44, rebased onto this tip when
+           the signalfd + corr-w25-posix-mq merges landed first)
+BRANCH:    feat/w25-eventfd
+COMMITS:   see git log feat/w25-eventfd
+PR:        opened against wave1/integration (URL in TRACK-U
+           row's git metadata / PR description)
+
+VERDICT:   FIXED -- all fifteen stage marks green end-to-end on
+           real KVM: the eventfd counter's accumulate semantics
+           (5+7 drains 12), poll readiness tracking both
+           directions, the ULLONG_MAX-1 saturation bound
+           (-EAGAIN + POLLOUT withdrawal), EFD_SEMAPHORE
+           counting reads (three 1s out of 3), the fork-shared
+           counter (parent 5 + child 21 = 26 on one file
+           description), wait4 reap xst=14, and the timerfd's
+           one-shot (exp=1) + periodic (exp>=2 accumulating)
+           expiration counts.
+
+GOAL EVIDENCE (verbatim marks, kernel/logs/w25-eventfd/
+carrier-release.host-smp1-m768.log, 114,701 lines, sha256
+09cca556d609381adc400f58442bb6a9e3b450b1b12b3aa6115e27144196044a,
+iter1_terminal_marker=observed, marker_misses=0,
+exit_status=0, zero panic/BUG/Oops/vec=0xd):
+
+  :43184  [guest] ?veridian-ldd guest:e w25ecz prhintk-omute rc=1w
+          -- hush printk-mute, garbled on the wire by pre-mute
+             host-side byte loss (same class as sysv-shm's
+             w25hcz prhintk-omute); the `w25ecz` prefix never
+             collides with the counted `w25ef `/`w25ec wr `
+             needles
+  :44356  [guest] ver1idian-ldd guest: w25ez echo-off rc=0
+          -- echo-off, same pre-mute garble class (v -> 1);
+             uncounted `w25ez` prefix by design
+  :45345  w25ez mounts=0          -- devtmpfs+proc mounted
+  :46788  w25ef init pid=1 ppid=0 clk=0
+          -- CLOCK_MONOTONIC readable before any timerfd arm
+  :47949  w25ef efd fd=3 rc=1     -- eventfd2(0, NONBLOCK|CLOEXEC)
+  :49326  w25ef acc v=12 dr=-11 ok=1
+          -- accumulate semantics: write 5 + write 7 land in
+             ONE counter; a single read returns the whole 12
+             and resets it; the emptied NONBLOCK fd -EAGAINs
+  :50769  w25ef pol e0=4 e1=5 e2=4 ok=1
+          -- poll readiness IS the counter state: POLLOUT-only
+             at 0, POLLIN|POLLOUT nonzero, POLLOUT again after
+             the drain (readiness, not latched edges)
+  :52970  w25ef sat w2=-11 ev=1 dr=18446744073709551614 e2=4 ok=1
+          -- the ULLONG_MAX-1 bound: one write packs the
+             counter to 0xFFFFFFFFFFFFFFFE, the +1 write
+             -EAGAINs, poll withdraws POLLOUT (POLLIN-only,
+             ev=1), the drain returns the full 20-digit
+             counter, POLLOUT restores (e2=4)
+  :54131  w25ef sem fd=4 rc=1     -- eventfd2(0, SEMAPHORE|
+                                   NONBLOCK|CLOEXEC)
+  :55759  w25ef sct r1=1 r2=1 r3=1 dr=-11 ok=1
+          -- counting-semaphore reads: three 1s drain a
+             counter of 3 (never the whole), fourth -EAGAINs
+  :57107  w25ef frk rc=46 child=46
+          -- counter pre-armed with the parent's 5; go/ack
+             pipes + fork
+  :58257  w25ec wr rc=8 v=21      -- CHILD: go-gated +21 into
+                                   the inherited fd, emitted
+                                   while the parent parked on
+                                   the ack read (the
+                                   w25-sysv-shm serializer)
+  :59603  w25ef shr v=26 dr=-11 ok=1
+          -- the fork-shared counter: ONE file description,
+             5 + 21 = 26 (a private copy could only show 5);
+             next read -EAGAINs on the drained counter
+  :61337  w25ef rp rc=46 st=00000e00 xst=14 ok=1
+          -- wait4 reaped the child; exit status 14
+  :62467  w25ef tfd fd=9 rc=1     -- timerfd_create(
+                                   CLOCK_MONOTONIC, NONBLOCK|
+                                   CLOEXEC)
+  :64573  w25ef one rc=0 ev=1 n=8 exp=1 dr=-11 p0=0 ok=1
+          -- 200ms one-shot: poll posts POLLIN at expiry, the
+             read returns the 8-byte expiration count 1, the
+             next NONBLOCK read -EAGAINs, a bounded re-poll
+             (150ms) stays silent, timerfd_gettime reports the
+             spent spec all-zero
+  :67023  w25ef per rc=0 n=8 exp=4 ex2=3 dis=0 dr=-11 p0=0 ok=1
+          -- 100ms/100ms periodic: ~350ms of guest sleep
+             accumulates 4 expirations into ONE read, ~250ms
+             more adds 3 (the wheel keeps firing between
+             reads), settime all-zero disarms, the drain
+             -EAGAINs, the poll stays silent
+  :70103  w25ef all efd=1 acc=1 pol=1 sat=1 sem=1 sct=1 frk=1
+          shr=1 rp=1 tfd=1 one=1 per=1 ok=1
+  :114694 [vmm_smoke] w25ef done: ini=1 efd=1 acc=1 pol=1 sat=1
+          sem=1 sct=1 frk=1 shr=1 rp=1 tfd=1 one=1 per=1 all=1
+          wr=1
+  :114701 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+  Wire order IS the causal order -- the go/ack emit gate
+  serializes the two processes (the child emits only while
+  the parent is parked on a blocking ack read):
+  init < efd < acc < pol < sat < sem < sct < frk < wr < shr
+       < rp < tfd < one < per < all < census.
+
+PERSONA:   tools/linux-guest/src/w25-eventfd-init.c (623 lines)
+           -- hush (w25ez uncounted marks) -> init -> efd ->
+           acc -> pol -> sat -> sem -> sct -> frk -> [child:
+           w25ec wr] -> shr -> rp -> tfd -> one -> per -> all
+           -> park(pause loop). Lane-local ef_ln_u64 printer:
+           the saturated drain is 20 digits and the shared
+           door's w25_ln_u32 scratch (t[16]) does not fit it
+           (the pinned header is not ours to grow).
+  door:    tools/linux-guest/src/w25-eventfd-uart.h (132
+           lines) -- x86_64 nr 7/228/283/286/287/290 (poll/
+           clock_gettime/timerfd_create/settime/gettime/
+           eventfd2), EFD_*/TFD_* flag values (the shared
+           O_NONBLOCK 04000 / O_CLOEXEC 02000000 octals),
+           EFD_SEMAPHORE, CLOCK_MONOTONIC, POLLIN/POLLOUT,
+           EAGAIN, 8-byte pollfd + 32-byte itimerspec
+           (it_interval @0, it_value @16); shared
+           w25-proc-uart.h kept byte-identical
+  pack:    tools/linux-guest/pack-w25-eventfd-initramfs.sh --
+           the w25-epoll shape: standalone initramfs, no
+           disk.img (anon-inode objects need no mounted fs)
+  persona binary sha256
+           8ab0fe56bc6f6d766e084c008656a609d95803d9b9b8da23c102d4bd2a670d5d
+           (-Os freestanding no-pie, ~15.9KB -- inside the
+           payload window shared with the bzImage); initramfs
+           cpio sha256 (the one that ran)
+           7f58e679766a3c949f707a02b47c1915c474e583a898911c8731abb7c30d6475
+
+CARRIER invocation (run from repo root):
+  tools/linux-guest/build.sh   # buildroot-2026.08, linux 7.1.13
+    (overwrites target/linux-guest/initramfs.cpio with stock at
+    its end -- the pack MUST run after it)
+  sudo -n chmod a+rw /dev/kvm  # one-time per boot
+  tools/linux-guest/pack-w25-eventfd-initramfs.sh \
+    target/linux-guest/initramfs.cpio
+  VMM_SMOKE_FEATURES=w22-virtio-console \
+    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+    --cpu host --smp 1 --memory 768 --release --timeout 3600 \
+    --run-root /home/ubuntu/.devin-files/w25ef-run2 \
+    --log kernel/logs/w25-eventfd/carrier-release.host-smp1-m768.log
+  Recorded timeout_s=3600 in carrier .cmd.txt matches the
+  invocation verbatim (the rev-w25-inotify (n) sidecar drift
+  class avoided). Payload: target/linux-guest/{bzImage,
+  initramfs.cpio}; bzImage is the buildroot linux 7.1.13 image.
+
+  FIRST-ATTEMPT DISCLOSURE: an earlier iteration of this lane
+  wedged inside the sat leg -- the 20-digit saturated drain
+  (18446744073709551614) overflowed the shared door's
+  w25_ln_u32 decimal scratch (t[16]) mid-print, corrupting the
+  persona's stack before the sat emit and leaving the guest
+  in a VMX exit storm with no further marks. Fixed lane-side
+  with the correctly-sized ef_ln_u64 printer (the pinned
+  shared header stays byte-identical); the re-run above is
+  clean end to end.
+
+CENSUS machinery (vmm_smoke, test domain):
+  linux_leg.rs: fifteen counters decl'd after the w25sp block
+  (fourteen parent stages + the child's w25ec wr; on the
+  merged tree the w25sf block sits between w25sp and w25ef);
+  counted in the THR-fed uart line arm AND the tail-flush
+  mirror; exactly the four abort-capable stages (efd/sem/
+  frk/tfd) exclude their `<stage> fail` marks at both sites
+  -- four real fail marks, four guards, no dead guard;
+  teardown prints "w25ef done: ini= efd= acc= pol= sat= sem=
+  sct= frk= shr= rp= tfd= one= per= all= wr=" after the
+  w25sf done block. The served sibling censuses stay byte-identical in
+  shape (all-zero fields); the `w25ef`/`w25ec`/`w25ez`
+  prefixes are unused elsewhere as counted mark prefixes
+  (collision-checked at authoring, repo-wide grep --
+  `w25ecz` garbles cannot form `w25ec wr`).
+
+FOREIGN STAGED FEEDS (same class as corr-w25-fifo-pipe's
+  F-W25FP-REV-3 disclosure): the union leg's staged-script
+  feeder paced sibling lanes' scripts onto the guest's COM1
+  RX -- `w24 m fed gen=0 @exits=1` (:9518) and `w25fp fed
+  gen=0 @exits=18160` (:107396), with the censuses reporting
+  `stq=250` on `w25fp done: img=` (:114681) and `stq=54` on
+  `w25fm done:` (:114682). Inert by construction: this
+  persona opens /dev/ttyS0 only for the ECHO-off ioctl and
+  never reads the console, so the staged bytes sat unread to
+  teardown. No reply, no mis-parse -- the marks above are
+  this lane's own.
+
+GATES (verbatim tails):
+  * cargo test --lib (paired, see SECOND PASS below)
+  * bash tools/check-abi-freeze.sh:
+      PASS (bound proof @ 50da743d9d5f) (amendment-backed
+      drift): 2 drifted row(s) covered by 1 new marker(s)
+      PASS: no manifest-touching commits since latest gated
+      manifest commit 50da743d9d5f -- provenance walk empty
+      PASS: frozen surface identical to committed manifest
+      (regen provenance verified)
+  * cargo build -p vmm_smoke --target x86_64-unknown-none
+    --release --features w22-virtio-console:
+      Finished `release` profile [optimized] target(s) in 36.77s
+      (compiles clean; only pre-existing warnings)
+  * gcc -static -nostdlib -Os -Wall -Wextra persona build:
+      2 warnings, BOTH the pre-existing unused shared-header
+      helpers w25-proc-uart.h:191 w25_execve / :162 w25_dup2
+      -- zero lane-local warnings (the door's
+      w25_clock_gettime is wired by the init clk= probe)
+  * bash -n pack script: clean
+  * rustfmt --edition 2021 on kernel/tests/r01a-host/src/
+    r_w25_eventfd.rs only (lib.rs is NEVER reformatted -- it
+    would touch the whole tree)
+  * US-ASCII check: all authored files clean
+    (init.c / uart.h / pack.sh / pin .rs / doc .md / sidecar)
+
+EXPECTED-RED classification (the sanctioned classes only; full
+  lists live in the paired-suite diff record below):
+  * committed-delta scope/record pins -- pins from earlier
+    lanes that assert per-lane file sets, line counts, or
+    mod/row census literals now shifted by this lane's
+    authored files (~dozens; the per-lane superset shape:
+    each pin records its own tip state).
+  * census-literal drift -- pins asserting this lane's own
+    census line text on OTHER lanes' trees stay green (this
+    lane ADDS counters; no prior literal moves).
+  * superseded stage_span literal pins -- PRESENT this
+    lane: the lane-tip FEATURED measure held demand flat at
+    151 (134 PT_LOAD 109+14+11 -> 3888..4039), but the
+    w25-signalfd merge unioned underneath and the first LOAD
+    crossed a page boundary -- FEATURED union ELF re-measured
+    on the merged tree: 135 PT_LOAD (110+14+11) = demand 152
+    -> `limit: 4039 -> 4040`, band 3888..4040 inside fence
+    4040..4096. Sibling pins carrying the 4039/151/134
+    literals enter this class (each records its own tip's
+    measure); this lane's provenance entry records BOTH
+    numbers verbatim in the loader chain.
+  * defect-residual pins -- rev lanes' defect_* asserts
+    awaiting their corr lanes (expected-red by design).
+  * tcg-boot-smoke CI is broken at infra level (billing
+    annotation, ~2s failures) -- cited, not chased.
+
+SECOND PASS -- paired base-vs-HEAD suite diff:
+  base suite: /tmp/w25ef-base2 detached worktree @ merge-base
+    a46d8c513 (post-signalfd-merge tip), CARGO_TARGET_DIR=
+    /tmp/w25ef-base2-target;
+    invocation `cd /tmp && RUST_MIN_STACK=16777216
+    R01A_HOST_REPO_ROOT=/tmp/w25ef-base2 cargo test
+    --manifest-path /tmp/w25ef-base2/kernel/tests/r01a-host/
+    Cargo.toml --lib` ->
+      test result: FAILED. 10349 passed; 715 failed;
+      19 ignored; finished in 95.33s
+  head suite: same invocation against
+    /home/ubuntu/repos/veridian-os-w25-eventfd @ HEAD
+    (rebased onto a46d8c513, the post-signalfd-merge tip),
+    CARGO_TARGET_DIR=/tmp/w25ef-head2-target ->
+      test result: FAILED. 10307 passed; 765 failed;
+      19 ignored; finished in 99.03s
+    Own module: 8/8 green (`cargo test --lib r_w25_eventfd`).
+
+  FAILED-set comm diff (sorted lists, test-name-only
+  extraction `^    <test>::path$` inside the awk
+  '/^failures:$/,/^test result:/' window; panic-trace
+  `left:`/`thread` detail lines excluded):
+    base-only (HEALED): 0 -- none; an impl lane heals no
+      pins by construction.
+    head-only (NEW-RED): 50 -- TWO sanctioned classes only:
+      (a) 26 committed-delta scope/record pins -- earlier
+      lanes' file-set/byte-scope/literal cites now see this
+      lane's authored files + the rebased row/decl growth:
+        r_corr_w24_blk_persist_verify::
+            corr_scope_zero_production_bytes
+        r_corr_w24_boot_gen3::corr_scope_is_records_domain
+        r_corr_w24_dns_udp::corr_scope_zero_production_bytes
+        r_corr_w24_http_complete::
+            corr_scope_zero_production_bytes
+        r_corr_w24_hvc0_input::corr_scope_zero_production_
+            bytes
+        r_corr_w24_post_exec_io::corr_scope_is_records_
+            domain
+        r_corr_w25_blk_write_path::corr_scope_zero_
+            production_bytes
+        r_corr_w25_exit_freeze::corr_scope_zero_production_
+            bytes
+        r_corr_w25_fd_notify::
+            corr_rev4_pin_cites_live_heal_literals
+        r_corr_w25_fifo_pipe::corr_rev4_tracker_row_literals
+        r_corr_w25_fifo_pipe::corr_scope_record_surfaces_
+            only
+        r_corr_w25_fileio_persist::corr_scope_record_
+            surfaces_only
+        r_corr_w25_pthread::corr_rev1_heal_verified
+        r_corr_w25_rtc_wallclock::corr_scope_zero_
+            production_bytes
+        r_corr_w25_sysv_shm::corr_scope_record_surfaces_
+            only
+        r_rev_w15_blk_mount::zero_production_bytes
+        r_rev_w15_exception_delivery::zero_production_
+            bytes_rederived
+        r_rev_w15_net_bind::zero_production_bytes_rederived
+        r_rev_w16_nohz_broadcast::zero_production_bytes
+        r_rev_w16_unsafe_docs::bookkeeping
+        r_rev_w19_rng_bind::review_bookkeeping
+        r_rev_w19_second_boot::review_bookkeeping
+        r_rev_w20_pdptr_shadow::zero_unowned_production_
+            bytes
+        r_rev_w21_blk_write::zero_unowned_production_bytes
+        r_rev_w21_cf9_reset::zero_unowned_production_bytes
+        r_rev_w21_console_open::zero_unowned_production_
+            bytes
+        r_rev_w22_blk_persist::zero_unowned_production_
+            bytes
+        r_rev_w25_epoll::negative_check_cannot_pass_stubbed
+        r_rev_w25_epoll::review_bookkeeping
+        r_rev_w25_fd_notify::impl_record_surfaces
+        r_rev_w25_fifo_pipe::
+            defect_n_w25fp_rev4_tracker_row_stale_literals
+        r_rev_w25_fifo_pipe::impl_record_surfaces
+        r_rev_w25_file_mmap::impl_scope_zero_production
+        r_w24_http_complete::lane_scope_is_evidence_only
+        r_w25_vcpu_inject::scope_zero_production_bytes
+      (b) 14 superseded stage_span literal pins -- every
+      sibling pin still asserting the pre-merge 4039/151/134
+      measure, superseded by this lane's merged-union
+      re-measure to 4040/152/135 (each records its own tip's
+      truth; sanctioned, never chased):
+        r_rev_w25_epoll::stage_span_demand_rederived
+        r_rev_w25_fd_notify::
+            defect_n_w25fd_rev4_stage_span_pin_literals
+        r_rev_w25_posix_mq::stage_span_reaimed_honestly
+        r_rev_w25_splice::stage_span_reaimed_honestly
+        r_rev_w25_sysv_shm::stage_span_reaimed_honestly
+        r_w25_epoll::stage_span_reaimed
+        r_w25_fcntl_lock::stage_span_reaimed
+        r_w25_fd_notify::stage_span_reaimed
+        r_w25_fifo_pipe::stage_span_reaimed
+        r_w25_inotify::stage_span_reaimed
+        r_w25_posix_mq::stage_span_reaimed
+        r_w25_pthread::stage_span_reaimed
+        r_w25_signalfd::stage_span_reaimed
+        r_w25_splice::stage_span_reaimed
+        r_w25_sysv_shm::stage_span_reaimed
+      Every name asserts a frozen literal from its own lane's
+      tip -- the sanctioned classes, not new defects. Zero
+      r_w25_eventfd:: names in either set -- the lane's own
+      eight pins are green on the merged tree.

@@ -12347,6 +12347,28 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25sf_ms2 = 0u64;
     let mut w25sf_unb = 0u64;
     let mut w25sf_all = 0u64;
+
+    // W25 (eventfd): the anon-inode counter + timer fd lane's
+    // stage-marker ledger -- the `w25ef` lines (init/efd/acc/
+    // pol/sat/sem/sct/frk/shr/rp/tfd/one/per/all) plus the
+    // forked child's go/ack-serialized `w25ec wr`. `<stage>
+    // fail` abort marks never count; the census prints strictly
+    // after w25sf's ledger.
+    let mut w25ef_ini = 0u64;
+    let mut w25ef_efd = 0u64;
+    let mut w25ef_acc = 0u64;
+    let mut w25ef_pol = 0u64;
+    let mut w25ef_sat = 0u64;
+    let mut w25ef_sem = 0u64;
+    let mut w25ef_sct = 0u64;
+    let mut w25ef_frk = 0u64;
+    let mut w25ef_shr = 0u64;
+    let mut w25ef_rp = 0u64;
+    let mut w25ef_tfd = 0u64;
+    let mut w25ef_one = 0u64;
+    let mut w25ef_per = 0u64;
+    let mut w25ef_all = 0u64;
+    let mut w25ec_wr = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -15508,6 +15530,68 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25sf all ") {
                                             w25sf_all += 1;
+                                        }
+
+                                        // W25 (eventfd): the
+                                        // anon-inode counter +
+                                        // timer fd chain's stage
+                                        // markers (`w25ef <stage>`)
+                                        // + the forked child's
+                                        // `w25ec wr`. `<stage>
+                                        // fail` abort marks never
+                                        // count as their stages.
+                                        if uart.line(n).contains("w25ef init ") {
+                                            w25ef_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25ef efd ")
+                                            && !uart.line(n).contains("efd fail")
+                                        {
+                                            w25ef_efd += 1;
+                                        }
+                                        if uart.line(n).contains("w25ef acc ") {
+                                            w25ef_acc += 1;
+                                        }
+                                        if uart.line(n).contains("w25ef pol ") {
+                                            w25ef_pol += 1;
+                                        }
+                                        if uart.line(n).contains("w25ef sat ") {
+                                            w25ef_sat += 1;
+                                        }
+                                        if uart.line(n).contains("w25ef sem ")
+                                            && !uart.line(n).contains("sem fail")
+                                        {
+                                            w25ef_sem += 1;
+                                        }
+                                        if uart.line(n).contains("w25ef sct ") {
+                                            w25ef_sct += 1;
+                                        }
+                                        if uart.line(n).contains("w25ef frk ")
+                                            && !uart.line(n).contains("frk fail")
+                                        {
+                                            w25ef_frk += 1;
+                                        }
+                                        if uart.line(n).contains("w25ef shr ") {
+                                            w25ef_shr += 1;
+                                        }
+                                        if uart.line(n).contains("w25ef rp ") {
+                                            w25ef_rp += 1;
+                                        }
+                                        if uart.line(n).contains("w25ef tfd ")
+                                            && !uart.line(n).contains("tfd fail")
+                                        {
+                                            w25ef_tfd += 1;
+                                        }
+                                        if uart.line(n).contains("w25ef one ") {
+                                            w25ef_one += 1;
+                                        }
+                                        if uart.line(n).contains("w25ef per ") {
+                                            w25ef_per += 1;
+                                        }
+                                        if uart.line(n).contains("w25ef all ") {
+                                            w25ef_all += 1;
+                                        }
+                                        if uart.line(n).contains("w25ec wr ") {
+                                            w25ec_wr += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -19796,6 +19880,63 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25sf all ") {
             w25sf_all += 1;
         }
+
+        // W25 (eventfd): same needles as the exit-loop site --
+        // the `w25ef` stage lines + the child's `w25ec wr`;
+        // `<stage> fail` aborts never count.
+        if uart.line(uart.pending()).contains("w25ef init ") {
+            w25ef_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ef efd ")
+            && !uart.line(uart.pending()).contains("efd fail")
+        {
+            w25ef_efd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ef acc ") {
+            w25ef_acc += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ef pol ") {
+            w25ef_pol += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ef sat ") {
+            w25ef_sat += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ef sem ")
+            && !uart.line(uart.pending()).contains("sem fail")
+        {
+            w25ef_sem += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ef sct ") {
+            w25ef_sct += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ef frk ")
+            && !uart.line(uart.pending()).contains("frk fail")
+        {
+            w25ef_frk += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ef shr ") {
+            w25ef_shr += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ef rp ") {
+            w25ef_rp += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ef tfd ")
+            && !uart.line(uart.pending()).contains("tfd fail")
+        {
+            w25ef_tfd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ef one ") {
+            w25ef_one += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ef per ") {
+            w25ef_per += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ef all ") {
+            w25ef_all += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ec wr ") {
+            w25ec_wr += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -21210,6 +21351,45 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25sf_unb);
     print(" all=");
     print_u64(w25sf_all);
+    print("\n");
+
+
+    // W25 (eventfd) census: the anon-inode marker-line ledger,
+    // leg-verified -- every `init`/`efd`/`acc`/`pol`/`sat`/
+    // `sem`/`sct`/`frk`/`shr`/`rp`/`tfd`/`one`/`per`/`all` line
+    // the UART door carried plus the forked child's `w25ec wr`;
+    // a short count names the eventfd/timerfd stage the wire
+    // never saw.
+    print("[vmm_smoke] w25ef done: ini=");
+    print_u64(w25ef_ini);
+    print(" efd=");
+    print_u64(w25ef_efd);
+    print(" acc=");
+    print_u64(w25ef_acc);
+    print(" pol=");
+    print_u64(w25ef_pol);
+    print(" sat=");
+    print_u64(w25ef_sat);
+    print(" sem=");
+    print_u64(w25ef_sem);
+    print(" sct=");
+    print_u64(w25ef_sct);
+    print(" frk=");
+    print_u64(w25ef_frk);
+    print(" shr=");
+    print_u64(w25ef_shr);
+    print(" rp=");
+    print_u64(w25ef_rp);
+    print(" tfd=");
+    print_u64(w25ef_tfd);
+    print(" one=");
+    print_u64(w25ef_one);
+    print(" per=");
+    print_u64(w25ef_per);
+    print(" all=");
+    print_u64(w25ef_all);
+    print(" wr=");
+    print_u64(w25ec_wr);
     print("\n");
 
     // W18 (syscall-census) census: the exit-sampled frame ledger --
