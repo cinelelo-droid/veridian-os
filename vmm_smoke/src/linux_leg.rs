@@ -12282,6 +12282,28 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25in_rmw = 0u64;
     let mut w25in_sup = 0u64;
     let mut w25in_all = 0u64;
+    // W25 (sysv-shm): the SysV shared-memory chain's stage-marker
+    // ledger -- the parent's `w25ss` lines (init/get/at/frk/nt3/
+    // b2a/rp/nt1/dt/nt0/rm/rmv/all) and the forked child's `w25sc`
+    // lines (cat/chk/wr/cdt). `<stage> fail` abort marks never
+    // count; the census prints strictly after w25fp's ledger.
+    let mut w25ss_ini = 0u64;
+    let mut w25ss_get = 0u64;
+    let mut w25ss_at = 0u64;
+    let mut w25ss_frk = 0u64;
+    let mut w25ss_nt3 = 0u64;
+    let mut w25ss_b2a = 0u64;
+    let mut w25ss_rp = 0u64;
+    let mut w25ss_nt1 = 0u64;
+    let mut w25ss_dt = 0u64;
+    let mut w25ss_nt0 = 0u64;
+    let mut w25ss_rm = 0u64;
+    let mut w25ss_rmv = 0u64;
+    let mut w25ss_all = 0u64;
+    let mut w25sc_cat = 0u64;
+    let mut w25sc_chk = 0u64;
+    let mut w25sc_wr = 0u64;
+    let mut w25sc_cdt = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -15215,6 +15237,84 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25in all ") {
                                             w25in_all += 1;
+                                        }
+                                        // W25 (sysv-shm): the
+                                        // shm IPC chain's stage
+                                        // markers (space-form
+                                        // `w25ss <stage>`; the
+                                        // `w25sc` needles are the
+                                        // forked child's side).
+                                        // `<stage> fail` abort
+                                        // marks never count.
+                                        if uart.line(n).contains("w25ss init ")
+                                            && !uart.line(n).contains("init fail")
+                                        {
+                                            w25ss_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25ss get ")
+                                            && !uart.line(n).contains("get fail")
+                                        {
+                                            w25ss_get += 1;
+                                        }
+                                        if uart.line(n).contains("w25ss at ")
+                                            && !uart.line(n).contains("at fail")
+                                        {
+                                            w25ss_at += 1;
+                                        }
+                                        if uart.line(n).contains("w25ss frk ")
+                                            && !uart.line(n).contains("frk fail")
+                                        {
+                                            w25ss_frk += 1;
+                                        }
+                                        if uart.line(n).contains("w25ss nt3 ") {
+                                            w25ss_nt3 += 1;
+                                        }
+                                        if uart.line(n).contains("w25ss b2a ") {
+                                            w25ss_b2a += 1;
+                                        }
+                                        if uart.line(n).contains("w25ss rp ") {
+                                            w25ss_rp += 1;
+                                        }
+                                        if uart.line(n).contains("w25ss nt1 ") {
+                                            w25ss_nt1 += 1;
+                                        }
+                                        if uart.line(n).contains("w25ss dt ") {
+                                            w25ss_dt += 1;
+                                        }
+                                        if uart.line(n).contains("w25ss nt0 ") {
+                                            w25ss_nt0 += 1;
+                                        }
+                                        if uart.line(n).contains("w25ss rm ") {
+                                            w25ss_rm += 1;
+                                        }
+                                        if uart.line(n).contains("w25ss rmv ") {
+                                            w25ss_rmv += 1;
+                                        }
+                                        if uart.line(n).contains("w25ss all ") {
+                                            w25ss_all += 1;
+                                        }
+                                        // w25sc: the forked
+                                        // child side -- `cat` the
+                                        // independent attach,
+                                        // `chk` the byte-exact
+                                        // verify of the parent's
+                                        // pattern, `wr` the
+                                        // return-pattern write,
+                                        // `cdt` the own-attach
+                                        // shmdt.
+                                        if uart.line(n).contains("w25sc cat ")
+                                            && !uart.line(n).contains("cat fail")
+                                        {
+                                            w25sc_cat += 1;
+                                        }
+                                        if uart.line(n).contains("w25sc chk ") {
+                                            w25sc_chk += 1;
+                                        }
+                                        if uart.line(n).contains("w25sc wr ") {
+                                            w25sc_wr += 1;
+                                        }
+                                        if uart.line(n).contains("w25sc cdt ") {
+                                            w25sc_cdt += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -19304,6 +19404,70 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25in all ") {
             w25in_all += 1;
         }
+        // W25 (sysv-shm): same needles as the exit-loop site --
+        // the parent's `w25ss` stage lines and the child's
+        // `w25sc` lines; `<stage> fail` aborts never count.
+        if uart.line(uart.pending()).contains("w25ss init ")
+            && !uart.line(uart.pending()).contains("init fail")
+        {
+            w25ss_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ss get ")
+            && !uart.line(uart.pending()).contains("get fail")
+        {
+            w25ss_get += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ss at ")
+            && !uart.line(uart.pending()).contains("at fail")
+        {
+            w25ss_at += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ss frk ")
+            && !uart.line(uart.pending()).contains("frk fail")
+        {
+            w25ss_frk += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ss nt3 ") {
+            w25ss_nt3 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ss b2a ") {
+            w25ss_b2a += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ss rp ") {
+            w25ss_rp += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ss nt1 ") {
+            w25ss_nt1 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ss dt ") {
+            w25ss_dt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ss nt0 ") {
+            w25ss_nt0 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ss rm ") {
+            w25ss_rm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ss rmv ") {
+            w25ss_rmv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ss all ") {
+            w25ss_all += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sc cat ")
+            && !uart.line(uart.pending()).contains("cat fail")
+        {
+            w25sc_cat += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sc chk ") {
+            w25sc_chk += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sc wr ") {
+            w25sc_wr += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sc cdt ") {
+            w25sc_cdt += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -20580,6 +20744,48 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25in_sup);
     print(" all=");
     print_u64(w25in_all);
+    print("\n");
+
+    // W25 (sysv-shm) census: the SysV shared-memory marker-line
+    // ledger, leg-verified -- every `init`/`get`/`at`/`frk`/
+    // `nt3`/`b2a`/`rp`/`nt1`/`dt`/`nt0`/`rm`/`rmv`/`all` parent
+    // line and every `cat`/`chk`/`wr`/`cdt` child line the UART
+    // door carried; a short count names the shm stage the wire
+    // never saw (get=0 is the honest ENOSYS bound).
+    print("[vmm_smoke] w25ss done: ini=");
+    print_u64(w25ss_ini);
+    print(" get=");
+    print_u64(w25ss_get);
+    print(" at=");
+    print_u64(w25ss_at);
+    print(" frk=");
+    print_u64(w25ss_frk);
+    print(" nt3=");
+    print_u64(w25ss_nt3);
+    print(" b2a=");
+    print_u64(w25ss_b2a);
+    print(" rp=");
+    print_u64(w25ss_rp);
+    print(" nt1=");
+    print_u64(w25ss_nt1);
+    print(" dt=");
+    print_u64(w25ss_dt);
+    print(" nt0=");
+    print_u64(w25ss_nt0);
+    print(" rm=");
+    print_u64(w25ss_rm);
+    print(" rmv=");
+    print_u64(w25ss_rmv);
+    print(" all=");
+    print_u64(w25ss_all);
+    print(" cat=");
+    print_u64(w25sc_cat);
+    print(" chk=");
+    print_u64(w25sc_chk);
+    print(" wr=");
+    print_u64(w25sc_wr);
+    print(" cdt=");
+    print_u64(w25sc_cdt);
     print("\n");
 
     // W18 (syscall-census) census: the exit-sampled frame ledger --

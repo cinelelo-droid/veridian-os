@@ -1021,3 +1021,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # sorted FAILED-name diffs + healed/new-red classification)
 !kernel/logs/audit-merge-33/**/*.log
 !kernel/logs/audit-merge-33/**/*.txt
+# w25-sysv-shm lane evidence dir (the verbatim carrier log --
+# the sysv-shm stage marks, the go/ack-serialized child marks,
+# and the w25ss done census line all live inside it)
+!kernel/logs/w25-sysv-shm/**/*.log
+!kernel/logs/w25-sysv-shm/**/*.txt
