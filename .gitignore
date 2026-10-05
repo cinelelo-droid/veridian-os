@@ -1246,3 +1246,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # classification under kernel/logs/corr-w25-dns-resolve/)
 !kernel/logs/corr-w25-dns-resolve/**/*.log
 !kernel/logs/corr-w25-dns-resolve/**/*.txt
+# rev-w25-rlimit-rusage lane evidence dir (the hostile
+# review's re-derived needle slices + source audit +
+# suite-diff; the four defect pins stay expected-red
+# until the heal/corr surfaces land).
+!kernel/logs/rev-w25-rlimit-rusage/**/*.log
+!kernel/logs/rev-w25-rlimit-rusage/**/*.txt
