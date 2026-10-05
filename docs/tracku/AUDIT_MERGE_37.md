@@ -95,3 +95,13 @@ summary.
 - Zero kernel/src/shared/libveridian/init/vmm_smoke/tools
   bytes -- audit doc + lane doc + census pins + evidence +
   bookkeeping admits only.
+
+## Post-window note
+
+PR-merge maintenance merge onto `ce49b875d` (seven first-parent
+commits past the audited tip): union resolution on TRACK-U /
+lib.rs / .gitignore. c-AM37-1 healed inside `744e8ff14`'s union
+(heal pin now green); m-AM37-1/2/3 still live, expected-red.
+`10ef2adec`'s dropped `| corr-w25-posix-timer |` row restored by
+this lane's union (charged to the successor window). Census
+re-aims: rows 900, decls 1,118, defect sites 779.

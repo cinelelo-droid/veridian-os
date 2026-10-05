@@ -253,16 +253,21 @@ mod tests {
         let loader = read_anchor(LOADER);
         // TRACK-U row census: 888 at window bound -> 894 at
         // the audited tip (+6 lane rows, zero dup labels,
-        // newest-appended END order preserved), +1 this
-        // lane's END row = 895 on this branch.
+        // newest-appended END order preserved). Post-window
+        // (PR-merge maintenance merge with ce49b875d): +5
+        // post-window lane rows, +1 `| corr-w25-posix-timer |`
+        // row restored by this lane's union (10ef2adec dropped
+        // it post-window -- integrator-owned, the successor
+        // audit's window), +1 this lane's END row = 900.
         assert_eq!(
             track.lines().filter(|l| l.starts_with("| ")).count(),
-            895, /* Re-aim (audit-merge-37): audited tip 894 + own row */
+            900, /* Re-aim (audit-merge-37): post-merge 899 + own row */
             "TRACK-U row census drifted"
         );
         // Zero committed conflict markers on the junction
-        // files other than .gitignore (whose live block is
-        // pinned by heal_c_am37_1).
+        // files (.gitignore's c-AM37-1 block was healed
+        // post-window inside 744e8ff14's union resolution --
+        // heal_c_am37_1 binds the healed singleton form).
         for (name, text) in [
             (TRACKER, &track),
             (LIB, &lib),
@@ -337,7 +342,7 @@ mod tests {
             "stray rlimit prov tail back on the pm_delegation row"
         );
         // .gitignore negation pairs for all six window lanes
-        // are singletons (inside or outside the marker block).
+        // are singletons on the healed (post-744e8ff14) file.
         for (_, _, dir) in LANES {
             for ext in ["log", "txt"] {
                 let n = format!("!kernel/logs/{dir}/**/*.{ext}");
@@ -368,7 +373,7 @@ mod tests {
         }
         let decl_total = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
-            decl_total, 1_113, /* Re-aim (audit-merge-37): audited tip 1112 + own decl */
+            decl_total, 1_118, /* Re-aim (audit-merge-37): post-merge 1117 + own decl */
             "decl census drifted"
         );
         let mut seen = std::collections::HashSet::new();
@@ -604,13 +609,15 @@ mod tests {
                 sites += t.matches("fn defect_").count();
             }
         }
-        // Audited tip 759 + own-file `fn defect_` text
-        // sites (the defect fn lines, the census fn, and
-        // the needle/comment references).
+        // Audited tip 759 + the 10 post-window rev pins at
+        // the merged tip (rev-w25-memfd-seal x5 +
+        // rev-w25-rlimit-rusage x5 = 769) + own-file `fn
+        // defect_` text sites (the defect fn lines, the
+        // census fn, and the needle/comment references).
         assert_eq!(
             sites,
-            759 + 11, // audited tip 759 + own-file `fn defect_` text sites
-            "defect fn-site census drifted (audited 759 + own-file sites)"
+            769 + 10, // post-merge 769 + own-file `fn defect_` text sites
+            "defect fn-site census drifted (post-merge 769 + own-file sites)"
         );
     }
 
@@ -773,7 +780,11 @@ mod tests {
     /// inside is complete (the memfd/rlimit/dns-rev
     /// negations on the HEAD side, the corr-posix-timer
     /// pair on the P2 side); the healed state keeps all
-    /// four pairs, one each, marker-free.
+    /// four pairs, one each, marker-free. POST-WINDOW:
+    /// healed inside `744e8ff14`'s merge union resolution
+    /// (the first merge past the audited tip stripped the
+    /// block, union content retained) -- this pin now
+    /// binds the healed state, green at the merged tip.
     #[test]
     fn heal_c_am37_1_gitignore_markers() {
         let gi = read_anchor(GITIGNORE);

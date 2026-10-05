@@ -70,3 +70,10 @@ pre-reword run showed exactly those two extra head-only
 reds (the pre-reword run's 31-name head-only
 list carried both sweeps; the committed post-reword list is
 the 29-name classified set).
+
+POST-MERGE NOTE: PR-merge maintenance merge onto ce49b875d (7
+first-parents past audited tip). Union resolution applied;
+c-AM37-1 healed inside 744e8ff14's union (pin green); m's still
+live; 10ef2adec's dropped | corr-w25-posix-timer | row restored
+by this union (successor window's charge). Census re-aims
+900/1118/779. Head suite re-run on the merged tree below.

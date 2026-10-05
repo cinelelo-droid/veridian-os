@@ -24,9 +24,7 @@ r_audit_merge14_w1::tests::merge_unions_verified
 r_audit_merge15_w1::tests::merge_unions_verified
 r_audit_merge16_w1::tests::heal_n_am16_3_doc_cells_remapped
 r_audit_merge16_w1::tests::merge_unions_verified
-r_audit_merge17_w1::tests::heal_c_am17_1_gitignore_markers
 r_audit_merge17_w1::tests::merge_unions_verified
-r_audit_merge18::tests::heal_c_am18_1_gitignore_markers
 r_audit_merge18::tests::merge_unions_verified
 r_audit_merge19::tests::heal_n_am19_1_decl_templates_restored
 r_audit_merge19::tests::merge_unions_verified
@@ -68,7 +66,6 @@ r_audit_merge36::tests::merge_unions_verified
 r_audit_merge37::tests::defect_m_am37_1_memfd_end_decl_lines_dropped
 r_audit_merge37::tests::defect_m_am37_2_acct_row_resolved_to_prefix
 r_audit_merge37::tests::defect_m_am37_3_posix_timer_row_resolved_to_prefix
-r_audit_merge37::tests::heal_c_am37_1_gitignore_markers
 r_audit_merge4::tests::central_table_at_merged_truth
 r_audit_merge4::tests::marker_provenance
 r_audit_merge8::tests::merge_unions_verified
@@ -148,6 +145,7 @@ r_corr_w24_multi_conn::tests::corr_scope_is_test_domain
 r_corr_w24_third_reset_bound::tests::corr_scope_zero_production_bytes
 r_corr_w25_acct::tests::corr_rev3_kallsyms_entry_name
 r_corr_w25_acct::tests::corr_scope_records_and_declared_surfaces_only
+r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
 r_corr_w25_epoll::tests::corr_scope_zero_production_bytes
 r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
 r_corr_w25_fd_notify::tests::corr_rev4_pin_cites_live_heal_literals
@@ -158,6 +156,8 @@ r_corr_w25_file_mmap::tests::corr_scope_records_and_test_domain
 r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
 r_corr_w25_fork_exec::tests::corr_scope_zero_production_bytes
 r_corr_w25_inotify::tests::corr_scope_zero_production_bytes
+r_corr_w25_memfd_seal::tests::corr_defect_pins_verbatim
+r_corr_w25_memfd_seal::tests::corr_scope_declared_surfaces
 r_corr_w25_mmap_fault::tests::corr_scope_zero_production_bytes
 r_corr_w25_mount_fs::tests::corr_scope_zero_production_bytes
 r_corr_w25_posix_mq::tests::corr_rev2_stale_needle_not_live
@@ -168,6 +168,7 @@ r_corr_w25_posix_timer::tests::corr_scope_declared_surfaces
 r_corr_w25_pthread::tests::corr_rev1_heal_verified
 r_corr_w25_pthread::tests::corr_scope_record_surfaces_only
 r_corr_w25_ptrace::tests::corr_scope_persona_and_records_only
+r_corr_w25_rlimit_rusage::tests::corr_scope_declared_surfaces
 r_corr_w25_signal_delivery::tests::corr_scope_zero_production_bytes
 r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
 r_corr_w25_splice::tests::corr_scope_record_surfaces_only
@@ -376,7 +377,6 @@ r_rev_w16_unsafe_docs::tests::deferred_rows_markerless
 r_rev_w16_unsafe_docs::tests::lane_coverage_480
 r_rev_w16_unsafe_docs::tests::marker_census_recount
 r_rev_w16_unsafe_docs::tests::sweep_reconcile_numbers
-r_rev_w17_cfg_decode_garbage::tests::n_w17cg_rev3_merge_leaked_diff3
 r_rev_w17_clean_reboot::tests::mechanism_verbatim_at_merge_tip
 r_rev_w17_inject_starvation::tests::demote_block_on_both_commit_arms
 r_rev_w17_inject_starvation::tests::pending_preserve_verified
@@ -394,9 +394,7 @@ r_rev_w1_vmx_exec_kvm::tests::evidence_and_bookkeeping
 r_rev_w20_shell_interact::tests::stage_span_and_rngprobe_reaim
 r_rev_w21_arp_resolve::tests::wire_stages_only_on_observed_solicitation
 r_rev_w21_cf9_reset::tests::door_semantics_rederived
-r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
 r_rev_w21_console_open::tests::staged_door_gate_and_fifo_rederived
-r_rev_w21_console_open::tests::zero_unowned_production_bytes
 r_rev_w21_efer_door::tests::production_scope_exactly_three_files
 r_rev_w22_blk_persist::tests::defect_m_w22bp_rev1_tracku_b2_census
 r_rev_w22_second_boot_bound::tests::defect_n_w22sbb_rev3_exit_census_is_exits
@@ -438,9 +436,6 @@ r_rev_w25_acpi_poweroff::tests::defect_n_w25po_rev4_diag_cmdtxt_missing
 r_rev_w25_acpi_poweroff::tests::impl_scope_and_lane_bookkeeping
 r_rev_w25_acpi_poweroff::tests::union_stage_span_remeasure_disclosed
 r_rev_w25_blk_write_path::tests::scope_zero_production_bytes
-r_rev_w25_dns_resolve::tests::defect_m_w25dr_rev1_query_wireform_falsified
-r_rev_w25_dns_resolve::tests::defect_n_w25dr_rev2_tracker_pin_count
-r_rev_w25_dns_resolve::tests::defect_n_w25dr_rev3_unexercised_surface_unnamed
 r_rev_w25_dns_resolve::tests::stage_span_chain_honest
 r_rev_w25_epoll::tests::negative_check_cannot_pass_stubbed
 r_rev_w25_epoll::tests::review_bookkeeping
@@ -470,6 +465,8 @@ r_rev_w25_guest_shell::tests::defect_n_w25gs_rev3_s5_commit_wording
 r_rev_w25_guest_shell::tests::impl_scope_and_heals
 r_rev_w25_inotify::tests::impl_record_surfaces
 r_rev_w25_inotify::tests::impl_scope_zero_production
+r_rev_w25_memfd_seal::tests::merge_scope_zero_production_bytes
+r_rev_w25_memfd_seal::tests::stage_span_chain_honest
 r_rev_w25_mmap_fault::tests::impl_scope_and_lane_bookkeeping
 r_rev_w25_mount_fs::tests::review_bookkeeping
 r_rev_w25_posix_mq::tests::defect_m_w25mq_rev2_am32_stale_needle_is_live
@@ -800,3 +797,4 @@ r_w9_native_halt_console::tests::evidence_and_bookkeeping
 r_wave4_corr::tests::kernel_recount_measured
 r_wave5_corr::tests::kernel_src_recount_at_lane_truth
 r_wave_a_c6::tests::init_src_file_set_and_loc_final
+result: FAILED. 10736 passed; 799 failed; 19 ignored; 0 measured; 0 filtered out; finished in 76.09s

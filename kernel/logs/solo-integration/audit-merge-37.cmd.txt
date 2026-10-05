@@ -179,3 +179,56 @@ names out of the ledger -- the first row text self-tripped
 the TRACKER `<<<<<<<` substring sweeps in
 repair_merges_verified + union_merge_hygiene, both green
 again after the reword; see classify.txt note).
+
+POST-MERGE (PR-merge maintenance merge onto ce49b875d):
+Seven first-parent commits landed past the audited tip while the
+PR was open (five lane landings + lane/heal commits incl.
+9d0fa17f2 restoring | w25-rlimit-rusage-rev |). This lane merged
+origin/wave1/integration with a union resolution on the three
+conflicted junction files:
+- TRACK-U: kept the five post-window lane rows, restored
+  | corr-w25-posix-timer | (dropped post-window by 10ef2adec --
+  integrator-owned, the successor audit's window), own END row
+  last.
+- lib.rs: the five post-window END decl blocks then own decl at
+  END; MODS/ROWS sorted admits unchanged (audit-space neighbors
+  r_audit_merge36 / r_audit_pmint and | audit-merge-36 | /
+  | audit-mm-1 | still hold).
+- .gitignore: dropped the residual stray marker line (the healed
+  upstream resolution had already stripped the c-AM37-1 block
+  inside 744e8ff14's union), kept the five post-window negation
+  blocks then own pair at END.
+Post-merge finding state: c-AM37-1 HEALED inside 744e8ff14's
+union resolution (heal_c_am37_1 now binds the healed form,
+GREEN); m-AM37-1/2/3 still live at the merged tip -- the three
+defect_m_am37_* pins stay expected-red. Census re-aims: rows
+895 -> 900, decls 1113 -> 1118, defect sites 770 -> 779
+(post-window rev pins +10). Loader literals unchanged (5,260
+lines, arm => 5_260, limit: 4047 x1, demand 159 x3, 118 arm
+sites emit-after-check).
+
+POST-MERGE GATES (merged tree cdb1e1c7a, base still 01f81be2d):
+- own-module: `cargo test --lib r_audit_merge37::` = 13 passed /
+  3 failed -- the 3 = defect_m_am37_1/2/3 expected-red (live);
+  heal_c_am37_1 GREEN post-window.
+- paired head suite: test result: FAILED. 10736 passed; 799
+  failed; 19 ignored; 0 measured; 0 filtered out; finished in
+  76.09s (committed suite-head.log re-run on the merged tree;
+  suite-head-failed.txt 800 names incl. the `result:` line).
+- comm head-only 29: own defect_m_am37_* x3 + m-AM37-2 named
+  witness (corr_rev3_kallsyms_entry_name) + m-AM37-3 named
+  witness (corr_rev2_windows_named_flush_dominated) +
+  sanctioned corr_defect_pins_verbatim re-anchors x2 +
+  head-relative scope-record class x12 (nine
+  corr_scope_record{s,}_surfaces* + three
+  corr_scope_declared_surfaces on the post-window corr lanes) +
+  stage_span literal-drift class x7 (stage_span_chain_honest x3
+  + stage_span_reaimed x4) + r_rev_w16 bookkeeping x1 +
+  rev_w25_memfd_seal merge_scope_zero_production_bytes x1.
+  (Dropped from the pre-merge head-only set: heal_c_am37_1 +
+  the three marker-sweep attributions -- c-AM37-1 healed.)
+- comm base-only 10: the seven rev-w25-acct defect pins healed
+  in-window by the corr landing + three rev_* _w2x
+  zero_unowned_production_bytes structural two-dot range reads
+  (w20_pdptr_shadow + post-window w21_cf9_reset +
+  w21_console_open).

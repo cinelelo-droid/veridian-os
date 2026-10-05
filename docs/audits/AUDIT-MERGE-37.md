@@ -279,3 +279,40 @@ silent falsification.
   RUSTFLAGS) -- the FEATURED union ELF measured above.
 - `bash tools/check-abi-freeze.sh`; `rustfmt --edition 2021`
   on the pin file; US-ASCII sweep on every authored file.
+
+## Post-window note (PR-merge maintenance merge onto `ce49b875d`)
+
+The audited tip moved while this PR was open: `wave1/integration`
+advanced seven first-parent commits (five lane landings `744e8ff14`
+rev-w25-memfd-seal, `44471e336` corr-w25-dns-resolve, `10ef2adec`
+rev-w25-rlimit-rusage, `c4b9f3ede` corr-w25-memfd-seal, `ce49b875d`
+corr-w25-rlimit-rusage, plus lane/heal commits incl. `9d0fa17f2`
+restoring `| w25-rlimit-rusage-rev |`). This lane merged
+`origin/wave1/integration` at `ce49b875d` with a union resolution;
+the verdict above stands as audited at `9efdc3137`. Post-merge
+state of this window's findings:
+
+- **c-AM37-1 HEALED post-window** -- `744e8ff14`'s union resolution
+  stripped the .gitignore marker block, all four window-lane
+  negation pairs retained singleton, zero markers at the merged
+  tip. `heal_c_am37_1` now binds the healed form: GREEN.
+- **m-AM37-1 / m-AM37-2 / m-AM37-3 still live** at the merged tip
+  (the two memfd END-decl comment lines still absent; the acct row
+  still carries `__acct_update_integrals`; the posix-timer row
+  still carries the pre-F-2 phrasing). The three `defect_m_am37_*`
+  pins stay expected-red on the integrator/corr heal path.
+- **New post-window integrator defect surfaced** (the successor
+  audit's window, not charged here): `10ef2adec` dropped
+  `| corr-w25-posix-timer |` from the ledger. This lane's union
+  restored it; the drop remains charged to `10ef2adec`.
+- **Census re-aims on the merged tip**: TRACK-U rows 895 -> 900
+  (+5 post-window lanes +1 restored row +1 own), `pub mod` decls
+  1,113 -> 1,118, `fn defect_` text sites 770 -> 779 (post-window
+  rev pins +10). Loader literals unchanged: 5,260 lines, arm
+  `=> 5_260`, `limit: 4047` singleton, `demand 159` x3, 118
+  census-arm sites all still emit-after-check.
+- **Post-merge gates**: own-module 13 passed / 3 failed (the
+  three live `defect_m_am37_*` pins; `heal_c_am37_1` green);
+  paired head suite re-run on the merged tree 10,736p/799f,
+  comm head-only 29 / base-only 10, every name classified on
+  the sidecar's POST-MERGE GATES block.
