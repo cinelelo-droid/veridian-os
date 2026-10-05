@@ -1,0 +1,76 @@
+# rev-w25-sysv-shm -- source audit transcript
+# every check re-derived on this tree @bee942bca
+
+## A. emit-then-check ordering (tools/linux-guest/src/w25-sysvshm-init.c)
+-- get: counted mark emits BEFORE `if (!get_ok)` (F-1 evidence)
+223:    int get_ok, at_ok, frk_ok, nt3_ok, b2a_eq, rp_ok, nt1_ok;
+237:    get_ok = shmid >= 0;
+238:    w25_ln_str(&ln, "veridian-ldd guest: w25ss get id=");
+241:    if (!get_ok) {
+244:        w25_ln_str(&ln, "veridian-ldd guest: w25ss get fail rc=");
+375:    ok = get_ok && at_ok && frk_ok && nt3_ok && b2a_eq &&
+-- at: counted mark emits BEFORE `if (!at_ok)` (F-1 evidence)
+223:    int get_ok, at_ok, frk_ok, nt3_ok, b2a_eq, rp_ok, nt1_ok;
+252:    at_ok = va > 0;
+253:    if (at_ok)
+255:    w25_ln_str(&ln, "veridian-ldd guest: w25ss at va=");
+256:    ss_ln_hex16(&ln, (unsigned long)(at_ok ? va : 0));
+258:    ss_ln_long(&ln, at_ok ? 1 : va);
+-- honest stages: frk/cat/pipe emit fail-mark only inside failure branch
+180:        w25_ln_str(&ln, "veridian-ldd guest: w25sc cat fail rc=");
+187:    w25_ln_str(&ln, "veridian-ldd guest: w25sc cat va=");
+267:        w25_mark("veridian-ldd guest: w25ss pipe fail\n");
+272:        w25_mark("veridian-ldd guest: w25ss frk fail\n");
+278:    w25_ln_str(&ln, "veridian-ldd guest: w25ss frk rc=");
+
+## B. doc claims under audit (docs/tracku/W25_SYSV_SHM.md)
+36:The seventeen-mark chain -- the sixteen census-armed
+37:stages plus the uncounted `init`/`all` bookends -- one
+74:  reads, the byte compares, the reap status).
+82:never count as its stage. The `w25ss done` print
+
+## C. sidecar claims under audit (kernel/logs/solo-integration/w25-sysv-shm.cmd.txt)
+19:          interleave before printk-mute landed; same class as the
+181:    -fno-pie -no-pie -Os -Wall -Wextra -fsyntax-only
+183:    errors on the touched .c (only the pre-existing
+
+## D. gcc gate re-run -- -fsyntax-only emits ZERO warnings
+fsyntax-only rc=0 (zero output)
+## D2. real -Os -c compile emits the 3 shared-header warnings
+3
+warnings
+
+## E. merge scope -- git diff --name-only bee942bca^1..bee942bca
+.gitignore
+TRACK-U-NATIVE-USERLAND.md
+docs/tracku/W25_SYSV_SHM.md
+init/src/loader.rs
+kernel/logs/solo-integration/w25-sysv-shm.cmd.txt
+kernel/logs/w25-sysv-shm/carrier-release.host-smp1-m768.cmd.txt
+kernel/logs/w25-sysv-shm/carrier-release.host-smp1-m768.log
+kernel/tests/r01a-host/src/lib.rs
+kernel/tests/r01a-host/src/r_audit_merge32.rs
+kernel/tests/r01a-host/src/r_corr_w25_fd_notify.rs
+kernel/tests/r01a-host/src/r_corr_w25_fifo_pipe.rs
+kernel/tests/r01a-host/src/r_rev_w25_epoll.rs
+kernel/tests/r01a-host/src/r_rev_w25_fd_notify.rs
+kernel/tests/r01a-host/src/r_rev_w25_fifo_pipe.rs
+kernel/tests/r01a-host/src/r_w25_epoll.rs
+kernel/tests/r01a-host/src/r_w25_fcntl_lock.rs
+kernel/tests/r01a-host/src/r_w25_fd_notify.rs
+kernel/tests/r01a-host/src/r_w25_fifo_pipe.rs
+kernel/tests/r01a-host/src/r_w25_inotify.rs
+kernel/tests/r01a-host/src/r_w25_pthread.rs
+kernel/tests/r01a-host/src/r_w25_sysv_shm.rs
+tools/linux-guest/pack-w25-sysvshm-initramfs.sh
+tools/linux-guest/src/w25-sysvshm-init.c
+tools/linux-guest/src/w25-sysvshm-uart.h
+vmm_smoke/src/linux_leg.rs
+zero kernel/src/shared/libveridian bytes; init touched only at loader.rs band literal
+
+## F. loader band literals
+2804:            limit: 4037, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fault, FEATURED re-measure): the earlier featureless re-measure (demand 137) was the wrong member -- the recorded carrier invocation passes --features w22-virtio-console and the hvc0 door is cfg-gated (F-W25FP-REV-1 critical); FEATURED union ELF re-measured on this tree (agent.ld-linked): 123 PT_LOAD pages (99+13+11) + 16 stack + DDENV = demand 140, band 3888..4028 inside fence headroom 4028..4096 /* Re-aim (union corr-w25-udp-datagram onto the FEATURED-healed tip): this lane's corr stage_span provenance block unioned; the band held at 4028 (the lane's own fused-union measure was the same demand 140 = 123 PT_LOAD 99+13+11) */ /* Re-aim (w25-unix-socket): the w25ux census arms grew the first LOAD one page -- FEATURED union ELF re-measured on this tree (agent.ld-linked): 124 PT_LOAD pages (100+13+11) + 16 stack + DDENV = demand 141, band 3888..4029 inside fence headroom 4029..4096 */ /* Re-aim (w25-fd-notify union, FEATURED re-measure): the w25fd census arms + done print grew the first LOAD one page -- FEATURED union ELF re-measured on this tree (agent.ld-linked): 125 PT_LOAD pages (101+13+11) + 16 stack + DDENV = demand 142, band 3888..4030 inside fence headroom 4030..4096 */ /* Re-aim (w25-file-mmap union, FEATURED re-measure): the w25fm tally arms grew the first LOAD one page -- FEATURED union ELF re-measured on this tree (agent.ld-linked): 126 PT_LOAD pages (102+13+11) + 16 stack + DDENV = demand 143, band 3888..4031 inside fence headroom 4031..4096 */ /* Re-aim (w25-epoll) union, FEATURED re-measure: the seventeen w25ep census arms grew the first LOAD one page -- FEATURED union ELF re-measured on this tree (agent.ld-linked): 127 PT_LOAD pages (103+13+11) + 16 stack + DDENV = demand 144, band 3888..4032 inside fence headroom 4032..4096 */ /* Re-aim (w25-pthread): lane-tip FEATURED measure 124 PT_LOAD pages (100+13+11), demand 141, band 3888..4029 -- union demand at merge already 143 (file-mmap union), band holds 4031 (lane measure recorded verbatim, supersession not a defect) */ /* Re-aim (w25-fifo-pipe union, FEATURED re-measure): the twenty w25fp/w25fc census arms + `w25fp done` print grew the first LOAD one page -- FEATURED union ELF re-measured on this merged tree (agent.ld-linked): 128 PT_LOAD pages (104+13+11) + 16 stack + DDENV = demand 145, band 3888..4033 inside fence headroom 4033..4096 */ /* Re-aim (w25-fcntl-lock union, FEATURED re-measure): the nineteen w25lk/w25lc census arms + `w25lk done` print grew the union ELF two pages (first LOAD 104 -> 105, second 13 -> 14) -- FEATURED union ELF re-measured on this tree (agent.ld-linked): 130 PT_LOAD pages (105+14+11) + 16 stack + DDENV = demand 147, band 3888..4035 inside fence headroom 4035..4096 */ /* Re-aim (w25-inotify union, FEATURED re-measure): the fifteen w25in census arms + `w25in done` print grew the union ELF one page (first LOAD 105 -> 106) -- FEATURED union ELF re-measured on this merged tree (agent.ld-linked): 131 PT_LOAD pages (106+14+11) + 16 stack + DDENV = demand 148, band 3888..4036 inside fence headroom 4036..4096 */ /* Re-aim (integrator, w25-sysv-shm union): sysv census arms + `w25ss done` print grew the union ELF one page (first LOAD 106 -> 107) -- FEATURED union ELF re-measured on this merged tree (agent.ld-linked): 132 PT_LOAD pages (107+14+11) + 16 stack + DDENV = demand 149, band 3888..4037 inside fence headroom 4037..4096 */ /* Re-aim (w25-sysv-shm union, FEATURED re-measure): the seventeen w25ss/w25sc census arms + `w25ss done` print grew the union ELF two PT_LOAD pages -- FEATURED union ELF re-measured on this tree (agent.ld-linked, readelf per-segment page-span + 16 stack + DDENV): 130 PT_LOAD pages (105+14+11) = demand 147, band 3888..4035 inside fence headroom 4035..4096 (lane measure recorded verbatim against its own tip; union supersession re-derived at merge) */
+
+## G. artifact hashes re-verified (sidecar claims)
+148:  17e6cb068ec74da5a18ad016c618c165750576f7a49c2994f230e847ea541445,
+150:  0528db156b1c22e174bc62d29559cb633a411706458aa45d198f39c61ee2ba07).

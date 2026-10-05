@@ -1036,6 +1036,14 @@ kernel/logs/w13-virtio-rng/**/target/
 # needle slices + source audit + suite-diff)
 !kernel/logs/rev-w25-fcntl-lock/**/*.log
 !kernel/logs/rev-w25-fcntl-lock/**/*.txt
+# rev-w25-sysv-shm lane evidence dir (the hostile review's
+# evidence slices + source audit + paired suite diff)
+!kernel/logs/rev-w25-sysv-shm/**/*.log
+!kernel/logs/rev-w25-sysv-shm/**/*.txt
+
+# w25-posix-mq lane evidence dir (the carrier log + cmd.txt record)
+!kernel/logs/w25-posix-mq/**/*.log
+!kernel/logs/w25-posix-mq/**/*.txt
 
 # corr-w25-inotify lane evidence dir (paired base/head suite
 # tails + sorted FAILED-name diffs + abi-freeze + pack

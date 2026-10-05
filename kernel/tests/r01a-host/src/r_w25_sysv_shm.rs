@@ -469,16 +469,16 @@ mod tests {
     /// demand 147, band re-aimed 3888..4035 inside the same
     /// fence headroom. /* Re-aim (integrator): w25-sysv-shm
     /// union -- the lane measure is superseded by the merged
-    /// union (132 PT_LOAD pages (107+14+11), demand 149, live
+    /// union (133 PT_LOAD pages (108+14+11), demand 150, live
     /// band 3888..4037); needles assert the live literal. */
     #[test]
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4037",
+            "limit: 4038",
             "Re-aim (w25-sysv-shm",
             "130 PT_LOAD",
-            "demand 149",
+            "demand 150",
         ] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
