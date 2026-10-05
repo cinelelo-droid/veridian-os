@@ -978,3 +978,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # slices + source audit + paired suite FAILED-set diff)
 !kernel/logs/rev-w25-epoll/**/*.log
 !kernel/logs/rev-w25-epoll/**/*.txt
+
+# rev-w25-fifo-pipe lane evidence dir (the hostile review's
+# needle slices + source audit + suite-diff)
+!kernel/logs/rev-w25-fifo-pipe/**/*.log
+!kernel/logs/rev-w25-fifo-pipe/**/*.txt
