@@ -6478,6 +6478,37 @@ struct W12Wire {
     dr_q: u64,
     dr_a: u64,
     dr_o: u64,
+    // W25 (ipv6): the first AF_INET6 wire leg -- the wire's
+    // synthesized link-local peer `W25V6_PEER` (fe80::2)
+    // answering NDP solicitations (a solicited NA, hop 255) and
+    // UDP6 datagrams on `W25V6_PORT` with `W25V6_ANS`+nonce
+    // replies. `v6_nsq` peer-target solicitations observed,
+    // `v6_nas` advertisements staged, `v6_dad` the guest's own
+    // DAD solicitations observed (counted, never answered -- a
+    // peer that answered DAD would veto the guest's own
+    // addrconf), `v6_rsq` router solicitations observed
+    // (counted, never answered -- an RA would install a
+    // default route and collapse the lane's ENETUNREACH
+    // refusal bound), `v6_udq` well-formed requests observed,
+    // `v6_uda` answers staged, `v6_udv` answers verify-folded
+    // clean over the emitted datagram, `v6_udb` malformed
+    // drops, `v6_udk` bad-checksum drops (v6 UDP checksums are
+    // mandatory -- a zero field is a drop, not a skip),
+    // `v6_udf` verify-fold failures (a builder defect, never
+    // expected), `v6_unx` other v6 frames (MLD/hbh-carried,
+    // TCP6, echo -- the named bound). A clean exchange reads
+    // nsq>=1 nas>=1 udq=1 uda=1 udv=1 udb=0 udk=0 udf=0.
+    v6_nsq: u64,
+    v6_nas: u64,
+    v6_dad: u64,
+    v6_rsq: u64,
+    v6_udq: u64,
+    v6_uda: u64,
+    v6_udv: u64,
+    v6_udb: u64,
+    v6_udk: u64,
+    v6_udf: u64,
+    v6_unx: u64,
 }
 
 /// W21 (arp-resolve): the 16-bit one's-complement checksum the
@@ -7050,6 +7081,136 @@ fn w25ud_pkt(
     out[t + 8..t + 8 + mn].copy_from_slice(&msg[..mn]);
     let end = t + 8 + mn;
     let cs = w24_udp_cksum(&W21_GW_IP, gip, &out[t..end]);
+    out[t + 6..t + 8].copy_from_slice(&cs.to_be_bytes());
+    end
+}
+
+/// W25 (ipv6): the first AF_INET6 wire leg -- a synthesized
+/// link-local peer `W25V6_PEER` answering NDP solicitations
+/// with a solicited NA and `W25V6Q`+nonce datagrams on
+/// `W25V6_PORT` with `W25V6_ANS`+nonce replies. In v6 the UDP
+/// checksum is MANDATORY (no zero-means-none), so the request
+/// fold is an accept check, not a skip, and every emitted
+/// datagram computes it and verify-folds before staging.
+/// SYNTHESIZED, same doctrine: every wire-emitted byte is
+/// built in-model -- faithful peer, never loopback.
+const W25V6_PEER: [u8; 16] = [0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2];
+/// W25: the v6 peer's datagram port.
+const W25V6_PORT: u16 = 9566;
+/// W25: the request magic the persona's sendto() leads with --
+/// payload magic + the lane nonce BE32, ten bytes.
+const W25V6_REQ: &[u8] = b"W25V6Q";
+/// W25: the answer magic -- reply payload magic + the request's
+/// nonce echoed BE32, fifteen bytes; same causal-bind-by-echo
+/// convention as `W25UD_ANS`.
+const W25V6_ANS: &[u8] = b"W25V6-REPLY";
+
+/// W25 (ipv6): the IPv6 upper-layer checksum -- one's-complement
+/// fold of the RFC 8200 pseudo-header (src/dst 16B each, upper-
+/// layer length u32, next-header byte) folded with the datagram
+/// itself. On a guest datagram the field is already filled, so
+/// a valid one folds to zero -- `== 0` is the accept check.
+/// On a synthesized datagram the field is zeroed first and the
+/// returned value is what it carries.
+fn w25v6_cksum6(sip: &[u8; 16], dip: &[u8; 16], nh: u8, dg: &[u8]) -> u16 {
+    let mut ph = [0u8; 40];
+    ph[0..16].copy_from_slice(sip);
+    ph[16..32].copy_from_slice(dip);
+    ph[32..36].copy_from_slice(&(dg.len() as u32).to_be_bytes());
+    ph[39] = nh;
+    // One's-complement addition is associative -- fold the two
+    // partial sums and complement the total.
+    let mut s = u32::from(!w21_cksum(&ph)) + u32::from(!w21_cksum(dg));
+    s = (s >> 16) + (s & 0xffff);
+    s += s >> 16;
+    !(s as u16)
+}
+
+/// W25 (ipv6): the NDP neighbor advertisement the peer answers
+/// a `W25V6_PEER` solicitation with -- eth (dst = the
+/// solicitor's MAC / src = `W21_GW_MAC`) + IPv6 (src
+/// `W25V6_PEER` / dst the solicitor's source, hop 255 -- the
+/// RFC 4861 security check `ndisc_recv_na` enforces) + ICMPv6
+/// NA (type 136, S|O flags set, target `W25V6_PEER`, TLLA
+/// option carrying `W21_GW_MAC`). `ssrc` is the soliciting
+/// packet's IPv6 src verbatim. Returns the packet length.
+fn w25v6_na_pkt(gmac: &[u8; 6], ssrc: &[u8; 16], out: &mut [u8; 256]) -> usize {
+    out[0..6].copy_from_slice(gmac);
+    out[6..12].copy_from_slice(&W21_GW_MAC);
+    out[12] = 0x86;
+    out[13] = 0xdd;
+    // IPv6 -- ver 6, payload 32 (the NA), nh 58, hop 255.
+    out[14] = 0x60;
+    out[15] = 0;
+    out[16] = 0;
+    out[17] = 0;
+    out[18..20].copy_from_slice(&32u16.to_be_bytes());
+    out[20] = 58;
+    out[21] = 255;
+    out[22..38].copy_from_slice(&W25V6_PEER);
+    out[38..54].copy_from_slice(ssrc);
+    // ICMPv6 NA at 54: type 136, S|O flags, target, TLLA.
+    let t = 54usize;
+    out[t] = 136;
+    out[t + 1] = 0;
+    out[t + 2] = 0;
+    out[t + 3] = 0;
+    out[t + 4..t + 8].copy_from_slice(&0x6000_0000u32.to_be_bytes());
+    out[t + 8..t + 24].copy_from_slice(&W25V6_PEER);
+    out[t + 24] = 2;
+    out[t + 25] = 1;
+    out[t + 26..t + 32].copy_from_slice(&W21_GW_MAC);
+    let end = t + 32;
+    let cs = w25v6_cksum6(&W25V6_PEER, ssrc, 58, &out[t..end]);
+    out[t + 2..t + 4].copy_from_slice(&cs.to_be_bytes());
+    end
+}
+
+/// W25 (ipv6): one packet of the wire's v6 datagram peer --
+/// eth (dst = guest MAC / src = `W21_GW_MAC`) + IPv6 (src
+/// `W25V6_PEER` / dst the requester's link-local, hop 64) +
+/// UDP (sport `W25V6_PORT`, dport the request's source port,
+/// length + checksum filled -- mandatory in v6) + the answer
+/// payload `W25V6_ANS` + the request's nonce BE32. The exact
+/// byte shape the wire emits -- not loopback, not a borrowed
+/// template. Returns the packet length.
+fn w25v6_udp6_pkt(
+    gmac: &[u8; 6],
+    gll: &[u8; 16],
+    lport: u16,
+    nonce: u32,
+    out: &mut [u8; 256],
+) -> usize {
+    out[0..6].copy_from_slice(gmac);
+    out[6..12].copy_from_slice(&W21_GW_MAC);
+    out[12] = 0x86;
+    out[13] = 0xdd;
+    // The answer message: magic + the request's nonce echoed.
+    let mut msg = [0u8; 16];
+    msg[..W25V6_ANS.len()].copy_from_slice(W25V6_ANS);
+    msg[W25V6_ANS.len()..W25V6_ANS.len() + 4].copy_from_slice(&nonce.to_be_bytes());
+    let mn = W25V6_ANS.len() + 4;
+    // IPv6 -- ver 6, payload len, nh 17, hop 64.
+    let plen = (8 + mn) as u16;
+    out[14] = 0x60;
+    out[15] = 0;
+    out[16] = 0;
+    out[17] = 0;
+    out[18..20].copy_from_slice(&plen.to_be_bytes());
+    out[20] = 17;
+    out[21] = 64;
+    out[22..38].copy_from_slice(&W25V6_PEER);
+    out[38..54].copy_from_slice(gll);
+    // UDP -- sport `W25V6_PORT`, dport the request's source.
+    let t = 54usize;
+    out[t..t + 2].copy_from_slice(&W25V6_PORT.to_be_bytes());
+    out[t + 2..t + 4].copy_from_slice(&lport.to_be_bytes());
+    out[t + 4..t + 6].copy_from_slice(&plen.to_be_bytes());
+    out[t + 6] = 0;
+    out[t + 7] = 0;
+    out[t + 8..t + 8 + mn].copy_from_slice(&msg[..mn]);
+    let end = t + 8 + mn;
+    let cs = w25v6_cksum6(&W25V6_PEER, gll, 17, &out[t..end]);
     out[t + 6..t + 8].copy_from_slice(&cs.to_be_bytes());
     end
 }
@@ -8955,6 +9116,188 @@ impl W12Wire {
                         }
                     }
                 }
+            } else if f.len() >= 54
+                && u16::from_be_bytes([f[12], f[13]]) == 0x86dd
+                && f[14] >> 4 == 6
+            {
+                // W25 (ipv6): the first AF_INET6 leg on the
+                // wire -- the synthesized link-local peer
+                // `W25V6_PEER` (fe80::2). Answered shapes:
+                //   * ICMPv6 NS soliciting `W25V6_PEER` -> a
+                //     solicited NA (hop 255, S|O, TLLA) staged
+                //     into pend -- DAD solicitations for the
+                //     guest's OWN link-local are counted `dad`
+                //     and never answered (a peer NA for the
+                //     guest's own target would veto addrconf).
+                //   * ICMPv6 RS -> counted `rsq`, never
+                //     answered (an RA would install a default
+                //     route and collapse the lane's
+                //     ENETUNREACH bound).
+                //   * UDP6 to `W25V6_PEER`:`W25V6_PORT` whose
+                //     checksum folds clean (mandatory in v6)
+                //     and whose payload is `W25V6Q`+nonce ->
+                //     `W25V6-REPLY`+nonce, verify-folded
+                //     before staging.
+                //   * everything else (hop-by-hop-carried MLD,
+                //     TCP6, echo) -> `unx`, the named bound.
+                let plen = usize::from(u16::from_be_bytes([f[18], f[19]]));
+                let nh = f[20];
+                let seg_end = (54usize + plen).min(f.len());
+                let mut src6 = [0u8; 16];
+                let mut gmac = [0u8; 6];
+                src6.copy_from_slice(&f[22..38]);
+                gmac.copy_from_slice(&f[6..12]);
+                if nh == 58 && seg_end >= 62 {
+                    let ty = f[54];
+                    if ty == 135 && seg_end >= 78 {
+                        // Neighbor solicitation -- the target
+                        // names whom it seeks.
+                        if f[62..78] == W25V6_PEER {
+                            self.v6_nsq += 1;
+                            if self.v6_nsq <= 8 {
+                                print("[vmm_smoke] w25v6 nsq");
+                                for b in f[22..38].iter() {
+                                    if *b != 0 {
+                                        print(" src=");
+                                        for c in f[22..38].iter() {
+                                            print_hex(u64::from(*c));
+                                        }
+                                        break;
+                                    }
+                                }
+                                print("\n");
+                            }
+                            let mut p = [0u8; 256];
+                            let np = w25v6_na_pkt(&gmac, &src6, &mut p);
+                            if self.pend_n < self.pend.len() {
+                                self.pend[self.pend_n][..np].copy_from_slice(&p[..np]);
+                                self.pend_len[self.pend_n] = np;
+                                self.pend_n += 1;
+                                self.v6_nas += 1;
+                                if self.v6_nas <= 4 {
+                                    print("[vmm_smoke] w25v6 na staged\n");
+                                }
+                            } else {
+                                self.pend_drop += 1;
+                            }
+                        } else {
+                            // Not the peer -- the guest's own
+                            // DAD probe. Counted, never
+                            // answered.
+                            self.v6_dad += 1;
+                            if self.v6_dad <= 8 {
+                                print("[vmm_smoke] w25v6 dad tgt=");
+                                for b in f[62..78].iter() {
+                                    print_hex(u64::from(*b));
+                                }
+                                print("\n");
+                            }
+                        }
+                    } else if ty == 133 {
+                        // Router solicitation -- counted, never
+                        // answered: a served RA would install
+                        // ::/0 and the persona's site-local
+                        // connect would route.
+                        self.v6_rsq += 1;
+                        if self.v6_rsq <= 4 {
+                            print("[vmm_smoke] w25v6 rsq\n");
+                        }
+                    } else {
+                        self.v6_unx += 1;
+                        if self.v6_unx <= 8 {
+                            print("[vmm_smoke] w25v6 ic6 ty=");
+                            print_u64(u64::from(ty));
+                            print("\n");
+                        }
+                    }
+                } else if nh == 0 && seg_end >= 56 {
+                    // Hop-by-hop-carried traffic (MLD reports
+                    // ride HBH + ICMPv6) -- the named bound,
+                    // counted never answered.
+                    self.v6_unx += 1;
+                    if self.v6_unx <= 8 {
+                        print("[vmm_smoke] w25v6 hbh nh=");
+                        print_u64(u64::from(f[54]));
+                        print("\n");
+                    }
+                } else if nh == 17 && seg_end >= 62 {
+                    let ulen = usize::from(u16::from_be_bytes([f[58], f[59]]));
+                    let dport = u16::from_be_bytes([f[56], f[57]]);
+                    if ulen >= 8
+                        && 54 + ulen <= seg_end
+                        && f[38..54] == W25V6_PEER
+                        && dport == W25V6_PORT
+                    {
+                        let sport = u16::from_be_bytes([f[54], f[55]]);
+                        let m = &f[62..54 + ulen];
+                        if w25v6_cksum6(&src6, &W25V6_PEER, 17, &f[54..54 + ulen]) != 0 {
+                            self.v6_udk += 1;
+                            if self.v6_udk <= 4 {
+                                print("[vmm_smoke] w25v6 ckbad\n");
+                            }
+                        } else if m.len() == W25V6_REQ.len() + 4
+                            && &m[..W25V6_REQ.len()] == W25V6_REQ
+                        {
+                            let nonce = u32::from_be_bytes([
+                                m[W25V6_REQ.len()],
+                                m[W25V6_REQ.len() + 1],
+                                m[W25V6_REQ.len() + 2],
+                                m[W25V6_REQ.len() + 3],
+                            ]);
+                            self.v6_udq += 1;
+                            if self.v6_udq <= 8 {
+                                print("[vmm_smoke] w25v6 req nonce=");
+                                print_hex(u64::from(nonce));
+                                print(" sport=");
+                                print_u64(u64::from(sport));
+                                print("\n");
+                            }
+                            let mut p = [0u8; 256];
+                            let np = w25v6_udp6_pkt(&gmac, &src6, sport, nonce, &mut p);
+                            // The emitted datagram verify-folds
+                            // before it stages -- a faithful
+                            // peer never emits a corrupt
+                            // packet (v6's mandatory checksum
+                            // makes the fold the accept gate).
+                            if w25v6_cksum6(&W25V6_PEER, &src6, 17, &p[54..np]) == 0 {
+                                self.v6_udv += 1;
+                                if self.pend_n < self.pend.len() {
+                                    self.pend[self.pend_n][..np].copy_from_slice(&p[..np]);
+                                    self.pend_len[self.pend_n] = np;
+                                    self.pend_n += 1;
+                                    self.v6_uda += 1;
+                                    if self.v6_uda <= 4 {
+                                        print("[vmm_smoke] w25v6 ans staged\n");
+                                    }
+                                } else {
+                                    self.pend_drop += 1;
+                                }
+                            } else {
+                                self.v6_udf += 1;
+                                if self.v6_udf <= 4 {
+                                    print("[vmm_smoke] w25v6 vfail\n");
+                                }
+                            }
+                        } else {
+                            self.v6_udb += 1;
+                            if self.v6_udb <= 4 {
+                                print("[vmm_smoke] w25v6 badq\n");
+                            }
+                        }
+                    } else {
+                        self.v6_unx += 1;
+                        if self.v6_unx <= 8 {
+                            print("[vmm_smoke] w25v6 udp oth\n");
+                        }
+                    }
+                } else {
+                    self.v6_unx += 1;
+                    if self.v6_unx <= 8 {
+                        print("[vmm_smoke] w25v6 nh=");
+                        print_u64(u64::from(nh));
+                        print("\n");
+                    }
+                }
             }
         }
         if ans_len > 0 {
@@ -9813,6 +10156,42 @@ fn w15net_done(
     print_u64(wire.dr_a);
     print(" dro=");
     print_u64(wire.dr_o);
+    print("\n");
+    // W25 (ipv6): the v6 peer's own line -- a fifth census
+    // line so every prior line stays byte-identical: `nsq`
+    // peer-target solicitations observed, `nas` advertisements
+    // staged, `dad` the guest's own DAD solicitations observed
+    // (never answered -- answering them would veto addrconf),
+    // `rsq` router solicitations observed (never answered --
+    // an RA would install a default route and collapse the
+    // lane's ENETUNREACH bound), `udq` well-formed requests,
+    // `uda` answers staged, `udv` answers verify-folded clean
+    // over the emitted datagram, `udb` malformed drops, `udk`
+    // bad-checksum drops, `udf` verify-fold failures, `unx`
+    // other v6 frames. A clean exchange reads nsq>=1 nas>=1
+    // udq=1 uda=1 udv=1 udb=0 udk=0 udf=0.
+    print("[vmm_smoke] w25v6 done: nsq=");
+    print_u64(wire.v6_nsq);
+    print(" nas=");
+    print_u64(wire.v6_nas);
+    print(" dad=");
+    print_u64(wire.v6_dad);
+    print(" rsq=");
+    print_u64(wire.v6_rsq);
+    print(" udq=");
+    print_u64(wire.v6_udq);
+    print(" uda=");
+    print_u64(wire.v6_uda);
+    print(" udv=");
+    print_u64(wire.v6_udv);
+    print(" udb=");
+    print_u64(wire.v6_udb);
+    print(" udk=");
+    print_u64(wire.v6_udk);
+    print(" udf=");
+    print_u64(wire.v6_udf);
+    print(" unx=");
+    print_u64(wire.v6_unx);
     print("\n");
 }
 

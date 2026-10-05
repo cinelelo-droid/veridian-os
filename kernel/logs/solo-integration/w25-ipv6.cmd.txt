@@ -1,0 +1,284 @@
+TIMESTAMP: 2026-10-05 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os
+           (lane branched off origin/wave1-integration tip
+           44471e336; Buildroot 2026.08 + linux 7.1.13 payload
+           via tools/linux-guest/build.sh -- CONFIG_IPV6=y --
+           + the lane's own pack-w25-ipv6-initramfs.sh, a
+           dedicated -nostdlib static-init persona over the
+           lane-local door tools/linux-guest/src/w25-ipv6-uart.h
+           (the frozen shared w25-proc-uart.h tops out at
+           five-argument syscalls; sendto/recvfrom need six,
+           so the lane-local header carries w25v6_sc6 -- shared
+           door untouched); packed init sha256
+           11807cac0f3372fb537ad550cf4040cedcf03a62caf2fe911bc33939808337fa,
+           initramfs sha256
+           d1fa7556d91e3904fe5dfe0ed444d6a6f48e64576973e1c100b51709c16b96f1,
+           bzImage sha256
+           d1e7f250675466d7245ca53eeecf6110bb624d81b18e37c2391c6dc5ea4e0cb1)
+BASE:      wave1/integration
+BRANCH:    feat/w25-ipv6 (lane w25-ipv6)
+COMMITS:   (see git log feat/w25-ipv6)
+PR:        base wave1/integration
+VERDICT:   PASS -- the first IPv6 path end to end in the
+           guest. The persona socket()s AF_INET6 (nr 41),
+           ifup's lo+eth0, reads the kernel's own
+           /proc/net/if_inet6 ledger verbatim (the ::1 row
+           required), posts eth0's kernel-assigned
+           fe80::/10 link-local (EUI-64 of the vnet MAC,
+           not a persona constant), then runs a REAL
+           in-process ::1 TCP6 session: connect(::1:9666)
+           completes the loopback handshake inside the
+           connecting syscall; accept() on the bound
+           listener returns the session's other kernel
+           endpoint; the ACCEPTED socket's getpeername
+           reads back the SAME ::1 ephemeral the
+           connector's getsockname printed (eq=1); the
+           request/reply cross byte-exact in both
+           directions; a second connect+accept on the
+           in6addr_any :::9667 listener proves the
+           wildcard-vs-loopback bind semantics. The ::1
+           UDP6 pair echoes; the WIRE LEG sendto()s
+           W25V6Q+nonce 0x25a6e22 to the SYNTHESIZED peer
+           fe80::2:9566 (disclosed SYNTHESIZED per the
+           w23/w24 doctrine -- no second guest exists; the
+           guest-side stack path is real): the guest's NDP
+           NS egresses, the leg stages the hop-255 NA, the
+           datagram arrives with its mandatory v6 checksum
+           folded clean (udv=1), the staged W25V6-REPLY
+           returns through recvfrom with peer literal +
+           eth0 scope id. The three refusal bounds answer
+           verbatim errno names (-ENETUNREACH site-local,
+           -EADDRNOTAVAIL never-assigned bind, -EADDRINUSE
+           the held ::1 tuple). Census `w25v6 done if6=1
+           ll=1 lis=1 con=1 acp=1 apn=1 gsn=1 gpn=1 io=1
+           wac=1 udp=1 wir=1 rf=1 ok=1`; verdict
+           bm=0x1fffffff (29 stage bits); wire census
+           `w25v6 done: nsq=1 nas=1 dad=0 rsq=3 udq=1
+           uda=1 udv=1 udb=0 udk=0 udf=0 unx=4`. Zero
+           `w25v6 fail` marks; zero panic/BUG/Oops;
+           terminal-marker misses=0. Committed log: sha256
+           7d2c30d84118e2d293dc3ae6c87d765b19e248978b3e4f2d9da60ed6d20b589c,
+           244483 lines.
+
+           NESTED-GUEST QUIRK DISCLOSED: an earlier
+           revision ran the ::1 listener as a forked child;
+           under this nested guest the child's post-fork
+           COW stack faults repeated unresolvably (run4's
+           `w15 excd v=0xe` ledger carries the faults at
+           call-instruction stack pushes). The session was
+           restructured in-process -- connect() then
+           accept() on the same process's listener returns
+           a REAL kernel socket for the session's other
+           end, and its getpeername == connector's
+           getsockname is a STRONGER both-ends proof than
+           the pipe report was. Also: the nested guest's
+           timer wheel stalls DAD's tentative window, so
+           the persona writes accept_dad=0 before ifup
+           (dad=0 counted; NDP itself still proven real by
+           the answered peer NS); router solicitations are
+           counted never answered (rsq=3) -- an RA would
+           install ::/0 and collapse the -ENETUNREACH
+           bound.
+
+CARRIER INVOCATION (verbatim):
+
+  build payload (buildroot 2026.08 + linux 7.1.13,
+  CONFIG_IPV6=y):
+    cd /home/ubuntu/repos/veridian-os && \
+      tools/linux-guest/build.sh
+    tools/linux-guest/pack-w25-ipv6-initramfs.sh \
+      target/linux-guest/initramfs.cpio
+    (pack ran after build.sh finished -- build.sh leaves
+    its own initramfs.cpio in place at the end of a build,
+    and the carrier consumes the PERSONA initramfs;
+    verified: the packed init is the w25v6 persona
+    binary.)
+
+  carrier run (run5 -- runs 1-4 superseded: run1 stale
+  Alpine payload lacked IPv6 (-EAFNOSUPPORT, rebuilt via
+  build.sh); run2 read if_inet6 before ifup (ordering
+  fix); run3 never repacked over build.sh's own cpio;
+  run4 proved the nested guest's post-fork COW faults
+  (restructured in-process); run5 is canonical):
+    cd /home/ubuntu/repos/veridian-os && \
+      VMM_SMOKE_FEATURES=w22-virtio-console \
+      tools/run-w3-linux-guest-r2.sh \
+        --linux-guest-carrier --cpu host --smp 1 \
+        --memory 768 --release --timeout 3600 \
+        --run-root $HOME/.devin-files/w25v6-run5 \
+        --log kernel/logs/w25-ipv6/carrier-release.host-smp1-m768.log
+
+  pin suite:
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+      cargo test --manifest-path \
+        /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+        --lib
+
+EVIDENCE (what the committed log carries verbatim)
+  * guest bring-up: `w25v6 ini pid=1 ppid=0` (46630),
+    `w25v6 ifup idx=2 lo=1 eth=1 ok=1` (48205 -- the
+    accept_dad=0 sysctl wrote first, so eth0's link-local
+    posted without the DAD stall).
+  * the kernel's own v6 ledger verbatim: `w25v6 if6 eth0
+    ad=fe80000000000000007665fffe726964 sc=32` (50439) +
+    `w25v6 if6 lo ad=00000000000000000000000000000001
+    sc=16` (52586) + `w25v6 if6 rows=2 lo6=1 ok=1`
+    (53985); `w25v6 ll ad=fe80::76:65ff:fe72:6964 idx=2
+    ok=1` (55926 -- the EUI-64 of vnet MAC
+    02:76:65:72:69:64, learned not baked).
+  * the ::1 stream session, both kernel endpoints in one
+    process: `w25v6 con rc=0 peer=::1 pt=9666 ok=1`
+    (62880), `w25v6 gsn rc=0 ad=::1 pt=50052 sc=0 ok=1`
+    (64659), `w25v6 acp fd=6 any=0 ad=::1 pt=50052 sc=0
+    ok=1` (66600 -- the listener's OTHER end, still
+    naming the connecting tuple), `w25v6 apn rc=0 ad=::1
+    pt=50052 sc=0 eq=1 ok=1` (68488 -- the accepted
+    socket's own getpeername == the connector's
+    getsockname, verbatim), `w25v6 gpn rc=0 ad=::1
+    pt=9666 sc=0 ok=1` (70245), `w25v6 tx w=13 r=13
+    ok=1` (71525) / `w25v6 rx w=13 r=13 rxd=<hex> ok=1`
+    (75971 -- byte-exact full-duplex across the accepted
+    pair), `w25v6 eco ok=1` (76991), `w25v6 cls sd=0
+    cl=0` (78120).
+  * the wildcard proof: `w25v6 wac fd=6 any=1 ad=::1
+    pt=58270 sc=0 ok=1` (80062 -- in6addr_any :::9667
+    answered the ::1 connect in-process).
+  * the ::1 datagram pair: `w25v6 utx rc=10 dst=::1
+    pt=9668 ok=1` (84325), `w25v6 urx rc=10 ad=::1
+    pt=43422 sc=0 ok=1` (86126 -- the sender's auto-bound
+    ::1 ephemeral named in the peer tuple), `w25v6 udp
+    ok=1` (87146).
+  * THE WIRE LEG, causality ordered: `[vmm_smoke] w25v6
+    nsq src=0xfe0x80...0x64` (88148 -- the guest's NDP
+    solicitation for fe80::2 egressed, source = the
+    learned link-local), `[vmm_smoke] w25v6 na staged`
+    (88149 -- hop-255 S|O NA + TLLA), `[vmm_smoke] w25v6
+    req nonce=0x25a6e22 sport=36555` (88167 -- the
+    datagram arrived folded clean), `[vmm_smoke] w25v6
+    ans staged` (88168), `w25v6 wtx rc=10 dst=fe80::2
+    pt=9566 sc=2 ok=1` (90048), `w25v6 wrx rc=15
+    ad=fe80::2 pt=9566 sc=2 ok=1` (91914), `w25v6 wck
+    ok=1` (92934 -- magic + nonce + peer literal + scope
+    all verified).
+  * the refusal bounds verbatim: `w25v6 rf1 rc=-101
+    en=ENETUNREACH dst=fec0::dead:1 ok=1` (95083),
+    `w25v6 rf2 rc=-99 en=EADDRNOTAVAIL ad=2001:db8::5
+    ok=1` (97240), `w25v6 rf3 rc=-98 en=EADDRINUSE
+    ad=::1 pt=9666 ok=1` (99301).
+  * the kernel's ledgers: `w25v6 tcp6dump begin`
+    (100483) carries the :::9667 LISTEN row
+    `...00000000:25C3 ... 0A` (109756) AND the retired
+    session `...01000000:25C3 ...:E39E 06` (124069 --
+    the wildcard listener's own TIME_WAIT residue on
+    ::1), `w25v6 udp6dump begin` (125252) carries the
+    ::1:9668 row `...01000000:25C4 ... 07` (139546).
+  * emit-after-check census + verdict + 24x parked
+    recaps: `w25v6 done if6=1 ll=1 lis=1 con=1 acp=1
+    apn=1 gsn=1 gpn=1 io=1 wac=1 udp=1 wir=1 rf=1 ok=1`
+    (147518), `w25v6 verdict bm=0x1fffffff ok=1`
+    (149058), then `w25v6 rpl bm=0x1fffffff ok=1
+    ll=fe80::76:65ff:fe72:6964` x24 verbatim.
+  * teardown: `w15 post-userspace bound: 8192 kernel
+    exits` (244311) tripped on the pause()-parked pid1;
+    the served censuses recount zero anomalies and the
+    lane's last `w25v6 done: nsq=1 nas=1 dad=0 rsq=3
+    udq=1 uda=1 udv=1 udb=0 udk=0 udf=0 unx=4` (244434)
+    -- one NS observed+answered, the request folded
+    +answered +verify-folded, zero drops, DAD counted 0
+    (accept_dad=0), three RS counted never answered, four
+    MLD hop-by-hop datagrams in the unx bound.
+
+GATE RECORDS (verbatim tails):
+
+  abi freeze:
+    $ bash tools/check-abi-freeze.sh
+    PASS (regen provenance @ c6a079d557d3) (amendment-backed drift): 18 drifted row(s) covered by 2 new marker(s)
+    PASS (regen provenance @ 13b421ac1d6c) (amendment-backed drift): 10 drifted row(s) covered by 1 new marker(s)
+    PASS (regen provenance @ 50da743d9d5f) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+    PASS (regen provenance @ 3553a7e24ba7) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+    PASS: all 74 manifest-touching transition(s) since latest gated manifest commit 3bb2feb4a4e3 are amendment-covered
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+  wire-machinery build (test domain):
+    $ cargo build -p vmm_smoke --target x86_64-unknown-none \
+        --release --features w22-virtio-console
+    Finished `release` profile [optimized] target(s) in 25.18s
+
+  persona rebuild (-nostdlib static):
+    $ gcc -static -nostdlib -ffreestanding -fno-stack-protector \
+        -fno-pie -no-pie -Os -Wall -Wextra \
+        -o /tmp/w25v6-init tools/linux-guest/src/w25-ipv6-init.c
+    (clean; shared-header helper stubs warn unused only)
+
+  own-module pin suite (this lane's 14 tests):
+    $ cd /tmp && RUST_MIN_STACK=16777216 \
+        R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+        cargo test --manifest-path \
+        /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+        --lib r_w25_ipv6::
+    test result: ok. 14 passed; 0 failed; 0 ignored; 0
+      measured; 11502 filtered out
+
+  full committed-state suite: pending at sidecar write;
+    the paired base-vs-HEAD FAILED-set diff rides the lane
+    doc + commit message (own pins green, siblings
+    byte-identical in shape).
+
+SECOND PASS -- paired base-vs-HEAD suite diff:
+  base suite: /tmp/w25v6-base detached worktree @
+    merge-base 44471e336,
+    CARGO_TARGET_DIR=/tmp/w25v6-base-target; invocation
+    `cd /tmp && RUST_MIN_STACK=16777216
+    R01A_HOST_REPO_ROOT=/tmp/w25v6-base cargo test
+    --manifest-path /tmp/w25v6-base/kernel/tests/r01a-host/
+    Cargo.toml --lib` -> 10694 passed, 789 failed,
+    19 ignored (142.69s).
+  head suite: same invocation against
+    /home/ubuntu/repos/veridian-os @ 5ef9edaf7,
+    CARGO_TARGET_DIR=/tmp/w25v6-head-target -> 10678
+    passed, 819 failed, 19 ignored (134.65s, clean
+    committed tree).
+    Own module: 14/14 green (`cargo test --lib
+    r_w25_ipv6::`).
+
+  FAILED-set comm diff (roster-block extraction, LC_ALL=C
+  sorted, comm -13/-23):
+    NEW-RED (head-only): 30 tests -- ALL the
+      committed-delta scope/records class: rev lanes'
+      `zero_production_bytes` + corr lanes'
+      `corr_scope_zero_production_bytes` /
+      `corr_scope_record_surfaces_only` /
+      `corr_scope_records_and_declared_surfaces_only` +
+      impl `lane_scope_is_evidence_only` /
+      `scope_zero_production_bytes` pins. These read
+      `git diff merge-base..HEAD` against frozen
+      allow-lists that deny tools/ wholesale; this lane's
+      persona legitimately lives in
+      tools/linux-guest/ (declared lane-evidence domain
+      by convention) so they flip red on the lane tip --
+      the same class w25-splice recorded (24 of its 40
+      NEW-RED); the integrator heals them to this lane's
+      literals at merge.
+      r_corr_w24_blk_persist_verify/r_corr_w24_boot_gen3/
+      r_corr_w24_dns_udp/r_corr_w24_http_complete/
+      r_corr_w24_hvc0_input/r_corr_w24_post_exec_io/
+      r_corr_w25_blk_write_path/r_corr_w25_dns_resolve/
+      r_corr_w25_eventfd/r_corr_w25_exit_freeze/
+      r_corr_w25_fifo_pipe/r_corr_w25_fileio_persist/
+      r_corr_w25_rtc_wallclock/r_corr_w25_signalfd/
+      r_corr_w25_splice/r_corr_w25_sysv_msq/
+      r_corr_w25_sysv_shm scope pins,
+      r_rev_w15_blk_mount/r_rev_w15_exception_delivery/
+      r_rev_w15_net_bind/r_rev_w16_nohz_broadcast/
+      r_rev_w16_unsafe_docs/r_rev_w20_pdptr_shadow/
+      r_rev_w21_blk_write/r_rev_w21_cf9_reset/
+      r_rev_w21_console_open/r_rev_w22_blk_persist/
+      r_rev_w25_file_mmap scope pins,
+      r_w24_http_complete lane_scope_is_evidence_only,
+      r_w25_vcpu_inject scope_zero_production_bytes.
+    HEALED (base-failed -> head-green): 0.
+    NOT new-red: every stage_span supersession pin was
+      already red at base (pre-existing integrator-owned
+      stale literals); the +1 limit re-aim adds no
+      newly-red stage_span pin.
