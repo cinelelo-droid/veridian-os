@@ -18,7 +18,10 @@
 //! exercised. This lane's persona (one static binary packed
 //! as a standalone initramfs, -nostdlib, no busybox) runs
 //! `timerfd_create(CLOCK_MONOTONIC, NONBLOCK|CLOEXEC) ->
-//! timerfd_settime 30ms one-shot -> poll(5000ms) on the fd ->
+//! timerfd_settime 30ms one-shot -> a fresh 500ms one-shot
+//! re-armed adjacent to poll(5000ms) on the fd (the 30ms arm
+//! expired inside the emit gap between the marks; ela=2287
+//! measured the 500ms arm) ->
 //! read the expiry u64 -> timerfd_settime 20ms periodic +
 //! nanosleep 55ms + read exp>=2 -> eventfd2(NONBLOCK) -> two
 //! writes (5+7) -> one read returning 12 + a drained -EAGAIN
@@ -467,21 +470,26 @@ mod tests {
     }
 
     /// The stage_span re-aim this lane's census page
-    /// demanded: the sixteen w25fd census arms + `w25fd done`
-    /// print grew the FEATURED union ELF one PT_LOAD page --
-    /// re-measured on the built ELF (readelf per-segment
-    /// page-span + 16 stack + DDENV, feature
-    /// w22-virtio-console on): 124 PT_LOAD pages (100+13+11),
-    /// demand 141, band re-aimed 3888..4029 inside the same
-    /// fence headroom.
+    /// demanded, at the merged (healed) literals: the sixteen
+    /// w25fd census arms + `w25fd done` print grew the
+    /// FEATURED union ELF one PT_LOAD page over the
+    /// predecessor union -- the integrator's FEATURED union
+    /// re-measure on this tree (agent.ld-linked, readelf
+    /// per-segment page-span + 16 stack + DDENV, feature
+    /// w22-virtio-console on) is 125 PT_LOAD pages
+    /// (101+13+11), demand 142, band re-aimed 3888..4030
+    /// inside the same fence headroom (the lane's own
+    /// on-branch measure -- still recorded in its loader
+    /// provenance block -- was 124 PT_LOAD pages
+    /// (100+13+11), demand 141, band 3888..4029).
     #[test]
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4030" /* Re-aim (integrator): union featured demand 142 -> band 4030 */,
+            "limit: 4031" /* Re-aim (integrator): file-mmap union featured demand 143 -> band 4031 */,
             "Re-aim (w25-fd-notify)",
-            "124 PT_LOAD",
-            "demand 141",
+            "126 PT_LOAD" /* Re-aim (integrator): file-mmap union */,
+            "demand 143" /* Re-aim (integrator): file-mmap union */,
         ] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }

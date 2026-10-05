@@ -266,3 +266,39 @@ diff: the only additions are the four defect_* pins) +
 `bash tools/check-abi-freeze.sh` + `cargo check --lib` +
 rustfmt + US-ASCII -- verbatim tails in
 `kernel/logs/solo-integration/rev-w25-fd-notify.cmd.txt`.
+
+
+## Corrective addendum (corr-w25-fd-notify)
+
+All four findings are addressed on `corr/w25-fd-notify`
+(branched off `1ca319e96`, the `wave1/integration` tip that
+is this review's own merge). Finding text above is
+unchanged; the rows name where each correction landed.
+F-REV-1 is a claim-text correction across the three record
+surfaces (lane doc + TRACK-U impl row + impl pin docstring);
+F-REV-2 is claim-text on the impl sidecar; F-REV-3 is a
+comment correction on the lane-local door
+(`tools/linux-guest/src/w25-fd-uart.h`); F-REV-4 is the
+sanctioned impl-pin literal fix
+(`kernel/tests/r01a-host/src/r_w25_fd_notify.rs` cites the
+live 4030 heal's own numbers). No corrective carrier re-run
+is owed: every fix is record-text or a pin-literal citation,
+so the emitted wire bytes on every exercised path are
+unchanged and the committed carrier stays the runtime
+evidence under the frozen pins. Zero `kernel/src`/`shared`/
+`init`/`libveridian` bytes and zero `vmm_smoke` bytes.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25FD-REV-1 | CLOSED | `docs/tracku/W25_FD_NOTIFY.md`, the TRACK-U `| w25-fd-notify |` row, and the r_w25_fd_notify docstring all now name the second `timerfd_settime` -- the fresh 500ms one-shot re-armed adjacent to `poll(5000)` (`it_value.tv_nsec = 500000000`) that `pol`'s `ela=2287` actually measured (the 30ms `tst` arm expired inside the emit gap between the marks). Re-derived in `corr_rev1_record_names_500ms_rearm` (init.c re-arm precedes the poll call bracketed by `clock_gettime`, the carrier mark re-read verbatim, and all three record surfaces re-read naming the arm; the impl sidecar's own disclosure verified intact). |
+| F-W25FD-REV-2 | CLOSED | The impl sidecar's `sbk =` gloss now names the `rt_sigprocmask(SIG_BLOCK, {USR1})` mask-block stage (the semaphore fd's own stages remain `sem`/`sct`). Re-derived in `corr_rev2_sbk_gloss_names_mask_block` (init.c emit adjacency to the SIG_BLOCK call + the earlier semaphore section + the carrier `w25fd sbk rc=1` mark re-read + the corrected gloss). |
+| F-W25FD-REV-3 | CLOSED | The `w25-fd-uart.h` nr comment now carries `nr 286`, matching the `W25_SYS_timerfd_settime 286` define below it (284 is eventfd's nr). Re-derived in `corr_rev3_uart_settime_nr_consistent` (the comment's `nr <N>` and the define's value parsed and asserted equal at 286). |
+| F-W25FD-REV-4 | CLOSED | The impl pin's `stage_span_reaimed` now cites the live 4030 heal's own literals -- `125 PT_LOAD pages (101+13+11)` / `demand 142` -- instead of the predecessor unix-socket heal's 124/141 (which survives only as honest provenance in the earlier loader comment blocks). Re-derived in `corr_rev4_pin_cites_live_heal_literals` (the live heal's literals re-read from `init/src/loader.rs`, the impl pin's citation asserted). |
+
+Defect pins: `defect_m_w25fd_rev1_poll_rearm_undisclosed`,
+`defect_n_w25fd_rev2_sbk_gloss`,
+`defect_n_w25fd_rev3_uart_settime_nr`, and
+`defect_n_w25fd_rev4_stage_span_pin_literals` assert the
+corrected states; all four flip green on this branch with
+zero edits to this file's findings and zero edits to
+`kernel/tests/r01a-host/src/r_rev_w25_fd_notify.rs`.

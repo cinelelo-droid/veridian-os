@@ -935,6 +935,22 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/rev-w25-fd-notify/**/*.log
 !kernel/logs/rev-w25-fd-notify/**/*.txt
 
+# corr-w25-fd-notify lane evidence dir (the paired gate logs)
+!kernel/logs/corr-w25-fd-notify/**/*.log
+!kernel/logs/corr-w25-fd-notify/**/*.txt
+
+# w25-file-mmap lane evidence dir (the canonical carrier log --
+# the MAP_SHARED write-through -> msync -> cf9 reset -> gen-1
+# byte-verify chain plus the SIGBUS/MAP_PRIVATE negative legs
+# and the backing-scan census).
+!kernel/logs/w25-file-mmap/**/*.log
+!kernel/logs/w25-file-mmap/**/*.txt
+
+# w25-pthread lane evidence dir (the carrier log is the
+# runtime evidence + the sidecar records the invocation).
+!kernel/logs/w25-pthread/**/*.log
+!kernel/logs/w25-pthread/**/*.txt
+
 # w25-fifo-pipe lane evidence dir (the verbatim carrier log --
 # the first FIFO named-pipe e2e: mknod S_IFIFO nodes on the
 # mounted ext2 + blocking-open rendezvous + -EAGAIN empty

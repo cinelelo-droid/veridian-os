@@ -13,7 +13,7 @@
  *   sys_kill(pid, sig)                             nr 62
  *   sys_clock_gettime(clk, ts)                     nr 228
  *   sys_timerfd_create(clk, flags)                 nr 283
- *   sys_timerfd_settime(fd, flags, new, old)       nr 284
+ *   sys_timerfd_settime(fd, flags, new, old)       nr 286
  *   sys_signalfd4(fd, mask, sizemask, flags)       nr 289
  *   sys_eventfd2(count, flags)                     nr 290
  *

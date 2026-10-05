@@ -1,0 +1,216 @@
+TIMESTAMP: 2026-10-04 UTC
+RUNNER:    worktree
+           /home/ubuntu/repos/veridian-os
+           (lane branched off origin/wave1/integration tip
+           1ca319e96 -- the tip IS the rev-w25-fd-notify
+           merge, so no separate fuse step was needed)
+BASE:      wave1/integration @1ca319e96 (paired worktree
+           /tmp/veridian-base-w25fd, detached)
+BRANCH:    corr/w25-fd-notify (lane corr-w25-fd-notify)
+COMMITS:   (see git log wave1/integration..HEAD)
+PR:        base wave1/integration, title
+           `corr-w25-fd-notify: x4`
+VERDICT:   all four defect pins green -- via real fixes on
+           the declared surfaces: (1) docs/tracku/
+           W25_FD_NOTIFY.md, the TRACK-U `| w25-fd-notify |`
+           row, and the r_w25_fd_notify docstring all now
+           name the second timerfd_settime -- the fresh
+           500ms one-shot re-armed adjacent to poll(5000)
+           (it_value.tv_nsec = 500000000) that pol's
+           ela=2287 actually measured; the 30ms tst arm
+           expired inside the emit gap between the marks
+           (F-W25FD-REV-1); (2) the impl sidecar's `sbk =`
+           gloss names the rt_sigprocmask(SIG_BLOCK, {USR1})
+           mask-block stage -- the semaphore fd's own marks
+           are sem/sct (F-W25FD-REV-2); (3) the
+           w25-fd-uart.h nr comment carries `nr 286`,
+           matching the W25_SYS_timerfd_settime 286 define
+           (284 is eventfd's nr) (F-W25FD-REV-3); (4) the
+           impl pin's stage_span assertion cites the live
+           4030 heal's own literals 125 PT_LOAD / demand 142
+           instead of the predecessor heal's 124/141 --
+           the sanctioned impl-pin literal fix
+           (F-W25FD-REV-4). Zero edits to the review pin
+           file (kernel/tests/r01a-host/src/
+           r_rev_w25_fd_notify.rs) and zero edits to the
+           review doc's findings (append-only corrective
+           addendum); zero kernel/src + shared + init +
+           libveridian + vmm_smoke bytes; tools delta is
+           exactly the w25-fd-uart.h comment fix. No
+           corrective carrier re-run is owed -- every fix
+           is record-text or a pin-literal citation, so the
+           emitted wire bytes on every exercised path are
+           unchanged and the committed carrier
+           (sha256 34eabcab0651804b23df447d341f5c616521a3
+           f29d5f427e525718f80ee54725) stays the runtime
+           evidence under the frozen pins; each fix's
+           obligation is re-derived host-side by
+           r_corr_w25_fd_notify.rs.
+
+SCOPE:     tools/linux-guest/src/w25-fd-uart.h
+           (F-REV-3: nr comment corrected to 286) +
+           docs/tracku/W25_FD_NOTIFY.md (F-REV-1: the poll
+           bullet names the 500ms re-arm) +
+           TRACK-U-NATIVE-USERLAND.md (F-REV-1: the impl
+           row's chain narration corrected in place; +1
+           corr END row) +
+           kernel/logs/solo-integration/
+           w25-fd-notify.cmd.txt (F-REV-2: `sbk =` gloss
+           names the mask-block stage) +
+           kernel/tests/r01a-host/src/r_w25_fd_notify.rs
+           (F-REV-1: docstring names the re-arm; F-REV-4:
+           stage_span needles cite 125 PT_LOAD / demand
+           142) +
+           kernel/tests/r01a-host/src/lib.rs (x3 admits:
+           sorted MODS after `r_corr_w25_exit_freeze`,
+           sorted ROWS after `| corr-w25-exit-freeze |`,
+           END decl append) +
+           docs/reviews/REVIEW-W25-FD-NOTIFY.md
+           (append-only corrective addendum) + .gitignore
+           (+2 negations `!kernel/logs/corr-w25-fd-notify/
+           **/*.{log,txt}`). Lane files: corr pin file
+           kernel/tests/r01a-host/src/
+           r_corr_w25_fd_notify.rs,
+           docs/tracku/CORR_W25_FD_NOTIFY.md, this
+           sidecar, kernel/logs/corr-w25-fd-notify/
+           gate logs.
+
+FINDINGS CLOSED:
+  F-W25FD-REV-1 (m) -- the doc, TRACK-U impl row, and impl
+    pin docstring narrated `timerfd_settime` 30ms one-shot
+    -> `poll(5000)` and omitted the SECOND settime -- the
+    fresh 500ms one-shot re-armed adjacent to the call
+    (init.c :228, `its.it_value.tv_nsec = 500000000`) that
+    `pol`'s `ela=2287` actually measured (~4.6x dilation,
+    not the ~76x a live 30ms arm would need). CLOSED: all
+    three surfaces name the 500ms re-arm; the impl
+    sidecar's own disclosure stands. corr_rev1 re-reads
+    the init.c arm ordering + clock_gettime bracket + the
+    carrier mark and asserts every record surface names it.
+  F-W25FD-REV-2 (n) -- the impl sidecar glossed `sbk` as
+    a check of the semaphore fd's storeback; the mark is
+    the rt_sigprocmask(SIG_BLOCK, {USR1}) stage's emit
+    (init.c :372-374). CLOSED: the gloss names the
+    mask-block stage. corr_rev2 re-reads the emit
+    adjacency, the carrier `w25fd sbk rc=1` mark, and the
+    corrected gloss.
+  F-W25FD-REV-3 (n) -- the w25-fd-uart.h nr comment listed
+    sys_timerfd_settime under nr 284 (eventfd's number);
+    the define below is the correct 286. CLOSED: the
+    comment carries `nr 286`. corr_rev3 parses the comment
+    nr and the define value off the committed header and
+    asserts they agree at 286.
+  F-W25FD-REV-4 (n) -- the impl pin's stage_span assertion
+    cited live `limit: 4030` beside the predecessor heal's
+    `124 PT_LOAD` / `demand 141`; the 4030 heal's own
+    literals are `125 PT_LOAD` / `demand 142`. CLOSED: the
+    pin cites the live heal's own numbers (sanctioned
+    impl-pin literal fix). corr_rev4 re-reads the loader's
+    4030 union re-aim literals and asserts the pin's
+    citation.
+
+EXPECTED-RED (integrator-owned or sanctioned, not chased) --
+  sibling census/TRACK-U literal drift on the +1 END row
+  and +1 lib.rs decl + MODS/ROWS admit (row counters,
+  decl-count censuses, `successor_admits`-class
+  last-row/last-mod pins); head-relative self-purity pins
+  on prior lanes reading this lane's docs/TRACK-U/lib.rs/
+  tools edits as a touch inside their frozen scopes; and
+  the rev lanes' own base-carried drift reds already red
+  at base. Named in the paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
+  base: wave1/integration @1ca319e96 (paired worktree
+    /tmp/veridian-base-w25fd, detached) -- 10050 passed /
+    686 failed / 19 ignored (44.16s); sorted FAILED names
+    kernel/logs/corr-w25-fd-notify/base-failed.txt;
+    verbatim suite tail base-suite.log.
+  head: corr/w25-fd-notify @b0861df6c (this worktree,
+    committed) -- 10040 passed / 703 failed / 19 ignored
+    (51.19s); sorted FAILED names
+    kernel/logs/corr-w25-fd-notify/head-failed.txt;
+    verbatim suite tail head-suite.log.
+  REMOVED (base-only, 4) -- exactly the four defect pins,
+    all flipped green by the real fixes:
+    r_rev_w25_fd_notify::tests::defect_m_w25fd_rev1_poll_rearm_undisclosed
+    r_rev_w25_fd_notify::tests::defect_n_w25fd_rev2_sbk_gloss
+    r_rev_w25_fd_notify::tests::defect_n_w25fd_rev3_uart_settime_nr
+    r_rev_w25_fd_notify::tests::defect_n_w25fd_rev4_stage_span_pin_literals
+  ADDED (head-only, 21) -- every name lands in a named
+    expected-red class:
+    (a) 10 sibling corr lanes' scope pins
+        (corr_scope_zero_production_bytes x7 +
+        corr_scope_is_records_domain x2 +
+        corr_scope_record_surfaces_only x1) reading this
+        lane's tools/linux-guest/src/w25-fd-uart.h comment
+        delta as authored production bytes inside their
+        own frozen scope whitelists.
+    (b) 9 prior rev lanes' production-byte pins
+        (zero_production_bytes[_rederived] /
+        zero_unowned_production_bytes) reading the same
+        tools delta inside their frozen windows.
+    (c) r_rev_w16_unsafe_docs::bookkeeping +
+        r_w24_http_complete::lane_scope_is_evidence_only --
+        prior-lane bookkeeping/scope-purity pins reading
+        this lane's TRACK-U/lib.rs/docs landing.
+    All three classes are head-relative self-purity /
+    frozen-window drift on PRIOR lanes -- integrator-owned
+    by convention; none is a w25fd-lane pin (zero
+    corr_w25_fd_notify and zero w25fd names in
+    head-failed.txt). The lane's own rev-scope pin
+    r_rev_w25_fd_notify::impl_scope_zero_production is red
+    at BOTH ends -- base-carried drift already red at
+    1ca319e96 (the merged corr-w25-unix-socket tools pair
+    sits inside its frozen window), so it never enters the
+    comm diff.
+  verbatim comm tail:
+    added (head-only):
+      r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+      r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+      r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+      r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+      r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+      r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+      r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+      r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes
+      r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+      r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+      r_rev_w15_blk_mount::tests::zero_production_bytes
+      r_rev_w15_exception_delivery::tests::zero_production_bytes_rederived
+      r_rev_w15_net_bind::tests::zero_production_bytes_rederived
+      r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+      r_rev_w16_unsafe_docs::tests::bookkeeping
+      r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+      r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+      r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+      r_rev_w21_console_open::tests::zero_unowned_production_bytes
+      r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+      r_w24_http_complete::tests::lane_scope_is_evidence_only
+    removed (base-only):
+      r_rev_w25_fd_notify::tests::defect_m_w25fd_rev1_poll_rearm_undisclosed
+      r_rev_w25_fd_notify::tests::defect_n_w25fd_rev2_sbk_gloss
+      r_rev_w25_fd_notify::tests::defect_n_w25fd_rev3_uart_settime_nr
+      r_rev_w25_fd_notify::tests::defect_n_w25fd_rev4_stage_span_pin_literals
+
+GATES:
+  host suite  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+    (paired base/head comm on sorted FAILED lists;
+     verbatim logs kernel/logs/corr-w25-fd-notify/
+     {base,head}-suite.log + {base,head}-failed.txt)
+  abi-freeze  bash tools/check-abi-freeze.sh   -> PASS at
+    head: frozen surface identical to committed manifest
+  vmm_smoke   cargo build -p vmm_smoke --target
+              x86_64-unknown-none --release --features
+              w22-virtio-console -> builds clean at head in
+              24.42s (the leg is untouched; gate run for
+              parity)
+  persona     gcc -fsyntax-only -static -nostdlib
+              -ffreestanding -fno-stack-protector -fno-pie
+              -no-pie -Os -Wall -Wextra on
+              tools/linux-guest/src/w25-fd-init.c -> clean,
+              zero warnings (the door header is
+              comment-edited only; gate run for parity)
+  rustfmt     own files only (file-scope)
+  US-ASCII    on authored + corrected files

@@ -451,11 +451,11 @@ mod tests {
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4031",
-            "Re-aim (w25-fifo-pipe, FEATURED measure)",
-            "126 PT_LOAD pages (102+13+11)",
-            "demand 143",
-            "3888..4031",
+            "limit: 4032",
+            "Re-aim (w25-fifo-pipe union, FEATURED re-measure)",
+            "127 PT_LOAD pages (103+13+11)",
+            "demand 144",
+            "3888..4032",
             "agent.ld-linked",
         ] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
