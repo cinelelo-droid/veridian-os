@@ -150,18 +150,52 @@ pins assert the FIXED state):
     F_SEAL_FUTURE_WRITE/F_SEAL_EXEC, writable-map-then-seal
     -EBUSY, MAP_SHARED, dup/fork seal sharing).
 
-SECOND PASS (paired suite -- verbatim `test result:` tails):
-  PENDING -- written after the committed-head paired run.
+SECOND PASS (clean tree -- verbatim `test result:` tails;
+paired suites run SEQUENTIALLY from /tmp, separate
+CARGO_TARGET_DIRs):
+  head (lane worktree, committed head): HEAD verbatim tail:
+    `test result: FAILED. 10643 passed; 793 failed; 19
+     ignored; 0 measured; 0 filtered out; finished in 73.74s`
+    -- all 17 re-derivation pins green; the 5 defect_* pins
+    expected-red.
+  base (detached worktree /home/ubuntu/wt-rev-w25-memfd-seal-base
+  @f5e418750 = the merge tip): BASE verbatim tail:
+    `test result: FAILED. 10633 passed; 781 failed; 19
+     ignored; 0 measured; 0 filtered out; finished in 74.41s`
+  paired FAILED-set comm diff (sorted names, comm -23/-13):
+    0 healed; 12 newly-red, every name a classified
+    expected-red class (full record in
+    kernel/logs/rev-w25-memfd-seal/suite-failed-diff.txt):
+    - defect_* expected-red x5 (this review's own pins,
+      asserting FIXED states -- red until corr):
+      r_rev_w25_memfd_seal::tests::defect_m_w25md_rev1_ini_emits_before_check
+      r_rev_w25_memfd_seal::tests::defect_m_w25md_rev2_seal_scope_misdescribed
+      r_rev_w25_memfd_seal::tests::defect_n_w25md_rev3_sidecar_init_size_wrong
+      r_rev_w25_memfd_seal::tests::defect_n_w25md_rev4_foreign_census_claim_overbroad
+      r_rev_w25_memfd_seal::tests::defect_n_w25md_rev5_unexercised_surface_unnamed
+    - tip-diff record-scope class x7 (foreign
+      corr_scope_record_surfaces_only pins trip on any lane's
+      own deliverables via merge-base diff; self-heal at tip
+      post-merge -- the same class the impl sidecar lists
+      x29):
+      r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+      r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+      r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+      r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+      r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+      r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+      r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
 
-GATES (verbatim tails; paired suites run SEQUENTIALLY from
-/tmp -- the repo .cargo/config.toml enables build-std inside
-the tree):
-  * base leg + head leg invocations + tails: see SECOND PASS
-    once written and kernel/logs/rev-w25-memfd-seal/
+GATES (verbatim tails):
+  * paired suite legs + tails: SECOND PASS above; invocation
+    verbatim in kernel/logs/rev-w25-memfd-seal/
     suite-failed-diff.txt.
-  * `bash tools/check-abi-freeze.sh`: PASS -- tail recorded
-    in the paired-run section of the review doc's method
-    paragraph.
+  * `bash tools/check-abi-freeze.sh`: PASS -- tail:
+      PASS: all 74 manifest-touching transition(s) since
+        latest gated manifest commit 3bb2feb4a4e3 are
+        amendment-covered
+      PASS: frozen surface identical to committed manifest
+        (regen provenance verified)
   * `rustfmt --edition 2021
     kernel/tests/r01a-host/src/r_rev_w25_memfd_seal.rs`:
     clean (no diff post-format).
