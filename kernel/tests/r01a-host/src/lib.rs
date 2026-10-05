@@ -24001,6 +24001,8 @@ pub mod r_rev_w25_posix_timer;
 
 // LANE w25-memfd-seal -- the FIRST memfd_create +
 // file-sealing end-to-end in the guest. Every prior file
+// lane proved real filesystem paths (ext2 mount, fileio
+// persist, mmap faults); the anonymous-file door
 // (memfd_create nr 319 + F_ADD_SEALS/F_GET_SEALS fcntl on a
 // real shmem inode) was never exercised. The -nostdlib
 // persona walks the lifecycle: create with
