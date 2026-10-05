@@ -12139,6 +12139,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_posix_mq", /* Re-aim (rev-w25-posix-mq): review pin mod admitted sorted */
         "r_rev_w25_process_lifecycle", /* Re-aim (rev-w25-process-lifecycle): review pin mod admitted sorted */
         "r_rev_w25_pthread", /* Re-aim (rev-w25-pthread): review pin mod admitted sorted */
+        "r_rev_w25_ptrace", /* Re-aim (rev-w25-ptrace): review pin mod admitted sorted */
         "r_rev_w25_rtc_wallclock", /* Re-aim (rev-w25-rtc-wallclock): review pin mod admitted sorted */
         "r_rev_w25_signal_delivery", /* Re-aim (rev-w25-signal-delivery): review pin mod admitted sorted */
         "r_rev_w25_signalfd", /* Re-aim (rev-w25-signalfd): review pin mod admitted sorted */
@@ -13387,6 +13388,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-pthread |", /* Re-aim (w25-pthread): this lane's ledger row admitted sorted */
         "| w25-pthread-rev |", /* Re-aim (rev-w25-pthread): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-ptrace |", /* Re-aim (w25-ptrace): this lane's ledger row admitted sorted */
+        "| w25-ptrace-rev |", /* Re-aim (rev-w25-ptrace): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-rtc-wallclock |", /* Re-aim (w25-rtc-wallclock): this lane's ledger row admitted sorted */
         "| w25-rtc-wallclock-rev |", /* Re-aim (rev-w25-rtc-wallclock): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-signal-delivery |", /* Re-aim (w25-signal-delivery): this lane's ledger row admitted sorted */
@@ -23698,3 +23700,23 @@ pub mod r_corr_w25_sysv_msq;
 // successor_admits hatch. /* Re-aim (w25-ptrace): this lane's
 // END decl */
 pub mod r_w25_ptrace;
+
+// LANE rev-w25-ptrace -- the hostile independent review of
+// w25-ptrace (impl merged at dba411232, review cut at the
+// same tip): all eighteen w25pt/w25px wire marks + every
+// claim re-derived from the committed carrier bytes; verdict
+// REVISE (0c/0M/1m/5n) -- the census ini/all arms alias the
+// committed w25-pthread persona's emit literals (foreign
+// census feed, runnable); the torn first hush mark :43184
+// (w25ncz prhintk-omute rc=1w) undisclosed on all surfaces;
+// the att gate accepts any nonzero stop signal; the lup
+// it=50 literal ungated; the sidecar's PT_LOAD byte figures
+// stale; the unexercised ptrace ops surface unnamed. Pins
+// kernel/tests/r01a-host/src/r_rev_w25_ptrace.rs; report
+// docs/reviews/REVIEW-W25-PTRACE.md; sidecar
+// kernel/logs/solo-integration/rev-w25-ptrace.cmd.txt;
+// evidence kernel/logs/rev-w25-ptrace/. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-ptrace):
+// this lane's END decl */
+pub mod r_rev_w25_ptrace;
