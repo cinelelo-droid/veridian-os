@@ -207,7 +207,7 @@ mod tests {
     fn halt_arm_census_ordering() {
         let leg = read_anchor(LEG_RS);
         let arm = leg.find("halt_dumped = true;").expect("latch arm");
-        let window = &leg[arm..arm + 400];
+        let window = &leg[arm..arm + 2_600]; // Re-aim (corr-ext-smp-pins): the ext-smp ap_io dispatch pushed w9_halt_census to +2495
         assert!(
             window.contains("w9_halt_census"),
             "the pinned 400-byte latch window still names the census"

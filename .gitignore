@@ -1332,6 +1332,24 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/rev-w25-sched/).
 !kernel/logs/rev-w25-sched/**/*.log
 !kernel/logs/rev-w25-sched/**/*.txt
+
+# corr-w25-ipv6 lane gate logs (paired base-vs-head
+# suite logs + sorted FAILED lists live under
+# kernel/logs/corr-w25-ipv6/).
+!kernel/logs/corr-w25-ipv6/**/*.log
+!kernel/logs/corr-w25-ipv6/**/*.txt
+
+# corr-ext-smp-pins lane gate logs (paired base-vs-head
+# suite logs + sorted FAILED lists live under
+# kernel/logs/corr-ext-smp-pins/).
+!kernel/logs/corr-ext-smp-pins/**/*.log
+!kernel/logs/corr-ext-smp-pins/**/*.txt
+
+# corr-w25-sched lane gate logs (paired base-vs-head
+# suite logs + sorted FAILED lists live under
+# kernel/logs/corr-w25-sched/).
+!kernel/logs/corr-w25-sched/**/*.log
+!kernel/logs/corr-w25-sched/**/*.txt
 # corr-w25-seccomp lane gate logs (paired base-vs-head
 # suite output + FAILED-name diffs under
 # kernel/logs/corr-w25-seccomp/)

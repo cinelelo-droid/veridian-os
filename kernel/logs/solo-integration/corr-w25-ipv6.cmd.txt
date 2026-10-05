@@ -1,0 +1,171 @@
+LANE:      corr-w25-ipv6 (corr/w25-ipv6)
+           -- the corrective lane closing the three findings
+           of the hostile review rev-w25-ipv6
+           (docs/reviews/REVIEW-W25-IPV6.md,
+           REVISE 0c/1M/1m/1n; review merged at 42e2c5aad).
+TIMESTAMP: 2026-10-05 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-corr-w25-ipv6
+           (lane branched off origin/wave1/integration tip
+           42e2c5aad -- the review's own merge is the base)
+BASE:      wave1/integration @42e2c5aad (paired worktree
+           /tmp/veridian-base-w25v6, detached)
+BRANCH:    corr/w25-ipv6 (lane corr-w25-ipv6)
+COMMITS:   073f2428e corr-w25-ipv6: close all three
+           rev-w25-ipv6 findings
+           + a gate commit landing the gate logs + this
+           sidecar's patched numbers (the suite-tested
+           tree is 073f2428e; the committed head carries
+           that same tree plus the gate logs and this
+           sidecar)
+PR:        base wave1/integration, title
+           `corr-w25-ipv6: x3`
+VERDICT:   all three findings closed -- every FIXED
+           condition holds on this branch and all three
+           defect pins are green at head (assertions
+           untouched, byte-identical to the merged review).
+           Closures: (1) F-W25V6-REV-1 healed integrator-side
+           before this lane branched -- init/src/loader.rs
+           reads `base: 3888` / `limit: 4051` and the prov
+           entry `Re-aim (integrator, rev-w25-ipv6 F-1)` at
+           the mega-line END records the union re-measure
+           (146 PT_LOAD = 120+15+11 + 16 stack + DDENV =
+           demand 163, band 3888..4051 inside fence headroom
+           4051..4096); verified green at the base tip, the
+           loader untouched by this lane; (2) lib.rs's LANE
+           w25-ipv6 END admit comment now describes the
+           shipped single-process design -- the in-process
+           ::1 TCP6 session on ::1:9666, connect() completes
+           the handshake inside the connecting syscall,
+           accept() returns the session's other kernel
+           endpoint, accepted getpeername == connector
+           getsockname `eq=1`, run4's forked-child design
+           kept only as named abandoned history --
+           F-W25V6-REV-2; (3) the furnishing log named
+           verbatim on both surfaces the review named --
+           docs/tracku/W25_IPV6.md ("Denial-line
+           provenance") and the lane sidecar
+           kernel/logs/solo-integration/w25-ipv6.cmd.txt
+           ("DENIAL-LINE PROVENANCE") record that the cited
+           `staging demand 160 exceeds declared span
+           3888..4047; denied` literal lives in the
+           committed sibling
+           kernel/logs/w25-sched/baseline-denial-d160.
+           host-smp1-m768.log :216 (sha256 29df1305..), and
+           that the lane's own evidence recorded no
+           loader-emitted `staging demand` line --
+           F-W25V6-REV-3.
+
+FINDINGS CLOSED: 3 / 3
+  F-W25V6-REV-1 (M) integrator-side -- `limit: 4051` +
+    END prov entry verified green at the base tip
+    (untouched by this lane)
+  F-W25V6-REV-2 (m) lane-side -- record-class literal fix:
+    lib.rs END comment describes the shipped single-process
+    design
+  F-W25V6-REV-3 (n) lane-side -- record-class literal fix:
+    lane doc + lane sidecar name the furnishing sibling
+    baseline-denial log verbatim
+
+SCOPE: record surfaces only -- lib.rs's END admit comment
+  (F-2), the lane doc + lane sidecar provenance notes
+  (F-3), the review doc's append-only addendum, TRACK-U,
+  the corr doc/pin/sidecar, .gitignore, and this lane's
+  gate logs. Zero kernel/src/shared/init/libveridian/
+  vmm_smoke/tools bytes (pinned by
+  corr_scope_declared_surfaces). Zero emitted-byte change,
+  so no carrier re-run or initramfs re-pack is owed and the
+  committed carrier stays the runtime evidence. Zero edits
+  to the review pin file; the review doc delta is an
+  append-only corrective addendum.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  frozen stage_span literals superseded by the
+  integrator's rev-F-1 heal, red at BOTH ends (not in
+  the comm diff):
+    r_w25_ipv6::tests::stage_span_reaimed and
+    r_w25_sched::tests::stage_span_reaimed assert the
+    pre-heal `limit: 4048` row;
+    r_rev_w25_ipv6::tests::stage_span_prov_chain asserts
+    the pre-heal chain (`== 4048`).
+  head-relative self-purity pins on prior lanes reading
+  this lane's docs/TRACK-U/lib.rs/kernel-tests/logs edits
+  as touches inside their frozen scopes (corr_scope_* /
+  impl_record_surfaces / zero_production_bytes /
+  bookkeeping classes; a prior lane's frozen scope cannot
+  name a successor lane's file); sibling census/TRACK-U
+  literal drift on the +1 END row + +1 lib.rs decl +
+  MODS/ROWS admits; r_rev_w25_ipv6::lane_bookkeeping_honest
+  and r_rev_w25_ipv6::review_bookkeeping-class END-row
+  asserts whose frozen "last row/decl" shape the mandated
+  +1 corr END row turns red -- the same integrator-owned
+  END-row class as prior corr lanes; sibling defect pins
+  whose own corr legs have not landed. Named in the
+  paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
+  base  /tmp/veridian-base-w25v6 @42e2c5aad detached:
+        test result: FAILED. 10796 passed; 822 failed;
+        19 ignored; 0 measured; 0 filtered out;
+        finished in 55.23s
+        (sorted list kernel/logs/corr-w25-ipv6/
+        base-failed.txt; verbatim suite log
+        base-suite.log)
+  head  /home/ubuntu/repos/veridian-os-corr-w25-ipv6
+        @073f2428e committed:
+        test result: FAILED. 10795 passed; 829 failed;
+        19 ignored; 0 measured; 0 filtered out;
+        finished in 57.65s
+        (sorted list kernel/logs/corr-w25-ipv6/
+        head-failed.txt; verbatim suite log
+        head-suite.log)
+  base-only (healed, base-red -> head-green) -- both
+        lane-side defect pins flipped by real fix
+        (F-W25V6-REV-1's pin was already green at both
+        ends via the integrator heal, so it never
+        enters the diff):
+        r_rev_w25_ipv6::tests::defect_m_w25v6_rev2_end_comment_describes_forked
+          -- the lib.rs END comment describes the shipped
+             single-process design
+        r_rev_w25_ipv6::tests::defect_n_w25v6_rev3_denial_provenance_unnamed
+          -- the lane doc + lane sidecar name the
+             furnishing sibling baseline-denial log
+  head-only (new red) -- 9 sibling self-purity/scope
+        pins, all integrator-owned expected-red (a
+        prior lane's frozen scope cannot name a
+        successor lane's file; this lane carries
+        record surfaces only):
+        corr_scope_record_surfaces_only (7):
+          corr-w25-eventfd, corr-w25-fifo-pipe,
+          corr-w25-fileio-persist, corr-w25-signalfd,
+          corr-w25-splice, corr-w25-sysv-msq,
+          corr-w25-sysv-shm
+        corr_scope_records_and_declared_surfaces_only (1):
+          corr-w25-dns-resolve
+        bookkeeping/docs-guard (1):
+          r_rev_w16_unsafe_docs::bookkeeping (docs/tracku
+          guard; the corr doc lands in docs/tracku)
+  red at BOTH ends (base-carried drift, not in the comm
+        diff) -- the frozen stage_span literals
+        superseded by the integrator's rev-F-1 heal:
+        r_w25_ipv6::tests::stage_span_reaimed and
+          r_w25_sched::tests::stage_span_reaimed assert
+          the pre-heal `limit: 4048` row;
+        r_rev_w25_ipv6::tests::stage_span_prov_chain
+          asserts the pre-heal chain (`== 4048`).
+
+GATES:
+  - host pin suite (paired, serialized): verbatim tails
+    above + sorted FAILED lists under
+    kernel/logs/corr-w25-ipv6/
+  - bash tools/check-abi-freeze.sh:
+    PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed
+    drift): 8 drifted row(s) covered by 1 new marker(s)
+    PASS: all 74 manifest-touching transition(s) since
+    latest gated manifest commit 3bb2feb4a4e3 are
+    amendment-covered
+    PASS: frozen surface identical to committed manifest
+    (regen provenance verified)
+  - rustfmt --edition 2021 --check on
+    kernel/tests/r01a-host/src/r_corr_w25_ipv6.rs
+  - US-ASCII: every authored/corrected file .is_ascii()
+    (pinned in corr_bookkeeping)

@@ -273,7 +273,7 @@ mod tests {
         // F-VMM-1-8: SAFETY docs + owned-bits r-m-w on both sparse words.
         assert!(svm.contains("SAFETY:`phys`mustnameapage-aligned,PMM-ownedNPTframe"));
         assert!(svm.contains("(misc1&!BASIC_MISC1_INTERCEPTS)|BASIC_MISC1_INTERCEPTS"));
-        assert!(svm.contains("(misc2&!INTR_MISC2_INTERCEPTS)|INTR_MISC2_INTERCEPTS"));
+        assert!(svm.contains("(misc1&!INTR_MISC1_INTERCEPTS)|INTR_MISC1_INTERCEPTS")); // Re-aim (corr-ext-smp-pins): INTR r-m-w moved MISC2->MISC1 (svm.rs:1111)
         let vmx = flat(&read_anchor(VMX_RS));
         assert!(vmx.contains("SAFETY:`phys`mustnameapage-aligned,PMM-ownedEPTframe"));
     }

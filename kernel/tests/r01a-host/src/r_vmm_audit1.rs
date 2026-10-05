@@ -438,11 +438,11 @@ mod tests {
         // Intercept words: read-modify-write against owned-bits consts.
         let svm2 = flat(&read_anchor(SVM_RS));
         assert!(svm2.contains("self.write_u64(VMCB_CONTROL_INTERCEPT_MISC1,"));
-        assert!(svm2.contains("self.write_u32(VMCB_CONTROL_INTERCEPT_MISC2,"));
+        assert!(svm2.contains("self.write_u32(VMCB_CONTROL_INTERCEPT_MISC1,")); // Re-aim (corr-ext-smp-pins): the ext-smp grant moved the INTR/NMI intercepts MISC2->MISC1 (svm.rs:1109)
         assert!(svm2.contains("letmisc1=self.read_u64(VMCB_CONTROL_INTERCEPT_MISC1)?;"));
-        assert!(svm2.contains("letmisc2=self.read_u32(VMCB_CONTROL_INTERCEPT_MISC2)?;"));
+        assert!(svm2.contains("letmisc1=self.read_u32(VMCB_CONTROL_INTERCEPT_MISC1)?;")); // Re-aim (corr-ext-smp-pins): misc2->misc1 (svm.rs:1108)
         assert!(svm2.contains("(misc1&!BASIC_MISC1_INTERCEPTS)|BASIC_MISC1_INTERCEPTS"));
-        assert!(svm2.contains("(misc2&!INTR_MISC2_INTERCEPTS)|INTR_MISC2_INTERCEPTS"));
+        assert!(svm2.contains("(misc1&!INTR_MISC1_INTERCEPTS)|INTR_MISC1_INTERCEPTS")); // Re-aim (corr-ext-smp-pins): INTR r-m-w now on misc1 vs INTR_MISC1_INTERCEPTS (svm.rs:1111)
     }
 
     // ── conformant anchors ────────────────────────────────────────────

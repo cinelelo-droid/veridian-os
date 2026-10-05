@@ -179,7 +179,9 @@ mod tests {
     #[test]
     fn currency_records_stay_behind_the_is_ok_gate() {
         let vm = read_anchor("kernel/src/vm.rs");
-        let gate = vm.find("if result.is_ok() {").expect("is_ok gate missing");
+        let gate = vm
+            .find("if result.is_ok() && completed_guest_exit {")
+            .expect("is_ok gate missing"); // Re-aim (corr-ext-smp-pins): guest-apic-bus added the completed_guest_exit conjunct at vm.rs:2241
         let block = &vm[gate..];
         // Re-aim (sweep-w13): corr-w10 reported_exception match inside the gate pushed the
         // currency records to +708/+758/+807 — window through the gate's closing `}`.
