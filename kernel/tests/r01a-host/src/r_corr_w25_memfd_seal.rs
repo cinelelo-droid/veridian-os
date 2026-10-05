@@ -219,10 +219,7 @@ mod tests {
             ("row", row),
         ] {
             for lit in ["FMODE_MEMFD", "self-sealed", "memfd-only"] {
-                assert!(
-                    !src.contains(lit),
-                    "{name} still carries {lit}"
-                );
+                assert!(!src.contains(lit), "{name} still carries {lit}");
             }
         }
         assert!(uart.contains("hugetlb"), "uart omits hugetlbfs");
@@ -437,8 +434,7 @@ mod tests {
         ];
         for f in diff_names(&base, &["."]) {
             assert!(
-                declared.contains(&f.as_str())
-                    || f.starts_with("kernel/logs/corr-w25-memfd-seal/"),
+                declared.contains(&f.as_str()) || f.starts_with("kernel/logs/corr-w25-memfd-seal/"),
                 "undeclared file in the lane delta: {f}"
             );
         }
@@ -516,7 +512,14 @@ mod tests {
         // non-ASCII elsewhere; the row-level asserts above
         // cover this lane's authored rows).
         for path in [
-            SELF_RS, CORR_DOC, REVIEW_DOC, LANE_DOC, SIDECAR, LANE_SIDECAR, INIT_C, UART_H,
+            SELF_RS,
+            CORR_DOC,
+            REVIEW_DOC,
+            LANE_DOC,
+            SIDECAR,
+            LANE_SIDECAR,
+            INIT_C,
+            UART_H,
             IMPL_PIN,
         ] {
             assert!(read_anchor(path).is_ascii(), "non-ASCII in {path}");

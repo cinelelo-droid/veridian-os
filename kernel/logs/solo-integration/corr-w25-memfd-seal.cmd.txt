@@ -1,0 +1,187 @@
+TIMESTAMP 2026-10-05 (UTC)
+RUNNER    corr/w25-memfd-seal lane worktree
+          /home/ubuntu/repos/veridian-os
+BASE      origin/wave1/integration tip 744e8ff14 (the rev-w25-memfd-seal
+          merge's own tip; review of feat/w25-memfd-seal, REVISE
+          0c/0M/2m/3n)
+BRANCH    corr/w25-memfd-seal
+TASK      close all five findings of rev-w25-memfd-seal on the review's
+          cited surfaces + corr pin + bookkeeping (TRACK-U +1 END row,
+          lib.rs x3, corr doc, this sidecar, gate logs, .gitignore
+          negations, append-only review addendum). ZERO edits to the
+          review pin file and the review doc's findings section; ZERO
+          kernel/src/shared/init/libveridian/vmm_smoke bytes; tools =
+          w25-memfd-init.c + w25-memfd-uart.h only.
+VERDICT   C-leaning corrective: all five findings closed -- all five
+          defect pins flip green by real fix; the rev file's green pin
+          emit_after_check_contract pins the defect shape and goes
+          stale-red on the real fix (integrator-owned, classified). No
+          carrier re-run: the ini emit produces byte-identical
+          happy-path wire bytes (pid really was 1, ini_ok derives to
+          1).
+
+FINDING -> FIX MAP (each re-derived in kernel/tests/r01a-host/src/
+r_corr_w25_memfd_seal.rs):
+
+  F-W25MD-REV-1 (m)  `w25md ini` emitted unconditionally with a
+                     literal ` ok=1` BEFORE `if (pid != 1) park()` --
+                     emit-before-check + a fabricated ok field against
+                     six emit-after-check claims surfaces. Real fix in
+                     tools/linux-guest/src/w25-memfd-init.c: the
+                     `pid != 1` bound runs FIRST (park before the
+                     counted emit can post), `int ini_ok` declared,
+                     `ini_ok = pid == 1` derived, the emit prints
+                     ` ok=` + u32 -- never a literal. Happy-path wire
+                     bytes `w25md ini pid=1 ppid=0 ok=1` byte-identical
+                     -> the frozen carrier stays the evidence; the
+                     claims surfaces are TRUE, kept verbatim.
+  F-W25MD-REV-2 (m)  seal scope misdescribed on six surfaces as
+                     memfd-only: the kernel's seals pointer
+                     (memfd_file_seals_ptr) covers ANY shmem inode --
+                     every tmpfs regular file included -- plus
+                     hugetlbfs, and returns NULL elsewhere; no
+                     memfd-specific f_mode flag exists. A '/'-created
+                     tmpfs file is born seals=0 and a writable fd on
+                     it ACCEPTS F_ADD_SEALS rc=0 -- the '/'-file bound
+                     is unreachable because sealing SUCCEEDS there.
+                     run-1's `w25md fail reg rc=-1` was the
+                     `!(f_mode & FMODE_WRITE)` door (a read-only fd,
+                     checked first), not a seal-state answer. Fixed on
+                     all six surfaces: w25-memfd-uart.h (fcntl-commands
+                     comment), w25-memfd-init.c (header reg entry +
+                     reg-leg comment), docs/tracku/W25_MEMFD_SEAL.md
+                     (the `w25md reg` bullet), this lane's sidecar
+                     w25-memfd-seal.cmd.txt (reg decode + the run-1
+                     attribution parenthetical + DEVIATIONS-3), the
+                     impl pin header, and the `| w25-memfd-seal |`
+                     TRACK-U row.
+  F-W25MD-REV-3 (n)  the lane sidecar recorded init 11624 bytes; the
+                     real figure is 11608 (the co-cited sha256
+                     ecdf2672.. disproved it). Corrected: sidecar now
+                     records 11608, sha kept. Re-derived by gcc rebuild
+                     of the BASE persona (merge-base
+                     tools/linux-guest/src/w25-memfd-init.c + its two
+                     headers, `-static -nostdlib -ffreestanding
+                     -fno-stack-protector -fno-pie -no-pie -Os -Wall
+                     -Wextra`): 11608 B, sha256
+                     ecdf26727f439bd0d24f7152c1fa63330b3ab36701075163dc53ad01b6a9823a
+                     byte-identical -- the recorded sha was right,
+                     the byte count was not.
+  F-W25MD-REV-4 (n)  "every foreign w25 census printed all-zero
+                     fields" over-broad: `w25mf done:` (:123886)
+                     prints -1 sentinel fills (18446744073709551615,
+                     u64::MAX unsigned) and the always-on
+                     w25rtc/w25fp/w25fm lines print platform counters
+                     (hardware reads/config echoes). Re-scoped on both
+                     sidecar sites (VERDICT paragraph + CENSUS
+                     machinery) to the persona-mark census list
+                     (w25sp/w25sf/w25ef/w25km/w25se/w25sm/w25pt/w25ac/
+                     w25tm all =0, :123899-:123907) with the exceptions
+                     named; the frozen log is untouched.
+  F-W25MD-REV-5 (n)  the unexercised seal surface named nowhere.
+                     W25_MEMFD_SEAL.md gains "Unexercised surface
+                     (negative space, named not claimed)":
+                     MFD_HUGETLB, the born-sealed negative bound
+                     itself, F_SEAL_FUTURE_WRITE (0x10), F_SEAL_EXEC
+                     (0x20), the writable-map-then-seal -EBUSY bound,
+                     MAP_SHARED semantics, dup()/fork seal sharing.
+
+NO carrier re-run owed: the ini emit reorder + derived ok keep the
+happy-path wire bytes byte-identical (pid really was 1; `ini_ok`
+derives to 1 -> ` ok=1` unchanged on the wire). The frozen carrier
+kernel/logs/w25-memfd-seal/carrier-release.host-smp1-m768.log (sha256
+71d7bbf80fb8c98edc4ad477b03bb560af53ee99d2885edbfe6e8f54fbd4eefd,
+123,914 lines) stays the runtime evidence; the lane sidecar's carrier
+line cites are kept verbatim.
+
+PERSONA-SHA DISCLOSURE: the w25-memfd-init.c source changed, so the
+lane sidecar's recorded persona sha256 `ecdf2672..` describes the
+PRE-corr persona -- it stays verbatim as the frozen carrier's own
+provenance; this paragraph + CORR_W25_MEMFD_SEAL.md disclose the
+divergence. The POST-fix persona rebuilds to the same 11608 B under
+sha256 `8357dc5a2cc599bb6a5bb325a1e9324f2cb759ea01e41c6fcc0b977892ad545e`
+(the emit reorder produced an equal-size binary).
+
+GATES (verbatim tails appended after the runs):
+
+  paired host suite, base leg (detached at 744e8ff14, worktree
+  /tmp/w25md-base):
+  $ cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/tmp/w25md-base \
+      cargo test --manifest-path \
+      /tmp/w25md-base/kernel/tests/r01a-host/Cargo.toml --lib
+  -> test result: FAILED. 10683 passed; 792 failed; 19 ignored;
+     0 measured; 0 filtered out; finished in 76.26s
+     (full log kernel/logs/corr-w25-memfd-seal/base-suite.log;
+     sorted FAILED list base-failed.txt)
+
+  paired host suite, head leg (this worktree, committed tip):
+  $ cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+      cargo test --manifest-path \
+      /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+      --lib
+  -> see head-suite.log / head-failed.txt for the verbatim tail
+     (the sidecar-committing head re-run records the final
+     numbers).
+
+  FEATURED union ELF re-measure: NOT owed -- the lane delta
+  touches zero init/vmm_smoke/kernel bytes, so the union ELF
+  is byte-identical to the live tip's (demand 159, band
+  3888..4047 stands; the live `limit: 4047` is the integrator
+  heal 9efdc3137's rev-rlimit F-1 re-aim, landed after the
+  review froze -- two rev pins asserting `limit: 4046` are
+  red at BOTH paired ends, base-carried, classified).
+
+  $ bash tools/check-abi-freeze.sh
+  -> PASS (bound proof @ 3553a7e24ba7) (amendment-backed drift):
+     8 drifted row(s) covered by 1 new marker(s)
+     PASS: no manifest-touching commits since latest gated manifest
+     commit 3553a7e24ba7 — provenance walk empty
+     PASS: frozen surface identical to committed manifest (regen
+     provenance verified)
+
+  $ gcc -static -nostdlib -ffreestanding -fno-stack-protector \
+      -fno-pie -no-pie -Os -Wall -Wextra -o /tmp/w25md-init-fix \
+      tools/linux-guest/src/w25-memfd-init.c
+  -> 11608 bytes, sha256
+     8357dc5a2cc599bb6a5bb325a1e9324f2cb759ea01e41c6fcc0b977892ad545e
+     (clean -- the 7 warnings are the -Wunused-function notes on
+     shared w25-proc-uart.h helpers every persona carries, same as
+     the base persona's build)
+
+  $ rustfmt --edition 2021 \
+      kernel/tests/r01a-host/src/r_corr_w25_memfd_seal.rs
+  -> clean (lib.rs is not rustfmt-normalized at tip; authored
+     hunks follow file house style)
+
+  $ grep -qP '[^\x00-\x7F]' on every authored surface (all clean):
+    r_corr_w25_memfd_seal.rs, CORR_W25_MEMFD_SEAL.md,
+    REVIEW-W25-MEMFD-SEAL.md, W25_MEMFD_SEAL.md,
+    w25-memfd-seal.cmd.txt, w25-memfd-init.c,
+    w25-memfd-uart.h, r_w25_memfd_seal.rs
+
+EXPECTED-RED classes disclosed (see kernel/logs/corr-w25-memfd-seal/):
+
+  * r_rev_w25_memfd_seal::emit_after_check_contract -- the rev
+    file's GREEN pin pinned the defect shape (`ini_emit < ini_gate`
+    in the pre-fix source); the real fix inverts it, so the pin is
+    red at head only. Integrator-owned re-aim -- the frozen review
+    pin file was never edited; classified in the corr doc + TRACK-U
+    corr row + here.
+  * r_rev_w25_memfd_seal::merge_scope_zero_production_bytes +
+    stage_span_chain_honest + r_w25_memfd_seal::stage_span_reaimed
+    -- assert `limit: 4046`; live is 4047 (integrator heal
+    9efdc3137 for the rev-rlimit F-1 fix landed after the review
+    froze). Red at BOTH paired ends -- base-carried, not this
+    lane's work.
+  * Prior lanes' frozen self-purity pins (corr_scope_* /
+    zero_production_bytes* / zero_unowned_production_bytes /
+    impl_scope_zero_production / lane_scope_is_evidence_only /
+    r_rev_w16_unsafe_docs::bookkeeping classes) that trip on this
+    lane's new files + the two persona files' production-byte
+    delta inside their own base..HEAD diff windows -- head-only
+    reds (~29 pins), integrator-owned bookkeeping, same class
+    every production-carrying corr lane discloses.
+  * Pre-existing drift (frozen-window scope pins red at base)
+    stands untouched -- listed in base-failed.txt, never chased.
