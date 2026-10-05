@@ -359,3 +359,31 @@ decl append). .gitignore +2 negations
 ZERO kernel/src/shared/init/vmm_smoke/tools bytes
 authored; ZERO impl-pin/doc/sidecar edits. US-ASCII on
 all authored bytes.
+
+## Corrective addendum (corr-w25-sysv-msq)
+
+Both findings are addressed: F-W25MSQ-REV-1 on
+`corr/w25-sysv-msq` (branched off the `wave1/integration`
+tip `36c8ac12e` -- this review's own merge) and
+F-W25MSQ-REV-2 already healed by the integrator inside
+that same merge. Finding text above is unchanged; the
+rows name where each correction landed. Every corr-side
+fix is claim-text on the declared record surfaces --
+zero code bytes in the lane delta, so no corrective
+carrier re-run is owed and the committed carrier stays
+the runtime evidence under the frozen pins.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25MSQ-REV-1 | CLOSED | All three claims surfaces now enumerate the full three-mark uncounted hush chain and name :43187 as the first hush mark with its own mangled wire form recorded verbatim: the impl sidecar's GOAL EVIDENCE opens the enumeration at :43187 (`[guest] ?veridian-ldd guest:e w25ncz prhintk-omute  rc=1w` -- prefix shredded to `w25ncz`, keyword to `prhintk-omute`, stray `w` on the rc; rc=1 legible = the mute landed) and labels :44359/:45348 the second/third hush marks; the `| w25-sysv-msq |` TRACK-U row names printk-mute (persona init.c :104) the first hush mark at :43187 and quotes the mangled wire verbatim, no longer calling :44359 the first; the lane doc's census+evidence section now enumerates the same chain (printk-mute :43187 -> echo-off :44359 -> mounts :45348) with the verbatim mangle. Re-derived in `corr_rev1_hush_chain_disclosed`. |
+| F-W25MSQ-REV-2 | CLOSED (healed-by-integrator) | Integrator merge `36c8ac12e` re-aimed `r_corr_w25_posix_mq::corr_rev2_stale_needle_not_live`'s stale-side needles to superseded literals: the tail cross-check now counts `loader.matches("limit: 4042") == 0` (a superseded literal, never the live 4043) and the audit-side assert names `!loader.contains("limit: 4042")` -- am32's own stale needle, tracking the current supersession. The pin is satisfiable again and green at tip; verified green in this lane's paired run. Residual (recorded, not chased): this review's `defect_m_w25sm_rev2_heal_live_literal_recommitted` keeps its own cut-time re-anchor asserting the buggy shape `loader.matches("limit: 4043")` is present -- the heal falsified it, so the pin is unsatisfiable by construction (the F-W25SE-REV-4(b)/m-AM34-1 self-contradiction class); it stays red at both paired ends as a pin-authoring artifact -- a frozen defect assertion is never edited. Re-derived in `corr_rev2_healed_by_integrator`. |
+
+Defect pins: `defect_n_w25sm_rev1_hush_first_mark_misnamed`
+asserts the corrected hush-chain disclosure and flips
+green on this branch; `defect_m_w25sm_rev2_heal_live_literal_recommitted`'s
+FIXED-side asserts hold at tip (the healed
+`r_corr_w25_posix_mq` state) while its own cut-time
+re-anchor is unsatisfiable post-heal -- it stays red at
+both paired ends, a carried pin-authoring artifact, not
+a lane-added red. Zero edits to this file's findings and
+zero edits to `kernel/tests/r01a-host/src/r_rev_w25_sysv_msq.rs`.

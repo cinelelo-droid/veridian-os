@@ -11757,6 +11757,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_signalfd", /* Re-aim (corr-w25-signalfd): corr pin mod admitted sorted */
         "r_corr_w25_splice", /* Re-aim (corr-w25-splice): corr pin mod admitted sorted */
         "r_corr_w25_sysv_sem", /* Re-aim (corr-w25-sysv-sem): corr pin mod admitted sorted */
+        "r_corr_w25_sysv_msq", /* Re-aim (corr-w25-sysv-msq): corr pin mod admitted sorted */
         "r_corr_w25_sysv_shm", /* Re-aim (corr-w25-sysv-shm): corr pin mod admitted sorted */
         "r_corr_w25_tcp_listen", /* Re-aim (corr-w25-tcp-listen): corr pin mod admitted sorted */
         "r_corr_w25_udp_datagram", /* Re-aim (corr-w25-udp-datagram): corr pin mod admitted sorted */
@@ -13397,6 +13398,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-syslog-kmsg-rev |", /* Re-aim (rev-w25-syslog-kmsg): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-sysv-msq |", /* Re-aim (w25-sysv-msq): this lane's ledger row admitted sorted */
         "| w25-sysv-msq-rev |", /* Re-aim (rev-w25-sysv-msq): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-sysv-msq |", /* Re-aim (corr-w25-sysv-msq): corr ledger row admitted pair-adjacent to the impl/rev rows */
         "| w25-sysv-sem |", /* Re-aim (w25-sysv-sem): this lane's ledger row admitted sorted */
         "| w25-sysv-sem-rev |", /* Re-aim (rev-w25-sysv-sem): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-sysv-shm |", /* Re-aim (w25-sysv-shm): this lane's ledger row admitted sorted */
@@ -23661,3 +23663,18 @@ pub mod r_rev_w25_sysv_msq;
 // successor_admits hatch. /* Re-aim (corr-w25-sysv-sem):
 // this lane's END decl */
 pub mod r_corr_w25_sysv_sem;
+
+// LANE corr-w25-sysv-msq -- the corrective lane closing the
+// two findings of rev-w25-sysv-msq (0c/0M/1m/1n): the
+// uncounted hush chain disclosed in emit order on all three
+// record surfaces (:43187 printk-mute named the first hush
+// mark with its mangled wire form verbatim), plus the
+// integrator-owned live-literal heal verified green at tip.
+// Pins kernel/tests/r01a-host/src/r_corr_w25_sysv_msq.rs;
+// doc docs/tracku/CORR_W25_SYSV_MSQ.md; sidecar
+// kernel/logs/solo-integration/corr-w25-sysv-msq.cmd.txt;
+// gate logs kernel/logs/corr-w25-sysv-msq/. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w25-sysv-msq):
+// this lane's END decl */
+pub mod r_corr_w25_sysv_msq;

@@ -14,13 +14,22 @@ VERDICT:   FIXED (goal evidence below; the census print and leg
 
 GOAL EVIDENCE (verbatim, carrier log):
   kernel/logs/w25-sysv-msq/carrier-release.host-smp1-m768.log
+  :43187  [guest] ?veridian-ldd guest:e w25ncz prhintk-omute  rc=1w
+          (the FIRST hush mark -- the persona's `w25nz
+          printk-mute` emit landed mangled on the wire: the
+          prefix itself shredded to `w25ncz`, the keyword to
+          `prhintk-omute`, a stray `w` on the rc. rc=1 is
+          legible, so the mute DID land and the post-mute
+          printk silence is real. The wire bytes are the
+          evidence -- recorded verbatim, never repaired.)
   :44359  [guest] ver1idian-ldd guest: w25nz echo-off rc=0
-          (hush mark, uncounted -- the `ver1idian` byte-mangle
-          class: the early-wire bytes land while the host-side
-          line assembly is still warm; the uncounted `w25nz`
-          prefix exists for exactly this. Every counted
-          `w25sm`/`w25sn` mark landed intact.)
+          (second hush mark, uncounted -- the `ver1idian`
+          byte-mangle class: the early-wire bytes land while
+          the host-side line assembly is still warm; the
+          uncounted `w25nz` prefix exists for exactly this.
+          Every counted `w25sm`/`w25sn` mark landed intact.)
   :45348  [guest] veridian-ldd guest: w25nz mounts=0
+          (third hush mark, uncounted, landed clean)
   :46628  [guest] veridian-ldd guest: w25sm init pid=1 ppid=0
   :47647  [guest] veridian-ldd guest: w25sm get id=0
   :49090  [guest] veridian-ldd guest: w25sm snd r0=0 r1=0 r2=0 ok=1
