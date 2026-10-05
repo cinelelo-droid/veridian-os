@@ -1,0 +1,131 @@
+# rev-w25-seccomp: evidence slices (hostile re-derivation transcript)
+# cut: rev/w25-seccomp @ review base 9848de921 (wave1/integration tip = the merge itself)
+# date: 2026-10-05T18:45Z
+
+== carrier identity ==
+d1242b5bf1e5b2849441d5f352196adb6fde39bb5944b0f71b090e83421641c2  kernel/logs/w25-seccomp/carrier-release.host-smp1-m768.log
+91195 kernel/logs/w25-seccomp/carrier-release.host-smp1-m768.log
+runner record kernel/logs/w25-seccomp/carrier-release.host-smp1-m768.cmd.txt:
+  iter1_terminal_marker=observed
+  iter1_log_sha256=d1242b5bf1e5b2849441d5f352196adb6fde39bb5944b0f71b090e83421641c2
+  marker_misses=0
+  exit_status=0
+
+== mark chain at carrier line numbers (re-parsed verbatim) ==
+32954:[guest] veridian-ldd guest: w25sc ini pid=1 ppid=0
+33836:[guest] veridian-ldd guest: w25sc nnp rc=0 ok=1
+34717:[guest] veridian-ldd guest: w25sc flt rc=0 ok=1
+35621:[guest] veridian-ldd guest: w25sc epm rc=-1 ok=1
+36502:[guest] veridian-ldd guest: w25sc alw rc=1 ok=1
+37985:[guest] veridian-ldd guest: w25sc kil st=0000001f wif=1 sig=31 crd=0 ok=1
+38867:[guest] veridian-ldd guest: w25sc sig rc=0 ok=1
+39749:[guest] veridian-ldd guest: w25sc fl2 rc=0 ok=1
+41775:[guest] veridian-ldd guest: w25sc trp rc=102 hit=1 cd=1 nr=102 ar=c000003e ad=0000000000401770 ok=1
+42701:[guest] veridian-ldd guest: w25sc ivm rc=-22 ok=1
+43626:[guest] veridian-ldd guest: w25sc bad rc=-22 ok=1
+45719:[guest] veridian-ldd guest: w25sc all nnp=1 flt=1 epm=1 alw=1 kil=1 sig=1 fl2=1 trp=1 ivm=1 bad=1 ok=1
+91186:[vmm_smoke] w25sc done: ini=1 nnp=1 flt=1 epm=1 alw=1 kil=1 sig=1 fl2=1 trp=1 ivm=1 bad=1 all=1
+
+== negative space ==
+"w25sc fail": 0
+"w25sc cat ": 0
+"w25sc chk ": 0
+"w25sc wr ": 0
+"w25sc cdt ": 0
+"panic": 0
+"Oops": 0
+"BUG:": 0
+"vec=0xd": 0
+"w25un done": 0   (the run ELF predates the w25un census arms -- load-bearing for F-1)
+(each counted "w25sc <stage> " needle matches exactly once; "w25sc done:" once)
+
+== hush marks (uncounted w25nz) ==
+30319:[guest] veridian-ldd guest: w25nz printk-mute rc=1
+31235:[guest] veridian-ldd guest: w25nz echo-off n/a
+32006:[guest] veridian-ldd guest: w25nz mounts=0
+
+== teardown tail ==
+[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT   (file's final line, :91195)
+
+== cBPF decode (re-derived from w25-seccomp-init.c + uapi) ==
+all three enforcement programs share the shape:
+  {LD_W_ABS(0x20) k=0}            -- load seccomp_data.nr (u32 @ off 0)
+  {JEQ_K(0x15) jt=1 jf=0 k=<nr>}  -- on match skip ONE insn to the verdict
+  {RET_K(0x06) k=0x7fff0000}      -- fall-through: SECCOMP_RET_ALLOW
+  {RET_K(0x06) k=<verdict>}       -- the tested nr's verdict
+  jt=1/jf=0 polarity verified: inverted jumps would filter the
+  complement and alw rc=1 could not happen.
+  prog A: JEQ 110 (getppid) -> 0x00050001 (ERRNO 0x00050000 | EPERM=1)
+  prog K: JEQ 107 (geteuid) -> 0x80000000 (KILL_PROCESS)
+  prog B: JEQ 102 (getuid)  -> 0x00030000 (TRAP)
+  bad_prog: len-1 {JA(0x05) k=5} -- jumps out of its own range -> -EINVAL
+  W25_BPF_RET_K = 0x06 = BPF_RET|BPF_K (verified: the recorded
+  0x16=RET|A "return accumulator" bug would emit nr-as-verdict --
+  action ~0 = KILL -- and is NOT in the committed filter).
+
+== verdict decodes (re-derived from the raw wire fields) ==
+epm: rc=-1 = -EPERM. pid 1 has no parent -- an unfiltered getppid
+     answers 0. Only the ERRNO|EPERM verdict produces -1.
+alw: rc=1 = pid 1, verbatim. The filter tests getppid only --
+     per-nr enforcement proven.
+kil: st=0x001f. low 7 bits = 31 = SIGSYS -> WIFSIGNALED; bit7 clear
+     -> no coredump flag (the header's "st=0x9f" prediction is
+     falsified -- F-3). KILL_PROCESS (0x80000000), not legacy KILL.
+     The silent child installs K via prctl (NNP rides fork), calls
+     geteuid, dies; the parent wait4 reap IS the verdict. A missed
+     kill would surface as exit-status 0x6300 (exit_group(99)).
+trp: rc=102 = rax rolled back to nr (TRAP is a rollback verdict).
+     hit=1 cd=1(SYS_SECCOMP) nr=102 ar=c000003e verbatim.
+     ad=0x401770 re-derived by this review: persona rebuilt with the
+     recorded gcc line and disassembled -- mov $0x66,%eax @0x401769,
+     syscall @0x40176e, resume rip @0x401770 = si_call_addr exact.
+ivm: seccomp(255,0,NULL) rc=-22 = -EINVAL (255 names no operation).
+bad: len-1 JA-out-of-range program rc=-22 = -EINVAL.
+     both doors still load valid programs rc=0 (flt via seccomp()
+     nr 317, fl2 via prctl() nr 157) -- refusals honest, not a
+     blanket-dead door.
+
+== census machinery (linux_leg.rs) ==
+twelve counters :12706-12717 (w25sc_ini .. w25sc_all)
+THR-fed arm :16474-16508        contains("w25sc <stage> ") -> += 1
+tail-flush mirror :21383-21416  same needles on uart.pending()
+teardown print :23275 "[vmm_smoke] w25sc done: ini=" + 12 fields
+no fail-exclusion guards (the fail token sits between prefix and
+stage; a fail line can never alias a counted needle)
+
+== stage_span (the critical finding) ==
+prov entry verbatim at END of loader.rs:2804's oldest-first chain:
+  "Re-aim (w25-seccomp, FEATURED re-measure): ... 142 PT_LOAD pages
+   (117+14+11) = demand 159, band 3888..4047 HELD inside fence
+   headroom 4047..4096"
+this review's FEATURED union rebuild on the merged tip
+  (nightly-2026-09-02 pinned, agent.ld, --features w22-virtio-console):
+  sha256 f2cd16e379a2b6aa64705cd8226f1d9e4a2d86d98d4d27ac5e31b9ac4da3b2d5
+  LOAD 0x76000 -> 118 + 0xdf70 -> 14 + 0xa970 -> 11 = 143 PT_LOAD
+  + 16 stack + 1 DDENV = demand 160
+stage_demand_fits (claim_span.rs:186, called loader.rs:4075):
+  3888 + 160 = 4048 > 4047 -> DENIED at preflight
+  -> "[loader] staging demand 160 exceeds declared span
+     3888..4047; denied" -- the merge tip refuses vmm_smoke
+     staging for the shipped member.
+recorded ELF (impl sidecar): /tmp/w25sc-run2/... sha256
+  681466a62a34150bebcfe27bcf596a7b55796452eadbf4991e0ddc7421bd9b6f
+  measured on the pre-union lane tree (carrier carries zero
+  w25un census arms/lines). The wave1 merge-in at c312b3f2e added
+  w25-unshare's +187-line census block; each lane's arms fit the
+  shared 117th page alone, together they overflow to 118.
+
+== pack reproduction (this review, live) ==
+gcc -static -nostdlib -ffreestanding -fno-stack-protector -fno-pie
+  -no-pie -Os -Wall -Wextra: clean, -Wunused-function noise only
+init sha256 23d099f995cb75a2ed259d7f75fa5942bb27967d410bd894b865a5251bb9f521
+cpio sha256 6befa6dd38764f40b93f03b983de27de7e201bec8e534da27ce829d5805ceecd
+both byte-identical to the sidecar's recorded values (deterministic).
+
+== merge scope ==
+git diff --name-only 6eaa8cd49..9848de921: exactly 13 files --
+  .gitignore, TRACK-U-NATIVE-USERLAND.md, docs/tracku/W25_SECCOMP.md,
+  init/src/loader.rs, sidecar, carrier .cmd.txt + .log, lib.rs,
+  r_w25_seccomp.rs, pack script, init.c, uart.h, linux_leg.rs.
+-- kernel/src shared libveridian: empty. init/src: loader.rs only
+  (comment-only delta, zero `-` non-header lines).

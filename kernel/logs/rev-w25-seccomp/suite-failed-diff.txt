@@ -1,0 +1,37 @@
+rev-w25-seccomp paired suite diff
+=================================
+base: detached worktree at the review cut 9848de921
+      (wave1/integration tip = the impl merge itself)
+head: this worktree (rev/w25-seccomp), committed tip
+
+commands (verbatim):
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-w25-seccomp-base \
+    CARGO_TARGET_DIR=/tmp/rev-w25sc-base-target cargo test \
+    --manifest-path /home/ubuntu/repos/veridian-os-rev-w25-seccomp-base/kernel/tests/r01a-host/Cargo.toml --lib
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-w25-seccomp \
+    CARGO_TARGET_DIR=/tmp/rev-w25sc-head-target cargo test \
+    --manifest-path /home/ubuntu/repos/veridian-os-rev-w25-seccomp/kernel/tests/r01a-host/Cargo.toml --lib
+
+result tails:
+  base: <pending -- paired run lands in commit 2>
+  head: <pending -- paired run lands in commit 2>
+
+newly-failed on head vs base (comm -23, complete list):
+  <pending>
+
+newly-passed on head vs base (comm -13):
+  <pending -- expected: this review's green re-derivation pins>
+
+0 healed expected.
+
+Classification (pending verbatim counts):
+  * the three defect_* pins are this review's own
+    expected-red asserts (F-W25SC-REV-1/2/3 -- they assert
+    the FIXED states and stay red until corr lands).
+  * r_audit_merge37::defect_states_verbatim is the audit
+    lane's whole-tree `fn defect_` site census -- this
+    review's pin file adds 3 more `fn defect_` sites, the
+    standard committed-delta-window class every rev lane
+    causes (the integrator re-aims the census at merge).

@@ -1,0 +1,123 @@
+rev-w25-seccomp source audit -- per-surface re-derivation
+================================================================
+cut: rev/w25-seccomp @ 9848de921 (wave1/integration tip = merge)
+reviewer-held facts only; every line verified against committed bytes.
+
+tools/linux-guest/src/w25-seccomp-init.c (498 lines)
+-------------------------------------------------
+stage-by-stage emission-gating audit (counted `w25sc <stage>` marks):
+
+  stage  mark emits only after rc-check?  fail path            parks?
+  -----  ------------------------------  -------------------  ------
+  ini    STAMP (unconditional; prints    n/a (banner; not in
+         pid/ppid verbatim, no ok bit)   the all aggregate)
+  nnp    YES (nnp_ok = rc==0)            w25sc fail nnp        park
+  flt    YES (flt_ok = rc==0)            w25sc fail flt        park
+  epm    YES (epm_ok = rc == -W25_EPERM) w25sc fail epm        park
+  alw    YES (alw_ok = rc == 1)          w25sc fail alw        park
+  kil    YES (kil_ok = rc==c &&          w25sc fail kil        park
+         (st & 0x7f) == W25_SIGSYS)
+  sig    YES (sig_ok = rc==0)            w25sc fail sig        park
+  fl2    YES (fl2_ok = rc==0)            w25sc fail fl2        park
+  trp    YES (trp_ok = hits==1 &&        w25sc fail trp        park
+         code==SYS_SECCOMP && nr==102 &&
+         arch==X86_64)
+  ivm    YES (ivm_ok = rc == -EINVAL)    w25sc fail ivm        park
+  bad    YES (bad_ok = rc < 0,           w25sc fail bad        park
+         disclosed loose bound; the wire
+         binds the real -22 verbatim)
+  all    derives every printed field from a <stage>_ok --
+         ok = nnp && flt && epm && alw && kil && sig && fl2 &&
+         trp && ivm && bad (ini excluded by design: it is the
+         pid-1 stamp, fields ARE the evidence)
+
+emit helper: sc_emit() prints "w25sc " + "fail " (if !ok) +
+  stage -- a counted needle "w25sc <stage> " can never alias a
+  fail mark; `fail` sits between prefix and stage. Structural,
+  zero guards needed.
+twelve sc_emit call sites total: ten gated stages + frk
+  (fork-failure fail) + all.
+
+ini note: the stamp is the ONE unconditional counted mark --
+  pid/ppid print verbatim; census counts presence. Waived:
+  /init is pid 1 by construction and the pins bind pid=1 ppid=0.
+
+kill child: silent (COM1 is the parent's single writer channel;
+  verified -- no w25_ln_str/w25_mark in kill_child). Installs
+  program K through prctl(PR_SET_SECCOMP, MODE_FILTER) -- legal
+  because NNP rides fork -- then geteuid(), then exit_group(99)
+  (reached only if the kill fails).
+
+sigsys path: kernel-layout rt_sigaction {handler, flags,
+  restorer, mask} sigsetsize 8 (NOT glibc's mask-first --
+  verified field order in w25-seccomp-uart.h); SA_SIGINFO |
+  SA_RESTORER flags; naked restorer invokes rt_sigreturn nr 15;
+  handler is memory-only (w25_sig globals; no syscalls inside).
+  _start naked asm: andq $-16 rsp realign -> call w25_main ->
+  exit_group(231).
+
+tools/linux-guest/src/w25-seccomp-uart.h (172 lines)
+-------------------------------------------------
+lane-local; includes the frozen shared door w25-proc-uart.h.
+every constant verified against uapi:
+  nrs: prctl 157 / seccomp 317 / rt_sigaction 13 / getuid 102 /
+       geteuid 107 (+ shared: getpid 39 / fork 57 / wait4 61 /
+       getppid 110 / exit_group 231)
+  prctl/seccomp: PR_SET_NO_NEW_PRIVS 38, PR_SET_SECCOMP 22,
+       MODE_FILTER 2, SET_MODE_FILTER 1
+  sigaction: SIGSYS 31, SA_SIGINFO 0x4, SA_RESTORER 0x04000000,
+       kernel-layout struct + sigsetsize 8
+  siginfo _sigsys offsets: code@8 addr@16 nr@24 arch@28;
+       SYS_SECCOMP code 1; AUDIT_ARCH_X86_64 0xc000003e
+  cBPF: LD_W_ABS 0x20 / JEQ_K 0x15 / JA 0x05 / RET_K 0x06
+       (0x16 = RET|A "return accumulator" -- the documented bug
+       form -- absent as a define)
+  verdicts: ALLOW 0x7fff0000 / TRAP 0x00030000 / ERRNO 0x00050000
+       / KILL_PROCESS 0x80000000 / ERRNO|EPERM literal
+  errno: EPERM 1 / EINVAL 22
+
+tools/linux-guest/pack-w25-seccomp-initramfs.sh (93 lines)
+-------------------------------------------------
+verbatim gcc line; newc (070701) entries: dev/ proc/ init
+  dev/console(5,1) dev/null(1,3) dev/ttyS0(4,64) TRAILER!!!;
+  deterministic (two runs -> same sha256 pair, re-run by this
+  review byte-identical).
+
+vmm_smoke/src/linux_leg.rs
+-------------------------------------------------
+twelve counters + THR arm + tail-flush mirror + teardown print;
+  sysv-shm's own cat/chk/wr/cdt arms intact at :15734/:20677 --
+  foreign arms undisturbed.
+
+init/src/loader.rs:2804
+-------------------------------------------------
+prov chain END = w25-seccomp entry verbatim; `limit: 4047` live;
+  band claim FALSIFIED on merged tip (see evidence-slices).
+
+TRACK-U-NATIVE-USERLAND.md:1299
+-------------------------------------------------
+impl row at END; mechanism claims re-verified against the wire;
+  "8 tests" falsified (9 #[test] fns committed) -- F-2.
+
+kernel/logs/solo-integration/w25-seccomp.cmd.txt (275 lines)
+-------------------------------------------------
+sidecar honest: every cited line number re-checked verbatim
+  (:91186 census, :91195 tail, :4501 w24, :30319/:31235/:32006
+  w25nz, sibling censuses :91133-91193); pack sha pair matches;
+  0 healed + 30 newly-red all tip-drift production-scope class
+  (30 names verified committed-delta-window pins, none own);
+  "all 9 r_w25_seccomp:: tests green" agrees with the pin file.
+
+docs/tracku/W25_SECCOMP.md (181 lines)
+-------------------------------------------------
+mechanism honest; negative space enumerates the unprobed surface
+  (KILL-vs-KILL_PROCESS multithreaded scope, TSYNC/nl-flags,
+  filter-hierarchy counters) -- disclosed, not claimed.
+
+kernel/tests/r01a-host/src/r_w25_seccomp.rs (711 lines, 9 tests)
+-------------------------------------------------
+all nine pins re-run live on the merged tip: 9 passed, 0 failed.
+
+lib.rs admits: MODS sorted (:12427 impl / inserted rev), ROWS
+  pair-adjacent (:13441 impl + rev), END decl at :24386 with the
+  census summary comment; .gitignore pair singleton :1295-1296.

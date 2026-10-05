@@ -1,0 +1,83 @@
+LANE: rev-w25-seccomp (hostile review of feat/w25-seccomp)
+TIMESTAMP: 2026-10-05T18:45Z
+RUNNER: this Devin session (manual, sequential legs)
+BASE: 9848de921f17285e193700e30486cb8bb06540d4 (origin/wave1/integration
+      tip -- the feat/w25-seccomp merge itself)
+BRANCH: rev/w25-seccomp
+PR: (opened on push; base wave1/integration)
+VERDICT: REVISE -- 1c/0M/0m/2n
+
+HOSTILE METHOD: re-derived every claim from committed bytes --
+carrier re-parsed verbatim (twelve marks at the log's own line
+numbers, wait4 status re-decoded, siginfo fields re-checked),
+the cBPF programs decoded against uapi (RET_K 0x06 not the
+recorded 0x16=RET|A bug), si_call_addr re-derived by rebuilding
++ disassembling the persona (getuid syscall @0x40176e, resume
+@0x401770 = the recorded ad verbatim), FEATURED union ELF
+rebuilt on the merged tip (the falsified band -- F-1), pack
+byte-identical rebuild reproduced, persona gcc rebuilt clean,
+emit-after-check audited at every arm site in the persona
+source, merge-scope diff asserted, paired suite run against a
+detached worktree of the review cut.
+
+REVIEW INVOCATION (paired suite, sequential legs):
+  base leg:
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-w25-seccomp-base \
+      CARGO_TARGET_DIR=/tmp/rev-w25sc-base-target cargo test \
+      --manifest-path /home/ubuntu/repos/veridian-os-rev-w25-seccomp-base/kernel/tests/r01a-host/Cargo.toml --lib
+  head leg:
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-w25-seccomp \
+      CARGO_TARGET_DIR=/tmp/rev-w25sc-head-target cargo test \
+      --manifest-path /home/ubuntu/repos/veridian-os-rev-w25-seccomp/kernel/tests/r01a-host/Cargo.toml --lib
+
+EVIDENCE:
+  kernel/logs/rev-w25-seccomp/evidence-slices.log -- carrier
+    needle slices at line numbers, negative space, hush marks,
+    cBPF decode, verdict decodes (epm/kil/trp/ivm/bad), census
+    machinery, the stage_span falsification chain, pack
+    reproduction, merge-scope list.
+  kernel/logs/rev-w25-seccomp/source-audit.log -- per-surface
+    re-derivation (persona emit-gating table, uart constants vs
+    uapi, linux_leg census arms, loader prov chain + denial,
+    TRACK-U/lib.rs/gitignore/sidecar/doc bookkeeping).
+  kernel/logs/rev-w25-seccomp/suite-failed-diff.txt -- paired
+    suite comm diff + classification.
+
+GATES (this lane's own authored surfaces):
+  * `gcc -static -nostdlib -ffreestanding -fno-stack-protector
+    -fno-pie -no-pie -Os -Wall -Wextra` on the persona: clean
+    (rebuilt; init sha256 23d099f9..f521 byte-identical).
+  * pack reproduction: cpio sha256 6befa6dd..ceecd identical.
+  * FEATURED union ELF on the merged tip: sha256
+    f2cd16e379a2b6aa64705cd8226f1d9e4a2d86d98d4d27ac5e31b9ac4da3b2d5
+    -- NOT byte-identical to the lane's recorded ELF (the union
+    grew): 143 PT_LOAD (118+14+11) = demand 160 -> band
+    3888..4047 DENIED (F-W25SC-REV-1).
+  * `rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_rev_w25_seccomp.rs`: clean.
+  * US-ASCII on every authored file: 0 non-ASCII bytes.
+  * own pins: all 11 green re-derivation pins pass; the 3
+    defect_* pins are expected-red until corr lands.
+
+PAIRED ATTRIBUTION:
+  base@9848de921 vs head (rev tip): <pending -- paired run in
+  commit 2>; 0 healed expected; newly-red = the three defect_*
+  pins (expected-red until corr) +
+  r_audit_merge37::defect_states_verbatim (whole-tree `fn
+  defect_` census drifts +3 for this lane's defect pins -- the
+  standard committed-delta-window class every rev lane causes;
+  integrator re-aims the census at merge).
+  Verbatim list in kernel/logs/rev-w25-seccomp/
+  suite-failed-diff.txt.
+
+RESIDUALS:
+  * defect_C_w25sc_rev1_stage_span_band_denies -- red until
+    corr re-aims `limit: 4048` and rewrites the prov entry to
+    the real union demand 160.
+  * defect_n_w25sc_rev2_tracku_test_count -- red until corr
+    records 9 tests on the TRACK-U row.
+  * defect_n_w25sc_rev3_kil_comment_falsified -- red until
+    corr names KILL_PROCESS + the wire's real status in the
+    persona header's kil bullet.

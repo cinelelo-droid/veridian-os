@@ -12159,6 +12159,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_ptrace", /* Re-aim (rev-w25-ptrace): review pin mod admitted sorted */
         "r_rev_w25_rlimit_rusage", /* Re-aim (rev-w25-rlimit-rusage): review pin mod admitted sorted */
         "r_rev_w25_rtc_wallclock", /* Re-aim (rev-w25-rtc-wallclock): review pin mod admitted sorted */
+        "r_rev_w25_seccomp", /* Re-aim (rev-w25-seccomp): review pin mod admitted sorted */
         "r_rev_w25_signal_delivery", /* Re-aim (rev-w25-signal-delivery): review pin mod admitted sorted */
         "r_rev_w25_signalfd", /* Re-aim (rev-w25-signalfd): review pin mod admitted sorted */
         "r_rev_w25_splice", /* Re-aim (rev-w25-splice): review pin mod admitted sorted */
@@ -13439,6 +13440,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-rtc-wallclock |", /* Re-aim (w25-rtc-wallclock): this lane's ledger row admitted sorted */
         "| w25-rtc-wallclock-rev |", /* Re-aim (rev-w25-rtc-wallclock): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-seccomp |", /* Re-aim (w25-seccomp): this lane's ledger row admitted sorted */
+        "| w25-seccomp-rev |", /* Re-aim (rev-w25-seccomp): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-signal-delivery |", /* Re-aim (w25-signal-delivery): this lane's ledger row admitted sorted */
         "| w25-signal-delivery-rev |", /* Re-aim (rev-w25-signal-delivery): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-signalfd |", /* Re-aim (w25-signalfd): this lane's ledger row admitted sorted */
@@ -24384,3 +24386,31 @@ pub mod r_rev_w25_unshare;
 // prior END-reaching reader carries the successor_admits
 // hatch. /* Re-aim (w25-seccomp): this lane's END decl */
 pub mod r_w25_seccomp;
+
+// LANE rev-w25-seccomp -- the hostile independent review of
+// feat/w25-seccomp (impl merged at 9848de921 onto
+// wave1/integration). VERDICT: REVISE -- 1c/0M/0m/2n. The
+// twelve-stage seccomp-BPF mark chain, the cBPF decode
+// (RET_K 0x06, ERRNO|EPERM on getppid, KILL_PROCESS on
+// geteuid, TRAP on getuid), the wait4 status re-decode
+// (st=0x001f WIFSIGNALED SIGSYS), the siginfo fields
+// (si_call_addr 0x401770 re-derived by rebuild+disassembly),
+// the -EINVAL refusal bounds, and emit-after-check all
+// re-derive verbatim. F-W25SC-REV-1 (C): the union band is
+// under-provisioned -- the prov records demand 159 HELD
+// while the merged-tip FEATURED union measures 143 PT_LOAD
+// (118+14+11) = demand 160; stage_demand_fits denies
+// 3888+160 > 4047 at preflight. FIXED: limit 4048 + prov
+// records the real demand 160. F-W25SC-REV-2 (n): TRACK-U
+// records "8 tests" vs the committed 9. F-W25SC-REV-3 (n):
+// the persona header's kil bullet names SCMP_ACT_KILL +
+// predicts st=0x9f where the wire carries KILL_PROCESS and
+// st=0x1f crd=0. Review doc
+// docs/reviews/REVIEW-W25-SECCOMP.md; evidence
+// kernel/logs/rev-w25-seccomp/; sidecar
+// kernel/logs/solo-integration/rev-w25-seccomp.cmd.txt;
+// pins kernel/tests/r01a-host/src/r_rev_w25_seccomp.rs.
+// Decl at END -- every prior END-reaching reader carries
+// the successor_admits hatch. /* Re-aim
+// (rev-w25-seccomp): this lane's END decl */
+pub mod r_rev_w25_seccomp;
