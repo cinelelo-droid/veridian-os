@@ -1246,3 +1246,11 @@ kernel/logs/w13-virtio-rng/**/target/
 # classification under kernel/logs/corr-w25-dns-resolve/)
 !kernel/logs/corr-w25-dns-resolve/**/*.log
 !kernel/logs/corr-w25-dns-resolve/**/*.txt
+# w25-ipv6 lane evidence dir (the FIRST IPv6 path's
+# committed carrier log: the ::1 loopback session, the
+# wildcard-listen accept leg, the link-local UDP6 wire leg
+# to the synthesized peer, and the three refusal bounds
+# verbatim; the sidecar lives under
+# kernel/logs/solo-integration/).
+!kernel/logs/w25-ipv6/**/*.log
+!kernel/logs/w25-ipv6/**/*.txt
