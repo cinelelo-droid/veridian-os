@@ -133,3 +133,37 @@ the live `init/src/loader.rs` demand moves from 157 to 158
 and the band re-aims `limit: 4045 -> 4046` inside the same
 fence headroom (the comment chain at the limit records the
 verbatim intermediates).
+
+## Not exercised (the rlimit/rusage surface's negative space)
+
+The proof covers one getrlimit/setrlimit pair on
+RLIMIT_NOFILE at a symmetric {8,8} bound, getrusage on
+RUSAGE_SELF and RUSAGE_CHILDREN, a RLIMIT_CORE {0,0}
+write-then-read round-trip, one priv-drop -EPERM, and one
+bad-resource -EINVAL. The rest of the door's surface is
+unexercised and enumerated here:
+
+- `prlimit64` (x86_64 nr 302) -- the actual glibc door on
+  modern systems; the persona rides the nr 97/160 pair.
+- `RUSAGE_THREAD` (-1) and `RUSAGE_BOTH` -- only SELF and
+  CHILDREN are read.
+- The other `RLIMIT_*` resources: RLIMIT_STACK, RLIMIT_AS,
+  RLIMIT_CPU, RLIMIT_FSIZE, RLIMIT_DATA, RLIMIT_NPROC,
+  RLIMIT_MSGQUEUE, RLIMIT_NICE, RLIMIT_RTPRIO,
+  RLIMIT_RTTIME, RLIMIT_SIGPENDING, RLIMIT_MEMLOCK,
+  RLIMIT_RSS -- only NOFILE and CORE are driven.
+- The `cur > max is -EINVAL` bound-order clause the
+  uart.h "enforcement contract the persona rides" names --
+  no leg sends cur>max, so do_prlimit's first check goes
+  unexercised.
+- Soft < hard asymmetry -- {8,8} is symmetric, so the
+  soft-bound clause is not isolated from the hard one.
+- `RLIM_INFINITY` (~0UL) -- no leg writes or reads the
+  unlimited value.
+- -EMFILE inheritance across fork -- whether the tightened
+  RLIMIT_NOFILE bound rides fork into the child is
+  unprobed.
+- `wait4`'s own rusage out-param -- the shared door's
+  w25_wait4 hardwires the fourth argument to NULL, so the
+  reaped child's fields are observed only through
+  RUSAGE_CHILDREN.

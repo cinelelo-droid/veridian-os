@@ -360,3 +360,28 @@ fourteen green re-derivation pins + five `defect_*` pins
 asserting the FIXED states (expected-red until the
 heal/corr surfaces land). Evidence:
 `kernel/logs/rev-w25-rlimit-rusage/`.
+
+## Corrective addendum (corr-w25-rlimit-rusage)
+
+Lane `corr-w25-rlimit-rusage`, branched off
+`origin/wave1/integration` tip `10ef2adec` (the review's
+own merge, carrying the integrator heal `9efdc3137`).
+Closure:
+
+| id | status | closure |
+|---|---|---|
+| F-W25RL-REV-1 | CLOSED | Integrator-owned, healed at `9efdc3137` before this lane's base: verified `limit: 4047` live on `init/src/loader.rs` and the rlimit prov entry recording the union's real 142 PT_LOAD (117+14+11) = demand 159 with the supersession caveat. Not touched. |
+| F-W25RL-REV-2 | CLOSED | `tools/linux-guest/src/w25-rlimit-init.c`: the spn counted mark now emits only inside the mmap-verdict branch (`spn_ok = mb >= 0`) with the ok field derived, a `w25rl fail spn` path carrying the verbatim `map=` rc + `pg=` and parking on refusal, the `all` aggregate deriving `spn=` from `spn_ok`, and the `ok` AND-chain carrying the spn term. Happy-path wire bytes byte-identical (`w25rl spn map=ok pg=1024 n=250000000 ok=1` recomposes verbatim), so the committed carrier stays the runtime evidence. |
+| F-W25RL-REV-3 | CLOSED | Integrator-owned, healed in the same `9efdc3137`: verified the `init/src/pm_delegation.rs` arm row carries no rlimit prov while the `init/src/loader.rs` row keeps its own. Not touched. |
+| F-W25RL-REV-4 | CLOSED | `docs/tracku/W25_RLIMIT_RUSAGE.md` gains "Not exercised (the rlimit/rusage surface's negative space)" enumerating the unexercised surface verbatim: prlimit64 (nr 302), RUSAGE_THREAD/RUSAGE_BOTH, the other RLIMIT_* resources, the `cur > max is -EINVAL` bound-order clause, soft<hard asymmetry, RLIM_INFINITY, EMFILE across fork, and wait4's own rusage out-param. |
+| F-W25RL-REV-5 | CLOSED | The lane sidecar `kernel/logs/solo-integration/w25-rlimit-rusage.cmd.txt` now records the carrier's true `lines: 104,225` (wc -l re-derived); the runner record `kernel/logs/w25-rlimit-rusage/carrier-release.host-smp1-m768.cmd.txt` -- the surface the defect pin anchors on -- carries the same true `lines: 104,225` appended verbatim. |
+
+Defect pins:
+`defect_C_w25rl_rev1_stage_span_band`,
+`defect_m_w25rl_rev2_spn_mark_unconditional`,
+`defect_n_w25rl_rev3_stray_prov_tail`,
+`defect_n_w25rl_rev4_unexercised_surface`,
+`defect_n_w25rl_rev5_sidecar_line_count` -- all five
+assertions untouched; the three lane-side ones flip green
+on their own re-derivations and the two integrator-owned
+ones were already green at this lane's base.
