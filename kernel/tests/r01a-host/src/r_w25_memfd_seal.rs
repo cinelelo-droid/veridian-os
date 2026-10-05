@@ -26,7 +26,8 @@
 //! MAP_PRIVATE) still succeeds and the mapped bytes compare
 //! byte-exact (seals block writes, not reads) ->
 //! F_ADD_SEALS on a regular file -EINVAL (seals are
-//! memfd-only) -> memfd_create unknown flag bit -EINVAL ->
+//! shmem/hugetlbfs-scoped) -> memfd_create unknown flag bit
+//! -EINVAL ->
 //! close -> a second memfd "w25mx" proving a fresh inode:
 //! distinct payload byte-exact, st_ino differs, and
 //! F_GET_SEALS==0 -- the first fd's seal mask does not leak.

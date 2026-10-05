@@ -1241,3 +1241,10 @@ kernel/logs/w13-virtio-rng/**/target/
 # the five defect pins stay expected-red until corr).
 !kernel/logs/rev-w25-memfd-seal/**/*.log
 !kernel/logs/rev-w25-memfd-seal/**/*.txt
+
+# corr-w25-memfd-seal lane evidence dir (the paired
+# base-vs-head suite logs + sorted FAILED lists proving the
+# five defect pins flip green by real fixes; the
+# integrator-owned stale reds are classified, not chased).
+!kernel/logs/corr-w25-memfd-seal/**/*.log
+!kernel/logs/corr-w25-memfd-seal/**/*.txt

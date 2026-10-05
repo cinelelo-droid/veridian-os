@@ -390,3 +390,41 @@ Re-derived independently in
 seventeen green re-derivation pins + five `defect_*`
 pins asserting the FIXED states (expected-red until
 corr). Evidence: `kernel/logs/rev-w25-memfd-seal/`.
+
+
+## Corrective addendum (corr-w25-memfd-seal)
+
+Written after the findings above; nothing in them was
+edited. Lane `corr/w25-memfd-seal` off
+`origin/wave1/integration` tip `744e8ff14` (the review's
+own merge commit); pin file
+`kernel/tests/r01a-host/src/r_corr_w25_memfd_seal.rs`;
+corr doc `docs/tracku/CORR_W25_MEMFD_SEAL.md`.
+
+| id | status | closure |
+|---|---|---|
+| F-W25MD-REV-1 | CLOSED | Remedy applied in `tools/linux-guest/src/w25-memfd-init.c`: the `if (pid != 1) park()` bound now runs BEFORE the counted ini emit, and `ok=` is derived (`ini_ok = pid == 1` -> ` ok=` + u32 emit), never a literal. The happy-path wire bytes `w25md ini pid=1 ppid=0 ok=1` stay byte-identical, so the frozen carrier stays the evidence and the emit-after-check claims surfaces are TRUE, kept verbatim. |
+| F-W25MD-REV-2 | CLOSED | All six surfaces (uart.h, init.c comments, `docs/tracku/W25_MEMFD_SEAL.md`, the lane sidecar, the impl pin header, the `| w25-memfd-seal |` TRACK-U row) now name the real scope: seals are shmem/hugetlbfs-scoped -- the kernel's seals pointer covers ANY shmem inode (every tmpfs regular file included) plus hugetlbfs, and returns NULL elsewhere; no memfd-specific f_mode flag exists. A '/'-created tmpfs file is born seals=0 and a writable fd on it ACCEPTS F_ADD_SEALS (rc=0), so the '/'-file bound is unreachable because sealing SUCCEEDS there. Run-1's `w25md fail reg rc=-1` is attributed to memfd_add_seals's FIRST check, `!(f_mode & FMODE_WRITE)` -- a read-only fd -- which fires before the seals pointer is consulted on any filesystem. |
+| F-W25MD-REV-3 | CLOSED | The lane sidecar records the real figure: init is 11608 bytes (the `11624` figure gone, the co-cited sha256 `ecdf2672..` kept). Re-derived by gcc rebuild of the base persona: 11608 B, sha256 `ecdf2672..` byte-identical -- the recorded sha was right, the byte count was not. The post-fix persona rebuilds to the same 11608 B under a new sha `8357dc5a..` (disclosed in the corr doc + sidecar). |
+| F-W25MD-REV-4 | CLOSED | Both census claims in the lane sidecar are re-scoped to the persona-mark census list (w25sp/w25sf/w25ef/w25km/w25se/w25sm/w25pt/w25ac/w25tm all =0, :123899-:123907) with the exceptions named: `w25mf done:` (:123886) prints -1 sentinel fills (u64::MAX unsigned) and the always-on w25rtc/w25fp/w25fm lines print platform counters. The frozen log is untouched. |
+| F-W25MD-REV-5 | CLOSED | `docs/tracku/W25_MEMFD_SEAL.md` gains an "Unexercised surface (negative space, named not claimed)" section enumerating MFD_HUGETLB, the born-sealed negative bound itself (non-ALLOW_SEALING birth F_SEAL_SEAL'd), F_SEAL_FUTURE_WRITE (0x10), F_SEAL_EXEC (0x20), the writable-map-then-seal -EBUSY bound, MAP_SHARED semantics, and dup()/fork seal sharing. |
+
+Defect pins: `kernel/tests/r01a-host/src/r_rev_w25_memfd_seal.rs`
+frozen verbatim -- `defect_m_w25md_rev1_ini_emits_before_check`,
+`defect_m_w25md_rev2_seal_scope_misdescribed`,
+`defect_n_w25md_rev3_sidecar_init_size_wrong`,
+`defect_n_w25md_rev4_foreign_census_claim_overbroad`, and
+`defect_n_w25md_rev5_unexercised_surface_unnamed` all flip
+green on the real fixes. The rev file's green pin
+`emit_after_check_contract` pins the DEFECT shape
+(`ini_emit < ini_gate`) and goes stale-red on the real fix
+-- an integrator-owned re-aim, classified in the corr doc +
+sidecar, never edited here.
+
+Paired gates in `kernel/logs/corr-w25-memfd-seal/`; verbatim
+tails in `kernel/logs/solo-integration/corr-w25-memfd-seal.cmd.txt`.
+The memfd-seal carrier was not re-run: the fixed ini emit
+produces byte-identical happy-path wire bytes (pid really
+was 1 and `ini_ok` derives to 1), so the frozen log remains
+the evidence verbatim -- matching the dispositions' "none
+requires re-running the carrier".
