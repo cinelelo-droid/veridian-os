@@ -265,7 +265,15 @@ silent falsification.
   R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
   <wt>/kernel/tests/r01a-host/Cargo.toml --lib` paired
   base-vs-head (base `01f81be2d` detached worktree); sorted
-  FAILED-list comm diff, verbatim tails on the sidecar.
+  FAILED-list comm diff: head-only 29 (own-file
+  expected-red x4 + c-AM37-1 marker-sweep attributions x3 +
+  m-AM37-2/m-AM37-3 named attributions x2 + the sanctioned
+  2a60af453 re-anchor x1 + F-1-heal stage_span literal
+  drift x6 + the head-relative scope-record class x10 +
+  the in-window rev lane's own expected-red x3), base-only
+  8 (the seven rev-w25-acct defect pins healed in-window by
+  the corr landing + one structural two-dot range read).
+  Verbatim tails + per-name classification on the sidecar.
 - `cargo build -p vmm_smoke --target x86_64-unknown-none
   --release --features w22-virtio-console` (agent.ld
   RUSTFLAGS) -- the FEATURED union ELF measured above.

@@ -73,34 +73,109 @@ VERIFIED EVENTS:
     defect_m_w25pt_rev3 residual-red supersession unchanged.
 
 GATES:
-  base suite (01f81be2d detached worktree):
+  base suite (01f81be2d detached worktree
+    /home/ubuntu/repos/veridian-os-am37-base):
     cd /tmp && RUST_MIN_STACK=16777216
-      R01A_HOST_REPO_ROOT=<wt>
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-am37-base
       CARGO_TARGET_DIR=/tmp/am37-base-target
       cargo test --manifest-path
-      <wt>/kernel/tests/r01a-host/Cargo.toml --lib
-    test result: <FILL>
-  head suite (this lane tip):
-    same recipe, CARGO_TARGET_DIR=/tmp/am37-head-target
-    test result: <FILL>
-  comm diff: <FILL>
+      /home/ubuntu/repos/veridian-os-am37-base/kernel/tests/r01a-host/Cargo.toml
+      --lib
+    test result: FAILED. 10589 passed; 781 failed; 19 ignored;
+      0 measured; 0 filtered out; finished in 80.04s
+    (kernel/logs/audit-merge-37/suite-base.log +
+      suite-base-failed.txt, 781 names sorted)
+  head suite (this lane tip 673874b28):
+    same recipe, R01A_HOST_REPO_ROOT=
+      /home/ubuntu/repos/veridian-os-audit-merge-37,
+      CARGO_TARGET_DIR=/tmp/am37-head-target
+    test result: FAILED. 10667 passed; 802 failed; 19 ignored;
+      0 measured; 0 filtered out; finished in 84.77s
+    (suite-head.log + suite-head-failed.txt, 802 names)
+  comm diff (sorted FAILED-name set diff):
+    head-only 29 (comm-head-only.txt), base-only 8
+      (comm-base-only.txt) -- fully classified below.
   own-module: cargo test --lib r_audit_merge37::
-    test result: <FILL>
-  FEATURED vmm_smoke build: <FILL>
-  check-abi-freeze: <FILL>
+    test result: FAILED. 12 passed; 4 failed; 0 ignored;
+      0 measured; 11472 filtered out; finished in 0.14s
+    (the 4 fails are exactly the expected-red defect/heal
+      pins c-AM37-1 + m-AM37-1/2/3, all asserting healed
+      states)
+  FEATURED vmm_smoke build (agent.ld RUSTFLAGS,
+    w22-virtio-console): clean at audited tip; ELF measured
+    117+14+11 = 142 PT_LOAD -> demand 159 == band
+    3888..4047 (the d6cb11ed9..9efdc3137 heal arithmetic
+    verified).
+  check-abi-freeze: PASS (bound proof @ 3553a7e24ba7,
+    amendment-backed drift; no manifest-touching commits
+    since; frozen surface identical).
   US-ASCII: authored files CLEAN.
   CI note: tcg-boot-smoke systemic billing red,
     identical on merged siblings.
 
-EXPECTED-RED (head): the four pinned live defects --
-heal_c_am37_1_gitignore_markers,
-defect_m_am37_1_memfd_end_decl_lines_dropped,
-defect_m_am37_2_acct_row_resolved_to_prefix,
-defect_m_am37_3_posix_timer_row_resolved_to_prefix --
-plus the inherited live reds at both ends (the
-defect_n_w25ac_rev3 witness of m-AM37-2, the residual
-supersessions, and the pre-window expected-red set).
-PAIRED ATTRIBUTION: head-only reds = the four own-file
-pins; base-only = the base-side names for the same
-censuses (audit-merge-36 bookkeeping successor-drift
-class if any).
+PAIRED ATTRIBUTION (sorted comm of the FAILED-name sets):
+
+head-only (29), all classified:
+  * own-file expected-red x4: defect_m_am37_1,
+    defect_m_am37_2, defect_m_am37_3, heal_c_am37_1 -- the
+    four live findings, asserting healed states.
+  * c-AM37-1 marker-sweep attributions x3: prior lanes'
+    heal/marker pins now see the committed diff3 block --
+    r_audit_merge17_w1::heal_c_am17_1_gitignore_markers,
+    r_audit_merge18::heal_c_am18_1_gitignore_markers,
+    r_rev_w17_cfg_decode_garbage::n_w17cg_rev3_
+    merge_leaked_diff3.
+  * m-AM37-2 attribution x1: r_corr_w25_acct::
+    corr_rev3_kallsyms_entry_name -- the corr lane's own
+    re-derivation of the corrected symbol on the row the
+    merge resolved to P1's stale variant.
+  * m-AM37-3 attribution x1: r_corr_w25_posix_timer::
+    corr_rev2_windows_named_flush_dominated -- asserts the
+    corrected wait-budget phrasing on the row the merge
+    resolved to P1's superseded text.
+  * sanctioned re-anchor x1: r_corr_w25_posix_timer::
+    corr_defect_pins_verbatim -- the frozen rev pin file
+    was edited by the sanctioned 2a60af453 re-anchor.
+  * stage_span literal drift from the 9efdc3137 F-1 heal
+    x6: stage_span_reaimed on r_w25_dns_resolve /
+    r_w25_memfd_seal / r_w25_posix_timer /
+    r_w25_rlimit_rusage + stage_span_chain_honest on
+    r_rev_w25_dns_resolve / r_rev_w25_posix_timer -- the
+    pins' recorded limit/prov literals superseded by the
+    union re-measure (sanctioned post-landing drift).
+  * scope-record / head-relative class x10: the
+    corr_scope_* pins x9 (corr-w25-acct, corr-w25-eventfd,
+    corr-w25-fifo-pipe, corr-w25-fileio-persist,
+    corr-w25-posix-timer, corr-w25-signalfd,
+    corr-w25-splice, corr-w25-sysv-msq, corr-w25-sysv-shm)
+    + r_rev_w16_unsafe_docs::bookkeeping -- each pins
+    `git diff merge-base(HEAD,origin/wave1/integration)
+    ..HEAD` against its own declared file set; on a later
+    lane's HEAD the delta reads as undeclared files.
+    Structural on every post-landing head; green at their
+    own lane tips.
+  * new-in-window lanes' own expected-red x3:
+    r_rev_w25_dns_resolve::defect_m_w25dr_rev1 /
+    defect_n_w25dr_rev2 / defect_n_w25dr_rev3 -- the rev
+    lane's defect pins asserting fixed states (red by
+    design until corr).
+
+base-only (8), all classified:
+  * healed-in-window x7: r_rev_w25_acct's
+    defect_m_w25ac_rev1 + defect_n_w25ac_rev4..rev9 --
+    corr-w25-acct's landed fixes turned them green
+    mid-window; only defect_n_w25ac_rev3 stays red (the
+    m-AM37-2 witness -- its literal is what the merge kept).
+  * structural range-read x1: r_rev_w20_pdptr_shadow::
+    zero_unowned_production_bytes -- the two-dot
+    `origin/wave1/integration..HEAD` diff at the detached
+    bound worktree reads the window's own production
+    files as the "lane delta"; green whenever HEAD is a
+    descendant lane.
+
+Note: the head suite above ran at this lane's second
+commit (the TRACK-U row reword that keeps marker-literal
+names out of the ledger -- the first row text self-tripped
+the TRACKER `<<<<<<<` substring sweeps in
+repair_merges_verified + union_merge_hygiene, both green
+again after the reword; see classify.txt note).

@@ -57,3 +57,16 @@
       +[1x]             limit: 4046, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fault, FEATURED re-measure): the earlier featureless 
     3WAY kernel/tests/r01a-host/src/lib.rs: UNION-EXACT
     3WAY vmm_smoke/src/linux_leg.rs: UNION-EXACT
+
+=== LANE NOTE: the TRACK-U `| audit-merge-37 |` row's first
+wording embedded the c-AM37-1 marker prefixes verbatim
+(`<<<<<<< HEAD` / `>>>>>>> ...`), which self-tripped the
+TRACKER substring-marker sweeps (r_audit_merge6::
+repair_merges_verified, r_rev_w22_virtio_console::
+union_merge_hygiene) at head; commit 673874b28 rewords the
+row to name the marker lines without the literals. The
+committed suite-head.log is the post-reword run; the
+pre-reword run showed exactly those two extra head-only
+reds (the pre-reword run's 31-name head-only
+list carried both sweeps; the committed post-reword list is
+the 29-name classified set).
