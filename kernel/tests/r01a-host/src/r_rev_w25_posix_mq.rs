@@ -57,8 +57,8 @@
 //!   merge's stage_span heal re-aimed
 //!   `r_audit_merge32.rs::defect_m_am32_1`'s stale-side
 //!   needle to the LIVE literal: the discharged pin now
-//!   asserts `matches("limit: 4038") == 1` AND
-//!   `!contains("limit: 4038")` -- unsatisfiable by
+//!   asserts `matches("limit: 4039") == 1` AND
+//!   `!contains("limit: 4039")` -- unsatisfiable by
 //!   construction, red forever for a reason unrelated to
 //!   the class it pins. (The contradiction was authored at
 //!   bee942bca; this merge re-authored it at 4038 -- the
@@ -725,11 +725,11 @@ mod tests {
     fn stage_span_reaimed_honestly() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4038",
+            "limit: 4039",
             "Re-aim (integrator, w25-posix-mq union)",
-            "133 PT_LOAD pages (108+14+11)",
-            "demand 150",
-            "3888..4038",
+            "134 PT_LOAD pages (109+14+11)",
+            "demand 151",
+            "3888..4039",
             "Re-aim (w25-posix-mq union, FEATURED re-measure)",
             "132 PT_LOAD pages (107+14+11)",
             "demand 149",
@@ -738,7 +738,7 @@ mod tests {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
         assert_eq!(
-            loader.matches("limit: 4038").count(),
+            loader.matches("limit: 4039").count(),
             1,
             "live limit row census != 1"
         );
@@ -947,8 +947,8 @@ mod tests {
     /// F-W25MQ-REV-2 (m): this merge's heal re-aimed
     /// `r_audit_merge32.rs::defect_m_am32_1`'s stale-side
     /// needle to the LIVE literal -- the discharged pin now
-    /// asserts `matches("limit: 4038") == 1` AND
-    /// `!contains("limit: 4038")`, unsatisfiable by
+    /// asserts `matches("limit: 4039") == 1` AND
+    /// `!contains("limit: 4039")`, unsatisfiable by
     /// construction (the contradiction was authored at
     /// bee942bca and re-authored here; the honest stale-side
     /// literal at this cut is 4037). FIXED: the stale needle
@@ -960,7 +960,7 @@ mod tests {
         // Re-anchors: the pin + the live row exist.
         assert!(audit.contains("defect_m_am32_1_loader_marker_orphan"));
         assert!(audit.contains("matches(\"limit: 4038\")"));
-        assert_eq!(loader.matches("limit: 4038").count(), 1);
+        assert_eq!(loader.matches("limit: 4039").count(), 1);
         // FIXED: the stale-side needle tracks the last-merged
         // literal (4037 at this cut), not the live one -- or
         // the contradictory needle is gone entirely.

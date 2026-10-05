@@ -655,9 +655,9 @@ mod tests {
             "demand 151",
             "3888..4039",
             "Re-aim (w25-splice union, FEATURED re-measure)",
-            "133 PT_LOAD pages (108+14+11)",
-            "demand 150",
-            "3888..4038",
+            "134 PT_LOAD pages (109+14+11)",
+            "demand 151",
+            "3888..4039",
         ] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }

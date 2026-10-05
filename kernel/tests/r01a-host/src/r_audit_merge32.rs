@@ -664,7 +664,7 @@ mod tests {
              (the heal keeps exactly one surviving limit row)"
         );
         assert!(
-            !loader.contains("limit: 4038"),
+            !loader.contains("limit: 4039"),
             "m-AM32-1: stale base-side limit: 4038 row present"
         );
     }

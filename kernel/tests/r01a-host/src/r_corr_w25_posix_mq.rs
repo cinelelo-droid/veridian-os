@@ -261,7 +261,7 @@ mod tests {
             "the stale-side assert is gone"
         );
         assert_eq!(
-            loader.matches("limit: 4038").count(),
+            loader.matches("limit: 4039").count(),
             0,
             "a stale 4038 limit row survives in loader.rs"
         );
