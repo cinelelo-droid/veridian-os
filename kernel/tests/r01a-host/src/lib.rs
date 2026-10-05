@@ -11745,6 +11745,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_fifo_pipe", /* Re-aim (corr-w25-fifo-pipe): corr pin mod admitted sorted */
         "r_corr_w25_fileio_persist", /* Re-aim (corr-w25-fileio-persist): corr pin mod admitted sorted */
         "r_corr_w25_fork_exec", /* Re-aim (corr-w25-fork-exec): corr pin mod admitted sorted */
+        "r_corr_w25_inotify", /* Re-aim (corr-w25-inotify): corr pin mod admitted sorted */
         "r_corr_w25_mmap_fault", /* Re-aim (corr-w25-mmap-fault): corr pin mod admitted sorted */
         "r_corr_w25_mount_fs", /* Re-aim (corr-w25-mount-fs): corr pin mod admitted sorted */
         "r_corr_w25_pthread", /* Re-aim (corr-w25-pthread): corr pin mod admitted sorted */
@@ -12810,6 +12811,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-fifo-pipe |", /* Re-aim (corr-w25-fifo-pipe): corr ledger row admitted sorted */
         "| corr-w25-fileio-persist |", /* Re-aim (corr-w25-fileio-persist): corr ledger row admitted sorted */
         "| corr-w25-fork-exec |", /* Re-aim (corr-w25-fork-exec): corr ledger row admitted sorted */
+        "| corr-w25-inotify |", /* Re-aim (corr-w25-inotify): corr ledger row admitted sorted */
         "| corr-w25-mmap-fault |", /* Re-aim (corr-w25-mmap-fault): corr ledger row admitted sorted */
         "| corr-w25-mount-fs |", /* Re-aim (corr-w25-mount-fs): corr ledger row admitted sorted */
         "| corr-w25-pthread |", /* Re-aim (corr-w25-pthread): corr ledger row admitted sorted */
@@ -23165,3 +23167,24 @@ pub mod r_rev_w25_sysv_shm;
 // successor_admits hatch.
 // /* Re-aim (w25-posix-mq): this lane's END decl */
 pub mod r_w25_posix_mq;
+
+
+
+// LANE corr-w25-inotify -- the corrective leg closing the
+// four findings of rev-w25-inotify (VERDICT REVISE --
+// 0c/0M/1m/3n, review merged at `570195f5d`). Pack
+// determinism fix (`E2FSPROGS_FAKE_TIME=1` + a dd zeroize of
+// the superblock's 16-byte hash seed field inside the mke2fs
+// logical line) plus record-surface corrections (sidecar
+// `--timeout 300`, six `<stage> fail` exclusion sites on the
+// five real fail marks, gated-field scoping for the drained
+// records). Zero
+// `kernel/src`/`shared`/`libveridian`/`init`/`vmm_smoke`
+// bytes; the tools delta is exactly the pack script. Corr doc
+// `docs/tracku/CORR_W25_INOTIFY.md`; sidecar
+// `kernel/logs/solo-integration/corr-w25-inotify.cmd.txt`;
+// the review doc carries the append-only corrective
+// addendum. Decl at END -- every prior END-reaching reader
+// carries the successor_admits hatch. /* Re-aim
+// (corr-w25-inotify): this lane's END decl */
+pub mod r_corr_w25_inotify;

@@ -352,3 +352,34 @@ record layout, census machinery, impl record surfaces, impl
 scope zero-production, rev bookkeeping) + 4 `defect_*` pins
 asserting the FIXED states above (expected-red until a corr
 lane heals the impl surfaces).
+
+## Corrective addendum (corr-w25-inotify)
+
+Corrective lane `corr-w25-inotify` (PR `corr-w25-inotify:
+x4`, base `wave1/integration`; branched off the review head
+`51be454b1` fused to tip `570195f5d` -- this merge) closes
+all four findings; the review doc's findings are untouched
+-- this addendum is append-only.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25IN-REV-1 (m) | CLOSED | `tools/linux-guest/pack-w25-inotify-initramfs.sh`'s mke2fs logical line pins `E2FSPROGS_FAKE_TIME=1` and chains a `dd` zeroize of the superblock's 16-byte hash seed field (sb+0xEC, offset 1260) inside the same invocation -- the extracted line run twice produces byte-identical images (fs.img sha256 `90d5a79e...7abc20de`, initramfs `a4ca2034...7e630eb1`, init ELF unchanged `cdd66425...357b4e`); the lane doc, impl sidecar, and TRACK-U impl row name the corrected mechanism under the unchanged byte-deterministic claim. |
+| F-W25IN-REV-2 (n) | CLOSED | `kernel/logs/solo-integration/w25-inotify.cmd.txt`'s invocation block names the recorded flag `--timeout 300` (the carrier .cmd.txt's `timeout_s=300`), not the sibling-default 3600. |
+| F-W25IN-REV-3 (n) | CLOSED | The lane doc, impl sidecar, and TRACK-U impl row now state the real set -- six `<stage> fail` exclusion sites (init/pw/mnt/mkd/ino/adw at both scan arms) guarding the five real fail marks; no `w25in init fail` mark exists and the init guard is dead code. |
+| F-W25IN-REV-4 (n) | CLOSED | Doc-scope path -- the persona is byte-untouched (the committed carrier stays the reviewed run's evidence) and every claiming surface scopes the derivation to the gated fields: the mask gates every stage, names gate cre/mov/del, the cookie gates the mov pair, wd/len ride the wire unbound. |
+
+Defect pins: the four `defect_*` assertions in
+`kernel/tests/r01a-host/src/r_rev_w25_inotify.rs` stand
+unedited; the corr pin file
+`kernel/tests/r01a-host/src/r_corr_w25_inotify.rs`
+re-derives every closure (per-finding behavioral asserts,
+defect-pin verbatim audit, lane-scope delta, corr
+bookkeeping) -- 7 tests, all green; the paired
+base-vs-head FAILED-set diff is exactly the four defect
+flips (logs + sorted lists in
+`kernel/logs/corr-w25-inotify/`; invocation + attribution
+in `kernel/logs/solo-integration/corr-w25-inotify.cmd.txt`).
+No carrier re-emit owed -- the persona is byte-untouched
+and the committed `kernel/logs/w25-inotify/
+carrier-release.host-smp1-m768.log` stays the runtime
+evidence.

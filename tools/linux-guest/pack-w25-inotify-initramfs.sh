@@ -9,9 +9,10 @@
 #
 # The archive also carries the lane's authored `disk.img`
 # member -- the byte-deterministic ext2 volume (mke2fs -O none,
-# fixed UUID, E2FSPROGS_FAKE_TIME=0) under an MBR partition at
-# LBA 128 -- that the VMM stages into the virtio_blk model's
-# private backing frames (the w25-mount/w25-fileio door). The
+# fixed UUID, nonzero faketime, zeroed seed field) under an MBR
+# partition at LBA 128 -- that the VMM stages into the
+# virtio_blk model's private backing frames (the w25-mount/
+# w25-fileio door). The
 # persona mounts it RW on /tmp and mkdirs the watched dir there.
 #
 # disk.img layout (the w25-fileio convention, verbatim):
@@ -45,15 +46,24 @@ CFLAGS="-static -nostdlib -ffreestanding -fno-stack-protector -fno-pie -no-pie -
 gcc $CFLAGS -o "$work/init" "$root/tools/linux-guest/src/w25-inotify-init.c"
 
 # The filesystem image: 128K of ext2, byte-deterministic (fixed
-# UUID, zeroed faketime, no feature flags -- an ext2-rev0 volume
-# the guest's ext4 driver mounts on `-t ext4`; the kernel has no
-# ext2 driver). The RW mount is the lane's deliverable: the
-# watched dir and its children have to live on it.
+# UUID, pinned nonzero faketime, zeroed seed field, no feature
+# flags -- an ext2-rev0 volume the guest's ext4 driver mounts on
+# `-t ext4`; the kernel has no ext2 driver). Determinism fix
+# (corr-w25-inotify): the recorded E2FSPROGS_FAKE_TIME=0 was the
+# falsy form -- mke2fs treats 0 as unset and stamps wall-clock
+# inode times -- and mke2fs fills the superblock's 16-byte hash
+# seed field (sb+0xEC, offset 1260 in this -b 1024 image) with
+# fresh randomness on every run. A nonzero faketime plus a dd
+# zeroize of that field makes repacks byte-identical. The RW
+# mount is the lane's deliverable: the watched dir and its
+# children have to live on it.
 fs_img="$work/fs.img"
 : > "$fs_img"
-E2FSPROGS_FAKE_TIME=0 mke2fs -t ext2 -b 1024 -N 16 -O none \
+E2FSPROGS_FAKE_TIME=1 mke2fs -t ext2 -b 1024 -N 16 -O none \
     -L W25IN -U 00000000-0000-0000-0000-0000000000f7 \
-    -F "$fs_img" "128K" >/dev/null 2>&1
+    -F "$fs_img" "128K" >/dev/null 2>&1 && \
+    dd if=/dev/zero of="$fs_img" bs=1 seek=1260 count=16 \
+    conv=notrunc status=none
 echo "[w25in-inotify] ext2 fs.img 128K -> $(stat -c %s "$fs_img") bytes"
 
 # newc (070701) cpio, emitted directly -- gen_init_cpio needs a
