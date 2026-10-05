@@ -1087,3 +1087,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # mark, and the w25ef done census line all live inside it)
 !kernel/logs/w25-eventfd/**/*.log
 !kernel/logs/w25-eventfd/**/*.txt
+
+# rev-w25-eventfd review evidence dir (the hostile review's
+# needle slices + source audit + paired-suite diff)
+!kernel/logs/rev-w25-eventfd/**/*.log
+!kernel/logs/rev-w25-eventfd/**/*.txt
