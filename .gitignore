@@ -1151,3 +1151,10 @@ kernel/logs/w13-virtio-rng/**/target/
 # suite logs + sorted FAILED lists + gate tails)
 !kernel/logs/corr-w25-sysv-msq/**/*.log
 !kernel/logs/corr-w25-sysv-msq/**/*.txt
+
+# audit-merge-35 lane evidence dir (the paired base/head
+# suite logs + sorted FAILED lists proving the window's
+# red-set bookkeeping; the defect pin stays expected-red
+# until the dup-row heal).
+!kernel/logs/audit-merge-35/**/*.log
+!kernel/logs/audit-merge-35/**/*.txt

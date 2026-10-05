@@ -11567,6 +11567,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge32", /* Re-aim (audit-merge-32): this lane's pin mod admitted sorted */
         "r_audit_merge33", /* Re-aim (audit-merge-33): this lane's pin mod admitted sorted */
         "r_audit_merge34", /* Re-aim (audit-merge-34): this lane's pin mod admitted sorted */
+        "r_audit_merge35", /* Re-aim (audit-merge-35): this lane's pin mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
@@ -12677,6 +12678,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-32 |", /* Re-aim (audit-merge-32): this lane's ledger row admitted sorted */
         "| audit-merge-33 |", /* Re-aim (audit-merge-33): this lane's ledger row admitted sorted */
         "| audit-merge-34 |", /* Re-aim (audit-merge-34): this lane's ledger row admitted sorted */
+        "| audit-merge-35 |", /* Re-aim (audit-merge-35): this lane's ledger row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
         "| audit-pm-internals |", /* Re-aim (audit-pm-internals): this lane's ledger row admitted sorted */
@@ -23678,3 +23680,27 @@ pub mod r_corr_w25_sysv_sem;
 // successor_admits hatch. /* Re-aim (corr-w25-sysv-msq):
 // this lane's END decl */
 pub mod r_corr_w25_sysv_msq;
+
+// LANE audit-merge-35 -- integrator-quality audit of the
+// window since audit-merge-34's own landing `728154184`
+// (bound = the next landing on the adoption path,
+// `c25745865`; tip `4fc4e7a4d`): sixty-one commits, five
+// integrator landings + twenty-two ext-vcpu-init lane-side
+// preserve-fusions + one non-merge spine gap commit. The
+// ext-vcpu-init landing contained (tree == P2); the four
+// union landings kept every contested junction file as a
+// real multiset union -- zero drops, zero
+// resolve-to-one-side, zero committed markers -- with one
+// disclosed mixed-side resolution on r_corr_w25_posix_mq
+// (HEAD-verified 4042/4042) and the m-AM35-1 TRACK-U
+// dup-union survival (`| w25-sysv-msq |` x2, stale variant
+// contradicting the corr lane's own hush correction;
+// expected-red `defect_m_am35_1`). Verdict 0c/0M/1m/4n.
+// Pins kernel/tests/r01a-host/src/r_audit_merge35.rs;
+// report docs/audits/AUDIT-MERGE-35.md; lane doc
+// docs/tracku/AUDIT_MERGE_35.md; sidecar kernel/logs/
+// solo-integration/audit-merge-35.cmd.txt; evidence
+// kernel/logs/audit-merge-35/. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+// /* Re-aim (audit-merge-35): this lane's END decl */
+pub mod r_audit_merge35;
