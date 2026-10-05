@@ -13122,6 +13122,15 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25sd_inv = 0u64;
     let mut w25sd_all = 0u64;
     let mut w25sy_yld = 0u64;
+    let mut w25ch_ini = 0u64;
+    let mut w25ch_set = 0u64;
+    let mut w25ch_chr = 0u64;
+    let mut w25ch_cwd = 0u64;
+    let mut w25ch_esc = 0u64;
+    let mut w25ch_prc = 0u64;
+    let mut w25ch_pvt = 0u64;
+    let mut w25ch_umo = 0u64;
+    let mut w25ch_all = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -16973,6 +16982,33 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25sy yld ") {
                                             w25sy_yld += 1;
+                                        }
+                                        if uart.line(n).contains("w25ch ini ") {
+                                            w25ch_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25ch set ") {
+                                            w25ch_set += 1;
+                                        }
+                                        if uart.line(n).contains("w25ch chr ") {
+                                            w25ch_chr += 1;
+                                        }
+                                        if uart.line(n).contains("w25ch cwd ") {
+                                            w25ch_cwd += 1;
+                                        }
+                                        if uart.line(n).contains("w25ch esc ") {
+                                            w25ch_esc += 1;
+                                        }
+                                        if uart.line(n).contains("w25ch prc ") {
+                                            w25ch_prc += 1;
+                                        }
+                                        if uart.line(n).contains("w25ch pvt ") {
+                                            w25ch_pvt += 1;
+                                        }
+                                        if uart.line(n).contains("w25ch umo ") {
+                                            w25ch_umo += 1;
+                                        }
+                                        if uart.line(n).contains("w25ch all ") {
+                                            w25ch_all += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -21942,6 +21978,33 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25sy yld ") {
             w25sy_yld += 1;
         }
+        if uart.line(uart.pending()).contains("w25ch ini ") {
+            w25ch_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ch set ") {
+            w25ch_set += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ch chr ") {
+            w25ch_chr += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ch cwd ") {
+            w25ch_cwd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ch esc ") {
+            w25ch_esc += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ch prc ") {
+            w25ch_prc += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ch pvt ") {
+            w25ch_pvt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ch umo ") {
+            w25ch_umo += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ch all ") {
+            w25ch_all += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -23872,6 +23935,34 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25sd_all);
     print(" sy_yld=");
     print_u64(w25sy_yld);
+    print("\n");
+
+    // W25 (chroot-pivot): the chroot/pivot_root census line --
+    // ini through umo are the parent's stage marks in wire
+    // order (esc is the fd-pin escape + ".." clamp; pvt the
+    // verbatim self-EBUSY refusal plus the still-old-rooted
+    // witness's legal pivot; umo the flag-0 refusal plus the
+    // MNT_DETACH free), then all the aggregate. A zero is a
+    // stage the wire never saw (the honest bound), never an
+    // aborted post.
+    print("[vmm_smoke] w25ch done: ini=");
+    print_u64(w25ch_ini);
+    print(" set=");
+    print_u64(w25ch_set);
+    print(" chr=");
+    print_u64(w25ch_chr);
+    print(" cwd=");
+    print_u64(w25ch_cwd);
+    print(" esc=");
+    print_u64(w25ch_esc);
+    print(" prc=");
+    print_u64(w25ch_prc);
+    print(" pvt=");
+    print_u64(w25ch_pvt);
+    print(" umo=");
+    print_u64(w25ch_umo);
+    print(" all=");
+    print_u64(w25ch_all);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged

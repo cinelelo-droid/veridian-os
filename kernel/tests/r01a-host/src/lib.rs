@@ -12406,6 +12406,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_acpi_poweroff", /* Re-aim (w25-acpi-poweroff): this lane's pin mod admitted sorted */
 
         "r_w25_blk_write_path", /* Re-aim (w25-blk-write-path): this lane's pin mod admitted sorted */
+        "r_w25_chroot_pivot", /* Re-aim (w25-chroot-pivot): this lane's pin mod admitted sorted */
         "r_w25_dns_resolve", /* Re-aim (w25-dns-resolve): this lane's pin mod admitted sorted */
         "r_w25_epoll", /* Re-aim (w25-epoll): this lane's pin mod admitted sorted */
         "r_w25_eventfd", /* Re-aim (w25-eventfd): this lane's pin mod admitted sorted */
@@ -13396,6 +13397,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-acpi-poweroff-rev |", /* Re-aim (rev-w25-acpi-poweroff): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
         "| w25-blk-write-path-rev |", /* Re-aim (rev-w25-blk-write-path): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-chroot-pivot |", /* Re-aim (w25-chroot-pivot): this lane's ledger row admitted sorted */
         "| w25-dns-resolve |", /* Re-aim (w25-dns-resolve): this lane's ledger row admitted sorted */
         "| w25-dns-resolve-rev |", /* Re-aim (rev-w25-dns-resolve): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-dns-resolve |", /* Re-aim (corr-w25-dns-resolve): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -24650,3 +24652,33 @@ pub mod r_rev_w25_sched;
 // successor_admits hatch. /* Re-aim (corr-w25-ipv6):
 // this lane's END decl */
 pub mod r_corr_w25_ipv6;
+
+// LANE w25-chroot-pivot -- the impl lane for the FIRST
+// chroot(2)/pivot_root(2) path end-to-end in the guest
+// (x86_64 nrs 161/155). The persona (tools/linux-guest/
+// src/w25-chroot-init.c, static -nostdlib, packed by
+// tools/linux-guest/pack-w25-chroot-initramfs.sh) builds a
+// tmpfs jail at /jail, chroots in, proves the "/" swap via
+// getcwd/getdents64/open polarity, exercises the documented
+// fd-pin escape (raw getcwd answers in the kernel's own
+// dialect -- the "(unreachable)/" marker glibc folds into
+// ENOENT) and the ".." clamp, proves chroot is per-process
+// (a pre-chroot witness keeps the old-root view) and
+// fs_struct-shared (a post-chroot child inherits the jail),
+// records the three verbatim pivot answers (self -EBUSY on
+// the caller's own root mount, still-old-rooted witness
+// -EINVAL on the initramfs rootfs-no-parent bound -- the
+// switch_root-on-initramfs refusal, an honest bound not a
+// capability miss -- and the legal intra-jail
+// pivot_root("/newroot","/newroot/oldroot") rc=0), then
+// umounts the peeled-off old root -- flags-0 frees cleanly
+// in the guest, the follow-up MNT_DETACH answers -EINVAL
+// verbatim. Pins
+// kernel/tests/r01a-host/src/r_w25_chroot_pivot.rs; doc
+// docs/tracku/W25_CHROOT_PIVOT.md; sidecar
+// kernel/logs/solo-integration/w25-chroot-pivot.cmd.txt;
+// carrier kernel/logs/w25-chroot-pivot/
+// carrier-release.host-smp1-m768.log. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch. /* Re-aim (w25-chroot-pivot): this lane's END decl */
+pub mod r_w25_chroot_pivot;
