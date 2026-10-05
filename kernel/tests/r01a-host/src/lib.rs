@@ -12419,6 +12419,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_rlimit_rusage", /* Re-aim (w25-rlimit-rusage): this lane's pin mod admitted sorted */
 
         "r_w25_rtc_wallclock", /* Re-aim (w25-rtc-wallclock): this lane's pin mod admitted sorted */
+        "r_w25_seccomp", /* Re-aim (w25-seccomp): this lane's pin mod admitted sorted */
         "r_w25_signal_delivery", /* Re-aim (w25-signal-delivery): this lane's pin mod admitted sorted */
         "r_w25_signalfd", /* Re-aim (w25-signalfd): this lane's pin mod admitted sorted */
         "r_w25_splice", /* Re-aim (w25-splice): this lane's pin mod admitted sorted */
@@ -13429,6 +13430,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-rlimit-rusage |", /* Re-aim (corr-w25-rlimit-rusage): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-rtc-wallclock |", /* Re-aim (w25-rtc-wallclock): this lane's ledger row admitted sorted */
         "| w25-rtc-wallclock-rev |", /* Re-aim (rev-w25-rtc-wallclock): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-seccomp |", /* Re-aim (w25-seccomp): this lane's ledger row admitted sorted */
         "| w25-signal-delivery |", /* Re-aim (w25-signal-delivery): this lane's ledger row admitted sorted */
         "| w25-signal-delivery-rev |", /* Re-aim (rev-w25-signal-delivery): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-signalfd |", /* Re-aim (w25-signalfd): this lane's ledger row admitted sorted */
@@ -24254,3 +24256,27 @@ pub mod r_corr_w25_memfd_seal;
 // successor_admits hatch. /* Re-aim
 // (corr-w25-rlimit-rusage): this lane's END decl */
 pub mod r_corr_w25_rlimit_rusage;
+
+// LANE w25-seccomp -- the first seccomp-BPF path proved e2e in
+// the LDD guest: prctl(PR_SET_NO_NEW_PRIVS) ->
+// seccomp(SECCOMP_SET_MODE_FILTER) install of a cBPF filter
+// {getppid -> ERRNO|EPERM} -> getppid() answered -EPERM
+// verbatim -> getpid() untouched returns pid 1 -> a silent
+// child's own prctl-installed {geteuid -> KILL_PROCESS} reaped
+// via wait4 as SIGSYS kill (st=0x1f sig=31) -> an
+// SA_SIGINFO|SA_RESTORER handler (kernel sigaction layout)
+// armed and filter B {getuid -> TRAP} stacked via
+// prctl(PR_SET_SECCOMP) -> getuid() TRAPs: rax rolled back to
+// nr 102, siginfo decodes si_code=1 (SYS_SECCOMP),
+// si_syscall=102, si_arch=0xc000003e verbatim -> refusal
+// bounds: seccomp(255) -> -EINVAL, JA-out-of-range cBPF ->
+// -EINVAL. Evidence
+// kernel/logs/w25-seccomp/carrier-release.host-smp1-m768.log
+// (census ini=1 nnp=1 ... all=1). Pins
+// kernel/tests/r01a-host/src/r_w25_seccomp.rs; doc
+// docs/tracku/W25_SECCOMP.md; sidecar
+// kernel/logs/solo-integration/w25-seccomp.cmd.txt;
+// evidence kernel/logs/w25-seccomp/. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch. /* Re-aim (w25-seccomp): this lane's END decl */
+pub mod r_w25_seccomp;

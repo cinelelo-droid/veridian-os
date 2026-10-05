@@ -1265,3 +1265,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # closing rev-w25-rlimit-rusage's five findings).
 !kernel/logs/corr-w25-rlimit-rusage/**/*.log
 !kernel/logs/corr-w25-rlimit-rusage/**/*.txt
+
+# w25-seccomp lane evidence dir (the carrier log +
+# cmd.txt record under kernel/logs/w25-seccomp/)
+!kernel/logs/w25-seccomp/**/*.log
+!kernel/logs/w25-seccomp/**/*.txt

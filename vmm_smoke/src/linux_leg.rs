@@ -12668,6 +12668,25 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25rl_epm = 0u64;
     let mut w25rl_inv = 0u64;
     let mut w25rl_all = 0u64;
+    // W25 (seccomp): the seccomp-BPF persona's stage tallies --
+    // nnp through all are the persona's marks in wire order (epm
+    // is the ERRNO-verdict -EPERM on the filtered getppid, kil
+    // the KILL_PROCESS/SIGSYS child's reap status, trp the
+    // TRAP-verdict SIGSYS siginfo decode). Each is counted only
+    // after its own rc check -- a `w25sc fail` mark cannot
+    // alias a stage needle, so no fail-exclusion guard exists.
+    let mut w25sc_ini = 0u64;
+    let mut w25sc_nnp = 0u64;
+    let mut w25sc_flt = 0u64;
+    let mut w25sc_epm = 0u64;
+    let mut w25sc_alw = 0u64;
+    let mut w25sc_kil = 0u64;
+    let mut w25sc_sig = 0u64;
+    let mut w25sc_fl2 = 0u64;
+    let mut w25sc_trp = 0u64;
+    let mut w25sc_ivm = 0u64;
+    let mut w25sc_bad = 0u64;
+    let mut w25sc_all = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -16362,6 +16381,50 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25rl all ") {
                                             w25rl_all += 1;
+                                        }
+                                        // W25 (seccomp): the
+                                        // seccomp-BPF persona's
+                                        // stage marks in wire
+                                        // order -- counted only
+                                        // after their own rc
+                                        // checks (the `w25sc fail`
+                                        // token can never alias a
+                                        // stage needle).
+                                        if uart.line(n).contains("w25sc ini ") {
+                                            w25sc_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25sc nnp ") {
+                                            w25sc_nnp += 1;
+                                        }
+                                        if uart.line(n).contains("w25sc flt ") {
+                                            w25sc_flt += 1;
+                                        }
+                                        if uart.line(n).contains("w25sc epm ") {
+                                            w25sc_epm += 1;
+                                        }
+                                        if uart.line(n).contains("w25sc alw ") {
+                                            w25sc_alw += 1;
+                                        }
+                                        if uart.line(n).contains("w25sc kil ") {
+                                            w25sc_kil += 1;
+                                        }
+                                        if uart.line(n).contains("w25sc sig ") {
+                                            w25sc_sig += 1;
+                                        }
+                                        if uart.line(n).contains("w25sc fl2 ") {
+                                            w25sc_fl2 += 1;
+                                        }
+                                        if uart.line(n).contains("w25sc trp ") {
+                                            w25sc_trp += 1;
+                                        }
+                                        if uart.line(n).contains("w25sc ivm ") {
+                                            w25sc_ivm += 1;
+                                        }
+                                        if uart.line(n).contains("w25sc bad ") {
+                                            w25sc_bad += 1;
+                                        }
+                                        if uart.line(n).contains("w25sc all ") {
+                                            w25sc_all += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -21166,6 +21229,46 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25rl all ") {
             w25rl_all += 1;
         }
+        // W25 (seccomp): the same per-stage needles in the
+        // tail-flush mirror -- an unfinished line's marks count
+        // exactly once (the THR-line scan already cleared the
+        // lines it saw).
+        if uart.line(uart.pending()).contains("w25sc ini ") {
+            w25sc_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sc nnp ") {
+            w25sc_nnp += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sc flt ") {
+            w25sc_flt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sc epm ") {
+            w25sc_epm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sc alw ") {
+            w25sc_alw += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sc kil ") {
+            w25sc_kil += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sc sig ") {
+            w25sc_sig += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sc fl2 ") {
+            w25sc_fl2 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sc trp ") {
+            w25sc_trp += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sc ivm ") {
+            w25sc_ivm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sc bad ") {
+            w25sc_bad += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sc all ") {
+            w25sc_all += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -22980,6 +23083,40 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25rl_inv);
     print(" all=");
     print_u64(w25rl_all);
+    print("\n");
+
+    // W25 (seccomp): the seccomp-BPF census line -- ini
+    // through all are the persona's stage marks in wire order
+    // (epm is the ERRNO-verdict -EPERM on the filtered getppid;
+    // kil the KILL_PROCESS/SIGSYS child's reap status; trp the
+    // TRAP-verdict SIGSYS siginfo decode; ivm/bad the
+    // invalid-mode and bad-insn refusal bounds). A zero is a
+    // stage the wire never saw (the honest bound), never an
+    // aborted post.
+    print("[vmm_smoke] w25sc done: ini=");
+    print_u64(w25sc_ini);
+    print(" nnp=");
+    print_u64(w25sc_nnp);
+    print(" flt=");
+    print_u64(w25sc_flt);
+    print(" epm=");
+    print_u64(w25sc_epm);
+    print(" alw=");
+    print_u64(w25sc_alw);
+    print(" kil=");
+    print_u64(w25sc_kil);
+    print(" sig=");
+    print_u64(w25sc_sig);
+    print(" fl2=");
+    print_u64(w25sc_fl2);
+    print(" trp=");
+    print_u64(w25sc_trp);
+    print(" ivm=");
+    print_u64(w25sc_ivm);
+    print(" bad=");
+    print_u64(w25sc_bad);
+    print(" all=");
+    print_u64(w25sc_all);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged

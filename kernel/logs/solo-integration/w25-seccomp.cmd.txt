@@ -1,0 +1,230 @@
+# w25-seccomp -- host pin + verbatim leg evidence
+# (sidecar file; the solo-integration convention is a cmd.txt per
+# lane -- this records what was run and the live-check read-out).
+
+TIMESTAMP: 2026-10-05 UTC (persona build + carrier run + host suite)
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
+           --linux-guest-carrier)
+BASE:      origin/wave1/integration @ ce49b875d (merged tip)
+BRANCH:    feat/w25-seccomp
+LANE:      w25-seccomp
+VERDICT:   FIXED (goal evidence below; the census print and leg
+           machinery pins are the mechanism bind)
+
+GOAL EVIDENCE (verbatim, carrier log):
+  kernel/logs/w25-seccomp/carrier-release.host-smp1-m768.log
+  :30319  [guest] veridian-ldd guest: w25nz printk-mute rc=1
+          (hush mark, uncounted)
+  :31235  [guest] veridian-ldd guest: w25nz echo-off n/a
+          (hush mark, uncounted -- TCGETS on this console is
+          not applicable under this carrier; the counted marks
+          are unaffected, every `w25sc` line landed intact)
+  :32006  [guest] veridian-ldd guest: w25nz mounts=0
+  :32954  [guest] veridian-ldd guest: w25sc ini pid=1 ppid=0
+  :33836  [guest] veridian-ldd guest: w25sc nnp rc=0 ok=1
+  :34717  [guest] veridian-ldd guest: w25sc flt rc=0 ok=1
+  :35621  [guest] veridian-ldd guest: w25sc epm rc=-1 ok=1
+  :36502  [guest] veridian-ldd guest: w25sc alw rc=1 ok=1
+  :37985  [guest] veridian-ldd guest: w25sc kil st=0000001f wif=1 sig=31 crd=0 ok=1
+  :38867  [guest] veridian-ldd guest: w25sc sig rc=0 ok=1
+  :39749  [guest] veridian-ldd guest: w25sc fl2 rc=0 ok=1
+  :41775  [guest] veridian-ldd guest: w25sc trp rc=102 hit=1 cd=1 nr=102 ar=c000003e ad=0000000000401770 ok=1
+  :42701  [guest] veridian-ldd guest: w25sc ivm rc=-22 ok=1
+  :43626  [guest] veridian-ldd guest: w25sc bad rc=-22 ok=1
+  :45719  [guest] veridian-ldd guest: w25sc all nnp=1 flt=1 epm=1 alw=1 kil=1 sig=1 fl2=1 trp=1 ivm=1 bad=1 ok=1
+  :91186  [vmm_smoke] w25sc done: ini=1 nnp=1 flt=1 epm=1 alw=1 kil=1 sig=1 fl2=1 trp=1 ivm=1 bad=1 all=1
+  :91195  [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+  log sha256: d1242b5bf1e5b2849441d5f352196adb6fde39bb5944b0f71b090e83421641c2
+  lines: 91,195 -- zero kernel faults / panics / BUG: / Oops
+  records anywhere in the run (grep -c over the whole log = 0),
+  zero `w25sc fail` marks (grep -c = 0). The runner's own
+  record (`carrier-release.host-smp1-m768.cmd.txt`, committed
+  alongside) reports iter1_terminal_marker=observed,
+  iter1_log_sha256 == the log's own sha256, marker_misses=0,
+  exit_status=0.
+
+  MARK GLOSSARY (what each line proved, in wire order):
+    ini = /init banner on the persona's own initramfs
+          (pid=1 ppid=0) -- the persona IS pid 1.
+    nnp = prctl(PR_SET_NO_NEW_PRIVS,1) rc=0: the privilege
+          fence that lets an unprivileged task install
+          seccomp filters is armed.
+    flt = seccomp(SECCOMP_SET_MODE_FILTER,0,&progA) rc=0:
+          the seccomp() door installs cBPF program A
+          {LD nr; JEQ 110; RET ALLOW; RET ERRNO|EPERM}.
+    epm = THE enforcement verdict: getppid() under filter A
+          answers -EPERM verbatim (rc=-1 on the raw door) --
+          the kernel's real ERRNO action, not a simulated
+          check.
+    alw = getpid() matches no JEQ -> ALLOW -> rc=1: pid 1
+          verbatim; the filter leaves the rest of the
+          surface alone.
+    kil = SCMP_ACT_KILL/SIGSYS: a silent child inherits
+          NNP + filter A through fork, installs program K
+          {geteuid 107 -> KILL_PROCESS} through its own
+          prctl door (NNP rides fork, so the install is
+          legal), calls geteuid and is killed; the parent
+          wait4 reaps st=0x001f (WIFSIGNALED, fatal
+          sig=31) -- verbatim.
+    sig = rt_sigaction(31, SA_SIGINFO|SA_RESTORER) rc=0:
+          the trap handler armed with the KERNEL sigaction
+          layout {handler, flags, restorer, mask} -- NOT
+          glibc's mask-first order -- + a naked restorer
+          (rt_sigreturn), sigsetsize=8.
+    fl2 = prctl(PR_SET_SECCOMP, MODE_FILTER, &progB) rc=0:
+          the parent stacks program B {getuid 102 -> TRAP}
+          on top of A via the legacy prctl door -- both
+          doors proven.
+    trp = getuid() TRAPs: the kernel rolls rax back to the
+          nr (rc=102 prints verbatim -- TRAP is a rollback
+          verdict, not an error) and force-delivers SIGSYS;
+          the handler's siginfo decode reads si_code=1
+          (SYS_SECCOMP), si_syscall=102,
+          si_arch=0xc000003e (AUDIT_ARCH_X86_64),
+          si_call_addr=0x401770 (the trapping rip), hit=1;
+          rt_sigreturn resumes.
+    ivm = seccomp(255,0,NULL): op 255 names no real
+          operation -> -EINVAL (-22) verbatim.
+    bad = a cBPF program whose JA jumps past its own end ->
+          -EINVAL (-22): the kernel's validator refuses
+          honestly.
+    all = the aggregate: every field derived from the
+          recorded stage verdicts, never a literal; ok=1.
+
+CENSUS machinery (vmm_smoke, test domain):
+  linux_leg.rs: twelve counters decl'd after the w25rl
+  block (w25sc_{ini,nnp,flt,epm,alw,kil,sig,fl2,trp,ivm,bad,
+  all}); counted in the THR-fed uart line arm AND the
+  tail-flush mirror; teardown prints "w25sc done: ini=
+  ... all=" after the w25rl block. ZERO `<stage> fail`
+  exclusions anywhere: every counted mark emits only after
+  its own rc check passed, and every abort path emits
+  `w25sc fail <stage>` -- the `fail` token between prefix
+  and stage name makes aliasing structurally impossible, so
+  no stage's needle can count its own abort (the
+  F-W25EFD-REV-1 emit-before-check class eliminated by
+  construction).
+
+  PREFIX SHARE (disclosed per the F-W25SP-REV-4 (n)-class
+  precedent): the `w25sc` tag is shared with the
+  w25-sysv-shm child persona's stages (cat/chk/wr/cdt).
+  The stage tokens are disjoint -- no census needle
+  collides -- and `w25sc fail <stage>` can never match a
+  `w25sc <stage> ` needle on either side.
+
+FOREIGN STAGED FEED (disclosed per the corr-w25-fifo-pipe
+precedent, F-W25FP-REV-3): the union leg's staged-script
+machinery armed (`w24 m fed gen=0 @exits=1` at :4501) but
+fed nothing this run -- the `stq=0` fields on w25fp
+(:91162) and w25fm (:91163) confirm. Inert by
+construction: the persona opens /dev/ttyS0 only for the
+ECHO-off ioctl attempt and never reads the console.
+
+LIVE SIBLING CENSUSES (named per F-W25EFD-REV-2): nonzero
+siblings in this run's census dump: w15 sys
+halt_entries=4099 + user_exits=1479 init_exits=1479
+:91133-4, w15net st=4 :91142, w17 blk/rng/con st=4/4/12
+:91146-51, w22con present=1 :91148, w24hvc0 cmdst=34
+:91149, w19sb exits=15992 :91153, w21 efer_ok=2 :91154,
+w25rtc drd=30 :91157, w25mf U64_MAX sentinels :91161, w18
+samples=7 slots=1 :91187-93, w4 run done exits=15992
+:91115. The unstarted persona-census sets (w25sh :91150ish
+block, w25sig, w25ux, w25fd, w25pt, w25ep, w25fp, w25lk,
+w25in, w25ss, w25mq, w25sp, w25sf, w25ef, w25km, w25se,
+w25sm, w25ac, w25tm, w25md, w25me, w25rl :91150-91185)
+print all-zero fields -- no foreign persona marks exist
+in this carrier.
+
+GATES (verbatim records):
+  * `cargo build -p vmm_smoke --target x86_64-unknown-none
+    --release --features w22-virtio-console` with the
+    run-w3 agent.ld RUSTFLAGS: PASS (the runner rebuilt it
+    for the carrier run; the ELF the stage_span
+    re-measure used is
+    /tmp/w25sc-run2/target/x86_64-unknown-none/release/
+    vmm_smoke sha256
+    681466a62a34150bebcfe27bcf596a7b55796452eadbf4991e0ddc7421bd9b6f;
+    readelf -lW per-segment page-span: 0x75000 -> 117 +
+    0xdeb0 -> 14 + 0xa970 -> 11 = 142 PT_LOAD).
+  * `gcc -static -nostdlib -ffreestanding -fno-stack-protector
+    -fno-pie -no-pie -Os -Wall -Wextra` on
+    tools/linux-guest/src/w25-seccomp-init.c: clean -- zero
+    errors; the only warnings are the shared
+    w25-proc-uart.h helpers' -Wunused-function noise every
+    persona carries (the helpers are header-wide, used by
+    other personas).
+  * `rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_w25_seccomp.rs`: clean
+    (no diff).
+  * US-ASCII on every authored file (init.c, uart.h,
+    pack.sh, pin .rs, lane doc, TRACK-U row, .gitignore
+    block, this sidecar): 0 non-ASCII bytes each (the
+    carrier log's own scan is limited to its mark lines --
+    the raw run carries kernel-boot NUL padding as every
+    sibling lane's does).
+  * persona + pack byte-identical rebuild: two consecutive
+    pack runs emit sha256
+    23d099f995cb75a2ed259d7f75fa5942bb27967d410bd894b865a5251bb9f521
+    for the /init binary and
+    6befa6dd38764f40b93f03b983de27de7e201bec8e534da27ce829d5805ceecd
+    for the initramfs cpio -- deterministic.
+  * stage_span provenance (FEATURED ELF re-measure): this
+    lane's twelve w25sc census arms + `w25sc done` print
+    fit inside the union ELF's existing first-LOAD 117th
+    page. FEATURED union ELF re-measured on this tree
+    (agent.ld-linked, readelf per-segment page-span + 16
+    stack + DDENV): 142 PT_LOAD pages (117+14+11) = demand
+    159. `init/src/loader.rs` limit UNCHANGED at 4047,
+    band 3888..4047 HELD inside fence headroom
+    4047..4096; provenance appended in `/* */` form to the
+    limit line's inert comment chain (+0 lines).
+  * `bash tools/check-abi-freeze.sh`: rc=0, real exit code.
+    Verbatim tail:
+      PASS (regen provenance @ 50da743d9d5f)
+      (amendment-backed drift): 2 drifted row(s) covered by
+      1 new marker(s)
+      PASS (regen provenance @ 3553a7e24ba7)
+      (amendment-backed drift): 8 drifted row(s) covered by
+      1 new marker(s)
+      PASS: all 74 manifest-touching transition(s) since
+      latest gated manifest commit 3bb2feb4a4e3 are
+      amendment-covered
+      PASS: frozen surface identical to committed manifest
+      (regen provenance verified)
+  * own-module pins: all 9 `r_w25_seccomp::` tests green on
+    the committed tree (machinery_intact_at_tip,
+    guest_init_wired, carrier_log_seccomp_proof,
+    census_honest, stage_span_reaimed,
+    docs_hold_mechanism, sidecar_holds_invocation,
+    lane_bookkeeping, scope_zero_frozen_bytes).
+
+  ROOT-CAUSE NOTE (the first carrier pass died): the lane
+  header's first draft encoded `W25_BPF_RET_K` as 0x16 --
+  that is BPF_RET|BPF_A ("return the accumulator"), not
+  BPF_RET|BPF_K (0x06; BPF_K is 0x00). Every verdict
+  therefore returned the loaded syscall nr as the verdict
+  value -- action field ~0 == SECCOMP_RET_KILL -- and the
+  persona died by SIGSYS at the first post-install syscall
+  (kernel panic "Attempted to kill init!
+  exitcode=0x0000001f"). Host bisection had fingered the
+  sandbox environment (glibc test binaries passed while
+  -nostdlib ones died) because the glibc tests used real
+  linux/filter.h macros while the -nostdlib ones carried
+  the same bad literal; the guest carrier's identical
+  verdict proved it was the opcode, not the host. Fixed in
+  the header and pinned against regression in
+  guest_init_wired. The committed carrier log is the
+  fixed-filter run (the crashed run's log is not
+  committed).
+
+SECOND PASS (clean tree):
+  head (lane worktree): HEAD verbatim tail:
+    `<pending paired suite>`
+  base (merge-base worktree ce49b875d): BASE verbatim tail:
+    `<pending paired suite>`
+  paired FAILED-set comm diff (sorted names, comm -23/-13):
+    <pending>
+
+CI NOTE: tcg-boot-smoke systemic billing red, identical on
+merged siblings.
