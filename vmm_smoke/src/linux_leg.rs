@@ -12398,6 +12398,36 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25sx_udo = 0u64;
     let mut w25sx_brm = 0u64;
     let mut w25sx_drm = 0u64;
+    // W25 (sysv-msq): SysV message-queue marker census -- the
+    // parent `w25sm` stages (init/get/snd/typ/stt/e2b/noe/nwt/
+    // frk/syc/snw/rp/lsp/fr2/sc2/rm2/rp2/rmv/all) and the child
+    // `w25sn` stages (arm/rcv/brm/drm), counted verbatim off the
+    // UART door. Arms emit only on leg-verified rc; a stage the
+    // wire never saw counts zero (get=0 is the honest ENOSYS
+    // bound on a CONFIG_SYSVIPC=n guest).
+    let mut w25sm_ini = 0u64;
+    let mut w25sm_get = 0u64;
+    let mut w25sm_snd = 0u64;
+    let mut w25sm_typ = 0u64;
+    let mut w25sm_stt = 0u64;
+    let mut w25sm_e2b = 0u64;
+    let mut w25sm_noe = 0u64;
+    let mut w25sm_nwt = 0u64;
+    let mut w25sm_frk = 0u64;
+    let mut w25sm_syc = 0u64;
+    let mut w25sm_snw = 0u64;
+    let mut w25sm_rp = 0u64;
+    let mut w25sm_lsp = 0u64;
+    let mut w25sm_fr2 = 0u64;
+    let mut w25sm_sc2 = 0u64;
+    let mut w25sm_rm2 = 0u64;
+    let mut w25sm_rp2 = 0u64;
+    let mut w25sm_rmv = 0u64;
+    let mut w25sm_all = 0u64;
+    let mut w25sn_arm = 0u64;
+    let mut w25sn_rcv = 0u64;
+    let mut w25sn_brm = 0u64;
+    let mut w25sn_drm = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -15708,6 +15738,75 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25sx drm ") {
                                             w25sx_drm += 1;
+                                        }
+                                        if uart.line(n).contains("w25sm init ") {
+                                            w25sm_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25sm get ") {
+                                            w25sm_get += 1;
+                                        }
+                                        if uart.line(n).contains("w25sm snd ") {
+                                            w25sm_snd += 1;
+                                        }
+                                        if uart.line(n).contains("w25sm typ ") {
+                                            w25sm_typ += 1;
+                                        }
+                                        if uart.line(n).contains("w25sm stt ") {
+                                            w25sm_stt += 1;
+                                        }
+                                        if uart.line(n).contains("w25sm e2b ") {
+                                            w25sm_e2b += 1;
+                                        }
+                                        if uart.line(n).contains("w25sm noe ") {
+                                            w25sm_noe += 1;
+                                        }
+                                        if uart.line(n).contains("w25sm nwt ") {
+                                            w25sm_nwt += 1;
+                                        }
+                                        if uart.line(n).contains("w25sm frk ") {
+                                            w25sm_frk += 1;
+                                        }
+                                        if uart.line(n).contains("w25sm syc ") {
+                                            w25sm_syc += 1;
+                                        }
+                                        if uart.line(n).contains("w25sm snw ") {
+                                            w25sm_snw += 1;
+                                        }
+                                        if uart.line(n).contains("w25sm rp ") {
+                                            w25sm_rp += 1;
+                                        }
+                                        if uart.line(n).contains("w25sm lsp ") {
+                                            w25sm_lsp += 1;
+                                        }
+                                        if uart.line(n).contains("w25sm fr2 ") {
+                                            w25sm_fr2 += 1;
+                                        }
+                                        if uart.line(n).contains("w25sm sc2 ") {
+                                            w25sm_sc2 += 1;
+                                        }
+                                        if uart.line(n).contains("w25sm rm2 ") {
+                                            w25sm_rm2 += 1;
+                                        }
+                                        if uart.line(n).contains("w25sm rp2 ") {
+                                            w25sm_rp2 += 1;
+                                        }
+                                        if uart.line(n).contains("w25sm rmv ") {
+                                            w25sm_rmv += 1;
+                                        }
+                                        if uart.line(n).contains("w25sm all ") {
+                                            w25sm_all += 1;
+                                        }
+                                        if uart.line(n).contains("w25sn arm ") {
+                                            w25sn_arm += 1;
+                                        }
+                                        if uart.line(n).contains("w25sn rcv ") {
+                                            w25sn_rcv += 1;
+                                        }
+                                        if uart.line(n).contains("w25sn brm ") {
+                                            w25sn_brm += 1;
+                                        }
+                                        if uart.line(n).contains("w25sn drm ") {
+                                            w25sn_drm += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -20136,6 +20235,75 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25sx drm ") {
             w25sx_drm += 1;
         }
+        if uart.line(uart.pending()).contains("w25sm init ") {
+            w25sm_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sm get ") {
+            w25sm_get += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sm snd ") {
+            w25sm_snd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sm typ ") {
+            w25sm_typ += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sm stt ") {
+            w25sm_stt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sm e2b ") {
+            w25sm_e2b += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sm noe ") {
+            w25sm_noe += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sm nwt ") {
+            w25sm_nwt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sm frk ") {
+            w25sm_frk += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sm syc ") {
+            w25sm_syc += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sm snw ") {
+            w25sm_snw += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sm rp ") {
+            w25sm_rp += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sm lsp ") {
+            w25sm_lsp += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sm fr2 ") {
+            w25sm_fr2 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sm sc2 ") {
+            w25sm_sc2 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sm rm2 ") {
+            w25sm_rm2 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sm rp2 ") {
+            w25sm_rp2 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sm rmv ") {
+            w25sm_rmv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sm all ") {
+            w25sm_all += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sn arm ") {
+            w25sn_arm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sn rcv ") {
+            w25sn_rcv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sn brm ") {
+            w25sn_brm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sn drm ") {
+            w25sn_drm += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -21647,6 +21815,61 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25sx_brm);
     print(" drm=");
     print_u64(w25sx_drm);
+    print("\n");
+
+    // W25 (sysv-msq) census: the SysV message-queue marker-line
+    // ledger, leg-verified -- every `init`/`get`/`snd`/`typ`/
+    // `stt`/`e2b`/`noe`/`nwt`/`frk`/`syc`/`snw`/`rp`/`lsp`/`fr2`/
+    // `sc2`/`rm2`/`rp2`/`rmv`/`all` parent line and every
+    // `arm`/`rcv`/`brm`/`drm` child line the UART door carried;
+    // a short count names the msq stage the wire never saw
+    // (get=0 is the honest ENOSYS bound).
+    print("[vmm_smoke] w25sm done: ini=");
+    print_u64(w25sm_ini);
+    print(" get=");
+    print_u64(w25sm_get);
+    print(" snd=");
+    print_u64(w25sm_snd);
+    print(" typ=");
+    print_u64(w25sm_typ);
+    print(" stt=");
+    print_u64(w25sm_stt);
+    print(" e2b=");
+    print_u64(w25sm_e2b);
+    print(" noe=");
+    print_u64(w25sm_noe);
+    print(" nwt=");
+    print_u64(w25sm_nwt);
+    print(" frk=");
+    print_u64(w25sm_frk);
+    print(" syc=");
+    print_u64(w25sm_syc);
+    print(" snw=");
+    print_u64(w25sm_snw);
+    print(" rp=");
+    print_u64(w25sm_rp);
+    print(" lsp=");
+    print_u64(w25sm_lsp);
+    print(" fr2=");
+    print_u64(w25sm_fr2);
+    print(" sc2=");
+    print_u64(w25sm_sc2);
+    print(" rm2=");
+    print_u64(w25sm_rm2);
+    print(" rp2=");
+    print_u64(w25sm_rp2);
+    print(" rmv=");
+    print_u64(w25sm_rmv);
+    print(" all=");
+    print_u64(w25sm_all);
+    print(" arm=");
+    print_u64(w25sn_arm);
+    print(" rcv=");
+    print_u64(w25sn_rcv);
+    print(" brm=");
+    print_u64(w25sn_brm);
+    print(" drm=");
+    print_u64(w25sn_drm);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged
