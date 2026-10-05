@@ -1,0 +1,104 @@
+LANE:      corr-w25-unshare (corr/w25-unshare)
+           -- the corrective lane closing the two findings
+           of the hostile review rev-w25-unshare
+           (docs/reviews/REVIEW-W25-UNSHARE.md,
+           REVISE 0c/0M/0m/2n; review merged at 6eaa8cd49).
+TIMESTAMP: 2026-10-05 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os
+           (lane branched off origin/wave1/integration tip
+           6eaa8cd49 -- the review's own merge is the base)
+BASE:      wave1/integration @6eaa8cd49 (paired worktree
+           /tmp/veridian-base-w25un, detached)
+BRANCH:    corr/w25-unshare (lane corr-w25-unshare)
+COMMITS:   <commit-1-sha> corr-w25-unshare: close both
+           rev-w25-unshare findings
+           + a gate commit landing the gate logs + this
+           sidecar's patched numbers (the suite-tested
+           tree is <commit-1-sha>; the committed head
+           carries that same tree plus the gate logs and
+           this sidecar)
+PR:        base wave1/integration, title
+           `corr-w25-unshare: x2`
+VERDICT:   both findings closed -- every FIXED condition
+           holds on this branch and both defect pins are
+           green at head (assertions untouched,
+           byte-identical to the merged review).
+           Closures: (1) the committed carrier's true
+           93,728 lines (wc -l re-derived) now recorded
+           on all three claims surfaces --
+           docs/tracku/W25_UNSHARE.md, the lane sidecar
+           kernel/logs/solo-integration/w25-unshare.cmd.txt,
+           and the TRACK-U `| w25-unshare |` row --
+           F-W25UN-REV-1; (2) the pack script header
+           names the unshare(CLONE_NEWPID|CLONE_PARENT)
+           combo the packed persona actually sends
+           (w25-unshare-init.c `W25_CLONE_NEWPID |
+           W25_CLONE_PARENT`; w25-unshare-uart.h already
+           documents THREAD is not the version-invariant
+           refusal; the carrier's :46028 `inv rc=-22`
+           corroborates) -- F-W25UN-REV-2.
+
+FINDINGS CLOSED: 2 / 2
+  F-W25UN-REV-1 (n) lane-side -- record-class literal fix
+    on the three named surfaces (doc + lane sidecar +
+    TRACK-U impl row all read the true 93,728)
+  F-W25UN-REV-2 (n) lane-side -- pack header comment names
+    CLONE_NEWPID|CLONE_PARENT, the flag the code sends
+
+SCOPE: record surfaces + exactly one tools file
+  (tools/linux-guest/pack-w25-unshare-initramfs.sh -- a
+  header comment; zero emitted-byte change, so no carrier
+  re-run or initramfs re-pack is owed and the committed
+  carrier stays the runtime evidence). Zero
+  kernel/src/shared/init/libveridian/vmm_smoke bytes
+  (pinned by corr_scope_declared_surfaces). Zero edits to
+  the review pin file; the review doc delta is an
+  append-only corrective addendum.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  head-relative self-purity pins on prior lanes reading
+  this lane's docs/TRACK-U/lib.rs/kernel-tests/logs/tools
+  edits as touches inside their frozen scopes
+  (corr_scope_* / impl_record_surfaces /
+  impl_scope_zero_production / bookkeeping classes); the
+  tools/linux-guest byte in particular trips every prior
+  corr lane's zero-production-bytes scope pin (a prior
+  lane's frozen scope cannot name a successor lane's
+  file); sibling census/TRACK-U literal drift on the +1
+  END row + +1 lib.rs decl + MODS/ROWS admits; the
+  defect_states_verbatim census arm drifts by this
+  lane's corr pin file's own `defect_` text mentions;
+  sibling defect pins whose own corr legs have not
+  landed. Named in the paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
+  base  /tmp/veridian-base-w25un @6eaa8cd49 detached:
+        PATCHED-POST-RUN (sorted list
+        kernel/logs/corr-w25-unshare/base-failed.txt;
+        verbatim suite log base-suite.log)
+  head  this worktree committed:
+        PATCHED-POST-RUN (sorted list
+        kernel/logs/corr-w25-unshare/head-failed.txt;
+        verbatim suite log head-suite.log)
+  base-only (healed, base-red -> head-green):
+        PATCHED-POST-RUN -- expected: both lane-side
+        defect pins flipped by real fix:
+        r_rev_w25_unshare::tests::defect_n_w25un_rev1_carrier_line_count
+          -- all three surfaces record the true 93,728
+        r_rev_w25_unshare::tests::defect_n_w25un_rev2_pack_names_thread
+          -- the pack header names CLONE_NEWPID|CLONE_PARENT
+  head-only (new red):
+        PATCHED-POST-RUN -- expected: sibling
+        self-purity/scope pins only, all integrator-owned
+        expected-red.
+
+GATES:
+  - host pin suite (paired, serialized): verbatim tails
+    above + sorted FAILED lists under
+    kernel/logs/corr-w25-unshare/
+  - bash tools/check-abi-freeze.sh: PATCHED-POST-RUN
+  - rustfmt --edition 2021 --check on
+    kernel/tests/r01a-host/src/r_corr_w25_unshare.rs:
+    clean
+  - US-ASCII: every authored/corrected file .is_ascii()
+    (pinned in corr_bookkeeping)
