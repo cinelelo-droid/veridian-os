@@ -12149,6 +12149,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_fork_exec", /* Re-aim (rev-w25-fork-exec): review pin mod admitted sorted */
         "r_rev_w25_guest_shell", /* Re-aim (rev-w25-guest-shell): review pin mod admitted sorted */
         "r_rev_w25_inotify", /* Re-aim (rev-w25-inotify): review pin mod admitted sorted */
+        "r_rev_w25_ipv6", /* Re-aim (rev-w25-ipv6): review pin mod admitted sorted */
         "r_rev_w25_memfd_seal", /* Re-aim (rev-w25-memfd-seal): review pin mod admitted sorted */
         "r_rev_w25_mmap_fault", /* Re-aim (rev-w25-mmap-fault): review pin mod admitted sorted */
         "r_rev_w25_mount_fs", /* Re-aim (rev-w25-mount-fs): review pin mod admitted sorted */
@@ -13417,6 +13418,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-inotify |", /* Re-aim (w25-inotify): this lane's ledger row admitted sorted */
         "| w25-inotify-rev |", /* Re-aim (rev-w25-inotify): review ledger row admitted sorted */
         "| w25-ipv6 |", /* Re-aim (w25-ipv6): this lane's ledger row admitted sorted */
+        "| w25-ipv6-rev |", /* Re-aim (rev-w25-ipv6): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-memfd-seal |", /* Re-aim (w25-memfd-seal): this lane's ledger row admitted sorted */
         "| w25-memfd-seal-rev |", /* Re-aim (rev-w25-memfd-seal): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-memfd-seal |", /* Re-aim (corr-w25-memfd-seal): corr ledger row admitted sorted (pair-adjacent to the review row) */
@@ -24488,3 +24490,34 @@ pub mod r_w25_ipv6;
 // successor_admits hatch. /* Re-aim (w25-sched): this
 // lane's END decl */
 pub mod r_w25_sched;
+
+// LANE rev-w25-ipv6 -- the hostile independent review of
+// feat/w25-ipv6 (impl merged at 968072e91, PR #491; review
+// cut from tip d674daac2, the tree after w25-sched
+// landed). Verdict REVISE -- 0c/1M/1m/1n. Every runtime
+// claim re-derives sound: both-ends-real tuple equality
+// verified as a real source gate (peer.sin6_port ==
+// self.sin6_port inside the ok_apn gate, fd=6 a new
+// descriptor), the NDP leg honestly split (guest-emitted
+// NS, leg-staged hop-255 NA, mandatory v6 checksums both
+// dirs), refusals -101/-99/-98 verbatim with valid binds
+// unharmed, emit-after-check on all 29 counted stages,
+// census fields all=1, carrier sha/length byte-identical.
+// F-W25V6-REV-1 (major): the merged tip's FEATURED union
+// ELF demands 163 pages (146 PT_LOAD) > band capacity 160
+// (limit 4048) -- at the lane's own merge it already
+// demanded 162; the union supersession re-measure was
+// skipped. F-W25V6-REV-2 (minor): the w25-ipv6 END admit
+// comment describes run4's abandoned forked-child design;
+// the shipped persona is single-process. F-W25V6-REV-3
+// (notes): the cited `staging demand 160` denial literal
+// exists verbatim only in the sibling w25-sched baseline
+// log (:216); no w25-ipv6 surface names it. Pins
+// kernel/tests/r01a-host/src/r_rev_w25_ipv6.rs (15 green
+// re-derivation + 3 defect_* expected-red); doc
+// docs/reviews/REVIEW-W25-IPV6.md; sidecar
+// kernel/logs/solo-integration/rev-w25-ipv6.cmd.txt;
+// evidence kernel/logs/rev-w25-ipv6/. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch. /* Re-aim (rev-w25-ipv6): this lane's END decl */
+pub mod r_rev_w25_ipv6;

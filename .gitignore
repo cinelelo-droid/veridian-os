@@ -1308,3 +1308,10 @@ kernel/logs/w13-virtio-rng/**/target/
 # log under kernel/logs/w25-sched/).
 !kernel/logs/w25-sched/**/*.log
 !kernel/logs/w25-sched/**/*.txt
+
+# rev-w25-ipv6 hostile-review evidence dir (the verdict's
+# re-extracted carrier slices + source audit + paired
+# suite-failed diff under kernel/logs/rev-w25-ipv6/;
+# the sidecar lives under kernel/logs/solo-integration/).
+!kernel/logs/rev-w25-ipv6/**/*.log
+!kernel/logs/rev-w25-ipv6/**/*.txt

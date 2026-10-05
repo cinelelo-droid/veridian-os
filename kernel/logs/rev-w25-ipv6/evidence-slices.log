@@ -1,0 +1,122 @@
+# rev-w25-ipv6 evidence slices -- verbatim carrier lines
+# re-extracted from kernel/logs/w25-ipv6/carrier-release.
+# host-smp1-m768.log (sha256
+# 7d2c30d84118e2d293dc3ae6c87d765b19e248978b3e4f2d9da60ed6d20b589c,
+# 244,483 lines). Each slice: the mark at its own carrier
+# line number, re-grepped off the committed bytes.
+
+=== persona mark chain (recorded line : line) ===
+:46630  [guest] veridian-ldd guest: w25v6 ini pid=1 ppid=0
+:48205  [guest] veridian-ldd guest: w25v6 ifup idx=2 lo=1 eth=1 ok=1
+:52586  [guest] veridian-ldd guest: w25v6 if6 lo ad=00000000000000000000000000000001 sc=16
+:55926  [guest] veridian-ldd guest: w25v6 ll ad=fe80::76:65ff:fe72:6964 idx=2 ok=1
+:56946  [guest] veridian-ldd guest: w25v6 lsk fd=3
+:58530  [guest] veridian-ldd guest: w25v6 lbn rc=0 ad=::1 pt=9666 ok=1
+:60090  [guest] veridian-ldd guest: w25v6 wbn rc=0 ad=:: pt=9667 ok=1
+:61251  [guest] veridian-ldd guest: w25v6 lst rc=0 ok=1
+:62880  [guest] veridian-ldd guest: w25v6 con rc=0 peer=::1 pt=9666 ok=1
+:64659  [guest] veridian-ldd guest: w25v6 gsn rc=0 ad=::1 pt=50052 sc=0 ok=1
+:66600  [guest] veridian-ldd guest: w25v6 acp fd=6 any=0 ad=::1 pt=50052 sc=0 ok=1
+:68488  [guest] veridian-ldd guest: w25v6 apn rc=0 ad=::1 pt=50052 sc=0 eq=1 ok=1
+:70245  [guest] veridian-ldd guest: w25v6 gpn rc=0 ad=::1 pt=9666 sc=0 ok=1
+:71525  [guest] veridian-ldd guest: w25v6 tx w=13 r=13 ok=1
+:75971  [guest] veridian-ldd guest: w25v6 rx w=13 r=13 rxd=0000007700000032000000350000007600000036000000200000006c0000006f0000002000000072000000650000007000000000a ok=1
+:76991  [guest] veridian-ldd guest: w25v6 eco ok=1
+:78120  [guest] veridian-ldd guest: w25v6 cls sd=0 cl=0
+:80062  [guest] veridian-ldd guest: w25v6 wac fd=6 any=1 ad=::1 pt=58270 sc=0 ok=1
+:81081  [guest] veridian-ldd guest: w25v6 usb fd=5
+:82666  [guest] veridian-ldd guest: w25v6 ubn rc=0 ad=::1 pt=9668 ok=1
+:84325  [guest] veridian-ldd guest: w25v6 utx rc=10 dst=::1 pt=9668 ok=1
+:86126  [guest] veridian-ldd guest: w25v6 urx rc=10 ad=::1 pt=43422 sc=0 ok=1
+:87146  [guest] veridian-ldd guest: w25v6 udp ok=1
+:88135  [guest] veridian-ldd guest: w25v6 wsk fd=7
+:90048  [guest] veridian-ldd guest: w25v6 wtx rc=10 dst=fe80::2 pt=9566 sc=2 ok=1
+:91914  [guest] veridian-ldd guest: w25v6 wrx rc=15 ad=fe80::2 pt=9566 sc=2 ok=1
+:92934  [guest] veridian-ldd guest: w25v6 wck ok=1
+:95083  [guest] veridian-ldd guest: w25v6 rf1 rc=-101 en=ENETUNREACH dst=fec0::dead:1 ok=1
+:97240  [guest] veridian-ldd guest: w25v6 rf2 rc=-99 en=EADDRNOTAVAIL ad=2001:db8::5 ok=1
+:99301  [guest] veridian-ldd guest: w25v6 rf3 rc=-98 en=EADDRINUSE ad=::1 pt=9666 ok=1
+:100483 [guest] veridian-ldd guest: w25v6 tcp6dump begin
+:125252 [guest] veridian-ldd guest: w25v6 udp6dump begin
+:147518 [guest] veridian-ldd guest: w25v6 done if6=1 ll=1 lis=1 con=1 acp=1 apn=1 gsn=1 gpn=1 io=1 wac=1 udp=1 wir=1 rf=1 ok=1
+:149058 [guest] veridian-ldd guest: w25v6 verdict bm=0x1fffffff ok=1
+
+=== wire leg, causal order (the guest's NS is real; the NA is staged) ===
+:88148  [vmm_smoke] w25v6 nsq src=0xfe0x800x00x00x00x00x00x00x00x760x650xff0xfe0x720x690x64
+:88149  [vmm_smoke] w25v6 na staged
+:88167  [vmm_smoke] w25v6 req nonce=0x25a6e22 sport=36555
+:88168  [vmm_smoke] w25v6 ans staged
+        (the guest's wtx/wrx marks land later -- the shared
+        UART drain lag every lane records)
+
+=== non-answered wire frames (counted, never answered) ===
+:46681  [vmm_smoke] w25v6 hbh nh=58        (MLD over hop-by-hop)
+:46693  [vmm_smoke] w25v6 rsq              (router solicitation)
+:46755  [vmm_smoke] w25v6 hbh nh=58
+:52025  [vmm_smoke] w25v6 hbh nh=58
+:59628  [vmm_smoke] w25v6 hbh nh=58
+:108013 [vmm_smoke] w25v6 rsq
+:210237 [vmm_smoke] w25v6 rsq
+
+=== early all-zero census (first-halt snapshot, honest) ===
+:34353  [vmm_smoke] w25v6 done: nsq=0 nas=0 dad=0 rsq=0 udq=0 uda=0 udv=0 udb=0 udk=0 udf=0 unx=0
+
+=== teardown census (final, appended after w25dr's print) ===
+:244433 [vmm_smoke] w25dr done: drq=0 dra=0 dro=0
+:244434 [vmm_smoke] w25v6 done: nsq=1 nas=1 dad=0 rsq=3 udq=1 uda=1 udv=1 udb=0 udk=0 udf=0 unx=4
+
+=== w15 excd ledger exists in the committed carrier (the
+    in-process justification's machinery) ===
+:41868  [vmm_smoke] w15 excd vec=0xe rip=0x40342f rsp=0x7ffee84cbec0 fl=0x10202 cs=0x33/0xa0fb ss=0x2b/0xc0f3
+:41869  [vmm_smoke] w15 excd tr=0x40/0xfffffe0000003000+0x4087 ar=0x8b gdt=0xfffffe0000001000 idt=0xfffffe0000000000+0xfff cr0=0x80050033 cr4=0x1126f0 efer=0xd01
+:41888  [vmm_smoke] w15 excd v=0xe rip=0x40342f rsp=0x7ffee84cbec0 cpl=3
+:41896  [vmm_smoke] w15 excd v=0xe rip=0x4017db rsp=0x7ffee84cbc28 cpl=3
+:41905  [vmm_smoke] w15 excd v=0xe rip=0xffffffff8186dbfe rsp=0xffffc9000000feb8 cpl=0
+:48218  [vmm_smoke] w15 excd v=0xe rip=0xffffffff822ac964 rsp=0xffffc9000000fcf8 cpl=0
+
+=== teardown tail ===
+[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+=== negative space ===
+w25v6 fail                    : 0
+panic / BUG: / Oops           : 0
+[loader] staging demand       : 0 (the carrier runs post-
+                                   re-aim; the cited literal
+                                   lives in the sibling's
+                                   committed baseline --
+                                   kernel/logs/w25-sched/
+                                   baseline-denial-d160
+                                   .host-smp1-m768.log :216
+                                   `staging demand 160
+                                   exceeds declared span
+                                   3888..4047; denied`)
+
+=== FEATURED union ELF re-measure (F-W25V6-REV-1) ===
+recipe (verbatim from the recorded merged-tree measure):
+  RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start \
+    -C link-arg=-z -C link-arg=max-page-size=4096 \
+    -C relocation-model=static -C code-model=small \
+    -C link-arg=-static -C link-arg=--no-dynamic-linker" \
+  cargo build -p vmm_smoke --target x86_64-unknown-none \
+    --release --features w22-virtio-console
+
+control reproduction (recipe is byte-exact):
+  tree 3e867891d (sched fwd-merge): sha256
+    6199cf0d25fcabcad40d90264b9d6895f14b935d2985b1e90d2b4966ec318806
+    == the recorded merged-tip sha verbatim.
+    LOAD 0x076000 -> 118 + 0x00dfe8 -> 14 + 0x00a970 -> 11
+    = 143 PT_LOAD = demand 160 == recorded.
+
+measures:
+  lane tip   9a623adb7: LOAD 0x076000->118 + 0x00df88->14
+             + 0x00a9c8->11 = 143 -> demand 160 == recorded.
+  merge      968072e91: LOAD 0x077000->119 + 0x00e100->15
+             + 0x00a9c8->11 = 145 -> demand 162 > 160.
+             sha256 738db0c1d73e27e16e10add68207452466c6b3e213a9b0c4acf1c1dc6ecb663d
+  review tip d674daac2: LOAD 0x078000->120 + 0x00e230->15
+             + 0x00a9c8->11 = 146 -> demand 163 > 160.
+             sha256 7bfd97320b36a57f7cc25faef96ea704bc1705bf5a2be96100a6e711dad35bb9
+             capacity = limit(4048) - base(3888) = 160.
+             next carrier on this tip prints
+             `staging demand 163 exceeds declared span
+             3888..4048; denied`.
