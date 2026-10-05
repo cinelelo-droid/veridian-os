@@ -1,16 +1,48 @@
 rev-w25-fcntl-lock paired suite FAILED-name diff.
-FIRST PASS -- placeholder; the real paired numbers + comm diff
-land at second pass after the committed-head suite run.
 
-BASE: detached worktree at 4c43367c9 (the branch-base tip =
+BASE: detached worktree at 4c43367c9 (branch-base tip =
 wave1/integration at rev-lane start: w25-inotify merge folded
 in, post-merge heal 5ec8ba0fb carried).
-HEAD: rev/w25-fcntl-lock lane tip (all deliverables committed).
+HEAD: rev/w25-fcntl-lock tip b43ce034b (all deliverables
+committed).
 
 Invocation (both legs):
   cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
   cargo test --manifest-path <wt>/kernel/tests/r01a-host/ \
   Cargo.toml --lib
 
-Expected-red additions: the five defect_* pins of this lane
-(defect_n_w25lk_rev1..rev5), red by design until a corr lane.
+BASE leg result:
+  test result: FAILED. 10127 passed; 770 failed; 19 ignored;
+  0 measured; 0 filtered out; finished in 50.28s
+HEAD leg result:
+  test result: FAILED. 10136 passed; 777 failed; 19 ignored;
+  0 measured; 0 filtered out; finished in 60.64s
+
+comm -23 (new failures at HEAD):
+    r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+    r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+    r_rev_w25_fcntl_lock::tests::defect_n_w25lk_rev1_cnf_fd_provenance
+    r_rev_w25_fcntl_lock::tests::defect_n_w25lk_rev2_opn_gloss_flags
+    r_rev_w25_fcntl_lock::tests::defect_n_w25lk_rev3_chk_poll_bound
+    r_rev_w25_fcntl_lock::tests::defect_n_w25lk_rev4_pack_vda_major
+    r_rev_w25_fcntl_lock::tests::defect_n_w25lk_rev5_sidecar_space_claim
+
+comm -13 (base failures green at HEAD): (none -- no base
+failure went green)
+
+Classification:
+  * defect_n_w25lk_rev{1..5} -- this lane's expected-red pins,
+    red by design until a corr/w25-fcntl-lock lane heals the
+    impl surfaces. Each re-anchors the buggy shape first.
+  * r_corr_w25_{fifo_pipe,fileio_persist}::corr_scope_record_
+    surfaces_only -- collateral trip, documented class: those
+    corr lanes' record-surface pins enumerate kernel/tests
+    bytes in the lane delta and trip on this rev lane's new
+    pin file ("undeclared kernel/tests byte in the lane delta:
+    kernel/tests/r01a-host/src/r_rev_w25_fcntl_lock.rs").
+    Classified, not chased -- healed on the fleet's own
+    re-aim cadence, same as every prior rev lane's arrival.
+
+All 11 green re-derivation pins pass at HEAD including
+rev_lane_bookkeeping. Verdict unchanged: SOUND --
+0 critical / 0 major / 0 minor / 5 notes.

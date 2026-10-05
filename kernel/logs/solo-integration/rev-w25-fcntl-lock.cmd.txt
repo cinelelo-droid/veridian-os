@@ -63,6 +63,27 @@ branch-base tip vs committed lane head):
     R01A_HOST_REPO_ROOT=<wt> \
     cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
 
-PASS 2 (full paired suite + abi-freeze + cargo check + rustfmt
-+ US-ASCII tails):
-  <filled at second pass>
+PASS 2 (full paired suite + abi-freeze + rustfmt + US-ASCII):
+  BASE (detached @4c43367c9):
+    test result: FAILED. 10127 passed; 770 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 50.28s
+  HEAD (rev/w25-fcntl-lock @b43ce034b):
+    test result: FAILED. 10136 passed; 777 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 60.64s
+  comm -23 (new at HEAD): the five defect_* pins (expected-red)
+    plus two classified collateral trips --
+    r_corr_w25_fifo_pipe + r_corr_w25_fileio_persist
+    corr_scope_record_surfaces_only on the new rev pin file
+    (documented class; healed on the fleet's own re-aim).
+  comm -13: empty -- no base failure went green.
+  `bash tools/check-abi-freeze.sh`: PASS at head (frozen
+    surface identical to committed manifest; the one inner
+    FAIL line on A-IPC5-1-ABSOLUTE-DEADLINE.md wording evidence
+    is pre-existing upstream provenance noise, not this lane's
+    drift; gate verdict PASS).
+  `cargo test --lib` compiled clean (suite above).
+  rustfmt --edition 2021 on r_rev_w25_fcntl_lock.rs + lib.rs:
+    applied.
+  US-ASCII on authored files: clean (LC_ALL=C grep -P '[^\x00-\x7F]'
+    returns nothing on the pin, review doc, evidence slices,
+    source audit, this sidecar, TRACK-U row).
