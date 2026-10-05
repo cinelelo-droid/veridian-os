@@ -137,7 +137,7 @@ GATES (verbatim tails appended after the runs):
   -> PASS (bound proof @ 3553a7e24ba7) (amendment-backed drift):
      8 drifted row(s) covered by 1 new marker(s)
      PASS: no manifest-touching commits since latest gated manifest
-     commit 3553a7e24ba7 — provenance walk empty
+     commit 3553a7e24ba7 -- provenance walk empty
      PASS: frozen surface identical to committed manifest (regen
      provenance verified)
 
