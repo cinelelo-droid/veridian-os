@@ -195,3 +195,7 @@ EXPECTED-RED classes disclosed (see kernel/logs/corr-w25-memfd-seal/):
     every production-carrying corr lane discloses.
   * Pre-existing drift (frozen-window scope pins red at base)
     stands untouched -- listed in base-failed.txt, never chased.
+
+CI note: tcg-boot-smoke systemic billing red, identical on merged
+siblings (PR #484's only check; the job log blob does not exist --
+same red class every lane sidecar records).
