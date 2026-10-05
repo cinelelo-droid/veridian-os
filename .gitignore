@@ -1146,3 +1146,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # suite logs + sorted FAILED lists + gate outputs)
 !kernel/logs/corr-w25-sysv-sem/**/*.log
 !kernel/logs/corr-w25-sysv-sem/**/*.txt
+
+# w25-dns-resolve lane evidence dir (the carrier log + cmd.txt
+# record under kernel/logs/w25-dns-resolve/)
+!kernel/logs/w25-dns-resolve/**/*.log
+!kernel/logs/w25-dns-resolve/**/*.txt

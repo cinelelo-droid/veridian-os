@@ -6249,6 +6249,13 @@ const W24_DNS_PORT: u16 = 53;
 const W24_DNS_ADDR: [u8; 4] = [0x0a, 0x00, 0x02, 0x42]; // 10.0.2.66
 /// W24: the TTL (seconds) the served answer carries.
 const W24_DNS_TTL: u32 = 60;
+/// W25 (dns-resolve): the zone's second served name -- the
+/// lane's getaddrinfo() target. Its A record is the gateway's
+/// own address so the resolved value lands on a live TCP peer
+/// (the :7 echo arm) for the persona's connect() proof.
+const W25_DNS_NAME: &[u8] = b"w25dr.test";
+/// W25: the lane record's RDATA -- `W21_GW_IP` itself.
+const W25_DNS_ADDR: [u8; 4] = W21_GW_IP; // 10.0.2.2
 
 /// The answer-on-demand wire — `tx_write` counts the frames the
 /// guest pushes and accumulates the chain in flight into
@@ -6458,6 +6465,14 @@ struct W12Wire {
     ud_b: u64,
     ud_k: u64,
     ud_f: u64,
+    // W25 (dns-resolve): the zone lookup's ledger -- `dr_q`
+    // well-formed queries for the lane's served name
+    // (`W25_DNS_NAME`) observed, `dr_a` lane-record answers
+    // staged, `dr_o` non-A (empty) answers staged for it. A
+    // clean resolution reads dr_q>=1 dr_a=1 dro>=0.
+    dr_q: u64,
+    dr_a: u64,
+    dr_o: u64,
 }
 
 /// W21 (arp-resolve): the 16-bit one's-complement checksum the
@@ -6891,9 +6906,13 @@ fn w24_udp_cksum(sip: &[u8; 4], dip: &[u8; 4], dg: &[u8]) -> u16 {
 /// `W24_DNS_ADDR`); ANCOUNT 0 otherwise (an honest empty answer
 /// for a record the peer does not serve). `qend` is the offset
 /// in `qmsg` where the question section ends -- the parser that
-/// walked the query's name field produced it. The exact byte
-/// shape the wire emits -- not loopback, not a borrowed
-/// template. Returns the packet length.
+/// walked the query's name field produced it. `rd` is the
+/// caller's zone selection for the answer's RDATA -- the
+/// w24-dns-udp gate passes `W24_DNS_ADDR`, the w25-dns-resolve
+/// lane name passes `W25_DNS_ADDR` (W25: the caller selects the
+/// served record). The exact byte shape the wire emits -- not
+/// loopback, not a borrowed template. Returns the packet
+/// length.
 fn w24_dns_pkt(
     gmac: &[u8; 6],
     gip: &[u8; 4],
@@ -6901,6 +6920,7 @@ fn w24_dns_pkt(
     qmsg: &[u8],
     qend: usize,
     answer: bool,
+    rd: &[u8; 4],
     out: &mut [u8; 256],
 ) -> usize {
     out[0..6].copy_from_slice(gmac);
@@ -6932,6 +6952,11 @@ fn w24_dns_pkt(
         msg[mn + 6..mn + 10].copy_from_slice(&W24_DNS_TTL.to_be_bytes());
         msg[mn + 10..mn + 12].copy_from_slice(&4u16.to_be_bytes()); // RDLEN
         msg[mn + 12..mn + 16].copy_from_slice(&W24_DNS_ADDR);
+        // W25 (dns-resolve): the caller's `rd` is the served
+        // record's RDATA -- the w24 gate passes `W24_DNS_ADDR`
+        // itself, so for the w24 name this second write repeats
+        // the same bytes; the lane's name overrides.
+        msg[mn + 12..mn + 16].copy_from_slice(rd);
         mn += 16;
     }
     // IPv4 -- ihl 5, DF set, ttl 64, proto 17.
@@ -8609,7 +8634,34 @@ impl W12Wire {
                             let qend = name_end + 4;
                             if qd >= 1 && name_end != 0 && qend <= m.len() && qend <= 198 {
                                 let qtype = u16::from_be_bytes([m[name_end], m[name_end + 1]]);
+                                // W25 (dns-resolve): the
+                                // question's dotted name decodes
+                                // unconditionally now -- the
+                                // zone lookup keys the answer's
+                                // RDATA on it (was: print-path
+                                // only).
+                                let mut w = 12usize;
+                                let mut nm = [0u8; 128];
+                                let mut nl = 0usize;
+                                while w < name_end && nl + 1 < nm.len() {
+                                    let l = usize::from(m[w]);
+                                    if l == 0 || l & 0xc0 == 0xc0 {
+                                        break;
+                                    }
+                                    if w != 12 {
+                                        nm[nl] = b'.';
+                                        nl += 1;
+                                    }
+                                    let r = l.min(nm.len() - nl).min(m.len() - w - 1);
+                                    nm[nl..nl + r].copy_from_slice(&m[w + 1..w + 1 + r]);
+                                    nl += r;
+                                    w += 1 + l;
+                                }
+                                let is_w25 = &nm[..nl] == W25_DNS_NAME;
                                 self.dns_q += 1;
+                                if is_w25 {
+                                    self.dr_q += 1;
+                                }
                                 if self.dns_q <= 8 {
                                     print("[vmm_smoke] w24 dns qry id=");
                                     print_hex(u64::from(u16::from_be_bytes([m[0], m[1]])));
@@ -8618,42 +8670,84 @@ impl W12Wire {
                                     print(" qtype=");
                                     print_u64(u64::from(qtype));
                                     print(" name=");
-                                    let mut w = 12usize;
-                                    let mut nm = [0u8; 128];
-                                    let mut nl = 0usize;
-                                    while w < name_end && nl + 1 < nm.len() {
-                                        let l = usize::from(m[w]);
-                                        if l == 0 || l & 0xc0 == 0xc0 {
-                                            break;
-                                        }
-                                        if w != 12 {
-                                            nm[nl] = b'.';
-                                            nl += 1;
-                                        }
-                                        let r = l.min(nm.len() - nl).min(m.len() - w - 1);
-                                        nm[nl..nl + r].copy_from_slice(&m[w + 1..w + 1 + r]);
-                                        nl += r;
-                                        w += 1 + l;
-                                    }
                                     if let Ok(s) = core::str::from_utf8(&nm[..nl]) {
                                         print(s);
                                     }
                                     print("\n");
                                 }
+                                if is_w25 && self.dr_q <= 8 {
+                                    // W25 (dns-resolve): the
+                                    // lane's query verbatim --
+                                    // the wire-side egress
+                                    // evidence: the received
+                                    // datagram's DNS payload
+                                    // (header + question) in
+                                    // hex.
+                                    print("[vmm_smoke] w25dr qry=");
+                                    for b in m[..qend].iter() {
+                                        print_hex(u64::from(*b));
+                                    }
+                                    print("\n");
+                                }
                                 let answer = qtype == 1;
+                                // W25 (dns-resolve): the zone
+                                // select -- the lane's name
+                                // serves the gateway's own
+                                // record so the resolved value
+                                // lands on a live peer; every
+                                // other name keeps w24's
+                                // record.
+                                let rd: &[u8; 4] = if is_w25 {
+                                    &W25_DNS_ADDR
+                                } else {
+                                    &W24_DNS_ADDR
+                                };
                                 let mut p = [0u8; 256];
-                                let np = w24_dns_pkt(&gmac, &gip, sport, m, qend, answer, &mut p);
+                                let np = w24_dns_pkt(
+                                    &gmac, &gip, sport, m, qend, answer, rd, &mut p,
+                                );
                                 if self.pend_n < self.pend.len() {
                                     self.pend[self.pend_n][..np].copy_from_slice(&p[..np]);
                                     self.pend_len[self.pend_n] = np;
                                     self.pend_n += 1;
                                     if answer {
                                         self.dns_a += 1;
+                                        if is_w25 {
+                                            self.dr_a += 1;
+                                        }
                                         if self.dns_a <= 4 {
                                             print("[vmm_smoke] w24 dns ans staged\n");
                                         }
+                                        if is_w25 && self.dr_a <= 4 {
+                                            // W25 (dns-resolve):
+                                            // the lane's emitted
+                                            // response verbatim
+                                            // -- the staged
+                                            // datagram's DNS
+                                            // message (header +
+                                            // question + A
+                                            // record, RDATA tail)
+                                            // in hex, then the
+                                            // served record
+                                            // readable.
+                                            print("[vmm_smoke] w25dr ans=");
+                                            for b in p[42..np].iter() {
+                                                print_hex(u64::from(*b));
+                                            }
+                                            print(" rd=");
+                                            for (i, b) in rd.iter().enumerate() {
+                                                if i != 0 {
+                                                    print(".");
+                                                }
+                                                print_u64(u64::from(*b));
+                                            }
+                                            print("\n");
+                                        }
                                     } else {
                                         self.dns_o += 1;
+                                        if is_w25 {
+                                            self.dr_o += 1;
+                                        }
                                         if self.dns_o <= 4 {
                                             print("[vmm_smoke] w24 dns nil staged\n");
                                         }
@@ -9702,6 +9796,19 @@ fn w15net_done(
     print_u64(wire.ud_k);
     print(" udf=");
     print_u64(wire.ud_f);
+    print("\n");
+    // W25 (dns-resolve): the zone lookup's own line -- a fourth
+    // census line so the served-session and datagram censuses
+    // both stay byte-identical: `drq` well-formed queries for
+    // the lane's served name, `dra` lane-record answers staged,
+    // `dro` non-A (empty) answers staged for it. A clean run
+    // reads drq>=1 dra=1 dro>=0.
+    print("[vmm_smoke] w25dr done: drq=");
+    print_u64(wire.dr_q);
+    print(" dra=");
+    print_u64(wire.dr_a);
+    print(" dro=");
+    print_u64(wire.dr_o);
     print("\n");
 }
 
