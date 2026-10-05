@@ -1,0 +1,49 @@
+=== rev-w25-ptrace paired suite FAILED-set diff ===
+
+Gate (verbatim, run from /tmp -- the repo .cargo/config.toml enables
+build-std inside the tree and concurrent runs flake mutex-poison
+cascades, so both legs ran SEQUENTIALLY):
+
+  cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+    CARGO_TARGET_DIR=<lane>-target \
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+
+BASE  = /home/ubuntu/repos/veridian-os-ptrace-base (clean dba411232,
+        CARGO_TARGET_DIR=/tmp/ptrace-base-target)
+HEAD  = /home/ubuntu/repos/veridian-os-rev-ptrace (rev/w25-ptrace,
+        CARGO_TARGET_DIR=/tmp/ptrace-head-target)
+
+Verbatim tails:
+  base: test result: FAILED. 10492 passed; 764 failed; 19 ignored;
+        0 measured; 0 filtered out; finished in 55.77s
+  head: test result: FAILED. 10507 passed; 771 failed; 19 ignored;
+        0 measured; 0 filtered out; finished in 55.69s
+
+NEW REDS (comm -13 base-failed head-failed) -- 7 entries:
+  r_rev_w25_ptrace::tests::defect_m_w25pt_rev1_census_ini_all_alias_pthread
+  r_rev_w25_ptrace::tests::defect_n_w25pt_rev2_torn_hush_mark_undisclosed
+  r_rev_w25_ptrace::tests::defect_n_w25pt_rev3_att_gate_accepts_any_sig
+  r_rev_w25_ptrace::tests::defect_n_w25pt_rev4_lup_bound_literal_ungated
+  r_rev_w25_ptrace::tests::defect_n_w25pt_rev5_sidecar_ptload_figures_stale
+  r_rev_w25_ptrace::tests::defect_n_w25pt_rev6_unexercised_surface_unnamed
+  r_rev_w25_ptrace::tests::review_bookkeeping   <-- TRANSIENT, see below
+
+The 6 defect_* pins are expected-red by design (each asserts the
+FIXED state of a filed finding; they flip green on the corr lane).
+
+review_bookkeeping was a transient new red at first head pass:
+it asserted US-ASCII over this lane's authored files and caught a
+non-ASCII TRACK-U quote inside source-audit.log (foreign-row grep
+noise). The evidence file was rewritten with the precise
+negative-disclosure statement; the pin re-ran green on the same
+binary (r_rev_w25_ptrace::tests::review_bookkeeping ... ok).
+With that fix the durable new-red set is exactly the six defect pins
+-- no other lane's pins tripped, zero foreign greens flipped red.
+
+RESOLVED REDS (comm -23 base-failed head-failed): none.
+
+Base reds remaining at head are the repo's standing expected-red
+classes (committed-delta scope/record pins, stage_span stale-literal
+pins, defect-residual audit pins, END-row census pins) -- identical
+764-entry class census as siblings; none ptrace-attributable
+(zero `ptrace` names in the base failed set).

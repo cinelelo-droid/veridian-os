@@ -1162,3 +1162,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/corr-w25-syslog-kmsg/)
 !kernel/logs/corr-w25-syslog-kmsg/**/*.log
 !kernel/logs/corr-w25-syslog-kmsg/**/*.txt
+# rev-w25-ptrace lane evidence dir (the needle slices +
+# source audit + paired suite FAILED diff under
+# kernel/logs/rev-w25-ptrace/)
+!kernel/logs/rev-w25-ptrace/**/*.log
+!kernel/logs/rev-w25-ptrace/**/*.txt
