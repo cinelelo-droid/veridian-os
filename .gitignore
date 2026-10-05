@@ -1142,6 +1142,20 @@ kernel/logs/w13-virtio-rng/**/target/
 # evidence slices + source audit + paired suite diff)
 !kernel/logs/rev-w25-sysv-msq/**/*.log
 !kernel/logs/rev-w25-sysv-msq/**/*.txt
+# corr-w25-sysv-sem lane gate logs (the paired base/head
+# suite logs + sorted FAILED lists + gate outputs)
+!kernel/logs/corr-w25-sysv-sem/**/*.log
+!kernel/logs/corr-w25-sysv-sem/**/*.txt
+
+# corr-w25-sysv-msq lane gate logs (the paired base/head
+# suite logs + sorted FAILED lists + gate tails)
+!kernel/logs/corr-w25-sysv-msq/**/*.log
+!kernel/logs/corr-w25-sysv-msq/**/*.txt
+
+# w25-ptrace lane evidence dir (the carrier log + cmd.txt
+# record under kernel/logs/w25-ptrace/)
+!kernel/logs/w25-ptrace/**/*.log
+!kernel/logs/w25-ptrace/**/*.txt
 
 # corr-w25-syslog-kmsg lane gate logs (paired host-suite
 # verbatim logs + sorted FAILED lists under

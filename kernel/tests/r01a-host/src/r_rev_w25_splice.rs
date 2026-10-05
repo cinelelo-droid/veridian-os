@@ -36,8 +36,10 @@
 //! `0470964b..` byte-identical; image/cpio honestly
 //! recorded non-deterministic, the s_hash_seed class),
 //! and the stage_span re-aim (union `limit: 4039`, 134
-//! PT_LOAD pages (109+14+11), demand 153, band
-//! 3888..4039; lane-verbatim 133/150 block still named).
+//! PT_LOAD pages (109+14+11), demand 151, band
+//! 3888..4039; the later sysv-sem union pairs demand
+//! 153, band 3888..4041; lane-verbatim 133/150 block
+//! still named).
 //!
 //! Six `defect_*` pins assert the corrected states and stay
 //! expected-red until a corr lane heals the impl surfaces:
@@ -643,8 +645,10 @@ mod tests {
 
     /// The stage_span re-aim is honest at the merge tip: the
     /// integrator's union measure (134 PT_LOAD = 109+14+11,
-    /// demand 153, band 3888..4039) plus the lane's own
-    /// recorded-verbatim 133/150 block both named.
+    /// demand 151, band 3888..4039 -- the later sysv-sem
+    /// union pairs demand 153, band 3888..4041) plus the
+    /// lane's own recorded-verbatim 133/150 block both
+    /// named.
     #[test]
     fn stage_span_reaimed_honestly() {
         let loader = read_anchor(LOADER_RS);

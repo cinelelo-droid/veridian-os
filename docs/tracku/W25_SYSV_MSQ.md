@@ -137,6 +137,28 @@ host-smp1-m768.log`; the run invocation is
 recorded in
 `kernel/logs/solo-integration/w25-sysv-msq.cmd.txt`.
 
+The carrier also carries the uncounted `w25nz`
+hush chain -- three marks emitted before the
+counted chain (printk muted + tty echo dropped +
+the mounts probe, so the counted lines stay clean).
+The FIRST hush mark is `w25nz printk-mute`
+(persona init.c ~:104), which landed at :43187
+mangled worst of the three -- verbatim:
+`[guest] ?veridian-ldd guest:e w25ncz
+prhintk-omute  rc=1w` (the uncounted prefix
+itself shredded to `w25ncz`, the keyword to
+`prhintk-omute`, a stray `w` on the rc; rc=1 is
+legible, so the mute DID land and the post-mute
+printk silence is real). The second mark
+`w25nz echo-off` landed at :44359 carrying the
+`ver1idian` byte-mangle; the third
+`w25nz mounts=` landed clean at :45348. The
+`w25nz` prefix is uncounted by design -- it
+exists for exactly this early-wire mangle class
+and cannot alias any counted `w25sm`/`w25sn`
+needle; the mangled bytes are the evidence and
+are recorded verbatim, never repaired.
+
 ## stage_span re-aim
 
 The twenty-three census arms + `w25sm done` print

@@ -246,7 +246,7 @@ except the mute claim.
 ### F-W25SE-REV-1 (m) -- the doc + sidecar describe an mno batch that cannot refuse
 
 `docs/tracku/W25_SYSV_SEM.md` :68-70 and the sidecar :75-77
-describe the mno batch as `{s0 -1, s3 0|NOWAIT, s1 -1}`
+describe the mno batch as `{s0 -1, s3 0\|NOWAIT, s1 -1}`
 "whose middle op refuses". The committed persona
 (init.c :322-331) runs `{s0 -1, s1 +2, s2 0|NOWAIT}`: the
 refusal is the LAST op, s2's wait-for-zero while s2==1.
@@ -450,3 +450,59 @@ until a corr lane heals:
   convention.
 - No carrier re-run was needed: the committed carrier is
   byte-identical to the sidecar's recorded sha256.
+
+## Corrective addendum (corr-w25-sysv-sem)
+
+All eight findings are addressed on `corr/w25-sysv-sem`
+(branched off the `wave1/integration` tip fused to the
+rev-w25-sysv-sem head `62a270504` -- this review's own
+merge). Finding text above is unchanged; the rows name
+where each correction landed. Seven are claim-text
+corrections on the lane doc `docs/tracku/W25_SYSV_SEM.md`,
+the impl sidecar
+`kernel/logs/solo-integration/w25-sysv-sem.cmd.txt`, the
+`| w25-sysv-sem |` TRACK-U impl row, and the four
+F-4/F-8 stale-side sibling surfaces
+(`r_w25_eventfd.rs`, `r_corr_w25_posix_mq.rs`,
+`r_audit_merge32.rs`, `r_rev_w25_splice.rs`,
+`r_rev_w25_signalfd.rs`); F-2 carries the lane's only code
+bytes (the emit reorder in
+`tools/linux-guest/src/w25-sysvsem-init.c` -- happy-path
+wire marks byte-identical, so no corrective carrier re-run
+is owed and the committed carrier stays the runtime
+evidence under the frozen pins).
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25SE-REV-1 | CLOSED | The lane doc and impl sidecar now describe the real mno batch `{s0 -1, s1 +2, s2 0\|NOWAIT}` -- the s2 zero-op riding IPC_NOWAIT is the LAST op and is the refusal the whole batch rolls back on (the described `{s0 -1, s3 0\|NOWAIT, s1 -1}` batch cannot refuse at all: s3==0 makes its zero-wait succeed). Re-derived in `corr_rev1_mno_batch_recorded`. |
+| F-W25SE-REV-2 | CLOSED | Real fix: `w25se get id=` and `w25se sal rc=` now emit AFTER their abort branches in `w25-sysvsem-init.c` -- the frk/fr2 shape (fail mark inside the failure branch, counted stage mark after it), so an ENOSYS abort carries only `<stage> fail` and no longer posts census=1. The census arms and their four fail-line exclusions are unchanged. The green pin `stage_emit_ordering_rederived` (which pins the defect's ordering itself as a re-anchor) goes honestly red -- discharged by the real fix, classified in the corr doc + sidecar, never edited. Re-derived in `corr_rev2_emits_behind_abort_checks`. |
+| F-W25SE-REV-3 | CLOSED | The lane doc names the real 104-byte `semid64_ds` layout (48-byte ipc64_perm, otime +48, ctime +64, nsems u64 +80) and the `| w25-sysv-sem |` TRACK-U row says 104-byte-wide; the 88-byte/+56/+64 literals are gone from all three surfaces. Re-derived in `corr_rev3_semid_ds_recorded_104`. |
+| F-W25SE-REV-4 | CLOSED | The stale-side surfaces name superseded literals again: `r_w25_eventfd`'s needle is restored to the verbatim lane-tip measure "134 PT_LOAD 109+14+11 demand 151" (the impossible 153 needle stays quoted in a `Re-aim (corr-w25-sysv-sem)` label); `corr_rev2`'s tail counts the superseded literal 4039 with the live-literal census shape quoted in the label; `r_audit_merge32`'s stale-side names the superseded literal 4039 with the integrator's own 4042 heal folded into the comment chain. The contradictory shape `!contains(<live>)` is deliberately NOT re-authored anywhere -- the live-literal negation is the unsatisfiable-pairing class the lane's own guards forbid. The am32-side step was already re-aimed by the integrator's post-review heal -- the healed-by-integrator class. Re-derived in `corr_rev4_stale_sides_name_superseded`. |
+| F-W25SE-REV-5 | CLOSED | The doc's census paragraph attributes the fail-line exclusion to the real mechanism (the `!contains("<stage> fail")` guards -- `w25se get fail` contains `w25se get `, so the trailing space alone cannot exclude it) and reconciles the count: five real fail marks exist across the abort-capable stages (get/sal/pipe/frk/fr2), of which `w25se pipe fail` rides the uncounted `w25se pipe ` stem, so the four counted-stage guards cover exactly the four counted stages. Re-derived in `corr_rev5_mechanism_attributed`. |
+| F-W25SE-REV-6 | CLOSED | The lane doc re-scopes the printk-mute claim to what the wire shows: the mute is attempted (the emit sits inside `if (fd >= 0)` on /proc/sys/kernel/printk) but unevidenced -- `w25ez mounts=0` and `w25ez echo-off` landed while `w25ez printk-mute` never appears in the carrier. Re-derived in `corr_rev6_mute_scoped_unevidenced`. |
+| F-W25SE-REV-7 | CLOSED | The impl sidecar's gcc gate record names this build's real warning set: exactly two -Wunused-function warnings (w25_execve + w25_dup2, both in the byte-identical shared w25-proc-uart.h) on the pack script's real -Os compile -- w25_nanosleep is exempt on this persona because init.c calls it twice; the warning set was re-verified on a live -Os build. Re-derived in `corr_rev7_warning_set_recorded`. |
+| F-W25SE-REV-8 | CLOSED | The defect-detection guards test the true pairings again: `corr_rev7`'s negations name the real F-W25MQ-REV-7 literals (`limit: 4037`, demand 151 / demand 151 = 131 PT_LOAD) with the drifted 153 pairings quoted verbatim in a `Re-aim (corr-w25-sysv-sem)` label, and the /// comments in `r_rev_w25_splice` (union measure demand 151, band 3888..4039, with the later sysv-sem union's live pairing demand 153, band 3888..4041 named), `r_rev_w25_signalfd` (151@4039 HELD), and `r_w25_eventfd` (152@4040) pair honest arithmetic. Re-derived in `corr_rev8_pairings_honest`. |
+
+Defect pins: `defect_m_w25se_rev1_mno_batch_misdescribed`,
+`defect_m_w25se_rev2_get_sal_emit_before_check`,
+`defect_m_w25se_rev3_semid_ds_layout`,
+`defect_m_w25se_rev4_heal_stale_side_live`,
+`defect_n_w25se_rev5_census_mechanism`,
+`defect_n_w25se_rev6_printk_mute_unproven`,
+`defect_n_w25se_rev7_warnings_count`, and
+`defect_n_w25se_rev8_heal_guard_comment_drift` assert the
+corrected states. On this branch every finding's FIXED
+condition holds; two pins
+(`defect_m_w25se_rev2_get_sal_emit_before_check`,
+`defect_n_w25se_rev5_census_mechanism`) flip green by real
+fix. The remaining six carry re-anchor asserts that name
+the buggy literals' presence (F-1/F-3/F-6/F-7) or, on
+F-4/F-8, a comment pairing the heal already rewrote --
+unsatisfiable-by-construction against their own FIXED
+asserts, so they land red on the re-anchor ("defect
+literal drifted" / "healed before corr"), the closure
+signature, with F-4's am32 sub-part additionally
+healed-by-integrator before this lane branched. All
+closures land with zero edits to this file's findings and
+zero edits to
+`kernel/tests/r01a-host/src/r_rev_w25_sysv_sem.rs`.

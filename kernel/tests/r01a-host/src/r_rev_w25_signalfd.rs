@@ -522,7 +522,7 @@ mod tests {
 
     /// The stage_span re-aim is honest at the merge tip: the
     /// integrator's union measure (134 PT_LOAD = 109+14+11,
-    /// demand 153, band 3888..4039 HELD -- the literal was
+    /// demand 151, band 3888..4039 HELD -- the literal was
     /// already 4039 from the splice integrator; this merge's
     /// loader change is comment-only) plus the lane's own
     /// recorded-verbatim 133/150 block both named.
