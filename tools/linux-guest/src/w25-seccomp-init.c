@@ -18,13 +18,15 @@
  *   alw   getpid() -> 1 verbatim: a non-filtered nr under the
  *         same loaded program returns normally (the filter is
  *         per-nr, not blanket).
- *   kil   SCMP_ACT_KILL/SIGSYS: a silent child installs program K
- *         (geteuid 107 -> SECCOMP_RET_KILL_PROCESS) through the
- *         prctl door -- NNP rides fork, so the install is legal --
- *         then calls geteuid and is killed outright; the parent
- *         wait4 reaps it and prints the status verbatim (the
- *         kernel reports SIGSYS=31, WIFSIGNALED; on this guest
- *         the coredump bit comes too -> st=0x9f).
+ *   kil   SECCOMP_RET_KILL_PROCESS/SIGSYS: a silent child
+ *         installs program K (geteuid 107 ->
+ *         SECCOMP_RET_KILL_PROCESS) through the prctl door
+ *         -- NNP rides fork, so the install is legal --
+ *         then calls geteuid and the whole process is killed
+ *         outright; the parent wait4 reaps it and prints the
+ *         status verbatim (the kernel reports SIGSYS=31,
+ *         WIFSIGNALED; on this guest the coredump bit stays
+ *         clear -- the wire carries st=0x1f crd=0).
  *   sig   rt_sigaction(31) installs an SA_SIGINFO|SA_RESTORER
  *         handler on the kernel-layout struct {handler, flags,
  *         restorer, mask} -- NOT glibc's mask-first layout;
@@ -319,7 +321,7 @@ void w25_main(void)
     if (!alw_ok)
         park();
 
-    /* --- kil: SCMP_ACT_KILL/SIGSYS ----------------------------
+    /* --- kil: SECCOMP_RET_KILL_PROCESS/SIGSYS -----------------
      * the child inherits NNP + program A, stacks program K
      * (geteuid -> KILL_PROCESS) via prctl, and is killed
      * outright on the geteuid call; the parent's wait4 reads

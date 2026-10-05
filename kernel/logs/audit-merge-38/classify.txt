@@ -1,0 +1,162 @@
+=== ce49b875d Merge remote-tracking branch 'origin/corr/w25-rlimit-rusage' into wave1/integration  base=10ef2adec P1=9d0fa17f2 P2=af5507203
+    files touched=29 adopt-P1=14 adopt-P2=12 reverted=0 true3way=3
+    3WAY .gitignore: UNION-EXACT
+    3WAY TRACK-U-NATIVE-USERLAND.md: UNION-EXACT
+    3WAY kernel/tests/r01a-host/src/lib.rs: UNION-EXACT
+
+=== dfd7aaad2 Merge remote-tracking branch 'origin/audit/merge-37' into wave1/integration  base=9efdc3137 P1=613ea7a90 P2=7ead85dff
+    files touched=66 adopt-P1=52 adopt-P2=11 reverted=0 true3way=3
+    3WAY .gitignore: UNION-EXACT
+    3WAY TRACK-U-NATIVE-USERLAND.md: UNION-EXACT
+    3WAY kernel/tests/r01a-host/src/lib.rs: UNION-EXACT
+
+=== e2f08f05c Merge branch 'feat/w25-unshare' of https://git-manager.devin.ai/proxy/github.com/cinelelo-droid/veridian-os into wave1/integration  base=8740e6201 P1=80d0f35ac P2=7f38c7014
+    files touched=36 adopt-P1=23 adopt-P2=10 reverted=0 true3way=3
+    3WAY .gitignore: UNION-EXACT
+    3WAY TRACK-U-NATIVE-USERLAND.md: UNION-EXACT
+    3WAY kernel/tests/r01a-host/src/lib.rs: UNION-EXACT
+
+=== 2e7869211 Merge wave1/integration into ext-smp-concurrency preserving all lane admissions  base=c25745865 P1=e7123b0dd P2=7e11d7914
+    files touched=133 adopt-P1=26 adopt-P2=103 reverted=0 true3way=4
+    3WAY .gitignore: DIFF missing=1 extra=0
+      -[1x] 
+    3WAY TRACK-U-NATIVE-USERLAND.md: UNION-EXACT
+    3WAY kernel/tests/r01a-host/src/lib.rs: DIFF missing=1 extra=0
+      -[1x] 
+    3WAY vmm_smoke/src/linux_leg.rs: UNION-EXACT
+
+=== db86fd448 Merge review integration tip preserving every lane and SMP admission  base=7e11d7914 P1=54de20e13 P2=744e8ff14
+    files touched=119 adopt-P1=26 adopt-P2=89 reverted=0 true3way=4
+    3WAY .gitignore: UNION-EXACT
+    3WAY TRACK-U-NATIVE-USERLAND.md: UNION-EXACT
+    3WAY kernel/tests/r01a-host/src/lib.rs: UNION-EXACT
+    3WAY vmm_smoke/src/linux_leg.rs: UNION-EXACT
+
+=== bdfdd3676 Merge integration bookkeeping and unrelated persona fixes preserving SMP END admission  base=744e8ff14 P1=dc6110964 P2=ce49b875d
+    files touched=146 adopt-P1=95 adopt-P2=48 reverted=0 true3way=3
+    3WAY .gitignore: UNION-EXACT
+    3WAY TRACK-U-NATIVE-USERLAND.md: UNION-EXACT
+    3WAY kernel/tests/r01a-host/src/lib.rs: UNION-EXACT
+
+=== 394ae55fb Merge audit-merge-37 integration carry into ext-smp-concurrency  base=ce49b875d P1=e5a3abcaf P2=80d0f35ac
+    files touched=123 adopt-P1=109 adopt-P2=11 reverted=0 true3way=3
+    3WAY .gitignore: UNION-EXACT
+    3WAY TRACK-U-NATIVE-USERLAND.md: UNION-EXACT
+    3WAY kernel/tests/r01a-host/src/lib.rs: UNION-EXACT
+
+=== 0136f6ebc Merge remote-tracking branch 'origin/feat/ext-smp-concurrency' into wave1/integration  base=80d0f35ac P1=e2f08f05c P2=8c08e6b87
+    files touched=137 adopt-P1=9 adopt-P2=124 reverted=0 true3way=4
+    3WAY .gitignore: UNION-EXACT
+    3WAY TRACK-U-NATIVE-USERLAND.md: UNION-EXACT
+    3WAY kernel/tests/r01a-host/src/lib.rs: UNION-EXACT
+    3WAY vmm_smoke/src/linux_leg.rs: UNION-EXACT
+
+=== c312b3f2e Merge remote-tracking branch 'origin/wave1/integration' into feat/w25-seccomp  base=ce49b875d P1=4ef35bdfb P2=0136f6ebc
+    files touched=156 adopt-P1=8 adopt-P2=143 reverted=0 true3way=5
+    3WAY .gitignore: UNION-EXACT
+    3WAY TRACK-U-NATIVE-USERLAND.md: UNION-EXACT
+    3WAY init/src/loader.rs: DIFF missing=3 extra=1
+      -[1x]             limit: 4047, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fault, FEATUR
+      -[1x]             limit: 4047, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fault, FEATUR
+      -[1x]             limit: 4047, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fault, FEATUR
+      +[1x]             limit: 4047, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fault, FEATUR
+    3WAY kernel/tests/r01a-host/src/lib.rs: UNION-EXACT
+    3WAY vmm_smoke/src/linux_leg.rs: UNION-EXACT
+
+=== 6eaa8cd49 Merge branch 'rev/w25-unshare' of https://git-manager.devin.ai/proxy/github.com/cinelelo-droid/veridian-os into wave1/integration  base=e2f08f05c P1=0136f6ebc P2=dacd6aff9
+    files touched=134 adopt-P1=125 adopt-P2=6 reverted=0 true3way=3
+    3WAY .gitignore: UNION-EXACT
+    3WAY TRACK-U-NATIVE-USERLAND.md: UNION-EXACT
+    3WAY kernel/tests/r01a-host/src/lib.rs: UNION-EXACT
+
+=== 9848de921 Merge remote-tracking branch 'origin/wave1/integration' into feat/w25-seccomp  base=0136f6ebc P1=c312b3f2e P2=6eaa8cd49
+    files touched=19 adopt-P1=10 adopt-P2=6 reverted=0 true3way=3
+    3WAY .gitignore: UNION-EXACT
+    3WAY TRACK-U-NATIVE-USERLAND.md: UNION-EXACT
+    3WAY kernel/tests/r01a-host/src/lib.rs: UNION-EXACT
+
+=== 968072e91 Merge remote-tracking branch 'origin/feat/w25-ipv6' into wave1/integration  base=44471e336 P1=9848de921 P2=9a623adb7
+    files touched=201 adopt-P1=188 adopt-P2=9 reverted=0 true3way=4
+    3WAY .gitignore: UNION-EXACT
+    3WAY TRACK-U-NATIVE-USERLAND.md: UNION-EXACT
+    3WAY kernel/tests/r01a-host/src/lib.rs: UNION-EXACT
+    3WAY vmm_smoke/src/linux_leg.rs: UNION-EXACT
+
+=== 3e867891d Merge wave1/integration into feat/w25-sched preserving all lane admissions  base=80d0f35ac P1=59c4ad181 P2=6eaa8cd49
+    files touched=155 adopt-P1=11 adopt-P2=138 reverted=0 true3way=6
+    3WAY .gitignore: UNION-EXACT
+    3WAY TRACK-U-NATIVE-USERLAND.md: UNION-EXACT
+    3WAY init/src/loader.rs: DIFF missing=3 extra=1
+      -[1x]             limit: 4048, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fault, FEATUR
+      -[1x]             limit: 4047, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fault, FEATUR
+      -[1x]             limit: 4047, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fault, FEATUR
+      +[1x]             limit: 4048, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fault, FEATUR
+    3WAY kernel/logs/solo-integration/w25-sched.cmd.txt: (non-junction)
+    3WAY kernel/tests/r01a-host/src/lib.rs: UNION-EXACT
+    3WAY vmm_smoke/src/linux_leg.rs: UNION-EXACT
+
+=== d674daac2 Merge remote-tracking branch 'origin/feat/w25-sched' into wave1/integration  base=6eaa8cd49 P1=968072e91 P2=3e867891d
+    files touched=33 adopt-P1=16 adopt-P2=12 reverted=0 true3way=5
+    3WAY .gitignore: UNION-EXACT
+    3WAY TRACK-U-NATIVE-USERLAND.md: UNION-EXACT
+    3WAY init/src/loader.rs: DIFF missing=3 extra=1
+      -[1x]             limit: 4048, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fault, FEATUR
+      -[1x]             limit: 4048, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fault, FEATUR
+      -[1x]             limit: 4047, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fault, FEATUR
+      +[1x]             limit: 4048, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fault, FEATUR
+    3WAY kernel/tests/r01a-host/src/lib.rs: DIFF missing=1 extra=0
+      -[1x]         "init/src/loader.rs" => 5_260 /* Re-aim (w25-rlimit-rusage): arm holds 5_260 -- live recount
+    3WAY vmm_smoke/src/linux_leg.rs: UNION-EXACT
+
+=== 2733b891f Merge branch 'corr/w25-unshare' of https://git-manager.devin.ai/proxy/github.com/cinelelo-droid/veridian-os into wave1/integration  base=6eaa8cd49 P1=d674daac2 P2=63957a1a3
+    files touched=44 adopt-P1=30 adopt-P2=11 reverted=0 true3way=3
+    3WAY .gitignore: UNION-EXACT
+    3WAY TRACK-U-NATIVE-USERLAND.md: UNION-EXACT
+    3WAY kernel/tests/r01a-host/src/lib.rs: UNION-EXACT
+
+=== 42e2c5aad Merge branch 'rev/w25-ipv6' of https://git-manager.devin.ai/proxy/github.com/cinelelo-droid/veridian-os into wave1/integration  base=d674daac2 P1=2733b891f P2=b0280a133
+    files touched=21 adopt-P1=11 adopt-P2=6 reverted=0 true3way=3
+    3WAY .gitignore: UNION-EXACT
+    3WAY TRACK-U-NATIVE-USERLAND.md: UNION-EXACT
+    3WAY kernel/tests/r01a-host/src/lib.rs: UNION-EXACT
+
+=== 6e1dc64f5 Merge remote-tracking branch 'origin/rev/w25-seccomp' into wave1/integration  base=9848de921 P1=42e2c5aad P2=87a719c72
+    files touched=48 adopt-P1=39 adopt-P2=6 reverted=0 true3way=3
+    3WAY .gitignore: UNION-EXACT
+    3WAY TRACK-U-NATIVE-USERLAND.md: UNION-EXACT
+    3WAY kernel/tests/r01a-host/src/lib.rs: UNION-EXACT
+
+=== 5a48d7b20 Merge remote-tracking branch 'origin/wave1/integration' into rev/w25-sched  base=d674daac2 P1=a1ffb66c0 P2=42e2c5aad
+    files touched=27 adopt-P1=3 adopt-P2=18 reverted=0 true3way=6
+    3WAY .gitignore: UNION-EXACT
+    3WAY TRACK-U-NATIVE-USERLAND.md: UNION-EXACT
+    3WAY docs/reviews/REVIEW-W25-SCHED.md: (non-junction)
+    3WAY kernel/logs/solo-integration/rev-w25-sched.cmd.txt: (non-junction)
+    3WAY kernel/tests/r01a-host/src/lib.rs: UNION-EXACT
+    3WAY kernel/tests/r01a-host/src/r_rev_w25_sched.rs: (non-junction)
+
+=== e84a710c5 Merge remote-tracking branch 'origin/rev/w25-sched' into wave1/integration  base=42e2c5aad P1=6e1dc64f5 P2=5a48d7b20
+    files touched=15 adopt-P1=6 adopt-P2=6 reverted=0 true3way=3
+    3WAY .gitignore: UNION-EXACT
+    3WAY TRACK-U-NATIVE-USERLAND.md: UNION-EXACT
+    3WAY kernel/tests/r01a-host/src/lib.rs: UNION-EXACT
+
+=== 21dfae959 Merge branch 'corr/w25-ipv6' of https://git-manager.devin.ai/proxy/github.com/cinelelo-droid/veridian-os into wave1/integration  base=42e2c5aad P1=e84a710c5 P2=ef629bd02
+    files touched=25 adopt-P1=12 adopt-P2=10 reverted=0 true3way=3
+    3WAY .gitignore: UNION-EXACT
+    3WAY TRACK-U-NATIVE-USERLAND.md: UNION-EXACT
+    3WAY kernel/tests/r01a-host/src/lib.rs: UNION-EXACT
+
+=== fc0405362 Merge remote-tracking branch 'origin/corr/ext-smp-pins' into wave1/integration  base=2733b891f P1=21dfae959 P2=8c4093612
+    files touched=53 adopt-P1=28 adopt-P2=22 reverted=0 true3way=3
+    3WAY .gitignore: UNION-EXACT
+    3WAY TRACK-U-NATIVE-USERLAND.md: UNION-EXACT
+    3WAY kernel/tests/r01a-host/src/lib.rs: DIFF missing=1 extra=0
+      -[1x]         "init/src/loader.rs" => 5_260 /* Re-aim (rev-w25-sched): arm holds 5_260 -- live recount at 
+
+=== 61dcd4de9 Merge remote-tracking branch 'origin/corr/w25-sched' into wave1/integration  base=e84a710c5 P1=fc0405362 P2=935d6f876
+    files touched=45 adopt-P1=32 adopt-P2=10 reverted=0 true3way=3
+    3WAY .gitignore: UNION-EXACT
+    3WAY TRACK-U-NATIVE-USERLAND.md: UNION-EXACT
+    3WAY kernel/tests/r01a-host/src/lib.rs: UNION-EXACT
+

@@ -1350,6 +1350,20 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/corr-w25-sched/).
 !kernel/logs/corr-w25-sched/**/*.log
 !kernel/logs/corr-w25-sched/**/*.txt
+# corr-w25-seccomp lane gate logs (paired base-vs-head
+# suite output + FAILED-name diffs under
+# kernel/logs/corr-w25-seccomp/)
+!kernel/logs/corr-w25-seccomp/**/*.log
+!kernel/logs/corr-w25-seccomp/**/*.txt
+
+# audit-merge-38 lane evidence dir (the paired base/head
+# suite logs + sorted FAILED lists + the union
+# classification transcript under kernel/logs/
+# audit-merge-38/; the two m defect pins assert the
+# healed re-graft state and are green at this lane's
+# tip).
+!kernel/logs/audit-merge-38/**/*.log
+!kernel/logs/audit-merge-38/**/*.txt
 
 # w25-fanotify lane gate logs (paired base-vs-head suite logs +
 # sorted FAILED lists live under kernel/logs/w25-fanotify/; the
