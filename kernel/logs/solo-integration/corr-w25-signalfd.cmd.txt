@@ -7,11 +7,11 @@ RUNNER:    worktree
 BASE:      wave1/integration @7ea45303e (paired worktree
            /tmp/veridian-base-w25sf, detached)
 BRANCH:    corr/w25-signalfd (lane corr-w25-signalfd)
-COMMITS:   <head-sha> corr-w25-signalfd: close all 5
+COMMITS:   da4e47431 corr-w25-signalfd: close all 5
            rev-w25-signalfd findings (record-domain)
            + a gate commit landing the gate logs + this
            sidecar's patched numbers (the suite-tested
-           tree is <head-sha>; the committed head carries
+           tree is da4e47431; the committed head carries
            that same tree plus the gate logs and this
            sidecar)
 PR:        base wave1/integration, title
@@ -161,14 +161,18 @@ EXPECTED-RED (integrator-owned, not chased) --
 
 PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
   base  /tmp/veridian-base-w25sf @7ea45303e detached:
-        <base-suite-result>
+        test result: FAILED. 10365 passed; 738 failed;
+        19 ignored; 0 measured; 0 filtered out;
+        finished in 56.59s
         (sorted list kernel/logs/corr-w25-signalfd/
-        base-failed.txt, <N> entries; verbatim suite log
+        base-failed.txt, 738 entries; verbatim suite log
         base-suite.log)
-  head  this worktree @<head-sha> committed:
-        <head-suite-result>
+  head  this worktree @da4e47431 committed:
+        test result: FAILED. 10373 passed; 738 failed;
+        19 ignored; 0 measured; 0 filtered out;
+        finished in 62.33s
         (sorted list kernel/logs/corr-w25-signalfd/
-        head-failed.txt, <N> entries; verbatim suite log
+        head-failed.txt, 738 entries; verbatim suite log
         head-suite.log)
   base-only (healed, base-red -> head-green) -- exactly
         the five defect pins, each flipped by its real
@@ -182,7 +186,27 @@ PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
         integrator-owned expected-red (a prior lane's
         frozen scope cannot name a successor lane's
         file):
-        <head-only list, one per line, verbatim>
+        r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+          -- "undeclared kernel/tests byte in the lane
+             delta: kernel/tests/r01a-host/src/
+             r_corr_w25_signalfd.rs" (the fifo lane's frozen
+             delta enumerates every kernel/tests file it
+             knows; this lane's pin file is a successor
+             byte it cannot declare)
+        r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+          -- same class, same successor pin file
+        r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+          -- "undeclared file in the lane delta:
+             docs/reviews/REVIEW-W25-SIGNALFD.md" (the
+             splice lane's frozen delta cannot declare
+             this lane's corrective addendum)
+        r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+          -- same class, same successor review-doc byte
+        r_rev_w16_unsafe_docs::tests::bookkeeping
+          -- "reviewed-lane byte touched:
+             docs/tracku/CORR_W25_SIGNALFD.md" (a frozen
+             reviewed-docs assertion cannot name a
+             successor corr doc)
 
 GATES (verbatim tails):
   host pin suite (paired):
@@ -190,17 +214,28 @@ GATES (verbatim tails):
       R01A_HOST_REPO_ROOT=<wt> \
       cargo test --manifest-path \
       <wt>/kernel/tests/r01a-host/Cargo.toml --lib
-    base <base-suite-result>
-    head <head-suite-result>
+    base test result: FAILED. 10365 passed; 738 failed;
+        19 ignored; 0 measured; 0 filtered out;
+        finished in 56.59s
+    head test result: FAILED. 10373 passed; 738 failed;
+        19 ignored; 0 measured; 0 filtered out;
+        finished in 62.33s
     (sorted FAILED comm = exactly the five defect pins
     base-only + the sibling self-purity pins head-only;
     suite logs + sorted lists committed under
     kernel/logs/corr-w25-signalfd/)
   cargo build -p vmm_smoke --target x86_64-unknown-none
     --release --features w22-virtio-console
-    <vmm-build-tail>
+    Finished `release` profile [optimized] target(s) in 21.20s
+    (exit 0)
   bash tools/check-abi-freeze.sh
-    <abi-freeze-tail>
+    PASS: all 73 manifest-touching transition(s) since latest gated
+    manifest commit 3bb2feb4a4e3 are amendment-covered
+    PASS: frozen surface identical to committed manifest
+    (regen provenance verified); one pre-existing
+    historical-commit regen note at 240cc1078e09
+    (A-IPC5-1-ABSOLUTE-DEADLINE.md wording cite),
+    not this lane's transition
   rustfmt --edition 2021 on the authored pin file only
     (lib.rs is NOT rustfmt-normalized -- the crate tree
     is not rustfmt-clean at tip; authored hunks follow
