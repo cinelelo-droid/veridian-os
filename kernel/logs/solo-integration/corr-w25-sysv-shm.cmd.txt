@@ -1,0 +1,180 @@
+TIMESTAMP: 2026-10-05 UTC
+RUNNER:    worktree
+           /home/ubuntu/repos/veridian-os-corr-sysv-shm
+           (lane branched off origin/wave1/integration tip
+           5f806601d -- the rev-w25-sysv-shm merge itself)
+BASE:      wave1/integration @5f806601d (paired worktree
+           /tmp/veridian-base-w25ss, detached)
+BRANCH:    corr/w25-sysv-shm (lane corr-w25-sysv-shm)
+COMMITS:   (see git log wave1/integration..HEAD)
+PR:        base wave1/integration, title
+           `corr-w25-sysv-shm: x6`
+VERDICT:   all six defect pins green -- via real fixes on
+           the declared record surfaces: (1) the lane doc's
+           census claim re-scoped to the fail-mark level --
+           a `<stage> fail` line is excluded from its
+           stage's count, with the get/at emit-before-check
+           order disclosed (an abort path carries both the
+           stage mark and the fail line; the exclusion
+           binds the fail line itself, not the stage mark;
+           frk/cat's fail-mark-only emit named as the
+           honest contrast) -- F-W25SS-REV-1; (2) the doc's
+           chain head names all seventeen census-armed
+           marks (parent ini/get/at/frk/nt3/b2a/rp/nt1/dt/
+           nt0/rm/rmv/all + child cat/chk/wr/cdt; ini/all
+           ride w25ss_ini/w25ss_all counters) -- the
+           "sixteen census-armed + uncounted bookends"
+           enumeration and its 16+2=18 arithmetic are gone
+           -- F-W25SS-REV-2; (3) the impl sidecar's :44351
+           annotation attributes the eaten leading byte to
+           post-mute host-side print interleave, citing the
+           carrier's own garbled mute mark at :43179
+           (`w25hcz prhintk-omute rc=1w`, rc=1 = the mute
+           succeeded, ~1172 lines earlier) -- a different
+           class from the sibling lanes' early-wire
+           pre-mute loss -- F-W25SS-REV-3; (4) the gcc gate
+           record bounds `-fsyntax-only` to zero errors AND
+           zero warnings (no codegen, no -Wunused-function)
+           and binds the three named helper warnings
+           (w25_nanosleep, w25_execve, w25_dup2 -- all in
+           the byte-identical shared w25-proc-uart.h) to
+           the pack script's real -Os build -- re-verified
+           live: syntax check emits nothing, the -Os build
+           emits exactly those three -- F-W25SS-REV-4; (5)
+           the doc's `all` bullet scopes the compare claim
+           to the parent's b2a byte compare and discloses
+           the child chk mark's non-aggregation --
+           F-W25SS-REV-5; (6) the doc's verbatim evidence
+           block quotes the carrier's own bytes for :44351
+           (`ver1idian-ldd`, the leading byte shredded on
+           the wire) -- F-W25SS-REV-6. Zero edits to the
+           review pin file
+           (kernel/tests/r01a-host/src/r_rev_w25_sysv_shm.rs)
+           and zero edits to the review doc's findings
+           (append-only corrective addendum); zero
+           kernel/src + shared + init + libveridian +
+           vmm_smoke + tools bytes. No corrective carrier
+           re-run is owed -- no emitted wire byte changes
+           (claim-text fixes only), so the committed
+           carrier stays the runtime evidence under the
+           frozen pins and each fix's obligation is
+           re-derived host-side by
+           r_corr_w25_sysv_shm.rs.
+
+SCOPE:     docs/tracku/W25_SYSV_SHM.md (F-1: census claim
+           re-scoped; F-2: seventeen armed marks named;
+           F-5: `all` bullet scoped to b2a; F-6: echo-off
+           quote repaired to carrier bytes) +
+           kernel/logs/solo-integration/w25-sysv-shm.cmd.txt
+           (F-3: post-mute attribution; F-4: warning set
+           bound to the real -Os build) +
+           docs/reviews/REVIEW-W25-SYSV-SHM.md (append-only
+           corrective addendum) +
+           TRACK-U-NATIVE-USERLAND.md (+1 corr END row) +
+           kernel/tests/r01a-host/src/lib.rs (x3 admits:
+           sorted MODS after `r_corr_w25_signal_delivery`,
+           sorted ROWS after `| corr-w25-signal-delivery |`,
+           END decl append) + .gitignore (+2 negations
+           `!kernel/logs/corr-w25-sysv-shm/**/*.{log,txt}`).
+           Lane files: corr pin file
+           kernel/tests/r01a-host/src/r_corr_w25_sysv_shm.rs,
+           docs/tracku/CORR_W25_SYSV_SHM.md, this sidecar,
+           kernel/logs/corr-w25-sysv-shm/ gate logs.
+
+FINDINGS CLOSED:
+  F-W25SS-REV-1 (m) -- `get`/`at` stage marks emit
+    unconditionally BEFORE their abort checks, so an
+    aborted leg still counts its stage mark; the doc's
+    never-counts claim was falsified. CLOSED: the claim
+    is re-scoped to the fail-mark level and the emit
+    order is disclosed; the persona code is unchanged.
+    corr_rev1 re-anchors the emit order in init.c +
+    recounts the fail exclusions at both scan sites +
+    re-reads the corrected claim.
+  F-W25SS-REV-2 (n) -- the doc's "sixteen census-armed
+    stages plus the uncounted `init`/`all` bookends":
+    ini/all ARE armed counters and 16+2=18 != 17. CLOSED:
+    the chain head names all seventeen armed marks.
+    corr_rev2 recounts the seventeen counters at both
+    sites + re-parses the done print's 17 fields + reads
+    the corrected head.
+  F-W25SS-REV-3 (n) -- the sidecar attributed :44351's
+    shredded byte to a pre-mute era; the carrier's own
+    garbled mute mark lands ~1172 lines earlier at
+    :43179 (rc=1). CLOSED: the annotation names the
+    post-mute host-side class with the cite. corr_rev3
+    re-measures the mute<loss chronology + re-reads the
+    corrected attribution.
+  F-W25SS-REV-4 (n) -- the gate record attributed the
+    unused-helper warnings to a `-fsyntax-only`
+    invocation that emits zero warnings (no codegen).
+    CLOSED: the record bounds the syntax check to zero
+    warnings and binds the three helpers to the pack
+    script's real -Os build. corr_rev4 re-anchors the
+    pack compile line + re-reads the bounded record;
+    live re-verify in gcc-persona.log.
+  F-W25SS-REV-5 (n) -- the doc's `all` bullet enumerated
+    "the byte compares" plural; only the parent's b2a is
+    a field (a failed chk still prints ok=1). CLOSED:
+    the bullet scopes to the parent's compare + names
+    chk's non-aggregation. corr_rev5 re-confirms the
+    emit carries no chk field + re-reads the corrected
+    bullet + the frozen `all` line.
+  F-W25SS-REV-6 (n) -- the doc's verbatim block repaired
+    the :44351 mangled byte (`veridian-ldd` where the
+    carrier carries `ver1idian-ldd`). CLOSED: the block
+    quotes the carrier's bytes. corr_rev6 re-reads both
+    surfaces byte-for-byte.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  sibling census/TRACK-U literal drift on the +1 END row
+  and +1 lib.rs decl + MODS/ROWS admits (row counters,
+  decl-count censuses, `successor_admits`-class
+  last-row/last-mod pins); head-relative self-purity
+  pins on prior lanes reading this lane's
+  docs/TRACK-U/lib.rs/kernel-tests/logs edits as a
+  touch inside their frozen scopes (committed-delta
+  scope/record pin classes: corr_scope_*/,
+  impl_record_surfaces, impl_scope_zero_production,
+  review_bookkeeping/bookkeeping, zero_(unowned)_
+  production_bytes*). Named in the paired attribution
+  below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
+  base  /tmp/veridian-base-w25ss @5f806601d detached:
+        (pending -- commit 2 patches the verbatim tail +
+         sorted list kernel/logs/corr-w25-sysv-shm/
+         base-failed.txt)
+  head  this worktree committed:
+        (pending -- commit 2 patches the verbatim tail +
+         sorted list kernel/logs/corr-w25-sysv-shm/
+         head-failed.txt)
+  base-only (healed, base-red -> head-green): expected
+        exactly the six defect_*_w25ss_rev{1..6} pins,
+        each flipped by its real fix.
+  head-only (new red): the EXPECTED-RED classes above.
+
+GATES:
+  host suite  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+    (paired base/head comm on sorted FAILED lists;
+     verbatim logs kernel/logs/corr-w25-sysv-shm/
+     {base,head}-suite.log + {base,head}-failed.txt)
+  abi-freeze  bash tools/check-abi-freeze.sh   -> result
+    verbatim in kernel/logs/corr-w25-sysv-shm/
+    abi-freeze.log
+  vmm_smoke   cargo build -p vmm_smoke --target
+              x86_64-unknown-none --release --features
+              w22-virtio-console (no vmm_smoke edits this
+              lane; the build is a tree gate) -> verbatim
+              in kernel/logs/corr-w25-sysv-shm/
+              vmm-build.log
+  persona     gcc -fsyntax-only + real -Os build on
+              tools/linux-guest/src/w25-sysvshm-init.c ->
+              syntax check zero warnings, -Os build emits
+              exactly w25_nanosleep/w25_execve/w25_dup2 --
+              verbatim in kernel/logs/corr-w25-sysv-shm/
+              gcc-persona.log
+  rustfmt     own files only (file-scope, nightly-2026-09-02)
+  US-ASCII    on authored + corrected files

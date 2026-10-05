@@ -33,10 +33,13 @@ IPC_PRIVATE 0, IPC_RMID/IPC_SET/IPC_STAT 0/1/2. The
 shmid64_ds layout (48-byte ipc64_perm, segsz at +48,
 cpid/lpid i32s at +80/+84, nattch u64 at +88).
 
-The seventeen-mark chain -- the sixteen census-armed
-stages plus the uncounted `init`/`all` bookends -- one
-mark per stage, abort marks `<stage> fail` on the five
-abort-capable stages, and the go/ack pipe pair
+The seventeen-mark chain -- all seventeen marks
+census-armed (the parent's ini/get/at/frk/nt3/b2a/rp/
+nt1/dt/nt0/rm/rmv/all plus the child's cat/chk/wr/cdt;
+ini and all are armed counters riding w25ss_ini/
+w25ss_all with ini=/all= fields in the done print) --
+one mark per stage, abort marks `<stage> fail` on the
+five abort-capable stages, and the go/ack pipe pair
 serializing the two writers onto one COM1 wire:
 
 - `init` -- pid 1 identity emit.
@@ -70,19 +73,27 @@ serializing the two writers onto one COM1 wire:
 - `rmv` -- a post-removal IPC_STAT returns -EINVAL --
   the segment is gone.
 - `all` -- the aggregate: every field derives from a
-  recorded stage event (syscall rcs, the IPC_STAT
-  reads, the byte compares, the reap status).
+  recorded parent-side stage event (syscall rcs, the
+  IPC_STAT reads, the parent's b2a byte compare, the
+  reap status); the child's `chk` eq mark rides the
+  wire verbatim but feeds no `all` field.
 
 ## The leg census (vmm_smoke, declared test domain)
 
 `vmm_smoke/src/linux_leg.rs` counts each stage mark as
 the UART door carries it, in both the THR-line arm and
 the tail-flush mirror, abort-capable stages excluding
-their own `<stage> fail` marks so an aborted leg can
-never count as its stage. The `w25ss done` print
-reports all seventeen counters -- ini/get/at/frk/nt3/
-b2a/rp/nt1/dt/nt0/rm/rmv/all (parent) and cat/chk/wr/
-cdt (child).
+their own `<stage> fail` marks so a `<stage> fail`
+line is excluded from its stage's count. (The get/at
+stage emits ride the wire before their own success
+checks, so on an abort path the wire would carry both
+the stage mark and the `<stage> fail` line -- the
+exclusion binds the fail line itself, not the stage
+mark; the fail-mark-only emits frk/cat keep an abort
+from emitting its stage mark at all.) The `w25ss done`
+print reports all seventeen counters -- ini/get/at/
+frk/nt3/b2a/rp/nt1/dt/nt0/rm/rmv/all (parent) and
+cat/chk/wr/cdt (child).
 
 ## Evidence
 
@@ -92,7 +103,7 @@ cdt (child).
 initramfs rides `target/linux-guest/initramfs.cpio`):
 
 ```
-[guest] veridian-ldd guest: w25hz echo-off rc=0
+[guest] ver1idian-ldd guest: w25hz echo-off rc=0
 [guest] veridian-ldd guest: w25hz mounts=0
 [guest] veridian-ldd guest: w25ss init pid=1 ppid=0
 [guest] veridian-ldd guest: w25ss get id=0

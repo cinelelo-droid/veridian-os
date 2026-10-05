@@ -1,0 +1,20 @@
+# gcc persona gate -- corr-w25-sysv-shm (verbatim)
+# cwd: /home/ubuntu/repos/veridian-os-corr-sysv-shm
+# ts: 2026-10-05
+
+## A. -fsyntax-only on the touched .c
+rc=0
+
+## B. real -Os build (pack script compile line)
+In file included from tools/linux-guest/src/w25-sysvshm-uart.h:33,
+                 from tools/linux-guest/src/w25-sysvshm-init.c:41:
+tools/linux-guest/src/w25-proc-uart.h:214:13: warning: ‘w25_nanosleep’ defined but not used [-Wunused-function]
+  214 | static long w25_nanosleep(long sec, long nsec)
+      |             ^~~~~~~~~~~~~
+tools/linux-guest/src/w25-proc-uart.h:191:13: warning: ‘w25_execve’ defined but not used [-Wunused-function]
+  191 | static long w25_execve(const char *path, char *const *argv,
+      |             ^~~~~~~~~~
+tools/linux-guest/src/w25-proc-uart.h:162:13: warning: ‘w25_dup2’ defined but not used [-Wunused-function]
+  162 | static long w25_dup2(int oldfd, int newfd)
+      |             ^~~~~~~~
+rc=0

@@ -16,8 +16,11 @@ GOAL EVIDENCE (verbatim, carrier log):
   kernel/logs/w25-sysv-shm/carrier-release.host-smp1-m768.log
   :44351  [guest] ver1idian-ldd guest: w25hz echo-off rc=0
           (hush mark, uncounted -- the leading byte was eaten by
-          interleave before printk-mute landed; same class as the
-          sibling lanes' early-wire loss)
+          post-mute host-side print interleave; printk-mute had
+          already landed ~1172 lines earlier at :43179, its own
+          garbled `w25hcz prhintk-omute rc=1w` carrying rc=1 =
+          the mute succeeded -- a different class from the
+          sibling lanes' early-wire pre-mute loss)
   :45340  [guest] veridian-ldd guest: w25hz mounts=0
   :46620  [guest] veridian-ldd guest: w25ss init pid=1 ppid=0
   :47639  [guest] veridian-ldd guest: w25ss get id=0
@@ -180,9 +183,14 @@ GATES (verbatim records):
   * `gcc -static -nostdlib -ffreestanding -fno-stack-protector
     -fno-pie -no-pie -Os -Wall -Wextra -fsyntax-only
     tools/linux-guest/src/w25-sysvshm-init.c`: clean -- zero
-    errors on the touched .c (only the pre-existing
-    unused-helper warnings the byte-identical shared header
-    emits for every persona).
+    errors AND zero warnings on the touched .c
+    (-fsyntax-only runs no codegen, so it emits no
+    -Wunused-function diagnostics). The three
+    -Wunused-function warnings (w25_nanosleep, w25_execve,
+    w25_dup2 -- all in the byte-identical shared
+    w25-proc-uart.h) belong to the pack script's real -Os
+    build (`gcc $CFLAGS -o init`) and print for every
+    persona, not for this syntax check.
   * `rustfmt --edition 2021
     kernel/tests/r01a-host/src/r_w25_sysv_shm.rs`: clean.
   * stage_span re-aim (FEATURED ELF measure): this lane's
