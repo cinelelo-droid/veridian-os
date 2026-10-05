@@ -1162,3 +1162,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/corr-w25-syslog-kmsg/)
 !kernel/logs/corr-w25-syslog-kmsg/**/*.log
 !kernel/logs/corr-w25-syslog-kmsg/**/*.txt
+
+# w25-acct lane evidence dir (the carrier log + cmd.txt
+# record under kernel/logs/w25-acct/)
+!kernel/logs/w25-acct/**/*.log
+!kernel/logs/w25-acct/**/*.txt
