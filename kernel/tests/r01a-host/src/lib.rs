@@ -11764,6 +11764,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_ptrace", /* Re-aim (corr-w25-ptrace): corr pin mod admitted sorted */
         "r_corr_w25_rlimit_rusage", /* Re-aim (corr-w25-rlimit-rusage): corr pin mod admitted sorted */
         "r_corr_w25_rtc_wallclock", /* Re-aim (corr-w25-rtc-wallclock): corr pin mod admitted sorted */
+        "r_corr_w25_seccomp", /* Re-aim (corr-w25-seccomp): corr pin mod admitted sorted */
         "r_corr_w25_signal_delivery", /* Re-aim (corr-w25-signal-delivery): corr pin mod admitted sorted */
         "r_corr_w25_signalfd", /* Re-aim (corr-w25-signalfd): corr pin mod admitted sorted */
         "r_corr_w25_splice", /* Re-aim (corr-w25-splice): corr pin mod admitted sorted */
@@ -13449,6 +13450,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-seccomp |", /* Re-aim (w25-seccomp): this lane's ledger row admitted sorted */
         "| w25-sched |", /* Re-aim (w25-sched): this lane's ledger row admitted sorted */
         "| w25-seccomp-rev |", /* Re-aim (rev-w25-seccomp): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-seccomp |", /* Re-aim (corr-w25-seccomp): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-sched-rev |", /* Re-aim (rev-w25-sched): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-signal-delivery |", /* Re-aim (w25-signal-delivery): this lane's ledger row admitted sorted */
         "| w25-signal-delivery-rev |", /* Re-aim (rev-w25-signal-delivery): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -24607,3 +24609,27 @@ pub mod r_rev_w25_seccomp;
 // the successor_admits hatch. /* Re-aim
 // (rev-w25-sched): this lane's END decl */
 pub mod r_rev_w25_sched;
+
+// LANE corr-w25-seccomp -- the corrective leg closing the
+// three findings of rev-w25-seccomp (VERDICT: REVISE --
+// 1c/0M/0m/2n; review merged at 6e1dc64f5, lane branched
+// off origin/wave1/integration tip e84a710c5).
+// F-W25SC-REV-1 (C): integrator-owned, healed before this
+// lane's base -- the Re-aim (integrator, rev-w25-ipv6 F-1)
+// prov entry records the merged tip's real 146 PT_LOAD
+// pages (120+15+11) = demand 163, band 3888..4051 inside
+// fence headroom 4051..4096; the defect_C pin's frozen
+// literals (limit 4048 / demand 160) are the intermediate
+// heal this re-aim superseded, so it reads red at both
+// ends -- integrator-owned supersession, pin untouched.
+// F-W25SC-REV-2 (n): the TRACK-U | w25-seccomp | row now
+// records the true 9 tests. F-W25SC-REV-3 (n): the
+// persona header's kil bullet names
+// SECCOMP_RET_KILL_PROCESS and records the wire's real
+// st=0x1f crd=0. Corr doc docs/tracku/CORR_W25_SECCOMP.md;
+// sidecar kernel/logs/solo-integration/corr-w25-seccomp.cmd.txt;
+// pins kernel/tests/r01a-host/src/r_corr_w25_seccomp.rs.
+// Decl at END -- every prior END-reaching reader carries
+// the successor_admits hatch. /* Re-aim
+// (corr-w25-seccomp): this lane's END decl */
+pub mod r_corr_w25_seccomp;

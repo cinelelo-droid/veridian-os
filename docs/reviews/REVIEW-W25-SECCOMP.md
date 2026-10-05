@@ -358,3 +358,27 @@ F-2/F-3 are claims-surface nits that falsify facts a
 reader carries away but do not touch the evidence
 chain. The defect_* pins assert the FIXED states and
 stay expected-red until corr lands.
+
+## Corrective addendum (corr-w25-seccomp)
+
+Lane `corr-w25-seccomp`, branched off
+`origin/wave1/integration` tip `e84a710c5` (the
+rev-w25-sched merge; this review's own merge is
+`6e1dc64f5`). Closure:
+
+| id | status | closure |
+|---|---|---|
+| F-W25SC-REV-1 | CLOSED | Integrator-owned, healed before this lane's base: `init/src/loader.rs` carries `limit: 4051` live and the prov chain's END entry (`Re-aim (integrator, rev-w25-ipv6 F-1)`) records the merged tip's real FEATURED union measure -- 146 PT_LOAD pages (120+15+11) + 16 stack + DDENV = demand 163, band 3888..4051 inside fence headroom 4051..4096 -- so the band holds the union (3888 + 163 = 4051). Verified, not touched. Caveat: `defect_C_w25sc_rev1_stage_span_band_denies` froze the intermediate heal (`limit: 4048` / `demand 160`) that this re-aim superseded -- the pin reads red at both ends of this lane's paired diff and is untouched per the zero-edits rule; the integrator owns any re-aim. |
+| F-W25SC-REV-2 | CLOSED | The TRACK-U `\| w25-seccomp \|` row now records the true "9 tests" -- `kernel/tests/r01a-host/src/r_w25_seccomp.rs` carries nine `#[test]` fns (re-derived in `corr_rev2_tracker_test_count`). |
+| F-W25SC-REV-3 | CLOSED | `tools/linux-guest/src/w25-seccomp-init.c`: the header's kil bullet and the kil section banner now name SECCOMP_RET_KILL_PROCESS (0x80000000 -- the verdict program K encodes for geteuid/107, re-anchored in `corr_rev3_kil_comment_records_wire`), and the bullet records the wire's real status -- SIGSYS=31 WIFSIGNALED with the coredump bit clear, the committed carrier's `w25sc kil st=0000001f wif=1 sig=31 crd=0 ok=1` at :37985. |
+
+Defect pins:
+`defect_C_w25sc_rev1_stage_span_band_denies`,
+`defect_n_w25sc_rev2_tracku_test_count`,
+`defect_n_w25sc_rev3_kil_comment_falsified` -- all three
+assertions untouched. The two nit pins flip green on
+their own re-derivations; `defect_C` reads red at both
+ends on the intermediate heal literal it froze (the
+integrator heal went to 4051/163, past its asserted
+4048/160) -- integrator-owned supersession, re-aim not
+owed by this lane.
