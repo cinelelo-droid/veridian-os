@@ -3,6 +3,7 @@ rev-w25-seccomp paired suite diff
 base: detached worktree at the review cut 9848de921
       (wave1/integration tip = the impl merge itself)
 head: this worktree (rev/w25-seccomp), committed tip
+      b04718c65
 
 commands (verbatim):
   cd /tmp && RUST_MIN_STACK=16777216 \
@@ -15,23 +16,55 @@ commands (verbatim):
     --manifest-path /home/ubuntu/repos/veridian-os-rev-w25-seccomp/kernel/tests/r01a-host/Cargo.toml --lib
 
 result tails:
-  base: <pending -- paired run lands in commit 2>
-  head: <pending -- paired run lands in commit 2>
+  base: FAILED. 10768 passed; 806 failed; 19 ignored
+        (finished in 52.19s)
+  head: FAILED. 10771 passed; 817 failed; 19 ignored
+        (finished in 52.40s)
 
 newly-failed on head vs base (comm -23, complete list):
-  <pending>
+  r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+  r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+  r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+  r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+  r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+  r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+  r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+  r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+  r_rev_w25_seccomp::tests::defect_C_w25sc_rev1_stage_span_band_denies
+  r_rev_w25_seccomp::tests::defect_n_w25sc_rev2_tracku_test_count
+  r_rev_w25_seccomp::tests::defect_n_w25sc_rev3_kil_comment_falsified
 
 newly-passed on head vs base (comm -13):
-  <pending -- expected: this review's green re-derivation pins>
+  the eleven green pins of r_rev_w25_seccomp.
 
-0 healed expected.
+0 healed.
 
-Classification (pending verbatim counts):
+Classification:
   * the three defect_* pins are this review's own
     expected-red asserts (F-W25SC-REV-1/2/3 -- they assert
     the FIXED states and stay red until corr lands).
-  * r_audit_merge37::defect_states_verbatim is the audit
-    lane's whole-tree `fn defect_` site census -- this
-    review's pin file adds 3 more `fn defect_` sites, the
-    standard committed-delta-window class every rev lane
-    causes (the integrator re-aims the census at merge).
+  * the eight corr_scope_* pins are the corr lanes' fixed
+    declared-surface enumerations: each asserts that
+    merge-base..HEAD touches only its own corr lane's file
+    set, and each trips verbatim on this lane's committed
+    delta -- panic lines name
+    "undeclared file in the lane delta:
+    docs/reviews/REVIEW-W25-SECCOMP.md" and
+    "kernel/tests/r01a-host/src/r_rev_w25_seccomp.rs".
+    This is the standard committed-delta-window class every
+    later lane causes (the integrator's wave-side re-aim
+    restores them at merge; the same class previously
+    surfaced as r_audit_merge37::defect_states_verbatim's
+    census drift, which stays red here on the +3 defect_
+    sites both legs share).
+  * r_audit_merge37::defect_states_verbatim was already
+    red at base AND head (not in the diff): the audit
+    census asserts a fixed `fn defect_` site count and
+    this lane's three defect pins drift it further -- same
+    class, invisible to the pair diff.
+
+The 806 reds at base are inherited tip state, not this
+lane's doing: stale band pins, sibling reviews'
+expected-red defect pins, and the committed-delta-window
+classes above. Zero intersect this lane's surfaces beyond
+the window named.

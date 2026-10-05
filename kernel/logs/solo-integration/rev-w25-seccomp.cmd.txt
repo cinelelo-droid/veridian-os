@@ -62,13 +62,17 @@ GATES (this lane's own authored surfaces):
     defect_* pins are expected-red until corr lands.
 
 PAIRED ATTRIBUTION:
-  base@9848de921 vs head (rev tip): <pending -- paired run in
-  commit 2>; 0 healed expected; newly-red = the three defect_*
-  pins (expected-red until corr) +
-  r_audit_merge37::defect_states_verbatim (whole-tree `fn
-  defect_` census drifts +3 for this lane's defect pins -- the
-  standard committed-delta-window class every rev lane causes;
-  integrator re-aims the census at merge).
+  base@9848de921 vs head (rev tip b04718c65):
+  10768/806 -> 10771/817; 0 healed; 11 newly-red =
+  the three defect_* pins (expected-red until corr) +
+  eight corr_scope_* fixed declared-surface pins (each
+  trips verbatim on this lane's committed delta --
+  "undeclared file in the lane delta" -- the standard
+  committed-delta-window class every later lane causes;
+  the wave-side re-aim restores them at merge).
+  r_audit_merge37::defect_states_verbatim stays red on
+  both legs (+3 defect_ sites; same class, not in the
+  pair diff).
   Verbatim list in kernel/logs/rev-w25-seccomp/
   suite-failed-diff.txt.
 
