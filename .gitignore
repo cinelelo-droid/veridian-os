@@ -1111,3 +1111,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # suite logs + sorted FAILED lists + gate outputs)
 !kernel/logs/corr-w25-eventfd/**/*.log
 !kernel/logs/corr-w25-eventfd/**/*.txt
+
+# rev-w25-sysv-sem lane evidence dir (the hostile review's
+# evidence slices + source audit + paired suite diff)
+!kernel/logs/rev-w25-sysv-sem/**/*.log
+!kernel/logs/rev-w25-sysv-sem/**/*.txt

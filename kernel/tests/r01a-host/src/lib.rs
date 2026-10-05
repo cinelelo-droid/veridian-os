@@ -12139,6 +12139,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_signal_delivery", /* Re-aim (rev-w25-signal-delivery): review pin mod admitted sorted */
         "r_rev_w25_signalfd", /* Re-aim (rev-w25-signalfd): review pin mod admitted sorted */
         "r_rev_w25_splice", /* Re-aim (rev-w25-splice): review pin mod admitted sorted */
+        "r_rev_w25_sysv_sem", /* Re-aim (rev-w25-sysv-sem): review pin mod admitted sorted */
         "r_rev_w25_sysv_shm", /* Re-aim (rev-w25-sysv-shm): review pin mod admitted sorted */
         "r_rev_w25_tcp_bulk", /* Re-aim (rev-w25-tcp-bulk): review pin mod admitted sorted */
         "r_rev_w25_tcp_listen", /* Re-aim (rev-w25-tcp-listen): review pin mod admitted sorted */
@@ -13382,6 +13383,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-splice |", /* Re-aim (w25-splice): this lane's ledger row admitted sorted */
         "| w25-splice-rev |", /* Re-aim (rev-w25-splice): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-sysv-sem |", /* Re-aim (w25-sysv-sem): this lane's ledger row admitted sorted */
+        "| w25-sysv-sem-rev |", /* Re-aim (rev-w25-sysv-sem): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-sysv-shm |", /* Re-aim (w25-sysv-shm): this lane's ledger row admitted sorted */
         "| w25-sysv-shm-rev |", /* Re-aim (rev-w25-sysv-shm): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-tcp-bulk |", /* Re-aim (w25-tcp-bulk): this lane's ledger row admitted sorted */
@@ -23486,3 +23488,28 @@ pub mod r_rev_w25_eventfd;
 // successor_admits hatch. /* Re-aim (corr-w25-eventfd):
 // this lane's END decl */
 pub mod r_corr_w25_eventfd;
+
+// LANE rev-w25-sysv-sem -- the hostile independent review
+// of w25-sysv-sem (merged at 44f642181 onto wave1/
+// integration). Re-derives the carrier verbatim -- sha256
+// 6b324d46..aba74b + 122,617-line census + all twenty-four
+// marks at the carrier's own line numbers, the census
+// recount, field-exact decode arithmetic (SETALL->GETALL
+// verbatim, nsems=4/ctime!=0, -EAGAIN refusals, atomic
+// non-application vs application, GETZCNT/GETNCNT=1
+// in-kernel waiter proofs, SEM_UNDO replay, -EIDRM,
+// -EINVAL teardown), persona syscall/ABI honesty
+// (semget/semop/semctl 64/65/66 + the real 104-byte
+// semid64_ds mirror, nsems at +80), the go/ack
+// serialization at code and wire level, zero production
+// bytes in the merge window, and the stage_span re-aim
+// (union limit 4041, 136 PT_LOAD, demand 153 --
+// re-measured on this tree). Verdict REVISE --
+// 0c/0M/4m/4n; eight defect_* pins assert FIXED states and
+// stay expected-red until a corr lane heals the impl
+// surfaces. Doc docs/reviews/REVIEW-W25-SYSV-SEM.md;
+// sidecar kernel/logs/solo-integration/rev-w25-sysv-sem.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-sysv-sem):
+// this lane's END decl */
+pub mod r_rev_w25_sysv_sem;
