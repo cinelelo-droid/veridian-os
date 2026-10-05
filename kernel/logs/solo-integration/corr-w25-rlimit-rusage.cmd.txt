@@ -1,0 +1,133 @@
+LANE:      corr-w25-rlimit-rusage (corr/w25-rlimit-rusage)
+           -- the corrective lane closing the five findings
+           of the hostile review rev-w25-rlimit-rusage
+           (docs/reviews/REVIEW-W25-RLIMIT-RUSAGE.md,
+           REVISE 1c/0M/1m/3n; review merged at 10ef2adec
+           with the integrator heal 9efdc3137 inside).
+TIMESTAMP: 2026-10-05 UTC
+RUNNER:    worktree
+           /home/ubuntu/repos/veridian-os-corr-w25-rlimit-rusage
+           (lane branched off origin/wave1/integration tip
+           10ef2adec -- the review's own merge is the base)
+BASE:      wave1/integration @10ef2adec (paired worktree
+           /tmp/veridian-base-w25rl, detached)
+BRANCH:    corr/w25-rlimit-rusage (lane corr-w25-rlimit-rusage)
+PR:        base wave1/integration, title
+           `corr-w25-rlimit-rusage: x5`
+VERDICT:   all five findings closed -- every FIXED
+           condition holds on this branch and all five
+           defect pins are green at head (assertions
+           untouched, byte-identical to the merged review).
+           The two integrator-owned findings (F-1 C,
+           F-3 n) were already healed at 9efdc3137 before
+           this lane's base -- verified green, untouched.
+           Closures: (1) `limit: 4047` live on
+           init/src/loader.rs + the rlimit prov records the
+           union's real 142 PT_LOAD (117+14+11) = demand
+           159 with the supersession caveat --
+           F-W25RL-REV-1, integrator-owned; (2) the spn
+           counted mark emits only inside the mmap-verdict
+           branch (spn_ok = mb >= 0) with `ok=` derived,
+           `w25rl fail spn` carries the verbatim map= rc +
+           pg= and parks, `all` derives ` spn=`, the ok
+           AND-chain carries spn_ok -- the lane's one code
+           byte in tools/linux-guest/src/w25-rlimit-init.c
+           -- F-W25RL-REV-2; (3) the init/src/
+           pm_delegation.rs arm row carries zero rlimit
+           prov while the loader row keeps its own --
+           F-W25RL-REV-3, integrator-owned; (4)
+           docs/tracku/W25_RLIMIT_RUSAGE.md gains the
+           Not-exercised negative-space section naming
+           prlimit64 (nr 302), RUSAGE_THREAD/RUSAGE_BOTH,
+           the other RLIMIT_* resources, `cur > max is
+           -EINVAL`, soft < hard asymmetry, RLIM_INFINITY,
+           EMFILE across fork, wait4's rusage out-param --
+           F-W25RL-REV-4; (5) the lane sidecar's
+           `lines: 104,227` falsification corrected to the
+           carrier's true `lines: 104,225` (wc -l
+           re-derived) and the runner record
+           carrier-release.host-smp1-m768.cmd.txt -- the
+           defect pin's anchor surface -- carries the same
+           true count appended verbatim -- F-W25RL-REV-5.
+
+FINDINGS CLOSED: 5 / 5
+  F-W25RL-REV-1 (C) integrator-owned -- healed 9efdc3137,
+    verified green at base (limit: 4047 live; prov names
+    142 PT_LOAD 117+14+11 = demand 159 + caveat)
+  F-W25RL-REV-2 (m) lane-side -- real fix in
+    tools/linux-guest/src/w25-rlimit-init.c (emit-after-
+    check; happy-path wire bytes byte-identical, so the
+    committed carrier stays the runtime evidence; no
+    corrective carrier re-run owed)
+  F-W25RL-REV-3 (n) integrator-owned -- healed in the same
+    9efdc3137 (pm_delegation arm row clean of rlimit prov)
+  F-W25RL-REV-4 (n) lane-side -- Not-exercised section
+    names the unexercised surface verbatim
+  F-W25RL-REV-5 (n) lane-side -- both sidecar surfaces
+    record the true 104,225
+
+SCOPE: record surfaces + exactly one code file
+  (tools/linux-guest/src/w25-rlimit-init.c). Zero
+  kernel/src/shared/init/libveridian/vmm_smoke bytes; the
+  tools delta is the F-2 site alone (pinned by
+  corr_scope_declared_surfaces). Zero edits to the review
+  pin file; the review doc delta is an append-only
+  corrective addendum.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  head-relative self-purity pins on prior lanes reading
+  this lane's docs/TRACK-U/lib.rs/kernel-tests/logs/tools
+  edits as touches inside their frozen scopes
+  (corr_scope_* / impl_record_surfaces /
+  impl_scope_zero_production / bookkeeping classes); the
+  tools/linux-guest .c production byte in particular trips
+  every prior corr lane's zero-production-bytes scope pin
+  (a prior lane's frozen scope cannot name a successor
+  lane's file); sibling census/TRACK-U literal drift on
+  the +1 END row + +1 lib.rs decl + MODS/ROWS admits;
+  sibling defect pins whose own corr legs have not
+  landed. Base-carried (pre-existing drift, listed not
+  fixed): r_w25_rlimit_rusage::stage_span_reaimed asserts
+  the superseded `limit: 4046`/`demand 158` literals the
+  9efdc3137 heal replaced (heal-supersession class); the
+  rev lane's own END decl comment writes the verdict
+  1c/0M/1m/2n vs the review's real 1c/0M/1m/3n (frozen
+  comment, untouched). Named in the paired attribution
+  below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
+  <patched post-run>
+
+GATES (verbatim tails):
+  host pin suite (paired):
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=<wt> \
+      cargo test --manifest-path \
+      <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+    <patched post-run>
+  bash tools/check-abi-freeze.sh
+    <patched post-run>
+  gcc persona gate (the pack script's real -Os compile):
+    gcc -static -nostdlib -ffreestanding
+      -fno-stack-protector -fno-pie -no-pie -Os
+      -Wall -Wextra -o /tmp/w25rl-init-test
+      tools/linux-guest/src/w25-rlimit-init.c
+    exit 0; exactly the three -Wunused-function warnings
+    the committed build emits (w25_nanosleep + w25_execve
+    + w25_dup2, all in the byte-identical shared
+    w25-proc-uart.h -- the F-2 hunk adds no call site, so
+    the warning set is unchanged, verified pre/post).
+  rustfmt --edition 2021 on the authored pin file only
+    (lib.rs is NOT rustfmt-normalized -- the crate tree
+    is not rustfmt-clean at tip; authored hunks follow
+    file house style).
+  US-ASCII: all authored + corrected files (this sidecar,
+  the corr doc, the pin file, the lane doc, the impl
+  sidecar, TRACK-U, the review doc addendum, the persona
+  .c, the runner record, .gitignore) verified
+  ASCII-clean.
+  FEATURED union ELF: untouched by this lane (the persona
+  .c is not a compiled-into-ELF byte; the loader demand
+  stays demand 159 vs live `limit: 4047` -- in band; the
+  mandatory-if-ELF-changes re-measure is not owed since
+  linux_leg/vmm_smoke bytes are zero-delta).

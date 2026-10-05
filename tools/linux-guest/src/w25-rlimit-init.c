@@ -244,8 +244,8 @@ void w25_main(void)
     long rc, w, kid_rc, c, c2;
     int st = 0;
     int opn, nth, cls, i;
-    int grl_ok, srl_ok, emf_ok, rst_ok, rus_ok, kid_ok, xit_ok;
-    int ruc_ok, cor_ok, epm_ok, inv_ok, ok;
+    int grl_ok, srl_ok, emf_ok, rst_ok, spn_ok, rus_ok;
+    int kid_ok, xit_ok, ruc_ok, cor_ok, epm_ok, inv_ok, ok;
     unsigned long oc = 0, om = 0;
 
     w25_ln_reset(&ln);
@@ -371,21 +371,34 @@ void w25_main(void)
      * real peak to report -- the exec'd binary's own mappings
      * alone answered mx=0 verbatim on the first carrier pass
      * -- then ~250M iterations so utime/stime lands nonzero.
-     * The mmap outcome prints verbatim either way. */
+     * Emit-after-check: the counted mark prints only inside
+     * the mmap-verdict branch with the ok field derived, not
+     * a literal; a refusal rides `w25rl fail spn` carrying the
+     * verbatim map= rc and parks (no pressed pages means rus
+     * would read mx=0 anyway -- recorded, not claimed). */
     {
         unsigned long pg = 0;
         long mb = rss_press(4UL * 1024 * 1024, &pg);
         spin_cycles(250000000UL);
-        w25_ln_str(&ln, "veridian-ldd guest: w25rl spn map=");
-        if (mb < 0)
+        spn_ok = mb >= 0;
+        if (spn_ok) {
+            w25_ln_str(&ln, "veridian-ldd guest: w25rl spn map=ok");
+        } else {
+            w25_ln_str(&ln, "veridian-ldd guest: w25rl fail spn"
+                            " map=");
             rl_ln_long(&ln, mb);
-        else
-            w25_ln_str(&ln, "ok");
+        }
         w25_ln_str(&ln, " pg=");
         w25_ln_u32(&ln, pg);
-        w25_ln_str(&ln, " n=250000000 ok=1");
+        w25_ln_str(&ln, " n=250000000");
+        if (spn_ok) {
+            w25_ln_str(&ln, " ok=");
+            w25_ln_u32(&ln, (unsigned long)spn_ok);
+        }
         w25_ln_flush(&ln);
     }
+    if (!spn_ok)
+        park();
 
     /* --- rus leg: getrusage(RUSAGE_SELF) --------------------------
      * the three field classes the brief names: ru_utime or
@@ -556,9 +569,9 @@ void w25_main(void)
     }
     w25_ln_flush(&ln);
 
-    ok = grl_ok && srl_ok && emf_ok && rst_ok && rus_ok
-         && kid_ok && xit_ok && ruc_ok && cor_ok && epm_ok
-         && inv_ok;
+    ok = grl_ok && srl_ok && emf_ok && rst_ok && spn_ok
+         && rus_ok && kid_ok && xit_ok && ruc_ok && cor_ok
+         && epm_ok && inv_ok;
     /* Every `all` field derives from a recorded stage -- one
      * emission per stage is what the census counts. */
     w25_ln_str(&ln, "veridian-ldd guest: w25rl all grl=");
@@ -569,7 +582,9 @@ void w25_main(void)
     w25_ln_u32(&ln, (unsigned long)emf_ok);
     w25_ln_str(&ln, " rst=");
     w25_ln_u32(&ln, (unsigned long)rst_ok);
-    w25_ln_str(&ln, " spn=1 rus=");
+    w25_ln_str(&ln, " spn=");
+    w25_ln_u32(&ln, (unsigned long)spn_ok);
+    w25_ln_str(&ln, " rus=");
     w25_ln_u32(&ln, (unsigned long)rus_ok);
     w25_ln_str(&ln, " kid=");
     w25_ln_u32(&ln, (unsigned long)kid_ok);

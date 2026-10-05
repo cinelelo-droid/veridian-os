@@ -11758,6 +11758,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_posix_timer", /* Re-aim (corr-w25-posix-timer): corr pin mod admitted sorted */
         "r_corr_w25_pthread", /* Re-aim (corr-w25-pthread): corr pin mod admitted sorted */
         "r_corr_w25_ptrace", /* Re-aim (corr-w25-ptrace): corr pin mod admitted sorted */
+        "r_corr_w25_rlimit_rusage", /* Re-aim (corr-w25-rlimit-rusage): corr pin mod admitted sorted */
         "r_corr_w25_rtc_wallclock", /* Re-aim (corr-w25-rtc-wallclock): corr pin mod admitted sorted */
         "r_corr_w25_signal_delivery", /* Re-aim (corr-w25-signal-delivery): corr pin mod admitted sorted */
         "r_corr_w25_signalfd", /* Re-aim (corr-w25-signalfd): corr pin mod admitted sorted */
@@ -13423,6 +13424,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-ptrace |", /* Re-aim (corr-w25-ptrace): corr ledger row admitted pair-adjacent to the impl/rev rows */
         "| w25-rlimit-rusage |", /* Re-aim (w25-rlimit-rusage): this lane's ledger row admitted sorted */
         "| w25-rlimit-rusage-rev |", /* Re-aim (rev-w25-rlimit-rusage): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-rlimit-rusage |", /* Re-aim (corr-w25-rlimit-rusage): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-rtc-wallclock |", /* Re-aim (w25-rtc-wallclock): this lane's ledger row admitted sorted */
         "| w25-rtc-wallclock-rev |", /* Re-aim (rev-w25-rtc-wallclock): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-signal-delivery |", /* Re-aim (w25-signal-delivery): this lane's ledger row admitted sorted */
@@ -24200,3 +24202,28 @@ pub mod r_corr_w25_dns_resolve;
 // the successor_admits hatch. /* Re-aim
 // (rev-w25-rlimit-rusage): this lane's END decl */
 pub mod r_rev_w25_rlimit_rusage;
+// Lane `corr-w25-rlimit-rusage` (corrective for
+// rev-w25-rlimit-rusage's five findings; REVISE
+// 1c/0M/1m/3n; branched off `wave1/integration` tip
+// `10ef2adec` carrying the review's own merge plus the
+// integrator heal `9efdc3137`). F-1 (C) + F-3 (n)
+// integrator-owned, verified green at base, untouched;
+// F-2 (m) real fix in
+// tools/linux-guest/src/w25-rlimit-init.c -- the spn
+// counted mark emits only after the mmap-verdict rc check
+// with a `w25rl fail spn` path and derived ok field;
+// happy-path wire bytes byte-identical (the committed
+// carrier stays the runtime evidence). F-4 (n) the
+// lane doc's Not-exercised section names the unexercised
+// surface verbatim; F-5 (n) both sidecar surfaces record
+// the true `lines: 104,225`. Zero kernel/src/shared/
+// init/libveridian/vmm_smoke bytes; the tools delta is the
+// F-2 site alone. Pins
+// kernel/tests/r01a-host/src/r_corr_w25_rlimit_rusage.rs;
+// doc docs/tracku/CORR_W25_RLIMIT_RUSAGE.md; sidecar
+// kernel/logs/solo-integration/corr-w25-rlimit-rusage.cmd.txt;
+// evidence kernel/logs/corr-w25-rlimit-rusage/. Decl at
+// END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim
+// (corr-w25-rlimit-rusage): this lane's END decl */
+pub mod r_corr_w25_rlimit_rusage;
