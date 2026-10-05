@@ -12316,6 +12316,19 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25mq_inh = 0u64;
     let mut w25mq_unl = 0u64;
     let mut w25mq_all = 0u64;
+    let mut w25sf_ini = 0u64;
+    let mut w25sf_sbk = 0u64;
+    let mut w25sf_ins = 0u64;
+    let mut w25sf_sfd = 0u64;
+    let mut w25sf_ega = 0u64;
+    let mut w25sf_pl0 = 0u64;
+    let mut w25sf_kil = 0u64;
+    let mut w25sf_pl1 = 0u64;
+    let mut w25sf_srd = 0u64;
+    let mut w25sf_msk = 0u64;
+    let mut w25sf_ms2 = 0u64;
+    let mut w25sf_unb = 0u64;
+    let mut w25sf_all = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -15370,6 +15383,59 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25mq all ") {
                                             w25mq_all += 1;
+                                        }
+                                        // W25 (signalfd): the signalfd
+                                        // chain's stage markers
+                                        // (`w25sf <stage>`). `sbk fail` /
+                                        // `ins fail` / `sfd fail` /
+                                        // `kil fail` are the abort marks
+                                        // and never count as their stage.
+                                        if uart.line(n).contains("w25sf init ") {
+                                            w25sf_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25sf sbk ")
+                                            && !uart.line(n).contains("sbk fail")
+                                        {
+                                            w25sf_sbk += 1;
+                                        }
+                                        if uart.line(n).contains("w25sf ins ")
+                                            && !uart.line(n).contains("ins fail")
+                                        {
+                                            w25sf_ins += 1;
+                                        }
+                                        if uart.line(n).contains("w25sf sfd ")
+                                            && !uart.line(n).contains("sfd fail")
+                                        {
+                                            w25sf_sfd += 1;
+                                        }
+                                        if uart.line(n).contains("w25sf ega ") {
+                                            w25sf_ega += 1;
+                                        }
+                                        if uart.line(n).contains("w25sf pl0 ") {
+                                            w25sf_pl0 += 1;
+                                        }
+                                        if uart.line(n).contains("w25sf kil ")
+                                            && !uart.line(n).contains("kil fail")
+                                        {
+                                            w25sf_kil += 1;
+                                        }
+                                        if uart.line(n).contains("w25sf pl1 ") {
+                                            w25sf_pl1 += 1;
+                                        }
+                                        if uart.line(n).contains("w25sf srd ") {
+                                            w25sf_srd += 1;
+                                        }
+                                        if uart.line(n).contains("w25sf msk ") {
+                                            w25sf_msk += 1;
+                                        }
+                                        if uart.line(n).contains("w25sf ms2 ") {
+                                            w25sf_ms2 += 1;
+                                        }
+                                        if uart.line(n).contains("w25sf unb ") {
+                                            w25sf_unb += 1;
+                                        }
+                                        if uart.line(n).contains("w25sf all ") {
+                                            w25sf_all += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -19561,6 +19627,53 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25mq all ") {
             w25mq_all += 1;
         }
+        if uart.line(uart.pending()).contains("w25sf init ") {
+            w25sf_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sf sbk ")
+            && !uart.line(uart.pending()).contains("sbk fail")
+        {
+            w25sf_sbk += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sf ins ")
+            && !uart.line(uart.pending()).contains("ins fail")
+        {
+            w25sf_ins += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sf sfd ")
+            && !uart.line(uart.pending()).contains("sfd fail")
+        {
+            w25sf_sfd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sf ega ") {
+            w25sf_ega += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sf pl0 ") {
+            w25sf_pl0 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sf kil ")
+            && !uart.line(uart.pending()).contains("kil fail")
+        {
+            w25sf_kil += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sf pl1 ") {
+            w25sf_pl1 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sf srd ") {
+            w25sf_srd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sf msk ") {
+            w25sf_msk += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sf ms2 ") {
+            w25sf_ms2 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sf unb ") {
+            w25sf_unb += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sf all ") {
+            w25sf_all += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -20909,6 +21022,39 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25mq_unl);
     print(" all=");
     print_u64(w25mq_all);
+    print("\n");
+
+    // W25 (signalfd) census: the signalfd marker-line ledger,
+    // leg-verified -- every `init`/`sbk`/`ins`/`sfd`/`ega`/`pl0`/
+    // `kil`/`pl1`/`srd`/`msk`/`ms2`/`unb`/`all` line the UART door
+    // carried; any short count names the signalfd step the wire
+    // never saw.
+    print("[vmm_smoke] w25sf done: ini=");
+    print_u64(w25sf_ini);
+    print(" sbk=");
+    print_u64(w25sf_sbk);
+    print(" ins=");
+    print_u64(w25sf_ins);
+    print(" sfd=");
+    print_u64(w25sf_sfd);
+    print(" ega=");
+    print_u64(w25sf_ega);
+    print(" pl0=");
+    print_u64(w25sf_pl0);
+    print(" kil=");
+    print_u64(w25sf_kil);
+    print(" pl1=");
+    print_u64(w25sf_pl1);
+    print(" srd=");
+    print_u64(w25sf_srd);
+    print(" msk=");
+    print_u64(w25sf_msk);
+    print(" ms2=");
+    print_u64(w25sf_ms2);
+    print(" unb=");
+    print_u64(w25sf_unb);
+    print(" all=");
+    print_u64(w25sf_all);
     print("\n");
 
     // W18 (syscall-census) census: the exit-sampled frame ledger --

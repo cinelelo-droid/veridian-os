@@ -1050,3 +1050,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # determinism gate logs)
 !kernel/logs/corr-w25-inotify/**/*.log
 !kernel/logs/corr-w25-inotify/**/*.txt
+
+# w25-signalfd lane evidence dir (the carrier log + cmd.txt
+# record under kernel/logs/w25-signalfd/)
+!kernel/logs/w25-signalfd/**/*.log
+!kernel/logs/w25-signalfd/**/*.txt
