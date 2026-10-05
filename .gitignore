@@ -1274,3 +1274,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # block + restores the dropped lines/row texts).
 !kernel/logs/audit-merge-37/**/*.log
 !kernel/logs/audit-merge-37/**/*.txt
+
+# w25-sched lane evidence dir (the carrier log + the
+# runner's cmd.txt record + the pre-aim baseline-denial
+# log under kernel/logs/w25-sched/).
+!kernel/logs/w25-sched/**/*.log
+!kernel/logs/w25-sched/**/*.txt
