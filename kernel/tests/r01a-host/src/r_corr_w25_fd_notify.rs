@@ -272,12 +272,12 @@ mod tests {
            heal literals 4030/125/142 -> 4031/126/143; assertions
            keep their meaning (pin cites the LIVE heal's own
            literals), only the literals re-aimed. */
-        assert!(loader.contains("limit: 4032") /* Re-aim (integrator): epoll union 144 */);
+        assert!(loader.contains("limit: 4033") /* Re-aim (integrator): fifo-pipe union 145 */);
         assert!(
-            loader.contains("127 PT_LOAD pages (103+13+11)") /* Re-aim (integrator): epoll union */,
+            loader.contains("128 PT_LOAD pages (104+13+11)") /* Re-aim (integrator): fifo-pipe union */,
             "live heal PT_LOAD literal missing"
         );
-        assert!(loader.contains("demand 144") /* Re-aim (integrator): epoll union */, "live heal demand missing");
+        assert!(loader.contains("demand 145") /* Re-aim (integrator): fifo-pipe union */, "live heal demand missing");
         // The predecessor heal's literals remain in the chain
         // (the earlier blocks are honest provenance).
         assert!(loader.contains("124 PT_LOAD"));
@@ -287,7 +287,7 @@ mod tests {
            literals 125/142 -> 126/143. */
         let pin = read_anchor(IMPL_PIN);
         assert!(
-            pin.contains("127 PT_LOAD") && pin.contains("demand 144") /* Re-aim (integrator): epoll union */,
+            pin.contains("128 PT_LOAD") && pin.contains("demand 145") /* Re-aim (integrator): fifo-pipe union */,
             "impl pin still cites only the predecessor literals"
         );
     }
