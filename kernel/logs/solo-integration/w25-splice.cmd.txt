@@ -13,9 +13,13 @@ PR:        opened against wave1/integration (URL in TRACK-U row's
 
 VERDICT:   FIXED -- all thirteen stage marks green end-to-end on
            real KVM: fd->pipe->fd byte-exact (8192 bytes, no
-           userspace copy), SPLICE_F_NONBLOCK -EAGAIN both
-           directions, vmsplice SPLICE_F_GIFT 5196 through the
-           pipe, tee 4096-byte non-consuming duplicate.
+           userspace copy), the ein/eou probes answer -EAGAIN in
+           both directions on the O_NONBLOCK descriptor pair (the
+           SPLICE_F_NONBLOCK flag word is what fl= records --
+           passed, unisolated; flags=0 would answer identically
+           on these descriptors), vmsplice SPLICE_F_GIFT 5196
+           through the pipe, tee 4096-byte non-consuming
+           duplicate.
 
 GOAL EVIDENCE (verbatim marks, kernel/logs/w25-splice/
 carrier-release.host-smp1-m768.log, 111,400 lines, sha256
@@ -71,11 +75,11 @@ exit_status=0, zero panic/BUG/Oops/vec=0xd):
   init < pw < mnt < mkf < pip < sp1 < sp2 < cmp < ein < eou
        < vms < tee < all < census.
 
-PERSONA:   tools/linux-guest/src/w25-splice-init.c (470 lines)
+PERSONA:   tools/linux-guest/src/w25-splice-init.c (499 lines)
            -- hush (w25iz uncounted marks) -> init -> block-wait
            -> mount -> mkfile -> pipe2 -> sp1 -> sp2 -> cmp ->
            ein -> eou -> vms -> tee -> all -> park(pause loop)
-  door:    tools/linux-guest/src/w25-splice-uart.h (102 lines)
+  door:    tools/linux-guest/src/w25-splice-uart.h (114 lines)
            -- x86_64 nr 275/276/278/293 (splice/tee/vmsplice/
            pipe2), SPLICE_F_* flags, O_CREAT/O_CLOEXEC, EAGAIN,
            16-byte iovec, w25_sc6 six-arg door (arg6 = r9, the
@@ -99,6 +103,15 @@ PERSONA:   tools/linux-guest/src/w25-splice-init.c (470 lines)
            (-Os freestanding no-pie, ~10.8KB -- inside the payload
            window shared with the bzImage); initramfs cpio sha256
            d4003871f86cc2940cfc4a19e071fad62d83b0c2eacc738819d3ede314bcb5ce
+
+WIRE DAMAGE disclosed (record-side): two of the three w25iz hush
+  marks carry garbled bytes on the wire -- :43457 `[guest]
+  ?veridian-ldd guest:e w25icz prhintk-omute  rc=1w` (rc=1, the
+  mute succeeded; bytes shredded host-side) and :44629 `[guest]
+  ver1idian-ldd guest: w25iz echo-off rc=0` (leading byte
+  shredded); only :45618 `w25iz mounts=0` is clean. The mute's
+  success proof (rc=1) is read from the garbled line as-emitted;
+  the garble is named here rather than normalized.
 
 CARRIER invocation (run from repo root):
   tools/linux-guest/build.sh   # buildroot-2026.08, linux 7.1.13
@@ -125,9 +138,15 @@ CENSUS machinery (vmm_smoke, test domain):
   fail marks, four guards, no dead guard (init has no fail mark);
   teardown prints "w25sp done: ini= pw= mnt= mkf= pip= sp1= sp2=
   cmp= ein= eou= vms= tee= all=" after the w25ss done block. The
-  served sibling censuses stay byte-identical in shape (w25fp/w25in/
-  w25ss all-zero fields); the `w25sp`/`w25iz` prefixes are unused
-  elsewhere (collision-checked at authoring, repo-wide grep).
+  served sibling censuses stay byte-identical in shape -- the
+  all-zero set is the fifo-shape w25fp census (:111388) plus
+  w25in/w25ss (:111390/:111391); the gen=0 feed cited below
+  (:107731) pairs instead with the fileio-shape w25fp census at
+  :111381, which reports img=1 stq=250 (a different field shape
+  under the same prefix). The `w25sp` prefix is lane-unique
+  (collision-checked at authoring, repo-wide grep); `w25iz` is
+  shared with the w25-inotify persona's own hush marks (six emit
+  sites in w25-inotify-init.c).
 
 FOREIGN STAGED FEEDS (same class as corr-w25-fifo-pipe's
   F-W25FP-REV-3 disclosure): the union leg's staged-script feeder

@@ -11751,6 +11751,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_pthread", /* Re-aim (corr-w25-pthread): corr pin mod admitted sorted */
         "r_corr_w25_rtc_wallclock", /* Re-aim (corr-w25-rtc-wallclock): corr pin mod admitted sorted */
         "r_corr_w25_signal_delivery", /* Re-aim (corr-w25-signal-delivery): corr pin mod admitted sorted */
+        "r_corr_w25_splice", /* Re-aim (corr-w25-splice): corr pin mod admitted sorted */
         "r_corr_w25_sysv_shm", /* Re-aim (corr-w25-sysv-shm): corr pin mod admitted sorted */
         "r_corr_w25_tcp_listen", /* Re-aim (corr-w25-tcp-listen): corr pin mod admitted sorted */
         "r_corr_w25_udp_datagram", /* Re-aim (corr-w25-udp-datagram): corr pin mod admitted sorted */
@@ -12821,6 +12822,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-pthread |", /* Re-aim (corr-w25-pthread): corr ledger row admitted sorted */
         "| corr-w25-rtc-wallclock |", /* Re-aim (corr-w25-rtc-wallclock): corr ledger row admitted sorted */
         "| corr-w25-signal-delivery |", /* Re-aim (corr-w25-signal-delivery): corr ledger row admitted sorted */
+        "| corr-w25-splice |", /* Re-aim (corr-w25-splice): corr ledger row admitted sorted */
         "| corr-w25-sysv-shm |", /* Re-aim (corr-w25-sysv-shm): corr ledger row admitted sorted */
         "| corr-w25-tcp-listen |", /* Re-aim (corr-w25-tcp-listen): corr ledger row admitted sorted */
         "| corr-w25-udp-datagram |", /* Re-aim (corr-w25-udp-datagram): corr ledger row admitted sorted */
@@ -23287,3 +23289,27 @@ pub mod r_rev_w25_posix_mq;
 // successor_admits hatch. /* Re-aim (rev-w25-splice):
 // this lane's END decl */
 pub mod r_rev_w25_splice;
+
+
+// LANE corr-w25-splice -- the corrective leg closing the
+// six findings of `rev-w25-splice` (REVISE 0c/0M/1m/5n;
+// review doc `docs/reviews/REVIEW-W25-SPLICE.md`, merged
+// at `4ce57e000`). Record-domain only: every fix is
+// claim-text on `docs/tracku/W25_SPLICE.md` or the impl
+// sidecar `kernel/logs/solo-integration/w25-splice.cmd.txt`
+// -- the -EAGAIN claim re-scoped to the O_NONBLOCK
+// descriptor pair (F-1), the census claim bound to the
+// fail line with emit-before-check disclosed (F-2), real
+// persona line counts 499/114 (F-3), prefix uniqueness
+// scoped to w25sp with w25iz named shared with w25-inotify
+// (F-4), the w25fp all-zero set named by census shape
+// (F-5), and the WIRE DAMAGE disclosure quoting the
+// carrier's garbled hush bytes verbatim (F-6). Zero edits
+// to the review pin file / review doc findings (append-only
+// corrective addendum); zero code bytes in the lane delta.
+// Doc docs/tracku/CORR_W25_SPLICE.md; sidecar
+// kernel/logs/solo-integration/corr-w25-splice.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w25-splice):
+// this lane's END decl */
+pub mod r_corr_w25_splice;
