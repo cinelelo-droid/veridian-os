@@ -587,7 +587,7 @@ mod tests {
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4041",
+            "limit: 4043",
             "Re-aim (w25-sysv-sem",
             "136 PT_LOAD",
             "demand 153",

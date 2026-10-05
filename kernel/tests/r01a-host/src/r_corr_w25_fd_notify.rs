@@ -272,7 +272,7 @@ mod tests {
            heal literals 4030/125/142 -> 4031/126/143; assertions
            keep their meaning (pin cites the LIVE heal's own
            literals), only the literals re-aimed. */
-        assert!(loader.contains("limit: 4041" /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */) /* Re-aim (integrator): fifo-pipe union 145 */);
+        assert!(loader.contains("limit: 4043" /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */) /* Re-aim (integrator): fifo-pipe union 145 */);
         assert!(
             loader.contains("134 PT_LOAD pages (109+14+11)") /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fifo-pipe union */,
             "live heal PT_LOAD literal missing"

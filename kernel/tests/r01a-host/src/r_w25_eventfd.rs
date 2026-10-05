@@ -550,7 +550,7 @@ mod tests {
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4041", /* Re-aim (w25-eventfd): union re-measure, merged truth */
+            "limit: 4043", /* Re-aim (w25-eventfd): union re-measure, merged truth */
             "Re-aim (w25-eventfd union, FEATURED re-measure)",
             "136 PT_LOAD pages (111+14+11)",
             "demand 153",
