@@ -557,12 +557,16 @@ mod tests {
     fn emit_after_check_contract() {
         let c = read_anchor(INIT_C);
         // ini: emit precedes its own bound -- the one
-        // violation (F-W25MD-REV-1).
+        // violation (F-W25MD-REV-1). /* Re-aim
+        // (integrator, corr-w25-memfd-seal): the corr fix
+        // moved the emit behind the pid gate -- the
+        // contract now asserts the fixed ordering
+        // (gate < emit), same needles. */
         let ini_emit = line_idx(&c, "w25md ini pid=");
         let ini_gate = line_idx(&c, "if (pid != 1)");
         assert!(
-            ini_emit < ini_gate,
-            "ini emit no longer precedes its pid gate"
+            ini_gate < ini_emit,
+            "ini emit must follow its pid gate (corr-w25-memfd-seal)"
         );
         // Every other counted stage's emit literal follows
         // its `*_ok` assignment AND sits inside a gated
