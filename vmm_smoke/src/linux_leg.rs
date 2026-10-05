@@ -12398,6 +12398,18 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25sx_udo = 0u64;
     let mut w25sx_brm = 0u64;
     let mut w25sx_drm = 0u64;
+    let mut w25km_ini = 0u64;
+    let mut w25km_opn = 0u64;
+    let mut w25km_wrt = 0u64;
+    let mut w25km_szb = 0u64;
+    let mut w25km_szu = 0u64;
+    let mut w25km_red = 0u64;
+    let mut w25km_su2 = 0u64;
+    let mut w25km_d2q = 0u64;
+    let mut w25km_ral = 0u64;
+    let mut w25km_inv = 0u64;
+    let mut w25km_enf = 0u64;
+    let mut w25km_all = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -15708,6 +15720,53 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25sx drm ") {
                                             w25sx_drm += 1;
+                                        }
+                                        // W25 (syslog-kmsg): the
+                                        // kernel-log-boundary chain's
+                                        // stage markers (`w25km
+                                        // <stage>`). `opn fail` /
+                                        // `wrt fail` are the abort
+                                        // marks and never count as
+                                        // their stage.
+                                        if uart.line(n).contains("w25km init ") {
+                                            w25km_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25km opn ")
+                                            && !uart.line(n).contains("opn fail")
+                                        {
+                                            w25km_opn += 1;
+                                        }
+                                        if uart.line(n).contains("w25km wrt ")
+                                            && !uart.line(n).contains("wrt fail")
+                                        {
+                                            w25km_wrt += 1;
+                                        }
+                                        if uart.line(n).contains("w25km szb ") {
+                                            w25km_szb += 1;
+                                        }
+                                        if uart.line(n).contains("w25km szu ") {
+                                            w25km_szu += 1;
+                                        }
+                                        if uart.line(n).contains("w25km red ") {
+                                            w25km_red += 1;
+                                        }
+                                        if uart.line(n).contains("w25km su2 ") {
+                                            w25km_su2 += 1;
+                                        }
+                                        if uart.line(n).contains("w25km d2q ") {
+                                            w25km_d2q += 1;
+                                        }
+                                        if uart.line(n).contains("w25km ral ") {
+                                            w25km_ral += 1;
+                                        }
+                                        if uart.line(n).contains("w25km inv ") {
+                                            w25km_inv += 1;
+                                        }
+                                        if uart.line(n).contains("w25km enf ") {
+                                            w25km_enf += 1;
+                                        }
+                                        if uart.line(n).contains("w25km all ") {
+                                            w25km_all += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -20136,6 +20195,46 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25sx drm ") {
             w25sx_drm += 1;
         }
+        if uart.line(uart.pending()).contains("w25km init ") {
+            w25km_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25km opn ")
+            && !uart.line(uart.pending()).contains("opn fail")
+        {
+            w25km_opn += 1;
+        }
+        if uart.line(uart.pending()).contains("w25km wrt ")
+            && !uart.line(uart.pending()).contains("wrt fail")
+        {
+            w25km_wrt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25km szb ") {
+            w25km_szb += 1;
+        }
+        if uart.line(uart.pending()).contains("w25km szu ") {
+            w25km_szu += 1;
+        }
+        if uart.line(uart.pending()).contains("w25km red ") {
+            w25km_red += 1;
+        }
+        if uart.line(uart.pending()).contains("w25km su2 ") {
+            w25km_su2 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25km d2q ") {
+            w25km_d2q += 1;
+        }
+        if uart.line(uart.pending()).contains("w25km ral ") {
+            w25km_ral += 1;
+        }
+        if uart.line(uart.pending()).contains("w25km inv ") {
+            w25km_inv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25km enf ") {
+            w25km_enf += 1;
+        }
+        if uart.line(uart.pending()).contains("w25km all ") {
+            w25km_all += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -21589,6 +21688,37 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25ef_all);
     print(" wr=");
     print_u64(w25ec_wr);
+    print("\n");
+
+    // W25 (syslog-kmsg) census: the kernel-log-boundary
+    // marker-line ledger, leg-verified -- every `init`/`opn`/
+    // `wrt`/`szb`/`szu`/`red`/`su2`/`d2q`/`ral`/`inv`/`enf`/
+    // `all` line the UART door carried; any short count names
+    // the kmsg stage the wire never saw.
+    print("[vmm_smoke] w25km done: ini=");
+    print_u64(w25km_ini);
+    print(" opn=");
+    print_u64(w25km_opn);
+    print(" wrt=");
+    print_u64(w25km_wrt);
+    print(" szb=");
+    print_u64(w25km_szb);
+    print(" szu=");
+    print_u64(w25km_szu);
+    print(" red=");
+    print_u64(w25km_red);
+    print(" su2=");
+    print_u64(w25km_su2);
+    print(" d2q=");
+    print_u64(w25km_d2q);
+    print(" ral=");
+    print_u64(w25km_ral);
+    print(" inv=");
+    print_u64(w25km_inv);
+    print(" enf=");
+    print_u64(w25km_enf);
+    print(" all=");
+    print_u64(w25km_all);
     print("\n");
 
     // W18 (syscall-census) census: the exit-sampled frame ledger --

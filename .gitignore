@@ -1116,3 +1116,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # evidence slices + source audit + paired suite diff)
 !kernel/logs/rev-w25-sysv-sem/**/*.log
 !kernel/logs/rev-w25-sysv-sem/**/*.txt
+
+# w25-syslog-kmsg lane evidence dir (the carrier log + cmd.txt
+# record under kernel/logs/w25-syslog-kmsg/)
+!kernel/logs/w25-syslog-kmsg/**/*.log
+!kernel/logs/w25-syslog-kmsg/**/*.txt
