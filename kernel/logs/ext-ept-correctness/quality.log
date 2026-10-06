@@ -17,3 +17,6 @@ PASS: 22 production/harness input hashes current; production/frozen/ELF/loader d
 PASS: committed pin assertions byte-identical to f97cbf42a; declaration census897; one END module and one END row
 PASS: final own pins10/0; final PR-range ABI PASS; source/report-only publication delta preserves paired suite classification
 PASS: publication merge-base still04632c341; upstream63ef2a1cf has identical ELF/frozen/VMM inputs; successful FEATURED union re-measure reproduces b69f4d03 and demand174 after sparse-checkout ENOSPC recovery
+PASS: final observed PR-base0c969804f production union verified; PT_LOAD132+15+11 plus17=demand175; ELF 97f0477c1c8099c74e3a56f8b12f84ea27466957a5868b62e9f8302e2b3aabcc; upstream loader capacity175; own production/ELF delta zero
+BOUND: PR543 remains draft; mergeable=false after upstream advance; requested fork/paired merge-base04632c341 retained
+PASS: final0c969804f report update rechecked: own pins10/0; PR-range ABI PASS; zero source/assertion/frozen delta; ASCII and all input/artifact hashes current; own rustfmt and diff whitespace checks clean

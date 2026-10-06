@@ -251,3 +251,23 @@ ELF union (this lane adds zero ELF inputs). A fresh FEATURED build on that
 rolled back by git; a sparse checkout excluding kernel/logs succeeded.
 This is a recovered checkout resource bound, not an unperformed ELF gate.
 Paired tests remain correctly anchored to the actual PR merge-base04632c341.
+
+The PR's base moved once more during creation, to
+`0c969804f70bcc0231e7bba9578c06c0f441f6ad` (upstream w25-xattr).
+This upstream change adds VMM census code and raises the existing loader
+capacity to 175. A fresh FEATURED build on that final observed base verifies
+**132+15+11=158 PT_LOAD pages, +16 stack +1 DDENV = demand 175**,
+with band **3888..4063** and ELF SHA256
+`97f0477c1c8099c74e3a56f8b12f84ea27466957a5868b62e9f8302e2b3aabcc`.
+Because this lane changes zero ELF inputs, that view is also its production
+union with the final observed PR base. The 174-page measurements above remain
+historical results for the requested task tip and the 63ef2a1cf view. The
+one-page growth belongs to upstream w25-xattr; this lane adds no demand and
+needs no additional loader clause.
+
+PR #543 remains a draft on the requested 04632c341 fork. GitHub reports
+mergeable=false after the upstream advance; integration bookkeeping conflicts
+are an explicit publication bound. The actual merge-base is still 04632c341,
+so the paired source/assertion gates retain that correct baseline. Resolving
+upstream integration records is separate from authorizing the frozen-kernel
+fixes, and neither is claimed complete by this scope-stop report.

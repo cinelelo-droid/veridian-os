@@ -177,3 +177,48 @@ readelf output byte-identical to featured-readelf.log; PT_LOAD pages131+15+11, d
 Final publication-note own-pin recheck from neutral /tmp: exit0
 test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 12076 filtered out; finished in 2.93s
 An extra invocation from repository cwd failed with E0152 (build-std duplicate core); corrected by the documented neutral-directory invocation. This is a recovered invocation error, not a suite SIGKILL or unresolved pin failure.
+
+Final observed PR-base production union:
+PR #543 base=0c969804f70bcc0231e7bba9578c06c0f441f6ad; draft=true; mergeable=false (integration bookkeeping bound).
+Requested branch fork/actual merge-base remains04632c341d932aa46b4a28d86803e0c69c82a84a; no rebase or production edits claimed.
+The upstream w25-xattr delta changes vmm_smoke/src/linux_leg.rs and the loader capacity; the lane's own ELF-input delta remains zero.
+cd /workspace/ext-ept-publication-base (detached 0c969804f70bcc0231e7bba9578c06c0f441f6ad, sparse checkout excluding kernel/logs)
+CARGO_BUILD_JOBS=2 CARGO_TARGET_DIR=/workspace/veridian-os/target RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" cargo +nightly-2026-09-02 build -p vmm_smoke --target x86_64-unknown-none --release --features w22-virtio-console
+exit0
+     |     ^^^^^^^^^^
+
+warning: `vmm_smoke` (bin "vmm_smoke") generated 3 warnings
+    Finished `release` profile [optimized] target(s) in 19.31s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+readelf -lW /workspace/veridian-os/target/x86_64-unknown-none/release/vmm_smoke
+
+Elf file type is EXEC (Executable file)
+Entry point 0x463a04
+There are 3 program headers, starting at offset 64
+
+Program Headers:
+  Type           Offset   VirtAddr           PhysAddr           FileSiz  MemSiz   Flg Align
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x084000 0x084000 R E 0x1000
+  LOAD           0x085000 0x0000000000484000 0x0000000000484000 0x00ee08 0x00ee08 R   0x1000
+  LOAD           0x094000 0x0000000000493000 0x0000000000493000 0x00a9c8 0x00a9c8 RW  0x1000
+
+ Section to Segment mapping:
+  Segment Sections...
+   00     .text 
+   01     .echo_srv.text .registry_srv.text .shmem_srv.text .console_srv.text .shell.text .rodata 
+   02     .data .got 
+
+ELF SHA256 97f0477c1c8099c74e3a56f8b12f84ea27466957a5868b62e9f8302e2b3aabcc
+PT_LOAD page spans132+15+11=158; stack16; DDENV1; demand175; current-base band3888..4063 capacity175.
+The previous174-page task-tip/63ef2a1cf measurements are preserved as historical gates. Upstream xattr accounts for the growth; no additional lane loader clause.
+Raw final build stdout SHA256 e84bb9f75378bb050961d0aa7b2c1145b066d66d3bbd636764d7cc3a4d41c590
+Raw final readelf stdout SHA256 0e8b3ef399b5f4bb0b1b18d44e0e7bcaeb5bf907786c2f561205ee5d6639b72e
+
+Final final-base-report own-pin check (neutral /tmp):
+RUST_MIN_STACK=16777216 CARGO_BUILD_JOBS=2 CARGO_TARGET_DIR=/workspace/ext-ept-head-host R01A_HOST_REPO_ROOT=/workspace/veridian-os cargo +nightly-2026-09-02 test --manifest-path /workspace/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib r_ext_ept_correctness
+exit0
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 12076 filtered out; finished in 2.44s
+ABI_FREEZE_REPLAY_BASE=04632c341 bash tools/check-abi-freeze.sh
+exit0
+PASS: frozen surface identical to committed manifest (regen provenance verified)
