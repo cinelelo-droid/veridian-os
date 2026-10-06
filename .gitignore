@@ -1631,3 +1631,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/w25-ept-fixes/).
 !kernel/logs/w25-ept-fixes/**/*.log
 !kernel/logs/w25-ept-fixes/**/*.txt
+
+# w25-itimer lane's carrier + gate logs (see
+# kernel/logs/w25-itimer/).
+!kernel/logs/w25-itimer/**/*.log
+!kernel/logs/w25-itimer/**/*.txt

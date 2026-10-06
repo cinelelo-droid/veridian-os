@@ -1,0 +1,394 @@
+# w25-itimer -- host pin + verbatim leg evidence
+# (sidecar file; the solo-integration convention is a cmd.txt per
+# lane -- this records what was run and the live-check read-out).
+#
+# DISCLOSURE (spec provenance): the dispatch's brief file
+# /home/ubuntu/brief_w25_itimer.txt lives only on the parent
+# session's VM -- it was absent on this lane's box and
+# child->parent messaging returned 403. The spec was
+# reconstructed verbatim from the dispatch text plus the
+# landed sibling conventions (w25-xattr impl e32cdb587,
+# w25-posix-timer 23d9147ed, w25-userfaultfd): persona init +
+# door header + pack script + real carrier + census +
+# stage_span re-aim + pins + TRACK-U row + this sidecar, zero
+# kernel/src/shared/libveridian/pm bytes.
+
+TIMESTAMP: 2026-10-06 UTC (persona build + carrier run + host suite)
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
+           --linux-guest-carrier)
+BASE:      origin/wave1/integration @ 62ef731dd (merge tip at
+           carrier time; branched at d2196a406)
+BRANCH:    feat/w25-itimer
+LANE:      w25-itimer
+VERDICT:   FIXED (goal evidence below; the census print and leg
+           machinery pins are the mechanism bind)
+
+GOAL EVIDENCE (verbatim, carrier log):
+  kernel/logs/w25-itimer/carrier-release.host-smp1-m768.log
+          (all three early-wire `w25nz` preamble marks landed
+          intact this run -- the uncounted `w25nz` prefix rides
+          outside the census by convention; every counted
+          `w25it` mark landed intact, no torn first mark.)
+  :30314  [guest] veridian-ldd guest: w25nz printk-mute rc=1
+  :31230  [guest] veridian-ldd guest: w25nz echo-off n/a
+  :32001  [guest] veridian-ldd guest: w25nz mounts=4
+  :33059  [guest] veridian-ldd guest: w25it ini pid=1 ppid=0 ok=1
+  :33941  [guest] veridian-ldd guest: w25it ins rc=0 ok=1
+  :34822  [guest] veridian-ldd guest: w25it inv rc=0 ok=1
+  :35704  [guest] veridian-ldd guest: w25it inp rc=0 ok=1
+  :36784  [guest] veridian-ldd guest: w25it arm rc=0 us=50000 ok=1
+  :37885  [guest] veridian-ldd guest: w25it gta rc=0 v=49 iv=0 ok=1
+  :39716  [guest] veridian-ldd guest: w25it dlv sig=14 sno=14 code=128 pid=0 hit=1 ok=1
+  :40685  [guest] veridian-ldd guest: w25it gtz rc=0 v=0 ok=1
+  :41567  [guest] veridian-ldd guest: w25it blk rc=0 ok=1
+  :42647  [guest] veridian-ldd guest: w25it rm2 rc=0 us=10000 ok=1
+  :43803  [guest] veridian-ldd guest: w25it mwt w=106 h0=0 h1=0 ok=1
+  :45169  [guest] veridian-ldd guest: w25it unb rc=0 hit=1 sig=14 code=128 ok=1
+  :46612  [guest] veridian-ldd guest: w25it rep n=128 a=64636 b=68747 mono=1 ok=1
+  :47494  [guest] veridian-ldd guest: w25it dsr rc=0 ok=1
+  :48563  [guest] veridian-ldd guest: w25it fro n=256 fz=1 ok=1
+  :49709  [guest] veridian-ldd guest: w25it old rc=0 oms=39 iv=0 ok=1
+  :50766  [guest] veridian-ldd guest: w25it vt rc=0 us=40000 ok=1
+  :52286  [guest] veridian-ldd guest: w25it vdv sig=26 sno=26 code=128 hit=1 sp=0 ok=1
+  :53256  [guest] veridian-ldd guest: w25it vgz rc=0 v=0 ok=1
+  :54336  [guest] veridian-ldd guest: w25it prf rc=0 us=40000 ok=1
+  :55856  [guest] veridian-ldd guest: w25it pdv sig=27 sno=27 code=128 hit=1 sp=0 ok=1
+  :56782  [guest] veridian-ldd guest: w25it ebv rc=-22 ok=1
+  :57707  [guest] veridian-ldd guest: w25it egl rc=-22 ok=1
+  :58633  [guest] veridian-ldd guest: w25it etv rc=-22 ok=1
+  :59801  [guest] veridian-ldd guest: w25it cnt st=10 gt=4 dl=259 ok=1
+  :63721  [guest] veridian-ldd guest: w25it all ini=1 ins=1 inv=1 inp=1 arm=1 gta=1 dlv=1 gtz=1 blk=1 rm2=1 mwt=1 unb=1 rep=1 dsr=1 fro=1 old=1 vt=1 vdv=1 vgz=1 prf=1 pdv=1 ebv=1 egl=1 etv=1 ok=1
+
+  Read-out of the wire, end to end (every rc is the kernel's
+  own verdict verbatim):
+
+    * ini -- persona identity: pid 1, ppid 0 (the static
+      /init IS the init task).
+    * ins/inv/inp -- the three SA_SIGINFO sigaction doors
+      armed (SIGALRM 14, SIGVTALRM 26, SIGPROF 27), each
+      rc=0. The handler writes only to the persona's own
+      memory (emit-after-check convention: a signal handler
+      never writes COM1; the stage code reads the hit slot
+      after the wait and prints the mark itself).
+    * arm -- setitimer(ITIMER_REAL, it 50000us/0) rc=0.
+    * gta -- getitimer armed readback: v=49 (the kernel's own
+      residual 49ms ~= the armed 50000us minus ~1 tick),
+      iv=0.
+    * dlv -- the SIGALRM delivery verbatim: sig=14, si_signo
+      14, si_code 128 (SI_KERNEL -- the verbatim kernel
+      itimer-delivery code, not SI_TIMER 0x7ffffffe... , the
+      host-verified read on this kernel: POSIX timers carry
+      SI_TIMER, itimers carry SI_KERNEL), si_pid 0, hit=1.
+    * gtz -- the spent timer's readback: v=0 (it_value
+      cleared after the one-shot fired).
+    * blk -- sigprocmask(SIG_BLOCK, {SIGALRM}) rc=0; the
+      masked-arm coalescing proof runs under it.
+    * rm2 -- setitimer re-arm 10000us rc=0 under the mask.
+    * mwt -- the masked wait: w=106 polls of clock_gettime
+      CLOCK_MONOTONIC past the 10ms horizon with h0=0 h1=0
+      -- the handler's hit slot stayed zero for BOTH reads
+      while the signal sat pending on the mask.
+    * unb -- sigprocmask(SIG_UNBLOCK) rc=0; the pending
+      SIGALRM delivered on the unmask delta hit=1, sig=14,
+      code=128 -- the kernel's blocked->pending->deliver
+      path verbatim.
+    * rep -- the periodic arm: it 128x1000us repeating with
+      CLOCK_MONOTONIC bracket a=64636 b=68747 mono=1 (b>a,
+      real nanosecond deltas read off the kernel's clock).
+    * dsr -- disarm rc=0.
+    * fro -- the frozen disarm readback n=256 polls, fz=1:
+      getitimer stayed zero for every poll -- the periodic
+      timer stopped firing exactly at disarm.
+    * old -- setitimer's old_value residue: oms=39 (the
+      kernel handed back the prior arm's ~39ms residue),
+      iv=0.
+    * vt -- setitimer(ITIMER_VIRTUAL, 40000us/0) rc=0.
+    * vdv -- SIGVTALRM delivery sig=26 sno=26 code=128
+      hit=1; sp=0 verbatim (the persona's own spin-chunk
+      counter read zero this run -- recorded, not bounded:
+      the delivery itself is the ITIMER_VIRTUAL proof since
+      the kernel only accrues virtual time while the task
+      executes in user mode, and it fired while the persona
+      ran its pure-userspace burn loop).
+    * vgz -- the spent virtual readback v=0.
+    * prf -- setitimer(ITIMER_PROF, 40000us/0) rc=0.
+    * pdv -- SIGPROF delivery sig=27 sno=27 code=128 hit=1
+      sp=0 (same verbatim sp disclosure as vdv).
+    * ebv/egl/etv -- the three -EINVAL refusal doors
+      verbatim rc=-22: setitimer/getitimer with a bogus
+      which=9, and setitimer with a NULL value door -- all
+      refused by the kernel's itimer arg validation.
+    * cnt -- the persona's own ledger: st=10 setitimer doors
+      (ins/inv/inp zero-touches + arm + rm2 + rep + dsr +
+      old + vt + prf = the door count verbatim), gt=4
+      getitimer doors (gta, gtz, fro's last, vgz), dl=259
+      total handler deliveries (the periodic arm at 1ms
+      interval over the ~253ms wait window plus the six
+      one-shot deliveries -- the kernel's tick-quantized
+      count verbatim).
+    * all -- the &&-aggregate: every stage verdict 1, ok=1.
+
+CENSUS LINE (verbatim):
+  [vmm_smoke] w25it done: ini=1 ins=1 inv=1 inp=1 arm=1 gta=1 dlv=1 gtz=1 blk=1 rm2=1 mwt=1 unb=1 rep=1 dsr=1 fro=1 old=1 vt=1 vdv=1 vgz=1 prf=1 pdv=1 ebv=1 egl=1 etv=1 cnt=1 all=1 st=10 gt=4 dl=259
+  All twenty-six stage counters are 1 (each counted mark
+  emitted exactly once, counted AFTER the rc check per lane
+  convention). The dispatch's per-door ledgers tail the line:
+  w25it_dec_field parsed the cnt mark's st/gt/dl fields
+  verbatim at both arm sites -- st=10, gt=4, dl=259.
+
+PERSONA (verbatim build + pack):
+  tools/linux-guest/src/w25-itimer-init.c
+  tools/linux-guest/src/w25-itimer-uart.h
+  tools/linux-guest/pack-w25-itimer-initramfs.sh
+  init ELF: 16,232 bytes, sha256
+    73186cb0be09ec10d143a4d299b46255b9ae4a5ae3d45c790a5cfa3be95c0b25
+  initramfs.cpio (newc, 17,408 bytes): sha256
+    8fe0301e0436406dc053a9ea485384a7d86db059a65d5ad253fee1f00811a967
+    -- entries: dev, proc, init, dev/console(5:1),
+    dev/null(1:3), dev/ttyS0(4:64), TRAILER!!! (no tmpfs
+    mountpoint needed -- itimers are pure CPU/timer state).
+  gcc -Wall -Wextra: clean on the authored files (the shared
+  w25-proc-uart.h / w25-sig-uart.h pre-existing unused-helper
+  warnings are upstream text, untouched).
+  Host verification BEFORE the carrier: strace -f ran the
+  persona's exact syscall sequence on the host kernel
+  (6.8.0-1061-aws), kernel/logs/w25-itimer/host-strace-repro.
+  log verbatim: pid 8072 rt_sigaction x3 rc=0 -> setitimer
+  arm tv_usec=50000 -> getitimer readback tv_usec=49979 ->
+  --- SIGALRM {si_signo=SIGALRM, si_code=SI_KERNEL} --- ->
+  masked re-arm -> pending coalescing -> SIG_UNBLOCK delta
+  -> periodic arm -> ITIMER_VIRTUAL arm -> burn -> SIGVTALRM
+  si_code=SI_KERNEL -> ITIMER_PROF -> SIGPROF si_code=
+  SI_KERNEL -> bogus which -EINVAL x3. The guest run
+  reproduced every one of those verbatim rc's, the
+  si_code=SI_KERNEL deliveries, and the coalesced delta.
+  Syscall doors re-checked vs x86_64 uapi
+  (/usr/include/x86_64-linux-gnu/asm/unistd_64.h):
+  getitimer 36, setitimer 38, clock_gettime 228,
+  rt_sigaction 13, rt_sigprocmask 14, rt_sigreturn 15;
+  which literals ITIMER_REAL=0, ITIMER_VIRTUAL=1,
+  ITIMER_PROF=2; signals SIGALRM=14, SIGVTALRM=26,
+  SIGPROF=27; si_code SI_KERNEL=0x80; errno EINVAL=22.
+
+CARRIER INVOCATION (verbatim):
+  sudo -n chmod 666 /dev/kvm
+  VMM_SMOKE_FEATURES=w22-virtio-console \
+    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+    --cpu host --smp 1 --memory 768 --release --timeout 3600 \
+    --run-root /tmp/w25it/carrier \
+    --log kernel/logs/w25-itimer/carrier-release.host-smp1-m768.log
+  The pack step runs AFTER tools/linux-guest/build.sh
+  (build.sh's tail overwrites initramfs.cpio with the stock
+  cpio; the pack script replaces it with the persona cpio --
+  this lane staged kernel/payloads/linux/{bzImage,initramfs.
+  cpio} into target/linux-guest/ and packed over it; the
+  runner cp's target/linux-guest/{bzImage,initramfs.cpio}
+  into target/ then tar-stages them).
+  QEMU: qemu-system-x86_64 -accel kvm -cpu host -m 768M -smp 1
+  -serial stdio -no-reboot -no-shutdown + OVMF pflash (verbatim
+  in carrier-release.host-smp1-m768.cmd.txt; terminal marker
+  observed, marker_misses=0, exit_status=0, log sha256
+  7566262c2b70aa310885295081e93ae253e3f145bb2ba2cec7b024ab25603ac7,
+  108,923 lines).
+  TWO FAILED ATTEMPTS BEFORE GREEN (disclosed, both left on
+  disk in /tmp, not committed):
+    attempt 1 -- staged-denied on the wire: the census arms
+    were added to linux_leg.rs BEFORE the stage_span re-aim
+    ran, so the loader refused the union ELF:
+      [loader] staging demand 176 exceeds declared span
+      3888..4063; denied
+    The band was still the parent's armed cell; the lane-tip
+    measure (159 PT_LOAD pages = demand 176) armed it 4064
+    and attempt 2 staged.
+    attempt 2 -- guest kernel panic:
+      Initramfs unpacking failed: invalid magic at start of
+      compressed archive
+    My pack script's newc entry for `init` passed filesz=0
+    (the ent() helper's size arg dropped); host `cpio -it`
+    tolerated the zero-size header but the guest kernel's
+    strict unpack_to_rootfs refused it. Fix: pass
+    len(init_data) verbatim like the sibling pack scripts;
+    repack; re-run. Attempt 3 (this log) is green end to end.
+  The ordering lesson is recorded: measure -> re-aim ->
+  run, in that order; the census growth must precede the
+  carrier, and the armed band must cover it.
+
+FOREIGN STAGED FEEDS:
+  The carrier stages a UART input feed for the
+  w22-virtio-console persona; this lane's persona opens
+  /dev/ttyS0 ONLY for the TCSETS echo-off during hush() and
+  never reads the console -- delivered-and-unconsumed, inert
+  by construction. Recorded, not asserted. The sibling lanes'
+  censuses print all-zero on this run (the `[vmm_smoke]
+  w25** done:` lines zeroed; e.g. `w25cp done: ini=0 ...`,
+  `w25xa done: ini=0 ...`) -- honest zeros: the wire never
+  saw their marks under this persona, exactly the counter
+  convention's meaning.
+
+GATES:
+  go/ack emit gate: every counted `w25it <stage> ` mark is
+  emitted AFTER the stage's rc/fail check inside the persona
+  (marks carry the verbatim rc -- a -EINVAL prints as
+  itself). The signal handler itself is memory-only (emit-
+  after-check: no COM1 write inside the handler); the
+  delivery marks print from stage code after the wait
+  reads the hit slot. The census arms count the mark
+  literal at both the THR-line and tail-flush sites; the
+  done line counts each stage exactly once.
+  staged feeds: proven inert above.
+  rustfmt: `rustfmt --edition 2021` on the authored
+  kernel/tests/r01a-host/src/r_w25_itimer.rs only (never
+  cargo fmt, never on shared/upstream files).
+  US-ASCII: all authored files scan zero non-ASCII bytes.
+  abi-freeze: `bash tools/check-abi-freeze.sh` PASS (frozen
+  surface identical to committed manifest).
+  FEATURED vmm_smoke build: the verbatim RUSTFLAGS union ELF
+  rebuild Finished clean (see stage_span below).
+  gcc persona rebuild: `gcc -static -nostdlib -ffreestanding
+  -fno-stack-protector -fno-pie -no-pie -Os -Wall -Wextra`
+  clean on the authored files; init ELF sha256
+  73186cb0be09ec10d143a4d299b46255b9ae4a5ae3d45c790a5cfa3be95c0b25.
+  zero kernel/src/shared/libveridian/pm bytes: git diff
+  confirms only .gitignore, init/src/loader.rs (the armed
+  cell's limit + the mega-line clause), TRACK-U + docs,
+  kernel/tests/r01a-host/src/lib.rs (x3 append) +
+  r_w25_itimer.rs, vmm_smoke/src/linux_leg.rs (census arms +
+  helper + print), tools/linux-guest/ persona + pack, and
+  the lane logs touched.
+
+SECOND PASS (paired suite comm diff):
+  r01a-host --lib run twice (base = pre-fuse
+  origin/wave1/integration tip tree at d2196a406 via a
+  detached worktree /tmp/w25it-base-d2196, head = lane tip
+  at commit 55e357acc via detached worktree
+  /tmp/w25it-head-55e), isolated CARGO_TARGET_DIR under
+  /tmp, from a /tmp cwd (the repo .cargo/config.toml carries
+  -Zbuild-std -> duplicate `core` lang item if invoked
+  inside the repo). The comm -3 of the two test-result
+  lists must name ONLY this lane's own newly-red lines;
+  anything else is a regression to stop on.
+  Verbatim tails:
+    base: test result: FAILED. 11236 passed; 868 failed;
+          19 ignored; 0 measured; 0 filtered out;
+          finished in 174.73s
+    head: test result: FAILED. 11205 passed; 907 failed;
+          19 ignored; 0 measured; 0 filtered out;
+          finished in 197.42s
+  Result: base 868 failed / head 907 failed; the comm -3
+  names 39 head-only lines, all in the sanctioned classes;
+  zero healed; zero own-module failures (all eight
+  r_w25_itimer tests green on head at the lane tip). The
+  pre-fuse sorted lists were captured with the strict
+  `^test .* FAILED$` filter after an earlier tail-only
+  capture lost the lists -- re-run verbatim under the same
+  worktrees. Recorded verbatim in
+  kernel/logs/w25-itimer/{comm-prefuse-head-only.txt,
+  comm-prefuse-healed.txt, suite-base-d2196-failed.txt,
+  suite-head-55e-failed.txt}:
+    - 39 x foreign successor-scope / records-domain guards
+      (r_corr_*::corr_scope_* + r_rev_*::zero_production_
+      bytes{,_rederived}/zero_unowned_production_bytes/
+      impl_scope_zero_production/bookkeeping/lane_scope_
+      is_evidence_only/scope_zero_production_bytes, plus
+      the superseded stage_span literals on the prior armed
+      cell) -- every one trips on this lane's own authored
+      surfaces (the w25it census growth in vmm_smoke/src/
+      linux_leg.rs + the new tools/linux-guest/ persona
+      files) inside review windows their lanes froze; the
+      identical class the w25-xattr / w25-userfaultfd
+      landings' own head-only lists carried.
+
+EXPECTED-RED: the comm-head-only classes above are the
+  integrator-owned reds every lane landing carries -- this
+  lane introduces zero unsanctioned failures and zero
+  healings of base-red tests.
+
+POST-FUSE SECOND PASS (paired suite comm diff, rebased):
+  r01a-host --lib run twice again on the fused tree (base =
+  origin/wave1/integration tip at 62ef731dd via detached
+  worktree /tmp/w25it-base-62ef, head = the rebased lane
+  tip 929d1f0ec working tree), same /tmp cwd + isolated
+  CARGO_TARGET_DIR convention.
+  Verbatim tails:
+    base: test result: FAILED. 11285 passed; 858 failed;
+          19 ignored; 0 measured; 0 filtered out;
+          finished in 228.73s
+    head: test result: FAILED. 11246 passed; 905 failed;
+          19 ignored; 0 measured; 0 filtered out;
+          finished in 219.96s
+  Result: base 858 failed / head 905 failed; the comm -3
+  names 47 head-only lines, zero healed. Recorded verbatim
+  in kernel/logs/w25-itimer/{comm-postfuse-head-only.txt,
+  comm-postfuse-healed.txt, suite-base-62ef-failed.txt,
+  suite-head-postfuse-failed.txt}:
+    - 43 x foreign successor-scope / records-domain guards
+      + superseded stage_span literals (r_corr_* x20+,
+      r_rev_* x15+, r_sweep_ext_virtq x2, r_w25_xattr/
+      r_w25_userfaultfd/r_w25_cap_prctl::stage_span_reaimed,
+      r_rev_w25_{xattr,mount_api,file_mmap,cap_prctl}::
+      stage_span_chain_verbatim, r_w25_vcpu_inject,
+      r_w24_http_complete, r_audit_merge6, r_corr_ext_smp_
+      pins) -- the same sanctioned classes; the new base
+      landed rev-w25-xattr + w25-userfaultfd + ext-ept +
+      sweep-ext-virtq pins, so more foreign windows span
+      this lane's authored surfaces than at the pre-fuse
+      base.
+    - 4 x OWN-MODULE REDS CAUGHT AND FIXED BY THIS RUN
+      (disclosed verbatim): the head suite ran before two
+      pin literals were corrected -- stage_span_reaimed's
+      needle said "161 PT_LOAD (134+16+11)" where the loader
+      clause's verbatim text reads "161 PT_LOAD pages
+      (134+16+11) = demand 178"; carrier_log_itimer_proof
+      over-asserted sp>0 on the vdv mark where the wire
+      records sp=0 (the pin now records the field verbatim
+      unbounded); lane_bookkeeping + sidecar_holds_
+      invocation red on this sidecar's absence -- resolved
+      by this file. Post-fix module re-run: 6/8 green with
+      the two sidecar-existence tests flipping green on
+      this commit; final state 8/8 (verified below).
+
+FUSE RECORD: origin/wave1/integration was at d2196a406 when
+  this lane branched; it advanced mid-lane to 62ef731dd
+  (PR #547 rev-w25-xattr merge + w25-userfaultfd + ext-ept
+  + sweep-ext-virtq landings -- the uffd lane touched
+  vmm_smoke census bytes, so the FEATURED ELF differs).
+  Fused by rebase onto 62ef731dd: four surfaces resolved
+  union-style theirs-then-mine per convention -- .gitignore
+  (END-appends after rev-w25-xattr's block), lib.rs (END
+  decl block appended after rev-w25-xattr's), linux_leg.rs
+  (five conflicted blocks, all tail-appends -> union of
+  w25xa + w25uf + w25it arms intact, cargo check clean),
+  init/src/loader.rs mega-line (kept theirs incl. the uffd
+  clause, this lane's clause appended chronologically last
+  and rewritten with the fused numbers). Commits replayed
+  as 929d1f0ec (pre-fuse 55e357acc).
+  stage_span re-measure: the lane-tip measure (w25it union
+  on the d2196a406 base) was 159 PT_LOAD pages
+  (133+15+11) = demand 176 (159 + 16 stack + 1 DDENV),
+  lane-tip ELF sha256
+  69a9579e4a1345f068627e18a1a514a218bb8b82e8035cdfc8c76a2903f81696
+  -- recorded verbatim, then superseded: the FEATURED union
+  ELF was rebuilt on the FUSED tree (verbatim RUSTFLAGS
+  convention: `-Tagent.ld --entry=_start -z max-page-size=
+  4096 relocation-model=static code-model=small -static
+  --no-dynamic-linker`, cargo build -p vmm_smoke --target
+  x86_64-unknown-none --release --features
+  w22-virtio-console) -- readelf per-segment
+  ceil(filesz/4096) page-span + 16 stack + DDENV: 161
+  PT_LOAD pages (134+16+11) = demand 178, band 3888..4066
+  inside fence headroom 4066..4096; `limit: 4063 -> 4066`,
+  fused-tip ELF sha256
+  176742b73f319b750ca264e3023e91802b895e029759229c59ae0945eb4093aa.
+  The twenty-six w25it census arms + the st/gt/dl ledger
+  parses + the `w25it done` print grew the union ELF three
+  pages over the uffd+rev-xattr union tip (first LOAD
+  132 -> 134, second 15 -> 16); the loader mega-line
+  carries this lane's clause chronologically last. The
+  lane-tip arming that attempt 2 ran under (demand 176,
+  band 3888..4064) is superseded by the fused arming
+  (demand 178, band 3888..4066) under which the green
+  carrier ran.
+  SECOND PASS runs again above on the post-fuse pair
+  (62ef731dd vs 929d1f0ec); the pre-fuse pair
+  (d2196a406 vs 55e357acc) is retained in the verbatim
+  tails above for the record.

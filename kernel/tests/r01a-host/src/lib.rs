@@ -12459,6 +12459,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_inotify", /* Re-aim (w25-inotify): this lane's pin mod admitted sorted */
         "r_w25_io_uring", /* Re-aim (w25-io-uring): this lane's pin mod admitted sorted */
         "r_w25_ipv6", /* Re-aim (w25-ipv6): this lane's pin mod admitted sorted */
+        "r_w25_itimer", /* Re-aim (w25-itimer): this lane's pin mod admitted sorted */
         "r_w25_keyctl", /* Re-aim (w25-keyctl): this lane's pin mod admitted sorted */
         "r_w25_landlock", /* Re-aim (w25-landlock): this lane's pin mod admitted sorted */
         "r_w25_memfd_seal", /* Re-aim (w25-memfd-seal): this lane's pin mod admitted sorted */
@@ -13498,6 +13499,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-ipv6 |", /* Re-aim (w25-ipv6): this lane's ledger row admitted sorted */
         "| w25-ipv6-rev |", /* Re-aim (rev-w25-ipv6): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-ipv6 |", /* Re-aim (corr-w25-ipv6): corr ledger row admitted (pair-adjacent to the rev row) */
+        "| w25-itimer |", /* Re-aim (w25-itimer): this lane's ledger row admitted sorted */
         "| w25-keyctl |", /* Re-aim (w25-keyctl): this lane's ledger row admitted sorted */
         "| w25-keyctl-rev |", /* Re-aim (rev-w25-keyctl): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-keyctl |", /* Re-aim (corr-w25-keyctl): corr ledger row admitted (pair-adjacent to the review row) */
@@ -25836,3 +25838,21 @@ pub mod r_corr_w25_xattr;
 // carries the successor_admits hatch.
 /* Re-aim (w25-ept-fixes): this lane's END decl */
 pub mod r_w25_ept_fixes;
+
+// LANE w25-itimer -- the first setitimer/getitimer +
+// ITIMER_REAL/VIRTUAL/PROF signal-delivery e2e in the tree.
+// Persona tools/linux-guest/src/w25-itimer-init.c, door
+// header tools/linux-guest/src/w25-itimer-uart.h over the
+// shared w25-proc-uart.h + w25-sig-uart.h layers, pack
+// tools/linux-guest/pack-w25-itimer-initramfs.sh mode 0755;
+// evidence
+// kernel/logs/w25-itimer/carrier-release.host-smp1-m768.log
+// + sidecar
+// kernel/logs/solo-integration/w25-itimer.cmd.txt; pins
+// kernel/tests/r01a-host/src/r_w25_itimer.rs; lane doc
+// docs/tracku/W25_ITIMER.md; gitignore
+// !kernel/logs/w25-itimer/**/*.{log,txt}. TRACK-U +1 END
+// row | w25-itimer |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-itimer): this lane's END decl */
+pub mod r_w25_itimer;

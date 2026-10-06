@@ -11071,6 +11071,24 @@ fn w25uf_dec_field(line: &str, name: &str) -> u64 {
     v
 }
 
+/// W25 (itimer): parse `name=<decimal>` out of a census mark
+/// line (the persona's verbatim ledger fields); 0 when the
+/// field is absent. Same shape as w25cp_dec_field, kept
+/// lane-local so each lane's machinery pins stay independent.
+fn w25it_dec_field(line: &str, name: &str) -> u64 {
+    let bytes = line.as_bytes();
+    let Some(off) = line.find(name) else {
+        return 0;
+    };
+    let mut v = 0u64;
+    let mut i = off + name.len();
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        v = v * 10 + (bytes[i] - b'0') as u64;
+        i += 1;
+    }
+    v
+}
+
 /// The run leg: returns after the guest halts/shuts down, the bound
 /// trips, or the count of named wedge exits crosses their caps.
 pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
@@ -13637,6 +13655,56 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // line binds.
     let mut w25uf_ev = 0u64;
     let mut w25uf_cp = 0u64;
+    // W25 (itimer): the setitimer/getitimer persona's stage
+    // marks (`w25it <stage>`). ini = persona identity; ins/inv/
+    // inp = the SIGALRM/SIGVTALRM/SIGPROF installs; arm = the
+    // ITIMER_REAL one-shot arm; gta = the armed getitimer
+    // readback; dlv = the SIGALRM delivery facts; gtz = the
+    // spent readback; blk = the SIG_BLOCK; rm2 = the periodic
+    // re-arm; mwt = the masked-window zero-hit hold; unb = the
+    // coalesced unblock delta; rep = the live periodic
+    // deliveries; dsr = the disarm; fro = the drained frozen
+    // count; old = the setitimer old_value readback; vt/vdv/
+    // vgz = the ITIMER_VIRTUAL arm + SIGVTALRM delivery +
+    // spent readback; prf/pdv = the ITIMER_PROF arm + SIGPROF
+    // delivery; ebv/egl/etv = the -EINVAL refusal doors
+    // (which past ITIMER_PROF on both calls, malformed
+    // timeval); cnt = the st/gt/dl call ledger; all =
+    // aggregate. Every mark emits AFTER its own rc check
+    // carrying the rc verbatim -- a zero is a stage the wire
+    // never saw.
+    let mut w25it_ini = 0u64;
+    let mut w25it_ins = 0u64;
+    let mut w25it_inv = 0u64;
+    let mut w25it_inp = 0u64;
+    let mut w25it_arm = 0u64;
+    let mut w25it_gta = 0u64;
+    let mut w25it_dlv = 0u64;
+    let mut w25it_gtz = 0u64;
+    let mut w25it_blk = 0u64;
+    let mut w25it_rm2 = 0u64;
+    let mut w25it_mwt = 0u64;
+    let mut w25it_unb = 0u64;
+    let mut w25it_rep = 0u64;
+    let mut w25it_dsr = 0u64;
+    let mut w25it_fro = 0u64;
+    let mut w25it_old = 0u64;
+    let mut w25it_vt = 0u64;
+    let mut w25it_vdv = 0u64;
+    let mut w25it_vgz = 0u64;
+    let mut w25it_prf = 0u64;
+    let mut w25it_pdv = 0u64;
+    let mut w25it_ebv = 0u64;
+    let mut w25it_egl = 0u64;
+    let mut w25it_etv = 0u64;
+    let mut w25it_cnt = 0u64;
+    let mut w25it_all = 0u64;
+    // The cnt mark's st=/gt=/dl= fields accumulated verbatim --
+    // the persona's per-syscall counts and the total deliveries
+    // the handler latched.
+    let mut w25it_st = 0u64;
+    let mut w25it_gt = 0u64;
+    let mut w25it_dl = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -18299,6 +18367,97 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25uf all ") {
                                             w25uf_all += 1;
+                                        }
+
+                                        // W25 (itimer): the
+                                        // setitimer/getitimer
+                                        // persona's stage
+                                        // marks (`w25it
+                                        // <stage>`) -- every
+                                        // mark emits AFTER
+                                        // its own rc check,
+                                        // so no fail-mark
+                                        // exclusion exists.
+                                        if uart.line(n).contains("w25it ini ") {
+                                            w25it_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25it ins ") {
+                                            w25it_ins += 1;
+                                        }
+                                        if uart.line(n).contains("w25it inv ") {
+                                            w25it_inv += 1;
+                                        }
+                                        if uart.line(n).contains("w25it inp ") {
+                                            w25it_inp += 1;
+                                        }
+                                        if uart.line(n).contains("w25it arm ") {
+                                            w25it_arm += 1;
+                                        }
+                                        if uart.line(n).contains("w25it gta ") {
+                                            w25it_gta += 1;
+                                        }
+                                        if uart.line(n).contains("w25it dlv ") {
+                                            w25it_dlv += 1;
+                                        }
+                                        if uart.line(n).contains("w25it gtz ") {
+                                            w25it_gtz += 1;
+                                        }
+                                        if uart.line(n).contains("w25it blk ") {
+                                            w25it_blk += 1;
+                                        }
+                                        if uart.line(n).contains("w25it rm2 ") {
+                                            w25it_rm2 += 1;
+                                        }
+                                        if uart.line(n).contains("w25it mwt ") {
+                                            w25it_mwt += 1;
+                                        }
+                                        if uart.line(n).contains("w25it unb ") {
+                                            w25it_unb += 1;
+                                        }
+                                        if uart.line(n).contains("w25it rep ") {
+                                            w25it_rep += 1;
+                                        }
+                                        if uart.line(n).contains("w25it dsr ") {
+                                            w25it_dsr += 1;
+                                        }
+                                        if uart.line(n).contains("w25it fro ") {
+                                            w25it_fro += 1;
+                                        }
+                                        if uart.line(n).contains("w25it old ") {
+                                            w25it_old += 1;
+                                        }
+                                        if uart.line(n).contains("w25it vt ") {
+                                            w25it_vt += 1;
+                                        }
+                                        if uart.line(n).contains("w25it vdv ") {
+                                            w25it_vdv += 1;
+                                        }
+                                        if uart.line(n).contains("w25it vgz ") {
+                                            w25it_vgz += 1;
+                                        }
+                                        if uart.line(n).contains("w25it prf ") {
+                                            w25it_prf += 1;
+                                        }
+                                        if uart.line(n).contains("w25it pdv ") {
+                                            w25it_pdv += 1;
+                                        }
+                                        if uart.line(n).contains("w25it ebv ") {
+                                            w25it_ebv += 1;
+                                        }
+                                        if uart.line(n).contains("w25it egl ") {
+                                            w25it_egl += 1;
+                                        }
+                                        if uart.line(n).contains("w25it etv ") {
+                                            w25it_etv += 1;
+                                        }
+                                        if uart.line(n).contains("w25it cnt ") {
+                                            w25it_cnt += 1;
+                                            w25it_st += w25it_dec_field(uart.line(n), "st=");
+                                            w25it_gt += w25it_dec_field(uart.line(n), "gt=");
+                                            w25it_dl += w25it_dec_field(uart.line(n), "dl=");
+                                        }
+                                        if uart.line(n).contains("w25it all ") {
+                                            w25it_all += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -24046,6 +24205,92 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25uf all ") {
             w25uf_all += 1;
         }
+
+        // W25 (itimer): the setitimer/getitimer persona's
+        // stage marks (`w25it <stage>`), tail-flush mirror of
+        // the THR-line arm -- every mark emits after its own
+        // rc check, so no fail-mark exclusion exists.
+        if uart.line(uart.pending()).contains("w25it ini ") {
+            w25it_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25it ins ") {
+            w25it_ins += 1;
+        }
+        if uart.line(uart.pending()).contains("w25it inv ") {
+            w25it_inv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25it inp ") {
+            w25it_inp += 1;
+        }
+        if uart.line(uart.pending()).contains("w25it arm ") {
+            w25it_arm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25it gta ") {
+            w25it_gta += 1;
+        }
+        if uart.line(uart.pending()).contains("w25it dlv ") {
+            w25it_dlv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25it gtz ") {
+            w25it_gtz += 1;
+        }
+        if uart.line(uart.pending()).contains("w25it blk ") {
+            w25it_blk += 1;
+        }
+        if uart.line(uart.pending()).contains("w25it rm2 ") {
+            w25it_rm2 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25it mwt ") {
+            w25it_mwt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25it unb ") {
+            w25it_unb += 1;
+        }
+        if uart.line(uart.pending()).contains("w25it rep ") {
+            w25it_rep += 1;
+        }
+        if uart.line(uart.pending()).contains("w25it dsr ") {
+            w25it_dsr += 1;
+        }
+        if uart.line(uart.pending()).contains("w25it fro ") {
+            w25it_fro += 1;
+        }
+        if uart.line(uart.pending()).contains("w25it old ") {
+            w25it_old += 1;
+        }
+        if uart.line(uart.pending()).contains("w25it vt ") {
+            w25it_vt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25it vdv ") {
+            w25it_vdv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25it vgz ") {
+            w25it_vgz += 1;
+        }
+        if uart.line(uart.pending()).contains("w25it prf ") {
+            w25it_prf += 1;
+        }
+        if uart.line(uart.pending()).contains("w25it pdv ") {
+            w25it_pdv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25it ebv ") {
+            w25it_ebv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25it egl ") {
+            w25it_egl += 1;
+        }
+        if uart.line(uart.pending()).contains("w25it etv ") {
+            w25it_etv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25it cnt ") {
+            w25it_cnt += 1;
+            w25it_st += w25it_dec_field(uart.line(uart.pending()), "st=");
+            w25it_gt += w25it_dec_field(uart.line(uart.pending()), "gt=");
+            w25it_dl += w25it_dec_field(uart.line(uart.pending()), "dl=");
+        }
+        if uart.line(uart.pending()).contains("w25it all ") {
+            w25it_all += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -26615,6 +26860,77 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25uf_ev);
     print(" cp=");
     print_u64(w25uf_cp);
+    print("\n");
+
+    // W25 (itimer): per-stage marker census for the
+    // setitimer/getitimer persona (ini = persona identity,
+    // ins/inv/inp = the SIGALRM/SIGVTALRM/SIGPROF installs,
+    // arm/gta/dlv/gtz = the one-shot arm + armed readback +
+    // SIGALRM delivery + spent readback, blk/rm2/mwt/unb = the
+    // masked-window coalescing legs, rep/dsr/fro = the periodic
+    // deliveries + disarm + drain, old = the old_value
+    // readback, vt/vdv/vgz = the ITIMER_VIRTUAL legs, prf/pdv =
+    // the ITIMER_PROF legs, ebv/egl/etv = the -EINVAL doors,
+    // cnt = the call ledger, all = aggregate). st/gt/dl are the
+    // cnt mark's verbatim per-syscall + delivery fields.
+    print("[vmm_smoke] w25it done: ini=");
+    print_u64(w25it_ini);
+    print(" ins=");
+    print_u64(w25it_ins);
+    print(" inv=");
+    print_u64(w25it_inv);
+    print(" inp=");
+    print_u64(w25it_inp);
+    print(" arm=");
+    print_u64(w25it_arm);
+    print(" gta=");
+    print_u64(w25it_gta);
+    print(" dlv=");
+    print_u64(w25it_dlv);
+    print(" gtz=");
+    print_u64(w25it_gtz);
+    print(" blk=");
+    print_u64(w25it_blk);
+    print(" rm2=");
+    print_u64(w25it_rm2);
+    print(" mwt=");
+    print_u64(w25it_mwt);
+    print(" unb=");
+    print_u64(w25it_unb);
+    print(" rep=");
+    print_u64(w25it_rep);
+    print(" dsr=");
+    print_u64(w25it_dsr);
+    print(" fro=");
+    print_u64(w25it_fro);
+    print(" old=");
+    print_u64(w25it_old);
+    print(" vt=");
+    print_u64(w25it_vt);
+    print(" vdv=");
+    print_u64(w25it_vdv);
+    print(" vgz=");
+    print_u64(w25it_vgz);
+    print(" prf=");
+    print_u64(w25it_prf);
+    print(" pdv=");
+    print_u64(w25it_pdv);
+    print(" ebv=");
+    print_u64(w25it_ebv);
+    print(" egl=");
+    print_u64(w25it_egl);
+    print(" etv=");
+    print_u64(w25it_etv);
+    print(" cnt=");
+    print_u64(w25it_cnt);
+    print(" all=");
+    print_u64(w25it_all);
+    print(" st=");
+    print_u64(w25it_st);
+    print(" gt=");
+    print_u64(w25it_gt);
+    print(" dl=");
+    print_u64(w25it_dl);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged
