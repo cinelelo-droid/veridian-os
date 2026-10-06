@@ -1,0 +1,10 @@
+== pack verbatim re-run (tools/linux-guest/pack-w25-statfs-initramfs.sh <out.cpio>) ==
+re-run on this tree (merged tip + review surfaces) produces BOTH recorded shas byte-exact:
+
+init ELF (target/w25-statfs-initramfs/init):
+  56edc8c44fd8d836db362f17c2458340917ae298a7685f62f2279c9c914c9374
+cpio (packed, deterministic newc):
+  4db262eafcc52ccf4e83a6174d8af034b8e1d6aa767c982484944c6eac126b8b
+
+matches sidecar + .cmd.txt records -> persona + packer + toolchain provably the lane's own.
+NOTE: pack script header comment carries a stale cutover prose line (see F-W25ST-REV-1).
