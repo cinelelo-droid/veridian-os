@@ -11753,6 +11753,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_chroot_pivot", /* Re-aim (corr-w25-chroot-pivot): corr pin mod admitted sorted */
         "r_corr_w25_dns_resolve", /* Re-aim (corr-w25-dns-resolve): corr pin mod admitted sorted */
         "r_corr_w25_epoll", /* Re-aim (corr-w25-epoll): corr pin mod admitted sorted */
+        "r_corr_w25_ept_fixes", /* Re-aim (corr-w25-ept-fixes): corr pin mod admitted sorted */
         "r_corr_w25_eventfd", /* Re-aim (corr-w25-eventfd): corr pin mod admitted sorted */
         "r_corr_w25_exit_freeze", /* Re-aim (corr-w25-exit-freeze): corr pin mod admitted sorted */
         "r_corr_w25_fd_notify", /* Re-aim (corr-w25-fd-notify): corr pin mod admitted sorted */
@@ -13473,6 +13474,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-epoll-rev |", /* Re-aim (rev-w25-epoll): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-ept-fixes |", /* Re-aim (w25-ept-fixes): this lane's ledger row admitted sorted */
         "| w25-ept-fixes-rev |", /* Re-aim (rev-w25-ept-fixes): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-ept-fixes |", /* Re-aim (corr-w25-ept-fixes): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-eventfd |", /* Re-aim (w25-eventfd): this lane's ledger row admitted sorted */
         "| w25-eventfd-rev |", /* Re-aim (rev-w25-eventfd): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-exit-freeze |", /* Re-aim (w25-exit-freeze): this lane's ledger row admitted sorted */
@@ -25934,3 +25936,27 @@ pub mod r_w25_scm_rights;
 // successor_admits hatch.
 /* Re-aim (rev-w25-itimer): this lane's END decl */
 pub mod r_rev_w25_itimer;
+
+// corr-w25-ept-fixes -- the corrective leg of rev-w25-ept-fixes
+// (REVISE 0C/0M/2m/2nn), branched off origin/wave1/integration
+// tip b0484eaf2 (the review's own merge). F-1 (TRACK-U diff3
+// base-marker orphan) and F-4 (r41_2 + r_vmm_rev1 sibling
+// lexical heals) were closed by the integrator on the review
+// merge itself -- verified green at this base, not re-edited.
+// F-2: init_bsp_probe now decodes IA32_VMX_EPT_VPID_CAP bit 20
+// (INVEPT) + bit 25 (single-context, informational) into
+// VmxCapabilities; Ept carries invept_supported and
+// flush_retired_invept gates the issue on it (unsupported ->
+// the fail-closed Err, never the instruction). F-3: the pair
+// shares Result<(), VmxError> -- invept_single_context's typed
+// error propagates by `?` through flush_retired_invept and
+// flattens once at the vm.rs &'static str teardown boundary
+// (invept_err_reason), keeping the SVM arm + the quarantine
+// reason strings verbatim. Corr doc
+// docs/tracku/CORR_W25_EPT_FIXES.md; sidecar
+// kernel/logs/solo-integration/corr-w25-ept-fixes.cmd.txt.
+// TRACK-U +1 END row | corr-w25-ept-fixes |. Decl at END --
+// every prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (corr-w25-ept-fixes): this lane's END decl */
+pub mod r_corr_w25_ept_fixes;
