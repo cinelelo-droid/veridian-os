@@ -1,0 +1,141 @@
+=== rev-w25-ept-fixes source audit 2026-10-06T09:33:44Z ===
+
+== merge identity ==
+8233b80316ef95c24fccd523f22e6a338e5b8c1d parents:8b6624299156e5772c69f975b025a02103f84202 3c6bb3418e95e06b52bf23e111f59809a67c0ae0 subject:Merge pull request #550 from cinelelo-droid/feat/w25-ept-fixes
+601faa43eac7ae79bf62ec4aec5544560e991aa6
+(merge-base vs claimed 601faa43e)
+
+== feat-branch window: git diff --name-only 601faa43e..3c6bb3418 -- kernel/src ==
+kernel/src/arch/x86_64/vmx.rs
+kernel/src/vm.rs
+
+== full kernel/src window (all paths, not just src) ==
+ .gitignore                                         |     6 +
+ TRACK-U-NATIVE-USERLAND.md                         |     1 +
+ docs/tracku/W25_EPT_FIXES.md                       |   123 +
+ docs/verification/ept-products.rs                  |    60 +-
+ kernel/logs/solo-integration/w25-ept-fixes.cmd.txt |   113 +
+ kernel/logs/w25-ept-fixes/abi-freeze-replay.log    |     2 +
+ kernel/logs/w25-ept-fixes/abi-freeze.log           |     3 +
+ kernel/logs/w25-ept-fixes/base-failed.txt          |   854 +
+ kernel/logs/w25-ept-fixes/base-suite.log           | 26845 ++++++++++++++++++
+ kernel/logs/w25-ept-fixes/featured-build.log       |  6996 +++++
+ kernel/logs/w25-ept-fixes/head-failed.txt          |   907 +
+ kernel/logs/w25-ept-fixes/head-suite.log           | 27136 +++++++++++++++++++
+ kernel/logs/w25-ept-fixes/own-base.log             |  7852 ++++++
+ kernel/logs/w25-ept-fixes/own-head.log             |  7857 ++++++
+ kernel/logs/w25-ept-fixes/products.log             |   107 +
+ kernel/logs/w25-ept-fixes/vmm-check.log            |    64 +
+ kernel/src/arch/x86_64/vmx.rs                      |    64 +
+ kernel/src/vm.rs                                   |    14 +-
+ kernel/tests/r01a-host/src/lib.rs                  |    15 +
+ .../tests/r01a-host/src/r_ext_ept_correctness.rs   |    43 +-
+ kernel/tests/r01a-host/src/r_w25_ept_fixes.rs      |   262 +
+ 21 files changed, 79295 insertions(+), 29 deletions(-)
+
+== merge-vs-merge^1 window 8b6624299..8233b8031 kernel/src ==
+kernel/src/arch/x86_64/vmx.rs
+kernel/src/vm.rs
+
+== translate_gpa guard vs sibling translate bound ==
+715:        if gpa >= crate::vm::GUEST_PHYS_LIMIT {
+789:            .map_or(true, |end| end > crate::vm::GUEST_PHYS_LIMIT)
+858:        if gpa >= crate::vm::GUEST_PHYS_LIMIT {
+910:        if gpa >= crate::vm::GUEST_PHYS_LIMIT {
+961:            .map_or(true, |end| end > crate::vm::GUEST_PHYS_LIMIT)
+988:        if gpa >= crate::vm::GUEST_PHYS_LIMIT {
+1072:        if gpa >= crate::vm::GUEST_PHYS_LIMIT {
+
+== flush_retired_invept + invept_single_context ==
+        }
+        Ok((e3 & EPT_ADDR_MASK) | (gpa & 0xfff))
+    }
+
+    /// The EPTP value to be written at run time (§2.3).
+    pub(crate) fn eptp(&self) -> u64 {
+        self.eptp
+    }
+
+    /// section 9.5 / F-EPT-1: deliver the retired root's single-context
+    /// INVEPT on every CPU the run history names. Delivery is issued
+    /// in place on the issuing CPU; a recorded remote CPU has no
+    /// delivery machinery yet, so the set is then undeliverable and
+    /// the caller keeps the root retained fail-closed -- never an
+    /// unsafe free. `mask == 0` ran nowhere: nothing was ever cached.
+    pub(crate) fn flush_retired_invept(&self, mask: u64) -> Result<(), &'static str> {
+        let local = current_cpu_index();
+        let mut pending = mask;
+        while pending != 0 {
+            let cpu = pending.trailing_zeros() as usize;
+            pending &= pending - 1;
+            if cpu != local {
+                return Err("VMX EPT flush (INVEPT): remote run-CPU delivery is not wired");
+            }
+        }
+        if mask != 0 {
+            // SAFETY: every recorded run-CPU resolved to the issuing CPU
+            // above; that CPU is in VMX operation under this root, so
+            // single-context INVEPT on the retired EPTP is architected.
+            unsafe { invept_single_context(self.eptp) }
+                .map_err(|_| "VMX EPT flush (INVEPT) instruction failed")?;
+        }
+        Ok(())
+    }
+}
+
+impl Drop for Ept {
+    fn drop(&mut self) {
+        let mut pmm = PMM.lock();
+        for page in self.table_pages.iter().rev() {
+            if let Err(err) = pmm.free(*page, 0) {
+                crate::serial_println!(
+                    "[VMX] Ept drop: free of {:#x} refused ({:?}) — frame not reclaimed",
+                    page.as_u64(),
+                    err
+                );
+            }
+        }
+    }
+}
+
+impl VmExitContext {
+    fn read() -> Self {
+        // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
+        let reason = unsafe { vmread(VMCS_RO_VM_EXIT_REASON).unwrap_or(0xffff_ffff) };
+        Self {
+            reason,
+            basic_reason: reason & 0xffff,
+            // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
+            qualification: unsafe { vmread(VMCS_RO_EXIT_QUALIFICATION).unwrap_or(0) },
+            // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
+const INVEPT_SINGLE_CONTEXT: u64 = 1;
+
+// SAFETY: contract -- caller is in VMX operation on the issuing CPU;
+// `eptp` is a retired EPTP whose cached translations are invalidated.
+unsafe fn invept_single_context(eptp: u64) -> Result<(), VmxError> {
+    let failed: u8;
+    // The INVEPT operand is a 128-bit descriptor in memory: bits 63:0
+    // the EPTP value, bits 127:64 reserved-zero.
+    let descriptor: [u64; 2] = [eptp, 0];
+    // SAFETY: `invept {typ}, [{descriptor}]` -- privileged op; operands/options declare the effects.
+    unsafe {
+        asm!(
+            "invept {typ}, [{descriptor}]",
+            "setna {failed}",
+            typ = in(reg) INVEPT_SINGLE_CONTEXT,
+            descriptor = in(reg) &descriptor,
+            failed = lateout(reg_byte) failed,
+            options(nostack)
+        );
+    }
+    if failed != 0 {
+        return Err(VmxError::VmxInstructionFailed {
+            instruction: "invept",
+            error: 0,
+        });
+    }
+    Ok(())
+}
+
+// SAFETY: contract -- caller is in VMX operation; `phys` names a VMCS region frame.
+unsafe fn vmptrld_instruction(phys: u64) -> Result<(), VmxError> {

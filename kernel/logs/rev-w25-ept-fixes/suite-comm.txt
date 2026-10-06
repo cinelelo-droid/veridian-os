@@ -1,0 +1,9 @@
+# rev-w25-ept-fixes paired suite comm (base detached 8233b8031
+# vs head review/w25-ept-fixes tip) -- placeholders until the
+# paired run lands; patched verbatim.
+
+# head-only
+(TBD)
+
+# base-only
+(TBD)

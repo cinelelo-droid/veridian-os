@@ -12162,6 +12162,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_chroot_pivot", /* Re-aim (rev-w25-chroot-pivot): review pin mod admitted sorted */
         "r_rev_w25_dns_resolve", /* Re-aim (rev-w25-dns-resolve): review pin mod admitted sorted */
         "r_rev_w25_epoll", /* Re-aim (rev-w25-epoll): review pin mod admitted sorted */
+        "r_rev_w25_ept_fixes", /* Re-aim (rev-w25-ept-fixes): review pin mod admitted sorted */
         "r_rev_w25_eventfd", /* Re-aim (rev-w25-eventfd): review pin mod admitted sorted */
         "r_rev_w25_exit_freeze", /* Re-aim (rev-w25-exit-freeze): review pin mod admitted sorted */
         "r_rev_w25_fanotify", /* Re-aim (rev-w25-fanotify): review pin mod admitted sorted */
@@ -13467,6 +13468,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-epoll |", /* Re-aim (w25-epoll): this lane's ledger row admitted sorted */
         "| w25-epoll-rev |", /* Re-aim (rev-w25-epoll): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-ept-fixes |", /* Re-aim (w25-ept-fixes): this lane's ledger row admitted sorted */
+        "| w25-ept-fixes-rev |", /* Re-aim (rev-w25-ept-fixes): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-eventfd |", /* Re-aim (w25-eventfd): this lane's ledger row admitted sorted */
         "| w25-eventfd-rev |", /* Re-aim (rev-w25-eventfd): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-exit-freeze |", /* Re-aim (w25-exit-freeze): this lane's ledger row admitted sorted */
@@ -25836,3 +25838,16 @@ pub mod r_corr_w25_xattr;
 // carries the successor_admits hatch.
 /* Re-aim (w25-ept-fixes): this lane's END decl */
 pub mod r_w25_ept_fixes;
+
+// Lane `rev-w25-ept-fixes`: the hostile independent review of the
+// w25-ept-fixes merge at 8233b8031 -- byte-exact re-derivation of
+// the vmx.rs/vm.rs production diff, the production-executed
+// products, the r_ext_ept_correctness re-anchor, and the
+// merge-resolution union; verdict + F-W25EF-REV-* findings in
+// docs/tracku/reviews/w25-ept-fixes.md; sidecar
+// kernel/logs/solo-integration/rev-w25-ept-fixes.cmd.txt; pins
+// kernel/tests/r01a-host/src/r_rev_w25_ept_fixes.rs. TRACK-U +1
+// END row | w25-ept-fixes-rev |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (rev-w25-ept-fixes): this lane's END decl */
+pub mod r_rev_w25_ept_fixes;
