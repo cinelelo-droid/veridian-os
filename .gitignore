@@ -1706,5 +1706,16 @@ kernel/logs/w13-virtio-rng/**/target/
 # Re-aim (corr-w25-mremap): this corr lane's gate logs
 !kernel/logs/corr-w25-mremap/**/*.log
 !kernel/logs/corr-w25-mremap/**/*.txt
+
+# w25-fadvise lane's carrier + gate logs (see
+# kernel/logs/w25-fadvise/).
+!kernel/logs/w25-fadvise/**/*.log
+!kernel/logs/w25-fadvise/**/*.txt
+
+# corr-w25-madvise corrective lane gate logs (paired
+# base-vs-head suite legs + FAILED-name comm) under
+# kernel/logs/corr-w25-madvise/.
+!kernel/logs/corr-w25-madvise/**/*.log
+!kernel/logs/corr-w25-madvise/**/*.txt
 !kernel/logs/ext-interrupt-correctness/**/*.log
 !kernel/logs/ext-interrupt-correctness/**/*.txt

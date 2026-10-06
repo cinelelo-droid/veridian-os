@@ -1,0 +1,20 @@
+=== base-only (healed by corr-w25-madvise):
+# the three defect_*_w25mad_rev* pins asserting FIXED states -- red at base, green at head
+r_rev_w25_madvise::tests::defect_1_w25mad_rev1_eiu_offset_fabricated
+r_rev_w25_madvise::tests::defect_2_w25mad_rev2_foreign_sweep_ambient
+r_rev_w25_madvise::tests::defect_3_w25mad_rev3_rows_unsorted
+=== head-only (expected-red: sibling frozen-scope/self-purity pins reading this lane's committed bytes inside their frozen scopes -- integrator-owned, sanctioned):
+r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+r_corr_w25_itimer::tests::corr_scope_record_surfaces_only
+r_corr_w25_scm_rights::tests::corr_scope_record_surfaces_only
+r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+r_rev_w16_unsafe_docs::tests::bookkeeping
+r_sweep_ext_virtq::tests::t::scope_declared_surfaces

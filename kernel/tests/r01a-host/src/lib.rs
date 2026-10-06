@@ -11768,6 +11768,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_itimer", /* Re-aim (corr-w25-itimer): corr pin mod admitted sorted */
         "r_corr_w25_keyctl", /* Re-aim (corr-w25-keyctl): corr pin mod admitted sorted */
         "r_corr_w25_landlock", /* Re-aim (corr-w25-landlock): corr pin mod admitted sorted */
+        "r_corr_w25_madvise", /* Re-aim (corr-w25-madvise): corr pin mod admitted sorted */
         "r_corr_w25_memfd_seal", /* Re-aim (corr-w25-memfd-seal): corr pin mod admitted sorted */
         "r_corr_w25_mmap_fault", /* Re-aim (corr-w25-mmap-fault): corr pin mod admitted sorted */
         "r_corr_w25_mremap", /* Re-aim (corr-w25-mremap): corr pin mod admitted sorted */
@@ -12459,6 +12460,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_ept_fixes", /* Re-aim (w25-ept-fixes): this lane's pin mod admitted sorted */
         "r_w25_eventfd", /* Re-aim (w25-eventfd): this lane's pin mod admitted sorted */
         "r_w25_exit_freeze", /* Re-aim (w25-exit-freeze): this lane's pin mod admitted sorted */
+        "r_w25_fadvise", /* Re-aim (w25-fadvise): this lane's pin mod admitted sorted */
         "r_w25_fanotify", /* Re-aim (w25-fanotify): this lane's pin mod admitted sorted */
         "r_w25_fcntl_lock", /* Re-aim (w25-fcntl-lock): this lane's pin mod admitted sorted */
         "r_w25_fd_notify", /* Re-aim (w25-fd-notify): this lane's pin mod admitted sorted */
@@ -13492,6 +13494,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-eventfd-rev |", /* Re-aim (rev-w25-eventfd): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-exit-freeze |", /* Re-aim (w25-exit-freeze): this lane's ledger row admitted sorted */
         "| w25-exit-freeze-rev |", /* Re-aim (rev-w25-exit-freeze): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-fadvise |", /* Re-aim (w25-fadvise): this lane's ledger row admitted sorted (pair-adjacent seat superseded; reseated by integrator) */
         "| w25-fanotify |", /* Re-aim (w25-fanotify): this lane's ledger row admitted sorted */
         "| w25-fanotify-rev |", /* Re-aim (rev-w25-fanotify): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fcntl-lock |", /* Re-aim (w25-fcntl-lock): this lane's ledger row admitted sorted */
@@ -13528,6 +13531,10 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-landlock |", /* Re-aim (w25-landlock): this lane's ledger row admitted sorted */
         "| w25-landlock-rev |", /* Re-aim (rev-w25-landlock): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-landlock |", /* Re-aim (corr-w25-landlock): corr ledger row admitted sorted (pair-adjacent to the review row) */
+        "| w25-madvise |", /* Re-aim (w25-madvise): this lane's ledger row admitted sorted */
+        /* Re-aim (corr-w25-madvise): pair moved to sorted position (F-W25MAD-REV-3) */
+        "| w25-madvise-rev |", /* Re-aim (rev-w25-madvise): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-madvise |", /* Re-aim (corr-w25-madvise): corr ledger row admitted sorted (pair-adjacent to the review row) */
         "| w25-memfd-seal |", /* Re-aim (w25-memfd-seal): this lane's ledger row admitted sorted */
         "| w25-memfd-seal-rev |", /* Re-aim (rev-w25-memfd-seal): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-memfd-seal |", /* Re-aim (corr-w25-memfd-seal): corr ledger row admitted sorted (pair-adjacent to the review row) */
@@ -13539,9 +13546,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-mount-fs |", /* Re-aim (w25-mount-fs): this lane's ledger row admitted sorted */
         "| w25-mount-fs-rev |", /* Re-aim (rev-w25-mount-fs): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-mremap |", /* Re-aim (w25-mremap): this lane's ledger row admitted sorted */
-        "| w25-madvise |", /* Re-aim (w25-madvise): this lane's ledger row admitted pair-adjacent to w25-mremap */
         "| w25-mremap-rev |", /* Re-aim (rev-w25-mremap): review ledger row admitted sorted (pair-adjacent to the impl row) */
-        "| w25-madvise-rev |", /* Re-aim (rev-w25-madvise): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-mremap |", /* Re-aim (corr-w25-mremap): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-netlink-route |", /* Re-aim (w25-netlink-route): this lane's ledger row admitted sorted */
         "| w25-netlink-route-rev |", /* Re-aim (rev-w25-netlink-route): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -26166,6 +26171,46 @@ pub mod r_rev_w25_madvise;
 /* Re-aim (corr-w25-mremap): this lane's END decl */
 pub mod r_corr_w25_mremap;
 
+
+// w25-fadvise -- the posix_fadvise(2)/fadvise64(2) loop: a real
+// scratch file on the writable rootfs (open + 16 KiB pattern
+// write + whole-file pread baseline) -> the NORMAL / RANDOM /
+// SEQUENTIAL / WILLNEED / DONTNEED / NOREUSE advisory doors
+// (acceptance + byte-identical re-reads -- advisory is
+// semantic-preserving) -> the ranged offset+len doors + the
+// whole-file len-0 door -> the -EINVAL / -EBADF / -ESPIPE
+// refusal doors + the O_WRONLY acceptance door (the ABI
+// carries no read-mode gate) -> close teardown. Persona
+// tools/linux-guest/src/w25-fadvise-init.c on the shared
+// w25-proc-uart.h + lane w25-fadvise-uart.h, pack
+// tools/linux-guest/pack-w25-fadvise-initramfs.sh mode 0755;
+// evidence
+// kernel/logs/w25-fadvise/carrier-release.host-smp1-m768.log
+// + sidecar
+// kernel/logs/solo-integration/w25-fadvise.cmd.txt; pins
+// kernel/tests/r01a-host/src/r_w25_fadvise.rs; lane doc
+// docs/tracku/W25_FADVISE.md; gitignore
+// !kernel/logs/w25-fadvise/**/*.{log,txt}. TRACK-U +1 END
+// row | w25-fadvise |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-fadvise): this lane's END decl */
+pub mod r_w25_fadvise;
+// corr-w25-madvise: the corrective lane closing the three
+// findings of rev-w25-madvise (REVISE 0C/0M/0m/3nn) -- the
+// impl sidecar's eiu gloss + foreign-census sweep corrected
+// in kernel/logs/solo-integration/w25-madvise.cmd.txt and
+// the | w25-madvise | ROWS pair reseated to its sorted slot
+// in this file. Pins
+// kernel/tests/r01a-host/src/r_corr_w25_madvise.rs; corr doc
+// docs/tracku/CORR_W25_MADVISE.md; evidence
+// kernel/logs/corr-w25-madvise/*; sidecar
+// kernel/logs/solo-integration/corr-w25-madvise.cmd.txt;
+// gitignore !kernel/logs/corr-w25-madvise/**/*.{log,txt}.
+// TRACK-U +1 END row | corr-w25-madvise |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (corr-w25-madvise): this lane's END decl */
+pub mod r_corr_w25_madvise;
 
 // EXT-INTERRUPT: production composition, local fixes, explicit delivery bounds.
 pub mod r_ext_interrupt_correctness;

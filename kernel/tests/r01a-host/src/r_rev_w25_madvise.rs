@@ -633,11 +633,14 @@ mod tests {
     #[test]
     fn stage_span_chain_verbatim() {
         let loader = read_anchor(LOADER);
+        // heal (integrator): armed literals superseded by the
+        // w25-fadvise union re-aim (4069 -> 4071); the madvise
+        // clause (demand 181, UNION_SHA) stays verbatim in-chain.
         for needle in [
             "base: 3888",
-            "limit: 4069",
+            "limit: 4071",
             "164 PT_LOAD pages (137+16+11) = demand 181",
-            "band 3888..4069",
+            "band 3888..4071",
             UNION_SHA,
         ] {
             assert!(loader.contains(needle), "loader missing {needle}");
@@ -722,7 +725,9 @@ mod tests {
             "w25mad all ini=",
             "w25mad done: ini=",
             "w25mad_madvise(",
-            "limit: 4069",
+            // heal (integrator): impl pin literal re-aimed
+            // 4069 -> 4071 alongside the armed cell.
+            "limit: 4071",
             "base: 3888",
             "164 PT_LOAD pages (137+16+11) = demand 181",
         ] {
