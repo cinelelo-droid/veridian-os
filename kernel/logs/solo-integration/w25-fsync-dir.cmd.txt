@@ -14,8 +14,11 @@ RUNNER: devin session w25-fsync-dir lane
   https://app.devin.ai/sessions/ac99c9b4408a48349f0316144a0fbc7c)
 BASE: origin/wave1/integration @ 487b25b25
 BRANCH: feat/w25-fsync-dir
-LANE: w25-fsync-dir -- first fsync(2)/fdatasync(2) on
-  DIRECTORY fds e2e in the guest.
+LANE: w25-fsync-dir -- fsync(2)/fdatasync(2) on DIRECTORY
+  fds e2e in the guest; fsync on a directory fd already rode
+  w25-file-mmap's `w dsy` stage (`w25fm w dsy rc=`); true
+  firsts: fdatasync(2), the dirent-delta readbacks, refusal
+  taxonomy.
 VERDICT: GREEN -- the full dirfd-flush surface exercised and
   counted: mkdir + O_RDONLY|O_DIRECTORY dirfd + the in-dir
   O_CREAT file + 4 KiB pattern write, then fsync on the

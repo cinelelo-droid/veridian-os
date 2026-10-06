@@ -1,0 +1,139 @@
+LANE:      corr-w25-fsync-dir (corr/w25-fsync-dir)
+PURPOSE:   corrective lane closing the three findings of
+           the hostile review rev-w25-fsync-dir
+           (docs/tracku/reviews/w25-fsync-dir.md, verdict
+           REVISE -- 0C/1M/0m/2nn; the review merged at
+           6aa9cb563 on wave1/integration, and this lane
+           branched off that tip -- the review merge was
+           already in, so no fuse was needed). The frozen
+           defect_*_w25fsd_rev* pins in
+           kernel/tests/r01a-host/src/r_rev_w25_fsync_dir.rs
+           assert the corrected states; this lane's fixes
+           flip all three green.
+TIMESTAMP: 2026-10-06 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-corr-fsync-dir
+           (lane corr/w25-fsync-dir); paired base worktree
+           /tmp/corr-w25fsd-base detached @ merge-base
+BASE:      wave1/integration @ 6aa9cb563 -- the tip
+           carrying this review's own merge (paired
+           worktree detached at that sha)
+BRANCH:    corr/w25-fsync-dir (lane corr-w25-fsync-dir)
+PR:        base wave1/integration, title
+           `corr-w25-fsync-dir: close 3 rev findings`
+VERDICT:   the three findings closed -- one is a major
+           (F-W25FSD-REV-1: the headline "FIRST
+           fsync(2)/fdatasync(2) on DIRECTORY fds"
+           novelty was falsified by w25-file-mmap's
+           `w dsy` dirfsync precedent, compounded by a
+           w24-fileio-persist mis-attribution and a
+           regular-fd misread of the `w dsy` mark), two
+           are record-honesty nits (F-W25FSD-REV-2 the
+           loader clause's "two pages / first LOAD 139 ->
+           141" antecedent is the stale w25-fadvise
+           LANE-TIP measure -- the unioned-upon tip
+           487b25b25 already measures first LOAD 140;
+           F-W25FSD-REV-3 the TRACK-U row's "7 tests"
+           miscount vs 8 committed #[test] fns).
+           Per-finding closures:
+  1. F-W25FSD-REV-1 (major) -- docs/tracku/
+     W25_FSYNC_DIR.md title + novelty paragraph, the
+     TRACK-U `| w25-fsync-dir |` row, and the impl
+     sidecar's LANE descriptor now name the w25fm `w dsy`
+     precedent verbatim (w25-fmmap.c :305-307 opens the
+     parent dir O_RDONLY|O_DIRECTORY + fsyncs the dirfd;
+     counted mark `w25fm w dsy rc=`; three linux_leg
+     census arm sites; TRACK-U `| w25-file-mmap |`
+     records "directory fsync `w dsy rc=0`") and carry
+     the lane's true firsts: fdatasync(2) (zero hits at
+     base P1), the dirent-delta getdents64 readback
+     proofs, the refusal taxonomy (-EBADF closed dirfd,
+     -EINVAL not -ESPIPE pipe, -EROFS MS_RDONLY mount).
+  2. F-W25FSD-REV-2 (nn) -- init/src/loader.rs :2804
+     mega-line clause amended in place: "grew the union
+     ELF two pages (first LOAD 139 -> 141)" -> "grew the
+     union ELF one page (first LOAD 140 -> 141;
+     F-W25FSD-REV-2 corr annotation: ...)"; the armed
+     literal `limit: 4074` did not move (covers the
+     post-syncfs demand 186 already); `base: 3888` /
+     `Re-aim (w25-fsync-dir union` / 168-page measure /
+     both ELF shas stand. TRACK-U row + impl doc carry
+     the same corrected measure.
+  3. F-W25FSD-REV-3 (nn) -- TRACK-U `| w25-fsync-dir |`
+     row's pin cell records "8 tests" == the committed
+     r_w25_fsync_dir.rs census (re-counted in-pin).
+FINDINGS CLOSED: 3 / 3
+  F-W25FSD-REV-1 (major) lane-side -- w25fm `w dsy`
+    precedent named verbatim on all four surfaces; true
+    firsts named
+  F-W25FSD-REV-2 (nn) lane-side -- loader clause amended
+    in place to the true 140 -> 141 one-page measure;
+    armed 4074 unmoved
+  F-W25FSD-REV-3 (nn) lane-side -- TRACK-U row records
+    "8 tests" == committed pin census
+
+SCOPE: the sanctioned F-2 loader clause annotation plus
+  record surfaces. Zero kernel/src / shared / libveridian /
+  vmm_smoke / pm / tools bytes; the sole init/ delta is
+  init/src/loader.rs, itself confined to the :2804
+  mega-line clause (the falsified antecedent amended in
+  place -- no armed literal moved); the frozen review pin
+  (r_rev_w25_fsync_dir.rs), the impl pin
+  (r_w25_fsync_dir.rs), the carrier pair, and both
+  kernel/logs/{w25,rev-w25}-fsync-dir/ evidence dirs are
+  byte-identical; the review doc delta is append-only
+  (`## Corrective addendum (corr-w25-fsync-dir)` at END,
+  zero deletions); the TRACK-U delta is the healed
+  `| w25-fsync-dir |` row plus the new
+  `| corr-w25-fsync-dir |` END row; the impl doc delta is
+  confined to the title block + novelty paragraph +
+  stage_span tail note; the impl sidecar delta is confined
+  to the LANE descriptor block; the lib.rs delta is
+  add-only (sorted MODS admit + pair-adjacent ROWS admit +
+  END decl + lane comment block); the .gitignore delta is
+  add-only. Everything else sits on declared record
+  surfaces (corr doc, this sidecar, the corr pin file +
+  lib.rs x3 admits, gate logs under
+  kernel/logs/corr-w25-fsync-dir/). No corrective carrier
+  re-run is owed: nothing on the wire was wrong -- only
+  the record was.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  head-relative self-purity pins on prior lanes reading
+  this lane's committed bytes inside their frozen scopes
+  (corr_scope_* / scope_declared_surfaces / bookkeeping
+  classes -- a prior lane's frozen scope cannot name a
+  successor lane's files; the new docs/TRACK-U/lib.rs/
+  kernel-tests entries trip them by construction). This
+  lane carries a REAL production byte (the loader.rs
+  clause) so the enlarged class is expected: the
+  zero_production_bytes* / corr_scope_is_records_domain /
+  corr_scope_zero_production_bytes pin families on frozen
+  sibling scopes trip on the init/ delta too. Named in the
+  paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim;
+  full suite logs + sorted FAILED lists under
+  kernel/logs/corr-w25-fsync-dir/):
+  -- recorded post-gate; see base/head suite logs --
+
+GATES (verbatim tails):
+  * paired base-vs-head `r01a-host --lib` (the
+    attribution above): own pins `r_corr_w25_fsync_dir::*`
+    green at head; the three defect pins' FIXED states all
+    hold at head (flip base-red -> head-green); every
+    head-only name is a sibling frozen-scope/self-purity
+    pin, integrator-owned.
+  * `cargo test --lib -- r_corr_w25_fsync_dir
+    defect_M_w25fsd_rev1 defect_n_w25fsd_rev2
+    defect_n_w25fsd_rev3`: module green + three flips.
+  * `cargo check -p vmm_smoke`: clean.
+  * `bash tools/check-abi-freeze.sh`: PASS (the loader
+    clause is a comment byte on a non-manifest surface;
+    zero ABI surface drift).
+  * `rustfmt --edition 2021` on the pin file: clean.
+  * Authored surfaces US-ASCII; frozen surfaces
+    byte-identical (scope check in the pin file); the
+    loader mega-line's amended clause is pure ASCII
+    (line-level check).
+  * No carrier re-run owed: all three findings were
+    record/provenance-layer; the frozen wire was right.

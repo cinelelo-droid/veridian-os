@@ -310,3 +310,25 @@ FIXED state: the row records 8. Pin:
 - `stage-span-measure.txt` -- the three-ELF FEATURED rebuild
   (base/lanetip/merged) with per-LOAD page spans.
 - `abi-freeze.txt` -- check-abi-freeze verbatim tail.
+
+## Corrective addendum (corr-w25-fsync-dir)
+
+Lane `corr/w25-fsync-dir` (branched off
+`origin/wave1/integration` tip `6aa9cb563` -- the tip
+carrying this review's own merge, so no fuse was needed)
+closes all three findings; the frozen
+`defect_*_w25fsd_rev*` pins assert the healed states and
+hold at this lane's head. Closures keyed to the FIXED
+clauses verbatim.
+
+| id | status | closure |
+|----|--------|---------|
+| F-W25FSD-REV-1 | CLOSED | the "FIRST fsync(2)/fdatasync(2) on DIRECTORY fds" headline withdrawn: `docs/tracku/W25_FSYNC_DIR.md` title + novelty paragraph, the TRACK-U `| w25-fsync-dir |` row, and the impl sidecar's LANE line now name the **w25fm `w dsy` precedent** verbatim -- w25-file-mmap's `w dsy` stage opens the parent dir O_RDONLY|O_DIRECTORY and fsyncs the dirfd, emitting the counted mark `w25fm w dsy rc=` (three linux_leg census arm sites; TRACK-U `| w25-file-mmap |` records "directory fsync `w dsy rc=0`"); the mis-attribution to w24-fileio-persist and the "file-scoped regular-fd" misread are gone. The lane's true firsts stand named: **fdatasync(2)** (zero hits at base P1), the **dirent-delta getdents64 readback proofs** of create/rename/unlink, and the **refusal taxonomy** (-EBADF closed dirfd, -EINVAL not -ESPIPE on a pipe, -EROFS on the MS_RDONLY mount) |
+| F-W25FSD-REV-2 | CLOSED | the `init/src/loader.rs` :2804 mega-line clause amended in place: "grew the union ELF two pages (first LOAD 139 -> 141)" now reads "grew the union ELF one page (first LOAD 140 -> 141; F-W25FSD-REV-2 corr annotation: ...)" -- the recorded two-page/139 antecedent was the stale w25-fadvise LANE-TIP measure while the unioned-upon tip `487b25b25` already measures first LOAD 140 (base ELF sha256 `fa505229b1cf..`); the armed literal `limit: 4074` did not move (it already covers demand 186 post-syncfs) and the `base: 3888` / `Re-aim (w25-fsync-dir union` premises stand; the TRACK-U row and `W25_FSYNC_DIR.md` stage_span note carry the same corrected measure |
+| F-W25FSD-REV-3 | CLOSED | the TRACK-U `| w25-fsync-dir |` row's pin cell records "8 tests" == the committed `r_w25_fsync_dir.rs` file's 8 `#[test]` fns (re-counted in-pin) |
+
+Defect pins:
+`defect_M_w25fsd_rev1_dirfsync_not_first`,
+`defect_n_w25fsd_rev2_first_load_overstated`,
+`defect_n_w25fsd_rev3_tracku_test_count` -- all three
+FIXED states hold at this lane's head.
