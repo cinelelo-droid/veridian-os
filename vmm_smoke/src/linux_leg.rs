@@ -13367,6 +13367,34 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25nl_dumps = 0u64;
     let mut w25nl_links = 0u64;
     let mut w25nl_addrs = 0u64;
+    // W25 (mount-api): the new-mount-API persona's stage marks
+    // (`w25ma <stage>`) -- fsopen/fsconfig/fsmount/move_mount/
+    // open_tree chain, ini..all in wire order plus `bnd`, the
+    // honest -ENOSYS/-EPERM/-ENODEV refusal mark (a zero is
+    // the refusal leg never having fired). A zero on a stage
+    // is a stage the wire never saw.
+    let mut w25ma_ini = 0u64;
+    let mut w25ma_dir = 0u64;
+    let mut w25ma_fso = 0u64;
+    let mut w25ma_fsb = 0u64;
+    let mut w25ma_cfg = 0u64;
+    let mut w25ma_cre = 0u64;
+    let mut w25ma_seq = 0u64;
+    let mut w25ma_fsm = 0u64;
+    let mut w25ma_mov = 0u64;
+    let mut w25ma_rw = 0u64;
+    let mut w25ma_otr = 0u64;
+    let mut w25ma_cln = 0u64;
+    let mut w25ma_um2 = 0u64;
+    let mut w25ma_cnt = 0u64;
+    let mut w25ma_all = 0u64;
+    let mut w25ma_bnd = 0u64;
+    // The cnt mark's mounts=/umounts=/files= fields
+    // accumulated verbatim -- the census' own attach/detach
+    // ledgers the done line binds.
+    let mut w25ma_mounts = 0u64;
+    let mut w25ma_umounts = 0u64;
+    let mut w25ma_files = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -17654,6 +17682,71 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25nl all ") {
                                             w25nl_all += 1;
+                                        }
+                                        // W25 (mount-api): the
+                                        // new-mount-API persona's
+                                        // stage marks
+                                        // (`w25ma <stage>`). Every
+                                        // mark emits AFTER its own
+                                        // rc check, so no fail-mark
+                                        // exclusion exists; `w25ma
+                                        // bnd` is the refusal door
+                                        // (ENOSYS/EPERM/ENODEV at a
+                                        // mint), counted but never
+                                        // asserted nonzero.
+                                        if uart.line(n).contains("w25ma ini ") {
+                                            w25ma_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25ma dir ") {
+                                            w25ma_dir += 1;
+                                        }
+                                        if uart.line(n).contains("w25ma fso ") {
+                                            w25ma_fso += 1;
+                                        }
+                                        if uart.line(n).contains("w25ma fsb ") {
+                                            w25ma_fsb += 1;
+                                        }
+                                        if uart.line(n).contains("w25ma cfg ") {
+                                            w25ma_cfg += 1;
+                                        }
+                                        if uart.line(n).contains("w25ma cre ") {
+                                            w25ma_cre += 1;
+                                        }
+                                        if uart.line(n).contains("w25ma seq ") {
+                                            w25ma_seq += 1;
+                                        }
+                                        if uart.line(n).contains("w25ma fsm ") {
+                                            w25ma_fsm += 1;
+                                        }
+                                        if uart.line(n).contains("w25ma mov ") {
+                                            w25ma_mov += 1;
+                                        }
+                                        if uart.line(n).contains("w25ma rw ") {
+                                            w25ma_rw += 1;
+                                        }
+                                        if uart.line(n).contains("w25ma otr ") {
+                                            w25ma_otr += 1;
+                                        }
+                                        if uart.line(n).contains("w25ma cln ") {
+                                            w25ma_cln += 1;
+                                        }
+                                        if uart.line(n).contains("w25ma um2 ") {
+                                            w25ma_um2 += 1;
+                                        }
+                                        if uart.line(n).contains("w25ma cnt ") {
+                                            w25ma_cnt += 1;
+                                            w25ma_mounts +=
+                                                w25nl_dec_field(uart.line(n), "mounts=");
+                                            w25ma_umounts +=
+                                                w25nl_dec_field(uart.line(n), "umounts=");
+                                            w25ma_files +=
+                                                w25nl_dec_field(uart.line(n), "files=");
+                                        }
+                                        if uart.line(n).contains("w25ma bnd ") {
+                                            w25ma_bnd += 1;
+                                        }
+                                        if uart.line(n).contains("w25ma all ") {
+                                            w25ma_all += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -23038,6 +23131,65 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25nl all ") {
             w25nl_all += 1;
         }
+        // W25 (mount-api): the new-mount-API persona's stage
+        // marks (`w25ma <stage>`), tail-flush mirror of the
+        // THR-line arm -- every mark emits after its own rc
+        // check, so no fail-mark exclusion exists; `w25ma
+        // bnd` is the refusal door.
+        if uart.line(uart.pending()).contains("w25ma ini ") {
+            w25ma_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ma dir ") {
+            w25ma_dir += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ma fso ") {
+            w25ma_fso += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ma fsb ") {
+            w25ma_fsb += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ma cfg ") {
+            w25ma_cfg += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ma cre ") {
+            w25ma_cre += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ma seq ") {
+            w25ma_seq += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ma fsm ") {
+            w25ma_fsm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ma mov ") {
+            w25ma_mov += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ma rw ") {
+            w25ma_rw += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ma otr ") {
+            w25ma_otr += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ma cln ") {
+            w25ma_cln += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ma um2 ") {
+            w25ma_um2 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ma cnt ") {
+            w25ma_cnt += 1;
+            w25ma_mounts +=
+                w25nl_dec_field(uart.line(uart.pending()), "mounts=");
+            w25ma_umounts +=
+                w25nl_dec_field(uart.line(uart.pending()), "umounts=");
+            w25ma_files +=
+                w25nl_dec_field(uart.line(uart.pending()), "files=");
+        }
+        if uart.line(uart.pending()).contains("w25ma bnd ") {
+            w25ma_bnd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ma all ") {
+            w25ma_all += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -25318,6 +25470,55 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25nl_links);
     print(" addrs=");
     print_u64(w25nl_addrs);
+    print("\n");
+
+    // W25 (mount-api): the new-mount-API chain census -- the
+    // persona's stage marks in wire order (dir = mount-target
+    // fixture, fso/fsb = fsopen mint + bogus-name bound,
+    // cfg/cre = fsconfig SET_STRING + CMD_CREATE, seq = the
+    // wrong-stage -EBUSY pair, fsm/mov = fsmount + move_mount
+    // attach, rw = the mounted-fs proof, otr/cln = open_tree
+    // clone + attach, um2 = teardown + negative stat, cnt =
+    // the attach ledger, all = aggregate; bnd stays 0 unless
+    // the kernel refused a door).
+    print("[vmm_smoke] w25ma done: ini=");
+    print_u64(w25ma_ini);
+    print(" dir=");
+    print_u64(w25ma_dir);
+    print(" fso=");
+    print_u64(w25ma_fso);
+    print(" fsb=");
+    print_u64(w25ma_fsb);
+    print(" cfg=");
+    print_u64(w25ma_cfg);
+    print(" cre=");
+    print_u64(w25ma_cre);
+    print(" seq=");
+    print_u64(w25ma_seq);
+    print(" fsm=");
+    print_u64(w25ma_fsm);
+    print(" mov=");
+    print_u64(w25ma_mov);
+    print(" rw=");
+    print_u64(w25ma_rw);
+    print(" otr=");
+    print_u64(w25ma_otr);
+    print(" cln=");
+    print_u64(w25ma_cln);
+    print(" um2=");
+    print_u64(w25ma_um2);
+    print(" cnt=");
+    print_u64(w25ma_cnt);
+    print(" bnd=");
+    print_u64(w25ma_bnd);
+    print(" all=");
+    print_u64(w25ma_all);
+    print(" mounts=");
+    print_u64(w25ma_mounts);
+    print(" umounts=");
+    print_u64(w25ma_umounts);
+    print(" files=");
+    print_u64(w25ma_files);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged

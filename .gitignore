@@ -1497,3 +1497,10 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/corr-w25-io-uring/).
 !kernel/logs/corr-w25-io-uring/**/*.log
 !kernel/logs/corr-w25-io-uring/**/*.txt
+
+
+# w25-mount-api lane gate logs (paired base-vs-head suite
+# logs + sorted FAILED lists + the diff live under
+# kernel/logs/w25-mount-api/).
+!kernel/logs/w25-mount-api/**/*.log
+!kernel/logs/w25-mount-api/**/*.txt
