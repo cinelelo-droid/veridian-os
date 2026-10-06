@@ -1,0 +1,46 @@
+=== rev-w25-fadvise pack re-run (this tree, LC_ALL=C) ===
+cmd: LC_ALL=C bash tools/linux-guest/pack-w25-fadvise-initramfs.sh /tmp/w25fa-pack3.cpio
+git index mode: 100755
+In file included from /home/ubuntu/repos/veridian-os-rev-w25-fadvise/tools/linux-guest/src/w25-fadvise-uart.h:40,
+                 from /home/ubuntu/repos/veridian-os-rev-w25-fadvise/tools/linux-guest/src/w25-fadvise-init.c:62:
+/home/ubuntu/repos/veridian-os-rev-w25-fadvise/tools/linux-guest/src/w25-proc-uart.h:310:13: warning: 'w25_ln_hex8' defined but not used [-Wunused-function]
+  310 | static void w25_ln_hex8(struct w25_ln *l, unsigned long v)
+      |             ^~~~~~~~~~~
+/home/ubuntu/repos/veridian-os-rev-w25-fadvise/tools/linux-guest/src/w25-proc-uart.h:214:13: warning: 'w25_nanosleep' defined but not used [-Wunused-function]
+  214 | static long w25_nanosleep(long sec, long nsec)
+      |             ^~~~~~~~~~~~~
+/home/ubuntu/repos/veridian-os-rev-w25-fadvise/tools/linux-guest/src/w25-proc-uart.h:198:13: warning: 'w25_wait4' defined but not used [-Wunused-function]
+  198 | static long w25_wait4(long pid, int *status, int flags)
+      |             ^~~~~~~~~
+/home/ubuntu/repos/veridian-os-rev-w25-fadvise/tools/linux-guest/src/w25-proc-uart.h:191:13: warning: 'w25_execve' defined but not used [-Wunused-function]
+  191 | static long w25_execve(const char *path, char *const *argv,
+      |             ^~~~~~~~~~
+/home/ubuntu/repos/veridian-os-rev-w25-fadvise/tools/linux-guest/src/w25-proc-uart.h:186:13: warning: 'w25_fork' defined but not used [-Wunused-function]
+  186 | static long w25_fork(void)
+      |             ^~~~~~~~
+/home/ubuntu/repos/veridian-os-rev-w25-fadvise/tools/linux-guest/src/w25-proc-uart.h:162:13: warning: 'w25_dup2' defined but not used [-Wunused-function]
+  162 | static long w25_dup2(int oldfd, int newfd)
+      |             ^~~~~~~~
+/home/ubuntu/repos/veridian-os-rev-w25-fadvise/tools/linux-guest/src/w25-proc-uart.h:145:13: warning: 'w25_read' defined but not used [-Wunused-function]
+  145 | static long w25_read(int fd, char *s, unsigned long n)
+      |             ^~~~~~~~
+[w25fa] wrote /tmp/w25fa-pack3.cpio (12288 bytes)
+[w25fa] listing:
+24 blocks
+dev
+proc
+init
+dev/console
+dev/null
+dev/ttyS0
+dev/zero
+a77daa2b80fe6306f267d37fbf1bca0d8f2e2d9356acccf80944faa59e7a5c41  /home/ubuntu/repos/veridian-os-rev-w25-fadvise/target/w25-fadvise-initramfs/init
+35a9ccff56bf767d747231d9fa2daf8a3725b978d071d9676930daf1735108d4  /tmp/w25fa-pack3.cpio
+
+=== shas ===
+a77daa2b80fe6306f267d37fbf1bca0d8f2e2d9356acccf80944faa59e7a5c41  target/w25-fadvise-initramfs/init
+35a9ccff56bf767d747231d9fa2daf8a3725b978d071d9676930daf1735108d4  /tmp/w25fa-pack3.cpio
+recorded init: a77daa2b80fe6306f267d37fbf1bca0d8f2e2d9356acccf80944faa59e7a5c41
+recorded cpio: 35a9ccff56bf767d747231d9fa2daf8a3725b978d071d9676930daf1735108d4
+init size: 11000 bytes
+verdict: BOTH byte-exact

@@ -1,0 +1,188 @@
+# rev-w25-fadvise -- hostile independent review of
+# w25-fadvise (merged at a9982b19b onto wave1/integration;
+# parents 901c0cade integration side and 75625510a the lane
+# tip; lane base 54880b850, lane-authored window
+# 54880b850..75625510a = commits 3ffd04f2c + 157b89e55 +
+# 75625510a).
+# Sidecar file: the solo-integration convention is a cmd.txt
+# per lane -- this records what was re-derived and the
+# live-check read-out.
+
+TIMESTAMP: 2026-10-06 UTC (hostile re-derivation + paired suite)
+BRANCH:    review/w25-fadvise (off wave1/integration tip
+           a9982b19b -- the reviewed merge itself)
+LANE:      w25-fadvise-rev
+PR BASE:   wave1/integration
+VERDICT:   REVISE -- 1C/0M/0m/4nn; ONE CRITICAL plus four
+           nits. F-1 (critical) -- the stage_span clause's
+           recorded "merged-tip" union-ELF measure is the
+           LANE-TIP's (recorded sha f95cacf4.. reproduces
+           byte-exact on 75625510a, a pre-ppoll tree with zero
+           w25pp census arms); the true merged-tip rebuild
+           lands fa505229.. = 167 PT_LOAD pages (140+16+11) =
+           demand 184 > the armed 3888..4071 (183 slots), so
+           `stage >= spec.stage_span.limit` denies the 184th
+           demand page at the merged tip -- the integrator's
+           graft armed for the inherited ppoll-superset demand
+           (merge base was already under-provisioned 183 vs
+           its own armed 4069 = 181 slots), not the union it
+           shipped. F-W25UF-REV-1 class. F-2 (nn) -- the
+           foreign-census sweep "the `w25** done:` lines
+           zeroed" falsified by w25rtc :97799 + w25mf :97803
+           on the same wire (62 of 65 all-zero). F-3 (nn) --
+           `| w25-fadvise |` ROWS admit pair-adjacent after
+           `| w25-madvise |` instead of the sorted slot before
+           `| w25-fanotify |` (F-W15ED-REV-6 class, second
+           instance). F-4 (nn) -- TRACK-U records "7 tests"
+           vs the committed 8 #[test] fns (the lane's own
+           sidecar records "8 passed"). F-5 (nn) -- "the six
+           POSIX_FADV_ advisory doors" enumerates five
+           (DONTNEED omitted) in the sidecar VERDICT and the
+           TRACK-U row. Every mechanism, evidence and
+           bookkeeping claim otherwise verified TRUE.
+
+REVIEWED SURFACES (committed tree, never trusted):
+  init/src/loader.rs                              armed-cell clause
+    (base: 3888, limit: 4071; lane clause 166 PT_LOAD =
+    demand 183, band 3888..4071, limit 4069->4071, sha
+    f95cacf4..)
+  tools/linux-guest/src/w25-fadvise-init.c        persona (556 ln)
+  tools/linux-guest/src/w25-fadvise-uart.h        door ABI header
+  tools/linux-guest/pack-w25-fadvise-initramfs.sh pack 0755
+  vmm_smoke/src/linux_leg.rs                      census machinery
+    (dec_field :11164; 23 decls :13981-14005; 18 arms x2 sites
+    :19039-087 + :25197-253; `w25fa done:` print :28144 after
+    w25mad :28024)
+  kernel/tests/r01a-host/src/r_w25_fadvise.rs     impl pins (8/8)
+  kernel/logs/w25-fadvise/carrier-release.host-smp1-m768.log
+    97,860 ln sha256 93beb959.. + .cmd.txt
+  kernel/logs/w25-fadvise/comm-head-only.txt (42) +
+    comm-healed.txt (1) + suite-{base,head}-failed.txt
+  kernel/logs/solo-integration/w25-fadvise.cmd.txt  sidecar
+  docs/tracku/W25_FADVISE.md + TRACK-U row + lib.rs admits
+
+RE-DERIVED (all TRUE unless flagged):
+  merge identity + exact 17-file merge-side set; lane-authored
+    window 54880b850..75625510a == the merge's own authored
+    set; zero kernel/src/shared/libveridian bytes; the
+    integrator's only change outside the file set is the
+    loader mega-line graft (clause text + armed literal).
+  all eighteen sidecar needle offsets byte-exact (w25rz x3
+    :30323/:31239/:32010 -> ini:33068 opn:34161 rd0:35606
+    wil:36597 rnd:37589 seq:38581 nrm:39573 nrs:40564
+    rng:41556 dnt:42548 wdn:43539 eib:44465 ebf:45369
+    wro:46360 esp:47286 cls:48146 cnt:49490 all:52375 ->
+    `w25fa done:` :97851 -> teardown :97860); marks are
+    singletons; `w25fa fail ` x0.
+  every field decode verbatim; rd0's FNV-1a checksum
+    f548178a92150383 recomputed byte-exact from the persona's
+    documented fill b[i] = (u8)(i*0x9e+0x3d) over 16384
+    bytes (offset 1469598103934665603, prime 1099511628211).
+  emit-after-check line-by-line; `fail` parks before HALT and
+    cannot alias a counted mark; w25rz hush uncounted (the
+    `w25fa` prefix never armed on those lines).
+  census machinery + done-print order (after w25mad's at
+    :28024/:28144); space-prefixed ledger needles cannot
+    alias the stage fields.
+  uapi constants vs the persona ABI (pread64=17
+    fadvise64=221; FADV 0..5; EBADF=9 EINVAL=22 ESPIPE=29;
+    uart.h also documents the sign-bit len -> -EINVAL door,
+    verified unwired in init.c and probed true on host).
+  host-kernel probe on this box (Linux 6.8.0-1061-aws): all
+    six POSIX_FADV_ values rc=0 with byte-identical re-reads;
+    ranged WILLNEED/DONTNEED rc=0; whole-file len-0 DONTNEED
+    rc=0; advice 99 -> -EINVAL; closed fd -> -EBADF; pipe ->
+    -ESPIPE; O_WRONLY -> rc=0; sign-bit len -> -EINVAL.
+    Every claimed door real-kernel-true.
+  pack re-run verbatim: init sha a77daa2b.. AND cpio sha
+    35a9ccff.. BOTH byte-exact (init 11,000 B) -- persona +
+    toolchain + packer provably the lane's own.
+  novelty: `git grep -l 'w25fa' 54880b850 -- vmm_smoke/
+    tools/ kernel/tests/` empty; `fadvise` at base only in
+    unrelated build logs -- first fadvise mark in the tree.
+  stage_span re-derived by independent rebuild THREE ways
+    (the F-W25UF-REV-1 lesson: never trust the lane tip):
+    lane tip 75625510a -> sha f95cacf4.. BYTE-EXACT the
+    clause's "merged-tip" record (166 pages (139+16+11),
+    demand 183); merge base 901c0cade -> sha a99584b3..
+    (166 pages, demand 183, vs its own armed 4069 = 181
+    slots -- the ppoll superset was already under-provisioned
+    and its real demand happened to match the lane tip's
+    page count, masking the graft's drift); merged tip
+    a9982b19b -> sha fa505229b1cf3f584087d6eaadaa12464b12245f
+    8b4e2626f81b7658be3aaab1 (167 pages (140+16+11), demand
+    184 > armed 3888..4071 = 183 slots) -- F-1 CRITICAL.
+  foreign census on the run's own wire: w25mad all-zero
+    (honest, the named example); w25rtc :97799
+    ambient-nonzero (idx=32 drd=30 dwr=2 uip=6 bcd=19
+    sts=5); w25mf :97803 u64::MAX sentinels verbatim --
+    F-2's falsifiers.
+  comm classification: comm-head-only.txt 42 lines = 36
+    foreign scope guards + 5 stage_span supersession literals
+    (the madvise merge's 4069->4071 supersession, two of
+    them pre-existing reds) + 1 r_ext_cap_rights hatch
+    exposure; comm-healed.txt = the disclosed
+    r_w25_madvise::lane_bookkeeping needle-contamination
+    heal; suite lists 895/936 lines match the verbatim
+    tails; the base-carried TRACK-U drift (9 committed END
+    rows dropped at 54880b850) disclosed + verified
+    integrator-owned (all nine count 0 at base).
+
+FINDINGS (expected-red defect pins asserting FIXED state):
+  defect_C_w25fa_rev1_stage_span_under_armed   (F-1, critical)
+  defect_n_w25fa_rev2_foreign_sweep_ambient    (F-2, nn)
+  defect_n_w25fa_rev3_rows_unsorted            (F-3, nn)
+  defect_n_w25fa_rev4_tracku_test_count        (F-4, nn)
+  defect_n_w25fa_rev5_six_doors_five_named     (F-5, nn)
+
+PAIRED SUITE (cd /tmp; RUST_MIN_STACK=16777216;
+R01A_HOST_REPO_ROOT=<wt>; per-leg CARGO_TARGET_DIR;
+`cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib`):
+  base (detached 901c0cade = a9982b19b~1): 11466 passed /
+    884 failed / 19 ignored.
+  head (this lane's tree): 11484 passed / 896 failed /
+    19 ignored.
+  head-only red set (suite-failed-diff.txt, 13): the five
+    defect_*_w25fa_rev* pins EXPECTED-RED + eight foreign
+    stage_span supersession literals (r_rev_w25_madvise::
+    stage_span_chain_verbatim, r_rev_w25_mremap::{
+    census_machinery_verbatim, stage_span_chain_verbatim},
+    r_rev_w25_scm_rights::stage_span_chain_verbatim, and the
+    r_w25_{madvise,mremap,ppoll,scm_rights}::
+    stage_span_reaimed set) -- ambient committed-delta reds
+    asserting the pre-fadvise armed literals the reviewed
+    merge's 4069 -> 4071 re-aim supersedes. Healed set
+    (suite-healed-diff.txt, 1):
+    r_rev_w20_pdptr_shadow::zero_unowned_production_bytes --
+    red at the detached base, green at head; the merge's own
+    committed delta, not this lane.
+  All seventeen green pins pass at head:
+    merge_identity_verbatim, carrier_identity_verbatim,
+    mark_offsets_verbatim, field_decodes_verbatim,
+    wire_order_verbatim, emit_after_check,
+    census_machinery_intact, persona_door_counts,
+    uapi_constants_verbatim, host_probe_evidence_holds,
+    pack_script_byte_exact, stage_span_chain_verbatim,
+    foreign_census_state, lane_bookkeeping_intact,
+    impl_pin_holds_its_claims, review_surfaces_present,
+    rev_bookkeeping.
+
+ABI-FREEZE (final lines, verbatim):
+  PASS: all 74 manifest-touching transition(s) since latest
+    gated manifest commit 3bb2feb4a4e3 are amendment-covered
+  PASS: frozen surface identical to committed manifest
+    (regen provenance verified)
+  mid-stream note: the provenance-walk FAIL line at
+    @240cc1078e09 (A-IPC5-1-ABSOLUTE-DEADLINE.md `| wording |`
+    upstream-marker hiccup) is the disclosed pre-existing base
+    walk this lane did not author; terminal verdict PASS.
+    Full tail in kernel/logs/rev-w25-fadvise/abi-freeze.txt.
+
+SURFACE DISCIPLINE:
+  ZERO kernel/src/shared/libveridian/vmm_smoke/init/src/tools
+  bytes authored; ZERO impl-pin or lane-doc edits. Owned only:
+  r_rev_w25_fadvise.rs, lib.rs x3 admits, TRACK-U END row,
+  docs/tracku/reviews/w25-fadvise.md, this sidecar,
+  kernel/logs/rev-w25-fadvise/*, .gitignore +2 negations.
+  rustfmt --edition 2021 on the pin file: clean. US-ASCII scan
+  on all authored files: clean.

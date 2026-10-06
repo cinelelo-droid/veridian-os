@@ -1,0 +1,83 @@
+=== rev-w25-fadvise source audit (committed tree a9982b19b)
+
+--- persona call-site counts ---
+w25fa_fadvise( sites: 12
+w25fa_pread( sites:   9
+n_fv++/n_op++/n_wr++/n_pr++/n_cl++ increments:
+12
+3
+1
+9
+3
+self-check:
+517:               (unsigned long)(n_fv == 12 && n_op == 3 &&
+
+--- census machinery (vmm_smoke/src/linux_leg.rs) ---
+11164:fn w25fa_dec_field(line: &str, name: &str) -> u64 {
+13981:    let mut w25fa_ini = 0u64;
+13982:    let mut w25fa_opn = 0u64;
+14004:    let mut w25fa_pr = 0u64;
+14005:    let mut w25fa_cl = 0u64;
+decl count: 23
+arm count (both sites): 36
+dec_field ledger sites:
+10
+done print order:
+28024:    print("[vmm_smoke] w25mad done: ini=");
+28144:    print("[vmm_smoke] w25fa done: ini=");
+
+--- uapi constants (w25-fadvise-uart.h) ---
+42:#define W25FA_SYS_pread64    17
+43:#define W25FA_SYS_fadvise64  221
+45:#define W25FA_FADV_NORMAL     0
+46:#define W25FA_FADV_RANDOM     1
+47:#define W25FA_FADV_SEQUENTIAL 2
+48:#define W25FA_FADV_WILLNEED   3
+49:#define W25FA_FADV_DONTNEED   4
+50:#define W25FA_FADV_NOREUSE    5
+58:#define W25FA_EBADF  9
+59:#define W25FA_EINVAL 22
+60:#define W25FA_ESPIPE 29
+69:    return w25_sc4(W25FA_SYS_fadvise64, (unsigned long)fd, off,
+
+--- emit-after-check order (v_* then emit) ---
+199:    v_ini = (w25_getpid() == 1 && w25_getppid() == 0);
+222:    v_opn = (fd >= 0 && w == (long)W25FA_FILE_LEN);
+240:    v_rd0 = (rd == (long)W25FA_FILE_LEN && ck == ckx && ck != 0);
+262:    v_wil = (r == 0 && pv);
+279:    v_rnd = (r == 0 && pv);
+296:    v_seq = (r == 0 && pv);
+313:    v_nrm = (r == 0 && pv);
+330:    v_nrs = (r == 0 && pv);
+353:    v_rng = (r == 0 && pv);
+378:    v_dnt = (r == 0 && pv);
+397:    v_wdn = (r == 0 && pv);
+412:    v_eib = (r == -W25FA_EINVAL);
+430:        v_ebf = (zfd >= 0 && r == -W25FA_EBADF);
+456:        v_wro = (wfd >= 0 && r == 0);
+480:    v_esp = (r == -W25FA_ESPIPE);
+494:    v_cls = (u_ok == 1);
+
+--- fail() parks ---
+47: * stage's own verdict emits `w25fa fail <stage>` verbatim and
+71:    for (;;)
+80:    w25_ln_str(ln, "veridian-ldd guest: w25fa fail ");
+
+--- lib.rs admits ---
+12461:        "r_w25_fadvise", /* Re-aim (w25-fadvise): this lane's pin mod admitted sorted */
+13542:        "| w25-fadvise |", /* Re-aim (w25-fadvise): this lane's ledger row admitted pair-adjacent to w25-madvise */
+26192:pub mod r_w25_fadvise;
+
+--- TRACK-U row ---
+1392:| w25-fadvise | `feat/w25-fadvise` | `w25-fadvise: x1` | `docs/tracku/W25_FADVISE.md` -- the FIRST posix_fadvise(2)/fadvise64(2) e2e in the guest: the file-advisory surface (`fadvise64` x86_64 nr 221, the `posix_fadvise` door) was never exercised anywhere in the tree -- w25-fileio-persist proved write+re-open, w25-file-mmap proved file-backed VMAs, and w25-madvise exercised the mapping advice doors, but no fadvise mark existed until this persona (branched off `origin/wave1/integration` tip `54880b850`; both nrs + the advice words verified against x86_64 uapi, every verdict host-probed on 6.8 under sudo unshare/strace BEFORE the guest run). Persona (`tools/linux-guest/src/w25-fadvise-init.c`, single-process -nostdlib static init, lane-local door `w25-fadvise-uart.h` over the frozen `w25-proc-uart.h`; pack `tools/linux-guest/pack-w25-fadvise-initramfs.sh` standalone newc cpio mode 100755): `open("/w25fa.tmp", O_RDWR|O_CREAT|O_TRUNC)` + 16 KiB pattern write (`w=16384`) + whole-file `pread64` baseline (nr 17, FNV-1a `ck=`) -> the six advisory doors WILLNEED/RANDOM/SEQUENTIAL/NORMAL/NOREUSE each rc=0 with byte-identical re-reads (`pv=1` -- advisory is semantic-preserving: acceptance + preservation on the wire, not kernel-internal readahead state) -> ranged doors `fadvise64(fd, 4096, 8192, WILLNEED)` + same-range DONTNEED each rc=0 + slice re-read identical -> whole-file len-0 DONTNEED rc=0 + full re-read identical (ramfs page cache IS the file; the drop returns the same bytes) -> refusal trio verbatim: advice 99 -> `-EINVAL` (-22), closed fd -> `-EBADF` (-9), pipe end (no i_mapping) -> `-ESPIPE` (-29) -> the O_WRONLY door: fadvise on a write-only fd returns rc=0 verbatim (the ABI carries no FMODE_READ gate -- the POSIX not-open-for-reading refusal is one Linux does not make; host-verified identical) -> close teardown `u=1` -> `cnt` ledger `fv=12 op=3 wr=1 pr=9 cl=5` -> `all` aggregate. Emit discipline: every counted `w25fa <stage>` mark emits only after its own rc check; aborts `w25fa fail <stage>` -- fail token between prefix and stage makes needle aliasing structurally impossible, zero fail guards; `w25rz` hush preamble uncounted. Verdict FIXED: `w25fa all ini=1 opn=1 rd0=1 wil=1 rnd=1 seq=1 nrm=1 nrs=1 rng=1 dnt=1 wdn=1 eib=1 ebf=1 wro=1 esp=1 cls=1 ok=1`; census `w25fa done: ini=1 opn=1 rd0=1 wil=1 rnd=1 seq=1 nrm=1 nrs=1 rng=1 dnt=1 wdn=1 eib=1 ebf=1 wro=1 esp=1 cls=1 cnt=1 all=1 fv=12 op=3 wr=1 pr=9 cl=5` -- carrier `kernel/logs/w25-fadvise/carrier-release.host-smp1-m768.log` sha256 `93beb959ad94b2039318a7cfd8bbaa4dbd8bfd96fb1f909c4e39f810cd0e1728` 97,860 lines, `iter1_terminal_marker=observed`, `marker_misses=0`, `exit_status=0`. | host pins `kernel/tests/r01a-host/src/r_w25_fadvise.rs` (+`pub mod r_w25_fadvise;` at lib.rs END, sorted MODS insert after `r_w25_exit_freeze` + pair-adjacent ROWS insert after `| w25-madvise |`) -- machinery (23 decls, 18 scans x2 sites unguarded, done print strictly after `w25mad done`, w25fa_dec_field x2)/wired (persona chain + uart door nrs 17/221 + POSIX_FADV_ 0..5 + errno words + 12 fadvise/9 pread call sites)/carrier needles + wire order (ini < opn < rd0 < wil < rnd < seq < nrm < nrs < rng < dnt < wdn < eib < ebf < wro < esp < cls < cnt < all < census) + field-exact (opn w=16384, rd0 rd=16384 ck nonzero, doors rc=0 pv=1, eib -22/ebf -9/esp -29, wro rc=0, cnt fv=12 op=3 wr=1 pr=9 cl=5, all ok=1) + census recount (18 fields all=1 + space-prefixed ledger fv/op/wr/pr/cl -- ` op=` cannot alias `opn=`)/stage_span re-aim + docs/sidecar/bookkeeping; 7 tests | Re-aim (w25-fadvise): TRACK-U +1 END row; lib.rs x3 (sorted MODS + pair-adjacent ROWS + END decl append); `.gitignore` +2 negations `!kernel/logs/w25-fadvise/**/*.{log,txt}`; `init/src/loader.rs` mega-line `limit 4069 -> 4071` + `Re-aim (w25-fadvise union, FEATURED re-measure)` clause (the eighteen arms + ledger parses + done print unioned on the w25-madvise union tip grew the FEATURED union ELF two pages: first LOAD 137 -> 139, agent.ld-linked readelf per-segment ceil + 16 stack + DDENV = 166 PT_LOAD pages (139+16+11) = demand 183, band 3888..4071 inside fence headroom, merged-tip ELF sha256 `f95cacf43e41e2be6dbfdfb59a3d51f4c8285436a7d6fa17816ddf28766253bd`); `vmm_smoke/src/linux_leg.rs` w25fa census machinery (test domain): 23 counter decls + 18 `contains("w25fa <stage> ")` arms x2 sites + `w25fa_dec_field` + `w25fa done` print; `tools/linux-guest/src/{w25-fadvise-init.c,w25-fadvise-uart.h}` + `tools/linux-guest/pack-w25-fadvise-initramfs.sh` -- ZERO kernel/src/shared/libveridian/pm bytes | gates: `cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib` (paired base-vs-HEAD FAILED-set comm diff) + `bash tools/check-abi-freeze.sh` + `cargo build -p vmm_smoke --target x86_64-unknown-none --release --features w22-virtio-console` + gcc -nostdlib persona build + deterministic pack rebuild + rustfmt own files + US-ASCII -- verbatim tails + EXPECTED-RED in `kernel/logs/solo-integration/w25-fadvise.cmd.txt`; PR base `wave1/integration` |
+
+--- base-carried drift (TRACK-U at 54880b850 dropped END rows) ---
+w25-madvise at base: 0
+w25-mremap at base: 0
+w25-mremap-rev at base: 0
+w25-scm-rights at base: 0
+w25-scm-rights-rev at base: 0
+corr-w25-scm-rights at base: 0
+w25-itimer-rev at base: 0
+w25-itimer-corr at base: 0
+corr-w25-ept-fixes at base: 0

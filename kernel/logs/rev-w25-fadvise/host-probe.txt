@@ -1,0 +1,38 @@
+=== host-kernel fadvise probe (this box, Linux 6.8.0-1061-aws)
+gcc -O2 probe.c -- raw SYS_fadvise64 (nr 221) + pread64 (nr 17)
+calls mirroring the persona doors verbatim; 16384-byte scratch
+file with the persona's own b[i]=(u8)(i*0x9e+0x3d) pattern;
+pv re-reads via the persona's FNV-1a (offset
+1469598103934665603, prime 1099511628211).
+
+advice NORMAL(0): r=0 preserved=1
+advice RANDOM(1): r=0 preserved=1
+advice SEQUENTIAL(2): r=0 preserved=1
+advice WILLNEED(3): r=0 preserved=1
+advice DONTNEED(4): r=0 preserved=1
+advice NOREUSE(5): r=0 preserved=1
+ranged WILLNEED [4096,12288): r=0
+ranged DONTNEED [4096,12288): r=0
+whole DONTNEED len0: r=0
+advice=99: r=-22
+closed fd: r=-9
+pipe end: r=-29
+O_WRONLY: r=0
+len=-1 (sign bit): r=-22
+fd=-1 never opened: r=-9
+
+verdicts vs the committed wire marks:
+  wil/rnd/seq/nrm/nrs: the five whole-file advice doors rc=0
+    pv=1   [marks: rc=0 pv=1]
+  rng:   fadvise64(fd, 4096, 8192, WILLNEED) rc=0  [mark rc=0 pv=1]
+  dnt:   same-range DONTNEED rc=0 + contents kept [rc=0 pv=1]
+  wdn:   len-0 DONTNEED ("to EOF") rc=0 + contents kept [rc=0 pv=1]
+  eib:   advice=99 -> -EINVAL (22)      [mark: eib rc=-22]
+  ebf:   closed fd -> -EBADF (9)        [mark: ebf rc=-9]
+  esp:   pipe end -> -ESPIPE (29)       [mark: esp rc=-29]
+  wro:   O_WRONLY fd -> rc=0 verbatim   [mark: wro fd=4 rc=0]
+         (the ABI carries no FMODE_READ gate -- the POSIX
+         not-open-for-reading refusal is one Linux does not
+         make; verified identical here)
+  uart.h :25's documented-but-unwired verdict "len with sign
+    bit set (loff_t < 0) -> -EINVAL" probed: r=-22 -- true.

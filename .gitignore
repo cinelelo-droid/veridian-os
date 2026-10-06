@@ -1724,3 +1724,9 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/rev-w25-ppoll/**/*.txt
 !kernel/logs/ext-interrupt-correctness/**/*.log
 !kernel/logs/ext-interrupt-correctness/**/*.txt
+
+# rev-w25-fadvise review evidence (needle slices + source audit
+# + pack re-run + host probe + stage-span measures + sidecar
+# literals + paired suite comms) under kernel/logs/rev-w25-fadvise/.
+!kernel/logs/rev-w25-fadvise/**/*.log
+!kernel/logs/rev-w25-fadvise/**/*.txt
