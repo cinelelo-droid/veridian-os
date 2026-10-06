@@ -1,0 +1,30 @@
+rev-w25-scm-rights: host-kernel SCM_RIGHTS coalescing probe
+============================================================
+Box: this session's VM (Linux 6.8.0-1061-aws x86_64).
+Source: /tmp/w25sr/probe.c -- socketpair(AF_UNIX, SOCK_DGRAM), then
+ONE sendmsg carrying TWO consecutive 1-fd SCM_RIGHTS cmsgs
+(cmsg_len = CMSG_LEN(4) each, msg_controllen = 2*CMSG_SPACE(4)),
+then one recvmsg. Compiled `gcc -O2` and run on the host kernel.
+
+Claim under test: the lane sidecar's nxh read-out asserts the
+received control size is "cl=40 = CMSG_SPACE(8)". The real kernel
+coalesces the two sent cmsgs into ONE cmsg on the wire.
+
+Observed (four consecutive runs, identical):
+
+send=1 recv=1 controllen=24 CMSG_SPACE(4)=24 CMSG_SPACE(8)=24 CMSG_LEN(8)=24
+cmsg[0] len=24 level=1 type=1
+ncmsgs=1 flags=0
+
+  - controllen=24  : the received msghdr's msg_controllen. ONE
+                     cmsg carrying the fd array (2 fds) -- NOT 40.
+  - cmsg len=24    : the coalesced cmsg's own cmsg_len
+                     (CMSG_LEN(8) = 16 + 8 = 24 for two 4-byte fds).
+  - ncmsgs=1       : one cmsg header on the wire -- the send-side
+                     2-cmsg coalescing verdict holds.
+  - fds            : both fds installed (cmsg[0] carries the
+                     8-byte fd array).
+
+Verdict: the coalescing claim (ncm=1) is TRUE on the real kernel;
+the recorded "cl=40" is fabricated -- the true control length is
+24 (and CMSG_SPACE(8) is 24 on both the persona ABI and glibc).

@@ -1,0 +1,52 @@
+rev-w25-scm-rights: verbatim needle slices from the committed
+carrier kernel/logs/w25-scm-rights/carrier-release.host-smp1-m768.log
+=====================================================================
+Carrier log: 97,383 lines, sha256
+  5ef70d3360cdce7261e31a98eaf28c3dda1967c85d9da8d95267430a8fefc967
+(identical to the .cmd.txt's own iter1_log_sha256 -- the lane's
+retention chain admits the recorded run IS this committed log).
+
+--- w25rz uncounted hush preamble (3 marks, wire-first) ---
+30318:[guest] veridian-ldd guest: w25rz printk-mute rc=1
+31234:[guest] veridian-ldd guest: w25rz echo-off n/a
+32005:[guest] veridian-ldd guest: w25rz mounts=0
+
+--- w25sr 16 counted stage marks (sidecar g= offsets verified) ---
+33063:[guest] veridian-ldd guest: w25sr ini pid=1 ppid=0 ok=1
+34099:[guest] veridian-ldd guest: w25sr sp a=3 b=4 rc=0 ok=1
+35267:[guest] veridian-ldd guest: w25sr fdp fd=5 rc=3 dat=Lin ok=1
+36236:[guest] veridian-ldd guest: w25sr snd rc=1 f=5 ok=1
+37492:[guest] veridian-ldd guest: w25sr rcv rc=1 g=6 cl=24 cmsg=1 ok=1
+38704:[guest] veridian-ldd guest: w25sr off pre=Lin dat=ux rc=2 ok=1
+39696:[guest] veridian-ldd guest: w25sr clf cl=0 rc=1 ok=1
+41018:[guest] veridian-ldd guest: w25sr tfd rc=1 g2=8 g3=9 nv=1 eq=1 ok=1
+42670:[guest] veridian-ldd guest: w25sr nxh snt=2 rc=1 ncm=1 g4=12 g5=13 rd=Li nv=1 ok=1
+43882:[guest] veridian-ldd guest: w25sr cex rc=1 g=15 fl=1 nl=0 ok=1
+45160:[guest] veridian-ldd guest: w25sr drp snt=1 rc=1 cl=0 cmsg=0 ok=1
+46151:[guest] veridian-ldd guest: w25sr trn rc=1 fl=8 ok=1
+47077:[guest] veridian-ldd guest: w25sr bad rc=-22 ok=1
+48069:[guest] veridian-ldd guest: w25sr cls n=16 cl=0 ok=1
+49170:[guest] veridian-ldd guest: w25sr cnt sm=7 rm=6 rf=6 ok=1
+51901:[guest] veridian-ldd guest: w25sr all ini=1 sp=1 fdp=1 snd=1 rcv=1 off=1 clf=1 tfd=1 nxh=1 cex=1 drp=1 trn=1 bad=1 cls=1 cnt=1 ok=1
+
+--- leg-side census print ---
+97375:[vmm_smoke] w25sr done: ini=1 sp=1 fdp=1 snd=1 rcv=1 off=1 clf=1 tfd=1 nxh=1 cex=1 drp=1 trn=1 bad=1 cls=1 bnd=0 cnt=1 all=1 sm=7 rm=6 rf=6
+
+--- terminal marker ---
+97383:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+--- foreign census spot-checks ---
+97373:[vmm_smoke] w25xa done: ini=0 mnt=0 sd=0 set=0 get=0 up2=0 lst=0 eno=0 ndt=0 crp=0 lsu=0 lnk=0 fds=0 rmv=0 lrm=0 frm=0 bnd=0 cls=0 cnt=0 all=0 sx=0 gx=0 lx=0 rx=0
+97374:[vmm_smoke] w25uf done: ini=0 ffd=0 api=0 map=0 reg=0 thr=0 ev1=0 cp1=0 ev2=0 cp2=0 bnd=0 obs=0 unr=0 clo=0 cnt=0 all=0 ev=0 cp=0
+     : w25mf done: mnt=18446744073709551615 mtab=... (17 -1
+       never-staged sentinels + marks=0 img=0 part=0 sbm=0
+       fsec=0 -- disclosed by the sidecar)
+     : w25rtc done: idx=32 drd=30 dwr=2 uip=6 ... (device-ambient
+       RTC counters, nonzero -- NOT disclosed by the sidecar's
+       "every counter 0" sweep; F-W25SR-REV-3)
+     : w25it done: ABSENT (the carrier ran the lane-tip
+       vmm_smoke, pre-fuse; the itimer census arms did not
+       exist yet in that binary -- the sidecar discloses this)
+
+`w25** done:` line count in the carrier: 61.
+`w25sr bnd ` occurrences: 0 (the refusal door never fired).

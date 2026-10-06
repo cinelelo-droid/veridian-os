@@ -1668,3 +1668,10 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/corr-w25-itimer/).
 !kernel/logs/corr-w25-itimer/**/*.log
 !kernel/logs/corr-w25-itimer/**/*.txt
+
+# rev-w25-scm-rights review evidence (needle slices + source audit +
+# pack/host re-runs + stage-span measure + paired suite logs live
+# under kernel/logs/rev-w25-scm-rights/).
+!kernel/logs/rev-w25-scm-rights/**/*.log
+!kernel/logs/rev-w25-scm-rights/**/*.txt
+

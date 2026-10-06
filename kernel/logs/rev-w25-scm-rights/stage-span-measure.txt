@@ -1,0 +1,39 @@
+rev-w25-scm-rights: stage_span chain re-derivation
+===================================================
+Recipe (byte-exact reproduction of the lanes' FEATURED recipe):
+  RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start \
+    -C link-arg=-z -C link-arg=max-page-size=4096 \
+    -C relocation-model=static -C code-model=small \
+    -C link-arg=-static -C link-arg=--no-dynamic-linker" \
+  CARGO_TARGET_DIR=<per-rev dir> \
+  cargo build -p vmm_smoke --target x86_64-unknown-none \
+    --release --features w22-virtio-console
+then readelf -lW; PT_LOAD pages = sum over LOAD segments of
+ceil(filesz/4096); demand = PT_LOAD + 16 stack + 1 DDENV.
+
+Three independent builds this session (detached worktrees):
+
+  lane base 8b6624299156e5772c69f975b025a02103f84202:
+    sha256 57ea3bd01396864b4c8680cf82172d72f049d1d041da046d25d428268b2da56c
+    LOAD segs 0x85000+0xef08+0xa9c8 -> 133+15+11 = 159 pages
+    (demand 176, pre-lane)
+
+  impl tip 60c4f71fa0fc7b0ec06a8635dcd91ecd2bf6b7d0:
+    sha256 ad5e3a2aa7f1edf8c21b4ed1395d2f8371b18826f0268cf0ae8b0ba6196fecfb
+    LOAD segs -> 134+15+11 = 160 pages (demand 177)
+    -> matches the loader's lane clause verbatim.
+
+  merged tip d4acb3a8bad2c8ea744b12971c2305ff6f580ff7:
+    sha256 4a9e7c6a8a32bca43032bf9656f93614a902934de0457ff051332e9e29e7f7be
+    LOAD segs 0x87000+0xf170+0xa9c8 -> 135+16+11 = 162 pages
+    (demand 179) -> matches the integrator supersession clause
+    verbatim.
+
+Armed cell (init/src/loader.rs :2804): base 3888, limit 4067;
+band 3888..4067 has capacity 179 -- demand 179 fits exactly,
+fence headroom 4067..4096 untouched.
+
+The clause chain is self-consistent: 159->160->162 PT_LOAD
+across lane base -> lane tip -> fused tip; the integrator
+clause records the fused sha with the explicit "union
+supersession re-derived at merge" hand-off.

@@ -1,0 +1,4 @@
+r_audit_merge6::tests::ledger_presence_census
+r_rev_w25_scm_rights::tests::defect_1_w25sr_rev1_sidecar_init_sha_stale
+r_rev_w25_scm_rights::tests::defect_2_w25sr_rev1_nxh_cl40_fabricated
+r_rev_w25_scm_rights::tests::defect_3_w25sr_rev1_rtc_ambient_undisclosed
