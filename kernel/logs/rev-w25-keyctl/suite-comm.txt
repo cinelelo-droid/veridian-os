@@ -1,0 +1,27 @@
+# rev-w25-keyctl paired suite comm -- base = detached
+# 5b54774c5 (the merge under review / wave1-integration tip,
+# also the lane's recorded suite base), head =
+# review/w25-keyctl tip. The suite is intentionally
+# self-referential and red until this comm + head-failed exist
+# on head; this file is the committed paired-diff record the
+# impl lane's sidecar never carried (F-5).
+#
+# Head-only = this review's five defect_* pins (EXPECTED-RED
+# asserting the FIXED state until the corr lane lands).
+# `r_audit_merge40::defect_states_verbatim` and the ambient
+# committed-delta expected-red family (corr_scope_* foreign-lane
+# guards, r_rev_w16_unsafe_docs::bookkeeping, superseded
+# stage_span/band literals, audit defect-state drift) are red
+# on BOTH legs -- red-at-both-ends cancels out of the comm
+# diff entirely, which is also why the impl lane's PR-body
+# "+34 newly-red" member list could never have named
+# `r_audit_merge40::mods_rows_sortedness_documented` (F-4: it
+# was already red at base 947f07bbf, its END-window decl 94
+# lines before EOF).
+# head-only
+r_rev_w25_keyctl::tests::defect_n_w25kc_rev1_sidecar_clk_gloss
+r_rev_w25_keyctl::tests::defect_n_w25kc_rev2_sidecar_read_buflen
+r_rev_w25_keyctl::tests::defect_n_w25kc_rev3_sidecar_short_buflen
+r_rev_w25_keyctl::tests::defect_n_w25kc_rev4_disclosed_red_members
+r_rev_w25_keyctl::tests::defect_n_w25kc_rev5_sidecar_gate_sections
+# base-only

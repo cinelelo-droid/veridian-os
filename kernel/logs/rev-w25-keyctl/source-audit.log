@@ -1,0 +1,101 @@
+=== rev-w25-keyctl source audit (re-derived, not trusted)
+merge under review: 5b54774c5 (parents 947f07bbf integration /
+5ca957cec lane tip; lane base 6a03d73a6)
+
+--- persona tools/linux-guest/src/w25-keyctl-init.c
+payloads: P1="keyctl-payload-AA" (17)  P2="keyctl-payload-BBBB" (19)
+          P3="keyctl-payload-CC" (17)  PB="keyctl-two-payload" (18)
+descs:    D1="w25kc-alpha"  D2="w25kc-beta"  DNONE="w25kc-absent"
+read path: rbuf[256] full read (sizeof(rbuf) buflen); sbuf[64] primed
+          0xa5, short-buffer probe buflen = kc_len(P2)-1 = 18 -- NOT
+          the sidecar's "buf, 4096" / "buflen 4" (F-2/F-3).
+clk field: `long crc = w25kc_clock_mono(&t0);` prints the
+          clock_gettime SYSCALL RC verbatim -- NOT a "0 ms" reading
+          (F-1); the lane's own doc says `clk=<rc>` and its pin's
+          assert message says "clock_gettime rc != 0".
+emit-after-check: every `ok_<stage> =` assignment precedes its
+          `w25kc <stage> ` mark; all_ok is the && aggregate; no
+          fail-mark class exists.
+ok clauses: adk k1>0; ad2 rc>0 && same serial echo; sea rc>0 &&
+          rc2==-ENOKEY; red rc==plen && byte-equal && short rc!=0;
+          dsc txt contains type+desc; upd rc==0 && reread==plen3;
+          req rc>0 && absent rc<0; adb k2>0 && k2!=k1; lnk rc==0;
+          unl rc==0 && repeat<0; inv rc==0||-EPERM||-ENOENT &&
+          repeat==-ENOKEY; bad rc==-EOPNOTSUPP||-EINVAL;
+          cls rc==0||rc<0; cnt ledger 3/2/3/1/2/6.
+
+--- door header tools/linux-guest/src/w25-keyctl-uart.h
+nrs: add_key 248, request_key 249, keyctl 250, clock_gettime 228 --
+all match x86_64 uapi. KEYCTL_UPDATE 2, DESCRIBE 6, CLEAR 7,
+LINK 8, UNLINK 9, SEARCH 10, READ 11, INVALIDATE 21. KEY_SPEC
+PROCESS -2, SESSION -3, USER -4. errnos EPERM 1, ENOENT 2,
+EACCES 13, EINVAL 22, ENOSYS 38, EOPNOTSUPP 95, ENOKEY 126.
+All correct. w25kc_clock_mono returns the w25_sc2 syscall rc.
+
+--- census machinery vmm_smoke/src/linux_leg.rs (+220/0)
+w25kc_dec_field helper after w25pv_dec_field (:11034 block).
+16 stage decls + 3 ledger decls (adds/srch/reads) after the w25pv
+block (:13433 onward). 16 unguarded `contains("w25kc <s> ") {`
+arms at BOTH the THR-line drain (:17805+) and the tail-flush
+mirror (:23290+); adds/srch/reads ledgers feed off the
+`w25kc cnt ` mark at both sites. `w25kc done:` print at :25673 --
+source order after `w25nl done:` (:25591) and `w25pv done:`
+(:25636). Print order on the merged tree: w25nl -> w25pv ->
+w25kc.
+
+--- stage_span re-derivation (THIS REVIEW'S OWN REBUILD)
+verbatim RUSTFLAGS from tools/run-w3-linux-guest-r2.sh:283,
+--features w22-virtio-console, target x86_64-unknown-none,
+release:
+  sha256 = 67bf908f588229ffabfb019cda6cda5b6cac2ba4dcf0437f5bc2b92341bdab16
+  LOAD spans: [0x400000,0x481000) = 129 pages R E;
+              [0x481000,0x48faf8) = 15 pages R;
+              [0x490000,0x49a9c8) = 11 pages RW
+  total 155 PT_LOAD pages (129+15+11) + 16 stack + DDENV =
+  demand 172; armed band 3888..4060; live `limit: 4060` unique.
+  Byte-exact vs the lane's recorded merged-tip sha. The lane-tip
+  prov (154 = 128+15+11, 4059) and the union-supersession clause
+  (155/172 -> 4060) are consistent with the chain
+  netlink 152/169->4057 -> process-vm 154/171->4059 ->
+  keyctl 155/172->4060.
+re-anchors: r_w25_netlink_route + r_w25_process_vm stage_span
+  needles each swapped their armed literal to "limit: 4060" --
+  single-literal changes, the sanctioned class; byte-honest.
+
+--- persona rebuild (THIS REVIEW'S OWN gcc + cpio pack)
+init ELF 11,328 B sha256
+  a308e85d1f8a1a3ca2729e7c4587a4d523627e8c9f8c9ae1649408524fd786d6
+initramfs.cpio 12,288 B sha256
+  1ba2b4fb5548c48ac8e3dea01936271d674a248a9a2f58332109bb62a6e21ef7
+Both byte-exact vs the sidecar records. gcc warnings were the
+pre-existing shared w25-proc-uart.h unused helpers only.
+pack script mode 100755 in the merge tree.
+The cpio carries no /sys dir -> sysfs mount -ENOENT -> mounts=4
+(honest on the wire, disclosed in the sidecar).
+
+--- novelty
+`w25kc ` stage marks: ZERO on parent 947f07bbf (git grep over
+tools/vmm_smoke/kernel/tests/init/kernel/src). add_key/
+request_key/W25KC_ machinery: absent. The single `w25kcz`
+substring in the old w25-syslog-kmsg carrier log is the shared
+hush prefix, not a keyctl mark.
+
+--- merge scope (git diff --name-only 947f07bbf..5b54774c5)
+15 files: .gitignore, TRACK-U-NATIVE-USERLAND.md,
+docs/tracku/W25_KEYCTL.md, init/src/loader.rs (one mega-line),
+the solo-integration sidecar, carrier log + cmd.txt,
+lib.rs (+27/0), r_w25_keyctl.rs (+681), the two re-anchored
+sibling pins (1/1 each), pack script, init.c (+542),
+uart.h (+138), linux_leg.rs (+220/0).
+ZERO kernel/src/shared/libveridian/pm bytes.
+
+--- US-ASCII
+all authored lane files clean; the carrier log's 31 non-ASCII
+lines are ambient kernel-emitted bytes (checkmark/x-sign class --
+sibling logs carry 30-34).
+
+--- F-4 premise (audit_merge40 pin red at base)
+pin asserts `pub mod r_audit_merge40;` inside
+`lib.lines().rev().take(16)`. At base 947f07bbf the decl sits at
+line 25312 of 25406 (94 lines before EOF) -> red at base -> can
+never be a head-only member of the +34.

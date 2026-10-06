@@ -1,0 +1,66 @@
+=== rev-w25-keyctl evidence slices (verbatim extracts from committed bytes)
+carrier: kernel/logs/w25-keyctl/carrier-release.host-smp1-m768.log
+sha256:  e8c4c8ce7d4ea3e1be32093409c9075ff10f58149c5b796b65c780218f764f8a
+lines:   116078
+
+=== counted marks (w25kc <stage>, wire order)
+--- line 46536: [guest] veridian-ldd guest: w25kc ini pid=1 ppid=0 clk=0
+--- line 47935: [guest] veridian-ldd guest: w25kc adk rc=120361348 ok=1
+--- line 49519: [guest] veridian-ldd guest: w25kc ad2 rc=120361348 same=1 ok=1
+--- line 51178: [guest] veridian-ldd guest: w25kc sea rc=120361348 enk=-126 ok=1
+--- line 52903: [guest] veridian-ldd guest: w25kc red rc=19 bok=1 srd=19 tch=0 ok=1
+--- line 55083: [guest] veridian-ldd guest: w25kc dsc rc=30 txt=user;0;0;3f010000;w25kc-alpha ok=1
+--- line 56407: [guest] veridian-ldd guest: w25kc upd rc=0 rr=17 ok=1
+--- line 58013: [guest] veridian-ldd guest: w25kc req rc=120361348 absc=-2 ok=1
+--- line 59412: [guest] veridian-ldd guest: w25kc adb rc=889210947 ok=1
+--- line 60573: [guest] veridian-ldd guest: w25kc lnk rc=0 ok=1
+--- line 61897: [guest] veridian-ldd guest: w25kc unl rc=0 re=-2 ok=1
+--- line 63297: [guest] veridian-ldd guest: w25kc inv rc=0 re=-126 ok=1
+--- line 64502: [guest] veridian-ldd guest: w25kc bad rc=-95 ok=1
+--- line 65663: [guest] veridian-ldd guest: w25kc cls rc=0 ok=1
+--- line 67908: [guest] veridian-ldd guest: w25kc cnt adds=3 srch=2 reads=3 upds=1 reqs=2 ring=6 ok=1
+--- line 71530: [guest] veridian-ldd guest: w25kc all ini=1 adk=1 ad2=1 sea=1 red=1 dsc=1 upd=1 req=1 adb=1 lnk=1 unl=1 inv=1 bad=1 cls=1 cnt=1 ok=1
+
+=== census + teardown
+--- census-block: [vmm_smoke] w25nl done: ini=0 net=0 drt=0 skt=0 bnd=0 bb2=0 bpn=0 lnk=0 adr=0 rte=0 trn=0 bad=0 cls=0 cnt=0 all=0 dumps=0 links=0 addrs=0
+--- census-block: [vmm_smoke] w25kc done: ini=1 adk=1 ad2=1 sea=1 red=1 dsc=1 upd=1 req=1 adb=1 lnk=1 unl=1 inv=1 bad=1 cls=1 cnt=1 all=1 adds=3 srch=2 reads=3
+--- census-block: [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+=== hush-class lines (uncounted w25kz prefix)
+--- line 42954: [guest] ?veridian-ldd guest:e w25kcz prhintk-omute  rc=1w
+--- line 44126: [guest] ver1idian-ldd guest: w25kz echo-off rc=0
+--- line 45115: [guest] veridian-ldd guest: w25kz mounts=4
+
+=== foreign staged feed (inert: delivered, unconsumed)
+--- line 9577: [vmm_smoke] w24 hvc0in staged n=34
+
+=== BUG-substring audit (all TIMER DEBUG noise)
+207:[TIMER DEBUG] cpu=0 tick=1
+209:[TIMER DEBUG] cpu=0 tick=2
+211:[TIMER DEBUG] cpu=0 tick=3
+
+=== singleton check per stage
+w25kc ini = 1
+w25kc adk = 1
+w25kc ad2 = 1
+w25kc sea = 1
+w25kc red = 1
+w25kc dsc = 1
+w25kc upd = 1
+w25kc req = 1
+w25kc adb = 1
+w25kc lnk = 1
+w25kc unl = 1
+w25kc inv = 1
+w25kc bad = 1
+w25kc cls = 1
+w25kc cnt = 1
+w25kc all = 1
+w25kc done: = 1
+w25kc fail = 0
+panic = 0
+Oops = 0
+BUG: = 0
+BUG at = 0
+vec=0xd = 0
+w25pv done: = 0
