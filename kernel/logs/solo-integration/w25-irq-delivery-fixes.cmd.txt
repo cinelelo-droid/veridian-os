@@ -36,6 +36,10 @@ GATES
           cargo test --manifest-path \
           <worktree>/kernel/tests/r01a-host/Cargo.toml --lib
     -> kernel/logs/w25-irq-delivery-fixes/r01a-suite-head.log
+    Result: 11584 passed / 970 ambient-lane failures; every
+    ext-interrupt pin (i2/i4 + defect_f_irq_6/7) and all 9 lane
+    pins GREEN. Filtered re-run at head (pins-final.log):
+    9 passed, 0 failed.
 
 [4] Frozen surface:
       bash tools/check-abi-freeze.sh

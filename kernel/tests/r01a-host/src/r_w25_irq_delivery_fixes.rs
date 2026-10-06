@@ -465,7 +465,7 @@ mod tests {
         );
         assert!(
             ext.contains("fn defect_f_irq_6_eoi_must_retrigger_asserted_level")
-                && ext.contains("fn defect_f_irq_7_vm_door_recipient_isolated"),
+                && ext.contains("fn defect_f_irq_7_ioapic_must_not_inject_on_sibling"),
             "a defect pin was renamed"
         );
         // The proving lane's doc stands verbatim -- closures
@@ -521,16 +521,19 @@ mod tests {
             }
         }
         // The lib.rs delta inside the window is exactly the
-        // MODS + ROWS admits (the END decl rides the pin
-        // commit, outside this literal window).
+        // x3 admits (MODS + ROWS + the END decl's lane
+        // comment block + decl line).
         for l in diff_text(&base, LIB_RS).lines() {
             if l.starts_with('-') && !l.starts_with("---") {
                 panic!("lib.rs delta removed a line: {l:?}");
             }
             if let Some(b) = l.strip_prefix('+') {
                 if !l.starts_with("+++") && !b.trim().is_empty() {
+                    // Comment lines of the END-decl lane block admit
+                    // with the decl they describe.
                     assert!(
-                        b.contains("r_w25_irq_delivery_fixes")
+                        b.trim_start().starts_with("//")
+                            || b.contains("r_w25_irq_delivery_fixes")
                             || b.contains("w25-irq-delivery-fixes"),
                         "lib.rs delta touched another admit: {b:?}"
                     );
