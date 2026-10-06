@@ -12482,6 +12482,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_pidfd", /* Re-aim (w25-pidfd): this lane's pin mod admitted sorted */
         "r_w25_posix_mq", /* Re-aim (w25-posix-mq): this lane's pin mod admitted sorted */
         "r_w25_posix_timer", /* Re-aim (w25-posix-timer): this lane's pin mod admitted sorted */
+        "r_w25_ppoll", /* Re-aim (w25-ppoll): this lane's pin mod admitted sorted */
         "r_w25_process_lifecycle", /* Re-aim (w25-process-lifecycle): this lane's pin mod admitted sorted */
         "r_w25_process_vm", /* Re-aim (w25-process-vm): this lane's pin mod admitted sorted */
         "r_w25_pthread", /* Re-aim (w25-pthread): this lane's pin mod admitted sorted */
@@ -13547,6 +13548,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-posix-timer |", /* Re-aim (w25-posix-timer): this lane's ledger row admitted sorted */
         "| w25-posix-timer-rev |", /* Re-aim (rev-w25-posix-timer): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-posix-timer |", /* Re-aim (corr-w25-posix-timer): corr ledger row admitted pair-adjacent to the impl/rev rows */
+        "| w25-ppoll |", /* Re-aim (w25-ppoll): this lane's ledger row admitted sorted */
         "| w25-process-lifecycle |", /* Re-aim (w25-process-lifecycle): this lane's ledger row admitted sorted */
         "| w25-process-lifecycle-rev |", /* Re-aim (rev-w25-process-lifecycle): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-process-vm |", /* Re-aim (w25-process-vm): this lane's ledger row admitted sorted */
@@ -26097,3 +26099,26 @@ pub mod r_corr_w25_scm_rights;
 
 // ext-cap-rights END mount; positional pins accept crate::successor_admits.
 pub mod r_ext_cap_rights;
+// feat/w25-ppoll: first ppoll(2)/pselect6(2) e2e. Persona
+// tools/linux-guest/src/w25-ppoll-init.c on the shared
+// w25-proc-uart.h + w25-sig-uart.h + lane w25-ppoll-uart.h
+// drives the precise-timeout polling family end to end:
+// socketpair + pipe + timerfd readiness sources -> NULL-fd
+// ns-precision pure sleep -> ready-fd immediate return ->
+// empty-pipe expiry -> sigmask install + drain + restore
+// (SIGALRM pending in-window) -> real-signal -EINTR ->
+// pselect6 same-shape legs (two-word pack form) ->
+// -EINVAL/-EFAULT doors -> teardown -> pp/ps/tm/st/dl
+// ledger -> aggregate; pack
+// tools/linux-guest/pack-w25-ppoll-initramfs.sh mode 0755;
+// evidence
+// kernel/logs/w25-ppoll/carrier-release.host-smp1-m768.log
+// + sidecar
+// kernel/logs/solo-integration/w25-ppoll.cmd.txt; pins
+// kernel/tests/r01a-host/src/r_w25_ppoll.rs; lane doc
+// docs/tracku/W25_PPOLL.md; gitignore
+// !kernel/logs/w25-ppoll/**/*.{log,txt}. TRACK-U +1 END
+// row | w25-ppoll |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-ppoll): this lane's END decl */
+pub mod r_w25_ppoll;

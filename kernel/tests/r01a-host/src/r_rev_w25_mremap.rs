@@ -416,11 +416,11 @@ mod tests {
         // 44 unguarded arms = 22 stages x 2 sites.
         assert_eq!(count(&leg, ".contains(\"w25mr "), 44, "arm count drifted");
         // heal (integrator): arm-site line numbers drifted under
-        // the w25-scm-rights + w25-madvise union appends
-        // (18647 -> 18703, 24607 -> 24727).
+        // the w25-scm-rights + w25-madvise + w25-ppoll union
+        // appends (18647 -> 18769, 24607 -> 24869).
         for (site, first, last) in [
-            (18703usize, "w25mr ini ", "w25mr all "),
-            (24727, "w25mr ini ", "w25mr all "),
+            (18769usize, "w25mr ini ", "w25mr all "),
+            (24869, "w25mr ini ", "w25mr all "),
         ] {
             assert!(
                 line_at(&leg, site).contains(first),
@@ -428,7 +428,7 @@ mod tests {
             );
             // heal (integrator): tail arm-site literals re-based on
             // the drifted first sites (+67 rows each).
-            assert!(line_at(&leg, if site == 18703 { 18770 } else { 24794 }).contains(last));
+            assert!(line_at(&leg, if site == 18769 { 18836 } else { 24936 }).contains(last));
         }
         assert!(
             leg.contains("fn w25mr_dec_field(line: &str, name: &str) -> u64"),
