@@ -70,7 +70,8 @@ tty echo off before the whole-line emits begin).
 | `bad` | unknown cmsg type -> -EINVAL |
 | `cls` | 16 descriptors closed |
 | `cnt` | sm=7 rm=6 rf=6 ledger |
-| `all` | aggregate of every per-stage verdict |
+| `all` | aggregate of every per-stage verdict (`w25sr all
+  ini=1 ... cnt=1 ok=1`) |
 
 ## Files
 
