@@ -1,0 +1,8 @@
+# rev-w25-cap-prctl suite-failed-diff -- comm -23 (head-only) then comm -13 (base-only)
+# base = detached 25a45ab45; head = review/w25-cap-prctl tip
+# head-only (expected-red defect pins, all sanctioned):
+r_rev_w25_cap_prctl::tests::defect_n_w25cap_rev1_census_arm_count
+r_rev_w25_cap_prctl::tests::defect_n_w25cap_rev2_sidecar_bset_gloss
+r_rev_w25_cap_prctl::tests::defect_n_w25cap_rev3_comm_door_novelty
+r_rev_w25_cap_prctl::tests::defect_n_w25cap_rev4_gitignore_markers
+# base-only:

@@ -1,0 +1,24 @@
+# rev-w25-cap-prctl paired suite comm -- base = detached
+# 25a45ab45 (wave1/integration tip the review cut from,
+# the corr-w25-process-vm merge), head = review/w25-cap-prctl
+# tip. The suite is intentionally self-referential and red
+# until this comm + head-failed.txt exist on head -- the
+# first head run measured the real head-only/base-only (the
+# four defect_n_w25cap_rev* pins + the bootstrap
+# suite_second_pass_honest + two foreign reds authored by
+# this lane's own TRACK-U row, which then quoted a
+# seven-chevron marker literally and tripped
+# r_audit_merge6::repair_merges_verified +
+# r_rev_w22_virtio_console::union_merge_hygiene; the row was
+# reworded to name the markers without the literal text --
+# the F-4 finding itself anchors the markers in .gitignore).
+# The verifying head run (recorded here) holds the pinned
+# comm verbatim: head-only == the four expected-red defect
+# pins, base-only empty, zero impl-pin red.
+#
+# head-only
+r_rev_w25_cap_prctl::tests::defect_n_w25cap_rev1_census_arm_count
+r_rev_w25_cap_prctl::tests::defect_n_w25cap_rev2_sidecar_bset_gloss
+r_rev_w25_cap_prctl::tests::defect_n_w25cap_rev3_comm_door_novelty
+r_rev_w25_cap_prctl::tests::defect_n_w25cap_rev4_gitignore_markers
+# base-only

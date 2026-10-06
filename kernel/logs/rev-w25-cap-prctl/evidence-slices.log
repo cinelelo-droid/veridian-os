@@ -1,0 +1,65 @@
+# rev-w25-cap-prctl evidence slices -- verbatim needles from the committed carrier.
+# carrier: kernel/logs/w25-cap-prctl/carrier-release.host-smp1-m768.log (95,148 lines, sha256 0f0bcf7374032a571edbb536ae4912faf96fb23f2cfb9ba7e3bde81aeca3db1f)
+
+=== 1. carrier identity: BUG-substring lines (all TIMER DEBUG; zero real panic/Oops/BUG:/vec=0xd) + teardown ===
+:207 [TIMER DEBUG] cpu=0 tick=1
+:209 [TIMER DEBUG] cpu=0 tick=2
+:211 [TIMER DEBUG] cpu=0 tick=3
+:95148 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+=== 2. w25nz hush marks (uncounted early-wire class) ===
+:30318 [guest] veridian-ldd guest: w25nz printk-mute rc=1
+:31234 [guest] veridian-ldd guest: w25nz echo-off n/a
+:32005 [guest] veridian-ldd guest: w25nz mounts=4
+
+=== 3. the fourteen w25cp stage marks, own line numbers, wire order ===
+:33063 [guest] veridian-ldd guest: w25cp ini pid=1 ppid=0 ok=1
+:35089 [guest] veridian-ldd guest: w25cp get rc=0 e=ffffffff p=ffffffff e2=000001ff p2=000001ff chw=1 ok=1
+:36235 [guest] veridian-ldd guest: w25cp set src=0 vrc=0 eq=1 ok=1
+:37425 [guest] veridian-ldd guest: w25cp inv rc=-22 vr=20080522 ok=1
+:38593 [guest] veridian-ldd guest: w25cp esr pid=4194305 rc=-3 ok=1
+:39475 [guest] veridian-ldd guest: w25cp snm rc=0 ok=1
+:40774 [guest] veridian-ldd guest: w25cp gnm rc=0 eq=1 txt=w25cpname ok=1
+:41810 [guest] veridian-ldd guest: w25cp brd cap=22 rc=1 ok=1
+:42890 [guest] veridian-ldd guest: w25cp bin cap=64 rc=-22 ok=1
+:43882 [guest] veridian-ldd guest: w25cp dmp src=0 v=0 ok=1
+:45072 [guest] veridian-ldd guest: w25cp bad op=00007777 rc=-22 ok=1
+:46063 [guest] veridian-ldd guest: w25cp cls src=0 v=1 ok=1
+:47165 [guest] veridian-ldd guest: w25cp cnt cg=4 cs=1 pc=9 ok=1
+:49654 [guest] veridian-ldd guest: w25cp all ini=1 get=1 set=1 inv=1 esr=1 snm=1 gnm=1 brd=1 bin=1 dmp=1 bad=1 cls=1 cnt=1 ok=1
+
+=== 4. census line (chronological after w25ma's print) + sibling all-zero censuses ===
+:95118 [vmm_smoke] w25sm done: ini=0 get=0 snd=0 typ=0 stt=0 e2b=0 noe=0 nwt=0 frk=0 syc=0 snw=0 rp=0 lsp=0 fr2=0 sc2=0 rm2=0 rp2=0 rmv=0 all=0 arm=0 rcv=0 brm=0 drm=0
+:95137 [vmm_smoke] w25nl done: ini=0 net=0 drt=0 skt=0 bnd=0 bb2=0 bpn=0 lnk=0 adr=0 rte=0 trn=0 bad=0 cls=0 cnt=0 all=0 dumps=0 links=0 addrs=0
+:95138 [vmm_smoke] w25pv done: ini=0 frk=0 red=0 wrt=0 efa=0 ovz=0 obs=0 xit=0 esr=0 cnt=0 all=0 rd=0 wr=0
+:95139 [vmm_smoke] w25kc done: ini=0 adk=0 ad2=0 sea=0 red=0 dsc=0 upd=0 req=0 adb=0 lnk=0 unl=0 inv=0 bad=0 cls=0 cnt=0 all=0 adds=0 srch=0 reads=0
+:95140 [vmm_smoke] w25cp done: ini=1 get=1 set=1 inv=1 esr=1 snm=1 gnm=1 brd=1 bin=1 dmp=1 bad=1 bnd=0 cls=1 cnt=1 all=1 cg=4 cs=1 pc=9
+
+=== 5. foreign staged feed (inert -- delivered, unconsumed) ===
+:4481 [vmm_smoke] w24 hvc0in staged n=34
+
+=== 6. .gitignore conflict-marker slice at the reviewed tip (F-W25CAP-REV-4; merge-authored by 25a45ab45 -- the reviewed merge 498856080's tail is clean) ===
+:1538 !kernel/logs/rev-w25-process-vm/**/*.log
+:1539 !kernel/logs/rev-w25-process-vm/**/*.txt
+:1540 <<<<<<< HEAD
+:1541 
+:1542 
+:1543 # rev-w25-keyctl review evidence (needle slices + source audit +
+:1544 # suite logs live under kernel/logs/rev-w25-keyctl/).
+:1545 !kernel/logs/rev-w25-keyctl/**/*.log
+:1546 !kernel/logs/rev-w25-keyctl/**/*.txt
+:1547 
+:1548 # w25-cap-prctl lane's carrier + gate logs (see
+:1549 # kernel/logs/w25-cap-prctl/).
+:1550 !kernel/logs/w25-cap-prctl/**/*.log
+:1551 !kernel/logs/w25-cap-prctl/**/*.txt
+:1552 ||||||| 289eb8c21
+:1553 =======
+:1554 
+:1555 # corr-w25-process-vm lane gate logs (paired base-vs-head
+:1556 # suite logs + sorted FAILED lists + the diff live under
+:1557 # kernel/logs/corr-w25-process-vm/).
+:1558 !kernel/logs/corr-w25-process-vm/**/*.log
+:1559 !kernel/logs/corr-w25-process-vm/**/*.txt
+:1560 >>>>>>> tmp-pr537
+:1561 
