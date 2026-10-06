@@ -327,8 +327,9 @@ mod tests {
             "limit 4066 -> 4067",
             "162 PT_LOAD pages (135+16+11) = demand 179",
             // heal (integrator): armed literal superseded by the
-            // w25-mremap union re-aim (4067 -> 4068).
-            "limit: 4068",
+            // w25-mremap union re-aim (4067 -> 4068), then the
+            // w25-futex/w25-vfs-links union re-aims -> 4076.
+            "limit: 4076",
         ] {
             assert!(loader.contains(needle), "loader premise moved: {needle}");
         }
