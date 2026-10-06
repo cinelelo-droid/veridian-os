@@ -1809,3 +1809,10 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/w25-statfs/).
 !kernel/logs/w25-statfs/**/*.log
 !kernel/logs/w25-statfs/**/*.txt
+
+# rev-w25-statfs review evidence (mark slices + source
+# audit + pack re-run + host probe + stage-span measures +
+# sidecar literals + paired suite comms) under
+# kernel/logs/rev-w25-statfs/.
+!kernel/logs/rev-w25-statfs/**/*.log
+!kernel/logs/rev-w25-statfs/**/*.txt

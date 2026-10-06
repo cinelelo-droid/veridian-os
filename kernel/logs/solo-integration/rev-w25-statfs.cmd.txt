@@ -1,0 +1,197 @@
+# rev-w25-statfs -- hostile independent review of
+# w25-statfs (merged at 24a2a57e35 onto wave1/integration;
+# parents 1bc1edf82 integration side and 704a7c14d the lane
+# tip; lane authored a167af3b2 on eadddc2b6 + union
+# 6a6351769). Sidecar file: the solo-integration convention
+# is a cmd.txt per lane -- this records what was re-derived
+# and the live-check read-out.
+
+TIMESTAMP: 2026-10-06 UTC (hostile re-derivation + paired suite)
+BRANCH:    review/w25-statfs (off wave1/integration tip
+           24a2a57e35 -- the reviewed merge itself)
+LANE:      w25-statfs-rev
+PR BASE:   wave1/integration
+VERDICT:   REVISE -- 0C/0M/0m/3nn; three nits, all
+           record-surface prose drift. F-W25ST-REV-1 (nn) --
+           pack-w25-statfs-initramfs.sh:14-15 header comment
+           describes the cutover "pre=858458f6 post=01021994
+           blk=512 under size=2m" -- backwards magics +
+           invented blk/size vs wire `pre=01021994
+           post=858458f6 blk=0` (size=4m rides the .t tmpfs;
+           the .sw ramfs cutover takes no size option).
+           F-W25ST-REV-2 (nn) -- W25_STATFS.md:107-109 claims
+           "on failure the stage mark is skipped" --
+           falsified: the persona emits the mark
+           unconditionally ok=<v> THEN fires `w25st fail
+           <stage>` + parks (emit-then-fail; the first
+           carrier pass's `w25st roo ... ok=0` emitted and
+           the census counted it). F-W25ST-REV-3 (nn) --
+           r_w25_statfs.rs:553-556 cnt comment states flatly
+           "15 namespace ops" while its asserts require
+           dr=13 (TRACK-U already discloses the 15->13
+           correction -- cls's ffd/tfd closes ride u_ok).
+           Every load-bearing claim otherwise re-derived
+           clean -- merge identity + 43-file window + zero
+           production bytes, all 20 mark offsets + field
+           decodes verbatim, census machinery, pack
+           byte-exact, host probe field-equal, BOTH
+           stage_span shas byte-exact, novelty headline
+           honest, merge cascade complete (F-W25VL-REV-6
+           miss class does not recur).
+
+REVIEWED SURFACES (committed tree, never trusted):
+  init/src/loader.rs                              armed-cell clause
+    (base: 3888, limit: 4077; lane clause 171 PT_LOAD =
+    demand 188, band 3888..4076, sha 46c50715; integrator
+    clause 172 PT_LOAD = demand 189, band re-armed
+    3888..4076 -> 3888..4077, sha 088a0fa9)
+  tools/linux-guest/src/w25-statfs-init.c         persona (694 ln)
+  tools/linux-guest/src/w25-statfs-uart.h         door ABI header (206 ln)
+  tools/linux-guest/pack-w25-statfs-initramfs.sh  pack (94 ln)
+  vmm_smoke/src/linux_leg.rs                      census machinery
+    (dec_field :11284; 24 decls :14283..; 20 arms x2 sites
+    :19643-:19705 + :26092-:26154; sf/ff/dr/mt parses x2
+    :19699-:19702 + :26148-:26151; `w25st done:` print
+    :29365 after `w25fu done:` :29240)
+  kernel/tests/r01a-host/src/r_w25_statfs.rs      impl pins (8/8)
+  kernel/logs/w25-statfs/carrier-release.host-smp1-m768.log
+    103,699 ln sha256 6c0a252b.. + .cmd.txt
+  kernel/logs/solo-integration/w25-statfs.cmd.txt  sidecar
+  docs/tracku/W25_STATFS.md + TRACK-U row + lib.rs admits
+
+RE-DERIVED (all TRUE unless flagged):
+  merge identity + exact 43-file merge-side set (12 lane
+    surfaces + 31 integrator heal files); lane-authored
+    window is the single commit a167af3b2 on eadddc2b6 (the
+    TRACK-U row's "branched off tip eadddc2b6" is true) plus
+    the union merge of 6a6351769; zero
+    kernel/src/shared/libveridian/pm bytes in either window.
+  carrier identity byte-exact: 103,699 lines, sha256
+    6c0a252b492a22f4ef5581d1fc8190e010e56f1e70f9f3c3d9dea4aa01aa4142
+    == .cmd.txt iter1_log_sha256; terminal marker last line;
+    marker_misses=0, exit_status=0, host record this box's
+    own kernel class (6.8.0-1061-aws nested-VMX-Intel).
+  all twenty sidecar needle offsets byte-exact (w25sz hush
+    x3 :30331/:31247/:32018 uncounted -> ini :33076 -> roo
+    :34574 -> prc :35742 -> syf :36910 -> dev :38078 -> fdr
+    :39179 -> opf :40457 -> mkd :41757 -> mnt :43501 -> fmn
+    :44603 -> gwr :45790 -> ffi :47178 -> cut :48808 -> pip
+    :49976 -> eno :50880 -> ebf :51783 -> eft :52943 -> cls
+    :53803 -> cnt :55059 -> all :58208 -> `w25st done:`
+    :103689 -> teardown :103699); every mark a singleton;
+    `w25st fail` count 0.
+  every field decode verbatim (roo typ=01021994 bs=4096
+    nl=255; prc 00009fa0; syf 62656572; dev 01021994; fdr/
+    fmn/ffi eq=1; mnt blk=1024 bs=4096 nl=255; gwr w=8192
+    dfb=2; cut pre=01021994 post=858458f6 blk=0; pip
+    50495045; eno -2; ebf -9; eft sfr=-14 ffr=-14; cls u=7;
+    cnt sf=14 ff=7 dr=13 mt=4; all-ones aggregate; done
+    carries 20 stage + 4 ledger fields verbatim).
+  emit-after-check line-by-line (v_* computed -> mark emits
+    -> `if (!v) fail` -- emit-then-fail at every stage, e.g.
+    init.c:187->:189); fail token between prefix and stage =
+    alias-impossible; persona never forks (pid 1, single
+    COM1 writer); the doc's "skipped" phrasing is F-2.
+  census machinery + done-print order (after w25fu's at
+    :29240/:29365); space-prefixed ledger needles cannot
+    alias stage fields.
+  persona door ledger re-derived: 14 statfs + 7 fstatfs +
+    13 namespace ops + 4 mount/umount2 call sites == cnt
+    sf=14 ff=7 dr=13 mt=4; all parks unconditionally.
+  uapi constants vs the persona ABI (mkdir=83 rmdir=84
+    unlink=87 statfs=137 fstatfs=138 umount2=166;
+    O_DIRECTORY 00200000 / O_PATH 010000000 / O_CREAT 0100 /
+    O_TRUNC 01000; TMPFS 01021994 / PIPEFS 50495045 / RAMFS
+    858458f6 / PROC 00009fa0 / SYSFS 62656572; ENOENT 2 /
+    EBADF 9 / EFAULT 14; uapi-exact 120-byte struct
+    w25st_statfs) -- all x86_64-verbatim.
+  host-kernel probe on this box (Linux 6.8.0-1061-aws,
+    `sudo -n unshare -Urmpf --mount-proc` -- the -r root-map
+    is required: `-Umpf` alone maps uid 65534 and every
+    mount leg EPERMs): all 16 legs field-for-field the
+    guest wire (evidence: host-probe.txt).
+  pack re-run verbatim: init sha 56edc8c4.. AND cpio sha
+    4db262ea.. BOTH byte-exact -- persona + packer +
+    toolchain provably the lane's own (evidence:
+    pack-rerun.txt).
+  novelty at base: the only statfs call site at P1
+    1bc1edf82 is w25-mount-api's `w25ma_statfs` (nr 137, the
+    `w25ma rw` witness) + a comment in w25-acct-init.c;
+    fstatfs nr 138 has zero call sites -- the geometry
+    query, door equivalence, O_PATH answer, size= readback,
+    live-write delta, cutover witness, refusal taxonomy are
+    all true firsts; the doc + row disclose the w25ma
+    witness explicitly.
+  stage_span re-derived by independent rebuild (the
+    F-W25UF-REV-1/F-W25FA-REV-1 lesson: never trust the
+    recorded tip): lane head a167af3b2 -> sha 46c50715..
+    BYTE-EXACT the lane clause (171 PT_LOAD pages
+    144+16+11, demand 188, band 3888..4076); merged tip
+    24a2a57e35 -> sha 088a0fa9.. BYTE-EXACT the integrator
+    clause (172 pages 145+16+11, demand 189); armed
+    4077 = 3888+189 exact cover; the union merge
+    704a7c14d's vmm_smoke is already byte-identical to the
+    merge's (same ELF).
+  foreign census on the run's own wire: w25rtc :103632
+    device counters + w25mf :103636 u64::MAX sentinels +
+    w18 :103690 -- exactly the sidecar's named non-zero
+    lines; all else all-zero.
+  merge-cascade completeness: at merged tip zero foreign
+    pins bind a stale `"limit: 4076"` executable needle; 30
+    files assert `"limit: 4077"`; r_rev_w10_guest_tick
+    asserts live `|` count 998 == the ledger's 998; mremap
+    (:19128/:25597 tails :19195/:25664) + ppoll (:19270/
+    :25735 tails :19335/:25800) THR re-anchors land on the
+    right lines -- the F-W25VL-REV-6 miss class does not
+    recur.
+  suite records: base-failed.txt 871 records at merge P1
+    1bc1edf82 (11719 passed / 871 failed / 23 ignored);
+    head leg + comm in kernel/logs/rev-w25-statfs/.
+  bookkeeping: TRACK-U +1 END row `| w25-statfs |` :1412 +
+    lib.rs x3 (sorted MODS :12518 between r_w25_splice/
+    r_w25_syncfs + sorted ROWS :13621 between w25-signalfd/
+    w25-syncfs + END decl :26598 + lane comment) +
+    .gitignore +2 :1810-1811 + doc + sidecar -- all
+    present; authored files US-ASCII.
+
+FINDINGS (expected-red defect pins asserting FIXED state):
+  defect_n_w25st_rev1_pack_comment_falsified   (F-1, nn)
+  defect_n_w25st_rev2_doc_fail_skip_falsified  (F-2, nn)
+  defect_n_w25st_rev3_pin_comment_stale_15     (F-3, nn)
+
+PAIRED SUITE (cd /tmp; RUST_MIN_STACK=16777216;
+R01A_HOST_REPO_ROOT=<wt>; per-leg CARGO_TARGET_DIR;
+`cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib`):
+  base (detached 1bc1edf82 = 24a2a57e35~1): 11719 passed /
+    871 failed / 23 ignored.
+  head (this lane's tree): see kernel/logs/rev-w25-statfs/
+    head-failed.txt + suite-comm.txt.
+  head-only red set: the three defect_*_w25st_rev* pins
+    EXPECTED-RED + the own-END-row w10 census cascade (my
+    `| w25-statfs-rev |` row makes the live `|` count 999
+    vs the pin's asserted 998 -- the integrator heal
+    re-derives it at merge) + any ambient supersessions.
+  Green re-derivation pins passing at head:
+    merge_identity_verbatim, carrier_identity_verbatim,
+    mark_offsets_verbatim, field_decodes_verbatim,
+    wire_order_verbatim, emit_after_check,
+    census_machinery_intact, persona_door_counts,
+    uapi_constants_verbatim, host_probe_evidence_holds,
+    pack_script_byte_exact, stage_span_chain_verbatim,
+    foreign_census_state, novelty_re_derived,
+    suite_records_hold, lane_bookkeeping_intact,
+    impl_pin_holds_its_claims, review_surfaces_present,
+    rev_bookkeeping.
+
+GATES:
+  abi-freeze:  tools/check-abi-freeze.sh -> PASS
+    (verbatim tail in kernel/logs/rev-w25-statfs/
+    abi-freeze.txt)
+  rustfmt own file + US-ASCII own files.
+
+DISCLOSURE: this review re-derived the merge as committed;
+it ran zero guest executions itself -- the carrier was
+re-verified (sha256 + needle offsets + field decodes +
+`done:` presence) not re-run; the ELF + initramfs were
+rebuilt byte-exact; the host-kernel probe is this review's
+own run on the box (6.8.0-1061-aws, root-mapped userns).

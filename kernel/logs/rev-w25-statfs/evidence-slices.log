@@ -1,0 +1,37 @@
+== carrier identity ==
+103699 /home/ubuntu/repos/veridian-os-rev-w25-statfs/kernel/logs/w25-statfs/carrier-release.host-smp1-m768.log
+6c0a252b492a22f4ef5581d1fc8190e010e56f1e70f9f3c3d9dea4aa01aa4142  /home/ubuntu/repos/veridian-os-rev-w25-statfs/kernel/logs/w25-statfs/carrier-release.host-smp1-m768.log
+
+== w25st mark chain (singleton counts) ==
+ini  count=1 at=33076
+roo  count=1 at=34574
+prc  count=1 at=35742
+syf  count=1 at=36910
+dev  count=1 at=38078
+fdr  count=1 at=39179
+opf  count=1 at=40457
+mkd  count=1 at=41757
+mnt  count=1 at=43501
+fmn  count=1 at=44603
+gwr  count=1 at=45790
+ffi  count=1 at=47178
+cut  count=1 at=48808
+pip  count=1 at=49976
+eno  count=1 at=50880
+ebf  count=1 at=51783
+eft  count=1 at=52943
+cls  count=1 at=53803
+cnt  count=1 at=55059
+all  count=1 at=58208
+
+== w25sz hush (uncounted) ==
+30331:[guest] veridian-ldd guest: w25sz printk-mute rc=1
+31247:[guest] veridian-ldd guest: w25sz echo-off n/a
+32018:[guest] veridian-ldd guest: w25sz mounts=0
+
+== fail occurrences ==
+0
+
+== census done + teardown ==
+103689:[vmm_smoke] w25st done: ini=1 roo=1 prc=1 syf=1 dev=1 fdr=1 opf=1 mkd=1 mnt=1 fmn=1 gwr=1 ffi=1 cut=1 pip=1 eno=1 ebf=1 eft=1 cls=1 cnt=1 all=1 sf=14 ff=7 dr=13 mt=4
+103699:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
