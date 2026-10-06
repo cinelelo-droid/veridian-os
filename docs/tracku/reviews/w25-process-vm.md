@@ -209,13 +209,24 @@ claim re-derived from committed bytes; the union ELF rebuilt
 with verbatim `agent.ld` RUSTFLAGS; the persona rebuilt twice
 byte-exact; the host strace run reproduces every recorded rc.
 The paired r01a-host --lib suite ran base (detached
-`947f07bbf`) vs head (this lane tip): head-only reds are this
-review's four `defect_n_w25pv_rev*` pins alone (the ambient
-committed-delta expected-red family -- foreign scope/bookkeeping
-guards, superseded stage_span literals, and
+`947f07bbf`) vs head (this lane tip): base 11096 passed /
+851 failed / 19 ignored; head 11098 / 866 / 19. Head-only =
+15 names: this review's four `defect_n_w25pv_rev*` pins plus
+eleven sanctioned successor-scope reds -- ten `corr_scope_*`
+whole-delta guards whose allowed-path sets admit only their
+own corr lanes' surfaces (so this lane's pin file, review
+doc, and evidence paths are undeclared to them) and
+`r_rev_w16_unsafe_docs::tests::bookkeeping` of the same
+class; each is re-aimed by its owning lane's integration
+and none can be green under ANY foreign delta. The ambient
+committed-delta expected-red family -- the prior rev lanes'
+foreign `defect_*` pins, superseded stage_span/band
+literals, foreign scope guards, and
 `r_audit_merge40::tests::defect_states_verbatim`'s post-window
 defect-site drift (live 839 vs its expected 832 at base,
 843 at this lane's head) -- is red in BOTH legs and cancels
-out); zero base-only. Evidence under
+out); zero base-only. The verbatim comm is recorded in
+`kernel/logs/rev-w25-process-vm/suite-comm.txt` and
+`suite-failed-diff.txt`. Evidence under
 `kernel/logs/rev-w25-process-vm/`; gates + verbatim tails in
 `kernel/logs/solo-integration/rev-w25-process-vm.cmd.txt`.

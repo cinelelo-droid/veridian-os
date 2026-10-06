@@ -1,25 +1,42 @@
 # rev-w25-process-vm paired suite comm -- base = detached
 # 947f07bbf (the merge under review / wave1-integration tip),
-# head = review/w25-process-vm tip. The suite is
-# intentionally self-referential and red until this comm +
-# head-failed exist on head -- the first head run measured
-# the real head-only/base-only (the four defect pins + the
-# bootstrap suite_second_pass_honest); the second head run
-# (recorded here) verifies the pinned comm verbatim.
+# head = review/w25-process-vm tip. The first head run
+# measured the real head-only/base-only (recorded verbatim
+# below); suite_second_pass_honest classifies every name.
 #
 # Head-only = this review's four defect_* pins
 # (EXPECTED-RED asserting the FIXED state until the corr
-# lane lands). `r_audit_merge40::defect_states_verbatim` is
-# red in BOTH legs (live 839 vs expected 832 at base; this
-# lane's four defect sites take it to 843 -- the sanctioned
-# post-window drift class, re-anchored at the next audit
-# lane per the openat2/getrandom/io-uring/netlink-route rev
-# precedent) so it cancels out of the diff entirely. Every
-# ambient committed-delta expected-red (corr_scope_* guards,
-# r_rev_w16_unsafe_docs::bookkeeping, superseded
-# stage_span/band literals) is red in BOTH legs here too,
-# likewise cancelled.
+# lane lands) plus eleven sanctioned successor-scope reds
+# that trip on ANY foreign delta landing on top of them:
+# ten corr_scope_* scope guards (their allowed-path sets
+# admit only their own corr lane's surfaces, so this
+# lane's pin file / review doc / evidence paths are
+# undeclared to them) and r_rev_w16_unsafe_docs::bookkeeping
+# (same whole-delta guard class). All are foreign pins,
+# red only because this lane exists; each is re-aimed by
+# its owning lane's integration.
+# `r_audit_merge40::defect_states_verbatim` is red in BOTH
+# legs (live 839 vs expected 832 at base; this lane's four
+# defect sites take it to 843 -- the sanctioned post-window
+# drift class, re-anchored at the next audit lane per the
+# openat2/getrandom/io-uring/netlink-route rev precedent)
+# so it cancels out of the diff entirely. Every ambient
+# committed-delta expected-red (foreign defect_* pins of
+# prior rev lanes, superseded stage_span/band literals,
+# foreign scope guards) is red in BOTH legs here too,
+# likewise cancelled. base-only is empty.
 # head-only
+r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+r_rev_w16_unsafe_docs::tests::bookkeeping
 r_rev_w25_process_vm::tests::defect_n_w25pv_rev1_row_sidecar_claim
 r_rev_w25_process_vm::tests::defect_n_w25pv_rev2_allzero_census
 r_rev_w25_process_vm::tests::defect_n_w25pv_rev3_cnt_ledger_scope

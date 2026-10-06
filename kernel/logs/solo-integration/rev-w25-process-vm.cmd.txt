@@ -158,21 +158,44 @@ GATES (verbatim records in kernel/logs/rev-w25-process-vm/):
     RUST_MIN_STACK=16777216, R01A_HOST_REPO_ROOT=<wt>,
     per-leg CARGO_TARGET_DIR):
       base (detached 947f07bbf): test result: FAILED.
-        <BASE_P>/<BASE_F>/<BASE_I>
+        11096 passed; 851 failed; 19 ignored; 0 measured;
+        0 filtered out; finished in 57.26s
       head (review tip):         test result: FAILED.
-        <HEAD_P>/<HEAD_F>/<HEAD_I>
-      head-only reds (comm -23): exactly this review's
-        four defect_* pins
+        11098 passed; 866 failed; 19 ignored; 0 measured;
+        0 filtered out; finished in 57.34s
+      head-only reds (comm -23): 15 names = this review's
+        four defect_* pins (EXPECTED-RED asserting the
+        FIXED states):
         r_rev_w25_process_vm::tests::
           defect_n_w25pv_rev1_row_sidecar_claim
           defect_n_w25pv_rev2_allzero_census
           defect_n_w25pv_rev3_cnt_ledger_scope
           defect_n_w25pv_rev4_tracku_scope_gloss
-        (EXPECTED-RED asserting the FIXED states).
-        Every ambient committed-delta expected-red
-        (corr_scope_* foreign-lane guards +
-        r_rev_w16_unsafe_docs::bookkeeping + superseded
-        stage_span/band literals +
+        plus eleven sanctioned successor-scope reds that
+        trip on ANY foreign delta -- ten corr_scope_*
+        whole-delta guards (their allowed-path sets admit
+        only their own corr lanes' surfaces; this lane's
+        pin file / review doc / evidence paths are
+        undeclared to them):
+          r_corr_ext_smp_pins::corr_scope_declared_surfaces
+          r_corr_w25_dns_resolve::
+            corr_scope_records_and_declared_surfaces_only
+          r_corr_w25_eventfd::corr_scope_record_surfaces_only
+          r_corr_w25_fifo_pipe::corr_scope_record_surfaces_only
+          r_corr_w25_fileio_persist::
+            corr_scope_record_surfaces_only
+          r_corr_w25_ipv6::corr_scope_declared_surfaces
+          r_corr_w25_signalfd::corr_scope_record_surfaces_only
+          r_corr_w25_splice::corr_scope_record_surfaces_only
+          r_corr_w25_sysv_msq::corr_scope_record_surfaces_only
+          r_corr_w25_sysv_shm::corr_scope_record_surfaces_only
+          r_rev_w16_unsafe_docs::bookkeeping (same class)
+        Each is re-aimed by its owning lane's
+        integration; none can be green under ANY foreign
+        delta.
+        Every other ambient committed-delta expected-red
+        (the prior rev lanes' defect_* pins, superseded
+        stage_span/band literals, foreign scope guards +
         r_audit_merge40::defect_states_verbatim's
         post-window defect-site drift -- live 839 vs its
         expected 832 at base, 843 at this lane's head)
@@ -183,8 +206,20 @@ GATES (verbatim records in kernel/logs/rev-w25-process-vm/):
       full logs: suite-base.log / suite-head.log;
       name lists: base-failed.txt / head-failed.txt;
       diff: suite-failed-diff.txt
-  * `bash tools/check-abi-freeze.sh`: <ABI_RESULT>
-    <ABI_TAIL>
+  * `bash tools/check-abi-freeze.sh`: exit 0
+    verbatim tail:
+      PASS (regen provenance @ 3553a7e24ba7)
+        (amendment-backed drift): 8 drifted row(s)
+        covered by 1 new marker(s)
+      PASS: all 74 manifest-touching transition(s) since
+        latest gated manifest commit 3bb2feb4a4e3 are
+        amendment-covered
+      PASS: frozen surface identical to committed
+        manifest (regen provenance verified)
+    (one ambient pre-existing marker-resolution nit at
+    provenance 240cc1078e09 -- A-IPC5-1-ABSOLUTE-DEADLINE
+    wording -- present at the merge under review too;
+    not introduced by this lane)
   * `cargo build -p vmm_smoke --target x86_64-unknown-none
     --release --features w22-virtio-console`: clean build
     (the w25pv census machinery compiles at tip; the
