@@ -1,0 +1,164 @@
+LANE:      corr-w25-process-vm (corr/w25-process-vm)
+           -- the corrective lane closing the four
+           findings of the hostile review
+           rev-w25-process-vm
+           (docs/tracku/reviews/w25-process-vm.md,
+           REVISE 0C/0M/0m/4nn; the review merged at
+           5909d459f on wave1/integration with the
+           integrator heal landing at 289eb8c21). The
+           frozen defect_n_w25pv_rev* pins in
+           kernel/tests/r01a-host/src/r_rev_w25_process_vm.rs
+           assert the corrected states; this lane's fixes
+           close the findings.
+TIMESTAMP: 2026-10-06 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-corr-w25-process-vm
+           (lane branched off origin/wave1/integration tip
+           289eb8c21 -- the review merge's integrator heal)
+BASE:      wave1/integration @289eb8c21 (paired worktree
+           /tmp/corr-w25pv-base, detached)
+BRANCH:    corr/w25-process-vm (lane corr-w25-process-vm)
+PR:        base wave1/integration, title
+           `corr-w25-process-vm: x4`
+VERDICT:   the four findings closed -- all fixed on this
+           lane's surfaces, and every defect pin's FIXED
+           condition holds at head.
+
+           Closure:
+           (1) F-W25PV-REV-1 (nn, record-only): the TRACK-U
+               `w25-process-vm` impl row's gates cell
+               advertised "verbatim tails + EXPECTED-RED"
+               in kernel/logs/solo-integration/w25-process-vm.cmd.txt
+               -- the committed sidecar carries neither
+               (zero EXPECTED-RED bytes, zero `test
+               result:` tails; its SECOND PASS describes
+               the method and delegates the numbers to the
+               PR body). The two prior impl rows
+               (w25-getrandom, w25-netlink-route)
+               deliberately softened the same slot to
+               "gate records". Fixed: the row's sidecar
+               clause now records "gate records in
+               <sidecar>" -- matching the committed
+               content.
+           (2) F-W25PV-REV-2 (nn, record-only): the
+               sidecar's FOREIGN STAGED FEEDS claimed "The
+               sibling lanes' censuses print all-zero on
+               this run" -- falsified by the same log it
+               cites: `w25gr done:` at carrier :110885
+               carries rqf=2 rqb=128 rqq=2 (three nonzero
+               virtio-rng queue ledgers -- the staged
+               console feed's rng door really served
+               twice). The stage counters ARE all zero;
+               the universal claim is what failed. Fixed:
+               the claim is scoped to the census stage
+               counters and w25gr's nonzero queue ledgers
+               are disclosed verbatim.
+           (3) F-W25PV-REV-3 (nn, record-only): the lane
+               doc (:51-52) and the sidecar (:89-91)
+               glossed `cnt` as "the bytes moved across
+               the remote-iovec boundary: rd=64, wr=64" --
+               a definite-total label. The rd_bytes/wr_bytes
+               accumulators live inside the red and wrt
+               legs only (w25-process-vm-init.c :311/:336);
+               the ovz leg's 3,616 boundary-crossing bytes
+               are deliberately uncounted (the persona's
+               own comment scopes it: "the red leg's full
+               read + the wrt leg's full write"). Fixed:
+               both records now scope the ledger to the
+               counted full-copy legs with the ovz partial
+               disclosed as uncounted.
+           (4) F-W25PV-REV-4 (nn, record-only): the
+               TRACK-U row's pin gloss "re-derive
+               machinery + carrier log + census + scope"
+               named a scope re-derivation the committed
+               pin file does not carry (8 #[test]s:
+               machinery, guest_init, carrier proof,
+               census, stage_span, docs, sidecar,
+               bookkeeping -- no scope pin; the review
+               covers that class itself via
+               merge_scope_clean). Fixed: the gloss now
+               reads "machinery + carrier log + census +
+               stage_span + records" -- only coverage the
+               file carries.
+
+FINDINGS CLOSED: 4 / 4
+  F-W25PV-REV-1 (nn) lane-side -- TRACK-U impl row's
+    sidecar clause now records gate records, matching the
+    committed sidecar
+  F-W25PV-REV-2 (nn) lane-side -- sidecar all-zero claim
+    scoped to stage counters + w25gr rqf=2/rqb=128/rqq=2
+    queue ledgers disclosed
+  F-W25PV-REV-3 (nn) lane-side -- cnt ledger glossed as
+    the counted red/wrt legs' bytes in doc + sidecar; the
+    ovz 3,616 disclosed as deliberately uncounted
+  F-W25PV-REV-4 (nn) lane-side -- TRACK-U row pin gloss
+    names only coverage the 8-test pin file carries
+
+SCOPE: record surfaces only. Zero kernel/src / shared /
+  init / libveridian / vmm_smoke / tools bytes. The frozen
+  review pin file (r_rev_w25_process_vm.rs) is
+  byte-identical; the review doc delta is append-only
+  (`## Corrective addendum (corr-w25-process-vm)` at END,
+  zero deletions); the TRACK-U delta touches only the
+  corrected `w25-process-vm` impl row plus the new
+  `corr-w25-process-vm` END row; the lane-sidecar delta is
+  exactly the stale all-zero claim + cnt gloss lines this
+  lane replaced; the lane-doc delta is exactly the
+  unscoped cnt gloss fragment; the impl pin, persona
+  sources, pack script, carrier log, and both
+  kernel/logs/{w25,rev-w25}-process-vm/ evidence dirs are
+  byte-identical. Everything else sits on declared record
+  surfaces (.gitignore negations, corr doc, this sidecar,
+  the corr pin file + lib.rs x3 admits, gate logs under
+  kernel/logs/corr-w25-process-vm/). Zero emitted-byte
+  change -- no corrective carrier re-run or persona
+  re-pack owed; the committed carrier stays the runtime
+  evidence.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  head-relative self-purity pins on prior lanes reading
+  this lane's committed bytes inside their frozen scopes
+  (corr_scope_* / lane_scope_is_evidence_only /
+  bookkeeping classes -- a prior lane's frozen scope
+  cannot name a successor lane's files; the new
+  docs/TRACK-U/lib.rs/kernel-tests entries trip them by
+  construction). Named in the paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim;
+  full suite logs + sorted FAILED lists under
+  kernel/logs/corr-w25-process-vm/):
+  base: /tmp/corr-w25pv-base detached @ 289eb8c21 --
+    TAIL-BASE
+  head: corr/w25-process-vm committed tip -- TAIL-HEAD
+  base-only (healed by this lane), 4:
+    r_rev_w25_process_vm::tests::defect_n_w25pv_rev1_row_sidecar_claim
+    r_rev_w25_process_vm::tests::defect_n_w25pv_rev2_allzero_census
+    r_rev_w25_process_vm::tests::defect_n_w25pv_rev3_cnt_ledger_scope
+    r_rev_w25_process_vm::tests::defect_n_w25pv_rev4_tracku_scope_gloss
+  head-only (sibling frozen-scope/self-purity classes +
+    successor-lane frozen-literal drift, integrator-owned,
+    sanctioned): TAIL-HEADONLY
+
+GATES (verbatim tails):
+  * paired base-vs-head `r01a-host --lib` (the attribution
+    above): own pins `r_corr_w25_process_vm::*` green at
+    head; all four defect pins
+    `r_rev_w25_process_vm::tests::defect_n_w25pv_rev*`
+    FAILED at base -> ok at head (the sole base-only
+    names; every head-only name is a sibling
+    frozen-scope/self-purity pin, integrator-owned).
+  * `bash tools/check-abi-freeze.sh`: TAIL-ABIFREEZE
+  * `cargo build -p vmm_smoke --target
+    x86_64-unknown-none --release --features
+    w22-virtio-console`: TAIL-VMMSMOKE
+  * `rustfmt --edition 2021 --check
+    kernel/tests/r01a-host/src/r_corr_w25_process_vm.rs`:
+    TAIL-RUSTFMT
+  * US-ASCII: whole-file clean on every authored surface
+    (pin file, corr doc, review-doc addendum, both
+    sidecars, the lane doc's edited lines, .gitignore
+    block); the TRACK-U + lib.rs edits land on
+    pre-existing pure-ASCII lines; the raw suite logs
+    carry verbatim cargo output bytes.
+
+  * No carrier re-run owed: record-class fixes only,
+    zero emitted-byte change.
