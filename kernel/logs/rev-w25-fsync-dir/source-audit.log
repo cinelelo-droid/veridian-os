@@ -1,0 +1,84 @@
+rev-w25-fsync-dir source audit
+
+=== merge identity ===
+70e263bfa0f7c4d8fe9e968f8e1f4ab0bfb25b74 21bf282088977eddbe9ddbb91837726ffbf23a30 6d5ef82276206ab7a004a2bfbc2aa307714e1df7
+Merge w25-fsync-dir (PR #572): first fsync/fdatasync on directory fds e2e; arm 4073 (merged-tip demand 185)
+
+=== merge file set ===
+.gitignore
+TRACK-U-NATIVE-USERLAND.md
+docs/tracku/W25_FSYNC_DIR.md
+init/src/loader.rs
+kernel/logs/solo-integration/w25-fsync-dir.cmd.txt
+kernel/logs/w25-fsync-dir/carrier-release.host-smp1-m768.cmd.txt
+kernel/logs/w25-fsync-dir/carrier-release.host-smp1-m768.log
+kernel/logs/w25-fsync-dir/comm-head-only.txt
+kernel/logs/w25-fsync-dir/comm-healed.txt
+kernel/logs/w25-fsync-dir/suite-base-487b2-failed.txt
+kernel/logs/w25-fsync-dir/suite-head-failed.txt
+kernel/tests/r01a-host/src/lib.rs
+kernel/tests/r01a-host/src/r_w25_fsync_dir.rs
+tools/linux-guest/pack-w25-fsync-dir-initramfs.sh
+tools/linux-guest/src/w25-fsync-dir-init.c
+tools/linux-guest/src/w25-fsync-dir-uart.h
+vmm_smoke/src/linux_leg.rs
+
+=== zero production bytes windows ===
+(empty above = clean)
+
+=== census machinery ===
+19
+11180:fn w25fsd_dec_field(line: &str, name: &str) -> u64 {
+30
+28302:    print("[vmm_smoke] w25fa done: ini=");
+28358:    print("[vmm_smoke] w25fsd done: ini=");
+
+=== persona door sites ===
+6
+2
+552:                   (unsigned long)(n_fs == 5 + ro_ran &&
+554:                                   n_dr == 22 + ro_ran &&
+555:                                   n_rn == 1));
+
+=== THE F-1 PRECEDENT: w25fm w dsy at merge P1 ===
+    /* Directory fsync -- the lane's `sync` point. fsync(file)
+     * commits the data blocks + inode, but the name->inode
+     * dirent for fmap.bin lives in a DIRECTORY block fsync does
+     * not touch; the gen-1 ro-mount's open() resolves through
+     * that block, so the durability chain is only complete when
+     * the directory's own fsync lands. A bare `sync` applet
+     * proved wedge-prone on this carrier (a virtio-blk flush
+     * whose used-ring completion can strand un-interrupted),
+     * so the lane's sync point rides here instead: file fsync
+     * + dir fsync cover every block the file needs to persist.
+     * Derive the mount dir by stripping the basename. */
+    {
+        char dir[64];
+        unsigned long dl = 0, i = 0, last = 0;
+        while (path[i] && dl < 60) {
+            dir[dl++] = path[i];
+            if (path[i] == '/')
+                last = dl - 1;
+            i++;
+        }
+        if (last == 0)
+            last = 1;
+        dir[last] = 0;
+        {
+            long dfd = w25_open(dir, W25_O_RDONLY | W25_O_DIRECTORY, 0);
+            long drc = dfd < 0 ? dfd : fm_fsync((int)dfd);
+            fm_kv(l, "veridian-ldd guest: w25fm w dsy rc=", drc);
+            fm_emit(l);
+            if (dfd >= 0)
+                w25_close((int)dfd);
+
+w dsy census arms at P1:
+21bf28208:vmm_smoke/src/linux_leg.rs:3
+fdatasync anywhere at P1 (empty = truly first):
+
+=== w25fsd at P1 (empty = prefix new) ===
+
+=== loader armed cell ===
+init/src/loader.rs:1
+docs/tracku/W25_FSYNC_DIR.md:1
+TRACK-U-NATIVE-USERLAND.md:1

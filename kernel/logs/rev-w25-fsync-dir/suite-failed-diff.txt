@@ -1,0 +1,6 @@
+test r_rev_w25_fadvise::tests::rev_bookkeeping ... FAILED
+test r_rev_w25_fadvise::tests::stage_span_chain_verbatim ... FAILED
+test r_rev_w25_fsync_dir::tests::defect_M_w25fsd_rev1_dirfsync_not_first ... FAILED
+test r_rev_w25_fsync_dir::tests::defect_n_w25fsd_rev2_first_load_overstated ... FAILED
+test r_rev_w25_fsync_dir::tests::defect_n_w25fsd_rev3_tracku_test_count ... FAILED
+test r_rev_w25_ppoll::tests::census_machinery_verbatim ... FAILED

@@ -1,0 +1,32 @@
+=== paired r01a-host suite (cd /tmp; RUST_MIN_STACK=16777216;
+    R01A_HOST_REPO_ROOT=<wt>; per-leg CARGO_TARGET_DIR;
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib)
+
+base  (detached 21bf28208 = 70e263bfa~1): 11511 passed / 907 failed / 21 ignored
+head  (this lane's tree):                 11536 passed / 912 failed / 21 ignored
+
+head-only red set (suite-failed-diff.txt, 6):
+  r_rev_w25_fsync_dir::defect_M_w25fsd_rev1_dirfsync_not_first      EXPECTED-RED (F-1 pin)
+  r_rev_w25_fsync_dir::defect_n_w25fsd_rev2_first_load_overstated   EXPECTED-RED (F-2 pin)
+  r_rev_w25_fsync_dir::defect_n_w25fsd_rev3_tracku_test_count       EXPECTED-RED (F-3 pin)
+  r_rev_w25_fadvise::rev_bookkeeping          ambient -- this lane's
+    TRACK-U END row displaces the position literal the fadvise rev
+    pin asserts (the END-row hatch class; committed-delta red)
+  r_rev_w25_fadvise::stage_span_chain_verbatim ambient -- asserts the
+    healed armed literal 4072 the reviewed merge's own 4073 re-aim
+    supersedes (stage_span supersession class)
+  r_rev_w25_ppoll::census_machinery_verbatim  ambient -- asserts w25pp
+    arm-site literals (:18967/:25126) the reviewed merge's own census
+    graft shifts to :19020/:25232 (+53 x2 sites; census supersession)
+
+healed set (suite-healed-diff.txt, 1):
+  r_rev_w20_pdptr_shadow::zero_unowned_production_bytes -- red at the
+    detached base, green at head. Ambient window artifact: the pin
+    diffs `origin/wave1/integration..HEAD` on production roots, which
+    at the detached merge-parent 21bf28208 sees the reviewed merge's
+    own production delta (loader graft + census machinery + tools);
+    at head the lane is review-only, zero production bytes. Same
+    heal class the rev-w25-fadvise lane recorded.
+
+All nineteen green rev-w25-fsync-dir pins pass at head; the three
+defect_* pins red by design (assert FIXED states, corr-lane scope).

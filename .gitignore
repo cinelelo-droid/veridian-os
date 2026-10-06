@@ -1751,3 +1751,10 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/corr-w25-ppoll/.
 !kernel/logs/corr-w25-ppoll/**/*.log
 !kernel/logs/corr-w25-ppoll/**/*.txt
+
+# rev-w25-fsync-dir lane's review evidence (mark slices,
+# source audit, pack re-run, host probe, stage-span measure,
+# sidecar literals + paired suite comms) under
+# kernel/logs/rev-w25-fsync-dir/.
+!kernel/logs/rev-w25-fsync-dir/**/*.log
+!kernel/logs/rev-w25-fsync-dir/**/*.txt
