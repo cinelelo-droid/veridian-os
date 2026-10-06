@@ -108,10 +108,67 @@ EXPECTED-RED (integrator-owned, not chased) --
 PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim;
   full suite logs + sorted FAILED lists under
   kernel/logs/corr-w25-landlock/):
-  <PENDING-PAIRED>
+  base 814 failed / head 823 failed (suite rc=101 each leg,
+  ambient red the repo carries by design).
+  base-only (healed by this lane -- verbatim):
+    r_rev_w25_landlock::tests::defect_n_w25ll_rev2_tracku_garble_quote_spacing
+    r_rev_w25_landlock::tests::defect_n_w25ll_rev3_doc_feed_latch_unfired
+  head-only (11, all prior-lane frozen-scope self-purity
+  class -- a prior lane's frozen scope cannot name a
+  successor lane's files; sanctioned, integrator-owned):
+    r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+    r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+    r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+    r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+    r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+    r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+  defect_m_w25ll_rev1_prov_clause_opener_lost does not
+  appear in either list: green at base and at head --
+  the integrator heal stood before this lane branched.
 
-GATES (verbatim tails):
-  <PENDING-GATES>
+GATES (verbatim tails; em-dashes re-encoded `--` for
+  ASCII):
+
+  * paired r01a-host suite (commands in scope above):
+    base tail --
+      test result: FAILED. 11005 passed; 814 failed;
+      19 ignored; 0 measured; 0 filtered out; finished in
+      55.16s
+    head tail --
+      test result: FAILED. 11002 passed; 823 failed;
+      19 ignored; 0 measured; 0 filtered out; finished in
+      57.00s
+    head adds this lane's six corr_* pins, all green;
+    paired diff above.
+
+  * bash tools/check-abi-freeze.sh --
+      PASS (bound proof @ 3553a7e24ba7)
+      (amendment-backed drift): 8 drifted row(s) covered
+      by 1 new marker(s)
+      PASS: no manifest-touching commits since latest
+      gated manifest commit 3553a7e24ba7 -- provenance
+      walk empty
+      PASS: frozen surface identical to committed
+      manifest (regen provenance verified)
+
+  * cargo build -p vmm_smoke --target
+    x86_64-unknown-none --release --features
+    w22-virtio-console --
+      Finished `release` profile [optimized] target(s)
+      in 21.91s
+
+  * rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_corr_w25_landlock.rs --
+    clean, no diff.
+  * US-ASCII: whole-file on r_corr_w25_landlock.rs,
+    CORR_W25_LANDLOCK.md, reviews/w25-landlock.md,
+    W25_LANDLOCK.md, this sidecar; added-lines-only on
+    TRACK-U / lib.rs / .gitignore -- all clean.
 
   * No carrier re-run owed: record-class fixes only, zero
     emitted-byte change.

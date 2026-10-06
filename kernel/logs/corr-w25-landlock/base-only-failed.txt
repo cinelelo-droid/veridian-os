@@ -1,1 +1,2 @@
-# pending -- filled by the paired gate run
+r_rev_w25_landlock::tests::defect_n_w25ll_rev2_tracku_garble_quote_spacing
+r_rev_w25_landlock::tests::defect_n_w25ll_rev3_doc_feed_latch_unfired
