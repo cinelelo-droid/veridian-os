@@ -1481,3 +1481,10 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/audit-merge-40/).
 !kernel/logs/audit-merge-40/**/*.log
 !kernel/logs/audit-merge-40/**/*.txt
+
+# corr-w25-getrandom corrective lane: keep the paired
+# suite logs + FAILED lists tracked under
+# kernel/logs/corr-w25-getrandom/.
+!kernel/logs/corr-w25-getrandom/**/*.log
+!kernel/logs/corr-w25-getrandom/**/*.txt
+

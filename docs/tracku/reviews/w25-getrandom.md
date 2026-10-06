@@ -235,3 +235,13 @@ attribution (m) -- not evidence defects.
   expected-red family; zero base-only.
 - Zero kernel/src/shared/libveridian/vmm_smoke/init/tools bytes
   authored by this review. US-ASCII throughout.
+
+## Corrective addendum (corr-w25-getrandom)
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25GR-REV-1 | CLOSED | the lane sidecar's ini gloss names `clk=` the clock_gettime syscall return code (`clk=0` = rc 0 recorded verbatim; the "reads 0 ms" clock-reading wording is gone) |
+| F-W25GR-REV-2 | CLOSED | the `init/src/loader.rs` union prov clause records the w25gr union's real first-LOAD delta `124 -> 124` (zero growth) inside the same mega-line; the +1 vs the lane tip's 123 is the openat2 union `e0c18f769`'s own growth folded in via `d17523acd`; every operative number verbatim, `limit: 4056` untouched |
+
+Defect pins: `r_rev_w25_getrandom::tests::defect_n_w25gr_rev1_sidecar_clk_gloss` and `r_rev_w25_getrandom::tests::defect_m_w25gr_rev2_union_prov_growth` assert the FIXED states and read green on this lane's head (corr-w25-getrandom; paired-suite record in `kernel/logs/solo-integration/corr-w25-getrandom.cmd.txt` + `kernel/logs/corr-w25-getrandom/`).
+

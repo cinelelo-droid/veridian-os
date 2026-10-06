@@ -11759,6 +11759,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_fileio_persist", /* Re-aim (corr-w25-fileio-persist): corr pin mod admitted sorted */
         "r_corr_w25_fifo_pipe", /* Re-aim (corr-w25-fifo-pipe): corr pin mod admitted sorted */
         "r_corr_w25_fork_exec", /* Re-aim (corr-w25-fork-exec): corr pin mod admitted sorted */
+        "r_corr_w25_getrandom", /* Re-aim (corr-w25-getrandom): corr pin mod admitted sorted */
         "r_corr_w25_inotify", /* Re-aim (corr-w25-inotify): corr pin mod admitted sorted */
         "r_corr_w25_ipv6", /* Re-aim (corr-w25-ipv6): corr pin mod admitted sorted */
         "r_corr_w25_landlock", /* Re-aim (corr-w25-landlock): corr pin mod admitted sorted */
@@ -13455,6 +13456,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-fork-exec-rev |", /* Re-aim (rev-w25-fork-exec): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-getrandom |", /* Re-aim (w25-getrandom): this lane's ledger row admitted sorted */
         "| w25-getrandom-rev |", /* Re-aim (rev-w25-getrandom): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-getrandom |", /* Re-aim (corr-w25-getrandom): corr ledger row admitted sorted (pair-adjacent to the review row) */
         "| w25-guest-shell |", /* Re-aim (w25-guest-shell): this lane's ledger row admitted sorted */
         "| w25-guest-shell-rev |", /* Re-aim (rev-w25-guest-shell): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-inotify |", /* Re-aim (w25-inotify): this lane's ledger row admitted sorted */
@@ -25300,3 +25302,21 @@ pub mod r_w25_netlink_route;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (audit-merge-40): this lane's END decl */
 pub mod r_audit_merge40;
+
+
+// LANE corr-w25-getrandom -- the corrective leg closing
+// the two findings of rev-w25-getrandom (docs/tracku/
+// reviews/w25-getrandom.md, REVISE 0C/0M/1m/1nn; lane
+// branched off origin/wave1/integration tip dba49d0ce).
+// Corr doc docs/tracku/CORR_W25_GETRANDOM.md; sidecar
+// kernel/logs/solo-integration/corr-w25-getrandom.cmd.txt;
+// gate logs kernel/logs/corr-w25-getrandom/; pins
+// kernel/tests/r01a-host/src/r_corr_w25_getrandom.rs;
+// .gitignore +2 negations
+// !kernel/logs/corr-w25-getrandom/**/*.{log,txt}. TRACK-U
+// +1 END row | corr-w25-getrandom |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (corr-w25-getrandom): this lane's END decl */
+pub mod r_corr_w25_getrandom;
+
