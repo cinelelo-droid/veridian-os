@@ -1,1 +1,18 @@
-PENDING: this command has not completed; no pass claimed.
+Final publication record recheck: compiled source/assertions unchanged from f97cbf42a
+sibling scope pin | r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces | exit101; expected final failure reproduced
+sibling scope pin | r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only | exit101; expected final failure reproduced
+sibling scope pin | r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only | exit101; expected final failure reproduced
+sibling scope pin | r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only | exit101; expected final failure reproduced
+sibling scope pin | r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only | exit101; expected final failure reproduced
+sibling scope pin | r_corr_w25_ipv6::tests::corr_scope_declared_surfaces | exit101; expected final failure reproduced
+sibling scope pin | r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only | exit101; expected final failure reproduced
+sibling scope pin | r_corr_w25_splice::tests::corr_scope_record_surfaces_only | exit101; expected final failure reproduced
+sibling scope pin | r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only | exit101; expected final failure reproduced
+sibling scope pin | r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only | exit101; expected final failure reproduced
+stale literal | r_ext_virtq_correctness::tests::census_module_rows_stage_and_scope | exit101; expected final failure reproduced
+sibling scope pin | r_rev_w16_unsafe_docs::tests::bookkeeping | exit101; expected final failure reproduced
+PASS: all 12 final newly-red predicates reproduced; no production or assertion change
+PASS: all new whole files and added bookkeeping bytes US-ASCII; log escapes round-trip to recorded raw hashes
+PASS: 22 production/harness input hashes current; production/frozen/ELF/loader delta zero
+PASS: committed pin assertions byte-identical to f97cbf42a; declaration census897; one END module and one END row
+PASS: final own pins10/0; final PR-range ABI PASS; source/report-only publication delta preserves paired suite classification

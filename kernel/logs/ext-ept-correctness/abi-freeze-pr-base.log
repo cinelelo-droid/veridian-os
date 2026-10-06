@@ -1,2 +1,2 @@
-PASS: no manifest-touching commits since 04632c341 merge-base 04632c341d93 — provenance walk empty
+PASS: no manifest-touching commits since 04632c341 merge-base 04632c341d93 \u2014 provenance walk empty
 PASS: frozen surface identical to committed manifest (regen provenance verified)

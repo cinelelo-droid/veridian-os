@@ -77,7 +77,7 @@ the same pre-index bound already used by `translate`; its location is frozen
 
 ## Specification rulings under STOP (d)
 
-I1 conflates GPA with the translated frame. The composed contract is
+I1 is interpreted with distinct GPA and translated-frame namespaces. The composed contract is
 guest-linear -> GPA through guest page tables, then GPA -> HPA through EPT.
 GPA `0x3000` mapping to HPA `0x10003000` is a permitted production example,
 not a violation because the two numbers differ. The corrected requirement
@@ -118,6 +118,20 @@ and every driver/observer phase. Violating edges are terminal and are never
 merged into safe-prefix states. BFS parents provide shortest witnesses. The
 500,000-state resource limit was not reached.
 
+The lifecycle domain is exactly three installed intervals at GPA 0x3000,
+0x200000 and 0x40000000, with offsets zero, seven and each leaf's last byte.
+Each interval is installed and removed once; observer actions are interleaved
+software reads of one root. This is not an exhaustive 48-bit address domain,
+all permission combinations, a guest-page-table product, hardware scheduling,
+or an allocation-failure product. The eight directed sequences additionally
+exercise large-leaf removal followed by smaller mapping and the refused merge.
+
+The flush graph is a function-domain prerequisite check. Masks 2/3 exercise
+the real recording/teardown bodies but are synthetic for the current VMX run
+policy: vmxrun refuses host CPU != 0. Only masks 0/1 are reachable through that
+BSP-only run policy. Neither the mask-zero witness nor the synthetic rows are
+claimed to demonstrate an actually cached hardware translation.
+
 | Product | States | Transitions | Violating edges | Verdict |
 | --- | ---: | ---: | ---: | --- |
 | Software lifecycle, each of 16 roots | 108 | 432 | 0 | Configured HPA+offset and UC/WB bits hold; every state reaches the software terminal. |
@@ -133,7 +147,7 @@ not extra BFS state counts. All marks are printed after their checks.
 
 | Invariant | Verdict and product coverage |
 | --- | --- |
-| I1 | Software configured-frame portion proven within aperture by 1728/6912/0; software aperture refuted by 6/6/3. Full guest-linear/hardware/MMIO composition not-run. |
+| I1 | Finite software configured-frame portion proven for the recorded intervals/offsets by 1728/6912/0; software aperture refuted by 6/6/3. Full guest-linear/hardware/MMIO composition not-run. |
 | I2 | Decode distinction proven by 9217/9216/0. "Iff leaf denies" and reserved-entry hardware generation are not proved; `BOUND-EPT-HARDWARE-WALK`. The introspection helper intentionally does not enforce access permissions. |
 | I3 | EPTP enable choice and nonmutating software lookup checked by 1728/6912/0. Hardware A/D set/clear semantics not-run; `BOUND-EPT-AD`. |
 | I4 | Fresh software removal visibility checked by 1728/6912/0. Prerequisite refuted by 12/24/4. No completed VMX architected invalidation, no hardware cache proof. |
@@ -169,4 +183,60 @@ silence them. The PR-base ABI gate passes with
 `ABI_FREEZE_REPLAY_BASE=04632c341`; the unscoped default provenance replay
 separately fails on five historical commits, which is recorded, not hidden.
 
-Gate result summary is finalized with the paired sweep and ELF evidence.
+Paired own-pin results: **10 passed / 0 failed on base and head**. The same
+candidate module and verification/report/bookkeeping files were overlaid into
+the detached base only after the original full baseline sweep completed; its
+production inputs remain byte-identical to 04632c341. These are ten evidence
+pins and zero defect_* fixed-state pins. Assertions are unchanged from first
+commit f97cbf42a (pin SHA256
+b22da584357d0902f01db8861634a349b62e0fb416f89362d97b0aa4154cae44).
+
+Full paired lib sweeps completed without SIGKILL, so no -j1 fallback was needed:
+
+| View | Passed | Failed | Ignored | Own failed |
+| --- | ---: | ---: | ---: | ---: |
+| Base 04632c341, before candidate overlay | 11182 | 875 | 19 | Module not present |
+| Head source/assertion commit f97cbf42a | 11180 | 887 | 19 | 0 |
+
+The red-set diff is **12 newly red, 0 healed, 0 own newly red, 0 unexplained**.
+Both full-suite commands return 101 because of the recorded failures. All
+875 baseline reds persist. The decrease of two passes is 12 newly failing
+older tests plus ten added passing own tests. No sibling assertion is healed
+or edited. The final publication changes report/evidence contents only;
+production code and the committed pin assertions remain identical.
+
+| Newly-red pin | Sanctioned class | Exact trigger |
+| --- | --- | --- |
+| `r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces` | sibling scope pin | undeclared file in the lane delta: docs/tracku/EXT_EPT_CORRECTNESS.md |
+| `r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only` | sibling scope pin | undeclared surface in the delta: docs/tracku/EXT_EPT_CORRECTNESS.md |
+| `r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only` | sibling scope pin | undeclared file in the lane delta: docs/tracku/EXT_EPT_CORRECTNESS.md |
+| `r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only` | sibling scope pin | undeclared kernel/tests byte in the lane delta: kernel/tests/r01a-host/src/r_ext_ept_correctness.rs |
+| `r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only` | sibling scope pin | undeclared kernel/tests byte in the lane delta: kernel/tests/r01a-host/src/r_ext_ept_correctness.rs |
+| `r_corr_w25_ipv6::tests::corr_scope_declared_surfaces` | sibling scope pin | undeclared file in the lane delta: docs/tracku/EXT_EPT_CORRECTNESS.md |
+| `r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only` | sibling scope pin | undeclared file in the lane delta: docs/tracku/EXT_EPT_CORRECTNESS.md |
+| `r_corr_w25_splice::tests::corr_scope_record_surfaces_only` | sibling scope pin | undeclared file in the lane delta: docs/tracku/EXT_EPT_CORRECTNESS.md |
+| `r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only` | sibling scope pin | undeclared file in the lane delta: docs/tracku/EXT_EPT_CORRECTNESS.md |
+| `r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only` | sibling scope pin | undeclared file in the lane delta: docs/tracku/EXT_EPT_CORRECTNESS.md |
+| `r_ext_virtq_correctness::tests::census_module_rows_stage_and_scope` | stale literal | Declaration census 896 -> 897; no production change. |
+| `r_rev_w16_unsafe_docs::tests::bookkeeping` | sibling scope pin | reviewed-lane byte touched: docs/tracku/EXT_EPT_CORRECTNESS.md |
+
+FEATURED union ELF was re-measured on the branch's merged-tip source view with
+the requested toolchain, `agent.ld`, and `w22-virtio-console`. PT_LOAD page
+spans are **131 + 15 + 11 = 157**; plus 16 stack and one DDENV page gives
+**demand 174**. Live band **3888..4062**, capacity 174. ELF SHA256:
+`b69f4d034531a69deae02903853d301f9a57f2b82c59ecbce798b4f863f1eb13`.
+That matches the integration base's recorded ELF exactly. No ELF input
+changed and no loader clause was appended, as required for unchanged demand.
+The readelf output and exact RUSTFLAGS are in the sidecar.
+
+All authored source, report, added bookkeeping bytes and published evidence
+are US-ASCII. Generated compiler/provenance output originally containing
+Unicode is published with **reversible ASCII escapes**, not lossy edits.
+`input-hashes.txt` records raw and published SHA256 plus replacement offsets
+and code points; reversing only those replacements recovers the exact raw
+bytes. ASCII gate tails and every product/witness key line remain verbatim.
+
+[DECISAO] Completing the lane requires a separately authorized kernel change
+for INVEPT/translation invalidation and the translate_gpa aperture guard.
+Private per-vCPU views additionally require an architectural decision. This
+PR preserves the evidence and stops before any forbidden production edit.

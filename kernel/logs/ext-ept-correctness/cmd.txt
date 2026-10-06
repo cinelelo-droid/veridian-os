@@ -14,4 +14,140 @@ carrier unavailable: no /dev/kvm
 guest-mark coverage: not-run
 Production-executed software products replace the unavailable carrier only within their stated bounds.
 
-Remaining gate tails are appended as each command completes.
+Completed gate records follow. Final evidence publication does not alter gated source or assertions.
+
+Production products:
+RUSTUP_TOOLCHAIN=nightly-2026-09-02 python3 docs/verification/run-ept-products.py --repo /workspace/veridian-os --out /workspace/ext-ept-products
+exit 0
+software lifecycle aggregate: 1728 states; 6912 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 16 terminal states
+software lifecycle aggregate: 0 states cannot reach a terminal via safe edges
+F-EPT-2 software aperture aggregate: 6 states; 6 transitions; 3 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 3 terminal states
+F-EPT-2 software aperture aggregate: 0 states cannot reach a terminal via safe edges
+F-EPT-1 VMX invalidation prerequisite: 12 states; 24 transitions; 4 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 4 terminal states
+F-EPT-1 VMX invalidation prerequisite: 0 states cannot reach a terminal via safe edges
+exit taxonomy and decode determinism: 9217 states; 9216 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 9216 terminal states
+exit taxonomy and decode determinism: 0 states cannot reach a terminal via safe edges
+leaf overlap/split/merge refusal: 8 production sequences; 0 corrupted translations; merge into retained table refused
+MMIO zero-run exclusion: 9 production plan/window checks; 0 RAM overlaps; bound to RAM 256/512/768 MiB
+STOP (a): required production fixes are in kernel/src; no frozen bytes changed
+I2/I3/I4 hardware walk/cache/A-D: not-run; no processor transition reimplementation
+I5: architectural shared GuestMemory/EPT root per VM; per-vCPU private EPT views not implemented; STOP (b) thread bound
+
+Product log SHA256 (raw == published): 18b26ffb3ad774867a04c3119b5ded59a021eb4be0a756011cbf186928c2270a
+Carrier attempt log SHA256: 6a5a64d0ba7e4e20e035e2a9af94f41e3ebd0aca8efee613bda45558f62e72d5
+
+Paired own pins:
+Full baseline completed before overlay of the exact candidate pin module, harness, report, sidecar and bookkeeping. Baseline production stays byte-identical to 04632c341.
+Candidate pin assertion bytes frozen at f97cbf42a; SHA256 b22da584357d0902f01db8861634a349b62e0fb416f89362d97b0aa4154cae44.
+cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/workspace/ext-ept-base CARGO_BUILD_JOBS=2 CARGO_TARGET_DIR=/workspace/ext-ept-base-host cargo +nightly-2026-09-02 test --manifest-path /workspace/ext-ept-base/kernel/tests/r01a-host/Cargo.toml --lib r_ext_ept_correctness
+exit 0
+running 10 tests
+test r_ext_ept_correctness::tests::bookkeeping_mounts_and_end_row ... ok
+test r_ext_ept_correctness::tests::bound_ad_is_hardware_owned_and_shared_root_is_architectural ... ok
+test r_ext_ept_correctness::tests::bound_f_ept_2_preserves_unfixed_aperture_witness ... ok
+test r_ext_ept_correctness::tests::bound_f_ept_1_preserves_missing_invept_not_a_cache_proof ... ok
+test r_ext_ept_correctness::tests::carrier_bounds_and_report_do_not_claim_fixed_defects ... ok
+test r_ext_ept_correctness::tests::exit_decode_distinguishes_48_and_49_and_is_deterministic ... ok
+test r_ext_ept_correctness::tests::heterogeneous_software_lookup_and_uc_leaf_encoding ... ok
+test r_ext_ept_correctness::tests::machinery_executes_unchanged_production_ept_walk ... ok
+test r_ext_ept_correctness::tests::mmio_ram_exclusion_is_bounded_to_recorded_plans ... ok
+test r_ext_ept_correctness::tests::frozen_and_elf_surfaces_are_unchanged ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 12076 filtered out; finished in 3.71s
+
+
+cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/workspace/veridian-os CARGO_BUILD_JOBS=2 CARGO_TARGET_DIR=/workspace/ext-ept-head-host cargo +nightly-2026-09-02 test --manifest-path /workspace/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib r_ext_ept_correctness
+exit 0
+running 10 tests
+test r_ext_ept_correctness::tests::bookkeeping_mounts_and_end_row ... ok
+test r_ext_ept_correctness::tests::bound_ad_is_hardware_owned_and_shared_root_is_architectural ... ok
+test r_ext_ept_correctness::tests::bound_f_ept_1_preserves_missing_invept_not_a_cache_proof ... ok
+test r_ext_ept_correctness::tests::bound_f_ept_2_preserves_unfixed_aperture_witness ... ok
+test r_ext_ept_correctness::tests::exit_decode_distinguishes_48_and_49_and_is_deterministic ... ok
+test r_ext_ept_correctness::tests::carrier_bounds_and_report_do_not_claim_fixed_defects ... ok
+test r_ext_ept_correctness::tests::heterogeneous_software_lookup_and_uc_leaf_encoding ... ok
+test r_ext_ept_correctness::tests::machinery_executes_unchanged_production_ept_walk ... ok
+test r_ext_ept_correctness::tests::mmio_ram_exclusion_is_bounded_to_recorded_plans ... ok
+test r_ext_ept_correctness::tests::frozen_and_elf_surfaces_are_unchanged ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 12076 filtered out; finished in 2.80s
+
+
+Full paired lib sweeps (source/assertion head f97cbf42a):
+cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/workspace/ext-ept-base CARGO_BUILD_JOBS=2 CARGO_TARGET_DIR=/workspace/ext-ept-base-host cargo +nightly-2026-09-02 test --manifest-path /workspace/ext-ept-base/kernel/tests/r01a-host/Cargo.toml --lib
+exit 101
+    r_wave_a_c6::tests::init_src_file_set_and_loc_final
+
+test result: FAILED. 11182 passed; 875 failed; 19 ignored; 0 measured; 0 filtered out; finished in 754.35s
+
+error: test failed, to rerun pass `--lib`
+
+cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/workspace/veridian-os CARGO_BUILD_JOBS=2 CARGO_TARGET_DIR=/workspace/ext-ept-head-host cargo +nightly-2026-09-02 test --manifest-path /workspace/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+exit 101
+    r_wave_a_c6::tests::init_src_file_set_and_loc_final
+
+test result: FAILED. 11180 passed; 887 failed; 19 ignored; 0 measured; 0 filtered out; finished in 609.13s
+
+error: test failed, to rerun pass `--lib`
+
+12 newly-red; 0 healed; 0 own newly-red; 0 unexplained
+11 sibling scope pin + 1 stale literal (896 -> 897 declaration census). Exact names, panic messages, source locations and both complete red sets: paired-reds.txt.
+No SIGKILL; -j2 completed both compilations; no -j1 retry or own-only fallback needed.
+
+ABI freeze, PR-base replay (CI-equivalent range):
+ABI_FREEZE_REPLAY_BASE=04632c341 bash tools/check-abi-freeze.sh
+exit 0
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+Default unscoped ABI history replay, separately attempted:
+bash tools/check-abi-freeze.sh
+exit 1
+FAIL: 5 of 110 manifest-touching commit(s) carry uncovered drift
+Historical provenance failure is not healed by this lane; full replay output and raw/published hashes are retained. No frozen-surface delta.
+
+Target check:
+CARGO_BUILD_JOBS=2 cargo +nightly-2026-09-02 check -p vmm_smoke --target x86_64-unknown-none
+exit 0
+
+warning: `vmm_smoke` (bin "vmm_smoke") generated 3 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 45.08s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+Existing 3 VMM warnings and core future-incompatibility note; production unchanged.
+
+FEATURED union build, merged-tip source view:
+CARGO_BUILD_JOBS=2 RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" cargo +nightly-2026-09-02 build -p vmm_smoke --target x86_64-unknown-none --release --features w22-virtio-console
+exit 0
+
+warning: `vmm_smoke` (bin "vmm_smoke") generated 3 warnings
+    Finished `release` profile [optimized] target(s) in 1m 39s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+readelf -lW target/x86_64-unknown-none/release/vmm_smoke
+
+Elf file type is EXEC (Executable file)
+Entry point 0x462688
+There are 3 program headers, starting at offset 64
+
+Program Headers:
+  Type           Offset   VirtAddr           PhysAddr           FileSiz  MemSiz   Flg Align
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x083000 0x083000 R E 0x1000
+  LOAD           0x084000 0x0000000000483000 0x0000000000483000 0x00ecc8 0x00ecc8 R   0x1000
+  LOAD           0x093000 0x0000000000492000 0x0000000000492000 0x00a9c8 0x00a9c8 RW  0x1000
+
+ Section to Segment mapping:
+  Segment Sections...
+
+FEATURED PT_LOAD pages 131+15+11=157; stack16; DDENV1; demand174; base3888 limit4062 capacity174; ELF SHA256 b69f4d034531a69deae02903853d301f9a57f2b82c59ecbce798b4f863f1eb13; no ELF inputs changed; exact match to integration base; loader unchanged.
+
+US-ASCII publication:
+Source/docs/bookkeeping added bytes are ASCII. Generated logs with original Unicode diagnostics use reversible ASCII escapes; input-hashes.txt contains raw hashes, published hashes, replacement offsets and code points. Original ASCII bytes and these verbatim gate tails are unchanged.
+No guest marks, hardware-cache proof, or defect_* fixed-state mark emitted.
+
+Final quality/frozen-assertion checks follow in quality.log.
+
+Final own-pin rerun after report publication:
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 12076 filtered out; finished in 3.81s
+exit 0
+Final ABI replay over PR range: PASS: frozen surface identical to committed manifest (regen provenance verified)
+exit 0
