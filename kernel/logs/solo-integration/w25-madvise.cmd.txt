@@ -100,8 +100,11 @@ kernel/logs/w25-madvise/carrier-release.host-smp1-m768.log
             pages drop, shared file pages do not.
     eib  -- madvise(map, 8K, advice=99) earns -EINVAL
             (rc=-22): unknown advice.
-    eiu  -- madvise(map+0x123, ...) earns -EINVAL: the
-            unaligned-addr door.
+    eiu  -- madvise(map + 1, 8K, DONTNEED) earns -EINVAL:
+            the unaligned-addr door (the persona calls
+            w25mad_madvise(map + 1, 8192, ...) verbatim at
+            this leg -- record corrected under
+            corr-w25-madvise F-W25MAD-REV-1).
     enm  -- madvise(0x700000000000, 8K, DONTNEED) earns
             -ENOMEM (rc=-12): the never-mapped range door.
     unm  -- both teardown munmaps rc=0 (u=2).
@@ -170,11 +173,21 @@ FOREIGN STAGED FEEDS:
   /dev/ttyS0 ONLY for the TCSETS echo-off during hush() and
   never reads the console -- delivered-and-unconsumed,
   inert by construction. Recorded, not asserted. The
-  sibling lanes' censuses print all-zero on this run (the
-  `[vmm_smoke] w25** done:` lines zeroed; e.g. `w25ma
-  done: ini=0 ...`, `w25mr done: ini=0 ...`) -- honest
+  sibling lanes' censuses print zero on this run for
+  every mark-driven counter (the `[vmm_smoke] w25** done:` lines zeroed
+  where the wire saw no persona marks; e.g. `w25ma done:
+  ini=0 ...`, `w25mr done: ini=0 ...`) -- honest
   zeros: the wire never saw their marks under this
-  persona, exactly the counter convention's meaning.
+  persona, exactly the counter convention's meaning. Two
+  verbatim exceptions on the same run, both disclosed:
+  `w25rtc done:` carries DEVICE-AMBIENT counters -- the
+  RTC census counts the kernel's own rtc_cmos boot-probe
+  accesses on the emulated door, not persona marks
+  (`idx=32 drd=30 dwr=2 uip=6 bcd=19 sts=5` verbatim off
+  this carrier); `w25mf done:` prints its -1 never-staged
+  sentinels verbatim (18446744073709551615 fields) -- not
+  a staged feed (record corrected under corr-w25-madvise
+  F-W25MAD-REV-2).
 
 GATES:
   go/ack emit gate: every counted `w25mad <stage> ` mark is

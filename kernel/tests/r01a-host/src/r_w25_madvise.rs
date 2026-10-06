@@ -599,7 +599,10 @@ mod tests {
     #[test]
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
-        for needle in ["limit: 4069", "base: 3888", "Re-aim (w25-madvise"] {
+        // heal (integrator): armed literal 4069 -> 4071 superseded by
+        // the w25-fadvise union re-aim; the madvise clause (sha
+        // 86cafc0b, demand 181) stays verbatim in the chain.
+        for needle in ["limit: 4071", "base: 3888", "Re-aim (w25-madvise"] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
         assert!(
