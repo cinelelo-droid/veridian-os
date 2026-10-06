@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""Compile exact production interrupt slices; no delivery oracle in this file.
+
+The register models, APIC bus and BFS are direct path mounts. Only logging,
+door success/refusal and hardware reads are facade boundaries. Every source
+slice is checked byte-for-byte in the emitted compiler input and hashed.
+"""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+
+
+def item(text, needle):
+    start = text.index(needle)
+    brace = text.index("{", start)
+    depth = 0
+    for i in range(brace, len(text)):
+        depth += (text[i] == "{") - (text[i] == "}")
+        if depth == 0:
+            return text[start:i + 1]
+    raise ValueError(needle)
+
+
+def build(repo, harness, out, pre=False):
+    repo, harness, out = repo.resolve(), harness.resolve(), out.resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    inputs, slices = {}, []
+
+    def read(rel):
+        raw = (repo / rel).read_bytes()
+        inputs[str(rel)] = hashlib.sha256(raw).hexdigest()
+        return raw.decode()
+
+    boot = repo / "vmm_smoke/src/boot/mod.rs"
+    src = harness / "kernel/tests/r01a-host/src"
+    code = '#![allow(warnings)]\n'
+    code += f'#[path="{boot}"] mod boot;\n'
+    code += f'#[path="{src / "pm_tests/virtq_graph_products.rs"}"] mod bfs;\n'
+    code += f'#[path="{src / "interrupt_witnesses.rs"}"] mod witnesses;\n'
+    for rel in ["vmm_smoke/src/boot/consumer.rs", "vmm_smoke/src/boot/ioapic_guest.rs", "vmm_smoke/src/boot/pit.rs", "kernel/src/guest_apic.rs"]:
+        read(rel)
+    if pre:
+        code += 'fn main(){witnesses::run();}\n'
+    else:
+        code += f'#[path="{repo / "kernel/src/guest_apic.rs"}"] mod guest_apic;\n'
+        code += f'#[path="{src / "interrupt_products.rs"}"] mod products;\n'
+        # Reuse the existing deep-audit hardware/storage facade. Its type
+        # visibility is widened only to permit this nested module wrapper.
+        # The actual door epilogue and VMX injection-ordering slice execute.
+        audit = read("kernel/tests/r01a-host/src/r_deep_interrupt_audit.rs")
+        prelude = audit.split('const PRELUDE: &str = r#"', 1)[1].split('"#;', 1)[0]
+        prelude = prelude.replace("struct VmObject {", "pub(crate) struct VmObject {")
+        # 'gen' became reserved in Rust 2024; only the old facade uses it.
+        prelude = prelude.replace("let (gen,mut census)", "let (generation,mut census)").replace("Ok((gen,census))", "Ok((generation,census))")
+        vm = read("kernel/src/vm.rs")
+        run = read("kernel/src/arch/x86_64/vmxrun.rs")
+        cap = read("kernel/src/cap/space.rs")
+        door_code = 'mod door_bound {\n' + prelude
+        constants = run[run.index("const W17_STAGED_INJECT_MAX_PARK:"):run.index("pub(crate) fn vcpu_run")]
+        slices.append(constants)
+        door_code += constants + '\nimpl VmObject {\n'
+        for needle in ["pub fn inject_interrupt(&mut self, vector:", "pub fn inject_pending_demotable(", "pub fn inject_occupied(", "pub fn inject_demotable(", "pub fn inject_interrupt_vcpu(", "pub fn reset_delivery_epoch("]:
+            body = item(vm, needle); slices.append(body); door_code += body + '\n'
+        door_code += '}\nimpl System { fn door(&mut self, vector:u8)->Result<(),VmmError> { let vm_id=0; let mut latched:std::vec::Vec<_>=self.cpus.iter_mut().map(|c|(c as *mut VcpuObject,())).collect();\n'
+        whole_door = item(cap, "pub(crate) fn vm_inject_interrupt(")
+        epilogue = whole_door[whole_door.index("let pending_demotable ="):]
+        slices.append(epilogue); door_code += epilogue + '\n}\n'
+        door_code += 'fn consume(vcpu:&mut VcpuObject,vm:&mut VmObject,intst:u64,flags:u64)->Result<Event,VmmError>{vmx::set(intst);let vcpu=vcpu as *mut VcpuObject;let vm=vm as *mut VmObject;let regs=Regs{rflags:flags};let caps=Caps{int_window:true};\n'
+        consume = run[run.index("let (inject_vector, exc, staged_slot)"):run.index("// W16 (pf-delivery): delivery-side census")]
+        slices.append(consume); door_code += consume
+        door_code += 'Ok(Event{intr_info,exc_code,inject_vector,exc,deferred_vector,deferred_ext})}\n'
+        door_code += '''
+std::thread_local! { static STATE:std::cell::RefCell<System>=std::cell::RefCell::new(System::new(2)); }
+pub fn reset(){STATE.with(|s| *s.borrow_mut()=System::new(2));}
+pub fn post(v:u8)->Result<(),()>{STATE.with(|s|s.borrow_mut().door(v).map_err(|_|()))}
+pub fn enter(cpu:usize,flags:u64)->Option<u8>{STATE.with(|s|s.borrow_mut().step(cpu,0,flags).vector())}
+pub fn snapshot()->String{STATE.with(|s|format!("{:?}/{:?}",s.borrow().vm,s.borrow().cpus))}
+pub fn run(){crate::products::legacy_destination_bound();}
+}\n'''
+        code += door_code
+        leg = read("vmm_smoke/src/linux_leg.rs")
+        section = leg[leg.index("let want_vector = if lapic.pending_nmi()") :]
+        pick = section[:section.index("if let Some(vector) = want_vector {")].rstrip()
+        lapic_commit = item(section, "if let Some(vector) = want_vector {")
+        section = section[section.index(lapic_commit) + len(lapic_commit):]
+        section = section[section.index("if rf & 0x200 != 0 && !ap_noisy {") :]
+        io_commit = section[:section.index("// W13: the PIC pair's resolved INT output")]
+        slices.extend([pick, lapic_commit, io_commit])
+        code += '''mod projection {
+use crate::boot::{consumer as con, ioapic_guest::IoApic};
+use std::cell::RefCell;
+thread_local! {static DOOR:RefCell<(bool,Option<u8>)>=const {RefCell::new((false,None))};}
+thread_local! {static KERNEL:std::cell::Cell<bool>=const {std::cell::Cell::new(false)};}
+pub fn kernel_facade(enabled:bool){KERNEL.set(enabled);}
+fn vm_inject_interrupt(_:u64, vector:u8)->Result<(),()> {
+    DOOR.with(|d| {let mut d=d.borrow_mut(); if d.0 || d.1.is_some(){Err(())}else{
+        if KERNEL.get(){crate::door_bound::post(vector)?;}
+        d.1=Some(vector);Ok(())}})
+}
+fn print(_: &str) {} fn print_u64(_:u64) {} fn print_hex(_:u64) {}
+fn w23_inj_trace(_: &mut u64, _: &str, _:u8, _:u64) {}
+pub fn lapic_drain(lapic:&mut con::Lapic,rf:u64,ap_noisy:bool,refused:bool)->Option<u8> {
+    DOOR.with(|d| *d.borrow_mut()=(refused,None));
+    let mut w17_ipi_gate=0; let mut w15_inj_in_flight=false;
+    let vm_cptr=0; let exits=0; let mut w14_msi_inj=0;
+    let mut w23_src=[0u64;6]; let mut w23_inj_log=0;
+    let mut w16_tick_credit=0; let mut w16_deferred=0; let mut w10_inject_log=0;
+'''
+        code += pick + "\n" + lapic_commit + '\nDOOR.with(|d|d.borrow().1)\n}\n'
+        code += '''pub fn io_drain(ioapic:&mut IoApic,rf:u64,refused:bool)->Option<u8> {
+    DOOR.with(|d| *d.borrow_mut()=(refused,None));
+    let ap_noisy=false; let mut w15_inj_in_flight=false; let vm_cptr=0;
+    let mut w11_injects=0; let mut w16_injects=0; let mut w13_injects=0;
+    let mut w16_tick_credit=0; let mut w16_deferred=0;
+    let mut w23_src=[0u64;6]; let mut w23_inj_log=0; let exits=0;
+    use crate::boot::{pit,uart16550};
+'''
+        # This prefix contains the exact two enclosing IF gates and loop.
+        # Only close its two outer braces; omit the separate PIC drain.
+        code += io_commit + '\n}}\nDOOR.with(|d|d.borrow().1)\n}\n}\n'
+        code += 'fn main(){products::run();}\n'
+    for body in slices:
+        assert body in code
+    inputs["compiled_exact_slices"] = [hashlib.sha256(s.encode()).hexdigest() for s in slices]
+    for rel in ["pm_tests/virtq_graph_products.rs", "interrupt_witnesses.rs"] + ([] if pre else ["interrupt_products.rs"]):
+        inputs[str(src / rel)] = hashlib.sha256((src / rel).read_bytes()).hexdigest()
+    generated = out / "production-executed.rs"
+    generated.write_text(code)
+    inputs["generated_compiler_input_sha256"] = hashlib.sha256(code.encode()).hexdigest()
+    inputs["compiler_config"] = ['nightly-2026-09-02', '--edition=2024', '--cfg feature="hypervisor-vmx"', '-O']
+    (out / "inputs.json").write_text(json.dumps(inputs, indent=2, sort_keys=True) + "\n")
+    command = ["rustc", "+nightly-2026-09-02", "--edition=2024", "--cfg", 'feature="hypervisor-vmx"', "-O", str(generated), "-o", str(out / "products")]
+    subprocess.run(command, check=True)
+    return subprocess.run([str(out / "products")]).returncode
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser()
+    p.add_argument("--repo", type=Path, required=True)
+    p.add_argument("--harness", type=Path, required=True)
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--pre", action="store_true")
+    a = p.parse_args()
+    raise SystemExit(build(a.repo, a.harness, a.out, a.pre))

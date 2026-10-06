@@ -1,0 +1,5 @@
+EXT-INTERRUPT-CORRECTNESS
+BASE=54880b850df2c0e2a0d6fbcd5ec382e3b3b9b0a4
+carrier unavailable: no /dev/kvm
+guest-mark coverage: not-run
+Gate tails and hashes will be appended after execution.
