@@ -588,12 +588,14 @@ mod tests {
     /// linked, readelf per-segment page-span + 16 stack +
     /// DDENV, feature w22-virtio-console on) -- the thirteen
     /// w25gr arms + `w25gr done` print unioned on top of the
-    /// clone3 union; the lane's provenance entry records the
-    /// measure verbatim in the loader's own chain.
+    /// clone3 union, then unioned on top of openat2 on the
+    /// merged tip (first LOAD 123 -> 124, demand 167 ->
+    /// `limit: 4055`); the lane's provenance entries record
+    /// both measures verbatim in the loader's own chain.
     #[test]
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
-        for needle in ["limit: 4054", "base: 3888", "Re-aim (w25-getrandom"] {
+        for needle in ["limit: 4055", "base: 3888", "Re-aim (w25-getrandom"] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
     }

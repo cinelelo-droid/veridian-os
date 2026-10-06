@@ -13216,6 +13216,54 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25cl_ref = 0u64;
     let mut w25cl_bnd = 0u64;
     let mut w25cl_all = 0u64;
+    // W25 (landlock): per-stage census counters for the
+    // Landlock self-restriction persona's COM1 marks --
+    // abi-probe + ruleset mint -> PATH_BENEATH add_rule ->
+    // -EINVAL bounds -> the setuid'd child's -EPERM bound ->
+    // no_new_privs + restrict_self -> read-inside-grant ->
+    // read-outside -EACCES -> aggregate. The `w25ll fail
+    // <stage>` abort token sits BEFORE the stage tag so a fail
+    // mark can never alias a stage needle; `bnd` is the
+    // -ENOSYS/-EOPNOTSUPP/-EINVAL-at-the-door refusal mark (a
+    // zero is the refusal leg never having fired -- a kernel
+    // without CONFIG_SECURITY_LANDLOCK shows bnd=1 with every
+    // stage after `cre` still 0). A zero on a stage is a stage
+    // the wire never saw, never an aborted post.
+    let mut w25ll_ini = 0u64;
+    let mut w25ll_cre = 0u64;
+    let mut w25ll_rul = 0u64;
+    let mut w25ll_inv = 0u64;
+    let mut w25ll_epm = 0u64;
+    let mut w25ll_nnp = 0u64;
+    let mut w25ll_rst = 0u64;
+    let mut w25ll_rin = 0u64;
+    let mut w25ll_rou = 0u64;
+    let mut w25ll_bnd = 0u64;
+    let mut w25ll_all = 0u64;
+    // W25 (openat2): per-stage census counters for the
+    // openat2(2) RESOLVE_* persona's COM1 marks -- the /jail +
+    // real-file + symlink-chain setup, the nr-437 presence
+    // probe, the resolve=0 baseline chain open, the
+    // NO_SYMLINKS -ELOOP, the NO_XDEV -EXDEV devtmpfs
+    // boundary refusal, the IN_ROOT `..`-clamp at the jail
+    // root, the NO_MAGICLINKS -ELOOP on /proc/self/fd/N, and
+    // the -EINVAL/-E2BIG refusal bounds. The `w25o2 fail
+    // <stage>` abort token sits BEFORE the stage tag so a
+    // fail mark can never alias a stage needle; `bnd` is the
+    // -ENOSYS/-EPERM refusal mark (a zero is the refusal leg
+    // never having fired). A zero on a stage is a stage the
+    // wire never saw, never an aborted post.
+    let mut w25o2_ini = 0u64;
+    let mut w25o2_set = 0u64;
+    let mut w25o2_oa2 = 0u64;
+    let mut w25o2_bas = 0u64;
+    let mut w25o2_nsl = 0u64;
+    let mut w25o2_xdv = 0u64;
+    let mut w25o2_irt = 0u64;
+    let mut w25o2_nml = 0u64;
+    let mut w25o2_inv = 0u64;
+    let mut w25o2_bnd = 0u64;
+    let mut w25o2_all = 0u64;
     // W25 (getrandom): the getrandom persona's stage marks
     // (`w25gr <stage>`). ins = GRND_INSECURE, the door that
     // never blocks even unseeded; nbk = GRND_NONBLOCK (an
@@ -17293,6 +17341,88 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25cl all ") {
                                             w25cl_all += 1;
+                                        }
+                                        // W25 (landlock): the
+                                        // Landlock persona's stage
+                                        // marks (`w25ll <stage>`).
+                                        // The `w25ll fail` abort
+                                        // token precedes the stage
+                                        // tag -- it can never alias
+                                        // a stage needle.
+                                        if uart.line(n).contains("w25ll ini ") {
+                                            w25ll_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25ll cre ") {
+                                            w25ll_cre += 1;
+                                        }
+                                        if uart.line(n).contains("w25ll rul ") {
+                                            w25ll_rul += 1;
+                                        }
+                                        if uart.line(n).contains("w25ll inv ") {
+                                            w25ll_inv += 1;
+                                        }
+                                        if uart.line(n).contains("w25ll epm ") {
+                                            w25ll_epm += 1;
+                                        }
+                                        if uart.line(n).contains("w25ll nnp ") {
+                                            w25ll_nnp += 1;
+                                        }
+                                        if uart.line(n).contains("w25ll rst ") {
+                                            w25ll_rst += 1;
+                                        }
+                                        if uart.line(n).contains("w25ll rin ") {
+                                            w25ll_rin += 1;
+                                        }
+                                        if uart.line(n).contains("w25ll rou ") {
+                                            w25ll_rou += 1;
+                                        }
+                                        if uart.line(n).contains("w25ll bnd ") {
+                                            w25ll_bnd += 1;
+                                        }
+                                        if uart.line(n).contains("w25ll all ") {
+                                            w25ll_all += 1;
+                                        }
+                                        // W25 (openat2): the
+                                        // openat2 RESOLVE_*
+                                        // persona's stage marks
+                                        // (`w25o2 <stage>`). The
+                                        // `w25o2 fail` abort
+                                        // token precedes the
+                                        // stage tag -- it can
+                                        // never alias a stage
+                                        // needle.
+                                        if uart.line(n).contains("w25o2 ini ") {
+                                            w25o2_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25o2 set ") {
+                                            w25o2_set += 1;
+                                        }
+                                        if uart.line(n).contains("w25o2 oa2 ") {
+                                            w25o2_oa2 += 1;
+                                        }
+                                        if uart.line(n).contains("w25o2 bas ") {
+                                            w25o2_bas += 1;
+                                        }
+                                        if uart.line(n).contains("w25o2 nsl ") {
+                                            w25o2_nsl += 1;
+                                        }
+                                        if uart.line(n).contains("w25o2 xdv ") {
+                                            w25o2_xdv += 1;
+                                        }
+                                        if uart.line(n).contains("w25o2 irt ") {
+                                            w25o2_irt += 1;
+                                        }
+                                        if uart.line(n).contains("w25o2 nml ") {
+                                            w25o2_nml += 1;
+                                        }
+                                        if uart.line(n).contains("w25o2 inv ") {
+                                            w25o2_inv += 1;
+                                        }
+                                        if uart.line(n).contains("w25o2 bnd ") {
+                                            w25o2_bnd += 1;
+                                        }
+                                        if uart.line(n).contains("w25o2 all ") {
+                                            w25o2_all += 1;
                                         }
                                         // W25 (getrandom): the
                                         // getrandom persona's
@@ -22501,6 +22631,81 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25cl all ") {
             w25cl_all += 1;
         }
+        // W25 (landlock): the Landlock self-restriction persona's
+        // stage marks (`w25ll <stage>`), tail-flush mirror of the
+        // THR-line arm. The `w25ll fail` abort token precedes the
+        // stage tag -- it can never alias a stage needle; `bnd`
+        // counts the honest-bound mark.
+        if uart.line(uart.pending()).contains("w25ll ini ") {
+            w25ll_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ll cre ") {
+            w25ll_cre += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ll rul ") {
+            w25ll_rul += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ll inv ") {
+            w25ll_inv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ll epm ") {
+            w25ll_epm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ll nnp ") {
+            w25ll_nnp += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ll rst ") {
+            w25ll_rst += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ll rin ") {
+            w25ll_rin += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ll rou ") {
+            w25ll_rou += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ll bnd ") {
+            w25ll_bnd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ll all ") {
+            w25ll_all += 1;
+        }
+        // W25 (openat2): the openat2 RESOLVE_* persona's stage
+        // marks (`w25o2 <stage>`), tail-flush mirror of the
+        // THR-line arm. The `w25o2 fail` abort token precedes
+        // the stage tag -- it can never alias a stage needle.
+        if uart.line(uart.pending()).contains("w25o2 ini ") {
+            w25o2_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25o2 set ") {
+            w25o2_set += 1;
+        }
+        if uart.line(uart.pending()).contains("w25o2 oa2 ") {
+            w25o2_oa2 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25o2 bas ") {
+            w25o2_bas += 1;
+        }
+        if uart.line(uart.pending()).contains("w25o2 nsl ") {
+            w25o2_nsl += 1;
+        }
+        if uart.line(uart.pending()).contains("w25o2 xdv ") {
+            w25o2_xdv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25o2 irt ") {
+            w25o2_irt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25o2 nml ") {
+            w25o2_nml += 1;
+        }
+        if uart.line(uart.pending()).contains("w25o2 inv ") {
+            w25o2_inv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25o2 bnd ") {
+            w25o2_bnd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25o2 all ") {
+            w25o2_all += 1;
+        }
         // W25 (getrandom): the getrandom persona's stage marks
         // (`w25gr <stage>`), tail-flush mirror of the THR-line
         // arm -- every mark emits after its own rc check, so no
@@ -24636,6 +24841,69 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25cl_bnd);
     print(" all=");
     print_u64(w25cl_all);
+    print("\n");
+    // W25 (landlock): the Landlock chain's per-stage census --
+    // abi probe + ruleset mint, the PATH_BENEATH grant, both
+    // -EINVAL bounds, the setuid'd child's -EPERM bound, nnp +
+    // restrict_self, and the post-restriction in/out opens
+    // (`bnd` stays 0 unless the kernel refused the door --
+    // -ENOSYS/-EOPNOTSUPP at the abi probe or the mint).
+    print("[vmm_smoke] w25ll done: ini=");
+    print_u64(w25ll_ini);
+    print(" cre=");
+    print_u64(w25ll_cre);
+    print(" rul=");
+    print_u64(w25ll_rul);
+    print(" inv=");
+    print_u64(w25ll_inv);
+    print(" epm=");
+    print_u64(w25ll_epm);
+    print(" nnp=");
+    print_u64(w25ll_nnp);
+    print(" rst=");
+    print_u64(w25ll_rst);
+    print(" rin=");
+    print_u64(w25ll_rin);
+    print(" rou=");
+    print_u64(w25ll_rou);
+    print(" bnd=");
+    print_u64(w25ll_bnd);
+    print(" all=");
+    print_u64(w25ll_all);
+    print("\n");
+    // W25 (openat2): the openat2(2) RESOLVE_* census line -- ini
+    // through all are the persona's stage marks in wire order
+    // (set the /jail + real-file + symlink-chain setup; oa2 the
+    // nr-437 presence probe; bas the resolve=0 baseline chain
+    // open; nsl the NO_SYMLINKS -ELOOP; xdv the NO_XDEV -EXDEV
+    // devtmpfs-boundary refusal; irt the IN_ROOT `..`-clamp at
+    // the /jail root; nml the NO_MAGICLINKS -ELOOP on
+    // /proc/self/fd/N; inv the -EINVAL/-E2BIG bounds; bnd the
+    // honest -ENOSYS/-EPERM bound -- 0 on a passing run). A
+    // zero is a stage the wire never saw, never an aborted
+    // post.
+    print("[vmm_smoke] w25o2 done: ini=");
+    print_u64(w25o2_ini);
+    print(" set=");
+    print_u64(w25o2_set);
+    print(" oa2=");
+    print_u64(w25o2_oa2);
+    print(" bas=");
+    print_u64(w25o2_bas);
+    print(" nsl=");
+    print_u64(w25o2_nsl);
+    print(" xdv=");
+    print_u64(w25o2_xdv);
+    print(" irt=");
+    print_u64(w25o2_irt);
+    print(" nml=");
+    print_u64(w25o2_nml);
+    print(" inv=");
+    print_u64(w25o2_inv);
+    print(" bnd=");
+    print_u64(w25o2_bnd);
+    print(" all=");
+    print_u64(w25o2_all);
     print("\n");
     // W25 (getrandom): the getrandom+rnd-node census -- the
     // persona's stage marks in wire order plus the rng leg's

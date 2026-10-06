@@ -1,0 +1,212 @@
+LANE:      rev-w25-clone3 (hostile review lane -- independent
+           re-derivation of the merged w25-clone3 chain, userland
+           lane 48: clone3 nr 435 struct-clone-args ABI +
+           CLONE_PIDFD at-clone mint + set_tid pinned-tid +
+           CLONE_VFORK + 4 refusal doors, census w25cl)
+TIMESTAMP: 2026-10-05 UTC (review executed at tip ca48c1a31)
+RUNNER:    main worktree /home/ubuntu/repos/veridian-os on this
+           review branch; persona rebuild + live host-kernel
+           clone3 probe at /tmp/w25cl-verify
+BASE:      ca48c1a31 (wave1/integration tip at review time --
+           w25-clone3 merged @ eb505a995, integrator stage_span
+           heal 4053 -> 4054 on top)
+BRANCH:    review/w25-clone3 (lane rev-w25-clone3)
+COMMITS:   x1 (docs/tracku/reviews/w25-clone3.md + this record --
+           findings only; no pin file, no TRACK-U row, no lib.rs
+           admits per the rev-lane contract's findings-only
+           preference; zero vmm_smoke/kernel/src/tools bytes)
+PR:        base wave1/integration, title rev-w25-clone3
+VERDICT:   PASS -- 0 critical / 0 major / 0 minor / 0 nits.
+
+           Re-derived claims (all VERIFIED):
+           (a) census machinery: 13 counters decl'd at
+               linux_leg.rs :13206-13218 (after w25pf_all); THR-
+               line arms :17230-17266, tail-flush mirror
+               :22391-22428; every needle `w25cl <stage> ` with
+               the trailing space; the `w25cl fail <stage>` abort
+               token carries `fail` before the stage tag so it
+               can never alias a counted needle; two sites
+               disjoint by construction (completed lines vs the
+               single pending tail line) -- no double-count;
+               `w25cl done:` print at :24496-24521 strictly after
+               the w25pf block and reports the counters
+               themselves.
+           (b) emit-after-check, persona w25-clone3-init.c: every
+               counted mark emits only behind its own rc check
+               (ini rc==1&&ppid==0; cl3 kid>0; xit w==kid&&xst==42;
+               pid kid2>0&&pf_slot>=0; pl0 p0==0&&revents==0;
+               go g==1 else `w25cl fail go`+park; pl1 bounded
+               tr<200 poll landing POLLIN on the zombie window
+               pre-reap; xi2 w2==kid2&&xst==43; tid the four-way
+               proof kid3==ptid==cpid==w3==4242 with cpid the
+               child's OWN getpid() pipe readback; vfk
+               kid4>0&&w4==kid4&&xst==44; ref r1..r4==-EINVAL;
+               all = the conjunction). Child-guards:
+               w25_exit(0x66) on the PIDFD|THREAD door (a success
+               there would share the VM -- plain exit, not
+               exit_group; the distinction is deliberate),
+               w25_exit_group(0x66) on r2..r4. bound_and_park
+               (ENOSYS/EPERM -> `w25cl bnd`) wired at every
+               clone3 site; never fired (log bnd=0).
+           (c) syscall numbers + ABI vs x86_64 uapi
+               (w25-clone3-uart.h): clone3 435, wait4 61, poll 7,
+               getpid 39, exit 60, mount 165, shared-door
+               read 0/write 1/open 2/ioctl 16/pipe 22/
+               exit_group 231 -- all correct. struct
+               w25_clone_args = the real 11-field 88-byte uapi
+               layout in order; CLONE_PIDFD 0x00001000,
+               CLONE_VFORK 0x00004000, CLONE_THREAD 0x00010000,
+               CLONE_PARENT_SETTID 0x00100000, SIGCHLD 17,
+               EINVAL 22, CLONE_ARGS_SIZE_VER0 64,
+               MAX_PID_NS_LEVEL 32 -- all real kernel constants.
+               Naked _start sets call-site parity by hand
+               (andq $-16, %rsp). DISPATCH ERRATA (not the
+               lane's): the dispatch quoted CLONE_PARENT_SETTID
+               =0x80 and CLONE_SET_TID=0x20 -- wrong vs uapi
+               (0x00100000; set_tid is field-driven, no flag
+               bit exists). The lane's header carries the correct
+               values.
+           (d) evidence chain byte-identical: persona rebuild
+               with the pack script's exact gcc flags produces
+               init = 10,824 bytes, sha256
+               35aa2190583c49e134994ffc061482f06d3a96635d5ec57eca75da770ad449c2
+               == sidecar's recorded value; pack script committed
+               100755; newc cpio packer.
+           (e) carrier log verbatim: 110,312 lines, sha256
+               81bda06d449e4a1a9403ce02fe325e0599a20ca1791a00a7b9991572a6568488
+               == TRACK-U row == cmd.txt iter1_log_sha256;
+               iter1_terminal_marker=observed, marker_misses=0,
+               exit_status=0; every cited line number verified:
+               ini :46771, cl3 :48006, xit :49784, pid :51168,
+               pl0 :52470, go :53609, pl1 :55052, xi2 :56830,
+               tid :59066 (4242 x4), vfk :60978, ref :62801
+               (-22 x4), all :65686, w25cl done :110304,
+               teardown :110312; foreign feeds :9537 + :107500;
+               early-wire garble `ver1idian` :44383 and w25qz
+               mounts=0 :45372 disclosed verbatim; zero fail/bnd
+               marks, zero panic/BUG/Oops; guest linux 7.1.13
+               buildroot-2026.08 at :12423; carrier record host
+               6.8.0-1061-aws nested-VMX smp1 m768 timeout 3600.
+           (f) refusal doors verified LIVE on the host kernel:
+               this box is 6.8.0-1061-aws -- the same kernel the
+               carrier cmd.txt records. Direct clone3 probe:
+               PIDFD|THREAD -> EINVAL; size=8 -> EINVAL;
+               set_tid_size=33 -> EINVAL; stack-without-
+               stack_size -> EINVAL -- matching the guest's
+               recorded -22 x4. AND the sidecar's dev-time
+               disclosure reproduces: PIDFD|PARENT_SETTID minted
+               a real child (rc>0, live fd, real tid) on this
+               kernel -- the door IS legal, so the lane's re-aim
+               to PIDFD|THREAD and its child-guard design are
+               verified necessary, not assumed. set_tid on this
+               host returns EPERM under a container-scoped uid
+               (CAP_CHECKPOINT_RESTORE outside guest init caps)
+               -- consistent with the bound arm's purpose.
+           (g) stage_span bit-exact: FEATURED union ELF rebuilt
+               with verbatim runner RUSTFLAGS (-Tagent.ld
+               --entry=_start -z max-page-size=4096
+               relocation-model=static code-model=small --static
+               --no-dynamic-linker) + --features
+               w22-virtio-console produces sha256
+               d296544daea88132dd747dcd053af5876f8d6a4870ffd9d96245da3b874ea94d
+               == the lane clause's recorded lane-tip ELF hash
+               (byte-identical -- the union merged with zero
+               production-byte divergence). readelf -lW:
+               0x07b000 -> 123p, 0x00e5a0 -> 15p, 0x00a9c8 -> 11p
+               = 149 PT_LOAD (123+15+11) + 16 stack + DDENV =
+               demand 166; band end 3888+166 = 4054 -- the
+               integrator's re-aimed limit reproduces exactly.
+               The lane's recorded "3888..4059 HELD" rode the
+               inherited over-provisioned armed band (the
+               timerfd+pidfd union's vaddr-span measure, healed
+               4053 by rev-pidfd F-M-1): never under, no denial
+               class; the lane's own clause parenthetical
+               discloses the middle-LOAD 21 -> 15 falsification.
+           (h) union diff chronological-append clean:
+               eb505a995 window = 114,106+/1- across 15 files;
+               linux_leg.rs 100% additive (148+/0-) -- no w25fn/
+               w25tf/w25pf block disturbed, no arm closer
+               dropped; .gitignore +4, TRACK-U +1 END row,
+               lib.rs +22 (sorted MODS + sorted ROWS + END decl
+               as the file's last line); loader.rs = the limit
+               line's prov append only.
+           (i) pin module on tip: 8/9 green; stage_span_reaimed
+               red on `limit: 4059` -- sanctioned superseded-
+               armed-literal (integrator heal re-aimed to 4054,
+               the pin's own panic text anticipates "the armed
+               band moved"). The other two assertions (w25-clone3
+               prov clause + 149-page measure) still hold.
+           (j) ledger rows: TRACK-U `| w25-clone3 |` + lib.rs
+               admits carry only numbers verbatim in the log or
+               reconstructable from source (item e); MODS/ROWS
+               sorted inserts, END decl appended.
+           (k) gates at review HEAD: cargo test --lib
+               r_w25_clone3 = 8 passed / 1 failed (expected-red
+               above); bash tools/check-abi-freeze.sh = PASS
+               (real exit 0, three tails verbatim below);
+               cargo build -p vmm_smoke --target
+               x86_64-unknown-none --release --features
+               w22-virtio-console = PASS (the measured ELF);
+               persona gcc rebuild = byte-identical; US-ASCII
+               clean on every authored file.
+
+           Checked-and-waived (hunted, not charged):
+             - `w25cl done:`/`w25qz` fragments cannot collide
+               with `w25cl <stage> ` needles (the stage tag
+               sits inside the counted literal shape); no
+               census self-count.
+             - `w25cl fail pip`/`w25cl fail go` abort marks
+               exist as structural aborts only; zero emitted in
+               the log; trailing-space needles make aliasing
+               impossible.
+             - no counter increments outside the two arm sites;
+               `w25cl` string confined to the lane's three files
+               (repo-wide grep).
+             - w25pf census in the committed log reads its own
+               16 fields at 0 -- the clone3 marks did not leak
+               into the sibling census; no stolen attribution.
+             - paired-suite arithmetic from the lane's own
+               second pass verified against the carried list
+               files: base 818 vs head 851 sorted FAILED names,
+               comm -13 = the exact 33 classified expected-reds,
+               comm -23 = 0 healed.
+             - `successor_admits` + ROWS/MODS inserts resolve
+               sorted on tip.
+
+GATES (at review HEAD, this lane's files only in the delta):
+  * Own-module pins (cd /tmp, RUST_MIN_STACK=16777216,
+    R01A_HOST_REPO_ROOT=<wt>, --lib r_w25_clone3):
+      test result: FAILED. 8 passed; 1 failed; 0 ignored;
+      0 measured; 11783 filtered out
+      (the 1 = stage_span_reaimed `limit: 4059` supersession,
+      EXPECTED-RED)
+  * abi-freeze verbatim tail (real exit 0):
+      `PASS (bound proof @ 3553a7e24ba7) (amendment-backed
+      drift): 8 drifted row(s) covered by 1 new marker(s)`
+      `PASS: no manifest-touching commits since latest gated
+      manifest commit 3553a7e24ba7 -- provenance walk empty`
+      `PASS: frozen surface identical to committed manifest
+      (regen provenance verified)`
+  * vmm_smoke FEATURED release build: Finished `release` in
+    20.5s, ELF sha256 == lane-tip recorded hash (item g).
+  * Persona rebuild: byte-identical sha256 (item d).
+  * Live clone3 probe on host 6.8.0-1061-aws: four refusal
+    doors all errno 22; PIDFD|PARENT_SETTID minted a real child
+    (item f).
+
+REVIEW-BOUNDED: the QEMU carrier re-run needs
+  target/linux-guest/bzImage (buildroot linux 7.1.13), not
+  present on this VM; the from-scratch buildroot build was
+  started on this branch and was in flight at write-up. Per
+  the lane contract the source+recorded-log re-derivation
+  stands; the carrier runtime claims are marked REVIEW-BOUNDED
+  in docs/tracku/reviews/w25-clone3.md. Every other gate --
+  including live host-kernel verification of the refusal doors
+  and the PIDFD|PARENT_SETTID legality disclosure -- ran for
+  real on this box.
+
+DISPATCH NOTE: the dispatch's verification spec quoted
+  CLONE_PARENT_SETTID=0x80 and CLONE_SET_TID=0x20 -- both wrong
+  vs x86_64 uapi (real: 0x00100000; set_tid carries no flag
+  bit). The lane's w25-clone3-uart.h carries the correct
+  values; recorded here so the errata doesn't propagate.
