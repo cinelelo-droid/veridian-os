@@ -1792,3 +1792,9 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/corr-w25-syncfs/**/*.txt
 !kernel/logs/ext-timer-correctness/**/*.log
 !kernel/logs/ext-timer-correctness/**/*.txt
+
+# corr-w25-futex corrective lane gate logs (paired
+# base-vs-head suite legs + FAILED-name comm) under
+# kernel/logs/corr-w25-futex/.
+!kernel/logs/corr-w25-futex/**/*.log
+!kernel/logs/corr-w25-futex/**/*.txt
