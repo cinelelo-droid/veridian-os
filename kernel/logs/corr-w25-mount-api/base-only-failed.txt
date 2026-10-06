@@ -1,0 +1,5 @@
+r_rev_w25_mount_api::tests::defect_n_w25ma_rev1_tracku_stagespan_measure
+r_rev_w25_mount_api::tests::defect_n_w25ma_rev2_move_mount_mask_stale
+r_rev_w25_mount_api::tests::defect_n_w25ma_rev3_statfs_fsid_wide
+r_rev_w25_mount_api::tests::defect_n_w25ma_rev4_sidecar_clk_gloss
+r_rev_w25_mount_api::tests::defect_n_w25ma_rev5_src_comment_empty
