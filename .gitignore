@@ -1828,3 +1828,5 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/corr-w25-vfs-links/.
 !kernel/logs/corr-w25-vfs-links/**/*.log
 !kernel/logs/corr-w25-vfs-links/**/*.txt
+!kernel/logs/ext-iommu-dma/**/*.log
+!kernel/logs/ext-iommu-dma/**/*.txt

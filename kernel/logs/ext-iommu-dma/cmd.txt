@@ -1,0 +1,10 @@
+EXT-IOMMU-DMA -- executed checks, pending final packaging
+COMMAND: bash tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host --smp 1 --memory 768 --timeout 120 --run-root /workspace/ext-iommu-carrier
+[ERROR] qemu-system-x86_64 not found
+exit=1
+carrier unavailable: no /dev/kvm
+guest-mark coverage: not-run
+
+Production BFS: 281814 states; 281807 transitions; 0 VMM violations.
+F-IOMMU-2 native write-only widening: 2 states; 2 transitions; 1 violations.
+Toolchain: nightly-2026-09-02.
