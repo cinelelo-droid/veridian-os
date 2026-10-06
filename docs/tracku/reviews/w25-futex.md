@@ -334,3 +334,23 @@ count is 2 under the deliberate alias, not 1. Pin:
 - `abi-freeze.txt` -- the gate output.
 
 Sidecar: `kernel/logs/solo-integration/rev-w25-futex.cmd.txt`.
+
+## Corrective addendum (corr-w25-futex)
+
+Lane `corr/w25-futex` (branched off
+`origin/wave1/integration` tip `287bcffe5` -- the tip
+carrying this review's own merge `da24abf2e`, so no fuse
+was needed) closes the review's single finding. The frozen
+`defect_n_w25fu_rev1_fail_mark_not_skipped` pin asserts the
+healed state; it holds at this lane's head. Closure keyed
+to the FIXED clause verbatim.
+
+| id | status | closure |
+|----|--------|---------|
+| F-W25FU-REV-1 | CLOSED | the lane doc's and impl sidecar's failure-path prose now describes the persona's true emit discipline: every stage mark flushes carrying ok=0 BEFORE any `w25fu <stage> fail` line (mark-then-fail, never mark-skipped); fail + park exist only at the map/crt/unm stages -- the other ten stages carry no abort site and continue past a failed check; and under the deliberate `contains("w25fu <stage> ")` census alias an aborted stage counts TWICE (the ok=0 mark plus the fail line), so the singleton/each-once rationale is scoped to the green wire -- re-derived live against `tools/linux-guest/src/w25-futex-init.c` (the three abort sites sit after their mark flushes) and the 26 unguarded census arms in `vmm_smoke/src/linux_leg.rs` |
+
+Defect pins:
+`defect_n_w25fu_rev1_fail_mark_not_skipped` in
+`kernel/tests/r01a-host/src/r_rev_w25_futex.rs` -- flips
+green lane-side (paired base-vs-head suite comm, verbatim
+under `kernel/logs/corr-w25-futex/`).

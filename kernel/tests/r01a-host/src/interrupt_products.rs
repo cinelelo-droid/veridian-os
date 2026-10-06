@@ -9,12 +9,12 @@ use crate::{
 };
 
 #[derive(Clone, Debug)]
-struct Trace {
-    seed: usize,
-    steps: Vec<u8>,
+pub(crate) struct Trace {
+    pub(crate) seed: usize,
+    pub(crate) steps: Vec<u8>,
 }
 
-fn prefixes(
+pub(crate) fn prefixes(
     name: &str,
     seeds: usize,
     actions: u8,
@@ -210,7 +210,7 @@ fn timer_trace(s: &Trace) -> (String, Option<String>, Counts) {
     lapic.write(LAPIC_DCR, divide);
     lapic.write(LAPIC_TMICT, reload);
     if mode == 2 {
-        lapic.write(LAPIC_TSCD_MSR, 2);
+        projection::arm_at(&mut lapic, 2, 0);
     }
     let mut elapsed = 0u64;
     let mut now = 0u64;
@@ -277,7 +277,8 @@ fn timer_trace(s: &Trace) -> (String, Option<String>, Counts) {
         let count = match mode {
             0 => reload.saturating_sub(elapsed),
             1 => reload - elapsed % reload,
-            _ => reload,
+            // SDM count register reads zero in TSC-deadline mode.
+            _ => 0,
         };
         if u64::from(lapic.tmcct_value()) != count
             || lapic.tsc_deadline() != deadline

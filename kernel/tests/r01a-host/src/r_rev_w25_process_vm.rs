@@ -659,7 +659,7 @@ mod tests {
         let loader = read_anchor(LOADER_RS);
         for needle in [
             "base: 3888",
-            "limit: 4075" /* heal (integrator): armed literal superseded 4074 -> 4075 at the w25-futex union re-measure (170 PT_LOAD = demand 187, sha dc2b8661) */ /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */,
+            "limit: 4077" /* heal (integrator, w25-statfs union tip): armed literal re-armed 4076 -> 4077 at the merged-tip FEATURED re-measure (172 PT_LOAD = demand 189, sha 088a0fa9) */ /* heal (integrator, rev-w25-vfs-links union tip): armed literal superseded 4075 -> 4076 at the vfs-links FEATURED re-measure */ /* heal (integrator): armed literal superseded 4074 -> 4075 at the w25-futex union re-measure (170 PT_LOAD = demand 187, sha dc2b8661) */ /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */,
             "Re-aim (w25-process-vm)",
             "154 PT_LOAD pages (128+15+11)",
             "demand 171",
@@ -683,8 +683,8 @@ mod tests {
         let spec = line_idx(&loader, "base: 3888");
         let limit_row = loader.lines().nth(spec + 1).unwrap_or("");
         assert!(
-            limit_row.contains("limit: 4075" /* heal (integrator): armed literal superseded 4074 -> 4075 at the w25-futex union re-measure (170 PT_LOAD = demand 187, sha dc2b8661) */ /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */) && limit_row.matches("limit: 4075,").count() == 1, /* heal (integrator): clause text now legitimately embeds backtick `limit: NNNN` literals (the corr-w25-ppoll heal clause records `limit: 4071` verbatim) -- the singleton-armed-cell check pins the comma-terminated armed literal */
-            "armed spec row does not carry `limit: 4075` verbatim"
+            limit_row.contains("limit: 4077" /* heal (integrator, w25-statfs union tip): armed literal re-armed 4076 -> 4077 at the merged-tip FEATURED re-measure (172 PT_LOAD = demand 189, sha 088a0fa9) */ /* heal (integrator, rev-w25-vfs-links union tip): armed literal superseded 4075 -> 4076 at the vfs-links FEATURED re-measure */ /* heal (integrator): armed literal superseded 4074 -> 4075 at the w25-futex union re-measure (170 PT_LOAD = demand 187, sha dc2b8661) */ /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */) && limit_row.matches("limit: 4077,").count() == 1 /* heal (integrator, w25-statfs union tip): armed literal re-armed 4076 -> 4077 */ /* heal (integrator, rev-w25-vfs-links union tip): armed literal superseded 4075 -> 4076 */, /* heal (integrator): clause text now legitimately embeds backtick `limit: NNNN` literals (the corr-w25-ppoll heal clause records `limit: 4071` verbatim) -- the singleton-armed-cell check pins the comma-terminated armed literal */
+            "armed spec row does not carry `limit: 4077` verbatim" /* heal (integrator, w25-statfs union tip): armed literal re-armed 4076 -> 4077 */ /* heal (integrator, rev-w25-vfs-links union tip): armed literal superseded 4075 -> 4076 */
         );
         // Clauses chronological: the netlink clause precedes
         // the process-vm clause.

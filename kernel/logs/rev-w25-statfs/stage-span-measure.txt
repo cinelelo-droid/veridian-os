@@ -1,0 +1,15 @@
+== stage_span FEATURED re-measure (RUSTFLAGS verbatim + --features w22-virtio-console) ==
+
+[lane head a167af3b2]
+46c50715bc8c696be9e114fcfdba1c042b6e527bde6e6e7cf2b76f13c08f0b92  /tmp/w25st-rev/lanehead-target/x86_64-unknown-none/release/vmm_smoke
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x090000 0x090000 R E 0x1000
+  LOAD           0x091000 0x0000000000490000 0x0000000000490000 0x00fad0 0x00fad0 R   0x1000
+  LOAD           0x0a1000 0x00000000004a0000 0x00000000004a0000 0x00a9c8 0x00a9c8 RW  0x1000
+PT_LOAD pages: 0x090000/0x1000=144 + ceil(0xfad0/0x1000)=16 + ceil(0xa9c8/0x1000)=11 = 171; demand=171+16+1=188; clause sha 46c50715
+
+[merged tip 24a2a57e35]
+088a0fa90488fbcfd1c42e7ec35a5c8d7bd2ebe6d66f58fc2d8b2d0b09e38c91  /tmp/w25st-rev/mtip-target/x86_64-unknown-none/release/vmm_smoke
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x091000 0x091000 R E 0x1000
+  LOAD           0x092000 0x0000000000491000 0x0000000000491000 0x00fbd8 0x00fbd8 R   0x1000
+  LOAD           0x0a2000 0x00000000004a1000 0x00000000004a1000 0x00a9c8 0x00a9c8 RW  0x1000
+PT_LOAD pages: 0x091000/0x1000=145 + ceil(0xfbd8/0x1000)=16 + ceil(0xa9c8/0x1000)=11 = 172; demand=172+16+1=189; clause sha 088a0fa9; armed band 3888..4077 = 3888+189 exact cover

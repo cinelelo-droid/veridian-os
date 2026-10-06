@@ -7,9 +7,17 @@
 //! the inode's identity kept, unlink's dirent removal and nlink
 //! decay, and the refusal doors (-EEXIST/-EXDEV/-ENOENT)
 //! verbatim. TRACK-U checked: `link`/`symlink`/`rename`/`unlink`
-//! appeared only incidentally inside other lanes' personas;
-//! the inode-ops graph semantics were never the measured
-//! object -- inside the guest's own Linux kernel under the
+//! appeared mostly incidentally inside other lanes' personas
+//! -- the "never the measured object" headline is corrected
+//! by the w25-fsync-dir precedent: rename(2) and unlink(2)
+//! were already dedicated measured objects there (counted
+//! `w25fsd rnm`/`unl` marks binding the ops' own rcs plus
+//! dirent readbacks, census rnm=1/unl=1, ledger rn=1),
+//! readlink(2) outputs are w25-unshare's measured `w25un
+//! nsp`/`dif` fields, and symlink(2) rcs are w25-openat2's
+//! `w25o2 set` l1/l2 fields; the link(2) door and the
+//! inode-ops graph semantics remain this lane's true firsts
+//! -- inside the guest's own Linux kernel under the
 //! carrier. Evidence carried verbatim in
 //! `kernel/logs/w25-vfs-links/carrier-release.host-smp1-m768.log`.
 //!
@@ -700,7 +708,7 @@ mod tests {
     #[test]
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
-        for needle in ["limit: 4076", "base: 3888", "Re-aim (w25-vfs-links"] {
+        for needle in ["limit: 4077" /* heal (integrator, w25-statfs union tip): armed literal re-armed 4076 -> 4077 at the merged-tip FEATURED re-measure (172 PT_LOAD = demand 189, sha 088a0fa9) */, "base: 3888", "Re-aim (w25-vfs-links"] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
         assert!(

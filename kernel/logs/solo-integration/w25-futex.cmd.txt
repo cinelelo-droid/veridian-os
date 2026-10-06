@@ -212,11 +212,20 @@ GATES:
   (emit-after-check: no COM1 write can precede its own
   verdict). The census arms count the mark literal at both
   the THR-line and tail-flush sites; the done line counts
-  each stage exactly once. Fail marks `w25fu <stage> fail`
-  share the stage prefix by design (a fail line IS the
-  stage's terminal line -- aborts park the persona, so the
-  evidence shows it either way; the census counts it as
-  the stage it aborted on, same convention as siblings).
+  each stage exactly once on this green wire. Fail marks
+  `w25fu <stage> fail` share the stage prefix by design,
+  and the real emit order is mark-then-fail: the stage's
+  own `w25fu <stage> <fields>` mark flushes FIRST carrying
+  ok=0 (after its own rc check, like every counted mark),
+  THEN the fail line emits and the abort parks the
+  persona. Only map/crt/unm carry a fail + park at all --
+  the other ten stages have no abort site, so a failed
+  check there emits the ok=0 mark and the persona
+  continues. Under the shared `w25fu <stage> ` prefix the
+  unguarded census arm would count an aborted stage TWICE
+  (the ok=0 mark plus the fail line), same alias
+  convention as siblings -- the each-once count holds only
+  on the green wire.
   staged feeds: proven inert above.
   rustfmt: `rustfmt --edition 2021` on the authored
   kernel/tests/r01a-host/src/r_w25_futex.rs only (never

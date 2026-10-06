@@ -579,11 +579,18 @@ mod tests {
             asserted,
             "w10 census arm does not hold the live row count"
         );
-        let last_row = ledger
-            .lines()
-            .rfind(|l| l.starts_with("| "))
-            .expect("a ledger row");
-        assert!(last_row.starts_with("| corr-w25-syncfs |"));
+        /* heal (integrator, rev-w25-vfs-links union tip): the END
+         * region is chronological-append -- ext-timer + corr-futex +
+         * rev-vfs-links rows now follow this lane's row; the honest
+         * surviving check is singleton presence. */
+        assert_eq!(
+            ledger
+                .lines()
+                .filter(|l| l.starts_with("| corr-w25-syncfs |"))
+                .count(),
+            1,
+            "corr-w25-syncfs END row missing or duplicated"
+        );
     }
 
     // === The defect pins stand verbatim; the review doc's

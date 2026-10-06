@@ -1,0 +1,314 @@
+w25-statfs lane -- carrier invocation + evidence record
+
+DISCLOSURE:
+  This file is the lane's own sidecar: it records the exact
+  runner invocation, the persona/carrier identities, the
+  staged feeds it did not consume, and the gate tails. The
+  carrier log itself lives beside it under
+  kernel/logs/w25-statfs/ (unignored per lane).
+
+TIMESTAMP: 2026-10-06 (UTC)
+RUNNER: devin session w25-statfs lane
+  (spawned by parent devin-d5e58cd3fe8b41a79e2534f1d62100d3;
+  session
+  https://app.devin.ai/sessions/fa9dd85884f04aa68fe62ffac48c466a)
+BASE: origin/wave1/integration @ eadddc2b6
+BRANCH: feat/w25-statfs
+LANE: w25-statfs -- statfs(2)/fstatfs(2) filesystem-geometry
+  query path e2e in the guest; statfs previously rode only as
+  w25-mount-api's `w25ma rw` witness (an implementation
+  detail of the mount probe, never the measured object);
+  fstatfs(138) was never called anywhere. True firsts: the
+  geometry query itself, the statfs-vs-fstatfs
+  field-equivalences, the O_PATH answer, the mount-size
+  readback, the live-write delta, the tmpfs->ramfs cutover,
+  the refusal taxonomy.
+VERDICT: GREEN -- the full filesystem-geometry surface
+  exercised and counted: the identity probes ("/" initramfs
+  rootfs TMPFS_MAGIC 01021994 bs=4096 nl=255 verbatim --
+  the guest's wire corrected the lane's first ramfs guess:
+  rootfs is an internal tmpfs instance under CONFIG_TMPFS;
+  /proc 00009fa0; /sys SYSFS 62656572; /dev devtmpfs-as-
+  tmpfs 01021994), the statfs-vs-fstatfs identity door on
+  the "/" dirfd field-equal incl. fsid (fdr eq=1), fstatfs
+  on an O_PATH fd rc=0 (opf), the fixture dirs + pre-mount
+  statfs record (mkd pre=01021994), the tmpfs size=4m
+  readback (mnt typ=01021994 blk=1024 bs=4096 nl=255 --
+  the kernel's own page-count accounting of the size=
+  option), the mounted dirfd field-match (fmn eq=1), the
+  live-write leg (gwr w=8192 dfb=2 -- f_bfree dropped
+  exactly 2 pages), the regular file's own fd vs its path
+  (ffi eq=1), the mount cutover on /w25st.sw (cut mrc=0
+  pre=01021994 post=858458f6 blk=0 -- the geometry door
+  watched the superblock swap, magic AND zero-block
+  geometry, under an unchanged pathname), the pipe end's
+  PIPEFS fstatfs (pip typ=50495045), the refusal trio
+  verbatim (eno -2, ebf -9, eft sfr=-14 ffr=-14 on BOTH
+  doors), the teardown cls u=7, the call ledger cnt
+  sf=14 ff=7 dr=13 mt=4, the aggregate all ok=1; all 18
+  stage marks + cnt/all + `w25st done:` census all=1,
+  ledger sf=14 ff=7 dr=13 mt=4.
+
+GOAL EVIDENCE (verbatim, carrier log
+kernel/logs/w25-statfs/carrier-release.host-smp1-m768.log
+-- the guest's own marks, line-numbered):
+  :33076 w25st ini pid=1 ppid=0 ok=1
+  :34574 w25st roo rc=0 typ=01021994 bs=4096 nl=255 ok=1
+  :35742 w25st prc rc=0 typ=00009fa0 ok=1
+  :36910 w25st syf rc=0 typ=62656572 ok=1
+  :38078 w25st dev rc=0 typ=01021994 ok=1
+  :39179 w25st fdr fd=3 rc=0 eq=1 ok=1
+  :40457 w25st opf fd=3 rc=0 typ=01021994 ok=1
+  :41757 w25st mkd rc=0 rc2=0 pre=01021994 ok=1
+  :43501 w25st mnt mrc=0 typ=01021994 blk=1024 bs=4096
+         nl=255 ok=1
+  :44603 w25st fmn fd=3 rc=0 eq=1 ok=1
+  :45790 w25st gwr fd=4 w=8192 dfb=2 ok=1
+  :47178 w25st ffi fd=4 rc=0 typ=01021994 eq=1 ok=1
+  :48808 w25st cut mrc=0 pre=01021994 post=858458f6 blk=0
+         ok=1
+  :49976 w25st pip rc=0 typ=50495045 ok=1
+  :50880 w25st eno rc=-2 ok=1
+  :51783 w25st ebf rc=-9 ok=1
+  :52943 w25st eft sfr=-14 ffr=-14 ok=1
+  :53803 w25st cls u=7 ok=1
+  :55059 w25st cnt sf=14 ff=7 dr=13 mt=4 ok=1
+  :58208 w25st all ini=1 roo=1 prc=1 syf=1 dev=1 fdr=1
+         opf=1 mkd=1 mnt=1 fmn=1 gwr=1 ffi=1 cut=1 pip=1
+         eno=1 ebf=1 eft=1 cls=1 ok=1
+  :103689 [vmm_smoke] w25st done: ini=1 roo=1 prc=1 syf=1
+          dev=1 fdr=1 opf=1 mkd=1 mnt=1 fmn=1 gwr=1 ffi=1
+          cut=1 pip=1 eno=1 ebf=1 eft=1 cls=1 cnt=1 all=1
+          sf=14 ff=7 dr=13 mt=4
+  :103699 [vmm_smoke] exiting; teardown via
+          SYS_PROCESS_EXIT
+  What the wire proves, stage by stage:
+    ini  -- pid=1 ppid=0 persona boot (the w25sz hush
+            preamble mounts devtmpfs/proc/sysfs and mutes
+            printk before the first counted mark).
+    roo  -- "/" is the initramfs rootfs, an internal tmpfs
+            instance under CONFIG_TMPFS: TMPFS_MAGIC
+            01021994, bs 4096, nl 255 verbatim.
+    prc  -- proc's own magic word 00009fa0.
+    syf  -- sysfs's magic word 62656572.
+    dev  -- devtmpfs is shmem-backed: TMPFS_MAGIC
+            01021994, not a devfs word.
+    fdr  -- THE identity door: statfs("/") vs fstatfs on
+            the "/" O_RDONLY|O_DIRECTORY dirfd field-equal
+            incl. fsid (eq=1) -- same superblock, two doors.
+    opf  -- the O_PATH door: the empty-path handle cannot
+            read or readdir but still names its superblock
+            (rc 0, TMPFS verbatim).
+    mkd  -- /w25st.t + /w25st.sw minted; the pre-mount
+            statfs on .sw records typ=01021994 for the
+            cutover.
+    mnt  -- mount(tmpfs, /w25st.t, size=4m) mrc=0 -> the
+            readback carries the size= config verbatim:
+            f_blocks=1024 pages at bs=4096 nl=255.
+    fmn  -- fstatfs on the dirfd INTO the mount field-
+            matches the path's statfs (eq=1, fsid
+            identical).
+    gwr  -- 8192 bytes into /w25st.t/w25st.bin: the
+            re-query shows f_bfree dropped exactly dfb=2
+            pages -- live geometry, not a descriptor copy.
+    ffi  -- fstatfs on the regular FILE fd field-matches
+            statfs on the file's own path (eq=1).
+    cut  -- mount(ramfs, /w25st.sw) mrc=0 -> the SAME path
+            that recorded pre=01021994 now reads RAMFS_MAGIC
+            858458f6 with ramfs's zero-block geometry
+            (blk=0): the superblock swap under an unchanged
+            pathname.
+    pip  -- fstatfs on a pipe end: its filesystem is
+            pipefs, magic 50495045.
+    eno  -- statfs on /w25st.t/no/such/entry -> -ENOENT
+            verbatim (rc=-2).
+    ebf  -- fstatfs on a closed dirfd -> -EBADF (rc=-9).
+    eft  -- bad pointer to BOTH doors -> -EFAULT verbatim
+            twice (sfr=-14 ffr=-14).
+    cls  -- teardown u=7: unlink inside the still-mounted
+            tmpfs, ffd+tfd closes, umount2 x2, rmdir x2 --
+            every op rc=0.
+    cnt  -- the call ledger: 14 statfs calls (roo + prc +
+            syf + dev + fdr's reference + mkd's pre + mnt +
+            fmn's reference + gwr x2 + ffi's reference +
+            cut + eno + eft), 7 fstatfs calls (fdr + opf +
+            fmn + ffi + pip + ebf + eft), 13 namespace ops
+            (mkdir x2 + open/close pairs fdr opf ebf +
+            fmn open + gwr open + unlink + rmdir x2 --
+            cls's ffd/tfd closes ride u_ok, not the dr
+            ledger), 4 mount+umount2 calls.
+    all  -- every stage verdict 1, aggregate ok=1.
+
+PERSONA:
+  tools/linux-guest/src/w25-statfs-init.c +
+  tools/linux-guest/src/w25-statfs-uart.h (over the shared
+  w25-proc-uart.h), built -static -nostdlib by
+  tools/linux-guest/pack-w25-statfs-initramfs.sh (index
+  mode 100755).
+  init ELF sha256
+  56edc8c44fd8d836db362f17c2458340917ae298a7685f62f2279c9c914c9374
+  initramfs.cpio sha256
+  4db262eafcc52ccf4e83a6174d8af034b8e1d6aa767c982484944c6eac126b8b
+  initramfs census (newc members, ino= verbatim):
+    ino=1 dev/        ino=7 proc/    ino=9 sys/
+    ino=2 init        ino=3 dev/console
+    ino=4 dev/null    ino=5 dev/ttyS0
+    ino=8 dev/zero    ino=6 TRAILER!!!
+  FEATURED union ELF (the carrier binary, verbatim
+  RUSTFLAGS rebuild on this lane tree) sha256
+  46c50715bc8c696be9e114fcfdba1c042b6e527bde6e6e7cf2b76f13c08f0b92
+  -- 171 PT_LOAD pages (144+16+11) = demand 188 -> loader
+  band armed 3888..4076 (limit 4075 -> 4076) in the
+  mega-line `Re-aim (w25-statfs union, FEATURED
+  re-measure)` clause.
+
+CARRIER INVOCATION (verbatim):
+  sudo -n chmod 666 /dev/kvm;
+  VMM_SMOKE_FEATURES=w22-virtio-console
+  tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+    --cpu host --smp 1 --memory 768 --release
+    --timeout 900 --run-root /tmp/w25st-carrier/carrier
+    --log kernel/logs/w25-statfs/carrier-release.host-smp1-m768.log
+  The pack step runs AFTER staging the payload pair (this
+  lane cp'd kernel/payloads/linux/{bzImage,initramfs.cpio}
+  into target/linux-guest/ and packed over initramfs.cpio;
+  the runner cp's target/linux-guest/{bzImage,initramfs.
+  cpio} into target/ then tar-stages them).
+  QEMU: qemu-system-x86_64 -accel kvm -cpu host -m 768M
+  -smp 1 -serial stdio -no-reboot -no-shutdown + OVMF
+  pflash; terminal marker observed, marker_misses=0, log
+  sha256
+  6c0a252b492a22f4ef5581d1fc8190e010e56f1e70f9f3c3d9dea4aa01aa4142,
+  103,699 lines.
+  Ordering followed the itimer/fadvise lanes' recorded
+  lesson: measure -> re-aim -> run -- the census arms
+  landed in linux_leg.rs and the band was re-aimed to
+  4076 BEFORE this carrier pass, so the union ELF staged
+  clean (demand 188 <= armed band's headroom). The
+  persona's verdict taxonomy was host-probed on
+  6.8.0-1061-aws under sudo unshare BEFORE the guest run
+  (statfs("/")=TMPFS_MAGIC, statfs("/proc")=PROC,
+  statfs("/sys")=SYSFS, statfs("/dev")=TMPFS,
+  statfs==fstatfs field-equal on the "/" dirfd,
+  fstatfs(O_PATH fd)=0 TMPFS, tmpfs size=4m=1024 pages,
+  write 8192 drops f_bfree 2, file fd==path field-equal,
+  ramfs mount flips magic AND zeroes geometry,
+  fstatfs(pipe)=PIPEFS, nonexistent=-ENOENT,
+  closed=-EBADF, bad pointer=-EFAULT on both doors) --
+  the guest kernel ran the same wire field-for-field.
+
+  TWO GROUND-TRUTH CORRECTIONS rode the wire honestly:
+  (a) the first carrier pass reported `w25st roo ...
+      typ=01021994` where the lane expected RAMFS -- the
+      initramfs rootfs is an internal tmpfs instance
+      under CONFIG_TMPFS, so "/" reads TMPFS_MAGIC; the
+      persona re-aimed roo/opf/mkd-pre to TMPFS and
+      ramfs re-entered as the cutover's own mount target
+      on /w25st.sw (post=858458f6 blk=0); (b) the cpio
+      lacked the /sys mountpoint -- the second pass
+      showed `w25st syf rc=-2` (-ENOENT on BOTH the
+      mount and the statfs); the pack script grew a sys
+      dir member. Also corrected mid-run: the cnt ledger
+      proved dr=13 over the predicted 15 -- cls's ffd/tfd
+      closes count under u_ok, not the dr ledger; the
+      census machinery itself stayed honest through every
+      pass (`w25st fail roo`/`w25st fail syf` never
+      incremented their stage fields -- the fail token
+      sits between prefix and stage, structurally
+      un-aliasable).
+
+FOREIGN STAGED FEEDS:
+  The carrier stages a UART input feed for the
+  w22-virtio-console persona; this lane's persona opens
+  /dev/ttyS0 ONLY for the TCSETS echo-off during hush() and
+  never reads the console -- delivered-and-unconsumed,
+  inert by construction. Recorded, not asserted. The
+  sibling lanes' mark-driven censuses print all-zero on
+  this run (the `[vmm_smoke] w25** done:` lines zeroed at
+  :103678-103688: w25xa, w25uf, w25it, w25sr, w25mr,
+  w25mad, w25pp, w25fa, w25fsd, w25fs, w25fu) -- honest
+  zeros: the wire never saw their marks under this
+  persona, exactly the counter convention's meaning.
+  Ambient non-mark counters disclosed verbatim:
+  `w25rtc done: idx=32 ird=0 drd=30 dwr=2 uip=6 bcd=19
+  sts=5 ram=0` at :103632 (the RTC device's own ambient
+  counters, not mark-driven) and `w25mf done: mnt=
+  18446744073709551615 ... marks=0 ...` at :103636
+  (u64::MAX sentinels, the memfd persona never ran);
+  `w18 done: samples=13 slots=1 ovf=0` at :103690.
+
+GATES:
+  go/ack emit gate: every counted `w25st <stage> ` mark is
+  emitted AFTER the stage's rc/verdict check inside the
+  persona (marks carry the verbatim rc -- a -ENOENT prints
+  as itself). No fork, no signal handlers; every mark
+  emits from the main flow (emit-after-check: no COM1
+  write can precede its own verdict). The census arms
+  count the mark literal at both the THR-line and
+  tail-flush sites; the done line counts each stage
+  exactly once.
+  staged feeds: proven inert above.
+  rustfmt: `rustfmt --edition 2021` on the authored
+  kernel/tests/r01a-host/src/r_w25_statfs.rs only (never
+  cargo fmt, never on shared/upstream files) -- clean.
+  US-ASCII: all authored files scan zero non-ASCII bytes.
+  abi-freeze: `bash tools/check-abi-freeze.sh` PASS --
+  `PASS: frozen surface identical to committed manifest
+  (regen provenance verified)`.
+  cargo check: `cargo +nightly-2026-09-02 check -p
+  vmm_smoke --target x86_64-unknown-none` clean (3
+  pre-existing warnings only).
+  FEATURED vmm_smoke build: the verbatim RUSTFLAGS union
+  ELF rebuild Finished clean (sha 46c50715.. recorded
+  above and in the loader clause).
+  gcc persona rebuild: `gcc -static -nostdlib
+  -ffreestanding -fno-stack-protector -fno-pie -no-pie -Os
+  -Wall -Wextra` clean on the authored files (shared-header
+  unused-function warnings only, as every lane carries);
+  emitted init sha256 56edc8c4.. matches the packed init
+  byte-exact.
+  pack determinism: the pack script re-produces cpio
+  sha256 4db262ea.. byte-exact vs the staged
+  target/linux-guest/initramfs.cpio.
+  r01a-host paired suite (base eadddc2b6 worktree vs HEAD
+  working tree, `cd /tmp` + RUST_MIN_STACK=16777216 +
+  R01A_HOST_REPO_ROOT=<wt>, isolated CARGO_TARGET_DIRs):
+  base FAILED 880 / head FAILED 920; comm diff: 40
+  head-only, 0 base-only. Head-only decomposes to:
+  (a) `r_w25_statfs::tests::docs_hold_mechanism` -- the
+      lane's own pin, fixed by adding the RAMFS_MAGIC
+      literal to the doc (8/8 w25_statfs pins green on
+      rerun);
+  (b) the superseded armed-literal class: 27 pins across
+      sibling lanes asserting `limit: 4075` /
+      `limit 4074 -> 4075` text (stage_span_reaimed x6,
+      stage_span_chain_verbatim x15, the fadvise/ppoll/
+      userfaultfd defect_C under_armed x3,
+      defect_n_w25xa_rev2_loader_clause_dup,
+      corr_rev1_fadvise, corr_rev2_fsync_dir) -- falsified
+      by this lane's sanctioned `limit: 4075 -> 4076`
+      re-aim (the armed cell records demand 188);
+  (c) the census line-drift + production-byte classes
+      (12 pins): rev_w18 x2 + rev_w19 x6
+      `review_bookkeeping`
+      (`vmm_smoke/src/linux_leg.rs` / `init/src/loader.rs`
+      touched -- declared test domain for the census
+      machinery), `r_rev_w10_guest_tick` TRACK-U row
+      census 992 -> 993 (the +1 END row),
+      `r_rev_w25_mremap`/`r_rev_w25_ppoll`
+      `census_machinery_verbatim` (their pinned arm line
+      numbers drifted +48 with the new decls+arms),
+      `r_rev_w25_syncfs defect_n_w25fs_rev5` (mremap THR
+      site literal stale under the same drift).
+  All of (b)+(c) are the integrator-owned merge-cascade
+  classes the corr-w25-fsync-dir merge healed identically
+  (`3 superseded armed-literal needles 4074 -> 4075`,
+  `guest_tick census 990 -> 991`) -- EXPECTED-RED, left
+  for the integrator at merge.
+  zero kernel/src/shared/libveridian/pm bytes: git diff
+  confirms only .gitignore, init/src/loader.rs (the armed
+  cell's limit + the mega-line clause), TRACK-U + docs,
+  kernel/tests/r01a-host/src/lib.rs (x3) +
+  r_w25_statfs.rs, vmm_smoke/src/linux_leg.rs (census
+  arms + helper + print), tools/linux-guest/ persona +
+  pack, and the lane logs touched.

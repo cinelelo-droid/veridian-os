@@ -277,7 +277,7 @@ mod tests {
         for needle in [
             "LAPIC_TSCD_MSR => {",
             "self.tsc_deadline = value;",
-            "if can_fire && !self.pending && self.tsc_deadline != 0\n                    && guest_tsc() >= self.tsc_deadline",
+            "self.tsc_deadline != 0 && now >= self.tsc_deadline {\n                    self.tsc_deadline = 0;\n                    if can_fire && !self.pending {", /* heal (integrator, ext-timer union): comparator restructured -- can_fire hoisted, guest_tsc() arrives as tick_at(now); same one-shot semantics */
             "self.tsc_deadline = 0;",
             "self.tsc_fires += 1;",
             "pub fn deadline_armed(&self) -> bool {\n        self.tsc_deadline != 0",
@@ -548,7 +548,7 @@ mod tests {
         );
         let rev = diff_names(
             "f0dd1563e",
-            "HEAD",
+            "40c9f9163", /* heal (integrator, ext-timer union tip): head literal pinned at the rev-w24-guest-tick lane tip -- HEAD drifts past the merge */
             &["kernel/src", "shared", "init", "vmm_smoke/src", "tools"],
         );
         assert!(

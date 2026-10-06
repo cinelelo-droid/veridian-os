@@ -285,8 +285,11 @@ pub fn observe(
             false
         }
         0x380 => {
-            bus.local[target].timer_initial = value;
-            bus.local[target].timer_current = value;
+            // Intel SDM: initial-count writes are ignored in deadline mode.
+            if (bus.local[target].timer_lvt >> 17) & 3 != 2 {
+                bus.local[target].timer_initial = value;
+                bus.local[target].timer_current = value;
+            }
             false
         }
         0x3e0 => {

@@ -11763,6 +11763,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_fifo_pipe", /* Re-aim (corr-w25-fifo-pipe): corr pin mod admitted sorted */
         "r_corr_w25_fork_exec", /* Re-aim (corr-w25-fork-exec): corr pin mod admitted sorted */
         "r_corr_w25_fsync_dir", /* Re-aim (corr-w25-fsync-dir): corr pin mod admitted sorted */
+        "r_corr_w25_futex", /* Re-aim (corr-w25-futex): corr pin mod admitted sorted */
         "r_corr_w25_getrandom", /* Re-aim (corr-w25-getrandom): corr pin mod admitted sorted */
         "r_corr_w25_inotify", /* Re-aim (corr-w25-inotify): corr pin mod admitted sorted */
         "r_corr_w25_io_uring", /* Re-aim (corr-w25-io-uring): corr pin mod admitted sorted */
@@ -11791,6 +11792,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_signal_delivery", /* Re-aim (corr-w25-signal-delivery): corr pin mod admitted sorted */
         "r_corr_w25_signalfd", /* Re-aim (corr-w25-signalfd): corr pin mod admitted sorted */
         "r_corr_w25_splice", /* Re-aim (corr-w25-splice): corr pin mod admitted sorted */
+        "r_corr_w25_statfs", /* Re-aim (corr-w25-statfs): corr pin mod admitted sorted */
         "r_corr_w25_syncfs", /* Re-aim (corr-w25-syncfs): corr pin mod admitted sorted */
         "r_corr_w25_syslog_kmsg", /* Re-aim (corr-w25-syslog-kmsg): corr pin mod admitted sorted */
         "r_corr_w25_sysv_sem", /* Re-aim (corr-w25-sysv-sem): corr pin mod admitted sorted */
@@ -11803,6 +11805,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_unshare", /* Re-aim (corr-w25-unshare): corr pin mod admitted sorted */
         "r_corr_w25_userfaultfd", /* Re-aim (corr-w25-userfaultfd): corr pin mod admitted sorted */
         "r_corr_w25_vcpu_inject", /* Re-aim (corr-w25-vcpu-inject): corr pin mod admitted sorted */
+        "r_corr_w25_vfs_links", /* Re-aim (corr-w25-vfs-links): corr pin mod admitted sorted */
         "r_corr_w25_xattr", /* Re-aim (corr-w25-xattr): corr pin mod admitted sorted */
         "r_d3_audit1",
         "r_d3_corr",
@@ -11841,6 +11844,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_ext_reset_correctness", /* Re-aim (ext-reset-correctness): sorted module admit */
         "r_ext_smp_concurrency", /* Re-aim (ext-smp-concurrency): sorted module admit */
         "r_ext_smp_ipi",  /* Re-aim (ext-smp-ipi): module admit */
+        "r_ext_timer",
         "r_ext_vcpu_init", /* Re-aim (ext-vcpu-init): sorted module admit */
         "r_ext_virtq_correctness",
         "r_ext_vmcs_state", /* Re-aim (ext-vmcs-state): sorted module admit */
@@ -12218,6 +12222,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_signal_delivery", /* Re-aim (rev-w25-signal-delivery): review pin mod admitted sorted */
         "r_rev_w25_signalfd", /* Re-aim (rev-w25-signalfd): review pin mod admitted sorted */
         "r_rev_w25_splice", /* Re-aim (rev-w25-splice): review pin mod admitted sorted */
+        "r_rev_w25_statfs", /* Re-aim (rev-w25-statfs): review pin mod admitted sorted */
         "r_rev_w25_syncfs", /* Re-aim (rev-w25-syncfs): review pin mod admitted sorted */
         "r_rev_w25_syslog_kmsg", /* Re-aim (rev-w25-syslog-kmsg): review pin mod admitted sorted */
         "r_rev_w25_sysv_msq", /* Re-aim (rev-w25-sysv-msq): review pin mod admitted sorted */
@@ -12230,6 +12235,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_unshare", /* Re-aim (rev-w25-unshare): review pin mod admitted sorted */
         "r_rev_w25_userfaultfd", /* Re-aim (rev-w25-userfaultfd): review pin mod admitted sorted */
         "r_rev_w25_vcpu_inject", /* Re-aim (rev-w25-vcpu-inject): review pin mod admitted sorted */
+        "r_rev_w25_vfs_links", /* Re-aim (rev-w25-vfs-links): review pin mod admitted sorted */
         "r_rev_w25_xattr", /* Re-aim (rev-w25-xattr): review pin mod admitted sorted */
 
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
@@ -12513,6 +12519,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_signal_delivery", /* Re-aim (w25-signal-delivery): this lane's pin mod admitted sorted */
         "r_w25_signalfd", /* Re-aim (w25-signalfd): this lane's pin mod admitted sorted */
         "r_w25_splice", /* Re-aim (w25-splice): this lane's pin mod admitted sorted */
+        "r_w25_statfs", /* Re-aim (w25-statfs): this lane's pin mod admitted sorted */
         "r_w25_syncfs", /* Re-aim (w25-syncfs): this lane's pin mod admitted sorted */
         "r_w25_syslog_kmsg", /* Re-aim (w25-syslog-kmsg): this lane's pin mod admitted sorted */
         "r_w25_sysv_msq", /* Re-aim (w25-sysv-msq): this lane's pin mod admitted sorted */
@@ -12521,6 +12528,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_tcp_bulk", /* Re-aim (w25-tcp-bulk): this lane's pin mod admitted sorted */
         "r_w25_tcp_listen", /* Re-aim (w25-tcp-listen): this lane's pin mod admitted sorted */
         "r_w25_timerfd", /* Re-aim (w25-timerfd): this lane's pin mod admitted sorted */
+        "r_w25_tmr6_fixes", /* Re-aim (w25-tmr6-fixes): this lane's pin mod admitted sorted */
         "r_w25_udp_datagram", /* Re-aim (w25-udp-datagram): this lane's pin mod admitted sorted */
         "r_w25_unix_socket", /* Re-aim (w25-unix-socket): this lane's pin mod admitted sorted */
         "r_w25_unshare", /* Re-aim (w25-unshare): this lane's pin mod admitted sorted */
@@ -13010,6 +13018,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| ext-reset-correctness |", /* Re-aim (ext-reset-correctness): sorted row admit */
         "| ext-smp-concurrency |", /* Re-aim (ext-smp-concurrency): sorted row admit */
         "| ext-smp-ipi |",         /* Re-aim (ext-smp-ipi): row admit */
+        "| ext-timer-correctness |",
         "| ext-vcpu-init |",       /* Re-aim (ext-vcpu-init): sorted row admit */
         "| ext-virtq-correctness |",
         "| sweep-ext-virtq |", /* Re-aim (sweep-ext-virtq): pair-adjacent ROWS admit after the swept union */
@@ -13530,6 +13539,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-futex |", /* Re-aim (w25-futex): this lane's ledger row admitted sorted */
         "| corr-w25-fsync-dir |", /* Re-aim (corr-w25-fsync-dir): corr ledger row admitted pair-adjacent to the review row */
         "| w25-futex-rev |", /* Re-aim (rev-w25-futex): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-futex |", /* Re-aim (corr-w25-futex): corr ledger row admitted pair-adjacent to the review row */
         "| w25-getrandom |", /* Re-aim (w25-getrandom): this lane's ledger row admitted sorted */
         "| w25-getrandom-rev |", /* Re-aim (rev-w25-getrandom): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-getrandom |", /* Re-aim (corr-w25-getrandom): corr ledger row admitted sorted (pair-adjacent to the review row) */
@@ -13614,6 +13624,9 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-splice |", /* Re-aim (w25-splice): this lane's ledger row admitted sorted */
         "| w25-splice-rev |", /* Re-aim (rev-w25-splice): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-signalfd |", /* Re-aim (w25-signalfd): this lane's ledger row admitted sorted */
+        "| w25-statfs |", /* Re-aim (w25-statfs): this lane's ledger row admitted sorted */
+        "| w25-statfs-rev |", /* Re-aim (rev-w25-statfs): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-statfs |", /* Re-aim (corr-w25-statfs): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-syncfs |", /* Re-aim (w25-syncfs): this lane's ledger row admitted sorted */
         "| w25-syncfs-rev |", /* Re-aim (rev-w25-syncfs): review lane's ledger row admitted pair-adjacent its impl row */
         "| corr-w25-syncfs |", /* Re-aim (corr-w25-syncfs): corr ledger row admitted pair-adjacent to the rev row */
@@ -13632,6 +13645,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-tcp-listen-rev |", /* Re-aim (rev-w25-tcp-listen): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-timerfd |", /* Re-aim (w25-timerfd): this lane's ledger row admitted sorted */
         "| corr-w25-timerfd |", /* Re-aim (corr-w25-timerfd): corr ledger row admitted (pair-adjacent to the impl row; the findings-only review carries no rev row) */
+        "| w25-tmr6-fixes |", /* Re-aim (w25-tmr6-fixes): this lane's ledger row admitted sorted */
         "| w25-udp-datagram |", /* Re-aim (w25-udp-datagram): this lane's ledger row admitted sorted */
         "| w25-udp-datagram-rev |", /* Re-aim (rev-w25-udp-datagram): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-unix-socket |", /* Re-aim (w25-unix-socket): this lane's ledger row admitted sorted */
@@ -13645,6 +13659,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-vcpu-inject |", /* Re-aim (w25-vcpu-inject): this lane's ledger row admitted sorted */
         "| w25-vcpu-inject-rev |", /* Re-aim (rev-w25-vcpu-inject): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-vfs-links |", /* Re-aim (w25-vfs-links): this lane's ledger row admitted sorted */
+        "| w25-vfs-links-rev |", /* Re-aim (rev-w25-vfs-links): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-vfs-links |", /* Re-aim (corr-w25-vfs-links): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-xattr |", /* Re-aim (w25-xattr): this lane's ledger row admitted sorted */
         "| w25-xattr-rev |", /* Re-aim (rev-w25-xattr): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-xattr |", /* Re-aim (corr-w25-xattr): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -26526,6 +26542,148 @@ pub mod r_rev_w25_futex;
 // hatch.
 /* Re-aim (corr-w25-syncfs): this lane's END decl */
 pub mod r_corr_w25_syncfs;
+pub mod r_ext_timer;
+// LANE corr-w25-futex -- the corrective leg closing the
+// single finding of rev-w25-futex (REVISE 0C/0M/0m/1nn):
+// the lane doc + impl sidecar's failure-path prose now
+// records the persona's true emit discipline -- every
+// stage mark flushes carrying ok=0 BEFORE any `w25fu
+// <stage> fail` line (mark-then-fail, never
+// mark-skipped), fail + park exist only at the
+// map/crt/unm stages, and under the shared
+// `w25fu <stage> ` census prefix an aborted stage counts
+// TWICE, scoping the each-once claim to the green wire.
+// Pins kernel/tests/r01a-host/src/r_corr_w25_futex.rs;
+// corr doc docs/tracku/CORR_W25_FUTEX.md; sidecar
+// kernel/logs/solo-integration/corr-w25-futex.cmd.txt;
+// gate logs kernel/logs/corr-w25-futex/*; gitignore
+// !kernel/logs/corr-w25-futex/**/*.{log,txt}. TRACK-U
+// +1 END row | corr-w25-futex |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (corr-w25-futex): this lane's END decl */
+pub mod r_corr_w25_futex;
+
+// rev-w25-vfs-links -- the hostile independent review of
+// feat/w25-vfs-links (merged 11ce31cea onto
+// wave1/integration): review pins
+// kernel/tests/r01a-host/src/r_rev_w25_vfs_links.rs, doc
+// docs/tracku/reviews/w25-vfs-links.md, evidence
+// kernel/logs/rev-w25-vfs-links/*; sidecar
+// kernel/logs/solo-integration/rev-w25-vfs-links.cmd.txt;
+// gitignore !kernel/logs/rev-w25-vfs-links/**/*.{log,txt}.
+// TRACK-U +1 END row | w25-vfs-links-rev |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (rev-w25-vfs-links): this lane's END decl */
+pub mod r_rev_w25_vfs_links;
+
+// W25 (statfs): the first statfs(2)/fstatfs(2)
+// filesystem-geometry query path e2e in the guest --
+// statfs rode only as w25-mount-api's `w25ma rw`
+// witness and fstatfs(138) was never called anywhere.
+// The chain: the identity probes ("/" initramfs-rootfs
+// TMPFS_MAGIC + bs 4096/nl 255, "/proc" PROC, "/sys"
+// SYSFS, "/dev" devtmpfs-reports-TMPFS), the
+// statfs-vs-fstatfs equivalences (the "/" dirfd
+// field-equal incl. fsid, the O_PATH fd, the mounted
+// dirfd, the regular file fd vs its own path), the
+// mount geometry legs (size=4m -> f_blocks=1024
+// verbatim, the live-write f_bfree -2, the cutover
+// pre=tmpfs/post=ramfs/blk=0), the
+// pipe end's PIPEFS fstatfs, the three refusals
+// (-ENOENT path, -EBADF closed fd, -EFAULT bad
+// pointer on BOTH doors), the namespace teardown,
+// and the sf/ff/dr/mt call ledger. Persona
+// tools/linux-guest/src/w25-statfs-init.c + door
+// w25-statfs-uart.h (over w25-proc-uart.h); pack
+// tools/linux-guest/pack-w25-statfs-initramfs.sh;
+// census `w25st done:` in vmm_smoke/src/linux_leg.rs
+// after the w25-futex block; carrier
+// kernel/logs/w25-statfs/carrier-release.host-smp1-m768.log;
+// sidecar kernel/logs/solo-integration/w25-statfs.cmd.txt;
+// gitignore !kernel/logs/w25-statfs/**/*.{log,txt}.
+// TRACK-U +1 END row | w25-statfs |. Decl at END --
+/* Re-aim (w25-statfs): this lane's END decl */
+pub mod r_w25_statfs;
+
+// rev-w25-statfs -- the hostile independent review of the
+// merged w25-statfs lane (merge 24a2a57e35 onto
+// wave1/integration; parents 1bc1edf82 + 704a7c14d; lane
+// authored a167af3b2 on eadddc2b6 + union 6a6351769).
+// REVISE -- 0C/0M/0m/3nn: all three findings are
+// record-surface prose drift -- the pack script header
+// comment's backwards cutover literals, the doc's
+// "mark skipped on failure" phrasing vs the persona's
+// emit-then-fail structure, the impl pin's stale "15
+// namespace ops" comment vs asserted dr=13. Every
+// load-bearing claim re-derived clean: merge identity +
+// 43-file window + zero production bytes, all 20 mark
+// offsets + field decodes verbatim, census machinery,
+// pack byte-exact, host probe field-equal, both
+// stage_span shas byte-exact, novelty headline honest,
+// merge cascade complete. Review doc
+// docs/tracku/reviews/w25-statfs.md; evidence
+// kernel/logs/rev-w25-statfs/; sidecar
+// kernel/logs/solo-integration/rev-w25-statfs.cmd.txt;
+// gitignore !kernel/logs/rev-w25-statfs/**/*.{log,txt}.
+// TRACK-U +1 END row | w25-statfs-rev | pair-adjacent.
+/* Re-aim (rev-w25-statfs): this lane's END decl */
+pub mod r_rev_w25_statfs;
+
+// LANE w25-tmr6-fixes -- the kernel-src grant implementing
+// F-TMR-6, the TMICT-in-deadline-mode defect the
+// ext-timer-correctness lane proved with a
+// production-executed witness and retained expected-red: the
+// guest-APIC runtime's 0x380 arm now ignores initial-count
+// writes while the LVT timer is in deadline mode (Intel SDM;
+// mirrors consumer.rs's deadline_mode() guard). kernel/src
+// bytes limited to kernel/src/vm/guest_apic_runtime.rs. Pins
+// kernel/tests/r01a-host/src/r_w25_tmr6_fixes.rs; doc
+// docs/tracku/W25_TMR6_FIXES.md; sidecar
+// kernel/logs/solo-integration/w25-tmr6-fixes.cmd.txt; gate
+// logs kernel/logs/w25-tmr6-fixes/*; gitignore
+// !kernel/logs/w25-tmr6-fixes/**/*.{log,txt}.
+// TRACK-U +1 END row | w25-tmr6-fixes |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (w25-tmr6-fixes): this lane's END decl */
+pub mod r_w25_tmr6_fixes;
+// corr-w25-vfs-links -- the corrective leg of
+// review/w25-vfs-links (REVISE -- 0C/1M/0m/5nn; branched off
+// origin/wave1/integration tip 1bc1edf82e): record-surface
+// corrections closing F-W25VL-REV-1..5 plus the
+// integrator-healed F-6 verified at base; corr pins
+// kernel/tests/r01a-host/src/r_corr_w25_vfs_links.rs, doc
+// docs/tracku/CORR_W25_VFS_LINKS.md, review addendum in
+// docs/tracku/reviews/w25-vfs-links.md, sidecar
+// kernel/logs/solo-integration/corr-w25-vfs-links.cmd.txt,
+// gate logs kernel/logs/corr-w25-vfs-links/*; gitignore
+// !kernel/logs/corr-w25-vfs-links/**/*.{log,txt}. TRACK-U
+// +1 END row | corr-w25-vfs-links |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (corr-w25-vfs-links): this lane's END decl */
+pub mod r_corr_w25_vfs_links;
+
+// Lane corr-w25-statfs (corr/w25-statfs) -- the corrective
+// leg of review/w25-statfs (REVISE 0C/0M/0m/3nn): closes
+// the three record-surface findings -- pack comment
+// backwards cutover literals (F-W25ST-REV-1), doc
+// emit-then-fail correction (F-W25ST-REV-2), impl-pin cnt
+// comment 15->13 (F-W25ST-REV-3); the three
+// defect_n_w25st_rev* pins stand verbatim and flip green
+// by the fixes. Corr doc
+// docs/tracku/CORR_W25_STATFS.md, addendum
+// docs/tracku/reviews/w25-statfs.md, sidecar
+// kernel/logs/solo-integration/corr-w25-statfs.cmd.txt,
+// gate logs kernel/logs/corr-w25-statfs/*; gitignore
+// !kernel/logs/corr-w25-statfs/**/*.{log,txt}. TRACK-U
+// +1 END row | corr-w25-statfs |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (corr-w25-statfs): this lane's END decl */
+pub mod r_corr_w25_statfs;
 
 // LANE w25-irq-delivery-fixes -- the fix leg closing the
 // two open defects of ext-interrupt-correctness (merged

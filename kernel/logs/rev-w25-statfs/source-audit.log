@@ -1,0 +1,59 @@
+== merge identity ==
+24a2a57e355d92df220d101889154459ac46485d
+subject: merge: w25-statfs -- statfs(2)/fstatfs(2) fs-geometry query e2e (20 w25st marks ok=1, sf=14 ff=7 dr=
+
+== scope: kernel/src shared libveridian pm bytes in merge window ==
+0
+(count above: 0 expected)
+
+== census machinery (linux_leg.rs) ==
+11284:fn w25st_dec_field(line: &str, name: &str) -> u64 {
+14283:    let mut w25st_ini = 0u64;
+14284:    let mut w25st_roo = 0u64;
+14285:    let mut w25st_prc = 0u64;
+14286:    let mut w25st_syf = 0u64;
+14287:    let mut w25st_dev = 0u64;
+14288:    let mut w25st_fdr = 0u64;
+14289:    let mut w25st_opf = 0u64;
+14290:    let mut w25st_mkd = 0u64;
+14291:    let mut w25st_mnt = 0u64;
+14292:    let mut w25st_fmn = 0u64;
+14293:    let mut w25st_gwr = 0u64;
+14294:    let mut w25st_ffi = 0u64;
+14295:    let mut w25st_cut = 0u64;
+14296:    let mut w25st_pip = 0u64;
+14297:    let mut w25st_eno = 0u64;
+14298:    let mut w25st_ebf = 0u64;
+14299:    let mut w25st_eft = 0u64;
+14300:    let mut w25st_cls = 0u64;
+14301:    let mut w25st_cnt = 0u64;
+14302:    let mut w25st_all = 0u64;
+14305:    let mut w25st_sf = 0u64;
+14306:    let mut w25st_ff = 0u64;
+14307:    let mut w25st_dr = 0u64;
+14308:    let mut w25st_mt = 0u64;
+19643:                                        if uart.line(n).contains("w25st ini ") {
+19646:                                        if uart.line(n).contains("w25st roo ") {
+19649:                                        if uart.line(n).contains("w25st prc ") {
+19652:                                        if uart.line(n).contains("w25st syf ") {
+19655:                                        if uart.line(n).contains("w25st dev ") {
+19658:                                        if uart.line(n).contains("w25st fdr ") {
+19661:                                        if uart.line(n).contains("w25st opf ") {
+19664:                                        if uart.line(n).contains("w25st mkd ") {
+19667:                                        if uart.line(n).contains("w25st mnt ") {
+19670:                                        if uart.line(n).contains("w25st fmn ") {
+19673:                                        if uart.line(n).contains("w25st gwr ") {
+19676:                                        if uart.line(n).contains("w25st ffi ") {
+19679:                                        if uart.line(n).contains("w25st cut ") {
+19682:                                        if uart.line(n).contains("w25st pip ") {
+19685:                                        if uart.line(n).contains("w25st eno ") {
+19688:                                        if uart.line(n).contains("w25st ebf ") {
+19691:                                        if uart.line(n).contains("w25st eft ") {
+19694:                                        if uart.line(n).contains("w25st cls ") {
+19697:                                        if uart.line(n).contains("w25st cnt ") {
+19704:                                        if uart.line(n).contains("w25st all ") {
+26092:        if uart.line(uart.pending()).contains("w25st ini ") {
+26095:        if uart.line(uart.pending()).contains("w25st roo ") {
+26098:        if uart.line(uart.pending()).contains("w25st prc ") {
+26101:        if uart.line(uart.pending()).contains("w25st syf ") {
+26104:        if uart.line(uart.pending()).contains("w25st dev ") {

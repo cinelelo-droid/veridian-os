@@ -329,7 +329,7 @@ mod tests {
             // heal (integrator): armed literal superseded by the
             // w25-mremap union re-aim (4067 -> 4068), then the
             // w25-futex/w25-vfs-links union re-aims -> 4076.
-            "limit: 4076",
+            "limit: 4077" /* heal (integrator, w25-statfs union tip): armed literal re-armed 4076 -> 4077 at the merged-tip FEATURED re-measure (172 PT_LOAD = demand 189, sha 088a0fa9) */,
         ] {
             assert!(loader.contains(needle), "loader premise moved: {needle}");
         }

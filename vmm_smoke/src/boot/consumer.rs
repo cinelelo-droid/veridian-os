@@ -1171,7 +1171,7 @@ impl Lapic {
             self.note_icr(icrl as u64 | (u64::from(self.icr_hi) << 32));
         }
         let t = rd(Self::MMIO_TMICT);
-        if t != 0 && (t != self.mmio_tmict_last || self.tmcct == 0) {
+        if !self.deadline_mode() && (t != self.mmio_tmict_last || (t != 0 && self.tmcct == 0)) {
             self.mmio_tmict_last = t;
             self.tmict = t as u64;
             self.tmcct = t as u64;
@@ -1190,7 +1190,15 @@ impl Lapic {
     /// `MMIO_TMCCT` so `calibrate_APIC_clock` sees a countdown that
     /// actually moves.
     pub fn tmcct_value(&self) -> u32 {
-        self.tmcct as u32
+        if self.deadline_mode() {
+            0
+        } else {
+            self.tmcct as u32
+        }
+    }
+
+    fn deadline_mode(&self) -> bool {
+        (self.regs[(LAPIC_LVTT - LAPIC_MSR_FIRST) as usize] >> 17) & 3 == 2
     }
 
     #[cfg(feature = "ext-smp-ipi")]
@@ -1210,7 +1218,7 @@ impl Lapic {
     pub fn xapic_read(&self, off: u64) -> u64 {
         match off {
             0x20 => u64::from(self.local_apic_id()) << 24,
-            0x390 => self.tmcct,
+            0x390 => u64::from(self.tmcct_value()),
             0x300 => self.last_icr & 0xffff_efff,
             0x310 => u64::from(self.icr_hi),
             0x0..=0x3f0 if off & 15 == 0 => u64::from(self.regs[(off >> 4) as usize]),
@@ -1266,9 +1274,11 @@ impl Lapic {
                 // deadline on the guest's own TSC (it read real
                 // rdtsc); the comparator in `tick()` fires when
                 // that clock reaches it. Zero disarms, same as hw.
-                self.tsc_deadline = value;
+                self.write_deadline_at(value, guest_tsc());
             }
             LAPIC_TMICT => {
+                // Intel SDM: initial-count writes are ignored in deadline mode.
+                if self.deadline_mode() { return; }
                 // Arm: hw reloads TMCCT from TMICT on the write.
                 self.tmict = value & 0xffff_ffff;
                 self.tmcct = self.tmict;
@@ -1308,7 +1318,7 @@ impl Lapic {
         match msr {
             LAPIC_BASE_MSR => self.apic_base,
             LAPIC_TSCD_MSR => self.tsc_deadline,
-            LAPIC_TMCCT => self.tmcct,
+            LAPIC_TMCCT => u64::from(self.tmcct_value()),
             // ICR reads restore both halves; delivery status (bit
             // 12) is RO-idle on this model — masked on read, never
             // echoed from the guest's write (F-W13SIPI-REV-4).
@@ -1322,6 +1332,15 @@ impl Lapic {
             LAPIC_ID => u64::from(self.local_apic_id()),
             LAPIC_MSR_FIRST..=LAPIC_MSR_LAST => *self.reg(msr) as u64,
             _ => 0,
+        }
+    }
+
+    /// Arm on the sampled TSC. An already-past deadline is eligible at
+    /// the write, including a write just before the TSC wraps to zero.
+    pub fn write_deadline_at(&mut self, value: u64, now: u64) {
+        self.tsc_deadline = value;
+        if self.deadline_mode() {
+            self.tick_at(now);
         }
     }
 

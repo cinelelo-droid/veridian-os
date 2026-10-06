@@ -1,0 +1,76 @@
+# host-kernel probe -- every claimed door semantic re-verified
+# on the real kernel (Linux 6.8.0-1061-aws, gcc -O2 raw syscalls
+# from /tmp/w25vl-probe/probe.c; paths under /tmp/w25vl-probe/
+# + /dev/shm for the cross-fs EXDEV leg).
+
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <sys/stat.h>
+#include <sys/syscall.h>
+#include <errno.h>
+#include <string.h>
+#include <dirent.h>
+int main(void){
+  struct stat a,b; int rc; char buf[128]; long n;
+  int fd=open("/tmp/w25vl-probe/a.txt",O_RDWR|O_CREAT|O_TRUNC,0644);
+  rc=write(fd,"W25VL-LINK-GRAPH-0x30",20);
+  printf("crt fd=%d w=%d\n",fd,rc);
+  rc=link("/tmp/w25vl-probe/a.txt","/tmp/w25vl-probe/b.txt");
+  stat("/tmp/w25vl-probe/a.txt",&a); stat("/tmp/w25vl-probe/b.txt",&b);
+  printf("lnk rc=%d ino_eq=%d nl_a=%lu nl_b=%lu\n",rc,a.st_ino==b.st_ino,(unsigned long)a.st_nlink,(unsigned long)b.st_nlink);
+  rc=symlink("/tmp/w25vl-probe/a.txt","/tmp/w25vl-probe/s.txt");
+  n=readlink("/tmp/w25vl-probe/s.txt",buf,127); buf[n>0?n:0]=0;
+  printf("sym rc=%d rlk n=%ld tgt=%s\n",rc,n,buf);
+  struct stat fs,ls; stat("/tmp/w25vl-probe/s.txt",&fs); lstat("/tmp/w25vl-probe/s.txt",&ls);
+  printf("fo=%d li=%d\n",fs.st_ino==a.st_ino, ls.st_ino!=a.st_ino && S_ISLNK(ls.st_mode));
+  errno=0; rc=link("/tmp/w25vl-probe/a.txt","/tmp/w25vl-probe/s.txt");
+  printf("eex rc=%d errno=%d(EEXIST=%d)\n",rc,errno,EEXIST);
+  ino_t ino=a.st_ino;
+  rc=rename("/tmp/w25vl-probe/b.txt","/tmp/w25vl-probe/c.txt");
+  stat("/tmp/w25vl-probe/c.txt",&b);
+  errno=0; int e=open("/tmp/w25vl-probe/b.txt",O_RDONLY); int en=errno;
+  printf("rnm rc=%d ino_keep=%d nl=%lu eno=%d\n",rc,b.st_ino==ino,(unsigned long)b.st_nlink,en);
+  errno=0; rc=rename("/tmp/w25vl-probe/c.txt","/dev/shm/x.txt");
+  printf("exd rc=%d errno=%d(EXDEV=%d)\n",rc,errno,EXDEV);
+  rename("/dev/shm/x.txt","/tmp/w25vl-probe/c.txt");
+  int d=open("/tmp/w25vl-probe",O_RDONLY|O_DIRECTORY);
+  char db[1024]; long g;
+  int seen1=0,seen2=0;
+  while((g=syscall(SYS_getdents64,d,db,sizeof db))>0){for(long o=0;o<g;){struct dirent64*de=(void*)(db+o);if(!strcmp(de->d_name,"a.txt"))seen1=1;o+=de->d_reclen;}}
+  while((g=syscall(SYS_getdents64,d,db,sizeof db))>0){for(long o=0;o<g;){struct dirent64*de=(void*)(db+o);if(!strcmp(de->d_name,"a.txt"))seen2=1;o+=de->d_reclen;}}
+  close(d);
+  printf("gd samefd pass1_sees_a=%d pass2_sees_a=%d (iter-1 defect shape)\n",seen1,seen2);
+  rc=unlink("/tmp/w25vl-probe/c.txt");
+  stat("/tmp/w25vl-probe/a.txt",&a);
+  int d2=open("/tmp/w25vl-probe",O_RDONLY|O_DIRECTORY);int seen3=0;
+  while((g=syscall(SYS_getdents64,d2,db,sizeof db))>0){for(long o=0;o<g;){struct dirent64*de=(void*)(db+o);if(!strcmp(de->d_name,"c.txt"))seen3=1;o+=de->d_reclen;}}
+  close(d2);
+  printf("unl rc=%d nl_a=%lu c_in_dir=%d\n",rc,(unsigned long)a.st_nlink,seen3);
+  n=pread(fd,buf,1,48); long n2=pread(fd,buf,48,0);
+  errno=0; int e2=open("/tmp/w25vl-probe/c.txt",O_RDONLY); int en1=errno;
+  errno=0; int l2=link("/tmp/w25vl-probe/gone.txt","/tmp/w25vl-probe/d.txt"); int en2=errno;
+  printf("eof pread_at_size=%ld readback=%ld eno_open=%d eno_link=%d/%d\n",n,n2,en1,l2,en2);
+  return 0;
+}
+
+== OUTPUT ==
+crt fd=3 w=20
+lnk rc=0 ino_eq=1 nl_a=2 nl_b=2
+sym rc=0 rlk n=22 tgt=/tmp/w25vl-probe/a.txt
+fo=1 li=1
+eex rc=-1 errno=17(EEXIST=17)
+rnm rc=0 ino_keep=1 nl=2 eno=2
+exd rc=-1 errno=18(EXDEV=18)
+gd samefd pass1_sees_a=1 pass2_sees_a=0 (iter-1 defect shape)
+unl rc=0 nl_a=1 c_in_dir=0
+eof pread_at_size=0 readback=20 eno_open=2 eno_link=-1/2
+
+# verdict: link shared-inode/nlink-2, symlink/readlink
+# round-trip + stat-follow/lstat-distinguish, EEXIST=17,
+# rename inode-keep + old-name ENOENT, EXDEV=18 cross-fs,
+# unlink dirent-cleared + nlink decay, ENOENT=2 pair,
+# EOF pread-at-size=0 -- all real-kernel-true. The
+# getdents64 same-fd second pass reads EOF (pass2_sees_a=0)
+# -- the iter-1 defect semantics are real kernel behavior.
