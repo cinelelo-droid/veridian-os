@@ -19,7 +19,7 @@ BASE:      wave1/integration @dba49d0ce (paired
            worktree /tmp/corr-w25gr-base, detached)
 BRANCH:    corr/w25-getrandom (lane corr-w25-getrandom)
 PR:        base wave1/integration, title
-           `corr-w25-getrandom`
+           `corr-w25-getrandom: x2`
 VERDICT:   both findings closed -- the two
            record-surface falsities fixed on this lane's
            surfaces, and every defect pin's FIXED
@@ -114,8 +114,85 @@ EXPECTED-RED (integrator-owned, not chased) --
 PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim;
   full suite logs + sorted FAILED lists under
   kernel/logs/corr-w25-getrandom/):
-  <PAIRED_TBD>
+  base 831 failed / head 857 failed (suite rc=101 each
+  leg, ambient red the repo carries by design).
+  base-only (healed by this lane -- verbatim):
+    r_rev_w25_getrandom::tests::defect_m_w25gr_rev2_union_prov_growth
+    r_rev_w25_getrandom::tests::defect_n_w25gr_rev1_sidecar_clk_gloss
+  head-only (28, all prior-lane frozen-scope self-purity
+  class -- a prior lane's frozen scope cannot name a
+  successor lane's files; sanctioned, integrator-owned;
+  enlarged vs the usual ~11-20 because this lane's
+  init/src/loader.rs prov-line wording fix is a real
+  production touch and trips the impl/init-scope pins
+  too):
+    r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+    r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+    r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+    r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+    r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+    r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+    r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+    r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+    r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+    r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes
+    r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+    r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+    r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+    r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+    r_corr_w25_sched::tests::corr_scope_zero_production_bytes
+    r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+    r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+    r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+    r_rev_w21_console_open::tests::zero_unowned_production_bytes
+    r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+    r_rev_w25_file_mmap::tests::impl_scope_zero_production
+    r_w24_http_complete::tests::lane_scope_is_evidence_only
+    r_w25_vcpu_inject::tests::scope_zero_production_bytes
 
 GATES (verbatim tails; em-dashes re-encoded `--` for
   ASCII):
-  <GATES_TBD>
+
+  * paired r01a-host suite (commands in scope above):
+    base tail --
+      test result: FAILED. 11046 passed; 831 failed;
+      19 ignored; 0 measured; 0 filtered out; finished in
+      54.18s
+    head tail --
+      test result: FAILED. 11025 passed; 857 failed;
+      19 ignored; 0 measured; 0 filtered out; finished in
+      54.02s
+    head adds this lane's five corr_* pins, all green;
+    paired diff above.
+
+  * bash tools/check-abi-freeze.sh --
+      PASS (bound proof @ 3bb2feb4a4e3)
+      (amendment-backed drift): 8 drifted row(s) covered
+      by 1 new marker(s)
+      PASS: all 74 manifest-touching transition(s) since
+      latest gated manifest commit 3bb2feb4a4e3 are
+      amendment-covered
+      PASS: frozen surface identical to committed
+      manifest (regen provenance verified)
+
+  * cargo build -p vmm_smoke --target
+    x86_64-unknown-none --release --features
+    w22-virtio-console --
+      Finished `release` profile [optimized] target(s)
+      in 22.03s
+
+  * rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_corr_w25_getrandom.rs --
+    clean, no diff.
+  * US-ASCII: whole-file on r_corr_w25_getrandom.rs,
+    CORR_W25_GETRANDOM.md, reviews/w25-getrandom.md,
+    this sidecar; added-lines-only on TRACK-U / lib.rs /
+    .gitignore / init/src/loader.rs -- all clean.
+
+  * No carrier re-run owed: record-class fixes only, zero
+    emitted-byte change.
