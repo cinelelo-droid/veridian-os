@@ -1,0 +1,30 @@
+test r_rev_w25_futex::tests::uapi_constants_verbatim ... ok
+test r_rev_w25_futex::tests::carrier_identity_verbatim ... ok
+test r_rev_w25_futex::tests::rev_bookkeeping ... ok
+test r_rev_w25_futex::tests::novelty_re_derived ... ok
+test r_rev_w25_futex::tests::field_decodes_verbatim ... ok
+test r_rev_w25_futex::tests::mark_offsets_verbatim ... ok
+test r_rev_w25_futex::tests::census_machinery_intact ... ok
+test r_rev_w25_futex::tests::foreign_census_state ... ok
+test r_rev_w25_futex::tests::wire_order_verbatim ... ok
+
+failures:
+
+---- r_rev_w25_futex::tests::defect_n_w25fu_rev1_fail_mark_not_skipped stdout ----
+
+thread 'r_rev_w25_futex::tests::defect_n_w25fu_rev1_fail_mark_not_skipped' (53264) panicked at src/r_rev_w25_futex.rs:934:9:
+F-W25FU-REV-1 unhealed: lane doc still claims the stage mark is skipped on failure
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    r_rev_w25_futex::tests::defect_n_w25fu_rev1_fail_mark_not_skipped
+
+test result: FAILED. 19 passed; 1 failed; 0 ignored; 0 measured; 12500 filtered out; finished in 0.24s
+
+error: test failed, to rerun pass `--lib`
+
+
+Exit code: 101
+
+`| tail -30` was parsed out (30 of 7989 total lines shown).
