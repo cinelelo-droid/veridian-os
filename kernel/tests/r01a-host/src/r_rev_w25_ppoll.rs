@@ -459,17 +459,20 @@ mod tests {
         // appends (19020 -> 19108, 25232 -> 25381; tails
         // 19085 -> 19173, 25297 -> 25446), then again under the
         // w25-futex union appends (19108 -> 19161, 25381 -> 25489;
-        // tails 19173 -> 19226, 25446 -> 25554) [heal (integrator)].
+        // tails 19173 -> 19226, 25446 -> 25554), then again under
+        // the w25-statfs union appends (19161 -> 19270, 25489 ->
+        // 25735; tails 19226 -> 19335, 25554 -> 25800) [heal
+        // (integrator)].
         for (site, first, last) in [
-            (19161usize, "w25pp ini ", "w25pp all "),
-            (25489, "w25pp ini ", "w25pp all "),
+            (19270usize, "w25pp ini ", "w25pp all "),
+            (25735, "w25pp ini ", "w25pp all "),
         ] {
             assert!(
                 line_at(&leg, site).contains(first),
                 "{site} not the {first} arm"
             );
             assert!(
-                line_at(&leg, if site == 19161 { 19226 } else { 25554 }).contains(last),
+                line_at(&leg, if site == 19270 { 19335 } else { 25800 }).contains(last),
                 "{site} block tail not the {last} arm"
             );
         }
@@ -587,7 +590,7 @@ mod tests {
         // w25-fadvise union re-aim -> 4071 -> 4073 (ext-interrupt
         // graft 4072, w25-fsync-dir union re-aim 4073); the ppoll
         // clause literals below stay verbatim in-chain.
-        for needle in ["limit: 4076" /* heal (integrator, rev-w25-vfs-links union tip): armed literal superseded 4075 -> 4076 at the vfs-links FEATURED re-measure */ /* heal (integrator): armed literal superseded 4074 -> 4075 at the w25-futex union re-measure (170 PT_LOAD = demand 187, sha dc2b8661) */ /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */, "base: 3888", "Re-aim (w25-ppoll"] {
+        for needle in ["limit: 4077" /* heal (integrator, w25-statfs union tip): armed literal re-armed 4076 -> 4077 at the merged-tip FEATURED re-measure (172 PT_LOAD = demand 189, sha 088a0fa9) */ /* heal (integrator, rev-w25-vfs-links union tip): armed literal superseded 4075 -> 4076 at the vfs-links FEATURED re-measure */ /* heal (integrator): armed literal superseded 4074 -> 4075 at the w25-futex union re-measure (170 PT_LOAD = demand 187, sha dc2b8661) */ /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */, "base: 3888", "Re-aim (w25-ppoll"] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
         for needle in [
@@ -844,7 +847,7 @@ mod tests {
         // FIXED: the armed literal covers demand 183 (heal: the
         // armed cell has since re-aimed 4071 -> 4073; still covers).
         assert!(
-            loader.contains("limit: 4076" /* heal (integrator, rev-w25-vfs-links union tip): armed literal superseded 4075 -> 4076 at the vfs-links FEATURED re-measure */ /* heal (integrator): armed literal superseded 4074 -> 4075 at the w25-futex union re-measure (170 PT_LOAD = demand 187, sha dc2b8661) */ /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */),
+            loader.contains("limit: 4077" /* heal (integrator, w25-statfs union tip): armed literal re-armed 4076 -> 4077 at the merged-tip FEATURED re-measure (172 PT_LOAD = demand 189, sha 088a0fa9) */ /* heal (integrator, rev-w25-vfs-links union tip): armed literal superseded 4075 -> 4076 at the vfs-links FEATURED re-measure */ /* heal (integrator): armed literal superseded 4074 -> 4075 at the w25-futex union re-measure (170 PT_LOAD = demand 187, sha dc2b8661) */ /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */),
             "F-W25PP-REV-1 unhealed: armed literal still under-covers"
         );
         // FIXED: 0cc0094f is no longer attributed "merged-tip".

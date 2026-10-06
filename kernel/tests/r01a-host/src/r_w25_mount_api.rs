@@ -612,7 +612,7 @@ mod tests {
     #[test]
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
-        for needle in ["limit: 4076" /* heal (integrator, rev-w25-vfs-links union tip): armed literal superseded 4062 -> 4076 -- pins the live armed cell; the lane-era literal keeps its clause provenance in the chain */, "base: 3888", "Re-aim (w25-mount-api"] {
+        for needle in ["limit: 4077" /* heal (integrator, w25-statfs union tip): armed literal re-armed 4076 -> 4077 at the merged-tip FEATURED re-measure (172 PT_LOAD = demand 189, sha 088a0fa9) */ /* heal (integrator, rev-w25-vfs-links union tip): armed literal superseded 4062 -> 4076 -- pins the live armed cell; the lane-era literal keeps its clause provenance in the chain */, "base: 3888", "Re-aim (w25-mount-api"] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
     }
