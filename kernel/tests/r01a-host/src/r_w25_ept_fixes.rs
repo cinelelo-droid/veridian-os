@@ -132,13 +132,12 @@ mod tests {
             "translate_gpa lost the pre-index aperture bound"
         );
         // The sibling bounds still stand (F-VMM-1-1 must not regress).
-        assert!(flat_vmx
-            .contains("ifgpa>=crate::vm::GUEST_PHYS_LIMIT{returnErr(VmxError::GuestMemoryOutOfRange);}"));
+        assert!(flat_vmx.contains(
+            "ifgpa>=crate::vm::GUEST_PHYS_LIMIT{returnErr(VmxError::GuestMemoryOutOfRange);}"
+        ));
         // Behavioral: the products graph re-derived at head shows the
         // refusal and zero violations.
-        assert!(products().contains(
-            "translate_gpa GPA=0x1000000003000 -> None; translate -> None"
-        ));
+        assert!(products().contains("translate_gpa GPA=0x1000000003000 -> None; translate -> None"));
         assert!(products().contains(
             "F-EPT-2 software aperture aggregate: 6 states; 6 transitions; 0 violations;"
         ));
@@ -155,12 +154,11 @@ mod tests {
             "teardown's Vmx arm lost the invept delegation"
         );
         // The SVM arm's bound is untouched by this lane.
-        assert!(read_anchor(VM_RS)
-            .contains("SVM NPT flush (VMCB TLB_CONTROL) is host-gated in A4"));
+        assert!(read_anchor(VM_RS).contains("SVM NPT flush (VMCB TLB_CONTROL) is host-gated in A4"));
         let flat_vmx = flat(&read_anchor(VMX_RS));
         for needle in [
-            "fn flush_retired_invept(&self,mask:u64)->Result<(),&'staticstr>{",
-            "unsafe fn invept_single_context(eptp:u64)->Result<(),VmxError>{",
+            "fnflush_retired_invept(&self,mask:u64)->Result<(),&'staticstr>{",
+            "unsafefninvept_single_context(eptp:u64)->Result<(),VmxError>{",
             "\"invept{typ},[{descriptor}]\"",
             "constINVEPT_SINGLE_CONTEXT:u64=1;",
         ] {
@@ -199,9 +197,7 @@ mod tests {
         ] {
             assert!(fixture.contains(needle), "fixture missing `{needle}`");
         }
-        assert!(products().contains(
-            "residual bound: remote run-CPU delivery unwired"
-        ));
+        assert!(products().contains("residual bound: remote run-CPU delivery unwired"));
     }
 
     /// The dispatch's kernel-src grant covers exactly the two proven
