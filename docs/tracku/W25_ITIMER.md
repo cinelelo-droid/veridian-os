@@ -180,3 +180,19 @@ The first carrier pass pre-rebase actually STAGED-DENIED
 landed green. Lane-tip measure (pre-fuse, xattr union):
 159 PT_LOAD (133+15+11) = demand 176, ELF sha
 69a9579e4a1345f068627e18a1a514a218bb8b82e8035cdfc8c76a2903f81696.
+
+Merged-frame provenance (corr-w25-itimer annotation --
+the loader clause keeps the lane-frame record verbatim):
+off the healed w25-userfaultfd baseline on
+wave1/integration (armed `limit: 4064`, 159 PT_LOAD
+(133+15+11) = demand 176, ELF sha 57ea3bd0..) the union
+this lane landed was armed `limit: 4064 -> 4066`, +2
+PT_LOAD pages (159 -> 161: first LOAD 133 -> 134,
+second 15 -> 16; demand 176 -> 178). The recorded
+`limit: 4063 -> 4066` / +3-page growth above is the
+lane-frame transition off the lane's own pre-heal base
+(armed 4063, 158 PT_LOAD (132+15+11)). The armed
+literal at the corr base is `limit: 4067` (the
+w25-scm-rights union supersession + integrator heal:
+162 PT_LOAD (135+16+11) = demand 179, band 3888..4067,
+fused-tip sha 4a9e7c6a..).

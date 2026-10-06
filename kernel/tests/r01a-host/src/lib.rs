@@ -11765,6 +11765,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_inotify", /* Re-aim (corr-w25-inotify): corr pin mod admitted sorted */
         "r_corr_w25_io_uring", /* Re-aim (corr-w25-io-uring): corr pin mod admitted sorted */
         "r_corr_w25_ipv6", /* Re-aim (corr-w25-ipv6): corr pin mod admitted sorted */
+        "r_corr_w25_itimer", /* Re-aim (corr-w25-itimer): corr pin mod admitted sorted */
         "r_corr_w25_keyctl", /* Re-aim (corr-w25-keyctl): corr pin mod admitted sorted */
         "r_corr_w25_landlock", /* Re-aim (corr-w25-landlock): corr pin mod admitted sorted */
         "r_corr_w25_memfd_seal", /* Re-aim (corr-w25-memfd-seal): corr pin mod admitted sorted */
@@ -13508,6 +13509,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-ipv6-rev |", /* Re-aim (rev-w25-ipv6): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-ipv6 |", /* Re-aim (corr-w25-ipv6): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-itimer |", /* Re-aim (w25-itimer): this lane's ledger row admitted sorted */
+        "| w25-itimer-corr |", /* Re-aim (corr-w25-itimer): corr ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-itimer-rev |", /* Re-aim (rev-w25-itimer): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-keyctl |", /* Re-aim (w25-keyctl): this lane's ledger row admitted sorted */
         "| w25-keyctl-rev |", /* Re-aim (rev-w25-keyctl): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -25981,3 +25983,20 @@ pub mod r_corr_w25_ept_fixes;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-mremap): this lane's END decl */
 pub mod r_w25_mremap;
+// corr/w25-itimer: the corrective lane closing the six
+// findings of rev-w25-itimer (F-W25IT-REV-1..6; verdict
+// REVISE 0C/0M/1m/5nn). Five defect_*_w25it_rev* pins flip
+// green via real record-surface fixes; the rev4 pin is
+// unsatisfiable-by-construction (its FIXED state reads
+// loader.rs, which the records-only contract forbids
+// touching) and is closed via the sanctioned re-anchor
+// `corr_rev4_merged_frame_provenance` + record-surface
+// provenance annotations -- it stays red at both ends by
+// design. Corr doc docs/tracku/CORR_W25_ITIMER.md; sidecar
+// kernel/logs/solo-integration/corr-w25-itimer.cmd.txt;
+// gate logs kernel/logs/corr-w25-itimer/*; gitignore
+// !kernel/logs/corr-w25-itimer/**/*.{log,txt}. TRACK-U +1
+// END row | w25-itimer-corr |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (corr-w25-itimer): this lane's END decl */
+pub mod r_corr_w25_itimer;

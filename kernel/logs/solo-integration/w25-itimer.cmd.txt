@@ -76,29 +76,34 @@ GOAL EVIDENCE (verbatim, carrier log):
       iv=0.
     * dlv -- the SIGALRM delivery verbatim: sig=14, si_signo
       14, si_code 128 (SI_KERNEL -- the verbatim kernel
-      itimer-delivery code, not SI_TIMER 0x7ffffffe... , the
-      host-verified read on this kernel: POSIX timers carry
-      SI_TIMER, itimers carry SI_KERNEL), si_pid 0, hit=1.
+      itimer-delivery code, not SI_TIMER -2 (0xFFFFFFFE);
+      the host-verified read on this kernel: POSIX timers
+      carry SI_TIMER, itimers carry SI_KERNEL), si_pid 0,
+      hit=1.
     * gtz -- the spent timer's readback: v=0 (it_value
       cleared after the one-shot fired).
     * blk -- sigprocmask(SIG_BLOCK, {SIGALRM}) rc=0; the
       masked-arm coalescing proof runs under it.
     * rm2 -- setitimer re-arm 10000us rc=0 under the mask.
-    * mwt -- the masked wait: w=106 polls of clock_gettime
-      CLOCK_MONOTONIC past the 10ms horizon with h0=0 h1=0
-      -- the handler's hit slot stayed zero for BOTH reads
-      while the signal sat pending on the mask.
+    * mwt -- the masked wait: w=106 elapsed guest-ms across
+      the 100ms masked window (the guest's CLOCK_MONOTONIC
+      clock races ahead of wall time) with h0=0 h1=0 -- the
+      handler's hit slot stayed zero for BOTH reads while
+      the signal sat pending on the mask.
     * unb -- sigprocmask(SIG_UNBLOCK) rc=0; the pending
       SIGALRM delivered on the unmask delta hit=1, sig=14,
       code=128 -- the kernel's blocked->pending->deliver
       path verbatim.
-    * rep -- the periodic arm: it 128x1000us repeating with
-      CLOCK_MONOTONIC bracket a=64636 b=68747 mono=1 (b>a,
-      real nanosecond deltas read off the kernel's clock).
+    * rep -- the live periodic readback: n=128 cumulative
+      route-2 handler hits at emit, a=64636 b=68747 the
+      persona's own CLOCK_MONOTONIC first/last-hit ms
+      stamps with mono=1 (the stamped bracket holds t0
+      nonzero and tn past it).
     * dsr -- disarm rc=0.
-    * fro -- the frozen disarm readback n=256 polls, fz=1:
-      getitimer stayed zero for every poll -- the periodic
-      timer stopped firing exactly at disarm.
+    * fro -- the frozen disarm readback n=256 fz=1: n= is
+      the route-2 hit count frozen at drain time and fz=1
+      the freeze verdict -- the periodic timer stopped
+      firing exactly at disarm.
     * old -- setitimer's old_value residue: oms=39 (the
       kernel handed back the prior arm's ~39ms residue),
       iv=0.
@@ -118,14 +123,13 @@ GOAL EVIDENCE (verbatim, carrier log):
       verbatim rc=-22: setitimer/getitimer with a bogus
       which=9, and setitimer with a NULL value door -- all
       refused by the kernel's itimer arg validation.
-    * cnt -- the persona's own ledger: st=10 setitimer doors
-      (ins/inv/inp zero-touches + arm + rm2 + rep + dsr +
-      old + vt + prf = the door count verbatim), gt=4
-      getitimer doors (gta, gtz, fro's last, vgz), dl=259
-      total handler deliveries (the periodic arm at 1ms
-      interval over the ~253ms wait window plus the six
-      one-shot deliveries -- the kernel's tick-quantized
-      count verbatim).
+    * cnt -- the persona's own call ledger: st=10 setitimer
+      doors (arm, rm2, dsr, the old leg's arm+set+disarm
+      trio, vt, prf, ebv, etv), gt=4 getitimer doors (gta,
+      gtz, vgz, egl), dl=259 total handler deliveries (1
+      route-1 one-shot + 256 route-2 periodic hits + 1
+      virtual + 1 profiling + 0 on the old-leg sink route
+      -- the kernel's tick-quantized count verbatim).
     * all -- the &&-aggregate: every stage verdict 1, ok=1.
 
 CENSUS LINE (verbatim):
@@ -219,11 +223,14 @@ FOREIGN STAGED FEEDS:
   /dev/ttyS0 ONLY for the TCSETS echo-off during hush() and
   never reads the console -- delivered-and-unconsumed, inert
   by construction. Recorded, not asserted. The sibling lanes'
-  censuses print all-zero on this run (the `[vmm_smoke]
-  w25** done:` lines zeroed; e.g. `w25cp done: ini=0 ...`,
-  `w25xa done: ini=0 ...`) -- honest zeros: the wire never
-  saw their marks under this persona, exactly the counter
-  convention's meaning.
+  censuses carry their honest verbatim counters this run:
+  every `w25** done:` line whose stages this persona never
+  exercised reads all-zero (e.g. `w25cp done: ini=0 ...`,
+  `w25xa done: ini=0 ...`), exactly the counter convention's
+  meaning -- while `w25rtc done:` carries the rtc leg's own
+  nonzero probe counters (idx=32 drd=30 dwr=2 uip=6 bcd=19
+  sts=5) and `w25mf done:` carries u64::MAX never-ran
+  sentinels verbatim.
 
 GATES:
   go/ack emit gate: every counted `w25it <stage> ` mark is
@@ -275,17 +282,22 @@ SECOND PASS (paired suite comm diff):
           19 ignored; 0 measured; 0 filtered out;
           finished in 197.42s
   Result: base 868 failed / head 907 failed; the comm -3
-  names 39 head-only lines, all in the sanctioned classes;
-  zero healed; zero own-module failures (all eight
-  r_w25_itimer tests green on head at the lane tip). The
-  pre-fuse sorted lists were captured with the strict
+  names 39 head-only lines: 34 in the sanctioned foreign
+  classes plus 5 own-module `r_w25_itimer::tests::*` lines
+  (carrier_log_itimer_proof, docs_hold_mechanism,
+  lane_bookkeeping, sidecar_holds_invocation,
+  stage_span_reaimed) -- sanctioned mid-flight states the
+  post-fuse pass below catches and corrects, all eight
+  r_w25_itimer tests green on head at the lane tip; zero
+  healed. The pre-fuse sorted lists were captured with the
+  strict
   `^test .* FAILED$` filter after an earlier tail-only
   capture lost the lists -- re-run verbatim under the same
   worktrees. Recorded verbatim in
   kernel/logs/w25-itimer/{comm-prefuse-head-only.txt,
   comm-prefuse-healed.txt, suite-base-d2196-failed.txt,
   suite-head-55e-failed.txt}:
-    - 39 x foreign successor-scope / records-domain guards
+    - 34 x foreign successor-scope / records-domain guards
       (r_corr_*::corr_scope_* + r_rev_*::zero_production_
       bytes{,_rederived}/zero_unowned_production_bytes/
       impl_scope_zero_production/bookkeeping/lane_scope_
@@ -297,6 +309,12 @@ SECOND PASS (paired suite comm diff):
       files) inside review windows their lanes froze; the
       identical class the w25-xattr / w25-userfaultfd
       landings' own head-only lists carried.
+    - 5 x own-module `r_w25_itimer::tests::*` reds
+      (carrier_log_itimer_proof, docs_hold_mechanism,
+      lane_bookkeeping, sidecar_holds_invocation,
+      stage_span_reaimed -- comm-prefuse-head-only.txt
+      :33-37 verbatim) -- the same mid-flight states the
+      post-fuse run below discloses as caught-and-fixed.
 
 EXPECTED-RED: the comm-head-only classes above are the
   integrator-owned reds every lane landing carries -- this
@@ -388,6 +406,22 @@ FUSE RECORD: origin/wave1/integration was at d2196a406 when
   band 3888..4064) is superseded by the fused arming
   (demand 178, band 3888..4066) under which the green
   carrier ran.
+  Merged-frame provenance (annotated corr-w25-itimer --
+  the frozen loader clause keeps the lane-frame record
+  verbatim): the transition this lane's union actually
+  landed on the integration tip off the healed
+  w25-userfaultfd baseline (armed `limit: 4064`, 159
+  PT_LOAD (133+15+11) = demand 176, sha 57ea3bd0..) was
+  armed `limit: 4064 -> 4066` -- +2 PT_LOAD pages
+  (159 -> 161: first LOAD 133 -> 134, second 15 -> 16;
+  demand 176 -> 178). The `limit: 4063 -> 4066` /
+  +3-page figures above are the lane-frame transition
+  off this lane's own pre-heal base (armed 4063, 158
+  PT_LOAD (132+15+11)). The armed literal at this
+  lane's corr base is `limit: 4067` -- the
+  w25-scm-rights union supersession + integrator heal
+  (162 PT_LOAD (135+16+11) = demand 179, band
+  3888..4067, fused-tip sha 4a9e7c6a..).
   SECOND PASS runs again above on the post-fuse pair
   (62ef731dd vs 929d1f0ec); the pre-fuse pair
   (d2196a406 vs 55e357acc) is retained in the verbatim
