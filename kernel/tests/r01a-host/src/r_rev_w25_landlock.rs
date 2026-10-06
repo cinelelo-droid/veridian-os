@@ -487,7 +487,7 @@ mod tests {
     fn stage_span_measure_rederived() {
         let loader = read_anchor(LOADER_RS);
         assert!(loader.contains("base: 3888"));
-        assert!(loader.contains("limit: 4054"));
+        assert!(loader.contains("limit: 4055"));
         for needle in [
             "149 PT_LOAD pages (123+15+11)",
             "demand 166",
@@ -658,7 +658,7 @@ mod tests {
         // Re-anchor: the armed band + the clause's surviving
         // measure tail still stand.
         assert!(loader.contains("base: 3888"));
-        assert!(loader.contains("limit: 4054"));
+        assert!(loader.contains("limit: 4055"));
         assert!(loader.contains("(integrator, w25-clone3 union)"));
         // FIXED: the clause opener stands verbatim, making
         // the prov entry a complete `/* Re-aim (w25-landlock,

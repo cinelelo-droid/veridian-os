@@ -152,7 +152,7 @@ mod tests {
     fn corr_rev1_prov_clause_healed() {
         let loader = read_anchor(LOADER_RS);
         assert!(loader.contains("base: 3888"));
-        assert!(loader.contains("limit: 4054"));
+        assert!(loader.contains("limit: 4055"));
         assert!(loader.contains("(integrator, w25-clone3 union)"));
         // The healed clause opener -- the 12 bytes the merge
         // resolve dropped -- stands verbatim, `/*` included.
