@@ -12486,6 +12486,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_unix_socket", /* Re-aim (w25-unix-socket): this lane's pin mod admitted sorted */
         "r_w25_unshare", /* Re-aim (w25-unshare): this lane's pin mod admitted sorted */
         "r_w25_vcpu_inject", /* Re-aim (w25-vcpu-inject): this lane's pin mod admitted sorted */
+        "r_w25_xattr", /* Re-aim (w25-xattr): this lane's pin mod admitted sorted */
 
         "r_w2_choreo_pool_headroom", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         /* Re-aim (w2-choreo-pool-headroom): lane pin mod admitted sorted */
@@ -13563,6 +13564,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-unshare |", /* Re-aim (corr-w25-unshare): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-vcpu-inject |", /* Re-aim (w25-vcpu-inject): this lane's ledger row admitted sorted */
         "| w25-vcpu-inject-rev |", /* Re-aim (rev-w25-vcpu-inject): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-xattr |", /* Re-aim (w25-xattr): this lane's ledger row admitted sorted */
 
         "| w3-sharedframe-2mib |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         /* Re-aim (w3-sharedframe-2mib): lane ledger row admitted sorted */
@@ -25687,3 +25689,22 @@ pub mod r_rev_w25_cap_prctl;
 // successor_admits hatch.
 /* Re-aim (corr-w25-mount-api): this lane's END decl */
 pub mod r_corr_w25_mount_api;
+
+// LANE w25-xattr -- the first extended-attributes
+// (setxattr/getxattr/listxattr/removexattr + l*/f*
+// variants) e2e in the tree. Persona
+// tools/linux-guest/src/w25-xattr-init.c, door header
+// tools/linux-guest/src/w25-xattr-uart.h over shared
+// w25-proc-uart.h, pack
+// tools/linux-guest/pack-w25-xattr-initramfs.sh mode 0755;
+// evidence
+// kernel/logs/w25-xattr/carrier-release.host-smp1-m768.log
+// + sidecar
+// kernel/logs/solo-integration/w25-xattr.cmd.txt; pins
+// kernel/tests/r01a-host/src/r_w25_xattr.rs; lane doc
+// docs/tracku/W25_XATTR.md; gitignore
+// !kernel/logs/w25-xattr/**/*.{log,txt}. TRACK-U +1 END
+// row | w25-xattr |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-xattr): this lane's END decl */
+pub mod r_w25_xattr;

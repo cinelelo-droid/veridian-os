@@ -1,0 +1,376 @@
+# w25-xattr -- host pin + verbatim leg evidence
+# (sidecar file; the solo-integration convention is a cmd.txt per
+# lane -- this records what was run and the live-check read-out).
+
+TIMESTAMP: 2026-10-06 UTC (persona build + carrier run + host suite)
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
+           --linux-guest-carrier)
+BASE:      origin/wave1/integration @ 25a45ab45 (merge tip)
+BRANCH:    feat/w25-xattr
+LANE:      w25-xattr
+VERDICT:   FIXED (goal evidence below; the census print and leg
+           machinery pins are the mechanism bind)
+
+GOAL EVIDENCE (verbatim, carrier log):
+  kernel/logs/w25-xattr/carrier-release.host-smp1-m768.log
+          (all three early-wire `w25nz` preamble marks landed
+          intact this run -- the uncounted `w25nz` prefix rides
+          outside the census by convention; every counted
+          `w25xa` mark landed intact, no torn first mark.)
+  :33064  [guest] veridian-ldd guest: w25xa ini pid=1 ppid=0 ok=1
+  :33946  [guest] veridian-ldd guest: w25xa mnt rc=0 ok=1
+  :35135  [guest] veridian-ldd guest: w25xa sd fd=3 wr=5 cl=0 ln=0 ok=1
+  :36017  [guest] veridian-ldd guest: w25xa set rc=0 ok=1
+  :37339  [guest] veridian-ldd guest: w25xa get sz=5 rc=5 eq=1 txt=hello ok=1
+  :38485  [guest] veridian-ldd guest: w25xa up2 src=0 vrc=6 eq=1 ok=1
+  :39521  [guest] veridian-ldd guest: w25xa lst rc=11 hit=1 ok=1
+  :40424  [guest] veridian-ldd guest: w25xa eno rc=-2 ok=1
+  :41350  [guest] veridian-ldd guest: w25xa ndt rc=-61 ok=1
+  :42430  [guest] veridian-ldd guest: w25xa crp cr=-17 rp=-61 ok=1
+  :43333  [guest] veridian-ldd guest: w25xa lsu rc=-1 ok=1
+  :44743  [guest] veridian-ldd guest: w25xa lnk src=0 fol=-61 v=3 eq=1 hit=1 ok=1
+  :46131  [guest] veridian-ldd guest: w25xa fds fd=3 src=0 grc=2 eq=1 hit=1 ok=1
+  :47189  [guest] veridian-ldd guest: w25xa rmv rc=0 vrc=-61 ok=1
+  :48247  [guest] veridian-ldd guest: w25xa lrm rc=0 vrc=-61 ok=1
+  :49415  [guest] veridian-ldd guest: w25xa frm rc=0 vrc=-61 cl=0 ok=1
+  :50296  [guest] veridian-ldd guest: w25xa cls rc=0 ok=1
+  :51530  [guest] veridian-ldd guest: w25xa cnt sx=8 gx=10 lx=3 rx=3 ok=1
+  :54657  [guest] veridian-ldd guest: w25xa all ini=1 mnt=1 sd=1 set=1 get=1 up2=1 lst=1 eno=1 ndt=1 crp=1 lsu=1 lnk=1 fds=1 rmv=1 lrm=1 frm=1 cls=1 cnt=1 ok=1
+  :33068  [guest] veridian-ldd guest: w25xa mnt rc=0 ok=1
+  :33072  [guest] veridian-ldd guest: w25xa sd fd=3 wr=5 cl=0 ln=0 ok=1
+  :33076  [guest] veridian-ldd guest: w25xa set rc=0 ok=1
+  :33080  [guest] veridian-ldd guest: w25xa get sz=5 rc=5 eq=1 txt=hello ok=1
+  :33084  [guest] veridian-ldd guest: w25xa up2 src=0 vrc=6 eq=1 ok=1
+  :33088  [guest] veridian-ldd guest: w25xa lst rc=11 hit=1 ok=1
+  :33092  [guest] veridian-ldd guest: w25xa eno rc=-2 ok=1
+  :33096  [guest] veridian-ldd guest: w25xa ndt rc=-61 ok=1
+  :33100  [guest] veridian-ldd guest: w25xa crp cr=-17 rp=-61 ok=1
+  :33104  [guest] veridian-ldd guest: w25xa lsu rc=-1 ok=1
+  :33108  [guest] veridian-ldd guest: w25xa lnk src=0 fol=-61 v=3 eq=1 hit=1 ok=1
+  :33112  [guest] veridian-ldd guest: w25xa fds fd=3 src=0 grc=2 eq=1 hit=1 ok=1
+  :33116  [guest] veridian-ldd guest: w25xa rmv rc=0 vrc=-61 ok=1
+  :33120  [guest] veridian-ldd guest: w25xa lrm rc=0 vrc=-61 ok=1
+  :33124  [guest] veridian-ldd guest: w25xa frm rc=0 vrc=-61 cl=0 ok=1
+  :33128  [guest] veridian-ldd guest: w25xa cls rc=0 ok=1
+  :33132  [guest] veridian-ldd guest: w25xa cnt sx=8 gx=10 lx=3 rx=3 ok=1
+  :33136  [guest] veridian-ldd guest: w25xa all ini=1 mnt=1 sd=1 set=1 get=1 up2=1 lst=1 eno=1 ndt=1 crp=1 lsu=1 lnk=1 fds=1 rmv=1 lrm=1 frm=1 cls=1 cnt=1 ok=1
+
+  Read-out of the wire, end to end (every rc is the kernel's
+  own verdict verbatim):
+
+    * ini -- persona identity: pid 1, ppid 0 (the static
+      /init IS the init task).
+    * mnt -- mount("tmpfs","/t","tmpfs",0) rc 0: the persona
+      stages its own fs (tmpfs's wildcard xattr handler
+      attaches user.* AND trusted.* tables to every inode
+      kind -- the host-verified route, picked over the
+      ext2/virtio disk-image path).
+    * sd -- seed /t/f (O_CREAT|O_TRUNC) fd=3, write 5 bytes
+      "seed\n" wr=5, close rc 0, symlink /t/l -> f rc 0.
+    * set -- setxattr(/t/f, user.w25xa, "hello", 5, 0) rc 0.
+    * get -- the size-probe idiom verbatim: getxattr(NULL,0)
+      -> sz=5 (the kernel returns the len without writing),
+      the real read rc=5 carrying "hello" byte-identical
+      (eq=1, txt=hello printed verbatim).
+    * up2 -- update-in-place: the same name re-set to
+      "w25xa2" src=0, the verify re-read returns the NEW 6
+      bytes vrc=6 eq=1 -- the entry replaced, never stacked.
+    * lst -- listxattr -> rc=11 (the NUL-separated
+      "user.w25xa\0" list) with the name walked out
+      byte-exact hit=1.
+    * eno -- setxattr on the never-created /t/gone: -ENOENT
+      verbatim.
+    * ndt -- getxattr user.nothere on the live file:
+      -ENODATA verbatim.
+    * crp -- the honest flags pair: XATTR_CREATE on the live
+      name -> cr=-17 (-EEXIST); XATTR_REPLACE on a name the
+      live file lacks -> rp=-61 (-ENODATA). (Design note:
+      REPLACE on an absent FILE earns -ENOENT from path
+      resolution before the flags check -- host-verified --
+      so the REPLACE half targets an absent NAME on the live
+      file; eno already carries the absent-path door.)
+    * lsu -- lsetxattr(user.w25xa) on the symlink /t/l: the
+      VFS namespace gate's -EPERM verbatim (rc=-1). The pin
+      admits -EOPNOTSUPP or a 0 in this bound class; the
+      recorded verdict is -EPERM.
+    * lnk -- the link-not-target proof on trusted.* (needs
+      only CAP_SYS_ADMIN, which /init carries):
+      lsetxattr(trusted.w25xa,"lnk") src=0 writes the LINK's
+      own table; the FOLLOWING getxattr on the same path
+      resolves the target and earns fol=-61 (-ENODATA) --
+      the link's name never aliases the target's table;
+      lgetxattr reads "lnk" v=3 eq=1 byte-identical;
+      llistxattr lists it hit=1.
+    * fds -- the fd doors on the open fd of /t/f:
+      fsetxattr(user.w25fd,"fd") src=0, fgetxattr grc=2 eq=1
+      byte-identical, flistxattr hit=1 (both live names).
+    * rmv/lrm/frm -- removexattr + lremovexattr +
+      fremovexattr each rc=0 with the follow-up read earning
+      -ENODATA verbatim: the names are GONE, not hidden.
+      frm's cl=0 closes the fd.
+    * cls -- umount2("/t", 0) rc=0, the fs detached.
+    * cnt -- the persona's own ledger: sx=8 set-family doors
+      (set, up2, eno, crp's two, lsu, lnk, fds), gx=10
+      get-family doors (probe, read, verify, bogus, follow,
+      lget, fget, three post-remove), lx=3 list-family,
+      rx=3 remove-family.
+    * all -- the &&-aggregate: every stage verdict 1, ok=1.
+
+CENSUS LINE (verbatim):
+  [vmm_smoke] w25xa done: ini=1 mnt=1 sd=1 set=1 get=1 up2=1 lst=1 eno=1 ndt=1 crp=1 lsu=1 lnk=1 fds=1 rmv=1 lrm=1 frm=1 bnd=0 cls=1 cnt=1 all=1 sx=8 gx=10 lx=3 rx=3
+  All twenty stage counters are 1 (each counted mark emitted
+  exactly once, counted AFTER the rc check per lane
+  convention). bnd=0 is the honest bound door: no
+  -ENOSYS/-EPERM refusal ever fired -- a zero is the refusal
+  door never having been seen, not a skipped stage (the lsu
+  -EPERM is a VFS namespace-gate verdict counted in lsu's
+  stage mark, not a refusal-door park). The dispatch's
+  per-family ledgers tail the line: w25xa_dec_field parsed
+  the cnt mark's sx/gx/lx/rx fields verbatim at both arm
+  sites -- sx=8, gx=10, lx=3, rx=3.
+
+PERSONA (verbatim build + pack):
+  tools/linux-guest/src/w25-xattr-init.c
+  tools/linux-guest/src/w25-xattr-uart.h
+  tools/linux-guest/pack-w25-xattr-initramfs.sh
+  init ELF: 15,312 bytes, sha256
+    cc5303196247db4c11217bdb2b09dae138ccdb7b965ab50fcc8f3306912cadbe
+  initramfs.cpio (newc, 16,384 bytes): sha256
+    d88b76fd596c4049aa89ffd74643ec2698fe9e95155d69b28fc8c898badf0ad7
+    -- entries: dev, proc, t, init, dev/console(5:1),
+    dev/null(1:3), dev/ttyS0(4:64), TRAILER!!! (the pack adds
+    the /t mountpoint dir the persona's tmpfs attaches at).
+  gcc -Wall -Wextra: clean on the authored files (the shared
+  w25-proc-uart.h's pre-existing unused-helper warnings are
+  upstream text, untouched).
+  Host verification BEFORE the carrier: strace -f under a
+  private pid+mount namespace ran the persona's exact syscall
+  sequence on the host kernel (6.8.0-1061-aws) -- mount tmpfs
+  /t rc=0 -> symlink rc=0 -> setxattr rc=0 -> getxattr probe
+  5 -> read "hello" -> setxattr update rc=0 -> re-read
+  "w25xa2" -> listxattr 11 -> absent file -ENOENT -> absent
+  name -ENODATA -> CREATE -EEXIST -> REPLACE -ENODATA ->
+  lsetxattr user.* on link -EPERM -> lsetxattr trusted.* rc=0
+  -> following getxattr -ENODATA -> lgetxattr "lnk" ->
+  llistxattr hit -> fsetxattr rc=0 -> fgetxattr 2 -> flistattr
+  hit -> removexattr rc=0 + -ENODATA -> lremovexattr rc=0 +
+  -ENODATA -> fremovexattr rc=0 + -ENODATA -> umount2 rc=0.
+  The guest run reproduced every one of those verbatim rc's,
+  including the -EPERM symlink gate and the full link-not-
+  target trio (the strace smoke caught the REPLACE-on-absent-
+  -file == -ENOENT path-resolution ordering and the crp stage
+  was re-pointed at absent-name-on-live-file before packing).
+  Syscall doors re-checked vs x86_64 uapi
+  (/usr/include/x86_64-linux-gnu/asm/unistd_64.h):
+  setxattr 188, lsetxattr 189, fsetxattr 190, getxattr 191,
+  lgetxattr 192, fgetxattr 193, listxattr 194, llistxattr 195,
+  flistxattr 196, removexattr 197, lremovexattr 198,
+  fremovexattr 199, symlink 88, umount2 166; flags
+  XATTR_CREATE=1, XATTR_REPLACE=2; errno literals EPERM=1,
+  ENOENT=2, EEXIST=17, ENOSYS=38, ENODATA=61, EOPNOTSUPP=95.
+
+CARRIER INVOCATION (verbatim):
+  sudo -n chmod 666 /dev/kvm
+  VMM_SMOKE_FEATURES=w22-virtio-console \
+    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+    --cpu host --smp 1 --memory 768 --release --timeout 3600 \
+    --run-root /tmp/w25xa/carrier \
+    --log kernel/logs/w25-xattr/carrier-release.host-smp1-m768.log
+  The pack step runs AFTER tools/linux-guest/build.sh
+  (build.sh's tail overwrites initramfs.cpio with the stock
+  cpio; the pack script replaces it with the persona cpio --
+  this lane staged kernel/payloads/linux/{bzImage,initramfs.
+  cpio} into target/linux-guest/ and packed over it).
+  QEMU: qemu-system-x86_64 -accel kvm -cpu host -m 768M -smp 1
+  -serial stdio -no-reboot -no-shutdown + OVMF pflash (verbatim
+  in carrier-release.host-smp1-m768.cmd.txt; terminal marker
+  observed, marker_misses=0, exit_status=0).
+
+FOREIGN STAGED FEEDS:
+  The carrier stages a UART input feed for the
+  w22-virtio-console persona; this lane's persona opens
+  /dev/ttyS0 ONLY for the TCSETS echo-off during hush() and
+  never reads the console -- delivered-and-unconsumed, inert
+  by construction. Recorded, not asserted. The sibling lanes'
+  censuses print all-zero on this run (fifty zeroed
+  `[vmm_smoke] w25** done:` lines; e.g. `w25cp done:
+  ini=0 get=0 ... pc=0`, `w25gr done: ini=0 ... rqf=0 rqb=0
+  rqq=0`, `w25ma done: ini=0 ... files=0`) -- honest zeros:
+  the wire never saw their marks under this persona, exactly
+  the counter convention's meaning. `w25mf done:` carries
+  its -1 never-staged sentinels verbatim (printed as
+  18446744073709551615; marks=0 img=0 part=0 sbm=0 fsec=0) --
+  disclosed, not a staged feed.
+
+GATES:
+  go/ack emit gate: every counted `w25xa <stage> ` mark is
+  emitted AFTER the stage's rc/fail check inside the persona
+  (marks carry the verbatim rc -- a -ENOENT or -ENODATA prints
+  as itself; `w25xa bnd` is the refusal-door park and cannot
+  alias a stage needle). The census arms count the mark
+  literal at both the THR-line and tail-flush sites; the done
+  line counts each stage exactly once.
+  staged feeds: proven inert above.
+  rustfmt: `rustfmt --edition 2021` on the authored
+  kernel/tests/r01a-host/src/r_w25_xattr.rs only (never
+  cargo fmt, never on shared/upstream files).
+  US-ASCII: all authored files scan zero non-ASCII bytes.
+  abi-freeze: `bash tools/check-abi-freeze.sh` PASS (frozen
+  surface identical to committed manifest).
+  FEATURED vmm_smoke build: the verbatim RUSTFLAGS union ELF
+  rebuild Finished clean (see stage_span below).
+  gcc persona rebuild: `gcc -static -nostdlib -ffreestanding
+  -fno-stack-protector -fno-pie -no-pie -Os -Wall -Wextra`
+  clean on the authored files; init ELF sha256
+  cc5303196247db4c11217bdb2b09dae138ccdb7b965ab50fcc8f3306912cadbe.
+  zero kernel/src/shared/libveridian/pm bytes: git diff
+  confirms only .gitignore, init/src/loader.rs (the armed
+  cell's limit + the mega-line clause), TRACK-U + docs,
+  kernel/tests/r01a-host/src/lib.rs (x3 append) +
+  r_w25_xattr.rs, vmm_smoke/src/linux_leg.rs (census arms +
+  helper + print), tools/linux-guest/ persona + pack, and the
+  lane logs touched.
+  PRE-EXISTING BASE DEFECT (disclosed, not mine): the committed
+  `.gitignore` at base 25a45ab45 carries unresolved merge-
+  conflict markers (`<<<<<<< HEAD` :1540, `=======` :1553,
+  `>>>>>>> tmp-pr537` :1560) left by the corr/w25-process-vm
+  merge commit; this lane's +2 negations append after the file
+  end per the chronological convention and do not touch the
+  foreign conflict region -- integrator-owned to heal.
+
+SECOND PASS (paired suite comm diff):
+  r01a-host --lib run twice (base = origin/wave1/integration
+  tip tree at 25a45ab45 via a detached worktree, head = lane
+  tip at commit 8b73028c7), isolated CARGO_TARGET_DIR under
+  /tmp, from a /tmp cwd (the repo .cargo/config.toml carries
+  -Zbuild-std -> duplicate `core` lang item if invoked inside
+  the repo). The comm -3 of the two test-result lists must
+  name ONLY this lane's own newly-red lines; anything else is
+  a regression to stop on.
+  Verbatim tails:
+    base: test result: FAILED. 11161 passed; 863 failed;
+          19 ignored; 0 measured; 0 filtered out;
+          finished in 131.02s
+    head: test result: FAILED. 11135 passed; 897 failed;
+          19 ignored; 0 measured; 0 filtered out;
+          finished in 72.02s
+  Result: base 863 failed / head 897 failed; the comm -3
+  names 34 head-only lines, all in the sanctioned classes;
+  zero healed; zero own-module failures (all eight
+  r_w25_xattr tests green on head: 8/8). Recorded verbatim
+  in kernel/logs/w25-xattr/{comm-head-only.txt,
+  comm-healed.txt, suite-base-failed.txt,
+  suite-head-failed.txt}:
+    - 33 x foreign successor-scope / records-domain guards
+      (r_corr_*::corr_scope_{zero_production_bytes,
+      is_records_domain,record_surfaces_only,
+      declared_surfaces,records_and_declared_surfaces_only}
+      x20, r_rev_*::zero_production_bytes{,_rederived} +
+      zero_unowned_production_bytes + impl_scope_zero_
+      production + bookkeeping + lane_scope_is_evidence_
+      only + scope_zero_production_bytes x13) -- every one
+      trips on this lane's own authored surfaces (the w25xa
+      census growth in vmm_smoke/src/linux_leg.rs + the new
+      tools/linux-guest/ persona files) inside review
+      windows their lanes froze; the identical class the
+      w25-keyctl / w25-process-vm / w25-mount-api /
+      w25-cap-prctl landings' own head-only lists carried.
+    - 1 x superseded stage_span literal on the bumped band
+      (r_w25_cap_prctl::stage_span_reaimed) -- pins the
+      armed `limit: 4062` cell this lane's own 4062 -> 4063
+      re-aim supersedes by convention (the same class as
+      r_w25_mount_api's pinned cell when cap-prctl re-aimed
+      4061 -> 4062).
+
+EXPECTED-RED: the comm-head-only classes above are the
+  integrator-owned reds every lane landing carries -- this
+  lane introduces zero unsanctioned failures and zero
+  healings of base-red tests.
+
+POST-FUSE SECOND PASS (paired suite comm diff, rebased):
+  r01a-host --lib run twice again on the fused tree (base =
+  origin/wave1/integration tip at 6e4860ef8 via the same
+  detached worktree re-checked-out, head = the rebased
+  lane tip e32cdb587+5c568416a plus this record commit),
+  same /tmp cwd + isolated CARGO_TARGET_DIR convention.
+  Verbatim tails:
+    base: test result: FAILED. 11219 passed; 863 failed;
+          19 ignored; 0 measured; 0 filtered out;
+          finished in 222.60s
+    head: test result: FAILED. 11182 passed; 908 failed;
+          19 ignored; 0 measured; 0 filtered out;
+          finished in 219.43s
+  Result: base 863 failed / head 908 failed; the comm -3
+  names 45 head-only lines, all in the same sanctioned
+  classes; zero healed; zero own-module failures (all
+  eight r_w25_xattr tests green on the rebased head: 8/8).
+  Recorded verbatim in
+  kernel/logs/w25-xattr/{comm-postfuse-head-only.txt,
+  comm-postfuse-healed.txt,
+  suite-base-6e4860ef8-failed.txt,
+  suite-head-postfuse-failed.txt}:
+    - 35 x foreign successor-scope / records-domain guards
+      (r_corr_* x21 -- corr_scope_{zero_production_bytes,
+      record_surfaces_only,declared_surfaces,is_records_
+      domain,records_and_declared_surfaces_only} x20 +
+      corr_rev2_union_prov_zero_delta x1; r_rev_* x12 --
+      zero_production_bytes{,_rederived} x5 +
+      zero_unowned_production_bytes x5 + impl_scope_zero_
+      production x1 + {bookkeeping,rev_bookkeeping} x1;
+      r_w25_* x2 -- lane_scope_is_evidence_only +
+      scope_zero_production_bytes) -- the new base landed
+      the corr-w25-keyctl + ext-virtq + rev-w25-cap-prctl
+      pins, so more foreign windows now span this lane's
+      authored surfaces (the w25xa census growth in
+      vmm_smoke/src/linux_leg.rs + the tools/linux-guest/
+      persona files) than at the pre-fuse base.
+    - 10 x superseded stage_span literals
+      (r_{w25,rev_w25}_{cap_prctl,keyctl,mount_api,
+      netlink_route,process_vm}::stage_span_{reaimed,
+      chain_verbatim}: five impl-side pins on the armed
+      `limit: 4062` value + five rev-side pins on the
+      armed-cell chain text -- all tripping on this
+      lane's own 4062 -> 4063 re-aim appended last to the
+      clause chain, the same supersession class
+      cap-prctl's own landing carried).
+
+FUSE RECORD: origin/wave1/integration was at 25a45ab45 when
+  this lane branched; it advanced mid-lane to 6e4860ef8
+  (PR #540 rev-w25-cap-prctl merge + corr-w25-keyctl landings
+  + the ext-virtq integrator heal -- the latter touched
+  vmm_smoke virtio bytes, so the FEATURED ELF differs).
+  Fused by rebase: the four surfaces (.gitignore, TRACK-U,
+  init/src/loader.rs armed cell, kernel/tests/r01a-host/
+  src/lib.rs END decl block) resolved union-style
+  theirs-then-mine -- END-appends after theirs; the loader
+  clause chain kept theirs (two ext-virtq clauses) with
+  this lane's clause appended last; linux_leg.rs
+  auto-merged with all 142 w25xa lines intact. Commits
+  replayed as e32cdb587 + 5c568416a (pre-fuse 8b73028c7 +
+  70c67ae6f).
+  stage_span re-measure: the lane-tip measure (on the
+  pre-fuse merge of w25xa onto the cap-prctl union) was
+  158 PT_LOAD pages (132+15+11) = demand 175, lane-tip ELF
+  sha256 79ee9bc96fee5e46961c5dd3f03493c6dbd46e0ed9c3ab4d
+  24946692de93858f -- recorded verbatim, then superseded:
+  the FEATURED union ELF was rebuilt on the FUSED tree
+  (verbatim RUSTFLAGS convention: `-Tagent.ld --entry=_start
+  -z max-page-size=4096 relocation-model=static
+  code-model=small -static --no-dynamic-linker`, cargo build
+  -p vmm_smoke --target x86_64-unknown-none --release
+  --features w22-virtio-console) -- readelf per-segment
+  ceil(filesz/4096) page-span + 16 stack + DDENV: the spans
+  held, 158 PT_LOAD pages (132+15+11) = demand 175, band
+  3888..4063 inside fence headroom 4063..4096;
+  `limit: 4062 -> 4063`, fused-tip ELF sha256
+  97f0477c1c8099c74e3a56f8b12f84ea27466957a5868b62e9f8302
+  e2b3aabcc. The twenty w25xa census arms + the sx/gx/lx/rx
+  ledger parses + `w25xa done` print grew the first LOAD
+  one page over the ext-virtq union tip (131 -> 132; the
+  integrator-ext-virtq clause had HELD its armed 4062 at
+  demand 174, ELF sha b69f4d03); the loader mega-line
+  carries this lane's clause chronologically last.
+  SECOND PASS runs again below on the post-fuse pair
+  (base 6e4860ef8 vs rebased head); the pre-fuse pair
+  (25a45ab45 vs 8b73028c7) is retained in the verbatim
+  tails above for the record.

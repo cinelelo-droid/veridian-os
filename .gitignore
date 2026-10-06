@@ -1582,3 +1582,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/corr-w25-mount-api/).
 !kernel/logs/corr-w25-mount-api/**/*.log
 !kernel/logs/corr-w25-mount-api/**/*.txt
+
+# w25-xattr lane's carrier + gate logs (see
+# kernel/logs/w25-xattr/).
+!kernel/logs/w25-xattr/**/*.log
+!kernel/logs/w25-xattr/**/*.txt
