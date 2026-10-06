@@ -1,0 +1,105 @@
+# rev-w25-ppoll stage-span measure -- the armed cell re-aimed
+# against the FEATURED union ELF, rebuilt byte-deterministically
+# on THIS box at three points (verbatim RUSTFLAGS from the lane
+# record; fresh CARGO_TARGET_DIR per build; readelf -lW per-seg
+# ceil(filesz/4096) == the loader's VA-span formula since every
+# segment vaddr is page-aligned).
+#
+# verbatim invocation (audit-merge-40's recorded flags, identical
+# to the lane's recorded rebuild):
+#   RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start \
+#     -C link-arg=-z -C link-arg=max-page-size=4096 \
+#     -C relocation-model=static -C code-model=small \
+#     -C link-arg=-static -C link-arg=--no-dynamic-linker" \
+#     cargo +nightly-2026-09-02 build -p vmm_smoke \
+#     --target x86_64-unknown-none --release \
+#     --features w22-virtio-console
+
+== armed literal at each point ==
+lane base ccd09a80b:          limit: 4068
+lane head 0440c6373:          limit: 4069   (the lane armed it on
+                                            its own branch)
+merge parent 54880b850:       limit: 4069   (w25-madvise union's
+                                            arming already carried)
+merge tip bc69d2079:          limit: 4069   (UNCHANGED -- the merge
+                                            moved the comment tail
+                                            only, not the literal)
+
+== ELF re-measure (this box, deterministic: two fresh-target-dir
+   builds of the tip both yield the identical sha) ==
+
+merge tip bc69d2079:
+  sha256 a99584b37bcf03df48b03657804c919d843e1d01e10eceddfb11e3a3c50f82b4
+  LOAD 0x001000 0x400000 filesz 0x08b000 R E -> 139 pages
+  LOAD 0x08c000 0x48b000 filesz 0x00f5e0 R   -> 16 pages
+  LOAD 0x09c000 0x49b000 filesz 0x00a9c8 RW  -> 11 pages
+  PT_LOAD total 166; demand = 166 + 16 stack + 1 DDENV = 183.
+  Loader arithmetic: 3888 + 183 = 4071 > limit 4069 ->
+  claim_span::stage_demand_fits false -> "[loader] staging
+  demand 183 exceeds declared span 3888..4069; denied" ->
+  the vmm_smoke spawn is refused at preflight on this tree.
+
+merge parent 54880b850:
+  sha256 dc1994618f8488c8fb29ae0ddb95a2bacbb87ed4d3f1576da9332413db49e4ec
+  LOAD1 0x089000 -> 137; LOAD2 0x00f4b0 -> 16; LOAD3 -> 11
+  PT_LOAD total 164; demand 181 -> fits armed 181.
+
+lane head 0440c6373:
+  sha256 0cc0094fe3120edf9aa301b64cd964a0bf99e33f28c9af848ea00a72e6af9cd1
+  LOAD1 0x089000 -> 137; LOAD2 0x00f400 -> 16; LOAD3 -> 11
+  PT_LOAD total 164; demand 181 -> fits armed 181.
+
+== the falsity, byte-exact ==
+
+The clause on the merged tip claims:
+
+  "FEATURED union ELF re-measured on this merged tree
+   (agent.ld-linked, readelf per-segment ceil(filesz/4096)
+   page-span + 16 stack + DDENV): 164 PT_LOAD pages
+   (137+16+11) = demand 181, band 3888..4069 inside fence
+   headroom 4069..4096; limit 4068 -> 4069; merged-tip ELF
+   sha256 0cc0094fe3120edf9aa301b64cd964a0bf99e33f28c9af848
+   ea00a72e6af9cd1"
+
+Re-derived:
+
+1. "merged-tip ELF sha256 0cc0094f..9cd1" is the LANE HEAD's
+   ELF: building lane head 0440c6373 with the verbatim flags
+   on this box yields exactly
+   0cc0094fe3120edf9aa301b64cd964a0bf99e33f28c9af848ea00a72e6af9cd1
+   -- bit-identical, which also proves the toolchain/env is not
+   the variable. The true merged-tip build is a99584b3..f82b4
+   (139+16+11 = 166 PT_LOAD pages, demand 183), produced
+   identically by two independent fresh-dir builds.
+
+2. "first LOAD 136 -> 137" describes the lane-branch delta
+   (ccd09a80b union 136 + the w25pp arms = lane head 137). On
+   the merged tree the union before the ppoll clause was
+   ALREADY 137 (the w25-madvise union's own clause recorded
+   the same 136->137 transition and armed limit 4069); the
+   w25pp census arms + ledger parses + done print grew the
+   merged union's first LOAD by TWO pages: 137 -> 139.
+
+3. "limit 4068 -> 4069" records the lane-branch arming.
+   The merged-tree diff moved the comment tail only:
+   54880b850 armed 4069 and bc69d2079 still arms 4069 --
+   while real demand rose 181 -> 183.
+
+== consequence ==
+
+On the merged tip the loader's preflight check
+(init/src/loader.rs:4074 -> init/src/loader/claim_span.rs:186
+stage_demand_fits: base + demand <= limit) computes
+3888 + 183 = 4071 > 4069 and REFUSES the vmm_smoke domain
+spawn before any object is minted -- the recorded refusal
+shape ("staging demand N exceeds declared span B..L; denied"
+-- the vfs 600..642/600..639 precedent is this check's
+recorded shape). Any linux-guest-carrier run on bc69d2079 is
+dead on arrival until the band is re-aimed to >= 4071.
+
+Honest minimum fix: clause records the true merged-tip
+measure (166 PT_LOAD pages (139+16+11) = demand 183, sha
+a99584b37bcf03df48b03657804c919d843e1d01e10eceddfb11e3a3c50f82b4,
+with the falsified 0cc0094f/181 record marked as the lane-head
+measure) and the armed literal re-aims limit 4069 -> 4071
+(3888..4071 inside fence headroom 4071..4096).

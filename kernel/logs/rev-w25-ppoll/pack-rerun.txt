@@ -1,0 +1,25 @@
+# rev-w25-ppoll pack rerun -- the lane's pack script re-run
+# on THIS worktree (merged tip bc69d2079) to a fresh out dir:
+
+pack script git mode (git ls-files -s): 100755
+  tools/linux-guest/pack-w25-ppoll-initramfs.sh
+
+$ bash tools/linux-guest/pack-w25-ppoll-initramfs.sh /tmp/ppoll-rev-pack/initramfs.cpio
+  gcc -static -nostdlib -ffreestanding -fno-stack-protector -fno-pie -no-pie -Os -Wall -Wextra
+  -> w25-ppoll-init.c compiled clean, python newc writer emitted
+     dev proc init dev/console dev/null dev/ttyS0 dev/zero
+     (16896 bytes = 33 blocks)
+
+init ELF sha256 (rebuilt this run):
+  dd9bed57dde3350e92240c728f55c8390b8844f6a0f719ddf1809bb1affa3e95
+initramfs.cpio sha256 (rebuilt this run):
+  7ced1abd860e4b6e01e7546e0e220cfe5c549ef4f54d14ef27d5603d07da4395
+
+sidecar recorded pair (solo-integration/w25-ppoll.cmd.txt
+:128-131):
+  init ELF sha256
+  dd9bed57dde3350e92240c728f55c8390b8844f6a0f719ddf1809bb1affa3e95
+  initramfs.cpio sha256
+  7ced1abd860e4b6e01e7546e0e220cfe5c549ef4f54d14ef27d5603d07da4395
+
+MATCH: both shas byte-identical to the recorded pair.

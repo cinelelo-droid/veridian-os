@@ -1,0 +1,52 @@
+# rev-w25-ppoll evidence slices -- carrier log needles, each
+# re-derivation against kernel/logs/w25-ppoll/carrier-release.host-smp1-m768.log
+# (sha256 d66fb9ffcfe3f13de7952199c80247e63264a9797dcd4f8455687ee7b833c3a1,
+#  102,953 lines, marker_misses=0, teardown :102953 SYS_PROCESS_EXIT).
+
+== all 21 stage marks: singletons, wire order, own line numbers ==
+33069:[guest] veridian-ldd guest: w25pp ini pid=1 ppid=0 ok=1
+33951:[guest] veridian-ldd guest: w25pp ins rc=0 ok=1
+34986:[guest] veridian-ldd guest: w25pp sp rc=0 a=3 b=4 ok=1
+36044:[guest] veridian-ldd guest: w25pp pip rc=0 r=5 w=6 ok=1
+37036:[guest] veridian-ldd guest: w25pp tfc rc=7 fd=7 ok=1
+38624:[guest] veridian-ldd guest: w25pp tfd rc=1 rv=1 exp=1 el=3606 ok=1
+39946:[guest] veridian-ldd guest: w25pp slp rc=0 ns=60500000 el=123 ok=1
+41047:[guest] veridian-ldd guest: w25pp rdy rc=1 rv=1 el=0 ok=1
+42105:[guest] veridian-ldd guest: w25pp tmo rc=0 el=125 ok=1
+43934:[guest] veridian-ldd guest: w25pp msk rc=0 h0=0 h1=1 sig=14 sno=14 code=128 el=362 ok=1
+45145:[guest] veridian-ldd guest: w25pp ein rc=-4 hit=2 el=119 ok=1
+46269:[guest] veridian-ldd guest: w25pp psr rc=1 bit=1 el=0 ok=1
+47327:[guest] veridian-ldd guest: w25pp pst rc=0 el=120 ok=1
+48561:[guest] veridian-ldd guest: w25pp psm rc=0 hit=3 el=358 ok=1
+49486:[guest] veridian-ldd guest: w25pp eiv rc=-22 ok=1
+50412:[guest] veridian-ldd guest: w25pp eis rc=-22 ok=1
+51357:[guest] veridian-ldd guest: w25pp efa rc=-14 ok=1
+52301:[guest] veridian-ldd guest: w25pp efb rc=-14 ok=1
+53161:[guest] veridian-ldd guest: w25pp cls u=5 ok=1
+54483:[guest] veridian-ldd guest: w25pp cnt pp=8 ps=5 tm=2 st=3 dl=3 ok=1
+57742:[guest] veridian-ldd guest: w25pp all ini=1 ins=1 sp=1 pip=1 tfc=1 tfd=1 slp=1 rdy=1 tmo=1 msk=1 ein=1 psr=1 pst=1 psm=1 eiv=1 eis=1 efa=1 efb=1 cls=1 ok=1
+102943:[vmm_smoke] w25pp done: ini=1 ins=1 sp=1 pip=1 tfc=1 tfd=1 slp=1 rdy=1 tmo=1 msk=1 ein=1 psr=1 pst=1 psm=1 eiv=1 eis=1 efa=1 efb=1 cls=1 cnt=1 all=1 pp=8 ps=5 tm=2 st=3 dl=3
+
+== census output ==
+[vmm_smoke] w25pp done: ini=1 ins=1 sp=1 pip=1 tfc=1 tfd=1 slp=1 rdy=1 tmo=1 msk=1 ein=1 psr=1 pst=1 psm=1 eiv=1 eis=1 efa=1 efb=1 cls=1 cnt=1 all=1 pp=8 ps=5 tm=2 st=3 dl=3
+
+== teardown ==
+[vmm_smoke] w18 live nr=270 ip=0x402158 di=0x5 si=0xdeadbee0 dx=0x0 ax=0xffffffffffffffda hits=2
+[SYSCALL] SYS_CNODE_REVOKE: target slot is empty
+[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+== forbidden-marker sweep (panic:/Oops/BUG:/w25pp fail) ==
+panic:       0
+Oops         0
+BUG:         0
+w25pp fail   0
+
+== sibling censuses print honestly-zero on this run ==
+102937:[vmm_smoke] w25cp done: ini=0 get=0 set=0 inv=0 esr=0 snm=0 gnm=0 brd=0 bin=0 dmp=0 bad=0 bnd=0 cls=0 cnt=0 all=0 cg=0 cs=0 pc=0
+102938:[vmm_smoke] w25xa done: ini=0 mnt=0 sd=0 set=0 get=0 up2=0 lst=0 eno=0 ndt=0 crp=0 lsu=0 lnk=0 fds=0 rmv=0 lrm=0 frm=0 bnd=0 cls=0 cnt=0 all=0 sx=0 gx=0 lx=0 rx=0
+102939:[vmm_smoke] w25uf done: ini=0 ffd=0 api=0 map=0 reg=0 thr=0 ev1=0 cp1=0 ev2=0 cp2=0 bnd=0 obs=0 unr=0 clo=0 cnt=0 all=0 ev=0 cp=0
+102940:[vmm_smoke] w25it done: ini=0 ins=0 inv=0 inp=0 arm=0 gta=0 dlv=0 gtz=0 blk=0 rm2=0 mwt=0 unb=0 rep=0 dsr=0 fro=0 old=0 vt=0 vdv=0 vgz=0 prf=0 pdv=0 ebv=0 egl=0 etv=0 cnt=0 all=0 st=0 gt=0 dl=0
+102941:[vmm_smoke] w25sr done: ini=0 sp=0 fdp=0 snd=0 rcv=0 off=0 clf=0 tfd=0 nxh=0 cex=0 drp=0 trn=0 bad=0 cls=0 bnd=0 cnt=0 all=0 sm=0 rm=0 rf=0
+102942:[vmm_smoke] w25mr done: ini=0 rsv=0 map=0 fil=0 gip=0 zfi=0 blk=0 enm=0 mov=0 old=0 shr=0 sht=0 dmm=0 dtm=0 eif=0 eib=0 eiu=0 eid=0 eum=0 unm=0 cnt=0 all=0 mr=0 mm=0 um=0 ef=0
+102943:[vmm_smoke] w25pp done: ini=1 ins=1 sp=1 pip=1 tfc=1 tfd=1 slp=1 rdy=1 tmo=1 msk=1 ein=1 psr=1 pst=1 psm=1 eiv=1 eis=1 efa=1 efb=1 cls=1 cnt=1 all=1 pp=8 ps=5 tm=2 st=3 dl=3
+102944:[vmm_smoke] w18 done: samples=10 slots=1 ovf=0
