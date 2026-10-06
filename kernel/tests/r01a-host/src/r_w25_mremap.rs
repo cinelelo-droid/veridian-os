@@ -685,7 +685,7 @@ mod tests {
         // merged-tree union re-measure (4067 -> 4068 -> 4069
         // after the w25-madvise union); the lane's
         // 162/179 clause + sha are preserved verbatim upstream.
-        for needle in ["limit: 4069", "base: 3888", "Re-aim (w25-mremap"] {
+        for needle in ["limit: 4080" /* heal (integrator, w25-sendfile union tip): armed literal superseded 4069 -> 4080 through the madvise..sendfile re-measure chain (merged-tip FEATURED 175 PT_LOAD = demand 192, sha 94bfbd8f) */, "base: 3888", "Re-aim (w25-mremap"] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
         assert!(

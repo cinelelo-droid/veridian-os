@@ -841,7 +841,7 @@ mod tests {
     #[test]
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
-        for needle in ["limit: 4079", "base: 3888", "Re-aim (w25-statx"] {
+        for needle in ["limit: 4080" /* heal (integrator, w25-sendfile union tip): armed literal superseded 4079 -> 4080 at the sendfile merged-tip FEATURED re-measure (175 PT_LOAD 148+16+11 = demand 192, sha 94bfbd8f byte-verified on the merged tree) */, "base: 3888", "Re-aim (w25-statx"] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
         assert!(

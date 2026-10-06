@@ -1,0 +1,84 @@
+# rev-w25-statx source audit -- persona + census re-derived
+
+## emit-after-check structure (w25-statx-init.c)
+25
+133:    w25_ln_str(ln, "veridian-ldd guest: w25tx fail ");
+
+## ledger counters (call sites)
+n_sx++ sites: 27
+n_dr++ sites: 18
+n_mt++ sites: 4
+
+## dr ledger decomposition (18 sites)
+  :352  n_dr++;
+  :354  n_dr++;
+  :358  n_dr++;
+  :361  n_dr++;
+  :365  n_dr++;
+  :368  n_dr++;
+  :477  n_dr++;
+  :533  n_dr++;
+  :541  n_dr++;
+  :796  n_dr++;
+  :799  n_dr++;
+  :817  n_dr++;
+  :822  n_dr++;
+  :885  n_dr++;
+  :889  n_dr++;
+  :909  n_dr++;
+  :913  n_dr++;
+  :917  n_dr++;
+
+## dfd close rides u_ok not dr
+    want += 1; /* dfd close */
+    want += 3; /* rmdir .d + .t + .sw */
+    if (t_mounted)
+        want++;
+    if (sw_mounted)
+        want++;
+    r = w25tx_unlink("/w25tx.d/l");
+    n_dr++;
+    if (r == 0)
+        u_ok++;
+    r = w25tx_unlink("/w25tx.d/f");
+    n_dr++;
+    if (r == 0)
+        u_ok++;
+    if (dfd >= 0 && w25_close(dfd) == 0)
+        u_ok++;
+    if (t_mounted) {
+        n_mt++;
+
+## statx door call sites
+27
+
+## census machinery (linux_leg.rs)
+decls: 30
+arms x2: 54
+11302:fn w25tx_dec_field(line: &str, name: &str) -> u64 {
+19907:                                            w25tx_sx += w25tx_dec_field(uart.line(n), " sx=");
+19908:                                            w25tx_dr += w25tx_dec_field(uart.line(n), " dr=");
+19909:                                            w25tx_mt += w25tx_dec_field(uart.line(n), " mt=");
+26444:            w25tx_sx += w25tx_dec_field(uart.line(uart.pending()), " sx=");
+26445:            w25tx_dr += w25tx_dec_field(uart.line(uart.pending()), " dr=");
+26446:            w25tx_mt += w25tx_dec_field(uart.line(uart.pending()), " mt=");
+w25st done at :29660
+w25tx done at :29725
+
+## persona ledger comment (honest enumeration)
+    w25_ln_flush(&ln);
+    if (!v_cls)
+        fail(&ln, "cls");
+
+    /* cnt -- the leg ledger: sx= statx calls (twenty-seven:
+     * roo + prc + syf + dev + mkd's pre + reg + sln x2 +
+     * dfr's pair + emp's pair + opf + bth + nrm + nbk +
+     * mnt + cut + chr + pip + eno + enp + ebd + ent +
+     * ein x2 + eft), dr= namespace ops (eighteen: mkdir
+     * x3 + symlink + mkd's open/close pair + dfr's open +
+     * opf's open/close + ebd's open/close + ent's
+     * open/close + unlink x2 + rmdir x3 -- cls's dfd close
+     * rides u_ok, not the dr ledger, same as statfs),
+     * mt= mount + umount2 calls (four). */
+    w25_ln_str(&ln, "veridian-ldd guest: w25tx cnt sx=");
+    w25_ln_u32(&ln, n_sx);

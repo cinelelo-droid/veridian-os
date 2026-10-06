@@ -1821,6 +1821,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/w25-statx/).
 !kernel/logs/w25-statx/**/*.log
 !kernel/logs/w25-statx/**/*.txt
+
 # w25-tmr6-fixes lane's gate logs (paired base-vs-head suite
 # legs + FAILED-name comm + products re-derivation) under
 # kernel/logs/w25-tmr6-fixes/.
@@ -1844,6 +1845,18 @@ kernel/logs/w13-virtio-rng/**/target/
 # sidecar evidence) under kernel/logs/w25-irq-delivery-fixes/.
 !kernel/logs/w25-irq-delivery-fixes/**/*.log
 !kernel/logs/w25-irq-delivery-fixes/**/*.txt
+
+
+# rev-w25-statx review evidence (mark slices + source audit +
+# host probe + pack re-run + stage-span measure + suite comms);
+# see kernel/logs/rev-w25-statx/.
+!kernel/logs/rev-w25-statx/**/*.log
+!kernel/logs/rev-w25-statx/**/*.txt
+
+# w25-sendfile lane's carrier + gate logs (see
+# kernel/logs/w25-sendfile/).
+!kernel/logs/w25-sendfile/**/*.log
+!kernel/logs/w25-sendfile/**/*.txt
 
 # w25-sched-affinity lane's carrier + gate logs (see
 # kernel/logs/w25-sched-affinity/).

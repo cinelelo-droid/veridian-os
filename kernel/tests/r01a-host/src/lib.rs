@@ -12223,6 +12223,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_signalfd", /* Re-aim (rev-w25-signalfd): review pin mod admitted sorted */
         "r_rev_w25_splice", /* Re-aim (rev-w25-splice): review pin mod admitted sorted */
         "r_rev_w25_statfs", /* Re-aim (rev-w25-statfs): review pin mod admitted sorted */
+        "r_rev_w25_statx", /* Re-aim (rev-w25-statx): review pin mod admitted sorted */
         "r_rev_w25_syncfs", /* Re-aim (rev-w25-syncfs): review pin mod admitted sorted */
         "r_rev_w25_syslog_kmsg", /* Re-aim (rev-w25-syslog-kmsg): review pin mod admitted sorted */
         "r_rev_w25_sysv_msq", /* Re-aim (rev-w25-sysv-msq): review pin mod admitted sorted */
@@ -12517,6 +12518,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_sched_affinity", /* Re-aim (w25-sched-affinity): this lane's pin mod admitted sorted (family-adjacent to the w25-sched seat) */
         "r_w25_scm_rights", /* Re-aim (w25-scm-rights): this lane's pin mod admitted sorted */
         "r_w25_seccomp", /* Re-aim (w25-seccomp): this lane's pin mod admitted sorted */
+        "r_w25_sendfile", /* Re-aim (w25-sendfile): this lane's pin mod admitted sorted */
         "r_w25_signal_delivery", /* Re-aim (w25-signal-delivery): this lane's pin mod admitted sorted */
         "r_w25_signalfd", /* Re-aim (w25-signalfd): this lane's pin mod admitted sorted */
         "r_w25_splice", /* Re-aim (w25-splice): this lane's pin mod admitted sorted */
@@ -13620,6 +13622,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-seccomp-rev |", /* Re-aim (rev-w25-seccomp): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-seccomp |", /* Re-aim (corr-w25-seccomp): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-sched-rev |", /* Re-aim (rev-w25-sched): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-sendfile |", /* Re-aim (w25-sendfile): this lane's ledger row admitted sorted */
         "| w25-signal-delivery |", /* Re-aim (w25-signal-delivery): this lane's ledger row admitted sorted */
         "| w25-signal-delivery-rev |", /* Re-aim (rev-w25-signal-delivery): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-signalfd |", /* Re-aim (w25-signalfd): this lane's ledger row admitted sorted */
@@ -13631,6 +13634,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-statfs-rev |", /* Re-aim (rev-w25-statfs): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-statfs |", /* Re-aim (corr-w25-statfs): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-statx |", /* Re-aim (w25-statx): this lane's ledger row admitted sorted */
+        "| w25-statx-rev |", /* Re-aim (rev-w25-statx): review lane's ledger row admitted pair-adjacent its impl row */
         "| w25-syncfs |", /* Re-aim (w25-syncfs): this lane's ledger row admitted sorted */
         "| w25-syncfs-rev |", /* Re-aim (rev-w25-syncfs): review lane's ledger row admitted pair-adjacent its impl row */
         "| corr-w25-syncfs |", /* Re-aim (corr-w25-syncfs): corr ledger row admitted pair-adjacent to the rev row */
@@ -26669,6 +26673,23 @@ pub mod r_w25_tmr6_fixes;
 // hatch.
 /* Re-aim (corr-w25-vfs-links): this lane's END decl */
 pub mod r_corr_w25_vfs_links;
+// w25-sendfile -- the sendfile(2) zero-copy lane (impl leg):
+// file->pipe and file->socketpair transfers proven end to end
+// in the guest, the NULL-offset position advance, the
+// explicit-offset in/out semantics, the partial (EOF-short)
+// accounting, and the six-way refusal taxonomy
+// (-EAGAIN/-ESPIPE/-EINVAL/-EPIPE/-EBADF/-EFAULT); persona
+// tools/linux-guest/src/w25-sendfile-init.c, census arms in
+// vmm_smoke/src/linux_leg.rs, pins
+// kernel/tests/r01a-host/src/r_w25_sendfile.rs, doc
+// docs/tracku/W25_SENDFILE.md, sidecar
+// kernel/logs/solo-integration/w25-sendfile.cmd.txt, carrier
+// log kernel/logs/w25-sendfile/carrier-release.host-smp1-m768.log;
+// gitignore !kernel/logs/w25-sendfile/**/*.{log,txt}. TRACK-U
+// +1 END row | w25-sendfile |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-sendfile): this lane's END decl */
+pub mod r_w25_sendfile;
 
 // Lane corr-w25-statfs (corr/w25-statfs) -- the corrective
 // leg of review/w25-statfs (REVISE 0C/0M/0m/3nn): closes
@@ -26738,6 +26759,19 @@ pub mod r_w25_statx;
 // hatch.
 /* Re-aim (w25-irq-delivery-fixes): this lane's END decl */
 pub mod r_w25_irq_delivery_fixes;
+
+// LANE rev-w25-statx admits the review pin mod + ledger row.
+// Surfaces: docs/tracku/reviews/w25-statx.md + this END decl +
+// sorted MODS + pair-adjacent ROWS + TRACK-U END row
+// | w25-statx-rev | + sidecar
+// kernel/logs/solo-integration/rev-w25-statx.cmd.txt +
+// evidence kernel/logs/rev-w25-statx/*; gitignore
+// !kernel/logs/rev-w25-statx/**/*.{log,txt}. Zero production
+// bytes -- the +1 END row puts the live w10 census pin
+// (rows==1004) expected-red at head; the integrator re-heals
+// at merge (recorded in the review).
+/* Re-aim (rev-w25-statx): this lane's END decl */
+pub mod r_rev_w25_statx;
 // LANE w25-sched-affinity -- the dedicated
 // sched_setaffinity(203)/sched_getaffinity(204) surface as
 // the measured object for the first time. The w25-sched

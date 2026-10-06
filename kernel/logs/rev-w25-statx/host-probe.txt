@@ -1,0 +1,43 @@
+# rev-w25-statx host-kernel probe re-derivation
+# host: Linux 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 GNU/Linux
+6.8.0-1061-aws
+# probe: statx(2) syscall direct + errno capture (glibc syscall() returns -1+errno; raw -errno shown)
+
+## mask taxonomy + narrowing + mounts
+ext4-root    rc=0 msk=1fff mod=040755 ino=2 bt=1785478677 mid=29
+tmpfs-shm    rc=0 msk=1fff mod=041777 ino=1 bt=1791321046 mid=31
+proc         rc=0 msk=17ff mod=040555 ino=1 bt=0 mid=25
+sysfs        rc=0 msk=17ff mod=040555 ino=1 bt=0 mid=24
+devtmpfs     rc=0 msk=1fff mod=040755 ino=1 bt=1791321044 mid=26
+ramfs        rc=0 msk=17ff mod=040500 ino=4284 bt=0 mid=64
+narrow       rc=0 msk=17ff mod=040755 ino=2 bt=0 mid=29
+pipefs       rc=0 msk=17ff mod=010600 ino=25396 bt=0 mid=15
+eno         rc=-1
+enp         rc=-1
+ebd         rc=-1
+ent         rc=-1
+ein-flag    rc=-1
+ein-sync    rc=-1
+eft         rc=-1
+opath        rc=0 msk=1fff mod=100644 ino=647 bt=1785478677 mid=29
+console     mod=020620 rdev=5:1
+
+## refusal taxonomy (errno resolved)
+eno  rc=-2
+enp  rc=-2
+ebd  rc=-9
+ent  rc=-2
+ein1 rc=-22
+ein2 rc=-22
+eft  rc=-14
+ent rc=-20
+
+## verdict vs lane claims
+ext4 + tmpfs STATX_ALL -> 1fff: VERIFIED
+proc/sysfs/ramfs/pipefs STATX_ALL -> 17ff (no BTIME): VERIFIED
+devtmpfs -> 1fff: VERIFIED
+STATX_TYPE narrows ext4 / to 17ff (floor + req&cap): VERIFIED
+refusals -2/-2/-9/-20/-22/-14: VERIFIED
+O_PATH + EMPTY_PATH rc 0: VERIFIED
+/dev/console S_IFCHR rdev 5:1: VERIFIED
+pipe end EMPTY_PATH S_IFIFO|0600: VERIFIED

@@ -658,11 +658,15 @@ mod tests {
     /// `w25sa done` print grew the union ELF's first LOAD one
     /// page; the lane's provenance entry records the measure
     /// verbatim in the loader's own chain. The armed literal
-    /// binds the union re-measure.
+    /// binds the union re-measure. Re-aim (w25-sched-affinity
+    /// union): the merge onto the sendfile/statx-rev tip grew
+    /// the first LOAD one more page -- live armed cell is the
+    /// union clause's 4081, the lane-side 4080/192/ef8c8ade
+    /// clause stands verbatim in the same chain.
     #[test]
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
-        for needle in ["limit: 4080", "base: 3888", "Re-aim (w25-sched-affinity"] {
+        for needle in ["limit: 4081", "base: 3888", "Re-aim (w25-sched-affinity"] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
         assert!(
