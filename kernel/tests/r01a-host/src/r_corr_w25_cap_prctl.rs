@@ -135,7 +135,7 @@ mod tests {
     /// commit above `LANE_HEAD` touches only this pin
     /// file's window literals, so the window still covers
     /// every authored byte outside that anchor.
-    const LANE_HEAD: &str = "39f6a9e1450712cc4c6a95b241f05c1995a6f276";
+    const LANE_HEAD: &str = "fb433b13d02fe6cefeb85abe28a01d9d444bf6dd";
     fn merge_base() -> String {
         "6e4860ef8f001a01adc7835788c32d27a3541c04".to_string()
     }
