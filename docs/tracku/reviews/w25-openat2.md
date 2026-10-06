@@ -123,7 +123,7 @@ the merged tree cannot stage its own carrier.
 ## Own-lane record
 
 - Pins: `kernel/tests/r01a-host/src/r_rev_w25_openat2.rs` -- 15 tests
-  (14 green re-derivations + rev bookkeeping + 1 expected-red defect).
+  (14 green incl. own bookkeeping, + 1 expected-red defect).
 - TRACK-U `| w25-openat2-rev |` END row; lib.rs x3 (sorted MODS
   insert, pair-adjacent ROWS insert after `| w25-openat2 |`, END decl
   append); `.gitignore` +2 `!kernel/logs/rev-w25-openat2/**/*.{log,txt}`.
