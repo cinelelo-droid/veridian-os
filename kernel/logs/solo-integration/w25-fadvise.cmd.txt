@@ -229,4 +229,80 @@ SECOND PASS (paired suite comm diff):
   The comm -3 of the two sorted `^test .* FAILED$` lists
   must name ONLY this lane's own newly-red lines; anything
   else is a regression to stop on.
-  [RESULTS PENDING -- filled post-commit]
+  Verbatim tails:
+    base: test result: FAILED. 11422 passed; 895 failed;
+          19 ignored; 0 measured; 0 filtered out;
+          finished in 152.75s
+    head: test result: FAILED. 11389 passed; 936 failed;
+          19 ignored; 0 measured; 0 filtered out;
+          finished in 176.75s
+  Result: base 895 failed / head 936 failed; the comm -3
+  names 42 head-only lines in three sanctioned classes:
+    (a) 5 x union-supersession stage_span pins --
+        r_w25_madvise::stage_span_reaimed,
+        r_w25_mremap::stage_span_reaimed,
+        r_w25_scm_rights::stage_span_reaimed each assert
+        the `limit: 4069` literal this lane's Re-aim clause
+        moved to `limit: 4071`;
+        r_rev_w25_mremap::stage_span_chain_verbatim +
+        r_rev_w25_scm_rights::stage_span_chain_verbatim
+        assert the clause chain verbatim and my appended
+        clause is exactly the change. The stale literal is
+        the mechanism working as designed; the next lane
+        supersedes this clause identically.
+    (b) 36 x foreign committed-delta window guards --
+        corr_scope_*/zero_production_bytes*/scope_* /
+        impl_scope_zero_production / lane_scope /
+        bookkeeping pins computing `git merge-base HEAD
+        origin/wave1/integration`..HEAD and asserting the
+        window touches only their own lane's declared
+        surfaces (zero kernel/src, shared/, tools/,
+        vmm_smoke/ bytes). This lane's authored persona
+        (tools/linux-guest/*) + census arms
+        (vmm_smoke/src/linux_leg.rs) are impl-lane
+        territory, outside every foreign domain -- the
+        same class every successive lane records (rev-
+        w25-mremap's sidecar names it verbatim).
+    (c) 1 x r_ext_cap_rights::
+        bookkeeping_uses_successor_admit_hatch --
+        FIRST-SUCCESSION exposure of a miswired hatch,
+        disclosed here as a discovered foreign-pin defect
+        (not patched: successor-scope is the corr lane's):
+        the pin reads lib.rs's last `pub mod ` line, strips
+        the prefix itself (`trim_start_matches("pub mod ")`
+        -> bare `r_w25_fadvise`), then calls
+        `successor_admits(label)` with the STRIPPED label.
+        The hatch resolves a bare mod name only as a ROWS
+        `| row |` prefix or a full `pub mod ..;` decl -- a
+        bare name can never match MODS, so the arm can only
+        pass when the lane's own decl is last. At base tip
+        ext-cap-rights WAS last (no successor had ever
+        exercised the arm); this lane's END append is the
+        first to expose it. Fix class for the corr lane:
+        pass the decl text (or last line) into
+        successor_admits, not the stripped label.
+    The opposite comm direction names 1 healed line:
+    r_w25_madvise::lane_bookkeeping -- a
+    NEEDLE-CONTAMINATED heal, disclosed: its
+    `tracker.contains("| w25-madvise |")` reads this
+    lane's row clause `pair-adjacent ROWS insert after
+    | w25-madvise |` -- the mention satisfies the coarse
+    contains while the underlying TRACK-U union-loss at
+    54880b850 (9 committed END rows dropped incl.
+    w25-madvise, integrator-owned base drift) stands.
+  Own module on head (`r_w25_fadvise` filter, committed
+  tree): test result: ok. 8 passed; 0 failed; 0 ignored;
+  0 measured; 12336 filtered out; finished in 0.31s
+  Recorded verbatim in
+  kernel/logs/w25-fadvise/{comm-head-only.txt,
+  comm-healed.txt, suite-base-54880-failed.txt,
+  suite-head-failed.txt}.
+
+EXPECTED-RED: the (a) union-supersession lines owned by
+  this lane's re-aim (five stale `limit: 4069` literals),
+  the (b) foreign committed-delta window guards every
+  impl lane trips on persona+census bytes, and the (c)
+  ext_cap_rights hatch-miswire exposure (foreign-pin
+  defect, corr-lane territory). The base-red residue in
+  suite-base-54880-failed.txt is integrator-owned base
+  noise every lane rides on.
