@@ -1,0 +1,130 @@
+=== rev-w25-ept-fixes evidence slices 2026-10-06T09:36:36Z ===
+
+== SLICE 1: translate_gpa guard == translate() bound (flat-identical) ==
+-- kernel/src/arch/x86_64/vmx.rs:984-992 (translate bound) --
+984:     /// address. `pub(crate)` for R0.5 test/diagnostic paths.
+985:     pub(crate) fn translate(&self, gpa: u64) -> Option<PhysAddr> {
+986:         // F-VMM-1-1: a gpa outside the named space cannot be translated
+987:         // — the indices only name the low 48 bits.
+988:         if gpa >= crate::vm::GUEST_PHYS_LIMIT {
+989:             return None;
+990:         }
+991:         let pml4_i = ((gpa >> 39) & 0x1ff) as usize;
+992:         let pdpt_i = ((gpa >> 30) & 0x1ff) as usize;
+-- kernel/src/arch/x86_64/vmx.rs:1068-1076 (translate_gpa bound, flat-identical) --
+1068:     pub(crate) unsafe fn translate_gpa(&self, gpa: u64) -> Result<u64, ()> {
+1069:         // F-EPT-2: the same pre-index bound `translate` carries -- the
+1070:         // index derivation names only the low 48 bits, so a gpa at or
+1071:         // above the limit must not alias into the low-space walk.
+1072:         if gpa >= crate::vm::GUEST_PHYS_LIMIT {
+1073:             return Err(());
+1074:         }
+1075:         let pml4_i = ((gpa >> 39) & 0x1ff) as usize;
+1076:         let pdpt_i = ((gpa >> 30) & 0x1ff) as usize;
+
+== SLICE 2: invept_single_context vs vmclear_instruction (asm shape) ==
+unsafe fn invept_single_context(eptp: u64) -> Result<(), VmxError> {
+    let failed: u8;
+    // The INVEPT operand is a 128-bit descriptor in memory: bits 63:0
+    // the EPTP value, bits 127:64 reserved-zero.
+    let descriptor: [u64; 2] = [eptp, 0];
+    // SAFETY: `invept {typ}, [{descriptor}]` -- privileged op; operands/options declare the effects.
+    unsafe {
+        asm!(
+            "invept {typ}, [{descriptor}]",
+            "setna {failed}",
+            typ = in(reg) INVEPT_SINGLE_CONTEXT,
+            descriptor = in(reg) &descriptor,
+            failed = lateout(reg_byte) failed,
+            options(nostack)
+        );
+    }
+    if failed != 0 {
+        return Err(VmxError::VmxInstructionFailed {
+            instruction: "invept",
+            error: 0,
+        });
+    }
+    Ok(())
+}
+
+// SAFETY: contract -- caller is in VMX operation; `phys` names a VMCS region frame.
+unsafe fn vmptrld_instruction(phys: u64) -> Result<(), VmxError> {
+    let failed: u8;
+    let operand = phys;
+    // SAFETY: `vmptrld [{operand}]` -- privileged op; operands/options declare the effects.
+    unsafe {
+        asm!(
+--- vmclear/vmptrld pattern ---
+2151:pub(crate) unsafe fn vmclear_instruction(phys: u64) -> Result<(), VmxError> {
+2152-    let failed: u8;
+2153-    let operand = phys;
+2154-    // SAFETY: `vmclear [{operand}]` -- privileged op; operands/options declare the effects.
+2155-    unsafe {
+2156-        asm!(
+2157-            "vmclear [{operand}]",
+2158-            "setna {failed}",
+2159-            operand = in(reg) &operand,
+2160-            failed = lateout(reg_byte) failed,
+2161-            options(nostack)
+2162-        );
+2163-    }
+2164-    if failed != 0 {
+2165-        return Err(VmxError::VmxInstructionFailed {
+
+== SLICE 3: VmxCapabilities -- ept_vpid decoded bits (INVEPT bits 20/25 absent) ==
+    let caps = VmxCapabilities {
+        vmx,
+        revision_id,
+        true_controls,
+        ept: ept_supported,
+        unrestricted_guest: (proc2_allowed_one & SECONDARY_UNRESTRICTED_GUEST) != 0,
+        ept_4_level: (ept_vpid & EPT_CAP_4_LEVEL_WALK) != 0,
+        ept_write_back: (ept_vpid & EPT_CAP_MEMORY_TYPE_WB) != 0,
+        ept_ad_bits: (ept_vpid & EPT_CAP_AD_BITS) != 0,
+        int_window: (proc_allowed_one & CPU_BASED_INTERRUPT_WINDOW_EXITING) != 0,
+    };
+
+== SLICE 4: teardown Vmx arm + SVM arm (vm.rs) ==
+1421-            }
+1422-            #[cfg(feature = "hypervisor-vmx")]
+1423:            GmemBackendState::Vmx { ept } => ept.flush_retired_invept(mask),
+1424-            #[cfg(feature = "hypervisor-svm")]
+1425-            GmemBackendState::Svm { .. } => {
+1426-                // §9.5: ASID-scoped flush on each CPU of the mask.  Real
+1427-                // SVM runtime is host-gated in A4.
+1428:                Err("SVM NPT flush (VMCB TLB_CONTROL) is host-gated in A4")
+1429-            }
+1430-            #[allow(unreachable_patterns)]
+1431-            _ => Err("no gmem backend compiled"),
+1432-        }
+
+== SLICE 5: free_gmem fail-closed retain ==
+6334:    /// log; the log head is never overwritten until the domain is quarantined.
+6335-    ///
+6336-    /// Without an `iommu-program` backend the device DTE re-point and IOTLB
+6337-    /// flush cannot be proven, so the quarantine attempt always fails closed
+6338-    /// (`containment_confirmed = false`).  With a backend, the same path
+6339-    /// succeeds and sets `containment_confirmed = true`.
+6340-    pub(crate) fn dma_domain_process_fault(
+6341-        &mut self,
+6342-        domain_id: u64,
+--
+6582:            // are teardown-side terminals -- a quarantined domain is
+6583-            // never re-armed by a bare attach; re-activation is the
+6584-            // reclaim path's verdict, not this door's.
+6585-            let domain = self
+6586-                .dma_domain_object(domain_id)
+
+== SLICE 6: TRACK-U orphan marker ==
+| w25-userfaultfd-rev | `review/w25-userfaultfd` | `rev-w25-userfaultfd: x1` | `docs/tracku/reviews/w25-userfaultfd.md` (+ evidence `kernel/logs/rev-w25-userfau
+| corr-w25-xattr | `corr/w25-xattr` | `corr-w25-xattr: x4` | `docs/tracku/CORR_W25_XATTR.md` -- the corrective lane closing the four findings of `rev-w25-xattr`
+||||||| 601faa43e
+| w25-ept-fixes | `feat/w25-ept-fixes` | `w25-ept-fixes: kernel-src grant x2` | `docs/tracku/W25_EPT_FIXES.md` -- the two defects the ext-ept-correctness formal
+
+== SLICE 7: orphan provenance -- absent at every parent/base ==
+601faa43e: 0
+8b6624299: 0
+3c6bb3418: 0
+0aa8be9c6: 0
+8233b8031: 1

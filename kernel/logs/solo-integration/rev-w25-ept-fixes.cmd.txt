@@ -1,0 +1,190 @@
+# rev-w25-ept-fixes -- hostile independent review of
+# w25-ept-fixes (merged at 8233b8031 onto wave1/integration;
+# parents 8b6624299 integration side -- the corr-w25-xattr
+# merge -- and 3c6bb3418 the lane tip; lane base 601faa43e).
+# Sidecar file: the solo-integration convention is a cmd.txt
+# per lane -- this records what was re-derived and the
+# live-check read-out.
+
+TIMESTAMP: 2026-10-06 UTC (hostile re-derivation + paired suite)
+BRANCH:    review/w25-ept-fixes (off wave1/integration tip
+           8233b8031 -- the reviewed merge itself)
+LANE:      w25-ept-fixes-rev
+PR BASE:   wave1/integration
+VERDICT:   REVISE -- 0C/0M/2m/2nn; two minors (a committed
+           diff3 base-marker orphan in TRACK-U authored by the
+           merge; INVEPT issued without its capability gate) +
+           two nits (error-type split in the F-EPT-1 path;
+           mixed-model merge heal). Every mechanism, evidence
+           and bookkeeping claim verified TRUE.
+TAG NOTE:  dispatch assigns finding ids F-W25EF-REV-k; the
+           `w25ef` family is taken by r_rev_w25_exit_freeze
+           (F-W25EF-REV-1..6 there) -- defect pin fns carry the
+           distinct in-code tag `w25ept` per the w25efd
+           precedent; doc-level ids stay F-W25EF-REV-k.
+
+REVIEWED SURFACES (committed tree, never trusted):
+  kernel/src/arch/x86_64/vmx.rs                    +64 (guard + flush + invept helper)
+  kernel/src/vm.rs                               +14/-9 (teardown Vmx arm + docs)
+  kernel/tests/r01a-host/src/r_w25_ept_fixes.rs  impl pins (5)
+  kernel/tests/r01a-host/src/r_ext_ept_correctness.rs  re-anchored pins (10)
+  kernel/tests/r01a-host/src/r41_1.rs            in-merge heal
+  docs/verification/ept-products.rs + run-ept-products.py
+  docs/tracku/W25_EPT_FIXES.md + TRACK-U row + lib.rs
+  TRACK-U-NATIVE-USERLAND.md (the :1375 orphan -- F-1)
+
+FINDINGS:
+  F-W25EF-REV-1 (m, record-surface)  TRACK-U:1375 carries a
+    committed diff3 base-marker line `||||||| 601faa43e`
+    between | corr-w25-xattr | :1374 and | w25-ept-fixes |
+    :1376 -- merge-resolution residue authored by 8233b8031
+    (absent at 601faa43e, 8b6624299, 3c6bb3418, 0aa8be9c6).
+    Inert to row readers (no `| ` prefix) but committed
+    conflict residue -- am33 class. FIXED = the orphan line
+    deleted, flanking rows intact. Pin:
+    defect_m_w25ept_rev1_tracker_orphan_marker.
+  F-W25EF-REV-2 (m, precondition)  `invept` is issued without
+    checking IA32_VMX_EPT_VPID_CAP: init_bsp_probe reads the
+    MSR into `ept_vpid` but decodes only 4-level/WB/AD bits --
+    SDM bits 20 (INVEPT) and 25 (single-context) unrecorded --
+    and flush_retired_invept executes the privileged
+    instruction unconditionally on any nonzero local mask.
+    EPT-capable/INVEPT-less silicon would take #UD at teardown
+    rather than the lane's own fail-closed Err. Practically
+    unreachable on shipping hardware; an unchecked
+    architectural precondition in code that decodes every
+    other cap it uses. FIXED = capability decoded + issue
+    gated. Pin:
+    defect_m_w25ept_rev2_invept_capability_unchecked.
+  F-W25EF-REV-3 (n)  F-EPT-1 error-type split:
+    invept_single_context returns Result<(), VmxError> (the
+    helper convention) while flush_retired_invept returns
+    Result<(), &'static str> and string-maps the typed error.
+    FIXED = one error type across the pair. Pin:
+    defect_n_w25ept_rev3_error_type_inconsistent.
+  F-W25EF-REV-4 (n, record-surface)  the merge healed r41_1's
+    "invept" absent row + twin-refusal census in place but
+    left r41_2's literally-identical "invept" absent row
+    (:928) and r_vmm_rev1's stale bound literal `4` (:90;
+    live 5) red on the same touched bytes -- a mixed-model
+    resolution. FIXED = the two siblings carry the same
+    re-aim. Pin:
+    defect_n_w25ept_rev4_sibling_lexical_heal_incomplete.
+
+VERIFIED-TRUE CLAIMS (verbatim re-derivation):
+  merge identity: rev-list --parents -n1 = `8233b8031
+  8b6624299 3c6bb3418`; merge-base = `601faa43e`; feat window
+  kernel/src == {vmx.rs, vm.rs} exactly; merge-vs-merge^1
+  kernel/src window adds nothing;
+  translate_gpa guard == translate's bound byte-exact
+  (vmx.rs:1072 `if gpa >= crate::vm::GUEST_PHYS_LIMIT {` ->
+  Err(()), pre-index, same four derivations); vmx.rs strict
+  bound census 4 -> 5;
+  invept encoding == the instruction-helper idiom:
+  `invept {typ}, [{descriptor}]` typ=const
+  INVEPT_SINGLE_CONTEXT=1, descriptor [eptp, 0], setna /
+  lateout(reg_byte) / nostack, VmxError::VmxInstructionFailed
+  -- same shape as vmclear_instruction / vmptrld_instruction;
+  remote-CPU arm fail-closed: `cpu != local` -> Err("remote
+  run-CPU delivery is not wired") precedes the issue site in
+  source order; mask==0 -> Ok, zero issue; mask domain ==
+  SYS_VCPU_RUN's current_cpu_index() domain; cpu>=64 refused;
+  teardown: vm.rs:1423 Vmx arm -> ept.flush_retired_invept;
+  SVM arm refusal verbatim; free_gmem quarantined++ return
+  false = fail-closed retain;
+  products re-executed on this tree (products-rerun.log):
+  aperture aggregate 6/6/0 + the -> None witness; prerequisite
+  12/24/2 + the retained-fail-closed witness + mask outcomes
+  0x0 Ok/0 / 0x1 Ok/1 / 0x2 Err/0 / 0x3 Err/0; lifecycle
+  1728/6912/0; decoder 9217/9216/0; residual bound line
+  verbatim;
+  ext re-anchor: bound_f_ept_1 -> f_ept_1_fixed_invept_wired_
+  remote_bound; bound_f_ept_2 -> f_ept_2_fixed_aperture_
+  guarded; Re-aim (w25-ept-fixes) tags header + per-pin;
+  stale fn names gone; new needles = post-fix wire;
+  merge heal live-true: counted vmx_pos 29 / svm_pos 30 /
+  vmx_neg 3 / svm_neg 4 / common_neg 1 = 67 on this tree ==
+  the healed r41_1 literals; r_w25_ept_fixes scope guard
+  re-aimed to the literal window 601faa43e..3c6bb3418;
+  loader adopted merge^1's healed limit: 4064 (lane never
+  touched loader.rs); lib.rs decl union x4 once each;
+  .gitignore union clean;
+  impl record: r_w25_ept_fixes 5/5 green + r_ext_ept_
+  correctness 10/10 green at the merge tip; doc + sidecar +
+  kernel/logs/w25-ept-fixes/ all present.
+
+COLLATERAL / DISCLOSED (not findings):
+  r_vmm_rev1::bound_census_counts_match_merged_source and
+  r41_2::vmcb_vmcs_vcpu_state_field_coverage red at the merge
+  tip on lane-touched bytes (sanctioned stale-literal class;
+  F-4 names the heal asymmetry);
+  r_vmm_rev1::inject_latch_census_verified red at BOTH parents
+  (base-carried space.rs drift, unrelated to this merge);
+  r41_1 census literals 27/28 were already stale at merge^1
+  (live 29/30 there) -- the in-merge heal corrects real drift;
+  run_cpu_history #[allow(dead_code)] pre-existing (free_gmem
+  reads flush_cpu_mask directly).
+
+GATES (verbatim records in kernel/logs/rev-w25-ept-fixes/):
+  * python3 docs/verification/run-ept-products.py --repo . :
+    all four products re-executed -- counts above
+    (products-rerun.log).
+  * paired r01a-host suite (cd /tmp,
+    RUST_MIN_STACK=16777216, R01A_HOST_REPO_ROOT=<wt>,
+    per-leg CARGO_TARGET_DIR):
+      base (detached 8233b8031): test result: FAILED.
+        11260 passed; 915 failed; 19 ignored (185.04s)
+      head (review tip 6867cb7f5): test result: FAILED.
+        11253 passed; 936 failed; 19 ignored (178.33s)
+      head-only reds (comm -13): 21 -- the four defect_*
+        pins (F-1..F-4, expected-red until corr), three own
+        bootstrap reds (rev_bookkeeping /
+        review_doc_holds_verdict / suite_second_pass_honest,
+        healed once the suite evidence files landed --
+        module-scoped re-run verifies 10 green + exactly the
+        four defect pins red), and 14 ambient committed-delta
+        reds (corr_scope_*/scope/census/bookkeeping pins
+        tripped by the new pin file + ledger rows).
+      base-only reds (comm -23): 0.
+  * `bash tools/check-abi-freeze.sh`: see tail below.
+  * `rustfmt --edition 2021` on
+    kernel/tests/r01a-host/src/r_rev_w25_ept_fixes.rs: clean.
+  * US-ASCII scan on all authored files: clean.
+
+SECOND PASS (own-lane record honesty):
+  * MODS `"r_rev_w25_ept_fixes"` inserted sorted between
+    r_rev_w25_epoll / r_rev_w25_eventfd; ROWS
+    `"| w25-ept-fixes-rev |"` pair-adjacent after
+    `"| w25-ept-fixes |"`; END decl
+    `pub mod r_rev_w25_ept_fixes;` appended after
+    r_w25_ept_fixes with the lane comment + the
+    successor_admits hatch.
+  * TRACK-U +1 END row `| w25-ept-fixes-rev |` (:1377); the
+    row's findings name the defect classes without quoting the
+    pinned needle literals so the corr lane's FIXED checks
+    stay unambiguous.
+  * .gitignore +2 negations
+    `!kernel/logs/rev-w25-ept-fixes/**/*.log` +
+    `!kernel/logs/rev-w25-ept-fixes/**/*.txt` appended at EOF
+    (after the w25-ept-fixes block, chronological).
+  * Evidence files: evidence-slices.log (guard/asm/caps/
+    quarantine/marker slices + orphan provenance), source-
+    audit.log (merge identity + scope + census read-outs),
+    products-rerun.log, suite-comm.txt + suite-failed-diff.txt
+    + base-failed.txt / head-failed.txt + suite logs.
+  * ZERO kernel/src/shared/libveridian/vmm_smoke/init/tools
+    bytes authored; ZERO impl-pin or lane-doc edits.
+
+ABI-FREEZE (final lines, verbatim):
+  PASS: all 74 manifest-touching transition(s) since latest
+    gated manifest commit 3bb2feb4a4e3 are amendment-covered
+  PASS: frozen surface identical to committed manifest
+    (regen provenance verified)
+  mid-stream note: one provenance-walk line reads
+    `FAIL (regen provenance @ 240cc1078e09): amendment
+    marker(s) cite evidence that does not resolve:`
+    `decision A-IPC5-1-ABSOLUTE-DEADLINE.md: | wording |`
+    -- an upstream-marker citation hiccup in history this
+    lane did not author (the lane adds no markers); the
+    drift it covers still passed and the terminal verdict
+    is PASS. Identical output on the detached base.

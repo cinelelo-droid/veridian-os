@@ -79,14 +79,17 @@ mod tests {
         ));
         assert!(vm.contains("gpa_within_limit(gpa)?;"));
         // Walker census: 4 strict + 2 extent per twin.
-        for (src, err) in [
-            (SVM_RS, "NptError::AddressOverflow"),
-            (VMX_RS, "VmxError::GuestMemoryOutOfRange"),
+        // heal (integrator, rev-w25-ept-fixes F-W25EF-REV-4):
+        // w25-ept-fixes' aperture guard added the 5th VMX strict
+        // bound site; SVM/NPT has no translate_gpa twin (4 stands).
+        for (src, err, strict) in [
+            (SVM_RS, "NptError::AddressOverflow", 4usize),
+            (VMX_RS, "VmxError::GuestMemoryOutOfRange", 5usize),
         ] {
             let w = flat(&read_anchor(src));
             assert_eq!(
                 w.matches("ifgpa>=crate::vm::GUEST_PHYS_LIMIT{").count(),
-                4,
+                strict,
                 "{src}: strict gpa bound count drifted"
             );
             assert_eq!(
@@ -196,8 +199,24 @@ mod tests {
             .find("inject_interrupt_vcpu(vcpu,vector)?;")
             .expect("per-vcpu write missing");
         assert!(acquire < vm_write && vm_write < vcpu_write, "latch order broken");
-        assert_eq!(body.matches(".lock()").count(), 1);
-        assert_eq!(body.matches("inject_interrupt_vcpu(").count(), 1);
+        // heal (integrator): F-VMM-1-2's populate-set fix gave the
+        // door THREE identical per-vCPU latch-acquire arms (one per
+        // populated vCPU) plus a guest_apic lock -- bind the latch
+        // literal, not every `.lock()` (comments/apic included).
+        assert_eq!(
+            body
+                .matches("letlatch=unsafe{&*latch_ptr}.lock();")
+                .count(),
+            3
+        );
+        // heal (integrator): later lanes' comments mention
+        // `inject_interrupt_vcpu` 3x inside the door body; the
+        // call-site census binds the call form, not the symbol.
+        assert_eq!(
+            body.matches("vm::VmObject::inject_interrupt_vcpu(vcpu,vector)?;")
+                .count(),
+            1
+        );
         // The dying write census: 3 `= true` + 4 `= false` sites, every
         // one shaped `...lock()...dying =` or `latch.dying =` — a dying
         // transition cannot happen while the door holds the latch.

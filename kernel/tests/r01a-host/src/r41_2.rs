@@ -925,7 +925,10 @@ mod tests {
             "VMCS_CTRL_VPID",
             "VMCS_CTRL_TSC_OFFSET", /* Re-aim (sweep-w16-census): VMCS_CTRL_MSR_BITMAP exists at merged tip */
             "VMCS_RO_GUEST_LINEAR_ADDRESS",
-            "invept",
+            /* heal (integrator, rev-w25-ept-fixes F-W25EF-REV-4): `invept`
+               left this absent set when w25-ept-fixes wired
+               `invept_single_context` (vmx.rs) -- r41_1 twin healed
+               in-merge; this row re-anchored identically. */
         ] {
             assert!(
                 !vmx_src.contains(absent),
