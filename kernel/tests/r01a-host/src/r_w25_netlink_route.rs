@@ -176,6 +176,27 @@ mod tests {
         let gr = leg.find("w25gr done: ini=").unwrap();
         let mine = leg.find("w25nl done: ini=").unwrap();
         assert!(gr < mine, "netlink census must print after getrandom's");
+        // The dispatch's dumps_seen/links_seen/addrs_seen
+        // ledgers: a decimal field parser fed from the `w25nl
+        // cnt ` mark at BOTH arm sites, printed on the done
+        // line.
+        for needle in [
+            "fn w25nl_dec_field",
+            "w25nl_dumps +=\n                                                w25nl_dec_field(uart.line(n), \"dumps=\")",
+            "w25nl_dumps +=\n                w25nl_dec_field(uart.line(uart.pending()), \"dumps=\")",
+            "print(\" dumps=\");",
+            "print(\" links=\");",
+            "print(\" addrs=\");",
+        ] {
+            assert!(leg.contains(needle), "linux_leg.rs missing {needle}");
+        }
+        for counter in [
+            "w25nl_dumps +=",
+            "w25nl_links +=",
+            "w25nl_addrs +=",
+        ] {
+            assert_eq!(leg.matches(counter).count(), 2, "{counter} missing a site");
+        }
     }
 
     /// The persona carries the rtnetlink chain the evidence
@@ -207,14 +228,13 @@ mod tests {
             "W25NL_RTM_NEWLINK",
             "W25NL_RTM_NEWADDR",
             "W25NL_RTM_NEWROUTE",
-            "W25NL_NLM_F_REQUEST | W25NL_NLM_F_DUMP",
+            "W25NL_NLM_F_DUMP",
             "W25NL_NLMSG_DONE",
             "W25NL_NLMSG_ERROR",
             "W25NL_MSG_TRUNC",
             "w25nl_recvmsg",
             "w25nl_sendto",
             "w25nl_spin_step",
-            "W25NL_MSG_DONTWAIT",
             "w25nl ini pid=",
             "w25nl net ctl=",
             "w25nl drt rc=",
@@ -600,6 +620,14 @@ mod tests {
         ] {
             assert_eq!(field(line, name), 1, "census {name} != 1");
         }
+        // The dumps/links/addrs ledgers the done line binds
+        // are the persona's verbatim cnt-mark fields: 3
+        // completed dump chains (GETLINK+GETADDR+GETROUTE),
+        // 2 links (lo+eth0), 2 IPv4 addrs (127.0.0.1 +
+        // 10.0.2.15).
+        assert_eq!(field(line, "dumps="), 3, "census dumps != 3");
+        assert_eq!(field(line, "links="), 2, "census links != 2");
+        assert_eq!(field(line, "addrs="), 2, "census addrs != 2");
         // The persona's own accounting agrees: one line per
         // stage.
         for needle in [
@@ -634,7 +662,7 @@ mod tests {
     #[test]
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
-        for needle in ["limit: 4056", "base: 3888", "Re-aim (w25-netlink-route"] {
+        for needle in ["limit: 4057", "base: 3888", "Re-aim (w25-netlink-route"] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
     }

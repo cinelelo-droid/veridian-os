@@ -125,7 +125,10 @@ The leg counts every stage mark (`ini net drt skt bnd bb2
 bpn lnk adr rte trn bad cls cnt all`) at both arm sites --
 the THR-line drain and the tail-flush mirror -- and prints
 the per-stage ledger as `w25nl done: ini=1 net=1 ... all=1`
-strictly after `w25gr done:` in the census block.
+strictly after `w25gr done:` in the census block. The
+dumps_seen/links_seen/addrs_seen ledgers ride with it: the
+`w25nl cnt ` mark's `dumps=`/`links=`/`addrs=` fields are
+parsed verbatim at both sites and tail the done line.
 
 ## Evidence
 

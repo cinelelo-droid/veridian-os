@@ -11000,6 +11000,23 @@ static mut W22_CFG: core::mem::MaybeUninit<console::ConsoleDeviceCfg> =
 static mut W22_CON: core::mem::MaybeUninit<console::VirtioConsole<'static>> =
     core::mem::MaybeUninit::uninit();
 
+/// W25 (netlink-route): parse `name=<decimal>` out of a census
+/// mark line (the persona's verbatim ledger fields); 0 when the
+/// field is absent.
+fn w25nl_dec_field(line: &str, name: &str) -> u64 {
+    let bytes = line.as_bytes();
+    let Some(off) = line.find(name) else {
+        return 0;
+    };
+    let mut v = 0u64;
+    let mut i = off + name.len();
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        v = v * 10 + (bytes[i] - b'0') as u64;
+        i += 1;
+    }
+    v
+}
+
 /// The run leg: returns after the guest halts/shuts down, the bound
 /// trips, or the count of named wedge exits crosses their caps.
 pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
@@ -13321,6 +13338,12 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25nl_cls = 0u64;
     let mut w25nl_cnt = 0u64;
     let mut w25nl_all = 0u64;
+    // The cnt mark's dumps=/links=/addrs= fields accumulated
+    // verbatim -- the census' own dumps_seen/links_seen/
+    // addrs_seen ledgers the done line binds.
+    let mut w25nl_dumps = 0u64;
+    let mut w25nl_links = 0u64;
+    let mut w25nl_addrs = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -17548,6 +17571,12 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25nl cnt ") {
                                             w25nl_cnt += 1;
+                                            w25nl_dumps +=
+                                                w25nl_dec_field(uart.line(n), "dumps=");
+                                            w25nl_links +=
+                                                w25nl_dec_field(uart.line(n), "links=");
+                                            w25nl_addrs +=
+                                                w25nl_dec_field(uart.line(n), "addrs=");
                                         }
                                         if uart.line(n).contains("w25nl all ") {
                                             w25nl_all += 1;
@@ -22876,6 +22905,12 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         }
         if uart.line(uart.pending()).contains("w25nl cnt ") {
             w25nl_cnt += 1;
+            w25nl_dumps +=
+                w25nl_dec_field(uart.line(uart.pending()), "dumps=");
+            w25nl_links +=
+                w25nl_dec_field(uart.line(uart.pending()), "links=");
+            w25nl_addrs +=
+                w25nl_dec_field(uart.line(uart.pending()), "addrs=");
         }
         if uart.line(uart.pending()).contains("w25nl all ") {
             w25nl_all += 1;
@@ -25115,6 +25150,12 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25nl_cnt);
     print(" all=");
     print_u64(w25nl_all);
+    print(" dumps=");
+    print_u64(w25nl_dumps);
+    print(" links=");
+    print_u64(w25nl_links);
+    print(" addrs=");
+    print_u64(w25nl_addrs);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged
