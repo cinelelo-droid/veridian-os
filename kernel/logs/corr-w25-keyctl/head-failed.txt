@@ -192,6 +192,7 @@ r_corr_w25_posix_mq::tests::corr_rev2_stale_needle_not_live
 r_corr_w25_posix_mq::tests::corr_scope_record_surfaces_only
 r_corr_w25_posix_timer::tests::corr_defect_pins_verbatim
 r_corr_w25_posix_timer::tests::corr_scope_declared_surfaces
+r_corr_w25_process_vm::tests::corr_scope_record_surfaces_only
 r_corr_w25_pthread::tests::corr_rev1_heal_verified
 r_corr_w25_pthread::tests::corr_scope_record_surfaces_only
 r_corr_w25_ptrace::tests::corr_scope_persona_and_records_only
@@ -500,12 +501,16 @@ r_rev_w25_inotify::tests::impl_record_surfaces
 r_rev_w25_inotify::tests::impl_scope_zero_production
 r_rev_w25_io_uring::tests::stage_span_4056_rederived
 r_rev_w25_ipv6::tests::stage_span_prov_chain
-r_rev_w25_keyctl::tests::lane_bookkeeping_honest
 r_rev_w25_landlock::tests::defect_m_w25ll_rev1_prov_clause_opener_lost
 r_rev_w25_landlock::tests::stage_span_measure_rederived
 r_rev_w25_memfd_seal::tests::merge_scope_zero_production_bytes
 r_rev_w25_memfd_seal::tests::stage_span_chain_honest
 r_rev_w25_mmap_fault::tests::impl_scope_and_lane_bookkeeping
+r_rev_w25_mount_api::tests::defect_n_w25ma_rev1_tracku_stagespan_measure
+r_rev_w25_mount_api::tests::defect_n_w25ma_rev2_move_mount_mask_stale
+r_rev_w25_mount_api::tests::defect_n_w25ma_rev3_statfs_fsid_wide
+r_rev_w25_mount_api::tests::defect_n_w25ma_rev4_sidecar_clk_gloss
+r_rev_w25_mount_api::tests::defect_n_w25ma_rev5_src_comment_empty
 r_rev_w25_mount_fs::tests::review_bookkeeping
 r_rev_w25_posix_mq::tests::defect_m_w25mq_rev2_am32_stale_needle_is_live
 r_rev_w25_posix_mq::tests::stage_span_reaimed_honestly
@@ -520,10 +525,6 @@ r_rev_w25_process_lifecycle::tests::defect_n_w25pl_rev7_denial_cmdtxt_missing
 r_rev_w25_process_lifecycle::tests::denial_log_records_span_denial
 r_rev_w25_process_lifecycle::tests::impl_scope_and_lane_bookkeeping
 r_rev_w25_process_lifecycle::tests::union_stage_span_remeasure_disclosed
-r_rev_w25_process_vm::tests::defect_n_w25pv_rev1_row_sidecar_claim
-r_rev_w25_process_vm::tests::defect_n_w25pv_rev2_allzero_census
-r_rev_w25_process_vm::tests::defect_n_w25pv_rev3_cnt_ledger_scope
-r_rev_w25_process_vm::tests::defect_n_w25pv_rev4_tracku_scope_gloss
 r_rev_w25_pthread::tests::defect_M_w25pt_rev1_loader_provenance_lost
 r_rev_w25_pthread::tests::defect_m_w25pt_rev3_det_quote_wrong_tid
 r_rev_w25_pthread::tests::impl_record_surfaces

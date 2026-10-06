@@ -131,47 +131,69 @@ PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim;
   kernel/logs/corr-w25-keyctl/):
   base: /tmp/corr-w25kc-base detached @ 880db3f87 --
     11157 passed / 852 failed (106.80s)
-  head: corr/w25-keyctl committed tip @84d7dfaa0 --
-    11158 passed / 859 failed (101.92s)
-  base-only (healed by this lane), 5:
+  head: corr/w25-keyctl committed tip (post-merge with
+    origin/wave1/integration @639b87c5f carrying
+    w25-cap-prctl + corr-w25-process-vm +
+    rev-w25-mount-api + the integrator re-anchor) --
+    11189 passed / 860 failed (62.36s)
+  base-only (healed), 9:
     r_rev_w25_keyctl::tests::defect_n_w25kc_rev1_sidecar_clk_gloss
     r_rev_w25_keyctl::tests::defect_n_w25kc_rev2_sidecar_read_buflen
     r_rev_w25_keyctl::tests::defect_n_w25kc_rev3_sidecar_short_buflen
     r_rev_w25_keyctl::tests::defect_n_w25kc_rev4_disclosed_red_members
     r_rev_w25_keyctl::tests::defect_n_w25kc_rev5_sidecar_gate_sections
+    r_rev_w25_process_vm::tests::defect_n_w25pv_rev1_row_sidecar_claim
+    r_rev_w25_process_vm::tests::defect_n_w25pv_rev2_allzero_census
+    r_rev_w25_process_vm::tests::defect_n_w25pv_rev3_cnt_ledger_scope
+    r_rev_w25_process_vm::tests::defect_n_w25pv_rev4_tracku_scope_gloss
+  (the first five are THIS lane's defect flips; the last
+  four are corr-w25-process-vm's own defect flips carried
+  by the fused merge -- all nine are defect_* closures,
+  zero other heals)
   head-only (sibling frozen-scope/self-purity classes +
-    successor-lane frozen-literal drift, integrator-owned,
-    sanctioned), 12:
+    fused successor lanes' expected-red defect sets,
+    integrator-owned, sanctioned), 17:
     r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
     r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
     r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
     r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
     r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
     r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+    r_corr_w25_process_vm::tests::corr_scope_record_surfaces_only
     r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
     r_corr_w25_splice::tests::corr_scope_record_surfaces_only
     r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
     r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
     r_rev_w16_unsafe_docs::tests::bookkeeping
-    r_rev_w25_keyctl::tests::lane_bookkeeping_honest
-  (the first eleven are frozen-scope/self-purity pins
+    r_rev_w25_mount_api::tests::defect_n_w25ma_rev1_tracku_stagespan_measure
+    r_rev_w25_mount_api::tests::defect_n_w25ma_rev2_move_mount_mask_stale
+    r_rev_w25_mount_api::tests::defect_n_w25ma_rev3_statfs_fsid_wide
+    r_rev_w25_mount_api::tests::defect_n_w25ma_rev4_sidecar_clk_gloss
+    r_rev_w25_mount_api::tests::defect_n_w25ma_rev5_src_comment_empty
+  (the first twelve are frozen-scope/self-purity pins
   that cannot name a successor lane's files, tripped by
   construction -- zero own-authored regression; the last
-  is the review's own frozen positional pin asserting the
-  rev decl is lib.rs's last `pub mod` -- every sibling
-  END-decl pin carries the `successor_admits` hatch and
-  this one lacks it, so this lane's own END decl
-  supersedes it by construction; the NEXT lane's END decl
-  would trip it regardless. Zero edits to the frozen
-  review pin file stands -- integrator-owned to
-  re-anchor if it chooses).
+  five are rev-w25-mount-api's defect_* pins, red by
+  design until corr-w25-mount-api lands -- arrived with
+  the fused tip, not authored here. NOTE: this lane's
+  pre-fuse head also carried
+  r_rev_w25_keyctl::tests::lane_bookkeeping_honest --
+  the review's frozen positional pin asserting the rev
+  decl is lib.rs's last `pub mod` without the
+  `successor_admits` hatch every sibling END-decl pin
+  carries; the integrator heal @639b87c5f re-anchored
+  it upstream-side with exactly that hatch, so it is
+  green at the merged tip -- the classified
+  integrator-owned re-anchor happened).
 
 GATES (verbatim tails):
   * paired base-vs-head `r01a-host --lib` (the
     attribution above): own pins
-    `r_corr_w25_keyctl::*` 8/8 green at head; base-only =
-    exactly the five defect_n_w25kc_rev* pins flipped
-    green, zero more
+    `r_corr_w25_keyctl::*` 8/8 green at the merged tip;
+    base-only = all defect_* closures (this lane's five
+    defect_n_w25kc_rev* flips + the fused
+    corr-w25-process-vm lane's four defect_n_w25pv_rev*
+    flips), zero non-defect heals
   * `bash tools/check-abi-freeze.sh` -- PASS (exit 0;
     "all 74 manifest-touching transition(s) since latest
     gated manifest commit 3bb2feb4a4e3 are
