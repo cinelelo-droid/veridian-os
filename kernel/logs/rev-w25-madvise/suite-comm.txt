@@ -1,0 +1,37 @@
+=== paired r01a-host suite (cd /tmp; RUST_MIN_STACK=16777216;
+    R01A_HOST_REPO_ROOT=<wt>; per-leg CARGO_TARGET_DIR;
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib)
+
+base  (detached 91283b8ca = 7c14079c5~1): 11404 passed / 873 failed / 19 ignored
+head  (this lane's tree):                 11425 passed / 879 failed / 19 ignored
+
+=== head-only red set (comm -13) -- verbatim
+test r_corr_w25_itimer::tests::corr_rev4_merged_frame_provenance ... FAILED
+test r_rev_w25_itimer::tests::stage_span_chain_verbatim ... FAILED
+test r_rev_w25_madvise::tests::carrier_identity_verbatim ... FAILED
+test r_rev_w25_madvise::tests::defect_1_w25mad_rev1_eiu_offset_fabricated ... FAILED
+test r_rev_w25_madvise::tests::defect_2_w25mad_rev2_foreign_sweep_ambient ... FAILED
+test r_rev_w25_madvise::tests::defect_3_w25mad_rev3_rows_unsorted ... FAILED
+test r_w25_itimer::tests::stage_span_reaimed ... FAILED
+
+classification:
+  (a) defect_1/2/3_w25mad_rev*           -- this lane's own pins,
+      EXPECTED-RED by design (assert FIXED state; corr lane heals)
+  (b) r_rev_w25_madvise::carrier_identity_verbatim -- stale-build
+      artifact: the suite compiled the pin file before the
+      iter1_log_sha256 '='-needle fix landed on disk. Serial re-run
+      post-fix: 16 passed / 3 failed (only the defect_*),
+      'cargo test --lib r_rev_w25_madvise::' verbatim.
+  (c) r_corr_w25_itimer::corr_rev4_merged_frame_provenance,
+      r_rev_w25_itimer::stage_span_chain_verbatim,
+      r_w25_itimer::stage_span_reaimed -- foreign pins asserting
+      superseded armed literals (limit: 4068 / the pre-madvise
+      stage_span sha); superseded by THIS reviewed merge's
+      4068 -> 4069 re-aim -- ambient committed-delta reds the
+      integrator leaves on the cell it supersedes (the itimer
+      two also red in the lane's own base/head snapshots).
+
+=== healed-by-merge set (comm -23) -- verbatim
+test r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes ... FAILED
+classification: red at base detached 91283b8ca, green at head --
+  the merge's own committed delta, not this lane's surfaces.

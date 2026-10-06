@@ -1,0 +1,49 @@
+=== F-1: sidecar gloss vs committed code
+--- sidecar kernel/logs/solo-integration/w25-madvise.cmd.txt :103-104 ---
+    eiu  -- madvise(map+0x123, ...) earns -EINVAL: the
+            unaligned-addr door.
+--- committed code: tools/linux-guest/src/w25-madvise-init.c eiu leg ---
+513-        fail(&ln, "eib");
+514-
+515:    r = w25mad_madvise(map + 1, 8192, W25MAD_MADV_DONTNEED);
+516-    n_mv++;
+517-    v_eiu = (r == -W25MAD_EINVAL);
+518-    w25_ln_str(&ln, "veridian-ldd guest: w25mad eiu rc=");
+519-    w25mad_i64(&ln, r);
+520-    w25_ln_str(&ln, " ok=");
+521-    w25_ln_u32(&ln, (unsigned long)v_eiu);
+verdict: sidecar says madvise(map+0x123, ...); code does w25mad_madvise(map + 1, 8192, ...)
+host probe confirms the code's door: unaligned(map+1) -> errno=22
+
+=== F-2: sidecar foreign-census sweep vs the run's own done lines
+--- sidecar :172-180 ---
+  inert by construction. Recorded, not asserted. The
+  sibling lanes' censuses print all-zero on this run (the
+  `[vmm_smoke] w25** done:` lines zeroed; e.g. `w25ma
+  done: ini=0 ...`, `w25mr done: ini=0 ...`) -- honest
+  zeros: the wire never saw their marks under this
+  persona, exactly the counter convention's meaning.
+
+GATES:
+  go/ack emit gate: every counted `w25mad <stage> ` mark is
+--- run's actual done lines ---
+[vmm_smoke] w25rtc done: idx=32 ird=0 drd=30 dwr=2 uip=6 bcd=19 sts=5 ram=0
+[vmm_smoke] w25mf done: mnt=18446744073709551615 mtab=18446744073709551615 opn=18446744073709551615 fd=18446744073709551615 rd=1844674407370
+verdict: 'the w25** done: lines zeroed' falsified -- w25rtc carries
+device-ambient nonzeros (idx=32 drd=30 dwr=2 uip=6 bcd=19 sts=5) and
+w25mf prints u64::MAX never-staged sentinels. Named examples w25ma/w25mr
+are honest zeros; the universal claim is not (F-W25SR-REV-3 class).
+
+=== F-3: ROWS admit position vs sorted convention
+--- lib.rs ROWS window :13530-13534 ---
+13522:        "| w25-memfd-seal |", /* Re-aim (w25-memfd-seal): this lane's ledger row admitted sorted */
+13523:        "| w25-memfd-seal-rev |", /* Re-aim (rev-w25-memfd-seal): review ledger row admitted sorted (pair-adjacent to the impl row) */
+13525:        "| w25-mmap-fault |", /* Re-aim (w25-mmap-fault): this lane's ledger row admitted sorted */
+13526:        "| w25-mmap-fault-rev |", /* Re-aim (rev-w25-mmap-fault): review ledger row admitted sorted (pair-adjacent to the impl row) */
+13527:        "| w25-mount-api |", /* Re-aim (w25-mount-api): this lane's ledger row admitted sorted */
+13528:        "| w25-mount-api-rev |", /* Re-aim (rev-w25-mount-api): review ledger row admitted sorted (pair-adjacent to the impl row) */
+13530:        "| w25-mount-fs |", /* Re-aim (w25-mount-fs): this lane's ledger row admitted sorted */
+13531:        "| w25-mount-fs-rev |", /* Re-aim (rev-w25-mount-fs): review ledger row admitted sorted (pair-adjacent to the impl row) */
+sorted slot for | w25-madvise | precedes | w25-memfd-seal | (madvise < memfd);
+committed position is pair-adjacent after | w25-mremap | -- the only impl
+row not at sorted position (F-W15ED-REV-6 class; MODS admit IS sorted).
