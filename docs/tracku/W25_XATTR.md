@@ -107,6 +107,11 @@ size probe + read, update-in-place, and list legs;
 -ENODATA verify; `cls` = the umount teardown; `cnt` = the
 call ledger; `all` = the aggregate.
 
+The run's verbatim tail (carrier log):
+
+    [guest] veridian-ldd guest: w25xa all ini=1 mnt=1 sd=1 set=1 get=1 up2=1 lst=1 eno=1 ndt=1 crp=1 lsu=1 lnk=1 fds=1 rmv=1 lrm=1 frm=1 cls=1 cnt=1 ok=1
+    [vmm_smoke] w25xa done: ini=1 mnt=1 sd=1 set=1 get=1 up2=1 lst=1 eno=1 ndt=1 crp=1 lsu=1 lnk=1 fds=1 rmv=1 lrm=1 frm=1 bnd=0 cls=1 cnt=1 all=1 sx=8 gx=10 lx=3 rx=3
+
 Evidence: `kernel/logs/w25-xattr/carrier-release.
 host-smp1-m768.log` (+ `.cmd.txt`), sidecar
 `kernel/logs/solo-integration/w25-xattr.cmd.txt`, host
