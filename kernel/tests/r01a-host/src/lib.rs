@@ -11574,6 +11574,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge37", /* Re-aim (audit-merge-37): this lane's pin mod admitted sorted */
         "r_audit_merge38", /* Re-aim (audit-merge-38): this lane's pin mod admitted sorted */
         "r_audit_merge39", /* Re-aim (audit-merge-39): this lane's pin mod admitted sorted */
+        "r_audit_merge40", /* Re-aim (audit-merge-40): this lane's pin mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
@@ -12741,6 +12742,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-37 |", /* Re-aim (audit-merge-37): this lane's ledger row admitted sorted */
         "| audit-merge-38 |", /* Re-aim (audit-merge-38): this lane's ledger row admitted sorted */
         "| audit-merge-39 |", /* Re-aim (audit-merge-39): this lane's ledger row admitted sorted */
+        "| audit-merge-40 |", /* Re-aim (audit-merge-40): this lane's ledger row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
         "| audit-pm-internals |", /* Re-aim (audit-pm-internals): this lane's ledger row admitted sorted */
@@ -25161,6 +25163,7 @@ pub mod r_rev_w25_openat2;
 pub mod r_corr_w25_landlock;
 
 
+
 // LANE w25-io-uring -- the first io_uring(7) ring-pair path
 // end-to-end in the guest (branched off
 // `origin/wave1/integration` tip `3c05ad877`; persona
@@ -25273,3 +25276,27 @@ pub mod r_rev_w25_io_uring;
 // successor_admits hatch. /* Re-aim (w25-netlink-route):
 // this lane's END decl */
 pub mod r_w25_netlink_route;
+
+
+// LANE audit-merge-40 -- integrator-quality audit of the
+// window fb7086b80..2a119ae9c on wave1/integration (seven
+// merges + integrator heal 2a119ae9c): verdict 1c/0M/2m/1n
+// -- c-AM40-1 the e0c18f769 staging denial (band 4054 under
+// union demand 167) healed by the 3980afc3a getrandom union
+// re-measure (armed 4055, ELF re-measure reproduced byte-
+// exact); m-AM40-1 the 3c05ad877 prov-clause opener drop
+// healed verbatim at d17523acd; m-AM40-2 the armed-band
+// drift family (sixteen `limit: 4054` sites) healed by
+// 2a119ae9c (3 sites) + this lane's sanctioned re-anchors
+// (13 live sites + chained + demand-160 recount 4 -> 7);
+// n-AM40-1 the rev/w25-clone3 doc-only landing. Pins
+// kernel/tests/r01a-host/src/r_audit_merge40.rs; docs
+// docs/audits/AUDIT-MERGE-40.md + docs/tracku/
+// AUDIT_MERGE40.md; sidecar kernel/logs/solo-integration/
+// audit-merge-40.cmd.txt; gate logs kernel/logs/
+// audit-merge-40/. .gitignore +2 negations
+// !kernel/logs/audit-merge-40/**/*.{log,txt}. TRACK-U +1
+// END row | audit-merge-40 |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (audit-merge-40): this lane's END decl */
+pub mod r_audit_merge40;

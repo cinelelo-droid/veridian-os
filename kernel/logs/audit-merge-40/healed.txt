@@ -1,0 +1,2 @@
+r_corr_ext_smp_pins::tests::corr_reaimed_literals_verified
+r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes

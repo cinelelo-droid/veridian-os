@@ -444,7 +444,7 @@ mod tests {
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4054", /* Re-aim (integrator): fanotify union; re-anchored 4051 -> 4054 across the timerfd/pidfd/clone3 unions (sanctioned armed-band re-anchor) */
+            "limit: 4055", /* Re-aim (integrator): fanotify union; re-anchored 4051 -> 4054 across the timerfd/pidfd/clone3 unions (sanctioned armed-band re-anchor) */
             "Re-aim (w25-fanotify, FEATURED re-measure)",
             "agent.ld-linked",
         ] {

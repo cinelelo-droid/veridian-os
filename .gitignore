@@ -1450,6 +1450,7 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/corr-w25-landlock/**/*.log
 !kernel/logs/corr-w25-landlock/**/*.txt
 
+
 # w25-io-uring lane evidence dir (carrier log + gate logs live
 # under kernel/logs/w25-io-uring/).
 !kernel/logs/w25-io-uring/**/*.log
@@ -1474,3 +1475,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # live under kernel/logs/w25-netlink-route/).
 !kernel/logs/w25-netlink-route/**/*.log
 !kernel/logs/w25-netlink-route/**/*.txt
+
+# audit-merge-40 lane gate logs (paired base-vs-head suite
+# logs + sorted FAILED lists + the comm diff live under
+# kernel/logs/audit-merge-40/).
+!kernel/logs/audit-merge-40/**/*.log
+!kernel/logs/audit-merge-40/**/*.txt
