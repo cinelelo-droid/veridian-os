@@ -1,0 +1,267 @@
+# rev-w25-ppoll -- hostile independent review of
+# w25-ppoll (merged at bc69d2079 onto wave1/integration;
+# parents 54880b850 integration side / 0440c6373 lane tip;
+# lane base ccd09a80b). Sidecar file: the solo-integration
+# convention is a cmd.txt per lane -- this records what was
+# re-derived and the live-check read-out.
+
+TIMESTAMP: 2026-10-06 UTC (hostile re-derivation + paired suite)
+BRANCH:    review/w25-ppoll (off wave1/integration tip
+           bc69d2079 -- the w25-ppoll merge itself; the tip
+           at review time IS the reviewed merge)
+LANE:      w25-ppoll-rev
+PR BASE:   wave1/integration
+VERDICT:   REVISE -- 1C/0M/0m/2nn. One critical: the
+           stage_span clause's "merged-tip" measure is the
+           LANE HEAD's -- the recorded sha256 0cc0094f..9cd1
+           reproduces byte-exact from 0440c6373 on this box
+           while the true merged-tip build is a99584b3..f82b4
+           (139+16+11 = 166 PT_LOAD pages = demand 183); the
+           armed band 3888..4069 under-covers by 2 pages and
+           the loader's stage_demand_fits preflight refuses
+           the vmm_smoke spawn on bc69d2079 -- the carrier is
+           dead on arrival until the band re-arms to 4071.
+           Everything else re-derives byte-exact: all 21 w25pp
+           stage marks verbatim at their own line numbers in
+           wire order, every field decode honest (masked-
+           pending + restore-delivery proven by the guest wire
+           AND by an independent host strace), the census
+           machinery counts once per stage at both scan sites
+           plus the five-field ledger, the persona and pack
+           artifacts rebuild byte-identical to the recorded
+           shas, the paired-suite comm record recomputes
+           exactly (12 head-only = the two sanctioned
+           integrator classes, 0 healed), and merge scope is
+           exactly the declared 19 files with zero production
+           bytes. Two nits: the ns-precision claim over-states
+           a floor-ms bound; the si_code latch is emitted but
+           verdict-unbound.
+
+REVIEWED SURFACES (committed tree, never trusted):
+  kernel/tests/r01a-host/src/r_w25_ppoll.rs         impl pins
+  tools/linux-guest/src/w25-ppoll-init.c            persona main
+  tools/linux-guest/src/w25-ppoll-uart.h            COM1/door emitters
+  tools/linux-guest/pack-w25-ppoll-initramfs.sh     packer
+  docs/tracku/W25_PPOLL.md + TRACK-U row + lib.rs
+  init/src/loader.rs stage_span mega-line (armed limit: 4069)
+  kernel/logs/w25-ppoll/carrier-release.host-smp1-m768.log
+    sha256 d66fb9ffcfe3f13de7952199c80247e63264a9797dcd4f8455687ee7b833c3a1
+    102,953 lines; cmd.txt marker_misses=0, exit_status=0,
+    iter1_log_sha256 match, smp=1 memory_mib=768
+    mode=linux-guest-carrier; teardown :102953.
+  kernel/logs/w25-ppoll/{suite-base-ccd09-failed,
+    suite-head-failed,comm-head-only,comm-healed}.txt
+
+FINDINGS:
+  F-W25PP-REV-1 (C)      The stage_span clause's "merged-tip"
+    measure is the LANE HEAD's. init/src/loader.rs:2804
+    records "164 PT_LOAD pages (137+16+11) = demand 181 ...
+    limit 4068 -> 4069; merged-tip ELF sha256 0cc0094f..9cd1".
+    Re-derived on this box (verbatim RUSTFLAGS, features
+    w22-virtio-console, fresh CARGO_TARGET_DIR, twice --
+    identical sha both times): lane head 0440c6373 builds
+    EXACTLY 0cc0094f..9cd1 (164 pages, demand 181); the true
+    merged-tip build is a99584b3..f82b4 (139+16+11 = 166
+    pages, demand 183). The merge unioned the w25-madvise
+    census arms + done print + r_ext_cap_rights's vmm_smoke
+    bytes: +2 first-LOAD pages the clause never saw. The
+    "limit 4068 -> 4069" transition is the lane BRANCH's
+    arming (ccd09a80b 4068 -> 0440c6373 4069); on the merged
+    tree the literal was 4069 at BOTH parents and the merge
+    moved the comment tail only. Consequence: armed 4069 vs
+    demand 183 fails claim_span::stage_demand_fits
+    (claim_span.rs:186 via loader.rs:4074): 3888+183=4071 >
+    4069 -- the loader refuses the vmm_smoke domain spawn at
+    preflight; every linux-guest-carrier run on bc69d2079 dies
+    at preflight until the band re-arms (headroom to 4096
+    permits 4071). Same class as F-W25FP-REV-1 /
+    F-W25SC-REV-*: a recorded measure that does not cover the
+    tree it claims. Nobody ran the carrier on the merged tip
+    (the log is a lane-head run -- the union's w25mad done:
+    print is absent from its census tail), so the refusal was
+    never observed in vivo.
+    Pin: defect_C_w25pp_rev1_stage_span_under_armed.
+    Evidence: kernel/logs/rev-w25-ppoll/stage-span-measure.txt.
+  F-W25PP-REV-2 (nn)     w25-ppoll-init.c:358-360 claims the
+    slp bound proves "the ns-precision field is honored (a
+    ms-truncating door would answer early)" -- but v_slp =
+    (r == 0 && el >= 60) and v_pst = (r == 0 && el >= 65) are
+    floor-MILLISECOND bounds on a floor-ms-emitted el; a door
+    truncating the ask to its ms floor (60.0/65.0) still
+    passes, so the claimed discrimination does not exist. The
+    asks' sub-ms tails (.5/.25) are exactly what the bounds
+    cannot see. Evidence stays honest (ask + el emitted
+    verbatim); the claim it is said to prove is over-stated.
+    Fixed: emit + bind a sub-ms elapsed field (elus >= 60500 /
+    >= 65250) or withdraw the claim.
+    Pin: defect_n_w25pp_rev2_ns_precision_bound.
+  F-W25PP-REV-3 (nn)     The si_code latch is emitted but
+    verdict-unbound: w25pp_f_code latches si[2] on delivery
+    and the msk mark carries `code=128` (SI_KERNEL -- the
+    strongest witness that the delivered signal is the
+    setitimer arm rather than a stray SI_USER kill), but v_msk
+    binds only h0/h1/sig/sno/el; the psm leg emits no code=
+    field at all. A kernel answering a wrong si_code passes
+    every latched verdict. Fixed: v_msk binds w25pp_f_code and
+    psm emits its own code= field.
+    Pin: defect_n_w25pp_rev3_sicode_latch_unbound.
+
+RE-DERIVED TRUE (byte-exact, from committed bytes):
+  * merge identity + scope: bc69d2079 = merge of
+    54880b850 + 0440c6373 (lane base ccd09a80b);
+    `git diff --name-only 54880b850 bc69d2079` = the
+    declared 19 files, ZERO kernel/src/shared/
+    libveridian bytes.
+  * carrier identity: 102,953 lines, sha256 d66fb9ff ==
+    iter1_log_sha256; marker_misses=0; exit_status=0;
+    teardown :102953; zero `w25pp fail`, zero
+    panic/Oops/BUG: lines.
+  * all 21 stage marks verbatim at their own line numbers
+    in wire order (:33069 ini -> :57742 all -> :102943
+    `w25pp done:` census all-1s + pp=8 ps=5 tm=2 st=3 dl=3
+    -> :102953 teardown), each a singleton.
+  * field decodes honest: ini pid=1 ppid=0; ins rc=0; sp
+    a=3 b=4; pip r=5 w=6; tfc rc=7 fd=7; tfd rc=1 rv=1
+    exp=1 el=3606 (guest-tick latency; the lane's two-pass
+    record discloses why the upper bound dropped); slp
+    rc=0 ns=60500000 el=123; rdy rc=1 rv=1 el=0; tmo rc=0
+    el=125; msk rc=0 h0=0 h1=1 sig=14 sno=14 code=128
+    el=362 (mask held the 60ms arm pending inside the
+    300ms window; delivery latched SIGALRM/SI_KERNEL on
+    restore); ein rc=-4 hit=2 el=119 (unmasked 50ms arm
+    cuts the 400ms wait, -EINTR); psr rc=1 bit=1; pst rc=0
+    el=120; psm rc=0 hit=3 el=358 (two-word pack); eiv/eis
+    rc=-22 x2; efa/efb rc=-14 x2; cls u=5; cnt pp=8 ps=5
+    tm=2 st=3 dl=3.
+  * host reproduction: the repacked init under `strace -f
+    unshare -Umpf --mount-proc` on this box's 6.8.0-1061-aws
+    (the carrier's own host kernel class) decodes every door
+    verbatim -- ppoll NULL-fd {60.5ms}=0 Timeout; ready-fd
+    ppoll =1 left {299.998ms}; empty-pipe {55ms}=0 Timeout;
+    masked `ppoll(NULL,0,{300ms},[ALRM],8)=0 Timeout` then
+    `--- SIGALRM SI_KERNEL ---` + `rt_sigreturn({mask=[]})`
+    (pending-in-window, delivered on restore -- the guest's
+    claim verbatim); unmasked `ppoll(NULL,0,{400ms}) = ?
+    ERESTARTNOHAND` -> SIGALRM -> `rt_sigreturn = -1 EINTR`;
+    pselect6 ready =1 in [4]; `pselect6(..,{65.25ms})=0
+    Timeout`; the two-word pack `{sigmask=[ALRM],
+    sigsetsize=8} = 0 Timeout` + SI_KERNEL on restore;
+    -EINVAL x2 on tv_nsec=1e9; -EFAULT x2 at 0xdeadbee0;
+    five close()=0; park in pause(). Door counts
+    independent of the persona's ledger: ppoll=8,
+    pselect6=5, setitimer=3, timerfd=2 (host-verify.txt).
+  * census machinery: 26 `let mut w25pp_*` decls (:13922..;
+    21 stages + pp/ps/tm/st/dl ledgers), 42 unguarded arms
+    = 21 needles x2 scan sites (:18911.. completed-line +
+    :25007.. pending flush), `fn w25pp_dec_field` :11147
+    fed uart.line(n)/uart.line(uart.pending()) at both
+    sites with space-prefixed " pp=" needles (the prefix
+    dodges the `w25pp` self-suffix), `w25pp done:` print
+    :27901 after `w25mad done:` :27843 (chronological on
+    the merged tree).
+  * persona source: call ledger 8 `w25pp_ppoll(` (tfd slp
+    rdy tmo msk ein eiv efa) + 5 `w25pp_pselect6(` (psr pst
+    psm eis efb) + 2 timerfd doors + 3 `w25pp_arm_alarm(`
+    sites (the setitimer door confined inside the helper);
+    `dl=` emitted from w25pp_hit and v_cnt binds
+    `w25pp_hit == 3`; emit-after-check per stage (mark
+    flushes after its verdict computes, fail() parks
+    honestly-labeled ok=0); `w25pp fail` is a
+    prefix-dodging needle; w25rz hush marks outside the
+    census; `ok` conjoins the 19 v_* + all parks.
+  * persona + pack rebuild byte-exact: init ELF sha256
+    dd9bed57dde3350e92240c728f55c8390b8844f6a0f719ddf1809bb1affa3e95,
+    cpio sha256
+    7ced1abd860e4b6e01e7546e0e220cfe5c549ef4f54d14ef27d5603d07da4395,
+    pack mode 100755 (pack-rerun.txt).
+  * stage_span record chain: armed `base: 3888, limit:
+    4069` at loader.rs :2804; the ppoll clause's own
+    literals sit verbatim (164 PT_LOAD pages
+    (137+16+11) = demand 181; limit 4068 -> 4069;
+    merged-tip ELF sha256 0cc0094f..); armed literals
+    re-derived at ccd09a80b=4068 / 0440c6373=4069 /
+    54880b850=4069 / bc69d2079=4069 (UNCHANGED at merge --
+    the merged-tree diff moved the comment tail only).
+    What the record MEANS is F-1.
+  * novelty: zero w25pp/w25-ppoll/w25pp_dec_field bytes at
+    54880b850.
+  * lane records honest where checkable: sidecar's carrier
+    claims all match the committed log; suite tails match
+    the committed lists (870/882); the comm files recompute
+    exactly -- comm -13 = the committed 12-line
+    comm-head-only.txt (8 foreign review_bookkeeping pins
+    displaced by the lane's +1 TRACK-U END row + 4
+    stage_span/corr_rev4 pins displaced by the armed
+    literal moving -- the two sanctioned integrator
+    classes), comm -23 = empty = comm-healed.txt;
+    head-vs-base arithmetic consistent (11384/882 vs
+    11388/870). (comm-recompute.txt)
+
+HOSTILE METHOD: every check re-derived from committed
+  bytes by this review lane -- merge parents + diff
+  scope, the 21 marks' line numbers + field decodes,
+  census decl/arm/dec-site counts, persona call-sites
+  counted from source, persona + pack rebuilt and sha'd,
+  armed literals `git show <rev>:init/src/loader.rs`
+  literal windows at the four points (no merge_base()/HEAD
+  diff shortcuts), the FEATURED union ELF rebuilt from
+  source at all three points with the verbatim RUSTFLAGS
+  (fresh CARGO_TARGET_DIR; the tip built twice -- identical
+  sha), the persona re-run on the host kernel under
+  strace+unshare decoding every door, and the comm
+  directions recomputed against the lane's own committed
+  suite files. Where the record claimed something
+  checkable, the record is the falsifiable object.
+
+GATES (verbatim records in kernel/logs/rev-w25-ppoll/):
+  * paired r01a-host suite, SERIALLY (cd /tmp,
+    RUST_MIN_STACK=16777216, R01A_HOST_REPO_ROOT=<wt>,
+    per-leg CARGO_TARGET_DIR):
+      base (detached 54880b850): test result: FAILED.
+        11421 passed; 896 failed; 19 ignored (148.12s)
+      head (review tip 7a648daaf): test result: FAILED.
+        11441 passed; 902 failed; 19 ignored (149.70s)
+      head-only reds (comm -13): this review's three
+        defect_* pins + the comm-bootstrapped
+        rev_bookkeeping/suite_second_pass at measure time
+        (the suite evidence files did not exist yet) + 14
+        foreign committed-delta scope/bookkeeping trips on
+        the review branch's added record files -- see
+        suite-comm.txt.
+      base-only reds (comm -23): 13 foreign
+        bookkeeping/census/production_bytes pins healed by the
+        merged tip's own committed surface (the merge's TRACK-U
+        diff lands the 11 backlog rows incl. w25-madvise /
+        w25-mremap / w25-scm-rights / ept-fixes-review+corr;
+        the integrator heals inside this merge re-base the
+        mremap census pins).
+      zero r_w25_ppoll::tests::* reds; zero impl-module
+        reds; own green pins all pass; the three defect_*
+        are red-by-design
+  * `bash tools/check-abi-freeze.sh`: PASS (all 74
+    manifest-touching transitions amendment-covered;
+    frozen surface identical to committed manifest).
+  * `cargo +nightly-2026-09-02 check -p vmm_smoke
+    --target x86_64-unknown-none`: clean (3 pre-existing
+    dead-code warnings in linux_leg.rs).
+  * `rustfmt +nightly-2026-09-02 --edition 2021 --check`
+    on kernel/tests/r01a-host/src/r_rev_w25_ppoll.rs:
+    clean.
+  * US-ASCII scan on all authored files: clean.
+
+SECOND PASS (own-lane record honesty):
+  * MODS `"r_rev_w25_ppoll"` inserted sorted between
+    r_rev_w25_posix_timer / r_rev_w25_process_lifecycle;
+    ROWS `"| w25-ppoll-rev |"` pair-adjacent after
+    `"| w25-ppoll |"`; END decl `pub mod r_rev_w25_ppoll;`
+    appended after r_w25_ppoll's with the lane comment;
+    TRACK-U `| w25-ppoll-rev |` END row appended.
+  * Authored files: r_rev_w25_ppoll.rs (the green
+    re-derivation + own-record pins + three defect_*
+    expected-red), this sidecar, the review doc, the
+    TRACK-U END row, .gitignore +2,
+    kernel/logs/rev-w25-ppoll/ evidence files. ZERO
+    kernel/src/shared/libveridian/vmm_smoke/init/src/tools/
+    impl-pin/doc edits.
+  * EXPECTED-RED: the three defect_* pins assert FIXED
+    states and stay red until the corr lane lands them.
