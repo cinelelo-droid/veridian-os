@@ -1,0 +1,77 @@
+# rev-w25-xattr evidence slices -- verbatim needles from the committed carrier.
+# carrier: kernel/logs/w25-xattr/carrier-release.host-smp1-m768.log (100,150 lines, sha256 4d3ecf983eec431841f82d16f055193cfab73e9fca7638e3937bbab053784d94)
+
+=== 1. carrier identity: BUG-substring lines (all TIMER DEBUG; zero real panic/Oops/BUG:/vec=0xd) + teardown ===
+206:[TIMER DEBUG] cpu=0 tick=1
+208:[TIMER DEBUG] cpu=0 tick=2
+210:[TIMER DEBUG] cpu=0 tick=3
+100150:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+=== 2. w25nz hush marks (uncounted early-wire class) ===
+30319:[guest] veridian-ldd guest: w25nz printk-mute rc=1
+31235:[guest] veridian-ldd guest: w25nz echo-off n/a
+32006:[guest] veridian-ldd guest: w25nz mounts=4
+
+=== 3. the nineteen w25xa stage marks, own line numbers, wire order ===
+33064:[guest] veridian-ldd guest: w25xa ini pid=1 ppid=0 ok=1
+33946:[guest] veridian-ldd guest: w25xa mnt rc=0 ok=1
+35135:[guest] veridian-ldd guest: w25xa sd fd=3 wr=5 cl=0 ln=0 ok=1
+36017:[guest] veridian-ldd guest: w25xa set rc=0 ok=1
+37339:[guest] veridian-ldd guest: w25xa get sz=5 rc=5 eq=1 txt=hello ok=1
+38485:[guest] veridian-ldd guest: w25xa up2 src=0 vrc=6 eq=1 ok=1
+39521:[guest] veridian-ldd guest: w25xa lst rc=11 hit=1 ok=1
+40424:[guest] veridian-ldd guest: w25xa eno rc=-2 ok=1
+41350:[guest] veridian-ldd guest: w25xa ndt rc=-61 ok=1
+42430:[guest] veridian-ldd guest: w25xa crp cr=-17 rp=-61 ok=1
+43333:[guest] veridian-ldd guest: w25xa lsu rc=-1 ok=1
+44743:[guest] veridian-ldd guest: w25xa lnk src=0 fol=-61 v=3 eq=1 hit=1 ok=1
+46131:[guest] veridian-ldd guest: w25xa fds fd=3 src=0 grc=2 eq=1 hit=1 ok=1
+47189:[guest] veridian-ldd guest: w25xa rmv rc=0 vrc=-61 ok=1
+48247:[guest] veridian-ldd guest: w25xa lrm rc=0 vrc=-61 ok=1
+49415:[guest] veridian-ldd guest: w25xa frm rc=0 vrc=-61 cl=0 ok=1
+50296:[guest] veridian-ldd guest: w25xa cls rc=0 ok=1
+51530:[guest] veridian-ldd guest: w25xa cnt sx=8 gx=10 lx=3 rx=3 ok=1
+54657:[guest] veridian-ldd guest: w25xa all ini=1 mnt=1 sd=1 set=1 get=1 up2=1 lst=1 eno=1 ndt=1 crp=1 lsu=1 lnk=1 fds=1 rmv=1 lrm=1 frm=1 cls=1 cnt=1 ok=1
+
+=== 4. census line (chronological after w25cp's print) + sibling census tail ===
+1	[vmm_smoke] w25ma done: ini=0 dir=0 fso=0 fsb=0 cfg=0 cre=0 seq=0 fsm=0 mov=0 rw=0 otr=0 cln=0 um2=0 cnt=0 bnd=0 all=0 mounts=0 umounts=0 files=0
+2	[vmm_smoke] w25cp done: ini=0 get=0 set=0 inv=0 esr=0 snm=0 gnm=0 brd=0 bin=0 dmp=0 bad=0 bnd=0 cls=0 cnt=0 all=0 cg=0 cs=0 pc=0
+3	[vmm_smoke] w25xa done: ini=1 mnt=1 sd=1 set=1 get=1 up2=1 lst=1 eno=1 ndt=1 crp=1 lsu=1 lnk=1 fds=1 rmv=1 lrm=1 frm=1 bnd=0 cls=1 cnt=1 all=1 sx=8 gx=10 lx=3 rx=3
+:100140 [vmm_smoke] w25ma done: ini=0 dir=0 fso=0 fsb=0 cfg=0 cre=0 seq=0 fsm=0 mov=0 rw=0 otr=0 cln=0 um2=0 cnt=0 bnd=0 all=0 mounts=0 umounts=0 files=0
+:100141 [vmm_smoke] w25cp done: ini=0 get=0 set=0 inv=0 esr=0 snm=0 gnm=0 brd=0 bin=0 dmp=0 bad=0 bnd=0 cls=0 cnt=0 all=0 cg=0 cs=0 pc=0
+:100142 [vmm_smoke] w25xa done: ini=1 mnt=1 sd=1 set=1 get=1 up2=1 lst=1 eno=1 ndt=1 crp=1 lsu=1 lnk=1 fds=1 rmv=1 lrm=1 frm=1 bnd=0 cls=1 cnt=1 all=1 sx=8 gx=1
+
+=== 5. foreign staged feed (inert -- delivered, unconsumed) ===
+4484:[vmm_smoke] w24 hvc0in staged n=34
+
+=== 6. singletons: every w25xa <stage> mark occurs exactly once ===
+w25xa ini : 1
+w25xa mnt : 1
+w25xa sd : 1
+w25xa set : 1
+w25xa get : 1
+w25xa up2 : 1
+w25xa lst : 1
+w25xa eno : 1
+w25xa ndt : 1
+w25xa crp : 1
+w25xa lsu : 1
+w25xa lnk : 1
+w25xa fds : 1
+w25xa rmv : 1
+w25xa lrm : 1
+w25xa frm : 1
+w25xa cls : 1
+w25xa cnt : 1
+w25xa all : 1
+
+=== 7. no fail/bnd mark class fired ===
+w25xa fail : 0
+w25xa bnd  : 0
+
+=== 8. all-zero sibling w25* done: census count (sidecar claims fifty; actual below) ===
+56
+=== nonzero w25* done: lines (explained) ===
+[vmm_smoke] w25rtc done: idx=32 ird=0 drd=30 dwr=2 uip=6 bcd=19 sts=5 ram=0
+[vmm_smoke] w25mf done: mnt=18446744073709551615 mtab=18446744073709551615 opn=18446744073709551615 fd=18446744073709551
+[vmm_smoke] w25xa done: ini=1 mnt=1 sd=1 set=1 get=1 up2=1 lst=1 eno=1 ndt=1 crp=1 lsu=1 lnk=1 fds=1 rmv=1 lrm=1 frm=1 b
