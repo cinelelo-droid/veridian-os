@@ -1543,3 +1543,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # suite logs live under kernel/logs/rev-w25-keyctl/).
 !kernel/logs/rev-w25-keyctl/**/*.log
 !kernel/logs/rev-w25-keyctl/**/*.txt
+
+# w25-cap-prctl lane's carrier + gate logs (see
+# kernel/logs/w25-cap-prctl/).
+!kernel/logs/w25-cap-prctl/**/*.log
+!kernel/logs/w25-cap-prctl/**/*.txt
