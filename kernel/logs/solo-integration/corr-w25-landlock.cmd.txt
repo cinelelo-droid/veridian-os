@@ -1,0 +1,174 @@
+LANE:      corr-w25-landlock (corr/w25-landlock)
+           -- the corrective lane closing the three
+           findings of the hostile review rev-w25-landlock
+           (docs/tracku/reviews/w25-landlock.md,
+           REVISE 0C/0M/1m/2n; the review merged at
+           d17523acd on wave1/integration). The frozen
+           defect_*_w25ll_rev* pins in
+           kernel/tests/r01a-host/src/r_rev_w25_landlock.rs
+           assert the corrected states; F-W25LL-REV-1 was
+           integrator-owned and already healed at the merge
+           (its pin reads green at this lane's base), so
+           this lane's real fixes close the two n findings.
+TIMESTAMP: 2026-10-06 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-corr-landlock
+           (lane branched off origin/wave1/integration tip
+           d17523acd -- the review's own merge commit)
+BASE:      wave1/integration @d17523acd (paired worktree
+           /tmp/corr-w25ll-base, detached)
+BRANCH:    corr/w25-landlock (lane corr-w25-landlock)
+PR:        base wave1/integration, title
+           `corr-w25-landlock`
+VERDICT:   all three findings closed -- F-W25LL-REV-1
+           verified integrator-healed at the base tip (not
+           edited by this lane), the two record findings
+           fixed on this lane's surfaces, and every defect
+           pin's FIXED condition holds at head.
+
+           Closures:
+           (1) F-W25LL-REV-1 (m, integrator-owned
+               union-loss): the 3c05ad877 merge resolve
+               dropped the landlock prov clause's `/*
+               Re-aim (w25-` opener at
+               init/src/loader.rs:2804, leaving ` landlock,
+               FEATURED re-measure):` bare and the impl
+               pin r_w25_landlock::stage_span_reaimed red
+               at the reviewed tip. At this lane's base
+               (d17523acd -- the review's own merge into
+               wave1/integration) the clause already reads
+               `/* Re-aim (w25-landlock, FEATURED
+               re-measure): the eleven w25ll census arms
+               ...` verbatim after the `(integrator,
+               w25-clone3 union)` clause's `*/` -- healed
+               integrator-side before this lane branched.
+               Verified, not authored: the lane delta
+               carries zero init/ bytes.
+           (2) F-W25LL-REV-2 (n): TRACK-U :1321's
+               `| w25-landlock |` row quoted the :42952
+               garble `prhintk-omute rc=1w` single-spaced;
+               the carrier's verbatim bytes are
+               `prhintk-omute  rc=1w` (TWO spaces -- the
+               byte-loss situs mid-word is the record's
+               evidentiary value; the impl sidecar already
+               quotes it correctly). Fixed: the row's
+               backtick quote now carries both spaces
+               byte-exact.
+           (3) F-W25LL-REV-3 (n): docs/tracku/
+               W25_LANDLOCK.md :122 named `w25fp fed`
+               among the marks paced "onto COM1 RX during
+               the run" -- the committed carrier carries
+               zero `w25fp fed` (the w25fp script's 220
+               bytes staged, `stq=220` in the zero-fielded
+               `w25fp done:` census :103409, but the fed
+               latch never fired this run; only `w24 m fed
+               gen=0 @exits=1` printed at :9589). Fixed:
+               the feed sentence names `w24 m fed` as this
+               run's fed mark and discloses the w25fp
+               latch staged-but-unfired with its staged
+               count.
+
+FINDINGS CLOSED: 3 / 3
+  F-W25LL-REV-1 (m) integrator-side -- verified healed at
+    the base tip (prov clause opener verbatim at
+    init/src/loader.rs:2804); not edited by this lane
+  F-W25LL-REV-2 (n) lane-side -- TRACK-U `| w25-landlock |`
+    row's garble quote byte-exact (two spaces)
+  F-W25LL-REV-3 (n) lane-side -- W25_LANDLOCK.md feed claim
+    names `w24 m fed` (:9589) + discloses the
+    staged-but-unfired w25fp latch (stq=220 :103409)
+
+SCOPE: record surfaces only. Zero kernel/src / shared /
+  init / libveridian / vmm_smoke / tools bytes. The frozen
+  review pin file (r_rev_w25_landlock.rs) is
+  byte-identical; the review doc delta is append-only
+  (`## Corrective addendum (corr-w25-landlock)` at END,
+  zero deletions); the TRACK-U delta touches only the
+  corrected `| w25-landlock |` row plus the new
+  `| corr-w25-landlock |` END row; the lane-doc delta is
+  one hunk (the foreign staged-feeds paragraph); the impl
+  pin, impl sidecar, and carrier log are byte-identical.
+  Everything else sits on declared record surfaces
+  (.gitignore negations, corr doc, this sidecar, the corr
+  pin file + lib.rs x3 admits, gate logs under
+  kernel/logs/corr-w25-landlock/). Emit-after-check
+  untouched; zero emitted-byte change -- no corrective
+  carrier re-run or persona re-pack owed; the committed
+  carrier stays the runtime evidence.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  head-relative self-purity pins on prior lanes reading
+  this lane's committed bytes inside their frozen scopes
+  (corr_scope_* / impl_scope_zero_production /
+  zero_production_bytes / lane_scope_is_evidence_only /
+  bookkeeping classes -- a prior lane's frozen scope
+  cannot name a successor lane's files; the new
+  docs/TRACK-U/lib.rs/kernel-tests entries trip them by
+  construction). Named in the paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim;
+  full suite logs + sorted FAILED lists under
+  kernel/logs/corr-w25-landlock/):
+  base 814 failed / head 823 failed (suite rc=101 each leg,
+  ambient red the repo carries by design).
+  base-only (healed by this lane -- verbatim):
+    r_rev_w25_landlock::tests::defect_n_w25ll_rev2_tracku_garble_quote_spacing
+    r_rev_w25_landlock::tests::defect_n_w25ll_rev3_doc_feed_latch_unfired
+  head-only (11, all prior-lane frozen-scope self-purity
+  class -- a prior lane's frozen scope cannot name a
+  successor lane's files; sanctioned, integrator-owned):
+    r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+    r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+    r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+    r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+    r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+    r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+  defect_m_w25ll_rev1_prov_clause_opener_lost does not
+  appear in either list: green at base and at head --
+  the integrator heal stood before this lane branched.
+
+GATES (verbatim tails; em-dashes re-encoded `--` for
+  ASCII):
+
+  * paired r01a-host suite (commands in scope above):
+    base tail --
+      test result: FAILED. 11005 passed; 814 failed;
+      19 ignored; 0 measured; 0 filtered out; finished in
+      55.16s
+    head tail --
+      test result: FAILED. 11002 passed; 823 failed;
+      19 ignored; 0 measured; 0 filtered out; finished in
+      57.00s
+    head adds this lane's six corr_* pins, all green;
+    paired diff above.
+
+  * bash tools/check-abi-freeze.sh --
+      PASS (bound proof @ 3553a7e24ba7)
+      (amendment-backed drift): 8 drifted row(s) covered
+      by 1 new marker(s)
+      PASS: no manifest-touching commits since latest
+      gated manifest commit 3553a7e24ba7 -- provenance
+      walk empty
+      PASS: frozen surface identical to committed
+      manifest (regen provenance verified)
+
+  * cargo build -p vmm_smoke --target
+    x86_64-unknown-none --release --features
+    w22-virtio-console --
+      Finished `release` profile [optimized] target(s)
+      in 21.91s
+
+  * rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_corr_w25_landlock.rs --
+    clean, no diff.
+  * US-ASCII: whole-file on r_corr_w25_landlock.rs,
+    CORR_W25_LANDLOCK.md, reviews/w25-landlock.md,
+    W25_LANDLOCK.md, this sidecar; added-lines-only on
+    TRACK-U / lib.rs / .gitignore -- all clean.
+
+  * No carrier re-run owed: record-class fixes only, zero
+    emitted-byte change.

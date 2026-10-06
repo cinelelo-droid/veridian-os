@@ -1441,3 +1441,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/rev-w25-openat2/).
 !kernel/logs/rev-w25-openat2/**/*.log
 !kernel/logs/rev-w25-openat2/**/*.txt
+
+# corr-w25-landlock lane gate logs (paired base-vs-head suite
+# logs + sorted FAILED lists + the diff live under
+# kernel/logs/corr-w25-landlock/).
+!kernel/logs/corr-w25-landlock/**/*.log
+!kernel/logs/corr-w25-landlock/**/*.txt

@@ -285,3 +285,27 @@ the lane's `stage_span_reaimed` pin green again. nn-1 fixes
 the TRACK-U quote; nn-2 fixes the doc sentence. This review's
 lane-tip + merge-result ELF shas (3443a7ca.. / db991f8b..)
 are the record the prov chain already names.
+
+## Corrective addendum (corr-w25-landlock)
+
+Corrective lane `corr/w25-landlock` closing the three
+findings. F-W25LL-REV-1 was integrator-owned and is
+verified healed at the merge result this lane branched
+from (wave1/integration `d17523acd`); the two record
+findings are fixed on this lane's surfaces. Zero edits to
+the findings above.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25LL-REV-1 (m-1) | CLOSED | Verified healed at tip, not edited: `init/src/loader.rs:2804` carries the prov clause verbatim again -- `/* Re-aim (w25-landlock, FEATURED re-measure): the eleven w25ll census arms ...` sits after the `(integrator, w25-clone3 union)` clause's `*/`, and `r_w25_landlock::stage_span_reaimed`'s pinned substring stands. The heal landed integrator-side before this lane branched. |
+| F-W25LL-REV-2 (n-1) | CLOSED | The `| w25-landlock |` TRACK-U row's backtick quote of the :42952 garble now carries the carrier's verbatim two spaces -- `?veridian-ldd guest:e w25qcz prhintk-omute  rc=1w` byte-exact, matching the sidecar's existing correct quote. |
+| F-W25LL-REV-3 (n-2) | CLOSED | `docs/tracku/W25_LANDLOCK.md` no longer names `w25fp fed` among this run's paced marks: the feed sentence records `w24 m fed gen=0 @exits=1` (:9589) as the run's fed mark and discloses the w25fp latch staged-but-unfired (`stq=220` in the zero-fielded `w25fp done:` census :103409, no `w25fp fed` mark in the log). |
+
+Defect pins: `defect_m_w25ll_rev1_prov_clause_opener_lost`
+(already green at the merge result -- the integrator heal
+pre-dates this lane) and `defect_n_w25ll_rev2_tracku_garble_quote_spacing`
++ `defect_n_w25ll_rev3_doc_feed_latch_unfired` (flipped green
+by this lane's fixes) in the frozen
+`kernel/tests/r01a-host/src/r_rev_w25_landlock.rs`. The
+corr module `kernel/tests/r01a-host/src/r_corr_w25_landlock.rs`
+re-derives all three healed states host-side.
