@@ -1689,3 +1689,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/corr-w25-scm-rights/).
 !kernel/logs/corr-w25-scm-rights/**/*.log
 !kernel/logs/corr-w25-scm-rights/**/*.txt
+
+# Re-aim (corr-w25-mremap): this corr lane's gate logs
+!kernel/logs/corr-w25-mremap/**/*.log
+!kernel/logs/corr-w25-mremap/**/*.txt

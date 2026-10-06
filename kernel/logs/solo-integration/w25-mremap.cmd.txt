@@ -153,14 +153,23 @@ CARRIER INVOCATION (verbatim):
   linux_leg.rs and the band was re-aimed to 4067 BEFORE
   this carrier pass, so the union ELF staged clean on the
   first attempt (demand 179 <= 179 armed).
-  Persona design was additionally host-verified before the
-  guest run: the same binary's mark chain on the 6.8 host
-  kernel produces every verdict the guest later printed
-  (the reservation/hole scheme, blocked -ENOMEM, real
-  MAYMOVE relocation, both -EFAULT probes, DONTUNMAP
-  same-size move + old-VMA zero-refault, all refusal
-  doors) -- the guest kernel 6.6.14-0-virt ran the same
-  wire.
+  Persona design was additionally host-probed before the
+  guest run: on the 6.8 host kernel the same binary's
+  door chain reproduces every verdict a real Linux can
+  reach (the reservation/hole scheme, blocked -ENOMEM,
+  both -EFAULT probes, DONTUNMAP same-size move +
+  old-VMA zero-refault, all refusal doors) -- but a
+  same-size MREMAP_MAYMOVE call returns the old VA
+  there (real Linux only relocates a blocked grow;
+  MREMAP_DONTUNMAP alone forces a same-size move), so
+  the persona's `mov` verdict (nva != map) fails on the
+  host and the persona parks before the later marks
+  emit. The mov relocation the wire records is a
+  veridian-specific kernel choice the host cannot
+  produce (corrected by corr-w25-mremap: the earlier
+  record claimed the host produced every guest
+  verdict) -- the guest kernel 6.6.14-0-virt ran the
+  same wire.
 
 FOREIGN STAGED FEEDS:
   The carrier stages a UART input feed for the
@@ -168,11 +177,21 @@ FOREIGN STAGED FEEDS:
   /dev/ttyS0 ONLY for the TCSETS echo-off during hush() and
   never reads the console -- delivered-and-unconsumed,
   inert by construction. Recorded, not asserted. The
-  sibling lanes' censuses print all-zero on this run (the
-  `[vmm_smoke] w25** done:` lines zeroed; e.g. `w25it
-  done: ini=0 ...`, `w25uf done: ini=0 ...`) -- honest
-  zeros: the wire never saw their marks under this
+  sibling lanes' mark-driven censuses print all-zero on
+  this run (the `[vmm_smoke] w25** done:` stage counters
+  zeroed; e.g. `w25it done: ini=0 ...`, `w25uf done:
+  ini=0 ...`) -- honest zeros for the mark-driven
+  lanes: the wire never saw their marks under this
   persona, exactly the counter convention's meaning.
+  Two sibling censuses are NOT zeroed and are named
+  here (corrected by corr-w25-mremap): `w25rtc done:`
+  :105912 carries device-ambient counters (idx=32
+  drd=30 dwr=2 uip=6 bcd=19 sts=5 -- the rtc leg's
+  loader wall-clock reads populate them every boot)
+  and `w25mf done:` :105916 carries u64::MAX sentinel
+  ledgers (18446744073709551615 fields -- the never-ran
+  convention). `w25sr done:` is absent from this log:
+  the lane's build predates the scm-rights merge.
 
 GATES:
   go/ack emit gate: every counted `w25mr <stage> ` mark is
@@ -231,20 +250,38 @@ SECOND PASS (paired suite comm diff):
     head: test result: FAILED. 11323 passed; 875 failed;
           19 ignored; 0 measured; 0 filtered out;
           finished in 146.75s
-  Result: base 863 failed / head 875 failed; the comm -3
-  names ZERO head-only lines -- this lane introduces no
-  newly-red test at all (the foreign successor-scope /
-  records-domain guards every prior lane carried as
-  head-only reds are quiet here: all lane surfaces stay
-  inside vmm_smoke/tools/tests/docs per contract).
-  The opposite comm direction names 12 "healed" lines
-  (comm-healed.txt): 8 x review_bookkeeping +
-  4 x stage_span-family pins (r_w25_itimer::
-  stage_span_reaimed, r_rev_w25_userfaultfd x2,
-  r_corr_w25_userfaultfd x1). ALL 12 re-run serially on
-  the SAME base worktree pass (--test-threads=1, 12/12 ok,
-  recorded verbatim below) -- they are parallel-suite
-  flake, not lane effect; recorded, not claimed.
+  Result (corrected by corr-w25-mremap -- the earlier
+  text inverted the comm direction and misclassified
+  the cause): base 863 failed / head 875 failed; the
+  comm -23 of the two sorted failed lists names 12
+  head-only lines, committed under comm-head-only.txt;
+  the comm -13 direction names no healed lines at all
+  -- comm-healed.txt is empty. The 12 head-only reds
+  are two sanctioned classes, both integrator-owned:
+    - 4 stage_span-family pins (r_w25_itimer::
+      stage_span_reaimed, r_rev_w25_userfaultfd::
+      stage_span_chain_verbatim + defect_C_w25uf_rev1_
+      stage_span_under_armed, r_corr_w25_userfaultfd::
+      corr_rev1_stage_span_healed) all assert the armed
+      literal `limit: 4066` that holds at base -- this
+      lane's own armed re-aim to 4067 displaces them at
+      head. Armed-literal displacement: green at base,
+      red at head, by construction.
+    - 8 review_bookkeeping pins trip on the suite's
+      dirty pre-commit working tree: their scope guard
+      diffs `git diff --name-only HEAD` and at suite
+      time this lane's uncommitted tools/ + vmm_smoke/
+      bytes were still in the tree -- green on the
+      clean detached base, red at head. A dirty-tree
+      scope trip, not lane effect on their targets.
+  The earlier record's serial re-run on the base
+  worktree is circular evidence, not a
+  classification: on the base tree the stage_span
+  pins' asserted 4066 literal still holds and the
+  bookkeeping pins see a clean tree, so all 12 cannot
+  but pass there -- the 12/12 serial pass (recorded
+  verbatim below) says nothing about why they were
+  red at head.
     serial re-run tail: test result: ok. 12 passed;
     0 failed; finished in 4.91s
   Own module on head: `cargo test --lib r_w25_mremap`
@@ -254,10 +291,12 @@ SECOND PASS (paired suite comm diff):
   comm-healed.txt, suite-base-01bb-failed.txt,
   suite-head-failed.txt}.
 
-EXPECTED-RED: none owned by this lane. The healed-12
-  class is proven flake (serial-green on base); the
-  base-red residue in suite-base-01bb-failed.txt is the
-  integrator-owned base noise every lane rides on
-  (dominated by the stale stage_span literal on the
-  prior armed cell -- 114 stage_span* reds on base,
-  the band my lane's Re-aim clause now extends to 4067).
+EXPECTED-RED: none owned by this lane. The 12
+  head-only reds are the sanctioned
+  armed-literal-displacement + dirty-tree scope-trip
+  classes classified above; the base-red residue in
+  suite-base-01bb-failed.txt is the integrator-owned
+  base noise every lane rides on (dominated by the
+  stale stage_span literal on the prior armed cell --
+  114 stage_span* reds on base, the band my lane's
+  Re-aim clause now extends to 4067).
