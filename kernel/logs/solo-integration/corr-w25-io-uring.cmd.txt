@@ -1,0 +1,95 @@
+LANE:      corr-w25-io-uring (corr/w25-io-uring)
+           -- the corrective lane closing the single
+           finding of the hostile review rev-w25-io-uring
+           (docs/tracku/reviews/w25-io-uring.md,
+           REVISE 0C/0M/0m/1n; the review merged at
+           aba3c4fc6 on wave1/integration). The frozen
+           defect_n_w25iu_rev1_* pin in
+           kernel/tests/r01a-host/src/r_rev_w25_io_uring.rs
+           asserts the corrected state; this lane's fixes
+           close the finding.
+TIMESTAMP: 2026-10-06 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-corr-w25-io-uring
+           (lane branched off origin/wave1/integration tip
+           aba3c4fc6 -- the review's own merge commit)
+BASE:      wave1/integration @aba3c4fc6 (paired worktree
+           /tmp/corr-w25iu-base, detached)
+BRANCH:    corr/w25-io-uring (lane corr-w25-io-uring)
+PR:        base wave1/integration, title
+           `corr-w25-io-uring`
+VERDICT:   the one finding closed -- F-W25IU-REV-1 fixed
+           on this lane's surfaces, and the defect pin's
+           FIXED condition holds at head.
+
+           Closure:
+           (1) F-W25IU-REV-1 (n, record-only): TRACK-U's
+               `| w25-io-uring |` row, the lane sidecar's
+               `dbg =` gloss, and the persona comment
+               (tools/linux-guest/src/w25-io-uring-init.c)
+               all claimed the uncounted `w25iu dbg` mark
+               dumps "the first 96 bytes" of the ring
+               mapping on the wire. The emit loop iterates
+               `k < 96`, but the shared w25-proc-uart.h
+               line budget (W25_LN_MAX=240) truncates the
+               wire line: the committed :58377 is 248
+               bytes and its ring= list carries exactly
+               70 comma-separated byte values (indices
+               0..69). Every load-bearing byte landed
+               (ring_mask=7 @16, ring_entries=8 @24, both
+               complete offset tables) and the dropped
+               values are all zero -- standing-evidence
+               purpose unaffected. Fixed: all three claim
+               sites now name the wire truth (the first
+               70 ring bytes); the sidecar gloss and the
+               persona comment disclose the truncation
+               (emit walks 96, W25_LN_MAX cuts the wire at
+               70 comma values). The emit loop's `k < 96`
+               bound and every committed wire byte are
+               untouched.
+
+FINDINGS CLOSED: 1 / 1
+  F-W25IU-REV-1 (n) lane-side -- TRACK-U `| w25-io-uring |`
+    row + lane sidecar dbg gloss + persona comment all
+    name the wire truth (the first 70 ring bytes)
+
+SCOPE: record surfaces only beyond the persona comment.
+  Zero kernel/src / shared / init / libveridian /
+  vmm_smoke bytes; the tools delta is exactly the persona
+  comment hunk (a vmm_smoke-carrier C comment = record
+  surface, zero functional bytes -- the `k < 96` emit
+  bound stands verbatim). The frozen review pin file
+  (r_rev_w25_io_uring.rs) is byte-identical; the review
+  doc delta is append-only (`## Corrective addendum
+  (corr-w25-io-uring)` at END, zero deletions); the
+  TRACK-U delta touches only the corrected
+  `| w25-io-uring |` row plus the new
+  `| corr-w25-io-uring |` END row; the lane-sidecar delta
+  is one hunk (the `dbg =` gloss); the impl pin and
+  carrier log are byte-identical. Everything else sits on
+  declared record surfaces (.gitignore negations, corr
+  doc, this sidecar, the corr pin file + lib.rs x3
+  admits, gate logs under kernel/logs/corr-w25-io-uring/).
+  Emit-after-check untouched; zero emitted-byte change --
+  no corrective carrier re-run or persona re-pack owed;
+  the committed carrier stays the runtime evidence.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  head-relative self-purity pins on prior lanes reading
+  this lane's committed bytes inside their frozen scopes
+  (corr_scope_* / impl_scope_zero_production /
+  zero_production_bytes / lane_scope_is_evidence_only /
+  bookkeeping classes -- a prior lane's frozen scope
+  cannot name a successor lane's files; the new
+  docs/TRACK-U/lib.rs/kernel-tests entries trip them by
+  construction). Named in the paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim;
+  full suite logs + sorted FAILED lists under
+  kernel/logs/corr-w25-io-uring/):
+  <PENDING-PAIRED>
+
+GATES (verbatim tails):
+  <PENDING-GATES>
+
+  * No carrier re-run owed: record-class fixes only, zero
+    emitted-byte change.

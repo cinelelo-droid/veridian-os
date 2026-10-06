@@ -11759,6 +11759,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_fifo_pipe", /* Re-aim (corr-w25-fifo-pipe): corr pin mod admitted sorted */
         "r_corr_w25_fork_exec", /* Re-aim (corr-w25-fork-exec): corr pin mod admitted sorted */
         "r_corr_w25_inotify", /* Re-aim (corr-w25-inotify): corr pin mod admitted sorted */
+        "r_corr_w25_io_uring", /* Re-aim (corr-w25-io-uring): corr pin mod admitted sorted */
         "r_corr_w25_ipv6", /* Re-aim (corr-w25-ipv6): corr pin mod admitted sorted */
         "r_corr_w25_landlock", /* Re-aim (corr-w25-landlock): corr pin mod admitted sorted */
         "r_corr_w25_memfd_seal", /* Re-aim (corr-w25-memfd-seal): corr pin mod admitted sorted */
@@ -13458,6 +13459,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-inotify-rev |", /* Re-aim (rev-w25-inotify): review ledger row admitted sorted */
         "| w25-io-uring |", /* Re-aim (w25-io-uring): this lane's ledger row admitted sorted */
         "| w25-io-uring-rev |", /* Re-aim (rev-w25-io-uring): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-io-uring |", /* Re-aim (corr-w25-io-uring): corr ledger row admitted sorted (pair-adjacent to the review row) */
         "| w25-ipv6 |", /* Re-aim (w25-ipv6): this lane's ledger row admitted sorted */
         "| w25-ipv6-rev |", /* Re-aim (rev-w25-ipv6): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-ipv6 |", /* Re-aim (corr-w25-ipv6): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -25247,3 +25249,27 @@ pub mod r_rev_w25_getrandom;
 // negations; TRACK-U +1 END row | w25-io-uring-rev |.
 /* Re-aim (rev-w25-io-uring): this lane's END decl */
 pub mod r_rev_w25_io_uring;
+
+// LANE corr-w25-io-uring -- the corrective leg closing the
+// single finding of rev-w25-io-uring
+// (docs/tracku/reviews/w25-io-uring.md, REVISE
+// 0C/0M/0m/1n). F-W25IU-REV-1 (n, record-only): the
+// uncounted `w25iu dbg` mark's wire extent corrected to
+// the committed :58377 truth -- 70 ring byte values under
+// the W25_LN_MAX=240 line budget, not the claimed 96 -- at
+// all three claim sites (TRACK-U `| w25-io-uring |` row,
+// the lane sidecar's dbg gloss, the persona comment);
+// emit loop and wire bytes untouched. Record surfaces
+// only beyond the persona comment (a vmm_smoke-carrier C
+// comment = record surface, zero functional bytes): corr
+// doc docs/tracku/CORR_W25_IO_URING.md; sidecar
+// kernel/logs/solo-integration/corr-w25-io-uring.cmd.txt;
+// gate logs kernel/logs/corr-w25-io-uring/; pins
+// kernel/tests/r01a-host/src/r_corr_w25_io_uring.rs
+// re-derive the healed state. .gitignore +2 negations
+// !kernel/logs/corr-w25-io-uring/**/*.{log,txt}. TRACK-U
+// +1 END row | corr-w25-io-uring |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (corr-w25-io-uring): this lane's END decl */
+pub mod r_corr_w25_io_uring;
