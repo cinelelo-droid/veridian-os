@@ -1523,3 +1523,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/corr-w25-netlink-route/).
 !kernel/logs/corr-w25-netlink-route/**/*.log
 !kernel/logs/corr-w25-netlink-route/**/*.txt
+
+# w25-cap-prctl lane's carrier + gate logs (see
+# kernel/logs/w25-cap-prctl/).
+!kernel/logs/w25-cap-prctl/**/*.log
+!kernel/logs/w25-cap-prctl/**/*.txt

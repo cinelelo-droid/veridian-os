@@ -1,0 +1,224 @@
+# w25-cap-prctl -- host pin + verbatim leg evidence
+# (sidecar file; the solo-integration convention is a cmd.txt per
+# lane -- this records what was run and the live-check read-out).
+
+TIMESTAMP: 2026-10-06 UTC (persona build + carrier run + host suite)
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
+           --linux-guest-carrier)
+BASE:      origin/wave1/integration @ d588a472d (merge tip)
+BRANCH:    feat/w25-cap-prctl
+LANE:      w25-cap-prctl
+VERDICT:   FIXED (goal evidence below; the census print and leg
+           machinery pins are the mechanism bind)
+
+GOAL EVIDENCE (verbatim, carrier log):
+  kernel/logs/w25-cap-prctl/carrier-release.host-smp1-m768.log
+          (all three early-wire `w25nz` preamble marks landed
+          intact this run -- the uncounted `w25nz` prefix rides
+          outside the census by convention; every counted
+          `w25cp` mark landed intact.)
+  :30318  [guest] veridian-ldd guest: w25nz printk-mute rc=1
+  :31234  [guest] veridian-ldd guest: w25nz echo-off n/a
+  :32005  [guest] veridian-ldd guest: w25nz mounts=4
+  :33063  [guest] veridian-ldd guest: w25cp ini pid=1 ppid=0 ok=1
+  :35089  [guest] veridian-ldd guest: w25cp get rc=0 e=ffffffff p=ffffffff e2=000001ff p2=000001ff chw=1 ok=1
+  :36235  [guest] veridian-ldd guest: w25cp set src=0 vrc=0 eq=1 ok=1
+  :37425  [guest] veridian-ldd guest: w25cp inv rc=-22 vr=20080522 ok=1
+  :38593  [guest] veridian-ldd guest: w25cp esr pid=4194305 rc=-3 ok=1
+  :39475  [guest] veridian-ldd guest: w25cp snm rc=0 ok=1
+  :40774  [guest] veridian-ldd guest: w25cp gnm rc=0 eq=1 txt=w25cpname ok=1
+  :41810  [guest] veridian-ldd guest: w25cp brd cap=22 rc=1 ok=1
+  :42890  [guest] veridian-ldd guest: w25cp bin cap=64 rc=-22 ok=1
+  :43882  [guest] veridian-ldd guest: w25cp dmp src=0 v=0 ok=1
+  :45072  [guest] veridian-ldd guest: w25cp bad op=00007777 rc=-22 ok=1
+  :46063  [guest] veridian-ldd guest: w25cp cls src=0 v=1 ok=1
+  :47165  [guest] veridian-ldd guest: w25cp cnt cg=4 cs=1 pc=9 ok=1
+  :49654  [guest] veridian-ldd guest: w25cp all ini=1 get=1 set=1 inv=1 esr=1 snm=1 gnm=1 brd=1 bin=1 dmp=1 bad=1 cls=1 cnt=1 ok=1
+  :95140  [vmm_smoke] w25cp done: ini=1 get=1 set=1 inv=1 esr=1 snm=1 gnm=1 brd=1 bin=1 dmp=1 bad=1 bnd=0 cls=1 cnt=1 all=1 cg=4 cs=1 pc=9
+  :95148  [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+  log sha256: 0f0bcf7374032a571edbb536ae4912faf96fb23f2cfb9ba7e3bde81aeca3db1f
+  lines: 95,148 -- zero kernel faults / panics / BUG / Oops /
+  unhandled lines anywhere in the run (grep -ci "BUG" over the
+  whole log: 3 hits, all `[TIMER DEBUG] cpu=0 tick=` substring
+  noise at :207/:209/:211 -- zero real BUG reports; ZERO
+  vec=0xd records). The runner record reads
+  `iter1_terminal_marker=observed
+   iter1_log_sha256=0f0bcf7374032a571edbb536ae4912faf96fb23f2cfb9ba7e3bde81aeca3db1f
+   marker_misses=0 exit_status=0
+   timestamp_end=2026-10-06T05:14:44+00:00` verbatim in
+  kernel/logs/w25-cap-prctl/carrier-release.host-smp1-m768.cmd.txt.
+
+  what each counted mark proves:
+    ini = persona up as pid 1 (ppid 0) on the guest.
+    get = capget({_LINUX_CAPABILITY_VERSION_3, pid 1},
+          datap[2]) returned rc=0 with the live mask words
+          verbatim: e=ffffffff p=ffffffff e2=000001ff
+          p2=000001ff -- a full bounding set on the payload
+          kernel's init, all 41 caps -- and chw=1 reports
+          CAP_CHOWN present in effective AND permitted,
+          decoded from the returned masks alone.
+    set = capset(V3, self, the identical triples) returned
+          rc=0 (a round-trip write, no privilege mutation) and
+          the fresh verify-capget returned rc=0 with all six
+          words byte-identical (eq=1). A foreign-pid capset
+          is -EPERM by ABI, so the round-trip names self.
+    inv = capget with version magic 0x11111111 (none of the
+          three published ABI versions) earned -EINVAL
+          verbatim (rc=-22) AND the kernel's version rewrite
+          landed in hdr.version on the way out: vr=20080522
+          prints _LINUX_CAPABILITY_VERSION_3 verbatim -- the
+          observed kernel behavior, not an assertion.
+    esr = capget(V3, pid 4194305) -- above the default
+          pid_max, naming no live task -- earned -ESRCH
+          verbatim (rc=-3).
+    snm = prctl(PR_SET_NAME, "w25cpname") returned rc=0 --
+          the comm installed (TASK_COMM_LEN-safe).
+    gnm = prctl(PR_GET_NAME, buf) returned rc=0 with the
+          observed bytes printed verbatim (txt=w25cpname) and
+          the 10-byte compare including the NUL byte-identical
+          (eq=1) -- the write is kernel-confirmed, not
+          assumed.
+    brd = prctl(PR_CAPBSET_READ, CAP_SYS_BOOT) answered rc=1
+          verbatim -- the bounding-set read records 0 or 1
+          either way, never presumed.
+    bin = prctl(PR_CAPBSET_READ, cap 64) -- above
+          CAP_LAST_CAP 40 -- earned -EINVAL verbatim from the
+          cap_valid gate.
+    dmp = prctl(PR_SET_DUMPABLE, 0) rc=0 and the
+          PR_GET_DUMPABLE read-back returned v=0 -- the
+          mutation landed (the only guest state written).
+    bad = prctl(0x7777) -- no published command -- earned
+          -EINVAL verbatim from the default arm.
+    cls = teardown: PR_SET_DUMPABLE 1 rc=0 + PR_GET_DUMPABLE
+          v=1 -- the task attributes end as they were found.
+    cnt = the persona's own ledger: cg=4 capget doors (get,
+          set-verify, inv, esr), cs=1 capset, pc=9 prctl doors
+          (snm/gnm/brd/bin/dmp set+get/bad/cls set+get) -- the
+          field sums the census binds.
+    all = every per-stage verdict landed ok=1.
+
+CENSUS LINE (verbatim):
+  [vmm_smoke] w25cp done: ini=1 get=1 set=1 inv=1 esr=1 snm=1 gnm=1 brd=1 bin=1 dmp=1 bad=1 bnd=0 cls=1 cnt=1 all=1 cg=4 cs=1 pc=9
+  The fourteen stage counters are all 1 (each counted mark
+  emitted exactly once, counted AFTER the rc check per lane
+  convention). bnd=0 is the honest bound door: no
+  -ENOSYS/-EPERM refusal ever fired -- a zero is the refusal
+  door never having been seen, not a skipped stage. The
+  dispatch's per-door ledgers tail the line: w25cp_dec_field
+  parsed the cnt mark's cg/cs/pc fields verbatim at both arm
+  sites -- cg=4, cs=1, pc=9.
+
+PERSONA (verbatim build + pack):
+  tools/linux-guest/src/w25-cap-prctl-init.c
+  tools/linux-guest/src/w25-cap-prctl-uart.h
+  tools/linux-guest/pack-w25-cap-prctl-initramfs.sh
+  init ELF: 10,880 bytes, sha256
+    bedcc9f372567408c3f2f02d6cc3040ef71d7cb6a2538aebe9ea7975aba8669b
+  initramfs.cpio (newc, 11,776 bytes): sha256
+    80b716476a6df408d29054dbd140ef3943544ddc59749c59713f8286f718b47d
+    -- byte-identical across rebuilds (verified twice);
+    entries: dev, proc, init, dev/console(5:1), dev/null(1:3),
+    dev/ttyS0(4:64), TRAILER!!!
+  gcc -Wall -Wextra: clean on the authored files (the shared
+  w25-proc-uart.h's pre-existing unused-helper warnings are
+  upstream text, untouched).
+  Host verification BEFORE the carrier: strace -f under a
+  private pid namespace ran the persona's exact syscall
+  sequence on the host kernel -- capget(V3,pid 1) rc=0 with
+  the full-mask triples -> capset(same) rc=0 -> verify capget
+  rc=0 identical -> bogus version -EINVAL (strace records the
+  0x11111111 arg) -> dead pid -ESRCH -> PR_SET_NAME
+  "w25cpname" rc=0 -> PR_GET_NAME "w25cpname" rc=0 ->
+  CAPBSET_READ CAP_SYS_BOOT rc=1 -> cap 0x40 -EINVAL ->
+  SET_DUMPABLE 0 rc=0 + GET 0 -> prctl 0x7777 -EINVAL ->
+  SET_DUMPABLE 1 rc=0 + GET 1. The guest run reproduced every
+  one of those verbatim rc's, including the kernel's
+  hdr.version rewrite printed in vr=.
+  Syscall doors re-checked vs x86_64 uapi: capget nr 125,
+  capset nr 126, prctl nr 157, pause nr 34, getpid nr 39,
+  getppid nr 110, ioperm nr 173, exit_group nr 231; prctl
+  options PR_GET_DUMPABLE=3, PR_SET_DUMPABLE=4, PR_SET_NAME=15,
+  PR_GET_NAME=16, PR_CAPBSET_READ=23; caps CAP_CHOWN=0,
+  CAP_SYS_BOOT=22, CAP_LAST_CAP=40; version magic
+  _LINUX_CAPABILITY_VERSION_3=0x20080522; errno literals
+  EPERM=1, ESRCH=3, EINVAL=22, ENOSYS=38.
+
+CARRIER INVOCATION (verbatim):
+  sudo -n chmod 666 /dev/kvm
+  VMM_SMOKE_FEATURES=w22-virtio-console \
+    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+    --cpu host --smp 1 --memory 768 --release --timeout 3600 \
+    --run-root /tmp/w25cp/carrier \
+    --log kernel/logs/w25-cap-prctl/carrier-release.host-smp1-m768.log
+  The pack step runs AFTER tools/linux-guest/build.sh
+  (build.sh's tail overwrites initramfs.cpio with the stock
+  cpio; the pack script replaces it with the persona cpio --
+  this lane staged kernel/payloads/linux/{bzImage,initramfs.
+  cpio} into target/linux-guest/ and packed over it).
+  QEMU: qemu-system-x86_64 -accel kvm -cpu host -m 768M -smp 1
+  -serial stdio -no-reboot -no-shutdown + OVMF pflash (verbatim
+  in the .cmd.txt record). backend=nested-VMX-KVM-Intel,
+  host cpu INTEL(R) XEON(R) PLATINUM 8559C.
+
+FOREIGN STAGED FEEDS:
+  The carrier stages a UART input feed for the
+  w22-virtio-console persona; this lane's persona opens
+  /dev/ttyS0 ONLY for the TCSETS echo-off during hush() and
+  never reads the console -- delivered-and-unconsumed, inert
+  by construction. Recorded, not asserted. The sibling lanes'
+  censuses print all-zero on this run ([vmm_smoke] w25kc
+  done: ini=0 ... at :95139) -- honest zeros: the wire never
+  saw their marks under this persona, exactly the counter
+  convention's meaning.
+
+GATES:
+  go/ack emit gate: every counted `w25cp <stage> ` mark is
+  emitted AFTER the stage's rc/fail check inside the persona
+  (marks carry the verbatim rc -- a -EINVAL or -ESRCH prints
+  as itself; the `w25cp fail <stage>` doors exist only for
+  the catastrophic pre-ini exits and cannot alias a stage
+  needle). The census arms count the mark literal at both
+  the THR-line and tail-flush sites; the done line counts
+  each stage exactly once.
+  staged feeds: proven inert above.
+  US-ASCII: all authored files scan zero non-ASCII bytes.
+  zero kernel/src/shared/libveridian/pm bytes: git diff
+  confirms only .gitignore, init/src/loader.rs (the limit
+  line's own comment + the armed cell), TRACK-U + docs,
+  kernel/tests/r01a-host/src/lib.rs (x3 append), and
+  vmm_smoke/src/linux_leg.rs (census arms + helper + print)
+  touched.
+
+SECOND PASS (paired suite comm diff):
+  r01a-host --lib run twice (base = origin/wave1/integration
+  tip tree at d588a472d, head = lane tip), isolated
+  CARGO_TARGET_DIR under /tmp, from a /tmp cwd (the repo
+  .cargo/config.toml carries -Zbuild-std -> duplicate `core`
+  lang item if invoked inside the repo). The comm -3 of the
+  two test-result lists must name ONLY this lane's own
+  newly-red lines; anything else is a regression to stop on.
+  Result: base 845 failed / head 857 failed; the comm -3
+  names 12 head-only lines, all in the two sanctioned
+  classes; zero healed. Recorded verbatim in
+  kernel/logs/w25-cap-prctl/{comm-head-only.txt,
+  comm-healed.txt, suite-base-failed.txt,
+  suite-head-failed.txt}:
+    - 8 x foreign successor-scope guards
+      (r_rev_w18_{starve_bound,syscall_census} +
+      r_rev_w19_{net_traffic,probe_wedge,reset_trampoline,
+      rng_bind,second_boot,vm_reset_op}::review_bookkeeping)
+      -- the review-window guards tripped by any vmm_smoke
+      census growth ("production byte touched: vmm_smoke/
+      src/linux_leg.rs"); identical class to the w25-keyctl /
+      w25-process-vm landings' own head-only lists.
+    - 4 x superseded stage_span literals on the bumped band
+      (r_w25_{keyctl,netlink_route,process_vm}::
+      stage_span_reaimed + r_rev_w25_netlink_route::
+      stage_span_chain_verbatim) -- each pins the pre-bump
+      `limit: 4060`/`limit: 4059` cell or the clause chain;
+      the lane's own 4060 -> 4061 re-aim supersedes them by
+      convention (the successor pin re-derives the armed
+      cell; healed at the next union).
+    Zero own-module failures: all eight r_w25_cap_prctl tests
+    green on head.

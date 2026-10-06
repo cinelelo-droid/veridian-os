@@ -11052,6 +11052,23 @@ fn w25kc_dec_field(line: &str, name: &str) -> u64 {
     v
 }
 
+/// W25 (cap-prctl): parse `name=<decimal>` out of a census
+/// mark line (the persona's verbatim ledger fields); 0 when the
+/// field is absent.
+fn w25cp_dec_field(line: &str, name: &str) -> u64 {
+    let bytes = line.as_bytes();
+    let Some(off) = line.find(name) else {
+        return 0;
+    };
+    let mut v = 0u64;
+    let mut i = off + name.len();
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        v = v * 10 + (bytes[i] - b'0') as u64;
+        i += 1;
+    }
+    v
+}
+
 /// The run leg: returns after the guest halts/shuts down, the bound
 /// trips, or the count of named wedge exits crosses their caps.
 pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
@@ -13469,6 +13486,44 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25kc_adds = 0u64;
     let mut w25kc_srch = 0u64;
     let mut w25kc_reads = 0u64;
+    // W25 (cap-prctl): the POSIX-capabilities + prctl(2)
+    // persona's stage marks (`w25cp <stage>`). ini = persona
+    // identity; get = the capget(VERSION_3) live-mask read of
+    // pid 1 (e/p/e2/p2 verbatim + CAP_CHOWN present); set =
+    // the capset round-trip of the identical masks + the
+    // re-capget verify; inv = the bogus-version -EINVAL (the
+    // kernel's version rewrite recorded verbatim); esr = the
+    // dead-pid -ESRCH; snm/gnm = PR_SET_NAME + PR_GET_NAME
+    // byte-identical; brd/bin = PR_CAPBSET_READ on
+    // CAP_SYS_BOOT (0|1 verbatim) and on cap 64 (-EINVAL);
+    // dmp = the PR_SET_DUMPABLE 0 mutation + read-back; bad =
+    // the out-of-table prctl option -EINVAL; cls = the
+    // dumpable-1 restore teardown; cnt = the cg/cs/pc call
+    // ledger; all = aggregate; `bnd` is the -ENOSYS/-EPERM
+    // refusal mark (a zero is the refusal door never having
+    // fired). Every mark emits AFTER its own rc check carrying
+    // the rc verbatim -- a zero is a stage the wire never saw.
+    let mut w25cp_ini = 0u64;
+    let mut w25cp_get = 0u64;
+    let mut w25cp_set = 0u64;
+    let mut w25cp_inv = 0u64;
+    let mut w25cp_esr = 0u64;
+    let mut w25cp_snm = 0u64;
+    let mut w25cp_gnm = 0u64;
+    let mut w25cp_brd = 0u64;
+    let mut w25cp_bin = 0u64;
+    let mut w25cp_dmp = 0u64;
+    let mut w25cp_bad = 0u64;
+    let mut w25cp_bnd = 0u64;
+    let mut w25cp_cls = 0u64;
+    let mut w25cp_cnt = 0u64;
+    let mut w25cp_all = 0u64;
+    // The cnt mark's cg=/cs=/pc= fields accumulated verbatim --
+    // the census' own per-door call ledgers the done line
+    // binds.
+    let mut w25cp_cg = 0u64;
+    let mut w25cp_cs = 0u64;
+    let mut w25cp_pc = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -17864,6 +17919,68 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25kc all ") {
                                             w25kc_all += 1;
+                                        }
+
+                                        // W25 (cap-prctl):
+                                        // the POSIX-capabilities
+                                        // + prctl(2) persona's
+                                        // stage marks
+                                        // (`w25cp <stage>`) --
+                                        // every mark emits
+                                        // AFTER its own rc
+                                        // check, so no
+                                        // fail-mark
+                                        // exclusion exists;
+                                        // `bnd` counts the
+                                        // -ENOSYS/-EPERM
+                                        // refusal doors.
+                                        if uart.line(n).contains("w25cp ini ") {
+                                            w25cp_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25cp get ") {
+                                            w25cp_get += 1;
+                                        }
+                                        if uart.line(n).contains("w25cp set ") {
+                                            w25cp_set += 1;
+                                        }
+                                        if uart.line(n).contains("w25cp inv ") {
+                                            w25cp_inv += 1;
+                                        }
+                                        if uart.line(n).contains("w25cp esr ") {
+                                            w25cp_esr += 1;
+                                        }
+                                        if uart.line(n).contains("w25cp snm ") {
+                                            w25cp_snm += 1;
+                                        }
+                                        if uart.line(n).contains("w25cp gnm ") {
+                                            w25cp_gnm += 1;
+                                        }
+                                        if uart.line(n).contains("w25cp brd ") {
+                                            w25cp_brd += 1;
+                                        }
+                                        if uart.line(n).contains("w25cp bin ") {
+                                            w25cp_bin += 1;
+                                        }
+                                        if uart.line(n).contains("w25cp dmp ") {
+                                            w25cp_dmp += 1;
+                                        }
+                                        if uart.line(n).contains("w25cp bad ") {
+                                            w25cp_bad += 1;
+                                        }
+                                        if uart.line(n).contains("w25cp bnd ") {
+                                            w25cp_bnd += 1;
+                                        }
+                                        if uart.line(n).contains("w25cp cls ") {
+                                            w25cp_cls += 1;
+                                        }
+                                        if uart.line(n).contains("w25cp cnt ") {
+                                            w25cp_cnt += 1;
+                                            w25cp_cg += w25cp_dec_field(uart.line(n), "cg=");
+                                            w25cp_cs += w25cp_dec_field(uart.line(n), "cs=");
+                                            w25cp_pc += w25cp_dec_field(uart.line(n), "pc=");
+                                        }
+                                        if uart.line(n).contains("w25cp all ") {
+                                            w25cp_all += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -23344,6 +23461,60 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25kc all ") {
             w25kc_all += 1;
         }
+
+        // W25 (cap-prctl): the POSIX-capabilities + prctl(2)
+        // persona's stage marks (`w25cp <stage>`), tail-flush
+        // mirror of the THR-line arm -- every mark emits after
+        // its own rc check, so no fail-mark exclusion exists;
+        // `bnd` counts the -ENOSYS/-EPERM refusal doors.
+        if uart.line(uart.pending()).contains("w25cp ini ") {
+            w25cp_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cp get ") {
+            w25cp_get += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cp set ") {
+            w25cp_set += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cp inv ") {
+            w25cp_inv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cp esr ") {
+            w25cp_esr += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cp snm ") {
+            w25cp_snm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cp gnm ") {
+            w25cp_gnm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cp brd ") {
+            w25cp_brd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cp bin ") {
+            w25cp_bin += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cp dmp ") {
+            w25cp_dmp += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cp bad ") {
+            w25cp_bad += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cp bnd ") {
+            w25cp_bnd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cp cls ") {
+            w25cp_cls += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cp cnt ") {
+            w25cp_cnt += 1;
+            w25cp_cg += w25cp_dec_field(uart.line(uart.pending()), "cg=");
+            w25cp_cs += w25cp_dec_field(uart.line(uart.pending()), "cs=");
+            w25cp_pc += w25cp_dec_field(uart.line(uart.pending()), "pc=");
+        }
+        if uart.line(uart.pending()).contains("w25cp all ") {
+            w25cp_all += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -25708,6 +25879,54 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25kc_srch);
     print(" reads=");
     print_u64(w25kc_reads);
+    print("\n");
+
+    // W25 (cap-prctl): the POSIX-capabilities + prctl(2)
+    // census -- the persona's stage marks in wire order (ini =
+    // identity, get/set = the capget read + capset round-trip,
+    // inv/esr = the capget refusal bounds, snm/gnm = the comm
+    // set + read-back, brd/bin = the bounding-set read +
+    // out-of-range refusal, dmp = the dumpable mutation, bad =
+    // the out-of-table prctl option, bnd = the -ENOSYS/-EPERM
+    // refusal door count, cls = the dumpable restore teardown,
+    // cnt = the call ledger, all = aggregate). cg/cs/pc are
+    // the cnt mark's verbatim per-door call-count fields.
+    print("[vmm_smoke] w25cp done: ini=");
+    print_u64(w25cp_ini);
+    print(" get=");
+    print_u64(w25cp_get);
+    print(" set=");
+    print_u64(w25cp_set);
+    print(" inv=");
+    print_u64(w25cp_inv);
+    print(" esr=");
+    print_u64(w25cp_esr);
+    print(" snm=");
+    print_u64(w25cp_snm);
+    print(" gnm=");
+    print_u64(w25cp_gnm);
+    print(" brd=");
+    print_u64(w25cp_brd);
+    print(" bin=");
+    print_u64(w25cp_bin);
+    print(" dmp=");
+    print_u64(w25cp_dmp);
+    print(" bad=");
+    print_u64(w25cp_bad);
+    print(" bnd=");
+    print_u64(w25cp_bnd);
+    print(" cls=");
+    print_u64(w25cp_cls);
+    print(" cnt=");
+    print_u64(w25cp_cnt);
+    print(" all=");
+    print_u64(w25cp_all);
+    print(" cg=");
+    print_u64(w25cp_cg);
+    print(" cs=");
+    print_u64(w25cp_cs);
+    print(" pc=");
+    print_u64(w25cp_pc);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged

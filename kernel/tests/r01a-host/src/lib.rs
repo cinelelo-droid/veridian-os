@@ -12425,6 +12425,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_acpi_poweroff", /* Re-aim (w25-acpi-poweroff): this lane's pin mod admitted sorted */
 
         "r_w25_blk_write_path", /* Re-aim (w25-blk-write-path): this lane's pin mod admitted sorted */
+        "r_w25_cap_prctl", /* Re-aim (w25-cap-prctl): this lane's pin mod admitted sorted */
         "r_w25_chroot_pivot", /* Re-aim (w25-chroot-pivot): this lane's pin mod admitted sorted */
         "r_w25_clone3", /* Re-aim (w25-clone3): this lane's pin mod admitted sorted */
         "r_w25_dns_resolve", /* Re-aim (w25-dns-resolve): this lane's pin mod admitted sorted */
@@ -13432,6 +13433,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-acpi-poweroff-rev |", /* Re-aim (rev-w25-acpi-poweroff): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
         "| w25-blk-write-path-rev |", /* Re-aim (rev-w25-blk-write-path): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-cap-prctl |", /* Re-aim (w25-cap-prctl): this lane's ledger row admitted sorted */
         "| w25-chroot-pivot |", /* Re-aim (w25-chroot-pivot): this lane's ledger row admitted sorted */
         "| w25-chroot-pivot-rev |", /* Re-aim (rev-w25-chroot-pivot): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-chroot-pivot |", /* Re-aim (corr-w25-chroot-pivot): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -25462,3 +25464,27 @@ pub mod r_w25_keyctl;
 // successor_admits hatch.
 /* Re-aim (corr-w25-netlink-route): this lane's END decl */
 pub mod r_corr_w25_netlink_route;
+
+// Lane `w25-cap-prctl`: the first POSIX-capabilities +
+// prctl(2) e2e in the guest -- a -nostdlib initramfs
+// persona capgets pid 1's live effective/permitted masks
+// (VERSION_3 datap[2], CAP_CHOWN present verbatim),
+// capsets the identical masks back and re-verifies
+// byte-exact, takes the bogus-version -EINVAL and
+// dead-pid -ESRCH honest bounds, sets+reads back the
+// comm name byte-identical, reads CAP_SYS_BOOT out of
+// the bounding set (0|1 verbatim) and the out-of-range
+// cap-64 -EINVAL, drops + restores the dumpable flag,
+// and takes the out-of-table-option -EINVAL. The
+// carrier's `w25cp` census counts all fourteen stage
+// marks plus the cnt mark's cg/cs/pc call-ledger fields.
+// Pin kernel/tests/r01a-host/src/r_w25_cap_prctl.rs;
+// lane doc docs/tracku/W25_CAP_PRCTL.md; sidecar
+// kernel/logs/solo-integration/w25-cap-prctl.cmd.txt;
+// gate logs kernel/logs/w25-cap-prctl/. .gitignore +2
+// negations !kernel/logs/w25-cap-prctl/**/*.{log,txt}.
+// TRACK-U +1 END row | w25-cap-prctl |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (w25-cap-prctl): this lane's END decl */
+pub mod r_w25_cap_prctl;
