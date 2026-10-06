@@ -151,6 +151,20 @@ execute. A correction lane must preserve/reject W-only instead of silently
 adding R and resolve any policy around hardware ZLR errata. No kernel fix is
 attempted here.
 
+Caller boundary: SYS_DMA_MAP is a claim-ledger door and explicitly refuses a
+hardware-bound domain. Its extracted frame-permission block is a separate
+legal-permission anchor, not an asserted SYS_DMA_MAP-to-SLPT call chain.
+`lookup_dma_frame_cap` validates type/CDT without requiring READ in advance.
+The real hardware path is `IommuManager::map_iova` (iommu-program), which
+validates the range/state, constructs `DmaPermissions` directly from the
+requested `DmaPerms`, authorizes them, refuses overlap/capacity, and forwards
+the same mask to `intel_vtd::map_domain_range` and `map_domain_page`.
+Broker `add_range`/`authorize` admit DEVICE_WRITE; the encoder then adds
+R. This supports the requested-mask finding independently of the ledger
+door. The graph executes the extracted predicate and encoder, not that
+entire hardware caller, as bounded in B-NATIVE. Read-only caller hashes and
+verbatim source excerpts are in `fused/native-caller-premises.txt`.
+
 `defect_m_iommu_2_write_only_never_adds_read` asserts **zero** violations;
 it is ignored by default with the named EXPECTED-RED/[DECISAO] reason. The
 explicit ignored run must fail with actual 1, expected 0. A separate witness
