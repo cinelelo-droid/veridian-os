@@ -13240,6 +13240,27 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25ll_rou = 0u64;
     let mut w25ll_bnd = 0u64;
     let mut w25ll_all = 0u64;
+    // W25 (io-uring): the io_uring persona's per-stage counters
+    // (`w25iu <stage>`) -- mint+params readback, the setup-door
+    // refusal bounds, the kernel-offset mmaps, NOP/READ CQEs,
+    // the -EBADF/-EINVAL doors, fill+drain, the empty-CQ enter
+    // contract, the wrapped submit, register, teardown, `bnd`
+    // and `all`. A zero on a stage is a stage the wire never
+    // saw, never an aborted post.
+    let mut w25iu_ini = 0u64;
+    let mut w25iu_set = 0u64;
+    let mut w25iu_inv = 0u64;
+    let mut w25iu_map = 0u64;
+    let mut w25iu_nop = 0u64;
+    let mut w25iu_red = 0u64;
+    let mut w25iu_err = 0u64;
+    let mut w25iu_ful = 0u64;
+    let mut w25iu_emp = 0u64;
+    let mut w25iu_wrp = 0u64;
+    let mut w25iu_reg = 0u64;
+    let mut w25iu_end = 0u64;
+    let mut w25iu_bnd = 0u64;
+    let mut w25iu_all = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -17329,6 +17350,55 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25ll all ") {
                                             w25ll_all += 1;
+                                        }
+                                        // W25 (io-uring): the
+                                        // io_uring persona's stage
+                                        // marks (`w25iu <stage>`).
+                                        // The `w25iu fail` abort
+                                        // token precedes the stage
+                                        // tag -- it can never alias
+                                        // a stage needle.
+                                        if uart.line(n).contains("w25iu ini ") {
+                                            w25iu_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25iu set ") {
+                                            w25iu_set += 1;
+                                        }
+                                        if uart.line(n).contains("w25iu inv ") {
+                                            w25iu_inv += 1;
+                                        }
+                                        if uart.line(n).contains("w25iu map ") {
+                                            w25iu_map += 1;
+                                        }
+                                        if uart.line(n).contains("w25iu nop ") {
+                                            w25iu_nop += 1;
+                                        }
+                                        if uart.line(n).contains("w25iu red ") {
+                                            w25iu_red += 1;
+                                        }
+                                        if uart.line(n).contains("w25iu err ") {
+                                            w25iu_err += 1;
+                                        }
+                                        if uart.line(n).contains("w25iu ful ") {
+                                            w25iu_ful += 1;
+                                        }
+                                        if uart.line(n).contains("w25iu emp ") {
+                                            w25iu_emp += 1;
+                                        }
+                                        if uart.line(n).contains("w25iu wrp ") {
+                                            w25iu_wrp += 1;
+                                        }
+                                        if uart.line(n).contains("w25iu reg ") {
+                                            w25iu_reg += 1;
+                                        }
+                                        if uart.line(n).contains("w25iu end ") {
+                                            w25iu_end += 1;
+                                        }
+                                        if uart.line(n).contains("w25iu bnd ") {
+                                            w25iu_bnd += 1;
+                                        }
+                                        if uart.line(n).contains("w25iu all ") {
+                                            w25iu_all += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -22529,6 +22599,53 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25ll all ") {
             w25ll_all += 1;
         }
+        // W25 (io-uring): the io_uring persona's stage marks
+        // (`w25iu <stage>`), tail-flush mirror of the THR-line
+        // arm. The `w25iu fail` abort token precedes the stage
+        // tag -- it can never alias a stage needle; `bnd`
+        // counts the honest-bound mark.
+        if uart.line(uart.pending()).contains("w25iu ini ") {
+            w25iu_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25iu set ") {
+            w25iu_set += 1;
+        }
+        if uart.line(uart.pending()).contains("w25iu inv ") {
+            w25iu_inv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25iu map ") {
+            w25iu_map += 1;
+        }
+        if uart.line(uart.pending()).contains("w25iu nop ") {
+            w25iu_nop += 1;
+        }
+        if uart.line(uart.pending()).contains("w25iu red ") {
+            w25iu_red += 1;
+        }
+        if uart.line(uart.pending()).contains("w25iu err ") {
+            w25iu_err += 1;
+        }
+        if uart.line(uart.pending()).contains("w25iu ful ") {
+            w25iu_ful += 1;
+        }
+        if uart.line(uart.pending()).contains("w25iu emp ") {
+            w25iu_emp += 1;
+        }
+        if uart.line(uart.pending()).contains("w25iu wrp ") {
+            w25iu_wrp += 1;
+        }
+        if uart.line(uart.pending()).contains("w25iu reg ") {
+            w25iu_reg += 1;
+        }
+        if uart.line(uart.pending()).contains("w25iu end ") {
+            w25iu_end += 1;
+        }
+        if uart.line(uart.pending()).contains("w25iu bnd ") {
+            w25iu_bnd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25iu all ") {
+            w25iu_all += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -24650,6 +24767,43 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25ll_bnd);
     print(" all=");
     print_u64(w25ll_all);
+    print("\n");
+    // W25 (io-uring): the io_uring chain's per-stage census --
+    // mint + params readback, both setup-door -EINVAL bounds,
+    // the kernel-offset mmaps, the NOP + cross-verified READ
+    // CQEs, the -EBADF/-EINVAL failure doors, the full-ring
+    // fill + drain, the empty-CQ enter contract, the wrapped
+    // submit, register, teardown (`bnd` stays 0 unless the
+    // kernel refused the door -- -ENOSYS/-EOPNOTSUPP/-EINVAL at
+    // the mint).
+    print("[vmm_smoke] w25iu done: ini=");
+    print_u64(w25iu_ini);
+    print(" set=");
+    print_u64(w25iu_set);
+    print(" inv=");
+    print_u64(w25iu_inv);
+    print(" map=");
+    print_u64(w25iu_map);
+    print(" nop=");
+    print_u64(w25iu_nop);
+    print(" red=");
+    print_u64(w25iu_red);
+    print(" err=");
+    print_u64(w25iu_err);
+    print(" ful=");
+    print_u64(w25iu_ful);
+    print(" emp=");
+    print_u64(w25iu_emp);
+    print(" wrp=");
+    print_u64(w25iu_wrp);
+    print(" reg=");
+    print_u64(w25iu_reg);
+    print(" end=");
+    print_u64(w25iu_end);
+    print(" bnd=");
+    print_u64(w25iu_bnd);
+    print(" all=");
+    print_u64(w25iu_all);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged

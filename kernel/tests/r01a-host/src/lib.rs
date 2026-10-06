@@ -12430,6 +12430,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_fork_exec", /* Re-aim (w25-fork-exec): this lane's pin mod admitted sorted */
         "r_w25_guest_shell", /* Re-aim (w25-guest-shell): this lane's pin mod admitted sorted */
         "r_w25_inotify", /* Re-aim (w25-inotify): this lane's pin mod admitted sorted */
+        "r_w25_io_uring", /* Re-aim (w25-io-uring): this lane's pin mod admitted sorted */
         "r_w25_ipv6", /* Re-aim (w25-ipv6): this lane's pin mod admitted sorted */
         "r_w25_landlock", /* Re-aim (w25-landlock): this lane's pin mod admitted sorted */
         "r_w25_memfd_seal", /* Re-aim (w25-memfd-seal): this lane's pin mod admitted sorted */
@@ -13446,6 +13447,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-guest-shell-rev |", /* Re-aim (rev-w25-guest-shell): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-inotify |", /* Re-aim (w25-inotify): this lane's ledger row admitted sorted */
         "| w25-inotify-rev |", /* Re-aim (rev-w25-inotify): review ledger row admitted sorted */
+        "| w25-io-uring |", /* Re-aim (w25-io-uring): this lane's ledger row admitted sorted */
         "| w25-ipv6 |", /* Re-aim (w25-ipv6): this lane's ledger row admitted sorted */
         "| w25-ipv6-rev |", /* Re-aim (rev-w25-ipv6): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-ipv6 |", /* Re-aim (corr-w25-ipv6): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -25015,3 +25017,46 @@ pub mod r_audit_merge39;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-landlock): this lane's END decl */
 pub mod r_w25_landlock;
+
+
+// LANE w25-io-uring -- the first io_uring(7) ring-pair path
+// end-to-end in the guest (branched off
+// `origin/wave1/integration` tip `3c05ad877`; persona
+// tools/linux-guest/src/w25-io-uring-init.c, door header
+// tools/linux-guest/src/w25-io-uring-uart.h over shared
+// byte-frozen w25-proc-uart.h, pack script
+// tools/linux-guest/pack-w25-io-uring-initramfs.sh mode
+// 0755). The -nostdlib /init persona: io_uring_setup(8) mints
+// a ring fd and reads the kernel-written params back
+// (sq_entries/cq_entries/features/SINGLE_MMAP); the two
+// setup-door -EINVAL bounds (entries=0 + an unassigned flags
+// bit) print verbatim; SQ/CQ/SQE mmaps land at the
+// kernel-reported sq_off/cq_off offsets MAP_SHARED|
+// MAP_POPULATE; a NOP submits past a full barrier and reaps a
+// byte-exact user_data res 0 CQE; IORING_OP_READ on
+// /iuprobe/data.txt reaps res == pread bytes byte-identical;
+// the failure doors answer -EBADF (bogus fd) + -EINVAL
+// (opcode 0xff, dr names the door); the SQ fills to the
+// kernel's space check and drains res 0; the empty-CQ enter
+// contract records enter(0,0) returning + a forked child's
+// enter(0,1,GETEVENTS) blocked then SIGKILLed (never on COM1);
+// the wrapped submit lands at tail & mask; register buffers
+// answers rc 0 and opcode 0x7777 -EINVAL; munmap + close
+// tear down. `all` aggregate; park. Honest bound: -ENOSYS/
+// -EOPNOTSUPP/-EINVAL at the mint prints `w25iu bnd rc=<neg>`
+// and parks, never a fabricated pass. Marks emit ONLY after
+// each stage's own rc check; aborts print `w25iu fail
+// <stage>` with the fail token before the stage tag. Leg
+// census (test domain): fourteen w25iu counters, THR-line arm
+// + tail-flush mirror, `w25iu done:` print strictly after
+// w25-landlock's `w25ll done:`. Carrier
+// kernel/logs/w25-io-uring/carrier-release.host-smp1-m768.log
+// verbatim + auto .cmd.txt; sidecar
+// kernel/logs/solo-integration/w25-io-uring.cmd.txt; pins
+// kernel/tests/r01a-host/src/r_w25_io_uring.rs; lane doc
+// docs/tracku/W25_IO_URING.md; .gitignore +2 negations
+// !kernel/logs/w25-io-uring/**/*.{log,txt}. TRACK-U +1 END
+// row | w25-io-uring |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-io-uring): this lane's END decl */
+pub mod r_w25_io_uring;

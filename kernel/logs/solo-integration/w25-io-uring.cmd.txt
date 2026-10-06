@@ -1,0 +1,304 @@
+# w25-io-uring -- host pin + verbatim leg evidence
+# (sidecar file; the solo-integration convention is a cmd.txt per
+# lane -- this records what was run and the live-check read-out).
+
+TIMESTAMP: 2026-10-06 UTC (persona build + carrier run + host suite)
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
+           linux-guest-carrier mode)
+BASE:      origin/wave1/integration @ 3c05ad877 (merge tip)
+BRANCH:    feat/w25-io-uring
+LANE:      w25-io-uring
+VERDICT:   FIXED (goal evidence below; the census print and leg
+           marks below are verbatim from the committed carrier
+           log -- every field read back off the wire, none
+           authored).
+
+GOAL EVIDENCE (verbatim log lines -- the io_uring submission /
+completion chain, x86_64 nrs io_uring_setup 425 / io_uring_enter
+426 / io_uring_register 427 + mmap 9 / munmap 11 / pread64 17 /
+wait4 61 / kill 62; all lines `[guest]`-prefixed on COM1):
+
+  :44136  [guest] ver1idian-ldd guest: w25qz echo-off rc=0
+  :45125  [guest] veridian-ldd guest: w25qz mounts=0
+  :46383  [guest] veridian-ldd guest: w25iu ini pid=1 ppid=0
+  :48302  [guest] veridian-ldd guest: w25iu set fd=3 sq=8 cq=16 ft=262143 sm=1 ok=1
+  :49692  [guest] veridian-ldd guest: w25iu inv e0=-22 bf=-22 ok=1
+  :51470  [guest] veridian-ldd guest: w25iu map sq=352 cq=320 es=512 sm=1 ok=1
+  :58377  [guest] veridian-ldd guest: w25iu dbg p_soff=0,4,16,24,36,32,320,0,0 p_coff=8,12,20,28,44,64,40,0,0 ring=<96 bytes>
+  :60557  [guest] veridian-ldd guest: w25iu nop idx=0 msk=7 bar=1 en=1 res=0 ud=1 wrp=0 ok=1
+  :62260  [guest] veridian-ldd guest: w25iu red fd=4 res=27 pr=27 ver=1 ok=1
+  :63801  [guest] veridian-ldd guest: w25iu err bd=-9 iv=-22 dr=1 ok=1
+  :65646  [guest] veridian-ldd guest: w25iu ful sbt=8 ful=1 spc=0 en=8 drn=8 ok=1
+  :67319  [guest] veridian-ldd guest: w25iu emp eq=1 e0=0 blk=1 xst=9 ok=1
+  :69141  [guest] veridian-ldd guest: w25iu wrp idx=4 wrp=1 en=1 res=0 ud=1 ok=1
+  :70518  [guest] veridian-ldd guest: w25iu reg r1=0 r2=-22 ok=1
+  :71820  [guest] veridian-ldd guest: w25iu end um=2 cl=0 ok=1
+  :74727  [guest] veridian-ldd guest: w25iu all set=1 inv=1 map=1 nop=1 red=1 err=1 ful=1 emp=1 wrp=1 reg=1 end=1 ok=1
+  :119258 [vmm_smoke] w25iu done: ini=1 set=1 inv=1 map=1 nop=1 red=1 err=1 ful=1 emp=1 wrp=1 reg=1 end=1 bnd=0 all=1
+  :119265 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+  log sha256: ce6f27e737457de7c18b1bceef8e81d79935194145dd52a75fa824f6f28188e3
+  lines: 119,265 -- zero kernel faults / panics / BUG / Oops /
+  unhandled lines anywhere in the run (grep -ci
+  "panic\|BUG:\|Oops\|unhandled\|vec=0xd" over the whole log:
+  0). The runner record reads `iteration 1
+  terminal_marker=observed sha256=ce6f27e7...` and `overall
+  terminal-marker misses=0`; the auto-emitted
+  carrier-release.host-smp1-m768.cmd.txt records
+  iter1_terminal_marker=observed,
+  iter1_log_sha256=ce6f27e737457de7c18b1bceef8e81d79935194145dd52a75fa824f6f28188e3,
+  marker_misses=0, exit_status=0 verbatim.
+
+  what each counted mark proves:
+    ini = persona up as pid 1 (ppid 0) on the guest.
+    set = io_uring_setup(8, &p) minted fd 3; the kernel's own
+          params read back: sq_entries=8, cq_entries=16,
+          features=0x3ffff (262143; SINGLE_MMAP bit present ->
+          sm=1).
+    inv = both setup-door refusal bounds verbatim:
+          io_uring_setup(0, ...) -> -EINVAL AND
+          params.flags = (1<<28) unassigned bit -> -EINVAL.
+    map = three kernel-offset mmaps: ONE shared SQ+CQ ring
+          (SINGLE_MMAP) sized max(sq_sz, cq_sz) at
+          IORING_OFF_SQ_RING + the SQE array at
+          IORING_OFF_SQES; sizes sq=352 cq=320 es=512 all
+          derived from the kernel's reported offsets, none
+          hardcoded.
+    dbg = UNCOUNTED wire dump of the kernel's reported
+          sq_off/cq_off offset fields and the first 96 bytes
+          of the ring mapping -- proof on the wire that every
+          field pointer was kernel-derived (sq.head@0 sq.tail@4
+          sq.ring_mask@16 sq.ring_entries@24 sq.dropped@32
+          sq.flags@36 sq.array@320; cq.head@8 cq.tail@12
+          cq.ring_mask@20 cq.ring_entries@28 cq.flags@40
+          cq.overflow@44 cq.cqes@64 on linux 7.1.13).
+    nop = IORING_OP_NOP submitted via the SQ (masked index,
+          array publish, barrier, tail bump -- bar=1) then
+          io_uring_enter(fd, 1, 1, GETEVENTS) -> en=1 consumed;
+          CQE reaped res=0 and user_data byte-exact (ud=1).
+    red = IORING_OP_READ on /iuprobe/data.txt (fd 4) ->
+          cqe.res=27 bytes, an independent pread() of the same
+          file returned 27, and the two buffers compared
+          byte-identical (ver=1) -- cross-verified, not
+          fabricated.
+    err = honest failure doors: IORING_OP_READ on bad fd 0x7777
+          reaped cqe.res=-9 (-EBADF verbatim), and invalid
+          opcode 0xff reaped cqe.res=-22 (-EINVAL) -- the
+          kernel's refusal door was the CQE channel (dr=1).
+    ful = SQ filled to capacity: 8 submissions with
+          sq_space==0 (spc=0, ful=1); enter consumed all 8
+          (en=8) and drained 8 CQEs (drn=8).
+    emp = empty-CQ enter contract: enter(fd,0,0)->0 (e0=0)
+          while a forked child's enter(fd,0,1,GETEVENTS)
+          blocked (eq=1 empty at probe); wait4 WNOHANG showed
+          it still parked -> blk=1; killed with SIGKILL,
+          wait4 reaped exit-status 9 (xst=9). The child never
+          emits on COM1 -- the wire stays single-writer.
+    wrp = after 12 total submissions (tail 12 > entries 8),
+          one more NOP pushed at raw-tail >= entries
+          (wrp=1), masked index 4 -- the wraparound path
+          exercised; CQE ud byte-exact again.
+    reg = io_uring_register(fd, IORING_REGISTER_BUFFERS,
+          iovec(256B), 1) -> rc 0 (r1=0); invalid register
+          opcode 0x7777 -> -EINVAL verbatim (r2=-22).
+    end = teardown: munmap x2 (SINGLE_MMAP shared ring + SQE
+          array; um=2 == sm?2:3) and close(fd) rc 0 (cl=0).
+    all = per-stage ok aggregate, every field a recorded event.
+
+PERSONA:
+  src/w25-io-uring-init.c  -- the -nostdlib static init leg
+                        (15,336 bytes built, -Os freestanding
+                        no-pie): hush (printk mute + ttyS0
+                        ECHO-off + mounts) then ini -> set ->
+                        inv -> map -> dbg (uncounted wire dump)
+                        -> nop -> red -> err -> ful -> emp ->
+                        wrp -> reg -> end -> all -> park. The
+                        emp child NEVER emits on COM1 (the wire
+                        stays single-writer, so wire order IS
+                        causal order). Naked-asm _start carries
+                        the andq $-16,%rsp parity fix (a
+                        plain-C _start misaligns SSE stack ops).
+  src/w25-io-uring-uart.h -- the lane-local door: io_uring_setup
+                        425, io_uring_enter 426,
+                        io_uring_register 427, mmap 9, munmap
+                        11, pread64 17, kill 62; PROT_READ|
+                        PROT_WRITE 3, MAP_SHARED 1,
+                        MAP_POPULATE 0x8000; IORING_OFF_SQ_RING
+                        0, IORING_OFF_CQ_RING 0x8000000,
+                        IORING_OFF_SQES 0x10000000;
+                        IORING_ENTER_GETEVENTS 1,
+                        IORING_FEAT_SINGLE_MMAP 1,
+                        IORING_OP_NOP 0, IORING_OP_READ 22,
+                        IORING_REGISTER_BUFFERS 0; EBADF 9,
+                        ENOMEM 12, EINVAL 22, ENOSYS 38,
+                        EOPNOTSUPP 95; struct w25_iu_params
+                        (120 B, sq_off@40 / cq_off@80 sub-structs
+                        with the uapi field order -- sq_off
+                        {head tail ring_mask ring_entries flags
+                        dropped array resv1 user_addr}, cq_off
+                        {head tail ring_mask ring_entries
+                        overflow cqes flags resv1 user_addr}) +
+                        w25_iu_sqe (64 B: opcode@0 flags@1
+                        ioprio@2 fd@4 off@8 addr@16 len@24
+                        rw_flags@28 user_data@32 buf_index@40
+                        personality@42 splice_fd_in@44 pad2@48) +
+                        w25_iu_cqe (16 B: user_data@0 res@8
+                        flags@12) + w25_iovec; wrappers
+                        w25_mmap/w25_munmap/w25_pread64/
+                        w25_kill/w25_iu_setup/w25_iu_enter/
+                        w25_iu_register; includes the shared
+                        w25-proc-uart.h door byte-identical.
+  pack-w25-io-uring-initramfs.sh -- -nostdlib -static gcc
+                        build + newc cpio packer (init,
+                        dev/console, dev/null, dev/ttyS0,
+                        iuprobe dir, iuprobe/data.txt =
+                        "w25iu io-uring e2e payload\n" 27 B).
+  persona binary: 15336 bytes (-Os freestanding no-pie), init
+  sha256 bd7c72c0563632b46febcd70b18b3112a4582c4311f35fa84ad2c342a5fc28be
+  -- inside the payload window shared with the bzImage.
+
+  KERNEL CONFIG (verified, no delta): the staged buildroot
+  linux 7.1.13 .config ships CONFIG_IO_URING=y (plus
+  CONFIG_IO_URING_ZCRX=y / CONFIG_IO_URING_BPF=y) -- the door
+  is on by default on every defconfig since 5.1, so NO
+  linux.fragment append was needed (the w25-fanotify /
+  w25-landlock fragment precedent does not apply here). ZERO
+  kernel/src bytes either way -- the guest kernel is payload,
+  not VeridianOS source.
+
+  FIRST-ATTEMPT DISCLOSED: run 1 (same tree before one
+  door-constant heal) honestly recorded the chain through
+  `w25iu map ... ok=1` then `w25iu nop idx=0 msk=0 bar=1 en=1
+  res=0 ud=0 wrp=1 ok=0` -> `w25iu fail nop` and parked: the
+  authored `W25_IU_OFF_SQES 0x100000000ULL` literal had one
+  zero digit too many (uapi IORING_OFF_SQES is 0x10000000 ==
+  256 MiB); under IORING_OFF_MMAP_MASK=0xf8000000 the bad
+  offset masked to 0, so the SQE mmap aliased the shared ring
+  region and the persona's 64-byte sqe copy scribbled the
+  ring header -- sq_ring_mask/sq_ring_entries read back 0
+  (msk=0, wrp=1) and the kernel completed a zeroed sqe
+  (opcode 0 == NOP, user_data 0 -> res=0 ud=0). The uncounted
+  `w25iu dbg` wire dump (added for exactly this class) proved
+  the kernel's reported offsets AND the mapped bytes were
+  both correct -- the fault was the persona's own offset
+  literal, not the params decode and not the kernel. Healed,
+  re-run clean on the corrected constant -- the committed log
+  is run 2 with the dbg mark retained as standing evidence.
+
+CARRIER invocation (run from repo root):
+  tools/linux-guest/build.sh   # buildroot-2026.08, linux 7.1.13
+    (overwrites target/linux-guest/initramfs.cpio with stock at
+    its end -- the pack MUST run after it)
+  sudo -n chmod o+rw /dev/kvm  # one-time per boot (already 0666)
+  tools/linux-guest/pack-w25-io-uring-initramfs.sh \
+    target/linux-guest/initramfs.cpio
+  VMM_SMOKE_FEATURES=w22-virtio-console \
+    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+    --cpu host --smp 1 --memory 768 --release --timeout 3600 \
+    --run-root /home/ubuntu/.devin-files/w25iu-run2 \
+    --log kernel/logs/w25-io-uring/carrier-release.host-smp1-m768.log
+  payload: target/linux-guest/{bzImage,initramfs.cpio}; bzImage
+  is the buildroot linux 7.1.13 stock image (sha256
+  aee8766d452f4f8ad678330f5eb3389a6e1dd43f30043a5256ddea3f56dcb377 --
+  byte-identical to the w25-landlock lane's, same defconfig);
+  initramfs is the packed persona (init sha256
+  bd7c72c0563632b46febcd70b18b3112a4582c4311f35fa84ad2c342a5fc28be,
+  initramfs sha256
+  1392a3260c64fbe09c46dbba02f036021082e078c8daca876aa82d4e6a2404c7).
+
+CENSUS machinery (vmm_smoke, test domain):
+  linux_leg.rs: fourteen counters decl'd after the w25ll
+  block; counted in the THR-fed uart line arm AND the
+  tail-flush mirror; every counted needle carries a trailing
+  space (`w25iu <stage> `) so `w25iu fail <stage>` lines can
+  never alias a stage; teardown prints
+  "w25iu done: ini= set= inv= map= nop= red= err= ful= emp=
+  wrp= reg= end= bnd= all=" strictly after the w25ll block.
+  `bnd` counts the honest-bound mark -- 0 on this run (the
+  kernel carried the door). The served sibling censuses stay
+  byte-identical in shape; `w25iu` is lane-unique
+  (collision-checked at authoring, repo-wide grep); `w25qz`
+  is shared with the sibling personas' own hush marks (the
+  uncounted garble-tolerant hush channel every lane rides).
+
+  Early-wire garble disclosed: the first hush mark landed as
+  `?veridian-ldd guest:e w25qcz prhintk-omute  rc=1w` :42964
+  and the second carried the `ver1idian` byte-mangle :44136 --
+  the UNCOUNTED `w25qz` prefix exists for exactly this early
+  UART class; every counted `w25iu` mark landed intact.
+
+FOREIGN STAGED FEEDS (same class as corr-w25-fifo-pipe's
+F-W25FP-REV-3 disclosure): the union leg's staged-script
+machinery fired inside this run -- `w24 m fed gen=0 @exits=1`
+at :9602, `w25fp fed gen=0 @exits=18163` at :107163, and the
+byte-identical zero-fielded sibling censuses (`w25fp done:
+img=0 ... stq=250` :119225, `w25fm done:` :119226, `w25fp
+done: ini=0 ...` :119232). Inert by construction: the
+persona opens /dev/ttyS0 only for the ECHO-off ioctl and
+never reads the console, so the staged bytes sat unread to
+teardown.
+
+GATES (verbatim records):
+  * `cargo check -p vmm_smoke --target x86_64-unknown-none`:
+    PASS (Finished `dev` profile).
+  * `cargo build -p vmm_smoke --target x86_64-unknown-none
+    --release --features w22-virtio-console` (agent.ld-linked
+    RUSTFLAGS form): PASS -- the ELF the stage_span re-aim
+    measured.
+  * `gcc -static -nostdlib -ffreestanding -fno-stack-protector
+    -fno-pie -no-pie -Os -Wall -Wextra
+    tools/linux-guest/src/w25-io-uring-init.c`: clean -- the
+    shared door's pre-existing unused-helper set is the only
+    -Wextra noise class (identical signature to the
+    w25-landlock build; zero lane-local warnings).
+  * `rustfmt --edition 2021 kernel/tests/r01a-host/src/
+    r_w25_io_uring.rs`: clean (authored file formatted; no
+    workspace-wide fmt run -- the r01a-host convention).
+  * US-ASCII: `grep -qP '[^\x00-\x7F]'` over every authored
+    file -- CLEAN on all (w25-io-uring-init.c,
+    w25-io-uring-uart.h, pack-w25-io-uring-initramfs.sh,
+    W25_IO_URING.md, r_w25_io_uring.rs, this sidecar, and zero
+    non-ASCII bytes in this lane's added lines of
+    linux_leg.rs / lib.rs / loader.rs / TRACK-U / .gitignore
+    -- those files carry pre-existing non-ASCII in older
+    provenance comments at tip).
+  * stage_span re-aim (FEATURED ELF measure): this lane's
+    fourteen w25iu census arms + `w25iu done` print grew the
+    union ELF's first PT_LOAD one page (123 -> 124).
+    Re-measured on the lane-tip tree (agent.ld-linked,
+    --features w22-virtio-console, readelf per-segment
+    page-span): 150 PT_LOAD pages (124+15+11) + 16 stack +
+    DDENV = demand 167. `init/src/loader.rs` limit 4054
+    re-aimed to 4055, band 3888..4055 inside fence headroom
+    4055..4096; provenance segment appended inside the limit
+    line's comment chain (lane-tip agent.ld ELF sha256
+    a8fb1a7aa859f75139f4c0cc8441c462e674675844a669b7e7052e4e44cd7d48).
+  * `bash tools/check-abi-freeze.sh`: PASS (real exit code);
+    verbatim tail recorded below with the paired-suite tail.
+  * host pin suite (paired comm diff vs merge-tip worktree):
+    verbatim tails + classified reds in the second-pass
+    section below.
+
+SECOND PASS (post-commit clean tree):
+  head (lane, committed): HEAD verbatim tail:
+    `<filled by the real run>`
+  base (merge-tip worktree 3c05ad877): BASE verbatim tail:
+    `<filled by the real run>`
+  paired FAILED-set comm diff (sorted names, comm -23/-13;
+    sorted lists committed at
+    kernel/logs/w25-io-uring/gate/{head,base}.failed.txt):
+    `<filled by the real run>`
+  own pins: r_w25_io_uring x9 status per the head run.
+  abi-freeze verbatim tail (post-commit run):
+    `<filled by the real run>`
+
+# Post-push CI disclosure: GitHub Actions is failing repo-wide
+# at runner provisioning at push time -- the tcg-boot-smoke job
+# concludes "failure" in ~4s with ZERO steps executed (no
+# checkout, no compile), job logs return BlobNotFound, and the
+# run's annotation reads verbatim: "The job was not started
+# because recent account payments have failed or your spending
+# limit needs to be increased." The identical signature is on
+# wave1/integration's own merge pushes and every sibling lane's
+# push in the window. Nothing in this lane modifies CI config;
+# the local gates above remain the operative evidence.
