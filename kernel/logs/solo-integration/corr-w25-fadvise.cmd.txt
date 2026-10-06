@@ -153,12 +153,88 @@ EXPECTED-RED (integrator-owned, not chased) --
 PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim;
   full suite logs + sorted FAILED lists under
   kernel/logs/corr-w25-fadvise/):
-  PENDING -- filled after the paired base-vs-head legs
-  land; the five defect_*_w25fa_rev* pins flip
-  base-red -> head-green; head-only residuals are the
-  sanctioned sibling-scope classes named above.
+  base: /tmp/corr-w25fa-base detached @ 21bf28208 --
+    test result: FAILED. 11512 passed; 906 failed;
+    21 ignored; 0 measured; 0 filtered out; finished in
+    267.61s -- the four lane-fixed defect pins FAILED
+    as expected (asserting the FIXED state on the
+    unfixed base); defect_n_w25fa_rev3_rows_unsorted
+    was already green at base (the integrator's
+    sorted reseat landed in the review merge).
+  head: corr/w25-fadvise committed tip -- test
+    result: FAILED. 11491 passed; 935 failed; 21
+    ignored; 0 measured; 0 filtered out; finished in
+    190.60s -- all five defect FIXED states hold
+    (the four lane-fixed flip base-red -> head-green,
+    rev3 stays green) and all eight corr pins ok; the
+    remaining reds are the ambient successor-scope
+    wall (33 head-only names + 902 shared reds
+    present at base too).
+  base-only (healed by this lane), 4:
+    r_rev_w25_fadvise::tests::defect_C_w25fa_rev1_stage_span_under_armed
+    r_rev_w25_fadvise::tests::defect_n_w25fa_rev2_foreign_sweep_ambient
+    r_rev_w25_fadvise::tests::defect_n_w25fa_rev4_tracku_test_count
+    r_rev_w25_fadvise::tests::defect_n_w25fa_rev5_six_doors_five_named
+  head-only (sibling frozen-scope/self-purity classes,
+    integrator-owned, sanctioned), 33:
+    production-byte class (this lane's one sanctioned
+    init/src/loader.rs clause trips zero-production
+    pins on frozen sibling scopes), 15:
+    r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+    r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+    r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+    r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+    r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+    r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes
+    r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+    r_corr_w25_sched::tests::corr_scope_zero_production_bytes
+    r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+    r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+    r_rev_w21_console_open::tests::zero_unowned_production_bytes
+    r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+    r_rev_w25_file_mmap::tests::impl_scope_zero_production
+    r_w24_http_complete::tests::lane_scope_is_evidence_only
+    r_w25_vcpu_inject::tests::scope_zero_production_bytes
+    records-domain class (the lane's record surfaces
+    trip frozen scope pins on prior lanes), 17:
+    r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+    r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+    r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+    r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+    r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+    r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+    r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+    r_corr_w25_itimer::tests::corr_scope_record_surfaces_only
+    r_corr_w25_madvise::tests::corr_scope_record_surfaces_only
+    r_corr_w25_scm_rights::tests::corr_scope_record_surfaces_only
+    r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+    r_sweep_ext_virtq::tests::t::scope_declared_surfaces
+    successor-byte class (this lane's END decl displaced
+    the review's own last_decl assert), 1:
+    r_rev_w25_fadvise::tests::rev_bookkeeping
+  ambient at base (disclosed, not chased):
+    r_w25_fadvise::tests::stage_span_reaimed -- the impl
+    pin's `limit: 4071` assert was already red at base:
+    the integrator's 4072 heal superseded the literal the
+    pin greps (armed-literal-supersession class); stays
+    red at head, one of the 902 shared reds.
 
 GATES (verbatim tails):
+  * paired base-vs-head `r01a-host --lib` (the
+    attribution above): own pins `r_corr_w25_fadvise::*`
+    green at head (8/8); the five defect pins'
+    FIXED states all hold at head -- the four
+    lane-fixed `r_rev_w25_fadvise::tests::defect_*_w25fa_rev*`
+    FAILED at base -> ok at head,
+    defect_n_w25fa_rev3_rows_unsorted green at base
+    already (integrator-healed, verified); every
+    head-only name is a sibling frozen-scope/
+    self-purity pin, integrator-owned.
   * `bash tools/check-abi-freeze.sh`: PASS (bound proof
     @ 3553a7e24ba7) (amendment-backed drift): 8 drifted
     row(s) covered by 1 new marker(s) / PASS: no
