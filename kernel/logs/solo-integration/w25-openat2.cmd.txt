@@ -1,0 +1,294 @@
+LANE:      w25-openat2 (impl lane -- first openat2(2)
+           RESOLVE_* path-resolution end-to-end in the guest)
+TIMESTAMP: 2026-10-06T00:06Z carrier run; records finalized
+           same day
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
+           nested-VMX-KVM-Intel backend, qemu -cpu host -m 768
+           -smp 1)
+BASE:      691901722d8251a4c86112c943819a36f1a5da0b
+           (origin/wave1-integration tip at branch cut --
+           includes the rev-w25-pidfd F-M-1 integrator heal
+           re-anchoring the armed band to 4053)
+BRANCH:    feat/w25-openat2
+COMMITS:   see git log feat/w25-openat2
+PR:        opened against wave1/integration (URL in TRACK-U
+           row's git metadata / PR description)
+
+VERDICT:   FIXED -- all ten stage marks green end-to-end on
+           real KVM: the nr-437 presence probe mints a real
+           fd (rc=3); the resolve=0 baseline opens the
+           /o2l2 -> /o2l1 -> /o2real.txt chain and reads the
+           "O2" bytes verbatim; RESOLVE_NO_SYMLINKS on the
+           same chain answers -ELOOP (-40); RESOLVE_NO_XDEV
+           on /dev/null across the rootfs -> devtmpfs
+           boundary answers -EXDEV (-18) while the resolve=0
+           contrast mints fd 4; RESOLVE_IN_ROOT on the /jail
+           dirfd clamps "../../inner.txt" AT the jail root --
+           a real fd and the "I" byte (0x49) -- while the
+           resolve=0 contrast escapes to /inner.txt and
+           answers -ENOENT (-2); RESOLVE_NO_MAGICLINKS on
+           /proc/self/fd/<kfd> answers -ELOOP (-40) while the
+           resolve=0 contrast re-opens through the magic door;
+           and the bounds answer verbatim: unknown resolve
+           bit 0x40 -> -EINVAL (-22), oversized open_how
+           (usize 40 > 24) with a non-zero extension tail ->
+           -E2BIG (-7). The honest bound never fired
+           (bnd=0) -- the buildroot linux 7.1.13 payload
+           carries openat2 (nr 437, linux >= 5.6).
+
+GOAL EVIDENCE (verbatim marks, kernel/logs/w25-openat2/
+carrier-release.host-smp1-m768.log, 89,281 lines, sha256
+add35d28adbfe480b1e9af99b9d94c4923b6a77fb925c2a1a94d5edc843f7b09,
+iter1_terminal_marker=observed, marker_misses=0,
+exit_status=0, zero panic/BUG/Oops/vec=0xd):
+
+  :30319  w25oz printk-mute rc=1
+          -- hush printk-mute; uncounted `w25oz` prefix by
+             design (pre-mute byte loss can garble these
+             lines but can never form a counted needle)
+  :31235  w25oz echo-off n/a
+          -- console echo-off (TCGETS refused on this
+             carrier's console -- the n/a fallback path,
+             same class as sibling legs' echo-off rows)
+  :32006  w25oz mounts=0          -- devtmpfs + proc mounted
+  :32954  w25o2 ini pid=1 ppid=0  -- /init is pid 1
+  :34496  w25o2 set mk=0 f1=3 w1=2 f2=3 w2=1 l1=0 l2=0 ok=1
+          -- the filesystem setup verbatim: mkdir /jail rc 0,
+             /o2real.txt minted fd 3 and wrote "O2" (2 bytes),
+             /jail/inner.txt minted fd 3 and wrote "I" (1
+             byte), both symlink hops rc 0
+  :35378  w25o2 oa2 rc=3 ok=1
+          -- the nr-437 presence probe: openat2(AT_FDCWD,
+             "/o2real.txt", resolve=0) mints a real fd
+  :36435  w25o2 bas fd=3 n=2 m=1 ok=1
+          -- the resolve=0 baseline: openat2 through the
+             /o2l2 chain mints fd 3, the read returns the
+             "O2" bytes verbatim (m=1 content match); the fd
+             stays open as the nml leg's magic-link target
+  :37361  w25o2 nsl rc=-40 ok=1
+          -- RESOLVE_NO_SYMLINKS on the same /o2l2 chain
+             path: the walk refuses the first symlink hop
+             -> -ELOOP verbatim
+  :38397  w25o2 xdv rc=-18 r0=4 ok=1
+          -- RESOLVE_NO_XDEV on /dev/null: the walk's
+             mount-point crossing into devtmpfs is refused
+             -> -EXDEV verbatim; the resolve=0 contrast
+             mints fd 4
+  :39873  w25o2 irt jfd=4 fd=5 n=1 b=00000049 r0=-2 ok=1
+          -- RESOLVE_IN_ROOT on the /jail dirfd (jfd 4):
+             "../../inner.txt" would escape the jail root
+             twice -- IN_ROOT clamps each `..` AT the root
+             so the walk lands /jail/inner.txt: fd 5, the
+             "I" byte (0x49 hex8). The resolve=0 contrast
+             escapes the jail for real and answers -ENOENT
+             verbatim (/inner.txt exists only inside the
+             jail)
+  :40909  w25o2 nml rc=-40 r0=4 ok=1
+          -- RESOLVE_NO_MAGICLINKS on /proc/self/fd/<kfd>
+             (the path string built at runtime from the
+             still-open bas fd -- the fd number never
+             assumed): the proc-fd magic link is refused
+             -> -ELOOP verbatim; the resolve=0 contrast
+             re-opens through the magic door (fd 4)
+  :41966  w25o2 inv r1=-22 r2=-7 ok=1
+          -- the refusal bounds verbatim: resolve=0x40
+             (outside the defined 0x3f mask) -> -EINVAL;
+             open_how usize 40 > the kernel's 24 with a
+             NON-ZERO extension tail -> -E2BIG
+             (copy_struct_from_user's zero-tail rule -- an
+             all-zero tail would be legal forward-compat)
+  :43795  w25o2 all set=1 oa2=1 bas=1 nsl=1 xdv=1 irt=1
+          nml=1 inv=1 ok=1
+  :89273  [vmm_smoke] w25o2 done: ini=1 set=1 oa2=1 bas=1
+          nsl=1 xdv=1 irt=1 nml=1 inv=1 bnd=0 all=1
+  :89281  [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+  Wire order IS the causal order -- a single process, every
+  counted mark emits only after its own rc check:
+  ini < set < oa2 < bas < nsl < xdv < irt < nml < inv < all
+      < census.
+
+PERSONA:   tools/linux-guest/src/w25-openat2-init.c (~470 lines)
+           -- hush (w25oz uncounted marks) -> ini -> set ->
+           oa2 -> bas -> nsl -> xdv -> irt -> nml -> inv ->
+           all -> park(pause loop). Lane-local oa2_ln_long
+           signed printer (the errno read-outs are negative),
+           bound_and_park + w25o2_refused (-ENOSYS/-EPERM),
+           oa2_dec decimal formatter for the runtime-built
+           /proc/self/fd/<fd> path. Single process -- no fork,
+           no emit gate.
+  door:    tools/linux-guest/src/w25-openat2-uart.h -- x86_64
+           nr 83/88/437 (mkdir/symlink/openat2), the
+           RESOLVE_* mask (NO_XDEV 0x01, NO_MAGICLINKS 0x02,
+           NO_SYMLINKS 0x04, BENEATH 0x08, IN_ROOT 0x10,
+           CACHED 0x20), struct w25_open_how {flags, mode,
+           resolve}, the O_CREAT/O_TRUNC/O_DIRECTORY octals,
+           AT_FDCWD, and the EPERM/ENOENT/E2BIG/EAGAIN/EXDEV/
+           EINVAL/ENOSYS/ELOOP errno constants; shared
+           w25-proc-uart.h kept byte-identical
+  pack:    tools/linux-guest/pack-w25-openat2-initramfs.sh --
+           100755; the w25-chroot-pivot shape: standalone
+           initramfs, no disk.img (the fixtures are the
+           cpio's own rootfs)
+  persona binary sha256
+           294593ae98daf5b1bfe6fcb0f5750860e362868d4beeb7c5ab4b19af092733f4
+           (-Os freestanding no-pie, ~11KB -- inside the
+           payload window shared with the bzImage); initramfs
+           cpio sha256 (the one that ran)
+           2dbd9aecebf5c52b015b2ae75fca2d5d1530853f409eebae2c6e5516b0be460e
+
+CARRIER invocation (run from repo root):
+  tools/linux-guest/build.sh   # buildroot-2026.08, linux 7.1.13
+    (overwrites target/linux-guest/initramfs.cpio with stock at
+    its end -- the pack MUST run after it; THIS RUN staged the
+    committed kernel/payloads/linux/bzImage instead, byte-
+    identical to a fresh buildroot output)
+  sudo -n chmod a+rw /dev/kvm  # one-time per boot
+  tools/linux-guest/pack-w25-openat2-initramfs.sh \
+    target/linux-guest/initramfs.cpio
+  VMM_SMOKE_FEATURES=w22-virtio-console \
+    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+    --cpu host --smp 1 --memory 768 --release --timeout 3600 \
+    --run-root /home/ubuntu/.devin-files/w25o2-run1 \
+    --log kernel/logs/w25-openat2/carrier-release.host-smp1-m768.log
+  Recorded timeout_s=3600 in carrier .cmd.txt matches the
+  invocation verbatim (the rev-w25-inotify (n) sidecar drift
+  class avoided). Payload: target/linux-guest/{bzImage,
+  initramfs.cpio}; bzImage is the committed buildroot linux
+  7.1.13 image. Carrier .cmd.txt verdict rows verbatim:
+    iter1_terminal_marker=observed
+    iter1_log_sha256=add35d28adbfe480b1e9af99b9d94c4923b6a77fb925c2a1a94d5edc843f7b09
+    marker_misses=0
+    exit_status=0
+
+CENSUS machinery (vmm_smoke, test domain):
+  linux_leg.rs: eleven counters decl'd after the w25pf block;
+  counted in the THR-fed uart line arm AND the tail-flush
+  mirror; the `w25o2 fail <stage>` abort token sits BEFORE
+  the stage tag so a fail mark can never substring-match a
+  counted `w25o2 <stage> ` needle (the trailing-space
+  needles are the structural guarantee); teardown prints
+  "w25o2 done: ini= set= oa2= bas= nsl= xdv= irt= nml= inv=
+  bnd= all=" after the w25pf done block (:89273 on this
+  carrier) -- chronological append, linux_leg.rs append-only.
+  The `w25o2`/`w25oz` prefixes are unused elsewhere as
+  counted mark prefixes (collision-checked at authoring,
+  repo-wide grep).
+
+GATES (verbatim tails):
+  * cargo test --lib (paired, see SECOND PASS below)
+  * bash tools/check-abi-freeze.sh:
+      PASS (bound proof @ 3553a7e24ba7) (amendment-backed
+      drift): 8 drifted row(s) covered by 1 new marker(s)
+      PASS: no manifest-touching commits since latest gated
+      manifest commit 3553a7e24ba7 -- provenance walk empty
+      PASS: frozen surface identical to committed manifest
+      (regen provenance verified)  [exit 0]
+  * cargo check -p vmm_smoke --target x86_64-unknown-none:
+      Finished `dev` profile [unoptimized + debuginfo]
+      target(s) in 22.18s (compiles clean; only pre-existing
+      warnings)
+  * cargo build -p vmm_smoke --target x86_64-unknown-none
+    --release --features w22-virtio-console:
+      Finished `release` profile [optimized] target(s) in
+      29.47s (compiles clean; only pre-existing warnings)
+  * gcc -static -nostdlib -Os -Wall -Wextra persona build:
+      only the pre-existing unused shared-header helper
+      warnings -- zero lane-local warnings
+  * bash -n pack script: clean; mode 100755 verified in git
+  * rustfmt --edition 2021 on kernel/tests/r01a-host/src/
+    r_w25_openat2.rs only (lib.rs is NEVER reformatted -- it
+    would touch the whole tree)
+  * US-ASCII check: all authored files clean
+    (init.c / uart.h / pack.sh / pin .rs / doc .md / sidecar)
+
+EXPECTED-RED classification (the sanctioned classes only; full
+  lists live in the paired-suite diff record below):
+  * committed-delta scope/record pins -- pins from earlier
+    lanes that assert per-lane file sets, line counts, or
+    mod/row census literals now shifted by this lane's
+    authored files (~dozens; the per-lane superset shape:
+    each pin records its own tip state).
+  * census-literal drift -- pins asserting this lane's own
+    census line text on OTHER lanes' trees stay green (this
+    lane ADDS counters; no prior literal moves).
+  * superseded stage_span armed-literal pins -- present
+    this lane: the union re-measure grew the union ELF's
+    first LOAD one page (the eleven w25o2 census arms + the
+    `w25o2 done` print on top of the pidfd union: 122 -> 123;
+    149 PT_LOAD 123+15+11 = demand 166), so `limit: 4053`
+    re-aimed to `4054` (band 3888..4054, headroom 4054..4096
+    held). Sibling pins asserting the armed literal
+    `limit: 4053` go expected-red: r_w25_pidfd x1 site
+    (stage_span_reaimed) + r_w25_timerfd x3 needles
+    (`limit: 4053`/`3888..4053`/`4053..4096` inside its
+    stage_span_reaimed) -- the sanctioned superseded-armed-
+    literal class (same as the `=> 4_993`-`5_009` arm
+    progressions). The `148 PT_LOAD`/`demand 165` clause
+    texts stay in the loader's comment chain as history;
+    their .contains() pins keep green.
+  * defect-residual pins -- rev lanes' defect_* asserts
+    awaiting their corr lanes (expected-red by design).
+  * tcg-boot-smoke CI is broken at infra level (billing
+    annotation, ~2s failures) -- cited, not chased.
+
+SECOND PASS -- paired base-vs-HEAD suite diff
+  (base = 691901722d8251a4c86112c943819a36f1a5da0b, the
+  wave1/integration tip this lane branched off; head =
+  f00dbbdd0; serial legs, per-leg CARGO_TARGET_DIR,
+  FAILED-name extraction via `^    <ident>::` lines under
+  the summary failures block):
+
+    base leg: 10948 passed / 816 failed / 19 ignored
+              (84.12s; sorted list at kernel/logs/
+              w25-openat2/suite-base-failed.txt, tail at
+              suite-base-tail.log)
+    head leg: 10923 passed / 850 failed / 19 ignored
+              (84.38s; sorted list at kernel/logs/
+              w25-openat2/suite-head-failed.txt)
+    diff:     +34 head-only / -0 healed-by-authorship
+              (sorted diffs at kernel/logs/w25-openat2/
+              comm-head-only.txt + comm-healed.txt)
+
+  HEAD-ONLY 34, classified:
+    * 31 committed-delta scope/bookkeeping pins
+      (corr_scope_*, zero_*_production_bytes,
+      impl_scope/lane_scope/bookkeeping): each pin resolves
+      diff_names(merge_base) at the HEAD it runs on and
+      asserts its own lane's file set; this lane's authored
+      files moved the delta surface -- the sanctioned
+      head-relative expected-red class, same shape as
+      prior lanes' diffs.
+    * 2 superseded stage_span literals:
+      r_w25_pidfd::stage_span_reaimed (its `limit: 4053`
+      needle) + r_w25_timerfd::stage_span_reaimed (its
+      `limit: 4053` / `3888..4053` / `4053..4096` needles)
+      -- the re-aim to `4054` supersedes them; the clause
+      texts (`148 PT_LOAD`/`demand 165`/`3888..4053`)
+      remain in the comment chain as history so the
+      .contains() pins stay green.
+    * 1 own-module transient (NOT a sanctioned class,
+      self-inflicted timing): r_w25_openat2::tests::
+      sidecar_holds_invocation failed inside the head leg
+      because this sidecar was still being authored while
+      the leg ran -- the file exists now and the own-module
+      re-run below is 9/9 green. The paired-diff record
+      stands verbatim (it measured the committed tree plus
+      the in-flight sidecar); nothing else moved.
+    * zero own newly-red outside sanctioned classes;
+      zero unsanctioned heals.
+
+  OWN MODULE post-sidecar re-run: r_w25_openat2 9/9 green
+  (machinery_intact, census_honest,
+  carrier_log_openat2_proof, stage_span_reaimed,
+  guest_init_wired, docs_hold_mechanism,
+  sidecar_holds_invocation, lane_bookkeeping,
+  scope_zero_frozen_bytes).
+
+# Post-merge CI disclosure: the ambient repo-wide runner-
+# provisioning red wall is expected on push (sibling lanes'
+# sidecars document the identical signature -- jobs conclude
+# "failure" in seconds with ZERO steps executed; tcg-boot-
+# smoke is billing-red repo-wide). Nothing in this lane
+# modifies CI config; the local gates above remain the
+# operative evidence.
