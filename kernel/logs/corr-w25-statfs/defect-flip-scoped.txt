@@ -1,0 +1,4 @@
+defect-pin flips (FAILED @ base eca5e3054 -> ok @ head 1da25024d):
+r_rev_w25_statfs::tests::defect_n_w25st_rev1_pack_comment_falsified
+r_rev_w25_statfs::tests::defect_n_w25st_rev2_doc_fail_skip_falsified
+r_rev_w25_statfs::tests::defect_n_w25st_rev3_pin_comment_stale_15
