@@ -1,0 +1,78 @@
+rev-w25-scm-rights: source-level audit re-derivations
+======================================================
+All greps on the review worktree (HEAD = d4acb3a8b, the merge
+under review).
+
+--- persona doors (tools/linux-guest/src/w25-scm-rights-init.c) ---
+sendmsg call sites: 7 -- the sidecar's sm=7 doors
+  :266 snd (1-fd cmsg)
+  :364 tfd (one cmsg, two fds)
+  :438 nxh (two consecutive 1-fd cmsgs, controllen=X2=48)
+  :501 cex (precedes recvmsg MSG_CMSG_CLOEXEC)
+  :548 drp (IPPROTO_TCP level cmsg)
+  :585 trn (precedes recvmsg with no control buffer)
+  :619 bad (unknown type 0x55)
+recvmsg call sites: 6 -- rm=6 doors
+  :290 rcv, :370 tfd, :444 nxh, :506 cex (MSG_CMSG_CLOEXEC),
+  :554 drp, :595 trn
+fcntl call sites: 2 -- :517 fcntl(g6, F_GETFD) on the cloexec
+  install, :518 fcntl(g, F_GETFD) on the earlier plain install
+  (the fl=1 / nl=0 contrast)
+socketpair: 1 -- :223 (AF_UNIX, SOCK_DGRAM)
+leg ledger: sm++/rm++/rf++ sites :267/299/365/371/439/445/502/507
+  /549/555/586/596/620/377/461/463/515 -- cnt asserts
+  `sm == 7 && rm == 6 && rf == 6` at :668.
+emit-after-check: every `w25sr <stage>` emit block is preceded
+  by its `ok_* =` verdict; every failure parks through
+  `bound_and_park` (:115 emits `w25sr bnd st=` -- the only
+  producer of the `w25sr bnd ` needle; never fired on this run).
+cls n=16: cls_set[] names exactly the sixteen owned fds
+  (a,b,g,n1,n2,g2,g3,h3,h4,g4,g5,h5,g6,h6,h7,h8); f was closed
+  at :333 (clf door).
+hush: /proc/sys/kernel/printk + /dev/ttyS0 fds opened at :68/:77
+  and closed at :74/:91 inside hush() (not counted; the w25rz
+  prefix is the uncounted hush preamble).
+
+--- census machinery (vmm_smoke/src/linux_leg.rs) ---
+  w25sr_dec_field helper: :11095.
+  counter decls: :13744-13766 -- 17 stage counters
+    (ini..cnt..all + bnd) + sm/rm/rf leg ledgers (20 total).
+  THR-line arm site: :18521-18573 -- 17 unguarded
+    `contains("w25sr <stage> ")` arms + cnt's dec_field x3.
+  tail-flush mirror site: :24407-24460 -- byte-identical arms.
+  `w25sr done:` print: :27116, after w25it (:27043) and w25uf
+    (:26994) in source order.
+  No `fail`-class arm exists -- marks emit only after their own
+    rc checks, so every arm is correctly unguarded
+    (`) {` on the needle line at both sites).
+
+--- stage_span chain (init/src/loader.rs) ---
+  armed cell (the vmm_smoke slot's stage_span):
+    base: 3888, limit: 4067  (mega-clause at :2804)
+  lane clause `Re-aim (w25-scm-rights union, FEATURED
+    re-measure)`: 160 PT_LOAD pages (134+15+11) = demand 177,
+    band 3888..4065; limit 4064 -> 4065; lane-tip ELF sha256
+    ad5e3a2aa7f1edf8c21b4ed1395d2f8371b18826f0268cf0ae8b0ba6196fecfb
+  integrator clause `Re-aim (integrator, w25-scm-rights union)`:
+    union on top of the w25-itimer union, 161 -> 162 PT_LOAD;
+    162 PT_LOAD pages (135+16+11) = demand 179, band 3888..4067;
+    limit 4066 -> 4067; fused-tip ELF sha256
+    4a9e7c6a8a32bca43032bf9656f93614a902934de0457ff051332e9e29e7f7be
+    (lane measure recorded verbatim; union supersession
+    re-derived at merge).
+
+--- pack script ---
+  tools/linux-guest/pack-w25-scm-rights-initramfs.sh
+  git index mode 100755; verbatim `ent()` newc emitter; gcc
+  -static -nostdlib -ffreestanding -fno-stack-protector -fno-pie
+  -no-pie -Os -Wall -Wextra; deterministic cpio (fixed inos,
+  mtime 0).
+
+--- lane bookkeeping ---
+  TRACK-U row `| w25-scm-rights |` at :1379.
+  lib.rs: MODS `"r_w25_scm_rights"` sorted; ROWS
+    `"| w25-scm-rights |"` sorted; END decl
+    `pub mod r_w25_scm_rights;`.
+  .gitignore +2: !kernel/logs/w25-scm-rights/**/*.log + .txt.
+  Lane doc docs/tracku/W25_SCM_RIGHTS.md present, ASCII-clean,
+    carries no `cl=40` or `d2cded30` stale literals.

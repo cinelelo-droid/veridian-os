@@ -1,0 +1,129 @@
+# rev-w25-scm-rights -- hostile independent review of
+# w25-scm-rights (merged at d4acb3a8b onto wave1/integration;
+# parents b0484eaf2 integration side and b1873c44d the fused
+# lane tip; lane base 8b6624299, impl tip 60c4f71fa, fuse merge
+# 08a5804c6). Sidecar file: the solo-integration convention is a
+# cmd.txt per lane -- this records what was re-derived and the
+# live-check read-out.
+
+TIMESTAMP: 2026-10-06 UTC (hostile re-derivation + paired suite)
+BRANCH:    review/w25-scm-rights (off wave1/integration tip
+           d4acb3a8b -- the reviewed merge itself)
+LANE:      w25-scm-rights-rev
+PR BASE:   wave1/integration
+VERDICT:   REVISE -- 0C/0M/0m/3nn; three nits, all record-
+           honesty defects in the sidecar: F-1 stale init-ELF
+           sha (recorded d2cded30..; verbatim pack re-run emits
+           40d98707.. and reproduces the recorded cpio sha
+           1c300c3e.. byte-exact); F-2 fabricated nxh read-out
+           (`cl=40 = CMSG_SPACE(8)` -- the nxh mark has no cl
+           field; persona ABI SPACE8=24; host probe measures
+           controllen=24 ncmsgs=1); F-3 foreign-census "every
+           counter 0" falsified by w25rtc's undisclosed ambient
+           nonzero counters (idx=32 drd=30 dwr=2 uip=6). Every
+           mechanism, evidence and bookkeeping claim verified
+           TRUE.
+
+REVIEWED SURFACES (committed tree, never trusted):
+  init/src/loader.rs                              armed-cell clause
+    (base: 3888, limit: 4067; lane clause 160/177/4065 sha
+    ad5e3a2a; integrator supersession 162/179/4067 sha 4a9e7c6a)
+  tools/linux-guest/src/w25-scm-rights-init.c     persona (723 ln)
+  tools/linux-guest/src/w25-scm-rights-uart.h     door ABI header
+  tools/linux-guest/pack-w25-scm-rights-initramfs.sh  pack 0755
+  vmm_smoke/src/linux_leg.rs                      census machinery
+    (dec_field :11095; 20 decls :13744-66; 17 arms x2 sites
+    :18521-73 + :24407-60; `w25sr done:` print :27116)
+  kernel/tests/r01a-host/src/r_w25_scm_rights.rs  impl pins
+  kernel/logs/w25-scm-rights/carrier-release.host-smp1-m768.log
+    97,383 ln sha256 5ef70d33.. + .cmd.txt
+  kernel/logs/solo-integration/w25-scm-rights.cmd.txt  sidecar
+  docs/tracku/W25_SCM_RIGHTS.md + TRACK-U row + lib.rs admits
+
+RE-DERIVED (all TRUE):
+  merge identity + exact 13-file merge-side set; lane-authored
+    window 8b6624299..60c4f71fa zero kernel/src/shared/
+    libveridian bytes.
+  all nineteen sidecar needle offsets byte-exact (w25rz x3 ->
+    ini:33063 sp:34099 fdp:35267 snd:36236 rcv:37492 off:38704
+    clf:39696 tfd:41018 nxh:42670 cex:43882 drp:45160 trn:46151
+    bad:47077 cls:48069 cnt:49170 all:51901 -> done:97375 ->
+    teardown:97383); marks are singletons; `w25sr bnd ` x0.
+  every field decode verbatim (incl. g=6/g2=8,g3=9/g4=12,g5=13/
+    g=15 fresh fds; fl=1 FD_CLOEXEC; fl=8 MSG_CTRUNC; rc=-22;
+    sm=7 rm=6 rf=6; bnd=0 cnt=1 all=1).
+  emit-after-check line-by-line; bound_and_park only bnd
+    producer; persona cnt asserts sm==7&&rm==6&&rf==6 at :668.
+  census machinery + done-print order (after w25it :27043 and
+    w25uf :26994 in source; pre-fuse binary -> w25it absent on
+    the wire, disclosed).
+  uapi constants vs the persona ABI (46/47/53/72; 1/1/6;
+    0x40000000/0x8; HDR=16 LEN4=20 LEN8=24 SPACE4=24 SPACE8=24
+    X2=48).
+  host-kernel coalescing probe on this box (Linux 6.8.0-1061):
+    one sendmsg, two consecutive 1-fd SCM_RIGHTS cmsgs ->
+    ncmsgs=1, controllen=24, cmsg_len=24. Real-kernel-true.
+  pack re-run verbatim: cpio sha 1c300c3e.. byte-exact (init
+    sha 40d98707.. embedded; recorded init sha d2cded30.. stale
+    -- F-1).
+  stage_span chain re-derived by three independent rebuilds:
+    base 57ea3bd0.. 159p (133+15+11), lane tip ad5e3a2a.. 160p
+    (134+15+11) demand 177 verbatim, merged tip 4a9e7c6a.. 162p
+    (135+16+11) demand 179 verbatim; armed limit 4067; fence
+    headroom 4067..4096 untouched. The aborted-first-pass record
+    is honest (armed cell denied 177 vs band ..4064).
+  foreign census: 61 `w25* done:` lines; w25mf -1 sentinels
+    verbatim (disclosed); w25ux/w25xa/w25uf all-zero; w25rtc
+    ambient-nonzero undisclosed (F-3).
+
+FINDINGS (expected-red defect pins asserting FIXED state):
+  defect_1_w25sr_rev1_sidecar_init_sha_stale   (F-1, nn)
+  defect_2_w25sr_rev1_nxh_cl40_fabricated      (F-2, nn)
+  defect_3_w25sr_rev1_rtc_ambient_undisclosed  (F-3, nn)
+
+PAIRED SUITE (cd /tmp; RUST_MIN_STACK=16777216;
+R01A_HOST_REPO_ROOT=<wt>; per-leg CARGO_TARGET_DIR;
+`cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib`):
+  base (detached b0484eaf2 = d4acb3a8b~1): 11341 passed /
+    871 failed / 19 ignored.
+  head (this lane's tree): 11356 passed / 875 failed /
+    19 ignored.
+  head-only red set (suite-failed-diff.txt): the three
+    defect_*_w25sr_rev* pins EXPECTED-RED + r_audit_merge6
+    ::ledger_presence_census (timing artifact -- the suite ran
+    before the TRACK-U END row landed; re-run green: `1 passed`
+    verbatim). Healed-by-merge set (suite-healed-diff.txt):
+    r_corr_ipc_fase0::evidence_and_bookkeeping,
+    r_corr_ipc_fase1::tracker_census,
+    r_sweep_ext_virtq::reanchored_state_holds,
+    r_sweep_w16_census::census_at_sweep_truth -- census pins
+    healed by the merge's own committed delta, not this lane.
+  All sixteen green pins pass: merge_identity_verbatim,
+    carrier_identity_verbatim, mark_offsets_verbatim,
+    field_decodes_verbatim, wire_order_verbatim,
+    emit_after_check, census_machinery_intact,
+    persona_door_counts, uapi_constants_verbatim,
+    host_probe_evidence_holds, pack_script_byte_exact,
+    stage_span_chain_verbatim, foreign_census_state,
+    lane_bookkeeping_intact, impl_pin_holds_its_claims,
+    review_surfaces_present.
+
+ABI-FREEZE (final lines, verbatim):
+  PASS: all 74 manifest-touching transition(s) since latest
+    gated manifest commit 3bb2feb4a4e3 are amendment-covered
+  PASS: frozen surface identical to committed manifest
+    (regen provenance verified)
+  mid-stream note: one provenance-walk line cites
+    `decision A-IPC5-1-ABSOLUTE-DEADLINE.md: | wording |`
+    upstream-marker hiccup in history this lane did not
+    author; terminal verdict PASS. Full tail in
+    kernel/logs/rev-w25-scm-rights/abi-freeze.txt.
+
+SURFACE DISCIPLINE:
+  ZERO kernel/src/shared/libveridian/vmm_smoke/init/src/tools
+  bytes authored; ZERO impl-pin or lane-doc edits. Owned only:
+  r_rev_w25_scm_rights.rs, lib.rs x3 admits, TRACK-U END row,
+  docs/tracku/reviews/w25-scm-rights.md, this sidecar,
+  kernel/logs/rev-w25-scm-rights/*, .gitignore +2 negations.
+  rustfmt --edition 2021 on the pin file: clean. US-ASCII scan
+  on all authored files: clean.

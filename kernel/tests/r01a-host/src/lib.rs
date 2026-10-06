@@ -12196,6 +12196,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_rtc_wallclock", /* Re-aim (rev-w25-rtc-wallclock): review pin mod admitted sorted */
         "r_rev_w25_seccomp", /* Re-aim (rev-w25-seccomp): review pin mod admitted sorted */
         "r_rev_w25_sched", /* Re-aim (rev-w25-sched): review pin mod admitted sorted */
+        "r_rev_w25_scm_rights", /* Re-aim (rev-w25-scm-rights): review pin mod admitted sorted */
         "r_rev_w25_signal_delivery", /* Re-aim (rev-w25-signal-delivery): review pin mod admitted sorted */
         "r_rev_w25_signalfd", /* Re-aim (rev-w25-signalfd): review pin mod admitted sorted */
         "r_rev_w25_splice", /* Re-aim (rev-w25-splice): review pin mod admitted sorted */
@@ -13548,6 +13549,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-rtc-wallclock-rev |", /* Re-aim (rev-w25-rtc-wallclock): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-sched |", /* Re-aim (w25-sched): this lane's ledger row admitted sorted */ /* Re-aim (corr-w25-sched): F-W25SD-REV-2 -- seat re-sorted from admission order (was after seccomp) */
         "| w25-scm-rights |", /* Re-aim (w25-scm-rights): this lane's ledger row admitted sorted */
+        "| w25-scm-rights-rev |", /* Re-aim (rev-w25-scm-rights): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-seccomp |", /* Re-aim (w25-seccomp): this lane's ledger row admitted sorted */
         "| w25-seccomp-rev |", /* Re-aim (rev-w25-seccomp): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-seccomp |", /* Re-aim (corr-w25-seccomp): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -25913,3 +25915,24 @@ pub mod r_rev_w25_ept_fixes;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-scm-rights): this lane's END decl */
 pub mod r_w25_scm_rights;
+
+// LANE rev-w25-scm-rights -- the hostile independent review of
+// feat/w25-scm-rights (impl merged at d4acb3a8b onto
+// wave1/integration, merge parents b0484eaf2 integration /
+// b1873c44d fused lane tip; lane branched off 8b6624299, impl
+// tip 60c4f71fa; doc docs/tracku/W25_SCM_RIGHTS.md; carrier
+// kernel/logs/w25-scm-rights/carrier-release.host-smp1-m768.log).
+// The independent re-derivation pins: merge identity + scope,
+// the sixteen w25sr marks at their verbatim carrier offsets,
+// the seven-door field decodes, census machinery, persona +
+// ABI + pack + host-probe + stage_span chain re-derivations,
+// and the foreign census state; verdict + F-W25SR-REV-*
+// findings in docs/tracku/reviews/w25-scm-rights.md; sidecar
+// kernel/logs/solo-integration/rev-w25-scm-rights.cmd.txt;
+// evidence kernel/logs/rev-w25-scm-rights/; pins
+// kernel/tests/r01a-host/src/r_rev_w25_scm_rights.rs.
+// TRACK-U +1 END row | w25-scm-rights-rev |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (rev-w25-scm-rights): this lane's END decl */
+pub mod r_rev_w25_scm_rights;

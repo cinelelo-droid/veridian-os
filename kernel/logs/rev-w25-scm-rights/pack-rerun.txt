@@ -1,0 +1,35 @@
+rev-w25-scm-rights: pack script re-run on this tree
+====================================================
+Invocation (verbatim, review worktree):
+  bash tools/linux-guest/pack-w25-scm-rights-initramfs.sh \
+      target/rev-w25-scm-rights-pack/initramfs.cpio
+
+The script compiles src/w25-scm-rights-init.c with the recorded
+flags (-static -nostdlib -ffreestanding -fno-stack-protector
+-fno-pie -no-pie -Os -Wall -Wextra) and emits a deterministic
+newc cpio (fixed inos, mtime 0) embedding the init bytes.
+
+Output tail (verbatim):
+  [w25sr] wrote target/rev-w25-scm-rights-pack/initramfs.cpio (16384 bytes)
+  [w25sr] listing:
+  32 blocks
+  dev
+  proc
+  init
+  dev/console
+  dev/null
+  dev/ttyS0
+
+sha256 measurements on this tree:
+  init sha256          40d9870703b81b58bdd4680fdb3e4cd6cda07f7fca914ccb03bd78d8c32275c0
+  initramfs.cpio sha256 1c300c3e3a492855d7992b6338d48b4247ecc439422629f1ac0e7f06db36b3d2
+
+vs the lane sidecar's recorded values:
+  init ELF sha256      d2cded303070ddeb9ccadf5260027ce110ecd7e4a23f8ffb9628fdca9efbb13d  <-- MISMATCH (F-W25SR-REV-1)
+  initramfs.cpio sha256 1c300c3e3a492855d7992b6338d48b4247ecc439422629f1ac0e7f06db36b3d2  MATCH (byte-exact)
+
+The cpio byte-exact reproduction PROVES the toolchain + embedded
+init bytes are the lane's own -- the cpio embeds init 40d98707,
+so the recorded d2cded30 sha is a stale needle (an earlier init.c
+build's sha, never the packed artifact's).
+Pack script git index mode: 100755 (blob e04cc26035e3e47123cebe3e06500327a71f3f63).
