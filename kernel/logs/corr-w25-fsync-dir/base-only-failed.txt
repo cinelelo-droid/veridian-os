@@ -1,0 +1,3 @@
+r_rev_w25_fsync_dir::tests::defect_M_w25fsd_rev1_dirfsync_not_first
+r_rev_w25_fsync_dir::tests::defect_n_w25fsd_rev2_first_load_overstated
+r_rev_w25_fsync_dir::tests::defect_n_w25fsd_rev3_tracku_test_count

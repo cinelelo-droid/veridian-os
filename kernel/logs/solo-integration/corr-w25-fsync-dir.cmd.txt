@@ -114,7 +114,38 @@ EXPECTED-RED (integrator-owned, not chased) --
 PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim;
   full suite logs + sorted FAILED lists under
   kernel/logs/corr-w25-fsync-dir/):
-  -- recorded post-gate; see base/head suite logs --
+  base `6aa9cb563`: 11586 passed; 885 failed; 21 ignored
+    (214.12s)
+  head `5450787c6`: 11562 passed; 915 failed; 21 ignored
+    (154.23s)
+  base-only FAILED (healed by this corr; exactly the three
+    defect pins, 3):
+    r_rev_w25_fsync_dir::tests::defect_M_w25fsd_rev1_dirfsync_not_first
+    r_rev_w25_fsync_dir::tests::defect_n_w25fsd_rev2_first_load_overstated
+    r_rev_w25_fsync_dir::tests::defect_n_w25fsd_rev3_tracku_test_count
+  head-only FAILED (33; all frozen-scope sibling classes,
+    none healable here):
+    30 sibling scope/self-purity pins -- corr_scope_* /
+    scope_declared_surfaces / scope_zero_production_bytes /
+    lane_scope_is_evidence_only / zero_unowned_production_bytes /
+    impl_scope_zero_production / corr_scope_declared_surfaces
+    on r_sweep_ext_virtq: my `init/src/loader.rs` :2804
+    clause byte + records inside their frozen literal
+    windows trip their guards by construction
+    r_rev_w16_unsafe_docs::tests::bookkeeping --
+    bookkeeping class; successor appends displace its
+    pinned census/END assertions
+    r_rev_w25_fsync_dir::tests::rev_bookkeeping --
+    successor-byte class; my lib.rs END decl + pair-adjacent
+    ROWS append + TRACK-U END row displace the review's
+    pinned END/last-decl assertions
+    r_w24_http_complete::tests::lane_scope_is_evidence_only
+    -- evidence-only class; peer of the same family
+  shared reds at both ends: 882 (frozen sibling defect
+    pins + ambient expected-red classes; none fsync-dir
+    related -- the only fsync-dir reds are the 3 defect
+    pins and they flip green at head)
+  own-lane corr pins at head: 6/6 green, zero own reds
 
 GATES (verbatim tails):
   * paired base-vs-head `r01a-host --lib` (the
