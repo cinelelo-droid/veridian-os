@@ -1,0 +1,55 @@
+=== rev-w25-userfaultfd evidence slices ===
+=== the sixteen w25uf stage marks, wire order ===
+46532:[guest] veridian-ldd guest: w25uf ini pid=1 ppid=0 ok=1
+48332:[guest] veridian-ldd guest: w25uf ffd fd=3 fl=0x0000000000080001 ok=1
+50741:[guest] veridian-ldd guest: w25uf api rc=0 io=0x8000000000000003 ft=0x000000000001ffff ok=1
+52563:[guest] veridian-ldd guest: w25uf map a=0x00007f1c874c7000 n=8192 ok=1
+54363:[guest] veridian-ldd guest: w25uf reg rc=0 io=0x000000000000013c ok=1
+55792:[guest] veridian-ldd guest: w25uf thr tid=46 rc=46 ok=1
+58373:[guest] veridian-ldd guest: w25uf ev1 ev=0x0000000000000012 a=0x00007f1c874c7000 fl=0 pt=46 ok=1
+59752:[guest] veridian-ldd guest: w25uf cp1 rc=0 cp=4096 ok=1
+62333:[guest] veridian-ldd guest: w25uf ev2 ev=0x0000000000000012 a=0x00007f1c874c8000 fl=0 pt=46 ok=1
+63733:[guest] veridian-ldd guest: w25uf cp2 rc=0 cp=4096 ok=1
+65533:[guest] veridian-ldd guest: w25uf bnd a=0x00007f1c874c9000 rc=-2 ok=1
+68017:[guest] veridian-ldd guest: w25uf obs tid=46 v0=0x4746454443424140 v1=0x4f4e4d4c4b4a4948 ok=1
+69178:[guest] veridian-ldd guest: w25uf unr rc=0 ok=1
+70621:[guest] veridian-ldd guest: w25uf clo rc=0 m1=0 m2=0 ok=1
+71989:[guest] veridian-ldd guest: w25uf cnt ev=2 cp=8192 ok=1
+75611:[guest] veridian-ldd guest: w25uf all ini=1 ffd=1 api=1 map=1 reg=1 thr=1 ev1=1 cp1=1 ev2=1 cp2=1 bnd=1 obs=1 unr=1 clo=1 cnt=1 ok=1
+120117:[vmm_smoke] w25uf done: ini=1 ffd=1 api=1 map=1 reg=1 thr=1 ev1=1 cp1=1 ev2=1 cp2=1 bnd=1 obs=1 unr=1 clo=1 cnt=1 all=1 ev=2 cp=8192
+
+=== w25uf done: census print ===
+120117:[vmm_smoke] w25uf done: ini=1 ffd=1 api=1 map=1 reg=1 thr=1 ev1=1 cp1=1 ev2=1 cp2=1 bnd=1 obs=1 unr=1 clo=1 cnt=1 all=1 ev=2 cp=8192
+
+=== w25nz uncounted-prefix marks ===
+44144:[guest] ver1idian-ldd guest: w25nz echo-off rc=0
+45133:[guest] veridian-ldd guest: w25nz mounts=4
+
+=== teardown + tail ===
+     1	[vmm_smoke] w18 live nr=165 ip=0x4011fe di=0x402002 si=0x40200b dx=0x402002 ax=0xffffffffffffffda hits=1
+     2	[SYSCALL] SYS_CNODE_REVOKE: target slot is empty
+     3	[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+=== carrier identity ===
+56769240bfb9e6ad5060e7b920004f34bcd8fad5756c69106b1d20bc8074a8ec  kernel/logs/w25-userfaultfd/carrier-release.host-smp1-m768.log
+120124 kernel/logs/w25-userfaultfd/carrier-release.host-smp1-m768.log
+
+=== cmd record ===
+timestamp_start=2026-10-06T07:08:41+00:00
+mode=linux-guest-carrier
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor
+smp=1
+memory_mib=768
+timeout_s=3600
+iteration=1 of 1
+backend=nested-VMX-KVM-Intel
+carrier_cpu=host
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 07:15:57 up 54 min,  0 users,  load average: 1.19, 1.40, 2.32
+command=qemu-system-x86_64 -accel kvm -cpu host -m 768M -smp 1 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:/tmp/w25uf/carrier2/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/w25uf/carrier2/ovmf/OVMF_VARS-w3lgr2.fd -display none
+iter1_terminal_marker=observed
+iter1_log_sha256=56769240bfb9e6ad5060e7b920004f34bcd8fad5756c69106b1d20bc8074a8ec
+timestamp_end=2026-10-06T07:15:57+00:00
+marker_misses=0
+exit_status=0

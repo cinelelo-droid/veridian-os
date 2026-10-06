@@ -1613,5 +1613,34 @@ kernel/logs/w13-virtio-rng/**/target/
 # suite logs live under kernel/logs/rev-w25-xattr/).
 !kernel/logs/rev-w25-xattr/**/*.log
 !kernel/logs/rev-w25-xattr/**/*.txt
+
+# rev-w25-userfaultfd lane gate logs (evidence slices, source
+# audit, host strace, pack re-run, stage-span measure, suite
+# comms under kernel/logs/rev-w25-userfaultfd/).
+!kernel/logs/rev-w25-userfaultfd/**/*.log
+!kernel/logs/rev-w25-userfaultfd/**/*.txt
+
+# corr-w25-xattr lane gate logs (paired suite tails +
+# sorted FAILED lists live under
+# kernel/logs/corr-w25-xattr/).
+!kernel/logs/corr-w25-xattr/**/*.log
+!kernel/logs/corr-w25-xattr/**/*.txt
+
+# w25-ept-fixes lane gate logs (paired suite tails + products
+# re-derivation + kernel feature-check live under
+# kernel/logs/w25-ept-fixes/).
+!kernel/logs/w25-ept-fixes/**/*.log
+!kernel/logs/w25-ept-fixes/**/*.txt
+
+# w25-itimer lane's carrier + gate logs (see
+# kernel/logs/w25-itimer/).
+!kernel/logs/w25-itimer/**/*.log
+!kernel/logs/w25-itimer/**/*.txt
+# corr-w25-userfaultfd lane gate logs (paired base-vs-head
+# suite output + FAILED comm diff under
+# kernel/logs/corr-w25-userfaultfd/).
+!kernel/logs/corr-w25-userfaultfd/**/*.log
+!kernel/logs/corr-w25-userfaultfd/**/*.txt
+
 !kernel/logs/ext-cap-rights/**/*.log
 !kernel/logs/ext-cap-rights/**/*.txt

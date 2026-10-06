@@ -318,3 +318,29 @@ falsities pinned expected-red for the corrective lane.
   authored files.
 - ZERO kernel/src/shared/libveridian/vmm_smoke/init/tools bytes
   authored; ZERO impl-pin/doc edits.
+
+## Corrective addendum (corr-w25-xattr)
+
+Corrective lane `corr/w25-xattr` closing the four
+findings, branched off `origin/wave1/integration` tip
+`62ef731dd` (this review's own merge). All four record
+falsities are fixed verbatim on their surfaces; every
+committed wire byte and the runtime evidence stand. Zero
+edits to the findings above.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25XA-REV-1 (nn) | CLOSED | The duplicated second GOAL-EVIDENCE block citing every mark at :33068-:33136 on a 4-line stride is dropped from `kernel/logs/solo-integration/w25-xattr.cmd.txt`; the surviving slice (:20-38) is the true one and every `:NNNNN` `w25xa` citation left in the sidecar resolves to a `w25xa` line at that carrier line number (verified against `kernel/logs/w25-xattr/carrier-release.host-smp1-m768.log`). |
+| F-W25XA-REV-2 (nn) | CLOSED | `init/src/loader.rs`'s stage_span mega-line now carries exactly one `Re-aim (w25-xattr union)` clause, seated after the `integrator, ext-virtq` clause and before the `w25-userfaultfd` clause -- the chronological seat the review describes. At this lane's base the union merges had already dropped the duplicate's text, leaving the stale pre-ext-virtq copy plus two orphaned `*/` closers (`aabcc*/ */` and `f1eb13 */  */`); the relocation restores the clause verbatim (the `aabcc */` tail variant) and cleans both orphans. |
+| F-W25XA-REV-3 (nn) | CLOSED | All three surfaces record nineteen stage marks plus the `bnd` refusal-door counter: the lane doc (`W25_XATTR.md`) now reads "all nineteen stage marks", the sidecar reads "All nineteen stage counters are 1" (its own quoted census line carries bnd=0), and the TRACK-U impl row lists `.../frm/cls/cnt/all + bnd refusal door` -- `bnd` no longer glued inside the marks enumeration (the sibling "+ bnd refusal door" convention). |
+| F-W25XA-REV-4 (nn) | CLOSED | The sidecar now records the true count -- 56 all-zero `[vmm_smoke] w25* done:` lines of the 59 on the committed carrier (the nonzero three: `w25rtc`'s boot probes, `w25mf`'s u64::MAX refusal sentinels, and `w25xa` itself). |
+
+Defect pins: `defect_n_w25xa_rev1_sidecar_mark_block`,
+`defect_n_w25xa_rev2_loader_clause_dup`,
+`defect_n_w25xa_rev3_twenty_overcount`,
+`defect_n_w25xa_rev4_zeroed_count` (all four flipped
+green by this lane's fixes) in the frozen
+`kernel/tests/r01a-host/src/r_rev_w25_xattr.rs`. The
+corr module
+`kernel/tests/r01a-host/src/r_corr_w25_xattr.rs`
+re-derives the healed states host-side.

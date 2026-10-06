@@ -1,0 +1,4 @@
+r_rev_w25_xattr::tests::defect_n_w25xa_rev1_sidecar_mark_block
+r_rev_w25_xattr::tests::defect_n_w25xa_rev2_loader_clause_dup
+r_rev_w25_xattr::tests::defect_n_w25xa_rev3_twenty_overcount
+r_rev_w25_xattr::tests::defect_n_w25xa_rev4_zeroed_count

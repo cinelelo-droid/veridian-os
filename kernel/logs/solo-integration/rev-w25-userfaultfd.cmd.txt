@@ -1,0 +1,225 @@
+# rev-w25-userfaultfd -- hostile independent review of
+# w25-userfaultfd (merged at a64f71e2e onto wave1/integration;
+# parents d2196a406 integration / d51c2ecc1 lane; lane base
+# cf22e2f2d). Sidecar file: the solo-integration convention is
+# a cmd.txt per lane -- this records what was re-derived and the
+# live-check read-out.
+
+TIMESTAMP: 2026-10-06 UTC (hostile re-derivation + paired suite)
+BRANCH:    review/w25-userfaultfd (off wave1/integration tip
+           a64f71e2e -- the w25-userfaultfd merge itself; the tip
+           at review time IS the reviewed merge)
+LANE:      w25-userfaultfd-rev
+PR BASE:   wave1/integration
+VERDICT:   REVISE -- 1C/0M/1m/2nn. F-1 is the merged-tip
+           stage_span measure falsified in the UNSAFE direction
+           (armed 4063 = 175 slots vs true demand 176 -- the
+           loader belt denies the DDENV page, vmm_smoke spawn
+           refused); F-2 pack mode; F-3/F-4 record/class nits.
+           Every mechanism and evidence claim verified TRUE.
+
+REVIEWED SURFACES (committed tree, never trusted):
+  kernel/tests/r01a-host/src/r_w25_userfaultfd.rs    impl pins
+  tools/linux-guest/src/w25-userfaultfd-init.c       persona main
+  tools/linux-guest/src/w25-userfaultfd-uart.h       uapi door
+  tools/linux-guest/pack-w25-userfaultfd-initramfs.sh packer
+  tools/linux-guest/linux.fragment                   kernel carry
+  docs/tracku/W25_USERFAULTFD.md + TRACK-U row + lib.rs
+  init/src/loader.rs stage_span mega-line (armed limit: 4063)
+  .gitignore tail (conflict-marker class re-checked: CLEAN)
+  kernel/logs/w25-userfaultfd/carrier-release.host-smp1-m768.log
+    sha256 56769240bfb9e6ad5060e7b920004f34bcd8fad5756c69106b1d20bc8074a8ec
+    120,124 lines; cmd.txt marker_misses=0, exit_status=0,
+    iter1_log_sha256 match, smp=1 memory_mib=768
+    mode=linux-guest-carrier; teardown :120124.
+
+FINDINGS:
+  F-W25UF-REV-1 (critical)  The loader clause's "merged-tip
+    FEATURED re-measure" (init/src/loader.rs:2804 tail) records
+    158 PT_LOAD (132+15+11) = demand 175, band 3888..4063,
+    `limit 4062 -> 4063`, merged-tip ELF sha 24a4828e.. --
+    three falsities: (a) the true merged-tip union ELF at
+    a64f71e2e rebuilds sha 57ea3bd0.. with 159 PT_LOAD pages
+    (133+15+11) = demand 176 -- the 270 linux_leg.rs lines the
+    merge union added on top of the lane tip grew the first
+    LOAD one more page; (b) the recorded sha 24a4828e..
+    reproduces BYTE-EXACT at the lane tip d51c2ecc1 -- the
+    lane measured its own tree; (c) `limit 4062 -> 4063` is
+    false provenance -- the base literal at d2196a406 was
+    already 4063 (armed by w25-xattr; base rebuild reproduces
+    its recorded sha 97f0477c.. byte-exact, proving this
+    review's toolchain faithful). Direction UNSAFE: armed
+    band covers 175 slots vs demand 176, so
+    `stage >= spec.stage_span.limit` denies the DDENV page --
+    vmm_smoke spawn refused at a64f71e2e (same class as
+    rev-pidfd F-M-1 pushed past M because a denial occurs).
+    FIXED = `limit: 4064` + clause records the true
+    merged-tip numbers with honest provenance. Pin:
+    defect_C_w25uf_rev1_stage_span_under_armed.
+  F-W25UF-REV-2 (minor)  tools/linux-guest/pack-w25-
+    userfaultfd-initramfs.sh committed mode 100644;
+    every pack-w25-* sibling in the index is 100755.
+    `./pack-w25-...` fails Permission denied; the
+    `bash <script>` replay reproduces both recorded sha256s
+    byte-identically, so evidence is unaffected -- but the
+    recorded recipe convention is not replayable by path.
+    Same class as F-W25TF-REV-1. FIXED = index mode 100755,
+    blob byte-identical. Pin:
+    defect_m_w25uf_rev2_pack_script_mode.
+  F-W25UF-REV-3 (nn)  `bnd_ok = rc < 0`
+    (w25-userfaultfd-init.c:436) accepts ANY refusal errno --
+    the mark prints ok=1 for -EINTR/-ENOMEM as happily as the
+    -ENOENT the wire claims; only the verbatim `rc=-2` field
+    carries the real errno. The recorded wire is honest (the
+    refusal did earn -ENOENT verbatim, host-strace
+    reproduced) but the check is under-pinned. FIXED =
+    `bnd_ok = rc == -W25_ENOENT` (or equivalent named
+    constant). Pin: defect_n_w25uf_rev3_bnd_errno_underpinned.
+  F-W25UF-REV-4 (nn)  `ev_seen++` (init.c :356/:397) tallies
+    each issued w25_read attempt unconditionally -- the
+    `w25uf cnt` ledger's ev= field counts read attempts, not
+    validated events, and cnt_ok's `ev_seen == 2` binds the
+    attempt count. Kept honest only because a failed ev
+    stage parks before cnt. FIXED = tally validated events
+    (`ev_seen += ev1_ok` style). Pin:
+    defect_n_w25uf_rev4_ev_seen_counts_attempts.
+
+VERIFIED-TRUE CLAIMS (verbatim re-derivation):
+  syscall nrs userfaultfd 323 / read 0 / write 1 / mmap 9 /
+    munmap 11 / ioctl 16 / close 3 / clone 56 / nanosleep 35 /
+    exit 60 / getpid 39 / gettid 186 / sched_getaffinity 204 /
+    fstat 5 vs x86_64 uapi (+ the persona's 231 exit_group);
+  UFFDIO_API 0xc018aa3f / UFFDIO_REGISTER 0xc020aa00 /
+    UFFDIO_UNREGISTER 0x8010aa01 / UFFDIO_WAKE 0x8010aa02 /
+    UFFDIO_COPY 0xc028aa03 / UFFDIO_ZEROPAGE 0xc020aa04 --
+    compiled probe against the box's real headers, exact match
+    (probe output committed in source-audit.log);
+  uffd_msg layout probe-verified: sizeof=32, ev u8 @0, pf_addr
+    u64 @16, pf_ptid u32 @24; UFFD_API 0xaa; EVENT_PAGEFAULT
+    0x12; MODE_MISSING 1; FEATURE_THREAD_ID 0x100;
+    UFFD_USER_MODE_ONLY 1; O_CLOEXEC 0x80000; ENOENT 2 /
+    EAGAIN 11 / EFAULT 14 / EINVAL 22 / ENOSYS 38;
+  all 16 w25uf marks byte-exact at own lines in wire order
+    (:46532 ini pid=1 ppid=0 -> :48332 ffd fd=3 fl=0x80001 ->
+    :50741 api rc=0 io=0x8000000000000003 ft=0x1ffff ->
+    :52563 map a=0x7f1c874c7000 n=8192 -> :54363 reg rc=0
+    io=0x13c -> :55792 thr tid=46 rc=46 -> :58373 ev1 ev=0x12
+    a=0x..c7000 fl=0 pt=46 -> :59752 cp1 rc=0 cp=4096 ->
+    :62333 ev2 a=0x..c8000 pt=46 -> :63733 cp2 cp=4096 ->
+    :65533 bnd a=0x..c9000 rc=-2 -> :68017 obs tid=46
+    v0=0x4746454443424140 v1=0x4f4e4d4c4b4a4948 -> :69178 unr
+    rc=0 -> :70621 clo rc=0 m1=0 m2=0 -> :71989 cnt ev=2
+    cp=8192 -> :75611 all all-ones -> census `w25uf done:`
+    :120117 -> teardown :120124); every mark a singleton;
+    zero `w25uf fail`; zero real BUG/panic (the `BUG`
+    substring hits are `[TIMER DEBUG]` ticks + the disclosed
+    :9438 gpa note); hush class `w25nz` :44144 printk-mute +
+    :45133 mounts=4 -- the census arms' trailing-space
+    patterns make both prefixes disjoint by construction;
+  census machinery = 18 counter decls (:13619-13639: the 16
+    stages + w25uf_ev + w25uf_cp leg ledgers) + 16 unguarded
+    `contains("w25uf <stage> ")` arms at BOTH the
+    completed-line drain (:18253-18301) and the tail-flush
+    mirror (:23999-24045) = 32 + `w25uf_dec_field` :11060
+    parsing the `w25uf cnt ` ledger at both sites (5
+    occurrences: 1 decl + 4 calls) + `w25uf done:` print
+    :26582 after `w25xa done:` :26521 (chronological);
+  emit-after-check audit: every stage computes its *_ok
+    verdict BEFORE the mark flushes (ffd_ok api_ok map_ok
+    reg_ok thr_ok ev1_ok cp1_ok ev2_ok cp2_ok bnd_ok obs_ok
+    unr_ok clo_ok cnt_ok all_ok) and every `if (!*_ok) park()`
+    keeps a failed stage's later marks absent;
+  REAL blocking-read proof: fl=0x80001 has no O_NONBLOCK;
+    host strace (host-strace.txt) shows the monitor's
+    `read(3, <unfinished ...>` parked and `<... read
+    resumed>` = 32 only after the child's queued fault --
+    the 32-byte payload decodes event 0x12 + pf_addr + ptid;
+  -ENOENT range arg verbatim: cpy.dst = base + W25UF_LEN (one
+    page past the range end); host strace shows `UFFDIO_COPY
+    {dst=0x76c795d6e000, ...} = -1 ENOENT`;
+  persona rebuild BYTE-EXACT: init ELF sha256
+    16aaf12564720980808fe5819ef5c174425ab83287a20f9ab49995a0b02154a0,
+    cpio sha256
+    3f32e58fcb23f9e2cb8bfbc0f721f5da35225bdbe1323203d64a5858f7fd372d
+    via `bash pack-w25-userfaultfd-initramfs.sh`;
+  guest-kernel carry BYTE-EXACT: built tree
+    linux-7.1.13/.config :1084 = `CONFIG_USERFAULTFD=y`;
+    bzImage 14,595,072 bytes sha256
+    c5f2a36c5e09f2115696a6fee7f951eec3db16dea12ecd985102e0af7073631c
+    == sidecar record;
+  merge scope = the declared 14 files
+    (`git diff --name-only d2196a406..a64f71e2e`), ZERO
+    kernel/src/shared/libveridian/pm bytes; .gitignore tail
+    clean of conflict markers (F-W25CAP-REV-4 class absent);
+  merge parents verified: `git rev-list --parents -n1
+    a64f71e2e` = a64f71e2e5bcd23c90ebbb3ee4f0796363c2db29
+    d2196a406... d51c2ecc1...;
+  stage_span BASE-side byte-exact: d2196a406 union ELF
+    rebuilds sha 97f0477c1c8099c74e3a56f8b12f84ea27466957a5868b62e9f8302e2b3aabcc
+    == the w25-xattr clause's recorded sha (toolchain
+    faithful) -- which is what makes F-1 stick;
+  lane-side records honest where spot-checked: impl pins
+    re-derive marks/census/decodes without claiming the
+    armed band is correct at the merge (the band claim
+    lives in the loader clause, F-1's surface).
+
+GATES (verbatim records in kernel/logs/rev-w25-userfaultfd/):
+  * FEATURED ELF re-measure x3 trees (agent.ld, RUSTFLAGS
+    `-C link-arg=-Tagent.ld -C link-arg=--entry=_start
+    -C link-arg=-z -C link-arg=max-page-size=4096
+    -C relocation-model=static -C code-model=small
+    -C link-arg=-static -C link-arg=--no-dynamic-linker`,
+    `cargo build -p vmm_smoke --target
+    x86_64-unknown-none --release --features
+    w22-virtio-console`, readelf per-LOAD
+    ceil(filesz/4096) + 16 stack + 1 DDENV):
+      a64f71e2e merged tip: sha256 57ea3bd01396864b4c8680cf82172d72f049d1d041da046d25d428268b2da56c
+                            159 PT_LOAD (133+15+11) demand 176
+                            -> required limit 4064; armed 4063
+                            UNDER-ARMED BY ONE (F-1)
+      d51c2ecc1 lane tip:   sha256 24a4828ec76bddd603b324332b1071159c6e7b04caeb3b3c82baf08b19850da0
+                            158 PT_LOAD (132+15+11) demand 175
+                            -> byte-exact the clause's recorded
+                            "merged-tip" sha (F-1 smoking gun)
+      d2196a406 base:       sha256 97f0477c1c8099c74e3a56f8b12f84ea27466957a5868b62e9f8302e2b3aabcc
+                            158 PT_LOAD (132+15+11) demand 175
+                            -> byte-exact the xattr clause's
+                            recorded sha (toolchain proven)
+  * paired r01a-host suite, SERIALLY (cd /tmp,
+    RUST_MIN_STACK=16777216, R01A_HOST_REPO_ROOT=<wt>,
+    per-leg CARGO_TARGET_DIR):
+      base (detached d2196a406): test result: FAILED.
+        11236 passed; 868 failed; 19 ignored  (230.71s)
+      head (review tip):         test result: FAILED.
+        11255 passed; 877 failed; 19 ignored  (148.59s)
+      head-only reds (comm -13): this review's four
+        defect_* pins + the timerfd corr lane's
+        pack-w25-* mode census (trips on F-2's own defect
+        file) + the suite pin's self-referential bootstrap
+        -- see suite-comm.txt
+      base-only reds (comm -23): one foreign
+        zero_unowned_production_bytes census calibrated to a
+        newer file set -- ambient, not this lane's
+      zero r_w25_userfaultfd::tests::* reds; 16/20 own pins
+        green (the four defect_* are red-by-design)
+  * `bash tools/check-abi-freeze.sh`: PASS.
+  * `rustfmt --check` on
+    kernel/tests/r01a-host/src/r_rev_w25_userfaultfd.rs:
+    clean.
+  * US-ASCII scan on all authored files: clean.
+
+SECOND PASS (own-lane record honesty):
+  * MODS `"r_rev_w25_userfaultfd"` inserted sorted between
+    r_rev_w25_unshare / r_rev_w25_vcpu_inject; ROWS
+    `"| w25-userfaultfd-rev |"` pair-adjacent after
+    `"| w25-userfaultfd |"`; END decl
+    `pub mod r_rev_w25_userfaultfd;` appended after
+    `r_w25_userfaultfd`'s with the lane comment.
+  * Authored files: r_rev_w25_userfaultfd.rs (20 tests:
+    13 green re-derivation + 3 own-record + 4 defect_*
+    expected-red), this sidecar, the review doc, the TRACK-U
+    END row, .gitignore +2, kernel/logs/rev-w25-userfaultfd/
+    evidence files. ZERO kernel/src/shared/libveridian/
+    vmm_smoke/init/tools/impl-pin/doc edits.
+  * EXPECTED-RED: the four defect_* pins assert FIXED
+    states and stay red until the corr lane lands them.

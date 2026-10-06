@@ -1,0 +1,149 @@
+=== rev-w25-userfaultfd source audit ===
+=== compiled uapi probe (real box headers) ===
+UFFDIO_API        = 0xc018aa3f
+UFFDIO_REGISTER   = 0xc020aa00
+UFFDIO_UNREGISTER = 0x8010aa01
+UFFDIO_WAKE       = 0x8010aa02
+UFFDIO_COPY       = 0xc028aa03
+UFFDIO_ZEROPAGE   = 0xc020aa04
+sizeof uffd_msg   = 32
+sizeof uffdio_api = 24
+sizeof uffdio_register = 32
+sizeof uffdio_copy = 40
+sizeof uffdio_zeropage = 32
+UFFD_API=0xaa EVENT_PAGEFAULT=0x12 FLAG_WRITE=1 MODE_MISSING=1 THREAD_ID=0x100
+UFFDIO_API        = 0xc018aa3f
+UFFDIO_REGISTER   = 0xc020aa00
+UFFDIO_UNREGISTER = 0x8010aa01
+UFFDIO_WAKE       = 0x8010aa02
+UFFDIO_COPY       = 0xc028aa03
+UFFDIO_ZEROPAGE   = 0xc020aa04
+sizeof uffd_msg   = 32
+sizeof uffdio_api = 24
+sizeof uffdio_register = 32
+sizeof uffdio_copy = 40
+sizeof uffdio_zeropage = 32
+UFFD_API=0xaa EVENT_PAGEFAULT=0x12 FLAG_WRITE=1 MODE_MISSING=1 THREAD_ID=0x100
+
+=== uart.h constant decls vs uapi oracle ===
+18: *   sys_userfaultfd(flags)                             nr 323
+36: * 0xAA and the subcommand numbers _UFFDIO_REGISTER 0x00,
+37: * _UFFDIO_UNREGISTER 0x01, _UFFDIO_WAKE 0x02, _UFFDIO_COPY 0x03,
+38: * _UFFDIO_ZEROPAGE 0x04, _UFFDIO_WRITEPROTECT 0x06,
+39: * _UFFDIO_CONTINUE 0x07, _UFFDIO_API 0x3F. _IOWR/_IOR are the
+42: *   UFFDIO_API        _IOWR(0xAA, 0x3F, 24) = 0xc018aa3f
+43: *   UFFDIO_REGISTER   _IOWR(0xAA, 0x00, 32) = 0xc020aa00
+44: *   UFFDIO_UNREGISTER  _IOR(0xAA, 0x01, 16) = 0x8010aa01
+45: *   UFFDIO_WAKE        _IOR(0xAA, 0x02, 16) = 0x8010aa02
+46: *   UFFDIO_COPY       _IOWR(0xAA, 0x03, 40) = 0xc028aa03
+47: *   UFFDIO_ZEROPAGE   _IOWR(0xAA, 0x04, 32) = 0xc020aa04
+50: * plus UFFD_USER_MODE_ONLY (bit 0 -- the post-5.11 unprivileged
+52: * CAP_SYS_PTRACE). UFFD_FEATURE_THREAD_ID (features bit 8)
+60: * gets -EINVAL; event 0x12 is UFFD_EVENT_PAGEFAULT and
+61: * UFFD_PAGEFAULT_FLAG_WRITE (bit 0) marks a write fault -- our
+75:#define W25UF_SYS_userfaultfd  323
+107:#define W25UF_UFFDIO_API        0xc018aa3ful
+108:#define W25UF_UFFDIO_REGISTER   0xc020aa00ul
+109:#define W25UF_UFFDIO_UNREGISTER 0x8010aa01ul
+110:#define W25UF_UFFDIO_WAKE       0x8010aa02ul
+111:#define W25UF_UFFDIO_COPY       0xc028aa03ul
+112:#define W25UF_UFFDIO_ZEROPAGE   0xc020aa04ul
+115:#define W25UF_API                   0xaaul
+116:#define W25UF_EVENT_PAGEFAULT       0x12ul
+
+=== emit-after-check audit: verdict computation precedes mark ===
+208:    long ev_seen = 0, cp_bytes = 0;
+219:    ini_ok = w25_getpid() == 1 && w25_getppid() == 0;
+220:    w25_ln_str(&ln, "veridian-ldd guest: w25uf ini pid=");
+234:    ffd_ok = fd >= 0;
+235:    w25_ln_str(&ln, "veridian-ldd guest: w25uf ffd fd=");
+243:        park(); /* no fd -- the whole chain is dead; park. */
+253:    api_ok = rc == 0 && api.api == W25UF_API &&
+257:    w25_ln_str(&ln, "veridian-ldd guest: w25uf api rc=");
+267:        park();
+274:    map_ok = base > 0;
+277:    w25_ln_str(&ln, "veridian-ldd guest: w25uf map a=0x");
+285:        park();
+296:    reg_ok = rc == 0 && (reg.ioctls & W25UF_BIT_COPY) != 0;
+297:    w25_ln_str(&ln, "veridian-ldd guest: w25uf reg rc=");
+305:        park();
+324:        park();
+335:    thr_ok = thr > 1 && w25uf_rec.tid_word == (int)thr;
+336:    w25_ln_str(&ln, "veridian-ldd guest: w25uf thr tid=");
+344:        park();
+352:    ev1_ok = rd == (long)sizeof(msg) &&
+356:    ev_seen++;
+357:    w25_ln_str(&ln, "veridian-ldd guest: w25uf ev1 ev=0x");
+378:    cp1_ok = rc == 0 && cpy.copy == W25UF_PG;
+379:    cp_bytes += cpy.copy > 0 ? cpy.copy : 0;
+380:    w25_ln_str(&ln, "veridian-ldd guest: w25uf cp1 rc=");
+393:    ev2_ok = rd == (long)sizeof(msg) &&
+397:    ev_seen++;
+398:    w25_ln_str(&ln, "veridian-ldd guest: w25uf ev2 ev=0x");
+417:    cp2_ok = rc == 0 && cpy.copy == W25UF_PG;
+418:    cp_bytes += cpy.copy > 0 ? cpy.copy : 0;
+419:    w25_ln_str(&ln, "veridian-ldd guest: w25uf cp2 rc=");
+436:    bnd_ok = rc < 0;
+437:    w25_ln_str(&ln, "veridian-ldd guest: w25uf bnd a=0x");
+462:        obs_ok = w25uf_rec.phase == 2 &&
+466:    w25_ln_str(&ln, "veridian-ldd guest: w25uf obs tid=");
+484:    unr_ok = rc == 0;
+485:    w25_ln_str(&ln, "veridian-ldd guest: w25uf unr rc=");
+498:        clo_ok = c1 == 0 && m1 == 0 && m2 == 0;
+499:        w25_ln_str(&ln, "veridian-ldd guest: w25uf clo rc=");
+512:    cnt_ok = ev_seen == 2 && cp_bytes == 2 * W25UF_PG;
+513:    w25_ln_str(&ln, "veridian-ldd guest: w25uf cnt ev=");
+516:    uf_ln_long(&ln, cp_bytes);
+525:    w25_ln_str(&ln, "veridian-ldd guest: w25uf all ini=");
+559:    park();
+
+=== guest-kernel carry (linux.fragment + built tree) ===
+fragment: CONFIG_PCI=y
+CONFIG_PCI_MSI=y
+CONFIG_VIRTIO=y
+CONFIG_VIRTIO_PCI=y
+CONFIG_VIRTIO_PCI_LEGACY=y
+CONFIG_VIRTIO_MENU=y
+CONFIG_VIRTIO_BLK=y
+CONFIG_VIRTIO_NET=y
+CONFIG_VIRTIO_CONSOLE=y
+CONFIG_HVC_DRIVER=y
+CONFIG_HVC_IRQ=y
+CONFIG_VSOCKETS=y
+CONFIG_VIRTIO_VSOCKETS_COMMON=y
+CONFIG_VIRTIO_VSOCKETS=y
+CONFIG_DRM=y
+CONFIG_DRM_VIRTIO_GPU=y
+CONFIG_DRM_FBDEV_EMULATION=y
+CONFIG_VIRTIO_INPUT=y
+CONFIG_INPUT_EVDEV=y
+CONFIG_HW_RANDOM=y
+CONFIG_HW_RANDOM_VIRTIO=y
+CONFIG_E1000E=y
+CONFIG_BLK_DEV_INITRD=y
+CONFIG_DEVTMPFS=y
+CONFIG_DEVTMPFS_MOUNT=y
+CONFIG_TMPFS=y
+CONFIG_PROC_FS=y
+CONFIG_SYSFS=y
+CONFIG_SERIAL_8250=y
+CONFIG_SERIAL_8250_CONSOLE=y
+CONFIG_PRINTK=y
+CONFIG_VT=y
+CONFIG_VT_CONSOLE=y
+CONFIG_FB=y
+CONFIG_FRAMEBUFFER_CONSOLE=y
+CONFIG_NET=y
+CONFIG_INET=y
+CONFIG_UNIX=y
+CONFIG_CMDLINE_BOOL=y
+CONFIG_CMDLINE="console=tty0 console=ttyS0 console=hvc0"
+CONFIG_IKCONFIG=y
+CONFIG_IKCONFIG_PROC=y
+CONFIG_FANOTIFY=y
+CONFIG_SECURITY_LANDLOCK=y
+CONFIG_USERFAULTFD=y
+.config :1084 -> CONFIG_USERFAULTFD=y
+bzImage: c5f2a36c5e09f2115696a6fee7f951eec3db16dea12ecd985102e0af7073631c  target/linux-guest/bzImage
+bzImage size: 14595072 bytes
+recorded sidecar sha: c5f2a36c5e09f2115696a6fee7f951eec3db16dea12ecd985102e0af7073631c -- MATCH

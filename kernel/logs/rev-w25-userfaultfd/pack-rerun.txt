@@ -1,0 +1,40 @@
+=== rev-w25-userfaultfd pack re-run ===
+=== committed mode (git index) ===
+100644 e38beb394e16efc230b091a09cb3b3b6c39b8a2a 0	tools/linux-guest/pack-w25-userfaultfd-initramfs.sh
+
+=== by-path invocation (F-W25UF-REV-2 evidence) ===
+bash: line 7: ./tools/linux-guest/pack-w25-userfaultfd-initramfs.sh: Permission denied
+
+=== bash-invoked re-run reproduces both recorded sha256s ===
+init
+dev/console
+dev/null
+dev/ttyS0
+16aaf12564720980808fe5819ef5c174425ab83287a20f9ab49995a0b02154a0  /home/ubuntu/repos/veridian-os-rev-w25-userfaultfd/target/w25-userfaultfd-initramfs/init
+3f32e58fcb23f9e2cb8bfbc0f721f5da35225bdbe1323203d64a5858f7fd372d  /home/ubuntu/repos/veridian-os-rev-w25-userfaultfd/target/linux-guest/initramfs.cpio
+16aaf12564720980808fe5819ef5c174425ab83287a20f9ab49995a0b02154a0  target/w25-userfaultfd-initramfs/init
+3f32e58fcb23f9e2cb8bfbc0f721f5da35225bdbe1323203d64a5858f7fd372d  target/linux-guest/initramfs.cpio
+recorded: init 16aaf12564720980808fe5819ef5c174425ab83287a20f9ab49995a0b02154a0
+recorded: cpio 3f32e58fcb23f9e2cb8bfbc0f721f5da35225bdbe1323203d64a5858f7fd372d
+
+=== sibling pack modes (100755 class) ===
+100755 517bd87be1ab037121d47304391fbc03efe6d67c 0	tools/linux-guest/pack-w25-acct-initramfs.sh
+100755 c9a5e748b0c9fb5ccf1e8d116778056c548878dc 0	tools/linux-guest/pack-w25-blk-initramfs.sh
+100755 fcc6eb62aa437d6f0751d349528e482c6fa18f1a 0	tools/linux-guest/pack-w25-cap-prctl-initramfs.sh
+100755 fe297b709c1754b1ad439be1164bd6d1ab471886 0	tools/linux-guest/pack-w25-chroot-initramfs.sh
+100755 c64135c94db1d8301b0dc41b970cc9a6b42504b9 0	tools/linux-guest/pack-w25-clone3-initramfs.sh
+100755 f98e03905e258583f9d4a4a4a3bca191b10a4362 0	tools/linux-guest/pack-w25-dns-initramfs.sh
+100755 3664d396637b2cb359ed55d9db37c399dfd296cb 0	tools/linux-guest/pack-w25-epoll-initramfs.sh
+100755 4fd7fb65eed179a9a5da503f869820586bf6106c 0	tools/linux-guest/pack-w25-eventfd-initramfs.sh
+100755 28b86bff3d42153de826591303bf40ce7dd72905 0	tools/linux-guest/pack-w25-fanotify-initramfs.sh
+100755 77eda8839cb014d1c8d20d204f7200183bd4649a 0	tools/linux-guest/pack-w25-fd-initramfs.sh
+100755 023cd89c53459e8b22e0848c070cdca27380668e 0	tools/linux-guest/pack-w25-fifo-initramfs.sh
+100755 e7fb66744d8d335d1a01f2aa3ed442b781f8f0e4 0	tools/linux-guest/pack-w25-fileio-initramfs.sh
+100755 16c420edc5a7d5efbeb30c8271c3f721c05c7b46 0	tools/linux-guest/pack-w25-flock-initramfs.sh
+100755 34b639c6405ececa572b371f284bac2e71794000 0	tools/linux-guest/pack-w25-fmmap-initramfs.sh
+100755 ebc3a7a470aecdd75c6538ba97a7dc5a1efabdf3 0	tools/linux-guest/pack-w25-forkexec-initramfs.sh
+100755 6acb3b28324b8cad240b7fed17116159a2e75786 0	tools/linux-guest/pack-w25-getrandom-initramfs.sh
+100755 a1d2d74ac9d8b2f76e7286cec7c5b63f9243d906 0	tools/linux-guest/pack-w25-guest-shell-initramfs.sh
+100755 6ebdc13bdeb0393ea074a65f7fca832f9c0d2e10 0	tools/linux-guest/pack-w25-inotify-initramfs.sh
+100755 3878f191a1f6cc507eff4dfc4b67591ebb1ada73 0	tools/linux-guest/pack-w25-io-uring-initramfs.sh
+100755 0f9af50dfece7679aa633a808c67370bd0d0ef9b 0	tools/linux-guest/pack-w25-ipv6-initramfs.sh

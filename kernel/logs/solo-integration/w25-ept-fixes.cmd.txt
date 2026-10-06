@@ -1,0 +1,113 @@
+W25-EPT-FIXES sidecar -- the two ext-ept-proven kernel/src defects implemented
+Lane:      feat/w25-ept-fixes (this worktree /home/ubuntu/repos/veridian-os-w25-ept-fixes)
+Base:      origin/wave1/integration @601faa43e (paired worktree /tmp/w25-ept-base, detached)
+Toolchain: nightly-2026-09-02
+Grant:     kernel/src scope authorized for exactly the two ext-ept-correctness
+           proven defects (docs/tracku/EXT_EPT_CORRECTNESS.md; production-
+           executed witnesses). ext-smp precedent: proven defect grants fix.
+
+FIXES:
+  F-EPT-2 (translate_gpa aperture aliasing): the gpa >=
+    crate::vm::GUEST_PHYS_LIMIT pre-index bound (same as translate)
+    now opens Ept::translate_gpa -- out-of-aperture GPAs refuse instead
+    of aliasing the low 48-bit walk.
+  F-EPT-1 (INVEPT unwired at teardown): GuestMemoryObject::teardown's
+    Vmx arm delegates to Ept::flush_retired_invept; the retired EPTP's
+    single-context INVEPT (new invept_single_context helper, type 1)
+    issues in place on the issuing CPU when the whole recorded run-CPU
+    set is the issuing CPU; mask 0 = Ok; remote bits = retained
+    fail-closed residual bound (never a fabricated broadcast).
+
+SCOPE: kernel/src bytes limited to vmx.rs + vm.rs (pinned by
+  r_w25_ept_fixes::scope_kernel_src_limited_to_proven_sites).
+  Everything else is records/test domain: r_w25_ept_fixes.rs,
+  r_ext_ept_correctness.rs bound->fixed re-anchors (Re-aim
+  (w25-ept-fixes) tags), ept-products.rs fixture model seam,
+  lib.rs x3 admits, TRACK-U END row, this doc+sidecar, gate logs,
+  .gitignore +2 negations.
+
+COLLATERAL EXPECTED-RED (integrator-owned, not chased):
+  - r41_1::tests::teardown_asymmetry asserts the pre-fix twin-refusal
+    literal in vm.rs -- stale-lexical class; the integrator's re-aim owns.
+  - The enlarged head-only class every kernel/src-carrying lane
+    triggers: sibling corr/scope pins whose frozen scopes cannot name a
+    successor lane's production files (see PAIRED ATTRIBUTION).
+
+GATE RESULTS (verbatim tails; full logs kernel/logs/w25-ept-fixes/):
+
+Production products (post-fix, products.log):
+RUSTUP_TOOLCHAIN=nightly-2026-09-02 python3 docs/verification/run-ept-products.py --repo . --out /tmp/ept-prod-out2
+exit 0
+software lifecycle aggregate: 1728 states; 6912 transitions; 0 violations
+F-EPT-2 software aperture aggregate: 6 states; 6 transitions; 0 violations
+  (was 6/6/3; edge prints translate_gpa GPA=0x1000000003000 -> None)
+F-EPT-1 VMX invalidation prerequisite: 12 states; 24 transitions; 2 violations
+  (was 12/24/4; remaining 2 = recorded remote run-CPU residual bound)
+  teardown mask=0x0 -> Ok(()); issued=0
+  teardown mask=0x1 -> Ok(()); issued=1
+  teardown mask=0x2/0x3 -> Err("...remote run-CPU delivery is not wired")
+exit taxonomy and decode determinism: 9217 states; 9216 transitions; 0 violations
+leaf overlap/split/merge refusal: 8 production sequences; 0 corrupted translations
+MMIO zero-run exclusion: 9 checks; 0 RAM overlaps
+
+Paired own pins:
+cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/w25-ept-base CARGO_BUILD_JOBS=4 CARGO_TARGET_DIR=/tmp/w25ept-base-target cargo +nightly-2026-09-02 test --manifest-path /tmp/w25-ept-base/kernel/tests/r01a-host/Cargo.toml --lib -- r_ext_ept r_w25_ept_fixes
+exit 0
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 12135 filtered out
+  (bound_f_ept_* evidence-preserved pins green at base; r_w25_ept_fixes
+  does not exist at base -- own-base.log)
+cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-w25-ept-fixes CARGO_BUILD_JOBS=4 CARGO_TARGET_DIR=/tmp/w25ept-head-target cargo +nightly-2026-09-02 test --manifest-path /home/ubuntu/repos/veridian-os-w25-ept-fixes/kernel/tests/r01a-host/Cargo.toml --lib -- r_ext_ept r_w25_ept_fixes
+exit 0
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 12135 filtered out
+  (5 r_w25_ept_fixes + 10 r_ext_ept_correctness incl. re-anchored
+  f_ept_*_fixed_*; own-head.log)
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
+  base  /tmp/w25-ept-base @601faa43e detached (base-suite.log):
+        test result: FAILED. 11272 passed; 854 failed; 19 ignored;
+        0 measured; 0 filtered out; finished in 359.40s
+  head  feat/w25-ept-fixes @0aa8be9c6+ (head-suite.log):
+        test result: FAILED. 11224 passed; 907 failed; 19 ignored;
+        0 measured; 0 filtered out; finished in 275.90s
+  base-only (healed, base-red -> head-green): 0
+  head-only (new red): 53, all integrator-owned classes:
+    stale-lexical twin-refusal literal (1):
+      r41_1::tests::teardown_asymmetry -- asserts the pre-fix
+      "VMX EPT flush (INVEPT) is host-gated in A4" literal in vm.rs;
+      the re-aim class the integrator owns.
+    stale-lexical census/count on touched kernel bytes (3):
+      r41_1::tests::vmcb_vmcs_surface_counts_and_named_absences
+      r41_2::tests::vmcb_vmcs_vcpu_state_field_coverage
+      r_vmm_rev1::tests::bound_census_counts_match_merged_source
+    frozen-scope / zero-production-bytes class (48):
+      prior lanes' frozen scopes cannot name a successor lane's
+      production files -- same class corr-ext-smp-pins' sidecar
+      documents (corr_scope_*, scope_zero_frozen_bytes,
+      zero_production_bytes*, zero_unowned_production_bytes,
+      lane_scope_is_evidence_only, scope_declared_surfaces).
+    reviewed-lane byte touched (1):
+      r_rev_w16_unsafe_docs::tests::bookkeeping
+  (sorted lists kernel/logs/w25-ept-fixes/{base,head}-failed.txt;
+  verbatim suite logs {base,head}-suite.log)
+
+GATES:
+  - bash tools/check-abi-freeze.sh: exit 0
+    PASS: frozen surface identical to committed manifest (regen
+    provenance verified); no host-boundary ABI change -- the fix is an
+    internal helper + a mask-driven Err->Ok inside the existing
+    teardown contract; no new syscall or ABI surface.
+  - ABI_FREEZE_REPLAY_BASE=601faa43e replay: exit 0, empty provenance
+    walk (abi-freeze-replay.log).
+  - featured build: cargo +nightly-2026-09-02 check -p veridian-kernel
+    --target x86_64-unknown-none --features guest-apic-bus: exit 0,
+    31.92s, 664 warnings all pre-existing (featured-build.log).
+    NOTE: --features hypervisor-vmx alone does not build at this tip
+    (pre-existing E0433 crate::acpi gating in vmxrun.rs, not this diff);
+    guest-apic-bus = the acpi-including VMX feature set.
+  - cargo +nightly-2026-09-02 check -p vmm_smoke
+    --target x86_64-unknown-none: exit 0, 3.15s (vmm-check.log).
+  - rustfmt clean on r_w25_ept_fixes.rs; US-ASCII on authored surfaces.
+  - host-bound note: invept executes only on a CPU in VMX operation
+    (the recorded run-CPU set); this host has no VT-x (/dev/kvm
+    absent) -- real instruction execution remains host-bound, matching
+    the ext-ept lane's recorded environment.

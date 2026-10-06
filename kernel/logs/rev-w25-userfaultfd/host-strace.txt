@@ -1,0 +1,53 @@
+30407 execve("./target/w25-userfaultfd-initramfs/init", ["./target/w25-userfaultfd-initram"...], 0x7ffd26ae9b88 /* 31 vars */) = 0
+30407 mount("devtmpfs", "/dev", "devtmpfs", 0, NULL) = -1 EPERM (Operation not permitted)
+30407 mount("proc", "/proc", "proc", 0, NULL) = -1 EPERM (Operation not permitted)
+30407 mount("sysfs", "/sys", "sysfs", 0, NULL) = -1 EPERM (Operation not permitted)
+30407 open("/proc/sys/kernel/printk", O_WRONLY) = -1 EACCES (Permission denied)
+30407 open("/dev/ttyS0", O_RDWR|O_NOCTTY|O_NONBLOCK) = -1 EACCES (Permission denied)
+30407 ioctl(0, TCGETS, 0x7ffd8ac62470)  = -1 ENOTTY (Inappropriate ioctl for device)
+30407 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+30407 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+30407 getpid()                          = 30407
+30407 getpid()                          = 30407
+30407 getppid()                         = 30389
+30407 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+30407 userfaultfd(UFFD_USER_MODE_ONLY|O_CLOEXEC) = 3
+30407 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+30407 ioctl(3, UFFDIO_API, {api=0xaa, features=UFFD_FEATURE_THREAD_ID => features=UFFD_FEATURE_PAGEFAULT_FLAG_WP|UFFD_FEATURE_EVENT_FORK|UFFD_FEATURE_EVENT_REMAP|UFFD_FEATURE_EVENT_REMOVE|UFFD_FEATURE_MISSING_HUGETLBFS|UFFD_FEATURE_MISSING_SHMEM|UFFD_FEATURE_EVENT_UNMAP|UFFD_FEATURE_SIGBUS|UFFD_FEATURE_THREAD_ID|UFFD_FEATURE_MINOR_HUGETLBFS|UFFD_FEATURE_MINOR_SHMEM|0x1f800, ioctls=1<<_UFFDIO_REGISTER|1<<_UFFDIO_UNREGISTER|1<<_UFFDIO_API}) = 0
+30407 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+30407 mmap(NULL, 8192, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0) = 0x76c795d6c000
+30407 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+30407 ioctl(3, UFFDIO_REGISTER, {range={start=0x76c795d6c000, len=0x2000}, mode=UFFDIO_REGISTER_MODE_MISSING, ioctls=1<<_UFFDIO_WAKE|1<<_UFFDIO_COPY|1<<_UFFDIO_ZEROPAGE|0x120}) = 0
+30407 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+30407 mmap(NULL, 65536, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0) = 0x76c795d5c000
+30407 clone(child_stack=0x76c795d6c000, flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, parent_tid=[30411], child_tidptr=0x406100) = 30411
+30407 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+30411 gettid( <unfinished ...>
+30407 read(3,  <unfinished ...>
+30411 <... gettid resumed>)             = 30411
+30407 <... read resumed>"\22\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\300\326\225\307v\0\0\313v\0\0\0\0\0\0", 32) = 32
+30407 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+30407 ioctl(3, UFFDIO_COPY, {dst=0x76c795d6c000, src=0x405000, len=0x1000, mode=0, copy=0x1000}) = 0
+30407 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+30407 read(3, "\22\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\320\326\225\307v\0\0\313v\0\0\0\0\0\0", 32) = 32
+30407 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+30407 ioctl(3, UFFDIO_COPY, {dst=0x76c795d6d000, src=0x404000, len=0x1000, mode=0, copy=0x1000}) = 0
+30411 exit(0 <unfinished ...>
+30407 ioperm(0x3f8, 0x8, 1 <unfinished ...>
+30411 <... exit resumed>)               = ?
+30407 <... ioperm resumed>)             = -1 EPERM (Operation not permitted)
+30407 ioctl(3, UFFDIO_COPY, {dst=0x76c795d6e000, src=0x405000, len=0x1000, mode=0}) = -1 ENOENT (No such file or directory)
+30411 +++ exited with 0 +++
+30407 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+30407 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+30407 ioctl(3, UFFDIO_UNREGISTER, {start=0x76c795d6c000, len=0x2000}) = 0
+30407 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+30407 close(3)                          = 0
+30407 munmap(0x76c795d6c000, 8192)      = 0
+30407 munmap(0x76c795d5c000, 65536)     = 0
+30407 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+30407 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+30407 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+30407 pause()                           = ? ERESTARTNOHAND (To be restarted if no handler)
+30407 --- SIGTERM {si_signo=SIGTERM, si_code=SI_USER, si_pid=30381, si_uid=1000} ---
+30407 +++ killed by SIGTERM +++

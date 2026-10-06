@@ -1,0 +1,33 @@
+=== rev-w25-userfaultfd stage_span re-measure ===
+recipe: RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" cargo build -p vmm_smoke --target x86_64-unknown-none --release --features w22-virtio-console
+
+=== HEAD (a64f71e2e, the merged tip under review) ===
+57ea3bd01396864b4c8680cf82172d72f049d1d041da046d25d428268b2da56c  target/x86_64-unknown-none/release/vmm_smoke
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x085000 0x085000 R E 0x1000
+  LOAD           0x086000 0x0000000000485000 0x0000000000485000 0x00ef08 0x00ef08 R   0x1000
+  LOAD           0x095000 0x0000000000494000 0x0000000000494000 0x00a9c8 0x00a9c8 RW  0x1000
+PT_LOAD ceil(filesz/4096) page-spans: 0x85000=133 + 0xef08=15 + 0xa9c8=11 = 159 pages
+demand = 159 + 16 stack + 1 DDENV = 176
+required limit = 3888 + 176 = 4064; armed literal = 4063 (175 slots) -- UNDER-ARMED BY ONE
+belt: init/src/loader.rs `if stage >= spec.stage_span.limit` -> "[loader] staging overran declared span; denied" on the 176th (DDENV) page -> spawn refused
+
+=== LANE TIP (d51c2ecc1 -- what the clause actually measured) ===
+24a4828ec76bddd603b324332b1071159c6e7b04caeb3b3c82baf08b19850da0  /tmp/rev-w25uf/lane-d51c2ec/target/x86_64-unknown-none/release/vmm_smoke
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x084000 0x084000 R E 0x1000
+  LOAD           0x085000 0x0000000000484000 0x0000000000484000 0x00edc0 0x00edc0 R   0x1000
+  LOAD           0x094000 0x0000000000493000 0x0000000000493000 0x00a9c8 0x00a9c8 RW  0x1000
+PT_LOAD ceil: 0x84000=132 + 0xedc0=15 + 0xa9c8=11 = 158 pages = demand 175
+sha256 24a4828ec76bddd603b324332b1071159c6e7b04caeb3b3c82baf08b19850da0 == the clause's recorded "merged-tip" sha -- PROOF the lane measured its own lane-tip tree, not the merge
+
+=== BASE (d2196a406, merge parent) ===
+97f0477c1c8099c74e3a56f8b12f84ea27466957a5868b62e9f8302e2b3aabcc  /tmp/rev-w25uf/base-d2196a/target/x86_64-unknown-none/release/vmm_smoke
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x084000 0x084000 R E 0x1000
+  LOAD           0x085000 0x0000000000484000 0x0000000000484000 0x00ee08 0x00ee08 R   0x1000
+  LOAD           0x094000 0x0000000000493000 0x0000000000493000 0x00a9c8 0x00a9c8 RW  0x1000
+PT_LOAD ceil: 0x84000=132 + 0xee08=15 + 0xa9c8=11 = 158 pages = demand 175
+sha256 97f0477c1c8099c74e3a56f8b12f84ea27466957a5868b62e9f8302e2b3aabcc == the w25-xattr union clause's recorded sha at base -- byte-exact reproduction proves this review's toolchain is faithful
+armed literal at base: already `limit: 4063` (the ufd clause's "limit 4062 -> 4063" provenance is false at the merge)
+
+=== the merge union diff ===
+ vmm_smoke/src/linux_leg.rs | 270 +++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 270 insertions(+)
