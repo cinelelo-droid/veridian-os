@@ -1,0 +1,22 @@
+=== HOST PROBE -- /tmp/w25snd-probe/probe on 6.8.0-1061-aws (x86_64)
+source: /tmp/w25snd-probe/probe.c (reproduces all 14 doors of w25-sendfile-init.c)
+
+sfp NULL rc=8192 errno=0
+pos after sfp = 8192
+drain n=8192
+off &off rc=2000 errno=0
+offv=2100 pos=0
+sfs sock rc=8192 errno=0
+recv n=8192
+prt eof-short rc=2048 errno=0
+pos after prt = 8192
+eag full rc=-1 errno=11
+fill=65536 drained=65536
+esp? NULL pipe-in rc=-1 errno=22
+esp &off pipe-in rc=-1 errno=29
+eiv-a sock-in NULL rc=-1 errno=22
+eiv-b off=-5 rc=-1 errno=22
+eiv-c O_APPEND rc=-1 errno=22
+epi closed-peer rc=-1 errno=32
+ebd fd42 rc=-1 errno=9
+eft badptr rc=-1 errno=14

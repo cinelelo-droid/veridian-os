@@ -1,0 +1,48 @@
+=== PERSONA CALL-SITE RECOUNT -- tools/linux-guest/src/w25-sendfile-init.c (merged tip 2d3e75557)
+w25_sendfile: init.c=12 uart.h=1
+w25_lseek: init.c=8 uart.h=1
+w25_socketpair: init.c=2 uart.h=1
+w25_pipe2: init.c=1 uart.h=1
+w25_rt_sigaction: init.c=1 uart.h=1
+
+--- sendfile invocation lines
+286:    rc = w25_sendfile(pfd[1], (int)sfd, (long *)0, W25_SN_LEN);
+328:    rc = w25_sendfile(pfd[1], (int)sfd, &offv, 2000);
+356:    rc = w25_sendfile(sv[0], (int)sfd, (long *)0, W25_SN_LEN);
+387:    rc = w25_sendfile(pfd[1], (int)sfd, (long *)0, W25_SN_LEN);
+420:    rc = w25_sendfile(pfd[1], (int)sfd, (long *)0, 64);
+448:    rc = w25_sendfile((int)dfd, pfd[0], &offv, 64);
+462:    eia = w25_sendfile((int)dfd, pfd[0], (long *)0, 64);
+465:    eib = w25_sendfile(pfd[1], (int)sfd, &offv, 64);
+471:        eic = w25_sendfile((int)afd, (int)sfd, (long *)0, 64);
+502:        rc = w25_sendfile(sv2[0], (int)sfd, (long *)0, W25_SN_LEN);
+516:    rc = w25_sendfile(pfd[1], 42, (long *)0, 64);
+528:    rc = w25_sendfile(pfd[1], (int)sfd, (long *)0xdeadb000, 64);
+
+--- emit-after-check: pw/mnt/mkf/pip ok-bindings + mark + fail order
+204:    pw_ok = tries >= 0;
+205:    w25_ln_str(&ln, "veridian-ldd guest: w25snd pw tries=");
+209:        w25_mark("veridian-ldd guest: w25snd pw fail\n");
+217:    mnt_ok = mrc == 0;
+218:    w25_ln_str(&ln, "veridian-ldd guest: w25snd mnt rc=");
+223:        w25_mark("veridian-ldd guest: w25snd mnt fail\n");
+245:    mkf_ok = sfd >= 0 && dfd >= 0 && n == W25_SN_LEN;
+246:    w25_ln_str(&ln, "veridian-ldd guest: w25snd mkf sfd=");
+254:        w25_mark("veridian-ldd guest: w25snd mkf fail\n");
+264:    pip_ok = prc == 0 && skrc == 0;
+265:    w25_ln_str(&ln, "veridian-ldd guest: w25snd pip rc=");
+279:        w25_mark("veridian-ldd guest: w25snd pip fail\n");
+
+--- cnt emit block
+    w25_ln_str(&ln, "veridian-ldd guest: w25snd cnt sf=");
+    sf_ln_long(&ln, sf_calls);
+    w25_ln_str(&ln, " sg=");
+    sf_ln_long(&ln, sf_good);
+    w25_ln_str(&ln, " rf=");
+    sf_ln_long(&ln, sf_ref);
+    w25_ln_str(&ln, " ok=");
+    w25_ln_u32(&ln, (unsigned long)ok);
+    w25_ln_flush(&ln);
+
+    /* Every `all` field derives from a recorded syscall: the
+     * mount/file/pipe rcs, the sendfile totals, the byte-exact

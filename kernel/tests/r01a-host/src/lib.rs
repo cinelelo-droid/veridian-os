@@ -12219,6 +12219,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_seccomp", /* Re-aim (rev-w25-seccomp): review pin mod admitted sorted */
         "r_rev_w25_sched", /* Re-aim (rev-w25-sched): review pin mod admitted sorted */
         "r_rev_w25_scm_rights", /* Re-aim (rev-w25-scm-rights): review pin mod admitted sorted */
+        "r_rev_w25_sendfile", /* Re-aim (rev-w25-sendfile): review pin mod admitted sorted */
         "r_rev_w25_signal_delivery", /* Re-aim (rev-w25-signal-delivery): review pin mod admitted sorted */
         "r_rev_w25_signalfd", /* Re-aim (rev-w25-signalfd): review pin mod admitted sorted */
         "r_rev_w25_splice", /* Re-aim (rev-w25-splice): review pin mod admitted sorted */
@@ -13621,6 +13622,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-seccomp |", /* Re-aim (corr-w25-seccomp): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-sched-rev |", /* Re-aim (rev-w25-sched): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-sendfile |", /* Re-aim (w25-sendfile): this lane's ledger row admitted sorted */
+        "| w25-sendfile-rev |", /* Re-aim (rev-w25-sendfile): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-signal-delivery |", /* Re-aim (w25-signal-delivery): this lane's ledger row admitted sorted */
         "| w25-signal-delivery-rev |", /* Re-aim (rev-w25-signal-delivery): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-signalfd |", /* Re-aim (w25-signalfd): this lane's ledger row admitted sorted */
@@ -26770,3 +26772,29 @@ pub mod r_w25_irq_delivery_fixes;
 // at merge (recorded in the review).
 /* Re-aim (rev-w25-statx): this lane's END decl */
 pub mod r_rev_w25_statx;
+
+// Lane rev-w25-sendfile (review/w25-sendfile) -- the hostile
+// review of feat/w25-sendfile (merged d051faa9a; parents
+// 58a78787d integration / cbec9e301 lane tip). VERDICT REVISE
+// 0C/0M/0m/4nn: every load-bearing claim re-derives byte-exact
+// (carrier sha+wire fields+census sf=12 sg=4 rf=8, persona
+// 12/8/2/1/1 call-site ledger, emit-after-check, the dual-sha
+// stage_span graft honest on BOTH tips -- lane 4f546157 173/190
+// merged 94bfbd8f 175/192 armed 4080 exact, zero production
+// bytes, all 14 host-probe doors reproduced on 6.8.0-1061-aws);
+// four record-surface nits -- F-1 "never called anywhere"
+// falsified by busybox nr=40 runtime hits in three prior
+// committed carriers, F-2 WIRE DAMAGE miscounts (three hush
+// marks, two garbled, :43301 omitted), F-3 foreign-zero list
+// names w25fs/w25vl img=1, F-4 .gitignore splice cut
+// corr-w25-statfs negations healed 7fcb5faa6 (CLOSED
+// integrator-side). Pins
+// kernel/tests/r01a-host/src/r_rev_w25_sendfile.rs; review doc
+// docs/tracku/reviews/w25-sendfile.md; sidecar
+// kernel/logs/solo-integration/rev-w25-sendfile.cmd.txt;
+// evidence kernel/logs/rev-w25-sendfile/*; gitignore
+// !kernel/logs/rev-w25-sendfile/**/*.{log,txt}. TRACK-U +1 END
+// row | w25-sendfile-rev |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (rev-w25-sendfile): this lane's END decl */
+pub mod r_rev_w25_sendfile;
