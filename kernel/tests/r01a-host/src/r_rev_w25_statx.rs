@@ -795,12 +795,15 @@ mod tests {
     }
 
     /// stage_span: the armed cell at merged tip is `limit:
-    /// 4079` covering demand 191; both clause shas re-derived.
+    /// 4080` covering demand 192; both clause shas re-derived.
+    /// heal (integrator, rev-w25-statx union): armed literal
+    /// superseded 4079 -> 4080 at the w25-sendfile union
+    /// re-measure (175 PT_LOAD = demand 192, sha 94bfbd8f).
     #[test]
     fn stage_span_chain_verbatim() {
         let loader = read_anchor(LOADER);
         assert!(loader.contains("base: 3888"), "armed base moved");
-        assert!(loader.contains("limit: 4079"), "armed limit not 4079");
+        assert!(loader.contains("limit: 4080"), "armed limit not 4080");
         // Both clause figures: the lane-tree record and the
         // merged-tip integrator record live in the mega-line.
         assert!(
