@@ -1,0 +1,121 @@
+rev-w25-vfs-links -- falsified literals vs ground truth
+=======================================================
+
+F-1 (M) novelty -- "none of the five name-inode ops was ever the
+measured object" / "no link/symlink/readlink/rename/unlink mark
+exists anywhere in the tree":
+
+  CLAIMED surfaces:
+    tools/linux-guest/src/w25-vfs-links-init.c :7-9
+      "...the namei link graph itself was never the measured
+       object -- no link/symlink/readlink/rename/unlink mark
+       exists anywhere in the tree."
+    docs/tracku/W25_VFS_LINKS.md :16-18
+      "...none of the five name-inode ops was ever the measured
+       object, and the hardlink shared-inode identity was never
+       proven."
+    TRACK-U-NATIVE-USERLAND.md :1406
+      "TRACK-U checked, none of the five name-inode ops was ever
+       the measured object (ambient/side-door uses only)..."
+    kernel/tests/r01a-host/src/r_w25_vfs_links.rs :9-12
+      "...`link`/`symlink`/`rename`/`unlink` appeared only
+       incidentally inside other lanes' personas; the inode-ops
+       graph semantics were never the measured object..."
+
+  GROUND TRUTH at merge P1 eadddc2b6 (and at the lane's own base
+  14ad0290b -- the fsync-dir merge 70e263bfa is already an
+  ancestor of both):
+    kernel/logs/w25-fsync-dir/carrier-release.host-smp1-m768.log:
+      :38100  w25fsd rnm rc=0 ne=1 og=1 ok=1   -- counted mark:
+              rename(2) rc + dirent readbacks bound in verdict
+      :40237  w25fsd unl rc=0 ug=1 kp=1 ok=1   -- counted mark:
+              unlink(2) rc + gone/keep dirent readbacks
+      :46341  w25fsd cnt fs=6 fd=2 dr=23 rn=1  -- per-syscall
+              ledger counted the rename door
+      :94330  w25fsd done: ... rnm=1 ... unl=1 ... rn=1
+              -- census counted both stage marks
+    kernel/logs/w25-inotify/...:
+      :60634  w25in mov ... eq=1 ok=1  (rename-driven pair)
+      :62381  w25in del ... nm=w25inb ok=1  (unlink event)
+    kernel/logs/w25-fcntl-lock/...:
+      :59154  w25lk unl rc=0           (counted unlink mark)
+    kernel/logs/w25-unshare/...:
+      :35152  w25un nsp mnt=4026531841 ... ok=1  -- the mark's
+              recorded fields ARE readlink() outputs (ns inode
+              numbers parsed from /proc/self/ns/* links)
+      :38567  w25un dif ... dm=1 dp=0 dn=0 du=1 ok=1
+    kernel/logs/w25-openat2/...:
+      :34496  w25o2 set ... l1=0 l2=0 ok=1 -- counted mark
+              carrying the two symlink() rcs in its verdict
+
+  VERDICT: rename + unlink were dedicated counted marks binding
+  the op's own rc and readback fields (the definition of
+  "measured object"); readlink outputs and symlink rcs were
+  measured fields inside counted marks. "Ambient/side-door uses
+  only" is falsified for 4 of 5 ops. Only link(2) is a true
+  first measured door; the inode-graph semantics remain a true
+  first-of-kind. Headline falsified; substance stands.
+  FIXED state: the surfaces name the precedents honestly
+  (w25-fsync-dir's counted rnm/unl marks minimum).
+
+F-2 (nn) doc/TRACK-U fabricate the rnm refusal shape:
+    doc :97-100: "both old names answer -ENOENT -- b via open,
+      s via readlink (en=2)"
+    TRACK-U :1406: "both old names -ENOENT en=2"
+    ground truth (init.c :586-616): exactly ONE probe -- open(b)
+      -> -ENOENT; s was never renamed (it still exists pointing
+      at a; readlink(s) would return the target bytes, never
+      ENOENT); en=2 is that single probe's errno magnitude.
+    FIXED state: name the single b-name open probe.
+
+F-3 (nn) doc sym/rlk literals falsified:
+    doc :89-93: `symlink("w25vl-a.txt", "/mnt/w25vl-s")` and
+      `readlink("/mnt/w25vl-s", ...)`
+    actual (init.c :81-84 + :514/:532): W25VL_A=
+      "/mnt/w25vl-a.txt", W25VL_S="/mnt/w25vl-s.txt" --
+      `symlink("/mnt/w25vl-a.txt", "/mnt/w25vl-s.txt")` and
+      `readlink("/mnt/w25vl-s.txt", ...)`.
+    the wire's own `rlk n=16` (:58233) proves the absolute
+      16-byte target "/mnt/w25vl-a.txt" (a relative
+      "w25vl-a.txt" would be n=11).
+    FIXED state: name the real paths.
+
+F-4 (nn) doc disk.img geometry falsified three ways
+    (F-W25FS-REV-2 class, same inherited text):
+    doc: "disk.img (1 MiB, 2048 sectors)" / "partition ...
+      length 1920 sectors" / "sectors 128..2047".
+    ground truth (pack-rerun.txt own-parse): the packed member
+      is 1,114,112 B = 2,176 sectors (the "1 MiB" is the inner
+      fs.img); the MBR entry reads type 0x83, LBA=128,
+      length 2048 sectors; the fs spans sectors 128..2175; the
+      kernel's own wire `pz=2048` (:51142) + the w22 census
+      `sectors=2176` (:119652) agree with the MBR, not the doc.
+    FIXED state: the doc names the true geometry.
+
+F-5 (nn) TRACK-U pin-column + re-aim cell stale lane-tip figures:
+    pin column: "stage_span re-aim (4075/187/170 PT_LOAD + sha
+      f743e005)" -- the lane tip b51618dcd measure BEFORE the
+      futex + rev/corr-fsync-dir landings.
+    re-aim cell: "`limit: 4074 -> 4075`" -- pre-union.
+    same row's evidence cell (honest): "171 PT_LOAD
+      (144+16+11) + 16 stack + DDENV = demand 188, band
+      3888..4076 ... sha256 35c2233ce2..84400e9 ->
+      init/src/loader.rs limit: 4075 -> 4076" -- VERIFIED
+      byte-exact by ELF rebuild on this tree (see
+      stage-span-measure.txt).
+    FIXED state: pin column + re-aim cell record the merged-tip
+    figures (4076/188/171 + 35c2233c + "4075 -> 4076").
+
+F-6 (nn) merge supersession cascade left foreign pins red on the
+    merged tree (F-W25FS-REV-5 class):
+    the union re-armed `limit: 4075 -> 4076` (demand 187 -> 188)
+    and grafted a new TRACK-U END row; on the merged tree the
+    healed "limit: 4075" literal pins are red again
+    (stage_span_chain_verbatim on r_rev_w25_{fadvise, cap_prctl,
+    fsync_dir, itimer, keyctl, madvise, mount_api, mremap,
+    process_vm, scm_rights} + r_corr_w25_{fadvise,fsync_dir,itimer}
+    stage-span asserts + r_w25_futex::stage_span_reaimed's
+    4075/dc2b8661 binding + r_rev_w10_guest_tick::
+    rev_bookkeeping_end_and_census's `rows == 991` vs the merged
+    992 -- all re-derived on this tree, see suite-comm.txt).
+    FIXED state: integrator heal re-derives the literals.

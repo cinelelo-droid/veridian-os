@@ -1798,3 +1798,10 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/corr-w25-futex/.
 !kernel/logs/corr-w25-futex/**/*.log
 !kernel/logs/corr-w25-futex/**/*.txt
+
+# rev-w25-vfs-links lane's review evidence (mark slices,
+# source audit, pack re-run, host probe, stage-span measure,
+# sidecar literals + paired suite comms) under
+# kernel/logs/rev-w25-vfs-links/.
+!kernel/logs/rev-w25-vfs-links/**/*.log
+!kernel/logs/rev-w25-vfs-links/**/*.txt

@@ -1,0 +1,42 @@
+# pack-w25-vfs-links-initramfs.sh verbatim re-run on the review tree
+# (11ce31ceac1a6cb78b05f5a19b6a237e77c067fc -- merge 11ce31cea tree + no review files yet)
+
+In file included from /home/ubuntu/repos/veridian-os-rev-w25-vfs-links/tools/linux-guest/src/w25-vfs-links-uart.h:53,
+                 from /home/ubuntu/repos/veridian-os-rev-w25-vfs-links/tools/linux-guest/src/w25-vfs-links-init.c:79:
+/home/ubuntu/repos/veridian-os-rev-w25-vfs-links/tools/linux-guest/src/w25-proc-uart.h:310:13: warning: 'w25_ln_hex8' defined but not used [-Wunused-function]
+  310 | static void w25_ln_hex8(struct w25_ln *l, unsigned long v)
+      |             ^~~~~~~~~~~
+/home/ubuntu/repos/veridian-os-rev-w25-vfs-links/tools/linux-guest/src/w25-proc-uart.h:198:13: warning: 'w25_wait4' defined but not used [-Wunused-function]
+  198 | static long w25_wait4(long pid, int *status, int flags)
+      |             ^~~~~~~~~
+/home/ubuntu/repos/veridian-os-rev-w25-vfs-links/tools/linux-guest/src/w25-proc-uart.h:191:13: warning: 'w25_execve' defined but not used [-Wunused-function]
+  191 | static long w25_execve(const char *path, char *const *argv,
+      |             ^~~~~~~~~~
+/home/ubuntu/repos/veridian-os-rev-w25-vfs-links/tools/linux-guest/src/w25-proc-uart.h:186:13: warning: 'w25_fork' defined but not used [-Wunused-function]
+  186 | static long w25_fork(void)
+      |             ^~~~~~~~
+/home/ubuntu/repos/veridian-os-rev-w25-vfs-links/tools/linux-guest/src/w25-proc-uart.h:162:13: warning: 'w25_dup2' defined but not used [-Wunused-function]
+  162 | static long w25_dup2(int oldfd, int newfd)
+      |             ^~~~~~~~
+/home/ubuntu/repos/veridian-os-rev-w25-vfs-links/tools/linux-guest/src/w25-proc-uart.h:157:13: warning: 'w25_pipe' defined but not used [-Wunused-function]
+  157 | static long w25_pipe(int *fds)
+      |             ^~~~~~~~
+[w25vl] ext2 fs.img 1024K -> 1048576 bytes (empty root dir; persona creates all names in-guest)
+[w25vl] wrote /tmp/w25vl-rev-pack/initramfs.cpio (1131520 bytes); disk.img 1114112 bytes (part @LBA128, fs 2048 sectors)
+[w25vl] listing (init + dev/proc/sys/mnt + disk.img must be present):
+2210 blocks
+dev
+proc
+sys
+mnt
+init
+dev/console
+dev/null
+dev/ttyS0
+dev/zero
+disk.img
+cf34fdef42c4e6d18db2154b2d33fba7523c9e84d97305c71a6a86445be116d9  /home/ubuntu/repos/veridian-os-rev-w25-vfs-links/target/w25-vfs-links-initramfs/init
+59b826e9369ae646a753e470454265fd34e779a54fd137ddd2ee01d88058c779  /home/ubuntu/repos/veridian-os-rev-w25-vfs-links/target/w25-vfs-links-initramfs/fs.img
+4d291b4ab5eb6bd1abc925191d7bf7a142f792347d2a7e2265e84d83085ab7f8  /tmp/w25vl-rev-pack/initramfs.cpio
+
+# fs.img ground truth (own parse):

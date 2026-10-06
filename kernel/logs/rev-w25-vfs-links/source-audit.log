@@ -1,0 +1,122 @@
+rev-w25-vfs-links -- source audit (tree = merge 11ce31cea, reviewed base)
+=========================================================================
+
+MERGE IDENTITY (git rev-list --parents -n1, NOT rev-list -n1 HEAD):
+  11ce31cea parents: eadddc2b6 (integration tip, corr-w25-fsync-dir
+  merge) + 741228371 (lane tip union chain). Subject:
+  "merge: w25-vfs-links -- link/symlink/readlink/rename/unlink
+   inode-ops e2e..." Lane-authored window: b51618dcd (content) +
+  d4f3ca589 (union to a404731f9) + 741228371 (union to
+  eadddc2b6). Lane-authored window touches ZERO
+  kernel/src/shared/libveridian bytes; init/src/loader.rs delta
+  is comment/armed-cell text only.
+
+PERSONA DOOR SITES (tools/linux-guest/src/w25-vfs-links-init.c):
+  call-site counts (grep -oE 'w25vl_*(' | uniq -c):
+    w25vl_stat      x6   (:454 crt, :491/:492 hst, :539 rlk,
+                          :589 rnm, :645 unl)
+    w25vl_lstat     x1   (:540 rlk)
+    w25vl_link      x3   (:477 lnk, :572 eex, :710 eno)
+    w25vl_rename    x2   (:586 rnm, :622 exd)
+    w25vl_symlink   x1   (:514 sym)
+    w25vl_readlink  x1   (:532 rlk)
+    w25vl_unlink    x1   (:642 unl)
+    w25vl_getdents64 x1  (:212, inside vl_dir_has; called 3x at
+                          :640 pre_c, :651 post_c, :653 post_a)
+    w25vl_pread64   x2   (:679, :681 eof)
+    w25vl_umount2   x1   (:740 umn)
+    w25_mount       x4   (devtmpfs/proc/sysfs hush :143-145,
+                          /dev/vda1->/mnt ext4 :349)
+    partition-scan wait: for(tries<200) + w25_nanosleep(0,100ms)
+                          :312-319 (wire tr=0 -- devtmpfs had
+                          vda1 at try 0)
+
+  emit-after-check: every stage computes v_* BEFORE emitting;
+  emit carries ok=v_*; `fail(&ln,"<stage>")` parks only on
+  !v_* -- marks at :614/:629/:669/:697/:721/:736/:758 etc.
+  `w25vl fail <stage>` cannot alias `w25vl <stage> ` (fail sits
+  between prefix and name). vl_dir_has (:244) opens its own fd
+  per pass -- the iter-1 fix (see .cmd.txt note + host probe).
+
+  iter-1 defect story is REAL kernel semantics (host-probe.txt):
+  a dir fd's getdents64 stream position sits at EOF after a full
+  scan; a second pass on the SAME fd returns 0 entries -- the
+  live a-name shadowed (keep=0). Fresh fd per pass heals.
+
+UART ABI (tools/linux-guest/src/w25-vfs-links-uart.h) -- all
+x86_64-verified against arch/x86/entry/syscalls/syscall_64.tbl:
+  stat=4 lstat=6 pread64=17 rename=82 link=86 unlink=87
+  symlink=88 readlink=89 umount2=166 getdents64=217
+  O_CREAT=00000100 O_TRUNC=00001000 O_NOFOLLOW=00400000
+  S_IFMT=0170000 S_IFREG=0100000 S_IFLNK=0120000
+  stat layout: st_ino@8 (u64) st_nlink@16 (u64) st_mode@24 (u32)
+  st_size@48; 144-byte record (arch/x86/include/uapi/asm/stat.h)
+  dirent64: d_reclen u16 @16, d_name @19 NUL-terminated
+  errnos: ENOENT=2 EEXIST=17 EXDEV=18
+
+CENSUS MACHINERY (vmm_smoke/src/linux_leg.rs):
+  w25vl_dec_field :11266
+  24 decls :14234-14260 (17 stage + 7 ledger lk/sy/rl/rn/un/st/gd)
+  17 unguarded `contains("w25vl <stage> ")` arms at BOTH:
+    THR-line drain :19529-19584 (cnt also parses 7 ledger fields
+      :19576-19582)
+    tail-flush pending-line mirror :25910-25965 (cnt ledger
+      :25957-25963)
+  `w25vl done:` print :29111 -- strictly after `w25fs done:`
+  :28991 in source order.
+  img field = `w22_img_len != 0` expression (printed 1);
+  gen field = w17r_commit (printed 0 -- no resets this run).
+
+NOVELTY COUNTEREXAMPLES AT MERGE P1 eadddc2b6 (all in ancestor
+70e263bfa's chain and EARLIER -- falsify init.c :7-9 "no
+link/symlink/readlink/rename/unlink mark exists anywhere in the
+tree" + doc :16-18 + TRACK-U :1406 "(ambient/side-door uses
+only)"):
+  w25-fsync-dir (merge 70e263bfa, ancestor of lane base
+    14ad0290b):
+    :38100 w25fsd rnm rc=0 ne=1 og=1 ok=1  -- counted mark,
+       rename(2) rc + dirent new/old readbacks bound in verdict
+    :40237 w25fsd unl rc=0 ug=1 kp=1 ok=1  -- counted mark,
+       unlink(2) rc + gone/keep dirent readbacks
+    :46341 w25fsd cnt ... rn=1             -- per-syscall ledger
+    :94330 w25fsd done: ... rnm=1 ... unl=1 ... rn=1 -- census
+    (persona: w25fsd_rename :319 n_rn++, w25fsd_unlink :367/:511,
+     cnt self-check binds n_rn == 1 :555)
+  w25-inotify:  :60634 w25in mov (rename-driven IN_MOVED pair,
+                eq=1 bound) + :62381 w25in del (IN_DELETE on
+                unlink, nm= verbatim)
+  w25-fcntl-lock: :59154 w25lk unl rc=0 (counted unlink mark)
+  w25-unshare:  :35152 w25un nsp + :38567 w25un dif -- counted
+                marks whose recorded fields ARE readlink-derived
+                inode numbers (w25_readlink per-class parse)
+  w25-openat2:  :34496 w25o2 set l1=0 l2=0 -- counted mark
+                carrying the two symlink() rcs in verdict
+  => rename and unlink were dedicated counted marks; readlink and
+  symlink rcs/outputs were measured fields inside counted marks.
+  Only link(2) stands as a true first measured door; the
+  inode-GRAPH semantics (shared-inode identity, nlink
+  transitions, inode-keep-through-rename, follow-vs-nofollow)
+  remain genuinely first-of-kind -- the lane's substance stands,
+  its novelty headline does not.
+
+DOC/SIDECAR FALSIFIED LITERALS (see sidecar-literals.txt):
+  doc :97-100 "both old names answer -ENOENT -- b via open, s
+    via readlink (en=2)": ONE name renamed (b->c); s still
+    exists pointing at a -- readlink(s) cannot answer ENOENT;
+    no s probe exists in code (only open(b) :594). en=2 is the
+    single probe's errno magnitude.
+  TRACK-U :1406 same fabrication "both old names -ENOENT en=2".
+  doc :89-93 `symlink("w25vl-a.txt", "/mnt/w25vl-s")` +
+  readlink("/mnt/w25vl-s") -- actual :514 `w25vl_symlink(
+  W25VL_A, W25VL_S)` = ("/mnt/w25vl-a.txt","/mnt/w25vl-s.txt");
+  the wire's own n=16 proves the absolute target.
+  doc :35-43 disk.img geometry: "1 MiB, 2048 sectors" /
+  "length 1920 sectors" / "sectors 128..2047" -- the packed
+  member is 1,114,112 B = 2,176 sectors (1MiB is the inner
+  fs.img); MBR says LBA=128 len=2048; fs spans 128..2175;
+  kernel wire pz=2048 + w22 census sectors=2176 agree.
+  TRACK-U :1406 pin column "stage_span re-aim (4075/187/170
+  PT_LOAD + sha f743e005)" + re-aim cell "limit: 4074 -> 4075"
+  -- stale lane-tip figures; the same row's evidence cell
+  carries the true merged-tip figures (4076/188/171 +
+  35c2233c..0e9 + "4075 -> 4076").

@@ -12232,6 +12232,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_unshare", /* Re-aim (rev-w25-unshare): review pin mod admitted sorted */
         "r_rev_w25_userfaultfd", /* Re-aim (rev-w25-userfaultfd): review pin mod admitted sorted */
         "r_rev_w25_vcpu_inject", /* Re-aim (rev-w25-vcpu-inject): review pin mod admitted sorted */
+        "r_rev_w25_vfs_links", /* Re-aim (rev-w25-vfs-links): review pin mod admitted sorted */
         "r_rev_w25_xattr", /* Re-aim (rev-w25-xattr): review pin mod admitted sorted */
 
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
@@ -13647,6 +13648,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-vcpu-inject |", /* Re-aim (w25-vcpu-inject): this lane's ledger row admitted sorted */
         "| w25-vcpu-inject-rev |", /* Re-aim (rev-w25-vcpu-inject): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-vfs-links |", /* Re-aim (w25-vfs-links): this lane's ledger row admitted sorted */
+        "| w25-vfs-links-rev |", /* Re-aim (rev-w25-vfs-links): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-xattr |", /* Re-aim (w25-xattr): this lane's ledger row admitted sorted */
         "| w25-xattr-rev |", /* Re-aim (rev-w25-xattr): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-xattr |", /* Re-aim (corr-w25-xattr): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -26529,7 +26531,6 @@ pub mod r_rev_w25_futex;
 /* Re-aim (corr-w25-syncfs): this lane's END decl */
 pub mod r_corr_w25_syncfs;
 pub mod r_ext_timer;
-
 // LANE corr-w25-futex -- the corrective leg closing the
 // single finding of rev-w25-futex (REVISE 0C/0M/0m/1nn):
 // the lane doc + impl sidecar's failure-path prose now
@@ -26550,3 +26551,18 @@ pub mod r_ext_timer;
 // hatch.
 /* Re-aim (corr-w25-futex): this lane's END decl */
 pub mod r_corr_w25_futex;
+
+// rev-w25-vfs-links -- the hostile independent review of
+// feat/w25-vfs-links (merged 11ce31cea onto
+// wave1/integration): review pins
+// kernel/tests/r01a-host/src/r_rev_w25_vfs_links.rs, doc
+// docs/tracku/reviews/w25-vfs-links.md, evidence
+// kernel/logs/rev-w25-vfs-links/*; sidecar
+// kernel/logs/solo-integration/rev-w25-vfs-links.cmd.txt;
+// gitignore !kernel/logs/rev-w25-vfs-links/**/*.{log,txt}.
+// TRACK-U +1 END row | w25-vfs-links-rev |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (rev-w25-vfs-links): this lane's END decl */
+pub mod r_rev_w25_vfs_links;
+
