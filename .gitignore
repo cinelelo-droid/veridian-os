@@ -1647,3 +1647,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/rev-w25-ept-fixes/).
 !kernel/logs/rev-w25-ept-fixes/**/*.log
 !kernel/logs/rev-w25-ept-fixes/**/*.txt
+
+# w25-scm-rights lane's carrier + gate logs (see
+# kernel/logs/w25-scm-rights/).
+!kernel/logs/w25-scm-rights/**/*.log
+!kernel/logs/w25-scm-rights/**/*.txt

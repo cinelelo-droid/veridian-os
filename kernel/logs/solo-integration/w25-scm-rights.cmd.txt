@@ -1,0 +1,350 @@
+# w25-scm-rights -- host pin + verbatim leg evidence
+# (sidecar file; the solo-integration convention is a cmd.txt per
+# lane -- this records what was run and the live-check read-out).
+
+TIMESTAMP: 2026-10-06 UTC (persona build + host strace + carrier
+           run x2 + fuse + host suite)
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
+           --linux-guest-carrier)
+BASE:      origin/wave1/integration @ 8b6624299 at branch; fused
+           onto 01bb2e5c8 (three lanes landed mid-lane:
+           w25-ept-fixes + w25-itimer + corr-w25-userfaultfd)
+BRANCH:    feat/w25-scm-rights
+LANE:      w25-scm-rights
+VERDICT:   FIXED (goal evidence below; the census print and leg
+           machinery pins are the mechanism bind)
+
+GOAL EVIDENCE (verbatim, carrier log):
+  kernel/logs/w25-scm-rights/carrier-release.host-smp1-m768.log
+  (the uncounted `w25rz` hush preamble landed first -- printk
+  mute rc=1, echo-off, mounts=0 -- then every counted `w25sr`
+  mark in wire order, each emitted AFTER its own rc check
+  carrying the rc verbatim):
+  :30318  [guest] veridian-ldd guest: w25rz printk-mute rc=1
+  :31234  [guest] veridian-ldd guest: w25rz echo-off n/a
+  :32005  [guest] veridian-ldd guest: w25rz mounts=0
+  :33063  [guest] veridian-ldd guest: w25sr ini pid=1 ppid=0 ok=1
+  :34099  [guest] veridian-ldd guest: w25sr sp a=3 b=4 rc=0 ok=1
+  :35267  [guest] veridian-ldd guest: w25sr fdp fd=5 rc=3 dat=Lin ok=1
+  :36236  [guest] veridian-ldd guest: w25sr snd rc=1 f=5 ok=1
+  :37492  [guest] veridian-ldd guest: w25sr rcv rc=1 g=6 cl=24 cmsg=1 ok=1
+  :38704  [guest] veridian-ldd guest: w25sr off pre=Lin dat=ux rc=2 ok=1
+  :39696  [guest] veridian-ldd guest: w25sr clf cl=0 rc=1 ok=1
+  :41018  [guest] veridian-ldd guest: w25sr tfd rc=1 g2=8 g3=9 nv=1 eq=1 ok=1
+  :42670  [guest] veridian-ldd guest: w25sr nxh snt=2 rc=1 ncm=1 g4=12 g5=13 rd=Li nv=1 ok=1
+  :43882  [guest] veridian-ldd guest: w25sr cex rc=1 g=15 fl=1 nl=0 ok=1
+  :45160  [guest] veridian-ldd guest: w25sr drp snt=1 rc=1 cl=0 cmsg=0 ok=1
+  :46151  [guest] veridian-ldd guest: w25sr trn rc=1 fl=8 ok=1
+  :47077  [guest] veridian-ldd guest: w25sr bad rc=-22 ok=1
+  :48069  [guest] veridian-ldd guest: w25sr cls n=16 cl=0 ok=1
+  :49170  [guest] veridian-ldd guest: w25sr cnt sm=7 rm=6 rf=6 ok=1
+  :51901  [guest] veridian-ldd guest: w25sr all ini=1 sp=1 fdp=1 snd=1 rcv=1 off=1 clf=1 tfd=1 nxh=1 cex=1 drp=1 trn=1 bad=1 cls=1 cnt=1 ok=1
+
+  CENSUS LINE (verbatim, leg-side):
+  :97375  [vmm_smoke] w25sr done: ini=1 sp=1 fdp=1 snd=1 rcv=1
+          off=1 clf=1 tfd=1 nxh=1 cex=1 drp=1 trn=1 bad=1 cls=1
+          bnd=0 cnt=1 all=1 sm=7 rm=6 rf=6
+  Terminal marker observed (`[vmm_smoke] exiting; teardown via
+  SYS_PROCESS_EXIT`); carrier cmd.txt: marker_misses=0,
+  exit_status=0, iter1_log_sha256
+  5ef70d3360cdce7261e31a98eaf28c3dda1967c85d9da8d95267430a8fefc967.
+
+  Read-out of the wire, end to end (every rc is the kernel's
+  own verdict verbatim):
+
+    * ini -- persona identity: pid 1, ppid 0 (the static
+      /init IS the init task).
+    * sp -- socketpair(AF_UNIX, SOCK_DGRAM, 0, sv) rc 0:
+      the connected datagram pair a=3 b=4. Datagrams because
+      ancillary is message-scoped -- each sendmsg/recvmsg
+      pair is one observable verdict, never stream-splitting.
+    * fdp -- open("/proc/sys/kernel/ostype") fd=5, read
+      consumed "Lin" (rc=3): the fd the rights hop will carry
+      is seeded to offset 3.
+    * snd -- sendmsg(a, 1 byte + one SOL_SOCKET/SCM_RIGHTS
+      cmsg carrying fd 5) rc=1: payload bytes delivered.
+    * rcv -- recvmsg(b) rc=1: a FRESH descriptor g=6
+      installed on the SAME open file description, the cmsg
+      parsed (cl=24 = CMSG_SPACE(4), cmsg=1).
+    * off -- read(g) returns "ux" (rc=2): the receiver's fd
+      continues the SENDER's file offset -- the same
+      description crossed the wire, not a reopened path.
+    * clf -- close(f) rc 0 then read(g) still serves the
+      tail byte (rc=1): the description outlives the
+      sender's descriptor.
+    * tfd -- one cmsg carrying TWO fds ([/dev/null WRONLY,
+      fresh ostype]): both install g2=8 g3=9; write(g2) rc=1
+      on the null sink, read(g3) = "Lin" byte-identical from
+      offset 0 (eq=1) -- the pair are distinct descriptions.
+    * nxh -- send-side multi-cmsg: TWO 1-fd cmsgs in ONE
+      sendmsg (snt=2) -- the kernel coalesces them into ONE
+      cmsg on the wire (ncm=1, cl=40 = CMSG_SPACE(8)) with
+      both fds installed g4=12 g5=13; read(g4)="Li" from
+      offset 0, write(g5)=1.
+    * cex -- recvmsg(MSG_CMSG_CLOEXEC) rc=1: the installed
+      fd g=15 carries FD_CLOEXEC (fcntl F_GETFD fl=1) while
+      the earlier plain install carries it not (nl=0) --
+      the flag is per-receive, not per-socket.
+    * drp -- the level gate: a cmsg marked IPPROTO_TCP (not
+      SOL_SOCKET) rides the same sendmsg (snt=1) -- the
+      payload still delivers (rc=1) but the gate drops it:
+      zero control bytes written (cl=0), no cmsg parsed
+      (cmsg=0), no fd installed. Silent drop verbatim.
+    * trn -- recvmsg with msg_control NULL reports the
+      truncation verdict verbatim: MSG_CTRUNC fl=8 while the
+      payload still arrives (rc=1).
+    * bad -- a SOL_SOCKET cmsg of UNKNOWN type 0x55 refuses
+      the whole sendmsg -EINVAL verbatim (rc=-22).
+    * cls -- teardown: all 16 owned descriptors close rc 0.
+    * cnt -- the persona's own leg ledger: sm=7 sendmsg doors
+      (snd, tfd, nxh, cex, drp, trn, bad -- the refused one
+      counted as an attempted door), rm=6 recvmsg doors
+      (rcv, tfd, nxh, cex, drp, trn), rf=6 fds installed on
+      this side (rcv=1, tfd=2, nxh=2, cex=1).
+    * all -- every per-stage verdict 1.
+    * bnd -- the refusal door (bound_and_park) never fired:
+      census bnd=0.
+
+PERSONA:
+  tools/linux-guest/src/w25-scm-rights-init.c -- one static
+  `-nostdlib` binary (no busybox, no libc; the w25 family
+  pack shape), plus the door header
+  tools/linux-guest/src/w25-scm-rights-uart.h over shared
+  tools/linux-guest/src/w25-proc-uart.h (the msghdr/cmsghdr
+  ABI: name@0/namelen@8/iov@16/iovlen@24/control@32/
+  controllen@40/flags@48; cmsghdr {len u64, level i32, type
+  i32}; CMSG_HDR=16, LEN4=20, LEN8=24, SPACE4=24, SPACE8=24;
+  syscall nrs sendmsg=46/recvmsg=47/socketpair=53/fcntl=72;
+  SOL_SOCKET=1, SCM_RIGHTS=1, IPPROTO_TCP=6,
+  MSG_CMSG_CLOEXEC=0x40000000, MSG_CTRUNC=0x8, F_GETFD=1,
+  FD_CLOEXEC=1, EINVAL=22).
+  gcc -static -nostdlib -ffreestanding -fno-stack-protector
+  -fno-pie -no-pie -Os -Wall -Wextra -- clean;
+  init ELF sha256
+  d2cded303070ddeb9ccadf5260027ce110ecd7e4a23f8ffb9628fdca9efbb13d
+  pack tools/linux-guest/pack-w25-scm-rights-initramfs.sh
+  mode 0755 (verbatim `ent()` newc cpio emitter); persona
+  initramfs.cpio sha256
+  1c300c3e3a492855d7992b6338d48b4247ecc439422629f1ac0e7f06db36b3d2.
+
+HOST STRACE SMOKE (before the carrier run -- the uapi nr
+  sanity check, catching a wrong syscall number before
+  burning a KVM boot): the persona ran on the HOST kernel
+  inside a user/pid/mount namespace as pid 1 via
+  `strace -f -e trace=... -o sr_host3.strace unshare -Urpf
+  --mount-proc <path>/init` (strace OUTSIDE the ns, init pid
+  1 INSIDE -- attaching strace to the persona directly would
+  leave it a child, not pid 1). Log
+  /tmp/w25sr/sr_host3.strace; the full chain replayed on the
+  host kernel -- every rc matched what the carrier later
+  printed (socketpair rc=0, sendmsg rc=1, recvmsg rc=1 with
+  SCM_RIGHTS cmsgs, fcntl F_GETFD=1 on the cloexec install
+  and 0 on the plain, the IPPROTO_TCP drop cl=0, MSG_CTRUNC
+  fl=0x8, the unknown-type sendmsg = -EINVAL). Host-probe
+  /tmp/sr_probe.c additionally verified the two novel
+  verdicts the persona pins (send-side 2-cmsg coalescing
+  -> ncm=1; level-gate silent drop) before the persona was
+  finalized.
+
+CARRIER INVOCATION:
+  sudo -n chmod 666 /dev/kvm (passwordless; /dev/kvm was
+  root-only this boot) then
+  VMM_SMOKE_FEATURES=w22-virtio-console
+  tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+  --cpu host --smp 1 --memory 768 --release --timeout 3600
+  --run-root /tmp/w25sr/carrier
+  --log kernel/logs/w25-scm-rights/carrier-release.host-smp1-m768.log
+  The pack step ran BEFORE staging this time (persona cpio
+  replaced kernel/payloads/linux/initramfs.cpio, then staged
+  into target/linux-guest/ along with the host-built
+  bzImage).
+  QEMU: qemu-system-x86_64 -accel kvm -cpu host -m 768M -smp 1
+  -serial stdio -no-reboot -no-shutdown + OVMF pflash (verbatim
+  in carrier-release.host-smp1-m768.cmd.txt).
+
+  ABORTED FIRST PASS (recorded, zero-defect -- the run order
+  was wrong, not the code): the first carrier launch ran the
+  pre-fuse kernel whose loader still armed `limit: 4064`
+  while this lane's census arms had already grown the union
+  ELF to demand 177; the loader's own stage_span guard
+  denied the vmm_smoke spawn verbatim: `[loader] staging
+  demand 177 exceeds declared span 3888..4064; denied` --
+  the armed cell doing its job. Killed the run, re-aimed the
+  cell (limit 4064 -> 4065 on the lane tip's own re-measure,
+  sha ad5e3a2a), relaunched; the second pass is the evidence
+  above. Lesson absorbed into the lane order: stage_span
+  re-aim lands BEFORE the carrier builds, not after.
+
+FOREIGN STAGED FEEDS:
+  The carrier stages a UART input feed for the
+  w22-virtio-console persona; this lane's persona opens
+  /dev/ttyS0 ONLY for the TCSETS echo-off during hush() and
+  never reads the console -- delivered-and-unconsumed, inert
+  by construction. Recorded, not asserted. The sibling lanes'
+  censuses print all-zero on this run (~60 `w25** done:`
+  lines, every counter 0 -- e.g. `w25ux done: sp=0 sel=0
+  a2b=0 pol=0 b2a=0 scs=0 scr=0 off=0`, `w25xa done: ini=0
+  ... all=0 sx=0 gx=0 lx=0 rx=0`, `w25uf done: ini=0 ...
+  ev=0 cp=0`) -- honest zeros: the wire never saw their
+  marks under this persona, exactly the counter convention's
+  meaning. `w25mf done:` carries its -1 never-staged
+  sentinels verbatim (printed as 18446744073709551615) --
+  disclosed, not a staged feed. NOTE: the carrier ran the
+  lane-tip vmm_smoke (pre-fuse): the w25-itimer census arms
+  did not exist yet in this binary (they landed on the
+  integration tip mid-lane and union in at the fuse commit);
+  every lane landed before 8b6624299 prints its own zero
+  census.
+
+GATES:
+  go/ack emit gate: every counted `w25sr <stage> ` mark is
+  emitted AFTER the stage's rc/fail check inside the persona
+  (marks carry the verbatim rc -- a -EINVAL prints as
+  itself; `w25sr bnd` is the refusal-door park and cannot
+  alias a stage needle). The census arms count the mark
+  literal at both the THR-line and tail-flush sites; the
+  done line counts each stage exactly once; sm/rm/rf ride
+  the persona's verbatim cnt-mark fields.
+  staged feeds: proven inert above.
+  rustfmt: `rustfmt --edition 2021` on the authored
+  kernel/tests/r01a-host/src/r_w25_scm_rights.rs only (never
+  cargo fmt, never on shared/upstream files).
+  US-ASCII: all authored files scan zero non-ASCII bytes
+  (init C, uart header, pack script, pin, lane doc, this
+  sidecar; em-dash convention is `--`).
+  abi-freeze: `bash tools/check-abi-freeze.sh` -- verbatim
+  tail below.
+  FEATURED vmm_smoke build: the verbatim RUSTFLAGS union ELF
+  rebuild Finished clean on BOTH the lane tip (demand 177)
+  and the fused merge tip (demand 179) -- the stage_span
+  re-aim record is the pin.
+  gcc persona rebuild: clean (sha above).
+  zero kernel/src/shared/libveridian/pm bytes: git diff
+  confirms only .gitignore, init/src/loader.rs (the armed
+  cell's limit + the two Re-aim clauses), TRACK-U + docs,
+  kernel/tests/r01a-host/src/lib.rs (x3 appends) +
+  r_w25_scm_rights.rs, vmm_smoke/src/linux_leg.rs (the w25sr
+  decls + arms at both sites + dec_field + done print), the
+  tools/linux-guest/ persona + door header + pack script,
+  and the lane logs touched.
+
+SECOND PASS (paired suite comm diff): see below -- runs on
+  the FUSED tip (the same pattern as w25-itimer's
+  post-fuse second pass).
+
+FUSE RECORD: origin/wave1/integration was at 8b6624299 when
+  this lane branched; three lanes landed mid-lane
+  (w25-ept-fixes 8233b8031, w25-itimer 3979ed0d1,
+  corr-w25-userfaultfd 01bb2e5c8). Fused by merge
+  08a5804c6 theirs-then-mine chronological at every
+  append region: .gitignore +2 at END (after
+  corr-w25-userfaultfd's block), TRACK-U row at END (after
+  the three landed rows), lib.rs sorted MODS/ROWS admits
+  (unaffected by the fuse -- sorted seats) + END decl after
+  theirs, linux_leg.rs x5 append regions theirs-then-mine
+  (w25sr decls after w25uf+w25it decls, arms at both sites,
+  dec_field helper, `w25sr done` print after `w25it done`),
+  loader.rs armed cell = theirs' clause chain + my lane
+  clause verbatim + my integrator clause with the fused
+  re-measure (limit 4066 -> 4067, demand 179, fused ELF sha
+  4a9e7c6a). The lane-tip measure (160 PT_LOAD demand 177,
+  limit 4065, sha ad5e3a2a) stays verbatim in the lane
+  clause per the union-supersession convention.
+  Carrier evidence is lane-tip by convention (the same
+  shape as w25-itimer's lane: carrier log lane-tip, paired
+  suite re-run post-fuse). No carrier re-run on the fused
+  tree -- the fuse touched only append regions + the armed
+  cell literal; the persona bytes, syscall contract, and
+  census semantics are unchanged (the fused vmm_smoke
+  compiled clean -- union ELF measure is its own proof).
+
+SECOND PASS (paired suite comm diff):
+  r01a-host --lib run twice (base = origin/wave1/integration
+  tip at 01bb2e5c8 via detached worktree /tmp/w25sr-base,
+  head = fused lane tip at c8e33f6cf's tree, isolated
+  CARGO_TARGET_DIR under /tmp, from a /tmp cwd -- the repo
+  .cargo/config.toml carries -Zbuild-std -> duplicate `core`
+  lang item if invoked inside the repo). The comm -3 of the
+  two test-result lists names ONLY this lane's own newly-red
+  lines; anything else is a regression to stop on.
+  Verbatim tails:
+    base: test result: FAILED. 11326 passed; 864 failed;
+          19 ignored; 0 measured; 0 filtered out;
+          finished in 128.61s
+    head: test result: FAILED. 11297 passed; 901 failed;
+          19 ignored; 0 measured; 0 filtered out;
+          finished in 202.02s
+  Result: base 864 failed / head 901 failed; the comm -3
+  names 37 head-only lines and ZERO base-only lines
+  (nothing my lane healed, nothing unaccounted). All 37
+  are the two sanctioned drift classes, zero in this
+  lane's own pin (all 8 r_w25_scm_rights tests GREEN on
+  head -- an earlier red in docs_hold_mechanism was a
+  lane-authored miss, a doc literal, healed before push):
+
+    * stage_span-literal drift (4) -- pins that carry the
+      armed cell's literal from their own lane's tip; the
+      fused band moved to 4067:
+      r_w25_itimer::stage_span_reaimed,
+      r_rev_w25_userfaultfd::stage_span_chain_verbatim,
+      r_rev_w25_userfaultfd::defect_C_w25uf_rev1_stage_span_under_armed,
+      r_corr_w25_userfaultfd::corr_rev1_stage_span_healed.
+      Expected-red for the integrator -- the armed cell
+      re-aims each union; prior lanes' literal pins go red
+      by convention (the audit lanes' "census drift,
+      integrator-owned" class verbatim).
+
+    * scope/surface drift (33) -- corr/rev lane pins
+      asserting "zero bytes outside my lane's declared
+      surfaces on the integration diff since my lane":
+      this lane's sanctioned surfaces (init/src/loader.rs
+      armed cell, tools/linux-guest persona + header +
+      pack, kernel/tests pins + lib.rs, TRACK-U, docs,
+      logs) sit outside theirs, exactly the exposure every
+      prior w25 lane authored. List:
+      r_corr_ext_smp_pins::corr_scope_declared_surfaces,
+      r_corr_w24_blk_persist_verify, r_corr_w24_boot_gen3,
+      r_corr_w24_dns_udp, r_corr_w24_http_complete,
+      r_corr_w24_hvc0_input, r_corr_w24_post_exec_io,
+      r_corr_w25_blk_write_path, r_corr_w25_dns_resolve,
+      r_corr_w25_eventfd, r_corr_w25_exit_freeze,
+      r_corr_w25_fifo_pipe, r_corr_w25_fileio_persist,
+      r_corr_w25_ipv6, r_corr_w25_rtc_wallclock,
+      r_corr_w25_sched (x2: scope + mods_rows_sorted_admit
+      -- the sorted-admit pin likewise expects no new
+      admits on the shared sorted lists),
+      r_corr_w25_signalfd, r_corr_w25_splice,
+      r_corr_w25_sysv_msq, r_corr_w25_sysv_shm,
+      r_rev_w15_blk_mount, r_rev_w15_exception_delivery,
+      r_rev_w15_net_bind, r_rev_w16_nohz_broadcast,
+      r_rev_w16_unsafe_docs::bookkeeping,
+      r_rev_w20_pdptr_shadow, r_rev_w21_blk_write,
+      r_rev_w22_blk_persist, r_rev_w25_file_mmap,
+      r_sweep_ext_virtq::scope_declared_surfaces,
+      r_w24_http_complete::lane_scope_is_evidence_only,
+      r_w25_vcpu_inject::scope_zero_production_bytes.
+
+  abi-freeze verbatim tail (IDENTICAL output on base and
+  head -- pre-existing shallow-history provenance failure
+  on foreign commit b593b1e2c3a8, unchanged by this lane):
+    FAIL (bound proof @ b593b1e2c3a8): parent commit
+      absent -- shallow history cannot prove regen
+      provenance; fetch with full history
+      (actions/checkout fetch-depth: 0).
+    bound candidate b593b1e2c3a8 rejected -- its own
+      transition is not proven clean
+    provenance walk: 1 manifest-touching commit(s) since
+      manifest baseline
+    FAIL (regen provenance @ b593b1e2c3a8): parent commit
+      absent -- shallow history cannot prove regen
+      provenance; fetch with full history
+      (actions/checkout fetch-depth: 0).
+    FAIL: 1 of 1 manifest-touching commit(s) carry
+      uncovered drift
+
+  FEATURED union ELF re-measure (the stage_span pin's own
+  proof -- both builds Finished clean):
+    lane tip:  160 PT_LOAD (134+15+11) = demand 177,
+               sha256 ad5e3a2aa7f1edf8c21b4ed1395d2f8371b18826f0268cf0ae8b0ba6196fecfb
+    fused tip: 162 PT_LOAD (135+16+11) = demand 179,
+               sha256 4a9e7c6a8a32bca43032bf9656f93614a902934de0457ff051332e9e29e7f7be
