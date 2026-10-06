@@ -143,26 +143,95 @@ PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim;
   full suite logs + sorted FAILED lists under
   kernel/logs/corr-w25-vfs-links/):
   base: /tmp/corr-vfs-links-base detached @ 1bc1edf82e --
-    PENDING (commit-1 placeholder; the gate-records
-    commit above LANE_HEAD carries the verbatim result).
-  head: corr/w25-vfs-links committed tip -- PENDING.
-  base-only (healed by this lane): PENDING -- expected
-    exactly the five lane-side defect_*_w25vl_rev* pins
-    (rev1..rev5).
-  head-only (sanctioned integrator-owned classes):
-    PENDING -- expected the sibling frozen-scope wall
-    plus the END-row census cascade names (incl.
-    defect_n_w25vl_rev6 itself).
+    test result: FAILED. 11720 passed; 870 failed;
+    23 ignored; 0 measured; 0 filtered out; finished in
+    198.43s -- the five lane-fixed defect pins FAILED as
+    expected (asserting the FIXED states on the unfixed
+    base); defect_n_w25vl_rev6 was GREEN at base (the
+    integrator heal held: 997 asserted == 997 live).
+  head: corr/w25-vfs-links @ f1d454792 -- test result:
+    FAILED. 11693 passed; 906 failed; 23 ignored;
+    0 measured; 0 filtered out; finished in 223.45s --
+    all nine r_corr_w25_vfs_links::tests::* ok, the five
+    lane-side defect pins ok; the remaining reds are the
+    ambient sibling-scope wall + the END-row cascade
+    classes (41 head-only names + the shared reds
+    present at base too).
+  base-only (healed by this lane), 5:
+    r_rev_w25_vfs_links::tests::defect_M_w25vl_rev1_name_inode_ops_not_first
+    r_rev_w25_vfs_links::tests::defect_n_w25vl_rev2_rnm_enoent_fabricated
+    r_rev_w25_vfs_links::tests::defect_n_w25vl_rev3_sym_rlk_literals_falsified
+    r_rev_w25_vfs_links::tests::defect_n_w25vl_rev4_disk_geometry_falsified
+    r_rev_w25_vfs_links::tests::defect_n_w25vl_rev5_tracku_pin_cell_stale
+  head-only (sibling frozen-scope/self-purity + END-row
+    census cascade classes, integrator-owned,
+    sanctioned), 41:
+    r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+    r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+    r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+    r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+    r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+    r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+    r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+    r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+    r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+    r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes
+    r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+    r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+    r_corr_w25_futex::tests::corr_scope_declared_surfaces
+    r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+    r_corr_w25_madvise::tests::corr_scope_record_surfaces_only
+    r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+    r_corr_w25_sched::tests::corr_scope_zero_production_bytes
+    r_corr_w25_scm_rights::tests::corr_scope_record_surfaces_only
+    r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+    r_corr_w25_syncfs::tests::corr_rev5_integrator_healed_at_base
+    r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+    r_rev_w10_guest_tick::tests::rev_bookkeeping_end_and_census
+    r_rev_w15_blk_mount::tests::zero_production_bytes
+    r_rev_w15_exception_delivery::tests::zero_production_bytes_rederived
+    r_rev_w15_net_bind::tests::zero_production_bytes_rederived
+    r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+    r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+    r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+    r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+    r_rev_w21_console_open::tests::zero_unowned_production_bytes
+    r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+    r_rev_w25_file_mmap::tests::impl_scope_zero_production
+    r_rev_w25_syncfs::tests::defect_n_w25fs_rev5_merge_cascade_misses
+    r_rev_w25_vfs_links::tests::defect_n_w25vl_rev6_merge_cascade_misses
+    r_sweep_ext_virtq::tests::t::scope_declared_surfaces
+    r_w10_guest_tick::tests::evidence_and_bookkeeping
+    r_w24_http_complete::tests::lane_scope_is_evidence_only
 
 GATES (verbatim tails):
-  * `cargo check -p vmm_smoke`: PENDING.
-  * `cargo +nightly-2026-09-02 check -p init`: PENDING.
-  * paired base-vs-head `r01a-host --lib`: PENDING
-    (attribution above; own module
-    `r_corr_w25_vfs_links::*` expected 8/8 green).
-  * `bash tools/check-abi-freeze.sh`: PENDING (record
-    surfaces + comment-only prologue edits carry no ABI
-    bytes).
+  * `cargo check -p vmm_smoke`: PASS (Finished `dev`
+    profile in 13.39s; 3 pre-existing warnings).
+  * `cargo +nightly-2026-09-02 check -p init`: PASS
+    (Finished `dev` profile in 0.18s; 2 pre-existing
+    warnings).
+  * paired base-vs-head `r01a-host --lib` (the
+    attribution above): own pins
+    `r_corr_w25_vfs_links::*` green at head (9/9); the
+    five lane-side defect pins FAILED at base -> ok at
+    head (defect-flip-scoped.txt); the only head-only
+    reds are the sibling frozen-scope/self-purity wall
+    plus the END-row census cascade names -- incl. the
+    finding's own
+    `defect_n_w25vl_rev6_merge_cascade_misses`
+    (`w10 census 997 != live 998`, re-armed by this
+    lane's +1 END row; green at base) and the syncfs
+    lane's same-class pair -- integrator-owned.
+  * `bash tools/check-abi-freeze.sh`: PASS -- all 74
+    manifest-touching transition(s) since latest gated
+    manifest commit 3bb2feb4a4e3 are amendment-covered;
+    frozen surface identical to committed manifest
+    (regen provenance verified) -- record surfaces +
+    comment-only prologue edits carry no ABI bytes.
   * `rustfmt --edition 2021
     kernel/tests/r01a-host/src/r_corr_w25_vfs_links.rs`:
     clean.

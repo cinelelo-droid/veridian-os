@@ -136,7 +136,7 @@ insert + END decl); the .gitignore delta is add-only.
 
 ## Verification
 
-- Own module: `r_corr_w25_vfs_links::tests::*` -- 8 pins,
+- Own module: `r_corr_w25_vfs_links::tests::*` -- 9 pins,
   all green at head (per-finding healed-state
   re-derivations + defect pins/finding ids verbatim +
   addendum CLOSED == 6 + scope guard + bookkeeping).
