@@ -626,7 +626,7 @@ mod tests {
         ] {
             assert!(loader.contains(needle), "loader prov missing {needle}");
         }
-        assert_eq!(live_stage_span_limit(&loader), 4_051);
+        assert_eq!(live_stage_span_limit(&loader), 4_054);
     }
 
     // --- B. defect_* pins: assert the FIXED states. All

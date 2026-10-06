@@ -524,8 +524,8 @@ mod tests {
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
         assert!(
-            loader.contains("limit: 4059"),
-            "loader limit 4059 missing (the armed band moved)"
+            loader.contains("limit: 4054"),
+            "loader limit 4054 missing (the armed band moved; re-anchored from the lane-tip 4059 across the F-M-1 convention correction + integrator union re-aim)"
         );
         assert!(
             loader.contains("Re-aim (w25-clone3, FEATURED re-measure)"),

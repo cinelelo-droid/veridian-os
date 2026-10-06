@@ -164,8 +164,8 @@ mod tests {
         let loader = read_anchor(LOADER_RS);
         assert_eq!(
             live_stage_span_limit(&loader),
-            "4051",
-            "stage_span band drifted below the integrator heal"
+            "4054",
+            "stage_span band drifted below the integrator heal (re-anchored 4051 -> 4054 across the clone3 union)"
         );
         // The prov chain rides the `limit:` mega-line of the
         // stage_span spec (the line the limit literal sits on).
@@ -177,14 +177,15 @@ mod tests {
             .find(|l| l.trim_start().starts_with("limit:"))
             .expect("stage_span limit row");
         // The live band covers the real union demand:
-        // 3888 + 163 = 4051 slots inside fence 4051..4096.
-        assert_eq!(3888 + 163, 4051, "band arithmetic");
+        // 3888 + 166 = 4054 slots inside fence 4054..4096
+        // (re-anchored: the clone3 union's +1 page moved the band).
+        assert_eq!(3888 + 166, 4054, "band arithmetic");
         let last_entry = row.rsplit("Re-aim (").next().expect("prov chain tail");
         assert!(
-            last_entry.contains("integrator, rev-w25-ipv6 F-1"),
-            "prov END is not the integrator ipv6-F-1 heal: {last_entry}"
+            last_entry.contains("integrator, w25-clone3 union"),
+            "prov END is not the integrator clone3-union heal: {last_entry}"
         );
-        for needle in ["146 PT_LOAD", "120+15+11", "demand 163", "3888..4051"] {
+        for needle in ["149 PT_LOAD", "123+15+11", "demand 166", "3888..4054"] {
             assert!(
                 last_entry.contains(needle),
                 "prov END missing the union measure {needle:?}"

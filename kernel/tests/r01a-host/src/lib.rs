@@ -24764,6 +24764,7 @@ pub mod r_corr_w25_seccomp;
 // docs/tracku/AUDIT_MERGE_38.md; sidecar
 // kernel/logs/solo-integration/audit-merge-38.cmd.txt;
 // gate logs kernel/logs/audit-merge-38/.
+// Decl at END -- every prior END-reaching reader carries
 // the successor_admits hatch. /* Re-aim (audit-merge-38):
 // this lane's END decl */
 pub mod r_audit_merge38;

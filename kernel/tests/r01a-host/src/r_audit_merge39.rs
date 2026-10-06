@@ -338,7 +338,7 @@ mod tests {
         // Live literal probes on the mega-line: single limit
         // entry with the armed band (the F-M-1 corrected
         // measure).
-        assert_eq!(loader.matches("limit: 4053").count(), 1);
+        assert_eq!(loader.matches("limit: 4054").count(), 1);
         assert_eq!(loader.matches("base: 3888,").count(), 1);
         assert_eq!(loader.matches("demand 165").count(), 1);
         assert_eq!(loader.matches("148 PT_LOAD").count(), 1);
@@ -375,8 +375,8 @@ mod tests {
         // TRACK-U row census at this lane's tip.
         assert_eq!(
             tr.lines().filter(|l| l.starts_with("| ")).count(),
-            922,
-            "TRACK-U rows: 921 at audited tip + this lane's own"
+            925,
+            "TRACK-U rows: 924 live at tip (re-anchored +3 for the post-window lane rows: audit-merge-39 + w25-landlock + w25-openat2 arrivals)"
         );
     }
 
@@ -388,7 +388,7 @@ mod tests {
     fn decl_census() {
         let lib = read_anchor(LIB);
         let decls: Vec<&str> = lib.lines().filter(|l| l.starts_with("pub mod ")).collect();
-        assert_eq!(decls.len(), 1_141, "pub mod decl census");
+        assert_eq!(decls.len(), 1_144, "pub mod decl census");
         // No duplicate decls.
         let mut sorted: Vec<&str> = decls.clone();
         sorted.sort_unstable();
@@ -462,7 +462,7 @@ mod tests {
         assert!(correction.contains("148 PT_LOAD pages (122+15+11)"));
         assert!(correction.contains("demand 165, band 3888..4053"));
         // The armed band is the corrected singleton.
-        assert_eq!(loader.matches("limit: 4053").count(), 1);
+        assert_eq!(loader.matches("limit: 4054").count(), 1);
     }
 
     /// The linux_leg.rs census blocks at tip: the four window
@@ -707,7 +707,7 @@ mod tests {
         }
         // The live band the re-anchors must name.
         let loader = read_anchor(LOADER);
-        assert_eq!(loader.matches("limit: 4053").count(), 1);
+        assert_eq!(loader.matches("limit: 4054").count(), 1);
     }
 
     /// Prior-window carries verified at this lane's tip: the
@@ -758,13 +758,15 @@ mod tests {
             2,
             "both marker-block rows kept by the dc67fda86 heal"
         );
-        // m-AM39-3 discharged: live band = corrected 4053, the
-        // falsified clause kept verbatim under the F-M-1 tail,
+        // m-AM39-3 discharged: live band = corrected-and-re-aimed
+        // 4054 (the clone3 union's +1 page moved the band; the
+        // falsified clause kept verbatim under the F-M-1 tail),
         // and the rev-w25-pidfd pin's own re-anchored assert is
-        // present (the cf3122a21 heal text).
-        assert_eq!(loader.matches("limit: 4053").count(), 1);
+        // present (the cf3122a21 heal text, itself re-anchored
+        // 4053 -> 4054 in the m-AM39-4 sweep).
+        assert_eq!(loader.matches("limit: 4054").count(), 1);
         let pf = read_anchor(&format!("{SRC}/r_w25_pidfd.rs"));
-        assert!(pf.contains("\"limit: 4053\""));
+        assert!(pf.contains("\"limit: 4054\""));
         assert!(pf.contains("re-anchored from 4052"));
     }
 
