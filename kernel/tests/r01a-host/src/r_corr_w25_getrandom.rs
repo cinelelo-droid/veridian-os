@@ -114,25 +114,32 @@ mod tests {
         String::from_utf8_lossy(&out.stdout).to_string()
     }
 
-    /// `git merge-base HEAD origin/wave1/integration`.
+    /// The lane's own window is pinned literally:
+    /// `git merge-base HEAD origin/wave1/integration` resolves
+    /// to HEAD itself once this corr branch is merged, which
+    /// would empty every `base..HEAD` delta these guards
+    /// re-derive (integrator re-anchor, head-relative class).
+    /// Base = the integration tip this branch fused onto
+    /// (audit-merge-40 merge `6a03d73a6`); head = this lane's
+    /// own branch tip `345c8ccfd` as merged at `5fdbeee04`.
+    const LANE_HEAD: &str = "345c8ccfd124e1d65a2bc6d6ee1342e382b84af2";
+
     fn merge_base() -> String {
-        git(&["merge-base", "HEAD", "origin/wave1/integration"])
-            .trim()
-            .to_string()
+        "6a03d73a611579a84fe841f508d01ab89f644949".to_string()
     }
 
-    /// `git diff --name-only <base>..HEAD -- <paths...>`.
+    /// `git diff --name-only <base>..<LANE_HEAD> -- <paths...>`.
     fn diff_names(base: &str, paths: &[&str]) -> Vec<String> {
-        let range = format!("{base}..HEAD");
+        let range = format!("{base}..{LANE_HEAD}");
         let mut args = vec!["diff", "--name-only", range.as_str(), "--"];
         args.extend(paths);
         git(&args).lines().map(|s| s.to_string()).collect()
     }
 
-    /// The committed unified diff of `path` over the merge
-    /// base (changed lines only count for scope guards).
+    /// The committed unified diff of `path` over the lane
+    /// window (changed lines only count for scope guards).
     fn diff_text(base: &str, path: &str) -> String {
-        let range = format!("{base}..HEAD");
+        let range = format!("{base}..{LANE_HEAD}");
         git(&["diff", "-U0", range.as_str(), "--", path])
     }
 
@@ -217,7 +224,7 @@ mod tests {
             "e0c18f769 not an ancestor of d17523acd"
         );
         let loader = read_anchor(LOADER_RS);
-        for needle in ["limit: 4057", "base: 3888"] {
+        for needle in ["limit: 4061", "base: 3888"] {
             assert!(loader.contains(needle), "armed spec moved: {needle}");
         }
         let union = loader

@@ -709,7 +709,7 @@ mod tests {
     fn stage_span_chain_verbatim() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4060",
+            "limit: 4061",
             "base: 3888",
             "Re-aim (w25-keyctl",
             "129+15+11",
@@ -719,19 +719,20 @@ mod tests {
         }
         // The live limit literal is unique on the mega-line.
         assert_eq!(
-            count(&loader, "limit: 4060"),
+            count(&loader, "limit: 4061"),
             1,
-            "limit: 4060 not unique in loader.rs"
+            "limit: 4061 not unique in loader.rs"
         );
         // The sanctioned re-anchors: both sibling pins assert
-        // the armed literal 4060 now.
+        // the live literal (re-anchored to 4061 at the
+        // mount-api union's re-aim).
         for pin in [
             "kernel/tests/r01a-host/src/r_w25_netlink_route.rs",
             "kernel/tests/r01a-host/src/r_w25_process_vm.rs",
         ] {
             let body = read_anchor(pin);
             assert!(
-                body.contains("\"limit: 4060\""),
+                body.contains("\"limit: 4061\""),
                 "{pin} re-anchor not at the live literal"
             );
         }
