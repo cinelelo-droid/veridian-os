@@ -12205,6 +12205,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_udp_datagram", /* Re-aim (rev-w25-udp-datagram): review pin mod admitted sorted */
         "r_rev_w25_unix_socket", /* Re-aim (rev-w25-unix-socket): review pin mod admitted sorted */
         "r_rev_w25_unshare", /* Re-aim (rev-w25-unshare): review pin mod admitted sorted */
+        "r_rev_w25_userfaultfd", /* Re-aim (rev-w25-userfaultfd): review pin mod admitted sorted */
         "r_rev_w25_vcpu_inject", /* Re-aim (rev-w25-vcpu-inject): review pin mod admitted sorted */
         "r_rev_w25_xattr", /* Re-aim (rev-w25-xattr): review pin mod admitted sorted */
 
@@ -13571,6 +13572,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-unshare-rev |", /* Re-aim (rev-w25-unshare): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-unshare |", /* Re-aim (corr-w25-unshare): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-userfaultfd |", /* Re-aim (w25-userfaultfd): this lane's ledger row admitted sorted */
+        "| w25-userfaultfd-rev |", /* Re-aim (rev-w25-userfaultfd): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-vcpu-inject |", /* Re-aim (w25-vcpu-inject): this lane's ledger row admitted sorted */
         "| w25-vcpu-inject-rev |", /* Re-aim (rev-w25-vcpu-inject): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-xattr |", /* Re-aim (w25-xattr): this lane's ledger row admitted sorted */
@@ -25785,3 +25787,16 @@ pub mod r_sweep_ext_virtq;
 // hatch.
 /* Re-aim (rev-w25-xattr): this lane's END decl */
 pub mod r_rev_w25_xattr;
+
+// rev-w25-userfaultfd -- the hostile independent review of
+// feat/w25-userfaultfd @a64f71e2e. Verdict REVISE 1C/0M/1m/2nn:
+// F-1 stage_span merged-tip re-measure falsified AND the armed
+// band under-covers true demand 176 (belt denies the DDENV page
+// at stage 4063); F-2 pack script mode 100644; F-3/F-4
+// under-pinned verdict/ledger semantics. Evidence:
+// kernel/logs/rev-w25-userfaultfd/; .gitignore +2
+// negations; TRACK-U +1 END row | w25-userfaultfd-rev |.
+// Decl at END -- every prior END-reaching reader
+// carries the successor_admits hatch.
+/* Re-aim (rev-w25-userfaultfd): this lane's END decl */
+pub mod r_rev_w25_userfaultfd;
