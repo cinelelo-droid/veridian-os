@@ -1,0 +1,327 @@
+# w25-landlock -- host pin + verbatim leg evidence
+# (sidecar file; the solo-integration convention is a cmd.txt per
+# lane -- this records what was run and the live-check read-out).
+
+TIMESTAMP: 2026-10-05 UTC (persona build + carrier run + host suite)
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
+           linux-guest-carrier mode)
+BASE:      origin/wave1/integration @ db5a98f4e (merge tip)
+BRANCH:    feat/w25-landlock
+LANE:      w25-landlock
+VERDICT:   FIXED (goal evidence below; the census print and leg
+           marks below are verbatim from the committed carrier
+           log -- every field read back off the wire, none
+           authored).
+
+GOAL EVIDENCE (verbatim log lines -- the Landlock
+self-restriction chain, x86_64 nrs 444/445/446 + prctl 157 +
+setuid 105; all lines `[guest]`-prefixed on COM1):
+
+  :44124  [guest] ver1idian-ldd guest: w25qz echo-off rc=0
+  :45113  [guest] veridian-ldd guest: w25qz mounts=0
+  :46371  [guest] veridian-ldd guest: w25ll ini pid=1 ppid=0
+  :47695  [guest] veridian-ldd guest: w25ll cre fd=3 abi=9 ok=1
+  :48855  [guest] veridian-ldd guest: w25ll rul rc=0 ok=1
+  :50276  [guest] veridian-ldd guest: w25ll inv r1=-22 r2=-22 ok=1
+  :51657  [guest] veridian-ldd guest: w25ll epm rc=-1 xst=0 ok=1
+  :52818  [guest] veridian-ldd guest: w25ll nnp rc=0 ok=1
+  :53979  [guest] veridian-ldd guest: w25ll rst rc=0 ok=1
+  :55281  [guest] veridian-ldd guest: w25ll rin fd=4 rd=8 ok=1
+  :56486  [guest] veridian-ldd guest: w25ll rou rc=-13 ok=1
+  :58904  [guest] veridian-ldd guest: w25ll all cre=1 rul=1 inv=1 epm=1 nnp=1 rst=1 rin=1 rou=1 ok=1
+  :103440 [vmm_smoke] w25ll done: ini=1 cre=1 rul=1 inv=1 epm=1 nnp=1 rst=1 rin=1 rou=1 bnd=0 all=1
+  :103447 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+  log sha256: 6344079c39af5f5d96f1930191727336389d9ef05f3043cdfb7b689b22ee70f8
+  lines: 103,447 -- zero kernel faults / panics / BUG / Oops /
+  unhandled lines anywhere in the run (grep -ci
+  "panic\|BUG:\|Oops\|unhandled\|vec=0xd" over the whole log:
+  0). The runner record reads `iteration 1
+  terminal_marker=observed sha256=6344079c...` and `overall
+  terminal-marker misses=0`; the auto-emitted
+  carrier-release.host-smp1-m768.cmd.txt records
+  iter1_terminal_marker=observed,
+  iter1_log_sha256=6344079c39af5f5d96f1930191727336389d9ef05f3043cdfb7b689b22ee70f8,
+  marker_misses=0, exit_status=0 verbatim.
+
+  what each counted mark proves:
+    ini = persona up as pid 1 (ppid 0) on the guest.
+    cre = landlock_create_ruleset(0, 0, CREATE_RULESET_VERSION)
+          read the kernel's Landlock ABI verbatim (abi=9), then
+          create_ruleset(&attr, 8, 0) minted ruleset fd 3 with
+          handled_access_fs = 0xffff (the ABI4+ tier mask the
+          abi=9 probe reports).
+    rul = O_PATH("/llprobe") + landlock_add_rule(rfd,
+          LANDLOCK_RULE_PATH_BENEATH, ...) bound
+          READ_FILE|READ_DIR|EXECUTE beneath the packed probe
+          dir -- rc 0.
+    inv = both -EINVAL bounds verbatim: create_ruleset(&attr,
+          0, 0) size-0 attr -> -22 AND add_rule(rfd, 99, ...)
+          unknown rule type -> -22.
+    epm = the no_new_privs refusal bound -- the forked child's
+          setuid(65534) dropped every capability (/init is
+          root; CAP_SYS_ADMIN bypasses the nnp gate), its
+          restrict_self answered -EPERM verbatim as one errno
+          byte over a pipe, wait4 reaped xst=0.
+    nnp = prctl(PR_SET_NO_NEW_PRIVS, 1) rc 0 -- the restrict
+          prerequisite engaged.
+    rst = landlock_restrict_self(rfd, 0) rc 0 -- the ruleset
+          enforced on the persona itself from this return.
+    rin = open("/llprobe/data.txt") INSIDE the grant minted
+          fd 4 and read rd=8 bytes verbatim.
+    rou = open("/dev/null") OUTSIDE the grant -> -EACCES
+          verbatim, the LSM's verdict.
+    all = per-stage ok aggregate, every field a recorded event.
+
+PERSONA:
+  src/w25-landlock-init.c  -- the -nostdlib static init leg
+                        (10,648 bytes built, -Os freestanding
+                        no-pie): hush (printk mute + ttyS0
+                        ECHO-off + mounts) then ini -> cre ->
+                        rul -> inv -> epm -> nnp -> rst ->
+                        rin -> rou -> all -> park. The epm
+                        child NEVER emits on COM1 (its -EPERM
+                        rides one pipe byte) -- the wire stays
+                        single-writer, so wire order IS causal
+                        order. Naked-asm _start carries the
+                        andq $-16,%rsp parity fix (a plain-C
+                        _start misaligns SSE stack ops).
+  src/w25-landlock-uart.h -- the lane-local door: prctl 157,
+                        setuid 105, landlock_create_ruleset
+                        444, landlock_add_rule 445,
+                        landlock_restrict_self 446;
+                        PR_SET_NO_NEW_PRIVS 38;
+                        CREATE_RULESET_VERSION 1;
+                        RULE_PATH_BENEATH 1; fs masks
+                        ABI1 0x1fff / ABI2 0x3fff / ABI3
+                        0x7fff / ABI4 0xffff; O_PATH 010000000
+                        (0x200000); EPERM 1, EACCES 13,
+                        EINVAL 22, ENOSYS 38, EOPNOTSUPP 95;
+                        struct w25_ll_ruleset_attr (24 B,
+                        size-8 mint) + w25_ll_path_beneath_attr
+                        (16 B, allowed_access@0 parent_fd@8);
+                        wrappers w25_prctl/w25_setuid/
+                        w25_ll_create_ruleset/w25_ll_add_rule/
+                        w25_ll_restrict_self; includes the
+                        shared w25-proc-uart.h door
+                        byte-identical.
+  pack-w25-landlock-initramfs.sh -- -nostdlib -static gcc
+                        build + newc cpio packer (init,
+                        dev/console, dev/null, dev/ttyS0,
+                        llprobe dir, llprobe/data.txt). No
+                        disk.img member: a Landlock ruleset is
+                        pure in-kernel state with no filesystem
+                        view to mount.
+  persona binary: 10648 bytes (-Os freestanding no-pie), init
+  sha256 00d65124069baafcba26e65d43f7cd1e1cd5e8c5ad85156e6aa68a9b92cab8c7
+  -- inside the payload window shared with the bzImage.
+
+  KERNEL CONFIG DELTA (disclosed): buildroot's x86_64
+  defconfig ships `# CONFIG_SECURITY_LANDLOCK is not set`
+  (verified on the staged .config) -- on the stock image the
+  ABI probe's door would have answered -ENOSYS verbatim and
+  the lane would have bound. The lane appends
+  `CONFIG_SECURITY_LANDLOCK=y` to
+  tools/linux-guest/linux.fragment (lane recipe territory, the
+  w25-fanotify precedent: CONFIG_FANOTIFY=y landed the same
+  way against the same defconfig-absent class, itself on the
+  w19-rng-bind CONFIG_HW_RANDOM precedent). The LSM core
+  CONFIG_SECURITY=y was already on and the stock CONFIG_LSM
+  list already names landlock first, so the one line is the
+  whole delta; buildroot's kconfig dep on the fragment
+  reconfigures + rebuilds only the kernel package. ZERO
+  kernel/src bytes -- this is the guest kernel's kconfig
+  fragment, not VeridianOS source.
+
+  FIRST-ATTEMPT DISCLOSED: run 1 (same tree before two
+  door-constant heals) honestly recorded `w25ll ini pid=1
+  ppid=0` -> `w25ll cre fd=3 abi=9 ok=1` -> `w25ll fail rul`
+  and parked: the authored `W25_O_PATH 0020000000` literal
+  decoded to __O_TMPFILE (0x400000), not O_PATH (0x200000 ==
+  octal 010000000), and the kernel's flag validator answers
+  -EINVAL on a bare __O_TMPFILE open. The same pass fixed the
+  fs-mask tier table to the real ABI values (ABI1 0x1fff,
+  ABI2 0x3fff, ABI3 0x7fff, ABI4+ 0xffff -- the authored
+  table had each tier one bit short). The lane's own review
+  would have flagged both as the fabricated-constant class;
+  caught here by the live run instead, healed, re-run clean
+  on the corrected constants -- the committed log is run 2.
+
+CARRIER invocation (run from repo root):
+  tools/linux-guest/build.sh   # buildroot-2026.08, linux 7.1.13
+    (overwrites target/linux-guest/initramfs.cpio with stock at
+    its end -- the pack MUST run after it; rerun after the
+    fragment append reconfigures + rebuilds only the kernel)
+  sudo -n chmod o+rw /dev/kvm  # one-time per boot (already 0666)
+  tools/linux-guest/pack-w25-landlock-initramfs.sh \
+    target/linux-guest/initramfs.cpio
+  VMM_SMOKE_FEATURES=w22-virtio-console \
+    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+    --cpu host --smp 1 --memory 768 --release --timeout 3600 \
+    --run-root /home/ubuntu/.devin-files/w25ll-run2 \
+    --log kernel/logs/w25-landlock/carrier-release.host-smp1-m768.log
+  payload: target/linux-guest/{bzImage,initramfs.cpio}; bzImage
+  is the buildroot linux 7.1.13 image rebuilt with
+  CONFIG_SECURITY_LANDLOCK=y (sha256
+  aee8766d452f4f8ad678330f5eb3389a6e1dd43f30043a5256ddea3f56dcb377);
+  initramfs is the packed persona (init sha256
+  00d65124069baafcba26e65d43f7cd1e1cd5e8c5ad85156e6aa68a9b92cab8c7,
+  initramfs sha256
+  38d768abeb9f41535a76e11d04fafca41665ad1b6b4a61afbd85a1f8a5a30721).
+
+CENSUS machinery (vmm_smoke, test domain):
+  linux_leg.rs: eleven counters decl'd after the w25pf
+  block; counted in the THR-fed uart line arm AND the
+  tail-flush mirror; every counted needle carries a trailing
+  space (`w25ll <stage> `) so `w25ll fail <stage>` lines can
+  never alias a stage; teardown prints
+  "w25ll done: ini= cre= rul= inv= epm= nnp= rst= rin= rou=
+  bnd= all=" strictly after the w25pf block. `bnd` counts
+  the honest-bound mark -- 0 on this run (the kernel carried
+  the door). The served sibling censuses stay byte-identical
+  in shape; `w25ll` is lane-unique (collision-checked at
+  authoring, repo-wide grep); `w25qz` is shared with the
+  w25-posix-mq persona's own hush marks (the uncounted
+  garble-tolerant hush channel both lanes ride).
+
+  Early-wire garble disclosed: the first hush mark landed as
+  `?veridian-ldd guest:e w25qcz prhintk-omute  rc=1w` :42952
+  and the second carried the `ver1idian` byte-mangle :44124 --
+  the UNCOUNTED `w25qz` prefix exists for exactly this early
+  UART class; every counted `w25ll` mark landed intact.
+
+FOREIGN STAGED FEEDS (same class as corr-w25-fifo-pipe's
+  F-W25FP-REV-3 disclosure): the union leg's staged-script
+  machinery fired inside this run -- `w24 m fed gen=0
+  @exits=1` at :9589 and the byte-identical zero-fielded
+  sibling censuses (`w25fp done: img=0 ... stq=220` :103409,
+  `w25fm done:` :103410, `w25fp done: ini=0 ...` :103416).
+  Inert by construction: the persona opens /dev/ttyS0 only
+  for the ECHO-off ioctl and never reads the console, so the
+  staged bytes sat unread to teardown.
+
+GATES (verbatim records):
+  * `cargo check -p vmm_smoke --target x86_64-unknown-none`:
+    PASS (Finished `dev` profile).
+  * `cargo build -p vmm_smoke --target x86_64-unknown-none
+    --release --features w22-virtio-console` (agent.ld-linked
+    RUSTFLAGS form): PASS -- the ELF the stage_span re-aim
+    measured.
+  * `cargo build --manifest-path kernel/tests/r01a-host/
+    Cargo.toml --lib` from /tmp (the recorded gate form --
+    the repo's .cargo/config.toml build-std does not apply
+    outside the tree): PASS.
+  * `gcc -static -nostdlib -ffreestanding -fno-stack-protector
+    -fno-pie -no-pie -Os -Wall -Wextra
+    tools/linux-guest/src/w25-landlock-init.c`: clean -- zero
+    errors/warnings on the touched .c (the shared door's
+    pre-existing unused-helper set is the only -Wextra noise
+    class; zero lane-local warnings).
+  * `rustfmt --edition 2021 kernel/tests/r01a-host/src/
+    r_w25_landlock.rs`: clean (authored file formatted; no
+    workspace-wide fmt run -- the r01a-host convention).
+  * US-ASCII: `grep -qP '[^\x00-\x7F]'` over every authored
+    file -- CLEAN on all (w25-landlock-init.c,
+    w25-landlock-uart.h, pack-w25-landlock-initramfs.sh,
+    W25_LANDLOCK.md, r_w25_landlock.rs, this sidecar, and zero
+    non-ASCII bytes in this lane's added lines of
+    linux_leg.rs / lib.rs / loader.rs / TRACK-U / .gitignore
+    / linux.fragment -- those files carry pre-existing
+    non-ASCII in older provenance comments at tip).
+  * stage_span re-aim (FEATURED ELF measure): this lane's
+    eleven w25ll census arms + `w25ll done` print grew the
+    union ELF's first PT_LOAD one page (122 -> 123).
+    Re-measured on the lane-tip tree (agent.ld-linked,
+    --features w22-virtio-console, readelf per-segment
+    page-span): 149 PT_LOAD pages (123+15+11) + 16 stack +
+    DDENV = demand 166. `init/src/loader.rs` limit 4053
+    re-aimed to 4054, band 3888..4054 inside fence headroom
+    4054..4096; provenance segment appended inside the limit
+    line's comment chain (lane-tip agent.ld ELF sha256
+    3443a7cadaf306b3e664d9f545697bf6a24419d4a608997c3cc7159ee2df522a).
+  * `bash tools/check-abi-freeze.sh`: PASS (real exit code);
+    verbatim tail recorded below with the paired-suite tail.
+  * host pin suite (paired comm diff vs merge-tip worktree):
+    verbatim tails + classified reds in the second-pass
+    section below.
+
+SECOND PASS (post-commit clean tree @ 43a845da8):
+  head (lane, committed): HEAD verbatim tail:
+    `test result: FAILED. 10919 passed; 848 failed; 19 ignored; 0 measured; 0 filtered out; finished in 61.46s`
+  base (merge-tip worktree db5a98f4e): BASE verbatim tail:
+    `test result: FAILED. 10944 passed; 814 failed; 19 ignored; 0 measured; 0 filtered out; finished in 53.07s`
+  paired FAILED-set comm diff (sorted names, comm -23/-13;
+    sorted lists committed at
+    kernel/logs/w25-landlock/gate/{head,base}.failed.txt):
+    0 healed; 34 newly-red, every name a classified
+    expected-red class (listed, not fixed):
+    - committed-delta scope/record pins x33 (n-AM24-5 class:
+      corr_scope_*/zero_production_bytes/
+      zero_unowned_production_bytes/impl_scope_zero_production/
+      lane_scope_is_evidence_only/bookkeeping literals --
+      these pins assert the merge-tip delta surface and go red
+      on the next lane's arrival by design; the healing pass
+      is the successor's):
+      r_corr_ext_smp_pins::corr_scope_declared_surfaces
+      r_corr_w24_blk_persist_verify::corr_scope_zero_production_bytes
+      r_corr_w24_boot_gen3::corr_scope_is_records_domain
+      r_corr_w24_dns_udp::corr_scope_zero_production_bytes
+      r_corr_w24_http_complete::corr_scope_zero_production_bytes
+      r_corr_w24_hvc0_input::corr_scope_zero_production_bytes
+      r_corr_w24_post_exec_io::corr_scope_is_records_domain
+      r_corr_w25_blk_write_path::corr_scope_zero_production_bytes
+      r_corr_w25_dns_resolve::corr_scope_records_and_declared_surfaces_only
+      r_corr_w25_eventfd::corr_scope_record_surfaces_only
+      r_corr_w25_exit_freeze::corr_scope_zero_production_bytes
+      r_corr_w25_fifo_pipe::corr_scope_record_surfaces_only
+      r_corr_w25_fileio_persist::corr_scope_record_surfaces_only
+      r_corr_w25_ipv6::corr_scope_declared_surfaces
+      r_corr_w25_rtc_wallclock::corr_scope_zero_production_bytes
+      r_corr_w25_sched::corr_scope_zero_production_bytes
+      r_corr_w25_signalfd::corr_scope_record_surfaces_only
+      r_corr_w25_splice::corr_scope_record_surfaces_only
+      r_corr_w25_sysv_msq::corr_scope_record_surfaces_only
+      r_corr_w25_sysv_shm::corr_scope_record_surfaces_only
+      r_rev_w15_blk_mount::zero_production_bytes
+      r_rev_w15_exception_delivery::zero_production_bytes_rederived
+      r_rev_w15_net_bind::zero_production_bytes_rederived
+      r_rev_w16_nohz_broadcast::zero_production_bytes
+      r_rev_w16_unsafe_docs::bookkeeping
+      r_rev_w20_pdptr_shadow::zero_unowned_production_bytes
+      r_rev_w21_blk_write::zero_unowned_production_bytes
+      r_rev_w21_cf9_reset::zero_unowned_production_bytes
+      r_rev_w21_console_open::zero_unowned_production_bytes
+      r_rev_w22_blk_persist::zero_unowned_production_bytes
+      r_rev_w25_file_mmap::impl_scope_zero_production
+      r_w24_http_complete::lane_scope_is_evidence_only
+      r_w25_vcpu_inject::scope_zero_production_bytes
+    - superseded stage_span literal pins x1: this lane's
+      FEATURED re-measure moved the armed band limit 4053 ->
+      4054 (demand 166), so the pin still re-derived against
+      the 4053-era literal flips by design:
+      r_w25_pidfd::tests::stage_span_reaimed
+      (the m38-audit stage_span pins pidfd's own diff tripped
+      are stale-red at both ends here -- same class, not
+      newly-red.)
+    - ZERO defect-residual pins tripped.
+  own pins: r_w25_landlock x9 all green on the head run.
+  abi-freeze verbatim tail (post-commit run, real exit 0):
+    `PASS (bound proof @ 3553a7e24ba7) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)`
+    `PASS: no manifest-touching commits since latest gated manifest commit 3553a7e24ba7 -- provenance walk empty`
+    `PASS: frozen surface identical to committed manifest (regen provenance verified)`
+    (the middle line's verbatim separator is the UTF-8 em-dash
+    U+2014 the script itself emits; transcribed `--` here to
+    hold this sidecar's US-ASCII pin)
+
+# Post-push CI disclosure: GitHub Actions is failing repo-wide
+# at runner provisioning at push time -- the tcg-boot-smoke job
+# on PR #506 concluded "failure" in ~4s with ZERO steps
+# executed (no checkout, no compile), job logs return
+# BlobNotFound, and the run's annotation reads verbatim:
+# "The job was not started because recent account payments
+# have failed or your spending limit needs to be increased."
+# The identical signature is on wave1/integration's own merge
+# pushes (run 37376779914) and every sibling lane's push in the
+# window (w25-timerfd/w25-fanotify disclose it verbatim in
+# their sidecars). Nothing in this lane modifies CI config;
+# the local gates above remain the operative evidence.
