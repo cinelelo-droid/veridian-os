@@ -1419,8 +1419,15 @@ impl GuestMemoryObject {
                 );
                 Ok(())
             }
+            // F-W25EF-REV-3 heal (corr-w25-ept-fixes): the arm's
+            // delegation typed its error -- the pre-corr line read
+            // `GmemBackendState::Vmx { ept } => ept.flush_retired_invept(mask),`
+            // and the typed VmxError now flattens once at this
+            // &'static str teardown boundary; the fail-closed
+            // reason strings are unchanged.
             #[cfg(feature = "hypervisor-vmx")]
-            GmemBackendState::Vmx { ept } => ept.flush_retired_invept(mask),
+            GmemBackendState::Vmx { ept } => ept.flush_retired_invept(mask)
+                .map_err(|err| ept.invept_err_reason(err)),
             #[cfg(feature = "hypervisor-svm")]
             GmemBackendState::Svm { .. } => {
                 // §9.5: ASID-scoped flush on each CPU of the mask.  Real

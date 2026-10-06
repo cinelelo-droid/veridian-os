@@ -155,7 +155,14 @@ const VM_EXIT_HOST_ADDRESS_SPACE_SIZE: u32 = 1 << 9;
 
 const EPT_CAP_4_LEVEL_WALK: u64 = 1 << 6;
 const EPT_CAP_MEMORY_TYPE_WB: u64 = 1 << 14;
+// SDM Vol.3C A.10 -- IA32_VMX_EPT_VPID_CAP bit 20: the INVEPT
+// instruction itself is supported on this part.
+const EPT_CAP_INVEPT: u64 = 1 << 20;
 const EPT_CAP_AD_BITS: u64 = 1 << 21;
+// SDM Vol.3C A.10 -- IA32_VMX_EPT_VPID_CAP bit 25: the type-1
+// (single-context) INVEPT form is supported; informational --
+// the issue path uses type 1 only.
+const EPT_CAP_INVEPT_SINGLE_CONTEXT: u64 = 1 << 25;
 const EPT_READ: u64 = 1 << 0;
 const EPT_WRITE: u64 = 1 << 1;
 const EPT_EXEC: u64 = 1 << 2;
@@ -352,6 +359,11 @@ pub enum VmxError {
         allowed_one: u32,
     },
     MissingEptCapability(&'static str),
+    /// corr-w25-ept-fixes (F-W25EF-REV-3): the retired-root INVEPT
+    /// flush cannot be delivered as recorded -- a remote run-CPU
+    /// has no delivery machinery. The payload is the teardown-bound
+    /// reason, flattened once at the vm.rs `&'static str` boundary.
+    InveptUndeliverable(&'static str),
     NonBootstrapCpu(usize),
     BadEptMapping,
     GuestMemoryOutOfRange,
@@ -367,6 +379,14 @@ pub struct VmxCapabilities {
     pub ept_4_level: bool,
     pub ept_write_back: bool,
     pub ept_ad_bits: bool,
+    /// SDM Vol.3C A.10 bit 20 of IA32_VMX_EPT_VPID_CAP -- INVEPT is
+    /// supported; `Ept::flush_retired_invept` gates its issue on
+    /// this (EPT-capable/INVEPT-less silicon refuses fail-closed
+    /// rather than #UD at teardown).
+    pub invept_supported: bool,
+    /// SDM Vol.3C A.10 bit 25 -- the type-1 single-context INVEPT
+    /// form; informational -- the issue path uses type 1 only.
+    pub invept_single_context: bool,
     /// W16: proc-based bit 2 allowed-1 -- interrupt-window exiting is
     /// writable; the capability fold -- the per-entry defer arm in
     /// vmxrun is only written where the processor allows it.
@@ -416,6 +436,10 @@ pub struct Ept {
     pml4: PhysAddr,
     table_pages: Vec<PhysAddr, MAX_EPT_TABLE_PAGES>,
     eptp: u64,
+    /// F-W25EF-REV-2 gate: bit 20 of IA32_VMX_EPT_VPID_CAP as
+    /// probed at BSP -- the retired-root flush refuses its issue
+    /// (fail-closed, root retained) when the capability is clear.
+    invept_supported: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -700,6 +724,7 @@ impl Ept {
             pml4,
             table_pages,
             eptp,
+            invept_supported: caps.invept_supported,
         })
     }
 
@@ -1112,24 +1137,53 @@ impl Ept {
     /// delivery machinery yet, so the set is then undeliverable and
     /// the caller keeps the root retained fail-closed -- never an
     /// unsafe free. `mask == 0` ran nowhere: nothing was ever cached.
-    pub(crate) fn flush_retired_invept(&self, mask: u64) -> Result<(), &'static str> {
+    /// The issue is gated on the probed INVEPT capability (SDM
+    /// Vol.3C A.10 bit 20): an EPT-capable/INVEPT-less part takes
+    /// the same fail-closed Err, never a #UD in ring 0.
+    pub(crate) fn flush_retired_invept(&self, mask: u64) -> Result<(), VmxError> {
+        // F-W25EF-REV-3 heal (corr-w25-ept-fixes): the pair shares
+        // VmxError now -- the pre-corr signature read
+        // `pub(crate) fn flush_retired_invept(&self, mask: u64) -> Result<(), &'static str> { }`
+        // and flattened the helper's typed error mid-path; the
+        // flattening moved to the vm.rs teardown boundary.
         let local = current_cpu_index();
         let mut pending = mask;
         while pending != 0 {
             let cpu = pending.trailing_zeros() as usize;
             pending &= pending - 1;
             if cpu != local {
-                return Err("VMX EPT flush (INVEPT): remote run-CPU delivery is not wired");
+                return Err(VmxError::InveptUndeliverable(
+                    "VMX EPT flush (INVEPT): remote run-CPU delivery is not wired",
+                ));
             }
         }
         if mask != 0 {
+            // F-W25EF-REV-2 gate: INVEPT issue requires the bit-20
+            // capability -- refuse fail-closed when the probe found
+            // it absent, never reaching the privileged instruction.
+            if !self.invept_supported {
+                return Err(VmxError::MissingEptCapability(
+                    "VMX EPT flush (INVEPT): INVEPT unsupported",
+                ));
+            }
             // SAFETY: every recorded run-CPU resolved to the issuing CPU
             // above; that CPU is in VMX operation under this root, so
-            // single-context INVEPT on the retired EPTP is architected.
-            unsafe { invept_single_context(self.eptp) }
-                .map_err(|_| "VMX EPT flush (INVEPT) instruction failed")?;
+            // single-context INVEPT on the retired EPTP is architected,
+            // and the bit-20 capability gates the instruction itself.
+            unsafe { invept_single_context(self.eptp) }?;
         }
         Ok(())
+    }
+
+    /// F-W25EF-REV-3 (corr-w25-ept-fixes): flatten the typed flush
+    /// error once at the vm.rs `&'static str` teardown boundary --
+    /// the remote-CPU and capability refusals carry their reason
+    /// verbatim; an instruction failure keeps its original string.
+    pub(crate) fn invept_err_reason(&self, err: VmxError) -> &'static str {
+        match err {
+            VmxError::InveptUndeliverable(reason) | VmxError::MissingEptCapability(reason) => reason,
+            _ => "VMX EPT flush (INVEPT) instruction failed",
+        }
     }
 }
 
@@ -1233,6 +1287,8 @@ pub fn init_bsp_probe() -> Result<VmxCapabilities, VmxError> {
         ept_4_level: (ept_vpid & EPT_CAP_4_LEVEL_WALK) != 0,
         ept_write_back: (ept_vpid & EPT_CAP_MEMORY_TYPE_WB) != 0,
         ept_ad_bits: (ept_vpid & EPT_CAP_AD_BITS) != 0,
+        invept_supported: (ept_vpid & EPT_CAP_INVEPT) != 0,
+        invept_single_context: (ept_vpid & EPT_CAP_INVEPT_SINGLE_CONTEXT) != 0,
         int_window: (proc_allowed_one & CPU_BASED_INTERRUPT_WINDOW_EXITING) != 0,
     };
     crate::serial_println!(
