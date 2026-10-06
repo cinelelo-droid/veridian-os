@@ -2,25 +2,31 @@
 recipe: RUSTFLAGS='-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker' cargo build -p vmm_smoke --target x86_64-unknown-none --release --features w22-virtio-console
 demand = sum(PT_LOAD page-spans ceil((va%4096+filesz)/4096)) + 16 stack + 1 DDENV
 
-=== mb 088a0fa90488
+=== mb
+088a0fa90488fbcfd1c42e7ec35a5c8d7bd2ebe6d66f58fc2d8b2d0b09e38c91  /tmp/tgt-mb-snd/x86_64-unknown-none/release/vmm_smoke
   LOAD va=0x0000000000400000 filesz=0x091000 pages=145
   LOAD va=0x0000000000491000 filesz=0x00fbd8 pages=16
   LOAD va=0x00000000004a1000 filesz=0x00a9c8 pages=11
   PT_LOAD_SPAN_PAGES=172  +16 stack +1 DDENV -> demand=189
-=== lanetip 4f546157a5d3
+=== lanetip
+4f546157a5d39a087d69e290116dd8101ffb85a274c8a9827b6333c7a1a6a90e  /tmp/tgt-lanetip-snd/x86_64-unknown-none/release/vmm_smoke
   LOAD va=0x0000000000400000 filesz=0x092000 pages=146
   LOAD va=0x0000000000492000 filesz=0x00fcf8 pages=16
   LOAD va=0x00000000004a2000 filesz=0x00a9c8 pages=11
   PT_LOAD_SPAN_PAGES=173  +16 stack +1 DDENV -> demand=190
-=== mergedtip 94bfbd8f2d82
+=== mergedtip
+94bfbd8f2d82fb8b7b15ed757ac25fa9b26ecb009780b8255beb7996f0e340cb  /tmp/tgt-mergedtip-snd/x86_64-unknown-none/release/vmm_smoke
   LOAD va=0x0000000000400000 filesz=0x094000 pages=148
   LOAD va=0x0000000000494000 filesz=0x00fe60 pages=16
   LOAD va=0x00000000004a4000 filesz=0x00a9f8 pages=11
   PT_LOAD_SPAN_PAGES=175  +16 stack +1 DDENV -> demand=192
 
+merge-base tree 3e585d6c6:  sha 088a0fa90488fbcfd1c42e7ec35a5c8d7bd2ebe6d66f58fc2d8b2d0b09e38c91 = 172 PT_LOAD pages (145+16+11), demand 189 = armed 4077
+lane-tip tree cbec9e301:  sha 4f546157a5d39a087d69e290116dd8101ffb85a274c8a9827b6333c7a1a6a90e = 173 PT_LOAD pages (146+16+11), demand 190 = armed 4078
+merged-tip tree 2d3e75557: sha 94bfbd8f2d82fb8b7b15ed757ac25fa9b26ecb009780b8255beb7996f0e340cb = 175 PT_LOAD pages (148+16+11), demand 192 = armed 4080
+
 armed cell sendfile clause (init/src/loader.rs:2804, clause text only):
 w25-sendfile union, FEATURED re-measure): the twenty w25snd census arms + the sf/sg/rf ledger parses + the `w25snd done` print unioned on top of the w25-statfs tip grew the union ELF one page (first LOAD 145 -> 146) -- FEATURED union ELF re-measured on this lane tree (agent.ld-linked, readelf per-segment ceil((va%4096+filesz)/4096) page-span + 16 stack + DDENV): 173 PT_LOAD pages (146+16+11) = demand 190, band 3888..4078 inside fence headroom 4078..4096; limit 4077 -> 4078; lane-tip ELF sha256 4f546157a5d39a087d69e290116dd8101ffb85a274c8a9827b6333c7a1a6a90e /
-w25-sendfile union tip, FEATURED re-measure): the sendfile census graft (20 arms + sf/sg/rf ledger + done print) grew the union ELF -- FEATURED re-measured on this merged tree (agent.ld-linked, readelf per-segment ceil page-span + 16 stack + DDENV): 175 PT_LOAD pages (148+16+11) = demand 192, sha256 94bfbd8f.. full 94bfbd8f2d82fb8b7b15ed757ac25fa9b26ecb009780b8255beb7996f0e340cb -- band HOLDS 3888..4080 inside fence headroom 4080..4096 (the sendfile clause records its lane-tip sha verbatim and stands honest) 
 Re-aim (integrator, w25-sendfile union tip, FEATURED re-measure): the sendfile census graft (20 arms + sf/sg/rf ledger + done print) grew the union ELF -- FEATURED re-measured on this merged tree (agent.ld-linked, readelf per-segment ceil page-span + 16 stack + DDENV): 175 PT_LOAD pages (148+16+11) = demand 192, sha256 94bfbd8f.. full 94bfbd8f2d82fb8b7b15ed757ac25fa9b26ecb009780b8255beb7996f0e340cb -- band HOLDS 3888..4080 inside fence headroom 4080..4096 (the sendfile clause records its lane-tip sha verbatim and stands honest) 
 
 CLASSIFICATION: lane graft sha 4f546157 demand 190 == armed 4078 on ITS

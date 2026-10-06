@@ -14,8 +14,8 @@
  vmm_smoke/src/linux_leg.rs                         |    236 +
  13 files changed, 124469 insertions(+), 1 deletion(-)
 
-=== MERGE-SIDE WINDOW -- first-parent 58a78787d..merged-tip 2d3e75557
- .gitignore                                         |      5 +
+=== MERGE-SIDE WINDOW -- first-parent 58a78787d..merge d051faa9a
+ .gitignore                                         |     12 +-
  TRACK-U-NATIVE-USERLAND.md                         |      1 +
  docs/tracku/W25_SENDFILE.md                        |    131 +
  init/src/loader.rs                                 |      2 +-
@@ -51,9 +51,7 @@
  kernel/tests/r01a-host/src/r_w25_futex.rs          |      2 +-
  kernel/tests/r01a-host/src/r_w25_madvise.rs        |      2 +-
  kernel/tests/r01a-host/src/r_w25_mount_api.rs      |      2 +-
- kernel/tests/r01a-host/src/r_w25_mremap.rs         |      2 +-
  kernel/tests/r01a-host/src/r_w25_netlink_route.rs  |      2 +-
- kernel/tests/r01a-host/src/r_w25_ppoll.rs          |      2 +-
  kernel/tests/r01a-host/src/r_w25_process_vm.rs     |      2 +-
  kernel/tests/r01a-host/src/r_w25_scm_rights.rs     |      2 +-
  kernel/tests/r01a-host/src/r_w25_sendfile.rs       |    763 +
@@ -65,7 +63,16 @@
  tools/linux-guest/src/w25-sendfile-init.c          |    617 +
  tools/linux-guest/src/w25-sendfile-uart.h          |    109 +
  vmm_smoke/src/linux_leg.rs                         |    240 +
+ 48 files changed, 124550 insertions(+), 81 deletions(-)
+
+=== MERGED-TIP WINDOW -- first-parent 58a78787d..tip 2d3e75557 (merge + heals 7fcb5faa6/2d3e75557)
+ tools/linux-guest/src/w25-sendfile-uart.h          |    109 +
+ vmm_smoke/src/linux_leg.rs                         |    240 +
  50 files changed, 124552 insertions(+), 76 deletions(-)
 
 === FORBIDDEN SURFACES in lane window (must be empty)
+(end -- empty means zero forbidden bytes)
+kernel/src+shared+libveridian+pm bytes: 0
+
+=== FORBIDDEN SURFACES in merge-side window (must be empty)
 (end -- empty means zero forbidden bytes)

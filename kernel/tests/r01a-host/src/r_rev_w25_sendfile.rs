@@ -281,10 +281,17 @@ mod tests {
             let arm = format!("contains(\"w25snd {stage}\")");
             assert_eq!(count(&leg, &arm), 2, "arm {arm} not at both sites");
         }
-        // Ledger parses inside the cnt arm at both sites.
-        assert_eq!(count(&leg, "\" sf=\""), 2, "sf dec_field sites");
-        assert_eq!(count(&leg, "\" sg=\""), 2, "sg dec_field sites");
-        assert_eq!(count(&leg, "\" rf=\""), 2, "rf dec_field sites");
+        // Ledger parses inside the cnt arm at both sites --
+        // scoped to w25snd's own dec_field calls (other lanes
+        // share the sf=/sg=/rf= field names).
+        for fld in ["sf", "sg", "rf"] {
+            let fld_needle = format!("\" {fld}=\"");
+            let hits = leg
+                .lines()
+                .filter(|l| l.contains("w25snd_dec_field") && l.contains(&fld_needle))
+                .count();
+            assert_eq!(hits, 2, "w25snd {fld} dec_field sites");
+        }
         // Done print strictly after w25st's.
         let w25st = leg.find("w25st done:").unwrap();
         let w25snd = leg.find("w25snd done:").unwrap();
