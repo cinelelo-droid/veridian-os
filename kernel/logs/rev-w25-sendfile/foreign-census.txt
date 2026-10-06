@@ -1,4 +1,6 @@
-=== FOREIGN-CENSUS -- sidecar kernel/logs/solo-integration/w25-sendfile.cmd.txt :114-124
+=== FOREIGN-CENSUS -- every 'w25* done:' line in the carrier + sidecar zero-list audit
+
+--- sidecar FOREIGN STAGED FEEDS block (cmd.txt :114-124)
 FOREIGN STAGED FEEDS:
   The carrier stages a UART input feed for the
   w22-virtio-console persona; this lane's persona opens
@@ -11,6 +13,99 @@ FOREIGN STAGED FEEDS:
   w25cp, w25xa, w25uf, w25it, w25sr, w25mr, w25mad,
   w25pp, w25fa, w25fsd, w25fs, w25fu, w25vl, w25st) --
 
---- w25fs/w25vl done lines in carrier (img=1 carried -- F-W25SND-REV-3 evidence)
+--- all [vmm_smoke] w25* done: lines (grep -n)
+34749:[vmm_smoke] w25tl done: lcn=0 knk=0 syn=0 sya=0 est=0 rqs=0 drx=0 rby=0 aks=0 pak=0 fin=0 fna=0 cls=0 ro
+34750:[vmm_smoke] w25ud done: udq=0 uda=0 udv=0 udb=0 udk=0 udf=0
+34751:[vmm_smoke] w25dr done: drq=0 dra=0 dro=0
+34757:[vmm_smoke] w25sh done: stg=0 seq=0 tries=0 fed=0
+122081:[vmm_smoke] w25 done: img=1 out=1 wsec=2 flush=1 wb=1 pat=0 serr=0
+122097:[vmm_smoke] w25tl done: lcn=0 knk=0 syn=0 sya=0 est=0 rqs=0 drx=0 rby=0 aks=0 pak=0 fin=0 fna=0 cls=0 r
+122098:[vmm_smoke] w25ud done: udq=0 uda=0 udv=0 udb=0 udk=0 udf=0
+122099:[vmm_smoke] w25dr done: drq=0 dra=0 dro=0
+122105:[vmm_smoke] w25sh done: stg=0 seq=0 tries=0 fed=0
+122111:[vmm_smoke] w25 done: evt_w=0 evt_r=0 cnt_w=0 cnt_r=0 xslp_w=0 xslp_r=0 slp_en=0 slp_typ=0 s5_exits=non
+122112:[vmm_smoke] w25rtc done: idx=32 ird=0 drd=30 dwr=2 uip=6 bcd=19 sts=5 ram=0
+122113:[vmm_smoke] w25p done: pl=0 pc=0 ph=0 cx=0
+122114:[vmm_smoke] w25sig done: ins=0 snd=0 dlv=0 hdl=0 ret=0 seg=0
+122115:[vmm_smoke] w25fx done: frk=0 cwr=0 exe=0 wat=0 ech=0 cow=0
+122116:[vmm_smoke] w25mf done: mnt=18446744073709551615 mtab=18446744073709551615 opn=18446744073709551615 fd=
+122117:[vmm_smoke] w25fp done: img=1 gen=0 stq=250 mnt=0 wr=0 rd=0 ok=0 mk=0 bksec=none bkref=0
+122118:[vmm_smoke] w25fm done: img=1 gen=0 stq=112 mnt=0 map=0 wrt=0 syn=0 fsy=0 dsy=0 prv=0 bus=0 vrd=0 ok=0 
+122119:[vmm_smoke] w25mm done: ins=0 map=0 dmd=0 ptn=0 dlv=0 adr=0 rw2=0 unm=0
+122120:[vmm_smoke] w25ux done: sp=0 sel=0 a2b=0 pol=0 b2a=0 scs=0 scr=0 off=0
+122121:[vmm_smoke] w25fd done: tcr=0 tst=0 pol=0 twt=0 tpr=0 efd=0 acc=0 sem=0 sct=0 sbk=0 ins=0 sfd=0 kil=0 s
+122122:[vmm_smoke] w25pt done: map=0 tl0=0 crt=0 jn=0 mtx=0 tls=0 det=0 shm=0 unm=0
+122123:[vmm_smoke] w25ep done: epc=0 tfd=0 add=0 arm=0 wt1=0 lvl=0 trd=0 mod=0 efd=0 ead=0 evl=0 del=0 sp=0 et
+122124:[vmm_smoke] w25fp done: ini=0 pw=0 mnt=0 mkn=0 stt=0 frk=0 chk=0 opw=0 wrr=0 nbr=0 nbb=0 pol=0 b2a=0 re
+122125:[vmm_smoke] w25lk done: ini=0 pw=0 mnt=0 opn=0 lk1=0 frk=0 chk=0 unl=0 spl=0 mrg=0 ofd=0 rep=0 all=0 cn
+122126:[vmm_smoke] w25in done: ini=0 pw=0 mnt=0 mkd=0 ino=0 adw=0 cre=0 mod=0 att=0 mov=0 del=0 ega=0 rmw=0 su
+122127:[vmm_smoke] w25ss done: ini=0 get=0 at=0 frk=0 nt3=0 b2a=0 rp=0 nt1=0 dt=0 nt0=0 rm=0 rmv=0 all=0 cat=0
+122128:[vmm_smoke] w25mq done: ini=0 opn=0 att=0 ega=0 snd=0 ful=0 rcv=0 nfy=0 tmo=0 inh=0 unl=0 all=0
+122129:[vmm_smoke] w25sp done: ini=0 pw=0 mnt=0 mkf=0 pip=0 sp1=0 sp2=0 cmp=0 ein=0 eou=0 vms=0 tee=0 all=0
+122130:[vmm_smoke] w25sf done: ini=0 sbk=0 ins=0 sfd=0 ega=0 pl0=0 kil=0 pl1=0 srd=0 msk=0 ms2=0 unb=0 all=0
+122131:[vmm_smoke] w25ef done: ini=0 efd=0 acc=0 pol=0 sat=0 sem=0 sct=0 frk=0 shr=0 rp=0 tfd=0 one=0 per=0 al
+122132:[vmm_smoke] w25km done: ini=0 opn=0 wrt=0 szb=0 szu=0 red=0 su2=0 d2q=0 ral=0 inv=0 enf=0 all=0
+122133:[vmm_smoke] w25se done: ini=0 get=0 sal=0 ga0=0 stat=0 ega=0 mno=0 mop=0 frk=0 zcn=0 zwk=0 rp=0 und=0 f
+122134:[vmm_smoke] w25sm done: ini=0 get=0 snd=0 typ=0 stt=0 e2b=0 noe=0 nwt=0 frk=0 syc=0 snw=0 rp=0 lsp=0 fr
+122135:[vmm_smoke] w25pt done: ini=0 tme=0 pek=0 pok=0 grg=0 cnt=0 xit=0 obs=0 esx=0 att=0 stp=0 rat=0 dtc=0 e
+122136:[vmm_smoke] w25ac done: ini=0 fil=0 arm=0 xit=0 rec=0 ver=0 dis=0 eno=0 reg=0 epm=0 all=0 xkd=0
+122137:[vmm_smoke] w25tm done: ini=0 ins=0 cre=0 arm=0 gta=0 dlv=0 hdl=0 gtz=0 blk=0 rm2=0 unb=0 odv=0 gto=0 d
+122138:[vmm_smoke] w25md done: ini=0 cre=0 wrt=0 lrd=0 tr0=0 gs0=0 sl1=0 wep=0 trg=0 trs=0 sl2=0 gs1=0 map=0 r
+122139:[vmm_smoke] w25me done: cre=0 wrt=0 lrd=0 gs0=0 cl=0 all=0
+122140:[vmm_smoke] w25rl done: ini=0 grl=0 srl=0 emf=0 rst=0 spn=0 rus=0 kid=0 xit=0 ruc=0 cor=0 epm=0 inv=0 a
+122141:[vmm_smoke] w25un done: ini=0 nsp=0 uns=0 dif=0 hnm=0 sns=0 npd=0 nnt=0 nus=0 ncb=0 inv=0 all=0
+122142:[vmm_smoke] w25sc done: ini=0 nnp=0 flt=0 epm=0 alw=0 kil=0 sig=0 fl2=0 trp=0 ivm=0 bad=0 all=0
+122143:[vmm_smoke] w25sd done: ini=0 gsc=0 gpm=0 bnd=0 yld=0 kid=0 xit=0 aff=0 anr=0 ars=0 sst=0 prm=0 rst=0 n
+122144:[vmm_smoke] w25ch done: ini=0 set=0 chr=0 cwd=0 esc=0 prc=0 pvt=0 umo=0 all=0
+122145:[vmm_smoke] w25fn done: init=0 fni=0 eno=0 fil=0 inv=0 mrk=0 wr=0 rd=0 ign=0 rmv=0 unq=0 ega=0 all=0
+122146:[vmm_smoke] w25tf done: ini=0 tcr=0 one=0 per=0 gtm=0 abs=0 dis=0 inv=0 all=0
+122147:[vmm_smoke] w25pf done: ini=0 frk=0 pfd=0 pl0=0 go=0 pl1=0 xit=0 fk2=0 pf2=0 sig=0 kld=0 sigd=0 ded=0 b
+122148:[vmm_smoke] w25cl done: ini=0 cl3=0 xit=0 pid=0 pl0=0 go=0 pl1=0 xi2=0 tid=0 vfk=0 ref=0 bnd=0 all=0
+122149:[vmm_smoke] w25ll done: ini=0 cre=0 rul=0 inv=0 epm=0 nnp=0 rst=0 rin=0 rou=0 bnd=0 all=0
+122151:[vmm_smoke] w25gr done: ini=0 ins=0 nbk=0 blk=0 gnr=0 bnd=0 urd=0 rnd=0 dev=0 grn=0 big=0 src=0 all=0 r
+122152:[vmm_smoke] w25iu done: ini=0 set=0 inv=0 map=0 nop=0 red=0 err=0 ful=0 emp=0 wrp=0 reg=0 end=0 bnd=0 a
+122153:[vmm_smoke] w25nl done: ini=0 net=0 drt=0 skt=0 bnd=0 bb2=0 bpn=0 lnk=0 adr=0 rte=0 trn=0 bad=0 cls=0 c
+122154:[vmm_smoke] w25pv done: ini=0 frk=0 red=0 wrt=0 efa=0 ovz=0 obs=0 xit=0 esr=0 cnt=0 all=0 rd=0 wr=0
+122155:[vmm_smoke] w25kc done: ini=0 adk=0 ad2=0 sea=0 red=0 dsc=0 upd=0 req=0 adb=0 lnk=0 unl=0 inv=0 bad=0 c
+122156:[vmm_smoke] w25ma done: ini=0 dir=0 fso=0 fsb=0 cfg=0 cre=0 seq=0 fsm=0 mov=0 rw=0 otr=0 cln=0 um2=0 cn
+122157:[vmm_smoke] w25cp done: ini=0 get=0 set=0 inv=0 esr=0 snm=0 gnm=0 brd=0 bin=0 dmp=0 bad=0 bnd=0 cls=0 c
+122158:[vmm_smoke] w25xa done: ini=0 mnt=0 sd=0 set=0 get=0 up2=0 lst=0 eno=0 ndt=0 crp=0 lsu=0 lnk=0 fds=0 rm
+122159:[vmm_smoke] w25uf done: ini=0 ffd=0 api=0 map=0 reg=0 thr=0 ev1=0 cp1=0 ev2=0 cp2=0 bnd=0 obs=0 unr=0 c
+122160:[vmm_smoke] w25it done: ini=0 ins=0 inv=0 inp=0 arm=0 gta=0 dlv=0 gtz=0 blk=0 rm2=0 mwt=0 unb=0 rep=0 d
+122161:[vmm_smoke] w25sr done: ini=0 sp=0 fdp=0 snd=0 rcv=0 off=0 clf=0 tfd=0 nxh=0 cex=0 drp=0 trn=0 bad=0 cl
+122162:[vmm_smoke] w25mr done: ini=0 rsv=0 map=0 fil=0 gip=0 zfi=0 blk=0 enm=0 mov=0 old=0 shr=0 sht=0 dmm=0 d
+122163:[vmm_smoke] w25mad done: ini=0 map=0 fil=0 dnt=0 rfi=0 dn2=0 wil=0 rnd=0 seq=0 nrm=0 fre=0 shm=0 sdn=0 
+122164:[vmm_smoke] w25pp done: ini=0 ins=0 sp=0 pip=0 tfc=0 tfd=0 slp=0 rdy=0 tmo=0 msk=0 ein=0 psr=0 pst=0 ps
+122165:[vmm_smoke] w25fa done: ini=0 opn=0 rd0=0 wil=0 rnd=0 seq=0 nrm=0 nrs=0 rng=0 dnt=0 wdn=0 eib=0 ebf=0 w
+122166:[vmm_smoke] w25fsd done: ini=0 mkd=0 dfd=0 crt=0 fsy=0 rnm=0 fda=0 unl=0 fil=0 ebf=0 eiv=0 ero=0 cls=0 
+122167:[vmm_smoke] w25fs done: ini=0 wrt=0 syf=0 rbk=0 srw=0 ebd=0 eiv=0 sf2=0 mnt=0 bwr=0 srb=0 bsf=0 brd=0 u
+122168:[vmm_smoke] w25fu done: ini=0 ega=0 ewk=0 tmo=0 map=0 crt=0 wak=0 prv=0 ext=0 zro=0 unm=0 cnt=0 all=0 w
+122169:[vmm_smoke] w25vl done: ini=0 mnt=0 crt=0 lnk=0 hst=0 sym=0 rlk=0 eex=0 rnm=0 exd=0 unl=0 eof=0 eno=0 c
+122170:[vmm_smoke] w25st done: ini=0 roo=0 prc=0 syf=0 dev=0 fdr=0 opf=0 mkd=0 mnt=0 fmn=0 gwr=0 ffi=0 cut=0 p
+122171:[vmm_smoke] w25snd done: ini=1 pw=1 mnt=1 mkf=1 pip=1 sfp=1 drn=1 adv=1 off=1 sfs=1 rcv=1 prt=1 eag=1 e
+
+--- classification: non-zero fields per done line
+all-zero-or-img-only: [vmm_smoke] w25tl done: lcn=0 knk=0 syn=0 sya=0 est=0 rqs=0 
+all-zero-or-img-only: [vmm_smoke] w25ud done: udq=0 uda=0 udv=0 udb=0 udk=0 udf=0
+all-zero-or-img-only: [vmm_smoke] w25dr done: drq=0 dra=0 dro=0
+all-zero-or-img-only: [vmm_smoke] w25sh done: stg=0 seq=0 tries=0 fed=0
+all-zero-or-img-only: [vmm_smoke] w25tl done: lcn=0 knk=0 syn=0 sya=0 est=0 rqs=0 
+all-zero-or-img-only: [vmm_smoke] w25ud done: udq=0 uda=0 udv=0 udb=0 udk=0 udf=0
+all-zero-or-img-only: [vmm_smoke] w25dr done: drq=0 dra=0 dro=0
+all-zero-or-img-only: [vmm_smoke] w25sh done: stg=0 seq=0 tries=0 fed=0
+all-zero-or-img-only: [vmm_smoke] w25 done: evt_w=0 evt_r=0 cnt_w=0 cnt_r=0 xslp_w
+NONZERO (non-img): [vmm_smoke] w25rtc done: idx=32 ird=0 drd=30 dwr=2 uip=6 bcd=19 sts=5 ram=0
+all-zero-or-img-only: [vmm_smoke] w25p done: pl=0 pc=0 ph=0 cx=0
+all-zero-or-img-only: [vmm_smoke] w25sig done: ins=0 snd=0 dlv=0 hdl=0 ret=0 seg=0
+all-zero-or-img-only: [vmm_smoke] w25fx done: frk=0 cwr=0 exe=0 wat=0 ech=0 cow=0
+NONZERO (non-img): [vmm_smoke] w25mf done: mnt=18446744073709551615 mtab=18446744073709551615 opn=1
+all-zero-or-img-only: [vmm_smoke] w25mm done: ins=0 map=0 dmd=0 ptn=0 dlv=0 adr=0 
+all-zero-or-img-only: [vmm_smoke] w25ux done: sp=0 sel=0 a2b=0 pol=0 b2a=0 scs=0 s
+all-zero-or-img-only: [vmm_smoke] w25fd done: tcr=0 tst=0 pol=0 twt=0 tpr=0 efd=0 
+all-zero-or-img-only: [vmm_smoke] w25pt done: map=0 tl0=0 crt=0 jn=0 mtx=0 tls=0 d
+all-zero-or-img-only: [vmm_smoke] w25ep done: epc=0 tfd=0 add=0 arm=0 wt1=0 lvl=0 
+all-zero-or-img-only: [vmm_smoke] w25fp done: ini=0 pw=0 mnt=0 mkn=0 stt=0 frk=0 c
+
+--- w25fs/w25vl (img=1 carried -- F-W25SND-REV-3 evidence)
 122167:[vmm_smoke] w25fs done: ini=0 wrt=0 syf=0 rbk=0 srw=0 ebd=0 eiv=0 sf2=0 mnt=0 bwr=0 srb=0 bsf=0 brd=0 umn=0 cls=0 cnt=0 all=0 sf=0 sr=0 fl=0 img=1 gen=0 bsk=none bref=0
 122169:[vmm_smoke] w25vl done: ini=0 mnt=0 crt=0 lnk=0 hst=0 sym=0 rlk=0 eex=0 rnm=0 exd=0 unl=0 eof=0 eno=0 cls=0 umn=0 cnt=0 all=0 lk=0 sy=0 rl=0 rn=0 un=0 st=0 gd=0 img=1 gen=0

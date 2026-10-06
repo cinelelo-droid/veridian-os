@@ -308,21 +308,26 @@ present verbatim at tip).
 ## Suite records
 
 Paired-suite base = the merge's first parent `58a78787d`
-(integration-side tip the lane unioned onto). Evidence dir
-`kernel/logs/rev-w25-sendfile/`: `base-suite.log` +
+(integration-side tip the lane unioned onto). Base leg
+11741 passed / 920 failed / 19 ignored; head leg 11742
+passed / 944 failed / 19 ignored; comm +29/-5. Evidence
+dir `kernel/logs/rev-w25-sendfile/`: `base-suite.log` +
 `head-suite.log` full `--lib` runs, `base-failed.txt` /
 `head-failed.txt` extracted FAILED lists,
-`suite-failed-diff.txt` / `suite-healed-diff.txt`,
-`suite-comm.txt` comm of the two lists, plus
+`suite-failed-diff.txt` (head-only 29) /
+`suite-healed-diff.txt` (5, all merge-side heals' own
+pins), `suite-comm.txt` comm of the two lists with the
+ambient-class decomposition, plus
 `elf-remeasure.txt` (three-way sha/PT_LOAD evidence),
 `host-probe.txt` (this box's 14-door verdicts),
 `pack-rerun.txt` (persona sha + cpio/member/fssize
 verification), `wire-slices.txt` (mark line-by-line +
 hush marks + w18 window), `call-sites.txt` (persona
-ledger recount), `foreign-census.txt` (the 69
-`w25* done:` lines + zero/nonzero classification),
-`scope.diffstat` (merge window + lane window + forbidden
-surfaces).
+ledger recount), `foreign-census.txt` (all 72
+`w25* done:` lines + zero/nonzero/img=1
+classification), `scope.diffstat` (lane window 13 +
+merge-side window 48 + healed-tip window 50 +
+forbidden-surface zero).
 
 ## Gates
 

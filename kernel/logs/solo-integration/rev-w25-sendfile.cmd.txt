@@ -6,6 +6,11 @@
 # the gate read-outs.
 
 TIMESTAMP: 2026-10-06 UTC (hostile re-derivation + paired suite)
+RUNNER:    local paired r01a-host suite (base vs lane HEAD)
+BASE:      58a78787d (the reviewed merge's first parent ==
+           this lane's suite base; detached worktree
+           /home/ubuntu/repos/veridian-os-revbase-snd,
+           CARGO_TARGET_DIR=/tmp/tgt-revbase-snd)
 BRANCH:    review/w25-sendfile (off wave1/integration tip
            2d3e75557 -- the reviewed merge plus the integrator
            heals 7fcb5faa6/2d3e75557)
@@ -191,20 +196,32 @@ EVIDENCE (kernel/logs/rev-w25-sendfile/):
 
 PAIRED SUITE (cd /tmp; RUST_MIN_STACK=16777216;
 R01A_HOST_REPO_ROOT=<wt>; per-leg CARGO_TARGET_DIR):
-  base (detached 58a78787d = d051faa9a~1): see
-    base-failed.txt.
-  head (this lane's tree): see head-failed.txt +
-    suite-comm.txt.
+  base (detached 58a78787d = d051faa9a~1): 11741 passed /
+    920 failed / 19 ignored (base-failed.txt 920 records).
+  head (this lane's tree): 11742 passed / 944 failed / 19
+    ignored (head-failed.txt; suite-comm.txt decomposes the
+    +29/-5 delta -- 3 defect pins expected-red, 7 own-row
+    census cascade, 14 corr-scope flips, 5 loader-armed
+    merge cascade; 5 healed all merge-side heals' own pins).
   head-only red set: the three defect_*_w25snd_rev* pins
     EXPECTED-RED + any ambient supersessions.
   Green re-derivation pins passing at head: all non-defect
     tests in r_rev_w25_sendfile.
 
 GATES:
-  cargo test r01a-host --lib: <suite result tail -- see
-    head-suite.log; defect pins expected-red>
-  abi-freeze:  bash tools/check-abi-freeze.sh -> <see
-    gate tail below>
+  cargo test r01a-host --lib: head leg tail verbatim --
+    test result: FAILED. 11742 passed; 944 failed; 19
+    ignored; 0 measured; 0 filtered out; finished in
+    1860.88s
+    (the 944 include this review's three expected-red defect
+    pins + ambient cascades; all 15 re-derivation pins +
+    bookkeeping pins green)
+  base leg tail verbatim --
+    test result: FAILED. 11741 passed; 920 failed; 19
+    ignored; 0 measured; 0 filtered out; finished in
+    1917.20s
+  abi-freeze:  bash tools/check-abi-freeze.sh -> PASS
+    (verbatim tail below)
   rustfmt own file + US-ASCII own files (tr -d '\\000-\\177'
     == 0 bytes).
 
@@ -222,4 +239,28 @@ RESIDUALS: the carrier was re-verified (sha256 + needle
   (6.8.0-1061-aws).
 
 --- GATE TAILS ---
-<pending: filled after suites + abi-freeze land>
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 3553a7e24ba7) (amendment-backed drift): 8
+  drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated
+  manifest commit 3553a7e24ba7 -- provenance walk empty
+PASS: frozen surface identical to committed manifest (regen
+  provenance verified)
+
+$ tail base suite leg (58a78787d)
+    r_w9_native_halt_console::tests::evidence_and_bookkeeping
+    r_wave4_corr::tests::kernel_recount_measured
+    r_wave5_corr::tests::kernel_src_recount_at_lane_truth
+    r_wave_a_c6::tests::init_src_file_set_and_loc_final
+
+test result: FAILED. 11741 passed; 920 failed; 19 ignored; 0
+  measured; 0 filtered out; finished in 1917.20s
+
+$ tail head suite leg (review/w25-sendfile)
+    r_w9_native_halt_console::tests::evidence_and_bookkeeping
+    r_wave4_corr::tests::kernel_recount_measured
+    r_wave5_corr::tests::kernel_src_recount_at_lane_truth
+    r_wave_a_c6::tests::init_src_file_set_and_loc_final
+
+test result: FAILED. 11742 passed; 944 failed; 19 ignored; 0
+  measured; 0 filtered out; finished in 1860.88s

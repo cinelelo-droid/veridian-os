@@ -602,15 +602,9 @@ r_rev_w25_rtc_wallclock::tests::stage_span_reaim_and_denial
 r_rev_w25_seccomp::tests::defect_C_w25sc_rev1_stage_span_band_denies
 r_rev_w25_seccomp::tests::lane_bookkeeping_intact
 r_rev_w25_seccomp::tests::stage_span_prov_verbatim_at_end
-r_rev_w25_sendfile::tests::census_machinery
 r_rev_w25_sendfile::tests::defect_n_w25snd_rev1_first_claim_overstated
 r_rev_w25_sendfile::tests::defect_n_w25snd_rev2_wire_damage_underdisclosed
 r_rev_w25_sendfile::tests::defect_n_w25snd_rev3_foreign_zero_overclaim
-r_rev_w25_sendfile::tests::merge_identity_and_scope
-r_rev_w25_sendfile::tests::persona_pack_rebuild_evidence
-r_rev_w25_sendfile::tests::review_surfaces_present
-r_rev_w25_sendfile::tests::stage_span_dual_sha_honest
-r_rev_w25_sendfile::tests::suite_records_hold
 r_rev_w25_signal_delivery::tests::impl_scope_and_lane_bookkeeping
 r_rev_w25_signal_delivery::tests::stage_span_reaim_verified
 r_rev_w25_signalfd::tests::review_bookkeeping
