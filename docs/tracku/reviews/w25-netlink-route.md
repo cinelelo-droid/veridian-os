@@ -311,3 +311,29 @@ corr lane is a record fix, not an evidence fix.
   of the diff entirely.
 - Zero kernel/src/shared/libveridian/vmm_smoke/init/tools bytes
   authored by this review. US-ASCII throughout.
+
+## Corrective addendum (corr-w25-netlink-route)
+
+Corrective lane `corr/w25-netlink-route` closing the four
+findings, branched off `origin/wave1/integration` tip
+`a989845f0` (this review's own merge). All four record
+falsities are fixed on this lane's surfaces; every
+committed wire byte and the runtime evidence stand.
+Zero edits to the findings above.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25NL-REV-1 (nn) | CLOSED | The lane sidecar's net bullet now names `ctl=3` the single AF_INET/SOCK_DGRAM control socket's fd value (one socket, init.c :609, serving every ioctl in the stage AND the :724 SIOCADDRT, held open through the whole chain, closed dead last at :1057), and the skt bullet records fd=4 as BECAUSE the ctl socket was still open -- the fabricated socket count and the fabricated close are gone. |
+| F-W25NL-REV-2 (nn) | CLOSED | The sidecar's cpio line records the sha-exact artifact's true 16,896 bytes (33 newc blocks; pack rebuild byte-exact this session: init ELF 15,928 B sha256 `dc8fae1b..`, cpio sha256 `224120bc..`). |
+| F-W25NL-REV-3 (nn) | CLOSED | The TRACK-U `| w25-netlink-route |` row records the pin file's real count of 8 tests (surgical; the rest of the row stands verbatim). |
+| F-W25NL-REV-4 (nn) | CLOSED | The sidecar's SECOND PASS section now binds the committed `kernel/logs/w25-netlink-route/comm-head-only.txt` to its true 34-name count (every name a foreign scope/census guard plus the superseded `stage_span_reaimed` literal, zero own-module, zero healed) -- the count the PR body's disclosure miscounted is corrected on the durable committed surface. |
+
+Defect pins: `defect_n_w25nl_rev1_sidecar_socket_gloss`,
+`defect_n_w25nl_rev2_cpio_size`,
+`defect_n_w25nl_rev3_tracku_test_count`,
+`defect_n_w25nl_rev4_disclosed_red_count` (all flipped
+green by this lane's fixes) in the frozen
+`kernel/tests/r01a-host/src/r_rev_w25_netlink_route.rs`.
+The corr module
+`kernel/tests/r01a-host/src/r_corr_w25_netlink_route.rs`
+re-derives the healed states host-side.

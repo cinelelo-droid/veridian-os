@@ -1,0 +1,192 @@
+LANE:      corr-w25-netlink-route (corr/w25-netlink-route)
+           -- the corrective lane closing the four
+           findings of the hostile review
+           rev-w25-netlink-route
+           (docs/tracku/reviews/w25-netlink-route.md,
+           REVISE 0C/0M/0m/4nn; the review merged at
+           a989845f0 on wave1/integration). The frozen
+           defect_n_w25nl_rev* pins in
+           kernel/tests/r01a-host/src/r_rev_w25_netlink_route.rs
+           assert the corrected states; this lane's fixes
+           close the findings.
+TIMESTAMP: 2026-10-06 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-corr-w25-netlink-route
+           (lane branched off origin/wave1/integration tip
+           a989845f0 -- the review's own merge commit)
+BASE:      wave1/integration @a989845f0 (paired worktree
+           /tmp/corr-w25nl-base, detached)
+BRANCH:    corr/w25-netlink-route (lane corr-w25-netlink-route)
+PR:        base wave1/integration, title
+           `corr-w25-netlink-route: x4`
+VERDICT:   the four findings closed -- all fixed on this
+           lane's surfaces, and every defect pin's FIXED
+           condition holds at head.
+
+           Closure:
+           (1) F-W25NL-REV-1 (nn, record-only): the lane
+               sidecar's net/skt bullets fabricated a
+               three-socket story out of ONE control fd --
+               "ctl=3 sockets opened (one per ioctls
+               batch)" plus "fd=4 after the three ioctls
+               sockets closed". The persona's
+               w25-netlink-route-init.c opens exactly one
+               control socket (ctl =
+               w25nl_socket(AF_INET, SOCK_DGRAM, 0) :609,
+               fd 3); every ioctl in the netinit stage
+               rides it (eleven (int)ctl ioctl sites --
+               lo addr/mask/flags, eth0 index/addr/mask/
+               flags/hwaddr) plus the SIOCADDRT in the drt
+               leg :724; it stays open through the whole
+               netlink chain and closes dead last :1057
+               (after nlfd :1054, nl2 :1055, nl3 :1056).
+               fd=4 is what the netlink socket got
+               BECAUSE fd 3 was still open. Fixed: the
+               net bullet names ctl=3 the single control
+               socket's fd value; the skt bullet records
+               fd=4 as BECAUSE the ctl socket was still
+               open.
+           (2) F-W25NL-REV-2 (nn, record-only): the same
+               sidecar recorded "initramfs.cpio (newc,
+               16,384 bytes)"; the byte-exact-reproducing
+               artifact whose sha256 it records
+               (224120bc..) is 16,896 bytes -- 33 newc
+               blocks, off by exactly one 512-byte block.
+               Fixed: the cpio line records 16,896. The
+               pack script re-run this session emits the
+               artifact byte-exact (init ELF 15,928 B
+               sha256 dc8fae1b.., cpio sha256 224120bc..).
+           (3) F-W25NL-REV-3 (nn, record-only): the
+               TRACK-U `| w25-netlink-route |` row
+               described the host pin as "9 tests";
+               r_w25_netlink_route.rs carries exactly
+               eight `#[test]`s. Fixed: the row records 8
+               tests -- surgical, the rest of the row
+               verbatim.
+           (4) F-W25NL-REV-4 (nn, record-only): the lane's
+               PR body disclosed "33 newly-red"; the
+               committed record
+               kernel/logs/w25-netlink-route/comm-head-only.txt
+               carries 34 names (every one a foreign
+               scope/census guard pin plus the superseded
+               r_w25_getrandom::stage_span_reaimed literal;
+               the class, zero-own-module, and zero-healed
+               claims all true). Fixed: the sidecar's
+               SECOND PASS section now binds the committed
+               comm file to its true 34-name count on the
+               durable committed surface.
+
+FINDINGS CLOSED: 4 / 4
+  F-W25NL-REV-1 (nn) lane-side -- sidecar net bullet
+    names the single ctl=3 control socket (all ioctls +
+    SIOCADDRT, closed last); skt bullet records fd=4
+    BECAUSE ctl=3 still open
+  F-W25NL-REV-2 (nn) lane-side -- sidecar cpio line
+    records the sha-exact artifact's true 16,896 bytes
+  F-W25NL-REV-3 (nn) lane-side -- TRACK-U impl row
+    records the pin file's real 8 tests
+  F-W25NL-REV-4 (nn) lane-side -- sidecar SECOND PASS
+    binds the committed comm-head-only.txt to its true
+    34-name count
+
+SCOPE: record surfaces only. Zero kernel/src / shared /
+  init / libveridian / vmm_smoke / tools bytes. The frozen
+  review pin file (r_rev_w25_netlink_route.rs) is
+  byte-identical; the review doc delta is append-only
+  (`## Corrective addendum (corr-w25-netlink-route)` at
+  END, zero deletions); the TRACK-U delta touches only the
+  corrected `| w25-netlink-route |` row plus the new
+  `| corr-w25-netlink-route |` END row; the lane-sidecar
+  delta is exactly the stale gloss/size/count lines this
+  lane replaced; the impl pin, lane doc, persona sources,
+  pack script, carrier log, and the whole
+  kernel/logs/w25-netlink-route/ evidence dir are
+  byte-identical. Everything else sits on declared record
+  surfaces (.gitignore negations, corr doc, this sidecar,
+  the corr pin file + lib.rs x3 admits, gate logs under
+  kernel/logs/corr-w25-netlink-route/). Zero emitted-byte
+  change -- no corrective carrier re-run or persona
+  re-pack owed; the committed carrier stays the runtime
+  evidence.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  head-relative self-purity pins on prior lanes reading
+  this lane's committed bytes inside their frozen scopes
+  (corr_scope_* / impl_scope_zero_production /
+  zero_production_bytes / lane_scope_is_evidence_only /
+  bookkeeping classes -- a prior lane's frozen scope
+  cannot name a successor lane's files; the new
+  docs/TRACK-U/lib.rs/kernel-tests entries trip them by
+  construction). Named in the paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim;
+  full suite logs + sorted FAILED lists under
+  kernel/logs/corr-w25-netlink-route/):
+  base: /tmp/corr-w25nl-base detached @ a989845f0 --
+    11091 passed / 848 failed (60.87s)
+  head: corr/w25-netlink-route committed tip (post-merge
+    with origin/wave1/integration @5b54774c5 carrying
+    w25-process-vm + w25-keyctl) --
+    11105 passed / 857 failed (60.40s)
+  base-only (healed by this lane), 4:
+    r_rev_w25_netlink_route::tests::defect_n_w25nl_rev1_sidecar_socket_gloss
+    r_rev_w25_netlink_route::tests::defect_n_w25nl_rev2_cpio_size
+    r_rev_w25_netlink_route::tests::defect_n_w25nl_rev3_tracku_test_count
+    r_rev_w25_netlink_route::tests::defect_n_w25nl_rev4_disclosed_red_count
+  head-only (sibling frozen-scope/self-purity classes +
+    successor-lane frozen-literal drift, integrator-owned,
+    sanctioned), 13:
+    r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+    r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+    r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+    r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+    r_corr_w25_getrandom::tests::corr_rev2_union_prov_zero_delta
+    r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+    r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+    r_rev_w25_netlink_route::tests::stage_span_chain_verbatim
+  (the last two are successor-lane growth superseding
+  frozen literals -- the merged siblings' loader/prov
+  additions drifted the frozen stage_span/union clauses
+  those pins assert; zero own-authored regression).
+
+GATES (verbatim tails):
+  * paired base-vs-head `r01a-host --lib` (the attribution
+    above): own pins `r_corr_w25_netlink_route::*` 7/7
+    green at head (re-verified post-merge); all four
+    defect pins
+    `r_rev_w25_netlink_route::tests::defect_n_w25nl_rev*`
+    FAILED at base -> ok at head (the sole base-only
+    names; every head-only name is a sibling
+    frozen-scope/self-purity pin or successor-lane
+    frozen-literal drift, integrator-owned).
+  * merge: origin/wave1/integration @5b54774c5 (carrying
+    w25-process-vm + w25-keyctl) merged into the lane --
+    the three tail-appender conflicts (.gitignore,
+    TRACK-U, lib.rs) resolved as unions (both sides kept;
+    sibling rows verbatim vs the merge parents); the
+    scope pin's TRACKER confinement tolerates the
+    END-append blank separators by name.
+  * `bash tools/check-abi-freeze.sh`: PASS -- "all 74
+    manifest-touching transition(s) since latest gated
+    manifest commit 3bb2feb4a4e3 are amendment-covered;
+    frozen surface identical to committed manifest
+    (regen provenance verified)". Exit 0.
+  * `cargo build -p vmm_smoke --target
+    x86_64-unknown-none --release --features
+    w22-virtio-console`: PASS -- "Finished `release`
+    profile [optimized] target(s) in 22.63s". Exit 0.
+  * `rustfmt --edition 2021 --check
+    kernel/tests/r01a-host/src/r_corr_w25_netlink_route.rs`:
+    clean (no diff).
+  * US-ASCII: whole-file clean on every authored surface
+    (pin file, corr doc, review-doc addendum, both
+    sidecars, .gitignore block); the TRACK-U + lib.rs
+    edits land on pre-existing pure-ASCII lines; the
+    raw suite logs carry verbatim cargo output bytes.
+
+  * No carrier re-run owed: record-class fixes only,
+    zero emitted-byte change.

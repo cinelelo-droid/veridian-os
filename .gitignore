@@ -1506,8 +1506,6 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/rev-w25-netlink-route/.
 !kernel/logs/rev-w25-netlink-route/**/*.log
 !kernel/logs/rev-w25-netlink-route/**/*.txt
-
-
 # w25-process-vm lane gate logs (paired base-vs-head suite
 # logs + sorted FAILED lists + the diff live under
 # kernel/logs/w25-process-vm/).
@@ -1518,3 +1516,10 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/w25-keyctl/).
 !kernel/logs/w25-keyctl/**/*.log
 !kernel/logs/w25-keyctl/**/*.txt
+
+
+# corr-w25-netlink-route lane gate logs (paired base-vs-head
+# suite logs + sorted FAILED lists + the diff live under
+# kernel/logs/corr-w25-netlink-route/).
+!kernel/logs/corr-w25-netlink-route/**/*.log
+!kernel/logs/corr-w25-netlink-route/**/*.txt
