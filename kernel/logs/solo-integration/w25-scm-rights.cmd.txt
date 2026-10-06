@@ -257,3 +257,94 @@ FUSE RECORD: origin/wave1/integration was at 8b6624299 when
   cell literal; the persona bytes, syscall contract, and
   census semantics are unchanged (the fused vmm_smoke
   compiled clean -- union ELF measure is its own proof).
+
+SECOND PASS (paired suite comm diff):
+  r01a-host --lib run twice (base = origin/wave1/integration
+  tip at 01bb2e5c8 via detached worktree /tmp/w25sr-base,
+  head = fused lane tip at c8e33f6cf's tree, isolated
+  CARGO_TARGET_DIR under /tmp, from a /tmp cwd -- the repo
+  .cargo/config.toml carries -Zbuild-std -> duplicate `core`
+  lang item if invoked inside the repo). The comm -3 of the
+  two test-result lists names ONLY this lane's own newly-red
+  lines; anything else is a regression to stop on.
+  Verbatim tails:
+    base: test result: FAILED. 11326 passed; 864 failed;
+          19 ignored; 0 measured; 0 filtered out;
+          finished in 128.61s
+    head: test result: FAILED. 11297 passed; 901 failed;
+          19 ignored; 0 measured; 0 filtered out;
+          finished in 202.02s
+  Result: base 864 failed / head 901 failed; the comm -3
+  names 37 head-only lines and ZERO base-only lines
+  (nothing my lane healed, nothing unaccounted). All 37
+  are the two sanctioned drift classes, zero in this
+  lane's own pin (all 8 r_w25_scm_rights tests GREEN on
+  head -- an earlier red in docs_hold_mechanism was a
+  lane-authored miss, a doc literal, healed before push):
+
+    * stage_span-literal drift (4) -- pins that carry the
+      armed cell's literal from their own lane's tip; the
+      fused band moved to 4067:
+      r_w25_itimer::stage_span_reaimed,
+      r_rev_w25_userfaultfd::stage_span_chain_verbatim,
+      r_rev_w25_userfaultfd::defect_C_w25uf_rev1_stage_span_under_armed,
+      r_corr_w25_userfaultfd::corr_rev1_stage_span_healed.
+      Expected-red for the integrator -- the armed cell
+      re-aims each union; prior lanes' literal pins go red
+      by convention (the audit lanes' "census drift,
+      integrator-owned" class verbatim).
+
+    * scope/surface drift (33) -- corr/rev lane pins
+      asserting "zero bytes outside my lane's declared
+      surfaces on the integration diff since my lane":
+      this lane's sanctioned surfaces (init/src/loader.rs
+      armed cell, tools/linux-guest persona + header +
+      pack, kernel/tests pins + lib.rs, TRACK-U, docs,
+      logs) sit outside theirs, exactly the exposure every
+      prior w25 lane authored. List:
+      r_corr_ext_smp_pins::corr_scope_declared_surfaces,
+      r_corr_w24_blk_persist_verify, r_corr_w24_boot_gen3,
+      r_corr_w24_dns_udp, r_corr_w24_http_complete,
+      r_corr_w24_hvc0_input, r_corr_w24_post_exec_io,
+      r_corr_w25_blk_write_path, r_corr_w25_dns_resolve,
+      r_corr_w25_eventfd, r_corr_w25_exit_freeze,
+      r_corr_w25_fifo_pipe, r_corr_w25_fileio_persist,
+      r_corr_w25_ipv6, r_corr_w25_rtc_wallclock,
+      r_corr_w25_sched (x2: scope + mods_rows_sorted_admit
+      -- the sorted-admit pin likewise expects no new
+      admits on the shared sorted lists),
+      r_corr_w25_signalfd, r_corr_w25_splice,
+      r_corr_w25_sysv_msq, r_corr_w25_sysv_shm,
+      r_rev_w15_blk_mount, r_rev_w15_exception_delivery,
+      r_rev_w15_net_bind, r_rev_w16_nohz_broadcast,
+      r_rev_w16_unsafe_docs::bookkeeping,
+      r_rev_w20_pdptr_shadow, r_rev_w21_blk_write,
+      r_rev_w22_blk_persist, r_rev_w25_file_mmap,
+      r_sweep_ext_virtq::scope_declared_surfaces,
+      r_w24_http_complete::lane_scope_is_evidence_only,
+      r_w25_vcpu_inject::scope_zero_production_bytes.
+
+  abi-freeze verbatim tail (IDENTICAL output on base and
+  head -- pre-existing shallow-history provenance failure
+  on foreign commit b593b1e2c3a8, unchanged by this lane):
+    FAIL (bound proof @ b593b1e2c3a8): parent commit
+      absent -- shallow history cannot prove regen
+      provenance; fetch with full history
+      (actions/checkout fetch-depth: 0).
+    bound candidate b593b1e2c3a8 rejected -- its own
+      transition is not proven clean
+    provenance walk: 1 manifest-touching commit(s) since
+      manifest baseline
+    FAIL (regen provenance @ b593b1e2c3a8): parent commit
+      absent -- shallow history cannot prove regen
+      provenance; fetch with full history
+      (actions/checkout fetch-depth: 0).
+    FAIL: 1 of 1 manifest-touching commit(s) carry
+      uncovered drift
+
+  FEATURED union ELF re-measure (the stage_span pin's own
+  proof -- both builds Finished clean):
+    lane tip:  160 PT_LOAD (134+15+11) = demand 177,
+               sha256 ad5e3a2aa7f1edf8c21b4ed1395d2f8371b18826f0268cf0ae8b0ba6196fecfb
+    fused tip: 162 PT_LOAD (135+16+11) = demand 179,
+               sha256 4a9e7c6a8a32bca43032bf9656f93614a902934de0457ff051332e9e29e7f7be
