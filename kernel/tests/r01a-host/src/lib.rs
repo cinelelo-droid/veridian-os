@@ -25892,3 +25892,27 @@ pub mod r_corr_w25_userfaultfd;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (rev-w25-ept-fixes): this lane's END decl */
 pub mod r_rev_w25_ept_fixes;
+
+// corr-w25-ept-fixes -- the corrective leg of rev-w25-ept-fixes
+// (REVISE 0C/0M/2m/2nn), branched off origin/wave1/integration
+// tip b0484eaf2 (the review's own merge). F-1 (TRACK-U diff3
+// base-marker orphan) and F-4 (r41_2 + r_vmm_rev1 sibling
+// lexical heals) were closed by the integrator on the review
+// merge itself -- verified green at this base, not re-edited.
+// F-2: init_bsp_probe now decodes IA32_VMX_EPT_VPID_CAP bit 20
+// (INVEPT) + bit 25 (single-context, informational) into
+// VmxCapabilities; Ept carries invept_supported and
+// flush_retired_invept gates the issue on it (unsupported ->
+// the fail-closed Err, never the instruction). F-3: the pair
+// shares Result<(), VmxError> -- invept_single_context's typed
+// error propagates by `?` through flush_retired_invept and
+// flattens once at the vm.rs &'static str teardown boundary
+// (invept_err_reason), keeping the SVM arm + the quarantine
+// reason strings verbatim. Corr doc
+// docs/tracku/CORR_W25_EPT_FIXES.md; sidecar
+// kernel/logs/solo-integration/corr-w25-ept-fixes.cmd.txt.
+// TRACK-U +1 END row | corr-w25-ept-fixes |. Decl at END --
+// every prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (corr-w25-ept-fixes): this lane's END decl */
+pub mod r_corr_w25_ept_fixes;
