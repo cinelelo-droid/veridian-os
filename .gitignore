@@ -1447,3 +1447,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/corr-w25-landlock/).
 !kernel/logs/corr-w25-landlock/**/*.log
 !kernel/logs/corr-w25-landlock/**/*.txt
+
+# w25-io-uring lane evidence dir (carrier log + gate logs live
+# under kernel/logs/w25-io-uring/).
+!kernel/logs/w25-io-uring/**/*.log
+!kernel/logs/w25-io-uring/**/*.txt
