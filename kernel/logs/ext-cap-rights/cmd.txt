@@ -524,3 +524,22 @@ PASS: no manifest-touching commits since 62ef731dddd28c9dde3fce2bf470df8fe4653ab
 PASS: frozen surface identical to committed manifest (regen provenance verified)
 SHA256 8d45d2e8478d13d2b1e9dd72ed97fd55ee6773fcf7bb2185fcc508141698260a  abi-publish-range.log
 Default gate will be rechecked after the pushed branch has its own upstream.
+
+FINAL DEFAULT ABI GATE: PASS (process exit 0)
+Clone's remote.origin.fetch originally listed only solo-integration and wave1/integration.
+git push -u therefore did not make the feature upstream resolvable to git rev-parse.
+Actual remote branch was fetched, then its normal task-specific fetch mapping was added:
+git fetch origin feat/ext-cap-rights:refs/remotes/origin/feat/ext-cap-rights
+git config --add remote.origin.fetch '+refs/heads/feat/ext-cap-rights:refs/remotes/origin/feat/ext-cap-rights'
+git rev-parse --symbolic-full-name '@{upstream}' -> refs/remotes/origin/feat/ext-cap-rights
+bash tools/check-abi-freeze.sh
+No gate code/manifest/amendment edits, forged refs, replacements, or frozen surface changes.
+The gate verifies the existing manifest transition and finds no manifest-touching commits in the lane.
+VERBATIM FINAL OUTPUT:
+PASS (bound proof @ 3553a7e24ba7) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 3553a7e24ba7 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+SHA256 2f6c96350e0857b4789d9405e8395e2038b1fed36c3ba27948b6ab80d680ff9b  abi-pushed-default.log
+SHA256 2f6c96350e0857b4789d9405e8395e2038b1fed36c3ba27948b6ab80d680ff9b  abi-tracked-default.log
+SHA256 e34b85d69c4252df2e9f9e4f77ff16d31087b2247c03bbafad12b248e20ed403  fetch-own-upstream.log
+SHA256 f46cebee81570aedc5c4ced4af2cec9cd236b2a07e1685d9b8f8e63164bf50ed  abi-final-tracking.log

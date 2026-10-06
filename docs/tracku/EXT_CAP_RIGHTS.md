@@ -259,3 +259,15 @@ replay-twice addition; it had the final production and assertion bytes.
 The final graph source subsequently passed both the own-pin and all retained
 foundation sweeps. The raw SIGKILL evidence is a compilation/environment
 bound, not a claim that a full suite executed on the source-freeze commit.
+
+
+The final **default ABI gate passes after publication**, recorded in
+`abi-final-tracking.log`. This checkout initially fetched only
+solo-integration and wave1/integration; after integration advanced, the
+tracked integration tip was no longer an ancestor. Even `git push -u` could
+not resolve the new feature upstream without a matching fetch refspec.
+Fetching the actual pushed feature branch and adding its ordinary fetch
+mapping restored the gate's verified integration bound. Intermediate
+fallback-to-history failures (five old manifest transitions), the CI-style
+merge-base PASS and the final default PASS are all preserved. No checker,
+manifest, amendment or frozen-source bytes were changed to obtain the PASS.
