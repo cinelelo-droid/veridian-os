@@ -574,7 +574,7 @@ mod tests {
         }
         assert_eq!(
             sites,
-            810 + OWN_FILE_DEFECT_SITES,
+            810 + OWN_FILE_DEFECT_SITES + POST_WINDOW_DEFECT_SITES,
             "whole-tree defect-site census"
         );
     }
@@ -583,6 +583,11 @@ mod tests {
     /// convention hardcodes the self-count so the census pin
     /// is honest about the authorship it adds.
     const OWN_FILE_DEFECT_SITES: usize = 10;
+
+    /// Post-window defect-pin authorship the live census
+    /// absorbs (sanctioned re-anchor, cf3122a21 pattern):
+    /// rev-w25-landlock authored +3 defect_* test sites.
+    const POST_WINDOW_DEFECT_SITES: usize = 3;
 
     /// m-AM39-1: `8cf83e4c1`'s union on lib.rs dropped the
     /// comment line `// Decl at END -- every prior
