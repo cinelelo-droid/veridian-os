@@ -20,7 +20,7 @@ VERDICT: GREEN -- the full fadvise64 advisory surface
   exercised and counted: the real scratch file (open +
   16 KiB pattern write + whole-file pread64 baseline with
   FNV-1a ck), the six POSIX_FADV_ advisory doors
-  (WILLNEED/RANDOM/SEQUENTIAL/NORMAL/NOREUSE) each rc=0
+  (WILLNEED/RANDOM/SEQUENTIAL/NORMAL/DONTNEED/NOREUSE) each rc=0
   with byte-identical re-reads, the ranged offset+len
   doors (WILLNEED + DONTNEED over [4096,12288)), the
   whole-file len-0 DONTNEED, the refusal doors verbatim
@@ -162,11 +162,19 @@ FOREIGN STAGED FEEDS:
   /dev/ttyS0 ONLY for the TCSETS echo-off during hush() and
   never reads the console -- delivered-and-unconsumed,
   inert by construction. Recorded, not asserted. The
-  sibling lanes' censuses print all-zero on this run (the
-  `[vmm_smoke] w25** done:` lines zeroed; e.g. `w25mad
-  done: ini=0 ...` at :97850) -- honest zeros: the wire
-  never saw their marks under this persona, exactly the
-  counter convention's meaning.
+  sibling lanes' persona censuses print all-zero on this
+  run -- the mark-driven-counter convention's honest
+  zero: the wire never saw their marks under this
+  persona. The claim scoped precisely (corr-w25-fadvise):
+  62 of the 65 `[vmm_smoke] w25** done:` lines zeroed
+  (e.g. `w25mad done: ini=0 ...` at :97850); the
+  exceptions on this run are `w25rtc` (device-ambient
+  RTC probe counters -- the kernel's own rtc_cmos
+  accesses on the emulated door, no persona marks:
+  idx=32 drd=30 dwr=2 uip=6 bcd=19 sts=5 at :97799) and
+  `w25mf` (u64::MAX never-staged sentinels
+  18446744073709551615 at :97803), plus this lane's own
+  w25fa -- exactly the counter convention's meaning.
 
 GATES:
   go/ack emit gate: every counted `w25fa <stage> ` mark is

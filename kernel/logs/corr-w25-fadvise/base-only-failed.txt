@@ -1,0 +1,4 @@
+r_rev_w25_fadvise::tests::defect_C_w25fa_rev1_stage_span_under_armed
+r_rev_w25_fadvise::tests::defect_n_w25fa_rev2_foreign_sweep_ambient
+r_rev_w25_fadvise::tests::defect_n_w25fa_rev4_tracku_test_count
+r_rev_w25_fadvise::tests::defect_n_w25fa_rev5_six_doors_five_named

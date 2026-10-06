@@ -1,0 +1,21 @@
+rev-w25-fsync-dir host-kernel truth probe
+host: 6.8.0-1061-aws (the lane's recorded host 6.8.0-1061-aws)
+re-run verbatim on this box, 2026-10-06T15:22:17Z UTC
+
+fsync(dirfd)=0
+fdatasync(dirfd)=0
+fsync(regfd)=0
+fsync(closed dirfd)=-1 errno=9
+fsync(pipe)=-1 errno=22
+
+MS_RDONLY-mount door (unshare -rm, ramfs -o ro):
+fsync(ro-mount dirfd)=0 errno=0
+fdatasync(ro-mount dirfd)=0 errno=0
+
+interpretation vs the lane's pinned verdicts:
+  fsync(dirfd O_RDONLY|O_DIRECTORY) rc=0   == fsy rc=0
+  fdatasync(dirfd) rc=0                  == fda rc=0
+  fsync(regfd) rc=0                      == fil rc=0
+  fsync(closed dirfd) -1 errno=9         == ebf rc=-9 (EBADF)
+  fsync(pipe end) -1 errno=22            == eiv rc=-22 (EINVAL; the pipe f_op carries no fsync door -- -ESPIPE is the seek-class refusal, NOT this syscall's verdict)
+  fsync/fdatasync(ro-mount dirfd) rc=0   == ero frc=0 drc=0 (nothing dirty flushes -- the sidecar's own hedge covers -EROFS too)

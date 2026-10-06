@@ -655,7 +655,7 @@ mod tests {
             // armed literal this pin recorded -- 4063 -> 4064.
                         // heal (integrator): armed literal moved 4064 -> 4066
             // by the w25-itimer union re-aim (demand 178).
-            "limit: 4074" /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */,
+            "limit: 4075" /* heal (integrator): armed literal superseded 4074 -> 4075 at the w25-futex union re-measure (170 PT_LOAD = demand 187, sha dc2b8661) */ /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */,
             "base: 3888",
             "Re-aim (w25-userfaultfd union",
             "158 PT_LOAD pages (132+15+11) = demand 175",
@@ -849,9 +849,11 @@ mod tests {
         );
         // The armed band covers demand 176: 3888 + 176 = 4064;
         // heal (integrator): armed moved 4064 -> 4066 by the
-        // w25-itimer union re-aim (demand 178) -- still covers.
+        // w25-itimer union re-aim (demand 178) -- still covers;
+        // armed cell superseded -> 4075 by the w25-futex union
+        // (170 PT_LOAD = demand 187, sha dc2b8661) -- still covers.
         assert!(
-            loader.contains("limit: 4066"),
+            loader.contains("limit: 4075"),
             "F-W25UF-REV-1 unhealed: armed literal still under-covers demand 176"
         );
     }

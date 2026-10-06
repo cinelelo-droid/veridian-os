@@ -1,0 +1,263 @@
+LANE:      corr-w25-fadvise (corr/w25-fadvise)
+PURPOSE:   corrective lane closing the five findings of
+           the hostile review rev-w25-fadvise
+           (docs/tracku/reviews/w25-fadvise.md, verdict
+           REVISE -- 1C/0M/0m/4nn; the review merged at
+           21bf28208 on wave1/integration, and this lane
+           branched off that tip -- the review merge was
+           already in, so no fuse was needed). The frozen
+           defect_*_w25fa_rev* pins in
+           kernel/tests/r01a-host/src/r_rev_w25_fadvise.rs
+           assert the corrected states; this lane's fixes
+           flip all five green.
+TIMESTAMP: 2026-10-06 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os
+           (lane corr/w25-fadvise); paired base worktree
+           /tmp/corr-w25fa-base detached @ merge-base
+BASE:      wave1/integration @ 21bf28208 -- the tip
+           carrying this review's own merge (paired
+           worktree detached at that sha)
+BRANCH:    corr/w25-fadvise (lane corr-w25-fadvise)
+PR:        base wave1/integration, title
+           `corr-w25-fadvise: x5`
+VERDICT:   the five findings closed -- one is a critical
+           (F-W25FA-REV-1: the stage_span armed-cell
+           clause recorded a falsified merged-tip
+           re-measure and the armed band under-covered
+           true merged-tip demand by one slot; the
+           integrator armed `limit: 4072` at the review
+           merge and this lane appends the honest
+           true-measure clause), four are record-honesty
+           nits (F-W25FA-REV-2 foreign-census sweep
+           zero-claim falsified by w25rtc/w25mf; REV-3
+           ROWS pair-adjacent seat; REV-4 TRACK-U "7
+           tests" miscount; REV-5 five-name "six doors"
+           enumeration). Per-finding closures:
+  1. F-W25FA-REV-1 (critical) -- init/src/loader.rs
+     mega-line now carries `Re-aim (corr-w25-fadvise,
+     F-W25FA-REV-1 closure)`: the graft's recorded
+     "merged-tip ELF sha256 f95cacf4.." was byte-exact
+     the LANE-TIP union ELF (rebuilt on 75625510a) -- the
+     union it shipped was never re-measured; the true
+     merged-tip a9982b19b union ELF re-measures (agent.ld
+     -linked, readelf per-segment ceil(filesz/4096)
+     page-span + 16 stack + DDENV): 167 PT_LOAD pages
+     (140+16+11) = demand 184, merged-tip ELF sha256
+     fa505229b1cf3f584087d6eaadaa12464b12245f8b4e2626f81b7658be3aaab1
+     -- the integrator armed limit 4071 -> 4072 at the
+     review merge (band 3888..4072 = 184 slots inside
+     fence headroom 4072..4096); honest provenance:
+     grafted, then re-measured on the union it shipped.
+     The falsified 4071-era clause stands verbatim as
+     provenance -- the frozen stage_span_chain_verbatim
+     green pin still reads it.
+  2. F-W25FA-REV-2 (nn) -- the sidecar's foreign-census
+     sweep claimed "the `[vmm_smoke] w25** done:` lines
+     zeroed", falsified by `w25rtc done: idx=32 ird=0
+     drd=30 dwr=2 uip=6 bcd=19 sts=5` (:97799 -- the
+     kernel's own rtc_cmos boot-probe accesses on the
+     emulated RTC door, device-ambient) and `w25mf done:`
+     u64::MAX never-staged sentinels (:97803). CLOSED:
+     the sweep scopes the zero-claim to mark-driven
+     persona counters (62 of the 65 `w25* done:` lines)
+     and names both exceptions verbatim in-window, plus
+     this lane's own w25fa -- exactly the counter
+     convention's meaning.
+  3. F-W25FA-REV-3 (nn) -- the `| w25-fadvise |` ROWS
+     admit sat pair-adjacent instead of sorted. CLOSED at
+     the review merge: the integrator reseated the row to
+     its sorted slot before `| w25-fanotify |` (seat
+     comment "pair-adjacent seat superseded; reseated by
+     integrator"); the defect pin was verified green at
+     base and this lane made no edit -- the lane's own
+     `| corr-w25-fadvise |` row takes the pair-adjacent
+     slot after `| w25-fadvise-rev |`.
+  4. F-W25FA-REV-4 (nn) -- the TRACK-U `| w25-fadvise |`
+     row recorded "7 tests" against the committed pin
+     file's 8 `#[test]` fns (the lane's own sidecar
+     recorded "8 passed" all along). CLOSED: the row's
+     pin cell records "8 tests"; re-counted in-pin off
+     r_w25_fadvise.rs.
+  5. F-W25FA-REV-5 (nn) -- the sidecar VERDICT and the
+     TRACK-U row enumerated "the six POSIX_FADV_
+     advisory doors (WILLNEED/RANDOM/SEQUENTIAL/NORMAL/
+     NOREUSE)" -- five names for six doors, omitting
+     DONTNEED (the drop door the dnt and wdn persona
+     legs exercise). CLOSED: both enumerations name all
+     six (WILLNEED/RANDOM/SEQUENTIAL/NORMAL/DONTNEED/
+     NOREUSE); the six-door count re-derived in-pin off
+     the uart.h ABI words FADV_NORMAL..NOREUSE = 0..5.
+FINDINGS CLOSED: 5 / 5
+  F-W25FA-REV-1 (critical) lane-side -- honest
+    true-measure clause on the loader mega-line under
+    the integrator-armed limit: 4072
+  F-W25FA-REV-2 (nn) lane-side -- census sweep scoped
+    to mark-driven counters + w25rtc/w25mf named
+    verbatim in-window
+  F-W25FA-REV-3 (nn) integrator-side -- sorted reseat
+    verified green at base; no lane edit owed
+  F-W25FA-REV-4 (nn) lane-side -- TRACK-U row records
+    "8 tests" == committed pin census
+  F-W25FA-REV-5 (nn) lane-side -- both enumerations
+    name all six doors incl. DONTNEED
+
+SCOPE: the sanctioned F-1 loader clause plus record
+  surfaces. Zero kernel/src / shared / libveridian /
+  vmm_smoke / pm / tools bytes; the sole init/ delta is
+  init/src/loader.rs, itself confined to the appended
+  `Re-aim (corr-w25-fadvise, F-W25FA-REV-1 closure)`
+  clause on the armed-cell mega-line (no armed literal
+  moved -- `limit: 4072` was already the armed value at
+  base; no prior clause text touched); the frozen review
+  pin (r_rev_w25_fadvise.rs), the impl pin
+  (r_w25_fadvise.rs), the impl doc, the carrier pair,
+  and both kernel/logs/{w25,rev-w25}-fadvise/ evidence
+  dirs are byte-identical; the review doc delta is
+  append-only (`## Corrective addendum
+  (corr-w25-fadvise)` at END, zero deletions); the
+  TRACK-U delta is the new `| corr-w25-fadvise |` END
+  row plus the two in-row fix-site edits on `|
+  w25-fadvise |` (the "8 tests" count and the six-door
+  enumeration); the impl sidecar delta's removed lines
+  are confined to the two fix sites (the five-name door
+  enumeration + the unqualified foreign-census
+  zero-claim); the lib.rs delta is add-only (sorted
+  MODS admit + pair-adjacent ROWS admit + END decl +
+  lane comment block); the .gitignore delta is
+  add-only. Everything else sits on declared record
+  surfaces (corr doc, this sidecar, the corr pin file +
+  lib.rs x3 admits, gate logs under
+  kernel/logs/corr-w25-fadvise/). No corrective carrier
+  re-run is owed: nothing on the wire was wrong -- only
+  the record, the armed-band provenance clause, and the
+  ledger counts were.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  head-relative self-purity pins on prior lanes reading
+  this lane's committed bytes inside their frozen scopes
+  (corr_scope_* / scope_declared_surfaces / bookkeeping
+  classes -- a prior lane's frozen scope cannot name a
+  successor lane's files; the new docs/TRACK-U/lib.rs/
+  kernel-tests entries trip them by construction). This
+  lane carries a REAL production byte (the loader.rs
+  clause) so the enlarged class is expected: the
+  zero_production_bytes* / corr_scope_is_records_domain /
+  corr_scope_zero_production_bytes pin families on frozen
+  sibling scopes trip on the init/ delta too. Ambient at
+  base: the impl pin's `stage_span_reaimed` `limit: 4071`
+  assert was already red at base -- the armed literal
+  was superseded by the integrator's 4072 heal; an
+  armed-literal-supersession ambient, disclosed not
+  chased. Named in the paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim;
+  full suite logs + sorted FAILED lists under
+  kernel/logs/corr-w25-fadvise/):
+  base: /tmp/corr-w25fa-base detached @ 21bf28208 --
+    test result: FAILED. 11512 passed; 906 failed;
+    21 ignored; 0 measured; 0 filtered out; finished in
+    267.61s -- the four lane-fixed defect pins FAILED
+    as expected (asserting the FIXED state on the
+    unfixed base); defect_n_w25fa_rev3_rows_unsorted
+    was already green at base (the integrator's
+    sorted reseat landed in the review merge).
+  head: corr/w25-fadvise committed tip -- test
+    result: FAILED. 11491 passed; 935 failed; 21
+    ignored; 0 measured; 0 filtered out; finished in
+    190.60s -- all five defect FIXED states hold
+    (the four lane-fixed flip base-red -> head-green,
+    rev3 stays green) and all eight corr pins ok; the
+    remaining reds are the ambient successor-scope
+    wall (33 head-only names + 902 shared reds
+    present at base too).
+  base-only (healed by this lane), 4:
+    r_rev_w25_fadvise::tests::defect_C_w25fa_rev1_stage_span_under_armed
+    r_rev_w25_fadvise::tests::defect_n_w25fa_rev2_foreign_sweep_ambient
+    r_rev_w25_fadvise::tests::defect_n_w25fa_rev4_tracku_test_count
+    r_rev_w25_fadvise::tests::defect_n_w25fa_rev5_six_doors_five_named
+  head-only (sibling frozen-scope/self-purity classes,
+    integrator-owned, sanctioned), 33:
+    production-byte class (this lane's one sanctioned
+    init/src/loader.rs clause trips zero-production
+    pins on frozen sibling scopes), 15:
+    r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+    r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+    r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+    r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+    r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+    r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes
+    r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+    r_corr_w25_sched::tests::corr_scope_zero_production_bytes
+    r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+    r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+    r_rev_w21_console_open::tests::zero_unowned_production_bytes
+    r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+    r_rev_w25_file_mmap::tests::impl_scope_zero_production
+    r_w24_http_complete::tests::lane_scope_is_evidence_only
+    r_w25_vcpu_inject::tests::scope_zero_production_bytes
+    records-domain class (the lane's record surfaces
+    trip frozen scope pins on prior lanes), 17:
+    r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+    r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+    r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+    r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+    r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+    r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+    r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+    r_corr_w25_itimer::tests::corr_scope_record_surfaces_only
+    r_corr_w25_madvise::tests::corr_scope_record_surfaces_only
+    r_corr_w25_scm_rights::tests::corr_scope_record_surfaces_only
+    r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+    r_sweep_ext_virtq::tests::t::scope_declared_surfaces
+    successor-byte class (this lane's END decl displaced
+    the review's own last_decl assert), 1:
+    r_rev_w25_fadvise::tests::rev_bookkeeping
+  ambient at base (disclosed, not chased):
+    r_w25_fadvise::tests::stage_span_reaimed -- the impl
+    pin's `limit: 4071` assert was already red at base:
+    the integrator's 4072 heal superseded the literal the
+    pin greps (armed-literal-supersession class); stays
+    red at head, one of the 902 shared reds.
+
+GATES (verbatim tails):
+  * paired base-vs-head `r01a-host --lib` (the
+    attribution above): own pins `r_corr_w25_fadvise::*`
+    green at head (8/8); the five defect pins'
+    FIXED states all hold at head -- the four
+    lane-fixed `r_rev_w25_fadvise::tests::defect_*_w25fa_rev*`
+    FAILED at base -> ok at head,
+    defect_n_w25fa_rev3_rows_unsorted green at base
+    already (integrator-healed, verified); every
+    head-only name is a sibling frozen-scope/
+    self-purity pin, integrator-owned.
+  * `bash tools/check-abi-freeze.sh`: PASS (bound proof
+    @ 3553a7e24ba7) (amendment-backed drift): 8 drifted
+    row(s) covered by 1 new marker(s) / PASS: no
+    manifest-touching commits since latest gated
+    manifest commit -- provenance walk empty / PASS:
+    frozen surface identical to committed manifest
+    (regen provenance verified) -- the loader clause is
+    a comment byte on a non-manifest surface; zero ABI
+    surface drift.
+  * FEATURED union ELF rebuild on this tree
+    (`cargo build -p vmm_smoke --target
+    x86_64-unknown-none --release --features
+    w22-virtio-console`, the review's verbatim
+    RUSTFLAGS): sha + readelf PT_LOAD page-span
+    recorded verbatim in
+    kernel/logs/corr-w25-fadvise/elf-remeasure.txt --
+    sanity-anchoring the healed clause's measure.
+  * `rustfmt --edition 2021` on the pin file: clean.
+  * Authored surfaces US-ASCII; frozen surfaces
+    byte-identical (scope check in the pin file); the
+    loader mega-line's appended clause is pure ASCII
+    (line-level check -- the file carries pre-existing
+    non-ASCII bytes).
+  * No carrier re-run owed: all five findings were
+    record/provisioning-layer; the frozen wire was
+    right.

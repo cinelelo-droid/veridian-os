@@ -623,7 +623,12 @@ mod tests {
         let loader = read_anchor(LOADER);
         for needle in [
             "base: 3888",
-            "limit: 4074",
+            // heal (integrator): armed cell superseded
+            // 4074 -> 4075 at the w25-futex union re-measure
+            // (upstream of this review; the reviewed merge's
+            // own `4073 -> 4074` record stays in-chain).
+            "limit: 4075",
+            "4073 -> 4074",
             "167 PT_LOAD pages (140+16+11) = demand 184",
             "169 PT_LOAD pages (142+16+11) = demand 186",
             LANE_CLAUSE_SHA,
@@ -697,7 +702,7 @@ mod tests {
 
     /// The impl pin file is wired the way the lane claims:
     /// mark needles, census asserts, the stage_span re-aim's
-    /// healed literals (armed 4074 + grafted lane clause).
+    /// healed literals (armed cell + grafted lane clause).
     #[test]
     fn impl_pin_holds_its_claims() {
         let pin = read_anchor("kernel/tests/r01a-host/src/r_w25_syncfs.rs");
@@ -708,9 +713,11 @@ mod tests {
             "w25fs all ini=",
             "w25fs done: ini=",
             // heal (integrator): impl pin literal re-aimed
-            // 4072 -> 4074 alongside the armed cell; the lane's
+            // 4072 -> 4074 alongside the armed cell, then
+            // superseded 4074 -> 4075 at the w25-futex union
+            // re-measure (upstream of this review); the lane's
             // grafted clause literals stay verbatim in-chain.
-            "limit: 4074",
+            "limit: 4075",
             "base: 3888",
             "167 PT_LOAD pages (140+16+11) = demand 184",
         ] {
@@ -879,9 +886,11 @@ mod tests {
     #[test]
     fn defect_n_w25fs_rev3_graft_mislabels_lane_tip() {
         let loader = read_anchor(LOADER);
-        // The armed cell + honest integrator record (already
-        // true on the merged tip).
-        assert!(loader.contains("limit: 4074"));
+        // The armed cell + honest integrator record (the
+        // armed cell is now 4075 -- superseded upstream at
+        // the w25-futex union re-measure; the honest merged-tip
+        // record for this lane stays in-chain).
+        assert!(loader.contains("limit: 4075"));
         assert!(loader.contains(MERGED_SHA));
         // FIXED: the lane-tip sha is no longer labeled
         // "merged-tip" in the grafted clause.
@@ -939,6 +948,10 @@ mod tests {
     ///       still asserting TRACK-U `|` rows == 984; the impl
     ///       row at the merge's END made 985 (this review's own
     ///       END row makes 986).
+    /// Post-review note: upstream heal 64700c0dc (the w25-futex
+    /// union) re-derived surface (a) again, so it passes on the
+    /// post-merge tree; surface (b) stays unhealed and keeps
+    /// this pin red.
     /// FIXED state: both pins assert merged-tree truth.
     #[test]
     fn defect_n_w25fs_rev5_merge_cascade_misses() {

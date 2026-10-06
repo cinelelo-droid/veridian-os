@@ -1,0 +1,39 @@
+rev-w25-fsync-dir stage_span re-derivation
+recipe (from kernel/logs/ext-interrupt-correctness/cmd.txt):
+  RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" cargo +nightly-2026-09-02 build -p vmm_smoke --target x86_64-unknown-none --release --features w22-virtio-console
+
+== /tmp/tgt-base ==
+fa505229b1cf3f584087d6eaadaa12464b12245f8b4e2626f81b7658be3aaab1  /tmp/tgt-base/x86_64-unknown-none/release/vmm_smoke
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x08c000 0x08c000 R E 0x1000
+  LOAD           0x08d000 0x000000000048c000 0x000000000048c000 0x00f6e0 0x00f6e0 R   0x1000
+  LOAD           0x09d000 0x000000000049c000 0x000000000049c000 0x00a9c8 0x00a9c8 RW  0x1000
+== /tmp/tgt-lanetip ==
+970c9dc833cc91686c5509326c4afd984c804710c065b8be4d84f925101a5f8b  /tmp/tgt-lanetip/x86_64-unknown-none/release/vmm_smoke
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x08d000 0x08d000 R E 0x1000
+  LOAD           0x08e000 0x000000000048d000 0x000000000048d000 0x00f7c0 0x00f7c0 R   0x1000
+  LOAD           0x09e000 0x000000000049d000 0x000000000049d000 0x00a9c8 0x00a9c8 RW  0x1000
+== /tmp/w25fsd-rev/target ==
+6a19e8f416ea3079b0db19ced82ac380c4614b98fb589c0a9ae1bddd85ce39b2  /tmp/w25fsd-rev/target/x86_64-unknown-none/release/vmm_smoke
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x08d000 0x08d000 R E 0x1000
+  LOAD           0x08e000 0x000000000048d000 0x000000000048d000 0x00f7d0 0x00f7d0 R   0x1000
+  LOAD           0x09e000 0x000000000049d000 0x000000000049d000 0x00a9c8 0x00a9c8 RW  0x1000
+
+== mapping ==
+/tmp/tgt-base          = LANE BASE 487b25b25 (the w25-fadvise union tip the clause unioned upon)
+/tmp/tgt-lanetip       = LANE TIP 6d5ef82276
+/tmp/w25fsd-rev/target = MERGED TIP 70e263bfa (this worktree)
+
+ceil(filesz/4096) per LOAD + 16 stack + 1 DDENV:
+  base:   0x08c000=140 + 0x00f6e0=16 + 0x00a9c8=11 = 167 PT_LOAD -> demand 184
+  lanetip:0x08d000=141 + 0x00f7d0=16 + 0x00a9c8=11 = 168 PT_LOAD -> demand 185
+  merged: 0x08d000=141 + 0x00f7d0=16 + 0x00a9c8=11 = 168 PT_LOAD -> demand 185
+
+verdict: merged-tip sha 6a19e8f4.. + lane-tip sha 970c9dc8..
+reproduce byte-exact (the F-W25FA-REV-1 critical class does
+NOT recur -- the integrator graft re-measured honestly).
+armed 3888..4073 covers demand 185 exactly (3888+185=4073).
+F-W25FSD-REV-2: the grafted lane clause's 'first LOAD
+139 -> 141' antecedent is falsified -- the unioned-upon tip
+(lane base 487b25b25) already measures first LOAD 140; the
+true growth is ONE page (140 -> 141). '139' is the stale
+fadvise LANE-TIP measure, not this lane's base.

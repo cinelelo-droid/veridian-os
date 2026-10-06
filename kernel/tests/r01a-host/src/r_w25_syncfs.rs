@@ -598,7 +598,7 @@ mod tests {
         // heal (integrator): the merged-tip union re-measure superseded the lane-tip
         // literal 4072 -> 4074; the lane's own clause (167 PT_LOAD / demand 184 /
         // sha e3124bdd) is grafted verbatim into the armed chain below.
-        for needle in ["limit: 4074", "base: 3888", "Re-aim (w25-syncfs"] {
+        for needle in ["limit: 4075" /* heal (integrator): armed literal superseded 4074 -> 4075 at the w25-futex union re-measure (170 PT_LOAD = demand 187, sha dc2b8661) */, "base: 3888", "Re-aim (w25-syncfs"] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
         assert!(

@@ -320,3 +320,29 @@ ground truth), base-failed.txt / base-suite.log /
 head-failed.txt / head-suite.log / suite-comm.txt /
 suite-failed-diff.txt (the paired suite legs), abi-freeze.txt
 (the freeze tail).
+## Corrective addendum (corr-w25-fadvise)
+
+Lane `corr/w25-fadvise` (branched off
+`origin/wave1/integration` tip `21bf28208` -- the tip
+carrying this review's own merge, so no fuse was needed)
+closes all five findings; the frozen `defect_*_w25fa_rev*`
+pins assert the healed states and hold at this lane's
+head. Closures keyed to the FIXED clauses verbatim.
+
+| id | status | closure |
+|----|--------|---------|
+| F-W25FA-REV-1 | CLOSED | `init/src/loader.rs` mega-line carries the `Re-aim (corr-w25-fadvise, F-W25FA-REV-1 closure)` clause recording the true merged-tip `a9982b19b` union-ELF re-measure (167 PT_LOAD pages (140+16+11) = demand 184, sha256 `fa505229b1cf..`); the integrator had already armed `limit: 4072` at this review's merge (band 3888..4072 = 184 slots, fence headroom 4072..4096 holds); the falsified 4071-era clause stands verbatim as provenance (grafted, then re-measured on the union it shipped) |
+| F-W25FA-REV-2 | CLOSED | the sidecar sweep scopes its zero-claim to mark-driven persona counters (62 of 65 `w25* done:` lines) and names both exceptions verbatim in-window: `w25rtc` device-ambient RTC probe counters (`idx=32 drd=30 dwr=2 uip=6 bcd=19 sts=5` at :97799) and `w25mf` u64::MAX never-staged sentinels (:97803), plus this lane's own w25fa |
+| F-W25FA-REV-3 | CLOSED | integrator-healed at this review's merge: `| w25-fadvise |` sits at its sorted slot before `| w25-fanotify |` (seat comment "pair-adjacent seat superseded; reseated by integrator"); verified green at base, no lane edit owed |
+| F-W25FA-REV-4 | CLOSED | the TRACK-U row records "8 tests" == the committed pin file's 8 `#[test]` fns (the sidecar's own "8 passed" now agrees with the ledger) |
+| F-W25FA-REV-5 | CLOSED | both enumerations name all six doors: sidecar VERDICT `(WILLNEED/RANDOM/SEQUENTIAL/NORMAL/DONTNEED/NOREUSE)` and TRACK-U `WILLNEED/RANDOM/SEQUENTIAL/NORMAL/DONTNEED/NOREUSE` -- DONTNEED restored (the drop door the dnt/wdn stages exercise) |
+
+Defect pins:
+`defect_C_w25fa_rev1_stage_span_under_armed`,
+`defect_n_w25fa_rev2_foreign_sweep_ambient`,
+`defect_n_w25fa_rev3_rows_unsorted`,
+`defect_n_w25fa_rev4_tracku_test_count`,
+`defect_n_w25fa_rev5_six_doors_five_named` -- all five
+FIXED states hold at this lane's head (F-3 was
+integrator-healed at the review merge and verified green
+at base; the other four healed by this lane's edits).
