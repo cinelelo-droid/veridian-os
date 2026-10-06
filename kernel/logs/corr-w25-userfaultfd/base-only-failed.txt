@@ -1,0 +1,4 @@
+r_corr_w25_timerfd::tests::corr_rev1_pack_script_mode_755
+r_rev_w25_userfaultfd::tests::defect_m_w25uf_rev2_pack_script_mode
+r_rev_w25_userfaultfd::tests::defect_n_w25uf_rev3_bnd_errno_underpinned
+r_rev_w25_userfaultfd::tests::defect_n_w25uf_rev4_ev_seen_counts_attempts
