@@ -1436,3 +1436,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # logs live under kernel/logs/w25-getrandom/).
 !kernel/logs/w25-getrandom/**/*.log
 !kernel/logs/w25-getrandom/**/*.txt
+# rev-w25-openat2 review evidence dir (evidence slices,
+# source audit, paired-suite comm/logs under
+# kernel/logs/rev-w25-openat2/).
+!kernel/logs/rev-w25-openat2/**/*.log
+!kernel/logs/rev-w25-openat2/**/*.txt

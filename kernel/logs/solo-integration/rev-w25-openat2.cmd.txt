@@ -1,0 +1,134 @@
+# rev-w25-openat2 -- hostile independent review of w25-openat2
+# (merged at e0c18f769 onto wave1/integration; parents
+# 3c05ad877 integration / 02d2c7b54 lane). Sidecar file: the
+# solo-integration convention is a cmd.txt per lane -- this
+# records what was re-derived and the live-check read-out.
+
+TIMESTAMP: 2026-10-06 UTC (hostile re-derivation + paired suite)
+BRANCH:    review/w25-openat2 (off origin/wave1-integration tip
+           e0c18f769)
+LANE:      w25-openat2-rev
+PR BASE:   wave1/integration
+VERDICT:   REVISE -- 1C/0M/0m/0nn; the finding is
+           merge-window union supersession, integrator-owned.
+           Lane-authored claims all verified TRUE.
+
+REVIEWED SURFACES (committed tree, never trusted):
+  kernel/tests/r01a-host/src/r_w25_openat2.rs        9 impl pins
+  tools/linux-guest/src/w25-openat2-init.c           472 lines
+  tools/linux-guest/src/w25-openat2-uart.h           uapi door
+  tools/linux-guest/pack-w25-openat2-initramfs.sh    packer
+  docs/tracku/W25_OPENAT2.md + TRACK-U row + lib.rs admits
+  init/src/loader.rs stage_span mega-line + 5_260 arm cell
+  kernel/logs/w25-openat2/carrier-release.host-smp1-m768.log
+    sha256 add35d28adbfe480b1e9af99b9d94c4923b6a77fb925c2a1a94d5edc843f7b09
+    89,281 lines; cmd.txt marker_misses=0, exit_status=0,
+    iter1_terminal_marker=observed, iter1_log_sha256 match.
+
+FINDINGS:
+  F-W25O2-REV-1 (C, integrator-owned)  stage_span band
+    3888..4054 = 166 slots < merged-tip union demand 167:
+    FEATURED union ELF re-measured on e0c18f769 = 150
+    PT_LOAD (124+15+11) + 16 stack + DDENV; the loader's
+    own preflight (init/src/loader.rs:4074-4083) denies
+    (`staging demand 167 exceeds declared span
+    3888..4054; denied`) -> vmm_smoke never spawns, the
+    carrier cannot launch on this tree. Both parents
+    honest: lane tip 02d2c7b54 rebuilds BYTE-EXACT to
+    recorded sha 88ec1300..c12 (149 PT_LOAD 123+15+11,
+    demand 166); landlock merge tip 3c05ad877 rebuilds
+    149/166 likewise. The union grew the first LOAD one
+    page (123 -> 124) at merge; no re-measure landed.
+    F-W25SD-REV-1 / F-W25V6-REV-1 / F-W25FN-REV-2 class.
+    FIXED: limit >= 4055 + prov chain records the real
+    union numbers (150 PT_LOAD = 124+15+11, demand 167).
+    Pin: defect_C_w25o2_rev1_stage_span_band
+    (expected-red asserting the fixed state).
+
+VERIFIED-TRUE CLAIMS (verbatim re-derivation):
+  nr 437 openat2 + mkdir 83 + symlink 88 vs x86_64 uapi;
+  open_how {flags,mode,resolve} = 24B; RESOLVE mask bits
+  0x01..0x20 (probe 0x40 = one bit past mask); errno table
+  EPERM 1/ENOENT 2/E2BIG 7/EXDEV 18/EINVAL 22/ENOSYS 38/
+  ELOOP 40; all 10 stage marks byte-exact at recorded
+  lines :32954/:34496/:35378/:36435/:37361/:38397/:39873/
+  :40909/:41966/:43795 in wire order; census :89273 all
+  eleven fields (ten =1 + bnd=0); teardown :89281; zero
+  `w25o2 fail`, zero `w25o2 bnd `, zero real panic/BUG/
+  Oops (the 3 grep hits are "[TIMER DEBUG]" substrings);
+  fixtures real (set mark rcs mk=0 f1=3 w1=2 f2=3 w2=1
+  l1=0 l2=0; symlink chain /o2l2->/o2l1->/o2real.txt;
+  /jail dirfd); hush w25oz marks precede ini (uncounted,
+  disclosed); census machinery intact at merged tip
+  (11 decls, 11 arms x2 sites, trailing-space needles,
+  `w25o2 done:` strictly after `w25pf done:`, all labels
+  + newline); persona repack byte-identical (init
+  294593ae..73f4, cpio 2dbd9aec..460e); openat2 prov
+  clause AFTER landlock verbatim, authored at lane tip
+  (absent at P1); merge scope zero kernel/src/shared/
+  libveridian/pm bytes, init touched only at loader.rs;
+  impl MODS/ROWS/END admits intact.
+
+GATES (verbatim records in kernel/logs/rev-w25-openat2/):
+  * FEATURED union ELF re-measure x3 trees (agent.ld,
+    RUSTFLAGS `-C link-arg=-Tagent.ld ... -static`,
+    `--features w22-virtio-console`):
+      e0c18f769 merged:  sha256 ed3951da..5f8  150 PT_LOAD
+                         (124+15+11) demand 167 > band 166
+      3c05ad877 P1:      sha256 db991f8b..     149 PT_LOAD
+                         (123+15+11) demand 166
+      02d2c7b54 lane:    sha256 88ec1300..c12  149 PT_LOAD
+                         (123+15+11) demand 166 -- the
+                         recorded sha reproduces byte-exact
+  * `cargo build -p vmm_smoke --target
+    x86_64-unknown-none --release --features
+    w22-virtio-console` on committed tip: PASS (union
+    census machinery compiles clean -- no unclosed
+    delimiter class here).
+  * `bash tools/check-abi-freeze.sh`: rc=0, real exit
+    code. Verbatim tail:
+      `PASS (regen provenance @ 3553a7e24ba7)
+        (amendment-backed drift): 8 drifted row(s)
+        covered by 1 new marker(s)`
+      `PASS: all 74 manifest-touching transition(s)
+        since latest gated manifest commit 3bb2feb4a4e3
+        are amendment-covered`
+      `PASS: frozen surface identical to committed
+        manifest (regen provenance verified)`
+  * persona rebuild: gcc -static -nostdlib -Os; init
+    sha256 294593ae..73f4 + cpio sha256 2dbd9aec..460e
+    byte-exact vs lane sidecar.
+  * paired r01a-host suite, SERIALLY (cd /tmp,
+    RUST_MIN_STACK=16777216, R01A_HOST_REPO_ROOT=<wt>,
+    per-leg CARGO_TARGET_DIR):
+      base (detached e0c18f769): test result: FAILED.
+        10991 passed; 813 failed; 19 ignored
+      head (review tip):         test result: FAILED.
+        10993 passed; 826 failed; 19 ignored
+      head-only reds (comm -23): 13 = the review defect
+        pin
+        r_rev_w25_openat2::tests::
+          defect_C_w25o2_rev1_stage_span_band
+        (EXPECTED-RED asserting the fixed state) + 12
+        ambient committed-delta scope-guard reds
+        (10 corr_scope_* + r_audit_merge39::
+          defect_states_verbatim + r_rev_w16_unsafe_docs::
+          bookkeeping, the foreign-lane scope guard that
+          trips on any file a review branch adds --
+          rev-w25-timerfd sidecar documents the class;
+          disclosed, not chased)
+      base-only reds (comm -13): none
+      comm: kernel/logs/rev-w25-openat2/suite-comm.txt
+      full logs: suite-base.log / suite-head.log;
+      name lists: base-failed.txt / head-failed.txt
+
+SCOPE (this review lane authored only):
+  kernel/tests/r01a-host/src/r_rev_w25_openat2.rs
+  docs/tracku/reviews/w25-openat2.md
+  TRACK-U +1 END row `| w25-openat2-rev |`
+  lib.rs x3 (sorted MODS insert + pair-adjacent ROWS
+  insert + END decl append)
+  .gitignore +2 `!kernel/logs/rev-w25-openat2/**/*.{log,txt}`
+  kernel/logs/rev-w25-openat2/* + this sidecar
+  ZERO kernel/src/shared/libveridian/vmm_smoke/init/tools
+  bytes. US-ASCII authored files.
