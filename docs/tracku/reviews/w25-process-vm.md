@@ -230,3 +230,29 @@ out); zero base-only. The verbatim comm is recorded in
 `suite-failed-diff.txt`. Evidence under
 `kernel/logs/rev-w25-process-vm/`; gates + verbatim tails in
 `kernel/logs/solo-integration/rev-w25-process-vm.cmd.txt`.
+
+## Corrective addendum (corr-w25-process-vm)
+
+Corrective lane `corr/w25-process-vm` closing the four
+findings, branched off `origin/wave1/integration` tip
+`289eb8c21` (this review's own merge plus the integrator
+heal). All four record falsities are fixed on this lane's
+surfaces; every committed wire byte and the runtime
+evidence stand. Zero edits to the findings above.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25PV-REV-1 (nn) | CLOSED | The TRACK-U `w25-process-vm` impl row's sidecar clause now records `gate records in kernel/logs/solo-integration/w25-process-vm.cmd.txt` -- the same slot wording the two prior impl rows carry; the "verbatim tails + EXPECTED-RED" advertisement the committed sidecar never held is gone from the row. |
+| F-W25PV-REV-2 (nn) | CLOSED | The lane sidecar's FOREIGN STAGED FEEDS claim is scoped to the stage counters (the sibling censuses' stage counters print all-zero on this run -- the counter convention's honest zeros) and discloses w25gr's nonzero virtio-rng queue ledgers verbatim (`rqf=2 rqb=128 rqq=2` at carrier :110885) -- the universal claim is gone. |
+| F-W25PV-REV-3 (nn) | CLOSED | The `cnt` ledger is glossed as the counted legs' bytes in both records (lane doc + sidecar): only the red leg's full read and the wrt leg's full write feed the rd=64/wr=64 accumulators (init.c :311/:336); the ovz leg's 3,616 boundary bytes are recorded as deliberately uncounted. |
+| F-W25PV-REV-4 (nn) | CLOSED | The TRACK-U row's pin gloss now names coverage the committed 8-test pin file carries (`machinery + carrier log + census + stage_span + records`); the "census + scope" claim for a scope re-derivation the file lacks is gone. |
+
+Defect pins: `defect_n_w25pv_rev1_row_sidecar_claim`,
+`defect_n_w25pv_rev2_allzero_census`,
+`defect_n_w25pv_rev3_cnt_ledger_scope`,
+`defect_n_w25pv_rev4_tracku_scope_gloss` (all flipped
+green by this lane's fixes) in the frozen
+`kernel/tests/r01a-host/src/r_rev_w25_process_vm.rs`.
+The corr module
+`kernel/tests/r01a-host/src/r_corr_w25_process_vm.rs`
+re-derives the healed states host-side.

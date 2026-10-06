@@ -1545,6 +1545,24 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/rev-w25-keyctl/**/*.txt
 
 
+# w25-cap-prctl lane's carrier + gate logs (see
+# kernel/logs/w25-cap-prctl/).
+!kernel/logs/w25-cap-prctl/**/*.log
+!kernel/logs/w25-cap-prctl/**/*.txt
+
+# corr-w25-process-vm lane gate logs (paired base-vs-head
+# suite logs + sorted FAILED lists + the diff live under
+# kernel/logs/corr-w25-process-vm/).
+!kernel/logs/corr-w25-process-vm/**/*.log
+!kernel/logs/corr-w25-process-vm/**/*.txt
+
+# rev-w25-mount-api review lane: keep the gate logs +
+# source-audit/evidence slices under
+# kernel/logs/rev-w25-mount-api/.
+!kernel/logs/rev-w25-mount-api/**/*.log
+!kernel/logs/rev-w25-mount-api/**/*.txt
+
+
 # corr-w25-keyctl lane gate logs (paired base-vs-head suite
 # logs + sorted FAILED lists + the comm diff live under
 # kernel/logs/corr-w25-keyctl/).
