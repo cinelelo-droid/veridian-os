@@ -1745,3 +1745,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # re-measure) under kernel/logs/corr-w25-fadvise/.
 !kernel/logs/corr-w25-fadvise/**/*.log
 !kernel/logs/corr-w25-fadvise/**/*.txt
+# w25-futex lane's carrier + gate logs (see
+# kernel/logs/w25-futex/).
+!kernel/logs/w25-futex/**/*.log
+!kernel/logs/w25-futex/**/*.txt
