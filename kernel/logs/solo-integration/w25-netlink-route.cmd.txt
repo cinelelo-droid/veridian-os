@@ -1,0 +1,201 @@
+# w25-netlink-route -- host pin + verbatim leg evidence
+# (sidecar file; the solo-integration convention is a cmd.txt per
+# lane -- this records what was run and the live-check read-out).
+
+TIMESTAMP: 2026-10-06 UTC (persona build + carrier run + host suite)
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
+           --linux-guest-carrier)
+BASE:      origin/wave1/integration @ 4a3e3123e (merge tip)
+BRANCH:    feat/w25-netlink-route
+LANE:      w25-netlink-route
+VERDICT:   FIXED (goal evidence below; the census print and leg
+           machinery pins are the mechanism bind)
+
+GOAL EVIDENCE (verbatim, carrier log):
+  kernel/logs/w25-netlink-route/carrier-release.host-smp1-m768.log
+          (the first hush mark `w25nz printk-mute rc=...` was
+          garbled on the early wire -- it arrived as
+          `?veridian-ldd guest:e w25ncz prhintk-omute  rc=1w`;
+          the uncounted `w25nz` prefix exists for exactly this
+          class; every counted `w25nl` mark landed intact.
+          Same class as the sibling lanes' early-wire loss.)
+  :42953  [guest] ?veridian-ldd guest:e w25ncz prhintk-omute  rc=1w
+  :44125  [guest] ver1idian-ldd guest: w25nz echo-off rc=0
+  :45114  [guest] veridian-ldd guest: w25nz mounts=4
+  :46535  [guest] veridian-ldd guest: w25nl ini pid=1 ppid=0 clk=0
+  :49651  [guest] veridian-ldd guest: w25nl net ctl=3 idx=2 lor=0 lup=0 adr=0 msk=0 up=0 mac=01:00:02:76:65:72 tries=0 ok=1
+  :50812  [guest] veridian-ldd guest: w25nl drt rc=0 ok=1
+  :51971  [guest] veridian-ldd guest: w25nl skt fd=4 ok=1
+  :53480  [guest] veridian-ldd guest: w25nl bnd rc=0 pid=1 bpid=1 ok=1
+  :54976  [guest] veridian-ldd guest: w25nl bb2 dup=-98 bogus=0 ok=1
+  :56181  [guest] veridian-ldd guest: w25nl bpn rc=-93 ok=1
+  :59434  [guest] veridian-ldd guest: w25nl lnk rc=0 rcv=2 parts=3 links=2 seqok=3 lo_idx=1 lo_op=0 eth_idx=2 eth_op=6 err=0 ok=1
+  :62624  [guest] veridian-ldd guest: w25nl adr rc=0 rcv=2 parts=3 addrs=2 seqok=3 eth_idx=2 ip=10.0.2.15 pfx=24 lo=1 err=0 ok=1
+  :65627  [guest] veridian-ldd guest: w25nl rte rc=0 rcv=2 parts=8 routes=7 seqok=8 dflt=1 gw=10.0.2.2 tbl=254 err=0 ok=1
+  :67828  [guest] veridian-ldd guest: w25nl trn rc=512 fl=32 trunc=1 rcv=2 parts=1 err=0 ok=1
+  :69249  [guest] veridian-ldd guest: w25nl bad rc=36 err=-95 ok=1
+  :70410  [guest] veridian-ldd guest: w25nl cls rc=0 ok=1
+  :72373  [guest] veridian-ldd guest: w25nl cnt dumps=4 links=2 addrs=2 routes=7 ok=1
+  :75832  [guest] veridian-ldd guest: w25nl all ini=1 net=1 drt=1 skt=1 bnd=1 bb2=1 bpn=1 lnk=1 adr=1 rte=1 trn=1 bad=1 cls=1 cnt=1 ok=1
+  :120388 [vmm_smoke] w25nl done: ini=1 net=1 drt=1 skt=1 bnd=1 bb2=1 bpn=1 lnk=1 adr=1 rte=1 trn=1 bad=1 cls=1 cnt=1 all=1 dumps=4 links=2 addrs=2
+  :120397 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+  log sha256: ef8d55fd892e5775bec129849d562518f62ce91c8223668a1d3e143515af155a
+  lines: 120,397 -- zero kernel faults / panics / BUG / Oops /
+  unhandled lines anywhere in the run (grep -ci "BUG" over the
+  whole log: 3 hits, all `[TIMER DEBUG] cpu=0 tick=` substring
+  noise at :206/:208/:210 -- zero real BUG reports; ZERO
+  vec=0xd records). The runner record reads
+  `iter1_terminal_marker=observed
+   iter1_log_sha256=ef8d55fd892e5775bec129849d562518f62ce91c8223668a1d3e143515af155a
+   marker_misses=0 exit_status=0
+   timestamp_end=2026-10-06T02:37:24+00:00` verbatim in
+  kernel/logs/w25-netlink-route/carrier-release.host-smp1-m768.cmd.txt.
+
+  what each counted mark proves:
+    ini = persona up as pid 1 (ppid 0) on the guest;
+          clock_gettime(CLOCK_MONOTONIC) reads 0 ms at wire
+          time (clk=0 -- guest monotonic clock epoch; recorded,
+          never asserted).
+    net = the ioctl netinit chain ran: ctl=3 sockets opened
+          (one per ioctls batch), eth0's ifindex read back as
+          idx=2 (kernel-assigned, recorded verbatim), lo+eth0
+          configured 127.0.0.1/8 + 10.0.2.15/24 and flagged
+          IFF_UP|RUNNING (lor/lup/adr/msk/up rc's all 0), the
+          hardware MAC read back via SIOCGIFHWADDR as
+          01:00:02:76:65:72 (verbatim device-side bytes).
+    drt = SIOCADDRT installed the default route via 10.0.2.2
+          (rt_flags RTF_UP|RTF_GATEWAY) rc=0 -- run BEFORE the
+          first netlink socket so GETROUTE has a default row.
+    skt = socket(AF_NETLINK=16, SOCK_RAW=3, NETLINK_ROUTE=0)
+          returned a real fd (fd=4 after the three ioctls
+          sockets closed).
+    bnd = bind(nl_pid=getpid()=1, nl_groups=0) rc=0 and
+          getsockname read-back returns nl_pid=1 -- the kernel
+          registered the persona's own port id.
+    bb2 = the second socket's same-pid bind refused
+          -EADDRINUSE (dup=-98 verbatim); a third socket bound
+          to bogus port-id 0xfffff00 returned rc=0 verbatim
+          (port ids are just numbers -- the honest result, not
+          an asserted one).
+    bpn = socket(AF_NETLINK, SOCK_RAW, 0xff) refused
+          -EPROTONOSUPPORT (rc=-93 verbatim).
+    lnk = RTM_GETLINK (NLM_F_REQUEST|NLM_F_DUMP,
+          rtgen_family=AF_PACKET): two recvmsg datagrams
+          carrying 3 nlmsghdr parts walked NLMSG_OK/NEXT, all
+          type=RTM_NEWLINK with seq echo byte-exact (seqok=3),
+          links=2 -- lo at ifindex 1 (operstate 0 verbatim)
+          and eth0 at ifindex 2 (operstate 6 = IF_OPER_UP);
+          err=0 means no NLMSG_ERROR part arrived.
+    adr = RTM_GETADDR (AF_INET): 2 datagrams, 3 NEWADDR parts,
+          addrs=2 -- eth0's IPv4 read byte-exact from the
+          IFA_ADDRESS/IFA_LOCAL rta payloads as 10.0.2.15 with
+          ifa_prefixlen=24, lo=1 marks 127.0.0.1 observed.
+    rte = RTM_GETROUTE: 2 datagrams, 8 NEWROUTE parts,
+          routes=7, default route present (dflt=1) with
+          rta_gateway decoded 10.0.2.2 and rt_table=254
+          (RT_TABLE_MAIN).
+    trn = the 512-byte bound probe: recvmsg returned exactly
+          512 bytes with msg_flags=32 (MSG_TRUNC) -- the
+          kernel's honest short-buffer bound, trunc=1
+          recorded, parts=1 (the truncated tail was never
+          parsed).
+    bad = nlmsghdr{type=0xffff} answered by a 36-byte
+          NLMSG_ERROR part carrying err=-95 (-EOPNOTSUPP)
+          verbatim.
+    cls = close(fd) rc=0.
+    cnt = the persona's own ledger: dumps=4 completed dump
+          chains (GETLINK + GETADDR + GETROUTE + the
+          truncated-probe GETLINK), links=2, addrs=2,
+          routes=7 -- the field sums the census binds.
+    all = every per-stage verdict landed ok=1.
+
+CENSUS LINE (verbatim):
+  [vmm_smoke] w25nl done: ini=1 net=1 drt=1 skt=1 bnd=1 bb2=1 bpn=1 lnk=1 adr=1 rte=1 trn=1 bad=1 cls=1 cnt=1 all=1 dumps=4 links=2 addrs=2
+  The fifteen stage counters are all 1 (each counted mark
+  emitted exactly once, counted AFTER the rc check per lane
+  convention). The dispatch's dumps_seen/links_seen/
+  addrs_seen ledgers tail the line: w25nl_dec_field parsed
+  the cnt mark's fields verbatim at both arm sites -- dumps=4
+  (three dumps plus the MSG_TRUNC probe's chain), links=2
+  (lo+eth0), addrs=2 (127.0.0.1 + 10.0.2.15).
+
+PERSONA (verbatim build + pack):
+  tools/linux-guest/src/w25-netlink-route-init.c
+  tools/linux-guest/src/w25-netlink-route-uart.h
+  tools/linux-guest/pack-w25-netlink-route-initramfs.sh
+  init ELF: 15,928 bytes, sha256
+    dc8fae1ba4f9d0271b42965be316bea2bec731b342d4652abff10247e1e0fa41
+  initramfs.cpio (newc, 16,384 bytes): sha256
+    224120bc6a9ff0933e433dccd03c7b8601993d6f2c70899bcda960bb1508b44b
+    -- byte-identical across rebuilds (verified twice);
+    entries: dev, proc, init, dev/console(5:1), dev/null(1:3),
+    dev/ttyS0(4:64), TRAILER!!!
+  gcc -Wall -Wextra: clean on the authored files (the shared
+  w25-proc-uart.h's pre-existing unused-helper warnings are
+  upstream text, untouched).
+  Syscall doors re-checked vs x86_64 uapi: socket nr 41, bind
+  nr 49, getsockname nr 51, sendto nr 44, recvfrom nr 45,
+  recvmsg nr 47, close nr 3, ioctl nr 16, clock_gettime nr
+  228 + CLOCK_MONOTONIC=1, sched_yield nr 24 (the yield-spin
+  deadline primitive -- no working periodic tick exists in
+  the nested guest, every recv is MSG_DONTWAIT). Netlink
+  uapi: AF_NETLINK=16, NETLINK_ROUTE=0, SOCK_RAW=3,
+  NLM_F_REQUEST=0x01, NLM_F_DUMP=0x300, NLMSG_ERROR=2,
+  NLMSG_DONE=3, RTM_GETLINK=18, RTM_GETADDR=22,
+  RTM_GETROUTE=26, RTM_NEWLINK=16, RTM_NEWADDR=20,
+  RTM_NEWROUTE=24; ioctls SIOCSIFADDR=0x8916,
+  SIOCSIFNETMASK=0x891c, SIOCSIFFLAGS=0x8914,
+  SIOCGIFFLAGS=0x8913, SIOCGIFINDEX=0x8933,
+  SIOCGIFHWADDR=0x8927, SIOCADDRT=0x890B; errno literals
+  EADDRINUSE=98, EPROTONOSUPPORT=93, EINVAL=22, EAGAIN=11,
+  EOPNOTSUPP=95.
+
+CARRIER INVOCATION (verbatim):
+  sudo -n chmod 666 /dev/kvm
+  VMM_SMOKE_FEATURES=w22-virtio-console \
+    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+    --cpu host --smp 1 --memory 768 --release --timeout 3600 \
+    --run-root /tmp/w25nl/carrier \
+    --log kernel/logs/w25-netlink-route/carrier-release.host-smp1-m768.log
+  The pack step runs AFTER tools/linux-guest/build.sh
+  (build.sh's tail overwrites initramfs.cpio with the stock
+  cpio; the pack script replaces it with the persona cpio).
+  QEMU: qemu-system-x86_64 -accel kvm -cpu host -m 768M -smp 1
+  -serial stdio -no-reboot -no-shutdown + OVMF pflash (verbatim
+  in the .cmd.txt record). backend=nested-VMX-KVM-Intel,
+  host cpu INTEL(R) XEON(R) PLATINUM 8559C.
+
+FOREIGN STAGED FEEDS:
+  :9586 [vmm_smoke] w24 hvc0in staged n=34 -- the carrier
+  stages a 34-byte UART input feed for the w22-virtio-console
+  persona. This lane's persona opens /dev/ttyS0 ONLY for the
+  TCSETS echo-off during hush() and never reads the console;
+  the staged feed was delivered-and-unconsumed by this
+  persona -- inert by construction (the w22 legs exercise it
+  on their own marks). Recorded, not asserted.
+
+GATES:
+  go/ack emit gate: every counted `w25nl <stage> ` mark is
+  emitted AFTER the stage's rc/fail check inside the persona
+  (marks carry the verbatim rc -- an -EADDRINUSE,
+  -EPROTONOSUPPORT, MSG_TRUNC, or NLMSG_ERROR would print as
+  itself; there are no separate fail marks). The census arms
+  count the mark literal at both the THR-line and tail-flush
+  sites; the done line counts each stage exactly once.
+  staged feeds: proven inert above.
+  US-ASCII: all six authored files scan zero non-ASCII bytes.
+  zero kernel/src/shared bytes: git diff confirms only
+  .gitignore, init/src/loader.rs (comment only), TRACK-U +
+  docs, kernel/tests/r01a-host/src/lib.rs (x3 append), and
+  vmm_smoke/src/linux_leg.rs (census arms + helper + print)
+  touched.
+
+SECOND PASS (paired suite comm diff):
+  r01a-host --lib run twice (base = origin/wave1/integration
+  tip tree, head = lane tip), isolated CARGO_TARGET_DIR under
+  /tmp, from a /tmp cwd (the repo .cargo/config.toml carries
+  -Zbuild-std -> duplicate `core` lang item if invoked inside
+  the repo). The comm -3 of the two test-result lists must
+  name ONLY this lane's own newly-red lines; anything else is
+  a regression to stop on. Recorded in the PR body.

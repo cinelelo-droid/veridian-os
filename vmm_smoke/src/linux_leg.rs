@@ -11000,6 +11000,23 @@ static mut W22_CFG: core::mem::MaybeUninit<console::ConsoleDeviceCfg> =
 static mut W22_CON: core::mem::MaybeUninit<console::VirtioConsole<'static>> =
     core::mem::MaybeUninit::uninit();
 
+/// W25 (netlink-route): parse `name=<decimal>` out of a census
+/// mark line (the persona's verbatim ledger fields); 0 when the
+/// field is absent.
+fn w25nl_dec_field(line: &str, name: &str) -> u64 {
+    let bytes = line.as_bytes();
+    let Some(off) = line.find(name) else {
+        return 0;
+    };
+    let mut v = 0u64;
+    let mut i = off + name.len();
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        v = v * 10 + (bytes[i] - b'0') as u64;
+        i += 1;
+    }
+    v
+}
+
 /// The run leg: returns after the guest halts/shuts down, the bound
 /// trips, or the count of named wedge exits crosses their caps.
 pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
@@ -13292,6 +13309,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25gr_big = 0u64;
     let mut w25gr_src = 0u64;
     let mut w25gr_all = 0u64;
+
     // W25 (io-uring): the io_uring persona's per-stage counters
     // (`w25iu <stage>`) -- mint+params readback, the setup-door
     // refusal bounds, the kernel-offset mmaps, NOP/READ CQEs,
@@ -13313,6 +13331,42 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25iu_end = 0u64;
     let mut w25iu_bnd = 0u64;
     let mut w25iu_all = 0u64;
+
+    // W25 (netlink-route): the rtnetlink persona's stage marks
+    // (`w25nl <stage>`). net = the ioctl netinit (lo 127.0.0.1/8
+    // + eth0 10.0.2.15/24 + IFF_UP|RUNNING); drt = the
+    // SIOCADDRT default route via 10.0.2.2; skt/bnd = the
+    // NETLINK_ROUTE socket + bind(nl_pid=getpid()) +
+    // getsockname read-back; bb2 = the same-pid collision and
+    // bogus port-id binds; bpn = the bogus protocol-number
+    // socket refusal; lnk/adr/rte = the RTM_GETLINK/GETADDR/
+    // GETROUTE multi-part dumps; trn = the 512-byte MSG_TRUNC
+    // bound; bad = the garbage-type NLMSG_ERROR answer; cls =
+    // close; cnt = the dumps/links/addrs/routes ledger; all =
+    // aggregate. Every mark emits AFTER its own rc check
+    // carrying the rc verbatim -- there are no separate
+    // fail marks, so a zero is a stage the wire never saw.
+    let mut w25nl_ini = 0u64;
+    let mut w25nl_net = 0u64;
+    let mut w25nl_drt = 0u64;
+    let mut w25nl_skt = 0u64;
+    let mut w25nl_bnd = 0u64;
+    let mut w25nl_bb2 = 0u64;
+    let mut w25nl_bpn = 0u64;
+    let mut w25nl_lnk = 0u64;
+    let mut w25nl_adr = 0u64;
+    let mut w25nl_rte = 0u64;
+    let mut w25nl_trn = 0u64;
+    let mut w25nl_bad = 0u64;
+    let mut w25nl_cls = 0u64;
+    let mut w25nl_cnt = 0u64;
+    let mut w25nl_all = 0u64;
+    // The cnt mark's dumps=/links=/addrs= fields accumulated
+    // verbatim -- the census' own dumps_seen/links_seen/
+    // addrs_seen ledgers the done line binds.
+    let mut w25nl_dumps = 0u64;
+    let mut w25nl_links = 0u64;
+    let mut w25nl_addrs = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -17491,6 +17545,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         if uart.line(n).contains("w25gr all ") {
                                             w25gr_all += 1;
                                         }
+
                                         // W25 (io-uring): the
                                         // io_uring persona's stage
                                         // marks (`w25iu <stage>`).
@@ -17539,6 +17594,66 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25iu all ") {
                                             w25iu_all += 1;
+                                        }
+
+                                        // W25 (netlink-route):
+                                        // the rtnetlink
+                                        // persona's stage marks
+                                        // (`w25nl <stage>`) --
+                                        // every mark emits AFTER
+                                        // its own rc check, so
+                                        // no fail-mark
+                                        // exclusion exists.
+                                        if uart.line(n).contains("w25nl ini ") {
+                                            w25nl_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25nl net ") {
+                                            w25nl_net += 1;
+                                        }
+                                        if uart.line(n).contains("w25nl drt ") {
+                                            w25nl_drt += 1;
+                                        }
+                                        if uart.line(n).contains("w25nl skt ") {
+                                            w25nl_skt += 1;
+                                        }
+                                        if uart.line(n).contains("w25nl bnd ") {
+                                            w25nl_bnd += 1;
+                                        }
+                                        if uart.line(n).contains("w25nl bb2 ") {
+                                            w25nl_bb2 += 1;
+                                        }
+                                        if uart.line(n).contains("w25nl bpn ") {
+                                            w25nl_bpn += 1;
+                                        }
+                                        if uart.line(n).contains("w25nl lnk ") {
+                                            w25nl_lnk += 1;
+                                        }
+                                        if uart.line(n).contains("w25nl adr ") {
+                                            w25nl_adr += 1;
+                                        }
+                                        if uart.line(n).contains("w25nl rte ") {
+                                            w25nl_rte += 1;
+                                        }
+                                        if uart.line(n).contains("w25nl trn ") {
+                                            w25nl_trn += 1;
+                                        }
+                                        if uart.line(n).contains("w25nl bad ") {
+                                            w25nl_bad += 1;
+                                        }
+                                        if uart.line(n).contains("w25nl cls ") {
+                                            w25nl_cls += 1;
+                                        }
+                                        if uart.line(n).contains("w25nl cnt ") {
+                                            w25nl_cnt += 1;
+                                            w25nl_dumps +=
+                                                w25nl_dec_field(uart.line(n), "dumps=");
+                                            w25nl_links +=
+                                                w25nl_dec_field(uart.line(n), "links=");
+                                            w25nl_addrs +=
+                                                w25nl_dec_field(uart.line(n), "addrs=");
+                                        }
+                                        if uart.line(n).contains("w25nl all ") {
+                                            w25nl_all += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -22819,6 +22934,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25gr all ") {
             w25gr_all += 1;
         }
+
         // W25 (io-uring): the io_uring persona's stage marks
         // (`w25iu <stage>`), tail-flush mirror of the THR-line
         // arm. The `w25iu fail` abort token precedes the stage
@@ -22865,6 +22981,62 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         }
         if uart.line(uart.pending()).contains("w25iu all ") {
             w25iu_all += 1;
+        }
+
+        // W25 (netlink-route): the rtnetlink persona's stage
+        // marks (`w25nl <stage>`), tail-flush mirror of the
+        // THR-line arm -- every mark emits after its own rc
+        // check, so no fail-mark exclusion exists.
+        if uart.line(uart.pending()).contains("w25nl ini ") {
+            w25nl_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25nl net ") {
+            w25nl_net += 1;
+        }
+        if uart.line(uart.pending()).contains("w25nl drt ") {
+            w25nl_drt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25nl skt ") {
+            w25nl_skt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25nl bnd ") {
+            w25nl_bnd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25nl bb2 ") {
+            w25nl_bb2 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25nl bpn ") {
+            w25nl_bpn += 1;
+        }
+        if uart.line(uart.pending()).contains("w25nl lnk ") {
+            w25nl_lnk += 1;
+        }
+        if uart.line(uart.pending()).contains("w25nl adr ") {
+            w25nl_adr += 1;
+        }
+        if uart.line(uart.pending()).contains("w25nl rte ") {
+            w25nl_rte += 1;
+        }
+        if uart.line(uart.pending()).contains("w25nl trn ") {
+            w25nl_trn += 1;
+        }
+        if uart.line(uart.pending()).contains("w25nl bad ") {
+            w25nl_bad += 1;
+        }
+        if uart.line(uart.pending()).contains("w25nl cls ") {
+            w25nl_cls += 1;
+        }
+        if uart.line(uart.pending()).contains("w25nl cnt ") {
+            w25nl_cnt += 1;
+            w25nl_dumps +=
+                w25nl_dec_field(uart.line(uart.pending()), "dumps=");
+            w25nl_links +=
+                w25nl_dec_field(uart.line(uart.pending()), "links=");
+            w25nl_addrs +=
+                w25nl_dec_field(uart.line(uart.pending()), "addrs=");
+        }
+        if uart.line(uart.pending()).contains("w25nl all ") {
+            w25nl_all += 1;
         }
         print("[guest] ");
         print(uart.line(uart.pending()));
@@ -25065,6 +25237,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print(" rqq=");
     print_u64(w19_rng_req);
     print("\n");
+
     // W25 (io-uring): the io_uring chain's per-stage census --
     // mint + params readback, both setup-door -EINVAL bounds,
     // the kernel-offset mmaps, the NOP + cross-verified READ
@@ -25101,6 +25274,50 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25iu_bnd);
     print(" all=");
     print_u64(w25iu_all);
+    print("\n");
+
+    // W25 (netlink-route): the rtnetlink census -- the
+    // persona's stage marks in wire order (net = ioctl
+    // netinit, drt = SIOCADDRT, skt/bnd/bb2/bpn = the socket
+    // leg, lnk/adr/rte = the three multi-part dumps, trn =
+    // the MSG_TRUNC bound, bad = the garbage-type NLMSG_ERROR,
+    // cls = close, cnt = the dump ledger, all = aggregate).
+    print("[vmm_smoke] w25nl done: ini=");
+    print_u64(w25nl_ini);
+    print(" net=");
+    print_u64(w25nl_net);
+    print(" drt=");
+    print_u64(w25nl_drt);
+    print(" skt=");
+    print_u64(w25nl_skt);
+    print(" bnd=");
+    print_u64(w25nl_bnd);
+    print(" bb2=");
+    print_u64(w25nl_bb2);
+    print(" bpn=");
+    print_u64(w25nl_bpn);
+    print(" lnk=");
+    print_u64(w25nl_lnk);
+    print(" adr=");
+    print_u64(w25nl_adr);
+    print(" rte=");
+    print_u64(w25nl_rte);
+    print(" trn=");
+    print_u64(w25nl_trn);
+    print(" bad=");
+    print_u64(w25nl_bad);
+    print(" cls=");
+    print_u64(w25nl_cls);
+    print(" cnt=");
+    print_u64(w25nl_cnt);
+    print(" all=");
+    print_u64(w25nl_all);
+    print(" dumps=");
+    print_u64(w25nl_dumps);
+    print(" links=");
+    print_u64(w25nl_links);
+    print(" addrs=");
+    print_u64(w25nl_addrs);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged
