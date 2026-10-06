@@ -1,0 +1,17 @@
+{
+  "kernel/src/cap/capability.rs": "74403661cc05f033dc3131c28f6a795dbedaffa0f382aee8f90075f057a7410f",
+  "kernel/src/cap/cdt.rs": "36b37c5030659be947660fcb26326ceb9f1910559583c170158ba7bb9c7ac8bc",
+  "kernel/src/cap/cnode.rs": "fb747b8963f7949990c72c05340a9984e6a6109c9caf000035b317e4b0da6753",
+  "kernel/src/cap/space.rs": "e790d4d4ee8d0c16ef9f4d51ff8497625d6acc14f35d1f75579921a6e335c7d3",
+  "kernel/src/cap/transfer_policy.rs": "cf4a5297b165a9921f3d60fc06912f68e3e51cee727667caba91c34ff0a4df84",
+  "kernel/src/syscall/abi.rs": "4b6c990c9fe9480443babd973ce351ead61dce21caee0ebf4e79946dbf058851",
+  "kernel/src/syscall/helpers.rs": "f3e87633da3a3b75eda39d73a979b5df7f13a0b21094e68637e2bfefb3c212fa",
+  "kernel/src/syscall/mod.rs": "2910bb53602181ae5cb785e7baa56c57db576c79bd00211b6a2d085bb6c36efa",
+  "kernel/tests/r01a-host/Cargo.toml": "bf6f972c6e329377bd9d0a4a965592ce1b93691149fc55e830783f0be63b5a89",
+  "kernel/tests/r01a-host/src/lib.rs": "7d29cca8a6439caa7fa287f6f884eb21404f4162dbb5d277751e8606f803e3d8",
+  "kernel/tests/r01a-host/src/pm_tests/cap_rights_dispatch.rs": "1558576d2ce8b59f96829ba645cbe5ee11d16698db464e4760513ecb45b1bc7c",
+  "kernel/tests/r01a-host/src/pm_tests/cap_rights_graph_products.rs": "9331f404f913abdeb5c079a8bfb55ef91e569402959cebe073ae65feed874ac4",
+  "kernel/tests/r01a-host/src/pm_tests/virtq_graph_products.rs": "3a73b4260c8c0bbdbff5322e83ef3b91256e31fc3e30d7e2102541c1a0d71d95",
+  "kernel/tests/r01a-host/src/r_ext_cap_rights.rs": "f21bff138b4ac689611d71efda04c92d0d497494a3f55f72306dcb818ef93f9e",
+  "vmm_smoke/src/cap_rights.rs": "5a9d5a06018e1c12e23da88e4a225ba03290a584bfb55ff9c6da603d942aad7c"
+}

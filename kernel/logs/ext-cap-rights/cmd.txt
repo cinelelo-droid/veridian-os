@@ -543,3 +543,169 @@ SHA256 2f6c96350e0857b4789d9405e8395e2038b1fed36c3ba27948b6ab80d680ff9b  abi-pus
 SHA256 2f6c96350e0857b4789d9405e8395e2038b1fed36c3ba27948b6ab80d680ff9b  abi-tracked-default.log
 SHA256 e34b85d69c4252df2e9f9e4f77ff16d31087b2247c03bbafad12b248e20ed403  fetch-own-upstream.log
 SHA256 f46cebee81570aedc5c4ced4af2cec9cd236b2a07e1685d9b8f8e63164bf50ed  abi-final-tracking.log
+
+FINAL FUSED VIEW -- supersedes initial merge-base/ELF/stage entries above
+PR: https://github.com/cinelelo-droid/veridian-os/pull/554 (draft)
+MERGE_BASE: 01bb2e5c855add228839ad080673a5b9d49a52b1
+FUSION_COMMIT: 666b1fc0e58be76fb897e399c5942f5fbae2e6b2
+Conflicts: .gitignore, TRACK-U, lib.rs EOF only; unioned incoming entries then own END append. linux_leg auto-merged.
+Assertions SHA256 unchanged: f21bff138b4ac689611d71efda04c92d0d497494a3f55f72306dcb818ef93f9e
+Zero authored kernel/src/shared/libveridian/init-loader bytes versus final merge-base.
+Source cap/syscall bodies unchanged; product log byte-identical, SHA256 eb10c863898a1630e4e484d7fe6a937fa945e221276110062bb0b2ac84130cbc
+Own commands: same focused runner as above, current fused repo + base01bb2 candidate overlay. New omissions1085; original assertion file unchanged.
+Head own8/0; base own7/1 (new UART-wiring only).
+Retained foundation head1230/0/19ignored; base1229/1/19ignored; no pre-existing retained heal or newly-red.
+Direct binary commands are in fused-sweep-*.log; no claim of full-suite counts.
+Default ABI check PASS, target check PASS at fused view.
+FEATURED exact RUSTFLAGS/build command above repeated on new base and fused head. Both134+16+11=161PT_LOAD +16stack+1DDENV=178, three segments; lane delta0.
+Head package release artifacts cleaned before measurement. Base build recompiled vmm_smoke (17.21s); head recompiled (21.28s).
+Inherited arm base3888/limit4066=capacity178 exactly fits. No authored loader clauses or literal changes.
+Base ELF SHA256 176742b73f319b750ca264e3023e91802b895e029759229c59ae0945eb4093aa
+Head ELF SHA256 4f9a61524c9133f0ea4948110b44f41d07672b7b9fcab5bc9719128247064125
+Historical inherited-stage bound at62ef is resolved by incoming integration bytes, not this lane.
+Carrier unavailable: no /dev/kvm; guest-mark coverage: not-run remains.
+FULL FUSED HEAD COMMAND (from /tmp):
+RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/workspace/veridian-os CARGO_TARGET_DIR=/workspace/ext-ept-head-host CARGO_BUILD_JOBS=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 cargo +nightly-2026-09-02 test -j1 --manifest-path /workspace/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+Result: SIGKILL; process exit101; no tests executed.
+FULL FUSED BASE COMMAND (pristine01bb2 from /tmp, candidate overlay removed):
+RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/ext-cap-base CARGO_TARGET_DIR=/workspace/ext-ept-base-host CARGO_BUILD_JOBS=1 CARGO_INCREMENTAL=1 CARGO_PROFILE_TEST_DEBUG=0 cargo +nightly-2026-09-02 test -j1 --manifest-path /tmp/ext-cap-base/kernel/tests/r01a-host/Cargo.toml --lib
+Result: deliberately cancelled rustc via SIGTERM after4m18s because head SIGKILL already blocks paired gate; process exit101; no tests executed.
+Baseline cancellation is not represented as OOM/SIGKILL. Original62ef base OOM attempts retained.
+BOUND-CAP-SUITE still applies: full fused newly-red/healed classification not-run/unknown; draft pending larger runner.
+
+VERBATIM FUSED TAIL own-fused-head.log
+CNode retained-root generation epoch: 7 states; 6 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+CNode retained-root generation epoch: 0 states cannot reach a terminal via safe edges
+test r_ext_cap_rights::tests::i2_revocation_totality ... ok
+test r_ext_cap_rights::tests::i1_rights_monotonicity ... ok
+test r_ext_cap_rights::tests::i3_no_rights_laundering ... ok
+test r_ext_cap_rights::tests::i4_door_checks_precede_mutation ... ok
+test r_ext_cap_rights::tests::i6_identical_state_and_call_are_deterministic ... ok
+test r_ext_cap_rights::tests::i5_cspace_isolation_until_explicit_grant ... ok
+test r_ext_cap_rights::tests::production_vmm_carrier_emits_after_nine_checked_calls ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 1241 filtered out; finished in 39.80s
+
+
+VERBATIM FUSED TAIL own-fused-base.log
+
+thread 'r_ext_cap_rights::tests::production_vmm_carrier_emits_after_nine_checked_calls' (153779) panicked at /tmp/ext-cap-base/kernel/tests/r01a-host/src/r_ext_cap_rights.rs:191:9:
+assertion failed: s.contains("if guest_bytes == 1 {\n                                        crate::cap_rights::run();")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test r_ext_cap_rights::tests::production_vmm_carrier_emits_after_nine_checked_calls ... FAILED
+
+failures:
+
+failures:
+    r_ext_cap_rights::tests::production_vmm_carrier_emits_after_nine_checked_calls
+
+test result: FAILED. 7 passed; 1 failed; 0 ignored; 0 measured; 1241 filtered out; finished in 41.60s
+
+error: test failed, to rerun pass `--lib`
+
+VERBATIM FUSED TAIL fused-sweep-head.log
+test vmm_vb1::contract::tests::negotiate_is_typed_never_silent ... ok
+test vmm_vb1::contract::tests::ops_table_is_self_consistent ... ok
+
+test result: ok. 1230 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 58.57s
+
+PROCESS_EXIT=0
+
+VERBATIM FUSED TAIL fused-sweep-base.log
+
+
+failures:
+    r_ext_cap_rights::tests::production_vmm_carrier_emits_after_nine_checked_calls
+
+test result: FAILED. 1229 passed; 1 failed; 19 ignored; 0 measured; 0 filtered out; finished in 48.69s
+
+PROCESS_EXIT=101
+
+VERBATIM FUSED TAIL abi-fused.log
+PASS (bound proof @ 3553a7e24ba7) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 3553a7e24ba7 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+VERBATIM FUSED TAIL fused-vmm-check.log
+...
+5421 |     reirq_tick: u64,
+     |     ^^^^^^^^^^
+
+warning: `vmm_smoke` (bin "vmm_smoke") generated 3 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.95s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+
+VERBATIM FUSED TAIL fused-base-readelf.log
+
+Elf file type is EXEC (Executable file)
+Entry point 0x465c47
+There are 3 program headers, starting at offset 64
+
+Program Headers:
+  Type           Offset   VirtAddr           PhysAddr           FileSiz  MemSiz   Flg Align
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x086000 0x086000 R E 0x1000
+  LOAD           0x087000 0x0000000000486000 0x0000000000486000 0x00f078 0x00f078 R   0x1000
+  LOAD           0x097000 0x0000000000496000 0x0000000000496000 0x00a9c8 0x00a9c8 RW  0x1000
+
+ Section to Segment mapping:
+  Segment Sections...
+   00     .text 
+   01     .echo_srv.text .registry_srv.text .shmem_srv.text .console_srv.text .shell.text .rodata 
+   02     .data .got 
+
+VERBATIM FUSED TAIL fused-head-readelf.log
+
+Elf file type is EXEC (Executable file)
+Entry point 0x465ef3
+There are 3 program headers, starting at offset 64
+
+Program Headers:
+  Type           Offset   VirtAddr           PhysAddr           FileSiz  MemSiz   Flg Align
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x086000 0x086000 R E 0x1000
+  LOAD           0x087000 0x0000000000486000 0x0000000000486000 0x00f140 0x00f140 R   0x1000
+  LOAD           0x097000 0x0000000000496000 0x0000000000496000 0x00a9c8 0x00a9c8 RW  0x1000
+
+ Section to Segment mapping:
+  Segment Sections...
+   00     .text 
+   01     .echo_srv.text .registry_srv.text .shmem_srv.text .console_srv.text .shell.text .rodata 
+   02     .data .got 
+
+VERBATIM FUSED TAIL fused-full-head-j1.log
+
+warning: `r01a-host-invariants` (lib test) generated 686 warnings (run `cargo fix --lib -p r01a-host-invariants --tests` to apply 176 suggestions)
+error: could not compile `r01a-host-invariants` (lib test); 686 warnings emitted
+
+Caused by:
+  process didn't exit successfully: `/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/bin/rustc --crate-name r01a_host_invariants --edition=2024 src/lib.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat --emit=dep-info,link -C embed-bitcode=no --test --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values("pci-program", "r01b-runtime-ipc"))' -C metadata=da56bdb40b6514d9 -C extra-filename=-a83d0ab8cadde72a --out-dir /workspace/ext-ept-head-host/debug/build/r01a-host-invariants/a83d0ab8cadde72a/out -C strip=debuginfo -L dependency=/workspace/ext-ept-head-host/debug/build/byteorder/57e672eb924ac35f/out -L dependency=/workspace/ext-ept-head-host/debug/build/hash32/50b39ebbb238de19/out -L dependency=/workspace/ext-ept-head-host/debug/build/heapless/ced4822a36431209/out -L dependency=/workspace/ext-ept-head-host/debug/build/microtensor-kv-cache/e77d065a98af3c14/out -L dependency=/workspace/ext-ept-head-host/debug/build/stable_deref_trait/8c8a21628ea9d8cd/out -L dependency=/workspace/ext-ept-head-host/debug/build/veridian-ipc-model/dd592c27e08f4a4f/out --extern heapless=/workspace/ext-ept-head-host/debug/build/heapless/ced4822a36431209/out/libheapless-ced4822a36431209.rlib --extern heapless=/workspace/ext-ept-head-host/debug/build/heapless/ced4822a36431209/out/libheapless-ced4822a36431209.rmeta --extern microtensor_kv_cache=/workspace/ext-ept-head-host/debug/build/microtensor-kv-cache/e77d065a98af3c14/out/libmicrotensor_kv_cache-e77d065a98af3c14.rlib --extern microtensor_kv_cache=/workspace/ext-ept-head-host/debug/build/microtensor-kv-cache/e77d065a98af3c14/out/libmicrotensor_kv_cache-e77d065a98af3c14.rmeta --extern veridian_ipc_model=/workspace/ext-ept-head-host/debug/build/veridian-ipc-model/dd592c27e08f4a4f/out/libveridian_ipc_model-dd592c27e08f4a4f.rlib --extern veridian_ipc_model=/workspace/ext-ept-head-host/debug/build/veridian-ipc-model/dd592c27e08f4a4f/out/libveridian_ipc_model-dd592c27e08f4a4f.rmeta` (signal: 9, SIGKILL: kill)
+
+VERBATIM FUSED TAIL fused-full-base-j1.log
+
+warning: `r01a-host-invariants` (lib test) generated 684 warnings (5 duplicates) (run `cargo fix --lib -p r01a-host-invariants --tests` to apply 169 suggestions)
+error: could not compile `r01a-host-invariants` (lib test); 684 warnings emitted
+
+Caused by:
+  process didn't exit successfully: `/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/bin/rustc --crate-name r01a_host_invariants --edition=2024 src/lib.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat --emit=dep-info,link -C embed-bitcode=no --test --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values("pci-program", "r01b-runtime-ipc"))' -C metadata=370b693a1f5475cf -C extra-filename=-01342a3d39bd6285 --out-dir /workspace/ext-ept-base-host/debug/build/r01a-host-invariants/01342a3d39bd6285/out -C incremental=/workspace/ext-ept-base-host/debug/incremental -C strip=debuginfo -L dependency=/workspace/ext-ept-base-host/debug/build/byteorder/57e672eb924ac35f/out -L dependency=/workspace/ext-ept-base-host/debug/build/hash32/50b39ebbb238de19/out -L dependency=/workspace/ext-ept-base-host/debug/build/heapless/ced4822a36431209/out -L dependency=/workspace/ext-ept-base-host/debug/build/microtensor-kv-cache/60444f978e704ee5/out -L dependency=/workspace/ext-ept-base-host/debug/build/stable_deref_trait/8c8a21628ea9d8cd/out -L dependency=/workspace/ext-ept-base-host/debug/build/veridian-ipc-model/81c102f7a8e134f5/out --extern heapless=/workspace/ext-ept-base-host/debug/build/heapless/ced4822a36431209/out/libheapless-ced4822a36431209.rlib --extern heapless=/workspace/ext-ept-base-host/debug/build/heapless/ced4822a36431209/out/libheapless-ced4822a36431209.rmeta --extern microtensor_kv_cache=/workspace/ext-ept-base-host/debug/build/microtensor-kv-cache/60444f978e704ee5/out/libmicrotensor_kv_cache-60444f978e704ee5.rlib --extern microtensor_kv_cache=/workspace/ext-ept-base-host/debug/build/microtensor-kv-cache/60444f978e704ee5/out/libmicrotensor_kv_cache-60444f978e704ee5.rmeta --extern veridian_ipc_model=/workspace/ext-ept-base-host/debug/build/veridian-ipc-model/81c102f7a8e134f5/out/libveridian_ipc_model-81c102f7a8e134f5.rlib --extern veridian_ipc_model=/workspace/ext-ept-base-host/debug/build/veridian-ipc-model/81c102f7a8e134f5/out/libveridian_ipc_model-81c102f7a8e134f5.rmeta` (signal: 15, SIGTERM: termination signal)
+
+FINAL FUSED EVIDENCE SHA256:
+f46cebee81570aedc5c4ced4af2cec9cd236b2a07e1685d9b8f8e63164bf50ed  abi-fused.log
+1bd7ac4c403bc69fb84411dc5eae8febff5dc3b274b313ef3f5fc114c3c4e2b1  fused-base-build.log
+c9035a6ee463b5f3b418a520368b93298bf90ac778cb4a29f76aef69fcd15c7b  fused-base-clean.log
+6d09e99744cfaacf456258a941b24b4e5e0842d1924b8248c837b05a07c753d2  fused-base-readelf.log
+5c6e391e33a313bbd581deed61fc9c6d401889de1c28c38abd5c61ddab03a442  fused-focused-inputs-base.txt
+5c6e391e33a313bbd581deed61fc9c6d401889de1c28c38abd5c61ddab03a442  fused-focused-inputs-head.txt
+957ae8ff6dd2dabd13cb94d7fbd6f25ba9f76ab7745c40ef68d96102182f80e5  fused-focused-omitted-base.txt
+957ae8ff6dd2dabd13cb94d7fbd6f25ba9f76ab7745c40ef68d96102182f80e5  fused-focused-omitted-head.txt
+89f50e44d9fc09350ca46536dfa01ca8a28ba475eeb4f2ef57a1a245c3122eaf  fused-focused-root-base.txt
+811d3ff945fc7c57faf54ef441b4b86d483ee40d339cff4b4bb1cfe4034de8b9  fused-focused-root-head.txt
+28d4ebd5911c78790426a66b9a3156f48dd497e6632c15d82bd01c6d87651018  fused-full-base-j1.log
+67adf254832f49b41f1d461963941efe0c7434aeee8e21f3c2ab1bff6d0ac57e  fused-full-head-j1.log
+f94747a90b7bc42d422204c43b7712eb76ad1bbf0b16ff095db4454ccb299c5d  fused-head-build.log
+a6d33643e1beb307928306bc6f4b7affa59a681a527b2d80f6606db6111c0262  fused-head-clean.log
+a97d17af3e26364651c5e969322f4bfa916a1a1bba3b019894014a30c4a61a51  fused-head-readelf.log
+276dd1fc74cfe0b3b9159af1c28b827352094e2a7e985c300abd6687f056d3c7  fused-sweep-base.log
+58e25f07e29972f078b12b7976125bbe7881ccd0159c46f72cf7501d57f29fb5  fused-sweep-head.log
+11eb6ac083c00d781334c8ebdbf3fc64939eff728898e764e4889252d86da167  fused-vmm-check.log
+186a3e54e09bfce576abcdf8c3472f419b790bdda61dca25e85bdceafd321541  own-fused-base.log
+aadb10444cf4582213d7dbea80209a8e9ca932d56ce2be7f83803f903b7cc6ff  own-fused-head.log

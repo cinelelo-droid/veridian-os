@@ -1,5 +1,34 @@
 # EXT-CAP-RIGHTS: CNode rights composition
 
+## Final fused view (PR #554)
+
+Integration fusion `666b1fc0e58be76fb897e399c5942f5fbae2e6b2` makes the PR
+merge-base `01bb2e5c855add228839ad080673a5b9d49a52b1`. The three EOF
+registration conflicts were unioned, keeping the incoming declarations/rows
+and appending this lane at END. Assertions remain byte-identical to the
+original b389b6fd9 source freeze (SHA256 f21bff138b4ac689611d71efda04c92d0d497494a3f55f72306dcb818ef93f9e).
+Production cap/syscall bodies are unchanged; re-derived products remain
+470/3810/0, 16768/16736/0 and 7/6/0. Own pins are again 8/0 on fused head,
+7/1 on the candidate-overlaid new base (only the new UART hook is absent).
+The paired retained foundation sweep is again head 1230/0/19 ignored versus
+base 1229/1/19 ignored. No pre-existing retained failure is healed.
+
+The final FEATURED union is **134+16+11=161 PT_LOAD pages +16 stack +1
+DDENV=178** at both new base and fused head, three segments, lane delta zero.
+The inherited **base3888/limit4066 capacity178 exactly fits**; no loader bytes
+are authored by this lane. This supersedes the old-view inherited-stage
+bound below. Base ELF SHA256:
+`176742b73f319b750ca264e3023e91802b895e029759229c59ae0945eb4093aa`.
+Fused-head ELF SHA256:
+`4f9a61524c9133f0ea4948110b44f41d07672b7b9fcab5bc9719128247064125`.
+The merged target check and default ABI gate pass. The current full-suite
+attempts and red-set status are recorded in the final sidecar addendum.
+Carrier remains unavailable without /dev/kvm; guest coverage remains not-run.
+
+The earlier sections and evidence preserve the initial 62ef731dd view and
+its bounds. They are historical where this fused-view addendum supersedes
+the merge-base, ELF and stage_span measurements.
+
 Branch `feat/ext-cap-rights`, forked from fetched integration tip
 `62ef731dddd28c9dde3fce2bf470df8fe4653ab6`. Production edits are confined to
 `vmm_smoke/src`. Kernel, shared, libveridian and loader bytes are read-only.
@@ -271,3 +300,17 @@ mapping restored the gate's verified integration bound. Intermediate
 fallback-to-history failures (five old manifest transitions), the CI-style
 merge-base PASS and the final default PASS are all preserved. No checker,
 manifest, amendment or frozen-source bytes were changed to obtain the PASS.
+
+
+Final full-suite status at the fused view: the one-job/no-debug head compile
+was SIGKILLed. The pristine new-base compile was attempted with one job,
+no debug info and incremental compilation, then explicitly SIGTERMed after
+4m18s because the failed head compile already blocked the paired gate.
+**That baseline termination was deliberate, not an OOM claim.** Original
+62ef731dd baseline attempts did SIGKILL. Full fused newly-red/healed sets
+remain not-run/unknown. Own and retained-foundation results above executed
+on both fused views; the larger-runner full gate is the remaining draft bound.
+A CPtr names its current slot binding: a fresh cap minted under surviving
+explicit authority may reuse that slot without reviving a revoked cap.
+The epoch checks retained generation-stamped caps and uses a fresh-authority
+positive control; it does not claim permanent denial for future new grants.

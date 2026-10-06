@@ -1641,6 +1641,5 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/corr-w25-userfaultfd/).
 !kernel/logs/corr-w25-userfaultfd/**/*.log
 !kernel/logs/corr-w25-userfaultfd/**/*.txt
-
 !kernel/logs/ext-cap-rights/**/*.log
 !kernel/logs/ext-cap-rights/**/*.txt
