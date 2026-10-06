@@ -12451,6 +12451,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_posix_mq", /* Re-aim (w25-posix-mq): this lane's pin mod admitted sorted */
         "r_w25_posix_timer", /* Re-aim (w25-posix-timer): this lane's pin mod admitted sorted */
         "r_w25_process_lifecycle", /* Re-aim (w25-process-lifecycle): this lane's pin mod admitted sorted */
+        "r_w25_process_vm", /* Re-aim (w25-process-vm): this lane's pin mod admitted sorted */
         "r_w25_pthread", /* Re-aim (w25-pthread): this lane's pin mod admitted sorted */
         "r_w25_ptrace", /* Re-aim (w25-ptrace): this lane's pin mod admitted sorted */
         "r_w25_rlimit_rusage", /* Re-aim (w25-rlimit-rusage): this lane's pin mod admitted sorted */
@@ -13489,6 +13490,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-posix-timer |", /* Re-aim (corr-w25-posix-timer): corr ledger row admitted pair-adjacent to the impl/rev rows */
         "| w25-process-lifecycle |", /* Re-aim (w25-process-lifecycle): this lane's ledger row admitted sorted */
         "| w25-process-lifecycle-rev |", /* Re-aim (rev-w25-process-lifecycle): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-process-vm |", /* Re-aim (w25-process-vm): this lane's ledger row admitted sorted */
         "| w25-pthread |", /* Re-aim (w25-pthread): this lane's ledger row admitted sorted */
         "| w25-pthread-rev |", /* Re-aim (rev-w25-pthread): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-ptrace |", /* Re-aim (w25-ptrace): this lane's ledger row admitted sorted */
@@ -25348,3 +25350,21 @@ pub mod r_corr_w25_getrandom;
 // successor_admits hatch.
 /* Re-aim (corr-w25-io-uring): this lane's END decl */
 pub mod r_corr_w25_io_uring;
+
+// Lane `w25-process-vm`: the first cross-process-memory e2e in
+// the guest -- a -nostdlib initramfs persona forks a child that
+// posts {buf, scratch, word0} down a pipe, reads the child's
+// buffer through process_vm_readv byte-exact, writes a payload
+// through process_vm_writev, exercises the -EFAULT / oversized /
+// -ESRCH honest bounds, and reaps via wait4. The carrier's
+// `w25pv` census counts all eleven stage marks plus the cnt
+// mark's rd/wr bytes-moved fields. Pin
+// kernel/tests/r01a-host/src/r_w25_process_vm.rs; lane doc
+// docs/tracku/W25_PROCESS_VM.md; sidecar
+// kernel/logs/solo-integration/w25-process-vm.cmd.txt; gate logs
+// kernel/logs/w25-process-vm/. .gitignore +2 negations
+// !kernel/logs/w25-process-vm/**/*.{log,txt}. TRACK-U +1 END row
+// | w25-process-vm |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (w25-process-vm): this lane's END decl */
+pub mod r_w25_process_vm;
