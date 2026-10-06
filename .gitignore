@@ -1768,3 +1768,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # literals + paired suite comms) under kernel/logs/rev-w25-syncfs/.
 !kernel/logs/rev-w25-syncfs/**/*.log
 !kernel/logs/rev-w25-syncfs/**/*.txt
+
+# corr-w25-syncfs corrective lane gate logs (paired
+# base-vs-head suite legs + FAILED-name comm) under
+# kernel/logs/corr-w25-syncfs/.
+!kernel/logs/corr-w25-syncfs/**/*.log
+!kernel/logs/corr-w25-syncfs/**/*.txt

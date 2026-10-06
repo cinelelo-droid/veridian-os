@@ -342,3 +342,36 @@ base-failed.txt / base-suite.log / head-failed.txt /
 head-suite.log / suite-comm.txt / suite-failed-diff.txt /
 suite-healed-diff.txt (the paired suite legs), abi-freeze.txt
 (the freeze tail).
+
+## Corrective addendum (corr-w25-syncfs)
+
+Lane `corr/w25-syncfs` (branched off
+`origin/wave1/integration` tip `b7ff9f4ed` -- the tip
+carrying this review's own merge, so no fuse was needed)
+closes the four lane-side findings; F-5 was
+integrator-healed at this review's merge and is verified
+green at base. The frozen `defect_*_w25fs_rev*` pins
+assert the healed states; the four lane-side ones hold at
+this lane's head. Closures keyed to the FIXED clauses
+verbatim.
+
+| id | status | closure |
+|----|--------|---------|
+| F-W25FS-REV-1 | CLOSED | the sidecar's ambient-census block pairs each foreign `done:` row with its real carrier offset -- w22 :117627, w25 :117628, w14 blk :117629 -- re-derived against the committed carrier (the recorded pairings were seven lines early and named the w15 blk / w22 b2 staging / w22 img wb rows); the quoted census values were verbatim all along |
+| F-W25FS-REV-2 | CLOSED | the lane doc names the true geometry: `disk.img` = 1,114,112 B = 2,176 sectors (the 1 MiB figure is the inner fs.img member, ext2 blocks=1024 x 1024 B), the MBR type-0x83 partition is LBA 128 length 2048 sectors (the kernel's own wire `pz=2048` agrees), the ext2 fs spans sectors 128..2175 -- re-derived live by re-running the pack and decoding the packed member's MBR |
+| F-W25FS-REV-3 | CLOSED | the grafted clause's falsified provenance labels are corrected in place: `e3124bdd..` is relabeled the lane-tip `9d858e44c` measure it always was (sha retained verbatim), the contiguous falsified `merged-tip ELF sha256 e3124bdd..` literal is broken, and a `Re-aim (corr-w25-syncfs, F-W25FS-REV-3 heal)` clause records the closure at the mega-line END -- the integrator clause's merged-tip `df29843dd` measure (`dc9e2373..` = 169 PT_LOAD (142+16+11) = demand 186) already stood honest and the armed band covers it, so no re-arm was owed |
+| F-W25FS-REV-4 | CLOSED | the sweep scopes its zero-claim to the mark-driven persona counters and names the ambient exceptions verbatim in-window: w25gr :117698 (`rqf=2 rqb=128 rqq=2`), w25rtc :117659 (`idx=32 drd=30 dwr=2 uip=6 bcd=19 sts=5`), w25mf :117663 (u64::MAX never-staged sentinels), plus the w25fp/w25fm `img=1`/`stq=250`/`stq=66` staged-stream nonzeros |
+| F-W25FS-REV-5 | CLOSED | integrator-healed at this review's merge `b7ff9f4ed`: `r_rev_w25_mremap`'s arm-site literals re-derived to the post-union sites and `r_rev_w10_guest_tick`'s TRACK-U census re-counted 984 -> 990; verified green at base, no lane edit owed. Note: this lane's own +1 END row re-arms the row census to 991 at head -- the same END-row cascade class this finding recorded; the integrator re-heals at this lane's merge |
+
+Defect pins:
+`defect_n_w25fs_rev1_census_offsets_fabricated`,
+`defect_n_w25fs_rev2_disk_geometry_falsified`,
+`defect_n_w25fs_rev3_graft_mislabels_lane_tip`,
+`defect_n_w25fs_rev4_foreign_sweep_ambient`,
+`defect_n_w25fs_rev5_merge_cascade_misses` in
+`kernel/tests/r01a-host/src/r_rev_w25_syncfs.rs` -- the
+first four flip green lane-side (paired base-vs-head
+suite comm, verbatim under `kernel/logs/corr-w25-syncfs/`);
+the fifth is green at base (integrator heal) and re-arms
+head-only on this lane's +1 END row -- the same
+integrator-owned cascade class, not a lane defect.
