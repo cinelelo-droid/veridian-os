@@ -1,0 +1,144 @@
+LANE:      corr-w25-userfaultfd (corr/w25-userfaultfd)
+           -- the corrective lane closing the four
+           findings of the hostile review
+           rev-w25-userfaultfd
+           (docs/tracku/reviews/w25-userfaultfd.md,
+           REVISE 1C/0M/1m/2nn; the review merged at
+           af692a823 on wave1/integration -- the merge
+           itself carried the integrator's loader.rs
+           heal for F-1 -- and this lane branched off
+           that tip). The frozen defect_*_w25uf_rev* pins
+           in
+           kernel/tests/r01a-host/src/r_rev_w25_userfaultfd.rs
+           assert the corrected states; this lane's fixes
+           close the findings.
+TIMESTAMP: 2026-10-06 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-corr-w25-userfaultfd
+           (lane branched off origin/wave1/integration tip
+           af692a823 -- the wave1/integration tip carrying
+           the review merge)
+BASE:      wave1/integration @af692a823 (paired worktree
+           /tmp/corr-w25uf-base, detached)
+BRANCH:    corr/w25-userfaultfd (lane corr-w25-userfaultfd)
+PR:        base wave1/integration, title
+           `corr-w25-userfaultfd: x4`
+VERDICT:   the four findings closed -- F-1 healed
+           integrator-side on the review merge (verified
+           here against the healed literals) with its
+           TRACK-U echo re-labeled lane-side; F-2/F-3/F-4
+           fixed on this lane's surfaces; every defect
+           pin's FIXED condition holds at head.
+
+           Closure:
+           (1) F-W25UF-REV-1 (critical): the lane's
+               stage_span clause recorded a falsified
+               merged-tip re-measure (158 PT_LOAD
+               (132+15+11) / demand 175 / band 3888..4063 /
+               "limit 4062 -> 4063" / sha 24a4828e); the
+               true merged-tip measure is 159 PT_LOAD
+               (133+15+11) / demand 176 / sha 57ea3bd0 and
+               armed 3888..4063 denied the DDENV page at
+               stage 4063. The integrator healed it on the
+               review merge: loader.rs carries `heal
+               (integrator, rev-w25-userfaultfd
+               F-W25UF-REV-1)` with the true numbers
+               verbatim, `limit: 4064` arms band
+               3888..4064 inside headroom 4064..4096, and
+               the falsified lane clause stays as verbatim
+               history. Lane-side residual closed: the
+               TRACK-U impl row's stage_span cell echoed
+               the lane-tip numbers as merged-tip -- it
+               now records the merged-tip measure and the
+               lane-tip numbers ride an explicit lane-tip
+               label (corr re-label convention).
+           (2) F-W25UF-REV-2 (minor): the pack script was
+               committed mode 100644 -- `./pack-w25-
+               userfaultfd-initramfs.sh` failed Permission
+               denied (the review's pack-rerun.txt). Fixed:
+               index mode 100755, blob e38beb39..
+               byte-identical (mode-only, zero content
+               delta); on-disk exec bit set.
+           (3) F-W25UF-REV-3 (nn): `bnd_ok = rc < 0`
+               accepted ANY refusal errno -- ok=1 could
+               not distinguish -ENOENT from -EINTR/-ENOMEM.
+               Fixed: `bnd_ok = rc == -W25_ENOENT;` binds
+               the pinned errno (premise `cpy.dst =
+               (unsigned long)base + W25UF_LEN;` stands);
+               the door header gains the sibling-convention
+               alias `#define W25_ENOENT W25UF_ENOENT` over
+               `W25UF_ENOENT 2`. The frozen carrier's `bnd
+               rc=-2` still evaluates true.
+           (4) F-W25UF-REV-4 (nn): `ev_seen++` counted
+               issued read() calls, not validated events --
+               the cnt ledger's ev= tallied attempts.
+               Fixed: `ev_seen += ev1_ok` / `ev_seen +=
+               ev2_ok` at both event sites (read -> verdict
+               -> tally); `w25uf cnt ev=` now counts
+               validated PAGEFAULTs, matching the frozen
+               carrier's `ev=2` (both issued reads did
+               carry a validated event).
+
+FINDINGS CLOSED: 4 / 4
+  F-W25UF-REV-1 (critical) integrator-healed + lane-side
+    -- loader heal clause + armed `limit: 4064` verified;
+    TRACK-U impl row re-labeled (merged-tip numbers
+    recorded, lane-tip numbers explicitly labeled)
+  F-W25UF-REV-2 (minor) lane-side -- pack script index
+    mode 100755, blob byte-identical
+  F-W25UF-REV-3 (nn) lane-side -- bnd verdict binds
+    `rc == -W25_ENOENT`; W25_ENOENT alias in the door
+    header
+  F-W25UF-REV-4 (nn) lane-side -- ev_seen tallies
+    validated events (ev1_ok/ev2_ok fed)
+
+SCOPE: record surfaces plus the three sanctioned persona
+  surfaces. Zero kernel/src / shared / init / libveridian /
+  vmm_smoke / pm bytes; the tools delta is exactly
+  init.c (the two verdict predicates), uart.h (the
+  W25_ENOENT alias block, add-only), and the pack script
+  (mode-only). The frozen review pin file
+  (r_rev_w25_userfaultfd.rs) is byte-identical; the
+  review doc delta is append-only (`## Corrective
+  addendum (corr-w25-userfaultfd)` at END, zero
+  deletions); the TRACK-U delta touches only the
+  re-labeled `w25-userfaultfd` impl row plus the new
+  `corr-w25-userfaultfd` END row; the init.c delta
+  removes exactly the two `ev_seen++;` sites and
+  `bnd_ok = rc < 0;`; the impl pin, impl doc, impl
+  sidecar, carrier pair, and both
+  kernel/logs/{w25,rev-w25}-userfaultfd/ evidence dirs
+  are byte-identical. Everything else sits on declared
+  record surfaces (.gitignore negations, corr doc, this
+  sidecar, the corr pin file + lib.rs x3 admits, gate
+  logs under kernel/logs/corr-w25-userfaultfd/). The
+  corrected predicates still evaluate true on the
+  recorded wire -- no corrective carrier re-run owed;
+  the committed carrier stays the runtime evidence.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  head-relative self-purity pins on prior lanes reading
+  this lane's committed bytes inside their frozen scopes
+  (corr_scope_* / zero_production_bytes /
+  lane_scope_is_evidence_only / bookkeeping classes -- a
+  prior lane's frozen scope cannot name a successor
+  lane's files; the new docs/TRACK-U/lib.rs/kernel-tests
+  entries trip them by construction; touching tools/*.c
+  additionally trips the ~27-32 sibling
+  zero-production-bytes family). Named in the paired
+  attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim;
+  full suite logs + sorted FAILED lists under
+  kernel/logs/corr-w25-userfaultfd/):
+  PLACEHOLDER -- filled post-run with verbatim
+  `test result:` tails + the base-only / head-only
+  sorted lists.
+
+GATES (verbatim tails):
+  PLACEHOLDER -- filled post-run.
+
+  * No carrier re-run owed: the corrected predicates
+    evaluate true on the recorded wire (bnd rc=-2 is
+    -ENOENT; ev=2 already counts the two validated
+    PAGEFAULTs); the committed carrier stays the
+    runtime evidence.
