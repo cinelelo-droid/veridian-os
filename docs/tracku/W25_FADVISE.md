@@ -6,8 +6,10 @@
 This lane lands the first **fadvise64(2)** path in the guest:
 `fadvise64` (syscall 221 -- the `posix_fadvise` door) exercised
 natively by the guest kernel for its own caller across the
-whole advisory surface -- POSIX_FADV_NORMAL / RANDOM /
-SEQUENTIAL / WILLNEED / DONTNEED / NOREUSE on a real file, the
+whole advisory surface -- POSIX_FADV_NORMAL /
+POSIX_FADV_RANDOM / POSIX_FADV_SEQUENTIAL /
+POSIX_FADV_WILLNEED / POSIX_FADV_DONTNEED /
+POSIX_FADV_NOREUSE on a real file, the
 ranged offset+len doors, the whole-file len-0 doors, and every
 refusal door the ABI admits. The guest already proves the file
 surfaces the advice rides on (w25-fileio-persist's write+
@@ -21,10 +23,11 @@ binary packed as a standalone initramfs (no busybox), the
 whole-line COM1 emits built by the shared `w25-proc-uart.h`
 helpers plus this lane's `w25-fadvise-uart.h` door header
 (pread64 17 / fadvise64 221, the POSIX_FADV_NORMAL 0 /
-RANDOM 1 / SEQUENTIAL 2 / WILLNEED 3 / DONTNEED 4 / NOREUSE 5
-advice words, the EBADF/EINVAL/ESPIPE errnos, and the
-four-argument syscall form fadvise64's fd/offset/len/advice
-rides).
+POSIX_FADV_RANDOM 1 / POSIX_FADV_SEQUENTIAL 2 /
+POSIX_FADV_WILLNEED 3 / POSIX_FADV_DONTNEED 4 /
+POSIX_FADV_NOREUSE 5 advice words, the EBADF/EINVAL/ESPIPE
+errnos, and the four-argument syscall form fadvise64's
+fd/offset/len/advice rides).
 
 The lane proves the whole contract honestly:
 
