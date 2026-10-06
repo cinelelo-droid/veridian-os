@@ -1832,6 +1832,13 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/corr-w25-vfs-links/.
 !kernel/logs/corr-w25-vfs-links/**/*.log
 !kernel/logs/corr-w25-vfs-links/**/*.txt
+
+# corr-w25-statfs lane gate logs (paired suite tails +
+# attribution comms + defect-flip scoped list) under
+# kernel/logs/corr-w25-statfs/.
+!kernel/logs/corr-w25-statfs/**/*.log
+!kernel/logs/corr-w25-statfs/**/*.txt
+
 # w25-irq-delivery-fixes lane gate logs (base-vs-head
 # paired suite legs, pre/post-fix witness products, lane
 # sidecar evidence) under kernel/logs/w25-irq-delivery-fixes/.
