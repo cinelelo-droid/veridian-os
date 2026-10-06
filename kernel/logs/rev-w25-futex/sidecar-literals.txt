@@ -1,0 +1,36 @@
+rev-w25-futex sidecar-literals -- every declared value re-derived
+sidecar: kernel/logs/solo-integration/w25-futex.cmd.txt
+
+== declared mark offsets vs actual carrier ==
+  :30336 declared 'w25fw printk-mute rc=1' -> MATCH
+  :31252 declared 'w25fw echo-off n/a' -> MATCH
+  :32023 declared 'w25fw mounts=0' -> MATCH
+  :33081 declared 'w25fu ini pid=1 ppid=0 ok=1' -> MATCH
+  :34007 declared 'w25fu ega rc=-11 ok=1' -> MATCH
+  :34888 declared 'w25fu ewk rc=0 ok=1' -> MATCH
+  :36300 declared 'w25fu tmo rc=-110 ms=50 ok=1' -> MATCH
+  :37534 declared 'w25fu map stk=00007f383f85d000 ok=1' -> MATCH
+  :38691 declared 'w25fu crt tid=375 ptid=375 ok=1' -> MATCH
+  :40167 declared 'w25fu wak waits=1 woke=1 val=1 wkr=1 ok=1' -> MATCH
+  :41643 declared 'w25fu prv waits=1 woke=1 val=1 wkr=1 ok=1' -> MATCH
+  :43361 declared 'w25fw dbg kid=375 arm=1 arm2=1 ca=1 cb=1 ctid=375' -> MATCH
+  :45036 declared 'w25fu ext waits=1 woke=1 ctid=0 kid=375 ok=1' -> MATCH
+  :45918 declared 'w25fu zro rc=0 ok=1' -> MATCH
+  :46800 declared 'w25fu unm rc=0 ok=1' -> MATCH
+  :48342 declared 'w25fu cnt w=5 e=1 t=1 z=2 k=5 n=2 pw=1 thr=1 ok=1' -> MATCH
+  :50698 declared 'w25fu all ini=1 ega=1 ewk=1 tmo=1 map=1 crt=1' -> MATCH
+  17/17 declared offsets reproduce verbatim
+
+== declared shas ==
+138:  2590e28c2d4030acae935ef68782c4b46ded00ea0def5294a34da5c8b1ffbf71
+140:  8e07e6f0ad4b820cab0fc76c93abea88c37eb1c5335341dcfc93a4c2de2f1703
+143:  dc2b866164cee7f2b649fe0f36a2492f3b18e9d706a3e15fcaaf0fa6822a1b5d
+165:  ee36061c7a0166dc3705d53add20052e8b3804244f0cadea42325e16a73ca609,
+238:  ELF rebuild Finished clean (43.30s; sha dc2b8661..
+244:  pack re-produced init `2590e28c..` + cpio `8e07e6f0..`
+
+== recomputed ==
+ee36061c7a0166dc3705d53add20052e8b3804244f0cadea42325e16a73ca609  kernel/logs/w25-futex/carrier-release.host-smp1-m768.log
+init: 2590e28c2d4030acae935ef68782c4b46ded00ea0def5294a34da5c8b1ffbf71
+cpio: 8e07e6f0ad4b820cab0fc76c93abea88c37eb1c5335341dcfc93a4c2de2f1703
+merged-tip ELF: dc2b866164cee7f2b649fe0f36a2492f3b18e9d706a3e15fcaaf0fa6822a1b5d

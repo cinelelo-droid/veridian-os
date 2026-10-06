@@ -32,14 +32,16 @@ appears nowhere in this lane's authored bytes.
 One `-nostdlib` static binary as `/init`, packed as a
 standalone initramfs (the stock payload's /init is a busybox
 shell and cannot be this lane's driver). The pack also
-authors `disk.img` (1 MiB, 2048 sectors) inside the same
+authors `disk.img` (1,114,112 bytes = 2,176 sectors; the
+inner `fs.img` member is the 1 MiB one -- ext2 blocks=1024
+x 1024 B) inside the same
 cpio -- the VMM stages it onto the virtio-blk backing exactly
 like the w22/w25mf precedents:
 
 - sector 0: MBR, signature `0x55AA`, one type-`0x83` Linux
-  partition at LBA 128, length 1920 sectors.
+  partition at LBA 128, length 2048 sectors.
 - sector 1: the lane tag `VERIDIAN-W25FS-IMG`.
-- sectors 128..2047: a deterministic ext2-layout filesystem
+- sectors 128..2175: a deterministic ext2-layout filesystem
   produced by `mke2fs -t ext2 -b 1024 -O none` over a
   populated dir (`/w25fs-b.bin`, 4 KiB of `0x5a`), with
   `E2FSPROGS_FAKE_TIME=1` + a pinned `-U` uuid +

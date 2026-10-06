@@ -1,0 +1,5 @@
+test r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes ... FAILED
+test r_rev_w21_console_open::tests::zero_unowned_production_bytes ... FAILED
+test r_rev_w25_futex::tests::defect_n_w25fu_rev1_fail_mark_not_skipped ... FAILED
+test r_rev_w25_futex::tests::review_surfaces_present ... FAILED
+test r_rev_w25_sched::tests::impl_bookkeeping_verbatim ... FAILED

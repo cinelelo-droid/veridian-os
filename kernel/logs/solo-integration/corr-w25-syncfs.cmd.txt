@@ -1,0 +1,237 @@
+LANE:      corr-w25-syncfs (corr/w25-syncfs)
+           -- the corrective lane closing the four
+           lane-side findings of the hostile review
+           rev-w25-syncfs
+           (docs/tracku/reviews/w25-syncfs.md,
+           REVISE 0C/0M/0m/5nn; the review merged at
+           b7ff9f4ed on wave1/integration and this lane
+           branched off that tip -- the review merge was
+           already in, so no fuse was needed). The frozen
+           defect_*_w25fs_rev* pins in
+           kernel/tests/r01a-host/src/r_rev_w25_syncfs.rs
+           assert the corrected states; this lane's fixes
+           close the findings.
+TIMESTAMP: 2026-10-06 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-corr-w25-syncfs
+           (lane branched off origin/wave1/integration tip
+           b7ff9f4ed -- the tip carrying this review's own
+           merge)
+BASE:      wave1/integration @b7ff9f4ed (paired worktree
+           /tmp/corr-syncfs-base, detached)
+BRANCH:    corr/w25-syncfs (lane corr-w25-syncfs)
+PR:        base wave1/integration, title
+           `corr-w25-syncfs: x4`
+VERDICT:   the four lane-side findings closed -- the
+           impl sidecar's ambient-census offsets were
+           fabricated (paired each foreign done: row seven
+           lines early, naming the w15 blk / w22 b2
+           staging / w22 img wb rows), the lane doc's
+           disk.img geometry was falsified (claimed
+           "1 MiB, 2048 sectors" / "length 1920 sectors" /
+           "128..2047" while the packed image is
+           1,114,112 B = 2,176 sectors with a type-0x83
+           partition at LBA 128 length 2048 and the fs on
+           sectors 128..2175), the grafted loader clause's
+           union-ELF sha was labeled 'merged-tip' when it
+           is byte-exact the LANE-TIP 9d858e44c build
+           (e3124bdd.. = 167 PT_LOAD pages (140+16+11) =
+           demand 184; the true merged-tip df29843dd
+           rebuild is dc9e2373.. = 169 PT_LOAD pages
+           (142+16+11) = demand 186, already recorded
+           honestly by the adjacent integrator clause),
+           and the foreign-census sweep claimed the
+           siblings' persona rows stay all-zero while the
+           same wire carried w25gr's rqf=2 rqb=128 rqq=2
+           (:117698), w25rtc's idx=32 drd=30 dwr=2 uip=6
+           bcd=19 sts=5 (:117659), w25mf's u64::MAX
+           sentinels (:117663), and the w25fp/w25fm
+           img=1 + stq=250/stq=66 staged-stream nonzeros
+           (:117664/:117665). The fifth finding is
+           integrator-owned (the review merge's own
+           supersession cascade) and was healed at
+           b7ff9f4ed -- verified green at base. Every
+           defect pin's FIXED condition holds at head.
+
+           Closure:
+           (1) F-W25FS-REV-1 (nn): the ambient-census
+               block re-pairs each row with its real
+               carrier offset (w22 :117627, w25 :117628,
+               w14 blk :117629) re-derived live against
+               the committed carrier; the heal
+               annotation names what was wrong.
+           (2) F-W25FS-REV-2 (nn): the doc states the
+               true geometry (1,114,112 B = 2,176
+               sectors; partition LBA 128 length 2048;
+               fs on sectors 128..2175) re-derived live
+               by re-running the pack and decoding the
+               produced disk.img member's MBR fields.
+           (3) F-W25FS-REV-3 (nn): the falsified
+               contiguous `merged-tip ELF sha256
+               e3124bdd..` literal broken in place, sha
+               retained verbatim relabeled `lane-tip ELF
+               sha256`, falsified-label disclosure
+               inline, and the `Re-aim (corr-w25-syncfs,
+               F-W25FS-REV-3 heal)` clause at the
+               mega-line END (+0 lines). No re-arm owed:
+               the armed band covers demand 186
+               (4074 = 3888 + 186 <= limit).
+           (4) F-W25FS-REV-4 (nn): the zero-claim scoped
+               to the mark-driven persona counters and
+               the sweep names every ambient exception
+               with its real offset inside the defect
+               pin's 2600-char window.
+           (5) F-W25FS-REV-5 (nn): integrator-healed at
+               b7ff9f4ed (mremap arm-site literals
+               re-derived; w10 census 984 -> 990) --
+               verified green at base. This lane's own
+               +1 END row re-arms the live census to
+               991 at head, the same END-row cascade
+               class, integrator-owned.
+
+FINDINGS CLOSED: 4 lane-side + 1 integrator-healed / 5
+
+SCOPE: the declared record surfaces only.
+  Zero kernel/src / shared / libveridian / vmm_smoke /
+  pm / tools bytes; the init delta is exactly the
+  stage_span mega-line at init/src/loader.rs:2804 in
+  place (the falsified provenance label broken + the
+  corr heal clause appended to the chain END, +0
+  lines); the lane doc delta is exactly the falsified
+  pack-geometry literals re-stated; the impl sidecar
+  delta is exactly the fabricated offsets re-paired +
+  the sweep scoped with exceptions named; the rev pin,
+  impl pin, carrier pair, rev sidecar, and both
+  kernel/logs/{w25,rev-w25}-syncfs/ dirs are
+  byte-identical; the review doc delta is append-only
+  (`## Corrective addendum (corr-w25-syncfs)` at END,
+  zero deletions); the TRACK-U delta is exactly the
+  new `| corr-w25-syncfs |` END row; the lib.rs delta
+  is add-only admits (sorted MODS insert, pair-adjacent
+  ROWS insert, END decl); the .gitignore delta is
+  add-only. Everything else sits on declared record
+  surfaces (corr doc, this sidecar, the corr pin file,
+  gate logs under kernel/logs/corr-w25-syncfs/). No
+  persona repack is owed (zero tools bytes); no union
+  ELF re-measure is owed (the armed band already
+  covers demand 186 -- the corr pin extracts the live
+  literal and proves 3888 + 186 <= live).
+
+BASE-CARRIED DRIFT (classified, integrator-owned at
+  merge): the loader census cell `init/src/loader.rs
+  => 5_260` in lib.rs is stale at base already (the
+  committed loader stands at 5,259 lines at b7ff9f4ed
+  -- red at base AND head, unchanged by this lane's
+  +0-line edit); likewise the ambient wall of stale
+  literal arms (census 625-literal pins etc.) is red
+  at both ends. NO frozen pin file is edited by this
+  lane.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  head-relative self-purity pins on prior lanes reading
+  this lane's committed bytes inside their frozen
+  scopes (corr_scope_* / scope_declared_surfaces /
+  zero_production_bytes classes -- a prior lane's
+  frozen scope cannot name a successor lane's files;
+  the new init/loader + docs/TRACK-U/lib.rs/sidecar
+  entries trip them by construction), plus the END-row
+  census cascades this lane's own +1 row re-arms
+  (r_rev_w10_guest_tick::rev_bookkeeping_end_and_census
+  990 -> 991 live; r_rev_w25_syncfs::
+  defect_n_w25fs_rev5_merge_cascade_misses arm 990 vs
+  live 991 -- the same cascade class F-5 itself
+  recorded). Named in the paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim;
+  full suite logs + sorted FAILED lists under
+  kernel/logs/corr-w25-syncfs/):
+  base: /tmp/corr-syncfs-base detached @ b7ff9f4ed --
+    test result: FAILED. 11619 passed; 882 failed;
+    21 ignored; 0 measured; 0 filtered out; finished in
+    186.91s -- the four lane-fixed defect pins FAILED as
+    expected (asserting the FIXED state on the unfixed
+    base).
+  head: corr/w25-syncfs committed tip -- test result:
+    FAILED. 11597 passed; 912 failed; 21 ignored;
+    0 measured; 0 filtered out; finished in 176.94s --
+    all four lane-side defect pins ok, the fifth green at
+    both ends at base and re-armed head-only on this
+    lane's own END row, and all eight corr pins ok; the
+    remaining reds are the ambient successor-scope wall
+    (34 head-only names + the shared reds present at
+    base too).
+  base-only (healed by this lane), 4:
+    r_rev_w25_syncfs::tests::defect_n_w25fs_rev1_census_offsets_fabricated
+    r_rev_w25_syncfs::tests::defect_n_w25fs_rev2_disk_geometry_falsified
+    r_rev_w25_syncfs::tests::defect_n_w25fs_rev3_graft_mislabels_lane_tip
+    r_rev_w25_syncfs::tests::defect_n_w25fs_rev4_foreign_sweep_ambient
+  head-only (sibling frozen-scope/self-purity + END-row
+    census cascade classes, integrator-owned, sanctioned),
+    34:
+    r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+    r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+    r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+    r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+    r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+    r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+    r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+    r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+    r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+    r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes
+    r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+    r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+    r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+    r_corr_w25_itimer::tests::corr_scope_record_surfaces_only
+    r_corr_w25_madvise::tests::corr_scope_record_surfaces_only
+    r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+    r_corr_w25_sched::tests::corr_scope_zero_production_bytes
+    r_corr_w25_scm_rights::tests::corr_scope_record_surfaces_only
+    r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+    r_rev_w10_guest_tick::tests::rev_bookkeeping_end_and_census
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+    r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+    r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+    r_rev_w21_console_open::tests::zero_unowned_production_bytes
+    r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+    r_rev_w25_file_mmap::tests::impl_scope_zero_production
+    r_rev_w25_syncfs::tests::defect_n_w25fs_rev5_merge_cascade_misses
+    r_sweep_ext_virtq::tests::t::scope_declared_surfaces
+    r_w24_http_complete::tests::lane_scope_is_evidence_only
+    r_w25_vcpu_inject::tests::scope_zero_production_bytes
+
+GATES (verbatim tails):
+  * paired base-vs-head `r01a-host --lib` (the
+    attribution above): own pins `r_corr_w25_syncfs::*`
+    green at head (8/8); the four lane-side defect pins
+    `r_rev_w25_syncfs::tests::defect_*_w25fs_rev{1..4}`
+    FAILED at base -> ok at head;
+    `defect_n_w25fs_rev5_merge_cascade_misses` green at
+    base -> head-only red on this lane's own +1 END row
+    (the F-5 cascade class, integrator-owned); every
+    other head-only name is a sibling frozen-scope/
+    self-purity or END-row-census pin, integrator-owned.
+  * `bash tools/check-abi-freeze.sh`: PASS (bound proof
+    @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted
+    row(s) covered by 1 new marker(s) / PASS: all 74
+    manifest-touching transition(s) since latest gated
+    manifest commit 3bb2feb4a4e3 are amendment-covered /
+    PASS: frozen surface identical to committed manifest
+    (regen provenance verified) -- record surfaces + a
+    comment-chain clause edit carry no ABI bytes; the
+    loader stands at 5,259 lines at both ends (+0).
+  * pack re-run (F-2 behavioral re-derivation):
+    `bash tools/linux-guest/pack-w25-syncfs-initramfs.sh
+    target/corr-w25-syncfs-pack/initramfs.cpio` clean;
+    the produced disk.img member decoded live --
+    1,114,112 B = 2,176 sectors, MBR 0x55AA, partition
+    type 0x83 LBA 128 length 2048, fs sectors 128..2175
+    (the corr pin asserts every field).
+  * `rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_corr_w25_syncfs.rs`:
+    clean.
+  * US-ASCII scan on every authored/appended surface:
+    clean (pin file, corr doc, sidecars, review addendum,
+    doc + TRACKER + lib.rs + loader added lines).
