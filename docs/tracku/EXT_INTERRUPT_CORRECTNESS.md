@@ -113,7 +113,12 @@ The engine's 500000-state bound is unchanged and no product reaches it.
 Timer count time remains the existing virtual service quantum; no claim of
 wall-clock calibration accuracy is made. PIT modes1/4/5, BCD, gating, large
 advances, mode3 counter readback, logical IOAPIC delivery, live hardware
-interruptibility and SVM injection are outside these products. Existing
+interruptibility and SVM injection are outside these products.
+B-SOURCE-COVERAGE: PIC, HPET, device MSI-X producer paths, the legacy cadence
+feeder, and alternate idle-park drain sites are not added to this product.
+Existing tick/irq-storm/SMP verification is retained; this lane does not
+claim a new proof of those omitted paths. LVT delivery retains the existing
+consume-time mask gate; retrospective timer-IRR equivalence is also bounded. Existing
 LAPIC page polling still cannot distinguish every repeated same-value write.
 
 ## Invariant verdicts and specification ruling
@@ -167,16 +172,23 @@ separately to demonstrate both failures. The default own-pin result is
 
 ## Gates and paired sweep
 
-Full r01a-host compilation was attempted at requested base and head from
+Full r01a-host compilation was attempted on the initial requested-base
+54880b850 working view, at base and head, from
 `/tmp`, with `RUST_MIN_STACK=16777216` and explicit repo root. Both `-j2`
 and `-j1` were SIGKILLed on each leg. Full paired red sets are unavailable;
-no full-suite zero-healed claim is made. The integrator must rerun that gate.
+no full-suite zero-healed claim is made. The four SIGKILL logs are pre-fuse
+attempts; full compilation is not claimed to have run on the final 901c0cade
+view after that environment bound was established. The integrator must rerun
+that gate on the final merged tree.
 
 The own-pin fallback compiles the unchanged assertion file and exact
 successor-admit function. A separate affected-sibling fallback mounts ten
 unchanged interrupt pin modules and their production boot/source helpers.
-It is not a substitute full-suite gate. On the initial view it yields
+It is not a substitute full-suite gate. Both the initial and final fused paired sweeps yield
 base102 passed/7 failed, head100 passed/9 failed: zero healed, two newly red.
+The final base is901c0cade and the final head is8a25f98ff plus evidence/stage
+provenance only. The frozen assertion file is byte-identical to217ef14b2
+(sha256 d3de09ba385aaaf783d7aef39a55b66c7a72a76da625a1ecd7e395b7ba16f30b).
 
 | Newly-red sibling pin | Classification |
 | --- | --- |
@@ -195,9 +207,45 @@ Carrier was attempted once. The runner exits1 with
 `carrier unavailable: no /dev/kvm`. `guest-mark coverage: not-run`.
 The production products are the accepted carrier substitute.
 
+Recorded output SHA256:
+
+- Production products: `0ea2d4a3dc4973e028a094d7ea530be9361a9ec35861284e8577faaad172fed3`.
+- Fused baseline witnesses: `ed9722fc5855e66007a65d63c64ffd4f02dfb7d500b3f2a9228b5cf708435de5`.
+- Carrier attempt: `6a5a64d0ba7e4e20e035e2a9af94f41e3ebd0aca8efee613bda45558f62e72d5`.
+
+`kernel/logs/ext-interrupt-correctness/SHA256SUMS.txt` covers the sidecar,
+gate outputs and extraction manifests. Original/display hashes and lossless
+encoding are recorded in `raw-and-display-hashes.txt`.
+
 Nightly is `nightly-2026-09-02`; vmm target check succeeds with existing
 warnings. ABI-freeze passes. New files and added lines are US-ASCII;
 unchanged historical Unicode source text is retained. Own Rust files and
 touched production method ranges pass rustfmt; unrelated baseline rustfmt
 differences are not rewritten. Final FEATURED per-segment demand, ELF hashes,
 fused input identities and verbatim gate tails are in the sidecar.
+
+## Final FEATURED ELF and stage gate
+
+The fresh base and fused head both measure **139+16+11=166 PT_LOAD pages**,
+plus16 stack and1 DDENV, for **demand183**. Lane page delta is0. The inherited
+armed limit4069 provides only181 slots and is two short after integration's
+new VMM inputs. Under the explicit stage-span exception, the armed literal
+is changed to4071 and one ASCII provenance clause is appended to the mega
+comment. All prior clause bytes are preserved; no other loader byte changes.
+This is inherited union growth, not interrupt-lane PT_LOAD growth.
+
+- Base901c0cade ELF: `a99584b37bcf03df48b03657804c919d843e1d01e10eceddfb11e3a3c50f82b4`.
+- Fused head ELF: `c56df6f160b98f04c042101b78a52b360f59538d0aa5f552d6be6acbf09a2c4f`.
+- Armed span: base3888, limit4071, exact demand183.
+
+The root VMM package was cleaned before each cross-checkout build to avoid
+Cargo artifact reuse between checkouts. The earlier 54880b850 view measured
+181 and is superseded by this183-slot fused measurement. Gate commands use
+nightly-2026-09-02 and the exact lane RUSTFLAGS in the sidecar.
+
+Logs are US-ASCII displays. When original output contains historical Unicode
+or display-only trailing whitespace,
+its exact original bytes are preserved in the accompanying `.raw.b64.txt`;
+decoding that file restores the verbatim raw output, with its own raw SHA256
+in the sidecar. This keeps evidence lossless without rewriting production
+Unicode or claiming an escaped display is byte-identical raw output.

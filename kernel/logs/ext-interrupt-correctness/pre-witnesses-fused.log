@@ -1,0 +1,29 @@
+WITNESS F-IRQ-1 masked countdown: masked counter did not advance; 2 transitions
+  1: arm periodic count=3 masked divisor=1
+  2: service timer quantum; masked count must retain elapsed residue
+F-IRQ-1 masked countdown: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-IRQ-1 masked countdown: 2 states cannot reach a terminal via safe edges
+WITNESS F-IRQ-2 accepted vector: accepted vector retargeted by RTE rewrite; 2 transitions
+  1: accept pin2 vector=0x40
+  2: rewrite RTE vector=0x51; commit previously accepted vector
+F-IRQ-2 accepted vector: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-IRQ-2 accepted vector: 2 states cannot reach a terminal via safe edges
+WITNESS F-IRQ-3 PIT rate OUT: mode2 loaded OUT must begin high; 1 transitions
+  1: program PIT channel0 mode2 reload=4
+F-IRQ-3 PIT rate OUT: 1 states; 1 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-IRQ-3 PIT rate OUT: 1 states cannot reach a terminal via safe edges
+WITNESS F-IRQ-4 level mask cycle: level mask/assert/unmask duplicated an in-flight token without EOI; 2 transitions
+  1: accept and commit level pin4 vector=0x51; remote IRR remains set
+  2: mask/assert/unmask without EOI; no second pending token is permitted
+F-IRQ-4 level mask cycle: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-IRQ-4 level mask cycle: 2 states cannot reach a terminal via safe edges
+WITNESS F-IRQ-5 divide selector: DCR selected reserved bit2 instead of architectural bit3; 2 transitions
+  1: arm oneshot count=2500003 DCR=0xb (divide-by-1)
+  2: service one timer quantum; remaining count must be 3
+F-IRQ-5 divide selector: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-IRQ-5 divide selector: 2 states cannot reach a terminal via safe edges
+WITNESS F-IRQ-5 complete divide decode: DCR architectural decode mismatch (including ignored bit2); 2 transitions
+  1: DCR raw=0x4 phase=0 production write/tick
+  2: DCR raw=0x4 phase=1 production write/tick
+F-IRQ-5 complete divide decode: 25 states; 32 transitions; 8 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 8 terminal states
+F-IRQ-5 complete divide decode: 8 states cannot reach a terminal via safe edges

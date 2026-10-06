@@ -1,0 +1,318 @@
+   Compiling interrupt-own-pin-fallback v0.0.0 (/workspace/ext-interrupt-gates/siblings-head-fused)
+warning: unexpected `cfg` condition value: `ext-smp-ipi`
+  --> /workspace/veridian-os/vmm_smoke/src/boot/mod.rs:38:7
+   |
+38 | #[cfg(feature = "ext-smp-ipi")]
+   |       ^^^^^^^^^^^^^^^^^^^^^^^ help: remove the condition
+   |
+   = note: no expected values for `feature`
+   = help: consider adding `ext-smp-ipi` as a feature in `Cargo.toml`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+   = note: `#[warn(unexpected_cfgs)]` on by default
+
+warning: unexpected `cfg` condition value: `ext-smp-ipi`
+    --> /workspace/veridian-os/vmm_smoke/src/boot/consumer.rs:1194:11
+     |
+1194 |     #[cfg(feature = "ext-smp-ipi")]
+     |           ^^^^^^^^^^^^^^^^^^^^^^^ help: remove the condition
+     |
+     = note: no expected values for `feature`
+     = help: consider adding `ext-smp-ipi` as a feature in `Cargo.toml`
+     = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `ext-smp-ipi`
+    --> /workspace/veridian-os/vmm_smoke/src/boot/consumer.rs:1202:11
+     |
+1202 |     #[cfg(feature = "ext-smp-ipi")]
+     |           ^^^^^^^^^^^^^^^^^^^^^^^ help: remove the condition
+     |
+     = note: no expected values for `feature`
+     = help: consider adding `ext-smp-ipi` as a feature in `Cargo.toml`
+     = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `ext-smp-ipi`
+    --> /workspace/veridian-os/vmm_smoke/src/boot/consumer.rs:1207:11
+     |
+1207 |     #[cfg(feature = "ext-smp-ipi")]
+     |           ^^^^^^^^^^^^^^^^^^^^^^^ help: remove the condition
+     |
+     = note: no expected values for `feature`
+     = help: consider adding `ext-smp-ipi` as a feature in `Cargo.toml`
+     = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `ext-smp-ipi`
+    --> /workspace/veridian-os/vmm_smoke/src/boot/consumer.rs:1219:11
+     |
+1219 |     #[cfg(feature = "ext-smp-ipi")]
+     |           ^^^^^^^^^^^^^^^^^^^^^^^ help: remove the condition
+     |
+     = note: no expected values for `feature`
+     = help: consider adding `ext-smp-ipi` as a feature in `Cargo.toml`
+     = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `ext-smp-ipi`
+    --> /workspace/veridian-os/vmm_smoke/src/boot/consumer.rs:1251:23
+     |
+1251 |                 #[cfg(feature = "ext-smp-ipi")]
+     |                       ^^^^^^^^^^^^^^^^^^^^^^^ help: remove the condition
+     |
+     = note: no expected values for `feature`
+     = help: consider adding `ext-smp-ipi` as a feature in `Cargo.toml`
+     = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `ext-smp-ipi`
+    --> /workspace/veridian-os/vmm_smoke/src/boot/consumer.rs:1256:23
+     |
+1256 |                 #[cfg(feature = "ext-smp-ipi")]
+     |                       ^^^^^^^^^^^^^^^^^^^^^^^ help: remove the condition
+     |
+     = note: no expected values for `feature`
+     = help: consider adding `ext-smp-ipi` as a feature in `Cargo.toml`
+     = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `w22-virtio-console`
+  --> /workspace/veridian-os/vmm_smoke/src/boot/pcihost.rs:70:7
+   |
+70 | #[cfg(feature = "w22-virtio-console")]
+   |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: remove the condition
+   |
+   = note: no expected values for `feature`
+   = help: consider adding `w22-virtio-console` as a feature in `Cargo.toml`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `w22-virtio-console`
+  --> /workspace/veridian-os/vmm_smoke/src/boot/pcihost.rs:85:11
+   |
+85 |     #[cfg(feature = "w22-virtio-console")]
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: remove the condition
+   |
+   = note: no expected values for `feature`
+   = help: consider adding `w22-virtio-console` as a feature in `Cargo.toml`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `w22-virtio-console`
+   --> /workspace/veridian-os/vmm_smoke/src/boot/pcihost.rs:398:11
+    |
+398 |     #[cfg(feature = "w22-virtio-console")]
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: remove the condition
+    |
+    = note: no expected values for `feature`
+    = help: consider adding `w22-virtio-console` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `w22-virtio-console`
+   --> /workspace/veridian-os/vmm_smoke/src/boot/pcihost.rs:215:19
+    |
+215 |             #[cfg(feature = "w22-virtio-console")]
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: remove the condition
+    |
+    = note: no expected values for `feature`
+    = help: consider adding `w22-virtio-console` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: constant `LANE_SIDECAR` is never used
+  --> /workspace/veridian-os/kernel/tests/r01a-host/src/r_corr_w10_guest_tick.rs:62:11
+   |
+62 |     const LANE_SIDECAR: &str =
+   |           ^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: constant `CONSUMER_RS` is never used
+  --> /workspace/veridian-os/kernel/tests/r01a-host/src/r_corr_w10_guest_tick.rs:67:11
+   |
+67 |     const CONSUMER_RS: &str = "vmm_smoke/src/boot/consumer.rs";
+   |           ^^^^^^^^^^^
+
+warning: constant `ACPI_RS` is never used
+  --> /workspace/veridian-os/kernel/tests/r01a-host/src/r_w11_hpet_ioapic.rs:54:11
+   |
+54 |     const ACPI_RS: &str = "vmm_smoke/src/boot/acpi.rs";
+   |           ^^^^^^^
+
+warning: constant `LANE_DOC` is never used
+  --> /workspace/veridian-os/kernel/tests/r01a-host/src/r_w11_hpet_ioapic.rs:56:11
+   |
+56 |     const LANE_DOC: &str = "docs/tracku/W11_HPET_IOAPIC.md";
+   |           ^^^^^^^^
+
+warning: constant `RTC_RS` is never used
+  --> /workspace/veridian-os/kernel/tests/r01a-host/src/r_corr_w12_pit_rtc.rs:42:11
+   |
+42 |     const RTC_RS: &str = "vmm_smoke/src/boot/rtc.rs";
+   |           ^^^^^^
+
+warning: `interrupt-own-pin-fallback` (lib test) generated 16 warnings
+    Finished `test` profile [unoptimized] target(s) in 3.36s
+     Running unittests lib.rs (/workspace/ext-interrupt-gates/siblings-head-fused/target/debug/build/interrupt-own-pin-fallback/bf30d53b73af8ac7/out/interrupt_own_pin_fallback-bf30d53b73af8ac7)
+
+running 109 tests
+test r_corr_w10_guest_tick::tests::corr_defect_pins_verbatim ... ok
+test r_corr_w10_guest_tick::tests::corr_rev10_modes_67_alias_and_latch ... ok
+test r_corr_w10_guest_tick::tests::corr_rev11_due_honors_apic_base ... ok
+test r_corr_w10_guest_tick::tests::corr_bookkeeping ... ok
+test r_corr_w10_guest_tick::tests::corr_rev2_icr_arm_parked_verbatim ... ok
+test r_corr_w10_guest_tick::tests::corr_rev3_error_code_path_end_to_end ... ok
+test r_corr_w10_guest_tick::tests::corr_rev4_peek_never_consumes ... ok
+test r_corr_w10_guest_tick::tests::corr_rev4_pending_consumed_on_commit ... ok
+test r_corr_w10_guest_tick::tests::corr_rev5_pit_quantum_real_and_grained ... ok
+
+thread 'r_corr_w10_guest_tick::tests::corr_rev6_tmcct_wrap_is_modular' (161452) panicked at /workspace/veridian-os/kernel/tests/r01a-host/src/r_corr_w10_guest_tick.rs:258:9:
+periodic timer must be due after debit
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test r_corr_w10_guest_tick::tests::corr_rev6_tmcct_wrap_is_modular ... FAILED
+test r_corr_w10_guest_tick::tests::corr_rev7_sorted_admits ... ok
+test r_corr_w10_guest_tick::tests::corr_rev8_sel1_drops_not_clobbers ... ok
+test r_corr_w10_guest_tick::tests::corr_rev9_armed_empty_runs_epoch ... ok
+test r_corr_w11_hpet_ioapic::tests::corr_evidence_and_bookkeeping ... ok
+test r_corr_w11_hpet_ioapic::tests::corr_rev1_unmask_applies_assert_line_filters ... ok
+test r_corr_w11_hpet_ioapic::tests::corr_rev2_past_comparator_fires_on_first_advance ... ok
+test r_corr_w11_hpet_ioapic::tests::corr_rev3_val_set_two_phase_sequence ... ok
+
+thread 'r_corr_w12_pit_rtc::tests::corr_bookkeeping' (161460) panicked at /workspace/veridian-os/kernel/tests/r01a-host/src/r_corr_w12_pit_rtc.rs:345:9:
+assertion `left == right` failed: TRACK-U `| ` rows drifted
+  left: 979
+ right: 625
+test r_corr_w12_pit_rtc::tests::corr_bookkeeping ... FAILED
+test r_corr_w12_pit_rtc::tests::corr_defect_pins_verbatim ... ok
+test r_corr_w12_pit_rtc::tests::corr_rev1_rtc_periodic_period_in_ticks ... ok
+test r_corr_w12_pit_rtc::tests::corr_rev2_rtc_century_plain_cmos ... ok
+test r_corr_w12_pit_rtc::tests::corr_rev3_pit_bcd_all_access_classes ... ok
+test r_corr_w12_pit_rtc::tests::corr_rev4_pit_single_byte_latch_releases ... ok
+test r_corr_w12_pit_rtc::tests::corr_rev5_pit_oneshot_wrapped_image ... ok
+test r_corr_w10_guest_tick::tests::corr_rev1_doc_inject_census_honest ... ok
+test r_corr_w12_pit_rtc::tests::corr_rev7_rtc_uf_per_second_and_named_bounds ... ok
+test r_corr_w12_pit_rtc::tests::corr_rev8_ch2_readback_edge_named ... ok
+test r_corr_w12_pit_rtc::tests::corr_rev9_tracku_row_names_12_tests ... ok
+test r_corr_w12_pit_rtc::tests::corr_rev6_pit_arm_edge_fidelity ... ok
+test r_corr_w13_self_ipi::tests::corr_defect_pins_verbatim ... ok
+test r_corr_w13_self_ipi::tests::corr_rev1_icr_latches_respect_enable_gate ... ok
+test r_corr_w13_self_ipi::tests::corr_rev2_census_is_partition ... ok
+test r_corr_w13_self_ipi::tests::corr_rev3_cluster_send_is_undecoded ... ok
+test r_corr_w13_self_ipi::tests::corr_rev4_icr_readback_restores_pair ... ok
+test r_corr_w13_self_ipi::tests::corr_rev5_init_send_decode_honest ... ok
+test r_corr_w13_self_ipi::tests::corr_rev6_fire_time_vector_latched ... ok
+test r_corr_w13_self_ipi::tests::corr_bookkeeping ... ok
+test r_corr_w13_self_ipi::tests::corr_rev8_door_ty16_31_named ... ok
+test r_corr_w13_self_ipi::tests::corr_rev7_drift_fixes_pinned ... ok
+test r_corr_w24_guest_tick::tests::corr_defect_pins_verbatim ... ok
+test r_corr_w24_guest_tick::tests::corr_bookkeeping ... ok
+test r_corr_w24_guest_tick::tests::corr_rev2_second_door_named ... ok
+test r_corr_w24_guest_tick::tests::corr_rev1_print_budget_artifact_named ... ok
+
+thread 'r_corr_w24_guest_tick::tests::corr_rev4_authored_bytes_ascii' (161486) panicked at /workspace/veridian-os/kernel/tests/r01a-host/src/r_corr_w24_guest_tick.rs:352:13:
+assertion `left == right` failed: F-W24GT-REV-4: kernel/tests/r01a-host/src/r_w10_guest_tick.rs diff is not the single-line byte fix (0-/0+)
+  left: (0, 0)
+ right: (1, 1)
+test r_corr_w24_guest_tick::tests::corr_rev4_authored_bytes_ascii ... FAILED
+
+thread 'r_corr_w24_guest_tick::tests::corr_scope_is_test_domain' (161489) panicked at /workspace/veridian-os/kernel/tests/r01a-host/src/r_corr_w24_guest_tick.rs:414:9:
+assertion `left == right` failed: unexpected vmm_smoke bytes in the lane delta: ["vmm_smoke/src/boot/consumer.rs", "vmm_smoke/src/boot/ioapic_guest.rs", "vmm_smoke/src/boot/pit.rs"]
+  left: ["vmm_smoke/src/boot/consumer.rs", "vmm_smoke/src/boot/ioapic_guest.rs", "vmm_smoke/src/boot/pit.rs"]
+ right: ["vmm_smoke/src/boot/consumer.rs"]
+test r_corr_w24_guest_tick::tests::corr_scope_is_test_domain ... FAILED
+test r_corr_w24_guest_tick::tests::corr_rev3_armed_park_unexercised_named ... ok
+test r_w10_guest_tick::tests::consumer_cpuid_ticks_present ... ok
+
+thread 'r_w10_guest_tick::tests::evidence_and_bookkeeping' (161495) panicked at /workspace/veridian-os/kernel/tests/r01a-host/src/r_w10_guest_tick.rs:233:9:
+assertion `left == right` failed: TRACK-U row census drifted
+  left: 979
+ right: 625
+test r_w10_guest_tick::tests::evidence_and_bookkeeping ... FAILED
+test r_w10_guest_tick::tests::bound_dead_delivery_proven ... ok
+test r_w10_guest_tick::tests::lane_doc_names_model_and_bound ... ok
+test r_w10_guest_tick::tests::lapic_model_present ... ok
+test r_w10_guest_tick::tests::inject_encoding_present ... ok
+test r_w10_guest_tick::tests::runner_shape_and_env_probe ... ok
+test r_w11_hpet_ioapic::tests::acpi_hpet_ioapic_surface ... ok
+test r_w11_hpet_ioapic::tests::adr_names_contract_and_bounds ... ok
+test r_w10_guest_tick::tests::leg_serial_chain_ordered ... ok
+test r_w11_hpet_ioapic::tests::hpet_comparator_fire_to_ioapic ... ok
+test r_w11_hpet_ioapic::tests::hpet_counter_monotonic_and_halves ... ok
+test r_w11_hpet_ioapic::tests::hpet_periodic_and_32mode ... ok
+test r_w11_hpet_ioapic::tests::insn_decoder_mmio_subset ... ok
+test r_w11_hpet_ioapic::tests::ioapic_edge_level_mask_semantics ... ok
+test r_w11_hpet_ioapic::tests::ioapic_redtbl_write_read ... ok
+test r_w11_hpet_ioapic::tests::ioapic_regsel_iowin_round_trip ... ok
+
+thread 'r_w11_hpet_ioapic::tests::evidence_and_bookkeeping' (161503) panicked at /workspace/veridian-os/kernel/tests/r01a-host/src/r_w11_hpet_ioapic.rs:499:9:
+assertion `left == right` failed: TRACK-U row census drifted
+  left: 979
+ right: 625
+test r_w11_hpet_ioapic::tests::evidence_and_bookkeeping ... FAILED
+test r_w11_hpet_ioapic::tests::leg_wiring_and_source_anchors ... ok
+test r_w12_pit_rtc::tests::lane_doc_names_contract_and_bounds ... ok
+test r_w12_pit_rtc::tests::leg_wiring_and_source_anchors ... ok
+test r_w12_pit_rtc::tests::pit_ch0_mode0_oneshot ... ok
+test r_w12_pit_rtc::tests::pit_ch0_mode3_periodic_edges ... ok
+test r_w12_pit_rtc::tests::pit_command_channel_decode ... ok
+test r_w12_pit_rtc::tests::pit_edge_to_ioapic_pin2 ... ok
+test r_w12_pit_rtc::tests::pit_readback_and_latch ... ok
+test r_w12_pit_rtc::tests::rtc_bcd_wall_clock_and_nmi_bit ... ok
+test r_w12_pit_rtc::tests::rtc_dm_and_12h_modes ... ok
+test r_w12_pit_rtc::tests::rtc_periodic_irq8_and_regc ... ok
+
+thread 'r_w12_pit_rtc::tests::evidence_and_bookkeeping' (161512) panicked at /workspace/veridian-os/kernel/tests/r01a-host/src/r_w12_pit_rtc.rs:359:9:
+assertion `left == right` failed: TRACK-U row census drifted
+  left: 979
+ right: 625
+test r_w12_pit_rtc::tests::rtc_seconds_rollover_and_set ... ok
+test r_w12_pit_rtc::tests::evidence_and_bookkeeping ... FAILED
+test r_w13_self_ipi::tests::delivery_modes_named ... ok
+
+thread 'r_w13_self_ipi::tests::evidence_and_bookkeeping' (161525) panicked at /workspace/veridian-os/kernel/tests/r01a-host/src/r_w13_self_ipi.rs:415:9:
+w13 row is not the END row
+test r_w13_self_ipi::tests::evidence_and_bookkeeping ... FAILED
+test r_w13_self_ipi::tests::icr_write_decode_both_interfaces ... ok
+test r_w13_self_ipi::tests::illegal_shapes_dropped ... ok
+test r_w13_self_ipi::tests::lapic_icr_decode_surface_present ... ok
+test r_w13_self_ipi::tests::level_trigger_decode ... ok
+test r_w13_self_ipi::tests::parked_decodes_named ... ok
+test r_w13_self_ipi::tests::peek_commit_ordering ... ok
+test r_w13_self_ipi::tests::self_delivery_reaches_inject_door ... ok
+test r_w13_self_ipi::tests::shorthand_resolution ... ok
+test r_w13_self_ipi::tests::targeted_destination_decode ... ok
+test r_w13_self_ipi::tests::evidence_log_verbatim ... ok
+test r_w24_guest_tick::tests::carrier_log_guest_jiffies_proven ... ok
+test r_w24_guest_tick::tests::carrier_log_lapic_dump_extended ... ok
+test r_w24_guest_tick::tests::carrier_log_regression_legs ... ok
+test r_w24_guest_tick::tests::census_prints_wired ... ok
+
+thread 'r_w24_guest_tick::tests::consumer_model_faithful_tsc_deadline' (161541) panicked at /workspace/veridian-os/kernel/tests/r01a-host/src/r_w24_guest_tick.rs:128:13:
+consumer missing && guest_tsc() >= self.tsc_deadline
+test r_w24_guest_tick::tests::consumer_model_faithful_tsc_deadline ... FAILED
+test r_w24_guest_tick::tests::guest_tsc_is_host_tsc ... ok
+test r_w24_guest_tick::tests::lane_bookkeeping ... ok
+test r_w24_guest_tick::tests::lane_doc_holds ... ok
+test r_w24_guest_tick::tests::lapic_tsc_deadline_semantics_live ... ok
+test r_w24_guest_tick::tests::park_bound_armed_deadline_wired ... ok
+test r_w24_guest_tick::tests::sidecar_holds_invocation ... ok
+test r_w24_guest_tick::tests::tickprobe_rearmed_at_cmdline_tail ... ok
+test r_w24_guest_tick::tests::tickprobe_recipe_wired ... ok
+test source_pins::tests::copied_checkout_reads_through_explicit_root ... ok
+
+thread 'source_pins::tests::genuine_source_mismatch_still_fails' (161551) panicked at /workspace/veridian-os/kernel/tests/r01a-host/src/source_pins.rs:185:22:
+assertion failed: src.contains("fn begin_remote_migration")
+test source_pins::tests::genuine_source_mismatch_still_fails ... ok
+test source_pins::tests::in_tree_root_resolves_kernel_anchor ... ok
+test source_pins::tests::in_tree_root_resolves_shared_anchor ... ok
+test source_pins::tests::missing_anchor_reports_wrong_invocation_root ... ok
+test source_pins::tests::resolution_order_runtime_stamp_manifest ... ok
+test r_w24_guest_tick::tests::carrier_log_tick_census ... ok
+
+failures:
+
+failures:
+    r_corr_w10_guest_tick::tests::corr_rev6_tmcct_wrap_is_modular
+    r_corr_w12_pit_rtc::tests::corr_bookkeeping
+    r_corr_w24_guest_tick::tests::corr_rev4_authored_bytes_ascii
+    r_corr_w24_guest_tick::tests::corr_scope_is_test_domain
+    r_w10_guest_tick::tests::evidence_and_bookkeeping
+    r_w11_hpet_ioapic::tests::evidence_and_bookkeeping
+    r_w12_pit_rtc::tests::evidence_and_bookkeeping
+    r_w13_self_ipi::tests::evidence_and_bookkeeping
+    r_w24_guest_tick::tests::consumer_model_faithful_tsc_deadline
+
+test result: FAILED. 100 passed; 9 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.15s
+
+error: test failed, to rerun pass `--lib`

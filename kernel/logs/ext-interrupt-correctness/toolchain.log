@@ -1,0 +1,12 @@
+$ rustc +nightly-2026-09-02 -Vv
+rustc 1.100.0-nightly (5db7f4be8 2026-09-01)
+binary: rustc
+commit-hash: 5db7f4be8a36c1b8ae19299469e2be2b0f052c21
+commit-date: 2026-09-01
+host: x86_64-unknown-linux-gnu
+release: 1.100.0-nightly
+LLVM version: 23.1.0
+$ cargo +nightly-2026-09-02 -V
+cargo 1.100.0-nightly (e8cb624d5 2026-08-22)
+$ rustfmt +nightly-2026-09-02 -V
+rustfmt 1.10.0-nightly (5db7f4be8a 2026-09-01)

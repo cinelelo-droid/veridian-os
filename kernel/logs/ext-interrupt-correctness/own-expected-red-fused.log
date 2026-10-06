@@ -1,0 +1,75 @@
+   Compiling interrupt-own-pin-fallback v0.0.0 (/workspace/ext-interrupt-gates/own-fused)
+    Finished `test` profile [unoptimized] target(s) in 0.23s
+     Running unittests lib.rs (/workspace/ext-interrupt-gates/own-fused/target/debug/build/interrupt-own-pin-fallback/bf30d53b73af8ac7/out/interrupt_own_pin_fallback-bf30d53b73af8ac7)
+
+running 2 tests
+IRQ IO edge composition: 37450 states; 37449 transitions; 0 violations; 0 completion edges; 814 fired edges; 8548 suppressed edges; 0 reset edges; 4681 rejection edges; 32768 terminal states
+IRQ IO edge composition: 0 states cannot reach a terminal via safe edges
+IRQ IO level unmask bound: 37450 states; 37449 transitions; 0 violations; 0 completion edges; 814 fired edges; 8548 suppressed edges; 0 reset edges; 4681 rejection edges; 32768 terminal states
+IRQ IO level unmask bound: 0 states cannot reach a terminal via safe edges
+WITNESS SPEC original mask invariant: SPEC-I3: masking after acceptance does not recall a pending IRR request; 5 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+  3: action=2 prefix=[0, 2]
+  4: action=5 prefix=[0, 2, 5]
+  5: action=6 prefix=[0, 2, 5, 6]
+SPEC original mask invariant: 4679 states; 4681 transitions; 3 violations; 0 completion edges; 69 fired edges; 1101 suppressed edges; 0 reset edges; 585 rejection edges; 4093 terminal states
+SPEC original mask invariant: 0 states cannot reach a terminal via safe edges
+IRQ timer composition: 55981 states; 55980 transitions; 0 violations; 0 completion edges; 560 fired edges; 18088 suppressed edges; 0 reset edges; 0 rejection edges; 46656 terminal states
+IRQ timer composition: 0 states cannot reach a terminal via safe edges
+IRQ PIT composition: 15621 states; 15620 transitions; 0 violations; 11463 completion edges; 7543 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 12500 terminal states
+IRQ PIT composition: 0 states cannot reach a terminal via safe edges
+IRQ two-vCPU ICR entry composition: 82743 states; 82742 transitions; 0 violations; 0 completion edges; 444 fired edges; 0 suppressed edges; 0 reset edges; 444 rejection edges; 76832 terminal states
+IRQ two-vCPU ICR entry composition: 0 states cannot reach a terminal via safe edges
+IRQ two-vCPU complete retry schedules: 9871 states; 9870 transitions; 0 violations; 0 completion edges; 2704 fired edges; 0 suppressed edges; 0 reset edges; 436 rejection edges; 2828 terminal states
+IRQ two-vCPU complete retry schedules: 0 states cannot reach a terminal via safe edges
+IRQ production arbitration: 37450 states; 37449 transitions; 0 violations; 0 completion edges; 2315 fired edges; 7047 suppressed edges; 0 reset edges; 4681 rejection edges; 32768 terminal states
+IRQ production arbitration: 0 states cannot reach a terminal via safe edges
+WITNESS F-IRQ-6 missing level EOI bridge: I2 still-asserted level did not retrigger at EOI; 3 transitions
+  1: assert unmasked level pin4 vector=0x51
+  2: commit vector=0x51; source remains asserted
+  3: guest LAPIC EOI write=0; still-asserted source must retrigger once
+F-IRQ-6 missing level EOI bridge: 3 states; 3 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-IRQ-6 missing level EOI bridge: 3 states cannot reach a terminal via safe edges
+WITNESS F-IRQ-7 legacy VM door destination: I4 IOAPIC physical destination leaks through broadcast VM door; 4 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+  3: action=1 prefix=[0, 1]
+  4: action=3 prefix=[0, 1, 3]
+F-IRQ-7 legacy VM door destination: 1527 states; 1552 transitions; 26 violations; 0 completion edges; 50 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1216 terminal states
+F-IRQ-7 legacy VM door destination: 0 states cannot reach a terminal via safe edges
+F-IRQ-1 masked countdown: 3 states; 2 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+F-IRQ-1 masked countdown: 0 states cannot reach a terminal via safe edges
+F-IRQ-2 accepted vector: 3 states; 2 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+F-IRQ-2 accepted vector: 0 states cannot reach a terminal via safe edges
+F-IRQ-3 PIT rate OUT: 3 states; 2 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+F-IRQ-3 PIT rate OUT: 0 states cannot reach a terminal via safe edges
+F-IRQ-4 level mask cycle: 3 states; 2 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+F-IRQ-4 level mask cycle: 0 states cannot reach a terminal via safe edges
+F-IRQ-5 divide selector: 3 states; 2 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+F-IRQ-5 divide selector: 0 states cannot reach a terminal via safe edges
+F-IRQ-5 complete divide decode: 33 states; 32 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 16 terminal states
+F-IRQ-5 complete divide decode: 0 states cannot reach a terminal via safe edges
+
+thread 'r_ext_interrupt_correctness::tests::defect_f_irq_7_ioapic_must_not_inject_on_sibling' (160885) panicked at /workspace/veridian-os/kernel/tests/r01a-host/src/r_ext_interrupt_correctness.rs:208:9:
+assertion `left == right` failed
+  left: 26
+ right: 0
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test r_ext_interrupt_correctness::tests::defect_f_irq_7_ioapic_must_not_inject_on_sibling ... FAILED
+
+thread 'r_ext_interrupt_correctness::tests::defect_f_irq_6_eoi_must_retrigger_asserted_level' (160884) panicked at /workspace/veridian-os/kernel/tests/r01a-host/src/r_ext_interrupt_correctness.rs:202:9:
+assertion `left == right` failed
+  left: 1
+ right: 0
+test r_ext_interrupt_correctness::tests::defect_f_irq_6_eoi_must_retrigger_asserted_level ... FAILED
+
+failures:
+
+failures:
+    r_ext_interrupt_correctness::tests::defect_f_irq_6_eoi_must_retrigger_asserted_level
+    r_ext_interrupt_correctness::tests::defect_f_irq_7_ioapic_must_not_inject_on_sibling
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 14 filtered out; finished in 10.63s
+
+error: test failed, to rerun pass `--lib`

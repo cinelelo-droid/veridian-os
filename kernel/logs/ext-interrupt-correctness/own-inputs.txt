@@ -1,0 +1,12 @@
+{
+  "/workspace/veridian-os/kernel/tests/r01a-host/src/interrupt_products.rs": "82bbcee041da790b6d34f5945b3a468f0c5e98f34bcf639ec34098bd889aff8a",
+  "/workspace/veridian-os/kernel/tests/r01a-host/src/interrupt_witnesses.rs": "9905ce2bdcfe05dacf8939cbeabe8e7659da34860946b0aab708934bf0c55e58",
+  "/workspace/veridian-os/kernel/tests/r01a-host/src/lib.rs": "d6efdb1fa149aaf4ed2f22e1a497d017b019a271c1ad2bf53ad047b94aadbb44",
+  "/workspace/veridian-os/kernel/tests/r01a-host/src/pm_tests/virtq_graph_products.rs": "3a73b4260c8c0bbdbff5322e83ef3b91256e31fc3e30d7e2102541c1a0d71d95",
+  "/workspace/veridian-os/kernel/tests/r01a-host/src/r_ext_interrupt_correctness.rs": "d3de09ba385aaaf783d7aef39a55b66c7a72a76da625a1ecd7e395b7ba16f30b",
+  "bound": "selected pins only; every unrelated host module omitted; full paired red sets unavailable",
+  "exact_successor_body_sha256": "dbb5fb6f8fff4644458d25fa87f57160aab4686a8d9776678794a8e292255cd3",
+  "selected_modules": [
+    "r_ext_interrupt_correctness"
+  ]
+}
