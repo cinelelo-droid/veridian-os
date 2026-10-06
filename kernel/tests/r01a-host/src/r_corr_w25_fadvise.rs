@@ -240,7 +240,7 @@ mod tests {
         // closure clause's true-measure literals.
         let loader = read_anchor(LOADER);
         for needle in [
-            "limit: 4077" /* heal (integrator, w25-statfs union tip): armed literal re-armed 4076 -> 4077 at the merged-tip FEATURED re-measure (172 PT_LOAD = demand 189, sha 088a0fa9) */ /* heal (integrator, rev-w25-vfs-links union tip): armed literal superseded 4075 -> 4076 at the vfs-links FEATURED re-measure */ /* heal (integrator): armed literal superseded 4074 -> 4075 at the w25-futex union re-measure (170 PT_LOAD = demand 187, sha dc2b8661) */,
+            "limit: 4079" /* heal (integrator, w25-statx union tip): armed literal superseded 4077 -> 4079 at the statx FEATURED re-measure (174 PT_LOAD 147+16+11 = demand 191, sha d51fddaa byte-verified on the merged tree) */ /* heal (integrator, w25-statfs union tip): armed literal re-armed 4076 -> 4077 at the merged-tip FEATURED re-measure (172 PT_LOAD = demand 189, sha 088a0fa9) */ /* heal (integrator, rev-w25-vfs-links union tip): armed literal superseded 4075 -> 4076 at the vfs-links FEATURED re-measure */ /* heal (integrator): armed literal superseded 4074 -> 4075 at the w25-futex union re-measure (170 PT_LOAD = demand 187, sha dc2b8661) */,
             "167 PT_LOAD pages (140+16+11)",
             MERGED_TIP_UNION_SHA,
             "Re-aim (corr-w25-fadvise",
@@ -268,7 +268,7 @@ mod tests {
         // merged-tip union re-measure, then -> 4075 at the
         // w25-futex union (170 PT_LOAD = demand 187, sha dc2b8661).
         assert!(
-            loader.contains("limit: 4077,") /* heal (integrator, w25-statfs union tip): armed literal re-armed 4076 -> 4077 */ /* heal (integrator, rev-w25-vfs-links union tip): armed literal superseded 4075 -> 4076 */,
+            loader.contains("limit: 4079,") /* heal (integrator, w25-statx union tip): armed literal superseded 4077 -> 4079 at the statx FEATURED re-measure (174 PT_LOAD 147+16+11 = demand 191, sha d51fddaa byte-verified on the merged tree) */ /* heal (integrator, w25-statfs union tip): armed literal re-armed 4076 -> 4077 */ /* heal (integrator, rev-w25-vfs-links union tip): armed literal superseded 4075 -> 4076 */,
             "the armed cell literal drifted"
         );
     }

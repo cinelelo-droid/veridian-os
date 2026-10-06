@@ -162,10 +162,13 @@ impl Local {
         }
     }
 
-    pub fn eoi(&mut self) {
-        if let Some(vector) = Pending::highest(&self.pending.isr) {
-            self.pending.isr[usize::from(vector) / 64] &= !(1 << (vector % 64));
-        }
+    /// Retire the highest in-service vector. The returned vector is
+    /// the one the EOI dropped (F-IRQ-6) -- the IOAPIC remote-IRR
+    /// clear and level retrigger at the VMM ride its identity.
+    pub fn eoi(&mut self) -> Option<u8> {
+        let vector = Pending::highest(&self.pending.isr)?;
+        self.pending.isr[usize::from(vector) / 64] &= !(1 << (vector % 64));
+        Some(vector)
     }
 }
 

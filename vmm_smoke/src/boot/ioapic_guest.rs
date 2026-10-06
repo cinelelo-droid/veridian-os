@@ -108,6 +108,9 @@ pub struct IoApic {
     out: u32,
     // Accepted requests keep their vector even if the guest rewrites RTE.
     out_vectors: [u8; PIN_COUNT as usize],
+    // F-IRQ-6: the physical line state -- a still-asserted level input
+    // retriggers at EOI, a deasserted one stays retired.
+    asserted: u32,
     asserts: u64,
     delivered: u64,
     last: (u8, u8),
@@ -124,6 +127,7 @@ impl IoApic {
             pend: 0,
             out: 0,
             out_vectors: [0; PIN_COUNT as usize],
+            asserted: 0,
             asserts: 0,
             delivered: 0,
             last: (0, 0),
@@ -192,6 +196,7 @@ impl IoApic {
     /// MMIO write; returns the outcome when the write itself implies
     /// a delivery (unmask meeting a pending level assert).
     pub fn mmio_write(&mut self, off: u64, value: u64, size: u8) -> Option<IoOutcome> {
+        self.apply_eoi();
         match off {
             IOREGSEL_OFF => {
                 self.regsel = (value & 0xFF) as u8;
@@ -292,10 +297,12 @@ impl IoApic {
     /// W9 PIT feeder's IRQ0 line) call this; the outcome decides
     /// whether the leg issues `vm_inject_interrupt`.
     pub fn assert_line(&mut self, pin: u8) -> IoOutcome {
+        self.apply_eoi();
         if pin >= PIN_COUNT {
             return IoOutcome::OutOfRange { pin };
         }
         self.asserts += 1;
+        self.asserted |= 1 << pin;
         let idx = pin as usize;
         let rte = Self::decode_rte(pin, self.redtbl[idx]);
         // An in-flight level request cannot gain a second pending token
@@ -344,8 +351,11 @@ impl IoApic {
     /// committed `vm_inject_interrupt` (the consume-after-commit
     /// rule the LAPIC `peek_*` surface already carries). W15 uses
     /// it to score the parked vCPU's wake check without dropping
-    /// the latched pin.
-    pub fn peek_pending(&self) -> Option<(u8, u8)> {
+    /// the latched pin. F-IRQ-6: the peek applies pending bus EOIs
+    /// first -- an EOI-cleared remote-IRR must not read as
+    /// delivered-still-waiting.
+    pub fn peek_pending(&mut self) -> Option<(u8, u8)> {
+        self.apply_eoi();
         if self.out == 0 {
             return None;
         }
@@ -358,8 +368,11 @@ impl IoApic {
     /// ordering at this bound) for the leg's `vm_inject_interrupt`
     /// door. The leg calls this only while the guest can take an
     /// external interrupt (RFLAGS.IF), so a fire that lands while
-    /// IF=0 waits latched like the LAPIC IRR does.
+    /// IF=0 waits latched like the LAPIC IRR does. F-IRQ-6: pending
+    /// bus EOIs apply first, and a taken vector entered service at
+    /// its destination -- the ISR record the EOI write retires.
     pub fn take_pending(&mut self) -> Option<(u8, u8)> {
+        self.apply_eoi();
         if self.out == 0 {
             return None;
         }
@@ -367,6 +380,7 @@ impl IoApic {
         self.out &= !(1 << pin);
         let vector = self.out_vectors[pin as usize];
         self.delivered += 1;
+        super::eoi_bus::enter_service(vector);
         Some((pin, vector))
     }
 
@@ -376,6 +390,69 @@ impl IoApic {
         if self.out & (1 << pin) == 0 {
             self.out_vectors[pin as usize] = vector;
             self.out |= 1 << pin;
+        }
+    }
+
+    /// The RTE's resolved delivery destination for `pin` -- the LAPIC
+    /// id (vcpu table slot) a physical-dest entry names. The leg maps
+    /// it to the destination vCPU's cptr for the designate-kick that
+    /// isolates the `vm_inject_interrupt` commit (F-IRQ-7).
+    pub fn dest_of(&self, pin: u8) -> u8 {
+        Self::decode_rte(pin, self.rte(pin)).dest
+    }
+
+    /// Drop the line -- the level input's deassert arm (F-IRQ-6): an
+    /// EOI landing on a quiesced input stays retired; only a
+    /// still-asserted one retriggers. The masked latch is the line
+    /// state, not a queued edge -- it drops with the line.
+    pub fn deassert_line(&mut self, pin: u8) {
+        if pin >= PIN_COUNT {
+            return;
+        }
+        self.asserted &= !(1 << pin);
+        self.pend &= !(1 << pin);
+    }
+
+    /// Apply a bus EOI broadcast (F-IRQ-6): every level pin that
+    /// latched `vector` drops its remote-IRR, and a still-asserted
+    /// input re-resolves through the same filters `assert_line`
+    /// applies -- the architectural level retrigger. Masked entries
+    /// take the `pend` latch; filtered entries stay named outcomes.
+    pub fn eoi(&mut self, vector: u8) {
+        for pin in 0..PIN_COUNT {
+            let idx = pin as usize;
+            if self.irr & (1 << idx) == 0 {
+                continue;
+            }
+            let rte = Self::decode_rte(pin, self.redtbl[idx]);
+            if !rte.level || rte.vector != vector {
+                continue;
+            }
+            self.irr &= !(1 << idx);
+            if self.asserted & (1 << idx) == 0 {
+                continue;
+            }
+            if rte.masked {
+                self.pend |= 1 << idx;
+                continue;
+            }
+            if rte.delivery != DELIVERY_FIXED as u8
+                || rte.logical_dest
+                || rte.vector < 0x10
+            {
+                continue;
+            }
+            self.latch_out(pin, rte.vector);
+            self.last = (pin, rte.vector);
+        }
+    }
+
+    /// Drain pending bus EOIs -- called at the top of every
+    /// resolve/deliver touch so a broadcast lands before its first
+    /// observable effect.
+    pub fn apply_eoi(&mut self) {
+        while let Some(vector) = super::eoi_bus::take_eoi() {
+            self.eoi(vector);
         }
     }
 }

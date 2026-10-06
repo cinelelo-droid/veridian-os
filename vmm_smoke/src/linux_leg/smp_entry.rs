@@ -160,6 +160,13 @@ impl Ap {
         }
     }
 
+    /// The AP's vCPU cptr (the `vcpu_create` handle) -- the
+    /// designate-kick's argument for IOAPIC destinations past BSP
+    /// (F-IRQ-7, corr-w25-irq-delivery-fixes).
+    pub fn target(&self) -> u64 {
+        self.target
+    }
+
     pub fn observe(&mut self, vm: u64, bsp: &con::Lapic) {
         let (seen, value) = bsp.icr_state();
         if seen == self.seen {
