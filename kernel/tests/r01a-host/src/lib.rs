@@ -12428,6 +12428,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_guest_shell", /* Re-aim (w25-guest-shell): this lane's pin mod admitted sorted */
         "r_w25_inotify", /* Re-aim (w25-inotify): this lane's pin mod admitted sorted */
         "r_w25_ipv6", /* Re-aim (w25-ipv6): this lane's pin mod admitted sorted */
+        "r_w25_landlock", /* Re-aim (w25-landlock): this lane's pin mod admitted sorted */
         "r_w25_memfd_seal", /* Re-aim (w25-memfd-seal): this lane's pin mod admitted sorted */
         "r_w25_mmap_fault", /* Re-aim (w25-mmap-fault): this lane's pin mod admitted sorted */
         "r_w25_mount_fs", /* Re-aim (w25-mount-fs): this lane's pin mod admitted sorted */
@@ -13443,6 +13444,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-ipv6 |", /* Re-aim (w25-ipv6): this lane's ledger row admitted sorted */
         "| w25-ipv6-rev |", /* Re-aim (rev-w25-ipv6): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-ipv6 |", /* Re-aim (corr-w25-ipv6): corr ledger row admitted (pair-adjacent to the rev row) */
+        "| w25-landlock |", /* Re-aim (w25-landlock): this lane's ledger row admitted sorted */
         "| w25-memfd-seal |", /* Re-aim (w25-memfd-seal): this lane's ledger row admitted sorted */
         "| w25-memfd-seal-rev |", /* Re-aim (rev-w25-memfd-seal): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-memfd-seal |", /* Re-aim (corr-w25-memfd-seal): corr ledger row admitted sorted (pair-adjacent to the review row) */
@@ -24895,3 +24897,52 @@ pub mod r_rev_w25_fanotify;
 // successor_admits hatch.
 /* Re-aim (corr-w25-chroot-pivot): this lane's END decl */
 pub mod r_corr_w25_chroot_pivot;
+
+// LANE w25-landlock -- the FIRST Landlock LSM self-restriction
+// path end-to-end in the guest (x86_64 nrs 444
+// landlock_create_ruleset / 445 landlock_add_rule / 446
+// landlock_restrict_self): branched off
+// origin/wave1/integration tip db5a98f4e. File paths were
+// already proven (w25-fileio-persist, w25-mount-fs) and the
+// seccomp syscall-filter door ran (w25-seccomp), but the LSM
+// self-restriction itself never ran. Persona
+// tools/linux-guest/src/w25-landlock-init.c (-nostdlib static
+// /init over the shared w25-proc-uart.h door + the lane-local
+// w25-landlock-uart.h ABI -- prctl 157 / setuid 105 /
+// landlock_create_ruleset 444 / landlock_add_rule 445 /
+// landlock_restrict_self 446, O_PATH, struct
+// w25_ll_ruleset_attr size-8 + w25_ll_path_beneath_attr 16B);
+// pack tools/linux-guest/pack-w25-landlock-initramfs.sh
+// (standalone newc cpio, init + dev/{console,null,ttyS0} +
+// the /llprobe grant dir + data.txt). The guest leg: the
+// CREATE_RULESET_VERSION abi probe reads the kernel ABI
+// verbatim; ruleset mint handled_access_fs = the ABI-capped
+// fs mask (ABI1 0x1fff / ABI2 0x3fff / ABI3 0x7fff / ABI4+
+// 0xffff), size 8;
+// O_PATH("/llprobe") + add_rule PATH_BENEATH grants
+// READ_FILE|READ_DIR|EXECUTE; the -EINVAL bounds print
+// verbatim (bad attr size AND unknown rule type); the
+// no_new_privs refusal bound rides a forked child that
+// setuid(65534)s first (/init is root -- CAP_SYS_ADMIN
+// bypasses the nnp gate) and reports -EPERM as one errno byte
+// on a pipe, never touching COM1; prctl(PR_SET_NO_NEW_PRIVS)
+// + landlock_restrict_self enforce; open("/llprobe/data.txt")
+// reads inside the grant while open("/dev/null") answers
+// -EACCES verbatim. `all` aggregate; park. Honest bound:
+// -ENOSYS/-EOPNOTSUPP/-EINVAL at the probe or mint prints
+// `w25ll bnd rc=<neg>` and parks, never a fabricated pass.
+// Marks emit ONLY after each stage's own rc check; aborts
+// print `w25ll fail <stage>` with the fail token before the
+// stage tag. Leg census (test domain): eleven w25ll counters,
+// THR-line arm + tail-flush mirror, `w25ll done:` print
+// strictly after w25-pidfd's `w25pf done:`. Carrier
+// kernel/logs/w25-landlock/carrier-release.host-smp1-m768.log
+// verbatim + auto .cmd.txt; sidecar
+// kernel/logs/solo-integration/w25-landlock.cmd.txt; pins
+// kernel/tests/r01a-host/src/r_w25_landlock.rs; lane doc
+// docs/tracku/W25_LANDLOCK.md; .gitignore +2 negations
+// !kernel/logs/w25-landlock/**/*.{log,txt}. TRACK-U +1 END
+// row | w25-landlock |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-landlock): this lane's END decl */
+pub mod r_w25_landlock;

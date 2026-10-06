@@ -1401,3 +1401,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/corr-w25-chroot-pivot/).
 !kernel/logs/corr-w25-chroot-pivot/**/*.log
 !kernel/logs/corr-w25-chroot-pivot/**/*.txt
+
+# w25-landlock lane evidence dir (carrier log + gate logs live
+# under kernel/logs/w25-landlock/).
+!kernel/logs/w25-landlock/**/*.log
+!kernel/logs/w25-landlock/**/*.txt

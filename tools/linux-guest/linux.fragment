@@ -101,3 +101,12 @@ CONFIG_IKCONFIG_PROC=y
 # already on. FANOTIFY_ACCESS_PERMISSIONS stays unset: the
 # CONTENT/PRE_CONTENT classes keep their honest -EINVAL bound.
 CONFIG_FANOTIFY=y
+
+# w25-landlock: the Landlock LSM door (x86_64 nrs 444/445/446)
+# is off in the buildroot x86_64 defconfig -- `#
+# CONFIG_SECURITY_LANDLOCK is not set`. Appended here so the
+# self-restriction leg runs its real path (w25-fanotify
+# precedent: CONFIG_FANOTIFY=y landed the same way; the
+# LSM core CONFIG_SECURITY=y is already on in the defconfig,
+# and the stock CONFIG_LSM list already names landlock).
+CONFIG_SECURITY_LANDLOCK=y
