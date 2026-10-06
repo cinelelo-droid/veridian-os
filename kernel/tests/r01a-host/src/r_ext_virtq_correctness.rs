@@ -308,9 +308,21 @@ mod tests {
             lib.lines()
                 .filter(|line| line.starts_with("pub mod r_"))
                 .count(),
-            870
+            896 // integrator re-anchor (ambient committed-delta):
+                // 870 at this lane's db5 union; 26 pins landed since.
         );
-        assert!(lib.trim_end().ends_with("pub mod r_ext_virtq_correctness;"));
+        // END decl: ours at merge; successors append after --
+        // ours-or-successor, not a frozen last-place claim.
+        let last_decl = lib
+            .lines()
+            .filter(|l| l.starts_with("pub mod "))
+            .last()
+            .unwrap_or("");
+        assert!(
+            last_decl == "pub mod r_ext_virtq_correctness;"
+                || crate::successor_admits(last_decl),
+            "last END decl is {last_decl:?}; ours must append"
+        );
         let modules = &lib[lib.find("const MODS:").unwrap()..lib.find("const ROWS:").unwrap()];
         assert!(
             modules.find("\"r_ext_vcpu_init\"").unwrap()
@@ -329,13 +341,12 @@ mod tests {
             rows.find("\"| ext-virtq-correctness |\"").unwrap()
                 < rows.find("\"| ext-vmcs-state |\"").unwrap()
         );
+        let tracku = source("TRACK-U-NATIVE-USERLAND.md");
+        let last_row = tracku.trim_end().lines().last().unwrap_or("");
         assert!(
-            source("TRACK-U-NATIVE-USERLAND.md")
-                .trim_end()
-                .lines()
-                .last()
-                .unwrap()
-                .starts_with("| ext-virtq-correctness |")
+            last_row.starts_with("| ext-virtq-correctness |")
+                || crate::successor_admits(last_row),
+            "TRACK-U last row is {last_row:?}; ours must append"
         );
         assert!(source("init/src/loader.rs").contains("ext-virtq-correctness"));
         for line in [
