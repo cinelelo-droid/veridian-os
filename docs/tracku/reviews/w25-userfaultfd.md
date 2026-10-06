@@ -243,3 +243,31 @@ stage_span_under_armed`, `defect_m_w25uf_rev2_pack_script_mode`,
 `defect_n_w25uf_rev3_bnd_errno_underpinned`,
 `defect_n_w25uf_rev4_ev_seen_counts_attempts` -- all asserting the
 FIXED states above, red until the corrective lane lands them.
+
+## Corrective addendum (corr-w25-userfaultfd)
+
+Corrective lane `corr/w25-userfaultfd` closing the four
+findings, branched off `origin/wave1/integration` tip
+`af692a823` -- this review's own merge, which already
+carried the integrator's loader.rs heal for F-1. The
+remaining lane-side edits are verdict-semantics and
+record surfaces only; every committed wire byte and the
+runtime evidence stand. Zero edits to the findings
+above.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25UF-REV-1 (critical) | CLOSED | Healed integrator-side on this review's merge: the loader mega-line carries `heal (integrator, rev-w25-userfaultfd F-W25UF-REV-1)` recording the true merged-tip measure verbatim (159 PT_LOAD pages 133+15+11, demand 176, ELF sha256 57ea3bd01396864b4c8680cf82172d72f049d1d041da046d25d428268b2da56c) and the armed literal is `limit: 4064` -- band 3888..4064 covers demand 176 inside fence headroom 4064..4096; the falsified lane clause stays as verbatim history and `limit: 4063` no longer stands armed. Lane-side residual closed on this lane: the TRACK-U `w25-userfaultfd` impl row's stage_span cell echoed the lane-tip numbers under a merged-tip label -- it now records the merged-tip measure and the lane-tip numbers (158 PT_LOAD 132+15+11, demand 175, band 3888..4063, sha 24a4828e) ride an explicit lane-tip label disclosing the prior mislabel. |
+| F-W25UF-REV-2 (minor) | CLOSED | `git ls-files -s tools/linux-guest/pack-w25-userfaultfd-initramfs.sh` now reports mode 100755 (the sibling pack convention) with blob `e38beb394e16efc230b091a09cb3b3b6c39b8a2a` byte-identical -- a mode-only change, zero content delta; the by-path invocation this review proved Permission denied now honors the exec bit. |
+| F-W25UF-REV-3 (nn) | CLOSED | init.c binds the pinned errno: `bnd_ok = rc == -W25_ENOENT;` replaces the any-refusal `bnd_ok = rc < 0;` predicate (the `cpy.dst = (unsigned long)base + W25UF_LEN;` premise stands). The door header gains the sibling-convention alias `#define W25_ENOENT W25UF_ENOENT` over `W25UF_ENOENT 2`. Re-derived against the frozen carrier's `w25uf bnd ... rc=-2`: -2 == -W25_ENOENT still yields ok=1, while a foreign refusal (e.g. -4 EINTR) now fails the verdict. |
+| F-W25UF-REV-4 (nn) | CLOSED | init.c tallies validated events: `ev_seen += ev1_ok` and `ev_seen += ev2_ok` replace the two bare `ev_seen++;` sites, each directly fed by its event's ok verdict (read -> verdict -> tally); no `ev_seen++` remains. The `w25uf cnt ev=` ledger now counts validated PAGEFAULTs, matching the frozen carrier's `cnt ev=2` -- both issued reads did carry a validated event, so the recorded wire stays honest. |
+
+Defect pins: `defect_C_w25uf_rev1_stage_span_under_armed`,
+`defect_m_w25uf_rev2_pack_script_mode`,
+`defect_n_w25uf_rev3_bnd_errno_underpinned`,
+`defect_n_w25uf_rev4_ev_seen_counts_attempts` (all
+flipped green by this lane's fixes) in the frozen
+`kernel/tests/r01a-host/src/r_rev_w25_userfaultfd.rs`.
+The corr module
+`kernel/tests/r01a-host/src/r_corr_w25_userfaultfd.rs`
+re-derives the healed states host-side.

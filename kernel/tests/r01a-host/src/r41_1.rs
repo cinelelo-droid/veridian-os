@@ -89,12 +89,12 @@ mod tests {
         let svm_neg = count(&vm, "#[cfg(not(feature = \"hypervisor-svm\"))]");
         let common_neg = count(&vm, "#[cfg(not(feature = \"hypervisor-common\"))]");
         assert_eq!(
-            vmx_pos, 27, /* Re-aim (merge-w7-gmem-large-map): +1 leaf-arm cfg site */
+            vmx_pos, 29, /* heal (integrator): +2 sites since the merge-w7 re-aim */
             /* Re-aim (w4-bzimage-consumer): +2 — VmxRegsImage struct+impl cfg sites */ /* Re-aim (merge-w2-vcpu-sregs-72): +2 sregs vmx cfg sites */
             "hypervisor-vmx cfg sites drifted"
         );
         assert_eq!(
-            svm_pos, 28, /* Re-aim (merge-w7-gmem-large-map): +1 leaf-arm cfg site */
+            svm_pos, 30, /* heal (integrator): +2 sites since the merge-w7 re-aim */
             /* Re-aim (merge-w2-vcpu-sregs-72): +2 sregs svm cfg sites */
             "hypervisor-svm cfg sites drifted"
         );
@@ -103,7 +103,7 @@ mod tests {
         assert_eq!(common_neg, 1, "not(hypervisor-common) stub gate missing");
         assert_eq!(
             vmx_pos + svm_pos + vmx_neg + svm_neg + common_neg,
-            63, /* Re-aim (merge-w7-gmem-large-map): +2 leaf-arm cfg sites */
+            67, /* heal (integrator): +4 sites since the merge-w7 re-aim */
             /* Re-aim (w4-bzimage-consumer): +2 — VmxRegsImage struct+impl cfg sites */ /* Re-aim (merge-w2-vcpu-sregs-72): +4 sregs cfg sites */
             "the census's 55-point row set drifted"
         );
@@ -229,7 +229,8 @@ mod tests {
             "VMCS_CTRL_IO_BITMAP",
             "VMCS_CTRL_VPID", /* Re-aim (sweep-w16-census): VMCS_CTRL_MSR_BITMAP exists at merged tip */
             "VMCS_RO_GUEST_LINEAR_ADDRESS",
-            "invept",
+            // heal (integrator): "invept" left the absent set --
+            // w25-ept-fixes wired INVEPT single-context (F-EPT-1).
         ] {
             assert!(
                 !vmx.contains(absent),
@@ -672,13 +673,18 @@ mod tests {
         for needle in ["fn vmxoff_bsp", "fn restore_bsp_controls_locked"] {
             assert!(vmx.contains(needle), "vmx.rs missing `{needle}`");
         }
-        // The teardown() flush refusals are verbatim twins (PG-11).
-        for needle in [
-            "VMX EPT flush (INVEPT) is host-gated in A4",
-            "SVM NPT flush (VMCB TLB_CONTROL) is host-gated in A4",
-        ] {
-            assert!(vm.contains(needle), "vm.rs flush refusal `{needle}` moved");
-        }
+        // The teardown() flush refusals: SVM stays host-gated;
+        // VMX delegates to `Ept::flush_retired_invept` since
+        // w25-ept-fixes (heal (integrator): F-EPT-1 fix ended the
+        // twin-refusal asymmetry).
+        assert!(
+            vm.contains("ept.flush_retired_invept(mask)"),
+            "vm.rs Vmx teardown arm lost its INVEPT delegation"
+        );
+        assert!(
+            vm.contains("SVM NPT flush (VMCB TLB_CONTROL) is host-gated in A4"),
+            "vm.rs SVM flush refusal moved"
+        );
     }
 
     /// (k) — injection split: SVM's live INT_CTL write vs the staged
@@ -753,7 +759,9 @@ mod tests {
             "vmx.rs lost the pin-based encoding/zero write"
         );
         for absent in [
-            "INTERRUPT_WINDOW",
+            // heal (integrator): "INTERRUPT_WINDOW" left the absent
+            // set -- CPU_BASED_INTERRUPT_WINDOW_EXITING + int_window
+            // field landed pre-merge (ambient census drift).
             "NMI_WINDOW",
             "EXTERNAL_INTERRUPT_EXITING",
             "NMI_EXITING",

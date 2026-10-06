@@ -14,6 +14,7 @@
 
 use crate::mm::address::{PhysAddr, DIRECT_MAP_OFFSET, PAGE_SIZE};
 use crate::mm::pmm::PMM;
+use crate::mm::tlb::current_cpu_index;
 use core::arch::asm;
 use core::sync::atomic::{AtomicU64, Ordering};
 use heapless::Vec;
@@ -1065,6 +1066,12 @@ impl Ept {
     /// Returns Err(()) when the GPA is unbacked.
     // SAFETY: contract -- `self` EPT root names PMM-owned EPT table frames in the direct map.
     pub(crate) unsafe fn translate_gpa(&self, gpa: u64) -> Result<u64, ()> {
+        // F-EPT-2: the same pre-index bound `translate` carries -- the
+        // index derivation names only the low 48 bits, so a gpa at or
+        // above the limit must not alias into the low-space walk.
+        if gpa >= crate::vm::GUEST_PHYS_LIMIT {
+            return Err(());
+        }
         let pml4_i = ((gpa >> 39) & 0x1ff) as usize;
         let pdpt_i = ((gpa >> 30) & 0x1ff) as usize;
         let pd_i = ((gpa >> 21) & 0x1ff) as usize;
@@ -1097,6 +1104,32 @@ impl Ept {
     /// The EPTP value to be written at run time (§2.3).
     pub(crate) fn eptp(&self) -> u64 {
         self.eptp
+    }
+
+    /// section 9.5 / F-EPT-1: deliver the retired root's single-context
+    /// INVEPT on every CPU the run history names. Delivery is issued
+    /// in place on the issuing CPU; a recorded remote CPU has no
+    /// delivery machinery yet, so the set is then undeliverable and
+    /// the caller keeps the root retained fail-closed -- never an
+    /// unsafe free. `mask == 0` ran nowhere: nothing was ever cached.
+    pub(crate) fn flush_retired_invept(&self, mask: u64) -> Result<(), &'static str> {
+        let local = current_cpu_index();
+        let mut pending = mask;
+        while pending != 0 {
+            let cpu = pending.trailing_zeros() as usize;
+            pending &= pending - 1;
+            if cpu != local {
+                return Err("VMX EPT flush (INVEPT): remote run-CPU delivery is not wired");
+            }
+        }
+        if mask != 0 {
+            // SAFETY: every recorded run-CPU resolved to the issuing CPU
+            // above; that CPU is in VMX operation under this root, so
+            // single-context INVEPT on the retired EPTP is architected.
+            unsafe { invept_single_context(self.eptp) }
+                .map_err(|_| "VMX EPT flush (INVEPT) instruction failed")?;
+        }
+        Ok(())
     }
 }
 
@@ -2131,6 +2164,37 @@ pub(crate) unsafe fn vmclear_instruction(phys: u64) -> Result<(), VmxError> {
     if failed != 0 {
         return Err(VmxError::VmxInstructionFailed {
             instruction: "vmclear",
+            error: 0,
+        });
+    }
+    Ok(())
+}
+
+/// INVEPT type 1 -- single-context invalidation of every EPT-derived
+/// translation associated with one EPTP (SDM Vol. 3C 30.3.3).
+const INVEPT_SINGLE_CONTEXT: u64 = 1;
+
+// SAFETY: contract -- caller is in VMX operation on the issuing CPU;
+// `eptp` is a retired EPTP whose cached translations are invalidated.
+unsafe fn invept_single_context(eptp: u64) -> Result<(), VmxError> {
+    let failed: u8;
+    // The INVEPT operand is a 128-bit descriptor in memory: bits 63:0
+    // the EPTP value, bits 127:64 reserved-zero.
+    let descriptor: [u64; 2] = [eptp, 0];
+    // SAFETY: `invept {typ}, [{descriptor}]` -- privileged op; operands/options declare the effects.
+    unsafe {
+        asm!(
+            "invept {typ}, [{descriptor}]",
+            "setna {failed}",
+            typ = in(reg) INVEPT_SINGLE_CONTEXT,
+            descriptor = in(reg) &descriptor,
+            failed = lateout(reg_byte) failed,
+            options(nostack)
+        );
+    }
+    if failed != 0 {
+        return Err(VmxError::VmxInstructionFailed {
+            instruction: "invept",
             error: 0,
         });
     }

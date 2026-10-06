@@ -353,7 +353,7 @@ void w25_main(void)
              msg.event == W25UF_EVENT_PAGEFAULT &&
              msg.pf_addr == (unsigned long)base &&
              (msg.pf_flags & W25UF_PAGEFAULT_FLAG_WRITE) == 0;
-    ev_seen++;
+    ev_seen += ev1_ok; /* tally the validated event, not the issued read */
     w25_ln_str(&ln, "veridian-ldd guest: w25uf ev1 ev=0x");
     uf_ln_hex16(&ln, msg.event);
     w25_ln_str(&ln, " a=0x");
@@ -394,7 +394,7 @@ void w25_main(void)
              msg.event == W25UF_EVENT_PAGEFAULT &&
              msg.pf_addr == (unsigned long)base + W25UF_PG &&
              (msg.pf_flags & W25UF_PAGEFAULT_FLAG_WRITE) == 0;
-    ev_seen++;
+    ev_seen += ev2_ok; /* tally the validated event, not the issued read */
     w25_ln_str(&ln, "veridian-ldd guest: w25uf ev2 ev=0x");
     uf_ln_hex16(&ln, msg.event);
     w25_ln_str(&ln, " a=0x");
@@ -433,7 +433,7 @@ void w25_main(void)
     cpy.mode = 0;
     cpy.copy = 0;
     rc = w25_ioctl((int)fd, W25UF_UFFDIO_COPY, &cpy);
-    bnd_ok = rc < 0;
+    bnd_ok = rc == -W25_ENOENT; /* the pinned errno, not any refusal */
     w25_ln_str(&ln, "veridian-ldd guest: w25uf bnd a=0x");
     uf_ln_hex16(&ln, (unsigned long)base + W25UF_LEN);
     w25_ln_str(&ln, " rc=");

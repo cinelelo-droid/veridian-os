@@ -1,0 +1,1811 @@
+8070  execve("/usr/bin/timeout", ["timeout", "15", "unshare", "-pfm", "--mount-proc", "/tmp/w25it/init"], 0x7fff510a70c0 /* 13 vars */) = 0
+8070  brk(NULL)                         = 0x6403bb7e1000
+8070  arch_prctl(0x3001 /* ARCH_??? */, 0x7ffcba6d7280) = -1 EINVAL (Invalid argument)
+8070  mmap(NULL, 8192, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0) = 0x76afd9f52000
+8070  access("/etc/ld.so.preload", R_OK) = -1 ENOENT (No such file or directory)
+8070  openat(AT_FDCWD, "/etc/ld.so.cache", O_RDONLY|O_CLOEXEC) = 3
+8070  newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=56936, ...}, AT_EMPTY_PATH) = 0
+8070  mmap(NULL, 56936, PROT_READ, MAP_PRIVATE, 3, 0) = 0x76afd9f44000
+8070  close(3)                          = 0
+8070  openat(AT_FDCWD, "/lib/x86_64-linux-gnu/libc.so.6", O_RDONLY|O_CLOEXEC) = 3
+8070  read(3, "\177ELF\2\1\1\3\0\0\0\0\0\0\0\0\3\0>\0\1\0\0\0P\237\2\0\0\0\0\0"..., 832) = 832
+8070  pread64(3, "\6\0\0\0\4\0\0\0@\0\0\0\0\0\0\0@\0\0\0\0\0\0\0@\0\0\0\0\0\0\0"..., 784, 64) = 784
+8070  pread64(3, "\4\0\0\0 \0\0\0\5\0\0\0GNU\0\2\0\0\300\4\0\0\0\3\0\0\0\0\0\0\0"..., 48, 848) = 48
+8070  pread64(3, "\4\0\0\0\24\0\0\0\3\0\0\0GNU\0\"\312\n\203\244\0A\"\343\ni\265\227\276\226\341"..., 68, 896) = 68
+8070  newfstatat(3, "", {st_mode=S_IFREG|0755, st_size=2220400, ...}, AT_EMPTY_PATH) = 0
+8070  pread64(3, "\6\0\0\0\4\0\0\0@\0\0\0\0\0\0\0@\0\0\0\0\0\0\0@\0\0\0\0\0\0\0"..., 784, 64) = 784
+8070  mmap(NULL, 2264656, PROT_READ, MAP_PRIVATE|MAP_DENYWRITE, 3, 0) = 0x76afd9c00000
+8070  mprotect(0x76afd9c28000, 2023424, PROT_NONE) = 0
+8070  mmap(0x76afd9c28000, 1658880, PROT_READ|PROT_EXEC, MAP_PRIVATE|MAP_FIXED|MAP_DENYWRITE, 3, 0x28000) = 0x76afd9c28000
+8070  mmap(0x76afd9dbd000, 360448, PROT_READ, MAP_PRIVATE|MAP_FIXED|MAP_DENYWRITE, 3, 0x1bd000) = 0x76afd9dbd000
+8070  mmap(0x76afd9e16000, 24576, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_FIXED|MAP_DENYWRITE, 3, 0x215000) = 0x76afd9e16000
+8070  mmap(0x76afd9e1c000, 52816, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_FIXED|MAP_ANONYMOUS, -1, 0) = 0x76afd9e1c000
+8070  close(3)                          = 0
+8070  mmap(NULL, 12288, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0) = 0x76afd9f41000
+8070  arch_prctl(ARCH_SET_FS, 0x76afd9f41740) = 0
+8070  set_tid_address(0x76afd9f41a10)   = 8070
+8070  set_robust_list(0x76afd9f41a20, 24) = 0
+8070  rseq(0x76afd9f420e0, 0x20, 0, 0x53053053) = 0
+8070  mprotect(0x76afd9e16000, 16384, PROT_READ) = 0
+8070  mprotect(0x64037beaf000, 4096, PROT_READ) = 0
+8070  mprotect(0x76afd9f8c000, 8192, PROT_READ) = 0
+8070  prlimit64(0, RLIMIT_STACK, NULL, {rlim_cur=8192*1024, rlim_max=RLIM64_INFINITY}) = 0
+8070  munmap(0x76afd9f44000, 56936)     = 0
+8070  getrandom("\x80\x71\xfb\x62\x07\x00\xf7\xdd", 8, GRND_NONBLOCK) = 8
+8070  brk(NULL)                         = 0x6403bb7e1000
+8070  brk(0x6403bb802000)               = 0x6403bb802000
+8070  openat(AT_FDCWD, "/usr/lib/locale/locale-archive", O_RDONLY|O_CLOEXEC) = 3
+8070  newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=3048928, ...}, AT_EMPTY_PATH) = 0
+8070  mmap(NULL, 3048928, PROT_READ, MAP_PRIVATE, 3, 0) = 0x76afd9800000
+8070  close(3)                          = 0
+8070  openat(AT_FDCWD, "/usr/share/locale/locale.alias", O_RDONLY|O_CLOEXEC) = 3
+8070  newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=2996, ...}, AT_EMPTY_PATH) = 0
+8070  read(3, "# Locale name alias data base.\n#"..., 4096) = 2996
+8070  read(3, "", 4096)                 = 0
+8070  close(3)                          = 0
+8070  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_IDENTIFICATION", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8070  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_IDENTIFICATION", O_RDONLY|O_CLOEXEC) = 3
+8070  newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=258, ...}, AT_EMPTY_PATH) = 0
+8070  mmap(NULL, 258, PROT_READ, MAP_PRIVATE, 3, 0) = 0x76afd9f8b000
+8070  close(3)                          = 0
+8070  openat(AT_FDCWD, "/usr/lib/x86_64-linux-gnu/gconv/gconv-modules.cache", O_RDONLY) = 3
+8070  newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=27002, ...}, AT_EMPTY_PATH) = 0
+8070  mmap(NULL, 27002, PROT_READ, MAP_SHARED, 3, 0) = 0x76afd9f4b000
+8070  close(3)                          = 0
+8070  futex(0x76afd9e1ba6c, FUTEX_WAKE_PRIVATE, 2147483647) = 0
+8070  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_MEASUREMENT", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8070  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MEASUREMENT", O_RDONLY|O_CLOEXEC) = 3
+8070  newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=23, ...}, AT_EMPTY_PATH) = 0
+8070  mmap(NULL, 23, PROT_READ, MAP_PRIVATE, 3, 0) = 0x76afd9f4a000
+8070  close(3)                          = 0
+8070  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_TELEPHONE", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8070  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_TELEPHONE", O_RDONLY|O_CLOEXEC) = 3
+8070  newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=47, ...}, AT_EMPTY_PATH) = 0
+8070  mmap(NULL, 47, PROT_READ, MAP_PRIVATE, 3, 0) = 0x76afd9f49000
+8070  close(3)                          = 0
+8070  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_ADDRESS", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8070  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_ADDRESS", O_RDONLY|O_CLOEXEC) = 3
+8070  newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=127, ...}, AT_EMPTY_PATH) = 0
+8070  mmap(NULL, 127, PROT_READ, MAP_PRIVATE, 3, 0) = 0x76afd9f48000
+8070  close(3)                          = 0
+8070  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_NAME", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8070  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_NAME", O_RDONLY|O_CLOEXEC) = 3
+8070  newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=62, ...}, AT_EMPTY_PATH) = 0
+8070  mmap(NULL, 62, PROT_READ, MAP_PRIVATE, 3, 0) = 0x76afd9f47000
+8070  close(3)                          = 0
+8070  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_PAPER", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8070  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_PAPER", O_RDONLY|O_CLOEXEC) = 3
+8070  newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=34, ...}, AT_EMPTY_PATH) = 0
+8070  mmap(NULL, 34, PROT_READ, MAP_PRIVATE, 3, 0) = 0x76afd9f46000
+8070  close(3)                          = 0
+8070  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_MESSAGES", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8070  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MESSAGES", O_RDONLY|O_CLOEXEC) = 3
+8070  newfstatat(3, "", {st_mode=S_IFDIR|0755, st_size=4096, ...}, AT_EMPTY_PATH) = 0
+8070  close(3)                          = 0
+8070  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MESSAGES/SYS_LC_MESSAGES", O_RDONLY|O_CLOEXEC) = 3
+8070  newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=48, ...}, AT_EMPTY_PATH) = 0
+8070  mmap(NULL, 48, PROT_READ, MAP_PRIVATE, 3, 0) = 0x76afd9f45000
+8070  close(3)                          = 0
+8070  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_MONETARY", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8070  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MONETARY", O_RDONLY|O_CLOEXEC) = 3
+8070  newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=270, ...}, AT_EMPTY_PATH) = 0
+8070  mmap(NULL, 270, PROT_READ, MAP_PRIVATE, 3, 0) = 0x76afd9f44000
+8070  close(3)                          = 0
+8070  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_COLLATE", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8070  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_COLLATE", O_RDONLY|O_CLOEXEC) = 3
+8070  newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=1406, ...}, AT_EMPTY_PATH) = 0
+8070  mmap(NULL, 1406, PROT_READ, MAP_PRIVATE, 3, 0) = 0x76afd9f40000
+8070  close(3)                          = 0
+8070  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_TIME", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8070  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_TIME", O_RDONLY|O_CLOEXEC) = 3
+8070  newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=3360, ...}, AT_EMPTY_PATH) = 0
+8070  mmap(NULL, 3360, PROT_READ, MAP_PRIVATE, 3, 0) = 0x76afd9f3f000
+8070  close(3)                          = 0
+8070  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_NUMERIC", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8070  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_NUMERIC", O_RDONLY|O_CLOEXEC) = 3
+8070  newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=50, ...}, AT_EMPTY_PATH) = 0
+8070  mmap(NULL, 50, PROT_READ, MAP_PRIVATE, 3, 0) = 0x76afd9f3e000
+8070  close(3)                          = 0
+8070  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_CTYPE", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8070  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_CTYPE", O_RDONLY|O_CLOEXEC) = 3
+8070  newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=353616, ...}, AT_EMPTY_PATH) = 0
+8070  mmap(NULL, 353616, PROT_READ, MAP_PRIVATE, 3, 0) = 0x76afd9ee7000
+8070  close(3)                          = 0
+8070  setpgid(0, 0)                     = 0
+8070  rt_sigaction(SIGALRM, {sa_handler=0x64037beabc10, sa_mask=[], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x76afd9c42520}, NULL, 8) = 0
+8070  rt_sigaction(SIGINT, {sa_handler=0x64037beabc10, sa_mask=[], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x76afd9c42520}, NULL, 8) = 0
+8070  rt_sigaction(SIGQUIT, {sa_handler=0x64037beabc10, sa_mask=[], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x76afd9c42520}, NULL, 8) = 0
+8070  rt_sigaction(SIGHUP, {sa_handler=0x64037beabc10, sa_mask=[], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x76afd9c42520}, NULL, 8) = 0
+8070  rt_sigaction(SIGTERM, {sa_handler=0x64037beabc10, sa_mask=[], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x76afd9c42520}, NULL, 8) = 0
+8070  rt_sigaction(SIGTERM, {sa_handler=0x64037beabc10, sa_mask=[], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x76afd9c42520}, NULL, 8) = 0
+8070  rt_sigaction(SIGTTIN, {sa_handler=SIG_IGN, sa_mask=[TTIN], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x76afd9c42520}, {sa_handler=SIG_DFL, sa_mask=[], sa_flags=0}, 8) = 0
+8070  rt_sigaction(SIGTTOU, {sa_handler=SIG_IGN, sa_mask=[TTOU], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x76afd9c42520}, {sa_handler=SIG_DFL, sa_mask=[], sa_flags=0}, 8) = 0
+8070  rt_sigaction(SIGCHLD, {sa_handler=0x64037bea9260, sa_mask=[], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x76afd9c42520}, NULL, 8) = 0
+8070  rt_sigprocmask(SIG_UNBLOCK, [CHLD], NULL, 8) = 0
+8070  clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x76afd9f41a10) = 8071
+8070  rt_sigprocmask(SIG_UNBLOCK, [ALRM],  <unfinished ...>
+8071  set_robust_list(0x76afd9f41a20, 24 <unfinished ...>
+8070  <... rt_sigprocmask resumed>NULL, 8) = 0
+8071  <... set_robust_list resumed>)    = 0
+8070  timer_create(CLOCK_REALTIME, {sigev_signo=SIGALRM, sigev_notify=SIGEV_SIGNAL}, [0]) = 0
+8071  rt_sigaction(SIGTTIN, {sa_handler=SIG_DFL, sa_mask=[TTIN], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x76afd9c42520},  <unfinished ...>
+8070  timer_settime(0, 0, {it_interval={tv_sec=0, tv_nsec=0}, it_value={tv_sec=15, tv_nsec=0}},  <unfinished ...>
+8071  <... rt_sigaction resumed>{sa_handler=SIG_IGN, sa_mask=[TTIN], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x76afd9c42520}, 8) = 0
+8070  <... timer_settime resumed>NULL)  = 0
+8071  rt_sigaction(SIGTTOU, {sa_handler=SIG_DFL, sa_mask=[TTOU], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x76afd9c42520},  <unfinished ...>
+8070  rt_sigprocmask(SIG_BLOCK, [HUP INT QUIT ALRM TERM CHLD],  <unfinished ...>
+8071  <... rt_sigaction resumed>{sa_handler=SIG_IGN, sa_mask=[TTOU], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x76afd9c42520}, 8) = 0
+8070  <... rt_sigprocmask resumed>[], 8) = 0
+8070  wait4(8071, 0x7ffcba6d71b8, WNOHANG, NULL) = 0
+8071  execve("/usr/local/sbin/unshare", ["unshare", "-pfm", "--mount-proc", "/tmp/w25it/init"], 0x7ffcba6d7480 /* 13 vars */ <unfinished ...>
+8070  rt_sigsuspend([], 8 <unfinished ...>
+8071  <... execve resumed>)             = -1 ENOENT (No such file or directory)
+8071  execve("/usr/local/bin/unshare", ["unshare", "-pfm", "--mount-proc", "/tmp/w25it/init"], 0x7ffcba6d7480 /* 13 vars */) = -1 ENOENT (No such file or directory)
+8071  execve("/usr/sbin/unshare", ["unshare", "-pfm", "--mount-proc", "/tmp/w25it/init"], 0x7ffcba6d7480 /* 13 vars */) = -1 ENOENT (No such file or directory)
+8071  execve("/usr/bin/unshare", ["unshare", "-pfm", "--mount-proc", "/tmp/w25it/init"], 0x7ffcba6d7480 /* 13 vars */) = 0
+8071  brk(NULL)                         = 0x5b5200227000
+8071  arch_prctl(0x3001 /* ARCH_??? */, 0x7ffd6f9866b0) = -1 EINVAL (Invalid argument)
+8071  mmap(NULL, 8192, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0) = 0x7059c773c000
+8071  access("/etc/ld.so.preload", R_OK) = -1 ENOENT (No such file or directory)
+8071  openat(AT_FDCWD, "/etc/ld.so.cache", O_RDONLY|O_CLOEXEC) = 3
+8071  newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=56936, ...}, AT_EMPTY_PATH) = 0
+8071  mmap(NULL, 56936, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7059c772e000
+8071  close(3)                          = 0
+8071  openat(AT_FDCWD, "/lib/x86_64-linux-gnu/libc.so.6", O_RDONLY|O_CLOEXEC) = 3
+8071  read(3, "\177ELF\2\1\1\3\0\0\0\0\0\0\0\0\3\0>\0\1\0\0\0P\237\2\0\0\0\0\0"..., 832) = 832
+8071  pread64(3, "\6\0\0\0\4\0\0\0@\0\0\0\0\0\0\0@\0\0\0\0\0\0\0@\0\0\0\0\0\0\0"..., 784, 64) = 784
+8071  pread64(3, "\4\0\0\0 \0\0\0\5\0\0\0GNU\0\2\0\0\300\4\0\0\0\3\0\0\0\0\0\0\0"..., 48, 848) = 48
+8071  pread64(3, "\4\0\0\0\24\0\0\0\3\0\0\0GNU\0\"\312\n\203\244\0A\"\343\ni\265\227\276\226\341"..., 68, 896) = 68
+8071  newfstatat(3, "", {st_mode=S_IFREG|0755, st_size=2220400, ...}, AT_EMPTY_PATH) = 0
+8071  pread64(3, "\6\0\0\0\4\0\0\0@\0\0\0\0\0\0\0@\0\0\0\0\0\0\0@\0\0\0\0\0\0\0"..., 784, 64) = 784
+8071  mmap(NULL, 2264656, PROT_READ, MAP_PRIVATE|MAP_DENYWRITE, 3, 0) = 0x7059c7400000
+8071  mprotect(0x7059c7428000, 2023424, PROT_NONE) = 0
+8071  mmap(0x7059c7428000, 1658880, PROT_READ|PROT_EXEC, MAP_PRIVATE|MAP_FIXED|MAP_DENYWRITE, 3, 0x28000) = 0x7059c7428000
+8071  mmap(0x7059c75bd000, 360448, PROT_READ, MAP_PRIVATE|MAP_FIXED|MAP_DENYWRITE, 3, 0x1bd000) = 0x7059c75bd000
+8071  mmap(0x7059c7616000, 24576, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_FIXED|MAP_DENYWRITE, 3, 0x215000) = 0x7059c7616000
+8071  mmap(0x7059c761c000, 52816, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_FIXED|MAP_ANONYMOUS, -1, 0) = 0x7059c761c000
+8071  close(3)                          = 0
+8071  mmap(NULL, 12288, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0) = 0x7059c772b000
+8071  arch_prctl(ARCH_SET_FS, 0x7059c772b740) = 0
+8071  set_tid_address(0x7059c772ba10)   = 8071
+8071  set_robust_list(0x7059c772ba20, 24) = 0
+8071  rseq(0x7059c772c0e0, 0x20, 0, 0x53053053) = 0
+8071  mprotect(0x7059c7616000, 16384, PROT_READ) = 0
+8071  mprotect(0x5b51dff78000, 4096, PROT_READ) = 0
+8071  mprotect(0x7059c7776000, 8192, PROT_READ) = 0
+8071  prlimit64(0, RLIMIT_STACK, NULL, {rlim_cur=8192*1024, rlim_max=RLIM64_INFINITY}) = 0
+8071  munmap(0x7059c772e000, 56936)     = 0
+8071  geteuid()                         = 0
+8071  getegid()                         = 0
+8071  getrandom("\x00\x32\xbb\xb0\xd3\x97\x22\x3e", 8, GRND_NONBLOCK) = 8
+8071  brk(NULL)                         = 0x5b5200227000
+8071  brk(0x5b5200248000)               = 0x5b5200248000
+8071  openat(AT_FDCWD, "/usr/lib/locale/locale-archive", O_RDONLY|O_CLOEXEC) = 3
+8071  newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=3048928, ...}, AT_EMPTY_PATH) = 0
+8071  mmap(NULL, 3048928, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7059c7000000
+8071  close(3)                          = 0
+8071  openat(AT_FDCWD, "/usr/share/locale/locale.alias", O_RDONLY|O_CLOEXEC) = 3
+8071  newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=2996, ...}, AT_EMPTY_PATH) = 0
+8071  read(3, "# Locale name alias data base.\n#"..., 4096) = 2996
+8071  read(3, "", 4096)                 = 0
+8071  close(3)                          = 0
+8071  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_IDENTIFICATION", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8071  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_IDENTIFICATION", O_RDONLY|O_CLOEXEC) = 3
+8071  newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=258, ...}, AT_EMPTY_PATH) = 0
+8071  mmap(NULL, 258, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7059c7775000
+8071  close(3)                          = 0
+8071  openat(AT_FDCWD, "/usr/lib/x86_64-linux-gnu/gconv/gconv-modules.cache", O_RDONLY) = 3
+8071  newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=27002, ...}, AT_EMPTY_PATH) = 0
+8071  mmap(NULL, 27002, PROT_READ, MAP_SHARED, 3, 0) = 0x7059c7735000
+8071  close(3)                          = 0
+8071  futex(0x7059c761ba6c, FUTEX_WAKE_PRIVATE, 2147483647) = 0
+8071  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_MEASUREMENT", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8071  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MEASUREMENT", O_RDONLY|O_CLOEXEC) = 3
+8071  newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=23, ...}, AT_EMPTY_PATH) = 0
+8071  mmap(NULL, 23, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7059c7734000
+8071  close(3)                          = 0
+8071  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_TELEPHONE", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8071  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_TELEPHONE", O_RDONLY|O_CLOEXEC) = 3
+8071  newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=47, ...}, AT_EMPTY_PATH) = 0
+8071  mmap(NULL, 47, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7059c7733000
+8071  close(3)                          = 0
+8071  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_ADDRESS", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8071  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_ADDRESS", O_RDONLY|O_CLOEXEC) = 3
+8071  newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=127, ...}, AT_EMPTY_PATH) = 0
+8071  mmap(NULL, 127, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7059c7732000
+8071  close(3)                          = 0
+8071  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_NAME", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8071  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_NAME", O_RDONLY|O_CLOEXEC) = 3
+8071  newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=62, ...}, AT_EMPTY_PATH) = 0
+8071  mmap(NULL, 62, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7059c7731000
+8071  close(3)                          = 0
+8071  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_PAPER", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8071  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_PAPER", O_RDONLY|O_CLOEXEC) = 3
+8071  newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=34, ...}, AT_EMPTY_PATH) = 0
+8071  mmap(NULL, 34, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7059c7730000
+8071  close(3)                          = 0
+8071  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_MESSAGES", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8071  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MESSAGES", O_RDONLY|O_CLOEXEC) = 3
+8071  newfstatat(3, "", {st_mode=S_IFDIR|0755, st_size=4096, ...}, AT_EMPTY_PATH) = 0
+8071  close(3)                          = 0
+8071  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MESSAGES/SYS_LC_MESSAGES", O_RDONLY|O_CLOEXEC) = 3
+8071  newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=48, ...}, AT_EMPTY_PATH) = 0
+8071  mmap(NULL, 48, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7059c772f000
+8071  close(3)                          = 0
+8071  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_MONETARY", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8071  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MONETARY", O_RDONLY|O_CLOEXEC) = 3
+8071  newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=270, ...}, AT_EMPTY_PATH) = 0
+8071  mmap(NULL, 270, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7059c772e000
+8071  close(3)                          = 0
+8071  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_COLLATE", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8071  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_COLLATE", O_RDONLY|O_CLOEXEC) = 3
+8071  newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=1406, ...}, AT_EMPTY_PATH) = 0
+8071  mmap(NULL, 1406, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7059c772a000
+8071  close(3)                          = 0
+8071  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_TIME", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8071  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_TIME", O_RDONLY|O_CLOEXEC) = 3
+8071  newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=3360, ...}, AT_EMPTY_PATH) = 0
+8071  mmap(NULL, 3360, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7059c7729000
+8071  close(3)                          = 0
+8071  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_NUMERIC", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8071  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_NUMERIC", O_RDONLY|O_CLOEXEC) = 3
+8071  newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=50, ...}, AT_EMPTY_PATH) = 0
+8071  mmap(NULL, 50, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7059c7728000
+8071  close(3)                          = 0
+8071  openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_CTYPE", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+8071  openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_CTYPE", O_RDONLY|O_CLOEXEC) = 3
+8071  newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=353616, ...}, AT_EMPTY_PATH) = 0
+8071  mmap(NULL, 353616, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7059c76d1000
+8071  close(3)                          = 0
+8071  unshare(CLONE_NEWNS|CLONE_NEWPID) = 0
+8071  rt_sigaction(SIGINT, {sa_handler=SIG_IGN, sa_mask=[INT], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x7059c7442520}, {sa_handler=SIG_DFL, sa_mask=[], sa_flags=0}, 8) = 0
+8071  rt_sigaction(SIGTERM, {sa_handler=SIG_IGN, sa_mask=[TERM], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x7059c7442520}, {sa_handler=SIG_DFL, sa_mask=[], sa_flags=0}, 8) = 0
+8071  clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7059c772ba10) = 8072
+8071  wait4(8072,  <unfinished ...>
+8072  set_robust_list(0x7059c772ba20, 24) = 0
+8072  mount("none", "/", NULL, MS_REC|MS_PRIVATE, NULL) = 0
+8072  mount("none", "/proc", NULL, MS_REC|MS_PRIVATE, NULL) = 0
+8072  mount("proc", "/proc", "proc", MS_NOSUID|MS_NODEV|MS_NOEXEC, NULL) = 0
+8072  execve("/tmp/w25it/init", ["/tmp/w25it/init"], 0x7ffd6f9868a0 /* 13 vars */) = 0
+8072  mount("devtmpfs", "/dev", "devtmpfs", 0, NULL) = -1 EBUSY (Device or resource busy)
+8072  mount("proc", "/proc", "proc", 0, NULL) = 0
+8072  mount("sysfs", "/sys", "sysfs", 0, NULL) = -1 EBUSY (Device or resource busy)
+8072  open("/proc/sys/kernel/printk", O_WRONLY) = 3
+8072  write(3, "0", 1)                  = 1
+8072  ioperm(0x3f8, 0x8, 1)             = 0
+8072  ioperm(0x3f8, 0x8, 0)             = 0
+8072  close(3)                          = 0
+8072  open("/dev/ttyS0", O_RDWR|O_NOCTTY|O_NONBLOCK) = 3
+8072  ioctl(3, TCGETS, {B9600 opost -isig -icanon -echo ...}) = 0
+8072  ioctl(3, SNDCTL_TMR_START or TCSETS, {B9600 opost -isig -icanon -echo ...}) = 0
+8072  ioperm(0x3f8, 0x8, 1)             = 0
+8072  ioperm(0x3f8, 0x8, 0)             = 0
+8072  close(3)                          = 0
+8072  ioperm(0x3f8, 0x8, 1)             = 0
+8072  ioperm(0x3f8, 0x8, 0)             = 0
+8072  getpid()                          = 1
+8072  getppid()                         = 0
+8072  ioperm(0x3f8, 0x8, 1)             = 0
+8072  ioperm(0x3f8, 0x8, 0)             = 0
+8072  rt_sigaction(SIGALRM, {sa_handler=0x4010f7, sa_mask=[], sa_flags=SA_RESTORER|SA_SIGINFO, sa_restorer=0x4011e8}, NULL, 8) = 0
+8072  ioperm(0x3f8, 0x8, 1)             = 0
+8072  ioperm(0x3f8, 0x8, 0)             = 0
+8072  rt_sigaction(SIGVTALRM, {sa_handler=0x4010f7, sa_mask=[], sa_flags=SA_RESTORER|SA_SIGINFO, sa_restorer=0x4011e8}, NULL, 8) = 0
+8072  ioperm(0x3f8, 0x8, 1)             = 0
+8072  ioperm(0x3f8, 0x8, 0)             = 0
+8072  rt_sigaction(SIGPROF, {sa_handler=0x4010f7, sa_mask=[], sa_flags=SA_RESTORER|SA_SIGINFO, sa_restorer=0x4011e8}, NULL, 8) = 0
+8072  ioperm(0x3f8, 0x8, 1)             = 0
+8072  ioperm(0x3f8, 0x8, 0)             = 0
+8072  setitimer(ITIMER_REAL, {it_interval={tv_sec=0, tv_usec=0}, it_value={tv_sec=0, tv_usec=50000}}, NULL) = 0
+8072  getitimer(ITIMER_REAL, {it_interval={tv_sec=0, tv_usec=0}, it_value={tv_sec=0, tv_usec=49979}}) = 0
+8072  ioperm(0x3f8, 0x8, 1)             = 0
+8072  ioperm(0x3f8, 0x8, 0)             = 0
+8072  ioperm(0x3f8, 0x8, 1)             = 0
+8072  ioperm(0x3f8, 0x8, 0)             = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=418754632}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=418781007}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=420044734}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=421394272}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=422717859}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=423983612}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=425103933}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=426219509}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=427338590}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=428462803}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=429573285}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=430698493}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=431817343}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=432923999}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=434037256}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=435145119}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=436268416}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=437389357}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=438508954}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=439626631}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=440742972}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=441858901}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=442964083}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=444069483}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=445171990}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=446288557}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=447401785}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=448523832}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=449640048}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=450754702}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=451870957}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=452985745}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=454101320}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=455206551}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=456323438}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=457461430}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=458591756}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=459718386}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=460847596}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=461960612}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=463074584}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=464183433}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=465310057}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=466440181}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=467569925}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = ? ERESTART_RESTARTBLOCK (Interrupted by signal)
+8072  --- SIGALRM {si_signo=SIGALRM, si_code=SI_KERNEL} ---
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=467780145}) = 0
+8072  rt_sigreturn({mask=[]})           = -1 EINTR (Interrupted system call)
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=467839060}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=468944094}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=470053194}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=471161603}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=472280226}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=473395444}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=474515675}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=475639972}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=476762452}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=477882972}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=478991730}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=480101213}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=481206648}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=482324645}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=483444914}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=484585764}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=485708909}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=486830414}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=487938866}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=489168706}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=490295880}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=491418842}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=492549326}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=493684901}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=497786645}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=498943674}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=500082612}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=501212237}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=502352194}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=503487559}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=507495608}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=508640399}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=512494731}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=515200695}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=516340631}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=517484638}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=518630934}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=519776772}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=520903521}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=522354824}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=523535550}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=524799024}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=526404514}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=527562192}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=528691548}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=529824350}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=530938573}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=532225515}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=533761672}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=534894771}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=536006480}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=537118213}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=538246146}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=539367083}) = 0
+8072  ioperm(0x3f8, 0x8, 1)             = 0
+8072  ioperm(0x3f8, 0x8, 0)             = 0
+8072  getitimer(ITIMER_REAL, {it_interval={tv_sec=0, tv_usec=0}, it_value={tv_sec=0, tv_usec=0}}) = 0
+8072  ioperm(0x3f8, 0x8, 1)             = 0
+8072  ioperm(0x3f8, 0x8, 0)             = 0
+8072  rt_sigprocmask(SIG_BLOCK, [ALRM], NULL, 8) = 0
+8072  ioperm(0x3f8, 0x8, 1)             = 0
+8072  ioperm(0x3f8, 0x8, 0)             = 0
+8072  setitimer(ITIMER_REAL, {it_interval={tv_sec=0, tv_usec=10000}, it_value={tv_sec=0, tv_usec=10000}}, NULL) = 0
+8072  ioperm(0x3f8, 0x8, 1)             = 0
+8072  ioperm(0x3f8, 0x8, 0)             = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=540940048}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=540973536}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=540992375}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=542103878}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=543212808}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=544524217}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=545665850}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=546793406}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=547902450}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=549011334}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=550117789}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=551234057}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=552355386}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=553495782}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=554620998}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=555745299}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=556868502}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=557986464}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=559099705}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=560206569}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=561324150}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=562453914}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=563570138}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=564693422}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=565809902}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=566925108}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=568043487}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=569151543}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=570274111}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=571399241}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=572861691}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=574026643}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=575140021}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=576259672}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=577380778}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=578520556}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=579657059}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=580782063}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=581905834}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=583019657}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=584127541}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=585246039}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=586367023}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=587483307}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=588612961}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=589741421}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=590864000}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=591986498}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=593104134}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=594213278}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=595334396}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=596470674}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=597592483}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=598722266}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=599842520}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=600960639}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=602081525}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=603187591}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=604312797}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=605438611}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=606563890}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=607688076}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=608820384}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=609932837}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=611185220}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=612487624}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=613780741}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=615054741}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=616170766}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=617295134}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=618423327}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=619550749}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=620671433}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=621789225}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=622904294}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=624020661}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=625127219}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=626241588}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=627362814}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=628493270}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=629608674}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=630735889}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=631852971}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=632960473}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=634076914}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=635187044}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=636319567}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=637459247}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=638594035}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=639955290}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=641328310}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=641375034}) = 0
+8072  ioperm(0x3f8, 0x8, 1)             = 0
+8072  ioperm(0x3f8, 0x8, 0)             = 0
+8072  rt_sigprocmask(SIG_UNBLOCK, [ALRM], NULL, 8) = 0
+8072  --- SIGALRM {si_signo=SIGALRM, si_code=SI_KERNEL} ---
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=641819585}) = 0
+8072  rt_sigreturn({mask=[]})           = 0
+8072  ioperm(0x3f8, 0x8, 1)             = 0
+8072  ioperm(0x3f8, 0x8, 0)             = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=642508117}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=642533678}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=643803062}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=645050879}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=646305053}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=647607874}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=648959495}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=650079094}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = ? ERESTART_RESTARTBLOCK (Interrupted by signal)
+8072  --- SIGALRM {si_signo=SIGALRM, si_code=SI_KERNEL} ---
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=650654760}) = 0
+8072  rt_sigreturn({mask=[]})           = -1 EINTR (Interrupted system call)
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=650700373}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=651964535}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=653227403}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=654486546}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=655781395}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=657044337}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=658497653}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=659800958}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = ? ERESTART_RESTARTBLOCK (Interrupted by signal)
+8072  --- SIGALRM {si_signo=SIGALRM, si_code=SI_KERNEL} ---
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=660847872}) = 0
+8072  rt_sigreturn({mask=[]})           = -1 EINTR (Interrupted system call)
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=660898641}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=662438874}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=663766392}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=664935645}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=666070023}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=667190770}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=668311494}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=669445107}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=670565949}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = ? ERESTART_RESTARTBLOCK (Interrupted by signal)
+8072  --- SIGALRM {si_signo=SIGALRM, si_code=SI_KERNEL} ---
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=670633365}) = 0
+8072  rt_sigreturn({mask=[]})           = -1 EINTR (Interrupted system call)
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=670682052}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=671806365}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=672912932}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=674021612}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=675126737}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=676237496}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=677356642}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=678477082}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=679590085}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = ? ERESTART_RESTARTBLOCK (Interrupted by signal)
+8072  --- SIGALRM {si_signo=SIGALRM, si_code=SI_KERNEL} ---
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=680651859}) = 0
+8072  rt_sigreturn({mask=[]})           = -1 EINTR (Interrupted system call)
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=680694409}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=681813838}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=682920779}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=684029353}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=685134151}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=686253543}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=687375653}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=688499272}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=689622136}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = ? ERESTART_RESTARTBLOCK (Interrupted by signal)
+8072  --- SIGALRM {si_signo=SIGALRM, si_code=SI_KERNEL} ---
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=690656503}) = 0
+8072  rt_sigreturn({mask=[]})           = -1 EINTR (Interrupted system call)
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=690700549}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=691820991}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=692936158}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=694041425}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=695145022}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=696260079}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=697378385}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=698496763}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=699612906}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = ? ERESTART_RESTARTBLOCK (Interrupted by signal)
+8072  --- SIGALRM {si_signo=SIGALRM, si_code=SI_KERNEL} ---
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=700648714}) = 0
+8072  rt_sigreturn({mask=[]})           = -1 EINTR (Interrupted system call)
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=700686990}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=701803119}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=702908945}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=704338362}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=705628606}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=706930931}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=708205880}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=709329462}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=710449043}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = ? ERESTART_RESTARTBLOCK (Interrupted by signal)
+8072  --- SIGALRM {si_signo=SIGALRM, si_code=SI_KERNEL} ---
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=710639499}) = 0
+8072  rt_sigreturn({mask=[]})           = -1 EINTR (Interrupted system call)
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=710682001}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=711950489}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=713212871}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=714470697}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=715757477}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=717016170}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=718295316}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=719546369}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  --- SIGALRM {si_signo=SIGALRM, si_code=SI_KERNEL} ---
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=720825947}) = 0
+8072  rt_sigreturn({mask=[]})           = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=720869161}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=722333791}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=723641433}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=724891968}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=726286984}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=727534504}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=728836074}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=730108747}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = ? ERESTART_RESTARTBLOCK (Interrupted by signal)
+8072  --- SIGALRM {si_signo=SIGALRM, si_code=SI_KERNEL} ---
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=730647145}) = 0
+8072  rt_sigreturn({mask=[]})           = -1 EINTR (Interrupted system call)
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=730688990}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=731966330}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=733245881}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=734496710}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=735811610}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=737056421}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=738303696}) = 0
+8072  ioperm(0x3f8, 0x8, 1)             = 0
+8072  ioperm(0x3f8, 0x8, 0)             = 0
+8072  setitimer(ITIMER_REAL, {it_interval={tv_sec=0, tv_usec=0}, it_value={tv_sec=0, tv_usec=0}}, NULL) = 0
+8072  ioperm(0x3f8, 0x8, 1)             = 0
+8072  ioperm(0x3f8, 0x8, 0)             = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=739088903}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=739109078}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=740213246}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=741316957}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=742444206}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=743712811}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=744964059}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=746229613}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=747481526}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=748732635}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=749990075}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=751243333}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=752366142}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=753772271}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=755042251}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=756152230}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=757275547}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=758395195}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=759512202}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=760632077}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=761759984}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=762879758}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=764127977}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=765433089}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=766730944}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=768028232}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=769280194}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=770529757}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=771802609}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=773101412}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=774378304}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=775834008}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=777095142}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=778393530}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=779683903}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=779708276}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=779727331}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=780964575}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=782250128}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=783523890}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=784775706}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=786040745}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=787365073}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=788628024}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=789910812}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=791204505}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=792487098}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=793779402}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=795094133}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=796384148}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=797657989}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=798955680}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=800229443}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=801505389}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=802787644}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=804034628}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=805283082}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=806554501}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=807844139}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=809091232}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=810342557}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=811642827}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=812892910}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=814268743}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=815513937}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=816764967}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=818290832}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=819558890}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=820811397}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=822368165}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=823509736}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=824630939}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=825751938}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=827053395}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=828303211}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=829553813}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=830836910}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=832121325}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=833404714}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=834547687}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=835851011}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=837360090}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=838669400}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=839917968}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=841188742}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=842438574}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=843729146}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=844988505}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=846378041}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=847671224}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=848928575}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=850212620}) = 0
+8072  ioperm(0x3f8, 0x8, 1)             = 0
+8072  ioperm(0x3f8, 0x8, 0)             = 0
+8072  setitimer(ITIMER_REAL, {it_interval={tv_sec=0, tv_usec=0}, it_value={tv_sec=0, tv_usec=40000}}, NULL) = 0
+8072  setitimer(ITIMER_REAL, {it_interval={tv_sec=0, tv_usec=0}, it_value={tv_sec=0, tv_usec=80000}}, {it_interval={tv_sec=0, tv_usec=0}, it_value={tv_sec=0, tv_usec=39980}}) = 0
+8072  setitimer(ITIMER_REAL, {it_interval={tv_sec=0, tv_usec=0}, it_value={tv_sec=0, tv_usec=0}}, NULL) = 0
+8072  ioperm(0x3f8, 0x8, 1)             = 0
+8072  ioperm(0x3f8, 0x8, 0)             = 0
+8072  setitimer(ITIMER_VIRTUAL, {it_interval={tv_sec=0, tv_usec=0}, it_value={tv_sec=0, tv_usec=40000}}, NULL) = 0
+8072  ioperm(0x3f8, 0x8, 1)             = 0
+8072  ioperm(0x3f8, 0x8, 0)             = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=851333152}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=851483030}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=851630376}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=851776861}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=851925560}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=852073004}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=852212021}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=852350593}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=852492208}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=852632186}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=852771523}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=852910344}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=853048248}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=853187973}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=853327340}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=853474473}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=853612951}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=853751802}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=853890401}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=854033520}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=854172381}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=854312178}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=854451630}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=854590823}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=854729849}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=854869015}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=855012858}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=855151119}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=855290393}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=855431554}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=855570738}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=855709928}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=855855538}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=855994953}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=856141452}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=856280821}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=856422055}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=856561302}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=856701421}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=856840514}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=856979534}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=857120601}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=857259302}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=857398560}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=857540456}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=857680382}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=857819682}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=857959023}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=858102102}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=858241086}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=858380293}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=858522642}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=858661582}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=858800462}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=858916856}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=859060294}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=859198840}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=859337754}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=859479499}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=859618025}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=859757356}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=859896460}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=860040199}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=860179178}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=860318109}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=860459283}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=860598891}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=860738053}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=860877291}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=861021143}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=861160000}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=861298892}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=861440326}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=861576243}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=861715191}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=861854204}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=861993008}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=862135357}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=862274197}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=862413264}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=862546616}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=862686064}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=862824638}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=862962990}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=863107368}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=863246150}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=863384322}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=863529424}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=863824002}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=863964953}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=864109090}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=864248670}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=864386919}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=864528594}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=864668410}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=864807687}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=864946802}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=865091083}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=865242927}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=865383254}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=865525654}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=865665705}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=865805603}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=865945294}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=866090952}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=866231382}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=866371224}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=866513867}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=866653396}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=866793395}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=866932713}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=867077680}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=867216905}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=867355871}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=867497545}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=867637110}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=867776721}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=867916919}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=868062134}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=868200633}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=868339915}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=868480043}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=868619620}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=868759057}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=868898792}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=869042755}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=869166853}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=869305751}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=869447776}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=869587557}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=869723999}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=869874425}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=870034544}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=870184612}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=870334990}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=870488536}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=870639333}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=870789762}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=870940008}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=871084100}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=871223072}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=871362393}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=871507909}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=871650525}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=871794284}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=871936396}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=872081955}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=872221044}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=872337849}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=872480062}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=872619710}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=872759136}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=872898709}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=873043969}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=873183672}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=873322729}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=873485156}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=873627645}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=873767037}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=873907147}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=874052029}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=874191881}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=874359943}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=874747035}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=874907814}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=875063882}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=875212870}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=875359683}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=875505360}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=875730660}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=875876654}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=876022913}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=876163778}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=876304053}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=876447360}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=876588525}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=876749274}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=876889166}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=877033705}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=877171875}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=877311955}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=877455990}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=877595999}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=877746837}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=877886487}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=878030910}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=878171375}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=878311216}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=878453251}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=878593132}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=878743040}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=878883534}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=879040757}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=879188168}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=879338365}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=879485303}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=879626547}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=879810939}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=879984460}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=880147145}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=880298763}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=880449284}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=880590384}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=880738241}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=880879416}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=881033437}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=881174006}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=881314342}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=881456347}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=881596152}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=881735666}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=881875331}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=882022301}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=882163057}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=882303163}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=882444995}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=882585239}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=882724664}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=882864198}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=883011855}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=883165168}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=883315348}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=883463719}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=883611613}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=886193462}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=886349444}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=886485986}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=886615012}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=886744247}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=886872963}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=887010023}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=887139229}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=887268034}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=887397027}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=887520618}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=887649706}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=887779042}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=887908051}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=888042529}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=888171624}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=888300418}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=888432828}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=888561987}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=888690658}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=888819549}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=888948362}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=889082332}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=889211474}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=889340726}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=889472966}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=889601743}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=889730633}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=889859900}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=889993870}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=890127917}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=890475995}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=890625796}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=890798596}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=890939758}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=891091675}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=891253526}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=891392772}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=891535551}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=891675948}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=891815458}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=891955530}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=892101074}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=892244016}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=892382830}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=892524287}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=892664115}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=892803375}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=892950145}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=893193175}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=893388888}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=893540238}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=893737736}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=893914597}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=894082535}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=897703712}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=897858254}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=898019955}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=898166687}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=898305879}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=898450037}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=898590348}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=898729926}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=898869073}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=899017767}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=899156522}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=899296384}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=899435806}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=899575351}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=899714494}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=899853742}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=899992629}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=900139325}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=900278409}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=900420774}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=900560040}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=900699186}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=900838088}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=900977109}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=901121346}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=901259401}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=901398540}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=901539973}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=901679192}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=901829639}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=901970569}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=902115422}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=902254347}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=902393537}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=902535391}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=902674503}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=902813595}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=902952286}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=903105290}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=903252208}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=903401830}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=903780487}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=903932067}) = 0
+8072  --- SIGVTALRM {si_signo=SIGVTALRM, si_code=SI_KERNEL} ---
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=904062526}) = 0
+8072  rt_sigreturn({mask=[]})           = 88944
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=904170173}) = 0
+8072  ioperm(0x3f8, 0x8, 1)             = 0
+8072  ioperm(0x3f8, 0x8, 0)             = 0
+8072  getitimer(ITIMER_VIRTUAL, {it_interval={tv_sec=0, tv_usec=0}, it_value={tv_sec=0, tv_usec=0}}) = 0
+8072  ioperm(0x3f8, 0x8, 1)             = 0
+8072  ioperm(0x3f8, 0x8, 0)             = 0
+8072  setitimer(ITIMER_PROF, {it_interval={tv_sec=0, tv_usec=0}, it_value={tv_sec=0, tv_usec=40000}}, NULL) = 0
+8072  ioperm(0x3f8, 0x8, 1)             = 0
+8072  ioperm(0x3f8, 0x8, 0)             = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=905368878}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=905517671}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=905664209}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=905824243}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=905965015}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=906120304}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=906259917}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=906398761}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=906539362}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=906679002}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=906818558}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=906957637}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=907118475}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=907258125}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=907397795}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=907538973}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=907678554}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=907817445}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=907956371}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=908111885}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=908253111}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=908393142}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=908533996}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=908676967}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=908824806}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=908982871}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=909148318}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=909294888}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=909436371}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=909579847}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=909704507}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=909845140}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=910003296}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=910144757}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=910284591}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=910426148}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=910565100}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=910704028}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=910841080}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=910980020}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=911133791}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=911263322}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=911402991}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=911543736}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=911683348}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=911822630}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=911962215}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=912124438}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=912265697}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=912405481}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=912547203}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=912692529}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=912831420}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=912970267}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=913135735}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=913276168}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=913418640}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=913558649}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=913698567}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=913837817}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=913977419}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=914127423}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=914278405}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=914428790}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=914579581}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=914729685}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=914876966}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=915034586}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=915182224}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=915309394}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=915450544}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=915589874}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=915729289}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=915868584}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=916013014}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=916153261}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=916285980}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=916428288}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=916567601}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=916707321}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=916846466}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=916985793}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=917137193}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=917277596}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=917418585}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=917535883}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=917675731}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=917814562}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=917953839}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=918098958}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=918234836}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=918373909}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=918522805}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=918662418}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=918802063}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=918942514}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=919087718}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=919227258}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=919366153}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=919501692}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=919641393}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=919780752}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=919906826}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=920052176}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=920190991}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=920330744}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=920472577}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=920596758}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=920736010}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=920877632}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=920994241}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=921142362}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=921281908}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=921424058}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=921563211}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=921679894}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=921819000}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=921958240}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=922103329}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=922266417}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=922405889}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=922547664}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=922687132}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=922826651}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=922965961}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=923118699}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=923259441}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=923399162}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=923539840}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=923679854}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=923818948}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=923958042}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=924109708}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=924244231}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=924383435}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=924524977}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=924665015}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=924804311}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=924943318}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=925087718}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=925226723}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=925365429}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=925516048}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=925655380}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=925794956}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=925934478}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=926078802}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=926218084}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=926357190}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=926498578}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=926638753}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=926755958}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=926894995}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=927039091}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=927177784}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=927316557}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=927457642}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=927597041}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=927736110}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=927874240}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=928016997}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=928156001}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=928295215}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=928411442}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=928552732}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=928692449}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=928831556}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=928949579}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=929093429}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=929232353}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=929370979}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=929511982}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=929651492}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=929790482}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=929929899}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=930074144}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=930213186}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=930352066}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=930492947}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=930626510}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=930765414}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=930904713}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=931048792}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=931187624}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=931326659}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=931467974}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=931607136}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=931746250}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=931885659}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=932029804}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=932168639}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=932307448}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=932448773}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=932587831}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=932726996}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=932866580}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=933014642}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=933166103}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=933323365}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=933472157}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=933612098}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=933759883}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=933900995}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=934053685}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=934194017}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=934333468}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=934474715}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=934614189}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=934739904}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=934879028}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=935009907}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=935154919}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=935294881}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=935427234}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=935566741}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=935706414}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=935845209}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=935992984}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=936148219}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=936288419}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=936430537}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=936569951}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=936709456}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=936826028}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=937029858}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=937215387}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=937387240}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=937555293}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=937717952}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=937928846}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=938098322}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=938249358}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=938390050}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=938532577}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=938671866}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=938817527}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=939291460}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=939462529}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=939644763}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=939784809}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=939901817}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=940104670}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=940245941}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=940385676}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=940546790}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=940970584}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=941151508}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=941301719}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=941451801}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=941606158}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=941732673}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=941883786}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=942039464}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=942197032}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=942347676}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=942496653}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=942636824}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=942754258}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=942893472}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=943038764}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=943178354}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=943321039}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=943465606}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=943607834}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=943747859}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=943890308}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=944033899}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=944172665}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=944311284}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=944452258}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=944592193}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=944734650}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=944877053}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=945020331}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=945159251}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=945298027}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=945438850}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=945578045}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=945717186}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=945833651}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=945972795}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=946116088}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=946232282}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=946371240}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=946504537}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=946643827}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=946782887}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=946921857}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=947065137}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=947204433}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=947343685}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=947484069}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=947623369}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=947762120}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=947901207}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=948044397}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=948183200}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=948322199}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=948462842}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=948602340}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=948741330}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=948880335}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=949023511}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=949162464}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=949301031}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=949441512}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=949580634}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=949720183}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=949856177}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=949995206}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=950141205}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=950280651}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=950422648}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=950561686}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=950700961}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=950840146}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=950979210}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=951123250}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=951262775}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=951401448}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=951541928}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=951680915}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=951820066}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=951959233}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=952103788}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=952242638}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=952381648}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=952521902}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=952661986}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=952801493}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=952940457}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=953083321}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=953222050}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=953361192}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=953501880}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=953641053}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=953780003}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=953919518}) = 0
+8072  --- SIGPROF {si_signo=SIGPROF, si_code=SI_KERNEL} ---
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=954028225}) = 0
+8072  rt_sigreturn({mask=[]})           = 114324
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=954118250}) = 0
+8072  ioperm(0x3f8, 0x8, 1)             = 0
+8072  ioperm(0x3f8, 0x8, 0)             = 0
+8072  setitimer(0x3 /* ITIMER_??? */, {it_interval={tv_sec=0, tv_usec=0}, it_value={tv_sec=0, tv_usec=40000}}, NULL) = -1 EINVAL (Invalid argument)
+8072  ioperm(0x3f8, 0x8, 1)             = 0
+8072  ioperm(0x3f8, 0x8, 0)             = 0
+8072  getitimer(0x3 /* ITIMER_??? */, 0x7fff8542a618) = -1 EINVAL (Invalid argument)
+8072  ioperm(0x3f8, 0x8, 1)             = 0
+8072  ioperm(0x3f8, 0x8, 0)             = 0
+8072  setitimer(ITIMER_REAL, {it_interval={tv_sec=0, tv_usec=0}, it_value={tv_sec=0, tv_usec=18446744073709551615}}, NULL) = -1 EINVAL (Invalid argument)
+8072  ioperm(0x3f8, 0x8, 1)             = 0
+8072  ioperm(0x3f8, 0x8, 0)             = 0
+8072  ioperm(0x3f8, 0x8, 1)             = 0
+8072  ioperm(0x3f8, 0x8, 0)             = 0
+8072  ioperm(0x3f8, 0x8, 1)             = 0
+8072  ioperm(0x3f8, 0x8, 0)             = 0
+8072  pause( <unfinished ...>
+8070  <... rt_sigsuspend resumed>)      = ? ERESTARTNOHAND (To be restarted if no handler)
+8070  --- SIGALRM {si_signo=SIGALRM, si_code=SI_TIMER, si_timerid=0, si_overrun=0, si_int=0, si_ptr=NULL} ---
+8070  kill(8071, SIGTERM)               = 0
+8070  rt_sigaction(SIGTERM, {sa_handler=SIG_IGN, sa_mask=[TERM], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x76afd9c42520}, {sa_handler=0x64037beabc10, sa_mask=[], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x76afd9c42520}, 8) = 0
+8070  kill(0, SIGTERM)                  = 0
+8072  <... pause resumed>)              = ? ERESTARTNOHAND (To be restarted if no handler)
+8071  <... wait4 resumed>0x7ffd6f9866e8, 0, NULL) = ? ERESTARTSYS (To be restarted if SA_RESTART is set)
+8070  --- SIGTERM {si_signo=SIGTERM, si_code=SI_USER, si_pid=0, si_uid=0} ---
+8072  --- SIGTERM {si_signo=SIGTERM, si_code=SI_USER, si_pid=0, si_uid=0} ---
+8070  kill(8071, SIGCONT <unfinished ...>
+8072  pause( <unfinished ...>
+8071  --- SIGTERM {si_signo=SIGTERM, si_code=SI_USER, si_pid=8070, si_uid=0} ---
+8070  <... kill resumed>)               = 0
+8070  rt_sigaction(SIGCONT, {sa_handler=SIG_IGN, sa_mask=[CONT], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x76afd9c42520},  <unfinished ...>
+8071  --- SIGCONT {si_signo=SIGCONT, si_code=SI_USER, si_pid=8070, si_uid=0} ---
+8070  <... rt_sigaction resumed>{sa_handler=SIG_DFL, sa_mask=[], sa_flags=0}, 8) = 0
+8071  wait4(8072,  <unfinished ...>
+8070  kill(0, SIGCONT)                  = 0
+8072  <... pause resumed>)              = ? ERESTARTNOHAND (To be restarted if no handler)
+8071  <... wait4 resumed>0x7ffd6f9866e8, 0, NULL) = ? ERESTARTSYS (To be restarted if SA_RESTART is set)
+8070  --- SIGCONT {si_signo=SIGCONT, si_code=SI_USER, si_pid=0, si_uid=0} ---
+8072  --- SIGCONT {si_signo=SIGCONT, si_code=SI_USER, si_pid=0, si_uid=0} ---
+8071  --- SIGCONT {si_signo=SIGCONT, si_code=SI_USER, si_pid=0, si_uid=0} ---
+8070  rt_sigreturn({mask=[HUP INT QUIT ALRM TERM CHLD]} <unfinished ...>
+8072  pause( <unfinished ...>
+8071  wait4(8072,  <unfinished ...>
+8070  <... rt_sigreturn resumed>)       = -1 EINTR (Interrupted system call)
+8070  wait4(8071, 0x7ffcba6d71b8, WNOHANG, NULL) = 0
+8070  rt_sigsuspend([], 8

@@ -96,10 +96,15 @@ tty echo off before the whole-line emits begin).
 
 vmm_smoke-only: ZERO kernel/src, shared/, libveridian/, pm
 bytes. The sanctioned init/ byte is the `init/src/loader.rs`
-stage_span armed-cell re-aim (`limit: 4065`, band
-3888..4065, FEATURED union re-measure 160 PT_LOAD
-(134+15+11) = demand 177, ELF sha256
-ad5e3a2aa7f1edf8c21b4ed1395d2f8371b18826f0268cf0ae8b0ba6196fecfb).
+stage_span armed-cell re-aim. Lane-tip measure: FEATURED
+union ELF 160 PT_LOAD (134+15+11) = demand 177, band
+3888..4065, `limit: 4065`, sha256
+ad5e3a2aa7f1edf8c21b4ed1395d2f8371b18826f0268cf0ae8b0ba6196fecfb.
+Fused onto the integration tip over the w25-itimer union the
+same ELF re-measured 162 PT_LOAD (135+16+11) = demand 179,
+band 3888..4067, `limit: 4067`, sha256
+4a9e7c6a8a32bca43032bf9656f93614a902934de0457ff051332e9e29e7f7be --
+both clauses ride the loader's own chain.
 
 ## Gates
 

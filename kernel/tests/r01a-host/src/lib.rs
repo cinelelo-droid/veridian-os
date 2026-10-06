@@ -11792,6 +11792,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_udp_datagram", /* Re-aim (corr-w25-udp-datagram): corr pin mod admitted sorted */
         "r_corr_w25_unix_socket", /* Re-aim (corr-w25-unix-socket): corr pin mod admitted sorted */
         "r_corr_w25_unshare", /* Re-aim (corr-w25-unshare): corr pin mod admitted sorted */
+        "r_corr_w25_userfaultfd", /* Re-aim (corr-w25-userfaultfd): corr pin mod admitted sorted */
         "r_corr_w25_vcpu_inject", /* Re-aim (corr-w25-vcpu-inject): corr pin mod admitted sorted */
         "r_corr_w25_xattr", /* Re-aim (corr-w25-xattr): corr pin mod admitted sorted */
         "r_d3_audit1",
@@ -12444,6 +12445,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_clone3", /* Re-aim (w25-clone3): this lane's pin mod admitted sorted */
         "r_w25_dns_resolve", /* Re-aim (w25-dns-resolve): this lane's pin mod admitted sorted */
         "r_w25_epoll", /* Re-aim (w25-epoll): this lane's pin mod admitted sorted */
+        "r_w25_ept_fixes", /* Re-aim (w25-ept-fixes): this lane's pin mod admitted sorted */
         "r_w25_eventfd", /* Re-aim (w25-eventfd): this lane's pin mod admitted sorted */
         "r_w25_exit_freeze", /* Re-aim (w25-exit-freeze): this lane's pin mod admitted sorted */
         "r_w25_fanotify", /* Re-aim (w25-fanotify): this lane's pin mod admitted sorted */
@@ -12458,6 +12460,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_inotify", /* Re-aim (w25-inotify): this lane's pin mod admitted sorted */
         "r_w25_io_uring", /* Re-aim (w25-io-uring): this lane's pin mod admitted sorted */
         "r_w25_ipv6", /* Re-aim (w25-ipv6): this lane's pin mod admitted sorted */
+        "r_w25_itimer", /* Re-aim (w25-itimer): this lane's pin mod admitted sorted */
         "r_w25_keyctl", /* Re-aim (w25-keyctl): this lane's pin mod admitted sorted */
         "r_w25_landlock", /* Re-aim (w25-landlock): this lane's pin mod admitted sorted */
         "r_w25_memfd_seal", /* Re-aim (w25-memfd-seal): this lane's pin mod admitted sorted */
@@ -13466,6 +13469,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-dns-resolve |", /* Re-aim (corr-w25-dns-resolve): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-epoll |", /* Re-aim (w25-epoll): this lane's ledger row admitted sorted */
         "| w25-epoll-rev |", /* Re-aim (rev-w25-epoll): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-ept-fixes |", /* Re-aim (w25-ept-fixes): this lane's ledger row admitted sorted */
         "| w25-eventfd |", /* Re-aim (w25-eventfd): this lane's ledger row admitted sorted */
         "| w25-eventfd-rev |", /* Re-aim (rev-w25-eventfd): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-exit-freeze |", /* Re-aim (w25-exit-freeze): this lane's ledger row admitted sorted */
@@ -13497,6 +13501,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-ipv6 |", /* Re-aim (w25-ipv6): this lane's ledger row admitted sorted */
         "| w25-ipv6-rev |", /* Re-aim (rev-w25-ipv6): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-ipv6 |", /* Re-aim (corr-w25-ipv6): corr ledger row admitted (pair-adjacent to the rev row) */
+        "| w25-itimer |", /* Re-aim (w25-itimer): this lane's ledger row admitted sorted */
         "| w25-keyctl |", /* Re-aim (w25-keyctl): this lane's ledger row admitted sorted */
         "| w25-keyctl-rev |", /* Re-aim (rev-w25-keyctl): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-keyctl |", /* Re-aim (corr-w25-keyctl): corr ledger row admitted (pair-adjacent to the review row) */
@@ -13576,6 +13581,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-unshare |", /* Re-aim (corr-w25-unshare): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-userfaultfd |", /* Re-aim (w25-userfaultfd): this lane's ledger row admitted sorted */
         "| w25-userfaultfd-rev |", /* Re-aim (rev-w25-userfaultfd): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-userfaultfd |", /* Re-aim (corr-w25-userfaultfd): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-vcpu-inject |", /* Re-aim (w25-vcpu-inject): this lane's ledger row admitted sorted */
         "| w25-vcpu-inject-rev |", /* Re-aim (rev-w25-vcpu-inject): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-xattr |", /* Re-aim (w25-xattr): this lane's ledger row admitted sorted */
@@ -25823,6 +25829,54 @@ pub mod r_rev_w25_userfaultfd;
 // successor_admits hatch.
 /* Re-aim (corr-w25-xattr): this lane's END decl */
 pub mod r_corr_w25_xattr;
+
+// Lane `w25-ept-fixes`: implements the two defects the
+// ext-ept-correctness formal lane proved (F-EPT-1 VMX INVEPT unwired
+// at GuestMemory teardown; F-EPT-2 translate_gpa aperture aliasing) --
+// kernel-src grant per the dispatch (the ext-smp precedent: a defect
+// proven with a production-executed witness grants the fix). Lane doc
+// docs/tracku/W25_EPT_FIXES.md; sidecar
+// kernel/logs/solo-integration/w25-ept-fixes.cmd.txt; pins
+// kernel/tests/r01a-host/src/r_w25_ept_fixes.rs. TRACK-U +1 END row
+// | w25-ept-fixes |. Decl at END -- every prior END-reaching reader
+// carries the successor_admits hatch.
+/* Re-aim (w25-ept-fixes): this lane's END decl */
+pub mod r_w25_ept_fixes;
+
+// LANE w25-itimer -- the first setitimer/getitimer +
+// ITIMER_REAL/VIRTUAL/PROF signal-delivery e2e in the tree.
+// Persona tools/linux-guest/src/w25-itimer-init.c, door
+// header tools/linux-guest/src/w25-itimer-uart.h over the
+// shared w25-proc-uart.h + w25-sig-uart.h layers, pack
+// tools/linux-guest/pack-w25-itimer-initramfs.sh mode 0755;
+// evidence
+// kernel/logs/w25-itimer/carrier-release.host-smp1-m768.log
+// + sidecar
+// kernel/logs/solo-integration/w25-itimer.cmd.txt; pins
+// kernel/tests/r01a-host/src/r_w25_itimer.rs; lane doc
+// docs/tracku/W25_ITIMER.md; gitignore
+// !kernel/logs/w25-itimer/**/*.{log,txt}. TRACK-U +1 END
+// row | w25-itimer |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-itimer): this lane's END decl */
+pub mod r_w25_itimer;
+
+// corr-w25-userfaultfd -- the corrective leg of
+// rev-w25-userfaultfd (REVISE 1C/0M/1m/2nn). F-1 healed
+// integrator-side on the review merge (loader heal clause
+// records the true merged-tip 159 PT_LOAD/demand 176/sha
+// 57ea3bd0 + armed `limit: 4064`; the TRACK-U impl row's
+// stale clause-echo re-labeled here); F-2 pack script
+// index mode 100755; F-3 `bnd_ok = rc == -W25_ENOENT;`;
+// F-4 `ev_seen += ev{1,2}_ok` validated tally. Corr doc
+// docs/tracku/CORR_W25_USERFAULTFD.md; sidecar
+// kernel/logs/solo-integration/corr-w25-userfaultfd.cmd.txt;
+// gate logs kernel/logs/corr-w25-userfaultfd/ + .gitignore
+// +2 negations; TRACK-U +1 END row | corr-w25-userfaultfd |.
+// Decl at END -- every prior END-reaching reader
+// carries the successor_admits hatch.
+/* Re-aim (corr-w25-userfaultfd): this lane's END decl */
+pub mod r_corr_w25_userfaultfd;
 
 // LANE w25-scm-rights -- the first dedicated SCM_RIGHTS
 // fd-passing e2e leg: socketpair(AF_UNIX, SOCK_DGRAM),

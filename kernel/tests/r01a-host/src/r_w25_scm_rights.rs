@@ -653,12 +653,22 @@ mod tests {
     #[test]
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
-        for needle in ["limit: 4065", "base: 3888", "Re-aim (w25-scm-rights"] {
+        for needle in ["limit: 4067", "base: 3888", "Re-aim (w25-scm-rights"] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
+        // The lane-tip measure (160 PT_LOAD = demand 177, limit
+        // 4064 -> 4065) is verbatim in the lane clause; the
+        // integrator union supersession on top of the
+        // w25-itimer union re-measured one more page (162
+        // PT_LOAD = demand 179, limit 4066 -> 4067) -- both
+        // clauses ride the chain.
         assert!(
             loader.contains("160 PT_LOAD pages (134+15+11) = demand 177"),
-            "union re-measure clause missing"
+            "lane-tip re-measure clause missing"
+        );
+        assert!(
+            loader.contains("162 PT_LOAD pages (135+16+11) = demand 179"),
+            "integrator union re-measure clause missing"
         );
     }
 
