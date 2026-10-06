@@ -12458,6 +12458,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_ept_fixes", /* Re-aim (w25-ept-fixes): this lane's pin mod admitted sorted */
         "r_w25_eventfd", /* Re-aim (w25-eventfd): this lane's pin mod admitted sorted */
         "r_w25_exit_freeze", /* Re-aim (w25-exit-freeze): this lane's pin mod admitted sorted */
+        "r_w25_fadvise", /* Re-aim (w25-fadvise): this lane's pin mod admitted sorted */
         "r_w25_fanotify", /* Re-aim (w25-fanotify): this lane's pin mod admitted sorted */
         "r_w25_fcntl_lock", /* Re-aim (w25-fcntl-lock): this lane's pin mod admitted sorted */
         "r_w25_fd_notify", /* Re-aim (w25-fd-notify): this lane's pin mod admitted sorted */
@@ -13538,6 +13539,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-mount-fs-rev |", /* Re-aim (rev-w25-mount-fs): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-mremap |", /* Re-aim (w25-mremap): this lane's ledger row admitted sorted */
         "| w25-madvise |", /* Re-aim (w25-madvise): this lane's ledger row admitted pair-adjacent to w25-mremap */
+        "| w25-fadvise |", /* Re-aim (w25-fadvise): this lane's ledger row admitted pair-adjacent to w25-madvise */
         "| w25-mremap-rev |", /* Re-aim (rev-w25-mremap): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-madvise-rev |", /* Re-aim (rev-w25-madvise): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-mremap |", /* Re-aim (corr-w25-mremap): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -26164,3 +26166,27 @@ pub mod r_rev_w25_madvise;
 /* Re-aim (corr-w25-mremap): this lane's END decl */
 pub mod r_corr_w25_mremap;
 
+
+// w25-fadvise -- the posix_fadvise(2)/fadvise64(2) loop: a real
+// scratch file on the writable rootfs (open + 16 KiB pattern
+// write + whole-file pread baseline) -> the NORMAL / RANDOM /
+// SEQUENTIAL / WILLNEED / DONTNEED / NOREUSE advisory doors
+// (acceptance + byte-identical re-reads -- advisory is
+// semantic-preserving) -> the ranged offset+len doors + the
+// whole-file len-0 door -> the -EINVAL / -EBADF / -ESPIPE
+// refusal doors + the O_WRONLY acceptance door (the ABI
+// carries no read-mode gate) -> close teardown. Persona
+// tools/linux-guest/src/w25-fadvise-init.c on the shared
+// w25-proc-uart.h + lane w25-fadvise-uart.h, pack
+// tools/linux-guest/pack-w25-fadvise-initramfs.sh mode 0755;
+// evidence
+// kernel/logs/w25-fadvise/carrier-release.host-smp1-m768.log
+// + sidecar
+// kernel/logs/solo-integration/w25-fadvise.cmd.txt; pins
+// kernel/tests/r01a-host/src/r_w25_fadvise.rs; lane doc
+// docs/tracku/W25_FADVISE.md; gitignore
+// !kernel/logs/w25-fadvise/**/*.{log,txt}. TRACK-U +1 END
+// row | w25-fadvise |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-fadvise): this lane's END decl */
+pub mod r_w25_fadvise;
