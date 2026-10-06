@@ -1,0 +1,4 @@
+r_rev_w25_process_vm::tests::defect_n_w25pv_rev1_row_sidecar_claim
+r_rev_w25_process_vm::tests::defect_n_w25pv_rev2_allzero_census
+r_rev_w25_process_vm::tests::defect_n_w25pv_rev3_cnt_ledger_scope
+r_rev_w25_process_vm::tests::defect_n_w25pv_rev4_tracku_scope_gloss

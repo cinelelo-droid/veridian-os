@@ -48,8 +48,11 @@ The lane proves the whole contract honestly:
   a partial rc or an error, never the full ask; a fresh
   readv on the reaped pid earns `-ESRCH` verbatim.
 - `wait4` reaps the child with exit status 6 (`st=0x600`)
-  and the `cnt` ledger reports the bytes moved across the
-  remote-iovec boundary: rd=64, wr=64.
+  and the `cnt` ledger reports the bytes the counted
+  full-copy legs moved across the remote-iovec boundary --
+  only the red leg's read and the wrt leg's write feed it:
+  rd=64, wr=64 (the ovz leg's 3,616 partial bytes stay
+  deliberately uncounted).
 
 Every counted mark emits AFTER its own rc check carrying the
 rc verbatim -- `w25pv <stage> ... ok=<0|1>` with a trailing

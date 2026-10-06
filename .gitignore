@@ -1537,6 +1537,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # source audit live under kernel/logs/rev-w25-process-vm/).
 !kernel/logs/rev-w25-process-vm/**/*.log
 !kernel/logs/rev-w25-process-vm/**/*.txt
+<<<<<<< HEAD
 
 
 # rev-w25-keyctl review evidence (needle slices + source audit +
@@ -1548,3 +1549,12 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/w25-cap-prctl/).
 !kernel/logs/w25-cap-prctl/**/*.log
 !kernel/logs/w25-cap-prctl/**/*.txt
+||||||| 289eb8c21
+=======
+
+# corr-w25-process-vm lane gate logs (paired base-vs-head
+# suite logs + sorted FAILED lists + the diff live under
+# kernel/logs/corr-w25-process-vm/).
+!kernel/logs/corr-w25-process-vm/**/*.log
+!kernel/logs/corr-w25-process-vm/**/*.txt
+>>>>>>> tmp-pr537

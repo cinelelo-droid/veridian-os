@@ -11770,6 +11770,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_netlink_route", /* Re-aim (corr-w25-netlink-route): corr pin mod admitted sorted */
         "r_corr_w25_posix_mq", /* Re-aim (corr-w25-posix-mq): corr pin mod admitted sorted */
         "r_corr_w25_posix_timer", /* Re-aim (corr-w25-posix-timer): corr pin mod admitted sorted */
+        "r_corr_w25_process_vm", /* Re-aim (corr-w25-process-vm): corr pin mod admitted sorted */
         "r_corr_w25_pthread", /* Re-aim (corr-w25-pthread): corr pin mod admitted sorted */
         "r_corr_w25_ptrace", /* Re-aim (corr-w25-ptrace): corr pin mod admitted sorted */
         "r_corr_w25_rlimit_rusage", /* Re-aim (corr-w25-rlimit-rusage): corr pin mod admitted sorted */
@@ -13505,6 +13506,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-process-lifecycle-rev |", /* Re-aim (rev-w25-process-lifecycle): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-process-vm |", /* Re-aim (w25-process-vm): this lane's ledger row admitted sorted */
         "| w25-process-vm-rev |", /* Re-aim (rev-w25-process-vm): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-process-vm |", /* Re-aim (corr-w25-process-vm): corr ledger row admitted pair-adjacent to the impl/rev rows */
         "| w25-pthread |", /* Re-aim (w25-pthread): this lane's ledger row admitted sorted */
         "| w25-pthread-rev |", /* Re-aim (rev-w25-pthread): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-ptrace |", /* Re-aim (w25-ptrace): this lane's ledger row admitted sorted */
@@ -25579,3 +25581,30 @@ pub mod r_rev_w25_keyctl;
 // successor_admits hatch.
 /* Re-aim (w25-cap-prctl): this lane's END decl */
 pub mod r_w25_cap_prctl;
+
+// Lane `corr-w25-process-vm`: the corrective lane closing
+// the four findings of `rev-w25-process-vm`
+// (docs/tracku/reviews/w25-process-vm.md, REVISE --
+// 0C/0M/0m/4nn; branched off origin/wave1/integration tip
+// 289eb8c21 -- the review's own merge + integrator heal).
+// All four are record-surface falsities: the impl TRACK-U
+// row's sidecar clause softened to the shipped gate
+// records (the verbatim-tails + EXPECTED-RED advertisement
+// the sidecar never carried is gone), the sidecar's
+// all-zero censuses claim scoped to the stage counters
+// with w25gr's rqf=2/rqb=128/rqq=2 queue ledgers
+// disclosed, the cnt ledger glossed as the counted red/wrt
+// legs' bytes (the ovz 3,616 deliberately uncounted) in
+// both records, and the row's pin gloss naming only
+// coverage the 8-test file carries. defect_n_w25pv_rev1-4
+// flip green. Pin r_corr_w25_process_vm.rs; corr doc
+// docs/tracku/CORR_W25_PROCESS_VM.md; corr sidecar
+// kernel/logs/solo-integration/corr-w25-process-vm.cmd.txt;
+// gate logs kernel/logs/corr-w25-process-vm/; .gitignore
+// +2 negations; TRACK-U +1 END row | corr-w25-process-vm |.
+// Zero kernel/src/shared/libveridian/vmm_smoke/init/tools
+// bytes -- record surfaces only. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (corr-w25-process-vm): this lane's END decl */
+pub mod r_corr_w25_process_vm;
