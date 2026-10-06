@@ -127,10 +127,11 @@ mod tests {
     /// Base = the integration tip this lane branched off
     /// (`eca5e3054` -- the tip carrying the review merge
     /// `6f4871481` plus the integrator heal); head = this
-    /// lane's last content commit `LANE_HEAD`. The anchor
-    /// commit above `LANE_HEAD` touches only this pin
-    /// file's window literals, so the window still covers
-    /// every authored byte outside that anchor.
+    /// lane's last content commit `LANE_HEAD`. The commits
+    /// above `LANE_HEAD` touch only this pin file (window
+    /// literals + guard refinement) and the evidence logs,
+    /// so the window still covers every authored byte
+    /// outside them.
     const LANE_HEAD: &str = "2c21ec4dfb7135bdbcf854fbcd7a9839d5733239";
     fn merge_base() -> String {
         "eca5e30549a66fcd58a007b468536aef6990d54b".to_string()
@@ -469,21 +470,31 @@ mod tests {
                 );
             }
         }
-        // The lane doc's removed lines each carry the
-        // falsified failure-prose claim.
-        for l in diff_text(&base, LANE_DOC).lines() {
-            if let Some(b) = l.strip_prefix('-') {
-                if l.starts_with("---") {
-                    continue;
-                }
-                assert!(
-                    b.contains("the stage mark is skipped")
-                        || b.contains("abort line emits")
-                        || b.contains("persona parks"),
-                    "doc delta exceeded the fix site: {b:?}"
-                );
+        // The lane doc's delta is the single
+        // falsified-paragraph hunk: a bounded set of
+        // removed lines inside the one hunk whose joined
+        // text carries the "stage mark is skipped" claim
+        // (wrap-carry lines need not each carry a needle).
+        let doc_diff = diff_text(&base, LANE_DOC);
+        let mut hunks = 0usize;
+        let mut removed: Vec<&str> = Vec::new();
+        for l in doc_diff.lines() {
+            if l.starts_with("@@") {
+                hunks += 1;
+            } else if l.starts_with('-') && !l.starts_with("---") {
+                removed.push(&l[1..]);
             }
         }
+        assert_eq!(hunks, 1, "doc delta is not a single fix-site hunk");
+        assert!(
+            removed.len() <= 8,
+            "doc delta removed {} lines -- beyond the fix-site paragraph",
+            removed.len()
+        );
+        assert!(
+            removed.join("\n").contains("the stage mark is skipped"),
+            "doc delta does not remove the falsified claim"
+        );
         // The impl pin's removed lines each carry the stale
         // predicted-ledger literal.
         for l in diff_text(&base, IMPL_PIN).lines() {
