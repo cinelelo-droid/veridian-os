@@ -659,7 +659,7 @@ mod tests {
         let loader = read_anchor(LOADER_RS);
         for needle in [
             "base: 3888",
-            "limit: 4073",
+            "limit: 4074" /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */,
             "Re-aim (w25-process-vm)",
             "154 PT_LOAD pages (128+15+11)",
             "demand 171",
@@ -683,7 +683,7 @@ mod tests {
         let spec = line_idx(&loader, "base: 3888");
         let limit_row = loader.lines().nth(spec + 1).unwrap_or("");
         assert!(
-            limit_row.contains("limit: 4073") && limit_row.matches("limit:").count() == 1,
+            limit_row.contains("limit: 4074" /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */) && limit_row.matches("limit:").count() == 1,
             "armed spec row does not carry `limit: 4062` verbatim"
         );
         // Clauses chronological: the netlink clause precedes

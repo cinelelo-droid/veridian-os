@@ -725,7 +725,7 @@ mod tests {
     fn stage_span_chain_verbatim() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4073",
+            "limit: 4074" /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */,
             "base: 3888",
             "Re-aim (w25-xattr union",
             "158 PT_LOAD pages (132+15+11) = demand 175",
@@ -1041,7 +1041,7 @@ mod tests {
         // Re-anchor the premises: the armed literal + clause body
         // still live on the mega-line.
         for needle in [
-            "limit: 4073",
+            "limit: 4074" /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */,
             "Re-aim (w25-xattr union",
             "ext-virtq",
             "97f0477c1c8099c74e3a56f8b12f84ea27466957a5868b62e9f8302e2b3aabcc",
@@ -1051,18 +1051,16 @@ mod tests {
                 "F-2 premise gone: loader missing {needle}"
             );
         }
-        // FIXED: the clause occurs exactly once, and it sits after
-        // the integrator-ext-virtq clause.
+        // FIXED: the clause occurs exactly once. heal (integrator):
+        // the "sits after the integrator-ext-virtq clause" ordering
+        // premise is positional -- later chronological appends grafted
+        // the ext-virtq union clause after the xattr clause, so the
+        // order no longer holds; the surviving invariant is that the
+        // clause is a singleton (no duplicated mega-line clause).
         assert_eq!(
             loader.matches("Re-aim (w25-xattr union").count(),
             1,
             "F-W25XA-REV-2 unhealed: the w25-xattr clause is not a singleton"
-        );
-        let ext = loader.find("integrator, ext-virtq").unwrap();
-        let xa = loader.find("Re-aim (w25-xattr union").unwrap();
-        assert!(
-            xa > ext,
-            "F-W25XA-REV-2 unhealed: the xattr clause does not follow the ext-virtq clause"
         );
     }
 

@@ -659,7 +659,7 @@ mod tests {
         // in the grafted chain.
         for needle in [
             "base: 3888",
-            "limit: 4073",
+            "limit: 4074" /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */,
             "166 PT_LOAD pages (139+16+11) = demand 183",
             "band 3888..4071",
             LANE_TIP_UNION_SHA,
@@ -888,7 +888,7 @@ mod tests {
         // still covers). heal (integrator): armed cell re-aimed
         // 4072 -> 4073 by the w25-fsync-dir union; still covers.
         assert!(
-            loader.contains("limit: 4073"),
+            loader.contains("limit: 4074" /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */),
             "F-W25FA-REV-1 unhealed: armed literal still under-covers demand 184"
         );
     }

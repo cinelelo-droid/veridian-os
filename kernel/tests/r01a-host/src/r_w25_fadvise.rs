@@ -564,7 +564,7 @@ mod tests {
         // heal (integrator): armed literal 4071 superseded by the
         // w25-fsync-dir union re-aim -> 4073 (ext-interrupt graft
         // 4072 in between); the fadvise clause below stays verbatim.
-        for needle in ["limit: 4073", "base: 3888", "Re-aim (w25-fadvise"] {
+        for needle in ["limit: 4074" /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */, "base: 3888", "Re-aim (w25-fadvise"] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
         assert!(

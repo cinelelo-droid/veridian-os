@@ -655,7 +655,7 @@ mod tests {
             // armed literal this pin recorded -- 4063 -> 4064.
                         // heal (integrator): armed literal moved 4064 -> 4066
             // by the w25-itimer union re-aim (demand 178).
-            "limit: 4073",
+            "limit: 4074" /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */,
             "base: 3888",
             "Re-aim (w25-userfaultfd union",
             "158 PT_LOAD pages (132+15+11) = demand 175",

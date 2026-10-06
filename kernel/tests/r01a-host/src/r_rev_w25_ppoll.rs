@@ -455,17 +455,19 @@ mod tests {
         // 18976 -> 19032, 25072 -> 25191), then again under the
         // ext-interrupt + w25-fsync-dir union appends (18967 ->
         // 19020, 25126 -> 25232; tails 19032 -> 19085,
-        // 25191 -> 25297).
+        // 25191 -> 25297), then again under the w25-syncfs union
+        // appends (19020 -> 19108, 25232 -> 25381; tails
+        // 19085 -> 19173, 25297 -> 25446) [heal (integrator)].
         for (site, first, last) in [
-            (19020usize, "w25pp ini ", "w25pp all "),
-            (25232, "w25pp ini ", "w25pp all "),
+            (19108usize, "w25pp ini ", "w25pp all "),
+            (25381, "w25pp ini ", "w25pp all "),
         ] {
             assert!(
                 line_at(&leg, site).contains(first),
                 "{site} not the {first} arm"
             );
             assert!(
-                line_at(&leg, if site == 19020 { 19085 } else { 25297 }).contains(last),
+                line_at(&leg, if site == 19108 { 19173 } else { 25446 }).contains(last),
                 "{site} block tail not the {last} arm"
             );
         }
@@ -583,7 +585,7 @@ mod tests {
         // w25-fadvise union re-aim -> 4071 -> 4073 (ext-interrupt
         // graft 4072, w25-fsync-dir union re-aim 4073); the ppoll
         // clause literals below stay verbatim in-chain.
-        for needle in ["limit: 4073", "base: 3888", "Re-aim (w25-ppoll"] {
+        for needle in ["limit: 4074" /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */, "base: 3888", "Re-aim (w25-ppoll"] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
         for needle in [
@@ -840,7 +842,7 @@ mod tests {
         // FIXED: the armed literal covers demand 183 (heal: the
         // armed cell has since re-aimed 4071 -> 4073; still covers).
         assert!(
-            loader.contains("limit: 4073"),
+            loader.contains("limit: 4074" /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */),
             "F-W25PP-REV-1 unhealed: armed literal still under-covers"
         );
         // FIXED: 0cc0094f is no longer attributed "merged-tip".

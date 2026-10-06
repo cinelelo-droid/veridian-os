@@ -603,7 +603,7 @@ mod tests {
         // superseded by the w25-fadvise then w25-fsync-dir union
         // re-aims; the madvise clause (sha 86cafc0b, demand 181)
         // stays verbatim in the chain.
-        for needle in ["limit: 4073", "base: 3888", "Re-aim (w25-madvise"] {
+        for needle in ["limit: 4074" /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */, "base: 3888", "Re-aim (w25-madvise"] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
         assert!(
