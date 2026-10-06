@@ -179,6 +179,7 @@ r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
 r_corr_w25_file_mmap::tests::corr_scope_records_and_test_domain
 r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
 r_corr_w25_fork_exec::tests::corr_scope_zero_production_bytes
+r_corr_w25_getrandom::tests::corr_rev2_union_prov_zero_delta
 r_corr_w25_getrandom::tests::corr_scope_records_domain_only
 r_corr_w25_inotify::tests::corr_scope_zero_production_bytes
 r_corr_w25_io_uring::tests::corr_scope_records_and_persona_comment
@@ -507,6 +508,7 @@ r_rev_w25_memfd_seal::tests::merge_scope_zero_production_bytes
 r_rev_w25_memfd_seal::tests::stage_span_chain_honest
 r_rev_w25_mmap_fault::tests::impl_scope_and_lane_bookkeeping
 r_rev_w25_mount_fs::tests::review_bookkeeping
+r_rev_w25_netlink_route::tests::stage_span_chain_verbatim
 r_rev_w25_posix_mq::tests::defect_m_w25mq_rev2_am32_stale_needle_is_live
 r_rev_w25_posix_mq::tests::stage_span_reaimed_honestly
 r_rev_w25_posix_timer::tests::stage_span_chain_honest
