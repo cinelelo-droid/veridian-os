@@ -594,13 +594,21 @@ mod tests {
     /// w25cp arms + the cg/cs/pc ledger parses + `w25cp done`
     /// print grew the first LOAD one page over the merged
     /// keyctl union tip; the lane's provenance entry records
-    /// the measure verbatim in the loader's own chain.
+    /// the measure verbatim in the loader's own chain. The
+    /// armed literal binds the FUSED union re-measure on top
+    /// of the w25-mount-api union (unioned onto 289eb8c21):
+    /// the w25cp arms grew the first LOAD one more page
+    /// (130 -> 131), demand 174, band 3888..4062.
     #[test]
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
-        for needle in ["limit: 4061", "base: 3888", "Re-aim (w25-cap-prctl"] {
+        for needle in ["limit: 4062", "base: 3888", "Re-aim (w25-cap-prctl"] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
+        assert!(
+            loader.contains("157 PT_LOAD pages (131+15+11) = demand 174"),
+            "fused union re-measure clause missing"
+        );
     }
 
     /// The lane doc carries the mechanism + the verbatim goal

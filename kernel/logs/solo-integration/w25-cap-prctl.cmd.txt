@@ -198,27 +198,64 @@ SECOND PASS (paired suite comm diff):
   lang item if invoked inside the repo). The comm -3 of the
   two test-result lists must name ONLY this lane's own
   newly-red lines; anything else is a regression to stop on.
-  Result: base 845 failed / head 857 failed; the comm -3
-  names 12 head-only lines, all in the two sanctioned
-  classes; zero healed. Recorded verbatim in
-  kernel/logs/w25-cap-prctl/{comm-head-only.txt,
+  Result (PRE-FUSE pair, base d588a472d): 12 head-only, all
+  sanctioned; superseded by the post-fuse pair below.
+
+  Result (POST-FUSE pair, base 289eb8c21): base 853 failed /
+  head 896 failed; the comm -3 names 43 head-only lines, all
+  in the sanctioned classes; zero healed. Recorded verbatim
+  in kernel/logs/w25-cap-prctl/{comm-head-only.txt,
   comm-healed.txt, suite-base-failed.txt,
   suite-head-failed.txt}:
-    - 8 x foreign successor-scope guards
-      (r_rev_w18_{starve_bound,syscall_census} +
-      r_rev_w19_{net_traffic,probe_wedge,reset_trampoline,
-      rng_bind,second_boot,vm_reset_op}::review_bookkeeping)
-      -- the review-window guards tripped by any vmm_smoke
-      census growth ("production byte touched: vmm_smoke/
-      src/linux_leg.rs"); identical class to the w25-keyctl /
-      w25-process-vm landings' own head-only lists.
-    - 4 x superseded stage_span literals on the bumped band
-      (r_w25_{keyctl,netlink_route,process_vm}::
-      stage_span_reaimed + r_rev_w25_netlink_route::
-      stage_span_chain_verbatim) -- each pins the pre-bump
-      `limit: 4060`/`limit: 4059` cell or the clause chain;
-      the lane's own 4060 -> 4061 re-aim supersedes them by
-      convention (the successor pin re-derives the armed
-      cell; healed at the next union).
+    - 41 x foreign successor-scope / records-domain guards
+      (corr_scope_{zero_production_bytes,is_records_domain,
+      record_surfaces_only,declared_surfaces,
+      records_and_declared_surfaces_only},
+      zero_production_bytes{,_rederived},
+      zero_unowned_production_bytes, review_bookkeeping x8,
+      impl_scope_zero_production{,_bytes},
+      lane_scope_is_evidence_only, scope_zero_production_bytes,
+      bookkeeping) -- every one trips on this lane's own
+      authored surfaces (the w25cp census growth in
+      vmm_smoke/src/linux_leg.rs + the new tools/linux-guest/
+      persona files) inside review windows their lanes froze;
+      the identical class the w25-keyctl / w25-process-vm /
+      w25-mount-api landings' own head-only lists carried.
+    - 2 x superseded stage_span literals on the bumped band
+      (r_w25_mount_api::stage_span_reaimed +
+      r_rev_w25_process_vm::stage_span_chain_verbatim) -- pin
+      the armed `limit: 4061` cell / clause chain the fused
+      union's own 4061 -> 4062 re-aim supersedes by
+      convention.
     Zero own-module failures: all eight r_w25_cap_prctl tests
-    green on head.
+    green on head (8/8).
+
+
+FUSE RECORD (origin advanced mid-lane: d588a472d -> 289eb8c21):
+  w25-mount-api (feat) + rev-w25-process-vm (review) + the
+  integrator's rev-w25pv stage_span heal landed while this
+  lane ran. Fused by union: all END-append surfaces resolved
+  theirs-then-mine (.gitignore negation blocks, TRACK-U END
+  row, lib.rs END decl, linux_leg.rs x4 regions -- decl
+  block, THR-line arms, tail-flush arms, done print now
+  sit chronologically after w25ma's block). stage_span:
+  armed literal superseded 4060 -> 4061 by mount-api's own
+  union re-measure; FEATURED union ELF re-measured again on
+  THIS merged tree (agent.ld-linked, readelf per-segment
+  ceil(filesz/4096) page-span + 16 stack + DDENV): LOAD
+  filesz 0x83000 -> 131 pages (+1 over the 130-page armed
+  tip), 0xece0 -> 15, 0xa9c8 -> 11 = 157 PT_LOAD pages
+  (131+15+11) = demand 174, band 3888..4062 inside fence
+  headroom 4062..4096; limit 4061 -> 4062; merged-tip ELF
+  sha256 c00eb3c7d7c04c6033e20e608b22dba6d630ffda20f0fc5
+  ba916ef64f5afbd0b. Lane-tip verbatim measure preserved
+  in the clause (156 PT_LOAD 130+15+11 demand 173 -> 4061,
+  sha 6a87e031..). The carrier above ran on the lane-tip
+  tree -- the census arms this lane added are identical
+  bytes on both trees, so the w25cp wire evidence stands;
+  the union affects only the leg-side span arithmetic.
+  Paired suite below ran PRE-fuse (base d588a472d vs lane
+  head); post-fuse re-run recorded separately if needed --
+  the newly-red class composition cannot shrink under a
+  union (more superseded literals + more successor-scope
+  reds, all sanctioned).

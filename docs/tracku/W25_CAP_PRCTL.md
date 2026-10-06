@@ -85,3 +85,22 @@ Evidence: `kernel/logs/w25-cap-prctl/carrier-release.
 host-smp1-m768.log` (+ `.cmd.txt`), sidecar
 `kernel/logs/solo-integration/w25-cap-prctl.cmd.txt`, host
 pins `kernel/tests/r01a-host/src/r_w25_cap_prctl.rs`.
+stage_span: branched at `d588a472d` with `limit: 4060`
+armed on demand 172; lane-tip FEATURED union ELF re-measure
+(agent.ld-linked, readelf per-segment ceil(filesz/4096)
+page-span + 16 stack + DDENV, `--features
+w22-virtio-console`) gave 156 PT_LOAD pages (130+15+11) =
+demand 173 (the sixteen w25cp census arms + the cg/cs/pc
+ledger parses + `w25cp done` print grew the first LOAD one
+page, 129 -> 130) -- `limit: 4060 -> 4061`, lane-tip ELF
+sha256 `6a87e0310ae564266615effc8c5bcc4392ae26c67cd4728358
+519d7627107f29`. Origin then advanced to `289eb8c21`
+(w25-mount-api + rev-w25-process-vm + integrator heal);
+fused by union (END-append surfaces theirs-then-mine) and
+re-measured on the merged tree: the w25cp arms unioned on
+top of w25ma's grew the first LOAD one more page (130 ->
+131) -- 157 PT_LOAD pages (131+15+11) = demand 174, band
+3888..4062 inside fence headroom 4062..4096; `limit: 4061
+-> 4062`, merged-tip ELF sha256
+`c00eb3c7d7c04c6033e20e608b22dba6d630ffda20f0fc5ba916ef64f5
+afbd0b`. The mega-line carries both clauses chronologically.
