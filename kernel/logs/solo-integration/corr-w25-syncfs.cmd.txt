@@ -144,8 +144,94 @@ EXPECTED-RED (integrator-owned, not chased) --
 PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim;
   full suite logs + sorted FAILED lists under
   kernel/logs/corr-w25-syncfs/):
-  --PENDING: paired run results land after the suite
-  legs complete--
+  base: /tmp/corr-syncfs-base detached @ b7ff9f4ed --
+    test result: FAILED. 11619 passed; 882 failed;
+    21 ignored; 0 measured; 0 filtered out; finished in
+    186.91s -- the four lane-fixed defect pins FAILED as
+    expected (asserting the FIXED state on the unfixed
+    base).
+  head: corr/w25-syncfs committed tip -- test result:
+    FAILED. 11597 passed; 912 failed; 21 ignored;
+    0 measured; 0 filtered out; finished in 176.94s --
+    all four lane-side defect pins ok, the fifth green at
+    both ends at base and re-armed head-only on this
+    lane's own END row, and all eight corr pins ok; the
+    remaining reds are the ambient successor-scope wall
+    (34 head-only names + the shared reds present at
+    base too).
+  base-only (healed by this lane), 4:
+    r_rev_w25_syncfs::tests::defect_n_w25fs_rev1_census_offsets_fabricated
+    r_rev_w25_syncfs::tests::defect_n_w25fs_rev2_disk_geometry_falsified
+    r_rev_w25_syncfs::tests::defect_n_w25fs_rev3_graft_mislabels_lane_tip
+    r_rev_w25_syncfs::tests::defect_n_w25fs_rev4_foreign_sweep_ambient
+  head-only (sibling frozen-scope/self-purity + END-row
+    census cascade classes, integrator-owned, sanctioned),
+    34:
+    r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+    r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+    r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+    r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+    r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+    r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+    r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+    r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+    r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+    r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes
+    r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+    r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+    r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+    r_corr_w25_itimer::tests::corr_scope_record_surfaces_only
+    r_corr_w25_madvise::tests::corr_scope_record_surfaces_only
+    r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+    r_corr_w25_sched::tests::corr_scope_zero_production_bytes
+    r_corr_w25_scm_rights::tests::corr_scope_record_surfaces_only
+    r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+    r_rev_w10_guest_tick::tests::rev_bookkeeping_end_and_census
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+    r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+    r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+    r_rev_w21_console_open::tests::zero_unowned_production_bytes
+    r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+    r_rev_w25_file_mmap::tests::impl_scope_zero_production
+    r_rev_w25_syncfs::tests::defect_n_w25fs_rev5_merge_cascade_misses
+    r_sweep_ext_virtq::tests::t::scope_declared_surfaces
+    r_w24_http_complete::tests::lane_scope_is_evidence_only
+    r_w25_vcpu_inject::tests::scope_zero_production_bytes
 
 GATES (verbatim tails):
-  --PENDING--
+  * paired base-vs-head `r01a-host --lib` (the
+    attribution above): own pins `r_corr_w25_syncfs::*`
+    green at head (8/8); the four lane-side defect pins
+    `r_rev_w25_syncfs::tests::defect_*_w25fs_rev{1..4}`
+    FAILED at base -> ok at head;
+    `defect_n_w25fs_rev5_merge_cascade_misses` green at
+    base -> head-only red on this lane's own +1 END row
+    (the F-5 cascade class, integrator-owned); every
+    other head-only name is a sibling frozen-scope/
+    self-purity or END-row-census pin, integrator-owned.
+  * `bash tools/check-abi-freeze.sh`: PASS (bound proof
+    @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted
+    row(s) covered by 1 new marker(s) / PASS: all 74
+    manifest-touching transition(s) since latest gated
+    manifest commit 3bb2feb4a4e3 are amendment-covered /
+    PASS: frozen surface identical to committed manifest
+    (regen provenance verified) -- record surfaces + a
+    comment-chain clause edit carry no ABI bytes; the
+    loader stands at 5,259 lines at both ends (+0).
+  * pack re-run (F-2 behavioral re-derivation):
+    `bash tools/linux-guest/pack-w25-syncfs-initramfs.sh
+    target/corr-w25-syncfs-pack/initramfs.cpio` clean;
+    the produced disk.img member decoded live --
+    1,114,112 B = 2,176 sectors, MBR 0x55AA, partition
+    type 0x83 LBA 128 length 2048, fs sectors 128..2175
+    (the corr pin asserts every field).
+  * `rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_corr_w25_syncfs.rs`:
+    clean.
+  * US-ASCII scan on every authored/appended surface:
+    clean (pin file, corr doc, sidecars, review addendum,
+    doc + TRACKER + lib.rs + loader added lines).
