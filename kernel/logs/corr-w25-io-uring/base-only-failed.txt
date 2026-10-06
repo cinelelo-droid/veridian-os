@@ -1,1 +1,1 @@
-# pending -- filled by the paired gate run
+r_rev_w25_io_uring::tests::defect_n_w25iu_rev1_dbg_ring_bytes_truncated

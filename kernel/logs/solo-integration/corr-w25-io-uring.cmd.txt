@@ -86,10 +86,73 @@ EXPECTED-RED (integrator-owned, not chased) --
 PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim;
   full suite logs + sorted FAILED lists under
   kernel/logs/corr-w25-io-uring/):
-  <PENDING-PAIRED>
+  base: /tmp/corr-w25iu-base detached @ aba3c4fc6 --
+    11062 passed / 832 failed (82.13s)
+  head: corr/w25-io-uring committed tip --
+    11035 passed / 863 failed (98.10s)
+  base-only (healed by this lane), 1:
+    r_rev_w25_io_uring::tests::defect_n_w25iu_rev1_dbg_ring_bytes_truncated
+  head-only (sibling frozen-scope/self-purity classes,
+    integrator-owned, sanctioned), 32:
+    r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+    r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+    r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+    r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+    r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+    r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+    r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+    r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+    r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+    r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes
+    r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+    r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+    r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+    r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+    r_corr_w25_sched::tests::corr_scope_zero_production_bytes
+    r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+    r_rev_w15_blk_mount::tests::zero_production_bytes
+    r_rev_w15_exception_delivery::tests::zero_production_bytes_rederived
+    r_rev_w15_net_bind::tests::zero_production_bytes_rederived
+    r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+    r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+    r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+    r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+    r_rev_w21_console_open::tests::zero_unowned_production_bytes
+    r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+    r_rev_w25_file_mmap::tests::impl_scope_zero_production
+    r_w24_http_complete::tests::lane_scope_is_evidence_only
 
 GATES (verbatim tails):
-  <PENDING-GATES>
+  * paired base-vs-head `r01a-host --lib` (the attribution
+    above): own pins `r_corr_w25_io_uring::*` 4/4 green at
+    head; the defect pin
+    `r_rev_w25_io_uring::tests::defect_n_w25iu_rev1_dbg_ring_bytes_truncated`
+    FAILED at base -> ok at head (the sole base-only
+    name; every head-only name is a sibling
+    frozen-scope/self-purity pin, integrator-owned).
+  * `bash tools/check-abi-freeze.sh`: PASS -- "all 74
+    manifest-touching transition(s) since latest gated
+    manifest commit 3bb2feb4a4e3 are amendment-covered;
+    frozen surface identical to committed manifest
+    (regen provenance verified)". Exit 0.
+  * `RUSTFLAGS="-C link-arg=-Tagent.ld ..." cargo build -p
+    vmm_smoke --target x86_64-unknown-none --release
+    --features w22-virtio-console` (agent.ld-linked
+    RUSTFLAGS form): PASS -- "Finished `release` profile
+    [optimized] target(s) in 37.39s". Exit 0.
+  * `rustfmt --edition 2021 --check
+    kernel/tests/r01a-host/src/r_corr_w25_io_uring.rs`:
+    clean (no diff).
+  * US-ASCII: whole-file clean on every authored surface
+    (pin file, corr doc, review-doc addendum, both
+    sidecars, persona comment, .gitignore block); the
+    TRACK-U + lib.rs edits land on pre-existing pure-ASCII
+    lines.
 
   * No carrier re-run owed: record-class fixes only, zero
     emitted-byte change.

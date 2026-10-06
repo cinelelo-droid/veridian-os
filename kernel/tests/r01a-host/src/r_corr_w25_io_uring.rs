@@ -263,13 +263,7 @@ mod tests {
             !base.is_empty(),
             "no merge-base with origin/wave1/integration"
         );
-        for dir in [
-            "kernel/src",
-            "shared",
-            "init",
-            "libveridian",
-            "vmm_smoke",
-        ] {
+        for dir in ["kernel/src", "shared", "init", "libveridian", "vmm_smoke"] {
             let names = diff_names(&base, &[dir]);
             assert!(
                 names.is_empty(),
@@ -359,8 +353,7 @@ mod tests {
         ];
         for f in diff_names(&base, &["."]) {
             assert!(
-                declared.contains(&f.as_str())
-                    || f.starts_with("kernel/logs/corr-w25-io-uring/"),
+                declared.contains(&f.as_str()) || f.starts_with("kernel/logs/corr-w25-io-uring/"),
                 "undeclared file in the lane delta: {f}"
             );
         }
