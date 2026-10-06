@@ -223,3 +223,37 @@ vs ground truth), base-failed.txt / base-suite.log /
 head-failed.txt / head-suite.log / suite-comm.txt /
 suite-failed-diff.txt (the paired suite legs), abi-freeze.txt
 (the freeze tail).
+
+## Corrective addendum (corr-w25-madvise)
+
+Closed lane-side by `corr/w25-madvise` (PR
+`corr-w25-madvise: x3` base `wave1/integration`); the two
+sidecar fixes land on the impl sidecar
+`kernel/logs/solo-integration/w25-madvise.cmd.txt` at
+exactly the flagged sites and the ROWS reseat lands in
+`kernel/tests/r01a-host/src/lib.rs` -- the defect pins
+assert the FIXED states verbatim and flip green on that
+branch. Zero kernel/src, shared, libveridian, vmm_smoke,
+init, pm, or tools bytes were touched; this review doc's
+findings stand verbatim (this section is append-only).
+The lane's own re-derivations reproduce the review's
+measurements: the eiu leg in `w25-madvise-init.c` calls
+`w25mad_madvise(map + 1, 8192, W25MAD_MADV_DONTNEED)`
+verbatim between the eib and eiu emits, the host-kernel
+madvise door probe re-compiled and re-run on the corr box
+again measures `unaligned(map+1): r=-1 errno=22`, and the
+frozen carrier's `w25rtc done:` / `w25mf done:` lines
+re-parse to the same ambient counters and -1 sentinels.
+
+| id | status | closure |
+|----|--------|---------|
+| F-W25MAD-REV-1 | CLOSED | the sidecar eiu bullet now records `madvise(map + 1, 8K, DONTNEED)` with an explicit correction note; the fabricated offset is fully gone |
+| F-W25MAD-REV-2 | CLOSED | the foreign-census sweep scopes its zero-claim to mark-driven counters and names `w25rtc`'s device-ambient counters (`idx=32 drd=30 dwr=2 uip=6 bcd=19 sts=5` verbatim) plus `w25mf`'s -1 sentinels in-window |
+| F-W25MAD-REV-3 | CLOSED | the `| w25-madvise |` / `| w25-madvise-rev |` ROWS pair reseated to the sorted slot before `| w25-memfd-seal |` under a bracket Re-aim comment; the mremap pair is contiguous again |
+
+Defect pins: `defect_1_w25mad_rev1_eiu_offset_fabricated`,
+`defect_2_w25mad_rev2_foreign_sweep_ambient`,
+`defect_3_w25mad_rev3_rows_unsorted` in
+`kernel/tests/r01a-host/src/r_rev_w25_madvise.rs` -- all
+three green on the corr branch (paired base-vs-head suite
+comm, verbatim under `kernel/logs/corr-w25-madvise/`).
