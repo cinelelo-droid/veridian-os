@@ -582,7 +582,7 @@ mod tests {
         for needle in [
             // heal (integrator): armed literal superseded --
             // w25-scm-rights 4067, then w25-mremap union 4068.
-            "limit: 4074" /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */,
+            "limit: 4075" /* heal (integrator): armed literal superseded 4074 -> 4075 at the w25-futex union re-measure (170 PT_LOAD = demand 187, sha dc2b8661) */ /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */,
             "base: 3888",
             "Re-aim (w25-itimer union",
             "161 PT_LOAD pages (134+16+11) = demand 178",
