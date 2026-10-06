@@ -1730,3 +1730,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # literals + paired suite comms) under kernel/logs/rev-w25-fadvise/.
 !kernel/logs/rev-w25-fadvise/**/*.log
 !kernel/logs/rev-w25-fadvise/**/*.txt
+
+# w25-fsync-dir lane's carrier + gate logs (see
+# kernel/logs/w25-fsync-dir/).
+!kernel/logs/w25-fsync-dir/**/*.log
+!kernel/logs/w25-fsync-dir/**/*.txt
