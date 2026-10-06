@@ -194,7 +194,6 @@ r_corr_w25_posix_mq::tests::corr_rev2_stale_needle_not_live
 r_corr_w25_posix_mq::tests::corr_scope_record_surfaces_only
 r_corr_w25_posix_timer::tests::corr_defect_pins_verbatim
 r_corr_w25_posix_timer::tests::corr_scope_declared_surfaces
-r_corr_w25_process_vm::tests::corr_bookkeeping
 r_corr_w25_pthread::tests::corr_rev1_heal_verified
 r_corr_w25_pthread::tests::corr_scope_record_surfaces_only
 r_corr_w25_ptrace::tests::corr_scope_persona_and_records_only

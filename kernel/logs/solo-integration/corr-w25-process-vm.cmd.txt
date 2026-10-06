@@ -127,8 +127,17 @@ PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim;
   full suite logs + sorted FAILED lists under
   kernel/logs/corr-w25-process-vm/):
   base: /tmp/corr-w25pv-base detached @ 289eb8c21 --
-    TAIL-BASE
-  head: corr/w25-process-vm committed tip -- TAIL-HEAD
+    test result: FAILED. 11134 passed; 853 failed;
+    19 ignored; 0 measured; 0 filtered out; finished in
+    58.34s -- four defect_n_w25pv_rev* FAILED as
+    expected (asserting the FIXED state on the unfixed
+    base)
+  head: corr/w25-process-vm committed tip -- test result: FAILED. 11134 passed; 860 failed;
+    19 ignored; 0 measured; 0 filtered out; finished in
+    58.00s -- all four defect pins flipped ok; the 860
+    remaining reds are the ambient successor-scope wall
+    (same 11-name head-only delta + 849 shared reds
+    present at base too)
   base-only (healed by this lane), 4:
     r_rev_w25_process_vm::tests::defect_n_w25pv_rev1_row_sidecar_claim
     r_rev_w25_process_vm::tests::defect_n_w25pv_rev2_allzero_census
@@ -136,7 +145,17 @@ PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim;
     r_rev_w25_process_vm::tests::defect_n_w25pv_rev4_tracku_scope_gloss
   head-only (sibling frozen-scope/self-purity classes +
     successor-lane frozen-literal drift, integrator-owned,
-    sanctioned): TAIL-HEADONLY
+    sanctioned): r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+    r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+    r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+    r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+    r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+    r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+    r_rev_w16_unsafe_docs::tests::bookkeeping
 
 GATES (verbatim tails):
   * paired base-vs-head `r01a-host --lib` (the attribution
@@ -146,13 +165,20 @@ GATES (verbatim tails):
     FAILED at base -> ok at head (the sole base-only
     names; every head-only name is a sibling
     frozen-scope/self-purity pin, integrator-owned).
-  * `bash tools/check-abi-freeze.sh`: TAIL-ABIFREEZE
+  * `bash tools/check-abi-freeze.sh`: PASS: all 74 manifest-touching transition(s)
+    since latest gated manifest commit 3bb2feb4a4e3 are
+    amendment-covered / PASS: frozen surface identical
+    to committed manifest (regen provenance verified)
+    -- record-only lane, zero ABI surface drift
   * `cargo build -p vmm_smoke --target
     x86_64-unknown-none --release --features
-    w22-virtio-console`: TAIL-VMMSMOKE
+    w22-virtio-console`: Finished `release` profile [optimized]
+    target(s) in 23.99s -- vmm_smoke builds clean
+    (zero vmm_smoke bytes edited; build-only gate)
   * `rustfmt --edition 2021 --check
     kernel/tests/r01a-host/src/r_corr_w25_process_vm.rs`:
-    TAIL-RUSTFMT
+    exit 0, no diff -- own pin file
+    rustfmt-clean
   * US-ASCII: whole-file clean on every authored surface
     (pin file, corr doc, review-doc addendum, both
     sidecars, the lane doc's edited lines, .gitignore
