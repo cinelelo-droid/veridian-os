@@ -1689,3 +1689,5 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/corr-w25-scm-rights/).
 !kernel/logs/corr-w25-scm-rights/**/*.log
 !kernel/logs/corr-w25-scm-rights/**/*.txt
+!kernel/logs/ext-cap-rights/**/*.log
+!kernel/logs/ext-cap-rights/**/*.txt

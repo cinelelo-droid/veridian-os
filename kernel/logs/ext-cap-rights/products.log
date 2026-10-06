@@ -1,0 +1,71 @@
+cap rights derive-grant-derive: 470 states; 3810 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 194 terminal states
+cap rights derive-grant-derive: 0 states cannot reach a terminal via safe edges
+CNode composition root=0: 524 states; 523 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 25 reset edges; 498 rejection edges; 478 terminal states
+CNode composition root=0: 0 states cannot reach a terminal via safe edges
+CNode composition root=1: 524 states; 523 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 25 reset edges; 498 rejection edges; 478 terminal states
+CNode composition root=1: 0 states cannot reach a terminal via safe edges
+CNode composition root=2: 524 states; 523 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 25 reset edges; 498 rejection edges; 478 terminal states
+CNode composition root=2: 0 states cannot reach a terminal via safe edges
+CNode composition root=3: 524 states; 523 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 25 reset edges; 498 rejection edges; 478 terminal states
+CNode composition root=3: 0 states cannot reach a terminal via safe edges
+CNode composition root=4: 524 states; 523 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 25 reset edges; 498 rejection edges; 478 terminal states
+CNode composition root=4: 0 states cannot reach a terminal via safe edges
+CNode composition root=5: 524 states; 523 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 25 reset edges; 498 rejection edges; 478 terminal states
+CNode composition root=5: 0 states cannot reach a terminal via safe edges
+CNode composition root=6: 524 states; 523 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 25 reset edges; 498 rejection edges; 478 terminal states
+CNode composition root=6: 0 states cannot reach a terminal via safe edges
+CNode composition root=7: 524 states; 523 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 25 reset edges; 498 rejection edges; 478 terminal states
+CNode composition root=7: 0 states cannot reach a terminal via safe edges
+CNode composition root=8: 524 states; 523 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 25 reset edges; 373 rejection edges; 478 terminal states
+CNode composition root=8: 0 states cannot reach a terminal via safe edges
+CNode composition root=9: 524 states; 523 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 25 reset edges; 373 rejection edges; 478 terminal states
+CNode composition root=9: 0 states cannot reach a terminal via safe edges
+CNode composition root=10: 524 states; 523 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 25 reset edges; 367 rejection edges; 478 terminal states
+CNode composition root=10: 0 states cannot reach a terminal via safe edges
+CNode composition root=11: 524 states; 523 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 25 reset edges; 367 rejection edges; 478 terminal states
+CNode composition root=11: 0 states cannot reach a terminal via safe edges
+CNode composition root=12: 524 states; 523 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 25 reset edges; 373 rejection edges; 478 terminal states
+CNode composition root=12: 0 states cannot reach a terminal via safe edges
+CNode composition root=13: 524 states; 523 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 25 reset edges; 373 rejection edges; 478 terminal states
+CNode composition root=13: 0 states cannot reach a terminal via safe edges
+CNode composition root=14: 524 states; 523 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 25 reset edges; 367 rejection edges; 478 terminal states
+CNode composition root=14: 0 states cannot reach a terminal via safe edges
+CNode composition root=15: 524 states; 523 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 25 reset edges; 367 rejection edges; 478 terminal states
+CNode composition root=15: 0 states cannot reach a terminal via safe edges
+CNode composition root=16: 524 states; 523 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 25 reset edges; 498 rejection edges; 478 terminal states
+CNode composition root=16: 0 states cannot reach a terminal via safe edges
+CNode composition root=17: 524 states; 523 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 25 reset edges; 498 rejection edges; 478 terminal states
+CNode composition root=17: 0 states cannot reach a terminal via safe edges
+CNode composition root=18: 524 states; 523 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 25 reset edges; 498 rejection edges; 478 terminal states
+CNode composition root=18: 0 states cannot reach a terminal via safe edges
+CNode composition root=19: 524 states; 523 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 25 reset edges; 498 rejection edges; 478 terminal states
+CNode composition root=19: 0 states cannot reach a terminal via safe edges
+CNode composition root=20: 524 states; 523 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 25 reset edges; 498 rejection edges; 478 terminal states
+CNode composition root=20: 0 states cannot reach a terminal via safe edges
+CNode composition root=21: 524 states; 523 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 25 reset edges; 498 rejection edges; 478 terminal states
+CNode composition root=21: 0 states cannot reach a terminal via safe edges
+CNode composition root=22: 524 states; 523 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 25 reset edges; 498 rejection edges; 478 terminal states
+CNode composition root=22: 0 states cannot reach a terminal via safe edges
+CNode composition root=23: 524 states; 523 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 25 reset edges; 498 rejection edges; 478 terminal states
+CNode composition root=23: 0 states cannot reach a terminal via safe edges
+CNode composition root=24: 524 states; 523 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 25 reset edges; 373 rejection edges; 478 terminal states
+CNode composition root=24: 0 states cannot reach a terminal via safe edges
+CNode composition root=25: 524 states; 523 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 25 reset edges; 373 rejection edges; 478 terminal states
+CNode composition root=25: 0 states cannot reach a terminal via safe edges
+CNode composition root=26: 524 states; 523 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 25 reset edges; 367 rejection edges; 478 terminal states
+CNode composition root=26: 0 states cannot reach a terminal via safe edges
+CNode composition root=27: 524 states; 523 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 25 reset edges; 367 rejection edges; 478 terminal states
+CNode composition root=27: 0 states cannot reach a terminal via safe edges
+CNode composition root=28: 524 states; 523 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 25 reset edges; 373 rejection edges; 478 terminal states
+CNode composition root=28: 0 states cannot reach a terminal via safe edges
+CNode composition root=29: 524 states; 523 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 25 reset edges; 373 rejection edges; 478 terminal states
+CNode composition root=29: 0 states cannot reach a terminal via safe edges
+CNode composition root=30: 524 states; 523 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 25 reset edges; 367 rejection edges; 478 terminal states
+CNode composition root=30: 0 states cannot reach a terminal via safe edges
+CNode composition root=31: 524 states; 523 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 25 reset edges; 367 rejection edges; 478 terminal states
+CNode composition root=31: 0 states cannot reach a terminal via safe edges
+CNode composition aggregate: 16768 states; 16736 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 800 reset edges; 13888 rejection edges; 15296 terminal states
+CNode composition aggregate: 0 states cannot reach a terminal via safe edges
+HOST production VMM exercise: 9 kernel calls checked; signed refusals=-1; marker captured after checks; guest-mark coverage: not-run
+CNode retained-root generation epoch: 7 states; 6 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+CNode retained-root generation epoch: 0 states cannot reach a terminal via safe edges

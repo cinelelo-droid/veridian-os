@@ -1,0 +1,711 @@
+EXT-CAP-RIGHTS evidence; English report; 2026-10-06 UTC
+Repository: cinelelo-droid/veridian-os
+Branch: feat/ext-cap-rights
+MERGE_BASE: 62ef731dddd28c9dde3fce2bf470df8fe4653ab6
+SOURCE_FREEZE: b389b6fd9a080586c9910f0617b9cd4813f3ad12
+PUBLISH_FETCH: origin/wave1/integration=3979ed0d132cdec300c824550514714c9f3136d3
+Assertion bytes frozen at SOURCE_FREEZE. No assertion edits in evidence commit.
+Own pin SHA256: f21bff138b4ac689611d71efda04c92d0d497494a3f55f72306dcb818ef93f9e
+Toolchain: nightly-2026-09-02; rustc 1.100.0-nightly (5db7f4be8 2026-09-01)
+Memory: cgroup memory.max=8589934592 (8 GiB)
+
+OWN PAIRED COMMANDS (focused fallback, never the full suite):
+cd /workspace/veridian-os
+python3 docs/verification/run-cap-rights-pins.py --repo /workspace/veridian-os --out /workspace/ext-cap-focused-head --target /workspace/ext-ept-head-host
+python3 docs/verification/run-cap-rights-pins.py --repo /tmp/ext-cap-base --out /workspace/ext-cap-focused-base --target /workspace/ext-ept-base-host
+Runner cargo command, from /tmp:
+RUST_MIN_STACK=16777216 CARGO_BUILD_JOBS=1 CARGO_TARGET_DIR=<target> R01A_HOST_REPO_ROOT=<repo> cargo +nightly-2026-09-02 test -j1 --manifest-path <out>/Cargo.toml --lib r_ext_cap_rights -- --nocapture
+Unchanged original assertion file + existing production mounts/facades.
+1080 unrelated lane declarations omitted. Original foundation retained.
+Generated root temporarily resides beside original lib.rs to preserve Rust module-path resolution; finally unlinked.
+Base original full sweep attempted BEFORE candidate overlay.
+Own paired overlay: candidate lib.rs bookkeeping, own pin + dispatch + products, VMM carrier file, tracker and ignore only.
+Base main.rs/linux_leg.rs and all kernel production files remained at 62ef731dd.
+Base: 7 passed / 1 failed, process exit 101. Failure is ONLY new UART-wiring pin, absent in base.
+Head: 8 passed / 0 failed, process exit 0. All six production invariants green in both views.
+This added assertion turning green is not healing any pre-existing red.
+Input manifests/omission lists and generated roots are included with hashes.
+Input manifests additionally census read-only kernel bodies used by byte-identity checks.
+
+RETAINED FOUNDATION SWEEPS:
+Direct execution of each compiled focused binary --test-threads=1, from /tmp with RUST_MIN_STACK=16777216 and respective R01A_HOST_REPO_ROOT (exact binary command in each log).
+Base: 1229 passed / 1 failed / 19 ignored; exit 101.
+Head: 1230 passed / 0 failed / 19 ignored; exit 0.
+Retained-test head-only reds: 0. Base-only: added UART-wiring assertion.
+FULL newly-red/healed census/classification: not-run/unknown; do not extrapolate the retained subset.
+
+FULL SUITE COMPILE ATTEMPTS:
+cd /tmp
+RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/ext-cap-base CARGO_TARGET_DIR=/workspace/ext-ept-base-host CARGO_BUILD_JOBS=2 CARGO_INCREMENTAL=0 cargo +nightly-2026-09-02 test --manifest-path /tmp/ext-cap-base/kernel/tests/r01a-host/Cargo.toml --lib
+Base: rustc SIGKILL, process exit 101 (base-suite.log).
+Retry: CARGO_BUILD_JOBS=1 CARGO_INCREMENTAL=1 CARGO_PROFILE_TEST_DEBUG=0, same base full --lib test.
+Base retry: rustc SIGKILL, process exit 101 (base-suite-j1-nodebug-incremental.log).
+Preliminary HEAD whole-crate own-filter attempts: jobs=2 then jobs=1/debug=0, incremental=0; --lib r_ext_cap_rights. Both rustc SIGKILL, no tests executed (own-head*.log).
+Final full-head sweep attempt, from /tmp:
+RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/workspace/veridian-os CARGO_TARGET_DIR=/workspace/ext-ept-head-host CARGO_BUILD_JOBS=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 cargo +nightly-2026-09-02 test -j1 --manifest-path /workspace/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+Result: rustc SIGKILL, exit 101 (head-suite-final-j1.log).
+That full attempt preceded the final auxiliary epoch double-replay addition; production and assertion bytes were already final. Final graph source was executed by own/foundation fallback afterward.
+BOUND-CAP-SUITE: full paired-suite/red-set gate unavailable: rustc SIGKILL (8 GiB cgroup)
+No full red sets produced, no claim of full 0-healed/0-newly-red/classification. Mandatory gate pending; draft PR.
+
+ABI:
+cd /workspace/veridian-os && bash tools/check-abi-freeze.sh
+PASS; process exit 0. Default amendment/provenance gate used.
+Scope check: git diff --name-only 62ef731dd HEAD -- kernel/src shared libveridian init/src/loader.rs
+OUTPUT: empty. Zero forbidden/loader bytes.
+
+TARGET CHECK:
+cargo +nightly-2026-09-02 check -p vmm_smoke --target x86_64-unknown-none
+PASS; process exit 0, three existing VMM warnings.
+
+FEATURED ELF:
+RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" cargo +nightly-2026-09-02 build -p vmm_smoke --target x86_64-unknown-none --release --features w22-virtio-console
+Base cwd /tmp/ext-cap-base (original base ELF inputs); head cwd /workspace/veridian-os.
+Head root package forced fresh: cargo +nightly-2026-09-02 clean -p vmm_smoke --target x86_64-unknown-none --release, before final featured build. Avoid cross-checkout stale package artifacts.
+readelf -lW <base.elf/head-final.elf>
+Both: three PT_LOADs, 133 + 15 + 11 =159 pages; +16 stack +1 DDENV=176.
+Lane PT_LOAD page delta 0. Base3888/limit4063=capacity175.
+BOUND-CAP-INHERITED-STAGE: fresh BASE already needs176, capacity175. No loader literal/comment edits permitted or made.
+Base ELF SHA256 57ea3bd01396864b4c8680cf82172d72f049d1d041da046d25d428268b2da56c
+Head ELF SHA256 febce7bf7edbbc8e366ca4c34eae67d9264f0ecff664c858573e40fc4c68d8f4
+No claim of a built latest integration merge; its Linux-leg/loader changed upstream. Cap/syscall bodies unchanged across fetch range.
+
+CARRIER (one real attempt):
+bash tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host --smp 1 --memory 768 --timeout 120 --run-root /workspace/ext-cap-carrier
+Process exit 1: [ERROR] qemu-system-x86_64 not found
+CHECK: /dev/kvm does not exist
+carrier unavailable: no /dev/kvm
+guest-mark coverage: not-run
+No fabricated guest marker. HOST VMM exercise receipt is printed only after nine production calls, expected rc values, final empty scratch slots and retained roots/source are checked.
+
+PROOFS / FINDINGS:
+Algebra470states/3810transitions/0violations/194terminals/0progress failures.
+Each root=0..31:524states/523transitions/0violations/478terminals/0progress failures.
+Composition16768states/16736transitions/0violations/15296terminals/800revoke edges/13888rejects/0progress failures.
+Epoch7states/6transitions/0violations/1terminal/0progress failures.
+I1..I6 proven within documented finite scope. No production F-CAP finding; no defect_* pin needed. Kernel enforcement unchanged.
+Production-body identity, all graph counts, zero violations/progress and carrier receipts asserted in unchanged own pin file.
+
+FORMAT:
+rustfmt +nightly-2026-09-02 --check --edition 2024 --config skip_children=true vmm_smoke/src/cap_rights.rs kernel/tests/r01a-host/src/r_ext_cap_rights.rs kernel/tests/r01a-host/src/pm_tests/cap_rights_graph_products.rs kernel/tests/r01a-host/src/pm_tests/cap_rights_dispatch.rs
+PASS. Exact production excerpts are rustfmt::skip and preserve original UTF-8/comments byte-for-byte.
+python3 -m py_compile docs/verification/run-cap-rights-pins.py: PASS
+git diff --check on authored sources (excluding verbatim evidence outputs): PASS
+
+VERBATIM GRAPH/CARRIER KEY LINES (after execution):
+cap rights derive-grant-derive: 470 states; 3810 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 194 terminal states
+cap rights derive-grant-derive: 0 states cannot reach a terminal via safe edges
+CNode composition aggregate: 16768 states; 16736 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 800 reset edges; 13888 rejection edges; 15296 terminal states
+CNode composition aggregate: 0 states cannot reach a terminal via safe edges
+HOST production VMM exercise: 9 kernel calls checked; signed refusals=-1; marker captured after checks; guest-mark coverage: not-run
+CNode retained-root generation epoch: 7 states; 6 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+CNode retained-root generation epoch: 0 states cannot reach a terminal via safe edges
+
+VERBATIM TAIL abi-final.log
+PASS (bound proof @ 3553a7e24ba7) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 3553a7e24ba7 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+VERBATIM TAIL vmm-check-publish.log
+     |        ------- fields in this struct
+...
+5417 |     reirq: u64,
+     |     ^^^^^
+...
+5421 |     reirq_tick: u64,
+     |     ^^^^^^^^^^
+
+warning: `vmm_smoke` (bin "vmm_smoke") generated 3 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.65s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+
+VERBATIM TAIL featured-base-readelf.log
+
+Elf file type is EXEC (Executable file)
+Entry point 0x464662
+There are 3 program headers, starting at offset 64
+
+Program Headers:
+  Type           Offset   VirtAddr           PhysAddr           FileSiz  MemSiz   Flg Align
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x085000 0x085000 R E 0x1000
+  LOAD           0x086000 0x0000000000485000 0x0000000000485000 0x00ef08 0x00ef08 R   0x1000
+  LOAD           0x095000 0x0000000000494000 0x0000000000494000 0x00a9c8 0x00a9c8 RW  0x1000
+
+ Section to Segment mapping:
+  Segment Sections...
+   00     .text 
+   01     .echo_srv.text .registry_srv.text .shmem_srv.text .console_srv.text .shell.text .rodata 
+   02     .data .got 
+
+VERBATIM TAIL featured-head-final-readelf.log
+
+Elf file type is EXEC (Executable file)
+Entry point 0x46490e
+There are 3 program headers, starting at offset 64
+
+Program Headers:
+  Type           Offset   VirtAddr           PhysAddr           FileSiz  MemSiz   Flg Align
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x085000 0x085000 R E 0x1000
+  LOAD           0x086000 0x0000000000485000 0x0000000000485000 0x00efd0 0x00efd0 R   0x1000
+  LOAD           0x095000 0x0000000000494000 0x0000000000494000 0x00a9c8 0x00a9c8 RW  0x1000
+
+ Section to Segment mapping:
+  Segment Sections...
+   00     .text 
+   01     .echo_srv.text .registry_srv.text .shmem_srv.text .console_srv.text .shell.text .rodata 
+   02     .data .got 
+
+VERBATIM TAIL own-focused-head-final.log
+CNode composition aggregate: 16768 states; 16736 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 800 reset edges; 13888 rejection edges; 15296 terminal states
+CNode composition aggregate: 0 states cannot reach a terminal via safe edges
+HOST production VMM exercise: 9 kernel calls checked; signed refusals=-1; marker captured after checks; guest-mark coverage: not-run
+CNode retained-root generation epoch: 7 states; 6 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+CNode retained-root generation epoch: 0 states cannot reach a terminal via safe edges
+test r_ext_cap_rights::tests::i2_revocation_totality ... ok
+test r_ext_cap_rights::tests::i1_rights_monotonicity ... ok
+test r_ext_cap_rights::tests::i4_door_checks_precede_mutation ... ok
+test r_ext_cap_rights::tests::i3_no_rights_laundering ... ok
+test r_ext_cap_rights::tests::i6_identical_state_and_call_are_deterministic ... ok
+test r_ext_cap_rights::tests::i5_cspace_isolation_until_explicit_grant ... ok
+test r_ext_cap_rights::tests::production_vmm_carrier_emits_after_nine_checked_calls ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 1241 filtered out; finished in 41.94s
+
+
+VERBATIM TAIL own-focused-base-final.log
+test r_ext_cap_rights::tests::i5_cspace_isolation_until_explicit_grant ... ok
+
+thread 'r_ext_cap_rights::tests::production_vmm_carrier_emits_after_nine_checked_calls' (147145) panicked at /tmp/ext-cap-base/kernel/tests/r01a-host/src/r_ext_cap_rights.rs:191:9:
+assertion failed: s.contains("if guest_bytes == 1 {\n                                        crate::cap_rights::run();")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test r_ext_cap_rights::tests::production_vmm_carrier_emits_after_nine_checked_calls ... FAILED
+
+failures:
+
+failures:
+    r_ext_cap_rights::tests::production_vmm_carrier_emits_after_nine_checked_calls
+
+test result: FAILED. 7 passed; 1 failed; 0 ignored; 0 measured; 1241 filtered out; finished in 44.20s
+
+error: test failed, to rerun pass `--lib`
+
+VERBATIM TAIL focused-sweep-base.log
+
+
+failures:
+    r_ext_cap_rights::tests::production_vmm_carrier_emits_after_nine_checked_calls
+
+test result: FAILED. 1229 passed; 1 failed; 19 ignored; 0 measured; 0 filtered out; finished in 40.96s
+
+PROCESS_EXIT=101
+
+VERBATIM TAIL focused-sweep-head.log
+test virtio_tests::transport::unknown_vendor_is_rejected_fail_closed ... ok
+test vmm_vb1::contract::tests::err_space_is_closed_and_contiguous ... ok
+test vmm_vb1::contract::tests::negotiate_is_typed_never_silent ... ok
+test vmm_vb1::contract::tests::ops_table_is_self_consistent ... ok
+
+test result: ok. 1230 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 37.99s
+
+PROCESS_EXIT=0
+
+VERBATIM TAIL base-suite.log
+    |                            |
+    |                            help: remove this `mut`
+
+warning: `r01a-host-invariants` (lib test) generated 686 warnings (run `cargo fix --lib -p r01a-host-invariants --tests` to apply 176 suggestions)
+error: could not compile `r01a-host-invariants` (lib test); 686 warnings emitted
+
+Caused by:
+  process didn't exit successfully: `/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/bin/rustc --crate-name r01a_host_invariants --edition=2024 src/lib.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat --emit=dep-info,link -C embed-bitcode=no -C debuginfo=2 --test --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values("pci-program", "r01b-runtime-ipc"))' -C metadata=f6aca7af7e43718d -C extra-filename=-21db80561e2a30f1 --out-dir /workspace/ext-ept-base-host/debug/build/r01a-host-invariants/21db80561e2a30f1/out -L dependency=/workspace/ext-ept-base-host/debug/build/byteorder/7b2246451a749927/out -L dependency=/workspace/ext-ept-base-host/debug/build/hash32/f249c69d723a1c9e/out -L dependency=/workspace/ext-ept-base-host/debug/build/heapless/1dab71c1925577ef/out -L dependency=/workspace/ext-ept-base-host/debug/build/microtensor-kv-cache/d8d595e55718d10f/out -L dependency=/workspace/ext-ept-base-host/debug/build/stable_deref_trait/d13fd163da2fc199/out -L dependency=/workspace/ext-ept-base-host/debug/build/veridian-ipc-model/cd42d760eb4b570d/out --extern heapless=/workspace/ext-ept-base-host/debug/build/heapless/1dab71c1925577ef/out/libheapless-1dab71c1925577ef.rlib --extern heapless=/workspace/ext-ept-base-host/debug/build/heapless/1dab71c1925577ef/out/libheapless-1dab71c1925577ef.rmeta --extern microtensor_kv_cache=/workspace/ext-ept-base-host/debug/build/microtensor-kv-cache/d8d595e55718d10f/out/libmicrotensor_kv_cache-d8d595e55718d10f.rlib --extern microtensor_kv_cache=/workspace/ext-ept-base-host/debug/build/microtensor-kv-cache/d8d595e55718d10f/out/libmicrotensor_kv_cache-d8d595e55718d10f.rmeta --extern veridian_ipc_model=/workspace/ext-ept-base-host/debug/build/veridian-ipc-model/cd42d760eb4b570d/out/libveridian_ipc_model-cd42d760eb4b570d.rlib --extern veridian_ipc_model=/workspace/ext-ept-base-host/debug/build/veridian-ipc-model/cd42d760eb4b570d/out/libveridian_ipc_model-cd42d760eb4b570d.rmeta` (signal: 9, SIGKILL: kill)
+
+VERBATIM TAIL base-suite-j1-nodebug-incremental.log
+636 |         let sf_id = space.test_slot_cap(destination, 9).unwrap().object_ref;
+    |             ^^^^^ help: if this is intentional, prefix it with an underscore: `_sf_id`
+
+warning: `r01a-host-invariants` (lib test) generated 688 warnings (5 duplicates) (run `cargo fix --lib -p r01a-host-invariants --tests` to apply 173 suggestions)
+error: could not compile `r01a-host-invariants` (lib test); 688 warnings emitted
+
+Caused by:
+  process didn't exit successfully: `/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/bin/rustc --crate-name r01a_host_invariants --edition=2024 src/lib.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat --emit=dep-info,link -C embed-bitcode=no --test --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values("pci-program", "r01b-runtime-ipc"))' -C metadata=370b693a1f5475cf -C extra-filename=-01342a3d39bd6285 --out-dir /workspace/ext-ept-base-host/debug/build/r01a-host-invariants/01342a3d39bd6285/out -C incremental=/workspace/ext-ept-base-host/debug/incremental -C strip=debuginfo -L dependency=/workspace/ext-ept-base-host/debug/build/byteorder/57e672eb924ac35f/out -L dependency=/workspace/ext-ept-base-host/debug/build/hash32/50b39ebbb238de19/out -L dependency=/workspace/ext-ept-base-host/debug/build/heapless/ced4822a36431209/out -L dependency=/workspace/ext-ept-base-host/debug/build/microtensor-kv-cache/60444f978e704ee5/out -L dependency=/workspace/ext-ept-base-host/debug/build/stable_deref_trait/8c8a21628ea9d8cd/out -L dependency=/workspace/ext-ept-base-host/debug/build/veridian-ipc-model/81c102f7a8e134f5/out --extern heapless=/workspace/ext-ept-base-host/debug/build/heapless/ced4822a36431209/out/libheapless-ced4822a36431209.rlib --extern heapless=/workspace/ext-ept-base-host/debug/build/heapless/ced4822a36431209/out/libheapless-ced4822a36431209.rmeta --extern microtensor_kv_cache=/workspace/ext-ept-base-host/debug/build/microtensor-kv-cache/60444f978e704ee5/out/libmicrotensor_kv_cache-60444f978e704ee5.rlib --extern microtensor_kv_cache=/workspace/ext-ept-base-host/debug/build/microtensor-kv-cache/60444f978e704ee5/out/libmicrotensor_kv_cache-60444f978e704ee5.rmeta --extern veridian_ipc_model=/workspace/ext-ept-base-host/debug/build/veridian-ipc-model/81c102f7a8e134f5/out/libveridian_ipc_model-81c102f7a8e134f5.rlib --extern veridian_ipc_model=/workspace/ext-ept-base-host/debug/build/veridian-ipc-model/81c102f7a8e134f5/out/libveridian_ipc_model-81c102f7a8e134f5.rmeta` (signal: 9, SIGKILL: kill)
+
+VERBATIM TAIL own-head.log
+    |                            |
+    |                            help: remove this `mut`
+
+warning: `r01a-host-invariants` (lib test) generated 686 warnings (run `cargo fix --lib -p r01a-host-invariants --tests` to apply 176 suggestions)
+error: could not compile `r01a-host-invariants` (lib test); 686 warnings emitted
+
+Caused by:
+  process didn't exit successfully: `/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/bin/rustc --crate-name r01a_host_invariants --edition=2024 src/lib.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat --emit=dep-info,link -C embed-bitcode=no -C debuginfo=2 --test --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values("pci-program", "r01b-runtime-ipc"))' -C metadata=71f378624645d61e -C extra-filename=-56dba5e2cc170da4 --out-dir /workspace/ext-ept-head-host/debug/build/r01a-host-invariants/56dba5e2cc170da4/out -L dependency=/workspace/ext-ept-head-host/debug/build/byteorder/7b2246451a749927/out -L dependency=/workspace/ext-ept-head-host/debug/build/hash32/f249c69d723a1c9e/out -L dependency=/workspace/ext-ept-head-host/debug/build/heapless/1dab71c1925577ef/out -L dependency=/workspace/ext-ept-head-host/debug/build/microtensor-kv-cache/6c98224e46adacf4/out -L dependency=/workspace/ext-ept-head-host/debug/build/stable_deref_trait/d13fd163da2fc199/out -L dependency=/workspace/ext-ept-head-host/debug/build/veridian-ipc-model/c116cb864d5400f1/out --extern heapless=/workspace/ext-ept-head-host/debug/build/heapless/1dab71c1925577ef/out/libheapless-1dab71c1925577ef.rlib --extern heapless=/workspace/ext-ept-head-host/debug/build/heapless/1dab71c1925577ef/out/libheapless-1dab71c1925577ef.rmeta --extern microtensor_kv_cache=/workspace/ext-ept-head-host/debug/build/microtensor-kv-cache/6c98224e46adacf4/out/libmicrotensor_kv_cache-6c98224e46adacf4.rlib --extern microtensor_kv_cache=/workspace/ext-ept-head-host/debug/build/microtensor-kv-cache/6c98224e46adacf4/out/libmicrotensor_kv_cache-6c98224e46adacf4.rmeta --extern veridian_ipc_model=/workspace/ext-ept-head-host/debug/build/veridian-ipc-model/c116cb864d5400f1/out/libveridian_ipc_model-c116cb864d5400f1.rlib --extern veridian_ipc_model=/workspace/ext-ept-head-host/debug/build/veridian-ipc-model/c116cb864d5400f1/out/libveridian_ipc_model-c116cb864d5400f1.rmeta` (signal: 9, SIGKILL: kill)
+
+VERBATIM TAIL own-head-j1-nodebug.log
+345 |         let last = tracker
+    |             ^^^^ help: if this is intentional, prefix it with an underscore: `_last`
+
+warning: `r01a-host-invariants` (lib test) generated 674 warnings (run `cargo fix --lib -p r01a-host-invariants --tests` to apply 164 suggestions)
+error: could not compile `r01a-host-invariants` (lib test); 674 warnings emitted
+
+Caused by:
+  process didn't exit successfully: `/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/bin/rustc --crate-name r01a_host_invariants --edition=2024 src/lib.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat --emit=dep-info,link -C embed-bitcode=no --test --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values("pci-program", "r01b-runtime-ipc"))' -C metadata=da56bdb40b6514d9 -C extra-filename=-a83d0ab8cadde72a --out-dir /workspace/ext-ept-head-host/debug/build/r01a-host-invariants/a83d0ab8cadde72a/out -C strip=debuginfo -L dependency=/workspace/ext-ept-head-host/debug/build/byteorder/57e672eb924ac35f/out -L dependency=/workspace/ext-ept-head-host/debug/build/hash32/50b39ebbb238de19/out -L dependency=/workspace/ext-ept-head-host/debug/build/heapless/ced4822a36431209/out -L dependency=/workspace/ext-ept-head-host/debug/build/microtensor-kv-cache/e77d065a98af3c14/out -L dependency=/workspace/ext-ept-head-host/debug/build/stable_deref_trait/8c8a21628ea9d8cd/out -L dependency=/workspace/ext-ept-head-host/debug/build/veridian-ipc-model/dd592c27e08f4a4f/out --extern heapless=/workspace/ext-ept-head-host/debug/build/heapless/ced4822a36431209/out/libheapless-ced4822a36431209.rlib --extern heapless=/workspace/ext-ept-head-host/debug/build/heapless/ced4822a36431209/out/libheapless-ced4822a36431209.rmeta --extern microtensor_kv_cache=/workspace/ext-ept-head-host/debug/build/microtensor-kv-cache/e77d065a98af3c14/out/libmicrotensor_kv_cache-e77d065a98af3c14.rlib --extern microtensor_kv_cache=/workspace/ext-ept-head-host/debug/build/microtensor-kv-cache/e77d065a98af3c14/out/libmicrotensor_kv_cache-e77d065a98af3c14.rmeta --extern veridian_ipc_model=/workspace/ext-ept-head-host/debug/build/veridian-ipc-model/dd592c27e08f4a4f/out/libveridian_ipc_model-dd592c27e08f4a4f.rlib --extern veridian_ipc_model=/workspace/ext-ept-head-host/debug/build/veridian-ipc-model/dd592c27e08f4a4f/out/libveridian_ipc_model-dd592c27e08f4a4f.rmeta` (signal: 9, SIGKILL: kill)
+
+VERBATIM TAIL head-suite-final-j1.log
+    |                            |
+    |                            help: remove this `mut`
+
+warning: `r01a-host-invariants` (lib test) generated 686 warnings (run `cargo fix --lib -p r01a-host-invariants --tests` to apply 176 suggestions)
+error: could not compile `r01a-host-invariants` (lib test); 686 warnings emitted
+
+Caused by:
+  process didn't exit successfully: `/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/bin/rustc --crate-name r01a_host_invariants --edition=2024 src/lib.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat --emit=dep-info,link -C embed-bitcode=no --test --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values("pci-program", "r01b-runtime-ipc"))' -C metadata=da56bdb40b6514d9 -C extra-filename=-a83d0ab8cadde72a --out-dir /workspace/ext-ept-head-host/debug/build/r01a-host-invariants/a83d0ab8cadde72a/out -C strip=debuginfo -L dependency=/workspace/ext-ept-head-host/debug/build/byteorder/57e672eb924ac35f/out -L dependency=/workspace/ext-ept-head-host/debug/build/hash32/50b39ebbb238de19/out -L dependency=/workspace/ext-ept-head-host/debug/build/heapless/ced4822a36431209/out -L dependency=/workspace/ext-ept-head-host/debug/build/microtensor-kv-cache/e77d065a98af3c14/out -L dependency=/workspace/ext-ept-head-host/debug/build/stable_deref_trait/8c8a21628ea9d8cd/out -L dependency=/workspace/ext-ept-head-host/debug/build/veridian-ipc-model/dd592c27e08f4a4f/out --extern heapless=/workspace/ext-ept-head-host/debug/build/heapless/ced4822a36431209/out/libheapless-ced4822a36431209.rlib --extern heapless=/workspace/ext-ept-head-host/debug/build/heapless/ced4822a36431209/out/libheapless-ced4822a36431209.rmeta --extern microtensor_kv_cache=/workspace/ext-ept-head-host/debug/build/microtensor-kv-cache/e77d065a98af3c14/out/libmicrotensor_kv_cache-e77d065a98af3c14.rlib --extern microtensor_kv_cache=/workspace/ext-ept-head-host/debug/build/microtensor-kv-cache/e77d065a98af3c14/out/libmicrotensor_kv_cache-e77d065a98af3c14.rmeta --extern veridian_ipc_model=/workspace/ext-ept-head-host/debug/build/veridian-ipc-model/dd592c27e08f4a4f/out/libveridian_ipc_model-dd592c27e08f4a4f.rlib --extern veridian_ipc_model=/workspace/ext-ept-head-host/debug/build/veridian-ipc-model/dd592c27e08f4a4f/out/libveridian_ipc_model-dd592c27e08f4a4f.rmeta` (signal: 9, SIGKILL: kill)
+
+VERBATIM TAIL carrier-attempt.log
+[ERROR] qemu-system-x86_64 not found
+
+EVIDENCE SHA256 (cmd.txt excluded from self-hash):
+f46cebee81570aedc5c4ced4af2cec9cd236b2a07e1685d9b8f8e63164bf50ed  abi-final.log
+79fec62aad110463baa672bbbfc12b38cf3bb28509d3ca138c1791acbd381633  base-suite-j1-nodebug-incremental.log
+0ff83033b16d7f443bfa93c499125fd328869eda344b0c901e1eb40c7c7fa20b  base-suite.log
+6a5a64d0ba7e4e20e035e2a9af94f41e3ebd0aca8efee613bda45558f62e72d5  carrier-attempt.log
+220c17f66946ef8dc771738d00b796c7b06e0f448b052af400487eacc68396ef  carrier-bound.txt
+b4689c08514aa1ff9a9febe45444ba6df641214ed8d29ba75469e97ce428619b  featured-base-build.log
+29f838c71f9ee1869b5f6e79613b7e4e5ace4eae1a2c97c4d8d4f61e05e78290  featured-base-readelf.log
+b0009f20044981fbfec88747dcc1b1ee82960e2da88f4f9ab9a5b9dc614e620b  featured-head-final-build.log
+a6d33643e1beb307928306bc6f4b7affa59a681a527b2d80f6606db6111c0262  featured-head-final-clean.log
+f2960d755937bb4a1618681fbc2a222d488f850a42592f86ca7f6b23208ed5f4  featured-head-final-readelf.log
+922ed3ba10f91e11d15b20a921c64105f5d47e0e23471868f158360fc31a6352  focused-failed-diff.txt
+dcdd8677209cac477b9db7656bb6c5c1cff9eca566cd72f9810e84dc7746a40a  focused-inputs-base.txt
+dcdd8677209cac477b9db7656bb6c5c1cff9eca566cd72f9810e84dc7746a40a  focused-inputs-head.txt
+8e61f85bdee15b25cb390189c1c9368eabba31d18b91fa33d39e9852145fc1e5  focused-root-base.txt
+142837c81959da19f2f8e9eb12088aa151f170a48eb708b66030bbfe82dc0017  focused-root-head.txt
+71edaec398bc5f5273e987ece041e5ebf89a0c40b41f2e4b90c125660e5e56f3  focused-sweep-base.log
+08d1cde2d5516f0aa879651f2a9afcd54d0008e02716f672ea601c4d92d14be3  focused-sweep-head.log
+a5ec2a013cd9eb58a4456282beaff6d83d6c5f9fcbcf1ea575410ee42a497442  head-suite-final-j1.log
+cfedfeebcaff74cf95c9deff8ab335cce42b5d44f2b091e04bc0a78e777a91f3  omitted-lane-modules-base.txt
+cfedfeebcaff74cf95c9deff8ab335cce42b5d44f2b091e04bc0a78e777a91f3  omitted-lane-modules-head.txt
+d61f044eab52ac272f4a6ea461b2a5c4bf8a2c1958e6c394f02f6aee49f666d8  own-focused-base-final.log
+e1606606f58a6be66a651827373240276dfc4b12710fe47a297aaba7855cc428  own-focused-head-final.log
+90f1b8988eb393ae368b19a1bedb6cbb5fd73811301153d87d0a4584a1aa70ae  own-head-j1-nodebug.log
+0a354bb2fd8bdd2857dd8d2917ad87ad34c95c68a4b611017a00d1cbb3bb8ed6  own-head.log
+eb10c863898a1630e4e484d7fe6a937fa945e221276110062bb0b2ac84130cbc  products.log
+ab5d07b94742d42ae187bb61a9e8c089617aebeffef6f30b9250cb22999a41ce  source-sha256.txt
+533b3a90ff4070115f0fc332aec7791657a9556961bb35c54bf32eb96c37bcda  vmm-check-publish.log
+
+POST-SOURCE-COMMIT ABI GATE (verbatim):
+provenance walk: 110 manifest-touching commit(s) since manifest baseline
+  provenance @ 7a730b3d4e3f: manifest baseline add — green by construction
+FAIL (regen provenance @ 47580f02bc77): drifted rows are not named by any new amendment marker
+  (a marker must name the file/§ AND the row — every SYS_*
+  member token of an arm row, not just one):
+  uncovered removed [consts kernel/src/syscall/abi.rs]: SYS_PRINT: u64 = 4;
+  uncovered added [consts kernel/src/syscall/abi.rs]: SYS_PRINT: u64 = 4
+  uncovered added [consts kernel/src/syscall/abi.rs]: SYS_THREAD_ID: u64 = 5
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_REQUEST_WORDS: usize = 8
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_REPLY_WORDS: usize = 1
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_WORD_BYTES: usize = 8
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_CHUNK_WORDS: usize = 5
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_CHUNK_BYTES: usize = ASSIST_CHUNK_WORDS * ASSIST_WORD_BYTES
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_MAX_SESSIONS: u32 = 4
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_MAX_PROMPT_BYTES: u32 = 1024
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_MAX_OUT_BYTES: u32 = 2048
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_MAX_NEW_TOKENS: u32 = 256
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_VERSION: u16 = 2
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_VERSION_MIN: u16 = 1
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_VERSION_MAX: u16 = 2
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_FEATURES_V1: u32 = 0
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_FLAG_RESUME: u64 = 1 << 0
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_FLAGS_KNOWN: u64 = ASSIST_FLAG_RESUME
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_MAX_TRANSCRIPT_BYTES: u32 = 8192
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_OP_HELLO: u64 = 0x50
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_OP_PROMPT: u64 = 0x51
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_OP_PROMPT_CHUNK: u64 = 0x52
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_OP_PROMPT_COMMIT: u64 = 0x53
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_OP_NEXT: u64 = 0x54
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_OP_ABORT: u64 = 0x55
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_OP_RESET: u64 = 0x56
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_OP_CLOSE: u64 = 0x57
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_OP_SAVE: u64 = 0x5e
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_OP_DONE: u64 = 0x58
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_OP_ACK: u64 = 0x59
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_OP_SESSION: u64 = 0x5a
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_OP_TOKEN: u64 = 0x5b
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_OP_ERR: u64 = 0x5c
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_OP_WORD: u64 = 0x5d
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_REQUEST_OPS_V1: [u64; 8] = [ ASSIST_OP_HELLO, ASSIST_OP_PROMPT, ASSIST_OP_PROMPT_CHUNK, ASSIST_OP_PROMP
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_REQUEST_OPS_V2: [u64; 1] = [ASSIST_OP_SAVE]
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_REPLY_OPS_V1: [u64; 6] = [ ASSIST_OP_DONE, ASSIST_OP_ACK, ASSIST_OP_SESSION, ASSIST_OP_TOKEN, ASSIST_OP
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_ERR_MALFORMED: u32 = 1
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_ERR_UNSUPPORTED_VERSION: u32 = 2
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_ERR_UNKNOWN_OP: u32 = 3
+  ... and 278 more
+PASS (regen provenance @ e24a97956ce8) (amendment-backed drift): 3 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ c7dd2e23c426) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+FAIL (regen provenance @ cb87203c6fa0): drifted rows are not named by any new amendment marker
+  (a marker must name the file/§ AND the row — every SYS_*
+  member token of an arm row, not just one):
+  uncovered removed [consts shared/src/syscall_abi.rs]: CSPACE_SELF_SLOT: u64 = 0
+  uncovered removed [consts shared/src/syscall_abi.rs]: CSPACE_BOOTSTRAP_UNTYPED_SLOT: u64 = 1
+  uncovered removed [consts shared/src/syscall_abi.rs]: CSPACE_IOPORT_SLOT: u64 = 2
+  uncovered removed [consts shared/src/syscall_abi.rs]: CSPACE_INTERRUPT_SLOT: u64 = 3
+  uncovered removed [consts shared/src/syscall_abi.rs]: CSPACE_POLICY_SLOT: u64 = 30
+  uncovered added [consts shared/src/syscall_abi.rs]: CSPACE_SELF_SLOT: u64 = crate::slot_layout::BOOTSTRAP_ROOT_SELF_SLOT
+  uncovered added [consts shared/src/syscall_abi.rs]: CSPACE_BOOTSTRAP_UNTYPED_SLOT: u64 = crate::slot_layout::BOOTSTRAP_ROOT_UNTYPED_SLOT
+  uncovered added [consts shared/src/syscall_abi.rs]: CSPACE_IOPORT_SLOT: u64 = crate::slot_layout::BOOTSTRAP_ROOT_IOPORT_SLOT
+  uncovered added [consts shared/src/syscall_abi.rs]: CSPACE_INTERRUPT_SLOT: u64 = crate::slot_layout::BOOTSTRAP_ROOT_INTERRUPT_SLOT
+  uncovered added [consts shared/src/syscall_abi.rs]: CSPACE_POLICY_SLOT: u64 = crate::slot_layout::BOOTSTRAP_ROOT_POLICY_SLOT
+FAIL (regen provenance @ 8855d0f3fd5e): drifted rows are not named by any new amendment marker
+  (a marker must name the file/§ AND the row — every SYS_*
+  member token of an arm row, not just one):
+  uncovered added [consts kernel/src/syscall/abi.rs]: FRAME_MAP_WRITE: u64 = 1 << 0 (pub(crate))
+  uncovered added [consts kernel/src/syscall/abi.rs]: FRAME_MAP_EXEC: u64 = 1 << 1 (pub(crate))
+  uncovered added [consts kernel/src/syscall/abi.rs]: FRAME_MAP_WC: u64 = 1 << 2 (pub(crate))
+  uncovered added [consts kernel/src/syscall/abi.rs]: FRAME_MAP_KNOWN_BITS: u64 = FRAME_MAP_WRITE | FRAME_MAP_EXEC | FRAME_MAP_WC (pub(crate))
+  uncovered added [consts kernel/src/syscall/abi.rs]: FAULT_REPLY_RESTART: u64 = 0 (pub(crate))
+  uncovered added [consts kernel/src/syscall/abi.rs]: FAULT_REPLY_RESUME: u64 = 1 (pub(crate))
+  uncovered added [consts kernel/src/syscall/abi.rs]: FAULT_REPLY_RESTART_AT: u64 = 2 (pub(crate))
+  uncovered added [consts kernel/src/syscall/abi.rs]: FAULT_REPLY_PATCH_CONTEXT: u64 = 3 (pub(crate))
+  uncovered added [consts kernel/src/syscall/abi.rs]: FAULT_PATCH_RIP: u64 = 1 << 0 (pub(crate))
+  uncovered added [consts kernel/src/syscall/abi.rs]: FAULT_PATCH_RSP: u64 = 1 << 1 (pub(crate))
+  uncovered added [consts kernel/src/syscall/abi.rs]: FAULT_PATCH_RFLAGS: u64 = 1 << 2 (pub(crate))
+  uncovered added [consts kernel/src/syscall/abi.rs]: FAULT_PATCH_RAX: u64 = 1 << 3 (pub(crate))
+  uncovered added [consts kernel/src/syscall/abi.rs]: FAULT_PATCH_KNOWN_BITS: u64 = FAULT_PATCH_RIP | FAULT_PATCH_RSP | FAULT_PATCH_RFLAGS | FAULT_PATCH_RAX (pub(cr
+  uncovered added [consts kernel/src/syscall/abi.rs]: USER_RFLAGS_ALLOWED_BITS: u64 = (1 << 0) | (1 << 2) | (1 << 4) | (1 << 6) | (1 << 7) | (1 << 8) | (1 << 9) | (
+  uncovered added [consts kernel/src/syscall/abi.rs]: USER_RFLAGS_REQUIRED_BITS: u64 = (1 << 1) | (1 << 9) (pub(crate))
+  uncovered added [consts kernel/src/syscall/abi.rs]: USER_CANONICAL_TOP: u64 = crate::mm::user_range::USER_CANONICAL_TOP (pub(crate))
+  uncovered added [consts kernel/src/syscall/abi.rs]: FRAME_OBJECT_SIZE_BITS_4K: u8 = 12 (pub(crate))
+  uncovered added [consts kernel/src/syscall/abi.rs]: FRAME_OBJECT_SIZE_BITS_2M: u8 = 21 (pub(crate))
+  uncovered removed [consts shared/src/boot_info.rs]: MAGIC: u64 = 0x5645_5249_4449_414E
+  uncovered added [consts shared/src/boot_info.rs]: BootInfo::MAGIC: u64 = 0x5645_5249_4449_414E
+  uncovered removed [consts shared/src/inventory.rs]: EMPTY: Self = Self { device_id: 0, namespace: 0, class: 0, class_tag: 0, mmio_count: 0, irq_count: 0, non_isa_
+  uncovered removed [consts shared/src/inventory.rs]: EMPTY: Self = Self { record_id: 0, grant_class: 0, _reserved: [0; 7], }
+  uncovered added [consts shared/src/inventory.rs]: InvDevice::EMPTY: Self = Self { device_id: 0, namespace: 0, class: 0, class_tag: 0, mmio_count: 0, irq_count: 
+  uncovered added [consts shared/src/inventory.rs]: InvAuthority::EMPTY: Self = Self { record_id: 0, grant_class: 0, _reserved: [0; 7], }
+  uncovered removed [consts shared/src/slot_layout.rs]: EMPTY: Self = Self { base: 0, limit: 0 }
+  uncovered added [consts shared/src/slot_layout.rs]: SlotSpan::EMPTY: Self = Self { base: 0, limit: 0 }
+  uncovered changed [decisions docs/ring0/decisions]: ADR-0001-CPTR-IDENTITY-AND-SLOT-REUSE.md sha256:62759b43d1e1c12e
+  uncovered changed [decisions docs/ring0/decisions]: ADR-0002-SHAREDFRAME-LIFECYCLE.md sha256:a92075fefd3cdbff
+  uncovered changed [decisions docs/ring0/decisions]: ADR-0003-MADT-DRIVEN-SMP-BOOTSTRAP.md sha256:01232e7184b57ee1
+  uncovered changed [decisions docs/ring0/decisions]: ADR-0005-LEAST-PRIVILEGE-BOOTSTRAP.md sha256:a6287271f3898bc8
+  uncovered changed [decisions docs/ring0/decisions]: ADR-0006-D1-FIXED-LAYOUT-BLOCK-FS.md sha256:b24dec0af4523e93
+  uncovered changed [decisions docs/ring0/decisions]: ADR-0007-SWITCH-OUT-DELETE-WINDOW.md sha256:db0449ea102a1436
+  uncovered changed [decisions docs/ring0/decisions]: ADR-0008-D2-WRITE-IN-PLACE-FIXED-LAYOUT-FS.md sha256:22939016c677834e
+  uncovered changed [decisions docs/ring0/decisions]: ADR-0009-D3-MULTISECTOR-STREAMING-AND-VFS-SERVER.md sha256:02345ef968e0cb9d
+  uncovered changed [decisions docs/ring0/decisions]: ADR-0010-CALL-REPLYRECV-WORD-PARITY.md sha256:30b614cd66d72f99
+  uncovered changed [decisions docs/ring0/decisions]: ADR-0011-device-claim-and-authority.md sha256:8b0b0d97c5d9d061
+  uncovered changed [decisions docs/ring0/decisions]: ADR-0012-ABI-FREEZE-WATCH-EXTENSION.md sha256:bc378224c04a36e5
+  uncovered added [dispatch kernel/src/syscall/mod.rs]: body SYS_SEND sha256:9abb8b4095bdb1b3
+  uncovered added [dispatch kernel/src/syscall/mod.rs]: body SYS_RECV sha256:328fc2434c853305
+  uncovered added [dispatch kernel/src/syscall/mod.rs]: body SYS_RETYPE sha256:097cdba7095ee6e5
+  ... and 196 more
+PASS (regen provenance @ 6e2a1782a965) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 789de1b56b7f) (amendment-backed drift): 10 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ ec1d9eb8aff2) (amendment-backed drift): 10 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 49b24994c07b) (amendment-backed drift): 6 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ a68203c57cdf) (amendment-backed drift): 6 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 8ecd871ce5b5) (amendment-backed drift): 7 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 3aae4a289e64) (amendment-backed drift): 4 drifted row(s) covered by 1 new marker(s)
+FAIL (regen provenance @ f4260c718296): amendment marker(s) cite evidence that does not resolve:
+  decision A-M38-2-DDENV-CORROBORATE-MINT.md: | 10 |, | 11 |, | 12 |, | 13 |, | 14 |, | 15 |, | 16 |, | consistent |
+FAIL (regen provenance @ f4260c718296): drifted rows are not named by any new amendment marker
+  (a marker must name the file/§ AND the row — every SYS_*
+  member token of an arm row, not just one):
+  uncovered added [consts shared/src/ddenv.rs]: CLAIM_IOMEM_MINT_BUDGET: u64 = 192
+  uncovered added [fns shared/src/ddenv.rs]: const fn window_mintable(phys: u64, len: u64) -> bool
+  uncovered added [fns shared/src/ddenv.rs]: const fn mint_precondition(mmio: &[crate::inventory::InvMmio], mmio_count: u8, irq_count: u8,) -> bool
+PASS (regen provenance @ 86a6866cbd1b) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 5827844b9850) (amendment-backed drift): 5 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ ec4301efeb99) (amendment-backed drift): 4 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 144c6bf5e3c9) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+FAIL (regen provenance @ 5034c8e990b8): committed amendment/decision record was removed or rewritten:
+  lost marker: u4 (n-U-2 claimed-UART print gate) | u/4-uart-gate | kernel/src/syscall/mod.rs — the SYS_IOPORT_ENABLE dispatch arm body: one added call crate::serial::uart_claim_poll() on the grant-success arm — re-polls the claim invariant (UART_CLAIMED true iff a live thread's tcb.allowed_io_ranges covers COM1 0x3F8..=0x3FF) and emits the once-per-transition wire markers (dispatch body sha256 drift only; docs/ring0/ABI-FREEZE-1.0.md doc-hash row for this amendment) | §8 record-class — the door's wire contract is unchanged (same args, same success/refusal shape, same range-table effect); the hook publishes the claim edge to the kernel-serial gate, inert on doors that never grant COM1
+  lost marker: a-wave4-corr (m-WAVE4-3 read-only probe + n-WAVE4-2 bound wording) | a/wave4-corr | kernel/src/syscall/mod.rs — two dispatch arm bodies (dispatch body sha256 drift only): SYS_TCB_BIND_CURRENT and SYS_TCB_BIND_THREAD return tcb_obj.configured_priority() (None while the TCB carries the retype default — priority_configured flips only in set_priority) and apply set_thread_priority only in the Some arm, so a never-configured probe scratch binds read-only on the live holder (wave-4 review m-WAVE4-3; live-vs-dead discrimination is unchanged — the bind still fails iff the tid has no live thread); docs/ring0/decisions/A-U5-1-ASSIST-EPOCH-TAG.md — the n-WAVE4-2 wording records the 2^24-mint epoch horizon verbatim (content sha256 drift only) | §8 record-class — both doors' wire contracts are unchanged (same args, same success/refusal shape, same bind semantics); the probe semantic narrows from apply-retype-default to read-only by construction — an inert-or-stricter change on doors whose wire shape never moved
+PASS (regen provenance @ c09a3912b8d2): no surface drift (3 new marker(s) recorded)
+PASS (regen provenance @ 01e1839865e1) (amendment-backed drift): 6 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 14630f958b8c) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 4e557065bc9c) (amendment-backed drift): 4 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 24e1a38b177c) (amendment-backed drift): 10 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 9dc7ead59860) (amendment-backed drift): 21 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 2596b1b21cdf) (amendment-backed drift): 7 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 65bf596658ce) (amendment-backed drift): 6 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 190cbeee4a12) (amendment-backed drift): 1 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 1ae266d12259) (amendment-backed drift): 11 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 63f5f09cd4fc) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ e128ea2223cc) (amendment-backed drift): 18 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ ad6676f38c9e) (amendment-backed drift): 6 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ d1083f8f5f30) (amendment-backed drift): 25 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ fe206e9961b3): no surface drift (1 new marker(s) recorded)
+PASS (regen provenance @ 7365f223f5b1) (amendment-backed drift): 3 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 0e9384d5a66b) (amendment-backed drift): 4 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ bc0e1faba279) (amendment-backed drift): 22 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ dd03847dcc58) (amendment-backed drift): 102 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 05a72fd5f710) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 67f6fb19ea5c) (amendment-backed drift): 19 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 319b9d94fb3c) (amendment-backed drift): 7 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ f2ff61277276) (amendment-backed drift): 2 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 674c456a8478) (amendment-backed drift): 13 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 255f702b66f4) (amendment-backed drift): 13 drifted row(s) covered by 3 new marker(s)
+PASS (regen provenance @ fdb9a8c7e35c) (amendment-backed drift): 4 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ d41f0881908d) (amendment-backed drift): 1 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 8aaf0679084f): no surface drift (2 new marker(s) recorded)
+PASS (regen provenance @ d804984b4374): no surface drift (3 new marker(s) recorded)
+PASS (regen provenance @ a09c90bb8570) (amendment-backed drift): 1 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 16de06026d7a): no surface drift (3 new marker(s) recorded)
+PASS (regen provenance @ 3340e4aded46) (amendment-backed drift): 1 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 7d0fbf3102bf) (amendment-backed drift): 12 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ d4863d65cec2): no surface drift (2 new marker(s) recorded)
+PASS (regen provenance @ 43d2f3340052) (amendment-backed drift): 2 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ cf9745e747f5) (amendment-backed drift): 12 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ af9458bbf1dc) (amendment-backed drift): 12 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 0a2c90aacc8d) (amendment-backed drift): 12 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 74f669dd76a9) (amendment-backed drift): 1 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 2c10a87885c3): no surface drift (2 new marker(s) recorded)
+PASS (regen provenance @ a7ef1647c8d7) (amendment-backed drift): 2 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 778e43e45d54) (amendment-backed drift): 2 drifted row(s) covered by 5 new marker(s)
+PASS (regen provenance @ 2fa8cc0072d3) (amendment-backed drift): 2 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ ada62a87c6c2) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ a3fac1a789bf) (amendment-backed drift): 2 drifted row(s) covered by 3 new marker(s)
+PASS (regen provenance @ 6797f30013bd) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 6caad2490516) (amendment-backed drift): 12 drifted row(s) covered by 4 new marker(s)
+PASS (regen provenance @ 63395763616d) (amendment-backed drift): 12 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ eabe49580044) (amendment-backed drift): 26 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 00d723edc30f) (amendment-backed drift): 6 drifted row(s) covered by 5 new marker(s)
+PASS (regen provenance @ 6650596cd2f8) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ ec103db4b2e1): no surface drift (1 new marker(s) recorded)
+PASS (regen provenance @ a97a5e5bfff1) (amendment-backed drift): 5 drifted row(s) covered by 7 new marker(s)
+PASS (regen provenance @ 9e729bd65c00) (amendment-backed drift): 15 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 79bcacfa3bad) (amendment-backed drift): 3 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 3b6d77d22257) (amendment-backed drift): 12 drifted row(s) covered by 3 new marker(s)
+PASS (regen provenance @ 9d65d69a7e4c) (amendment-backed drift): 16 drifted row(s) covered by 4 new marker(s)
+PASS (regen provenance @ ce79d36897f6) (amendment-backed drift): 3 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 710c12fa146a) (amendment-backed drift): 22 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 3606d5a49ea6) (amendment-backed drift): 22 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 5ef428a63e3f) (amendment-backed drift): 3 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 9cb1a1b318e9) (amendment-backed drift): 3 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 42b1ae87348b) (amendment-backed drift): 26 drifted row(s) covered by 3 new marker(s)
+PASS (regen provenance @ 7dc1f5c3e6ce) (amendment-backed drift): 44 drifted row(s) covered by 4 new marker(s)
+PASS (regen provenance @ 2e76e5bd22c4) (amendment-backed drift): 11 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ b220e1b3a66a) (amendment-backed drift): 30 drifted row(s) covered by 4 new marker(s)
+PASS (regen provenance @ f6f2d72bf4bf) (amendment-backed drift): 1 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ d3e28cfff541) (amendment-backed drift): 27 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ b99ad365f5eb) (amendment-backed drift): 25 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 8ead62ab3f6e) (amendment-backed drift): 30 drifted row(s) covered by 4 new marker(s)
+PASS (regen provenance @ 83f7148a5386) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 4a50e814587b) (amendment-backed drift): 27 drifted row(s) covered by 4 new marker(s)
+PASS (regen provenance @ 9df7a0b1a06a) (amendment-backed drift): 22 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ a74a63a72922) (amendment-backed drift): 36 drifted row(s) covered by 7 new marker(s)
+PASS (regen provenance @ f6d8cf51843f) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 4024c5d0cb55): no surface drift (1 new marker(s) recorded)
+PASS (regen provenance @ a69fc5ca1947): no surface drift (2 new marker(s) recorded)
+PASS (regen provenance @ f58999277d0d) (amendment-backed drift): 3 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 4dcbaed4b8ed) (amendment-backed drift): 24 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ ac6e5e2ae222): no surface drift (3 new marker(s) recorded)
+PASS (regen provenance @ 6d4d83acc567) (amendment-backed drift): 6 drifted row(s) covered by 1 new marker(s)
+FAIL (regen provenance @ 240cc1078e09): amendment marker(s) cite evidence that does not resolve:
+  decision A-IPC5-1-ABSOLUTE-DEADLINE.md: | wording |
+PASS (regen provenance @ 240cc1078e09) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ b88e748fcbfd) (amendment-backed drift): 1 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 885c0704917b) (amendment-backed drift): 20 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 0752d69abb40) (amendment-backed drift): 28 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 4660f9f89ee1) (amendment-backed drift): 1 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ c6a079d557d3) (amendment-backed drift): 18 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 13b421ac1d6c) (amendment-backed drift): 10 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 50da743d9d5f) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 3553a7e24ba7) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+FAIL: 5 of 110 manifest-touching commit(s) carry uncovered drift
+SHA256 2f6c96350e0857b4789d9405e8395e2038b1fed36c3ba27948b6ab80d680ff9b  abi-post-source.log
+
+ABI PROVENANCE CONTEXT AFTER FETCH/PRE-PUSH:
+Default gate FAIL: upstream origin/wave1/integration tip3979ed0d1 is not an ancestor of HEAD; resolver falls back to historical baseline and reports 5 old manifest transitions. See abi-post-source.log.
+The source-freeze commit touches no frozen bytes. CI uses ABI_FREEZE_REPLAY_BASE=PR base (abi-freeze.yml:37).
+ABI_FREEZE_REPLAY_BASE=62ef731dddd28c9dde3fce2bf470df8fe4653ab6 bash tools/check-abi-freeze.sh
+PASS: no manifest-touching commits since 62ef731dddd28c9dde3fce2bf470df8fe4653ab6 merge-base 62ef731dddd2 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+SHA256 8d45d2e8478d13d2b1e9dd72ed97fd55ee6773fcf7bb2185fcc508141698260a  abi-publish-range.log
+Default gate will be rechecked after the pushed branch has its own upstream.
+
+FINAL DEFAULT ABI GATE: PASS (process exit 0)
+Clone's remote.origin.fetch originally listed only solo-integration and wave1/integration.
+git push -u therefore did not make the feature upstream resolvable to git rev-parse.
+Actual remote branch was fetched, then its normal task-specific fetch mapping was added:
+git fetch origin feat/ext-cap-rights:refs/remotes/origin/feat/ext-cap-rights
+git config --add remote.origin.fetch '+refs/heads/feat/ext-cap-rights:refs/remotes/origin/feat/ext-cap-rights'
+git rev-parse --symbolic-full-name '@{upstream}' -> refs/remotes/origin/feat/ext-cap-rights
+bash tools/check-abi-freeze.sh
+No gate code/manifest/amendment edits, forged refs, replacements, or frozen surface changes.
+The gate verifies the existing manifest transition and finds no manifest-touching commits in the lane.
+VERBATIM FINAL OUTPUT:
+PASS (bound proof @ 3553a7e24ba7) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 3553a7e24ba7 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+SHA256 2f6c96350e0857b4789d9405e8395e2038b1fed36c3ba27948b6ab80d680ff9b  abi-pushed-default.log
+SHA256 2f6c96350e0857b4789d9405e8395e2038b1fed36c3ba27948b6ab80d680ff9b  abi-tracked-default.log
+SHA256 e34b85d69c4252df2e9f9e4f77ff16d31087b2247c03bbafad12b248e20ed403  fetch-own-upstream.log
+SHA256 f46cebee81570aedc5c4ced4af2cec9cd236b2a07e1685d9b8f8e63164bf50ed  abi-final-tracking.log
+
+FINAL FUSED VIEW -- supersedes initial merge-base/ELF/stage entries above
+PR: https://github.com/cinelelo-droid/veridian-os/pull/554 (draft)
+MERGE_BASE: 01bb2e5c855add228839ad080673a5b9d49a52b1
+FUSION_COMMIT: 666b1fc0e58be76fb897e399c5942f5fbae2e6b2
+Conflicts: .gitignore, TRACK-U, lib.rs EOF only; unioned incoming entries then own END append. linux_leg auto-merged.
+Assertions SHA256 unchanged: f21bff138b4ac689611d71efda04c92d0d497494a3f55f72306dcb818ef93f9e
+Zero authored kernel/src/shared/libveridian/init-loader bytes versus final merge-base.
+Source cap/syscall bodies unchanged; product log byte-identical, SHA256 eb10c863898a1630e4e484d7fe6a937fa945e221276110062bb0b2ac84130cbc
+Own commands: same focused runner as above, current fused repo + base01bb2 candidate overlay. New omissions1085; original assertion file unchanged.
+Head own8/0; base own7/1 (new UART-wiring only).
+Retained foundation head1230/0/19ignored; base1229/1/19ignored; no pre-existing retained heal or newly-red.
+Direct binary commands are in fused-sweep-*.log; no claim of full-suite counts.
+Default ABI check PASS, target check PASS at fused view.
+FEATURED exact RUSTFLAGS/build command above repeated on new base and fused head. Both134+16+11=161PT_LOAD +16stack+1DDENV=178, three segments; lane delta0.
+Head package release artifacts cleaned before measurement. Base build recompiled vmm_smoke (17.21s); head recompiled (21.28s).
+Inherited arm base3888/limit4066=capacity178 exactly fits. No authored loader clauses or literal changes.
+Base ELF SHA256 176742b73f319b750ca264e3023e91802b895e029759229c59ae0945eb4093aa
+Head ELF SHA256 4f9a61524c9133f0ea4948110b44f41d07672b7b9fcab5bc9719128247064125
+Historical inherited-stage bound at62ef is resolved by incoming integration bytes, not this lane.
+Carrier unavailable: no /dev/kvm; guest-mark coverage: not-run remains.
+FULL FUSED HEAD COMMAND (from /tmp):
+RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/workspace/veridian-os CARGO_TARGET_DIR=/workspace/ext-ept-head-host CARGO_BUILD_JOBS=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0 cargo +nightly-2026-09-02 test -j1 --manifest-path /workspace/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+Result: SIGKILL; process exit101; no tests executed.
+FULL FUSED BASE COMMAND (pristine01bb2 from /tmp, candidate overlay removed):
+RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/ext-cap-base CARGO_TARGET_DIR=/workspace/ext-ept-base-host CARGO_BUILD_JOBS=1 CARGO_INCREMENTAL=1 CARGO_PROFILE_TEST_DEBUG=0 cargo +nightly-2026-09-02 test -j1 --manifest-path /tmp/ext-cap-base/kernel/tests/r01a-host/Cargo.toml --lib
+Result: deliberately cancelled rustc via SIGTERM after4m18s because head SIGKILL already blocks paired gate; process exit101; no tests executed.
+Baseline cancellation is not represented as OOM/SIGKILL. Original62ef base OOM attempts retained.
+BOUND-CAP-SUITE still applies: full fused newly-red/healed classification not-run/unknown; draft pending larger runner.
+
+VERBATIM FUSED TAIL own-fused-head.log
+CNode retained-root generation epoch: 7 states; 6 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+CNode retained-root generation epoch: 0 states cannot reach a terminal via safe edges
+test r_ext_cap_rights::tests::i2_revocation_totality ... ok
+test r_ext_cap_rights::tests::i1_rights_monotonicity ... ok
+test r_ext_cap_rights::tests::i3_no_rights_laundering ... ok
+test r_ext_cap_rights::tests::i4_door_checks_precede_mutation ... ok
+test r_ext_cap_rights::tests::i6_identical_state_and_call_are_deterministic ... ok
+test r_ext_cap_rights::tests::i5_cspace_isolation_until_explicit_grant ... ok
+test r_ext_cap_rights::tests::production_vmm_carrier_emits_after_nine_checked_calls ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 1241 filtered out; finished in 39.80s
+
+
+VERBATIM FUSED TAIL own-fused-base.log
+
+thread 'r_ext_cap_rights::tests::production_vmm_carrier_emits_after_nine_checked_calls' (153779) panicked at /tmp/ext-cap-base/kernel/tests/r01a-host/src/r_ext_cap_rights.rs:191:9:
+assertion failed: s.contains("if guest_bytes == 1 {\n                                        crate::cap_rights::run();")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test r_ext_cap_rights::tests::production_vmm_carrier_emits_after_nine_checked_calls ... FAILED
+
+failures:
+
+failures:
+    r_ext_cap_rights::tests::production_vmm_carrier_emits_after_nine_checked_calls
+
+test result: FAILED. 7 passed; 1 failed; 0 ignored; 0 measured; 1241 filtered out; finished in 41.60s
+
+error: test failed, to rerun pass `--lib`
+
+VERBATIM FUSED TAIL fused-sweep-head.log
+test vmm_vb1::contract::tests::negotiate_is_typed_never_silent ... ok
+test vmm_vb1::contract::tests::ops_table_is_self_consistent ... ok
+
+test result: ok. 1230 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 58.57s
+
+PROCESS_EXIT=0
+
+VERBATIM FUSED TAIL fused-sweep-base.log
+
+
+failures:
+    r_ext_cap_rights::tests::production_vmm_carrier_emits_after_nine_checked_calls
+
+test result: FAILED. 1229 passed; 1 failed; 19 ignored; 0 measured; 0 filtered out; finished in 48.69s
+
+PROCESS_EXIT=101
+
+VERBATIM FUSED TAIL abi-fused.log
+PASS (bound proof @ 3553a7e24ba7) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 3553a7e24ba7 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+VERBATIM FUSED TAIL fused-vmm-check.log
+...
+5421 |     reirq_tick: u64,
+     |     ^^^^^^^^^^
+
+warning: `vmm_smoke` (bin "vmm_smoke") generated 3 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.95s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+
+VERBATIM FUSED TAIL fused-base-readelf.log
+
+Elf file type is EXEC (Executable file)
+Entry point 0x465c47
+There are 3 program headers, starting at offset 64
+
+Program Headers:
+  Type           Offset   VirtAddr           PhysAddr           FileSiz  MemSiz   Flg Align
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x086000 0x086000 R E 0x1000
+  LOAD           0x087000 0x0000000000486000 0x0000000000486000 0x00f078 0x00f078 R   0x1000
+  LOAD           0x097000 0x0000000000496000 0x0000000000496000 0x00a9c8 0x00a9c8 RW  0x1000
+
+ Section to Segment mapping:
+  Segment Sections...
+   00     .text 
+   01     .echo_srv.text .registry_srv.text .shmem_srv.text .console_srv.text .shell.text .rodata 
+   02     .data .got 
+
+VERBATIM FUSED TAIL fused-head-readelf.log
+
+Elf file type is EXEC (Executable file)
+Entry point 0x465ef3
+There are 3 program headers, starting at offset 64
+
+Program Headers:
+  Type           Offset   VirtAddr           PhysAddr           FileSiz  MemSiz   Flg Align
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x086000 0x086000 R E 0x1000
+  LOAD           0x087000 0x0000000000486000 0x0000000000486000 0x00f140 0x00f140 R   0x1000
+  LOAD           0x097000 0x0000000000496000 0x0000000000496000 0x00a9c8 0x00a9c8 RW  0x1000
+
+ Section to Segment mapping:
+  Segment Sections...
+   00     .text 
+   01     .echo_srv.text .registry_srv.text .shmem_srv.text .console_srv.text .shell.text .rodata 
+   02     .data .got 
+
+VERBATIM FUSED TAIL fused-full-head-j1.log
+
+warning: `r01a-host-invariants` (lib test) generated 686 warnings (run `cargo fix --lib -p r01a-host-invariants --tests` to apply 176 suggestions)
+error: could not compile `r01a-host-invariants` (lib test); 686 warnings emitted
+
+Caused by:
+  process didn't exit successfully: `/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/bin/rustc --crate-name r01a_host_invariants --edition=2024 src/lib.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat --emit=dep-info,link -C embed-bitcode=no --test --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values("pci-program", "r01b-runtime-ipc"))' -C metadata=da56bdb40b6514d9 -C extra-filename=-a83d0ab8cadde72a --out-dir /workspace/ext-ept-head-host/debug/build/r01a-host-invariants/a83d0ab8cadde72a/out -C strip=debuginfo -L dependency=/workspace/ext-ept-head-host/debug/build/byteorder/57e672eb924ac35f/out -L dependency=/workspace/ext-ept-head-host/debug/build/hash32/50b39ebbb238de19/out -L dependency=/workspace/ext-ept-head-host/debug/build/heapless/ced4822a36431209/out -L dependency=/workspace/ext-ept-head-host/debug/build/microtensor-kv-cache/e77d065a98af3c14/out -L dependency=/workspace/ext-ept-head-host/debug/build/stable_deref_trait/8c8a21628ea9d8cd/out -L dependency=/workspace/ext-ept-head-host/debug/build/veridian-ipc-model/dd592c27e08f4a4f/out --extern heapless=/workspace/ext-ept-head-host/debug/build/heapless/ced4822a36431209/out/libheapless-ced4822a36431209.rlib --extern heapless=/workspace/ext-ept-head-host/debug/build/heapless/ced4822a36431209/out/libheapless-ced4822a36431209.rmeta --extern microtensor_kv_cache=/workspace/ext-ept-head-host/debug/build/microtensor-kv-cache/e77d065a98af3c14/out/libmicrotensor_kv_cache-e77d065a98af3c14.rlib --extern microtensor_kv_cache=/workspace/ext-ept-head-host/debug/build/microtensor-kv-cache/e77d065a98af3c14/out/libmicrotensor_kv_cache-e77d065a98af3c14.rmeta --extern veridian_ipc_model=/workspace/ext-ept-head-host/debug/build/veridian-ipc-model/dd592c27e08f4a4f/out/libveridian_ipc_model-dd592c27e08f4a4f.rlib --extern veridian_ipc_model=/workspace/ext-ept-head-host/debug/build/veridian-ipc-model/dd592c27e08f4a4f/out/libveridian_ipc_model-dd592c27e08f4a4f.rmeta` (signal: 9, SIGKILL: kill)
+
+VERBATIM FUSED TAIL fused-full-base-j1.log
+
+warning: `r01a-host-invariants` (lib test) generated 684 warnings (5 duplicates) (run `cargo fix --lib -p r01a-host-invariants --tests` to apply 169 suggestions)
+error: could not compile `r01a-host-invariants` (lib test); 684 warnings emitted
+
+Caused by:
+  process didn't exit successfully: `/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/bin/rustc --crate-name r01a_host_invariants --edition=2024 src/lib.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat --emit=dep-info,link -C embed-bitcode=no --test --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values("pci-program", "r01b-runtime-ipc"))' -C metadata=370b693a1f5475cf -C extra-filename=-01342a3d39bd6285 --out-dir /workspace/ext-ept-base-host/debug/build/r01a-host-invariants/01342a3d39bd6285/out -C incremental=/workspace/ext-ept-base-host/debug/incremental -C strip=debuginfo -L dependency=/workspace/ext-ept-base-host/debug/build/byteorder/57e672eb924ac35f/out -L dependency=/workspace/ext-ept-base-host/debug/build/hash32/50b39ebbb238de19/out -L dependency=/workspace/ext-ept-base-host/debug/build/heapless/ced4822a36431209/out -L dependency=/workspace/ext-ept-base-host/debug/build/microtensor-kv-cache/60444f978e704ee5/out -L dependency=/workspace/ext-ept-base-host/debug/build/stable_deref_trait/8c8a21628ea9d8cd/out -L dependency=/workspace/ext-ept-base-host/debug/build/veridian-ipc-model/81c102f7a8e134f5/out --extern heapless=/workspace/ext-ept-base-host/debug/build/heapless/ced4822a36431209/out/libheapless-ced4822a36431209.rlib --extern heapless=/workspace/ext-ept-base-host/debug/build/heapless/ced4822a36431209/out/libheapless-ced4822a36431209.rmeta --extern microtensor_kv_cache=/workspace/ext-ept-base-host/debug/build/microtensor-kv-cache/60444f978e704ee5/out/libmicrotensor_kv_cache-60444f978e704ee5.rlib --extern microtensor_kv_cache=/workspace/ext-ept-base-host/debug/build/microtensor-kv-cache/60444f978e704ee5/out/libmicrotensor_kv_cache-60444f978e704ee5.rmeta --extern veridian_ipc_model=/workspace/ext-ept-base-host/debug/build/veridian-ipc-model/81c102f7a8e134f5/out/libveridian_ipc_model-81c102f7a8e134f5.rlib --extern veridian_ipc_model=/workspace/ext-ept-base-host/debug/build/veridian-ipc-model/81c102f7a8e134f5/out/libveridian_ipc_model-81c102f7a8e134f5.rmeta` (signal: 15, SIGTERM: termination signal)
+
+FINAL FUSED EVIDENCE SHA256:
+f46cebee81570aedc5c4ced4af2cec9cd236b2a07e1685d9b8f8e63164bf50ed  abi-fused.log
+1bd7ac4c403bc69fb84411dc5eae8febff5dc3b274b313ef3f5fc114c3c4e2b1  fused-base-build.log
+c9035a6ee463b5f3b418a520368b93298bf90ac778cb4a29f76aef69fcd15c7b  fused-base-clean.log
+6d09e99744cfaacf456258a941b24b4e5e0842d1924b8248c837b05a07c753d2  fused-base-readelf.log
+5c6e391e33a313bbd581deed61fc9c6d401889de1c28c38abd5c61ddab03a442  fused-focused-inputs-base.txt
+5c6e391e33a313bbd581deed61fc9c6d401889de1c28c38abd5c61ddab03a442  fused-focused-inputs-head.txt
+957ae8ff6dd2dabd13cb94d7fbd6f25ba9f76ab7745c40ef68d96102182f80e5  fused-focused-omitted-base.txt
+957ae8ff6dd2dabd13cb94d7fbd6f25ba9f76ab7745c40ef68d96102182f80e5  fused-focused-omitted-head.txt
+89f50e44d9fc09350ca46536dfa01ca8a28ba475eeb4f2ef57a1a245c3122eaf  fused-focused-root-base.txt
+811d3ff945fc7c57faf54ef441b4b86d483ee40d339cff4b4bb1cfe4034de8b9  fused-focused-root-head.txt
+28d4ebd5911c78790426a66b9a3156f48dd497e6632c15d82bd01c6d87651018  fused-full-base-j1.log
+67adf254832f49b41f1d461963941efe0c7434aeee8e21f3c2ab1bff6d0ac57e  fused-full-head-j1.log
+f94747a90b7bc42d422204c43b7712eb76ad1bbf0b16ff095db4454ccb299c5d  fused-head-build.log
+a6d33643e1beb307928306bc6f4b7affa59a681a527b2d80f6606db6111c0262  fused-head-clean.log
+a97d17af3e26364651c5e969322f4bfa916a1a1bba3b019894014a30c4a61a51  fused-head-readelf.log
+276dd1fc74cfe0b3b9159af1c28b827352094e2a7e985c300abd6687f056d3c7  fused-sweep-base.log
+58e25f07e29972f078b12b7976125bbe7881ccd0159c46f72cf7501d57f29fb5  fused-sweep-head.log
+11eb6ac083c00d781334c8ebdbf3fc64939eff728898e764e4889252d86da167  fused-vmm-check.log
+186a3e54e09bfce576abcdf8c3472f419b790bdda61dca25e85bdceafd321541  own-fused-base.log
+aadb10444cf4582213d7dbea80209a8e9ca932d56ce2be7f83803f903b7cc6ff  own-fused-head.log

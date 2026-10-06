@@ -78,6 +78,8 @@ mod pt_leg;
 // flat-32 vcpu state, and drives the emulated run loop.
 mod linux_leg;
 
+mod cap_rights;
+
 use core::panic::PanicInfo;
 use core::ptr;
 

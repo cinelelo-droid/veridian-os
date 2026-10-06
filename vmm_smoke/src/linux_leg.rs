@@ -16066,6 +16066,9 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     uart_rx.reg_write(off, p1 as u8)
                                 {
                                     guest_bytes += 1;
+                                    if guest_bytes == 1 {
+                                        crate::cap_rights::run();
+                                    }
                                     // W14: a THR byte emitted after
                                     // wire input both arrived and was
                                     // drained is post-drain TX --
