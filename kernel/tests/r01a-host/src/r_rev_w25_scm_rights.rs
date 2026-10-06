@@ -789,7 +789,7 @@ mod tests {
             // heal (integrator): armed literal superseded by the
             // w25-mremap + w25-madvise union re-aims (4067 ->
             // 4068 -> 4069); clauses preserved verbatim upstream.
-            "limit: 4075" /* heal (integrator): armed literal superseded 4074 -> 4075 at the w25-futex union re-measure (170 PT_LOAD = demand 187, sha dc2b8661) */ /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */,
+            "limit: 4076" /* heal (integrator, rev-w25-vfs-links union tip): armed literal superseded 4075 -> 4076 at the vfs-links FEATURED re-measure */ /* heal (integrator): armed literal superseded 4074 -> 4075 at the w25-futex union re-measure (170 PT_LOAD = demand 187, sha dc2b8661) */ /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */,
             "Re-aim (w25-scm-rights union",
             "Re-aim (integrator, w25-scm-rights union)",
             "160 PT_LOAD pages (134+15+11) = demand 177",
@@ -906,7 +906,7 @@ mod tests {
             "w25_recvmsg(b",
             // heal (integrator): impl pin's armed-literal needle
             // re-binds the mremap+madvise-superseded 4069.
-            "limit: 4075" /* heal (integrator): armed literal superseded 4074 -> 4075 at the w25-futex union re-measure (170 PT_LOAD = demand 187, sha dc2b8661) */ /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */,
+            "limit: 4076" /* heal (integrator, rev-w25-vfs-links union tip): armed literal superseded 4075 -> 4076 at the vfs-links FEATURED re-measure */ /* heal (integrator): armed literal superseded 4074 -> 4075 at the w25-futex union re-measure (170 PT_LOAD = demand 187, sha dc2b8661) */ /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */,
             "base: 3888",
             "160 PT_LOAD pages (134+15+11) = demand 177",
             "162 PT_LOAD pages (135+16+11) = demand 179",

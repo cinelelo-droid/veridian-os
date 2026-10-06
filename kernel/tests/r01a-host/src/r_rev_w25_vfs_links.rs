@@ -176,7 +176,7 @@
 //! - F-W25VL-REV-6 (nn): merge supersession cascade misses
 //!   (F-W25FS-REV-5 class): the union re-armed
 //!   `limit: 4075 -> 4076` and grafted a new TRACK-U END row;
-//!   on the merged tree the healed `"limit: 4075"` literal
+//!   on the merged tree the healed `"limit: 4076" /* heal (integrator, rev-w25-vfs-links union tip): armed literal superseded 4075 -> 4076 at the vfs-links FEATURED re-measure */` literal
 //!   pins are red again (~22 files' stage_span chain asserts)
 //!   and `r_rev_w10_guest_tick`'s census binds `rows == 991`
 //!   against the merged 992. FIXED: integrator heal re-derives
@@ -1222,7 +1222,7 @@ mod tests {
     /// F-W25VL-REV-6 (nn): merge supersession cascade misses
     /// (F-W25FS-REV-5 class): the union re-armed `limit: 4075
     /// -> 4076` and grafted a new TRACK-U END row; on the
-    /// merged tree the healed `"limit: 4075"` literal pins are
+    /// merged tree the healed `"limit: 4076" /* heal (integrator, rev-w25-vfs-links union tip): armed literal superseded 4075 -> 4076 at the vfs-links FEATURED re-measure */` literal pins are
     /// red again (~22 files' stage_span chain asserts) and
     /// `r_rev_w10_guest_tick`'s census asserts 991 `|` rows
     /// against the live 992. FIXED: the integrator heal has

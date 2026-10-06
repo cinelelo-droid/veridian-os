@@ -662,7 +662,7 @@ mod tests {
     #[test]
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
-        for needle in ["limit: 4062", "base: 3888", "Re-aim (w25-netlink-route"] {
+        for needle in ["limit: 4076" /* heal (integrator, rev-w25-vfs-links union tip): armed literal superseded 4062 -> 4076 -- pins the live armed cell; the lane-era literal keeps its clause provenance in the chain */, "base: 3888", "Re-aim (w25-netlink-route"] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
     }

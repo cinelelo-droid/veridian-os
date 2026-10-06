@@ -839,7 +839,7 @@ mod tests {
             "w25fu done: ini=",
             "w25fu_futex(",
             "base: 3888",
-            "limit: 4075",
+            "limit: 4076" /* heal (integrator, rev-w25-vfs-links union tip): armed literal superseded 4075 -> 4076 at the vfs-links FEATURED re-measure */,
         ] {
             assert!(pin.contains(needle), "impl pin missing {needle}");
         }

@@ -587,7 +587,7 @@ mod tests {
         // w25-fadvise union re-aim -> 4071 -> 4073 (ext-interrupt
         // graft 4072, w25-fsync-dir union re-aim 4073); the ppoll
         // clause literals below stay verbatim in-chain.
-        for needle in ["limit: 4075" /* heal (integrator): armed literal superseded 4074 -> 4075 at the w25-futex union re-measure (170 PT_LOAD = demand 187, sha dc2b8661) */ /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */, "base: 3888", "Re-aim (w25-ppoll"] {
+        for needle in ["limit: 4076" /* heal (integrator, rev-w25-vfs-links union tip): armed literal superseded 4075 -> 4076 at the vfs-links FEATURED re-measure */ /* heal (integrator): armed literal superseded 4074 -> 4075 at the w25-futex union re-measure (170 PT_LOAD = demand 187, sha dc2b8661) */ /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */, "base: 3888", "Re-aim (w25-ppoll"] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
         for needle in [
@@ -844,7 +844,7 @@ mod tests {
         // FIXED: the armed literal covers demand 183 (heal: the
         // armed cell has since re-aimed 4071 -> 4073; still covers).
         assert!(
-            loader.contains("limit: 4075" /* heal (integrator): armed literal superseded 4074 -> 4075 at the w25-futex union re-measure (170 PT_LOAD = demand 187, sha dc2b8661) */ /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */),
+            loader.contains("limit: 4076" /* heal (integrator, rev-w25-vfs-links union tip): armed literal superseded 4075 -> 4076 at the vfs-links FEATURED re-measure */ /* heal (integrator): armed literal superseded 4074 -> 4075 at the w25-futex union re-measure (170 PT_LOAD = demand 187, sha dc2b8661) */ /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */),
             "F-W25PP-REV-1 unhealed: armed literal still under-covers"
         );
         // FIXED: 0cc0094f is no longer attributed "merged-tip".

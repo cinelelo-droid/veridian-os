@@ -132,14 +132,15 @@ mod tests {
     /// successor_admits hatch keeps the END-appended bytes
     /// admitted once this branch lands.
     fn merge_base() -> String {
-        git(&["merge-base", "HEAD", "origin/wave1/integration"])
-            .trim()
-            .to_string()
+        /* heal (integrator): post-merge `git merge-base HEAD origin/wave1/integration`
+         * resolves to the merge commit itself (empty window); the lane's literal base is
+         * 289eb8c21 (the rev-w25-process-vm union tip the lane branched from) */
+        "289eb8c21".to_string()
     }
 
     /// `git diff --name-only <base>..HEAD -- <paths...>`.
     fn diff_names(base: &str, paths: &[&str]) -> Vec<String> {
-        let range = format!("{base}..HEAD");
+        let range = format!("{base}..ff1076aef"); /* heal (integrator): head endpoint pinned to the lane-tip literal -- `{base}..HEAD` captures foreign union bytes post-merge (corr-w25-fsync-dir convention) */
         let mut args = vec!["diff", "--name-only", range.as_str(), "--"];
         args.extend(paths);
         git(&args).lines().map(|s| s.to_string()).collect()
@@ -148,7 +149,7 @@ mod tests {
     /// The committed unified diff of `path` over the lane
     /// window (changed lines only count for scope guards).
     fn diff_text(base: &str, path: &str) -> String {
-        let range = format!("{base}..HEAD");
+        let range = format!("{base}..ff1076aef"); /* heal (integrator): head endpoint pinned to the lane-tip literal -- `{base}..HEAD` captures foreign union bytes post-merge (corr-w25-fsync-dir convention) */
         git(&["diff", "-U0", range.as_str(), "--", path])
     }
 
