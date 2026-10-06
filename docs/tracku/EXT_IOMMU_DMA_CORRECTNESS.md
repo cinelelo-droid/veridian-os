@@ -48,7 +48,7 @@ in the products. Guest discovery and device integration remain B-GUEST.
 | A3 walk/permissions | Actual GuestMem-backed 2/3/4-level, 4 KiB SLPT walk; independent R/W intersection at every level; width, reserved-present-entry, table bounds and RAM-target checks. Read and write copies are refused on permission faults. | Hierarchical R/W product enumerates 48 configurations, including W-only leaves and parents. Large leaves, A/D and 5/6-level tables are bounded out. Native mapper still widens W-only: F-IOMMU-2. |
 | A4 overlap | Existing preallocated directories only. `map_page` refuses nonzero live leaves with `AlreadyMapped` before mutation. Unmap/map synchronously publish through page invalidation; malformed install refuses before changing RAM or model state. | Fault/remap product compares complete RAM and Vtd snapshots on refusal; boundary checks cover alignment and capacity. This follows native `map_iova`'s refuse-overlap contract; raw page-table edits deliberately bypass the install API and require explicit invalidation. |
 | A5 binding/detach | RID selects context, context DID selects root, cache lookup includes DID. Detach invalidates old DID before removing context. DID reuse cannot resurrect old cache entries. | Three walk-depth configurations and both devices/domains; detach DMA faults with TE=1. Explicit TE=0/TT=2 bypass is documented, never inferred from a missing context. |
-| A6 faults/data | Four FRCD-format records, SID/FI/T/AT/PP/PV/FR fields, PPF/FRI, sticky PFO, FRCD.F/PFO W1C. Every refused copy returns a fault and moves zero bytes; cross-page preflight precedes copying. | Context/request, remap, overflow and partial-copy boundary products; real native FRCD decoder checks fields. Unsupported PASID/ATS refusal code 0xff is model-only, not an architected fault reason. No fault-event MSI is modeled. |
+| A6 faults/data | Four FRCD-format records, SID/FI/T/AT/PP/PV/FR fields, PPF/FRI, sticky PFO, FRCD.F/PFO W1C. Every refused copy returns a fault and moves zero bytes; cross-page preflight precedes copying. | Context/request, remap, overflow and partial-copy boundary products; real native FRCD decoder checks fields. With TE=1, unsupported PASID/ATS refusal code 0xff is model-only, not an architected fault reason. No fault-event MSI is modeled. |
 
 The host API has 8 domains, 16 contexts, 16 cache entries and 4 fault records;
 capacity refusal precedes mutation. `GuestMem` supplies real bounded memory,
@@ -213,8 +213,10 @@ calls disclosed above; they are not claimed as one physical hardware event.
   PS large leaves, A/D, 5/6-level, physical MMIO DMA, nested/first-stage and AMD
   IOMMU are not implemented. Interrupt-address output is refused explicitly.
 - B-ROUTING: one remapping unit and one segment, full 16-bit RID. No PASID, ATS, scalable mode,
-  translation-request service or hardware fault MSI. Unsupported host requests
+  translation-request service or hardware fault MSI. With TE=1, unsupported host requests
   refuse with model-only FR=0xff; this is not a fabricated PASID fault code.
+  TE=0 takes the explicit identity bypass before interpreting PASID/AT metadata;
+  that metadata is ignored there, not a proof of PASID/ATS service routing.
   Unsupported TT=1/3 refuse with the model TranslationType category; architected
   fault precedence for those unsupported forms is not claimed.
 - B-CONCURRENCY: synchronous single-owner control/data APIs; no physical device
