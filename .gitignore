@@ -1722,3 +1722,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/rev-w25-ppoll/).
 !kernel/logs/rev-w25-ppoll/**/*.log
 !kernel/logs/rev-w25-ppoll/**/*.txt
+
+# corr-w25-ppoll corrective lane gate logs (paired
+# base-vs-head suite + host-verify trace) under
+# kernel/logs/corr-w25-ppoll/.
+!kernel/logs/corr-w25-ppoll/**/*.log
+!kernel/logs/corr-w25-ppoll/**/*.txt
