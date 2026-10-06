@@ -1,0 +1,60 @@
+=== rev-w25-madvise evidence slices (carrier kernel/logs/w25-madvise/carrier-release.host-smp1-m768.log)
+log lines: 100330  sha256: d58b0e95cae437557b87fd6cd7481ffcebf05f39678c2505bcc999f0ff1e6a44
+cmd.txt iter1_log_sha256: iter1_log_sha256=d58b0e95cae437557b87fd6cd7481ffcebf05f39678c2505bcc999f0ff1e6a44
+terminal marker / misses / status:
+14:iter1_terminal_marker=observed
+17:marker_misses=0
+18:exit_status=0
+
+=== w25rz hush marks (UNCOUNTED -- census prefix not armed)
+30306:[guest] veridian-ldd guest: w25rz printk-mute rc=1
+31222:[guest] veridian-ldd guest: w25rz echo-off n/a
+31993:[guest] veridian-ldd guest: w25rz mounts=4
+
+=== the nineteen counted w25mad marks (each a singleton)
+19
+33073:[guest] veridian-ldd guest: w25mad ini pid=1 ppid=0 ok=1
+34329:[guest] veridian-ldd guest: w25mad map ptr=00007f76f6b73000 ok=1
+35582:[guest] veridian-ldd guest: w25mad fil ck=9dd1080e82d90383 ok=1
+36592:[guest] veridian-ldd guest: w25mad dnt rc=0 z=1 ok=1
+37844:[guest] veridian-ldd guest: w25mad rfi ck=b9eb167590f38383 ok=1
+38854:[guest] veridian-ldd guest: w25mad dn2 rc=0 z=1 ok=1
+39885:[guest] veridian-ldd guest: w25mad wil rc=0 pv=1 ok=1
+40899:[guest] veridian-ldd guest: w25mad rnd rc=0 pv=1 ok=1
+41912:[guest] veridian-ldd guest: w25mad seq rc=0 pv=1 ok=1
+42926:[guest] veridian-ldd guest: w25mad nrm rc=0 pv=1 ok=1
+43940:[guest] veridian-ldd guest: w25mad fre rc=0 zp=0 ok=1
+45704:[guest] veridian-ldd guest: w25mad shm fd=3 w=8192 fs=0 ptr=00007f76f6b71000 b=1 ok=1
+46938:[guest] veridian-ldd guest: w25mad sdn rc=0 z=0 mb=1 fb=0 ok=1
+47885:[guest] veridian-ldd guest: w25mad eib rc=-22 ok=1
+48833:[guest] veridian-ldd guest: w25mad eiu rc=-22 ok=1
+49781:[guest] veridian-ldd guest: w25mad enm rc=-12 ok=1
+50662:[guest] veridian-ldd guest: w25mad unm u=2 ok=1
+51808:[guest] veridian-ldd guest: w25mad cnt mv=11 mm=2 um=2 ok=1
+54847:[guest] veridian-ldd guest: w25mad all ini=1 map=1 fil=1 dnt=1 rfi=1 dn2=1 wil=1 rnd=1 seq=1 nrm=1 fre=1 shm=1 sdn=1 eib=1 eiu=1 enm=1 unm=1 ok=1
+
+=== w25mad fail occurrences (must be zero)
+0
+
+=== foreign census done lines on this run
+100315:[vmm_smoke] w25ma done: ini=0 dir=0 fso=0 fsb=0 cfg=0 cre=0 seq=0 fsm=0 mov=0 rw=0 otr=0 cln=0 um2=0 cnt=0 bnd=0 all=0 mounts=0 umounts=0 files=0
+100316:[vmm_smoke] w25cp done: ini=0 get=0 set=0 inv=0 esr=0 snm=0 gnm=0 brd=0 bin=0 dmp=0 bad=0 bnd=0 cls=0 cnt=0 all=0 cg=0 cs=0 pc=0
+100317:[vmm_smoke] w25xa done: ini=0 mnt=0 sd=0 set=0 get=0 up2=0 lst=0 eno=0 ndt=0 crp=0 lsu=0 lnk=0 fds=0 rmv=0 lrm=0 frm=0 bnd=0 cls=0 cnt=0 all=0 sx=0 gx=0 lx=0 rx=0
+100318:[vmm_smoke] w25uf done: ini=0 ffd=0 api=0 map=0 reg=0 thr=0 ev1=0 cp1=0 ev2=0 cp2=0 bnd=0 obs=0 unr=0 clo=0 cnt=0 all=0 ev=0 cp=0
+100319:[vmm_smoke] w25it done: ini=0 ins=0 inv=0 inp=0 arm=0 gta=0 dlv=0 gtz=0 blk=0 rm2=0 mwt=0 unb=0 rep=0 dsr=0 fro=0 old=0 vt=0 vdv=0 vgz=0 prf=0 pdv=0 ebv=0 egl=0 etv=0 cnt=0 all=0 st=0 gt=0 dl=0
+100320:[vmm_smoke] w25sr done: ini=0 sp=0 fdp=0 snd=0 rcv=0 off=0 clf=0 tfd=0 nxh=0 cex=0 drp=0 trn=0 bad=0 cls=0 bnd=0 cnt=0 all=0 sm=0 rm=0 rf=0
+100321:[vmm_smoke] w25mr done: ini=0 rsv=0 map=0 fil=0 gip=0 zfi=0 blk=0 enm=0 mov=0 old=0 shr=0 sht=0 dmm=0 dtm=0 eif=0 eib=0 eiu=0 eid=0 eum=0 unm=0 cnt=0 all=0 mr=0 mm=0 um=0 ef=0
+100322:[vmm_smoke] w25mad done: ini=1 map=1 fil=1 dnt=1 rfi=1 dn2=1 wil=1 rnd=1 seq=1 nrm=1 fre=1 shm=1 sdn=1 eib=1 eiu=1 enm=1 unm=1 cnt=1 all=1 mv=11 mm=2 um=2
+
+=== w25rtc ambient counters (device-ambient, NOT mark-driven)
+[vmm_smoke] w25rtc done: idx=32 ird=0 drd=30 dwr=2 uip=6 bcd=19 sts=5 ram=0
+=== w25mf never-staged u64::MAX sentinels
+[vmm_smoke] w25mf done: mnt=18446744073709551615 mtab=18446744073709551615 opn=18446744073709551615 fd=18446744073709551615 rd=18446744073709551615 rdn=18446744073709551615 stt=18446744073709551615 st
+
+=== w25ma + w25mr honest zeros (the sidecar's named examples)
+[vmm_smoke] w25ma done: ini=0 dir=0 fso=0 fsb=0 cfg=0 cre=0 seq=0 fsm=0 mov=0 rw=0 otr=0 cln=0 um2=0 cnt=0 bnd=0 all=0 mounts=0 umounts=0 files=0
+[vmm_smoke] w25mr done: ini=0 rsv=0 map=0 fil=0 gip=0 zfi=0 blk=0 enm=0 mov=0 old=0 shr=0 sht=0 dmm=0 dtm=0 eif=0 eib=0 eiu=0 eid=0 eum=0 unm=0 cnt=0 all=0 mr=0 mm=0 um=0 ef=0
+
+=== terminal
+[SYSCALL] SYS_CNODE_REVOKE: target slot is empty
+[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT

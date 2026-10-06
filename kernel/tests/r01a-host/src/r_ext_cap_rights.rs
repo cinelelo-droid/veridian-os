@@ -212,8 +212,14 @@ mod tests {
             .rev()
             .find(|l| l.starts_with("pub mod "))
             .unwrap();
-        let label = last.trim_start_matches("pub mod ").trim_end_matches(';');
-        assert!(label == "r_ext_cap_rights" || crate::successor_admits(label));
+        // heal (integrator): keep the `pub mod ` prefix so the
+        // hatch's MODS-admission path sees the declared form; the
+        // ppoll END append moved the last decl off this lane's own.
+        let label = last.trim_end_matches(';');
+        assert!(
+            label == "pub mod r_ext_cap_rights"
+                || crate::successor_admits(label)
+        );
         let tracker = source("TRACK-U-NATIVE-USERLAND.md");
         assert!(tracker.lines().any(|l| l.starts_with("| ext-cap-rights |")));
         let last = tracker.lines().rev().find(|l| l.starts_with('|')).unwrap();

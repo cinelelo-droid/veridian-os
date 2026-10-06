@@ -1,0 +1,15 @@
+=== host-kernel madvise probe (this box, Linux 6.8.0-1061-aws)
+gcc -O2 probe.c -- raw SYS_madvise calls mirroring the persona doors
+
+unaligned(map+1): r=-1 errno=22
+unmapped(0x700000000000): r=-1 errno=12
+advice=99: r=-1 errno=22
+DONTNEED: r=0 errno=0 zeroed=1
+shared DONTNEED: r=0 errno=0 dirty_kept=1
+
+verdicts vs the committed wire marks:
+  eiu: unaligned addr -> -EINVAL (22)   [mark: eiu rc=-22]
+  enm: unmapped 0x700000000000 -> -ENOMEM (12) [mark: enm rc=-12]
+  eib: advice=99 -> -EINVAL (22)        [mark: eib rc=-22]
+  dnt/dn2: private-anon DONTNEED -> contents zeroed [marks z=1]
+  sdn: MAP_SHARED DONTNEED -> dirty map-writes kept (page cache) [mark sdn z=0 mb=1 fb=0]

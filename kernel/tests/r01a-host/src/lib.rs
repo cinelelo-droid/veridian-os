@@ -11770,6 +11770,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_landlock", /* Re-aim (corr-w25-landlock): corr pin mod admitted sorted */
         "r_corr_w25_memfd_seal", /* Re-aim (corr-w25-memfd-seal): corr pin mod admitted sorted */
         "r_corr_w25_mmap_fault", /* Re-aim (corr-w25-mmap-fault): corr pin mod admitted sorted */
+        "r_corr_w25_mremap", /* Re-aim (corr-w25-mremap): corr pin mod admitted sorted */
         "r_corr_w25_mount_api", /* Re-aim (corr-w25-mount-api): corr pin mod admitted sorted */
         "r_corr_w25_mount_fs", /* Re-aim (corr-w25-mount-fs): corr pin mod admitted sorted */
         "r_corr_w25_netlink_route", /* Re-aim (corr-w25-netlink-route): corr pin mod admitted sorted */
@@ -12186,6 +12187,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_itimer", /* Re-aim (rev-w25-itimer): review pin mod admitted sorted */
         "r_rev_w25_keyctl", /* Re-aim (rev-w25-keyctl): review pin mod admitted sorted */
         "r_rev_w25_landlock", /* Re-aim (rev-w25-landlock): review pin mod admitted sorted */
+        "r_rev_w25_madvise", /* Re-aim (rev-w25-madvise): review pin mod admitted sorted */
         "r_rev_w25_memfd_seal", /* Re-aim (rev-w25-memfd-seal): review pin mod admitted sorted */
         "r_rev_w25_mmap_fault", /* Re-aim (rev-w25-mmap-fault): review pin mod admitted sorted */
         "r_rev_w25_mount_api", /* Re-aim (rev-w25-mount-api): review pin mod admitted sorted */
@@ -12483,6 +12485,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_pidfd", /* Re-aim (w25-pidfd): this lane's pin mod admitted sorted */
         "r_w25_posix_mq", /* Re-aim (w25-posix-mq): this lane's pin mod admitted sorted */
         "r_w25_posix_timer", /* Re-aim (w25-posix-timer): this lane's pin mod admitted sorted */
+        "r_w25_ppoll", /* Re-aim (w25-ppoll): this lane's pin mod admitted sorted */
         "r_w25_process_lifecycle", /* Re-aim (w25-process-lifecycle): this lane's pin mod admitted sorted */
         "r_w25_process_vm", /* Re-aim (w25-process-vm): this lane's pin mod admitted sorted */
         "r_w25_pthread", /* Re-aim (w25-pthread): this lane's pin mod admitted sorted */
@@ -13538,6 +13541,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-mremap |", /* Re-aim (w25-mremap): this lane's ledger row admitted sorted */
         "| w25-madvise |", /* Re-aim (w25-madvise): this lane's ledger row admitted pair-adjacent to w25-mremap */
         "| w25-mremap-rev |", /* Re-aim (rev-w25-mremap): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-madvise-rev |", /* Re-aim (rev-w25-madvise): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-mremap |", /* Re-aim (corr-w25-mremap): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-netlink-route |", /* Re-aim (w25-netlink-route): this lane's ledger row admitted sorted */
         "| w25-netlink-route-rev |", /* Re-aim (rev-w25-netlink-route): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-netlink-route |", /* Re-aim (corr-w25-netlink-route): corr ledger row admitted sorted (pair-adjacent to the review row) */
@@ -13549,6 +13554,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-posix-timer |", /* Re-aim (w25-posix-timer): this lane's ledger row admitted sorted */
         "| w25-posix-timer-rev |", /* Re-aim (rev-w25-posix-timer): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-posix-timer |", /* Re-aim (corr-w25-posix-timer): corr ledger row admitted pair-adjacent to the impl/rev rows */
+        "| w25-ppoll |", /* Re-aim (w25-ppoll): this lane's ledger row admitted sorted */
         "| w25-process-lifecycle |", /* Re-aim (w25-process-lifecycle): this lane's ledger row admitted sorted */
         "| w25-process-lifecycle-rev |", /* Re-aim (rev-w25-process-lifecycle): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-process-vm |", /* Re-aim (w25-process-vm): this lane's ledger row admitted sorted */
@@ -26099,6 +26105,67 @@ pub mod r_corr_w25_scm_rights;
 
 // ext-cap-rights END mount; positional pins accept crate::successor_admits.
 pub mod r_ext_cap_rights;
+// feat/w25-ppoll: first ppoll(2)/pselect6(2) e2e. Persona
+// tools/linux-guest/src/w25-ppoll-init.c on the shared
+// w25-proc-uart.h + w25-sig-uart.h + lane w25-ppoll-uart.h
+// drives the precise-timeout polling family end to end:
+// socketpair + pipe + timerfd readiness sources -> NULL-fd
+// ns-precision pure sleep -> ready-fd immediate return ->
+// empty-pipe expiry -> sigmask install + drain + restore
+// (SIGALRM pending in-window) -> real-signal -EINTR ->
+// pselect6 same-shape legs (two-word pack form) ->
+// -EINVAL/-EFAULT doors -> teardown -> pp/ps/tm/st/dl
+// ledger -> aggregate; pack
+// tools/linux-guest/pack-w25-ppoll-initramfs.sh mode 0755;
+// evidence
+// kernel/logs/w25-ppoll/carrier-release.host-smp1-m768.log
+// + sidecar
+// kernel/logs/solo-integration/w25-ppoll.cmd.txt; pins
+// kernel/tests/r01a-host/src/r_w25_ppoll.rs; lane doc
+// docs/tracku/W25_PPOLL.md; gitignore
+// !kernel/logs/w25-ppoll/**/*.{log,txt}. TRACK-U +1 END
+// row | w25-ppoll |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-ppoll): this lane's END decl */
+pub mod r_w25_ppoll;
+// rev-w25-madvise: the hostile independent review of
+// feat/w25-madvise (merged at 7c14079c5 onto
+// wave1/integration; parents 91283b8ca integration side and
+// 52cb25d89 the lane tip; lane-authored window
+// 91283b8ca..52cb25d89). Pins
+// kernel/tests/r01a-host/src/r_rev_w25_madvise.rs; review doc
+// docs/tracku/reviews/w25-madvise.md; evidence
+// kernel/logs/rev-w25-madvise/*; sidecar
+// kernel/logs/solo-integration/rev-w25-madvise.cmd.txt;
+// gitignore !kernel/logs/rev-w25-madvise/**/*.{log,txt}.
+// TRACK-U +1 END row | w25-madvise-rev |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (rev-w25-madvise): this lane's END decl */
+pub mod r_rev_w25_madvise;
+// LANE corr-w25-mremap -- the corrective lane closing the
+// three findings of rev-w25-mremap
+// (docs/tracku/reviews/w25-mremap.md, REVISE --
+// 0C/0M/2m/1nn; branched off origin/wave1/integration tip
+// 336d76130 -- the tip carrying this review's own merge
+// 05461c5d2): the inverted comm direction is re-filed
+// honestly (comm-head-only.txt carries the 12 true
+// head-only lines, comm-healed.txt empty), the
+// host-verify overclaim is scoped to what a real kernel
+// produces (same-size MAYMOVE returns the old VA; the
+// wire's mov relocation is veridian-specific), and the
+// sibling-census sweep names w25rtc's ambient counters +
+// w25mf's sentinel ledgers. Corr doc
+// docs/tracku/CORR_W25_MREMAP.md; sidecar
+// kernel/logs/solo-integration/corr-w25-mremap.cmd.txt;
+// gate logs kernel/logs/corr-w25-mremap/*; gitignore
+// !kernel/logs/corr-w25-mremap/**/*.{log,txt}. TRACK-U
+// +1 END row | corr-w25-mremap |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (corr-w25-mremap): this lane's END decl */
+pub mod r_corr_w25_mremap;
+
 
 // EXT-INTERRUPT: production composition, local fixes, explicit delivery bounds.
 pub mod r_ext_interrupt_correctness;

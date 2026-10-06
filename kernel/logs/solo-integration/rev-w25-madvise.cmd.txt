@@ -1,0 +1,159 @@
+# rev-w25-madvise -- hostile independent review of
+# w25-madvise (merged at 7c14079c5 onto wave1/integration;
+# parents 91283b8ca integration side and 52cb25d89 the lane
+# tip; lane base 91283b8ca, lane-authored window
+# 91283b8ca..52cb25d89 = commits 30235aace + 52cb25d89).
+# Sidecar file: the solo-integration convention is a cmd.txt
+# per lane -- this records what was re-derived and the
+# live-check read-out.
+
+TIMESTAMP: 2026-10-06 UTC (hostile re-derivation + paired suite)
+BRANCH:    review/w25-madvise (off wave1/integration tip
+           7c14079c5 -- the reviewed merge itself)
+LANE:      w25-madvise-rev
+PR BASE:   wave1/integration
+VERDICT:   REVISE -- 0C/0M/0m/3nn; three nits, all
+           record-honesty: F-1 sidecar eiu gloss invents
+           `madvise(map+0x123, ...)` -- committed code calls
+           `w25mad_madvise(map + 1, 8192, ...)` (the door is
+           real: host probe earns EINVAL from map+1); F-2 the
+           foreign-census "the `w25** done:` lines zeroed"
+           sweep falsified on the run's own wire by w25rtc's
+           device-ambient nonzeros (idx=32 drd=30 dwr=2 uip=6
+           bcd=19 sts=5) and w25mf's u64::MAX sentinels --
+           named examples w25ma/w25mr honest, universal claim
+           not (F-W25SR-REV-3 class); F-3 `| w25-madvise |`
+           ROWS admit pair-adjacent after `| w25-mremap |`
+           instead of the sorted slot before
+           `| w25-memfd-seal |` -- the only impl row off the
+           convention (MODS admit sorted; F-W15ED-REV-6
+           class). Every mechanism, evidence and bookkeeping
+           claim verified TRUE.
+
+REVIEWED SURFACES (committed tree, never trusted):
+  init/src/loader.rs                              armed-cell clause
+    (base: 3888, limit: 4069; lane clause 164 PT_LOAD =
+    demand 181, band 3888..4069, limit 4068->4069, sha
+    86cafc0b)
+  tools/linux-guest/src/w25-madvise-init.c        persona (626 ln)
+  tools/linux-guest/src/w25-madvise-uart.h        door ABI header
+  tools/linux-guest/pack-w25-madvise-initramfs.sh pack 0755
+  vmm_smoke/src/linux_leg.rs                      census machinery
+    (dec_field :11129; 22 decls :13863-86; 19 arms x2 sites
+    :18777-834 + :24801-58; `w25mad done:` print :27629 after
+    w25mr :27568)
+  kernel/tests/r01a-host/src/r_w25_madvise.rs     impl pins (8/8)
+  kernel/logs/w25-madvise/carrier-release.host-smp1-m768.log
+    100,330 ln sha256 d58b0e95.. + .cmd.txt
+  kernel/logs/w25-madvise/comm-head-only.txt (12) +
+    comm-healed.txt (0) + suite-{base,head}-failed.txt
+  kernel/logs/solo-integration/w25-madvise.cmd.txt  sidecar
+  docs/tracku/W25_MADVISE.md + TRACK-U row + lib.rs admits
+
+RE-DERIVED (all TRUE):
+  merge identity + exact 20-file merge-side set; lane-authored
+    window 91283b8ca..52cb25d89 zero kernel/src/shared/
+    libveridian bytes; the three `heal (integrator)` sibling
+    re-aims (r_w25_mremap / r_w25_scm_rights / r_rev_w25_scm_
+    rights armed literal 4068 -> 4069) are the merge's own
+    resolution, declared in the merge message, all GREEN on
+    the merged tree.
+  all nineteen sidecar needle offsets byte-exact (w25rz x3
+    :30306/:31222/:31993 -> ini:33073 map:34329 fil:35582
+    dnt:36592 rfi:37844 dn2:38854 wil:39885 rnd:40899
+    seq:41912 nrm:42926 fre:43940 shm:45704 sdn:46938
+    eib:47885 eiu:48833 enm:49781 unm:50662 cnt:51808
+    all:54847 -> `w25mad done:` :100322 -> teardown :100330);
+    marks are singletons; `w25mad fail ` x0.
+  every field decode verbatim; both FNV-1a checksums
+    recomputed byte-exact from the persona's documented
+    fill b[i] = (u8)(i*0x9e+0x3d) ^ salt (fil salt 0x00 ->
+    9dd1080e82d90383; rfi salt 0x5a -> b9eb167590f38383).
+  emit-after-check line-by-line; `fail` parks before HALT and
+    cannot alias a counted mark; w25rz hush uncounted (the
+    `w25mad` prefix never armed on those lines).
+  census machinery + done-print order (after w25mr's at
+    :27568/:27629); w25ma/w25mad prefixes do not alias.
+  uapi constants vs the persona ABI (madvise=28 fsync=74;
+    mmap=9/munmap=11 inline; MADV 0/1/2/3/4/8; EINVAL=22
+    ENOMEM=12; UNMAPPED_VA 0x700000000000).
+  host-kernel probe on this box (Linux 6.8.0-1061-aws):
+    unaligned map+1 -> EINVAL; unmapped 0x700000000000 ->
+    ENOMEM; advice=99 -> EINVAL; private-anon DONTNEED ->
+    zeroed=1; MAP_SHARED-file DONTNEED -> dirty_kept=1.
+    Every claimed door real-kernel-true.
+  pack re-run verbatim: init sha 48251ed2.. AND cpio sha
+    6f3a5072.. BOTH byte-exact -- persona + toolchain +
+    packer provably the lane's own.
+  stage_span re-derived by independent rebuild on the MERGED
+    tree (F-W25UF-REV-1 lesson: never the lane tip): elf sha
+    86cafc0bb167b0c53e96ebc4beaece1aef02047fb90167535b91bcc79b
+    1426ec byte-exact; readelf LOADs 0x89000->137 +
+    0xf3e8->16 + 0xa9c8->11 = 164 pages = demand 181 ==
+    band capacity 3888..4069; armed literal limit: 4069.
+  foreign census on the run's own wire: w25ma :100315 and
+    w25mr :100321 all-zero (honest); w25rtc :100271
+    ambient-nonzero (F-2); w25mf :100275 u64::MAX sentinels
+    verbatim.
+  comm classification: comm-head-only.txt 12 lines = 3 own
+    + 8 foreign review_bookkeeping (all verified red-at-base
+    in suite-base-5594-failed.txt) + 1 mremap stage_span
+    (superseded-then-healed by this merge's integrator
+    resolution); comm-healed.txt empty.
+
+FINDINGS (expected-red defect pins asserting FIXED state):
+  defect_1_w25mad_rev1_eiu_offset_fabricated   (F-1, nn)
+  defect_2_w25mad_rev2_foreign_sweep_ambient   (F-2, nn)
+  defect_3_w25mad_rev3_rows_unsorted           (F-3, nn)
+
+PAIRED SUITE (cd /tmp; RUST_MIN_STACK=16777216;
+R01A_HOST_REPO_ROOT=<wt>; per-leg CARGO_TARGET_DIR;
+`cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib`):
+  base (detached 91283b8ca = 7c14079c5~1): 11404 passed /
+    873 failed / 19 ignored.
+  head (this lane's tree): 11425 passed / 879 failed /
+    19 ignored.
+  head-only red set (suite-failed-diff.txt, 7): the three
+    defect_*_w25mad_rev* pins EXPECTED-RED + carrier_identity_
+    verbatim (stale-build artifact -- the suite compiled the
+    pin file before the iter1_log_sha256 '='-needle fix
+    landed; serial re-run verbatim: 16 passed / 3 failed =
+    only the defect_*) + three foreign supersession literals
+    (r_corr_w25_itimer::corr_rev4_merged_frame_provenance +
+    r_rev_w25_itimer::stage_span_chain_verbatim + r_w25_itimer
+    ::stage_span_reaimed -- assert limit: 4068 / the pre-
+    madvise sha; superseded by this merge's 4068 -> 4069
+    re-aim; the itimer two also red in the lane's own
+    base/head snapshots). Healed set (suite-healed-diff.txt,
+    1): r_rev_w20_pdptr_shadow::zero_unowned_production_bytes
+    -- red at the detached base, green at head; the merge's
+    own committed delta, not this lane.
+  All sixteen green pins pass: merge_identity_verbatim,
+    carrier_identity_verbatim, mark_offsets_verbatim,
+    field_decodes_verbatim, wire_order_verbatim,
+    emit_after_check, census_machinery_intact,
+    persona_door_counts, uapi_constants_verbatim,
+    host_probe_evidence_holds, pack_script_byte_exact,
+    stage_span_chain_verbatim, foreign_census_state,
+    lane_bookkeeping_intact, impl_pin_holds_its_claims,
+    review_surfaces_present.
+
+ABI-FREEZE (final lines, verbatim):
+  PASS: all 74 manifest-touching transition(s) since latest
+    gated manifest commit 3bb2feb4a4e3 are amendment-covered
+  PASS: frozen surface identical to committed manifest
+    (regen provenance verified)
+  mid-stream note: the provenance-walk FAIL line at
+    @240cc1078e09 (A-IPC5-1-ABSOLUTE-DEADLINE.md `| wording |`
+    upstream-marker hiccup) is the disclosed pre-existing base
+    walk this lane did not author; terminal verdict PASS.
+    Full tail in kernel/logs/rev-w25-madvise/abi-freeze.txt.
+
+SURFACE DISCIPLINE:
+  ZERO kernel/src/shared/libveridian/vmm_smoke/init/src/tools
+  bytes authored; ZERO impl-pin or lane-doc edits. Owned only:
+  r_rev_w25_madvise.rs, lib.rs x3 admits, TRACK-U END row,
+  docs/tracku/reviews/w25-madvise.md, this sidecar,
+  kernel/logs/rev-w25-madvise/*, .gitignore +2 negations.
+  rustfmt --edition 2021 on the pin file: clean. US-ASCII scan
+  on all authored files: clean.

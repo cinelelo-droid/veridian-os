@@ -1692,5 +1692,20 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/ext-cap-rights/**/*.log
 !kernel/logs/ext-cap-rights/**/*.txt
 
+# w25-ppoll lane's carrier + gate logs (see
+# kernel/logs/w25-ppoll/).
+!kernel/logs/w25-ppoll/**/*.log
+!kernel/logs/w25-ppoll/**/*.txt
+
+# rev-w25-madvise review evidence (needle slices + source audit +
+# pack re-run + host probe + stage-span measure + suite comms)
+# under kernel/logs/rev-w25-madvise/.
+!kernel/logs/rev-w25-madvise/**/*.log
+!kernel/logs/rev-w25-madvise/**/*.txt
+
+# Re-aim (corr-w25-mremap): this corr lane's gate logs
+!kernel/logs/corr-w25-mremap/**/*.log
+!kernel/logs/corr-w25-mremap/**/*.txt
+
 !kernel/logs/ext-interrupt-correctness/**/*.log
 !kernel/logs/ext-interrupt-correctness/**/*.txt
