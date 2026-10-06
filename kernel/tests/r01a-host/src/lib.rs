@@ -12466,6 +12466,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_itimer", /* Re-aim (w25-itimer): this lane's pin mod admitted sorted */
         "r_w25_keyctl", /* Re-aim (w25-keyctl): this lane's pin mod admitted sorted */
         "r_w25_landlock", /* Re-aim (w25-landlock): this lane's pin mod admitted sorted */
+        "r_w25_madvise", /* Re-aim (w25-madvise): this lane's pin mod admitted sorted */
         "r_w25_memfd_seal", /* Re-aim (w25-memfd-seal): this lane's pin mod admitted sorted */
         "r_w25_mmap_fault", /* Re-aim (w25-mmap-fault): this lane's pin mod admitted sorted */
         "r_w25_mount_api", /* Re-aim (w25-mount-api): this lane's pin mod admitted sorted */
@@ -13526,6 +13527,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-mount-fs |", /* Re-aim (w25-mount-fs): this lane's ledger row admitted sorted */
         "| w25-mount-fs-rev |", /* Re-aim (rev-w25-mount-fs): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-mremap |", /* Re-aim (w25-mremap): this lane's ledger row admitted sorted */
+        "| w25-madvise |", /* Re-aim (w25-madvise): this lane's ledger row admitted pair-adjacent to w25-mremap */
         "| w25-netlink-route |", /* Re-aim (w25-netlink-route): this lane's ledger row admitted sorted */
         "| w25-netlink-route-rev |", /* Re-aim (rev-w25-netlink-route): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-netlink-route |", /* Re-aim (corr-w25-netlink-route): corr ledger row admitted sorted (pair-adjacent to the review row) */
@@ -25979,5 +25981,29 @@ pub mod r_corr_w25_ept_fixes;
 // !kernel/logs/w25-mremap/**/*.{log,txt}. TRACK-U +1 END
 // row | w25-mremap |. Decl at END -- every prior
 // END-reaching reader carries the successor_admits hatch.
-/* Re-aim (w25-mremap): this lane's END decl */
+/* Re-aim (w25-madvise): this lane's END decl follows
+// w25-mremap's -- the dispatch's wire order. */
 pub mod r_w25_mremap;
+
+// w25-madvise -- the madvise(2) loop: 8 KiB private-anon map
+// -> fill -> MADV_DONTNEED zero-fill -> refill -> repeated
+// DONTNEED -> WILLNEED/RANDOM/SEQUENTIAL/NORMAL advisory
+// doors (acceptance + contents preserved) -> MADV_FREE ->
+// the MAP_SHARED file leg's own DONTNEED (page cache keeps
+// the dirty map-writes, the shared-vs-private distinction)
+// -> -EINVAL (bad advice, unaligned addr) + -ENOMEM
+// (unmapped range) doors -> munmap. Persona
+// tools/linux-guest/src/w25-madvise-init.c on the shared
+// w25-proc-uart.h + lane w25-madvise-uart.h, pack
+// tools/linux-guest/pack-w25-madvise-initramfs.sh mode 0755;
+// evidence
+// kernel/logs/w25-madvise/carrier-release.host-smp1-m768.log
+// + sidecar
+// kernel/logs/solo-integration/w25-madvise.cmd.txt; pins
+// kernel/tests/r01a-host/src/r_w25_madvise.rs; lane doc
+// docs/tracku/W25_MADVISE.md; gitignore
+// !kernel/logs/w25-madvise/**/*.{log,txt}. TRACK-U +1 END
+// row | w25-madvise |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-madvise): this lane's END decl */
+pub mod r_w25_madvise;

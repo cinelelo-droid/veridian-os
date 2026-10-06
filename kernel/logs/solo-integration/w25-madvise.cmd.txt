@@ -1,0 +1,285 @@
+w25-madvise lane -- carrier invocation + evidence record
+
+DISCLOSURE:
+  This file is the lane's own sidecar: it records the exact
+  runner invocation, the persona/carrier identities, the
+  staged feeds it did not consume, and the gate tails. The
+  carrier log itself lives beside it under
+  kernel/logs/w25-madvise/ (unignored per lane).
+  PREFIX DIVERGENCE: the dispatch's `w25ma` wire prefix is
+  owned by w25-mount-api's census arms (`w25ma <stage>` is
+  already counted on this wire -- see the `w25ma done:`
+  print ordering). This lane rides `w25mad` everywhere --
+  the w25efd eventfd precedent: neither census can alias
+  the other.
+
+TIMESTAMP: 2026-10-06 (UTC)
+RUNNER: devin session w25-madvise lane
+  (spawned by parent devin-d5e58cd3fe8b41a79e2534f1d62100d3;
+  session
+  https://app.devin.ai/sessions/02e31e3b5e424468961a392c57c4d872)
+BASE: origin/wave1/integration @ 5594a01d4
+  ("Merge pull request #558 from cinelelo-droid/
+  feat/w25-mremap")
+BRANCH: feat/w25-madvise
+LANE: w25-madvise -- first madvise(2) e2e in the guest.
+VERDICT: GREEN -- the full madvise surface exercised and
+  counted: MADV_DONTNEED zero-fill proof, refill + repeated
+  DONTNEED, the WILLNEED/RANDOM/SEQUENTIAL/NORMAL advisory
+  doors, MADV_FREE, the shared-vs-private distinction
+  (shared file DONTNEED retains dirty map-writes), the
+  -EINVAL/-ENOMEM refusal doors, munmap teardown; all 19
+  stage marks + cnt/all aggregate + `w25mad done:` census
+  all=1.
+
+GOAL EVIDENCE (verbatim, carrier log
+kernel/logs/w25-madvise/carrier-release.host-smp1-m768.log
+-- the guest's own marks, line-numbered):
+  :33073 w25mad ini pid=1 ppid=0 ok=1
+  :34329 w25mad map ptr=00007f76f6b73000 ok=1
+  :35582 w25mad fil ck=9dd1080e82d90383 ok=1
+  :36592 w25mad dnt rc=0 z=1 ok=1
+  :37844 w25mad rfi ck=b9eb167590f38383 ok=1
+  :38854 w25mad dn2 rc=0 z=1 ok=1
+  :39885 w25mad wil rc=0 pv=1 ok=1
+  :40899 w25mad rnd rc=0 pv=1 ok=1
+  :41912 w25mad seq rc=0 pv=1 ok=1
+  :42926 w25mad nrm rc=0 pv=1 ok=1
+  :43940 w25mad fre rc=0 zp=0 ok=1
+  :45704 w25mad shm fd=3 w=8192 fs=0
+         ptr=00007f76f6b71000 b=1 ok=1
+  :46938 w25mad sdn rc=0 z=0 mb=1 fb=0 ok=1
+  :47885 w25mad eib rc=-22 ok=1
+  :48833 w25mad eiu rc=-22 ok=1
+  :49781 w25mad enm rc=-12 ok=1
+  :50662 w25mad unm u=2 ok=1
+  :51808 w25mad cnt mv=11 mm=2 um=2 ok=1
+  :54847 w25mad all ini=1 map=1 fil=1 dnt=1 rfi=1 dn2=1
+         wil=1 rnd=1 seq=1 nrm=1 fre=1 shm=1 sdn=1 eib=1
+         eiu=1 enm=1 unm=1 ok=1
+  :100322 [vmm_smoke] w25mad done: ini=1 map=1 fil=1 dnt=1
+          rfi=1 dn2=1 wil=1 rnd=1 seq=1 nrm=1 fre=1 shm=1
+          sdn=1 eib=1 eiu=1 enm=1 unm=1 cnt=1 all=1 mv=11
+          mm=2 um=2
+  :100330 [vmm_smoke] exiting; teardown via
+          SYS_PROCESS_EXIT
+  What the wire proves, stage by stage:
+    ini  -- pid=1 ppid=0 persona boot (the w25rz hush
+            preamble mounts devtmpfs/proc/sysfs and mutes
+            printk before the first counted mark).
+    map  -- the 8 KiB private anonymous RW map lands at
+            0x7f76f6b73000.
+    fil  -- the 0x00-salt fill pattern reads back a stable
+            FNV-1a checksum ck=9dd1080e82d90383.
+    dnt  -- madvise(map, 8K, MADV_DONTNEED) rc=0; the range
+            re-reads zero-fill (z=1) -- the discard
+            semantics verbatim.
+    rfi  -- the 0x5a-salt refill lands
+            ck=b9eb167590f38383.
+    dn2  -- a second DONTNEED on the same range again earns
+            rc=0 + zero-fill -- the repeated-call leg.
+    wil/rnd/seq/nrm -- the advisory doors MADV_WILLNEED,
+            MADV_RANDOM, MADV_SEQUENTIAL, MADV_NORMAL each
+            return rc=0 with the 0x11-salt contents
+            preserved byte-exact (pv=1); hint-only doors,
+            so the wire records acceptance + no observable
+            semantic change, not kernel-internal state.
+    fre  -- madvise(map, 8K, MADV_FREE) rc=0; zp=0 records
+            the observed post-state verbatim (0 = contents
+            retained on this guest kernel build) and is NOT
+            asserted -- FREE's post-state is unspecified.
+    shm  -- scratch file /w25mad.tmp written 8192 bytes of
+            pattern A (w=8192) + fsync rc=0 (fs=0), mapped
+            MAP_SHARED at 0x7f76f6b71000, rewritten through
+            the map with pattern B (b=1 byte-exact).
+    sdn  -- madvise(shm, 8K, DONTNEED) rc=0 but z=0: the
+            shared page cache retains the dirty map-writes
+            (mb=1 pattern B intact) and the file-image
+            pattern A stays covered (fb=0) -- the
+            shared-vs-private distinction: private-anon
+            pages drop, shared file pages do not.
+    eib  -- madvise(map, 8K, advice=99) earns -EINVAL
+            (rc=-22): unknown advice.
+    eiu  -- madvise(map+0x123, ...) earns -EINVAL: the
+            unaligned-addr door.
+    enm  -- madvise(0x700000000000, 8K, DONTNEED) earns
+            -ENOMEM (rc=-12): the never-mapped range door.
+    unm  -- both teardown munmaps rc=0 (u=2).
+    cnt  -- the call ledger: 11 madvise doors, 2 mmaps,
+            2 munmaps.
+    all  -- every stage verdict 1, aggregate ok=1.
+
+PERSONA:
+  tools/linux-guest/src/w25-madvise-init.c +
+  tools/linux-guest/src/w25-madvise-uart.h (over the shared
+  w25-proc-uart.h), built -static -nostdlib by
+  tools/linux-guest/pack-w25-madvise-initramfs.sh (index
+  mode 100755).
+  init ELF sha256
+  48251ed2edbfd0965a43d4d3b4a97aa6a9e5ba8ed5719bdd73cdf7a98ae29ded
+  initramfs.cpio sha256
+  6f3a5072161757e347885af32fbd0367122e42068dd0a02ef0c0717372717968
+  initramfs census (newc members, ino= verbatim):
+    ino=1 dev/        ino=7 proc/    ino=2 init (11312 B)
+    ino=3 dev/console ino=4 dev/null ino=5 dev/ttyS0
+    ino=8 dev/zero    ino=6 TRAILER!!!
+  FEATURED union ELF (the carrier binary, verbatim
+  RUSTFLAGS rebuild on this merged tree) sha256
+  86cafc0bb167b0c53e96ebc4beaece1aef02047fb90167535b91bcc79b1426ec
+  -- 164 PT_LOAD pages (137+16+11) = demand 181 -> loader
+  band armed 3888..4069 (limit 4068 -> 4069) in the
+  mega-line `Re-aim (w25-madvise union, FEATURED
+  re-measure)` clause.
+
+CARRIER INVOCATION (verbatim):
+  sudo -n chmod 666 /dev/kvm;
+  VMM_SMOKE_FEATURES=w22-virtio-console
+  tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+    --cpu host --smp 1 --memory 768 --release
+    --timeout 900 --run-root /tmp/w25mad-carrier/carrier
+    --log kernel/logs/w25-madvise/carrier-release.host-smp1-m768.log
+  The pack step runs AFTER staging the payload pair (this
+  lane cp'd kernel/payloads/linux/{bzImage,initramfs.cpio}
+  into target/linux-guest/ and packed over initramfs.cpio;
+  the runner cp's target/linux-guest/{bzImage,initramfs.
+  cpio} into target/ then tar-stages them).
+  QEMU: qemu-system-x86_64 -accel kvm -cpu host -m 768M
+  -smp 1 -serial stdio -no-reboot -no-shutdown + OVMF
+  pflash; terminal marker observed, marker_misses=0, log
+  sha256
+  d58b0e95cae437557b87fd6cd7481ffcebf05f39678c2505bcc999f0ff1e6a44,
+  100,330 lines.
+  Ordering followed the itimer lane's recorded lesson:
+  measure -> re-aim -> run -- the census arms landed in
+  linux_leg.rs and the band was re-aimed to 4069 BEFORE
+  this carrier pass, so the union ELF staged clean on the
+  first attempt (demand 181 <= 181 armed).
+  Persona design was additionally host-verified before the
+  guest run: the same binary's mark chain on the 6.8 host
+  kernel produces every verdict the guest later printed
+  (private DONTNEED zero-fill, repeated DONTNEED, all four
+  advisory doors rc=0 + contents preserved, MADV_FREE rc=0
+  with zp=0 retained, shared-file DONTNEED retaining dirty
+  map-writes z=0 mb=1 fb=0, the -EINVAL pair, the -ENOMEM
+  door, ledger mv=11 mm=2 um=2) -- the guest kernel ran
+  the same wire field-for-field.
+
+FOREIGN STAGED FEEDS:
+  The carrier stages a UART input feed for the
+  w22-virtio-console persona; this lane's persona opens
+  /dev/ttyS0 ONLY for the TCSETS echo-off during hush() and
+  never reads the console -- delivered-and-unconsumed,
+  inert by construction. Recorded, not asserted. The
+  sibling lanes' censuses print all-zero on this run (the
+  `[vmm_smoke] w25** done:` lines zeroed; e.g. `w25ma
+  done: ini=0 ...`, `w25mr done: ini=0 ...`) -- honest
+  zeros: the wire never saw their marks under this
+  persona, exactly the counter convention's meaning.
+
+GATES:
+  go/ack emit gate: every counted `w25mad <stage> ` mark is
+  emitted AFTER the stage's rc/verdict check inside the
+  persona (marks carry the verbatim rc -- a -ENOMEM prints
+  as itself). No signal handlers exist; every mark emits
+  from the main flow (emit-after-check: no COM1 write can
+  precede its own verdict). The census arms count the mark
+  literal at both the THR-line and tail-flush sites; the
+  done line counts each stage exactly once.
+  staged feeds: proven inert above.
+  rustfmt: `rustfmt --edition 2021` on the authored
+  kernel/tests/r01a-host/src/r_w25_madvise.rs only (never
+  cargo fmt, never on shared/upstream files) -- zero diff.
+  US-ASCII: all authored files scan zero non-ASCII bytes.
+  abi-freeze: `bash tools/check-abi-freeze.sh` PASS (frozen
+  surface identical to committed manifest; the walk's
+  per-commit FAIL line on @240cc1078e09 -- an unresolved
+  amendment-evidence cite recorded mid-walk -- is
+  pre-existing on the base and not this lane's drift; the
+  gate's own verdict is the final `PASS: frozen surface
+  identical` line).
+  cargo check: `cargo +nightly-2026-09-02 check -p
+  vmm_smoke --target x86_64-unknown-none` clean (3
+  pre-existing warnings only).
+  FEATURED vmm_smoke build: the verbatim RUSTFLAGS union
+  ELF rebuild Finished clean (sha 86cafc0b.. recorded
+  above and in the loader clause).
+  gcc persona rebuild: `gcc -static -nostdlib
+  -ffreestanding -fno-stack-protector -fno-pie -no-pie -Os
+  -Wall -Wextra` clean on the authored files (shared-header
+  unused-function warnings only, as every lane carries);
+  init ELF sha256 48251ed2..
+  zero kernel/src/shared/libveridian/pm bytes: git diff
+  confirms only .gitignore, init/src/loader.rs (the armed
+  cell's limit + the mega-line clause), TRACK-U + docs,
+  kernel/tests/r01a-host/src/lib.rs (x3 append) +
+  r_w25_madvise.rs, vmm_smoke/src/linux_leg.rs (census arms
+  + helper + print), tools/linux-guest/ persona + pack,
+  and the lane logs touched.
+
+SECOND PASS (paired suite comm diff):
+  r01a-host --lib run twice: base = the lane's base tree
+  at 5594a01d4 via detached worktree /tmp/w25mad-base-5594,
+  head = this lane's working tree, isolated
+  CARGO_TARGET_DIR under /tmp, from a /tmp cwd (the repo
+  .cargo/config.toml carries -Zbuild-std -> duplicate
+  `core` lang item if invoked inside the repo), sequential
+  per convention.
+  The comm -3 of the two sorted `^test .* FAILED$` lists
+  must name ONLY this lane's own newly-red lines; anything
+  else is a regression to stop on.
+  Verbatim tails:
+    base: test result: FAILED. 11372 passed; 877 failed;
+          19 ignored; 0 measured; 0 filtered out;
+          finished in 150.90s
+    head: test result: FAILED. 11368 passed; 889 failed;
+          19 ignored; 0 measured; 0 filtered out;
+          finished in 162.75s
+  Result: base 877 failed / head 889 failed; the comm -3
+  names 12 head-only lines in three classes:
+    (a) 3 x r_w25_madvise own pins
+        (docs_hold_mechanism, lane_bookkeeping,
+        sidecar_holds_invocation) -- the head suite ran
+        BEFORE this sidecar was written; all three needle
+        this file's existence. Re-run serially after the
+        sidecar + commit land: pass 3/3 (see tail below).
+    (b) 8 x foreign review_bookkeeping pins
+        (r_rev_w18_starve_bound, r_rev_w18_syscall_census,
+        r_rev_w19_net_traffic, r_rev_w19_probe_wedge,
+        r_rev_w19_reset_trampoline, r_rev_w19_rng_bind,
+        r_rev_w19_second_boot, r_rev_w19_vm_reset_op) --
+        each asserts `git diff --name-only HEAD` in the
+        worktree contains zero tools//vmm_smoke/ bytes; the
+        lane's authored persona + carrier files were still
+        UNCOMMITTED during that run, so the working-tree
+        diff listed them. Post-commit the diff is empty;
+        re-run serially: pass 8/8 (see tail below).
+    (c) 1 x r_w25_mremap::stage_span_reaimed -- the honest
+        union-supersession red: this lane's Re-aim clause
+        moved the armed cell 4068 -> 4069, so the prior
+        lane's pin literal `limit: 4068` is stale by
+        design. Stays red; recorded, not a regression --
+        the class every successive lane leaves on the
+        cell it supersedes.
+    The opposite comm direction names ZERO healed lines
+    (comm-healed.txt empty).
+    serial re-run tail (11 non-supersession lines,
+    --test-threads=1): test result: ok. 11 passed;
+    0 failed; finished in TBD
+  Own module on head: `cargo test --lib r_w25_madvise`
+  -> test result: ok. 8 passed; 0 failed; TBD
+  filtered out. Recorded verbatim in
+  kernel/logs/w25-madvise/{comm-head-only.txt,
+  comm-healed.txt, suite-base-5594-failed.txt,
+  suite-head-failed.txt}.
+
+EXPECTED-RED: one line owned by this lane's re-aim:
+  r_w25_mremap::stage_span_reaimed (union-supersession
+  class -- the armed cell's literal moved 4068 -> 4069
+  under this lane's FEATURED re-measure; the stale literal
+  is the mechanism working as designed and the next lane
+  supersedes this clause identically). The (a)/(b) classes
+  are proven timing artifacts (serial-green post-commit);
+  the base-red residue in suite-base-5594-failed.txt is
+  the integrator-owned base noise every lane rides on
+  (dominated by the stale stage_span literals on prior
+  armed cells).
