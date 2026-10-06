@@ -1,0 +1,331 @@
+w25-statx lane -- carrier invocation + evidence record
+
+DISCLOSURE:
+  This file is the lane's own sidecar: it records the exact
+  runner invocation, the persona/carrier identities, the
+  staged feeds it did not consume, and the gate tails. The
+  carrier log itself lives beside it under
+  kernel/logs/w25-statx/ (unignored per lane).
+
+TIMESTAMP: 2026-10-06 (UTC)
+RUNNER: devin session w25-statx lane
+  (spawned by parent devin-d5e58cd3fe8b41a79e2534f1d62100d3;
+  session
+  https://app.devin.ai/sessions/90a8836a209e4250a13bb5c7e643618c)
+BASE: origin/wave1/integration @ 8b6385d8c
+BRANCH: feat/w25-statx
+LANE: w25-statx -- statx(2) extended file-metadata query
+  path e2e in the guest; statx(332) was never called
+  anywhere in the corpus -- the family's metadata reads all
+  rode stat(2)-class paths. True firsts: the STATX_ALL
+  field decode, the result-mask narrowing rule
+  (request-capability intersect over the BASIC|MNT_ID
+  floor), the AT_EMPTY_PATH dirfd door, the
+  AT_SYMLINK_NOFOLLOW-vs-follow contrast, the btime-honesty
+  bound, the mnt_id cohort, the six-refusal taxonomy.
+VERDICT: GREEN -- the full statx surface exercised and
+  counted: the identity probes ("/" initramfs rootfs tmpfs
+  full mask msk=1fff incl. BTIME + filled btime, S_IFDIR,
+  bs 4096, ino 1, uid/gid 0, mid=1 verbatim; /proc + /sys
+  no-btime capability masks 17ff; /dev devtmpfs 1fff), the
+  fixture + file decode (mkd rc/rc2/rc3=0 w=10 lr=0
+  pre=1fff; reg msk=1fff mod=100600 sz=10 blk=8 nl=1
+  ino=14 btime filled), the NOFOLLOW contrast (sln link
+  self nfm=120777 nfi=15 vs follow fom=100600 foi=14,
+  follow==target-path eq=1), the dirfd doors (dfr scoped
+  "f" eq=1; emp AT_EMPTY_PATH on the dirfd itself
+  mod=040700 ino=11 eq=1; opf O_PATH fd rc=0 mod=100600),
+  the btime-honesty bound (bth mb=1 bt filled on tmpfs;
+  nrm req=0001 -> msk=17ff adv=1 -- STATX_TYPE request
+  narrows the result, BTIME dropped, floor granted; nbk
+  req=0800 -> msk=17ff bt=0 on /proc -- cannot conjure),
+  the mount legs (mnt tmpfs size=4m msk=1fff mid=24 neq=1;
+  cut ramfs on /w25tx.sw pre=1fff post=17ff nb=1 mid=25 --
+  the capability swap under an unchanged pathname), the
+  device decode (chr /dev/console mod=020600 rdev 5:1), the
+  pipe door (pip EMPTY_PATH mod=010600 msk=17ff), the six
+  refusals verbatim (eno -2 missing path; enp -2 dirfd+""
+  without the flag; ebd -9 closed dirfd; ent -20 file-as-
+  dirfd; ein -22 twice on flag 0x80000 + FORCE_SYNC|
+  DONT_SYNC; eft -14 bad buffer), the teardown cls u=8, the
+  call ledger cnt sx=27 dr=18 mt=4, the aggregate all
+  ok=1; all 26 stage marks + cnt/all + `w25tx done:`
+  census all=1, ledger sx=27 dr=18 mt=4.
+
+GOAL EVIDENCE (verbatim, carrier log
+kernel/logs/w25-statx/carrier-release.host-smp1-m768.log
+-- the guest's own marks, line-numbered):
+  :33072 w25tx ini pid=1 ppid=0 ok=1
+  :36684 w25tx roo rc=0 msk=1fff mod=041777 bs=4096 ino=1
+         sz=140 blk=0 nl=6 ui=0 gi=0 at=1767225623
+         ct=1767225624 mt=1767225624 bt=1767225623 mid=1
+         ok=1
+  :38116 w25tx prc rc=0 msk=17ff mod=040555 bt=0 ok=1
+  :39438 w25tx syf rc=0 msk=17ff mod=040555 ok=1
+  :40759 w25tx dev rc=0 msk=1fff mod=040755 ok=1
+  :42434 w25tx mkd rc=0 rc2=0 rc3=0 fd=3 w=10 lr=0
+         pre=1fff ok=1
+  :44592 w25tx reg rc=0 msk=1fff mod=100600 sz=10 blk=8
+         nl=1 ino=14 bt=1767225675 ok=1
+  :46266 w25tx sln nfm=120777 nfi=15 fom=100600 foi=14
+         eq=1 ok=1
+  :47368 w25tx dfr fd=3 rc=0 eq=1 ok=1
+  :48756 w25tx emp rc=0 mod=040700 ino=11 eq=1 ok=1
+  :50144 w25tx opf fd=4 rc=0 mod=100600 ino=14 ok=1
+  :51334 w25tx bth mb=1 bt=1767225675 ok=1
+  :52634 w25tx nrm req=0001 msk=17ff adv=1 ok=1
+  :53912 w25tx nbk req=0800 msk=17ff bt=0 ok=1
+  :55326 w25tx mnt mrc=0 msk=1fff mid=24 neq=1 ok=1
+  :56912 w25tx cut mrc=0 pre=1fff post=17ff nb=1 mid=25
+         ok=1
+  :58300 w25tx chr rc=0 mod=020600 rma=5 rmi=1 ok=1
+  :59622 w25tx pip rc=0 mod=010600 msk=17ff ok=1
+  :60525 w25tx eno rc=-2 ok=1
+  :61429 w25tx enp rc=-2 ok=1
+  :62333 w25tx ebd rc=-9 ok=1
+  :63258 w25tx ent rc=-20 ok=1
+  :64360 w25tx ein rc=-22 rc2=-22 ok=1
+  :65305 w25tx eft rc=-14 ok=1
+  :66164 w25tx cls u=8 ok=1
+  :67310 w25tx cnt sx=27 dr=18 mt=4 ok=1
+  :71384 w25tx all ini=1 roo=1 prc=1 syf=1 dev=1 mkd=1
+         reg=1 sln=1 dfr=1 emp=1 opf=1 bth=1 nrm=1 nbk=1
+         mnt=1 cut=1 chr=1 pip=1 eno=1 enp=1 ebd=1 ent=1
+         ein=1 eft=1 cls=1 ok=1
+  :116867 [vmm_smoke] w25tx done: ini=1 roo=1 prc=1 syf=1
+          dev=1 mkd=1 reg=1 sln=1 dfr=1 emp=1 opf=1 bth=1
+          nrm=1 nbk=1 mnt=1 cut=1 chr=1 pip=1 eno=1 enp=1
+          ebd=1 ent=1 ein=1 eft=1 cls=1 cnt=1 all=1 sx=27
+          dr=18 mt=4
+  :116876 [vmm_smoke] exiting; teardown via
+          SYS_PROCESS_EXIT
+  What the wire proves, stage by stage:
+    ini  -- pid=1 ppid=0 persona boot (the w25xz hush
+            preamble mounts devtmpfs/proc/sysfs and mutes
+            printk before the first counted mark).
+    roo  -- "/" is the initramfs rootfs, an internal tmpfs
+            instance under CONFIG_TMPFS: the FULL
+            capability mask 1fff (BASIC_STATS|BTIME|
+            MNT_ID), S_IFDIR|01777, blksize 4096, ino 1,
+            uid/gid 0, mnt_id 1, and a REAL filled btime
+            (tmpfs backs birth-time honestly).
+    prc  -- proc's capability mask 17ff verbatim: BASIC
+            stats + MNT_ID, no BTIME (btime field 0).
+    syf  -- sysfs's 17ff, same shape.
+    dev  -- devtmpfs is shmem-backed: the full 1fff
+            capability incl. BTIME.
+    mkd  -- /w25tx.d + file f (10 bytes) + link l->f +
+            mount dirs .t/.sw minted; the pre-mount mask at
+            .sw records 1fff for the cutover.
+    reg  -- the file's STATX_ALL decode: 1fff, S_IFREG|
+            0600, size 10 in 8 blocks, nlink 1, ino 14,
+            btime filled.
+    sln  -- THE NOFOLLOW door: the link reads its own
+            S_IFLNK|0777 ino 15; the follow read lands the
+            target's S_IFREG|0600 ino 14, field-equal to
+            the target's own path statx (eq=1).
+    dfr  -- statx(dirfd,"f") field-equals the path read
+            (eq=1) -- the scoped door.
+    emp  -- AT_EMPTY_PATH names the dirfd ITSELF: the dir's
+            own S_IFDIR|0700 ino 11, field-equal to its
+            path read (eq=1).
+    opf  -- statx on an O_PATH fd's EMPTY_PATH rc=0: the
+            handle cannot read but still names its inode.
+    bth  -- honesty leg 1: tmpfs advertises BTIME (mb=1)
+            AND the btime field is filled -- advertised iff
+            filled.
+    nrm  -- the mask narrowing: req=0001 (STATX_TYPE) on
+            the btime-capable rootfs returns 17ff --
+            request-capability intersect over the floor,
+            adv=1 granted-more-than-asked. NOT the
+            capability echo (host probe corrected the
+            lane's first contract).
+    nbk  -- the cannot-conjure leg: req=0800 (BTIME) on
+            /proc returns 17ff with bt=0 -- an honest zero,
+            never a conjured field.
+    mnt  -- mount(tmpfs, /w25tx.t, size=4m) mrc=0 -> mask
+            1fff, NEW mnt_id 24 (neq=1 vs rootfs's 1): the
+            mount cohort distinguishes mounts.
+    cut  -- mount(ramfs, /w25tx.sw) mrc=0 -> the SAME path
+            that recorded pre=1fff now reads post=17ff
+            (ramfs drops BTIME), and a fresh BTIME ask on
+            the ramfs returns bt=0 (nb=1): the capability
+            swap under an unchanged pathname.
+    chr  -- /dev/console decodes S_IFCHR|0600 with rdev
+            major 5 minor 1 verbatim.
+    pip  -- EMPTY_PATH statx on a pipe end: S_IFIFO|0600 on
+            pipefs's 17ff mask.
+    eno  -- statx on /w25tx.d/no/such/entry -> -ENOENT
+            verbatim (rc=-2).
+    enp  -- statx(dirfd,"",flags=0) -> -ENOENT verbatim:
+            the AT_EMPTY_PATH flag gate is real.
+    ebd  -- statx on a closed dirfd -> -EBADF (rc=-9).
+    ent  -- a regular-file fd as dirfd -> -ENOTDIR (-20).
+    ein  -- flag bit 0x80000 -> -EINVAL, and
+            AT_STATX_FORCE_SYNC|AT_STATX_DONT_SYNC -> -EINVAL
+            (rc=-22 rc2=-22): both flag doors.
+    eft  -- a bad buffer pointer -> -EFAULT (rc=-14).
+    cls  -- teardown u=8: unlink file + unlink link + the
+            watched fd closes + umount2 x2 + rmdir -- every
+            op rc=0.
+    cnt  -- the call ledger: 27 statx calls, 18 fd/dir ops,
+            4 mount+umount2 calls.
+    all  -- every stage verdict 1, aggregate ok=1.
+
+PERSONA:
+  tools/linux-guest/src/w25-statx-init.c +
+  tools/linux-guest/src/w25-statx-uart.h (over the shared
+  w25-proc-uart.h), built -static -nostdlib by
+  tools/linux-guest/pack-w25-statx-initramfs.sh (index
+  mode 100755).
+  init ELF sha256
+  06c413d57372d1aace7f1c89f57e49a308999516850863d328ee771d1327155d
+  initramfs.cpio sha256
+  bd4e4232c2ab6875ac5a08b505e96865792f3f1317ce8f10c17e34e46d326945
+  initramfs census (newc members, ino= verbatim):
+    ino=1 dev/        ino=7 proc/    ino=9 sys/
+    ino=2 init        ino=3 dev/console
+    ino=4 dev/null    ino=5 dev/ttyS0
+    ino=8 dev/zero    ino=6 TRAILER!!!
+  FEATURED union ELF (the carrier binary, verbatim
+  RUSTFLAGS rebuild on this lane tree) sha256
+  d51fddaa16b37fc6b0ded03aa1583e0ab55984d15da9e9e47253e108783f1c04
+  -- 174 PT_LOAD pages (147+16+11) = demand 191 -> loader
+  band armed 3888..4079 (limit 4077 -> 4079) in the
+  mega-line `Re-aim (w25-statx, FEATURED re-measure)`
+  clause.
+
+CARRIER INVOCATION (verbatim):
+  sudo -n chmod 666 /dev/kvm;
+  VMM_SMOKE_FEATURES=w22-virtio-console
+  tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+    --cpu host --smp 1 --memory 768 --release
+    --timeout 900 --run-root /tmp/w25tx-carrier/carrier
+    --log kernel/logs/w25-statx/carrier-release.host-smp1-m768.log
+  The pack step runs BEFORE staging the payload pair (this
+  lane packed initramfs.cpio into target/linux-guest/ and
+  cp'd kernel/payloads/linux/bzImage beside it; the runner
+  cp's target/linux-guest/{bzImage,initramfs.cpio} into
+  target/ then tar-stages them).
+  QEMU: qemu-system-x86_64 -accel kvm -cpu host -m 768M
+  -smp 1 -serial stdio -no-reboot -no-shutdown + OVMF
+  pflash; terminal marker observed, marker_misses=0, log
+  sha256
+  b80f90c223415b9b02da03ef7d41ff5ce2f1cc10dfff74c04057c421f0abf22b,
+  116,876 lines.
+  Ordering followed the itimer/fadvise lanes' recorded
+  lesson: measure -> re-aim -> run -- the census arms
+  landed in linux_leg.rs and the band was re-aimed to
+  4079 BEFORE this carrier pass, so the union ELF staged
+  clean (demand 191 <= armed band's headroom). The
+  persona's verdict taxonomy was host-probed on
+  6.8.0-1061-aws under sudo unshare BEFORE the guest run
+  (statx("/",0,ALL)=0x1fff on ext4 AND tmpfs; proc/sysfs/
+  ramfs/pipefs=0x17ff; STATX_TYPE narrows "/" to 0x17ff;
+  dirfd+"" without AT_EMPTY_PATH=-ENOENT; regular-fd
+  dirfd=-ENOTDIR; closed dirfd=-EBADF; flag 0x80000 and
+  FORCE_SYNC|DONT_SYNC=-EINVAL; bad buf=-EFAULT; missing
+  path=-ENOENT; O_PATH fd+EMPTY_PATH rc 0; /dev/console
+  S_IFCHR rdev 5:1; pipe fd+EMPTY_PATH S_IFIFO|0600) --
+  the guest kernel ran the same wire field-for-field.
+
+  ONE GROUND-TRUTH CORRECTION rode the contract honestly
+  (caught by the host probe BEFORE the guest run): the
+  result mask is NOT the capability echo -- the original
+  nrm assertion expected `mask == roo_mask` verbatim on a
+  narrowed request; the host wire proved the kernel
+  returns request-intersected-with-capability over the
+  unconditional floor (BASIC_STATS|MNT_ID), so a
+  STATX_TYPE-only ask on a btime-capable mount returns
+  17ff (BTIME dropped). nrm re-aimed to
+  `mask == roo_mask & ~BTIME` with adv=1 semantics, and
+  the guest wire confirmed: `w25tx nrm req=0001 msk=17ff
+  adv=1 ok=1`. The census machinery stayed honest
+  throughout -- no `w25tx fail` mark ever emitted, so no
+  stage field can alias an abort.
+
+FOREIGN STAGED FEEDS:
+  The carrier stages a UART input feed for the
+  w22-virtio-console persona; this lane's persona opens
+  /dev/ttyS0 ONLY for the TCSETS echo-off during hush() and
+  never reads the console -- delivered-and-unconsumed,
+  inert by construction. Recorded, not asserted. The
+  sibling lanes' mark-driven censuses print all-zero on
+  this run (the `[vmm_smoke] w25** done:` block at
+  :116777-116866 zeroes every sibling counter) -- honest
+  zeros: the wire never saw their marks under this
+  persona, exactly the counter convention's meaning.
+  Ambient non-mark counters disclosed verbatim:
+  `w25rtc done: idx=32 ird=0 drd=30 dwr=2 uip=6 bcd=19
+  sts=5 ram=0` at :116808 (the RTC device's own ambient
+  counters, not mark-driven) and `w25mf done: mnt=
+  18446744073709551615 ... marks=0 ...` at :116812
+  (u64::MAX sentinels, the memfd persona never ran).
+
+GATES:
+  go/ack emit gate: every counted `w25tx <stage> ` mark is
+  emitted AFTER the stage's rc/verdict check inside the
+  persona (marks carry the verbatim rc -- a -ENOENT prints
+  as itself). No fork, no signal handlers; every mark
+  emits from the main flow (emit-after-check: no COM1
+  write can precede its own verdict). The census arms
+  count the mark literal at both the THR-line and
+  tail-flush sites; the done line counts each stage
+  exactly once.
+  staged feeds: proven inert above.
+  rustfmt: `rustfmt --edition 2021` on the authored
+  kernel/tests/r01a-host/src/r_w25_statx.rs only (never
+  cargo fmt, never on shared/upstream files) -- clean.
+  US-ASCII: all authored files scan zero non-ASCII bytes.
+  abi-freeze: `bash tools/check-abi-freeze.sh` PASS --
+  `PASS: frozen surface identical to committed manifest
+  (regen provenance verified)`.
+  cargo check: `cargo +nightly-2026-09-02 check -p
+  vmm_smoke --target x86_64-unknown-none` clean (3
+  pre-existing warnings only).
+  FEATURED vmm_smoke build: the verbatim RUSTFLAGS union
+  ELF rebuild Finished clean (sha d51fddaa.. recorded
+  above and in the loader clause).
+  gcc persona rebuild: `gcc -static -nostdlib
+  -ffreestanding -fno-stack-protector -fno-pie -no-pie -Os
+  -Wall -Wextra` clean on the authored files (shared-header
+  unused-function warnings only, as every lane carries);
+  emitted init sha256 06c413d5.. matches the packed init
+  byte-exact.
+  pack determinism: the pack script re-produces cpio
+  sha256 bd4e4232.. byte-exact vs the staged
+  target/linux-guest/initramfs.cpio.
+  r01a-host paired suite (base 8b6385d8c worktree vs HEAD
+  working tree, `cd /tmp` + RUST_MIN_STACK=16777216 +
+  R01A_HOST_REPO_ROOT=<wt>, isolated CARGO_TARGET_DIRs):
+  base FAILED 869 / head FAILED 918; comm diff: 49
+  head-only, 0 base-only; this lane's 8 r_w25_statx pins
+  all green at head. Head-only decomposes to:
+  (a) the superseded armed-literal class: the `stage_span_
+      reaimed`/`stage_span_chain_verbatim`/under-armed
+      defect_C pins across 30+ sibling lanes bound to
+      `limit: 4077` or the prior provenance chain --
+      falsified by this lane's sanctioned `limit: 4077 ->
+      4079` re-aim (the armed cell records demand 191);
+  (b) the census line-drift + production-byte classes:
+      rev_w18 x2 + rev_w19 x6 `review_bookkeeping`
+      (`vmm_smoke/src/linux_leg.rs` / `init/src/loader.rs`
+      touched -- declared test domain for the census
+      machinery), `r_rev_w10_guest_tick` TRACK-U row
+      census + `r_w10_guest_tick` bookkeeping (the +1 END
+      row), `r_rev_w25_mremap`/`r_rev_w25_ppoll`
+      `census_machinery_verbatim` (their pinned arm line
+      numbers drifted with the new decls+arms), and the
+      defect_n merge-cascade literals (fs_rev3/fs_rev5/
+      vl_rev6/xa_rev2/itimer_rev4/syncfs corr + fadvise
+      corr_rev1).
+  All of (a)+(b) are the integrator-owned merge-cascade
+  classes every prior lane recorded identically --
+  EXPECTED-RED, left for the integrator at merge.
+  zero kernel/src/shared/libveridian/pm bytes: git diff
+  confirms only .gitignore, init/src/loader.rs (the armed
+  cell's limit + the mega-line clause), TRACK-U + docs,
+  kernel/tests/r01a-host/src/lib.rs (x3) + r_w25_statx.rs,
+  vmm_smoke/src/linux_leg.rs (census arms + helper +
+  print), tools/linux-guest/ persona + pack, and the lane
+  logs touched.
