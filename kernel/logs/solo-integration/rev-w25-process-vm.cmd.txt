@@ -241,3 +241,22 @@ RESIDUALS: none beyond the four charged records; the
 corr lane owns the fixes (F-W25PV-REV-1..4 all nn,
 record-surface only -- the evidence and mechanism are
 genuine end-to-end).
+
+POST-MERGE ATTRIBUTION: wave1/integration advanced past
+the reviewed tip while this review ran -- the branch now
+carries the merge of b5f338c20 (w25-keyctl +
+corr-w25-netlink-route + w25-mount-api). Conflicts were
+exactly the three END-append surfaces (.gitignore,
+TRACK-U, lib.rs END decl) resolved per convention:
+theirs-then-mine for .gitignore and the lib.rs decl
+block (this lane's decl stays last), pair-adjacent
+preserved for the TRACK-U row (this lane's row hugs the
+impl row; the new lanes' rows follow). The union
+stage_span armed literal is now `limit: 4061` (154/171
+clause preserved verbatim in the comment; the reviewed
+merge's armed 4059 is superseded) -- so this pin's
+`stage_span_chain_verbatim` joins the ambient
+superseded-literal red class at the merged head and is
+re-anchored integrator-side per the d588a472d
+(netlink-route) precedent. The review target is
+unchanged: merge 947f07bbf.

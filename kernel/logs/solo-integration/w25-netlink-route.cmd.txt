@@ -57,8 +57,12 @@ GOAL EVIDENCE (verbatim, carrier log):
           clock_gettime(CLOCK_MONOTONIC) reads 0 ms at wire
           time (clk=0 -- guest monotonic clock epoch; recorded,
           never asserted).
-    net = the ioctl netinit chain ran: ctl=3 sockets opened
-          (one per ioctls batch), eth0's ifindex read back as
+    net = the ioctl netinit chain ran: ctl=3 is the single
+          AF_INET/SOCK_DGRAM control socket's fd value -- one
+          socket opened at init.c :609 serving every ioctl in
+          the stage AND the later SIOCADDRT, held open
+          through the whole chain and closed dead last at
+          init.c :1057 -- eth0's ifindex read back as
           idx=2 (kernel-assigned, recorded verbatim), lo+eth0
           configured 127.0.0.1/8 + 10.0.2.15/24 and flagged
           IFF_UP|RUNNING (lor/lup/adr/msk/up rc's all 0), the
@@ -68,8 +72,8 @@ GOAL EVIDENCE (verbatim, carrier log):
           (rt_flags RTF_UP|RTF_GATEWAY) rc=0 -- run BEFORE the
           first netlink socket so GETROUTE has a default row.
     skt = socket(AF_NETLINK=16, SOCK_RAW=3, NETLINK_ROUTE=0)
-          returned a real fd (fd=4 after the three ioctls
-          sockets closed).
+          returned a real fd (fd=4 BECAUSE the ctl=3
+          control socket was still open -- nothing closed).
     bnd = bind(nl_pid=getpid()=1, nl_groups=0) rc=0 and
           getsockname read-back returns nl_pid=1 -- the kernel
           registered the persona's own port id.
@@ -126,7 +130,7 @@ PERSONA (verbatim build + pack):
   tools/linux-guest/pack-w25-netlink-route-initramfs.sh
   init ELF: 15,928 bytes, sha256
     dc8fae1ba4f9d0271b42965be316bea2bec731b342d4652abff10247e1e0fa41
-  initramfs.cpio (newc, 16,384 bytes): sha256
+  initramfs.cpio (newc, 16,896 bytes): sha256
     224120bc6a9ff0933e433dccd03c7b8601993d6f2c70899bcda960bb1508b44b
     -- byte-identical across rebuilds (verified twice);
     entries: dev, proc, init, dev/console(5:1), dev/null(1:3),
@@ -198,4 +202,12 @@ SECOND PASS (paired suite comm diff):
   -Zbuild-std -> duplicate `core` lang item if invoked inside
   the repo). The comm -3 of the two test-result lists must
   name ONLY this lane's own newly-red lines; anything else is
-  a regression to stop on. Recorded in the PR body.
+  a regression to stop on. Recorded: the committed
+  kernel/logs/w25-netlink-route/comm-head-only.txt carries
+  34 names -- every one a foreign scope/census guard
+  (corr_scope_* / zero_production_bytes* / impl_scope /
+  lane_scope / vcpu scope) plus the superseded
+  r_w25_getrandom::stage_span_reaimed literal; zero
+  r_w25_netlink_route names; comm-healed.txt empty (zero
+  base-only). [Count corrected by corr-w25-netlink-route --
+  the committed file's true total is 34.]

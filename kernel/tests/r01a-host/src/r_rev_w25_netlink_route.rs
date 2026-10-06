@@ -670,11 +670,11 @@ mod tests {
         let loader = read_anchor(LOADER_RS);
         for needle in [
             "base: 3888",
-            "limit: 4057",
+            "limit: 4060",
             "Re-aim (w25-netlink-route)",
             "152 PT_LOAD pages (126+15+11)",
             "demand 169",
-            "3888..4057",
+            "3888..4060",
             "limit 4055 -> 4057",
             "limit 4056 -> 4057",
             "18e84b7ee4776a77dd5e59e4d5defbbdd72f5fd3c3863eb825f38eefdbe32d30",
@@ -698,8 +698,8 @@ mod tests {
         let spec = line_idx(&loader, "base: 3888");
         let limit_row = loader.lines().nth(spec + 1).unwrap_or("");
         assert!(
-            limit_row.contains("limit: 4057") && limit_row.matches("limit:").count() == 1,
-            "armed spec row does not carry `limit: 4057` verbatim"
+            limit_row.contains("limit: 4060") && limit_row.matches("limit:").count() == 1,
+            "armed spec row does not carry `limit: 4060` verbatim"
         );
         // Clauses chronological: io-uring clause precedes the
         // netlink clause on the limit line.
