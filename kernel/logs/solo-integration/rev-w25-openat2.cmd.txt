@@ -86,17 +86,38 @@ GATES (verbatim records in kernel/logs/rev-w25-openat2/):
     census machinery compiles clean -- no unclosed
     delimiter class here).
   * `bash tools/check-abi-freeze.sh`: rc=0, real exit
-    code. Verbatim tail: <filled at gate run>
+    code. Verbatim tail:
+      `PASS (regen provenance @ 3553a7e24ba7)
+        (amendment-backed drift): 8 drifted row(s)
+        covered by 1 new marker(s)`
+      `PASS: all 74 manifest-touching transition(s)
+        since latest gated manifest commit 3bb2feb4a4e3
+        are amendment-covered`
+      `PASS: frozen surface identical to committed
+        manifest (regen provenance verified)`
   * persona rebuild: gcc -static -nostdlib -Os; init
     sha256 294593ae..73f4 + cpio sha256 2dbd9aec..460e
     byte-exact vs lane sidecar.
-  * paired r01a-host suite, SERIALLY:
-      base (detached e0c18f769): <filled post-run>
-      head (review tip):         <filled post-run>
-      head-only reds:            r_rev_w25_openat2::tests::
-        defect_C_w25o2_rev1_stage_span_band (EXPECTED-RED
-        asserting the fixed state)
-      base-only reds: none
+  * paired r01a-host suite, SERIALLY (cd /tmp,
+    RUST_MIN_STACK=16777216, R01A_HOST_REPO_ROOT=<wt>,
+    per-leg CARGO_TARGET_DIR):
+      base (detached e0c18f769): test result: FAILED.
+        10991 passed; 813 failed; 19 ignored
+      head (review tip):         test result: FAILED.
+        10993 passed; 826 failed; 19 ignored
+      head-only reds (comm -23): 13 = the review defect
+        pin
+        r_rev_w25_openat2::tests::
+          defect_C_w25o2_rev1_stage_span_band
+        (EXPECTED-RED asserting the fixed state) + 12
+        ambient committed-delta scope-guard reds
+        (10 corr_scope_* + r_audit_merge39::
+          defect_states_verbatim + r_rev_w16_unsafe_docs::
+          bookkeeping, the foreign-lane scope guard that
+          trips on any file a review branch adds --
+          rev-w25-timerfd sidecar documents the class;
+          disclosed, not chased)
+      base-only reds (comm -13): none
       comm: kernel/logs/rev-w25-openat2/suite-comm.txt
       full logs: suite-base.log / suite-head.log;
       name lists: base-failed.txt / head-failed.txt

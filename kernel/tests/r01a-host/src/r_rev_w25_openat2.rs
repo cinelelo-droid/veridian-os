@@ -425,7 +425,9 @@ mod tests {
         assert_eq!(log.matches("w25o2 bnd ").count(), 0, "bound mark fired");
         assert_eq!(log.matches("w25o2 fail").count(), 0, "abort mark fired");
         assert!(
-            log.contains("w25o2 done: ini=1 set=1 oa2=1 bas=1 nsl=1 xdv=1 irt=1 nml=1 inv=1 bnd=0 all=1"),
+            log.contains(
+                "w25o2 done: ini=1 set=1 oa2=1 bas=1 nsl=1 xdv=1 irt=1 nml=1 inv=1 bnd=0 all=1"
+            ),
             "census line not field-exact (bnd=0 inside the done row)"
         );
         // No mark carries a bound-path errno field.

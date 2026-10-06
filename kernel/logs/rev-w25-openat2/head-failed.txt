@@ -483,9 +483,6 @@ r_rev_w25_memfd_seal::tests::stage_span_chain_honest
 r_rev_w25_mmap_fault::tests::impl_scope_and_lane_bookkeeping
 r_rev_w25_mount_fs::tests::review_bookkeeping
 r_rev_w25_openat2::tests::defect_C_w25o2_rev1_stage_span_band
-r_rev_w25_openat2::tests::docs_hold_mechanism
-r_rev_w25_openat2::tests::honest_bound_zero
-r_rev_w25_openat2::tests::openat2_semantics_rederived
 r_rev_w25_posix_mq::tests::defect_m_w25mq_rev2_am32_stale_needle_is_live
 r_rev_w25_posix_mq::tests::stage_span_reaimed_honestly
 r_rev_w25_posix_timer::tests::stage_span_chain_honest

@@ -1,5 +1,5 @@
 # rev-w25-openat2 paired suite comm -- base = detached e0c18f769
-# (10991p/813f), head = review/w25-openat2 tip.
+# (10991p/813f), head = review/w25-openat2 tip (10993p/826f).
 # Head-only = the review defect pin + the ambient committed-delta
 # expected-red family (corr_scope_*/audit foreign-lane scope guards +
 # r_rev_w16_unsafe_docs::bookkeeping, which trips on any file a review
