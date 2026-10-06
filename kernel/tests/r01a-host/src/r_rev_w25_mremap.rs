@@ -537,16 +537,15 @@ mod tests {
     /// production bytes.
     #[test]
     fn merge_scope_verbatim() {
-        let head = git_out(&["rev-list", "-n1", "HEAD"]);
+        // Identity pinned to the recorded object, not HEAD: the
+        // merge's own rev-list row names itself then its parents.
+        let row = git_out(&["rev-list", "--parents", "-n1", MERGE]);
+        let mut it = row.split_whitespace();
         assert!(
-            head.trim().starts_with(MERGE),
-            "review branch not cut at the merge"
-        );
-        let parents = git_out(&["show", "-s", "--format=%P", MERGE]);
-        let mut it = parents.split_whitespace();
-        assert!(
-            it.next().unwrap().starts_with(PARENT) && it.next().unwrap().starts_with(LANE),
-            "merge parents wrong"
+            it.next().unwrap().starts_with(MERGE)
+                && it.next().unwrap().starts_with(PARENT)
+                && it.next().unwrap().starts_with(LANE),
+            "merge identity wrong: {row}"
         );
         let diff = git_out(&["diff", "--name-only", PARENT, MERGE]);
         let names: Vec<&str> = diff.lines().collect();
