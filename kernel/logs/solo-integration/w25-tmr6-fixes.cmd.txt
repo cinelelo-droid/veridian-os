@@ -1,0 +1,127 @@
+W25-TMR6-FIXES sidecar -- the ext-timer-proven kernel defect implemented
+Lane:      feat/w25-tmr6-fixes (worktree /home/ubuntu/repos/veridian-os-w25-tmr6-fixes)
+Base:      origin/wave1/integration @1bc1edf82 (paired worktree /tmp/w25-tmr6-base, detached)
+Toolchain: nightly-2026-09-02
+Grant:     kernel/src scope authorized for exactly the one ext-timer-correctness
+           proven defect (docs/tracku/EXT_TIMER_CORRECTNESS.md F-TMR-6 row;
+           production-executed witness). ext-smp / w25-ept-fixes precedent:
+           proven defect grants fix.
+
+FIX:
+  F-TMR-6 (kernel TMICT accepted in deadline mode): the guest-APIC
+    runtime's 0x380 arm in kernel/src/vm/guest_apic_runtime.rs stored the
+    written value into timer_initial/timer_current unconditionally.
+    Intel SDM: initial-count writes are ignored while the LVT timer is
+    in TSC-deadline mode (LVTT bits 18:17 == 2). The arm now gates the
+    store on `(bus.local[target].timer_lvt >> 17) & 3 != 2` -- the same
+    contract the VMM-side LAPIC model carries (consumer.rs's
+    `if self.deadline_mode() { return; }`). The x2APIC TMICT MSR (0x838)
+    shares the offset-mapped arm. Count modes (one-shot/periodic) are
+    untouched; the 0xffff deadline MSR and 0x3e0 DCR arms keep their
+    shape (SDM accepts both in every LVTT mode).
+
+SCOPE: kernel/src bytes limited to guest_apic_runtime.rs (pinned by
+  r_w25_tmr6_fixes::scope_kernel_src_limited_to_proven_site).
+  Everything else is records/test domain: r_w25_tmr6_fixes.rs,
+  r_ext_timer.rs defect_m_tmr_6 re-anchor (#[ignore] removed -- pin
+  goes live; Re-aim (w25-tmr6-fixes) tags), lib.rs x3 admits,
+  TRACK-U END row, lane doc, this sidecar, gate logs, .gitignore +2
+  negations. F-TMR-7 (VM-wide door broadcast, F-IRQ-7 class) stays
+  expected-red -- the IRQ-delivery lane's finding; its pin and its
+  3/3/1 product witness are unchanged.
+
+COLLATERAL EXPECTED-RED (integrator-owned, not chased):
+  - The enlarged head-only class every kernel/src-carrying lane
+    triggers: sibling corr/scope pins whose frozen scopes cannot name a
+    successor lane's production file (see PAIRED ATTRIBUTION below).
+  - No lane-specific stale-lexical collateral identified at head: the
+    pre-fix TMICT arm text was not pinned as a forbidden literal.
+
+GATE RESULTS (verbatim tails; full logs kernel/logs/w25-tmr6-fixes/):
+
+Production products (post-fix, products.log):
+RUSTUP_TOOLCHAIN=nightly-2026-09-02 python3 docs/verification/interrupt_projection.py --repo . --harness . --out target/ext-timer-products --timer
+exit 0
+F-TMR-6 kernel count mode: 4 states; 3 transitions; 0 violations; 1 terminal states
+  (was 3/3/1 -- the phantom-count witness is gone; the graph now
+  terminates instead of cutting at the violating edge)
+F-TMR-7 timer recipient: 3 states; 3 transitions; 1 violations
+  (unchanged -- the IRQ lane's witness stays live)
+positive products unchanged bit-for-bit:
+  TMR deadline windows 149797/149796/0; TMR PIT debit 12497/12496/0;
+  TMR RTC divider UIP 99521/99520/0; TMR source door composition
+  18725/18724/0; TMR two-vCPU deadlines HLT 177157/177156/0;
+  TMR prior findings corrected DCR 5/4/0; TMR HZ absolute pacing 10/9/0
+SPEC I2/I3/I6 preserved witnesses: each 2/2/1 (unchanged)
+
+Paired own pins:
+cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/w25-tmr6-base CARGO_BUILD_JOBS=4 CARGO_TARGET_DIR=/tmp/w25tmr6-base-target cargo +nightly-2026-09-02 test --manifest-path /tmp/w25-tmr6-base/kernel/tests/r01a-host/Cargo.toml --lib -- r_ext_timer r_w25_tmr6_fixes
+  (r_ext_timer green at base with defect_m_tmr_6 + defect_m_tmr_7
+  ignored; r_w25_tmr6_fixes does not exist at base -- own-base.log)
+cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-w25-tmr6-fixes CARGO_BUILD_JOBS=4 CARGO_TARGET_DIR=/tmp/w25tmr6-head-target cargo +nightly-2026-09-02 test --manifest-path /home/ubuntu/repos/veridian-os-w25-tmr6-fixes/kernel/tests/r01a-host/Cargo.toml --lib -- r_ext_timer r_w25_tmr6_fixes
+test result: ok. 21 passed; 0 failed; 1 ignored; 0 measured; 12596 filtered out
+  (16 r_ext_timer incl. defect_m_tmr_6 now live-green; defect_m_tmr_7
+  still ignored; 5 r_w25_tmr6_fixes; own-head.log)
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
+  base  /tmp/w25-tmr6-base @1bc1edf82 detached (base-suite.log):
+        test result: FAILED. 11720 passed; 870 failed; 23 ignored;
+        0 measured; 0 filtered out; finished in 173.87s
+  head  feat/w25-tmr6-fixes @c1a4fdab0+ (head-suite.log):
+        test result: FAILED. 11668 passed; 928 failed; 22 ignored;
+        0 measured; 0 filtered out; finished in 175.33s
+  base-only (healed, base-red -> head-green): 0
+  head-only (new red): 58, all integrator-owned classes:
+    frozen-scope / zero-production-bytes class (51):
+      prior lanes' frozen scopes cannot name a successor lane's
+      production file (kernel/src/vm/guest_apic_runtime.rs) -- same
+      class corr-ext-smp-pins' sidecar documents: corr_scope_*,
+      corr_scope_zero_production_bytes, corr_scope_is_records_domain,
+      corr_scope_record_surfaces_only,
+      corr_scope_records_and_declared_surfaces_only,
+      scope_declared_surfaces, scope_zero_frozen_bytes,
+      zero_production_bytes(_rederived), zero_unowned_production_bytes,
+      impl_scope_zero_production, lane_scope_is_evidence_only.
+    TRACK-U census / END-row cascade class (7):
+      r_w10_guest_tick::evidence_and_bookkeeping,
+      r_rev_w10_guest_tick::rev_bookkeeping_end_and_census +
+      rev_kernel_census_rederived (the +1 END row bumps the row
+      census; integrator re-heals at merge -- the F-W25VL-REV-6 /
+      F-W25FS-REV-5 class),
+      r_corr_w25_syncfs::corr_rev5_integrator_healed_at_base (same
+      END-row cascade),
+      r_rev_w25_syncfs::defect_n_w25fs_rev5_merge_cascade_misses +
+      r_rev_w25_vfs_links::defect_n_w25vl_rev6_merge_cascade_misses
+      (the expected-red defect pins that DETECT new cascade misses --
+      red by design at every END row),
+      r_rev_w16_unsafe_docs::bookkeeping (reviewed-lane byte touched).
+  NOTE: the F-TMR-6 flip is invisible to the FAILED comm -- the pin
+  was #[ignore]d at base, not FAILED. It moves ignored -> live-green:
+  base ignored 23 -> head ignored 22 (defect_m_tmr_7 remains ignored,
+  the IRQ lane's witness).
+  (sorted lists kernel/logs/w25-tmr6-fixes/{base,head}-failed.txt;
+  verbatim suite logs {base,head}-suite.log)
+
+GATES:
+  - bash tools/check-abi-freeze.sh: exit 0
+    PASS: frozen surface identical to committed manifest (regen
+    provenance verified); PASS (bound proof @ 3553a7e24ba7)
+    (amendment-backed drift): 8 drifted row(s) covered by 1 new
+    marker(s) -- no host-boundary ABI change: the fix is a condition
+    on an existing register-write arm; no new syscall or ABI surface.
+  - ABI_FREEZE_REPLAY_BASE=1bc1edf82 replay: exit 0, empty provenance
+    walk (abi-freeze-replay.log).
+  - featured build: cargo +nightly-2026-09-02 check -p veridian-kernel
+    --target x86_64-unknown-none --features guest-apic-bus: exit 0,
+    14.21s, 664 warnings all pre-existing (featured-build.log).
+  - cargo +nightly-2026-09-02 check -p vmm_smoke
+    --target x86_64-unknown-none: exit 0, 1.93s, 3 warnings
+    pre-existing (vmm-check.log).
+  - rustfmt --edition 2021 clean on r_w25_tmr6_fixes.rs and on the
+    guest_apic_runtime.rs diff hunk; r_ext_timer.rs + insn.rs carry
+    pre-existing rustfmt drift outside this lane's hunks (untouched).
+  - US-ASCII on authored surfaces (pin lane_bookkeeping asserts
+    SELF_RS + LANE_DOC).
+  - host-bound note: no /dev/kvm on this host -- the products execute
+    the production bodies; live-guest timer delivery remains host-bound
+    (same bound the ext-timer lane recorded).

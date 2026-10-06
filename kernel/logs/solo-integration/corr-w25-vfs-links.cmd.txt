@@ -1,0 +1,240 @@
+LANE:      corr-w25-vfs-links (corr/w25-vfs-links)
+           -- the corrective lane closing the six findings
+           of the hostile review rev-w25-vfs-links
+           (docs/tracku/reviews/w25-vfs-links.md,
+           REVISE 0C/1M/0m/5nn; the review merged at
+           40e7101e4 on wave1/integration and this lane
+           branched off origin/wave1/integration tip
+           1bc1edf82e -- the tip carrying that merge plus
+           the integrator heal, so no fuse was needed).
+           The frozen defect_*_w25vl_rev* pins in
+           kernel/tests/r01a-host/src/r_rev_w25_vfs_links.rs
+           assert the corrected states; this lane's fixes
+           close the five lane-side findings and verify
+           the integrator-healed sixth at base.
+TIMESTAMP: 2026-10-06 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os
+           (lane branched off origin/wave1/integration tip
+           1bc1edf82e -- the tip carrying this review's own
+           merge 40e7101e4)
+BASE:      wave1/integration @1bc1edf82e (paired worktree
+           /tmp/corr-vfs-links-base, detached)
+BRANCH:    corr/w25-vfs-links (lane corr-w25-vfs-links)
+PR:        base wave1/integration, title
+           `corr-w25-vfs-links: x5`
+VERDICT:   five record-surface findings closed lane-side
+           + the sixth verified green at base
+           (integrator-healed). The frozen defect pins
+           assert the FIXED states; the five lane-side
+           ones hold at head.
+
+           Closures:
+           (1) F-W25VL-REV-1 (major): the headline "none
+               of the five name-inode ops was ever the
+               measured object" was falsified by the
+               w25-fsync-dir precedent -- its counted
+               w25fsd rnm/unl marks bind rename(2) and
+               unlink(2)'s own rcs plus dirent readbacks
+               (census rnm=1/unl=1, ledger rn=1);
+               readlink outputs are w25-unshare's
+               measured w25un nsp/dif fields; symlink rcs
+               are w25-openat2's measured w25o2 set l1/l2
+               fields. All four asserting surfaces (the
+               TRACK-U impl row, W25_VFS_LINKS.md, the
+               w25-vfs-links-init.c prologue, and the
+               r_w25_vfs_links.rs prologue) now name the
+               precedent; the lane's true firsts rescope
+               to the link(2) door itself and the
+               hardlink shared-inode identity proof.
+           (2) F-W25VL-REV-2 (nn): the doc's rnm leg +
+               the TRACK-U row + the impl sidecar recorded
+               "both old names answer -ENOENT -- b via
+               open, s via readlink (en=2)". Only b was
+               renamed (b -> c); s was never renamed and
+               still resolves to a's target. The only
+               post-rename probe is w25_open(W25VL_B,
+               ...) -- en=2 is its errno magnitude. The
+               surfaces now name the single b-name open
+               probe.
+           (3) F-W25VL-REV-3 (nn): the doc's sym/rlk
+               literals named symlink("w25vl-a.txt",
+               "/mnt/w25vl-s") + readlink("/mnt/w25vl-s",
+               ...); the persona passes
+               ("/mnt/w25vl-a.txt", "/mnt/w25vl-s.txt")
+               and the wire's rlk n=16 proves the 16-byte
+               absolute target. The doc + sidecar now
+               name the real paths.
+           (4) F-W25VL-REV-4 (nn): the doc's disk.img
+               geometry was falsified three ways ("1 MiB,
+               2048 sectors" / "length 1920 sectors" /
+               "sectors 128..2047"). The doc now names the
+               true geometry: disk.img member 1,114,112 B
+               = 2,176 sectors (the 1 MiB figure is the
+               inner fs.img member), MBR type-0x83
+               partition at LBA 128 length 2048 sectors,
+               ext2 fs spans sectors 128..2175
+               (pack-rerun.txt own-parse).
+           (5) F-W25VL-REV-5 (nn): the TRACK-U impl row's
+               pin column + re-aim cell carried the stale
+               lane-tip measure 4075/187/170 + sha
+               f743e005 + `limit: 4074 -> 4075`. The cells
+               now record the merged-tip measure
+               4076/188/171 PT_LOAD + sha 35c2233c.. +
+               `limit: 4075 -> 4076`.
+           (6) F-W25VL-REV-6 (nn): CLOSED integrator-side
+               at the review merge 40e7101e4 (every
+               armed-cell pin binding `limit: 4075` also
+               binds `limit: 4076`; r_rev_w10_guest_tick's
+               census asserts 997 == the live `|` row
+               count at base). Verified green at base;
+               this lane's own +1 END row re-arms the live
+               census to 998 at head -- the same END-row
+               cascade class the finding recorded,
+               integrator-owned.
+
+SCOPE:     declared fix surfaces
+           docs/tracku/W25_VFS_LINKS.md (falsified
+           literals only) +
+           kernel/logs/solo-integration/w25-vfs-links.cmd.txt
+           (fabricated path gloss + pair-probe claim only)
+           + tools/linux-guest/src/w25-vfs-links-init.c
+           (prologue comment block only) +
+           kernel/tests/r01a-host/src/r_w25_vfs_links.rs
+           (`//!` prologue doc comments only); record
+           surfaces docs/tracku/CORR_W25_VFS_LINKS.md +
+           docs/tracku/reviews/w25-vfs-links.md
+           (append-only `## Corrective addendum
+           (corr-w25-vfs-links)`) +
+           kernel/tests/r01a-host/src/r_corr_w25_vfs_links.rs
+           + lib.rs x3 admits + TRACK-U +1 END row +
+           .gitignore +2 negations + gate logs under
+           kernel/logs/corr-w25-vfs-links/. ZERO
+           kernel/src, shared, libveridian, vmm_smoke, pm,
+           or init bytes. Frozen surfaces byte-identical:
+           r_rev_w25_vfs_links.rs (the defect pins stand
+           verbatim), the carrier pair,
+           rev-w25-vfs-links.cmd.txt, and both
+           kernel/logs/{w25,rev-w25}-vfs-links/ dirs. The
+           scope pin corr_scope_declared_surfaces asserts
+           the committed delta name-list plus comment-only
+           on tools + impl-pin, append-only on the review
+           doc, row-confinement on TRACKER, add-only on
+           lib.rs + .gitignore, and falsified-literal
+           confinement on the doc + sidecar removed lines.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  head-relative self-purity pins on prior lanes reading
+  this lane's committed bytes inside their frozen
+  scopes (corr_scope_* / scope_declared_surfaces /
+  zero_production_bytes classes -- a prior lane's
+  frozen scope cannot name a successor lane's files;
+  the new docs/TRACK-U/lib.rs/sidecar entries trip
+  them by construction), plus the END-row census
+  cascade this lane's own +1 row re-arms
+  (r_rev_w10_guest_tick's census asserts 997 vs live
+  998; the finding's own
+  defect_n_w25vl_rev6_merge_cascade_misses re-arms on
+  the same +1 -- the same cascade class the syncfs and
+  futex lanes recorded), plus the stale armed-literal
+  arms any foreign pin still binds. Named in the
+  paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim;
+  full suite logs + sorted FAILED lists under
+  kernel/logs/corr-w25-vfs-links/):
+  base: /tmp/corr-vfs-links-base detached @ 1bc1edf82e --
+    test result: FAILED. 11720 passed; 870 failed;
+    23 ignored; 0 measured; 0 filtered out; finished in
+    198.43s -- the five lane-fixed defect pins FAILED as
+    expected (asserting the FIXED states on the unfixed
+    base); defect_n_w25vl_rev6 was GREEN at base (the
+    integrator heal held: 997 asserted == 997 live).
+  head: corr/w25-vfs-links @ f1d454792 -- test result:
+    FAILED. 11693 passed; 906 failed; 23 ignored;
+    0 measured; 0 filtered out; finished in 223.45s --
+    all nine r_corr_w25_vfs_links::tests::* ok, the five
+    lane-side defect pins ok; the remaining reds are the
+    ambient sibling-scope wall + the END-row cascade
+    classes (41 head-only names + the shared reds
+    present at base too).
+  base-only (healed by this lane), 5:
+    r_rev_w25_vfs_links::tests::defect_M_w25vl_rev1_name_inode_ops_not_first
+    r_rev_w25_vfs_links::tests::defect_n_w25vl_rev2_rnm_enoent_fabricated
+    r_rev_w25_vfs_links::tests::defect_n_w25vl_rev3_sym_rlk_literals_falsified
+    r_rev_w25_vfs_links::tests::defect_n_w25vl_rev4_disk_geometry_falsified
+    r_rev_w25_vfs_links::tests::defect_n_w25vl_rev5_tracku_pin_cell_stale
+  head-only (sibling frozen-scope/self-purity + END-row
+    census cascade classes, integrator-owned,
+    sanctioned), 41:
+    r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+    r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+    r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+    r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+    r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+    r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+    r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+    r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+    r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+    r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes
+    r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+    r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+    r_corr_w25_futex::tests::corr_scope_declared_surfaces
+    r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+    r_corr_w25_madvise::tests::corr_scope_record_surfaces_only
+    r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+    r_corr_w25_sched::tests::corr_scope_zero_production_bytes
+    r_corr_w25_scm_rights::tests::corr_scope_record_surfaces_only
+    r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+    r_corr_w25_syncfs::tests::corr_rev5_integrator_healed_at_base
+    r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+    r_rev_w10_guest_tick::tests::rev_bookkeeping_end_and_census
+    r_rev_w15_blk_mount::tests::zero_production_bytes
+    r_rev_w15_exception_delivery::tests::zero_production_bytes_rederived
+    r_rev_w15_net_bind::tests::zero_production_bytes_rederived
+    r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+    r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+    r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+    r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+    r_rev_w21_console_open::tests::zero_unowned_production_bytes
+    r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+    r_rev_w25_file_mmap::tests::impl_scope_zero_production
+    r_rev_w25_syncfs::tests::defect_n_w25fs_rev5_merge_cascade_misses
+    r_rev_w25_vfs_links::tests::defect_n_w25vl_rev6_merge_cascade_misses
+    r_sweep_ext_virtq::tests::t::scope_declared_surfaces
+    r_w10_guest_tick::tests::evidence_and_bookkeeping
+    r_w24_http_complete::tests::lane_scope_is_evidence_only
+
+GATES (verbatim tails):
+  * `cargo check -p vmm_smoke`: PASS (Finished `dev`
+    profile in 13.39s; 3 pre-existing warnings).
+  * `cargo +nightly-2026-09-02 check -p init`: PASS
+    (Finished `dev` profile in 0.18s; 2 pre-existing
+    warnings).
+  * paired base-vs-head `r01a-host --lib` (the
+    attribution above): own pins
+    `r_corr_w25_vfs_links::*` green at head (9/9); the
+    five lane-side defect pins FAILED at base -> ok at
+    head (defect-flip-scoped.txt); the only head-only
+    reds are the sibling frozen-scope/self-purity wall
+    plus the END-row census cascade names -- incl. the
+    finding's own
+    `defect_n_w25vl_rev6_merge_cascade_misses`
+    (`w10 census 997 != live 998`, re-armed by this
+    lane's +1 END row; green at base) and the syncfs
+    lane's same-class pair -- integrator-owned.
+  * `bash tools/check-abi-freeze.sh`: PASS -- all 74
+    manifest-touching transition(s) since latest gated
+    manifest commit 3bb2feb4a4e3 are amendment-covered;
+    frozen surface identical to committed manifest
+    (regen provenance verified) -- record surfaces +
+    comment-only prologue edits carry no ABI bytes.
+  * `rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_corr_w25_vfs_links.rs`:
+    clean.
+  * US-ASCII scan on every authored/appended surface:
+    clean (pin file, corr doc, sidecars, review addendum,
+    doc + TRACKER + lib.rs added lines).

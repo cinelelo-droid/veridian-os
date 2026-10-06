@@ -415,3 +415,38 @@ TRACK-U `|` row count. Pin:
   `suite-failed-diff.txt` / `suite-healed-diff.txt` --
   this review's own paired suite records (base
   `eadddc2b6` vs this lane's head).
+
+## Corrective addendum (corr-w25-vfs-links)
+
+Lane `corr/w25-vfs-links` (branched off
+`origin/wave1/integration` tip `1bc1edf82e` -- the tip
+carrying this review's own merge `40e7101e4` plus the
+integrator heal, so no fuse was needed) closes the five
+lane-side findings; F-6 was integrator-healed at this
+review's merge and is verified green at base. The frozen
+`defect_*_w25vl_rev*` pins assert the healed states; the
+five lane-side ones hold at this lane's head. Closures
+keyed to the FIXED clauses verbatim.
+
+| id | status | closure |
+|----|--------|---------|
+| F-W25VL-REV-1 | CLOSED | all four surfaces asserting the falsified novelty claim now name the measured-object precedents: the TRACK-U row, lane doc, init.c prologue, and impl-pin prologue record that w25-fsync-dir's counted `w25fsd rnm`/`unl` marks already bound rename(2)/unlink(2)'s own rcs plus dirent readbacks (census rnm=1/unl=1, ledger rn=1), that readlink(2) outputs are w25-unshare's measured `w25un nsp`/`dif` fields, and that symlink(2) rcs are w25-openat2's measured `w25o2 set` l1=/l2= fields; the lane's true firsts are rescoped to the link(2) door itself and the hardlink shared-inode identity proof |
+| F-W25VL-REV-2 | CLOSED | the lane doc's rnm leg, the impl sidecar gloss, and the TRACK-U row now record the single post-rename probe: the renamed b-name answers -ENOENT on open (`en=2` is that one probe's errno magnitude); the s-name was never renamed and still resolves to a's target -- no readlink(s) probe exists in the persona (`w25_open(W25VL_B, ...)` is the only post-rename probe; `w25vl_readlink(` has exactly one call site, the rlk stage) |
+| F-W25VL-REV-3 | CLOSED | the lane doc + impl sidecar name the persona's real absolute paths -- `symlink("/mnt/w25vl-a.txt", "/mnt/w25vl-s.txt")` and `readlink("/mnt/w25vl-s.txt", ...)`; the wire's own `w25vl rlk n=16` proves the 16-byte absolute target (a relative "w25vl-a.txt" target would be 11 bytes) |
+| F-W25VL-REV-4 | CLOSED | the lane doc names the true packed geometry (own-parse in `kernel/logs/rev-w25-vfs-links/pack-rerun.txt`): the `disk.img` member is 1,114,112 B = 2,176 sectors (the 1 MiB figure is the inner fs.img member), the MBR type-0x83 partition sits at LBA 128 with length 2048 sectors (the kernel's own wire `pz=2048` agrees), and the ext2 filesystem spans sectors 128..2175 -- all three falsified literals ("1 MiB, 2048 sectors" / "length 1920 sectors" / "sectors 128..2047") are gone |
+| F-W25VL-REV-5 | CLOSED | the TRACK-U row's pin column now records the merged-tip measure (4076/188/171 PT_LOAD + ELF sha `35c2233c..`) and its re-aim cell records `init/src/loader.rs` `limit: 4075 -> 4076`; the stale lane-tip literals (4075/187/170 + `f743e005` + `limit: 4074 -> 4075`) are gone from the row |
+| F-W25VL-REV-6 | CLOSED | integrator-healed at this review's merge `40e7101e4`: every pin binding the armed cell `limit: 4075` now also binds `limit: 4076`, and `r_rev_w10_guest_tick`'s census asserts 997 == the live TRACK-U `|` row count; verified green at base, no lane edit owed. Note: this lane's own +1 END row re-arms the live census to 998 at head -- the same END-row cascade class this finding recorded; the integrator re-heals at this lane's merge |
+
+Defect pins:
+`defect_M_w25vl_rev1_name_inode_ops_not_first`,
+`defect_n_w25vl_rev2_rnm_enoent_fabricated`,
+`defect_n_w25vl_rev3_sym_rlk_literals_falsified`,
+`defect_n_w25vl_rev4_disk_geometry_falsified`,
+`defect_n_w25vl_rev5_tracku_pin_cell_stale`,
+`defect_n_w25vl_rev6_merge_cascade_misses` in
+`kernel/tests/r01a-host/src/r_rev_w25_vfs_links.rs` -- the
+first five flip green lane-side (paired base-vs-head suite
+comm, verbatim under `kernel/logs/corr-w25-vfs-links/`);
+the sixth is green at base (integrator heal) and re-arms
+head-only on this lane's +1 END row -- the same
+integrator-owned cascade class, not a lane defect.
