@@ -245,9 +245,73 @@ GATES (verbatim records):
     verbatim tails + classified reds in the second-pass
     section below.
 
-SECOND PASS (post-commit clean tree):
-  recorded in the amend note below -- the paired comm diff
-  runs against the committed head once the lane tip exists.
+SECOND PASS (post-commit clean tree @ 43a845da8):
+  head (lane, committed): HEAD verbatim tail:
+    `test result: FAILED. 10919 passed; 848 failed; 19 ignored; 0 measured; 0 filtered out; finished in 61.46s`
+  base (merge-tip worktree db5a98f4e): BASE verbatim tail:
+    `test result: FAILED. 10944 passed; 814 failed; 19 ignored; 0 measured; 0 filtered out; finished in 53.07s`
+  paired FAILED-set comm diff (sorted names, comm -23/-13;
+    sorted lists committed at
+    kernel/logs/w25-landlock/gate/{head,base}.failed.txt):
+    0 healed; 34 newly-red, every name a classified
+    expected-red class (listed, not fixed):
+    - committed-delta scope/record pins x33 (n-AM24-5 class:
+      corr_scope_*/zero_production_bytes/
+      zero_unowned_production_bytes/impl_scope_zero_production/
+      lane_scope_is_evidence_only/bookkeeping literals --
+      these pins assert the merge-tip delta surface and go red
+      on the next lane's arrival by design; the healing pass
+      is the successor's):
+      r_corr_ext_smp_pins::corr_scope_declared_surfaces
+      r_corr_w24_blk_persist_verify::corr_scope_zero_production_bytes
+      r_corr_w24_boot_gen3::corr_scope_is_records_domain
+      r_corr_w24_dns_udp::corr_scope_zero_production_bytes
+      r_corr_w24_http_complete::corr_scope_zero_production_bytes
+      r_corr_w24_hvc0_input::corr_scope_zero_production_bytes
+      r_corr_w24_post_exec_io::corr_scope_is_records_domain
+      r_corr_w25_blk_write_path::corr_scope_zero_production_bytes
+      r_corr_w25_dns_resolve::corr_scope_records_and_declared_surfaces_only
+      r_corr_w25_eventfd::corr_scope_record_surfaces_only
+      r_corr_w25_exit_freeze::corr_scope_zero_production_bytes
+      r_corr_w25_fifo_pipe::corr_scope_record_surfaces_only
+      r_corr_w25_fileio_persist::corr_scope_record_surfaces_only
+      r_corr_w25_ipv6::corr_scope_declared_surfaces
+      r_corr_w25_rtc_wallclock::corr_scope_zero_production_bytes
+      r_corr_w25_sched::corr_scope_zero_production_bytes
+      r_corr_w25_signalfd::corr_scope_record_surfaces_only
+      r_corr_w25_splice::corr_scope_record_surfaces_only
+      r_corr_w25_sysv_msq::corr_scope_record_surfaces_only
+      r_corr_w25_sysv_shm::corr_scope_record_surfaces_only
+      r_rev_w15_blk_mount::zero_production_bytes
+      r_rev_w15_exception_delivery::zero_production_bytes_rederived
+      r_rev_w15_net_bind::zero_production_bytes_rederived
+      r_rev_w16_nohz_broadcast::zero_production_bytes
+      r_rev_w16_unsafe_docs::bookkeeping
+      r_rev_w20_pdptr_shadow::zero_unowned_production_bytes
+      r_rev_w21_blk_write::zero_unowned_production_bytes
+      r_rev_w21_cf9_reset::zero_unowned_production_bytes
+      r_rev_w21_console_open::zero_unowned_production_bytes
+      r_rev_w22_blk_persist::zero_unowned_production_bytes
+      r_rev_w25_file_mmap::impl_scope_zero_production
+      r_w24_http_complete::lane_scope_is_evidence_only
+      r_w25_vcpu_inject::scope_zero_production_bytes
+    - superseded stage_span literal pins x1: this lane's
+      FEATURED re-measure moved the armed band limit 4053 ->
+      4054 (demand 166), so the pin still re-derived against
+      the 4053-era literal flips by design:
+      r_w25_pidfd::tests::stage_span_reaimed
+      (the m38-audit stage_span pins pidfd's own diff tripped
+      are stale-red at both ends here -- same class, not
+      newly-red.)
+    - ZERO defect-residual pins tripped.
+  own pins: r_w25_landlock x9 all green on the head run.
+  abi-freeze verbatim tail (post-commit run, real exit 0):
+    `PASS (bound proof @ 3553a7e24ba7) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)`
+    `PASS: no manifest-touching commits since latest gated manifest commit 3553a7e24ba7 -- provenance walk empty`
+    `PASS: frozen surface identical to committed manifest (regen provenance verified)`
+    (the middle line's verbatim separator is the UTF-8 em-dash
+    U+2014 the script itself emits; transcribed `--` here to
+    hold this sidecar's US-ASCII pin)
 
 # Post-push CI disclosure: GitHub Actions is failing repo-wide
 # at runner provisioning at push time -- the tcg-boot-smoke job
