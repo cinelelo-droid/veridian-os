@@ -88,7 +88,7 @@ the rc verbatim -- `w25xa <stage> ... ok=<0|1>` with a
 trailing space, census arms in `vmm_smoke/src/linux_leg.rs`
 scanning the stage needles at both the THR-line site and
 the tail-flush mirror. The `[vmm_smoke] w25xa done:`
-census line counts all twenty stage marks plus the
+census line counts all nineteen stage marks plus the
 refusal-door counter and the `sx`/`gx`/`lx`/`rx`
 per-family ledgers parsed from the persona's own `cnt`
 mark.

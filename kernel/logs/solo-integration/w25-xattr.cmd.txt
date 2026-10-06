@@ -36,24 +36,6 @@ GOAL EVIDENCE (verbatim, carrier log):
   :50296  [guest] veridian-ldd guest: w25xa cls rc=0 ok=1
   :51530  [guest] veridian-ldd guest: w25xa cnt sx=8 gx=10 lx=3 rx=3 ok=1
   :54657  [guest] veridian-ldd guest: w25xa all ini=1 mnt=1 sd=1 set=1 get=1 up2=1 lst=1 eno=1 ndt=1 crp=1 lsu=1 lnk=1 fds=1 rmv=1 lrm=1 frm=1 cls=1 cnt=1 ok=1
-  :33068  [guest] veridian-ldd guest: w25xa mnt rc=0 ok=1
-  :33072  [guest] veridian-ldd guest: w25xa sd fd=3 wr=5 cl=0 ln=0 ok=1
-  :33076  [guest] veridian-ldd guest: w25xa set rc=0 ok=1
-  :33080  [guest] veridian-ldd guest: w25xa get sz=5 rc=5 eq=1 txt=hello ok=1
-  :33084  [guest] veridian-ldd guest: w25xa up2 src=0 vrc=6 eq=1 ok=1
-  :33088  [guest] veridian-ldd guest: w25xa lst rc=11 hit=1 ok=1
-  :33092  [guest] veridian-ldd guest: w25xa eno rc=-2 ok=1
-  :33096  [guest] veridian-ldd guest: w25xa ndt rc=-61 ok=1
-  :33100  [guest] veridian-ldd guest: w25xa crp cr=-17 rp=-61 ok=1
-  :33104  [guest] veridian-ldd guest: w25xa lsu rc=-1 ok=1
-  :33108  [guest] veridian-ldd guest: w25xa lnk src=0 fol=-61 v=3 eq=1 hit=1 ok=1
-  :33112  [guest] veridian-ldd guest: w25xa fds fd=3 src=0 grc=2 eq=1 hit=1 ok=1
-  :33116  [guest] veridian-ldd guest: w25xa rmv rc=0 vrc=-61 ok=1
-  :33120  [guest] veridian-ldd guest: w25xa lrm rc=0 vrc=-61 ok=1
-  :33124  [guest] veridian-ldd guest: w25xa frm rc=0 vrc=-61 cl=0 ok=1
-  :33128  [guest] veridian-ldd guest: w25xa cls rc=0 ok=1
-  :33132  [guest] veridian-ldd guest: w25xa cnt sx=8 gx=10 lx=3 rx=3 ok=1
-  :33136  [guest] veridian-ldd guest: w25xa all ini=1 mnt=1 sd=1 set=1 get=1 up2=1 lst=1 eno=1 ndt=1 crp=1 lsu=1 lnk=1 fds=1 rmv=1 lrm=1 frm=1 cls=1 cnt=1 ok=1
 
   Read-out of the wire, end to end (every rc is the kernel's
   own verdict verbatim):
@@ -118,7 +100,7 @@ GOAL EVIDENCE (verbatim, carrier log):
 
 CENSUS LINE (verbatim):
   [vmm_smoke] w25xa done: ini=1 mnt=1 sd=1 set=1 get=1 up2=1 lst=1 eno=1 ndt=1 crp=1 lsu=1 lnk=1 fds=1 rmv=1 lrm=1 frm=1 bnd=0 cls=1 cnt=1 all=1 sx=8 gx=10 lx=3 rx=3
-  All twenty stage counters are 1 (each counted mark emitted
+  All nineteen stage counters are 1 (each counted mark emitted
   exactly once, counted AFTER the rc check per lane
   convention). bnd=0 is the honest bound door: no
   -ENOSYS/-EPERM refusal ever fired -- a zero is the refusal
@@ -192,7 +174,7 @@ FOREIGN STAGED FEEDS:
   /dev/ttyS0 ONLY for the TCSETS echo-off during hush() and
   never reads the console -- delivered-and-unconsumed, inert
   by construction. Recorded, not asserted. The sibling lanes'
-  censuses print all-zero on this run (fifty zeroed
+  censuses print all-zero on this run (56 zeroed
   `[vmm_smoke] w25** done:` lines; e.g. `w25cp done:
   ini=0 get=0 ... pc=0`, `w25gr done: ini=0 ... rqf=0 rqb=0
   rqq=0`, `w25ma done: ini=0 ... files=0`) -- honest zeros:

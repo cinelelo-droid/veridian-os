@@ -1,0 +1,202 @@
+LANE:      corr-w25-xattr (corr/w25-xattr)
+           -- the corrective lane closing the four
+           findings of the hostile review
+           rev-w25-xattr
+           (docs/tracku/reviews/w25-xattr.md, verdict
+           REVISE -- 0C/0M/0m/4nn). The frozen
+           defect_n_w25xa_rev* pins in
+           kernel/tests/r01a-host/src/
+           r_rev_w25_xattr.rs assert the corrected
+           states; this lane's fixes close the
+           findings.
+TIMESTAMP: 2026-10-06 UTC
+RUNNER:    worktree
+           /home/ubuntu/repos/veridian-os-corr-w25-xattr
+           (lane branched off origin/wave1/integration
+           tip 62ef731dd -- the review's own merge)
+BASE:      wave1/integration @62ef731dd (paired
+           worktree /tmp/corr-w25xa-base, detached)
+BRANCH:    corr/w25-xattr (lane corr-w25-xattr)
+PR:        base wave1/integration, title
+           `corr-w25-xattr: x4`
+VERDICT:   the four findings closed -- all fixed on
+           this lane's surfaces, and every defect pin's
+           FIXED condition holds at head.
+
+           Closure:
+           (1) F-W25XA-REV-1 (nn, record-only): the
+               sidecar's second GOAL-EVIDENCE block
+               cited every stage mark at
+               :33068-:33136 on a fixed 4-line stride
+               -- those carrier lines are
+               `[HYP]`/`[vmm_smoke]` lines, not marks
+               (the true slice :33064->:54657 sits
+               directly above). Fixed: the duplicated
+               block dropped; every `:NNNNN` `w25xa`
+               citation left resolves to a `w25xa`
+               carrier line.
+           (2) F-W25XA-REV-2 (nn, record-only): the
+               `Re-aim (w25-xattr union)` clause was
+               committed twice by the lane's own fuse;
+               by this lane's base the union merges had
+               dropped the chronological copy's text,
+               leaving the stale pre-ext-virtq copy
+               plus two orphaned `*/` closers
+               (`aabcc*/ */` and `f1eb13 */  */`).
+               Fixed: one clause, seated after the
+               integrator-ext-virtq clause and before
+               w25-userfaultfd's, orphans cleaned.
+           (3) F-W25XA-REV-3 (nn, record-only): the
+               stage-vs-bound overcount on three
+               surfaces -- the lane doc's "all twenty
+               stage marks" (21 for a 20-field census),
+               the sidecar's "All twenty stage counters
+               are 1" under a census line carrying
+               bnd=0 (nineteen are 1), and the TRACK-U
+               impl row gluing `bnd` inside the marks
+               enumeration. The machinery's twenty arm
+               scans are the nineteen stage marks +
+               the `bnd` refusal door (zero `w25xa bnd `
+               wire lines). Fixed: doc + sidecar record
+               nineteen; the row lists `+ bnd refusal
+               door` outside the enumeration.
+           (4) F-W25XA-REV-4 (nn, record-only): the
+               sidecar recorded "fifty zeroed" sibling
+               `w25* done:` lines; the committed
+               carrier's true all-zero count is 56 of
+               59 (w25rtc boot probes, w25mf u64::MAX
+               refusal sentinels, and w25xa itself are
+               the nonzero three). Fixed: the sidecar
+               records 56.
+
+FINDINGS CLOSED: 4 / 4
+  F-W25XA-REV-1 (nn) lane-side -- impl sidecar's
+    duplicated evidence block dropped; every surviving
+    citation resolves
+  F-W25XA-REV-2 (nn) lane-side -- loader mega-line
+    clause singleton at the chronological seat; orphan
+    `*/` closers cleaned
+  F-W25XA-REV-3 (nn) lane-side -- doc + sidecar + impl
+    row record nineteen stage marks + bnd refusal door
+  F-W25XA-REV-4 (nn) lane-side -- impl sidecar records
+    the true all-zero count 56
+
+SCOPE: record surfaces only. Zero kernel/src / shared /
+  libveridian / vmm_smoke / tools bytes. The sole
+  `init/` byte is the clause relocation inside the
+  loader mega-line's comment text (one line rewritten;
+  the clause body verbatim, the armed `limit: 4063`
+  literal and every sibling clause untouched). The
+  frozen review pin file (r_rev_w25_xattr.rs) and the
+  impl pin file (r_w25_xattr.rs) are byte-identical;
+  the review doc delta is append-only
+  (`## Corrective addendum (corr-w25-xattr)` at END,
+  zero deletions); the TRACK-U delta is the impl row's
+  marks-enumeration heal plus the new
+  `| corr-w25-xattr |` END row; the healed surfaces
+  (lane doc, impl sidecar, loader mega-line) carry
+  exactly the fix-site deltas; the persona sources,
+  pack script, uart header, and the whole
+  kernel/logs/w25-xattr/ carrier evidence are
+  byte-identical. Everything else sits on declared
+  record surfaces (.gitignore negations, corr doc, this
+  sidecar, the corr pin file + lib.rs x3 admits, gate
+  logs under kernel/logs/corr-w25-xattr/). Zero
+  emitted-byte change -- no corrective carrier re-run
+  or persona re-pack owed; the committed carrier stays
+  the runtime evidence.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  head-relative self-purity pins on prior lanes reading
+  this lane's committed bytes inside their frozen
+  scopes (corr_scope_* / bookkeeping / docs-guard
+  classes -- a prior lane's frozen scope cannot name a
+  successor lane's files; the new docs/TRACK-U/lib.rs/
+  kernel-tests entries trip them by construction), plus
+  the armed-literal drift class the w25-userfaultfd
+  union's `limit: 4063` re-aim left red at base
+  (e.g. r_corr_w25_seccomp's provenance-END pin, which
+  still expects the xattr clause at the prov-chain END
+  -- the w25-userfaultfd clause now holds that seat at
+  both ends; base-carried drift, not this lane's to
+  re-aim). Named in the paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim;
+  full suite logs + sorted FAILED lists under
+  kernel/logs/corr-w25-xattr/):
+  base: /tmp/corr-w25xa-base detached @ 62ef731dd --
+    `test result: FAILED. 11285 passed; 858 failed; 19
+    ignored; 0 measured; 0 filtered out; finished in
+    241.42s`
+  head: corr/w25-xattr committed tip --
+    `test result: FAILED. 11266 passed; 884 failed; 19
+    ignored; 0 measured; 0 filtered out; finished in
+    238.68s`
+  base-only (healed -- the four defect pins flip
+    green):
+    r_rev_w25_xattr::tests::defect_n_w25xa_rev1_sidecar_mark_block
+    r_rev_w25_xattr::tests::defect_n_w25xa_rev2_loader_clause_dup
+    r_rev_w25_xattr::tests::defect_n_w25xa_rev3_twenty_overcount
+    r_rev_w25_xattr::tests::defect_n_w25xa_rev4_zeroed_count
+  head-only (sibling frozen-scope/self-purity classes,
+    integrator-owned, sanctioned -- prior lanes' head-
+    relative guards reading this lane's committed
+    bytes: init/src/loader.rs inside their
+    zero-production windows, the new corr doc/END row/
+    END decl inside their declared-surface and
+    bookkeeping guards):
+    r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+    r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+    r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+    r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+    r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+    r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+    r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+    r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+    r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+    r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes
+    r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+    r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+    r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+    r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+    r_corr_w25_sched::tests::corr_scope_zero_production_bytes
+    r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+    r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+    r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+    r_rev_w21_console_open::tests::zero_unowned_production_bytes
+    r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+    r_rev_w25_file_mmap::tests::impl_scope_zero_production
+    r_rev_w25_xattr::tests::rev_bookkeeping
+    r_sweep_ext_virtq::tests::t::scope_declared_surfaces
+    r_w24_http_complete::tests::lane_scope_is_evidence_only
+    r_w25_vcpu_inject::tests::scope_zero_production_bytes
+
+GATES (verbatim tails):
+  * paired base-vs-head `r01a-host --lib` (the
+    attribution above): own pins
+    `r_corr_w25_xattr::*` 7/7 green at tip; base-only =
+    the four defect_* closures
+  * `bash tools/check-abi-freeze.sh` -- PASS (bound
+    proof @ 3553a7e24ba7; no manifest-touching commits
+    since; frozen surface identical)
+  * `cargo +nightly-2026-09-02 check -p vmm_smoke
+    --target x86_64-unknown-none` -- Finished `dev`
+    profile in 18.77s, exit 0 (the `future-incompat`
+    note on vendored core is ambient and pre-existing)
+  * `cargo +nightly-2026-09-02 check --manifest-path
+    init/Cargo.toml --target x86_64-unknown-none` --
+    Finished `dev` profile in 0.37s, exit 0
+  * `rustfmt --edition 2021` on
+    kernel/tests/r01a-host/src/r_corr_w25_xattr.rs --
+    clean
+  * US-ASCII: every authored file scans zero non-ASCII
+    bytes (TRACK-U/.gitignore/lib.rs/loader.rs carry
+    pre-existing non-ASCII; this lane's authored files
+    and appended lines are ASCII).
+
+test result: FAILED. 11266 passed; 884 failed; 19 ignored; 0 measured; 0 filtered out; finished in 238.68s

@@ -1619,3 +1619,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # comms under kernel/logs/rev-w25-userfaultfd/).
 !kernel/logs/rev-w25-userfaultfd/**/*.log
 !kernel/logs/rev-w25-userfaultfd/**/*.txt
+
+# corr-w25-xattr lane gate logs (paired suite tails +
+# sorted FAILED lists live under
+# kernel/logs/corr-w25-xattr/).
+!kernel/logs/corr-w25-xattr/**/*.log
+!kernel/logs/corr-w25-xattr/**/*.txt
