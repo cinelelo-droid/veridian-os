@@ -1,0 +1,210 @@
+# rev-w25-fsync-dir -- hostile independent review of
+# w25-fsync-dir (merged at 70e263bfa onto wave1/integration;
+# parents 21bf28208 integration side and 6d5ef82276 the lane
+# tip; lane base 487b25b25, lane-authored window
+# 487b25b25..6d5ef82276 = commits 5bf05e0a2 + 6d5ef82276).
+# Sidecar file: the solo-integration convention is a cmd.txt
+# per lane -- this records what was re-derived and the
+# live-check read-out.
+
+TIMESTAMP: 2026-10-06 UTC (hostile re-derivation + paired suite)
+BRANCH:    review/w25-fsync-dir (off wave1/integration tip
+           70e263bfa -- the reviewed merge itself)
+LANE:      w25-fsync-dir-rev
+PR BASE:   wave1/integration
+VERDICT:   REVISE -- 0C/1M/0m/2nn; ONE MAJOR plus two
+           nits. F-1 (major) -- the TRACK-U row's + the lane
+           doc's + the sidecar VERDICT's headline claim
+           "the FIRST fsync(2)/fdatasync(2) on DIRECTORY fds
+           e2e in the guest" is falsified: fsync on a
+           directory fd was already the measured object --
+           w25-file-mmap's `w dsy` stage opens the parent dir
+           O_RDONLY|O_DIRECTORY (w25-fmmap.c :305) and
+           fsyncs it (:306 `fm_fsync((int)dfd)`), emitting
+           the dirfsync's own rc as the counted census mark
+           `w25fm w dsy rc=` (:307; census arms at linux_leg
+           :10589 + :16407 + :22734; TRACK-U
+           `| w25-file-mmap |` itself documents "directory
+           fsync `w dsy rc=0` (commits the `fmap.bin`
+           dirent)"). The novelty
+           paragraph compounds it twice: it mis-attributes
+           `w dsy` to w24-fileio-persist (the mark is
+           w25-file-mmap's) and misdescribes it as a
+           regular-fd flush (`w dsy` IS the dirfsync; the
+           same leg's `w fsy` is the regular-fd fsync).
+           fdatasync (zero hits at P1), the dirent-delta
+           readback proofs, and the refusal taxonomy are the
+           lane's true firsts -- the substance stands, the
+           headline does not. FIXED: surfaces name the w25fm
+           precedent. F-2 (nn) -- the grafted clause records
+           "grew the union ELF two pages (first LOAD
+           139 -> 141)" -- falsified antecedent: the
+           unioned-upon tip already measured first LOAD 140
+           (lane base 487b25b25 ELF sha fa505229b1.. rebuilt
+           byte-exact); true growth ONE page; "139" is the
+           stale w25-fadvise LANE-TIP measure carried into
+           the clause (the fadvise merge's own armed rebuild
+           landed 140). The armed band 3888..4073 and BOTH
+           recorded ELF shas verify true -- a provenance nit,
+           not an arm defect. F-3 (nn) -- TRACK-U records
+           "7 tests" vs the committed 8 #[test] fns
+           (F-W25FA-REV-4 class, second instance). Every
+           mechanism, evidence and bookkeeping claim
+           otherwise verified TRUE -- including the
+           F-W25FA-REV-1-class trap: THIS merge's recorded
+           merged-tip ELF sha 6a19e8f4.. reproduces
+           byte-exact and the armed 4073 = 3888 + 185 covers
+           true demand exactly.
+
+REVIEWED SURFACES (committed tree, never trusted):
+  init/src/loader.rs                              armed-cell clause
+    (base: 3888, limit: 4073; lane clause 168 PT_LOAD =
+    demand 185, band 3888..4073, limit 4072->4073; integrator
+    clause merged-tip sha 6a19e8f4..)
+  tools/linux-guest/src/w25-fsync-dir-init.c      persona (604 ln)
+  tools/linux-guest/src/w25-fsync-dir-uart.h      door ABI header
+  tools/linux-guest/pack-w25-fsync-dir-initramfs.sh pack 0755
+  vmm_smoke/src/linux_leg.rs                      census machinery
+    (dec_field :11180; 19 decls :14038..; 15 arms x2 sites
+    :19155-:19201 + :25365-:25411; fs/fd/dr/rn parses x2;
+    `w25fsd done:` print :28358 after w25fa :28302)
+  kernel/tests/r01a-host/src/r_w25_fsync_dir.rs   impl pins (8/8)
+  kernel/logs/w25-fsync-dir/carrier-release.host-smp1-m768.log
+    94,338 ln sha256 68b519a5.. + .cmd.txt
+  kernel/logs/w25-fsync-dir/comm-head-only.txt (39) +
+    comm-healed.txt (0) + suite-{base,head}-failed.txt
+  kernel/logs/solo-integration/w25-fsync-dir.cmd.txt  sidecar
+  docs/tracku/W25_FSYNC_DIR.md + TRACK-U row + lib.rs admits
+
+RE-DERIVED (all TRUE unless flagged):
+  merge identity + exact 17-file merge-side set; lane-authored
+    window 487b25b25..6d5ef82276 == the merge's own authored
+    set; zero kernel/src/shared/libveridian bytes; the
+    integrator's only change outside the file set is the
+    loader mega-line graft (clause text + armed literal).
+  all seventeen sidecar needle offsets byte-exact (w25rz x3
+    :30319/:31235/:32006 -> ini:33086 mkd:33990 dfd:34893
+    crt:35962 fsy:36976 rnm:38100 fda:39113 unl:40237
+    fil:41141 ebf:42066 eiv:43014 ero:44204 cls:45086
+    cnt:46341 all:48852 -> `w25fsd done:` :94330 ->
+    teardown :94338); every mark a singleton; `w25fsd fail `
+    never fired.
+  every field decode verbatim (ebf rc=-9 EBADF; eiv rc=-22
+    EINVAL NOT ESPIPE; ero mrc=0 frc=0 drc=0; cls u=7
+    decomposed rofd-closed-before-umount; cnt fs=6 fd=2
+    dr=23 rn=1; all-ones aggregate).
+  emit-after-check line-by-line (13 v_*/emit pairs); `fail`
+    parks before HALT and the `w25fsd fail <stage>` token
+    sits between prefix and stage -- cannot alias a counted
+    mark; w25rz hush uncounted (the `w25fsd` prefix never
+    armed on those lines).
+  census machinery + done-print order (after w25fa's at
+    :28302/:28358); space-prefixed ledger needles cannot
+    alias the stage fields.
+  persona door ledger re-derived: 6 fsync + 2 fdatasync call
+    sites == fs=6/fd=2 (incl. ebf's fsync on the just-closed
+    zfd + eiv's fsync on a pipe end + ero's ro-mount pair);
+    dr=23 = 11 direct `n_dr++` + 6 dirent_has sweeps x2 per
+    call (open + getdents64); rn=1 = rnm's rename; self-check
+    `n_fs == 5 + ro_ran && n_fd == 1 + ro_ran && n_dr ==
+    22 + ro_ran && n_rn == 1` (:552-554) reproduces the wire
+    fields.
+  uapi constants vs the persona ABI (fsync=74 fdatasync=75
+    rename=82 mkdir=83 rmdir=84 unlink=87 umount2=166
+    getdents64=217 lseek=8; O_DIRECTORY=00200000
+    O_CREAT=0100 O_TRUNC=01000 MS_RDONLY=1 SEEK_SET=0;
+    EBADF=9 EINVAL=22 EROFS=30) -- all x86_64-verbatim.
+  host-kernel probe on this box (Linux 6.8.0-1061-aws):
+    fsync(dirfd)=0, fdatasync(dirfd)=0, fsync(regfd)=0,
+    closed dirfd -> -EBADF (9), pipe end -> -EINVAL (22 not
+    ESPIPE), and -- via `unshare -rm` + ramfs -o ro over a
+    tmpfs dir -- fsync + fdatasync on an MS_RDONLY dirfd
+    BOTH rc=0 (the ero door host-verified, matching the
+    sidecar's own record).
+  pack re-run verbatim: init sha d171935c.. AND cpio sha
+    621254e2.. BOTH byte-exact -- persona + toolchain +
+    packer provably the lane's own.
+  novelty at base: `w25fsd` + `fdatasync` zero hits at P1
+    21bf28208 (the true firsts); BUT `w25fm w dsy` dirfsync
+    precedent present (F-1).
+  stage_span re-derived by independent rebuild THREE ways
+    (the F-W25UF-REV-1/F-W25FA-REV-1 lesson: never trust the
+    recorded tips): lane tip 6d5ef82276 -> sha 970c9dc8..
+    BYTE-EXACT the clause record (168 PT_LOAD pages
+    141+16+11, demand 185); lane base 487b25b25 -> sha
+    fa505229b1.. byte-exact (140 first LOAD -- NOT the
+    clause's "139"; F-2); merged tip 70e263bfa -> sha
+    6a19e8f4.. byte-exact (168 PT_LOAD = demand 185 = armed
+    3888..4073 exact cover). The fadvise-era critical does
+    NOT recur: this integrator graft re-measured honestly
+    (4072 -> 4073 reflects the true +1 page union growth
+    over P1's healed 4072).
+  foreign census on the run's own wire: `w25fa done:`
+    all-zero :94329 (honest, the named example); w25rtc
+    :94276 ambient-nonzero + w25mf :94280 u64::MAX sentinels
+    BOTH NAMED in the sidecar's disclosure -- the
+    F-W25FA-REV-2 fix held.
+  suite records: suite-base-487b2-failed.txt 882 ln +
+    suite-head-failed.txt 921 ln + comm-head-only.txt 39 ln
+    (36 foreign scope guards + 3 stage_span supersession
+    literals, all corr/rev-scope classes) + comm-healed.txt
+    EMPTY, verbatim tails; r_w25_fsync_dir green at head.
+  bookkeeping: TRACK-U +1 END row + lib.rs x3 (sorted MODS
+    between r_w25_fork_exec/r_w25_getrandom + sorted ROWS
+    between `| w25-fork-exec-rev |`/`| w25-getrandom |` +
+    END decl + comment) + .gitignore +2 + docs/tracku/
+    W25_FSYNC_DIR.md + impl sidecar -- all present;
+    `w25-fsync-dir: x1` conventional marker.
+
+FINDINGS (expected-red defect pins asserting FIXED state):
+  defect_M_w25fsd_rev1_dirfsync_not_first      (F-1, major)
+  defect_n_w25fsd_rev2_first_load_overstated   (F-2, nn)
+  defect_n_w25fsd_rev3_tracku_test_count       (F-3, nn)
+
+PAIRED SUITE (cd /tmp; RUST_MIN_STACK=16777216;
+R01A_HOST_REPO_ROOT=<wt>; per-leg CARGO_TARGET_DIR;
+`cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib`):
+  base (detached 21bf28208 = 70e263bfa~1): 11511 passed /
+    907 failed / 21 ignored.
+  head (this lane's tree): 11536 passed / 912 failed / 21
+    ignored.
+  head-only red set (suite-failed-diff.txt, 6): the three
+    defect_*_w25fsd_rev* pins EXPECTED-RED + three ambient
+    committed-delta supersessions (r_rev_w25_fadvise::{
+    rev_bookkeeping -- END-row displaced by this lane's row,
+    stage_span_chain_verbatim -- armed 4072 superseded by
+    4073}, r_rev_w25_ppoll::census_machinery_verbatim --
+    w25pp arm literals :18967/:25126 superseded to
+    :19020/:25232 by the reviewed merge's own census graft).
+  Healed set (suite-healed-diff.txt, 1):
+    r_rev_w20_pdptr_shadow::zero_unowned_production_bytes --
+    red at the detached base, green at head; ambient window
+    artifact (the pin diffs origin/wave1/integration..HEAD,
+    which at the merge-parent contains the reviewed merge's
+    own production delta; head is review-only).
+  All nineteen green pins pass at head:
+    merge_identity_verbatim, carrier_identity_verbatim,
+    mark_offsets_verbatim, field_decodes_verbatim,
+    wire_order_verbatim, emit_after_check,
+    census_machinery_intact, persona_door_counts,
+    uapi_constants_verbatim, host_probe_evidence_holds,
+    pack_script_byte_exact, stage_span_chain_verbatim,
+    foreign_census_state, novelty_re_derived,
+    suite_records_hold, lane_bookkeeping_intact,
+    impl_pin_holds_its_claims, review_surfaces_present,
+    rev_bookkeeping.
+
+GATES:
+  abi-freeze:  tools/check-abi-freeze.sh -> PASS
+    (verbatim tail in kernel/logs/rev-w25-fsync-dir/
+    abi-freeze.txt)
+  rustfmt own file + US-ASCII own files.
+
+DISCLOSURE: this review re-derived the merge as committed;
+it ran zero guest executions itself -- the carrier was
+re-verified (sha256 + needle offsets + field decodes +
+`done:` presence) not re-run; the ELF + initramfs were
+rebuilt byte-exact. The F-1 precedent (w25fm `w dsy`) is a
+P1-tree source pin (w25-fmmap.c :305-307 + linux_leg arms
+:10589/:16407/:22734 + the TRACK-U `| w25-file-mmap |`
+documentation), not a re-run claim.

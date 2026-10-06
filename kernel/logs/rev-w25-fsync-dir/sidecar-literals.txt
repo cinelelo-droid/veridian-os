@@ -1,0 +1,25 @@
+rev-w25-fsync-dir sidecar literal re-derivation
+each sidecar-quoted needle at its own recorded line:
+
+OK   :33086  w25fsd ini pid=1 ppid=0 ok=1
+OK   :33990  w25fsd mkd rc=0 ok=1
+OK   :34893  w25fsd dfd fd=3 ok=1
+OK   :35962  w25fsd crt fd=4 w=4096 ok=1
+OK   :36976  w25fsd fsy rc=0 de=1 ok=1
+OK   :38100  w25fsd rnm rc=0 ne=1 og=1 ok=1
+OK   :39113  w25fsd fda rc=0 de=1 ok=1
+OK   :40237  w25fsd unl rc=0 ug=1 kp=1 ok=1
+OK   :41141  w25fsd fil rc=0 ok=1
+OK   :42066  w25fsd ebf rc=-9 ok=1
+OK   :43014  w25fsd eiv rc=-22 ok=1
+OK   :44204  w25fsd ero mrc=0 frc=0 drc=0 ok=1
+OK   :45086  w25fsd cls u=7 ok=1
+OK   :46341  w25fsd cnt fs=6 fd=2 dr=23 rn=1 ok=1
+OK   :48852  w25fsd all 
+OK   :94330  w25fsd done: ini=1
+OK   :94338  exiting; teardown
+
+hush marks:
+[guest] veridian-ldd guest: w25rz printk-mute rc=1
+[guest] veridian-ldd guest: w25rz echo-off n/a
+[guest] veridian-ldd guest: w25rz mounts=4

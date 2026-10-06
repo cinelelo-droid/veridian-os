@@ -1,0 +1,41 @@
+rev-w25-fsync-dir evidence slices -- mark chain verbatim
+
+30319:[guest] veridian-ldd guest: w25rz printk-mute rc=1
+31235:[guest] veridian-ldd guest: w25rz echo-off n/a
+32006:[guest] veridian-ldd guest: w25rz mounts=4
+33086:[guest] veridian-ldd guest: w25fsd ini pid=1 ppid=0 ok=1
+33990:[guest] veridian-ldd guest: w25fsd mkd rc=0 ok=1
+34893:[guest] veridian-ldd guest: w25fsd dfd fd=3 ok=1
+35962:[guest] veridian-ldd guest: w25fsd crt fd=4 w=4096 ok=1
+36976:[guest] veridian-ldd guest: w25fsd fsy rc=0 de=1 ok=1
+38100:[guest] veridian-ldd guest: w25fsd rnm rc=0 ne=1 og=1 ok=1
+39113:[guest] veridian-ldd guest: w25fsd fda rc=0 de=1 ok=1
+40237:[guest] veridian-ldd guest: w25fsd unl rc=0 ug=1 kp=1 ok=1
+41141:[guest] veridian-ldd guest: w25fsd fil rc=0 ok=1
+42066:[guest] veridian-ldd guest: w25fsd ebf rc=-9 ok=1
+43014:[guest] veridian-ldd guest: w25fsd eiv rc=-22 ok=1
+44204:[guest] veridian-ldd guest: w25fsd ero mrc=0 frc=0 drc=0 ok=1
+45086:[guest] veridian-ldd guest: w25fsd cls u=7 ok=1
+46341:[guest] veridian-ldd guest: w25fsd cnt fs=6 fd=2 dr=23 rn=1 ok=1
+48852:[guest] veridian-ldd guest: w25fsd all ini=1 mkd=1 dfd=1 crt=1 fsy=1 rnm=1 fda=1 unl=1 fil=1 ebf=1 eiv=1 ero=1 cls=1 ok=1
+94330:[vmm_smoke] w25fsd done: ini=1 mkd=1 dfd=1 crt=1 fsy=1 rnm=1 fda=1 unl=1 fil=1 ebf=1 eiv=1 ero=1 cls=1 cnt=1 all=1 fs=6 fd=2 dr=23 rn=1
+94338:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+=== w25fsd fail count ===
+0
+=== guest: w25fsd singleton check ===
+ini: 1
+mkd: 1
+dfd: 1
+crt: 1
+fsy: 1
+rnm: 1
+fda: 1
+unl: 1
+fil: 1
+ebf: 1
+eiv: 1
+ero: 1
+cls: 1
+cnt: 1
+all: 1
