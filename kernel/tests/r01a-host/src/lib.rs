@@ -11792,6 +11792,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_signal_delivery", /* Re-aim (corr-w25-signal-delivery): corr pin mod admitted sorted */
         "r_corr_w25_signalfd", /* Re-aim (corr-w25-signalfd): corr pin mod admitted sorted */
         "r_corr_w25_splice", /* Re-aim (corr-w25-splice): corr pin mod admitted sorted */
+        "r_corr_w25_statfs", /* Re-aim (corr-w25-statfs): corr pin mod admitted sorted */
         "r_corr_w25_syncfs", /* Re-aim (corr-w25-syncfs): corr pin mod admitted sorted */
         "r_corr_w25_syslog_kmsg", /* Re-aim (corr-w25-syslog-kmsg): corr pin mod admitted sorted */
         "r_corr_w25_sysv_sem", /* Re-aim (corr-w25-sysv-sem): corr pin mod admitted sorted */
@@ -13623,6 +13624,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-signalfd |", /* Re-aim (w25-signalfd): this lane's ledger row admitted sorted */
         "| w25-statfs |", /* Re-aim (w25-statfs): this lane's ledger row admitted sorted */
         "| w25-statfs-rev |", /* Re-aim (rev-w25-statfs): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-statfs |", /* Re-aim (corr-w25-statfs): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-syncfs |", /* Re-aim (w25-syncfs): this lane's ledger row admitted sorted */
         "| w25-syncfs-rev |", /* Re-aim (rev-w25-syncfs): review lane's ledger row admitted pair-adjacent its impl row */
         "| corr-w25-syncfs |", /* Re-aim (corr-w25-syncfs): corr ledger row admitted pair-adjacent to the rev row */
@@ -26661,3 +26663,22 @@ pub mod r_w25_tmr6_fixes;
 // hatch.
 /* Re-aim (corr-w25-vfs-links): this lane's END decl */
 pub mod r_corr_w25_vfs_links;
+
+// Lane corr-w25-statfs (corr/w25-statfs) -- the corrective
+// leg of review/w25-statfs (REVISE 0C/0M/0m/3nn): closes
+// the three record-surface findings -- pack comment
+// backwards cutover literals (F-W25ST-REV-1), doc
+// emit-then-fail correction (F-W25ST-REV-2), impl-pin cnt
+// comment 15->13 (F-W25ST-REV-3); the three
+// defect_n_w25st_rev* pins stand verbatim and flip green
+// by the fixes. Corr doc
+// docs/tracku/CORR_W25_STATFS.md, addendum
+// docs/tracku/reviews/w25-statfs.md, sidecar
+// kernel/logs/solo-integration/corr-w25-statfs.cmd.txt,
+// gate logs kernel/logs/corr-w25-statfs/*; gitignore
+// !kernel/logs/corr-w25-statfs/**/*.{log,txt}. TRACK-U
+// +1 END row | corr-w25-statfs |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (corr-w25-statfs): this lane's END decl */
+pub mod r_corr_w25_statfs;

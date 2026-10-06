@@ -553,7 +553,9 @@ mod tests {
         // cnt: the leg ledger -- 14 statfs calls (roo prc syf
         // dev fdr-ref mkd-pre mnt fmn-ref gwr x2 ffi-ref cut
         // eno eft), 7 fstatfs calls (fdr opf fmn ffi pip ebf
-        // eft), 15 namespace ops, 4 mount/umount2 calls.
+        // eft), 13 namespace ops (the pre-wire predicted 15
+        // counted cls's ffd/tfd closes, which ride u_ok, not
+        // the dr ledger), 4 mount/umount2 calls.
         let cnt = log
             .lines()
             .find(|l| l.contains("w25st cnt sf="))

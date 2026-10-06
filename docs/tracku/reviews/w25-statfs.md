@@ -342,3 +342,29 @@ predicted-15 provenance explicitly as prediction). Pin:
   + `head-failed.txt` + `suite-comm.txt` -- the paired
   r01a-host run at merge P1 `1bc1edf82` vs this review
   tree.
+
+## Corrective addendum (corr-w25-statfs)
+
+Lane `corr/w25-statfs` (branched off
+`origin/wave1/integration` tip `eca5e3054` -- the tip
+carrying this review's own merge `6f4871481` plus the
+integrator heal, so no fuse was needed) closes all three
+findings; every finding was record-surface prose drift --
+nothing in the measured contract was falsified. The frozen
+`defect_n_w25st_rev*` pins assert the healed states and all
+three hold at this lane's head. Closures keyed to the
+FIXED clauses verbatim.
+
+| id | status | closure |
+|----|--------|---------|
+| F-W25ST-REV-1 | CLOSED | `tools/linux-guest/pack-w25-statfs-initramfs.sh`'s header comment now names the wire truth verbatim -- `cut mrc=0 pre=01021994 post=858458f6 blk=0`, a same-path remount tmpfs -> ramfs on /w25st.sw, with the `size=4m` option on the /w25st.t tmpfs mount where the persona passes it (`w25st_mount_ramfs` takes no data at all); the backwards magics and the invented `blk=512`/`size=2m` literals are gone |
+| F-W25ST-REV-2 | CLOSED | `docs/tracku/W25_STATFS.md`'s mark-discipline paragraph now records the true emission order -- the stage mark emits unconditionally carrying ok=<v> (on failure it prints ok=0), then a `w25st fail <stage>` abort line emits and the persona parks; the emit-then-fail structure is re-derived host-side at all 18 `fail(&ln, ...)` sites in `w25-statfs-init.c`, and the counted `w25st roo ... ok=0` mark of the first carrier pass stands as the wire proof the doc already quoted |
+| F-W25ST-REV-3 | CLOSED | `kernel/tests/r01a-host/src/r_w25_statfs.rs`'s cnt comment now names the proved ledger `13 namespace ops` (recomputed from the persona's call sites and matching the wire's `cnt sf=14 ff=7 dr=13 mt=4`) and marks the predicted 15 as the pre-wire prediction it was -- cls's ffd/tfd closes ride u_ok, not the dr ledger |
+
+Defect pins:
+`defect_n_w25st_rev1_pack_comment_falsified`,
+`defect_n_w25st_rev2_doc_fail_skip_falsified`,
+`defect_n_w25st_rev3_pin_comment_stale_15` in
+`kernel/tests/r01a-host/src/r_rev_w25_statfs.rs` -- all
+three flip green lane-side (paired base-vs-head suite
+comm, verbatim under `kernel/logs/corr-w25-statfs/`).
