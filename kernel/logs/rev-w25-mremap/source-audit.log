@@ -1,0 +1,62 @@
+# rev-w25-mremap source audit -- persona + census machinery
+# re-derived from committed bytes on review/w25-mremap @ 5594a01d4.
+
+== persona call ledger (init.c call sites) ==
+w25mr_mremap( sites: 10
+w25mr_mmap( sites: 4
+w25mr_munmap( sites: 6
+w25mr_probe_efault( sites: 3
+  -> cnt ledger mr=10 mm=4 um=6 ef=3 (matches wire :57075)
+
+== emit-after-check: mark flush precedes fail() park per stage ==
+233:        fail(&ln, "ini");
+243:        fail(&ln, "rsv");
+255:        fail(&ln, "rsv");
+271:        fail(&ln, "map");
+284:        fail(&ln, "fil");
+308:        fail(&ln, "gip");
+329:            fail(&ln, "zfi");
+346:        fail(&ln, "blk");
+359:        fail(&ln, "enm");
+386:        fail(&ln, "mov");
+392:        fail(&ln, "old");
+405:        fail(&ln, "old");
+428:            fail(&ln, "shr");
+442:        fail(&ln, "sht");
+463:        fail(&ln, "dmm");
+493:            fail(&ln, "dtm");
+507:        fail(&ln, "eif");
+518:        fail(&ln, "eib");
+529:        fail(&ln, "eiu");
+542:        fail(&ln, "eid");
+554:        fail(&ln, "eum");
+584:        fail(&ln, "unm");
+
+== hush marks (uncounted by prefix) ==
+99: * hush; the marks emit under the uncounted `w25rz` prefix so a
+116:        w25_ln_str(ln, "veridian-ldd guest: w25rz printk-mute rc=");
+129:        w25_ln_str(ln, "veridian-ldd guest: w25rz echo-off rc=");
+133:        w25_mark("veridian-ldd guest: w25rz echo-off n/a\n");
+138:    w25_ln_str(ln, "veridian-ldd guest: w25rz mounts=");
+
+== census decls / arms / dec_field / print order ==
+let mut w25mr_* decls: 26
+contains("w25mr : 44
+11113:fn w25mr_dec_field(line: &str, name: &str) -> u64 {
+
+== FNV-1a recomputation (persona pattern b[i]=(i*0x9e+0x3d)^salt) ==
+fil 8k salt=0x00 -> 1a48ff5dbf052325 (wire 9dd1080e82d90383)
+zfi 16k [0]+[ff] -> 77d9e91519c0e325 (wire 22a58e916c7a4383)
+dmm 8k salt=0x5a -> f6ee1fae9b632325 (wire a507f9ed4c78c383)
+
+== tautology note: v_fil/v_zfi second conjuncts compare fnv(x)==fnv(x) ==
+   (stable-readability check; a faulting fill would SIGSEGV the persona -> ledger
+    count broken -> caught by cnt/all; mov/dtm legs compare across relocation = real)
+215:    int v_ini, v_rsv, v_map, v_fil, v_gip, v_zfi, v_blk, v_enm;
+276:    v_fil = (ck8 != 0 && ck8 == w25mr_fnv(
+281:    w25_ln_u32(&ln, (unsigned long)v_fil);
+283:    if (!v_fil)
+319:        v_zfi = (z == 1 && ck16 == w25mr_fnv(
+326:        w25_ln_u32(&ln, (unsigned long)v_zfi);
+328:        if (!v_zfi)
+604:    ok = v_ini && v_rsv && v_map && v_fil && v_gip && v_zfi &&

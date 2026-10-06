@@ -1,0 +1,39 @@
+# rev-w25-mremap stage-span measure -- armed literals re-derived
+# at the three recorded points (no merge_base/HEAD diffs:
+# git show <rev>:init/src/loader.rs literal windows only).
+
+== armed cell on the merged tip (review base 5594a01d4) ==
+limit: 4068
+
+== armed literal at each point ==
+lane base 01bb2e5c8: limit: 4066
+lane head daf789df1: limit: 4067
+merge tip 5594a01d4: limit: 4068
+
+== lane clause (verbatim on the merged line) ==
+Re-aim (w25-mremap union, FEATURED re-measure): the twenty-two w25mr census arms + the mr/mm/um/ef ledger parses + the `w25mr done` print unioned on top of the w25-itimer union tip grew the union ELF one page (first LOAD 134 -> 135) -- FEATURED union ELF re-measured on this merged tree (agent.ld-linked, readelf per-segment ceil(filesz/4096) page-span + 16 stack + DDENV): 162 PT_LOAD pages (135+16+11) = demand 179, band 3888..4067 inside fence headroom 4067..4096; limit 4066 -> 4067; merged-tip ELF sha256 f80e69acee18360f96858878579874885c55fb6c4c1e66f8bafba7e2c45eba9e 
+
+== integrator clause (verbatim on the merged line) ==
+Re-aim (integrator, w25-mremap union): the w25mr census arms unioned on top of the w25-scm-rights union grew the union ELF one more page (first LOAD 135 -> 136) -- FEATURED union ELF re-measured on this merged tree (agent.ld-linked, readelf per-segment ceil(filesz/4096) page-span + 16 stack + DDENV): 163 PT_LOAD pages (136+16+11) = demand 180, band 3888..4068 inside fence headroom 4068..4096; limit 4067 -> 4068; merged-tip ELF sha256 83b30ca2b081a65fe526c7906e8b87fce4ff00d25f9cf848e2079f2c2eec9f74 (lane measure recorded verbatim in the w25-mremap clause above -- union supersession re-derived at merge) 
+
+== shas verbatim ==
+lane clause ELF sha256 f80e69acee18360f96858878579874885c55fb6c4c1e66f8bafba7e2c45eba9e
+integrator clause ELF sha256 83b30ca2b081a65fe526c7906e8b87fce4ff00d25f9cf848e2079f2c2eec9f74
+
+== lane pin healed by integrator at merge ==
+diff --git a/kernel/tests/r01a-host/src/r_w25_mremap.rs b/kernel/tests/r01a-host/src/r_w25_mremap.rs
+index 157979b94..6317847d7 100644
+--- a/kernel/tests/r01a-host/src/r_w25_mremap.rs
++++ b/kernel/tests/r01a-host/src/r_w25_mremap.rs
+@@ -681,7 +681,10 @@ mod tests {
+     #[test]
+     fn stage_span_reaimed() {
+         let loader = read_anchor(LOADER_RS);
+-        for needle in ["limit: 4067", "base: 3888", "Re-aim (w25-mremap"] {
++        // heal (integrator): armed literal superseded by the
++        // merged-tree union re-measure (4067 -> 4068); the lane's
++        // 162/179 clause + sha are preserved verbatim upstream.
++        for needle in ["limit: 4068", "base: 3888", "Re-aim (w25-mremap"] {
+             assert!(loader.contains(needle), "loader.rs missing {needle}");
+         }
+         assert!(

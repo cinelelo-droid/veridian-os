@@ -1,0 +1,30 @@
+# rev-w25-mremap pack re-run -- persona rebuild on this worktree
+# (review/w25-mremap @ 5594a01d4), 2026-10-06.
+
+== pack script mode (git index + fs) ==
+100755 (git ls-files -s)  tools/linux-guest/pack-w25-mremap-initramfs.sh
+755 (fs %a)     tools/linux-guest/pack-w25-mremap-initramfs.sh
+
+== re-run ==
+proc
+init
+dev/console
+dev/null
+dev/ttyS0
+dev/zero
+7779da5238e40417c3f7ddd73cbe8cfff2d171339a7830ca3cf871bcf41c11b8  /home/ubuntu/repos/veridian-os-rev-w25-mremap/target/w25-mremap-initramfs/init
+8b21e94a1bfaeefae811d57f198dc069f350176d5a539306e76b38e05d742c82  /tmp/w25mr-rerun.cpio
+
+== produced shas ==
+7779da5238e40417c3f7ddd73cbe8cfff2d171339a7830ca3cf871bcf41c11b8  target/w25-mremap-initramfs/init
+8b21e94a1bfaeefae811d57f198dc069f350176d5a539306e76b38e05d742c82  /tmp/w25mr-rerun.cpio
+
+== sidecar's recorded pair ==
+116:  7779da5238e40417c3f7ddd73cbe8cfff2d171339a7830ca3cf871bcf41c11b8
+118:  8b21e94a1bfaeefae811d57f198dc069f350176d5a539306e76b38e05d742c82
+208:  init ELF sha256 7779da52..
+
+== verdict ==
+init ELF 7779da5238e40417c3f7ddd73cbe8cfff2d171339a7830ca3cf871bcf41c11b8 == recorded
+cpio     8b21e94a1bfaeefae811d57f198dc069f350176d5a539306e76b38e05d742c82 == recorded
+rebuild byte-exact.
