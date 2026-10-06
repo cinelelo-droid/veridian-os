@@ -111,9 +111,10 @@ disclosure).
 - The defect pins flip green by the real fixes named in
   each finding's FIXED clause (the corrected records now
   hold), not by editing the pins.
-  `defect_n_w25cap_rev4_gitignore_markers` was already
-  green at this lane's base -- the merge union dropped the
-  committed diff3 markers; no corr touch owed.
+  `defect_n_w25cap_rev4_gitignore_markers`
+  (F-W25CAP-REV-4) was already green at this lane's base
+  -- the merge union dropped the committed diff3
+  markers; no corr touch owed.
 
 ## Gates
 

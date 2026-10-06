@@ -302,9 +302,9 @@ Defect pins: `defect_n_w25cap_rev1_census_arm_count`,
 `defect_n_w25cap_rev3_comm_door_novelty` (all flipped
 green by this lane's fixes) in the frozen
 `kernel/tests/r01a-host/src/r_rev_w25_cap_prctl.rs`.
-`defect_n_w25cap_rev4_gitignore_markers` was already
-GREEN at this lane's base -- the integrator heal
-dropped the committed diff3 markers in the merge union,
-no corr touch owed. The corr module
+`defect_n_w25cap_rev4_gitignore_markers`
+(F-W25CAP-REV-4) was already GREEN at this lane's base
+-- the integrator heal dropped the committed diff3
+markers in the merge union, no corr touch owed. The corr module
 `kernel/tests/r01a-host/src/r_corr_w25_cap_prctl.rs`
 re-derives the healed states host-side.
