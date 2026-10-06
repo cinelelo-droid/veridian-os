@@ -11295,6 +11295,24 @@ fn w25st_dec_field(line: &str, name: &str) -> u64 {
     v
 }
 
+/// W25-SND (sendfile): parse `name=<decimal>` out of a census mark
+/// line (the persona's verbatim ledger fields); 0 when the
+/// field is absent. Same shape as w25st_dec_field, kept
+/// lane-local so each lane's machinery pins stay independent.
+fn w25snd_dec_field(line: &str, name: &str) -> u64 {
+    let bytes = line.as_bytes();
+    let Some(off) = line.find(name) else {
+        return 0;
+    };
+    let mut v = 0u64;
+    let mut i = off + name.len();
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        v = v * 10 + (bytes[i] - b'0') as u64;
+        i += 1;
+    }
+    v
+}
+
 /// The run leg: returns after the guest halts/shuts down, the bound
 /// trips, or the count of named wedge exits crosses their caps.
 pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
@@ -14306,6 +14324,40 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25st_ff = 0u64;
     let mut w25st_dr = 0u64;
     let mut w25st_mt = 0u64;
+    // W25-SND (sendfile): per-stage counters -- ini/pw/mnt/mkf
+    // mount+file setup, pip the stream-sink mint, sfp/drn the
+    // file->pipe transfer + read-back, adv the NULL-offset
+    // position advance, off the explicit-offset in/out, sfs/rcv
+    // the file->socketpair transfer + recv proof, prt the
+    // partial (EOF-short) accounting, eag/esp/eiv/epi/ebd/eft
+    // the six-way refusal taxonomy, cnt the call ledger (with
+    // the sf=/sg=/rf= fields accumulated verbatim), all the
+    // aggregate. A zero is a stage the wire never saw.
+    let mut w25snd_ini = 0u64;
+    let mut w25snd_pw = 0u64;
+    let mut w25snd_mnt = 0u64;
+    let mut w25snd_mkf = 0u64;
+    let mut w25snd_pip = 0u64;
+    let mut w25snd_sfp = 0u64;
+    let mut w25snd_drn = 0u64;
+    let mut w25snd_adv = 0u64;
+    let mut w25snd_off = 0u64;
+    let mut w25snd_sfs = 0u64;
+    let mut w25snd_rcv = 0u64;
+    let mut w25snd_prt = 0u64;
+    let mut w25snd_eag = 0u64;
+    let mut w25snd_esp = 0u64;
+    let mut w25snd_eiv = 0u64;
+    let mut w25snd_epi = 0u64;
+    let mut w25snd_ebd = 0u64;
+    let mut w25snd_eft = 0u64;
+    let mut w25snd_cnt = 0u64;
+    let mut w25snd_all = 0u64;
+    // The cnt mark's sf=/sg=/rf= fields accumulated verbatim
+    // -- the persona's per-call ledger.
+    let mut w25snd_sf = 0u64;
+    let mut w25snd_sg = 0u64;
+    let mut w25snd_rf = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -19703,6 +19755,69 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25st all ") {
                                             w25st_all += 1;
+                                        }
+                                        if uart.line(n).contains("w25snd ini ") {
+                                            w25snd_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25snd pw ") {
+                                            w25snd_pw += 1;
+                                        }
+                                        if uart.line(n).contains("w25snd mnt ") {
+                                            w25snd_mnt += 1;
+                                        }
+                                        if uart.line(n).contains("w25snd mkf ") {
+                                            w25snd_mkf += 1;
+                                        }
+                                        if uart.line(n).contains("w25snd pip ") {
+                                            w25snd_pip += 1;
+                                        }
+                                        if uart.line(n).contains("w25snd sfp ") {
+                                            w25snd_sfp += 1;
+                                        }
+                                        if uart.line(n).contains("w25snd drn ") {
+                                            w25snd_drn += 1;
+                                        }
+                                        if uart.line(n).contains("w25snd adv ") {
+                                            w25snd_adv += 1;
+                                        }
+                                        if uart.line(n).contains("w25snd off ") {
+                                            w25snd_off += 1;
+                                        }
+                                        if uart.line(n).contains("w25snd sfs ") {
+                                            w25snd_sfs += 1;
+                                        }
+                                        if uart.line(n).contains("w25snd rcv ") {
+                                            w25snd_rcv += 1;
+                                        }
+                                        if uart.line(n).contains("w25snd prt ") {
+                                            w25snd_prt += 1;
+                                        }
+                                        if uart.line(n).contains("w25snd eag ") {
+                                            w25snd_eag += 1;
+                                        }
+                                        if uart.line(n).contains("w25snd esp ") {
+                                            w25snd_esp += 1;
+                                        }
+                                        if uart.line(n).contains("w25snd eiv ") {
+                                            w25snd_eiv += 1;
+                                        }
+                                        if uart.line(n).contains("w25snd epi ") {
+                                            w25snd_epi += 1;
+                                        }
+                                        if uart.line(n).contains("w25snd ebd ") {
+                                            w25snd_ebd += 1;
+                                        }
+                                        if uart.line(n).contains("w25snd eft ") {
+                                            w25snd_eft += 1;
+                                        }
+                                        if uart.line(n).contains("w25snd cnt ") {
+                                            w25snd_cnt += 1;
+                                            w25snd_sf += w25snd_dec_field(uart.line(n), " sf=");
+                                            w25snd_sg += w25snd_dec_field(uart.line(n), " sg=");
+                                            w25snd_rf += w25snd_dec_field(uart.line(n), " rf=");
+                                        }
+                                        if uart.line(n).contains("w25snd all ") {
+                                            w25snd_all += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -26153,6 +26268,69 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25st all ") {
             w25st_all += 1;
         }
+        if uart.line(uart.pending()).contains("w25snd ini ") {
+            w25snd_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25snd pw ") {
+            w25snd_pw += 1;
+        }
+        if uart.line(uart.pending()).contains("w25snd mnt ") {
+            w25snd_mnt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25snd mkf ") {
+            w25snd_mkf += 1;
+        }
+        if uart.line(uart.pending()).contains("w25snd pip ") {
+            w25snd_pip += 1;
+        }
+        if uart.line(uart.pending()).contains("w25snd sfp ") {
+            w25snd_sfp += 1;
+        }
+        if uart.line(uart.pending()).contains("w25snd drn ") {
+            w25snd_drn += 1;
+        }
+        if uart.line(uart.pending()).contains("w25snd adv ") {
+            w25snd_adv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25snd off ") {
+            w25snd_off += 1;
+        }
+        if uart.line(uart.pending()).contains("w25snd sfs ") {
+            w25snd_sfs += 1;
+        }
+        if uart.line(uart.pending()).contains("w25snd rcv ") {
+            w25snd_rcv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25snd prt ") {
+            w25snd_prt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25snd eag ") {
+            w25snd_eag += 1;
+        }
+        if uart.line(uart.pending()).contains("w25snd esp ") {
+            w25snd_esp += 1;
+        }
+        if uart.line(uart.pending()).contains("w25snd eiv ") {
+            w25snd_eiv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25snd epi ") {
+            w25snd_epi += 1;
+        }
+        if uart.line(uart.pending()).contains("w25snd ebd ") {
+            w25snd_ebd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25snd eft ") {
+            w25snd_eft += 1;
+        }
+        if uart.line(uart.pending()).contains("w25snd cnt ") {
+            w25snd_cnt += 1;
+            w25snd_sf += w25snd_dec_field(uart.line(uart.pending()), " sf=");
+            w25snd_sg += w25snd_dec_field(uart.line(uart.pending()), " sg=");
+            w25snd_rf += w25snd_dec_field(uart.line(uart.pending()), " rf=");
+        }
+        if uart.line(uart.pending()).contains("w25snd all ") {
+            w25snd_all += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -29410,6 +29588,64 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25st_dr);
     print(" mt=");
     print_u64(w25st_mt);
+    print("\n");
+
+    // W25-SND (sendfile) census: the mount+file setup
+    // (ini/pw/mnt/mkf), the stream-sink mint (pip), the
+    // file->pipe transfer + read-back (sfp/drn), the
+    // NULL-offset position advance (adv), the explicit-offset
+    // in/out (off), the file->socketpair transfer + recv proof
+    // (sfs/rcv), the partial EOF-short accounting (prt), the
+    // six-way refusal taxonomy (eag/esp/eiv/epi/ebd/eft), the
+    // call ledger (cnt, with the sf/sg/rf fields accumulated
+    // verbatim), and the aggregate. A zero is a stage the wire
+    // never saw.
+    print("[vmm_smoke] w25snd done: ini=");
+    print_u64(w25snd_ini);
+    print(" pw=");
+    print_u64(w25snd_pw);
+    print(" mnt=");
+    print_u64(w25snd_mnt);
+    print(" mkf=");
+    print_u64(w25snd_mkf);
+    print(" pip=");
+    print_u64(w25snd_pip);
+    print(" sfp=");
+    print_u64(w25snd_sfp);
+    print(" drn=");
+    print_u64(w25snd_drn);
+    print(" adv=");
+    print_u64(w25snd_adv);
+    print(" off=");
+    print_u64(w25snd_off);
+    print(" sfs=");
+    print_u64(w25snd_sfs);
+    print(" rcv=");
+    print_u64(w25snd_rcv);
+    print(" prt=");
+    print_u64(w25snd_prt);
+    print(" eag=");
+    print_u64(w25snd_eag);
+    print(" esp=");
+    print_u64(w25snd_esp);
+    print(" eiv=");
+    print_u64(w25snd_eiv);
+    print(" epi=");
+    print_u64(w25snd_epi);
+    print(" ebd=");
+    print_u64(w25snd_ebd);
+    print(" eft=");
+    print_u64(w25snd_eft);
+    print(" cnt=");
+    print_u64(w25snd_cnt);
+    print(" all=");
+    print_u64(w25snd_all);
+    print(" sf=");
+    print_u64(w25snd_sf);
+    print(" sg=");
+    print_u64(w25snd_sg);
+    print(" rf=");
+    print_u64(w25snd_rf);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged
