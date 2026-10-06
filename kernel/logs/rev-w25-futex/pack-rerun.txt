@@ -1,0 +1,26 @@
+rev-w25-futex pack-rerun -- verbatim re-run on this tree
+invocation: bash tools/linux-guest/pack-w25-futex-initramfs.sh /tmp/w25fu-rev/initramfs-2.cpio
+
+== git index mode ==
+100755 b1b9e6b1ae750bf8dc16f0e6f01b88b908012dee 0	tools/linux-guest/pack-w25-futex-initramfs.sh
+
+== re-run log tail ==
+/home/ubuntu/repos/veridian-os-rev-w25-futex/tools/linux-guest/src/w25-proc-uart.h:145:13: warning: 'w25_read' defined but not used [-Wunused-function]
+  145 | static long w25_read(int fd, char *s, unsigned long n)
+      |             ^~~~~~~~
+[w25fu] wrote /tmp/w25fu-rev/initramfs-2.cpio (12288 bytes)
+[w25fu] listing:
+24 blocks
+dev
+proc
+init
+dev/console
+dev/null
+dev/ttyS0
+2590e28c2d4030acae935ef68782c4b46ded00ea0def5294a34da5c8b1ffbf71  /home/ubuntu/repos/veridian-os-rev-w25-futex/target/w25-futex-initramfs/init
+8e07e6f0ad4b820cab0fc76c93abea88c37eb1c5335341dcfc93a4c2de2f1703  /tmp/w25fu-rev/initramfs-2.cpio
+
+== shas (recorded: init 2590e28c2d4030acae935ef68782c4b46ded00ea0def5294a34da5c8b1ffbf71 /
+cpio 8e07e6f0ad4b820cab0fc76c93abea88c37eb1c5335341dcfc93a4c2de2f1703) ==
+2590e28c2d4030acae935ef68782c4b46ded00ea0def5294a34da5c8b1ffbf71  target/w25-futex-initramfs/init
+8e07e6f0ad4b820cab0fc76c93abea88c37eb1c5335341dcfc93a4c2de2f1703  /tmp/w25fu-rev/initramfs-2.cpio

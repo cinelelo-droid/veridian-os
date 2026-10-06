@@ -1,0 +1,7 @@
+test r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes ... FAILED
+test r_rev_w25_itimer::tests::defect_n_w25it_rev4_stage_span_provenance ... FAILED
+test r_rev_w25_mount_api::tests::stage_span_chain_verbatim ... FAILED
+test r_rev_w25_mremap::tests::census_machinery_verbatim ... FAILED
+test r_rev_w25_netlink_route::tests::stage_span_chain_verbatim ... FAILED
+test r_rev_w25_process_vm::tests::stage_span_chain_verbatim ... FAILED
+test r_rev_w25_userfaultfd::tests::defect_C_w25uf_rev1_stage_span_under_armed ... FAILED

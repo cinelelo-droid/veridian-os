@@ -1,0 +1,222 @@
+# rev-w25-futex -- hostile independent review of
+# w25-futex (merged at a404731f9 onto wave1/integration;
+# parents 6aa9cb563 integration side and df6e20640 the lane
+# tip; lane base 578590baf, lane-authored window
+# 578590baf..df6e20640 = commits 03f2d3a1e + 9d2c90e08 +
+# df6e20640). Review worktree healed tip 64700c0dc.
+# Sidecar file: the solo-integration convention is a cmd.txt
+# per lane -- this records what was re-derived and the
+# live-check read-out.
+
+TIMESTAMP: 2026-10-06 UTC (hostile re-derivation + paired suite)
+BRANCH:    review/w25-futex (off wave1/integration tip
+           64700c0dc -- the integrator heal commit on top of
+           the reviewed merge a404731f9)
+LANE:      w25-futex-rev
+PR BASE:   wave1/integration
+VERDICT:   REVISE -- 0C/0M/0m/1nn. ONE nit, prose-only.
+           F-1 (nn) -- the lane doc's (:87-89) failure-path
+           prose ("on failure the stage mark is skipped, a
+           `w25fu <stage> fail` abort line emits, and the
+           persona parks") and the sidecar's GATES ("a fail
+           line IS the stage's terminal line") misdescribe the
+           persona's emit discipline. Falsified by
+           w25-futex-init.c three ways: (a) every stage mark
+           flushes unconditionally BEFORE any abort -- the
+           mark's `ok=` field carries 0 on failure (map
+           :328-335, crt :361-370, unm :511-518 show mark-then
+           -fail order in source); (b) only map/crt/unm carry
+           an abort site at all -- the other ten stages
+           continue past a failed check to `cnt`/`all`; (c) the
+           deliberate `contains("w25fu <stage> ")` census alias
+           (fail lines share the stage prefix) means an aborted
+           stage's census count would be TWO (ok=0 mark + fail
+           line), so the "each stage exactly once" singleton
+           rationale both surfaces rest on holds only because
+           this run went green. The recorded wire is untouched
+           by the defect -- the bug is in the description.
+           FIXED: surfaces describe mark-then-fail ordering,
+           the three-stage abort scope, and the fail-path
+           double count.
+
+REVIEWED SURFACES (committed tree, never trusted):
+  docs/tracku/W25_FUTEX.md            (impl doc under review)
+  kernel/logs/solo-integration/
+    w25-futex.cmd.txt                 (impl sidecar, reviewed)
+  kernel/logs/w25-futex/
+    carrier-release.host-smp1-m768.log (95,909-line carrier)
+    suite-base-57859-failed.txt
+    suite-head-failed.txt
+    comm-head-only.txt / comm-healed.txt
+  tools/linux-guest/src/w25-futex-init.c (persona source)
+  tools/linux-guest/src/w25-futex-uart.h + w25-pt-uart.h
+    + w25-proc-uart.h                  (door headers)
+  tools/linux-guest/pack-w25-futex-initramfs.sh (pack recipe)
+  vmm_smoke/src/linux_leg.rs          (census machinery graft)
+  init/src/loader.rs                  (stage_span armed cell)
+  kernel/tests/r01a-host/src/r_w25_futex.rs (impl pin file)
+  TRACK-U-NATIVE-USERLAND.md `| w25-futex |` row
+
+RE-DERIVED (all TRUE unless flagged):
+  merge identity -- `git show a404731f9` parents
+    6aa9cb563 + df6e20640 verbatim; merge-side file set = the
+    exact 17-file lane window (578590baf..df6e20640); zero
+    kernel/src / shared / libveridian bytes on either side.
+  carrier -- sha256 ee36061c7a0166dc3705d53add20052e8b3804244f0cadea42325e16a73ca609
+    == sidecar iter1_log_sha256; 95,909 lines; teardown last
+    line :95909; zero panic/BUG/Oops; 13 `guest: w25fu ` marks
+    all singletons; zero `w25fu fail` lines; 4 `w25fw` hush
+    marks (:30336/:31252/:32006/:43361) with zero census arms.
+  sidecar needles -- all 17 declared offsets verbatim at their
+    own line numbers (ini :33081 / ega :34007 / ewk :34888 /
+    tmo :36300 / map :37534 / crt :38691 / wak :40167 /
+    prv :41643 / ext :45036 / zro :45918 / unm :46800 /
+    cnt :48342 / all :50698 / done :95901 / teardown :95909).
+    Slice file: kernel/logs/rev-w25-futex/sidecar-literals.txt
+    + evidence-slices.log.
+  field decodes -- ega rc=-11 (-EAGAIN), ewk rc=0, tmo rc=-110
+    (-ETIMEDOUT) ms=50, map stk=0x7f383f85d000 (nonzero),
+    crt tid=375==ptid, wak/prv waits=1 woke=1 val=1 wkr=1
+    (kernel's own waiter count), ext waits=1 woke=1 ctid=0
+    kid=375 (== the crt tid, cross-checked vs the dbg mark),
+    zro rc=0, unm rc=0, cnt w=5 e=1 t=1 z=2 k=5 n=2 pw=1 thr=1,
+    all-ones aggregate verbatim.
+  census machinery -- w25fu_dec_field :11248 (space-prefixed
+    needles); 21 `let mut w25fu_* = 0u64;` decls :14177-14199;
+    13 unguarded `contains("w25fu <stage> ")` arms x2 sites
+    (:19414-19458 + :25733-25764 = 26 arm sites); 8 dec_field
+    ledger parses x2 (:19449-56 :25768-75); `w25fu done:` print
+    :28864 strictly after `w25fs done:` :28803; zero w25fw
+    arms anywhere (hush prefix uncounted by construction).
+  emit-after-check -- every stage emit follows its ok_*
+    assignment in source order (ini :260->261, ega :278->279,
+    ewk :292->293, tmo :314->315, map :327->328, crt :360->361,
+    wak :391->393, prv :424->426, ext :479->481, zro :500->501,
+    unm :510->511, cnt :528->531, all :553->556); exactly 3
+    `w25fu <stage> fail` sites = map :334 / crt :369 / unm :517
+    (the only `fail` occurrences in the file); park() :584.
+    This is ALSO the F-1 falsification site -- see FINDINGS.
+  persona doors -- 15 `w25fu_futex(` + 1 `w25_clone(` call
+    sites; clone flag word = NPTL set minus SETTLS with
+    PARENT_SETTID + CHILD_CLEARTID (the two SETTLS mentions are
+    comments); CAS-published ctid (`__sync_val_compare_and_swap
+    (&w25fu_ctid, -1, tid)`); the cnt self-check reproduces the
+    printed ledger exactly (w=5: ega+tmo+wak+prv+ext; e=1: ega;
+    t=1: tmo; z=2: ewk+zro; k=5: wak+prv+join-clear+re-arms;
+    n=2: child waiter-hits; pw=1: private leg; thr=1).
+  uapi constants -- futex 202 / clone 56 / gettid 186 /
+    mmap 9 / munmap 11 / clock_gettime 228 / exit 60;
+    FUTEX_WAIT 0 / WAKE 1 / _PRIVATE 128 / CLOCK_REALTIME 256;
+    EAGAIN 11 / ETIMEDOUT 110; all real x86_64.
+  pack byte-exact -- re-ran tools/linux-guest/pack-w25-futex-
+    initramfs.sh: mode 100755 script, gcc -nostdlib rebuild
+    init sha256 2590e28c.. + newc cpio sha256 8e07e6f0.. both
+    byte-exact vs the recorded values (12,288-byte archive).
+    Slice: pack-rerun.txt.
+  host probe -- built /tmp/w25fu-rev/host_probe.c on this box
+    (6.8.0-1061-aws) under `sudo -n unshare --fork --pid
+    --mount-proc`: all 9 legs PASS fails=0 -- -EAGAIN value
+    mismatch, empty-queue WAKE -> 0, -ETIMEDOUT ~50ms,
+    parked-parent WAKE returns kernel waiter count wkr=1,
+    _PRIVATE pair wkr=1, CAS-published ctid join resumed by the
+    child's exit clear+wake draining ctid to 0. Slice:
+    host-probe.txt.
+  stage_span three ways -- union ELF rebuilt for lane base
+    578590baf / lane tip df6e20640 / merged tip a404731f9 with
+    the same RUSTFLAGS/features recipe: base sha256 dc9e2373..
+    = first LOAD 0x08e000 = 142 pages (169 PT_LOAD -> demand
+    186); lane tip AND merged tip BOTH sha256 dc2b8661.. = first
+    LOAD 0x08f000 = 143 pages (170 PT_LOAD -> demand 187) --
+    identical inputs, the graft touched no ELF input. Armed
+    `base: 3888` / `limit: 4075` = 3888+187 exactly. The "142 ->
+    143" antecedent is TRUE -- neither the F-W25PP-REV-1
+    mislabel class nor the F-W25FSD-REV-2 miscount class
+    recurs. Slice: stage-span-measure.txt.
+  foreign census -- w25fs all-zero :95900; w25rtc ambient
+    `idx=32 ird=0 drd=30 dwr=2 uip=6 bcd=19 sts=5 ram=0`
+    :95845; w25mf u64::MAX sentinels marks=0 :95849; w22
+    `sectors=16384` :95813; w14 blk `cfg=175,25 bar=6,10`
+    :95815; w24 `m fed` :4497 -- all verbatim.
+  novelty -- zero `w25fu` occurrences in the P1 tree
+    (6aa9cb563): futex existed only as persona-internal
+    machinery (w25-pthread ctid join, w25-pt-uart mutex doors,
+    w25-process-lifecycle gates, the W25UF_FUTEX_WAIT needle)
+    -- never the measured object. The doc's own hedge is TRUE.
+  suite records -- suite-base-57859-failed.txt 873 lines,
+    suite-head-failed.txt 904 lines, comm-head-only.txt 31
+    lines (20 stage_span staleness + 10 bookkeeping drift + 1
+    audit pin), comm-healed.txt 0; zero r_w25_futex reds in
+    the committed lists; the sidecar's quoted 882/917 tails are
+    un-dedup'd FAILED-section counts, honestly labeled.
+  lane bookkeeping -- lib.rs MODS `"r_w25_futex"` :12477
+    sorted; ROWS `"| w25-futex |"` :13524 pair-adjacent; END
+    decl `pub mod r_w25_futex;` :26407 + comment block;
+    TRACK-U `| w25-futex |` :1402; .gitignore negations
+    :1761-64; loader.rs armed cell :2803-04 inside the mega-
+    line clause.
+
+FINDINGS (expected-red defect pins asserting FIXED state):
+  defect_n_w25fu_rev1_fail_mark_not_skipped    (F-1, nn)
+
+PAIRED SUITE (cd /tmp; RUST_MIN_STACK=16777216;
+R01A_HOST_REPO_ROOT=<wt>; per-leg CARGO_TARGET_DIR;
+`cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib`):
+  base (detached 6aa9cb563 = a404731f9~1): 11585 passed /
+    886 failed / 21 ignored (195.21s).
+  head (this lane's tree): 11615 passed / 884 failed / 21
+    ignored (195.15s).
+  head-only red set (suite-failed-diff.txt, 5): the defect pin
+    EXPECTED-RED + review_surfaces_present self-bootstrap
+    (asserts this sidecar exists -- written after the run; the
+    module-scoped re-run is the healing evidence) + three
+    ambient committed-delta supersessions (r_rev_w21_cf9_reset/
+    r_rev_w21_console_open::zero_unowned_production_bytes --
+    their `rev-list --merges -n1 HEAD` window now resolves to
+    a404731f9 whose lane bytes are unowned to them;
+    r_rev_w25_sched::impl_bookkeeping_verbatim -- TRACK-U END
+    row displaced by this lane's row).
+  Healed set (suite-healed-diff.txt, 7):
+    r_rev_w20_pdptr_shadow::zero_unowned_production_bytes
+    (ambient window artifact); r_rev_w25_itimer::
+    defect_n_w25it_rev4 + r_rev_w25_userfaultfd::defect_C_
+    w25uf_rev1 (stage_span defect pins healed by the reviewed
+    merge's 3888..4075 re-arm); r_rev_w25_mount_api/
+    netlink_route/process_vm::stage_span_chain_verbatim +
+    r_rev_w25_mremap::census_machinery_verbatim (armed-literal
+    supersessions re-anchored by heal 64700c0dc).
+  All nineteen green pins pass at head:
+    merge_identity_verbatim, carrier_identity_verbatim,
+    mark_offsets_verbatim, field_decodes_verbatim,
+    wire_order_verbatim, emit_after_check,
+    census_machinery_intact, persona_door_counts,
+    uapi_constants_verbatim, host_probe_evidence_holds,
+    pack_script_byte_exact, stage_span_chain_verbatim,
+    foreign_census_state, novelty_re_derived,
+    suite_records_hold, lane_bookkeeping_intact,
+    impl_pin_holds_its_claims, rev_bookkeeping.
+
+GATES:
+  abi-freeze:  tools/check-abi-freeze.sh -> PASS
+    (verbatim tail in kernel/logs/rev-w25-futex/
+    abi-freeze.txt; the one ambient FAIL line is the same
+    A-IPC5-1-ABSOLUTE-DEADLINE wording the sibling committed)
+  rustfmt own file (kernel/tests/r01a-host/src/
+    r_rev_w25_futex.rs) + US-ASCII on every authored file.
+  Module-scoped re-run after sidecar lands:
+    cd /tmp && RUST_MIN_STACK=16777216
+    R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated>
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/
+    Cargo.toml --lib r_rev_w25_futex::
+    -- heals review_surfaces_present; the defect pin stays
+    red by design.
+
+REVIEW INVOCATION: hostile re-derivation of every substantive
+claim independently -- no claim trusted from the sidecar/doc;
+carrier re-verified not re-run; ELF + initramfs rebuilt
+byte-exact; host kernel probe re-executed under sudo unshare.
+
+DISCLOSURE: this review re-derived the merge as committed; it
+ran zero guest executions itself -- the carrier was re-verified
+(sha256 + needle offsets + field decodes + `done:` presence)
+not re-run; the ELF + initramfs were rebuilt byte-exact; the
+host futex probe was re-executed on this box.

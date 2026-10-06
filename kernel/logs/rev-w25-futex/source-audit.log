@@ -1,0 +1,94 @@
+rev-w25-futex source audit -- persona + census machinery
+
+== emit-after-check + fail/park sites (init.c) ==
+252:    int ok_ini, ok_ega, ok_ewk, ok_tmo, ok_map, ok_crt, ok_wak;
+253:    int ok_prv, ok_ext, ok_zro, ok_unm, ok_cnt, ok_all;
+260:    ok_ini = w25_getpid() == 1 && w25_getppid() == 0;
+266:    w25_ln_u32(&ln, (unsigned long)ok_ini);
+278:    ok_ega = rc_ega == -W25FU_EAGAIN;
+282:    w25_ln_u32(&ln, (unsigned long)ok_ega);
+292:    ok_ewk = rc_ewk == 0;
+296:    w25_ln_u32(&ln, (unsigned long)ok_ewk);
+314:    ok_tmo = rc_tmo == -W25FU_ETIMEDOUT;
+320:    w25_ln_u32(&ln, (unsigned long)ok_tmo);
+327:    ok_map = rc_map > 0;
+331:    w25_ln_u32(&ln, (unsigned long)ok_map);
+333:    if (!ok_map) {
+334:        w25_mark("veridian-ldd guest: w25fu map fail\n");
+335:        park();
+360:    ok_crt = rc_crt > 0 && w25fu_ptid == (int)rc_crt;
+366:    w25_ln_u32(&ln, (unsigned long)ok_crt);
+368:    if (!ok_crt) {
+369:        w25_mark("veridian-ldd guest: w25fu crt fail\n");
+370:        park();
+391:    ok_wak = wa_waits >= 1 && wa_woke >= 1 && w25fu_cond_a == 1 &&
+402:    w25_ln_u32(&ln, (unsigned long)ok_wak);
+424:    ok_prv = pb_waits >= 1 && pb_woke >= 1 && w25fu_cond_b == 1 &&
+435:    w25_ln_u32(&ln, (unsigned long)ok_prv);
+479:    ok_ext = jn_waits >= 1 && jn_woke >= 1 && w25fu_ctid == 0 &&
+490:    w25_ln_u32(&ln, (unsigned long)ok_ext);
+500:    ok_zro = rc_zro == 0;
+504:    w25_ln_u32(&ln, (unsigned long)ok_zro);
+510:    ok_unm = rc_unm == 0;
+514:    w25_ln_u32(&ln, (unsigned long)ok_unm);
+516:    if (!ok_unm) {
+517:        w25_mark("veridian-ldd guest: w25fu unm fail\n");
+518:        park();
+528:    ok_cnt = w25fu_w == 5 && w25fu_e == 1 && w25fu_t == 1 &&
+548:    w25_ln_u32(&ln, (unsigned long)ok_cnt);
+553:    ok_all = ok_ini && ok_ega && ok_ewk && ok_tmo && ok_map &&
+554:             ok_crt && ok_wak && ok_prv && ok_ext && ok_zro &&
+555:             ok_unm && ok_cnt;
+557:    w25_ln_u32(&ln, (unsigned long)ok_ini);
+559:    w25_ln_u32(&ln, (unsigned long)ok_ega);
+
+== persona door call sites ==
+15
+1
+self-check:
+528:    ok_cnt = w25fu_w == 5 && w25fu_e == 1 && w25fu_t == 1 &&
+527:    wkr_n = w25fu_wkr_a + w25fu_wkr_b;
+
+== census machinery (vmm_smoke/src/linux_leg.rs) ==
+11248:fn w25fu_dec_field(line: &str, name: &str) -> u64 {
+21
+26
+8
+8
+28803:    print("[vmm_smoke] w25fs done: ini=");
+28864:    print("[vmm_smoke] w25fu done: ini=");
+
+== w25fw arms (must be zero) ==
+0
+
+== uapi constants ==
+67:#define W25_SYS_clone        56
+70:#define W25_SYS_gettid       186
+71:#define W25_SYS_futex        202
+82:#define W25_CLONE_VM             0x00000100ul
+83:#define W25_CLONE_FS             0x00000200ul
+84:#define W25_CLONE_FILES          0x00000400ul
+85:#define W25_CLONE_SIGHAND        0x00000800ul
+86:#define W25_CLONE_THREAD         0x00010000ul
+87:#define W25_CLONE_SYSVSEM        0x00040000ul
+88:#define W25_CLONE_SETTLS         0x00080000ul
+89:#define W25_CLONE_PARENT_SETTID  0x00100000ul
+90:#define W25_CLONE_CHILD_CLEARTID 0x00200000ul
+91:#define W25_CLONE_PTHREAD_FLAGS                                              \
+92:    (W25_CLONE_VM | W25_CLONE_FS | W25_CLONE_FILES | W25_CLONE_SIGHAND |     \
+93:     W25_CLONE_SYSVSEM | W25_CLONE_THREAD | W25_CLONE_SETTLS |               \
+94:     W25_CLONE_PARENT_SETTID | W25_CLONE_CHILD_CLEARTID)
+99:#define W25_FUTEX_WAIT         0
+100:#define W25_FUTEX_WAKE         1
+101:#define W25_FUTEX_PRIVATE      0x80
+102:#define W25_FUTEX_WAIT_PRIVATE (W25_FUTEX_WAIT | W25_FUTEX_PRIVATE)
+4: * call, CLOCK_MONOTONIC reads for the ETIMEDOUT leg, the errno
+12: *   sys_clock_gettime(clk, ts)                         nr 228
+24: * The ETIMEDOUT leg's measured delta is in the guest's own
+25: * CLOCK_MONOTONIC domain -- the kernel's futex timeout and
+26: * clock_gettime share that timebase, so the printed ms is an
+35:#define W25FU_SYS_clock_gettime 228
+36:#define W25FU_CLOCK_MONOTONIC   1
+39: * negative-return convention: -EAGAIN / -ETIMEDOUT). */
+40:#define W25FU_EAGAIN     11
+41:#define W25FU_ETIMEDOUT  110
