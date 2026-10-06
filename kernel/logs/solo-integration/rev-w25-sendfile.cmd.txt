@@ -214,7 +214,7 @@ GATES:
     ignored; 0 measured; 0 filtered out; finished in
     1860.88s
     (the 944 include this review's three expected-red defect
-    pins + ambient cascades; all 15 re-derivation pins +
+    pins + ambient cascades; all 14 re-derivation +
     bookkeeping pins green)
   base leg tail verbatim --
     test result: FAILED. 11741 passed; 920 failed; 19
