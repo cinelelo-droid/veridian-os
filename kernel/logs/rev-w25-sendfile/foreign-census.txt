@@ -1,0 +1,16 @@
+=== FOREIGN-CENSUS -- sidecar kernel/logs/solo-integration/w25-sendfile.cmd.txt :114-124
+FOREIGN STAGED FEEDS:
+  The carrier stages a UART input feed for the
+  w22-virtio-console persona; this lane's persona opens
+  /dev/ttyS0 ONLY for the TCSETS echo-off during hush()
+  and never reads the console -- delivered-and-
+  unconsumed, inert by construction. Recorded, not
+  asserted. The sibling lanes' mark-driven censuses
+  print all-zero on this run (the `[vmm_smoke] w25**
+  done:` lines zeroed: w25nl, w25pv, w25kc, w25ma,
+  w25cp, w25xa, w25uf, w25it, w25sr, w25mr, w25mad,
+  w25pp, w25fa, w25fsd, w25fs, w25fu, w25vl, w25st) --
+
+--- w25fs/w25vl done lines in carrier (img=1 carried -- F-W25SND-REV-3 evidence)
+122167:[vmm_smoke] w25fs done: ini=0 wrt=0 syf=0 rbk=0 srw=0 ebd=0 eiv=0 sf2=0 mnt=0 bwr=0 srb=0 bsf=0 brd=0 umn=0 cls=0 cnt=0 all=0 sf=0 sr=0 fl=0 img=1 gen=0 bsk=none bref=0
+122169:[vmm_smoke] w25vl done: ini=0 mnt=0 crt=0 lnk=0 hst=0 sym=0 rlk=0 eex=0 rnm=0 exd=0 unl=0 eof=0 eno=0 cls=0 umn=0 cnt=0 all=0 lk=0 sy=0 rl=0 rn=0 un=0 st=0 gd=0 img=1 gen=0
