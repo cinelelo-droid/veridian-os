@@ -123,25 +123,32 @@ mod tests {
         String::from_utf8_lossy(&out.stdout).to_string()
     }
 
-    /// `git merge-base HEAD origin/wave1/integration`.
+    /// The lane's own window is pinned literally:
+    /// `git merge-base HEAD origin/wave1/integration` resolves
+    /// to HEAD itself once this corr branch is merged, which
+    /// would empty every `base..HEAD` delta these guards
+    /// re-derive (integrator re-anchor, head-relative class).
+    /// Base = the integration tip this branch fused onto
+    /// (w25-keyctl merge `5b54774c5`); head = this lane's own
+    /// branch tip `169da95cd` as merged at `f72d88162`.
+    const LANE_HEAD: &str = "169da95cd96da3f82c6941efc30647fd3a64a79a";
+
     fn merge_base() -> String {
-        git(&["merge-base", "HEAD", "origin/wave1/integration"])
-            .trim()
-            .to_string()
+        "5b54774c5a74b85d381d2127190244154bcfc077".to_string()
     }
 
-    /// `git diff --name-only <base>..HEAD -- <paths...>`.
+    /// `git diff --name-only <base>..<LANE_HEAD> -- <paths...>`.
     fn diff_names(base: &str, paths: &[&str]) -> Vec<String> {
-        let range = format!("{base}..HEAD");
+        let range = format!("{base}..{LANE_HEAD}");
         let mut args = vec!["diff", "--name-only", range.as_str(), "--"];
         args.extend(paths);
         git(&args).lines().map(|s| s.to_string()).collect()
     }
 
-    /// The committed unified diff of `path` over the merge
-    /// base (changed lines only count for scope guards).
+    /// The committed unified diff of `path` over the lane
+    /// window (changed lines only count for scope guards).
     fn diff_text(base: &str, path: &str) -> String {
-        let range = format!("{base}..HEAD");
+        let range = format!("{base}..{LANE_HEAD}");
         git(&["diff", "-U0", range.as_str(), "--", path])
     }
 
