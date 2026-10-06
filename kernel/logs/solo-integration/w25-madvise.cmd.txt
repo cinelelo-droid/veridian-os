@@ -236,12 +236,16 @@ SECOND PASS (paired suite comm diff):
           finished in 162.75s
   Result: base 877 failed / head 889 failed; the comm -3
   names 12 head-only lines in three classes:
-    (a) 3 x r_w25_madvise own pins
-        (docs_hold_mechanism, lane_bookkeeping,
-        sidecar_holds_invocation) -- the head suite ran
-        BEFORE this sidecar was written; all three needle
-        this file's existence. Re-run serially after the
-        sidecar + commit land: pass 3/3 (see tail below).
+    (a) 3 x r_w25_madvise own pins -- the head suite ran
+        BEFORE this sidecar was written (lane_bookkeeping
+        + sidecar_holds_invocation needle this file's
+        existence) and before the doc carried the verbatim
+        `MADV_WILLNEED` literal (docs_hold_mechanism; the
+        doc wrote the door family as `WILLNEED/RANDOM/
+        SEQUENTIAL/NORMAL` -- fixed by naming the family
+        MADV_WILLNEED/...). Re-run serially after the
+        sidecar + doc fix + commit land: pass 3/3 (see
+        tail below).
     (b) 8 x foreign review_bookkeeping pins
         (r_rev_w18_starve_bound, r_rev_w18_syscall_census,
         r_rev_w19_net_traffic, r_rev_w19_probe_wedge,
@@ -262,12 +266,14 @@ SECOND PASS (paired suite comm diff):
         cell it supersedes.
     The opposite comm direction names ZERO healed lines
     (comm-healed.txt empty).
-    serial re-run tail (11 non-supersession lines,
-    --test-threads=1): test result: ok. 11 passed;
-    0 failed; finished in TBD
-  Own module on head: `cargo test --lib r_w25_madvise`
-  -> test result: ok. 8 passed; 0 failed; TBD
-  filtered out. Recorded verbatim in
+    serial re-run tail (the 11 non-supersession lines,
+    --test-threads=1, on the committed head tree): test
+    result: ok. 11 passed; 0 failed; 0 ignored; 0
+    measured; 12265 filtered out; finished in 0.18s
+  Own module on head (`r_w25_madvise` filter, committed
+  tree): test result: ok. 8 passed; 0 failed; 0 ignored;
+  0 measured; 12268 filtered out; finished in 0.68s
+  Recorded verbatim in
   kernel/logs/w25-madvise/{comm-head-only.txt,
   comm-healed.txt, suite-base-5594-failed.txt,
   suite-head-failed.txt}.
@@ -278,7 +284,8 @@ EXPECTED-RED: one line owned by this lane's re-aim:
   under this lane's FEATURED re-measure; the stale literal
   is the mechanism working as designed and the next lane
   supersedes this clause identically). The (a)/(b) classes
-  are proven timing artifacts (serial-green post-commit);
+  are proven serial-green post-commit on the committed
+  tree;
   the base-red residue in suite-base-5594-failed.txt is
   the integrator-owned base noise every lane rides on
   (dominated by the stale stage_span literals on prior

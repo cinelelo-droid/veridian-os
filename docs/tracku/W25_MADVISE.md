@@ -6,9 +6,10 @@
 This lane lands the first **madvise(2)** path in the guest:
 `madvise` (syscall 28) exercised natively by the guest kernel
 for its own caller across the whole advisory surface -- the
-MADV_DONTNEED discard proof, the WILLNEED/RANDOM/SEQUENTIAL/
-NORMAL hint doors, MADV_FREE, and every refusal door. The
-guest already proves the mapping surfaces the advice rides on
+MADV_DONTNEED discard proof, the MADV_WILLNEED/RANDOM/
+SEQUENTIAL/NORMAL hint doors, MADV_FREE, and every refusal
+door. The guest already proves the mapping surfaces the
+advice rides on
 (w25-mmap-fault's demand-faulted anon map, w25-file-mmap's
 file-backed VMAs, w25-mremap's resize loop) -- but no madvise
 mark existed anywhere in the tree: the advisory surface was
