@@ -287,22 +287,90 @@ EXPECTED-RED: the comm-head-only classes above are the
   lane introduces zero unsanctioned failures and zero
   healings of base-red tests.
 
+POST-FUSE SECOND PASS (paired suite comm diff, rebased):
+  r01a-host --lib run twice again on the fused tree (base =
+  origin/wave1/integration tip at 6e4860ef8 via the same
+  detached worktree re-checked-out, head = the rebased
+  lane tip e32cdb587+5c568416a plus this record commit),
+  same /tmp cwd + isolated CARGO_TARGET_DIR convention.
+  Verbatim tails:
+    base: test result: FAILED. 11219 passed; 863 failed;
+          19 ignored; 0 measured; 0 filtered out;
+          finished in 222.60s
+    head: test result: FAILED. 11182 passed; 908 failed;
+          19 ignored; 0 measured; 0 filtered out;
+          finished in 219.43s
+  Result: base 863 failed / head 908 failed; the comm -3
+  names 45 head-only lines, all in the same sanctioned
+  classes; zero healed; zero own-module failures (all
+  eight r_w25_xattr tests green on the rebased head: 8/8).
+  Recorded verbatim in
+  kernel/logs/w25-xattr/{comm-postfuse-head-only.txt,
+  comm-postfuse-healed.txt,
+  suite-base-6e4860ef8-failed.txt,
+  suite-head-postfuse-failed.txt}:
+    - 35 x foreign successor-scope / records-domain guards
+      (r_corr_* x21 -- corr_scope_{zero_production_bytes,
+      record_surfaces_only,declared_surfaces,is_records_
+      domain,records_and_declared_surfaces_only} x20 +
+      corr_rev2_union_prov_zero_delta x1; r_rev_* x12 --
+      zero_production_bytes{,_rederived} x5 +
+      zero_unowned_production_bytes x5 + impl_scope_zero_
+      production x1 + {bookkeeping,rev_bookkeeping} x1;
+      r_w25_* x2 -- lane_scope_is_evidence_only +
+      scope_zero_production_bytes) -- the new base landed
+      the corr-w25-keyctl + ext-virtq + rev-w25-cap-prctl
+      pins, so more foreign windows now span this lane's
+      authored surfaces (the w25xa census growth in
+      vmm_smoke/src/linux_leg.rs + the tools/linux-guest/
+      persona files) than at the pre-fuse base.
+    - 10 x superseded stage_span literals
+      (r_{w25,rev_w25}_{cap_prctl,keyctl,mount_api,
+      netlink_route,process_vm}::stage_span_{reaimed,
+      chain_verbatim}: five impl-side pins on the armed
+      `limit: 4062` value + five rev-side pins on the
+      armed-cell chain text -- all tripping on this
+      lane's own 4062 -> 4063 re-aim appended last to the
+      clause chain, the same supersession class
+      cap-prctl's own landing carried).
+
 FUSE RECORD: origin/wave1/integration was at 25a45ab45 when
-  this lane branched and remained there through commit 1
-  (8b73028c7) -- no mid-lane advance; the paired suite above
-  is the single pair, run on the committed head tree.
-  stage_span re-measure: FEATURED union ELF rebuilt on this
-  merged tree (verbatim RUSTFLAGS convention: `-Tagent.ld
-  --entry=_start -z max-page-size=4096 relocation-model=static
+  this lane branched; it advanced mid-lane to 6e4860ef8
+  (PR #540 rev-w25-cap-prctl merge + corr-w25-keyctl landings
+  + the ext-virtq integrator heal -- the latter touched
+  vmm_smoke virtio bytes, so the FEATURED ELF differs).
+  Fused by rebase: the four surfaces (.gitignore, TRACK-U,
+  init/src/loader.rs armed cell, kernel/tests/r01a-host/
+  src/lib.rs END decl block) resolved union-style
+  theirs-then-mine -- END-appends after theirs; the loader
+  clause chain kept theirs (two ext-virtq clauses) with
+  this lane's clause appended last; linux_leg.rs
+  auto-merged with all 142 w25xa lines intact. Commits
+  replayed as e32cdb587 + 5c568416a (pre-fuse 8b73028c7 +
+  70c67ae6f).
+  stage_span re-measure: the lane-tip measure (on the
+  pre-fuse merge of w25xa onto the cap-prctl union) was
+  158 PT_LOAD pages (132+15+11) = demand 175, lane-tip ELF
+  sha256 79ee9bc96fee5e46961c5dd3f03493c6dbd46e0ed9c3ab4d
+  24946692de93858f -- recorded verbatim, then superseded:
+  the FEATURED union ELF was rebuilt on the FUSED tree
+  (verbatim RUSTFLAGS convention: `-Tagent.ld --entry=_start
+  -z max-page-size=4096 relocation-model=static
   code-model=small -static --no-dynamic-linker`, cargo build
   -p vmm_smoke --target x86_64-unknown-none --release
   --features w22-virtio-console) -- readelf per-segment
-  ceil(filesz/4096) page-span + 16 stack + DDENV: 158
-  PT_LOAD pages (132+15+11) = demand 175, band 3888..4063
-  inside fence headroom 4063..4096; `limit: 4062 -> 4063`,
-  merged-tip ELF sha256
-  79ee9bc96fee5e46961c5dd3f03493c6dbd46e0ed9c3ab4d24946692
-  de93858f. The twenty w25xa census arms + the sx/gx/lx/rx
+  ceil(filesz/4096) page-span + 16 stack + DDENV: the spans
+  held, 158 PT_LOAD pages (132+15+11) = demand 175, band
+  3888..4063 inside fence headroom 4063..4096;
+  `limit: 4062 -> 4063`, fused-tip ELF sha256
+  97f0477c1c8099c74e3a56f8b12f84ea27466957a5868b62e9f8302
+  e2b3aabcc. The twenty w25xa census arms + the sx/gx/lx/rx
   ledger parses + `w25xa done` print grew the first LOAD
-  one page over the merged cap-prctl union tip (131 -> 132);
-  the loader mega-line carries the clause chronologically.
+  one page over the ext-virtq union tip (131 -> 132; the
+  integrator-ext-virtq clause had HELD its armed 4062 at
+  demand 174, ELF sha b69f4d03); the loader mega-line
+  carries this lane's clause chronologically last.
+  SECOND PASS runs again below on the post-fuse pair
+  (base 6e4860ef8 vs rebased head); the pre-fuse pair
+  (25a45ab45 vs 8b73028c7) is retained in the verbatim
+  tails above for the record.

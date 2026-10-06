@@ -124,7 +124,17 @@ ceil(filesz/4096) page-span + 16 stack + DDENV,
 (132+15+11) = demand 175 (the twenty w25xa census arms +
 the sx/gx/lx/rx ledger parses + `w25xa done` print grew
 the first LOAD one page, 131 -> 132) -- `limit: 4062 ->
-4063`, merged-tip ELF sha256
+4063`, lane-tip ELF sha256
 `79ee9bc96fee5e46961c5dd3f03493c6dbd46e0ed9c3ab4d24946692
-de93858f`. The mega-line carries the clause
-chronologically.
+de93858f`. Origin then advanced to `6e4860ef8`
+(rev-w25-cap-prctl + corr-w25-keyctl + ext-virtq heals
+-- the latter touched vmm_smoke virtio bytes); fused by
+union (END-append surfaces theirs-then-mine) and
+re-measured on the fused tree: the spans held
+(132+15+11 = 158 PT_LOAD, demand 175 -> `limit: 4063`),
+fused-tip ELF sha256
+`97f0477c1c8099c74e3a56f8b12f84ea27466957a5868b62e9f8302
+e2b3aabcc` (the ext-virtq union's own measure HELD its
+armed 4062 at demand 174, sha b69f4d03). The mega-line
+carries the clause chronologically after the
+integrator-ext-virtq clause.
