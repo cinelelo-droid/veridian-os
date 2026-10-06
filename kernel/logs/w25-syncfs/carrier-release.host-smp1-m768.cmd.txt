@@ -1,0 +1,22 @@
+timestamp_start=2026-10-06T13:41:12+00:00 (log file btime -- the
+runner's own cmd.txt was lost with the other untracked-in-tmp
+state during the mid-lane workspace recovery, so the timestamps
+here are the log file's own filesystem facts, not runner-written)
+mode=linux-guest-carrier
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor
+smp=1
+memory_mib=768
+timeout_s=900
+iteration=1 of 1
+backend=nested-VMX-KVM-Intel
+carrier_cpu=host
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+command=qemu-system-x86_64 -accel kvm -cpu host -m 768M -smp 1 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:/tmp/w25fs-carrier/carrier/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/w25fs-carrier/carrier/ovmf/OVMF_VARS-w3lgr2.fd -display none
+iter1_terminal_marker=observed
+iter1_log_sha256=10488a1af3ce16bfe2996bb111bce7cd8347a67cac8423a37a6b80d25aae6dcf
+timestamp_end=2026-10-06T14:36:58+00:00 (log file mtime)
+marker_misses=0
+exit_status=0
+invocation=sudo -n chmod 666 /dev/kvm; VMM_SMOKE_FEATURES=w22-virtio-console tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host --smp 1 --memory 768 --release --timeout 900 --run-root /tmp/w25fs-carrier/carrier --log kernel/logs/w25-syncfs/carrier-release.host-smp1-m768.log
+note=second carrier pass of the lane: the FIRST attempt mounted the committed Alpine 6.6.14-0-virt stock kernel and /dev/vda1 never appeared -- that kernel carries virtio_pci+virtio_blk as MODULES (host-verified under stock qemu: 1af4:1001 enumerated at pci 00:04.0, zero storage driver binds, zero .ko in the Alpine initramfs). Every block-device lane on this tree runs the buildroot 7.1.13 payload from tools/linux-guest/build.sh (CONFIG_VIRTIO_BLK=y, CONFIG_DEVTMPFS_MOUNT=y, CONFIG_EXT4_FS=y); this log is that payload + this lane's standalone cpio, and mnt rc=0 tr=0 hit first try.

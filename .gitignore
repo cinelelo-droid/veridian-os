@@ -1706,3 +1706,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # Re-aim (corr-w25-mremap): this corr lane's gate logs
 !kernel/logs/corr-w25-mremap/**/*.log
 !kernel/logs/corr-w25-mremap/**/*.txt
+
+# w25-syncfs lane's carrier + gate logs (see
+# kernel/logs/w25-syncfs/).
+!kernel/logs/w25-syncfs/**/*.log
+!kernel/logs/w25-syncfs/**/*.txt

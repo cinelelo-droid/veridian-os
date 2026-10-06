@@ -1,0 +1,213 @@
+# w25-syncfs -- r01a host pin + verbatim leg evidence
+# (sidecar file; the solo-integration convention is a cmd.txt per
+# lane -- this records what was run and the live-check read-out).
+
+TIMESTAMP: 2026-10-06T13:41-15:0xZ (buildroot build + pack +
+           carrier run, then host gates + paired suite comm)
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
+           --linux-guest-carrier)
+BASE:      origin/wave1-integration @ 901c0cade
+BRANCH:    feat/w25-syncfs
+LANE:      w25-syncfs
+VERDICT:   FIXED (goal evidence below; the census print and leg
+           machinery pins are the mechanism bind)
+
+GOAL EVIDENCE (verbatim, carrier log):
+  kernel/logs/w25-syncfs/carrier-release.host-smp1-m768.log
+  :45792  [guest] ver1idian-ldd guest: w25fy echo-off rc=0
+            (UART-interleaved hush mark, uncounted w25fy class --
+            the classic COM1 single-byte artifact every lane log
+            carries; the persona's printk-mute mark never landed)
+  :46781  [guest] veridian-ldd guest: w25fy mounts=0
+  :48180  [guest] veridian-ldd guest: w25fs ini pid=1 ppid=0 ok=1
+  :49504  [guest] veridian-ldd guest: w25fs wrt fd=3 rc=64 ok=1
+  :50665  [guest] veridian-ldd guest: w25fs syf rc=0 ok=1
+  :52130  [guest] veridian-ldd guest: w25fs rbk rc=64 n=64 eq=1 ok=1
+  :53485  [guest] veridian-ldd guest: w25fs srw wr=64 rc=0 ok=1
+  :54667  [guest] veridian-ldd guest: w25fs ebd rc=-9 ok=1
+  :55872  [guest] veridian-ldd guest: w25fs eiv rc=-22 ok=1
+  :57033  [guest] veridian-ldd guest: w25fs sf2 rc=0 ok=1
+  :59984  [guest] veridian-ldd guest: w25fs mnt rc=0 dev=vda1
+            fstype=ext4 rw=1 hit=1 tr=0 pd=253:1 ps=128 pz=2048 ok=1
+            (the kernel's own /proc/mounts row parsed BEFORE the
+            mark printed: dev vda1, fstype ext4, flags rw --
+            F-W25MF-REV-3; tr=0 honest: devtmpfs carried /dev/vda1
+            before the wait loop ever slept; pd/ps/pz are the
+            sysfs dev/start/size fields verbatim)
+  :61347  [guest] veridian-ldd guest: w25fs bwr fd=4 rc=27 ok=1
+  :62482  [guest] veridian-ldd guest: w25fs srb rc=0 ok=1
+  :63653  [guest] veridian-ldd guest: w25fs bsf rc=0 ok=1
+  :65407  [guest] veridian-ldd guest: w25fs brd rc=0 sec=44 eq=1 ok=1
+  :66989  [guest] veridian-ldd guest: w25fs umn rc=0 cbf=1 post=2 ok=1
+  :68128  [guest] veridian-ldd guest: w25fs cls u=2 ok=1
+  :69571  [guest] veridian-ldd guest: w25fs cnt sf=4 sr=3 fl=2 ok=1
+  :73193  [guest] veridian-ldd guest: w25fs all ini=1 wrt=1 syf=1
+            rbk=1 srw=1 ebd=1 eiv=1 sf2=1 mnt=1 bwr=1 srb=1 bsf=1
+            brd=1 umn=1 cls=1 ok=1
+  :117712 [vmm_smoke] w25fs done: ini=1 wrt=1 syf=1 rbk=1 srw=1
+            ebd=1 eiv=1 sf2=1 mnt=1 bwr=1 srb=1 bsf=1 brd=1 umn=1
+            cls=1 cnt=1 all=1 sf=4 sr=3 fl=2 img=1 gen=0 bsk=172
+            bref=0
+            (bsk=172 = the needle found on the live virtio_blk
+            backing at sector 172 == partition 128 + the ext2 data
+            block at brd's sec=44 partition-relative; bref=0 = the
+            pristine staged member carries zero needle bytes --
+            the backing's bytes arrived through the guest's fs
+            write path, not the packed image)
+  :117720 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+  log sha256: 10488a1af3ce16bfe2996bb111bce7cd8347a67cac8423a37a6b80d25aae6dcf
+  lines: 117,720 -- zero kernel faults / unhandled faults /
+  panics / \bBUG\b lines anywhere in the run.
+  .cmd.txt sidecar: iter1_terminal_marker=observed,
+  marker_misses=0, exit_status=0.
+
+  the kernel choice, verbatim:
+    the committed Alpine 6.6.14-0-virt stock payload carries
+    virtio_pci + virtio_blk as MODULES (host-verified under
+    stock qemu: `-drive if=virtio` enumerates 1af4:1001 at pci
+    00:04.0, no storage driver ever binds -- a module-less
+    initramfs has nothing to modprobe, and the committed
+    Alpine initramfs carries zero .ko files). Every
+    block-device lane on this tree runs the buildroot 7.1.13
+    payload (w25-mount-fs / w25-mount-api /
+    w25-blk-write-path / w25-fanotify / w25-inotify), built by
+    tools/linux-guest/build.sh (sha256-pinned buildroot-2026.08,
+    `CONFIG_VIRTIO_BLK=y` `CONFIG_DEVTMPFS=y`
+    `CONFIG_DEVTMPFS_MOUNT=y`); this lane does the same --
+    `target/linux-guest/bzImage` = linux 7.1.13 bytes
+    14,595,072 (HdrS/0x020f), this lane's standalone cpio
+    sha256 ee8c236acdc7fcd81942638f53495e8603b53a6e8741bcc7096d9cb320a2a7b9
+    replacing the stock busybox one.
+
+  the filesystem choice, verbatim (the goal's "check
+  .config/Buildroot config in-tree" -- same resolution as
+  w25-mount-fs):
+    target/linux-guest/buildroot-2026.08/output/build/linux-*/
+    .config carries CONFIG_EXT4_FS=y, "# CONFIG_EXT2_FS is not
+    set", CONFIG_MSDOS_PARTITION=y, CONFIG_VIRTIO_BLK=y,
+    CONFIG_DEVTMPFS=y + CONFIG_DEVTMPFS_MOUNT=y. No ext2
+    driver exists to register for `mount -t`, so the honest
+    mount is the ext4 driver reading the deterministic
+    mke2fs-built ext2-layout image (`file` reports "Linux rev
+    1.0 ext2 filesystem"); the mount is rw (mount flags 0) --
+    the lane's claim is the flush path, w25-mount-fs's ro
+    claim deliberately differs.
+
+  foreign staged feeds disclosed verbatim (F-W25FP-REV-3
+  precedent):
+    :11269  [vmm_smoke] w24 m fed gen=0 @exits=1
+    :108950 [vmm_smoke] w25fp fed gen=0 @exits=18173
+    inert -- the persona opens /dev/ttyS0 only for the
+    ECHO-off ioctl and never reads the console; the
+    fileio/mmap post-check censuses report the ambient staged
+    streams (`w25fp done: ... stq=250`, `w25fm done: ...
+    stq=66`) and the mount persona's census reports its
+    u64::MAX-absent sentinel fields, byte-identical shape to
+    sibling logs.
+
+  ambient census nonzero classes disclosed verbatim
+  (F-W25SR-REV-3):
+    the w14 virtio-blk/w22/w25 post-check censuses carry REAL
+    nonzeros this run -- the lane's own ext4 mount + syncfs
+    flush produced genuine guest IO that the device-model
+    census must count:
+      :117619 w14 done: q_live=1 maps=1 bell=1 chains=53
+              empty=17033 in=40 out=6 flush=7 rsec=2058
+              wsec=12 ok=53 irq=22 dsc=205
+      :117620 w22 done: img=1 sectors=2176 b2_in=40
+              b2_rsec=2058
+      :117621 w25 done: img=1 out=6 wsec=12 flush=7 wb=4
+      :117622 w14 blk done: en=1 vprog=2 dec=22,0,0,0
+              msi=22,0,0,0,0,0
+    `wsec=12`/`flush=7`/`wb=4` + `msi=22` are the flush path's
+    own media writes -- the VMM recorded real writeback the
+    persona's syncfs/sync_file_range doors caused. These are
+    the lane's claimed nonzero classes, not ambient noise.
+    The siblings' persona census rows stay all-zero post-check
+    (their personas are absent -- inert).
+
+GATES (verbatim tails):
+
+  own-module:
+    cd /tmp && RUST_MIN_STACK=16777216
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-w25-syncfs
+      cargo test --manifest-path
+      .../kernel/tests/r01a-host/Cargo.toml --lib r_w25_syncfs
+    -> test result: ok. 8 passed; 0 failed; 0 ignored;
+       0 measured; 12369 filtered out; finished in 0.41s
+
+  abi-freeze (real exit code 0):
+    PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed
+    drift): 8 drifted row(s) covered by 1 new marker(s)
+    provenance walk: 74 manifest-touching commit(s) since
+    latest gated manifest commit 3bb2feb4a4e3
+    PASS: all 74 manifest-touching transition(s) since
+    latest gated manifest commit 3bb2feb4a4e3 are
+    amendment-covered
+    PASS: frozen surface identical to committed manifest
+    (regen provenance verified)
+    (the per-commit FAIL line on `240cc1078e09`'s wording
+    cite is pre-existing in base and self-recovers on the
+    same row -- final verdict PASS, rc=0)
+
+  FEATURED union build (the ELF the stage_span re-aim
+  measured):
+    RUSTFLAGS="-C link-arg=-Tagent.ld ..." cargo build -p
+      vmm_smoke --target x86_64-unknown-none --release
+      --features w22-virtio-console
+    -> Finished `release` profile [optimized] target(s) in
+       11.65s; only the pre-existing future-incompat note on
+       core/ nightly-2026-09-02 + 3 warnings on the touched
+       crate (pre-existing).
+    ELF re-measured ON THIS TREE: sha256
+      e3124bdd3c3db828de8570222a3f6dfcc2c285071dba39293de9649ae8bf2202,
+      3 LOAD segments -> 167 PT_LOAD pages (0x8c000 + 0xf700
+      + 0xa9c8 = 140+16+11) + 16 stack + DDENV = demand 184,
+      band 3888..4072 inside fence 4072..4096.
+
+  persona rebuild:
+    gcc -static -nostdlib -nostdinc -fno-builtin -Os -Wall
+      -Wextra tools/linux-guest/src/w25-syncfs-init.c
+    -> ELF64 EXEC x86-64, entry 0x402186; warnings only the
+       shared-header unused-helper class the pin records.
+
+  US-ASCII: zero non-ASCII bytes in every authored file;
+    the only non-ASCII lines inside the tracked-file diff
+    are pre-existing hunk-context (lib.rs comment + TRACK-U
+    context header), not added content.
+
+  paired --lib suite (merge-tip worktree /tmp/w25fs-base @
+  901c0cade vs HEAD, R01A_HOST_REPO_ROOT set per side,
+  RUST_MIN_STACK=16777216):
+    BASE: test result: FAILED. 11467 passed; 883 failed;
+      19 ignored (160.04s)
+    HEAD: test result: FAILED. 11457 passed; 901 failed;
+      19 ignored (156.25s) -- pre-pin-fix run; the two
+      r_w25_syncfs reds (docs_hold_mechanism,
+      guest_init_wired) were pin-authoring slips fixed and
+      re-verified green (8/8 above), so the committed lists
+      carry them removed.
+    comm -13 (healed / base-only reds): 0 lines -- the lane
+      repairs nothing it was not asked to.
+    comm -23 (head-only reds): 16 lines, ALL in the known
+      expected-red drift classes this +1 stage_span re-aim
+      (4069 -> 4072) + the TRACK-U END row append + the new
+      in-scope files induce every wave:
+      * stage_span literal staleness (8): prior lanes'
+        stage_span_reaimed / stage_span_chain_verbatim /
+        census_machinery_verbatim pins citing their own
+        older measured limit literals (r_w25_madvise,
+        r_w25_mremap, r_w25_ppoll, r_w25_scm_rights +
+        rev-side r_rev_w25_{madvise,mremap,scm_rights}).
+      * bookkeeping ledger drift (8): r_rev_w18_* +
+        r_rev_w19_* review_bookkeeping pins -- ledger-row
+        text drifted by the TRACK-U END row append.
+      (the arithmetic reconciles exactly: 11467 base - 16
+      drifted + 8 new green pins - 2 pre-fix pin reds =
+      11457 head passes; all 883 base reds shared)
+    artifacts committed in kernel/logs/w25-syncfs/:
+      suite-base-901c0-failed.txt (883 lines)
+      suite-head-failed.txt      (899 lines)
+      comm-head-only.txt         (16 lines)
+      comm-healed.txt            (0 lines)

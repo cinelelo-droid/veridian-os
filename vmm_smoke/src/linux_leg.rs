@@ -4908,6 +4908,38 @@ fn w25fm_find(needle: &[u8], base: u64, len: u64) -> Option<u64> {
     None
 }
 
+// W25 (syncfs): the needle the persona writes into a file on the
+// mounted ext4 -- the census scans the live virtio_blk backing
+// (`bsk=`) and the staged pristine member (`bref=`); quoted
+// verbatim by tools/linux-guest/src/w25-syncfs-uart.h so the two
+// sides cannot drift apart (the w25fp/w25fm convention).
+const W25FS_NEEDLE: &[u8] = b"W25FS-BDEV-f5d2a8c1e6b94037";
+
+// First byte offset of `needle` inside `base..base+len` -- the
+// same byte-wise convention as w25fm_find (the tag can straddle
+// the 512 B sector grid inside an ext2 data block), generic over
+// the needle, kept lane-local so each lane's machinery pins stay
+// independent.
+fn w25fs_find(needle: &[u8], base: u64, len: u64) -> Option<u64> {
+    let n = needle.len() as u64;
+    if len < n {
+        return None;
+    }
+    for i in 0..=len - n {
+        let mut eq = true;
+        for (j, &w) in needle.iter().enumerate() {
+            if unsafe { *((base + i + j as u64) as *const u8) } != w {
+                eq = false;
+                break;
+            }
+        }
+        if eq {
+            return Some(i);
+        }
+    }
+    None
+}
+
 /// W11/W13 (pci-hostbridge): the PCI config mechanism-1 decode —
 /// `cf8` is the `0xCF8` latch model, `port` the data-window port the
 /// access actually starts at (`0xCFC..=0xCFF`; the arm clamps a
@@ -11158,6 +11190,24 @@ fn w25pp_dec_field(line: &str, name: &str) -> u64 {
     v
 }
 
+/// W25 (syncfs): parse `name=<decimal>` out of a census mark
+/// line (the persona's verbatim ledger fields); 0 when the
+/// field is absent. Same shape as w25pp_dec_field, kept
+/// lane-local so each lane's machinery pins stay independent.
+fn w25fs_dec_field(line: &str, name: &str) -> u64 {
+    let bytes = line.as_bytes();
+    let Some(off) = line.find(name) else {
+        return 0;
+    };
+    let mut v = 0u64;
+    let mut i = off + name.len();
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        v = v * 10 + (bytes[i] - b'0') as u64;
+        i += 1;
+    }
+    v
+}
+
 /// The run leg: returns after the guest halts/shuts down, the bound
 /// trips, or the count of named wedge exits crosses their caps.
 pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
@@ -13947,6 +13997,44 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25pp_tm = 0u64;
     let mut w25pp_st = 0u64;
     let mut w25pp_dl = 0u64;
+    // W25 (syncfs): the syncfs/sync_file_range persona's stage
+    // marks (`w25fs <stage>`). ini = persona identity; wrt = the
+    // scratch-file write on the initramfs rootfs; syf = the
+    // first syncfs flush door; rbk = the byte-exact dirty-range
+    // readback; srw = the SYNC_FILE_RANGE_WRITE flag door; ebd =
+    // the -EBADF bad-fd refusal; eiv = the -EINVAL bad-flag
+    // refusal; sf2 = the same-fd syncfs repeat; mnt = the
+    // /dev/vda1 ext4 rw mount + mounts cross-check; bwr = the
+    // needle write inside the mounted fs; srb = the
+    // WRITE|WAIT_BEFORE|WAIT_AFTER flag pair on the real fs;
+    // bsf = syncfs on the mounted-backing fd; brd = the
+    // O_DIRECT-free partition-scan readback; umn = the umount
+    // detach leg; cls = the teardown closes; cnt = the
+    // sf/sr/fl call ledger; all = aggregate. Every mark emits
+    // AFTER its own rc check carrying the rc verbatim -- a zero
+    // is a stage the wire never saw.
+    let mut w25fs_ini = 0u64;
+    let mut w25fs_wrt = 0u64;
+    let mut w25fs_syf = 0u64;
+    let mut w25fs_rbk = 0u64;
+    let mut w25fs_srw = 0u64;
+    let mut w25fs_ebd = 0u64;
+    let mut w25fs_eiv = 0u64;
+    let mut w25fs_sf2 = 0u64;
+    let mut w25fs_mnt = 0u64;
+    let mut w25fs_bwr = 0u64;
+    let mut w25fs_srb = 0u64;
+    let mut w25fs_bsf = 0u64;
+    let mut w25fs_brd = 0u64;
+    let mut w25fs_umn = 0u64;
+    let mut w25fs_cls = 0u64;
+    let mut w25fs_cnt = 0u64;
+    let mut w25fs_all = 0u64;
+    // The cnt mark's sf=/sr=/fl= fields accumulated verbatim --
+    // the persona's per-syscall ledger.
+    let mut w25fs_sf = 0u64;
+    let mut w25fs_sr = 0u64;
+    let mut w25fs_fl = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -18975,6 +19063,67 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25pp all ") {
                                             w25pp_all += 1;
+                                        }
+                                        // W25 (syncfs): the
+                                        // persona's stage marks
+                                        // (`w25fs <stage>`) --
+                                        // every mark emits AFTER
+                                        // its own rc check, so
+                                        // no fail-mark exclusion
+                                        // exists.
+                                        if uart.line(n).contains("w25fs ini ") {
+                                            w25fs_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25fs wrt ") {
+                                            w25fs_wrt += 1;
+                                        }
+                                        if uart.line(n).contains("w25fs syf ") {
+                                            w25fs_syf += 1;
+                                        }
+                                        if uart.line(n).contains("w25fs rbk ") {
+                                            w25fs_rbk += 1;
+                                        }
+                                        if uart.line(n).contains("w25fs srw ") {
+                                            w25fs_srw += 1;
+                                        }
+                                        if uart.line(n).contains("w25fs ebd ") {
+                                            w25fs_ebd += 1;
+                                        }
+                                        if uart.line(n).contains("w25fs eiv ") {
+                                            w25fs_eiv += 1;
+                                        }
+                                        if uart.line(n).contains("w25fs sf2 ") {
+                                            w25fs_sf2 += 1;
+                                        }
+                                        if uart.line(n).contains("w25fs mnt ") {
+                                            w25fs_mnt += 1;
+                                        }
+                                        if uart.line(n).contains("w25fs bwr ") {
+                                            w25fs_bwr += 1;
+                                        }
+                                        if uart.line(n).contains("w25fs srb ") {
+                                            w25fs_srb += 1;
+                                        }
+                                        if uart.line(n).contains("w25fs bsf ") {
+                                            w25fs_bsf += 1;
+                                        }
+                                        if uart.line(n).contains("w25fs brd ") {
+                                            w25fs_brd += 1;
+                                        }
+                                        if uart.line(n).contains("w25fs umn ") {
+                                            w25fs_umn += 1;
+                                        }
+                                        if uart.line(n).contains("w25fs cls ") {
+                                            w25fs_cls += 1;
+                                        }
+                                        if uart.line(n).contains("w25fs cnt ") {
+                                            w25fs_cnt += 1;
+                                            w25fs_sf += w25fs_dec_field(uart.line(n), " sf=");
+                                            w25fs_sr += w25fs_dec_field(uart.line(n), " sr=");
+                                            w25fs_fl += w25fs_dec_field(uart.line(n), " fl=");
+                                        }
+                                        if uart.line(n).contains("w25fs all ") {
+                                            w25fs_all += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -25072,6 +25221,64 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25pp all ") {
             w25pp_all += 1;
         }
+        // W25 (syncfs): the persona's stage marks (`w25fs
+        // <stage>`), tail-flush mirror of the THR-line arm --
+        // every mark emits after its own rc check, so no
+        // fail-mark exclusion exists.
+        if uart.line(uart.pending()).contains("w25fs ini ") {
+            w25fs_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fs wrt ") {
+            w25fs_wrt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fs syf ") {
+            w25fs_syf += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fs rbk ") {
+            w25fs_rbk += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fs srw ") {
+            w25fs_srw += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fs ebd ") {
+            w25fs_ebd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fs eiv ") {
+            w25fs_eiv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fs sf2 ") {
+            w25fs_sf2 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fs mnt ") {
+            w25fs_mnt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fs bwr ") {
+            w25fs_bwr += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fs srb ") {
+            w25fs_srb += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fs bsf ") {
+            w25fs_bsf += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fs brd ") {
+            w25fs_brd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fs umn ") {
+            w25fs_umn += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fs cls ") {
+            w25fs_cls += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fs cnt ") {
+            w25fs_cnt += 1;
+            w25fs_sf += w25fs_dec_field(uart.line(uart.pending()), " sf=");
+            w25fs_sr += w25fs_dec_field(uart.line(uart.pending()), " sr=");
+            w25fs_fl += w25fs_dec_field(uart.line(uart.pending()), " fl=");
+        }
+        if uart.line(uart.pending()).contains("w25fs all ") {
+            w25fs_all += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -27950,6 +28157,99 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25pp_st);
     print(" dl=");
     print_u64(w25pp_dl);
+    print("\n");
+
+    // W25 (syncfs): the syncfs/sync_file_range persona census
+    // (ini = identity, wrt = the scratch-file write, syf = the
+    // first syncfs, rbk = the byte-exact readback, srw = the
+    // SYNC_FILE_RANGE_WRITE door, ebd = the -EBADF refusal, eiv
+    // = the -EINVAL flag refusal, sf2 = the same-fd repeat, mnt
+    // = the ext4 rw mount leg, bwr = the needle write, srb = the
+    // WRITE_AND_WAIT flag pair on the real fs, bsf = the
+    // mounted-backing syncfs, brd = the partition-scan readback,
+    // umn = the umount detach, cls = the teardown closes, cnt =
+    // the call ledger, all = aggregate). sf/sr/fl are the cnt
+    // mark's verbatim per-syscall fields. `img` whether the
+    // initramfs staged a disk.img member, `gen` the boot
+    // generation the run ended on, `bsk` the live-backing
+    // sector the needle scan found (`none` when absent), `bref`
+    // the same scan over the staged image's pristine copy -- 0
+    // proves the bytes the backing carries arrived through the
+    // guest's fs write path, not the packed image.
+    let w25fs_bsk = if w11_present && w22_img_len != 0 {
+        match w25fs_find(W25FS_NEEDLE, W11_DISK_VA, w22_img_len) {
+            Some(off) => off / 512,
+            None => u64::MAX,
+        }
+    } else {
+        u64::MAX
+    };
+    let mut w25fs_bref = 0u64;
+    if w22_img_ref_va != 0 && w22_img_len != 0 {
+        let mut at = 0u64;
+        while at < w22_img_len {
+            match w25fs_find(W25FS_NEEDLE, w22_img_ref_va + at,
+                             w22_img_len - at) {
+                Some(off) => {
+                    w25fs_bref += 1;
+                    at += off + W25FS_NEEDLE.len() as u64;
+                }
+                None => break,
+            }
+        }
+    }
+    print("[vmm_smoke] w25fs done: ini=");
+    print_u64(w25fs_ini);
+    print(" wrt=");
+    print_u64(w25fs_wrt);
+    print(" syf=");
+    print_u64(w25fs_syf);
+    print(" rbk=");
+    print_u64(w25fs_rbk);
+    print(" srw=");
+    print_u64(w25fs_srw);
+    print(" ebd=");
+    print_u64(w25fs_ebd);
+    print(" eiv=");
+    print_u64(w25fs_eiv);
+    print(" sf2=");
+    print_u64(w25fs_sf2);
+    print(" mnt=");
+    print_u64(w25fs_mnt);
+    print(" bwr=");
+    print_u64(w25fs_bwr);
+    print(" srb=");
+    print_u64(w25fs_srb);
+    print(" bsf=");
+    print_u64(w25fs_bsf);
+    print(" brd=");
+    print_u64(w25fs_brd);
+    print(" umn=");
+    print_u64(w25fs_umn);
+    print(" cls=");
+    print_u64(w25fs_cls);
+    print(" cnt=");
+    print_u64(w25fs_cnt);
+    print(" all=");
+    print_u64(w25fs_all);
+    print(" sf=");
+    print_u64(w25fs_sf);
+    print(" sr=");
+    print_u64(w25fs_sr);
+    print(" fl=");
+    print_u64(w25fs_fl);
+    print(" img=");
+    print_u64(if w22_img_len != 0 { 1 } else { 0 });
+    print(" gen=");
+    print_u64(w17r_commit as u64);
+    print(" bsk=");
+    if w25fs_bsk == u64::MAX {
+        print("none");
+    } else {
+        print_u64(w25fs_bsk);
+    }
+    print(" bref=");
+    print_u64(w25fs_bref);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged
