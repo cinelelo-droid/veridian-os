@@ -573,10 +573,15 @@ mod tests {
          * rows healed forward by the integrator); live ==
          * asserted + 1 still holds -- this lane's own END
          * row is the only unhealed append. */
+        /* heal (integrator, corr-w25-vfs-links union tip):
+         * post-merge this lane's own END row is inside the
+         * healed census (asserted 1000) -- the lane-frame
+         * invariant `live == asserted + 1` transitions to
+         * `live == asserted` once the merge absorbs the +1 */
         assert_eq!(
             live,
-            asserted + 1,
-            "the lane-frame invariant is live == asserted + 1 (this lane's own END row)"
+            asserted,
+            "the merged invariant is live == asserted (own END row absorbed into the healed census)"
         );
         assert_eq!(
             ledger
