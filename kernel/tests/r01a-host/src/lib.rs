@@ -12167,6 +12167,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_inotify", /* Re-aim (rev-w25-inotify): review pin mod admitted sorted */
         "r_rev_w25_io_uring", /* Re-aim (rev-w25-io-uring): review pin mod admitted sorted */
         "r_rev_w25_ipv6", /* Re-aim (rev-w25-ipv6): review pin mod admitted sorted */
+        "r_rev_w25_keyctl", /* Re-aim (rev-w25-keyctl): review pin mod admitted sorted */
         "r_rev_w25_landlock", /* Re-aim (rev-w25-landlock): review pin mod admitted sorted */
         "r_rev_w25_memfd_seal", /* Re-aim (rev-w25-memfd-seal): review pin mod admitted sorted */
         "r_rev_w25_mmap_fault", /* Re-aim (rev-w25-mmap-fault): review pin mod admitted sorted */
@@ -13472,6 +13473,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-ipv6-rev |", /* Re-aim (rev-w25-ipv6): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-ipv6 |", /* Re-aim (corr-w25-ipv6): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-keyctl |", /* Re-aim (w25-keyctl): this lane's ledger row admitted sorted */
+        "| w25-keyctl-rev |", /* Re-aim (rev-w25-keyctl): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-landlock |", /* Re-aim (w25-landlock): this lane's ledger row admitted sorted */
         "| w25-landlock-rev |", /* Re-aim (rev-w25-landlock): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-landlock |", /* Re-aim (corr-w25-landlock): corr ledger row admitted sorted (pair-adjacent to the review row) */
@@ -25431,3 +25433,46 @@ pub mod r_w25_process_vm;
 // successor_admits hatch. /* Re-aim (w25-keyctl):
 // this lane's END decl */
 pub mod r_w25_keyctl;
+
+
+// rev-w25-keyctl lane: the hostile independent
+// review of feat/w25-keyctl merged at 5b54774c5 --
+// VERDICT REVISE 0C/0M/0m/5nn. Re-derived TRUE:
+// carrier identity (116,078 lines, sha e8c4c8ce..),
+// all sixteen w25kc marks byte-exact at their own
+// lines in wire order, every field decode the
+// kernel's real verdict (same-serial update-in-
+// place, short-read returns-datalen-no-copy, -ENOKEY
+// search/refusal, -ENOENT absent-callout,
+// -EOPNOTSUPP out-of-table), census machinery (16
+// stage decls + 3 ledgers + unguarded arms x2 sites
+// + done print after w25nl's/w25pv's,
+// chronological), uapi table clean, persona rebuild
+// byte-exact (init a308e85d.., cpio 1ba2b4fb..),
+// merge scope zero production bytes, novelty true,
+// stage_span merged-tip ELF rebuilt byte-exact THIS
+// REVIEW (sha 67bf908f.., 155 PT_LOAD 129+15+11,
+// demand 172, limit 4060; sanctioned sibling
+// re-anchors byte-honest). Five findings, all
+// record-surface falsities (nn): F-W25KC-REV-1
+// sidecar's clk= rc glossed as a 0 ms clock
+// reading; F-W25KC-REV-2 sidecar's fabricated
+// `buf, 4096` (real: rbuf[256]); F-W25KC-REV-3
+// sidecar's fabricated `buflen 4` (real:
+// kc_len(P2)-1 = 18); F-W25KC-REV-4 the +34 member
+// list naming r_audit_merge40 (red at base
+// 947f07bbf -- decl 94 lines before EOF, outside
+// take(16)); F-W25KC-REV-5 sidecar missing the
+// family's FOREIGN STAGED FEEDS/GATES/SECOND PASS
+// sections while the TRACK-U gate cell claims they
+// live there. Pin kernel/tests/r01a-host/src/
+// r_rev_w25_keyctl.rs; review doc
+// docs/tracku/reviews/w25-keyctl.md; rev sidecar
+// kernel/logs/solo-integration/
+// rev-w25-keyctl.cmd.txt; evidence
+// kernel/logs/rev-w25-keyctl/; .gitignore +2
+// negations; TRACK-U +1 END row | w25-keyctl-rev |.
+// Decl at END -- every prior END-reaching reader
+// carries the successor_admits hatch.
+/* Re-aim (rev-w25-keyctl): this lane's END decl */
+pub mod r_rev_w25_keyctl;

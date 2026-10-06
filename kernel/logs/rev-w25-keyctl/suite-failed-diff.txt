@@ -1,0 +1,30 @@
+# rev-w25-keyctl paired r01a-host suite -- FAILED-list diff
+# base: detached 5b54774c5 (the merge under review /
+#   wave1-integration tip; the lane's recorded suite base)
+# head: review/w25-keyctl tip (this review's artifacts)
+# invocation (both legs, serially, cd /tmp):
+#   RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt>
+#   CARGO_TARGET_DIR=<per-leg> cargo test --manifest-path
+#   <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+#
+# base summary:
+#   test result: FAILED. 11105 passed; 850 failed; 19 ignored; 0 measured; 0 filtered out; finished in 55.74s
+# head summary:
+#   test result: FAILED. 11122 passed; 855 failed; 19 ignored; 0 measured; 0 filtered out; finished in 55.23s
+#
+# counts: base-failed 850 / head-failed 855
+# comm -13 (head-only) = 5 names:
+#   r_rev_w25_keyctl::tests::defect_n_w25kc_rev1_sidecar_clk_gloss
+#   r_rev_w25_keyctl::tests::defect_n_w25kc_rev2_sidecar_read_buflen
+#   r_rev_w25_keyctl::tests::defect_n_w25kc_rev3_sidecar_short_buflen
+#   r_rev_w25_keyctl::tests::defect_n_w25kc_rev4_disclosed_red_members
+#   r_rev_w25_keyctl::tests::defect_n_w25kc_rev5_sidecar_gate_sections
+# comm -23 (base-only) = 0 names
+#
+# head-only class: this review's five defect_n_w25kc_rev*
+# pins -- EXPECTED-RED asserting the FIXED state until the
+# corr lane lands. Zero own-module greens lost; every
+# ambient committed-delta expected-red (corr_scope_*,
+# r_rev_w16_unsafe_docs::bookkeeping, audit defect-state
+# drift, superseded stage_span literals) red on BOTH legs
+# -> cancelled out of the comm. Zero base-only flips.
