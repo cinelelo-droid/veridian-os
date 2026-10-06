@@ -11760,6 +11760,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_fork_exec", /* Re-aim (corr-w25-fork-exec): corr pin mod admitted sorted */
         "r_corr_w25_inotify", /* Re-aim (corr-w25-inotify): corr pin mod admitted sorted */
         "r_corr_w25_ipv6", /* Re-aim (corr-w25-ipv6): corr pin mod admitted sorted */
+        "r_corr_w25_landlock", /* Re-aim (corr-w25-landlock): corr pin mod admitted sorted */
         "r_corr_w25_memfd_seal", /* Re-aim (corr-w25-memfd-seal): corr pin mod admitted sorted */
         "r_corr_w25_mmap_fault", /* Re-aim (corr-w25-mmap-fault): corr pin mod admitted sorted */
         "r_corr_w25_mount_fs", /* Re-aim (corr-w25-mount-fs): corr pin mod admitted sorted */
@@ -13453,6 +13454,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-ipv6 |", /* Re-aim (corr-w25-ipv6): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-landlock |", /* Re-aim (w25-landlock): this lane's ledger row admitted sorted */
         "| w25-landlock-rev |", /* Re-aim (rev-w25-landlock): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-landlock |", /* Re-aim (corr-w25-landlock): corr ledger row admitted sorted (pair-adjacent to the review row) */
         "| w25-memfd-seal |", /* Re-aim (w25-memfd-seal): this lane's ledger row admitted sorted */
         "| w25-memfd-seal-rev |", /* Re-aim (rev-w25-memfd-seal): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-memfd-seal |", /* Re-aim (corr-w25-memfd-seal): corr ledger row admitted sorted (pair-adjacent to the review row) */
@@ -25080,3 +25082,25 @@ pub mod r_w25_openat2;
 // successor_admits hatch.
 /* Re-aim (rev-w25-landlock): this lane's END decl */
 pub mod r_rev_w25_landlock;
+
+// LANE corr-w25-landlock -- the corrective leg closing the
+// three findings of rev-w25-landlock
+// (docs/tracku/reviews/w25-landlock.md, REVISE
+// 0C/0M/1m/2n). F-W25LL-REV-1 (integrator-owned union-loss)
+// verified healed at the base tip -- zero init/ bytes on
+// this lane; F-W25LL-REV-2 TRACK-U garble quote made
+// byte-exact (two spaces, matching the carrier's :42952);
+// F-W25LL-REV-3 lane-doc feed claim names `w24 m fed`
+// (:9589) + discloses the staged-but-unfired w25fp latch
+// (stq=220 :103409). Record surfaces only: corr doc
+// docs/tracku/CORR_W25_LANDLOCK.md; sidecar
+// kernel/logs/solo-integration/corr-w25-landlock.cmd.txt;
+// gate logs kernel/logs/corr-w25-landlock/; pins
+// kernel/tests/r01a-host/src/r_corr_w25_landlock.rs
+// re-derive the healed states. .gitignore +2 negations
+// !kernel/logs/corr-w25-landlock/**/*.{log,txt}. TRACK-U
+// +1 END row | corr-w25-landlock |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (corr-w25-landlock): this lane's END decl */
+pub mod r_corr_w25_landlock;

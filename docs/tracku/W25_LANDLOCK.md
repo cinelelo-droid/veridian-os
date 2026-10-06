@@ -119,9 +119,14 @@ EOPNOTSUPP=95.
 
 Foreign staged feeds (F-W25FP-REV-3 precedent, disclosed):
 the union leg paces earlier generations' door-script bytes
-(`w24 m fed`, `w25fp fed`) onto COM1 RX during the run. Inert
-for this lane -- the persona opens `/dev/ttyS0` only for the
-ECHO-off ioctl and never reads the console.
+onto COM1 RX during the run. This carrier's fed mark is
+`w24 m fed gen=0 @exits=1` (:9589) alone -- the w25fp
+generation's door script stayed staged-but-unfired this
+run: its zero-fielded `w25fp done:` census records `stq=220`
+staged bytes (:103409) and no `w25fp fed` mark exists in
+the log. Inert for this lane -- the persona opens
+`/dev/ttyS0` only for the ECHO-off ioctl and never reads
+the console.
 
 ## Census
 
