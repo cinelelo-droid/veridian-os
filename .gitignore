@@ -1410,3 +1410,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # under kernel/logs/w25-clone3/).
 !kernel/logs/w25-clone3/**/*.log
 !kernel/logs/w25-clone3/**/*.txt
+
+# audit-merge-39 lane gate logs + sorted FAILED lists + abi-freeze +
+# cargo-check tails are the audit evidence).
+!kernel/logs/audit-merge-39/**/*.log
+!kernel/logs/audit-merge-39/**/*.txt

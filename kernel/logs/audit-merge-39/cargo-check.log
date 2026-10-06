@@ -1,0 +1,30 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-audit39/crates/microtensor-core/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-audit39/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-audit39/roottask/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-audit39/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-audit39/provider_svc/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-audit39/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-audit39/roottask_exit/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-audit39/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-audit39/ipc_timeout/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-audit39/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-audit39/ipc_copyout/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-audit39/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-audit39/vmm_smoke/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-audit39/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-audit39/tcg_driver/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-audit39/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-audit39/crates/e1000-claim-stub/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-audit39/Cargo.toml
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`

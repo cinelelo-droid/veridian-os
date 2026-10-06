@@ -1,0 +1,17 @@
+r_audit_merge38::tests::decl_census
+r_audit_merge38::tests::defect_m_am38_1_seccomp_stage_span_clause_dropped
+r_audit_merge38::tests::defect_states_verbatim
+r_audit_merge38::tests::merge_unions_verified
+r_audit_merge38::tests::stage_span_chain_verified
+r_audit_merge39::tests::defect_m_am39_1_audit38_end_decl_line_dropped
+r_audit_merge39::tests::defect_m_am39_2_tracku_heal_wrong_row
+r_audit_merge39::tests::defect_m_am39_4_superseded_band_literals
+r_corr_w25_seccomp::tests::corr_rev1_stage_span_healed_integrator_side
+r_corr_w25_seccomp::tests::corr_scope_declared_surfaces
+r_rev_w25_chroot_pivot::tests::defect_m_w25cp_rev1_pivot_actor
+r_rev_w25_chroot_pivot::tests::defect_m_w25cp_rev2_umo_narration
+r_rev_w25_chroot_pivot::tests::defect_n_w25cp_rev3_tracku_run_done_colon
+r_rev_w25_chroot_pivot::tests::defect_n_w25cp_rev4_sidecar_jail_path
+r_rev_w25_fanotify::tests::prov_chain_union_entries_present
+r_w25_fanotify::tests::stage_span_reaimed
+r_w25_timerfd::tests::stage_span_reaimed

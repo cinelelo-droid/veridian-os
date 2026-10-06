@@ -1,0 +1,3 @@
+r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+r_rev_w25_seccomp::tests::defect_n_w25sc_rev2_tracku_test_count
+r_rev_w25_seccomp::tests::defect_n_w25sc_rev3_kil_comment_falsified
