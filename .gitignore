@@ -1513,3 +1513,10 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/w25-process-vm/).
 !kernel/logs/w25-process-vm/**/*.log
 !kernel/logs/w25-process-vm/**/*.txt
+
+
+# rev-w25-process-vm lane evidence (paired suite logs +
+# sorted FAILED lists + the diff + needle slices + the
+# source audit live under kernel/logs/rev-w25-process-vm/).
+!kernel/logs/rev-w25-process-vm/**/*.log
+!kernel/logs/rev-w25-process-vm/**/*.txt

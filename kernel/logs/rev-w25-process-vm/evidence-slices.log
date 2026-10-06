@@ -1,0 +1,60 @@
+=== rev-w25-process-vm carrier evidence slices
+carrier: kernel/logs/w25-process-vm/carrier-release.host-smp1-m768.log
+sha256: 26af2d52b775fcddd5c78abfa096bf1fb827a35af86a69385227005397116257
+lines: 110895
+
+=== .cmd.txt runner record
+timestamp_start=2026-10-06T03:49:27+00:00
+mode=linux-guest-carrier
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor
+smp=1
+memory_mib=768
+timeout_s=3600
+iteration=1 of 1
+backend=nested-VMX-KVM-Intel
+carrier_cpu=host
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 03:55:59 up 38 min,  0 users,  load average: 1.12, 2.06, 2.83
+command=qemu-system-x86_64 -accel kvm -cpu host -m 768M -smp 1 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:/tmp/w25pv/carrier/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/w25pv/carrier/ovmf/OVMF_VARS-w3lgr2.fd -display none
+iter1_terminal_marker=observed
+iter1_log_sha256=26af2d52b775fcddd5c78abfa096bf1fb827a35af86a69385227005397116257
+timestamp_end=2026-10-06T03:55:59+00:00
+marker_misses=0
+exit_status=0
+
+=== w25pv marks in wire order (mark + own line)
+--- line 46507: [guest] veridian-ldd guest: w25pv ini pid=1 ppid=0 ok=1
+--- line 49576: [guest] veridian-ldd guest: w25pv frk pid=46 a=0x00000000004141e0 s=0x00000000004141a0 w=0x4746454443424140 ok=1
+--- line 52276: [guest] veridian-ldd guest: w25pv red a=0x00000000004141e0 n=64 rc=64 mm=0 v=0x4746454443424140 ok=1
+--- line 54217: [guest] veridian-ldd guest: w25pv wrt a=0x00000000004141a0 n=64 rc=64 ok=1
+--- line 56040: [guest] veridian-ldd guest: w25pv efa a=0x0000000000002000 rc=-14 ok=1
+--- line 57591: [guest] veridian-ldd guest: w25pv ovz n=1048576 rc=3616 ok=1
+--- line 59532: [guest] veridian-ldd guest: w25pv obs rd=64 mm=0 v=0xa7a6a5a4a3a2a1a0 ok=1
+--- line 61041: [guest] veridian-ldd guest: w25pv xit st=00000600 xst=6 ok=1
+--- line 62224: [guest] veridian-ldd guest: w25pv esr rc=-3 ok=1
+--- line 63602: [guest] veridian-ldd guest: w25pv cnt rd=64 wr=64 ok=1
+--- line 66346: [guest] veridian-ldd guest: w25pv all ini=1 frk=1 red=1 wrt=1 efa=1 ovz=1 obs=1 xit=1 esr=1 cnt=1 ok=1
+
+=== census + teardown
+--- line 110888: [vmm_smoke] w25pv done: ini=1 frk=1 red=1 wrt=1 efa=1 ovz=1 obs=1 xit=1 esr=1 cnt=1 all=1 rd=64 wr=64
+--- line 110895: [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+=== uncounted hush prefix (w25nz class, disclosed at sidecar :22)
+--- line 42947: [guest] ?veridian-ldd guest:e w25ncz prhintk-omute  rc=1w
+--- line 44119: [guest] ver1idian-ldd guest: w25nz echo-off rc=0
+--- line 45108: [guest] veridian-ldd guest: w25nz mounts=4
+
+=== foreign staged feed (delivered, unconsumed)
+[vmm_smoke] w24 hvc0in staged n=34
+
+=== sibling censuses this run (F-W25PV-REV-2 exhibit:
+    the sidecar claims all-zero -- w25gr carries rqf=2
+    rqb=128 rqq=2 at :110885)
+--- line 110877: [vmm_smoke] w25sd done: ini=0 gsc=0 gpm=0 bnd=0 yld=0 kid=0 xit=0 aff=0 anr=0 ars=0 sst=0 prm=0 rst=0 npr=0 np2=0 nrs=0 rri=0 inv=0 all=0 sy_yld=0
+--- line 110885: [vmm_smoke] w25gr done: ini=0 ins=0 nbk=0 blk=0 gnr=0 bnd=0 urd=0 rnd=0 dev=0 grn=0 big=0 src=0 all=0 rqf=2 rqb=128 rqq=2
+--- line 110886: [vmm_smoke] w25iu done: ini=0 set=0 inv=0 map=0 nop=0 red=0 err=0 ful=0 emp=0 wrp=0 reg=0 end=0 bnd=0 all=0
+--- line 110887: [vmm_smoke] w25nl done: ini=0 net=0 drt=0 skt=0 bnd=0 bb2=0 bpn=0 lnk=0 adr=0 rte=0 trn=0 bad=0 cls=0 cnt=0 all=0 dumps=0 links=0 addrs=0
+
+=== zero fail marks on the wire
+w25pv fail hits: 0

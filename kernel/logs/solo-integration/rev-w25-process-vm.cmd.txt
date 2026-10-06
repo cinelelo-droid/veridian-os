@@ -1,0 +1,208 @@
+# rev-w25-process-vm -- hostile independent review of
+# w25-process-vm (merged at 947f07bbf onto
+# wave1/integration; parents a989845f0 integration /
+# 2dc94dfdb lane). Sidecar file: the solo-integration
+# convention is a cmd.txt per lane -- this records what
+# was re-derived and the live-check read-out.
+
+TIMESTAMP: 2026-10-06 UTC (hostile re-derivation + paired suite)
+BRANCH:    review/w25-process-vm (off origin/wave1-integration
+           tip 947f07bbf)
+LANE:      w25-process-vm-rev
+PR BASE:   wave1/integration
+VERDICT:   REVISE -- 0C/0M/0m/4nn; the findings are all
+           record-surface falsities (nn), lane-owned. Every
+           mechanism, evidence and bookkeeping claim verified
+           TRUE.
+
+REVIEWED SURFACES (committed tree, never trusted):
+  kernel/tests/r01a-host/src/r_w25_process_vm.rs       8 impl pins
+  tools/linux-guest/src/w25-process-vm-init.c        persona main
+  tools/linux-guest/src/w25-process-vm-uart.h        uapi door
+  tools/linux-guest/pack-w25-process-vm-initramfs.sh packer
+  docs/tracku/W25_PROCESS_VM.md + TRACK-U row :1350 + lib.rs
+  init/src/loader.rs stage_span mega-line (armed limit: 4059)
+  kernel/logs/w25-process-vm/carrier-release.host-smp1-m768.log
+    sha256 26af2d52b775fcddd5c78abfa096bf1fb827a35af86a69385227005397116257
+    110,895 lines; cmd.txt marker_misses=0, exit_status=0,
+    iter1_terminal_marker=observed, iter1_log_sha256 match,
+    smp=1 memory_mib=768 timeout_s=3600 mode=linux-guest-carrier.
+
+FINDINGS:
+  F-W25PV-REV-1 (nn, record-only)  The TRACK-U impl row's
+    gates cell advertises "verbatim tails + EXPECTED-RED in
+    `kernel/logs/solo-integration/w25-process-vm.cmd.txt`".
+    The committed sidecar carries neither: zero EXPECTED-RED
+    bytes, zero `test result:` tails; its SECOND PASS
+    describes only the method and closes "Recorded in the
+    PR body". The two immediately-preceding impl rows
+    (w25-getrandom :1324, w25-netlink-route :1339)
+    deliberately softened the same slot to "verbatim tails
+    + gate records" -- this row reverted to the stronger
+    form without carrying it. FIXED = the row's sidecar
+    clause matches the committed content. Pin:
+    defect_n_w25pv_rev1_row_sidecar_claim.
+  F-W25PV-REV-2 (nn, record-only)  The sidecar's FOREIGN
+    STAGED FEEDS (:148-152) claims "The sibling lanes'
+    censuses print all-zero on this run" -- falsified in
+    the same log it cites: `w25gr done: ini=0 ... all=0
+    rqf=2 rqb=128 rqq=2` at :110885 carries three nonzero
+    queue ledgers (the virtio-rng request queue really
+    moved twice). The cited w25nl census at :110887 IS
+    all-zero; the universal claim fails on w25gr. FIXED =
+    scope the claim to the stage counters or disclose
+    w25gr's nonzero queue ledgers. Pin:
+    defect_n_w25pv_rev2_allzero_census.
+  F-W25PV-REV-3 (nn, record-only)  The lane doc (:51-52)
+    and sidecar (:89-91) gloss the `cnt` mark as "the
+    bytes moved across the remote-iovec boundary: rd=64,
+    wr=64" -- a definite-total label. The ledger counts
+    ONLY the red and wrt legs (the accumulators are
+    single-site at init.c :311/:336); the ovz leg moved
+    another 3,616 bytes across the same boundary and is
+    deliberately uncounted (the persona's own comments
+    scope it correctly -- "the red leg's full read + the
+    wrt leg's full write"). FIXED = both records scope
+    the ledger to the counted legs. Pin:
+    defect_n_w25pv_rev3_cnt_ledger_scope.
+  F-W25PV-REV-4 (nn, record-only)  The TRACK-U row's pin
+    gloss "re-derive machinery + carrier log + census +
+    scope" names a scope re-derivation the committed pin
+    file does not carry: r_w25_process_vm.rs holds 8
+    #[test]s (machinery, guest_init, carrier, census,
+    stage_span, docs, sidecar, bookkeeping) and none
+    asserts the merge's production scope -- the class
+    io_uring/openat2 carry as `scope_zero_frozen_bytes`.
+    FIXED = the gloss names only coverage the file
+    carries, or the pin exists. Pin:
+    defect_n_w25pv_rev4_tracku_scope_gloss.
+
+VERIFIED-TRUE CLAIMS (verbatim re-derivation):
+  process_vm_readv 310 / process_vm_writev 311 vs x86_64
+  uapi; errnos EPERM 1 ESRCH 3 EFAULT 14 EINVAL 22;
+  struct w25pv_iovec {iov_base, iov_len} layout; the
+  w25pv_sc6 six-arg door (args 4-6 on r10/r8/r9, rcx/r11
+  clobbered); shared-header doors read 0 write 1 close 3
+  ioctl 16 pipe 22 pause 34 getpid 39 fork 57 wait4 61
+  getppid 110 mount 165 ioperm 173 exit_group 231;
+  all 11 counted marks byte-exact at own lines in wire
+  order (:46507 ini pid=1/ppid=0 -> :49576 frk pid=46
+  a=0x4141e0 s=0x4141a0 w=0x4746454443424140 -> :52276
+  red rc=64 mm=0 v=0x4746454443424140 -> :54217 wrt
+  a=0x4141a0 rc=64 -> :56040 efa a=0x2000 rc=-14 ->
+  :57591 ovz n=1048576 rc=3616 -> :59532 obs rd=64
+  mm=0 v=0xa7a6a5a4a3a2a1a0 -> :61041 xit st=00000600
+  xst=6 -> :62224 esr rc=-3 -> :63602 cnt rd=64 wr=64 ->
+  :66346 all -> census w25pv done :110888 all =1 + rd=64
+  wr=64 -> teardown :110895); every mark a singleton;
+  zero `w25pv fail` on the wire (fail doors exist only
+  behind the catastrophic pre-frk exits); zero
+  panic/Oops/`BUG:`/vec=0xd (the three `BUG` substring
+  hits are :206/:208/:210 `[TIMER DEBUG]` noise; the
+  `fault` hits are vmm_smoke instrumentation prose);
+  hush class at :42947 `w25ncz prhintk-omute` (printk-mute
+  garble, disclosed at sidecar :22) + :44119 echo-off +
+  :45108 mounts=4, all before ini :46507; foreign staged
+  feed `w24 hvc0in staged n=34` :9576 inert; census
+  machinery = 11 stage decls + w25pv_rd/wr ledger decls
+  (:13400-13414) + unguarded trailing-space arms at BOTH
+  wire sites (THR-line :17708-17749, tail-flush
+  :23136-23174) + w25pv_dec_field ledger parses at both
+  sites + `w25pv done:` print after w25nl's
+  (chronological);
+  emit-after-check + emit-string-after-own-ok +
+  &&-aggregate (:473-474) + single-writer (pv_child body
+  :171-194 = zero w25_mark/w25_ln_* calls; the child's
+  reports ride the ctl pipe) + the remote iov bases
+  child-reported never fabricated + fail-doors only
+  pre-frk -- all verified at source;
+  stage_span re-derived at the merged tip (agent.ld ELF
+  measure, verbatim RUSTFLAGS + --features
+  w22-virtio-console): union rebuilt BYTE-EXACT sha
+  8b58029ad7f0f81540c05f13e09f91943b3b85275a5023300706f5720c9b4ce6
+  = 154 PT_LOAD (128+15+11) demand 171 = armed 4059,
+  band 3888..4059 inside fence headroom 4059..4096;
+  persona repack byte-identical TWICE (init ELF 10,840 B
+  sha a90f0ccd1bc8496b81d704842e1a129317a795dc7096bb9974ba1a86030d4b33,
+  cpio 11,776 B sha 3d08f1e7980e7d7c2367eccb5c2ce161c19bda837f37377831854a201fed5cbb;
+  entries dev, proc, init, dev/console, dev/null,
+  dev/ttyS0; gcc -Wall -Wextra warnings confined to the
+  shared upstream w25-proc-uart.h, none in authored files);
+  host strace of the rebuilt persona reproduces every rc
+  verbatim: clone, readv=64 (pattern prefix on wire),
+  writev=64, bogus remote -1 EFAULT, oversized ask = 3616
+  (the identical partial), wait4 WIFEXITED 6, dead-pid
+  -1 ESRCH;
+  merge scope = the declared 16 files, ZERO
+  kernel/src/shared/libveridian/pm bytes; novelty (zero
+  w25pv/process_vm surface on the parent's source
+  surfaces -- the parent's process_vm mentions are
+  committed linux-build LOG records only);
+  paired-diff class verified (10-name comm file, all
+  sanctioned successor-scope classes, zero own-module,
+  zero healed; r_rev_w18_starve_bound::review_bookkeeping
+  re-run green at the merged tip -- the lane-head red
+  was the impl lane's own uncommitted bytes, a
+  sequencing artifact).
+
+GATES (verbatim records in kernel/logs/rev-w25-process-vm/):
+  * FEATURED ELF re-measure at the merged tip (agent.ld,
+    RUSTFLAGS verbatim, `cargo build -p vmm_smoke --target
+    x86_64-unknown-none --release --features
+    w22-virtio-console`, readelf per-LOAD
+    ceil(filesz/4096) + 16 stack + 1 DDENV):
+      947f07bbf merged:  sha256 8b58029a..ce6  154 PT_LOAD
+                         (128+15+11) demand 171 -> 4059
+                         (byte-exact vs the lane's clause)
+  * paired r01a-host suite, SERIALLY (cd /tmp,
+    RUST_MIN_STACK=16777216, R01A_HOST_REPO_ROOT=<wt>,
+    per-leg CARGO_TARGET_DIR):
+      base (detached 947f07bbf): test result: FAILED.
+        <BASE_P>/<BASE_F>/<BASE_I>
+      head (review tip):         test result: FAILED.
+        <HEAD_P>/<HEAD_F>/<HEAD_I>
+      head-only reds (comm -23): exactly this review's
+        four defect_* pins
+        r_rev_w25_process_vm::tests::
+          defect_n_w25pv_rev1_row_sidecar_claim
+          defect_n_w25pv_rev2_allzero_census
+          defect_n_w25pv_rev3_cnt_ledger_scope
+          defect_n_w25pv_rev4_tracku_scope_gloss
+        (EXPECTED-RED asserting the FIXED states).
+        Every ambient committed-delta expected-red
+        (corr_scope_* foreign-lane guards +
+        r_rev_w16_unsafe_docs::bookkeeping + superseded
+        stage_span/band literals +
+        r_audit_merge40::defect_states_verbatim's
+        post-window defect-site drift -- live 839 vs its
+        expected 832 at base, 843 at this lane's head)
+        is red in BOTH legs, so none appear in either
+        comm section.
+      base-only reds (comm -13): none
+      comm: kernel/logs/rev-w25-process-vm/suite-comm.txt
+      full logs: suite-base.log / suite-head.log;
+      name lists: base-failed.txt / head-failed.txt;
+      diff: suite-failed-diff.txt
+  * `bash tools/check-abi-freeze.sh`: <ABI_RESULT>
+    <ABI_TAIL>
+  * `cargo build -p vmm_smoke --target x86_64-unknown-none
+    --release --features w22-virtio-console`: clean build
+    (the w25pv census machinery compiles at tip; the
+    ELF measure above is the same build).
+  * `rustfmt --edition 2021` on
+    kernel/tests/r01a-host/src/r_rev_w25_process_vm.rs:
+    clean.
+  * US-ASCII: all authored files scan zero non-ASCII
+    bytes.
+
+PAIRED ATTRIBUTION: review/w25-process-vm tip carries the
+review doc + this pin + the TRACK-U END row + lib.rs x3 +
+.gitignore +2 + evidence files only -- ZERO
+kernel/src/shared/libveridian/vmm_smoke/init/tools bytes
+authored and ZERO impl-pin/doc edits; defect_* x4
+expected-red by design.
+
+RESIDUALS: none beyond the four charged records; the
+corr lane owns the fixes (F-W25PV-REV-1..4 all nn,
+record-surface only -- the evidence and mechanism are
+genuine end-to-end).

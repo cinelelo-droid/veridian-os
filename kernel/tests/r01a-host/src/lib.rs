@@ -12176,6 +12176,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_posix_mq", /* Re-aim (rev-w25-posix-mq): review pin mod admitted sorted */
         "r_rev_w25_posix_timer", /* Re-aim (rev-w25-posix-timer): review pin mod admitted sorted */
         "r_rev_w25_process_lifecycle", /* Re-aim (rev-w25-process-lifecycle): review pin mod admitted sorted */
+        "r_rev_w25_process_vm", /* Re-aim (rev-w25-process-vm): review pin mod admitted sorted */
         "r_rev_w25_pthread", /* Re-aim (rev-w25-pthread): review pin mod admitted sorted */
         "r_rev_w25_ptrace", /* Re-aim (rev-w25-ptrace): review pin mod admitted sorted */
         "r_rev_w25_rlimit_rusage", /* Re-aim (rev-w25-rlimit-rusage): review pin mod admitted sorted */
@@ -13493,6 +13494,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-process-lifecycle |", /* Re-aim (w25-process-lifecycle): this lane's ledger row admitted sorted */
         "| w25-process-lifecycle-rev |", /* Re-aim (rev-w25-process-lifecycle): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-process-vm |", /* Re-aim (w25-process-vm): this lane's ledger row admitted sorted */
+        "| w25-process-vm-rev |", /* Re-aim (rev-w25-process-vm): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-pthread |", /* Re-aim (w25-pthread): this lane's ledger row admitted sorted */
         "| w25-pthread-rev |", /* Re-aim (rev-w25-pthread): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-ptrace |", /* Re-aim (w25-ptrace): this lane's ledger row admitted sorted */
@@ -25404,3 +25406,22 @@ pub mod r_rev_w25_netlink_route;
 // reader carries the successor_admits hatch.
 /* Re-aim (w25-process-vm): this lane's END decl */
 pub mod r_w25_process_vm;
+
+// Lane `rev-w25-process-vm`: the hostile independent review
+// of `feat/w25-process-vm` (merged at `947f07bbf`). Re-derived
+// every claim from committed bytes -- verdict REVISE --
+// 0C/0M/0m/4nn: the evidence is genuine (all eleven marks
+// byte-exact, machinery + census + stage_span + persona +
+// rebuilds + paired-diff class all re-derived true); four
+// record-surface falsities charged (row's sidecar claim,
+// all-zero censuses, cnt-ledger scope, row's scope gloss).
+// defect_* x4 expected-red until the corr lane lands. Pin
+// r_rev_w25_process_vm.rs; review doc
+// docs/tracku/reviews/w25-process-vm.md; rev sidecar
+// kernel/logs/solo-integration/rev-w25-process-vm.cmd.txt;
+// evidence kernel/logs/rev-w25-process-vm/; .gitignore +2
+// negations; TRACK-U +1 END row | w25-process-vm-rev |.
+// Decl at END -- every prior END-reaching reader carries
+// the successor_admits hatch.
+/* Re-aim (rev-w25-process-vm): this lane's END decl */
+pub mod r_rev_w25_process_vm;
