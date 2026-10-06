@@ -105,9 +105,10 @@ The lane proves the whole contract honestly:
 
 Marks ride the whole-line COM1 ledger: `w25st <stage>
 <fields> ok=N`, emitted AFTER each stage's own rc check --
-on failure the stage mark is skipped, a `w25st fail
-<stage>` abort line emits, and the persona parks; every
-counted mark is a singleton on the wire. The `w25sz` hush
+the stage mark emits unconditionally carrying ok=<v> (on
+failure it prints ok=0), then a `w25st fail <stage>` abort
+line emits and the persona parks; every counted mark is a
+singleton on the wire. The `w25sz` hush
 preamble (printk-mute / echo-off / mounts) is a separate
 prefix, uncounted. The persona never forks (pid 1, single
 COM1 writer).
