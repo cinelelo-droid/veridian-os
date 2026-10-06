@@ -1420,3 +1420,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # under kernel/logs/w25-landlock/).
 !kernel/logs/w25-landlock/**/*.log
 !kernel/logs/w25-landlock/**/*.txt
+# w25-openat2 lane evidence dir (the verbatim carrier log +
+# the runner's cmd.txt record + gate logs live under
+# kernel/logs/w25-openat2/).
+!kernel/logs/w25-openat2/**/*.log
+!kernel/logs/w25-openat2/**/*.txt

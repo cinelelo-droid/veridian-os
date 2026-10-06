@@ -13240,6 +13240,30 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25ll_rou = 0u64;
     let mut w25ll_bnd = 0u64;
     let mut w25ll_all = 0u64;
+    // W25 (openat2): per-stage census counters for the
+    // openat2(2) RESOLVE_* persona's COM1 marks -- the /jail +
+    // real-file + symlink-chain setup, the nr-437 presence
+    // probe, the resolve=0 baseline chain open, the
+    // NO_SYMLINKS -ELOOP, the NO_XDEV -EXDEV devtmpfs
+    // boundary refusal, the IN_ROOT `..`-clamp at the jail
+    // root, the NO_MAGICLINKS -ELOOP on /proc/self/fd/N, and
+    // the -EINVAL/-E2BIG refusal bounds. The `w25o2 fail
+    // <stage>` abort token sits BEFORE the stage tag so a
+    // fail mark can never alias a stage needle; `bnd` is the
+    // -ENOSYS/-EPERM refusal mark (a zero is the refusal leg
+    // never having fired). A zero on a stage is a stage the
+    // wire never saw, never an aborted post.
+    let mut w25o2_ini = 0u64;
+    let mut w25o2_set = 0u64;
+    let mut w25o2_oa2 = 0u64;
+    let mut w25o2_bas = 0u64;
+    let mut w25o2_nsl = 0u64;
+    let mut w25o2_xdv = 0u64;
+    let mut w25o2_irt = 0u64;
+    let mut w25o2_nml = 0u64;
+    let mut w25o2_inv = 0u64;
+    let mut w25o2_bnd = 0u64;
+    let mut w25o2_all = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -17329,6 +17353,48 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25ll all ") {
                                             w25ll_all += 1;
+                                        }
+                                        // W25 (openat2): the
+                                        // openat2 RESOLVE_*
+                                        // persona's stage marks
+                                        // (`w25o2 <stage>`). The
+                                        // `w25o2 fail` abort
+                                        // token precedes the
+                                        // stage tag -- it can
+                                        // never alias a stage
+                                        // needle.
+                                        if uart.line(n).contains("w25o2 ini ") {
+                                            w25o2_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25o2 set ") {
+                                            w25o2_set += 1;
+                                        }
+                                        if uart.line(n).contains("w25o2 oa2 ") {
+                                            w25o2_oa2 += 1;
+                                        }
+                                        if uart.line(n).contains("w25o2 bas ") {
+                                            w25o2_bas += 1;
+                                        }
+                                        if uart.line(n).contains("w25o2 nsl ") {
+                                            w25o2_nsl += 1;
+                                        }
+                                        if uart.line(n).contains("w25o2 xdv ") {
+                                            w25o2_xdv += 1;
+                                        }
+                                        if uart.line(n).contains("w25o2 irt ") {
+                                            w25o2_irt += 1;
+                                        }
+                                        if uart.line(n).contains("w25o2 nml ") {
+                                            w25o2_nml += 1;
+                                        }
+                                        if uart.line(n).contains("w25o2 inv ") {
+                                            w25o2_inv += 1;
+                                        }
+                                        if uart.line(n).contains("w25o2 bnd ") {
+                                            w25o2_bnd += 1;
+                                        }
+                                        if uart.line(n).contains("w25o2 all ") {
+                                            w25o2_all += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -22529,6 +22595,43 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25ll all ") {
             w25ll_all += 1;
         }
+        // W25 (openat2): the openat2 RESOLVE_* persona's stage
+        // marks (`w25o2 <stage>`), tail-flush mirror of the
+        // THR-line arm. The `w25o2 fail` abort token precedes
+        // the stage tag -- it can never alias a stage needle.
+        if uart.line(uart.pending()).contains("w25o2 ini ") {
+            w25o2_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25o2 set ") {
+            w25o2_set += 1;
+        }
+        if uart.line(uart.pending()).contains("w25o2 oa2 ") {
+            w25o2_oa2 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25o2 bas ") {
+            w25o2_bas += 1;
+        }
+        if uart.line(uart.pending()).contains("w25o2 nsl ") {
+            w25o2_nsl += 1;
+        }
+        if uart.line(uart.pending()).contains("w25o2 xdv ") {
+            w25o2_xdv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25o2 irt ") {
+            w25o2_irt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25o2 nml ") {
+            w25o2_nml += 1;
+        }
+        if uart.line(uart.pending()).contains("w25o2 inv ") {
+            w25o2_inv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25o2 bnd ") {
+            w25o2_bnd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25o2 all ") {
+            w25o2_all += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -24650,6 +24753,40 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25ll_bnd);
     print(" all=");
     print_u64(w25ll_all);
+    print("\n");
+    // W25 (openat2): the openat2(2) RESOLVE_* census line -- ini
+    // through all are the persona's stage marks in wire order
+    // (set the /jail + real-file + symlink-chain setup; oa2 the
+    // nr-437 presence probe; bas the resolve=0 baseline chain
+    // open; nsl the NO_SYMLINKS -ELOOP; xdv the NO_XDEV -EXDEV
+    // devtmpfs-boundary refusal; irt the IN_ROOT `..`-clamp at
+    // the /jail root; nml the NO_MAGICLINKS -ELOOP on
+    // /proc/self/fd/N; inv the -EINVAL/-E2BIG bounds; bnd the
+    // honest -ENOSYS/-EPERM bound -- 0 on a passing run). A
+    // zero is a stage the wire never saw, never an aborted
+    // post.
+    print("[vmm_smoke] w25o2 done: ini=");
+    print_u64(w25o2_ini);
+    print(" set=");
+    print_u64(w25o2_set);
+    print(" oa2=");
+    print_u64(w25o2_oa2);
+    print(" bas=");
+    print_u64(w25o2_bas);
+    print(" nsl=");
+    print_u64(w25o2_nsl);
+    print(" xdv=");
+    print_u64(w25o2_xdv);
+    print(" irt=");
+    print_u64(w25o2_irt);
+    print(" nml=");
+    print_u64(w25o2_nml);
+    print(" inv=");
+    print_u64(w25o2_inv);
+    print(" bnd=");
+    print_u64(w25o2_bnd);
+    print(" all=");
+    print_u64(w25o2_all);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged
