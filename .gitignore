@@ -1653,6 +1653,22 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w25-scm-rights/**/*.log
 !kernel/logs/w25-scm-rights/**/*.txt
 
+# rev-w25-itimer lane's review evidence (see
+# kernel/logs/rev-w25-itimer/).
+!kernel/logs/rev-w25-itimer/**/*.log
+!kernel/logs/rev-w25-itimer/**/*.txt
+
+# w25-mremap lane's carrier + gate logs (see
+# kernel/logs/w25-mremap/).
+!kernel/logs/w25-mremap/**/*.log
+!kernel/logs/w25-mremap/**/*.txt
+
+# corr-w25-itimer lane gate logs (paired base-vs-head
+# suite comm + defect-flip proofs; see
+# kernel/logs/corr-w25-itimer/).
+!kernel/logs/corr-w25-itimer/**/*.log
+!kernel/logs/corr-w25-itimer/**/*.txt
+
 # rev-w25-scm-rights review evidence (needle slices + source audit +
 # pack/host re-runs + stage-span measure + paired suite logs live
 # under kernel/logs/rev-w25-scm-rights/).

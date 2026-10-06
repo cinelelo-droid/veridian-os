@@ -69,9 +69,13 @@ RE-DERIVED (all TRUE):
   stage_span chain re-derived by three independent rebuilds:
     base 57ea3bd0.. 159p (133+15+11), lane tip ad5e3a2a.. 160p
     (134+15+11) demand 177 verbatim, merged tip 4a9e7c6a.. 162p
-    (135+16+11) demand 179 verbatim; armed limit 4067; fence
-    headroom 4067..4096 untouched. The aborted-first-pass record
-    is honest (armed cell denied 177 vs band ..4064).
+    (135+16+11) demand 179 verbatim; armed limit 4067 at the
+    reviewed merge; fence headroom 4067..4096 untouched. The
+    aborted-first-pass record is honest (armed cell denied 177
+    vs band ..4064). Post-review drift: the w25-mremap union
+    supersession re-aimed `limit 4067 -> 4068` (163 PT_LOAD =
+    demand 180, sha 83b30ca2..) -- the stage_span pin
+    re-anchors to the live literal on this tree.
   foreign census: 61 `w25* done:` lines; w25mf -1 sentinels
     verbatim (disclosed); w25ux/w25xa/w25uf all-zero; w25rtc
     ambient-nonzero undisclosed (F-3).

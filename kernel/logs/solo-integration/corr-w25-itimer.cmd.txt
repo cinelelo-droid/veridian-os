@@ -1,0 +1,211 @@
+LANE:      corr-w25-itimer (corr/w25-itimer)
+           -- the corrective lane closing the six
+           findings of the hostile review
+           rev-w25-itimer
+           (docs/tracku/reviews/w25-itimer.md,
+           REVISE 0C/0M/1m/5nn; the review merged at
+           3979ed0d1 and this lane branched off
+           origin/wave1/integration tip e5c6ca834 --
+           the tip also carrying the w25-scm-rights
+           union supersession + integrator loader heal
+           that moved the armed literal to
+           `limit: 4067`). The frozen
+           defect_*_w25it_rev* pins in
+           kernel/tests/r01a-host/src/r_rev_w25_itimer.rs
+           assert the corrected states; this lane's
+           record-surface fixes close the findings.
+TIMESTAMP: 2026-10-06 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-corr-w25-itimer
+           (lane branched off origin/wave1/integration
+           tip e5c6ca834)
+BASE:      wave1/integration @e5c6ca834 (paired
+           worktree /tmp/corr-w25it-base, detached)
+BRANCH:    corr/w25-itimer (lane corr-w25-itimer)
+PR:        base wave1/integration, title
+           `corr-w25-itimer: x6`
+VERDICT:   five of the six findings closed by real
+           record-surface fixes; F-W25IT-REV-4 closed
+           via the sanctioned re-anchor (its defect
+           pin asserts a loader.rs clause the
+           records-only contract forbids touching --
+           unsatisfiable-by-construction, so it stays
+           red at both ends by design while
+           corr_rev4_merged_frame_provenance
+           re-derives the true state and the record
+           surfaces carry the merged-frame
+           provenance).
+
+           Closure:
+           (1) F-W25IT-REV-1 (minor): the pre-fuse
+               SECOND PASS record claimed 39 head-only
+               lines in the sanctioned classes with
+               none own-module, while the committed
+               comm-prefuse-head-only.txt carries five
+               r_w25_itimer::tests::* lines (:33-37).
+               Fixed: the sidecar records the true
+               34 + 5 split verbatim -- the own-module
+               reds named as the sanctioned mid-flight
+               states the post-fuse pass discloses.
+           (2) F-W25IT-REV-2 (nn): the cnt-ledger gloss
+               fabricated the door maps. Fixed: the
+               real map stands -- st=10 setitimer doors
+               (arm, rm2, dsr, the old leg's
+               arm+set+disarm trio, vt, prf, ebv, etv;
+               init.c n_st++ at :398/:517/:603/:644/
+               :647/:652/:679/:735/:773/:796), gt=4
+               getitimer doors (gta, gtz, vgz, egl;
+               n_gt++ at :403/:476/:712/:782), dl=259 =
+               1 route-1 + 256 route-2 + 1 virtual + 1
+               profiling + 0 on the old-leg sink.
+           (3) F-W25IT-REV-3 (nn): the read-out
+               mislabeled wire fields. Fixed: mwt w= is
+               elapsed guest-ms of the 100ms masked
+               wait ((mono_ns - w0)/1e6), rep n= is the
+               cumulative route-2 hit count with a=/b=
+               the first/last-hit ms stamps, fro n= is
+               the frozen hit count; the TRACK-U impl
+               row records the guest-ms unit and the
+               rev row's mislabel quote is rephrased so
+               the ledger no longer re-utters it.
+           (4) F-W25IT-REV-4 (nn): the stage_span clause
+               records the lane-frame transition
+               `limit 4063 -> 4066` / +3 pages where the
+               merged transition off the healed uf
+               baseline was 4064 -> 4066 / +2 (159 ->
+               161). The defect pin's FIXED state reads
+               init/src/loader.rs -- forbidden under the
+               records-only contract -- so the pin is
+               closed via sanctioned re-anchor: impl
+               doc + impl sidecar + TRACK-U impl row
+               annotate the merged-frame provenance
+               (armed 4064 -> 4066, +2 pages 159 -> 161,
+               demand 176 -> 178; lane-frame figures
+               labeled lane-frame); loader.rs stands
+               verbatim with `limit: 4067` armed.
+           (5) F-W25IT-REV-5 (nn): the unqualified
+               all-zero sibling-census claim is
+               falsified by the carrier's `w25rtc done:`
+               (idx=32 drd=30 dwr=2 uip=6 bcd=19 sts=5)
+               and `w25mf done:` (u64::MAX sentinels).
+               Fixed: the claim scopes to the stages
+               this persona never exercised and names
+               both exceptions verbatim.
+           (6) F-W25IT-REV-6 (nn): the SI_TIMER gloss
+               misprinted the uapi literal. Fixed:
+               SI_TIMER recorded as -2 (0xFFFFFFFE) --
+               the POSIX-timer code; itimer deliveries
+               carry SI_KERNEL 128.
+
+FINDINGS CLOSED: 6 / 6 (five lane-fixed defect flips +
+  one sanctioned re-anchor)
+  F-W25IT-REV-1 (m)   lane-side -- sidecar records the
+    34 + 5 pre-fuse split
+  F-W25IT-REV-2 (nn)  lane-side -- real door maps
+  F-W25IT-REV-3 (nn)  lane-side -- honest wire-field
+    units on sidecar + TRACK-U
+  F-W25IT-REV-4 (nn)  re-anchored -- merged-frame
+    provenance on doc/sidecar/row; defect pin red by
+    design (loader.rs is a forbidden surface)
+  F-W25IT-REV-5 (nn)  lane-side -- census claim scoped,
+    exceptions named
+  F-W25IT-REV-6 (nn)  lane-side -- SI_TIMER -2
+    (0xFFFFFFFE)
+
+SCOPE: record surfaces only. Zero kernel/src / shared /
+  libveridian / vmm_smoke / init / pm / tools bytes;
+  the review pin (r_rev_w25_itimer.rs), the impl pin
+  (r_w25_itimer.rs), the review doc
+  (docs/tracku/reviews/w25-itimer.md), the carrier
+  pair, and both kernel/logs/{w25,rev-w25}-itimer/
+  evidence dirs are byte-identical. The impl doc delta
+  is append-only (the merged-frame provenance block);
+  the impl sidecar delta's removed lines are confined
+  to the six fix sites; the TRACKER delta touches only
+  the `| w25-itimer |` impl row (masked-window unit +
+  stage_span provenance), the `| w25-itimer-rev |`
+  row's rephrased mislabel quote, and the new
+  `| w25-itimer-corr |` END row; lib.rs and .gitignore
+  deltas are add-only. Everything else sits on
+  declared record surfaces (the corr pin file, the
+  corr doc, this sidecar, the gate logs under
+  kernel/logs/corr-w25-itimer/). No carrier re-run is
+  owed: the findings are record misstatements, and the
+  corrected glosses describe the committed wire
+  verbatim.
+
+EXPECTED-RED (integrator-owned, not chased):
+  * defect_n_w25it_rev4_stage_span_provenance -- red at
+    BOTH ends by construction: its FIXED state asserts
+    a loader.rs edit this records-only lane cannot
+    author. Closed via the sanctioned re-anchor
+    (corr_rev4_merged_frame_provenance re-derives the
+    true armed state `limit: 4067` + the merged-frame
+    transition; the record surfaces carry the
+    provenance). It never enters a comm side (red at
+    base and head alike -- a shared red).
+  * head-relative self-purity pins on prior lanes
+    reading this lane's committed bytes inside their
+    frozen scopes (corr_scope_* / zero_production_bytes
+    / lane_scope_is_evidence_only / bookkeeping classes)
+    -- a prior lane's frozen scope cannot name a
+    successor lane's files; the new
+    docs/TRACK-U/lib.rs/kernel-tests entries trip them
+    by construction. Named in the paired attribution
+    below.
+  * base-carried drift: r_w25_itimer::stage_span_reaimed
+    asserts the superseded armed literal `limit: 4066`
+    while `limit: 4067` stands armed at the corr base
+    (the w25-scm-rights union supersession + integrator
+    heal landed after the impl pin froze) -- red at
+    both ends, a shared red, never a comm side.
+
+PAIRED ATTRIBUTION (records-diff comm -3 over
+  kernel/logs/corr-w25-itimer/{base,head}-suite.log
+  FAILED lists):
+  * base suite: e5c6ca834 detached worktree
+    /tmp/corr-w25it-base, CARGO_TARGET_DIR
+    /tmp/corr-w25it-base-target => 877 failed incl.
+    the six defect_*_w25it_revN pins (all six red
+    at base; base-failed.txt, base-suite.log).
+  * head suite: this branch tip (committed state +
+    gate records), CARGO_TARGET_DIR
+    /tmp/corr-w25it-target => 884 failed; all six
+    defect pins resolved at the lane tip (five
+    flipped green by the record fixes; rev4 red by
+    design) and all nine
+    r_corr_w25_itimer::tests::corr_* pins ok
+    (head-failed.txt, head-suite.log).
+  * base-only comm => 5 = exactly the five
+    flipped defect_*_w25it_revN pins -- the lane's
+    sanctioned flip delta (base-only-failed.txt).
+  * head-only comm => 12 ambient names (sibling
+    corr_scope_*/scope_declared_surfaces
+    self-purity pins + r_rev_w16_unsafe_docs
+    bookkeeping + r_sweep_ext_virtq scope pin,
+    integrator-owned, sanctioned), verbatim in
+    head-only-failed.txt; no lane-authored pin or
+    finding surface appears there.
+  * arithmetic: 877 - 5 + 12 = 884.
+
+GATES:
+  * scoped defect-flip proofs: `cargo test --lib --
+    w25it_rev` at the committed head -- the five
+    lane-fixed pins ok; rev4 red by design (verbatim
+    output in kernel/logs/corr-w25-itimer/
+    defect-flip-scoped.txt).
+  * own corr pins: `cargo test --lib --
+    r_corr_w25_itimer` all green at head.
+  * paired base-vs-head `r01a-host --lib` comm diff:
+    877 vs 884; base-only = the five sanctioned
+    flips, head-only = 12 ambient names.
+  * `cargo check -p vmm_smoke --target
+    x86_64-unknown-none`: records-only lane (zero
+    vmm_smoke bytes) -- PASS below.
+  * `bash tools/check-abi-freeze.sh`: PASS (record-only
+    lane, zero ABI surface drift).
+  * `rustfmt --edition 2021` on the pin file: clean.
+  * Authored surfaces US-ASCII; frozen surfaces
+    byte-identical (scope check in the pin file).
+  * No markers: no `#[ignore]`, no cfg-gated test
+    elision, no needle-splitting evasion -- the defect
+    flips come from the corrected record text.

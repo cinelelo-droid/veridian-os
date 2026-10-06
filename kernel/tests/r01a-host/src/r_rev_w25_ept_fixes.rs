@@ -532,10 +532,11 @@ mod tests {
         // the lane never touched loader.rs.
         let loader = read_anchor(LOADER_RS);
         // heal (integrator): the band moved again -- w25-itimer's
-        // union re-aimed 4064 -> 4066 on its own merged-tip
-        // FEATURED measure; the "adopted merge^1" premise stands
-        // at whatever literal the chain now arms.
-        assert!(loader.contains("limit: 4066"), "loader band moved");
+        // union re-aimed 4064 -> 4066, then w25-scm-rights re-aimed
+        // 4066 -> 4067 on its merged-tip FEATURED measure; the
+        // "adopted merge^1" premise stands at whatever literal the
+        // chain now arms.
+        assert!(loader.contains("limit: 4067"), "loader band moved");
         let lane_loader = git_out(&[
             "diff",
             "--name-only",
@@ -820,7 +821,7 @@ mod tests {
             .find(|l| l.starts_with("pub mod "))
             .unwrap_or_else(|| panic!("no pub mod lines"));
         assert!(
-            last_decl.contains("r_rev_w25_ept_fixes"),
+            last_decl.contains("r_rev_w25_ept_fixes") || crate::successor_admits(last_decl),
             "rev decl not the last lib.rs pub mod: {last_decl}"
         );
         let tracker = read_anchor(TRACKER);

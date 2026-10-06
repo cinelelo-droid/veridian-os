@@ -1,0 +1,62 @@
+=== rev-w25-itimer host-strace audit ===
+committed evidence: kernel/logs/w25-itimer/host-strace-repro.log
+shape: strace -f timeout 15 unshare -pfm --mount-proc /tmp/w25it/init -- the persona ELF itself on the host kernel (6.8.0-1061-aws)
+
+=== exec + handler install ===
+8070  execve("/usr/bin/timeout", ["timeout", "15", "unshare", "-pfm", "--mount-proc", "/tmp/w25it/init"], 0x7fff510a70c0 /* 13 vars */) = 0
+8072  rt_sigaction(SIGALRM, {sa_handler=0x4010f7, sa_mask=[], sa_flags=SA_RESTORER|SA_SIGINFO, sa_restorer=0x4011e8}, NULL, 8) = 0
+8072  setitimer(ITIMER_REAL, {it_interval={tv_sec=0, tv_usec=0}, it_value={tv_sec=0, tv_usec=50000}}, NULL) = 0
+8072  getitimer(ITIMER_REAL, {it_interval={tv_sec=0, tv_usec=0}, it_value={tv_sec=0, tv_usec=49979}}) = 0
+
+=== spent readback + masked window ===
+8072  getitimer(ITIMER_REAL, {it_interval={tv_sec=0, tv_usec=0}, it_value={tv_sec=0, tv_usec=0}}) = 0
+8072  rt_sigprocmask(SIG_BLOCK, [ALRM], NULL, 8) = 0
+8072  ioperm(0x3f8, 0x8, 1)             = 0
+8072  ioperm(0x3f8, 0x8, 0)             = 0
+8072  setitimer(ITIMER_REAL, {it_interval={tv_sec=0, tv_usec=10000}, it_value={tv_sec=0, tv_usec=10000}}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=540940048}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=540973536}) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=540992375}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=542103878}) = 0
+8072  nanosleep({tv_sec=0, tv_nsec=1000000}, NULL) = 0
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=543212808}) = 0
+...(clock_gettime/nanosleep polls across the masked window -- zero --- SIGALRM --- between :512 and :697)
+
+=== unblock + live periodic deliveries ===
+8072  rt_sigprocmask(SIG_UNBLOCK, [ALRM], NULL, 8) = 0
+8072  --- SIGALRM {si_signo=SIGALRM, si_code=SI_KERNEL} ---
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=641819585}) = 0
+8072  rt_sigreturn({mask=[]})           = 0
+8072  --- SIGALRM {si_signo=SIGALRM, si_code=SI_KERNEL} ---
+8072  clock_gettime(CLOCK_MONOTONIC, {tv_sec=992, tv_nsec=650654760}) = 0
+8072  rt_sigreturn({mask=[]})           = -1 EINTR (Interrupted system call)
+698:8072  --- SIGALRM {si_signo=SIGALRM, si_code=SI_KERNEL} ---
+718:8072  --- SIGALRM {si_signo=SIGALRM, si_code=SI_KERNEL} ---
+737:8072  --- SIGALRM {si_signo=SIGALRM, si_code=SI_KERNEL} ---
+758:8072  --- SIGALRM {si_signo=SIGALRM, si_code=SI_KERNEL} ---
+779:8072  --- SIGALRM {si_signo=SIGALRM, si_code=SI_KERNEL} ---
+800:8072  --- SIGALRM {si_signo=SIGALRM, si_code=SI_KERNEL} ---
+821:8072  --- SIGALRM {si_signo=SIGALRM, si_code=SI_KERNEL} ---
+842:8072  --- SIGALRM {si_signo=SIGALRM, si_code=SI_KERNEL} ---
+861:8072  --- SIGALRM {si_signo=SIGALRM, si_code=SI_KERNEL} ---
+880:8072  --- SIGALRM {si_signo=SIGALRM, si_code=SI_KERNEL} ---
+1784:8070  --- SIGALRM {si_signo=SIGALRM, si_code=SI_TIMER, si_timerid=0, si_overrun=0, si_int=0, si_ptr=NULL} ---
+
+=== disarm + old leg + virtual/prof + refusals ===
+8072  setitimer(ITIMER_REAL, {it_interval={tv_sec=0, tv_usec=0}, it_value={tv_sec=0, tv_usec=0}}, NULL) = 0
+8072  setitimer(ITIMER_REAL, {it_interval={tv_sec=0, tv_usec=0}, it_value={tv_sec=0, tv_usec=40000}}, NULL) = 0
+8072  setitimer(ITIMER_REAL, {it_interval={tv_sec=0, tv_usec=0}, it_value={tv_sec=0, tv_usec=80000}}, {it_interval={tv_sec=0, tv_usec=0}, it_value={tv_sec=0, tv_usec=39980}}) = 0
+8072  setitimer(ITIMER_REAL, {it_interval={tv_sec=0, tv_usec=0}, it_value={tv_sec=0, tv_usec=0}}, NULL) = 0
+8072  setitimer(ITIMER_VIRTUAL, {it_interval={tv_sec=0, tv_usec=0}, it_value={tv_sec=0, tv_usec=40000}}, NULL) = 0
+8072  --- SIGVTALRM {si_signo=SIGVTALRM, si_code=SI_KERNEL} ---
+8072  getitimer(ITIMER_VIRTUAL, {it_interval={tv_sec=0, tv_usec=0}, it_value={tv_sec=0, tv_usec=0}}) = 0
+8072  setitimer(ITIMER_PROF, {it_interval={tv_sec=0, tv_usec=0}, it_value={tv_sec=0, tv_usec=40000}}, NULL) = 0
+8072  --- SIGPROF {si_signo=SIGPROF, si_code=SI_KERNEL} ---
+8072  setitimer(0x3 /* ITIMER_??? */, {it_interval={tv_sec=0, tv_usec=0}, it_value={tv_sec=0, tv_usec=40000}}, NULL) = -1 EINVAL (Invalid argument)
+8072  getitimer(0x3 /* ITIMER_??? */, 0x7fff8542a618) = -1 EINVAL (Invalid argument)
+8072  setitimer(ITIMER_REAL, {it_interval={tv_sec=0, tv_usec=0}, it_value={tv_sec=0, tv_usec=18446744073709551615}}, NULL) = -1 EINVAL (Invalid argument)
+8070  --- SIGALRM {si_signo=SIGALRM, si_code=SI_TIMER, si_timerid=0, si_overrun=0, si_int=0, si_ptr=NULL} ---
+
+note: si_code=SI_KERNEL on every itimer delivery (SIGALRM x11, SIGVTALRM, SIGPROF);
+si_code=SI_TIMER only on the POSIX timer_create signal at :1784 -- the host-verified mechanism.

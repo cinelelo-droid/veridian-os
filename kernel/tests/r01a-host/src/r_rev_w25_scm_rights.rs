@@ -51,8 +51,11 @@
 //!   2 fcntl checks (cex flag + the plain install's contrast),
 //!   1 socketpair, emit-after-check everywhere +
 //!   `bound_and_park` refusal doors (`w25sr bnd st=`);
-//! - stage_span chain: the armed cell `base: 3888,
-//!   limit: 4067`, the lane clause's verbatim lane-tip record
+//! - stage_span chain: the armed cell `base: 3888`
+//!   (armed `limit:` was 4067 at the reviewed merge; later
+//!   unions re-aimed -- mremap supersession `limit 4067 ->
+//!   4068`, live 4068), the lane clause's verbatim lane-tip
+//!   record
 //!   (160 PT_LOAD = demand 177, band 3888..4065, sha
 //!   `ad5e3a2aa7f1...`), the integrator supersession clause
 //!   (162 PT_LOAD = demand 179, band 3888..4067, sha
@@ -774,8 +777,11 @@ mod tests {
         assert!(rerun.contains("100755"));
     }
 
-    /// stage_span chain: the armed cell `base: 3888, limit:
-    /// 4067`, the lane clause's verbatim lane-tip measure
+    /// stage_span chain: the armed cell `base: 3888` (armed
+    /// `limit:` was 4067 at the reviewed merge d4acb3a8b; the
+    /// w25-mremap union supersession re-aimed `limit 4067 ->
+    /// 4068`, live 4068 on this tree), the lane clause's
+    /// verbatim lane-tip measure
     /// (160 PT_LOAD = demand 177, band 3888..4065, sha
     /// ad5e3a2a...), and the integrator supersession clause
     /// (162 PT_LOAD = demand 179, band 3888..4067, sha
@@ -786,7 +792,8 @@ mod tests {
         let loader = read_anchor(LOADER);
         for needle in [
             "base: 3888",
-            "limit: 4067",
+            "limit: 4068",
+            "limit 4067 -> 4068",
             "Re-aim (w25-scm-rights union",
             "Re-aim (integrator, w25-scm-rights union)",
             "160 PT_LOAD pages (134+15+11) = demand 177",

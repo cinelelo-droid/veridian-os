@@ -229,3 +229,33 @@ corrective lane (`corr-w25-ept-fixes`) flips them. Paired
 base-vs-head r01a-host comm attribution is recorded in
 `kernel/logs/rev-w25-ept-fixes/suite-comm.txt` and the sidecar
 `kernel/logs/solo-integration/rev-w25-ept-fixes.cmd.txt`.
+
+## Corrective addendum (corr-w25-ept-fixes)
+
+Corrective lane `corr/w25-ept-fixes` closing the four
+findings, branched off `origin/wave1/integration` tip
+`b0484eaf2` -- this review's own merge. F-W25EF-REV-1 and
+F-W25EF-REV-4 were healed by the integrator on that merge
+and are verified green at this base (not re-edited);
+F-W25EF-REV-2 and F-W25EF-REV-3 closed by real fixes on
+this lane's two sanctioned defect sites (kernel/src
+grant: vmx.rs probe decode + gate, and the error-type
+chain into the vm.rs teardown arm; zero other production
+bytes). Zero edits to the findings above.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25EF-REV-1 (m) | CLOSED | Integrator-healed on the review merge: the committed diff3 base-marker residue no longer stands in TRACK-U (no `|||||||`-leading line anywhere in the document); verified green at base -- `defect_m_w25ept_rev1_tracker_orphan_marker` ok. |
+| F-W25EF-REV-2 (m) | CLOSED | `init_bsp_probe` (kernel/src/arch/x86_64/vmx.rs) now decodes `IA32_VMX_EPT_VPID_CAP` bit 20 (INVEPT supported) and bit 25 (type-1 single-context, informational) into `VmxCapabilities::{invept_supported, invept_single_context}`, recorded next to the existing 4-level/WB/AD decodes; `Ept` carries `invept_supported` from the probe and `flush_retired_invept` gates the `invept_single_context` issue site on it -- unsupported takes `Err(VmxError::MissingEptCapability)` on the existing fail-closed path (root retained), never the privileged instruction; an EPT-capable/INVEPT-less part refuses rather than #UD at teardown. `defect_m_w25ept_rev2_invept_capability_unchecked` flipped green by the real fix. |
+| F-W25EF-REV-3 (n) | CLOSED | The F-EPT-1 path carries one error type: `flush_retired_invept` now returns `Result<(), VmxError>` and propagates `invept_single_context`'s typed error via `?` (remote-CPU refusals carry `VmxError::InveptUndeliverable`, the capability refusal `VmxError::MissingEptCapability`); the typed error flattens once at the vm.rs teardown `&'static str` boundary via `invept_err_reason`, so teardown's signature, the SVM arm, and every quarantine/fail-closed reason string stand verbatim. `defect_n_w25ept_rev3_error_type_inconsistent` flipped green by the real fix. |
+| F-W25EF-REV-4 (n) | CLOSED | Integrator-healed on the review merge: r41_2:928 carries the `heal (integrator, rev-w25-ept-fixes F-W25EF-REV-4)` comment with `invept` removed from the absent set, and r_vmm_rev1's bound census was re-aimed to the merged truth (`bound_census_counts_match_merged_source` asserts `5usize`); verified green at base -- `defect_n_w25ept_rev4_sibling_lexical_heal_incomplete` ok. |
+
+Defect pins: `defect_m_w25ept_rev2_invept_capability_unchecked`,
+`defect_n_w25ept_rev3_error_type_inconsistent` (both
+flipped green by this lane's fixes) in the frozen
+`kernel/tests/r01a-host/src/r_rev_w25_ept_fixes.rs`; the
+integrator-healed `defect_m_w25ept_rev1_tracker_orphan_marker`
+and `defect_n_w25ept_rev4_sibling_lexical_heal_incomplete`
+are green at this base untouched. The corr module
+`kernel/tests/r01a-host/src/r_corr_w25_ept_fixes.rs`
+re-derives the healed states host-side.

@@ -730,7 +730,10 @@ mod tests {
     #[test]
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
-        for needle in ["limit: 4066", "base: 3888", "Re-aim (w25-itimer"] {
+        // heal (integrator): armed literal superseded by later
+        // union re-measures (4066 -> 4068 via scm-rights 4067 +
+        // mremap 4068); the 161/178 clause is preserved verbatim.
+        for needle in ["limit: 4068", "base: 3888", "Re-aim (w25-itimer"] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
         assert!(

@@ -1,0 +1,112 @@
+=== rev-w25-itimer source audit ===
+
+=== census decls (29 w25it_* counters) ===
+13676:    let mut w25it_ini = 0u64;
+13677:    let mut w25it_ins = 0u64;
+13678:    let mut w25it_inv = 0u64;
+13679:    let mut w25it_inp = 0u64;
+13680:    let mut w25it_arm = 0u64;
+13681:    let mut w25it_gta = 0u64;
+13682:    let mut w25it_dlv = 0u64;
+13683:    let mut w25it_gtz = 0u64;
+13684:    let mut w25it_blk = 0u64;
+13685:    let mut w25it_rm2 = 0u64;
+13686:    let mut w25it_mwt = 0u64;
+13687:    let mut w25it_unb = 0u64;
+13688:    let mut w25it_rep = 0u64;
+13689:    let mut w25it_dsr = 0u64;
+13690:    let mut w25it_fro = 0u64;
+13691:    let mut w25it_old = 0u64;
+13692:    let mut w25it_vt = 0u64;
+13693:    let mut w25it_vdv = 0u64;
+13694:    let mut w25it_vgz = 0u64;
+13695:    let mut w25it_prf = 0u64;
+13696:    let mut w25it_pdv = 0u64;
+13697:    let mut w25it_ebv = 0u64;
+13698:    let mut w25it_egl = 0u64;
+13699:    let mut w25it_etv = 0u64;
+13700:    let mut w25it_cnt = 0u64;
+13701:    let mut w25it_all = 0u64;
+13705:    let mut w25it_st = 0u64;
+13706:    let mut w25it_gt = 0u64;
+13707:    let mut w25it_dl = 0u64;
+
+=== census arm scan sites (w25it <stage> needles x2) ===
+18381:                                        if uart.line(n).contains("w25it ini ") {
+18384:                                        if uart.line(n).contains("w25it ins ") {
+18387:                                        if uart.line(n).contains("w25it inv ") {
+18390:                                        if uart.line(n).contains("w25it inp ") {
+18393:                                        if uart.line(n).contains("w25it arm ") {
+18396:                                        if uart.line(n).contains("w25it gta ") {
+18399:                                        if uart.line(n).contains("w25it dlv ") {
+18402:                                        if uart.line(n).contains("w25it gtz ") {
+18405:                                        if uart.line(n).contains("w25it blk ") {
+18408:                                        if uart.line(n).contains("w25it rm2 ") {
+18411:                                        if uart.line(n).contains("w25it mwt ") {
+18414:                                        if uart.line(n).contains("w25it unb ") {
+18417:                                        if uart.line(n).contains("w25it rep ") {
+18420:                                        if uart.line(n).contains("w25it dsr ") {
+18423:                                        if uart.line(n).contains("w25it fro ") {
+18426:                                        if uart.line(n).contains("w25it old ") {
+18429:                                        if uart.line(n).contains("w25it vt ") {
+18432:                                        if uart.line(n).contains("w25it vdv ") {
+18435:                                        if uart.line(n).contains("w25it vgz ") {
+18438:                                        if uart.line(n).contains("w25it prf ") {
+18441:                                        if uart.line(n).contains("w25it pdv ") {
+18444:                                        if uart.line(n).contains("w25it ebv ") {
+18447:                                        if uart.line(n).contains("w25it egl ") {
+18450:                                        if uart.line(n).contains("w25it etv ") {
+18453:                                        if uart.line(n).contains("w25it cnt ") {
+18459:                                        if uart.line(n).contains("w25it all ") {
+24213:        if uart.line(uart.pending()).contains("w25it ini ") {
+24216:        if uart.line(uart.pending()).contains("w25it ins ") {
+24219:        if uart.line(uart.pending()).contains("w25it inv ") {
+24222:        if uart.line(uart.pending()).contains("w25it inp ") {
+24225:        if uart.line(uart.pending()).contains("w25it arm ") {
+24228:        if uart.line(uart.pending()).contains("w25it gta ") {
+24231:        if uart.line(uart.pending()).contains("w25it dlv ") {
+24234:        if uart.line(uart.pending()).contains("w25it gtz ") {
+24237:        if uart.line(uart.pending()).contains("w25it blk ") {
+24240:        if uart.line(uart.pending()).contains("w25it rm2 ") {
+24243:        if uart.line(uart.pending()).contains("w25it mwt ") {
+24246:        if uart.line(uart.pending()).contains("w25it unb ") {
+24249:        if uart.line(uart.pending()).contains("w25it rep ") {
+24252:        if uart.line(uart.pending()).contains("w25it dsr ") {
+24255:        if uart.line(uart.pending()).contains("w25it fro ") {
+24258:        if uart.line(uart.pending()).contains("w25it old ") {
+24261:        if uart.line(uart.pending()).contains("w25it vt ") {
+24264:        if uart.line(uart.pending()).contains("w25it vdv ") {
+24267:        if uart.line(uart.pending()).contains("w25it vgz ") {
+24270:        if uart.line(uart.pending()).contains("w25it prf ") {
+24273:        if uart.line(uart.pending()).contains("w25it pdv ") {
+24276:        if uart.line(uart.pending()).contains("w25it ebv ") {
+24279:        if uart.line(uart.pending()).contains("w25it egl ") {
+24282:        if uart.line(uart.pending()).contains("w25it etv ") {
+24285:        if uart.line(uart.pending()).contains("w25it cnt ") {
+24291:        if uart.line(uart.pending()).contains("w25it all ") {
+arm needle count:
+52
+
+=== w25it_dec_field + done print ===
+11078:fn w25it_dec_field(line: &str, name: &str) -> u64 {
+18455:                                            w25it_st += w25it_dec_field(uart.line(n), "st=");
+18456:                                            w25it_gt += w25it_dec_field(uart.line(n), "gt=");
+18457:                                            w25it_dl += w25it_dec_field(uart.line(n), "dl=");
+24287:            w25it_st += w25it_dec_field(uart.line(uart.pending()), "st=");
+24288:            w25it_gt += w25it_dec_field(uart.line(uart.pending()), "gt=");
+24289:            w25it_dl += w25it_dec_field(uart.line(uart.pending()), "dl=");
+26876:    print("[vmm_smoke] w25it done: ini=");
+
+=== pack script mode ===
+100755 e16091dafa414142786b1f8c79f5fa4ca8b41b70 0	tools/linux-guest/pack-w25-itimer-initramfs.sh
+
+=== novelty at parent 8233b8031 (rc=1 empty in machinery dirs) ===
+(none)
+
+=== merge scope: files in 8233b8031..3979ed0d1 union ===
+init/src/loader.rs
+kernel/logs/solo-integration/w25-itimer.cmd.txt
+vmm_smoke/src/linux_leg.rs
+(above = non-records files; expect init/src/loader.rs + vmm_smoke/src/linux_leg.rs only)
+22
+zero kernel/src/shared/libveridian/pm bytes

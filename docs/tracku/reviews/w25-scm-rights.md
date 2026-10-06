@@ -115,6 +115,12 @@ host-kernel coalescing probe reproduced on this box.
    untouched. The aborted-first-pass record is honest: the
    armed cell denied staging demand 177 vs band ..4064 and the
    lane re-aimed before relaunching (the guard doing its job).
+   Post-review drift note: later unions on wave1/integration
+   re-aimed the armed literal -- the w25-mremap union
+   supersession records `limit 4067 -> 4068` (163 PT_LOAD =
+   demand 180, sha 83b30ca2..); this lane's pin re-anchors to
+   the live literal while the reviewed clause text remains
+   verbatim.
 9. **Pack + persona.** `pack-w25-scm-rights-initramfs.sh` git
    mode 100755; verbatim re-run on this tree emits cpio sha256
    `1c300c3e...` BYTE-EXACT vs the recorded value -- the

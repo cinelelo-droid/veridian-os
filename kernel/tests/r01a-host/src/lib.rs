@@ -11753,6 +11753,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_chroot_pivot", /* Re-aim (corr-w25-chroot-pivot): corr pin mod admitted sorted */
         "r_corr_w25_dns_resolve", /* Re-aim (corr-w25-dns-resolve): corr pin mod admitted sorted */
         "r_corr_w25_epoll", /* Re-aim (corr-w25-epoll): corr pin mod admitted sorted */
+        "r_corr_w25_ept_fixes", /* Re-aim (corr-w25-ept-fixes): corr pin mod admitted sorted */
         "r_corr_w25_eventfd", /* Re-aim (corr-w25-eventfd): corr pin mod admitted sorted */
         "r_corr_w25_exit_freeze", /* Re-aim (corr-w25-exit-freeze): corr pin mod admitted sorted */
         "r_corr_w25_fd_notify", /* Re-aim (corr-w25-fd-notify): corr pin mod admitted sorted */
@@ -11764,6 +11765,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_inotify", /* Re-aim (corr-w25-inotify): corr pin mod admitted sorted */
         "r_corr_w25_io_uring", /* Re-aim (corr-w25-io-uring): corr pin mod admitted sorted */
         "r_corr_w25_ipv6", /* Re-aim (corr-w25-ipv6): corr pin mod admitted sorted */
+        "r_corr_w25_itimer", /* Re-aim (corr-w25-itimer): corr pin mod admitted sorted */
         "r_corr_w25_keyctl", /* Re-aim (corr-w25-keyctl): corr pin mod admitted sorted */
         "r_corr_w25_landlock", /* Re-aim (corr-w25-landlock): corr pin mod admitted sorted */
         "r_corr_w25_memfd_seal", /* Re-aim (corr-w25-memfd-seal): corr pin mod admitted sorted */
@@ -12178,6 +12180,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_inotify", /* Re-aim (rev-w25-inotify): review pin mod admitted sorted */
         "r_rev_w25_io_uring", /* Re-aim (rev-w25-io-uring): review pin mod admitted sorted */
         "r_rev_w25_ipv6", /* Re-aim (rev-w25-ipv6): review pin mod admitted sorted */
+        "r_rev_w25_itimer", /* Re-aim (rev-w25-itimer): review pin mod admitted sorted */
         "r_rev_w25_keyctl", /* Re-aim (rev-w25-keyctl): review pin mod admitted sorted */
         "r_rev_w25_landlock", /* Re-aim (rev-w25-landlock): review pin mod admitted sorted */
         "r_rev_w25_memfd_seal", /* Re-aim (rev-w25-memfd-seal): review pin mod admitted sorted */
@@ -12469,6 +12472,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_mmap_fault", /* Re-aim (w25-mmap-fault): this lane's pin mod admitted sorted */
         "r_w25_mount_api", /* Re-aim (w25-mount-api): this lane's pin mod admitted sorted */
         "r_w25_mount_fs", /* Re-aim (w25-mount-fs): this lane's pin mod admitted sorted */
+        "r_w25_mremap", /* Re-aim (w25-mremap): this lane's pin mod admitted sorted */
         "r_w25_netlink_route", /* Re-aim (w25-netlink-route): this lane's pin mod admitted sorted */
         "r_w25_openat2", /* Re-aim (w25-openat2): this lane's pin mod admitted sorted */
         "r_w25_pidfd", /* Re-aim (w25-pidfd): this lane's pin mod admitted sorted */
@@ -13473,6 +13477,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-epoll-rev |", /* Re-aim (rev-w25-epoll): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-ept-fixes |", /* Re-aim (w25-ept-fixes): this lane's ledger row admitted sorted */
         "| w25-ept-fixes-rev |", /* Re-aim (rev-w25-ept-fixes): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-ept-fixes |", /* Re-aim (corr-w25-ept-fixes): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-eventfd |", /* Re-aim (w25-eventfd): this lane's ledger row admitted sorted */
         "| w25-eventfd-rev |", /* Re-aim (rev-w25-eventfd): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-exit-freeze |", /* Re-aim (w25-exit-freeze): this lane's ledger row admitted sorted */
@@ -13505,6 +13510,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-ipv6-rev |", /* Re-aim (rev-w25-ipv6): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-ipv6 |", /* Re-aim (corr-w25-ipv6): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-itimer |", /* Re-aim (w25-itimer): this lane's ledger row admitted sorted */
+        "| w25-itimer-corr |", /* Re-aim (corr-w25-itimer): corr ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-itimer-rev |", /* Re-aim (rev-w25-itimer): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-keyctl |", /* Re-aim (w25-keyctl): this lane's ledger row admitted sorted */
         "| w25-keyctl-rev |", /* Re-aim (rev-w25-keyctl): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-keyctl |", /* Re-aim (corr-w25-keyctl): corr ledger row admitted (pair-adjacent to the review row) */
@@ -13521,6 +13528,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-mount-api |", /* Re-aim (corr-w25-mount-api): corr ledger row admitted sorted (pair-adjacent to the rev row) */
         "| w25-mount-fs |", /* Re-aim (w25-mount-fs): this lane's ledger row admitted sorted */
         "| w25-mount-fs-rev |", /* Re-aim (rev-w25-mount-fs): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-mremap |", /* Re-aim (w25-mremap): this lane's ledger row admitted sorted */
         "| w25-netlink-route |", /* Re-aim (w25-netlink-route): this lane's ledger row admitted sorted */
         "| w25-netlink-route-rev |", /* Re-aim (rev-w25-netlink-route): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-netlink-route |", /* Re-aim (corr-w25-netlink-route): corr ledger row admitted sorted (pair-adjacent to the review row) */
@@ -25915,6 +25923,85 @@ pub mod r_rev_w25_ept_fixes;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-scm-rights): this lane's END decl */
 pub mod r_w25_scm_rights;
+
+// Lane rev-w25-itimer: the hostile independent review of
+// feat/w25-itimer merged at 3979ed0d1 (first
+// setitimer/getitimer + ITIMER_REAL/VIRTUAL/PROF
+// signal-delivery e2e; carrier
+// kernel/logs/w25-itimer/carrier-release.host-smp1-m768.log).
+// Verdict REVISE 0C/0M/1m/5nn, findings F-W25IT-REV-1..6;
+// six defect_* pins assert the FIXED states and stay
+// expected-red until corr-w25-itimer. Review doc
+// docs/tracku/reviews/w25-itimer.md; evidence
+// kernel/logs/rev-w25-itimer/*; pins
+// kernel/tests/r01a-host/src/r_rev_w25_itimer.rs; sidecar
+// kernel/logs/solo-integration/rev-w25-itimer.cmd.txt;
+// gitignore !kernel/logs/rev-w25-itimer/**/*.{log,txt}.
+// TRACK-U +1 END row | w25-itimer-rev |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (rev-w25-itimer): this lane's END decl */
+pub mod r_rev_w25_itimer;
+
+// corr-w25-ept-fixes -- the corrective leg of rev-w25-ept-fixes
+// (REVISE 0C/0M/2m/2nn), branched off origin/wave1/integration
+// tip b0484eaf2 (the review's own merge). F-1 (TRACK-U diff3
+// base-marker orphan) and F-4 (r41_2 + r_vmm_rev1 sibling
+// lexical heals) were closed by the integrator on the review
+// merge itself -- verified green at this base, not re-edited.
+// F-2: init_bsp_probe now decodes IA32_VMX_EPT_VPID_CAP bit 20
+// (INVEPT) + bit 25 (single-context, informational) into
+// VmxCapabilities; Ept carries invept_supported and
+// flush_retired_invept gates the issue on it (unsupported ->
+// the fail-closed Err, never the instruction). F-3: the pair
+// shares Result<(), VmxError> -- invept_single_context's typed
+// error propagates by `?` through flush_retired_invept and
+// flattens once at the vm.rs &'static str teardown boundary
+// (invept_err_reason), keeping the SVM arm + the quarantine
+// reason strings verbatim. Corr doc
+// docs/tracku/CORR_W25_EPT_FIXES.md; sidecar
+// kernel/logs/solo-integration/corr-w25-ept-fixes.cmd.txt.
+// TRACK-U +1 END row | corr-w25-ept-fixes |. Decl at END --
+// every prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (corr-w25-ept-fixes): this lane's END decl */
+pub mod r_corr_w25_ept_fixes;
+
+// w25-mremap -- the mremap(2) loop: reservation-carved hole
+// -> grow-in-place -> blocked -ENOMEM -> MAYMOVE relocation
+// (byte-exact, old VA -EFAULT) -> shrink -> DONTUNMAP
+// same-size move -> -EINVAL/-EFAULT doors -> munmap. Persona
+// tools/linux-guest/src/w25-mremap-init.c on the shared
+// w25-proc-uart.h + lane w25-mremap-uart.h, pack
+// tools/linux-guest/pack-w25-mremap-initramfs.sh mode 0755;
+// evidence
+// kernel/logs/w25-mremap/carrier-release.host-smp1-m768.log
+// + sidecar
+// kernel/logs/solo-integration/w25-mremap.cmd.txt; pins
+// kernel/tests/r01a-host/src/r_w25_mremap.rs; lane doc
+// docs/tracku/W25_MREMAP.md; gitignore
+// !kernel/logs/w25-mremap/**/*.{log,txt}. TRACK-U +1 END
+// row | w25-mremap |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-mremap): this lane's END decl */
+pub mod r_w25_mremap;
+// corr/w25-itimer: the corrective lane closing the six
+// findings of rev-w25-itimer (F-W25IT-REV-1..6; verdict
+// REVISE 0C/0M/1m/5nn). Five defect_*_w25it_rev* pins flip
+// green via real record-surface fixes; the rev4 pin is
+// unsatisfiable-by-construction (its FIXED state reads
+// loader.rs, which the records-only contract forbids
+// touching) and is closed via the sanctioned re-anchor
+// `corr_rev4_merged_frame_provenance` + record-surface
+// provenance annotations -- it stays red at both ends by
+// design. Corr doc docs/tracku/CORR_W25_ITIMER.md; sidecar
+// kernel/logs/solo-integration/corr-w25-itimer.cmd.txt;
+// gate logs kernel/logs/corr-w25-itimer/*; gitignore
+// !kernel/logs/corr-w25-itimer/**/*.{log,txt}. TRACK-U +1
+// END row | w25-itimer-corr |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (corr-w25-itimer): this lane's END decl */
+pub mod r_corr_w25_itimer;
 
 // LANE rev-w25-scm-rights -- the hostile independent review of
 // feat/w25-scm-rights (impl merged at d4acb3a8b onto

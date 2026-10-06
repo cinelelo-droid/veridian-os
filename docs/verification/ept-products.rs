@@ -152,6 +152,11 @@ fn fresh(ad: bool) -> (Ept, Memory) {
         ept_4_level: true,
         ept_write_back: true,
         ept_ad_bits: ad,
+        // corr-w25-ept-fixes (F-W25EF-REV-2): the struct gained the
+        // bit-20/bit-25 INVEPT capability fields; the fixture models
+        // a part that supports both, so the issue gate stays armed.
+        invept_supported: true,
+        invept_single_context: true,
         int_window: false,
     })
     .unwrap();
