@@ -1401,7 +1401,6 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/corr-w25-chroot-pivot/).
 !kernel/logs/corr-w25-chroot-pivot/**/*.log
 !kernel/logs/corr-w25-chroot-pivot/**/*.txt
-<<<<<<< HEAD
 # corr-w25-timerfd lane gate logs (paired base-vs-head
 # suite logs + sorted FAILED lists live under
 # kernel/logs/corr-w25-timerfd/).
@@ -1545,6 +1544,7 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/rev-w25-keyctl/**/*.log
 !kernel/logs/rev-w25-keyctl/**/*.txt
 
+
 # w25-cap-prctl lane's carrier + gate logs (see
 # kernel/logs/w25-cap-prctl/).
 !kernel/logs/w25-cap-prctl/**/*.log
@@ -1561,8 +1561,12 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/rev-w25-mount-api/.
 !kernel/logs/rev-w25-mount-api/**/*.log
 !kernel/logs/rev-w25-mount-api/**/*.txt
-||||||| db5a98f4e
-=======
 !kernel/logs/ext-virtq-correctness/**/*.log
 !kernel/logs/ext-virtq-correctness/**/*.txt
->>>>>>> origin/feat/ext-virtq-correctness
+
+
+# corr-w25-keyctl lane gate logs (paired base-vs-head suite
+# logs + sorted FAILED lists + the comm diff live under
+# kernel/logs/corr-w25-keyctl/).
+!kernel/logs/corr-w25-keyctl/**/*.log
+!kernel/logs/corr-w25-keyctl/**/*.txt

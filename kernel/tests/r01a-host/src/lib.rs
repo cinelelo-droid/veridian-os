@@ -11763,6 +11763,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_inotify", /* Re-aim (corr-w25-inotify): corr pin mod admitted sorted */
         "r_corr_w25_io_uring", /* Re-aim (corr-w25-io-uring): corr pin mod admitted sorted */
         "r_corr_w25_ipv6", /* Re-aim (corr-w25-ipv6): corr pin mod admitted sorted */
+        "r_corr_w25_keyctl", /* Re-aim (corr-w25-keyctl): corr pin mod admitted sorted */
         "r_corr_w25_landlock", /* Re-aim (corr-w25-landlock): corr pin mod admitted sorted */
         "r_corr_w25_memfd_seal", /* Re-aim (corr-w25-memfd-seal): corr pin mod admitted sorted */
         "r_corr_w25_mmap_fault", /* Re-aim (corr-w25-mmap-fault): corr pin mod admitted sorted */
@@ -13483,6 +13484,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-ipv6 |", /* Re-aim (corr-w25-ipv6): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-keyctl |", /* Re-aim (w25-keyctl): this lane's ledger row admitted sorted */
         "| w25-keyctl-rev |", /* Re-aim (rev-w25-keyctl): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-keyctl |", /* Re-aim (corr-w25-keyctl): corr ledger row admitted (pair-adjacent to the review row) */
         "| w25-landlock |", /* Re-aim (w25-landlock): this lane's ledger row admitted sorted */
         "| w25-landlock-rev |", /* Re-aim (rev-w25-landlock): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-landlock |", /* Re-aim (corr-w25-landlock): corr ledger row admitted sorted (pair-adjacent to the review row) */
@@ -25631,3 +25633,21 @@ pub mod r_corr_w25_process_vm;
 /* Re-aim (rev-w25-mount-api): this lane's END decl */
 pub mod r_rev_w25_mount_api;
 pub mod r_ext_virtq_correctness;
+
+// corr-w25-keyctl -- the corrective lane closing the five
+// findings of rev-w25-keyctl (docs/tracku/reviews/
+// w25-keyctl.md, REVISE 0C/0M/0m/5nn; branched off
+// `origin/wave1/integration` tip 880db3f87 -- the
+// review's own merge 626c101f2 plus the integrator
+// heal). The five defect_n_w25kc_rev* pins assert the
+// FIXED states and flip green here. Pin
+// kernel/tests/r01a-host/src/r_corr_w25_keyctl.rs; corr
+// doc docs/tracku/CORR_W25_KEYCTL.md; corr sidecar
+// kernel/logs/solo-integration/
+// corr-w25-keyctl.cmd.txt; gate logs
+// kernel/logs/corr-w25-keyctl/; .gitignore +2
+// negations; TRACK-U +1 END row | corr-w25-keyctl |.
+// Decl at END -- every prior END-reaching reader
+// carries the successor_admits hatch.
+/* Re-aim (corr-w25-keyctl): this lane's END decl */
+pub mod r_corr_w25_keyctl;
