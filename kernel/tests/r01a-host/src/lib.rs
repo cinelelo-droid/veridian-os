@@ -12514,6 +12514,7 @@ pub fn successor_admits(label: &str) -> bool {
 
         "r_w25_rtc_wallclock", /* Re-aim (w25-rtc-wallclock): this lane's pin mod admitted sorted */
         "r_w25_sched", /* Re-aim (w25-sched): this lane's pin mod admitted sorted */ /* Re-aim (corr-w25-sched): F-W25SD-REV-2 -- seat re-sorted from admission order (was after seccomp) */
+        "r_w25_sched_affinity", /* Re-aim (w25-sched-affinity): this lane's pin mod admitted sorted (family-adjacent to the w25-sched seat) */
         "r_w25_scm_rights", /* Re-aim (w25-scm-rights): this lane's pin mod admitted sorted */
         "r_w25_seccomp", /* Re-aim (w25-seccomp): this lane's pin mod admitted sorted */
         "r_w25_signal_delivery", /* Re-aim (w25-signal-delivery): this lane's pin mod admitted sorted */
@@ -13611,6 +13612,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-rtc-wallclock |", /* Re-aim (w25-rtc-wallclock): this lane's ledger row admitted sorted */
         "| w25-rtc-wallclock-rev |", /* Re-aim (rev-w25-rtc-wallclock): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-sched |", /* Re-aim (w25-sched): this lane's ledger row admitted sorted */ /* Re-aim (corr-w25-sched): F-W25SD-REV-2 -- seat re-sorted from admission order (was after seccomp) */
+        "| w25-sched-affinity |", /* Re-aim (w25-sched-affinity): this lane's ledger row admitted sorted (family-adjacent to the w25-sched seat) */
         "| w25-scm-rights |", /* Re-aim (w25-scm-rights): this lane's ledger row admitted sorted */
         "| w25-scm-rights-rev |", /* Re-aim (rev-w25-scm-rights): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-scm-rights |", /* Re-aim (corr-w25-scm-rights): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -26736,3 +26738,33 @@ pub mod r_w25_statx;
 // hatch.
 /* Re-aim (w25-irq-delivery-fixes): this lane's END decl */
 pub mod r_w25_irq_delivery_fixes;
+// LANE w25-sched-affinity -- the dedicated
+// sched_setaffinity(203)/sched_getaffinity(204) surface as
+// the measured object for the first time. The w25-sched
+// sibling rode only the basic {cpu0} narrow/restore
+// round-trip; this lane's persona
+// (tools/linux-guest/src/w25-sched-affinity-init.c,
+// lane-local door src/w25-sched-affinity-uart.h, pack
+// script tools/linux-guest/pack-w25-sched-affinity-initramfs.sh)
+// walks the contract end to end: the boot-mask anchor, the
+// pid identity, the cpumask_size copy bound + undersized/
+// zero-size refusals, the {cpu0} set round-trip, the
+// intersect semantics (empty/all-offline -EINVAL vs the
+// mixed-mask narrowing success, the top-bit + zero-size
+// refusals), fork inheritance, the cross-pid doors, the
+// -EPERM cred boundary against the readable get, the
+// -ESRCH dead-pid pair, the -EFAULT pair, the closing
+// untouched-mask witness, the sa/ga/fx call ledger, the
+// aggregate. Pins
+// kernel/tests/r01a-host/src/r_w25_sched_affinity.rs;
+// census `w25sa done:` in vmm_smoke/src/linux_leg.rs after
+// the w25-statx block; carrier
+// kernel/logs/w25-sched-affinity/carrier-release.host-smp1-m768.log;
+// sidecar
+// kernel/logs/solo-integration/w25-sched-affinity.cmd.txt;
+// gitignore !kernel/logs/w25-sched-affinity/**/*.{log,txt}.
+// TRACK-U +1 END row | w25-sched-affinity |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (w25-sched-affinity): this lane's END decl */
+pub mod r_w25_sched_affinity;
