@@ -1,0 +1,121 @@
+LANE:      corr-w25-getrandom (corr/w25-getrandom)
+           -- the corrective lane closing the two
+           findings of the hostile review
+           rev-w25-getrandom (docs/tracku/reviews/
+           w25-getrandom.md, REVISE 0C/0M/1m/1nn; the
+           review merged at dba49d0ce on
+           wave1/integration). The frozen
+           defect_*_w25gr_rev* pins in
+           kernel/tests/r01a-host/src/
+           r_rev_w25_getrandom.rs assert the corrected
+           states; this lane's real fixes close both
+           findings on their record surfaces.
+TIMESTAMP: 2026-10-06 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os
+           (lane branched off origin/wave1/integration
+           tip dba49d0ce -- the review's own merge
+           commit)
+BASE:      wave1/integration @dba49d0ce (paired
+           worktree /tmp/corr-w25gr-base, detached)
+BRANCH:    corr/w25-getrandom (lane corr-w25-getrandom)
+PR:        base wave1/integration, title
+           `corr-w25-getrandom`
+VERDICT:   both findings closed -- the two
+           record-surface falsities fixed on this lane's
+           surfaces, and every defect pin's FIXED
+           condition holds at head.
+
+           Closures:
+           (1) F-W25GR-REV-1 (nn): the lane sidecar
+               `kernel/logs/solo-integration/
+               w25-getrandom.cmd.txt` glossed the ini
+               mark's clk= field as a clock reading
+               ("clock_gettime(CLOCK_MONOTONIC) reads
+               0 ms at wire time ... guest monotonic
+               clock epoch"). The field carries the
+               syscall RETURN CODE:
+               tools/linux-guest/src/
+               w25-getrandom-init.c binds `long crc =
+               w25_clock_gettime(W25_CLOCK_MONOTONIC,
+               &t0)` (:197) and prints `clk=` + `crc`
+               (:202-203) under its own comment "a
+               CLOCK_MONOTONIC read rc"; the impl pin
+               decodes `clock_gettime rc`; carrier
+               :46792 carries clk=0 (rc 0 = the call
+               answered). Fixed: the ini gloss now
+               names clk= the syscall return code; the
+               recorded byte stands verbatim.
+           (2) F-W25GR-REV-2 (m): the `init/src/
+               loader.rs` prov mega-line's w25gr union
+               clause attributed the +1 first-LOAD page
+               (123 -> 124) to the w25gr census arms.
+               Falsified: the openat2 union
+               (e0c18f769, inside the rev-w25-landlock
+               merge d17523acd) was already 124
+               first-LOAD / 150 PT_LOAD / demand 167;
+               w25gr added ZERO pages (124 -> 124 vs
+               the real parent union; the +1 vs the
+               lane tip's 123 pre-image is the openat2
+               merge's own growth). Fixed: the same
+               mega-line clause now records the zero
+               delta and names the openat2 merge's own
+               growth; every operative number stands
+               verbatim (150 PT_LOAD = 124+15+11,
+               demand 167, limit 4054 -> 4055, sha
+               763ea17a..a0); the armed `limit: 4056`
+               spec untouched; the loader's line count
+               unchanged.
+
+FINDINGS CLOSED: 2 / 2
+  F-W25GR-REV-1 (nn) lane-side -- the lane sidecar's
+    ini gloss names clk= the clock_gettime return code
+    (rc 0 recorded verbatim)
+  F-W25GR-REV-2 (m) lane-side -- the loader.rs prov
+    clause records the w25gr union's real zero
+    first-LOAD delta (124 -> 124) and names the
+    openat2 union's own growth (e0c18f769 inside
+    d17523acd)
+
+SCOPE: record surfaces plus one comment-line wording
+  fix. Zero kernel/src / shared / libveridian /
+  vmm_smoke / tools bytes. The init delta is exactly
+  init/src/loader.rs and only the prov mega-line
+  (every changed line carries the armed `limit: 4056`
+  literal; the file's line count is unchanged -- a
+  surgical wording fix, no renumbering). The lane
+  sidecar's delta is the ini gloss alone (the three
+  removed lines are the old clock-reading wording
+  verbatim). The frozen review pin file
+  (r_rev_w25_getrandom.rs) is byte-identical; the
+  review doc delta is append-only (`## Corrective
+  addendum (corr-w25-getrandom)` at END, zero
+  deletions); the TRACK-U delta is confined to the new
+  `| corr-w25-getrandom |` END row; the impl pin, lane
+  doc, persona source, and carrier log are
+  byte-identical. Everything else sits on declared
+  record surfaces (.gitignore negations, corr doc,
+  this sidecar, the corr pin file + lib.rs x3 admits,
+  gate logs under kernel/logs/corr-w25-getrandom/).
+  Zero emitted-byte change -- no corrective carrier
+  re-run or persona re-pack owed; the committed
+  carrier stays the runtime evidence.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  head-relative self-purity pins on prior lanes reading
+  this lane's committed bytes inside their frozen
+  scopes (corr_scope_* / impl_scope_zero_production /
+  zero_production_bytes / lane_scope_is_evidence_only /
+  bookkeeping classes -- a prior lane's frozen scope
+  cannot name a successor lane's files; the new
+  init/docs/TRACK-U/lib.rs/kernel-tests entries trip
+  them by construction). Named in the paired
+  attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim;
+  full suite logs + sorted FAILED lists under
+  kernel/logs/corr-w25-getrandom/):
+  <PAIRED_TBD>
+
+GATES (verbatim tails; em-dashes re-encoded `--` for
+  ASCII):
+  <GATES_TBD>

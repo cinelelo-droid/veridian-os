@@ -53,9 +53,10 @@ GOAL EVIDENCE (verbatim, carrier log):
 
   what each counted mark proves:
     ini = persona up as pid 1 (ppid 0) on the guest;
-          clock_gettime(CLOCK_MONOTONIC) reads 0 ms at wire
-          time (clk=0 -- guest monotonic clock epoch; recorded,
-          never asserted).
+          clock_gettime(CLOCK_MONOTONIC) answered at wire
+          time -- clk=0 carries the syscall return code
+          (rc=0, a CLOCK_MONOTONIC read rc, not a clock
+          reading -- recorded, never asserted).
     ins = getrandom(buf, 16, GRND_INSECURE) returned 16 real
           nonzero bytes (rc=16 nz=1). The INSECURE door never
           blocks -- first-touch proof the syscall nr 318 door
