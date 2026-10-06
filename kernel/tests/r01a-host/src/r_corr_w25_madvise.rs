@@ -556,6 +556,7 @@ int main(void) {
             "unaligned-addr",
             "print all-zero",
             "w25** done:",
+            "w25mr done:",
             "counter convention",
         ];
         for l in diff_text(&base, LANE_SIDECAR).lines() {
