@@ -367,8 +367,9 @@ void w25_main(void)
      * The guest runs as pid-1 full-caps root in its own
      * mountns, so "/" clones cleanly; a scoped-down world
      * that refuses (locked children under the source, a
-     * userns bound) falls back to cloning the empty
-     * /w25ma-src dir and records both rc's verbatim. */
+     * userns bound) falls back to cloning the seeded
+     * /w25ma-src dir (its tag.txt rides the clone as the
+     * witness inode) and records both rc's verbatim. */
     trf = w25ma_open_tree(W25MA_AT_FDCWD, "/",
                           W25MA_OPEN_TREE_CLOEXEC |
                           W25MA_OPEN_TREE_CLONE);

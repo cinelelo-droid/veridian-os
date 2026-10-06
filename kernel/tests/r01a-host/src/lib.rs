@@ -11766,6 +11766,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_landlock", /* Re-aim (corr-w25-landlock): corr pin mod admitted sorted */
         "r_corr_w25_memfd_seal", /* Re-aim (corr-w25-memfd-seal): corr pin mod admitted sorted */
         "r_corr_w25_mmap_fault", /* Re-aim (corr-w25-mmap-fault): corr pin mod admitted sorted */
+        "r_corr_w25_mount_api", /* Re-aim (corr-w25-mount-api): corr pin mod admitted sorted */
         "r_corr_w25_mount_fs", /* Re-aim (corr-w25-mount-fs): corr pin mod admitted sorted */
         "r_corr_w25_netlink_route", /* Re-aim (corr-w25-netlink-route): corr pin mod admitted sorted */
         "r_corr_w25_posix_mq", /* Re-aim (corr-w25-posix-mq): corr pin mod admitted sorted */
@@ -13493,6 +13494,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-mmap-fault-rev |", /* Re-aim (rev-w25-mmap-fault): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-mount-api |", /* Re-aim (w25-mount-api): this lane's ledger row admitted sorted */
         "| w25-mount-api-rev |", /* Re-aim (rev-w25-mount-api): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-mount-api |", /* Re-aim (corr-w25-mount-api): corr ledger row admitted sorted (pair-adjacent to the rev row) */
         "| w25-mount-fs |", /* Re-aim (w25-mount-fs): this lane's ledger row admitted sorted */
         "| w25-mount-fs-rev |", /* Re-aim (rev-w25-mount-fs): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-netlink-route |", /* Re-aim (w25-netlink-route): this lane's ledger row admitted sorted */
@@ -25631,3 +25633,22 @@ pub mod r_corr_w25_process_vm;
 /* Re-aim (rev-w25-mount-api): this lane's END decl */
 pub mod r_rev_w25_mount_api;
 pub mod r_ext_virtq_correctness;
+
+// LANE corr-w25-mount-api -- the corrective lane closing
+// the five findings of rev-w25-mount-api (docs/tracku/
+// reviews/w25-mount-api.md, REVISE 0C/0M/0m/5nn; the
+// review merged at 0a408d618 onto wave1/integration and
+// this lane branched off its tip 04632c341). The five
+// defect_* pins flip green. Pin r_corr_w25_mount_api.rs;
+// corr doc docs/tracku/CORR_W25_MOUNT_API.md; corr
+// sidecar kernel/logs/solo-integration/
+// corr-w25-mount-api.cmd.txt; gate logs
+// kernel/logs/corr-w25-mount-api/; .gitignore +2
+// negations; TRACK-U +1 END row | corr-w25-mount-api |.
+// Zero kernel/src/shared/libveridian/vmm_smoke/init/pm
+// bytes -- record surfaces only (the tools delta is the
+// two sanctioned persona sources alone). Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (corr-w25-mount-api): this lane's END decl */
+pub mod r_corr_w25_mount_api;

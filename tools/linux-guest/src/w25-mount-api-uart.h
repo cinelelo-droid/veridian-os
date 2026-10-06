@@ -16,7 +16,11 @@
  * include/uapi: FSOPEN_CLOEXEC=1, FSCONFIG_SET_STRING=1,
  * FSCONFIG_CMD_CREATE=6, FSCONFIG_CMD_RECONFIGURE=7,
  * FSMOUNT_CLOEXEC=1, MOVE_MOUNT_F_EMPTY_PATH=0x4,
- * OPEN_TREE_CLONE=1, OPEN_TREE_CLOEXEC=O_CLOEXEC. */
+ * MOVE_MOUNT__MASK=0x377 (SET_GROUP 0x100 + BENEATH
+ * 0x200 joined the mask in linux 6.8; re-corrected by
+ * corr-w25-mount-api -- the pre-corr decl carried the
+ * pre-6.8 0x177), OPEN_TREE_CLONE=1,
+ * OPEN_TREE_CLOEXEC=O_CLOEXEC. */
 #ifndef W25_MOUNT_API_UART_H
 #define W25_MOUNT_API_UART_H
 
@@ -40,7 +44,7 @@
 #define W25MA_FSCONFIG_CMD_RECONFIGURE 7
 #define W25MA_FSMOUNT_CLOEXEC          0x00000001
 #define W25MA_MOVE_MOUNT_F_EMPTY_PATH  0x00000004
-#define W25MA_MOVE_MOUNT__MASK         0x00000177
+#define W25MA_MOVE_MOUNT__MASK         0x00000377
 #define W25MA_OPEN_TREE_CLONE          1
 #define W25MA_OPEN_TREE_CLOEXEC        002000000 /* O_CLOEXEC */
 #define W25MA_AT_FDCWD                 (-100)
@@ -83,7 +87,11 @@ struct w25ma_stat {
 };
 
 /* x86_64 `struct statfs` -- f_type @0, f_bsize @8,
- * f_blocks @16. */
+ * f_blocks @16, f_fsid @56 = uapi __kernel_fsid_t
+ * (int val[2], 8 B), f_namelen @64, f_frsize @72,
+ * f_flags @80, f_spare @88, sizeof 120 (re-corrected by
+ * corr-w25-mount-api -- the pre-corr decl carried a
+ * 16-byte fsid). */
 struct w25ma_statfs {
     long long f_type;
     long long f_bsize;
@@ -92,7 +100,7 @@ struct w25ma_statfs {
     unsigned long long f_bavail;
     unsigned long long f_files;
     unsigned long long f_ffree;
-    long long f_fsid[2];
+    int f_fsid[2];
     long long f_namelen;
     long long f_frsize;
     long long f_flags;
