@@ -184,6 +184,13 @@ GATES (verbatim tails):
   * `bash tools/check-abi-freeze.sh` -- PASS (bound
     proof @ 3553a7e24ba7; no manifest-touching commits
     since; frozen surface identical)
+  * `cargo +nightly-2026-09-02 check -p vmm_smoke
+    --target x86_64-unknown-none` -- Finished `dev`
+    profile in 18.77s, exit 0 (the `future-incompat`
+    note on vendored core is ambient and pre-existing)
+  * `cargo +nightly-2026-09-02 check --manifest-path
+    init/Cargo.toml --target x86_64-unknown-none` --
+    Finished `dev` profile in 0.37s, exit 0
   * `rustfmt --edition 2021` on
     kernel/tests/r01a-host/src/r_corr_w25_xattr.rs --
     clean

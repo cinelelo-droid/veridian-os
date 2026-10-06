@@ -139,6 +139,12 @@ verbatim).
   Verbatim logs + sorted lists under
   `kernel/logs/corr-w25-xattr/`.
 - `bash tools/check-abi-freeze.sh` -- PASS.
+- `cargo +nightly-2026-09-02 check -p vmm_smoke
+  --target x86_64-unknown-none` and `--manifest-path
+  init/Cargo.toml --target x86_64-unknown-none` -- both
+  `dev` profiles finished, exit 0 (the loader clause
+  relocation keeps init compiling; the future-incompat
+  note on vendored core is ambient).
 - `rustfmt --edition 2021` on `r_corr_w25_xattr.rs`;
   US-ASCII on every authored surface.
 - Verbatim tails + EXPECTED-RED classification in
