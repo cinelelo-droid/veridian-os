@@ -321,7 +321,7 @@ mod tests {
         let rows = ledger.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
             rows,
-            994, /* heal (integrator, corr-w25-syncfs union tip): TRACK-U | rows 993 -> 994 (corr-syncfs END row) */ /* heal (integrator, rev-w25-futex union tip): TRACK-U | rows 991 -> 993 (w25-vfs-links + rev-futex END rows) */ /* heal (integrator, corr-w25-fsync-dir union tip): TRACK-U | rows 990 -> 991 */ /* heal (integrator, rev-w25-syncfs union tip): TRACK-U | rows 984 -> 990 (END rows: rev-fsync-dir, corr-ppoll was in-window before the 984 heal recount verified 984->985->986, w25-futex, rev-syncfs = 990) */ /* heal (integrator, w25-fsync-dir union tip): TRACK-U | rows 625 -> 984 */ /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            995, /* heal (integrator, ext-timer-correctness union tip): TRACK-U | rows 994 -> 995 (ext-timer END row) */ /* heal (integrator, corr-w25-syncfs union tip): TRACK-U | rows 993 -> 994 (corr-syncfs END row) */ /* heal (integrator, rev-w25-futex union tip): TRACK-U | rows 991 -> 993 (w25-vfs-links + rev-futex END rows) */ /* heal (integrator, corr-w25-fsync-dir union tip): TRACK-U | rows 990 -> 991 */ /* heal (integrator, rev-w25-syncfs union tip): TRACK-U | rows 984 -> 990 (END rows: rev-fsync-dir, corr-ppoll was in-window before the 984 heal recount verified 984->985->986, w25-futex, rev-syncfs = 990) */ /* heal (integrator, w25-fsync-dir union tip): TRACK-U | rows 625 -> 984 */ /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
             /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */
             /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 555 -> 565 — both merged chains admitted at sweep tip */
             "TRACK-U row census drifted"
@@ -441,7 +441,10 @@ mod tests {
         let mut apic = Lapic::new();
         apic.write(LAPIC_SVR, (1 << 8) | 0xff);
         apic.write(LAPIC_LVTT, (0b01 << 17) | 0xec); // periodic
-        apic.write(LAPIC_DCR, 0b111); // divisor 1 -> elapse 2.5M
+        /* heal (integrator, ext-timer union): corrected SDM divisor
+         * selector (bits 3,1,0) maps field 0b0111 -> /16; write the
+         * /1 field 0b111 to keep the 2.5M debit the pin asserts. */
+        apic.write(LAPIC_DCR, 0b1011); // divisor 1 -> elapse 2.5M
         apic.write(LAPIC_TMICT, 1_000_000);
         apic.tick();
         assert!(apic.due(), "periodic timer must be due after debit");

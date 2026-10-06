@@ -1790,6 +1790,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/corr-w25-syncfs/.
 !kernel/logs/corr-w25-syncfs/**/*.log
 !kernel/logs/corr-w25-syncfs/**/*.txt
+!kernel/logs/ext-timer-correctness/**/*.log
+!kernel/logs/ext-timer-correctness/**/*.txt
 
 # rev-w25-vfs-links lane's review evidence (mark slices,
 # source audit, pack re-run, host probe, stage-span measure,

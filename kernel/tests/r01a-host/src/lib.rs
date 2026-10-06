@@ -11841,6 +11841,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_ext_reset_correctness", /* Re-aim (ext-reset-correctness): sorted module admit */
         "r_ext_smp_concurrency", /* Re-aim (ext-smp-concurrency): sorted module admit */
         "r_ext_smp_ipi",  /* Re-aim (ext-smp-ipi): module admit */
+        "r_ext_timer",
         "r_ext_vcpu_init", /* Re-aim (ext-vcpu-init): sorted module admit */
         "r_ext_virtq_correctness",
         "r_ext_vmcs_state", /* Re-aim (ext-vmcs-state): sorted module admit */
@@ -13010,6 +13011,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| ext-reset-correctness |", /* Re-aim (ext-reset-correctness): sorted row admit */
         "| ext-smp-concurrency |", /* Re-aim (ext-smp-concurrency): sorted row admit */
         "| ext-smp-ipi |",         /* Re-aim (ext-smp-ipi): row admit */
+        "| ext-timer-correctness |",
         "| ext-vcpu-init |",       /* Re-aim (ext-vcpu-init): sorted row admit */
         "| ext-virtq-correctness |",
         "| sweep-ext-virtq |", /* Re-aim (sweep-ext-virtq): pair-adjacent ROWS admit after the swept union */
@@ -26526,6 +26528,7 @@ pub mod r_rev_w25_futex;
 // hatch.
 /* Re-aim (corr-w25-syncfs): this lane's END decl */
 pub mod r_corr_w25_syncfs;
+pub mod r_ext_timer;
 
 // rev-w25-vfs-links -- the hostile independent review of
 // feat/w25-vfs-links (merged 11ce31cea onto

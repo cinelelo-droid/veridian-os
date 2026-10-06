@@ -1,0 +1,83 @@
+   Compiling interrupt-own-pin-fallback v0.0.0 (/workspace/ext-timer-gates/expected-red)
+    Finished `test` profile [unoptimized] target(s) in 1m 03s
+     Running unittests lib.rs (/workspace/ext-timer-gates/expected-red/target/debug/build/interrupt-own-pin-fallback/bf30d53b73af8ac7/out/interrupt_own_pin_fallback-bf30d53b73af8ac7)
+
+running 2 tests
+F-TMR-1 count registers: 3 states; 2 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+F-TMR-1 count registers: 0 states cannot reach a terminal via safe edges
+F-TMR-2 MMIO zero stop: 3 states; 2 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+F-TMR-2 MMIO zero stop: 0 states cannot reach a terminal via safe edges
+F-TMR-3 RTC RS1: 4 states; 3 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+F-TMR-3 RTC RS1: 0 states cannot reach a terminal via safe edges
+F-TMR-3 RTC RS2: 4 states; 3 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+F-TMR-3 RTC RS2: 0 states cannot reach a terminal via safe edges
+F-TMR-4 RTC rate phase: 4 states; 3 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+F-TMR-4 RTC rate phase: 0 states cannot reach a terminal via safe edges
+F-TMR-5 RTC divider reset: 5 states; 4 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+F-TMR-5 RTC divider reset: 0 states cannot reach a terminal via safe edges
+F-TMR-8 past deadline arm: 3 states; 2 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+F-TMR-8 past deadline arm: 0 states cannot reach a terminal via safe edges
+WITNESS F-TMR-6 kernel count mode: F-TMR-6 kernel TMICT accepted in deadline mode then fired in count mode; 3 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+  3: action=0 prefix=[0, 0]
+F-TMR-6 kernel count mode: 3 states; 3 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-TMR-6 kernel count mode: 3 states cannot reach a terminal via safe edges
+WITNESS F-TMR-7 timer recipient: F-TMR-7 BSP deadline delivered on AP via VM-wide broadcast door; 3 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+  3: action=0 prefix=[0, 0]
+F-TMR-7 timer recipient: 3 states; 3 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-TMR-7 timer recipient: 3 states cannot reach a terminal via safe edges
+WITNESS SPEC I2 overwrite: SPEC-I2: hardware permits overwrite before expiry; original always-fires-before-rearm false; 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+SPEC I2 overwrite: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+SPEC I2 overwrite: 2 states cannot reach a terminal via safe edges
+WITNESS SPEC I3 unsigned wrap: SPEC-I3: small raw unsigned deadline is already past, not a post-wrap epoch; 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+SPEC I3 unsigned wrap: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+SPEC I3 unsigned wrap: 2 states cannot reach a terminal via safe edges
+WITNESS SPEC I6 omitted pending: SPEC-I6: identical armed-set/advance omits accepted pending state; 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+SPEC I6 omitted pending: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+SPEC I6 omitted pending: 2 states cannot reach a terminal via safe edges
+TMR deadline windows: 149797 states; 149796 transitions; 0 violations; 6005 completion edges; 8564 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 131072 terminal states
+TMR deadline windows: 0 states cannot reach a terminal via safe edges
+TMR PIT debit: 12497 states; 12496 transitions; 0 violations; 0 completion edges; 33845164 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 10000 terminal states
+TMR PIT debit: 0 states cannot reach a terminal via safe edges
+TMR RTC divider UIP: 99521 states; 99520 transitions; 0 violations; 0 completion edges; 32231268 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 82944 terminal states
+TMR RTC divider UIP: 0 states cannot reach a terminal via safe edges
+TMR source door composition: 18725 states; 18724 transitions; 0 violations; 12872 completion edges; 1204 fired edges; 3476 suppressed edges; 0 reset edges; 2340 rejection edges; 16384 terminal states
+TMR source door composition: 0 states cannot reach a terminal via safe edges
+TMR two-vCPU deadlines HLT: 177157 states; 177156 transitions; 0 violations; 0 completion edges; 216 fired edges; 0 suppressed edges; 0 reset edges; 198 rejection edges; 161051 terminal states
+TMR two-vCPU deadlines HLT: 0 states cannot reach a terminal via safe edges
+TMR prior findings corrected DCR: 5 states; 4 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+TMR prior findings corrected DCR: 0 states cannot reach a terminal via safe edges
+TMR HZ absolute pacing: 10 states; 9 transitions; 0 violations; 8 completion edges; 8 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+TMR HZ absolute pacing: 0 states cannot reach a terminal via safe edges
+
+thread 'r_ext_timer::tests::defect_m_tmr_7_timer_delivers_only_to_its_cpu' (167749) panicked at /workspace/veridian-os/kernel/tests/r01a-host/src/r_ext_timer.rs:199:9:
+assertion `left == right` failed
+  left: 1
+ right: 0
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread 'r_ext_timer::tests::defect_m_tmr_6_kernel_deadline_count_write_ignored' (167748) panicked at /workspace/veridian-os/kernel/tests/r01a-host/src/r_ext_timer.rs:193:9:
+assertion `left == right` failed
+  left: 1
+ right: 0
+test r_ext_timer::tests::defect_m_tmr_6_kernel_deadline_count_write_ignored ... FAILED
+test r_ext_timer::tests::defect_m_tmr_7_timer_delivers_only_to_its_cpu ... FAILED
+
+failures:
+
+failures:
+    r_ext_timer::tests::defect_m_tmr_6_kernel_deadline_count_write_ignored
+    r_ext_timer::tests::defect_m_tmr_7_timer_delivers_only_to_its_cpu
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 15 filtered out; finished in 5.93s
+
+error: test failed, to rerun pass `--lib`

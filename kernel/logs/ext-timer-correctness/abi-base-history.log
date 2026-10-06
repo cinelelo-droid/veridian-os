@@ -1,0 +1,221 @@
+provenance walk: 110 manifest-touching commit(s) since manifest baseline
+  provenance @ 7a730b3d4e3f: manifest baseline add \u2014 green by construction
+FAIL (regen provenance @ 47580f02bc77): drifted rows are not named by any new amendment marker
+  (a marker must name the file/\xa7 AND the row \u2014 every SYS_*
+  member token of an arm row, not just one):
+  uncovered removed [consts kernel/src/syscall/abi.rs]: SYS_PRINT: u64 = 4;
+  uncovered added [consts kernel/src/syscall/abi.rs]: SYS_PRINT: u64 = 4
+  uncovered added [consts kernel/src/syscall/abi.rs]: SYS_THREAD_ID: u64 = 5
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_REQUEST_WORDS: usize = 8
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_REPLY_WORDS: usize = 1
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_WORD_BYTES: usize = 8
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_CHUNK_WORDS: usize = 5
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_CHUNK_BYTES: usize = ASSIST_CHUNK_WORDS * ASSIST_WORD_BYTES
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_MAX_SESSIONS: u32 = 4
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_MAX_PROMPT_BYTES: u32 = 1024
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_MAX_OUT_BYTES: u32 = 2048
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_MAX_NEW_TOKENS: u32 = 256
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_VERSION: u16 = 2
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_VERSION_MIN: u16 = 1
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_VERSION_MAX: u16 = 2
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_FEATURES_V1: u32 = 0
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_FLAG_RESUME: u64 = 1 << 0
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_FLAGS_KNOWN: u64 = ASSIST_FLAG_RESUME
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_MAX_TRANSCRIPT_BYTES: u32 = 8192
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_OP_HELLO: u64 = 0x50
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_OP_PROMPT: u64 = 0x51
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_OP_PROMPT_CHUNK: u64 = 0x52
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_OP_PROMPT_COMMIT: u64 = 0x53
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_OP_NEXT: u64 = 0x54
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_OP_ABORT: u64 = 0x55
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_OP_RESET: u64 = 0x56
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_OP_CLOSE: u64 = 0x57
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_OP_SAVE: u64 = 0x5e
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_OP_DONE: u64 = 0x58
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_OP_ACK: u64 = 0x59
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_OP_SESSION: u64 = 0x5a
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_OP_TOKEN: u64 = 0x5b
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_OP_ERR: u64 = 0x5c
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_OP_WORD: u64 = 0x5d
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_REQUEST_OPS_V1: [u64; 8] = [ ASSIST_OP_HELLO, ASSIST_OP_PROMPT, ASSIST_OP_PROMPT_CHUNK, ASSIST_OP_PROMP
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_REQUEST_OPS_V2: [u64; 1] = [ASSIST_OP_SAVE]
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_REPLY_OPS_V1: [u64; 6] = [ ASSIST_OP_DONE, ASSIST_OP_ACK, ASSIST_OP_SESSION, ASSIST_OP_TOKEN, ASSIST_OP
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_ERR_MALFORMED: u32 = 1
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_ERR_UNSUPPORTED_VERSION: u32 = 2
+  uncovered added [consts shared/src/assist_contract.rs]: ASSIST_ERR_UNKNOWN_OP: u32 = 3
+  ... and 278 more
+PASS (regen provenance @ e24a97956ce8) (amendment-backed drift): 3 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ c7dd2e23c426) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+FAIL (regen provenance @ cb87203c6fa0): drifted rows are not named by any new amendment marker
+  (a marker must name the file/\xa7 AND the row \u2014 every SYS_*
+  member token of an arm row, not just one):
+  uncovered removed [consts shared/src/syscall_abi.rs]: CSPACE_SELF_SLOT: u64 = 0
+  uncovered removed [consts shared/src/syscall_abi.rs]: CSPACE_BOOTSTRAP_UNTYPED_SLOT: u64 = 1
+  uncovered removed [consts shared/src/syscall_abi.rs]: CSPACE_IOPORT_SLOT: u64 = 2
+  uncovered removed [consts shared/src/syscall_abi.rs]: CSPACE_INTERRUPT_SLOT: u64 = 3
+  uncovered removed [consts shared/src/syscall_abi.rs]: CSPACE_POLICY_SLOT: u64 = 30
+  uncovered added [consts shared/src/syscall_abi.rs]: CSPACE_SELF_SLOT: u64 = crate::slot_layout::BOOTSTRAP_ROOT_SELF_SLOT
+  uncovered added [consts shared/src/syscall_abi.rs]: CSPACE_BOOTSTRAP_UNTYPED_SLOT: u64 = crate::slot_layout::BOOTSTRAP_ROOT_UNTYPED_SLOT
+  uncovered added [consts shared/src/syscall_abi.rs]: CSPACE_IOPORT_SLOT: u64 = crate::slot_layout::BOOTSTRAP_ROOT_IOPORT_SLOT
+  uncovered added [consts shared/src/syscall_abi.rs]: CSPACE_INTERRUPT_SLOT: u64 = crate::slot_layout::BOOTSTRAP_ROOT_INTERRUPT_SLOT
+  uncovered added [consts shared/src/syscall_abi.rs]: CSPACE_POLICY_SLOT: u64 = crate::slot_layout::BOOTSTRAP_ROOT_POLICY_SLOT
+FAIL (regen provenance @ 8855d0f3fd5e): drifted rows are not named by any new amendment marker
+  (a marker must name the file/\xa7 AND the row \u2014 every SYS_*
+  member token of an arm row, not just one):
+  uncovered added [consts kernel/src/syscall/abi.rs]: FRAME_MAP_WRITE: u64 = 1 << 0 (pub(crate))
+  uncovered added [consts kernel/src/syscall/abi.rs]: FRAME_MAP_EXEC: u64 = 1 << 1 (pub(crate))
+  uncovered added [consts kernel/src/syscall/abi.rs]: FRAME_MAP_WC: u64 = 1 << 2 (pub(crate))
+  uncovered added [consts kernel/src/syscall/abi.rs]: FRAME_MAP_KNOWN_BITS: u64 = FRAME_MAP_WRITE | FRAME_MAP_EXEC | FRAME_MAP_WC (pub(crate))
+  uncovered added [consts kernel/src/syscall/abi.rs]: FAULT_REPLY_RESTART: u64 = 0 (pub(crate))
+  uncovered added [consts kernel/src/syscall/abi.rs]: FAULT_REPLY_RESUME: u64 = 1 (pub(crate))
+  uncovered added [consts kernel/src/syscall/abi.rs]: FAULT_REPLY_RESTART_AT: u64 = 2 (pub(crate))
+  uncovered added [consts kernel/src/syscall/abi.rs]: FAULT_REPLY_PATCH_CONTEXT: u64 = 3 (pub(crate))
+  uncovered added [consts kernel/src/syscall/abi.rs]: FAULT_PATCH_RIP: u64 = 1 << 0 (pub(crate))
+  uncovered added [consts kernel/src/syscall/abi.rs]: FAULT_PATCH_RSP: u64 = 1 << 1 (pub(crate))
+  uncovered added [consts kernel/src/syscall/abi.rs]: FAULT_PATCH_RFLAGS: u64 = 1 << 2 (pub(crate))
+  uncovered added [consts kernel/src/syscall/abi.rs]: FAULT_PATCH_RAX: u64 = 1 << 3 (pub(crate))
+  uncovered added [consts kernel/src/syscall/abi.rs]: FAULT_PATCH_KNOWN_BITS: u64 = FAULT_PATCH_RIP | FAULT_PATCH_RSP | FAULT_PATCH_RFLAGS | FAULT_PATCH_RAX (pub(cr
+  uncovered added [consts kernel/src/syscall/abi.rs]: USER_RFLAGS_ALLOWED_BITS: u64 = (1 << 0) | (1 << 2) | (1 << 4) | (1 << 6) | (1 << 7) | (1 << 8) | (1 << 9) | (
+  uncovered added [consts kernel/src/syscall/abi.rs]: USER_RFLAGS_REQUIRED_BITS: u64 = (1 << 1) | (1 << 9) (pub(crate))
+  uncovered added [consts kernel/src/syscall/abi.rs]: USER_CANONICAL_TOP: u64 = crate::mm::user_range::USER_CANONICAL_TOP (pub(crate))
+  uncovered added [consts kernel/src/syscall/abi.rs]: FRAME_OBJECT_SIZE_BITS_4K: u8 = 12 (pub(crate))
+  uncovered added [consts kernel/src/syscall/abi.rs]: FRAME_OBJECT_SIZE_BITS_2M: u8 = 21 (pub(crate))
+  uncovered removed [consts shared/src/boot_info.rs]: MAGIC: u64 = 0x5645_5249_4449_414E
+  uncovered added [consts shared/src/boot_info.rs]: BootInfo::MAGIC: u64 = 0x5645_5249_4449_414E
+  uncovered removed [consts shared/src/inventory.rs]: EMPTY: Self = Self { device_id: 0, namespace: 0, class: 0, class_tag: 0, mmio_count: 0, irq_count: 0, non_isa_
+  uncovered removed [consts shared/src/inventory.rs]: EMPTY: Self = Self { record_id: 0, grant_class: 0, _reserved: [0; 7], }
+  uncovered added [consts shared/src/inventory.rs]: InvDevice::EMPTY: Self = Self { device_id: 0, namespace: 0, class: 0, class_tag: 0, mmio_count: 0, irq_count:
+  uncovered added [consts shared/src/inventory.rs]: InvAuthority::EMPTY: Self = Self { record_id: 0, grant_class: 0, _reserved: [0; 7], }
+  uncovered removed [consts shared/src/slot_layout.rs]: EMPTY: Self = Self { base: 0, limit: 0 }
+  uncovered added [consts shared/src/slot_layout.rs]: SlotSpan::EMPTY: Self = Self { base: 0, limit: 0 }
+  uncovered changed [decisions docs/ring0/decisions]: ADR-0001-CPTR-IDENTITY-AND-SLOT-REUSE.md sha256:62759b43d1e1c12e
+  uncovered changed [decisions docs/ring0/decisions]: ADR-0002-SHAREDFRAME-LIFECYCLE.md sha256:a92075fefd3cdbff
+  uncovered changed [decisions docs/ring0/decisions]: ADR-0003-MADT-DRIVEN-SMP-BOOTSTRAP.md sha256:01232e7184b57ee1
+  uncovered changed [decisions docs/ring0/decisions]: ADR-0005-LEAST-PRIVILEGE-BOOTSTRAP.md sha256:a6287271f3898bc8
+  uncovered changed [decisions docs/ring0/decisions]: ADR-0006-D1-FIXED-LAYOUT-BLOCK-FS.md sha256:b24dec0af4523e93
+  uncovered changed [decisions docs/ring0/decisions]: ADR-0007-SWITCH-OUT-DELETE-WINDOW.md sha256:db0449ea102a1436
+  uncovered changed [decisions docs/ring0/decisions]: ADR-0008-D2-WRITE-IN-PLACE-FIXED-LAYOUT-FS.md sha256:22939016c677834e
+  uncovered changed [decisions docs/ring0/decisions]: ADR-0009-D3-MULTISECTOR-STREAMING-AND-VFS-SERVER.md sha256:02345ef968e0cb9d
+  uncovered changed [decisions docs/ring0/decisions]: ADR-0010-CALL-REPLYRECV-WORD-PARITY.md sha256:30b614cd66d72f99
+  uncovered changed [decisions docs/ring0/decisions]: ADR-0011-device-claim-and-authority.md sha256:8b0b0d97c5d9d061
+  uncovered changed [decisions docs/ring0/decisions]: ADR-0012-ABI-FREEZE-WATCH-EXTENSION.md sha256:bc378224c04a36e5
+  uncovered added [dispatch kernel/src/syscall/mod.rs]: body SYS_SEND sha256:9abb8b4095bdb1b3
+  uncovered added [dispatch kernel/src/syscall/mod.rs]: body SYS_RECV sha256:328fc2434c853305
+  uncovered added [dispatch kernel/src/syscall/mod.rs]: body SYS_RETYPE sha256:097cdba7095ee6e5
+  ... and 196 more
+PASS (regen provenance @ 6e2a1782a965) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 789de1b56b7f) (amendment-backed drift): 10 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ ec1d9eb8aff2) (amendment-backed drift): 10 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 49b24994c07b) (amendment-backed drift): 6 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ a68203c57cdf) (amendment-backed drift): 6 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 8ecd871ce5b5) (amendment-backed drift): 7 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 3aae4a289e64) (amendment-backed drift): 4 drifted row(s) covered by 1 new marker(s)
+FAIL (regen provenance @ f4260c718296): amendment marker(s) cite evidence that does not resolve:
+  decision A-M38-2-DDENV-CORROBORATE-MINT.md: | 10 |, | 11 |, | 12 |, | 13 |, | 14 |, | 15 |, | 16 |, | consistent |
+FAIL (regen provenance @ f4260c718296): drifted rows are not named by any new amendment marker
+  (a marker must name the file/\xa7 AND the row \u2014 every SYS_*
+  member token of an arm row, not just one):
+  uncovered added [consts shared/src/ddenv.rs]: CLAIM_IOMEM_MINT_BUDGET: u64 = 192
+  uncovered added [fns shared/src/ddenv.rs]: const fn window_mintable(phys: u64, len: u64) -> bool
+  uncovered added [fns shared/src/ddenv.rs]: const fn mint_precondition(mmio: &[crate::inventory::InvMmio], mmio_count: u8, irq_count: u8,) -> bool
+PASS (regen provenance @ 86a6866cbd1b) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 5827844b9850) (amendment-backed drift): 5 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ ec4301efeb99) (amendment-backed drift): 4 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 144c6bf5e3c9) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+FAIL (regen provenance @ 5034c8e990b8): committed amendment/decision record was removed or rewritten:
+  lost marker: u4 (n-U-2 claimed-UART print gate) | u/4-uart-gate | kernel/src/syscall/mod.rs \u2014 the SYS_IOPORT_ENABLE dispatch arm body: one added call crate::serial::uart_claim_poll() on the grant-success arm \u2014 re-polls the claim invariant (UART_CLAIMED true iff a live thread's tcb.allowed_io_ranges covers COM1 0x3F8..=0x3FF) and emits the once-per-transition wire markers (dispatch body sha256 drift only; docs/ring0/ABI-FREEZE-1.0.md doc-hash row for this amendment) | \xa78 record-class \u2014 the door's wire contract is unchanged (same args, same success/refusal shape, same range-table effect); the hook publishes the claim edge to the kernel-serial gate, inert on doors that never grant COM1
+  lost marker: a-wave4-corr (m-WAVE4-3 read-only probe + n-WAVE4-2 bound wording) | a/wave4-corr | kernel/src/syscall/mod.rs \u2014 two dispatch arm bodies (dispatch body sha256 drift only): SYS_TCB_BIND_CURRENT and SYS_TCB_BIND_THREAD return tcb_obj.configured_priority() (None while the TCB carries the retype default \u2014 priority_configured flips only in set_priority) and apply set_thread_priority only in the Some arm, so a never-configured probe scratch binds read-only on the live holder (wave-4 review m-WAVE4-3; live-vs-dead discrimination is unchanged \u2014 the bind still fails iff the tid has no live thread); docs/ring0/decisions/A-U5-1-ASSIST-EPOCH-TAG.md \u2014 the n-WAVE4-2 wording records the 2^24-mint epoch horizon verbatim (content sha256 drift only) | \xa78 record-class \u2014 both doors' wire contracts are unchanged (same args, same success/refusal shape, same bind semantics); the probe semantic narrows from apply-retype-default to read-only by construction \u2014 an inert-or-stricter change on doors whose wire shape never moved
+PASS (regen provenance @ c09a3912b8d2): no surface drift (3 new marker(s) recorded)
+PASS (regen provenance @ 01e1839865e1) (amendment-backed drift): 6 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 14630f958b8c) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 4e557065bc9c) (amendment-backed drift): 4 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 24e1a38b177c) (amendment-backed drift): 10 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 9dc7ead59860) (amendment-backed drift): 21 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 2596b1b21cdf) (amendment-backed drift): 7 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 65bf596658ce) (amendment-backed drift): 6 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 190cbeee4a12) (amendment-backed drift): 1 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 1ae266d12259) (amendment-backed drift): 11 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 63f5f09cd4fc) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ e128ea2223cc) (amendment-backed drift): 18 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ ad6676f38c9e) (amendment-backed drift): 6 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ d1083f8f5f30) (amendment-backed drift): 25 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ fe206e9961b3): no surface drift (1 new marker(s) recorded)
+PASS (regen provenance @ 7365f223f5b1) (amendment-backed drift): 3 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 0e9384d5a66b) (amendment-backed drift): 4 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ bc0e1faba279) (amendment-backed drift): 22 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ dd03847dcc58) (amendment-backed drift): 102 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 05a72fd5f710) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 67f6fb19ea5c) (amendment-backed drift): 19 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 319b9d94fb3c) (amendment-backed drift): 7 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ f2ff61277276) (amendment-backed drift): 2 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 674c456a8478) (amendment-backed drift): 13 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 255f702b66f4) (amendment-backed drift): 13 drifted row(s) covered by 3 new marker(s)
+PASS (regen provenance @ fdb9a8c7e35c) (amendment-backed drift): 4 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ d41f0881908d) (amendment-backed drift): 1 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 8aaf0679084f): no surface drift (2 new marker(s) recorded)
+PASS (regen provenance @ d804984b4374): no surface drift (3 new marker(s) recorded)
+PASS (regen provenance @ a09c90bb8570) (amendment-backed drift): 1 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 16de06026d7a): no surface drift (3 new marker(s) recorded)
+PASS (regen provenance @ 3340e4aded46) (amendment-backed drift): 1 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 7d0fbf3102bf) (amendment-backed drift): 12 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ d4863d65cec2): no surface drift (2 new marker(s) recorded)
+PASS (regen provenance @ 43d2f3340052) (amendment-backed drift): 2 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ cf9745e747f5) (amendment-backed drift): 12 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ af9458bbf1dc) (amendment-backed drift): 12 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 0a2c90aacc8d) (amendment-backed drift): 12 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 74f669dd76a9) (amendment-backed drift): 1 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 2c10a87885c3): no surface drift (2 new marker(s) recorded)
+PASS (regen provenance @ a7ef1647c8d7) (amendment-backed drift): 2 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 778e43e45d54) (amendment-backed drift): 2 drifted row(s) covered by 5 new marker(s)
+PASS (regen provenance @ 2fa8cc0072d3) (amendment-backed drift): 2 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ ada62a87c6c2) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ a3fac1a789bf) (amendment-backed drift): 2 drifted row(s) covered by 3 new marker(s)
+PASS (regen provenance @ 6797f30013bd) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 6caad2490516) (amendment-backed drift): 12 drifted row(s) covered by 4 new marker(s)
+PASS (regen provenance @ 63395763616d) (amendment-backed drift): 12 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ eabe49580044) (amendment-backed drift): 26 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 00d723edc30f) (amendment-backed drift): 6 drifted row(s) covered by 5 new marker(s)
+PASS (regen provenance @ 6650596cd2f8) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ ec103db4b2e1): no surface drift (1 new marker(s) recorded)
+PASS (regen provenance @ a97a5e5bfff1) (amendment-backed drift): 5 drifted row(s) covered by 7 new marker(s)
+PASS (regen provenance @ 9e729bd65c00) (amendment-backed drift): 15 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 79bcacfa3bad) (amendment-backed drift): 3 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 3b6d77d22257) (amendment-backed drift): 12 drifted row(s) covered by 3 new marker(s)
+PASS (regen provenance @ 9d65d69a7e4c) (amendment-backed drift): 16 drifted row(s) covered by 4 new marker(s)
+PASS (regen provenance @ ce79d36897f6) (amendment-backed drift): 3 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 710c12fa146a) (amendment-backed drift): 22 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 3606d5a49ea6) (amendment-backed drift): 22 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 5ef428a63e3f) (amendment-backed drift): 3 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 9cb1a1b318e9) (amendment-backed drift): 3 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 42b1ae87348b) (amendment-backed drift): 26 drifted row(s) covered by 3 new marker(s)
+PASS (regen provenance @ 7dc1f5c3e6ce) (amendment-backed drift): 44 drifted row(s) covered by 4 new marker(s)
+PASS (regen provenance @ 2e76e5bd22c4) (amendment-backed drift): 11 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ b220e1b3a66a) (amendment-backed drift): 30 drifted row(s) covered by 4 new marker(s)
+PASS (regen provenance @ f6f2d72bf4bf) (amendment-backed drift): 1 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ d3e28cfff541) (amendment-backed drift): 27 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ b99ad365f5eb) (amendment-backed drift): 25 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 8ead62ab3f6e) (amendment-backed drift): 30 drifted row(s) covered by 4 new marker(s)
+PASS (regen provenance @ 83f7148a5386) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 4a50e814587b) (amendment-backed drift): 27 drifted row(s) covered by 4 new marker(s)
+PASS (regen provenance @ 9df7a0b1a06a) (amendment-backed drift): 22 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ a74a63a72922) (amendment-backed drift): 36 drifted row(s) covered by 7 new marker(s)
+PASS (regen provenance @ f6d8cf51843f) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 4024c5d0cb55): no surface drift (1 new marker(s) recorded)
+PASS (regen provenance @ a69fc5ca1947): no surface drift (2 new marker(s) recorded)
+PASS (regen provenance @ f58999277d0d) (amendment-backed drift): 3 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 4dcbaed4b8ed) (amendment-backed drift): 24 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ ac6e5e2ae222): no surface drift (3 new marker(s) recorded)
+PASS (regen provenance @ 6d4d83acc567) (amendment-backed drift): 6 drifted row(s) covered by 1 new marker(s)
+FAIL (regen provenance @ 240cc1078e09): amendment marker(s) cite evidence that does not resolve:
+  decision A-IPC5-1-ABSOLUTE-DEADLINE.md: | wording |
+PASS (regen provenance @ 240cc1078e09) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ b88e748fcbfd) (amendment-backed drift): 1 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 885c0704917b) (amendment-backed drift): 20 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 0752d69abb40) (amendment-backed drift): 28 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 4660f9f89ee1) (amendment-backed drift): 1 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ c6a079d557d3) (amendment-backed drift): 18 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 13b421ac1d6c) (amendment-backed drift): 10 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 50da743d9d5f) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 3553a7e24ba7) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+FAIL: 5 of 110 manifest-touching commit(s) carry uncovered drift

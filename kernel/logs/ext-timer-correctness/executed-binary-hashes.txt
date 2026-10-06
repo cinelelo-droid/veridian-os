@@ -1,0 +1,6 @@
+{
+  "base-elf": "35c2233ce2606c02d7083cacbe4cdb98637d5af2539529e970ef1e82284400e9",
+  "head-elf": "be4c4d69aa359f0f48eecc24a1e1c672c385a2ac548bb0ed7256e165e038018e",
+  "pre-products": "8b50c6df0b46f7ff1c5307b40c5fd0c7d05ce229363ff4d1f89ad2f1f9713b58",
+  "products": "da5005b9ac2dc12c3980ba5fd06a0166c72ad774e2877bfa42aca5066a0fe7d8"
+}
