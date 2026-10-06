@@ -1,0 +1,18 @@
+=== base-only (healed by corr-w25-process-vm):
+r_rev_w25_process_vm::tests::defect_n_w25pv_rev1_row_sidecar_claim
+r_rev_w25_process_vm::tests::defect_n_w25pv_rev2_allzero_census
+r_rev_w25_process_vm::tests::defect_n_w25pv_rev3_cnt_ledger_scope
+r_rev_w25_process_vm::tests::defect_n_w25pv_rev4_tracku_scope_gloss
+=== head-only (expected-red: sibling frozen-scope/self-purity pins + this lane's bookkeeping pending the committed logs):
+r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+r_corr_w25_process_vm::tests::corr_bookkeeping
+r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+r_rev_w16_unsafe_docs::tests::bookkeeping
