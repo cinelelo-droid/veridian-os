@@ -12519,6 +12519,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_unshare", /* Re-aim (w25-unshare): this lane's pin mod admitted sorted */
         "r_w25_userfaultfd", /* Re-aim (w25-userfaultfd): this lane's pin mod admitted sorted */
         "r_w25_vcpu_inject", /* Re-aim (w25-vcpu-inject): this lane's pin mod admitted sorted */
+        "r_w25_vfs_links", /* Re-aim (w25-vfs-links): this lane's pin mod admitted sorted */
         "r_w25_xattr", /* Re-aim (w25-xattr): this lane's pin mod admitted sorted */
 
         "r_w2_choreo_pool_headroom", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -13629,6 +13630,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-userfaultfd |", /* Re-aim (corr-w25-userfaultfd): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-vcpu-inject |", /* Re-aim (w25-vcpu-inject): this lane's ledger row admitted sorted */
         "| w25-vcpu-inject-rev |", /* Re-aim (rev-w25-vcpu-inject): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-vfs-links |", /* Re-aim (w25-vfs-links): this lane's ledger row admitted sorted */
         "| w25-xattr |", /* Re-aim (w25-xattr): this lane's ledger row admitted sorted */
         "| w25-xattr-rev |", /* Re-aim (rev-w25-xattr): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-xattr |", /* Re-aim (corr-w25-xattr): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -26353,3 +26355,22 @@ pub mod r_corr_w25_fadvise;
 // successor_admits hatch.
 /* Re-aim (corr-w25-ppoll): this lane's END decl */
 pub mod r_corr_w25_ppoll;
+
+// w25-vfs-links -- first link(2)/symlink(2)/readlink(2)/
+// rename(2)/unlink(2) inode-ops e2e on a mounted
+// block-backed ext2 (ext4 driver): persona
+// tools/linux-guest/src/w25-vfs-links-init.c +
+// w25-vfs-links-uart.h, pack
+// tools/linux-guest/pack-w25-vfs-links-initramfs.sh,
+// census arms + ledger dec_field parses + `w25vl done:`
+// print in vmm_smoke/src/linux_leg.rs (both arm sites,
+// after w25fs's), pins kernel/tests/r01a-host/src/
+// r_w25_vfs_links.rs, doc docs/tracku/W25_VFS_LINKS.md,
+// evidence kernel/logs/w25-vfs-links/*; sidecar
+// kernel/logs/solo-integration/w25-vfs-links.cmd.txt;
+// gitignore !kernel/logs/w25-vfs-links/**/*.{log,txt}.
+// TRACK-U +1 END row | w25-vfs-links |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (w25-vfs-links): this lane's END decl */
+pub mod r_w25_vfs_links;

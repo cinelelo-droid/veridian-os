@@ -11241,6 +11241,24 @@ fn w25fs_dec_field(line: &str, name: &str) -> u64 {
     v
 }
 
+/// w25vl `cnt` line's verbatim ledger fields accumulate through
+/// the same decimal-field walk. Same shape as w25fs_dec_field,
+/// kept lane-local so each lane's census machinery pins stay
+/// independent.
+fn w25vl_dec_field(line: &str, name: &str) -> u64 {
+    let bytes = line.as_bytes();
+    let Some(off) = line.find(name) else {
+        return 0;
+    };
+    let mut v = 0u64;
+    let mut i = off + name.len();
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        v = v * 10 + (bytes[i] - b'0') as u64;
+        i += 1;
+    }
+    v
+}
+
 /// The run leg: returns after the guest halts/shuts down, the bound
 /// trips, or the count of named wedge exits crosses their caps.
 pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
@@ -14144,6 +14162,49 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25fs_sf = 0u64;
     let mut w25fs_sr = 0u64;
     let mut w25fs_fl = 0u64;
+    // W25 (vfs-links): the link/symlink/readlink/rename/unlink
+    // persona's stage marks (`w25vl <stage>`). ini = persona
+    // identity; mnt = the /dev/vda1 ext4 rw mount + mounts
+    // cross-check; crt = the file create + pattern write;
+    // lnk = the link(2) hardlink door; hst = the stat-twin
+    // nlink/shared-inode proof; sym = the symlink(2) door;
+    // rlk = the readlink(2) round-trip + stat-vs-lstat
+    // follow distinguish; eex = the -EEXIST link refusal;
+    // rnm = the same-dir rename(2); exd = the -EXDEV
+    // cross-fs rename refusal; unl = unlink(2) + nlink decay
+    // + the dirent-cleared getdents pair; eof = the pread64
+    // EOF door on the surviving fd; eno = the -ENOENT
+    // refusal pair; cls = the teardown closes; umn = the
+    // umount detach; cnt = the call ledger; all = aggregate.
+    // Every mark emits AFTER its own rc check carrying the rc
+    // verbatim -- a zero is a stage the wire never saw.
+    let mut w25vl_ini = 0u64;
+    let mut w25vl_mnt = 0u64;
+    let mut w25vl_crt = 0u64;
+    let mut w25vl_lnk = 0u64;
+    let mut w25vl_hst = 0u64;
+    let mut w25vl_sym = 0u64;
+    let mut w25vl_rlk = 0u64;
+    let mut w25vl_eex = 0u64;
+    let mut w25vl_rnm = 0u64;
+    let mut w25vl_exd = 0u64;
+    let mut w25vl_unl = 0u64;
+    let mut w25vl_eof = 0u64;
+    let mut w25vl_eno = 0u64;
+    let mut w25vl_cls = 0u64;
+    let mut w25vl_umn = 0u64;
+    let mut w25vl_cnt = 0u64;
+    let mut w25vl_all = 0u64;
+    // The cnt mark's lk=/sy=/rl=/rn=/un=/st=/gd= fields
+    // accumulated verbatim -- the persona's per-syscall
+    // ledger.
+    let mut w25vl_lk = 0u64;
+    let mut w25vl_sy = 0u64;
+    let mut w25vl_rl = 0u64;
+    let mut w25vl_rn = 0u64;
+    let mut w25vl_un = 0u64;
+    let mut w25vl_st = 0u64;
+    let mut w25vl_gd = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -19349,6 +19410,71 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25fs all ") {
                                             w25fs_all += 1;
+                                        }
+                                        // W25 (vfs-links): the
+                                        // persona's stage marks
+                                        // (`w25vl <stage>`) --
+                                        // every mark emits AFTER
+                                        // its own rc check, so
+                                        // no fail-mark exclusion
+                                        // exists.
+                                        if uart.line(n).contains("w25vl ini ") {
+                                            w25vl_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25vl mnt ") {
+                                            w25vl_mnt += 1;
+                                        }
+                                        if uart.line(n).contains("w25vl crt ") {
+                                            w25vl_crt += 1;
+                                        }
+                                        if uart.line(n).contains("w25vl lnk ") {
+                                            w25vl_lnk += 1;
+                                        }
+                                        if uart.line(n).contains("w25vl hst ") {
+                                            w25vl_hst += 1;
+                                        }
+                                        if uart.line(n).contains("w25vl sym ") {
+                                            w25vl_sym += 1;
+                                        }
+                                        if uart.line(n).contains("w25vl rlk ") {
+                                            w25vl_rlk += 1;
+                                        }
+                                        if uart.line(n).contains("w25vl eex ") {
+                                            w25vl_eex += 1;
+                                        }
+                                        if uart.line(n).contains("w25vl rnm ") {
+                                            w25vl_rnm += 1;
+                                        }
+                                        if uart.line(n).contains("w25vl exd ") {
+                                            w25vl_exd += 1;
+                                        }
+                                        if uart.line(n).contains("w25vl unl ") {
+                                            w25vl_unl += 1;
+                                        }
+                                        if uart.line(n).contains("w25vl eof ") {
+                                            w25vl_eof += 1;
+                                        }
+                                        if uart.line(n).contains("w25vl eno ") {
+                                            w25vl_eno += 1;
+                                        }
+                                        if uart.line(n).contains("w25vl cls ") {
+                                            w25vl_cls += 1;
+                                        }
+                                        if uart.line(n).contains("w25vl umn ") {
+                                            w25vl_umn += 1;
+                                        }
+                                        if uart.line(n).contains("w25vl cnt ") {
+                                            w25vl_cnt += 1;
+                                            w25vl_lk += w25vl_dec_field(uart.line(n), " lk=");
+                                            w25vl_sy += w25vl_dec_field(uart.line(n), " sy=");
+                                            w25vl_rl += w25vl_dec_field(uart.line(n), " rl=");
+                                            w25vl_rn += w25vl_dec_field(uart.line(n), " rn=");
+                                            w25vl_un += w25vl_dec_field(uart.line(n), " un=");
+                                            w25vl_st += w25vl_dec_field(uart.line(n), " st=");
+                                            w25vl_gd += w25vl_dec_field(uart.line(n), " gd=");
+                                        }
+                                        if uart.line(n).contains("w25vl all ") {
+                                            w25vl_all += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -25618,6 +25744,68 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25fs all ") {
             w25fs_all += 1;
         }
+        // W25 (vfs-links): the persona's stage marks (`w25vl
+        // <stage>`), tail-flush mirror of the THR-line arm --
+        // every mark emits after its own rc check, so no
+        // fail-mark exclusion exists.
+        if uart.line(uart.pending()).contains("w25vl ini ") {
+            w25vl_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25vl mnt ") {
+            w25vl_mnt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25vl crt ") {
+            w25vl_crt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25vl lnk ") {
+            w25vl_lnk += 1;
+        }
+        if uart.line(uart.pending()).contains("w25vl hst ") {
+            w25vl_hst += 1;
+        }
+        if uart.line(uart.pending()).contains("w25vl sym ") {
+            w25vl_sym += 1;
+        }
+        if uart.line(uart.pending()).contains("w25vl rlk ") {
+            w25vl_rlk += 1;
+        }
+        if uart.line(uart.pending()).contains("w25vl eex ") {
+            w25vl_eex += 1;
+        }
+        if uart.line(uart.pending()).contains("w25vl rnm ") {
+            w25vl_rnm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25vl exd ") {
+            w25vl_exd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25vl unl ") {
+            w25vl_unl += 1;
+        }
+        if uart.line(uart.pending()).contains("w25vl eof ") {
+            w25vl_eof += 1;
+        }
+        if uart.line(uart.pending()).contains("w25vl eno ") {
+            w25vl_eno += 1;
+        }
+        if uart.line(uart.pending()).contains("w25vl cls ") {
+            w25vl_cls += 1;
+        }
+        if uart.line(uart.pending()).contains("w25vl umn ") {
+            w25vl_umn += 1;
+        }
+        if uart.line(uart.pending()).contains("w25vl cnt ") {
+            w25vl_cnt += 1;
+            w25vl_lk += w25vl_dec_field(uart.line(uart.pending()), " lk=");
+            w25vl_sy += w25vl_dec_field(uart.line(uart.pending()), " sy=");
+            w25vl_rl += w25vl_dec_field(uart.line(uart.pending()), " rl=");
+            w25vl_rn += w25vl_dec_field(uart.line(uart.pending()), " rn=");
+            w25vl_un += w25vl_dec_field(uart.line(uart.pending()), " un=");
+            w25vl_st += w25vl_dec_field(uart.line(uart.pending()), " st=");
+            w25vl_gd += w25vl_dec_field(uart.line(uart.pending()), " gd=");
+        }
+        if uart.line(uart.pending()).contains("w25vl all ") {
+            w25vl_all += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -28693,6 +28881,75 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     }
     print(" bref=");
     print_u64(w25fs_bref);
+    print("\n");
+
+    // W25 (vfs-links): the link/symlink/readlink/rename/unlink
+    // persona census (ini = identity, mnt = the ext4 rw mount
+    // leg, crt = the file create + pattern write, lnk = the
+    // link(2) door, hst = the stat-twin nlink/shared-inode
+    // proof, sym = the symlink(2) door, rlk = the readlink(2)
+    // round-trip + stat-vs-lstat distinguish, eex = the -EEXIST
+    // refusal, rnm = the same-dir rename(2), exd = the -EXDEV
+    // cross-fs refusal, unl = unlink(2) + nlink decay +
+    // dirent-cleared, eof = the pread64 EOF door, eno = the
+    // -ENOENT refusal pair, cls = the teardown closes, umn =
+    // the umount detach, cnt = the call ledger, all =
+    // aggregate). lk/sy/rl/rn/un/st/gd are the cnt mark's
+    // verbatim per-syscall ledger fields. `img` whether the
+    // initramfs staged a disk.img member, `gen` the boot
+    // generation the run ended on.
+    print("[vmm_smoke] w25vl done: ini=");
+    print_u64(w25vl_ini);
+    print(" mnt=");
+    print_u64(w25vl_mnt);
+    print(" crt=");
+    print_u64(w25vl_crt);
+    print(" lnk=");
+    print_u64(w25vl_lnk);
+    print(" hst=");
+    print_u64(w25vl_hst);
+    print(" sym=");
+    print_u64(w25vl_sym);
+    print(" rlk=");
+    print_u64(w25vl_rlk);
+    print(" eex=");
+    print_u64(w25vl_eex);
+    print(" rnm=");
+    print_u64(w25vl_rnm);
+    print(" exd=");
+    print_u64(w25vl_exd);
+    print(" unl=");
+    print_u64(w25vl_unl);
+    print(" eof=");
+    print_u64(w25vl_eof);
+    print(" eno=");
+    print_u64(w25vl_eno);
+    print(" cls=");
+    print_u64(w25vl_cls);
+    print(" umn=");
+    print_u64(w25vl_umn);
+    print(" cnt=");
+    print_u64(w25vl_cnt);
+    print(" all=");
+    print_u64(w25vl_all);
+    print(" lk=");
+    print_u64(w25vl_lk);
+    print(" sy=");
+    print_u64(w25vl_sy);
+    print(" rl=");
+    print_u64(w25vl_rl);
+    print(" rn=");
+    print_u64(w25vl_rn);
+    print(" un=");
+    print_u64(w25vl_un);
+    print(" st=");
+    print_u64(w25vl_st);
+    print(" gd=");
+    print_u64(w25vl_gd);
+    print(" img=");
+    print_u64(if w22_img_len != 0 { 1 } else { 0 });
+    print(" gen=");
+    print_u64(w17r_commit as u64);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged
