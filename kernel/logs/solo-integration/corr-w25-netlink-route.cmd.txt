@@ -121,14 +121,54 @@ EXPECTED-RED (integrator-owned, not chased) --
 PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim;
   full suite logs + sorted FAILED lists under
   kernel/logs/corr-w25-netlink-route/):
-  PENDING -- paired suite not yet run; filled with the
-  real comm output before the lane commit lands.
+  base: /tmp/corr-w25nl-base detached @ a989845f0 --
+    11091 passed / 848 failed (60.87s)
+  head: corr/w25-netlink-route committed tip --
+    11091 passed / 855 failed (60.30s)
+  base-only (healed by this lane), 4:
+    r_rev_w25_netlink_route::tests::defect_n_w25nl_rev1_sidecar_socket_gloss
+    r_rev_w25_netlink_route::tests::defect_n_w25nl_rev2_cpio_size
+    r_rev_w25_netlink_route::tests::defect_n_w25nl_rev3_tracku_test_count
+    r_rev_w25_netlink_route::tests::defect_n_w25nl_rev4_disclosed_red_count
+  head-only (sibling frozen-scope/self-purity classes,
+    integrator-owned, sanctioned), 11:
+    r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+    r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+    r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+    r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+    r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+    r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+    r_rev_w16_unsafe_docs::tests::bookkeeping
 
 GATES (verbatim tails):
-  PENDING -- paired base-vs-head `r01a-host --lib`,
-  `bash tools/check-abi-freeze.sh`, agent.ld-linked
-  vmm_smoke release build, `rustfmt --edition 2021
-  --check` on the corr pin file, US-ASCII check.
+  * paired base-vs-head `r01a-host --lib` (the attribution
+    above): own pins `r_corr_w25_netlink_route::*` 7/7
+    green at head; all four defect pins
+    `r_rev_w25_netlink_route::tests::defect_n_w25nl_rev*`
+    FAILED at base -> ok at head (the sole base-only
+    names; every head-only name is a sibling
+    frozen-scope/self-purity pin, integrator-owned).
+  * `bash tools/check-abi-freeze.sh`: PASS -- "all 74
+    manifest-touching transition(s) since latest gated
+    manifest commit 3bb2feb4a4e3 are amendment-covered;
+    frozen surface identical to committed manifest
+    (regen provenance verified)". Exit 0.
+  * `cargo build -p vmm_smoke --target
+    x86_64-unknown-none --release --features
+    w22-virtio-console`: PASS -- "Finished `release`
+    profile [optimized] target(s) in 22.63s". Exit 0.
+  * `rustfmt --edition 2021 --check
+    kernel/tests/r01a-host/src/r_corr_w25_netlink_route.rs`:
+    clean (no diff).
+  * US-ASCII: whole-file clean on every authored surface
+    (pin file, corr doc, review-doc addendum, both
+    sidecars, .gitignore block); the TRACK-U + lib.rs
+    edits land on pre-existing pure-ASCII lines; the
+    raw suite logs carry verbatim cargo output bytes.
 
   * No carrier re-run owed: record-class fixes only,
     zero emitted-byte change.
