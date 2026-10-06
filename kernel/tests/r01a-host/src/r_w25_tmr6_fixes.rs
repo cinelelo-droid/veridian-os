@@ -180,9 +180,10 @@ mod tests {
     }
 
     /// The ext-timer pin file re-anchored: defect_m_tmr_6 is live
-    /// (F-TMR-6 fixed here); defect_m_tmr_7 stays ignored -- the
-    /// VM-wide door contract is the IRQ lane's finding, and its
-    /// product still emits the witness.
+    /// (F-TMR-6 fixed here); defect_m_tmr_7 is also live -- the
+    /// w25-irq-delivery-fixes F-IRQ-7 recipient isolation landed on
+    /// the same product and closed its witness (heal, integrator,
+    /// irq-fixes union tip).
     #[test]
     fn ext_timer_re_anchors_f_tmr_6_live_f_tmr_7_bounded() {
         let ext = read_anchor(EXT_TIMER_RS);
@@ -196,13 +197,18 @@ mod tests {
             "defect_m_tmr_6 still ignored"
         );
         assert!(ext[..idx].contains("F-TMR-6 fixed -- the kernel runtime"));
-        // F-TMR-7 stays bounded: the ignore literal and the live
-        // witness both stand.
-        assert!(ext.contains(
-            "#[ignore = \"EXPECTED-RED F-TMR-7 [DECISAO]: legacy VM-wide door broadcasts timer recipient\"]"
-        ));
+        // F-TMR-7 live too: the irq lane's recipient isolation closed
+        // the product; the ignore literal is gone and the witness is
+        // discharged (heal, integrator, irq-fixes union tip).
+        let idx7 = ext
+            .find("fn defect_m_tmr_7_timer_delivers_only_to_its_cpu")
+            .unwrap();
         assert!(
-            products().contains("F-TMR-7 timer recipient: 3 states; 3 transitions; 1 violations;")
+            !ext[..idx7].contains("#[ignore = \"EXPECTED-RED F-TMR-7"),
+            "defect_m_tmr_7 still ignored"
+        );
+        assert!(
+            products().contains("F-TMR-7 timer recipient: 4 states; 3 transitions; 0 violations;")
         );
     }
 

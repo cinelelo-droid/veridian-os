@@ -11295,8 +11295,40 @@ fn w25st_dec_field(line: &str, name: &str) -> u64 {
     v
 }
 
+/// W25 (statx): parse `name=<decimal>` out of a census mark
+/// line (the persona's verbatim ledger fields); 0 when the
+/// field is absent. Same shape as w25st_dec_field, kept
+/// lane-local so each lane's machinery pins stay independent.
+fn w25tx_dec_field(line: &str, name: &str) -> u64 {
+    let bytes = line.as_bytes();
+    let Some(off) = line.find(name) else {
+        return 0;
+    };
+    let mut v = 0u64;
+    let mut i = off + name.len();
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        v = v * 10 + (bytes[i] - b'0') as u64;
+        i += 1;
+    }
+    v
+}
+
 /// The run leg: returns after the guest halts/shuts down, the bound
 /// trips, or the count of named wedge exits crosses their caps.
+/// F-IRQ-7 (corr-w25-irq-delivery-fixes): the designate-kick's cptr
+/// for a resolved IOAPIC physical destination -- the RTE's dest names
+/// the LAPIC id == vCPU table slot, and each slot's door cptr maps
+/// slot 0 to the BSP vCPU and every higher slot to the AP chain
+/// (`AP_SLOT` is the only AP this carrier spawns).
+fn ioapic_dest_cptr(dest: u8, bsp: u64) -> u64 {
+    #[cfg(feature = "ext-smp-ipi")]
+    if dest != 0 {
+        return crate::boot::smp::AP_SLOT;
+    }
+    let _ = dest;
+    bsp
+}
+
 pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // ── Contract probe ───────────────────────────────────────────────
     // The info page is always mapped when the spec declares a payload
@@ -12460,6 +12492,9 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w16_deferred = 0u64;
     let mut w16_vec30 = 0u64;
     let mut w16_lapic_eoi = 0u64;
+    // W25 (irq-delivery-fixes): kernel EOI-complete exits bridged
+    // into the IOAPIC (F-IRQ-6) -- bounded verbatim trace.
+    let mut w25_eoi_log = 0u64;
     let mut w16_iir_reads = 0u64;
     let mut w16_noirq = 0u64;
     let mut w16_fire_log = 0u64;
@@ -12628,6 +12663,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // convention); fires latch until delivered under IF=1. See
     // docs/adr/W10_GUEST_TICK.md.
     let mut lapic = con::Lapic::new();
+    // F-IRQ-7: the BSP vCPU's own cptr, bound before the per-context
+    // loop shadows `vcpu_cptr` for AP io legs -- the designate-kick
+    // needs the physical destination's cptr, not the current context's.
+    let bsp_vcpu = vcpu_cptr;
     #[cfg(feature = "ext-smp-ipi")]
     let mut smp = smp_entry::Ap::new();
     // W24 (cpuhp-online): park-poll bookkeeping -- the AP slices run
@@ -14306,6 +14345,42 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25st_ff = 0u64;
     let mut w25st_dr = 0u64;
     let mut w25st_mt = 0u64;
+    // W25 (statx): the persona's stage marks (`w25tx <stage>`) --
+    // every mark emits AFTER its own rc check, so no fail-mark
+    // exclusion exists. Declaration order is wire order; a stuck
+    // zero is a stage the wire never saw.
+    let mut w25tx_ini = 0u64;
+    let mut w25tx_roo = 0u64;
+    let mut w25tx_prc = 0u64;
+    let mut w25tx_syf = 0u64;
+    let mut w25tx_dev = 0u64;
+    let mut w25tx_mkd = 0u64;
+    let mut w25tx_reg = 0u64;
+    let mut w25tx_sln = 0u64;
+    let mut w25tx_dfr = 0u64;
+    let mut w25tx_emp = 0u64;
+    let mut w25tx_opf = 0u64;
+    let mut w25tx_bth = 0u64;
+    let mut w25tx_nrm = 0u64;
+    let mut w25tx_nbk = 0u64;
+    let mut w25tx_mnt = 0u64;
+    let mut w25tx_cut = 0u64;
+    let mut w25tx_chr = 0u64;
+    let mut w25tx_pip = 0u64;
+    let mut w25tx_eno = 0u64;
+    let mut w25tx_enp = 0u64;
+    let mut w25tx_ebd = 0u64;
+    let mut w25tx_ent = 0u64;
+    let mut w25tx_ein = 0u64;
+    let mut w25tx_eft = 0u64;
+    let mut w25tx_cls = 0u64;
+    let mut w25tx_cnt = 0u64;
+    let mut w25tx_all = 0u64;
+    // The cnt mark's sx=/dr=/mt= fields accumulated verbatim
+    // -- the persona's per-call ledger.
+    let mut w25tx_sx = 0u64;
+    let mut w25tx_dr = 0u64;
+    let mut w25tx_mt = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -15108,6 +15183,25 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         print("\n");
                     }
                 }
+                // F-IRQ-6 (corr-w25-irq-delivery-fixes): the kernel's
+                // EOI-complete exit rides the same UNKNOWN kind -- the
+                // retired in-service vector lands in the payload
+                // register the plain Unknown arm always zeroed. Bridge
+                // it into the IOAPIC's remote-IRR clear; a
+                // still-asserted level input retriggers through the
+                // same resolve an assert applies.
+                if exit == VCPU_RUN_EXIT_UNKNOWN && p1 != 0 {
+                    ioapic.eoi(p1 as u8);
+                    w16_lapic_eoi += 1;
+                    if w25_eoi_log < 16 {
+                        w25_eoi_log += 1;
+                        print("[vmm_smoke] w25 eoi-exit vec=");
+                        print_hex(p1 & 0xff);
+                        print(" @exits=");
+                        print_u64(exits);
+                        print("\n");
+                    }
+                }
                 // W15: the first counted exit after a committed
                 // wake delivery is the genuinely-resumed exit --
                 // counted here, at the exit path the resumed vCPU
@@ -15341,6 +15435,13 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         lapic_page[con::Lapic::MMIO_EOI..con::Lapic::MMIO_EOI + 4]
                             .copy_from_slice(&[0, 0, 0, 0]);
                         lapic_dirty = true;
+                        // F-IRQ-6: the guest's EOI write retired the
+                        // highest in-service vector -- broadcast it
+                        // into the IOAPIC remote-IRR clear (the
+                        // level-line retrigger rides `asserted`).
+                        if let Some(vector) = crate::boot::eoi_bus::retire() {
+                            ioapic.eoi(vector);
+                        }
                     }
                     lapic.tick();
                     let t = lapic.tmcct_value().to_le_bytes();
@@ -16078,6 +16179,11 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         // InjectOccupied; the peeked latches keep
                         // their resolves for the next exit and the
                         // collision counts in `w16_deferred`.
+                        // F-IRQ-7: LAPIC-resolved vectors belong to
+                        // this vCPU's own destination -- designate it
+                        // with the same kick channel the IOAPIC drain
+                        // uses, so a stale hint cannot re-route them.
+                        let _ = vcpu_kick(vcpu_cptr);
                         let ok =
                             vm_inject_interrupt(vm_cptr, vector).is_ok();
                         if ok {
@@ -16190,6 +16296,15 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     print_hex(u64::from(vec));
                                     print("\n");
                                 }
+                                // F-IRQ-7: name the RTE's physical
+                                // destination to the commit -- the kick
+                                // is the only vCPU-addressed door, so
+                                // it carries the designation the next
+                                // `vm_inject_interrupt` stages on.
+                                let _ = vcpu_kick(ioapic_dest_cptr(
+                                    ioapic.dest_of(pin),
+                                    bsp_vcpu,
+                                ));
                                 if vm_inject_interrupt(vm_cptr, vec).is_err() {
                                     // Refused door -- the peeked
                                     // latch stays armed and the
@@ -19703,6 +19818,98 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25st all ") {
                                             w25st_all += 1;
+                                        }
+                                        // W25 (statx): the
+                                        // persona's stage
+                                        // marks (`w25tx
+                                        // <stage>`) -- every
+                                        // mark emits AFTER
+                                        // its own rc check,
+                                        // so no fail-mark
+                                        // exclusion exists.
+                                        if uart.line(n).contains("w25tx ini ") {
+                                            w25tx_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25tx roo ") {
+                                            w25tx_roo += 1;
+                                        }
+                                        if uart.line(n).contains("w25tx prc ") {
+                                            w25tx_prc += 1;
+                                        }
+                                        if uart.line(n).contains("w25tx syf ") {
+                                            w25tx_syf += 1;
+                                        }
+                                        if uart.line(n).contains("w25tx dev ") {
+                                            w25tx_dev += 1;
+                                        }
+                                        if uart.line(n).contains("w25tx mkd ") {
+                                            w25tx_mkd += 1;
+                                        }
+                                        if uart.line(n).contains("w25tx reg ") {
+                                            w25tx_reg += 1;
+                                        }
+                                        if uart.line(n).contains("w25tx sln ") {
+                                            w25tx_sln += 1;
+                                        }
+                                        if uart.line(n).contains("w25tx dfr ") {
+                                            w25tx_dfr += 1;
+                                        }
+                                        if uart.line(n).contains("w25tx emp ") {
+                                            w25tx_emp += 1;
+                                        }
+                                        if uart.line(n).contains("w25tx opf ") {
+                                            w25tx_opf += 1;
+                                        }
+                                        if uart.line(n).contains("w25tx bth ") {
+                                            w25tx_bth += 1;
+                                        }
+                                        if uart.line(n).contains("w25tx nrm ") {
+                                            w25tx_nrm += 1;
+                                        }
+                                        if uart.line(n).contains("w25tx nbk ") {
+                                            w25tx_nbk += 1;
+                                        }
+                                        if uart.line(n).contains("w25tx mnt ") {
+                                            w25tx_mnt += 1;
+                                        }
+                                        if uart.line(n).contains("w25tx cut ") {
+                                            w25tx_cut += 1;
+                                        }
+                                        if uart.line(n).contains("w25tx chr ") {
+                                            w25tx_chr += 1;
+                                        }
+                                        if uart.line(n).contains("w25tx pip ") {
+                                            w25tx_pip += 1;
+                                        }
+                                        if uart.line(n).contains("w25tx eno ") {
+                                            w25tx_eno += 1;
+                                        }
+                                        if uart.line(n).contains("w25tx enp ") {
+                                            w25tx_enp += 1;
+                                        }
+                                        if uart.line(n).contains("w25tx ebd ") {
+                                            w25tx_ebd += 1;
+                                        }
+                                        if uart.line(n).contains("w25tx ent ") {
+                                            w25tx_ent += 1;
+                                        }
+                                        if uart.line(n).contains("w25tx ein ") {
+                                            w25tx_ein += 1;
+                                        }
+                                        if uart.line(n).contains("w25tx eft ") {
+                                            w25tx_eft += 1;
+                                        }
+                                        if uart.line(n).contains("w25tx cls ") {
+                                            w25tx_cls += 1;
+                                        }
+                                        if uart.line(n).contains("w25tx cnt ") {
+                                            w25tx_cnt += 1;
+                                            w25tx_sx += w25tx_dec_field(uart.line(n), " sx=");
+                                            w25tx_dr += w25tx_dec_field(uart.line(n), " dr=");
+                                            w25tx_mt += w25tx_dec_field(uart.line(n), " mt=");
+                                        }
+                                        if uart.line(n).contains("w25tx all ") {
+                                            w25tx_all += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -26153,6 +26360,94 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25st all ") {
             w25st_all += 1;
         }
+        // W25 (statx): the persona's stage marks (`w25tx
+        // <stage>`), tail-flush mirror of the THR-line arm --
+        // every mark emits after its own rc check, so no
+        // fail-mark exclusion exists.
+        if uart.line(uart.pending()).contains("w25tx ini ") {
+            w25tx_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tx roo ") {
+            w25tx_roo += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tx prc ") {
+            w25tx_prc += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tx syf ") {
+            w25tx_syf += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tx dev ") {
+            w25tx_dev += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tx mkd ") {
+            w25tx_mkd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tx reg ") {
+            w25tx_reg += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tx sln ") {
+            w25tx_sln += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tx dfr ") {
+            w25tx_dfr += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tx emp ") {
+            w25tx_emp += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tx opf ") {
+            w25tx_opf += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tx bth ") {
+            w25tx_bth += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tx nrm ") {
+            w25tx_nrm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tx nbk ") {
+            w25tx_nbk += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tx mnt ") {
+            w25tx_mnt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tx cut ") {
+            w25tx_cut += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tx chr ") {
+            w25tx_chr += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tx pip ") {
+            w25tx_pip += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tx eno ") {
+            w25tx_eno += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tx enp ") {
+            w25tx_enp += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tx ebd ") {
+            w25tx_ebd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tx ent ") {
+            w25tx_ent += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tx ein ") {
+            w25tx_ein += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tx eft ") {
+            w25tx_eft += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tx cls ") {
+            w25tx_cls += 1;
+        }
+        if uart.line(uart.pending()).contains("w25tx cnt ") {
+            w25tx_cnt += 1;
+            w25tx_sx += w25tx_dec_field(uart.line(uart.pending()), " sx=");
+            w25tx_dr += w25tx_dec_field(uart.line(uart.pending()), " dr=");
+            w25tx_mt += w25tx_dec_field(uart.line(uart.pending()), " mt=");
+        }
+        if uart.line(uart.pending()).contains("w25tx all ") {
+            w25tx_all += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -29410,6 +29705,83 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25st_dr);
     print(" mt=");
     print_u64(w25st_mt);
+    print("\n");
+
+    // W25 (statx) census: the UART-carried stage ledger -- the
+    // identity probes (roo the STATX_ALL decode, prc/syf the
+    // no-btime capability masks, dev devtmpfs), the fixture
+    // (mkd, with the pre-mount mask recorded), the file decode
+    // (reg), the NOFOLLOW-vs-follow contrast (sln), the dirfd
+    // doors (dfr the scoped read, emp AT_EMPTY_PATH naming the
+    // dirfd itself, opf the O_PATH fd), the btime-honesty
+    // bound (bth advertised-iff-filled, nbk cannot-conjure,
+    // nrm the request-narrowed mask), the mount legs (mnt the
+    // same-mask-new-mnt_id tmpfs, cut the ramfs capability
+    // swap), the device decode (chr console 5:1), the pipef
+    // door (pip S_IFIFO), the six refusals (eno/enp/ebd/ent/
+    // ein/eft), the namespace teardown (cls), the call ledger
+    // (cnt, with the sx/dr/mt fields accumulated verbatim),
+    // and the aggregate. A zero is a stage the wire never saw.
+    print("[vmm_smoke] w25tx done: ini=");
+    print_u64(w25tx_ini);
+    print(" roo=");
+    print_u64(w25tx_roo);
+    print(" prc=");
+    print_u64(w25tx_prc);
+    print(" syf=");
+    print_u64(w25tx_syf);
+    print(" dev=");
+    print_u64(w25tx_dev);
+    print(" mkd=");
+    print_u64(w25tx_mkd);
+    print(" reg=");
+    print_u64(w25tx_reg);
+    print(" sln=");
+    print_u64(w25tx_sln);
+    print(" dfr=");
+    print_u64(w25tx_dfr);
+    print(" emp=");
+    print_u64(w25tx_emp);
+    print(" opf=");
+    print_u64(w25tx_opf);
+    print(" bth=");
+    print_u64(w25tx_bth);
+    print(" nrm=");
+    print_u64(w25tx_nrm);
+    print(" nbk=");
+    print_u64(w25tx_nbk);
+    print(" mnt=");
+    print_u64(w25tx_mnt);
+    print(" cut=");
+    print_u64(w25tx_cut);
+    print(" chr=");
+    print_u64(w25tx_chr);
+    print(" pip=");
+    print_u64(w25tx_pip);
+    print(" eno=");
+    print_u64(w25tx_eno);
+    print(" enp=");
+    print_u64(w25tx_enp);
+    print(" ebd=");
+    print_u64(w25tx_ebd);
+    print(" ent=");
+    print_u64(w25tx_ent);
+    print(" ein=");
+    print_u64(w25tx_ein);
+    print(" eft=");
+    print_u64(w25tx_eft);
+    print(" cls=");
+    print_u64(w25tx_cls);
+    print(" cnt=");
+    print_u64(w25tx_cnt);
+    print(" all=");
+    print_u64(w25tx_all);
+    print(" sx=");
+    print_u64(w25tx_sx);
+    print(" dr=");
+    print_u64(w25tx_dr);
+    print(" mt=");
+    print_u64(w25tx_mt);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged

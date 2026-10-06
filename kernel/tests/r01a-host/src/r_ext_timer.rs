@@ -2,8 +2,11 @@
 //! Re-aim (w25-tmr6-fixes): F-TMR-6 is now fixed in kernel/src
 //! (branch feat/w25-tmr6-fixes); defect_m_tmr_6 goes live -- the
 //! fixed-state assertions live in
-//! kernel/tests/r01a-host/src/r_w25_tmr6_fixes.rs. F-TMR-7 stays
-//! expected-red: the VM-wide door contract is the IRQ lane's.
+//! kernel/tests/r01a-host/src/r_w25_tmr6_fixes.rs. F-TMR-7 also
+//! closed (heal, integrator, w25-irq-delivery-fixes union tip): the
+//! F-IRQ-7 recipient-isolation fix landed on the same product -- the
+//! re-derived F-TMR-7 timer recipient product now reports 4 states;
+//! 3 transitions; 0 violations and defect_m_tmr_7 goes live.
 #[cfg(test)]
 mod tests {
     use std::{fs, path::PathBuf, process::Command, sync::OnceLock};
@@ -148,7 +151,12 @@ mod tests {
     #[test]
     fn i4_per_cpu_deadline_hlt_and_legacy_refutation() {
         green();
-        assert_eq!(counts("F-TMR-7 timer recipient"), (3, 3, 1));
+        // heal (integrator, w25-irq-delivery-fixes union tip): the
+        // F-IRQ-7 fix closed this product -- it re-derives 4 states /
+        // 3 transitions / 0 violations (the designation step grew the
+        // product one state); the refutation witness is discharged
+        // by the fix itself.
+        assert_eq!(counts("F-TMR-7 timer recipient"), (4, 3, 0));
     }
     #[test]
     fn i5_pit_rtc_due_after_debit_and_uip() {
@@ -201,7 +209,6 @@ mod tests {
         assert_eq!(counts("F-TMR-6 kernel count mode").2, 0);
     }
     #[test]
-    #[ignore = "EXPECTED-RED F-TMR-7 [DECISAO]: legacy VM-wide door broadcasts timer recipient"]
     fn defect_m_tmr_7_timer_delivers_only_to_its_cpu() {
         identity();
         assert_eq!(counts("F-TMR-7 timer recipient").2, 0);

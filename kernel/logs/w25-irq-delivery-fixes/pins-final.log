@@ -1,0 +1,14 @@
+
+running 9 tests
+test r_w25_irq_delivery_fixes::tests::irq6_eoi_exit_bridge_wired ... ok
+test r_w25_irq_delivery_fixes::tests::irq_defect_pins_reanchored ... ok
+test r_w25_irq_delivery_fixes::tests::irq7_designation_channel_wired ... ok
+test r_w25_irq_delivery_fixes::tests::irq_bookkeeping ... ok
+test r_w25_irq_delivery_fixes::tests::irq7_leg_designates_destinations ... ok
+test r_w25_irq_delivery_fixes::tests::irq6_model_bridge_wired ... ok
+test r_w25_irq_delivery_fixes::tests::irq_scope_defect_sites_only ... ok
+test r_w25_irq_delivery_fixes::tests::irq_products_healed ... ok
+test r_w25_irq_delivery_fixes::tests::irq_products_unchanged_suites_stand ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 12564 filtered out; finished in 5.96s
+

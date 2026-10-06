@@ -11,8 +11,10 @@
 # the mount's dirfd eq=1 -> the live-geometry write (8192 B
 # drops f_bfree exactly 2 pages) -> fstatfs on the regular
 # FILE fd vs statfs on its path eq=1 -> the mount cutover
-# (the same path pre=858458f6 post=01021994 blk=512 under
-# size=2m) -> fstatfs on a pipe end (PIPEFS_MAGIC 50495045)
+# (the same path pre=01021994 post=858458f6 blk=0; the
+# size=4m option rides the /w25st.t tmpfs mount, not the
+# /w25st.sw ramfs cutover) -> fstatfs on a pipe end
+# (PIPEFS_MAGIC 50495045)
 # -> the refusal doors (-ENOENT path, -EBADF closed fd,
 # -EFAULT bad pointer on BOTH doors) -> close/unlink/umount/
 # rmdir teardown (see src/w25-statfs-init.c,

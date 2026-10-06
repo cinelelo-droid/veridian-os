@@ -425,17 +425,21 @@ mod tests {
         // w25-vfs-links union appends (19019 -> 19080, 25351 ->
         // 25477; tails 19086 -> 19147, 25418 -> 25544), then
         // again under the w25-statfs union appends (19080 -> 19128,
-        // 25477 -> 25597; tails 19147 -> 19195, 25544 -> 25664) [heal
-        // (integrator)].
+        // 25477 -> 25597; tails 19147 -> 19195, 25544 -> 25664), then
+        // under the w25-statx union appends (19128 -> 19182,
+        // 25597 -> 25743; tails 19195 -> 19249, 25664 -> 25810), then
+        // under the w25-irq-delivery-fixes union appends (19182 ->
+        // 19243, 25743 -> 25804; tails 19249 -> 19310, 25810 ->
+        // 25871) [heal (integrator)].
         for (site, first, last) in [
-            (19128usize, "w25mr ini ", "w25mr all "),
-            (25597, "w25mr ini ", "w25mr all "),
+            (19243usize, "w25mr ini ", "w25mr all "),
+            (25804, "w25mr ini ", "w25mr all "),
         ] {
             assert!(
                 line_at(&leg, site).contains(first),
                 "{site} not the {first} arm"
             );
-            assert!(line_at(&leg, if site == 19128 { 19195 } else { 25664 }).contains(last));
+            assert!(line_at(&leg, if site == 19243 { 19310 } else { 25871 }).contains(last));
         }
         assert!(
             leg.contains("fn w25mr_dec_field(line: &str, name: &str) -> u64"),
@@ -523,7 +527,7 @@ mod tests {
         // heal (integrator): armed literal superseded by the
         // w25-madvise union re-aim (4068 -> 4069); the recorded
         // merge-point literal at at(MERGE) below stays 4068.
-        for needle in ["limit: 4077" /* heal (integrator, w25-statfs union tip): armed literal re-armed 4076 -> 4077 at the merged-tip FEATURED re-measure (172 PT_LOAD = demand 189, sha 088a0fa9) */ /* heal (integrator): armed literal superseded 4075 -> 4076 at the w25-vfs-links union re-measure (171 PT_LOAD = demand 188, sha 35c2233c) */ /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */, "base: 3888", "Re-aim (w25-mremap"] {
+        for needle in ["limit: 4079" /* heal (integrator, w25-statx union tip): armed literal superseded 4077 -> 4079 at the statx FEATURED re-measure (174 PT_LOAD 147+16+11 = demand 191, sha d51fddaa byte-verified on the merged tree) */ /* heal (integrator, w25-statfs union tip): armed literal re-armed 4076 -> 4077 at the merged-tip FEATURED re-measure (172 PT_LOAD = demand 189, sha 088a0fa9) */ /* heal (integrator): armed literal superseded 4075 -> 4076 at the w25-vfs-links union re-measure (171 PT_LOAD = demand 188, sha 35c2233c) */ /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */, "base: 3888", "Re-aim (w25-mremap"] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
         for needle in [

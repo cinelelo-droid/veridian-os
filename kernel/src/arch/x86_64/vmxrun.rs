@@ -327,6 +327,7 @@ pub(crate) fn vcpu_run(
         // instruction stream AND destroys the faulting vCPU's
         // shadow -- leave it latched for its owner's consume, which
         // still coalesces it verbatim.
+        let mut pending_dest_restore = None;
         let pending = match (*vm).irq_injection.pending_vector {
             Some(pv)
                 if pv < 32
@@ -338,7 +339,24 @@ pub(crate) fn vcpu_run(
             {
                 None
             }
-            _ => (*vm).irq_injection.pending_vector.take(),
+            // F-IRQ-7 (corr-w25-irq-delivery-fixes): a designated latch
+            // (`pending_dest`) is this vCPU's only when `table_slot`
+            // matches -- the sibling's consume leaves it latched.
+            _ if matches!(
+                (*vm).irq_injection.pending_dest,
+                Some(d) if d != (*vcpu).table_slot
+            ) =>
+            {
+                None
+            }
+            _ => {
+                // F-IRQ-7: hold the designation across the take -- a
+                // tail-full relatch restores it verbatim so a queued
+                // designated vector still cannot reach a sibling.
+                pending_dest_restore = (*vm).irq_injection.pending_dest;
+                (*vm).irq_injection.pending_dest = None;
+                (*vm).irq_injection.pending_vector.take()
+            }
         };
         let mut head = staged.or(pending);
         // W17 (inject-starvation): the `or` above eats `pending`
@@ -375,6 +393,8 @@ pub(crate) fn vcpu_run(
                         .is_err()
                     {
                         (*vm).irq_injection.pending_vector = Some(pv);
+                        (*vm).irq_injection.pending_dest =
+                            pending_dest_restore;
                         let n =
                             W17_PEND_KEPT.fetch_add(1, Ordering::Relaxed);
                         if n < 8 {
@@ -1284,6 +1304,12 @@ pub(crate) fn vcpu_run(
     // precedence — but VMX has no host INTR intercept this lane, so the
     // mid-flight kick only lands via the next entry's generic consume.
     if unsafe { (*vcpu).kick_pending.swap(false, Ordering::AcqRel) } {
+        unsafe {
+            (*vm).irq_injection.inject_dest.store(
+                crate::vm::INJECT_DEST_NONE,
+                Ordering::Release,
+            );
+        }
         return Ok(VmExit::Kick);
     }
     if ctx.basic_reason == crate::vm::VM_VMX_EXIT_REASON_HLT && pause_consumed {

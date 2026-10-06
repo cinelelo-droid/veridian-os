@@ -1,0 +1,63 @@
+w25-irq-delivery-fixes -- gate record
+=====================================
+
+Lane: feat/w25-irq-delivery-fixes off origin/wave1/integration tip
+353e7add7. Closes F-IRQ-6 (level-trigger EOI -> IOAPIC deassert
+bridge) and F-IRQ-7 (door recipient per-destination isolation),
+the two open defects of feat/ext-interrupt-correctness (merged
+c57912473).
+
+GATES
+-----
+
+[1] Pre-fix witnesses at the base (red evidence):
+    git stash / worktree at 353e7add7; the ext lane's own
+    derivation pinned red:
+      python3 docs/verification/interrupt_projection.py \
+          --repo . --harness . --out target/ext-interrupt-products-base
+    -> kernel/logs/w25-irq-delivery-fixes/products-base.log
+    F-IRQ-6: 3 states; 3 transitions; 1 violations
+             ("I2 still-asserted level did not retrigger at EOI")
+    F-IRQ-7: 1527 states; 1552 transitions; 26 violations
+             ("I4 IOAPIC physical destination leaks through
+              broadcast VM door")
+
+[2] Post-fix witnesses on this tree:
+      python3 docs/verification/interrupt_projection.py \
+          --repo . --harness . --out target/w25-irq-delivery-fixes-host
+    -> kernel/logs/w25-irq-delivery-fixes/products-head.log
+    F-IRQ-6: 4 states; 3 transitions; 0 violations   (GREEN)
+    F-IRQ-7: 1563 states; 1562 transitions; 0 violations; 26 fired
+             edges; 1250 terminals                       (GREEN)
+
+[3] Host suite (r01a-host, all pins incl. re-anchored i2/i4):
+      cd /tmp && RUST_MIN_STACK=16777216 \
+          R01A_HOST_REPO_ROOT=<worktree> \
+          cargo test --manifest-path \
+          <worktree>/kernel/tests/r01a-host/Cargo.toml --lib
+    -> kernel/logs/w25-irq-delivery-fixes/r01a-suite-head.log
+    Result: 11584 passed / 970 ambient-lane failures; every
+    ext-interrupt pin (i2/i4 + defect_f_irq_6/7) and all 9 lane
+    pins GREEN. Filtered re-run at head (pins-final.log):
+    9 passed, 0 failed.
+
+[4] Frozen surface:
+      bash tools/check-abi-freeze.sh
+    -> kernel/logs/w25-irq-delivery-fixes/abi-freeze.log
+
+[5] Format + encoding:
+      rustfmt --edition 2021 --check on authored .rs (own file);
+      US-ASCII asserted pin-side on every authored surface
+      (whole-file; TRACKER/lib.rs line-level per convention).
+
+SCOPE
+-----
+kernel/src delta = five files (the two defect sites):
+  kernel/src/vm.rs, kernel/src/arch/x86_64/vmxrun.rs,
+  kernel/src/cap/space.rs, kernel/src/guest_apic.rs,
+  kernel/src/vm/guest_apic_runtime.rs.
+Zero bytes in shared/, libveridian/, init/, pm/, tools/.
+vmm_smoke + docs/verification/interrupt_projection.py +
+r01a-host facades are the test-domain model surfaces.
+Frozen evidence untouched: EXT_INTERRUPT_CORRECTNESS.md,
+interrupt_witnesses.rs byte-identical.

@@ -685,20 +685,19 @@ mod tests {
     }
 
     /// Scope pin: the lane's production delta is
-    /// vmm_smoke + tools/linux-guest only -- merge-base..HEAD
-    /// touches zero bytes under kernel/src, shared, libveridian,
-    /// and init beyond the loader.rs stage_span re-aim (the
-    /// declared bookkeeping file the re-measured demand named).
+    /// vmm_smoke + tools/linux-guest only -- the literal lane window
+    /// 01f81be2d..94758becd (impl merge-base -> impl branch tip;
+    /// heal, integrator, w25-irq-delivery-fixes union tip: the
+    /// merge-base/HEAD positional died once successor merges -- the
+    /// irq lane legitimately touched kernel/src -- so the window is
+    /// pinned to the impl lane's own endpoints) touches zero bytes
+    /// under kernel/src, shared, libveridian, and init beyond the
+    /// loader.rs stage_span re-aim (the declared bookkeeping file
+    /// the re-measured demand named).
     #[test]
     fn scope_zero_frozen_bytes() {
-        let out = Command::new("git")
-            .args(["merge-base", "HEAD", "origin/wave1/integration"])
-            .current_dir(repo_root())
-            .output()
-            .expect("git merge-base runs");
-        assert!(out.status.success(), "merge-base failed");
-        let base = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        let range = format!("{base}..HEAD");
+        let base = "01f81be2d2abeee9fd135b87a79dc5671307fd78";
+        let range = format!("{base}..94758becd");
         let diff = Command::new("git")
             .args([
                 "diff",

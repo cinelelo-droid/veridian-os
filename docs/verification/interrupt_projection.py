@@ -39,7 +39,7 @@ def build(repo, harness, out, pre=False, timer=False, iommu=False):
     code += f'#[path="{boot}"] mod boot;\n'
     code += f'#[path="{src / "pm_tests/virtq_graph_products.rs"}"] mod bfs;\n'
     code += f'#[path="{src / "interrupt_witnesses.rs"}"] mod witnesses;\n'
-    for rel in ["vmm_smoke/src/boot/consumer.rs", "vmm_smoke/src/boot/ioapic_guest.rs", "vmm_smoke/src/boot/pit.rs", "kernel/src/guest_apic.rs"]:
+    for rel in ["vmm_smoke/src/boot/consumer.rs", "vmm_smoke/src/boot/eoi_bus.rs", "vmm_smoke/src/boot/ioapic_guest.rs", "vmm_smoke/src/boot/pit.rs", "kernel/src/guest_apic.rs"]:
         read(rel)
     if pre and not timer and not iommu:
         code += 'fn main(){witnesses::run();}\n'
@@ -49,6 +49,10 @@ def build(repo, harness, out, pre=False, timer=False, iommu=False):
         if timer:
             read("vmm_smoke/src/boot/rtc.rs")
             code += f'#[path="{src / "timer_products.rs"}"] mod timer_products;\n'
+        # F-IRQ-7: the extracted bodies reference `crate::vm::INJECT_DEST_NONE`
+        # verbatim; the door-bound facade nests its own `mod vm`, so the
+        # crate-root constant lives here for the extraction to resolve.
+        code += 'mod vm { pub(crate) const INJECT_DEST_NONE:u8=u8::MAX; }\n'
         # Reuse the existing deep-audit hardware/storage facade. Its type
         # visibility is widened only to permit this nested module wrapper.
         # The actual door epilogue and VMX injection-ordering slice execute.
@@ -64,7 +68,7 @@ def build(repo, harness, out, pre=False, timer=False, iommu=False):
         constants = run[run.index("const W17_STAGED_INJECT_MAX_PARK:"):run.index("pub(crate) fn vcpu_run")]
         slices.append(constants)
         door_code += constants + '\nimpl VmObject {\n'
-        for needle in ["pub fn inject_interrupt(&mut self, vector:", "pub fn inject_pending_demotable(", "pub fn inject_occupied(", "pub fn inject_demotable(", "pub fn inject_interrupt_vcpu(", "pub fn reset_delivery_epoch("]:
+        for needle in ["pub fn inject_interrupt(&mut self, vector:", "pub fn inject_pending_demotable(", "pub fn inject_occupied(", "pub fn inject_demotable(", "pub fn inject_interrupt_vcpu(", "pub fn inject_dest(&self)", "pub fn take_inject_dest(&mut self)", "pub fn reset_delivery_epoch("]:
             body = item(vm, needle); slices.append(body); door_code += body + '\n'
         door_code += '}\nimpl System { fn door(&mut self, vector:u8)->Result<(),VmmError> { let vm_id=0; let mut latched:std::vec::Vec<_>=self.cpus.iter_mut().map(|c|(c as *mut VcpuObject,())).collect();\n'
         whole_door = item(cap, "pub(crate) fn vm_inject_interrupt(")
@@ -76,8 +80,12 @@ def build(repo, harness, out, pre=False, timer=False, iommu=False):
         door_code += 'Ok(Event{intr_info,exc_code,inject_vector,exc,deferred_vector,deferred_ext})}\n'
         door_code += '''
 std::thread_local! { static STATE:std::cell::RefCell<System>=std::cell::RefCell::new(System::new(2)); }
-pub fn reset(){STATE.with(|s| *s.borrow_mut()=System::new(2));}
+pub fn reset(){STATE.with(|s| *s.borrow_mut()=System::new(2));crate::boot::eoi_bus::reset();}
 pub fn post(v:u8)->Result<(),()>{STATE.with(|s|s.borrow_mut().door(v).map_err(|_|()))}
+// F-IRQ-7: the designate-kick -- the production body stores the
+// kicked vCPU's table_slot into `inject_dest`; the bookkeeping half
+// (kick_pending/dying) is arm-side and stays modeled out.
+pub fn kick(cpu:usize){STATE.with(|s|{let mut s=s.borrow_mut(); if let Some(c)=s.cpus.get(cpu){let slot=c.table_slot; s.vm.irq_injection.inject_dest.store(slot as u8, Ordering::Release);}});}
 pub fn enter(cpu:usize,flags:u64)->Option<u8>{STATE.with(|s|s.borrow_mut().step(cpu,0,flags).vector())}
 pub fn snapshot()->String{STATE.with(|s|format!("{:?}/{:?}",s.borrow().vm,s.borrow().cpus))}
 pub fn run(){crate::products::legacy_destination_bound();}
@@ -107,10 +115,14 @@ fn vm_inject_interrupt(_:u64, vector:u8)->Result<(),()> {
 }
 fn print(_: &str) {} fn print_u64(_:u64) {} fn print_hex(_:u64) {}
 fn w23_inj_trace(_: &mut u64, _: &str, _:u8, _:u64) {}
+// F-IRQ-7: the extracted drains now self-designate through the kick
+// channel; `cptr` collapses to the vCPU table slot in this facade.
+fn vcpu_kick(cptr:u64)->Result<u64,()> { crate::door_bound::kick(cptr as usize); Ok(0) }
+fn ioapic_dest_cptr(dest:u8,_:u64)->u64 { u64::from(dest) }
 pub fn lapic_drain(lapic:&mut con::Lapic,rf:u64,ap_noisy:bool,refused:bool)->Option<u8> {
     DOOR.with(|d| *d.borrow_mut()=(refused,None));
     let mut w17_ipi_gate=0; let mut w15_inj_in_flight=false;
-    let vm_cptr=0; let exits=0; let mut w14_msi_inj=0;
+    let vm_cptr=0; let vcpu_cptr=0u64; let exits=0; let mut w14_msi_inj=0;
     let mut w23_src=[0u64;6]; let mut w23_inj_log=0;
     let mut w16_tick_credit=0; let mut w16_deferred=0; let mut w10_inject_log=0;
 '''
@@ -119,6 +131,7 @@ pub fn lapic_drain(lapic:&mut con::Lapic,rf:u64,ap_noisy:bool,refused:bool)->Opt
         code += '''pub fn io_drain(ioapic:&mut IoApic,rf:u64,refused:bool)->Option<u8> {
     DOOR.with(|d| *d.borrow_mut()=(refused,None));
     let ap_noisy=false; let mut w15_inj_in_flight=false; let vm_cptr=0;
+    let bsp_vcpu=0u64;
     let mut w11_injects=0; let mut w16_injects=0; let mut w13_injects=0;
     let mut w16_tick_credit=0; let mut w16_deferred=0;
     let mut w23_src=[0u64;6]; let mut w23_inj_log=0; let exits=0;
@@ -140,9 +153,9 @@ pub fn lapic_drain(lapic:&mut con::Lapic,rf:u64,ap_noisy:bool,refused:bool)->Opt
             # One real arbitration block with shared door occupancy across
             # LAPIC and IOAPIC. Do not reset the door between these sources.
             code += '''pub fn drain(lapic:&mut con::Lapic,ioapic:&mut IoApic,rf:u64,ap_noisy:bool,refused:bool)->Option<u8>{
-use crate::projection::{DOOR,vm_inject_interrupt,print,print_u64,print_hex,w23_inj_trace};
+use crate::projection::{DOOR,vm_inject_interrupt,print,print_u64,print_hex,w23_inj_trace,vcpu_kick,ioapic_dest_cptr};
 DOOR.with(|d| *d.borrow_mut()=(refused,None));
-let vm_cptr=0;let exits=0;let mut w17_ipi_gate=0;let mut w15_inj_in_flight=false;
+let vm_cptr=0;let vcpu_cptr=0u64;let bsp_vcpu=0u64;let exits=0;let mut w17_ipi_gate=0;let mut w15_inj_in_flight=false;
 let mut w14_msi_inj=0;let mut w23_src=[0u64;6];let mut w23_inj_log=0;
 let mut w16_tick_credit=0;let mut w16_deferred=0;let mut w10_inject_log=0;
 let mut w11_injects=0;let mut w16_injects=0;let mut w13_injects=0;
@@ -151,7 +164,7 @@ use crate::boot::uart16550;
             code += pick+'\n'+lapic_commit+'\n'+io_commit+'\n}}\nDOOR.with(|d|d.borrow().1)\n}\n}\n'
             code += 'fn main(){timer_products::run('+str(pre).lower()+');}\n'
             # Visibility changes are restricted to the hardware/door facade.
-            for name in ['DOOR','vm_inject_interrupt','print','print_u64','print_hex','w23_inj_trace']:
+            for name in ['DOOR','vm_inject_interrupt','print','print_u64','print_hex','w23_inj_trace','vcpu_kick','ioapic_dest_cptr']:
                 code = code.replace('static '+name+':','pub(crate) static '+name+':') if name=='DOOR' else code.replace('fn '+name+'(', 'pub(crate) fn '+name+'(')
         elif iommu:
             # Reuse the same exact-prefix runner and graph engine. Only the
