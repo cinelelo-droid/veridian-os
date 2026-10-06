@@ -11756,6 +11756,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_ept_fixes", /* Re-aim (corr-w25-ept-fixes): corr pin mod admitted sorted */
         "r_corr_w25_eventfd", /* Re-aim (corr-w25-eventfd): corr pin mod admitted sorted */
         "r_corr_w25_exit_freeze", /* Re-aim (corr-w25-exit-freeze): corr pin mod admitted sorted */
+        "r_corr_w25_fadvise", /* Re-aim (corr-w25-fadvise): corr pin mod admitted sorted */
         "r_corr_w25_fd_notify", /* Re-aim (corr-w25-fd-notify): corr pin mod admitted sorted */
         "r_corr_w25_file_mmap", /* Re-aim (corr-w25-file-mmap): corr pin mod admitted sorted */
         "r_corr_w25_fileio_persist", /* Re-aim (corr-w25-fileio-persist): corr pin mod admitted sorted */
@@ -13500,6 +13501,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-exit-freeze-rev |", /* Re-aim (rev-w25-exit-freeze): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fadvise |", /* Re-aim (w25-fadvise): this lane's ledger row admitted sorted (pair-adjacent seat superseded; reseated by integrator) */
         "| w25-fadvise-rev |", /* Re-aim (rev-w25-fadvise): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-fadvise |", /* Re-aim (corr-w25-fadvise): corr ledger row admitted pair-adjacent to the review row */
         "| w25-fanotify |", /* Re-aim (w25-fanotify): this lane's ledger row admitted sorted */
         "| w25-fanotify-rev |", /* Re-aim (rev-w25-fanotify): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fcntl-lock |", /* Re-aim (w25-fcntl-lock): this lane's ledger row admitted sorted */
@@ -26307,3 +26309,23 @@ pub mod r_rev_w25_fadvise;
 // successor_admits hatch.
 /* Re-aim (w25-fsync-dir): this lane's END decl */
 pub mod r_w25_fsync_dir;
+
+// Lane corr-w25-fadvise: the corrective leg closing the
+// five findings of rev-w25-fadvise (1C/0M/0m/4nn). The
+// critical F-W25FA-REV-1 records the true merged-tip
+// union-ELF measure on the loader mega-line (167 PT_LOAD
+// (140+16+11) = demand 184, sha fa505229b1cf..) under
+// the integrator-armed limit: 4072; the nits heal the
+// foreign-census sweep (w25rtc/w25mf disclosed), the
+// ROWS seat (integrator's sorted reseat verified at
+// base), the TRACK-U "8 tests" count, and the six-door
+// enumerations incl. DONTNEED. Pins
+// kernel/tests/r01a-host/src/r_corr_w25_fadvise.rs;
+// sidecar kernel/logs/solo-integration/corr-w25-fadvise.cmd.txt;
+// gate logs kernel/logs/corr-w25-fadvise/*; gitignore
+// !kernel/logs/corr-w25-fadvise/**/*.{log,txt}.
+// TRACK-U +1 END row | corr-w25-fadvise |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (corr-w25-fadvise): this lane's END decl */
+pub mod r_corr_w25_fadvise;

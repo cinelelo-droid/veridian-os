@@ -1740,3 +1740,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/w25-syncfs/).
 !kernel/logs/w25-syncfs/**/*.log
 !kernel/logs/w25-syncfs/**/*.txt
+# corr-w25-fadvise corrective lane gate logs (paired
+# base-vs-head suite legs + FAILED-name comm + ELF
+# re-measure) under kernel/logs/corr-w25-fadvise/.
+!kernel/logs/corr-w25-fadvise/**/*.log
+!kernel/logs/corr-w25-fadvise/**/*.txt
