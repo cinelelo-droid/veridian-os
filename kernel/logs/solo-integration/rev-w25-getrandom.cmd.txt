@@ -135,3 +135,64 @@ SCOPE (this review lane authored only):
   kernel/logs/rev-w25-getrandom/* + this sidecar
   ZERO kernel/src/shared/libveridian/vmm_smoke/init/tools
   bytes. US-ASCII authored files.
+
+VERBATIM GATE TAILS:
+  paired suite (serial, /tmp-cwd, per-leg CARGO_TARGET_DIR):
+    base  (detached 4a3e3123e):
+      test result: FAILED. 11015 passed; 828 failed; 19 ignored
+    head  (review/w25-getrandom c179803be):
+      test result: FAILED. 11020 passed; 842 failed; 19 ignored
+    head-only (comm -23): 13 = 2 defect pins
+      r_rev_w25_getrandom::tests::
+        defect_n_w25gr_rev1_sidecar_clk_gloss
+      r_rev_w25_getrandom::tests::
+        defect_m_w25gr_rev2_union_prov_growth
+      (EXPECTED-RED asserting the FIXED states) + 11 ambient
+      committed-delta scope guards (10 corr_scope_* +
+      r_rev_w16_unsafe_docs::bookkeeping, the foreign-lane
+      guard that trips on any file a review branch adds --
+      rev-w25-timerfd documents the class; disclosed, not
+      chased). r_audit_merge39::defect_states_verbatim is
+      red in BOTH legs (live 824 vs expected 823 at base
+      already, from rev-w25-openat2's defect site; mine
+      take it to 826 -- the sanctioned post-window drift
+      class) so it cancels out of the diff entirely.
+    base-only (comm -13): none.
+  abi-freeze:
+    FAIL (regen provenance @ 240cc1078e09): amendment
+      marker(s) cite evidence that does not resolve:
+      decision A-IPC5-1-ABSOLUTE-DEADLINE.md: | wording |
+      -- a historical-commit walk quirk immediately covered
+      by the following amendment marker (same shape as
+      prior lanes' runs); the gate's own verdicts:
+    PASS: all 74 manifest-touching transition(s) since
+      latest gated manifest commit 3bb2feb4a4e3 are
+      amendment-covered
+    PASS: frozen surface identical to committed manifest
+      (regen provenance verified)
+  persona rebuild (this session):
+    init sha256 37df45629a93c26aa6884187a12530345db8e82496c
+      ad32be3d6b540ca6178dc (11,000 B) -- byte-exact vs the
+      lane sidecar's record
+    initramfs.cpio sha256 c59fc361f1f50914c4d02fdd8ab00980c
+      9717ce6ad290a61f311142ab9d10fe2 (12,288 B) -- byte-exact
+  FEATURED union ELF re-measure (this session, agent.ld
+    RUSTFLAGS, --features w22-virtio-console):
+    merged tip (this tree): sha256 763ea17a6ad86338593a8fe3e
+      c24ab35c39a54652c6d10ef65f5dd5ea8041da0 -- byte-exact
+      vs the prov clause's record; 150 PT_LOAD = 124+15+11,
+      demand 167; armed limit 4055 = 3888+167 honest
+    lane tip f845926f4 (detached worktree): sha256
+      5e714f64cac4a9e86c2bba056ce8fb355a25e24250fb9f0d7954e
+      2b2f2fbf2a3 -- byte-exact; 149 PT_LOAD = 123+15+11,
+      demand 166
+  rustfmt --edition 2021 own pin file: clean
+  US-ASCII authored files: 0 non-ASCII bytes each
+
+EXPECTED-RED (until corr-w25-getrandom lands):
+  defect_n_w25gr_rev1_sidecar_clk_gloss -- FIXED = the
+    lane sidecar's ini bullet names clk= the clock_gettime
+    syscall rc (the "reads 0 ms" gloss removed)
+  defect_m_w25gr_rev2_union_prov_growth -- FIXED = a later
+    prov clause records the w25gr union's real zero-growth
+    delta (first LOAD 124 -> 124)

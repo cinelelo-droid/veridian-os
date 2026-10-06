@@ -1,0 +1,19 @@
+# rev-w25-getrandom paired-suite FAILED-name diff
+# base = detached 4a3e3123e (the wave1/integration tip this
+# branch was cut at); head = review/w25-getrandom tip.
+# head-only (13 = 2 defect_* expected-red + 10 corr_scope_*
+# foreign-lane guards + r_rev_w16_unsafe_docs::bookkeeping):
+r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+r_rev_w16_unsafe_docs::tests::bookkeeping
+r_rev_w25_getrandom::tests::defect_m_w25gr_rev2_union_prov_growth
+r_rev_w25_getrandom::tests::defect_n_w25gr_rev1_sidecar_clk_gloss
+# base-only: (none)
