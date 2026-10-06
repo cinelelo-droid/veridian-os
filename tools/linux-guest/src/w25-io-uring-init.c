@@ -402,9 +402,10 @@ void w25_main(void)
     w25_ln_flush(&ln);
 
     /* dbg (UNCOUNTED, w25qz-class): the kernel's own reported
-     * offsets + the first 96 bytes of the ring mapping, so a
-     * parameter/mmap decode bug is visible verbatim on the
-     * wire. */
+     * offsets + the first 70 bytes of the ring mapping (the
+     * emit loop walks 96 but W25_LN_MAX truncates the wire
+     * line at 70 comma values), so a parameter/mmap decode
+     * bug is visible verbatim on the wire. */
     w25_ln_str(&ln, "veridian-ldd guest: w25iu dbg p_soff=");
     {
         const unsigned int *po = &p.sq_off.head;

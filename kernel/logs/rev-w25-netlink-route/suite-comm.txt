@@ -1,0 +1,30 @@
+# rev-w25-netlink-route paired suite comm -- base = detached
+# f785d3c0d (the merge under review / wave1-integration tip),
+# head = review/w25-netlink-route tip. The suite is
+# intentionally self-referential and red until this comm +
+# head-failed exist on head -- the first head run measured
+# the real head-only/base-only (the four defect pins + the
+# bootstrap suite_second_pass_honest + two pre-fix needles
+# in this lane's own pin, novelty_at_parent's git-grep
+# exit-code handling + stage_span_chain_verbatim's spec
+# locator, both fixed mid-lane); the third head run
+# (recorded here) verifies the pinned comm verbatim.
+#
+# Head-only = this review's four defect_* pins
+# (EXPECTED-RED asserting the FIXED state until the corr
+# lane lands). `r_audit_merge39::defect_states_verbatim` is
+# red in BOTH legs (live 827 vs expected 823 at base; this
+# lane's four defect sites take it to 831 -- the sanctioned
+# post-window drift class, re-anchored at the next audit
+# lane per the openat2/getrandom/io-uring rev precedent) so
+# it cancels out of the diff entirely. Every ambient
+# committed-delta expected-red (corr_scope_* guards,
+# r_rev_w16_unsafe_docs::bookkeeping, superseded
+# stage_span/band literals) is red in BOTH legs here too,
+# likewise cancelled.
+# head-only
+r_rev_w25_netlink_route::tests::defect_n_w25nl_rev1_sidecar_socket_gloss
+r_rev_w25_netlink_route::tests::defect_n_w25nl_rev2_cpio_size
+r_rev_w25_netlink_route::tests::defect_n_w25nl_rev3_tracku_test_count
+r_rev_w25_netlink_route::tests::defect_n_w25nl_rev4_disclosed_red_count
+# base-only

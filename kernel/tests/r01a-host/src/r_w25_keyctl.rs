@@ -599,7 +599,7 @@ mod tests {
     #[test]
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
-        for needle in ["limit: 4059", "base: 3888", "Re-aim (w25-keyctl"] {
+        for needle in ["limit: 4060", "base: 3888", "Re-aim (w25-keyctl"] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
     }

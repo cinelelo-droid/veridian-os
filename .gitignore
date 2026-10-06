@@ -1471,16 +1471,48 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/rev-w25-io-uring/**/*.log
 !kernel/logs/rev-w25-io-uring/**/*.txt
 
+
 # w25-netlink-route lane evidence (carrier log + cmd.txt
 # live under kernel/logs/w25-netlink-route/).
 !kernel/logs/w25-netlink-route/**/*.log
 !kernel/logs/w25-netlink-route/**/*.txt
+
 
 # audit-merge-40 lane gate logs (paired base-vs-head suite
 # logs + sorted FAILED lists + the comm diff live under
 # kernel/logs/audit-merge-40/).
 !kernel/logs/audit-merge-40/**/*.log
 !kernel/logs/audit-merge-40/**/*.txt
+
+# corr-w25-getrandom corrective lane: keep the paired
+# suite logs + FAILED lists tracked under
+# kernel/logs/corr-w25-getrandom/.
+!kernel/logs/corr-w25-getrandom/**/*.log
+!kernel/logs/corr-w25-getrandom/**/*.txt
+
+
+
+
+# corr-w25-io-uring lane gate logs (paired base-vs-head suite
+# logs + sorted FAILED lists + the diff live under
+# kernel/logs/corr-w25-io-uring/).
+!kernel/logs/corr-w25-io-uring/**/*.log
+!kernel/logs/corr-w25-io-uring/**/*.txt
+
+
+
+# rev-w25-netlink-route review lane: keep the gate logs +
+# evidence files that live under
+# kernel/logs/rev-w25-netlink-route/.
+!kernel/logs/rev-w25-netlink-route/**/*.log
+!kernel/logs/rev-w25-netlink-route/**/*.txt
+
+
+# w25-process-vm lane gate logs (paired base-vs-head suite
+# logs + sorted FAILED lists + the diff live under
+# kernel/logs/w25-process-vm/).
+!kernel/logs/w25-process-vm/**/*.log
+!kernel/logs/w25-process-vm/**/*.txt
 
 # w25-keyctl lane evidence (carrier log + cmd.txt live under
 # kernel/logs/w25-keyctl/).

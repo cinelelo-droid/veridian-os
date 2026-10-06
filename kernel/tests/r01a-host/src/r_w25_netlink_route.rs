@@ -662,7 +662,7 @@ mod tests {
     #[test]
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
-        for needle in ["limit: 4059", "base: 3888", "Re-aim (w25-netlink-route"] {
+        for needle in ["limit: 4060", "base: 3888", "Re-aim (w25-netlink-route"] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
     }

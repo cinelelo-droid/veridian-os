@@ -11759,7 +11759,9 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_fileio_persist", /* Re-aim (corr-w25-fileio-persist): corr pin mod admitted sorted */
         "r_corr_w25_fifo_pipe", /* Re-aim (corr-w25-fifo-pipe): corr pin mod admitted sorted */
         "r_corr_w25_fork_exec", /* Re-aim (corr-w25-fork-exec): corr pin mod admitted sorted */
+        "r_corr_w25_getrandom", /* Re-aim (corr-w25-getrandom): corr pin mod admitted sorted */
         "r_corr_w25_inotify", /* Re-aim (corr-w25-inotify): corr pin mod admitted sorted */
+        "r_corr_w25_io_uring", /* Re-aim (corr-w25-io-uring): corr pin mod admitted sorted */
         "r_corr_w25_ipv6", /* Re-aim (corr-w25-ipv6): corr pin mod admitted sorted */
         "r_corr_w25_landlock", /* Re-aim (corr-w25-landlock): corr pin mod admitted sorted */
         "r_corr_w25_memfd_seal", /* Re-aim (corr-w25-memfd-seal): corr pin mod admitted sorted */
@@ -12169,6 +12171,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_memfd_seal", /* Re-aim (rev-w25-memfd-seal): review pin mod admitted sorted */
         "r_rev_w25_mmap_fault", /* Re-aim (rev-w25-mmap-fault): review pin mod admitted sorted */
         "r_rev_w25_mount_fs", /* Re-aim (rev-w25-mount-fs): review pin mod admitted sorted */
+        "r_rev_w25_netlink_route", /* Re-aim (rev-w25-netlink-route): review pin mod admitted sorted */
         "r_rev_w25_openat2", /* Re-aim (rev-w25-openat2): review pin mod admitted sorted */
         "r_rev_w25_posix_mq", /* Re-aim (rev-w25-posix-mq): review pin mod admitted sorted */
         "r_rev_w25_posix_timer", /* Re-aim (rev-w25-posix-timer): review pin mod admitted sorted */
@@ -12450,6 +12453,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_posix_mq", /* Re-aim (w25-posix-mq): this lane's pin mod admitted sorted */
         "r_w25_posix_timer", /* Re-aim (w25-posix-timer): this lane's pin mod admitted sorted */
         "r_w25_process_lifecycle", /* Re-aim (w25-process-lifecycle): this lane's pin mod admitted sorted */
+        "r_w25_process_vm", /* Re-aim (w25-process-vm): this lane's pin mod admitted sorted */
         "r_w25_pthread", /* Re-aim (w25-pthread): this lane's pin mod admitted sorted */
         "r_w25_ptrace", /* Re-aim (w25-ptrace): this lane's pin mod admitted sorted */
         "r_w25_rlimit_rusage", /* Re-aim (w25-rlimit-rusage): this lane's pin mod admitted sorted */
@@ -13456,12 +13460,14 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-fork-exec-rev |", /* Re-aim (rev-w25-fork-exec): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-getrandom |", /* Re-aim (w25-getrandom): this lane's ledger row admitted sorted */
         "| w25-getrandom-rev |", /* Re-aim (rev-w25-getrandom): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-getrandom |", /* Re-aim (corr-w25-getrandom): corr ledger row admitted sorted (pair-adjacent to the review row) */
         "| w25-guest-shell |", /* Re-aim (w25-guest-shell): this lane's ledger row admitted sorted */
         "| w25-guest-shell-rev |", /* Re-aim (rev-w25-guest-shell): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-inotify |", /* Re-aim (w25-inotify): this lane's ledger row admitted sorted */
         "| w25-inotify-rev |", /* Re-aim (rev-w25-inotify): review ledger row admitted sorted */
         "| w25-io-uring |", /* Re-aim (w25-io-uring): this lane's ledger row admitted sorted */
         "| w25-io-uring-rev |", /* Re-aim (rev-w25-io-uring): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-io-uring |", /* Re-aim (corr-w25-io-uring): corr ledger row admitted sorted (pair-adjacent to the review row) */
         "| w25-ipv6 |", /* Re-aim (w25-ipv6): this lane's ledger row admitted sorted */
         "| w25-ipv6-rev |", /* Re-aim (rev-w25-ipv6): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-ipv6 |", /* Re-aim (corr-w25-ipv6): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -13477,6 +13483,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-mount-fs |", /* Re-aim (w25-mount-fs): this lane's ledger row admitted sorted */
         "| w25-mount-fs-rev |", /* Re-aim (rev-w25-mount-fs): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-netlink-route |", /* Re-aim (w25-netlink-route): this lane's ledger row admitted sorted */
+        "| w25-netlink-route-rev |", /* Re-aim (rev-w25-netlink-route): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-openat2 |", /* Re-aim (w25-openat2): this lane's ledger row admitted sorted */
         "| w25-openat2-rev |", /* Re-aim (rev-w25-openat2): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-pidfd |", /* Re-aim (w25-pidfd): this lane's ledger row admitted sorted */
@@ -13487,6 +13494,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-posix-timer |", /* Re-aim (corr-w25-posix-timer): corr ledger row admitted pair-adjacent to the impl/rev rows */
         "| w25-process-lifecycle |", /* Re-aim (w25-process-lifecycle): this lane's ledger row admitted sorted */
         "| w25-process-lifecycle-rev |", /* Re-aim (rev-w25-process-lifecycle): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-process-vm |", /* Re-aim (w25-process-vm): this lane's ledger row admitted sorted */
         "| w25-pthread |", /* Re-aim (w25-pthread): this lane's ledger row admitted sorted */
         "| w25-pthread-rev |", /* Re-aim (rev-w25-pthread): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-ptrace |", /* Re-aim (w25-ptrace): this lane's ledger row admitted sorted */
@@ -25257,6 +25265,7 @@ pub mod r_rev_w25_getrandom;
 pub mod r_rev_w25_io_uring;
 
 
+
 // w25-netlink-route lane: the FIRST rtnetlink
 // (AF_NETLINK/NETLINK_ROUTE) e2e in the guest --
 // socket/bind/getsockname + collision + bogus binds +
@@ -25278,6 +25287,7 @@ pub mod r_rev_w25_io_uring;
 // successor_admits hatch. /* Re-aim (w25-netlink-route):
 // this lane's END decl */
 pub mod r_w25_netlink_route;
+
 
 
 // LANE audit-merge-40 -- integrator-quality audit of the
@@ -25302,6 +25312,100 @@ pub mod r_w25_netlink_route;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (audit-merge-40): this lane's END decl */
 pub mod r_audit_merge40;
+
+
+// LANE corr-w25-getrandom -- the corrective leg closing
+// the two findings of rev-w25-getrandom (docs/tracku/
+// reviews/w25-getrandom.md, REVISE 0C/0M/1m/1nn; lane
+// branched off origin/wave1/integration tip dba49d0ce).
+// Corr doc docs/tracku/CORR_W25_GETRANDOM.md; sidecar
+// kernel/logs/solo-integration/corr-w25-getrandom.cmd.txt;
+// gate logs kernel/logs/corr-w25-getrandom/; pins
+// kernel/tests/r01a-host/src/r_corr_w25_getrandom.rs;
+// .gitignore +2 negations
+// !kernel/logs/corr-w25-getrandom/**/*.{log,txt}. TRACK-U
+// +1 END row | corr-w25-getrandom |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (corr-w25-getrandom): this lane's END decl */
+pub mod r_corr_w25_getrandom;
+
+
+
+// LANE corr-w25-io-uring -- the corrective leg closing the
+// single finding of rev-w25-io-uring
+// (docs/tracku/reviews/w25-io-uring.md, REVISE
+// 0C/0M/0m/1n). F-W25IU-REV-1 (n, record-only): the
+// uncounted `w25iu dbg` mark's wire extent corrected to
+// the committed :58377 truth -- 70 ring byte values under
+// the W25_LN_MAX=240 line budget, not the claimed 96 -- at
+// all three claim sites (TRACK-U `| w25-io-uring |` row,
+// the lane sidecar's dbg gloss, the persona comment);
+// emit loop and wire bytes untouched. Record surfaces
+// only beyond the persona comment (a vmm_smoke-carrier C
+// comment = record surface, zero functional bytes): corr
+// doc docs/tracku/CORR_W25_IO_URING.md; sidecar
+// kernel/logs/solo-integration/corr-w25-io-uring.cmd.txt;
+// gate logs kernel/logs/corr-w25-io-uring/; pins
+// kernel/tests/r01a-host/src/r_corr_w25_io_uring.rs
+// re-derive the healed state. .gitignore +2 negations
+// !kernel/logs/corr-w25-io-uring/**/*.{log,txt}. TRACK-U
+// +1 END row | corr-w25-io-uring |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (corr-w25-io-uring): this lane's END decl */
+pub mod r_corr_w25_io_uring;
+
+
+
+// rev-w25-netlink-route lane: the hostile independent
+// review of feat/w25-netlink-route merged at f785d3c0d --
+// VERDICT REVISE 0C/0M/0m/4nn. Re-derived TRUE: carrier
+// identity (120,397 lines, sha ef8d55fd..), all fifteen
+// w25nl marks byte-exact at their own lines in wire
+// order, every field decode the kernel's real verdict,
+// census machinery (15 decls + unguarded arms x2 sites +
+// dumps/links/addrs ledgers + done print after w25iu's,
+// chronological), uapi table clean, persona rebuild
+// byte-exact (init dc8fae1b.., cpio 224120bc..), merge
+// scope zero production bytes, novelty true, stage_span
+// prov chain byte-exact at every hop -- parent 151/168,
+// lane tip sha 18e84b7e.. 152/169, merged sha fd0c6933..
+// 152/169/4057 (the union's "identical numbers" claim
+// verified TRUE). Four findings, all record-surface
+// falsities (nn): F-W25NL-REV-1 sidecar's three-socket
+// fabrication (ctl=3 is one fd, closes last at :1057);
+// F-W25NL-REV-2 sidecar's cpio size 16,384 vs real
+// 16,896; F-W25NL-REV-3 TRACK-U "9 tests" vs 8;
+// F-W25NL-REV-4 PR-body "33 newly-red" vs committed 34.
+// Pin kernel/tests/r01a-host/src/
+// r_rev_w25_netlink_route.rs; review doc
+// docs/tracku/reviews/w25-netlink-route.md; rev sidecar
+// kernel/logs/solo-integration/
+// rev-w25-netlink-route.cmd.txt; evidence
+// kernel/logs/rev-w25-netlink-route/; .gitignore +2
+// negations; TRACK-U +1 END row | w25-netlink-route-rev |.
+/* Re-aim (rev-w25-netlink-route): this lane's END decl */
+pub mod r_rev_w25_netlink_route;
+
+
+// Lane `w25-process-vm`: the first cross-process-memory e2e in
+// the guest -- a -nostdlib initramfs persona forks a child that
+// posts {buf, scratch, word0} down a pipe, reads the child's
+// buffer through process_vm_readv byte-exact, writes a payload
+// through process_vm_writev, exercises the -EFAULT / oversized /
+// -ESRCH honest bounds, and reaps via wait4. The carrier's
+// `w25pv` census counts all eleven stage marks plus the cnt
+// mark's rd/wr bytes-moved fields. Pin
+// kernel/tests/r01a-host/src/r_w25_process_vm.rs; lane doc
+// docs/tracku/W25_PROCESS_VM.md; sidecar
+// kernel/logs/solo-integration/w25-process-vm.cmd.txt; gate logs
+// kernel/logs/w25-process-vm/. .gitignore +2 negations
+// !kernel/logs/w25-process-vm/**/*.{log,txt}. TRACK-U +1 END row
+// | w25-process-vm |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (w25-process-vm): this lane's END decl */
+pub mod r_w25_process_vm;
 
 
 // w25-keyctl lane: the FIRST kernel-keyring

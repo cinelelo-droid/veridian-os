@@ -11017,6 +11017,23 @@ fn w25nl_dec_field(line: &str, name: &str) -> u64 {
     v
 }
 
+/// W25 (process-vm): parse `name=<decimal>` out of a census
+/// mark line (the persona's verbatim ledger fields); 0 when the
+/// field is absent.
+fn w25pv_dec_field(line: &str, name: &str) -> u64 {
+    let bytes = line.as_bytes();
+    let Some(off) = line.find(name) else {
+        return 0;
+    };
+    let mut v = 0u64;
+    let mut i = off + name.len();
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        v = v * 10 + (bytes[i] - b'0') as u64;
+        i += 1;
+    }
+    v
+}
+
 /// W25 (keyctl): parse `name=<decimal>` out of a census mark
 /// line (the persona's verbatim ledger fields); 0 when the
 /// field is absent. Same shape as w25nl_dec_field, kept
@@ -13385,6 +13402,34 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25nl_dumps = 0u64;
     let mut w25nl_links = 0u64;
     let mut w25nl_addrs = 0u64;
+    // W25 (process-vm): the cross-process-memory persona's stage
+    // marks (`w25pv <stage>`). ini = persona identity; frk =
+    // fork + the child's {buf, scratch, word0} pipe report; red
+    // = process_vm_readv byte-exact into the parent; wrt =
+    // process_vm_writev into the child's scratch; efa = the
+    // bogus-remote-addr -EFAULT door; ovz = the oversized
+    // partial/error bound; obs = the child's own post-write
+    // read-back posted down the pipe; xit = the wait4 reap;
+    // esr = the dead-pid -ESRCH door; cnt = the rd/wr byte
+    // ledger; all = aggregate. Every mark emits AFTER its own
+    // rc check carrying the rc verbatim -- there are no
+    // separate fail marks, so a zero is a stage the wire never
+    // saw.
+    let mut w25pv_ini = 0u64;
+    let mut w25pv_frk = 0u64;
+    let mut w25pv_red = 0u64;
+    let mut w25pv_wrt = 0u64;
+    let mut w25pv_efa = 0u64;
+    let mut w25pv_ovz = 0u64;
+    let mut w25pv_obs = 0u64;
+    let mut w25pv_xit = 0u64;
+    let mut w25pv_esr = 0u64;
+    let mut w25pv_cnt = 0u64;
+    let mut w25pv_all = 0u64;
+    // The cnt mark's rd=/wr= fields accumulated verbatim -- the
+    // census' own bytes-moved ledgers the done line binds.
+    let mut w25pv_rd = 0u64;
+    let mut w25pv_wr = 0u64;
 
     // W25 (keyctl): the kernel-keyring persona's stage marks
     // (`w25kc <stage>`). adk = the session-ring add_key (the
@@ -17711,6 +17756,54 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25nl all ") {
                                             w25nl_all += 1;
+                                        }
+
+                                        // W25 (process-vm):
+                                        // the cross-process-
+                                        // memory persona's
+                                        // stage marks
+                                        // (`w25pv <stage>`) --
+                                        // every mark emits
+                                        // AFTER its own rc
+                                        // check, so no
+                                        // fail-mark
+                                        // exclusion exists.
+                                        if uart.line(n).contains("w25pv ini ") {
+                                            w25pv_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25pv frk ") {
+                                            w25pv_frk += 1;
+                                        }
+                                        if uart.line(n).contains("w25pv red ") {
+                                            w25pv_red += 1;
+                                        }
+                                        if uart.line(n).contains("w25pv wrt ") {
+                                            w25pv_wrt += 1;
+                                        }
+                                        if uart.line(n).contains("w25pv efa ") {
+                                            w25pv_efa += 1;
+                                        }
+                                        if uart.line(n).contains("w25pv ovz ") {
+                                            w25pv_ovz += 1;
+                                        }
+                                        if uart.line(n).contains("w25pv obs ") {
+                                            w25pv_obs += 1;
+                                        }
+                                        if uart.line(n).contains("w25pv xit ") {
+                                            w25pv_xit += 1;
+                                        }
+                                        if uart.line(n).contains("w25pv esr ") {
+                                            w25pv_esr += 1;
+                                        }
+                                        if uart.line(n).contains("w25pv cnt ") {
+                                            w25pv_cnt += 1;
+                                            w25pv_rd +=
+                                                w25pv_dec_field(uart.line(n), "rd=");
+                                            w25pv_wr +=
+                                                w25pv_dec_field(uart.line(n), "wr=");
+                                        }
+                                        if uart.line(n).contains("w25pv all ") {
+                                            w25pv_all += 1;
                                         }
 
                                         // W25 (keyctl): the
@@ -23156,6 +23249,48 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
             w25nl_all += 1;
         }
 
+        // W25 (process-vm): the cross-process-memory persona's
+        // stage marks (`w25pv <stage>`), tail-flush mirror of
+        // the THR-line arm -- every mark emits after its own
+        // rc check, so no fail-mark exclusion exists.
+        if uart.line(uart.pending()).contains("w25pv ini ") {
+            w25pv_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pv frk ") {
+            w25pv_frk += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pv red ") {
+            w25pv_red += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pv wrt ") {
+            w25pv_wrt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pv efa ") {
+            w25pv_efa += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pv ovz ") {
+            w25pv_ovz += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pv obs ") {
+            w25pv_obs += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pv xit ") {
+            w25pv_xit += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pv esr ") {
+            w25pv_esr += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pv cnt ") {
+            w25pv_cnt += 1;
+            w25pv_rd +=
+                w25pv_dec_field(uart.line(uart.pending()), "rd=");
+            w25pv_wr +=
+                w25pv_dec_field(uart.line(uart.pending()), "wr=");
+        }
+        if uart.line(uart.pending()).contains("w25pv all ") {
+            w25pv_all += 1;
+        }
+
         // W25 (keyctl): tail-flush mirror of the persona's stage
         // marks (`w25kc <stage>`).
         if uart.line(uart.pending()).contains("w25kc ini ") {
@@ -25489,6 +25624,41 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25nl_links);
     print(" addrs=");
     print_u64(w25nl_addrs);
+    print("\n");
+
+    // W25 (process-vm): the cross-process-memory census -- the
+    // persona's stage marks in wire order (ini = identity, frk
+    // = fork + the child's pipe report, red/wrt = the remote
+    // read + write, efa/ovz = the honest bounds, obs = the
+    // child-observed write, xit = the reap, esr = the dead-pid
+    // door, cnt = the byte ledger, all = aggregate). rd/wr are
+    // the cnt mark's verbatim bytes-moved fields.
+    print("[vmm_smoke] w25pv done: ini=");
+    print_u64(w25pv_ini);
+    print(" frk=");
+    print_u64(w25pv_frk);
+    print(" red=");
+    print_u64(w25pv_red);
+    print(" wrt=");
+    print_u64(w25pv_wrt);
+    print(" efa=");
+    print_u64(w25pv_efa);
+    print(" ovz=");
+    print_u64(w25pv_ovz);
+    print(" obs=");
+    print_u64(w25pv_obs);
+    print(" xit=");
+    print_u64(w25pv_xit);
+    print(" esr=");
+    print_u64(w25pv_esr);
+    print(" cnt=");
+    print_u64(w25pv_cnt);
+    print(" all=");
+    print_u64(w25pv_all);
+    print(" rd=");
+    print_u64(w25pv_rd);
+    print(" wr=");
+    print_u64(w25pv_wr);
     print("\n");
 
     // W25 (keyctl): the kernel-keyring persona's stage marks in

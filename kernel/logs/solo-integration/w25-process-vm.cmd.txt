@@ -1,0 +1,181 @@
+# w25-process-vm -- host pin + verbatim leg evidence
+# (sidecar file; the solo-integration convention is a cmd.txt per
+# lane -- this records what was run and the live-check read-out).
+
+TIMESTAMP: 2026-10-06 UTC (persona build + carrier run + host suite)
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
+           --linux-guest-carrier)
+BASE:      origin/wave1/integration @ 480c337a7 (merge tip)
+BRANCH:    feat/w25-process-vm
+LANE:      w25-process-vm
+VERDICT:   FIXED (goal evidence below; the census print and leg
+           machinery pins are the mechanism bind)
+
+GOAL EVIDENCE (verbatim, carrier log):
+  kernel/logs/w25-process-vm/carrier-release.host-smp1-m768.log
+          (the first hush mark `w25nz printk-mute rc=...` was
+          garbled on the early wire -- it arrived as
+          `?veridian-ldd guest:e w25ncz prhintk-omute  rc=1w`;
+          the uncounted `w25nz` prefix exists for exactly this
+          class; every counted `w25pv` mark landed intact.
+          Same class as the sibling lanes' early-wire loss.)
+  :42947  [guest] ?veridian-ldd guest:e w25ncz prhintk-omute  rc=1w
+  :44119  [guest] ver1idian-ldd guest: w25nz echo-off rc=0
+  :45108  [guest] veridian-ldd guest: w25nz mounts=4
+  :46507  [guest] veridian-ldd guest: w25pv ini pid=1 ppid=0 ok=1
+  :49576  [guest] veridian-ldd guest: w25pv frk pid=46 a=0x00000000004141e0 s=0x00000000004141a0 w=0x4746454443424140 ok=1
+  :52276  [guest] veridian-ldd guest: w25pv red a=0x00000000004141e0 n=64 rc=64 mm=0 v=0x4746454443424140 ok=1
+  :54217  [guest] veridian-ldd guest: w25pv wrt a=0x00000000004141a0 n=64 rc=64 ok=1
+  :56040  [guest] veridian-ldd guest: w25pv efa a=0x0000000000002000 rc=-14 ok=1
+  :57591  [guest] veridian-ldd guest: w25pv ovz n=1048576 rc=3616 ok=1
+  :59532  [guest] veridian-ldd guest: w25pv obs rd=64 mm=0 v=0xa7a6a5a4a3a2a1a0 ok=1
+  :61041  [guest] veridian-ldd guest: w25pv xit st=00000600 xst=6 ok=1
+  :62224  [guest] veridian-ldd guest: w25pv esr rc=-3 ok=1
+  :63602  [guest] veridian-ldd guest: w25pv cnt rd=64 wr=64 ok=1
+  :66346  [guest] veridian-ldd guest: w25pv all ini=1 frk=1 red=1 wrt=1 efa=1 ovz=1 obs=1 xit=1 esr=1 cnt=1 ok=1
+  :110888 [vmm_smoke] w25pv done: ini=1 frk=1 red=1 wrt=1 efa=1 ovz=1 obs=1 xit=1 esr=1 cnt=1 all=1 rd=64 wr=64
+  :110895 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+  log sha256: 26af2d52b775fcddd5c78abfa096bf1fb827a35af86a69385227005397116257
+  lines: 110,895 -- zero kernel faults / panics / BUG / Oops /
+  unhandled lines anywhere in the run (grep -ci "BUG" over the
+  whole log: 3 hits, all `[TIMER DEBUG] cpu=0 tick=` substring
+  noise at :206/:208/:210 -- zero real BUG reports; ZERO
+  vec=0xd records). The runner record reads
+  `iter1_terminal_marker=observed
+   iter1_log_sha256=26af2d52b775fcddd5c78abfa096bf1fb827a35af86a69385227005397116257
+   marker_misses=0 exit_status=0
+   timestamp_end=2026-10-06T03:55:59+00:00` verbatim in
+  kernel/logs/w25-process-vm/carrier-release.host-smp1-m768.cmd.txt.
+
+  what each counted mark proves:
+    ini = persona up as pid 1 (ppid 0) on the guest.
+    frk = pipe pair + fork() produced child pid 46; the
+          child's 24-byte report carried ITS OWN {buf
+          0x4141e0, scratch 0x4141a0, word0
+          0x4746454443424140} -- the little-endian u64 of the
+          pattern bytes 0x40..0x47 -- and the parent's
+          recomputed word0 matched byte-exact (ok=1). The
+          remote iov bases came over the pipe: cross-verified,
+          never fabricated.
+    red = process_vm_readv(child=46, local rbuf, remote
+          {0x4141e0, 64}) returned rc=64 and all 64 bytes
+          matched the recomputed pattern (mm=0); v= echoes
+          the read-back word0 -- the observed bytes ARE the
+          evidence.
+    wrt = process_vm_writev(child=46, local pay, remote
+          {0x4141a0, 64}) returned rc=64 -- the parent's
+          payload aimed at the child-reported scratch.
+    efa = a fresh process_vm_readv on the SAME live child at
+          remote base 0x2000 (below its lowest map) answered
+          -EFAULT verbatim (rc=-14).
+    ovz = the oversized bound: a 1 MiB ask (n=1048576) from
+          the child's buffer base returned rc=3616 -- the
+          honest partial count where the copy stopped at the
+          child's first unmapped page (identical 3616 on the
+          host's strace of the persona -- the same page
+          geometry). Never the full ask.
+    obs = the go byte released the child; it re-read its OWN
+          scratch and posted the observed 64 bytes down the
+          ctl pipe; the parent compared byte-exact against
+          the payload it wrote (mm=0, rd=64) and printed the
+          child's observed word0 v=0xa7a6a5a4a3a2a1a0 --
+          the remote write is child-confirmed, not
+          parent-assumed.
+    xit = wait4 reaped the child: st=0x00000600 verbatim,
+          exit status xst=6.
+    esr = a fresh process_vm_readv on the REAPED pid answered
+          -ESRCH verbatim (rc=-3).
+    cnt = the persona's own ledger: rd=64 bytes read across
+          the remote-iovec boundary + wr=64 written -- the
+          field sums the census binds.
+    all = every per-stage verdict landed ok=1.
+
+CENSUS LINE (verbatim):
+  [vmm_smoke] w25pv done: ini=1 frk=1 red=1 wrt=1 efa=1 ovz=1 obs=1 xit=1 esr=1 cnt=1 all=1 rd=64 wr=64
+  The eleven stage counters are all 1 (each counted mark
+  emitted exactly once, counted AFTER the rc check per lane
+  convention). The dispatch's bytes-moved ledgers tail the
+  line: w25pv_dec_field parsed the cnt mark's fields verbatim
+  at both arm sites -- rd=64, wr=64.
+
+PERSONA (verbatim build + pack):
+  tools/linux-guest/src/w25-process-vm-init.c
+  tools/linux-guest/src/w25-process-vm-uart.h
+  tools/linux-guest/pack-w25-process-vm-initramfs.sh
+  init ELF: 10,840 bytes, sha256
+    a90f0ccd1bc8496b81d704842e1a129317a795dc7096bb9974ba1a86030d4b33
+  initramfs.cpio (newc, 11,776 bytes): sha256
+    3d08f1e7980e7d7c2367eccb5c2ce161c19bda837f37377831854a201fed5cbb
+    -- byte-identical across rebuilds (verified twice);
+    entries: dev, proc, init, dev/console(5:1), dev/null(1:3),
+    dev/ttyS0(4:64), TRAILER!!!
+  gcc -Wall -Wextra: clean on the authored files (the shared
+  w25-proc-uart.h's pre-existing unused-helper warnings are
+  upstream text, untouched).
+  Host verification BEFORE the carrier: strace -f under a
+  private pid namespace ran the persona's exact syscall
+  sequence on the host kernel -- clone -> readv rc=64 (the
+  child pattern "@ABC..." verbatim in the trace) -> writev
+  rc=64 -> bogus remote -EFAULT -> oversized 1MiB partial
+  rc=3616 -> child exit_group(6) -> wait4 WIFEXITED 6 ->
+  dead-pid readv -ESRCH. The guest run reproduced every one
+  of those verbatim rc's, including the 3616 partial.
+  Syscall doors re-checked vs x86_64 uapi: process_vm_readv
+  nr 310, process_vm_writev nr 311, read nr 0, write nr 1,
+  close nr 3, pipe nr 22, fork nr 57, wait4 nr 61, pause nr
+  34, getpid nr 39, getppid nr 110, exit_group nr 231, mount
+  nr 165, ioperm nr 173, ioctl nr 16; errno literals EPERM=1,
+  ESRCH=3, EFAULT=14, EINVAL=22.
+
+CARRIER INVOCATION (verbatim):
+  sudo -n chmod 666 /dev/kvm
+  VMM_SMOKE_FEATURES=w22-virtio-console \
+    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+    --cpu host --smp 1 --memory 768 --release --timeout 3600 \
+    --run-root /tmp/w25pv/carrier \
+    --log kernel/logs/w25-process-vm/carrier-release.host-smp1-m768.log
+  The pack step runs AFTER tools/linux-guest/build.sh
+  (build.sh's tail overwrites initramfs.cpio with the stock
+  cpio; the pack script replaces it with the persona cpio).
+  QEMU: qemu-system-x86_64 -accel kvm -cpu host -m 768M -smp 1
+  -serial stdio -no-reboot -no-shutdown + OVMF pflash (verbatim
+  in the .cmd.txt record). backend=nested-VMX-KVM-Intel,
+  host cpu INTEL(R) XEON(R) PLATINUM 8559C.
+
+FOREIGN STAGED FEEDS:
+  The carrier stages a UART input feed for the
+  w22-virtio-console persona; this lane's persona opens
+  /dev/ttyS0 ONLY for the TCSETS echo-off during hush() and
+  never reads the console -- delivered-and-unconsumed, inert
+  by construction. Recorded, not asserted. The sibling lanes'
+  censuses print all-zero on this run ([vmm_smoke] w25nl
+  done: ini=0 ... at :110887) -- honest zeros: the wire never
+  saw their marks under this persona, exactly the
+  counter convention's meaning.
+
+GATES:
+  go/ack emit gate: every counted `w25pv <stage> ` mark is
+  emitted AFTER the stage's rc/fail check inside the persona
+  (marks carry the verbatim rc -- an -EFAULT, -ESRCH, or a
+  partial count prints as itself; the `w25pv fail <stage>`
+  doors exist only for the catastrophic pre-frk exits and
+  cannot alias a stage needle). The census arms count the
+  mark literal at both the THR-line and tail-flush
+  sites; the done line counts each stage exactly once.
+  staged feeds: proven inert above.
+  US-ASCII: all authored files scan zero non-ASCII bytes.
+  zero kernel/src/shared bytes: git diff confirms only
+  .gitignore, init/src/loader.rs (comment only), TRACK-U +
+  docs, kernel/tests/r01a-host/src/lib.rs (x3 append), and
+  vmm_smoke/src/linux_leg.rs (census arms + helper + print)
+  touched.
+
+SECOND PASS (paired suite comm diff):
+  r01a-host --lib run twice (base = origin/wave1/integration
+  tip tree, head = lane tip), isolated CARGO_TARGET_DIR under
+  /tmp, from a /tmp cwd (the repo .cargo/config.toml carries
+  -Zbuild-std -> duplicate `core` lang item if invoked inside
+  the repo). The comm -3 of the two test-result lists must
+  name ONLY this lane's own newly-red lines; anything else is
+  a regression to stop on. Recorded in the PR body.

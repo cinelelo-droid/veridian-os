@@ -65,8 +65,10 @@ wait4 61 / kill 62; all lines `[guest]`-prefixed on COM1):
           derived from the kernel's reported offsets, none
           hardcoded.
     dbg = UNCOUNTED wire dump of the kernel's reported
-          sq_off/cq_off offset fields and the first 96 bytes
-          of the ring mapping -- proof on the wire that every
+          sq_off/cq_off offset fields and the first 70 bytes
+          of the ring mapping (the emit loop walks 96; the
+          W25_LN_MAX line budget truncates the wire at 70
+          comma values) -- proof on the wire that every
           field pointer was kernel-derived (sq.head@0 sq.tail@4
           sq.ring_mask@16 sq.ring_entries@24 sq.dropped@32
           sq.flags@36 sq.array@320; cq.head@8 cq.tail@12

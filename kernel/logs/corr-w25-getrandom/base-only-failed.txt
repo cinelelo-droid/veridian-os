@@ -1,0 +1,2 @@
+r_rev_w25_getrandom::tests::defect_m_w25gr_rev2_union_prov_growth
+r_rev_w25_getrandom::tests::defect_n_w25gr_rev1_sidecar_clk_gloss

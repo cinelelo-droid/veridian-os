@@ -196,3 +196,23 @@ with zero evidentiary impact.
   committed-delta scope/record classes; zero base-only.
 - Zero kernel/src/shared/libveridian/vmm_smoke/init/tools bytes
   authored by this review. US-ASCII throughout.
+
+## Corrective addendum (corr-w25-io-uring)
+
+Corrective lane `corr/w25-io-uring` closing the single
+finding, branched off `origin/wave1/integration` tip
+`aba3c4fc6` (this review's own merge). The record finding
+is fixed on this lane's surfaces; the emit loop's `k < 96`
+bound and every committed wire byte are untouched. Zero
+edits to the finding above.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25IU-REV-1 (n) | CLOSED | All three claim sites name the wire truth: the TRACK-U `| w25-io-uring |` row reads "the first 70 ring bytes", the lane sidecar's `dbg =` gloss reads "the first 70 bytes of the ring mapping" (with the emit-walks-96 / W25_LN_MAX-truncates-at-70 disclosure), and the persona comment at `w25-io-uring-init.c` names the first 70 bytes plus the truncation reason. The committed carrier line :58377 (70 comma values, indices 0..69) stands unchanged. |
+
+Defect pins: `defect_n_w25iu_rev1_dbg_ring_bytes_truncated`
+(flipped green by this lane's fixes) in the frozen
+`kernel/tests/r01a-host/src/r_rev_w25_io_uring.rs`. The
+corr module
+`kernel/tests/r01a-host/src/r_corr_w25_io_uring.rs`
+re-derives the healed state host-side.
