@@ -659,11 +659,11 @@ mod tests {
         let loader = read_anchor(LOADER_RS);
         for needle in [
             "base: 3888",
-            "limit: 4059",
+            "limit: 4061",
             "Re-aim (w25-process-vm)",
             "154 PT_LOAD pages (128+15+11)",
             "demand 171",
-            "3888..4059",
+            "3888..4061",
             "limit 4057 -> 4059",
             "8b58029ad7f0f81540c05f13e09f91943b3b85275a5023300706f5720c9b4ce6",
             "Re-aim (w25-netlink-route)",
@@ -683,8 +683,8 @@ mod tests {
         let spec = line_idx(&loader, "base: 3888");
         let limit_row = loader.lines().nth(spec + 1).unwrap_or("");
         assert!(
-            limit_row.contains("limit: 4059") && limit_row.matches("limit:").count() == 1,
-            "armed spec row does not carry `limit: 4059` verbatim"
+            limit_row.contains("limit: 4061") && limit_row.matches("limit:").count() == 1,
+            "armed spec row does not carry `limit: 4061` verbatim"
         );
         // Clauses chronological: the netlink clause precedes
         // the process-vm clause.
