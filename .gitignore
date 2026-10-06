@@ -1809,3 +1809,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/w25-statfs/).
 !kernel/logs/w25-statfs/**/*.log
 !kernel/logs/w25-statfs/**/*.txt
+# w25-tmr6-fixes lane's gate logs (paired base-vs-head suite
+# legs + FAILED-name comm + products re-derivation) under
+# kernel/logs/w25-tmr6-fixes/.
+!kernel/logs/w25-tmr6-fixes/**/*.log
+!kernel/logs/w25-tmr6-fixes/**/*.txt
