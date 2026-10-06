@@ -1481,3 +1481,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/audit-merge-40/).
 !kernel/logs/audit-merge-40/**/*.log
 !kernel/logs/audit-merge-40/**/*.txt
+
+# w25-keyctl lane evidence (carrier log + cmd.txt live under
+# kernel/logs/w25-keyctl/).
+!kernel/logs/w25-keyctl/**/*.log
+!kernel/logs/w25-keyctl/**/*.txt

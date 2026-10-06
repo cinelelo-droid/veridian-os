@@ -11017,6 +11017,24 @@ fn w25nl_dec_field(line: &str, name: &str) -> u64 {
     v
 }
 
+/// W25 (keyctl): parse `name=<decimal>` out of a census mark
+/// line (the persona's verbatim ledger fields); 0 when the
+/// field is absent. Same shape as w25nl_dec_field, kept
+/// lane-local so each lane's machinery pins stay independent.
+fn w25kc_dec_field(line: &str, name: &str) -> u64 {
+    let bytes = line.as_bytes();
+    let Some(off) = line.find(name) else {
+        return 0;
+    };
+    let mut v = 0u64;
+    let mut i = off + name.len();
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        v = v * 10 + (bytes[i] - b'0') as u64;
+        i += 1;
+    }
+    v
+}
+
 /// The run leg: returns after the guest halts/shuts down, the bound
 /// trips, or the count of named wedge exits crosses their caps.
 pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
@@ -13367,6 +13385,45 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25nl_dumps = 0u64;
     let mut w25nl_links = 0u64;
     let mut w25nl_addrs = 0u64;
+
+    // W25 (keyctl): the kernel-keyring persona's stage marks
+    // (`w25kc <stage>`). adk = the session-ring add_key (the
+    // ring is created on demand, the serial is the proof);
+    // ad2 = the same-desc update-in-place probe; sea = the
+    // KEYCTL_SEARCH hit + bogus-desc -ENOKEY; red = the
+    // byte-exact KEYCTL_READ + the short-buffer
+    // returns-datalen bound; dsc = the KEYCTL_DESCRIBE
+    // type;uid;gid;perm;desc string; upd = KEYCTL_UPDATE +
+    // re-read; req = the request_key hit + absent-desc
+    // callout bound; adb = the second desc's serial; lnk/unl/
+    // inv = the process-ring LINK / UNLINK(+repeat) /
+    // INVALIDATE(+repeat); bad = the out-of-table opcode
+    // refusal; cls = the KEYCTL_CLEAR teardown; cnt = the
+    // adds/searches/reads ledger; all = aggregate. Every
+    // mark emits AFTER its own rc check carrying the rc
+    // verbatim -- a zero is a stage the wire never saw.
+    let mut w25kc_ini = 0u64;
+    let mut w25kc_adk = 0u64;
+    let mut w25kc_ad2 = 0u64;
+    let mut w25kc_sea = 0u64;
+    let mut w25kc_red = 0u64;
+    let mut w25kc_dsc = 0u64;
+    let mut w25kc_upd = 0u64;
+    let mut w25kc_req = 0u64;
+    let mut w25kc_adb = 0u64;
+    let mut w25kc_lnk = 0u64;
+    let mut w25kc_unl = 0u64;
+    let mut w25kc_inv = 0u64;
+    let mut w25kc_bad = 0u64;
+    let mut w25kc_cls = 0u64;
+    let mut w25kc_cnt = 0u64;
+    let mut w25kc_all = 0u64;
+    // The cnt mark's adds=/srch=/reads= fields accumulated
+    // verbatim -- the census' own adds/searches/reads ledgers
+    // the done line binds.
+    let mut w25kc_adds = 0u64;
+    let mut w25kc_srch = 0u64;
+    let mut w25kc_reads = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -17654,6 +17711,66 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25nl all ") {
                                             w25nl_all += 1;
+                                        }
+
+                                        // W25 (keyctl): the
+                                        // kernel-keyring
+                                        // persona's stage marks
+                                        // (`w25kc <stage>`) --
+                                        // every mark emits AFTER
+                                        // its own rc check, so
+                                        // no fail-mark
+                                        // exclusion exists.
+                                        if uart.line(n).contains("w25kc ini ") {
+                                            w25kc_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25kc adk ") {
+                                            w25kc_adk += 1;
+                                        }
+                                        if uart.line(n).contains("w25kc ad2 ") {
+                                            w25kc_ad2 += 1;
+                                        }
+                                        if uart.line(n).contains("w25kc sea ") {
+                                            w25kc_sea += 1;
+                                        }
+                                        if uart.line(n).contains("w25kc red ") {
+                                            w25kc_red += 1;
+                                        }
+                                        if uart.line(n).contains("w25kc dsc ") {
+                                            w25kc_dsc += 1;
+                                        }
+                                        if uart.line(n).contains("w25kc upd ") {
+                                            w25kc_upd += 1;
+                                        }
+                                        if uart.line(n).contains("w25kc req ") {
+                                            w25kc_req += 1;
+                                        }
+                                        if uart.line(n).contains("w25kc adb ") {
+                                            w25kc_adb += 1;
+                                        }
+                                        if uart.line(n).contains("w25kc lnk ") {
+                                            w25kc_lnk += 1;
+                                        }
+                                        if uart.line(n).contains("w25kc unl ") {
+                                            w25kc_unl += 1;
+                                        }
+                                        if uart.line(n).contains("w25kc inv ") {
+                                            w25kc_inv += 1;
+                                        }
+                                        if uart.line(n).contains("w25kc bad ") {
+                                            w25kc_bad += 1;
+                                        }
+                                        if uart.line(n).contains("w25kc cls ") {
+                                            w25kc_cls += 1;
+                                        }
+                                        if uart.line(n).contains("w25kc cnt ") {
+                                            w25kc_cnt += 1;
+                                            w25kc_adds += w25kc_dec_field(uart.line(n), "adds=");
+                                            w25kc_srch += w25kc_dec_field(uart.line(n), "srch=");
+                                            w25kc_reads += w25kc_dec_field(uart.line(n), "reads=");
+                                        }
+                                        if uart.line(n).contains("w25kc all ") {
+                                            w25kc_all += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -23038,6 +23155,60 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25nl all ") {
             w25nl_all += 1;
         }
+
+        // W25 (keyctl): tail-flush mirror of the persona's stage
+        // marks (`w25kc <stage>`).
+        if uart.line(uart.pending()).contains("w25kc ini ") {
+            w25kc_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25kc adk ") {
+            w25kc_adk += 1;
+        }
+        if uart.line(uart.pending()).contains("w25kc ad2 ") {
+            w25kc_ad2 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25kc sea ") {
+            w25kc_sea += 1;
+        }
+        if uart.line(uart.pending()).contains("w25kc red ") {
+            w25kc_red += 1;
+        }
+        if uart.line(uart.pending()).contains("w25kc dsc ") {
+            w25kc_dsc += 1;
+        }
+        if uart.line(uart.pending()).contains("w25kc upd ") {
+            w25kc_upd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25kc req ") {
+            w25kc_req += 1;
+        }
+        if uart.line(uart.pending()).contains("w25kc adb ") {
+            w25kc_adb += 1;
+        }
+        if uart.line(uart.pending()).contains("w25kc lnk ") {
+            w25kc_lnk += 1;
+        }
+        if uart.line(uart.pending()).contains("w25kc unl ") {
+            w25kc_unl += 1;
+        }
+        if uart.line(uart.pending()).contains("w25kc inv ") {
+            w25kc_inv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25kc bad ") {
+            w25kc_bad += 1;
+        }
+        if uart.line(uart.pending()).contains("w25kc cls ") {
+            w25kc_cls += 1;
+        }
+        if uart.line(uart.pending()).contains("w25kc cnt ") {
+            w25kc_cnt += 1;
+            w25kc_adds += w25kc_dec_field(uart.line(uart.pending()), "adds=");
+            w25kc_srch += w25kc_dec_field(uart.line(uart.pending()), "srch=");
+            w25kc_reads += w25kc_dec_field(uart.line(uart.pending()), "reads=");
+        }
+        if uart.line(uart.pending()).contains("w25kc all ") {
+            w25kc_all += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -25318,6 +25489,55 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25nl_links);
     print(" addrs=");
     print_u64(w25nl_addrs);
+    print("\n");
+
+    // W25 (keyctl): the kernel-keyring persona's stage marks in
+    // wire order (adk/ad2/adb = the three add_key calls, sea =
+    // the SEARCH hit + bogus -ENOKEY, red = the byte-exact READ
+    // + short-buffer bound, dsc = DESCRIBE, upd = UPDATE +
+    // re-read, req = the request_key hit + absent-desc callout
+    // bound, lnk/unl/inv = the process-ring ops, bad = the
+    // out-of-table opcode refusal, cls = the KEYCTL_CLEAR
+    // teardown, cnt = the leg ledger, all = aggregate; the
+    // adds=/srch=/reads= ledgers tail the cnt mark's fields).
+    print("[vmm_smoke] w25kc done: ini=");
+    print_u64(w25kc_ini);
+    print(" adk=");
+    print_u64(w25kc_adk);
+    print(" ad2=");
+    print_u64(w25kc_ad2);
+    print(" sea=");
+    print_u64(w25kc_sea);
+    print(" red=");
+    print_u64(w25kc_red);
+    print(" dsc=");
+    print_u64(w25kc_dsc);
+    print(" upd=");
+    print_u64(w25kc_upd);
+    print(" req=");
+    print_u64(w25kc_req);
+    print(" adb=");
+    print_u64(w25kc_adb);
+    print(" lnk=");
+    print_u64(w25kc_lnk);
+    print(" unl=");
+    print_u64(w25kc_unl);
+    print(" inv=");
+    print_u64(w25kc_inv);
+    print(" bad=");
+    print_u64(w25kc_bad);
+    print(" cls=");
+    print_u64(w25kc_cls);
+    print(" cnt=");
+    print_u64(w25kc_cnt);
+    print(" all=");
+    print_u64(w25kc_all);
+    print(" adds=");
+    print_u64(w25kc_adds);
+    print(" srch=");
+    print_u64(w25kc_srch);
+    print(" reads=");
+    print_u64(w25kc_reads);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged
