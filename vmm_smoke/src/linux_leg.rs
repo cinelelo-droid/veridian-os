@@ -11124,6 +11124,24 @@ fn w25mr_dec_field(line: &str, name: &str) -> u64 {
     v
 }
 
+/// W25 (ppoll): parse `name=<decimal>` out of a census mark
+/// line (the persona's verbatim ledger fields); 0 when the
+/// field is absent. Same shape as w25mr_dec_field, kept
+/// lane-local so each lane's machinery pins stay independent.
+fn w25pp_dec_field(line: &str, name: &str) -> u64 {
+    let bytes = line.as_bytes();
+    let Some(off) = line.find(name) else {
+        return 0;
+    };
+    let mut v = 0u64;
+    let mut i = off + name.len();
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        v = v * 10 + (bytes[i] - b'0') as u64;
+        i += 1;
+    }
+    v
+}
+
 /// The run leg: returns after the guest halts/shuts down, the bound
 /// trips, or the count of named wedge exits crosses their caps.
 pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
@@ -13828,6 +13846,51 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25mr_mm = 0u64;
     let mut w25mr_um = 0u64;
     let mut w25mr_ef = 0u64;
+    // W25 (ppoll): the ppoll(2)/pselect6(2) persona's stage
+    // marks (`w25pp <stage>`). ini = persona identity; ins =
+    // the SA_SIGINFO SIGALRM install; sp/pip/tfc = the
+    // readiness sources (datagram socketpair, empty pipe,
+    // CLOCK_MONOTONIC timerfd); tfd = the timerfd-ready leg;
+    // slp = the NULL-fd pure sleep (ns-precision window);
+    // rdy = the ready-fd immediate return; tmo = the empty
+    // pipe's expiry; msk = the sigmask install + drain +
+    // restore leg (SIGALRM pending inside the window, delivered
+    // on the restore); ein = the real-signal -EINTR leg; psr /
+    // pst / psm = the pselect6 same-shape legs (ready, pure
+    // sleep, masked via the two-word pack); eiv/eis = the
+    // -EINVAL bad-timespec doors; efa/efb = the -EFAULT
+    // unmapped-pointer doors; cls = the teardown closes; cnt =
+    // the pp/ps/tm/st/dl call ledger; all = aggregate. Every
+    // mark emits AFTER its own rc check carrying the rc
+    // verbatim -- a zero is a stage the wire never saw.
+    let mut w25pp_ini = 0u64;
+    let mut w25pp_ins = 0u64;
+    let mut w25pp_sp = 0u64;
+    let mut w25pp_pip = 0u64;
+    let mut w25pp_tfc = 0u64;
+    let mut w25pp_tfd = 0u64;
+    let mut w25pp_slp = 0u64;
+    let mut w25pp_rdy = 0u64;
+    let mut w25pp_tmo = 0u64;
+    let mut w25pp_msk = 0u64;
+    let mut w25pp_ein = 0u64;
+    let mut w25pp_psr = 0u64;
+    let mut w25pp_pst = 0u64;
+    let mut w25pp_psm = 0u64;
+    let mut w25pp_eiv = 0u64;
+    let mut w25pp_eis = 0u64;
+    let mut w25pp_efa = 0u64;
+    let mut w25pp_efb = 0u64;
+    let mut w25pp_cls = 0u64;
+    let mut w25pp_cnt = 0u64;
+    let mut w25pp_all = 0u64;
+    // The cnt mark's pp=/ps=/tm=/st=/dl= fields accumulated
+    // verbatim -- the persona's per-syscall ledger.
+    let mut w25pp_pp = 0u64;
+    let mut w25pp_ps = 0u64;
+    let mut w25pp_tm = 0u64;
+    let mut w25pp_st = 0u64;
+    let mut w25pp_dl = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -18713,6 +18776,82 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25mr all ") {
                                             w25mr_all += 1;
+                                        }
+                                        // W25 (ppoll): the
+                                        // persona's stage marks
+                                        // (`w25pp <stage>`) --
+                                        // every mark emits
+                                        // AFTER its own rc
+                                        // check, so no
+                                        // fail-mark exclusion
+                                        // exists.
+                                        if uart.line(n).contains("w25pp ini ") {
+                                            w25pp_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25pp ins ") {
+                                            w25pp_ins += 1;
+                                        }
+                                        if uart.line(n).contains("w25pp sp ") {
+                                            w25pp_sp += 1;
+                                        }
+                                        if uart.line(n).contains("w25pp pip ") {
+                                            w25pp_pip += 1;
+                                        }
+                                        if uart.line(n).contains("w25pp tfc ") {
+                                            w25pp_tfc += 1;
+                                        }
+                                        if uart.line(n).contains("w25pp tfd ") {
+                                            w25pp_tfd += 1;
+                                        }
+                                        if uart.line(n).contains("w25pp slp ") {
+                                            w25pp_slp += 1;
+                                        }
+                                        if uart.line(n).contains("w25pp rdy ") {
+                                            w25pp_rdy += 1;
+                                        }
+                                        if uart.line(n).contains("w25pp tmo ") {
+                                            w25pp_tmo += 1;
+                                        }
+                                        if uart.line(n).contains("w25pp msk ") {
+                                            w25pp_msk += 1;
+                                        }
+                                        if uart.line(n).contains("w25pp ein ") {
+                                            w25pp_ein += 1;
+                                        }
+                                        if uart.line(n).contains("w25pp psr ") {
+                                            w25pp_psr += 1;
+                                        }
+                                        if uart.line(n).contains("w25pp pst ") {
+                                            w25pp_pst += 1;
+                                        }
+                                        if uart.line(n).contains("w25pp psm ") {
+                                            w25pp_psm += 1;
+                                        }
+                                        if uart.line(n).contains("w25pp eiv ") {
+                                            w25pp_eiv += 1;
+                                        }
+                                        if uart.line(n).contains("w25pp eis ") {
+                                            w25pp_eis += 1;
+                                        }
+                                        if uart.line(n).contains("w25pp efa ") {
+                                            w25pp_efa += 1;
+                                        }
+                                        if uart.line(n).contains("w25pp efb ") {
+                                            w25pp_efb += 1;
+                                        }
+                                        if uart.line(n).contains("w25pp cls ") {
+                                            w25pp_cls += 1;
+                                        }
+                                        if uart.line(n).contains("w25pp cnt ") {
+                                            w25pp_cnt += 1;
+                                            w25pp_pp += w25pp_dec_field(uart.line(n), " pp=");
+                                            w25pp_ps += w25pp_dec_field(uart.line(n), " ps=");
+                                            w25pp_tm += w25pp_dec_field(uart.line(n), " tm=");
+                                            w25pp_st += w25pp_dec_field(uart.line(n), " st=");
+                                            w25pp_dl += w25pp_dec_field(uart.line(n), " dl=");
+                                        }
+                                        if uart.line(n).contains("w25pp all ") {
+                                            w25pp_all += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -24674,6 +24813,78 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25mr all ") {
             w25mr_all += 1;
         }
+        // W25 (ppoll): the persona's stage marks (`w25pp
+        // <stage>`), tail-flush mirror of the THR-line arm --
+        // every mark emits after its own rc check, so no
+        // fail-mark exclusion exists.
+        if uart.line(uart.pending()).contains("w25pp ini ") {
+            w25pp_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pp ins ") {
+            w25pp_ins += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pp sp ") {
+            w25pp_sp += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pp pip ") {
+            w25pp_pip += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pp tfc ") {
+            w25pp_tfc += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pp tfd ") {
+            w25pp_tfd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pp slp ") {
+            w25pp_slp += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pp rdy ") {
+            w25pp_rdy += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pp tmo ") {
+            w25pp_tmo += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pp msk ") {
+            w25pp_msk += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pp ein ") {
+            w25pp_ein += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pp psr ") {
+            w25pp_psr += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pp pst ") {
+            w25pp_pst += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pp psm ") {
+            w25pp_psm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pp eiv ") {
+            w25pp_eiv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pp eis ") {
+            w25pp_eis += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pp efa ") {
+            w25pp_efa += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pp efb ") {
+            w25pp_efb += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pp cls ") {
+            w25pp_cls += 1;
+        }
+        if uart.line(uart.pending()).contains("w25pp cnt ") {
+            w25pp_cnt += 1;
+            w25pp_pp += w25pp_dec_field(uart.line(uart.pending()), " pp=");
+            w25pp_ps += w25pp_dec_field(uart.line(uart.pending()), " ps=");
+            w25pp_tm += w25pp_dec_field(uart.line(uart.pending()), " tm=");
+            w25pp_st += w25pp_dec_field(uart.line(uart.pending()), " st=");
+            w25pp_dl += w25pp_dec_field(uart.line(uart.pending()), " dl=");
+        }
+        if uart.line(uart.pending()).contains("w25pp all ") {
+            w25pp_all += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -27433,6 +27644,72 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25mr_um);
     print(" ef=");
     print_u64(w25mr_ef);
+    print("\n");
+
+    // W25 (ppoll): the ppoll/pselect6 persona census (ini =
+    // identity, ins = the SIGALRM install, sp/pip/tfc = the
+    // socketpair/pipe/timerfd readiness sources, tfd = the
+    // timerfd-ready leg, slp = the NULL-fd pure sleep, rdy =
+    // the ready-fd immediate return, tmo = the expiry, msk =
+    // the sigmask install + drain + restore leg, ein = the
+    // real-signal -EINTR leg, psr/pst/psm = the pselect6
+    // same-shape legs, eiv/eis = the -EINVAL bad-timespec
+    // doors, efa/efb = the -EFAULT unmapped-pointer doors, cls
+    // = the teardown closes, cnt = the call ledger, all =
+    // aggregate). pp/ps/tm/st/dl are the cnt mark's verbatim
+    // per-syscall + delivery fields.
+    print("[vmm_smoke] w25pp done: ini=");
+    print_u64(w25pp_ini);
+    print(" ins=");
+    print_u64(w25pp_ins);
+    print(" sp=");
+    print_u64(w25pp_sp);
+    print(" pip=");
+    print_u64(w25pp_pip);
+    print(" tfc=");
+    print_u64(w25pp_tfc);
+    print(" tfd=");
+    print_u64(w25pp_tfd);
+    print(" slp=");
+    print_u64(w25pp_slp);
+    print(" rdy=");
+    print_u64(w25pp_rdy);
+    print(" tmo=");
+    print_u64(w25pp_tmo);
+    print(" msk=");
+    print_u64(w25pp_msk);
+    print(" ein=");
+    print_u64(w25pp_ein);
+    print(" psr=");
+    print_u64(w25pp_psr);
+    print(" pst=");
+    print_u64(w25pp_pst);
+    print(" psm=");
+    print_u64(w25pp_psm);
+    print(" eiv=");
+    print_u64(w25pp_eiv);
+    print(" eis=");
+    print_u64(w25pp_eis);
+    print(" efa=");
+    print_u64(w25pp_efa);
+    print(" efb=");
+    print_u64(w25pp_efb);
+    print(" cls=");
+    print_u64(w25pp_cls);
+    print(" cnt=");
+    print_u64(w25pp_cnt);
+    print(" all=");
+    print_u64(w25pp_all);
+    print(" pp=");
+    print_u64(w25pp_pp);
+    print(" ps=");
+    print_u64(w25pp_ps);
+    print(" tm=");
+    print_u64(w25pp_tm);
+    print(" st=");
+    print_u64(w25pp_st);
+    print(" dl=");
+    print_u64(w25pp_dl);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged

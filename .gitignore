@@ -1668,3 +1668,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/corr-w25-itimer/).
 !kernel/logs/corr-w25-itimer/**/*.log
 !kernel/logs/corr-w25-itimer/**/*.txt
+
+# w25-ppoll lane's carrier + gate logs (see
+# kernel/logs/w25-ppoll/).
+!kernel/logs/w25-ppoll/**/*.log
+!kernel/logs/w25-ppoll/**/*.txt

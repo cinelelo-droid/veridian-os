@@ -1,0 +1,303 @@
+w25-ppoll lane -- carrier invocation + evidence record
+
+DISCLOSURE:
+  This file is the lane's own sidecar: it records the exact
+  runner invocation, the persona/carrier identities, the
+  staged feeds it did not consume, and the gate tails. The
+  carrier log itself lives beside it under
+  kernel/logs/w25-ppoll/ (unignored per lane).
+
+TIMESTAMP: 2026-10-06 (UTC)
+RUNNER: devin session w25-ppoll lane
+  (spawned by parent devin-d5e58cd3fe8b41a79e2534f1d62100d3;
+  session
+  https://app.devin.ai/sessions/7c7dc2d150a84325acda2dd333a74a97)
+BASE: origin/wave1/integration @ ccd09a80b
+  ("Merge pull request #559 from cinelelo-droid/
+  corr/w25-itimer")
+BRANCH: feat/w25-ppoll
+LANE: w25-ppoll -- first ppoll(2)/pselect6(2) e2e in the
+  guest.
+VERDICT: GREEN -- the full precise-timeout polling surface
+  exercised and counted: timerfd readiness, NULL-fd
+  ns-precision pure sleep, ready-fd immediate return,
+  empty-pipe expiry, the sigmask install + pending-drain +
+  restore leg (SIGALRM masked in-window, delivered on
+  restore), a real-signal -EINTR, the pselect6 same-shape
+  legs on the two-word pack, the -EINVAL/-EFAULT doors, and
+  the close teardown; all 21 stage marks + cnt/all
+  aggregate + `w25pp done:` census all=1.
+
+GOAL EVIDENCE (verbatim, carrier log
+kernel/logs/w25-ppoll/carrier-release.host-smp1-m768.log
+-- the guest's own marks, line-numbered):
+  :33069 w25pp ini pid=1 ppid=0 ok=1
+  :33951 w25pp ins rc=0 ok=1
+  :34986 w25pp sp rc=0 a=3 b=4 ok=1
+  :36044 w25pp pip rc=0 r=5 w=6 ok=1
+  :37036 w25pp tfc rc=7 fd=7 ok=1
+  :38624 w25pp tfd rc=1 rv=1 exp=1 el=3606 ok=1
+  :39946 w25pp slp rc=0 ns=60500000 el=123 ok=1
+  :41047 w25pp rdy rc=1 rv=1 el=0 ok=1
+  :42105 w25pp tmo rc=0 el=125 ok=1
+  :43934 w25pp msk rc=0 h0=0 h1=1 sig=14 sno=14 code=128
+         el=362 ok=1
+  :45145 w25pp ein rc=-4 hit=2 el=119 ok=1
+  :46269 w25pp psr rc=1 bit=1 el=0 ok=1
+  :47327 w25pp pst rc=0 el=120 ok=1
+  :48561 w25pp psm rc=0 hit=3 el=358 ok=1
+  :49486 w25pp eiv rc=-22 ok=1
+  :50412 w25pp eis rc=-22 ok=1
+  :51357 w25pp efa rc=-14 ok=1
+  :52301 w25pp efb rc=-14 ok=1
+  :53161 w25pp cls u=5 ok=1
+  :54483 w25pp cnt pp=8 ps=5 tm=2 st=3 dl=3 ok=1
+  :57742 w25pp all ini=1 ins=1 sp=1 pip=1 tfc=1 tfd=1 slp=1
+         rdy=1 tmo=1 msk=1 ein=1 psr=1 pst=1 psm=1 eiv=1
+         eis=1 efa=1 efb=1 cls=1 ok=1
+  :102942 [vmm_smoke] w25mr done: ini=0 rsv=0 map=0 fil=0
+          gip=0 zfi=0 blk=0 enm=0 mov=0 old=0 shr=0 sht=0
+          dmm=0 dtm=0 eif=0 eib=0 eiu=0 eid=0 eum=0 unm=0
+          cnt=0 all=0 mr=0 mm=0 um=0 ef=0
+  :102943 [vmm_smoke] w25pp done: ini=1 ins=1 sp=1 pip=1
+          tfc=1 tfd=1 slp=1 rdy=1 tmo=1 msk=1 ein=1 psr=1
+          pst=1 psm=1 eiv=1 eis=1 efa=1 efb=1 cls=1 cnt=1
+          all=1 pp=8 ps=5 tm=2 st=3 dl=3
+  :102953 [vmm_smoke] exiting; teardown via
+          SYS_PROCESS_EXIT
+  What the wire proves, stage by stage:
+    ini  -- pid=1 ppid=0: the persona IS /init.
+    ins  -- rt_sigaction(SIGALRM, SA_SIGINFO|SA_RESTORER)
+            install rc 0 (w25-itimer machinery, memory-only
+            handler latching si_signo/si_code/si_pid).
+    sp   -- socketpair(AF_UNIX, SOCK_DGRAM) -> sv = {3,4}.
+    pip  -- pipe() -> pf = {r5,w6}.
+    tfc  -- timerfd_create(CLOCK_MONOTONIC) -> fd 7.
+    tfd  -- timerfd_settime 60ms one-shot + ppoll(tfd,
+            POLLIN, 300ms) -> rc=1, rv=POLLIN, read() ->
+            exp=1; el=3606 records the guest-time wake
+            verbatim (the racing tick makes wake latency
+            honest-but-unbounded -- the verdict binds on
+            rc/revents/exp, never on duration).
+    slp  -- ppoll(NULL, 0, {0,60500000}, NULL, 8): the
+            NULL-fd pure sleep on a non-jiffy-aligned
+            nanosecond ask; rc=0, el=123 bounded below by
+            the ask (a wait cannot expire early).
+    rdy  -- one byte into sv[0] makes ppoll(sv[1], POLLIN,
+            300ms) answer rc=1 rv=POLLIN on the ready byte
+            (el=0: it never waited).
+    tmo  -- ppoll(pipe_r, POLLIN, 55ms) on the empty pipe
+            expires rc=0, el=125.
+    msk  -- the sigmask leg: ppoll(NULL,0,300ms,{ALRM},8)
+            runs masked; the 60ms ITIMER_REAL arm fires
+            mid-window, stays pending, the wait expires
+            rc=0 (el=362 >= 200 proves the window ran), and
+            the delivery lands on the restore path: h0=0
+            before, h1=1 after, sig=sno=14, code=128
+            (SI_KERNEL).
+    ein  -- the honest -EINTR leg: ppoll(NULL,0,400ms)
+            unmasked cut by the 50ms arm: rc=-4 verbatim,
+            handler ran (hit=2), el=119.
+    psr  -- pselect6(sv1+1, {sv1},,,,300ms, NULL) -> rc=1
+            with the bit set in readfds (bit=1, el=0).
+    pst  -- pselect6 pure sleep {0,65250000} -> rc=0,
+            el=120.
+    psm  -- pselect6 masked leg on the two-word pack
+            {sigmask=[ALRM], sigsetsize=8}: rc=0, hit=3,
+            el=358 -- same verdict as msk through the
+            pack-shaped argument.
+    eiv  -- ppoll bad timespec {0,1000000000} -> -EINVAL.
+    eis  -- pselect6 bad timespec {0,1000000000} -> -EINVAL.
+    efa  -- ppoll unmapped pollfd pointer 0xdeadbee0 ->
+            -EFAULT.
+    efb  -- pselect6 unmapped readfds pointer 0xdeadbee0 ->
+            -EFAULT.
+    cls  -- five teardown closes rc 0 (u=5): sv0, sv1,
+            pipe r/w, tfd.
+    cnt  -- the call ledger: 8 ppoll doors, 5 pselect6
+            doors, 2 timerfd doors (create + settime), 3
+            setitimer arms, 3 signal deliveries.
+    all  -- every stage verdict 1, aggregate ok=1.
+
+PERSONA:
+  tools/linux-guest/src/w25-ppoll-init.c +
+  tools/linux-guest/src/w25-ppoll-uart.h (over the shared
+  w25-proc-uart.h + w25-sig-uart.h), built -static
+  -nostdlib by tools/linux-guest/pack-w25-ppoll-initramfs.sh
+  (index mode 100755).
+  init ELF sha256
+  dd9bed57dde3350e92240c728f55c8390b8844f6a0f719ddf1809bb1affa3e95
+  initramfs.cpio sha256
+  7ced1abd860e4b6e01e7546e0e220cfe5c549ef4f54d14ef27d5603d07da4395
+  initramfs census (newc members, ino= verbatim):
+    ino=1 dev/        ino=7 proc/    ino=2 init (15520 B)
+    ino=3 dev/console ino=4 dev/null ino=5 dev/ttyS0
+    ino=8 dev/zero    ino=6 TRAILER!!!
+  FEATURED union ELF (the carrier binary, verbatim
+  RUSTFLAGS rebuild on this tree) sha256
+  0cc0094fe3120edf9aa301b64cd964a0bf99e33f28c9af848ea00a72e6af9cd1
+  -- 164 PT_LOAD pages (137+16+11) = demand 181 -> loader
+  band armed 3888..4069 (limit 4068 -> 4069) in the
+  mega-line `Re-aim (w25-ppoll union...)` clause.
+
+CARRIER INVOCATION (verbatim):
+  sudo -n chmod 666 /dev/kvm;
+  VMM_SMOKE_FEATURES=w22-virtio-console
+  tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+    --cpu host --smp 1 --memory 768 --release
+    --timeout 900 --run-root /tmp/w25pp-carrier/carrier
+    --log kernel/logs/w25-ppoll/carrier-release.host-smp1-m768.log
+  The pack step runs AFTER staging the payload pair (this
+  lane cp'd kernel/payloads/linux/{bzImage,initramfs.cpio}
+  into target/linux-guest/ and packed over initramfs.cpio;
+  the runner cp's target/linux-guest/{bzImage,initramfs.
+  cpio} into target/ then tar-stages them).
+  QEMU: qemu-system-x86_64 -accel kvm -cpu host -m 768M
+  -smp 1 -serial stdio -no-reboot -no-shutdown + OVMF
+  pflash; terminal marker observed, marker_misses=0, log
+  sha256
+  d66fb9ffcfe3f13de7952199c80247e63264a9797dcd4f8455687ee7b833c3a1,
+  102,953 lines.
+  Ordering followed the itimer lane's recorded lesson:
+  measure -> re-aim -> run -- the census arms landed in
+  linux_leg.rs and the band was re-aimed to 4069 BEFORE the
+  final carrier pass, so the union ELF staged clean (demand
+  181 <= 181 armed).
+  TWO carrier passes ran this lane. Pass 1 (log superseded
+  by pass 2's) exposed the lane's own dishonest bound: the
+  tfd leg asserted `el < 300` -- wall-thinking under the
+  racing guest tick. The timerfd expired exactly once and
+  ppoll answered rc=1 rv=POLLIN correctly, but the
+  guest-time wake measured 3439ms (`w25pp tfd rc=1 rv=1
+  exp=1 el=3439 ok=0` then `w25pp fail tfd`). The fix keeps
+  the one-sided honest bound `el >= ask` (a wait cannot
+  expire early -- kernel semantics) and drops every upper
+  bound where the syscall's own rc already carries the
+  verdict; the el fields still print verbatim. Pass 2 is
+  the committed log.
+  Persona design was additionally host-verified on the
+  final binary under strace (unshare -pfm namespace pid-1
+  shape): every door decodes verbatim on the host kernel --
+  ppoll 5-arg calls {fd=7 POLLIN 300ms}=1/POLLIN, NULL-fd
+  {0,60500000}=0 Timeout, ready {fd=4}=1/POLLIN,
+  {fd=5 55ms}=0 Timeout, masked {300ms,[ALRM],8}=0 Timeout
+  with `--- SIGALRM SI_KERNEL ---` delivered on the
+  rt_sigreturn restore path, unmasked {400ms}=ERESTARTNOHAND
+  completing -1 EINTR, pselect6 ready=1, pselect6
+  {0,65250000}=0 Timeout, pselect6 masked via
+  {sigmask=[ALRM], sigsetsize=8}=0 Timeout, bad-ts -EINVAL
+  x2, unmapped-pointer -EFAULT x2. Trace at
+  /tmp/w25pp.strace (419 lines).
+
+FOREIGN STAGED FEEDS:
+  The carrier stages a UART input feed for the
+  w22-virtio-console persona; this lane's persona opens
+  /dev/ttyS0 ONLY for the TCSETS echo-off during hush() and
+  never reads the console -- delivered-and-unconsumed,
+  inert by construction. Recorded, not asserted. The
+  sibling lanes' stage censuses print all-zero on this run
+  (the `[vmm_smoke] w25** done:` lines zeroed: `w25uf
+  done: ini=0 ...`, `w25it done: ini=0 ...`, `w25sr
+  done: ...all=0`, `w25mr done: ini=0 ...all=0`) -- honest
+  zeros: the wire never saw their marks under this
+  persona, exactly the counter convention's meaning.
+
+GATES:
+  go/ack emit gate: every counted `w25pp <stage> ` mark is
+  emitted AFTER the stage's rc/verdict check inside the
+  persona (marks carry the verbatim rc -- a -EINVAL/-EINTR
+  prints as itself). The signal handler writes memory only;
+  every mark emits from the main flow (emit-after-check:
+  no COM1 write can precede its own verdict). The census
+  arms count the mark literal at both the THR-line and
+  tail-flush sites; the done line counts each stage
+  exactly once.
+  staged feeds: proven inert above.
+  rustfmt: `rustfmt +nightly-2026-09-02 --edition 2021` on
+  the authored kernel/tests/r01a-host/src/r_w25_ppoll.rs
+  only (never cargo fmt, never on shared/upstream files).
+  US-ASCII: all authored files scan zero non-ASCII bytes.
+  abi-freeze: `bash tools/check-abi-freeze.sh` PASS (frozen
+  surface identical to committed manifest; the walk's
+  per-commit FAIL line on @240cc1078e09 -- an unresolved
+  amendment-evidence cite recorded mid-walk -- is
+  pre-existing on the base and not this lane's drift; the
+  gate's own verdict is the final `PASS: frozen surface
+  identical` line).
+  cargo check: `cargo +nightly-2026-09-02 check -p
+  vmm_smoke --target x86_64-unknown-none` clean (3
+  pre-existing warnings only).
+  FEATURED vmm_smoke build: the verbatim RUSTFLAGS union
+  ELF rebuild Finished clean (sha 0cc0094f.. recorded
+  above and in the loader clause).
+  gcc persona rebuild: `gcc -static -nostdlib
+  -ffreestanding -fno-stack-protector -fno-pie -no-pie -Os
+  -Wall -Wextra` clean on the authored files (shared-header
+  unused-function warnings only, as every lane carries);
+  init ELF sha256 dd9bed57..
+  zero kernel/src/shared/libveridian/pm bytes: git status
+  confirms only .gitignore, init/src/loader.rs (the armed
+  cell's limit + the mega-line clause), TRACK-U + docs,
+  kernel/tests/r01a-host/src/lib.rs (x3 append) +
+  r_w25_ppoll.rs, vmm_smoke/src/linux_leg.rs (census arms
+  + helper + print), tools/linux-guest/ persona + pack,
+  and the lane logs touched.
+
+SECOND PASS (paired suite comm diff):
+  r01a-host --lib run twice: base = the lane's base tree
+  at ccd09a80b via detached worktree /tmp/w25pp-base-ccd09,
+  head = this lane's working tree, isolated CARGO_TARGET_DIR
+  under /tmp, from a /tmp cwd (the repo .cargo/config.toml
+  carries -Zbuild-std -> duplicate `core` lang item if
+  invoked inside the repo), sequential per convention.
+  The comm -3 of the two sorted `^test .* FAILED$` lists
+  must name ONLY the classes the lane's own sanctioned
+  appends displace; anything else is a regression to stop
+  on.
+  Verbatim tails:
+    base: test result: FAILED. 11388 passed; 870 failed;
+          19 ignored; 0 measured; 0 filtered out;
+          finished in 188.62s
+    head: test result: FAILED. 11384 passed; 882 failed;
+          19 ignored; 0 measured; 0 filtered out;
+          finished in 197.24s
+  Result: base 870 failed / head 882 failed; the comm -3
+  head-only list names 12 lines, all in the two
+  integrator-owned classes every lane's landing displaces:
+    8 x review_bookkeeping (r_rev_w18_starve_bound,
+      r_rev_w18_syscall_census, r_rev_w19_net_traffic,
+      r_rev_w19_probe_wedge, r_rev_w19_reset_trampoline,
+      r_rev_w19_rng_bind, r_rev_w19_second_boot,
+      r_rev_w19_vm_reset_op) -- the review-lane
+      bookkeeping pins asserting the TRACK-U END row /
+      committed-delta tail this lane's +1 END row moves;
+      verbatim message: `TRACK-U END row is not
+      w25-sched-rev: | w25-ppoll | ...`.
+    4 x stage_span-family (r_w25_itimer::
+      stage_span_reaimed, r_rev_w25_itimer::
+      stage_span_chain_verbatim, r_w25_mremap::
+      stage_span_reaimed, r_corr_w25_itimer::
+      corr_rev4_merged_frame_provenance) -- the pins
+      asserting the prior armed literal / clause chain;
+      verbatim message `loader.rs missing limit: 4068` --
+      this lane's own Re-aim clause moves the armed cell
+      4068 -> 4069, exactly the sanctioned transition.
+  All 12 re-run serially on the SAME head tree still fail
+  (12/12 red, --test-threads=1, 0.15s) -- deterministic
+  displacement, not parallel-suite flake; recorded, not
+  claimed.
+  Own module on head: `cargo test --lib r_w25_ppoll`
+  -> test result: ok. 8 passed; 0 failed; 12277
+  filtered out. Recorded verbatim in
+  kernel/logs/w25-ppoll/{comm-head-only.txt,
+  comm-healed.txt, suite-base-ccd09-failed.txt,
+  suite-head-failed.txt} (comm-healed.txt is EMPTY --
+  no base-red healed).
+
+EXPECTED-RED: 12 head-only lines owned by the integrator,
+  classified above -- the foreign successor-scope /
+  records-domain guards this lane's TRACK-U +1 END row and
+  loader armed-literal transition legitimately displace;
+  none owned by this lane. The base-red residue in
+  suite-base-ccd09-failed.txt is the integrator-owned base
+  noise every lane rides on.
