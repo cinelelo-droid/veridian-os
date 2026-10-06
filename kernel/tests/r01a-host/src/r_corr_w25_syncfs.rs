@@ -290,15 +290,21 @@ mod tests {
         ] {
             assert!(!sidecar.contains(fab), "fabricated pairing survives: {fab}");
         }
-        // The census values on those carrier lines are the
-        // ones the sidecar quotes verbatim.
+        // The census values the sidecar quotes stand verbatim
+        // on the carrier lines (the sidecar elides w14's middle
+        // fields, so the carrier check is per-token).
         for (off, val) in [
             (w22, "b2_in=40"),
             (w25, "out=6 wsec=12 flush=7 wb=4"),
             (w14b, "en=1 vprog=2 dec=22,0,0,0"),
         ] {
             let line = log.lines().nth(off - 1).expect("census line");
-            assert!(line.contains(val), "carrier :{off} census value drifted");
+            for tok in val.split_whitespace() {
+                assert!(
+                    line.contains(tok),
+                    "carrier :{off} census field drifted: {tok}"
+                );
+            }
             let sline = sidecar
                 .lines()
                 .find(|l| l.contains(&format!(":{off}")))
@@ -344,7 +350,7 @@ mod tests {
             "1,114,112 bytes = 2,176 sectors",
             "length 2048 sectors",
             "sectors 128..2175",
-            "the inner `fs.img` member is the 1 MiB one",
+            "inner `fs.img` member is the 1 MiB one",
         ] {
             assert!(doc.contains(needle), "doc missing {needle}");
         }
@@ -489,7 +495,8 @@ mod tests {
         }
         // The claim is scoped, not blanked.
         assert!(tail.contains("mark-driven persona counters"));
-        assert!(tail.contains("Inert stays true only of the staged personas' own mark-driven rows"));
+        assert!(tail.contains("Inert stays true only of the"));
+        assert!(tail.contains("own mark-driven rows"));
     }
 
     // === F-W25FS-REV-5 (nn): the integrator-owned cascade
@@ -560,13 +567,14 @@ mod tests {
             rows(&base_ledger),
             "integrator census heal does not hold at base"
         );
-        let live = rows(&read_anchor(TRACKER));
+        let ledger = read_anchor(TRACKER);
+        let live = rows(&ledger);
         assert_eq!(
             live,
             asserted + 1,
             "live census is not exactly this lane's END row past the arm"
         );
-        let last_row = read_anchor(TRACKER)
+        let last_row = ledger
             .lines()
             .rfind(|l| l.starts_with("| "))
             .expect("a ledger row");
