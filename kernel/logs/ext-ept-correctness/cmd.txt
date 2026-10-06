@@ -1,0 +1,17 @@
+EXT-EPT-CORRECTNESS bounded verification sidecar
+Base: 04632c341d932aa46b4a28d86803e0c69c82a84a
+Toolchain: nightly-2026-09-02; rustc 1.100.0-nightly (5db7f4be8 2026-09-01)
+
+STOP (a): faithful VMX invalidation requires frozen kernel/src bytes.
+STOP (b), I5 thread: one GuestMemory/EPT root per VM; private per-vCPU views require architecture work.
+
+Carrier attempt (executed once):
+bash tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host --smp 1 --memory 768 --timeout 120 --run-root /workspace/ext-ept-carrier
+exit 1
+[ERROR] qemu-system-x86_64 not found
+Independent environment check: /dev/kvm does not exist.
+carrier unavailable: no /dev/kvm
+guest-mark coverage: not-run
+Production-executed software products replace the unavailable carrier only within their stated bounds.
+
+Remaining gate tails are appended as each command completes.

@@ -1566,3 +1566,5 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/ext-virtq-correctness/**/*.log
 !kernel/logs/ext-virtq-correctness/**/*.txt
 >>>>>>> origin/feat/ext-virtq-correctness
+!kernel/logs/ext-ept-correctness/**/*.log
+!kernel/logs/ext-ept-correctness/**/*.txt
