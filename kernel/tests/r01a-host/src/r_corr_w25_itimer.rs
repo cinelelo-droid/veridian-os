@@ -126,19 +126,25 @@ mod tests {
         String::from_utf8_lossy(&out.stdout).to_string()
     }
 
-    /// `git merge-base HEAD origin/wave1/integration` --
-    /// the lane's window is live while the PR is open; the
-    /// successor_admits hatch keeps the END-appended bytes
-    /// admitted once this branch lands.
+    /// The lane's own window is pinned literally (the
+    /// head-relative class): `git merge-base HEAD
+    /// origin/wave1/integration` resolves to HEAD itself
+    /// once this corr branch is merged, which would empty
+    /// every `base..HEAD` delta these guards re-derive.
+    /// Base = the integration tip this lane branched off
+    /// (`e5c6ca834` -- the review's own merge); head = this
+    /// lane's last content commit `LANE_HEAD`. The anchor
+    /// commit above `LANE_HEAD` touches only this pin
+    /// file's window literals, so the window still covers
+    /// every authored byte outside that anchor.
+    const LANE_HEAD: &str = "2f2abcab42f48b6768491a06c099e4a42fabbfe0";
     fn merge_base() -> String {
-        git(&["merge-base", "HEAD", "origin/wave1/integration"])
-            .trim()
-            .to_string()
+        "e5c6ca8340eb482ebe24c6f42d262486c4ce5161".to_string()
     }
 
-    /// `git diff --name-only <base>..HEAD -- <paths...>`.
+    /// `git diff --name-only <base>..<LANE_HEAD> -- <paths...>`.
     fn diff_names(base: &str, paths: &[&str]) -> Vec<String> {
-        let range = format!("{base}..HEAD");
+        let range = format!("{base}..{LANE_HEAD}");
         let mut args = vec!["diff", "--name-only", range.as_str(), "--"];
         args.extend(paths);
         git(&args).lines().map(|s| s.to_string()).collect()
@@ -147,7 +153,7 @@ mod tests {
     /// The committed unified diff of `path` over the lane
     /// window (changed lines only count for scope guards).
     fn diff_text(base: &str, path: &str) -> String {
-        let range = format!("{base}..HEAD");
+        let range = format!("{base}..{LANE_HEAD}");
         git(&["diff", "-U0", range.as_str(), "--", path])
     }
 
