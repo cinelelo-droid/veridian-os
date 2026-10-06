@@ -1,0 +1,6 @@
+# rev-w25-openat2 paired suite comm -- base = detached e0c18f769,
+# head = review/w25-openat2 tip. Predicted head-only written before
+# the head leg ran; reconciled verbatim post-run.
+# head-only
+r_rev_w25_openat2::tests::defect_C_w25o2_rev1_stage_span_band
+# base-only

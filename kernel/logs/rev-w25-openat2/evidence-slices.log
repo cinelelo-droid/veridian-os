@@ -1,0 +1,61 @@
+rev-w25-openat2 evidence slices -- carrier kernel/logs/w25-openat2/carrier-release.host-smp1-m768.log
+sha256 add35d28adbfe480b1e9af99b9d94c4923b6a77fb925c2a1a94d5edc843f7b09, 89281 lines
+
+== counted marks: byte offset, 1-based line, verbatim line ==
+:32954 @byte 2455748 | [guest] veridian-ldd guest: w25o2 ini pid=1 ppid=0
+:34496 @byte 2555508 | [guest] veridian-ldd guest: w25o2 set mk=0 f1=3 w1=2 f2=3 w2=1 l1=0 l2=0 ok=1
+:35378 @byte 2612575 | [guest] veridian-ldd guest: w25o2 oa2 rc=3 ok=1
+:36435 @byte 2680976 | [guest] veridian-ldd guest: w25o2 bas fd=3 n=2 m=1 ok=1
+:37361 @byte 2740869 | [guest] veridian-ldd guest: w25o2 nsl rc=-40 ok=1
+:38397 @byte 2807876 | [guest] veridian-ldd guest: w25o2 xdv rc=-18 r0=4 ok=1
+:39873 @byte 2903368 | [guest] veridian-ldd guest: w25o2 irt jfd=4 fd=5 n=1 b=00000049 r0=-2 ok=1
+:40909 @byte 2970400 | [guest] veridian-ldd guest: w25o2 nml rc=-40 r0=4 ok=1
+:41966 @byte 3038808 | [guest] veridian-ldd guest: w25o2 inv r1=-22 r2=-7 ok=1
+:43795 @byte 3157113 | [guest] veridian-ldd guest: w25o2 all set=1 oa2=1 bas=1 nsl=1 xdv=1 irt=1 nml=1 inv=1 ok=1
+:89273 @byte 6118968 | [vmm_smoke] w25o2 done: ini=1 set=1 oa2=1 bas=1 nsl=1 xdv=1 irt=1 nml=1 inv=1 bnd=0 all=1
+:89281 @byte 6119561 | [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+== needle census (str.count over the whole file) ==
+'w25o2 ini '             -> 1
+'w25o2 set '             -> 1
+'w25o2 oa2 '             -> 1
+'w25o2 bas '             -> 1
+'w25o2 nsl '             -> 1
+'w25o2 xdv '             -> 1
+'w25o2 irt '             -> 1
+'w25o2 nml '             -> 1
+'w25o2 inv '             -> 1
+'w25o2 all '             -> 1
+'w25o2 done:'            -> 1
+'w25o2 fail'             -> 0
+'w25o2 bnd '             -> 0
+
+== hush (uncounted w25oz) marks ==
+:30319 | [guest] veridian-ldd guest: w25oz printk-mute rc=1
+:31235 | [guest] veridian-ldd guest: w25oz echo-off n/a
+:32006 | [guest] veridian-ldd guest: w25oz mounts=0
+
+== fail/bnd sweep ==
+(none expected -- zero output above means zero fired)
+
+== negative-space sweep: panic/Oops/BUG-word lines ==
+(zero expected)
+
+== 'BUG' substring lines (the TIMER DEBUG false-positives) ==
+:208 | [TIMER DEBUG] cpu=0 tick=1
+:210 | [TIMER DEBUG] cpu=0 tick=2
+:212 | [TIMER DEBUG] cpu=0 tick=3
+
+== census neighborhood :89270-89281 ==
+:89270 | [vmm_smoke] w25fn done: init=0 fni=0 eno=0 fil=0 inv=0 mrk=0 wr=0 rd=0 ign=0 rmv=0 unq=0 ega=0 all=0
+:89271 | [vmm_smoke] w25tf done: ini=0 tcr=0 one=0 per=0 gtm=0 abs=0 dis=0 inv=0 all=0
+:89272 | [vmm_smoke] w25pf done: ini=0 frk=0 pfd=0 pl0=0 go=0 pl1=0 xit=0 fk2=0 pf2=0 sig=0 kld=0 sigd=0 ded=0 bad=0 bnd=0 all=0
+:89273 | [vmm_smoke] w25o2 done: ini=1 set=1 oa2=1 bas=1 nsl=1 xdv=1 irt=1 nml=1 inv=1 bnd=0 all=1
+:89274 | [vmm_smoke] w18 done: samples=6 slots=1 ovf=0
+:89275 | [vmm_smoke] w18 nr=2 seen=1 done=0 err=0
+:89276 | [vmm_smoke] w18 nr=165 seen=1 done=1 err=0
+:89277 | [vmm_smoke] w18 first-ret nr=18446744073709551615 ip=0xffffffffffffffff ax=0xffffffffffffffff @exit=18446744073709551615
+:89278 | [vmm_smoke] w18 err bound: band excl -ENOSYS entry stamp; real -ENOSYS completion unobservable live
+:89279 | [vmm_smoke] w18 live nr=2 ip=0x401242 di=0x402067 si=0x902 dx=0x0 ax=0xffffffffffffffda hits=5
+:89280 | [SYSCALL] SYS_CNODE_REVOKE: target slot is empty
+:89281 | [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT

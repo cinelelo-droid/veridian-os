@@ -12164,6 +12164,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_memfd_seal", /* Re-aim (rev-w25-memfd-seal): review pin mod admitted sorted */
         "r_rev_w25_mmap_fault", /* Re-aim (rev-w25-mmap-fault): review pin mod admitted sorted */
         "r_rev_w25_mount_fs", /* Re-aim (rev-w25-mount-fs): review pin mod admitted sorted */
+        "r_rev_w25_openat2", /* Re-aim (rev-w25-openat2): review pin mod admitted sorted */
         "r_rev_w25_posix_mq", /* Re-aim (rev-w25-posix-mq): review pin mod admitted sorted */
         "r_rev_w25_posix_timer", /* Re-aim (rev-w25-posix-timer): review pin mod admitted sorted */
         "r_rev_w25_process_lifecycle", /* Re-aim (rev-w25-process-lifecycle): review pin mod admitted sorted */
@@ -13459,6 +13460,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-mount-fs |", /* Re-aim (w25-mount-fs): this lane's ledger row admitted sorted */
         "| w25-mount-fs-rev |", /* Re-aim (rev-w25-mount-fs): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-openat2 |", /* Re-aim (w25-openat2): this lane's ledger row admitted sorted */
+        "| w25-openat2-rev |", /* Re-aim (rev-w25-openat2): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-pidfd |", /* Re-aim (w25-pidfd): this lane's ledger row admitted sorted */
         "| w25-posix-mq |", /* Re-aim (w25-posix-mq): this lane's ledger row admitted sorted */
         "| w25-posix-mq-rev |", /* Re-aim (rev-w25-posix-mq): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -25055,3 +25057,15 @@ pub mod r_w25_landlock;
 // reader carries the successor_admits hatch. /* Re-aim
 // (w25-openat2): this lane's END decl */
 pub mod r_w25_openat2;
+
+// REVIEW LANE: rev-w25-openat2 -- hostile independent
+// review of merged w25-openat2 (merge e0c18f769 onto
+// wave1/integration). Review doc docs/tracku/reviews/
+// w25-openat2.md; sidecar kernel/logs/solo-integration/
+// rev-w25-openat2.cmd.txt; evidence kernel/logs/
+// rev-w25-openat2/; pins kernel/tests/r01a-host/src/
+// r_rev_w25_openat2.rs; .gitignore +2 negations
+// !kernel/logs/rev-w25-openat2/**/*.{log,txt}. TRACK-U
+// +1 END row | w25-openat2-rev |. /* Re-aim
+// (rev-w25-openat2): this lane's END decl */
+pub mod r_rev_w25_openat2;

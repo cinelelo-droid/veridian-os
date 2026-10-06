@@ -1,0 +1,84 @@
+rev-w25-openat2 source audit -- merged tip e0c18f769
+
+== merge topology ==
+e0c18f769 3c05ad877 02d2c7b54 Merge feat/w25-openat2 into wave1/integration (union: openat2 RESOLVE_* e2e; stage_span openat2 clause appended after landlock, armed 4054; linux_leg union = full-append both census blocks)
+691901722 IS ancestor of landlock merge 3c05ad877
+
+== merge-window scope (diff --name-only e0c18f769^1..e0c18f769) ==
+.gitignore
+TRACK-U-NATIVE-USERLAND.md
+docs/tracku/W25_OPENAT2.md
+init/src/loader.rs
+kernel/logs/solo-integration/w25-openat2.cmd.txt
+kernel/logs/w25-openat2/carrier-release.host-smp1-m768.cmd.txt
+kernel/logs/w25-openat2/carrier-release.host-smp1-m768.log
+kernel/logs/w25-openat2/comm-head-only.txt
+kernel/logs/w25-openat2/comm-healed.txt
+kernel/logs/w25-openat2/suite-base-failed.txt
+kernel/logs/w25-openat2/suite-base-tail.log
+kernel/logs/w25-openat2/suite-head-failed.txt
+kernel/tests/r01a-host/src/lib.rs
+kernel/tests/r01a-host/src/r_w25_openat2.rs
+tools/linux-guest/pack-w25-openat2-initramfs.sh
+tools/linux-guest/src/w25-openat2-init.c
+tools/linux-guest/src/w25-openat2-uart.h
+vmm_smoke/src/linux_leg.rs
+
+== lane-side scope (diff --name-only 691901722..02d2c7b54) ==
+.gitignore
+TRACK-U-NATIVE-USERLAND.md
+docs/tracku/W25_OPENAT2.md
+init/src/loader.rs
+kernel/logs/solo-integration/w25-openat2.cmd.txt
+kernel/logs/w25-openat2/carrier-release.host-smp1-m768.cmd.txt
+kernel/logs/w25-openat2/carrier-release.host-smp1-m768.log
+kernel/logs/w25-openat2/comm-head-only.txt
+kernel/logs/w25-openat2/comm-healed.txt
+kernel/logs/w25-openat2/suite-base-failed.txt
+kernel/logs/w25-openat2/suite-base-tail.log
+kernel/logs/w25-openat2/suite-head-failed.txt
+kernel/tests/r01a-host/src/lib.rs
+kernel/tests/r01a-host/src/r_w25_openat2.rs
+tools/linux-guest/pack-w25-openat2-initramfs.sh
+tools/linux-guest/src/w25-openat2-init.c
+tools/linux-guest/src/w25-openat2-uart.h
+vmm_smoke/src/linux_leg.rs
+
+== persona rebuild (pack script, this session) ==
+init sha256 294593ae...73f4 -- BYTE-EXACT vs sidecar
+cpio sha256 2dbd9aec...460e -- BYTE-EXACT vs sidecar
+
+== stage_span re-derives (this session, recorded recipe: cargo build -p vmm_smoke --target x86_64-unknown-none --release --features w22-virtio-console + agent.ld RUSTFLAGS) ==
+tree               sha256 (vmm_smoke ELF)                                          PT_LOAD filesz pages      demand  required-limit
+e0c18f769 (merged)  ed3951da893e19e7fef5fde02f62b0ec7e3419606c7695b4b5830e1d734925f8  0x7c000/0xe6e0/0xa9c8 = 124+15+11 = 150   167     4055 > armed 4054  <-- F-W25O2-REV-1
+3c05ad877 (P1)      db991f8b...                                                      0x7b000/0xe638/0xa9c8 = 123+15+11 = 149   166     4054 == armed
+02d2c7b54 (lane)    88ec1300aef936f661259dabd25ea1d6ababd1c2b50fe4633d4431cded231c12  0x7b000/0xe590/0xa9c8 = 123+15+11 = 149   166     4054 == recorded sha BYTE-EXACT
+
+denial site: init/src/loader.rs:4074-4083 `stage_demand = elf_pages + domain_stack_pages(spec) + 1; if !claim_span::stage_demand_fits(spec.stage_span, stage_demand) -> "[loader] staging demand <N> exceeds declared span <base>..<limit>; denied"; return false`
+domain_stack_pages("vmm_smoke.elf") = 16 (init/src/loader.rs:2124); +1 = DDENV page.
+
+== census machinery at merged tip ==
+13256:    let mut w25o2_ini = 0u64;
+13257:    let mut w25o2_set = 0u64;
+13258:    let mut w25o2_oa2 = 0u64;
+13259:    let mut w25o2_bas = 0u64;
+13260:    let mut w25o2_nsl = 0u64;
+13261:    let mut w25o2_xdv = 0u64;
+13262:    let mut w25o2_irt = 0u64;
+13263:    let mut w25o2_nml = 0u64;
+13264:    let mut w25o2_inv = 0u64;
+13265:    let mut w25o2_bnd = 0u64;
+13266:    let mut w25o2_all = 0u64;
+22
+ w25o2 +=1 arms total (expect 22 = 11x2)
+24768:    print("[vmm_smoke] w25o2 done: ini=");
+
+== prov chain order at merged tip ==
+Re-aim (w25-sched
+Re-aim (w25-chroot-pivot
+Re-aim (w25-fanotify
+Re-aim (w25-timerfd
+Re-aim (w25-pidfd
+Re-aim (w25-clone3
+landlock, FEATURED re-measure
+Re-aim (w25-openat2
