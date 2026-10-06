@@ -1851,3 +1851,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # see kernel/logs/rev-w25-statx/.
 !kernel/logs/rev-w25-statx/**/*.log
 !kernel/logs/rev-w25-statx/**/*.txt
+
+# w25-sendfile lane's carrier + gate logs (see
+# kernel/logs/w25-sendfile/).
+!kernel/logs/w25-sendfile/**/*.log
+!kernel/logs/w25-sendfile/**/*.txt

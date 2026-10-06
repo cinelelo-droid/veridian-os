@@ -12517,6 +12517,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_sched", /* Re-aim (w25-sched): this lane's pin mod admitted sorted */ /* Re-aim (corr-w25-sched): F-W25SD-REV-2 -- seat re-sorted from admission order (was after seccomp) */
         "r_w25_scm_rights", /* Re-aim (w25-scm-rights): this lane's pin mod admitted sorted */
         "r_w25_seccomp", /* Re-aim (w25-seccomp): this lane's pin mod admitted sorted */
+        "r_w25_sendfile", /* Re-aim (w25-sendfile): this lane's pin mod admitted sorted */
         "r_w25_signal_delivery", /* Re-aim (w25-signal-delivery): this lane's pin mod admitted sorted */
         "r_w25_signalfd", /* Re-aim (w25-signalfd): this lane's pin mod admitted sorted */
         "r_w25_splice", /* Re-aim (w25-splice): this lane's pin mod admitted sorted */
@@ -13619,6 +13620,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-seccomp-rev |", /* Re-aim (rev-w25-seccomp): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-seccomp |", /* Re-aim (corr-w25-seccomp): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-sched-rev |", /* Re-aim (rev-w25-sched): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-sendfile |", /* Re-aim (w25-sendfile): this lane's ledger row admitted sorted */
         "| w25-signal-delivery |", /* Re-aim (w25-signal-delivery): this lane's ledger row admitted sorted */
         "| w25-signal-delivery-rev |", /* Re-aim (rev-w25-signal-delivery): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-signalfd |", /* Re-aim (w25-signalfd): this lane's ledger row admitted sorted */
@@ -26669,6 +26671,23 @@ pub mod r_w25_tmr6_fixes;
 // hatch.
 /* Re-aim (corr-w25-vfs-links): this lane's END decl */
 pub mod r_corr_w25_vfs_links;
+// w25-sendfile -- the sendfile(2) zero-copy lane (impl leg):
+// file->pipe and file->socketpair transfers proven end to end
+// in the guest, the NULL-offset position advance, the
+// explicit-offset in/out semantics, the partial (EOF-short)
+// accounting, and the six-way refusal taxonomy
+// (-EAGAIN/-ESPIPE/-EINVAL/-EPIPE/-EBADF/-EFAULT); persona
+// tools/linux-guest/src/w25-sendfile-init.c, census arms in
+// vmm_smoke/src/linux_leg.rs, pins
+// kernel/tests/r01a-host/src/r_w25_sendfile.rs, doc
+// docs/tracku/W25_SENDFILE.md, sidecar
+// kernel/logs/solo-integration/w25-sendfile.cmd.txt, carrier
+// log kernel/logs/w25-sendfile/carrier-release.host-smp1-m768.log;
+// gitignore !kernel/logs/w25-sendfile/**/*.{log,txt}. TRACK-U
+// +1 END row | w25-sendfile |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-sendfile): this lane's END decl */
+pub mod r_w25_sendfile;
 
 // Lane corr-w25-statfs (corr/w25-statfs) -- the corrective
 // leg of review/w25-statfs (REVISE 0C/0M/0m/3nn): closes

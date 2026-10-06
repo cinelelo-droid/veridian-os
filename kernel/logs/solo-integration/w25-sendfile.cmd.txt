@@ -1,0 +1,242 @@
+TRACK:     w25-sendfile (first sendfile(2) zero-copy
+           transfer path end-to-end in the guest:
+           file->pipe AND file->socketpair legs through
+           the kernel's own copy path, byte-exact drains,
+           the offset in/out semantics + NULL-offset
+           file-position advance, EOF-short partial
+           accounting, and the refusal taxonomy
+           -ESPIPE/-EPIPE/-EINVAL/-EAGAIN/-EBADF/-EFAULT)
+TIMESTAMP: 2026-10-06T20:44Z carrier run; records
+           finalized same day
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as
+           w3/w7's, nested-VMX-KVM-Intel backend,
+           qemu -cpu host -m 768 -smp 1)
+BASE:      3e585d6c60807cd02a9ce4c985c6fd03a20bb24d
+           (integrator heal on the corr-w25-vfs-links
+           union tip -- the wave1/integration tip at
+           branch cut)
+BRANCH:    feat/w25-sendfile
+COMMITS:   single commit; see git log feat/w25-sendfile
+PR:        opened against wave1/integration (URL in
+           TRACK-U row's git metadata / PR description)
+
+VERDICT:   FIXED -- all twenty stage marks green
+           end-to-end on real KVM: file->pipe and
+           file->socket transfers 8192 bytes byte-exact
+           (drn eq=1 / rcv eq=1 -- the kernel's own copy
+           path, no userspace bounce), *offset advanced
+           100->2100 with fd position untouched (pos=0),
+           NULL-offset advanced the fd position 0->8192
+           (adv pos=8192), EOF-short req 8192 -> rc 2048
+           pos->8192, NONBLOCK-full ring 65536 -> -EAGAIN,
+           pipe-in &offset -> -ESPIPE, the same in_fd NULL
+           offset -> -EINVAL, *offset=-5 -> -EINVAL,
+           O_APPEND out -> -EINVAL, closed peer under
+           SIG_IGN -> -EPIPE, in_fd 42 -> -EBADF, offset
+           ptr 0xdeadb000 -> -EFAULT; ledger sf=12 sg=4
+           rf=8 exact; census recount all 1s.
+
+CONTRACT:  sendfile(2) x86_64 nr 40, args (out_fd, in_fd,
+           off_t* offset, size_t count). The measured
+           surface: (1) file->pipe NULL-offset transfer
+           with fd-position advance; (2) file->pipe
+           &offset in/out (write-back start+count, fd
+           position untouched); (3) file->socketpair
+           NULL-offset; (4) EOF-short partial accounting;
+           (5) NONBLOCK ring-full -EAGAIN; (6) the refusal
+           taxonomy's full six shapes.
+
+PERSONA:
+  tools/linux-guest/src/w25-sendfile-init.c +
+  tools/linux-guest/src/w25-sendfile-uart.h (over the
+  shared w25-proc-uart.h), built -static -nostdlib by
+  tools/linux-guest/pack-w25-sendfile-initramfs.sh
+  (index mode 100755).
+  init ELF sha256
+  4651f09ff04d43f7224fad7e9b632d17d57f19c8cc1086e74dc13963bbbaba48
+  (15280 bytes -- inside the payload window shared with
+  the bzImage); initramfs cpio sha256
+  6418383a6320c64a90b3337fdc0376b3c5b2ce1b6ec43f477d8bcad734a42d46
+  initramfs census (newc members, ino= verbatim):
+    ino=256 dev       ino=1792 proc   ino=2048 tmp
+    ino=512 init      ino=768 dev/console
+    ino=1024 dev/null ino=1280 dev/ttyS0
+    ino=2304 dev/vda  ino=2560 dev/vda1
+    ino=2816 disk.img (196608 B)
+  FEATURED union ELF (the carrier binary, verbatim
+  RUSTFLAGS rebuild on this lane tree) sha256
+  4f546157a5d39a087d69e290116dd8101ffb85a274c8a9827b6333c7a1a6a90e
+  -- 173 PT_LOAD pages (146+16+11) = demand 190 ->
+  loader band armed 3888..4078 (limit 4077 -> 4078) in
+  the mega-line `Re-aim (w25-sendfile union, FEATURED
+  re-measure)` clause; the run-root build re-hashed the
+  same sha -- the measured ELF IS the carrier ELF.
+  disk.img: MBR @sector0, VERIDIAN-W25SN-IMG tag
+  @sector1, zeroed gap sectors 2..127, 128 KiB ext2
+  @LBA128 via `mke2fs -b 1024 -N 16 -O none -L W25SN
+  -U 00000000-0000-0000-0000-0000000000f9` +
+  E2FSPROGS_FAKE_TIME=0; fs.img sha256 this run
+  e3f87f154199cee05b608ebb323efb08f0d9f633b2ded1ae0ac6ac058da6624b
+  (reproducibly-generated, NOT byte-deterministic --
+  the s_hash_seed class charged in rev-w25-inotify).
+
+HOST-PROBE (before the guest run, 6.8.0-1061-aws under
+sudo unshare, probe sources in /tmp/w25snd/probe*.c --
+  session-local scratch, the evidence is the verdict
+  set below):
+  file->pipe NULL rc=8192 pos->8192;
+  file->pipe &off 100 -> rc 2000, offv 2100, pos
+    untouched;
+  file->sock rc=8192;
+  pipe-in NULL -> -EINVAL(22); pipe-in &off ->
+    -ESPIPE(29)  [the ESPIPE check is offset-gated];
+  sock-in NULL -> -EINVAL; sock-in &off -> -ESPIPE;
+  closed-peer sock -> -EPIPE(32) ONLY after SIGPIPE is
+    ignored via rt_sigaction (act[4], sigsetsize 8);
+  NONBLOCK pipe full (ring capacity 65536) -> -EAGAIN;
+  *offset=-5 -> -EINVAL; O_APPEND out -> -EINVAL;
+  unopened in_fd -> -EBADF(9); unmapped offset ptr ->
+    -EFAULT(14);
+  EOF-short (pos 6144, req 8192) -> rc 2048, pos->8192
+    (NULL) / offv->8192 pos untouched (&off);
+  NB sock 300000 req -> rc 262144 partial.
+  The guest kernel ran the same wire field-for-field.
+
+WIRE DAMAGE disclosed (record-side): one of the two
+  w25snz hush marks carries garbled bytes on the wire --
+  :44495 `[guest] ve1ridian-ldd guest: w25snz echo-off
+  rc=0` (leading `1` shredded into `veridian`; rc=0
+  reads clean and the verdict is used verbatim). The
+  garble is named here rather than normalized -- the
+  w25iz/splice precedent's disclosure class. Every
+  counted w25snd mark is clean on the wire.
+
+FOREIGN STAGED FEEDS:
+  The carrier stages a UART input feed for the
+  w22-virtio-console persona; this lane's persona opens
+  /dev/ttyS0 ONLY for the TCSETS echo-off during hush()
+  and never reads the console -- delivered-and-
+  unconsumed, inert by construction. Recorded, not
+  asserted. The sibling lanes' mark-driven censuses
+  print all-zero on this run (the `[vmm_smoke] w25**
+  done:` lines zeroed: w25nl, w25pv, w25kc, w25ma,
+  w25cp, w25xa, w25uf, w25it, w25sr, w25mr, w25mad,
+  w25pp, w25fa, w25fsd, w25fs, w25fu, w25vl, w25st) --
+  honest zeros: the wire never saw their marks under
+  this initramfs (each lane's marks live in its own
+  persona's initramfs).
+
+CARRIER invocation (run from repo root):
+  tools/linux-guest/build.sh   # buildroot-2026.08,
+    linux 7.1.13, kernel sha256
+    87aaca4164ea9d5c8085854953018263f7963f07c22e73a2a2185cc98c581c34
+    (overwrites target/linux-guest/initramfs.cpio with
+    stock at its end -- the pack MUST run after it)
+  sudo -n chmod a+rw /dev/kvm  # one-time per boot
+  tools/linux-guest/pack-w25-sendfile-initramfs.sh \
+    target/linux-guest/initramfs.cpio
+  VMM_SMOKE_FEATURES=w22-virtio-console \
+    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+    --cpu host --smp 1 --memory 768 --release \
+    --timeout 3600 --run-root \
+    /home/ubuntu/.devin-files/w25snd-run \
+    --log kernel/logs/w25-sendfile/carrier-release.host-smp1-m768.log
+  QEMU: qemu-system-x86_64 -accel kvm -cpu host -m 768M
+  -smp 1 -serial stdio -no-reboot -no-shutdown + OVMF
+  pflash; iteration 1 terminal_marker=observed,
+  overall marker_misses=0, runner exit 0, log sha256
+  9f2d65163b82ce4b29a6fb8b012588f7bd65ddcaf483f53281553f48d92bb723,
+  122,180 lines. Ordering followed the statfs lane's
+  recorded lesson: measure -> re-aim -> run -- the
+  census arms landed in linux_leg.rs and the band was
+  re-aimed to 4078 BEFORE this carrier pass, so the
+  union ELF staged clean (demand 190 <= armed band's
+  headroom).
+  w22 virtio-blk witness on the wire:
+  `[vmm_smoke] w22 img staged bytes=196608 sectors=384
+  off=0x4054` -- the VMM staged this lane's own
+  disk.img (384 sectors = 128KiB fs @LBA128 + 128-sector
+  head).
+
+VERBATIM WIRE (the guest marks, line numbers in the
+  carrier log; hush marks uncounted, every `w25snd
+  <stage>` mark emitted only after its own rc check):
+  :44495 [guest] ve1ridian-ldd guest: w25snz echo-off rc=0
+         (garbled on the wire -- disclosed above)
+  :45537 [guest] veridian-ldd guest: w25snz mounts=0
+  :46817 [guest] w25snd ini pid=1 ppid=0
+  :47903 [guest] w25snd pw tries=0
+  :49606 [guest] w25snd mnt rc=0 dev=vda1 fstype=ext4
+  :51107 [guest] w25snd mkf sfd=3 dfd=4 n=8192
+  :52885 [guest] w25snd pip rc=0 skrc=0 r=5 w=6 s0=7 s1=8
+  :54134 [guest] w25snd sfp rc=8192 ok=1
+  :55544 [guest] w25snd drn n=8192 eq=1 ok=1
+  :56846 [guest] w25snd adv pos=8192 ok=1
+  :58928 [guest] w25snd off rc=2000 offv=2100 pos=0 n=2000 eq=1 ok=1
+  :60208 [guest] w25snd sfs rc=8192 ok=1
+  :61607 [guest] w25snd rcv n=8192 eq=1 ok=1
+  :63779 [guest] w25snd prt req=8192 rc=2048 pos=8192 drn=2048 eq=1 ok=1
+  :65654 [guest] w25snd eag fill=65536 rc=-11 drn=65536 ok=1
+  :66881 [guest] w25snd esp rc=-29 ok=1
+  :68443 [guest] w25snd eiv a=-22 b=-22 c=-22 ok=1
+  :69701 [guest] w25snd epi rc=-32 ok=1
+  :70906 [guest] w25snd ebd rc=-9 ok=1
+  :72183 [guest] w25snd eft rc=-14 ok=1
+  :73670 [guest] w25snd cnt sf=12 sg=4 rf=8 ok=1
+  :77649 [guest] w25snd all pw=1 mnt=1 mkf=1 pip=1 sfp=1 drn=1 adv=1 off=1 sfs=1 rcv=1 prt=1 eag=1 esp=1 eiv=1 epi=1 ebd=1 eft=1 ok=1
+  CENSUS (vmm_smoke-side recount, both THR-arm and
+  tail-flush sites counted identical):
+  [vmm_smoke] w25snd done: ini=1 pw=1 mnt=1 mkf=1 pip=1
+    sfp=1 drn=1 adv=1 off=1 sfs=1 rcv=1 prt=1 eag=1
+    esp=1 eiv=1 epi=1 ebd=1 eft=1 cnt=1 all=1 sf=12
+    sg=4 rf=8
+  w18 live syscall window independently observed the
+  eft probe twice: `w18 live nr=40 ip=0x401f49 di=0x6
+  si=0x3 dx=0xdeadb000 ax=0xffffffffffffffda hits=2`
+  (sendfile(out=6,in=3,off=0xdeadb000) -- the guest's
+  own kernel answered -EFAULT; the -ENOSYS stamp in ax
+  is the VMM door's entry witness, not the guest's
+  verdict).
+
+GATES (verbatim):
+  - paired base/head r01a-host suite
+    (`cd /tmp && RUST_MIN_STACK=16777216
+    R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<iso>
+    cargo test --manifest-path
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib`):
+    HEAD `test result: FAILED. 11676 passed; 945
+    failed; 22 ignored` -- all 8 r_w25_sendfile pins
+    green; BASE (detached worktree @3e585d6c6)
+    `11749 passed; 864 failed; 22 ignored`; comm
+    diff: BASE-ONLY = 0 (no foreign regression);
+    HEAD-ONLY = 81, every name inside the sanctioned
+    successor-scope classes -- superseded
+    stage_span/stage_span_chain_verbatim/census
+    bookkeeping pins binding the pre-union armed
+    literal 4077, committed-delta
+    corr_scope_*/rev scope/record pins re-derived on
+    this lane's new delta, and defect_* residual pins.
+  - bash tools/check-abi-freeze.sh:
+    `PASS (bound proof @ 3553a7e24ba7)
+    (amendment-backed drift): 8 drifted row(s)
+    covered by 1 new marker(s)` / `PASS: no
+    manifest-touching commits since latest gated
+    manifest commit` / `PASS: frozen surface identical
+    to committed manifest`
+  - cargo build -p vmm_smoke --target
+    x86_64-unknown-none --release --features
+    w22-virtio-console: clean, 24.72s inside the
+    carrier's own build phase (the standalone
+    agent.ld measure build 28.59s, same sha
+    4f546157..)
+  - gcc -static -nostdlib persona build: clean rc=0
+    (only shared w25-proc-uart.h unused-function
+    warnings -- inherited surface)
+  - bash -n pack + full pack run: cpio 213504 B, 10
+    newc members all present, cpio sha 6418383.,
+    init ELF sha 4651f0..
+  - rustfmt --edition 2021 own files (pin + lib.rs
+    admits hand-checked; never cargo fmt -- the repo
+    carries pre-existing non-fmt files)
+  - US-ASCII clean on all authored files (LC_ALL=C
+    grep -P '[^\x00-\x7F]' empty)
