@@ -85,9 +85,18 @@ The lane proves the whole contract honestly:
 
 Marks ride the whole-line COM1 ledger: `w25fu <stage>
 <fields> ok=N`, emitted AFTER each stage's own rc check --
-on failure the stage mark is skipped, a `w25fu <stage> fail`
-abort line emits, and the persona parks; every counted mark
-is a singleton on the wire. The `w25fw` hush preamble
+on failure the counted mark still emits carrying ok=0
+FIRST, and only then does the `w25fu <stage> fail` abort
+line flush and park the persona (mark-then-fail order).
+Fail + park exist only at the map/crt/unm stages -- the
+other ten stages carry no abort site at all, so a failed
+check there emits its ok=0 mark and the persona continues
+(the `all` aggregate carries the 0). Every counted mark is
+a singleton on this green wire; under the deliberate
+`contains("w25fu <stage> ")` census alias an aborted stage
+would count TWICE (the ok=0 mark plus the fail line), so
+the each-stage-once rationale holds only on the green
+wire. The `w25fw` hush preamble
 (printk-mute / echo-off / mounts / dbg) is a separate
 prefix, uncounted. The persona never forks (pid 1, single
 COM1 writer); the waker is a clone()ed thread on the same

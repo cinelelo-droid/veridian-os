@@ -11763,6 +11763,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_fifo_pipe", /* Re-aim (corr-w25-fifo-pipe): corr pin mod admitted sorted */
         "r_corr_w25_fork_exec", /* Re-aim (corr-w25-fork-exec): corr pin mod admitted sorted */
         "r_corr_w25_fsync_dir", /* Re-aim (corr-w25-fsync-dir): corr pin mod admitted sorted */
+        "r_corr_w25_futex", /* Re-aim (corr-w25-futex): corr pin mod admitted sorted */
         "r_corr_w25_getrandom", /* Re-aim (corr-w25-getrandom): corr pin mod admitted sorted */
         "r_corr_w25_inotify", /* Re-aim (corr-w25-inotify): corr pin mod admitted sorted */
         "r_corr_w25_io_uring", /* Re-aim (corr-w25-io-uring): corr pin mod admitted sorted */
@@ -13529,6 +13530,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-futex |", /* Re-aim (w25-futex): this lane's ledger row admitted sorted */
         "| corr-w25-fsync-dir |", /* Re-aim (corr-w25-fsync-dir): corr ledger row admitted pair-adjacent to the review row */
         "| w25-futex-rev |", /* Re-aim (rev-w25-futex): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-futex |", /* Re-aim (corr-w25-futex): corr ledger row admitted pair-adjacent to the review row */
         "| w25-getrandom |", /* Re-aim (w25-getrandom): this lane's ledger row admitted sorted */
         "| w25-getrandom-rev |", /* Re-aim (rev-w25-getrandom): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-getrandom |", /* Re-aim (corr-w25-getrandom): corr ledger row admitted sorted (pair-adjacent to the review row) */
@@ -26524,3 +26526,24 @@ pub mod r_rev_w25_futex;
 // hatch.
 /* Re-aim (corr-w25-syncfs): this lane's END decl */
 pub mod r_corr_w25_syncfs;
+
+// LANE corr-w25-futex -- the corrective leg closing the
+// single finding of rev-w25-futex (REVISE 0C/0M/0m/1nn):
+// the lane doc + impl sidecar's failure-path prose now
+// records the persona's true emit discipline -- every
+// stage mark flushes carrying ok=0 BEFORE any `w25fu
+// <stage> fail` line (mark-then-fail, never
+// mark-skipped), fail + park exist only at the
+// map/crt/unm stages, and under the shared
+// `w25fu <stage> ` census prefix an aborted stage counts
+// TWICE, scoping the each-once claim to the green wire.
+// Pins kernel/tests/r01a-host/src/r_corr_w25_futex.rs;
+// corr doc docs/tracku/CORR_W25_FUTEX.md; sidecar
+// kernel/logs/solo-integration/corr-w25-futex.cmd.txt;
+// gate logs kernel/logs/corr-w25-futex/*; gitignore
+// !kernel/logs/corr-w25-futex/**/*.{log,txt}. TRACK-U
+// +1 END row | corr-w25-futex |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (corr-w25-futex): this lane's END decl */
+pub mod r_corr_w25_futex;
