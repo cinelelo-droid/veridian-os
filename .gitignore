@@ -1641,3 +1641,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/corr-w25-userfaultfd/).
 !kernel/logs/corr-w25-userfaultfd/**/*.log
 !kernel/logs/corr-w25-userfaultfd/**/*.txt
+
+# w25-mremap lane's carrier + gate logs (see
+# kernel/logs/w25-mremap/).
+!kernel/logs/w25-mremap/**/*.log
+!kernel/logs/w25-mremap/**/*.txt
