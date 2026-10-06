@@ -1,0 +1,26 @@
+=== rev-w25-itimer stage_span re-measure ===
+recipe: RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" cargo build -p vmm_smoke --target x86_64-unknown-none --release --features w22-virtio-console
+
+=== HEAD (3979ed0d1, the merged tip under review) ===
+176742b73f319b750ca264e3023e91802b895e029759229c59ae0945eb4093aa  target/x86_64-unknown-none/release/vmm_smoke
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x086000 0x086000 R E 0x1000
+  LOAD           0x087000 0x0000000000486000 0x0000000000486000 0x00f078 0x00f078 R   0x1000
+  LOAD           0x097000 0x0000000000496000 0x0000000000496000 0x00a9c8 0x00a9c8 RW  0x1000
+PT_LOAD ceil(filesz/4096) page-spans: 0x86000=134 + 0xf078=16 + 0xa9c8=11 = 161 pages
+demand = 161 + 16 stack + 1 DDENV = 178
+required limit = 3888 + 178 = 4066; armed literal = 4066 (178 slots) -- COVERED, fence headroom 4066..4096 holds
+sha256 176742b73f319b750ca264e3023e91802b895e029759229c59ae0945eb4093aa == the clause's recorded merged-tip sha -- byte-exact, the re-measure is TRUE
+
+=== PARENT (8233b8031, integration-side parent / the tip the clause transitions FROM) ===
+57ea3bd01396864b4c8680cf82172d72f049d1d041da046d25d428268b2da56c  base-target/x86_64-unknown-none/release/vmm_smoke
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x085000 0x085000 R E 0x1000
+  LOAD           0x086000 0x0000000000485000 0x0000000000485000 0x00ef08 0x00ef08 R   0x1000
+  LOAD           0x095000 0x0000000000494000 0x0000000000494000 0x00a9c8 0x00a9c8 RW  0x1000
+PT_LOAD ceil: 0x85000=133 + 0xef08=15 + 0xa9c8=11 = 159 pages = demand 176
+sha256 57ea3bd01396864b4c8680cf82172d72f049d1d041da046d25d428268b2da56c == the F-W25UF-REV-1 heal clause's recorded healed measure -- the healed baseline is the real parent ELF
+armed literal at parent: limit: 4064 (the heal's 4063 -> 4064 transition already landed)
+
+=== the clause's recorded transition vs the true one (F-W25IT-REV-4) ===
+clause (init/src/loader.rs tail): "grew the union ELF three pages (first LOAD 132 -> 134, second 15 -> 16) ... 161 PT_LOAD pages (134+16+11) = demand 178 ... limit 4063 -> 4066"
+true at the merge: first LOAD 133 -> 134, second 15 -> 16 = +2 pages (159 -> 161); demand 176 -> 178; armed 4064 -> 4066
+the clause's baseline is the PRE-HEAL uf state (132+15+11 = 158 pages on the xattr-era tip 62ef731dd, armed 4063) -- the lane-frame transition 4063 -> 4066 / +3 pages was true at its own fuse, but in the merged ledger it records a transition the merge never made: parent armed 4064 (verified), true growth +2 pages (159 -> 161), true demand 176 -> 178. The grafted heal clause immediately before it already records "limit 4063 -> 4064", so the merged ledger contradicts itself across two adjacent clauses

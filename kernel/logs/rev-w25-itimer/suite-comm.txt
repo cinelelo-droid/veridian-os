@@ -1,0 +1,112 @@
+# rev-w25-itimer paired suite comm -- base = detached
+# 8233b8031 (the wave1/integration parent of the reviewed
+# merge; the reviewed tree IS merge tip 3979ed0d1), head =
+# review/w25-itimer tip carrying this review's record files.
+# The suite is intentionally self-referential: the comm +
+# failed files must exist on head for the bookkeeping pins,
+# so the measured run held the bootstrap
+# suite_second_pass_honest red (the in-tree comm was a stub
+# at measure time) -- it flips green once this committed
+# file records the honest set.
+#
+# Measured tails:
+#   base (detached 8233b8031): test result: FAILED.
+#     11259 passed; 916 failed; 19 ignored  (185.26s)
+#   head (review tip):         test result: FAILED.
+#     11327 passed; 877 failed; 19 ignored  (153.11s)
+# per-leg CARGO_TARGET_DIR; RUST_MIN_STACK=16777216;
+# R01A_HOST_REPO_ROOT=<wt>; `cargo test --manifest-path
+# <wt>/kernel/tests/r01a-host/Cargo.toml --lib`
+#
+# the head set classifies: the six defect_* pins assert
+# FIXED states and are red-by-design until the corr lane;
+# suite_second_pass_honest is the self-referential
+# bootstrap (red at measure time because this file was a
+# stub then); the foreign seven are the merge's own
+# committed-delta trips -- the itimer clause + armed
+# `limit: 4066` displaced pinned literals in the xattr/uf
+# stage_span + loader-clause family (r_w25_xattr
+# stage_span_reaimed; r_rev_w25_xattr stage_span_chain_
+# verbatim + defect_n_w25xa_rev2; r_rev_w25_userfaultfd
+# stage_span_chain_verbatim + defect_C_w25uf_rev1;
+# r_corr_w25_xattr corr_bookkeeping + corr_rev2_loader_
+# clause_singleton) -- sanctioned ambient classes, the
+# corr lanes' re-aims own them.
+#
+# the base set classifies: the corrupt U-ledger row
+# `||||||| 601faa43e` sat at base's TRACK-U :1375 and
+# tripped every ledger_row_at_end/sidecar-family pin --
+# the merge's clean tracker removed it, so all 53 heal
+# ambiently at head (plus the audit-merge defect_* and
+# merge_unions_verified / zero_unowned_production_bytes
+# committed-delta classes).
+#
+# head-only
+r_corr_w25_xattr::tests::corr_bookkeeping
+r_corr_w25_xattr::tests::corr_rev2_loader_clause_singleton
+r_rev_w25_itimer::tests::defect_m_w25it_rev1_prefuse_zero_own_module
+r_rev_w25_itimer::tests::defect_n_w25it_rev2_cnt_door_maps
+r_rev_w25_itimer::tests::defect_n_w25it_rev3_field_misreads
+r_rev_w25_itimer::tests::defect_n_w25it_rev4_stage_span_provenance
+r_rev_w25_itimer::tests::defect_n_w25it_rev5_zeroed_census
+r_rev_w25_itimer::tests::defect_n_w25it_rev6_si_timer_literal
+r_rev_w25_itimer::tests::suite_second_pass_honest
+r_rev_w25_userfaultfd::tests::defect_C_w25uf_rev1_stage_span_under_armed
+r_rev_w25_userfaultfd::tests::stage_span_chain_verbatim
+r_rev_w25_xattr::tests::defect_n_w25xa_rev2_loader_clause_dup
+r_rev_w25_xattr::tests::stage_span_chain_verbatim
+r_w25_xattr::tests::stage_span_reaimed
+# base-only
+r_arch_corr::tests::ledger_row_at_end_and_sidecar_fields
+r_arch_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+r_audit_merge11_w1::tests::defect_am11_1_conflict_marker_leak
+r_audit_merge30::tests::defect_am30_1_tracku_residual_markers_healed
+r_audit_merge33::tests::defect_m_am33_1_tracku_marker_replay
+r_audit_merge7::tests::merge_unions_verified
+r_boot_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+r_cap_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+r_cnode_audit1::tests::ledger_row_at_end_and_sidecar_fields
+r_g18_r1_corr::tests::report_row_sidecar_and_own_mod
+r_iommu_audit1::tests::ledger_row_at_end_and_sidecar_fields
+r_iommu_corr::tests::ledger_row_at_end_and_sidecar_fields
+r_iommu_r1_corr::tests::corr_report_ledger_row_and_sidecar_present
+r_iommu_rev1::tests::report_shape_verdict_ledger_sidecar
+r_ipc_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+r_ipc_rev1::tests::rev1_ledger_row_at_end_whitelist_propagation_and_sidecar
+r_lo_audit1::tests::ledger_row_at_end_and_sidecar_fields
+r_lo_corr::tests::ledger_row_at_end_and_sidecar_fields
+r_lo_rev1::tests::ledger_row_at_end_and_sidecar_fields
+r_pci_audit1::tests::ledger_row_at_end_and_sidecar_fields
+r_pci_corr::tests::ledger_row_at_end_and_sidecar_fields
+r_pci_rev1::tests::ledger_row_at_end_and_sidecar_fields
+r_pci_rev1_corr::tests::corr_report_ledger_row_and_sidecar_present
+r_plat_audit1::tests::ledger_row_at_end_and_sidecar_fields
+r_plat_corr::tests::ledger_row_at_end_and_sidecar_fields
+r_plat_rev1::tests::ledger_row_at_end_and_sidecar_fields
+r_plat_wire1::tests::ledger_row_at_end_and_sidecar_fields
+r_plat_wire2::tests::report_ledger_end_sidecar_lastmod
+r_plat_wire2_rev::tests::ledger_row_end_and_sidecar_fields
+r_plat_wire_r1_corr::tests::corr_report_ledger_row_and_sidecar_present
+r_plat_wire_rev1::tests::ledger_row_end_and_sidecar_fields
+r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+r_sch_corr::tests::ledger_row_at_end_and_sidecar_fields
+r_sch_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+r_sch_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+r_sys_corr1::tests::ledger_row_at_end_and_sidecar_fields
+r_sys_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+r_sys_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+r_tcb_audit1::tests::ledger_row_at_end_and_sidecar_fields
+r_tcb_corr::tests::corr_report_ledger_row_and_sidecar_present
+r_tcb_r1_corr::tests::corr_report_ledger_row_and_sidecar_present
+r_tcb_rev1::tests::report_ledger_row_and_sidecar
+r_ulib_corr::tests::ledger_row_at_end_and_sidecar_fields
+r_ulib_r1_corr::tests::ledger_row_at_end_and_sidecar_fields
+r_ulib_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+r_urt_audit1::tests::ledger_row_at_end_and_sidecar_fields
+r_urt_corr::tests::ledger_row_at_end_and_sidecar_fields
+r_urt_r1_corr::tests::report_ledger_sidecar_and_last_mod
+r_urt_rev1::tests::report_ledger_sidecar_and_last_mod
+r_virt_corr::tests::ledger_row_at_end_and_sidecar_fields
+r_virt_r1_corr::tests::position_ledger_and_sidecar
+r_virt_rev1::tests::rev1_ledger_row_at_end_and_sidecar_fields
+r_vmm_audit1::tests::ledger_row_at_end_and_sidecar_fields
