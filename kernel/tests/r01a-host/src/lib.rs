@@ -11767,6 +11767,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_memfd_seal", /* Re-aim (corr-w25-memfd-seal): corr pin mod admitted sorted */
         "r_corr_w25_mmap_fault", /* Re-aim (corr-w25-mmap-fault): corr pin mod admitted sorted */
         "r_corr_w25_mount_fs", /* Re-aim (corr-w25-mount-fs): corr pin mod admitted sorted */
+        "r_corr_w25_netlink_route", /* Re-aim (corr-w25-netlink-route): corr pin mod admitted sorted */
         "r_corr_w25_posix_mq", /* Re-aim (corr-w25-posix-mq): corr pin mod admitted sorted */
         "r_corr_w25_posix_timer", /* Re-aim (corr-w25-posix-timer): corr pin mod admitted sorted */
         "r_corr_w25_pthread", /* Re-aim (corr-w25-pthread): corr pin mod admitted sorted */
@@ -13481,6 +13482,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-mount-fs-rev |", /* Re-aim (rev-w25-mount-fs): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-netlink-route |", /* Re-aim (w25-netlink-route): this lane's ledger row admitted sorted */
         "| w25-netlink-route-rev |", /* Re-aim (rev-w25-netlink-route): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-netlink-route |", /* Re-aim (corr-w25-netlink-route): corr ledger row admitted sorted (pair-adjacent to the review row) */
         "| w25-openat2 |", /* Re-aim (w25-openat2): this lane's ledger row admitted sorted */
         "| w25-openat2-rev |", /* Re-aim (rev-w25-openat2): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-pidfd |", /* Re-aim (w25-pidfd): this lane's ledger row admitted sorted */
@@ -25382,3 +25384,32 @@ pub mod r_corr_w25_io_uring;
 // negations; TRACK-U +1 END row | w25-netlink-route-rev |.
 /* Re-aim (rev-w25-netlink-route): this lane's END decl */
 pub mod r_rev_w25_netlink_route;
+
+// LANE corr-w25-netlink-route -- the corrective leg
+// closing the four findings of rev-w25-netlink-route
+// (docs/tracku/reviews/w25-netlink-route.md, REVISE
+// 0C/0M/0m/4nn). All nn record-surface falsities:
+// F-W25NL-REV-1 the impl sidecar's socket gloss (ctl=3
+// is the single control socket's fd -- one socket for
+// every ioctl + SIOCADDRT, closed last :1057; fd=4
+// BECAUSE ctl=3 open); F-W25NL-REV-2 the sidecar's
+// cpio size (16,384 -> the sha-exact artifact's true
+// 16,896 = 33 newc blocks); F-W25NL-REV-3 the TRACK-U
+// impl row's test count (9 -> the pin file's real 8);
+// F-W25NL-REV-4 the disclosed paired-diff count (the
+// lane record's count corrected to the committed
+// comm-head-only.txt's true 34). Record surfaces only
+// -- zero production bytes: corr doc
+// docs/tracku/CORR_W25_NETLINK_ROUTE.md; sidecar
+// kernel/logs/solo-integration/
+// corr-w25-netlink-route.cmd.txt; gate logs
+// kernel/logs/corr-w25-netlink-route/; pins
+// kernel/tests/r01a-host/src/r_corr_w25_netlink_route.rs
+// re-derive the healed states. .gitignore +2
+// negations !kernel/logs/corr-w25-netlink-route/
+// **/*.{log,txt}. TRACK-U +1 END row
+// | corr-w25-netlink-route |. Decl at END -- every
+// prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (corr-w25-netlink-route): this lane's END decl */
+pub mod r_corr_w25_netlink_route;
