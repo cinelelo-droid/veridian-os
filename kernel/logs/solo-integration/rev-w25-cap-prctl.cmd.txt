@@ -1,0 +1,252 @@
+# rev-w25-cap-prctl -- hostile independent review of
+# w25-cap-prctl (merged at 498856080 onto wave1/integration;
+# parents 880db3f871 integration / ebcc4722a lane; lane base
+# d588a472d, lane tip 56f4879d4 pre-fuse). Sidecar file: the
+# solo-integration convention is a cmd.txt per lane -- this
+# records what was re-derived and the live-check read-out.
+
+TIMESTAMP: 2026-10-06 UTC (hostile re-derivation + paired suite)
+BRANCH:    review/w25-cap-prctl (off wave1/integration tip
+           25a45ab45 -- the corr-w25-process-vm merge)
+LANE:      w25-cap-prctl-rev
+PR BASE:   wave1/integration
+VERDICT:   REVISE -- 0C/0M/0m/4nn; the findings are all
+           record-surface falsities (nn), lane-owned or
+           merge-authored. Every mechanism, evidence and
+           bookkeeping claim verified TRUE.
+
+REVIEWED SURFACES (committed tree, never trusted):
+  kernel/tests/r01a-host/src/r_w25_cap_prctl.rs        impl pins
+  tools/linux-guest/src/w25-cap-prctl-init.c         persona main
+  tools/linux-guest/src/w25-cap-prctl-uart.h         uapi door
+  tools/linux-guest/pack-w25-cap-prctl-initramfs.sh  packer
+  docs/tracku/W25_CAP_PRCTL.md + TRACK-U row + lib.rs
+  init/src/loader.rs stage_span mega-line (armed limit: 4062)
+  .gitignore (the committed diff3 marker block, F-4)
+  kernel/logs/w25-cap-prctl/carrier-release.host-smp1-m768.log
+    sha256 0f0bcf7374032a571edbb536ae4912faf96fb23f2cfb9ba7e3bde81aeca3db1f
+    95,148 lines; cmd.txt marker_misses=0, exit_status=0,
+    iter1_log_sha256 match, smp=1 memory_mib=768
+    mode=linux-guest-carrier; teardown :95148.
+
+FINDINGS:
+  F-W25CAP-REV-1 (nn, record-only)  "the sixteen w25cp
+    census arms" miscounts the machinery on three record
+    surfaces: lane doc :93-94, loader armed clause
+    init/src/loader.rs:2804, impl pin doc comment :92 and
+    :593. The leg arms FIFTEEN scans per site -- the 14
+    stage marks plus the bnd refusal door (30
+    `contains("w25cp ` arms across the THR-line drain and
+    the tail-flush mirror); the pin's own comment at :138
+    says "the same fifteen scans". The doc's own body is
+    honest (:62 "all fourteen stage marks plus the
+    refusal-door counter"). Copy-paste carry-over of the
+    w25-mount-api clause. FIXED = all three surfaces read
+    fifteen (14 stages + bnd). Pin:
+    defect_n_w25cap_rev1_census_arm_count.
+  F-W25CAP-REV-2 (nn, record-only)  The lane sidecar's
+    `get` bullet (:57-58) glosses the capget read-out
+    `e=ffffffff p=ffffffff e2=000001ff p2=000001ff` as "a
+    full bounding set ... all 41 caps". Those are the
+    EFFECTIVE and PERMITTED masks of pid 1's two
+    capget(VERSION_3) datap buffers; the bounding set is
+    cap_bset, read at brd via PR_CAPBSET_READ (cap=22
+    rc=1). Same class as rev-w25-keyctl's clk= gloss.
+    FIXED = the bullet names the masks effective+permitted
+    and drops the bounding-set claim. Pin:
+    defect_n_w25cap_rev2_sidecar_bset_gloss.
+  F-W25CAP-REV-3 (nn, record-only)  Doc :9-13 claims the
+    comm name doors "were all unexercised until this
+    persona" and the impl pin comment claims "the per-task
+    prctl doors were unexercised". Overbroad: w25-acct's
+    kid already ran W25_PR_SET_NAME "w25ackid"
+    (tools/linux-guest/src/w25-acct-init.c :171) with the
+    kernel-verified `comm=w25ackid ok=1` read-back, and
+    w25-landlock/w25-seccomp drove PR_SET_NO_NEW_PRIVS.
+    Only PR_GET_NAME's read-back door was novel. FIXED =
+    the claim scopes to the unexercised doors or names the
+    prior acct exercise. Pin:
+    defect_n_w25cap_rev3_comm_door_novelty.
+  F-W25CAP-REV-4 (nn, record-only)  The committed
+    `.gitignore` at the reviewed tip carries an unresolved
+    diff3 conflict-marker block (:1540 seven-chevron head
+    line, :1552 base line naming 289eb8c21, :1553
+    separator, :1560 lane line naming tmp-pr537) --
+    authored by the corr-w25-process-vm union merge
+    25a45ab45 (the reviewed lane's own .gitignore tail at
+    498856080 is clean). Functionally inert -- gitignore
+    lines that are not patterns just never match -- but
+    committed garbage on a junction surface. FIXED = the
+    block is resolved to the union of the two sides.
+    Pin: defect_n_w25cap_rev4_gitignore_markers.
+
+VERIFIED-TRUE CLAIMS (verbatim re-derivation):
+  nrs capget 125 / capset 126 / prctl 157 vs x86_64 uapi
+  (+ shared-door nrs ioperm 173 / pause 34 / getpid 39 /
+  getppid 110 / exit_group 231 in w25-proc-uart.h);
+  _LINUX_CAPABILITY_VERSION_3 0x20080522; CAP_CHOWN 0;
+  CAP_SYS_BOOT 22; CAP_LAST_CAP 40; PR_GET_DUMPABLE 3 /
+  PR_SET_DUMPABLE 4 / PR_SET_NAME 15 / PR_GET_NAME 16 /
+  PR_CAPBSET_READ 23; EPERM 1 / ESRCH 3 / EINVAL 22 /
+  ENOSYS 38 -- every constant re-read in
+  tools/linux-guest/src/w25-cap-prctl-uart.h (+ shared
+  header) against the x86_64 uapi;
+  all 14 w25cp marks byte-exact at own lines in wire order
+  (:33063 ini pid=1 ppid=0 -> :35089 get rc=0
+  e=ffffffff p=ffffffff e2=000001ff p2=000001ff chw=1 ->
+  :36235 set src=0 vrc=0 eq=1 -> :37425 inv rc=-22
+  vr=20080522 -> :38593 esr pid=4194305 rc=-3 -> :39475
+  snm rc=0 -> :40774 gnm rc=0 eq=1 txt=w25cpname ->
+  :41810 brd cap=22 rc=1 -> :42890 bin cap=64 rc=-22 ->
+  :43882 dmp src=0 v=0 -> :45072 bad op=00007777 rc=-22
+  -> :46063 cls src=0 v=1 -> :47165 cnt cg=4 cs=1 pc=9 ->
+  :49654 all -> census w25cp done :95140 ini=1 get=1
+  set=1 inv=1 esr=1 snm=1 gnm=1 brd=1 bin=1 dmp=1 bad=1
+  cls=1 cnt=1 all=1 bnd=0 cg=4 cs=1 pc=9 -> teardown
+  :95148); every mark a singleton in wire order; zero
+  `w25cp fail`; zero panic/Oops/real BUG (the three `BUG`
+  substring hits are :207/:209/:211 `[TIMER DEBUG]`
+  noise); hush class at :30318 `w25nz` printk-mute rc=1
+  + :31234 echo-off + :32005 mounts=4, all before ini
+  :33063; foreign staged feed `w24 hvc0in staged n=34`
+  :4481 inert; sibling censuses all-zero :95137 w25nl /
+  :95138 w25pv / :95139 w25kc (in order before w25cp's);
+  census machinery = 18 counter decls (:13534-13554: the
+  14 stages + bnd + cg/cs/pc) + 15 unguarded
+  `contains("w25cp <stage> ")` arms at BOTH the THR-line
+  site (:18030-18077) and the tail-flush mirror
+  (:23622-23670) = 30 + w25cp_dec_field :11058 parsing
+  the cnt ledger at both sites + `w25cp done:` print
+  :26094-26130 strictly after `w25ma done:` :26044
+  (chronological);
+  field decodes: get datap[2] VERSION_3 rewrite verbatim
+  on the bogus-version capget (inv vr=20080522); set
+  round-trip eq=1; esr on pid 4194305 dead handle;
+  snm/gnm w25cpname round-trip; brd CAP_SYS_BOOT in
+  cap_bset rc=1; bin cap=64 out-of-range -EINVAL; dmp
+  set-dumpable 0 then get 0; bad prctl op 0x7777 -EINVAL;
+  cls restores dumpable 1; cnt cg=4 (get + set-verify +
+  inv + esr) cs=1 pc=9 (nine prctl call sites in the
+  persona .c) -- the persona's own ledger claim holds
+  verbatim on the wire);
+  persona rebuild BYTE-EXACT: init ELF 10,880 B sha256
+  bedcc9f372567408c3f2f02d6cc3040ef71d7cb6a2538aebe9ea7975aba8669b,
+  cpio 11,776 B sha256
+  80b716476a6df408d29054dbd140ef3943544ddc59749c59713f8286f718b47d;
+  host strace reproduces the claimed syscall sequence
+  verbatim; the persona .c runs 4 capget / 1 capset / 9
+  prctl call sites;
+  merge scope = the declared 17 files, ZERO
+  kernel/src/shared/libveridian/pm bytes
+  (`git diff --name-only 880db3f871..498856080`);
+  novelty: zero `w25cp ` marks at merge parent 880db3f871
+  on the machine surfaces (vmm_smoke/init/kernel/src/
+  tools), capget/capset/PR_CAPBSET_READ/PR_*DUMPABLE
+  absent from tools/linux-guest before this persona;
+  PR_SET_NAME's door alone was prior-exercised (F-3);
+  stage_span re-derived at BOTH hops (agent.ld ELF
+  measure): merged tip 25a45ab45 rebuilds BYTE-EXACT sha
+  c00eb3c7d7c04c6033e20e608b22dba6d630ffda20f0fc5ba916ef64f5afbd0b
+  = 157 PT_LOAD (131+15+11) demand 174 -> armed
+  `limit: 4062` :2804; lane tip 56f4879d4 rebuilds
+  BYTE-EXACT sha
+  6a87e0310ae564266615effc8c5bcc4392ae26c67cd4728358519d7627107f29
+  = 156 PT_LOAD (130+15+11) demand 173 -> the lane-tip
+  limit 4061 -- the union clause's recorded numbers are
+  literal truth and the clause's truncated `6a87e031..`
+  prefix matches the rebuilt sha;
+  merge parents verified: `git rev-list --parents -n1
+  498856080` = 498856080bec0312f18222fc0b54d7675439f4a7
+  880db3f871... ebcc4722a...;
+  ledger literals: TRACK-U `| w25-cap-prctl |` row
+  verbatim at tip (pre-fuse tip literal 4061 superseded
+  honestly at fuse -- the row's own disclosure);
+  paired-diff class: the lane's comm-head-only.txt (43
+  names) all foreign scope/stage_span classes, zero
+  own-module -- verified name-by-name; comm-healed.txt
+  empty; the 853/896-vs-840/883 count gap is the
+  extraction-convention artifact (cargo's failed count
+  vs sorted-name list), the class itself TRUE.
+
+GATES (verbatim records in kernel/logs/rev-w25-cap-prctl/):
+  * FEATURED ELF re-measure x2 trees (agent.ld, RUSTFLAGS
+    `-C link-arg=-Tagent.ld -C link-arg=--entry=_start
+    -C link-arg=-z -C link-arg=max-page-size=4096
+    -C relocation-model=static -C code-model=small
+    -C link-arg=-static -C link-arg=--no-dynamic-linker`,
+    `cargo build -p vmm_smoke --target
+    x86_64-unknown-none --release --features
+    w22-virtio-console`, readelf per-LOAD
+    ceil(filesz/4096) + 16 stack + 1 DDENV):
+      56f4879d4 lane tip:  sha256 6a87e0310ae564266615effc8c5bcc4392ae26c67cd4728358519d7627107f29
+                           156 PT_LOAD (130+15+11) demand 173
+                           -> limit 4061 -- BYTE-EXACT
+      25a45ab45 merged:    sha256 c00eb3c7d7c04c6033e20e608b22dba6d630ffda20f0fc5ba916ef64f5afbd0b
+                           157 PT_LOAD (131+15+11) demand 174
+                           -> armed 4062 -- BYTE-EXACT
+  * paired r01a-host suite, SERIALLY (cd /tmp,
+    RUST_MIN_STACK=16777216, R01A_HOST_REPO_ROOT=<wt>,
+    per-leg CARGO_TARGET_DIR):
+      base (detached 25a45ab45): test result: FAILED.
+        11161 passed; 863 failed; 19 ignored  (62.97s)
+      head (review tip):         test result: FAILED.
+        11174 passed; 867 failed; 19 ignored  (77.06s)
+      head-only reds (comm -23): exactly this review's
+        four defect_* pins
+        r_rev_w25_cap_prctl::tests::
+          defect_n_w25cap_rev1_census_arm_count
+          defect_n_w25cap_rev2_sidecar_bset_gloss
+          defect_n_w25cap_rev3_comm_door_novelty
+          defect_n_w25cap_rev4_gitignore_markers
+      base-only reds (comm -13): none
+      zero impl-pin red; the lane's green re-derivation
+      pins all pass (12/17 own pins green; 4 expected-red
+      defects + the suite pin passes once the comm file
+      is committed -- self-referential bootstrap, see
+      suite-comm.txt header; the first head run also
+      showed two foreign reds authored by this lane's own
+      TRACK-U row quoting the marker literals, healed by
+      rewording the row -- recorded in comm header).
+  * `bash tools/check-abi-freeze.sh`: see tail below.
+  * `rustfmt --check` on
+    kernel/tests/r01a-host/src/r_rev_w25_cap_prctl.rs:
+    clean.
+  * US-ASCII scan on all authored files: clean.
+
+SECOND PASS (own-lane record honesty):
+  * MODS `"r_rev_w25_cap_prctl"` inserted sorted between
+    r_rev_w25_blk_write_path / r_rev_w25_chroot_pivot;
+    ROWS `"| w25-cap-prctl-rev |"` pair-adjacent after
+    `"| w25-cap-prctl |"`; END decl
+    `pub mod r_rev_w25_cap_prctl;` appended after
+    r_corr_w25_process_vm with the lane comment + the
+    successor_admits hatch.
+  * TRACK-U +1 END row `| w25-cap-prctl-rev |`
+    (:1362); the row's F-4 clause names the marker block
+    without embedding marker literals (the first draft
+    quoted `<<<<<<< HEAD`/`>>>>>>> ` verbatim and tripped
+    r_audit_merge6 + r_rev_w22_virtio_console's marker
+    scans -- healed before the verifying run).
+  * .gitignore +2 negations
+    `!kernel/logs/rev-w25-cap-prctl/**/*.log` +
+    `!kernel/logs/rev-w25-cap-prctl/**/*.txt` appended at
+    EOF (after the committed marker block, which is F-4's
+    own evidence and stays).
+  * Evidence files: evidence-slices.log (carrier needle
+    slices incl. the gitignore marker slice), source-audit
+    .log (census/loader/pin surfaces), suite-base.log /
+    suite-head.log tails, base-failed.txt (863) /
+    head-failed.txt (867), suite-comm.txt +
+    suite-failed-diff.txt.
+  * ZERO kernel/src/shared/libveridian/vmm_smoke/init/
+    tools bytes authored; ZERO impl-pin or lane-doc edits.
+
+ABI-FREEZE (final lines, verbatim):
+  PASS: all 74 manifest-touching transition(s) since latest
+    gated manifest commit 3bb2feb4a4e3 are amendment-covered
+  PASS: frozen surface identical to committed manifest
+    (regen provenance verified)
+  (one mid-walk FAIL line at 240cc1078e09 -- amendment
+    marker evidence wording -- is itself covered by the
+    amendment that follows it in the walk; the final
+    verdict is PASS)

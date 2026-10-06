@@ -12154,6 +12154,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_acct", /* Re-aim (rev-w25-acct): review pin mod admitted sorted */
         "r_rev_w25_acpi_poweroff", /* Re-aim (rev-w25-acpi-poweroff): review pin mod admitted sorted */
         "r_rev_w25_blk_write_path", /* Re-aim (rev-w25-blk-write-path): review pin mod admitted sorted */
+        "r_rev_w25_cap_prctl", /* Re-aim (rev-w25-cap-prctl): review pin mod admitted sorted */
         "r_rev_w25_chroot_pivot", /* Re-aim (rev-w25-chroot-pivot): review pin mod admitted sorted */
         "r_rev_w25_dns_resolve", /* Re-aim (rev-w25-dns-resolve): review pin mod admitted sorted */
         "r_rev_w25_epoll", /* Re-aim (rev-w25-epoll): review pin mod admitted sorted */
@@ -13442,6 +13443,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
         "| w25-blk-write-path-rev |", /* Re-aim (rev-w25-blk-write-path): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-cap-prctl |", /* Re-aim (w25-cap-prctl): this lane's ledger row admitted sorted */
+        "| w25-cap-prctl-rev |", /* Re-aim (rev-w25-cap-prctl): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-chroot-pivot |", /* Re-aim (w25-chroot-pivot): this lane's ledger row admitted sorted */
         "| w25-chroot-pivot-rev |", /* Re-aim (rev-w25-chroot-pivot): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-chroot-pivot |", /* Re-aim (corr-w25-chroot-pivot): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -25651,3 +25653,16 @@ pub mod r_ext_virtq_correctness;
 // carries the successor_admits hatch.
 /* Re-aim (corr-w25-keyctl): this lane's END decl */
 pub mod r_corr_w25_keyctl;
+
+// Lane `rev-w25-cap-prctl`: the hostile independent review of
+// `feat/w25-cap-prctl` merged at `498856080` (verdict REVISE --
+// 0C/0M/0m/4nn; review doc docs/tracku/reviews/w25-cap-prctl.md;
+// sidecar
+// kernel/logs/solo-integration/rev-w25-cap-prctl.cmd.txt;
+// evidence kernel/logs/rev-w25-cap-prctl/). .gitignore +2
+// negations !kernel/logs/rev-w25-cap-prctl/**/*.{log,txt}.
+// TRACK-U +1 END row | w25-cap-prctl-rev |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (rev-w25-cap-prctl): this lane's END decl */
+pub mod r_rev_w25_cap_prctl;
