@@ -1657,3 +1657,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/rev-w25-itimer/).
 !kernel/logs/rev-w25-itimer/**/*.log
 !kernel/logs/rev-w25-itimer/**/*.txt
+
+# corr-w25-itimer lane gate logs (paired base-vs-head
+# suite comm + defect-flip proofs; see
+# kernel/logs/corr-w25-itimer/).
+!kernel/logs/corr-w25-itimer/**/*.log
+!kernel/logs/corr-w25-itimer/**/*.txt
