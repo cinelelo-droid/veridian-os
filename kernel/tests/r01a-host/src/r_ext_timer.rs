@@ -1,4 +1,9 @@
 //! EXT-TIMER: corrected production products and preserved kernel/spec witnesses.
+//! Re-aim (w25-tmr6-fixes): F-TMR-6 is now fixed in kernel/src
+//! (branch feat/w25-tmr6-fixes); defect_m_tmr_6 goes live -- the
+//! fixed-state assertions live in
+//! kernel/tests/r01a-host/src/r_w25_tmr6_fixes.rs. F-TMR-7 stays
+//! expected-red: the VM-wide door contract is the IRQ lane's.
 #[cfg(test)]
 mod tests {
     use std::{fs, path::PathBuf, process::Command, sync::OnceLock};
@@ -186,8 +191,11 @@ mod tests {
         green();
         assert_eq!(counts("F-TMR-8 past deadline arm"), (3, 2, 0));
     }
+    /// Re-aim (w25-tmr6-fixes): F-TMR-6 fixed -- the kernel runtime
+    /// ignores initial-count writes while the LVT timer is in
+    /// deadline mode (Intel SDM), so the product re-derives zero
+    /// violations and this pin goes live.
     #[test]
-    #[ignore = "EXPECTED-RED F-TMR-6 [DECISAO]: kernel runtime accepts TMICT in deadline mode"]
     fn defect_m_tmr_6_kernel_deadline_count_write_ignored() {
         identity();
         assert_eq!(counts("F-TMR-6 kernel count mode").2, 0);

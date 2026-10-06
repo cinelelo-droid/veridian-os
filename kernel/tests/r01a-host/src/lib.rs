@@ -12523,6 +12523,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_tcp_bulk", /* Re-aim (w25-tcp-bulk): this lane's pin mod admitted sorted */
         "r_w25_tcp_listen", /* Re-aim (w25-tcp-listen): this lane's pin mod admitted sorted */
         "r_w25_timerfd", /* Re-aim (w25-timerfd): this lane's pin mod admitted sorted */
+        "r_w25_tmr6_fixes", /* Re-aim (w25-tmr6-fixes): this lane's pin mod admitted sorted */
         "r_w25_udp_datagram", /* Re-aim (w25-udp-datagram): this lane's pin mod admitted sorted */
         "r_w25_unix_socket", /* Re-aim (w25-unix-socket): this lane's pin mod admitted sorted */
         "r_w25_unshare", /* Re-aim (w25-unshare): this lane's pin mod admitted sorted */
@@ -13635,6 +13636,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-tcp-listen-rev |", /* Re-aim (rev-w25-tcp-listen): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-timerfd |", /* Re-aim (w25-timerfd): this lane's ledger row admitted sorted */
         "| corr-w25-timerfd |", /* Re-aim (corr-w25-timerfd): corr ledger row admitted (pair-adjacent to the impl row; the findings-only review carries no rev row) */
+        "| w25-tmr6-fixes |", /* Re-aim (w25-tmr6-fixes): this lane's ledger row admitted sorted */
         "| w25-udp-datagram |", /* Re-aim (w25-udp-datagram): this lane's ledger row admitted sorted */
         "| w25-udp-datagram-rev |", /* Re-aim (rev-w25-udp-datagram): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-unix-socket |", /* Re-aim (w25-unix-socket): this lane's ledger row admitted sorted */
@@ -26565,4 +26567,23 @@ pub mod r_corr_w25_futex;
 // successor_admits hatch.
 /* Re-aim (rev-w25-vfs-links): this lane's END decl */
 pub mod r_rev_w25_vfs_links;
+
+// LANE w25-tmr6-fixes -- the kernel-src grant implementing
+// F-TMR-6, the TMICT-in-deadline-mode defect the
+// ext-timer-correctness lane proved with a
+// production-executed witness and retained expected-red: the
+// guest-APIC runtime's 0x380 arm now ignores initial-count
+// writes while the LVT timer is in deadline mode (Intel SDM;
+// mirrors consumer.rs's deadline_mode() guard). kernel/src
+// bytes limited to kernel/src/vm/guest_apic_runtime.rs. Pins
+// kernel/tests/r01a-host/src/r_w25_tmr6_fixes.rs; doc
+// docs/tracku/W25_TMR6_FIXES.md; sidecar
+// kernel/logs/solo-integration/w25-tmr6-fixes.cmd.txt; gate
+// logs kernel/logs/w25-tmr6-fixes/*; gitignore
+// !kernel/logs/w25-tmr6-fixes/**/*.{log,txt}.
+// TRACK-U +1 END row | w25-tmr6-fixes |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (w25-tmr6-fixes): this lane's END decl */
+pub mod r_w25_tmr6_fixes;
 
