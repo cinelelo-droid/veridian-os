@@ -11259,6 +11259,24 @@ fn w25fu_dec_field(line: &str, name: &str) -> u64 {
     v
 }
 
+/// W25 (statfs): parse `name=<decimal>` out of a census mark
+/// line (the persona's verbatim ledger fields); 0 when the
+/// field is absent. Same shape as w25fu_dec_field, kept
+/// lane-local so each lane's machinery pins stay independent.
+fn w25st_dec_field(line: &str, name: &str) -> u64 {
+    let bytes = line.as_bytes();
+    let Some(off) = line.find(name) else {
+        return 0;
+    };
+    let mut v = 0u64;
+    let mut i = off + name.len();
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        v = v * 10 + (bytes[i] - b'0') as u64;
+        i += 1;
+    }
+    v
+}
+
 /// The run leg: returns after the guest halts/shuts down, the bound
 /// trips, or the count of named wedge exits crosses their caps.
 pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
@@ -14197,6 +14215,36 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25fu_n = 0u64;
     let mut w25fu_pw = 0u64;
     let mut w25fu_thr = 0u64;
+    // W25 (statfs): the persona's stage marks (`w25st <stage>`) --
+    // every mark emits AFTER its own rc check, so no fail-mark
+    // exclusion exists. Declaration order is wire order; a stuck
+    // zero is a stage the wire never saw.
+    let mut w25st_ini = 0u64;
+    let mut w25st_roo = 0u64;
+    let mut w25st_prc = 0u64;
+    let mut w25st_syf = 0u64;
+    let mut w25st_dev = 0u64;
+    let mut w25st_fdr = 0u64;
+    let mut w25st_opf = 0u64;
+    let mut w25st_mkd = 0u64;
+    let mut w25st_mnt = 0u64;
+    let mut w25st_fmn = 0u64;
+    let mut w25st_gwr = 0u64;
+    let mut w25st_ffi = 0u64;
+    let mut w25st_cut = 0u64;
+    let mut w25st_pip = 0u64;
+    let mut w25st_eno = 0u64;
+    let mut w25st_ebf = 0u64;
+    let mut w25st_eft = 0u64;
+    let mut w25st_cls = 0u64;
+    let mut w25st_cnt = 0u64;
+    let mut w25st_all = 0u64;
+    // The cnt mark's sf=/ff=/dr=/mt= fields accumulated verbatim
+    // -- the persona's per-call ledger.
+    let mut w25st_sf = 0u64;
+    let mut w25st_ff = 0u64;
+    let mut w25st_dr = 0u64;
+    let mut w25st_mt = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -19457,6 +19505,78 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25fu all ") {
                                             w25fu_all += 1;
+                                        }
+                                        // W25 (statfs): the
+                                        // persona's stage
+                                        // marks (`w25st
+                                        // <stage>`) -- every
+                                        // mark emits AFTER
+                                        // its own rc check,
+                                        // so no fail-mark
+                                        // exclusion exists.
+                                        if uart.line(n).contains("w25st ini ") {
+                                            w25st_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25st roo ") {
+                                            w25st_roo += 1;
+                                        }
+                                        if uart.line(n).contains("w25st prc ") {
+                                            w25st_prc += 1;
+                                        }
+                                        if uart.line(n).contains("w25st syf ") {
+                                            w25st_syf += 1;
+                                        }
+                                        if uart.line(n).contains("w25st dev ") {
+                                            w25st_dev += 1;
+                                        }
+                                        if uart.line(n).contains("w25st fdr ") {
+                                            w25st_fdr += 1;
+                                        }
+                                        if uart.line(n).contains("w25st opf ") {
+                                            w25st_opf += 1;
+                                        }
+                                        if uart.line(n).contains("w25st mkd ") {
+                                            w25st_mkd += 1;
+                                        }
+                                        if uart.line(n).contains("w25st mnt ") {
+                                            w25st_mnt += 1;
+                                        }
+                                        if uart.line(n).contains("w25st fmn ") {
+                                            w25st_fmn += 1;
+                                        }
+                                        if uart.line(n).contains("w25st gwr ") {
+                                            w25st_gwr += 1;
+                                        }
+                                        if uart.line(n).contains("w25st ffi ") {
+                                            w25st_ffi += 1;
+                                        }
+                                        if uart.line(n).contains("w25st cut ") {
+                                            w25st_cut += 1;
+                                        }
+                                        if uart.line(n).contains("w25st pip ") {
+                                            w25st_pip += 1;
+                                        }
+                                        if uart.line(n).contains("w25st eno ") {
+                                            w25st_eno += 1;
+                                        }
+                                        if uart.line(n).contains("w25st ebf ") {
+                                            w25st_ebf += 1;
+                                        }
+                                        if uart.line(n).contains("w25st eft ") {
+                                            w25st_eft += 1;
+                                        }
+                                        if uart.line(n).contains("w25st cls ") {
+                                            w25st_cls += 1;
+                                        }
+                                        if uart.line(n).contains("w25st cnt ") {
+                                            w25st_cnt += 1;
+                                            w25st_sf += w25st_dec_field(uart.line(n), " sf=");
+                                            w25st_ff += w25st_dec_field(uart.line(n), " ff=");
+                                            w25st_dr += w25st_dec_field(uart.line(n), " dr=");
+                                            w25st_mt += w25st_dec_field(uart.line(n), " mt=");
+                                        }
+                                        if uart.line(n).contains("w25st all ") {
+                                            w25st_all += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -25777,6 +25897,74 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25fu all ") {
             w25fu_all += 1;
         }
+        // W25 (statfs): the persona's stage marks (`w25st
+        // <stage>`), tail-flush mirror of the THR-line arm --
+        // every mark emits after its own rc check, so no
+        // fail-mark exclusion exists.
+        if uart.line(uart.pending()).contains("w25st ini ") {
+            w25st_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25st roo ") {
+            w25st_roo += 1;
+        }
+        if uart.line(uart.pending()).contains("w25st prc ") {
+            w25st_prc += 1;
+        }
+        if uart.line(uart.pending()).contains("w25st syf ") {
+            w25st_syf += 1;
+        }
+        if uart.line(uart.pending()).contains("w25st dev ") {
+            w25st_dev += 1;
+        }
+        if uart.line(uart.pending()).contains("w25st fdr ") {
+            w25st_fdr += 1;
+        }
+        if uart.line(uart.pending()).contains("w25st opf ") {
+            w25st_opf += 1;
+        }
+        if uart.line(uart.pending()).contains("w25st mkd ") {
+            w25st_mkd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25st mnt ") {
+            w25st_mnt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25st fmn ") {
+            w25st_fmn += 1;
+        }
+        if uart.line(uart.pending()).contains("w25st gwr ") {
+            w25st_gwr += 1;
+        }
+        if uart.line(uart.pending()).contains("w25st ffi ") {
+            w25st_ffi += 1;
+        }
+        if uart.line(uart.pending()).contains("w25st cut ") {
+            w25st_cut += 1;
+        }
+        if uart.line(uart.pending()).contains("w25st pip ") {
+            w25st_pip += 1;
+        }
+        if uart.line(uart.pending()).contains("w25st eno ") {
+            w25st_eno += 1;
+        }
+        if uart.line(uart.pending()).contains("w25st ebf ") {
+            w25st_ebf += 1;
+        }
+        if uart.line(uart.pending()).contains("w25st eft ") {
+            w25st_eft += 1;
+        }
+        if uart.line(uart.pending()).contains("w25st cls ") {
+            w25st_cls += 1;
+        }
+        if uart.line(uart.pending()).contains("w25st cnt ") {
+            w25st_cnt += 1;
+            w25st_sf += w25st_dec_field(uart.line(uart.pending()), " sf=");
+            w25st_ff += w25st_dec_field(uart.line(uart.pending()), " ff=");
+            w25st_dr += w25st_dec_field(uart.line(uart.pending()), " dr=");
+            w25st_mt += w25st_dec_field(uart.line(uart.pending()), " mt=");
+        }
+        if uart.line(uart.pending()).contains("w25st all ") {
+            w25st_all += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -28903,6 +29091,68 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25fu_pw);
     print(" thr=");
     print_u64(w25fu_thr);
+    print("\n");
+
+    // W25 (statfs) census: the UART-carried stage ledger -- the
+    // identity probes (roo ramfs rootfs, prc proc, syf sysfs,
+    // dev devtmpfs), the door-equivalence proofs (fdr statfs-vs-
+    // fstatfs on the same dirfd, opf the O_PATH fd, fmn the
+    // mounted dirfd, ffi the regular file fd vs its path), the
+    // mount geometry legs (mkd the pre-mount record, mnt the
+    // size=4m readback, gwr the live-write delta, cut the
+    // cutover), the pipef statfs (pip), the three refusals
+    // (eno/ebf/eft), the namespace teardown (cls), the call
+    // ledger (cnt, with the sf/ff/dr/mt fields accumulated
+    // verbatim), and the aggregate. A zero is a stage the wire
+    // never saw.
+    print("[vmm_smoke] w25st done: ini=");
+    print_u64(w25st_ini);
+    print(" roo=");
+    print_u64(w25st_roo);
+    print(" prc=");
+    print_u64(w25st_prc);
+    print(" syf=");
+    print_u64(w25st_syf);
+    print(" dev=");
+    print_u64(w25st_dev);
+    print(" fdr=");
+    print_u64(w25st_fdr);
+    print(" opf=");
+    print_u64(w25st_opf);
+    print(" mkd=");
+    print_u64(w25st_mkd);
+    print(" mnt=");
+    print_u64(w25st_mnt);
+    print(" fmn=");
+    print_u64(w25st_fmn);
+    print(" gwr=");
+    print_u64(w25st_gwr);
+    print(" ffi=");
+    print_u64(w25st_ffi);
+    print(" cut=");
+    print_u64(w25st_cut);
+    print(" pip=");
+    print_u64(w25st_pip);
+    print(" eno=");
+    print_u64(w25st_eno);
+    print(" ebf=");
+    print_u64(w25st_ebf);
+    print(" eft=");
+    print_u64(w25st_eft);
+    print(" cls=");
+    print_u64(w25st_cls);
+    print(" cnt=");
+    print_u64(w25st_cnt);
+    print(" all=");
+    print_u64(w25st_all);
+    print(" sf=");
+    print_u64(w25st_sf);
+    print(" ff=");
+    print_u64(w25st_ff);
+    print(" dr=");
+    print_u64(w25st_dr);
+    print(" mt=");
+    print_u64(w25st_mt);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged

@@ -12510,6 +12510,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_signal_delivery", /* Re-aim (w25-signal-delivery): this lane's pin mod admitted sorted */
         "r_w25_signalfd", /* Re-aim (w25-signalfd): this lane's pin mod admitted sorted */
         "r_w25_splice", /* Re-aim (w25-splice): this lane's pin mod admitted sorted */
+        "r_w25_statfs", /* Re-aim (w25-statfs): this lane's pin mod admitted sorted */
         "r_w25_syncfs", /* Re-aim (w25-syncfs): this lane's pin mod admitted sorted */
         "r_w25_syslog_kmsg", /* Re-aim (w25-syslog-kmsg): this lane's pin mod admitted sorted */
         "r_w25_sysv_msq", /* Re-aim (w25-sysv-msq): this lane's pin mod admitted sorted */
@@ -13608,6 +13609,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-splice |", /* Re-aim (w25-splice): this lane's ledger row admitted sorted */
         "| w25-splice-rev |", /* Re-aim (rev-w25-splice): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-signalfd |", /* Re-aim (w25-signalfd): this lane's ledger row admitted sorted */
+        "| w25-statfs |", /* Re-aim (w25-statfs): this lane's ledger row admitted sorted */
         "| w25-syncfs |", /* Re-aim (w25-syncfs): this lane's ledger row admitted sorted */
         "| w25-syncfs-rev |", /* Re-aim (rev-w25-syncfs): review lane's ledger row admitted pair-adjacent its impl row */
         "| w25-syslog-kmsg |", /* Re-aim (w25-syslog-kmsg): this lane's ledger row admitted sorted */
@@ -26444,3 +26446,34 @@ pub mod r_rev_w25_syncfs;
 // successor_admits hatch.
 /* Re-aim (corr-w25-fsync-dir): this lane's END decl */
 pub mod r_corr_w25_fsync_dir;
+
+// W25 (statfs): the first statfs(2)/fstatfs(2)
+// filesystem-geometry query path e2e in the guest --
+// statfs rode only as w25-mount-api's `w25ma rw`
+// witness and fstatfs(138) was never called anywhere.
+// The chain: the identity probes ("/" initramfs-rootfs
+// TMPFS_MAGIC + bs 4096/nl 255, "/proc" PROC, "/sys"
+// SYSFS, "/dev" devtmpfs-reports-TMPFS), the
+// statfs-vs-fstatfs equivalences (the "/" dirfd
+// field-equal incl. fsid, the O_PATH fd, the mounted
+// dirfd, the regular file fd vs its own path), the
+// mount geometry legs (size=4m -> f_blocks=1024
+// verbatim, the live-write f_bfree -2, the cutover
+// pre=tmpfs/post=ramfs/blk=0), the
+// pipe end's PIPEFS fstatfs, the three refusals
+// (-ENOENT path, -EBADF closed fd, -EFAULT bad
+// pointer on BOTH doors), the namespace teardown,
+// and the sf/ff/dr/mt call ledger. Persona
+// tools/linux-guest/src/w25-statfs-init.c + door
+// w25-statfs-uart.h (over w25-proc-uart.h); pack
+// tools/linux-guest/pack-w25-statfs-initramfs.sh;
+// census `w25st done:` in vmm_smoke/src/linux_leg.rs
+// after the w25-futex block; carrier
+// kernel/logs/w25-statfs/carrier-release.host-smp1-m768.log;
+// sidecar kernel/logs/solo-integration/w25-statfs.cmd.txt;
+// gitignore !kernel/logs/w25-statfs/**/*.{log,txt}.
+// TRACK-U +1 END row | w25-statfs |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (w25-statfs): this lane's END decl */
+pub mod r_w25_statfs;
