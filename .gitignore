@@ -1613,3 +1613,5 @@ kernel/logs/w13-virtio-rng/**/target/
 # suite logs live under kernel/logs/rev-w25-xattr/).
 !kernel/logs/rev-w25-xattr/**/*.log
 !kernel/logs/rev-w25-xattr/**/*.txt
+!kernel/logs/ext-cap-rights/**/*.log
+!kernel/logs/ext-cap-rights/**/*.txt

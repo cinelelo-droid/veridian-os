@@ -11824,6 +11824,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_exit_status_r1_corr", /* Re-aim (exit-status-r1-corr): this lane's mod admitted at END */
         "r_exp_revoke",   /* Re-aim (exp-revoke): this lane's pin mod admitted sorted */
         "r_exp_irq",      /* Re-aim (exp-irq): this lane's mod admitted sorted */
+        "r_ext_cap_rights",
         "r_ext_ept_correctness", /* EXT-EPT: bounded production evidence */
         "r_ext_reset_correctness", /* Re-aim (ext-reset-correctness): sorted module admit */
         "r_ext_smp_concurrency", /* Re-aim (ext-smp-concurrency): sorted module admit */
@@ -12968,6 +12969,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| exit-status-r1-corr |", /* Re-aim (exit-status-r1-corr): this lane's ledger row admitted at END */
         "| exp-revoke |",          /* Re-aim (exp-revoke): this lane's ledger row admitted sorted */
         "| exp-irq |",             /* Re-aim (exp-irq): this lane's ledger row admitted sorted */
+        "| ext-cap-rights |",
         "| ext-ept-correctness |", /* EXT-EPT: pair-adjacent sorted row */
         "| ext-reset-correctness |", /* Re-aim (ext-reset-correctness): sorted row admit */
         "| ext-smp-concurrency |", /* Re-aim (ext-smp-concurrency): sorted row admit */
@@ -25785,3 +25787,6 @@ pub mod r_sweep_ext_virtq;
 // hatch.
 /* Re-aim (rev-w25-xattr): this lane's END decl */
 pub mod r_rev_w25_xattr;
+
+// ext-cap-rights END mount; positional pins accept crate::successor_admits.
+pub mod r_ext_cap_rights;
