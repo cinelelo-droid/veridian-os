@@ -12441,6 +12441,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_clone3", /* Re-aim (w25-clone3): this lane's pin mod admitted sorted */
         "r_w25_dns_resolve", /* Re-aim (w25-dns-resolve): this lane's pin mod admitted sorted */
         "r_w25_epoll", /* Re-aim (w25-epoll): this lane's pin mod admitted sorted */
+        "r_w25_ept_fixes", /* Re-aim (w25-ept-fixes): this lane's pin mod admitted sorted */
         "r_w25_eventfd", /* Re-aim (w25-eventfd): this lane's pin mod admitted sorted */
         "r_w25_exit_freeze", /* Re-aim (w25-exit-freeze): this lane's pin mod admitted sorted */
         "r_w25_fanotify", /* Re-aim (w25-fanotify): this lane's pin mod admitted sorted */
@@ -13462,6 +13463,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-dns-resolve |", /* Re-aim (corr-w25-dns-resolve): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-epoll |", /* Re-aim (w25-epoll): this lane's ledger row admitted sorted */
         "| w25-epoll-rev |", /* Re-aim (rev-w25-epoll): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-ept-fixes |", /* Re-aim (w25-ept-fixes): this lane's ledger row admitted sorted */
         "| w25-eventfd |", /* Re-aim (w25-eventfd): this lane's ledger row admitted sorted */
         "| w25-eventfd-rev |", /* Re-aim (rev-w25-eventfd): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-exit-freeze |", /* Re-aim (w25-exit-freeze): this lane's ledger row admitted sorted */
@@ -25765,3 +25767,16 @@ pub mod r_ext_ept_correctness;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (sweep-ext-virtq): this lane's END decl */
 pub mod r_sweep_ext_virtq;
+
+// Lane `w25-ept-fixes`: implements the two defects the
+// ext-ept-correctness formal lane proved (F-EPT-1 VMX INVEPT unwired
+// at GuestMemory teardown; F-EPT-2 translate_gpa aperture aliasing) --
+// kernel-src grant per the dispatch (the ext-smp precedent: a defect
+// proven with a production-executed witness grants the fix). Lane doc
+// docs/tracku/W25_EPT_FIXES.md; sidecar
+// kernel/logs/solo-integration/w25-ept-fixes.cmd.txt; pins
+// kernel/tests/r01a-host/src/r_w25_ept_fixes.rs. TRACK-U +1 END row
+// | w25-ept-fixes |. Decl at END -- every prior END-reaching reader
+// carries the successor_admits hatch.
+/* Re-aim (w25-ept-fixes): this lane's END decl */
+pub mod r_w25_ept_fixes;

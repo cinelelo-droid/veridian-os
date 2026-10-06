@@ -1608,3 +1608,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/sweep-ext-virtq/).
 !kernel/logs/sweep-ext-virtq/**/*.log
 !kernel/logs/sweep-ext-virtq/**/*.txt
+
+# w25-ept-fixes lane gate logs (paired suite tails + products
+# re-derivation + kernel feature-check live under
+# kernel/logs/w25-ept-fixes/).
+!kernel/logs/w25-ept-fixes/**/*.log
+!kernel/logs/w25-ept-fixes/**/*.txt

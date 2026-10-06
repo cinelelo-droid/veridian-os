@@ -1,5 +1,9 @@
 //! EXT-EPT bounded evidence. Frozen-kernel findings are deliberately unresolved.
 //! These are evidence/bound pins, never defect_* assertions of a fabricated fix.
+//! Re-aim (w25-ept-fixes): F-EPT-1/F-EPT-2 are now fixed in kernel/src
+//! (branch feat/w25-ept-fixes); the two bound_f_ept_* pins re-anchor to
+//! the post-fix product contract -- the fixed-state assertions live in
+//! kernel/tests/r01a-host/src/r_w25_ept_fixes.rs.
 #[cfg(test)]
 mod tests {
     use std::{fs, path::PathBuf, process::Command, sync::OnceLock};
@@ -86,29 +90,40 @@ mod tests {
         }
         assert!(products().contains("leaf overlap/split/merge refusal: 8 production sequences; 0 corrupted translations; merge into retained table refused"));
     }
+    /// Re-aim (w25-ept-fixes): F-EPT-2 is fixed -- translate_gpa
+    /// carries the same pre-index bound `translate` carries, so the
+    /// aperture graph reports zero violations and the edge witnesses
+    /// the refusal instead of the old aliased HPA.
     #[test]
-    fn bound_f_ept_2_preserves_unfixed_aperture_witness() {
-        count("F-EPT-2 software aperture aggregate", 6, 6, 3);
+    fn f_ept_2_fixed_aperture_guarded() {
+        count("F-EPT-2 software aperture aggregate", 6, 6, 0);
         for size in [12, 21, 30] {
-            count(&format!("F-EPT-2 software aperture size={size}"), 2, 2, 1);
-            assert!(
-                products().contains(&format!("WITNESS F-EPT-2 software aperture size={size}:"))
-            );
+            count(&format!("F-EPT-2 software aperture size={size}"), 2, 2, 0);
         }
         assert!(
             products().contains(
-                "translate_gpa GPA=0x1000000003000 -> Some(2147483648); translate -> None"
+                "translate_gpa GPA=0x1000000003000 -> None; translate -> None"
             )
         );
-        assert!(products().contains("frozen kernel helper requires a fix; 2 transitions"));
     }
+    /// Re-aim (w25-ept-fixes): F-EPT-1 is fixed -- teardown's Vmx arm
+    /// delivers the retired EPTP's single-context invalidation in place
+    /// on the issuing CPU (mask 0x0/0x1 -> Ok). Recorded remote run-CPUs
+    /// have no delivery machinery: the set is then undeliverable and the
+    /// root stays retained fail-closed -- the honest residual bound, the
+    /// remaining 2 violations, never a fabricated broadcast.
     #[test]
-    fn bound_f_ept_1_preserves_missing_invept_not_a_cache_proof() {
-        count("F-EPT-1 VMX invalidation prerequisite", 12, 24, 4);
-        assert!(products().contains(
-            "production teardown mask=0x0 -> Err(\"VMX EPT flush (INVEPT) is host-gated in A4\")"
-        ));
-        assert!(products().contains("stale hardware translations not modeled; 3 transitions"));
+    fn f_ept_1_fixed_invept_wired_remote_bound() {
+        count("F-EPT-1 VMX invalidation prerequisite", 12, 24, 2);
+        for needle in [
+            "production teardown mask=0x0 -> Ok(()); issued=0",
+            "production teardown mask=0x1 -> Ok(()); issued=1",
+            "production teardown mask=0x2 -> Err(\"VMX EPT flush (INVEPT): remote run-CPU delivery is not wired\"); issued=0",
+            "production teardown mask=0x3 -> Err(\"VMX EPT flush (INVEPT): remote run-CPU delivery is not wired\"); issued=0",
+            "undelivered flush; root retained fail-closed",
+        ] {
+            assert!(products().contains(needle), "{needle} missing");
+        }
         let svm = source("kernel/src/vm.rs");
         assert!(svm.contains("vmcb.set_tlb_control(0x3).map_err(svm_err_to_vmm)?;"));
         let run = source("kernel/src/arch/x86_64/vmxrun.rs");
