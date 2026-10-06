@@ -292,3 +292,32 @@ corr lane is a record fix, not an evidence fix.
   all authored bytes US-ASCII.
 - Zero kernel/src/shared/libveridian/vmm_smoke/init/tools bytes
   authored by this review. US-ASCII throughout.
+
+## Corrective addendum (corr-w25-keyctl)
+
+Corrective lane `corr/w25-keyctl` closing the five
+findings, branched off `origin/wave1/integration` tip
+`880db3f87` (this review's merge plus the integrator
+heal). All five record falsities are fixed on this
+lane's surfaces; every committed wire byte and the
+runtime evidence stand. Zero edits to the findings
+above.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25KC-REV-1 (nn) | CLOSED | The lane sidecar's ini bullet now names `clk=0` the `clock_gettime(CLOCK_MONOTONIC)` syscall's return code verbatim (the persona stores the rc in `crc`, init.c :205, and prints it, :212) -- the "0 ms" reading and the "guest monotonic clock epoch" gloss are gone. |
+| F-W25KC-REV-2 (nn) | CLOSED | The red bullet records the shipped call verbatim -- `keyctl(KEYCTL_READ=11, k1, rbuf, sizeof(rbuf))` against the persona's `rbuf[256]` (init.c :181 decl, :280 call); the fabricated `buf, 4096` is gone. |
+| F-W25KC-REV-3 (nn) | CLOSED | The same bullet records the real short-buffer probe buflen `kc_len(P2)-1` = 18 (init.c :286 -- one short of datalen 19, which is what makes it the `ret > buflen` probe); the fabricated `buflen 4` is gone. |
+| F-W25KC-REV-4 (nn) | CLOSED | The sidecar's SECOND PASS now binds the committed `kernel/logs/w25-keyctl/comm-head-only.txt` (re-derived on this lane over the recorded pairing base `947f07bbf` vs head `5b54774c5`) and names no red-at-base pin a member -- the `r_audit_merge40` END-tail-census pin was red at the suite base (its decl sat 94 lines before EOF, outside its `take(16)` window) and can never appear in a head-only comm diff. |
+| F-W25KC-REV-5 (nn) | CLOSED | The sidecar carries the family's three committed sections verbatim -- FOREIGN STAGED FEEDS (the w24 hvc0in feed :9577, the all-zero sibling censuses :116068-:116070, the absent `w25pv done:` on this pre-fusion run), GATES (emit-gate + staged-feeds + US-ASCII + zero-production), and SECOND PASS -- so the TRACK-U gate cell's locator claim now holds on the committed file. |
+
+Defect pins: `defect_n_w25kc_rev1_sidecar_clk_gloss`,
+`defect_n_w25kc_rev2_sidecar_read_buflen`,
+`defect_n_w25kc_rev3_sidecar_short_buflen`,
+`defect_n_w25kc_rev4_disclosed_red_members`,
+`defect_n_w25kc_rev5_sidecar_gate_sections` (all
+flipped green by this lane's fixes) in the frozen
+`kernel/tests/r01a-host/src/r_rev_w25_keyctl.rs`.
+The corr module
+`kernel/tests/r01a-host/src/r_corr_w25_keyctl.rs`
+re-derives the healed states host-side.

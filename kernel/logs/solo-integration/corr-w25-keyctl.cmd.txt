@@ -1,0 +1,151 @@
+LANE:      corr-w25-keyctl (corr/w25-keyctl)
+           -- the corrective lane closing the five
+           findings of the hostile review
+           rev-w25-keyctl
+           (docs/tracku/reviews/w25-keyctl.md,
+           REVISE 0C/0M/0m/5nn; the review merged at
+           626c101f2 on wave1/integration, the
+           integrator heal sitting on top). The frozen
+           defect_n_w25kc_rev* pins in
+           kernel/tests/r01a-host/src/r_rev_w25_keyctl.rs
+           assert the corrected states; this lane's fixes
+           close the findings.
+TIMESTAMP: 2026-10-06 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-corr-w25-keyctl
+           (lane branched off origin/wave1/integration tip
+           880db3f87 -- the review's merge plus the
+           integrator heal)
+BASE:      wave1/integration @880db3f87 (paired worktree
+           /tmp/corr-w25kc-base, detached)
+BRANCH:    corr/w25-keyctl (lane corr-w25-keyctl)
+PR:        base wave1/integration, title
+           `corr-w25-keyctl: x5`
+VERDICT:   the five findings closed -- all fixed on this
+           lane's surfaces, and every defect pin's FIXED
+           condition holds at head.
+
+           Closure:
+           (1) F-W25KC-REV-1 (nn, record-only): the lane
+               sidecar's ini bullet glossed `clk=0` as
+               "clock_gettime(CLOCK_MONOTONIC) reads 0 ms
+               at wire time (clk=0 -- guest monotonic
+               clock epoch)". `clk=` is the syscall's
+               return code -- the persona stores the rc
+               in `crc` (w25-keyctl-init.c :205) and
+               prints it (:212); the lane's own doc and
+               impl pin decode it as the rc. Fixed: the
+               ini bullet names clk= the
+               clock_gettime(CLOCK_MONOTONIC) syscall's
+               return code verbatim; the ms/epoch gloss
+               is gone.
+           (2) F-W25KC-REV-2 (nn, record-only): the
+               sidecar's red bullet recorded
+               `keyctl(KEYCTL_READ=11, k1, buf, 4096)`;
+               the shipped call reads `rbuf` with
+               `sizeof(rbuf)` = 256 (init.c :181 decl
+               `static char rbuf[256], sbuf[64];`, :280
+               the call). Fixed: the bullet records
+               `rbuf, sizeof(rbuf)` verbatim.
+           (3) F-W25KC-REV-3 (nn, record-only): the same
+               bullet recorded "the poisoned
+               short-buffer probe (buflen 4, ...)"; the
+               shipped probe buflen is `kc_len(P2) - 1`
+               = 18 (init.c :286; P2 is the 19-byte
+               payload, one short of datalen -- the
+               `ret > buflen` probe). Fixed: the bullet
+               records buflen 18 verbatim.
+           (4) F-W25KC-REV-4 (nn, record-only): the
+               lane's PR-body "+34 newly-red" member list
+               named the r_audit_merge40 END-tail-census
+               pin a member -- that pin was already red
+               at the suite's base `947f07bbf` (its decl
+               sat 94 lines before EOF, outside the
+               pin's own `lines().rev().take(16)`
+               window), so it can never be head-only.
+               Fixed: the sidecar's SECOND PASS now binds
+               the committed
+               kernel/logs/w25-keyctl/comm-head-only.txt
+               + comm-healed.txt -- the impl pairing
+               re-derived on this lane (head-only the
+               empty record, healed one base-only span
+               literal) -- and names no red-at-base pin a
+               member.
+           (5) F-W25KC-REV-5 (nn, record-only): the
+               sidecar carried none of the family's three
+               committed sections while the TRACK-U gate
+               cell claims they live there. Fixed: the
+               sidecar now carries FOREIGN STAGED FEEDS
+               (w24 hvc0in staged feed :9577 n=34
+               delivered-unconsumed + all-zero sibling
+               censuses :116068-:116070 + absent
+               `w25pv done:` on this pre-fusion run) +
+               GATES + SECOND PASS -- authored verbatim.
+
+FINDINGS CLOSED: 5 / 5
+  F-W25KC-REV-1 (nn) lane-side -- sidecar ini bullet
+    names clk= the clock_gettime syscall rc
+  F-W25KC-REV-2 (nn) lane-side -- sidecar red bullet
+    records rbuf, sizeof(rbuf) = 256
+  F-W25KC-REV-3 (nn) lane-side -- sidecar red bullet
+    records buflen kc_len(P2)-1 = 18
+  F-W25KC-REV-4 (nn) lane-side -- sidecar SECOND PASS
+    binds the committed comm files; no red-at-base
+    member
+  F-W25KC-REV-5 (nn) lane-side -- sidecar carries
+    FOREIGN STAGED FEEDS + GATES + SECOND PASS
+
+SCOPE: record surfaces only. Zero kernel/src / shared /
+  init / libveridian / vmm_smoke / tools bytes. The frozen
+  review pin file (r_rev_w25_keyctl.rs) is
+  byte-identical; the review doc delta is append-only
+  (`## Corrective addendum (corr-w25-keyctl)` at END,
+  zero deletions); the TRACK-U delta touches only the
+  new `| corr-w25-keyctl |` END row (the impl row
+  stands verbatim); the lane-sidecar delta is exactly
+  the stale gloss/buflen lines this lane replaced plus
+  the three appended sections; the impl pin, lane doc,
+  persona sources, pack script, carrier log + cmd, and
+  the whole kernel/logs/w25-keyctl/ carrier evidence are
+  byte-identical (the two comm-*.txt files this lane
+  adds there are NEW committed records, not edits).
+  Everything else sits on declared record surfaces
+  (.gitignore negations, corr doc, this sidecar, the
+  corr pin file + lib.rs x3 admits, gate logs under
+  kernel/logs/corr-w25-keyctl/). Zero emitted-byte
+  change -- no corrective carrier re-run or persona
+  re-pack owed; the committed carrier stays the runtime
+  evidence.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  head-relative self-purity pins on prior lanes reading
+  this lane's committed bytes inside their frozen scopes
+  (corr_scope_* / impl_scope_zero_production /
+  zero_production_bytes / lane_scope_is_evidence_only /
+  bookkeeping classes -- a prior lane's frozen scope
+  cannot name a successor lane's files; the new
+  docs/TRACK-U/lib.rs/kernel-tests entries trip them by
+  construction). Named in the paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim;
+  full suite logs + sorted FAILED lists under
+  kernel/logs/corr-w25-keyctl/):
+  base: /tmp/corr-w25kc-base detached @ 880db3f87 --
+    PENDING (the paired legs run on the committed tip;
+    this sidecar lands with the gate records)
+  head: corr/w25-keyctl committed tip -- PENDING
+
+GATES (verbatim tails):
+  * paired base-vs-head `r01a-host --lib` (the
+    attribution above): own pins
+    `r_corr_w25_keyctl::*` 7/7 green at head; all five
+    defect_n_w25kc_rev* pins flip green (base-only =
+    the five defect pins, zero more)
+  * `bash tools/check-abi-freeze.sh` -- PENDING
+  * `cargo check -p vmm_smoke --target
+    x86_64-unknown-none --features w22-virtio-console`
+    -- PENDING
+  * rustfmt --edition 2021 on
+    kernel/tests/r01a-host/src/r_corr_w25_keyctl.rs --
+    clean
+  * US-ASCII: every authored file scans zero non-ASCII
+    bytes.

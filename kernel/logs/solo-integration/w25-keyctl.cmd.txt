@@ -54,9 +54,10 @@ GOAL EVIDENCE (verbatim, carrier log):
 
   what each counted mark proves:
     ini = persona up as pid 1 (ppid 0) on the guest;
-          clock_gettime(CLOCK_MONOTONIC) reads 0 ms at wire
-          time (clk=0 -- guest monotonic clock epoch; recorded,
-          never asserted).
+          clk=0 is the clock_gettime(CLOCK_MONOTONIC)
+          syscall's return code verbatim -- the persona
+          stores the rc in `crc` (init.c :205) and prints
+          it (:212); recorded, never asserted.
     adk = add_key("user", "w25kc-alpha", "keyctl-payload-AA",
           17, KEY_SPEC_SESSION_KEYRING=-3) returned real key
           serial 120361348 (kernel-assigned, verbatim rc>0).
@@ -69,12 +70,15 @@ GOAL EVIDENCE (verbatim, carrier log):
           "user", "w25kc-alpha") returned the key serial
           120361348 verbatim; the bogus desc probe
           "w25kc-absent" returned -ENOKEY (-126) verbatim.
-    red = keyctl(KEYCTL_READ=11, k1, buf, 4096) returned
-          plen=19 with the payload bytes byte-identical to the
-          add (bok=1); the poisoned short-buffer probe (buflen
-          4, buffer primed 0xa5) returned srd=19 (the datalen,
-          kernel's honest short-buffer contract: ret > buflen
-          -> copy_to_user skipped) with tch=0 -- the probe
+    red = keyctl(KEYCTL_READ=11, k1, rbuf, sizeof(rbuf))
+          returned plen=19 with the payload bytes
+          byte-identical to the add (bok=1) -- the buffer
+          is the persona's rbuf[256] (init.c :181 decl,
+          :280 call); the poisoned short-buffer probe
+          (buflen kc_len(P2)-1 = 18 into sbuf, sbuf primed
+          0xa5) returned srd=19 (the datalen, kernel's
+          honest short-buffer contract: ret > buflen ->
+          copy_to_user skipped) with tch=0 -- the probe
           buffer untouched (verified against linux-7.1.13
           security/keys/keyctl.c keyctl_read_key).
     dsc = keyctl(KEYCTL_DESCRIBE=6, k1, buf) returned rc=30
@@ -171,3 +175,70 @@ iter1_log_sha256=e8c4c8ce7d4ea3e1be32093409c9075ff10f58149c5b796b65c780218f764f8
 timestamp_end=2026-10-06T04:03:00+00:00
 marker_misses=0
 exit_status=0
+
+FOREIGN STAGED FEEDS:
+  :9577  [vmm_smoke] w24 hvc0in staged n=34 -- the carrier
+         stages a 34-byte UART input feed for the
+         w22-virtio-console persona; this lane's persona
+         opens /dev/ttyS0 ONLY for the TCSETS echo-off
+         during hush() and never reads the console --
+         delivered-and-unconsumed, inert by construction
+         (the w22 legs exercise it on their own marks).
+         Recorded, not asserted.
+  :116068-:116070 -- the sibling lanes' censuses print
+         all-zero on this run (w25gr done, w25iu done,
+         w25nl done all-zero): honest zeros -- the wire
+         never saw their marks under this persona, the
+         counter convention's exact meaning. And this run
+         predates the w25-process-vm fusion, so the log
+         carries no `w25pv done:` line at all
+         (delivered-absent -- the pre-fusion class).
+
+GATES:
+  go/ack emit gate: every counted `w25kc <stage> ` mark is
+  emitted AFTER the stage's rc/fail check inside the
+  persona (marks carry the verbatim rc -- an -ENOKEY,
+  -ENOENT, or -EOPNOTSUPP prints as itself; no fail-mark
+  class exists). The census arms count the mark literal
+  at both the THR-line and tail-flush sites; the done
+  line counts each stage exactly once.
+  staged feeds: proven inert above.
+  US-ASCII: all authored files scan zero non-ASCII bytes.
+  zero kernel/src/shared bytes: git diff confirms only
+  .gitignore, init/src/loader.rs (comment only), TRACK-U +
+  docs, kernel/tests/r01a-host/src/lib.rs (x3 append), and
+  vmm_smoke/src/linux_leg.rs (census arms + helper +
+  print) touched.
+
+SECOND PASS (paired suite comm diff):
+  r01a-host --lib run twice (base = origin/wave1/integration
+  tip tree `947f07bbf`, head = the lane merge `5b54774c5`),
+  isolated CARGO_TARGET_DIR under /tmp, from a /tmp cwd
+  (the repo .cargo/config.toml carries -Zbuild-std ->
+  duplicate `core` lang item if invoked inside the repo).
+  The comm -3 of the two test-result lists must name ONLY
+  this lane's own newly-red lines; anything else is a
+  regression to stop on. Recorded: this lane re-ran the
+  pairing and committed the real lists --
+  kernel/logs/w25-keyctl/comm-head-only.txt is EMPTY
+  (zero head-only names: the impl lane carried zero own
+  newly-red pins -- its own pin file's tests passed at
+  head and the foreign scope/census guards that the
+  PR-body list once called "+34 newly-red" are now
+  red-at-both-ends under the advanced integration tip,
+  cancelled out of the comm by construction);
+  kernel/logs/w25-keyctl/comm-healed.txt carries ONE
+  base-only name (the lane-side ELF re-measure the
+  merge carried healed a stale span literal at the
+  base). The lane's PR-body member list is corrected on
+  this durable committed surface: the r_audit_merge40
+  END-tail-census pin is NOT a head-only member -- it
+  was already red at the suite base `947f07bbf` (its
+  `pub mod r_audit_merge40;` decl sat 94 lines before
+  EOF, outside the pin's own `lines().rev().take(16)`
+  window), and red-at-both-ends cancels out of any
+  comm diff by construction. Ambient drift note: this
+  re-derivation ran under the later integration tip, so
+  its totals differ from the PR-body numbers; the
+  committed files are the durable record, not the PR
+  body.
