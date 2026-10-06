@@ -302,3 +302,32 @@ not an evidence fix.
   committed-delta expected-red family; zero base-only.
 - Zero kernel/src/shared/libveridian/vmm_smoke/init/tools
   bytes authored by this review. US-ASCII throughout.
+
+## Corrective addendum (corr-w25-mount-api)
+
+Corrective lane `corr/w25-mount-api` closing the five
+findings, branched off `origin/wave1/integration` tip
+`04632c341` (this review's own merge `0a408d618` already
+sits on it). All five record falsities are fixed on this
+lane's surfaces; every committed wire byte and the
+runtime evidence stand. Zero edits to the findings
+above.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25MA-REV-1 (nn) | CLOSED | The TRACK-U `w25-mount-api` impl row's stage_span and Re-aim clauses now record the merged-tip measure verbatim (156 PT_LOAD pages 130+15+11, demand 173, band 3888..4061, limit 4060 -> 4061, ELF sha 559838ce); the lane-tip numbers (154/171/..4059/sha 7a879fdb) ride an explicit "lane-tip verbatim" label disclosing the prior mislabel. |
+| F-W25MA-REV-2 (nn) | CLOSED | `W25MA_MOVE_MOUNT__MASK` declares `0x00000377` in w25-mount-api-uart.h and the sidecar literal reads `MOVE_MOUNT__MASK=0x377`, each carrying a re-verification note (linux 6.8 joined MOVE_MOUNT_SET_GROUP 0x100 + MOVE_MOUNT_BENEATH 0x200 into the mask; verified on the box's 6.8 uapi headers -- the same oracle this review audited -- and the staged 7.1.13 kernel). |
+| F-W25MA-REV-3 (nn) | CLOSED | `w25ma_statfs.f_fsid` is now `int f_fsid[2]` (8 B -- the uapi `__kernel_fsid_t`); the struct's declared offsets are f_fsid @56, f_namelen @64, f_frsize @72, f_flags @80, f_spare @88, sizeof 120, probe-verified by gcc static_asserts on the persona header and cross-checked against the libc `struct statfs` layout the uapi defines. |
+| F-W25MA-REV-4 (nn) | CLOSED | The sidecar's ini gloss now reads `clk=0` as the clock_gettime(CLOCK_MONOTONIC) syscall's return code (0 = success), bound at init.c :154 and emitted at :160-161; the clock-reading/epoch phrasing is gone. |
+| F-W25MA-REV-5 (nn) | CLOSED | The init.c :369-371 comment now says the open_tree fallback clones the SEEDED /w25ma-src dir -- its tag.txt rides the clone as the witness inode (dir stage tg=2 wire-verified); no "empty" wording remains. |
+
+Defect pins: `defect_n_w25ma_rev1_tracku_stagespan_measure`,
+`defect_n_w25ma_rev2_move_mount_mask_stale`,
+`defect_n_w25ma_rev3_statfs_fsid_wide`,
+`defect_n_w25ma_rev4_sidecar_clk_gloss`,
+`defect_n_w25ma_rev5_src_comment_empty` (all flipped
+green by this lane's fixes) in the frozen
+`kernel/tests/r01a-host/src/r_rev_w25_mount_api.rs`.
+The corr module
+`kernel/tests/r01a-host/src/r_corr_w25_mount_api.rs`
+re-derives the healed states host-side.

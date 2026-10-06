@@ -54,9 +54,12 @@ GOAL EVIDENCE (verbatim, carrier log):
 
   what each counted mark proves:
     ini = persona up as pid 1 (ppid 0) on the guest;
-          clock_gettime(CLOCK_MONOTONIC) reads 0 ms at wire
-          time (clk=0 -- guest monotonic clock epoch; recorded,
-          never asserted).
+          clock_gettime(CLOCK_MONOTONIC) answered rc 0 at
+          wire time (clk=0 -- the syscall's return code, 0 =
+          success; recorded, never asserted; corr-w25-mount-api
+          re-gloss: the pre-corr text read the field as a clock
+          reading -- it is the rc bound at init.c :152/:154 and
+          emitted at :160-161).
     dir = the fixture mounted: mkdir /w25ma-tgt (attach
           point), /w25ma-cln (clone attach point), /w25ma-src
           (the open_tree fallback source) all rc 0, and the
@@ -140,8 +143,12 @@ PERSONA (verbatim build + pack):
   re-checked vs linux/mount.h: FSOPEN_CLOEXEC=0x1,
   FSCONFIG_SET_STRING=1, FSCONFIG_CMD_CREATE=6,
   FSCONFIG_CMD_RECONFIGURE=7, FSMOUNT_CLOEXEC=0x1,
-  MOVE_MOUNT_F_EMPTY_PATH=0x4, MOVE_MOUNT__MASK=0x177,
-  OPEN_TREE_CLONE=1, OPEN_TREE_CLOEXEC=002000000
+  MOVE_MOUNT_F_EMPTY_PATH=0x4, MOVE_MOUNT__MASK=0x377
+  (corr-w25-mount-api re-verify: linux 6.8 added SET_GROUP
+  0x100 + BENEATH 0x200 to the mask -- 0x377 on the staged
+  7.1.13 kernel's uapi; the pre-corr record here carried
+  the stale pre-6.8 value), OPEN_TREE_CLONE=1,
+  OPEN_TREE_CLOEXEC=002000000
   (O_CLOEXEC), AT_FDCWD=-100; TMPFS_MAGIC=0x1021994; errno
   literals EPERM=1, ENOENT=2, EBUSY=16, ENODEV=19,
   EINVAL=22, ENOSYS=38.

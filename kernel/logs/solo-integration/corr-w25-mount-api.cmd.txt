@@ -1,0 +1,227 @@
+LANE:      corr-w25-mount-api (corr/w25-mount-api)
+           -- the corrective lane closing the five
+           findings of the hostile review
+           rev-w25-mount-api
+           (docs/tracku/reviews/w25-mount-api.md,
+           REVISE 0C/0M/0m/5nn; the review merged at
+           0a408d618 on wave1/integration and this lane
+           branched off its tip 04632c341). The frozen
+           defect_n_w25ma_rev* pins in
+           kernel/tests/r01a-host/src/r_rev_w25_mount_api.rs
+           assert the corrected states; this lane's fixes
+           close the findings.
+TIMESTAMP: 2026-10-06 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-corr-w25-mount-api
+           (lane branched off origin/wave1/integration tip
+           04632c341 -- the wave1/integration tip carrying
+           the review merge)
+BASE:      wave1/integration @04632c341 (paired worktree
+           /tmp/corr-w25ma-base, detached)
+BRANCH:    corr/w25-mount-api (lane corr-w25-mount-api)
+PR:        base wave1/integration, title
+           `corr-w25-mount-api: x5`
+VERDICT:   the five findings closed -- all fixed on this
+           lane's surfaces, and every defect pin's FIXED
+           condition holds at head.
+
+           Closure:
+           (1) F-W25MA-REV-1 (nn, record-only): the TRACK-U
+               `w25-mount-api` impl row's stage_span clause
+               recorded the LANE-tip measure (154 PT_LOAD /
+               demand 171 / band 3888..4059 / sha 7a879fdb)
+               under a "on this merged tip" label; the
+               merged-tip truth is the union clause's
+               156/173/3888..4061/sha 559838ce (the review
+               rebuilt that ELF byte-exact). Fixed: the
+               row records the merged-tip numbers verbatim
+               and the lane-tip numbers ride an explicit
+               lane-tip label with a re-label note.
+           (2) F-W25MA-REV-2 (nn, record-only):
+               W25MA_MOVE_MOUNT__MASK declared the pre-6.8
+               0x00000177 in w25-mount-api-uart.h and the
+               sidecar repeated MOVE_MOUNT__MASK=0x177 under
+               a "re-checked vs linux/mount.h" claim. The
+               uapi value is 0x00000377 -- linux 6.8 joined
+               MOVE_MOUNT_SET_GROUP 0x100 + MOVE_MOUNT_BENEATH
+               0x200 into the mask (verified on the box's
+               linux-aws-6.8 headers, the same oracle the
+               review audited; the staged guest kernel is
+               7.1.13; host /usr/include headers are pre-6.8
+               and not the oracle). Fixed: header decl +
+               sidecar literal carry 0x377, each with a
+               re-verification note.
+           (3) F-W25MA-REV-3 (nn, record-only):
+               w25ma_statfs.f_fsid was `long long [2]` (16 B)
+               vs uapi `__kernel_fsid_t` = `int val[2]` (8 B)
+               -- every later field offset 8 B high, sizeof
+               128 vs 120; all consumed fields precede it so
+               the wire bytes were unaffected. Fixed: `int
+               f_fsid[2]`, header comment records the uapi
+               layout (fsid @56, namelen @64, frsize @72,
+               flags @80, spare @88, sizeof 120); gcc
+               offsetof probes + a libc statfs cross-check
+               verify every offset.
+           (4) F-W25MA-REV-4 (nn, record-only): the sidecar
+               glossed the ini mark's `clk=0` as a
+               clock_gettime 0 ms clock reading at a guest
+               clock epoch -- the field prints the SYSCALL's
+               return code (0 = success), bound at init.c
+               :154 w25ma_clock_mono(&t0) and emitted at
+               :160-161; init.c :152's own comment names it
+               "a CLOCK_MONOTONIC read rc". Fixed: the gloss
+               names clk the syscall's rc with the init.c
+               line cites.
+           (5) F-W25MA-REV-5 (nn, record-only): init.c
+               :369-370 commented the open_tree fallback as
+               cloning "the empty /w25ma-src dir" -- the dir
+               stage seeds /w25ma-src/tag.txt at :176-183
+               (dir mark tg=2 wire-verified at carrier
+               :48053) and the fallback's witness stat
+               consumes /w25ma-cln/tag.txt exactly when the
+               fallback fires. Fixed: the comment records
+               the seeded dir + the riding tag.txt witness.
+
+FINDINGS CLOSED: 5 / 5
+  F-W25MA-REV-1 (nn) lane-side -- TRACK-U impl row
+    stage_span + Re-aim clauses record the merged-tip
+    measure; lane-tip numbers explicitly labeled
+  F-W25MA-REV-2 (nn) lane-side -- W25MA_MOVE_MOUNT__MASK
+    + sidecar literal carry the uapi 0x377
+  F-W25MA-REV-3 (nn) lane-side -- w25ma_statfs.f_fsid is
+    `int [2]` (8 B); all offsets + sizeof 120 uapi-exact,
+    gcc probe-verified
+  F-W25MA-REV-4 (nn) lane-side -- sidecar ini gloss names
+    clk the clock_gettime syscall rc, not a reading
+  F-W25MA-REV-5 (nn) lane-side -- init.c fallback comment
+    records the seeded /w25ma-src (tag.txt witness)
+
+SCOPE: record surfaces only. Zero kernel/src / shared /
+  init / libveridian / vmm_smoke / pm bytes; the tools
+  delta is exactly the two persona sources carrying the
+  pinned source-of-truth literals (uart.h mask + statfs
+  decl, init.c comment -- record-surface fixes per the
+  review's own pinning). The frozen review pin file
+  (r_rev_w25_mount_api.rs) is byte-identical; the review
+  doc delta is append-only (`## Corrective addendum
+  (corr-w25-mount-api)` at END, zero deletions); the
+  TRACK-U delta touches only the corrected
+  `w25-mount-api` impl row plus the new
+  `corr-w25-mount-api` END row; the lane-sidecar delta is
+  exactly the stale clk gloss + mask lines this lane
+  replaced; the uart.h delta is exactly the stale mask
+  decl + fsid decl + their comment lines; the init.c
+  delta is exactly the empty-dir comment lines; the impl
+  pin, pack script, carrier log, and both
+  kernel/logs/{w25,rev-w25}-mount-api/ evidence dirs are
+  byte-identical. Everything else sits on declared record
+  surfaces (.gitignore negations, corr doc, this sidecar,
+  the corr pin file + lib.rs x3 admits, gate logs under
+  kernel/logs/corr-w25-mount-api/). Zero emitted-byte
+  change -- the rebuilt persona init stays 10,984 B and
+  its marks reproduce byte-identically (every consumed
+  field precedes f_fsid); no corrective carrier re-run
+  owed; the committed carrier stays the runtime evidence.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  head-relative self-purity pins on prior lanes reading
+  this lane's committed bytes inside their frozen scopes
+  (corr_scope_* / lane_scope_is_evidence_only /
+  bookkeeping classes -- a prior lane's frozen scope
+  cannot name a successor lane's files; the new
+  docs/TRACK-U/lib.rs/kernel-tests entries trip them by
+  construction). Named in the paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim;
+  full suite logs + sorted FAILED lists under
+  kernel/logs/corr-w25-mount-api/):
+  base: /tmp/corr-w25ma-base detached @ 04632c341 --
+    test result: FAILED. 11188 passed; 869 failed;
+    19 ignored; 0 measured; 0 filtered out; finished in
+    185.79s -- the five defect_n_w25ma_rev* pins FAILED
+    as expected (asserting the FIXED state on the
+    unfixed base)
+  head: corr/w25-mount-api committed tip -- test result: FAILED. 11168 passed; 897 failed;
+    19 ignored; 0 measured; 0 filtered out; finished in
+    198.77s -- all five defect pins flipped ok and all
+    eight corr pins ok; the 897 remaining reds are the
+    ambient successor-scope wall (33 head-only names +
+    864 shared reds present at base too)
+  base-only (healed by this lane), 5:
+    r_rev_w25_mount_api::tests::defect_n_w25ma_rev1_tracku_stagespan_measure
+    r_rev_w25_mount_api::tests::defect_n_w25ma_rev2_move_mount_mask_stale
+    r_rev_w25_mount_api::tests::defect_n_w25ma_rev3_statfs_fsid_wide
+    r_rev_w25_mount_api::tests::defect_n_w25ma_rev4_sidecar_clk_gloss
+    r_rev_w25_mount_api::tests::defect_n_w25ma_rev5_src_comment_empty
+  head-only (sibling frozen-scope/self-purity classes +
+    successor-lane frozen-literal drift, integrator-owned,
+    sanctioned), 33: r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+    r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+    r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+    r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+    r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+    r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+    r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+    r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+    r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+    r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes
+    r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+    r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+    r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+    r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+    r_corr_w25_sched::tests::corr_scope_zero_production_bytes
+    r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+    r_ext_virtq_correctness::tests::census_module_rows_stage_and_scope
+    r_rev_w15_blk_mount::tests::zero_production_bytes
+    r_rev_w15_exception_delivery::tests::zero_production_bytes_rederived
+    r_rev_w15_net_bind::tests::zero_production_bytes_rederived
+    r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+    r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+    r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+    r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+    r_rev_w21_console_open::tests::zero_unowned_production_bytes
+    r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+    r_rev_w25_file_mmap::tests::impl_scope_zero_production
+    r_w24_http_complete::tests::lane_scope_is_evidence_only
+
+GATES (verbatim tails):
+  * paired base-vs-head `r01a-host --lib` (the attribution
+    above): own pins `r_corr_w25_mount_api::*` green at
+    head (8/8); the five defect pins
+    `r_rev_w25_mount_api::tests::defect_n_w25ma_rev*`
+    FAILED at base -> ok at head (the sole base-only
+    names; every head-only name is a sibling
+    frozen-scope/self-purity pin, integrator-owned).
+  * `bash tools/check-abi-freeze.sh`: PASS: all 74 manifest-touching transition(s)
+    since latest gated manifest commit 3bb2feb4a4e3 are
+    amendment-covered / PASS: frozen surface identical
+    to committed manifest (regen provenance verified)
+    -- record-only lane, zero ABI surface drift
+  * `cargo build -p vmm_smoke --target
+    x86_64-unknown-none --release --features
+    w22-virtio-console`: Finished `release` profile [optimized]
+    target(s) in 25.99s -- vmm_smoke builds clean
+    (zero vmm_smoke bytes edited; build-only gate)
+  * gcc persona rebuild via
+    tools/linux-guest/pack-w25-mount-api-initramfs.sh:
+    rc 0 -- init ELF 10,984 B (sha a10af489..), cpio
+    12,288 B; the emitted marks reproduce byte-identically
+    (every printed field precedes f_fsid in the wire
+    struct; the F-3 fix only shrinks the declared tail).
+  * `rustfmt --edition 2021 --check
+    kernel/tests/r01a-host/src/r_corr_w25_mount_api.rs`:
+    exit 0, no diff -- own pin file rustfmt-clean
+  * US-ASCII: whole-file clean on every authored surface
+    (pin file, corr doc, review-doc addendum, both
+    sidecars, persona sources, .gitignore block); the
+    TRACK-U + lib.rs edits land on pre-existing pure-ASCII
+    lines (those files carry prior non-ASCII bytes
+    elsewhere -- every added line is ASCII); the raw suite
+    logs carry verbatim cargo output bytes.
+
+  * No carrier re-run owed: record-class fixes only,
+    zero emitted-byte change.
