@@ -1,0 +1,307 @@
+w25-futex lane -- carrier invocation + evidence record
+
+DISCLOSURE:
+  This file is the lane's own sidecar: it records the exact
+  runner invocation, the persona/carrier identities, the
+  staged feeds it did not consume, and the gate tails. The
+  carrier log itself lives beside it under
+  kernel/logs/w25-futex/ (unignored per lane).
+
+TIMESTAMP: 2026-10-06 (UTC)
+RUNNER: devin session w25-futex lane
+  (spawned by parent devin-d5e58cd3fe8b41a79e2534f1d62100d3;
+  session
+  https://app.devin.ai/sessions/65f71cb6a96f46ada6ce978d6c45d548)
+BASE: origin/wave1/integration @ 578590baf
+BRANCH: feat/w25-futex
+LANE: w25-futex -- first futex(2) wait/wake path e2e in the
+  guest.
+VERDICT: GREEN -- the full futex wait/wake surface exercised
+  and counted: the solo doors verbatim (wrong-expected
+  FUTEX_WAIT -> -EAGAIN rc=-11, FUTEX_WAKE on an empty queue
+  -> rc=0 waiters, bounded 50ms CLOCK_MONOTONIC FUTEX_WAIT ->
+  -ETIMEDOUT rc=-110 ms=50), the waker thread create
+  (private anon 64 KiB stack + clone CLONE_VM|FS|FILES|
+  SIGHAND|SYSVSEM|THREAD|PARENT_SETTID|CHILD_CLEARTID,
+  tid=375 ptid=375), the shared rendezvous `wak` (parent
+  parked inside FUTEX_WAIT(cond_a,0) when the child's bump +
+  FUTEX_WAKE(1) landed -- wkr=1 is the kernel's own count of
+  parked woken waiters; waits=1 woke=1 val=1), the
+  FUTEX_*_PRIVATE pair end to end (`prv` waits=1 woke=1
+  val=1 wkr=1), the kernel's own clear_child_tid clear+wake
+  join (`ext` -- parked futex(ctid,WAIT) resumed by the
+  child's exit-side clear; ctid=0 kid=375==create tid), the
+  post-drain empty wake `zro` rc=0, the unmap `unm` rc=0;
+  `cnt` ledger w=5 e=1 t=1 z=2 k=5 n=2 pw=1 thr=1; all 13
+  stage marks + cnt/all aggregate + `w25fu done:` census
+  all=1 verbatim on the wire.
+
+GOAL EVIDENCE (verbatim, carrier log
+kernel/logs/w25-futex/carrier-release.host-smp1-m768.log
+-- the guest's own marks, line-numbered):
+  :30336 w25fw printk-mute rc=1   (uncounted hush prefix)
+  :31252 w25fw echo-off n/a     (uncounted; TCSETS fallback)
+  :32023 w25fw mounts=0         (uncounted; dev/proc mounts)
+  :33081 w25fu ini pid=1 ppid=0 ok=1
+  :34007 w25fu ega rc=-11 ok=1
+  :34888 w25fu ewk rc=0 ok=1
+  :36300 w25fu tmo rc=-110 ms=50 ok=1
+  :37534 w25fu map stk=00007f383f85d000 ok=1
+  :38691 w25fu crt tid=375 ptid=375 ok=1
+  :40167 w25fu wak waits=1 woke=1 val=1 wkr=1 ok=1
+  :41643 w25fu prv waits=1 woke=1 val=1 wkr=1 ok=1
+  :43361 w25fw dbg kid=375 arm=1 arm2=1 ca=1 cb=1 ctid=375
+         w=4 k=3                 (uncounted diag: ledgers
+         mid-flight -- 4 waits issued (ega+tmo+wak+prv), 3
+         wake calls (ewk+arm+arm2))
+  :45036 w25fu ext waits=1 woke=1 ctid=0 kid=375 ok=1
+  :45918 w25fu zro rc=0 ok=1
+  :46800 w25fu unm rc=0 ok=1
+  :48342 w25fu cnt w=5 e=1 t=1 z=2 k=5 n=2 pw=1 thr=1 ok=1
+  :50698 w25fu all ini=1 ega=1 ewk=1 tmo=1 map=1 crt=1
+         wak=1 prv=1 ext=1 zro=1 unm=1 cnt=1 ok=1
+  :95901 [vmm_smoke] w25fu done: ini=1 ega=1 ewk=1 tmo=1
+         map=1 crt=1 wak=1 prv=1 ext=1 zro=1 unm=1 cnt=1
+         all=1 w=5 e=1 t=1 z=2 k=5 n=2 pw=1 thr=1
+  :95909 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+  What the wire proves, stage by stage:
+    ini  -- pid=1 ppid=0 persona boot (the w25fw hush
+            preamble mounts devtmpfs/proc and mutes printk
+            before the first counted mark).
+    ega  -- FUTEX_WAIT on cond_e reading 0 with expected
+            value 7 -> -EAGAIN (rc=-11): the value-mismatch
+            refusal, issued and returned with no sleep.
+    ewk  -- FUTEX_WAKE(1) on cond_e with zero parked
+            waiters -> rc=0: the empty-queue door (the
+            kernel's own waiter count).
+    tmo  -- FUTEX_WAIT(cond_e, expected 0, 50ms
+            CLOCK_MONOTONIC timeout) -> -ETIMEDOUT (rc=-110)
+            with the elapsed bracket ms=50 -- the timeout
+            door.
+    map  -- the child's 64 KiB stack arena: private
+            anonymous mmap -> stk=00007f383f85d000.
+    crt  -- clone(2) with CLONE_VM|FS|FILES|SIGHAND|SYSVSEM|
+            THREAD|PARENT_SETTID|CHILD_CLEARTID ->
+            tid=375==ptid: the kernel stored the child tid
+            at ptid; the parent CAS-publishes it into ctid
+            (a child that already exited would leave ctid 0
+            and never be re-armed with a stale tid). The
+            clone dispatch pad is `noinline` so the child
+            lands on a real frame on its fresh stack
+            (inlined, it resumed parent frame-relative code
+            and spilled above the stack -- host-observed).
+    wak  -- THE shared rendezvous: the child parked on the
+            arm word first; the parent published arm=1 +
+            FUTEX_WAKE(1), then parked inside
+            FUTEX_WAIT(cond_a, 0); after its 100ms wake-tail
+            the child bump-adds cond_a 0->1 and wakes -- the
+            parent's parked wait resumes, observes val=1,
+            and the child's recorded wake rc wkr=1 is the
+            kernel's own count: exactly the 1 parked waiter
+            (waits=1 woke=1). Host-strace verified the same
+            shape: parent `futex(cond, WAIT, 0)
+            <unfinished>` resumed by child's
+            `futex(cond, WAKE, 1) = 1`.
+    prv  -- the _PRIVATE rendezvous end to end: arm2 +
+            cond_b, both doors FUTEX_WAIT_PRIVATE /
+            FUTEX_WAKE_PRIVATE (op|0x80) -- the
+            process-private key space parked and woken
+            (waits=1 woke=1 val=1 wkr=1).
+    ext  -- the kernel's own clear_child_tid door: the
+            parent parks on FUTEX_WAIT(ctid, tid) SHARED
+            (the exit wake is mm-shared-keyed -- a _PRIVATE
+            wait sleeps through it forever); the child's
+            exit(0) clears ctid to 0 and wakes the queue:
+            waits=1 woke=1 ctid=0 kid=375==create tid.
+    zro  -- FUTEX_WAKE(1) on the drained cond_a queue ->
+            rc=0 again (the second empty-wake door; z=2).
+    unm  -- munmap the child stack -> rc=0.
+    cnt  -- the call ledger: w=5 waits issued (ega + tmo +
+            one per rendezvous leg), e=1 -EAGAIN, t=1
+            -ETIMEDOUT, z=2 zero-waiter wakes, k=5 wake
+            calls (ewk + arm + arm2 + join_in + zro), n=2
+            child-recorded waiter-hits (wkr_a + wkr_b),
+            pw=1 private wait, thr=1 child.
+    all  -- every stage verdict 1, aggregate ok=1.
+
+PERSONA:
+  tools/linux-guest/src/w25-futex-init.c +
+  tools/linux-guest/src/w25-futex-uart.h (layers
+  w25-pt-uart.h's futex 202 / clone 56 / gettid 186 doors +
+  the CLONE_* / FUTEX_* op words over the shared
+  w25-proc-uart.h; adds clock_gettime 228 /
+  CLOCK_MONOTONIC 1 / EAGAIN 11 / ETIMEDOUT 110), built
+  -static -nostdlib by
+  tools/linux-guest/pack-w25-futex-initramfs.sh (newc cpio:
+  dev/ proc/ init dev/console dev/null dev/ttyS0 TRAILER).
+  init ELF sha256
+  2590e28c2d4030acae935ef68782c4b46ded00ea0def5294a34da5c8b1ffbf71
+  initramfs.cpio sha256
+  8e07e6f0ad4b820cab0fc76c93abea88c37eb1c5335341dcfc93a4c2de2f1703
+  FEATURED union ELF (the carrier binary, verbatim
+  RUSTFLAGS rebuild on this lane tree) sha256
+  dc2b866164cee7f2b649fe0f36a2492f3b18e9d706a3e15fcaaf0fa6822a1b5d
+  -- 170 PT_LOAD pages (143+16+11) = demand 187 -> loader
+  band armed 3888..4075 (limit 4074 -> 4075) in the
+  mega-line `Re-aim (w25-futex union, FEATURED
+  re-measure)` clause.
+
+CARRIER INVOCATION (verbatim):
+  sudo -n chmod 666 /dev/kvm;
+  VMM_SMOKE_FEATURES=w22-virtio-console
+  tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+    --cpu host --smp 1 --memory 768 --release
+    --timeout 900 --run-root /tmp/w25fu-carrier/carrier
+    --log kernel/logs/w25-futex/carrier-release.host-smp1-m768.log
+  The pack step runs AFTER staging the payload pair (this
+  lane cp'd kernel/payloads/linux/{bzImage,initramfs.cpio}
+  into target/linux-guest/ and packed over initramfs.cpio;
+  the runner cp's target/linux-guest/{bzImage,initramfs.
+  cpio} into target/ then tar-stages them).
+  QEMU: qemu-system-x86_64 -accel kvm -cpu host -m 768M
+  -smp 1 -serial stdio -no-reboot -no-shutdown + OVMF
+  pflash; terminal marker observed, marker_misses=0, log
+  sha256
+  ee36061c7a0166dc3705d53add20052e8b3804244f0cadea42325e16a73ca609,
+  95,909 lines.
+  Ordering followed the itimer/fadvise lanes' recorded
+  lesson: measure -> re-aim -> run -- the census arms landed
+  in linux_leg.rs and the band was re-aimed to 4075 BEFORE
+  this carrier pass, so the union ELF staged clean on the
+  first attempt (demand 187 <= armed band headroom). The
+  persona's verdict taxonomy was host-probed on
+  6.8.0-1061-aws before the guest run (futex wrong-expected
+  -> -EAGAIN, empty wake -> 0, 50ms timeout -> -ETIMEDOUT,
+  shared rendezvous parked+woken=1, private pair
+  parked+woken=1, join futex(ctid,WAIT) resumed 0 by the
+  child's exit(0)) -- the guest kernel ran the same wire
+  field-for-field.
+
+FOREIGN STAGED FEEDS:
+  The carrier stages a UART input feed for the
+  w22-virtio-console persona; this lane's persona opens
+  /dev/ttyS0 ONLY for the TCSETS echo-off during hush() and
+  never reads the console -- delivered-and-unconsumed,
+  inert by construction (this run's `w25fw echo-off n/a`
+  records the TCSETS-unavailable fallback mark under the
+  uncounted prefix). Recorded, not asserted. The sibling
+  lanes' mark-driven censuses print all-zero on this run
+  (every `w25** done:` line zeroed -- e.g. `w25fs done:
+  ini=0 wrt=0 ... cnt=0 all=0 sf=0 sr=0 fl=0 img=0 gen=0
+  bsk=none bref=0` :95900) -- honest zeros: the wire never
+  saw their marks under this persona, exactly the counter
+  convention's meaning. Ambient non-mark counters disclosed
+  verbatim (F-W25SR-REV-3 class): `w25rtc done: idx=32
+  ird=0 drd=30 dwr=2 uip=6 bcd=19 sts=5 ram=0` :95845 (the
+  RTC device's own ambient counters, not mark-driven) and
+  `w25mf done:` u64::MAX sentinels `marks=0` :95849 (memfd
+  persona never ran); `w22 done: img=0 sectors=16384`
+  :95813 + `w14 blk done: cfg=175,25 bar=6,10` :95815 are
+  the staged virtio-blk device-model counters (the guest's
+  initramfs carries no virtio_blk driver -- zero guest IO
+  bound the device; sectors/cfg are the descriptor
+  inventory, not traffic). `w24 m fed gen=0 @exits=1`
+  :4497 -- staged feed accounting, gen=0.
+
+GATES:
+  go/ack emit gate: every counted `w25fu <stage> ` mark is
+  emitted AFTER the stage's rc/verdict check inside the
+  persona (marks carry the verbatim rc -- a -EAGAIN prints
+  as itself). No fork; the waker is a clone()ed thread on
+  the shared mm; every mark emits from the main flow
+  (emit-after-check: no COM1 write can precede its own
+  verdict). The census arms count the mark literal at both
+  the THR-line and tail-flush sites; the done line counts
+  each stage exactly once. Fail marks `w25fu <stage> fail`
+  share the stage prefix by design (a fail line IS the
+  stage's terminal line -- aborts park the persona, so the
+  evidence shows it either way; the census counts it as
+  the stage it aborted on, same convention as siblings).
+  staged feeds: proven inert above.
+  rustfmt: `rustfmt --edition 2021` on the authored
+  kernel/tests/r01a-host/src/r_w25_futex.rs only (never
+  cargo fmt, never on shared/upstream files) -- clean.
+  US-ASCII: all authored files scan zero non-ASCII bytes.
+  abi-freeze: `bash tools/check-abi-freeze.sh` PASS --
+  `PASS (bound proof @ 3553a7e24ba7) (amendment-backed
+  drift): 8 drifted row(s) covered by 1 new marker(s)` +
+  `PASS: no manifest-touching commits since latest gated
+  manifest commit 3553a7e24ba7 -- provenance walk empty` +
+  `PASS: frozen surface identical to committed manifest
+  (regen provenance verified)`.
+  cargo check: `cargo +nightly-2026-09-02 check -p
+  vmm_smoke --target x86_64-unknown-none` clean (3
+  pre-existing warnings only) and `cargo
+  +nightly-2026-09-02 check -p init --target
+  x86_64-unknown-none` clean (2 pre-existing warnings).
+  FEATURED vmm_smoke build: the verbatim RUSTFLAGS union
+  ELF rebuild Finished clean (43.30s; sha dc2b8661..
+  recorded above and in the loader clause).
+  gcc persona rebuild: `gcc -static -nostdlib
+  -ffreestanding -fno-stack-protector -fno-pie -no-pie -Os
+  -Wall -Wextra` clean on the authored files (shared-header
+  unused-function warnings only, as every lane carries);
+  pack re-produced init `2590e28c..` + cpio `8e07e6f0..`
+  byte-exact.
+  zero kernel/src/shared/libveridian/pm bytes: git diff
+  confirms only .gitignore, init/src/loader.rs (the armed
+  cell's limit + the mega-line clause), TRACK-U + docs,
+  kernel/tests/r01a-host/src/lib.rs (x3) + r_w25_futex.rs,
+  vmm_smoke/src/linux_leg.rs (census arms + helper +
+  print), tools/linux-guest/ persona + pack, and the lane
+  logs touched.
+
+  paired --lib suite (merge-tip worktree /tmp/w25fu-base @
+  578590baf vs HEAD, R01A_HOST_REPO_ROOT set per side,
+  RUST_MIN_STACK=16777216, CARGO_TARGET_DIR per side):
+    BASE: test result: FAILED. 11560 passed; 882 failed;
+      21 ignored (241.92s)
+    HEAD: test result: FAILED. 11533 passed; 917 failed;
+      21 ignored (240.56s) -- pre-sidecar-fix run; the
+      three r_w25_futex reds (docs_hold_mechanism missing
+      the verbatim FUTEX_WAIT_PRIVATE needle +
+      lane_bookkeeping/sidecar_holds_invocation on the
+      not-yet-written sidecar) were pin-authoring timing
+      fixed and re-verified green (8/8), so the committed
+      lists carry them removed.
+    comm -13 (healed / base-only reds): 0 lines -- the lane
+      repairs nothing it was not asked to.
+    comm -23 (head-only reds): 31 lines post-fix, ALL in
+      the known expected-red drift classes this +1
+      stage_span re-aim (4074 -> 4075) + the TRACK-U END
+      row append + the new in-scope files induce every
+      wave:
+      * stage_span literal staleness (20): prior lanes'
+        stage_span_reaimed / stage_span_chain_verbatim /
+        census_machinery_verbatim / true_measure pins
+        citing their own older measured limit/sha
+        literals (r_w25_fadvise, r_w25_fsync_dir,
+        r_w25_madvise, r_w25_scm_rights, r_w25_syncfs;
+        rev-side r_rev_w25_{cap_prctl,fadvise,itimer,
+        keyctl,madvise,mount_api,mremap,netlink_route,
+        ppoll,process_vm,scm_rights,userfaultfd,xattr}
+        incl. ppoll's census_machinery + xattr's
+        defect clause pin; corr-side
+        r_corr_w25_fadvise::corr_rev1_stage_span_
+        true_measure holding the 4072/184 heal literals
+        this lane's 4075/187 re-aim supersedes -- those
+        lanes re-aim on their next fuse).
+      * bookkeeping ledger drift (10): r_rev_w18_* +
+        r_rev_w19_* review_bookkeeping pins (8) +
+        r_rev_w25_sched impl_bookkeeping_verbatim +
+        r_rev_w25_xattr defect_n_w25xa_rev2_loader_
+        clause_dup -- ledger-row/clause text drifted by
+        the TRACK-U END row append + the loader graft.
+      * integrator-owned audit pin (1):
+        r_audit_merge6::ledger_presence_census --
+        the TRACK-U ledger census moved under this
+        lane's END-row append; integrator-owned drift,
+        classified not fixed.
+    artifacts committed in kernel/logs/w25-futex/:
+      suite-base-57859-failed.txt (873 lines)
+      suite-head-failed.txt      (904 lines)
+      comm-head-only.txt         (31 lines)
+      comm-healed.txt            (0 lines)
+      (sorted-unique name lists; the raw suite tails quote
+      882/917 because the FAILED section duplicates names
+      across its truncated tail print)

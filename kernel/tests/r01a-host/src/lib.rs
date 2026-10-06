@@ -12474,6 +12474,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_fileio_persist", /* Re-aim (w25-fileio-persist): this lane's pin mod admitted sorted */
         "r_w25_fork_exec", /* Re-aim (w25-fork-exec): this lane's pin mod admitted sorted */
         "r_w25_fsync_dir", /* Re-aim (w25-fsync-dir): this lane's pin mod admitted sorted */
+        "r_w25_futex", /* Re-aim (w25-futex): this lane's pin mod admitted sorted */
         "r_w25_getrandom", /* Re-aim (w25-getrandom): this lane's pin mod admitted sorted */
         "r_w25_guest_shell", /* Re-aim (w25-guest-shell): this lane's pin mod admitted sorted */
         "r_w25_inotify", /* Re-aim (w25-inotify): this lane's pin mod admitted sorted */
@@ -13520,6 +13521,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-fork-exec-rev |", /* Re-aim (rev-w25-fork-exec): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fsync-dir |", /* Re-aim (w25-fsync-dir): this lane's ledger row admitted sorted */
         "| w25-fsync-dir-rev |", /* Re-aim (rev-w25-fsync-dir): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-futex |", /* Re-aim (w25-futex): this lane's ledger row admitted sorted */
         "| w25-getrandom |", /* Re-aim (w25-getrandom): this lane's ledger row admitted sorted */
         "| w25-getrandom-rev |", /* Re-aim (rev-w25-getrandom): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-getrandom |", /* Re-aim (corr-w25-getrandom): corr ledger row admitted sorted (pair-adjacent to the review row) */
@@ -26383,3 +26385,23 @@ pub mod r_corr_w25_ppoll;
 // successor_admits hatch.
 /* Re-aim (rev-w25-fsync-dir): this lane's END decl */
 pub mod r_rev_w25_fsync_dir;
+
+// W25 (futex): the first futex(2) wait/wake path e2e in the
+// guest -- the shared rendezvous (child bump + FUTEX_WAKE on
+// exactly the 1 parked waiter), the FUTEX_*_PRIVATE pair end
+// to end, the kernel's own CLONE_CHILD_CLEARTID clear+wake
+// join (mm-shared-keyed), and the -EAGAIN/-ETIMEDOUT/empty-
+// wake solo doors. Persona tools/linux-guest/src/
+// w25-futex-init.c + door w25-futex-uart.h (layers
+// w25-pt-uart.h over w25-proc-uart.h); pack
+// tools/linux-guest/pack-w25-futex-initramfs.sh; census
+// `w25fu done:` in vmm_smoke/src/linux_leg.rs after the
+// w25-syncfs block; carrier
+// kernel/logs/w25-futex/carrier-release.host-smp1-m768.log;
+// sidecar kernel/logs/solo-integration/w25-futex.cmd.txt;
+// gitignore !kernel/logs/w25-futex/**/*.{log,txt}.
+// TRACK-U +1 END row | w25-futex |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (w25-futex): this lane's END decl */
+pub mod r_w25_futex;
