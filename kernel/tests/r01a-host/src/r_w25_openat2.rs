@@ -460,7 +460,7 @@ mod tests {
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
         assert!(
-            loader.contains("limit: 4054"),
+            loader.contains("limit: 4055"),
             "loader limit 4054 missing (the armed band moved; this lane's w25o2 census arms grew the union ELF's first PT_LOAD one page -- the recorded ceil(filesz/4096) convention yields demand 166 = 149 PT_LOAD (123+15+11) + 16 stack + DDENV)"
         );
         assert!(

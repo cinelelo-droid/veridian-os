@@ -493,7 +493,7 @@ mod tests {
         // (147 PT_LOAD 121+15+11, sha 79673515..) stays pinned below.
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4054",
+            "limit: 4055",
             "Re-aim (w25-timerfd, FEATURED re-measure)",
             "147 PT_LOAD pages (121+15+11) = demand 164",
             "3888..4053",

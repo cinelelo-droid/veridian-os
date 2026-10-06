@@ -1,0 +1,56 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-audit-merge-40/crates/microtensor-core/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-audit-merge-40/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-audit-merge-40/roottask/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-audit-merge-40/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-audit-merge-40/provider_svc/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-audit-merge-40/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-audit-merge-40/roottask_exit/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-audit-merge-40/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-audit-merge-40/ipc_timeout/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-audit-merge-40/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-audit-merge-40/ipc_copyout/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-audit-merge-40/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-audit-merge-40/vmm_smoke/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-audit-merge-40/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-audit-merge-40/tcg_driver/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-audit-merge-40/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-audit-merge-40/crates/e1000-claim-stub/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-audit-merge-40/Cargo.toml
+    Updating crates.io index
+ Downloading crates ...
+  Downloaded lock_api v0.4.14
+  Downloaded scopeguard v1.2.0
+  Downloaded spinning_top v0.2.5
+  Downloaded linked_list_allocator v0.10.6
+    Updating crates.io index
+ Downloading crates ...
+  Downloaded cfg-if v1.0.4
+  Downloaded rustc-literal-escaper v0.0.8
+  Downloaded foldhash v0.2.0
+  Downloaded getopts v0.2.24
+  Downloaded rustc-demangle v0.1.28
+  Downloaded hashbrown v0.17.1
+  Downloaded libc v0.2.189
+   Compiling compiler_builtins v0.1.160 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/compiler-builtins/compiler-builtins)
+   Compiling core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+   Compiling alloc v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc)
+    Checking scopeguard v1.2.0
+    Checking veridian-shared v0.1.0 (/home/ubuntu/repos/veridian-os-audit-merge-40/shared)
+    Checking lock_api v0.4.14
+    Checking spinning_top v0.2.5
+    Checking linked_list_allocator v0.10.6
+    Checking libveridian v0.1.0 (/home/ubuntu/repos/veridian-os-audit-merge-40/libveridian)
+    Checking vmm_smoke v0.1.0 (/home/ubuntu/repos/veridian-os-audit-merge-40/vmm_smoke)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 16.85s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+VMM_CHECK_EXIT=0

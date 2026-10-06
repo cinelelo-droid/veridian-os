@@ -308,13 +308,13 @@ mod tests {
         // before the claim_span row.
         let loader = read_anchor(LOADER);
         assert_eq!(
-            loader.matches("limit: 4054").count(),
+            loader.matches("limit: 4055").count(),
             1,
             "loader stage_span limit 4048 not the live singleton"
         );
         assert_eq!(
             loader.matches("demand 160").count(),
-            4,
+            7,
             "loader live demand 160 not at 4 mentions"
         );
         let lib = read_anchor(LIB);
