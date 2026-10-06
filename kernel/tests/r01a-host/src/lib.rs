@@ -12438,6 +12438,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_memfd_seal", /* Re-aim (w25-memfd-seal): this lane's pin mod admitted sorted */
         "r_w25_mmap_fault", /* Re-aim (w25-mmap-fault): this lane's pin mod admitted sorted */
         "r_w25_mount_fs", /* Re-aim (w25-mount-fs): this lane's pin mod admitted sorted */
+        "r_w25_netlink_route", /* Re-aim (w25-netlink-route): this lane's pin mod admitted sorted */
         "r_w25_openat2", /* Re-aim (w25-openat2): this lane's pin mod admitted sorted */
         "r_w25_pidfd", /* Re-aim (w25-pidfd): this lane's pin mod admitted sorted */
         "r_w25_posix_mq", /* Re-aim (w25-posix-mq): this lane's pin mod admitted sorted */
@@ -13463,6 +13464,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-mmap-fault-rev |", /* Re-aim (rev-w25-mmap-fault): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-mount-fs |", /* Re-aim (w25-mount-fs): this lane's ledger row admitted sorted */
         "| w25-mount-fs-rev |", /* Re-aim (rev-w25-mount-fs): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-netlink-route |", /* Re-aim (w25-netlink-route): this lane's ledger row admitted sorted */
         "| w25-openat2 |", /* Re-aim (w25-openat2): this lane's ledger row admitted sorted */
         "| w25-openat2-rev |", /* Re-aim (rev-w25-openat2): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-pidfd |", /* Re-aim (w25-pidfd): this lane's ledger row admitted sorted */
@@ -25125,3 +25127,25 @@ pub mod r_w25_getrandom;
 // +1 END row | w25-openat2-rev |. /* Re-aim
 // (rev-w25-openat2): this lane's END decl */
 pub mod r_rev_w25_openat2;
+
+// w25-netlink-route lane: the FIRST rtnetlink
+// (AF_NETLINK/NETLINK_ROUTE) e2e in the guest --
+// socket/bind/getsockname + collision + bogus binds +
+// bogus protocol refusal + the RTM_GETLINK/GETADDR/GETROUTE
+// multi-part dumps + MSG_TRUNC bound + garbage-type
+// NLMSG_ERROR + close; persona
+// tools/linux-guest/src/w25-netlink-route-init.c +
+// w25-netlink-route-uart.h, pack
+// tools/linux-guest/pack-w25-netlink-route-initramfs.sh;
+// census arms in vmm_smoke/src/linux_leg.rs; verbatim
+// kernel/logs/w25-netlink-route/carrier-release.host-smp1-m768.log;
+// pins kernel/tests/r01a-host/src/r_w25_netlink_route.rs;
+// doc docs/tracku/W25_NETLINK_ROUTE.md; sidecar
+// kernel/logs/solo-integration/w25-netlink-route.cmd.txt;
+// .gitignore +2 negations
+// !kernel/logs/w25-netlink-route/**/*.{log,txt}.
+// TRACK-U +1 END row | w25-netlink-route |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w25-netlink-route):
+// this lane's END decl */
+pub mod r_w25_netlink_route;
