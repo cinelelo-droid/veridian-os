@@ -12194,6 +12194,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_openat2", /* Re-aim (rev-w25-openat2): review pin mod admitted sorted */
         "r_rev_w25_posix_mq", /* Re-aim (rev-w25-posix-mq): review pin mod admitted sorted */
         "r_rev_w25_posix_timer", /* Re-aim (rev-w25-posix-timer): review pin mod admitted sorted */
+        "r_rev_w25_ppoll", /* Re-aim (rev-w25-ppoll): review pin mod admitted sorted */
         "r_rev_w25_process_lifecycle", /* Re-aim (rev-w25-process-lifecycle): review pin mod admitted sorted */
         "r_rev_w25_process_vm", /* Re-aim (rev-w25-process-vm): review pin mod admitted sorted */
         "r_rev_w25_pthread", /* Re-aim (rev-w25-pthread): review pin mod admitted sorted */
@@ -13549,6 +13550,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-posix-timer-rev |", /* Re-aim (rev-w25-posix-timer): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-posix-timer |", /* Re-aim (corr-w25-posix-timer): corr ledger row admitted pair-adjacent to the impl/rev rows */
         "| w25-ppoll |", /* Re-aim (w25-ppoll): this lane's ledger row admitted sorted */
+        "| w25-ppoll-rev |", /* Re-aim (rev-w25-ppoll): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-process-lifecycle |", /* Re-aim (w25-process-lifecycle): this lane's ledger row admitted sorted */
         "| w25-process-lifecycle-rev |", /* Re-aim (rev-w25-process-lifecycle): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-process-vm |", /* Re-aim (w25-process-vm): this lane's ledger row admitted sorted */
@@ -26122,3 +26124,22 @@ pub mod r_ext_cap_rights;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-ppoll): this lane's END decl */
 pub mod r_w25_ppoll;
+
+// Lane rev-w25-ppoll: the hostile independent review of
+// feat/w25-ppoll merged at bc69d2079 (the first
+// ppoll(2)/pselect6(2) e2e leg: masked-window delivery,
+// -EINTR cut, -EINVAL/-EFAULT doors; carrier
+// kernel/logs/w25-ppoll/carrier-release.host-smp1-m768.log).
+// Verdict REVISE 1C/0M/0m/2nn, findings F-W25PP-REV-1..3;
+// three defect_* pins assert the FIXED states and stay
+// expected-red until corr-w25-ppoll. Review doc
+// docs/tracku/reviews/w25-ppoll.md; evidence
+// kernel/logs/rev-w25-ppoll/*; pins
+// kernel/tests/r01a-host/src/r_rev_w25_ppoll.rs; sidecar
+// kernel/logs/solo-integration/rev-w25-ppoll.cmd.txt;
+// gitignore !kernel/logs/rev-w25-ppoll/**/*.{log,txt}.
+// TRACK-U +1 END row | w25-ppoll-rev |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (rev-w25-ppoll): this lane's END decl */
+pub mod r_rev_w25_ppoll;

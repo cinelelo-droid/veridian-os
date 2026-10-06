@@ -1,0 +1,51 @@
+# rev-w25-ppoll host verify -- the repacked lane persona run
+# on the host kernel (6.8.0-1061-aws) under
+#   strace -f unshare -Umpf --mount-proc -- <init>
+# COM1 marks cannot emit on the host (ioperm 0x3f8 EPERM
+# under the user namespace -- the persona's ioperm calls
+# all return -1 EPERM and each mark is silently dropped), so
+# the verdict-bearing surface here is the syscall trace
+# itself: every door the persona drives decodes verbatim.
+
+== door census from the trace (independent of the persona's
+   own ledger) ==
+ppoll() calls:    8  (tfd slp rdy tmo msk ein eiv efa)
+pselect6() calls: 5  (psr pst psm eis efb)
+setitimer arms:   3  (msk ein psm -- 60/50/60ms)
+timerfd doors:    2  (create + settime)
+close() teardown: 5  (sv0 sv1 pf0 pf1 tfd -- persona pid)
+
+== the mask legs verbatim ==
+139:6123  rt_sigaction(SIGALRM, {sa_handler=0x401092, sa_mask=[], sa_flags=SA_RESTORER|SA_SIGINFO, sa_restorer=0x4010e1}, NULL, 8) = 0
+169:6123  ppoll(NULL, 0, {tv_sec=0, tv_nsec=300000000}, [ALRM], 8) = 0 (Timeout)
+170:6123  --- SIGALRM {si_signo=SIGALRM, si_code=SI_KERNEL} ---
+171:6123  rt_sigreturn({mask=[]})           = 0
+176:6123  ppoll(NULL, 0, {tv_sec=0, tv_nsec=400000000}, NULL, 8) = ? ERESTARTNOHAND (To be restarted if no handler)
+177:6123  --- SIGALRM {si_signo=SIGALRM, si_code=SI_KERNEL} ---
+178:6123  rt_sigreturn({mask=[]})           = -1 EINTR (Interrupted system call)
+193:6123  pselect6(0, NULL, NULL, NULL, {tv_sec=0, tv_nsec=300000000}, {sigmask=[ALRM], sigsetsize=8}) = 0 (Timeout)
+194:6123  --- SIGALRM {si_signo=SIGALRM, si_code=SI_KERNEL} ---
+195:6123  rt_sigreturn({mask=[]})           = 0
+215:6122  <... wait4 resumed>0x7fffab61db48, 0, NULL) = ? ERESTARTSYS (To be restarted if SA_RESTART is set)
+216:6123  <... pause resumed>)              = ? ERESTARTNOHAND (To be restarted if no handler)
+
+== the refusal doors ==
+198:6123  ppoll(NULL, 0, {tv_sec=0, tv_nsec=1000000000}, NULL, 8) = -1 EINVAL (Invalid argument)
+200:6123  pselect6(0, NULL, NULL, NULL, {tv_sec=0, tv_nsec=1000000000}, NULL) = -1 EINVAL (Invalid argument)
+202:6123  ppoll(0xdeadbee0, 1, {tv_sec=0, tv_nsec=1000000}, NULL, 8) = -1 EFAULT (Bad address)
+204:6123  pselect6(5, 0xdeadbee0, NULL, NULL, {tv_sec=0, tv_nsec=992475}, NULL) = -1 EFAULT (Bad address)
+
+== setup + teardown ==
+117:6122  rt_sigaction(SIGINT, {sa_handler=SIG_IGN, sa_mask=[INT], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x7a6a28c42520}, {sa_handler=SIG_DFL, sa_mask=[], sa_flags=0}, 8) = 0
+118:6122  rt_sigaction(SIGTERM, {sa_handler=SIG_IGN, sa_mask=[TERM], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x7a6a28c42520}, {sa_handler=SIG_DFL, sa_mask=[], sa_flags=0}, 8) = 0
+134:6123  getpid()                          = 1
+135:6123  getppid()                         = 0
+136:6123  getpid()                          = 1
+137:6123  getppid()                         = 0
+139:6123  rt_sigaction(SIGALRM, {sa_handler=0x401092, sa_mask=[], sa_flags=SA_RESTORER|SA_SIGINFO, sa_restorer=0x4010e1}, NULL, 8) = 0
+141:6123  socketpair(AF_UNIX, SOCK_DGRAM, 0, [3, 4]) = 0
+143:6123  pipe([5, 6])                      = 0
+145:6123  timerfd_create(CLOCK_MONOTONIC, 0) = 7
+151:6123  read(7, "\1\0\0\0\0\0\0\0", 8)    = 8
+
+== full trace: /tmp/w25pp-rev.strace (227 lines) ==

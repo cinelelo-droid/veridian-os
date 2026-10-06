@@ -1,0 +1,22 @@
+# comm recompute -- the lane's committed comm files vs a fresh
+# comm -13/-23 on the committed failed lists
+
+$ comm -13 suite-base-failed.txt suite-head-failed.txt:
+test r_corr_w25_itimer::tests::corr_rev4_merged_frame_provenance ... FAILED
+test r_rev_w18_starve_bound::tests::review_bookkeeping ... FAILED
+test r_rev_w18_syscall_census::tests::review_bookkeeping ... FAILED
+test r_rev_w19_net_traffic::tests::review_bookkeeping ... FAILED
+test r_rev_w19_probe_wedge::tests::review_bookkeeping ... FAILED
+test r_rev_w19_reset_trampoline::tests::review_bookkeeping ... FAILED
+test r_rev_w19_rng_bind::tests::review_bookkeeping ... FAILED
+test r_rev_w19_second_boot::tests::review_bookkeeping ... FAILED
+test r_rev_w19_vm_reset_op::tests::review_bookkeeping ... FAILED
+test r_rev_w25_itimer::tests::stage_span_chain_verbatim ... FAILED
+test r_w25_itimer::tests::stage_span_reaimed ... FAILED
+test r_w25_mremap::tests::stage_span_reaimed ... FAILED
+  lines: 12   committed comm-head-only.txt: 12
+  identical: yes
+
+$ comm -23 suite-base-failed.txt suite-head-failed.txt:
+  lines: 0   committed comm-healed.txt: 0
+  identical: yes

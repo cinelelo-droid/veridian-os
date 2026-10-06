@@ -1696,3 +1696,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/w25-ppoll/).
 !kernel/logs/w25-ppoll/**/*.log
 !kernel/logs/w25-ppoll/**/*.txt
+
+# rev-w25-ppoll review lane's evidence files (see
+# kernel/logs/rev-w25-ppoll/).
+!kernel/logs/rev-w25-ppoll/**/*.log
+!kernel/logs/rev-w25-ppoll/**/*.txt

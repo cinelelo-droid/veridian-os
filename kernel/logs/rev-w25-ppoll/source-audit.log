@@ -1,0 +1,44 @@
+# rev-w25-ppoll source audit -- census machinery + persona
+# verify, all line numbers re-derived on bc69d2079
+
+== census decls: 26 x 'let mut w25pp_*' :13922-13949 ==
+   21 stage counters (ini..all) + 5 call ledgers (pp ps tm st dl)
+
+== arm sites: 42 total, 21 at each of two scan sites ==
+   THR-line scan :18911..18976   (uart.line(n))
+   tail-flush mirror :25007..25072 (uart.line(uart.pending()))
+
+== ledger decode ==
+   fn w25pp_dec_field :11147 -- parses ' <name><digits>' fields
+   fed at cnt mark only, BOTH sites, needles ' pp=' ' ps=' ' tm='
+   ' st=' ' dl=' -- the leading space makes ' pp=' inert against
+   the 'w25pp' self-prefix (no false self-ledger).
+
+== done print :27901 'print("[vmm_smoke] w25pp done: ini=")' ==
+   sits after 'w25mad done:' :27843 -- chronological append on
+   the merged tree; inside the census tail block, after the
+   w18 sampler print.
+
+== persona source audit (tools/linux-guest/src/w25-ppoll-init.c) ==
+   call ledger: 8 x w25pp_ppoll( (tfd slp rdy tmo msk ein eiv efa)
+              + 5 x w25pp_pselect6( (psr pst psm eis efb)
+              + 2 timerfd doors (create+settime) + 3 setitimer arms
+              -- equals the cnt mark pp=8 ps=5 tm=2 st=3; dl=3 is
+              emitted from w25pp_hit and v_cnt binds w25pp_hit==3.
+   emit-after-check: each stage computes v_* THEN emits 'ok=N';
+   fail() prints 'w25pp fail <stage>' (prefix-dodge needle) and
+   parks; primitive-failure bails emit no mark. honest both ways.
+   mask legs: msk asks ppoll(..,300ms,[ALRM]) -> latches
+   sig/sno/code on delivery after mask restore (the wire shows
+   sig=14 sno=14 code=128 = SIGALRM/SIGALRM/SI_KERNEL).
+   psm replays via the 16-byte two-word sigset pack
+   (syscall pselect6 arg6); wire binds only rc/hit/el --
+   see F-3.
+   w25rz hush marks ride the wire outside the census (prefix
+   'w25rz', never 'w25pp').
+
+== audit-only flags surfaced during this pass ==
+   :358-360 slp/pst comment claims the floor-ms el bound proves
+   the ns-precision field is honored -- over-claim (F-2).
+   :449 v_msk binds h0/h1/sig/sno/el but not w25pp_f_code;
+   psm emits no code= field (F-3).
