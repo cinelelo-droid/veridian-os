@@ -909,7 +909,11 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(live, 1005, "TRACK-U live row count"); // 1004 + this lane's END row
+        assert_eq!(live, 1006, "TRACK-U live row count"); // 1005 + this lane's END row
+        // heal (integrator, rev-w25-statx union): live count
+        // re-derived post-union -- the lane's literal predicted
+        // 1005 on its pre-heal base; the sendfile END row already
+        // landed, so 1006 is the merged truth.
     }
 
     /// The paired suite records this review produced: base leg
