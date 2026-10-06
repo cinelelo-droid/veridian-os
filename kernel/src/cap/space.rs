@@ -11390,6 +11390,16 @@ impl CapabilitySpace {
             .vm_object(vm_id)
             .map(|vm| vm.inject_pending_demotable(vector))
             .unwrap_or(false);
+        // F-IRQ-7 (corr-w25-irq-delivery-fixes): the destination a
+        // designate-kick (`SYS_VCPU_KICK` on the target vCPU's cptr)
+        // recorded in `irq_injection.inject_dest`. The frozen ABI gives
+        // this door no destination argument, so the VMM names it
+        // out-of-band; `None` keeps the row-56 broadcast exactly. Read
+        // BEFORE `inject_interrupt` -- the latch's own consume takes
+        // the designation for its `pending_dest` gate.
+        let dest = self
+            .vm_object(vm_id)
+            .and_then(|vm| vm.inject_dest());
         let occupied = self
             .vm_object(vm_id)
             .map(|vm| {
@@ -11443,6 +11453,13 @@ impl CapabilitySpace {
                     Some((reported, _)) if reported == vector
                 )
             {
+                continue;
+            }
+            // F-IRQ-7 (corr-w25-irq-delivery-fixes): a designated >=32
+            // commit stages on the destination vCPU alone -- the RTE's
+            // physical destination cannot leak to a sibling through the
+            // broadcast. Undesignated commits keep every latched vCPU.
+            if vector >= 32 && matches!(dest, Some(d) if d != vcpu.table_slot) {
                 continue;
             }
             vm::VmObject::inject_interrupt_vcpu(vcpu, vector)?;
@@ -11866,7 +11883,21 @@ impl CapabilitySpace {
         let vcpu = self
             .vcpu_object_mut(vcpu_cap.object_ref)
             .ok_or(VmmError::VcpuNotFound)?;
-        unsafe { vm::VcpuObject::kick(vcpu) }
+        // F-IRQ-7 (corr-w25-irq-delivery-fixes): the kick doubles as
+        // the row-56 door's destination-designation channel -- the
+        // only vCPU-addressed event door in the frozen ABI names the
+        // destination the next `vm_inject_interrupt` commit stages
+        // on. Last-write-wins: the leg re-designates before every
+        // commit.
+        let vm_id = vcpu.vm_id;
+        let table_slot = vcpu.table_slot;
+        unsafe { vm::VcpuObject::kick(vcpu)? };
+        if let Some(vm) = self.vm_object_mut(vm_id) {
+            vm.irq_injection
+                .inject_dest
+                .store(table_slot as u8, Ordering::Release);
+        }
+        Ok(())
     }
 
     /// A-29-1 (row 71) `SYS_VCPU_REGS` -- the register door over a parked

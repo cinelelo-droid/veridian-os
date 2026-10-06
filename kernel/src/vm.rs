@@ -336,10 +336,35 @@ impl VcpuLatch {
 
 /// Pending virtual-interrupt state (§1.1 `irq_injection_state`, minimal
 /// form: at most one pending vector per `Vm`; A2 lands the op).
+///
+/// F-IRQ-7 (corr-w25-irq-delivery-fixes): `inject_dest` is the
+/// destination-designation cell the frozen row-56 door lacks. The ABI
+/// carries no destination argument, so the VMM designates one
+/// out-of-band by kicking the destination vCPU's cptr -- `VcpuObject::
+/// kick` is the only vCPU-addressed event door and already resolves
+/// the slot. `u8::MAX` = undesignated (the row-56 broadcast stays the
+/// semantics for every commit no kick preceded). A commit takes the
+/// designation into `pending_dest`, which the run-arm consume filters
+/// by `table_slot` so a designated vector cannot leak to a sibling.
 #[allow(dead_code)] // pending_vector is consumed by the 14.2 inject path
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug)]
 pub struct IrqInjectionState {
     pub pending_vector: Option<u8>,
+    pub inject_dest: AtomicU8,
+    pub pending_dest: Option<usize>,
+}
+
+/// The `inject_dest` quiescent value -- no designation in flight.
+pub const INJECT_DEST_NONE: u8 = u8::MAX;
+
+impl Default for IrqInjectionState {
+    fn default() -> Self {
+        IrqInjectionState {
+            pending_vector: None,
+            inject_dest: AtomicU8::new(crate::vm::INJECT_DEST_NONE),
+            pending_dest: None,
+        }
+    }
 }
 
 /// W19 (vm-reset-op): the per-surface discard census a committed
@@ -501,6 +526,13 @@ pub enum VmExit {
     /// consume at entry, or the resident-IPI exit fold on SVM.
     Kick,
     Unknown { raw: u64 },
+    /// F-IRQ-6 (corr-w25-irq-delivery-fixes): a guest local-APIC EOI
+    /// completed inside the kernel's LAPIC bus -- `raw` is the exiting
+    /// reason the plain `Unknown` arm reports and `vector` is the
+    /// in-service vector the EOI retired (0 when the ISR was empty).
+    /// The VMM bridges it into the IOAPIC remote-IRR clear so a
+    /// still-asserted level input retriggers architecturally.
+    Eoi { raw: u64, vector: u8 },
 }
 
 /// Guest-memory access kind for `EptViolation`/`Npf` exits.
@@ -553,6 +585,10 @@ impl VmExit {
             VmExit::NestedPagingFailure => (a::VCPU_RUN_EXIT_NESTED_PAGING_FAILURE, 0, 0),
             VmExit::Debug => (a::VCPU_RUN_EXIT_DEBUG, 0, 0),
             VmExit::Unknown { raw } => (a::VCPU_RUN_EXIT_UNKNOWN, raw, 0),
+            // Same kind + raw as `Unknown`; the retired vector rides the
+            // payload register the Unknown arm always zeroed -- the wire
+            // shape is unchanged, only the EOI variant fills it.
+            VmExit::Eoi { raw, vector } => (a::VCPU_RUN_EXIT_UNKNOWN, raw, vector as u64),
             VmExit::Kick => (a::VCPU_RUN_EXIT_KICK, 0, 0),
         }
     }
@@ -1479,6 +1515,10 @@ impl VmObject {
             return Err(VmmError::InjectOccupied);
         }
         self.irq_injection.pending_vector = Some(vector);
+        // F-IRQ-7 (corr-w25-irq-delivery-fixes): the designation a
+        // designate-kick left rides the committed latch -- the run arm's
+        // consume filters `pending_dest` against `table_slot`.
+        self.irq_injection.pending_dest = self.take_inject_dest();
         Ok(())
     }
 
@@ -1487,6 +1527,34 @@ impl VmObject {
     /// hold before writing anything (F-W16NB-REV-1).
     pub fn inject_pending(&self) -> bool {
         self.irq_injection.pending_vector.is_some()
+    }
+
+    /// F-IRQ-7 (corr-w25-irq-delivery-fixes): the vCPU table slot the
+    /// most recent `SYS_VCPU_KICK` designated -- the destination the
+    /// next >=32 `vm_inject_interrupt` commit stages on. `None` keeps
+    /// the row-56 broadcast: every latched vCPU receives the vector.
+    pub fn inject_dest(&self) -> Option<usize> {
+        let slot = self.irq_injection.inject_dest.load(Ordering::Acquire);
+        if slot == crate::vm::INJECT_DEST_NONE {
+            None
+        } else {
+            Some(slot as usize)
+        }
+    }
+
+    /// Consume the in-flight designation. Called only from
+    /// `inject_interrupt`'s successful latch path, so a refused commit
+    /// (occupancy) leaves the hint for the retry the leg re-designates.
+    pub fn take_inject_dest(&mut self) -> Option<usize> {
+        let slot = self
+            .irq_injection
+            .inject_dest
+            .swap(crate::vm::INJECT_DEST_NONE, Ordering::AcqRel);
+        if slot == crate::vm::INJECT_DEST_NONE {
+            None
+        } else {
+            Some(slot as usize)
+        }
     }
 
     /// W17 (inject-starvation): whether `vector` may commit past a
@@ -1858,6 +1926,10 @@ impl VmObject {
         if self.irq_injection.pending_vector.take().is_some() {
             census.pending_vector = 1;
         }
+        self.irq_injection.pending_dest = None;
+        self.irq_injection
+            .inject_dest
+            .store(crate::vm::INJECT_DEST_NONE, Ordering::Release);
         for vcpu_ptr in latched.iter_mut() {
             // SAFETY: same contract as `inject_interrupt_vcpu` -- the
             // door hands out raw pointers only while holding the
@@ -2089,6 +2161,12 @@ impl VcpuObject {
             // the backend's own consume point (the SVM exit fold).
             unsafe { (*vcpu).resident_cpu.store(cpu, Ordering::Release) };
             if unsafe { (*vcpu).kick_pending.swap(false, Ordering::AcqRel) } {
+                unsafe {
+                    (*vm).irq_injection.inject_dest.store(
+                        crate::vm::INJECT_DEST_NONE,
+                        Ordering::Release,
+                    );
+                }
                 return Ok(VmExit::Kick);
             }
 
@@ -2115,6 +2193,12 @@ impl VcpuObject {
                     // entry window (latched between the generic consume
                     // above and this arm) is consumed here.
                     if unsafe { (*vcpu).kick_pending.swap(false, Ordering::AcqRel) } {
+                        unsafe {
+                            (*vm).irq_injection.inject_dest.store(
+                                crate::vm::INJECT_DEST_NONE,
+                                Ordering::Release,
+                            );
+                        }
                         return Ok(VmExit::Kick);
                     }
 
@@ -2159,6 +2243,9 @@ impl VcpuObject {
                     let pending_vector = unsafe {
                         core::ptr::read(core::ptr::addr_of_mut!((*vm).irq_injection.pending_vector))
                     };
+                    let pending_dest = unsafe {
+                        core::ptr::read(core::ptr::addr_of_mut!((*vm).irq_injection.pending_dest))
+                    };
                     let pending_own = match pending_vector {
                         Some(pv) if pv < 32 => {
                             staged_inject == Some(pv)
@@ -2167,12 +2254,21 @@ impl VcpuObject {
                                     Some((reported, _)) if reported == pv
                                 )
                         }
-                        _ => true,
+                        // F-IRQ-7: a designated latch belongs to the
+                        // vCPU `table_slot` the designate-kick named.
+                        _ => !matches!(
+                            pending_dest,
+                            Some(d) if d != unsafe { (*vcpu).table_slot }
+                        ),
                     };
                     if pending_own {
                         unsafe {
                             core::ptr::write(
                                 core::ptr::addr_of_mut!((*vm).irq_injection.pending_vector),
+                                None,
+                            );
+                            core::ptr::write(
+                                core::ptr::addr_of_mut!((*vm).irq_injection.pending_dest),
                                 None,
                             );
                         }
@@ -3248,10 +3344,18 @@ fn svm_vcpu_run(
                 .unwrap_or(true)
                 || matches!(unsafe { (*vcpu).reported_exception }, Some((rv, _)) if rv == pv)
         }
-        _ => true,
+        // F-IRQ-7: a designated latch is this vCPU's only when its
+        // `table_slot` is the one the designate-kick recorded.
+        _ => !matches!(
+            unsafe { (*vm).irq_injection.pending_dest },
+            Some(d) if d != unsafe { (*vcpu).table_slot }
+        ),
     };
     let pending = if pending_own {
-        unsafe { (*vm).irq_injection.pending_vector = None; }
+        unsafe {
+            (*vm).irq_injection.pending_vector = None;
+            (*vm).irq_injection.pending_dest = None;
+        }
         pending
     } else {
         None
@@ -3369,6 +3473,12 @@ fn svm_vcpu_run(
     // report `Kick` BEFORE the exit-code fold, so the run never reports
     // the kick IPI as a host-vector `ExternalInterrupt`.
     if unsafe { (*vcpu).kick_pending.swap(false, Ordering::AcqRel) } {
+        unsafe {
+            (*vm).irq_injection.inject_dest.store(
+                crate::vm::INJECT_DEST_NONE,
+                Ordering::Release,
+            );
+        }
         return Ok(VmExit::Kick);
     }
     // F-VMM-1-5: a guest HLT reached with a pause consumed at this

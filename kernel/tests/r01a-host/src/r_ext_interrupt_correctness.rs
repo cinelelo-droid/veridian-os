@@ -144,8 +144,11 @@ mod tests {
     #[test]
     fn i2_level_mask_coalescing_with_eoi_refutation() {
         green();
-        assert_eq!(counts("F-IRQ-6 missing level EOI bridge"), (3, 3, 1));
-        assert!(report().contains("WITNESS F-IRQ-6 missing level EOI bridge:"));
+        /* Re-aim (corr-w25-irq-delivery-fixes): F-IRQ-6 fixed -- the
+           EOI->IOAPIC deassert bridge retires remote-IRR and
+           retriggers the still-asserted level line, so the witness
+           closes green at (4, 3, 0) with no I2 violation. */
+        assert_eq!(counts("F-IRQ-6 missing level EOI bridge"), (4, 3, 0));
     }
     #[test]
     fn i3_acceptance_masks_and_guest_if_gate() {
@@ -158,9 +161,14 @@ mod tests {
     #[test]
     fn i4_icr_isolation_with_legacy_door_refutation() {
         green();
+        /* Re-aim (corr-w25-irq-delivery-fixes): F-IRQ-7 fixed -- the
+           designate-kick isolates the IOAPIC physical destination, so
+           the 26 leaked deliveries now fire on the named vCPU alone
+           (26 fired edges, 0 violations) and the graph closes at
+           (1563, 1562, 0). */
         assert_eq!(
             counts("F-IRQ-7 legacy VM door destination"),
-            (1527, 1552, 26)
+            (1563, 1562, 0)
         );
     }
     #[test]
@@ -196,13 +204,11 @@ mod tests {
         fixed("F-IRQ-5 divide selector");
     }
     #[test]
-    #[ignore = "EXPECTED-RED F-IRQ-6 [DECISAO]: no observable guest EOI/deassert bridge"]
     fn defect_f_irq_6_eoi_must_retrigger_asserted_level() {
         identity();
         assert_eq!(counts("F-IRQ-6 missing level EOI bridge").2, 0);
     }
     #[test]
-    #[ignore = "EXPECTED-RED F-IRQ-7 [DECISAO]: kernel VM-wide door cannot target a vCPU"]
     fn defect_f_irq_7_ioapic_must_not_inject_on_sibling() {
         identity();
         assert_eq!(counts("F-IRQ-7 legacy VM door destination").2, 0);

@@ -782,6 +782,8 @@ pub const LAPIC_DCR: u32 = 0x83e;
 pub const LAPIC_ICR: u32 = 0x830;
 /// Spurious vector + software enable (`SVR`).
 pub const LAPIC_SVR: u32 = 0x80f;
+/// End-of-interrupt register (`EOI`, x2APIC; `0x0b0` xAPIC MMIO).
+pub const LAPIC_EOI: u32 = 0x80b;
 /// LAPIC ID register — xAPIC keeps the id in bits 31:24, x2APIC
 /// the full 32; the w13 physical-destination compare reads it.
 pub const LAPIC_ID: u32 = 0x802;
@@ -1289,6 +1291,17 @@ impl Lapic {
                 *self.reg(msr) = value as u32;
                 self.icr_hi = (value >> 32) as u32;
                 self.note_icr(value);
+            }
+            LAPIC_EOI => {
+                // F-IRQ-6 (corr-w25-irq-delivery-fixes): the EOI write
+                // retires the highest in-service vector and broadcasts
+                // its identity on the interrupt bus -- each IOAPIC
+                // applies it as the remote-IRR clear plus the
+                // still-asserted level retrigger.
+                *self.reg(msr) = value as u32;
+                if let Some(vector) = super::eoi_bus::retire() {
+                    super::eoi_bus::issue(vector);
+                }
             }
             LAPIC_SVR => {
                 *self.reg(msr) = value as u32;
@@ -1873,7 +1886,10 @@ impl Lapic {
                 self.ipi_from_msi = false;
                 (v, src)
             });
-            if out.is_some() {
+            if let Some((v, _)) = out {
+                // F-IRQ-6: a delivered fixed vector entered service --
+                // the ISR record the EOI write retires.
+                super::eoi_bus::enter_service(v);
                 if let Some((v, src)) = self.ipi_q_pop_max() {
                     self.ipi = Some(v);
                     self.ipi_from_msi = src == IpiSrc::Msi;
@@ -2062,6 +2078,7 @@ impl Lapic {
     pub fn take_due(&mut self) -> Option<u8> {
         if self.due() {
             self.pending = false;
+            super::eoi_bus::enter_service(self.due_vec);
             Some(self.due_vec)
         } else {
             None
