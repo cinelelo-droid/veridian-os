@@ -1,11 +1,15 @@
 # EXT-IOMMU-DMA correctness
 
 Branch `feat/ext-iommu-dma`, PR base `wave1/integration`. Initial fetch:
-`3e585d6c60807cd02a9ce4c985c6fd03a20bb24d`; fused integration base:
+`3e585d6c60807cd02a9ce4c985c6fd03a20bb24d`; final fused integration base:
+`58a78787dec5d24f9df15bfa8c6cc411c2eb9333`, merged at
+`ef02b8bf8cd8e8b9c560f3c9faf4e350f83b5219`. The earlier paired base was
 `eca5e30549a66fcd58a007b468536aef6990d54b`. Implementation/projection commit:
-`aad80d997015998b55c36b428a6ecfe18a11cf47`. The pin scope uses those last two
-literal endpoints, never a head-relative merge-base. No kernel/src, shared,
-or libveridian bytes are changed.
+`aad80d997015998b55c36b428a6ecfe18a11cf47`. The frozen pin scope uses the
+eca5e3054..aad80d997 literal implementation window, never a head-relative
+merge-base. The final authored diff against 58a78787d has no kernel/src,
+shared, or libveridian bytes; incoming integration IRQ corrections are
+preserved byte-identically.
 
 Seven VMM products prove the corrected, bounded host model: **281814 states,
 281807 transitions, zero violations**. A separate native kernel product
@@ -214,29 +218,31 @@ calls disclosed above; they are not claimed as one physical hardware event.
 
 ## Census and measured ELF
 
-At fused base eca5e3054, kernel/src/iommu is 14 Rust files / 9024 lines /
-59 `unsafe` word occurrences / 2 `asm!` occurrences. cap/space.rs is 17016
+At final fused base 58a78787d, kernel/src/iommu is 14 Rust files / 9024 lines /
+59 `unsafe` word occurrences / 2 `asm!` occurrences. cap/space.rs is 17047
 lines / 29 `unsafe` / 1 `asm!`; broker/authority.rs is 584 lines / 1 `unsafe`
 / 0 `asm!`. These are lexical counts, including comments, not an executed-unsafe
 coverage claim. All native bytes are read-only. New iommu.rs is 653 lines /
-0 `unsafe` words / 0 `asm!`. TRACK-U has 1001 `| ` rows at base and 1002
+0 `unsafe` words / 0 `asm!`. TRACK-U has 1004 `| ` rows at base and 1005
 at this lane head. Existing nonzero native counts are disclosed, not edited.
 Historical native DMA/IOMMU sidecars remain historical; current guest census
 is not-run, not zero successful guest operations.
 
-FEATURED union ELF was built on the fused base and this lane tree with the
+FEATURED union ELF was re-built on final fused base 58a78787d and this lane tree with the
 lane's exact agent.ld RUSTFLAGS and `--features w22-virtio-console`.
-`readelf -lW` LOADs are VirtAddr 0x400000 / MemSiz 593920 / 145 pages,
-0x491000 / 64472 / 16 pages, and 0x4a1000 / 43464 / 11 pages. The formula
+`readelf -lW` LOADs are VirtAddr 0x400000 / MemSiz 602112 / 147 pages,
+0x493000 / 64832 / 16 pages, and 0x4a3000 / 43512 / 11 pages. The formula
 is `ceil((VirtAddr%4096+MemSiz)/4096)` for each LOAD, plus 16 stack and one
-DDENV: 172 + 16 + 1 = demand 189. Both ELF SHA-256 values are
-`088a0fa90488fbcfd1c42e7ec35a5c8d7bd2ebe6d66f58fc2d8b2d0b09e38c91`.
+DDENV: 174 + 16 + 1 = demand 191. Both ELF SHA-256 values are
+`dd506a66e9a773567ccac445c5ead244425f8e8bd47555357795c9a40772affd`.
 The new host module is dormant-linked and has no page delta. The armed band
-3888..4077 exactly covers demand. Only an append-only measurement clause is
+3888..4079 exactly covers demand. Only an append-only measurement clause is
 grafted onto the loader's existing superset mega-comment; prior clauses and
-the armed `limit: 4077` remain byte-identical.
+the incoming armed `limit: 4079` remain byte-identical. The preceding own
+demand189 clause and old ELF artifacts are retained as the historical
+eca5e3054 measurement, not claimed as the current tree.
 
-## Pin verdicts and selected paired sweep
+## Frozen pin verdicts and historical selected paired sweep
 
 Assertions were first committed green at
 `d6ca89697d37649fa94877f7880f8fd1b00c067f`. Pin SHA-256 is
@@ -277,7 +283,7 @@ They are existing bookkeeping/census failures, not implementation regressions;
 none is healed or edited by this lane. F-IOMMU-2 is separately named
 EXPECTED-RED, not hidden among those pre-existing failures.
 
-## Full paired suite verdict
+## Historical full paired suite at eca5e3054
 
 The initial base and the fused RAM-backed base both SIGKILLed at -j2 and
 -j1 (raw outputs retained). Moving the approximately 4 GiB linked worktree
@@ -347,7 +353,7 @@ both complete red sets are stored in the evidence directory.
 | r_w24_http_complete::tests::lane_scope_is_evidence_only | sibling head-relative scope pin | lane authored production bytes: init/src/loader.rs |
 | r_w25_vcpu_inject::tests::scope_zero_production_bytes | sibling head-relative scope pin | production bytes changed under the frozen surface: init/src/loader.rs |
 
-## Final gates and artifact provenance
+## Historical gates and artifact provenance
 
 `bash tools/check-abi-freeze.sh` passes unqualified at head; the
 PR-range replay with ABI_FREEZE_REPLAY_BASE=eca5e3054 passes at base and head.
@@ -373,3 +379,32 @@ contain Unicode, an escaped ASCII display and lossless `.raw.b64.txt`
 reconstruction are stored separately with both hashes; bytes are not silently
 rewritten and called verbatim. The positive and negative product logs remain
 plain ASCII verbatim.
+
+## Final fused-tree verification at 58a78787d
+
+The integration merge brings the IRQ6/7 corrections and statx inputs without
+changing this lane's native IOMMU bodies. The production projection was
+re-executed on the fused tree: every product count in the tables above remains
+verbatim, including the native 2/2/1 finding and all three premise witnesses.
+The output SHA-256 remains
+`7537488c3a5e3c1861e5773b3783e96f4876f7537cab74d4f976a2d998cbb996`.
+Baseline `--pre` re-executes native bodies and all four real constructor
+negotiation checks. Because the baseline has no VMM IOMMU walk, its native
+leaf consumer is explicitly the new head walker; it is not claimed as an
+old-model translation result.
+
+Fresh original-file own pins: **13 passed, 0 failed, 1 ignored**. The explicit
+ignored run is **0 passed, 1 failed, 13 filtered out**, actual violation count
+1 against required 0. The pin remains byte-identical to its first-green
+commit. This owns-only run is separate from the full paired suite. The
+fallback input manifest's bounded-module notice describes that selected run,
+not an inability to run the full suite.
+
+Unqualified head ABI-freeze PASS and explicit
+`ABI_FREEZE_REPLAY_BASE=58a78787dec5d24f9df15bfa8c6cc411c2eb9333` base/head
+replay PASS. Nightly-2026-09-02 VMM target check exits zero with three existing
+warnings; rustfmt of the three new Rust files passes. Source/body manifests,
+current ELF segment measurements, ASCII displays and lossless raw logs live
+under `kernel/logs/ext-iommu-dma/fused/`. Historical eca5e3054 artifacts and
+the one carrier attempt remain intact. The accepted carrier bound remains
+`carrier unavailable: no /dev/kvm`; guest-mark coverage is not-run.
