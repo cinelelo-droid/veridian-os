@@ -1,5 +1,7 @@
 # EXT-TIMER-CORRECTNESS
 
+Draft PR: <https://github.com/cinelelo-droid/veridian-os/pull/583>.
+
 Verdict: six witnessed VMM defects fixed; seven positive bounded products
 re-derived with zero violations; two kernel defects retained as expected-red
 findings. This is a production-executed bounded proof, not a live-guest claim.
