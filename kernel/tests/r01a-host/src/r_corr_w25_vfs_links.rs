@@ -154,19 +154,26 @@ mod tests {
         String::from_utf8_lossy(&out.stdout).to_string()
     }
 
-    /// `git merge-base HEAD origin/wave1/integration` --
-    /// the lane's window is live while the PR is open; the
-    /// successor_admits hatch keeps the END-appended bytes
-    /// admitted once this branch lands.
+    /// The lane's own window is pinned literally (the
+    /// head-relative class): `git merge-base HEAD
+    /// origin/wave1/integration` resolves to HEAD itself once
+    /// this corr branch is merged, which would empty every
+    /// `base..HEAD` delta these guards re-derive. Base = the
+    /// integration tip this lane branched off (`1bc1edf82e`
+    /// -- the tip carrying the review merge `40e7101e4` plus
+    /// the integrator heal); head = this lane's last content
+    /// commit `LANE_HEAD`. The anchor commit above
+    /// `LANE_HEAD` touches only this pin file's window
+    /// literals, so the window still covers every authored
+    /// byte outside that anchor.
+    const LANE_HEAD: &str = "daf2498e0415d17f66a9bbd210d1fd45057211e7";
     fn merge_base() -> String {
-        git(&["merge-base", "HEAD", "origin/wave1/integration"])
-            .trim()
-            .to_string()
+        "1bc1edf82ef242da6c12b76c3b11a74232f6ab22".to_string()
     }
 
-    /// `git diff --name-only <base>..HEAD -- <paths...>`.
+    /// `git diff --name-only <base>..<LANE_HEAD> -- <paths...>`.
     fn diff_names(base: &str, paths: &[&str]) -> Vec<String> {
-        let range = format!("{base}..HEAD");
+        let range = format!("{base}..{LANE_HEAD}");
         let mut args = vec!["diff", "--name-only", range.as_str(), "--"];
         args.extend(paths);
         git(&args).lines().map(|s| s.to_string()).collect()
@@ -175,7 +182,7 @@ mod tests {
     /// The committed unified diff of `path` over the lane
     /// window (changed lines only count for scope guards).
     fn diff_text(base: &str, path: &str) -> String {
-        let range = format!("{base}..HEAD");
+        let range = format!("{base}..{LANE_HEAD}");
         git(&["diff", "-U0", range.as_str(), "--", path])
     }
 
