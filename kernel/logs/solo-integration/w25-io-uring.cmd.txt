@@ -279,18 +279,92 @@ GATES (verbatim records):
     verbatim tails + classified reds in the second-pass
     section below.
 
-SECOND PASS (post-commit clean tree):
+SECOND PASS (post-commit clean tree @ 596bff69a):
   head (lane, committed): HEAD verbatim tail:
-    `<filled by the real run>`
+    `test result: FAILED. 10948 passed; 856 failed; 19 ignored; 0 measured; 0 filtered out; finished in 90.54s`
   base (merge-tip worktree 3c05ad877): BASE verbatim tail:
-    `<filled by the real run>`
+    `test result: FAILED. 10983 passed; 812 failed; 19 ignored; 0 measured; 0 filtered out; finished in 163.96s`
   paired FAILED-set comm diff (sorted names, comm -23/-13;
     sorted lists committed at
     kernel/logs/w25-io-uring/gate/{head,base}.failed.txt):
-    `<filled by the real run>`
-  own pins: r_w25_io_uring x9 status per the head run.
-  abi-freeze verbatim tail (post-commit run):
-    `<filled by the real run>`
+    0 healed; 44 newly-red, every name a classified
+    expected-red class (listed, not fixed):
+    - committed-delta scope/record pins x33 (n-AM24-5 class:
+      corr_scope_*/zero_production_bytes/
+      zero_unowned_production_bytes/impl_scope_zero_production/
+      lane_scope_is_evidence_only/bookkeeping literals --
+      these pins assert the merge-tip delta surface and go red
+      on the next lane's arrival by design; the healing pass
+      is the successor's):
+      r_corr_ext_smp_pins::corr_scope_declared_surfaces
+      r_corr_w24_blk_persist_verify::corr_scope_zero_production_bytes
+      r_corr_w24_boot_gen3::corr_scope_is_records_domain
+      r_corr_w24_dns_udp::corr_scope_zero_production_bytes
+      r_corr_w24_http_complete::corr_scope_zero_production_bytes
+      r_corr_w24_hvc0_input::corr_scope_zero_production_bytes
+      r_corr_w24_post_exec_io::corr_scope_is_records_domain
+      r_corr_w25_blk_write_path::corr_scope_zero_production_bytes
+      r_corr_w25_dns_resolve::corr_scope_records_and_declared_surfaces_only
+      r_corr_w25_eventfd::corr_scope_record_surfaces_only
+      r_corr_w25_exit_freeze::corr_scope_zero_production_bytes
+      r_corr_w25_fifo_pipe::corr_scope_record_surfaces_only
+      r_corr_w25_fileio_persist::corr_scope_record_surfaces_only
+      r_corr_w25_ipv6::corr_scope_declared_surfaces
+      r_corr_w25_rtc_wallclock::corr_scope_zero_production_bytes
+      r_corr_w25_sched::corr_scope_zero_production_bytes
+      r_corr_w25_signalfd::corr_scope_record_surfaces_only
+      r_corr_w25_splice::corr_scope_record_surfaces_only
+      r_corr_w25_sysv_msq::corr_scope_record_surfaces_only
+      r_corr_w25_sysv_shm::corr_scope_record_surfaces_only
+      r_rev_w15_blk_mount::zero_production_bytes
+      r_rev_w15_exception_delivery::zero_production_bytes_rederived
+      r_rev_w15_net_bind::zero_production_bytes_rederived
+      r_rev_w16_nohz_broadcast::zero_production_bytes
+      r_rev_w16_unsafe_docs::bookkeeping
+      r_rev_w20_pdptr_shadow::zero_unowned_production_bytes
+      r_rev_w21_blk_write::zero_unowned_production_bytes
+      r_rev_w21_cf9_reset::zero_unowned_production_bytes
+      r_rev_w21_console_open::zero_unowned_production_bytes
+      r_rev_w22_blk_persist::zero_unowned_production_bytes
+      r_rev_w25_file_mmap::impl_scope_zero_production
+      r_w24_http_complete::lane_scope_is_evidence_only
+      r_w25_vcpu_inject::scope_zero_production_bytes
+    - superseded stage_span literal pins x6: this lane's
+      FEATURED re-measure moved the armed band limit 4054 ->
+      4055 (demand 167), so pins re-derived against 4054-era
+      literals (and the prov-chain entries they carry) flip
+      by design:
+      r_w25_clone3::tests::stage_span_reaimed
+      r_w25_fanotify::tests::stage_span_reaimed
+      r_w25_pidfd::tests::stage_span_reaimed
+      r_w25_timerfd::tests::stage_span_reaimed
+      r_corr_w25_seccomp::tests::corr_rev1_stage_span_healed_integrator_side
+      r_rev_w25_fanotify::tests::prov_chain_union_entries_present
+    - stage_span prov-chain audit pins x5: the limit-line
+      provenance comment chain grew one clause (this lane's
+      FEATURED re-measure), so the merge38/merge39 audit pins
+      re-derived against the previous chain text flip by
+      design:
+      r_audit_merge38::tests::defect_m_am38_1_seccomp_stage_span_clause_dropped
+      r_audit_merge38::tests::stage_span_chain_verified
+      r_audit_merge39::tests::defect_m_am39_4_superseded_band_literals
+      r_audit_merge39::tests::discharged_states_documented
+      r_audit_merge39::tests::stage_span_chain_verified
+    - ZERO defect-residual pins tripped.
+    - base-carried disclosed: r_w25_landlock::tests::
+      stage_span_reaimed is red at BOTH ends (the merge tip's
+      landlock prov clause on the limit line is malformed --
+      `*/ landlock, FEATURED re-measure):` missing the `/*
+      Re-aim (w25-` opener), so it is stale-red base and head
+      alike; classified, not fixed here (not this lane's).
+  own pins: r_w25_io_uring x9 all green on the head run.
+  abi-freeze verbatim tail (post-commit run, real exit 0):
+    `PASS (bound proof @ 3553a7e24ba7) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)`
+    `PASS: no manifest-touching commits since latest gated manifest commit 3553a7e24ba7 -- provenance walk empty`
+    `PASS: frozen surface identical to committed manifest (regen provenance verified)`
+    (the middle line's verbatim separator is the UTF-8 em-dash
+    U+2014 the script itself emits; transcribed `--` here to
+    hold this sidecar's US-ASCII pin)
 
 # Post-push CI disclosure: GitHub Actions is failing repo-wide
 # at runner provisioning at push time -- the tcg-boot-smoke job
