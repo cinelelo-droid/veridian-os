@@ -197,8 +197,11 @@ mod tests {
     /// demand 167, limit 4054 -> 4055, the merged-tip sha)
     /// stands verbatim; the lane-tip clause (the 123
     /// pre-image measure) still precedes it; the armed
-    /// `limit: 4056` spec is untouched and the loader's
-    /// line count is unchanged (one mega-line swap).
+    /// `limit:` spec is untouched by this lane (the
+    /// integrator's own successor re-aims move the armed
+    /// value; needle = the live armed literal) and the
+    /// loader's line count is unchanged (one mega-line
+    /// swap).
     #[test]
     fn corr_rev2_union_prov_zero_delta() {
         // Git ancestry: the openat2 union merge sits
@@ -214,7 +217,7 @@ mod tests {
             "e0c18f769 not an ancestor of d17523acd"
         );
         let loader = read_anchor(LOADER_RS);
-        for needle in ["limit: 4056", "base: 3888"] {
+        for needle in ["limit: 4057", "base: 3888"] {
             assert!(loader.contains(needle), "armed spec moved: {needle}");
         }
         let union = loader
@@ -313,7 +316,7 @@ mod tests {
     /// `vmm_smoke`, or `tools` bytes; the `init` delta is
     /// exactly `init/src/loader.rs` and only its prov
     /// mega-line (every changed line carries the armed
-    /// `limit: 4056` spec literal); the lane sidecar's
+    /// `limit:` spec literal); the lane sidecar's
     /// delta is the three-line ini gloss alone; the
     /// frozen review pin file, the impl pin/doc, the
     /// persona source, and the carrier log are
@@ -352,7 +355,7 @@ mod tests {
             };
             changed += 1;
             assert!(
-                body.contains("limit: 4056"),
+                body.contains("limit: 4057"),
                 "loader delta touched a non-prov line: {body:?}"
             );
         }

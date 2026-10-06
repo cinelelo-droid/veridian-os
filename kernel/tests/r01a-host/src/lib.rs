@@ -12163,6 +12163,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_getrandom", /* Re-aim (rev-w25-getrandom): review pin mod admitted sorted */
         "r_rev_w25_guest_shell", /* Re-aim (rev-w25-guest-shell): review pin mod admitted sorted */
         "r_rev_w25_inotify", /* Re-aim (rev-w25-inotify): review pin mod admitted sorted */
+        "r_rev_w25_io_uring", /* Re-aim (rev-w25-io-uring): review pin mod admitted sorted */
         "r_rev_w25_ipv6", /* Re-aim (rev-w25-ipv6): review pin mod admitted sorted */
         "r_rev_w25_landlock", /* Re-aim (rev-w25-landlock): review pin mod admitted sorted */
         "r_rev_w25_memfd_seal", /* Re-aim (rev-w25-memfd-seal): review pin mod admitted sorted */
@@ -12442,6 +12443,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_memfd_seal", /* Re-aim (w25-memfd-seal): this lane's pin mod admitted sorted */
         "r_w25_mmap_fault", /* Re-aim (w25-mmap-fault): this lane's pin mod admitted sorted */
         "r_w25_mount_fs", /* Re-aim (w25-mount-fs): this lane's pin mod admitted sorted */
+        "r_w25_netlink_route", /* Re-aim (w25-netlink-route): this lane's pin mod admitted sorted */
         "r_w25_openat2", /* Re-aim (w25-openat2): this lane's pin mod admitted sorted */
         "r_w25_pidfd", /* Re-aim (w25-pidfd): this lane's pin mod admitted sorted */
         "r_w25_posix_mq", /* Re-aim (w25-posix-mq): this lane's pin mod admitted sorted */
@@ -13458,6 +13460,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-inotify |", /* Re-aim (w25-inotify): this lane's ledger row admitted sorted */
         "| w25-inotify-rev |", /* Re-aim (rev-w25-inotify): review ledger row admitted sorted */
         "| w25-io-uring |", /* Re-aim (w25-io-uring): this lane's ledger row admitted sorted */
+        "| w25-io-uring-rev |", /* Re-aim (rev-w25-io-uring): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-ipv6 |", /* Re-aim (w25-ipv6): this lane's ledger row admitted sorted */
         "| w25-ipv6-rev |", /* Re-aim (rev-w25-ipv6): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-ipv6 |", /* Re-aim (corr-w25-ipv6): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -13471,6 +13474,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-mmap-fault-rev |", /* Re-aim (rev-w25-mmap-fault): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-mount-fs |", /* Re-aim (w25-mount-fs): this lane's ledger row admitted sorted */
         "| w25-mount-fs-rev |", /* Re-aim (rev-w25-mount-fs): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-netlink-route |", /* Re-aim (w25-netlink-route): this lane's ledger row admitted sorted */
         "| w25-openat2 |", /* Re-aim (w25-openat2): this lane's ledger row admitted sorted */
         "| w25-openat2-rev |", /* Re-aim (rev-w25-openat2): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-pidfd |", /* Re-aim (w25-pidfd): this lane's ledger row admitted sorted */
@@ -25135,6 +25139,7 @@ pub mod r_w25_getrandom;
 pub mod r_rev_w25_openat2;
 
 
+
 // LANE corr-w25-landlock -- the corrective leg closing the
 // three findings of rev-w25-landlock
 // (docs/tracku/reviews/w25-landlock.md, REVISE
@@ -25201,6 +25206,7 @@ pub mod r_corr_w25_landlock;
 pub mod r_w25_io_uring;
 
 
+
 // REVIEW LANE: rev-w25-getrandom -- hostile independent
 // review of merged w25-getrandom (merge 3980afc3a onto
 // wave1/integration). Review doc docs/tracku/reviews/
@@ -25212,6 +25218,63 @@ pub mod r_w25_io_uring;
 // +1 END row | w25-getrandom-rev |. /* Re-aim
 // (rev-w25-getrandom): this lane's END decl */
 pub mod r_rev_w25_getrandom;
+
+
+// rev-w25-io-uring -- hostile independent review of the
+// merged w25-io-uring lane (merge `209f68bbf` onto
+// `wave1/integration`, parents `2a119ae9c` / `b541e67f5`).
+// Every claim re-derived: carrier sha256/line-count/marks
+// verbatim at their wire offsets, x86_64 io_uring uapi
+// (nrs 425/426/427, OFF_SQ_RING 0 / OFF_CQ_RING 0x8000000
+// / OFF_SQES 0x10000000 under MMAP_MASK 0xf8000000,
+// SINGLE_MMAP 0x1, ENTER_GETEVENTS 1, OP_NOP 0 / OP_READ
+// 22, REGISTER_BUFFERS 0, params 120B / sqe 64B / cqe
+// 16B, errno table), the kernel-reported ring offsets
+// consumed verbatim, run-1 defect narrative consistent
+// (authored OFF_SQES one zero too many -> masked to 0 ->
+// SQE mmap aliased the shared ring -> zeroed sqe res=0
+// ud=0), stage_span re-derived on BOTH parents (lane tip
+// rebuilds byte-exact to recorded sha a8fb1a7a..d48 at
+// 150 PT_LOAD 124+15+11 demand 167; merged tip
+// re-measured 151/125+15+11 demand 168 = armed 4056
+// exactly), merge scope zero production bytes, persona
+// repack byte-identical, novelty (zero io_uring marks at
+// the parent), honest bound bnd=0. One finding
+// F-W25IU-REV-1 (n, record-only): the dbg mark's
+// committed wire line carries 70 ring byte values, not
+// the 96 the TRACK-U row / sidecar / persona comment
+// claim (W25_LN_MAX=240 truncates the emit). Pin:
+// kernel/tests/r01a-host/src/r_rev_w25_io_uring.rs;
+// review doc docs/tracku/reviews/w25-io-uring.md; rev
+// sidecar kernel/logs/solo-integration/
+// rev-w25-io-uring.cmd.txt; evidence
+// kernel/logs/rev-w25-io-uring/; .gitignore +2
+// negations; TRACK-U +1 END row | w25-io-uring-rev |.
+/* Re-aim (rev-w25-io-uring): this lane's END decl */
+pub mod r_rev_w25_io_uring;
+
+
+// w25-netlink-route lane: the FIRST rtnetlink
+// (AF_NETLINK/NETLINK_ROUTE) e2e in the guest --
+// socket/bind/getsockname + collision + bogus binds +
+// bogus protocol refusal + the RTM_GETLINK/GETADDR/GETROUTE
+// multi-part dumps + MSG_TRUNC bound + garbage-type
+// NLMSG_ERROR + close; persona
+// tools/linux-guest/src/w25-netlink-route-init.c +
+// w25-netlink-route-uart.h, pack
+// tools/linux-guest/pack-w25-netlink-route-initramfs.sh;
+// census arms in vmm_smoke/src/linux_leg.rs; verbatim
+// kernel/logs/w25-netlink-route/carrier-release.host-smp1-m768.log;
+// pins kernel/tests/r01a-host/src/r_w25_netlink_route.rs;
+// doc docs/tracku/W25_NETLINK_ROUTE.md; sidecar
+// kernel/logs/solo-integration/w25-netlink-route.cmd.txt;
+// .gitignore +2 negations
+// !kernel/logs/w25-netlink-route/**/*.{log,txt}.
+// TRACK-U +1 END row | w25-netlink-route |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w25-netlink-route):
+// this lane's END decl */
+pub mod r_w25_netlink_route;
 
 
 // LANE corr-w25-getrandom -- the corrective leg closing
@@ -25229,3 +25292,4 @@ pub mod r_rev_w25_getrandom;
 // successor_admits hatch.
 /* Re-aim (corr-w25-getrandom): this lane's END decl */
 pub mod r_corr_w25_getrandom;
+

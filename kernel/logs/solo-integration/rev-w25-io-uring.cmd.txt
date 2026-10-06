@@ -1,0 +1,164 @@
+# rev-w25-io-uring -- hostile independent review of w25-io-uring
+# (merged at 209f68bbf onto wave1/integration; parents
+# 2a119ae9c integration / b541e67f5 lane). Sidecar file: the
+# solo-integration convention is a cmd.txt per lane -- this
+# records what was re-derived and the live-check read-out.
+
+TIMESTAMP: 2026-10-06 UTC (hostile re-derivation + paired suite)
+BRANCH:    review/w25-io-uring (off origin/wave1-integration tip
+           209f68bbf)
+LANE:      w25-io-uring-rev
+PR BASE:   wave1/integration
+VERDICT:   REVISE -- 0C/0M/0m/1n; the finding is a record
+           wording defect (n), lane-owned. Every mechanism,
+           evidence and bookkeeping claim verified TRUE.
+
+REVIEWED SURFACES (committed tree, never trusted):
+  kernel/tests/r01a-host/src/r_w25_io_uring.rs         9 impl pins
+  tools/linux-guest/src/w25-io-uring-init.c          763 lines
+  tools/linux-guest/src/w25-io-uring-uart.h          uapi door
+  tools/linux-guest/pack-w25-io-uring-initramfs.sh   packer
+  docs/tracku/W25_IO_URING.md + TRACK-U row :1328 + lib.rs admits
+  init/src/loader.rs stage_span mega-line (armed limit: 4056)
+  kernel/logs/w25-io-uring/carrier-release.host-smp1-m768.log
+    sha256 ce6f27e737457de7c18b1bceef8e81d79935194145dd52a75fa824f6f28188e3
+    119,265 lines; cmd.txt marker_misses=0, exit_status=0,
+    iter1_terminal_marker=observed, iter1_log_sha256 match.
+
+FINDINGS:
+  F-W25IU-REV-1 (n, record-only)  TRACK-U :1328 + lane
+    sidecar + persona comment (init.c :404-407) all claim
+    the uncounted `w25iu dbg` mark dumps "the first 96
+    bytes" of the ring mapping on the wire. The emit loop
+    does iterate k < 96 (init.c :429) but w25-proc-uart.h's
+    W25_LN_MAX=240 line budget (238 usable chars)
+    truncates the wire line at 248 bytes: the committed
+    :58377 carries exactly 70 comma-separated ring byte
+    values (indices 0..69). Every load-bearing byte
+    landed (ring_mask=7 @16, ring_entries=8 @24, the
+    15/16-valued fields @20/@28, both offset tables
+    complete) and the dropped values are all zero, so the
+    standing-evidence purpose is unaffected -- the record
+    overstates coverage by 26 bytes. FIXED = name the
+    wire truth (70 ring bytes) at the three claim sites,
+    or size the emit to the claim.
+    Pin: defect_n_w25iu_rev1_dbg_ring_bytes_truncated
+    (expected-red asserting the corrected state).
+
+VERIFIED-TRUE CLAIMS (verbatim re-derivation):
+  nrs 425/426/427 io_uring_setup/enter/register + mmap 9,
+  munmap 11, pread64 17, kill 62 vs x86_64;
+  IORING_OFF_SQ_RING 0x0 / OFF_CQ_RING 0x8000000 /
+  OFF_SQES 0x10000000 under IORING_OFF_MMAP_MASK
+  0xf8000000; ENTER_GETEVENTS 0x1; FEAT_SINGLE_MMAP 0x1;
+  OP_NOP 0 / OP_READ 22; REGISTER_BUFFERS 0; params 120B
+  (sq_off io_sqring_offsets @40, cq_off io_cqring_offsets
+  @80), sqe 64B (opcode@0 fd@4 off@8 addr@16 len@24
+  user_data@32), cqe 16B (user_data@0 res@8); errno
+  EBADF 9 / ENOMEM 12 / EINVAL 22 / ENOSYS 38 /
+  EOPNOTSUPP 95; kernel-reported ring layout consumed
+  verbatim (sq.head@0 tail@4 mask@16 entries@24
+  dropped@32 flags@36 array@320; cq.head@8 tail@12
+  mask@20 entries@28 flags@40 overflow@44 cqes@64);
+  all 13 counted marks byte-exact at own lines in wire
+  order (:46383 ini -> :48302 set -> :49692 inv ->
+  :51470 map -> :58377 dbg uncounted -> :60557 nop ->
+  :62260 red -> :63801 err -> :65646 ful -> :67319 emp
+  -> :69141 wrp -> :70518 reg -> :71820 end ->
+  :74727 all); census :119258 fourteen fields verbatim
+  (thirteen =1 + bnd=0) strictly after w25ll :119257;
+  teardown :119265; every stage mark singleton, zero
+  `w25iu fail`, zero `w25iu bnd `, zero panic/BUG/Oops/
+  unhandled/vec=0xd; foreign staged feeds disclosed
+  (w24 m fed gen=0 :9602, w25fp fed gen=0 :107163,
+  zero-fielded sibling censuses, :42964 garble);
+  run-1 defect narrative consistent (authored OFF_SQES
+  0x100000000 & MMAP_MASK -> 0 -> SQE mmap aliased the
+  shared ring -> 64-byte sqe scribble -> zeroed sqe
+  res=0 ud=0); CONFIG_IO_URING honest (no linux.fragment
+  append; build logs compile io_uring/*.o; live fd=3
+  mint proves it); stage_span re-derived on BOTH parents
+  (lane tip b541e67f5 rebuilds BYTE-EXACT to recorded
+  sha a8fb1a7a..d48 = 150 PT_LOAD 124+15+11 demand 167;
+  merged tip 209f68bbf re-measured = 151 PT_LOAD
+  125+15+11 demand 168 = armed band 3888..4056 exactly,
+  sha 76ffc6bc..f80; prov chain chronological, clause
+  carries lane-tip record + union-supersession tail,
+  single `limit:` spec); persona repack byte-identical
+  (init bd7c72c0..8be 15,336B, cpio 1392a326..4c7);
+  merge scope zero kernel/src/shared/libveridian/pm
+  bytes (init touched only at loader.rs, linux_leg.rs
+  only the 14 w25iu decls + x2-site arms + census
+  print); novelty (zero io_uring/w25iu marks at
+  2a119ae9c); emit-after-check + single-writer +
+  trailing-space needles all hold.
+
+GATES (verbatim records in kernel/logs/rev-w25-io-uring/):
+  * FEATURED union ELF re-measure x2 trees (agent.ld,
+    RUSTFLAGS `-C link-arg=-Tagent.ld ... -static`,
+    `--features w22-virtio-console`, readelf per-segment
+    ceil(filesz/4096) page-span + 16 stack + DDENV):
+      209f68bbf merged:  sha256 76ffc6bc..f80  151 PT_LOAD
+                         (125+15+11) demand 168 = band
+                         3888..4056 exactly
+      b541e67f5 lane:    sha256 a8fb1a7a..d48  150 PT_LOAD
+                         (124+15+11) demand 167 -> 4055
+                         -- the recorded sha reproduces
+                         byte-exact
+  * `cargo build -p vmm_smoke --target
+    x86_64-unknown-none --release --features
+    w22-virtio-console` on committed tip: PASS (union
+    census machinery compiles clean).
+  * `bash tools/check-abi-freeze.sh`: rc=0, real exit
+    code. Verbatim tail:
+      `PASS (regen provenance @ 3553a7e24ba7)
+        (amendment-backed drift): 8 drifted row(s)
+        covered by 1 new marker(s)`
+      `PASS: all 74 manifest-touching transition(s)
+        since latest gated manifest commit 3bb2feb4a4e3
+        are amendment-covered`
+      `PASS: frozen surface identical to committed
+        manifest (regen provenance verified)`
+  * persona repack: pack-w25-io-uring-initramfs.sh;
+    init sha256 bd7c72c0..8be + cpio sha256
+    1392a326..4c7 byte-exact vs lane sidecar.
+  * paired r01a-host suite, SERIALLY (cd /tmp,
+    RUST_MIN_STACK=16777216, R01A_HOST_REPO_ROOT=<wt>,
+    per-leg CARGO_TARGET_DIR):
+      base (detached 209f68bbf): test result: FAILED.
+        11029 passed; 829 failed; 19 ignored
+      head (review tip):         test result: FAILED.
+        11045 passed; 830 failed; 19 ignored
+      head-only reds (comm -23): exactly the review
+        defect pin
+        r_rev_w25_io_uring::tests::
+          defect_n_w25iu_rev1_dbg_ring_bytes_truncated
+        (EXPECTED-RED asserting the corrected state).
+        The ambient committed-delta expected-red family
+        (corr_scope_* / audit defect-state pins +
+        r_rev_w16_unsafe_docs::bookkeeping) is red on
+        BOTH legs -- the merge tip itself already
+        carries the w25-io-uring files those foreign
+        scope guards react to, so it does not appear
+        in either comm section.
+      base-only reds (comm -13): none
+      comm: kernel/logs/rev-w25-io-uring/suite-comm.txt
+      full logs: suite-base.log / suite-head.log;
+      name lists: base-failed.txt / head-failed.txt
+  * rustfmt --edition 2021 on the authored pin file:
+    clean (cargo fmt never run -- workspace-scope guard).
+  * US-ASCII: all authored files CLEAN
+    (r_rev_w25_io_uring.rs, reviews/w25-io-uring.md,
+    this sidecar, TRACK-U row, lib.rs, .gitignore,
+    evidence dir) -- `grep -qP '[^\x00-\x7F]'` zero hits.
+
+SCOPE (this review lane authored only):
+  kernel/tests/r01a-host/src/r_rev_w25_io_uring.rs
+  docs/tracku/reviews/w25-io-uring.md
+  TRACK-U +1 END row `| w25-io-uring-rev |`
+  lib.rs x3 (sorted MODS insert + pair-adjacent ROWS
+  insert + END decl append)
+  .gitignore +2 `!kernel/logs/rev-w25-io-uring/**/*.{log,txt}`
+  kernel/logs/rev-w25-io-uring/* + this sidecar
+  ZERO kernel/src/shared/libveridian/vmm_smoke/init/tools
+  bytes. US-ASCII authored files.
