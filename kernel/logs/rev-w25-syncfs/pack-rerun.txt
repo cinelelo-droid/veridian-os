@@ -1,0 +1,34 @@
+=== pack re-run -- rev-w25-syncfs (verbatim re-run on this tree, this session) ===
+
+script: tools/linux-guest/pack-w25-syncfs-initramfs.sh
+100755 437b45732c8339deec58a1aca0d0a377a732f244 0	tools/linux-guest/pack-w25-syncfs-initramfs.sh
+
+verbatim re-run output dir: target/w25-syncfs-initramfs/
+-- measured shas --
+ecbee2e7b23336d9d0b304d964eb8897aeb3887505f4153e842445a8aead3bd7  target/w25-syncfs-initramfs/init
+cf7a7f28d838133fe2b4409520076d0f4dd7117c86cdd0721951c2995e1c9d62  target/w25-syncfs-initramfs/fs.img
+ee8c236acdc7fcd81942638f53495e8603b53a6e8741bcc7096d9cb320a2a7b9  /tmp/w25fs-repack.cpio
+
+-- init ELF header --
+  Class:                             ELF64
+  Type:                              EXEC (Executable file)
+  Machine:                           Advanced Micro Devices X86-64
+  Entry point address:               0x402186
+init mode: 755 size: 15480
+
+-- fs.img file(1) --
+target/w25-syncfs-initramfs/fs.img: Linux rev 1.0 ext2 filesystem data, UUID=00000000-0000-0000-0000-0000000000f6, volume name "W25FS"
+
+-- disk.img ground truth (extracted member of the packed cpio; F-2) --
+disk.img size: 1114112 bytes = 2176 sectors
+MBR sig: 0xaa55
+part1: type=0x83 LBA=128 sectors=2048 -> span 128..2175
+part2: empty
+part3: empty
+part4: empty
+sector1 tag: b'VERIDIAN-W25FS-IMG'
+ext magic: 0xef53; blocks=1024 bsize=1024 -> fs 1048576 bytes (the 1 MiB member the doc's 'disk.img (1 MiB)' confuses)
+
+VERDICT: recorded cpio sha ee8c236a.. reproduced byte-exact.
+init sha ecbee2e7.. + fs.img sha cf7a7f28.. measured on this
+re-run; entry 0x402186 verbatim as the sidecar records.

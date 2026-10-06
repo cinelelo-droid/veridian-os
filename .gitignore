@@ -1762,3 +1762,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/w25-futex/).
 !kernel/logs/w25-futex/**/*.log
 !kernel/logs/w25-futex/**/*.txt
+
+# rev-w25-syncfs review evidence (needle slices + source audit
+# + pack re-run + host probe + stage-span measures + sidecar
+# literals + paired suite comms) under kernel/logs/rev-w25-syncfs/.
+!kernel/logs/rev-w25-syncfs/**/*.log
+!kernel/logs/rev-w25-syncfs/**/*.txt

@@ -1,0 +1,58 @@
+=== evidence slices: w25-syncfs carrier (re-derived on this session) ===
+log: kernel/logs/w25-syncfs/carrier-release.host-smp1-m768.log
+sha256: 10488a1af3ce16bfe2996bb111bce7cd8347a67cac8423a37a6b80d25aae6dcf
+lines: 117720
+
+--- w25fy hush marks (uncounted) ---
+45792:[guest] ver1idian-ldd guest: w25fy echo-off rc=0
+46781:[guest] veridian-ldd guest: w25fy mounts=0
+45792:[guest] ver1idian-ldd guest: w25fy echo-off rc=0
+46781:[guest] veridian-ldd guest: w25fy mounts=0
+
+--- 17 counted marks + census + teardown (verbatim) ---
+48180:veridian-ldd guest: w25fs ini pid=1 ppid=0 ok=1
+49504:veridian-ldd guest: w25fs wrt fd=3 rc=64 ok=1
+50665:veridian-ldd guest: w25fs syf rc=0 ok=1
+52130:veridian-ldd guest: w25fs rbk rc=64 n=64 eq=1 ok=1
+53485:veridian-ldd guest: w25fs srw wr=64 rc=0 ok=1
+54667:veridian-ldd guest: w25fs ebd rc=-9 ok=1
+55872:veridian-ldd guest: w25fs eiv rc=-22 ok=1
+57033:veridian-ldd guest: w25fs sf2 rc=0 ok=1
+59984:veridian-ldd guest: w25fs mnt rc=0 dev=vda1 fstype=ext4 rw=1 hit=1 tr=0 pd=253:1 ps=128 pz=2048 ok=1
+61347:veridian-ldd guest: w25fs bwr fd=4 rc=27 ok=1
+62482:veridian-ldd guest: w25fs srb rc=0 ok=1
+63653:veridian-ldd guest: w25fs bsf rc=0 ok=1
+65407:veridian-ldd guest: w25fs brd rc=0 sec=44 eq=1 ok=1
+66989:veridian-ldd guest: w25fs umn rc=0 cbf=1 post=2 ok=1
+68128:veridian-ldd guest: w25fs cls u=2 ok=1
+69571:veridian-ldd guest: w25fs cnt sf=4 sr=3 fl=2 ok=1
+73193:veridian-ldd guest: w25fs all ini=1 wrt=1 syf=1 rbk=1 srw=1 ebd=1 eiv=1 sf2=1 mnt=1 bwr=1 srb=1 bsf=1 brd=1 umn=1 cls=1 ok=1
+117712:[vmm_smoke] w25fs done: ini=1 wrt=1 syf=1 rbk=1 srw=1 ebd=1 eiv=1 sf2=1 mnt=1 bwr=1 srb=1 bsf=1 brd=1 umn=1 cls=1 cnt=1 all=1 sf=4 sr=3 fl=2 img=1 gen=0 bsk=172 bref=0
+117720:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+--- ambient census rows the sidecar names (F-1 falsified offsets) ---
+117618: [vmm_smoke] w13 done: rng_present=1 rng_fills=2 rng_bytes=128 rng_needs_reset=0 rng_notify=1 req=2
+117619: [vmm_smoke] w14 done: q_live=1 maps=1 bell=1 chains=53 empty=17033 in=40 out=6 flush=7 getid=0 other=0 rsec=2058 wsec=12 ok=53 ioerr=0 irq=22 held=0 serr=0 rxq=0 dsc=205 reset=0
+117620: [vmm_smoke] w15 blk: st=0xf bits=0xf trans=4 resets=0 fok=1 facc=0x130000200 offered=0x130000200 vlines=1
+117621: [vmm_smoke] w22 b2 in=40 rsec=2058 dsc=205 chains=53
+117622: [vmm_smoke] w22 img wb sec=0x82 100000000004000033000000e60300000400000001000000000000000000000000200000002000001000000068b9556983b955690100ffff53ef01000100000001000000000000000000000001000000000000000b00000000010000000000000000000000000000000000000000000000000000000000f6573235465300000000000000000000002f6d6e74000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000f6010000000c000000000000000100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002000200001000000000000000000000000000000000000000000000005000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+117626: [vmm_smoke] w22 img delta_sectors=4 dumped=4
+117627: [vmm_smoke] w22 done: img=1 sectors=2176 b1_out=0 b1_wsec=0 b1_flush=0 b2_in=40 b2_rsec=2058
+117628: [vmm_smoke] w25 done: img=1 out=6 wsec=12 flush=7 wb=4 pat=0 serr=0
+117629: [vmm_smoke] w14 blk done: cfg=209,28 bar=6,10 capwr=2 en=1 fm=0 vec=0x0,0x1,0xffff vprog=2 tblwr=10 tblrd=26 pba=0 dec=22,0,0,0 msi=22,0,0,0,0,0
+
+--- foreign sweep falsifiers (F-4) ---
+[vmm_smoke] w25rtc done: idx=32 ird=0 drd=30 dwr=2 uip=6 bcd=19 sts=5 ram=0
+[vmm_smoke] w25mf done: mnt=18446744073709551615 mtab=18446744073709551615 opn=18446744073709551615 fd=18446744073709551615 rd=18446744073709551615 rdn=18446744
+[vmm_smoke] w25gr done: ini=0 ins=0 nbk=0 blk=0 gnr=0 bnd=0 urd=0 rnd=0 dev=0 grn=0 big=0 src=0 all=0 rqf=2 rqb=128 rqq=2
+
+--- w25fp/w25fm foreign-feed rows (disclosed stq, undisclosed img=1) ---
+[vmm_smoke] w25fp done: img=1 gen=0 stq=250 mnt=0 wr=0 rd=0 ok=0 mk=0 bksec=none bkref=0
+[vmm_smoke] w25fm done: img=1 gen=0 stq=66 mnt=0 map=0 wrt=0 syn=0 fsy=0 dsy=0 prv=0 bus=0 vrd=0 ok=0 mk=0 wf=0 vf=0 bksec=none bkref=0 bkp=
+
+--- foreign staged feeds ---
+[vmm_smoke] w24 m fed gen=0 @exits=1
+[vmm_smoke] w25fp fed gen=0 @exits=18173
+
+--- guest kernel banner ---
+[guest] [    0.000000] Linux version 7.1.13 (buildroot@buildroot) (x86_64-buildroot-linux-uclibc-gcc.br_real (Buildroot 2026.08) 15.3.0, GNU ld (GNU Binutils) 2.45.1) #1 SMP PREEMPT_DYNAMIC Fri Sep  4

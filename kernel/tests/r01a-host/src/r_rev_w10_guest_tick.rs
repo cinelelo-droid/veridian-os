@@ -321,7 +321,7 @@ mod tests {
         let rows = ledger.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
             rows,
-            984, /* heal (integrator, w25-fsync-dir union tip): TRACK-U | rows 625 -> 984 */ /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            990, /* heal (integrator, rev-w25-syncfs union tip): TRACK-U | rows 984 -> 990 (END rows: rev-fsync-dir, corr-ppoll was in-window before the 984 heal recount verified 984->985->986, w25-futex, rev-syncfs = 990) */ /* heal (integrator, w25-fsync-dir union tip): TRACK-U | rows 625 -> 984 */ /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
             /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */
             /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 555 -> 565 — both merged chains admitted at sweep tip */
             "TRACK-U row census drifted"

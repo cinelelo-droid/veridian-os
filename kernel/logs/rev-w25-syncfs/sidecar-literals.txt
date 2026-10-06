@@ -1,0 +1,39 @@
+=== sidecar literals vs ground truth -- rev-w25-syncfs ===
+
+F-W25FS-REV-1: sidecar ambient-census offsets (w25-syncfs.cmd.txt
+:118-122) claim:
+  :117620 w22 done: img=1 sectors=2176 b2_in=40 b2_rsec=2058
+  :117621 w25 done: img=1 out=6 wsec=12 flush=7 wb=4
+  :117622 w14 blk done: en=1 vprog=2 dec=22,0,0,0 msi=22,0,0,0,0,0
+
+ground truth in the committed carrier:
+  claimed 117620 actually holds: [vmm_smoke] w15 blk: st=0xf bits=0xf trans=4 resets=0 fok=1 facc=0x130000200 offered=0x130000200 vlines=1
+  claimed 117621 actually holds: [vmm_smoke] w22 b2 in=40 rsec=2058 dsc=205 chains=53
+  claimed 117622 actually holds: [vmm_smoke] w22 img wb sec=0x82 100000000004000033000000e60300000400000001000000000000000000000000200000002000
+  real 117627: [vmm_smoke] w22 done: img=1 sectors=2176 b1_out=0 b1_wsec=0 b1_flush=0 b2_in=40 b2_rsec=2058
+  real 117628: [vmm_smoke] w25 done: img=1 out=6 wsec=12 flush=7 wb=4 pat=0 serr=0
+  real 117629: [vmm_smoke] w14 blk done: cfg=209,28 bar=6,10 capwr=2 en=1 fm=0 vec=0x0,0x1,0xffff vprog=2 tblwr=10 tblrd=26 p
+
+F-W25FS-REV-2: doc literals (W25_SYNCFS.md :35/:40-43) claim
+  disk.img (1 MiB, 2048 sectors); partition length 1920 sectors;
+  sectors 128..2047.
+ground truth (extracted disk.img member of the packed cpio):
+  size 1,114,112 B = 2,176 sectors; MBR 0x55AA; part1 type=0x83
+  LBA=128 length 2048 -> span 128..2175; tag VERIDIAN-W25FS-IMG
+  at sector 1; ext2 fs blocks=1024 x 1024 B = 1 MiB inner member.
+  kernel's own wire pz=2048 agrees with the MBR, not the doc.
+  doc hit: 35:authors `disk.img` (1 MiB, 2048 sectors) inside the same
+  doc hit: 40:  partition at LBA 128, length 1920 sectors.
+  doc hit: 42:- sectors 128..2047: a deterministic ext2-layout filesystem
+
+F-W25FS-REV-3: grafted clause labels (init/src/loader.rs :2804):
+  're-measured on this merged tree' + 'merged-tip ELF sha256
+  e3124bdd..'. e3124bdd rebuilds byte-exact on lane tip
+  9d858e44c only; merged tip df29843dd -> dc9e2373.. (169
+  PT_LOAD = demand 186; armed 4074 correct via the honest
+  integrator clause).
+
+F-W25FS-REV-4: sweep literal (sidecar :127-128): 'The siblings'
+persona census rows stay all-zero post-check'. Falsifiers on
+the same wire: w25gr :117698 rqf=2 rqb=128 rqq=2; w25rtc
+:117659 ambient counters; w25mf :117663 u64::MAX sentinels.
