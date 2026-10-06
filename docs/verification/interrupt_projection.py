@@ -23,7 +23,7 @@ def item(text, needle):
     raise ValueError(needle)
 
 
-def build(repo, harness, out, pre=False, timer=False):
+def build(repo, harness, out, pre=False, timer=False, iommu=False):
     repo, harness, out = repo.resolve(), harness.resolve(), out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     inputs, slices = {}, []
@@ -41,7 +41,7 @@ def build(repo, harness, out, pre=False, timer=False):
     code += f'#[path="{src / "interrupt_witnesses.rs"}"] mod witnesses;\n'
     for rel in ["vmm_smoke/src/boot/consumer.rs", "vmm_smoke/src/boot/ioapic_guest.rs", "vmm_smoke/src/boot/pit.rs", "kernel/src/guest_apic.rs"]:
         read(rel)
-    if pre and not timer:
+    if pre and not timer and not iommu:
         code += 'fn main(){witnesses::run();}\n'
     else:
         code += f'#[path="{repo / "kernel/src/guest_apic.rs"}"] mod guest_apic;\n'
@@ -153,12 +153,67 @@ use crate::boot::uart16550;
             # Visibility changes are restricted to the hardware/door facade.
             for name in ['DOOR','vm_inject_interrupt','print','print_u64','print_hex','w23_inj_trace']:
                 code = code.replace('static '+name+':','pub(crate) static '+name+':') if name=='DOOR' else code.replace('fn '+name+'(', 'pub(crate) fn '+name+'(')
+        elif iommu:
+            # Reuse the same exact-prefix runner and graph engine. Only the
+            # native mapper's PMM leaf storage and caller-cap lookup are
+            # facades; the permission checks and leaf-write body are exact.
+            read("vmm_smoke/src/virtio/guestmem.rs")
+            read("vmm_smoke/src/virtio/pci.rs")
+            code += f'#[path="{repo / "vmm_smoke/src/virtio/mod.rs"}"] mod virtio;\n'
+            model = harness / "vmm_smoke/src/iommu.rs"
+            inputs[str(model)] = hashlib.sha256(model.read_bytes()).hexdigest()
+            code += f'#[path="{model}"] mod iommu;\n'
+            code += f'#[path="{src / "iommu_products.rs"}"] mod iommu_products;\n'
+            code += 'mod native_iommu {\n'
+            for module in ["intel_encoding", "intel_caps", "intel_invscope"]:
+                read(f"kernel/src/iommu/{module}.rs")
+                code += f'#[path="{repo / ("kernel/src/iommu/"+module+".rs")}"] pub mod {module};\n'
+            code += '}\nmod dma_domain {pub const DMA_PERM_READ:u8=1;pub const DMA_PERM_WRITE:u8=2;}\n'
+            native = read("kernel/src/iommu/intel_vtd.rs")
+            mapper = item(native, "fn map_domain_page(")
+            slices.append(mapper)
+            authority = read("kernel/src/platform/broker/authority.rs")
+            permissions = item(authority, "pub struct DmaPermissions {")
+            permission_impl = item(authority, "impl DmaPermissions {")
+            slices.extend([permissions, permission_impl])
+            gate = item(cap, "pub(crate) fn dma_domain_map(")
+            gate = gate[gate.index("        // Permission validity"):gate.index("        // IOVA alignment")]
+            slices.append(gate)
+            code += '''mod native_mapper {
+use crate::native_iommu::intel_encoding::encode_slpt_leaf_entry;
+#[derive(Clone,Copy)]struct PhysAddr(u64);
+#[derive(Clone,Copy)]struct Iova(u64);
+#[derive(Clone,Copy)]struct Hpa(u64);
+#[derive(Clone,Copy)]struct DmaPerms{read:bool,write:bool}
+#[derive(Debug)]enum IommuError{Storage}
+struct IommuManager{leaf:u64}
+unsafe fn slpt_leaf(manager:&mut IommuManager,_:PhysAddr,_:u64,_:u8)->Result<*mut u64,IommuError>{Ok(&mut manager.leaf)}
+'''+permissions+'\n'+permission_impl+'\n'+mapper+'''
+pub fn encode(hpa:u64,read:bool,write:bool)->u64{
+ let mut manager=IommuManager{leaf:0};
+ map_domain_page(&mut manager,PhysAddr(0),Iova(0),Hpa(hpa),DmaPerms{read,write},0).unwrap();manager.leaf
+}
+struct CapRights;impl CapRights{const READ:u8=1;const WRITE:u8=2;}
+struct Frame{rights:u8}impl Frame{fn has_right(&self,right:u8)->bool{self.rights&right!=0}}
+#[derive(Debug)]enum DmaDomainError{InvalidArgument(&'static str),NoAuthority}
+pub fn permitted(perms:u8,rights:u8)->bool{fn check(perms:u8,frame_cap:Frame)->Result<(),DmaDomainError>{
+const KNOWN_PERMS:u8=crate::dma_domain::DMA_PERM_READ|crate::dma_domain::DMA_PERM_WRITE;
+'''+gate+'''
+Ok(())}check(perms,Frame{rights}).is_ok()}
+pub fn authority(read:bool,write:bool)->bool{
+ DmaPermissions{read,write}.contains(DmaPermissions{read:false,write:true})
+}
+}\n'''
+            present = (repo / "vmm_smoke/src/iommu.rs").exists()
+            inputs["iommu_model_present_in_production_repo"] = present
+            inputs["iommu_pre_mode"] = pre
+            code += 'fn main(){iommu_products::run('+str(pre).lower()+','+str(present).lower()+');}\n'
         else:
             code += 'fn main(){products::run();}\n'
     for body in slices:
         assert body in code
     inputs["compiled_exact_slices"] = [hashlib.sha256(s.encode()).hexdigest() for s in slices]
-    for rel in ["pm_tests/virtq_graph_products.rs", "interrupt_witnesses.rs"] + ([] if pre and not timer else ["interrupt_products.rs"]) + (["timer_products.rs"] if timer else []):
+    for rel in ["pm_tests/virtq_graph_products.rs", "interrupt_witnesses.rs"] + ([] if pre and not timer and not iommu else ["interrupt_products.rs"]) + (["timer_products.rs"] if timer else []) + (["iommu_products.rs"] if iommu else []):
         inputs[str(src / rel)] = hashlib.sha256((src / rel).read_bytes()).hexdigest()
     generated = out / "production-executed.rs"
     generated.write_text(code)
@@ -177,5 +232,6 @@ if __name__ == "__main__":
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--pre", action="store_true")
     p.add_argument("--timer", action="store_true")
+    p.add_argument("--iommu", action="store_true")
     a = p.parse_args()
-    raise SystemExit(build(a.repo, a.harness, a.out, a.pre, a.timer))
+    raise SystemExit(build(a.repo, a.harness, a.out, a.pre, a.timer, a.iommu))
