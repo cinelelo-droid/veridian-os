@@ -1474,3 +1474,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # live under kernel/logs/w25-netlink-route/).
 !kernel/logs/w25-netlink-route/**/*.log
 !kernel/logs/w25-netlink-route/**/*.txt
+
+# rev-w25-netlink-route review lane: keep the gate logs +
+# evidence files that live under
+# kernel/logs/rev-w25-netlink-route/.
+!kernel/logs/rev-w25-netlink-route/**/*.log
+!kernel/logs/rev-w25-netlink-route/**/*.txt

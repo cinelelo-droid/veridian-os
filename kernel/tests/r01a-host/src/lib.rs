@@ -12168,6 +12168,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_memfd_seal", /* Re-aim (rev-w25-memfd-seal): review pin mod admitted sorted */
         "r_rev_w25_mmap_fault", /* Re-aim (rev-w25-mmap-fault): review pin mod admitted sorted */
         "r_rev_w25_mount_fs", /* Re-aim (rev-w25-mount-fs): review pin mod admitted sorted */
+        "r_rev_w25_netlink_route", /* Re-aim (rev-w25-netlink-route): review pin mod admitted sorted */
         "r_rev_w25_openat2", /* Re-aim (rev-w25-openat2): review pin mod admitted sorted */
         "r_rev_w25_posix_mq", /* Re-aim (rev-w25-posix-mq): review pin mod admitted sorted */
         "r_rev_w25_posix_timer", /* Re-aim (rev-w25-posix-timer): review pin mod admitted sorted */
@@ -13473,6 +13474,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-mount-fs |", /* Re-aim (w25-mount-fs): this lane's ledger row admitted sorted */
         "| w25-mount-fs-rev |", /* Re-aim (rev-w25-mount-fs): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-netlink-route |", /* Re-aim (w25-netlink-route): this lane's ledger row admitted sorted */
+        "| w25-netlink-route-rev |", /* Re-aim (rev-w25-netlink-route): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-openat2 |", /* Re-aim (w25-openat2): this lane's ledger row admitted sorted */
         "| w25-openat2-rev |", /* Re-aim (rev-w25-openat2): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-pidfd |", /* Re-aim (w25-pidfd): this lane's ledger row admitted sorted */
@@ -25273,3 +25275,33 @@ pub mod r_rev_w25_io_uring;
 // successor_admits hatch. /* Re-aim (w25-netlink-route):
 // this lane's END decl */
 pub mod r_w25_netlink_route;
+
+// rev-w25-netlink-route lane: the hostile independent
+// review of feat/w25-netlink-route merged at f785d3c0d --
+// VERDICT REVISE 0C/0M/0m/4nn. Re-derived TRUE: carrier
+// identity (120,397 lines, sha ef8d55fd..), all fifteen
+// w25nl marks byte-exact at their own lines in wire
+// order, every field decode the kernel's real verdict,
+// census machinery (15 decls + unguarded arms x2 sites +
+// dumps/links/addrs ledgers + done print after w25iu's,
+// chronological), uapi table clean, persona rebuild
+// byte-exact (init dc8fae1b.., cpio 224120bc..), merge
+// scope zero production bytes, novelty true, stage_span
+// prov chain byte-exact at every hop -- parent 151/168,
+// lane tip sha 18e84b7e.. 152/169, merged sha fd0c6933..
+// 152/169/4057 (the union's "identical numbers" claim
+// verified TRUE). Four findings, all record-surface
+// falsities (nn): F-W25NL-REV-1 sidecar's three-socket
+// fabrication (ctl=3 is one fd, closes last at :1057);
+// F-W25NL-REV-2 sidecar's cpio size 16,384 vs real
+// 16,896; F-W25NL-REV-3 TRACK-U "9 tests" vs 8;
+// F-W25NL-REV-4 PR-body "33 newly-red" vs committed 34.
+// Pin kernel/tests/r01a-host/src/
+// r_rev_w25_netlink_route.rs; review doc
+// docs/tracku/reviews/w25-netlink-route.md; rev sidecar
+// kernel/logs/solo-integration/
+// rev-w25-netlink-route.cmd.txt; evidence
+// kernel/logs/rev-w25-netlink-route/; .gitignore +2
+// negations; TRACK-U +1 END row | w25-netlink-route-rev |.
+/* Re-aim (rev-w25-netlink-route): this lane's END decl */
+pub mod r_rev_w25_netlink_route;

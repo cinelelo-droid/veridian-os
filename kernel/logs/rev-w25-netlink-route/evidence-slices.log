@@ -1,0 +1,72 @@
+=== rev-w25-netlink-route carrier evidence slices
+carrier: kernel/logs/w25-netlink-route/carrier-release.host-smp1-m768.log
+sha256: ef8d55fd892e5775bec129849d562518f62ce91c8223668a1d3e143515af155a
+lines: 120397
+
+=== .cmd.txt runner record
+timestamp_start=2026-10-06T02:30:01+00:00
+mode=linux-guest-carrier
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor
+smp=1
+memory_mib=768
+timeout_s=3600
+iteration=1 of 1
+backend=nested-VMX-KVM-Intel
+carrier_cpu=host
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 02:37:24 up  1:03,  0 users,  load average: 1.31, 1.72, 2.65
+command=qemu-system-x86_64 -accel kvm -cpu host -m 768M -smp 1 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:/tmp/w25nl/carrier/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/w25nl/carrier/ovmf/OVMF_VARS-w3lgr2.fd -display none
+iter1_terminal_marker=observed
+iter1_log_sha256=ef8d55fd892e5775bec129849d562518f62ce91c8223668a1d3e143515af155a
+timestamp_end=2026-10-06T02:37:24+00:00
+marker_misses=0
+exit_status=0
+
+=== w25nl marks in wire order (mark + own line)
+--- line 46535: [guest] veridian-ldd guest: w25nl ini pid=1 ppid=0 clk=0
+--- line 49651: [guest] veridian-ldd guest: w25nl net ctl=3 idx=2 lor=0 lup=0 adr=0 msk=0 up=0 mac=01:00:02:76:65:72 tries=0 ok=1
+--- line 50812: [guest] veridian-ldd guest: w25nl drt rc=0 ok=1
+--- line 51971: [guest] veridian-ldd guest: w25nl skt fd=4 ok=1
+--- line 53480: [guest] veridian-ldd guest: w25nl bnd rc=0 pid=1 bpid=1 ok=1
+--- line 54976: [guest] veridian-ldd guest: w25nl bb2 dup=-98 bogus=0 ok=1
+--- line 56181: [guest] veridian-ldd guest: w25nl bpn rc=-93 ok=1
+--- line 59434: [guest] veridian-ldd guest: w25nl lnk rc=0 rcv=2 parts=3 links=2 seqok=3 lo_idx=1 lo_op=0 eth_idx=2 eth_op=6 err=0 ok=1
+--- line 62624: [guest] veridian-ldd guest: w25nl adr rc=0 rcv=2 parts=3 addrs=2 seqok=3 eth_idx=2 ip=10.0.2.15 pfx=24 lo=1 err=0 ok=1
+--- line 65627: [guest] veridian-ldd guest: w25nl rte rc=0 rcv=2 parts=8 routes=7 seqok=8 dflt=1 gw=10.0.2.2 tbl=254 err=0 ok=1
+--- line 67828: [guest] veridian-ldd guest: w25nl trn rc=512 fl=32 trunc=1 rcv=2 parts=1 err=0 ok=1
+--- line 69249: [guest] veridian-ldd guest: w25nl bad rc=36 err=-95 ok=1
+--- line 70410: [guest] veridian-ldd guest: w25nl cls rc=0 ok=1
+--- line 72373: [guest] veridian-ldd guest: w25nl cnt dumps=4 links=2 addrs=2 routes=7 ok=1
+--- line 75832: [guest] veridian-ldd guest: w25nl all ini=1 net=1 drt=1 skt=1 bnd=1 bb2=1 bpn=1 lnk=1 adr=1 rte=1 trn=1 bad=1 cls=1 cnt=1 ok=1
+--- line 120388: [vmm_smoke] w25nl done: ini=1 net=1 drt=1 skt=1 bnd=1 bb2=1 bpn=1 lnk=1 adr=1 rte=1 trn=1 bad=1 cls=1 cnt=1 all=1 dumps=4 links=2 addrs=2
+--- line 120397: [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+=== hush-class lines (uncounted w25nz prefix)
+--- line 42953: [guest] ?veridian-ldd guest:e w25ncz prhintk-omute  rc=1w
+--- line 44125: [guest] ver1idian-ldd guest: w25nz echo-off rc=0
+--- line 45114: [guest] veridian-ldd guest: w25nz mounts=4
+
+=== BUG-substring audit (all TIMER DEBUG noise)
+206:[TIMER DEBUG] cpu=0 tick=1
+208:[TIMER DEBUG] cpu=0 tick=2
+210:[TIMER DEBUG] cpu=0 tick=3
+
+=== singleton check per stage
+w25nl ini = 1
+w25nl net = 1
+w25nl drt = 1
+w25nl skt = 1
+w25nl bnd = 1
+w25nl bb2 = 1
+w25nl bpn = 1
+w25nl lnk = 1
+w25nl adr = 1
+w25nl rte = 1
+w25nl trn = 1
+w25nl bad = 1
+w25nl cls = 1
+w25nl cnt = 1
+w25nl all = 1
+w25nl done: = 1
+w25nl fail = 0   panic=0  Oops=0  'BUG:'=0
