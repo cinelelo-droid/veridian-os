@@ -11279,6 +11279,20 @@ fn w25vl_dec_field(line: &str, name: &str) -> u64 {
 
 /// The run leg: returns after the guest halts/shuts down, the bound
 /// trips, or the count of named wedge exits crosses their caps.
+/// F-IRQ-7 (corr-w25-irq-delivery-fixes): the designate-kick's cptr
+/// for a resolved IOAPIC physical destination -- the RTE's dest names
+/// the LAPIC id == vCPU table slot, and each slot's door cptr maps
+/// slot 0 to the BSP vCPU and every higher slot to the AP chain
+/// (`AP_SLOT` is the only AP this carrier spawns).
+fn ioapic_dest_cptr(dest: u8, bsp: u64) -> u64 {
+    #[cfg(feature = "ext-smp-ipi")]
+    if dest != 0 {
+        return crate::boot::smp::AP_SLOT;
+    }
+    let _ = dest;
+    bsp
+}
+
 pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // ── Contract probe ───────────────────────────────────────────────
     // The info page is always mapped when the spec declares a payload
@@ -12442,6 +12456,9 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w16_deferred = 0u64;
     let mut w16_vec30 = 0u64;
     let mut w16_lapic_eoi = 0u64;
+    // W25 (irq-delivery-fixes): kernel EOI-complete exits bridged
+    // into the IOAPIC (F-IRQ-6) -- bounded verbatim trace.
+    let mut w25_eoi_log = 0u64;
     let mut w16_iir_reads = 0u64;
     let mut w16_noirq = 0u64;
     let mut w16_fire_log = 0u64;
@@ -12610,6 +12627,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // convention); fires latch until delivered under IF=1. See
     // docs/adr/W10_GUEST_TICK.md.
     let mut lapic = con::Lapic::new();
+    // F-IRQ-7: the BSP vCPU's own cptr, bound before the per-context
+    // loop shadows `vcpu_cptr` for AP io legs -- the designate-kick
+    // needs the physical destination's cptr, not the current context's.
+    let bsp_vcpu = vcpu_cptr;
     #[cfg(feature = "ext-smp-ipi")]
     let mut smp = smp_entry::Ap::new();
     // W24 (cpuhp-online): park-poll bookkeeping -- the AP slices run
@@ -15060,6 +15081,25 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         print("\n");
                     }
                 }
+                // F-IRQ-6 (corr-w25-irq-delivery-fixes): the kernel's
+                // EOI-complete exit rides the same UNKNOWN kind -- the
+                // retired in-service vector lands in the payload
+                // register the plain Unknown arm always zeroed. Bridge
+                // it into the IOAPIC's remote-IRR clear; a
+                // still-asserted level input retriggers through the
+                // same resolve an assert applies.
+                if exit == VCPU_RUN_EXIT_UNKNOWN && p1 != 0 {
+                    ioapic.eoi(p1 as u8);
+                    w16_lapic_eoi += 1;
+                    if w25_eoi_log < 16 {
+                        w25_eoi_log += 1;
+                        print("[vmm_smoke] w25 eoi-exit vec=");
+                        print_hex(p1 & 0xff);
+                        print(" @exits=");
+                        print_u64(exits);
+                        print("\n");
+                    }
+                }
                 // W15: the first counted exit after a committed
                 // wake delivery is the genuinely-resumed exit --
                 // counted here, at the exit path the resumed vCPU
@@ -15293,6 +15333,13 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         lapic_page[con::Lapic::MMIO_EOI..con::Lapic::MMIO_EOI + 4]
                             .copy_from_slice(&[0, 0, 0, 0]);
                         lapic_dirty = true;
+                        // F-IRQ-6: the guest's EOI write retired the
+                        // highest in-service vector -- broadcast it
+                        // into the IOAPIC remote-IRR clear (the
+                        // level-line retrigger rides `asserted`).
+                        if let Some(vector) = crate::boot::eoi_bus::retire() {
+                            ioapic.eoi(vector);
+                        }
                     }
                     lapic.tick();
                     let t = lapic.tmcct_value().to_le_bytes();
@@ -16030,6 +16077,11 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         // InjectOccupied; the peeked latches keep
                         // their resolves for the next exit and the
                         // collision counts in `w16_deferred`.
+                        // F-IRQ-7: LAPIC-resolved vectors belong to
+                        // this vCPU's own destination -- designate it
+                        // with the same kick channel the IOAPIC drain
+                        // uses, so a stale hint cannot re-route them.
+                        let _ = vcpu_kick(vcpu_cptr);
                         let ok =
                             vm_inject_interrupt(vm_cptr, vector).is_ok();
                         if ok {
@@ -16142,6 +16194,15 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     print_hex(u64::from(vec));
                                     print("\n");
                                 }
+                                // F-IRQ-7: name the RTE's physical
+                                // destination to the commit -- the kick
+                                // is the only vCPU-addressed door, so
+                                // it carries the designation the next
+                                // `vm_inject_interrupt` stages on.
+                                let _ = vcpu_kick(ioapic_dest_cptr(
+                                    ioapic.dest_of(pin),
+                                    bsp_vcpu,
+                                ));
                                 if vm_inject_interrupt(vm_cptr, vec).is_err() {
                                     // Refused door -- the peeked
                                     // latch stays armed and the

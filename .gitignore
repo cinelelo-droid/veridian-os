@@ -1790,3 +1790,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/corr-w25-syncfs/.
 !kernel/logs/corr-w25-syncfs/**/*.log
 !kernel/logs/corr-w25-syncfs/**/*.txt
+
+# w25-irq-delivery-fixes lane gate logs (base-vs-head
+# paired suite legs, pre/post-fix witness products, lane
+# sidecar evidence) under kernel/logs/w25-irq-delivery-fixes/.
+!kernel/logs/w25-irq-delivery-fixes/**/*.log
+!kernel/logs/w25-irq-delivery-fixes/**/*.txt

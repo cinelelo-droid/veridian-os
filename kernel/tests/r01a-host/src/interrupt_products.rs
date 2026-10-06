@@ -687,6 +687,11 @@ fn concurrent_complete() -> Counts {
 }
 
 fn level_eoi_bound() -> Counts {
+    // F-IRQ-6 (corr-w25-irq-delivery-fixes): the bus ledger is shared
+    // static model state -- earlier traces' in-service vectors must
+    // not shadow this witness's retire, so the ledger resets at the
+    // same boundary the io/lapic pair does.
+    crate::boot::eoi_bus::reset();
     bfs::graph(
         "F-IRQ-6 missing level EOI bridge",
         0u8,
@@ -695,6 +700,7 @@ fn level_eoi_bound() -> Counts {
             if *phase == 3 {
                 return vec![];
             }
+            crate::boot::eoi_bus::reset();
             let mut io = IoApic::new();
             let mut lapic = Lapic::new();
             rte(&mut io, 4, 0x51 | (1 << 15));

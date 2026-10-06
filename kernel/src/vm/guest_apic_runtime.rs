@@ -82,7 +82,12 @@ pub fn sleeping(vcpu: *mut VcpuObject, vm: *mut VmObject) -> Result<bool, VmmErr
         || v.staged_inject_tail
             .iter()
             .any(|(vector, _)| deliverable(*vector))
-        || unsafe { (*vm).irq_injection.pending_vector }.is_some_and(deliverable);
+        || (unsafe { (*vm).irq_injection.pending_vector }.is_some_and(deliverable)
+            // F-IRQ-7: a designated latch wakes only its destination.
+            && !matches!(
+                unsafe { (*vm).irq_injection.pending_dest },
+                Some(d) if d != v.table_slot
+            ));
     #[cfg(feature = "hypervisor-svm")]
     let legacy = legacy
         || match &v.backend_state {
@@ -245,13 +250,18 @@ pub fn observe(
         _ => return Ok(exit),
     };
     let mut bus = unsafe { &(*vm).guest_apic }.lock();
+    // F-IRQ-6: the EOI arm reports the vector it retired -- every
+    // other complete arm leaves the pair empty.
+    let mut eoi_vector = None;
+    let mut eoi_seen = false;
     let complete = match offset {
         0x80 => {
             bus.local[target].tpr = value as u8;
             false
         }
         0xb0 => {
-            bus.local[target].eoi();
+            eoi_seen = true;
+            eoi_vector = bus.local[target].eoi();
             true
         }
         0xd0 if !x2 => {
@@ -317,7 +327,18 @@ pub fn observe(
         if let Some(next) = next {
             v.reg_write(VcpuReg::Rip, next)?;
         }
-        Ok(VmExit::Unknown { raw })
+        if eoi_seen {
+            // F-IRQ-6 (corr-w25-irq-delivery-fixes): the EOI-complete
+            // exit carries the retired vector in the payload register
+            // the plain Unknown arm always zeroed -- the VMM bridges
+            // it into the IOAPIC remote-IRR clear.
+            Ok(VmExit::Eoi {
+                raw,
+                vector: eoi_vector.unwrap_or(0),
+            })
+        } else {
+            Ok(VmExit::Unknown { raw })
+        }
     } else {
         Ok(exit)
     }

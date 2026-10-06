@@ -70,6 +70,8 @@ mod tests {
                 "pub fn inject_occupied(",
                 "pub fn inject_demotable(",
                 "pub fn inject_interrupt_vcpu(",
+                "pub fn inject_dest(&self)",
+                "pub fn take_inject_dest(&mut self)",
                 "pub fn reset_delivery_epoch(",
             ] {
                 code.push_str(function(&vm, name));
@@ -119,7 +121,7 @@ mod tests {
 
     const PRELUDE: &str = r#"
 #![allow(dead_code, unused_variables, unreachable_patterns)]
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::collections::{HashSet,VecDeque};
 static LOG: Mutex<std::vec::Vec<String>> = Mutex::new(std::vec::Vec::new());
@@ -142,16 +144,24 @@ enum VcpuBackendState { ModelOnly {}, Vmx {} }
 #[derive(Clone,Debug,PartialEq,Eq)]
 struct VcpuObject {
     backend_state:VcpuBackendState,
+    // F-IRQ-7: the destination gate keys on the production
+    // `table_slot`; the facade carries it verbatim.
+    table_slot:usize,
     staged_inject:Option<u8>, staged_inject_code:Option<u32>, staged_inject_age:u32,
     staged_inject_tail:heapless::Vec<(u8,Option<u32>),4>,
     reported_exception:Option<(u8,Option<u32>)>, last_exit_hlt:bool,
     reported_pf_qual:Option<u64>,
 }
 impl VcpuObject {
-    fn new(model:bool) -> Self { Self { backend_state:if model {VcpuBackendState::ModelOnly{}} else {VcpuBackendState::Vmx{}}, staged_inject:None, staged_inject_code:None, staged_inject_age:0, staged_inject_tail:heapless::Vec::new(), reported_exception:None, last_exit_hlt:false, reported_pf_qual:None } }
+    fn new(model:bool, slot:usize) -> Self { Self { backend_state:if model {VcpuBackendState::ModelOnly{}} else {VcpuBackendState::Vmx{}}, table_slot:slot, staged_inject:None, staged_inject_code:None, staged_inject_age:0, staged_inject_tail:heapless::Vec::new(), reported_exception:None, last_exit_hlt:false, reported_pf_qual:None } }
 }
-#[derive(Clone,Debug,PartialEq,Eq)]
-struct Irq { pending_vector:Option<u8> }
+// F-IRQ-7: `inject_dest` is atomic in production; the facade mirrors
+// the field shape and hand-implements the derives AtomicU8 cannot.
+#[derive(Debug)]
+struct Irq { pending_vector:Option<u8>, inject_dest:AtomicU8, pending_dest:Option<usize> }
+impl Clone for Irq { fn clone(&self)->Self { Self { pending_vector:self.pending_vector, inject_dest:AtomicU8::new(self.inject_dest.load(Ordering::Relaxed)), pending_dest:self.pending_dest } } }
+impl PartialEq for Irq { fn eq(&self,o:&Self)->bool { self.pending_vector==o.pending_vector && self.inject_dest.load(Ordering::Relaxed)==o.inject_dest.load(Ordering::Relaxed) && self.pending_dest==o.pending_dest } }
+impl Eq for Irq {}
 #[derive(Clone,Debug,Default,PartialEq,Eq)]
 struct VmResetCensus {pending_vector:u32,staged_head:u32,staged_code:u32,tail_elems:u32,aged_heads:u32,exceptions:u32,pf_quals:u32,hlt_marks:u32,backend_surfaces:u32,backend_errors:u32}
 #[derive(Clone,Debug,PartialEq,Eq)]
@@ -159,10 +169,10 @@ struct VmObject {irq_injection:Irq, boot_generation:u64}
 #[derive(Debug,PartialEq,Eq)]
 enum VmmError {InjectOccupied, VmNotFound, BackendNotCompiled(&'static str), ProbeFailed(&'static str), VmBusy, VmGenerationExhausted}
 fn vmx_err_to_vmm(_:(),s:&'static str)->VmmError {VmmError::ProbeFailed(s)}
-mod vm {pub(crate) use super::VmObject;}
+mod vm {pub(crate) use super::VmObject; pub(crate) const INJECT_DEST_NONE:u8=u8::MAX;}
 struct System {vm:VmObject,cpus:std::vec::Vec<VcpuObject>}
 impl System {
-    fn new(n:usize)->Self {Self {vm:VmObject {irq_injection:Irq {pending_vector:None},boot_generation:0},cpus:(0..n).map(|_| VcpuObject::new(false)).collect()}}
+    fn new(n:usize)->Self {Self {vm:VmObject {irq_injection:Irq {pending_vector:None,inject_dest:AtomicU8::new(vm::INJECT_DEST_NONE),pending_dest:None},boot_generation:0},cpus:(0..n).map(|i| VcpuObject::new(false,i)).collect()}}
     fn vm_object(&self,_:usize)->Option<&VmObject> {Some(&self.vm)}
     fn vm_object_mut(&mut self,_:usize)->Option<&mut VmObject> {Some(&mut self.vm)}
     fn step(&mut self,cpu:usize,i:u64,f:u64)->Event {consume(&mut self.cpus[cpu],&mut self.vm,i,f).unwrap()}
@@ -237,7 +247,7 @@ fn graph() {
     let mut seen=HashSet::new();let mut todo=VecDeque::new();let mut edges=0u64;
     let mut occupancy=HashSet::new();let mut tails=HashSet::new();
     visit(System::new(1),&mut seen,&mut todo);
-    let mut late=System::new(0);late.door(48).unwrap();late.cpus.push(VcpuObject::new(false));
+    let mut late=System::new(0);late.door(48).unwrap();late.cpus.push(VcpuObject::new(false,late.cpus.len()));
     visit(late,&mut seen,&mut todo);
     while let Some(s)=todo.pop_front() {
         let c=&s.cpus[0];
