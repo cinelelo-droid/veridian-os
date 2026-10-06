@@ -1691,3 +1691,8 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/corr-w25-scm-rights/**/*.txt
 !kernel/logs/ext-cap-rights/**/*.log
 !kernel/logs/ext-cap-rights/**/*.txt
+
+# w25-fadvise lane's carrier + gate logs (see
+# kernel/logs/w25-fadvise/).
+!kernel/logs/w25-fadvise/**/*.log
+!kernel/logs/w25-fadvise/**/*.txt

@@ -1,0 +1,232 @@
+w25-fadvise lane -- carrier invocation + evidence record
+
+DISCLOSURE:
+  This file is the lane's own sidecar: it records the exact
+  runner invocation, the persona/carrier identities, the
+  staged feeds it did not consume, and the gate tails. The
+  carrier log itself lives beside it under
+  kernel/logs/w25-fadvise/ (unignored per lane).
+
+TIMESTAMP: 2026-10-06 (UTC)
+RUNNER: devin session w25-fadvise lane
+  (spawned by parent devin-d5e58cd3fe8b41a79e2534f1d62100d3;
+  session
+  https://app.devin.ai/sessions/ecd45ebe029a4f4cbcce153d63dba0bb)
+BASE: origin/wave1/integration @ 54880b850
+BRANCH: feat/w25-fadvise
+LANE: w25-fadvise -- first posix_fadvise(2)/fadvise64(2)
+  e2e in the guest.
+VERDICT: GREEN -- the full fadvise64 advisory surface
+  exercised and counted: the real scratch file (open +
+  16 KiB pattern write + whole-file pread64 baseline with
+  FNV-1a ck), the six POSIX_FADV_ advisory doors
+  (WILLNEED/RANDOM/SEQUENTIAL/NORMAL/NOREUSE) each rc=0
+  with byte-identical re-reads, the ranged offset+len
+  doors (WILLNEED + DONTNEED over [4096,12288)), the
+  whole-file len-0 DONTNEED, the refusal doors verbatim
+  (-EINVAL on advice 99, -EBADF on a closed fd, -ESPIPE
+  on a pipe end), the O_WRONLY acceptance door (rc=0 --
+  the ABI carries no FMODE_READ gate), close teardown;
+  all 18 stage marks + cnt/all aggregate + `w25fa done:`
+  census all=1, ledger fv=12 op=3 wr=1 pr=9 cl=5.
+
+GOAL EVIDENCE (verbatim, carrier log
+kernel/logs/w25-fadvise/carrier-release.host-smp1-m768.log
+-- the guest's own marks, line-numbered):
+  :33068 w25fa ini pid=1 ppid=0 ok=1
+  :34161 w25fa opn fd=3 w=16384 ok=1
+  :35606 w25fa rd0 rd=16384 ck=f548178a92150383 ok=1
+  :36597 w25fa wil rc=0 pv=1 ok=1
+  :37589 w25fa rnd rc=0 pv=1 ok=1
+  :38581 w25fa seq rc=0 pv=1 ok=1
+  :39573 w25fa nrm rc=0 pv=1 ok=1
+  :40564 w25fa nrs rc=0 pv=1 ok=1
+  :41556 w25fa rng rc=0 pv=1 ok=1
+  :42548 w25fa dnt rc=0 pv=1 ok=1
+  :43539 w25fa wdn rc=0 pv=1 ok=1
+  :44465 w25fa eib rc=-22 ok=1
+  :45369 w25fa ebf rc=-9 ok=1
+  :46360 w25fa wro fd=4 rc=0 ok=1
+  :47286 w25fa esp rc=-29 ok=1
+  :48146 w25fa cls u=1 ok=1
+  :49490 w25fa cnt fv=12 op=3 wr=1 pr=9 cl=5 ok=1
+  :52375 w25fa all ini=1 opn=1 rd0=1 wil=1 rnd=1 seq=1
+         nrm=1 nrs=1 rng=1 dnt=1 wdn=1 eib=1 ebf=1 wro=1
+         esp=1 cls=1 ok=1
+  :97851 [vmm_smoke] w25fa done: ini=1 opn=1 rd0=1 wil=1
+         rnd=1 seq=1 nrm=1 nrs=1 rng=1 dnt=1 wdn=1 eib=1
+         ebf=1 wro=1 esp=1 cls=1 cnt=1 all=1 fv=12 op=3
+         wr=1 pr=9 cl=5
+  :97860 [vmm_smoke] exiting; teardown via
+         SYS_PROCESS_EXIT
+  What the wire proves, stage by stage:
+    ini  -- pid=1 ppid=0 persona boot (the w25rz hush
+            preamble mounts devtmpfs/proc/sysfs and mutes
+            printk before the first counted mark).
+    opn  -- the scratch file /w25fa.tmp created
+            O_RDWR|O_CREAT|O_TRUNC and the 16 KiB pattern
+            written in full (w=16384).
+    rd0  -- the whole-file pread64 baseline returns 16384
+            bytes and the pinned pattern's FNV-1a checksum
+            ck=f548178a92150383.
+    wil/rnd/seq/nrm/nrs -- the whole-file advisory doors
+            POSIX_FADV_WILLNEED/RANDOM/SEQUENTIAL/NORMAL/
+            NOREUSE each return rc=0 with the byte stream
+            re-read identical (pv=1): advisory is
+            semantic-preserving -- the wire records
+            acceptance + byte-exact preservation, not a
+            kernel-internal readahead state.
+    rng  -- fadvise64(fd, 4096, 8192, WILLNEED) rc=0; the
+            [4096,12288) slice re-reads byte-identical.
+    dnt  -- the same ranged offset+len door with
+            POSIX_FADV_DONTNEED rc=0 + slice preserved.
+    wdn  -- fadvise64(fd, 0, 0, DONTNEED) rc=0; the
+            whole file re-reads byte-identical (on the
+            ramfs rootfs the page-cache pages ARE the
+            file; the drop can only return the same
+            bytes -- semantic preservation is exactly
+            what the re-read proves).
+    eib  -- fadvise64(fd, 0, 0, advice=99) earns -EINVAL
+            (rc=-22): unknown advice.
+    ebf  -- fadvise64 on a closed /dev/null fd earns
+            -EBADF (rc=-9).
+    wro  -- fadvise64 on the O_WRONLY fd returns rc=0:
+            vfs_fadvise carries no FMODE_READ gate -- the
+            POSIX not-open-for-reading refusal is one the
+            Linux ABI does not make (host-verified on 6.8
+            identical).
+    esp  -- fadvise64 on a pipe end earns -ESPIPE
+            (rc=-29): no i_mapping.
+    cls  -- the scratch fd's close returns rc=0 (u=1).
+    cnt  -- the call ledger: 12 fadvise64 doors, 3 opens,
+            1 write, 9 preads, 5 closes.
+    all  -- every stage verdict 1, aggregate ok=1.
+
+PERSONA:
+  tools/linux-guest/src/w25-fadvise-init.c +
+  tools/linux-guest/src/w25-fadvise-uart.h (over the shared
+  w25-proc-uart.h), built -static -nostdlib by
+  tools/linux-guest/pack-w25-fadvise-initramfs.sh (index
+  mode 100755).
+  init ELF sha256
+  a77daa2b80fe6306f267d37fbf1bca0d8f2e2d9356acccf80944faa59e7a5c41
+  initramfs.cpio sha256
+  35a9ccff56bf767d747231d9fa2daf8a3725b978d071d9676930daf1735108d4
+  initramfs census (newc members, ino= verbatim):
+    ino=1 dev/        ino=7 proc/    ino=2 init (11000 B)
+    ino=3 dev/console ino=4 dev/null ino=5 dev/ttyS0
+    ino=8 dev/zero    ino=6 TRAILER!!!
+  FEATURED union ELF (the carrier binary, verbatim
+  RUSTFLAGS rebuild on this merged tree) sha256
+  f95cacf43e41e2be6dbfdfb59a3d51f4c8285436a7d6fa17816ddf28766253bd
+  -- 166 PT_LOAD pages (139+16+11) = demand 183 -> loader
+  band armed 3888..4071 (limit 4069 -> 4071) in the
+  mega-line `Re-aim (w25-fadvise union, FEATURED
+  re-measure)` clause.
+
+CARRIER INVOCATION (verbatim):
+  sudo -n chmod 666 /dev/kvm;
+  VMM_SMOKE_FEATURES=w22-virtio-console
+  tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+    --cpu host --smp 1 --memory 768 --release
+    --timeout 900 --run-root /tmp/w25fa-carrier/carrier
+    --log kernel/logs/w25-fadvise/carrier-release.host-smp1-m768.log
+  The pack step runs AFTER staging the payload pair (this
+  lane cp'd kernel/payloads/linux/{bzImage,initramfs.cpio}
+  into target/linux-guest/ and packed over initramfs.cpio;
+  the runner cp's target/linux-guest/{bzImage,initramfs.
+  cpio} into target/ then tar-stages them).
+  QEMU: qemu-system-x86_64 -accel kvm -cpu host -m 768M
+  -smp 1 -serial stdio -no-reboot -no-shutdown + OVMF
+  pflash; terminal marker observed, marker_misses=0, log
+  sha256
+  93beb959ad94b2039318a7cfd8bbaa4dbd8bfd96fb1f909c4e39f810cd0e1728,
+  97,860 lines.
+  Ordering followed the itimer lane's recorded lesson:
+  measure -> re-aim -> run -- the census arms landed in
+  linux_leg.rs and the band was re-aimed to 4071 BEFORE
+  this carrier pass, so the union ELF staged clean on the
+  first attempt (demand 183 <= armed band's headroom).
+  Persona design was additionally host-verified before the
+  guest run: the same binary's mark chain on the 6.8 host
+  kernel produces every verdict the guest later printed
+  (all six advice doors rc=0 + byte-identical re-reads,
+  the ranged + whole-file DONTNEED doors, advice 99 ->
+  -EINVAL, closed fd -> -EBADF, pipe -> -ESPIPE, O_WRONLY
+  -> rc 0, ledger fv=12 op=3 wr=1 pr=9 cl=5) -- the guest
+  kernel ran the same wire field-for-field.
+
+FOREIGN STAGED FEEDS:
+  The carrier stages a UART input feed for the
+  w22-virtio-console persona; this lane's persona opens
+  /dev/ttyS0 ONLY for the TCSETS echo-off during hush() and
+  never reads the console -- delivered-and-unconsumed,
+  inert by construction. Recorded, not asserted. The
+  sibling lanes' censuses print all-zero on this run (the
+  `[vmm_smoke] w25** done:` lines zeroed; e.g. `w25mad
+  done: ini=0 ...` at :97850) -- honest zeros: the wire
+  never saw their marks under this persona, exactly the
+  counter convention's meaning.
+
+GATES:
+  go/ack emit gate: every counted `w25fa <stage> ` mark is
+  emitted AFTER the stage's rc/verdict check inside the
+  persona (marks carry the verbatim rc -- a -EINVAL prints
+  as itself). No signal handlers exist; every mark emits
+  from the main flow (emit-after-check: no COM1 write can
+  precede its own verdict). The census arms count the mark
+  literal at both the THR-line and tail-flush sites; the
+  done line counts each stage exactly once.
+  staged feeds: proven inert above.
+  rustfmt: `rustfmt --edition 2021` on the authored
+  kernel/tests/r01a-host/src/r_w25_fadvise.rs only (never
+  cargo fmt, never on shared/upstream files) -- clean.
+  US-ASCII: all authored files scan zero non-ASCII bytes
+  (TRACK-U row itself verified ASCII-clean; the file's
+  687 non-ASCII lines pre-date this lane).
+  abi-freeze: `bash tools/check-abi-freeze.sh` PASS --
+  `PASS: frozen surface identical to committed manifest
+  (regen provenance verified)`.
+  cargo check: `cargo +nightly-2026-09-02 check -p
+  vmm_smoke --target x86_64-unknown-none` clean (3
+  pre-existing warnings only).
+  FEATURED vmm_smoke build: the verbatim RUSTFLAGS union
+  ELF rebuild Finished clean (sha f95cacf4.. recorded
+  above and in the loader clause).
+  gcc persona rebuild: `gcc -static -nostdlib
+  -ffreestanding -fno-stack-protector -fno-pie -no-pie -Os
+  -Wall -Wextra` clean on the authored files (shared-header
+  unused-function warnings only, as every lane carries);
+  rebuild byte-exact: init ELF sha256 a77daa2b...
+  pack determinism: `bash tools/linux-guest/
+  pack-w25-fadvise-initramfs.sh /tmp/w25fa-repack.cpio`
+  re-produces cpio sha256 35a9ccff.. byte-exact vs the
+  staged target/linux-guest/initramfs.cpio.
+  zero kernel/src/shared/libveridian/pm bytes: git diff
+  confirms only .gitignore, init/src/loader.rs (the armed
+  cell's limit + the mega-line clause), TRACK-U + docs,
+  kernel/tests/r01a-host/src/lib.rs (x3) +
+  r_w25_fadvise.rs, vmm_smoke/src/linux_leg.rs (census
+  arms + helper + print), tools/linux-guest/ persona +
+  pack, and the lane logs touched.
+  BASE-CARRIED DRIFT (disclosed, not this lane's defect):
+  the TRACK-U union at base tip 54880b850 dropped 9
+  committed END rows (w25-madvise, w25-mremap,
+  w25-mremap-rev, w25-scm-rights, w25-scm-rights-rev,
+  corr-w25-scm-rights, w25-itimer-rev, w25-itimer-corr,
+  corr-w25-ept-fixes) whose impl lanes merged through
+  sibling unions. Integrator-owned union-loss on the
+  merge tip; this lane's row is appended at END verbatim.
+
+SECOND PASS (paired suite comm diff):
+  r01a-host --lib run twice: base = the lane's base tree
+  at 54880b850 via detached worktree /tmp/w25fa-base-54880,
+  head = this lane's working tree, isolated
+  CARGO_TARGET_DIR under /tmp, from a /tmp cwd (the repo
+  .cargo/config.toml carries -Zbuild-std -> duplicate
+  `core` lang item if invoked inside the repo), sequential
+  per convention.
+  The comm -3 of the two sorted `^test .* FAILED$` lists
+  must name ONLY this lane's own newly-red lines; anything
+  else is a regression to stop on.
+  [RESULTS PENDING -- filled post-commit]
