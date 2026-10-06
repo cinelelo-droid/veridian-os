@@ -11791,6 +11791,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_signal_delivery", /* Re-aim (corr-w25-signal-delivery): corr pin mod admitted sorted */
         "r_corr_w25_signalfd", /* Re-aim (corr-w25-signalfd): corr pin mod admitted sorted */
         "r_corr_w25_splice", /* Re-aim (corr-w25-splice): corr pin mod admitted sorted */
+        "r_corr_w25_syncfs", /* Re-aim (corr-w25-syncfs): corr pin mod admitted sorted */
         "r_corr_w25_syslog_kmsg", /* Re-aim (corr-w25-syslog-kmsg): corr pin mod admitted sorted */
         "r_corr_w25_sysv_sem", /* Re-aim (corr-w25-sysv-sem): corr pin mod admitted sorted */
         "r_corr_w25_sysv_msq", /* Re-aim (corr-w25-sysv-msq): corr pin mod admitted sorted */
@@ -13613,6 +13614,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-signalfd |", /* Re-aim (w25-signalfd): this lane's ledger row admitted sorted */
         "| w25-syncfs |", /* Re-aim (w25-syncfs): this lane's ledger row admitted sorted */
         "| w25-syncfs-rev |", /* Re-aim (rev-w25-syncfs): review lane's ledger row admitted pair-adjacent its impl row */
+        "| corr-w25-syncfs |", /* Re-aim (corr-w25-syncfs): corr ledger row admitted pair-adjacent to the rev row */
         "| w25-syslog-kmsg |", /* Re-aim (w25-syslog-kmsg): this lane's ledger row admitted sorted */
         "| w25-syslog-kmsg-rev |", /* Re-aim (rev-w25-syslog-kmsg): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-sysv-msq |", /* Re-aim (w25-sysv-msq): this lane's ledger row admitted sorted */
@@ -26496,3 +26498,29 @@ pub mod r_w25_vfs_links;
 // successor_admits hatch.
 /* Re-aim (rev-w25-futex): this lane's END decl */
 pub mod r_rev_w25_futex;
+
+// LANE corr-w25-syncfs -- the corrective leg closing the
+// four lane-side findings of rev-w25-syncfs (REVISE
+// 0C/0M/0m/5nn; the fifth is the integrator-owned merge
+// cascade healed at the review merge, verified green at
+// base): the w25-syncfs sidecar's ambient-census block now
+// pairs each foreign row with its real carrier offset
+// (w22 :117627 / w25 :117628 / w14 blk :117629), the lane
+// doc names the true disk.img geometry (1,114,112 B =
+// 2,176 sectors; partition LBA 128 length 2048 sectors;
+// the ext2 fs on sectors 128..2175), the grafted loader
+// clause's sha is relabeled lane-tip in place plus the
+// corr heal clause at the mega-line END, and the
+// foreign-census sweep names the w25gr/w25rtc/w25mf
+// ambient exceptions (plus the w25fp/w25fm staged-stream
+// nonzeros). Pins
+// kernel/tests/r01a-host/src/r_corr_w25_syncfs.rs; corr
+// doc docs/tracku/CORR_W25_SYNCFS.md; sidecar
+// kernel/logs/solo-integration/corr-w25-syncfs.cmd.txt;
+// gate logs kernel/logs/corr-w25-syncfs/*; gitignore
+// !kernel/logs/corr-w25-syncfs/**/*.{log,txt}. TRACK-U
+// +1 END row | corr-w25-syncfs |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (corr-w25-syncfs): this lane's END decl */
+pub mod r_corr_w25_syncfs;

@@ -421,16 +421,19 @@ mod tests {
         // 24607 -> 24869 -> 25094; tails 18836 -> 18945,
         // 24936 -> 25161), then again under the w25-futex union
         // appends (18878 -> 19019, 25094 -> 25351; tails
-        // 18945 -> 19086, 25161 -> 25418) [heal (integrator)].
+        // 18945 -> 19086, 25161 -> 25418), then again under the
+        // w25-vfs-links union appends (19019 -> 19080, 25351 ->
+        // 25477; tails 19086 -> 19147, 25418 -> 25544) [heal
+        // (integrator)].
         for (site, first, last) in [
-            (19019usize, "w25mr ini ", "w25mr all "),
-            (25351, "w25mr ini ", "w25mr all "),
+            (19080usize, "w25mr ini ", "w25mr all "),
+            (25477, "w25mr ini ", "w25mr all "),
         ] {
             assert!(
                 line_at(&leg, site).contains(first),
                 "{site} not the {first} arm"
             );
-            assert!(line_at(&leg, if site == 19019 { 19086 } else { 25418 }).contains(last));
+            assert!(line_at(&leg, if site == 19080 { 19147 } else { 25544 }).contains(last));
         }
         assert!(
             leg.contains("fn w25mr_dec_field(line: &str, name: &str) -> u64"),
@@ -518,7 +521,7 @@ mod tests {
         // heal (integrator): armed literal superseded by the
         // w25-madvise union re-aim (4068 -> 4069); the recorded
         // merge-point literal at at(MERGE) below stays 4068.
-        for needle in ["limit: 4075" /* heal (integrator): armed literal superseded 4074 -> 4075 at the w25-futex union re-measure (170 PT_LOAD = demand 187, sha dc2b8661) */ /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */, "base: 3888", "Re-aim (w25-mremap"] {
+        for needle in ["limit: 4076" /* heal (integrator): armed literal superseded 4075 -> 4076 at the w25-vfs-links union re-measure (171 PT_LOAD = demand 188, sha 35c2233c) */ /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */, "base: 3888", "Re-aim (w25-mremap"] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
         for needle in [
