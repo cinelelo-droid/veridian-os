@@ -6,8 +6,13 @@
 //!
 //! The guest's Linux carrier had never seen a capget/capset/
 //! prctl mark anywhere in the tree -- the capability mask
-//! read, the capset round-trip, and the per-task prctl doors
-//! were unexercised. This lane's persona (one static binary
+//! read, the capset round-trip, and the comm read-back door
+//! were unexercised; w25-acct's kid had already run
+//! PR_SET_NAME `w25ackid` (kernel-verified in its acct_v3
+//! record) and w25-landlock + w25-seccomp ran
+//! PR_SET_NO_NEW_PRIVS, so only the PR_GET_NAME read-back
+//! was the novel per-task door. This lane's persona (one
+//! static binary
 //! packed as a standalone initramfs, -nostdlib, no busybox --
 //! the w25 family pack shape) capgets pid 1's live
 //! effective/permitted masks through VERSION_3 datap[2]
@@ -89,7 +94,7 @@ mod tests {
     }
 
     /// The leg-side census machinery this lane added is all
-    /// present at tip: the sixteen per-stage marker scans in
+    /// present at tip: the fifteen per-stage marker scans in
     /// the THR-line arm AND the tail-flush mirror, and the
     /// `w25cp done` census print naming every counter --
     /// printing strictly after w25-keyctl's own `w25kc done:`
@@ -590,7 +595,7 @@ mod tests {
     /// The stage_span re-measure this lane's census arms were
     /// due: re-measured on the FEATURED union ELF (agent.ld-
     /// linked, readelf per-segment page-span + 16 stack +
-    /// DDENV, feature w22-virtio-console on) -- the sixteen
+    /// DDENV, feature w22-virtio-console on) -- the fifteen
     /// w25cp arms + the cg/cs/pc ledger parses + `w25cp done`
     /// print grew the first LOAD one page over the merged
     /// keyctl union tip; the lane's provenance entry records

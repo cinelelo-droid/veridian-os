@@ -54,8 +54,9 @@ GOAL EVIDENCE (verbatim, carrier log):
     get = capget({_LINUX_CAPABILITY_VERSION_3, pid 1},
           datap[2]) returned rc=0 with the live mask words
           verbatim: e=ffffffff p=ffffffff e2=000001ff
-          p2=000001ff -- a full bounding set on the payload
-          kernel's init, all 41 caps -- and chw=1 reports
+          p2=000001ff -- the live effective+permitted mask
+          pair on the payload kernel's init, all 41 caps --
+          and chw=1 reports
           CAP_CHOWN present in effective AND permitted,
           decoded from the returned masks alone.
     set = capset(V3, self, the identical triples) returned

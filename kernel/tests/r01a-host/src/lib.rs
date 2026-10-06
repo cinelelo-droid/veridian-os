@@ -11749,6 +11749,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w24_virtio_rng", /* Re-aim (corr-w24-virtio-rng): corr pin mod admitted sorted */
         "r_corr_w25_acct", /* Re-aim (corr-w25-acct): corr pin mod admitted sorted */
         "r_corr_w25_blk_write_path", /* Re-aim (corr-w25-blk-write-path): corr pin mod admitted sorted */
+        "r_corr_w25_cap_prctl", /* Re-aim (corr-w25-cap-prctl): corr pin mod admitted sorted */
         "r_corr_w25_chroot_pivot", /* Re-aim (corr-w25-chroot-pivot): corr pin mod admitted sorted */
         "r_corr_w25_dns_resolve", /* Re-aim (corr-w25-dns-resolve): corr pin mod admitted sorted */
         "r_corr_w25_epoll", /* Re-aim (corr-w25-epoll): corr pin mod admitted sorted */
@@ -13446,6 +13447,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-blk-write-path-rev |", /* Re-aim (rev-w25-blk-write-path): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-cap-prctl |", /* Re-aim (w25-cap-prctl): this lane's ledger row admitted sorted */
         "| w25-cap-prctl-rev |", /* Re-aim (rev-w25-cap-prctl): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-cap-prctl |", /* Re-aim (corr-w25-cap-prctl): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-chroot-pivot |", /* Re-aim (w25-chroot-pivot): this lane's ledger row admitted sorted */
         "| w25-chroot-pivot-rev |", /* Re-aim (rev-w25-chroot-pivot): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-chroot-pivot |", /* Re-aim (corr-w25-chroot-pivot): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -25708,3 +25710,22 @@ pub mod r_corr_w25_mount_api;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-xattr): this lane's END decl */
 pub mod r_w25_xattr;
+
+// corr-w25-cap-prctl -- the corrective lane closing the
+// three open findings of rev-w25-cap-prctl
+// (docs/tracku/reviews/w25-cap-prctl.md, REVISE
+// 0C/0M/0m/4nn; branched off `origin/wave1/integration`
+// tip 6e4860ef8 -- the review's own merge, which already
+// carried the F-4 diff3-marker heal). The three
+// defect_n_w25cap_rev{1,2,3} pins assert the FIXED
+// states and flip green here; rev4 was already green at
+// base. Pin kernel/tests/r01a-host/src/
+// r_corr_w25_cap_prctl.rs; corr doc
+// docs/tracku/CORR_W25_CAP_PRCTL.md; corr sidecar
+// kernel/logs/solo-integration/corr-w25-cap-prctl.cmd.txt;
+// gate logs kernel/logs/corr-w25-cap-prctl/; .gitignore
+// +2 negations; TRACK-U +1 END row | corr-w25-cap-prctl |.
+// Decl at END -- every prior END-reaching reader carries
+// the successor_admits hatch.
+/* Re-aim (corr-w25-cap-prctl): this lane's END decl */
+pub mod r_corr_w25_cap_prctl;

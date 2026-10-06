@@ -1,0 +1,3 @@
+r_rev_w25_cap_prctl::tests::defect_n_w25cap_rev1_census_arm_count
+r_rev_w25_cap_prctl::tests::defect_n_w25cap_rev2_sidecar_bset_gloss
+r_rev_w25_cap_prctl::tests::defect_n_w25cap_rev3_comm_door_novelty

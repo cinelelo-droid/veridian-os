@@ -1,0 +1,215 @@
+LANE:      corr-w25-cap-prctl (corr/w25-cap-prctl)
+           -- the corrective lane closing the three open
+           findings of the hostile review
+           rev-w25-cap-prctl
+           (docs/tracku/reviews/w25-cap-prctl.md, verdict
+           REVISE -- 0C/0M/0m/4nn). The frozen
+           defect_n_w25cap_rev* pins in
+           kernel/tests/r01a-host/src/
+           r_rev_w25_cap_prctl.rs assert the corrected
+           states; this lane's fixes close the findings.
+TIMESTAMP: 2026-10-06 UTC
+RUNNER:    worktree
+           /home/ubuntu/repos/veridian-os-corr-w25-cap-prctl
+           (lane branched off origin/wave1/integration tip
+           6e4860ef8 -- the review's own merge, which
+           already carried the F-4 diff3-marker heal)
+BASE:      wave1/integration @6e4860ef8 (paired worktree
+           /tmp/corr-w25cap-base, detached)
+BRANCH:    corr/w25-cap-prctl (lane corr-w25-cap-prctl)
+PR:        base wave1/integration, title
+           `corr-w25-cap-prctl: x3`
+VERDICT:   the three open findings closed -- all fixed
+           on this lane's surfaces, and every open defect
+           pin's FIXED condition holds at head.
+           defect_n_w25cap_rev4_gitignore_markers was
+           already green at base (the review's own merge
+           dropped the committed diff3 markers in the
+           union; no corr touch owed).
+
+           Closure:
+           (1) F-W25CAP-REV-1 (nn, record-only): "the
+               sixteen w25cp census arms" miscount sat on
+               three surfaces -- the lane doc
+               (docs/tracku/W25_CAP_PRCTL.md), the
+               loader's armed cap-prctl clause
+               (init/src/loader.rs stage_span mega-line),
+               and the impl pin's doc comments
+               (r_w25_cap_prctl.rs machinery + stage_span
+               notes). The committed machinery arms
+               FIFTEEN mark scans per site: the fourteen
+               stage marks ini/get/set/inv/esr/snm/gnm/
+               brd/bin/dmp/bad/cls/cnt/all plus the `bnd`
+               refusal door -- 30 `contains("w25cp ` arms
+               across the two drain sites, 18 counter
+               decls = 15 stage+bnd + cg/cs/pc, and the
+               pin's own machinery comment always said
+               "the same fifteen scans". Fixed: all three
+               surfaces record fifteen.
+           (2) F-W25CAP-REV-2 (nn, record-only): the lane
+               sidecar's `get` bullet
+               (kernel/logs/solo-integration/
+               w25-cap-prctl.cmd.txt) glossed the capget
+               effective+permitted masks
+               `e=ffffffff p=ffffffff e2=000001ff
+               p2=000001ff` as "a full bounding set". The
+               bounding set (`cap_bset`) is the separate
+               kernel object the `brd` stage reads via
+               `PR_CAPBSET_READ` (rc=1 for CAP_SYS_BOOT,
+               -EINVAL for cap 64). Fixed: the bullet
+               names the live effective+permitted mask
+               pair; the `brd` bullet's bounding-set read
+               stands.
+           (3) F-W25CAP-REV-3 (nn, record-only): the lane
+               doc claimed the comm name doors "were all
+               unexercised until this persona" and the
+               impl pin's doc comment claimed "the
+               per-task prctl doors were unexercised" --
+               overbroad. w25-acct's kid already ran
+               `prctl(PR_SET_NAME,"w25ackid")` with the
+               kernel's acct_v3 record verifying
+               `comm=w25ackid ok=1` on its committed
+               carrier, and w25-landlock + w25-seccomp
+               ran `PR_SET_NO_NEW_PRIVS`; only the
+               PR_GET_NAME read-back door was genuinely
+               novel here. Fixed: both surfaces scope the
+               novelty to the read-back and disclose
+               w25-acct's prior SET exercise.
+
+FINDINGS CLOSED: 3 / 3 open
+  F-W25CAP-REV-1 (nn) lane-side -- lane doc + loader
+    clause + impl pin comments record the fifteen-arm
+    census
+  F-W25CAP-REV-2 (nn) lane-side -- sidecar `get` bullet
+    names the live effective+permitted mask pair
+  F-W25CAP-REV-3 (nn) lane-side -- doc + impl pin scope
+    prctl novelty to the PR_GET_NAME read-back, disclose
+    w25-acct's PR_SET_NAME
+
+SCOPE: record surfaces only. Zero kernel/src / shared /
+  libveridian / vmm_smoke / tools bytes. The sole `init/`
+  byte is the one-word census heal inside the loader
+  mega-line's cap-prctl clause (sixteen -> fifteen; the
+  clause's other bytes and every sibling clause
+  untouched). The frozen review pin file
+  (r_rev_w25_cap_prctl.rs) is byte-identical; the review
+  doc delta is append-only (`## Corrective addendum
+  (corr-w25-cap-prctl)` at END, zero deletions); the
+  TRACK-U delta touches only the new
+  `| corr-w25-cap-prctl |` END row; the healed surfaces
+  (lane doc, impl pin comments, impl sidecar `get`
+  bullet) carry exactly the fix-site deltas; the persona
+  sources, pack script, carrier log + cmd, and the whole
+  kernel/logs/w25-cap-prctl/ carrier evidence are
+  byte-identical. Everything else sits on declared
+  record surfaces (.gitignore negations, corr doc, this
+  sidecar, the corr pin file + lib.rs x3 admits, gate
+  logs under kernel/logs/corr-w25-cap-prctl/). Zero
+  emitted-byte change -- no corrective carrier re-run or
+  persona re-pack owed; the committed carrier stays the
+  runtime evidence.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  head-relative self-purity pins on prior lanes reading
+  this lane's committed bytes inside their frozen scopes
+  (corr_scope_* / bookkeeping classes -- a prior lane's
+  frozen scope cannot name a successor lane's files; the
+  new docs/TRACK-U/lib.rs/kernel-tests entries trip them
+  by construction). Named in the paired attribution
+  below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim;
+  full suite logs + sorted FAILED lists under
+  kernel/logs/corr-w25-cap-prctl/):
+  base: /tmp/corr-w25cap-base detached @ 6e4860ef8 --
+    11219 passed / 863 failed (213.07s)
+  head: corr/w25-cap-prctl committed tip --
+    11199 passed / 889 failed (214.45s)
+  base-only (healed), 3:
+    r_rev_w25_cap_prctl::tests::defect_n_w25cap_rev1_census_arm_count
+    r_rev_w25_cap_prctl::tests::defect_n_w25cap_rev2_sidecar_bset_gloss
+    r_rev_w25_cap_prctl::tests::defect_n_w25cap_rev3_comm_door_novelty
+  (all three are THIS lane's defect flips; zero other
+  heals. defect_n_w25cap_rev4_gitignore_markers was
+  green at both ends -- healed at base by the review's
+  own merge union, so it appears in neither list.)
+  head-only (sibling frozen-scope/self-purity classes,
+  integrator-owned, sanctioned), 29:
+    r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+    r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+    r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+    r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+    r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+    r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+    r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+    r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+    r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+    r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes
+    r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+    r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+    r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+    r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+    r_corr_w25_sched::tests::corr_scope_zero_production_bytes
+    r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+    r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+    r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+    r_rev_w21_console_open::tests::zero_unowned_production_bytes
+    r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+    r_rev_w25_cap_prctl::tests::rev_bookkeeping
+    r_rev_w25_file_mmap::tests::impl_scope_zero_production
+    r_w24_http_complete::tests::lane_scope_is_evidence_only
+    r_w25_vcpu_inject::tests::scope_zero_production_bytes
+  (the 20 corr_scope_*/zero_production/records-domain
+  pins + zero_unowned_production_bytes x4 +
+  impl_scope_zero_production + lane_scope_is_evidence_only
+  + scope_zero_production_bytes are frozen-scope/self-purity
+  pins that cannot name a successor lane's files, tripped
+  by construction on this lane's new docs/TRACK-U/lib.rs/
+  kernel-tests entries; r_rev_w16_unsafe_docs::bookkeeping
+  guards docs/tracku file additions the same way; and
+  r_rev_w25_cap_prctl::rev_bookkeeping is the review's own
+  frozen positional pin -- its "rev decl is the last
+  pub mod" / "END row is w25-sched-rev" claims trip on any
+  successor END admit, the same integrator-owned class
+  keyctl recorded. Zero own-authored regression: this
+  lane's six r_corr_w25_cap_prctl pins are all green at
+  head.)
+
+GATES (verbatim tails):
+  * paired base-vs-head `r01a-host --lib` (the
+    attribution above): own pins
+    `r_corr_w25_cap_prctl::*` 6/6 green at tip; base-only
+    = the three defect_* closures, zero non-defect heals
+    -- base `test result: FAILED. 11219 passed; 863
+    failed; 19 ignored; 0 measured; 0 filtered out;
+    finished in 213.07s` / head `test result: FAILED.
+    11199 passed; 889 failed; 19 ignored; 0 measured; 0
+    filtered out; finished in 214.45s`
+  * `bash tools/check-abi-freeze.sh` -- PASS (exit 0;
+    "all 74 manifest-touching transition(s) since latest
+    gated manifest commit 3bb2feb4a4e3 are
+    amendment-covered"; "frozen surface identical to
+    committed manifest (regen provenance verified)")
+  * `cargo +nightly-2026-09-02 check -p vmm_smoke
+    --target x86_64-unknown-none` -- Finished `dev`
+    profile in 13.74s, exit 0 (the `future-incompat`
+    note on vendored core is ambient and pre-existing)
+  * `rustfmt --edition 2021` on
+    kernel/tests/r01a-host/src/r_corr_w25_cap_prctl.rs --
+    clean
+  * US-ASCII: every authored file scans zero non-ASCII
+    bytes (TRACK-U/.gitignore/lib.rs carry pre-existing
+    non-ASCII; this lane's authored files and appended
+    lines are ASCII).
+
+test result: FAILED. 11199 passed; 889 failed; 19
+  ignored; 0 measured; 0 filtered out; finished in
+  214.45s (head leg; the 889 are the 860 ambient
+  expected-red + 29 sanctioned head-only successor-scope
+  classes; base leg FAILED. 11219 passed; 863 failed;
+  19 ignored; finished in 213.07s)
