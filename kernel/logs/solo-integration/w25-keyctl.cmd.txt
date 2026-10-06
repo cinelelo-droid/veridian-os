@@ -1,0 +1,173 @@
+# w25-keyctl -- host pin + verbatim leg evidence
+# (sidecar file; the solo-integration convention is a cmd.txt per
+# lane -- this records what was run and the live-check read-out).
+
+TIMESTAMP: 2026-10-06 UTC (persona build + carrier run + host suite)
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
+           --linux-guest-carrier)
+BASE:      origin/wave1/integration @ 6a03d73a6 (merge tip)
+BRANCH:    feat/w25-keyctl
+LANE:      w25-keyctl
+VERDICT:   FIXED (goal evidence below; the census print and leg
+           machinery pins are the mechanism bind)
+
+GOAL EVIDENCE (verbatim, carrier log):
+  kernel/logs/w25-keyctl/carrier-release.host-smp1-m768.log
+          (the first hush mark `w25kz printk-mute rc=...` was
+          garbled on the early wire -- it arrived as
+          `?veridian-ldd guest:e w25kcz prhintk-omute  rc=1w`;
+          the uncounted `w25kz` prefix exists for exactly this
+          class; every counted `w25kc` mark landed intact.
+          Same class as the sibling lanes' early-wire loss.)
+  :42954  [guest] ?veridian-ldd guest:e w25kcz prhintk-omute  rc=1w
+  :44126  [guest] ver1idian-ldd guest: w25kz echo-off rc=0
+  :45115  [guest] veridian-ldd guest: w25kz mounts=4
+  :46536  [guest] veridian-ldd guest: w25kc ini pid=1 ppid=0 clk=0
+  :47935  [guest] veridian-ldd guest: w25kc adk rc=120361348 ok=1
+  :49519  [guest] veridian-ldd guest: w25kc ad2 rc=120361348 same=1 ok=1
+  :51178  [guest] veridian-ldd guest: w25kc sea rc=120361348 enk=-126 ok=1
+  :52903  [guest] veridian-ldd guest: w25kc red rc=19 bok=1 srd=19 tch=0 ok=1
+  :55083  [guest] veridian-ldd guest: w25kc dsc rc=30 txt=user;0;0;3f010000;w25kc-alpha ok=1
+  :56407  [guest] veridian-ldd guest: w25kc upd rc=0 rr=17 ok=1
+  :58013  [guest] veridian-ldd guest: w25kc req rc=120361348 absc=-2 ok=1
+  :59412  [guest] veridian-ldd guest: w25kc adb rc=889210947 ok=1
+  :60573  [guest] veridian-ldd guest: w25kc lnk rc=0 ok=1
+  :61897  [guest] veridian-ldd guest: w25kc unl rc=0 re=-2 ok=1
+  :63297  [guest] veridian-ldd guest: w25kc inv rc=0 re=-126 ok=1
+  :64502  [guest] veridian-ldd guest: w25kc bad rc=-95 ok=1
+  :65663  [guest] veridian-ldd guest: w25kc cls rc=0 ok=1
+  :67908  [guest] veridian-ldd guest: w25kc cnt adds=3 srch=2 reads=3 upds=1 reqs=2 ring=6 ok=1
+  :71530  [guest] veridian-ldd guest: w25kc all ini=1 adk=1 ad2=1 sea=1 red=1 dsc=1 upd=1 req=1 adb=1 lnk=1 unl=1 inv=1 bad=1 cls=1 cnt=1 ok=1
+  :116071 [vmm_smoke] w25kc done: ini=1 adk=1 ad2=1 sea=1 red=1 dsc=1 upd=1 req=1 adb=1 lnk=1 unl=1 inv=1 bad=1 cls=1 cnt=1 all=1 adds=3 srch=2 reads=3
+  :116078 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+  log sha256: e8c4c8ce7d4ea3e1be32093409c9075ff10f58149c5b796b65c780218f764f8a
+  lines: 116,078 -- zero kernel faults / panics / BUG / Oops /
+  unhandled lines anywhere in the run (grep -ci "BUG" over the
+  whole log: 3 hits, all `[TIMER DEBUG] cpu=0 tick=` substring
+  noise -- zero real BUG reports; ZERO vec=0xd records). The
+  runner record reads `iter1_terminal_marker=observed
+   iter1_log_sha256=e8c4c8ce7d4ea3e1be32093409c9075ff10f58149c5b796b65c780218f764f8a
+   marker_misses=0 exit_status=0
+   timestamp_end=2026-10-06T04:03:00+00:00` verbatim in
+  kernel/logs/w25-keyctl/carrier-release.host-smp1-m768.cmd.txt.
+
+  what each counted mark proves:
+    ini = persona up as pid 1 (ppid 0) on the guest;
+          clock_gettime(CLOCK_MONOTONIC) reads 0 ms at wire
+          time (clk=0 -- guest monotonic clock epoch; recorded,
+          never asserted).
+    adk = add_key("user", "w25kc-alpha", "keyctl-payload-AA",
+          17, KEY_SPEC_SESSION_KEYRING=-3) returned real key
+          serial 120361348 (kernel-assigned, verbatim rc>0).
+    ad2 = second add_key with the SAME desc/payload type into
+          the session ring returned the SAME serial 120361348
+          (same=1) -- the honest keyring semantic is
+          update-in-place, not a fresh serial (recorded
+          verbatim, not the dispatch shorthand).
+    sea = keyctl(KEYCTL_SEARCH=10, KEY_SPEC_SESSION_KEYRING,
+          "user", "w25kc-alpha") returned the key serial
+          120361348 verbatim; the bogus desc probe
+          "w25kc-absent" returned -ENOKEY (-126) verbatim.
+    red = keyctl(KEYCTL_READ=11, k1, buf, 4096) returned
+          plen=19 with the payload bytes byte-identical to the
+          add (bok=1); the poisoned short-buffer probe (buflen
+          4, buffer primed 0xa5) returned srd=19 (the datalen,
+          kernel's honest short-buffer contract: ret > buflen
+          -> copy_to_user skipped) with tch=0 -- the probe
+          buffer untouched (verified against linux-7.1.13
+          security/keys/keyctl.c keyctl_read_key).
+    dsc = keyctl(KEYCTL_DESCRIBE=6, k1, buf) returned rc=30
+          with the verbatim kernel rendering
+          "user;0;0;3f010000;w25kc-alpha" --
+          type;uid;gid;perm;desc all live on the wire.
+    upd = keyctl(KEYCTL_UPDATE=2, k1, "keyctl-payload-CC", 17)
+          rc=0; the re-read returned rr=17 (the new payload's
+          plen) -- UPDATE lands.
+    req = request_key("user", "w25kc-alpha", NULL,
+          KEY_SPEC_SESSION_KEYRING) found the session-ring key
+          (rc=120361348 verbatim); request_key on absent desc
+          "w25kc-absent" WITH callout info returned absc=-2
+          (-ENOENT -- no /sbin/request-key in the initramfs,
+          the honest upcall bound).
+    adb = add_key("user", "w25kc-beta", "keyctl-two-payload",
+          18, KEY_SPEC_SESSION_KEYRING) -> second serial
+          889210947 verbatim.
+    lnk = keyctl(KEYCTL_LINK=8, k2, KEY_SPEC_PROCESS_KEYRING=-2)
+          rc=0 -- the key linked into the process ring.
+    unl = keyctl(KEYCTL_UNLINK=9, k2, KEY_SPEC_PROCESS_KEYRING)
+          rc=0; the repeat UNLINK returned re=-2 (-ENOENT --
+          already gone, honest).
+    inv = keyctl(KEYCTL_INVALIDATE=21, k2) rc=0; the repeat
+          INVALIDATE returned re=-126 (-ENOKEY -- invalidated
+          keys are unfindable, honest).
+    bad = keyctl(0x7777) -> rc=-95 (-EOPNOTSUPP, the kernel's
+          KEYCTL op-table default -- verbatim).
+    cls = keyctl(KEYCTL_CLEAR=7, KEY_SPEC_SESSION_KEYRING)
+          rc=0 -- the session ring emptied before teardown.
+    cnt = the persona's own ledger: adds=3 (adk + ad2 + adb),
+          srch=2 (the sea leg's hit + bogus probes), reads=3
+          (the red leg's full read + its short-buffer probe +
+          the upd leg's re-read), upds=1, reqs=2 (the req
+          leg's hit + absent+callout probes), ring=6
+          (lnk + unl + unl-repeat + inv + inv-repeat + cls) --
+          the field sums the census binds.
+    all = every per-stage verdict landed ok=1.
+
+CENSUS LINE (verbatim):
+  [vmm_smoke] w25kc done: ini=1 adk=1 ad2=1 sea=1 red=1 dsc=1 upd=1 req=1 adb=1 lnk=1 unl=1 inv=1 bad=1 cls=1 cnt=1 all=1 adds=3 srch=2 reads=3
+  The sixteen stage counters are all 1 (each counted mark
+  emitted exactly once, counted AFTER the rc check per lane
+  convention). The dispatch's adds/searches/reads ledgers tail
+  the line: w25kc_dec_field parsed the cnt mark's fields
+  verbatim at both arm sites -- adds=3 (adk + ad2 + adb),
+  srch=2 (session search + bogus probe), reads=3 (payload
+  read + short-buffer probe + update re-read).
+
+PERSONA (verbatim build + pack):
+  tools/linux-guest/src/w25-keyctl-init.c
+  tools/linux-guest/src/w25-keyctl-uart.h
+  tools/linux-guest/pack-w25-keyctl-initramfs.sh
+  init ELF: 11,328 bytes, sha256
+    a308e85d1f8a1a3ca2729e7c4587a4d523627e8c9f8c9ae1649408524fd786d6
+  initramfs.cpio (newc, 12,288 bytes): sha256
+    1ba2b4fb5548c48ac8e3dea01936271d674a248a9a2f58332109bb62a6e21ef7
+  gcc -static -nostdlib -ffreestanding -fno-stack-protector
+    -fno-pie -no-pie -Os -Wall -Wextra: clean on the authored
+    files (the shared w25-proc-uart.h's pre-existing
+    unused-helper warnings are upstream text, untouched).
+  Syscall doors re-checked vs x86_64 uapi: add_key nr 248,
+  request_key nr 249, keyctl nr 250, clock_gettime nr 228 +
+  CLOCK_MONOTONIC=1, exit_group nr 231. Keyctl uapi:
+  KEYCTL_UPDATE=2, KEYCTL_DESCRIBE=6, KEYCTL_CLEAR=7,
+  KEYCTL_LINK=8, KEYCTL_UNLINK=9, KEYCTL_SEARCH=10,
+  KEYCTL_READ=11, KEYCTL_INVALIDATE=21; KEY_SPEC:
+  PROCESS_KEYRING=-2, SESSION_KEYRING=-3, USER_KEYRING=-4;
+  errno literals EPERM=1, ENOENT=2, EACCES=13, EINVAL=22,
+  ENOSYS=38, EOPNOTSUPP=95, ENOKEY=126. Guest kernel config:
+  CONFIG_KEYS=y via CONFIG_NFS_V4 select (buildroot 2026.08,
+  kernel 7.1.13 -- verified in the built .config).
+
+CARRIER INVOCATION (verbatim):
+  sudo -n chmod 666 /dev/kvm
+  VMM_SMOKE_FEATURES=w22-virtio-console \
+    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+    --cpu host --smp 1 --memory 768 --release --timeout 3600 \
+    --run-root /tmp/w25kc/carrier \
+    --log kernel/logs/w25-keyctl/carrier-release.host-smp1-m768.log
+timestamp_start=2026-10-06T03:53:09+00:00
+mode=linux-guest-carrier
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor
+smp=1
+memory_mib=768
+timeout_s=3600
+iteration=1 of 1
+backend=nested-VMX-KVM-Intel
+carrier_cpu=host
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=Intel(R) Xeon(R) Platinum 8375C CPU @ 2.90GHz
+iter1_terminal_marker=observed
+iter1_log_sha256=e8c4c8ce7d4ea3e1be32093409c9075ff10f58149c5b796b65c780218f764f8a
+timestamp_end=2026-10-06T04:03:00+00:00
+marker_misses=0
+exit_status=0

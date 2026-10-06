@@ -472,12 +472,17 @@ mod tests {
             }
         }
         // The TRACKER delta touches only the impl row (the
-        // count fix) and the new corr END row.
+        // count fix), the new corr END row, and the blank
+        // separator lines the END-append carries between
+        // rows.
         for l in diff_text(&base, TRACKER).lines() {
             let body = match l.strip_prefix('+').or_else(|| l.strip_prefix('-')) {
                 Some(b) if !l.starts_with("+++") && !l.starts_with("---") => b,
                 _ => continue,
             };
+            if body.trim().is_empty() {
+                continue;
+            }
             assert!(
                 body.starts_with("| w25-netlink-route |")
                     || body.starts_with("| corr-w25-netlink-route |"),
