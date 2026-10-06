@@ -1,0 +1,54 @@
+=== paired r01a-host suite (cd /tmp; RUST_MIN_STACK=16777216;
+    R01A_HOST_REPO_ROOT=<wt>; per-leg CARGO_TARGET_DIR;
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib)
+
+base  (detached 901c0cade = a9982b19b~1): 11466 passed / 884 failed / 19 ignored
+head  (this lane's tree):                 11484 passed / 896 failed / 19 ignored
+
+=== head-only red set (comm -13) -- verbatim
+test r_rev_w25_fadvise::tests::defect_C_w25fa_rev1_stage_span_under_armed ... FAILED
+test r_rev_w25_fadvise::tests::defect_n_w25fa_rev2_foreign_sweep_ambient ... FAILED
+test r_rev_w25_fadvise::tests::defect_n_w25fa_rev3_rows_unsorted ... FAILED
+test r_rev_w25_fadvise::tests::defect_n_w25fa_rev4_tracku_test_count ... FAILED
+test r_rev_w25_fadvise::tests::defect_n_w25fa_rev5_six_doors_five_named ... FAILED
+test r_rev_w25_madvise::tests::stage_span_chain_verbatim ... FAILED
+test r_rev_w25_mremap::tests::census_machinery_verbatim ... FAILED
+test r_rev_w25_mremap::tests::stage_span_chain_verbatim ... FAILED
+test r_rev_w25_scm_rights::tests::stage_span_chain_verbatim ... FAILED
+test r_w25_madvise::tests::stage_span_reaimed ... FAILED
+test r_w25_mremap::tests::stage_span_reaimed ... FAILED
+test r_w25_ppoll::tests::stage_span_reaimed ... FAILED
+test r_w25_scm_rights::tests::stage_span_reaimed ... FAILED
+
+classification:
+  (a) defect_C/n_w25fa_rev1..5           -- this lane's own pins,
+      EXPECTED-RED by design (assert FIXED state; corr lane heals)
+  (b) r_rev_w25_madvise::stage_span_chain_verbatim,
+      r_rev_w25_mremap::{census_machinery_verbatim,
+      stage_span_chain_verbatim},
+      r_rev_w25_scm_rights::stage_span_chain_verbatim,
+      r_w25_madvise::stage_span_reaimed,
+      r_w25_mremap::stage_span_reaimed,
+      r_w25_ppoll::stage_span_reaimed,
+      r_w25_scm_rights::stage_span_reaimed -- foreign pins
+      asserting superseded armed literals (the pre-fadvise
+      limit: 4069 / earlier union clauses); superseded by THIS
+      reviewed merge's 4069 -> 4071 re-aim -- ambient
+      committed-delta reds the integrator leaves on the cell
+      it supersedes. All eight red-only-in-head-leg; none
+      authored by this lane.
+  All seventeen green r_rev_w25_fadvise pins pass at head
+  (merge_identity_verbatim, carrier_identity_verbatim,
+  mark_offsets_verbatim, field_decodes_verbatim,
+  wire_order_verbatim, emit_after_check,
+  census_machinery_intact, persona_door_counts,
+  uapi_constants_verbatim, host_probe_evidence_holds,
+  pack_script_byte_exact, stage_span_chain_verbatim,
+  foreign_census_state, lane_bookkeeping_intact,
+  impl_pin_holds_its_claims, review_surfaces_present,
+  rev_bookkeeping) -- 17 ok / 5 failed on the module filter.
+
+=== healed-by-merge set (comm -23) -- verbatim
+test r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes ... FAILED
+classification: red at base detached 901c0cade, green at head --
+  the merge's own committed delta, not this lane's surfaces.

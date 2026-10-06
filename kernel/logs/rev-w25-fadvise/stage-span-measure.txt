@@ -1,0 +1,42 @@
+=== FEATURED union ELF rebuilds (this review's own, agent.ld
+link, --features w22-virtio-console, the runner's own
+RUSTFLAGS)
+cmd: cargo build -p vmm_smoke --target x86_64-unknown-none --release --features w22-virtio-console
+RUSTFLAGS: -C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker
+(cwd inside each detached worktree so the repo's
+ .cargo/config.toml -Zbuild-std applies; per-tree isolated
+ CARGO_TARGET_DIR under /tmp)
+
+--- merged tip a9982b19b (the tree under review) ---
+elf sha256: fa505229b1cf3f584087d6eaadaa12464b12245f8b4e2626f81b7658be3aaab1
+PT_LOAD segments (readelf -lW):
+  LOAD  0x001000 0x0000000000400000 filesz 0x08c000 -> 140 pages
+  LOAD  0x08d000 0x000000000048c000 filesz 0x00f6e0 -> 16 pages
+  LOAD  0x09d000 0x000000000049c000 filesz 0x00a9c8 -> 11 pages
+167 PT_LOAD pages (140+16+11) + 16 stack + DDENV = demand 184
+band capacity armed on this tree: 3888..4071 = 183 slots
+--> UNDER-COVERS by one slot; needs limit 4072 (F-W25FA-REV-1)
+
+--- lane tip 75625510a (feat/w25-fadvise head) ---
+elf sha256: f95cacf43e41e2be6dbfdfb59a3d51f4c8285436a7d6fa17816ddf28766253bd
+  == the clause's recorded "merged-tip ELF sha256" BYTE-EXACT
+PT_LOAD: 0x08b000 -> 139, 0x00f5a8 -> 16, 0x00a9c8 -> 11
+166 PT_LOAD pages (139+16+11) + 16 stack + DDENV = demand 183
+--> the clause's numbers + sha are the lane-tip union's
+    (madvise union + fadvise arms; zero w25pp census arms
+    present on that tree), not the merged tip's.
+
+--- merge base 901c0cade (the ppoll-superset chain) ---
+elf sha256: a99584b37bcf03df48b03657804c919d843e1d01e10eceddfb11e3a3c50f82b4
+PT_LOAD: 0x08b000 -> 139, 0x00f5e0 -> 16, 0x00a9c8 -> 11
+166 PT_LOAD pages (139+16+11) = demand 183 vs armed 4069
+(band 3888..4069 = 181 slots) --> the base was ALREADY
+under-provisioned by two slots (ppoll-era union state; the
+graft armed 4071 = exactly the base's true demand, leaving
+this lane's own +1 union page uncovered).
+
+read: the lane measured its own tip honestly (166/183/4071
+fits that tree byte-exact); the integrator's "grafted theirs'
+fadvise stage_span clause onto ours' ppoll superset chain,
+single mega-line armed limit: 4071" carried the lane-frame
+numbers verbatim and never re-measured the union it shipped.

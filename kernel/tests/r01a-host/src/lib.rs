@@ -12171,6 +12171,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_ept_fixes", /* Re-aim (rev-w25-ept-fixes): review pin mod admitted sorted */
         "r_rev_w25_eventfd", /* Re-aim (rev-w25-eventfd): review pin mod admitted sorted */
         "r_rev_w25_exit_freeze", /* Re-aim (rev-w25-exit-freeze): review pin mod admitted sorted */
+        "r_rev_w25_fadvise", /* Re-aim (rev-w25-fadvise): review pin mod admitted sorted */
         "r_rev_w25_fanotify", /* Re-aim (rev-w25-fanotify): review pin mod admitted sorted */
         "r_rev_w25_fcntl_lock", /* Re-aim (rev-w25-fcntl-lock): review pin mod admitted sorted */
         "r_rev_w25_fd_notify", /* Re-aim (rev-w25-fd-notify): review pin mod admitted sorted */
@@ -13540,6 +13541,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-mremap |", /* Re-aim (w25-mremap): this lane's ledger row admitted sorted */
         "| w25-madvise |", /* Re-aim (w25-madvise): this lane's ledger row admitted pair-adjacent to w25-mremap */
         "| w25-fadvise |", /* Re-aim (w25-fadvise): this lane's ledger row admitted pair-adjacent to w25-madvise */
+        "| w25-fadvise-rev |", /* Re-aim (rev-w25-fadvise): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-mremap-rev |", /* Re-aim (rev-w25-mremap): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-madvise-rev |", /* Re-aim (rev-w25-madvise): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-mremap |", /* Re-aim (corr-w25-mremap): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -26190,3 +26192,29 @@ pub mod r_corr_w25_mremap;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-fadvise): this lane's END decl */
 pub mod r_w25_fadvise;
+
+
+// LANE rev-w25-fadvise -- the hostile independent review of
+// w25-fadvise (merged at a9982b19b, parents 901c0cade +
+// 75625510a): REVISE -- 1C/0M/0m/4nn
+// (docs/tracku/reviews/w25-fadvise.md). One critical: the
+// stage_span clause's "merged-tip re-measure" records the
+// LANE-TIP union ELF sha (f95cacf4.., byte-exact rebuilt on
+// 75625510a) while the true merged-tip union ELF rebuilds to
+// fa505229b1cf.. = 167 PT_LOAD pages (140+16+11) = demand
+// 184 > the armed band's 183 slots (3888..4071) -- `stage
+// >= spec.stage_span.limit` denies the 184th demand page at
+// the merged tip (F-W25FA-REV-1, the F-W25UF-REV-1 class);
+// four nits (the foreign-census sweep misses w25rtc/w25mf,
+// the | w25-fadvise | ROWS admit is pair-adjacent instead
+// of sorted, the TRACK-U row miscounts 7 vs 8 tests, the
+// "six advisory doors" enumerates five). Pins
+// kernel/tests/r01a-host/src/r_rev_w25_fadvise.rs; sidecar
+// kernel/logs/solo-integration/rev-w25-fadvise.cmd.txt;
+// evidence kernel/logs/rev-w25-fadvise/*; gitignore
+// !kernel/logs/rev-w25-fadvise/**/*.{log,txt}.
+// TRACK-U +1 END row | w25-fadvise-rev |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (rev-w25-fadvise): this lane's END decl */
+pub mod r_rev_w25_fadvise;

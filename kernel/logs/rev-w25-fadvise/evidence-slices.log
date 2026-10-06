@@ -1,0 +1,47 @@
+=== rev-w25-fadvise evidence slices (carrier kernel/logs/w25-fadvise/carrier-release.host-smp1-m768.log)
+log lines: 97860  sha256: 93beb959ad94b2039318a7cfd8bbaa4dbd8bfd96fb1f909c4e39f810cd0e1728
+cmd.txt iter1_log_sha256: iter1_log_sha256=93beb959ad94b2039318a7cfd8bbaa4dbd8bfd96fb1f909c4e39f810cd0e1728
+terminal marker / misses / status:
+14:iter1_terminal_marker=observed
+17:marker_misses=0
+18:exit_status=0
+
+=== w25rz hush marks (UNCOUNTED -- census prefix not armed)
+30323:[guest] veridian-ldd guest: w25rz printk-mute rc=1
+31239:[guest] veridian-ldd guest: w25rz echo-off n/a
+32010:[guest] veridian-ldd guest: w25rz mounts=4
+
+=== the eighteen counted w25fa marks (each a singleton)
+18
+33068:[guest] veridian-ldd guest: w25fa ini pid=1 ppid=0 ok=1
+34161:[guest] veridian-ldd guest: w25fa opn fd=3 w=16384 ok=1
+35606:[guest] veridian-ldd guest: w25fa rd0 rd=16384 ck=f548178a92150383 ok=1
+36597:[guest] veridian-ldd guest: w25fa wil rc=0 pv=1 ok=1
+37589:[guest] veridian-ldd guest: w25fa rnd rc=0 pv=1 ok=1
+38581:[guest] veridian-ldd guest: w25fa seq rc=0 pv=1 ok=1
+39573:[guest] veridian-ldd guest: w25fa nrm rc=0 pv=1 ok=1
+40564:[guest] veridian-ldd guest: w25fa nrs rc=0 pv=1 ok=1
+41556:[guest] veridian-ldd guest: w25fa rng rc=0 pv=1 ok=1
+42548:[guest] veridian-ldd guest: w25fa dnt rc=0 pv=1 ok=1
+43539:[guest] veridian-ldd guest: w25fa wdn rc=0 pv=1 ok=1
+44465:[guest] veridian-ldd guest: w25fa eib rc=-22 ok=1
+45369:[guest] veridian-ldd guest: w25fa ebf rc=-9 ok=1
+46360:[guest] veridian-ldd guest: w25fa wro fd=4 rc=0 ok=1
+47286:[guest] veridian-ldd guest: w25fa esp rc=-29 ok=1
+48146:[guest] veridian-ldd guest: w25fa cls u=1 ok=1
+49490:[guest] veridian-ldd guest: w25fa cnt fv=12 op=3 wr=1 pr=9 cl=5 ok=1
+52375:[guest] veridian-ldd guest: w25fa all ini=1 opn=1 rd0=1 wil=1 rnd=1 seq=1 nrm=1 nrs=1 rng=1 dnt=1 wdn=1 eib=1 ebf=1 wro=1 esp=1 cls=1 ok=1
+
+=== w25fa fail occurrences (must be zero)
+0
+
+=== foreign census done lines on this run
+97799:[vmm_smoke] w25rtc done: idx=32 ird=0 drd=30 dwr=2 uip=6 bcd=19 sts=5 ram=0
+97803:[vmm_smoke] w25mf done: mnt=18446744073709551615 mtab=18446744073709551615 opn=18446744073709551615 fd=18446744073709551615 rd=18446744073709551615 rdn=18446744073709551615 stt=18446744073709551615 stz=18446744073709551615 den=18446744073709551615 dnn=18446744073709551615 dh=18446744073709551615 dw=18446744073709551615 r2=18446744073709551615 r2n=18446744073709551615 cmp=18446744073709551615 umn=18446744073709551615 post=18446744073709551615 fin=18446744073709551615 marks=0 pw=18446744073709551615 p1s=18446744073709551615 p1z=18446744073709551615 img=0 part=0 sbm=0 fsec=0
+97850:[vmm_smoke] w25mad done: ini=0 map=0 fil=0 dnt=0 rfi=0 dn2=0 wil=0 rnd=0 seq=0 nrm=0 fre=0 shm=0 sdn=0 eib=0 eiu=0 enm=0 unm=0 cnt=0 all=0 mv=0 mm=0 um=0
+(w25mad = the sidecar's named honest zero; w25rtc/w25mf = the
+ undisclosed nonzero exceptions -- F-W25FA-REV-2)
+
+=== census + terminal
+97851:[vmm_smoke] w25fa done: ini=1 opn=1 rd0=1 wil=1 rnd=1 seq=1 nrm=1 nrs=1 rng=1 dnt=1 wdn=1 eib=1 ebf=1 wro=1 esp=1 cls=1 cnt=1 all=1 fv=12 op=3 wr=1 pr=9 cl=5
+97860:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
