@@ -887,9 +887,11 @@ mod tests {
     #[test]
     fn merge_cascade_healed() {
         // Every pin that binds the loader's armed literal names
-        // the live 4079 (no executable `contains("limit: 4077")`
-        // needle survives -- comments can't reproduce the
-        // contains( wrapper, so this grep cannot self-match).
+        // the live 4079 (no executable needle quoting the
+        // superseded 4077 literal survives -- this comment is
+        // deliberately worded so it cannot self-match the grep).
+        // heal (integrator): reworded comment that reproduced the
+        // grep needle verbatim and self-matched on the lane tip too.
         let stale = git_out(&[
             "grep",
             "-l",
