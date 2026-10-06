@@ -177,10 +177,34 @@ GATES (verbatim records in kernel/logs/rev-w25-mremap/):
   * paired r01a-host suite, SERIALLY (cd /tmp,
     RUST_MIN_STACK=16777216, R01A_HOST_REPO_ROOT=<wt>,
     per-leg CARGO_TARGET_DIR):
-      [PATCHED-POST-COMMIT]
-  * `bash tools/check-abi-freeze.sh`: [PATCHED-POST-COMMIT]
+      base (detached 5ead24b39): test result: FAILED.
+        11367 passed; 874 failed; 19 ignored  (207.10s)
+      head (review tip 2f58ba232): test result: FAILED.
+        11374 passed; 893 failed; 19 ignored  (206.85s)
+      head-only reds (comm -13): this review's three
+        defect_* pins + the suite pin's self-referential
+        bootstrap + 16 foreign committed-delta trips (the
+        merge's armed 4066->4068 re-aim displaced pinned
+        stage_span literals in the itimer/scm-rights
+        family; the corr-scope/bookkeeping guards trip on
+        the review's own new committed files) -- see
+        suite-comm.txt; the first measured run also
+        carried this lane's own merge_scope_verbatim red
+        (HEAD==MERGE assert, unsatisfiable on a committed
+        tip -- fixed to rev-list --parents on the
+        recorded object and the comm re-measured)
+      base-only reds (comm -23): 1 ambient committed-
+        delta heal (r_rev_w20_pdptr_shadow
+        zero_unowned_production_bytes)
+      zero r_w25_mremap::tests::* reds; zero impl-module
+        reds; own green pins all pass; the three defect_*
+        are red-by-design
+  * `bash tools/check-abi-freeze.sh`: PASS (all 74
+    manifest-touching transitions amendment-covered;
+    frozen surface identical to committed manifest).
   * `cargo +nightly-2026-09-02 check -p vmm_smoke
-    --target x86_64-unknown-none`: [PATCHED-POST-COMMIT]
+    --target x86_64-unknown-none`: clean (3 pre-existing
+    dead-code warnings in linux_leg.rs).
   * `rustfmt --check` on
     kernel/tests/r01a-host/src/r_rev_w25_mremap.rs: clean.
   * US-ASCII scan on all authored files: clean.

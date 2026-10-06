@@ -336,15 +336,26 @@ censuses or names the exceptions. Pin:
   R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated>
   cargo test --manifest-path
   <wt>/kernel/tests/r01a-host/Cargo.toml --lib` paired
-  base-vs-head: see
+  base-vs-head: base (detached `5ead24b39`) 11367 passed /
+  874 failed; head (review tip `2f58ba232`) 11374 passed /
+  893 failed. Head-only reds = this review's three
+  defect_* pins + the suite pin's self-referential
+  bootstrap + 16 foreign committed-delta trips (11
+  corr_scope guards + the itimer/scm-rights stage_span
+  pins displaced by the merge's armed 4066 -> 4068
+  re-aim + unsafe_docs/ept-fixes/virtq bookkeeping-
+  scope trips on the review's own new committed
+  files); base-only
+  reds = 1 ambient committed-delta heal
+  (r_rev_w20_pdptr_shadow). Zero
+  `r_w25_mremap::tests::*` reds; zero impl-module reds;
+  every green re-derivation pin passes. See
   `kernel/logs/rev-w25-mremap/{base,head}-failed.txt` +
-  `suite-comm.txt` for the verbatim tails and the
-  classified head-only/base-only sets. Expected: this
-  review's three defect_* pins + comm-bootstrapped suite
-  pin red-by-design; the foreign stage_span family
-  displaced by the merge's own armed re-aim
-  (4066 -> 4068) head-only as sanctioned classes; zero
-  impl-module reds.
+  `suite-comm.txt`. (The first measured run also carried
+  this lane's own merge_scope_verbatim red -- a HEAD==
+  MERGE assert a committed tip can never satisfy --
+  fixed to rev-list --parents on the recorded object and
+  the comm re-measured.)
 - `bash tools/check-abi-freeze.sh`: PASS.
 - `cargo +nightly-2026-09-02 check -p vmm_smoke
   --target x86_64-unknown-none`: clean.
