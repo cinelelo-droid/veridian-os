@@ -1,0 +1,211 @@
+# rev-w25-netlink-route -- hostile independent review of
+# w25-netlink-route (merged at f785d3c0d onto
+# wave1/integration; parents aba3c4fc6 integration /
+# 5661f97e2 lane). Sidecar file: the solo-integration
+# convention is a cmd.txt per lane -- this records what
+# was re-derived and the live-check read-out.
+
+TIMESTAMP: 2026-10-06 UTC (hostile re-derivation + paired suite)
+BRANCH:    review/w25-netlink-route (off origin/wave1-integration
+           tip f785d3c0d)
+LANE:      w25-netlink-route-rev
+PR BASE:   wave1/integration
+VERDICT:   REVISE -- 0C/0M/0m/4nn; the findings are all
+           record-surface falsities (nn), lane-owned. Every
+           mechanism, evidence and bookkeeping claim verified
+           TRUE.
+
+REVIEWED SURFACES (committed tree, never trusted):
+  kernel/tests/r01a-host/src/r_w25_netlink_route.rs    8 impl pins
+  tools/linux-guest/src/w25-netlink-route-init.c     persona main
+  tools/linux-guest/src/w25-netlink-route-uart.h     uapi door
+  tools/linux-guest/pack-w25-netlink-route-initramfs.sh  packer
+  docs/tracku/W25_NETLINK_ROUTE.md + TRACK-U row :1337 + lib.rs
+  init/src/loader.rs stage_span mega-line (armed limit: 4057)
+  kernel/logs/w25-netlink-route/carrier-release.host-smp1-m768.log
+    sha256 ef8d55fd892e5775bec129849d562518f62ce91c8223668a1d3e143515af155a
+    120,397 lines; cmd.txt marker_misses=0, exit_status=0,
+    iter1_terminal_marker=observed, iter1_log_sha256 match,
+    smp=1 memory_mib=768 timeout_s=3600 mode=linux-guest-carrier.
+
+FINDINGS:
+  F-W25NL-REV-1 (nn, record-only)  The lane sidecar's netinit
+    gloss fabricates a three-socket story: "ctl=3 sockets
+    opened (one per ioctls batch)" (:60) and "fd=4 after the
+    three ioctls sockets closed" (:71-72). Truth, init.c:
+    ONE AF_INET SOCK_DGRAM control socket opens once (:609),
+    serves every ioctl in the stage AND the later SIOCADDRT
+    (:724), stays open through the entire netlink chain, and
+    closes dead LAST (:1057, after nlfd/nl2/nl3). fd=4 is
+    what the netlink socket got BECAUSE fd 3 was open.
+    FIXED = name ctl=3 the single control socket's fd and
+    drop the fabricated close.
+    Pin: defect_n_w25nl_rev1_sidecar_socket_gloss.
+  F-W25NL-REV-2 (nn, record-only)  The sidecar records
+    "initramfs.cpio (newc, 16,384 bytes)" (:129). The
+    artifact whose sha256 it records byte-exactly
+    (224120bc..) is 16,896 bytes = 33 newc blocks. FIXED =
+    record 16,896. Pin: defect_n_w25nl_rev2_cpio_size.
+  F-W25NL-REV-3 (nn, record-only)  The TRACK-U impl row
+    (:1337) claims "9 tests"; the pin file carries exactly
+    8 #[test] fns (the lane's own PR body even says 8/8).
+    FIXED = the row records 8. Pin:
+    defect_n_w25nl_rev3_tracku_test_count.
+  F-W25NL-REV-4 (nn, record-only)  The PR body discloses
+    "33 newly-red"; the committed
+    kernel/logs/w25-netlink-route/comm-head-only.txt carries
+    34 names (the class itself verified TRUE: 33 foreign
+    scope/production_bytes guards + the superseded
+    r_w25_getrandom::stage_span_reaimed literal; zero
+    own-module, zero healed). The sidecar delegates the
+    diff record to the PR body ("Recorded in the PR body"),
+    so the durable committed surface is this lane's own
+    SECOND PASS. FIXED = bind comm-head-only.txt to 34.
+    Pin: defect_n_w25nl_rev4_disclosed_red_count.
+
+VERIFIED-TRUE CLAIMS (verbatim re-derivation):
+  nrs socket 41 / bind 49 / sendto 44 / recvfrom 45 /
+  recvmsg 47 / getsockname 51 / clock_gettime 228 /
+  sched_yield 24 vs x86_64; AF_NETLINK 16; NETLINK_ROUTE 0;
+  SOCK_RAW 3; NLM_F_REQUEST 0x01 / NLM_F_DUMP 0x300;
+  NLMSG_ERROR 2 / NLMSG_DONE 3; RTM_NEWLINK 16 GETLINK 18
+  NEWADDR 20 GETADDR 22 NEWROUTE 24 GETROUTE 26;
+  IFLA_IFNAME 3 / IFLA_OPERSTATE 16; IFA_ADDRESS 1 /
+  IFA_LOCAL 2; RTA_DST 1 / RTA_OIF 4 / RTA_GATEWAY 5 /
+  RTA_TABLE 11; RT_TABLE_MAIN 254; IF_OPER_UP 6;
+  RTF_UP 0x0001 / RTF_GATEWAY 0x0002; ioctls SIOCGIFFLAGS
+  0x8913 SIOCSIFFLAGS 0x8914 SIOCSIFADDR 0x8916
+  SIOCSIFNETMASK 0x891c SIOCGIFHWADDR 0x8927 SIOCADDRT
+  0x890b SIOCGIFINDEX 0x8933; MSG_TRUNC 0x20 /
+  MSG_DONTWAIT 0x40; errnos EAGAIN 11 EINVAL 22
+  EPROTONOSUPPORT 93 EADDRINUSE 98 (+ wire err=-95 =
+  EOPNOTSUPP as a raw value); nlmsghdr/rtgenmsg/ifinfomsg/
+  ifaddrmsg/rtmsg/rtattr/nlmsgerr/sockaddr_nl/msghdr/iovec/
+  ifreq/rtentry layouts correct;
+  all 15 counted marks byte-exact at own lines in wire
+  order (:46535 ini -> :49651 net -> :50812 drt -> :51971
+  skt fd=4 -> :53480 bnd pid=1/bpid=1 -> :54976 bb2
+  dup=-98/bogus=0 -> :56181 bpn -93 -> :59434 lnk
+  lo_idx=1/eth_idx=2/eth_op=6/seqok=3 -> :62624 adr
+  ip=10.0.2.15/pfx=24/lo=1 -> :65627 rte dflt=1/
+  gw=10.0.2.2/tbl=254 -> :67828 trn rc=512/fl=32 ->
+  :69249 bad err=-95 -> :70410 cls -> :72373 cnt
+  dumps=4/links=2/addrs=2 -> :75832 all -> census
+  w25nl done :120388 all =1 + ledger tail -> teardown
+  :120397); every mark a singleton; zero `w25nl fail`;
+  zero panic/Oops/`BUG:`/vec=0xd (the three `BUG`
+  substring hits are :206/:208/:210 `[TIMER DEBUG]`
+  noise); hush class at :42953 `w25ncz prhintk-omute
+  rc=1w` (printk-mute garble) + :44125 echo-off + :45114
+  mounts=4, all before ini :46535; foreign staged feed
+  `w24 hvc0in staged n=34` :9586 inert; `w25iu done:`
+  absent from the carrier = the disclosed stale-carrier
+  class (feat base predates the io-uring merge), NOT a
+  defect; census machinery = 15 decls + unguarded
+  trailing-space arms at BOTH sites + w25nl_dec_field
+  ledger parses at both sites + `w25nl done:` print after
+  w25iu's and w25gr's (chronological, linux_leg.rs
+  :25107 < :25249 < :25285); eth0 idx=2 ip 10.0.2.15/24
+  gw 10.0.2.2 tbl 254 = the virtio_net staged-wire
+  standard values; merge scope = the declared 16 files,
+  ZERO kernel/src/shared/libveridian/pm bytes; novelty
+  (zero w25nl/NETLINK_ROUTE/AF_NETLINK at aba3c4fc6);
+  emit-after-check + emit-string-after-own-ok +
+  &&-aggregate + NLMSG_OK/NEXT stride + MSG_DONTWAIT
+  spin all verified at source;
+  stage_span re-derived at EVERY hop (agent.ld ELF
+  measure): parent aba3c4fc6 rebuilds sha 76ffc6bc..f80
+  = 151 PT_LOAD 125+15+11 demand 168 = armed 4056;
+  lane tip 5661f97e2 rebuilds BYTE-EXACT sha
+  18e84b7e..d30 = 152 PT_LOAD 126+15+11 demand 169;
+  merged tip f785d3c0d re-measured sha fd0c6933..861 =
+  152 PT_LOAD 126+15+11 demand 169 = armed 4057 -- the
+  union clause's "identical numbers to the lane
+  measure" is LITERAL truth (io-uring's bytes landed
+  inside the same LOAD2 page);
+  persona repack byte-identical (init ELF 15,928 B sha
+  dc8fae1b..a41, cpio sha 224120bc..b44 -- 16,896 B real
+  size, see F-2);
+  paired-diff class verified (34-name comm file, all
+  foreign scope/stage_span, zero own-module, zero
+  healed -- the count is F-4).
+
+GATES (verbatim records in kernel/logs/rev-w25-netlink-route/):
+  * FEATURED ELF re-measure x3 trees (agent.ld, RUSTFLAGS
+    `-C link-arg=-Tagent.ld -C link-arg=--entry=_start
+    -C link-arg=-z -C link-arg=max-page-size=4096
+    -C relocation-model=static -C code-model=small
+    -C link-arg=-static -C link-arg=--no-dynamic-linker`,
+    `cargo build -p vmm_smoke --target
+    x86_64-unknown-none --release --features
+    w22-virtio-console`, readelf per-LOAD
+    ceil(filesz/4096) + 16 stack + 1 DDENV):
+      aba3c4fc6 parent:  sha256 76ffc6bc..f80  151 PT_LOAD
+                         (125+15+11) demand 168 -> 4056
+      5661f97e2 lane:    sha256 18e84b7e..d30  152 PT_LOAD
+                         (126+15+11) demand 169 -- BYTE-
+                         EXACT vs the recorded sha
+      f785d3c0d merged:  sha256 fd0c6933..861  152 PT_LOAD
+                         (126+15+11) demand 169 -> 4057
+  * paired r01a-host suite, SERIALLY (cd /tmp,
+    RUST_MIN_STACK=16777216, R01A_HOST_REPO_ROOT=<wt>,
+    per-leg CARGO_TARGET_DIR):
+      base (detached f785d3c0d): test result: FAILED.
+        11065 passed; 837 failed; 19 ignored  (58.74s)
+      head (review tip):         test result: FAILED.
+        11078 passed; 841 failed; 19 ignored  (59.73s)
+      head-only reds (comm -23): exactly this review's
+        four defect_* pins
+        r_rev_w25_netlink_route::tests::
+          defect_n_w25nl_rev1_sidecar_socket_gloss
+          defect_n_w25nl_rev2_cpio_size
+          defect_n_w25nl_rev3_tracku_test_count
+          defect_n_w25nl_rev4_disclosed_red_count
+        (EXPECTED-RED asserting the FIXED states).
+        Every ambient committed-delta expected-red
+        (corr_scope_* foreign-lane guards +
+        r_rev_w16_unsafe_docs::bookkeeping + superseded
+        stage_span/band literals + audit defect-state
+        drift) is red on BOTH legs -- the merge tip itself
+        already trips them via the w25-netlink-route
+        files, so none appear in either comm section.
+      base-only reds (comm -13): none
+      comm: kernel/logs/rev-w25-netlink-route/suite-comm.txt
+      full logs: suite-base.log / suite-head.log;
+      name lists: base-failed.txt / head-failed.txt;
+      diff: suite-failed-diff.txt
+  * `bash tools/check-abi-freeze.sh`: rc=0, real exit.
+    Verbatim tail:
+      `PASS (regen provenance @ 3553a7e24ba7)
+        (amendment-backed drift): 8 drifted row(s)
+        covered by 1 new marker(s)`
+      `PASS: all 74 manifest-touching transition(s)
+        since latest gated manifest commit 3bb2feb4a4e3
+        are amendment-covered`
+      `PASS: frozen surface identical to committed
+        manifest (regen provenance verified)`
+    (one ambient pre-existing marker-resolution nit at
+    240cc1078e09 inside the walk -- same class the
+    rev-w25-io-uring sidecar records; the gate's own
+    verdict is the two PASS lines above.)
+  * persona repack: pack-w25-netlink-route-initramfs.sh;
+    init sha256 dc8fae1b..a41 + cpio sha256 224120bc..b44
+    byte-exact vs lane sidecar (size 16,896 B -- F-2).
+  * rustfmt --edition 2021 on the authored pin file:
+    clean (cargo fmt never run -- workspace-scope guard).
+  * US-ASCII: all authored bytes CLEAN (the pin, the
+    review doc, this sidecar, the TRACK-U row, lib.rs
+    +lines, .gitignore block, evidence dir); the file-level
+    non-ASCII bytes in TRACK-U/.gitignore are pre-existing
+    heritage rows, not this lane's additions.
+
+SCOPE (this review lane authored only):
+  kernel/tests/r01a-host/src/r_rev_w25_netlink_route.rs
+  docs/tracku/reviews/w25-netlink-route.md
+  TRACK-U +1 END row `| w25-netlink-route-rev |`
+  lib.rs x3 (sorted MODS insert + pair-adjacent ROWS
+  insert + END decl append)
+  .gitignore +2 `!kernel/logs/rev-w25-netlink-route/**/*.{log,txt}`
+  kernel/logs/rev-w25-netlink-route/* + this sidecar
+  ZERO kernel/src/shared/libveridian/vmm_smoke/init/tools
+  bytes. US-ASCII authored files.
