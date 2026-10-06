@@ -230,15 +230,18 @@ mod tests {
             );
             // The persona parks in pause() at the end of the
             // happy path (and early, on a failed verdict),
-            // so the run is bounded by `timeout -s KILL`.
-            // strace writes the trace to a file (-o) and the
-            // inner command's stdio is detached to /dev/null
-            // -- the parked child would otherwise hold this
-            // Command's pipes open and output() would never
-            // see EOF. The orphan is reaped by pkill.
+            // so the run is bounded by `timeout`: TERM at
+            // 30s lets strace detach and flush its -o
+            // FILE buffer (a bare KILL drops the buffered
+            // trace), with `-k` KILL at +5s as the worst-
+            // case bound. The inner command's stdio is
+            // detached to /dev/null -- the parked child
+            // would otherwise hold this Command's pipes
+            // open and the read would never see EOF. The
+            // orphan is reaped by pkill.
             let trace_path = dir.join("strace.txt");
             let cmd = format!(
-                "timeout -s KILL 30 strace -o {} -f unshare -Umpf --mount-proc -- {} </dev/null >/dev/null 2>&1; pkill -f {} >/dev/null 2>&1; true",
+                "timeout -s TERM -k 5 30 strace -o {} -f unshare -Umpf --mount-proc -- {} </dev/null >/dev/null 2>&1; pkill -f {} >/dev/null 2>&1; true",
                 trace_path.display(),
                 bin.display(),
                 bin.display()
@@ -453,12 +456,18 @@ mod tests {
         let raw = host_strace();
         // The trace mixes the unshare parent's own syscalls
         // (mounts, opens, closes, arch_prctl) with the
-        // persona's -- the persona runs as the traced child
-        // and every one of its lines carries the `[pid `]
-        // marker. The census counts persona lines only.
+        // persona's -- strace -f under -o writes a bare-PID
+        // prefix per line, so the persona's lines are the
+        // ones carrying the pid that execve'd the persona
+        // binary. The census counts those lines only.
+        let init_pid = raw
+            .lines()
+            .find(|l| l.contains("execve(") && l.contains("corr-w25-ppoll-host/init"))
+            .and_then(|l| l.split_whitespace().next())
+            .expect("persona execve line missing from trace");
         let persona: String = raw
             .lines()
-            .filter(|l| l.contains("[pid"))
+            .filter(|l| l.split_whitespace().next() == Some(init_pid))
             .collect::<Vec<_>>()
             .join("\n");
         let trace = persona.as_str();
@@ -807,11 +816,17 @@ mod tests {
                 }
             }
         }
-        for line in lib
-            .lines()
-            .filter(|l| l.contains("r_corr_w25_ppoll") || l.contains("corr-w25-ppoll"))
-        {
-            assert!(line.is_ascii(), "non-ASCII corr line in lib.rs");
+        // lib.rs line-level ASCII on the lines this lane
+        // added -- via the committed diff, since the
+        // loader arm-cell mega-line is shared with older
+        // lanes' comments and carries pre-existing
+        // non-ASCII bytes; only my added lines are mine.
+        for l in diff_text(&merge_base(), LIB_RS).lines() {
+            if let Some(b) = l.strip_prefix('+') {
+                if !l.starts_with("+++") && !b.contains("\"init/src/loader.rs\" =>") {
+                    assert!(b.is_ascii(), "non-ASCII added line in lib.rs");
+                }
+            }
         }
         let rev = read_anchor(REVIEW_DOC);
         assert!(rev.contains(MARK), "review addendum unmarked");
