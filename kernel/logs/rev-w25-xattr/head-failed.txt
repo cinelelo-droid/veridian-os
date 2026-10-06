@@ -589,10 +589,6 @@ r_rev_w25_xattr::tests::defect_n_w25xa_rev1_sidecar_mark_block
 r_rev_w25_xattr::tests::defect_n_w25xa_rev2_loader_clause_dup
 r_rev_w25_xattr::tests::defect_n_w25xa_rev3_twenty_overcount
 r_rev_w25_xattr::tests::defect_n_w25xa_rev4_zeroed_count
-r_rev_w25_xattr::tests::lane_records_honest
-r_rev_w25_xattr::tests::rev_bookkeeping
-r_rev_w25_xattr::tests::review_doc_holds_verdict
-r_rev_w25_xattr::tests::suite_second_pass_honest
 r_rev_w2_choreo_pool_headroom::tests::rev_lane_bookkeeping
 r_rev_w2_i3b_kvm_intel::tests::review_bookkeeping
 r_rev_w2_sharedframe_d1::tests::evidence_and_bookkeeping

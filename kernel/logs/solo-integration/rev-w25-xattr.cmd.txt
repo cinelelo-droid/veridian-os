@@ -212,7 +212,7 @@ GATES (verbatim records in kernel/logs/rev-w25-xattr/):
       base (detached 0c969804f): test result: FAILED.
         11228 passed; 870 failed; 19 ignored  (186.18s)
       head (review tip):         test result: FAILED.
-        11226 passed; 889 failed; 19 ignored  (203.62s)
+        11230 passed; 885 failed; 19 ignored  (181.77s)
       head-only reds (comm -13): this review's four
         defect_* pins + the ambient committed-delta
         corr_scope_*/bookkeeping family (lane-delta scope
@@ -267,7 +267,7 @@ SECOND PASS (own-lane record honesty):
     slices + foreign-feed + census tail + zeroed count),
     source-audit.log (census/loader/uapi/scope/repro
     read-outs), suite-base.log / suite-head.log tails,
-    base-failed.txt (870) / head-failed.txt (889),
+    base-failed.txt (870) / head-failed.txt (885),
     suite-comm.txt + suite-failed-diff.txt.
   * ZERO kernel/src/shared/libveridian/vmm_smoke/init/
     tools bytes authored; ZERO impl-pin or lane-doc
