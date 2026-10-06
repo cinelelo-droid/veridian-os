@@ -12432,6 +12432,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_memfd_seal", /* Re-aim (w25-memfd-seal): this lane's pin mod admitted sorted */
         "r_w25_mmap_fault", /* Re-aim (w25-mmap-fault): this lane's pin mod admitted sorted */
         "r_w25_mount_fs", /* Re-aim (w25-mount-fs): this lane's pin mod admitted sorted */
+        "r_w25_openat2", /* Re-aim (w25-openat2): this lane's pin mod admitted sorted */
         "r_w25_pidfd", /* Re-aim (w25-pidfd): this lane's pin mod admitted sorted */
         "r_w25_posix_mq", /* Re-aim (w25-posix-mq): this lane's pin mod admitted sorted */
         "r_w25_posix_timer", /* Re-aim (w25-posix-timer): this lane's pin mod admitted sorted */
@@ -13451,6 +13452,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-mmap-fault-rev |", /* Re-aim (rev-w25-mmap-fault): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-mount-fs |", /* Re-aim (w25-mount-fs): this lane's ledger row admitted sorted */
         "| w25-mount-fs-rev |", /* Re-aim (rev-w25-mount-fs): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-openat2 |", /* Re-aim (w25-openat2): this lane's ledger row admitted sorted */
         "| w25-pidfd |", /* Re-aim (w25-pidfd): this lane's ledger row admitted sorted */
         "| w25-posix-mq |", /* Re-aim (w25-posix-mq): this lane's ledger row admitted sorted */
         "| w25-posix-mq-rev |", /* Re-aim (rev-w25-posix-mq): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -24913,3 +24915,42 @@ pub mod r_corr_w25_chroot_pivot;
 // successor_admits hatch.
 /* Re-aim (corr-w25-timerfd): this lane's END decl */
 pub mod r_corr_w25_timerfd;
+
+// LANE: w25-openat2 -- the FIRST openat2(2) RESOLVE_* path-
+// resolution end-to-end in the guest (persona
+// tools/linux-guest/src/w25-openat2-init.c over the lane-local
+// w25-openat2-uart.h door + shared w25-proc-uart.h; x86_64
+// nr 437, struct open_how {flags, mode, resolve}). The set
+// stage mkdirs /jail, creates /o2real.txt "O2" +
+// /jail/inner.txt "I", and the two-hop symlink chain
+// /o2l2 -> /o2l1 -> /o2real.txt on the writable rootfs; oa2
+// probes nr-437 presence with a resolve=0 open
+// (-ENOSYS/-EPERM posts `w25o2 bnd rc=<neg>` + park -- the
+// honest bound, never fabricated); bas opens the chain
+// resolve=0 and reads the "O2" bytes (fd stays open for the
+// nml target); nsl RESOLVE_NO_SYMLINKS on the same chain path
+// -> -ELOOP verbatim; xdv RESOLVE_NO_XDEV on /dev/null across
+// the rootfs -> devtmpfs boundary -> -EXDEV (resolve=0 mints
+// the fd); irt RESOLVE_IN_ROOT on the /jail dirfd clamps
+// "../../inner.txt" AT the jail root -> the "I" byte while
+// the resolve=0 contrast escapes to /inner.txt and answers
+// -ENOENT; nml RESOLVE_NO_MAGICLINKS on /proc/self/fd/<kfd>
+// -> -ELOOP (resolve=0 re-opens through the magic door); inv
+// bounds: unknown resolve bit 0x40 -> -EINVAL, oversized
+// open_how usize 40 with a NON-ZERO tail -> -E2BIG
+// (copy_struct_from_user zero-tail rule). `all` aggregate;
+// park. Marks emit ONLY after each stage's own rc check;
+// aborts print `w25o2 fail <stage>` with the fail token
+// before the stage tag. Leg census (test domain): eleven
+// w25o2 counters, THR-line arm + tail-flush mirror, `w25o2
+// done:` print strictly after w25-pidfd's `w25pf done:`.
+// Carrier kernel/logs/w25-openat2/
+// carrier-release.host-smp1-m768.log verbatim + auto .cmd.txt;
+// sidecar kernel/logs/solo-integration/w25-openat2.cmd.txt;
+// pins kernel/tests/r01a-host/src/r_w25_openat2.rs; lane doc
+// docs/tracku/W25_OPENAT2.md; .gitignore +2 negations
+// !kernel/logs/w25-openat2/**/*.{log,txt}. TRACK-U +1 END row
+// | w25-openat2 |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch. /* Re-aim
+// (w25-openat2): this lane's END decl */
+pub mod r_w25_openat2;
