@@ -116,12 +116,67 @@ ITIMER_VIRTUAL legs; `prf`/`pdv` = the ITIMER_PROF legs;
 `ebv`/`egl`/`etv` = the -EINVAL doors; `cnt` = the call
 ledger; `all` = the aggregate.
 
-The run's verbatim tail (carrier log):
+The run's verbatim tail (carrier log
+`kernel/logs/w25-itimer/carrier-release.host-smp1-m768.log`,
+108,923 lines, `iter1_terminal_marker=observed`,
+`marker_misses=0`, `exit_status=0`):
 
-    <CARRIER_TAIL>
+    :30314 [guest] w25nz printk-mute rc=1        (hush)
+    :31230 [guest] w25nz echo-off n/a            (hush)
+    :32001 [guest] w25nz mounts=4                (hush)
+    :33059 [guest] w25it ini pid=1 ppid=0 ok=1
+    :33941 [guest] w25it ins rc=0 ok=1
+    :34822 [guest] w25it inv rc=0 ok=1
+    :35704 [guest] w25it inp rc=0 ok=1
+    :36784 [guest] w25it arm rc=0 us=50000 ok=1
+    :37885 [guest] w25it gta rc=0 v=49 iv=0 ok=1
+    :39716 [guest] w25it dlv sig=14 sno=14 code=128 pid=0 hit=1 ok=1
+    :40685 [guest] w25it gtz rc=0 v=0 ok=1
+    :41567 [guest] w25it blk rc=0 ok=1
+    :42647 [guest] w25it rm2 rc=0 us=10000 ok=1
+    :43803 [guest] w25it mwt w=106 h0=0 h1=0 ok=1
+    :45169 [guest] w25it unb rc=0 hit=1 sig=14 code=128 ok=1
+    :46612 [guest] w25it rep n=128 a=64636 b=68747 mono=1 ok=1
+    :47494 [guest] w25it dsr rc=0 ok=1
+    :48563 [guest] w25it fro n=256 fz=1 ok=1
+    :49709 [guest] w25it old rc=0 oms=39 iv=0 ok=1
+    :50766 [guest] w25it vt rc=0 us=40000 ok=1
+    :52286 [guest] w25it vdv sig=26 sno=26 code=128 hit=1 sp=0 ok=1
+    :53256 [guest] w25it vgz rc=0 v=0 ok=1
+    :54336 [guest] w25it prf rc=0 us=40000 ok=1
+    :55856 [guest] w25it pdv sig=27 sno=27 code=128 hit=1 sp=0 ok=1
+    :56782 [guest] w25it ebv rc=-22 ok=1
+    :57707 [guest] w25it egl rc=-22 ok=1
+    :58633 [guest] w25it etv rc=-22 ok=1
+    :59801 [guest] w25it cnt st=10 gt=4 dl=259 ok=1
+    :63721 [guest] w25it all ini=1 ins=1 inv=1 inp=1 arm=1 gta=1
+                 dlv=1 gtz=1 blk=1 rm2=1 mwt=1 unb=1 rep=1 dsr=1
+                 fro=1 old=1 vt=1 vdv=1 vgz=1 prf=1 pdv=1 ebv=1
+                 egl=1 etv=1 ok=1
+    :108915 [vmm_smoke] w25it done: ini=1 ins=1 inv=1 inp=1 arm=1
+                 gta=1 dlv=1 gtz=1 blk=1 rm2=1 mwt=1 unb=1 rep=1
+                 dsr=1 fro=1 old=1 vt=1 vdv=1 vgz=1 prf=1 pdv=1
+                 ebv=1 egl=1 etv=1 cnt=1 all=1 st=10 gt=4 dl=259
+    :108923 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
 
 Evidence: `kernel/logs/w25-itimer/carrier-release.
 host-smp1-m768.log` (+ `.cmd.txt`), sidecar
 `kernel/logs/solo-integration/w25-itimer.cmd.txt`, host
 pins `kernel/tests/r01a-host/src/r_w25_itimer.rs`.
-stage_span: <STAGE_SPAN>
+stage_span: `init/src/loader.rs` mega-line
+`/* Re-aim (w25-itimer union, FEATURED re-measure) */` --
+the twenty-six w25it census arms + the st/gt/dl ledger
+parses + `w25it done` print unioned on top of the
+w25-userfaultfd + rev-w25-xattr tip grew the FEATURED
+union ELF three pages (first LOAD 132 -> 134, second
+15 -> 16; agent.ld-linked, readelf per-segment
+ceil(filesz/4096) + 16 stack + DDENV): 161 PT_LOAD
+pages (134+16+11) = demand 178, band 3888..4066,
+`limit: 4063 -> 4066`, merged-tip ELF sha256
+176742b73f319b750ca264e3023e91802b895e029759229c59ae0945eb4093aa.
+The first carrier pass pre-rebase actually STAGED-DENIED
+(`staging demand 176 exceeds declared span 3888..4063`)
+-- the re-aim proved due on the wire before the re-run
+landed green. Lane-tip measure (pre-fuse, xattr union):
+159 PT_LOAD (133+15+11) = demand 176, ELF sha
+69a9579e4a1345f068627e18a1a514a218bb8b82e8035cdfc8c76a2903f81696.
