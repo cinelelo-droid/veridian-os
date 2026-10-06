@@ -431,7 +431,7 @@ mod tests {
 
     /// The armed stage_span literal on the lane-window loader
     /// is `limit: 4076` (the merged-tip measure the record
-    /// names); the live loader re-armed to `limit: 4079` at
+    /// names); the live loader re-armed to `limit: 4080` at
     /// the w25-statfs union, per the integrator armed-cell
     /// convention. The impl row's pin column now records the
     /// merged-tip measure 4076/188/171 PT_LOAD + sha
@@ -448,7 +448,7 @@ mod tests {
         );
         let loader = read_anchor(LOADER_RS);
         assert!(
-            loader.contains("limit: 4079" /* heal (integrator, w25-statx union tip): armed literal superseded 4077 -> 4079 at the statx FEATURED re-measure (174 PT_LOAD 147+16+11 = demand 191, sha d51fddaa byte-verified on the merged tree) */),
+            loader.contains("limit: 4080" /* heal (integrator, w25-statx union tip): armed literal superseded 4077 -> 4079 at the statx FEATURED re-measure (174 PT_LOAD 147+16+11 = demand 191, sha d51fddaa byte-verified on the merged tree) */),
             "armed cell moved off the statfs-union re-arm"
         );
         let tracker = read_anchor(TRACKER);
@@ -485,13 +485,13 @@ mod tests {
     fn corr_rev6_integrator_healed_at_base() {
         // (a) Every pin binding a superseded armed literal
         // (`limit: 4075`, `limit: 4076`) binds the live armed
-        // cell -- `limit: 4079` on this merged tree; the
+        // cell -- `limit: 4080` on this merged tree; the
         // integrator re-arms the armed-needle set at each
         // union (4075 -> 4076 at the rev-vfs-links heal,
         // 4076 -> 4077 at the w25-statfs union).
         let loader = read_anchor(LOADER_RS);
         assert!(
-            loader.contains("limit: 4079" /* heal (integrator, w25-statx union tip): armed literal superseded 4077 -> 4079 at the statx FEATURED re-measure (174 PT_LOAD 147+16+11 = demand 191, sha d51fddaa byte-verified on the merged tree) */),
+            loader.contains("limit: 4080" /* heal (integrator, w25-statx union tip): armed literal superseded 4077 -> 4079 at the statx FEATURED re-measure (174 PT_LOAD 147+16+11 = demand 191, sha d51fddaa byte-verified on the merged tree) */),
             "armed cell moved off the statfs-union re-arm"
         );
         for path in [
@@ -521,13 +521,13 @@ mod tests {
             "kernel/tests/r01a-host/src/r_w25_syncfs.rs",
         ] {
             let pin = read_anchor(path);
-            for stale in ["\"limit: 4075\"", "\"limit: 4076\"", "\"limit: 4077\""] {
+            for stale in ["\"limit: 4075\"", "\"limit: 4076\"", "\"limit: 4077\"", "\"limit: 4079\""] {
                 if pin.contains(stale) {
                     assert!(
                         /* heal (integrator, w25-statx union tip): the live
                          * armed cell moved 4077 -> 4079 -- stale bindings now
                          * include 4077 itself; live-cell needle re-armed */
-                        pin.contains("\"limit: 4079\""),
+                        pin.contains("\"limit: 4080\""),
                         "F-W25VL-REV-6 unhealed: {path} binds the superseded \
                          armed literal {stale} without the live armed cell"
                     );

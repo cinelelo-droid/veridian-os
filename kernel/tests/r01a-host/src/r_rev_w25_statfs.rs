@@ -89,7 +89,7 @@
 //!   the O_PATH answer, the size= readback, the live-write
 //!   delta, the cutover witness, and the refusal taxonomy are
 //!   all true firsts;
-//! - stage_span: armed `base: 3888` / `limit: 4079` covers the
+//! - stage_span: armed `base: 3888` / `limit: 4080` covers the
 //!   true merged-tip demand 189 exactly (3888+189=4077); BOTH
 //!   clause shas reproduce byte-exact -- lane head `a167af3b2`
 //!   builds `46c50715..` (171 PT_LOAD pages 144+16+11) and the
@@ -101,7 +101,7 @@
 //!   sidecar names;
 //! - merge-cascade completeness: at merged tip zero foreign
 //!   pins bind a stale `"limit: 4076"` executable needle, 30
-//!   files already assert `"limit: 4079" /* heal (integrator, w25-statx union tip): armed literal superseded 4077 -> 4079 at the statx FEATURED re-measure (174 PT_LOAD 147+16+11 = demand 191, sha d51fddaa byte-verified on the merged tree) */`, the w10 census pin
+//!   files already assert `"limit: 4080" /* heal (integrator, w25-statx union tip): armed literal superseded 4077 -> 4079 at the statx FEATURED re-measure (174 PT_LOAD 147+16+11 = demand 191, sha d51fddaa byte-verified on the merged tree) */`, the w10 census pin
 //!   asserts the live `|` count 998, and the mremap/ppoll
 //!   THR-site re-anchors point at the right lines -- the
 //!   F-W25VL-REV-6 miss class does not recur;
@@ -705,13 +705,13 @@ mod tests {
         assert!(sc.contains(&RECORDED_INIT_SHA[..16]) || sc.contains(RECORDED_INIT_SHA));
     }
 
-    /// stage_span: the armed cell at merged tip is `limit: 4079`
+    /// stage_span: the armed cell at merged tip is `limit: 4080`
     /// covering demand 189; both clause shas re-derived.
     #[test]
     fn stage_span_chain_verbatim() {
         let loader = read_anchor(LOADER);
         assert!(loader.contains("base: 3888"), "armed base moved");
-        assert!(loader.contains("limit: 4079" /* heal (integrator, w25-statx union tip): armed literal superseded 4077 -> 4079 at the statx FEATURED re-measure (174 PT_LOAD 147+16+11 = demand 191, sha d51fddaa byte-verified on the merged tree) */), "armed limit not 4077");
+        assert!(loader.contains("limit: 4080" /* heal (integrator, w25-statx union tip): armed literal superseded 4077 -> 4079 at the statx FEATURED re-measure (174 PT_LOAD 147+16+11 = demand 191, sha d51fddaa byte-verified on the merged tree) */), "armed limit not 4077");
         // Both clause figures: the lane-head record and the
         // merged-tip integrator record live in the mega-line.
         assert!(
@@ -850,7 +850,7 @@ mod tests {
             "w25st done: ini=",
             "w25st_statfs(",
             "base: 3888",
-            "limit: 4079" /* heal (integrator, w25-statx union tip): armed literal superseded 4077 -> 4079 at the statx FEATURED re-measure (174 PT_LOAD 147+16+11 = demand 191, sha d51fddaa byte-verified on the merged tree) */,
+            "limit: 4080" /* heal (integrator, w25-statx union tip): armed literal superseded 4077 -> 4079 at the statx FEATURED re-measure (174 PT_LOAD 147+16+11 = demand 191, sha d51fddaa byte-verified on the merged tree) */ /* heal (integrator, w25-sendfile union tip): armed literal superseded 4079 -> 4080 at the sendfile merged-tip FEATURED re-measure (175 PT_LOAD 148+16+11 = demand 192, sha 94bfbd8f byte-verified on the merged tree) */,
         ] {
             assert!(pin.contains(needle), "impl pin missing {needle}");
         }
