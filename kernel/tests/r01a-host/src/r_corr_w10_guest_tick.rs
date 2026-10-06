@@ -252,7 +252,10 @@ mod tests {
         let mut apic = Lapic::new();
         apic.write(LAPIC_SVR, (1 << 8) | 0xff);
         apic.write(LAPIC_LVTT, (0b01 << 17) | 0xec); // periodic
-        apic.write(LAPIC_DCR, 0b111); // divisor 1 -> elapse 2.5M
+        /* heal (integrator, ext-timer union): the corrected SDM
+         * divisor map selects on DCR bits 3,1,0 -- field 0b0111 is
+         * /16 now; the /1 program the pin wants is field 0b111. */
+        apic.write(LAPIC_DCR, 0b1011); // divisor 1 -> elapse 2.5M
         apic.write(LAPIC_TMICT, 1_000_000);
         apic.tick();
         assert!(apic.due(), "periodic timer must be due after debit");
