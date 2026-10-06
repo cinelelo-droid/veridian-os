@@ -7,18 +7,20 @@
 # R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=/tmp/ppoll-{base,head}-target
 # cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
 #
-# head-only = 19: the three defect_* expected-reds + the two
-# comm-bootstrapped own pins red at measure time because the
-# suite evidence files did not exist yet + 14 foreign
-# committed-delta scope/bookkeeping trips on the review
-# branch's added record files.
+# the head-only list below carries 19 reds: the three
+# defect_* expected-reds + the two comm-bootstrapped own
+# pins red at measure time because the suite evidence
+# files did not exist yet + 14 foreign committed-delta
+# scope/bookkeeping trips on the review branch's added
+# record files.
 #
-# base-only = 13: foreign bookkeeping/census/production_bytes
-# pins healed by the merged tip's own committed surface -- the
-# merge's TRACK-U diff lands the 11 backlog rows (w25-madvise,
-# w25-mremap, w25-scm-rights, ept-fixes review+corr, ...) and
-# the integrator heals inside this merge re-base the mremap
-# census pins.
+# the base-only list below carries 13 reds: foreign
+# bookkeeping/census/production_bytes pins healed by the
+# merged tip's own committed surface -- the merge's
+# TRACK-U diff lands the 11 backlog rows (w25-madvise,
+# w25-mremap, w25-scm-rights, ept-fixes review+corr, ...)
+# and the integrator heals inside this merge re-base
+# the mremap census pins.
 
 # head-only
 test r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces ... FAILED
