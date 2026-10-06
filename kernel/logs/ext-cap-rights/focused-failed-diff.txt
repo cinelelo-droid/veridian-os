@@ -1,0 +1,7 @@
+RETAINED FOUNDATION/OWN TESTS ONLY; NOT A FULL RED-SET RESULT
+base_failed=['r_ext_cap_rights::tests::production_vmm_carrier_emits_after_nine_checked_calls']
+head_failed=[]
+head_only=[]
+base_only=['r_ext_cap_rights::tests::production_vmm_carrier_emits_after_nine_checked_calls']
+CLASS: added UART-wiring assertion; baseline lacks the new VMM hook. Not a pre-existing healed red.
+FULL newly-red/healed counts and classification: not-run/unknown (SIGKILL during full compilation)

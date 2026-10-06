@@ -1,0 +1,5 @@
+CHECK: /dev/kvm does not exist
+carrier unavailable: no /dev/kvm
+guest-mark coverage: not-run
+Carrier attempt: [ERROR] qemu-system-x86_64 not found; process exit 1
+No live guest marker claimed. Production-executed BFS and HOST receipts are the substitute.

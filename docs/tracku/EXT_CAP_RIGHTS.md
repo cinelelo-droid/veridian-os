@@ -240,3 +240,22 @@ across that upstream range; upstream Linux-leg/loader changes are not this
 lane's bytes. The counts and ELF hashes here name the measured lane/base
 views, not an unbuilt future merge. Integration must re-run its full suite
 and union measurement after fusing the branch.
+
+Source/assertion freeze: `b389b6fd9a080586c9910f0617b9cd4813f3ad12`.
+The own pin file SHA256 is
+`f21bff138b4ac689611d71efda04c92d0d497494a3f55f72306dcb818ef93f9e`;
+the later evidence commit does not edit those assertions.
+The committed production-executed carrier substitute is
+`kernel/logs/ext-cap-rights/products.log`, SHA256
+`eb10c863898a1630e4e484d7fe6a937fa945e221276110062bb0b2ac84130cbc`.
+Its key receipt is:
+
+```text
+HOST production VMM exercise: 9 kernel calls checked; signed refusals=-1; marker captured after checks; guest-mark coverage: not-run
+```
+
+The final full-head compilation attempt preceded the auxiliary epoch
+replay-twice addition; it had the final production and assertion bytes.
+The final graph source subsequently passed both the own-pin and all retained
+foundation sweeps. The raw SIGKILL evidence is a compilation/environment
+bound, not a claim that a full suite executed on the source-freeze commit.
