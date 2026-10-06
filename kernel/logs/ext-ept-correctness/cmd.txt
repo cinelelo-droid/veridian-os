@@ -151,3 +151,29 @@ test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 12076 filtered out;
 exit 0
 Final ABI replay over PR range: PASS: frozen surface identical to committed manifest (regen provenance verified)
 exit 0
+
+Publication update:
+origin/wave1/integration=63ef2a1cf035a16155652b8f589534329105670f
+git merge-base HEAD origin/wave1/integration
+04632c341d932aa46b4a28d86803e0c69c82a84a
+git diff --name-only 04632c341 63ef2a1cf -- vmm_smoke kernel/src shared libveridian init/src/loader.rs Cargo.toml Cargo.lock .cargo/config.toml agent.ld
+exit0; output empty (all production/ELF inputs identical)
+
+Latest production union re-measure:
+Full worktree checkout first failed: fatal: cannot create directory at kernel/logs/w24-cpuhp-online: No space left on device. Git rolled back the partial checkout.
+Recovered with sparse checkout excluding kernel/logs at /workspace/ext-ept-publication-base, detached63ef2a1cf.
+This current-base view is the exact production union because the lane changes zero ELF inputs.
+cd /workspace/ext-ept-publication-base
+CARGO_BUILD_JOBS=2 CARGO_TARGET_DIR=/workspace/veridian-os/target RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" cargo +nightly-2026-09-02 build -p vmm_smoke --target x86_64-unknown-none --release --features w22-virtio-console
+exit0
+
+warning: `vmm_smoke` (bin "vmm_smoke") generated 3 warnings
+    Finished `release` profile [optimized] target(s) in 19.80s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+ELF SHA256 b69f4d034531a69deae02903853d301f9a57f2b82c59ecbce798b4f863f1eb13
+readelf output byte-identical to featured-readelf.log; PT_LOAD pages131+15+11, demand174; loader unchanged.
+
+Final publication-note own-pin recheck from neutral /tmp: exit0
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 12076 filtered out; finished in 2.93s
+An extra invocation from repository cwd failed with E0152 (build-std duplicate core); corrected by the documented neutral-directory invocation. This is a recovered invocation error, not a suite SIGKILL or unresolved pin failure.

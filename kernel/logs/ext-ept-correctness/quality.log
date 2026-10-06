@@ -16,3 +16,4 @@ PASS: all new whole files and added bookkeeping bytes US-ASCII; log escapes roun
 PASS: 22 production/harness input hashes current; production/frozen/ELF/loader delta zero
 PASS: committed pin assertions byte-identical to f97cbf42a; declaration census897; one END module and one END row
 PASS: final own pins10/0; final PR-range ABI PASS; source/report-only publication delta preserves paired suite classification
+PASS: publication merge-base still04632c341; upstream63ef2a1cf has identical ELF/frozen/VMM inputs; successful FEATURED union re-measure reproduces b69f4d03 and demand174 after sparse-checkout ENOSPC recovery

@@ -844,8 +844,8 @@
       "replacements": []
     },
     "featured-build.log": {
-      "published_sha256": "de7c61734791b1a934c81f3782604e323c463a0eb57e55bd3a030332baa026a0",
-      "raw_sha256": "de7c61734791b1a934c81f3782604e323c463a0eb57e55bd3a030332baa026a0",
+      "published_sha256": "ae90adb0078f8b45d2b2467b2102d0e1cfb382d0a2f630cc050315c7b303bc89",
+      "raw_sha256": "ae90adb0078f8b45d2b2467b2102d0e1cfb382d0a2f630cc050315c7b303bc89",
       "replacements": []
     },
     "featured-readelf.log": {

@@ -240,3 +240,14 @@ bytes. ASCII gate tails and every product/witness key line remain verbatim.
 for INVEPT/translation invalidation and the translate_gpa aperture guard.
 Private per-vCPU views additionally require an architectural decision. This
 PR preserves the evidence and stops before any forbidden production edit.
+
+Publication-time integration advanced to 63ef2a1cf035a16155652b8f589534329105670f.
+The PR merge-base remains the requested 04632c341. Upstream changed records,
+pins and guest-persona sources; none of the VMM/frozen/loader/ELF build inputs
+changed. The current integration source view is therefore also the production
+ELF union (this lane adds zero ELF inputs). A fresh FEATURED build on that
+63ef2a1cf view reproduces the same ELF SHA256 and identical readelf output:
+131+15+11+16+1=174. The first full temporary checkout hit ENOSPC and was
+rolled back by git; a sparse checkout excluding kernel/logs succeeded.
+This is a recovered checkout resource bound, not an unperformed ELF gate.
+Paired tests remain correctly anchored to the actual PR merge-base04632c341.
