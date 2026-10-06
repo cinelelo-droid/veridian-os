@@ -1,0 +1,37 @@
+# rev-w25-userfaultfd paired suite comm
+# base (detached d2196a406, merge parent): test result: FAILED.
+#   11236 passed; 868 failed; 19 ignored  (230.71s)
+# head (a64f71e2e + this review's record files): test result:
+#   FAILED.  11255 passed; 877 failed; 19 ignored  (148.59s)
+# per-leg CARGO_TARGET_DIR; RUST_MIN_STACK=16777216;
+# R01A_HOST_REPO_ROOT=<wt>; `cargo test --manifest-path
+# <wt>/kernel/tests/r01a-host/Cargo.toml --lib`
+#
+# head-set classification: the four defect_* pins assert FIXED
+# states and are red-by-design until the corr lane;
+# `corr_rev1_pack_script_mode_755` is the timerfd corr lane's
+# pack-w25-* mode census -- it goes red at head precisely because
+# F-2's own defect file (mode 100644) sits inside its enumerated
+# class, and flips back green with the same mode heal;
+# `suite_second_pass_honest` is the self-referential bootstrap --
+# it reads this committed comm file and is green once the file
+# records the honest set (it ran red in the measured suite
+# because the in-tree comm file at that moment still listed the
+# in-flight pin-authoring reds).
+# base-set classification: r_rev_w20_pdptr_shadow's
+# production-byte census is calibrated to a newer file set than
+# the detached-base snapshot -- ambient foreign drift, not this
+# lane's artifact.
+# own-module sanity: zero r_w25_userfaultfd::tests::* reds (the
+# impl pins stay green); the only r_rev_w25_userfaultfd reds are
+# the four defect_* pins (+ the comm-bootstrapped suite pin
+# itself).
+# head-only
+r_corr_w25_timerfd::tests::corr_rev1_pack_script_mode_755
+r_rev_w25_userfaultfd::tests::defect_C_w25uf_rev1_stage_span_under_armed
+r_rev_w25_userfaultfd::tests::defect_m_w25uf_rev2_pack_script_mode
+r_rev_w25_userfaultfd::tests::defect_n_w25uf_rev3_bnd_errno_underpinned
+r_rev_w25_userfaultfd::tests::defect_n_w25uf_rev4_ev_seen_counts_attempts
+r_rev_w25_userfaultfd::tests::suite_second_pass_honest
+# base-only
+r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
