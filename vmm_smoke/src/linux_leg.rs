@@ -11106,6 +11106,24 @@ fn w25sr_dec_field(line: &str, name: &str) -> u64 {
     v
 }
 
+/// W25 (mremap): parse `name=<decimal>` out of a census mark
+/// line (the persona's verbatim ledger fields); 0 when the
+/// field is absent. Same shape as w25it_dec_field, kept
+/// lane-local so each lane's machinery pins stay independent.
+fn w25mr_dec_field(line: &str, name: &str) -> u64 {
+    let bytes = line.as_bytes();
+    let Some(off) = line.find(name) else {
+        return 0;
+    };
+    let mut v = 0u64;
+    let mut i = off + name.len();
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        v = v * 10 + (bytes[i] - b'0') as u64;
+        i += 1;
+    }
+    v
+}
+
 /// The run leg: returns after the guest halts/shuts down, the bound
 /// trips, or the count of named wedge exits crosses their caps.
 pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
@@ -13764,6 +13782,52 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25sr_sm = 0u64;
     let mut w25sr_rm = 0u64;
     let mut w25sr_rf = 0u64;
+    // W25 (mremap): the mremap(2) persona's stage marks
+    // (`w25mr <stage>`). ini = persona identity; rsv = the
+    // reservation + head-carve hole; map = the 8 KiB base map;
+    // fil = the fill + 8K checksum; gip = the grow-in-place;
+    // zfi = the grown half's zero-fill + second pattern; blk =
+    // the blocker VMA; enm = the -ENOMEM grow without MAYMOVE;
+    // mov = the MAYMOVE relocation (byte-exact); old = the old
+    // VA's -EFAULT read probes; shr = the shrink; sht = the
+    // released tail's -EFAULT; dmm = the DONTUNMAP leg's own
+    // map; dtm = the MAYMOVE|DONTUNMAP same-size move (new VA
+    // keeps the bytes, old VA stays mapped zero-refaulted);
+    // eif/eib/eiu/eid = the -EINVAL doors (FIXED without
+    // MAYMOVE, unknown flag bit, unaligned old_address,
+    // DONTUNMAP grow); eum = the -EFAULT unmapped-old door;
+    // unm = the teardown munmaps; cnt = the mm/mr/um/ef call
+    // ledger; all = aggregate. Every mark emits AFTER its own
+    // rc check carrying the rc verbatim -- a zero is a stage
+    // the wire never saw.
+    let mut w25mr_ini = 0u64;
+    let mut w25mr_rsv = 0u64;
+    let mut w25mr_map = 0u64;
+    let mut w25mr_fil = 0u64;
+    let mut w25mr_gip = 0u64;
+    let mut w25mr_zfi = 0u64;
+    let mut w25mr_blk = 0u64;
+    let mut w25mr_enm = 0u64;
+    let mut w25mr_mov = 0u64;
+    let mut w25mr_old = 0u64;
+    let mut w25mr_shr = 0u64;
+    let mut w25mr_sht = 0u64;
+    let mut w25mr_dmm = 0u64;
+    let mut w25mr_dtm = 0u64;
+    let mut w25mr_eif = 0u64;
+    let mut w25mr_eib = 0u64;
+    let mut w25mr_eiu = 0u64;
+    let mut w25mr_eid = 0u64;
+    let mut w25mr_eum = 0u64;
+    let mut w25mr_unm = 0u64;
+    let mut w25mr_cnt = 0u64;
+    let mut w25mr_all = 0u64;
+    // The cnt mark's mr=/mm=/um=/ef= fields accumulated
+    // verbatim -- the persona's per-syscall ledger.
+    let mut w25mr_mr = 0u64;
+    let mut w25mr_mm = 0u64;
+    let mut w25mr_um = 0u64;
+    let mut w25mr_ef = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -18571,6 +18635,84 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25sr all ") {
                                             w25sr_all += 1;
+                                        }
+                                        // W25 (mremap): the
+                                        // persona's stage marks
+                                        // (`w25mr <stage>`) --
+                                        // every mark emits
+                                        // AFTER its own rc
+                                        // check, so no
+                                        // fail-mark exclusion
+                                        // exists.
+                                        if uart.line(n).contains("w25mr ini ") {
+                                            w25mr_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25mr rsv ") {
+                                            w25mr_rsv += 1;
+                                        }
+                                        if uart.line(n).contains("w25mr map ") {
+                                            w25mr_map += 1;
+                                        }
+                                        if uart.line(n).contains("w25mr fil ") {
+                                            w25mr_fil += 1;
+                                        }
+                                        if uart.line(n).contains("w25mr gip ") {
+                                            w25mr_gip += 1;
+                                        }
+                                        if uart.line(n).contains("w25mr zfi ") {
+                                            w25mr_zfi += 1;
+                                        }
+                                        if uart.line(n).contains("w25mr blk ") {
+                                            w25mr_blk += 1;
+                                        }
+                                        if uart.line(n).contains("w25mr enm ") {
+                                            w25mr_enm += 1;
+                                        }
+                                        if uart.line(n).contains("w25mr mov ") {
+                                            w25mr_mov += 1;
+                                        }
+                                        if uart.line(n).contains("w25mr old ") {
+                                            w25mr_old += 1;
+                                        }
+                                        if uart.line(n).contains("w25mr shr ") {
+                                            w25mr_shr += 1;
+                                        }
+                                        if uart.line(n).contains("w25mr sht ") {
+                                            w25mr_sht += 1;
+                                        }
+                                        if uart.line(n).contains("w25mr dmm ") {
+                                            w25mr_dmm += 1;
+                                        }
+                                        if uart.line(n).contains("w25mr dtm ") {
+                                            w25mr_dtm += 1;
+                                        }
+                                        if uart.line(n).contains("w25mr eif ") {
+                                            w25mr_eif += 1;
+                                        }
+                                        if uart.line(n).contains("w25mr eib ") {
+                                            w25mr_eib += 1;
+                                        }
+                                        if uart.line(n).contains("w25mr eiu ") {
+                                            w25mr_eiu += 1;
+                                        }
+                                        if uart.line(n).contains("w25mr eid ") {
+                                            w25mr_eid += 1;
+                                        }
+                                        if uart.line(n).contains("w25mr eum ") {
+                                            w25mr_eum += 1;
+                                        }
+                                        if uart.line(n).contains("w25mr unm ") {
+                                            w25mr_unm += 1;
+                                        }
+                                        if uart.line(n).contains("w25mr cnt ") {
+                                            w25mr_cnt += 1;
+                                            w25mr_mr += w25mr_dec_field(uart.line(n), "mr=");
+                                            w25mr_mm += w25mr_dec_field(uart.line(n), "mm=");
+                                            w25mr_um += w25mr_dec_field(uart.line(n), "um=");
+                                            w25mr_ef += w25mr_dec_field(uart.line(n), "ef=");
+                                        }
+                                        if uart.line(n).contains("w25mr all ") {
+                                            w25mr_all += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -24458,6 +24600,80 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25sr all ") {
             w25sr_all += 1;
         }
+        // W25 (mremap): the persona's stage marks (`w25mr
+        // <stage>`), tail-flush mirror of the THR-line arm --
+        // every mark emits after its own rc check, so no
+        // fail-mark exclusion exists.
+        if uart.line(uart.pending()).contains("w25mr ini ") {
+            w25mr_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mr rsv ") {
+            w25mr_rsv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mr map ") {
+            w25mr_map += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mr fil ") {
+            w25mr_fil += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mr gip ") {
+            w25mr_gip += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mr zfi ") {
+            w25mr_zfi += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mr blk ") {
+            w25mr_blk += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mr enm ") {
+            w25mr_enm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mr mov ") {
+            w25mr_mov += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mr old ") {
+            w25mr_old += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mr shr ") {
+            w25mr_shr += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mr sht ") {
+            w25mr_sht += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mr dmm ") {
+            w25mr_dmm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mr dtm ") {
+            w25mr_dtm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mr eif ") {
+            w25mr_eif += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mr eib ") {
+            w25mr_eib += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mr eiu ") {
+            w25mr_eiu += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mr eid ") {
+            w25mr_eid += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mr eum ") {
+            w25mr_eum += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mr unm ") {
+            w25mr_unm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mr cnt ") {
+            w25mr_cnt += 1;
+            w25mr_mr += w25mr_dec_field(uart.line(uart.pending()), "mr=");
+            w25mr_mm += w25mr_dec_field(uart.line(uart.pending()), "mm=");
+            w25mr_um += w25mr_dec_field(uart.line(uart.pending()), "um=");
+            w25mr_ef += w25mr_dec_field(uart.line(uart.pending()), "ef=");
+        }
+        if uart.line(uart.pending()).contains("w25mr all ") {
+            w25mr_all += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -27153,6 +27369,70 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25sr_rm);
     print(" rf=");
     print_u64(w25sr_rf);
+    print("\n");
+
+    // W25 (mremap): the mremap persona census (ini = identity,
+    // rsv/map/fil = the hole + base map + fill, gip/zfi = the
+    // grow-in-place + grown-half zero-fill, blk/enm/mov/old =
+    // the blocker, the -ENOMEM door, the MAYMOVE relocation and
+    // the old VA's -EFAULT probes, shr/sht = the shrink and the
+    // released tail's -EFAULT, dmm/dtm = the DONTUNMAP
+    // same-size move, eif/eib/eiu/eid = the -EINVAL doors, eum
+    // = the -EFAULT unmapped-old door, unm = the teardown,
+    // cnt = the call ledger, all = aggregate). mr/mm/um/ef are
+    // the cnt mark's verbatim per-syscall + probe fields.
+    print("[vmm_smoke] w25mr done: ini=");
+    print_u64(w25mr_ini);
+    print(" rsv=");
+    print_u64(w25mr_rsv);
+    print(" map=");
+    print_u64(w25mr_map);
+    print(" fil=");
+    print_u64(w25mr_fil);
+    print(" gip=");
+    print_u64(w25mr_gip);
+    print(" zfi=");
+    print_u64(w25mr_zfi);
+    print(" blk=");
+    print_u64(w25mr_blk);
+    print(" enm=");
+    print_u64(w25mr_enm);
+    print(" mov=");
+    print_u64(w25mr_mov);
+    print(" old=");
+    print_u64(w25mr_old);
+    print(" shr=");
+    print_u64(w25mr_shr);
+    print(" sht=");
+    print_u64(w25mr_sht);
+    print(" dmm=");
+    print_u64(w25mr_dmm);
+    print(" dtm=");
+    print_u64(w25mr_dtm);
+    print(" eif=");
+    print_u64(w25mr_eif);
+    print(" eib=");
+    print_u64(w25mr_eib);
+    print(" eiu=");
+    print_u64(w25mr_eiu);
+    print(" eid=");
+    print_u64(w25mr_eid);
+    print(" eum=");
+    print_u64(w25mr_eum);
+    print(" unm=");
+    print_u64(w25mr_unm);
+    print(" cnt=");
+    print_u64(w25mr_cnt);
+    print(" all=");
+    print_u64(w25mr_all);
+    print(" mr=");
+    print_u64(w25mr_mr);
+    print(" mm=");
+    print_u64(w25mr_mm);
+    print(" um=");
+    print_u64(w25mr_um);
+    print(" ef=");
+    print_u64(w25mr_ef);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged

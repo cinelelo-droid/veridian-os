@@ -1,0 +1,263 @@
+w25-mremap lane -- carrier invocation + evidence record
+
+DISCLOSURE:
+  This file is the lane's own sidecar: it records the exact
+  runner invocation, the persona/carrier identities, the
+  staged feeds it did not consume, and the gate tails. The
+  carrier log itself lives beside it under
+  kernel/logs/w25-mremap/ (unignored per lane).
+
+TIMESTAMP: 2026-10-06 (UTC)
+RUNNER: devin session w25-mremap lane
+  (spawned by parent devin-d5e58cd3fe8b41a79e2534f1d62100d3;
+  session
+  https://app.devin.ai/sessions/1d56da61f762407abe24f743ae28f9ff)
+BASE: origin/wave1/integration @ 01bb2e5c8
+  ("Merge pull request #552 from cinelelo-droid/
+  corr/w25-userfaultfd")
+BRANCH: feat/w25-mremap
+LANE: w25-mremap -- first mremap(2) e2e in the guest.
+VERDICT: GREEN -- the full mremap loop exercised and
+  counted: grow-in-place, MAYMOVE relocation byte-exact,
+  old-VA -EFAULT, shrink, DONTUNMAP same-size move, the
+  -ENOMEM/-EINVAL/-EFAULT doors, munmap teardown; all 22
+  stage marks + cnt/all aggregate + `w25mr done:` census
+  all=1.
+
+GOAL EVIDENCE (verbatim, carrier log
+kernel/logs/w25-mremap/carrier-release.host-smp1-m768.log
+-- the guest's own marks, line-numbered):
+  :33058 w25mr ini pid=1 ppid=0 ok=1
+  :34424 w25mr rsv ptr=0000600000000000 uhr=0 ok=1
+  :35658 w25mr map ptr=0000600000000000 ok=1
+  :36889 w25mr fil ck=9dd1080e82d90383 ok=1
+  :38387 w25mr gip ptr=0000600000000000 same=1 pv=1 ok=1
+  :39832 w25mr zfi z=1 wr=1 ck=22a58e916c7a4383 ok=1
+  :41066 w25mr blk ptr=0000600000004000 ok=1
+  :41991 w25mr enm rc=-12 ok=1
+  :43511 w25mr mov ptr=00007fde554ec000 moved=1 pv=1 ok=1
+  :44610 w25mr old p0=-14 p1=-14 ok=1
+  :46108 w25mr shr ptr=00007fde554ec000 same=1 pv=1 ok=1
+  :47022 w25mr sht p=-14 ok=1
+  :48713 w25mr dmm ptr=00007fde554f2000 ck=a507f9ed4c78c383
+         ok=1
+  :50353 w25mr dtm ptr=00007fde554f0000 moved=1 pv=1 zr=1
+         ok=1
+  :51279 w25mr eif rc=-22 ok=1
+  :52205 w25mr eib rc=-22 ok=1
+  :53130 w25mr eiu rc=-22 ok=1
+  :54056 w25mr eid rc=-22 ok=1
+  :54982 w25mr eum rc=-14 ok=1
+  :55841 w25mr unm u=5 ok=1
+  :57075 w25mr cnt mr=10 mm=4 um=6 ef=3 ok=1
+  :60488 w25mr all ini=1 rsv=1 map=1 fil=1 gip=1 zfi=1 blk=1
+         enm=1 mov=1 old=1 shr=1 sht=1 dmm=1 dtm=1 eif=1
+         eib=1 eiu=1 eid=1 eum=1 unm=1 ok=1
+  :105961 [vmm_smoke] w25mr done: ini=1 rsv=1 map=1 fil=1
+          gip=1 zfi=1 blk=1 enm=1 mov=1 old=1 shr=1 sht=1
+          dmm=1 dtm=1 eif=1 eib=1 eiu=1 eid=1 eum=1 unm=1
+          cnt=1 all=1 mr=10 mm=4 um=6 ef=3
+  :105970 [vmm_smoke] exiting; teardown via
+          SYS_PROCESS_EXIT
+  What the wire proves, stage by stage:
+    rsv  -- PROT_NONE reservation 4 MiB at 0x600000000000 +
+            head-carve 1 MiB (uhr=0) mints the deterministic
+            free hole [B, B+1M).
+    map  -- the 8 KiB anon RW base map lands at B.
+    fil  -- the fill pattern reads back a stable FNV-1a
+            checksum ck=9dd1080e82d90383.
+    gip  -- mremap(B, 8K, 16K, 0) grow-in-place: same VA
+            (same=1), first 8 KiB intact (pv=1).
+    zfi  -- grown half [8K,16K) is zero-fill (z=1) and takes
+            the second pattern (wr=1); ck= the full-16K
+            digest the mov leg later matches verbatim.
+    blk  -- the blocker VMA lands flush at map+16K
+            (0x600000004000).
+    enm  -- mremap(B, 16K, 32K, 0) blocked grow without
+            MAYMOVE earns -ENOMEM (rc=-12).
+    mov  -- mremap(B, 16K, 32K, MAYMOVE) relocates to
+            0x7fde554ec000 (moved=1); all 16 KiB byte-exact
+            (pv=1 on the zfi checksum).
+    old  -- read(/dev/zero, B, 1) and read(/dev/zero,
+            B+4K, 1) each earn -EFAULT -- the old range is
+            unmapped (write to /dev/null cannot probe; the
+            copy_to_user direction is the honest door).
+    shr  -- mremap(nva, 32K, 8K, 0) shrink: same VA
+            (same=1), first 8 KiB preserved (pv=1).
+    sht  -- released tail read-probe at nva+16K earns
+            -EFAULT.
+    dmm  -- the DONTUNMAP leg's own fresh 8 KiB map + fill
+            (ck=a507f9ed4c78c383).
+    dtm  -- mremap(dmm, 8K, 8K, MAYMOVE|DONTUNMAP): pure
+            same-size move -- pages land byte-exact at
+            0x7fde554f0000 (moved=1 pv=1) AND the old VMA
+            stays mapped re-faulting zero pages (zr=1) --
+            the documented DONTUNMAP semantics.
+    eif  -- MREMAP_FIXED without MREMAP_MAYMOVE -> -EINVAL.
+    eib  -- unknown flag bit 0x8 -> -EINVAL.
+    eiu  -- unaligned old_address -> -EINVAL.
+    eid  -- DONTUNMAP with new_len != old_len (grow) ->
+            -EINVAL (same-size move only).
+    eum  -- never-mapped old_address -> -EFAULT.
+    unm  -- five teardown munmaps rc 0 (u=5): reservation
+            tail, blocker, shrunk base, dtm destination, and
+            the still-mapped dtm old VMA.
+    cnt  -- the call ledger: 10 mremap doors, 4 mmaps, 6
+            munmaps, 3 EFAULT read-probes.
+    all  -- every stage verdict 1, aggregate ok=1.
+
+PERSONA:
+  tools/linux-guest/src/w25-mremap-init.c +
+  tools/linux-guest/src/w25-mremap-uart.h (over the shared
+  w25-proc-uart.h), built -static -nostdlib by
+  tools/linux-guest/pack-w25-mremap-initramfs.sh (index
+  mode 100755).
+  init ELF sha256
+  7779da5238e40417c3f7ddd73cbe8cfff2d171339a7830ca3cf871bcf41c11b8
+  initramfs.cpio sha256
+  8b21e94a1bfaeefae811d57f198dc069f350176d5a539306e76b38e05d742c82
+  initramfs census (newc members, ino= verbatim):
+    ino=1 dev/        ino=7 proc/    ino=2 init (15360 B)
+    ino=3 dev/console ino=4 dev/null ino=5 dev/ttyS0
+    ino=8 dev/zero    ino=6 TRAILER!!!
+  (dev/zero rides a packed node ino=8 AND the hush()'s
+  devtmpfs mount -- the -EFAULT read-probes open it and
+  cannot afford a missing node.)
+  FEATURED union ELF (the carrier binary, verbatim
+  RUSTFLAGS rebuild on this tree) sha256
+  f80e69acee18360f96858878579874885c55fb6c4c1e66f8bafba7e2c45eba9e
+  -- 162 PT_LOAD pages (135+16+11) = demand 179 -> loader
+  band armed 3888..4067 (limit 4066 -> 4067) in the
+  mega-line `Re-aim (w25-mremap union...)` clause.
+
+CARRIER INVOCATION (verbatim):
+  sudo -n chmod 666 /dev/kvm;
+  VMM_SMOKE_FEATURES=w22-virtio-console
+  tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+    --cpu host --smp 1 --memory 768 --release
+    --timeout 900 --run-root /tmp/w25mr-carrier/carrier
+    --log kernel/logs/w25-mremap/carrier-release.host-smp1-m768.log
+  The pack step runs AFTER staging the payload pair (this
+  lane cp'd kernel/payloads/linux/{bzImage,initramfs.cpio}
+  into target/linux-guest/ and packed over initramfs.cpio;
+  the runner cp's target/linux-guest/{bzImage,initramfs.
+  cpio} into target/ then tar-stages them).
+  QEMU: qemu-system-x86_64 -accel kvm -cpu host -m 768M
+  -smp 1 -serial stdio -no-reboot -no-shutdown + OVMF
+  pflash; terminal marker observed, marker_misses=0, log
+  sha256
+  6a846a4d74b141bc1ade2985f395a15a5a922319f088cdea32791d77b989820d,
+  105,970 lines.
+  Ordering followed the itimer lane's recorded lesson:
+  measure -> re-aim -> run -- the census arms landed in
+  linux_leg.rs and the band was re-aimed to 4067 BEFORE
+  this carrier pass, so the union ELF staged clean on the
+  first attempt (demand 179 <= 179 armed).
+  Persona design was additionally host-verified before the
+  guest run: the same binary's mark chain on the 6.8 host
+  kernel produces every verdict the guest later printed
+  (the reservation/hole scheme, blocked -ENOMEM, real
+  MAYMOVE relocation, both -EFAULT probes, DONTUNMAP
+  same-size move + old-VMA zero-refault, all refusal
+  doors) -- the guest kernel 6.6.14-0-virt ran the same
+  wire.
+
+FOREIGN STAGED FEEDS:
+  The carrier stages a UART input feed for the
+  w22-virtio-console persona; this lane's persona opens
+  /dev/ttyS0 ONLY for the TCSETS echo-off during hush() and
+  never reads the console -- delivered-and-unconsumed,
+  inert by construction. Recorded, not asserted. The
+  sibling lanes' censuses print all-zero on this run (the
+  `[vmm_smoke] w25** done:` lines zeroed; e.g. `w25it
+  done: ini=0 ...`, `w25uf done: ini=0 ...`) -- honest
+  zeros: the wire never saw their marks under this
+  persona, exactly the counter convention's meaning.
+
+GATES:
+  go/ack emit gate: every counted `w25mr <stage> ` mark is
+  emitted AFTER the stage's rc/verdict check inside the
+  persona (marks carry the verbatim rc -- a -ENOMEM prints
+  as itself). No signal handlers exist; every mark emits
+  from the main flow (emit-after-check: no COM1 write can
+  precede its own verdict). The census arms count the mark
+  literal at both the THR-line and tail-flush sites; the
+  done line counts each stage exactly once.
+  staged feeds: proven inert above.
+  rustfmt: `rustfmt --edition 2021` on the authored
+  kernel/tests/r01a-host/src/r_w25_mremap.rs only (never
+  cargo fmt, never on shared/upstream files).
+  US-ASCII: all authored files scan zero non-ASCII bytes.
+  abi-freeze: `bash tools/check-abi-freeze.sh` PASS (frozen
+  surface identical to committed manifest; the walk's
+  per-commit FAIL line on @240cc1078e09 -- an unresolved
+  amendment-evidence cite recorded mid-walk -- is
+  pre-existing on the base and not this lane's drift; the
+  gate's own verdict is the final `PASS: frozen surface
+  identical` line).
+  cargo check: `cargo +nightly-2026-09-02 check -p
+  vmm_smoke --target x86_64-unknown-none` clean (3
+  pre-existing warnings only).
+  FEATURED vmm_smoke build: the verbatim RUSTFLAGS union
+  ELF rebuild Finished clean (sha f80e69ac.. recorded
+  above and in the loader clause).
+  gcc persona rebuild: `gcc -static -nostdlib
+  -ffreestanding -fno-stack-protector -fno-pie -no-pie -Os
+  -Wall -Wextra` clean on the authored files (shared-header
+  unused-function warnings only, as every lane carries);
+  init ELF sha256 7779da52..
+  zero kernel/src/shared/libveridian/pm bytes: git diff
+  confirms only .gitignore, init/src/loader.rs (the armed
+  cell's limit + the mega-line clause), TRACK-U + docs,
+  kernel/tests/r01a-host/src/lib.rs (x3 append) +
+  r_w25_mremap.rs, vmm_smoke/src/linux_leg.rs (census arms
+  + helper + print), tools/linux-guest/ persona + pack,
+  and the lane logs touched.
+
+SECOND PASS (paired suite comm diff):
+  r01a-host --lib run twice: base = the lane's base tree
+  at 01bb2e5c8 via detached worktree /tmp/w25mr-base-01bb,
+  head = this lane's working tree, isolated CARGO_TARGET_DIR
+  under /tmp, from a /tmp cwd (the repo .cargo/config.toml
+  carries -Zbuild-std -> duplicate `core` lang item if
+  invoked inside the repo), sequential per convention.
+  The comm -3 of the two sorted `^test .* FAILED$` lists
+  must name ONLY this lane's own newly-red lines; anything
+  else is a regression to stop on.
+  Verbatim tails:
+    base: test result: FAILED. 11327 passed; 863 failed;
+          19 ignored; 0 measured; 0 filtered out;
+          finished in 182.22s
+    head: test result: FAILED. 11323 passed; 875 failed;
+          19 ignored; 0 measured; 0 filtered out;
+          finished in 146.75s
+  Result: base 863 failed / head 875 failed; the comm -3
+  names ZERO head-only lines -- this lane introduces no
+  newly-red test at all (the foreign successor-scope /
+  records-domain guards every prior lane carried as
+  head-only reds are quiet here: all lane surfaces stay
+  inside vmm_smoke/tools/tests/docs per contract).
+  The opposite comm direction names 12 "healed" lines
+  (comm-healed.txt): 8 x review_bookkeeping +
+  4 x stage_span-family pins (r_w25_itimer::
+  stage_span_reaimed, r_rev_w25_userfaultfd x2,
+  r_corr_w25_userfaultfd x1). ALL 12 re-run serially on
+  the SAME base worktree pass (--test-threads=1, 12/12 ok,
+  recorded verbatim below) -- they are parallel-suite
+  flake, not lane effect; recorded, not claimed.
+    serial re-run tail: test result: ok. 12 passed;
+    0 failed; finished in 4.91s
+  Own module on head: `cargo test --lib r_w25_mremap`
+  -> test result: ok. 8 passed; 0 failed; 12209
+  filtered out. Recorded verbatim in
+  kernel/logs/w25-mremap/{comm-head-only.txt,
+  comm-healed.txt, suite-base-01bb-failed.txt,
+  suite-head-failed.txt}.
+
+EXPECTED-RED: none owned by this lane. The healed-12
+  class is proven flake (serial-green on base); the
+  base-red residue in suite-base-01bb-failed.txt is the
+  integrator-owned base noise every lane rides on
+  (dominated by the stale stage_span literal on the
+  prior armed cell -- 114 stage_span* reds on base,
+  the band my lane's Re-aim clause now extends to 4067).

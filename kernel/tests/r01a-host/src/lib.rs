@@ -12470,6 +12470,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_mmap_fault", /* Re-aim (w25-mmap-fault): this lane's pin mod admitted sorted */
         "r_w25_mount_api", /* Re-aim (w25-mount-api): this lane's pin mod admitted sorted */
         "r_w25_mount_fs", /* Re-aim (w25-mount-fs): this lane's pin mod admitted sorted */
+        "r_w25_mremap", /* Re-aim (w25-mremap): this lane's pin mod admitted sorted */
         "r_w25_netlink_route", /* Re-aim (w25-netlink-route): this lane's pin mod admitted sorted */
         "r_w25_openat2", /* Re-aim (w25-openat2): this lane's pin mod admitted sorted */
         "r_w25_pidfd", /* Re-aim (w25-pidfd): this lane's pin mod admitted sorted */
@@ -13524,6 +13525,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-mount-api |", /* Re-aim (corr-w25-mount-api): corr ledger row admitted sorted (pair-adjacent to the rev row) */
         "| w25-mount-fs |", /* Re-aim (w25-mount-fs): this lane's ledger row admitted sorted */
         "| w25-mount-fs-rev |", /* Re-aim (rev-w25-mount-fs): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-mremap |", /* Re-aim (w25-mremap): this lane's ledger row admitted sorted */
         "| w25-netlink-route |", /* Re-aim (w25-netlink-route): this lane's ledger row admitted sorted */
         "| w25-netlink-route-rev |", /* Re-aim (rev-w25-netlink-route): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-netlink-route |", /* Re-aim (corr-w25-netlink-route): corr ledger row admitted sorted (pair-adjacent to the review row) */
@@ -25960,3 +25962,22 @@ pub mod r_rev_w25_itimer;
 // hatch.
 /* Re-aim (corr-w25-ept-fixes): this lane's END decl */
 pub mod r_corr_w25_ept_fixes;
+
+// w25-mremap -- the mremap(2) loop: reservation-carved hole
+// -> grow-in-place -> blocked -ENOMEM -> MAYMOVE relocation
+// (byte-exact, old VA -EFAULT) -> shrink -> DONTUNMAP
+// same-size move -> -EINVAL/-EFAULT doors -> munmap. Persona
+// tools/linux-guest/src/w25-mremap-init.c on the shared
+// w25-proc-uart.h + lane w25-mremap-uart.h, pack
+// tools/linux-guest/pack-w25-mremap-initramfs.sh mode 0755;
+// evidence
+// kernel/logs/w25-mremap/carrier-release.host-smp1-m768.log
+// + sidecar
+// kernel/logs/solo-integration/w25-mremap.cmd.txt; pins
+// kernel/tests/r01a-host/src/r_w25_mremap.rs; lane doc
+// docs/tracku/W25_MREMAP.md; gitignore
+// !kernel/logs/w25-mremap/**/*.{log,txt}. TRACK-U +1 END
+// row | w25-mremap |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-mremap): this lane's END decl */
+pub mod r_w25_mremap;

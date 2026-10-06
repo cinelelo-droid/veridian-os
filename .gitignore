@@ -1657,3 +1657,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/rev-w25-itimer/).
 !kernel/logs/rev-w25-itimer/**/*.log
 !kernel/logs/rev-w25-itimer/**/*.txt
+
+# w25-mremap lane's carrier + gate logs (see
+# kernel/logs/w25-mremap/).
+!kernel/logs/w25-mremap/**/*.log
+!kernel/logs/w25-mremap/**/*.txt
