@@ -12477,6 +12477,7 @@ pub fn successor_admits(label: &str) -> bool {
 
         "r_w25_rtc_wallclock", /* Re-aim (w25-rtc-wallclock): this lane's pin mod admitted sorted */
         "r_w25_sched", /* Re-aim (w25-sched): this lane's pin mod admitted sorted */ /* Re-aim (corr-w25-sched): F-W25SD-REV-2 -- seat re-sorted from admission order (was after seccomp) */
+        "r_w25_scm_rights", /* Re-aim (w25-scm-rights): this lane's pin mod admitted sorted */
         "r_w25_seccomp", /* Re-aim (w25-seccomp): this lane's pin mod admitted sorted */
         "r_w25_signal_delivery", /* Re-aim (w25-signal-delivery): this lane's pin mod admitted sorted */
         "r_w25_signalfd", /* Re-aim (w25-signalfd): this lane's pin mod admitted sorted */
@@ -13539,6 +13540,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-rtc-wallclock |", /* Re-aim (w25-rtc-wallclock): this lane's ledger row admitted sorted */
         "| w25-rtc-wallclock-rev |", /* Re-aim (rev-w25-rtc-wallclock): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-sched |", /* Re-aim (w25-sched): this lane's ledger row admitted sorted */ /* Re-aim (corr-w25-sched): F-W25SD-REV-2 -- seat re-sorted from admission order (was after seccomp) */
+        "| w25-scm-rights |", /* Re-aim (w25-scm-rights): this lane's ledger row admitted sorted */
         "| w25-seccomp |", /* Re-aim (w25-seccomp): this lane's ledger row admitted sorted */
         "| w25-seccomp-rev |", /* Re-aim (rev-w25-seccomp): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-seccomp |", /* Re-aim (corr-w25-seccomp): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -25821,3 +25823,24 @@ pub mod r_rev_w25_userfaultfd;
 // successor_admits hatch.
 /* Re-aim (corr-w25-xattr): this lane's END decl */
 pub mod r_corr_w25_xattr;
+
+// LANE w25-scm-rights -- the first dedicated SCM_RIGHTS
+// fd-passing e2e leg: socketpair(AF_UNIX, SOCK_DGRAM),
+// sendmsg/recvmsg ancillary cmessages (multi-fd cmsg,
+// send-side multi-cmsg coalescing, MSG_CMSG_CLOEXEC,
+// level-gate drop, MSG_CTRUNC, unknown-type -EINVAL).
+// Persona tools/linux-guest/src/w25-scm-rights-init.c,
+// door header tools/linux-guest/src/w25-scm-rights-uart.h
+// over shared tools/linux-guest/src/w25-proc-uart.h; pack
+// tools/linux-guest/pack-w25-scm-rights-initramfs.sh mode
+// 0755; census `w25sr` arms + `w25sr done:` print appended
+// after w25uf in vmm_smoke/src/linux_leg.rs; carrier
+// kernel/logs/w25-scm-rights/carrier-release.host-smp1-m768.log;
+// sidecar kernel/logs/solo-integration/w25-scm-rights.cmd.txt;
+// pins kernel/tests/r01a-host/src/r_w25_scm_rights.rs; lane
+// doc docs/tracku/W25_SCM_RIGHTS.md; .gitignore +2
+// !kernel/logs/w25-scm-rights/**/*.{log,txt}. TRACK-U +1
+// END row | w25-scm-rights |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-scm-rights): this lane's END decl */
+pub mod r_w25_scm_rights;
