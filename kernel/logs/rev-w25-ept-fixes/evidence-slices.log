@@ -1,8 +1,26 @@
 === rev-w25-ept-fixes evidence slices 2026-10-06T09:36:36Z ===
 
 == SLICE 1: translate_gpa guard == translate() bound (flat-identical) ==
-        if gpa >= crate::vm::GUEST_PHYS_LIMIT {
-            }
+-- kernel/src/arch/x86_64/vmx.rs:984-992 (translate bound) --
+984:     /// address. `pub(crate)` for R0.5 test/diagnostic paths.
+985:     pub(crate) fn translate(&self, gpa: u64) -> Option<PhysAddr> {
+986:         // F-VMM-1-1: a gpa outside the named space cannot be translated
+987:         // — the indices only name the low 48 bits.
+988:         if gpa >= crate::vm::GUEST_PHYS_LIMIT {
+989:             return None;
+990:         }
+991:         let pml4_i = ((gpa >> 39) & 0x1ff) as usize;
+992:         let pdpt_i = ((gpa >> 30) & 0x1ff) as usize;
+-- kernel/src/arch/x86_64/vmx.rs:1068-1076 (translate_gpa bound, flat-identical) --
+1068:     pub(crate) unsafe fn translate_gpa(&self, gpa: u64) -> Result<u64, ()> {
+1069:         // F-EPT-2: the same pre-index bound `translate` carries -- the
+1070:         // index derivation names only the low 48 bits, so a gpa at or
+1071:         // above the limit must not alias into the low-space walk.
+1072:         if gpa >= crate::vm::GUEST_PHYS_LIMIT {
+1073:             return Err(());
+1074:         }
+1075:         let pml4_i = ((gpa >> 39) & 0x1ff) as usize;
+1076:         let pdpt_i = ((gpa >> 30) & 0x1ff) as usize;
 
 == SLICE 2: invept_single_context vs vmclear_instruction (asm shape) ==
 unsafe fn invept_single_context(eptp: u64) -> Result<(), VmxError> {

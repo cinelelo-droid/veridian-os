@@ -1,0 +1,34 @@
+# suite-failed-diff -- comm of FAILED-name sets
+# base: detached 8233b8031 worktree; head: review tip 6867cb7f5
+# base result: FAILED. 11260 passed; 915 failed; 19 ignored
+# head result: FAILED. 11253 passed; 936 failed; 19 ignored
+# head-only (comm -13): 21 -- 4 defect_* expected-reds +
+# 3 own bootstrap (heal once evidence files landed) +
+# 14 ambient committed-delta (scope/census/bookkeeping pins
+# tripped by the new pin file + ledger rows)
+# base-only (comm -23): 0
+
+=== comm -13 (head-only) ===
+r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+r_evid1::tests::fn_body_over_slice_terminator_census
+r_evid_corr::tests::slicers_terminate_indent_aware
+r_rev_w16_unsafe_docs::tests::bookkeeping
+r_rev_w25_ept_fixes::tests::defect_m_w25ept_rev1_tracker_orphan_marker
+r_rev_w25_ept_fixes::tests::defect_m_w25ept_rev2_invept_capability_unchecked
+r_rev_w25_ept_fixes::tests::defect_n_w25ept_rev3_error_type_inconsistent
+r_rev_w25_ept_fixes::tests::defect_n_w25ept_rev4_sibling_lexical_heal_incomplete
+r_rev_w25_ept_fixes::tests::rev_bookkeeping
+r_rev_w25_ept_fixes::tests::review_doc_holds_verdict
+r_rev_w25_ept_fixes::tests::suite_second_pass_honest
+r_sweep_ext_virtq::tests::t::scope_declared_surfaces
+
+=== comm -23 (base-only) ===

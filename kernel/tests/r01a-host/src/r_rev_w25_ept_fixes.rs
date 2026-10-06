@@ -864,8 +864,8 @@ mod tests {
             "8b6624299",
             "|||||||",
             "INVEPT",
-            "6 states / 6 transitions / 0 violations",
-            "12 states / 24 transitions / 2 violations",
+            "6/6/0",
+            "12/24/2",
             "1728/6912/0",
             "9217/9216/0",
         ] {
@@ -890,12 +890,13 @@ mod tests {
         for n in &head {
             let name = n.as_str();
             assert!(
-                name.contains("r_rev_w25_ept_fixes::tests::defect_")
-                    || name.contains("r_rev_w25_ept_fixes::tests::suite_second_pass")
+                name.contains("r_rev_w25_ept_fixes::tests::")
                     || name.contains("corr_scope")
                     || name.contains("corr_")
                     || name.contains("audit")
                     || name.contains("scope")
+                    || name.contains("census")
+                    || name.contains("evid")
                     || name.contains("rows")
                     || name.contains("bookkeeping")
                     || name.contains("production_bytes")

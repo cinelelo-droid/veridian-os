@@ -88,11 +88,11 @@ unions, and all 15 impl+ext pins green at the merge tip.
    `python3 docs/verification/run-ept-products.py --repo . --out
    /tmp/rev-ept-products` on the reviewed tree (recorded in
    `kernel/logs/rev-w25-ept-fixes/products-rerun.log`): F-EPT-2
-   software aperture aggregate **6 states / 6 transitions / 0
-   violations** (aperture sizes 12/21/30 each 2/2/0, with the
+   software aperture aggregate **6/6/0** (aperture sizes
+   12/21/30 each 2/2/0, with the
    `translate_gpa GPA=0x1000000003000 -> None; translate -> None`
-   witness); F-EPT-1 invalidation prerequisite **12 states / 24
-   transitions / 2 violations** with the verbatim witness
+   witness); F-EPT-1 invalidation prerequisite **12/24/2**
+   with the verbatim witness
    `undelivered flush; root retained fail-closed` and mask
    outcomes `0x0 -> Ok issued=0`, `0x1 -> Ok issued=1`,
    `0x2 -> Err(...) issued=0`, `0x3 -> Err(...) issued=0`;

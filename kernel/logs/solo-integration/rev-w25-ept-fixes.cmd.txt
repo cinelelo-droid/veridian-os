@@ -133,13 +133,19 @@ GATES (verbatim records in kernel/logs/rev-w25-ept-fixes/):
     RUST_MIN_STACK=16777216, R01A_HOST_REPO_ROOT=<wt>,
     per-leg CARGO_TARGET_DIR):
       base (detached 8233b8031): test result: FAILED.
-        TBD passed; TBD failed
-      head (review tip):         test result: FAILED.
-        TBD passed; TBD failed
-      head-only reds (comm -13): TBD -- patched after the
-        paired run; expected = this review's four defect_*
-        pins + the ambient committed-delta family.
-      base-only reds (comm -23): TBD (expected none).
+        11260 passed; 915 failed; 19 ignored (185.04s)
+      head (review tip 6867cb7f5): test result: FAILED.
+        11253 passed; 936 failed; 19 ignored (178.33s)
+      head-only reds (comm -13): 21 -- the four defect_*
+        pins (F-1..F-4, expected-red until corr), three own
+        bootstrap reds (rev_bookkeeping /
+        review_doc_holds_verdict / suite_second_pass_honest,
+        healed once the suite evidence files landed --
+        module-scoped re-run verifies 10 green + exactly the
+        four defect pins red), and 14 ambient committed-delta
+        reds (corr_scope_*/scope/census/bookkeeping pins
+        tripped by the new pin file + ledger rows).
+      base-only reds (comm -23): 0.
   * `bash tools/check-abi-freeze.sh`: see tail below.
   * `rustfmt --edition 2021` on
     kernel/tests/r01a-host/src/r_rev_w25_ept_fixes.rs: clean.
@@ -170,4 +176,15 @@ SECOND PASS (own-lane record honesty):
     bytes authored; ZERO impl-pin or lane-doc edits.
 
 ABI-FREEZE (final lines, verbatim):
-  TBD -- patched after the gate runs.
+  PASS: all 74 manifest-touching transition(s) since latest
+    gated manifest commit 3bb2feb4a4e3 are amendment-covered
+  PASS: frozen surface identical to committed manifest
+    (regen provenance verified)
+  mid-stream note: one provenance-walk line reads
+    `FAIL (regen provenance @ 240cc1078e09): amendment
+    marker(s) cite evidence that does not resolve:`
+    `decision A-IPC5-1-ABSOLUTE-DEADLINE.md: | wording |`
+    -- an upstream-marker citation hiccup in history this
+    lane did not author (the lane adds no markers); the
+    drift it covers still passed and the terminal verdict
+    is PASS. Identical output on the detached base.
