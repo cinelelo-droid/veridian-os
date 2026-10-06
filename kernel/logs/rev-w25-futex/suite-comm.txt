@@ -1,0 +1,56 @@
+=== paired r01a-host suite (cd /tmp; RUST_MIN_STACK=16777216;
+    R01A_HOST_REPO_ROOT=<wt>; per-leg CARGO_TARGET_DIR;
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib)
+
+base  (detached 6aa9cb563 = a404731f9~1): 11585 passed / 886 failed / 21 ignored (195.21s)
+head  (this lane's tree @64700c0dc + authored files): 11615 passed / 884 failed / 21 ignored (195.15s)
+
+head-only reds (suite-failed-diff.txt, 5):
+  r_rev_w25_futex::tests::defect_n_w25fu_rev1_fail_mark_not_skipped
+      -- this lane's defect pin, EXPECTED-RED until corr lands the FIXED prose.
+  r_rev_w25_futex::tests::review_surfaces_present
+      -- self-bootstrap red: asserts kernel/logs/solo-integration/
+         rev-w25-futex.cmd.txt exists; this sidecar is written after
+         the run. The module-scoped re-run (see sidecar GATES) is the
+         healing evidence.
+  r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+      -- ambient committed-delta supersession: the pin resolves
+         `git rev-list --merges -n1 HEAD`; at head that is the w25-futex
+         merge a404731f9 whose lane-authored tools/vmm_smoke/init bytes
+         are unowned relative to the w21 lane's window.
+  r_rev_w21_console_open::tests::zero_unowned_production_bytes
+      -- same class: rev-list last-merge window now resolves to the
+         reviewed merge.
+  r_rev_w25_sched::tests::impl_bookkeeping_verbatim
+      -- ambient committed-delta supersession: asserts TRACK-U's END
+         row is `| w25-sched-rev |`; this lane's `| w25-futex-rev |`
+         append displaced it (the pin's own comment anticipates
+         chronological-append churn).
+
+healed (suite-healed-diff.txt, 7):
+  r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+      -- ambient window artifact: red at the merge-parent base, green
+         at head (same class the fsync-dir review recorded).
+  r_rev_w25_itimer::tests::defect_n_w25it_rev4_stage_span_provenance
+  r_rev_w25_userfaultfd::tests::defect_C_w25uf_rev1_stage_span_under_armed
+      -- expected-red defect pins healed by the reviewed merge's own
+         graft: the armed band moved to 3888..4075.
+  r_rev_w25_mount_api::tests::stage_span_chain_verbatim
+  r_rev_w25_netlink_route::tests::stage_span_chain_verbatim
+  r_rev_w25_process_vm::tests::stage_span_chain_verbatim
+      -- armed-sha/demand pins superseded at the merge parent, green at
+         head: the integrator heal 64700c0dc re-anchored their literals
+         to the merged-tip measure dc2b8661../187.
+  r_rev_w25_mremap::tests::census_machinery_verbatim
+      -- census arm line literals superseded by the w25-futex census
+         graft, re-anchored at head.
+
+All nineteen green pins of this lane pass at head:
+  merge_identity_verbatim, carrier_identity_verbatim,
+  mark_offsets_verbatim, field_decodes_verbatim, wire_order_verbatim,
+  emit_after_check, census_machinery_intact, persona_door_counts,
+  uapi_constants_verbatim, host_probe_evidence_holds,
+  pack_script_byte_exact, stage_span_chain_verbatim,
+  foreign_census_state, novelty_re_derived, suite_records_hold,
+  lane_bookkeeping_intact, impl_pin_holds_its_claims, rev_bookkeeping.
+  (review_surfaces_present heals once this sidecar lands -- see above.)
