@@ -11175,6 +11175,22 @@ fn w25fa_dec_field(line: &str, name: &str) -> u64 {
     v
 }
 
+/// W25 (fsync-dir): decimal-field extractor for the `w25fsd cnt`
+/// ledger (fs=/fd=/dr=/rn=) -- same contract as w25fa_dec_field.
+fn w25fsd_dec_field(line: &str, name: &str) -> u64 {
+    let bytes = line.as_bytes();
+    let Some(off) = line.find(name) else {
+        return 0;
+    };
+    let mut v = 0u64;
+    let mut i = off + name.len();
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        v = v * 10 + (bytes[i] - b'0') as u64;
+        i += 1;
+    }
+    v
+}
+
 /// The run leg: returns after the guest halts/shuts down, the bound
 /// trips, or the count of named wedge exits crosses their caps.
 pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
@@ -14003,6 +14019,43 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25fa_wr = 0u64;
     let mut w25fa_pr = 0u64;
     let mut w25fa_cl = 0u64;
+    // W25 (fsync-dir): the fsync(2)/fdatasync(2)-on-dirfd
+    // persona's stage marks (`w25fsd <stage>`). ini = persona
+    // identity; mkd = the scratch-dir mkdir; dfd = the
+    // O_RDONLY|O_DIRECTORY dirfd open; crt = the O_CREAT file
+    // inside the watched dir; fsy = fsync(dirfd) rc=0 + the
+    // getdents64 dirent readback (the create's dirent flushed);
+    // rnm = the rename inside the dir + dirent post-scan; fda =
+    // fdatasync(dirfd) rc=0 + readback; unl = the unlink + dirfd
+    // fsync + gone/kept dirent readback; fil = fsync on a
+    // regular-file fd rc=0 baseline; ebf/eiv = the -EBADF
+    // closed-dirfd and -EINVAL pipe-fd refusal doors; ero = the
+    // -EROFS ro-mount door (mount rc recorded verbatim); cls =
+    // close/unlink/rmdir teardown; cnt = the fs/fd/dr/rn call
+    // ledger; all = aggregate. Every mark emits AFTER its own
+    // rc check carrying the rc verbatim -- a zero is a stage
+    // the wire never saw.
+    let mut w25fsd_ini = 0u64;
+    let mut w25fsd_mkd = 0u64;
+    let mut w25fsd_dfd = 0u64;
+    let mut w25fsd_crt = 0u64;
+    let mut w25fsd_fsy = 0u64;
+    let mut w25fsd_rnm = 0u64;
+    let mut w25fsd_fda = 0u64;
+    let mut w25fsd_unl = 0u64;
+    let mut w25fsd_fil = 0u64;
+    let mut w25fsd_ebf = 0u64;
+    let mut w25fsd_eiv = 0u64;
+    let mut w25fsd_ero = 0u64;
+    let mut w25fsd_cls = 0u64;
+    let mut w25fsd_cnt = 0u64;
+    let mut w25fsd_all = 0u64;
+    // The cnt mark's fs=/fd=/dr=/rn= fields accumulated
+    // verbatim -- the persona's per-syscall ledger.
+    let mut w25fsd_fs = 0u64;
+    let mut w25fsd_fd = 0u64;
+    let mut w25fsd_dr = 0u64;
+    let mut w25fsd_rn = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -19094,6 +19147,59 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25fa all ") {
                                             w25fa_all += 1;
+                                        }
+                                        // W25 (fsync-dir): the
+                                        // dirfd-flush persona's
+                                        // stage marks (`w25fsd
+                                        // <stage>`).
+                                        if uart.line(n).contains("w25fsd ini ") {
+                                            w25fsd_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25fsd mkd ") {
+                                            w25fsd_mkd += 1;
+                                        }
+                                        if uart.line(n).contains("w25fsd dfd ") {
+                                            w25fsd_dfd += 1;
+                                        }
+                                        if uart.line(n).contains("w25fsd crt ") {
+                                            w25fsd_crt += 1;
+                                        }
+                                        if uart.line(n).contains("w25fsd fsy ") {
+                                            w25fsd_fsy += 1;
+                                        }
+                                        if uart.line(n).contains("w25fsd rnm ") {
+                                            w25fsd_rnm += 1;
+                                        }
+                                        if uart.line(n).contains("w25fsd fda ") {
+                                            w25fsd_fda += 1;
+                                        }
+                                        if uart.line(n).contains("w25fsd unl ") {
+                                            w25fsd_unl += 1;
+                                        }
+                                        if uart.line(n).contains("w25fsd fil ") {
+                                            w25fsd_fil += 1;
+                                        }
+                                        if uart.line(n).contains("w25fsd ebf ") {
+                                            w25fsd_ebf += 1;
+                                        }
+                                        if uart.line(n).contains("w25fsd eiv ") {
+                                            w25fsd_eiv += 1;
+                                        }
+                                        if uart.line(n).contains("w25fsd ero ") {
+                                            w25fsd_ero += 1;
+                                        }
+                                        if uart.line(n).contains("w25fsd cls ") {
+                                            w25fsd_cls += 1;
+                                        }
+                                        if uart.line(n).contains("w25fsd cnt ") {
+                                            w25fsd_cnt += 1;
+                                            w25fsd_fs += w25fsd_dec_field(uart.line(n), " fs=");
+                                            w25fsd_fd += w25fsd_dec_field(uart.line(n), " fd=");
+                                            w25fsd_dr += w25fsd_dec_field(uart.line(n), " dr=");
+                                            w25fsd_rn += w25fsd_dec_field(uart.line(n), " rn=");
+                                        }
+                                        if uart.line(n).contains("w25fsd all ") {
+                                            w25fsd_all += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -25253,6 +25359,58 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25fa all ") {
             w25fa_all += 1;
         }
+        // W25 (fsync-dir): the dirfd-flush persona's stage
+        // marks (`w25fsd <stage>`) -- the tail-flush twins of
+        // the THR-line arms above.
+        if uart.line(uart.pending()).contains("w25fsd ini ") {
+            w25fsd_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fsd mkd ") {
+            w25fsd_mkd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fsd dfd ") {
+            w25fsd_dfd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fsd crt ") {
+            w25fsd_crt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fsd fsy ") {
+            w25fsd_fsy += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fsd rnm ") {
+            w25fsd_rnm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fsd fda ") {
+            w25fsd_fda += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fsd unl ") {
+            w25fsd_unl += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fsd fil ") {
+            w25fsd_fil += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fsd ebf ") {
+            w25fsd_ebf += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fsd eiv ") {
+            w25fsd_eiv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fsd ero ") {
+            w25fsd_ero += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fsd cls ") {
+            w25fsd_cls += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fsd cnt ") {
+            w25fsd_cnt += 1;
+            w25fsd_fs += w25fsd_dec_field(uart.line(uart.pending()), " fs=");
+            w25fsd_fd += w25fsd_dec_field(uart.line(uart.pending()), " fd=");
+            w25fsd_dr += w25fsd_dec_field(uart.line(uart.pending()), " dr=");
+            w25fsd_rn += w25fsd_dec_field(uart.line(uart.pending()), " rn=");
+        }
+        if uart.line(uart.pending()).contains("w25fsd all ") {
+            w25fsd_all += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -28187,6 +28345,54 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25fa_pr);
     print(" cl=");
     print_u64(w25fa_cl);
+    print("\n");
+
+    // W25 (fsync-dir): the dirfd-flush persona census (ini =
+    // identity, mkd = mkdir, dfd = dirfd open, crt = in-dir
+    // create, fsy = dirfd fsync + dirent readback, rnm/fda =
+    // rename + fdatasync door, unl = unlink + dirfd fsync +
+    // gone/kept readback, fil = regular-fd fsync baseline,
+    // ebf/eiv = refusal doors, ero = ro-mount door, cls =
+    // teardown, cnt/all + the fs/fd/dr/rn ledger) -- a 0 is a
+    // stage the wire never saw.
+    print("[vmm_smoke] w25fsd done: ini=");
+    print_u64(w25fsd_ini);
+    print(" mkd=");
+    print_u64(w25fsd_mkd);
+    print(" dfd=");
+    print_u64(w25fsd_dfd);
+    print(" crt=");
+    print_u64(w25fsd_crt);
+    print(" fsy=");
+    print_u64(w25fsd_fsy);
+    print(" rnm=");
+    print_u64(w25fsd_rnm);
+    print(" fda=");
+    print_u64(w25fsd_fda);
+    print(" unl=");
+    print_u64(w25fsd_unl);
+    print(" fil=");
+    print_u64(w25fsd_fil);
+    print(" ebf=");
+    print_u64(w25fsd_ebf);
+    print(" eiv=");
+    print_u64(w25fsd_eiv);
+    print(" ero=");
+    print_u64(w25fsd_ero);
+    print(" cls=");
+    print_u64(w25fsd_cls);
+    print(" cnt=");
+    print_u64(w25fsd_cnt);
+    print(" all=");
+    print_u64(w25fsd_all);
+    print(" fs=");
+    print_u64(w25fsd_fs);
+    print(" fd=");
+    print_u64(w25fsd_fd);
+    print(" dr=");
+    print_u64(w25fsd_dr);
+    print(" rn=");
+    print_u64(w25fsd_rn);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged

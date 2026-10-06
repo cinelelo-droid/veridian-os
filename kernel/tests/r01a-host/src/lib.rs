@@ -12467,6 +12467,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_file_mmap", /* Re-aim (w25-file-mmap): this lane's pin mod admitted sorted */
         "r_w25_fileio_persist", /* Re-aim (w25-fileio-persist): this lane's pin mod admitted sorted */
         "r_w25_fork_exec", /* Re-aim (w25-fork-exec): this lane's pin mod admitted sorted */
+        "r_w25_fsync_dir", /* Re-aim (w25-fsync-dir): this lane's pin mod admitted sorted */
         "r_w25_getrandom", /* Re-aim (w25-getrandom): this lane's pin mod admitted sorted */
         "r_w25_guest_shell", /* Re-aim (w25-guest-shell): this lane's pin mod admitted sorted */
         "r_w25_inotify", /* Re-aim (w25-inotify): this lane's pin mod admitted sorted */
@@ -13507,6 +13508,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-fileio-persist-rev |", /* Re-aim (rev-w25-fileio-persist): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fork-exec |", /* Re-aim (w25-fork-exec): this lane's ledger row admitted sorted */
         "| w25-fork-exec-rev |", /* Re-aim (rev-w25-fork-exec): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-fsync-dir |", /* Re-aim (w25-fsync-dir): this lane's ledger row admitted sorted */
         "| w25-getrandom |", /* Re-aim (w25-getrandom): this lane's ledger row admitted sorted */
         "| w25-getrandom-rev |", /* Re-aim (rev-w25-getrandom): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-getrandom |", /* Re-aim (corr-w25-getrandom): corr ledger row admitted sorted (pair-adjacent to the review row) */
@@ -26209,3 +26211,31 @@ pub mod r_w25_fadvise;
 // successor_admits hatch.
 /* Re-aim (corr-w25-madvise): this lane's END decl */
 pub mod r_corr_w25_madvise;
+
+// LANE: w25-fsync-dir -- the FIRST fsync(2)/fdatasync(2) on
+// DIRECTORY fds end-to-end in the guest (fsync appeared only
+// as a file-scoped stage inside w24-fileio-persist; the
+// dirent-inode flush of a create/rename/unlink, fdatasync(2),
+// and the pair's refusal taxonomy were never the measured
+// object): mkdir + O_RDONLY|O_DIRECTORY dirfd + in-dir O_CREAT
+// -> fsync(dirfd) rc=0 + getdents64 dirent readback byte-exact
+// -> rename + fdatasync(dirfd) -> unlink + dirfd fsync +
+// gone/kept readback -> regular-fd fsync baseline -> -EBADF
+// closed dirfd, -EINVAL pipe end (host-verified), -EROFS
+// ro-mount door -> close/unlink/rmdir teardown. Persona
+// tools/linux-guest/src/w25-fsync-dir-init.c over the
+// lane-local door w25-fsync-dir-uart.h (on
+// w25-proc-uart.h's shared door); pack
+// tools/linux-guest/pack-w25-fsync-dir-initramfs.sh; census
+// arms vmm_smoke/src/linux_leg.rs; evidence
+// kernel/logs/w25-fsync-dir/carrier-release.host-smp1-m768.log;
+// pins kernel/tests/r01a-host/src/r_w25_fsync_dir.rs; doc
+// docs/tracku/W25_FSYNC_DIR.md; sidecar
+// kernel/logs/solo-integration/w25-fsync-dir.cmd.txt;
+// .gitignore +2 negations
+// !kernel/logs/w25-fsync-dir/**/*.{log,txt}.
+// TRACK-U +1 END row | w25-fsync-dir |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (w25-fsync-dir): this lane's END decl */
+pub mod r_w25_fsync_dir;

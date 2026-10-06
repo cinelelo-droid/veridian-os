@@ -1717,3 +1717,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/corr-w25-madvise/.
 !kernel/logs/corr-w25-madvise/**/*.log
 !kernel/logs/corr-w25-madvise/**/*.txt
+
+# w25-fsync-dir lane's carrier + gate logs (see
+# kernel/logs/w25-fsync-dir/).
+!kernel/logs/w25-fsync-dir/**/*.log
+!kernel/logs/w25-fsync-dir/**/*.txt
