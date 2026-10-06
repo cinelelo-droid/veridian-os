@@ -12206,6 +12206,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_unix_socket", /* Re-aim (rev-w25-unix-socket): review pin mod admitted sorted */
         "r_rev_w25_unshare", /* Re-aim (rev-w25-unshare): review pin mod admitted sorted */
         "r_rev_w25_vcpu_inject", /* Re-aim (rev-w25-vcpu-inject): review pin mod admitted sorted */
+        "r_rev_w25_xattr", /* Re-aim (rev-w25-xattr): review pin mod admitted sorted */
 
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -13573,6 +13574,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-vcpu-inject |", /* Re-aim (w25-vcpu-inject): this lane's ledger row admitted sorted */
         "| w25-vcpu-inject-rev |", /* Re-aim (rev-w25-vcpu-inject): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-xattr |", /* Re-aim (w25-xattr): this lane's ledger row admitted sorted */
+        "| w25-xattr-rev |", /* Re-aim (rev-w25-xattr): review ledger row admitted sorted (pair-adjacent to the impl row) */
 
         "| w3-sharedframe-2mib |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         /* Re-aim (w3-sharedframe-2mib): lane ledger row admitted sorted */
@@ -25765,3 +25767,21 @@ pub mod r_ext_ept_correctness;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (sweep-ext-virtq): this lane's END decl */
 pub mod r_sweep_ext_virtq;
+
+// LANE rev-w25-xattr -- the hostile independent review
+// of feat/w25-xattr merged at 0c969804f (the
+// wave1/integration tip; parents 63ef2a1cf + 7078b4827).
+// VERDICT REVISE -- 0C/0M/0m/4nn; review doc
+// docs/tracku/reviews/w25-xattr.md; defect pins
+// kernel/tests/r01a-host/src/r_rev_w25_xattr.rs (the
+// four defect_* pins assert FIXED states -- expected-red
+// until corr-w25-xattr lands); evidence under
+// kernel/logs/rev-w25-xattr/; sidecar
+// kernel/logs/solo-integration/rev-w25-xattr.cmd.txt;
+// .gitignore +2 negations
+// !kernel/logs/rev-w25-xattr/**/*.{log,txt}. TRACK-U
+// +1 END row | w25-xattr-rev |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (rev-w25-xattr): this lane's END decl */
+pub mod r_rev_w25_xattr;

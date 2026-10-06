@@ -1608,3 +1608,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/sweep-ext-virtq/).
 !kernel/logs/sweep-ext-virtq/**/*.log
 !kernel/logs/sweep-ext-virtq/**/*.txt
+
+# rev-w25-xattr review evidence (needle slices + source audit +
+# suite logs live under kernel/logs/rev-w25-xattr/).
+!kernel/logs/rev-w25-xattr/**/*.log
+!kernel/logs/rev-w25-xattr/**/*.txt
