@@ -11124,6 +11124,22 @@ fn w25mr_dec_field(line: &str, name: &str) -> u64 {
     v
 }
 
+/// W25 (madvise): decimal-field extractor for the `w25mad cnt`
+/// ledger (mv=/mm=/um=) -- same contract as w25mr_dec_field.
+fn w25mad_dec_field(line: &str, name: &str) -> u64 {
+    let bytes = line.as_bytes();
+    let Some(off) = line.find(name) else {
+        return 0;
+    };
+    let mut v = 0u64;
+    let mut i = off + name.len();
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        v = v * 10 + (bytes[i] - b'0') as u64;
+        i += 1;
+    }
+    v
+}
+
 /// The run leg: returns after the guest halts/shuts down, the bound
 /// trips, or the count of named wedge exits crosses their caps.
 pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
@@ -13828,6 +13844,46 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25mr_mm = 0u64;
     let mut w25mr_um = 0u64;
     let mut w25mr_ef = 0u64;
+    // W25 (madvise): the madvise(2) persona's stage marks
+    // (`w25mad <stage>`). ini = persona identity; map = the 8 KiB
+    // private-anon base map; fil = the fill + 8K checksum; dnt =
+    // MADV_DONTNEED zero-fill proof; rfi = refill on the
+    // re-faulted range; dn2 = repeated DONTNEED; wil/rnd/seq/nrm
+    // = the WILLNEED/RANDOM/SEQUENTIAL/NORMAL advisory doors
+    // (acceptance + contents preserved); fre = MADV_FREE
+    // acceptance (post-state recorded, not asserted); shm = the
+    // shared file map's own setup leg; sdn = shared-vs-private
+    // DONTNEED (page cache keeps the dirty map-writes);
+    // eib/eiu = the -EINVAL doors (unknown advice, unaligned
+    // addr); enm = the -ENOMEM unmapped-range door; unm = the
+    // teardown munmaps; cnt = the mv/mm/um call ledger; all =
+    // aggregate. Every mark emits AFTER its own rc check
+    // carrying the rc verbatim -- a zero is a stage the wire
+    // never saw.
+    let mut w25mad_ini = 0u64;
+    let mut w25mad_map = 0u64;
+    let mut w25mad_fil = 0u64;
+    let mut w25mad_dnt = 0u64;
+    let mut w25mad_rfi = 0u64;
+    let mut w25mad_dn2 = 0u64;
+    let mut w25mad_wil = 0u64;
+    let mut w25mad_rnd = 0u64;
+    let mut w25mad_seq = 0u64;
+    let mut w25mad_nrm = 0u64;
+    let mut w25mad_fre = 0u64;
+    let mut w25mad_shm = 0u64;
+    let mut w25mad_sdn = 0u64;
+    let mut w25mad_eib = 0u64;
+    let mut w25mad_eiu = 0u64;
+    let mut w25mad_enm = 0u64;
+    let mut w25mad_unm = 0u64;
+    let mut w25mad_cnt = 0u64;
+    let mut w25mad_all = 0u64;
+    // The cnt mark's mv=/mm=/um= fields accumulated verbatim --
+    // the persona's per-syscall ledger.
+    let mut w25mad_mv = 0u64;
+    let mut w25mad_mm = 0u64;
+    let mut w25mad_um = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -18713,6 +18769,70 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25mr all ") {
                                             w25mr_all += 1;
+                                        }
+                                        // W25 (madvise): the
+                                        // madvise(2) persona's
+                                        // stage marks (`w25mad
+                                        // <stage>`).
+                                        if uart.line(n).contains("w25mad ini ") {
+                                            w25mad_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25mad map ") {
+                                            w25mad_map += 1;
+                                        }
+                                        if uart.line(n).contains("w25mad fil ") {
+                                            w25mad_fil += 1;
+                                        }
+                                        if uart.line(n).contains("w25mad dnt ") {
+                                            w25mad_dnt += 1;
+                                        }
+                                        if uart.line(n).contains("w25mad rfi ") {
+                                            w25mad_rfi += 1;
+                                        }
+                                        if uart.line(n).contains("w25mad dn2 ") {
+                                            w25mad_dn2 += 1;
+                                        }
+                                        if uart.line(n).contains("w25mad wil ") {
+                                            w25mad_wil += 1;
+                                        }
+                                        if uart.line(n).contains("w25mad rnd ") {
+                                            w25mad_rnd += 1;
+                                        }
+                                        if uart.line(n).contains("w25mad seq ") {
+                                            w25mad_seq += 1;
+                                        }
+                                        if uart.line(n).contains("w25mad nrm ") {
+                                            w25mad_nrm += 1;
+                                        }
+                                        if uart.line(n).contains("w25mad fre ") {
+                                            w25mad_fre += 1;
+                                        }
+                                        if uart.line(n).contains("w25mad shm ") {
+                                            w25mad_shm += 1;
+                                        }
+                                        if uart.line(n).contains("w25mad sdn ") {
+                                            w25mad_sdn += 1;
+                                        }
+                                        if uart.line(n).contains("w25mad eib ") {
+                                            w25mad_eib += 1;
+                                        }
+                                        if uart.line(n).contains("w25mad eiu ") {
+                                            w25mad_eiu += 1;
+                                        }
+                                        if uart.line(n).contains("w25mad enm ") {
+                                            w25mad_enm += 1;
+                                        }
+                                        if uart.line(n).contains("w25mad unm ") {
+                                            w25mad_unm += 1;
+                                        }
+                                        if uart.line(n).contains("w25mad cnt ") {
+                                            w25mad_cnt += 1;
+                                            w25mad_mv += w25mad_dec_field(uart.line(n), "mv=");
+                                            w25mad_mm += w25mad_dec_field(uart.line(n), "mm=");
+                                            w25mad_um += w25mad_dec_field(uart.line(n), "um=");
+                                        }
+                                        if uart.line(n).contains("w25mad all ") {
+                                            w25mad_all += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -24674,6 +24794,70 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25mr all ") {
             w25mr_all += 1;
         }
+        // W25 (madvise): the persona's stage marks (`w25mad
+        // <stage>`), tail-flush mirror of the THR-line arm --
+        // every mark emits after its own rc check, so no
+        // fail-mark exclusion exists.
+        if uart.line(uart.pending()).contains("w25mad ini ") {
+            w25mad_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mad map ") {
+            w25mad_map += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mad fil ") {
+            w25mad_fil += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mad dnt ") {
+            w25mad_dnt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mad rfi ") {
+            w25mad_rfi += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mad dn2 ") {
+            w25mad_dn2 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mad wil ") {
+            w25mad_wil += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mad rnd ") {
+            w25mad_rnd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mad seq ") {
+            w25mad_seq += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mad nrm ") {
+            w25mad_nrm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mad fre ") {
+            w25mad_fre += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mad shm ") {
+            w25mad_shm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mad sdn ") {
+            w25mad_sdn += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mad eib ") {
+            w25mad_eib += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mad eiu ") {
+            w25mad_eiu += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mad enm ") {
+            w25mad_enm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mad unm ") {
+            w25mad_unm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mad cnt ") {
+            w25mad_cnt += 1;
+            w25mad_mv += w25mad_dec_field(uart.line(uart.pending()), "mv=");
+            w25mad_mm += w25mad_dec_field(uart.line(uart.pending()), "mm=");
+            w25mad_um += w25mad_dec_field(uart.line(uart.pending()), "um=");
+        }
+        if uart.line(uart.pending()).contains("w25mad all ") {
+            w25mad_all += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -27433,6 +27617,59 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25mr_um);
     print(" ef=");
     print_u64(w25mr_ef);
+    print("\n");
+
+    // W25 (madvise): the madvise persona census (ini = identity,
+    // map/fil = base map + checksum, dnt/rfi/dn2 = DONTNEED
+    // zero-fill + refill + repeat, wil/rnd/seq/nrm = advisory
+    // doors, fre = MADV_FREE, shm/sdn = shared file map + its
+    // DONTNEED distinction, eib/eiu/enm = refusal doors, unm =
+    // teardown, cnt/all + the mv/mm/um ledger) -- a 0 is a stage
+    // the wire never saw.
+    print("[vmm_smoke] w25mad done: ini=");
+    print_u64(w25mad_ini);
+    print(" map=");
+    print_u64(w25mad_map);
+    print(" fil=");
+    print_u64(w25mad_fil);
+    print(" dnt=");
+    print_u64(w25mad_dnt);
+    print(" rfi=");
+    print_u64(w25mad_rfi);
+    print(" dn2=");
+    print_u64(w25mad_dn2);
+    print(" wil=");
+    print_u64(w25mad_wil);
+    print(" rnd=");
+    print_u64(w25mad_rnd);
+    print(" seq=");
+    print_u64(w25mad_seq);
+    print(" nrm=");
+    print_u64(w25mad_nrm);
+    print(" fre=");
+    print_u64(w25mad_fre);
+    print(" shm=");
+    print_u64(w25mad_shm);
+    print(" sdn=");
+    print_u64(w25mad_sdn);
+    print(" eib=");
+    print_u64(w25mad_eib);
+    print(" eiu=");
+    print_u64(w25mad_eiu);
+    print(" enm=");
+    print_u64(w25mad_enm);
+    print(" unm=");
+    print_u64(w25mad_unm);
+    print(" cnt=");
+    print_u64(w25mad_cnt);
+    print(" all=");
+    print_u64(w25mad_all);
+    print(" mv=");
+    print_u64(w25mad_mv);
+    print(" mm=");
+    print_u64(w25mad_mm);
+    print(" um=");
+    print_u64(w25mad_um);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged

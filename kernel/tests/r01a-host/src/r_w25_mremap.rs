@@ -682,9 +682,10 @@ mod tests {
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
         // heal (integrator): armed literal superseded by the
-        // merged-tree union re-measure (4067 -> 4068); the lane's
+        // merged-tree union re-measure (4067 -> 4068 -> 4069
+        // after the w25-madvise union); the lane's
         // 162/179 clause + sha are preserved verbatim upstream.
-        for needle in ["limit: 4068", "base: 3888", "Re-aim (w25-mremap"] {
+        for needle in ["limit: 4069", "base: 3888", "Re-aim (w25-mremap"] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
         assert!(

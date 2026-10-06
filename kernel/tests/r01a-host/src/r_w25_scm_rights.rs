@@ -654,9 +654,10 @@ mod tests {
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
         // heal (integrator): armed literal superseded by the
-        // w25-mremap union re-aim (4067 -> 4068); the lane +
-        // integrator clauses are preserved verbatim upstream.
-        for needle in ["limit: 4068", "base: 3888", "Re-aim (w25-scm-rights"] {
+        // w25-mremap union re-aim (4067 -> 4068 -> 4069 after
+        // the w25-madvise union); the lane + integrator clauses
+        // are preserved verbatim upstream.
+        for needle in ["limit: 4069", "base: 3888", "Re-aim (w25-scm-rights"] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
         // The lane-tip measure (160 PT_LOAD = demand 177, limit
