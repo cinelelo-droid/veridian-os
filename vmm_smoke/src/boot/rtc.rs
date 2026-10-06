@@ -118,7 +118,7 @@ pub struct Rtc {
     div_mticks: u64,
     /// Divider ticks into the current second (< 32768).
     sec_ticks: u32,
-    /// Periodic accumulator in divider ticks.
+    /// Free-running divider phase, independent of the selected output tap.
     per_acc: u64,
     /// Census: emulated seconds the clock has advanced.
     seconds_elapsed: u64,
@@ -215,7 +215,19 @@ impl Rtc {
             REG_DOM => self.dom = dec(v).clamp(1, 31),
             REG_MONTH => self.month = dec(v).clamp(1, 12),
             REG_YEAR => self.year = dec(v),
-            REG_A => self.reg_a = v & 0x7F,
+            REG_A => {
+                let was_reset = self.reg_a & 0x60 == 0x60;
+                self.reg_a = v & 0x7F;
+                if self.reg_a & 0x60 == 0x60 {
+                    // DV=110/111 holds the divider chain in reset.
+                    self.div_mticks = 0;
+                    self.per_acc = 0;
+                    self.sec_ticks = 0;
+                } else if was_reset {
+                    // MC146818: first calendar update after release is 0.5 s.
+                    self.sec_ticks = 16_384;
+                }
+            }
             REG_B => {
                 self.reg_b = v;
                 // Entering SET mid-second drops the in-flight
@@ -291,6 +303,9 @@ impl Rtc {
     /// when the IRQ is masked off the bus) -- the leg decides the
     /// pin assertion.
     pub fn advance(&mut self, mticks: u64) -> u32 {
+        if self.reg_a & 0x60 == 0x60 {
+            return 0;
+        }
         self.div_mticks += mticks;
         let ticks = self.div_mticks / 1000;
         self.div_mticks %= 1000;
@@ -301,11 +316,19 @@ impl Rtc {
         // ticks and the fire rate `32768 >> (RS-1)` Hz (RS=6 -> 32
         // ticks -> 1024 Hz; RS=11 -> 1024 ticks -> 32 Hz).
         let rate = self.reg_a & REGA_RATE_MASK;
-        if (3..=15).contains(&rate) {
-            let period = 1u64 << (u32::from(rate) - 1);
-            self.per_acc += ticks;
-            let n = self.per_acc / period;
-            self.per_acc %= period;
+        let phase = self.per_acc;
+        // Output selection never invents elapsed clocks. Keep the chain
+        // running with RS=0 as well; a rate change selects another tap.
+        self.per_acc = (self.per_acc + ticks) % 32_768;
+        let period = match rate {
+            0 => None,
+            // 32.768 kHz time-base aliases from MC146818 Table 5.
+            1 => Some(128),
+            2 => Some(256),
+            _ => Some(1u64 << (u32::from(rate) - 1)),
+        };
+        if let Some(period) = period {
+            let n = (phase % period + ticks) / period;
             if n > 0 {
                 self.reg_c |= REGC_PF;
                 if self.reg_b & REGB_PIE != 0 {

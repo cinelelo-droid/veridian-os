@@ -1,0 +1,3 @@
+PASS: unbounded ABI base/head failure diagnostic sequences identical: ['47580f02bc77', 'cb87203c6fa0', '8855d0f3fd5e', 'f4260c718296', 'f4260c718296', '5034c8e990b8', '240cc1078e09']
+PASS: frozen own assertions; zero frozen-surface bytes; all added lines/evidence US-ASCII; selected pair zero healed
+PASS: git diff --check; evidence SHA256 manifest

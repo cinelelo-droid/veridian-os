@@ -1,0 +1,40 @@
+{
+  "/workspace/veridian-os/kernel/tests/r01a-host/src/interrupt_products.rs": "2b3b35190dfb306224be395351cc6b3006a0b63a9d9cbb53a6f4c1fb538e3e6c",
+  "/workspace/veridian-os/kernel/tests/r01a-host/src/interrupt_witnesses.rs": "9905ce2bdcfe05dacf8939cbeabe8e7659da34860946b0aab708934bf0c55e58",
+  "/workspace/veridian-os/kernel/tests/r01a-host/src/pm_tests/virtq_graph_products.rs": "3a73b4260c8c0bbdbff5322e83ef3b91256e31fc3e30d7e2102541c1a0d71d95",
+  "/workspace/veridian-os/kernel/tests/r01a-host/src/timer_products.rs": "4fd5c1e1281256aad0749b45a6ae704dbfdb9b17bfdb73b22f56d9e10a540dd2",
+  "compiled_exact_slices": [
+    "b1004867e2ceda2f48951bbbb42a2bcb26ea1f2a383860856ed4cc22f629b042",
+    "30559a9e4895e407d3f22f5b872b3efc43cce8336426e365c7e61f1d0bf1fe60",
+    "8a6dd0a3d619dc43678bae9e1e1264e1894a071fcca305117be0464ef0d8212a",
+    "74d5d2c28db6aa71c5657025308ad25f3b740ac02395ebc1ce5f3f3f55fccd34",
+    "871f83cb170283f1261b93ccb322e044a2ef5c134abbdba44bba3e74458ab78f",
+    "13faa679fa2db178f566593941d8b3869a8d9abc245fff281e917cc104ba5c7f",
+    "144d0cd09d534bf2ceebc870b8b36d730f4f52308830d192f91b21f87d7085b1",
+    "cd1bba8edaa419a6c3e322eee04ab24ea22e64fde91fb0758dac5a60bfdbb4df",
+    "6720d83e36415e315642fb789723f29933b19c40f399043debff559fbe2d1d3b",
+    "fa3901e2d4a519be98e87b6933dbc44f8abe8781b0e618f287619dd6cf0f2a57",
+    "b114693d2379314c490b102fd2b98f3c115d4253adef8eba885e2dc34884e85f",
+    "9abc8599bb35439f13a14df85d1c8e31440a11f6d2d67897505c458deabb5296",
+    "0af4a20f52814e0383ac38cfdcd594bdc7427a825489c7f6ec08408d0c22cad9",
+    "c3260fe440886770d844cd5fa242ff8a1590a8d06af3e2db13168734677f67b0"
+  ],
+  "compiler_config": [
+    "nightly-2026-09-02",
+    "--edition=2024",
+    "--cfg feature=\"hypervisor-vmx\"",
+    "-O"
+  ],
+  "generated_compiler_input_sha256": "534088990ee475153e9cfc5ac53faaa2268617e18542583f8d7e3eae253ab259",
+  "kernel/src/arch/x86_64/vmxrun.rs": "87a5762fbcd895e60cf8bcf32971ddc1227c4440d81511dbd6e7ef8eebcf29af",
+  "kernel/src/cap/space.rs": "e790d4d4ee8d0c16ef9f4d51ff8497625d6acc14f35d1f75579921a6e335c7d3",
+  "kernel/src/guest_apic.rs": "f6ee4dfe2cb027db3634f396148d083168609c5a30b61681eb31d5e00496b59e",
+  "kernel/src/vm.rs": "a43ebd90e98e447d29ba4767405c48b6a671be32849916c4cb12d1e4b4d5981d",
+  "kernel/src/vm/guest_apic_runtime.rs": "542fa22666bd982e470990de8d99e7d6e9e581d1f161c484a13f5f4680ac98de",
+  "kernel/tests/r01a-host/src/r_deep_interrupt_audit.rs": "16bab3fcaffa778210c3e0aee035cfdc53411cd59200179172c9f461af0b039d",
+  "vmm_smoke/src/boot/consumer.rs": "de4db332d962e95d8d2ebc99e576396aec76f6db3f5144908ad6761085b49938",
+  "vmm_smoke/src/boot/ioapic_guest.rs": "2bb06338984a7ebabcfd4a28aade4c6915cd16b0d404b2883a4a6cdc2ca6ea85",
+  "vmm_smoke/src/boot/pit.rs": "38d84ccbc944c071daf9d2cf1e142934a9bdf97beda05e08d37151b08e41869d",
+  "vmm_smoke/src/boot/rtc.rs": "c6f21ec623ab61a9dc1db2e2039897b5f37150090ede0b2fb91f7cb2aaa02f44",
+  "vmm_smoke/src/linux_leg.rs": "f89835d885fd6e0d928c270f2ce53048d99a767a24f221c6be23e0266a1e5973"
+}
