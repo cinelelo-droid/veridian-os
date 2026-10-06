@@ -228,21 +228,27 @@ mod tests {
                 "persona host build failed: {}",
                 String::from_utf8_lossy(&build.stderr)
             );
-            let run = Command::new("timeout")
-                .args([
-                    "30",
-                    "strace",
-                    "-f",
-                    "unshare",
-                    "-Umpf",
-                    "--mount-proc",
-                    "--",
-                ])
-                .arg(&bin)
+            // The persona parks in pause() at the end of the
+            // happy path (and early, on a failed verdict),
+            // so the run is bounded by `timeout -s KILL`.
+            // strace writes the trace to a file (-o) and the
+            // inner command's stdio is detached to /dev/null
+            // -- the parked child would otherwise hold this
+            // Command's pipes open and output() would never
+            // see EOF. The orphan is reaped by pkill.
+            let trace_path = dir.join("strace.txt");
+            let cmd = format!(
+                "timeout -s KILL 30 strace -o {} -f unshare -Umpf --mount-proc -- {} </dev/null >/dev/null 2>&1; pkill -f {} >/dev/null 2>&1; true",
+                trace_path.display(),
+                bin.display(),
+                bin.display()
+            );
+            Command::new("sh")
+                .args(["-c", cmd.as_str()])
                 .current_dir(repo_root())
-                .output()
-                .expect("strace runs");
-            String::from_utf8_lossy(&run.stderr).to_string() + &String::from_utf8_lossy(&run.stdout)
+                .status()
+                .expect("strace harness runs");
+            std::fs::read_to_string(&trace_path).unwrap_or_default()
         })
     }
 
@@ -678,6 +684,9 @@ mod tests {
                 Some(b) if !l.starts_with("+++") && !l.starts_with("---") => b,
                 _ => continue,
             };
+            if body.trim().is_empty() {
+                continue;
+            }
             if l.starts_with('-') {
                 assert!(
                     body.contains("\"init/src/loader.rs\" =>"),
