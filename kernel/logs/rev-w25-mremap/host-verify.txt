@@ -1,0 +1,64 @@
+# rev-w25-mremap host-verify -- the persona's syscall chain on a
+# real Linux host (this box: 6.8.0-1061-aws, the same kernel family the
+# carrier's .cmd.txt host= line records). F-2 evidence.
+#
+# Compiled /tmp/w25mr-hostcheck2.c replicating the persona's exact
+# mremap sequence with /dev/zero EFAULT probes; run 2026-10-06.
+
+== host kernel ==
+6.8.0-1061-aws
+
+== run output ==
+rsv=1 map=1 gip_same=1 blk=1 enm=1(ENOMEM=1) mov_v=0x600000000000!=m:0 old=0 sht=1 dtm=1,1,1
+eif=1 eib=1 eiu=1 eid=1 eum=1 (want EINVAL x4 + EFAULT)
+
+== reading ==
+rsv/map/gip/blk/enm/dtm verdicts match the guest wire.
+mov: same-size MREMAP_MAYMOVE returns the same VA on real Linux
+(v!=m: 0) -- relocation is only attempted for a blocked grow;
+MREMAP_DONTUNMAP is the only flag that forces a same-size move
+(dtm relocated: n2!=d, pv=1, zr=1 -- matches the guest verdict).
+The persona's v_mov requires nva != map, so on this host the mov
+stage fails and fail("mov") parks the persona before the
+remaining 13 stage marks emit: the sidecar's claim that the same
+binary's mark chain 'produces every verdict the guest later
+printed' on the 6.8 host kernel cannot hold.
+
+== program (verbatim) ==
+#define _GNU_SOURCE
+#include <sys/mman.h>
+#include <errno.h>
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+#include <fcntl.h>
+int main(void){
+    char *B=(char*)0x600000000000UL;
+    int zfd=open("/dev/zero",O_RDONLY);
+    void *r=mmap(B, 4UL<<20, PROT_NONE, MAP_PRIVATE|MAP_ANONYMOUS|MAP_FIXED,-1,0);
+    munmap(B, 1UL<<20);
+    void *m=mmap(B, 8192, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS|MAP_FIXED,-1,0);
+    memset(m,0xA5,8192);
+    void *g=mremap(m, 8192, 16384, 0);
+    mmap(B+16384, 4096, PROT_NONE, MAP_PRIVATE|MAP_ANONYMOUS|MAP_FIXED,-1,0);
+    errno=0; void *e=mremap(m, 16384, 32768, 0); int en=errno;
+    void *v=mremap(m, 16384, 16384, MREMAP_MAYMOVE);
+    char c; errno=0; long o1=read(zfd,(char*)m,1); int oe=errno;
+    void *s=mremap(v, 32768, 8192, 0);
+    errno=0; long o2=read(zfd,(char*)s+16384,1); int se=errno;
+    void *d=mmap(B+2048*4096, 8192, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS|MAP_FIXED,-1,0);
+    memset(d,0x5A,8192);
+    void *n2=mremap(d, 8192, 8192, MREMAP_MAYMOVE|MREMAP_DONTUNMAP);
+    int zr=((volatile char*)d)[0]==0, pv=n2&&((volatile char*)n2)[0]==0x5A;
+    errno=0; long eif=(long)mremap(s,8192,16384,MREMAP_FIXED); int e1=errno;
+    errno=0; long eib=(long)mremap(s,8192,16384,0x8); int e2=errno;
+    errno=0; long eiu=(long)mremap((char*)s+1,8192,16384,MREMAP_MAYMOVE|MREMAP_FIXED,(unsigned long)(B+3L*1024*1024)); int e3=errno;
+    errno=0; long eid=(long)mremap(d,8192,16384,MREMAP_MAYMOVE|MREMAP_DONTUNMAP); int e4=errno;
+    errno=0; long eum=(long)mremap(B+(4UL<<20),4096,8192,0); int e5=errno;
+    printf("rsv=%d map=%d gip_same=%d blk=1 enm=%d(ENOMEM=%d) mov_v=%p!=m:%d old=%d sht=%d dtm=%d,%d,%d\n",
+        r==B, m==B, g==m, e==-1L, en==ENOMEM, v, v!=m, o1==-1&&oe==EFAULT, o2==-1&&se==EFAULT,
+        n2!=d, pv, zr);
+    printf("eif=%d eib=%d eiu=%d eid=%d eum=%d (want EINVAL x4 + EFAULT)\n",
+        eif==-1&&e1==EINVAL, eib==-1&&e2==EINVAL, eiu==-1&&e3==EINVAL, eid==-1&&e4==EINVAL, eum==-1&&e5==EFAULT);
+    return 0;
+}

@@ -12187,6 +12187,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_mmap_fault", /* Re-aim (rev-w25-mmap-fault): review pin mod admitted sorted */
         "r_rev_w25_mount_api", /* Re-aim (rev-w25-mount-api): review pin mod admitted sorted */
         "r_rev_w25_mount_fs", /* Re-aim (rev-w25-mount-fs): review pin mod admitted sorted */
+        "r_rev_w25_mremap", /* Re-aim (rev-w25-mremap): review pin mod admitted sorted */
         "r_rev_w25_netlink_route", /* Re-aim (rev-w25-netlink-route): review pin mod admitted sorted */
         "r_rev_w25_openat2", /* Re-aim (rev-w25-openat2): review pin mod admitted sorted */
         "r_rev_w25_posix_mq", /* Re-aim (rev-w25-posix-mq): review pin mod admitted sorted */
@@ -13531,6 +13532,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-mount-fs-rev |", /* Re-aim (rev-w25-mount-fs): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-mremap |", /* Re-aim (w25-mremap): this lane's ledger row admitted sorted */
         "| w25-madvise |", /* Re-aim (w25-madvise): this lane's ledger row admitted pair-adjacent to w25-mremap */
+        "| w25-mremap-rev |", /* Re-aim (rev-w25-mremap): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-netlink-route |", /* Re-aim (w25-netlink-route): this lane's ledger row admitted sorted */
         "| w25-netlink-route-rev |", /* Re-aim (rev-w25-netlink-route): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-netlink-route |", /* Re-aim (corr-w25-netlink-route): corr ledger row admitted sorted (pair-adjacent to the review row) */
@@ -26050,3 +26052,21 @@ pub mod r_rev_w25_scm_rights;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-madvise): this lane's END decl */
 pub mod r_w25_madvise;
+
+// Lane rev-w25-mremap: the hostile independent review of
+// feat/w25-mremap merged at 5594a01d4 (first mremap(2)
+// grow/move/shrink/DONTUNMAP e2e; carrier
+// kernel/logs/w25-mremap/carrier-release.host-smp1-m768.log).
+// Verdict REVISE 0C/0M/2m/1nn, findings F-W25MR-REV-1..3;
+// three defect_* pins assert the FIXED states and stay
+// expected-red until corr-w25-mremap. Review doc
+// docs/tracku/reviews/w25-mremap.md; evidence
+// kernel/logs/rev-w25-mremap/*; pins
+// kernel/tests/r01a-host/src/r_rev_w25_mremap.rs; sidecar
+// kernel/logs/solo-integration/rev-w25-mremap.cmd.txt;
+// gitignore !kernel/logs/rev-w25-mremap/**/*.{log,txt}.
+// TRACK-U +1 END row | w25-mremap-rev |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (rev-w25-mremap): this lane's END decl */
+pub mod r_rev_w25_mremap;

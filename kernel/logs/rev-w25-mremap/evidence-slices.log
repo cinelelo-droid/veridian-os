@@ -1,0 +1,50 @@
+# rev-w25-mremap evidence slices -- needle lines cut from
+# kernel/logs/w25-mremap/carrier-release.host-smp1-m768.log
+# (105,970 lines, sha256 6a846a4d74b141bc1ade2985f395a15a5a922319f088cdea32791d77b989820d)
+# re-derived 2026-10-06 on review/w25-mremap @ 5594a01d4; grep -n output verbatim.
+
+== carrier sha256 ==
+6a846a4d74b141bc1ade2985f395a15a5a922319f088cdea32791d77b989820d  kernel/logs/w25-mremap/carrier-release.host-smp1-m768.log
+
+== 22 stage marks (line-numbered, wire order) ==
+:33058 [guest] veridian-ldd guest: w25mr ini pid=1 ppid=0 ok=1
+:34424 [guest] veridian-ldd guest: w25mr rsv ptr=0000600000000000 uhr=0 ok=1
+:35658 [guest] veridian-ldd guest: w25mr map ptr=0000600000000000 ok=1
+:36889 [guest] veridian-ldd guest: w25mr fil ck=9dd1080e82d90383 ok=1
+:38387 [guest] veridian-ldd guest: w25mr gip ptr=0000600000000000 same=1 pv=1 ok=1
+:39832 [guest] veridian-ldd guest: w25mr zfi z=1 wr=1 ck=22a58e916c7a4383 ok=1
+:41066 [guest] veridian-ldd guest: w25mr blk ptr=0000600000004000 ok=1
+:41991 [guest] veridian-ldd guest: w25mr enm rc=-12 ok=1
+:43511 [guest] veridian-ldd guest: w25mr mov ptr=00007fde554ec000 moved=1 pv=1 ok=1
+:44610 [guest] veridian-ldd guest: w25mr old p0=-14 p1=-14 ok=1
+:46108 [guest] veridian-ldd guest: w25mr shr ptr=00007fde554ec000 same=1 pv=1 ok=1
+:47022 [guest] veridian-ldd guest: w25mr sht p=-14 ok=1
+:48713 [guest] veridian-ldd guest: w25mr dmm ptr=00007fde554f2000 ck=a507f9ed4c78c383 ok=1
+:50353 [guest] veridian-ldd guest: w25mr dtm ptr=00007fde554f0000 moved=1 pv=1 zr=1 ok=1
+:51279 [guest] veridian-ldd guest: w25mr eif rc=-22 ok=1
+:52205 [guest] veridian-ldd guest: w25mr eib rc=-22 ok=1
+:53130 [guest] veridian-ldd guest: w25mr eiu rc=-22 ok=1
+:54056 [guest] veridian-ldd guest: w25mr eid rc=-22 ok=1
+:54982 [guest] veridian-ldd guest: w25mr eum rc=-14 ok=1
+:55841 [guest] veridian-ldd guest: w25mr unm u=5 ok=1
+:57075 [guest] veridian-ldd guest: w25mr cnt mr=10 mm=4 um=6 ef=3 ok=1
+:60488 [guest] veridian-ldd guest: w25mr all ini=1 rsv=1 map=1 fil=1 gip=1 zfi=1 blk=1 enm=1 mov=1 old=1 shr=1 sht=1 dmm=1 dtm=1 eif=1 eib=1 eiu=1 eid=1 eum=1 unm=1 ok=1
+
+== census print + teardown ==
+:[vmm_smoke] w25mr done: ini=1 rsv=1 map=1 fil=1 gip=1 zfi=1 blk=1 enm=1 mov=1 old=1 shr=1 sht=1 dmm=1 dtm=1 eif=1 eib=1 eiu=1 eid=1 eum=1 unm=1 cnt=1 all=1 mr=10 mm=4 um=6 ef=3
+:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+== sibling census exceptions (F-3 evidence) ==
+:[vmm_smoke] w25rtc done: idx=32 ird=0 drd=30 dwr=2 uip=6 bcd=19 sts=5 ram=0
+:[vmm_smoke] w25mf done: mnt=18446744073709551615 mtab=18446744073709551615 opn=18446744073709551615 fd=18446744073709551615 rd=18446744073709551615 rdn=18446744073709551615 stt=18446744073709551615 stz=18446744073709551615 den=18446744073709551615 dnn=18446744073709551615 dh=18446744073709551615 dw=18446744073709551615 r2=18446744073709551615 r2n=18446744073709551615 cmp=18446744073709551615 umn=18446744073709551615 post=18446744073709551615 fin=18446744073709551615 marks=0 pw=18446744073709551615 p1s=18446744073709551615 p1z=18446744073709551615 img=0 part=0 sbm=0 fsec=0
+
+== w25mr fail / panic / Oops / BUG: count ==
+0
+
+== cmd.txt identity ==
+2:mode=linux-guest-carrier
+10:host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+14:iter1_terminal_marker=observed
+15:iter1_log_sha256=6a846a4d74b141bc1ade2985f395a15a5a922319f088cdea32791d77b989820d
+17:marker_misses=0
+18:exit_status=0

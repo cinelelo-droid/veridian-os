@@ -1,0 +1,68 @@
+# rev-w25-mremap paired suite comm -- base = detached
+# 5ead24b39 (the wave1/integration parent of the reviewed
+# merge; the reviewed tree IS merge tip 5594a01d4), head =
+# review/w25-mremap tip carrying this review's record files
+# (2f58ba232: commit 1 + the merge_scope pin fix).
+# The suite is intentionally self-referential: the comm +
+# failed files must exist on head for the bookkeeping pins,
+# so the measured run held the bootstrap
+# suite_second_pass_honest red (the in-tree comm then
+# asserted a since-fixed re-derivation pin) -- it flips
+# green once this committed file records the honest set.
+# rev_bookkeeping went green on this run: all record
+# files were present in the measured tree.
+#
+# Measured tails:
+#   base (detached 5ead24b39): test result: FAILED.
+#     11367 passed; 874 failed; 19 ignored  (207.10s)
+#   head (review tip 2f58ba232): test result: FAILED.
+#     11374 passed; 893 failed; 19 ignored  (206.85s)
+# per-leg CARGO_TARGET_DIR; RUST_MIN_STACK=16777216;
+# R01A_HOST_REPO_ROOT=<wt>; cargo test --manifest-path
+# <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+#
+# the head set classifies: the three defect_* pins assert
+# FIXED states and are red-by-design until the corr lane;
+# suite_second_pass_honest is the self-referential
+# bootstrap; the foreign sixteen are the merge's own
+# committed-delta trips -- the armed 4066->4068 re-aim
+# displaced pinned stage_span literals (r_rev_w25_itimer
+# stage_span_chain_verbatim; r_w25_scm_rights stage_span_
+# reaimed) and the corr-scope/bookkeeping guards trip on
+# the review's own new committed files (corr_scope x11,
+# r_rev_w16_unsafe_docs bookkeeping, r_rev_w25_ept_fixes
+# merge_resolution_honest, r_sweep_ext_virtq t::scope_
+# declared_surfaces) -- sanctioned ambient classes. The
+# first measured run additionally carried this lane's own
+# merge_scope_verbatim red (a HEAD==MERGE assert a
+# committed tip can never satisfy); it was fixed to
+# rev-list --parents on the recorded object and this
+# file's comm re-measures the fixed tree.
+#
+# the base set classifies: one ambient committed-delta
+# heal -- r_rev_w20_pdptr_shadow zero_unowned_production_
+# bytes was red at base and green at head.
+#
+# head-only
+r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+r_corr_w25_ept_fixes::tests::corr_scope_defect_sites_only
+r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+r_rev_w16_unsafe_docs::tests::bookkeeping
+r_rev_w25_ept_fixes::tests::merge_resolution_honest
+r_rev_w25_itimer::tests::stage_span_chain_verbatim
+r_rev_w25_mremap::tests::defect_m_w25mr_rev1_comm_direction_swapped
+r_rev_w25_mremap::tests::defect_m_w25mr_rev2_host_verify_overclaimed
+r_rev_w25_mremap::tests::defect_n_w25mr_rev3_sibling_census_zeroed
+r_rev_w25_mremap::tests::suite_second_pass_honest
+r_sweep_ext_virtq::tests::t::scope_declared_surfaces
+r_w25_scm_rights::tests::stage_span_reaimed
+# base-only
+r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes

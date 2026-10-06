@@ -1679,3 +1679,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/w25-madvise/).
 !kernel/logs/w25-madvise/**/*.log
 !kernel/logs/w25-madvise/**/*.txt
+
+# rev-w25-mremap review lane's evidence files (see
+# kernel/logs/rev-w25-mremap/).
+!kernel/logs/rev-w25-mremap/**/*.log
+!kernel/logs/rev-w25-mremap/**/*.txt

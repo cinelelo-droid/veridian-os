@@ -1,0 +1,227 @@
+# rev-w25-mremap -- hostile independent review of
+# w25-mremap (merged at 5594a01d4 onto wave1/integration;
+# parents 5ead24b39 integration side / daf789df1 lane tip;
+# lane base 01bb2e5c8). Sidecar file: the solo-integration
+# convention is a cmd.txt per lane -- this records what was
+# re-derived and the live-check read-out.
+
+TIMESTAMP: 2026-10-06 UTC (hostile re-derivation + paired suite)
+BRANCH:    review/w25-mremap (off wave1/integration tip
+           5594a01d4 -- the w25-mremap merge itself; the tip
+           at review time IS the reviewed merge)
+LANE:      w25-mremap-rev
+PR BASE:   wave1/integration
+VERDICT:   REVISE -- 0C/0M/2m/1nn. Every mechanism and
+           evidence claim verified TRUE -- all 22 marks
+           verbatim at their own line numbers in wire order,
+           all three FNV-1a checksums recomputed byte-exact,
+           every field decode honest, census machinery
+           counts each stage once at both scan sites + the
+           mr/mm/um/ef ledgers, persona + pack artifacts
+           rebuild byte-identical to the recorded shas, the
+           stage_span armed cell is `limit: 4068` with both
+           clause shas verbatim, merge scope is exactly the
+           declared 17 files with zero production bytes.
+           The two minors are committed-record falsities
+           (the paired-suite attribution is inverted -- the
+           true head-only set was filed as "healed"; and
+           the host-verification claim cannot be true on a
+           real Linux kernel); the nit is the unqualified
+           sibling-census all-zero claim. No mechanism or
+           evidence byte damaged.
+
+REVIEWED SURFACES (committed tree, never trusted):
+  kernel/tests/r01a-host/src/r_w25_mremap.rs        impl pins
+  tools/linux-guest/src/w25-mremap-init.c           persona main
+  tools/linux-guest/src/w25-mremap-uart.h           COM1 emitter
+  tools/linux-guest/pack-w25-mremap-initramfs.sh    packer
+  docs/tracku/W25_MREMAP.md + TRACK-U row + lib.rs
+  init/src/loader.rs stage_span mega-line (armed limit: 4068)
+  .gitignore tail (diff3-residue class re-checked: CLEAN)
+  kernel/logs/w25-mremap/carrier-release.host-smp1-m768.log
+    sha256 6a846a4d74b141bc1ade2985f395a15a5a922319f088cdea32791d77b989820d
+    105,970 lines; cmd.txt marker_misses=0, exit_status=0,
+    iter1_log_sha256 match, smp=1 memory_mib=768
+    mode=linux-guest-carrier; teardown :105970.
+
+FINDINGS:
+  F-W25MR-REV-1 (minor)  The paired-suite attribution is
+    inverted: comm-head-only.txt is committed 0 bytes and
+    comm-healed.txt carries 12 lines, but the 12 ARE the
+    head-only set (each is in suite-head-failed.txt and
+    absent from suite-base-01bb-failed.txt; recomputed
+    comm -23 = exactly those 12, comm -13 = empty). The
+    narrative "the comm -3 names ZERO head-only lines --
+    this lane introduces no newly-red test at all"
+    (w25-mremap.cmd.txt :235-236) is false, and "the
+    opposite comm direction names 12 'healed' lines"
+    (:240) files the truth under the wrong direction.
+    The 12 break into two sanctioned classes: 4 stage_span
+    pins asserting `limit: 4066` displaced by the lane's
+    own armed re-aim to 4067, and 8 review_bookkeeping
+    pins tripping on the suite's dirty pre-commit working
+    tree. The "ALL 12 re-run serially on the SAME base
+    worktree pass -> proven flake" gloss (:244-258) is
+    circular: on the base worktree the pins' literals and
+    clean tree still hold -- they cannot but pass there,
+    so the serial re-run classifies nothing.
+    Pin: defect_m_w25mr_rev1_comm_direction_swapped.
+  F-W25MR-REV-2 (minor)  The host-verification claim is
+    impossible: "the same binary's mark chain on the 6.8
+    host kernel produces every verdict the guest later
+    printed" (w25-mremap.cmd.txt :156-163). On real Linux
+    a same-size MREMAP_MAYMOVE returns the old VA -- the
+    kernel only relocates a blocked grow; DONTUNMAP is the
+    only flag that forces a same-size move. The persona's
+    mov stage requires nva != map, so on a real host mov
+    fails and fail("mov") parks the persona before the
+    remaining 13 marks emit. Reproduced on this box's
+    6.8.0-1061-aws (the carrier's own host kernel family):
+    same-size MAYMOVE same-VA vs DONTUNMAP real
+    relocation + old-VMA zero refault (dtm verdict
+    matches the guest). Veridian's same-size relocation
+    is a legitimate kernel choice -- the wire's
+    `mov ptr=00007fde554ec000` is a real guest
+    relocation; the defect is the recorded claim that a
+    real Linux host produced every one of those verdicts.
+    Pin: defect_m_w25mr_rev2_host_verify_overclaimed.
+    Evidence: kernel/logs/rev-w25-mremap/host-verify.txt.
+  F-W25MR-REV-3 (nn)     "the sibling lanes' censuses
+    print all-zero on this run" (w25-mremap.cmd.txt
+    :171-175) -- falsified by `w25rtc done:` :105912
+    (idx=32 drd=30 dwr=2 uip=6 bcd=19 sts=5 ambient
+    probes) and `w25mf done:` :105916 (twenty u64::MAX
+    never-ran sentinels + marks=0). The cited examples
+    (w25it, w25uf) do print honest zeros; the unqualified
+    claim is false. Same over-general class as
+    F-W25IT-REV-5 / F-W25XA-REV-4. (w25sr absent because
+    the lane's build predates the scm-rights merge --
+    consistent.) Pin:
+    defect_n_w25mr_rev3_sibling_census_zeroed.
+
+RE-DERIVED TRUE (byte-exact, from committed bytes):
+  * merge identity + scope: 5594a01d4 = merge of
+    5ead24b39 + daf789df1 (lane base 01bb2e5c8);
+    `git diff --name-only 5ead24b39 5594a01d4` = the
+    declared 17 files, ZERO kernel/src/shared/
+    libveridian bytes.
+  * carrier identity: 105,970 lines, sha256 6a846a4d ==
+    iter1_log_sha256; marker_misses=0; exit_status=0;
+    teardown :105970; zero `w25mr fail`, zero
+    panic/Oops/BUG: lines.
+  * all 22 stage marks verbatim at their own line numbers
+    in wire order (:33058 ini -> :60488 all -> :105961
+    `w25mr done:` -> :105970 teardown), each a singleton.
+  * FNV-1a recomputation of the persona's pattern
+    b[i]=(i*0x9e+0x3d)^salt: fil 8KiB salt 0x00 =
+    9dd1080e82d90383; zfi second-half salt 0xff over 16KiB
+    = 22a58e916c7a4383; dmm 8KiB salt 0x5a =
+    a507f9ed4c78c383 -- all byte-exact vs wire.
+  * field decodes honest: rsv ptr=0x600000000000 uhr=0,
+    fil ck=9dd1080e82d90383, gip same=1 pv=1, zfi z=1
+    wr=1 ck=22a58e916c7a4383, enm rc=-12, mov real
+    relocation pv=1, old p0=p1=-14 (read(/dev/zero)
+    probes on the dead VA), shr same=1, sht p=-14, dmm
+    ptr=0x7fde554f2000 ck=a507f9ed4c78c383, dtm moved=1
+    pv=1 zr=1 (DONTUNMAP same-size move + old-VMA zeros),
+    eif/eib/eiu/eid rc=-22 x4, eum rc=-14, unm u=5, cnt
+    mr=10 mm=4 um=6 ef=3.
+  * census machinery: 26 `let mut w25mr_*` decls
+    (:13803..; 22 stages + mr/mm/um/ef ledgers), 44
+    unguarded arms = 22 needles x2 scan sites (:18647..
+    completed-line + :24607.. pending flush),
+    `fn w25mr_dec_field` :11113 fed uart.line(n) /
+    uart.line(uart.pending()) at both sites, `w25mr done:`
+    print :27384 after `w25sr done:` :27332 (chronological
+    order holds post-scm-rights merge).
+  * persona source: call ledger 10 mremap + 4 mmap +
+    6 munmap + 3 probe_efault matches cnt exactly;
+    emit-after-check per stage (mark flushes after its
+    verdict is computed, fail() parks honestly-labeled);
+    w25rz hush marks outside the census by prefix.
+  * persona + pack rebuild byte-exact: init ELF sha256
+    7779da5238e40417c3f7ddd73cbe8cfff2d171339a7830ca3cf871bcf41c11b8,
+    cpio sha256
+    8b21e94a1bfaeefae811d57f198dc069f350176d5a539306e76b38e05d742c82,
+    pack mode 100755 (pack-rerun.txt).
+  * stage_span chain: armed `base: 3888, limit: 4068` at
+    loader.rs :2804; lane clause records 162 PT_LOAD
+    pages (135+16+11) = demand 179, `limit 4066 -> 4067`,
+    ELF sha f80e69ac..; integrator clause records 163
+    PT_LOAD pages (136+16+11) = demand 180, `limit 4067
+    -> 4068`, ELF sha 83b30ca2..; armed literals
+    re-derived at 01bb2e5c8=4066 / daf789df1=4067 /
+    5594a01d4=4068; the lane's own stage_span_reaimed pin
+    was healed by the integrator at merge and is green at
+    the merged tip (stage-span-measure.txt).
+  * novelty: zero w25mr machinery bytes at 5ead24b39.
+  * lane doc + TRACK-U row honest on stage order,
+    verdicts, and the w25sr-after-w25it census order.
+
+HOSTILE METHOD: every check re-derived from committed
+  bytes by this review lane -- merge parents + diff
+  scope, the 22 marks' line numbers + field decodes, the
+  FNV-1a checksums recomputed, census decl/arm/dec-site
+  counts, persona call-sites counted from source, persona
+  + pack rebuilt and sha'd, armed literals `git show
+  <rev>:init/src/loader.rs` literal windows at the three
+  points (no merge_base()/HEAD diff shortcuts), syscall
+  numbers/flags/errnos checked against the box's real
+  x86_64 uapi headers, comm directions recomputed
+  against the lane's own committed suite files, and the
+  persona's mov semantics reproduced against this box's
+  real Linux kernel. Where the record claimed something
+  checkable, the record is the falsifiable object.
+
+GATES (verbatim records in kernel/logs/rev-w25-mremap/):
+  * paired r01a-host suite, SERIALLY (cd /tmp,
+    RUST_MIN_STACK=16777216, R01A_HOST_REPO_ROOT=<wt>,
+    per-leg CARGO_TARGET_DIR):
+      base (detached 5ead24b39): test result: FAILED.
+        11367 passed; 874 failed; 19 ignored  (207.10s)
+      head (review tip 2f58ba232): test result: FAILED.
+        11374 passed; 893 failed; 19 ignored  (206.85s)
+      head-only reds (comm -13): this review's three
+        defect_* pins + the suite pin's self-referential
+        bootstrap + 16 foreign committed-delta trips (the
+        merge's armed 4066->4068 re-aim displaced pinned
+        stage_span literals in the itimer/scm-rights
+        family; the corr-scope/bookkeeping guards trip on
+        the review's own new committed files) -- see
+        suite-comm.txt; the first measured run also
+        carried this lane's own merge_scope_verbatim red
+        (HEAD==MERGE assert, unsatisfiable on a committed
+        tip -- fixed to rev-list --parents on the
+        recorded object and the comm re-measured)
+      base-only reds (comm -23): 1 ambient committed-
+        delta heal (r_rev_w20_pdptr_shadow
+        zero_unowned_production_bytes)
+      zero r_w25_mremap::tests::* reds; zero impl-module
+        reds; own green pins all pass; the three defect_*
+        are red-by-design
+  * `bash tools/check-abi-freeze.sh`: PASS (all 74
+    manifest-touching transitions amendment-covered;
+    frozen surface identical to committed manifest).
+  * `cargo +nightly-2026-09-02 check -p vmm_smoke
+    --target x86_64-unknown-none`: clean (3 pre-existing
+    dead-code warnings in linux_leg.rs).
+  * `rustfmt --check` on
+    kernel/tests/r01a-host/src/r_rev_w25_mremap.rs: clean.
+  * US-ASCII scan on all authored files: clean.
+
+SECOND PASS (own-lane record honesty):
+  * MODS `"r_rev_w25_mremap"` inserted sorted between
+    r_rev_w25_mount_fs / r_rev_w25_netlink_route; ROWS
+    `"| w25-mremap-rev |"` pair-adjacent after
+    `"| w25-mremap |"`; END decl `pub mod r_rev_w25_mremap;`
+    appended after r_w25_mremap's with the lane comment;
+    TRACK-U `| w25-mremap-rev |` END row appended.
+  * Authored files: r_rev_w25_mremap.rs (the green
+    re-derivation + own-record pins + three defect_*
+    expected-red), this sidecar, the review doc, the
+    TRACK-U END row, .gitignore +2,
+    kernel/logs/rev-w25-mremap/ evidence files. ZERO
+    kernel/src/shared/libveridian/vmm_smoke/init/src/tools/
+    impl-pin/doc edits.
+  * EXPECTED-RED: the three defect_* pins assert FIXED
+    states and stay red until the corr lane lands them.
