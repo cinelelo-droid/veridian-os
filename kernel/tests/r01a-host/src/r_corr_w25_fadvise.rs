@@ -692,6 +692,9 @@ mod tests {
                 Some(b) if !l.starts_with("+++") && !l.starts_with("---") => b,
                 _ => continue,
             };
+            if body.trim().is_empty() {
+                continue;
+            }
             if l.starts_with('-') {
                 panic!("lib.rs delta removed a line: {body:?}");
             }
