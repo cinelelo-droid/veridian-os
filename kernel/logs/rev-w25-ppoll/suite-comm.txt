@@ -6,12 +6,20 @@
 # both SERIALLY: cd /tmp && RUST_MIN_STACK=16777216
 # R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=/tmp/ppoll-{base,head}-target
 # cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
-
-# head-only (19: the three defect_* expected-reds + the two
+#
+# head-only = 19: the three defect_* expected-reds + the two
 # comm-bootstrapped own pins red at measure time because the
 # suite evidence files did not exist yet + 14 foreign
 # committed-delta scope/bookkeeping trips on the review
-# branch's added record files)
+# branch's added record files.
+#
+# base-only = 13: foreign bookkeeping/census/production_bytes
+# pins healed by the merged tip's own committed surface -- the
+# merge's TRACK-U diff lands the 11 backlog rows (w25-madvise,
+# w25-mremap, w25-scm-rights, ept-fixes review+corr, ...) and
+# the integrator heals inside this merge re-base the mremap
+# census pins.
+
 # head-only
 test r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces ... FAILED
 test r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only ... FAILED
@@ -33,9 +41,6 @@ test r_rev_w25_ppoll::tests::rev_bookkeeping ... FAILED
 test r_rev_w25_ppoll::tests::suite_second_pass_honest ... FAILED
 test r_sweep_ext_virtq::tests::t::scope_declared_surfaces ... FAILED
 
-# base-only (13: foreign bookkeeping/census/production_bytes
-# pins healed by the merged tip's own committed surface --
-# TRACK-U rows + the integrator heals landing with this merge)
 # base-only
 test r_audit_merge6::tests::ledger_presence_census ... FAILED
 test r_corr_w25_ept_fixes::tests::corr_bookkeeping ... FAILED
