@@ -12486,6 +12486,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_udp_datagram", /* Re-aim (w25-udp-datagram): this lane's pin mod admitted sorted */
         "r_w25_unix_socket", /* Re-aim (w25-unix-socket): this lane's pin mod admitted sorted */
         "r_w25_unshare", /* Re-aim (w25-unshare): this lane's pin mod admitted sorted */
+        "r_w25_userfaultfd", /* Re-aim (w25-userfaultfd): this lane's pin mod admitted sorted */
         "r_w25_vcpu_inject", /* Re-aim (w25-vcpu-inject): this lane's pin mod admitted sorted */
         "r_w25_xattr", /* Re-aim (w25-xattr): this lane's pin mod admitted sorted */
 
@@ -13564,6 +13565,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-unshare |", /* Re-aim (w25-unshare): this lane's ledger row admitted sorted */
         "| w25-unshare-rev |", /* Re-aim (rev-w25-unshare): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-unshare |", /* Re-aim (corr-w25-unshare): corr ledger row admitted (pair-adjacent to the rev row) */
+        "| w25-userfaultfd |", /* Re-aim (w25-userfaultfd): this lane's ledger row admitted sorted */
         "| w25-vcpu-inject |", /* Re-aim (w25-vcpu-inject): this lane's ledger row admitted sorted */
         "| w25-vcpu-inject-rev |", /* Re-aim (rev-w25-vcpu-inject): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-xattr |", /* Re-aim (w25-xattr): this lane's ledger row admitted sorted */
@@ -25729,3 +25731,17 @@ pub mod r_w25_xattr;
 // the successor_admits hatch.
 /* Re-aim (corr-w25-cap-prctl): this lane's END decl */
 pub mod r_corr_w25_cap_prctl;
+
+// w25-userfaultfd -- first userfaultfd(2) e2e leg: nr 323 fd,
+// UFFDIO_API (THREAD_ID granted), UFFDIO_REGISTER MISSING over a
+// private anon 2-page range, a clone'd faulting thread parking on
+// a never-dirtied read, the monitor's blocking read() returning
+// UFFD_EVENT_PAGEFAULT (addr+tid verbatim), UFFDIO_COPY installs +
+// wake, the resumed child's own read-backs, the out-of-range COPY
+// -ENOENT refusal, UFFDIO_UNREGISTER + teardown. Evidence:
+// kernel/logs/w25-userfaultfd/; .gitignore +2
+// negations; TRACK-U +1 END row | w25-userfaultfd |.
+// Decl at END -- every prior END-reaching reader
+// carries the successor_admits hatch.
+/* Re-aim (w25-userfaultfd): this lane's END decl */
+pub mod r_w25_userfaultfd;
