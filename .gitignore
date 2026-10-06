@@ -1500,8 +1500,16 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/corr-w25-io-uring/**/*.txt
 
 
+
 # rev-w25-netlink-route review lane: keep the gate logs +
 # evidence files that live under
 # kernel/logs/rev-w25-netlink-route/.
 !kernel/logs/rev-w25-netlink-route/**/*.log
 !kernel/logs/rev-w25-netlink-route/**/*.txt
+
+
+# w25-process-vm lane gate logs (paired base-vs-head suite
+# logs + sorted FAILED lists + the diff live under
+# kernel/logs/w25-process-vm/).
+!kernel/logs/w25-process-vm/**/*.log
+!kernel/logs/w25-process-vm/**/*.txt
