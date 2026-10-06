@@ -153,9 +153,9 @@ pub fn lapic_drain(lapic:&mut con::Lapic,rf:u64,ap_noisy:bool,refused:bool)->Opt
             # One real arbitration block with shared door occupancy across
             # LAPIC and IOAPIC. Do not reset the door between these sources.
             code += '''pub fn drain(lapic:&mut con::Lapic,ioapic:&mut IoApic,rf:u64,ap_noisy:bool,refused:bool)->Option<u8>{
-use crate::projection::{DOOR,vm_inject_interrupt,print,print_u64,print_hex,w23_inj_trace};
+use crate::projection::{DOOR,vm_inject_interrupt,print,print_u64,print_hex,w23_inj_trace,vcpu_kick,ioapic_dest_cptr};
 DOOR.with(|d| *d.borrow_mut()=(refused,None));
-let vm_cptr=0;let exits=0;let mut w17_ipi_gate=0;let mut w15_inj_in_flight=false;
+let vm_cptr=0;let vcpu_cptr=0u64;let bsp_vcpu=0u64;let exits=0;let mut w17_ipi_gate=0;let mut w15_inj_in_flight=false;
 let mut w14_msi_inj=0;let mut w23_src=[0u64;6];let mut w23_inj_log=0;
 let mut w16_tick_credit=0;let mut w16_deferred=0;let mut w10_inject_log=0;
 let mut w11_injects=0;let mut w16_injects=0;let mut w13_injects=0;
@@ -164,7 +164,7 @@ use crate::boot::uart16550;
             code += pick+'\n'+lapic_commit+'\n'+io_commit+'\n}}\nDOOR.with(|d|d.borrow().1)\n}\n}\n'
             code += 'fn main(){timer_products::run('+str(pre).lower()+');}\n'
             # Visibility changes are restricted to the hardware/door facade.
-            for name in ['DOOR','vm_inject_interrupt','print','print_u64','print_hex','w23_inj_trace']:
+            for name in ['DOOR','vm_inject_interrupt','print','print_u64','print_hex','w23_inj_trace','vcpu_kick','ioapic_dest_cptr']:
                 code = code.replace('static '+name+':','pub(crate) static '+name+':') if name=='DOOR' else code.replace('fn '+name+'(', 'pub(crate) fn '+name+'(')
         else:
             code += 'fn main(){products::run();}\n'

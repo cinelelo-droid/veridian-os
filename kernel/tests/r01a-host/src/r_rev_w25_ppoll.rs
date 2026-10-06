@@ -463,18 +463,20 @@ mod tests {
         // the w25-statfs union appends (19161 -> 19270, 25489 ->
         // 25735; tails 19226 -> 19335, 25554 -> 25800), then under
         // the w25-statx union appends (19270 -> 19324, 25735 ->
-        // 25881; tails 19335 -> 19389, 25800 -> 25946) [heal
+        // 25881; tails 19335 -> 19389, 25800 -> 25946), then under
+        // the w25-irq-delivery-fixes union appends (19324 -> 19385,
+        // 25881 -> 25942; tails 19389 -> 19450, 25946 -> 26007) [heal
         // (integrator)].
         for (site, first, last) in [
-            (19324usize, "w25pp ini ", "w25pp all "),
-            (25881, "w25pp ini ", "w25pp all "),
+            (19385usize, "w25pp ini ", "w25pp all "),
+            (25942, "w25pp ini ", "w25pp all "),
         ] {
             assert!(
                 line_at(&leg, site).contains(first),
                 "{site} not the {first} arm"
             );
             assert!(
-                line_at(&leg, if site == 19324 { 19389 } else { 25946 }).contains(last),
+                line_at(&leg, if site == 19385 { 19450 } else { 26007 }).contains(last),
                 "{site} block tail not the {last} arm"
             );
         }

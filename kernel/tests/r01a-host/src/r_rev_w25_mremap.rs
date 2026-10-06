@@ -427,17 +427,19 @@ mod tests {
         // again under the w25-statfs union appends (19080 -> 19128,
         // 25477 -> 25597; tails 19147 -> 19195, 25544 -> 25664), then
         // under the w25-statx union appends (19128 -> 19182,
-        // 25597 -> 25743; tails 19195 -> 19249, 25664 -> 25810) [heal
-        // (integrator)].
+        // 25597 -> 25743; tails 19195 -> 19249, 25664 -> 25810), then
+        // under the w25-irq-delivery-fixes union appends (19182 ->
+        // 19243, 25743 -> 25804; tails 19249 -> 19310, 25810 ->
+        // 25871) [heal (integrator)].
         for (site, first, last) in [
-            (19182usize, "w25mr ini ", "w25mr all "),
-            (25743, "w25mr ini ", "w25mr all "),
+            (19243usize, "w25mr ini ", "w25mr all "),
+            (25804, "w25mr ini ", "w25mr all "),
         ] {
             assert!(
                 line_at(&leg, site).contains(first),
                 "{site} not the {first} arm"
             );
-            assert!(line_at(&leg, if site == 19182 { 19249 } else { 25810 }).contains(last));
+            assert!(line_at(&leg, if site == 19243 { 19310 } else { 25871 }).contains(last));
         }
         assert!(
             leg.contains("fn w25mr_dec_field(line: &str, name: &str) -> u64"),
