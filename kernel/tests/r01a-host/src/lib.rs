@@ -11792,6 +11792,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_udp_datagram", /* Re-aim (corr-w25-udp-datagram): corr pin mod admitted sorted */
         "r_corr_w25_unix_socket", /* Re-aim (corr-w25-unix-socket): corr pin mod admitted sorted */
         "r_corr_w25_unshare", /* Re-aim (corr-w25-unshare): corr pin mod admitted sorted */
+        "r_corr_w25_userfaultfd", /* Re-aim (corr-w25-userfaultfd): corr pin mod admitted sorted */
         "r_corr_w25_vcpu_inject", /* Re-aim (corr-w25-vcpu-inject): corr pin mod admitted sorted */
         "r_corr_w25_xattr", /* Re-aim (corr-w25-xattr): corr pin mod admitted sorted */
         "r_d3_audit1",
@@ -13578,6 +13579,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-unshare |", /* Re-aim (corr-w25-unshare): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-userfaultfd |", /* Re-aim (w25-userfaultfd): this lane's ledger row admitted sorted */
         "| w25-userfaultfd-rev |", /* Re-aim (rev-w25-userfaultfd): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-userfaultfd |", /* Re-aim (corr-w25-userfaultfd): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-vcpu-inject |", /* Re-aim (w25-vcpu-inject): this lane's ledger row admitted sorted */
         "| w25-vcpu-inject-rev |", /* Re-aim (rev-w25-vcpu-inject): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-xattr |", /* Re-aim (w25-xattr): this lane's ledger row admitted sorted */
@@ -25856,3 +25858,20 @@ pub mod r_w25_ept_fixes;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-itimer): this lane's END decl */
 pub mod r_w25_itimer;
+
+// corr-w25-userfaultfd -- the corrective leg of
+// rev-w25-userfaultfd (REVISE 1C/0M/1m/2nn). F-1 healed
+// integrator-side on the review merge (loader heal clause
+// records the true merged-tip 159 PT_LOAD/demand 176/sha
+// 57ea3bd0 + armed `limit: 4064`; the TRACK-U impl row's
+// stale clause-echo re-labeled here); F-2 pack script
+// index mode 100755; F-3 `bnd_ok = rc == -W25_ENOENT;`;
+// F-4 `ev_seen += ev{1,2}_ok` validated tally. Corr doc
+// docs/tracku/CORR_W25_USERFAULTFD.md; sidecar
+// kernel/logs/solo-integration/corr-w25-userfaultfd.cmd.txt;
+// gate logs kernel/logs/corr-w25-userfaultfd/ + .gitignore
+// +2 negations; TRACK-U +1 END row | corr-w25-userfaultfd |.
+// Decl at END -- every prior END-reaching reader
+// carries the successor_admits hatch.
+/* Re-aim (corr-w25-userfaultfd): this lane's END decl */
+pub mod r_corr_w25_userfaultfd;

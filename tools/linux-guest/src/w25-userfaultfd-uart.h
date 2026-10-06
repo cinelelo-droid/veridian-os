@@ -133,6 +133,9 @@
 #define W25UF_EAGAIN  11
 #define W25UF_EFAULT  14
 #define W25UF_EINVAL  22
+/* the sibling-convention name the corr bnd verdict binds
+ * (corr-w25-userfaultfd): an alias of W25UF_ENOENT above. */
+#define W25_ENOENT    W25UF_ENOENT
 
 struct w25uf_range {
     unsigned long start;

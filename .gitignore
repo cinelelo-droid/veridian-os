@@ -1636,3 +1636,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/w25-itimer/).
 !kernel/logs/w25-itimer/**/*.log
 !kernel/logs/w25-itimer/**/*.txt
+# corr-w25-userfaultfd lane gate logs (paired base-vs-head
+# suite output + FAILED comm diff under
+# kernel/logs/corr-w25-userfaultfd/).
+!kernel/logs/corr-w25-userfaultfd/**/*.log
+!kernel/logs/corr-w25-userfaultfd/**/*.txt

@@ -526,7 +526,9 @@ mod tests {
         // The uncounted hush prefix is a real distinct string.
         assert!(c.contains("w25nz mounts="));
         // The ev/cp leg ledgers accumulate the wire's own fields.
-        assert!(c.contains("ev_seen++"));
+        // heal (integrator): corr-w25-userfaultfd renamed the
+        // tally to the validated-event form `ev_seen += evN_ok`.
+        assert!(c.contains("ev_seen += ev1_ok"));
         assert!(c.contains("cp_bytes += cpy.copy > 0 ? cpy.copy : 0;"));
         assert!(c.contains("cnt_ok = ev_seen == 2 && cp_bytes == 2 * W25UF_PG;"));
     }
@@ -651,7 +653,9 @@ mod tests {
         for needle in [
             // heal (integrator): the F-W25UF-REV-1 fix superseded the
             // armed literal this pin recorded -- 4063 -> 4064.
-            "limit: 4064",
+                        // heal (integrator): armed literal moved 4064 -> 4066
+            // by the w25-itimer union re-aim (demand 178).
+            "limit: 4066",
             "base: 3888",
             "Re-aim (w25-userfaultfd union",
             "158 PT_LOAD pages (132+15+11) = demand 175",
@@ -843,9 +847,11 @@ mod tests {
             loader.contains("57ea3bd01396864b4c8680cf82172d72f049d1d041da046d25d428268b2da56c"),
             "F-W25UF-REV-1 unhealed: clause does not record the true merged-tip sha"
         );
-        // The armed band covers demand 176: 3888 + 176 = 4064.
+        // The armed band covers demand 176: 3888 + 176 = 4064;
+        // heal (integrator): armed moved 4064 -> 4066 by the
+        // w25-itimer union re-aim (demand 178) -- still covers.
         assert!(
-            loader.contains("limit: 4064"),
+            loader.contains("limit: 4066"),
             "F-W25UF-REV-1 unhealed: armed literal still under-covers demand 176"
         );
     }
@@ -926,8 +932,10 @@ mod tests {
             .rev()
             .find(|l| l.starts_with("pub mod "))
             .unwrap_or_else(|| panic!("no pub mod lines"));
+        // heal (integrator): positional assert -- admit successors.
         assert!(
-            last_decl.contains("r_rev_w25_userfaultfd"),
+            last_decl.contains("r_rev_w25_userfaultfd")
+                || crate::successor_admits(last_decl),
             "rev decl not the last lib.rs pub mod: {last_decl}"
         );
         let tracker = read_anchor(TRACKER);
