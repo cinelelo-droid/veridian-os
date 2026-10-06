@@ -8,9 +8,13 @@ The guest already proves the process-lifecycle surface --
 fork/wait4/pipe by w25-process-lifecycle, names by comm
 pins in earlier waves -- but no capget/capset/prctl mark
 existed anywhere in the tree: the capability mask read, the
-capset round-trip, the bounding-set read, the comm name
-doors, and the dumpable mutation were all unexercised until
-this persona.
+capset round-trip, the bounding-set read, the comm-name
+read-back, and the dumpable mutation were all unexercised
+until this persona. w25-acct's kid had already exercised
+the comm-set door (`PR_SET_NAME "w25ackid"`, kernel-verified
+in its acct_v3 record) and w25-landlock + w25-seccomp ran
+`PR_SET_NO_NEW_PRIVS` -- the `PR_GET_NAME` read-back was
+the novel comm door here.
 
 The persona is the w25-family shape: one static `-nostdlib`
 binary packed as a standalone initramfs (no busybox), the
@@ -90,7 +94,7 @@ armed on demand 172; lane-tip FEATURED union ELF re-measure
 (agent.ld-linked, readelf per-segment ceil(filesz/4096)
 page-span + 16 stack + DDENV, `--features
 w22-virtio-console`) gave 156 PT_LOAD pages (130+15+11) =
-demand 173 (the sixteen w25cp census arms + the cg/cs/pc
+demand 173 (the fifteen w25cp census arms + the cg/cs/pc
 ledger parses + `w25cp done` print grew the first LOAD one
 page, 129 -> 130) -- `limit: 4060 -> 4061`, lane-tip ELF
 sha256 `6a87e0310ae564266615effc8c5bcc4392ae26c67cd4728358

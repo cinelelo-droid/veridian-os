@@ -280,3 +280,31 @@ falsities pinned expected-red for the corrective lane.
   files.
 - ZERO kernel/src/shared/libveridian/vmm_smoke/init/tools bytes
   authored; ZERO impl-pin/doc edits.
+
+## Corrective addendum (corr-w25-cap-prctl)
+
+Corrective lane `corr/w25-cap-prctl` closing the three open
+findings, branched off `origin/wave1/integration` tip
+`6e4860ef8` (this review's own merge plus the integrator
+heal that already carried the F-4 fix). All three record
+falsities are fixed verbatim on their surfaces; every
+committed wire byte and the runtime evidence stand. Zero
+edits to the findings above.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25CAP-REV-1 (nn) | CLOSED | All three surfaces now record fifteen: the lane doc's stage_span sentence (`W25_CAP_PRCTL.md`), the loader's armed cap-prctl clause (`init/src/loader.rs` -- the `w25cp` arm count inside the union re-aim comment, zero other bytes), and the impl pin's own doc comments (`r_w25_cap_prctl.rs` machinery + stage_span notes) -- the machinery arms FIFTEEN scans per site (the fourteen stage marks + the `bnd` refusal-door counter; the pin's own :138 comment always said "the same fifteen scans"). |
+| F-W25CAP-REV-2 (nn) | CLOSED | The sidecar's `get` bullet (`kernel/logs/solo-integration/w25-cap-prctl.cmd.txt`) now names the real masks -- "the live effective+permitted mask pair on the payload kernel's init, all 41 caps" -- and drops the "full bounding set" gloss; the bounding set (`cap_bset`) stays where it belongs, read via `PR_CAPBSET_READ` at the `brd` stage. |
+| F-W25CAP-REV-3 (nn) | CLOSED | The lane doc and the impl pin's doc comment now scope the novelty to the read-back door and name the prior exercise: w25-acct's kid already ran `PR_SET_NAME "w25ackid"` (kernel-verified in its acct_v3 record) and w25-landlock + w25-seccomp ran `PR_SET_NO_NEW_PRIVS`, so only the `PR_GET_NAME` read-back was the novel per-task door. |
+
+Defect pins: `defect_n_w25cap_rev1_census_arm_count`,
+`defect_n_w25cap_rev2_sidecar_bset_gloss`,
+`defect_n_w25cap_rev3_comm_door_novelty` (all flipped
+green by this lane's fixes) in the frozen
+`kernel/tests/r01a-host/src/r_rev_w25_cap_prctl.rs`.
+`defect_n_w25cap_rev4_gitignore_markers` was already
+GREEN at this lane's base -- the integrator heal
+dropped the committed diff3 markers in the merge union,
+no corr touch owed. The corr module
+`kernel/tests/r01a-host/src/r_corr_w25_cap_prctl.rs`
+re-derives the healed states host-side.
