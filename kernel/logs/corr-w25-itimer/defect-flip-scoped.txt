@@ -1,0 +1,20 @@
+test r_rev_w25_itimer::tests::defect_n_w25it_rev2_cnt_door_maps ... ok
+test r_rev_w25_itimer::tests::defect_n_w25it_rev4_stage_span_provenance ... FAILED
+test r_rev_w25_itimer::tests::defect_n_w25it_rev3_field_misreads ... ok
+test r_rev_w25_itimer::tests::defect_n_w25it_rev5_zeroed_census ... ok
+
+failures:
+
+---- r_rev_w25_itimer::tests::defect_n_w25it_rev4_stage_span_provenance stdout ----
+
+thread 'r_rev_w25_itimer::tests::defect_n_w25it_rev4_stage_span_provenance' (47607) panicked at src/r_rev_w25_itimer.rs:1003:9:
+F-W25IT-REV-4 unhealed: clause still records 'limit 4063 -> 4066' as the merge transition
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    r_rev_w25_itimer::tests::defect_n_w25it_rev4_stage_span_provenance
+
+test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 12255 filtered out; finished in 0.07s
+
+error: test failed, to rerun pass `--lib`

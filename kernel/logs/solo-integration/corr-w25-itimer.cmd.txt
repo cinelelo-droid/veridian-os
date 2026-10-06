@@ -159,23 +159,48 @@ EXPECTED-RED (integrator-owned, not chased):
     heal landed after the impl pin froze) -- red at
     both ends, a shared red, never a comm side.
 
-PAIRED ATTRIBUTION: see kernel/logs/corr-w25-itimer/
-  (base-suite.log + head-suite.log + sorted
-  base-failed.txt / head-failed.txt +
-  base-only-failed.txt / head-only-failed.txt +
-  suite-failed-diff.txt); the verbatim counts are
-  recorded there and in the corr pin's bookkeeping.
+PAIRED ATTRIBUTION (records-diff comm -3 over
+  kernel/logs/corr-w25-itimer/{base,head}-suite.log
+  FAILED lists):
+  * base suite: e5c6ca834 detached worktree
+    /tmp/corr-w25it-base, CARGO_TARGET_DIR
+    /tmp/corr-w25it-base-target => 877 failed incl.
+    the six defect_*_w25it_revN pins (all six red
+    at base; base-failed.txt, base-suite.log).
+  * head suite: this branch tip (committed state +
+    gate records), CARGO_TARGET_DIR
+    /tmp/corr-w25it-target => 884 failed; all six
+    defect pins resolved at the lane tip (five
+    flipped green by the record fixes; rev4 red by
+    design) and all nine
+    r_corr_w25_itimer::tests::corr_* pins ok
+    (head-failed.txt, head-suite.log).
+  * base-only comm => 5 = exactly the five
+    flipped defect_*_w25it_revN pins -- the lane's
+    sanctioned flip delta (base-only-failed.txt).
+  * head-only comm => 12 ambient names (sibling
+    corr_scope_*/scope_declared_surfaces
+    self-purity pins + r_rev_w16_unsafe_docs
+    bookkeeping + r_sweep_ext_virtq scope pin,
+    integrator-owned, sanctioned), verbatim in
+    head-only-failed.txt; no lane-authored pin or
+    finding surface appears there.
+  * arithmetic: 877 - 5 + 12 = 884.
 
 GATES:
   * scoped defect-flip proofs: `cargo test --lib --
-    defect_*_w25it_rev*` at the committed head -- the
-    five lane-fixed pins ok; rev4 red by design
-    (proofs under kernel/logs/corr-w25-itimer/).
+    w25it_rev` at the committed head -- the five
+    lane-fixed pins ok; rev4 red by design (verbatim
+    output in kernel/logs/corr-w25-itimer/
+    defect-flip-scoped.txt).
   * own corr pins: `cargo test --lib --
     r_corr_w25_itimer` all green at head.
   * paired base-vs-head `r01a-host --lib` comm diff:
-    verbatim attribution under
-    kernel/logs/corr-w25-itimer/.
+    877 vs 884; base-only = the five sanctioned
+    flips, head-only = 12 ambient names.
+  * `cargo check -p vmm_smoke --target
+    x86_64-unknown-none`: records-only lane (zero
+    vmm_smoke bytes) -- PASS below.
   * `bash tools/check-abi-freeze.sh`: PASS (record-only
     lane, zero ABI surface drift).
   * `rustfmt --edition 2021` on the pin file: clean.
