@@ -1,0 +1,135 @@
+=== rev-w25-mount-api source audit
+(hostile re-derivation; every site verified on the merged tip)
+
+--- linux_leg.rs census machinery
+decls :13478-13493 (16 counters) + :13497-13499 (3 ledgers)
+:13478  let mut w25ma_ini = 0u64;
+:13479  let mut w25ma_dir = 0u64;
+:13480  let mut w25ma_fso = 0u64;
+:13481  let mut w25ma_fsb = 0u64;
+:13482  let mut w25ma_cfg = 0u64;
+:13483  let mut w25ma_cre = 0u64;
+:13484  let mut w25ma_seq = 0u64;
+:13485  let mut w25ma_fsm = 0u64;
+:13486  let mut w25ma_mov = 0u64;
+:13487  let mut w25ma_rw = 0u64;
+:13488  let mut w25ma_otr = 0u64;
+:13489  let mut w25ma_cln = 0u64;
+:13490  let mut w25ma_um2 = 0u64;
+:13491  let mut w25ma_cnt = 0u64;
+:13492  let mut w25ma_all = 0u64;
+:13493  let mut w25ma_bnd = 0u64;
+:13497  let mut w25ma_mounts = 0u64;
+:13498  let mut w25ma_umounts = 0u64;
+:13499  let mut w25ma_files = 0u64;
+:25873  print("[vmm_smoke] w25ma done: ini=");
+
+--- arm sites: THR-line scan + tail-flush mirror (identical 16 arms each)
+:17907  if uart.line(n).contains("w25ma ini ") {
+:17948  w25ma_mounts +=
+:17955  if uart.line(n).contains("w25ma bnd ") {
+:23445  if uart.line(uart.pending()).contains("w25ma ini ") {
+:23486  w25ma_mounts +=
+:23493  if uart.line(uart.pending()).contains("w25ma bnd ") {
+
+--- census print ordering (chronological):
+:25743  print("[vmm_smoke] w25nl done: ini=");
+:25788  print("[vmm_smoke] w25pv done: ini=");
+:25825  print("[vmm_smoke] w25kc done: ini=");
+:25873  print("[vmm_smoke] w25ma done: ini=");
+
+--- init.c emit-after-check: ok_<stage> precedes its emit (byte offsets)
+ok_ini =      @  6011 < w25ma ini pid=      @  6106  OK
+ok_dir =      @  7119 < w25ma dir t=        @  7211  OK
+ok_fso =      @  7800 < w25ma fso fd=       @  7861  OK
+ok_fsb =      @  8435 < w25ma fsb rc=       @  8537  OK
+ok_cfg =      @  9081 < w25ma cfg rc=       @  9140  OK
+ok_cre =      @  9677 < w25ma cre rc=       @  9736  OK
+ok_seq =      @ 10463 < w25ma seq c2=       @ 10626  OK
+ok_mov =      @ 11810 < w25ma mov rc=       @ 11911  OK
+ok_rw =       @ 13011 < w25ma rw wr=        @ 13325  OK
+ok_otr =      @ 14917 < w25ma otr rc=       @ 14977  OK
+ok_cln =      @ 16198 < w25ma cln rc=       @ 16293  OK
+ok_um2 =      @ 17437 < w25ma um2 u1=       @ 17577  OK
+ok_cnt =      @ 18206 < w25ma cnt mounts=   @ 18327  OK
+all_ok =      @ 18777 < w25ma all ini=      @ 18990  OK
+
+--- closes-before-umount ordering (minted fds closed first)
+c1@17124 c3@17216 < u1@17261 u2@17302  OK
+
+--- bnd refusal door call sites (never fired on the wire)
+:203  bnd_and_park(&ln, fsfd);
+:236  bnd_and_park(&ln, rc);
+:252  bnd_and_park(&ln, rc);
+:289  bnd_and_park(&ln, mfd);
+:306  bnd_and_park(&ln, rc);
+:385  bnd_and_park(&ln, trc);
+:411  bnd_and_park(&ln, cln_rc);
+
+--- loader.rs stage_span prov chain (:2804 base 3888 / :2805 limit 4061)
+Re-aim (w25-mount-api): the sixteen w25ma census arms + the mounts/umounts/files ledger parses + `w25ma done` print grew the first LOAD two pages (126 -> 128) -- FEATURED union ELF re-measured on this tree (agent.ld-linked, readelf per-segment ceil(filesz/4096) page-span + 16 stack + DDENV): 154 PT_LOAD pages (128+15+11) = demand 171, band 3888..4059 inside fence headroom 4059..4096; limit 4057 -> 4059; agent.ld ELF sha256 7a879fdbac9b07a4fdf01f4f7c1e1e7a3a632afdfdb016dbaa7d49179c5e1625 */ /* Re-aim (union w25-mount-api, FEATURED re-measure on this merged tree): the w25ma arms unioned on top of the w25pv+w25kc union grew the first L
+
+--- merge scope: git diff --name-only b5f338c20^1 b5f338c20
+.gitignore
+TRACK-U-NATIVE-USERLAND.md
+docs/tracku/W25_MOUNT_API.md
+init/src/loader.rs
+kernel/logs/solo-integration/w25-mount-api.cmd.txt
+kernel/logs/w25-mount-api/carrier-release.host-smp1-m768.cmd.txt
+kernel/logs/w25-mount-api/carrier-release.host-smp1-m768.log
+kernel/tests/r01a-host/src/lib.rs
+kernel/tests/r01a-host/src/r_w25_mount_api.rs
+tools/linux-guest/pack-w25-mount-api-initramfs.sh
+tools/linux-guest/src/w25-mount-api-init.c
+tools/linux-guest/src/w25-mount-api-uart.h
+vmm_smoke/src/linux_leg.rs
+
+=== defect sites (the five nn findings)
+
+--- F-1 TRACK-U | w25-mount-api | row stage_span sentence (lane-tip numbers labeled merged-tip)
+...w25gr block; THR-scan + tail-flush mirror arms; `w25nl done` print after w25gr's block). stage_span: FEATURED union ELF re-measure on this merged tip. ZERO kernel/src/shared bytes. | host pins `kernel/tests/r01a-host/src/r_w25_netlink_route.rs` (+`pub mod r_w25_netlink_route;` at lib.rs END, sorted ...
+
+--- F-2 uart.h MOVE_MOUNT__MASK decl + header claim
+:11   * Syscall numbers re-checked against the x86_64 uapi
+:15   * Flag words re-checked against linux/mount.h /
+:43  #define W25MA_MOVE_MOUNT__MASK         0x00000177
+uapi truth (host 6.8 headers + upstream master, staged kernel 7.1.13): MOVE_MOUNT_SET_GROUP 0x100 + MOVE_MOUNT_BENEATH 0x200 -> MOVE_MOUNT__MASK 0x00000377
+
+--- F-3 uart.h w25ma_statfs f_fsid width
+:86   * f_blocks @16. */
+:87  struct w25ma_statfs {
+:88      long long f_type;
+:89      long long f_bsize;
+:90      unsigned long long f_blocks;
+:91      unsigned long long f_bfree;
+:92      unsigned long long f_bavail;
+:93      unsigned long long f_files;
+:94      unsigned long long f_ffree;
+:95      long long f_fsid[2];
+:96      long long f_namelen;
+:97      long long f_frsize;
+:98      long long f_flags;
+:99      long long f_spare[4];
+:100  };
+:101  
+uapi truth: __kernel_fsid_t = struct { int val[2]; } = 8 bytes -> f_namelen @64 (declared @72)
+
+--- F-4 sidecar clk gloss
+:57            clock_gettime(CLOCK_MONOTONIC) reads 0 ms at wire
+:58            time (clk=0 -- guest monotonic clock epoch; recorded,
+init.c truth: :152 "a CLOCK_MONOTONIC read rc"; :154 crc = w25ma_clock_mono(&t0); :160-161 emits " clk=" + crc -- the syscall return code
+
+--- F-5 init.c :370 "empty /w25ma-src" vs :171 comment + :175-178 seeding
+:171       * with tag.txt so a cloned /w25ma-src still carries a
+:172       * stat-able witness inode). */
+:173      d1 = w25ma_mkdir("/w25ma-tgt", 0755);
+:174      d2 = w25ma_mkdir("/w25ma-cln", 0755);
+:175      d3 = w25ma_mkdir("/w25ma-src", 0755);
+:176      wfd = w25_open("/w25ma-src/tag.txt",
+:177                     O_WRONLY | W25MA_O_CREAT | W25MA_O_EXCL,
+:178                     0644);
+:179      wr = -1;
+:369       * that refuses (locked children under the source, a
+:370       * userns bound) falls back to cloning the empty
+:371       * /w25ma-src dir and records both rc's verbatim. */
+:372      trf = w25ma_open_tree(W25MA_AT_FDCWD, "/",

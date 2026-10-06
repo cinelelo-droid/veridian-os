@@ -1,0 +1,75 @@
+=== rev-w25-mount-api carrier evidence slices
+carrier: kernel/logs/w25-mount-api/carrier-release.host-smp1-m768.log
+sha256: 539e373b4c3f2615ed68bfa1b7c6a7cb7b045ec28df4a979b55436ff69c461d0
+lines: 113095
+
+=== .cmd.txt runner record
+timestamp_start=2026-10-06T04:17:00+00:00
+mode=linux-guest-carrier
+smp=1
+memory_mib=768
+timeout_s=3600
+command=qemu-system-x86_64 -accel kvm -cpu host -m 768M -smp 1 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:/tmp/w25ma/carrier/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/w25ma/carrier/ovmf/OVMF_VARS-w3lgr2.fd -display none
+iter1_terminal_marker=observed
+iter1_log_sha256=539e373b4c3f2615ed68bfa1b7c6a7cb7b045ec28df4a979b55436ff69c461d0
+timestamp_end=2026-10-06T04:26:35+00:00
+marker_misses=0
+exit_status=0
+
+=== hush marks (uncounted w25mb prefix, all before ini :46535)
+:42953  [guest] ?veridian-ldd guest:e w25mcb prhintk-omute  rc=1w
+:44125  [guest] ver1idian-ldd guest: w25mb echo-off rc=0
+:45114  [guest] veridian-ldd guest: w25mb mounts=4
+
+=== foreign staged feed (inert: delivered, unconsumed)
+:9577  [vmm_smoke] w24 hvc0in staged n=34
+
+=== all fifteen counted w25ma marks, wire order, verbatim
+:46535  [guest] veridian-ldd guest: w25ma ini pid=1 ppid=0 clk=0
+:48053  [guest] veridian-ldd guest: w25ma dir t=0 c=0 s=0 tg=2 ok=1
+:49214  [guest] veridian-ldd guest: w25ma fso fd=3 ok=1
+:50419  [guest] veridian-ldd guest: w25ma fsb rc=-19 ok=1
+:51579  [guest] veridian-ldd guest: w25ma cfg rc=0 ok=1
+:52740  [guest] veridian-ldd guest: w25ma cre rc=0 ok=1
+:54161  [guest] veridian-ldd guest: w25ma seq c2=-16 s2=-16 ok=1
+:55322  [guest] veridian-ldd guest: w25ma fsm fd=4 ok=1
+:56452  [guest] veridian-ldd guest: w25ma mov rc=0 ok=1
+:58490  [guest] veridian-ldd guest: w25ma rw wr=2 typ=01021994 blk=1024 sz=2 n=2 ok=1
+:59955  [guest] veridian-ldd guest: w25ma otr rc=5 fb=-1 fd=5 ok=1
+:61712  [guest] veridian-ldd guest: w25ma cln rc=0 st=0 ino=6 sz=10984 ok=1
+:63341  [guest] veridian-ldd guest: w25ma um2 u1=0 u2=0 neg=-2 cl=0 ok=1
+:65141  [guest] veridian-ldd guest: w25ma cnt mounts=2 umounts=2 files=1 ok=1
+:68547  [guest] veridian-ldd guest: w25ma all ini=1 dir=1 fso=1 fsb=1 cfg=1 cre=1 seq=1 fsm=1 mov=1 rw=1 otr=1 cln=1 um2=1 cnt=1 ok=1
+
+=== census block + teardown
+:113085  [vmm_smoke] w25gr done: ini=0 ins=0 nbk=0 blk=0 gnr=0 bnd=0 urd=0 rnd=0 dev=0 grn=0 big=0 src=0 all=0 rqf=2 rqb=128 rqq=2
+:113086  [vmm_smoke] w25iu done: ini=0 set=0 inv=0 map=0 nop=0 red=0 err=0 ful=0 emp=0 wrp=0 reg=0 end=0 bnd=0 all=0
+:113087  [vmm_smoke] w25nl done: ini=0 net=0 drt=0 skt=0 bnd=0 bb2=0 bpn=0 lnk=0 adr=0 rte=0 trn=0 bad=0 cls=0 cnt=0 all=0 dumps=0 links=0 addrs=0
+:113088  [vmm_smoke] w25ma done: ini=1 dir=1 fso=1 fsb=1 cfg=1 cre=1 seq=1 fsm=1 mov=1 rw=1 otr=1 cln=1 um2=1 cnt=1 bnd=0 all=1 mounts=2 umounts=2 files=1
+:113089  [vmm_smoke] w18 done: samples=1 slots=1 ovf=0
+:113090  [vmm_smoke] w18 nr=165 seen=1 done=0 err=0
+:113095  [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+=== BUG-substring hits (all TIMER DEBUG noise; zero real faults)
+:207  [TIMER DEBUG] cpu=0 tick=1
+:209  [TIMER DEBUG] cpu=0 tick=2
+:211  [TIMER DEBUG] cpu=0 tick=3
+
+=== wire counters re-derived by this review
+w25ma ini: 1
+w25ma dir: 1
+w25ma fso: 1
+w25ma fsb: 1
+w25ma cfg: 1
+w25ma cre: 1
+w25ma seq: 1
+w25ma fsm: 1
+w25ma mov: 1
+w25ma rw: 1
+w25ma otr: 1
+w25ma cln: 1
+w25ma um2: 1
+w25ma cnt: 1
+w25ma all: 1
+w25ma bnd: 0
+w25ma fail: 0

@@ -12173,6 +12173,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_landlock", /* Re-aim (rev-w25-landlock): review pin mod admitted sorted */
         "r_rev_w25_memfd_seal", /* Re-aim (rev-w25-memfd-seal): review pin mod admitted sorted */
         "r_rev_w25_mmap_fault", /* Re-aim (rev-w25-mmap-fault): review pin mod admitted sorted */
+        "r_rev_w25_mount_api", /* Re-aim (rev-w25-mount-api): review pin mod admitted sorted */
         "r_rev_w25_mount_fs", /* Re-aim (rev-w25-mount-fs): review pin mod admitted sorted */
         "r_rev_w25_netlink_route", /* Re-aim (rev-w25-netlink-route): review pin mod admitted sorted */
         "r_rev_w25_openat2", /* Re-aim (rev-w25-openat2): review pin mod admitted sorted */
@@ -13489,6 +13490,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-mmap-fault |", /* Re-aim (w25-mmap-fault): this lane's ledger row admitted sorted */
         "| w25-mmap-fault-rev |", /* Re-aim (rev-w25-mmap-fault): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-mount-api |", /* Re-aim (w25-mount-api): this lane's ledger row admitted sorted */
+        "| w25-mount-api-rev |", /* Re-aim (rev-w25-mount-api): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-mount-fs |", /* Re-aim (w25-mount-fs): this lane's ledger row admitted sorted */
         "| w25-mount-fs-rev |", /* Re-aim (rev-w25-mount-fs): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-netlink-route |", /* Re-aim (w25-netlink-route): this lane's ledger row admitted sorted */
@@ -25608,3 +25610,21 @@ pub mod r_w25_cap_prctl;
 // hatch.
 /* Re-aim (corr-w25-process-vm): this lane's END decl */
 pub mod r_corr_w25_process_vm;
+
+// LANE rev-w25-mount-api -- the hostile independent review
+// of feat/w25-mount-api merged at b5f338c20 (the
+// wave1/integration tip; parents d588a472d + c16e73f60).
+// VERDICT REVISE -- 0C/0M/0m/5nn; review doc
+// docs/tracku/reviews/w25-mount-api.md; defect pins
+// kernel/tests/r01a-host/src/r_rev_w25_mount_api.rs (the
+// five defect_* pins assert FIXED states -- expected-red
+// until corr-w25-mount-api lands); evidence under
+// kernel/logs/rev-w25-mount-api/; sidecar
+// kernel/logs/solo-integration/rev-w25-mount-api.cmd.txt;
+// .gitignore +2 negations
+// !kernel/logs/rev-w25-mount-api/**/*.{log,txt}. TRACK-U
+// +1 END row | w25-mount-api-rev |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (rev-w25-mount-api): this lane's END decl */
+pub mod r_rev_w25_mount_api;
