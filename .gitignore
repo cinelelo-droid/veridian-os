@@ -1809,12 +1809,32 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/w25-statfs/).
 !kernel/logs/w25-statfs/**/*.log
 !kernel/logs/w25-statfs/**/*.txt
-# w25-statx lane's carrier + gate logs (see
-# kernel/logs/w25-statx/).
-!kernel/logs/w25-statx/**/*.log
-!kernel/logs/w25-statx/**/*.txt
+# rev-w25-statfs review evidence (mark slices + source
+# audit + pack re-run + host probe + stage-span measures +
+# sidecar literals + paired suite comms) under
+# kernel/logs/rev-w25-statfs/.
+!kernel/logs/rev-w25-statfs/**/*.log
+!kernel/logs/rev-w25-statfs/**/*.txt
+
 # w25-tmr6-fixes lane's gate logs (paired base-vs-head suite
 # legs + FAILED-name comm + products re-derivation) under
 # kernel/logs/w25-tmr6-fixes/.
 !kernel/logs/w25-tmr6-fixes/**/*.log
 !kernel/logs/w25-tmr6-fixes/**/*.txt
+
+# corr-w25-vfs-links lane gate logs (paired suite tails +
+# attribution comms + defect-flip scoped list) under
+# kernel/logs/corr-w25-vfs-links/.
+!kernel/logs/corr-w25-vfs-links/**/*.log
+!kernel/logs/corr-w25-vfs-links/**/*.txt
+
+# corr-w25-statfs lane gate logs (paired suite tails +
+# attribution comms + defect-flip scoped list) under
+# kernel/logs/corr-w25-statfs/.
+!kernel/logs/corr-w25-statfs/**/*.log
+!kernel/logs/corr-w25-statfs/**/*.txt
+
+# w25-statx lane's carrier + gate logs (see
+# kernel/logs/w25-statx/).
+!kernel/logs/w25-statx/**/*.log
+!kernel/logs/w25-statx/**/*.txt

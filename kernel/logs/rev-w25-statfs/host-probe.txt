@@ -1,0 +1,16 @@
+roo rc=0 typ=01021994 bs=4096 nl=255
+prc rc=0 typ=00009fa0
+syf rc=0 typ=62656572
+dev rc=0 typ=01021994
+fdr fd=3 rc=0 eq=1
+opf fd=3 rc=0 typ=01021994
+mkd pre=01021994
+mnt mrc=0 typ=01021994 blk=1024 bs=4096 nl=255
+fmn fd=3 rc=0 eq=1
+gwr fd=4 w=8192 dfb=2
+ffi fd=4 rc=0 typ=01021994 eq=1
+cut mrc=0 pre=01021994 post=858458f6 blk=0
+pip rc=0 typ=50495045
+eno rc=-2
+ebf rc=-9
+eft sfr=-14 ffr=-14

@@ -12,10 +12,21 @@ Successor lane dispatched on `feat/w25-vfs-links` off
 merge). Goal: the FIRST link(2)/symlink(2)/readlink(2)/
 rename(2)/unlink(2) end-to-end in the guest. TRACK-U checked:
 `rename`/`link`/`symlink`/`unlink`/`readlink`/`getdents`
-appeared only as ambient or side-door uses (w25-mount-fs's
-umount stage, w24-fileio-persist's write leg) -- none of the
-five name-inode ops was ever the measured object, and the
-hardlink shared-inode identity was never proven. All work is
+appeared mostly as ambient or side-door uses (w25-mount-fs's
+umount stage, w24-fileio-persist's write leg) -- the "none of
+the five name-inode ops was ever the measured object" headline
+is corrected by the w25-fsync-dir precedent: rename(2) and
+unlink(2) were already dedicated measured objects there (its
+counted `w25fsd rnm rc=0 ne=1 og=1` and `w25fsd unl rc=0 ug=1
+kp=1` marks bind the ops' own rcs plus dirent readbacks; its
+census counts rnm=1/unl=1 and its ledger counts rn=1);
+readlink(2) outputs are the measured fields of w25-unshare's
+counted `w25un nsp`/`w25un dif` marks, and symlink(2) rcs are
+the measured `l1=`/`l2=` fields of w25-openat2's counted
+`w25o2 set` mark. This lane's true firsts: the link(2) door
+itself and the hardlink shared-inode identity proof, plus the
+inode-graph semantics chain (inode-keep through rename, nlink
+decay, follow-vs-nofollow distinguish). All work is
 tools + vmm_smoke-side (the leg is declared test domain);
 zero kernel/src/shared/libveridian bytes.
 
@@ -24,14 +35,15 @@ zero kernel/src/shared/libveridian bytes.
 One `-nostdlib` static binary as `/init`, packed as a
 standalone initramfs (the stock payload's /init is a busybox
 shell and cannot be this lane's driver). The pack also
-authors `disk.img` (1 MiB, 2048 sectors) inside the same
+authors `disk.img` (1,114,112 B = 2,176 sectors; the 1 MiB
+figure is the inner fs.img member) inside the same
 cpio -- the VMM stages it onto the virtio-blk backing exactly
 like the w22/w25mf/w25fs precedents:
 
 - sector 0: MBR, signature `0x55AA`, one type-`0x83` Linux
-  partition at LBA 128, length 1920 sectors.
+  partition at LBA 128, length 2048 sectors.
 - sector 1: the lane tag `VERIDIAN-W25VL-IMG`.
-- sectors 128..2047: a deterministic ext2-layout filesystem
+- sectors 128..2175: a deterministic ext2-layout filesystem
   produced by `mke2fs -t ext2 -b 1024 -O none` over an EMPTY
   populate dir (every name the lane asserts is one the
   persona itself creates, so the filesystem starts from the
@@ -86,8 +98,8 @@ abort path prints `w25vl fail <stage>` alone.
   rc=0 -- the hardlink door.
 - `hst` -- the shared-inode proof: stat(b).st_ino ==
   stat(a).st_ino AND nlink 1 -> 2 on both names (eq=1 nl=2).
-- `sym` -- `symlink("w25vl-a.txt", "/mnt/w25vl-s")` rc=0.
-- `rlk` -- `readlink("/mnt/w25vl-s", ...)` round-trips the
+- `sym` -- `symlink("/mnt/w25vl-a.txt", "/mnt/w25vl-s.txt")` rc=0.
+- `rlk` -- `readlink("/mnt/w25vl-s.txt", ...)` round-trips the
   16-byte target byte-exact (n=16 eq=1); stat(s) follows to
   the target's inode (fo=1) while lstat(s) reports the
   link's own S_IFLNK inode (li=1) -- the follow-vs-nofollow
@@ -96,8 +108,8 @@ abort path prints `w25vl fail <stage>` alone.
   refuses -EEXIST verbatim (rc=-17).
 - `rnm` -- `rename("/mnt/w25vl-b.txt", "/mnt/w25vl-c.txt")`
   same-dir: stat(c) keeps the inode's identity (ino=12,
-  nl=2), and both old names answer -ENOENT -- b via open,
-  s via readlink (en=2).
+  nl=2), and the renamed b-name answers -ENOENT on open
+  (en=2; the s-name was never renamed and still resolves).
 - `exd` -- `rename("/mnt/w25vl-c.txt", "/w25vl-x.txt")`
   across filesystems (ext2 -> rootfs) refuses -EXDEV
   verbatim (rc=-18).

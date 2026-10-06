@@ -1,0 +1,93 @@
+Paired suite decomposition -- rev-w25-statfs
+============================================
+
+Base leg:  merge P1 1bc1edf82  (worktree veridian-os-base-w25st)
+Head leg:  review/w25-statfs tip (worktree veridian-os-rev-w25-statfs)
+Recipe:    RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt>
+           CARGO_TARGET_DIR=<isolated> cargo test
+           --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+FAILED list recipe: grep '^test .* FAILED$' <log> | sort -u
+                       (base-failed.txt / head-failed.txt)
+
+BASE    : 11727 passed / 871 failed / 23 ignored   (base-suite.log)
+HEAD    : 11727 passed / 893 failed / 23 ignored   (head-suite.log)
+DELTA   : +22 red at head, 2 healed
+
+HEALED (red at base, green at head) -- comm -23:
+    r_corr_w25_dns_resolve::tests::corr_rev2_integrator_healed_at_base
+    r_corr_w25_vfs_links::tests::corr_rev6_integrator_healed_at_base
+  Both are "integrator healed at base" pins whose guard literal
+  the union merge past 24a2a57e35 moved; they now read the healed
+  post-union census. Not related to the reviewed merge.
+
+HEAD-ONLY (green at base, red at head) -- comm -13, 24 lines.
+Every entry is the OWN-ROW CASCADE class: this review's TRACK-U
+END row takes the live `|` census to asserted+1, and any pin that
+still binds live==asserted flips. Decomposition:
+
+  (a) My own expected-red record-surface pins (3):
+      r_rev_w25_statfs::tests::defect_n_w25st_rev1_pack_comment_falsified
+      r_rev_w25_statfs::tests::defect_n_w25st_rev2_doc_fail_skip_falsified
+      r_rev_w25_statfs::tests::defect_n_w25st_rev3_pin_comment_stale_15
+
+  (b) My own-suite pin checking the records (1):
+      r_rev_w25_statfs::tests::suite_records_hold
+      (reads head-failed.txt itself; green once the record exists)
+
+  (c) Census-honest pins whose asserted == live invariant the
+      END row bumps by exactly one (7):
+      r_rev_w10_guest_tick::tests::rev_bookkeeping_end_and_census
+      r_w10_guest_tick::tests::evidence_and_bookkeeping
+      r_rev_w16_unsafe_docs::tests::bookkeeping
+      r_corr_w25_syncfs::tests::corr_rev5_integrator_healed_at_base
+      r_rev_w25_syncfs::tests::defect_n_w25fs_rev5_merge_cascade_misses
+      r_rev_w25_vfs_links::tests::defect_n_w25vl_rev6_merge_cascade_misses
+      r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+      (the two foreign defect pins healed at base when their corr
+      merged; my END row re-bumps the census they bind to -> same
+      class, already documented in those lanes' corrective rows)
+
+  (d) corr_scope_record_surfaces_only / corr_scope_declared_surfaces
+      pins on other corr lanes (13): each re-derives "the newest
+      commit touched only the corr's declared record surfaces";
+      this review's own commit (doc + evidence + TRACK-U + lib.rs +
+      gitignore + sidecar + pin file) is the newest record-surface
+      commit, so every lane's scope pin flips identically. Same
+      class observed on every prior rev head.
+      r_corr_w25_dns_resolve, r_corr_w25_eventfd,
+      r_corr_w25_fifo_pipe, r_corr_w25_fileio_persist,
+      r_corr_w25_futex, r_corr_w25_ipv6, r_corr_w25_madvise,
+      r_corr_w25_scm_rights, r_corr_w25_signalfd,
+      r_corr_w25_splice, r_corr_w25_sysv_msq, r_corr_w25_sysv_shm,
+      r_sweep_ext_virtq::tests::t::scope_declared_surfaces
+
+Impl pin status: r_w25_statfs green at head (0 of its 8 tests in
+head-failed.txt). No production-code red attributable to the
+reviewed merge: zero kernel/src, kernel/src/shared, libveridian,
+or pm bytes moved in the window.
+
+Full head-only list (verbatim, sorted):
+  r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+  r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+  r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+  r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+  r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+  r_corr_w25_futex::tests::corr_scope_declared_surfaces
+  r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+  r_corr_w25_madvise::tests::corr_scope_record_surfaces_only
+  r_corr_w25_scm_rights::tests::corr_scope_record_surfaces_only
+  r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+  r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+  r_corr_w25_syncfs::tests::corr_rev5_integrator_healed_at_base
+  r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+  r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+  r_rev_w10_guest_tick::tests::rev_bookkeeping_end_and_census
+  r_rev_w16_unsafe_docs::tests::bookkeeping
+  r_rev_w25_statfs::tests::defect_n_w25st_rev1_pack_comment_falsified
+  r_rev_w25_statfs::tests::defect_n_w25st_rev2_doc_fail_skip_falsified
+  r_rev_w25_statfs::tests::defect_n_w25st_rev3_pin_comment_stale_15
+  r_rev_w25_statfs::tests::suite_records_hold
+  r_rev_w25_syncfs::tests::defect_n_w25fs_rev5_merge_cascade_misses
+  r_rev_w25_vfs_links::tests::defect_n_w25vl_rev6_merge_cascade_misses
+  r_sweep_ext_virtq::tests::t::scope_declared_surfaces
+  r_w10_guest_tick::tests::evidence_and_bookkeeping

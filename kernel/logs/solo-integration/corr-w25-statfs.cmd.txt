@@ -1,0 +1,130 @@
+LANE:      corr-w25-statfs (corr/w25-statfs)
+           -- the corrective lane closing the three
+           findings of the hostile review rev-w25-statfs
+           (docs/tracku/reviews/w25-statfs.md,
+           REVISE 0C/0M/0m/3nn; the review merged at
+           6f4871481 on wave1/integration and this lane
+           branched off origin/wave1/integration tip
+           eca5e3054 -- the tip carrying that merge plus
+           the integrator heal, so no fuse was needed).
+           The frozen defect_n_w25st_rev* pins in
+           kernel/tests/r01a-host/src/r_rev_w25_statfs.rs
+           assert the corrected states; this lane's fixes
+           close all three findings.
+TIMESTAMP: 2026-10-06 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-corr-w25-statfs
+           (lane branched off origin/wave1/integration tip
+           eca5e3054 -- the tip carrying this review's own
+           merge 6f4871481)
+BASE:      wave1/integration @eca5e3054 (paired worktree
+           /tmp/corr-statfs-base, detached)
+BRANCH:    corr/w25-statfs (lane corr-w25-statfs)
+PR:        base wave1/integration, title
+           `corr-w25-statfs: x3`
+VERDICT:   all three record-surface findings closed
+           lane-side. The frozen defect pins assert the
+           FIXED states; all three hold at head.
+
+           Closures:
+           (1) F-W25ST-REV-1 (nn):
+               tools/linux-guest/pack-w25-statfs-initramfs.sh's
+               header comment described the /w25st.sw
+               cutover as "tmpfs(size=2m) -> ramfs,
+               pre=858458f6 post=01021994 blk=512" --
+               magics backwards (858458f6 is RAMFS = POST;
+               01021994 is TMPFS = pre), blk=512 invented
+               (ramfs reports zero blocks; wire blk=0),
+               size=2m invented (the size= option is `4m`
+               on the /w25st.t tmpfs mount;
+               w25st_mount_ramfs takes no data). FIXED:
+               the comment now names the wire truth
+               verbatim (`cut mrc=0 pre=01021994
+               post=858458f6 blk=0`) with size=4m on the
+               .t mount.
+           (2) F-W25ST-REV-2 (nn):
+               docs/tracku/W25_STATFS.md claimed "on
+               failure the stage mark is skipped" --
+               falsified by emit-then-fail
+               (w25_ln_flush(&ln) precedes
+               `if (!v_*) fail(&ln, ...)` at every stage;
+               the mark prints ok=0 and the census counts
+               it) and by the doc's own carrier-log tail.
+               FIXED: the paragraph records the true
+               order (mark emits unconditionally with
+               ok=<v>, then `w25st fail <stage>` and
+               park).
+           (3) F-W25ST-REV-3 (nn):
+               kernel/tests/r01a-host/src/r_w25_statfs.rs's
+               cnt comment stated flatly "15 namespace
+               ops" -- the stale pre-wire prediction --
+               while the pin's asserts require dr=13 (the
+               TRACK-U row already disclosed the 15->13
+               correction: cls's ffd/tfd closes ride
+               u_ok). FIXED: the comment names the proved
+               13 and marks 15 as prediction.
+
+SURFACES (declared):
+  * tools/linux-guest/pack-w25-statfs-initramfs.sh --
+    header comment only (`#` lines).
+  * docs/tracku/W25_STATFS.md -- the mark-discipline
+    paragraph (prose).
+  * kernel/tests/r01a-host/src/r_w25_statfs.rs -- the cnt
+    comment (`//` lines).
+  * docs/tracku/CORR_W25_STATFS.md (new), the review
+    doc's append-only addendum, TRACK-U +1 END row,
+    lib.rs admits (sorted MODS + pair-adjacent ROWS +
+    END decl + lane comment), .gitignore +2 negations,
+    this sidecar, gate logs kernel/logs/corr-w25-statfs/*.
+  * ZERO kernel/src/shared/libveridian/vmm_smoke/pm/init/
+    init.c bytes; frozen pins + carrier pair + both
+    sidecars + both evidence dirs byte-identical; review
+    doc findings verbatim.
+
+GATES (verbatim tails):
+  * `cargo check -p vmm_smoke`: PASS (Finished `dev`
+    profile in 13.55s; 3 pre-existing warnings).
+  * `cargo +nightly-2026-09-02 check -p init`: PASS
+    (Finished `dev` profile in 0.28s; 2 pre-existing
+    warnings).
+  * paired base-vs-head `r01a-host --lib`
+    (RUST_MIN_STACK=16777216 + R01A_HOST_REPO_ROOT=<wt>
+    + isolated CARGO_TARGET_DIR, cd /tmp):
+    base eca5e3054 (/tmp/corr-statfs-base): 11768 passed,
+      867 failed, 22 ignored (219.66s).
+    head 1da25024d (this lane): 11735 passed, 906 failed,
+      22 ignored (163.07s).
+    comm attribution (kernel/logs/corr-w25-statfs/
+    suite-failed-diff.txt):
+      base-only (healed by this lane), 3:
+        r_rev_w25_statfs::tests::defect_n_w25st_rev1_pack_comment_falsified
+        r_rev_w25_statfs::tests::defect_n_w25st_rev2_doc_fail_skip_falsified
+        r_rev_w25_statfs::tests::defect_n_w25st_rev3_pin_comment_stale_15
+      head-only (sibling frozen-scope/self-purity walls
+        seeing the new MODS/ROWS/END-row/tools bytes +
+        END-row census cascade classes, integrator-owned,
+        sanctioned -- the same classes corr-w25-vfs-links
+        recorded), 42; own pins
+        `r_corr_w25_statfs::*` green at head (6/6) --
+        incl. the two cascades this lane's +1 END row
+        re-arms (`r_corr_w25_syncfs::
+        corr_rev5_integrator_healed_at_base`,
+        `r_corr_w25_vfs_links::
+        corr_rev6_integrator_healed_at_base` and the
+        `r_w10_guest_tick`/`r_rev_w10_guest_tick` census
+        pair + the w25fs/w25vl merge-cascade defect
+        pins) -- all integrator-owned, green at base.
+        defect flips scoped in defect-flip-scoped.txt.
+  * `bash tools/check-abi-freeze.sh`: PASS -- no
+    manifest-touching commits since latest gated
+    manifest commit 3553a7e24ba7; 8 drifted row(s)
+    covered by 1 amendment marker(s); frozen surface
+    identical to committed manifest (regen provenance
+    verified) -- record surfaces + comment-only prose
+    edits carry no ABI bytes.
+  * `rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_corr_w25_statfs.rs`:
+    clean.
+  * US-ASCII scan on every authored/appended surface:
+    clean (pin file, corr doc, sidecar, review addendum,
+    lane doc, impl pin, pack script; TRACKER + lib.rs +
+    .gitignore added lines all ASCII).
