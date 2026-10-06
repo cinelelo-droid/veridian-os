@@ -1,0 +1,12 @@
+# rev-w25-io-uring paired-suite comm (r01a-host --lib,
+# serial legs, RUST_MIN_STACK=16777216, per-leg
+# CARGO_TARGET_DIR; base = detached merge tip 209f68bbf,
+# head = review tip). Suite intentionally self-referential
+# and red until this comm + head-failed exist on head --
+# first head run measured real head-only/base-only; the
+# second (recorded) verifies the pinned comm verbatim.
+
+# head-only
+r_rev_w25_io_uring::tests::defect_n_w25iu_rev1_dbg_ring_bytes_truncated
+
+# base-only

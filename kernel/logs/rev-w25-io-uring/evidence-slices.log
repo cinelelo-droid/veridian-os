@@ -1,0 +1,51 @@
+# evidence-slices.log -- rev-w25-io-uring verbatim carrier slices
+# carrier: kernel/logs/w25-io-uring/carrier-release.host-smp1-m768.log
+# sha256 ce6f27e737457de7c18b1bceef8e81d79935194145dd52a75fa824f6f28188e3
+# lines: 119265
+
+== :46383
+[guest] veridian-ldd guest: w25iu ini pid=1 ppid=0
+== :48302
+[guest] veridian-ldd guest: w25iu set fd=3 sq=8 cq=16 ft=262143 sm=1 ok=1
+== :49692
+[guest] veridian-ldd guest: w25iu inv e0=-22 bf=-22 ok=1
+== :51470
+[guest] veridian-ldd guest: w25iu map sq=352 cq=320 es=512 sm=1 ok=1
+== :58377
+[guest] veridian-ldd guest: w25iu dbg p_soff=0,4,16,24,36,32,320,0,0 p_coff=8,12,20,28,44,64,40,0,0 ring=0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,7,0,0,0,15,0,0,0,8,0,0,0,16,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+== :60557
+[guest] veridian-ldd guest: w25iu nop idx=0 msk=7 bar=1 en=1 res=0 ud=1 wrp=0 ok=1
+== :62260
+[guest] veridian-ldd guest: w25iu red fd=4 res=27 pr=27 ver=1 ok=1
+== :63801
+[guest] veridian-ldd guest: w25iu err bd=-9 iv=-22 dr=1 ok=1
+== :65646
+[guest] veridian-ldd guest: w25iu ful sbt=8 ful=1 spc=0 en=8 drn=8 ok=1
+== :67319
+[guest] veridian-ldd guest: w25iu emp eq=1 e0=0 blk=1 xst=9 ok=1
+== :69141
+[guest] veridian-ldd guest: w25iu wrp idx=4 wrp=1 en=1 res=0 ud=1 ok=1
+== :70518
+[guest] veridian-ldd guest: w25iu reg r1=0 r2=-22 ok=1
+== :71820
+[guest] veridian-ldd guest: w25iu end um=2 cl=0 ok=1
+== :74727
+[guest] veridian-ldd guest: w25iu all set=1 inv=1 map=1 nop=1 red=1 err=1 ful=1 emp=1 wrp=1 reg=1 end=1 ok=1
+== :9602
+[vmm_smoke] w24 m fed gen=0 @exits=1
+== :42964
+[guest] ?veridian-ldd guest:e w25qcz prhintk-omute  rc=1w
+== :107163
+[vmm_smoke] w25fp fed gen=0 @exits=18163
+== :119225
+[vmm_smoke] w25fp done: img=0 gen=0 stq=250 mnt=0 wr=0 rd=0 ok=0 mk=0 bksec=none bkref=0
+== :119226
+[vmm_smoke] w25fm done: img=0 gen=0 stq=92 mnt=0 map=0 wrt=0 syn=0 fsy=0 dsy=0 prv=0 bus=0 vrd=0 ok=0 mk=0 wf=0 vf=0 bksec=none bkref=0 bkp=0
+== :119232
+[vmm_smoke] w25fp done: ini=0 pw=0 mnt=0 mkn=0 stt=0 frk=0 chk=0 opw=0 wrr=0 nbr=0 nbb=0 pol=0 b2a=0 rep=0 all=0 orw=0 ord=0 rdd=0 o2w=0 w2r=0
+== :119257
+[vmm_smoke] w25ll done: ini=0 cre=0 rul=0 inv=0 epm=0 nnp=0 rst=0 rin=0 rou=0 bnd=0 all=0
+== :119258
+[vmm_smoke] w25iu done: ini=1 set=1 inv=1 map=1 nop=1 red=1 err=1 ful=1 emp=1 wrp=1 reg=1 end=1 bnd=0 all=1
+== :119265
+[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
