@@ -1814,3 +1814,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/w25-tmr6-fixes/.
 !kernel/logs/w25-tmr6-fixes/**/*.log
 !kernel/logs/w25-tmr6-fixes/**/*.txt
+
+# corr-w25-vfs-links lane gate logs (paired suite tails +
+# attribution comms + defect-flip scoped list) under
+# kernel/logs/corr-w25-vfs-links/.
+!kernel/logs/corr-w25-vfs-links/**/*.log
+!kernel/logs/corr-w25-vfs-links/**/*.txt

@@ -5,8 +5,17 @@
  * mounted-ext2 surface (w25-mount-fs, w24-fileio-persist,
  * w25-syncfs) exercised open/read/write/stat/getdents/umount;
  * the namei link graph itself was never the measured object --
- * no link/symlink/readlink/rename/unlink mark exists anywhere in
- * the tree. The chain, all on the guest-mounted ext2:
+ * that headline is corrected by the w25-fsync-dir precedent:
+ * rename(2) and unlink(2) were already dedicated measured
+ * objects there (its counted w25fsd rnm/unl marks bind the
+ * ops' own rcs plus dirent readbacks; its census counts
+ * rnm=1/unl=1 and its ledger counts rn=1); readlink(2)
+ * outputs are the measured fields of w25-unshare's counted
+ * w25un nsp/dif marks; symlink(2) rcs are the measured
+ * l1=/l2= fields of w25-openat2's counted w25o2 set mark.
+ * This lane's true firsts: the link(2) door itself and the
+ * hardlink shared-inode identity proof. The chain, all on
+ * the guest-mounted ext2:
  *
  *   ini   pid/ppid identity of the persona as /init.
  *   mnt   partition-scan wait on /dev/vda1 (the MBR type-0x83
