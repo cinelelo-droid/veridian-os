@@ -195,3 +195,35 @@ stage-span-measure.txt (the three rebuilds), base-failed.txt /
 base-suite.log / head-failed.txt / head-suite.log /
 suite-comm.txt / suite-failed-diff.txt (the paired suite legs),
 abi-freeze.txt (the freeze tail).
+
+## Corrective addendum (corr-w25-scm-rights)
+
+Closed lane-side by `corr/w25-scm-rights` (PR
+`corr-w25-scm-rights: x3` base `wave1/integration`); every
+fix lands on the impl sidecar
+`kernel/logs/solo-integration/w25-scm-rights.cmd.txt` at
+exactly the flagged sites -- the defect pins assert the
+FIXED states verbatim and flip green on that branch.
+Zero kernel/src, shared, libveridian, vmm_smoke, init, pm,
+or tools bytes were touched; this review doc's findings
+stand verbatim (this section is append-only). The lane's
+own re-derivations reproduce the review's measurements:
+the pack re-run on the corr tree emits init sha256
+`40d9870703b81b58bdd4680fdb3e4cd6cda07f7fca914ccb03bd78d8c32275c0`
+and the recorded cpio sha `1c300c3e..` byte-exact, and the
+host-kernel 2-cmsg coalescing probe re-compiled and re-run
+on the corr box again measures msg_controllen 24 with one
+cmsg of cmsg_len 24.
+
+| id | status | closure |
+|----|--------|---------|
+| F-W25SR-REV-1 | CLOSED | the sidecar now records the verbatim pack-emitted init sha256 `40d98707..` and keeps the stale `d2cded30..` only inside an explicit correction note |
+| F-W25SR-REV-2 | CLOSED | the nxh read-out records ncm=1 with no cl field and the received msg_controllen 24 = CMSG_LEN(8) (one coalesced 2-fd cmsg, host-probe verbatim); the fabricated control-length claim is gone |
+| F-W25SR-REV-3 | CLOSED | the foreign-census sweep now scopes the zero-claim to mark-driven counters and names w25rtc's device-ambient counters (`idx=32 drd=30 dwr=2 uip=6` verbatim) next to the disclosed w25mf -1 sentinels |
+
+Defect pins: `defect_1_w25sr_rev1_sidecar_init_sha_stale`,
+`defect_2_w25sr_rev1_nxh_cl40_fabricated`,
+`defect_3_w25sr_rev1_rtc_ambient_undisclosed` in
+`kernel/tests/r01a-host/src/r_rev_w25_scm_rights.rs` -- all
+three green on the corr branch (paired base-vs-head suite
+comm, verbatim under `kernel/logs/corr-w25-scm-rights/`).

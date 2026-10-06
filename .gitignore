@@ -1675,3 +1675,8 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/rev-w25-scm-rights/**/*.log
 !kernel/logs/rev-w25-scm-rights/**/*.txt
 
+# corr-w25-scm-rights lane gate logs (paired base-vs-head
+# suite output + sorted FAILED lists + comm diff under
+# kernel/logs/corr-w25-scm-rights/).
+!kernel/logs/corr-w25-scm-rights/**/*.log
+!kernel/logs/corr-w25-scm-rights/**/*.txt

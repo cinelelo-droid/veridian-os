@@ -78,9 +78,12 @@ GOAL EVIDENCE (verbatim, carrier log):
       offset 0 (eq=1) -- the pair are distinct descriptions.
     * nxh -- send-side multi-cmsg: TWO 1-fd cmsgs in ONE
       sendmsg (snt=2) -- the kernel coalesces them into ONE
-      cmsg on the wire (ncm=1, cl=40 = CMSG_SPACE(8)) with
-      both fds installed g4=12 g5=13; read(g4)="Li" from
-      offset 0, write(g5)=1.
+      cmsg on the wire (ncm=1; the mark carries no cl field
+      -- the received msg_controllen is 24 = CMSG_LEN(8),
+      one coalesced 2-fd cmsg, host-kernel probe verbatim;
+      record corrected under corr-w25-scm-rights
+      F-W25SR-REV-2) with both fds installed g4=12 g5=13;
+      read(g4)="Li" from offset 0, write(g5)=1.
     * cex -- recvmsg(MSG_CMSG_CLOEXEC) rc=1: the installed
       fd g=15 carries FD_CLOEXEC (fcntl F_GETFD fl=1) while
       the earlier plain install carries it not (nl=0) --
@@ -121,7 +124,14 @@ PERSONA:
   gcc -static -nostdlib -ffreestanding -fno-stack-protector
   -fno-pie -no-pie -Os -Wall -Wextra -- clean;
   init ELF sha256
+  40d9870703b81b58bdd4680fdb3e4cd6cda07f7fca914ccb03bd78d8c32275c0
+  (corr-w25-scm-rights F-W25SR-REV-1: the previously
+  recorded
   d2cded303070ddeb9ccadf5260027ce110ecd7e4a23f8ffb9628fdca9efbb13d
+  was a stale needle off a pre-final persona build -- the
+  verbatim pack re-run emits the 40d98707 init and
+  reproduces the cpio sha byte-exact, proving the
+  toolchain)
   pack tools/linux-guest/pack-w25-scm-rights-initramfs.sh
   mode 0755 (verbatim `ent()` newc cpio emitter); persona
   initramfs.cpio sha256
@@ -181,20 +191,26 @@ FOREIGN STAGED FEEDS:
   /dev/ttyS0 ONLY for the TCSETS echo-off during hush() and
   never reads the console -- delivered-and-unconsumed, inert
   by construction. Recorded, not asserted. The sibling lanes'
-  censuses print all-zero on this run (~60 `w25** done:`
-  lines, every counter 0 -- e.g. `w25ux done: sp=0 sel=0
-  a2b=0 pol=0 b2a=0 scs=0 scr=0 off=0`, `w25xa done: ini=0
-  ... all=0 sx=0 gx=0 lx=0 rx=0`, `w25uf done: ini=0 ...
-  ev=0 cp=0`) -- honest zeros: the wire never saw their
-  marks under this persona, exactly the counter convention's
-  meaning. `w25mf done:` carries its -1 never-staged
+  censuses print on this run (~60 `w25** done:` lines; the
+  mark-driven counters all 0 -- e.g. `w25ux done: sp=0
+  sel=0 a2b=0 pol=0 b2a=0 scs=0 scr=0 off=0`, `w25xa done:
+  ini=0 ... all=0 sx=0 gx=0 lx=0 rx=0`, `w25uf done: ini=0
+  ... ev=0 cp=0`) -- honest zeros: the wire never saw
+  their marks under this persona, exactly the counter
+  convention's meaning. Two verbatim exceptions, both
+  disclosed: `w25mf done:` carries its -1 never-staged
   sentinels verbatim (printed as 18446744073709551615) --
-  disclosed, not a staged feed. NOTE: the carrier ran the
-  lane-tip vmm_smoke (pre-fuse): the w25-itimer census arms
-  did not exist yet in this binary (they landed on the
-  integration tip mid-lane and union in at the fuse commit);
-  every lane landed before 8b6624299 prints its own zero
-  census.
+  not a staged feed; `w25rtc done:` carries DEVICE-AMBIENT
+  counters -- the RTC census counts the kernel's own
+  rtc_cmos boot-probe accesses on the emulated door, not
+  persona marks -- nonzero on this run (`idx=32 drd=30
+  dwr=2 uip=6` verbatim off this carrier; record corrected
+  under corr-w25-scm-rights F-W25SR-REV-3). NOTE: the
+  carrier ran the lane-tip vmm_smoke (pre-fuse): the
+  w25-itimer census arms did not exist yet in this binary
+  (they landed on the integration tip mid-lane and union
+  in at the fuse commit); every lane landed before
+  8b6624299 prints its own zero census.
 
 GATES:
   go/ack emit gate: every counted `w25sr <stage> ` mark is
