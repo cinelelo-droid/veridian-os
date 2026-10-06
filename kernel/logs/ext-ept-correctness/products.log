@@ -1,0 +1,109 @@
+warning[E0133]: call to unsafe function `fixture::table_mut` is unsafe and requires unsafe block
+   --> /workspace/ext-ept-products/ept_projection.rs:520:18
+    |
+520 |         let e0 = table_mut(self.pml4)[pml4_i];
+    |                  ^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+    |
+    = note: consult the function's documentation for information on how to avoid undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> /workspace/ext-ept-products/ept_projection.rs:515:5
+    |
+515 |     pub(crate) unsafe fn translate_gpa(&self, gpa: u64) -> Result<u64, ()> {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+    = note: `#[warn(unsafe_op_in_unsafe_fn)]` (part of `#[warn(rust_2024_compatibility)]`) on by default
+
+warning[E0133]: call to unsafe function `fixture::table_mut` is unsafe and requires unsafe block
+   --> /workspace/ext-ept-products/ept_projection.rs:524:18
+    |
+524 |         let e1 = table_mut(PhysAddr::new(e0 & EPT_ADDR_MASK))[pdpt_i];
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+    |
+    = note: consult the function's documentation for information on how to avoid undefined behavior
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `fixture::table_mut` is unsafe and requires unsafe block
+   --> /workspace/ext-ept-products/ept_projection.rs:531:18
+    |
+531 |         let e2 = table_mut(PhysAddr::new(e1 & EPT_ADDR_MASK))[pd_i];
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+    |
+    = note: consult the function's documentation for information on how to avoid undefined behavior
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `fixture::table_mut` is unsafe and requires unsafe block
+   --> /workspace/ext-ept-products/ept_projection.rs:538:18
+    |
+538 |         let e3 = table_mut(PhysAddr::new(e2 & EPT_ADDR_MASK))[pt_i];
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+    |
+    = note: consult the function's documentation for information on how to avoid undefined behavior
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning: 4 warnings emitted
+
+For more information about this error, try `rustc --explain E0133`.
+software lifecycle perms=1 uc=false ad=false: 108 states; 432 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+software lifecycle perms=1 uc=false ad=false: 0 states cannot reach a terminal via safe edges
+software lifecycle perms=1 uc=false ad=true: 108 states; 432 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+software lifecycle perms=1 uc=false ad=true: 0 states cannot reach a terminal via safe edges
+software lifecycle perms=1 uc=true ad=false: 108 states; 432 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+software lifecycle perms=1 uc=true ad=false: 0 states cannot reach a terminal via safe edges
+software lifecycle perms=1 uc=true ad=true: 108 states; 432 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+software lifecycle perms=1 uc=true ad=true: 0 states cannot reach a terminal via safe edges
+software lifecycle perms=3 uc=false ad=false: 108 states; 432 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+software lifecycle perms=3 uc=false ad=false: 0 states cannot reach a terminal via safe edges
+software lifecycle perms=3 uc=false ad=true: 108 states; 432 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+software lifecycle perms=3 uc=false ad=true: 0 states cannot reach a terminal via safe edges
+software lifecycle perms=3 uc=true ad=false: 108 states; 432 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+software lifecycle perms=3 uc=true ad=false: 0 states cannot reach a terminal via safe edges
+software lifecycle perms=3 uc=true ad=true: 108 states; 432 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+software lifecycle perms=3 uc=true ad=true: 0 states cannot reach a terminal via safe edges
+software lifecycle perms=5 uc=false ad=false: 108 states; 432 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+software lifecycle perms=5 uc=false ad=false: 0 states cannot reach a terminal via safe edges
+software lifecycle perms=5 uc=false ad=true: 108 states; 432 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+software lifecycle perms=5 uc=false ad=true: 0 states cannot reach a terminal via safe edges
+software lifecycle perms=5 uc=true ad=false: 108 states; 432 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+software lifecycle perms=5 uc=true ad=false: 0 states cannot reach a terminal via safe edges
+software lifecycle perms=5 uc=true ad=true: 108 states; 432 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+software lifecycle perms=5 uc=true ad=true: 0 states cannot reach a terminal via safe edges
+software lifecycle perms=7 uc=false ad=false: 108 states; 432 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+software lifecycle perms=7 uc=false ad=false: 0 states cannot reach a terminal via safe edges
+software lifecycle perms=7 uc=false ad=true: 108 states; 432 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+software lifecycle perms=7 uc=false ad=true: 0 states cannot reach a terminal via safe edges
+software lifecycle perms=7 uc=true ad=false: 108 states; 432 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+software lifecycle perms=7 uc=true ad=false: 0 states cannot reach a terminal via safe edges
+software lifecycle perms=7 uc=true ad=true: 108 states; 432 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+software lifecycle perms=7 uc=true ad=true: 0 states cannot reach a terminal via safe edges
+software lifecycle aggregate: 1728 states; 6912 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 16 terminal states
+software lifecycle aggregate: 0 states cannot reach a terminal via safe edges
+WITNESS F-EPT-2 software aperture size=12: out-of-aperture GPA aliases HPA=0x80000000; frozen kernel helper requires a fix; 2 transitions
+  1: map GPA=0x3000 HPA=0x80000000 size=12
+  2: translate_gpa GPA=0x1000000003000 -> Some(2147483648); translate -> None
+F-EPT-2 software aperture size=12: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+F-EPT-2 software aperture size=12: 0 states cannot reach a terminal via safe edges
+WITNESS F-EPT-2 software aperture size=21: out-of-aperture GPA aliases HPA=0x80000000; frozen kernel helper requires a fix; 2 transitions
+  1: map GPA=0x0 HPA=0x80000000 size=21
+  2: translate_gpa GPA=0x1000000000000 -> Some(2147483648); translate -> None
+F-EPT-2 software aperture size=21: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+F-EPT-2 software aperture size=21: 0 states cannot reach a terminal via safe edges
+WITNESS F-EPT-2 software aperture size=30: out-of-aperture GPA aliases HPA=0x80000000; frozen kernel helper requires a fix; 2 transitions
+  1: map GPA=0x0 HPA=0x80000000 size=30
+  2: translate_gpa GPA=0x1000000000000 -> Some(2147483648); translate -> None
+F-EPT-2 software aperture size=30: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+F-EPT-2 software aperture size=30: 0 states cannot reach a terminal via safe edges
+F-EPT-2 software aperture aggregate: 6 states; 6 transitions; 3 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 3 terminal states
+F-EPT-2 software aperture aggregate: 0 states cannot reach a terminal via safe edges
+WITNESS F-EPT-1 VMX invalidation prerequisite: required architected invalidation unavailable; stale hardware translations not modeled; 3 transitions
+  1: map before software translation
+  2: unmap; fresh software translation is absent
+  3: production teardown mask=0x0 -> Err("VMX EPT flush (INVEPT) is host-gated in A4")
+F-EPT-1 VMX invalidation prerequisite: 12 states; 24 transitions; 4 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 4 terminal states
+F-EPT-1 VMX invalidation prerequisite: 0 states cannot reach a terminal via safe edges
+exit taxonomy and decode determinism: 9217 states; 9216 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 9216 terminal states
+exit taxonomy and decode determinism: 0 states cannot reach a terminal via safe edges
+leaf overlap/split/merge refusal: 8 production sequences; 0 corrupted translations; merge into retained table refused
+MMIO zero-run exclusion: 9 production plan/window checks; 0 RAM overlaps; bound to RAM 256/512/768 MiB
+STOP (a): required production fixes are in kernel/src; no frozen bytes changed
+I2/I3/I4 hardware walk/cache/A-D: not-run; no processor transition reimplementation
+I5: architectural shared GuestMemory/EPT root per VM; per-vCPU private EPT views not implemented; STOP (b) thread bound

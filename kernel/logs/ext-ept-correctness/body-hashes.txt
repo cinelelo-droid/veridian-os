@@ -1,0 +1,15 @@
+{
+  "fn exit_advances_rip(": "8245ca6a671d5eae7c850ac9847744cb38e2c323b793273e253499cc80cc8d0b",
+  "impl Ept {": "ead964a737bbddc6184182a9b7530f33dff7d4cc61325f23812862502bf5616f",
+  "impl EptPerms {": "b3ba0140346d21a85d8ac87024602b26d5b20a00a17fd3d924503c4d8d3ae2b0",
+  "pub enum MemAccess": "521c74e60d5db7c93d25af412db6e9b015e53fdf1e0a49ad6958bcc977fcb53c",
+  "pub enum VmExit": "c6bebed4b0a4a6334881fa93b9ff59423a70f9e3bdcf4ceacc4b760f483fe93d",
+  "pub enum VmxError": "484de79b2a733cd1b3c55879b7d9fb6a0396c7bcca2e375fd6775fc416480087",
+  "pub fn record_run_cpu(": "200ec9da2b5bf87c6cad4e630dfada73b9fabb2eb4ef8cc407618c310f006b13",
+  "pub fn teardown(&self)": "7b308fd988892522700d4550f6da9c956fd791693288b53e501242f40f7705f8",
+  "pub fn vmx_exit_reason_to_vmexit(": "a6a42af0093affec7be40c73ca64c10dfa7f64b86b071017cef200e4fe2f7d44",
+  "pub struct Ept {": "c727ac3964963bb97b45ca7abfaf1bab6e78834e6e704aec8d6e3fbdc8b01ced",
+  "pub struct EptPerms": "07ccb1b2609f01f0bec21987ebd8b7fcd93efd6e2677f94a617cc0f544353baa",
+  "pub struct VmxCapabilities": "7ad8a111c93db0e9775c8177e40966534a2d0eb5653a7d75f96983b24412a703",
+  "pub struct VmxExitRecord": "a14ea7755a7ea363cfd6fe6d7d801fb85f6834697a4a4f9f246d80b46d149df8"
+}

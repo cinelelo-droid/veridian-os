@@ -1597,3 +1597,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/w25-userfaultfd/).
 !kernel/logs/w25-userfaultfd/**/*.log
 !kernel/logs/w25-userfaultfd/**/*.txt
+
+# ext-ept-correctness lane's products/carrier/gate logs (see
+# kernel/logs/ext-ept-correctness/).
+!kernel/logs/ext-ept-correctness/**/*.log
+!kernel/logs/ext-ept-correctness/**/*.txt
