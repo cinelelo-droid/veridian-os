@@ -1,0 +1,52 @@
+{
+  "base": {
+    "sha256": "088a0fa90488fbcfd1c42e7ec35a5c8d7bd2ebe6d66f58fc2d8b2d0b09e38c91",
+    "segments": [
+      {
+        "VirtAddr": "0x400000",
+        "FileSiz": 593920,
+        "MemSiz": 593920,
+        "pages": 145
+      },
+      {
+        "VirtAddr": "0x491000",
+        "FileSiz": 64472,
+        "MemSiz": 64472,
+        "pages": 16
+      },
+      {
+        "VirtAddr": "0x4a1000",
+        "FileSiz": 43464,
+        "MemSiz": 43464,
+        "pages": 11
+      }
+    ],
+    "load_pages": 172,
+    "demand": 189
+  },
+  "head": {
+    "sha256": "088a0fa90488fbcfd1c42e7ec35a5c8d7bd2ebe6d66f58fc2d8b2d0b09e38c91",
+    "segments": [
+      {
+        "VirtAddr": "0x400000",
+        "FileSiz": 593920,
+        "MemSiz": 593920,
+        "pages": 145
+      },
+      {
+        "VirtAddr": "0x491000",
+        "FileSiz": 64472,
+        "MemSiz": 64472,
+        "pages": 16
+      },
+      {
+        "VirtAddr": "0x4a1000",
+        "FileSiz": 43464,
+        "MemSiz": 43464,
+        "pages": 11
+      }
+    ],
+    "load_pages": 172,
+    "demand": 189
+  }
+}

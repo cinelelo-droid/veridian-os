@@ -1,0 +1,62 @@
+   Compiling interrupt-own-pin-fallback v0.0.0 (/workspace/ext-iommu-gates/own-first)
+    Finished `test` profile [unoptimized] target(s) in 3.05s
+     Running unittests lib.rs (/workspace/ext-iommu-gates/own-first/target/debug/build/interrupt-own-pin-fallback/bf30d53b73af8ac7/out/interrupt_own_pin_fallback-bf30d53b73af8ac7)
+
+running 14 tests
+test r_ext_iommu_dma::tests::bookkeeping_successor_prefix_and_carrier_bound ... ok
+test r_ext_iommu_dma::tests::defect_m_iommu_2_write_only_never_adds_read ... ignored, EXPECTED-RED F-IOMMU-2 [DECISAO]: kernel map_domain_page hardwires read=true
+test r_ext_iommu_dma::tests::defect_m_iommu_1_absent_host_model_is_implemented has been running for over 60 seconds
+test r_ext_iommu_dma::tests::honest_feature_absence_and_emit_after_check has been running for over 60 seconds
+PRODUCTION CHECK blk ACCESS_PLATFORM offered=0 features=0x130000200
+PRODUCTION CHECK net ACCESS_PLATFORM offered=0 features=0x130010020
+PRODUCTION CHECK rng ACCESS_PLATFORM offered=0 features=0x130000000
+PRODUCTION CHECK console ACCESS_PLATFORM offered=0 features=0x130000001
+SOURCE INVENTORY: guest VT-d frontend absent; host model source present=true; pre-mode=false
+native W-only witness leaf=0xa003 DMA-read=Ok(()) data=[145] copied=1
+WITNESS F-IOMMU-2 native write-only widening: F-IOMMU-2 requested W-only became R+W; DMA read moved data; 2 transitions
+  1: production SYS_DMA_MAP frame gate + broker admit W-only
+  2: exact kernel map_domain_page(false,true) -> production DMA read
+F-IOMMU-2 native write-only widening: 2 states; 2 transitions; 1 violations; 1 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-IOMMU-2 native write-only widening: 2 states cannot reach a terminal via safe edges
+IOMMU RID domain lifecycle: 112348 states; 112347 transitions; 0 violations; 20286 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 7800 rejection edges; 98304 terminal states
+IOMMU RID domain lifecycle: 0 states cannot reach a terminal via safe edges
+IOMMU cache scope publication: 112348 states; 112347 transitions; 0 violations; 37330 completion edges; 0 fired edges; 0 suppressed edges; 28086 reset edges; 4799 rejection edges; 98304 terminal states
+IOMMU cache scope publication: 0 states cannot reach a terminal via safe edges
+IOMMU hierarchical R/W: 37489 states; 37488 transitions; 0 violations; 2358 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 20106 rejection edges; 30000 terminal states
+IOMMU hierarchical R/W: 0 states cannot reach a terminal via safe edges
+IOMMU fault remap copies: 14044 states; 14043 transitions; 0 violations; 1328 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 2182 rejection edges; 12288 terminal states
+IOMMU fault remap copies: 0 states cannot reach a terminal via safe edges
+IOMMU context TT refusal: 5457 states; 5456 transitions; 0 violations; 1830 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 2250 rejection edges; 4096 terminal states
+IOMMU context TT refusal: 0 states cannot reach a terminal via safe edges
+IOMMU boundaries reuse overflow: 79 states; 78 transitions; 0 violations; 72 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 6 terminal states
+IOMMU boundaries reuse overflow: 0 states cannot reach a terminal via safe edges
+IOMMU native invalidation policy: 49 states; 48 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 32 terminal states
+IOMMU native invalidation policy: 0 states cannot reach a terminal via safe edges
+WITNESS SPEC I1 bypass premise: original isolation without TE premise: TE=0 legally returns IOVA, not attached domain leaf; 1 transitions
+  1: original isolation without TE premise: TE=0 legally returns IOVA, not attached domain leaf
+SPEC I1 bypass premise: 1 states; 1 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+SPEC I1 bypass premise: 1 states cannot reach a terminal via safe edges
+WITNESS SPEC I3 publish premise: original live-leaf permission rule without invalidation: cached prior R remains authorized; 1 transitions
+  1: original live-leaf permission rule without invalidation: cached prior R remains authorized
+SPEC I3 publish premise: 1 states; 1 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+SPEC I3 publish premise: 1 states cannot reach a terminal via safe edges
+WITNESS SPEC I5 omitted context: same map-set and DMA/invalidation trace, different initial RID binding -> different legal translation; 1 transitions
+  1: same map-set and DMA/invalidation trace, different initial RID binding -> different legal translation
+SPEC I5 omitted context: 1 states; 1 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+SPEC I5 omitted context: 1 states cannot reach a terminal via safe edges
+EMIT-AFTER-CHECK: IOMMU production products completed; guest marks not-run
+test r_ext_iommu_dma::tests::honest_feature_absence_and_emit_after_check ... ok
+test r_ext_iommu_dma::tests::i1_full_rid_domain_isolation ... ok
+test r_ext_iommu_dma::tests::i2_global_domain_page_publication_and_psi_retention ... ok
+test r_ext_iommu_dma::tests::i3_hierarchical_permissions_refuse_before_copy ... ok
+test r_ext_iommu_dma::tests::i4_detach_did_reuse_no_resurrection ... ok
+test r_ext_iommu_dma::tests::i5_full_state_exact_prefix_determinism ... ok
+test r_ext_iommu_dma::tests::i6_fault_remap_and_cross_page_atomic_copy ... ok
+test r_ext_iommu_dma::tests::defect_m_iommu_1_absent_host_model_is_implemented ... ok
+test r_ext_iommu_dma::tests::native_kernel_finding_and_shortest_witness_retained ... ok
+test r_ext_iommu_dma::tests::part_a_context_fault_capacity_and_overlap_contracts ... ok
+test r_ext_iommu_dma::tests::production_body_identity_and_shared_engine ... ok
+test r_ext_iommu_dma::tests::literal_scope_and_ascii ... ok
+
+test result: ok. 13 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 333.87s
+

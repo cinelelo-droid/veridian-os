@@ -110,8 +110,9 @@ Boundary-script completion edges count checked script phases, not DMA bytes.
 
 ## Native finding F-IOMMU-2 [DECISAO]
 
-Classification M: silent authority amplification on the hardware leaf-programming
-path. The existing Phase 26.6 F-20 comment in `intel_vtd.rs` states that write
+Classification M: silent authority amplification on the `iommu-program`
+hardware leaf-programming path. The cfg(test) ledger twins alone do not
+execute this encoder; this witness explicitly extracts that production arm. The existing Phase 26.6 F-20 comment in `intel_vtd.rs` states that write
 without read is inexpressible. That premise is false for VT-d second-stage
 paging. Intel's CAP.ZLR description explicitly discusses write-only pages;
 first-stage paging and zero-length-read errata must not be conflated with
@@ -193,16 +194,20 @@ calls disclosed above; they are not claimed as one physical hardware event.
 - B-WALK: 4 KiB leaves, AW=0..2, fixed 52-bit output-address mask, RAM targets.
   PS large leaves, A/D, 5/6-level, physical MMIO DMA, nested/first-stage and AMD
   IOMMU are not implemented. Interrupt-address output is refused explicitly.
-- B-ROUTING: one segment, full 16-bit RID. No PASID, ATS, scalable mode,
+- B-ROUTING: one remapping unit and one segment, full 16-bit RID. No PASID, ATS, scalable mode,
   translation-request service or hardware fault MSI. Unsupported host requests
   refuse with model-only FR=0xff; this is not a fabricated PASID fault code.
+  Unsupported TT=1/3 refuse with the model TranslationType category; architected
+  fault precedence for those unsupported forms is not claimed.
 - B-CONCURRENCY: synchronous single-owner control/data APIs; no physical device
   outstanding-DMA races, asynchronous QI, hardware status-polling or context cache.
   IOTLB caching is real and verified; context caching is absent.
 - B-MEMORY: existing SLPT directories only; 16 KiB transaction copies, exclusive
   RAM view, no PMM allocator/unwind/device-quiescence proof. Zero-length host
   buffer copies are no-ops, not physical ZLR requests.
-- B-BFS: exact bounded prefixes above; engine ceiling <500000 states per product.
+- B-BFS: exact bounded prefixes above; hierarchical R/W varies the root parent
+  and leaf masks, with other intermediate entries RW. Engine ceiling <500000
+  states per product.
   No claim of unbounded schedules, counter overflow or all hardware encodings.
 - B-NATIVE: extracted kernel gate/mapper/policy scope only. Kernel finding is
   delivered with witnesses; protected production bytes remain untouched.
@@ -212,7 +217,7 @@ calls disclosed above; they are not claimed as one physical hardware event.
 At fused base eca5e3054, kernel/src/iommu is 14 Rust files / 9024 lines /
 59 `unsafe` word occurrences / 2 `asm!` occurrences. cap/space.rs is 17016
 lines / 29 `unsafe` / 1 `asm!`; broker/authority.rs is 584 lines / 1 `unsafe`
-/ 0 `asm!`. These are lexical counts, including comments, not a executed-unsafe
+/ 0 `asm!`. These are lexical counts, including comments, not an executed-unsafe
 coverage claim. All native bytes are read-only. New iommu.rs is 653 lines /
 0 `unsafe` words / 0 `asm!`. TRACK-U has 1001 `| ` rows at base and 1002
 at this lane head. Existing nonzero native counts are disclosed, not edited.
@@ -230,3 +235,141 @@ The new host module is dormant-linked and has no page delta. The armed band
 3888..4077 exactly covers demand. Only an append-only measurement clause is
 grafted onto the loader's existing superset mega-comment; prior clauses and
 the armed `limit: 4077` remain byte-identical.
+
+## Pin verdicts and selected paired sweep
+
+Assertions were first committed green at
+`d6ca89697d37649fa94877f7880f8fd1b00c067f`. Pin SHA-256 is
+`18f490ebe2ab2daa1e41d1a0eca98a8fcfa0a039e270b54cb47b059c0d96f04b`;
+assertion bytes are unchanged after that commit. Own fallback: 13 passed,
+0 failed, 1 ignored. Explicit expected-red run: 0 passed, 1 failed,
+13 filtered out; the kernel defect assertion reports left 1, right 0.
+
+The selected native-DMA neighbors and matching shared-foundation tests use
+the original host foundation/production mounts and unchanged assertion files,
+with only unrelated lane declarations omitted and Cargo filter `r_`. This
+is a bounded selection, not the full paired lib test. Base: 415 passed,
+13 failed, 3 ignored; head: 414 passed, 14 failed, 3 ignored. `comm` red-set
+diff: zero healed, one newly red, zero unexplained newly reds and zero newly
+red implementation pins. The only new red is:
+
+| Pin | Sanctioned class | Evidence |
+| --- | --- | --- |
+| r_rev_w10_guest_tick::tests::rev_bookkeeping_end_and_census | Integrator-owned ambient TRACK-U census | Base 1001 passes; head left 1002 / right 1001 after this END row. The brief explicitly sanctions this red. Assertion is untouched. |
+
+Thirteen unchanged pre-existing reds in this selected sweep:
+
+- r_corr_w6_dma_bind_perms::tests::evidence_and_bookkeeping
+- r_corr_w6_dma_bind_perms::tests::tracker_census
+- r_corr_w6_sf_dma_program::tests::evidence_and_bookkeeping
+- r_corr_w7_iommu_multi_device::tests::tracker_census
+- r_corr_w7_sf_dma_unbind::tests::evidence_and_bookkeeping
+- r_corr_w7_sf_dma_unbind::tests::tracker_census
+- r_corr_w9_iommu_nested_shadow::tests::corr_tracker_census
+- r_w6_dma_bind_perms::tests::census_cells_and_bookkeeping
+- r_w6_dma_bind_perms::tests::tracker_census
+- r_w6_sf_dma_program::tests::tracker_census
+- r_w7_iommu_multi_device::tests::tracker_census
+- r_w7_sf_dma_unbind::tests::tracker_census
+- r_w9_iommu_nested_shadow::tests::tracker_census
+
+They are existing bookkeeping/census failures, not implementation regressions;
+none is healed or edited by this lane. F-IOMMU-2 is separately named
+EXPECTED-RED, not hidden among those pre-existing failures.
+
+## Full paired suite verdict
+
+The initial base and the fused RAM-backed base both SIGKILLed at -j2 and
+-j1 (raw outputs retained). Moving the approximately 4 GiB linked worktree
+from RAM-backed /tmp to disk-backed /workspace allowed full compilation.
+The final full suite did complete: no final red-set environment bound is
+claimed. The /tmp worktree path remains an alias to the disk-backed tree.
+No source/evidence bytes were removed; only completed-lane Cargo caches were
+cleared for disk space.
+
+- Full base eca5e3054, -j1: 11759 passed, 876 failed, 22 ignored,
+  0 filtered out, 12657 tests; exit 101 (test assertions, not compile failure).
+- Full head, -j2: 11732 passed, 916 failed, 23 ignored,
+  0 filtered out, 12671 tests; exit 101. The extra ignored pin is F-IOMMU-2.
+- `LC_ALL=C comm -23`: zero healed pre-existing reds.
+- `LC_ALL=C comm -13`: 40 newly reds, all classified below; zero unexplained
+  reds and zero newly-red implementation assertions. All 13 default own
+  assertions pass in this full run too; the one kernel pin stays ignored.
+
+The 34 scope failures evaluate older lanes against the current HEAD and
+reject this lane's permitted VMM model, append-only loader comment or docs.
+The protected kernel/src/shared/libveridian diff is empty. The six census
+failures compare the unchanged w10 arm 1001 with the required END-row count
+1002. This includes the original w10 pin and dependent syncfs/vfs-links
+review/corrective pins. None is edited or healed. Failure diagnostics and
+both complete red sets are stored in the evidence directory.
+
+| Every newly-red pin | Sanctioned class | Observed cause |
+| --- | --- | --- |
+| r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces | sibling head-relative scope pin | corr lane authored init bytes: ["init/src/loader.rs"] |
+| r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes | sibling head-relative scope pin | corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"] |
+| r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain | sibling head-relative scope pin | corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"] |
+| r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes | sibling head-relative scope pin | corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"] |
+| r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes | sibling head-relative scope pin | corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"] |
+| r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes | sibling head-relative scope pin | corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"] |
+| r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain | sibling head-relative scope pin | corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"] |
+| r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes | sibling head-relative scope pin | corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"] |
+| r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only | sibling head-relative scope pin | corr lane authored production/persona bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"] |
+| r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only | sibling head-relative scope pin | corr lane authored init bytes: ["init/src/loader.rs"] |
+| r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes | sibling head-relative scope pin | corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"] |
+| r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only | sibling head-relative scope pin | corr lane authored bytes in init: ["init/src/loader.rs"] |
+| r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only | sibling head-relative scope pin | corr lane authored bytes in init: ["init/src/loader.rs"] |
+| r_corr_w25_futex::tests::corr_scope_declared_surfaces | sibling head-relative scope pin | corr lane authored vmm_smoke bytes: ["vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"] |
+| r_corr_w25_ipv6::tests::corr_scope_declared_surfaces | sibling head-relative scope pin | corr lane authored init bytes: ["init/src/loader.rs"] |
+| r_corr_w25_madvise::tests::corr_scope_record_surfaces_only | sibling head-relative scope pin | corr lane authored vmm_smoke bytes: ["vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"] |
+| r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes | sibling head-relative scope pin | corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"] |
+| r_corr_w25_sched::tests::corr_scope_zero_production_bytes | sibling head-relative scope pin | corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"] |
+| r_corr_w25_scm_rights::tests::corr_scope_record_surfaces_only | sibling head-relative scope pin | corr lane authored vmm_smoke bytes: ["vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"] |
+| r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only | sibling head-relative scope pin | corr lane authored init bytes: ["init/src/loader.rs"] |
+| r_corr_w25_splice::tests::corr_scope_record_surfaces_only | sibling head-relative scope pin | corr lane authored init bytes: ["init/src/loader.rs"] |
+| r_corr_w25_syncfs::tests::corr_rev5_integrator_healed_at_base | ambient TRACK-U census | 1001 -> 1002 END-row append; integrator-owned w10 census/dependent assertion untouched |
+| r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only | sibling head-relative scope pin | corr lane authored init bytes: ["init/src/loader.rs"] |
+| r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only | sibling head-relative scope pin | corr lane authored init bytes: ["init/src/loader.rs"] |
+| r_corr_w25_vfs_links::tests::corr_rev6_integrator_healed_at_base | ambient TRACK-U census | 1001 -> 1002 END-row append; integrator-owned w10 census/dependent assertion untouched |
+| r_rev_w10_guest_tick::tests::rev_bookkeeping_end_and_census | ambient TRACK-U census | 1001 -> 1002 END-row append; integrator-owned w10 census/dependent assertion untouched |
+| r_rev_w16_nohz_broadcast::tests::zero_production_bytes | sibling head-relative scope pin | production byte touched: vmm_smoke/src/iommu.rs |
+| r_rev_w16_unsafe_docs::tests::bookkeeping | sibling head-relative scope pin | reviewed-lane byte touched: docs/tracku/EXT_IOMMU_DMA_CORRECTNESS.md |
+| r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes | sibling head-relative scope pin | rev lane carried production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"] |
+| r_rev_w21_blk_write::tests::zero_unowned_production_bytes | sibling head-relative scope pin | production byte touched: vmm_smoke/src/iommu.rs |
+| r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes | sibling head-relative scope pin | rev lane carried production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"] |
+| r_rev_w21_console_open::tests::zero_unowned_production_bytes | sibling head-relative scope pin | rev lane carried production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"] |
+| r_rev_w22_blk_persist::tests::zero_unowned_production_bytes | sibling head-relative scope pin | production byte touched: init/src/loader.rs |
+| r_rev_w25_file_mmap::tests::impl_scope_zero_production | sibling head-relative scope pin | rev lane touched production path: vmm_smoke/ |
+| r_rev_w25_syncfs::tests::defect_n_w25fs_rev5_merge_cascade_misses | ambient TRACK-U census | 1001 -> 1002 END-row append; integrator-owned w10 census/dependent assertion untouched |
+| r_rev_w25_vfs_links::tests::defect_n_w25vl_rev6_merge_cascade_misses | ambient TRACK-U census | 1001 -> 1002 END-row append; integrator-owned w10 census/dependent assertion untouched |
+| r_sweep_ext_virtq::tests::t::scope_declared_surfaces | sibling head-relative scope pin | sweep lane touched undeclared surface docs/tracku/EXT_IOMMU_DMA_CORRECTNESS.md |
+| r_w10_guest_tick::tests::evidence_and_bookkeeping | ambient TRACK-U census | 1001 -> 1002 END-row append; integrator-owned w10 census/dependent assertion untouched |
+| r_w24_http_complete::tests::lane_scope_is_evidence_only | sibling head-relative scope pin | lane authored production bytes: init/src/loader.rs |
+| r_w25_vcpu_inject::tests::scope_zero_production_bytes | sibling head-relative scope pin | production bytes changed under the frozen surface: init/src/loader.rs |
+
+## Final gates and artifact provenance
+
+`bash tools/check-abi-freeze.sh` passes unqualified at head; the
+PR-range replay with ABI_FREEZE_REPLAY_BASE=eca5e3054 passes at base and head.
+The detached-base unqualified invocation walks all historical manifest
+transitions and fails 5 of 110 for inherited uncovered drift; its complete
+raw log is retained. No unqualified base-history PASS is claimed. The current
+frozen manifest is identical and protected production bytes are untouched.
+`cargo +nightly-2026-09-02 check -p vmm_smoke --target x86_64-unknown-none`
+exits zero, with the same three pre-existing VMM warnings. Rustfmt passes for
+all three new Rust files and the own main.rs/lib.rs insertion ranges.
+
+The one carrier attempt exits 1 (`qemu-system-x86_64 not found`). Its raw
+SHA-256 is
+`472da5add5965071dcd84c4f44889dc4a61c05e2398d6ff85e1be3b027ae5348`.
+The accepted production-product carrier stdout SHA-256 is
+`7537488c3a5e3c1861e5773b3783e96f4876f7537cab74d4f976a2d998cbb996`.
+Guest-mark coverage is not-run; no guest PASS marks were emitted. Source,
+compiled-body and executed-binary hashes are in `products-inputs.txt`,
+`raw-and-display-hashes.txt` and `executed-binary-hashes.txt` under
+`kernel/logs/ext-iommu-dma/`. Gate commands and verbatim tails are in
+`cmd.txt` and the identical solo-integration sidecar. Where old warnings
+contain Unicode, an escaped ASCII display and lossless `.raw.b64.txt`
+reconstruction are stored separately with both hashes; bytes are not silently
+rewritten and called verbatim. The positive and negative product logs remain
+plain ASCII verbatim.

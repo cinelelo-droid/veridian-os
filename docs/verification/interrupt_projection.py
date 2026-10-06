@@ -157,8 +157,8 @@ use crate::boot::uart16550;
             # Reuse the same exact-prefix runner and graph engine. Only the
             # native mapper's PMM leaf storage and caller-cap lookup are
             # facades; the permission checks and leaf-write body are exact.
-            read("vmm_smoke/src/virtio/guestmem.rs")
-            read("vmm_smoke/src/virtio/pci.rs")
+            for module in ["mod", "guestmem", "pci", "queue", "blk", "net", "rng", "console", "vsock"]:
+                read(f"vmm_smoke/src/virtio/{module}.rs")
             code += f'#[path="{repo / "vmm_smoke/src/virtio/mod.rs"}"] mod virtio;\n'
             model = harness / "vmm_smoke/src/iommu.rs"
             inputs[str(model)] = hashlib.sha256(model.read_bytes()).hexdigest()

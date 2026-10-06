@@ -1,0 +1,12 @@
+PRODUCTION CHECK blk ACCESS_PLATFORM offered=0 features=0x130000200
+PRODUCTION CHECK net ACCESS_PLATFORM offered=0 features=0x130010020
+PRODUCTION CHECK rng ACCESS_PLATFORM offered=0 features=0x130000000
+PRODUCTION CHECK console ACCESS_PLATFORM offered=0 features=0x130000001
+SOURCE INVENTORY: guest VT-d frontend absent; host model source present=false; pre-mode=true
+native W-only witness leaf=0xa003 DMA-read=Ok(()) data=[145] copied=1
+WITNESS F-IOMMU-2 native write-only widening: F-IOMMU-2 requested W-only became R+W; DMA read moved data; 2 transitions
+  1: production SYS_DMA_MAP frame gate + broker admit W-only
+  2: exact kernel map_domain_page(false,true) -> production DMA read
+F-IOMMU-2 native write-only widening: 2 states; 2 transitions; 1 violations; 1 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-IOMMU-2 native write-only widening: 2 states cannot reach a terminal via safe edges
+BASE BOUND: no VMM IOMMU model; kernel witness uses new host walk as a leaf consumer, not a baseline guest carrier
