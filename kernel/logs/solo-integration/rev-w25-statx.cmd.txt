@@ -1,0 +1,248 @@
+# rev-w25-statx -- hostile independent review of
+# w25-statx (merged at fcf9c1e15 onto wave1/integration;
+# parents b99438e08 integration side and 46c8e0597 the lane
+# tip; the lane authored the single content commit 46c8e0597
+# on its branched-off tip 8b6385d8c and the integrator heal
+# commit IS the union). Sidecar file: the solo-integration
+# convention is a cmd.txt per lane -- this records what was
+# re-derived and the live-check read-out.
+
+TIMESTAMP: 2026-10-06 UTC (hostile re-derivation + paired suite)
+BRANCH:    review/w25-statx (off wave1/integration tip
+           58a78787d)
+LANE:      w25-statx-rev
+PR BASE:   wave1/integration
+VERDICT:   REVISE -- 0C/0M/0m/5nn; five nits, all
+           record-surface prose drift. F-W25TX-REV-1 (nn) --
+           docs/tracku/W25_STATX.md:129 claims "on failure
+           the stage mark is skipped" -- falsified: the
+           persona emits the mark unconditionally ok=<v>
+           BEFORE `if (!v_*) fail` at all 25 sites and parks
+           (emit-then-fail; F-W25ST-REV-2 class, exact
+           recurrence). F-W25TX-REV-2 (nn) -- "twenty-six"
+           miscounts the 27 census arms across doc :136 + :189
+           + sidecar :52 "all 26 stage marks" + commit body
+           "all 26 stages" (the commit's own census line says
+           27; machinery + wire count 27: 25 stage verdicts +
+           cnt + all, 30 decls). F-W25TX-REV-3 (nn) --
+           r_w25_statx.rs swaps the mkd labels -- `rc3` named
+           "symlink rc" binds the third mkdir (:507 vs init.c
+           :355); `lr` named "readlink rc" binds the symlink
+           rc (:509 vs init.c :367); no readlink door
+           exists. F-W25TX-REV-4 (nn) --
+           doc :123 glosses dr=18 as
+           "open/close/readlink/pipe legs" -- really mkdir x3
+           + symlink x1 + open x5 + close x4 + unlink x2 +
+           rmdir x3. F-W25TX-REV-5 (nn) --
+           pack-w25-statx-initramfs.sh:16-17 records "TYPE-only
+           -> full mask" -- the wire records `nrm req=0001
+           msk=17ff`: a TYPE-only ask narrows to the
+           BASIC_STATS|MNT_ID floor, not the 1fff capability
+           mask. Every load-bearing claim otherwise re-derived
+           clean -- merge identity + 47-file window + zero
+           production bytes, all 27 mark offsets + field
+           decodes verbatim, census machinery, pack
+           byte-exact, host probe field-equal on the same
+           host kernel, merged-tip stage_span sha byte-exact,
+           novelty headline honest, merge cascade complete
+           (F-W25VL-REV-6 miss class does not recur).
+
+REVIEWED SURFACES (committed tree, never trusted):
+  init/src/loader.rs                              armed-cell clause
+    (base: 3888, limit: 4079; lane clause records lane-tree
+    sha d51fddaa verbatim; heal clause records merged-tip sha
+    dd506a66 = 174 PT_LOAD pages 147+16+11 = demand 191 =
+    band 3888..4079 exact cover; the lane graft's %%SHA%%
+    placeholder clause was union noise removed in the same
+    merge commit)
+  tools/linux-guest/src/w25-statx-init.c          persona (1022 ln)
+  tools/linux-guest/src/w25-statx-uart.h          door ABI header (308 ln)
+  tools/linux-guest/pack-w25-statx-initramfs.sh   pack (94 ln)
+  vmm_smoke/src/linux_leg.rs                      census machinery
+    (dec_field :11302; 30 decls; 27 arms x2 sites
+    :19830..:19911 + :26367..; sx/dr/mt parses x2
+    :19907-9 + :26444-6; `w25tx done:` print :29725 after
+    `w25st done:` :29660)
+  kernel/tests/r01a-host/src/r_w25_statx.rs       impl pins (8/8)
+  kernel/logs/w25-statx/carrier-release.host-smp1-m768.log
+    116,876 ln sha256 b80f90c2.. + .cmd.txt
+  kernel/logs/solo-integration/w25-statx.cmd.txt   sidecar
+  docs/tracku/W25_STATX.md + TRACK-U row + lib.rs admits
+
+RE-DERIVED (all TRUE unless flagged):
+  merge identity + exact file sets: fcf9c1e15 parents
+    b99438e08 (integration) + 46c8e0597 (lane tip); lane
+    content commit 46c8e0597 single-parent on 8b6385d8c (the
+    TRACK-U row's "branched off tip 8b6385d8c" is true); the
+    lane window 8b6385d8c..46c8e0597 is the exact 13-file
+    set; the merge-side window b99438e08..fcf9c1e15 is the
+    exact 47-file set (13 lane + 34 integrator heal); zero
+    kernel/src/shared/libveridian/pm bytes in either window.
+  carrier identity byte-exact: 116,876 lines, sha256
+    b80f90c223415b9b02da03ef7d41ff5ce2f1cc10dfff74c04057c421f0abf22b
+    == .cmd.txt iter1_log_sha256; terminal marker last line
+    (:116876); marker_misses=0, exit_status=0, host record
+    this box's own kernel class (6.8.0-1061-aws nested-VMX-Intel).
+  all 27 mark offsets byte-exact (w25xz hush x3
+    :30327/:31243/:32014 uncounted -> ini :33072 -> roo
+    :36684 -> prc :38116 -> syf :39438 -> dev :40759 -> mkd
+    :42434 -> reg :44592 -> sln :46266 -> dfr :47368 -> emp
+    :48756 -> opf :50144 -> bth :51334 -> nrm :52634 -> nbk
+    :53912 -> mnt :55326 -> cut :56912 -> chr :58300 -> pip
+    :59622 -> eno :60525 -> enp :61429 -> ebd :62333 -> ent
+    :63258 -> ein :64360 -> eft :65305 -> cls :66164 -> cnt
+    :67310 -> all :71384 -> `w25tx done:` :116867 ->
+    teardown :116876); every mark a singleton; `w25tx fail`
+    count 0.
+  every field decode verbatim (roo msk=1fff mod=041777
+    bs=4096 ino=1 sz=140 blk=0 nl=6 at/ct/mt/bt set mid=1;
+    prc/syf 17ff no-btime; dev 1fff; mkd rc=0 rc2=0 rc3=0
+    fd=3 w=10 lr=0 pre=1fff; reg 1fff 100600 sz=10 blk=8
+    nl=1 ino=14 bt set; sln nfm=120777 nfi=15 vs fom=100600
+    foi=14 eq=1; dfr fd=3 eq=1; emp 040700 ino=11 eq=1; opf
+    fd=4 rc=0; bth mb=1; nrm req=0001 msk=17ff adv=1; nbk
+    req=0800 bt=0; mnt 1fff mid=24 neq=1; cut pre=1fff
+    post=17ff nb=1 mid=25; chr 020600 rma=5 rmi=1; pip
+    010600; eno -2; enp -2; ebd -9; ent -20; ein -22x2; eft
+    -14; cls u=8; cnt sx=27 dr=18 mt=4; all 25-field ok=1
+    aggregate; done carries 27 mark + 3 ledger fields).
+  emit-after-check line-by-line (v_* computed -> mark emits
+    -> `if (!v) fail` -- emit-then-fail at every stage, e.g.
+    the ini site flushes ln before `fail(&ln, "ini")`); fail
+    token between prefix and stage = alias-impossible;
+    persona never forks (pid 1, single COM1 writer); the
+    doc's "skipped" phrasing is F-1.
+  census machinery + done-print order (after w25st's at
+    :29660/:29725); space-prefixed ledger needles cannot
+    alias stage fields.
+  persona door ledger re-derived: 27 w25tx_statx( call
+    sites + 18 n_dr++ sites (mkdir x3 + symlink x1 + open x5
+    + close x4 + unlink x2 + rmdir x3 -- cls's dfd close
+    rides u_ok, :878-893) + 4 n_mt++ sites (mount_tmpfs +
+    mount_ramfs + umount2 x2) == cnt sx=27 dr=18 mt=4; all
+    parks unconditionally.
+  uapi constants vs the persona ABI (statx=332 mkdir=83
+    rmdir=84 unlink=87 symlink=88 umount2=166; AT_FDCWD
+    -100, NOFOLLOW 0x100, NO_AUTOMOUNT 0x800, EMPTY_PATH
+    0x1000, FORCE_SYNC 0x2000, DONT_SYNC 0x4000;
+    BASIC_STATS 0x7ff / BTIME 0x800 / ALL 0xfff / MNT_ID
+    0x1000; S_IFMT 0170000 + IFIFO/IFCHR/IFDIR/IFREG/IFLNK
+    nibble set; O_DIRECTORY 00200000 / O_PATH 010000000;
+    ENOENT 2 / EBADF 9 / EFAULT 14 / ENOTDIR 20 / EINVAL 22;
+    uapi-exact 256-byte struct w25tx_statx, ts order
+    atime@64 btime@80 ctime@96 mtime@112) -- all
+    x86_64-verbatim.
+  host-kernel probe re-run on this box (Linux
+    6.8.0-1061-aws -- the identical host kernel the lane
+    probed, `sudo -n unshare -Urmpf --mount-proc`): every
+    leg field-for-field the guest wire (ext4 root + tmpfs
+    /dev/shm STATX_ALL -> 1fff; proc/sysfs/ramfs/pipefs ->
+    17ff; devtmpfs -> 1fff; STATX_TYPE narrows ext4 "/" to
+    17ff -- floor + req&cap, NOT the capability echo; the
+    six refusals verbatim incl. regular-fd+relpath
+    -ENOTDIR(-20) vs dirfd+"" -ENOENT(-2); O_PATH +
+    AT_EMPTY_PATH rc 0; /dev/console S_IFCHR rdev 5:1; pipe
+    S_IFIFO|0600). Evidence: host-probe.txt.
+  pack re-run verbatim: init sha 06c413d5.. AND cpio sha
+    bd4e4232.. BOTH byte-exact -- persona + packer +
+    toolchain provably the lane's own (evidence:
+    pack-rerun.txt).
+  novelty at base: at 8b6385d8c `git grep -i statx` hits
+    only host-side build logs (busybox/fakeroot configure
+    "checking for statx... yes") -- zero call sites in
+    tools/vmm_smoke/kernel sources; "never called anywhere
+    in the corpus" is TRUE and every named mechanism is a
+    real first. (The init.c prologue's hedge "statx appeared
+    in the tree only inside w25-file-mmap's stat(2)
+    basic-field reads" is loose -- w25-file-mmap carries no
+    statx token -- folded into the F-4 class.)
+  stage_span re-derived by independent rebuild (the
+    F-W25UF-REV-1/F-W25FA-REV-1 lesson: never trust the
+    recorded tip): the verbatim agent.ld RUSTFLAGS +
+    `--features w22-virtio-console` union ELF rebuilt on
+    this tree -> sha256 dd506a66e9a773567ccac445c5ead2444
+    25f8e8bd47555357795c9a40772affd BYTE-EXACT the heal
+    clause's recorded merged-tip measure = 174 PT_LOAD
+    pages (147+16+11) = demand 191 = armed band
+    3888..4079 exact cover; the lane clause's own
+    d51fddaa.. is the honest lane-tree measure; the lane
+    graft's `sha256 %%SHA%%` duplicate placeholder clause
+    was union noise the integrator heal removed in the same
+    commit (zero %%SHA%% at tip).
+  foreign census on the run's own wire: w25rtc :116808
+    device counters + w25mf :116812 u64::MAX sentinels --
+    exactly the sidecar's named non-zero lines; the
+    `[vmm_smoke] w25** done:` block :116777..:116866 zeroes
+    every sibling mark counter.
+  merge-cascade completeness: at merged tip zero foreign
+    pins bind a stale `"limit: 4077"` executable needle
+    (32 healed files + live-cell sites); r_rev_w10_guest_
+    tick asserts live `|` count 1004 == the ledger's 1004;
+    mremap/ppoll THR re-anchors land on the right lines --
+    the F-W25VL-REV-6 miss class does not recur.
+  suite records: the lane sidecar's paired record (base
+    8b6385d8c FAILED 869 / head FAILED 918, comm 49
+    head-only / 0 base-only) decomposes to the sanctioned
+    classes; this review's own paired legs in
+    kernel/logs/rev-w25-statx/.
+  bookkeeping: TRACK-U END row `| w25-statx |` :1417 +
+    lib.rs x3 (sorted MODS + pair-adjacent ROWS + END decl)
+    + .gitignore +2 :1820-1823 + doc + sidecar -- all
+    present; authored files US-ASCII.
+
+FINDINGS (expected-red defect pins asserting FIXED state):
+  defect_n_w25tx_rev1_doc_fail_skip_falsified    (F-1, nn)
+  defect_n_w25tx_rev2_stage_count_26             (F-2, nn)
+  defect_n_w25tx_rev3_pin_lr_readlink_mislabel   (F-3, nn)
+  defect_n_w25tx_rev4_doc_ledger_readlink_pipe   (F-4, nn)
+  defect_n_w25tx_rev5_pack_comment_full_mask     (F-5, nn)
+
+PAIRED SUITE (cd /tmp; RUST_MIN_STACK=16777216;
+R01A_HOST_REPO_ROOT=<wt>; per-leg CARGO_TARGET_DIR;
+`cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib`):
+  base (detached 58a78787d = this lane's branch tip):
+    11742 passed / 919 failed / 19 ignored (1627s) --
+    kernel/logs/rev-w25-statx/base-failed.txt.
+  head (this lane's tree): 11754 passed / 930 failed /
+    19 ignored (1296s) -- kernel/logs/rev-w25-statx/
+    head-failed.txt + suite-comm.txt.
+  comm: 11 head-only / 0 base-only. Decomposes to the two
+    sanctioned classes only: (a) the five
+    defect_*_w25tx_rev* pins EXPECTED-RED by design;
+    (b) the own-END-row w10 census cascade -- my
+    `| w25-statx-rev |` row makes the live `|` count 1005
+    vs the w10 pin's asserted 1004, tripping the six
+    census-arm pins (w10 x2 + corr-w25-syncfs/vfs-links
+    integrator pins + rev-w25-syncfs/vfs-links defect
+    merge-cascade pins) -- the integrator re-heals all
+    six at this review's merge. Zero pins in any other
+    class; zero base-only (nothing regressed).
+  scoped module verify (`cargo test --lib r_rev_w25_statx`
+    on the fixed tree): 18 passed / 5 failed -- exactly
+    the defect set; every green re-derivation pin passes.
+  Module shape at head: 18 green + 5 defect red-by-design
+  (23 tests). Green re-derivation pins passing at head:
+    merge_identity_verbatim, carrier_identity_verbatim,
+    mark_offsets_verbatim, field_decodes_verbatim,
+    wire_order_verbatim, emit_after_check,
+    census_machinery_intact, persona_door_counts,
+    uapi_constants_verbatim, host_probe_evidence_holds,
+    pack_script_byte_exact, stage_span_chain_verbatim,
+    foreign_census_state, novelty_re_derived,
+    merge_cascade_healed, suite_records_hold,
+    lane_bookkeeping_intact, rev_bookkeeping.
+
+GATES:
+  abi-freeze:  tools/check-abi-freeze.sh -> verbatim tail in
+    kernel/logs/rev-w25-statx/abi-freeze.txt
+  union ELF:   verbatim agent.ld RUSTFLAGS + `--features
+    w22-virtio-console` rebuild -> sha256 dd506a66..
+    byte-exact (stage-span-measure.txt)
+  rustfmt own file + US-ASCII own files.
+
+DISCLOSURE: this review re-derived the merge as committed;
+it ran zero guest executions itself -- the carrier was
+re-verified (sha256 + needle offsets + field decodes +
+`done:` presence) not re-run; the ELF + initramfs were
+rebuilt byte-exact; the host-kernel probe is this review's
+own run on the box (6.8.0-1061-aws).

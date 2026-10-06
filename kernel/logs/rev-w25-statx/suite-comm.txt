@@ -1,0 +1,47 @@
+# rev-w25-statx paired suite comm decomposition
+# base leg: detached 58a78787d (this lane's branch tip)
+#   -> 11742 passed / 919 failed / 19 ignored (1627s)
+# head leg: this lane's tree
+#   -> 11754 passed / 930 failed / 19 ignored (1296s)
+# comm: 11 head-only / 0 base-only
+
+== HEAD-ONLY (11) -- all in the two sanctioned classes ==
+r_rev_w25_statx::tests::defect_n_w25tx_rev1_doc_fail_skip_falsified
+r_rev_w25_statx::tests::defect_n_w25tx_rev2_stage_count_26
+r_rev_w25_statx::tests::defect_n_w25tx_rev3_pin_lr_readlink_mislabel
+r_rev_w25_statx::tests::defect_n_w25tx_rev4_doc_ledger_readlink_pipe
+r_rev_w25_statx::tests::defect_n_w25tx_rev5_pack_comment_full_mask
+r_rev_w10_guest_tick::tests::rev_bookkeeping_end_and_census
+r_w10_guest_tick::tests::evidence_and_bookkeeping
+r_corr_w25_syncfs::tests::corr_rev5_integrator_healed_at_base
+r_corr_w25_vfs_links::tests::corr_rev6_integrator_healed_at_base
+r_rev_w25_syncfs::tests::defect_n_w25fs_rev5_merge_cascade_misses
+r_rev_w25_vfs_links::tests::defect_n_w25vl_rev6_merge_cascade_misses
+
+== decomposition ==
+class 1 -- EXPECTED-RED defect pins (5): the five
+  defect_n_w25tx_rev* pins asserting FIXED states; red by
+  design until a corr lane heals the record surfaces
+  (doc emit wording x1, doc/sidecar/commit "26" miscount x1,
+  pin mkd label swap x1, doc ledger gloss x1, pack header
+  "full mask" x1).
+class 2 -- own-END-row census cascade (6): my +1 TRACK-U
+  END row | w25-statx-rev | makes the live `| row count
+  1005 vs the w10 pin's asserted 1004; every pin asserting
+  "w10 census == live rows" or the 1004 literal trips:
+    r_w10_guest_tick::evidence_and_bookkeeping
+    r_rev_w10_guest_tick::rev_bookkeeping_end_and_census
+    r_corr_w25_syncfs::corr_rev5_integrator_healed_at_base
+    r_corr_w25_vfs_links::corr_rev6_integrator_healed_at_base
+    r_rev_w25_syncfs::defect_n_w25fs_rev5_merge_cascade_misses
+    r_rev_w25_vfs_links::defect_n_w25vl_rev6_merge_cascade_misses
+  (the same END-row cascade class every lane records; the
+  integrator re-heals all six at this review's merge.)
+
+== BASE-ONLY (0) ==
+  none -- this lane regressed zero pins.
+
+== scoped module verify ==
+  `cargo test --lib r_rev_w25_statx` on the fixed tree:
+  18 passed / 5 failed (exactly the defect set); every
+  green re-derivation pin passes at head.

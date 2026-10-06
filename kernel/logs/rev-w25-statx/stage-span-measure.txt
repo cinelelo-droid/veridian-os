@@ -1,0 +1,26 @@
+# rev-w25-statx stage_span re-measure -- FEATURED union ELF
+# verbatim build: RUSTFLAGS=agent.ld link set, cargo build -p vmm_smoke
+#   --target x86_64-unknown-none --release --features w22-virtio-console
+# (the carrier's own build invocation in tools/run-w3-linux-guest-r2.sh)
+
+## rebuilt ELF at review tip 58a78787d
+dd506a66e9a773567ccac445c5ead244425f8e8bd47555357795c9a40772affd  /tmp/w25tx-re/tgt/x86_64-unknown-none/release/vmm_smoke
+
+## readelf per-segment ceil page-span
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x093000 0x093000 R E 0x1000
+  LOAD           0x094000 0x0000000000493000 0x0000000000493000 0x00fd40 0x00fd40 R   0x1000
+  LOAD           0x0a4000 0x00000000004a3000 0x00000000004a3000 0x00a9f8 0x00a9f8 RW  0x1000
+  filesz=0x93000 -> ceil/4096 = 147
+  filesz=0xfd40 -> ceil/4096 = 16
+  filesz=0xa9f8 -> ceil/4096 = 11
+  total PT_LOAD pages = 147+16+11 = 174
+  demand = 174 + 16 stack + 1 DDENV = 191
+  armed band 3888..4079 = 191 slots: exact cover
+
+## vs recorded claims
+lane clause (at merge 46c8e0597, grafted with %%SHA%% placeholder + real clause): sha256 d51fddaa.. (lane-tree measure)
+heal fcf9c1e15: %%SHA%% placeholder clause removed (union noise)
+heal 58a78787d (irq union tip): 174 PT_LOAD (147+16+11) = demand 191, sha256 dd506a66..
+this rebuild sha256: dd506a66e9a773567ccac445c5ead244425f8e8bd47555357795c9a40772affd == recorded tip clause byte-exact
+armed literal at tip: limit: 4079 (from loader.rs mega-line)
+limit: 4079
