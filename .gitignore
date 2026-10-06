@@ -1652,3 +1652,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/w25-scm-rights/).
 !kernel/logs/w25-scm-rights/**/*.log
 !kernel/logs/w25-scm-rights/**/*.txt
+
+# rev-w25-itimer lane's review evidence (see
+# kernel/logs/rev-w25-itimer/).
+!kernel/logs/rev-w25-itimer/**/*.log
+!kernel/logs/rev-w25-itimer/**/*.txt

@@ -1,0 +1,69 @@
+=== rev-w25-itimer evidence slices ===
+=== the twenty-six w25it stage marks, wire order ===
+33059:[guest] veridian-ldd guest: w25it ini pid=1 ppid=0 ok=1
+33941:[guest] veridian-ldd guest: w25it ins rc=0 ok=1
+34822:[guest] veridian-ldd guest: w25it inv rc=0 ok=1
+35704:[guest] veridian-ldd guest: w25it inp rc=0 ok=1
+36784:[guest] veridian-ldd guest: w25it arm rc=0 us=50000 ok=1
+37885:[guest] veridian-ldd guest: w25it gta rc=0 v=49 iv=0 ok=1
+39716:[guest] veridian-ldd guest: w25it dlv sig=14 sno=14 code=128 pid=0 hit=1 ok=1
+40685:[guest] veridian-ldd guest: w25it gtz rc=0 v=0 ok=1
+41567:[guest] veridian-ldd guest: w25it blk rc=0 ok=1
+42647:[guest] veridian-ldd guest: w25it rm2 rc=0 us=10000 ok=1
+43803:[guest] veridian-ldd guest: w25it mwt w=106 h0=0 h1=0 ok=1
+45169:[guest] veridian-ldd guest: w25it unb rc=0 hit=1 sig=14 code=128 ok=1
+46612:[guest] veridian-ldd guest: w25it rep n=128 a=64636 b=68747 mono=1 ok=1
+47494:[guest] veridian-ldd guest: w25it dsr rc=0 ok=1
+48563:[guest] veridian-ldd guest: w25it fro n=256 fz=1 ok=1
+49709:[guest] veridian-ldd guest: w25it old rc=0 oms=39 iv=0 ok=1
+50766:[guest] veridian-ldd guest: w25it vt rc=0 us=40000 ok=1
+52286:[guest] veridian-ldd guest: w25it vdv sig=26 sno=26 code=128 hit=1 sp=0 ok=1
+53256:[guest] veridian-ldd guest: w25it vgz rc=0 v=0 ok=1
+54336:[guest] veridian-ldd guest: w25it prf rc=0 us=40000 ok=1
+55856:[guest] veridian-ldd guest: w25it pdv sig=27 sno=27 code=128 hit=1 sp=0 ok=1
+56782:[guest] veridian-ldd guest: w25it ebv rc=-22 ok=1
+57707:[guest] veridian-ldd guest: w25it egl rc=-22 ok=1
+58633:[guest] veridian-ldd guest: w25it etv rc=-22 ok=1
+59801:[guest] veridian-ldd guest: w25it cnt st=10 gt=4 dl=259 ok=1
+63721:[guest] veridian-ldd guest: w25it all ini=1 ins=1 inv=1 inp=1 arm=1 gta=1 dlv=1 gtz=1 blk=1 rm2=1 mwt=1 unb=1 rep=1 dsr=1 fro=1 old=1 vt=1 vdv=1 vgz=1 prf=1 pdv=1 ebv=1 egl=1 etv=1 ok=1
+
+=== w25it done: census print ===
+108915:[vmm_smoke] w25it done: ini=1 ins=1 inv=1 inp=1 arm=1 gta=1 dlv=1 gtz=1 blk=1 rm2=1 mwt=1 unb=1 rep=1 dsr=1 fro=1 old=1 vt=1 vdv=1 vgz=1 prf=1 pdv=1 ebv=1 egl=1 etv=1 cnt=1 all=1 st=10 gt=4 dl=259
+
+=== w25nz uncounted-prefix marks ===
+30314:[guest] veridian-ldd guest: w25nz printk-mute rc=1
+31230:[guest] veridian-ldd guest: w25nz echo-off n/a
+32001:[guest] veridian-ldd guest: w25nz mounts=4
+
+=== sibling w25* done: lines NOT all-zero (F-5) ===
+108868:[vmm_smoke] w25rtc done: idx=32 ird=0 drd=30 dwr=2 uip=6 bcd=19 sts=5 ram=0
+108872:[vmm_smoke] w25mf done: mnt=18446744073709551615 mtab=18446744073709551615 opn=18446744073709551615 fd=18446744073709551615 rd=18446744073709551615 rdn=18446744073709551615 stt=18446744073709551615 stz=18446744073709551615 den=18446744073709551615 dnn=18446744073709551615 dh=18446744073709551615 dw=18446744073709551615
+
+=== teardown + tail ===
+     1	[vmm_smoke] w18 live nr=2 ip=0x40148b di=0x403081 si=0x902 dx=0x0 ax=0xffffffffffffffda hits=5
+     2	[SYSCALL] SYS_CNODE_REVOKE: target slot is empty
+     3	[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+=== carrier identity ===
+7566262c2b70aa310885295081e93ae253e3f145bb2ba2cec7b024ab25603ac7  kernel/logs/w25-itimer/carrier-release.host-smp1-m768.log
+108923 kernel/logs/w25-itimer/carrier-release.host-smp1-m768.log
+
+=== cmd record ===
+timestamp_start=2026-10-06T08:32:57+00:00
+mode=linux-guest-carrier
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor
+smp=1
+memory_mib=768
+timeout_s=3600
+iteration=1 of 1
+backend=nested-VMX-KVM-Intel
+carrier_cpu=host
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 08:39:07 up  1:08,  0 users,  load average: 1.14, 1.35, 2.45
+command=qemu-system-x86_64 -accel kvm -cpu host -m 768M -smp 1 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:/tmp/w25it/carrier/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/w25it/carrier/ovmf/OVMF_VARS-w3lgr2.fd -display none
+iter1_terminal_marker=observed
+iter1_log_sha256=7566262c2b70aa310885295081e93ae253e3f145bb2ba2cec7b024ab25603ac7
+timestamp_end=2026-10-06T08:39:07+00:00
+marker_misses=0
+exit_status=0

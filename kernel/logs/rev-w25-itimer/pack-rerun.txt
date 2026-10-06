@@ -1,0 +1,27 @@
+=== rev-w25-itimer pack-script rerun ===
+invocation: tools/linux-guest/pack-w25-itimer-initramfs.sh /tmp/rev-w25it/initramfs.cpio
+index mode: 100755 (git ls-files -s)
+
+gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0
+CFLAGS: -static -nostdlib -ffreestanding -fno-stack-protector -fno-pie -no-pie -Os -Wall -Wextra
+gcc warnings on rerun: shared w25-proc-uart.h:145 'w25_read defined but not used' (upstream text, matches the sidecar's disclosure)
+
+=== rebuilt artifacts ===
+73186cb0be09ec10d143a4d299b46255b9ae4a5ae3d45c790a5cfa3be95c0b25  target/w25-itimer-initramfs/init
+8fe0301e0436406dc053a9ea485384a7d86db059a65d5ad253fee1f00811a967  /tmp/rev-w25it/initramfs.cpio
+16232 bytes  target/w25-itimer-initramfs/init
+17408 bytes  /tmp/rev-w25it/initramfs.cpio
+
+=== sidecar's recorded values (cmd.txt :143-146) ===
+init ELF: 16,232 bytes sha256 73186cb0be09ec10d143a4d299b46255b9ae4a5ae3d45c790a5cfa3be95c0b25
+initramfs.cpio (newc, 17,408 bytes) sha256 8fe0301e0436406dc053a9ea485384a7d86db059a65d5ad253fee1f00811a967
+
+==> byte-exact on both.
+
+=== cpio listing ===
+dev
+proc
+init
+dev/console
+dev/null
+dev/ttyS0
