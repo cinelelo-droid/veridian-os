@@ -1,0 +1,36 @@
+timestamp_start=2026-10-06T16:14:43+00:00 (log file btime -- the
+runner's own cmd.txt lives in the untracked run-root, so the
+timestamps here are the log file's own filesystem facts, not
+runner-written)
+mode=linux-guest-carrier
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor
+smp=1
+memory_mib=768
+timeout_s=900
+iteration=1 of 1
+backend=nested-VMX-KVM-Intel
+carrier_cpu=host
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+command=qemu-system-x86_64 -accel kvm -cpu host -m 768M -smp 1 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:/tmp/w25vl-carrier/carrier/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/w25vl-carrier/carrier/ovmf/OVMF_VARS-w3lgr2.fd -display none
+iter1_terminal_marker=observed
+iter1_log_sha256=ecf2790e86076ef44893eb68601ef3fad3c40092b598d3b721e5ba05a0af659f
+timestamp_end=2026-10-06T16:29:08+00:00 (log file mtime)
+marker_misses=0
+exit_status=0
+invocation=sudo -n chmod 666 /dev/kvm; VMM_SMOKE_FEATURES=w22-virtio-console tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host --smp 1 --memory 768 --release --timeout 900 --run-root /tmp/w25vl-carrier/carrier --log kernel/logs/w25-vfs-links/carrier-release.host-smp1-m768.log
+note=second carrier pass of the lane: iter-1 reached the unl
+stage and parked on `w25vl fail unl` (`rc=0 nl=1 pre=1 post=0
+keep=0 ok=0`) -- a real persona defect the getdents proof
+caught: the post-removal listing pass reused the same
+directory fd after the first pass had consumed its stream to
+EOF, so the still-live `w25vl-a.txt` name read as absent
+(keep=0). Fixed by giving every listing pass its own fresh fd
+(vl_dir_has opens + scans + closes); iter-2 (this log) ran the
+whole seventeen-stage chain clean through umn, cnt, all, the
+`w25vl done:` census at :119740 and teardown at :119747.
+Kernel is the buildroot 7.1.13 payload from
+tools/linux-guest/build.sh (CONFIG_VIRTIO_BLK=y,
+CONFIG_DEVTMPFS_MOUNT=y, CONFIG_EXT4_FS=y) -- the committed
+Alpine 6.6.14-0-virt stock payload carries virtio storage as
+MODULES and /dev/vda1 can never appear.
