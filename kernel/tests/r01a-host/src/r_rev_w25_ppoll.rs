@@ -494,11 +494,17 @@ mod tests {
         assert_eq!(count(&init, "w25pp_pselect6("), 5, "pselect6 sites != ps=5");
         // The three setitimer arms ride the w25pp_arm_alarm
         // helper (msk 60ms / ein 50ms / psm 60ms); the raw door
-        // sits inside it.
+        // sits inside it. The literal-arg call sites (the fn
+        // definition is `w25pp_arm_alarm(long usec)`) number 3.
         assert_eq!(
-            count(&init, "w25pp_arm_alarm("),
-            3,
-            "setitimer arm sites != st=3"
+            count(&init, "w25pp_arm_alarm(60000)"),
+            2,
+            "60ms arm sites != 2 (msk + psm)"
+        );
+        assert_eq!(
+            count(&init, "w25pp_arm_alarm(50000)"),
+            1,
+            "50ms arm sites != 1 (ein)"
         );
         assert_eq!(
             count(&init, "w25pp_setitimer("),
