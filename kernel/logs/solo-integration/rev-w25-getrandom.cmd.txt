@@ -140,8 +140,8 @@ VERBATIM GATE TAILS:
   paired suite (serial, /tmp-cwd, per-leg CARGO_TARGET_DIR):
     base  (detached 4a3e3123e):
       test result: FAILED. 11015 passed; 828 failed; 19 ignored
-    head  (review/w25-getrandom c179803be):
-      test result: FAILED. 11020 passed; 842 failed; 19 ignored
+    head  (review/w25-getrandom tip):
+      test result: FAILED. 11021 passed; 841 failed; 19 ignored
     head-only (comm -23): 13 = 2 defect pins
       r_rev_w25_getrandom::tests::
         defect_n_w25gr_rev1_sidecar_clk_gloss

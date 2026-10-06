@@ -1,5 +1,5 @@
 # rev-w25-getrandom paired suite comm -- base = detached 4a3e3123e
-# (11015p/828f), head = review/w25-getrandom tip (11020p/842f).
+# (11015p/828f), head = review/w25-getrandom tip (11021p/841f).
 # Head-only = the two review defect pins (expected-red asserting
 # the FIXED state until the corr lane lands) + the ambient
 # committed-delta expected-red family (corr_scope_* foreign-lane
