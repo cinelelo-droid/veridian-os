@@ -245,9 +245,7 @@ impl core::fmt::Display for NetError {
             Transport(_) => "transport error",
             TxDescNotReadable { .. } => "net tx desc not device-readable",
             TxHeaderBad { .. } => "net tx header desc malformed",
-            TxFeatureNotNegotiated { .. } => {
-                "net tx header uses unnegotiated offload feature"
-            }
+            TxFeatureNotNegotiated { .. } => "net tx header uses unnegotiated offload feature",
             RxDescNotWritable { .. } => "net rx desc not device-writable",
             RxHeaderBad { .. } => "net rx header desc malformed",
             Payload { .. } => "net payload copy failed",
@@ -598,6 +596,9 @@ impl<'a> VirtioNet<'a> {
         mem: &GuestMem,
         scratch: &mut [Option<ValidatedDesc>],
     ) -> Result<Option<AvailChain>, NetError> {
+        if self.dev.needs_reset() {
+            return Err(NetError::Transport(VirtioPciError::DeviceNeedsReset));
+        }
         if self.dev.queue_engine(qid).is_none() {
             return Err(self.fail(NetError::Transport(
                 VirtioPciError::NotifyUnconfiguredQueue { qid },
@@ -648,18 +649,16 @@ impl<'a> VirtioNet<'a> {
             .flatten()
             .any(|d| d.table == TableKind::Indirect)
         {
-            descs.iter()
+            descs
+                .iter()
                 .rposition(|d| matches!(d, Some(d) if d.table == TableKind::Direct))
         } else {
             None
         };
-        descs.iter().enumerate().filter_map(move |(i, d)| {
-            if Some(i) == shell {
-                None
-            } else {
-                *d
-            }
-        })
+        descs
+            .iter()
+            .enumerate()
+            .filter_map(move |(i, d)| if Some(i) == shell { None } else { *d })
     }
 
     /// Coverage gap: a descriptor overlapping the leg-injected
@@ -692,13 +691,11 @@ impl<'a> VirtioNet<'a> {
             .map(|e| e.complete(mem, chain, written));
         match r {
             Some(Ok(_)) => {}
-            Some(Err(e)) => {
-                return Err(self.fail(NetError::Transport(VirtioPciError::Queue(e))))
-            }
+            Some(Err(e)) => return Err(self.fail(NetError::Transport(VirtioPciError::Queue(e)))),
             None => {
                 return Err(self.fail(NetError::Transport(
                     VirtioPciError::NotifyUnconfiguredQueue { qid },
-                )))
+                )));
             }
         }
         self.dev

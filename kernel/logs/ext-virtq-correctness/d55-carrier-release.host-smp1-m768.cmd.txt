@@ -1,0 +1,9 @@
+LATEST UNION d55eb9a6bea0754ba803eeac7f3a125ed81b28e7; original ad493 gate archived separately.
+Executed from /workspace/veridian-os:
+RUSTUP_TOOLCHAIN=nightly-2025-09-02 python3 docs/verification/run-virtq-products.py --repo /workspace/ext-virtq-base --out /workspace/ext-virtq-latest-base --scenario all
+Base exit2; actual component BFS violations. The inherited whole-leg syntax error is recorded separately, not counted as a queue-graph violation.
+RUSTUP_TOOLCHAIN=nightly-2025-09-02 python3 docs/verification/run-virtq-products.py --repo /workspace/veridian-os --out /workspace/ext-virtq-latest-head --scenario all
+Head exit0; all products rederived green.
+carrier unavailable: no /dev/kvm
+guest-mark coverage: not-run
+No guest command was executed; host-SMP1/m768 in the canonical filename is inherited naming.

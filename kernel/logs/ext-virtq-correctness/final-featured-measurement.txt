@@ -1,0 +1,7 @@
+LOAD vaddr=0x0000000000400000 memsz=0x06e000 page_span=110
+LOAD vaddr=0x000000000046e000 memsz=0x00e478 page_span=15
+LOAD vaddr=0x000000000047d000 memsz=0x00a848 page_span=11
+PT_LOAD sum=136 +16 stack +1 DDENV = demand153
+base=db5a98f4e4e0eebebacc23b308a2529ae3f2c7e3; live band3888..4053 capacity165; slack12
+toolchain=nightly-2025-09-02; rustc1.91.0-nightly (7aef4bec4 2025-09-01)
+ELF sha256=fdef32efef79075f82249f88fc62e4a7a365a5c4a5c277131d8bdd976be29e19

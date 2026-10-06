@@ -1,0 +1,4 @@
+Production runner executed by own pin module at publication base db5a98f4e; selected verbatim lines from final-own-pins.log.
+routing matrix roots: 1024; vectors 0/1/2/NONE; MEM/MSI-X/function/entry masks exhaustive
+routing aggregate: 4096 states; 16384 transitions; 0 violations; 8192 completion edges; 384 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1024 terminal states
+routing aggregate: 0 states cannot reach a terminal via safe edges

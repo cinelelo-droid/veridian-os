@@ -1,0 +1,251 @@
+warning: variable does not need to be mutable
+   --> /workspace/ext-virtq-db5-base/products.rs:558:29
+    |
+558 |                         let mut mem = GuestMem::new(&mut n.core.ram);
+    |                             ----^^^
+    |                             |
+    |                             help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: 1 warning emitted
+
+composition origin=0 indirect=false event=false: 17920 states; 173632 transitions; 0 violations; 10720 completion edges; 5360 fired edges; 5360 suppressed edges; 0 reset edges; 0 rejection edges; 60 terminal states
+composition origin=0 indirect=false event=false: 0 states cannot reach a terminal via safe edges
+WITNESS composition origin=0 indirect=false event=true: EVENT/flags decision q=0 old=1 expected=false actual=Some(Inject { addr: 4276092928, data: 82 }); 13 transitions
+  1: cpu0 driver q=0 head=0 phase=0
+  2: cpu0 driver q=0 head=0 phase=1
+  3: cpu0 driver q=0 head=0 phase=2
+  4: cpu0 driver q=0 head=0 phase=3
+  5: cpu0 driver q=0 head=0 phase=4
+  6: cpu1 driver q=0 head=1 phase=0
+  7: cpu1 driver q=0 head=1 phase=1
+  8: cpu1 driver q=0 head=1 phase=2
+  9: cpu1 driver q=0 head=1 phase=3
+  10: cpu1 driver q=0 head=1 phase=4
+  11: cpu0 notify q=0
+  12: driver event q=0 value=0
+  13: cpu0 notify q=0
+composition origin=0 indirect=false event=true: 40320 states; 430992 transitions; 1608 violations; 24120 completion edges; 9648 fired edges; 14472 suppressed edges; 0 reset edges; 0 rejection edges; 135 terminal states
+composition origin=0 indirect=false event=true: 0 states cannot reach a terminal via safe edges
+WITNESS composition origin=0 indirect=true event=false: valid chain rejected q=0 indirect=true error=Transport(Queue(ChainTooLong { size: 2 })); 6 transitions
+  1: cpu0 driver q=0 head=0 phase=0
+  2: cpu0 driver q=0 head=0 phase=1
+  3: cpu0 driver q=0 head=0 phase=2
+  4: cpu0 driver q=0 head=0 phase=3
+  5: cpu0 driver q=0 head=0 phase=4
+  6: cpu0 notify q=0
+composition origin=0 indirect=true event=false: 3844 states; 39308 transitions; 2976 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+composition origin=0 indirect=true event=false: 3844 states cannot reach a terminal via safe edges
+WITNESS composition origin=0 indirect=true event=true: valid chain rejected q=0 indirect=true error=Transport(Queue(ChainTooLong { size: 2 })); 6 transitions
+  1: cpu0 driver q=0 head=0 phase=0
+  2: cpu0 driver q=0 head=0 phase=1
+  3: cpu0 driver q=0 head=0 phase=2
+  4: cpu0 driver q=0 head=0 phase=3
+  5: cpu0 driver q=0 head=0 phase=4
+  6: cpu0 notify q=0
+composition origin=0 indirect=true event=true: 8649 states; 97092 transitions; 6696 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+composition origin=0 indirect=true event=true: 8649 states cannot reach a terminal via safe edges
+composition origin=65534 indirect=false event=false: 17920 states; 173632 transitions; 0 violations; 10720 completion edges; 5360 fired edges; 5360 suppressed edges; 0 reset edges; 0 rejection edges; 60 terminal states
+composition origin=65534 indirect=false event=false: 0 states cannot reach a terminal via safe edges
+WITNESS composition origin=65534 indirect=false event=true: EVENT/flags decision q=0 old=65535 expected=false actual=Some(Inject { addr: 4276092928, data: 82 }); 13 transitions
+  1: cpu0 driver q=0 head=0 phase=0
+  2: cpu0 driver q=0 head=0 phase=1
+  3: cpu0 driver q=0 head=0 phase=2
+  4: cpu0 driver q=0 head=0 phase=3
+  5: cpu0 driver q=0 head=0 phase=4
+  6: cpu1 driver q=0 head=1 phase=0
+  7: cpu1 driver q=0 head=1 phase=1
+  8: cpu1 driver q=0 head=1 phase=2
+  9: cpu1 driver q=0 head=1 phase=3
+  10: cpu1 driver q=0 head=1 phase=4
+  11: cpu0 notify q=0
+  12: driver event q=0 value=65534
+  13: cpu0 notify q=0
+composition origin=65534 indirect=false event=true: 40320 states; 430992 transitions; 1608 violations; 24120 completion edges; 9648 fired edges; 14472 suppressed edges; 0 reset edges; 0 rejection edges; 135 terminal states
+composition origin=65534 indirect=false event=true: 0 states cannot reach a terminal via safe edges
+WITNESS composition origin=65534 indirect=true event=false: valid chain rejected q=0 indirect=true error=Transport(Queue(ChainTooLong { size: 2 })); 6 transitions
+  1: cpu0 driver q=0 head=0 phase=0
+  2: cpu0 driver q=0 head=0 phase=1
+  3: cpu0 driver q=0 head=0 phase=2
+  4: cpu0 driver q=0 head=0 phase=3
+  5: cpu0 driver q=0 head=0 phase=4
+  6: cpu0 notify q=0
+composition origin=65534 indirect=true event=false: 3844 states; 39308 transitions; 2976 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+composition origin=65534 indirect=true event=false: 3844 states cannot reach a terminal via safe edges
+WITNESS composition origin=65534 indirect=true event=true: valid chain rejected q=0 indirect=true error=Transport(Queue(ChainTooLong { size: 2 })); 6 transitions
+  1: cpu0 driver q=0 head=0 phase=0
+  2: cpu0 driver q=0 head=0 phase=1
+  3: cpu0 driver q=0 head=0 phase=2
+  4: cpu0 driver q=0 head=0 phase=3
+  5: cpu0 driver q=0 head=0 phase=4
+  6: cpu0 notify q=0
+composition origin=65534 indirect=true event=true: 8649 states; 97092 transitions; 6696 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+composition origin=65534 indirect=true event=true: 8649 states cannot reach a terminal via safe edges
+composition origin=65535 indirect=false event=false: 17920 states; 173632 transitions; 0 violations; 10720 completion edges; 5360 fired edges; 5360 suppressed edges; 0 reset edges; 0 rejection edges; 60 terminal states
+composition origin=65535 indirect=false event=false: 0 states cannot reach a terminal via safe edges
+WITNESS composition origin=65535 indirect=false event=true: EVENT/flags decision q=0 old=0 expected=false actual=Some(Inject { addr: 4276092928, data: 82 }); 13 transitions
+  1: cpu0 driver q=0 head=0 phase=0
+  2: cpu0 driver q=0 head=0 phase=1
+  3: cpu0 driver q=0 head=0 phase=2
+  4: cpu0 driver q=0 head=0 phase=3
+  5: cpu0 driver q=0 head=0 phase=4
+  6: cpu1 driver q=0 head=1 phase=0
+  7: cpu1 driver q=0 head=1 phase=1
+  8: cpu1 driver q=0 head=1 phase=2
+  9: cpu1 driver q=0 head=1 phase=3
+  10: cpu1 driver q=0 head=1 phase=4
+  11: cpu0 notify q=0
+  12: driver event q=0 value=65535
+  13: cpu0 notify q=0
+composition origin=65535 indirect=false event=true: 40320 states; 430992 transitions; 1608 violations; 24120 completion edges; 9648 fired edges; 14472 suppressed edges; 0 reset edges; 0 rejection edges; 135 terminal states
+composition origin=65535 indirect=false event=true: 0 states cannot reach a terminal via safe edges
+WITNESS composition origin=65535 indirect=true event=false: valid chain rejected q=0 indirect=true error=Transport(Queue(ChainTooLong { size: 2 })); 6 transitions
+  1: cpu0 driver q=0 head=0 phase=0
+  2: cpu0 driver q=0 head=0 phase=1
+  3: cpu0 driver q=0 head=0 phase=2
+  4: cpu0 driver q=0 head=0 phase=3
+  5: cpu0 driver q=0 head=0 phase=4
+  6: cpu0 notify q=0
+composition origin=65535 indirect=true event=false: 3844 states; 39308 transitions; 2976 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+composition origin=65535 indirect=true event=false: 3844 states cannot reach a terminal via safe edges
+WITNESS composition origin=65535 indirect=true event=true: valid chain rejected q=0 indirect=true error=Transport(Queue(ChainTooLong { size: 2 })); 6 transitions
+  1: cpu0 driver q=0 head=0 phase=0
+  2: cpu0 driver q=0 head=0 phase=1
+  3: cpu0 driver q=0 head=0 phase=2
+  4: cpu0 driver q=0 head=0 phase=3
+  5: cpu0 driver q=0 head=0 phase=4
+  6: cpu0 notify q=0
+composition origin=65535 indirect=true event=true: 8649 states; 97092 transitions; 6696 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+composition origin=65535 indirect=true event=true: 8649 states cannot reach a terminal via safe edges
+composition aggregate: 212199 states; 2223072 transitions; 33840 violations; 104520 completion edges; 45024 fired edges; 59496 suppressed edges; 0 reset edges; 0 rejection edges; 585 terminal states
+composition aggregate: 37479 states cannot reach a terminal via safe edges
+reset indirect=false: 107 states; 536 transitions; 0 violations; 80 completion edges; 60 fired edges; 20 suppressed edges; 9 reset edges; 0 rejection edges; 4 terminal states
+reset indirect=false: 0 states cannot reach a terminal via safe edges
+WITNESS reset indirect=true: valid reset-epoch chain rejected: Transport(Queue(ChainTooLong { size: 2 })); 3 transitions
+  1: driver epoch=0 q=0 phase=0
+  2: driver epoch=0 q=0 phase=1
+  3: cpu0 notify epoch=0 q=0
+reset indirect=true: 32 states; 154 transitions; 36 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 5 reset edges; 0 rejection edges; 0 terminal states
+reset indirect=true: 32 states cannot reach a terminal via safe edges
+reset aggregate: 139 states; 690 transitions; 36 violations; 80 completion edges; 60 fired edges; 20 suppressed edges; 14 reset edges; 0 rejection edges; 4 terminal states
+reset aggregate: 32 states cannot reach a terminal via safe edges
+WITNESS rejection kind=0: malformed/latched queue serviced phase=3 result=Ok(ConsoleStep { qid: 1, chain: Some(ConsoleChain { head: 0, descs: 1, bytes: 8 }), irq: None }); 4 transitions
+  1: cpu0 malformed kind=0 phase=0
+  2: cpu0 malformed kind=0 phase=1
+  3: cpu0 malformed kind=0 phase=2
+  4: cpu0 malformed kind=0 phase=3
+rejection kind=0: 4 states; 8 transitions; 2 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 4 rejection edges; 0 terminal states
+rejection kind=0: 4 states cannot reach a terminal via safe edges
+WITNESS rejection kind=1: malformed/latched queue serviced phase=3 result=Ok(ConsoleStep { qid: 1, chain: Some(ConsoleChain { head: 0, descs: 1, bytes: 8 }), irq: None }); 4 transitions
+  1: cpu0 malformed kind=1 phase=0
+  2: cpu0 malformed kind=1 phase=1
+  3: cpu0 malformed kind=1 phase=2
+  4: cpu0 malformed kind=1 phase=3
+rejection kind=1: 4 states; 8 transitions; 2 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 4 rejection edges; 0 terminal states
+rejection kind=1: 4 states cannot reach a terminal via safe edges
+WITNESS rejection kind=2: malformed/latched queue serviced phase=3 result=Ok(ConsoleStep { qid: 1, chain: Some(ConsoleChain { head: 0, descs: 1, bytes: 8 }), irq: None }); 4 transitions
+  1: cpu0 malformed kind=2 phase=0
+  2: cpu0 malformed kind=2 phase=1
+  3: cpu0 malformed kind=2 phase=2
+  4: cpu0 malformed kind=2 phase=3
+rejection kind=2: 4 states; 8 transitions; 2 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 4 rejection edges; 0 terminal states
+rejection kind=2: 4 states cannot reach a terminal via safe edges
+WITNESS rejection kind=3: malformed/latched queue serviced phase=3 result=Ok(ConsoleStep { qid: 1, chain: Some(ConsoleChain { head: 0, descs: 1, bytes: 8 }), irq: None }); 4 transitions
+  1: cpu0 malformed kind=3 phase=0
+  2: cpu0 malformed kind=3 phase=1
+  3: cpu0 malformed kind=3 phase=2
+  4: cpu0 malformed kind=3 phase=3
+rejection kind=3: 4 states; 8 transitions; 2 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 4 rejection edges; 0 terminal states
+rejection kind=3: 4 states cannot reach a terminal via safe edges
+WITNESS rejection kind=4: malformed/latched queue serviced phase=3 result=Ok(ConsoleStep { qid: 1, chain: Some(ConsoleChain { head: 0, descs: 1, bytes: 8 }), irq: None }); 4 transitions
+  1: cpu0 malformed kind=4 phase=0
+  2: cpu0 malformed kind=4 phase=1
+  3: cpu0 malformed kind=4 phase=2
+  4: cpu0 malformed kind=4 phase=3
+rejection kind=4: 4 states; 8 transitions; 2 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 4 rejection edges; 0 terminal states
+rejection kind=4: 4 states cannot reach a terminal via safe edges
+rejection aggregate: 20 states; 40 transitions; 10 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 20 rejection edges; 0 terminal states
+rejection aggregate: 20 states cannot reach a terminal via safe edges
+WITNESS vcpu MSI leg: sticky ISR replayed MSI without a new completion: seen=2 expected=1 reposts=1; 17 transitions
+  1: leg action=0 (0/1 new MSI,2 park poll,3 ISR read,4 LAPIC consume)
+  2: leg action=2 (0/1 new MSI,2 park poll,3 ISR read,4 LAPIC consume)
+  3: leg action=2 (0/1 new MSI,2 park poll,3 ISR read,4 LAPIC consume)
+  4: leg action=2 (0/1 new MSI,2 park poll,3 ISR read,4 LAPIC consume)
+  5: leg action=2 (0/1 new MSI,2 park poll,3 ISR read,4 LAPIC consume)
+  6: leg action=2 (0/1 new MSI,2 park poll,3 ISR read,4 LAPIC consume)
+  7: leg action=2 (0/1 new MSI,2 park poll,3 ISR read,4 LAPIC consume)
+  8: leg action=2 (0/1 new MSI,2 park poll,3 ISR read,4 LAPIC consume)
+  9: leg action=2 (0/1 new MSI,2 park poll,3 ISR read,4 LAPIC consume)
+  10: leg action=2 (0/1 new MSI,2 park poll,3 ISR read,4 LAPIC consume)
+  11: leg action=2 (0/1 new MSI,2 park poll,3 ISR read,4 LAPIC consume)
+  12: leg action=2 (0/1 new MSI,2 park poll,3 ISR read,4 LAPIC consume)
+  13: leg action=2 (0/1 new MSI,2 park poll,3 ISR read,4 LAPIC consume)
+  14: leg action=2 (0/1 new MSI,2 park poll,3 ISR read,4 LAPIC consume)
+  15: leg action=2 (0/1 new MSI,2 park poll,3 ISR read,4 LAPIC consume)
+  16: leg action=2 (0/1 new MSI,2 park poll,3 ISR read,4 LAPIC consume)
+  17: leg action=2 (0/1 new MSI,2 park poll,3 ISR read,4 LAPIC consume)
+vcpu MSI leg: 957 states; 3172 transitions; 28 violations; 0 completion edges; 330 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 8 terminal states
+vcpu MSI leg: 0 states cannot reach a terminal via safe edges
+routing matrix roots: 1024; vectors 0/1/2/NONE; MEM/MSI-X/function/entry masks exhaustive
+routing aggregate: 4096 states; 16384 transitions; 0 violations; 8192 completion edges; 384 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1024 terminal states
+routing aggregate: 0 states cannot reach a terminal via safe edges
+notify decode: 12293 cases; 0 queue/address mismatches
+EVENT_IDX arithmetic: 1572864 cases; 0 crossing mismatches; all 65536 event residues
+driver avail_event direction: bound; continuously polled device, driver notification suppression not part of composition
+feature absence: 8 actual negotiations refused; RING_RESET and RING_PACKED never offered by all four devices
+indirect unnegotiated: refused; avail/used cursors unchanged
+used-index wrap cycle: 65536 states; 65536 completion transitions; 0 violations; 393216 event decisions; exact full-state closure
+device kind=0 indirect=false malformed=false: 7 states; 12 transitions; 0 violations; 4 completion edges; 2 fired edges; 2 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+device kind=0 indirect=false malformed=false: 0 states cannot reach a terminal via safe edges
+WITNESS device kind=0 indirect=false malformed=true: latched malformed endpoint serviced: Ok((true, None)); 5 transitions
+  1: cpu0 endpoint phase=0 malformed=true
+  2: cpu0 endpoint phase=1 malformed=true
+  3: cpu0 endpoint phase=2 malformed=true
+  4: cpu0 endpoint phase=3 malformed=true
+  5: cpu0 endpoint phase=4 malformed=true
+device kind=0 indirect=false malformed=true: 5 states; 10 transitions; 2 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 4 rejection edges; 0 terminal states
+device kind=0 indirect=false malformed=true: 5 states cannot reach a terminal via safe edges
+WITNESS device kind=0 indirect=true malformed=false: endpoint completion expected=None actual=Err("Transport(Queue(ChainTooLong { size: 4 }))"); 2 transitions
+  1: cpu0 endpoint phase=0 malformed=false
+  2: cpu0 endpoint phase=1 malformed=false
+device kind=0 indirect=true malformed=false: 2 states; 4 transitions; 2 violations; 2 completion edges; 0 fired edges; 2 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+device kind=0 indirect=true malformed=false: 2 states cannot reach a terminal via safe edges
+device kind=0 indirect=true malformed=true: 7 states; 12 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 4 rejection edges; 1 terminal states
+device kind=0 indirect=true malformed=true: 0 states cannot reach a terminal via safe edges
+device kind=1 indirect=false malformed=false: 7 states; 12 transitions; 0 violations; 4 completion edges; 2 fired edges; 2 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+device kind=1 indirect=false malformed=false: 0 states cannot reach a terminal via safe edges
+WITNESS device kind=1 indirect=false malformed=true: latched malformed endpoint serviced: Ok((true, None)); 5 transitions
+  1: cpu0 endpoint phase=0 malformed=true
+  2: cpu0 endpoint phase=1 malformed=true
+  3: cpu0 endpoint phase=2 malformed=true
+  4: cpu0 endpoint phase=3 malformed=true
+  5: cpu0 endpoint phase=4 malformed=true
+device kind=1 indirect=false malformed=true: 5 states; 10 transitions; 2 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 4 rejection edges; 0 terminal states
+device kind=1 indirect=false malformed=true: 5 states cannot reach a terminal via safe edges
+WITNESS device kind=1 indirect=true malformed=false: endpoint completion expected=None actual=Err("Transport(Queue(ChainTooLong { size: 4 }))"); 2 transitions
+  1: cpu0 endpoint phase=0 malformed=false
+  2: cpu0 endpoint phase=1 malformed=false
+device kind=1 indirect=true malformed=false: 2 states; 4 transitions; 2 violations; 2 completion edges; 0 fired edges; 2 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+device kind=1 indirect=true malformed=false: 2 states cannot reach a terminal via safe edges
+device kind=1 indirect=true malformed=true: 7 states; 12 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 4 rejection edges; 1 terminal states
+device kind=1 indirect=true malformed=true: 0 states cannot reach a terminal via safe edges
+device kind=2 indirect=false malformed=false: 7 states; 12 transitions; 0 violations; 4 completion edges; 2 fired edges; 2 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+device kind=2 indirect=false malformed=false: 0 states cannot reach a terminal via safe edges
+WITNESS device kind=2 indirect=false malformed=true: latched malformed endpoint serviced: Ok((true, None)); 5 transitions
+  1: cpu0 endpoint phase=0 malformed=true
+  2: cpu0 endpoint phase=1 malformed=true
+  3: cpu0 endpoint phase=2 malformed=true
+  4: cpu0 endpoint phase=3 malformed=true
+  5: cpu0 endpoint phase=4 malformed=true
+device kind=2 indirect=false malformed=true: 5 states; 10 transitions; 2 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 4 rejection edges; 0 terminal states
+device kind=2 indirect=false malformed=true: 5 states cannot reach a terminal via safe edges
+WITNESS device kind=2 indirect=true malformed=false: endpoint completion expected=None actual=Err("Transport(Queue(ChainTooLong { size: 4 }))"); 2 transitions
+  1: cpu0 endpoint phase=0 malformed=false
+  2: cpu0 endpoint phase=1 malformed=false
+device kind=2 indirect=true malformed=false: 2 states; 4 transitions; 2 violations; 2 completion edges; 0 fired edges; 2 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+device kind=2 indirect=true malformed=false: 2 states cannot reach a terminal via safe edges
+device kind=2 indirect=true malformed=true: 7 states; 12 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 4 rejection edges; 1 terminal states
+device kind=2 indirect=true malformed=true: 0 states cannot reach a terminal via safe edges
+devices aggregate: 63 states; 114 transitions; 12 violations; 18 completion edges; 6 fired edges; 12 suppressed edges; 0 reset edges; 24 rejection edges; 6 terminal states
+devices aggregate: 21 states cannot reach a terminal via safe edges

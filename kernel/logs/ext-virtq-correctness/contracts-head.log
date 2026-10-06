@@ -1,0 +1,3 @@
+notify decode: 12293 cases; 0 queue/address mismatches
+EVENT_IDX arithmetic: 1572864 cases; 0 crossing mismatches; all 65536 event residues
+driver avail_event direction: bound; continuously polled device, driver notification suppression not part of composition

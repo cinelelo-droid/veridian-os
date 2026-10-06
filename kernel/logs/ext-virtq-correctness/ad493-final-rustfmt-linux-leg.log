@@ -1,0 +1,7 @@
+rustfmt --edition 2024: complete authored function and all four authored notify match statements.
+Exact snippets preserve original statement indentation/line width; surrounding blocks contain no production logic.
+w24_reirq: PASS
+w11_blk: PASS
+w12_net: PASS
+w13_rng: PASS
+w22_con: PASS

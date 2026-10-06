@@ -1,0 +1,4 @@
+Publication base db5a98f4e source: git show db5a98f4e:vmm_smoke/src/linux_leg.rs
+nightly-2025-09-02 rustfmt --edition2024 --config skip_children=true --emit stdout: exit0; whole base parses.
+All26 fanotify marker guards immediately close in base and head.
+Legacy raw brace-count delta=1 at base and head. The earlier26-brace repair is now upstream; its two d55 heals are no longer a necessary lane delta.

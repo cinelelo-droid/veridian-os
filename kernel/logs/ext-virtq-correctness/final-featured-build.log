@@ -1,0 +1,122 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/crates/microtensor-core/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/roottask/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/provider_svc/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/roottask_exit/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/ipc_timeout/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/ipc_copyout/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/vmm_smoke/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/tcg_driver/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/crates/e1000-claim-stub/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: value assigned to `rdx` is never read
+   --> libveridian/src/syscalls.rs:765:13
+    |
+765 |     let mut rdx: u64 = 0;
+    |             ^^^
+    |
+    = help: maybe it is overwritten before being read?
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `r8` is never read
+   --> libveridian/src/syscalls.rs:766:13
+    |
+766 |     let mut r8: u64 = 0;
+    |             ^^
+    |
+    = help: maybe it is overwritten before being read?
+
+warning: value assigned to `r9` is never read
+   --> libveridian/src/syscalls.rs:767:13
+    |
+767 |     let mut r9: u64 = 0;
+    |             ^^
+    |
+    = help: maybe it is overwritten before being read?
+
+warning: value assigned to `generation` is never read
+    --> libveridian/src/syscalls.rs:1042:13
+     |
+1042 |     let mut generation: u64 = 0;
+     |             ^^^^^^^^^^
+     |
+     = help: maybe it is overwritten before being read?
+
+warning: value assigned to `generation` is never read
+    --> libveridian/src/syscalls.rs:1459:13
+     |
+1459 |     let mut generation: u64 = 0;
+     |             ^^^^^^^^^^
+     |
+     = help: maybe it is overwritten before being read?
+
+warning: value assigned to `reason` is never read
+    --> libveridian/src/syscalls.rs:2085:13
+     |
+2085 |     let mut reason: u64 = 0;
+     |             ^^^^^^
+     |
+     = help: maybe it is overwritten before being read?
+
+warning: value assigned to `iova` is never read
+    --> libveridian/src/syscalls.rs:2086:13
+     |
+2086 |     let mut iova: u64 = 0;
+     |             ^^^^
+     |
+     = help: maybe it is overwritten before being read?
+
+warning: value assigned to `device_attachment_id` is never read
+    --> libveridian/src/syscalls.rs:2087:13
+     |
+2087 |     let mut device_attachment_id: u64 = 0;
+     |             ^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: maybe it is overwritten before being read?
+
+warning: `libveridian` (lib) generated 8 warnings
+   Compiling vmm_smoke v0.1.0 (/workspace/veridian-os/vmm_smoke)
+warning: constant `W24_REIRQ_MAX` is never used
+    --> vmm_smoke/src/linux_leg.rs:1009:7
+     |
+1009 | const W24_REIRQ_MAX: u64 = 8;
+     |       ^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: constant `W24_REIRQ_STRIDE` is never used
+    --> vmm_smoke/src/linux_leg.rs:1014:7
+     |
+1014 | const W24_REIRQ_STRIDE: u64 = 16;
+     |       ^^^^^^^^^^^^^^^^
+
+warning: fields `reirq` and `reirq_tick` are never read
+    --> vmm_smoke/src/linux_leg.rs:5417:5
+     |
+5384 | struct W14Msix {
+     |        ------- fields in this struct
+...
+5417 |     reirq: u64,
+     |     ^^^^^
+...
+5421 |     reirq_tick: u64,
+     |     ^^^^^^^^^^
+
+warning: `vmm_smoke` (bin "vmm_smoke") generated 3 warnings
+    Finished `release` profile [optimized] target(s) in 41.01s

@@ -1,0 +1,6 @@
+Replacement carrier command record (no /dev/kvm; guest marks not-run)
+Head: cd /tmp; CARGO_BUILD_JOBS=2 RUSTUP_TOOLCHAIN=nightly-2025-09-02 RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/workspace/veridian-os CARGO_TARGET_DIR=/workspace/ext-virtq-head-host cargo test --manifest-path /workspace/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib r_ext_virtq_correctness -- --nocapture
+Own pins invoke python3 docs/verification/run-virtq-products.py --repo /workspace/veridian-os --out /workspace/veridian-os/target/ext-virtq-correctness-host --scenario all; copied26 production inputs, compiled and executed actual transition bodies. All products/pins exit0.
+Base: RUSTUP_TOOLCHAIN=nightly-2025-09-02 python3 docs/verification/run-virtq-products.py --repo /workspace/ext-virtq-base --out /workspace/ext-virtq-db5-base --scenario all; exit2 original production witnesses retained.
+Header names the checked publication base db5a98f4e. Lines selected verbatim from final-own-pins.log; complete standalone product output extracted as final-products-head.log. No guest launch command was run.
+SHA256 carrier=d51a1f7b1869ce7b7b17c42c224066bc9a0b48be7e92bf777f3e394ce1608ec2

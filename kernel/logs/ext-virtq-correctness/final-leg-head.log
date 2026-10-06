@@ -1,0 +1,3 @@
+Production runner executed by own pin module at publication base db5a98f4e; selected verbatim lines from final-own-pins.log.
+vcpu MSI leg: 957 states; 3172 transitions; 0 violations; 0 completion edges; 330 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 8 terminal states
+vcpu MSI leg: 0 states cannot reach a terminal via safe edges

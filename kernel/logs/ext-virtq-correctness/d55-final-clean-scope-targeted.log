@@ -1,0 +1,66 @@
+Targeted rerun of eight working-tree scope failures after committing all VMM changes.
+Already compiled final head suite binary; production/pin inputs unchanged.
+COMMAND: /workspace/ext-virtq-head-host/debug/deps/r01a_host_invariants-16de265c4fb4a159 --exact r_rev_w18_starve_bound::tests::review_bookkeeping --nocapture
+
+running 1 test
+test r_rev_w18_starve_bound::tests::review_bookkeeping ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 11734 filtered out; finished in 0.08s
+
+exit=0
+COMMAND: /workspace/ext-virtq-head-host/debug/deps/r01a_host_invariants-16de265c4fb4a159 --exact r_rev_w18_syscall_census::tests::review_bookkeeping --nocapture
+
+running 1 test
+test r_rev_w18_syscall_census::tests::review_bookkeeping ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 11734 filtered out; finished in 0.05s
+
+exit=0
+COMMAND: /workspace/ext-virtq-head-host/debug/deps/r01a_host_invariants-16de265c4fb4a159 --exact r_rev_w19_net_traffic::tests::review_bookkeeping --nocapture
+
+running 1 test
+test r_rev_w19_net_traffic::tests::review_bookkeeping ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 11734 filtered out; finished in 0.06s
+
+exit=0
+COMMAND: /workspace/ext-virtq-head-host/debug/deps/r01a_host_invariants-16de265c4fb4a159 --exact r_rev_w19_probe_wedge::tests::review_bookkeeping --nocapture
+
+running 1 test
+test r_rev_w19_probe_wedge::tests::review_bookkeeping ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 11734 filtered out; finished in 0.07s
+
+exit=0
+COMMAND: /workspace/ext-virtq-head-host/debug/deps/r01a_host_invariants-16de265c4fb4a159 --exact r_rev_w19_reset_trampoline::tests::review_bookkeeping --nocapture
+
+running 1 test
+test r_rev_w19_reset_trampoline::tests::review_bookkeeping ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 11734 filtered out; finished in 0.06s
+
+exit=0
+COMMAND: /workspace/ext-virtq-head-host/debug/deps/r01a_host_invariants-16de265c4fb4a159 --exact r_rev_w19_rng_bind::tests::review_bookkeeping --nocapture
+
+running 1 test
+test r_rev_w19_rng_bind::tests::review_bookkeeping ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 11734 filtered out; finished in 0.06s
+
+exit=0
+COMMAND: /workspace/ext-virtq-head-host/debug/deps/r01a_host_invariants-16de265c4fb4a159 --exact r_rev_w19_second_boot::tests::review_bookkeeping --nocapture
+
+running 1 test
+test r_rev_w19_second_boot::tests::review_bookkeeping ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 11734 filtered out; finished in 0.06s
+
+exit=0
+COMMAND: /workspace/ext-virtq-head-host/debug/deps/r01a_host_invariants-16de265c4fb4a159 --exact r_rev_w19_vm_reset_op::tests::review_bookkeeping --nocapture
+
+running 1 test
+test r_rev_w19_vm_reset_op::tests::review_bookkeeping ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 11734 filtered out; finished in 0.06s
+
+exit=0

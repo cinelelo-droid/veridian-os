@@ -1,0 +1,10 @@
+FEATURED union ELF measurement on rebased integration inputs
+base=42e2c5aadfa57260f366e205526bfea01904d85e
+nightly-2025-09-02; rustc 1.91.0-nightly (7aef4bec4 2025-09-01)
+LOAD vaddr=0x400000 memsz=0x6c000 page_span=108
+LOAD vaddr=0x46c000 memsz=0xe1c8 page_span=15
+LOAD vaddr=0x47b000 memsz=0xa848 page_span=11
+PT_LOAD sum=134 +16 stack +1 DDENV = demand151
+live stage_span 3888..4051; capacity163; slack12
+ELF sha256=81026a1fb2db2ba0c74dadcdf993c0802beffbf688a8c5f778f37f9744fe8c1b
+No staging expansion; no loader provenance append at the modeling stop.

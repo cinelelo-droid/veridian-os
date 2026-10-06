@@ -1,0 +1,28 @@
+error: this file contains an unclosed delimiter
+     --> /workspace/ext-virtq-base/vmm_smoke/src/linux_leg.rs:24818:3
+      |
+11005 | pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
+      |                                                          - unclosed delimiter
+...
+13363 |     while exits < con::MAX_CONSUMER_EXITS {
+      |                                           - unclosed delimiter
+...
+13897 |         match run_result {
+      |                          - unclosed delimiter
+13898 |             Ok(()) => {
+      |                       - unclosed delimiter
+...
+15221 |                 match exit {
+      |                            - unclosed delimiter
+15222 |                     VCPU_RUN_EXIT_IO => {
+      |                                         - another 21 unclosed delimiters begin from here
+...
+22076 |         if uart.line(uart.pending()).contains("w25fn all ") {
+      |                                                             - this delimiter might not be properly closed...
+...
+22082 |     }
+      |     - ...as it matches this but it has different indentation
+...
+24818 | }
+      |  ^
+

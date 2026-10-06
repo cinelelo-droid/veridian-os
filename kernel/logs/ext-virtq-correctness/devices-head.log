@@ -1,0 +1,33 @@
+warning: variable does not need to be mutable
+   --> /workspace/ext-virtq-products-head/products.rs:624:29
+    |
+624 |                         let mut mem = GuestMem::new(&mut n.core.ram);
+    |                             ----^^^
+    |                             |
+    |                             help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: 1 warning emitted
+
+WITNESS device kind=0 indirect=false malformed=false: endpoint payload/index conservation; 3 transitions
+  1: cpu0 endpoint phase=0 malformed=false
+  2: cpu0 endpoint phase=1 malformed=false
+  3: cpu0 endpoint phase=2 malformed=false
+device kind=0 indirect=false malformed=false: 3 states; 6 transitions; 2 violations; 2 completion edges; 0 fired edges; 2 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+device kind=0 indirect=false malformed=true: 7 states; 12 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 4 rejection edges; 1 terminal states
+WITNESS device kind=0 indirect=true malformed=false: endpoint payload/index conservation; 3 transitions
+  1: cpu0 endpoint phase=0 malformed=false
+  2: cpu0 endpoint phase=1 malformed=false
+  3: cpu0 endpoint phase=2 malformed=false
+device kind=0 indirect=true malformed=false: 3 states; 6 transitions; 2 violations; 2 completion edges; 0 fired edges; 2 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+device kind=0 indirect=true malformed=true: 7 states; 12 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 4 rejection edges; 1 terminal states
+device kind=1 indirect=false malformed=false: 7 states; 12 transitions; 0 violations; 4 completion edges; 2 fired edges; 2 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+device kind=1 indirect=false malformed=true: 7 states; 12 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 4 rejection edges; 1 terminal states
+device kind=1 indirect=true malformed=false: 7 states; 12 transitions; 0 violations; 4 completion edges; 2 fired edges; 2 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+device kind=1 indirect=true malformed=true: 7 states; 12 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 4 rejection edges; 1 terminal states
+device kind=2 indirect=false malformed=false: 7 states; 12 transitions; 0 violations; 4 completion edges; 2 fired edges; 2 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+device kind=2 indirect=false malformed=true: 7 states; 12 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 4 rejection edges; 1 terminal states
+device kind=2 indirect=true malformed=false: 7 states; 12 transitions; 0 violations; 4 completion edges; 2 fired edges; 2 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+device kind=2 indirect=true malformed=true: 7 states; 12 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 4 rejection edges; 1 terminal states
+devices aggregate: 76 states; 132 transitions; 4 violations; 20 completion edges; 8 fired edges; 12 suppressed edges; 0 reset edges; 24 rejection edges; 10 terminal states
