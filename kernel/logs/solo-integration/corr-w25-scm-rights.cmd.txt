@@ -1,0 +1,175 @@
+LANE:      corr-w25-scm-rights (corr/w25-scm-rights)
+           -- the corrective lane closing the three
+           findings of the hostile review
+           rev-w25-scm-rights
+           (docs/tracku/reviews/w25-scm-rights.md,
+           REVISE 0C/0M/0m/3nn; the review merged at
+           91283b8ca on wave1/integration and this lane
+           branched off that tip -- the review merge was
+           already in, so no fuse was needed). The frozen
+           defect_*_w25sr_rev* pins in
+           kernel/tests/r01a-host/src/r_rev_w25_scm_rights.rs
+           assert the corrected states; this lane's fixes
+           close the findings.
+TIMESTAMP: 2026-10-06 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-corr-w25-scm-rights
+           (lane branched off origin/wave1/integration tip
+           91283b8ca -- the tip carrying this review's own
+           merge)
+BASE:      wave1/integration @91283b8ca (paired worktree
+           /tmp/corr-w25sr-base, detached)
+BRANCH:    corr/w25-scm-rights (lane corr-w25-scm-rights)
+PR:        base wave1/integration, title
+           `corr-w25-scm-rights: x3`
+VERDICT:   the three findings closed -- all three are
+           record-honesty nits on the impl sidecar
+           kernel/logs/solo-integration/w25-scm-rights.cmd.txt;
+           the fixes land at exactly the flagged sites and
+           every defect pin's FIXED condition holds at head.
+
+           Closure:
+           (1) F-W25SR-REV-1 (nn): the sidecar's recorded
+               `init ELF sha256 d2cded30..` was a stale
+               needle off a pre-final persona build. The
+               verbatim pack re-run emits init sha256
+               40d9870703b81b58bdd4680fdb3e4cd6cda07f7fca914ccb03bd78d8c32275c0
+               and reproduces the recorded cpio sha
+               1c300c3e.. byte-exact -- the toolchain and
+               sources are the lane's own, so 40d98707 is
+               provably the packed artifact's init. The
+               sidecar now records the emitted sha and
+               keeps d2cded30 verbatim inside an explicit
+               stale-needle correction note.
+           (2) F-W25SR-REV-2 (nn): the nxh read-out claimed
+               a fabricated control-length receipt the mark
+               does not carry and the ABI does not produce.
+               The mark's truth is snt=2 ncm=1 with no cl
+               field; the persona ABI declares
+               W25_CMSG_SPACE8 = W25_CMSG_LEN8 = 24; the
+               host-kernel 2-cmsg coalescing probe
+               (re-compiled + re-run on this box, mirroring
+               rev-w25-scm-rights/host-probe.txt) measures
+               send=52 recv=1 controllen=24 SPACE4=24
+               SPACE8=24 LEN8=24 cmsg0len=24 ncmsgs=1. The
+               read-out now records exactly that; the
+               fabricated literal is fully gone.
+           (3) F-W25SR-REV-3 (nn): the foreign-census
+               sweep's unqualified zero-claim was falsified
+               by w25rtc's undisclosed device-ambient
+               counters. The sweep now scopes the claim to
+               mark-driven counters and names the exception
+               verbatim -- `w25rtc done:` carries
+               device-ambient counters (the kernel's own
+               rtc_cmos boot-probe accesses on the emulated
+               door, not persona marks): idx=32 drd=30
+               dwr=2 uip=6 off this carrier -- next to the
+               already-disclosed w25mf -1 sentinels.
+
+FINDINGS CLOSED: 3 / 3
+  F-W25SR-REV-1 (nn) lane-side -- sidecar records the
+    verbatim pack-emitted init sha 40d98707.. + stale
+    disclosure
+  F-W25SR-REV-2 (nn) lane-side -- nxh read-out records
+    ncm=1 / no cl field / received msg_controllen 24 =
+    CMSG_LEN(8)
+  F-W25SR-REV-3 (nn) lane-side -- census sweep names
+    w25rtc's ambient counters verbatim, claim scoped to
+    mark-driven counters
+
+SCOPE: record surfaces only. Zero kernel/src / shared /
+  libveridian / vmm_smoke / init / pm / tools bytes; the
+  frozen review pin file (r_rev_w25_scm_rights.rs), the
+  impl pin, the impl doc, the carrier pair, and both
+  kernel/logs/{w25,rev-w25}-scm-rights/ evidence dirs are
+  byte-identical; the review doc delta is append-only
+  (`## Corrective addendum (corr-w25-scm-rights)` at END,
+  zero deletions); the TRACK-U delta is exactly the new
+  `| corr-w25-scm-rights |` END row; the impl sidecar
+  delta's removed lines are confined to the three fix
+  sites (nxh read-out, init-sha block re-flow, census
+  sweep); the lib.rs and .gitignore deltas are add-only.
+  Everything else sits on declared record surfaces (corr
+  doc, this sidecar, the corr pin file + lib.rs x3 admits,
+  gate logs under kernel/logs/corr-w25-scm-rights/). No
+  corrective carrier re-run is owed: nothing on the wire
+  was wrong -- only the record was.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  head-relative self-purity pins on prior lanes reading
+  this lane's committed bytes inside their frozen scopes
+  (corr_scope_* / scope_declared_surfaces / bookkeeping
+  classes -- a prior lane's frozen scope cannot name a
+  successor lane's files; the new docs/TRACK-U/lib.rs/
+  kernel-tests entries trip them by construction). Named
+  in the paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim;
+  full suite logs + sorted FAILED lists under
+  kernel/logs/corr-w25-scm-rights/):
+  base: /tmp/corr-w25sr-base detached @ 91283b8ca --
+    test result: FAILED. 11405 passed; 872 failed;
+    19 ignored; 0 measured; 0 filtered out; finished in
+    173.36s -- the three lane-fixed defect pins FAILED as
+    expected (asserting the FIXED state on the unfixed
+    base).
+  head: corr/w25-scm-rights committed tip -- test
+    result: FAILED. 11401 passed; 882 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 146.13s --
+    all three defect pins ok and all six corr pins ok;
+    the remaining reds are the ambient successor-scope
+    wall (13 head-only names + 869 shared reds present
+    at base too).
+  base-only (healed by this lane), 3:
+    r_rev_w25_scm_rights::tests::defect_1_w25sr_rev1_sidecar_init_sha_stale
+    r_rev_w25_scm_rights::tests::defect_2_w25sr_rev1_nxh_cl40_fabricated
+    r_rev_w25_scm_rights::tests::defect_3_w25sr_rev1_rtc_ambient_undisclosed
+  head-only (sibling frozen-scope/self-purity classes,
+    integrator-owned, sanctioned), 13:
+    r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+    r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+    r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+    r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+    r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+    r_corr_w25_itimer::tests::corr_scope_record_surfaces_only
+    r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+    r_sweep_ext_virtq::tests::t::scope_declared_surfaces
+
+GATES (verbatim tails):
+  * paired base-vs-head `r01a-host --lib` (the attribution
+    above): own pins `r_corr_w25_scm_rights::*` green at
+    head (6/6); the three defect pins
+    `r_rev_w25_scm_rights::tests::defect_*_w25sr_rev*`
+    FAILED at base -> ok at head; every head-only name is
+    a sibling frozen-scope/self-purity pin,
+    integrator-owned.
+  * `bash tools/check-abi-freeze.sh`: PASS (bound proof @
+    3553a7e24ba7) (amendment-backed drift): 8 drifted
+    row(s) covered by 1 new marker(s) / PASS: no
+    manifest-touching commits since latest gated manifest
+    commit -- provenance walk empty / PASS: frozen surface
+    identical to committed manifest (regen provenance
+    verified) -- record-only lane, zero ABI surface drift.
+  * pack re-run via
+    `tools/linux-guest/pack-w25-scm-rights-initramfs.sh`
+    (in-pin): init ELF sha256
+    40d9870703b81b58bdd4680fdb3e4cd6cda07f7fca914ccb03bd78d8c32275c0
+    emitted; cpio sha256
+    1c300c3e3a492855d7992b6338d48b4247ecc439422629f1ac0e7f06db36b3d2
+    reproduced byte-exact.
+  * host-kernel 2-cmsg coalescing probe re-compiled +
+    re-run on this box (in-pin): send=52 recv=1
+    controllen=24 SPACE4=24 SPACE8=24 LEN8=24 /
+    cmsg0len=24 ncmsgs=1 -- matches the review's
+    host-probe.txt.
+  * `rustfmt --edition 2021` on the pin file: clean.
+  * Authored surfaces US-ASCII; frozen surfaces
+    byte-identical (scope check in the pin file).
+
+  * No carrier re-run owed: all three findings were
+    record-honesty nits; the wire and the frozen carrier
+    were right -- only the record was wrong.

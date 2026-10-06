@@ -11781,6 +11781,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_rlimit_rusage", /* Re-aim (corr-w25-rlimit-rusage): corr pin mod admitted sorted */
         "r_corr_w25_rtc_wallclock", /* Re-aim (corr-w25-rtc-wallclock): corr pin mod admitted sorted */
         "r_corr_w25_sched", /* Re-aim (corr-w25-sched): corr pin mod admitted sorted */
+        "r_corr_w25_scm_rights", /* Re-aim (corr-w25-scm-rights): corr pin mod admitted sorted */
         "r_corr_w25_seccomp", /* Re-aim (corr-w25-seccomp): corr pin mod admitted sorted */
         "r_corr_w25_signal_delivery", /* Re-aim (corr-w25-signal-delivery): corr pin mod admitted sorted */
         "r_corr_w25_signalfd", /* Re-aim (corr-w25-signalfd): corr pin mod admitted sorted */
@@ -13562,6 +13563,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-sched |", /* Re-aim (w25-sched): this lane's ledger row admitted sorted */ /* Re-aim (corr-w25-sched): F-W25SD-REV-2 -- seat re-sorted from admission order (was after seccomp) */
         "| w25-scm-rights |", /* Re-aim (w25-scm-rights): this lane's ledger row admitted sorted */
         "| w25-scm-rights-rev |", /* Re-aim (rev-w25-scm-rights): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-scm-rights |", /* Re-aim (corr-w25-scm-rights): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-seccomp |", /* Re-aim (w25-seccomp): this lane's ledger row admitted sorted */
         "| w25-seccomp-rev |", /* Re-aim (rev-w25-seccomp): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-seccomp |", /* Re-aim (corr-w25-seccomp): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -26070,3 +26072,23 @@ pub mod r_w25_madvise;
 // successor_admits hatch.
 /* Re-aim (rev-w25-mremap): this lane's END decl */
 pub mod r_rev_w25_mremap;
+// LANE corr-w25-scm-rights -- the corrective lane closing the
+// three findings of rev-w25-scm-rights
+// (docs/tracku/reviews/w25-scm-rights.md, REVISE --
+// 0C/0M/0m/3nn; branched off origin/wave1/integration tip
+// 91283b8ca -- the tip carrying this review's own merge):
+// the impl sidecar's stale init sha now records the verbatim
+// pack-emitted 40d98707.., the fabricated nxh control-length
+// read-out now records the host-probed 24-byte coalesced
+// receipt, and the foreign-census sweep discloses w25rtc's
+// device-ambient counters. Corr doc
+// docs/tracku/CORR_W25_SCM_RIGHTS.md; sidecar
+// kernel/logs/solo-integration/corr-w25-scm-rights.cmd.txt;
+// gate logs kernel/logs/corr-w25-scm-rights/*; gitignore
+// !kernel/logs/corr-w25-scm-rights/**/*.{log,txt}. TRACK-U
+// +1 END row | corr-w25-scm-rights |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (corr-w25-scm-rights): this lane's END decl */
+pub mod r_corr_w25_scm_rights;
+
