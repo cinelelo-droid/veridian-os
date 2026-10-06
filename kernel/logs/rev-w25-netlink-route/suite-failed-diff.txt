@@ -1,0 +1,7 @@
+# paired FAILED-name diff (comm -23 / -13)
+# head-only:
+r_rev_w25_netlink_route::tests::defect_n_w25nl_rev1_sidecar_socket_gloss
+r_rev_w25_netlink_route::tests::defect_n_w25nl_rev2_cpio_size
+r_rev_w25_netlink_route::tests::defect_n_w25nl_rev3_tracku_test_count
+r_rev_w25_netlink_route::tests::defect_n_w25nl_rev4_disclosed_red_count
+# base-only:
