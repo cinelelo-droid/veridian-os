@@ -12504,6 +12504,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_signal_delivery", /* Re-aim (w25-signal-delivery): this lane's pin mod admitted sorted */
         "r_w25_signalfd", /* Re-aim (w25-signalfd): this lane's pin mod admitted sorted */
         "r_w25_splice", /* Re-aim (w25-splice): this lane's pin mod admitted sorted */
+        "r_w25_syncfs", /* Re-aim (w25-syncfs): this lane's pin mod admitted sorted */
         "r_w25_syslog_kmsg", /* Re-aim (w25-syslog-kmsg): this lane's pin mod admitted sorted */
         "r_w25_sysv_msq", /* Re-aim (w25-sysv-msq): this lane's pin mod admitted sorted */
         "r_w25_sysv_sem", /* Re-aim (w25-sysv-sem): this lane's pin mod admitted sorted */
@@ -13596,6 +13597,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-splice |", /* Re-aim (w25-splice): this lane's ledger row admitted sorted */
         "| w25-splice-rev |", /* Re-aim (rev-w25-splice): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-signalfd |", /* Re-aim (w25-signalfd): this lane's ledger row admitted sorted */
+        "| w25-syncfs |", /* Re-aim (w25-syncfs): this lane's ledger row admitted sorted */
         "| w25-syslog-kmsg |", /* Re-aim (w25-syslog-kmsg): this lane's ledger row admitted sorted */
         "| w25-syslog-kmsg-rev |", /* Re-aim (rev-w25-syslog-kmsg): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-sysv-msq |", /* Re-aim (w25-sysv-msq): this lane's ledger row admitted sorted */
@@ -26176,6 +26178,18 @@ pub mod r_rev_w25_madvise;
 // hatch.
 /* Re-aim (corr-w25-mremap): this lane's END decl */
 pub mod r_corr_w25_mremap;
+// LANE w25-syncfs -- the first syncfs(2)/sync_file_range(2)
+// e2e: fd-scoped whole-fs flush + the ranged writeback flag
+// word + the mounted-backing fs flush, guest-verified on the
+// carrier. Pins kernel/tests/r01a-host/src/r_w25_syncfs.rs;
+// doc docs/tracku/W25_SYNCFS.md; evidence
+// kernel/logs/w25-syncfs/*; sidecar
+// kernel/logs/solo-integration/w25-syncfs.cmd.txt;
+// gitignore !kernel/logs/w25-syncfs/**/*.{log,txt}. TRACK-U
+// +1 END row | w25-syncfs |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-syncfs): this lane's END decl */
+pub mod r_w25_syncfs;
 
 
 // w25-fadvise -- the posix_fadvise(2)/fadvise64(2) loop: a real
