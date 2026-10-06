@@ -400,7 +400,7 @@ mod tests {
         assert_eq!(sfield(net, "msk="), 0, "eth0 mask set rc != 0");
         assert_eq!(sfield(net, "up="), 0, "eth0 flags set rc != 0");
         assert!(vfield(net, "mac=").contains(':'), "eth0 MAC missing");
-        assert_eq!(field(net, "ok="), 1, "net stage verdict != 1");
+        assert_eq!(field(net, " ok="), 1, "net stage verdict != 1");
         // drt: the default-route add -- rc 0 on the staged
         // wire (a nonzero rc is honest only when rte then
         // records dflt=0; on the running wire the add took).
@@ -409,14 +409,14 @@ mod tests {
             .find(|l| l.contains("w25nl drt rc="))
             .unwrap_or("");
         assert_eq!(sfield(drt, "rc="), 0, "SIOCADDRT rc != 0");
-        assert_eq!(field(drt, "ok="), 1, "drt stage verdict != 1");
+        assert_eq!(field(drt, " ok="), 1, "drt stage verdict != 1");
         // skt: the NETLINK_ROUTE socket fd.
         let skt = log
             .lines()
             .find(|l| l.contains("w25nl skt fd="))
             .unwrap_or("");
         assert!(sfield(skt, "fd=") >= 0, "NETLINK_ROUTE socket failed");
-        assert_eq!(field(skt, "ok="), 1, "skt stage verdict != 1");
+        assert_eq!(field(skt, " ok="), 1, "skt stage verdict != 1");
         // bnd: bind rc 0, the bound port id echoes the pid.
         let bnd = log
             .lines()
@@ -425,7 +425,7 @@ mod tests {
         assert_eq!(sfield(bnd, "rc="), 0, "bind rc != 0");
         assert_eq!(field(bnd, "pid="), 1, "bind pid != 1");
         assert_eq!(field(bnd, "bpid="), 1, "bound port id != pid");
-        assert_eq!(field(bnd, "ok="), 1, "bnd stage verdict != 1");
+        assert_eq!(field(bnd, " ok="), 1, "bnd stage verdict != 1");
         // bb2: the same-pid collision is -EADDRINUSE verbatim;
         // the bogus port-id bind's rc is recorded verbatim
         // (port ids need not be live pids -- 0 is an honest
@@ -435,7 +435,7 @@ mod tests {
             .find(|l| l.contains("w25nl bb2 dup="))
             .unwrap_or("");
         assert_eq!(sfield(bb2, "dup="), -98, "same-pid bind != -EADDRINUSE");
-        assert_eq!(field(bb2, "ok="), 1, "bb2 stage verdict != 1");
+        assert_eq!(field(bb2, " ok="), 1, "bb2 stage verdict != 1");
         // bpn: bogus protocol 0xff refused -- -EPROTONOSUPPORT
         // or -EINVAL verbatim.
         let bpn = log
@@ -447,7 +447,7 @@ mod tests {
             bpn_rc == -93 || bpn_rc == -22,
             "bogus-protocol rc {bpn_rc} neither -EPROTONOSUPPORT nor -EINVAL"
         );
-        assert_eq!(field(bpn, "ok="), 1, "bpn stage verdict != 1");
+        assert_eq!(field(bpn, " ok="), 1, "bpn stage verdict != 1");
         // lnk: the GETLINK dump ran to DONE, found lo at
         // ifindex 1 AND eth0 at its kernel-assigned index, every
         // part RTM_NEWLINK with the seq echoed byte-exact.
@@ -467,7 +467,7 @@ mod tests {
         assert_eq!(sfield(lnk, "lo_idx="), 1, "lo not at ifindex 1");
         assert!(sfield(lnk, "eth_idx=") >= 2, "eth0 absent from GETLINK");
         assert_eq!(sfield(lnk, "err="), 0, "GETLINK carried an NLMSG_ERROR");
-        assert_eq!(field(lnk, "ok="), 1, "lnk stage verdict != 1");
+        assert_eq!(field(lnk, " ok="), 1, "lnk stage verdict != 1");
         // adr: the GETADDR dump ran to DONE; eth0's row is
         // 10.0.2.15/24 byte-exact and lo's 127.0.0.1 shows.
         let adr = log
@@ -482,14 +482,14 @@ mod tests {
             "eth0 IPv4 not 10.0.2.15 byte-exact"
         );
         assert_eq!(sfield(adr, "pfx="), 24, "eth0 prefix not /24");
-        assert_eq!(field(adr, "lo="), 1, "lo 127.0.0.1 unseen in GETADDR");
+        assert_eq!(field(adr, " lo="), 1, "lo 127.0.0.1 unseen in GETADDR");
         assert_eq!(
             sfield(adr, "seqok="),
             sfield(adr, "parts="),
             "an addr part's seq did not echo the request"
         );
         assert_eq!(sfield(adr, "err="), 0, "GETADDR carried an NLMSG_ERROR");
-        assert_eq!(field(adr, "ok="), 1, "adr stage verdict != 1");
+        assert_eq!(field(adr, " ok="), 1, "adr stage verdict != 1");
         // rte: the GETROUTE dump ran to DONE; the drt leg's
         // default route decoded with gateway 10.0.2.2 in the
         // main table (254).
@@ -499,7 +499,7 @@ mod tests {
             .unwrap_or("");
         assert_eq!(sfield(rte, "rc="), 0, "GETROUTE dump rc != 0");
         assert!(sfield(rte, "routes=") >= 1, "no route parts");
-        assert_eq!(field(rte, "dflt="), 1, "no default route in the dump");
+        assert_eq!(field(rte, " dflt="), 1, "no default route in the dump");
         assert_eq!(
             vfield(rte, "gw="),
             "10.0.2.2",
@@ -512,7 +512,7 @@ mod tests {
             "a route part's seq did not echo the request"
         );
         assert_eq!(sfield(rte, "err="), 0, "GETROUTE carried an NLMSG_ERROR");
-        assert_eq!(field(rte, "ok="), 1, "rte stage verdict != 1");
+        assert_eq!(field(rte, " ok="), 1, "rte stage verdict != 1");
         // trn: the 512-byte first datagram landed (rc > 0),
         // msg_flags verbatim, trunc the honest bound, the dump
         // drained to DONE.
@@ -524,7 +524,7 @@ mod tests {
         assert!(sfield(trn, "fl=") >= 0, "msg_flags unread");
         assert!(sfield(trn, "trunc=") >= 0, "trunc field missing");
         assert_eq!(sfield(trn, "err="), 0, "trunc dump carried an error");
-        assert_eq!(field(trn, "ok="), 1, "trn stage verdict != 1");
+        assert_eq!(field(trn, " ok="), 1, "trn stage verdict != 1");
         // bad: the garbage-type request earned an NLMSG_ERROR
         // with a negative errno verbatim.
         let bad = log
@@ -533,14 +533,14 @@ mod tests {
             .unwrap_or("");
         assert!(sfield(bad, "rc=") > 0, "error datagram rc <= 0");
         assert!(sfield(bad, "err=") < 0, "garbage type not refused");
-        assert_eq!(field(bad, "ok="), 1, "bad stage verdict != 1");
+        assert_eq!(field(bad, " ok="), 1, "bad stage verdict != 1");
         // cls: the route socket closed rc 0.
         let cls = log
             .lines()
             .find(|l| l.contains("w25nl cls rc="))
             .unwrap_or("");
         assert_eq!(sfield(cls, "rc="), 0, "close rc != 0");
-        assert_eq!(field(cls, "ok="), 1, "cls stage verdict != 1");
+        assert_eq!(field(cls, " ok="), 1, "cls stage verdict != 1");
         // cnt: the leg ledger -- every dump completed, the
         // part counts positive.
         let cnt = log
@@ -551,7 +551,7 @@ mod tests {
         assert!(sfield(cnt, "links=") >= 2, "fewer than 2 links");
         assert!(sfield(cnt, "addrs=") >= 2, "fewer than 2 addrs");
         assert!(sfield(cnt, "routes=") >= 1, "no routes");
-        assert_eq!(field(cnt, "ok="), 1, "cnt stage verdict != 1");
+        assert_eq!(field(cnt, " ok="), 1, "cnt stage verdict != 1");
         // all: every per-stage verdict 1.
         let all = log
             .lines()
@@ -621,11 +621,11 @@ mod tests {
             assert_eq!(field(line, name), 1, "census {name} != 1");
         }
         // The dumps/links/addrs ledgers the done line binds
-        // are the persona's verbatim cnt-mark fields: 3
-        // completed dump chains (GETLINK+GETADDR+GETROUTE),
-        // 2 links (lo+eth0), 2 IPv4 addrs (127.0.0.1 +
-        // 10.0.2.15).
-        assert_eq!(field(line, "dumps="), 3, "census dumps != 3");
+        // are the persona's verbatim cnt-mark fields: 4
+        // completed dump chains (GETLINK+GETADDR+GETROUTE +
+        // the truncated-probe GETLINK), 2 links (lo+eth0),
+        // 2 IPv4 addrs (127.0.0.1 + 10.0.2.15).
+        assert_eq!(field(line, "dumps="), 4, "census dumps != 4");
         assert_eq!(field(line, "links="), 2, "census links != 2");
         assert_eq!(field(line, "addrs="), 2, "census addrs != 2");
         // The persona's own accounting agrees: one line per
