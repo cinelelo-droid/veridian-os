@@ -1,0 +1,216 @@
+# w25-mount-api -- host pin + verbatim leg evidence
+# (sidecar file; the solo-integration convention is a cmd.txt per
+# lane -- this records what was run and the live-check read-out).
+
+TIMESTAMP: 2026-10-06 UTC (persona build + carrier run + host suite)
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
+           --linux-guest-carrier)
+BASE:      origin/wave1/integration @ 480c337a7 (merge tip)
+BRANCH:    feat/w25-mount-api
+LANE:      w25-mount-api
+VERDICT:   FIXED (goal evidence below; the census print and leg
+           machinery pins are the mechanism bind)
+
+GOAL EVIDENCE (verbatim, carrier log):
+  kernel/logs/w25-mount-api/carrier-release.host-smp1-m768.log
+          (the first hush mark `w25mb printk-mute rc=...` was
+          lost on the early wire entirely and `echo-off`
+          arrived garbled as `ver1idian-ldd guest: w25mb
+          echo-off rc=0` -- the uncounted `w25mb` prefix
+          exists for exactly this class; every counted `w25ma`
+          mark landed intact. Same class as the sibling lanes'
+          early-wire loss.)
+  :44125  [guest] ver1idian-ldd guest: w25mb echo-off rc=0
+  :45114  [guest] veridian-ldd guest: w25mb mounts=4
+  :46535  [guest] veridian-ldd guest: w25ma ini pid=1 ppid=0 clk=0
+  :48053  [guest] veridian-ldd guest: w25ma dir t=0 c=0 s=0 tg=2 ok=1
+  :49214  [guest] veridian-ldd guest: w25ma fso fd=3 ok=1
+  :50419  [guest] veridian-ldd guest: w25ma fsb rc=-19 ok=1
+  :51579  [guest] veridian-ldd guest: w25ma cfg rc=0 ok=1
+  :52740  [guest] veridian-ldd guest: w25ma cre rc=0 ok=1
+  :54161  [guest] veridian-ldd guest: w25ma seq c2=-16 s2=-16 ok=1
+  :55322  [guest] veridian-ldd guest: w25ma fsm fd=4 ok=1
+  :56452  [guest] veridian-ldd guest: w25ma mov rc=0 ok=1
+  :58490  [guest] veridian-ldd guest: w25ma rw wr=2 typ=01021994 blk=1024 sz=2 n=2 ok=1
+  :59955  [guest] veridian-ldd guest: w25ma otr rc=5 fb=-1 fd=5 ok=1
+  :61712  [guest] veridian-ldd guest: w25ma cln rc=0 st=0 ino=6 sz=10984 ok=1
+  :63341  [guest] veridian-ldd guest: w25ma um2 u1=0 u2=0 neg=-2 cl=0 ok=1
+  :65141  [guest] veridian-ldd guest: w25ma cnt mounts=2 umounts=2 files=1 ok=1
+  :68547  [guest] veridian-ldd guest: w25ma all ini=1 dir=1 fso=1 fsb=1 cfg=1 cre=1 seq=1 fsm=1 mov=1 rw=1 otr=1 cln=1 um2=1 cnt=1 ok=1
+  :113088 [vmm_smoke] w25ma done: ini=1 dir=1 fso=1 fsb=1 cfg=1 cre=1 seq=1 fsm=1 mov=1 rw=1 otr=1 cln=1 um2=1 cnt=1 bnd=0 all=1 mounts=2 umounts=2 files=1
+  :113095 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+  log sha256: 539e373b4c3f2615ed68bfa1b7c6a7cb7b045ec28df4a979b55436ff69c461d0
+  lines: 113,095 -- zero kernel faults / panics / BUG / Oops /
+  unhandled lines anywhere in the run (grep -ci "BUG" over the
+  whole log: 3 hits, all `[TIMER DEBUG] cpu=0 tick=` substring
+  noise at :207/:209/:211 -- zero real BUG reports; ZERO
+  vec=0xd records). The runner record reads
+  `iter1_terminal_marker=observed
+   iter1_log_sha256=539e373b4c3f2615ed68bfa1b7c6a7cb7b045ec28df4a979b55436ff69c461d0
+   marker_misses=0 exit_status=0
+   timestamp_end=2026-10-06T04:26:35+00:00` verbatim in
+  kernel/logs/w25-mount-api/carrier-release.host-smp1-m768.cmd.txt.
+
+  what each counted mark proves:
+    ini = persona up as pid 1 (ppid 0) on the guest;
+          clock_gettime(CLOCK_MONOTONIC) reads 0 ms at wire
+          time (clk=0 -- guest monotonic clock epoch; recorded,
+          never asserted).
+    dir = the fixture mounted: mkdir /w25ma-tgt (attach
+          point), /w25ma-cln (clone attach point), /w25ma-src
+          (the open_tree fallback source) all rc 0, and the
+          seeded /w25ma-src/tag.txt write landed tg=2.
+    fso = fsopen("tmpfs", FSOPEN_CLOEXEC) minted a real
+          fs_context fd (fd=3) -- the new-API door itself.
+    fsb = fsopen("w25ma-nosuch", 0) refused -ENODEV (-19
+          verbatim) -- the honest bound for a filesystem name
+          the staged kernel never registered.
+    cfg = fsconfig(fsfd, FSCONFIG_SET_STRING, "size", "4m", 0)
+          rc=0 -- the parameter landed on the still-open
+          context before creation.
+    cre = fsconfig(fsfd, FSCONFIG_CMD_CREATE) rc=0 -- the
+          tmpfs superblock was created inside the context.
+    seq = the wrong-stage pair verbatim: a second CMD_CREATE
+          and a post-create SET_STRING both answer -EBUSY
+          (-16, -16) -- the fs_context lifecycle enforced.
+    fsm = fsmount(fsfd, FSMOUNT_CLOEXEC, 0) minted the
+          detached-mount fd (fd=4).
+    mov = move_mount(mfd, "", AT_FDCWD, "/w25ma-tgt",
+          MOVE_MOUNT_F_EMPTY_PATH) rc=0 -- the detached mount
+          attached at the prepared dir.
+    rw  = the mount is REAL: probe.txt written wr=2 on the
+          tmpfs, statfs reports f_type=01021994 (TMPFS_MAGIC)
+          and f_blocks=1024 (the size=4m fsconfig verbatim --
+          4 MiB in 4 KiB blocks), stat sees st_size=2, the
+          read lands n=2 byte-exact.
+    otr = open_tree(AT_FDCWD, "/", OPEN_TREE_CLOEXEC |
+          OPEN_TREE_CLONE) minted fd=5 directly -- the guest's
+          pid-1 full-caps mountns owns the rootfs so "/"
+          clones cleanly; fb=-1 records the /w25ma-src
+          fallback never fired.
+    cln = move_mount(trf, "", AT_FDCWD, "/w25ma-cln",
+          MOVE_MOUNT_F_EMPTY_PATH) rc=0 -- the detached clone
+          attached (bind-mount equivalent via the new API);
+          the witness stat through the clone reads
+          /w25ma-cln/init rc=0 with ino=6 and st_size=10984
+          (the persona's own binary, verbatim).
+    um2 = teardown: the minted fs_context/fsmount/tree fds
+          closed FIRST (a held mount fd pins its mount and
+          umount2 then answers -EBUSY -- verified on the host
+          twin), then umount2("/w25ma-cln") u1=0,
+          umount2("/w25ma-tgt") u2=0, and the post-umount stat
+          of probe.txt answers neg=-2 (-ENOENT) -- the
+          negative leg a fake attach could not produce; cl=0
+          = the three closes all rc 0.
+    cnt = the persona's own ledger: mounts=2 (the tmpfs
+          attach + the open_tree clone attach), umounts=2,
+          files=1 (probe.txt) -- the field sums the census
+          binds.
+    all = every per-stage verdict landed ok=1.
+
+CENSUS LINE (verbatim):
+  [vmm_smoke] w25ma done: ini=1 dir=1 fso=1 fsb=1 cfg=1 cre=1 seq=1 fsm=1 mov=1 rw=1 otr=1 cln=1 um2=1 cnt=1 bnd=0 all=1 mounts=2 umounts=2 files=1
+  The fifteen stage counters are all 1 (each counted mark
+  emitted exactly once, counted AFTER the rc check per lane
+  convention) and bnd=0 -- no refusal door fired. The
+  dispatch's mounts_seen/umounts_seen/files_seen ledgers tail
+  the line: w25nl_dec_field parsed the cnt mark's fields
+  verbatim at both arm sites -- mounts=2 (tmpfs attach +
+  clone attach), umounts=2, files=1.
+
+PERSONA (verbatim build + pack):
+  tools/linux-guest/src/w25-mount-api-init.c
+  tools/linux-guest/src/w25-mount-api-uart.h
+  tools/linux-guest/pack-w25-mount-api-initramfs.sh
+  init ELF: 10,984 bytes, sha256
+    eac1fb5dd7737a7339e7cb7a1e4f48224ad7d92b961a8fe521ecc3ed1d3ccd88
+  initramfs.cpio (newc, 12,288 bytes): sha256
+    c9d16dc71c56875277ea044a2736489c1fbf4fdaf0ea6f6c86d15c18f8282264
+    -- byte-identical across rebuilds (zeroed ids/mtime);
+    entries: dev, proc, init, dev/console(5:1), dev/null(1:3),
+    dev/ttyS0(4:64), TRAILER!!!
+  gcc -Wall -Wextra: clean on the authored files (the shared
+  w25-proc-uart.h's pre-existing unused-helper warnings are
+  upstream text, untouched).
+  Syscall doors re-checked vs x86_64 uapi: open_tree nr 428,
+  move_mount nr 429, fsopen nr 430, fsconfig nr 431, fsmount
+  nr 432, umount2 nr 166, mkdir nr 83, newstat nr 4, statfs
+  nr 137, clock_gettime nr 228 + CLOCK_MONOTONIC=1. Mount uapi
+  re-checked vs linux/mount.h: FSOPEN_CLOEXEC=0x1,
+  FSCONFIG_SET_STRING=1, FSCONFIG_CMD_CREATE=6,
+  FSCONFIG_CMD_RECONFIGURE=7, FSMOUNT_CLOEXEC=0x1,
+  MOVE_MOUNT_F_EMPTY_PATH=0x4, MOVE_MOUNT__MASK=0x177,
+  OPEN_TREE_CLONE=1, OPEN_TREE_CLOEXEC=002000000
+  (O_CLOEXEC), AT_FDCWD=-100; TMPFS_MAGIC=0x1021994; errno
+  literals EPERM=1, ENOENT=2, EBUSY=16, ENODEV=19,
+  EINVAL=22, ENOSYS=38.
+
+  HOST SMOKE (pre-carrier, this exact persona binary):
+  the built /init ran verbatim on the host as real pid 1
+  (unshare -Urmpf + chroot onto a writable root -- the only
+  honest approximation of the guest's pid-1 initramfs
+  world). strace caught a real bug pre-carrier: the persona
+  had wired the path to syscall 138 (fstatfs, fd-argument)
+  instead of 137 (statfs, path-argument) -- fstatfs(<path
+  ptr>, ...) answered -EBADF and the persona parked at rw.
+  Fixed to statfs and re-verified end-to-end: fsopen fd=3,
+  bogus name -ENODEV, SET_STRING+CMD_CREATE rc 0, the
+  -EBUSY/-EBUSY wrong-stage pair, fsmount fd=4, move_mount
+  rc 0, statfs TMPFS_MAGIC + f_blocks=1024, open_tree("/",
+  CLONE) fd=5 (a chrooted "/" carries no foreign-locked
+  children, unlike a userns "/" which answers -EINVAL),
+  move_mount clone attach rc 0, witness stat
+  /w25ma-cln/init rc 0, umount2 x2 rc 0, post-umount stat
+  -ENOENT, park after `all`.
+
+CARRIER INVOCATION (verbatim):
+  sudo -n chmod 666 /dev/kvm
+  VMM_SMOKE_FEATURES=w22-virtio-console \
+    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+    --cpu host --smp 1 --memory 768 --release --timeout 3600 \
+    --run-root /tmp/w25ma/carrier \
+    --log kernel/logs/w25-mount-api/carrier-release.host-smp1-m768.log
+  The pack step runs AFTER tools/linux-guest/build.sh
+  (build.sh's tail overwrites initramfs.cpio with the stock
+  cpio; the pack script replaces it with the persona cpio).
+  QEMU: qemu-system-x86_64 -accel kvm -cpu host -m 768M -smp 1
+  -serial stdio -no-reboot -no-shutdown + OVMF pflash (verbatim
+  in the .cmd.txt record). backend=nested-VMX-KVM-Intel,
+  host cpu Intel(R) Xeon(R) Platinum 8375C @ 2.90GHz.
+  bzImage sha256 aee8766d452f4f8ad678330f5eb3389a6e1dd43f30043a5256ddea3f56dcb377
+  (buildroot 2026.08, kernel 7.1.13).
+
+FOREIGN STAGED FEEDS:
+  :9577 [vmm_smoke] w24 hvc0in staged n=34 -- the carrier
+  stages a 34-byte UART input feed for the w22-virtio-console
+  persona. This lane's persona opens /dev/ttyS0 ONLY for the
+  TCSETS echo-off during hush() and never reads the console;
+  the staged feed was delivered-and-unconsumed by this
+  persona -- inert by construction (the w22 legs exercise it
+  on their own marks). Recorded, not asserted.
+
+GATES:
+  go/ack emit gate: every counted `w25ma <stage> ` mark is
+  emitted AFTER the stage's rc/fail check inside the persona
+  (marks carry the verbatim rc -- an -ENODEV, -EBUSY, or
+  -ENOENT would print as itself; there are no separate fail
+  marks). The census arms count the mark literal at both the
+  THR-line and tail-flush sites; the done line counts each
+  stage exactly once.
+  staged feeds: proven inert above.
+  US-ASCII: all six authored files scan zero non-ASCII bytes.
+  zero kernel/src/shared bytes: git diff confirms only
+  .gitignore, init/src/loader.rs (comment only), TRACK-U +
+  docs, kernel/tests/r01a-host/src/lib.rs (x3 append), and
+  vmm_smoke/src/linux_leg.rs (census arms + helper reuse +
+  print) touched.
+
+SECOND PASS (paired suite comm diff):
+  r01a-host --lib run twice (base = origin/wave1/integration
+  tip tree, head = lane tip), isolated CARGO_TARGET_DIR under
+  /tmp, from a /tmp cwd (the repo .cargo/config.toml carries
+  -Zbuild-std -> duplicate `core` lang item if invoked inside
+  the repo). The comm -3 of the two test-result lists must
+  name ONLY this lane's own newly-red lines; anything else is
+  a regression to stop on. Recorded in the PR body.
