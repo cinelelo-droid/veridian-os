@@ -1,0 +1,5 @@
+r_rev_w25_keyctl::tests::defect_n_w25kc_rev1_sidecar_clk_gloss
+r_rev_w25_keyctl::tests::defect_n_w25kc_rev2_sidecar_read_buflen
+r_rev_w25_keyctl::tests::defect_n_w25kc_rev3_sidecar_short_buflen
+r_rev_w25_keyctl::tests::defect_n_w25kc_rev4_disclosed_red_members
+r_rev_w25_keyctl::tests::defect_n_w25kc_rev5_sidecar_gate_sections

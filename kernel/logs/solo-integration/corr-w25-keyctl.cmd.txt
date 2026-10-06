@@ -130,22 +130,61 @@ PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim;
   full suite logs + sorted FAILED lists under
   kernel/logs/corr-w25-keyctl/):
   base: /tmp/corr-w25kc-base detached @ 880db3f87 --
-    PENDING (the paired legs run on the committed tip;
-    this sidecar lands with the gate records)
-  head: corr/w25-keyctl committed tip -- PENDING
+    11157 passed / 852 failed (106.80s)
+  head: corr/w25-keyctl committed tip @84d7dfaa0 --
+    11158 passed / 859 failed (101.92s)
+  base-only (healed by this lane), 5:
+    r_rev_w25_keyctl::tests::defect_n_w25kc_rev1_sidecar_clk_gloss
+    r_rev_w25_keyctl::tests::defect_n_w25kc_rev2_sidecar_read_buflen
+    r_rev_w25_keyctl::tests::defect_n_w25kc_rev3_sidecar_short_buflen
+    r_rev_w25_keyctl::tests::defect_n_w25kc_rev4_disclosed_red_members
+    r_rev_w25_keyctl::tests::defect_n_w25kc_rev5_sidecar_gate_sections
+  head-only (sibling frozen-scope/self-purity classes +
+    successor-lane frozen-literal drift, integrator-owned,
+    sanctioned), 12:
+    r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+    r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+    r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+    r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+    r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+    r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+    r_rev_w25_keyctl::tests::lane_bookkeeping_honest
+  (the first eleven are frozen-scope/self-purity pins
+  that cannot name a successor lane's files, tripped by
+  construction -- zero own-authored regression; the last
+  is the review's own frozen positional pin asserting the
+  rev decl is lib.rs's last `pub mod` -- every sibling
+  END-decl pin carries the `successor_admits` hatch and
+  this one lacks it, so this lane's own END decl
+  supersedes it by construction; the NEXT lane's END decl
+  would trip it regardless. Zero edits to the frozen
+  review pin file stands -- integrator-owned to
+  re-anchor if it chooses).
 
 GATES (verbatim tails):
   * paired base-vs-head `r01a-host --lib` (the
     attribution above): own pins
-    `r_corr_w25_keyctl::*` 7/7 green at head; all five
-    defect_n_w25kc_rev* pins flip green (base-only =
-    the five defect pins, zero more)
-  * `bash tools/check-abi-freeze.sh` -- PENDING
+    `r_corr_w25_keyctl::*` 8/8 green at head; base-only =
+    exactly the five defect_n_w25kc_rev* pins flipped
+    green, zero more
+  * `bash tools/check-abi-freeze.sh` -- PASS (exit 0;
+    "all 74 manifest-touching transition(s) since latest
+    gated manifest commit 3bb2feb4a4e3 are
+    amendment-covered"; "frozen surface identical to
+    committed manifest")
   * `cargo check -p vmm_smoke --target
     x86_64-unknown-none --features w22-virtio-console`
-    -- PENDING
+    -- Finished `dev` profile in 14.11s, exit 0 (the
+    `future-incompat` note on vendored core is ambient
+    and pre-existing)
   * rustfmt --edition 2021 on
     kernel/tests/r01a-host/src/r_corr_w25_keyctl.rs --
     clean
   * US-ASCII: every authored file scans zero non-ASCII
-    bytes.
+    bytes (TRACK-U/.gitignore carry pre-existing
+    em-dashes; this lane's appended lines are ASCII).
