@@ -1,0 +1,282 @@
+# rev-w25-xattr -- hostile independent review of
+# w25-xattr (merged at 0c969804f onto wave1/integration;
+# parents 63ef2a1cf integration / 7078b4827 post-fuse lane
+# tip; lane base 25a45ab45, fused onto 6e4860ef8 at
+# e32cdb587+5c568416a). Sidecar file: the solo-integration
+# convention is a cmd.txt per lane -- this records what was
+# re-derived and the live-check read-out. (Brief file
+# /home/ubuntu/brief_rev_w25_xattr.txt lived only on the
+# parent VM; this lane's spec was reconstructed verbatim
+# from the dispatch message + the rev-w25-cap-prctl
+# sibling shape.)
+
+TIMESTAMP: 2026-10-06 UTC (hostile re-derivation + paired suite)
+BRANCH:    review/w25-xattr (off wave1/integration tip
+           0c969804f -- the reviewed merge itself)
+LANE:      w25-xattr-rev
+PR BASE:   wave1/integration
+VERDICT:   REVISE -- 0C/0M/0m/4nn; the findings are all
+           record-surface falsities (nn), lane-owned or
+           fuse-authored. Every mechanism, evidence and
+           bookkeeping claim verified TRUE.
+
+REVIEWED SURFACES (committed tree, never trusted):
+  kernel/tests/r01a-host/src/r_w25_xattr.rs            impl pins (8)
+  tools/linux-guest/src/w25-xattr-init.c             persona main
+  tools/linux-guest/src/w25-xattr-uart.h             uapi door
+  tools/linux-guest/pack-w25-xattr-initramfs.sh      packer (0755)
+  docs/tracku/W25_XATTR.md + TRACK-U row + lib.rs
+  init/src/loader.rs stage_span mega-line (armed limit: 4063)
+  kernel/logs/w25-xattr/carrier-release.host-smp1-m768.log
+    sha256 4d3ecf983eec431841f82d16f055193cfab73e9fca7638e3937bbab053784d94
+    100,150 lines; cmd.txt marker_misses=0, exit_status=0,
+    iter1_terminal_marker=observed, iter1_log_sha256 match,
+    smp=1 memory_mib=768 mode=linux-guest-carrier, qemu
+    `-accel kvm -cpu host -m 768M -smp 1`; teardown :100150
+    `[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT`.
+
+FINDINGS:
+  F-W25XA-REV-1 (nn, record-only)  The lane sidecar's
+    second GOAL-EVIDENCE block (kernel/logs/solo-integration/
+    w25-xattr.cmd.txt :39-56) cites every stage mark at
+    :33068-:33136 on a fixed 4-line stride -- those carrier
+    lines are `[HYP]`/`[vmm_smoke]` lines, none carry
+    `w25xa`. The real marks sit at :33946-:54657 (the
+    sidecar's own first block at :20-38 cites the true
+    slice). Entered at the lane's second commit 5c568416a
+    (the fuse/fix commit), carried verbatim through merge.
+    FIXED = every `:NNNNN` mark citation in the sidecar
+    resolves to a `w25xa` line in the carrier log (rewrite
+    to true positions or drop the stale block). Pin:
+    defect_n_w25xa_rev1_sidecar_mark_block.
+  F-W25XA-REV-2 (nn, record-only)  The `Re-aim (w25-xattr
+    union)` clause is committed TWICE in the loader
+    mega-line init/src/loader.rs:2804 -- once between the
+    cap-prctl clause and the integrator-ext-virtq clause,
+    once after ext-virtq (the two copies differ only in a
+    trailing space inside the comment). Lane-authored at
+    its own fuse e32cdb587 -- the merge parent 63ef2a1cf
+    carries zero copies, so this is not an integration-side
+    union artifact. Functionally inert (the armed limit is
+    a single `limit: 4063` literal) but a duplicated
+    provenance clause. FIXED = exactly one copy, after the
+    ext-virtq clause it claims to follow. Pin:
+    defect_n_w25xa_rev2_loader_clause_dup.
+  F-W25XA-REV-3 (nn, record-only)  The stage-vs-bound
+    overcount trio: lane doc :91-92 "counts all twenty
+    stage marks plus the refusal-door counter" (a 21-field
+    reading of a 20-field census), sidecar :121 "All twenty
+    stage counters are 1" while the census line it quotes
+    carries bnd=0 (nineteen stage counters are 1; bnd is
+    the twentieth counter and stayed 0), and the TRACK-U
+    `| w25-xattr |` row gluing `bnd` inside the marks
+    enumeration as if a `w25xa bnd` mark existed (zero
+    `w25xa bnd ` lines on the wire; sibling rows write
+    "+ bnd refusal door" honestly). The machinery is 19
+    stage marks + the bnd refusal-door counter = 20 arm
+    scans per drain site. FIXED = the three surfaces stop
+    overcounting (nineteen stage marks + bnd counter).
+    Pin: defect_n_w25xa_rev3_twenty_overcount.
+  F-W25XA-REV-4 (nn, record-only)  The lane sidecar
+    :195-196 records "(fifty zeroed ...)" sibling `w25*
+    done:` lines -- the committed carrier's actual all-zero
+    count is 56 of 59 `w25* done:` lines (the nonzero three
+    are w25rtc's always-on boot probes, w25mf's u64::MAX
+    refusal sentinels, and this lane's own w25xa). FIXED =
+    the true count recorded (or the number dropped). Pin:
+    defect_n_w25xa_rev4_zeroed_count.
+
+VERIFIED-TRUE CLAIMS (verbatim re-derivation):
+  xattr door nrs 188..199 (setxattr/lsetxattr/fsetxattr/
+  getxattr/lgetxattr/fgetxattr/listxattr/llistxattr/
+  flistxattr/removexattr/lremovexattr/fremovexattr) +
+  symlink 88 + umount2 166 vs the box's
+  arch/x86/include/generated/uapi/asm/unistd_64.h;
+  XATTR_CREATE 1 / XATTR_REPLACE 2 vs linux/xattr.h;
+  EPERM 1 / ENOENT 2 / EEXIST 17 / ENOSYS 38 / ENODATA 61
+  / EOPNOTSUPP 95 vs asm-generic/errno.h -- every
+  constant re-read in tools/linux-guest/src/w25-xattr-
+  uart.h;
+  all 19 w25xa stage marks byte-exact at own lines in
+  wire order (:33064 ini pid=1 ppid=0 -> :33946 mnt rc=0
+  -> :35135 sd fd=3 wr=5 cl=0 ln=0 -> :36017 set rc=0 ->
+  :37339 get sz=5 rc=5 eq=1 txt=hello -> :38485 up2
+  src=0 vrc=6 eq=1 -> :39521 lst rc=11 hit=1 -> :40424
+  eno rc=-2 -> :41350 ndt rc=-61 -> :42430 crp cr=-17
+  rp=-61 -> :43333 lsu rc=-1 -> :44743 lnk src=0 fol=-61
+  v=3 eq=1 hit=1 -> :46131 fds fd=3 src=0 grc=2 eq=1
+  hit=1 -> :47189 rmv rc=0 vrc=-61 -> :48247 lrm rc=0
+  vrc=-61 -> :49415 frm rc=0 vrc=-61 cl=0 -> :50296 cls
+  rc=0 -> :51530 cnt sx=8 gx=10 lx=3 rx=3 -> :54657 all
+  (every flag 1) -> census :100142 `w25xa done: ini=1 ...
+  bnd=0 cls=1 cnt=1 all=1 sx=8 gx=10 lx=3 rx=3` ->
+  teardown :100150); every mark a singleton in wire
+  order; zero `w25xa fail` (the class does not exist);
+  zero `w25xa bnd ` marks (the refusal door stayed quiet
+  -- honest bnd=0, not a defect); zero panic/Oops/real
+  BUG (the three `BUG` substring hits are :206/:208/:210
+  `[TIMER DEBUG]` noise); hush class w25nz :30319
+  printk-mute rc=1 + :31235 echo-off + :32006 mounts=4,
+  all before ini; foreign staged feed `w24 hvc0in staged
+  n=34` :4484 inert; immediate sibling censuses all-zero
+  (:100140 w25ma / :100141 w25cp); 56 of 59 `w25* done:`
+  lines all-zero (w25rtc probes + w25mf u64::MAX
+  sentinels + w25xa the nonzero three);
+  census machinery = 24 counter decls (:13558-13584: the
+  19 stages + bnd + sx/gx/lx/rx) + 20 unguarded
+  `contains("w25xa <stage> ")` arms at BOTH the THR-line
+  drain (:18121-18183) and the tail-flush mirror
+  (:23811+) = 40 + w25xa_dec_field :11043 parsing the cnt
+  ledger at both sites (:18177-18178 / :23867-23868) +
+  `w25xa done:` print :26347 after w25cp :26299 after
+  w25ma :26249 (chronological);
+  field decodes: get NULL-probe sz=5 + real read
+  txt=hello; up2 re-set vrc=6 byte-identical; lst 11-byte
+  list hit=1; eno -ENOENT on absent file; ndt -ENODATA
+  bogus name; crp XATTR_CREATE-on-live -EEXIST +
+  XATTR_REPLACE-on-absent -ENODATA (honest bounds pair);
+  lsu lsetxattr-user.*-on-symlink -EPERM; lnk the
+  link-not-target trio (lsetxattr trusted.* on link src=0,
+  same-path getxattr fol=-61 on the target's table,
+  lgetxattr v=3 "lnk" eq=1 + llistxattr hit=1); fds
+  fsetxattr/fgetxattr "fd" eq=1 + flistxattr hit=1;
+  rmv/lrm/frm each rc=0 with the -ENODATA verify; cnt the
+  persona's own ledger sx=8 gx=10 lx=3 rx=3 -- matches
+  the persona .c call sites 8 set-class / 10 get-class /
+  3 list-class / 3 remove-class;
+  persona rebuild BYTE-EXACT: init ELF 15,312 B sha256
+  cc5303196247db4c11217bdb2b09dae138ccdb7b965ab50fcc8f3306912cadbe,
+  cpio 16,384 B sha256
+  d88b76fd596c4049aa89ffd74643ec2698fe9e95155d69b28fc8c898badf0ad7;
+  pack script mode 100755;
+  host syscall-sequence repro byte-exact: a C replica of
+  the persona's door sequence under `sudo unshare -mpf`
+  (tmpfs mounted on a scratch dir; the plain-userns
+  persona hang is an ioperm/pause artifact of no
+  console nodes, not a persona defect; unprivileged
+  trusted.* earns -EPERM as designed) -- every rc
+  byte-exact vs the wire including the link-not-target
+  trio lsT=0 / gTt=-61 / lgT="lnk";
+  merge scope = the declared 21 files
+  (`git diff --name-only 63ef2a1cf..0c969804f`), ZERO
+  kernel/src/shared/libveridian/pm bytes; the vmm_smoke
+  delta is a pure append (270 insertions, 0 deletions);
+  the merge's own .gitignore tail is clean (the
+  diff3-marker class charged at rev-w25-cap-prctl F-4
+  healed);
+  novelty: zero `w25xa ` marks and zero xattr door names
+  at merge parent 63ef2a1cf (vmm_smoke/init/kernel/src/
+  tools) and at lane base 25a45ab45;
+  stage_span re-derived on the merged tip: FEATURED ELF
+  rebuilt BYTE-EXACT sha256
+  97f0477c1c8099c74e3a56f8b12f84ea27466957a5868b62e9f8302e2b3aabcc
+  = 158 PT_LOAD pages (132+15+11) + 16 stack + 1 DDENV =
+  demand 175, band 3888..4063 -> armed `limit: 4063`
+  (:2804); merge parent armed `limit: 4062`; the recorded
+  lane-tip sha 79ee9bc96fee5e46961c5dd3f03493c6dbd46e0ed
+  9c3ab4d24946692 is verbatim-recorded only -- the
+  pre-fuse commits 8b73028c7/70c67ae6f are not in this
+  clone (waived);
+  merge parents verified: `git rev-list --parents -n1
+  0c969804f` = 0c969804f70bcc0231e7bba9578c06c0f441f6ad
+  63ef2a1cf... 7078b4827...;
+  ledger literals: TRACK-U `| w25-xattr |` row verbatim
+  at tip (its bnd-in-marks-list is F-3's third surface);
+  committed comm evidence: comm-head-only 34 names /
+  comm-postfuse-head-only 45 names, comm-healed +
+  comm-postfuse-healed empty -- all consistent with the
+  lane's own record.
+
+GATES (verbatim records in kernel/logs/rev-w25-xattr/):
+  * FEATURED ELF re-measure (agent.ld, RUSTFLAGS
+    `-C link-arg=-Tagent.ld -C link-arg=--entry=_start
+    -C link-arg=-z -C link-arg=max-page-size=4096
+    -C relocation-model=static -C code-model=small
+    -C link-arg=-static -C link-arg=--no-dynamic-linker`,
+    `cargo build -p vmm_smoke --target
+    x86_64-unknown-none --release --features
+    w22-virtio-console`, readelf per-LOAD
+    ceil(filesz/4096) + 16 stack + 1 DDENV):
+      0c969804f merged tip: sha256
+        97f0477c1c8099c74e3a56f8b12f84ea27466957a5868b62e9f8302e2b3aabcc
+        LOADs (vaddr,filesz,pages)
+        (0x400000,0x84000,132)(0x484000,0xee08,15)
+        (0x493000,0xa9c8,11) = 158 PT_LOAD +16 +1
+        = demand 175 -> armed 4063 -- BYTE-EXACT
+      lane tip 7078b4827:   sha256 recorded
+        79ee9bc9..de93858f -- verbatim-only (pre-fuse
+        commits not in this clone)
+  * paired r01a-host suite (cd /tmp,
+    RUST_MIN_STACK=16777216, R01A_HOST_REPO_ROOT=<wt>,
+    per-leg CARGO_TARGET_DIR):
+      base (detached 0c969804f): test result: FAILED.
+        11228 passed; 870 failed; 19 ignored  (186.18s)
+      head (review tip):         test result: FAILED.
+        11226 passed; 889 failed; 19 ignored  (203.62s)
+      head-only reds (comm -13): this review's four
+        defect_* pins + the ambient committed-delta
+        corr_scope_*/bookkeeping family (lane-delta scope
+        guards trip on ANY lane's own files) +
+        self-referential bootstrap reds healed once the
+        suite files landed:
+          r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+          r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+          r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+          r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+          r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+          r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+          r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+          r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+          r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+          r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+          r_rev_w16_unsafe_docs::tests::bookkeeping
+          r_rev_w25_xattr::tests::defect_n_w25xa_rev1_sidecar_mark_block
+          r_rev_w25_xattr::tests::defect_n_w25xa_rev2_loader_clause_dup
+          r_rev_w25_xattr::tests::defect_n_w25xa_rev3_twenty_overcount
+          r_rev_w25_xattr::tests::defect_n_w25xa_rev4_zeroed_count
+      base-only reds (comm -23): none
+      zero impl-pin red; all 10 green re-derivation pins
+      pass on the verifying run (the first head run also
+      showed bootstrap reds on the not-yet-committed
+      suite files and a stale "nineteen" needle -- fixed
+      to "trusted"/"symlink" before the verify run).
+  * `bash tools/check-abi-freeze.sh`: see tail below.
+  * `rustfmt --edition 2021` on
+    kernel/tests/r01a-host/src/r_rev_w25_xattr.rs: clean.
+  * US-ASCII scan on all authored files: clean.
+
+SECOND PASS (own-lane record honesty):
+  * MODS `"r_rev_w25_xattr"` inserted sorted between
+    r_rev_w25_vcpu_inject / r_rev_w9_native_halt_console;
+    ROWS `"| w25-xattr-rev |"` pair-adjacent after
+    `"| w25-xattr |"`; END decl
+    `pub mod r_rev_w25_xattr;` appended after
+    r_w25_xattr with the lane comment + the
+    successor_admits hatch.
+  * TRACK-U +1 END row `| w25-xattr-rev |` (:1368); the
+    row's findings name the defect classes without
+    quoting the pinned needle literals (the
+    twenty-stage-marks / all-ones / frm-bnd / fifty-
+    zeroed spellings are paraphrased) so the corr lane's
+    FIXED checks stay unambiguous.
+  * .gitignore +2 negations
+    `!kernel/logs/rev-w25-xattr/**/*.log` +
+    `!kernel/logs/rev-w25-xattr/**/*.txt` appended at EOF
+    (after the w25-xattr block, chronological).
+  * Evidence files: evidence-slices.log (carrier needle
+    slices + foreign-feed + census tail + zeroed count),
+    source-audit.log (census/loader/uapi/scope/repro
+    read-outs), suite-base.log / suite-head.log tails,
+    base-failed.txt (870) / head-failed.txt (889),
+    suite-comm.txt + suite-failed-diff.txt.
+  * ZERO kernel/src/shared/libveridian/vmm_smoke/init/
+    tools bytes authored; ZERO impl-pin or lane-doc
+    edits.
+
+ABI-FREEZE (final lines, verbatim):
+  PASS (bound proof @ 3553a7e24ba7) (amendment-backed
+    drift): 8 drifted row(s) covered by 1 new marker(s)
+  PASS: no manifest-touching commits since latest gated
+    manifest commit 3553a7e24ba7 -- provenance walk empty
+  PASS: frozen surface identical to committed manifest
+    (regen provenance verified)

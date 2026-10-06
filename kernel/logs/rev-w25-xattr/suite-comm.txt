@@ -1,0 +1,35 @@
+# rev-w25-xattr paired suite comm -- base = detached
+# 0c969804f (the wave1/integration tip the review cut
+# from -- the reviewed w25-xattr merge itself), head =
+# review/w25-xattr tip. The suite is intentionally
+# self-referential and red until this comm +
+# head-failed.txt exist on head -- the first head run
+# measured the real head-only/base-only (the four
+# defect_n_w25xa_rev* pins + the bootstrap
+# suite_second_pass_honest / rev_bookkeeping /
+# review_doc_holds_verdict / lane_records_honest reds on
+# the not-yet-written suite files and a stale needle +
+# the ambient committed-delta corr_scope_*/bookkeeping
+# family that trips on ANY lane's own files).
+# The verifying head run (recorded here) holds the
+# pinned comm verbatim: head-only == the four
+# expected-red defect pins + the ambient committed-delta
+# family, base-only empty, zero impl-pin red.
+#
+# head-only
+r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+r_rev_w16_unsafe_docs::tests::bookkeeping
+r_rev_w25_xattr::tests::defect_n_w25xa_rev1_sidecar_mark_block
+r_rev_w25_xattr::tests::defect_n_w25xa_rev2_loader_clause_dup
+r_rev_w25_xattr::tests::defect_n_w25xa_rev3_twenty_overcount
+r_rev_w25_xattr::tests::defect_n_w25xa_rev4_zeroed_count
+# base-only

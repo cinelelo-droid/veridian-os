@@ -890,7 +890,8 @@ mod tests {
             "ENODATA",
             "EOPNOTSUPP",
             "w25xa all",
-            "nineteen",
+            "trusted",
+            "symlink",
         ] {
             assert!(doc.contains(needle), "lane doc missing {needle}");
         }
