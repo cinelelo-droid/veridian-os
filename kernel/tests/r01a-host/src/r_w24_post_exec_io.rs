@@ -81,19 +81,26 @@ mod tests {
 
     // --- A. the pending-cause re-post is wired ---
 
-    /// `w24_reirq` -- the bounded re-post arm: a queue event whose
-    /// ISR_QUEUE bit still stands re-latches the function's last
-    /// (addr,data) into the LAPIC on the stride, and the park legs
+    /// `w24_reirq` -- the bounded re-post arm, retired by
+    /// ext-virtq: with the per-completion irq-eval cursor the
+    /// ISR_QUEUE edge is consumed on every eval (a replayable
+    /// pending-cause no longer exists -- MSI-X does not acknowledge
+    /// queue messages through the sticky ISR bit, and re-writing
+    /// `last_inject` would duplicate an edge or replay another
+    /// queue's vector). The helper survives as a wired no-op stub
+    /// behind the historical census fields; the park legs still
     /// call it for every transport.
     #[test]
     fn reirq_arm_wired() {
         let leg = read_anchor(LEG_RS);
+        // Re-aim (sweep-ext-virtq): legacy-MSI-repost -- the arm's
+        // internals were removed; the pin now anchors the retained
+        // wiring + census fields and the deliberately empty body.
         for needle in [
             "const W24_REIRQ_MAX: u64 = 8;",
             "const W24_REIRQ_STRIDE: u64 = 16;",
             "fn w24_reirq(",
-            "isr & crate::virtio::pci::ISR_QUEUE == 0",
-            "let _ = lapic.msi_write(addr, data);",
+            "Keep the historical census slot, with no reposts.",
         ] {
             assert!(leg.contains(needle), "linux_leg missing {needle}");
         }
@@ -105,6 +112,17 @@ mod tests {
         ] {
             assert!(f.contains(needle), "linux_leg flat missing {needle}");
         }
+        // The stub takes every parameter underscore-bound and does
+        // nothing -- no LAPIC re-write, no repost print.
+        let at = leg.find("fn w24_reirq(").unwrap();
+        let body = &leg[at..leg[at..].find("\n}\n").map(|i| at + i).unwrap_or(leg.len())];
+        assert!(
+            body.contains("_isr: u8")
+                && body.contains("_last_inject")
+                && !body.contains("msi_write")
+                && !body.contains("w24 reirq"),
+            "w24_reirq regrew a repost arm"
+        );
         // The ledger capture inside w14_deliver.
         assert!(
             leg.contains("c.last_inject = Some((addr, data));"),
@@ -118,11 +136,6 @@ mod tests {
         ] {
             assert!(leg.contains(needle), "linux_leg missing {needle}");
         }
-        // The re-post print.
-        assert!(
-            leg.contains("print(\"[vmm_smoke] w24 reirq \");"),
-            "reirq print missing"
-        );
     }
 
     /// The refused wake-commit marks the door's occupant in-flight

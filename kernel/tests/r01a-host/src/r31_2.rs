@@ -1560,10 +1560,12 @@ mod tests {
             );
             assert_clean(&d2);
         }
-        // Observed + pinned: NEEDS_RESET does not gate the doorbell
-        // path — the model core is pure mechanism; the VMM's exit
-        // dispatcher owns "do not service a faulted device". The
-        // sibling queue's doorbell still decodes and pops.
+        // Re-aim (sweep-ext-virtq): legacy-reset-latch -- F-VIRTQ-3
+        // made NEEDS_RESET device-owned: `service_doorbell` refuses
+        // every queue while the latch stands (the fault is the
+        // device's, not the queue's), and only a status-zero reset --
+        // clearing queues + latch -- re-arms service. The earlier
+        // "sibling still pops" observation is inverted on purpose.
         {
             let mut d = dev();
             let mut m = ram();
@@ -1577,16 +1579,22 @@ mod tests {
             let mut sc = scratch::<8>();
             doorbell(&mut d, &m, 0, &mut sc).unwrap_err();
             assert!(d.needs_reset());
-            // q1's doorbell still services its (valid) chain.
+            // q1's doorbell is refused while the latch stands --
+            // DeviceNeedsReset, decoded before the queue even pops.
             put_gdesc(&mut m, G1, 0, BUF, 0x10, 0, 0);
+            post_avail(&mut m, G1, 0, 0, 1);
+            let e = doorbell(&mut d, &m, 1, &mut sc).unwrap_err();
+            assert_eq!(e, VirtioPciError::DeviceNeedsReset);
+            // Status zero drops the latch and clears the queues; a
+            // re-negotiated, re-enabled sibling services its chain.
+            wr_status(&mut d, 0).unwrap();
+            assert!(!d.needs_reset());
+            negotiate(&mut d);
+            enable_queue(&mut d, 1, QMAX, G1).unwrap();
             post_avail(&mut m, G1, 0, 0, 1);
             let out = doorbell(&mut d, &m, 1, &mut sc).unwrap();
             assert_eq!(out.qid, 1);
             assert_eq!(out.chain.unwrap().head, 0);
-            // And the poisoned queue keeps reporting its violation —
-            // the cursor never advanced, so the error is stable.
-            let e = doorbell(&mut d, &m, 0, &mut sc).unwrap_err();
-            assert!(matches!(e, VirtioPciError::Queue(_)));
         }
     }
 
@@ -1699,11 +1707,23 @@ mod tests {
         // The queue-irq path end to end on a queue with its vector
         // never assigned (0xFFFF): ISR bit latches + Unmapped; an
         // out-of-range qid is a named error, no NEEDS_RESET.
+        // Re-aim (sweep-ext-virtq): legacy-empty-IRQ -- a queue with
+        // no published used entry is quiet under the per-completion
+        // eval cursor, so a real completion lands before the raise.
         {
             let (mut d, mut m) = armed_mask(
                 0, // no INDIRECT, no EVENT_IDX → needs_irq consults avail.flags
                 (vpci::VIRTIO_F_VERSION_1 >> 32) as u32,
             );
+            assert_eq!(d.raise_queue_irq(&mut m, 0).unwrap(), None);
+            put_gdesc(&mut m, G0, 0, BUF, 0x40, vq::VIRTQ_DESC_F_WRITE, 0);
+            post_avail(&mut m, G0, 0, 0, 1);
+            let mut sc = scratch::<8>();
+            let chain = doorbell(&mut d, &m, 0, &mut sc).unwrap().chain.unwrap();
+            d.queue_engine_mut(0)
+                .unwrap()
+                .complete(&mut m, &chain, 0x10)
+                .unwrap();
             let r = d.raise_queue_irq(&mut m, 0).unwrap();
             assert_eq!(r, Some(InjectDecision::Unmapped));
             assert_eq!(d.isr() & vpci::ISR_QUEUE, vpci::ISR_QUEUE);

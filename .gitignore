@@ -1587,3 +1587,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/w25-xattr/).
 !kernel/logs/w25-xattr/**/*.log
 !kernel/logs/w25-xattr/**/*.txt
+
+# sweep-ext-virtq lane gate logs (paired suite tails + sorted
+# FAILED lists + re-anchored-pin evidence live under
+# kernel/logs/sweep-ext-virtq/).
+!kernel/logs/sweep-ext-virtq/**/*.log
+!kernel/logs/sweep-ext-virtq/**/*.txt

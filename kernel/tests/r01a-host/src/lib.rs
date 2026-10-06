@@ -12248,6 +12248,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (spawn-runv-r1-corr): corrective pin file admitted sorted.
         "r_spawn_runv_r1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_succ_table_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_sweep_ext_virtq", /* Re-aim (sweep-ext-virtq): this lane's MODS admit */
         "r_sweep_w16_census", /* Re-aim (sweep-w16-census): this lane's MODS admit */
         "r_sys_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_sys_corr1",  /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -12968,6 +12969,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| ext-smp-ipi |",         /* Re-aim (ext-smp-ipi): row admit */
         "| ext-vcpu-init |",       /* Re-aim (ext-vcpu-init): sorted row admit */
         "| ext-virtq-correctness |",
+        "| sweep-ext-virtq |", /* Re-aim (sweep-ext-virtq): pair-adjacent ROWS admit after the swept union */
         "| ext-vmcs-state |",      /* Re-aim (ext-vmcs-state): sorted row admit */
         "| fabric-hygiene |", /* Re-aim (fabric-hygiene): this lane's ledger row admitted sorted */
         "| fp-rev-1 |",
@@ -25708,3 +25710,18 @@ pub mod r_corr_w25_mount_api;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-xattr): this lane's END decl */
 pub mod r_w25_xattr;
+
+// Lane `sweep-ext-virtq`: merge-sweep after the
+// feat/ext-virtq-correctness union -- re-anchors the 11 executable
+// old-expectation pins classified in
+// kernel/logs/ext-virtq-correctness/ad493-final-suite-diff.txt
+// (the 30 sibling-scope guards healed ambiently once the union
+// merged below their windows) plus 5 collateral re-anchors
+// (w25-xattr armed-limit + END-decl/decl-census drift); zero
+// production bytes. Lane doc docs/tracku/SWEEP_EXT_VIRTQ.md;
+// sidecar kernel/logs/solo-integration/sweep-ext-virtq.cmd.txt;
+// pins kernel/tests/r01a-host/src/r_sweep_ext_virtq.rs. TRACK-U
+// +1 END row | sweep-ext-virtq |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (sweep-ext-virtq): this lane's END decl */
+pub mod r_sweep_ext_virtq;

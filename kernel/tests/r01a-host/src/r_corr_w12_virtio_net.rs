@@ -383,9 +383,13 @@ mod tests {
             "the model's service_rx never runs from the leg"
         );
         // The rxq page is the `else` of the txq arm inside the
-        // two-page notify window.
+        // two-page notify window. Re-aim (sweep-ext-virtq): the arm
+        // now dispatches on the decoded `notify_qid` -- the rxq arm
+        // is the `else` of `notify_qid == Q_TX`, not a `page ==`
+        // source literal.
         assert!(
-            leg.contains("page==nb2+0x1000{") && leg.contains("w12_service_rx(&mutw12_net"),
+            leg.contains("ifnotify_qid==crate::virtio::net::Q_TX{")
+                && leg.contains("w12_service_rx(&mutw12_net"),
             "the rxq doorbell arm lost its route"
         );
     }

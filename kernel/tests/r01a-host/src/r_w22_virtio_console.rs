@@ -130,7 +130,11 @@ mod tests {
             "w22_con.io_read(",
             "let nb4 = if w22_present {",
             "w22_notify_base = nb4;",
-            "if page == nb4 + 0x1000 {",
+            // Re-aim (sweep-ext-virtq): the console notify arm
+            // dispatches on the decoded `notify_qid == Q_TX`
+            // (notify_decode replaced the `page == nb4 + 0x1000`
+            // literal).
+            "if notify_qid == crate::virtio::console::Q_TX {",
         ] {
             assert!(leg.contains(needle), "linux_leg.rs lost {needle}");
         }

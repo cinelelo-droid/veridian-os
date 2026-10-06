@@ -147,13 +147,12 @@ mod tests {
     //        healed integrator-side before this lane's
     //        base; verify the healed surface state.
 
-    /// Re-derived: the live stage_span limit is `4051` and
-    /// the prov chain's END entry is the integrator's
-    /// rev-w25-ipv6 F-1 re-aim recording the real merged-tip
-    /// union measure -- 146 PT_LOAD pages (120+15+11) + 16
-    /// stack + DDENV = demand 163, band 3888..4051 inside
-    /// fence headroom 4051..4096 -- so the declared band
-    /// holds the union demand (3888 + 163 = 4051). This is
+    /// Re-derived: the live stage_span limit is `4063` and
+    /// the prov chain's END entry is the w25-xattr union
+    /// FEATURED re-measure -- 158 PT_LOAD pages (132+15+11)
+    /// + 16 stack + DDENV = demand 175, band 3888..4063 inside
+    /// fence headroom 4063..4096 -- so the declared band
+    /// holds the union demand (3888 + 175 = 4063). This is
     /// the F-W25SC-REV-1 FIXED condition healed past the
     /// review's intermediate expectation (4048/160): the
     /// frozen defect pin asserts that superseded literal and
@@ -162,10 +161,13 @@ mod tests {
     #[test]
     fn corr_rev1_stage_span_healed_integrator_side() {
         let loader = read_anchor(LOADER_RS);
+        // Re-aim (sweep-ext-virtq): provenance-END -- the merged
+        // tip appended the w25-xattr union clause; the pin tracks
+        // the live END entry + band arithmetic on this head.
         assert_eq!(
             live_stage_span_limit(&loader),
-            "4055",
-            "stage_span band drifted below the integrator heal (re-anchored 4051 -> 4054 across the clone3 union)"
+            "4063",
+            "stage_span band drifted below the integrator heal (re-anchored 4055 -> 4063 across the w25-xattr union)"
         );
         // The prov chain rides the `limit:` mega-line of the
         // stage_span spec (the line the limit literal sits on).
@@ -177,15 +179,15 @@ mod tests {
             .find(|l| l.trim_start().starts_with("limit:"))
             .expect("stage_span limit row");
         // The live band covers the real union demand:
-        // 3888 + 166 = 4054 slots inside fence 4054..4096
-        // (re-anchored: the clone3 union's +1 page moved the band).
-        assert_eq!(3888 + 167, 4055, "band arithmetic");
+        // 3888 + 175 = 4063 slots inside fence 4063..4096
+        // (re-anchored: the w25-xattr union's +1 page moved the band).
+        assert_eq!(3888 + 175, 4063, "band arithmetic");
         let last_entry = row.rsplit("Re-aim (").next().expect("prov chain tail");
         assert!(
-            last_entry.contains("union w25-getrandom, FEATURED re-measure on this merged tree"),
-            "prov END is not the integrator clone3-union heal: {last_entry}"
+            last_entry.contains("w25-xattr union, FEATURED re-measure"),
+            "prov END is not the w25-xattr union heal: {last_entry}"
         );
-        for needle in ["150 PT_LOAD", "124+15+11", "demand 167", "3888..4055"] {
+        for needle in ["158 PT_LOAD", "132+15+11", "demand 175", "3888..4063"] {
             assert!(
                 last_entry.contains(needle),
                 "prov END missing the union measure {needle:?}"

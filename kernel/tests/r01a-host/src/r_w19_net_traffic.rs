@@ -147,7 +147,10 @@ mod tests {
             npf,
             &[
                 "let page_bit",
-                "if page == nb2 + 0x1000",
+                // Re-aim (sweep-ext-virtq): the txq arm dispatches on
+                // the decoded `notify_qid == Q_TX` (notify_decode
+                // replaced the `page == nb2 + 0x1000` literal).
+                "if notify_qid == crate::virtio::net::Q_TX",
                 "w15_cen.txk += 1",
                 "w19 bell q=1 gpa=",
                 "w12_service(",
