@@ -197,8 +197,10 @@ bookkeeping pin remains red.
 The PR-range ABI gate passes with `ABI_FREEZE_REPLAY_BASE=353e7add7`, the
 script's documented CI PR-base bound: frozen surface identical and no
 manifest-touching commits in the range. The unbounded-history invocation
-also ran; it fails on five pre-existing uncovered historical transitions
-out of 110 manifest-touching commits. That history failure is preserved
+also ran; its summary reports `5 of 110 manifest-touching commit(s) carry
+uncovered drift`. Seven failure diagnostic lines name six historical commits
+(one repeats), including evidence/record failures as well as uncovered drift.
+The base and head diagnostic sequences are identical. That failure is preserved
 in `abi.log`; no manifest, amendment, frozen surface, or gate was edited.
 The target check passes with three existing warnings.
 
