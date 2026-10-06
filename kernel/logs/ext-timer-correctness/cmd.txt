@@ -1,6 +1,410 @@
-EXT-TIMER-CORRECTNESS
-BASE=11ce31ceac1a6cb78b05f5a19b6a237e77c067fc
-SOURCE_HEAD=43a32475c13a2c72c928c1f5ff10bcdc5b076b50
+EXT-TIMER-CORRECTNESS -- executed gates and honest bounds
+Initial baseline=11ce31ceac1a6cb78b05f5a19b6a237e77c067fc
+SOURCE_HEAD=43a32475c13a2c72c928c1f5ff10bcdc5b076b50 (literal pin implementation window)
+Assertions frozen=02373078e; SHA256=4d0612daf6e466763829e59edaa7d0c37f0643e8a4f5e1b75d8a994efe232437
+Paired/merged base=353e7add706e6de832a82a0f430aa7eeab798fb5
+Fused measured tree=25fa9e3b53fbab279198326bd957a7d93e1b5f31
+Carrier unavailable: no /dev/kvm
 carrier unavailable: no /dev/kvm
 guest-mark coverage: not-run
-Evidence appended only after checks.
+Carrier attempt exit1: qemu-system-x86_64 not found; no /dev/kvm independently confirmed.
+  bash tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host --smp 1 --memory 768 --timeout 120 --run-root /workspace/ext-timer-carrier
+BFS production-executed products substitute for guest coverage. No guest PASS marks added.
+
+PAIRED SUITE BOUND: full lib compile SIGKILL at -j2 and -j1 on base and head; full red sets unavailable.
+No full-suite zero-healed or exhaustive newly-red verdict is claimed. Integrator must rerun at merge.
+Each leg exits101. Initial 11ce baseline also SIGKILLed at both jobs settings; repeated after fusion at353e.
+  cd /tmp && CARGO_BUILD_JOBS=2 RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/ext-cap-base CARGO_TARGET_DIR=/workspace/ext-interrupt-full-host cargo +nightly-2026-09-02 test -j2 --manifest-path /tmp/ext-cap-base/kernel/tests/r01a-host/Cargo.toml --lib
+  cd /tmp && CARGO_BUILD_JOBS=2 RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/workspace/veridian-os CARGO_TARGET_DIR=/workspace/ext-interrupt-full-host cargo +nightly-2026-09-02 test -j2 --manifest-path /workspace/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+Retries: CARGO_BUILD_JOBS=1 and -j1, identical other inputs.
+
+OWN FALLBACK -- ORIGINAL ASSERTIONS; selected pins only, not full-suite red sets:
+  python3 docs/verification/run-interrupt-pins.py --repo /workspace/veridian-os --out /workspace/ext-timer-gates/own-final --timer
+  cd /tmp; RUST_MIN_STACK=16777216 CARGO_BUILD_JOBS=1 R01A_HOST_REPO_ROOT=/workspace/veridian-os cargo +nightly-2026-09-02 test -j1 --manifest-path /workspace/ext-timer-gates/own-final/Cargo.toml --lib r_ext_timer -- --nocapture
+Exit0: 15 passed; 0 failed; 2 ignored. Exact successor function and unchanged pin file compiled.
+  python3 docs/verification/run-interrupt-pins.py --repo /workspace/veridian-os --out /workspace/ext-timer-gates/expected-red --timer --ignored
+EXPECTED-RED exit101: 0 passed; 2 failed; 15 filtered. Both assert zero violating edges and remain frozen:
+  defect_m_tmr_6_kernel_deadline_count_write_ignored: F-TMR-6 graph3/3/1, shortest3 [DECISAO] kernel TMICT write in deadline mode.
+  defect_m_tmr_7_timer_delivers_only_to_its_cpu: F-TMR-7 graph3/3/1, shortest3 [DECISAO] VM-wide door broadcasts BSP timer to AP.
+
+PAIRED SELECTED NEIGHBORS -- 15 modules plus source_pins helper tests, unchanged assertion bytes:
+  python3 docs/verification/run-interrupt-pins.py --repo /tmp/ext-cap-base --out /workspace/ext-timer-gates/neighbors-paired-base --timer --siblings
+  python3 docs/verification/run-interrupt-pins.py --repo /workspace/veridian-os --out /workspace/ext-timer-gates/neighbors-head --timer --siblings
+Base exit101: 160 passed/13 failed/2 ignored. Head exit101: 158 passed/15 failed/2 ignored.
+comm -23 base-failed.txt head-failed.txt: 0 healed. comm -13: 2 newly-red:
+  r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes -- sibling scope pin, moving merge-base rejects authorized consumer.rs/rtc.rs edits.
+  r_rev_w10_guest_tick::tests::rev_bookkeeping_end_and_census -- ambient integrator-owned TRACK row census994->995, explicitly expected by brief.
+Existing interrupt graph pins pass; its positional bookkeeping red is pre-existing. No assertion was edited to heal it.
+
+PRODUCTION-EXECUTED BFS, unchanged shared virtq engine and extended interrupt prefix runner:
+  python3 docs/verification/interrupt_projection.py --repo /workspace/veridian-os --harness /workspace/veridian-os --out /workspace/ext-timer-gates/products-final --timer
+  python3 docs/verification/interrupt_projection.py --repo /tmp/ext-cap-base --harness /workspace/veridian-os --out /workspace/ext-timer-gates/pre-paired --timer --pre
+Both exit0; --pre is a witness collector that reports actual violations, not a green invariant assertion.
+  rustc +nightly-2026-09-02 --edition=2024 --cfg 'feature="hypervisor-vmx"' -O /workspace/ext-timer-gates/products-final/production-executed.rs -o /workspace/ext-timer-gates/products-final/products
+Counts/witnesses verbatim below; seven positive products457712 states/457705 transitions/zero violations.
+I1 proven bounded; I2 corrected legal overwrite/coalescing proven; I3 corrected raw-unsigned comparator proven;
+I4 modern per-CPU/HLT proven, legacy recipient refuted F-TMR-7; I5 PIT/RTC debit/UIP proven; I6 full-state exact-prefix determinism proven.
+SPEC-I2/I3/I6 originals each2/2/1, shortest2; counterexamples and corrected rulings preserved in doc.
+BFS max500000 per product; exact prefixes, no quotient; positive terminal reachability is finite-horizon, not scheduling fairness.
+
+ABI/CHECK/FORMATTING:
+  ABI_FREEZE_REPLAY_BASE=353e7add7 bash tools/check-abi-freeze.sh -- exit0 PASS (documented CI PR-base range)
+  bash tools/check-abi-freeze.sh -- exit1 on unbounded history: 5 pre-existing uncovered historical transitions out of110; verbatim abi.log preserved.
+No frozen surface or manifest change; no gate edit. PR range has no manifest-touching commits.
+  cargo +nightly-2026-09-02 check -p vmm_smoke --target x86_64-unknown-none -- exit0, three existing warnings.
+  rustfmt +nightly-2026-09-02 --edition 2024 --check kernel/tests/r01a-host/src/r_ext_timer.rs kernel/tests/r01a-host/src/timer_products.rs kernel/tests/r01a-host/src/interrupt_products.rs -- exit0
+  rustfmt +nightly-2026-09-02 --edition 2024 --check --unstable-features --file-lines <rustfmt-ranges.txt literal JSON> vmm_smoke/src/boot/consumer.rs vmm_smoke/src/boot/rtc.rs -- exit0
+python3 -m py_compile docs/verification/interrupt_projection.py docs/verification/run-interrupt-pins.py -- exit0.
+Scope/ASCII/loader/assertion freeze checks in publication-check.log; zero kernel/src/shared/libveridian bytes.
+
+FEATURED UNION ELF -- FRESH BASE AND FUSED HEAD:
+  CARGO_TARGET_DIR=/workspace/veridian-os/target cargo +nightly-2026-09-02 clean -p vmm_smoke --release --target x86_64-unknown-none
+  CARGO_BUILD_JOBS=1 CARGO_TARGET_DIR=/workspace/veridian-os/target RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" cargo +nightly-2026-09-02 build -p vmm_smoke --target x86_64-unknown-none --release --features w22-virtio-console
+  readelf -lW /workspace/veridian-os/target/x86_64-unknown-none/release/vmm_smoke -- after each fresh build.
+Both188=144+16+11 LOAD pages+16 stack+1DDENV. Per LOAD ceil((va%4096+filesz)/4096); memsz equal on all LOADs.
+Lane demand delta0. Armed base3888/limit4076 retained; provenance clause appended to superset mega-line only.
+Base ELF SHA256=35c2233ce2606c02d7083cacbe4cdb98637d5af2539529e970ef1e82284400e9
+Head ELF SHA256=be4c4d69aa359f0f48eecc24a1e1c672c385a2ac548bb0ed7256e165e038018e
+
+BOUNDS: no live guest; full monolithic suite OOM; finite prefixes; native TSC sampled as input;
+past-wrap epoch speculation corrected; skipped clock intervals/TSC_ADJUST/offsets/real-time accuracy/unbounded fairness not proved;
+RTC IRQ8 physical level/EOI wire bounded F-IRQ-6; first-reset periodic subinterval phase, unsupported RTC timebases/test modes bounded;
+polling MMIO cannot distinguish same-value guest writes; x2APIC mode-transition fidelity, SVM scheduling, arbitrary HPET/PIC mixes bounded.
+Historical ambient w25rtc done: idx=47 ird=0 drd=45 dwr=2 uip=5 bcd=35 sts=5 ram=0 -- old register traffic, not this carrier or periodic IRQ proof.
+
+EVIDENCE ENCODING: every file US-ASCII. Non-ASCII diagnostic bytes/trailing whitespace use reversible display;
+.raw.b64.txt restores complete verbatim raw output: base64 -d < FILE.raw.b64.txt > original.log.
+Raw and display hashes in raw-and-display-hashes.txt. SHA256SUMS.txt hashes all evidence except itself.
+All marks and reports emitted only after their production checks. No guest PASS claimed.
+paired-base-j2.log: raw_sha256=43bcb5d430f128c31bbad2b8a98216cf5099e9f26cb4b439fbf63f8b5ee4ac42 display_sha256=43bcb5d430f128c31bbad2b8a98216cf5099e9f26cb4b439fbf63f8b5ee4ac42
+paired-base-j1.log: raw_sha256=4c1cf3e2fbbcf04f8dd4a46991e3015fdf5bc55a8d82b8f1d570e8dab84beaf3 display_sha256=4c1cf3e2fbbcf04f8dd4a46991e3015fdf5bc55a8d82b8f1d570e8dab84beaf3
+paired-head-j2.log: raw_sha256=d97d68f064d77946790565523f9d2502f7a25e772a14c88fd7b79d8bd00cc6cf display_sha256=d97d68f064d77946790565523f9d2502f7a25e772a14c88fd7b79d8bd00cc6cf
+paired-head-j1.log: raw_sha256=d97d68f064d77946790565523f9d2502f7a25e772a14c88fd7b79d8bd00cc6cf display_sha256=d97d68f064d77946790565523f9d2502f7a25e772a14c88fd7b79d8bd00cc6cf
+own-final.log: raw_sha256=44445a0b923935ba15179db9df3e7cef1f442f98518aaba442500586dfc4aacc display_sha256=44445a0b923935ba15179db9df3e7cef1f442f98518aaba442500586dfc4aacc
+expected-red.log: raw_sha256=1280fc20e81bed3f88d32d6634dc114c0d5db890756888690771590346173698 display_sha256=1280fc20e81bed3f88d32d6634dc114c0d5db890756888690771590346173698
+neighbors-paired-base.log: raw_sha256=c0969025ea6e1018d8af30aa1b53b50a6bfc3a14d409e8b6ae863a3823c94644 display_sha256=c0969025ea6e1018d8af30aa1b53b50a6bfc3a14d409e8b6ae863a3823c94644
+neighbors-head.log: raw_sha256=41dcb78bf07cfdb80257f373590cdf5adeab2999bfae0ee705b7a60e3d51b40f display_sha256=41dcb78bf07cfdb80257f373590cdf5adeab2999bfae0ee705b7a60e3d51b40f
+base-failed.txt: raw_sha256=fb43e9771b0639c029c7029b10d508e2738fcd9332f0facce0de56b9d129e9fa display_sha256=fb43e9771b0639c029c7029b10d508e2738fcd9332f0facce0de56b9d129e9fa
+head-failed.txt: raw_sha256=6b07b97a8f5f8954770b7dc37329f04a984ccdf2d2cabdc3154348208f8fbe6a display_sha256=6b07b97a8f5f8954770b7dc37329f04a984ccdf2d2cabdc3154348208f8fbe6a
+comm-healed.txt: raw_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 display_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+comm-newly-red.txt: raw_sha256=88669bbdeb2e90791d2b5f76350529bb4af2f239219e4e1617dc321550512023 display_sha256=88669bbdeb2e90791d2b5f76350529bb4af2f239219e4e1617dc321550512023
+abi.log: raw_sha256=2f6c96350e0857b4789d9405e8395e2038b1fed36c3ba27948b6ab80d680ff9b display_sha256=c42ed6fe0f0f35d23a5f9a3728a7a719ac95357b1ac8c03476ca3e4121b47f86
+abi-base-history.log: raw_sha256=2f6c96350e0857b4789d9405e8395e2038b1fed36c3ba27948b6ab80d680ff9b display_sha256=c42ed6fe0f0f35d23a5f9a3728a7a719ac95357b1ac8c03476ca3e4121b47f86
+environment.log: raw_sha256=d9b75743407374b0d07922f2a571ca78ce2aeb1e3c7d2f6c4510b5b10036ad8f display_sha256=d9b75743407374b0d07922f2a571ca78ce2aeb1e3c7d2f6c4510b5b10036ad8f
+abi-pr-range.log: raw_sha256=b29472283e25702312fdf205ad521c63da7cdf9307e2097da09c89f5340640c6 display_sha256=fb83a0b08f05769177235bbaf9189c5d5b9634ad70a8bb855814dd7b840e681c
+abi-base-pr-range.log: raw_sha256=b29472283e25702312fdf205ad521c63da7cdf9307e2097da09c89f5340640c6 display_sha256=fb83a0b08f05769177235bbaf9189c5d5b9634ad70a8bb855814dd7b840e681c
+vmm-check.log: raw_sha256=364965240b5507d949f609bda15c5836ccd968e7e0287388036415635576fac9 display_sha256=364965240b5507d949f609bda15c5836ccd968e7e0287388036415635576fac9
+rustfmt-production.log: raw_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 display_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+rustfmt-own.log: raw_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 display_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+rustfmt-ranges.txt: raw_sha256=28af491b8244064f837b550eb6e4db4e9aa98bd0c7476cacb7bb25ed21d612aa display_sha256=28af491b8244064f837b550eb6e4db4e9aa98bd0c7476cacb7bb25ed21d612aa
+publication-check.log: raw_sha256=cbb5b68c9b6eaed3b2e5e7587df89d9ab11c14ab4341e7f1a76bda5b8b44d44f display_sha256=cbb5b68c9b6eaed3b2e5e7587df89d9ab11c14ab4341e7f1a76bda5b8b44d44f
+toolchain.log: raw_sha256=7dd8b61b8606954d65eac7dccd50ea1752a9a3e8bede1c0c56f63e1955cd3d9c display_sha256=7dd8b61b8606954d65eac7dccd50ea1752a9a3e8bede1c0c56f63e1955cd3d9c
+carrier-attempt.log: raw_sha256=6a5a64d0ba7e4e20e035e2a9af94f41e3ebd0aca8efee613bda45558f62e72d5 display_sha256=6a5a64d0ba7e4e20e035e2a9af94f41e3ebd0aca8efee613bda45558f62e72d5
+elf-base-build.log: raw_sha256=678c32874f162d58ade406ba7156dadb7b47f8787035a4c28ddba5bcbcbb576a display_sha256=678c32874f162d58ade406ba7156dadb7b47f8787035a4c28ddba5bcbcbb576a
+elf-head-build.log: raw_sha256=8297994488730c59d80196b95d7f5d2f96d9f53f8874d17597f636ce226d1888 display_sha256=8297994488730c59d80196b95d7f5d2f96d9f53f8874d17597f636ce226d1888
+elf-base-readelf.log: raw_sha256=53e18c4c8dc1ac088b4cc2cf8af62991697bbe6d930781598c6e37380d0949a3 display_sha256=bedf2ce96c131acd433c5a9e22b24fab220d924c4c28b6c7c7b29ffc5cfd6363
+elf-head-readelf.log: raw_sha256=0ec9753ed326d6dbe4a3d81d79071d8552d6bfff273f019821ab0da9d1c23509 display_sha256=abe2da9addc380e0a5b35b8756cd36169500f60e674bb0299ba4958d762b82de
+elf-measure.txt: raw_sha256=463ed7a0a41600468ae383f8dffb2fd25cf3f39f3975dc781cfe29456086a465 display_sha256=463ed7a0a41600468ae383f8dffb2fd25cf3f39f3975dc781cfe29456086a465
+head.log: raw_sha256=46c0db27b23d9a862135c53c1bac798c97ca9fcd682828784519b629eb7454ae display_sha256=46c0db27b23d9a862135c53c1bac798c97ca9fcd682828784519b629eb7454ae
+pre-final.log: raw_sha256=5a363aab7d8b98978cefde74bd0a7a1f4b2b4a43609480d4a3afce4c783196a8 display_sha256=5a363aab7d8b98978cefde74bd0a7a1f4b2b4a43609480d4a3afce4c783196a8
+products-inputs.txt: raw_sha256=08d0d960702d56fb824075f70cc4c757db7b9ba813b6fa65fc35ec87156731b0 display_sha256=08d0d960702d56fb824075f70cc4c757db7b9ba813b6fa65fc35ec87156731b0
+pre-inputs.txt: raw_sha256=de67bff249fea6aea210b061a81b01a817b46976bc45c589b87bd06f85df6859 display_sha256=de67bff249fea6aea210b061a81b01a817b46976bc45c589b87bd06f85df6859
+own-inputs.txt: raw_sha256=ca4ae212c9b1d19708e8c9cb605ceede4ec43f5b248818443d3011b6ec4280a4 display_sha256=ca4ae212c9b1d19708e8c9cb605ceede4ec43f5b248818443d3011b6ec4280a4
+expected-red-inputs.txt: raw_sha256=fbdd375e3e9795b55f98a3bea106020882dcb832318c3813839cdf19667badd8 display_sha256=fbdd375e3e9795b55f98a3bea106020882dcb832318c3813839cdf19667badd8
+neighbors-base-inputs.txt: raw_sha256=0685e351cc2545f2f474e5698a3812c131a5abc463f46b9310f3c96009049a78 display_sha256=0685e351cc2545f2f474e5698a3812c131a5abc463f46b9310f3c96009049a78
+neighbors-head-inputs.txt: raw_sha256=a14c4e561b5bb5e89ec15fc1e0c28ddf0ec2f6723d4d600305471f5d2190031c display_sha256=a14c4e561b5bb5e89ec15fc1e0c28ddf0ec2f6723d4d600305471f5d2190031c
+
+VERBATIM DISPLAY toolchain.log:
+nightly-2026-09-02-x86_64-unknown-linux-gnu (overridden by '/workspace/veridian-os/rust-toolchain.toml')
+rustc 1.100.0-nightly (5db7f4be8 2026-09-01)
+cargo 1.100.0-nightly (e8cb624d5 2026-08-22)
+
+VERBATIM DISPLAY carrier-attempt.log:
+[ERROR] qemu-system-x86_64 not found
+
+VERBATIM DISPLAY publication-check.log:
+PASS: own assertions byte-identical to first-green commit 02373078e; SHA256 4d0612daf6e466763829e59edaa7d0c37f0643e8a4f5e1b75d8a994efe232437
+PASS: zero kernel/src/shared/libveridian bytes in PR range
+PASS: loader prior mega-line preserved; only ASCII provenance append; limit 4076 unchanged
+PASS: sorted MODS/pair ROWS/END module; TRACK rows 994 -> 995
+PASS: added diff lines and own new files US-ASCII
+
+VERBATIM DISPLAY abi-pr-range.log:
+PASS: no manifest-touching commits since 353e7add7 merge-base 353e7add706e \u2014 provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+VERBATIM DISPLAY abi-base-pr-range.log:
+PASS: no manifest-touching commits since 353e7add7 merge-base 353e7add706e \u2014 provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+VERBATIM DISPLAY abi.log tail:
+FAIL: 5 of 110 manifest-touching commit(s) carry uncovered drift
+
+VERBATIM DISPLAY vmm-check.log tail:
+     |     ^^^^^^^^^^
+
+warning: `vmm_smoke` (bin "vmm_smoke") generated 3 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.19s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+
+VERBATIM DISPLAY own-final.log tail:
+test r_ext_timer::tests::production_body_identity_and_shared_engine ... ok
+test r_ext_timer::tests::literal_source_scope_window ... ok
+
+test result: ok. 15 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 7.90s
+
+
+VERBATIM DISPLAY expected-red.log tail:
+failures:
+
+failures:
+    r_ext_timer::tests::defect_m_tmr_6_kernel_deadline_count_write_ignored
+    r_ext_timer::tests::defect_m_tmr_7_timer_delivers_only_to_its_cpu
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 15 filtered out; finished in 5.93s
+
+error: test failed, to rerun pass `--lib`
+
+VERBATIM DISPLAY neighbors-paired-base.log tail:
+
+failures:
+    r_corr_w10_guest_tick::tests::corr_rev6_tmcct_wrap_is_modular
+    r_corr_w12_pit_rtc::tests::corr_bookkeeping
+    r_corr_w24_guest_tick::tests::corr_rev4_authored_bytes_ascii
+    r_corr_w24_guest_tick::tests::corr_scope_is_test_domain
+    r_ext_interrupt_correctness::tests::bookkeeping_successor_hatch
+    r_rev_w10_guest_tick::tests::defect_m_w10gt_rev6_tmcct_periodic_wrap_underflow
+    r_rev_w25_rtc_wallclock::tests::stage_span_reaim_and_denial
+    r_w10_guest_tick::tests::evidence_and_bookkeeping
+    r_w11_hpet_ioapic::tests::evidence_and_bookkeeping
+    r_w12_pit_rtc::tests::evidence_and_bookkeeping
+    r_w13_self_ipi::tests::evidence_and_bookkeeping
+    r_w24_guest_tick::tests::consumer_model_faithful_tsc_deadline
+    r_w25_rtc_wallclock::tests::stage_span_reaim_holds
+
+test result: FAILED. 160 passed; 13 failed; 2 ignored; 0 measured; 0 filtered out; finished in 23.82s
+
+error: test failed, to rerun pass `--lib`
+
+VERBATIM DISPLAY neighbors-head.log tail:
+
+failures:
+    r_corr_w10_guest_tick::tests::corr_rev6_tmcct_wrap_is_modular
+    r_corr_w12_pit_rtc::tests::corr_bookkeeping
+    r_corr_w24_guest_tick::tests::corr_rev4_authored_bytes_ascii
+    r_corr_w24_guest_tick::tests::corr_scope_is_test_domain
+    r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+    r_ext_interrupt_correctness::tests::bookkeeping_successor_hatch
+    r_rev_w10_guest_tick::tests::defect_m_w10gt_rev6_tmcct_periodic_wrap_underflow
+    r_rev_w10_guest_tick::tests::rev_bookkeeping_end_and_census
+    r_rev_w25_rtc_wallclock::tests::stage_span_reaim_and_denial
+    r_w10_guest_tick::tests::evidence_and_bookkeeping
+    r_w11_hpet_ioapic::tests::evidence_and_bookkeeping
+    r_w12_pit_rtc::tests::evidence_and_bookkeeping
+    r_w13_self_ipi::tests::evidence_and_bookkeeping
+    r_w24_guest_tick::tests::consumer_model_faithful_tsc_deadline
+    r_w25_rtc_wallclock::tests::stage_span_reaim_holds
+
+test result: FAILED. 158 passed; 15 failed; 2 ignored; 0 measured; 0 filtered out; finished in 23.95s
+
+error: test failed, to rerun pass `--lib`
+
+VERBATIM DISPLAY paired-base-j2.log tail:
+warning: `r01a-host-invariants` (lib test) generated 583 warnings (5 duplicates) (run `cargo fix --lib -p r01a-host-invariants --tests` to apply 148 suggestions)
+error: could not compile `r01a-host-invariants` (lib test); 583 warnings emitted
+
+Caused by:
+  process didn't exit successfully: `/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/bin/rustc --crate-name r01a_host_invariants --edition=2024 src/lib.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat --emit=dep-info,link -C embed-bitcode=no -C debuginfo=2 --test --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values("pci-program", "r01b-runtime-ipc"))' -C metadata=5740d608c1ac7c8e -C extra-filename=-f26cb2a8cd7178a2 --out-dir /workspace/ext-interrupt-full-host/debug/build/r01a-host-invariants/f26cb2a8cd7178a2/out -C incremental=/workspace/ext-interrupt-full-host/debug/incremental -L dependency=/workspace/ext-interrupt-full-host/debug/build/byteorder/7b2246451a749927/out -L dependency=/workspace/ext-interrupt-full-host/debug/build/hash32/f249c69d723a1c9e/out -L dependency=/workspace/ext-interrupt-full-host/debug/build/heapless/1dab71c1925577ef/out -L dependency=/workspace/ext-interrupt-full-host/debug/build/microtensor-kv-cache/0a24fb000cec41f8/out -L dependency=/workspace/ext-interrupt-full-host/debug/build/stable_deref_trait/d13fd163da2fc199/out -L dependency=/workspace/ext-interrupt-full-host/debug/build/veridian-ipc-model/ce1f0d47ff4e89bf/out --extern heapless=/workspace/ext-interrupt-full-host/debug/build/heapless/1dab71c1925577ef/out/libheapless-1dab71c1925577ef.rlib --extern heapless=/workspace/ext-interrupt-full-host/debug/build/heapless/1dab71c1925577ef/out/libheapless-1dab71c1925577ef.rmeta --extern microtensor_kv_cache=/workspace/ext-interrupt-full-host/debug/build/microtensor-kv-cache/0a24fb000cec41f8/out/libmicrotensor_kv_cache-0a24fb000cec41f8.rlib --extern microtensor_kv_cache=/workspace/ext-interrupt-full-host/debug/build/microtensor-kv-cache/0a24fb000cec41f8/out/libmicrotensor_kv_cache-0a24fb000cec41f8.rmeta --extern veridian_ipc_model=/workspace/ext-interrupt-full-host/debug/build/veridian-ipc-model/ce1f0d47ff4e89bf/out/libveridian_ipc_model-ce1f0d47ff4e89bf.rlib --extern veridian_ipc_model=/workspace/ext-interrupt-full-host/debug/build/veridian-ipc-model/ce1f0d47ff4e89bf/out/libveridian_ipc_model-ce1f0d47ff4e89bf.rmeta` (signal: 9, SIGKILL: kill)
+
+VERBATIM DISPLAY paired-base-j1.log tail:
+warning: `r01a-host-invariants` (lib test) generated 591 warnings (5 duplicates) (run `cargo fix --lib -p r01a-host-invariants --tests` to apply 156 suggestions)
+error: could not compile `r01a-host-invariants` (lib test); 591 warnings emitted
+
+Caused by:
+  process didn't exit successfully: `/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/bin/rustc --crate-name r01a_host_invariants --edition=2024 src/lib.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat --emit=dep-info,link -C embed-bitcode=no -C debuginfo=2 --test --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values("pci-program", "r01b-runtime-ipc"))' -C metadata=5740d608c1ac7c8e -C extra-filename=-f26cb2a8cd7178a2 --out-dir /workspace/ext-interrupt-full-host/debug/build/r01a-host-invariants/f26cb2a8cd7178a2/out -C incremental=/workspace/ext-interrupt-full-host/debug/incremental -L dependency=/workspace/ext-interrupt-full-host/debug/build/byteorder/7b2246451a749927/out -L dependency=/workspace/ext-interrupt-full-host/debug/build/hash32/f249c69d723a1c9e/out -L dependency=/workspace/ext-interrupt-full-host/debug/build/heapless/1dab71c1925577ef/out -L dependency=/workspace/ext-interrupt-full-host/debug/build/microtensor-kv-cache/0a24fb000cec41f8/out -L dependency=/workspace/ext-interrupt-full-host/debug/build/stable_deref_trait/d13fd163da2fc199/out -L dependency=/workspace/ext-interrupt-full-host/debug/build/veridian-ipc-model/ce1f0d47ff4e89bf/out --extern heapless=/workspace/ext-interrupt-full-host/debug/build/heapless/1dab71c1925577ef/out/libheapless-1dab71c1925577ef.rlib --extern heapless=/workspace/ext-interrupt-full-host/debug/build/heapless/1dab71c1925577ef/out/libheapless-1dab71c1925577ef.rmeta --extern microtensor_kv_cache=/workspace/ext-interrupt-full-host/debug/build/microtensor-kv-cache/0a24fb000cec41f8/out/libmicrotensor_kv_cache-0a24fb000cec41f8.rlib --extern microtensor_kv_cache=/workspace/ext-interrupt-full-host/debug/build/microtensor-kv-cache/0a24fb000cec41f8/out/libmicrotensor_kv_cache-0a24fb000cec41f8.rmeta --extern veridian_ipc_model=/workspace/ext-interrupt-full-host/debug/build/veridian-ipc-model/ce1f0d47ff4e89bf/out/libveridian_ipc_model-ce1f0d47ff4e89bf.rlib --extern veridian_ipc_model=/workspace/ext-interrupt-full-host/debug/build/veridian-ipc-model/ce1f0d47ff4e89bf/out/libveridian_ipc_model-ce1f0d47ff4e89bf.rmeta` (signal: 9, SIGKILL: kill)
+
+VERBATIM DISPLAY paired-head-j2.log tail:
+warning: `r01a-host-invariants` (lib test) generated 591 warnings (5 duplicates) (run `cargo fix --lib -p r01a-host-invariants --tests` to apply 156 suggestions)
+error: could not compile `r01a-host-invariants` (lib test); 591 warnings emitted
+
+Caused by:
+  process didn't exit successfully: `/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/bin/rustc --crate-name r01a_host_invariants --edition=2024 src/lib.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat --emit=dep-info,link -C embed-bitcode=no -C debuginfo=2 --test --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values("pci-program", "r01b-runtime-ipc"))' -C metadata=7efa19b65e2739a0 -C extra-filename=-28f475d31176605f --out-dir /workspace/ext-interrupt-full-host/debug/build/r01a-host-invariants/28f475d31176605f/out -C incremental=/workspace/ext-interrupt-full-host/debug/incremental -L dependency=/workspace/ext-interrupt-full-host/debug/build/byteorder/7b2246451a749927/out -L dependency=/workspace/ext-interrupt-full-host/debug/build/hash32/f249c69d723a1c9e/out -L dependency=/workspace/ext-interrupt-full-host/debug/build/heapless/1dab71c1925577ef/out -L dependency=/workspace/ext-interrupt-full-host/debug/build/microtensor-kv-cache/51fe943c0552dcfb/out -L dependency=/workspace/ext-interrupt-full-host/debug/build/stable_deref_trait/d13fd163da2fc199/out -L dependency=/workspace/ext-interrupt-full-host/debug/build/veridian-ipc-model/4d30344c1da54f3d/out --extern heapless=/workspace/ext-interrupt-full-host/debug/build/heapless/1dab71c1925577ef/out/libheapless-1dab71c1925577ef.rlib --extern heapless=/workspace/ext-interrupt-full-host/debug/build/heapless/1dab71c1925577ef/out/libheapless-1dab71c1925577ef.rmeta --extern microtensor_kv_cache=/workspace/ext-interrupt-full-host/debug/build/microtensor-kv-cache/51fe943c0552dcfb/out/libmicrotensor_kv_cache-51fe943c0552dcfb.rlib --extern microtensor_kv_cache=/workspace/ext-interrupt-full-host/debug/build/microtensor-kv-cache/51fe943c0552dcfb/out/libmicrotensor_kv_cache-51fe943c0552dcfb.rmeta --extern veridian_ipc_model=/workspace/ext-interrupt-full-host/debug/build/veridian-ipc-model/4d30344c1da54f3d/out/libveridian_ipc_model-4d30344c1da54f3d.rlib --extern veridian_ipc_model=/workspace/ext-interrupt-full-host/debug/build/veridian-ipc-model/4d30344c1da54f3d/out/libveridian_ipc_model-4d30344c1da54f3d.rmeta` (signal: 9, SIGKILL: kill)
+
+VERBATIM DISPLAY paired-head-j1.log tail:
+warning: `r01a-host-invariants` (lib test) generated 591 warnings (5 duplicates) (run `cargo fix --lib -p r01a-host-invariants --tests` to apply 156 suggestions)
+error: could not compile `r01a-host-invariants` (lib test); 591 warnings emitted
+
+Caused by:
+  process didn't exit successfully: `/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/bin/rustc --crate-name r01a_host_invariants --edition=2024 src/lib.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat --emit=dep-info,link -C embed-bitcode=no -C debuginfo=2 --test --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values("pci-program", "r01b-runtime-ipc"))' -C metadata=7efa19b65e2739a0 -C extra-filename=-28f475d31176605f --out-dir /workspace/ext-interrupt-full-host/debug/build/r01a-host-invariants/28f475d31176605f/out -C incremental=/workspace/ext-interrupt-full-host/debug/incremental -L dependency=/workspace/ext-interrupt-full-host/debug/build/byteorder/7b2246451a749927/out -L dependency=/workspace/ext-interrupt-full-host/debug/build/hash32/f249c69d723a1c9e/out -L dependency=/workspace/ext-interrupt-full-host/debug/build/heapless/1dab71c1925577ef/out -L dependency=/workspace/ext-interrupt-full-host/debug/build/microtensor-kv-cache/51fe943c0552dcfb/out -L dependency=/workspace/ext-interrupt-full-host/debug/build/stable_deref_trait/d13fd163da2fc199/out -L dependency=/workspace/ext-interrupt-full-host/debug/build/veridian-ipc-model/4d30344c1da54f3d/out --extern heapless=/workspace/ext-interrupt-full-host/debug/build/heapless/1dab71c1925577ef/out/libheapless-1dab71c1925577ef.rlib --extern heapless=/workspace/ext-interrupt-full-host/debug/build/heapless/1dab71c1925577ef/out/libheapless-1dab71c1925577ef.rmeta --extern microtensor_kv_cache=/workspace/ext-interrupt-full-host/debug/build/microtensor-kv-cache/51fe943c0552dcfb/out/libmicrotensor_kv_cache-51fe943c0552dcfb.rlib --extern microtensor_kv_cache=/workspace/ext-interrupt-full-host/debug/build/microtensor-kv-cache/51fe943c0552dcfb/out/libmicrotensor_kv_cache-51fe943c0552dcfb.rmeta --extern veridian_ipc_model=/workspace/ext-interrupt-full-host/debug/build/veridian-ipc-model/4d30344c1da54f3d/out/libveridian_ipc_model-4d30344c1da54f3d.rlib --extern veridian_ipc_model=/workspace/ext-interrupt-full-host/debug/build/veridian-ipc-model/4d30344c1da54f3d/out/libveridian_ipc_model-4d30344c1da54f3d.rmeta` (signal: 9, SIGKILL: kill)
+
+VERBATIM DISPLAY elf-base-build.log tail:
+
+warning: `vmm_smoke` (bin "vmm_smoke") generated 3 warnings
+    Finished `release` profile [optimized] target(s) in 19.30s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+
+VERBATIM DISPLAY elf-head-build.log tail:
+
+warning: `vmm_smoke` (bin "vmm_smoke") generated 3 warnings
+    Finished `release` profile [optimized] target(s) in 40.60s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+
+VERBATIM DISPLAY elf-base-readelf.log:
+
+Elf file type is EXEC (Executable file)
+Entry point 0x46fb95
+There are 3 program headers, starting at offset 64
+
+Program Headers:
+  Type           Offset   VirtAddr           PhysAddr           FileSiz  MemSiz   Flg Align
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x090000 0x090000 R E 0x1000
+  LOAD           0x091000 0x0000000000490000 0x0000000000490000 0x00fac0 0x00fac0 R   0x1000
+  LOAD           0x0a1000 0x00000000004a0000 0x00000000004a0000 0x00a9c8 0x00a9c8 RW  0x1000
+
+ Section to Segment mapping:
+  Segment Sections...
+   00     .text
+   01     .echo_srv.text .registry_srv.text .shmem_srv.text .console_srv.text .shell.text .rodata
+   02     .data .got
+
+VERBATIM DISPLAY elf-head-readelf.log:
+
+Elf file type is EXEC (Executable file)
+Entry point 0x46fca7
+There are 3 program headers, starting at offset 64
+
+Program Headers:
+  Type           Offset   VirtAddr           PhysAddr           FileSiz  MemSiz   Flg Align
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x090000 0x090000 R E 0x1000
+  LOAD           0x091000 0x0000000000490000 0x0000000000490000 0x00fac0 0x00fac0 R   0x1000
+  LOAD           0x0a1000 0x00000000004a0000 0x00000000004a0000 0x00a9c8 0x00a9c8 RW  0x1000
+
+ Section to Segment mapping:
+  Segment Sections...
+   00     .text
+   01     .echo_srv.text .registry_srv.text .shmem_srv.text .console_srv.text .shell.text .rodata
+   02     .data .got
+
+VERBATIM DISPLAY head.log:
+F-TMR-1 count registers: 3 states; 2 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+F-TMR-1 count registers: 0 states cannot reach a terminal via safe edges
+F-TMR-2 MMIO zero stop: 3 states; 2 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+F-TMR-2 MMIO zero stop: 0 states cannot reach a terminal via safe edges
+F-TMR-3 RTC RS1: 4 states; 3 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+F-TMR-3 RTC RS1: 0 states cannot reach a terminal via safe edges
+F-TMR-3 RTC RS2: 4 states; 3 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+F-TMR-3 RTC RS2: 0 states cannot reach a terminal via safe edges
+F-TMR-4 RTC rate phase: 4 states; 3 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+F-TMR-4 RTC rate phase: 0 states cannot reach a terminal via safe edges
+F-TMR-5 RTC divider reset: 5 states; 4 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+F-TMR-5 RTC divider reset: 0 states cannot reach a terminal via safe edges
+F-TMR-8 past deadline arm: 3 states; 2 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+F-TMR-8 past deadline arm: 0 states cannot reach a terminal via safe edges
+WITNESS F-TMR-6 kernel count mode: F-TMR-6 kernel TMICT accepted in deadline mode then fired in count mode; 3 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+  3: action=0 prefix=[0, 0]
+F-TMR-6 kernel count mode: 3 states; 3 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-TMR-6 kernel count mode: 3 states cannot reach a terminal via safe edges
+WITNESS F-TMR-7 timer recipient: F-TMR-7 BSP deadline delivered on AP via VM-wide broadcast door; 3 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+  3: action=0 prefix=[0, 0]
+F-TMR-7 timer recipient: 3 states; 3 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-TMR-7 timer recipient: 3 states cannot reach a terminal via safe edges
+WITNESS SPEC I2 overwrite: SPEC-I2: hardware permits overwrite before expiry; original always-fires-before-rearm false; 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+SPEC I2 overwrite: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+SPEC I2 overwrite: 2 states cannot reach a terminal via safe edges
+WITNESS SPEC I3 unsigned wrap: SPEC-I3: small raw unsigned deadline is already past, not a post-wrap epoch; 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+SPEC I3 unsigned wrap: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+SPEC I3 unsigned wrap: 2 states cannot reach a terminal via safe edges
+WITNESS SPEC I6 omitted pending: SPEC-I6: identical armed-set/advance omits accepted pending state; 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+SPEC I6 omitted pending: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+SPEC I6 omitted pending: 2 states cannot reach a terminal via safe edges
+TMR deadline windows: 149797 states; 149796 transitions; 0 violations; 6005 completion edges; 8564 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 131072 terminal states
+TMR deadline windows: 0 states cannot reach a terminal via safe edges
+TMR PIT debit: 12497 states; 12496 transitions; 0 violations; 0 completion edges; 33845164 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 10000 terminal states
+TMR PIT debit: 0 states cannot reach a terminal via safe edges
+TMR RTC divider UIP: 99521 states; 99520 transitions; 0 violations; 0 completion edges; 32231268 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 82944 terminal states
+TMR RTC divider UIP: 0 states cannot reach a terminal via safe edges
+TMR source door composition: 18725 states; 18724 transitions; 0 violations; 12872 completion edges; 1204 fired edges; 3476 suppressed edges; 0 reset edges; 2340 rejection edges; 16384 terminal states
+TMR source door composition: 0 states cannot reach a terminal via safe edges
+TMR two-vCPU deadlines HLT: 177157 states; 177156 transitions; 0 violations; 0 completion edges; 216 fired edges; 0 suppressed edges; 0 reset edges; 198 rejection edges; 161051 terminal states
+TMR two-vCPU deadlines HLT: 0 states cannot reach a terminal via safe edges
+TMR prior findings corrected DCR: 5 states; 4 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+TMR prior findings corrected DCR: 0 states cannot reach a terminal via safe edges
+TMR HZ absolute pacing: 10 states; 9 transitions; 0 violations; 8 completion edges; 8 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+TMR HZ absolute pacing: 0 states cannot reach a terminal via safe edges
+
+VERBATIM DISPLAY pre-final.log:
+WITNESS F-TMR-1 count registers: F-TMR-1 TSC-deadline count-register semantics; 1 transitions
+  1: production configuration seed=0
+F-TMR-1 count registers: 1 states; 1 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-TMR-1 count registers: 1 states cannot reach a terminal via safe edges
+WITNESS F-TMR-2 MMIO zero stop: F-TMR-2 observed MMIO zero failed to stop the count timer; 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+F-TMR-2 MMIO zero stop: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-TMR-2 MMIO zero stop: 2 states cannot reach a terminal via safe edges
+WITNESS F-TMR-3 RTC RS1: F-TMR-3 RTC rate1/2 periodic expiry missing; 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+F-TMR-3 RTC RS1: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-TMR-3 RTC RS1: 2 states cannot reach a terminal via safe edges
+WITNESS F-TMR-3 RTC RS2: F-TMR-3 RTC rate1/2 periodic expiry missing; 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+F-TMR-3 RTC RS2: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-TMR-3 RTC RS2: 2 states cannot reach a terminal via safe edges
+WITNESS F-TMR-4 RTC rate phase: F-TMR-4 rate change fabricated a burst without clocks; 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+F-TMR-4 RTC rate phase: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-TMR-4 RTC rate phase: 2 states cannot reach a terminal via safe edges
+WITNESS F-TMR-5 RTC divider reset: F-TMR-5 RTC divider reset did not halt the chain; 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+F-TMR-5 RTC divider reset: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-TMR-5 RTC divider reset: 2 states cannot reach a terminal via safe edges
+WITNESS F-TMR-8 past deadline arm: F-TMR-8 past arm missed eligibility before clock wrap; 1 transitions
+  1: production configuration seed=0
+F-TMR-8 past deadline arm: 1 states; 1 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-TMR-8 past deadline arm: 1 states cannot reach a terminal via safe edges
+WITNESS F-TMR-6 kernel count mode: F-TMR-6 kernel TMICT accepted in deadline mode then fired in count mode; 3 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+  3: action=0 prefix=[0, 0]
+F-TMR-6 kernel count mode: 3 states; 3 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-TMR-6 kernel count mode: 3 states cannot reach a terminal via safe edges
+WITNESS F-TMR-7 timer recipient: F-TMR-7 BSP deadline delivered on AP via VM-wide broadcast door; 3 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+  3: action=0 prefix=[0, 0]
+F-TMR-7 timer recipient: 3 states; 3 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-TMR-7 timer recipient: 3 states cannot reach a terminal via safe edges
+WITNESS SPEC I2 overwrite: SPEC-I2: hardware permits overwrite before expiry; original always-fires-before-rearm false; 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+SPEC I2 overwrite: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+SPEC I2 overwrite: 2 states cannot reach a terminal via safe edges
+WITNESS SPEC I3 unsigned wrap: SPEC-I3: small raw unsigned deadline is already past, not a post-wrap epoch; 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+SPEC I3 unsigned wrap: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+SPEC I3 unsigned wrap: 2 states cannot reach a terminal via safe edges
+WITNESS SPEC I6 omitted pending: SPEC-I6: identical armed-set/advance omits accepted pending state; 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+SPEC I6 omitted pending: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+SPEC I6 omitted pending: 2 states cannot reach a terminal via safe edges
+
+RUSTFMT SUCCESS: both rustfmt logs are empty after exit0.

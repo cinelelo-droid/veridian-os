@@ -1,0 +1,4 @@
+/sys/fs/cgroup/memory.max: 8589934592
+/sys/fs/cgroup/memory.peak: 8590073856
+/dev/kvm exists: False
+qemu-system-x86_64 available: False

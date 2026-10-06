@@ -1,0 +1,58 @@
+{
+  "base": {
+    "tree": "353e7add706e6de832a82a0f430aa7eeab798fb5",
+    "loads": [
+      {
+        "va": 4194304,
+        "filesz": 589824,
+        "memsz": 589824,
+        "pages_filesz": 144,
+        "pages_memsz": 144
+      },
+      {
+        "va": 4784128,
+        "filesz": 64192,
+        "memsz": 64192,
+        "pages_filesz": 16,
+        "pages_memsz": 16
+      },
+      {
+        "va": 4849664,
+        "filesz": 43464,
+        "memsz": 43464,
+        "pages_filesz": 11,
+        "pages_memsz": 11
+      }
+    ],
+    "demand": 188,
+    "memsz_demand": 188
+  },
+  "head": {
+    "tree": "25fa9e3b53fbab279198326bd957a7d93e1b5f31",
+    "loads": [
+      {
+        "va": 4194304,
+        "filesz": 589824,
+        "memsz": 589824,
+        "pages_filesz": 144,
+        "pages_memsz": 144
+      },
+      {
+        "va": 4784128,
+        "filesz": 64192,
+        "memsz": 64192,
+        "pages_filesz": 16,
+        "pages_memsz": 16
+      },
+      {
+        "va": 4849664,
+        "filesz": 43464,
+        "memsz": 43464,
+        "pages_filesz": 11,
+        "pages_memsz": 11
+      }
+    ],
+    "demand": 188,
+    "memsz_demand": 188
+  }
+}

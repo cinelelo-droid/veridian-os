@@ -11,6 +11,8 @@ Branch `feat/ext-timer-correctness`; PR base `wave1/integration`.
 Baseline `11ce31ceac1a6cb78b05f5a19b6a237e77c067fc`; implementation source
 head `43a32475c13a2c72c928c1f5ff10bcdc5b076b50`. The pin uses this literal
 window; publication commits and an incoming integration merge do not move it.
+Final gate/paired base is integration `353e7add706e`, fused before measuring;
+its incoming changes did not alter any production timer proof input.
 Only `vmm_smoke/src/boot/{consumer,rtc}.rs` changed in production.
 Kernel, shared, and libveridian implementation bytes remain unchanged.
 Kernel APIC runtime and VM-door bodies are read-only proof inputs.
@@ -161,6 +163,9 @@ level/EOI/deassert semantics remain bounded by F-IRQ-6's kernel bridge.
 Unsupported RTC divider base frequencies/test modes, skipped pre-wrap samples,
 TSC_ADJUST/offsets, physical timer accuracy, unbounded fairness, SVM entry,
 and arbitrary HPET/PIC producer mixes are not proved.
+RTC reset release is checked over a complete periodic interval and at the
+first half-second calendar/UIP boundary; the sub-period phase of the first
+periodic IRQ after reset release is not proved.
 
 Historical ambient `w25rtc done: idx=47 ird=0 drd=45 dwr=2 uip=5
 bcd=35 sts=5 ram=0` is disclosed verbatim from
@@ -177,8 +182,66 @@ is exercised explicitly as expected-red. Bookkeeping uses sorted MODS,
 pair-adjacent ROWS, END module and tracker row, successor prefix admits,
 and two evidence negations.
 
+Selected unchanged neighbors, paired at integration `353e7add7`: base
+160 passed / 13 failed / 2 ignored; head 158 passed / 15 failed / 2 ignored.
+Zero healed; exactly two newly red, both classified below. All inherited
+13 reds are enumerated in `base-failed.txt`; no existing assertion was edited.
+The unchanged interrupt graph pins remain green; their already-red positional
+bookkeeping pin remains red.
+
+| Newly red pin | Sanctioned classification |
+| --- | --- |
+| `r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes` | Sibling scope pin uses a moving merge-base and rejects this authorized lane's `consumer.rs`/`rtc.rs` production changes. No correction-lane assertion is changed. |
+| `r_rev_w10_guest_tick::tests::rev_bookkeeping_end_and_census` | Ambient integrator-owned TRACK-U census literal 994 versus 995 after this END row. Explicitly expected by the brief; retain unchanged. |
+
+The PR-range ABI gate passes with `ABI_FREEZE_REPLAY_BASE=353e7add7`, the
+script's documented CI PR-base bound: frozen surface identical and no
+manifest-touching commits in the range. The unbounded-history invocation
+also ran; it fails on five pre-existing uncovered historical transitions
+out of 110 manifest-touching commits. That history failure is preserved
+in `abi.log`; no manifest, amendment, frozen surface, or gate was edited.
+The target check passes with three existing warnings.
+
+Full paired-suite bound: both base and head monolithic lib compilation are
+SIGKILLed at `CARGO_BUILD_JOBS=2` / `-j2` and again at 1 / `-j1` (exit 101).
+The unchanged own module and the selected neighbors above are the permitted
+fallback. Full paired red sets and an exhaustive newly-red classification
+are unavailable; no full-suite zero-healed verdict is claimed. The integrator
+must rerun the monolithic suite at merge. The runner cgroup limit is 8 GiB.
+
+Fresh featured union builds at paired base `353e7add706e6de832a82a0f430aa7eeab798fb5`
+and fused corrected tree `25fa9e3b53fbab279198326bd957a7d93e1b5f31` use
+agent.ld, `w22-virtio-console`, and the exact lane RUSTFLAGS in the sidecar.
+Each fresh build follows a root-package clean to prevent cross-checkout reuse.
+Both ELFs have 144 + 16 + 11 = 171 PT_LOAD pages, plus 16 stack + 1 DDENV:
+demand 188. `ceil((va % 4096 + filesz) / 4096)` equals the memsz calculation
+on every LOAD. Lane page delta zero. Inherited base 3888 / limit 4076
+already supplies 188 slots; only a provenance clause is appended to the
+existing mega-line. Its limit and every prior clause are preserved.
+Base ELF SHA256 `35c2233ce2606c02d7083cacbe4cdb98637d5af2539529e970ef1e82284400e9`;
+head ELF SHA256 `be4c4d69aa359f0f48eecc24a1e1c672c385a2ac548bb0ed7256e165e038018e`.
+
+The carrier script was attempted once. It exits 1 with
+`[ERROR] qemu-system-x86_64 not found`; independent inspection also confirms
+no `/dev/kvm`. `carrier unavailable: no /dev/kvm`; guest-mark coverage:
+not-run. The production-executed products substitute for the unavailable
+guest run; none of their marks claims guest execution.
+
 The paired monolithic suite, selected-neighbor red sets, ABI check, target
 check, featured ELF measurement, carrier attempt, hashes, exact commands,
 and verbatim gate tails are recorded in `kernel/logs/ext-timer-correctness/cmd.txt`.
-Gate outcomes and final merged-tree measurement will be inserted after
-execution; no unexecuted gate is declared passing.
+
+Evidence SHA256:
+
+| Artifact | SHA256 |
+| --- | --- |
+| `head.log` | `46c0db27b23d9a862135c53c1bac798c97ca9fcd682828784519b629eb7454ae` |
+| `pre-final.log` | `5a363aab7d8b98978cefde74bd0a7a1f4b2b4a43609480d4a3afce4c783196a8` |
+| `cmd.txt` | `eb65ac1b7bdeb5b35dd669a531791157eb711e581de579b81fcd52eaf7d76d45` |
+
+All evidence is US-ASCII. When diagnostic bytes or trailing whitespace need
+display normalization, `.raw.b64.txt` retains the entire lossless original;
+`raw-and-display-hashes.txt` records both hashes. The sidecar's tails use
+that reversible display encoding. `SHA256SUMS.txt` hashes every evidence
+artifact except itself. `executed-binary-hashes.txt` records the actual
+executed product binaries and fresh ELF hashes.

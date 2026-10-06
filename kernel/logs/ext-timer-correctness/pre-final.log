@@ -1,0 +1,60 @@
+WITNESS F-TMR-1 count registers: F-TMR-1 TSC-deadline count-register semantics; 1 transitions
+  1: production configuration seed=0
+F-TMR-1 count registers: 1 states; 1 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-TMR-1 count registers: 1 states cannot reach a terminal via safe edges
+WITNESS F-TMR-2 MMIO zero stop: F-TMR-2 observed MMIO zero failed to stop the count timer; 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+F-TMR-2 MMIO zero stop: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-TMR-2 MMIO zero stop: 2 states cannot reach a terminal via safe edges
+WITNESS F-TMR-3 RTC RS1: F-TMR-3 RTC rate1/2 periodic expiry missing; 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+F-TMR-3 RTC RS1: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-TMR-3 RTC RS1: 2 states cannot reach a terminal via safe edges
+WITNESS F-TMR-3 RTC RS2: F-TMR-3 RTC rate1/2 periodic expiry missing; 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+F-TMR-3 RTC RS2: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-TMR-3 RTC RS2: 2 states cannot reach a terminal via safe edges
+WITNESS F-TMR-4 RTC rate phase: F-TMR-4 rate change fabricated a burst without clocks; 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+F-TMR-4 RTC rate phase: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-TMR-4 RTC rate phase: 2 states cannot reach a terminal via safe edges
+WITNESS F-TMR-5 RTC divider reset: F-TMR-5 RTC divider reset did not halt the chain; 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+F-TMR-5 RTC divider reset: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-TMR-5 RTC divider reset: 2 states cannot reach a terminal via safe edges
+WITNESS F-TMR-8 past deadline arm: F-TMR-8 past arm missed eligibility before clock wrap; 1 transitions
+  1: production configuration seed=0
+F-TMR-8 past deadline arm: 1 states; 1 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-TMR-8 past deadline arm: 1 states cannot reach a terminal via safe edges
+WITNESS F-TMR-6 kernel count mode: F-TMR-6 kernel TMICT accepted in deadline mode then fired in count mode; 3 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+  3: action=0 prefix=[0, 0]
+F-TMR-6 kernel count mode: 3 states; 3 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-TMR-6 kernel count mode: 3 states cannot reach a terminal via safe edges
+WITNESS F-TMR-7 timer recipient: F-TMR-7 BSP deadline delivered on AP via VM-wide broadcast door; 3 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+  3: action=0 prefix=[0, 0]
+F-TMR-7 timer recipient: 3 states; 3 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-TMR-7 timer recipient: 3 states cannot reach a terminal via safe edges
+WITNESS SPEC I2 overwrite: SPEC-I2: hardware permits overwrite before expiry; original always-fires-before-rearm false; 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+SPEC I2 overwrite: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+SPEC I2 overwrite: 2 states cannot reach a terminal via safe edges
+WITNESS SPEC I3 unsigned wrap: SPEC-I3: small raw unsigned deadline is already past, not a post-wrap epoch; 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+SPEC I3 unsigned wrap: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+SPEC I3 unsigned wrap: 2 states cannot reach a terminal via safe edges
+WITNESS SPEC I6 omitted pending: SPEC-I6: identical armed-set/advance omits accepted pending state; 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+SPEC I6 omitted pending: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+SPEC I6 omitted pending: 2 states cannot reach a terminal via safe edges
