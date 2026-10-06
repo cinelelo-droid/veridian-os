@@ -1513,3 +1513,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/w25-process-vm/).
 !kernel/logs/w25-process-vm/**/*.log
 !kernel/logs/w25-process-vm/**/*.txt
+
+# w25-keyctl lane evidence (carrier log + cmd.txt live under
+# kernel/logs/w25-keyctl/).
+!kernel/logs/w25-keyctl/**/*.log
+!kernel/logs/w25-keyctl/**/*.txt

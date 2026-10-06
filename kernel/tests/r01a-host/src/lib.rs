@@ -12442,6 +12442,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_inotify", /* Re-aim (w25-inotify): this lane's pin mod admitted sorted */
         "r_w25_io_uring", /* Re-aim (w25-io-uring): this lane's pin mod admitted sorted */
         "r_w25_ipv6", /* Re-aim (w25-ipv6): this lane's pin mod admitted sorted */
+        "r_w25_keyctl", /* Re-aim (w25-keyctl): this lane's pin mod admitted sorted */
         "r_w25_landlock", /* Re-aim (w25-landlock): this lane's pin mod admitted sorted */
         "r_w25_memfd_seal", /* Re-aim (w25-memfd-seal): this lane's pin mod admitted sorted */
         "r_w25_mmap_fault", /* Re-aim (w25-mmap-fault): this lane's pin mod admitted sorted */
@@ -13470,6 +13471,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-ipv6 |", /* Re-aim (w25-ipv6): this lane's ledger row admitted sorted */
         "| w25-ipv6-rev |", /* Re-aim (rev-w25-ipv6): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-ipv6 |", /* Re-aim (corr-w25-ipv6): corr ledger row admitted (pair-adjacent to the rev row) */
+        "| w25-keyctl |", /* Re-aim (w25-keyctl): this lane's ledger row admitted sorted */
         "| w25-landlock |", /* Re-aim (w25-landlock): this lane's ledger row admitted sorted */
         "| w25-landlock-rev |", /* Re-aim (rev-w25-landlock): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-landlock |", /* Re-aim (corr-w25-landlock): corr ledger row admitted sorted (pair-adjacent to the review row) */
@@ -25404,3 +25406,28 @@ pub mod r_rev_w25_netlink_route;
 // reader carries the successor_admits hatch.
 /* Re-aim (w25-process-vm): this lane's END decl */
 pub mod r_w25_process_vm;
+
+
+// w25-keyctl lane: the FIRST kernel-keyring
+// (keyctl(2)/add_key(2)/request_key(2)) e2e in the guest --
+// session-ring add_key + same-desc update-in-place probe +
+// KEYCTL_SEARCH hit/bogus -ENOKEY + byte-exact KEYCTL_READ +
+// the short-buffer bound + KEYCTL_DESCRIBE + KEYCTL_UPDATE +
+// re-read + request_key hit/absent-callout bound + the
+// process-ring LINK/UNLINK/INVALIDATE + out-of-table opcode
+// refusal + KEYCTL_CLEAR teardown; persona
+// tools/linux-guest/src/w25-keyctl-init.c +
+// w25-keyctl-uart.h, pack
+// tools/linux-guest/pack-w25-keyctl-initramfs.sh;
+// census arms in vmm_smoke/src/linux_leg.rs; verbatim
+// kernel/logs/w25-keyctl/carrier-release.host-smp1-m768.log;
+// pins kernel/tests/r01a-host/src/r_w25_keyctl.rs;
+// doc docs/tracku/W25_KEYCTL.md; sidecar
+// kernel/logs/solo-integration/w25-keyctl.cmd.txt;
+// .gitignore +2 negations
+// !kernel/logs/w25-keyctl/**/*.{log,txt}.
+// TRACK-U +1 END row | w25-keyctl |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w25-keyctl):
+// this lane's END decl */
+pub mod r_w25_keyctl;
