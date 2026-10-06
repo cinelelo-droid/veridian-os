@@ -192,15 +192,22 @@ is the clean iter-2 pass.
 ## stage_span (loader band re-measure)
 
 The lane's census arms + ledger parses + done print grew the
-union ELF past the prior band: FEATURED union ELF
+union ELF past the prior band -- and two sibling lanes
+(w25-futex + rev-w25-fsync-dir) landed on
+`wave1/integration` between dispatch and landing, so the
+measure rides the MERGED union tree: FEATURED union ELF
 (agent.ld-linked, `--features w22-virtio-console`,
-re-measured on THIS merged tree) = 170 PT_LOAD pages
-(143+16+11) + 16 stack + DDENV = demand 187, sha256
-`f743e0059141a6ac31191773e4e4afc7adcfabca1f8d58042b31badfb485fb2a`
--- `init/src/loader.rs` `limit: 4074 -> 4075`, band
-3888..4075 inside fence headroom 4075..4096, clause appended
+re-measured on the merged tree, clause chain grafted
+chronologically after futex's) = 171 PT_LOAD pages
+(144+16+11) + 16 stack + DDENV = demand 188, sha256
+`35c2233ce2606c02d7083cacbe4cdb98637d5af2539529e970ef1e82284400e9`
+-- `init/src/loader.rs` `limit: 4075 -> 4076`, band
+3888..4076 inside fence headroom 4076..4096, clause appended
 chronologically inside the same mega-line (+0 lines, the
-established chain graft).
+established chain graft). The w25-futex pin's `limit: 4075`
+needle drifts expected-red at this head (integrator-owned
+sibling-literal drift, the audit-merge-24 n-AM24-6 class);
+its clause + sha stay verbatim upstream in the same line.
 
 ## Disclosed ambient classes (verbatim)
 

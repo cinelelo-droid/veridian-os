@@ -46,17 +46,14 @@ mod tests {
     const INIT_C: &str = "tools/linux-guest/src/w25-vfs-links-init.c";
     const UART_H: &str = "tools/linux-guest/src/w25-vfs-links-uart.h";
     const SHARED_H: &str = "tools/linux-guest/src/w25-proc-uart.h";
-    const PACK_SH: &str =
-        "tools/linux-guest/pack-w25-vfs-links-initramfs.sh";
+    const PACK_SH: &str = "tools/linux-guest/pack-w25-vfs-links-initramfs.sh";
     const LOADER_RS: &str = "init/src/loader.rs";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
     const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
     const LANE_DOC: &str = "docs/tracku/W25_VFS_LINKS.md";
-    const SIDECAR: &str =
-        "kernel/logs/solo-integration/w25-vfs-links.cmd.txt";
+    const SIDECAR: &str = "kernel/logs/solo-integration/w25-vfs-links.cmd.txt";
     const GITIGNORE: &str = ".gitignore";
-    const CARRIER_LOG: &str =
-        "kernel/logs/w25-vfs-links/carrier-release.host-smp1-m768.log";
+    const CARRIER_LOG: &str = "kernel/logs/w25-vfs-links/carrier-release.host-smp1-m768.log";
 
     /// Occurrences of `needle` in the committed carrier log.
     fn find(log: &str, needle: &str) -> usize {
@@ -221,7 +218,12 @@ mod tests {
             assert!(leg.contains(needle), "linux_leg.rs missing {needle}");
         }
         for counter in [
-            "w25vl_lk +=", "w25vl_sy +=", "w25vl_rl +=", "w25vl_rn +=", "w25vl_un +=", "w25vl_st +=",
+            "w25vl_lk +=",
+            "w25vl_sy +=",
+            "w25vl_rl +=",
+            "w25vl_rn +=",
+            "w25vl_un +=",
+            "w25vl_st +=",
             "w25vl_gd +=",
         ] {
             assert_eq!(leg.matches(counter).count(), 2, "{counter} missing a site");
@@ -275,7 +277,10 @@ mod tests {
             "w25vl all ini=",
             "w25vl fail ",
         ] {
-            assert!(init.contains(needle), "w25-vfs-links-init.c missing {needle}");
+            assert!(
+                init.contains(needle),
+                "w25-vfs-links-init.c missing {needle}"
+            );
         }
         // The measured doors fire the real syscalls the
         // evidence claims: three link doors (lnk, eex, eno),
@@ -362,7 +367,10 @@ mod tests {
             "w25_sc4",
             "w25-proc-uart.h",
         ] {
-            assert!(uart.contains(needle), "w25-vfs-links-uart.h missing {needle}");
+            assert!(
+                uart.contains(needle),
+                "w25-vfs-links-uart.h missing {needle}"
+            );
         }
         let shared = read_anchor(SHARED_H);
         for needle in [
@@ -680,25 +688,27 @@ mod tests {
     /// The stage_span re-measure this lane's census arms were
     /// due: re-measured on the FEATURED union ELF (agent.ld-
     /// linked, readelf per-segment page-span + 16 stack +
-    /// DDENV, feature w22-virtio-console on) -- the seventeen
-    /// w25vl arms + the seven ledger parses + the `w25vl done`
-    /// print grew the union ELF's first LOAD one page (142 ->
-    /// 143): 170 PT_LOAD pages = demand 187, so the armed
-    /// literal re-aims 4074 -> 4075. The lane's provenance
-    /// entry records the measure verbatim in the loader's own
-    /// chain.
+    /// DDENV, feature w22-virtio-console on) on the MERGED
+    /// tree -- w25-futex + rev-w25-fsync-dir landed between
+    /// dispatch and landing, so the seventeen w25vl arms + the
+    /// seven ledger parses + the `w25vl done` print graft onto
+    /// the futex-union chain: 171 PT_LOAD pages (144+16+11) =
+    /// demand 188, so the armed literal re-aims 4075 -> 4076.
+    /// The lane's provenance entry records the measure verbatim
+    /// in the loader's own chain; w25-futex's clause + sha stay
+    /// verbatim upstream in the same line.
     #[test]
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
-        for needle in ["limit: 4075", "base: 3888", "Re-aim (w25-vfs-links"] {
+        for needle in ["limit: 4076", "base: 3888", "Re-aim (w25-vfs-links"] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
         assert!(
-            loader.contains("170 PT_LOAD pages (143+16+11) = demand 187"),
+            loader.contains("171 PT_LOAD pages (144+16+11) = demand 188"),
             "union re-measure clause missing"
         );
         assert!(
-            loader.contains("f743e0059141a6ac31191773e4e4afc7adcfabca1f8d58042b31badfb485fb2a"),
+            loader.contains("35c2233ce2606c02d7083cacbe4cdb98637d5af2539529e970ef1e82284400e9"),
             "union ELF sha missing"
         );
     }

@@ -1,0 +1,29 @@
+rev-w25-fsync-dir pack determinism re-run
+
+pack script git index mode:
+100755 e3a13c375f4ae7533279de7c849e6d2f0b3ddc77 0	tools/linux-guest/pack-w25-fsync-dir-initramfs.sh
+
+verbatim re-run on this tree (script's own report):
+proc
+init
+dev/console
+dev/null
+dev/ttyS0
+dev/zero
+d171935c65ba854078b1bd683994fbd5a6c3ad7585d389eeb0143e73f2837117  /home/ubuntu/repos/veridian-os-rev-w25-fsync-dir/target/w25-fsync-dir-initramfs/init
+621254e20f143601bac55936ed322dc9a0ea44358db4a7bc43d8ea4190cd6964  /tmp/w25fsd-rev-rerun.cpio
+621254e20f143601bac55936ed322dc9a0ea44358db4a7bc43d8ea4190cd6964  /tmp/w25fsd-rev-rerun.cpio
+
+recorded sidecar shas (lines 122-124 of the sidecar):
+  w25-proc-uart.h), built -static -nostdlib by
+  tools/linux-guest/pack-w25-fsync-dir-initramfs.sh (index
+  mode 100755).
+  init ELF sha256
+  d171935c65ba854078b1bd683994fbd5a6c3ad7585d389eeb0143e73f2837117
+  initramfs.cpio sha256
+  621254e20f143601bac55936ed322dc9a0ea44358db4a7bc43d8ea4190cd6964
+  initramfs census (newc members, ino= verbatim):
+    ino=1 dev/        ino=7 proc/    ino=2 init
+
+verdict: init d171935c.. and cpio 621254e2.. reproduce byte-exact
+vs the committed records -- pack determinism holds.

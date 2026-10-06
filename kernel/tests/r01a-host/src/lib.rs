@@ -12183,6 +12183,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_fifo_pipe", /* Re-aim (rev-w25-fifo-pipe): review pin mod admitted sorted */
         "r_rev_w25_fileio_persist", /* Re-aim (rev-w25-fileio-persist): review pin mod admitted sorted */
         "r_rev_w25_fork_exec", /* Re-aim (rev-w25-fork-exec): review pin mod admitted sorted */
+        "r_rev_w25_fsync_dir", /* Re-aim (rev-w25-fsync-dir): review pin mod admitted sorted */
         "r_rev_w25_getrandom", /* Re-aim (rev-w25-getrandom): review pin mod admitted sorted */
         "r_rev_w25_guest_shell", /* Re-aim (rev-w25-guest-shell): review pin mod admitted sorted */
         "r_rev_w25_inotify", /* Re-aim (rev-w25-inotify): review pin mod admitted sorted */
@@ -12473,6 +12474,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_fileio_persist", /* Re-aim (w25-fileio-persist): this lane's pin mod admitted sorted */
         "r_w25_fork_exec", /* Re-aim (w25-fork-exec): this lane's pin mod admitted sorted */
         "r_w25_fsync_dir", /* Re-aim (w25-fsync-dir): this lane's pin mod admitted sorted */
+        "r_w25_futex", /* Re-aim (w25-futex): this lane's pin mod admitted sorted */
         "r_w25_getrandom", /* Re-aim (w25-getrandom): this lane's pin mod admitted sorted */
         "r_w25_guest_shell", /* Re-aim (w25-guest-shell): this lane's pin mod admitted sorted */
         "r_w25_inotify", /* Re-aim (w25-inotify): this lane's pin mod admitted sorted */
@@ -13519,6 +13521,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-fork-exec |", /* Re-aim (w25-fork-exec): this lane's ledger row admitted sorted */
         "| w25-fork-exec-rev |", /* Re-aim (rev-w25-fork-exec): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fsync-dir |", /* Re-aim (w25-fsync-dir): this lane's ledger row admitted sorted */
+        "| w25-fsync-dir-rev |", /* Re-aim (rev-w25-fsync-dir): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-futex |", /* Re-aim (w25-futex): this lane's ledger row admitted sorted */
         "| w25-getrandom |", /* Re-aim (w25-getrandom): this lane's ledger row admitted sorted */
         "| w25-getrandom-rev |", /* Re-aim (rev-w25-getrandom): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-getrandom |", /* Re-aim (corr-w25-getrandom): corr ledger row admitted sorted (pair-adjacent to the review row) */
@@ -26355,6 +26359,54 @@ pub mod r_corr_w25_fadvise;
 // successor_admits hatch.
 /* Re-aim (corr-w25-ppoll): this lane's END decl */
 pub mod r_corr_w25_ppoll;
+
+// LANE: rev-w25-fsync-dir -- the hostile independent review of
+// w25-fsync-dir (merged at 70e263bfa onto wave1/integration;
+// parents 21bf28208 integration / 6d5ef82276 lane tip; lane
+// window 487b25b25..6d5ef82276 = commits 5bf05e0a2 +
+// 6d5ef82276). REVISE -- 0C/1M/0m/2nn: F-1 (major) the
+// "FIRST fsync(2) on DIRECTORY fds" headline is falsified --
+// w25-file-mmap's `w dsy` stage already opens O_DIRECTORY and
+// fsyncs it, emitting the dirfsync rc as the counted census
+// mark `w25fm w dsy rc=` (and the lane's novelty paragraph
+// both mis-attributes `w dsy` to w24-fileio-persist and
+// misdescribes it as a regular-fd flush); F-2 (nn) the
+// grafted clause's "first LOAD 139 -> 141" antecedent is the
+// stale fadvise lane-tip measure -- the unioned-upon tip
+// already measured 140 (true growth one page); F-3 (nn) the
+// TRACK-U row miscounts 7 vs 8 tests. Every mechanism claim
+// otherwise re-derived clean byte-exact (17 needle offsets,
+// field decodes, census machinery, persona ledger, pack shas,
+// merged-tip ELF sha 6a19e8f4.., armed 4073 = demand 185).
+// Pins kernel/tests/r01a-host/src/r_rev_w25_fsync_dir.rs;
+// sidecar kernel/logs/solo-integration/rev-w25-fsync-dir.cmd.txt;
+// evidence kernel/logs/rev-w25-fsync-dir/*; gitignore
+// !kernel/logs/rev-w25-fsync-dir/**/*.{log,txt}.
+// TRACK-U +1 END row | w25-fsync-dir-rev |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (rev-w25-fsync-dir): this lane's END decl */
+pub mod r_rev_w25_fsync_dir;
+
+// W25 (futex): the first futex(2) wait/wake path e2e in the
+// guest -- the shared rendezvous (child bump + FUTEX_WAKE on
+// exactly the 1 parked waiter), the FUTEX_*_PRIVATE pair end
+// to end, the kernel's own CLONE_CHILD_CLEARTID clear+wake
+// join (mm-shared-keyed), and the -EAGAIN/-ETIMEDOUT/empty-
+// wake solo doors. Persona tools/linux-guest/src/
+// w25-futex-init.c + door w25-futex-uart.h (layers
+// w25-pt-uart.h over w25-proc-uart.h); pack
+// tools/linux-guest/pack-w25-futex-initramfs.sh; census
+// `w25fu done:` in vmm_smoke/src/linux_leg.rs after the
+// w25-syncfs block; carrier
+// kernel/logs/w25-futex/carrier-release.host-smp1-m768.log;
+// sidecar kernel/logs/solo-integration/w25-futex.cmd.txt;
+// gitignore !kernel/logs/w25-futex/**/*.{log,txt}.
+// TRACK-U +1 END row | w25-futex |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (w25-futex): this lane's END decl */
+pub mod r_w25_futex;
 
 // w25-vfs-links -- first link(2)/symlink(2)/readlink(2)/
 // rename(2)/unlink(2) inode-ops e2e on a mounted

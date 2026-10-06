@@ -7,8 +7,17 @@ TIMESTAMP: 2026-10-06T16:14-16:2xZ (iter-2 carrier run; iter-1
            between runs, see the cmd.txt note)
 RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
            --linux-guest-carrier)
-BASE:      origin/wave1-integration @ 14ad0290b (merge of
-           corr-w25-ppoll)
+BASE:      origin/wave1-integration @ a404731f9 (w25-futex
+           merge) -- w25-futex + rev-w25-fsync-dir landed
+           between dispatch and landing; this branch merged
+           the tip and grafted all END-chain artifacts
+           chronologically (loader mega-line clause, census
+           prints, decls, gitignore negations, TRACK-U row).
+           stage_span re-measured on the MERGED union tree:
+           171 PT_LOAD (144+16+11) = demand 188 -> armed
+           `limit: 4075 -> 4076` (futex's clause + sha stay
+           verbatim upstream; its pin's `limit: 4075` needle
+           is the sanctioned sibling-drift expected-red)
 BRANCH:    feat/w25-vfs-links
 LANE:      w25-vfs-links
 VERDICT:   FIXED (goal evidence below; the census print and leg

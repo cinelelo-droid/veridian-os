@@ -11241,6 +11241,24 @@ fn w25fs_dec_field(line: &str, name: &str) -> u64 {
     v
 }
 
+/// W25 (futex): parse `name=<decimal>` out of a census mark
+/// line (the persona's verbatim ledger fields); 0 when the
+/// field is absent. Same shape as w25fs_dec_field, kept
+/// lane-local so each lane's machinery pins stay independent.
+fn w25fu_dec_field(line: &str, name: &str) -> u64 {
+    let bytes = line.as_bytes();
+    let Some(off) = line.find(name) else {
+        return 0;
+    };
+    let mut v = 0u64;
+    let mut i = off + name.len();
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        v = v * 10 + (bytes[i] - b'0') as u64;
+        i += 1;
+    }
+    v
+}
+
 /// w25vl `cnt` line's verbatim ledger fields accumulate through
 /// the same decimal-field walk. Same shape as w25fs_dec_field,
 /// kept lane-local so each lane's census machinery pins stay
@@ -14162,6 +14180,41 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25fs_sf = 0u64;
     let mut w25fs_sr = 0u64;
     let mut w25fs_fl = 0u64;
+    // W25 (futex): the futex wait/wake persona's stage marks
+    // (`w25fu <stage>`). ini = persona identity; ega = the
+    // -EAGAIN wrong-expected refusal; ewk = the empty-queue
+    // FUTEX_WAKE rc 0; tmo = the 50ms timeout -ETIMEDOUT door;
+    // map = the child stack arena; crt = the waker clone; wak
+    // = the shared wait/wake rendezvous; prv = the
+    // FUTEX_*_PRIVATE rendezvous; ext = the kernel's
+    // CLONE_CHILD_CLEARTID clear+wake join on the shared-keyed
+    // wait; zro = the post-drain empty wake; unm = the stack
+    // unmap; cnt = the w/e/t/z/k/n/pw/thr call ledger; all =
+    // aggregate. Every mark emits AFTER its own rc check -- a
+    // zero is a stage the wire never saw.
+    let mut w25fu_ini = 0u64;
+    let mut w25fu_ega = 0u64;
+    let mut w25fu_ewk = 0u64;
+    let mut w25fu_tmo = 0u64;
+    let mut w25fu_map = 0u64;
+    let mut w25fu_crt = 0u64;
+    let mut w25fu_wak = 0u64;
+    let mut w25fu_prv = 0u64;
+    let mut w25fu_ext = 0u64;
+    let mut w25fu_zro = 0u64;
+    let mut w25fu_unm = 0u64;
+    let mut w25fu_cnt = 0u64;
+    let mut w25fu_all = 0u64;
+    // The cnt mark's w=/e=/t=/z=/k=/n=/pw=/thr= fields
+    // accumulated verbatim -- the persona's per-call ledger.
+    let mut w25fu_w = 0u64;
+    let mut w25fu_e = 0u64;
+    let mut w25fu_t = 0u64;
+    let mut w25fu_z = 0u64;
+    let mut w25fu_k = 0u64;
+    let mut w25fu_n = 0u64;
+    let mut w25fu_pw = 0u64;
+    let mut w25fu_thr = 0u64;
     // W25 (vfs-links): the link/symlink/readlink/rename/unlink
     // persona's stage marks (`w25vl <stage>`). ini = persona
     // identity; mnt = the /dev/vda1 ext4 rw mount + mounts
@@ -19410,6 +19463,61 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25fs all ") {
                                             w25fs_all += 1;
+                                        }
+                                        // W25 (futex): the
+                                        // persona's stage
+                                        // marks (`w25fu
+                                        // <stage>`) -- every
+                                        // mark emits AFTER
+                                        // its own rc check,
+                                        // so no fail-mark
+                                        // exclusion exists.
+                                        if uart.line(n).contains("w25fu ini ") {
+                                            w25fu_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25fu ega ") {
+                                            w25fu_ega += 1;
+                                        }
+                                        if uart.line(n).contains("w25fu ewk ") {
+                                            w25fu_ewk += 1;
+                                        }
+                                        if uart.line(n).contains("w25fu tmo ") {
+                                            w25fu_tmo += 1;
+                                        }
+                                        if uart.line(n).contains("w25fu map ") {
+                                            w25fu_map += 1;
+                                        }
+                                        if uart.line(n).contains("w25fu crt ") {
+                                            w25fu_crt += 1;
+                                        }
+                                        if uart.line(n).contains("w25fu wak ") {
+                                            w25fu_wak += 1;
+                                        }
+                                        if uart.line(n).contains("w25fu prv ") {
+                                            w25fu_prv += 1;
+                                        }
+                                        if uart.line(n).contains("w25fu ext ") {
+                                            w25fu_ext += 1;
+                                        }
+                                        if uart.line(n).contains("w25fu zro ") {
+                                            w25fu_zro += 1;
+                                        }
+                                        if uart.line(n).contains("w25fu unm ") {
+                                            w25fu_unm += 1;
+                                        }
+                                        if uart.line(n).contains("w25fu cnt ") {
+                                            w25fu_cnt += 1;
+                                            w25fu_w += w25fu_dec_field(uart.line(n), " w=");
+                                            w25fu_e += w25fu_dec_field(uart.line(n), " e=");
+                                            w25fu_t += w25fu_dec_field(uart.line(n), " t=");
+                                            w25fu_z += w25fu_dec_field(uart.line(n), " z=");
+                                            w25fu_k += w25fu_dec_field(uart.line(n), " k=");
+                                            w25fu_n += w25fu_dec_field(uart.line(n), " n=");
+                                            w25fu_pw += w25fu_dec_field(uart.line(n), " pw=");
+                                            w25fu_thr += w25fu_dec_field(uart.line(n), " thr=");
+                                        }
+                                        if uart.line(n).contains("w25fu all ") {
+                                            w25fu_all += 1;
                                         }
                                         // W25 (vfs-links): the
                                         // persona's stage marks
@@ -25744,6 +25852,57 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25fs all ") {
             w25fs_all += 1;
         }
+        // W25 (futex): the persona's stage marks (`w25fu
+        // <stage>`), tail-flush mirror of the THR-line arm --
+        // every mark emits after its own rc check, so no
+        // fail-mark exclusion exists.
+        if uart.line(uart.pending()).contains("w25fu ini ") {
+            w25fu_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fu ega ") {
+            w25fu_ega += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fu ewk ") {
+            w25fu_ewk += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fu tmo ") {
+            w25fu_tmo += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fu map ") {
+            w25fu_map += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fu crt ") {
+            w25fu_crt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fu wak ") {
+            w25fu_wak += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fu prv ") {
+            w25fu_prv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fu ext ") {
+            w25fu_ext += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fu zro ") {
+            w25fu_zro += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fu unm ") {
+            w25fu_unm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fu cnt ") {
+            w25fu_cnt += 1;
+            w25fu_w += w25fu_dec_field(uart.line(uart.pending()), " w=");
+            w25fu_e += w25fu_dec_field(uart.line(uart.pending()), " e=");
+            w25fu_t += w25fu_dec_field(uart.line(uart.pending()), " t=");
+            w25fu_z += w25fu_dec_field(uart.line(uart.pending()), " z=");
+            w25fu_k += w25fu_dec_field(uart.line(uart.pending()), " k=");
+            w25fu_n += w25fu_dec_field(uart.line(uart.pending()), " n=");
+            w25fu_pw += w25fu_dec_field(uart.line(uart.pending()), " pw=");
+            w25fu_thr += w25fu_dec_field(uart.line(uart.pending()), " thr=");
+        }
+        if uart.line(uart.pending()).contains("w25fu all ") {
+            w25fu_all += 1;
+        }
         // W25 (vfs-links): the persona's stage marks (`w25vl
         // <stage>`), tail-flush mirror of the THR-line arm --
         // every mark emits after its own rc check, so no
@@ -28881,6 +29040,57 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     }
     print(" bref=");
     print_u64(w25fs_bref);
+    print("\n");
+
+    // W25 (futex) census: the UART-carried stage ledger -- the
+    // solo doors (ega/ewk/tmo), the create legs (map/crt), the
+    // three rendezvous proofs (wak shared, prv private, ext the
+    // kernel's clear+wake), the drained wake (zro), the stack
+    // teardown (unm), the call ledger (cnt, with the w/e/t/z/
+    // k/n/pw/thr fields accumulated verbatim), and the
+    // aggregate. A zero is a stage the wire never saw.
+    print("[vmm_smoke] w25fu done: ini=");
+    print_u64(w25fu_ini);
+    print(" ega=");
+    print_u64(w25fu_ega);
+    print(" ewk=");
+    print_u64(w25fu_ewk);
+    print(" tmo=");
+    print_u64(w25fu_tmo);
+    print(" map=");
+    print_u64(w25fu_map);
+    print(" crt=");
+    print_u64(w25fu_crt);
+    print(" wak=");
+    print_u64(w25fu_wak);
+    print(" prv=");
+    print_u64(w25fu_prv);
+    print(" ext=");
+    print_u64(w25fu_ext);
+    print(" zro=");
+    print_u64(w25fu_zro);
+    print(" unm=");
+    print_u64(w25fu_unm);
+    print(" cnt=");
+    print_u64(w25fu_cnt);
+    print(" all=");
+    print_u64(w25fu_all);
+    print(" w=");
+    print_u64(w25fu_w);
+    print(" e=");
+    print_u64(w25fu_e);
+    print(" t=");
+    print_u64(w25fu_t);
+    print(" z=");
+    print_u64(w25fu_z);
+    print(" k=");
+    print_u64(w25fu_k);
+    print(" n=");
+    print_u64(w25fu_n);
+    print(" pw=");
+    print_u64(w25fu_pw);
+    print(" thr=");
+    print_u64(w25fu_thr);
     print("\n");
 
     // W25 (vfs-links): the link/symlink/readlink/rename/unlink

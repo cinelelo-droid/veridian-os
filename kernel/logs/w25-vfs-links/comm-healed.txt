@@ -1,0 +1,16 @@
+comm -23 suite-base-a404731-failed.txt suite-head-failed.txt
+(FAILED at base a404731f9, green at head -- 'healed')
+
+  r_rev_w25_sched::tests::impl_bookkeeping_verbatim
+  result: FAILED. 11570 passed; 909 failed; ...  <- cargo
+  summary line caught by the grep (counts differ per side).
+
+1 real name: r_rev_w25_sched::impl_bookkeeping_verbatim.
+BASE-SIDE TRANSIENT: the assert chain reads TRACK-U's last
+row live from the worktree and checks successor_admits;
+at base the tail is | w25-futex | which is ROWS-admitted,
+so the durable contract holds at base -- the red read was
+a parallel-suite worktree race (sibling pins invoke git in
+the same tree). At head it passed in-suite AND on two
+isolated reruns (17/17 r_rev_w25_sched green; singleton
+ok). No lane-authored literal is consulted by this pin.

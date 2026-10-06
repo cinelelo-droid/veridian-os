@@ -1,0 +1,78 @@
+comm -13 suite-base-a404731-failed.txt suite-head-failed.txt
+(FAILED at head, not at base -- feat/w25-vfs-links merged
+onto origin/wave1/integration @ a404731f9)
+
+46 real names. Classification:
+
+CLASS A -- production-scope pins, EXPECTED-RED on any impl
+head (45): each computes merge_base() with
+origin/wave1/integration then asserts
+diff_names(merge_base, [kernel/src shared init libveridian
+tools vmm_smoke/src]) == [] -- a corr/rev-lane contract
+('this lane authored zero production bytes'). At detached
+base a404731f9 merge_base == HEAD so every diff is
+trivially empty; on this impl head the diff legitimately
+carries w25-vfs-links production bytes
+(tools/linux-guest/src/w25-vfs-links-init.c, pack script,
+vmm_smoke/src/linux_leg.rs census grafts,
+init/src/loader.rs clause). Same wave every upstream impl
+lane produced on its own head run -- the pins' contract
+is authored-scope, not 'suite is red':
+
+  r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+  r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+  r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+  r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+  r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+  r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+  r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+  r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+  r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+  r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+  r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes
+  r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+  r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+  r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+  r_corr_w25_itimer::tests::corr_scope_record_surfaces_only
+  r_corr_w25_madvise::tests::corr_scope_record_surfaces_only
+  r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+  r_corr_w25_sched::tests::corr_scope_zero_production_bytes
+  r_corr_w25_scm_rights::tests::corr_scope_record_surfaces_only
+  r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+  r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+  r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+  r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+  r_rev_w15_blk_mount::tests::zero_production_bytes
+  r_rev_w15_exception_delivery::tests::zero_production_bytes_rederived
+  r_rev_w15_net_bind::tests::zero_production_bytes_rederived
+  r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+  r_rev_w16_unsafe_docs::tests::bookkeeping
+  r_rev_w18_starve_bound::tests::review_bookkeeping
+  r_rev_w18_syscall_census::tests::review_bookkeeping
+  r_rev_w19_net_traffic::tests::review_bookkeeping
+  r_rev_w19_probe_wedge::tests::review_bookkeeping
+  r_rev_w19_reset_trampoline::tests::review_bookkeeping
+  r_rev_w19_rng_bind::tests::review_bookkeeping
+  r_rev_w19_second_boot::tests::review_bookkeeping
+  r_rev_w19_vm_reset_op::tests::review_bookkeeping
+  r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+  r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+  r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+  r_rev_w21_console_open::tests::zero_unowned_production_bytes
+  r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+  r_rev_w25_file_mmap::tests::impl_scope_zero_production
+  r_sweep_ext_virtq::tests::t::scope_declared_surfaces
+  r_w24_http_complete::tests::lane_scope_is_evidence_only
+  r_w25_vcpu_inject::tests::scope_zero_production_bytes
+
+CLASS B -- armed-literal sibling drift (1):
+  r_w25_futex::tests::stage_span_reaimed -- binds limit 4075
+    + ELF sha dc2b8661.... Merged union demands 188 pages
+    (171 PT_LOAD + 16 stack + 1 DDENV; LOAD1 143->144 after
+    w25-futex + rev-w25-fsync-dir landed) so the lane
+    re-arms 4075 -> 4076 with sha 35c2233c...0e9 on the
+    same loader.rs mega-line; futex's clause stays verbatim
+    upstream of my appended clause. Audit-merge-24 n-AM24-6
+    literal-drift class -- upstream re-derives on next pass.
+
+Own pins: 8/8 r_w25_vfs_links green at this head.
