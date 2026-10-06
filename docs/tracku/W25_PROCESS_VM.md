@@ -69,6 +69,11 @@ pipe report; `red`/`wrt` = the remote read + write;
 child-observed write; `xit` = the reap; `cnt` = the byte
 ledger; `all` = the aggregate.
 
+The run's verbatim tail (carrier log):
+
+    [guest] veridian-ldd guest: w25pv all ini=1 frk=1 red=1 wrt=1 efa=1 ovz=1 obs=1 xit=1 esr=1 cnt=1 ok=1
+    [vmm_smoke] w25pv done: ini=1 frk=1 red=1 wrt=1 efa=1 ovz=1 obs=1 xit=1 esr=1 cnt=1 all=1 rd=64 wr=64
+
 Evidence: `kernel/logs/w25-process-vm/carrier-release.
 host-smp1-m768.log` (+ `.cmd.txt`), sidecar
 `kernel/logs/solo-integration/w25-process-vm.cmd.txt`, host
