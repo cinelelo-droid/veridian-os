@@ -1696,3 +1696,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/w25-ppoll/).
 !kernel/logs/w25-ppoll/**/*.log
 !kernel/logs/w25-ppoll/**/*.txt
+
+# rev-w25-madvise review evidence (needle slices + source audit +
+# pack re-run + host probe + stage-span measure + suite comms)
+# under kernel/logs/rev-w25-madvise/.
+!kernel/logs/rev-w25-madvise/**/*.log
+!kernel/logs/rev-w25-madvise/**/*.txt

@@ -1,0 +1,12 @@
+=== verbatim pack re-run on this tree (merged 7c14079c5)
+cmd: bash tools/linux-guest/pack-w25-madvise-initramfs.sh /tmp/w25mad-pack2/initramfs.cpio
+
+git index mode: 100755
+
+init sha256   48251ed2edbfd0965a43d4d3b4a97aa6a9e5ba8ed5719bdd73cdf7a98ae29ded
+recorded init sha256     48251ed2edbfd0965a43d4d3b4a97aa6a9e5ba8ed5719bdd73cdf7a98ae29ded
+
+cpio sha256   6f3a5072161757e347885af32fbd0367122e42068dd0a02ef0c0717372717968
+recorded cpio sha256     6f3a5072161757e347885af32fbd0367122e42068dd0a02ef0c0717372717968
+
+both BYTE-EXACT -- persona + toolchain + packer provably the lane's own

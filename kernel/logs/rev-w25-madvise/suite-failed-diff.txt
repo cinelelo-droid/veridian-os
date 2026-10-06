@@ -1,0 +1,7 @@
+test r_corr_w25_itimer::tests::corr_rev4_merged_frame_provenance ... FAILED
+test r_rev_w25_itimer::tests::stage_span_chain_verbatim ... FAILED
+test r_rev_w25_madvise::tests::carrier_identity_verbatim ... FAILED
+test r_rev_w25_madvise::tests::defect_1_w25mad_rev1_eiu_offset_fabricated ... FAILED
+test r_rev_w25_madvise::tests::defect_2_w25mad_rev2_foreign_sweep_ambient ... FAILED
+test r_rev_w25_madvise::tests::defect_3_w25mad_rev3_rows_unsorted ... FAILED
+test r_w25_itimer::tests::stage_span_reaimed ... FAILED

@@ -1,0 +1,15 @@
+=== FEATURED union ELF rebuild on merged tree (7c14079c5)
+cmd: cargo build -p vmm_smoke --target x86_64-unknown-none --release --features w22-virtio-console
+RUSTFLAGS: -C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker
+CARGO_TARGET_DIR: /tmp/rev-w25mad-carrier
+
+elf sha256: 86cafc0bb167b0c53e96ebc4beaece1aef02047fb90167535b91bcc79b1426ec
+recorded (loader.rs clause): 86cafc0bb167b0c53e96ebc4beaece1aef02047fb90167535b91bcc79b1426ec
+
+PT_LOAD segments (readelf -lW):
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x089000 0x089000 R E 0x1000
+  LOAD           0x08a000 0x0000000000489000 0x0000000000489000 0x00f3e8 0x00f3e8 R   0x1000
+  LOAD           0x09a000 0x0000000000499000 0x0000000000499000 0x00a9c8 0x00a9c8 RW  0x1000
+
+pages: 0x89000->137 + 0xf3e8->16 + 0xa9c8->11 = 164 PT_LOAD = demand 181
+band 3888..4069 capacity 181 == demand; armed literal limit: 4069
