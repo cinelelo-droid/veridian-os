@@ -1455,8 +1455,16 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w25-io-uring/**/*.txt
 
 
+
 # rev-w25-getrandom review lane: keep the gate logs +
 # suite/comm txt artifacts tracked under
 # kernel/logs/rev-w25-getrandom/.
 !kernel/logs/rev-w25-getrandom/**/*.log
 !kernel/logs/rev-w25-getrandom/**/*.txt
+
+
+# rev-w25-io-uring lane gate logs (paired base-vs-head suite
+# logs + sorted FAILED lists + the diff + needle slices live
+# under kernel/logs/rev-w25-io-uring/).
+!kernel/logs/rev-w25-io-uring/**/*.log
+!kernel/logs/rev-w25-io-uring/**/*.txt
