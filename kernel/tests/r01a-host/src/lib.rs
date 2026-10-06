@@ -12224,6 +12224,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_signalfd", /* Re-aim (rev-w25-signalfd): review pin mod admitted sorted */
         "r_rev_w25_splice", /* Re-aim (rev-w25-splice): review pin mod admitted sorted */
         "r_rev_w25_statfs", /* Re-aim (rev-w25-statfs): review pin mod admitted sorted */
+        "r_rev_w25_statx", /* Re-aim (rev-w25-statx): review pin mod admitted sorted */
         "r_rev_w25_syncfs", /* Re-aim (rev-w25-syncfs): review pin mod admitted sorted */
         "r_rev_w25_syslog_kmsg", /* Re-aim (rev-w25-syslog-kmsg): review pin mod admitted sorted */
         "r_rev_w25_sysv_msq", /* Re-aim (rev-w25-sysv-msq): review pin mod admitted sorted */
@@ -13633,6 +13634,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-statfs-rev |", /* Re-aim (rev-w25-statfs): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-statfs |", /* Re-aim (corr-w25-statfs): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-statx |", /* Re-aim (w25-statx): this lane's ledger row admitted sorted */
+        "| w25-statx-rev |", /* Re-aim (rev-w25-statx): review lane's ledger row admitted pair-adjacent its impl row */
         "| w25-syncfs |", /* Re-aim (w25-syncfs): this lane's ledger row admitted sorted */
         "| w25-syncfs-rev |", /* Re-aim (rev-w25-syncfs): review lane's ledger row admitted pair-adjacent its impl row */
         "| corr-w25-syncfs |", /* Re-aim (corr-w25-syncfs): corr ledger row admitted pair-adjacent to the rev row */
@@ -26757,6 +26759,19 @@ pub mod r_w25_statx;
 // hatch.
 /* Re-aim (w25-irq-delivery-fixes): this lane's END decl */
 pub mod r_w25_irq_delivery_fixes;
+
+// LANE rev-w25-statx admits the review pin mod + ledger row.
+// Surfaces: docs/tracku/reviews/w25-statx.md + this END decl +
+// sorted MODS + pair-adjacent ROWS + TRACK-U END row
+// | w25-statx-rev | + sidecar
+// kernel/logs/solo-integration/rev-w25-statx.cmd.txt +
+// evidence kernel/logs/rev-w25-statx/*; gitignore
+// !kernel/logs/rev-w25-statx/**/*.{log,txt}. Zero production
+// bytes -- the +1 END row puts the live w10 census pin
+// (rows==1004) expected-red at head; the integrator re-heals
+// at merge (recorded in the review).
+/* Re-aim (rev-w25-statx): this lane's END decl */
+pub mod r_rev_w25_statx;
 
 // Lane rev-w25-sendfile (review/w25-sendfile) -- the hostile
 // review of feat/w25-sendfile (merged d051faa9a; parents
