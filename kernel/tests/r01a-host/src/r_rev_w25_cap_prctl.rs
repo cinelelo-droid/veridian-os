@@ -667,7 +667,9 @@ mod tests {
     fn stage_span_chain_verbatim() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4062",
+            // Re-aim (sweep-ext-virtq): the w25-xattr union appended
+            // its clause and bumped the armed literal 4062 -> 4063.
+            "limit: 4063",
             "base: 3888",
             "Re-aim (w25-cap-prctl",
             "157 PT_LOAD pages (131+15+11) = demand 174",
@@ -1088,8 +1090,11 @@ mod tests {
             .rev()
             .find(|l| l.starts_with("pub mod "))
             .unwrap_or_else(|| panic!("no pub mod lines"));
+        // Re-aim (sweep-ext-virtq): ours-or-successor -- later lanes
+        // append after this lane's decl; the shared admit table owns
+        // the legal successors.
         assert!(
-            last_decl.contains("r_rev_w25_cap_prctl"),
+            last_decl.contains("r_rev_w25_cap_prctl") || crate::successor_admits(last_decl),
             "rev decl not the last lib.rs pub mod: {last_decl}"
         );
         let tracker = read_anchor(TRACKER);

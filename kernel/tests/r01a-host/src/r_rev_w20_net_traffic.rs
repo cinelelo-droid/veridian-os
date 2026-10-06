@@ -147,8 +147,11 @@ mod tests {
         // model only increments it when the guest writes the
         // queue-1 notify GPA, not on any inject path.
         let leg = read_anchor(LEG_RS);
+        // Re-aim (sweep-ext-virtq): the txq arm dispatches on the
+        // decoded `notify_qid == Q_TX` now (notify_decode replaced
+        // the `page == nb2 + 0x1000` literal).
         for needle in [
-            "if page == nb2 + 0x1000 {",
+            "if notify_qid == crate::virtio::net::Q_TX {",
             "w15_cen.txk += 1;",
             "w19 bell q=",
         ] {

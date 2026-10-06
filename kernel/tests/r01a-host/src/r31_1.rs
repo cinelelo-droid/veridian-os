@@ -706,8 +706,15 @@ mod tests {
         assert!(q.needs_irq(&m).unwrap());
 
         // EVENT_IDX off: avail.flags NO_INTERRUPT suppresses.
-        let q2 = engine(FEAT_NONE);
+        // Re-aim (sweep-ext-virtq): the per-completion eval cursor
+        // keeps a queue with no published used entry quiet even when
+        // avail.flags permits interrupts (legacy-empty-IRQ) -- a real
+        // completion must land before flags gate anything.
+        let mut q2 = engine(FEAT_NONE);
         m.write_obj_unaligned::<u16>(AVAIL, 0).unwrap();
+        assert!(!q2.needs_irq(&m).unwrap());
+        let chain2 = q2.pop_avail(&m, &mut out).unwrap().unwrap();
+        q2.complete(&mut m, &chain2, 0x10).unwrap();
         assert!(q2.needs_irq(&m).unwrap());
         m.write_obj_unaligned::<u16>(AVAIL, vq::VIRTQ_AVAIL_F_NO_INTERRUPT)
             .unwrap();
@@ -1345,7 +1352,16 @@ mod tests {
         assert_eq!(d2.isr(), 0);
 
         // Event inside the window → ISR bit + Inject decision.
-        m2.write_obj_unaligned::<u16>(AVAIL + 4 + u64::from(QMAX) * 2, 0)
+        // Re-aim (sweep-ext-virtq): the suppressed eval above consumed
+        // the first completion's edge (note_irq_eval runs even on a
+        // suppressed raise -- the replay the fix closed), so a fresh
+        // completion plus an event inside its (1, 2] window is what
+        // fires now.
+        d2.queue_engine_mut(0)
+            .unwrap()
+            .complete(&mut m2, &chain, 0x10)
+            .unwrap();
+        m2.write_obj_unaligned::<u16>(AVAIL + 4 + u64::from(QMAX) * 2, 1)
             .unwrap();
         let r = d2.raise_queue_irq(&mut m2, 0).unwrap();
         assert_eq!(

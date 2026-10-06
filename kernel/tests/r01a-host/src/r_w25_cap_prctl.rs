@@ -607,7 +607,9 @@ mod tests {
     #[test]
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
-        for needle in ["limit: 4062", "base: 3888", "Re-aim (w25-cap-prctl"] {
+        // Re-aim (sweep-ext-virtq): the w25-xattr union appended its
+        // clause and bumped the armed literal 4062 -> 4063.
+        for needle in ["limit: 4063", "base: 3888", "Re-aim (w25-cap-prctl"] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
         assert!(

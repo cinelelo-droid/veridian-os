@@ -1602,3 +1602,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/ext-ept-correctness/).
 !kernel/logs/ext-ept-correctness/**/*.log
 !kernel/logs/ext-ept-correctness/**/*.txt
+
+# sweep-ext-virtq lane gate logs (paired suite tails + sorted
+# FAILED lists + re-anchored-pin evidence live under
+# kernel/logs/sweep-ext-virtq/).
+!kernel/logs/sweep-ext-virtq/**/*.log
+!kernel/logs/sweep-ext-virtq/**/*.txt

@@ -1,0 +1,135 @@
+TIMESTAMP: 2026-10-06 (UTC)
+BASE: origin/wave1/integration @ 0c969804f (post w25-xattr merge)
+BRANCH: sweep/ext-virtq
+VERDICT: PASS -- merge-sweep re-anchoring the pins the
+  feat/ext-virtq-correctness union made stale. Classification
+  source kernel/logs/ext-virtq-correctness/ad493-final-suite-diff.txt
+  + ad493-final-suite-newly-red-diagnostics.log: 41 newly-red at
+  that merge head (legacy-IRQ-replay=1, legacy-MSI-repost=1,
+  legacy-empty-IRQ=3, legacy-reset-latch=1, notify-source-needle=4,
+  provenance-END=1, sibling-scope=30). On this head the 30
+  sibling-scope guards pass ambiently (their diff windows sit
+  below the new merge-base; zero edits, verified in the serial
+  suite below), the 11 executable old-expectation pins plus 5
+  collateral provenance-END/END-decl sites were re-anchored in
+  place -- every edit tagged `Re-aim (sweep-ext-virtq)` (15 sites
+  across pin files + 3 in lib.rs). Zero production bytes
+  (kernel/src, shared, init, vmm_smoke, tools all read-only --
+  the `scope_declared_surfaces` pin enumerates this lane's whole
+  merge-base diff).
+
+== what the union changed (the corrected contract the pins now assert) ==
+- SplitQueue.used_at_last_irq_eval: needs_irq Ok(false) while
+  used_published == used_at_last_irq_eval; raise_queue_irq calls
+  note_irq_eval() after every eval (suppressed evals consume the
+  edge -- no replay on later used_event rewrites).
+- service_doorbell returns DeviceNeedsReset while needs_reset();
+  only a status-zero reset() (clearing queues + latch) re-arms
+  service.
+- notify dispatch decodes notify_qid via notify_decode(p0); arms
+  on notify_qid == crate::virtio::net::Q_TX / console::Q_TX.
+- w24_reirq retired to a wired no-op stub ("Keep the historical
+  census slot, with no reposts."); census fields + call sites
+  kept.
+- loader prov chain END = "w25-xattr union, FEATURED re-measure"
+  clause; armed literal limit: 4063 (158 PT_LOAD = 132+15+11,
+  demand 175, band 3888..4063).
+
+== re-anchored pins (16 sites / 16 pin functions) ==
+r31_1::isr_and_queue_irq_paths         legacy-IRQ-replay
+r31_1::queue_irq_suppression           legacy-empty-IRQ
+r31_2::msix_hostilities                legacy-empty-IRQ
+r31_2::notify_hostilities              legacy-reset-latch
+r_w14_virtio_msix::raise_to_sink_end_to_end  legacy-empty-IRQ
+r_w24_post_exec_io::reirq_arm_wired    legacy-MSI-repost (stub shape)
+r_corr_w12_virtio_net::corr_rev3_rxq_doorbell_routes_service_rx
+                                       notify-source-needle
+r_rev_w20_net_traffic::tx_is_real_guest_chain
+                                       notify-source-needle
+r_w19_net_traffic::doorbell_dispatch_and_service_ledger
+                                       notify-source-needle
+r_w22_virtio_console::dispatch_arms_bound
+                                       notify-source-needle
+r_corr_w25_seccomp::corr_rev1_stage_span_healed_integrator_side
+                                       provenance-END (w25-xattr)
+r_w25_cap_prctl::stage_span_reaimed    armed literal 4062 -> 4063
+r_rev_w25_cap_prctl::stage_span_chain_verbatim
+                                       armed literal 4062 -> 4063
+r_rev_w25_mount_api::stage_span_chain_verbatim
+                                       armed literal 4062 -> 4063
+r_rev_w25_cap_prctl::rev_bookkeeping   ours-or-successor via
+                                       successor_admits
+r_ext_virtq_correctness::census_module_rows_stage_and_scope
+                                       pub mod r_ census 896 -> 901
+                                       (900 merge-base +1 own decl)
+
+== gate 1: serial host suite ==
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+    CARGO_TARGET_DIR=/tmp/sweep-ext-virtq-target \
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml \
+    --lib -- --test-threads=1
+test result: FAILED. 11247 passed; 855 failed; 19 ignored;
+  finished in 531.78s
+  -> zero of the 855 are this lane's re-anchored pins (each
+     verified green in the paired run below); the sole
+     r_sweep_ext_virtq failure was lane_bookkeeping before this
+     sidecar existed -- flips green the moment the sidecar lands.
+     Sorted FAILED list: kernel/logs/sweep-ext-virtq/serial-failed.txt
+     Full tail: kernel/logs/sweep-ext-virtq/serial-suite.txt
+
+== gate 1b: paired re-anchored run ==
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+    CARGO_TARGET_DIR=/tmp/sweep-ext-virtq-target \
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml \
+    --lib -- <the 16 re-anchored pins + r_sweep_ext_virtq>
+final tail: see "FINAL GATE TAIL" section appended at gate time.
+
+== gate 2: abi-freeze ==
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 3553a7e24ba7) (amendment-backed drift): 8
+  drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest
+  commit 3553a7e24ba7 -- provenance walk empty
+PASS: frozen surface identical to committed manifest (regen
+  provenance verified)
+
+== gate 3: vmm_smoke check ==
+$ cargo check -p vmm_smoke --target x86_64-unknown-none
+Finished `dev` profile target(s) in ~13s -- 0 errors
+  (3 pre-existing warnings + future-incompat note on core).
+
+== gate 4: rustfmt + US-ASCII ==
+$ rustfmt +nightly-2026-09-02 --edition 2021 --check \
+    kernel/tests/r01a-host/src/r_sweep_ext_virtq.rs
+clean (own authored file; sibling pin files keep pre-existing
+  drift per gate-set doctrine).
+US-ASCII: all authored lines scan-clean (added-line diff scan +
+  authored-file byte scan).
+
+== EXPECTED-RED (classified, not chased) ==
+- The 855 serial failures are the ambient backlog at this tip,
+  verbatim-sorted in kernel/logs/sweep-ext-virtq/serial-failed.txt.
+  Name-class census: bookkeeping 129 / recount 120 / census 115 /
+  stage_span 98 / defect 80 / scope 78 / merge_unions 37 / door
+  20 / prov_chain+union+persona 13 -- frozen census/scope/
+  provenance literals at older merge states plus pending
+  defect_* pins. Integrator-owned expected-red per lane doctrine;
+  a lane re-aims only the pins the union it sweeps made stale.
+- defect_* pins never touched (80 in this run, incl. the 8
+  newly-red r_rev_w25_cap_prctl x3 + r_rev_w25_mount_api x5 from
+  the w25-xattr union -- frozen review literals owned by their
+  corr lanes).
+- The 30 classified sibling-scope guards are NOT in the red set:
+  verified green ambiently (merge moved their windows below
+  merge-base).
+
+== FINAL GATE TAIL ==
+gate 1 (serial suite): above -- 11247/855/19, all re-anchored
+  pins green, ambient backlog classified.
+gate 1b (paired run): test result: ok. 20 passed; 0 failed;
+  0 ignored; 0 measured; 12101 filtered out; finished in 0.22s
+  -- the 16 re-anchored pins + r_sweep_ext_virtq (4 tests) all
+  green on head. Tail: kernel/logs/sweep-ext-virtq/reanchored-pins.txt
+gate 2 (abi-freeze): PASS (above).
+gate 3 (vmm_smoke): 0 errors (above).
+gate 4 (rustfmt/US-ASCII): clean (above).

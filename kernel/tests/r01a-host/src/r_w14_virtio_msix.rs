@@ -36,14 +36,15 @@
 #[cfg(test)]
 mod tests {
     use super::super::r31_2::host::{
-        dev, iow, msix_on, negotiate_mask, program_bars, program_queue, put_msix_entry, ram, G0,
-        MSIX_BASE, QMAX,
+        dev, doorbell, iow, msix_on, negotiate_mask, post_avail, program_bars, program_queue,
+        put_gdesc, put_msix_entry, ram, BUF, G0, MSIX_BASE, QMAX,
     };
     use crate::source_pins::{anchor_path, read_anchor};
     use crate::successor_admits;
     use crate::vmm_boot::consumer::{self as con, Lapic};
     use crate::vmm_virtio::guestmem::GuestMem;
     use crate::vmm_virtio::pci::{self as vpci, InjectDecision};
+    use crate::vmm_virtio::queue::{self as vq, ValidatedDesc};
 
     const CONSUMER_RS: &str = "vmm_smoke/src/boot/consumer.rs";
     const PCI_RS: &str = "vmm_smoke/src/virtio/pci.rs";
@@ -391,6 +392,19 @@ mod tests {
 
         let mut l = Lapic::new();
         // Queue raise -> the armed entry's message -> the sink.
+        // Re-aim (sweep-ext-virtq): legacy-empty-IRQ -- the
+        // per-completion eval cursor keeps a queue with no published
+        // used entry quiet, so a real chain is posted + completed
+        // before the raise.
+        assert_eq!(d.raise_queue_irq(&mut m, 0).unwrap(), None);
+        put_gdesc(&mut m, G0, 0, BUF, 0x40, vq::VIRTQ_DESC_F_WRITE, 0);
+        post_avail(&mut m, G0, 0, 0, 1);
+        let mut sc: [Option<ValidatedDesc>; 8] = [None; 8];
+        let chain = doorbell(&mut d, &m, 0, &mut sc).unwrap().chain.unwrap();
+        d.queue_engine_mut(0)
+            .unwrap()
+            .complete(&mut m, &chain, 0x10)
+            .unwrap();
         match d.raise_queue_irq(&mut m, 0).unwrap() {
             Some(InjectDecision::Inject { addr, data }) => {
                 assert_eq!(l.msi_write(addr, data), con::MsiOutcome::Latched);

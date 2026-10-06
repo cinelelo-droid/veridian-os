@@ -308,8 +308,10 @@ mod tests {
             lib.lines()
                 .filter(|line| line.starts_with("pub mod r_"))
                 .count(),
-            896 // integrator re-anchor (ambient committed-delta):
-                // 870 at this lane's db5 union; 26 pins landed since.
+            901 // Re-aim (sweep-ext-virtq): integrator re-anchor
+                // (ambient committed-delta): 896 at the ext-virtq
+                // re-aim, 900 at this lane's merge-base, +1 this
+                // lane's own decl.
         );
         // END decl: ours at merge; successors append after --
         // ours-or-successor, not a frozen last-place claim.

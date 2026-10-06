@@ -1,0 +1,25 @@
+
+running 20 tests
+test r31_1::tests::queue_irq_suppression ... ok
+test r31_1::tests::isr_and_queue_irq_paths ... ok
+test r31_2::tests::msix_hostilities ... ok
+test r31_2::tests::notify_hostilities ... ok
+test r_corr_w25_seccomp::tests::corr_rev1_stage_span_healed_integrator_side ... ok
+test r_rev_w25_mount_api::tests::stage_span_chain_verbatim ... ok
+test r_sweep_ext_virtq::tests::t::reaim_census_lib ... ok
+test r_rev_w25_cap_prctl::tests::stage_span_chain_verbatim ... ok
+test r_sweep_ext_virtq::tests::t::lane_bookkeeping ... ok
+test r_w14_virtio_msix::tests::raise_to_sink_end_to_end ... ok
+test r_sweep_ext_virtq::tests::t::reanchored_state_holds ... ok
+test r_sweep_ext_virtq::tests::t::scope_declared_surfaces ... ok
+test r_w25_cap_prctl::tests::stage_span_reaimed ... ok
+test r_w19_net_traffic::tests::doorbell_dispatch_and_service_ledger ... ok
+test r_rev_w25_cap_prctl::tests::rev_bookkeeping ... ok
+test r_w22_virtio_console::tests::dispatch_arms_bound ... ok
+test r_ext_virtq_correctness::tests::census_module_rows_stage_and_scope ... ok
+test r_corr_w12_virtio_net::tests::corr_rev3_rxq_doorbell_routes_service_rx ... ok
+test r_w24_post_exec_io::tests::reirq_arm_wired ... ok
+test r_rev_w20_net_traffic::tests::tx_is_real_guest_chain ... ok
+
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 12101 filtered out; finished in 0.22s
+
