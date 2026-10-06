@@ -1,0 +1,6 @@
+EXT-TIMER-CORRECTNESS
+BASE=11ce31ceac1a6cb78b05f5a19b6a237e77c067fc
+SOURCE_HEAD=43a32475c13a2c72c928c1f5ff10bcdc5b076b50
+carrier unavailable: no /dev/kvm
+guest-mark coverage: not-run
+Evidence appended only after checks.

@@ -1779,3 +1779,5 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/w25-vfs-links/).
 !kernel/logs/w25-vfs-links/**/*.log
 !kernel/logs/w25-vfs-links/**/*.txt
+!kernel/logs/ext-timer-correctness/**/*.log
+!kernel/logs/ext-timer-correctness/**/*.txt
