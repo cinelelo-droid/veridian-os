@@ -245,3 +245,7 @@ CARRIER INVOCATION (verbatim):
     --cpu host --smp 1 --memory 768 --release --timeout 900 \
     --run-root /tmp/w25sa-carrier/carrier --log <log>
   Backend: nested-VMX KVM-Intel (chmod 666 /dev/kvm).
+
+CI note: tcg-boot-smoke systemic billing red, identical on merged
+siblings (the job log blob does not exist -- same red class every
+lane sidecar records).
