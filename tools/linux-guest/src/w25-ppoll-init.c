@@ -233,7 +233,7 @@ void w25_main(void)
     struct w25pp_itimerspec it;
     struct w25_timespec ts;
     unsigned long rdset[16];
-    unsigned long t0, t1, el;
+    unsigned long t0, t1, el, elus;
     unsigned long exps;
     long h0;
     unsigned long act[4];
@@ -355,9 +355,11 @@ void w25_main(void)
     if (!v_tfd)
         fail(&ln, "tfd");
 
-    /* slp -- the NULL-fd pure sleep: 60.5ms is not a jiffy
-     * multiple, so the bound proves the ns-precision field is
-     * honored (a ms-truncating door would answer early). */
+    /* slp -- the NULL-fd pure sleep: the 60.5ms ask rides the
+     * ns-precision timespec field and the us-resolution elapsed
+     * field binds the asked value's microsecond form, so a
+     * ms-floor-truncating door (answering at 60.0ms) is caught
+     * and not only a jiffy-early one. */
     ts.tv_sec = 0;
     ts.tv_nsec = 60500000;
     t0 = w25pp_mono_ns();
@@ -365,13 +367,16 @@ void w25_main(void)
     n_pp++;
     t1 = w25pp_mono_ns();
     el = w25pp_el_ms(t0, t1);
-    v_slp = (r == 0 && el >= 60);
+    elus = (t1 - t0) / 1000ul;
+    v_slp = (r == 0 && el >= 60 && elus >= 60500);
     w25_ln_str(&ln, "veridian-ldd guest: w25pp slp rc=");
     w25pp_ln_i64(&ln, r);
     w25_ln_str(&ln, " ns=");
     w25_ln_u32(&ln, 60500000ul);
     w25_ln_str(&ln, " el=");
     w25_ln_u32(&ln, el);
+    w25_ln_str(&ln, " elus=");
+    w25_ln_u32(&ln, elus);
     w25_ln_str(&ln, " ok=");
     w25_ln_u32(&ln, (unsigned long)v_slp);
     w25_ln_flush(&ln);
@@ -449,6 +454,7 @@ void w25_main(void)
     v_msk = (r == 0 && h0 == 0 && w25pp_hit == 1 &&
              w25pp_f_sig == W25PP_SIGALRM &&
              w25pp_f_sno == W25PP_SIGALRM &&
+             w25pp_f_code == W25PP_SI_KERNEL &&
              el >= 200);
     w25_ln_str(&ln, "veridian-ldd guest: w25pp msk rc=");
     w25pp_ln_i64(&ln, r);
@@ -524,7 +530,9 @@ void w25_main(void)
     if (!v_psr)
         fail(&ln, "psr");
 
-    /* pst -- pselect6 pure sleep on an empty set. */
+    /* pst -- pselect6 pure sleep on an empty set: same
+     * us-resolution elapsed binding as slp -- a ms-floor door
+     * answering at 65.0ms is caught by the 65250us bound. */
     ts.tv_sec = 0;
     ts.tv_nsec = 65250000;
     t0 = w25pp_mono_ns();
@@ -532,11 +540,14 @@ void w25_main(void)
     n_ps++;
     t1 = w25pp_mono_ns();
     el = w25pp_el_ms(t0, t1);
-    v_pst = (r == 0 && el >= 65);
+    elus = (t1 - t0) / 1000ul;
+    v_pst = (r == 0 && el >= 65 && elus >= 65250);
     w25_ln_str(&ln, "veridian-ldd guest: w25pp pst rc=");
     w25pp_ln_i64(&ln, r);
     w25_ln_str(&ln, " el=");
     w25_ln_u32(&ln, el);
+    w25_ln_str(&ln, " elus=");
+    w25_ln_u32(&ln, elus);
     w25_ln_str(&ln, " ok=");
     w25_ln_u32(&ln, (unsigned long)v_pst);
     w25_ln_flush(&ln);
@@ -559,11 +570,15 @@ void w25_main(void)
     n_ps++;
     t1 = w25pp_mono_ns();
     el = w25pp_el_ms(t0, t1);
-    v_psm = (r == 0 && w25pp_hit == 3 && el >= 200);
+    v_psm = (r == 0 && w25pp_hit == 3 &&
+             w25pp_f_code == W25PP_SI_KERNEL &&
+             el >= 200);
     w25_ln_str(&ln, "veridian-ldd guest: w25pp psm rc=");
     w25pp_ln_i64(&ln, r);
     w25_ln_str(&ln, " hit=");
     w25pp_ln_i64(&ln, w25pp_hit);
+    w25_ln_str(&ln, " code=");
+    w25pp_ln_i64(&ln, w25pp_f_code);
     w25_ln_str(&ln, " el=");
     w25_ln_u32(&ln, el);
     w25_ln_str(&ln, " ok=");

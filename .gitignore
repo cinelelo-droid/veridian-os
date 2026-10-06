@@ -1745,3 +1745,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # re-measure) under kernel/logs/corr-w25-fadvise/.
 !kernel/logs/corr-w25-fadvise/**/*.log
 !kernel/logs/corr-w25-fadvise/**/*.txt
+
+# corr-w25-ppoll corrective lane gate logs (paired
+# base-vs-head suite + host-verify trace) under
+# kernel/logs/corr-w25-ppoll/.
+!kernel/logs/corr-w25-ppoll/**/*.log
+!kernel/logs/corr-w25-ppoll/**/*.txt

@@ -362,3 +362,52 @@ Expected-red pins this lane adds:
 `defect_n_w25pp_rev3_sicode_latch_unbound` -- all asserting
 the FIXED states above, red until the corrective lane lands
 them.
+
+## Corrective addendum (corr-w25-ppoll)
+
+Closed lane-side by `corr/w25-ppoll` (PR
+`corr-w25-ppoll: x3` base `wave1/integration`); the
+stage_span provenance heal lands in the loader's own
+re-aim chain on `init/src/loader.rs` and the persona
+verdict binds land on the declared fix sites in
+`tools/linux-guest/src/w25-ppoll-init.c` -- the defect
+pins assert the FIXED states verbatim and flip green on
+that branch. Zero kernel/src, shared, libveridian,
+vmm_smoke, or pm bytes were touched; the `init` delta is
+exactly the stage_span mega-line (+0 lines, the census
+arm holds) and the `tools` delta is confined to the
+slp/pst/msk/psm verdict+emit sites; this review doc's
+findings stand verbatim (this section is append-only).
+The lane's own re-derivations reproduce and extend this
+review's measurements: `bc69d2079` rebuilds
+bit-identical to this review's recorded `a99584b3`
+(139+16+11 = demand 183) on the corr box, and the
+healed persona re-run under the same host strace
+harness decodes every door -- ppoll=8, pselect6=5,
+setitimer=3, three SIGALRM deliveries all
+si_code=SI_KERNEL, the 60.5/65.25ms Timeout asks
+verbatim, ERESTARTNOHAND -> -1 EINTR -- and parks in
+pause(), proving the new binds hold on a real kernel.
+One extension beyond this review's window: the
+w25-fadvise union clause ahead of the heal carried the
+same stale-measure class one wave later -- its recorded
+139/183 was the pre-ppoll-union measure while the
+fadvise merge's own census lines grew merged LOAD1
+0x8b000 -> 0x8c000 -- so the true `5ce472e30` union ELF
+re-measure is 167 PT_LOAD pages (140+16+11) = demand
+184, sha `fa505229..a1`, and the armed literal re-aims
+`limit: 4071` -> 4072 inside the heal clause
+(`3888 + 184 = 4072 <= 4072` holds exactly).
+
+| id | status | closure |
+|----|--------|---------|
+| F-W25PP-REV-1 | CLOSED | the clause records the true merged-tip measure verbatim (166 PT_LOAD pages (139+16+11) = demand 183, sha `a99584b3..f82b4`), the falsified contiguous `merged-tip ELF sha256 0cc0094f..` literal is broken with the sha retained verbatim relabeled LANE-HEAD, and the armed literal covers the real union demand at the corr tip (`limit: 4071` -> 4072 for demand 184) |
+| F-W25PP-REV-2 | CLOSED | the slp/pst legs emit ` elus=` (us-resolution elapsed) and bind `elus >= 60500`/`elus >= 65250` against the asked value's us form; the over-claiming `would answer early` gloss is withdrawn |
+| F-W25PP-REV-3 | CLOSED | `v_msk` binds `w25pp_f_code == W25PP_SI_KERNEL` and `v_psm` binds the same latch on its own emitted ` code=` field (a second ` code=` emit site) |
+
+Defect pins: `defect_C_w25pp_rev1_stage_span_under_armed`,
+`defect_n_w25pp_rev2_ns_precision_bound`,
+`defect_n_w25pp_rev3_sicode_latch_unbound` in
+`kernel/tests/r01a-host/src/r_rev_w25_ppoll.rs` -- all
+three green on the corr branch (paired base-vs-head
+suite comm, verbatim under `kernel/logs/corr-w25-ppoll/`).

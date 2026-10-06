@@ -1,0 +1,265 @@
+LANE:      corr-w25-ppoll (corr/w25-ppoll)
+           -- the corrective lane closing the three
+           findings of the hostile review
+           rev-w25-ppoll
+           (docs/tracku/reviews/w25-ppoll.md,
+           REVISE 1C/0M/0m/2nn; the review merged at
+           5ce472e30 on wave1/integration and this lane
+           branched off that tip -- the review merge was
+           already in, so no fuse was needed). The frozen
+           defect_*_w25pp_rev* pins in
+           kernel/tests/r01a-host/src/r_rev_w25_ppoll.rs
+           assert the corrected states; this lane's fixes
+           close the findings.
+TIMESTAMP: 2026-10-06 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-corr-w25-ppoll
+           (lane branched off origin/wave1/integration tip
+           5ce472e30 -- the tip carrying this review's own
+           merge)
+BASE:      wave1/integration @5ce472e30 (paired worktree
+           /tmp/corr-ppoll-base, detached)
+BRANCH:    corr/w25-ppoll (lane corr-w25-ppoll)
+PR:        base wave1/integration, title
+           `corr-w25-ppoll: x3`
+VERDICT:   the three findings closed -- one is the
+           stage_span provenance clause's falsified
+           "merged-tip" ELF measure on
+           init/src/loader.rs (the clause recorded the
+           LANE-HEAD build 0cc0094f..9cd1 / demand 181
+           under the merged-tip label while the true
+           bc69d2079 merged-tip build is a99584b3..f82b4 /
+           166 PT_LOAD pages (139+16+11) = demand 183),
+           and two are persona verdict-coverage nits on
+           tools/linux-guest/src/w25-ppoll-init.c (slp/pst
+           ms-floor binds that cannot discriminate a
+           ms-floor-truncating door, and the si_code
+           latch emitted but never bound on v_msk /
+           absent on psm). Every defect pin's FIXED
+           condition holds at head.
+
+           Closure:
+           (1) F-W25PP-REV-1 (C): the falsified
+               contiguous `merged-tip ELF sha256
+               0cc0094f..` literal is broken -- the sha
+               retained verbatim, relabeled LANE-HEAD --
+               and a `Re-aim (corr-w25-ppoll,
+               F-W25PP-REV-1 heal)` clause records the
+               review's true merged-tip measure verbatim
+               (166 PT_LOAD pages (139+16+11) = demand
+               183, sha a99584b3..f82b4). One extension
+               beyond the review's window: the
+               w25-fadvise union clause ahead of this
+               heal carried the SAME falsity class one
+               wave later -- it recorded the pre-union
+               139/183 measure while the fadvise merge's
+               own +237 linux_leg.rs census lines grew
+               merged LOAD1 filesz 0x8b000 -> 0x8c000;
+               the true 5ce472e30 union ELF re-measure on
+               this box (agent.ld-linked, fresh-target-dir,
+               bit-deterministic twice; bc69d2079 rebuilds
+               bit-identical to the review's a99584b3, so
+               toolchain/env is not the variable) is 167
+               PT_LOAD pages (140+16+11) = demand 184,
+               sha fa505229b1cf3f584087d6eaadaa12464b12245
+               f8b4e2626f81b7658be3aaab1. The armed
+               literal re-aims `limit: 4071` -> 4072
+               inside the heal clause: 3888 + 184 = 4072
+               <= 4072 holds exactly and
+               claim_span::stage_demand_fits passes on
+               the real tip (precedent: corr lanes may
+               re-arm -- corr-w14-virtio-blk-e2e 3975 ->
+               3976; every live_stage_span_limit consumer
+               is band-tolerant and the `contains("limit:
+               4071")` pins stay green on the retained
+               comment occurrence). The heal stays inside
+               the same mega-line -- +0 loader lines, the
+               lib.rs arm cell (init/src/loader.rs =>
+               5_260) holds.
+           (2) F-W25PP-REV-2 (nn): v_slp/v_pst bound
+               floor-ms elapsed while the comment claimed
+               the ns-precision field proved honored -- a
+               ms-floor-truncating door (60.0/65.0ms)
+               passed those bounds. Both legs now compute
+               elus = (t1 - t0) / 1000 (us-resolution
+               elapsed), emit ` elus=` on the wire after
+               ` el=`, and bind the asked value's us form
+               (elus >= 60500 / elus >= 65250); the
+               over-claiming `would answer early` gloss is
+               withdrawn for the honest
+               discriminating-bound description.
+           (3) F-W25PP-REV-3 (nn): v_msk bound
+               h0/h1/sig/sno/el but never the si_code
+               latch it emitted (code=128), and the psm
+               masked leg emitted no code= field; a
+               wrong-si_code kernel passed both latched
+               verdicts. v_msk now binds w25pp_f_code ==
+               W25PP_SI_KERNEL and v_psm binds the same
+               latch on its own emitted ` code=` field
+               (second ` code=` emit site, ordered hit=
+               -> code= -> el= inside the psm block).
+
+FINDINGS CLOSED: 3 / 3
+  F-W25PP-REV-1 (C) lane-side -- loader clause records
+    the true merged-tip measure + lane-head relabel +
+    armed literal 4071 -> 4072 for the true tip demand 184
+  F-W25PP-REV-2 (nn) lane-side -- slp/pst emit + bind
+    elus >= 60500 / 65250; over-claim withdrawn
+  F-W25PP-REV-3 (nn) lane-side -- v_msk/v_psm bind
+    w25pp_f_code == W25PP_SI_KERNEL; psm emits code=
+
+SCOPE: the three declared fix sites plus record surfaces.
+  Zero kernel/src / shared / libveridian / vmm_smoke / pm
+  bytes; the init delta is exactly the stage_span
+  mega-line at init/src/loader.rs:2804 (the falsified
+  clause's record + the armed literal re-aim, +0 lines);
+  the tools delta is exactly w25-ppoll-init.c confined to
+  the slp/pst/msk/psm verdict+emit sites + the elus decl;
+  the rev pin, impl pin, impl doc, carrier pair, and both
+  kernel/logs/{w25,rev-w25}-ppoll/ evidence dirs are
+  byte-identical; the review doc delta is append-only
+  (`## Corrective addendum (corr-w25-ppoll)` at END, zero
+  deletions); the TRACK-U delta is exactly the new
+  `| corr-w25-ppoll |` END row; the lib.rs delta is
+  add-only admits plus the arm-cell re-aim note; the
+  .gitignore delta is add-only. Everything else sits on
+  declared record surfaces (corr doc, this sidecar, the
+  corr pin file, gate logs under
+  kernel/logs/corr-w25-ppoll/). The persona repack is
+  owed and done (init sha 5b59f26e.., cpio sha
+  3c1527d1..); the corrective carrier re-run is NOT owed
+  -- the wire's emitted marks were right, only their
+  binds were missing (the frozen carrier already carries
+  code=128 on the msk line and both elapsed fields).
+
+BASE-CARRIED DRIFT (classified, integrator-owned at
+  merge): the impl pin's `stage_span_reaimed` keeps its
+  frozen `limit: 4069` needle while the live armed
+  literal is now 4072 -- a literal-arm drift the
+  integrator heals at merge time (the same class this
+  lane corrects in the loader, one surface later); it is
+  shared red at base AND head -- unchanged by this lane
+  (r_w25_ppoll::tests::stage_span_reaimed and
+  r_corr_w25_pthread::tests::corr_rev1_heal_verified both
+  red at base already). NO pin file is edited by this
+  lane.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  head-relative self-purity pins on prior lanes reading
+  this lane's committed bytes inside their frozen scopes
+  (corr_scope_* / scope_declared_surfaces /
+  zero_production_bytes classes -- a prior lane's frozen
+  scope cannot name a successor lane's files; the new
+  init/loader + tools/init.c + docs/TRACK-U/lib.rs
+  entries trip them by construction). Named in the
+  paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim;
+  full suite logs + sorted FAILED lists under
+  kernel/logs/corr-w25-ppoll/):
+  base: /tmp/corr-ppoll-base detached @ 5ce472e30 --
+    test result: FAILED. 11493 passed; 889 failed;
+    19 ignored; 0 measured; 0 filtered out; finished in
+    218.94s -- the three lane-fixed defect pins
+    FAILED as expected (asserting the FIXED state on the
+    unfixed base).
+  head: corr/w25-ppoll committed tip -- test result: FAILED. 11466 passed; 923 failed;
+    19 ignored; 0 measured; 0 filtered out; finished in
+    156.34s --
+    all three defect pins ok and all seven corr pins ok;
+    the remaining reds are the ambient successor-scope
+    wall (37 head-only names + the shared reds present
+    at base too).
+  base-only (healed by this lane), 3:
+    r_rev_w25_ppoll::tests::defect_C_w25pp_rev1_stage_span_under_armed
+    r_rev_w25_ppoll::tests::defect_n_w25pp_rev2_ns_precision_bound
+    r_rev_w25_ppoll::tests::defect_n_w25pp_rev3_sicode_latch_unbound
+  head-only (sibling frozen-scope/self-purity classes,
+    integrator-owned, sanctioned):
+    r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+    r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+    r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+    r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+    r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+    r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+    r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+    r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+    r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+    r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes
+    r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+    r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+    r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+    r_corr_w25_itimer::tests::corr_scope_record_surfaces_only
+    r_corr_w25_madvise::tests::corr_scope_record_surfaces_only
+    r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+    r_corr_w25_sched::tests::corr_scope_zero_production_bytes
+    r_corr_w25_scm_rights::tests::corr_scope_record_surfaces_only
+    r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+    r_rev_w15_blk_mount::tests::zero_production_bytes
+    r_rev_w15_exception_delivery::tests::zero_production_bytes_rederived
+    r_rev_w15_net_bind::tests::zero_production_bytes_rederived
+    r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+    r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+    r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+    r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+    r_rev_w21_console_open::tests::zero_unowned_production_bytes
+    r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+    r_rev_w25_file_mmap::tests::impl_scope_zero_production
+    r_sweep_ext_virtq::tests::t::scope_declared_surfaces
+    r_w24_http_complete::tests::lane_scope_is_evidence_only
+    r_w25_vcpu_inject::tests::scope_zero_production_bytes
+
+
+GATES (verbatim tails):
+  * paired base-vs-head `r01a-host --lib` (the attribution
+    above): own pins `r_corr_w25_ppoll::*` green at head
+    (7/7); the three defect pins
+    `r_rev_w25_ppoll::tests::defect_*_w25pp_rev*` FAILED at
+    base -> ok at head; every head-only name is a sibling
+    frozen-scope/self-purity pin, integrator-owned.
+  * `bash tools/check-abi-freeze.sh`: PASS (bound proof @
+    3553a7e24ba7) (amendment-backed drift): 8 drifted
+    row(s) covered by 1 new marker(s) / PASS: no
+    manifest-touching commits since latest gated manifest
+    commit -- provenance walk empty / PASS: frozen
+    surface identical to committed manifest (regen
+    provenance verified) -- record surfaces + persona
+    verdict binds only, zero ABI surface drift.
+  * persona repack on the healed source:
+    `bash tools/linux-guest/pack-w25-ppoll-initramfs.sh
+    target/linux-guest/initramfs.cpio` -- init sha256
+    5b59f26ec0a86caac2b0ccc32ba7cde1b9ac42405845f57af08269e
+    40a97371e (vs base dd9bed57..), cpio sha256
+    3c1527d166b15f9baf316ba949c37eab5685c264b14a8d98539a69b
+    dc37baa0f (16,896 bytes, mode 100755 pack).
+  * host strace re-verification (the review's own
+    harness, `strace -f unshare -Umpf --mount-proc` on
+    6.8.0-1061-aws): persona [pid] census ppoll=8 /
+    pselect6=5 / setitimer=3, three SIGALRM deliveries
+    all si_code=SI_KERNEL, 60.5ms/65.25ms Timeout asks
+    verbatim, ERESTARTNOHAND -> -1 EINTR on the unmasked
+    leg, -EINVAL x2 + -EFAULT x2 refusal doors, five
+    teardown closes, terminal park in pause() -- the
+    new elus/f_code binds hold on a real kernel (a
+    failed verdict bails into fail() and truncates the
+    door census, so reaching pause() is itself the
+    assert). Verbatim trace in
+    kernel/logs/corr-w25-ppoll/host-verify.txt.
+  * union ELF re-measure at the lane tip: sha256
+    fa505229b1cf3f584087d6eaadaa12464b12245f8b4e2626f81b76
+    58be3aaab1, LOAD spans 140+16+11 = 167 PT_LOAD pages
+    = demand 184; bit-deterministic across two
+    fresh-target-dir builds; bc69d2079 rebuilt on this
+    box is bit-identical to the review's recorded
+    a99584b3 (cross-box determinism confirmed, toolchain
+    is not the variable).
+  * `rustfmt --edition 2021` on the pin file: clean.
+  * Authored surfaces US-ASCII; frozen surfaces
+    byte-identical (scope check in the pin file).
+
+  * Carrier re-run: NOT owed -- the wire's marks were
+    already right; only the binds were missing.

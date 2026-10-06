@@ -1,0 +1,237 @@
+# corr-w25-ppoll host re-verification -- the healed persona
+# rebuilt freestanding (gcc -static -nostdlib -ffreestanding
+# -fno-stack-protector -fno-pie -no-pie -Os) and re-run under
+# the review's own harness:
+#   strace -f unshare -Umpf --mount-proc -- target/w25-ppoll-initramfs/init
+# kernel: 6.8.0-1061-aws  date: 2026-10-06 14:51 UTC
+# init sha256 (repacked): 5b59f26ec0a86caac2b0ccc32ba7cde1b9ac42405845f57af08269e40a97371e
+# cpio sha256: 3c1527d166b15f9baf316ba949c37eab5685c264b14a8d98539a69bdc37baa0f
+#
+# census over the persona's [pid] lines only (the trace
+# also carries the unshare parent's own mounts/closes):
+#   ppoll() calls:     8
+#   pselect6() calls:  5
+#   setitimer() calls: 3
+#   si_code=SI_KERNEL: 3
+#   EINVAL: 2  EFAULT: 2  EINTR: 1
+#   close() calls:     5
+#   parked in pause(): 1
+#
+# --- verbatim strace output ---
+execve("/usr/bin/unshare", ["unshare", "-Umpf", "--mount-proc", "--", "./target/w25-ppoll-initramfs/ini"...], 0x7ffd922ffd48 /* 31 vars */) = 0
+brk(NULL)                               = 0x5ccad9fd9000
+arch_prctl(0x3001 /* ARCH_??? */, 0x7ffdf2b70f60) = -1 EINVAL (Invalid argument)
+mmap(NULL, 8192, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0) = 0x71f87187f000
+access("/etc/ld.so.preload", R_OK)      = -1 ENOENT (No such file or directory)
+openat(AT_FDCWD, "/etc/ld.so.cache", O_RDONLY|O_CLOEXEC) = 3
+newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=56936, ...}, AT_EMPTY_PATH) = 0
+mmap(NULL, 56936, PROT_READ, MAP_PRIVATE, 3, 0) = 0x71f871871000
+close(3)                                = 0
+openat(AT_FDCWD, "/lib/x86_64-linux-gnu/libc.so.6", O_RDONLY|O_CLOEXEC) = 3
+read(3, "\177ELF\2\1\1\3\0\0\0\0\0\0\0\0\3\0>\0\1\0\0\0P\237\2\0\0\0\0\0"..., 832) = 832
+pread64(3, "\6\0\0\0\4\0\0\0@\0\0\0\0\0\0\0@\0\0\0\0\0\0\0@\0\0\0\0\0\0\0"..., 784, 64) = 784
+pread64(3, "\4\0\0\0 \0\0\0\5\0\0\0GNU\0\2\0\0\300\4\0\0\0\3\0\0\0\0\0\0\0"..., 48, 848) = 48
+pread64(3, "\4\0\0\0\24\0\0\0\3\0\0\0GNU\0\"\312\n\203\244\0A\"\343\ni\265\227\276\226\341"..., 68, 896) = 68
+newfstatat(3, "", {st_mode=S_IFREG|0755, st_size=2220400, ...}, AT_EMPTY_PATH) = 0
+pread64(3, "\6\0\0\0\4\0\0\0@\0\0\0\0\0\0\0@\0\0\0\0\0\0\0@\0\0\0\0\0\0\0"..., 784, 64) = 784
+mmap(NULL, 2264656, PROT_READ, MAP_PRIVATE|MAP_DENYWRITE, 3, 0) = 0x71f871600000
+mprotect(0x71f871628000, 2023424, PROT_NONE) = 0
+mmap(0x71f871628000, 1658880, PROT_READ|PROT_EXEC, MAP_PRIVATE|MAP_FIXED|MAP_DENYWRITE, 3, 0x28000) = 0x71f871628000
+mmap(0x71f8717bd000, 360448, PROT_READ, MAP_PRIVATE|MAP_FIXED|MAP_DENYWRITE, 3, 0x1bd000) = 0x71f8717bd000
+mmap(0x71f871816000, 24576, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_FIXED|MAP_DENYWRITE, 3, 0x215000) = 0x71f871816000
+mmap(0x71f87181c000, 52816, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_FIXED|MAP_ANONYMOUS, -1, 0) = 0x71f87181c000
+close(3)                                = 0
+mmap(NULL, 12288, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0) = 0x71f87186e000
+arch_prctl(ARCH_SET_FS, 0x71f87186e740) = 0
+set_tid_address(0x71f87186ea10)         = 9391
+set_robust_list(0x71f87186ea20, 24)     = 0
+rseq(0x71f87186f0e0, 0x20, 0, 0x53053053) = 0
+mprotect(0x71f871816000, 16384, PROT_READ) = 0
+mprotect(0x5ccad52c0000, 4096, PROT_READ) = 0
+mprotect(0x71f8718b9000, 8192, PROT_READ) = 0
+prlimit64(0, RLIMIT_STACK, NULL, {rlim_cur=8192*1024, rlim_max=RLIM64_INFINITY}) = 0
+munmap(0x71f871871000, 56936)           = 0
+geteuid()                               = 1000
+getegid()                               = 1000
+getrandom("\xfc\x9d\x61\x5c\x21\xca\x12\x09", 8, GRND_NONBLOCK) = 8
+brk(NULL)                               = 0x5ccad9fd9000
+brk(0x5ccad9ffa000)                     = 0x5ccad9ffa000
+openat(AT_FDCWD, "/usr/lib/locale/locale-archive", O_RDONLY|O_CLOEXEC) = 3
+newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=3048928, ...}, AT_EMPTY_PATH) = 0
+mmap(NULL, 3048928, PROT_READ, MAP_PRIVATE, 3, 0) = 0x71f871200000
+close(3)                                = 0
+openat(AT_FDCWD, "/usr/share/locale/locale.alias", O_RDONLY|O_CLOEXEC) = 3
+newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=2996, ...}, AT_EMPTY_PATH) = 0
+read(3, "# Locale name alias data base.\n#"..., 4096) = 2996
+read(3, "", 4096)                       = 0
+close(3)                                = 0
+openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_IDENTIFICATION", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_IDENTIFICATION", O_RDONLY|O_CLOEXEC) = 3
+newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=258, ...}, AT_EMPTY_PATH) = 0
+mmap(NULL, 258, PROT_READ, MAP_PRIVATE, 3, 0) = 0x71f8718b8000
+close(3)                                = 0
+openat(AT_FDCWD, "/usr/lib/x86_64-linux-gnu/gconv/gconv-modules.cache", O_RDONLY) = 3
+newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=27002, ...}, AT_EMPTY_PATH) = 0
+mmap(NULL, 27002, PROT_READ, MAP_SHARED, 3, 0) = 0x71f871878000
+close(3)                                = 0
+futex(0x71f87181ba6c, FUTEX_WAKE_PRIVATE, 2147483647) = 0
+openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_MEASUREMENT", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MEASUREMENT", O_RDONLY|O_CLOEXEC) = 3
+newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=23, ...}, AT_EMPTY_PATH) = 0
+mmap(NULL, 23, PROT_READ, MAP_PRIVATE, 3, 0) = 0x71f871877000
+close(3)                                = 0
+openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_TELEPHONE", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_TELEPHONE", O_RDONLY|O_CLOEXEC) = 3
+newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=47, ...}, AT_EMPTY_PATH) = 0
+mmap(NULL, 47, PROT_READ, MAP_PRIVATE, 3, 0) = 0x71f871876000
+close(3)                                = 0
+openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_ADDRESS", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_ADDRESS", O_RDONLY|O_CLOEXEC) = 3
+newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=127, ...}, AT_EMPTY_PATH) = 0
+mmap(NULL, 127, PROT_READ, MAP_PRIVATE, 3, 0) = 0x71f871875000
+close(3)                                = 0
+openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_NAME", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_NAME", O_RDONLY|O_CLOEXEC) = 3
+newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=62, ...}, AT_EMPTY_PATH) = 0
+mmap(NULL, 62, PROT_READ, MAP_PRIVATE, 3, 0) = 0x71f871874000
+close(3)                                = 0
+openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_PAPER", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_PAPER", O_RDONLY|O_CLOEXEC) = 3
+newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=34, ...}, AT_EMPTY_PATH) = 0
+mmap(NULL, 34, PROT_READ, MAP_PRIVATE, 3, 0) = 0x71f871873000
+close(3)                                = 0
+openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_MESSAGES", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MESSAGES", O_RDONLY|O_CLOEXEC) = 3
+newfstatat(3, "", {st_mode=S_IFDIR|0755, st_size=4096, ...}, AT_EMPTY_PATH) = 0
+close(3)                                = 0
+openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MESSAGES/SYS_LC_MESSAGES", O_RDONLY|O_CLOEXEC) = 3
+newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=48, ...}, AT_EMPTY_PATH) = 0
+mmap(NULL, 48, PROT_READ, MAP_PRIVATE, 3, 0) = 0x71f871872000
+close(3)                                = 0
+openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_MONETARY", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MONETARY", O_RDONLY|O_CLOEXEC) = 3
+newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=270, ...}, AT_EMPTY_PATH) = 0
+mmap(NULL, 270, PROT_READ, MAP_PRIVATE, 3, 0) = 0x71f871871000
+close(3)                                = 0
+openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_COLLATE", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_COLLATE", O_RDONLY|O_CLOEXEC) = 3
+newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=1406, ...}, AT_EMPTY_PATH) = 0
+mmap(NULL, 1406, PROT_READ, MAP_PRIVATE, 3, 0) = 0x71f87186d000
+close(3)                                = 0
+openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_TIME", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_TIME", O_RDONLY|O_CLOEXEC) = 3
+newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=3360, ...}, AT_EMPTY_PATH) = 0
+mmap(NULL, 3360, PROT_READ, MAP_PRIVATE, 3, 0) = 0x71f87186c000
+close(3)                                = 0
+openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_NUMERIC", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_NUMERIC", O_RDONLY|O_CLOEXEC) = 3
+newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=50, ...}, AT_EMPTY_PATH) = 0
+mmap(NULL, 50, PROT_READ, MAP_PRIVATE, 3, 0) = 0x71f87186b000
+close(3)                                = 0
+openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_CTYPE", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_CTYPE", O_RDONLY|O_CLOEXEC) = 3
+newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=353616, ...}, AT_EMPTY_PATH) = 0
+mmap(NULL, 353616, PROT_READ, MAP_PRIVATE, 3, 0) = 0x71f8715a9000
+close(3)                                = 0
+unshare(CLONE_NEWNS|CLONE_NEWUSER|CLONE_NEWPID) = 0
+rt_sigaction(SIGINT, {sa_handler=SIG_IGN, sa_mask=[INT], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x71f871642520}, {sa_handler=SIG_DFL, sa_mask=[], sa_flags=0}, 8) = 0
+rt_sigaction(SIGTERM, {sa_handler=SIG_IGN, sa_mask=[TERM], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x71f871642520}, {sa_handler=SIG_DFL, sa_mask=[], sa_flags=0}, 8) = 0
+clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLDstrace: Process 9392 attached
+, child_tidptr=0x71f87186ea10) = 9392
+[pid  9391] wait4(9392,  <unfinished ...>
+[pid  9392] set_robust_list(0x71f87186ea20, 24) = 0
+[pid  9392] mount("none", "/", NULL, MS_REC|MS_PRIVATE, NULL) = 0
+[pid  9392] mount("none", "/proc", NULL, MS_REC|MS_PRIVATE, NULL) = 0
+[pid  9392] mount("proc", "/proc", "proc", MS_NOSUID|MS_NODEV|MS_NOEXEC, NULL) = 0
+[pid  9392] execve("./target/w25-ppoll-initramfs/init", ["./target/w25-ppoll-initramfs/ini"...], 0x7ffdf2b71158 /* 31 vars */) = 0
+[pid  9392] mount("devtmpfs", "/dev", "devtmpfs", 0, NULL) = -1 EPERM (Operation not permitted)
+[pid  9392] mount("proc", "/proc", "proc", 0, NULL) = -1 EPERM (Operation not permitted)
+[pid  9392] mount("sysfs", "/sys", "sysfs", 0, NULL) = -1 EPERM (Operation not permitted)
+[pid  9392] open("/proc/sys/kernel/printk", O_WRONLY) = -1 EACCES (Permission denied)
+[pid  9392] open("/dev/ttyS0", O_RDWR|O_NOCTTY|O_NONBLOCK) = -1 EACCES (Permission denied)
+[pid  9392] ioctl(0, TCGETS, 0x7ffc7c4610e8) = -1 ENOTTY (Inappropriate ioctl for device)
+[pid  9392] ioperm(0x3f8, 0x8, 1)       = -1 EPERM (Operation not permitted)
+[pid  9392] ioperm(0x3f8, 0x8, 1)       = -1 EPERM (Operation not permitted)
+[pid  9392] getpid()                    = 1
+[pid  9392] getppid()                   = 0
+[pid  9392] getpid()                    = 1
+[pid  9392] getppid()                   = 0
+[pid  9392] ioperm(0x3f8, 0x8, 1)       = -1 EPERM (Operation not permitted)
+[pid  9392] rt_sigaction(SIGALRM, {sa_handler=0x401092, sa_mask=[], sa_flags=SA_RESTORER|SA_SIGINFO, sa_restorer=0x4010e1}, NULL, 8) = 0
+[pid  9392] ioperm(0x3f8, 0x8, 1)       = -1 EPERM (Operation not permitted)
+[pid  9392] socketpair(AF_UNIX, SOCK_DGRAM, 0, [3, 4]) = 0
+[pid  9392] ioperm(0x3f8, 0x8, 1)       = -1 EPERM (Operation not permitted)
+[pid  9392] pipe([5, 6])                = 0
+[pid  9392] ioperm(0x3f8, 0x8, 1)       = -1 EPERM (Operation not permitted)
+[pid  9392] timerfd_create(CLOCK_MONOTONIC, 0) = 7
+[pid  9392] ioperm(0x3f8, 0x8, 1)       = -1 EPERM (Operation not permitted)
+[pid  9392] timerfd_settime(7, 0, {it_interval={tv_sec=0, tv_nsec=0}, it_value={tv_sec=0, tv_nsec=60000000}}, NULL) = 0
+[pid  9392] clock_gettime(CLOCK_MONOTONIC, {tv_sec=1283, tv_nsec=510563505}) = 0
+[pid  9392] ppoll([{fd=7, events=POLLIN}], 1, {tv_sec=0, tv_nsec=300000000}, NULL, 8) = 1 ([{fd=7, revents=POLLIN}], left {tv_sec=0, tv_nsec=240010779})
+[pid  9392] clock_gettime(CLOCK_MONOTONIC, {tv_sec=1283, tv_nsec=570781936}) = 0
+[pid  9392] read(7, "\1\0\0\0\0\0\0\0", 8) = 8
+[pid  9392] ioperm(0x3f8, 0x8, 1)       = -1 EPERM (Operation not permitted)
+[pid  9392] clock_gettime(CLOCK_MONOTONIC, {tv_sec=1283, tv_nsec=570861322}) = 0
+[pid  9392] ppoll(NULL, 0, {tv_sec=0, tv_nsec=60500000}, NULL, 8) = 0 (Timeout)
+[pid  9392] clock_gettime(CLOCK_MONOTONIC, {tv_sec=1283, tv_nsec=631795607}) = 0
+[pid  9392] ioperm(0x3f8, 0x8, 1)       = -1 EPERM (Operation not permitted)
+[pid  9392] write(3, "x", 1)            = 1
+[pid  9392] clock_gettime(CLOCK_MONOTONIC, {tv_sec=1283, tv_nsec=631877031}) = 0
+[pid  9392] ppoll([{fd=4, events=POLLIN}], 1, {tv_sec=0, tv_nsec=300000000}, NULL, 8) = 1 ([{fd=4, revents=POLLIN}], left {tv_sec=0, tv_nsec=299999017})
+[pid  9392] clock_gettime(CLOCK_MONOTONIC, {tv_sec=1283, tv_nsec=631952503}) = 0
+[pid  9392] read(4, "x", 1)             = 1
+[pid  9392] ioperm(0x3f8, 0x8, 1)       = -1 EPERM (Operation not permitted)
+[pid  9392] clock_gettime(CLOCK_MONOTONIC, {tv_sec=1283, tv_nsec=632025593}) = 0
+[pid  9392] ppoll([{fd=5, events=POLLIN}], 1, {tv_sec=0, tv_nsec=55000000}, NULL, 8) = 0 (Timeout)
+[pid  9392] clock_gettime(CLOCK_MONOTONIC, {tv_sec=1283, tv_nsec=688959013}) = 0
+[pid  9392] ioperm(0x3f8, 0x8, 1)       = -1 EPERM (Operation not permitted)
+[pid  9392] setitimer(ITIMER_REAL, {it_interval={tv_sec=0, tv_usec=0}, it_value={tv_sec=0, tv_usec=60000}}, NULL) = 0
+[pid  9392] clock_gettime(CLOCK_MONOTONIC, {tv_sec=1283, tv_nsec=689064014}) = 0
+[pid  9392] ppoll(NULL, 0, {tv_sec=0, tv_nsec=300000000}, [ALRM], 8) = 0 (Timeout)
+[pid  9392] --- SIGALRM {si_signo=SIGALRM, si_code=SI_KERNEL} ---
+[pid  9392] rt_sigreturn({mask=[]})     = 0
+[pid  9392] clock_gettime(CLOCK_MONOTONIC, {tv_sec=1283, tv_nsec=990959499}) = 0
+[pid  9392] ioperm(0x3f8, 0x8, 1)       = -1 EPERM (Operation not permitted)
+[pid  9392] setitimer(ITIMER_REAL, {it_interval={tv_sec=0, tv_usec=0}, it_value={tv_sec=0, tv_usec=50000}}, NULL) = 0
+[pid  9392] clock_gettime(CLOCK_MONOTONIC, {tv_sec=1283, tv_nsec=991226809}) = 0
+[pid  9392] ppoll(NULL, 0, {tv_sec=0, tv_nsec=400000000}, NULL, 8) = ? ERESTARTNOHAND (To be restarted if no handler)
+[pid  9392] --- SIGALRM {si_signo=SIGALRM, si_code=SI_KERNEL} ---
+[pid  9392] rt_sigreturn({mask=[]})     = -1 EINTR (Interrupted system call)
+[pid  9392] clock_gettime(CLOCK_MONOTONIC, {tv_sec=1284, tv_nsec=41532568}) = 0
+[pid  9392] ioperm(0x3f8, 0x8, 1)       = -1 EPERM (Operation not permitted)
+[pid  9392] write(3, "y", 1)            = 1
+[pid  9392] clock_gettime(CLOCK_MONOTONIC, {tv_sec=1284, tv_nsec=41603889}) = 0
+[pid  9392] pselect6(5, [4], NULL, NULL, {tv_sec=0, tv_nsec=300000000}, NULL) = 1 (in [4], left {tv_sec=0, tv_nsec=299998425})
+[pid  9392] clock_gettime(CLOCK_MONOTONIC, {tv_sec=1284, tv_nsec=41658557}) = 0
+[pid  9392] read(4, "y", 1)             = 1
+[pid  9392] ioperm(0x3f8, 0x8, 1)       = -1 EPERM (Operation not permitted)
+[pid  9392] clock_gettime(CLOCK_MONOTONIC, {tv_sec=1284, tv_nsec=41726007}) = 0
+[pid  9392] pselect6(0, NULL, NULL, NULL, {tv_sec=0, tv_nsec=65250000}, NULL) = 0 (Timeout)
+[pid  9392] clock_gettime(CLOCK_MONOTONIC, {tv_sec=1284, tv_nsec=107568623}) = 0
+[pid  9392] ioperm(0x3f8, 0x8, 1)       = -1 EPERM (Operation not permitted)
+[pid  9392] setitimer(ITIMER_REAL, {it_interval={tv_sec=0, tv_usec=0}, it_value={tv_sec=0, tv_usec=60000}}, NULL) = 0
+[pid  9392] clock_gettime(CLOCK_MONOTONIC, {tv_sec=1284, tv_nsec=107646633}) = 0
+[pid  9392] pselect6(0, NULL, NULL, NULL, {tv_sec=0, tv_nsec=300000000}, {sigmask=[ALRM], sigsetsize=8}) = 0 (Timeout)
+[pid  9392] --- SIGALRM {si_signo=SIGALRM, si_code=SI_KERNEL} ---
+[pid  9392] rt_sigreturn({mask=[]})     = 0
+[pid  9392] clock_gettime(CLOCK_MONOTONIC, {tv_sec=1284, tv_nsec=409474397}) = 0
+[pid  9392] ioperm(0x3f8, 0x8, 1)       = -1 EPERM (Operation not permitted)
+[pid  9392] ppoll(NULL, 0, {tv_sec=0, tv_nsec=1000000000}, NULL, 8) = -1 EINVAL (Invalid argument)
+[pid  9392] ioperm(0x3f8, 0x8, 1)       = -1 EPERM (Operation not permitted)
+[pid  9392] pselect6(0, NULL, NULL, NULL, {tv_sec=0, tv_nsec=1000000000}, NULL) = -1 EINVAL (Invalid argument)
+[pid  9392] ioperm(0x3f8, 0x8, 1)       = -1 EPERM (Operation not permitted)
+[pid  9392] ppoll(0xdeadbee0, 1, {tv_sec=0, tv_nsec=1000000}, NULL, 8) = -1 EFAULT (Bad address)
+[pid  9392] ioperm(0x3f8, 0x8, 1)       = -1 EPERM (Operation not permitted)
+[pid  9392] pselect6(5, 0xdeadbee0, NULL, NULL, {tv_sec=0, tv_nsec=993379}, NULL) = -1 EFAULT (Bad address)
+[pid  9392] ioperm(0x3f8, 0x8, 1)       = -1 EPERM (Operation not permitted)
+[pid  9392] close(3)                    = 0
+[pid  9392] close(4)                    = 0
+[pid  9392] close(5)                    = 0
+[pid  9392] close(6)                    = 0
+[pid  9392] close(7)                    = 0
+[pid  9392] ioperm(0x3f8, 0x8, 1)       = -1 EPERM (Operation not permitted)
+[pid  9392] ioperm(0x3f8, 0x8, 1)       = -1 EPERM (Operation not permitted)
+[pid  9392] ioperm(0x3f8, 0x8, 1)       = -1 EPERM (Operation not permitted)
+[pid  9392] pause(strace: Process 9391 detached
+strace: Process 9392 detached
+ <detached ...>
