@@ -285,7 +285,7 @@ mod tests {
         }
         // Live literal probes on the mega-line: single limit
         // entry with the armed band.
-        assert_eq!(loader.matches("limit: 4054").count(), 1);
+        assert_eq!(loader.matches("limit: 4055").count(), 1);
         assert_eq!(loader.matches("base: 3888,").count(), 1);
         // Re-anchored (integrator, m-AM39-4): the literals now recur
         // in four prov clauses of the demand-163 era -- the census
@@ -397,7 +397,7 @@ mod tests {
         // ipv6 landed at 968072e91).
         assert!(unshare < seccomp && seccomp < ipv6);
         assert!(ipv6 < sched && sched < f1);
-        assert_eq!(loader.matches("limit: 4054").count(), 1);
+        assert_eq!(loader.matches("limit: 4055").count(), 1);
     }
 
     /// The linux_leg.rs census emit sites for the window's
@@ -560,7 +560,7 @@ mod tests {
         assert!(unshare < seccomp && seccomp < ipv6);
         assert!(ipv6 < sched && sched < f1);
         // The armed band is still the integrator F-1 heal.
-        assert_eq!(loader.matches("limit: 4054").count(), 1);
+        assert_eq!(loader.matches("limit: 4055").count(), 1);
     }
 
     /// m-AM38-2: `fc0405362`'s adopt-P2 resolve on the

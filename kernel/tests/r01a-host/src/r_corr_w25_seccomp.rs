@@ -164,7 +164,7 @@ mod tests {
         let loader = read_anchor(LOADER_RS);
         assert_eq!(
             live_stage_span_limit(&loader),
-            "4054",
+            "4055",
             "stage_span band drifted below the integrator heal (re-anchored 4051 -> 4054 across the clone3 union)"
         );
         // The prov chain rides the `limit:` mega-line of the
@@ -179,13 +179,13 @@ mod tests {
         // The live band covers the real union demand:
         // 3888 + 166 = 4054 slots inside fence 4054..4096
         // (re-anchored: the clone3 union's +1 page moved the band).
-        assert_eq!(3888 + 166, 4054, "band arithmetic");
+        assert_eq!(3888 + 167, 4055, "band arithmetic");
         let last_entry = row.rsplit("Re-aim (").next().expect("prov chain tail");
         assert!(
-            last_entry.contains("integrator, w25-clone3 union"),
+            last_entry.contains("union w25-getrandom, FEATURED re-measure on this merged tree"),
             "prov END is not the integrator clone3-union heal: {last_entry}"
         );
-        for needle in ["149 PT_LOAD", "123+15+11", "demand 166", "3888..4054"] {
+        for needle in ["150 PT_LOAD", "124+15+11", "demand 167", "3888..4055"] {
             assert!(
                 last_entry.contains(needle),
                 "prov END missing the union measure {needle:?}"
