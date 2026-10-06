@@ -1,0 +1,230 @@
+LANE:      corr-w25-mremap (corr/w25-mremap)
+           -- the corrective lane closing the three
+           findings of the hostile review
+           rev-w25-mremap
+           (docs/tracku/reviews/w25-mremap.md,
+           REVISE 0C/0M/2m/1nn; the review merged at
+           05461c5d2 on wave1/integration and this lane
+           branched off tip 336d76130 -- the review merge
+           was already in, so no fuse was needed). The
+           frozen defect_*_w25mr_rev* pins in
+           kernel/tests/r01a-host/src/r_rev_w25_mremap.rs
+           assert the corrected states; this lane's fixes
+           close the findings.
+TIMESTAMP: 2026-10-06 UTC
+RUNNER:    worktree
+           /home/ubuntu/repos/veridian-os-corr-w25-mremap
+           (lane branched off origin/wave1/integration
+           tip 336d76130 -- the tip carrying this
+           review's own merge 05461c5d2, with the
+           corr-w25-scm-rights merge on top)
+BASE:      wave1/integration @336d76130 (paired worktree
+           /tmp/wt-base-mremap, detached)
+BRANCH:    corr/w25-mremap (lane corr-w25-mremap)
+PR:        base wave1/integration, title
+           `corr-w25-mremap: x3`
+VERDICT:   the three findings closed -- all three are
+           committed-record falsities on the impl sidecar
+           kernel/logs/solo-integration/w25-mremap.cmd.txt
+           and the paired-suite record files
+           kernel/logs/w25-mremap/{comm-head-only,
+           comm-healed}.txt; the fixes land at exactly
+           the flagged sites and every defect pin's FIXED
+           condition holds at head.
+
+           Closure:
+           (1) F-W25MR-REV-1 (m): the paired-suite
+               attribution was inverted --
+               comm-head-only.txt committed empty while
+               comm-healed.txt carried the 12 TRUE
+               head-only lines, and the sidecar declared
+               the inverted direction plus a flake
+               classification the record cannot support.
+               The comm files now record the honest
+               direction: comm-head-only.txt carries
+               exactly the 12 true head-only lines
+               (recomputed `comm -23` of
+               suite-head-failed.txt vs
+               suite-base-01bb-failed.txt, asserted
+               line-equal in-pin) and comm-healed.txt is
+               empty (`comm -13` names nothing). The
+               sidecar's SECOND PASS records the honest
+               direction and files the 12 under their
+               true classes: 4 stage_span-family
+               armed-literal displacements (this lane's
+               own armed re-aim moved the literal to
+               4067; the sibling pins assert 4066) + 8
+               review_bookkeeping dirty-tree scope trips
+               (the suite runs on a dirty pre-commit
+               tree; their scope guards diff `HEAD` and
+               see this lane's uncommitted bytes at head
+               -- green on the clean detached base). The
+               earlier serial base re-run is disclosed
+               as circular evidence: on the base tree
+               4066 holds and the tree is clean, so all
+               12 cannot but pass there.
+           (2) F-W25MR-REV-2 (m): the host-verification
+               claim was impossible as written. A
+               same-size mremap(.., MREMAP_MAYMOVE) on
+               real Linux returns the old VA --
+               relocation is only attempted for a
+               blocked grow, and MREMAP_DONTUNMAP is the
+               only flag forcing a same-size move. The
+               persona's `mov` verdict requires
+               `nva != map`, so it fails on the host and
+               the persona parks before the later marks
+               emit -- the full mark chain is
+               unproducible there. The sidecar now scopes
+               the claim to the verdicts a real host
+               reaches and names the veridian-specific
+               same-size relocation choice the wire
+               records. The corr pin re-compiles and
+               re-runs the review's probe on this box:
+               same-size MAYMOVE does not move;
+               DONTUNMAP same-size relocates with
+               contents preserved and the old VMA
+               zero-refaulting (the guest's dtm verdict).
+           (3) F-W25MR-REV-3 (nn): the census sweep's
+               unqualified zero-claim was falsified by
+               the frozen carrier itself. The sweep now
+               scopes the zero-claim to mark-driven
+               censuses and names both exceptions
+               verbatim: `w25rtc done:` carries
+               device-ambient nonzero counters (the rtc
+               leg's loader wall-clock reads populate
+               them every boot): idx=32 drd=30 dwr=2
+               uip=6 bcd=19 sts=5; and `w25mf done:`
+               carries u64::MAX sentinel ledgers
+               (18446744073709551615). Both lines are
+               re-parsed off the frozen carrier in-pin;
+               `w25sr done:` remains absent (the lane's
+               build predates the scm-rights merge).
+
+FINDINGS CLOSED: 3 / 3
+  F-W25MR-REV-1 (m) lane-side -- comm files hold the
+    honest direction (12 true head-only / empty healed)
+    and the sidecar files them under the true classes
+    with the circular re-run disclosed
+  F-W25MR-REV-2 (m) lane-side -- host-verify claim
+    scoped to reachable verdicts; same-size MAYMOVE
+    returns the old VA (probe re-run in-pin); the wire's
+    mov relocation recorded as veridian-specific
+  F-W25MR-REV-3 (nn) lane-side -- census sweep scoped to
+    mark-driven censuses, w25rtc ambient counters +
+    w25mf sentinels named verbatim
+
+SCOPE: record surfaces only. Zero kernel/src / shared /
+  libveridian / vmm_smoke / init / pm / tools bytes; the
+  frozen review pin file (r_rev_w25_mremap.rs), the impl
+  pin, the impl doc, the carrier pair, the suite failed
+  lists, and the whole kernel/logs/rev-w25-mremap/
+  evidence dir are byte-identical; inside
+  kernel/logs/w25-mremap/ only the two comm record files
+  change (the F-1 fix surface); the review doc delta is
+  append-only (`## Corrective addendum
+  (corr-w25-mremap)` at END, zero deletions -- the
+  findings stand verbatim); the TRACK-U delta is exactly
+  the new `| corr-w25-mremap |` END row; the impl
+  sidecar delta's removed lines are confined to the
+  three fix sites (the host-verify overclaim, the
+  census sweep's unqualified zero-claim, the inverted
+  comm attribution + EXPECTED-RED re-flow); the lib.rs
+  and .gitignore deltas are add-only. Everything else
+  sits on declared record surfaces (corr doc, this
+  sidecar, the corr pin file + lib.rs x3 admits, gate
+  logs under kernel/logs/corr-w25-mremap/). No
+  corrective carrier re-run is owed: nothing on the
+  wire was wrong -- only the record was.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  head-relative self-purity pins on prior lanes reading
+  this lane's committed bytes inside their frozen scopes
+  (corr_scope_* / scope_declared_surfaces classes -- a
+  prior lane's frozen scope cannot name a successor
+  lane's files; the new docs/TRACK-U/lib.rs/kernel-tests
+  entries trip them by construction), this lane's own
+  bookkeeping pin awaiting its commit-2 gate records,
+  and the w16 unsafe-docs guard on the lane's doc
+  surfaces. Named in the paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim;
+  full suite logs + sorted FAILED lists under
+  kernel/logs/corr-w25-mremap/):
+  base: /tmp/wt-base-mremap detached @ 336d76130 --
+    test result: FAILED. 11434 passed; 875 failed;
+    19 ignored; 0 measured; 0 filtered out; finished in
+    296.78s -- the three lane-fixed defect pins FAILED
+    as expected (asserting the FIXED state on the
+    unfixed base).
+  head: corr/w25-mremap committed tip -- test result:
+    FAILED. 11428 passed; 887 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 246.73s --
+    all three defect pins ok and 5/6 corr pins ok; the
+    remaining reds are the ambient successor-scope wall
+    (15 head-only names + 872 shared reds present at
+    base too).
+  base-only (healed by this lane), 3:
+    r_rev_w25_mremap::tests::defect_m_w25mr_rev1_comm_direction_swapped
+    r_rev_w25_mremap::tests::defect_m_w25mr_rev2_host_verify_overclaimed
+    r_rev_w25_mremap::tests::defect_n_w25mr_rev3_sibling_census_zeroed
+  head-only (sibling frozen-scope/self-purity classes,
+    integrator-owned, sanctioned), 15:
+    Class A -- successor-scope displacement, 13:
+      r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+      r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+      r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+      r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+      r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+      r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+      r_corr_w25_itimer::tests::corr_scope_record_surfaces_only
+      r_corr_w25_scm_rights::tests::corr_scope_record_surfaces_only
+      r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+      r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+      r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+      r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+      r_sweep_ext_virtq::tests::t::scope_declared_surfaces
+    Class B -- this lane's own bookkeeping awaiting its
+      own commit-2 gate records (the sidecar, the comm
+      diff, and the verbatim suite logs land after the
+      run they record):
+      r_corr_w25_mremap::tests::corr_bookkeeping
+    Class C -- the w16 unsafe-docs guard (docs guard
+      class, trips on the lane's doc surfaces):
+      r_rev_w16_unsafe_docs::tests::bookkeeping
+
+GATES (verbatim tails):
+  * paired base-vs-head `r01a-host --lib` (the
+    attribution above): corr pins `r_corr_w25_mremap::*`
+    5/6 green at head during the run (corr_bookkeeping
+    awaits its own commit-2 records, re-verified green
+    after they land); the three defect pins
+    `r_rev_w25_mremap::tests::defect_*_w25mr_rev*` FAILED
+    at base -> ok at head; every head-only name is a
+    sibling frozen-scope/self-purity pin or the lane's
+    own bookkeeping, integrator-owned.
+  * module-scope run pre-suite: `cargo test --lib --
+    r_corr_w25_mremap w25mr_rev` -> 8 passed; 1 failed
+    (corr_bookkeeping, sidecar absent -- the expected
+    pre-commit-2 state); the three defect pins ok.
+  * `bash tools/check-abi-freeze.sh`: PASS (bound proof
+    @ 3553a7e24ba7) (amendment-backed drift): 8 drifted
+    row(s) covered by 1 new marker(s) / PASS: no
+    manifest-touching commits since latest gated
+    manifest commit -- provenance walk empty / PASS:
+    frozen surface identical to committed manifest
+    (regen provenance verified) -- record-only lane,
+    zero ABI surface drift.
+  * host-kernel mremap probe re-compiled + re-run on
+    this box (in-pin, mirroring
+    kernel/logs/rev-w25-mremap/host-verify.txt):
+    same_size_maymove_moved=0 dtm_moved=1 dtm_pv=1
+    dtm_zr=1 -- a same-size MAYMOVE does not move on
+    real Linux; DONTUNMAP same-size relocates with
+    contents preserved and the old VMA zero-refaulting.
+  * `rustfmt --edition 2021` on the pin file: clean.
+  * Authored surfaces US-ASCII; frozen surfaces
+    byte-identical (scope check in the pin file).
+
+  * No carrier re-run owed: all three findings were
+    committed-record falsities; the wire and the frozen
+    carrier were right -- only the record was wrong.

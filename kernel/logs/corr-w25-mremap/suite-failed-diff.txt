@@ -1,0 +1,43 @@
+# comm -13 / comm -23 of the sorted FAILED lists from the
+# paired suite runs of corr-w25-mremap (base = merge-base
+# 336d76130 detached worktree; head = committed corr tip
+# 3dedab82b). Corrective lane: base-only = pins this lane
+# healed; head-only = expected-red integrator-owned
+# classes, none owned by this lane.
+
+=== base-only (healed by corr-w25-mremap):
+# The three defect pins of r_rev_w25_mremap, red at base
+# on the pre-corr record, green at head -- the whole point
+# of the lane. Nothing else healed.
+test r_rev_w25_mremap::tests::defect_m_w25mr_rev1_comm_direction_swapped ... FAILED
+test r_rev_w25_mremap::tests::defect_m_w25mr_rev2_host_verify_overclaimed ... FAILED
+test r_rev_w25_mremap::tests::defect_n_w25mr_rev3_sibling_census_zeroed ... FAILED
+
+=== head-only (expected-red, all integrator-owned):
+# Class A -- successor-scope displacement (13 pins):
+# sibling corr lanes' scope guards recompute their own
+# merge-base..HEAD window on this branch and see this
+# lane's committed record files as undeclared in their
+# window -- the corr-lane analog of armed-literal
+# displacement. Green at base (their window is empty),
+# red at head by construction.
+test r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces ... FAILED
+test r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only ... FAILED
+test r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only ... FAILED
+test r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only ... FAILED
+test r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only ... FAILED
+test r_corr_w25_ipv6::tests::corr_scope_declared_surfaces ... FAILED
+test r_corr_w25_itimer::tests::corr_scope_record_surfaces_only ... FAILED
+test r_corr_w25_scm_rights::tests::corr_scope_record_surfaces_only ... FAILED
+test r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only ... FAILED
+test r_corr_w25_splice::tests::corr_scope_record_surfaces_only ... FAILED
+test r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only ... FAILED
+test r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only ... FAILED
+test r_sweep_ext_virtq::tests::t::scope_declared_surfaces ... FAILED
+# Class B -- this lane's own bookkeeping awaiting its own
+# commit-2 gate records (sidecar + this very diff + the
+# verbatim suite logs land after the run they record):
+test r_corr_w25_mremap::tests::corr_bookkeeping ... FAILED
+# Class C -- the w16 unsafe-docs guard (docs guard class,
+# trips on the lane's doc surfaces):
+test r_rev_w16_unsafe_docs::tests::bookkeeping ... FAILED
