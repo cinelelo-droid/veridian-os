@@ -106,6 +106,35 @@ mod fixture {
             Ok(())
         }
     }
+    // F-EPT-1 model seam: the harness models a single issuing CPU
+    // (index 0) and records each issued invalidation; the instruction
+    // body stays production -- nothing here reimplements it.
+    thread_local! {
+        static INVEPT_LOG: RefCell<std::vec::Vec<u64>> = RefCell::new(std::vec::Vec::new());
+    }
+    pub fn current_cpu_index() -> usize {
+        0
+    }
+    pub unsafe fn invept_single_context(eptp: u64) -> Result<(), crate::ept::VmxError> {
+        INVEPT_LOG.with(|log| log.borrow_mut().push(eptp));
+        Ok(())
+    }
+    pub fn invept_take() -> std::vec::Vec<u64> {
+        INVEPT_LOG.with(|log| std::mem::take(&mut *log.borrow_mut()))
+    }
+    thread_local! {
+        static OUTCOME_LINES: RefCell<std::collections::BTreeSet<String>> =
+            RefCell::new(std::collections::BTreeSet::new());
+    }
+    /// Print each distinct outcome line once -- product lines make the
+    /// delivered-vs-retained split observable, not just violations.
+    pub fn record_outcome(line: &str) {
+        OUTCOME_LINES.with(|set| {
+            if set.borrow_mut().insert(line.to_string()) {
+                println!("{line}");
+            }
+        });
+    }
 }
 #[macro_export]
 macro_rules! serial_println { ($($arg:tt)*) => {{ let _ = format_args!($($arg)*); }}; }
@@ -273,8 +302,11 @@ fn aperture(size: u8) -> Counts {
                 let raw = unsafe { n.0.translate_gpa(outside) }.ok();
                 let guarded = n.0.translate(outside);
                 assert!(guarded.is_none());
+                fixture::record_outcome(&format!(
+                    "translate_gpa GPA={outside:#x} -> {raw:?}; translate -> None"
+                ));
                 vec![(format!("translate_gpa GPA={outside:#x} -> {raw:?}; translate -> None"), n,
-                      raw.map(|h| format!("out-of-aperture GPA aliases HPA={h:#x}; frozen kernel helper requires a fix")), Counts::default())]
+                      raw.map(|h| format!("out-of-aperture GPA aliases HPA={h:#x}; aperture guard regressed")), Counts::default())]
             }
         },
         |s| s.2,
@@ -313,9 +345,25 @@ fn flush_bound() -> Counts {
                     flush_cpu_mask: AtomicU64::new(s.3),
                 };
                 let result = ctx.teardown();
-                assert_eq!(result, Err("VMX EPT flush (INVEPT) is host-gated in A4"));
+                let issued = fixture::invept_take();
+                // F-EPT-1 fixed contract: a mask naming only this CPU
+                // issues the retired EPTP's single-context invalidation
+                // in place (recorded once). Any recorded remote bit has
+                // no delivery machinery: teardown stays fail-closed --
+                // retained, never an unsafe free.
+                assert_eq!(issued.len(), usize::from(result.is_ok() && s.3 != 0));
+                assert!(issued.iter().all(|eptp| *eptp == s.0.eptp()));
+                assert_eq!(result.is_ok(), s.3 & !1 == 0);
+                fixture::record_outcome(&format!(
+                    "production teardown mask={:#x} -> {result:?}; issued={}",
+                    s.3,
+                    issued.len()
+                ));
+                let violation = result.err().map(|reason| {
+                    format!("undelivered flush; root retained fail-closed ({reason})")
+                });
                 edges.push((format!("production teardown mask={:#x} -> {result:?}", s.3), s.clone(),
-                    Some("required architected invalidation unavailable; stale hardware translations not modeled".into()), Counts::default()));
+                    violation, Counts::default()));
             }
             for cpu in 0..2 {
                 if s.3 & (1 << cpu) != 0 {
@@ -497,20 +545,20 @@ fn main() {
     let mut alias = Counts::default();
     for size in SIZE {
         let c = aperture(size);
-        assert_eq!(c.violations, 1);
+        assert_eq!(c.violations, 0);
         c.print(&format!("F-EPT-2 software aperture size={size}"));
         alias.add(&c);
     }
     alias.print("F-EPT-2 software aperture aggregate");
     let flush = flush_bound();
-    assert_eq!(flush.violations, 4);
+    assert_eq!(flush.violations, 2);
     flush.print("F-EPT-1 VMX invalidation prerequisite");
     let decode = exit_decode();
     assert_eq!(decode.violations, 0);
     decode.print("exit taxonomy and decode determinism");
     leaf_refusals();
     mmio_plans();
-    println!("STOP (a): required production fixes are in kernel/src; no frozen bytes changed");
+    println!("F-EPT-1/F-EPT-2 production fixes landed in kernel/src (w25-ept-fixes); residual bound: remote run-CPU delivery unwired");
     println!("I2/I3/I4 hardware walk/cache/A-D: not-run; no processor transition reimplementation");
     println!(
         "I5: architectural shared GuestMemory/EPT root per VM; per-vCPU private EPT views not implemented; STOP (b) thread bound"

@@ -1401,9 +1401,10 @@ impl GuestMemoryObject {
 
     /// §9.5 `GuestMemory::teardown` -- issue the guest-TLB flush for the
     /// retired root on the run-CPU history mask.  The mask is accumulated
-    /// in `flush_cpu_mask` at every `run()` entry.  Real VMX/SVM flush
-    /// instructions are host-gated in A4; the broadcast simplification is
-    /// recorded as a log line.
+    /// in `flush_cpu_mask` at every `run()` entry.  VMX delivers the
+    /// single-context INVEPT in place on the issuing CPU; a recorded
+    /// remote CPU has no delivery machinery yet and the root stays
+    /// retained fail-closed.  The SVM ASID flush remains host-gated in A4.
     pub fn teardown(&self) -> Result<(), &'static str> {
         let mask = self
             .flush_cpu_mask
@@ -1419,12 +1420,7 @@ impl GuestMemoryObject {
                 Ok(())
             }
             #[cfg(feature = "hypervisor-vmx")]
-            GmemBackendState::Vmx { .. } => {
-                // §9.5: `INVEPT` single-context for the retired EPTP on
-                // each CPU of the mask.  Real VT-x runtime is host-gated
-                // in A4; quarantine and continue.
-                Err("VMX EPT flush (INVEPT) is host-gated in A4")
-            }
+            GmemBackendState::Vmx { ept } => ept.flush_retired_invept(mask),
             #[cfg(feature = "hypervisor-svm")]
             GmemBackendState::Svm { .. } => {
                 // §9.5: ASID-scoped flush on each CPU of the mask.  Real
