@@ -1,0 +1,8 @@
+# rev-w25-landlock paired suite FAILED-name diff
+# base: /tmp/w25ll-base @ 3c05ad877 (merge tip) -- 10983 passed, 812 failed, 19 ignored
+# head: ~/repos/veridian-os-rev-w25-landlock @ review/w25-landlock -- 10995 passed, 815 failed, 19 ignored
+# comm -13 base head (head-only newly-red):
+  r_rev_w25_landlock::tests::defect_m_w25ll_rev1_prov_clause_opener_lost
+  r_rev_w25_landlock::tests::defect_n_w25ll_rev2_tracku_garble_quote_spacing
+  r_rev_w25_landlock::tests::defect_n_w25ll_rev3_doc_feed_latch_unfired
+# comm -23 base head (base-only healed): NONE

@@ -12161,6 +12161,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_guest_shell", /* Re-aim (rev-w25-guest-shell): review pin mod admitted sorted */
         "r_rev_w25_inotify", /* Re-aim (rev-w25-inotify): review pin mod admitted sorted */
         "r_rev_w25_ipv6", /* Re-aim (rev-w25-ipv6): review pin mod admitted sorted */
+        "r_rev_w25_landlock", /* Re-aim (rev-w25-landlock): review pin mod admitted sorted */
         "r_rev_w25_memfd_seal", /* Re-aim (rev-w25-memfd-seal): review pin mod admitted sorted */
         "r_rev_w25_mmap_fault", /* Re-aim (rev-w25-mmap-fault): review pin mod admitted sorted */
         "r_rev_w25_mount_fs", /* Re-aim (rev-w25-mount-fs): review pin mod admitted sorted */
@@ -13451,6 +13452,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-ipv6-rev |", /* Re-aim (rev-w25-ipv6): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-ipv6 |", /* Re-aim (corr-w25-ipv6): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-landlock |", /* Re-aim (w25-landlock): this lane's ledger row admitted sorted */
+        "| w25-landlock-rev |", /* Re-aim (rev-w25-landlock): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-memfd-seal |", /* Re-aim (w25-memfd-seal): this lane's ledger row admitted sorted */
         "| w25-memfd-seal-rev |", /* Re-aim (rev-w25-memfd-seal): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-memfd-seal |", /* Re-aim (corr-w25-memfd-seal): corr ledger row admitted sorted (pair-adjacent to the review row) */
@@ -25055,3 +25057,26 @@ pub mod r_w25_landlock;
 // reader carries the successor_admits hatch. /* Re-aim
 // (w25-openat2): this lane's END decl */
 pub mod r_w25_openat2;
+// LANE rev-w25-landlock -- the hostile independent review of
+// the merged w25-landlock chain (merge 3c05ad877, parents
+// b273afa0e/5afd3cd03, merge-base db5a98f4e). Verdict REVISE
+// 0C/0M/1m/2n: every census mark + census line byte-exact at
+// the recorded offsets, ABI numbers re-derived from the log,
+// uapi constants + init + lane-tip ELF rebuilds byte-identical,
+// refusal doors verified live on the host kernel, CONFIG proof
+// chain sound -- and one integrator-owned union byte-loss (the
+// prov clause's `/* Re-aim (w25-` opener dropped at the merge
+// resolve, lane pin stage_span_reaimed red at tip) plus two
+// nits (TRACK-U garble quote spacing; doc names the unfired
+// `w25fp fed` latch). Review doc
+// docs/tracku/reviews/w25-landlock.md; sidecar
+// kernel/logs/solo-integration/rev-w25-landlock.cmd.txt; gate
+// logs kernel/logs/rev-w25-landlock/; pins
+// kernel/tests/r01a-host/src/r_rev_w25_landlock.rs (three
+// defect_* pins expected-red asserting the fixed states).
+// .gitignore +2 negations !kernel/logs/rev-w25-landlock/**/*.
+// {log,txt}. TRACK-U +1 END row | w25-landlock-rev |. Decl at
+// END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (rev-w25-landlock): this lane's END decl */
+pub mod r_rev_w25_landlock;

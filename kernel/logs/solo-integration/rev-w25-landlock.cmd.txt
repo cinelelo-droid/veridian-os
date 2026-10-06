@@ -1,0 +1,166 @@
+TIMESTAMP: 2026-10-06T00:15Z
+LANE: rev-w25-landlock -- hostile independent review of
+  feat/w25-landlock (impl merged at 3c05ad877 into
+  wave1/integration, merge parents b273afa0e / 5afd3cd03,
+  merge-base db5a98f4e). Review cut AT the merge tip --
+  every anchor verified against the union the merge
+  produced. VERDICT: REVISE -- 0C/0M/1m/2n.
+  Doc docs/tracku/reviews/w25-landlock.md; pins
+  kernel/tests/r01a-host/src/r_rev_w25_landlock.rs;
+  evidence kernel/logs/rev-w25-landlock/.
+
+RE-DERIVATION SUMMARY (every claim recomputed from
+committed bytes, never trusted):
+  * carrier identity byte-identical: 103,447 lines, sha256
+    6344079c39af5f5d96f1930191727336389d9ef05f3043cdfb7b689b22ee70f8
+    re-measured; .cmd.txt record marker_misses=0 /
+    iter1_terminal_marker=observed / exit_status=0 / host
+    6.8.0-1061-aws; `exiting; teardown via SYS_PROCESS_EXIT`
+    :103447; zero `w25ll fail`, zero `w25ll bnd `, zero
+    panic/BUG/Oops/unhandled/vec=0xd.
+  * mark chain verbatim at the carrier's own line numbers:
+    :46371 `w25ll ini pid=1 ppid=0` -> :47695 `cre fd=3
+    abi=9 ok=1` -> :48855 `rul rc=0` -> :50276 `inv r1=-22
+    r2=-22` -> :51657 `epm rc=-1 xst=0` -> :52818 `nnp rc=0`
+    -> :53979 `rst rc=0` -> :55281 `rin fd=4 rd=8` ->
+    :56486 `rou rc=-13` -> :58904 `all ... ok=1` -> census
+    `w25ll done:` 11 fields :103440 after all-zero `w25pf
+    done:` :103439. Every counted mark a singleton; wire
+    order = recorded order.
+  * ABI claims re-derived FROM THE LOG's own fields:
+    abi=9 (trie-walk table -- guest kernel 7.1.13), fd=3
+    ruleset, r1=r2=-22 both -EINVAL bounds, rc=-1/xst=0 on
+    the capability-free child's restrict_self, rc=0 on the
+    post-prctl restrict_self, fd=4/rd=8 inside grant,
+    rc=-13 on /dev/null outside it. `b llprobe\n` pack.
+  * uapi constants re-checked: nr 444/445/446, `W25_O_PATH
+    010000000` == 0x200000 stands (run-1's `0020000000`
+    __O_TMPFILE decode GONE from committed code), tier
+    masks 0x1fff/0x3fff/0x7fff/0xffff, PR_SET_NO_NEW_PRIVS
+    38, LANDLOCK_CREATE_RULESET_VERSION=1,
+    LANDLOCK_RULE_PATH_BENEATH=1, errnos/struct sizes.
+  * LIVE host-kernel probe re-derivation on 6.8.0-1061-aws
+    (uid 1000, native syscalls): abi probe answers 4 (host
+    older than the guest's recorded 9 -- ABI is the
+    kernel's own number, not a scripted mark);
+    create_ruleset mints fd=3 under a 0x7fff mask;
+    add_rule(PATH_BENEATH) rc=0; restrict_self WITHOUT nnp
+    answers -EPERM for the unprivileged caller AND for a
+    setuid(65534) child (CAP_SYS_ADMIN bypass -- /init is
+    root, so the persona drops uid to make the refusal
+    door real); prctl(NNP)+restrict_self rc=0; in-grant
+    open mints a live fd, /dev/null answers -13 EACCES;
+    size-0 attr and rule-type-99 each -EINVAL on a valid
+    ruleset fd. Matches the guest marks' semantics.
+  * CONFIG proof chain sound: `CONFIG_SECURITY_LANDLOCK=y`
+    fragment appended + abi=9 behavioral proof at :47695
+    (a LANDLOCK-less kernel answers -ENOSYS at the probe,
+    the log shows 9). Not a fabricated mark.
+  * evidence chain byte-identical: persona init rebuild
+    under the verbatim pack flags = 10,648 bytes sha256
+    00d65124069baafcba26e65d43f7cd1e1cd5e8c5ad85156e6aa68a9b92cab8c7
+    == the recorded init hash; lane-tip FEATURED union ELF
+    sha256 3443a7cadaf306b3e664d9f545697bf6a24419d4a608997c3cc7159ee2df522a
+    reproduces BYTE-IDENTICALLY at 5afd3cd03 under the
+    check-boot-smoke recipe; merge-tip ELF db991f8b..eda
+    measures the same 149 PT_LOAD pages (123+15+11) ->
+    demand 166 -> band 3888..4054 inside fence headroom
+    4054..4096.
+  * staged feeds + early-wire classes verbatim: `w24 m fed
+    gen=0 @exits=1` singleton at :9589; ZERO `w25fp fed`
+    in the whole log (220 staged bytes, `stq=220` recorded
+    in the zero-fielded `w25fp done:` sibling census
+    :103409 -- the latch never fired); early-wire garbles
+    :42952/:44124/:45113 verbatim on UNCOUNTED
+    w25qz/w25qcz prefixes (no census arm reads them);
+    persona opens /dev/ttyS0 for the ECHO-off ioctl only,
+    never reads it. Zero counted mark aliases a feed.
+  * run-1 disclosure honest: W25_O_PATH misdecode named
+    verbatim in doc + sidecar + TRACK-U; healed literal in
+    committed code.
+  * merge scope: ZERO kernel/src/shared/libveridian bytes;
+    linux_leg.rs union pure-append (+148/-0 on clone3
+    machinery); init only the loader.rs limit mega-line.
+
+FINDINGS:
+  F-W25LL-REV-1 (minor, integrator-owned union-loss):
+    merge 3c05ad877's resolve dropped the landlock prov
+    clause's `/* Re-aim (w25-` opener at
+    init/src/loader.rs:2804 -- the tail now reads `
+    landlock, FEATURED re-measure): the eleven w25ll
+    census arms ...`. Lane tip has the complete clause;
+    P1 lacks it; the union dropped 12 bytes at resolve.
+    Every clause CLAIM survives re-derivation (149/166/
+    4054/sha all true) -- consequence is the pinned
+    substring absent: `r_w25_landlock::stage_span_reaimed`
+    reads red at tip (the lane's own disclosed
+    EXPECTED-RED). FIXED = restore the opener verbatim
+    after the clone3-integrator clause's `*/`.
+    Pin: defect_m_w25ll_rev1_prov_clause_opener_lost.
+  F-W25LL-REV-2 (notes): TRACK-U's w25-landlock row
+    quotes the :42952 garble `prhintk-omute rc=1w`
+    single-spaced; the log's verbatim is
+    `prhintk-omute  rc=1w` (two spaces; the sidecar's own
+    quote is correct).
+    Pin: defect_n_w25ll_rev2_tracku_garble_quote_spacing.
+  F-W25LL-REV-3 (notes): docs/tracku/W25_LANDLOCK.md :122
+    names `w25fp fed` among the marks paced "onto COM1 RX
+    during the run" -- zero `w25fp fed` exists in the
+    carrier; the 220 staged bytes went in via the w25fp
+    feeder (stq=220) but the latch never printed a `fed`
+    mark. Only `w24 m fed` :9589 printed.
+    Pin: defect_n_w25ll_rev3_doc_feed_latch_unfired.
+
+EXPECTED-RED AT TIP (pre-existing, not this review's):
+  r_w25_landlock::stage_span_reaimed -- the lane
+  disclosed it itself (F-W25LL-1 consequence); heal lands
+  integrator-side.
+
+GATES:
+  * paired suite (sequential from /tmp, separate target
+    dirs, base first):
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/tmp/w25ll-base \
+      CARGO_TARGET_DIR=/tmp/w25ll-base-target \
+      cargo test --manifest-path \
+      /tmp/w25ll-base/kernel/tests/r01a-host/Cargo.toml \
+      --lib
+    -> FAILED. 10983 passed; 812 failed; 19 ignored
+       (54.95s)
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-w25-landlock \
+      CARGO_TARGET_DIR=/tmp/w25ll-head-target \
+      cargo test --manifest-path \
+      /home/ubuntu/repos/veridian-os-rev-w25-landlock/kernel/tests/r01a-host/Cargo.toml \
+      --lib
+    -> FAILED. 10995 passed; 815 failed; 19 ignored
+       (55.57s). paired diff: HEALED 0, NEWLY-RED
+       exactly the lane's 3 expected-red defect_* pins
+       (verbatim comm lists in
+       kernel/logs/rev-w25-landlock/
+       suite-failed-diff.txt).
+  * bash tools/check-abi-freeze.sh -> PASS.
+  * rustfmt --edition 2021 r_rev_w25_landlock.rs -> clean.
+  * US-ASCII sweep on all authored files -> clean.
+
+DELTA:
+  docs/tracku/reviews/w25-landlock.md (new)
+  kernel/tests/r01a-host/src/r_rev_w25_landlock.rs (new,
+    12 green + 3 defect pins)
+  kernel/logs/rev-w25-landlock/{base-failed.txt,
+    head-failed.txt, suite-failed-diff.txt} (new)
+  kernel/tests/r01a-host/src/r_audit_merge39.rs
+    (+sanctioned re-anchor: defect_states_verbatim
+    absorbs this lane's +3 defect sites via
+    POST_WINDOW_DEFECT_SITES -- the file's own
+    cf3122a21 pattern; audited 810 untouched)
+  kernel/logs/solo-integration/rev-w25-landlock.cmd.txt
+    (new, this file)
+  TRACK-U-NATIVE-USERLAND.md (+1 END row
+    | w25-landlock-rev |)
+  kernel/tests/r01a-host/src/lib.rs (x3: sorted MODS
+    insert, pair-adjacent ROWS, END decl append)
+  .gitignore (+2 negations for
+    kernel/logs/rev-w25-landlock/)
+  ZERO vmm_smoke/kernel/src/init/tools bytes (no
+    production or lane surfaces touched).
