@@ -12184,6 +12184,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_fileio_persist", /* Re-aim (rev-w25-fileio-persist): review pin mod admitted sorted */
         "r_rev_w25_fork_exec", /* Re-aim (rev-w25-fork-exec): review pin mod admitted sorted */
         "r_rev_w25_fsync_dir", /* Re-aim (rev-w25-fsync-dir): review pin mod admitted sorted */
+        "r_rev_w25_futex", /* Re-aim (rev-w25-futex): review pin mod admitted sorted */
         "r_rev_w25_getrandom", /* Re-aim (rev-w25-getrandom): review pin mod admitted sorted */
         "r_rev_w25_guest_shell", /* Re-aim (rev-w25-guest-shell): review pin mod admitted sorted */
         "r_rev_w25_inotify", /* Re-aim (rev-w25-inotify): review pin mod admitted sorted */
@@ -13522,6 +13523,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-fsync-dir |", /* Re-aim (w25-fsync-dir): this lane's ledger row admitted sorted */
         "| w25-fsync-dir-rev |", /* Re-aim (rev-w25-fsync-dir): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-futex |", /* Re-aim (w25-futex): this lane's ledger row admitted sorted */
+        "| w25-futex-rev |", /* Re-aim (rev-w25-futex): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-getrandom |", /* Re-aim (w25-getrandom): this lane's ledger row admitted sorted */
         "| w25-getrandom-rev |", /* Re-aim (rev-w25-getrandom): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-getrandom |", /* Re-aim (corr-w25-getrandom): corr ledger row admitted sorted (pair-adjacent to the review row) */
@@ -26405,3 +26407,32 @@ pub mod r_rev_w25_fsync_dir;
 // hatch.
 /* Re-aim (w25-futex): this lane's END decl */
 pub mod r_w25_futex;
+
+// LANE: rev-w25-futex -- the hostile independent review of
+// w25-futex (merged at a404731f9 onto wave1/integration;
+// parents 6aa9cb563 integration / df6e20640 lane tip; lane
+// window 578590baf..df6e20640; review tree healed tip
+// 64700c0dc). REVISE -- 0C/0M/0m/1nn: F-1 (nn) the lane
+// doc's and sidecar's failure-path prose claim the stage
+// mark is skipped and the fail line IS the terminal line --
+// falsified: every stage mark flushes ok=0 BEFORE any fail
+// emit, only map/crt/unm carry an abort at all, and the
+// deliberate contains-arm alias would double-count an
+// aborted stage. Every substantive claim otherwise
+// re-derived clean byte-exact (17 needle offsets, field
+// decodes incl. kernel wkr=1 on both rendezvous legs,
+// census machinery 21 decls / 13 arms x2 / 8 ledger parses
+// x2, persona ledger, pack shas, three-way union ELF
+// measure -- base dc9e2373 142 / lane+merged dc2b8661 143,
+// armed 4075 = demand 187 exactly, the 142 -> 143
+// antecedent honest this time, host probe PASS on
+// 6.8.0-1061-aws). Pins
+// kernel/tests/r01a-host/src/r_rev_w25_futex.rs;
+// sidecar kernel/logs/solo-integration/rev-w25-futex.cmd.txt;
+// evidence kernel/logs/rev-w25-futex/*; gitignore
+// !kernel/logs/rev-w25-futex/**/*.{log,txt}.
+// TRACK-U +1 END row | w25-futex-rev |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (rev-w25-futex): this lane's END decl */
+pub mod r_rev_w25_futex;

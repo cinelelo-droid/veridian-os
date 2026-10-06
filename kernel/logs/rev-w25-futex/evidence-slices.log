@@ -1,0 +1,56 @@
+rev-w25-futex evidence slices -- carrier needle re-verification
+carrier: kernel/logs/w25-futex/carrier-release.host-smp1-m768.log
+ee36061c7a0166dc3705d53add20052e8b3804244f0cadea42325e16a73ca609  kernel/logs/w25-futex/carrier-release.host-smp1-m768.log
+95909 kernel/logs/w25-futex/carrier-release.host-smp1-m768.log
+
+== counted marks at their sidecar offsets ==
+:33081  [guest] veridian-ldd guest: w25fu ini pid=1 ppid=0 ok=1
+:34007  [guest] veridian-ldd guest: w25fu ega rc=-11 ok=1
+:34888  [guest] veridian-ldd guest: w25fu ewk rc=0 ok=1
+:36300  [guest] veridian-ldd guest: w25fu tmo rc=-110 ms=50 ok=1
+:37534  [guest] veridian-ldd guest: w25fu map stk=00007f383f85d000 ok=1
+:38691  [guest] veridian-ldd guest: w25fu crt tid=375 ptid=375 ok=1
+:40167  [guest] veridian-ldd guest: w25fu wak waits=1 woke=1 val=1 wkr=1 ok=1
+:41643  [guest] veridian-ldd guest: w25fu prv waits=1 woke=1 val=1 wkr=1 ok=1
+:45036  [guest] veridian-ldd guest: w25fu ext waits=1 woke=1 ctid=0 kid=375 ok=1
+:45918  [guest] veridian-ldd guest: w25fu zro rc=0 ok=1
+:46800  [guest] veridian-ldd guest: w25fu unm rc=0 ok=1
+:48342  [guest] veridian-ldd guest: w25fu cnt w=5 e=1 t=1 z=2 k=5 n=2 pw=1 thr=1 ok=1
+:50698  [guest] veridian-ldd guest: w25fu all ini=1 ega=1 ewk=1 tmo=1 map=1 crt=1 wak=1 prv=1 ext=1 zro=1 unm=1 cnt=1 ok=1
+:95901  [vmm_smoke] w25fu done: ini=1 ega=1 ewk=1 tmo=1 map=1 crt=1 wak=1 prv=1 ext=1 zro=1 unm=1 cnt=1 all=1 w=5 e=1 t=1 z=2 k=5 n=2 pw=1 thr=1
+:95909  [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+== uncounted w25fw hush marks ==
+30336:[guest] veridian-ldd guest: w25fw printk-mute rc=1
+31252:[guest] veridian-ldd guest: w25fw echo-off n/a
+32023:[guest] veridian-ldd guest: w25fw mounts=0
+43361:[guest] veridian-ldd guest: w25fw dbg kid=375 arm=1 arm2=1 ca=1 cb=1 ctid=375 w=4 k=3
+
+== singleton census ==
+      1 guest: w25fu all
+      1 guest: w25fu cnt
+      1 guest: w25fu crt
+      1 guest: w25fu ega
+      1 guest: w25fu ewk
+      1 guest: w25fu ext
+      1 guest: w25fu ini
+      1 guest: w25fu map
+      1 guest: w25fu prv
+      1 guest: w25fu tmo
+      1 guest: w25fu unm
+      1 guest: w25fu wak
+      1 guest: w25fu zro
+
+== fail tokens ==
+0
+
+== panic scan ==
+0
+
+== foreign census lines ==
+[vmm_smoke] w24 m fed gen=0 @exits=1
+[vmm_smoke] w22 done: img=0 sectors=16384 b1_out=0 b1_wsec=0 b1_flush=0 b2_in=0 b2_rsec=0
+[vmm_smoke] w14 blk done: cfg=175,25 bar=6,10 capwr=0 en=0 fm=0 vec=0xffff,0xffff,0xffff vprog=0 tblwr=0 tblrd=0 pba=0 dec=0,0,0,0 msi=0,0,0,0,0,0
+[vmm_smoke] w25rtc done: idx=32 ird=0 drd=30 dwr=2 uip=6 bcd=19 sts=5 ram=0
+[vmm_smoke] w25mf done: mnt=18446744073709551615 mtab=18446744073709551615 opn=18446744073709551615 fd=18446744073709551615 rd=18446744073709551615 rdn=18446744073709551615 stt=18446744073709551615 stz=18446744073709551615 den=18446744073709551615 dnn=18446744073709551615 dh=18446744073709551615 dw=18446744073709551615 r2=18446744073709551615 r2n=18446744073709551615 cmp=18446744073709551615 umn=18446744073709551615 post=18446744073709551615 fin=18446744073709551615 marks=0 pw=18446744073709551615 p1s=18446744073709551615 p1z=18446744073709551615 img=0 part=0 sbm=0 fsec=0
+[vmm_smoke] w25fs done: ini=0 wrt=0 syf=0 rbk=0 srw=0 ebd=0 eiv=0 sf2=0 mnt=0 bwr=0 srb=0 bsf=0 brd=0 umn=0 cls=0 cnt=0 all=0 sf=0 sr=0 fl=0 img=0 gen=0 bsk=none bref=0

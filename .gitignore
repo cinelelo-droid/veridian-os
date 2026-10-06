@@ -1762,3 +1762,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/w25-futex/).
 !kernel/logs/w25-futex/**/*.log
 !kernel/logs/w25-futex/**/*.txt
+# rev-w25-futex lane's review evidence (mark slices, source
+# audit, pack re-run, host probe, stage-span measure, sidecar
+# literals) under kernel/logs/rev-w25-futex/.
+!kernel/logs/rev-w25-futex/**/*.log
+!kernel/logs/rev-w25-futex/**/*.txt
