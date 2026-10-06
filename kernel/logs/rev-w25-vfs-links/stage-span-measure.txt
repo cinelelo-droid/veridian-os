@@ -1,0 +1,33 @@
+# stage-span re-verification -- FEATURED union ELF rebuilt on
+# this tree (merge 11ce31cea) with the recorded RUSTFLAGS:
+# RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start
+#  -C link-arg=-z -C link-arg=max-page-size=4096
+#  -C relocation-model=static -C code-model=small
+#  -C link-arg=-static -C link-arg=--no-dynamic-linker"
+# cargo +nightly-2026-09-02 build -p vmm_smoke --target
+#   x86_64-unknown-none --release --features w22-virtio-console
+
+35c2233ce2606c02d7083cacbe4cdb98637d5af2539529e970ef1e82284400e9  /tmp/w25vl-rev/target/x86_64-unknown-none/release/vmm_smoke
+
+recorded merged-tip sha256: 35c2233ce2606c02d7083cacbe4cdb98637d5af2539529e970ef1e82284400e9 (loader clause + pin + TRACK-U evidence cell)
+recorded stale lane-tip sha: f743e005 (TRACK-U pin column only -- F-2)
+
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x090000 0x090000 R E 0x1000
+  LOAD           0x091000 0x0000000000490000 0x0000000000490000 0x00fac0 0x00fac0 R   0x1000
+  LOAD           0x0a1000 0x00000000004a0000 0x00000000004a0000 0x00a9c8 0x00a9c8 RW  0x1000
+
+per-LOAD page spans (ceil(filesz/4096)):
+  LOAD1: filesz 0x090000 = 589824 B -> ceil = 144 pages
+  LOAD2: filesz 0x00fac0 = 64192 B -> ceil = 16 pages
+  LOAD3: filesz 0x00a9c8 = 43464 B -> ceil = 11 pages
+  PT_LOAD total = 144+16+11 = 171 pages
+  demand = 171 + 16 stack + 1 DDENV = 188
+  band 3888..4076: 3888+188 = 4076 == armed limit: 4076
+  fence headroom 4076..4096 intact
+
+  summary: 171 PT_LOAD -> demand 188 (armed `limit: 4076`
+    covers 3888..4076 exactly; fence 4076..4096 intact) --
+    merged-tip sha256 35c2233ce2606c02d7083cacbe4cdb98637d5af2539529e970ef1e82284400e9
+    byte-exact vs the grafted clause. The TRACK-U pin column's
+    "4075/187/170 + f743e005" literals are the pre-union lane-tip
+    measure (F-5).

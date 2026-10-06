@@ -1,0 +1,40 @@
+# evidence-slices -- verbatim carrier-log windows
+
+## the 17 counted marks + census + exit
+48191:[guest] veridian-ldd guest: w25vl ini pid=1 ppid=0 ok=1
+51142:[guest] veridian-ldd guest: w25vl mnt rc=0 dev=vda1 fstype=ext4 rw=1 hit=1 tr=0 pd=253:1 ps=128 pz=2048 ok=1
+52809:[guest] veridian-ldd guest: w25vl crt fd=3 w=48 ino=12 nl=1 ok=1
+53970:[guest] veridian-ldd guest: w25vl lnk rc=0 ok=1
+55488:[guest] veridian-ldd guest: w25vl hst ino=12 nl=2 eq=1 ok=1
+56618:[guest] veridian-ldd guest: w25vl sym rc=0 ok=1
+58233:[guest] veridian-ldd guest: w25vl rlk n=16 eq=1 fo=1 li=1 ok=1
+59438:[guest] veridian-ldd guest: w25vl eex rc=-17 ok=1
+61097:[guest] veridian-ldd guest: w25vl rnm rc=0 ino=12 nl=2 en=2 ok=1
+62302:[guest] veridian-ldd guest: w25vl exd rc=-18 ok=1
+64169:[guest] veridian-ldd guest: w25vl unl rc=0 nl=1 pre=1 post=0 keep=1 ok=1
+65612:[guest] veridian-ldd guest: w25vl eof rc=0 n=48 eq=1 ok=1
+67011:[guest] veridian-ldd guest: w25vl eno rc=-2 rc2=-2 ok=1
+68150:[guest] veridian-ldd guest: w25vl cls u=1 ok=1
+69553:[guest] veridian-ldd guest: w25vl umn rc=0 post=2 ok=1
+71592:[guest] veridian-ldd guest: w25vl cnt lk=3 sy=1 rl=1 rn=2 un=1 st=7 gd=3 ok=1
+75213:[guest] veridian-ldd guest: w25vl all ini=1 mnt=1 crt=1 lnk=1 hst=1 sym=1 rlk=1 eex=1 rnm=1 exd=1 unl=1 eof=1 eno=1 cls=1 umn=1 ok=1
+119740:[vmm_smoke] w25vl done: ini=1 mnt=1 crt=1 lnk=1 hst=1 sym=1 rlk=1 eex=1 rnm=1 exd=1 unl=1 eof=1 eno=1 cls=1 umn=1 cnt=1 all=1 lk=3 sy=1 rl=1 rn=2 un=1 st=7 gd=3 img=1 gen=0
+119747:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+## hush preamble (uncounted w25vh)
+45803:[guest] ver1idian-ldd guest: w25vh echo-off rc=0
+46792:[guest] veridian-ldd guest: w25vh mounts=0
+
+## foreign feeds + ambient census
+[vmm_smoke] w24 m fed gen=0 @exits=1
+[vmm_smoke] w25fp fed gen=0 @exits=18151
+[vmm_smoke] w14 done: q_live=1 maps=1 bell=1 chains=31 empty=17412 in=14 out=11 flush=6 getid=0 other=0 rsec=58 wsec=22 ok=31 ioerr=0 irq=16 held=0 serr=0 rxq=0 dsc=118 reset=0
+[vmm_smoke] w22 done: img=1 sectors=2176 b1_out=0 b1_wsec=0 b1_flush=0 b2_in=14 b2_rsec=58
+[vmm_smoke] w25 done: img=1 out=11 wsec=22 flush=6 wb=9 pat=0 serr=0
+[vmm_smoke] w14 blk done: cfg=209,28 bar=6,10 capwr=2 en=1 fm=0 vec=0x0,0x1,0xffff vprog=2 tblwr=10 tblrd=20 pba=0 dec=16,0,0,0 msi=16,0,0,0,0,0
+[vmm_smoke] w25mf done: mnt=18446744073709551615 mtab=18446744073709551615 opn=18446744073709551615 fd=18446744073709551615 rd=18446744073709551615 rdn=18446744073709551615 stt=18446744073709551615 stz=18446744073709551615 den=18446744073709551615 dnn=18446744073709551615 dh=18446744073709551615 dw=18446744073709551615 r2=18446744073709551615 r2n=18446744073709551615 cmp=18446744073709551615 umn=18446744073709551615 post=18446744073709551615 fin=18446744073709551615 marks=0 pw=18446744073709551615 p1s=18446744073709551615 p1z=18446744073709551615 img=1 part=0 sbm=1 fsec=50
+[vmm_smoke] w25fp done: img=1 gen=0 stq=250 mnt=0 wr=0 rd=0 ok=0 mk=0 bksec=none bkref=0
+[vmm_smoke] w25fm done: img=1 gen=0 stq=83 mnt=0 map=0 wrt=0 syn=0 fsy=0 dsy=0 prv=0 bus=0 vrd=0 ok=0 mk=0 wf=0 vf=0 bksec=none bkref=0 bkp=0
+
+## kernel banner
+[guest] [    0.000000] Linux version 7.1.13 (buildroot@buildroot) (x86_64-buildroot-linux-uclibc-gcc.br_real (Buildroot 2026.08) 15.3.0, GNU ld (GNU Binutils) 2.45.1) #1 SMP PREEMPT_DYNAMIC Fri Sep  4 15:16:40 UTC 2026

@@ -1,0 +1,57 @@
+=== paired r01a-host suite (cd /tmp; RUST_MIN_STACK=16777216;
+    R01A_HOST_REPO_ROOT=<wt>; per-leg CARGO_TARGET_DIR;
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib)
+
+base  (detached eadddc2b6 = 11ce31cea~1): 11627 passed / 880 failed / 21 ignored
+head  (this lane's tree):                11620 passed / 920 failed / 21 ignored
+
+head-only red set (suite-failed-diff.txt, 41):
+  r_rev_w25_vfs_links::defect_M_w25vl_rev1_name_inode_ops_not_first
+    EXPECTED-RED (F-1 pin)
+  r_rev_w25_vfs_links::defect_n_w25vl_rev2_rnm_enoent_fabricated
+    EXPECTED-RED (F-2 pin)
+  r_rev_w25_vfs_links::defect_n_w25vl_rev3_sym_rlk_literals_falsified
+    EXPECTED-RED (F-3 pin)
+  r_rev_w25_vfs_links::defect_n_w25vl_rev4_disk_geometry_falsified
+    EXPECTED-RED (F-4 pin)
+  r_rev_w25_vfs_links::defect_n_w25vl_rev5_tracku_pin_cell_stale
+    EXPECTED-RED (F-5 pin)
+  r_rev_w25_vfs_links::defect_n_w25vl_rev6_merge_cascade_misses
+    EXPECTED-RED (F-6 pin)
+  the remaining 35 are ambient committed-delta reds, all in the
+    supersession classes the review's F-6 finding itself records:
+    - stage_span supersession (~20 pins): every foreign pin that
+      binds `"limit: 4075"` as the ARMED cell is red again --
+      the reviewed merge's own re-aim armed 4076 (r_rev_w25_*::
+      stage_span_chain_verbatim + the r_w25_*::stage_span_reaimed
+      impl pins + defect_C_* stage_span under-armed pins whose
+      FIXED state is itself a literal needle, and the corr pins
+      r_corr_w25_{fadvise,fsync_dir} binding the healed
+      antecedents).
+    - census supersession: r_rev_w25_{mremap,ppoll}::
+      census_machinery_verbatim -- arm-site literals shifted by
+      the reviewed merge's own w25vl census graft.
+    - loader clause supersession: r_rev_w25_xattr::
+      defect_n_w25xa_rev2_loader_clause_dup -- its FIXED
+      assertion still bound the lane-tip clause text the
+      integrator graft rewrote.
+    - TRACK-U census supersession: r_rev_w10_guest_tick::
+      rev_bookkeeping_end_and_census -- asserts rows == 991
+      while this merge's grafted END row makes 992 (this
+      review's own row makes 993); r_rev_w25_syncfs::
+      defect_n_w25fs_rev5_merge_cascade_misses -- the prior
+      merge's own cascade pin asserting literals this merge
+      superseded again.
+
+healed set (suite-healed-diff.txt, 1):
+  r_rev_w20_pdptr_shadow::zero_unowned_production_bytes -- red at the
+    detached base, green at head. Ambient window artifact: the pin
+    diffs `origin/wave1/integration..HEAD` on production roots, which
+    at the detached merge-parent eadddc2b6 sees the reviewed merge's
+    own production delta (loader graft + census machinery + tools);
+    at head the lane is review-only, zero production bytes. Same
+    heal class the rev-w25-fsync-dir and rev-w25-fadvise lanes
+    recorded.
+
+All nineteen green rev-w25-vfs-links pins pass at head; the six
+defect_* pins red by design (assert FIXED states, corr-lane scope).

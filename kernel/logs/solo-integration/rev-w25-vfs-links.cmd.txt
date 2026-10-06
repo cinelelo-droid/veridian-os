@@ -1,0 +1,236 @@
+# rev-w25-vfs-links -- hostile independent review of
+# w25-vfs-links (merged at 11ce31cea onto wave1/integration;
+# parents eadddc2b6 integration side and 741228371 the lane
+# tip; lane base 14ad0290b, lane-authored window
+# 14ad0290b..741228371 = commits b51618dcd + d4f3ca589 +
+# 741228371). Sidecar file: the solo-integration convention
+# is a cmd.txt per lane -- this records what was re-derived
+# and the live-check read-out.
+
+TIMESTAMP: 2026-10-06 UTC (hostile re-derivation + paired suite)
+BRANCH:    review/w25-vfs-links (off wave1/integration tip
+           11ce31cea -- the reviewed merge itself)
+LANE:      w25-vfs-links-rev
+PR BASE:   wave1/integration
+VERDICT:   REVISE -- 0C/1M/0m/5nn; ONE MAJOR plus five
+           nits. F-1 (major) -- the TRACK-U row's + the lane
+           doc's + the init.c prologue's + the impl pin's
+           headline claim "none of the five name-inode ops
+           was ever the measured object (ambient/side-door
+           uses only)" is falsified: rename(2) and unlink(2)
+           were already dedicated measured objects in
+           w25-fsync-dir (merged 70e263bfa, already an
+           ancestor of this lane's own base 14ad0290b) --
+           counted marks `w25fsd rnm rc=0 ne=1 og=1 ok=1`
+           (:38100) + `w25fsd unl rc=0 ug=1 kp=1 ok=1`
+           (:40237) bind the ops' own rcs + the dirent
+           getdents64 readbacks; census `w25fsd done: ...
+           rnm=1 ... unl=1 ... rn=1` (:94330); the fsd
+           persona's own cnt ledger counts the rename door
+           (`w25fsd cnt ... rn=1` :46341, self-check
+           `n_rn == 1`). readlink(2) outputs are the measured
+           fields of w25-unshare's counted `w25un nsp`/`dif`
+           marks (:35152/:38567); symlink(2) rcs are the
+           measured `l1=`/`l2=` fields of w25-openat2's
+           counted `w25o2 set` mark (:34496); rename/unlink
+           events are w25-inotify's counted `w25in mov`/`del`
+           marks (:60634/:62381). Checked + excluded
+           non-precedents: `w25lk unl` :59154 is fcntl
+           F_UNLCK, `w25kc lnk`/`unl` are
+           KEYCTL_LINK/KEYCTL_UNLINK -- different syscalls.
+           link(2) IS a true first (zero `SYS_link`
+           constants + zero `_link(` call sites at P1), as is
+           the hardlink shared-inode identity proof -- the
+           substance stands, the headline does not. FIXED:
+           surfaces name the w25fsd precedent. F-2 (nn) --
+           the doc rnm leg + TRACK-U record "both old names
+           answer -ENOENT -- b via open, s via readlink
+           (en=2)" -- fabricated: ONE name renamed (b->c),
+           s still resolves, only `open(b)` is probed; en=2
+           is that single probe's errno magnitude. F-3 (nn)
+           -- the doc's sym/rlk literals falsified
+           (`symlink("w25vl-a.txt", "/mnt/w25vl-s")` vs the
+           persona's "/mnt/w25vl-a.txt"->"/mnt/w25vl-s.txt";
+           the wire's `rlk n=16` proves the absolute
+           target). F-4 (nn) -- the doc's disk.img geometry
+           falsified three ways (F-W25FS-REV-2 class): "1
+           MiB, 2048 sectors"/"length 1920"/"128..2047" vs
+           true member 1,114,112 B = 2,176 sectors / MBR
+           LBA128 len 2048 / fs 128..2175 (wire pz=2048 +
+           w22 census sectors=2176 agree). F-5 (nn) --
+           TRACK-U pin column + re-aim cell carry the stale
+           lane-tip literals (4075/187/170 + sha f743e005,
+           "4074 -> 4075") while the same row's evidence
+           cell carries the true merged-tip figures
+           (4076/188/171 + 35c2233c, "4075 -> 4076"). F-6
+           (nn) -- merge supersession cascade misses
+           (F-W25FS-REV-5 class): `limit: 4075 -> 4076`
+           re-arm + the new END row left ~22 foreign
+           `"limit: 4075"` pins red and r_rev_w10_guest_tick
+           census asserting 991 vs live 992. Every mechanism,
+           evidence and bookkeeping claim otherwise verified
+           TRUE -- including the F-W25FA-REV-1-class trap:
+           THIS merge's recorded merged-tip ELF sha
+           35c2233c.. reproduces byte-exact and the armed
+           4076 = 3888 + 188 covers true demand exactly.
+
+REVIEWED SURFACES (committed tree, never trusted):
+  init/src/loader.rs                              armed-cell clause
+    (base: 3888, limit: 4076; lane clause 171 PT_LOAD =
+    demand 188, band 3888..4076, limit 4075->4076;
+    merged-tip sha 35c2233c..)
+  tools/linux-guest/src/w25-vfs-links-init.c      persona (835 ln)
+  tools/linux-guest/src/w25-vfs-links-uart.h      door ABI header
+  tools/linux-guest/pack-w25-vfs-links-initramfs.sh pack 0755
+  vmm_smoke/src/linux_leg.rs                      census machinery
+    (dec_field :11266; 24 decls :14234..; 17 arms x2 sites
+    :19529-:19584 + :25910-:25965; lk/sy/rl/rn/un/st/gd
+    parses x2; `w25vl done:` print :29111 after w25fs :28991)
+  kernel/tests/r01a-host/src/r_w25_vfs_links.rs   impl pins (8/8)
+  kernel/logs/w25-vfs-links/carrier-release.host-smp1-m768.log
+    119,747 ln sha256 ecf2790e.. + .cmd.txt
+  kernel/logs/w25-vfs-links/comm-head-only.txt (46) +
+    comm-healed.txt (1 transient) + suite-{base,head}-failed.txt
+  kernel/logs/solo-integration/w25-vfs-links.cmd.txt  sidecar
+  docs/tracku/W25_VFS_LINKS.md + TRACK-U row + lib.rs admits
+
+RE-DERIVED (all TRUE unless flagged):
+  merge identity + exact 17-file merge-side set; lane-authored
+    window 14ad0290b..741228371 == the merge's own authored
+    set; zero kernel/src/shared/libveridian bytes; the
+    integrator's only change outside the file set is the
+    loader mega-line graft (clause text + armed literal).
+  all seventeen sidecar needle offsets byte-exact (w25vh x2
+    :45803/:46792 -> ini:48191 mnt:51142 crt:52809 lnk:53970
+    hst:55488 sym:56618 rlk:58233 eex:59438 rnm:61097
+    exd:62302 unl:64169 eof:65612 eno:67011 cls:68150
+    umn:69553 cnt:71592 all:75213 -> `w25vl done:` :119740 ->
+    teardown :119747); every mark a singleton; `w25vl fail `
+    never fired.
+  every field decode verbatim (mnt pd=253:1 ps=128 pz=2048
+    tr=0; crt fd=3 w=48 ino=12 nl=1; hst ino=12 nl=2 eq=1;
+    rlk n=16 fo=1 li=1; eex rc=-17; rnm ino=12 nl=2 en=2;
+    exd rc=-18; unl nl=1 pre=1 post=0 keep=1; eof n=48;
+    eno rc=-2 rc2=-2; umn post=2; cnt lk=3 sy=1 rl=1 rn=2
+    un=1 st=7 gd=3; all-ones aggregate).
+  emit-after-check line-by-line (15 v_*/emit pairs); `fail`
+    parks before HALT and the `w25vl fail <stage>` token
+    sits between prefix and stage -- cannot alias a counted
+    mark; w25vh hush uncounted (the `w25vl` prefix never
+    armed on those lines; note the `ver1idian` deliberate-
+    misspell prefix on the echo-off mark -- a bus-identity
+    probe, not a typo).
+  census machinery + done-print order (after w25fs's at
+    :28991/:29111); space-prefixed ledger needles cannot
+    alias the stage fields (" st=" never hits "hst="/"
+    fstype=").
+  persona door ledger re-derived: 3 link + 1 symlink +
+    1 readlink + 2 rename + 1 unlink + 6 stat + 1 lstat +
+    1 umount2 + 2 pread64 call sites == cnt lk=3 sy=1 rl=1
+    rn=2 un=1 st=7; gd=3 = the three fresh-fd vl_dir_has
+    listing passes (pre_c/post_c/post_a) -- the iter-1
+    getdents64 same-fd EOF-shadow fix is structural (each
+    pass opens its own dir fd).
+  uapi constants vs the persona ABI (stat=4 lstat=6
+    pread64=17 rename=82 link=86 unlink=87 symlink=88
+    readlink=89 umount2=166 getdents64=217; stat record
+    144 B, st_ino@8 st_nlink@16 st_mode@24 st_size@48;
+    O_CREAT=00000100 O_TRUNC=00001000 O_NOFOLLOW=00400000;
+    S_IFMT 0170000 S_IFREG 0100000 S_IFLNK 0120000;
+    ENOENT=2 EEXIST=17 EXDEV=18) -- all x86_64-verbatim.
+  host-kernel probe on this box (Linux 6.8.0-1061-aws):
+    link a->b shares inode + nl 1->2; symlink/readlink
+    round-trips; stat follows target / lstat reports the
+    link's own S_IFLNK inode; link onto existing -> -EEXIST;
+    same-dir rename keeps inode + old name -> -ENOENT;
+    cross-fs rename -> -EXDEV; getdents64 SAME-fd second
+    pass reads EOF (the iter-1 defect shape is real kernel
+    semantics); unlink clears dirent + decays nlink; pread
+    at st_size = 0; the -ENOENT pair answers 2/2.
+  pack re-run verbatim: init sha cf34fdef.. AND fs.img sha
+    59b826e9.. AND cpio sha 4d291b4a.. ALL THREE byte-exact
+    -- persona + toolchain + packer provably the lane's own;
+    own-parse of the packed disk.img reads MBR 0x55AA +
+    VERIDIAN-W25VL-IMG tag + type-0x83 @LBA128 len 2048 over
+    the 2,176-sector member.
+  novelty at base: `w25vl` + `SYS_link` + `_link(` zero hits
+    at P1 eadddc2b6 (the true firsts); BUT w25fsd rnm/unl +
+    w25un nsp/dif + w25o2 set + w25in mov/del precedents
+    present (F-1).
+  stage_span re-derived by independent rebuild (the
+    F-W25UF-REV-1/F-W25FA-REV-1 lesson: never trust the
+    recorded tip): merged tip 11ce31cea -> sha 35c2233c..
+    BYTE-EXACT the clause record (171 PT_LOAD pages
+    144+16+11, demand 188); armed 4076 = 3888+188 exact
+    cover. The fadvise-era critical does NOT recur: this
+    integrator graft re-measured honestly (4075 -> 4076
+    reflects the true +1 page union growth over the
+    futex-healed 4075).
+  foreign census on the run's own wire: `w25fs done:`
+    all-zero :119739 (honest, the named example); w25rtc
+    :119684 ambient-nonzero + w25mf :119688 u64::MAX
+    sentinels + w25fp stq=250 :119689 + w25fm stq=83
+    :119690 ALL NAMED in the sidecar's disclosure -- the
+    F-W25FA-REV-2 fix held.
+  suite records: suite-base-a404731-failed.txt 910 ln +
+    suite-head-failed.txt 955 ln + comm-head-only.txt 46
+    records (45 corr/rev-scope CLASS A + the w25-futex
+    stage_span literal CLASS B) + comm-healed.txt naming the
+    single r_rev_w25_sched base-side transient; r_w25_vfs_links
+    green at head.
+  bookkeeping: TRACK-U +1 END row + lib.rs x3 (sorted MODS
+    between r_w25_vcpu_inject/r_w25_xattr + sorted ROWS
+    after `| w25-vcpu-inject-rev |` + END decl + comment) +
+    .gitignore +2 + docs/tracku/W25_VFS_LINKS.md + impl
+    sidecar -- all present; `w25-vfs-links: x1` conventional
+    marker.
+
+FINDINGS (expected-red defect pins asserting FIXED state):
+  defect_M_w25vl_rev1_name_inode_ops_not_first    (F-1, major)
+  defect_n_w25vl_rev2_rnm_enoent_fabricated       (F-2, nn)
+  defect_n_w25vl_rev3_sym_rlk_literals_falsified  (F-3, nn)
+  defect_n_w25vl_rev4_disk_geometry_falsified     (F-4, nn)
+  defect_n_w25vl_rev5_tracku_pin_cell_stale       (F-5, nn)
+  defect_n_w25vl_rev6_merge_cascade_misses        (F-6, nn)
+
+PAIRED SUITE (cd /tmp; RUST_MIN_STACK=16777216;
+R01A_HOST_REPO_ROOT=<wt>; per-leg CARGO_TARGET_DIR;
+`cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib`):
+  base (detached eadddc2b6 = 11ce31cea~1): 11627 passed /
+    880 failed / 21 ignored.
+  head (this lane's tree): see suite records in
+    kernel/logs/rev-w25-vfs-links/ (base-failed.txt +
+    head-failed.txt + suite-comm.txt + suite-failed-diff.txt
+    + suite-healed-diff.txt).
+  head-only red set: the six defect_*_w25vl_rev* pins
+    EXPECTED-RED + ambient committed-delta supersessions
+    (the `"limit: 4075"`-binding foreign stage_span pins --
+    armed literal superseded by this merge's 4076, F-6
+    class -- + the w10 census row count).
+  All seventeen green pins pass at head:
+    merge_identity_verbatim, carrier_identity_verbatim,
+    mark_offsets_verbatim, field_decodes_verbatim,
+    wire_order_verbatim, emit_after_check,
+    census_machinery_intact, persona_door_counts,
+    uapi_constants_verbatim, host_probe_evidence_holds,
+    pack_script_byte_exact, stage_span_chain_verbatim,
+    foreign_census_state, novelty_re_derived,
+    suite_records_hold, lane_bookkeeping_intact,
+    impl_pin_holds_its_claims, review_surfaces_present,
+    rev_bookkeeping.
+
+GATES:
+  abi-freeze:  tools/check-abi-freeze.sh -> PASS
+    (verbatim tail in kernel/logs/rev-w25-vfs-links/
+    abi-freeze.txt)
+  rustfmt own file + US-ASCII own files.
+
+DISCLOSURE: this review re-derived the merge as committed;
+it ran zero guest executions itself -- the carrier was
+re-verified (sha256 + needle offsets + field decodes +
+`done:` presence) not re-run; the ELF + initramfs were
+rebuilt byte-exact. The F-1 precedents (w25fsd rnm/unl
+marks + census + cnt ledger; w25un nsp/dif readlink
+fields; w25o2 set l1/l2 symlink rcs; w25in mov/del event
+marks) are P1-tree log pins re-derived off the committed
+carrier logs, not re-run claims.
