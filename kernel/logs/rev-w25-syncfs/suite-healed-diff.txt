@@ -1,0 +1,3 @@
+test r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes ... FAILED
+test r_rev_w25_fadvise::tests::defect_C_w25fa_rev1_stage_span_under_armed ... FAILED
+test r_rev_w25_xattr::tests::defect_n_w25xa_rev2_loader_clause_dup ... FAILED

@@ -1,0 +1,55 @@
+=== paired r01a-host suite (cd /tmp; RUST_MIN_STACK=16777216;
+    R01A_HOST_REPO_ROOT=<wt>; per-leg CARGO_TARGET_DIR;
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib)
+
+base  (detached a0a995cbd = df29843dd~1): 11540 passed / 886 failed / 21 ignored
+head  (this lane's tree):                 11566 passed / 890 failed / 21 ignored
+
+=== head-only red set (comm -13) -- verbatim
+test r_rev_w10_guest_tick::tests::rev_bookkeeping_end_and_census ... FAILED
+test r_rev_w25_mremap::tests::census_machinery_verbatim ... FAILED
+test r_rev_w25_syncfs::tests::defect_n_w25fs_rev1_census_offsets_fabricated ... FAILED
+test r_rev_w25_syncfs::tests::defect_n_w25fs_rev2_disk_geometry_falsified ... FAILED
+test r_rev_w25_syncfs::tests::defect_n_w25fs_rev3_graft_mislabels_lane_tip ... FAILED
+test r_rev_w25_syncfs::tests::defect_n_w25fs_rev4_foreign_sweep_ambient ... FAILED
+test r_rev_w25_syncfs::tests::defect_n_w25fs_rev5_merge_cascade_misses ... FAILED
+
+classification:
+  (a) defect_n_w25fs_rev1..5            -- this lane's own
+      defect pins, EXPECTED-RED by design (assert FIXED state;
+      a corr lane heals).
+  (b) r_rev_w10_guest_tick::rev_bookkeeping_end_and_census,
+      r_rev_w25_mremap::census_machinery_verbatim -- F-5's
+      own two surfaces: foreign pins the REVIEWED MERGE left
+      red. mremap's pin asserts pre-merge w25mr arm sites
+      (18878/25094, tails 18945/25161; real merged sites
+      18966/25243 -- the f32819248 heal re-derived w25pp's
+      but missed these); w10's pin asserts TRACK-U | rows
+      == 984 (the impl row's END append made 985 on the
+      merged tree before this lane touched it; this review's
+      own END row adds one more -> 986). Neither authored nor
+      healable by this lane (review lanes pin FIXED states
+      only); both are covered by
+      defect_n_w25fs_rev5_merge_cascade_misses.
+
+  All seventeen green r_rev_w25_syncfs pins pass at head
+  (merge_identity_verbatim, carrier_identity_verbatim,
+  mark_offsets_verbatim, field_decodes_verbatim,
+  wire_order_verbatim, emit_after_check,
+  census_machinery_intact, persona_door_counts,
+  uapi_constants_verbatim, host_probe_evidence_holds,
+  pack_script_byte_exact, stage_span_chain_verbatim,
+  foreign_census_state, lane_bookkeeping_intact,
+  impl_pin_holds_its_claims, review_surfaces_present,
+  rev_bookkeeping) -- 17 ok / 5 failed on the module filter
+  (the five defect pins red by design).
+
+=== healed-by-merge set (comm -23) -- verbatim
+test r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes ... FAILED
+test r_rev_w25_fadvise::tests::defect_C_w25fa_rev1_stage_span_under_armed ... FAILED
+test r_rev_w25_xattr::tests::defect_n_w25xa_rev2_loader_clause_dup ... FAILED
+
+classification: red at base detached a0a995cbd, green at head --
+  the reviewed merge's own committed heals (the armed 4074
+  re-aim covered F-W25FA-REV-1's under-armed band; the grafted
+  clause superseded the literals w20/xattr pinned).

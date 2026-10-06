@@ -12212,6 +12212,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_signal_delivery", /* Re-aim (rev-w25-signal-delivery): review pin mod admitted sorted */
         "r_rev_w25_signalfd", /* Re-aim (rev-w25-signalfd): review pin mod admitted sorted */
         "r_rev_w25_splice", /* Re-aim (rev-w25-splice): review pin mod admitted sorted */
+        "r_rev_w25_syncfs", /* Re-aim (rev-w25-syncfs): review pin mod admitted sorted */
         "r_rev_w25_syslog_kmsg", /* Re-aim (rev-w25-syslog-kmsg): review pin mod admitted sorted */
         "r_rev_w25_sysv_msq", /* Re-aim (rev-w25-sysv-msq): review pin mod admitted sorted */
         "r_rev_w25_sysv_sem", /* Re-aim (rev-w25-sysv-sem): review pin mod admitted sorted */
@@ -13598,6 +13599,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-splice-rev |", /* Re-aim (rev-w25-splice): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-signalfd |", /* Re-aim (w25-signalfd): this lane's ledger row admitted sorted */
         "| w25-syncfs |", /* Re-aim (w25-syncfs): this lane's ledger row admitted sorted */
+        "| w25-syncfs-rev |", /* Re-aim (rev-w25-syncfs): review lane's ledger row admitted pair-adjacent its impl row */
         "| w25-syslog-kmsg |", /* Re-aim (w25-syslog-kmsg): this lane's ledger row admitted sorted */
         "| w25-syslog-kmsg-rev |", /* Re-aim (rev-w25-syslog-kmsg): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-sysv-msq |", /* Re-aim (w25-sysv-msq): this lane's ledger row admitted sorted */
@@ -26307,3 +26309,6 @@ pub mod r_rev_w25_fadvise;
 // successor_admits hatch.
 /* Re-aim (w25-fsync-dir): this lane's END decl */
 pub mod r_w25_fsync_dir;
+
+/* Re-aim (rev-w25-syncfs): this lane's END decl */
+pub mod r_rev_w25_syncfs;

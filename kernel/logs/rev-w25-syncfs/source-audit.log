@@ -1,0 +1,113 @@
+=== source audit -- rev-w25-syncfs (this session) ===
+
+--- persona door sites (tools/linux-guest/src/w25-syncfs-init.c, 734 lines) ---
+1:/* w25-syncfs-init -- the guest-side syncfs(2)/sync_file_range(2)
+2: * driver for the w25-syncfs lane. Runs as /init inside the packed
+4: * persona, no busybox). No syncfs or sync_file_range mark exists
+8: * and the sync_file_range flag word was never exercised. The
+17: *   syf   syncfs(sfd) -> rc=0 -- the fd-scoped whole-filesystem
+22: *         sync_file_range(sfd, 0, 64, SYNC_FILE_RANGE_WRITE) ->
+24: *   ebd   syncfs(0x7fff) -> -EBADF (-9): the bad-fd refusal.
+25: *   eiv   sync_file_range(sfd, 0, 64, 0x8) -> -EINVAL (-22): a
+27: *   sf2   syncfs(sfd) again -> rc=0: the same-fd repeat door.
+40: *   srb   sync_file_range(bfd, 0, 27, WRITE|WAIT_BEFORE|
+43: *   bsf   syncfs(bfd) -> rc=0 -- the fd-scoped flush ON the
+60: *   cnt   the leg ledger: sf= syncfs doors, sr= sync_file_range
+82:#include "w25-syncfs-uart.h"
+269:    /* syf -- the first measured door: syncfs(2), the fd-scoped
+271:    r = w25fs_syncfs(sfd);
+272:    n_sf++;
+287:        n_fl++;
+301:     * sync_file_range(fd, 0, 64, SYNC_FILE_RANGE_WRITE): the
+307:        r = w25fs_sync_file_range(sfd, 0, W25FS_WLEN,
+309:        n_sr++;
+322:    /* ebd -- the bad-fd refusal: syncfs on a descriptor the
+324:    r = w25fs_syncfs(0x7fff);
+325:    n_sf++;
+337:    r = w25fs_sync_file_range(sfd, 0, W25FS_WLEN, 0x8);
+338:    n_sr++;
+348:    /* sf2 -- a second syncfs on the same fd is accepted. */
+349:    r = w25fs_syncfs(sfd);
+350:    n_sf++;
+519:    r = w25fs_sync_file_range(bfd, 0, W25FS_BDEV_NLEN,
+521:    n_sr++;
+
+--- emit-after-check: v_* before emit (first occurrences) ---
+v_ini    v@217    emit@232   
+v_wrt    v@217    emit@251   
+v_syf    v@217    emit@274   
+v_rbk    v@217    emit@288   
+v_srw    v@217    emit@311   
+v_ebd    v@217    emit@327   
+v_eiv    v@217    emit@340   
+v_sf2    v@217    emit@352   
+v_mnt    v@218    emit@462   
+v_bwr    v@218    emit@498   
+v_srb    v@218    emit@523   
+v_bsf    v@218    emit@537   
+v_brd    v@218    emit@613   
+v_umn    v@218    emit@642   
+v_cls    v@218    emit@661   
+
+--- fail() park ---
+65: * emits `w25fs fail <stage>` verbatim and parks -- `fail` sits
+125:    w25_ln_str(ln, "veridian-ldd guest: w25fs fail ");
+240:        fail(&ln, "ini");
+255:        fail(&ln, "wrt");
+267:        fail(&ln, "wrt");
+280:        fail(&ln, "syf");
+298:        fail(&ln, "rbk");
+319:            fail(&ln, "srw");
+333:        fail(&ln, "ebd");
+346:        fail(&ln, "eiv");
+358:        fail(&ln, "sf2");
+490:            fail(&ln, "mnt");
+502:        fail(&ln, "bwr");
+514:        fail(&ln, "bwr");
+529:        fail(&ln, "srb");
+543:        fail(&ln, "bsf");
+624:        fail(&ln, "brd");
+652:        fail(&ln, "umn");
+667:        fail(&ln, "cls");
+684:            fail(&ln, "cnt");
+
+--- census machinery (vmm_smoke/src/linux_leg.rs) ---
+4916:const W25FS_NEEDLE: &[u8] = b"W25FS-BDEV-f5d2a8c1e6b94037";
+4923:fn w25fs_find(needle: &[u8], base: u64, len: u64) -> Option<u64> {
+11230:fn w25fs_dec_field(line: &str, name: &str) -> u64 {
+11825:    //     persistence provable. `w22_img_ref_va` keeps the member
+11830:    let mut w22_img_ref_va = 0u64;
+11866:            w22_img_ref_va = initrd_va + img_off as u64;
+25799:                    (w22_img_ref_va + sec * 512) as *const u8,
+26446:    if w22_img_ref_va != 0 && w22_img_len != 0 {
+26449:            match w25fp_find(w22_img_ref_va + at, w22_img_len - at) {
+26521:    if w22_img_ref_va != 0 && w22_img_len != 0 {
+26524:            match w25fm_find(W25FM_NEEDLE, w22_img_ref_va + at, w22_img_len - at) {
+28447:    print("[vmm_smoke] w25pp done: ini=");
+decl block:
+14125:    let mut w25fs_ini = 0u64;
+14126:    let mut w25fs_wrt = 0u64;
+14127:    let mut w25fs_syf = 0u64;
+14128:    let mut w25fs_rbk = 0u64;
+14129:    let mut w25fs_srw = 0u64;
+14130:    let mut w25fs_ebd = 0u64;
+14131:    let mut w25fs_eiv = 0u64;
+14132:    let mut w25fs_sf2 = 0u64;
+14133:    let mut w25fs_mnt = 0u64;
+14134:    let mut w25fs_bwr = 0u64;
+14135:    let mut w25fs_srb = 0u64;
+14136:    let mut w25fs_bsf = 0u64;
+14137:    let mut w25fs_brd = 0u64;
+14138:    let mut w25fs_umn = 0u64;
+14139:    let mut w25fs_cls = 0u64;
+14140:    let mut w25fs_cnt = 0u64;
+14141:    let mut w25fs_all = 0u64;
+14144:    let mut w25fs_sf = 0u64;
+14145:    let mut w25fs_sr = 0u64;
+14146:    let mut w25fs_fl = 0u64;
+28630:    let mut w25fs_bref = 0u64;
+arm sites (THR drain):
+19299:                                        if uart.line(n).contains("w25fs ini ") {
+19350:                                        if uart.line(n).contains("w25fs all ") {
+25567:        if uart.line(uart.pending()).contains("w25fs ini ") {
+25618:        if uart.line(uart.pending()).contains("w25fs all ") {

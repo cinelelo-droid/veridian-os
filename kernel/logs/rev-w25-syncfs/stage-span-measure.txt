@@ -1,0 +1,39 @@
+=== FEATURED union ELF rebuilds (this review's own, agent.ld
+link + --features w22-virtio-console) -- the F-W25UF-REV-1 /
+F-W25FA-REV-1 lesson: never trust the lane tip. ===
+
+RUSTFLAGS: -C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker
+build: cargo build -p vmm_smoke --target x86_64-unknown-none --release --features w22-virtio-console
+measure: readelf -lW | per-LOAD ceil(filesz/4096) page-span + 16 stack + DDENV = demand
+
+--- merged tip df29843dd (the reviewed merge itself) ---
+worktree: /tmp/w25fs-mtip @ df29843dd
+dc9e237395dbca68ca5d79042e9e876fcebf79475336bd527b9979f53db035f6  /tmp/w25fs-mtip/target/x86_64-unknown-none/release/vmm_smoke
+  LOAD vaddr=0x0000000000400000 filesz=0x08e000 pages=142
+  LOAD vaddr=0x000000000048e000 filesz=0x00f8f8 pages=16
+  LOAD vaddr=0x000000000049e000 filesz=0x00a9c8 pages=11
+  -> 142+16+11 = 169 PT_LOAD pages = demand 186; armed 3888..4074 covers it.
+
+--- lane tip 9d858e44c (the reviewed lane's head) ---
+worktree: /tmp/w25fs-lane @ 9d858e44c
+e3124bdd3c3db828de8570222a3f6dfcc2c285071dba39293de9649ae8bf2202  /tmp/w25fs-lane/target/x86_64-unknown-none/release/vmm_smoke
+  LOAD vaddr=0x0000000000400000 filesz=0x08c000 pages=140
+  LOAD vaddr=0x000000000048c000 filesz=0x00f700 pages=16
+  LOAD vaddr=0x000000000049c000 filesz=0x00a9c8 pages=11
+  -> 140+16+11 = 167 PT_LOAD pages = demand 184.
+  sha e3124bdd3c3db828de8570222a3f6dfcc2c285071dba39293de9649ae8bf2202
+  == the grafted clause's recorded 'merged-tip ELF sha256' --
+  BYTE-EXACT THE LANE TIP, NOT THE MERGED TIP (F-3).
+
+--- merge base a0a995cbd (integration parent of the merge) ---
+worktree: /tmp/w25fs-mbase @ a0a995cbd
+6a19e8f416ea3079b0db19ced82ac380c4614b98fb589c0a9ae1bddd85ce39b2  /tmp/w25fs-mbase/target/x86_64-unknown-none/release/vmm_smoke
+  LOAD vaddr=0x0000000000400000 filesz=0x08d000 pages=141
+  LOAD vaddr=0x000000000048d000 filesz=0x00f7d0 pages=16
+  LOAD vaddr=0x000000000049d000 filesz=0x00a9c8 pages=11
+  -> 141+16+11 = 168 PT_LOAD pages = demand 185 (armed 4073
+  at that tree = 3888+185, exactly covered).
+
+VERDICT: the grafted lane clause's sha labels the lane-tip ELF
+'merged-tip'; the integrator clause's own merged-tip record
+(dc9e2373.. demand 186) and the armed limit 4074 are TRUE.
