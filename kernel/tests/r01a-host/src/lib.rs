@@ -11762,6 +11762,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_fileio_persist", /* Re-aim (corr-w25-fileio-persist): corr pin mod admitted sorted */
         "r_corr_w25_fifo_pipe", /* Re-aim (corr-w25-fifo-pipe): corr pin mod admitted sorted */
         "r_corr_w25_fork_exec", /* Re-aim (corr-w25-fork-exec): corr pin mod admitted sorted */
+        "r_corr_w25_fsync_dir", /* Re-aim (corr-w25-fsync-dir): corr pin mod admitted sorted */
         "r_corr_w25_getrandom", /* Re-aim (corr-w25-getrandom): corr pin mod admitted sorted */
         "r_corr_w25_inotify", /* Re-aim (corr-w25-inotify): corr pin mod admitted sorted */
         "r_corr_w25_io_uring", /* Re-aim (corr-w25-io-uring): corr pin mod admitted sorted */
@@ -12215,6 +12216,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_signal_delivery", /* Re-aim (rev-w25-signal-delivery): review pin mod admitted sorted */
         "r_rev_w25_signalfd", /* Re-aim (rev-w25-signalfd): review pin mod admitted sorted */
         "r_rev_w25_splice", /* Re-aim (rev-w25-splice): review pin mod admitted sorted */
+        "r_rev_w25_syncfs", /* Re-aim (rev-w25-syncfs): review pin mod admitted sorted */
         "r_rev_w25_syslog_kmsg", /* Re-aim (rev-w25-syslog-kmsg): review pin mod admitted sorted */
         "r_rev_w25_sysv_msq", /* Re-aim (rev-w25-sysv-msq): review pin mod admitted sorted */
         "r_rev_w25_sysv_sem", /* Re-aim (rev-w25-sysv-sem): review pin mod admitted sorted */
@@ -13523,6 +13525,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-fsync-dir |", /* Re-aim (w25-fsync-dir): this lane's ledger row admitted sorted */
         "| w25-fsync-dir-rev |", /* Re-aim (rev-w25-fsync-dir): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-futex |", /* Re-aim (w25-futex): this lane's ledger row admitted sorted */
+        "| corr-w25-fsync-dir |", /* Re-aim (corr-w25-fsync-dir): corr ledger row admitted pair-adjacent to the review row */
         "| w25-getrandom |", /* Re-aim (w25-getrandom): this lane's ledger row admitted sorted */
         "| w25-getrandom-rev |", /* Re-aim (rev-w25-getrandom): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-getrandom |", /* Re-aim (corr-w25-getrandom): corr ledger row admitted sorted (pair-adjacent to the review row) */
@@ -13607,6 +13610,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-splice-rev |", /* Re-aim (rev-w25-splice): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-signalfd |", /* Re-aim (w25-signalfd): this lane's ledger row admitted sorted */
         "| w25-syncfs |", /* Re-aim (w25-syncfs): this lane's ledger row admitted sorted */
+        "| w25-syncfs-rev |", /* Re-aim (rev-w25-syncfs): review lane's ledger row admitted pair-adjacent its impl row */
         "| w25-syslog-kmsg |", /* Re-aim (w25-syslog-kmsg): this lane's ledger row admitted sorted */
         "| w25-syslog-kmsg-rev |", /* Re-aim (rev-w25-syslog-kmsg): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-sysv-msq |", /* Re-aim (w25-sysv-msq): this lane's ledger row admitted sorted */
@@ -26407,6 +26411,41 @@ pub mod r_rev_w25_fsync_dir;
 // hatch.
 /* Re-aim (w25-futex): this lane's END decl */
 pub mod r_w25_futex;
+
+/* Re-aim (rev-w25-syncfs): this lane's END decl */
+pub mod r_rev_w25_syncfs;
+
+// corr-w25-fsync-dir -- the corrective lane closing the
+// three findings of rev-w25-fsync-dir (REVISE
+// 0C/1M/0m/2nn; review merged at 6aa9cb563; branched off
+// that tip -- no fuse needed). F-1 (major) the headline
+// "FIRST fsync/fdatasync on DIRECTORY fds" novelty was
+// falsified -- w25-file-mmap's `w dsy` stage already
+// opened a parent dir O_RDONLY|O_DIRECTORY and fsynced
+// the dirfd (counted mark `w25fm w dsy rc=`); the impl
+// doc + TRACK-U row + impl sidecar now name the w25fm
+// precedent verbatim and carry the true firsts
+// (fdatasync(2), the dirent-delta getdents64 readbacks,
+// the refusal taxonomy). F-2 (nn) the grafted loader
+// clause's "two pages / first LOAD 139 -> 141"
+// antecedent was the stale w25-fadvise LANE-TIP measure
+// -- the unioned-upon tip 487b25b25 already measured
+// first LOAD 140; the clause is amended in place to
+// "one page (first LOAD 140 -> 141)" under the armed
+// `limit: 4074` (covers demand 186; `base: 3888` +
+// `Re-aim (w25-fsync-dir union` premises stand). F-3
+// (nn) the TRACK-U row's "7 tests" miscount corrected
+// to 8 == the committed impl pin census.
+// Pins kernel/tests/r01a-host/src/r_corr_w25_fsync_dir.rs;
+// sidecar kernel/logs/solo-integration/corr-w25-fsync-dir.cmd.txt;
+// corr doc docs/tracku/CORR_W25_FSYNC_DIR.md; gate logs
+// kernel/logs/corr-w25-fsync-dir/; gitignore
+// !kernel/logs/corr-w25-fsync-dir/**/*.{log,txt}.
+// TRACK-U +1 END row | corr-w25-fsync-dir |. Decl at
+// END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (corr-w25-fsync-dir): this lane's END decl */
+pub mod r_corr_w25_fsync_dir;
 
 // w25-vfs-links -- first link(2)/symlink(2)/readlink(2)/
 // rename(2)/unlink(2) inode-ops e2e on a mounted

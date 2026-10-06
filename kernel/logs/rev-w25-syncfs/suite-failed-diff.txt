@@ -1,0 +1,7 @@
+test r_rev_w10_guest_tick::tests::rev_bookkeeping_end_and_census ... FAILED
+test r_rev_w25_mremap::tests::census_machinery_verbatim ... FAILED
+test r_rev_w25_syncfs::tests::defect_n_w25fs_rev1_census_offsets_fabricated ... FAILED
+test r_rev_w25_syncfs::tests::defect_n_w25fs_rev2_disk_geometry_falsified ... FAILED
+test r_rev_w25_syncfs::tests::defect_n_w25fs_rev3_graft_mislabels_lane_tip ... FAILED
+test r_rev_w25_syncfs::tests::defect_n_w25fs_rev4_foreign_sweep_ambient ... FAILED
+test r_rev_w25_syncfs::tests::defect_n_w25fs_rev5_merge_cascade_misses ... FAILED

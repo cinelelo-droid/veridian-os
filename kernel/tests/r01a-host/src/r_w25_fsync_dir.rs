@@ -568,7 +568,7 @@ mod tests {
     #[test]
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
-        for needle in ["limit: 4074" /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */, "base: 3888", "Re-aim (w25-fsync-dir"] {
+        for needle in ["limit: 4075" /* heal (integrator): armed literal superseded 4074 -> 4075 at the w25-futex union re-measure (170 PT_LOAD = demand 187, sha dc2b8661) */ /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */, "base: 3888", "Re-aim (w25-fsync-dir"] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
         assert!(

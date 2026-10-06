@@ -670,7 +670,7 @@ mod tests {
         let loader = read_anchor(LOADER_RS);
         for needle in [
             "base: 3888",
-            "limit: 4074" /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */,
+            "limit: 4075" /* heal (integrator): armed literal superseded 4074 -> 4075 at the w25-futex union re-measure (170 PT_LOAD = demand 187, sha dc2b8661) */ /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */,
             "Re-aim (w25-netlink-route)",
             "152 PT_LOAD pages (126+15+11)",
             "demand 169",
@@ -698,8 +698,8 @@ mod tests {
         let spec = line_idx(&loader, "base: 3888");
         let limit_row = loader.lines().nth(spec + 1).unwrap_or("");
         assert!(
-            limit_row.contains("limit: 4074" /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */) && limit_row.matches("limit:").count() == 1,
-            "armed spec row does not carry `limit: 4062` verbatim"
+            limit_row.contains("limit: 4075" /* heal (integrator): armed literal superseded 4074 -> 4075 at the w25-futex union re-measure (170 PT_LOAD = demand 187, sha dc2b8661) */ /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */) && limit_row.matches("limit: 4075,").count() == 1, /* heal (integrator): clause text now legitimately embeds backtick `limit: NNNN` literals (the corr-w25-ppoll heal clause records `limit: 4071` verbatim) -- the singleton-armed-cell check pins the comma-terminated armed literal */
+            "armed spec row does not carry `limit: 4075` verbatim"
         );
         // Clauses chronological: io-uring clause precedes the
         // netlink clause on the limit line.

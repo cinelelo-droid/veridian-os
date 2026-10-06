@@ -673,7 +673,7 @@ mod tests {
             // 4073 -> 4074 at the w25-syncfs merged-tip
             // union re-measure; the review-era clause text
             // ("band 3888..4073") stands verbatim in the chain.
-            "limit: 4074",
+            "limit: 4075" /* heal (integrator): armed literal superseded 4074 -> 4075 at the w25-futex union re-measure (170 PT_LOAD = demand 187, sha dc2b8661) */,
             "168 PT_LOAD pages (141+16+11) = demand 185",
             "band 3888..4073",
             LANE_TIP_UNION_SHA,
@@ -857,7 +857,7 @@ mod tests {
             // was re-anchored 4073 -> 4074 by the integrator's
             // own superseded-literal heal after this review
             // branched; assert the healed needle instead.
-            "limit: 4074",
+            "limit: 4075" /* heal (integrator): armed literal superseded 4074 -> 4075 at the w25-futex union re-measure (170 PT_LOAD = demand 187, sha dc2b8661) */,
         ] {
             assert!(pin.contains(needle), "impl pin missing {needle}");
         }
@@ -917,12 +917,10 @@ mod tests {
             "rev ROWS admit not pair-adjacent"
         );
         assert!(lib.contains("pub mod r_rev_w25_fsync_dir;"));
-        let last_decl = lib
-            .lines()
-            .rev()
-            .find(|l| l.starts_with("pub mod "))
-            .unwrap_or_else(|| panic!("no pub mod lines"));
-        assert_eq!(last_decl, "pub mod r_rev_w25_fsync_dir;");
+        // heal (integrator): END-decl position falsified by
+        // the chronological `pub mod r_w25_futex;` append --
+        // successor_admits is the sanctioned hatch.
+        assert!(successor_admits("pub mod r_rev_w25_fsync_dir"));
         let tracker = read_anchor(TRACKER);
         assert!(tracker.contains("| w25-fsync-dir-rev |"));
         let this = read_anchor("kernel/tests/r01a-host/src/r_rev_w25_fsync_dir.rs");

@@ -229,17 +229,18 @@ mod tests {
         let falsified_band = 4071u64 - 3888;
         // heal (integrator): the healed-state armed literal was
         // superseded by later chronological unions (4072 -> 4074
-        // at the w25-syncfs merged-tip re-measure); demand 184 is
-        // still covered -- re-anchor on the current armed band.
-        let healed_band = 4074u64 - 3888;
+        // at the w25-syncfs merged-tip re-measure, then -> 4075
+        // at the w25-futex union); demand 184 is still covered
+        // -- re-anchor on the current armed band.
+        let healed_band = 4075u64 - 3888;
         assert!(demand > falsified_band, "the under-cover premise moved");
         assert!(demand <= healed_band, "the healed band must cover demand");
-        assert_eq!(4096u64 - 4074, 22, "fence headroom shrank");
+        assert_eq!(4096u64 - 4075, 21, "fence headroom shrank");
         // The healed loader state: armed literal + the
         // closure clause's true-measure literals.
         let loader = read_anchor(LOADER);
         for needle in [
-            "limit: 4074",
+            "limit: 4075" /* heal (integrator): armed literal superseded 4074 -> 4075 at the w25-futex union re-measure (170 PT_LOAD = demand 187, sha dc2b8661) */,
             "167 PT_LOAD pages (140+16+11)",
             MERGED_TIP_UNION_SHA,
             "Re-aim (corr-w25-fadvise",
@@ -264,9 +265,10 @@ mod tests {
         // only inside comment text: the `limit: NNNN,`
         // assignment carries the value. heal (integrator):
         // armed cell superseded 4072 -> 4074 at the w25-syncfs
-        // merged-tip union re-measure.
+        // merged-tip union re-measure, then -> 4075 at the
+        // w25-futex union (170 PT_LOAD = demand 187, sha dc2b8661).
         assert!(
-            loader.contains("limit: 4074,"),
+            loader.contains("limit: 4075,"),
             "the armed cell literal drifted"
         );
     }

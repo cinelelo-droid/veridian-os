@@ -1,0 +1,203 @@
+# rev-w25-syncfs -- hostile independent review of
+# w25-syncfs (merged at df29843dd onto wave1/integration;
+# parents a0a995cbd integration side and 9d858e44c the lane
+# tip; lane base 901c0cade, lane-authored window
+# 901c0cade..9d858e44c = the single commit 9d858e44c).
+# Sidecar file: the solo-integration convention is a cmd.txt
+# per lane -- this records what was re-derived and the
+# live-check read-out.
+
+TIMESTAMP: 2026-10-06 UTC (hostile re-derivation + paired suite)
+BRANCH:    review/w25-syncfs (off wave1/integration tip
+           f32819248 -- the reviewed merge df29843dd plus its
+           integrator heals; the heals touched only r01a-host
+           pin files, so every reviewed surface is
+           byte-identical to the merge itself)
+LANE:      w25-syncfs-rev
+PR BASE:   wave1/integration
+VERDICT:   REVISE -- 0C/0M/0m/5nn; five record-honesty nits,
+           no mechanism defects. F-1 (nn) -- the sidecar's
+           ambient-census block pairs w22/w25/w14 blk `done:`
+           with fabricated offsets :117620/:117621/:117622
+           (seven lines early; real :117627/:117628/:117629;
+           the claimed lines hold w15 blk, a w22 b2 row and a
+           w22 img wb row). F-2 (nn) -- the lane doc's
+           disk.img geometry falsified three ways (1 MiB /
+           2048 sectors -> real 2,176 sectors; length 1920 ->
+           real 2048, confirmed by the kernel's own wire
+           pz=2048; sectors 128..2047 -> real 128..2175).
+           F-3 (nn) -- the grafted lane clause claims the
+           union ELF was re-measured "on this merged tree" and
+           names "merged-tip ELF sha256 e3124bdd.." --
+           e3124bdd is byte-exact the LANE-TIP ELF (rebuilt
+           live on 9d858e44c); the integrator clause's own
+           merged-tip record dc9e2373../186 is honest and the
+           armed limit 4074 covers it -- F-W25FA-REV-1's label
+           facet only, held nn since the band holds. F-4 (nn)
+           -- the sweep "siblings' persona census rows stay
+           all-zero post-check" falsified on the same wire by
+           w25gr :117698 (rqf=2 rqb=128 rqq=2), w25rtc :117659
+           ambient counters, w25mf :117663 u64::MAX sentinels
+           (F-W25SR-REV-3 / F-W25MAD-REV-2 / F-W25FA-REV-2
+           class). F-5 (nn) -- the merge's own supersession
+           cascade left two foreign pins red on the merged
+           tree: the f32819248 heal re-derived w25pp's arm
+           sites but missed mremap's w25mr literals (still
+           asserting pre-merge 18878/25094, tails
+           18945/25161; real merged sites 18966/25243) and
+           w10-guest-tick's TRACK-U row census (still 984;
+           merged tree carries 985). Every mechanism, evidence
+           and bookkeeping claim otherwise verified TRUE.
+
+REVIEWED SURFACES (committed tree, never trusted):
+  init/src/loader.rs                              armed-cell clause
+    (base: 3888, limit: 4074; grafted lane clause 167
+    PT_LOAD = demand 184, band 3888..4072, sha e3124bdd..;
+    integrator clause 169 PT_LOAD = demand 186, sha
+    dc9e2373..)
+  tools/linux-guest/src/w25-syncfs-init.c         persona (734 ln)
+  tools/linux-guest/src/w25-syncfs-uart.h         door ABI header
+  tools/linux-guest/pack-w25-syncfs-initramfs.sh  pack 0755
+  vmm_smoke/src/linux_leg.rs                      census machinery
+    (dec_field :11230; 20 decls :14125-14146; 17 arms x2 sites
+    :19299-19350 + :25567-25618; `w25fs done:` print :28644
+    after w25pp :28447; bsk/bref backing-scan :28622-28642)
+  kernel/tests/r01a-host/src/r_w25_syncfs.rs      impl pins (8/8)
+  kernel/logs/w25-syncfs/carrier-release.host-smp1-m768.log
+    117,720 ln sha256 10488a1a.. + .cmd.txt
+  kernel/logs/w25-syncfs/comm-head-only.txt (16) +
+    comm-healed.txt (0) + suite-{base,head}-failed.txt
+  kernel/logs/solo-integration/w25-syncfs.cmd.txt  sidecar
+  docs/tracku/W25_SYNCFS.md + TRACK-U row + lib.rs admits
+
+RE-DERIVED (all TRUE unless flagged):
+  merge identity + exact 17-file merge-side set; lane-authored
+    window 901c0cade..9d858e44c == the merge's own authored
+    set (single commit); zero kernel/src/shared/libveridian
+    bytes; the merge resolution's only non-lane bytes are the
+    armed `limit: 4073 -> 4074` + the appended integrator
+    clause on the same mega-line.
+  all seventeen sidecar needle offsets byte-exact (w25fy
+    echo-off :45792 under the disclosed `ver1idian` mangle +
+    mounts :46781 -> ini :48180 wrt :49504 syf :50665 rbk
+    :52130 srw :53485 ebd :54667 eiv :55872 sf2 :57033 mnt
+    :59984 bwr :61347 srb :62482 bsf :63653 brd :65407 umn
+    :66989 cls :68128 cnt :69571 all :73193 -> `w25fs done:`
+    :117712 -> teardown :117720); marks are singletons;
+    `w25fs fail ` x0; printk-mute never landed as disclosed.
+  every field decode verbatim (mnt pd=253:1 ps=128 pz=2048 is
+    the kernel's own sysfs read; brd sec=44 eq=1 -- the needle
+    at backing sector 172 = partition 128 + data block 44;
+    umn cbf=1 post=2; cls u=2; cnt sf=4 sr=3 fl=2; census
+    img=1 gen=0 bsk=172 bref=0).
+  emit-after-check line-by-line; `fail` parks before HALT and
+    cannot alias a counted mark; w25fy hush uncounted.
+  census machinery + done-print order (:28447 w25pp -> :28644
+    w25fs); space-prefixed ledger needles cannot alias the
+    stage fields; bsk gates on w11_present && w22_img_len!=0,
+    bref counts the needle in the staged pristine member (0
+    this run).
+  uapi constants vs the persona ABI (syncfs=306 sfr=277
+    fsync=74 mount=165 umount2=166 pread64=17 pwrite64=18;
+    SFR 1/2/4 + WRITE_AND_WAIT=7; EBADF=9 EINVAL=22; the
+    W25FS-BDEV needle quoted verbatim both sides).
+  host-kernel probe on this box (Linux 6.8.0-1061-aws):
+    syncfs(fd)=0; syncfs(0x7fff)=-1 EBADF(9); sfr WRITE=0;
+    sfr 0x8=-1 EINVAL(22); sfr WRITE_AND_WAIT=7=0. Every
+    claimed door semantic real-kernel-true.
+  pack re-run verbatim: recorded cpio sha ee8c236a..
+    reproduced byte-exact; init ecbee2e7.. (EXEC x86-64
+    entry 0x402186 mode 0755 15,480 B); fs.img cf7a7f28..
+    (ext2 rev1.0 pinned uuid); disk.img member 1,114,112 B =
+    2,176 sectors, MBR 0x55AA, tag at sector 1, part 0x83
+    LBA=128 len 2048 (span 128..2175).
+  novelty: `git grep -l 'w25fs' a0a995cbd -- vmm_smoke/
+    tools/ kernel/tests/` empty; `syncfs`/`sync_file_range`
+    at base only as stage names inside w24-fileio-persist --
+    first syncfs e2e holds.
+  stage_span re-derived by independent rebuild THREE ways
+    (the F-W25UF-REV-1 / F-W25FA-REV-1 lesson: never trust
+    the lane tip): merged tip df29843dd -> sha dc9e2373..
+    (169 pages 142+16+11 = demand 186 = armed 3888..4074
+    exactly); lane tip 9d858e44c -> sha e3124bdd.. (167
+    pages 140+16+11 = demand 184) BYTE-EXACT the clause's
+    recorded "merged-tip" sha -- F-3; merge base a0a995cbd
+    -> sha 6a19e8f4.. (168 pages 141+16+11 = demand 185, its
+    own armed 4073 covered).
+  foreign census on the run's own wire: the lane's claimed
+    nonzeros real (w14 :117619 q_live=1 wsec=12 ok=53 irq=22;
+    w22 :117627 b2_in=40; w25 :117628 out=6 flush=7 wb=4;
+    w14 blk :117629 en=1 vprog=2 msi=22); the sweep's
+    falsifiers w25gr :117698 (rqf=2 rqb=128 rqq=2), w25rtc
+    :117659, w25mf :117663 -- F-4.
+  comm classification: committed comm-head-only.txt = 16
+    lines (8 stage_span staleness + 8 bookkeeping per the
+    lane's own classification) + comm-healed.txt = 0 -- both
+    recompute byte-exact from the committed suite lists;
+    suite-base = 883 + suite-head = 899 lines consistent with
+    the disclosed 2 pre-fix pin reds. NOTE: the sidecar's
+    comm -13/-23 label line names the directions backwards
+    (says "-13 healed / -23 head-only"; comm-13 is
+    head-only, comm-23 is healed) -- the committed files and
+    counts are correct; recorded as trivia, not a finding.
+  guest kernel choice verified: the carrier's own boot banner
+    reads `Linux version 7.1.13 (buildroot@buildroot)` gcc
+    15.3.0 Buildroot 2026.08; the in-tree Alpine payload
+    (6.6.14-0-virt, zero .ko in its initramfs) is unrelated --
+    same kernel every block-device lane runs.
+
+FINDINGS (expected-red defect pins asserting FIXED state):
+  defect_n_w25fs_rev1_census_offsets_fabricated   (F-1, nn)
+  defect_n_w25fs_rev2_disk_geometry_falsified     (F-2, nn)
+  defect_n_w25fs_rev3_graft_mislabels_lane_tip    (F-3, nn)
+  defect_n_w25fs_rev4_foreign_sweep_ambient       (F-4, nn)
+  defect_n_w25fs_rev5_merge_cascade_misses        (F-5, nn)
+
+PAIRED SUITE (cd /tmp; RUST_MIN_STACK=16777216;
+R01A_HOST_REPO_ROOT=<wt>; per-leg CARGO_TARGET_DIR;
+`cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib`):
+  base (detached a0a995cbd = df29843dd~1): 11540 passed /
+    886 failed / 21 ignored.
+  head (this lane's tree): 11566 passed / 890 failed / 21
+    ignored.
+  head-only red set (suite-failed-diff.txt, comm -13 = 7):
+    the five defect_* pins EXPECTED-RED by design + F-5's
+    own two surfaces (r_rev_w10_guest_tick row census --
+    the merge's +1 END row broke the 984 literal before this
+    lane touched it; r_rev_w25_mremap census machinery --
+    the merge's w25fs helpers displaced its arm-site
+    literals; both pinned by defect_n_w25fs_rev5).
+    Classified in suite-comm.txt.
+  healed set (suite-healed-diff.txt, comm -23 = 3): w20
+    pdptr zero_unowned_production_bytes, w25-fadvise
+    defect_C_w25fa_rev1 (the armed 4074 covers the true
+    demand), w25-xattr defect_n_w25xa_rev2 -- the reviewed
+    merge's own committed heals.
+
+  Green pins (all 17 pass at head):
+    merge_identity_verbatim, carrier_identity_verbatim,
+    mark_offsets_verbatim, field_decodes_verbatim,
+    wire_order_verbatim, emit_after_check,
+    census_machinery_intact, persona_door_counts,
+    uapi_constants_verbatim, host_probe_evidence_holds,
+    pack_script_byte_exact, stage_span_chain_verbatim,
+    foreign_census_state, lane_bookkeeping_intact,
+    impl_pin_holds_its_claims, review_surfaces_present,
+    rev_bookkeeping.
+
+ABI-FREEZE (final lines, verbatim):
+  PASS (bound proof @ 3553a7e24ba7) (amendment-backed drift):
+  8 drifted row(s) covered by 1 new marker(s)
+  PASS: no manifest-touching commits since latest gated
+  manifest commit 3553a7e24ba7 -- provenance walk empty
+  PASS: frozen surface identical to committed manifest
+  (regen provenance verified)
+
+SURFACE DISCIPLINE:
+  ZERO kernel/src/shared/libveridian/vmm_smoke/init/src/tools
+  bytes authored; ZERO impl-pin or lane-doc edits. Owned only:
+  r_rev_w25_syncfs.rs, lib.rs x3 admits, TRACK-U END row,
+  docs/tracku/reviews/w25-syncfs.md, this sidecar,
+  kernel/logs/rev-w25-syncfs/*, .gitignore +2 negations.
+  rustfmt --edition 2021 on the pin file: clean. US-ASCII scan
+  on all authored files: clean.

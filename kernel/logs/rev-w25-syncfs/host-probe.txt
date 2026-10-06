@@ -1,0 +1,21 @@
+=== host-kernel truth probe -- rev-w25-syncfs (this session) ===
+Box: Linux 6.8.0-1061-aws (same carrier host record).
+
+Raw-syscall probe (gcc -O2, /tmp/w25fs_probe.c) -- each door's
+return/errno is the kernel's own verdict:
+
+6.8.0-1061-aws
+syncfs(fd): r=0 errno=0
+syncfs(0x7fff): r=-1 errno=9
+sync_file_range(fd,0,16,WRITE): r=0 errno=0
+sync_file_range(fd,0,16,0x8): r=-1 errno=22
+sync_file_range(fd,0,16,WRITE_AND_WAIT=7): r=0 errno=0
+syscall nr check: SYS_syncfs=306 SYS_sync_file_range=277 SYS_fsync=74 SYS_mount=165 SYS_umount2=166 SYS_pread64=17 SYS_pwrite64=18
+
+Verdict: every claimed door semantic is real-kernel-true.
+syncfs(fd) -> 0; syncfs(0x7fff) -> -1 EBADF(9) -- the ebd
+door's -9 verbatim; sync_file_range WRITE=0 and
+WRITE_AND_WAIT=7 (WRITE|WAIT_BEFORE|WAIT_AFTER) both rc=0 --
+the srw/srb doors' flag words accepted; flag 0x8 -> -1
+EINVAL(22) -- the eiv door's -22 verbatim. Syscall numbers
+306/277/74/165/166/17/18 match the persona uart.h exactly.

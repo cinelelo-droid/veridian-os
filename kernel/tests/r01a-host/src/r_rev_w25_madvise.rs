@@ -639,7 +639,7 @@ mod tests {
         // stays verbatim in-chain.
         for needle in [
             "base: 3888",
-            "limit: 4074" /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */,
+            "limit: 4075" /* heal (integrator): armed literal superseded 4074 -> 4075 at the w25-futex union re-measure (170 PT_LOAD = demand 187, sha dc2b8661) */ /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */,
             "164 PT_LOAD pages (137+16+11) = demand 181",
             "band 3888..4071",
             UNION_SHA,
@@ -728,7 +728,7 @@ mod tests {
             "w25mad_madvise(",
             // heal (integrator): impl pin literal re-aimed
             // 4069 -> 4071 -> 4073 alongside the armed cell.
-            "limit: 4074" /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */,
+            "limit: 4075" /* heal (integrator): armed literal superseded 4074 -> 4075 at the w25-futex union re-measure (170 PT_LOAD = demand 187, sha dc2b8661) */ /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */,
             "base: 3888",
             "164 PT_LOAD pages (137+16+11) = demand 181",
         ] {

@@ -1,16 +1,25 @@
-# W25-FSYNC-DIR -- first fsync(2)/fdatasync(2) on DIRECTORY fds
-# end-to-end in the guest: the dirent-inode flush of a create /
-# rename / unlink proven by byte-exact getdents64 readback, the
-# regular-fd baseline, and the -EBADF/-EINVAL/-EROFS refusal
-# taxonomy
+# W25-FSYNC-DIR -- fsync(2)/fdatasync(2) on DIRECTORY fds:
+# first fdatasync(2) end-to-end in the guest, the dirent-inode
+# flush of a create / rename / unlink proven by byte-exact
+# getdents64 readback, the regular-fd baseline, and the
+# -EBADF/-EINVAL/-EROFS refusal taxonomy
 
-This lane lands the first **fsync(2) on a directory fd** path
-in the guest: fsync appeared in the tree only as a
-file-scoped stage inside w24-fileio-persist (`w dsy` flushed
-a regular fd after a write); fsync on a DIRECTORY fd (drain
-the dirent inode that a create / rename / unlink dirtied),
-fdatasync(2), and the pair's refusal taxonomy were never the
-measured object anywhere.
+This lane lands the **fsync(2)/fdatasync(2) on directory
+fds** contract in the guest. fsync on a directory fd already
+rode **w25-file-mmap's `w dsy` stage** -- an
+O_RDONLY|O_DIRECTORY parent-dir open + fsync draining the
+`fmap.bin` dirent under the counted census mark `w25fm w dsy
+rc=` (three linux_leg census arm sites; TRACK-U
+`| w25-file-mmap |` records "directory fsync `w dsy rc=0`")
+-- the merge-window precedent this lane's dirfd flush builds
+on. The lane's true firsts: **fdatasync(2)** end-to-end in
+the guest (zero hits across the linux_leg + tools tree at
+base P1), the dirfd flush proven by the **dirent-delta
+getdents64 readbacks** of a create / rename / unlink, and
+the pair's **refusal taxonomy** (-EBADF on the closed dirfd,
+-EINVAL -- not -ESPIPE -- on a pipe end, -EROFS classified
+on the MS_RDONLY mount). The w24-fileio-persist `w fsy`
+mark is a regular-fd flush in a different family.
 
 The persona is the w25-family shape: one static `-nostdlib`
 binary packed as a standalone initramfs (no busybox), the
@@ -109,9 +118,13 @@ stage_span: `init/src/loader.rs` mega-line
 `/* Re-aim (w25-fsync-dir union, FEATURED re-measure) */` --
 the fifteen w25fsd census arms + the fs/fd/dr/rn ledger
 parses + `w25fsd done` print unioned on top of the
-w25-fadvise union tip grew the FEATURED union ELF two pages
-(first LOAD 139 -> 141; agent.ld-linked, readelf per-segment
+w25-fadvise union tip grew the FEATURED union ELF one page
+(first LOAD 140 -> 141; agent.ld-linked, readelf per-segment
 ceil(filesz/4096) + 16 stack + DDENV): 168 PT_LOAD pages
 (141+16+11) = demand 185, band 3888..4073, `limit: 4071 ->
 4073`, lane-tip ELF sha256
 970c9dc833cc91686c5509326c4afd984c804710c065b8be4d84f925101a5f8b.
+F-W25FSD-REV-2 corr note: the antecedent first recorded "two
+pages, 139" -- the stale w25-fadvise LANE-TIP measure; the
+unioned-upon tip `487b25b25` already measures first LOAD 140
+(base ELF sha256 `fa505229b1cf..`).

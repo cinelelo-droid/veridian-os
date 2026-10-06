@@ -419,16 +419,18 @@ mod tests {
         // the w25-scm-rights + w25-madvise + w25-ppoll + ext-interrupt
         // + w25-fsync-dir union appends (18647 -> 18769 -> 18878,
         // 24607 -> 24869 -> 25094; tails 18836 -> 18945,
-        // 24936 -> 25161).
+        // 24936 -> 25161), then again under the w25-futex union
+        // appends (18878 -> 19019, 25094 -> 25351; tails
+        // 18945 -> 19086, 25161 -> 25418) [heal (integrator)].
         for (site, first, last) in [
-            (18878usize, "w25mr ini ", "w25mr all "),
-            (25094, "w25mr ini ", "w25mr all "),
+            (19019usize, "w25mr ini ", "w25mr all "),
+            (25351, "w25mr ini ", "w25mr all "),
         ] {
             assert!(
                 line_at(&leg, site).contains(first),
                 "{site} not the {first} arm"
             );
-            assert!(line_at(&leg, if site == 18878 { 18945 } else { 25161 }).contains(last));
+            assert!(line_at(&leg, if site == 19019 { 19086 } else { 25418 }).contains(last));
         }
         assert!(
             leg.contains("fn w25mr_dec_field(line: &str, name: &str) -> u64"),
@@ -516,7 +518,7 @@ mod tests {
         // heal (integrator): armed literal superseded by the
         // w25-madvise union re-aim (4068 -> 4069); the recorded
         // merge-point literal at at(MERGE) below stays 4068.
-        for needle in ["limit: 4074" /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */, "base: 3888", "Re-aim (w25-mremap"] {
+        for needle in ["limit: 4075" /* heal (integrator): armed literal superseded 4074 -> 4075 at the w25-futex union re-measure (170 PT_LOAD = demand 187, sha dc2b8661) */ /* heal (integrator): armed literal superseded 4073 -> 4074 by the w25-syncfs merged-tip union re-measure */, "base: 3888", "Re-aim (w25-mremap"] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
         for needle in [
