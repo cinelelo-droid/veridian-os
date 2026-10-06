@@ -1,0 +1,204 @@
+# w25-getrandom -- host pin + verbatim leg evidence
+# (sidecar file; the solo-integration convention is a cmd.txt per
+# lane -- this records what was run and the live-check read-out).
+
+TIMESTAMP: 2026-10-06 UTC (persona build + carrier run + host suite)
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
+           --linux-guest-carrier)
+BASE:      origin/wave1/integration @ fb7086b80 (merge tip)
+BRANCH:    feat/w25-getrandom
+LANE:      w25-getrandom
+VERDICT:   FIXED (goal evidence below; the census print and leg
+           machinery pins are the mechanism bind)
+
+GOAL EVIDENCE (verbatim, carrier log):
+  kernel/logs/w25-getrandom/carrier-release.host-smp1-m768.log
+          (the first hush mark `w25gz printk-mute rc=...` was
+          LOST on the early wire and the echo-off mark arrived
+          as `ver1idian-ldd` -- the uncounted `w25gz` prefix
+          exists for exactly this class; every counted `w25gr`
+          mark landed intact. Same class as the sibling lanes'
+          early-wire loss.)
+  :44382  [guest] ver1idian-ldd guest: w25gz echo-off rc=0
+  :45371  [guest] veridian-ldd guest: w25gz mounts=0
+  :46792  [guest] veridian-ldd guest: w25gr ini pid=1 ppid=0 clk=0
+  :48711  [guest] veridian-ldd guest: w25gr ins rc=16 nz=1 hd=a956d6aca022db18 ok=1
+  :50631  [guest] veridian-ldd guest: w25gr nbk rc=16 nz=1 hd=f4f6d284a8022db8 ok=1
+  :52660  [guest] veridian-ldd guest: w25gr blk rc=16 nz=1 hd=1970deabea5cac96 dt=0 ok=1
+  :55523  [guest] veridian-ldd guest: w25gr gnr a=16 b=16 diff=1 nz=1 hd1=1c9a83bd34885245 hd2=e68a28e6609ffc04 ok=1
+  :57082  [guest] veridian-ldd guest: w25gr bnd z=0 ef=-14 ei=-22 ok=1
+  :59002  [guest] veridian-ldd guest: w25gr urd rc=16 nz=1 hd=8da4381dfe81c0bc ok=1
+  :61062  [guest] veridian-ldd guest: w25gr rnd rc=16 nz=1 hd=17b59b37c6ff3179 dt=0 ok=1
+  :62267  [guest] veridian-ldd guest: w25gr dev diff=1 ok=1
+  :64328  [guest] veridian-ldd guest: w25gr grn rc=16 nz=1 hd=8d723d73022c529f dt=0 ok=1
+  :65771  [guest] veridian-ldd guest: w25gr big req=512 rc=512 ok=1
+  :66976  [guest] veridian-ldd guest: w25gr src gb=640 ok=1
+  :69914  [guest] veridian-ldd guest: w25gr all ins=1 nbk=1 blk=1 gnr=1 bnd=1 urd=1 rnd=1 dev=1 grn=1 big=1 src=1 ok=1
+  :114537 [vmm_smoke] w25gr done: ini=1 ins=1 nbk=1 blk=1 gnr=1 bnd=1 urd=1 rnd=1 dev=1 grn=1 big=1 src=1 all=1 rqf=2 rqb=128 rqq=2
+  :114545 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+  log sha256: 20f8ac946373f9a2313ffd891f69db7ad325f27e0250bc4e57a288c2fcb7d1b6
+  lines: 114,545 -- zero kernel faults / panics / BUG / Oops /
+  unhandled lines anywhere in the run (grep -ci "BUG" over the
+  whole log: 3 hits, all `[TIMER DEBUG] cpu=0 tick=` substring
+  noise at :206/:208/:210 -- zero real BUG reports; ZERO
+  vec=0xd records; the three `fault` substring hits are the
+  TSS IST config line, `default` substring, and a deliberate
+  w9 VMCS test line). The runner record reads
+  `iter1_terminal_marker=observed
+   iter1_log_sha256=20f8ac946373f9a2313ffd891f69db7ad325f27e0250bc4e57a288c2fcb7d1b6
+   marker_misses=0 exit_status=0
+   timestamp_end=2026-10-06T00:51:04+00:00` verbatim in
+  kernel/logs/w25-getrandom/carrier-release.host-smp1-m768.cmd.txt.
+
+  what each counted mark proves:
+    ini = persona up as pid 1 (ppid 0) on the guest;
+          clock_gettime(CLOCK_MONOTONIC) reads 0 ms at wire
+          time (clk=0 -- guest monotonic clock epoch; recorded,
+          never asserted).
+    ins = getrandom(buf, 16, GRND_INSECURE) returned 16 real
+          nonzero bytes (rc=16 nz=1). The INSECURE door never
+          blocks -- first-touch proof the syscall nr 318 door
+          itself is wired.
+    nbk = getrandom(buf, 16, GRND_NONBLOCK) returned 16 real
+          bytes. rc=16 (NOT -EAGAIN) means the pool was already
+          seeded when the persona ran -- consistent with the
+          virtio-rng backend having pushed entropy before the
+          syscall leg ran. An -EAGAIN here would ALSO have been
+          honest (recorded verbatim, not fabricated).
+    blk = getrandom(buf, 16, 0) -- the first BLOCKING call --
+          returned 16 bytes with dt=0: the pool was already
+          seeded so it did not block. Blocking getrandom must
+          never return -EAGAIN; it didn't (rc=16). dt recorded
+          rather than asserted (guest clock races wall time
+          under the KVM carrier).
+    gnr = two getrandom calls returned DISTINCT nonzero
+          buffers: a=16 b=16 diff=1 nz=1, hd1 != hd2. The
+          pair-compare is the anti-fabrication gate (an
+          all-equal or all-zero pair would have failed).
+    bnd = boundary doors honest verbatim: len-0 -> rc 0
+          (z=0), unmapped buf (void*)1 -> -EFAULT (ef=-14),
+          flags=0xffffffff -> -EINVAL (ei=-22).
+    urd = read() on /dev/urandom returned 16 real nonzero
+          bytes (rc=16 nz=1).
+    rnd = read() on /dev/random returned 16 real bytes dt=0
+          (seeded pool, no block). If it had blocked or
+          short-read that would have been recorded verbatim.
+    dev = the /dev/urandom and /dev/random reads differ
+          byte-wise (diff=1) -- two distinct reads, not copies.
+    grn = getrandom(GRND_RANDOM) flag door: rc=16 dt=0 -- the
+          GRND_RANDOM pool-selection bit is honored.
+    big = getrandom(buf, 512, 0) -- a >256-byte request --
+          returned rc=512: the kernel filled the full request
+          (x86_64 getrandom single-call cap is far above 256
+          on the urandom path; the actual rc recorded verbatim,
+          no invented policy).
+    src = guest byte-ledger: gb=640 = sum of all positive
+          syscall return counts
+          (16+16+16+16+16+16+16+16+512 = 640). This is the
+          guest-side consumption figure the census
+          cross-check binds.
+    all = every per-stage verdict landed ok=1.
+
+CENSUS LINE (verbatim):
+  [vmm_smoke] w25gr done: ini=1 ins=1 nbk=1 blk=1 gnr=1 bnd=1 urd=1 rnd=1 dev=1 grn=1 big=1 src=1 all=1 rqf=2 rqb=128 rqq=2
+  The thirteen stage counters are all 1 (each counted mark
+  emitted exactly once, counted AFTER the rc check per lane
+  convention). The rng-ledger tail binds the device datapath:
+    rqf=2   = w13_entropy.fills -- virtio-rng fills serviced
+    rqb=128 = w13_entropy.bytes -- bytes pushed through the
+              rng virtqueue (two 64-byte fills; verbatim
+              device-side lines below)
+    rqq=2   = w19_rng_req -- rng requests counted
+  Device-side verbatim:
+    :39657  [vmm_smoke] w13 rng head=0 descs=1 bytes=64 fp=cf2e19c3d0f8df08
+    :39690  [vmm_smoke] w13 rng head=0 descs=1 bytes=64 fp=c78ba3cd9abd352b
+    :114465 [vmm_smoke] w13 done: ... rng_present=1 rng_fills=2 rng_bytes=128 rng_needs_reset=0 rng_notify=1 req=2
+
+ENTROPY-SOURCE CROSS-CHECK (the lane's distinctive verdict):
+  guest consumed gb=640 bytes across getrandom(318) and the
+  /dev/[u]random nodes; the virtio-rng device pushed rqb=128
+  bytes across rqf=2 virtqueue fills. The guest's bytes are
+  kernel-derived output (chacha-mixed pool read), the device's
+  bytes are raw seed input -- the streams SHOULD differ. None
+  of the eight guest hd= 16-hex fingerprints
+  (a956d6aca022db18, f4f6d284a8022db8, 1970deabea5cac96,
+   1c9a83bd34885245, e68a28e6609ffc04, 8da4381dfe81c0bc,
+   17b59b37c6ff3179, 8d723d73022c529f)
+  equals either device-side fp (cf2e19c3d0f8df08,
+  c78ba3cd9abd352b): byte-stream equality across the device
+  boundary would have been fabrication (the kernel pool
+  mixes); the pin enforces it. Verdict: the guest-side
+  bytes COULD have been seeded via the rng virtqueue
+  (rqb>0/rqq>=1 names the channel open; nbk rc=16 not
+  -EAGAIN names the pool seeded when the syscall leg ran)
+  and were NOT copies of the raw device bytes.
+
+PERSONA (verbatim build + pack):
+  tools/linux-guest/src/w25-getrandom-init.c
+  tools/linux-guest/src/w25-getrandom-uart.h
+  tools/linux-guest/pack-w25-getrandom-initramfs.sh
+  init ELF: 11,000 bytes, sha256
+    37df45629a93c26aa6884187a12530345db8e82496cad32be3d6b540ca6178dc
+  initramfs.cpio (newc, 12,288 bytes): sha256
+    c59fc361f1f50914c4d02fdd8ab00980c9717ce6ad290a61f311142ab9d10fe2
+    -- byte-identical across two rebuilds (verified twice);
+    entries: dev, proc, init, dev/console(5:1), dev/null(1:3),
+    dev/ttyS0(4:64), dev/random(1:8), dev/urandom(1:9), TRAILER!!!
+  gcc -Wall -Wextra: clean on the authored files (the shared
+  w25-proc-uart.h's pre-existing unused-helper warnings are
+  upstream text, untouched).
+  Syscall doors: getrandom nr 318 (x86_64 uapi); flag values
+  re-checked vs arch/x86/include/uapi/asm + uapi/linux/random.h:
+  GRND_NONBLOCK=0x0001, GRND_RANDOM=0x0002,
+  GRND_INSECURE=0x0004; errno literals EFAULT=14, EAGAIN=11,
+  EINVAL=22; clock_gettime nr 228 + CLOCK_MONOTONIC=1 for the
+  dt field.
+
+CARRIER INVOCATION (verbatim):
+  sudo -n chmod 666 /dev/kvm
+  VMM_SMOKE_FEATURES=w22-virtio-console \
+    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+    --cpu host --smp 1 --memory 768 --release --timeout 3600 \
+    --run-root /tmp/w25gr/carrier \
+    --log kernel/logs/w25-getrandom/carrier-release.host-smp1-m768.log
+  The pack step runs AFTER tools/linux-guest/build.sh
+  (build.sh's tail overwrites initramfs.cpio with the stock
+  cpio; the pack script replaces it with the persona cpio).
+  QEMU: qemu-system-x86_64 -accel kvm -cpu host -m 768M -smp 1
+  -serial stdio -no-reboot -no-shutdown + OVMF pflash (verbatim
+  in the .cmd.txt record). backend=nested-VMX-KVM-Intel,
+  host cpu INTEL(R) XEON(R) PLATINUM 8559C.
+
+FOREIGN STAGED FEEDS:
+  :9522 [vmm_smoke] w24 hvc0in staged n=34 -- the carrier
+  stages a 34-byte UART input feed for the w22-virtio-console
+  persona. This lane's persona opens /dev/ttyS0 ONLY for the
+  TCSETS echo-off during hush() and never reads the console;
+  the staged feed was delivered-and-unconsumed by this
+  persona -- inert by construction (the w22 legs exercise it
+  on their own marks). Recorded, not asserted.
+
+GATES:
+  go/ack emit gate: every counted `w25gr <stage> ` mark is
+  emitted AFTER the stage's rc/fail check inside the persona
+  (marks carry the verbatim rc -- an -EAGAIN, -EFAULT, or
+  short read would print as itself; there are no separate
+  fail marks). The census arms count the mark literal at both
+  the THR-line and tail-flush sites; the done line counts
+  each stage exactly once.
+  staged feeds: proven inert above.
+  US-ASCII: all six authored files scan zero non-ASCII bytes.
+  zero kernel/src/shared bytes: git diff confirms only
+  .gitignore, init/src/loader.rs (comment only),
+  kernel/tests/r01a-host/src/lib.rs (x3 append), and
+  vmm_smoke/src/linux_leg.rs (census arms + print) touched.
+
+SECOND PASS (paired suite comm diff):
+  r01a-host --lib run twice (base = origin/wave1/integration
+  tip tree, head = lane tip), isolated CARGO_TARGET_DIR under
+  /tmp, from a /tmp cwd (the repo .cargo/config.toml carries
+  -Zbuild-std -> duplicate `core` lang item if invoked inside
+  the repo). The comm -3 of the two test-result lists must
+  name ONLY this lane's own newly-red lines; anything else is
+  a regression to stop on. Recorded in the PR body.

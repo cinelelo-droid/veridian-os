@@ -13216,6 +13216,34 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25cl_ref = 0u64;
     let mut w25cl_bnd = 0u64;
     let mut w25cl_all = 0u64;
+    // W25 (getrandom): the getrandom persona's stage marks
+    // (`w25gr <stage>`). ins = GRND_INSECURE, the door that
+    // never blocks even unseeded; nbk = GRND_NONBLOCK (an
+    // honest -EAGAIN when the pool is unseeded, never a
+    // fabricated fill); blk = the first BLOCKING call
+    // (flags=0, dt recorded -- a -EAGAIN here is a real
+    // model defect); gnr = the two-call byte-distinct pair;
+    // bnd = the len-0/-EFAULT/-EINVAL refusal doors; urd/rnd
+    // = the rnd-device node reads (the guest's /dev pair);
+    // dev = the two devices' byte-compare; grn = GRND_RANDOM;
+    // big = the >256-byte verbatim-rc request; src = the guest
+    // byte total the rng-virtqueue correlation binds; all =
+    // aggregate. Every mark emits AFTER its own rc check
+    // carrying the rc verbatim -- there are no separate
+    // fail marks, so a zero is a stage the wire never saw.
+    let mut w25gr_ini = 0u64;
+    let mut w25gr_ins = 0u64;
+    let mut w25gr_nbk = 0u64;
+    let mut w25gr_blk = 0u64;
+    let mut w25gr_gnr = 0u64;
+    let mut w25gr_bnd = 0u64;
+    let mut w25gr_urd = 0u64;
+    let mut w25gr_rnd = 0u64;
+    let mut w25gr_dev = 0u64;
+    let mut w25gr_grn = 0u64;
+    let mut w25gr_big = 0u64;
+    let mut w25gr_src = 0u64;
+    let mut w25gr_all = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -17265,6 +17293,52 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25cl all ") {
                                             w25cl_all += 1;
+                                        }
+                                        // W25 (getrandom): the
+                                        // getrandom persona's
+                                        // stage marks (`w25gr
+                                        // <stage>`) -- every mark
+                                        // emits AFTER its own rc
+                                        // check, so no fail-mark
+                                        // exclusion exists.
+                                        if uart.line(n).contains("w25gr ini ") {
+                                            w25gr_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25gr ins ") {
+                                            w25gr_ins += 1;
+                                        }
+                                        if uart.line(n).contains("w25gr nbk ") {
+                                            w25gr_nbk += 1;
+                                        }
+                                        if uart.line(n).contains("w25gr blk ") {
+                                            w25gr_blk += 1;
+                                        }
+                                        if uart.line(n).contains("w25gr gnr ") {
+                                            w25gr_gnr += 1;
+                                        }
+                                        if uart.line(n).contains("w25gr bnd ") {
+                                            w25gr_bnd += 1;
+                                        }
+                                        if uart.line(n).contains("w25gr urd ") {
+                                            w25gr_urd += 1;
+                                        }
+                                        if uart.line(n).contains("w25gr rnd ") {
+                                            w25gr_rnd += 1;
+                                        }
+                                        if uart.line(n).contains("w25gr dev ") {
+                                            w25gr_dev += 1;
+                                        }
+                                        if uart.line(n).contains("w25gr grn ") {
+                                            w25gr_grn += 1;
+                                        }
+                                        if uart.line(n).contains("w25gr big ") {
+                                            w25gr_big += 1;
+                                        }
+                                        if uart.line(n).contains("w25gr src ") {
+                                            w25gr_src += 1;
+                                        }
+                                        if uart.line(n).contains("w25gr all ") {
+                                            w25gr_all += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -22427,6 +22501,49 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25cl all ") {
             w25cl_all += 1;
         }
+        // W25 (getrandom): the getrandom persona's stage marks
+        // (`w25gr <stage>`), tail-flush mirror of the THR-line
+        // arm -- every mark emits after its own rc check, so no
+        // fail-mark exclusion exists.
+        if uart.line(uart.pending()).contains("w25gr ini ") {
+            w25gr_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25gr ins ") {
+            w25gr_ins += 1;
+        }
+        if uart.line(uart.pending()).contains("w25gr nbk ") {
+            w25gr_nbk += 1;
+        }
+        if uart.line(uart.pending()).contains("w25gr blk ") {
+            w25gr_blk += 1;
+        }
+        if uart.line(uart.pending()).contains("w25gr gnr ") {
+            w25gr_gnr += 1;
+        }
+        if uart.line(uart.pending()).contains("w25gr bnd ") {
+            w25gr_bnd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25gr urd ") {
+            w25gr_urd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25gr rnd ") {
+            w25gr_rnd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25gr dev ") {
+            w25gr_dev += 1;
+        }
+        if uart.line(uart.pending()).contains("w25gr grn ") {
+            w25gr_grn += 1;
+        }
+        if uart.line(uart.pending()).contains("w25gr big ") {
+            w25gr_big += 1;
+        }
+        if uart.line(uart.pending()).contains("w25gr src ") {
+            w25gr_src += 1;
+        }
+        if uart.line(uart.pending()).contains("w25gr all ") {
+            w25gr_all += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -24519,6 +24636,49 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25cl_bnd);
     print(" all=");
     print_u64(w25cl_all);
+    print("\n");
+    // W25 (getrandom): the getrandom+rnd-node census -- the
+    // persona's stage marks in wire order plus the rng leg's
+    // device-side ledger verbatim (rqf= requestq fills,
+    // rqb= bytes served, rqq= requestq chains served).
+    // rqq>0 names whether the guest's bytes COULD have come
+    // through the rng virtqueue into the pool the kernel
+    // mixed them out of; the byte streams themselves can
+    // never match across the device boundary -- the kernel
+    // remixes device bytes through its own pool, so a
+    // literal fp==hd match would be a fabricated stream.
+    print("[vmm_smoke] w25gr done: ini=");
+    print_u64(w25gr_ini);
+    print(" ins=");
+    print_u64(w25gr_ins);
+    print(" nbk=");
+    print_u64(w25gr_nbk);
+    print(" blk=");
+    print_u64(w25gr_blk);
+    print(" gnr=");
+    print_u64(w25gr_gnr);
+    print(" bnd=");
+    print_u64(w25gr_bnd);
+    print(" urd=");
+    print_u64(w25gr_urd);
+    print(" rnd=");
+    print_u64(w25gr_rnd);
+    print(" dev=");
+    print_u64(w25gr_dev);
+    print(" grn=");
+    print_u64(w25gr_grn);
+    print(" big=");
+    print_u64(w25gr_big);
+    print(" src=");
+    print_u64(w25gr_src);
+    print(" all=");
+    print_u64(w25gr_all);
+    print(" rqf=");
+    print_u64(w13_entropy.fills);
+    print(" rqb=");
+    print_u64(w13_entropy.bytes);
+    print(" rqq=");
+    print_u64(w19_rng_req);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged

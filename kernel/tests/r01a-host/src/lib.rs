@@ -12428,6 +12428,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_file_mmap", /* Re-aim (w25-file-mmap): this lane's pin mod admitted sorted */
         "r_w25_fileio_persist", /* Re-aim (w25-fileio-persist): this lane's pin mod admitted sorted */
         "r_w25_fork_exec", /* Re-aim (w25-fork-exec): this lane's pin mod admitted sorted */
+        "r_w25_getrandom", /* Re-aim (w25-getrandom): this lane's pin mod admitted sorted */
         "r_w25_guest_shell", /* Re-aim (w25-guest-shell): this lane's pin mod admitted sorted */
         "r_w25_inotify", /* Re-aim (w25-inotify): this lane's pin mod admitted sorted */
         "r_w25_ipv6", /* Re-aim (w25-ipv6): this lane's pin mod admitted sorted */
@@ -13441,6 +13442,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-fileio-persist-rev |", /* Re-aim (rev-w25-fileio-persist): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fork-exec |", /* Re-aim (w25-fork-exec): this lane's ledger row admitted sorted */
         "| w25-fork-exec-rev |", /* Re-aim (rev-w25-fork-exec): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-getrandom |", /* Re-aim (w25-getrandom): this lane's ledger row admitted sorted */
         "| w25-guest-shell |", /* Re-aim (w25-guest-shell): this lane's ledger row admitted sorted */
         "| w25-guest-shell-rev |", /* Re-aim (rev-w25-guest-shell): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-inotify |", /* Re-aim (w25-inotify): this lane's ledger row admitted sorted */
@@ -24964,3 +24966,32 @@ pub mod r_w25_clone3;
 // the successor_admits hatch. /* Re-aim (audit-merge-39):
 // this lane's END decl */
 pub mod r_audit_merge39;
+
+// LANE: w25-getrandom -- the FIRST getrandom(2)/urandom
+// entropy-path end-to-end in the guest (the w24-virtio-rng
+// lane proved the virtio-rng device datapath; the
+// guest-side syscall leg was unexercised): getrandom nr 318
+// with GRND_INSECURE/GRND_NONBLOCK/GRND_RANDOM flag doors,
+// the first blocking call's dt recorded, the two-call
+// byte-distinct pair, len-0/-EFAULT/-EINVAL refusal doors,
+// /dev/urandom + /dev/random reads with their own dt and
+// two-device byte-compare, the >256-byte verbatim-rc
+// request, and the guest byte total the census-side
+// rng-virtqueue correlation binds to. Persona
+// tools/linux-guest/src/w25-getrandom-init.c over the
+// lane-local door w25-getrandom-uart.h (on
+// w25-proc-uart.h's shared door); pack
+// tools/linux-guest/pack-w25-getrandom-initramfs.sh
+// (dev/random 1:8 + dev/urandom 1:9 nodes added); census
+// arms vmm_smoke/src/linux_leg.rs; evidence
+// kernel/logs/w25-getrandom/carrier-release.host-smp1-m768.log;
+// pins kernel/tests/r01a-host/src/r_w25_getrandom.rs; doc
+// docs/tracku/W25_GETRANDOM.md; sidecar
+// kernel/logs/solo-integration/w25-getrandom.cmd.txt;
+// .gitignore +2 negations
+// !kernel/logs/w25-getrandom/**/*.{log,txt}.
+// TRACK-U +1 END row | w25-getrandom |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w25-getrandom): this
+// lane's END decl */
+pub mod r_w25_getrandom;
