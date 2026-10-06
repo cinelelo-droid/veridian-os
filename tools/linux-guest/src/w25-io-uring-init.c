@@ -600,7 +600,7 @@ void w25_main(void)
      * child parked in enter(0,1,GETEVENTS) with nothing in
      * flight is still blocked after 80ms (blk) and is SIGKILLed
      * + reaped (xst = the terminating signal). The child never
-     * touches the wire. */
+     * emits -- it never touches the wire. */
     eq = *r.cq_head == *r.cq_tail;
     e0 = w25_iu_enter(r.fd, 0, 0, W25_IU_ENTER_GETEVENTS);
     kid = w25_fork();
