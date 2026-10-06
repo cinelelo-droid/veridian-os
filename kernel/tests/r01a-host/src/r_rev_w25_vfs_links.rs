@@ -176,7 +176,7 @@
 //! - F-W25VL-REV-6 (nn): merge supersession cascade misses
 //!   (F-W25FS-REV-5 class): the union re-armed
 //!   `limit: 4075 -> 4076` and grafted a new TRACK-U END row;
-//!   on the merged tree the healed `"limit: 4076" /* heal (integrator, rev-w25-vfs-links union tip): armed literal superseded 4075 -> 4076 at the vfs-links FEATURED re-measure */` literal
+//!   on the merged tree the healed `"limit: 4077" /* heal (integrator, w25-statfs union tip): armed literal re-armed 4076 -> 4077 at the merged-tip FEATURED re-measure (172 PT_LOAD = demand 189, sha 088a0fa9) */ /* heal (integrator, rev-w25-vfs-links union tip): armed literal superseded 4075 -> 4076 at the vfs-links FEATURED re-measure */` literal
 //!   pins are red again (~22 files' stage_span chain asserts)
 //!   and `r_rev_w10_guest_tick`'s census binds `rows == 991`
 //!   against the merged 992. FIXED: integrator heal re-derives
@@ -748,7 +748,7 @@ mod tests {
         let loader = read_anchor(LOADER);
         for needle in [
             "base: 3888",
-            "limit: 4076",
+            "limit: 4077" /* heal (integrator, w25-statfs union tip): armed literal re-armed 4076 -> 4077 at the merged-tip FEATURED re-measure (172 PT_LOAD = demand 189, sha 088a0fa9) */,
             "171 PT_LOAD pages (144+16+11) = demand 188",
             "band 3888..4076",
             MERGED_TIP_UNION_SHA,
@@ -1201,7 +1201,7 @@ mod tests {
         // Premise: the merged-tip measure is true (armed cell +
         // rebuilt ELF).
         let loader = read_anchor(LOADER);
-        assert!(loader.contains("limit: 4076"), "armed cell moved");
+        assert!(loader.contains("limit: 4077" /* heal (integrator, w25-statfs union tip): armed literal re-armed 4076 -> 4077 at the merged-tip FEATURED re-measure (172 PT_LOAD = demand 189, sha 088a0fa9) */), "armed cell moved");
         let tracker = read_anchor(TRACKER);
         let row_at = tracker.find("| w25-vfs-links |").unwrap_or(0);
         assert!(row_at != 0, "TRACK-U row missing");
@@ -1222,7 +1222,7 @@ mod tests {
     /// F-W25VL-REV-6 (nn): merge supersession cascade misses
     /// (F-W25FS-REV-5 class): the union re-armed `limit: 4075
     /// -> 4076` and grafted a new TRACK-U END row; on the
-    /// merged tree the healed `"limit: 4076" /* heal (integrator, rev-w25-vfs-links union tip): armed literal superseded 4075 -> 4076 at the vfs-links FEATURED re-measure */` literal pins are
+    /// merged tree the healed `"limit: 4077" /* heal (integrator, w25-statfs union tip): armed literal re-armed 4076 -> 4077 at the merged-tip FEATURED re-measure (172 PT_LOAD = demand 189, sha 088a0fa9) */ /* heal (integrator, rev-w25-vfs-links union tip): armed literal superseded 4075 -> 4076 at the vfs-links FEATURED re-measure */` literal pins are
     /// red again (~22 files' stage_span chain asserts) and
     /// `r_rev_w10_guest_tick`'s census asserts 991 `|` rows
     /// against the live 992. FIXED: the integrator heal has

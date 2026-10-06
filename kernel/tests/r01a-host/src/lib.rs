@@ -12516,6 +12516,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_signal_delivery", /* Re-aim (w25-signal-delivery): this lane's pin mod admitted sorted */
         "r_w25_signalfd", /* Re-aim (w25-signalfd): this lane's pin mod admitted sorted */
         "r_w25_splice", /* Re-aim (w25-splice): this lane's pin mod admitted sorted */
+        "r_w25_statfs", /* Re-aim (w25-statfs): this lane's pin mod admitted sorted */
         "r_w25_syncfs", /* Re-aim (w25-syncfs): this lane's pin mod admitted sorted */
         "r_w25_syslog_kmsg", /* Re-aim (w25-syslog-kmsg): this lane's pin mod admitted sorted */
         "r_w25_sysv_msq", /* Re-aim (w25-sysv-msq): this lane's pin mod admitted sorted */
@@ -12524,6 +12525,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_tcp_bulk", /* Re-aim (w25-tcp-bulk): this lane's pin mod admitted sorted */
         "r_w25_tcp_listen", /* Re-aim (w25-tcp-listen): this lane's pin mod admitted sorted */
         "r_w25_timerfd", /* Re-aim (w25-timerfd): this lane's pin mod admitted sorted */
+        "r_w25_tmr6_fixes", /* Re-aim (w25-tmr6-fixes): this lane's pin mod admitted sorted */
         "r_w25_udp_datagram", /* Re-aim (w25-udp-datagram): this lane's pin mod admitted sorted */
         "r_w25_unix_socket", /* Re-aim (w25-unix-socket): this lane's pin mod admitted sorted */
         "r_w25_unshare", /* Re-aim (w25-unshare): this lane's pin mod admitted sorted */
@@ -13618,6 +13620,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-splice |", /* Re-aim (w25-splice): this lane's ledger row admitted sorted */
         "| w25-splice-rev |", /* Re-aim (rev-w25-splice): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-signalfd |", /* Re-aim (w25-signalfd): this lane's ledger row admitted sorted */
+        "| w25-statfs |", /* Re-aim (w25-statfs): this lane's ledger row admitted sorted */
         "| w25-syncfs |", /* Re-aim (w25-syncfs): this lane's ledger row admitted sorted */
         "| w25-syncfs-rev |", /* Re-aim (rev-w25-syncfs): review lane's ledger row admitted pair-adjacent its impl row */
         "| corr-w25-syncfs |", /* Re-aim (corr-w25-syncfs): corr ledger row admitted pair-adjacent to the rev row */
@@ -13636,6 +13639,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-tcp-listen-rev |", /* Re-aim (rev-w25-tcp-listen): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-timerfd |", /* Re-aim (w25-timerfd): this lane's ledger row admitted sorted */
         "| corr-w25-timerfd |", /* Re-aim (corr-w25-timerfd): corr ledger row admitted (pair-adjacent to the impl row; the findings-only review carries no rev row) */
+        "| w25-tmr6-fixes |", /* Re-aim (w25-tmr6-fixes): this lane's ledger row admitted sorted */
         "| w25-udp-datagram |", /* Re-aim (w25-udp-datagram): this lane's ledger row admitted sorted */
         "| w25-udp-datagram-rev |", /* Re-aim (rev-w25-udp-datagram): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-unix-socket |", /* Re-aim (w25-unix-socket): this lane's ledger row admitted sorted */
@@ -26568,6 +26572,52 @@ pub mod r_corr_w25_futex;
 /* Re-aim (rev-w25-vfs-links): this lane's END decl */
 pub mod r_rev_w25_vfs_links;
 
+// W25 (statfs): the first statfs(2)/fstatfs(2)
+// filesystem-geometry query path e2e in the guest --
+// statfs rode only as w25-mount-api's `w25ma rw`
+// witness and fstatfs(138) was never called anywhere.
+// The chain: the identity probes ("/" initramfs-rootfs
+// TMPFS_MAGIC + bs 4096/nl 255, "/proc" PROC, "/sys"
+// SYSFS, "/dev" devtmpfs-reports-TMPFS), the
+// statfs-vs-fstatfs equivalences (the "/" dirfd
+// field-equal incl. fsid, the O_PATH fd, the mounted
+// dirfd, the regular file fd vs its own path), the
+// mount geometry legs (size=4m -> f_blocks=1024
+// verbatim, the live-write f_bfree -2, the cutover
+// pre=tmpfs/post=ramfs/blk=0), the
+// pipe end's PIPEFS fstatfs, the three refusals
+// (-ENOENT path, -EBADF closed fd, -EFAULT bad
+// pointer on BOTH doors), the namespace teardown,
+// and the sf/ff/dr/mt call ledger. Persona
+// tools/linux-guest/src/w25-statfs-init.c + door
+// w25-statfs-uart.h (over w25-proc-uart.h); pack
+// tools/linux-guest/pack-w25-statfs-initramfs.sh;
+// census `w25st done:` in vmm_smoke/src/linux_leg.rs
+// after the w25-futex block; carrier
+// kernel/logs/w25-statfs/carrier-release.host-smp1-m768.log;
+// sidecar kernel/logs/solo-integration/w25-statfs.cmd.txt;
+// gitignore !kernel/logs/w25-statfs/**/*.{log,txt}.
+// TRACK-U +1 END row | w25-statfs |. Decl at END --
+/* Re-aim (w25-statfs): this lane's END decl */
+pub mod r_w25_statfs;
+// LANE w25-tmr6-fixes -- the kernel-src grant implementing
+// F-TMR-6, the TMICT-in-deadline-mode defect the
+// ext-timer-correctness lane proved with a
+// production-executed witness and retained expected-red: the
+// guest-APIC runtime's 0x380 arm now ignores initial-count
+// writes while the LVT timer is in deadline mode (Intel SDM;
+// mirrors consumer.rs's deadline_mode() guard). kernel/src
+// bytes limited to kernel/src/vm/guest_apic_runtime.rs. Pins
+// kernel/tests/r01a-host/src/r_w25_tmr6_fixes.rs; doc
+// docs/tracku/W25_TMR6_FIXES.md; sidecar
+// kernel/logs/solo-integration/w25-tmr6-fixes.cmd.txt; gate
+// logs kernel/logs/w25-tmr6-fixes/*; gitignore
+// !kernel/logs/w25-tmr6-fixes/**/*.{log,txt}.
+// TRACK-U +1 END row | w25-tmr6-fixes |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (w25-tmr6-fixes): this lane's END decl */
+pub mod r_w25_tmr6_fixes;
 // corr-w25-vfs-links -- the corrective leg of
 // review/w25-vfs-links (REVISE -- 0C/1M/0m/5nn; branched off
 // origin/wave1/integration tip 1bc1edf82e): record-surface

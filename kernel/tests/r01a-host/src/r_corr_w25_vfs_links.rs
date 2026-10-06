@@ -429,17 +429,28 @@ mod tests {
     // === F-W25VL-REV-5 (nn): the TRACK-U pin cells record
     //        the merged-tip measure.
 
-    /// The armed stage_span literal on the live loader clause
-    /// is `limit: 4076`; the impl row's pin column now
-    /// records the merged-tip measure 4076/188/171 PT_LOAD +
-    /// sha 35c2233c.., and the re-aim cell records
+    /// The armed stage_span literal on the lane-window loader
+    /// is `limit: 4076` (the merged-tip measure the record
+    /// names); the live loader re-armed to `limit: 4077` at
+    /// the w25-statfs union, per the integrator armed-cell
+    /// convention. The impl row's pin column now records the
+    /// merged-tip measure 4076/188/171 PT_LOAD + sha
+    /// 35c2233c.., and the re-aim cell records
     /// `limit: 4075 -> 4076`. The stale lane-tip literals
     /// (4075/187/170 + f743e005 + `limit: 4074 -> 4075`) are
     /// gone from the row window.
     #[test]
     fn corr_rev5_merged_tip_cells() {
+        let base_loader = git(&["show", &format!("{}:{}", merge_base(), LOADER_RS)]);
+        assert!(
+            base_loader.contains("limit: 4076"),
+            "armed cell at the lane's merge-base moved"
+        );
         let loader = read_anchor(LOADER_RS);
-        assert!(loader.contains("limit: 4076"), "armed cell moved");
+        assert!(
+            loader.contains("limit: 4077"),
+            "armed cell moved off the statfs-union re-arm"
+        );
         let tracker = read_anchor(TRACKER);
         let row = tracker_window(&tracker);
         assert!(
@@ -472,8 +483,17 @@ mod tests {
     /// integrator-owned cascade class.
     #[test]
     fn corr_rev6_integrator_healed_at_base() {
-        // (a) Every pin binding the superseded armed literal
-        // `limit: 4075` binds the healed `limit: 4076`.
+        // (a) Every pin binding a superseded armed literal
+        // (`limit: 4075`, `limit: 4076`) binds the live armed
+        // cell -- `limit: 4077` on this merged tree; the
+        // integrator re-arms the armed-needle set at each
+        // union (4075 -> 4076 at the rev-vfs-links heal,
+        // 4076 -> 4077 at the w25-statfs union).
+        let loader = read_anchor(LOADER_RS);
+        assert!(
+            loader.contains("limit: 4077"),
+            "armed cell moved off the statfs-union re-arm"
+        );
         for path in [
             "kernel/tests/r01a-host/src/r_rev_w25_cap_prctl.rs",
             "kernel/tests/r01a-host/src/r_rev_w25_fadvise.rs",
@@ -501,31 +521,39 @@ mod tests {
             "kernel/tests/r01a-host/src/r_w25_syncfs.rs",
         ] {
             let pin = read_anchor(path);
-            if pin.contains("\"limit: 4075\"") {
-                assert!(
-                    pin.contains("\"limit: 4076\""),
-                    "F-W25VL-REV-6 unhealed: {path} still binds the \
-                     superseded armed literal limit: 4075"
-                );
+            for stale in ["\"limit: 4075\"", "\"limit: 4076\""] {
+                if pin.contains(stale) {
+                    assert!(
+                        pin.contains("\"limit: 4077\""),
+                        "F-W25VL-REV-6 unhealed: {path} binds the superseded \
+                         armed literal {stale} without the live armed cell"
+                    );
+                }
             }
         }
         // (b) The w10 asserted census equals the merge-base
         // ledger's `|` rows (997 -- the integrator heal held
-        // at base); at head the live count is exactly
-        // asserted+1 -- this lane's END row.
+        // at base, verified against the base blob itself so
+        // later forward-heals cannot drift the claim); at head
+        // the live count is exactly asserted+1 -- this lane's
+        // END row.
+        let census_of = |text: &str| {
+            text.split("rows,")
+                .nth(1)
+                .and_then(|t| {
+                    t.trim_start()
+                        .chars()
+                        .take_while(|c| c.is_ascii_digit())
+                        .collect::<String>()
+                        .parse::<usize>()
+                        .ok()
+                })
+                .unwrap_or(0)
+        };
+        let w10_at_base = git(&["show", &format!("{}:{}", merge_base(), W10_PIN)]);
+        let asserted_at_base = census_of(&w10_at_base);
         let w10 = read_anchor(W10_PIN);
-        let asserted = w10
-            .split("rows,")
-            .nth(1)
-            .and_then(|t| {
-                t.trim_start()
-                    .chars()
-                    .take_while(|c| c.is_ascii_digit())
-                    .collect::<String>()
-                    .parse::<usize>()
-                    .ok()
-            })
-            .unwrap_or(0);
+        let asserted = census_of(&w10);
         let rows = |text: &str| text.lines().filter(|l| l.starts_with("| ")).count();
         let base_ledger = git(&["show", &format!("{}:{}", merge_base(), TRACKER)]);
         assert_eq!(
@@ -534,11 +562,17 @@ mod tests {
             "literal base ledger census drifted"
         );
         assert_eq!(
-            asserted, 997,
-            "w10 census arm moved off the healed base count"
+            asserted_at_base, 997,
+            "w10 census arm at the merge-base moved off the healed count"
         );
         let ledger = read_anchor(TRACKER);
         let live = rows(&ledger);
+        /* Re-aim (corr-w25-vfs-links, statfs+tmr6 union):
+         * asserted carries the healed post-union census
+         * (999 -- rev-vfs + corr-futex + statfs + tmr6 END
+         * rows healed forward by the integrator); live ==
+         * asserted + 1 still holds -- this lane's own END
+         * row is the only unhealed append. */
         assert_eq!(
             live,
             asserted + 1,
