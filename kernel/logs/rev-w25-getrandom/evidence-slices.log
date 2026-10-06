@@ -1,0 +1,82 @@
+=== rev-w25-getrandom hostile-review evidence slices (generated 2026-10-06T02:06:01Z) ===
+branch: review/w25-getrandom @ 4a3e3123e (merge under review: 3980afc3a; lane f845926f4; base-parent d17523acd)
+
+-- carrier identity
+20f8ac946373f9a2313ffd891f69db7ad325f27e0250bc4e57a288c2fcb7d1b6  kernel/logs/w25-getrandom/carrier-release.host-smp1-m768.log
+114545
+[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+-- runner record
+mode=linux-guest-carrier
+smp=1
+memory_mib=768
+timeout_s=3600
+command=qemu-system-x86_64 -accel kvm -cpu host -m 768M -smp 1 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:/tmp/w25gr/carrier/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/w25gr/carrier/ovmf/OVMF_VARS-w3lgr2.fd -display none
+iter1_terminal_marker=observed
+iter1_log_sha256=20f8ac946373f9a2313ffd891f69db7ad325f27e0250bc4e57a288c2fcb7d1b6
+marker_misses=0
+exit_status=0
+
+-- all w25gr marks at recorded offsets (line:content)
+46792:[guest] veridian-ldd guest: w25gr ini pid=1 ppid=0 clk=0
+48711:[guest] veridian-ldd guest: w25gr ins rc=16 nz=1 hd=a956d6aca022db18 ok=1
+50631:[guest] veridian-ldd guest: w25gr nbk rc=16 nz=1 hd=f4f6d284a8022db8 ok=1
+52660:[guest] veridian-ldd guest: w25gr blk rc=16 nz=1 hd=1970deabea5cac96 dt=0 ok=1
+55523:[guest] veridian-ldd guest: w25gr gnr a=16 b=16 diff=1 nz=1 hd1=1c9a83bd34885245 hd2=e68a28e6609ffc04 ok=1
+57082:[guest] veridian-ldd guest: w25gr bnd z=0 ef=-14 ei=-22 ok=1
+59002:[guest] veridian-ldd guest: w25gr urd rc=16 nz=1 hd=8da4381dfe81c0bc ok=1
+61062:[guest] veridian-ldd guest: w25gr rnd rc=16 nz=1 hd=17b59b37c6ff3179 dt=0 ok=1
+62267:[guest] veridian-ldd guest: w25gr dev diff=1 ok=1
+64328:[guest] veridian-ldd guest: w25gr grn rc=16 nz=1 hd=8d723d73022c529f dt=0 ok=1
+65771:[guest] veridian-ldd guest: w25gr big req=512 rc=512 ok=1
+66976:[guest] veridian-ldd guest: w25gr src gb=640 ok=1
+69914:[guest] veridian-ldd guest: w25gr all ins=1 nbk=1 blk=1 gnr=1 bnd=1 urd=1 rnd=1 dev=1 grn=1 big=1 src=1 ok=1
+114537:[vmm_smoke] w25gr done: ini=1 ins=1 nbk=1 blk=1 gnr=1 bnd=1 urd=1 rnd=1 dev=1 grn=1 big=1 src=1 all=1 rqf=2 rqb=128 rqq=2
+
+-- wire-order check (positions)
+ini  3665095
+ins  3790989
+nbk  3916928
+blk  4049979
+gnr  4237775
+bnd  4340157
+urd  4466083
+rnd  4601238
+dev  4680258
+grn  4815538
+big  4910191
+src  4989191
+all  5181920
+done 8122042
+
+-- zero fail marks
+0
+
+-- zero real fault lines (panic/Oops/BUG:/BUG at/vec=0xd)
+0
+206:[TIMER DEBUG] cpu=0 tick=1
+208:[TIMER DEBUG] cpu=0 tick=2
+210:[TIMER DEBUG] cpu=0 tick=3
+
+-- entropy cross-check: guest hd= vs device fp=
+hd1=1c9a83bd34885245
+hd2=e68a28e6609ffc04
+hd=17b59b37c6ff3179
+hd=1970deabea5cac96
+hd=8d723d73022c529f
+hd=8da4381dfe81c0bc
+hd=a956d6aca022db18
+hd=f4f6d284a8022db8
+39657:[vmm_smoke] w13 rng head=0 descs=1 bytes=64 fp=cf2e19c3d0f8df08
+39690:[vmm_smoke] w13 rng head=0 descs=1 bytes=64 fp=c78ba3cd9abd352b
+
+-- rng ledger binding
+[vmm_smoke] w13 done: rng_present=1 rng_fills=2 rng_bytes=128 rng_needs_reset=0 rng_notify=1 req=2
+[vmm_smoke] w25cl done: ini=0 cl3=0 xit=0 pid=0 pl0=0 go=0 pl1=0 xi2=0 tid=0 vfk=0 ref=0 bnd=0 all=0
+[vmm_smoke] w25gr done: ini=1 ins=1 nbk=1 blk=1 gnr=1 bnd=1 urd=1 rnd=1 dev=1 grn=1 big=1 src=1 all=1 rqf=2 rqb=128 rqq=2
+
+-- staged feed + hush marks
+9522:[vmm_smoke] w24 hvc0in staged n=34
+44382:[guest] ver1idian-ldd guest: w25gz echo-off rc=0
+45371:[guest] veridian-ldd guest: w25gz mounts=0
+114496:[vmm_smoke] w19sb done: resets=0 stage=none exits=19443 scrubs=0

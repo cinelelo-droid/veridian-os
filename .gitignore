@@ -1441,3 +1441,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/rev-w25-openat2/).
 !kernel/logs/rev-w25-openat2/**/*.log
 !kernel/logs/rev-w25-openat2/**/*.txt
+
+# rev-w25-getrandom review lane: keep the gate logs +
+# suite/comm txt artifacts tracked under
+# kernel/logs/rev-w25-getrandom/.
+!kernel/logs/rev-w25-getrandom/**/*.log
+!kernel/logs/rev-w25-getrandom/**/*.txt
