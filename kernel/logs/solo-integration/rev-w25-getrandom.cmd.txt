@@ -1,0 +1,198 @@
+# rev-w25-getrandom -- hostile independent review of
+# w25-getrandom (merged at 3980afc3a onto wave1/integration;
+# parents f845926f4 lane / d17523acd integration). Sidecar
+# file: the solo-integration convention is a cmd.txt per lane
+# -- this records what was re-derived and the live-check
+# read-out.
+
+TIMESTAMP: 2026-10-06 UTC (hostile re-derivation + paired suite)
+BRANCH:    review/w25-getrandom (off origin/wave1-integration
+           tip 4a3e3123e)
+LANE:      w25-getrandom-rev
+PR BASE:   wave1/integration
+VERDICT:   REVISE -- 0C/0M/1m/1nn. Lane-authored claims all
+           verified TRUE; the findings are record-surface
+           falsities (a sidecar field gloss and a prov-chain
+           causal attribution), not evidence defects.
+
+REVIEWED SURFACES (committed tree, never trusted):
+  kernel/tests/r01a-host/src/r_w25_getrandom.rs        9 impl pins
+  tools/linux-guest/src/w25-getrandom-init.c         492 lines
+  tools/linux-guest/src/w25-getrandom-uart.h         uapi door
+  tools/linux-guest/pack-w25-getrandom-initramfs.sh  packer
+  docs/tracku/W25_GETRANDOM.md + TRACK-U row + lib.rs admits
+  init/src/loader.rs stage_span band + prov chain
+  kernel/logs/w25-getrandom/carrier-release.host-smp1-m768.log
+    sha256 20f8ac946373f9a2313ffd891f69db7ad325f27e0250bc4e57a
+    288c2fcb7d1b6 -- 114,545 lines; cmd.txt marker_misses=0,
+    exit_status=0, iter1_terminal_marker=observed,
+    iter1_log_sha256 match.
+
+RE-DERIVED TRUE:
+  * all thirteen w25gr marks byte-exact at recorded offsets
+    in wire order ini<ins<nbk<blk<gnr<bnd<urd<rnd<dev<grn<big
+    <src<all<census (:46792..:69914, census :114537,
+    teardown :114545); every stage needle a singleton; zero
+    `w25gr fail` marks anywhere (the persona has no
+    fail-mark emitter -- each mark carries its verbatim rc).
+  * field-exact decodes: nbk rc=16 (NOT -EAGAIN -- pool
+    seeded); blk/rnd/grn dt=0; gnr a=16 b=16 diff=1 with
+    hd1!=hd2 both nonzero; bnd z=0 ef=-14 ei=-22 (len-0 ->
+    0, (void*)1 -> -EFAULT, ~0u flags -> -EINVAL); big
+    req=512 rc=512 (the >256-byte urandom fill lands
+    whole); src gb=640 = 16*8+512 = the sum of positive
+    rcs.
+  * entropy cross-check: none of the eight guest hd=
+    16-hex fingerprints equals either device fp=
+    (cf2e19c3d0f8df08 / c78ba3cd9abd352b at :39657/:39690,
+    the two `w13 rng head=0 descs=1 bytes=64` fills);
+    census rqf=2 rqb=128 rqq=2 binds the w13 census
+    `rng_fills=2 rng_bytes=128 req=2` at :114465 -- the
+    guest bytes came through the rng virtqueue but are NOT
+    the raw device bytes (the kernel remixes).
+  * census machinery: 13 `let mut w25gr_* = 0u64;` decls
+    + 13 `contains("w25gr <s> ") {` unguarded arms at BOTH
+    the THR-line and tail-flush sites + `w25gr done:`
+    print strictly after `w25cl done:` with rqf/rqb/rqq
+    bound to w13_entropy.fills/.bytes/w19_rng_req.
+  * uapi: nr 318 getrandom / 228 clock_gettime /
+    CLOCK_MONOTONIC 1 / GRND_NONBLOCK 0x0001 /
+    GRND_RANDOM 0x0002 / GRND_INSECURE 0x0004 / EFAULT 14 /
+    EAGAIN 11 / EINVAL 22; pack cpio dev/random 1:8 +
+    dev/urandom 1:9.
+  * persona byte-reproduction: init ELF sha256 37df4562..
+    dc (11,000 B) + initramfs.cpio sha256 c59fc361..e2
+    (12,288 B) rebuilt byte-exact this session.
+  * merge scope: zero kernel/src/shared/libveridian/pm
+    bytes in BOTH parent diffs; init only at loader.rs.
+  * stage_span: armed `limit: 4055` is the honest union
+    supersession -- BOTH prov members rebuilt byte-exact
+    (lane tip f845926f4 sha 5e714f64..a3 = 149 PT_LOAD
+    123+15+11 demand 166; merged tip sha 763ea17a..a0 =
+    150 PT_LOAD 124+15+11 demand 167; 3888+167 = 4055).
+    The heal lands rev-w25-openat2's C-fix: defect_C_
+    w25o2_rev1_stage_span_band is green on this tree.
+  * novelty: no getrandom(318)/SYS_getrandom//dev/[u]
+    random mark in any other persona source, carrier log,
+    or TRACK-U row.
+  * early-wire class honestly disclosed: w25gz
+    printk-mute lost (source order confirms emit), echo-
+    off arrived `ver1idian-ldd` :44382, mounts=0 intact
+    :45371; foreign staged feed `w24 hvc0in staged n=34`
+    :9522 inert (persona opens /dev/ttyS0 ioctl-only,
+    never reads).
+
+FINDINGS:
+  F-W25GR-REV-1 (nn)  the lane sidecar's ini gloss reads
+    `clk=0` as a clock value ("clock_gettime(CLOCK_
+    MONOTONIC) reads 0 ms at wire time (clk=0 -- guest
+    monotonic clock epoch)"); the field carries the
+    clock_gettime syscall RETURN CODE (persona binds
+    `long crc = w25_clock_gettime(...)`, prints `clk=` +
+    `crc`; the impl pin decodes `clock_gettime rc`). The
+    recorded byte is honest; the gloss is wrong.
+    Pin: defect_n_w25gr_rev1_sidecar_clk_gloss (expected-
+    red until corr; FIXED = the gloss names the rc).
+  F-W25GR-REV-2 (m)   the union prov clause attributes
+    the first-LOAD growth to this lane: "the thirteen
+    w25gr census arms + `w25gr done` print unioned on top
+    of the openat2 union grew the first LOAD one more
+    page (123 -> 124)". Falsified: the openat2 union
+    (e0c18f769, inside d17523acd via the rev-w25-landlock
+    merge) was ALREADY 124 first-LOAD / 150 PT_LOAD /
+    demand 167 (rev-w25-openat2 measured it, sha
+    ed3951da..). The w25gr union added ZERO pages (124 ->
+    124 vs the real parent; the lane tip's own clause
+    records the same arms fitting inside the existing
+    first-LOAD page). The +1 is the landlock+openat2
+    unions' own growth at e0c18f769. All operative
+    numbers true (150/124+15+11/167, 4054 -> 4055, sha
+    763ea17a verbatim); only the causal attribution is
+    wrong.
+    Pin: defect_m_w25gr_rev2_union_prov_growth (expected-
+    red until corr; FIXED = a later prov clause records
+    the real zero-growth delta 124 -> 124).
+
+GATES (this session):
+  * paired r01a-host suite, SERIALLY (cd /tmp,
+    RUST_MIN_STACK=16777216, R01A_HOST_REPO_ROOT=<wt>,
+    per-leg CARGO_TARGET_DIR): see suite-comm.txt +
+    suite-base.log / suite-head.log + base-failed.txt /
+    head-failed.txt / suite-failed-diff.txt under
+    kernel/logs/rev-w25-getrandom/.
+  * abi-freeze, ELF sha reproductions, persona repack,
+    rustfmt, US-ASCII: verbatim tails appended below.
+
+SCOPE (this review lane authored only):
+  kernel/tests/r01a-host/src/r_rev_w25_getrandom.rs
+  docs/tracku/reviews/w25-getrandom.md
+  TRACK-U +1 END row `| w25-getrandom-rev |`
+  lib.rs x3 (sorted MODS insert between
+    r_rev_w25_fork_exec / r_rev_w25_guest_shell +
+    pair-adjacent ROWS insert after `| w25-getrandom |` +
+    END decl append)
+  .gitignore +2 `!kernel/logs/rev-w25-getrandom/**/*.{log,txt}`
+  kernel/logs/rev-w25-getrandom/* + this sidecar
+  ZERO kernel/src/shared/libveridian/vmm_smoke/init/tools
+  bytes. US-ASCII authored files.
+
+VERBATIM GATE TAILS:
+  paired suite (serial, /tmp-cwd, per-leg CARGO_TARGET_DIR):
+    base  (detached 4a3e3123e):
+      test result: FAILED. 11015 passed; 828 failed; 19 ignored
+    head  (review/w25-getrandom tip):
+      test result: FAILED. 11021 passed; 841 failed; 19 ignored
+    head-only (comm -23): 13 = 2 defect pins
+      r_rev_w25_getrandom::tests::
+        defect_n_w25gr_rev1_sidecar_clk_gloss
+      r_rev_w25_getrandom::tests::
+        defect_m_w25gr_rev2_union_prov_growth
+      (EXPECTED-RED asserting the FIXED states) + 11 ambient
+      committed-delta scope guards (10 corr_scope_* +
+      r_rev_w16_unsafe_docs::bookkeeping, the foreign-lane
+      guard that trips on any file a review branch adds --
+      rev-w25-timerfd documents the class; disclosed, not
+      chased). r_audit_merge39::defect_states_verbatim is
+      red in BOTH legs (live 824 vs expected 823 at base
+      already, from rev-w25-openat2's defect site; mine
+      take it to 826 -- the sanctioned post-window drift
+      class) so it cancels out of the diff entirely.
+    base-only (comm -13): none.
+  abi-freeze:
+    FAIL (regen provenance @ 240cc1078e09): amendment
+      marker(s) cite evidence that does not resolve:
+      decision A-IPC5-1-ABSOLUTE-DEADLINE.md: | wording |
+      -- a historical-commit walk quirk immediately covered
+      by the following amendment marker (same shape as
+      prior lanes' runs); the gate's own verdicts:
+    PASS: all 74 manifest-touching transition(s) since
+      latest gated manifest commit 3bb2feb4a4e3 are
+      amendment-covered
+    PASS: frozen surface identical to committed manifest
+      (regen provenance verified)
+  persona rebuild (this session):
+    init sha256 37df45629a93c26aa6884187a12530345db8e82496c
+      ad32be3d6b540ca6178dc (11,000 B) -- byte-exact vs the
+      lane sidecar's record
+    initramfs.cpio sha256 c59fc361f1f50914c4d02fdd8ab00980c
+      9717ce6ad290a61f311142ab9d10fe2 (12,288 B) -- byte-exact
+  FEATURED union ELF re-measure (this session, agent.ld
+    RUSTFLAGS, --features w22-virtio-console):
+    merged tip (this tree): sha256 763ea17a6ad86338593a8fe3e
+      c24ab35c39a54652c6d10ef65f5dd5ea8041da0 -- byte-exact
+      vs the prov clause's record; 150 PT_LOAD = 124+15+11,
+      demand 167; armed limit 4055 = 3888+167 honest
+    lane tip f845926f4 (detached worktree): sha256
+      5e714f64cac4a9e86c2bba056ce8fb355a25e24250fb9f0d7954e
+      2b2f2fbf2a3 -- byte-exact; 149 PT_LOAD = 123+15+11,
+      demand 166
+  rustfmt --edition 2021 own pin file: clean
+  US-ASCII authored files: 0 non-ASCII bytes each
+
+EXPECTED-RED (until corr-w25-getrandom lands):
+  defect_n_w25gr_rev1_sidecar_clk_gloss -- FIXED = the
+    lane sidecar's ini bullet names clk= the clock_gettime
+    syscall rc (the "reads 0 ms" gloss removed)
+  defect_m_w25gr_rev2_union_prov_growth -- FIXED = a later
+    prov clause records the w25gr union's real zero-growth
+    delta (first LOAD 124 -> 124)

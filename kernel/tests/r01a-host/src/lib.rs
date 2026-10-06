@@ -12159,6 +12159,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_fifo_pipe", /* Re-aim (rev-w25-fifo-pipe): review pin mod admitted sorted */
         "r_rev_w25_fileio_persist", /* Re-aim (rev-w25-fileio-persist): review pin mod admitted sorted */
         "r_rev_w25_fork_exec", /* Re-aim (rev-w25-fork-exec): review pin mod admitted sorted */
+        "r_rev_w25_getrandom", /* Re-aim (rev-w25-getrandom): review pin mod admitted sorted */
         "r_rev_w25_guest_shell", /* Re-aim (rev-w25-guest-shell): review pin mod admitted sorted */
         "r_rev_w25_inotify", /* Re-aim (rev-w25-inotify): review pin mod admitted sorted */
         "r_rev_w25_ipv6", /* Re-aim (rev-w25-ipv6): review pin mod admitted sorted */
@@ -13449,6 +13450,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-fork-exec |", /* Re-aim (w25-fork-exec): this lane's ledger row admitted sorted */
         "| w25-fork-exec-rev |", /* Re-aim (rev-w25-fork-exec): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-getrandom |", /* Re-aim (w25-getrandom): this lane's ledger row admitted sorted */
+        "| w25-getrandom-rev |", /* Re-aim (rev-w25-getrandom): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-guest-shell |", /* Re-aim (w25-guest-shell): this lane's ledger row admitted sorted */
         "| w25-guest-shell-rev |", /* Re-aim (rev-w25-guest-shell): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-inotify |", /* Re-aim (w25-inotify): this lane's ledger row admitted sorted */
@@ -25130,6 +25132,7 @@ pub mod r_w25_getrandom;
 // (rev-w25-openat2): this lane's END decl */
 pub mod r_rev_w25_openat2;
 
+
 // LANE corr-w25-landlock -- the corrective leg closing the
 // three findings of rev-w25-landlock
 // (docs/tracku/reviews/w25-landlock.md, REVISE
@@ -25194,3 +25197,16 @@ pub mod r_corr_w25_landlock;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-io-uring): this lane's END decl */
 pub mod r_w25_io_uring;
+
+
+// REVIEW LANE: rev-w25-getrandom -- hostile independent
+// review of merged w25-getrandom (merge 3980afc3a onto
+// wave1/integration). Review doc docs/tracku/reviews/
+// w25-getrandom.md; sidecar kernel/logs/solo-integration/
+// rev-w25-getrandom.cmd.txt; evidence kernel/logs/
+// rev-w25-getrandom/; pins kernel/tests/r01a-host/src/
+// r_rev_w25_getrandom.rs; .gitignore +2 negations
+// !kernel/logs/rev-w25-getrandom/**/*.{log,txt}. TRACK-U
+// +1 END row | w25-getrandom-rev |. /* Re-aim
+// (rev-w25-getrandom): this lane's END decl */
+pub mod r_rev_w25_getrandom;
