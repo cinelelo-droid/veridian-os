@@ -7,7 +7,8 @@ recipient isolation remain refuted, with shortest witnesses and explicit
 fully proved.
 
 Requested base: `54880b850df2c0e2a0d6fbcd5ec382e3b3b9b0a4`.
-Publication integration view: `901c0cadedb5169b55b85169e25078df7bae48ea`.
+Publication integration view: `487b25b25f6bb10ef67c34bd93362ad68c253657`.
+First fused view `901c0cade` is retained as an earlier evidence point.
 The source commit freezes the invariant assertions. Evidence is appended after
 checks. Final fused gates and hashes are recorded in
 `kernel/logs/ext-interrupt-correctness/cmd.txt`.
@@ -177,16 +178,16 @@ Full r01a-host compilation was attempted on the initial requested-base
 `/tmp`, with `RUST_MIN_STACK=16777216` and explicit repo root. Both `-j2`
 and `-j1` were SIGKILLed on each leg. Full paired red sets are unavailable;
 no full-suite zero-healed claim is made. The four SIGKILL logs are pre-fuse
-attempts; full compilation is not claimed to have run on the final 901c0cade
+attempts; full compilation is not claimed to have run on the final 487b25b25
 view after that environment bound was established. The integrator must rerun
 that gate on the final merged tree.
 
 The own-pin fallback compiles the unchanged assertion file and exact
 successor-admit function. A separate affected-sibling fallback mounts ten
 unchanged interrupt pin modules and their production boot/source helpers.
-It is not a substitute full-suite gate. Both the initial and final fused paired sweeps yield
+It is not a substitute full-suite gate. The initial, 901c0cade and final 487b25b25 paired sweeps yield
 base102 passed/7 failed, head100 passed/9 failed: zero healed, two newly red.
-The final base is901c0cade and the final head is8a25f98ff plus evidence/stage
+The final base is487b25b25 and the final head is36ce69506 plus evidence/stage
 provenance only. The frozen assertion file is byte-identical to217ef14b2
 (sha256 d3de09ba385aaaf783d7aef39a55b66c7a72a76da625a1ecd7e395b7ba16f30b).
 
@@ -226,21 +227,27 @@ fused input identities and verbatim gate tails are in the sidecar.
 
 ## Final FEATURED ELF and stage gate
 
-The fresh base and fused head both measure **139+16+11=166 PT_LOAD pages**,
-plus16 stack and1 DDENV, for **demand183**. Lane page delta is0. The inherited
-armed limit4069 provides only181 slots and is two short after integration's
-new VMM inputs. Under the explicit stage-span exception, the armed literal
-is changed to4071 and one ASCII provenance clause is appended to the mega
-comment. All prior clause bytes are preserved; no other loader byte changes.
+The fresh publication base and fused head both measure
+**140+16+11=167 PT_LOAD pages**, plus16 stack and1 DDENV, for **demand184**.
+Lane page delta is0. The inherited armed limit4071 provides only183 slots
+and is one short after integration's new fadvise VMM inputs. Under the
+explicit stage-span exception, the armed literal is changed to4072 and an
+ASCII publication provenance clause is appended to the mega comment. The
+earlier interrupt measurement clause and all incoming prior clause bytes
+are preserved; no other loader byte changes.
 This is inherited union growth, not interrupt-lane PT_LOAD growth.
 
-- Base901c0cade ELF: `a99584b37bcf03df48b03657804c919d843e1d01e10eceddfb11e3a3c50f82b4`.
-- Fused head ELF: `c56df6f160b98f04c042101b78a52b360f59538d0aa5f552d6be6acbf09a2c4f`.
-- Armed span: base3888, limit4071, exact demand183.
+- Base487b25b25 ELF: `fa505229b1cf3f584087d6eaadaa12464b12245f8b4e2626f81b7658be3aaab1`.
+- Fused head ELF: `3e30af986ba13cd548a7d99613c234ffb50233a45c766ef6207bf48e628a9634`.
+- Armed span: base3888, limit4072, exact demand184.
 
 The root VMM package was cleaned before each cross-checkout build to avoid
 Cargo artifact reuse between checkouts. The earlier 54880b850 view measured
-181 and is superseded by this183-slot fused measurement. Gate commands use
+181 and the 901c0cade view183; both are superseded by this184-slot publication
+measurement. The publication products, own pins, expected-red pins, selected
+sibling pair, ABI and target check were rerun after fusion. Their counts and
+verdicts match the earlier products; current extraction manifests include
+the new Linux-leg source hash. Gate commands use
 nightly-2026-09-02 and the exact lane RUSTFLAGS in the sidecar.
 
 Logs are US-ASCII displays. When original output contains historical Unicode

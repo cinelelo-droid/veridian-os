@@ -1,0 +1,31 @@
+{
+  "view": "base",
+  "revision": "487b25b25f6bb10ef67c34bd93362ad68c253657",
+  "elf_sha256": "fa505229b1cf3f584087d6eaadaa12464b12245f8b4e2626f81b7658be3aaab1",
+  "segments": [
+    {
+      "vaddr": "0x0000000000400000",
+      "memsz": "0x08c000",
+      "pages": 140
+    },
+    {
+      "vaddr": "0x000000000048c000",
+      "memsz": "0x00f6e0",
+      "pages": 16
+    },
+    {
+      "vaddr": "0x000000000049c000",
+      "memsz": "0x00a9c8",
+      "pages": 11
+    }
+  ],
+  "PT_LOAD_pages": 167,
+  "stack": 16,
+  "DDENV": 1,
+  "demand": 184,
+  "base": 3888,
+  "required_limit": 4072,
+  "armed_limit": 4071,
+  "target_dir": "/workspace/veridian-os/target",
+  "RUSTFLAGS": "-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker"
+}

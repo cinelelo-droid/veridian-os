@@ -1,0 +1,6 @@
+PASS: zero kernel/src/shared/libveridian/pm bytes against fused base 487b25b25f6bb10ef67c34bd93362ad68c253657
+PASS: frozen assertion file byte-identical to 217ef14b2793d563d147d5282c79cc4f53b0ce6a
+assertion_sha256=d3de09ba385aaaf783d7aef39a55b66c7a72a76da625a1ecd7e395b7ba16f30b
+PASS: loader line2804 only; armed 4071->4072 + ASCII provenance appended; prior clauses unchanged
+PASS: every authored source/doc/bookkeeping byte US-ASCII
+PASS: END module/row and exactly two .gitignore negations

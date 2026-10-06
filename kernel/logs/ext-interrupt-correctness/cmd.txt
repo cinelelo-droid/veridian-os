@@ -1,15 +1,20 @@
+AUTHORITATIVE PUBLICATION VIEW
+FUSED_BASE=487b25b25f6bb10ef67c34bd93362ad68c253657
+VERIFIED_FUSED_SOURCE_HEAD=36ce6950696950ba98599b372f2c1113abe1fa29
+This view supersedes the first fused901c0cade gate point retained below.
+
 EXT-INTERRUPT-CORRECTNESS -- execution evidence (2026-10-06 UTC)
 REQUESTED_BASE=54880b850df2c0e2a0d6fbcd5ec382e3b3b9b0a4
-FUSED_BASE=901c0cadedb5169b55b85169e25078df7bae48ea
+FIRST_FUSED_BASE=901c0cadedb5169b55b85169e25078df7bae48ea
 ASSERTION_FREEZE=217ef14b2793d563d147d5282c79cc4f53b0ce6a
-VERIFIED_FUSED_SOURCE_HEAD=8a25f98fff7d9ac7f09d90d004aefe39e991bd1f
+FIRST_VERIFIED_FUSED_SOURCE_HEAD=8a25f98fff7d9ac7f09d90d004aefe39e991bd1f
 Publication additions: evidence/docs/bookkeeping and the measured loader stage-span clause only.
 No production interrupt or frozen assertion byte changed after the source freeze.
 ASSERTION_SHA256=d3de09ba385aaaf783d7aef39a55b66c7a72a76da625a1ecd7e395b7ba16f30b
 REPO=/workspace/veridian-os
 BASE_WORKTREE=/tmp/ext-cap-base (pristine, detached; name reused from the prior lane)
 FULL_SUITE_INITIAL_BASE=54880b850df2c0e2a0d6fbcd5ec382e3b3b9b0a4
-Full-suite attempts preceded fusion; that scratch worktree is now 901c0cade.
+Full-suite attempts preceded fusion; that scratch worktree was then 901c0cade, and is now publication base487b25b25.
 
 carrier unavailable: no /dev/kvm
 guest-mark coverage: not-run
@@ -38,7 +43,7 @@ Expected-red exit101: 0 passed; 2 failed. Both corrected-state zero-violation as
   defect_f_irq_6_eoi_must_retrigger_asserted_level: graph3/3/1 [DECISAO] kernel EOI/deassert bridge.
   defect_f_irq_7_ioapic_must_not_inject_on_sibling: graph1527/1552/26 [DECISAO] kernel VM-wide injection door.
 
-FUSED AFFECTED-SIBLING PAIR (selected modules only, NOT full-suite red sets):
+FIRST FUSED AFFECTED-SIBLING PAIR at901c0cade (selected modules only, NOT full-suite red sets):
   python3 docs/verification/run-interrupt-pins.py --repo /tmp/ext-cap-base --out /workspace/ext-interrupt-gates/siblings-base-fused --siblings
   python3 docs/verification/run-interrupt-pins.py --repo /workspace/veridian-os --out /workspace/ext-interrupt-gates/siblings-head-fused --siblings
 Base exit101: 102 passed/7 failed. Head exit101: 100 passed/9 failed. Zero healed; two newly red.
@@ -69,7 +74,7 @@ BUILD/ABI/FORMATTING:
 Touched ranges: consumer1314..1387; ioapic106..130,268..343,345..389; pit190..202,238..249,298..319.
 Scope/ASCII check after assertions: publication-check.log. No frozen kernel/shared/libveridian/pm implementation bytes.
 
-FEATURED UNION ELF -- fresh root-package builds at 901c0cade base and fused8a25f98ff head:
+FIRST FUSED FEATURED UNION ELF -- fresh root-package builds at 901c0cade base and fused8a25f98ff head:
 Clean root package before each cross-checkout build: cargo +nightly-2026-09-02 clean -p vmm_smoke --target x86_64-unknown-none --release
   RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" cargo +nightly-2026-09-02 build -p vmm_smoke --target x86_64-unknown-none --release --features w22-virtio-console
   readelf -lW <fresh copied ELF> -- exact segment output in elf-fused-{base,head}-readelf.log
@@ -363,3 +368,261 @@ F-IRQ-5 complete divide decode: 8 states cannot reach a terminal via safe edges
 
 RUSTFMT TAILS: rustfmt-own-final.log and rustfmt-production-final.log are empty on successful exit0.
 All evidence emitted after the checks above; guest marks not-run.
+
+
+PUBLICATION RECHECKS AFTER MERGING487b25b25 (2026-10-06 UTC):
+All pin assertion bytes remain frozen at217ef14b2. Kernel/shared/libveridian/pm production bytes against487b25b25: zero.
+Full paired-suite OOM bound remains in force; no full-suite publication red-set claim is made.
+Carrier attempt remains the original single attempt; carrier unavailable: no /dev/kvm; guest-mark coverage: not-run.
+
+  python3 docs/verification/interrupt_projection.py --repo /workspace/veridian-os --harness /workspace/veridian-os --out /workspace/ext-interrupt-gates/products-latest
+  python3 docs/verification/interrupt_projection.py --repo /tmp/ext-cap-base --harness /workspace/veridian-os --out /workspace/ext-interrupt-gates/pre-products-latest --pre
+Both exit0; all product counts and shortest witnesses byte-identical to the first fused report.
+Input hashes updated, including current Linux-leg sha256 e638943eb00bbeece194c60c7f98f3a3fd35196ce6cd98ab012d3271ff859aa0.
+  python3 docs/verification/run-interrupt-pins.py --repo /workspace/veridian-os --out /workspace/ext-interrupt-gates/own-latest
+Own exit0:14 passed/0 failed/2 ignored.
+  python3 docs/verification/run-interrupt-pins.py --repo /workspace/veridian-os --out /workspace/ext-interrupt-gates/own-latest --ignored
+Expected-red exit101:0 passed/2 failed, exactly F-IRQ-6/F-IRQ-7 corrected-state assertions.
+  python3 docs/verification/run-interrupt-pins.py --repo /tmp/ext-cap-base --out /workspace/ext-interrupt-gates/siblings-base-latest --siblings
+  python3 docs/verification/run-interrupt-pins.py --repo /workspace/veridian-os --out /workspace/ext-interrupt-gates/siblings-head-latest --siblings
+Base487b25b25:102 passed/7 failed; head36ce69506:100 passed/9 failed. Zero healed/two newly-red, unchanged classifications.
+  cargo +nightly-2026-09-02 check -p vmm_smoke --target x86_64-unknown-none -- exit0, existing warnings.
+  bash tools/check-abi-freeze.sh -- exit0 PASS after stage update.
+
+FRESH PUBLICATION FEATURED ELF COMMANDS (sequential base/head, fresh root package):
+  CARGO_TARGET_DIR=/workspace/veridian-os/target CARGO_BUILD_JOBS=1 cargo +nightly-2026-09-02 clean -p vmm_smoke --target x86_64-unknown-none --release
+  CARGO_TARGET_DIR=/workspace/veridian-os/target CARGO_BUILD_JOBS=1 RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" cargo +nightly-2026-09-02 build -p vmm_smoke --target x86_64-unknown-none --release --features w22-virtio-console
+  readelf -lW /workspace/ext-interrupt-gates/elf-latest-base
+  readelf -lW /workspace/ext-interrupt-gates/elf-latest-head
+Base working directory=/tmp/ext-cap-base; head=/workspace/veridian-os; both builds exit0.
+Both fresh ELFs:140+16+11=167 LOAD pages; +16stack+1DDENV=demand184. Lane page delta0.
+Base ELF sha256=fa505229b1cf3f584087d6eaadaa12464b12245f8b4e2626f81b7658be3aaab1
+Head ELF sha256=3e30af986ba13cd548a7d99613c234ffb50233a45c766ef6207bf48e628a9634
+After measuring, inherited arm4071 (183 slots) ->4072 (184 slots); base3888. Appended publication clause.
+All incoming clauses and the earlier interrupt measurement clause preserved. No other init byte changes.
+Final implementation remains limited to the three VMM files, plus the explicit measured stage-span exception.
+Own Rust and touched production range rustfmt results remain valid: those source files are byte-identical after fusion.
+ASCII/scope/publication guard executed after the stage update; output below.
+
+PUBLICATION ARTIFACT RAW/DISPLAY HASHES:
+production-products-latest.log: raw_sha256=0ea2d4a3dc4973e028a094d7ea530be9361a9ec35861284e8577faaad172fed3 display_sha256=0ea2d4a3dc4973e028a094d7ea530be9361a9ec35861284e8577faaad172fed3 verbatim_ASCII=yes
+pre-witnesses-latest.log: raw_sha256=ed9722fc5855e66007a65d63c64ffd4f02dfb7d500b3f2a9228b5cf708435de5 display_sha256=ed9722fc5855e66007a65d63c64ffd4f02dfb7d500b3f2a9228b5cf708435de5 verbatim_ASCII=yes
+own-latest.log: raw_sha256=94a79e7179bdac8995fd305489e509a7111c592bd305a51d3d6df1bb86afdfe1 display_sha256=fe0bad706887df52a5d7bd2fa8929e4469023ca0d6457604fa84bdfa7cc7f39a raw_base64=own-latest.log.raw.b64.txt
+own-expected-red-latest.log: raw_sha256=646245216741df88b6352996fcdf67cd4996b0c2942086019677d5feddede835 display_sha256=646245216741df88b6352996fcdf67cd4996b0c2942086019677d5feddede835 verbatim_ASCII=yes
+siblings-base-latest.log: raw_sha256=18a4e4356f9f5bfe1233e481f8ebdb3c38a2eb2799bd14bebb8c84c03e78b3fd display_sha256=18a4e4356f9f5bfe1233e481f8ebdb3c38a2eb2799bd14bebb8c84c03e78b3fd verbatim_ASCII=yes
+siblings-head-latest.log: raw_sha256=30c9c5f18a3c0e957000666a35f5cc1ccf4676e1582d3dadbed0d0acd16b048b display_sha256=30c9c5f18a3c0e957000666a35f5cc1ccf4676e1582d3dadbed0d0acd16b048b verbatim_ASCII=yes
+sibling-red-set-diff-latest.txt: raw_sha256=0125a6bc0b18fb83cb97e7bed6e1e2e53b555db43b468f1e89f345075944c2f3 display_sha256=0125a6bc0b18fb83cb97e7bed6e1e2e53b555db43b468f1e89f345075944c2f3 verbatim_ASCII=yes
+abi-latest.log: raw_sha256=f46cebee81570aedc5c4ced4af2cec9cd236b2a07e1685d9b8f8e63164bf50ed display_sha256=8fe6e030407852a403745c54012816f3a623d0a36494db48c21300ab5e545061 raw_base64=abi-latest.log.raw.b64.txt
+vmm-check-latest.log: raw_sha256=d0ce4c75ea5f63518d08a33adf087fe72ace10ddce54febd6bba31adc15e38bd display_sha256=d0ce4c75ea5f63518d08a33adf087fe72ace10ddce54febd6bba31adc15e38bd verbatim_ASCII=yes
+publication-latest-check.log: raw_sha256=9ecda54284f5ef8c961c5090d9790678144c7d6ff118aadc229a3eb2eaae9fd7 display_sha256=9ecda54284f5ef8c961c5090d9790678144c7d6ff118aadc229a3eb2eaae9fd7 verbatim_ASCII=yes
+elf-latest-base-clean.log: raw_sha256=4b8408db3ccf3a3f85e2063125794d6a7d4b03215b783d4240a42d237ffa19b3 display_sha256=4b8408db3ccf3a3f85e2063125794d6a7d4b03215b783d4240a42d237ffa19b3 verbatim_ASCII=yes
+elf-latest-base-build.log: raw_sha256=9ba1a7c631dd9ef2796a021ce49df0f1883845d4f5aefb9722fd8f0c977e49f8 display_sha256=9ba1a7c631dd9ef2796a021ce49df0f1883845d4f5aefb9722fd8f0c977e49f8 verbatim_ASCII=yes
+elf-latest-base-readelf.log: raw_sha256=aa8038a8bbc1896cf3599d847bf987a65ff5d940680bd6ca8de23867b2d6ce7e display_sha256=30ec5dd042c2f1c5287bce6b7ad8bbf4d6338d18af404334d0df556c46f43283 raw_base64=elf-latest-base-readelf.log.raw.b64.txt
+elf-latest-base-measure.log: raw_sha256=e3c158c14a9f2cf1472b4317e9ed57ff9cb0ccb7ed767c99b238ed263f59012b display_sha256=e3c158c14a9f2cf1472b4317e9ed57ff9cb0ccb7ed767c99b238ed263f59012b verbatim_ASCII=yes
+elf-latest-head-clean.log: raw_sha256=532968262cba294f8ab5ec92ef79b9560e2e01550d601da7b286c805a85b41fe display_sha256=532968262cba294f8ab5ec92ef79b9560e2e01550d601da7b286c805a85b41fe verbatim_ASCII=yes
+elf-latest-head-build.log: raw_sha256=e81d09bbaeb290ba923d87a73aeefc3a9a7b9e18c60b0d519341e02819cd4a90 display_sha256=e81d09bbaeb290ba923d87a73aeefc3a9a7b9e18c60b0d519341e02819cd4a90 verbatim_ASCII=yes
+elf-latest-head-readelf.log: raw_sha256=82e489d65431aab5882d2617a146e264dc71be025aba1d6a7eec14bcbc00125a display_sha256=7eb3713b217b3fdf0d4f9d7043a103c54f530ea9d4c003ecb67927d0bcda9cb7 raw_base64=elf-latest-head-readelf.log.raw.b64.txt
+elf-latest-head-measure.log: raw_sha256=d903995dd29c687a36193d78fbc4dc8408249782c9c210e05846b12e1c771304 display_sha256=d903995dd29c687a36193d78fbc4dc8408249782c9c210e05846b12e1c771304 verbatim_ASCII=yes
+products-latest-inputs.txt: raw_sha256=6f5f86520e66e1136d4438c82a93cb6c3a7de6612786f7156599b5b7d81a1121 display_sha256=6f5f86520e66e1136d4438c82a93cb6c3a7de6612786f7156599b5b7d81a1121 verbatim_ASCII=yes
+pre-products-latest-inputs.txt: raw_sha256=54679a4a7eb8a44efdade15896d2b0b463553795180f46cb5d8a7f7485e6c6a1 display_sha256=54679a4a7eb8a44efdade15896d2b0b463553795180f46cb5d8a7f7485e6c6a1 verbatim_ASCII=yes
+own-latest-inputs.txt: raw_sha256=7e83999a6136bd857826b5c20486adf440548302e50d1fff8bad9731b3541d16 display_sha256=7e83999a6136bd857826b5c20486adf440548302e50d1fff8bad9731b3541d16 verbatim_ASCII=yes
+siblings-base-latest-inputs.txt: raw_sha256=7248655e1ecc23944f2ad564727f1e973a433339c3b89493ceafc3edb96fdb15 display_sha256=7248655e1ecc23944f2ad564727f1e973a433339c3b89493ceafc3edb96fdb15 verbatim_ASCII=yes
+siblings-head-latest-inputs.txt: raw_sha256=e21c26c0ffbb557bb296ae1785d588f9e49a1bba270fc86ff2ca8b2f11f21231 display_sha256=e21c26c0ffbb557bb296ae1785d588f9e49a1bba270fc86ff2ca8b2f11f21231 verbatim_ASCII=yes
+
+VERBATIM DISPLAY publication-latest-check.log:
+PASS: zero kernel/src/shared/libveridian/pm bytes against fused base 487b25b25f6bb10ef67c34bd93362ad68c253657
+PASS: frozen assertion file byte-identical to 217ef14b2793d563d147d5282c79cc4f53b0ce6a
+assertion_sha256=d3de09ba385aaaf783d7aef39a55b66c7a72a76da625a1ecd7e395b7ba16f30b
+PASS: loader line2804 only; armed 4071->4072 + ASCII provenance appended; prior clauses unchanged
+PASS: every authored source/doc/bookkeeping byte US-ASCII
+PASS: END module/row and exactly two .gitignore negations
+
+VERBATIM DISPLAY abi-latest.log:
+PASS (bound proof @ 3553a7e24ba7) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 3553a7e24ba7 \u2014 provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+VERBATIM DISPLAY vmm-check-latest.log (tail):
+5421 |     reirq_tick: u64,
+     |     ^^^^^^^^^^
+
+warning: `vmm_smoke` (bin "vmm_smoke") generated 3 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 7.06s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+
+VERBATIM DISPLAY own-latest.log (tail):
+test r_ext_interrupt_correctness::tests::i5_exact_prefix_double_execution ... ok
+test r_ext_interrupt_correctness::tests::i6_no_vector_without_producer_witness ... ok
+test r_ext_interrupt_correctness::tests::machinery_wired_production_identity ... ok
+
+test result: ok. 14 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 13.19s
+
+VERBATIM DISPLAY own-expected-red-latest.log (tail):
+failures:
+
+failures:
+    r_ext_interrupt_correctness::tests::defect_f_irq_6_eoi_must_retrigger_asserted_level
+    r_ext_interrupt_correctness::tests::defect_f_irq_7_ioapic_must_not_inject_on_sibling
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 14 filtered out; finished in 11.10s
+
+error: test failed, to rerun pass `--lib`
+
+VERBATIM DISPLAY siblings-base-latest.log (tail):
+failures:
+    r_corr_w12_pit_rtc::tests::corr_bookkeeping
+    r_corr_w24_guest_tick::tests::corr_rev4_authored_bytes_ascii
+    r_corr_w24_guest_tick::tests::corr_scope_is_test_domain
+    r_w10_guest_tick::tests::evidence_and_bookkeeping
+    r_w11_hpet_ioapic::tests::evidence_and_bookkeeping
+    r_w12_pit_rtc::tests::evidence_and_bookkeeping
+    r_w13_self_ipi::tests::evidence_and_bookkeeping
+
+test result: FAILED. 102 passed; 7 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.23s
+
+error: test failed, to rerun pass `--lib`
+
+VERBATIM DISPLAY siblings-head-latest.log (tail):
+failures:
+    r_corr_w10_guest_tick::tests::corr_rev6_tmcct_wrap_is_modular
+    r_corr_w12_pit_rtc::tests::corr_bookkeeping
+    r_corr_w24_guest_tick::tests::corr_rev4_authored_bytes_ascii
+    r_corr_w24_guest_tick::tests::corr_scope_is_test_domain
+    r_w10_guest_tick::tests::evidence_and_bookkeeping
+    r_w11_hpet_ioapic::tests::evidence_and_bookkeeping
+    r_w12_pit_rtc::tests::evidence_and_bookkeeping
+    r_w13_self_ipi::tests::evidence_and_bookkeeping
+    r_w24_guest_tick::tests::consumer_model_faithful_tsc_deadline
+
+test result: FAILED. 100 passed; 9 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.96s
+
+error: test failed, to rerun pass `--lib`
+
+VERBATIM DISPLAY elf-latest-base-build.log (tail):
+warning: `vmm_smoke` (bin "vmm_smoke") generated 3 warnings
+    Finished `release` profile [optimized] target(s) in 22.01s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+
+VERBATIM DISPLAY elf-latest-head-build.log (tail):
+warning: `vmm_smoke` (bin "vmm_smoke") generated 3 warnings
+    Finished `release` profile [optimized] target(s) in 23.21s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+
+VERBATIM DISPLAY elf-latest-base-readelf.log:
+
+Elf file type is EXEC (Executable file)
+Entry point 0x46b815
+There are 3 program headers, starting at offset 64
+
+Program Headers:
+  Type           Offset   VirtAddr           PhysAddr           FileSiz  MemSiz   Flg Align
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x08c000 0x08c000 R E 0x1000
+  LOAD           0x08d000 0x000000000048c000 0x000000000048c000 0x00f6e0 0x00f6e0 R   0x1000
+  LOAD           0x09d000 0x000000000049c000 0x000000000049c000 0x00a9c8 0x00a9c8 RW  0x1000
+
+ Section to Segment mapping:
+  Segment Sections...
+   00     .text
+   01     .echo_srv.text .registry_srv.text .shmem_srv.text .console_srv.text .shell.text .rodata
+   02     .data .got
+
+VERBATIM DISPLAY elf-latest-head-readelf.log:
+
+Elf file type is EXEC (Executable file)
+Entry point 0x46ba3f
+There are 3 program headers, starting at offset 64
+
+Program Headers:
+  Type           Offset   VirtAddr           PhysAddr           FileSiz  MemSiz   Flg Align
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x08c000 0x08c000 R E 0x1000
+  LOAD           0x08d000 0x000000000048c000 0x000000000048c000 0x00f6f0 0x00f6f0 R   0x1000
+  LOAD           0x09d000 0x000000000049c000 0x000000000049c000 0x00a9c8 0x00a9c8 RW  0x1000
+
+ Section to Segment mapping:
+  Segment Sections...
+   00     .text
+   01     .echo_srv.text .registry_srv.text .shmem_srv.text .console_srv.text .shell.text .rodata
+   02     .data .got
+
+VERBATIM DISPLAY production-products-latest.log:
+IRQ IO edge composition: 37450 states; 37449 transitions; 0 violations; 0 completion edges; 814 fired edges; 8548 suppressed edges; 0 reset edges; 4681 rejection edges; 32768 terminal states
+IRQ IO edge composition: 0 states cannot reach a terminal via safe edges
+IRQ IO level unmask bound: 37450 states; 37449 transitions; 0 violations; 0 completion edges; 814 fired edges; 8548 suppressed edges; 0 reset edges; 4681 rejection edges; 32768 terminal states
+IRQ IO level unmask bound: 0 states cannot reach a terminal via safe edges
+WITNESS SPEC original mask invariant: SPEC-I3: masking after acceptance does not recall a pending IRR request; 5 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+  3: action=2 prefix=[0, 2]
+  4: action=5 prefix=[0, 2, 5]
+  5: action=6 prefix=[0, 2, 5, 6]
+SPEC original mask invariant: 4679 states; 4681 transitions; 3 violations; 0 completion edges; 69 fired edges; 1101 suppressed edges; 0 reset edges; 585 rejection edges; 4093 terminal states
+SPEC original mask invariant: 0 states cannot reach a terminal via safe edges
+IRQ timer composition: 55981 states; 55980 transitions; 0 violations; 0 completion edges; 560 fired edges; 18088 suppressed edges; 0 reset edges; 0 rejection edges; 46656 terminal states
+IRQ timer composition: 0 states cannot reach a terminal via safe edges
+IRQ PIT composition: 15621 states; 15620 transitions; 0 violations; 11463 completion edges; 7543 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 12500 terminal states
+IRQ PIT composition: 0 states cannot reach a terminal via safe edges
+IRQ two-vCPU ICR entry composition: 82743 states; 82742 transitions; 0 violations; 0 completion edges; 444 fired edges; 0 suppressed edges; 0 reset edges; 444 rejection edges; 76832 terminal states
+IRQ two-vCPU ICR entry composition: 0 states cannot reach a terminal via safe edges
+IRQ two-vCPU complete retry schedules: 9871 states; 9870 transitions; 0 violations; 0 completion edges; 2704 fired edges; 0 suppressed edges; 0 reset edges; 436 rejection edges; 2828 terminal states
+IRQ two-vCPU complete retry schedules: 0 states cannot reach a terminal via safe edges
+IRQ production arbitration: 37450 states; 37449 transitions; 0 violations; 0 completion edges; 2315 fired edges; 7047 suppressed edges; 0 reset edges; 4681 rejection edges; 32768 terminal states
+IRQ production arbitration: 0 states cannot reach a terminal via safe edges
+WITNESS F-IRQ-6 missing level EOI bridge: I2 still-asserted level did not retrigger at EOI; 3 transitions
+  1: assert unmasked level pin4 vector=0x51
+  2: commit vector=0x51; source remains asserted
+  3: guest LAPIC EOI write=0; still-asserted source must retrigger once
+F-IRQ-6 missing level EOI bridge: 3 states; 3 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-IRQ-6 missing level EOI bridge: 3 states cannot reach a terminal via safe edges
+WITNESS F-IRQ-7 legacy VM door destination: I4 IOAPIC physical destination leaks through broadcast VM door; 4 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+  3: action=1 prefix=[0, 1]
+  4: action=3 prefix=[0, 1, 3]
+F-IRQ-7 legacy VM door destination: 1527 states; 1552 transitions; 26 violations; 0 completion edges; 50 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1216 terminal states
+F-IRQ-7 legacy VM door destination: 0 states cannot reach a terminal via safe edges
+F-IRQ-1 masked countdown: 3 states; 2 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+F-IRQ-1 masked countdown: 0 states cannot reach a terminal via safe edges
+F-IRQ-2 accepted vector: 3 states; 2 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+F-IRQ-2 accepted vector: 0 states cannot reach a terminal via safe edges
+F-IRQ-3 PIT rate OUT: 3 states; 2 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+F-IRQ-3 PIT rate OUT: 0 states cannot reach a terminal via safe edges
+F-IRQ-4 level mask cycle: 3 states; 2 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+F-IRQ-4 level mask cycle: 0 states cannot reach a terminal via safe edges
+F-IRQ-5 divide selector: 3 states; 2 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+F-IRQ-5 divide selector: 0 states cannot reach a terminal via safe edges
+F-IRQ-5 complete divide decode: 33 states; 32 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 16 terminal states
+F-IRQ-5 complete divide decode: 0 states cannot reach a terminal via safe edges
+
+VERBATIM DISPLAY pre-witnesses-latest.log:
+WITNESS F-IRQ-1 masked countdown: masked counter did not advance; 2 transitions
+  1: arm periodic count=3 masked divisor=1
+  2: service timer quantum; masked count must retain elapsed residue
+F-IRQ-1 masked countdown: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-IRQ-1 masked countdown: 2 states cannot reach a terminal via safe edges
+WITNESS F-IRQ-2 accepted vector: accepted vector retargeted by RTE rewrite; 2 transitions
+  1: accept pin2 vector=0x40
+  2: rewrite RTE vector=0x51; commit previously accepted vector
+F-IRQ-2 accepted vector: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-IRQ-2 accepted vector: 2 states cannot reach a terminal via safe edges
+WITNESS F-IRQ-3 PIT rate OUT: mode2 loaded OUT must begin high; 1 transitions
+  1: program PIT channel0 mode2 reload=4
+F-IRQ-3 PIT rate OUT: 1 states; 1 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-IRQ-3 PIT rate OUT: 1 states cannot reach a terminal via safe edges
+WITNESS F-IRQ-4 level mask cycle: level mask/assert/unmask duplicated an in-flight token without EOI; 2 transitions
+  1: accept and commit level pin4 vector=0x51; remote IRR remains set
+  2: mask/assert/unmask without EOI; no second pending token is permitted
+F-IRQ-4 level mask cycle: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-IRQ-4 level mask cycle: 2 states cannot reach a terminal via safe edges
+WITNESS F-IRQ-5 divide selector: DCR selected reserved bit2 instead of architectural bit3; 2 transitions
+  1: arm oneshot count=2500003 DCR=0xb (divide-by-1)
+  2: service one timer quantum; remaining count must be 3
+F-IRQ-5 divide selector: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-IRQ-5 divide selector: 2 states cannot reach a terminal via safe edges
+WITNESS F-IRQ-5 complete divide decode: DCR architectural decode mismatch (including ignored bit2); 2 transitions
+  1: DCR raw=0x4 phase=0 production write/tick
+  2: DCR raw=0x4 phase=1 production write/tick
+F-IRQ-5 complete divide decode: 25 states; 32 transitions; 8 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 8 terminal states
+F-IRQ-5 complete divide decode: 8 states cannot reach a terminal via safe edges

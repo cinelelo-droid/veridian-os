@@ -1,0 +1,28 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /tmp/ext-cap-base/crates/microtensor-core/Cargo.toml
+workspace: /tmp/ext-cap-base/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /tmp/ext-cap-base/roottask/Cargo.toml
+workspace: /tmp/ext-cap-base/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /tmp/ext-cap-base/provider_svc/Cargo.toml
+workspace: /tmp/ext-cap-base/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /tmp/ext-cap-base/roottask_exit/Cargo.toml
+workspace: /tmp/ext-cap-base/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /tmp/ext-cap-base/ipc_timeout/Cargo.toml
+workspace: /tmp/ext-cap-base/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /tmp/ext-cap-base/ipc_copyout/Cargo.toml
+workspace: /tmp/ext-cap-base/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /tmp/ext-cap-base/vmm_smoke/Cargo.toml
+workspace: /tmp/ext-cap-base/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /tmp/ext-cap-base/tcg_driver/Cargo.toml
+workspace: /tmp/ext-cap-base/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /tmp/ext-cap-base/crates/e1000-claim-stub/Cargo.toml
+workspace: /tmp/ext-cap-base/Cargo.toml
+     Removed 9 files, 1.5MiB total
