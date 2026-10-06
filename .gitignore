@@ -1570,3 +1570,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/corr-w25-keyctl/).
 !kernel/logs/corr-w25-keyctl/**/*.log
 !kernel/logs/corr-w25-keyctl/**/*.txt
+
+# w25-userfaultfd lane's carrier + gate logs (see
+# kernel/logs/w25-userfaultfd/).
+!kernel/logs/w25-userfaultfd/**/*.log
+!kernel/logs/w25-userfaultfd/**/*.txt

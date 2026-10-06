@@ -11036,6 +11036,23 @@ fn w25cp_dec_field(line: &str, name: &str) -> u64 {
     v
 }
 
+/// W25 (userfaultfd): parse `name=<decimal>` out of a census
+/// mark line (the persona's verbatim ledger fields); 0 when the
+/// field is absent.
+fn w25uf_dec_field(line: &str, name: &str) -> u64 {
+    let bytes = line.as_bytes();
+    let Some(off) = line.find(name) else {
+        return 0;
+    };
+    let mut v = 0u64;
+    let mut i = off + name.len();
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        v = v * 10 + (bytes[i] - b'0') as u64;
+        i += 1;
+    }
+    v
+}
+
 /// The run leg: returns after the guest halts/shuts down, the bound
 /// trips, or the count of named wedge exits crosses their caps.
 pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
@@ -13519,6 +13536,44 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25cp_cg = 0u64;
     let mut w25cp_cs = 0u64;
     let mut w25cp_pc = 0u64;
+    // W25 (userfaultfd): the userfaultfd(2) e2e persona's stage
+    // marks (`w25uf <stage>`). ini = persona identity; ffd =
+    // the userfaultfd(O_CLOEXEC|UFFD_USER_MODE_ONLY) fd; api =
+    // the UFFDIO_API handshake (api=0xaa both ways, THREAD_ID
+    // granted, the ioctls bitmask verbatim); map = the private
+    // anon watched range (2 pages); reg = UFFDIO_REGISTER
+    // MISSING + the range's ioctls verbatim; thr = the clone'd
+    // faulting thread; ev1/ev2 = the monitor's blocking read()
+    // returning UFFD_EVENT_PAGEFAULT with the fault address +
+    // the faulting tid verbatim; cp1/cp2 = the UFFDIO_COPY
+    // installs (copy=4096 verbatim each); bnd = the out-of-range
+    // COPY refusal door (-ENOENT verbatim); obs = the futex
+    // join + the child's own resumed read-backs; unr =
+    // UFFDIO_UNREGISTER; clo = close+munmap teardown; cnt = the
+    // ev/cp leg ledger; all = aggregate. Every mark emits AFTER
+    // its own rc check carrying the rc verbatim -- a zero is a
+    // stage the wire never saw.
+    let mut w25uf_ini = 0u64;
+    let mut w25uf_ffd = 0u64;
+    let mut w25uf_api = 0u64;
+    let mut w25uf_map = 0u64;
+    let mut w25uf_reg = 0u64;
+    let mut w25uf_thr = 0u64;
+    let mut w25uf_ev1 = 0u64;
+    let mut w25uf_cp1 = 0u64;
+    let mut w25uf_ev2 = 0u64;
+    let mut w25uf_cp2 = 0u64;
+    let mut w25uf_bnd = 0u64;
+    let mut w25uf_obs = 0u64;
+    let mut w25uf_unr = 0u64;
+    let mut w25uf_clo = 0u64;
+    let mut w25uf_cnt = 0u64;
+    let mut w25uf_all = 0u64;
+    // The cnt mark's ev=/cp= fields accumulated verbatim -- the
+    // census' own events-seen + bytes-installed ledger the done
+    // line binds.
+    let mut w25uf_ev = 0u64;
+    let mut w25uf_cp = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -18041,6 +18096,69 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25cp all ") {
                                             w25cp_all += 1;
+                                        }
+
+                                        // W25 (userfaultfd):
+                                        // the userfaultfd(2) e2e
+                                        // persona's stage marks
+                                        // (`w25uf <stage>`) --
+                                        // every mark emits
+                                        // AFTER its own rc
+                                        // check, so no
+                                        // fail-mark
+                                        // exclusion exists;
+                                        // `bnd` counts the
+                                        // out-of-range COPY
+                                        // refusal door.
+                                        if uart.line(n).contains("w25uf ini ") {
+                                            w25uf_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25uf ffd ") {
+                                            w25uf_ffd += 1;
+                                        }
+                                        if uart.line(n).contains("w25uf api ") {
+                                            w25uf_api += 1;
+                                        }
+                                        if uart.line(n).contains("w25uf map ") {
+                                            w25uf_map += 1;
+                                        }
+                                        if uart.line(n).contains("w25uf reg ") {
+                                            w25uf_reg += 1;
+                                        }
+                                        if uart.line(n).contains("w25uf thr ") {
+                                            w25uf_thr += 1;
+                                        }
+                                        if uart.line(n).contains("w25uf ev1 ") {
+                                            w25uf_ev1 += 1;
+                                        }
+                                        if uart.line(n).contains("w25uf cp1 ") {
+                                            w25uf_cp1 += 1;
+                                        }
+                                        if uart.line(n).contains("w25uf ev2 ") {
+                                            w25uf_ev2 += 1;
+                                        }
+                                        if uart.line(n).contains("w25uf cp2 ") {
+                                            w25uf_cp2 += 1;
+                                        }
+                                        if uart.line(n).contains("w25uf bnd ") {
+                                            w25uf_bnd += 1;
+                                        }
+                                        if uart.line(n).contains("w25uf obs ") {
+                                            w25uf_obs += 1;
+                                        }
+                                        if uart.line(n).contains("w25uf unr ") {
+                                            w25uf_unr += 1;
+                                        }
+                                        if uart.line(n).contains("w25uf clo ") {
+                                            w25uf_clo += 1;
+                                        }
+                                        if uart.line(n).contains("w25uf cnt ") {
+                                            w25uf_cnt += 1;
+                                            w25uf_ev += w25uf_dec_field(uart.line(n), "ev=");
+                                            w25uf_cp += w25uf_dec_field(uart.line(n), "cp=");
+                                        }
+                                        if uart.line(n).contains("w25uf all ") {
+                                            w25uf_all += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -23662,6 +23780,62 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25cp all ") {
             w25cp_all += 1;
         }
+
+        // W25 (userfaultfd): the userfaultfd(2) e2e persona's
+        // stage marks (`w25uf <stage>`), tail-flush mirror of
+        // the THR-line arm -- every mark emits after its own rc
+        // check, so no fail-mark exclusion exists; `bnd` counts
+        // the out-of-range COPY refusal door.
+        if uart.line(uart.pending()).contains("w25uf ini ") {
+            w25uf_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25uf ffd ") {
+            w25uf_ffd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25uf api ") {
+            w25uf_api += 1;
+        }
+        if uart.line(uart.pending()).contains("w25uf map ") {
+            w25uf_map += 1;
+        }
+        if uart.line(uart.pending()).contains("w25uf reg ") {
+            w25uf_reg += 1;
+        }
+        if uart.line(uart.pending()).contains("w25uf thr ") {
+            w25uf_thr += 1;
+        }
+        if uart.line(uart.pending()).contains("w25uf ev1 ") {
+            w25uf_ev1 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25uf cp1 ") {
+            w25uf_cp1 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25uf ev2 ") {
+            w25uf_ev2 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25uf cp2 ") {
+            w25uf_cp2 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25uf bnd ") {
+            w25uf_bnd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25uf obs ") {
+            w25uf_obs += 1;
+        }
+        if uart.line(uart.pending()).contains("w25uf unr ") {
+            w25uf_unr += 1;
+        }
+        if uart.line(uart.pending()).contains("w25uf clo ") {
+            w25uf_clo += 1;
+        }
+        if uart.line(uart.pending()).contains("w25uf cnt ") {
+            w25uf_cnt += 1;
+            w25uf_ev += w25uf_dec_field(uart.line(uart.pending()), "ev=");
+            w25uf_cp += w25uf_dec_field(uart.line(uart.pending()), "cp=");
+        }
+        if uart.line(uart.pending()).contains("w25uf all ") {
+            w25uf_all += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -26122,6 +26296,55 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25cp_cs);
     print(" pc=");
     print_u64(w25cp_pc);
+    print("\n");
+
+    // W25 (userfaultfd): the userfaultfd(2) e2e census -- the
+    // persona's stage marks in wire order (ini = identity, ffd =
+    // the userfaultfd fd, api = the UFFDIO_API handshake, map =
+    // the watched range, reg = UFFDIO_REGISTER MISSING, thr =
+    // the clone'd faulting thread, ev1/ev2 = the PAGEFAULT events
+    // the monitor's blocking read() returned, cp1/cp2 = the
+    // UFFDIO_COPY installs, bnd = the out-of-range COPY refusal,
+    // obs = the futex join + child read-backs, unr = UNREGISTER,
+    // clo = close+munmap teardown, cnt = the call ledger, all =
+    // aggregate). ev/cp are the cnt mark's verbatim events-seen
+    // + bytes-installed fields.
+    print("[vmm_smoke] w25uf done: ini=");
+    print_u64(w25uf_ini);
+    print(" ffd=");
+    print_u64(w25uf_ffd);
+    print(" api=");
+    print_u64(w25uf_api);
+    print(" map=");
+    print_u64(w25uf_map);
+    print(" reg=");
+    print_u64(w25uf_reg);
+    print(" thr=");
+    print_u64(w25uf_thr);
+    print(" ev1=");
+    print_u64(w25uf_ev1);
+    print(" cp1=");
+    print_u64(w25uf_cp1);
+    print(" ev2=");
+    print_u64(w25uf_ev2);
+    print(" cp2=");
+    print_u64(w25uf_cp2);
+    print(" bnd=");
+    print_u64(w25uf_bnd);
+    print(" obs=");
+    print_u64(w25uf_obs);
+    print(" unr=");
+    print_u64(w25uf_unr);
+    print(" clo=");
+    print_u64(w25uf_clo);
+    print(" cnt=");
+    print_u64(w25uf_cnt);
+    print(" all=");
+    print_u64(w25uf_all);
+    print(" ev=");
+    print_u64(w25uf_ev);
+    print(" cp=");
+    print_u64(w25uf_cp);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged

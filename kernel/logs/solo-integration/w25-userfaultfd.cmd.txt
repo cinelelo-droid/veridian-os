@@ -1,0 +1,295 @@
+# w25-userfaultfd -- host pin + verbatim leg evidence
+# (sidecar file; the solo-integration convention is a cmd.txt per
+# lane -- this records what was run and the live-check read-out).
+
+TIMESTAMP: 2026-10-06 UTC (persona build + carrier run + host suite)
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
+           --linux-guest-carrier)
+BASE:      origin/wave1/integration @ cf22e2f2d (merge tip; origin
+           has since advanced to 63ef2a1cf)
+BRANCH:    feat/w25-userfaultfd
+LANE:      w25-userfaultfd
+VERDICT:   FIXED (goal evidence below; the census print and leg
+           machinery pins are the mechanism bind)
+
+GOAL EVIDENCE (verbatim, carrier log):
+  kernel/logs/w25-userfaultfd/carrier-release.host-smp1-m768.log
+          (the first hush mark `w25nz printk-mute rc=...` was
+          garbled on the early wire -- it arrived as
+          `?veridian-ldd guest:e w25ncz prhintk-omute  rc=1w`
+          at :42972, byte-identical garble class to the
+          sibling lanes; :44144 carries the `ver1idian` prefix
+          remnant. The uncounted `w25nz` door exists for
+          exactly this class; every counted `w25uf` mark
+          landed intact.)
+  :42972  [guest] ?veridian-ldd guest:e w25ncz prhintk-omute  rc=1w
+  :44144  [guest] ver1idian-ldd guest: w25nz echo-off rc=0
+  :45133  [guest] veridian-ldd guest: w25nz mounts=4
+  :46532  [guest] veridian-ldd guest: w25uf ini pid=1 ppid=0 ok=1
+  :48332  [guest] veridian-ldd guest: w25uf ffd fd=3 fl=0x0000000000080001 ok=1
+  :50741  [guest] veridian-ldd guest: w25uf api rc=0 io=0x8000000000000003 ft=0x000000000001ffff ok=1
+  :52563  [guest] veridian-ldd guest: w25uf map a=0x00007f1c874c7000 n=8192 ok=1
+  :54363  [guest] veridian-ldd guest: w25uf reg rc=0 io=0x000000000000013c ok=1
+  :55792  [guest] veridian-ldd guest: w25uf thr tid=46 rc=46 ok=1
+  :58373  [guest] veridian-ldd guest: w25uf ev1 ev=0x0000000000000012 a=0x00007f1c874c7000 fl=0 pt=46 ok=1
+  :59752  [guest] veridian-ldd guest: w25uf cp1 rc=0 cp=4096 ok=1
+  :62333  [guest] veridian-ldd guest: w25uf ev2 ev=0x0000000000000012 a=0x00007f1c874c8000 fl=0 pt=46 ok=1
+  :63733  [guest] veridian-ldd guest: w25uf cp2 rc=0 cp=4096 ok=1
+  :65533  [guest] veridian-ldd guest: w25uf bnd a=0x00007f1c874c9000 rc=-2 ok=1
+  :68017  [guest] veridian-ldd guest: w25uf obs tid=46 v0=0x4746454443424140 v1=0x4f4e4d4c4b4a4948 ok=1
+  :69178  [guest] veridian-ldd guest: w25uf unr rc=0 ok=1
+  :70621  [guest] veridian-ldd guest: w25uf clo rc=0 m1=0 m2=0 ok=1
+  :71989  [guest] veridian-ldd guest: w25uf cnt ev=2 cp=8192 ok=1
+  :75611  [guest] veridian-ldd guest: w25uf all ini=1 ffd=1 api=1 map=1 reg=1 thr=1 ev1=1 cp1=1 ev2=1 cp2=1 bnd=1 obs=1 unr=1 clo=1 cnt=1 ok=1
+  :120117 [vmm_smoke] w25uf done: ini=1 ffd=1 api=1 map=1 reg=1 thr=1 ev1=1 cp1=1 ev2=1 cp2=1 bnd=1 obs=1 unr=1 clo=1 cnt=1 all=1 ev=2 cp=8192
+  :120124 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+  log sha256: 56769240bfb9e6ad5060e7b920004f34bcd8fad5756c69106b1d20bc8074a8ec
+  lines: 120,124 -- zero kernel faults / panics / real BUG /
+  Oops / unhandled lines anywhere in the run (grep -c "BUG"
+  over the whole log: 3 hits, all `[TIMER DEBUG] cpu=0 tick=`
+  substring noise at :203/:205/:207 -- zero real BUG reports).
+  The runner record reads
+  `iter1_terminal_marker=observed
+   iter1_log_sha256=56769240bfb9e6ad5060e7b920004f34bcd8fad5756c69106b1d20bc8074a8ec
+   marker_misses=0 exit_status=0
+   timestamp_end=2026-10-06T07:15:57+00:00` verbatim in
+  kernel/logs/w25-userfaultfd/carrier-release.host-smp1-m768.cmd.txt.
+
+  what each counted mark proves:
+    ini = persona up as pid 1 (ppid 0) on the guest.
+    ffd = userfaultfd(UFFD_USER_MODE_ONLY|O_CLOEXEC) returned
+          fd 3; fl=0x80001 echoes the verbatim flag word the
+          syscall was issued with (O_CLOEXEC 0x80000 | UMO 1).
+    api = UFFDIO_API handshake: rc=0, io=0x8000000000000003 is
+          the verbatim ioctls bitmask (1<<REGISTER | 1<<
+          UNREGISTER | 1<<63 API), ft=0x1ffff the verbatim
+          feature word the kernel granted (incl.
+          UFFD_FEATURE_THREAD_ID 0x100 -- the bit that makes
+          the ev marks' pt= field meaningful).
+    map = the private anon 8 KiB range at 0x7f1c874c7000
+          (n=8192).
+    reg = UFFDIO_REGISTER MISSING: rc=0, io=0x13c the verbatim
+          range ioctls mask (1<<WAKE|1<<COPY|1<<ZEROPAGE|0x20
+          |0x100) -- the kernel advertising exactly what this
+          range can service.
+    thr = clone() on the NPTL create set (CLONE_VM|FS|FILES|
+          SIGHAND|SYSVSEM|THREAD|PARENT_SETTID|CHILD_CLEARTID)
+          returned tid 46; the child's published tid word is
+          rc-verified identical (rc=46).
+    ev1 = the monitor's blocking read(uffd) returned a 32-byte
+          uffd_msg: ev=0x12 UFFD_EVENT_PAGEFAULT, a= the range's
+          first page verbatim, fl=0 a read fault, pt=46 -- the
+          faulting tid named by the kernel, matching thr.
+          The wire order proves the child blocked: this mark
+          exists only while the fault is parked.
+    cp1 = UFFDIO_COPY {dst=page0, len=4096} installed the first
+          pattern page verbatim (cp=4096) and woke the parked
+          thread.
+    ev2 = second PAGEFAULT at page1 (+0x1000), same faulting
+          tid 46 -- the resumed child's next touch re-parked.
+    cp2 = the second install, cp=4096.
+    bnd = a COPY aimed one page past the range end
+          (a=0x7f1c874c9000) earned the kernel's verbatim
+          -ENOENT (rc=-2) -- the honest refusal at the range
+          bound.
+    obs = the join: the parent futex-waited the tid word to 0
+          on CLONE_CHILD_CLEARTID, then printed the child's own
+          shared-record read-backs -- v0=0x4746454443424140
+          and v1=0x4f4e4d4c4b4a4948 are the installed pattern
+          LE u64s read back by the faulting thread itself, not
+          parent-assumed.
+    unr = UFFDIO_UNREGISTER rc=0; clo = close rc=0 with both
+          munmaps m1=m2=0.
+    cnt = the persona's own ledger over the counted legs:
+          ev=2 page-fault events seen, cp=8192 bytes installed
+          by COPY -- only the ev/cp legs feed the
+          accumulators. The fields the census binds.
+    all = every per-stage verdict landed ok=1.
+
+CENSUS LINE (verbatim):
+  [vmm_smoke] w25uf done: ini=1 ffd=1 api=1 map=1 reg=1 thr=1 ev1=1 cp1=1 ev2=1 cp2=1 bnd=1 obs=1 unr=1 clo=1 cnt=1 all=1 ev=2 cp=8192
+  The sixteen stage counters are all 1 (each counted mark
+  emitted exactly once, counted AFTER the rc check per lane
+  convention). The ev/cp leg ledgers tail the line:
+  w25uf_dec_field parsed the cnt mark's fields verbatim at
+  both arm sites -- ev=2, cp=8192.
+
+PERSONA (verbatim build + pack):
+  tools/linux-guest/src/w25-userfaultfd-init.c
+  tools/linux-guest/src/w25-userfaultfd-uart.h
+  tools/linux-guest/pack-w25-userfaultfd-initramfs.sh
+  init ELF: 10,904 bytes, sha256
+    16aaf12564720980808fe5819ef5c174425ab83287a20f9ab49995a0b02154a0
+  initramfs.cpio (newc, 11,776 bytes): sha256
+    3f32e58fcb23f9e2cb8bfbc0f721f5da35225bdbe1323203d64a5858f7fd372d
+    -- byte-identical emitter to the sibling packs (verbatim
+    newc entries: dev, proc, init, dev/console(5:1),
+    dev/null(1:3), dev/ttyS0(4:64), TRAILER!!!). The first
+    authoring pass used a hand-rolled 14-field header and the
+    guest died `VFS: Unable to mount root fs` -- replaced with
+    the sibling's proven emitter verbatim; cpio -it then listed
+    clean and the run above is that payload.
+  gcc -static -nostdlib -ffreestanding -fno-stack-protector
+  -fno-pie -no-pie -Os -Wall -Wextra: clean on the authored
+  .c/.h (the shared w25-proc-uart.h's pre-existing
+  unused-helper warnings are upstream text, untouched).
+  Host verification BEFORE the carrier: strace -f ran the
+  persona's exact syscall sequence on the host kernel --
+  userfaultfd(UFFD_USER_MODE_ONLY|O_CLOEXEC)=3, UFFDIO_API
+  api=0xaa features+ioctls handshake rc=0, UFFDIO_REGISTER
+  MISSING ioctls=WAKE|COPY|ZEROPAGE|0x120 rc=0, clone=6, the
+  monitor's blocked read(3) returning the 32B
+  UFFD_EVENT_PAGEFAULT (ev 0x12, pf.address, ptid=6) after the
+  child parked on the never-dirtied page, UFFDIO_COPY
+  copy=0x1000 x2, the past-range COPY -ENOENT, UFFDIO_
+  UNREGISTER=0, close/munmap=0, futex join on the cleared tid
+  word, exit_group(231) -- the guest run reproduced every one
+  of those verbatim rc's (fd 3, io masks, cp=4096, -ENOENT).
+  Syscall doors re-checked vs x86_64 uapi: userfaultfd nr 323,
+  mmap 9, munmap 11, clone 56, exit 60, gettid 186, futex 202,
+  read 0, write 1, exit_group 231, mount 165, ioperm 173,
+  ioctl 16; uffd words UFFDIO_API=0xc018aa3f,
+  UFFDIO_REGISTER=0xc020aa00, UFFDIO_UNREGISTER=0x8010aa01,
+  UFFDIO_COPY=0xc028aa03, UFFDIO_WAKE=0x8010aa02; constants
+  UFFD_API=0xaa, UFFD_EVENT_PAGEFAULT=0x12, MODE_MISSING=1,
+  FEATURE_THREAD_ID=0x100, USER_MODE_ONLY=1; errno ENOENT=2,
+  EAGAIN=11, EFAULT=14, EINVAL=22, ENOSYS=38.
+  Guest kernel carry: tools/linux-guest/linux.fragment appends
+  `CONFIG_USERFAULTFD=y` (the buildroot 2026.08 x86_64
+  defconfig leaves it `# CONFIG_USERFAULTFD is not set`
+  behind unset CONFIG_EXPERT; w25-fanotify/w25-landlock
+  precedent). Verified in the built tree:
+  target/linux-guest/buildroot-2026.08/output/build/
+  linux-7.1.13/.config :1084 reads `CONFIG_USERFAULTFD=y`;
+  bzImage 14,595,072 bytes sha256 c5f2a36c5e09f2115696a6fee7
+  f951eec3db16dea12ecd985102e0af7073631c under
+  target/linux-guest/bzImage.
+
+CARRIER INVOCATION (verbatim):
+  sudo -n chmod 666 /dev/kvm
+  VMM_SMOKE_FEATURES=w22-virtio-console \
+    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+    --cpu host --smp 1 --memory 768 --release --timeout 3600 \
+    --run-root /tmp/w25uf/carrier2 \
+    --log kernel/logs/w25-userfaultfd/carrier-release.host-smp1-m768.log
+  The pack step runs AFTER tools/linux-guest/build.sh
+  (build.sh's tail overwrites initramfs.cpio with the stock
+  cpio; the pack script replaces it with the persona cpio).
+  QEMU: qemu-system-x86_64 -accel kvm -cpu host -m 768M -smp 1
+  -serial stdio -no-reboot -no-shutdown + OVMF pflash (verbatim
+  in the .cmd.txt record). backend=nested-VMX-KVM-Intel,
+  host cpu INTEL(R) XEON(R) PLATINUM 8559C.
+
+FOREIGN STAGED FEEDS:
+  The carrier stages a UART input feed for the
+  w22-virtio-console persona; this lane's persona opens
+  /dev/ttyS0 ONLY for the TCSETS echo-off during hush() and
+  never reads the console -- delivered-and-unconsumed, inert
+  by construction. Recorded, not asserted. The sibling lanes'
+  census stage counters print all-zero on this run -- honest
+  zeros: the wire never saw their marks under this persona,
+  exactly the counter convention's meaning.
+
+GATES:
+  go/ack emit gate: every counted `w25uf <stage> ` mark is
+  emitted AFTER the stage's rc/fail check inside the persona
+  (marks carry the verbatim rc -- -ENOENT prints as rc=-2; the
+  `w25uf fail <stage>` doors exist only for the catastrophic
+  pre-thr exits and cannot alias a stage needle). The census
+  arms count the mark literal at both the THR-line and
+  tail-flush sites; the done line counts each stage exactly
+  once. Wire order is itself the block/resume proof: ev1 can
+  only exist while the child is parked on the first fault.
+  staged feeds: proven inert above.
+  abi-freeze: `bash tools/check-abi-freeze.sh` tail verbatim:
+    `PASS: all 74 manifest-touching transition(s) since latest
+     gated manifest commit 3bb2feb4a4e3 are amendment-covered`
+    `PASS: frozen surface identical to committed manifest
+     (regen provenance verified)`
+    (one mid-walk `FAIL (regen provenance @ 240cc1078e09):
+     amendment marker(s) cite evidence that does not resolve:
+     decision A-IPC5-1-ABSOLUTE-DEADLINE.md` line is ambient
+     committed-delta on the shared walk -- the same commit's
+     drift rows are covered PASS on the next line and the two
+     final verdict lines are PASS).
+  vmm_smoke check: `cargo +nightly-2026-09-02 check
+  -p vmm_smoke --target x86_64-unknown-none` tail verbatim:
+    `warning: `vmm_smoke` (bin "vmm_smoke") generated 3
+     warnings`
+    `Finished `dev` profile [unoptimized + debuginfo]
+     target(s) in ...` -- zero errors; the 3 warnings are the
+     pre-existing W24_REIRQ_* / W14Msix dead-code set present
+     on the merge tip, untouched by this lane.
+  stage_span FEATURED re-measure (this tree, merged-tip view,
+  agent.ld link, w22-virtio-console): `readelf -lW` over the
+  union init ELF gives PT_LOAD filesz ceil/4096 spans
+  132 + 15 + 11 = 158 pages; demand 158 + 16 stack + 1 DDENV
+  = 175; armed band 3888..4063; `init/src/loader.rs`
+  `limit: 4062` re-aimed to `limit: 4063` with the appended
+  `/* Re-aim (w25-userfaultfd union, FEATURED re-measure):
+  ... sha256
+  24a4828ec76bddd603b324332b1071159c6e7b04caeb3b3c82baf08b1985
+  0da0 */` clause (sha verified byte-for-byte vs the
+  readelf'ed file). Prior clauses untouched.
+  US-ASCII: all authored files scan zero non-ASCII bytes.
+  zero kernel/src/shared/libveridian bytes: git diff confirms
+  only .gitignore, init/src/loader.rs (limit literal +
+  re-aim comment), TRACK-U + docs/tracku/W25_USERFAULTFD.md,
+  kernel/tests/r01a-host/src/lib.rs (x3 append) + the pin
+  file, tools/linux-guest/{linux.fragment, pack script, src
+  pair}, and vmm_smoke/src/linux_leg.rs (census helper +
+  decls + THR arm + tail arm + done print, chronological
+  append only) touched.
+  rustfmt: `rustfmt --edition 2021 kernel/tests/r01a-host/src/
+  r_w25_userfaultfd.rs` clean (own leaf only; never
+  lib.rs/linux_leg.rs).
+
+SECOND PASS (paired suite comm diff):
+  r01a-host --lib run twice (base = detached worktree
+  /tmp/w25uf-base @ cf22e2f2d the merge tip, head = lane tip
+  worktree), isolated CARGO_TARGET_DIR under /tmp, from a /tmp
+  cwd (the repo .cargo/config.toml carries -Zbuild-std ->
+  duplicate `core` lang item if invoked inside the repo).
+  HEAD: 11,191 passed / 882 failed / 19 ignored.
+  BASE: 11,204 passed / 861 failed / 19 ignored.
+  comm -3 (newly-red on head, verbatim -- 21 lines):
+    r_corr_w25_getrandom::tests::corr_rev2_union_prov_zero_delta
+    r_rev_w18_starve_bound::tests::review_bookkeeping
+    r_rev_w18_syscall_census::tests::review_bookkeeping
+    r_rev_w19_net_traffic::tests::review_bookkeeping
+    r_rev_w19_probe_wedge::tests::review_bookkeeping
+    r_rev_w19_reset_trampoline::tests::review_bookkeeping
+    r_rev_w19_rng_bind::tests::review_bookkeeping
+    r_rev_w19_second_boot::tests::review_bookkeeping
+    r_rev_w19_vm_reset_op::tests::review_bookkeeping
+    r_rev_w25_keyctl::tests::stage_span_chain_verbatim
+    r_rev_w25_mount_api::tests::stage_span_chain_verbatim
+    r_rev_w25_netlink_route::tests::stage_span_chain_verbatim
+    r_rev_w25_process_vm::tests::stage_span_chain_verbatim
+    r_w25_cap_prctl::tests::stage_span_reaimed
+    r_w25_keyctl::tests::stage_span_reaimed
+    r_w25_mount_api::tests::stage_span_reaimed
+    r_w25_netlink_route::tests::stage_span_reaimed
+    r_w25_process_vm::tests::stage_span_reaimed
+    r_w25_userfaultfd::tests::docs_hold_mechanism
+    r_w25_userfaultfd::tests::lane_bookkeeping
+    r_w25_userfaultfd::tests::sidecar_holds_invocation
+  EXPECTED-RED classification:
+    - The 18 non-w25uf lines are the armed-literal drift
+      class: every one pins `limit: 4062` (verified verbatim
+      at /tmp/w25uf-base sources -- r_w25_process_vm.rs:558,
+      r_corr_w25_getrandom.rs:227, r_rev_w25_keyctl.rs:712/722)
+      which this lane's stage_span re-aim moved to 4063.
+      Ambient committed-delta: each lane's re-aim reds every
+      sibling pinned to the old literal; the integrator heals
+      them post-merge. No regression -- zero other diffs.
+    - The 3 r_w25_userfaultfd lines were the artifact-asserts
+      mid-authoring (sidecar + `w25uf all` doc needle not yet
+      written when the head snapshot ran). Re-run after the
+      artifacts landed: 8/8 r_w25_userfaultfd tests ok
+      (`cargo test --lib r_w25_userfaultfd` tail: `test
+      result: ok. 8 passed; 0 failed`).
+    - base-only comm direction: empty -- nothing went green
+      that base had red; the 861->882 delta is exactly the
+      21 above.

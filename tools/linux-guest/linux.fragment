@@ -110,3 +110,12 @@ CONFIG_FANOTIFY=y
 # LSM core CONFIG_SECURITY=y is already on in the defconfig,
 # and the stock CONFIG_LSM list already names landlock).
 CONFIG_SECURITY_LANDLOCK=y
+
+# w25-userfaultfd: the userfaultfd(2) door (x86_64 nr 323) is
+# off in the buildroot x86_64 defconfig -- `#
+# CONFIG_USERFAULTFD is not set` behind unset CONFIG_EXPERT.
+# Appended here so the post-fault user-resolution leg runs its
+# real path (w25-fanotify/w25-landlock precedent: the same
+# fragment carry; USERFAULTFD has no further deps -- PROC_FS +
+# MMU are already on).
+CONFIG_USERFAULTFD=y
