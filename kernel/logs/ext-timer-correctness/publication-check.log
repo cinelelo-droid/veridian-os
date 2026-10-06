@@ -1,0 +1,5 @@
+PASS: own assertions byte-identical to first-green commit 02373078e; SHA256 4d0612daf6e466763829e59edaa7d0c37f0643e8a4f5e1b75d8a994efe232437
+PASS: zero kernel/src/shared/libveridian bytes in PR range
+PASS: loader prior mega-line preserved; only ASCII provenance append; limit 4076 unchanged
+PASS: sorted MODS/pair ROWS/END module; TRACK rows 994 -> 995
+PASS: added diff lines and own new files US-ASCII

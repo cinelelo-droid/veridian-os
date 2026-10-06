@@ -232,7 +232,7 @@ mod tests {
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
             rows,
-            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            995, /* heal (integrator, ext-timer union tip): TRACK-U | rows 625 -> 995 (cascade of later lane END rows; same census class as the sibling r_rev_w10 pin) */ /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
             /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 554 -> 565 — both merged chains admitted at sweep tip */
             /* this lane's END row */
             "TRACK-U row census drifted"

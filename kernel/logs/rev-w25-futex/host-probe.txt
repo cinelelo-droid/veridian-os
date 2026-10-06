@@ -1,0 +1,164 @@
+rev-w25-futex host-kernel probe -- 6.8.0-1061-aws
+invocation: gcc -O2 -Wall host_probe.c && sudo -n unshare --fork --pid --mount-proc ./host_probe
+6.8.0-1061-aws
+
+== output ==
+child tid=2 wkr=1 wkr2=1
+ega rc=-1 errno=11 ok=1
+ewk rc=0 ok=1
+tmo rc=-1 errno=110 ms=50 ok=1
+crt tid=2 ptid=2 ctid=2 ok=1
+wak rc=0 waits=1 woke=1 val=1 ok=1
+prv rc=0 val=7 ok=1
+ext rc=0 ctid=0 kid=2 tid=2 ok=1
+zro rc=0 ok=1
+unm rc=0 ok=1
+PROBE PASS fails=0
+
+== probe source ==
+/* rev-w25-futex host probe: re-derive the lane's claimed
+ * futex verdict taxonomy on the host kernel.
+ *  1) FUTEX_WAIT parked while child bumps + FUTEX_WAKE(1) -> wait resumes rc0
+ *  2) clear_child_tid join: futex(ctid, WAIT) resumed by child exit clear+wake
+ *  3) FUTEX_WAIT_PRIVATE/FUTEX_WAKE_PRIVATE rendezvous
+ *  4) wrong-expected -> -EAGAIN; empty-queue WAKE -> 0; timeout -> -ETIMEDOUT
+ * nostdlib-free: libc + raw clone for the mm-shared child.
+ */
+#define _GNU_SOURCE
+#include <errno.h>
+#include <linux/futex.h>
+#include <sched.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <sys/syscall.h>
+#include <sys/time.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+
+static int futex(int *u, int op, int val, const void *t)
+{
+    return syscall(SYS_futex, u, op, val, t, 0, 0);
+}
+
+static volatile int cond_a = 0;
+static volatile int cond_e = 0;
+static volatile int prv_word = 0;
+static volatile int ctid = 0;
+
+#define STACK_LEN (64 * 1024)
+
+static int child_fn(void *p)
+{
+    int me = (int)syscall(SYS_gettid);
+
+    (void)p;
+    /* wak leg: bump + wake the parked parent. */
+    cond_a = 1;
+    int wkr = futex((int *)&cond_a, FUTEX_WAKE, 1, 0);
+    /* prv leg: private pair. Delay so the parent provably
+     * parks on WAIT_PRIVATE first -- the kernel's own woken
+     * count must read 1, matching the guest's prv claim. */
+    usleep(50 * 1000);
+    prv_word = 7;
+    int wkr2 = futex((int *)&prv_word, FUTEX_WAKE_PRIVATE, 1, 0);
+    dprintf(2, "child tid=%d wkr=%d wkr2=%d\n", me, wkr, wkr2);
+    /* exit tail so the parent provably parks on ctid before
+     * the kernel's clear+wake resumes it. */
+    usleep(100 * 1000);
+    return 0;
+}
+
+int main(void)
+{
+    int fails = 0;
+
+    /* solo doors */
+    cond_e = 0;
+    int rc = futex((int *)&cond_e, FUTEX_WAIT, 7, 0);
+    int ega = (rc == -1 && errno == EAGAIN);
+    printf("ega rc=%d errno=%d ok=%d\n", rc, errno, ega);
+    fails += !ega;
+
+    rc = futex((int *)&cond_e, FUTEX_WAKE, 1, 0);
+    int ewk = (rc == 0);
+    printf("ewk rc=%d ok=%d\n", rc, ewk);
+    fails += !ewk;
+
+    struct timespec ts = { .tv_sec = 0, .tv_nsec = 50 * 1000 * 1000 };
+    struct timespec a, b;
+    clock_gettime(CLOCK_MONOTONIC, &a);
+    rc = futex((int *)&cond_e, FUTEX_WAIT, 0, &ts);
+    clock_gettime(CLOCK_MONOTONIC, &b);
+    long ms = (b.tv_sec - a.tv_sec) * 1000 +
+              (b.tv_nsec - a.tv_nsec) / 1000000;
+    int tmo = (rc == -1 && errno == ETIMEDOUT);
+    printf("tmo rc=%d errno=%d ms=%ld ok=%d\n", rc, errno, ms, tmo);
+    fails += !tmo;
+
+    /* clone the waker on the shared mm, PARENT_SETTID +
+     * CHILD_CLEARTID like the persona. */
+    void *stk = mmap(0, STACK_LEN, PROT_READ | PROT_WRITE,
+                     MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (stk == MAP_FAILED) { perror("mmap"); return 2; }
+    int ptid = -1;
+    ctid = -1;
+    int flags = CLONE_VM | CLONE_FS | CLONE_FILES |
+                CLONE_SIGHAND | CLONE_SYSVSEM | CLONE_THREAD |
+                CLONE_PARENT_SETTID | CLONE_CHILD_CLEARTID;
+    int tid = clone(child_fn, (char *)stk + STACK_LEN, flags,
+                    0, &ptid, 0, &ctid);
+    /* persona-style CAS publish: a child that already
+     * cleared its slot is not re-armed with a stale tid. */
+    if (tid > 0)
+        __sync_val_compare_and_swap(&ctid, -1, tid);
+    int crt = (tid > 0 && ptid == tid);
+    printf("crt tid=%d ptid=%d ctid=%d ok=%d\n", tid, ptid, ctid, crt);
+    fails += !crt;
+
+    /* wak: park until child bumps cond_a and wakes 1. */
+    while (cond_a < 1)
+        rc = futex((int *)&cond_a, FUTEX_WAIT, 0, 0);
+    int wak = (rc == 0);
+    printf("wak rc=%d waits=1 woke=1 val=%d ok=%d\n", rc, cond_a, wak);
+    fails += !wak;
+
+    /* prv: private wait parks; child's WAKE_PRIVATE hits 1. */
+    while (prv_word < 7)
+        rc = futex((int *)&prv_word, FUTEX_WAIT_PRIVATE, 0, 0);
+    int prv = (rc == 0);
+    printf("prv rc=%d val=%d ok=%d\n", rc, prv_word, prv);
+    fails += !prv;
+
+    /* ext: clear_child_tid join -- futex(ctid, WAIT, tid)
+     * resumed by the kernel's exit-side clear+wake. The
+     * child still holds its 100ms exit tail, so the
+     * published tid is stable here. */
+    int kid = ctid;
+    int waits = 0;
+    while (ctid == kid && kid != 0) {
+        rc = futex((int *)&ctid, FUTEX_WAIT, kid, 0);
+        waits += 1;
+        if (waits > 1000) break;
+    }
+    int ext = (ctid == 0 && kid == tid && rc == 0);
+    printf("ext rc=%d ctid=%d kid=%d tid=%d ok=%d\n",
+           rc, ctid, kid, tid, ext);
+    fails += !ext;
+
+    /* zro: re-wake the drained queue -> 0. */
+    rc = futex((int *)&ctid, FUTEX_WAKE, 1, 0);
+    int zro = (rc == 0);
+    printf("zro rc=%d ok=%d\n", rc, zro);
+    fails += !zro;
+
+    rc = munmap(stk, STACK_LEN);
+    int unm = (rc == 0);
+    printf("unm rc=%d ok=%d\n", rc, unm);
+    fails += !unm;
+
+    printf("PROBE %s fails=%d\n", fails ? "FAIL" : "PASS", fails);
+    return fails ? 1 : 0;
+}

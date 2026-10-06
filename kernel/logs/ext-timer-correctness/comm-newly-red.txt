@@ -1,0 +1,2 @@
+r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+r_rev_w10_guest_tick::tests::rev_bookkeeping_end_and_census

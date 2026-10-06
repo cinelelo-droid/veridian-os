@@ -1,0 +1,39 @@
+rev-w25-futex stage_span re-derivation
+recipe (from kernel/logs/solo-integration/w25-futex.cmd.txt + ext-interrupt-correctness):
+  RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" cargo +nightly-2026-09-02 build -p vmm_smoke --target x86_64-unknown-none --release --features w22-virtio-console
+
+== /tmp/tgt-fu-base (LANE BASE 578590baf -- the corr-w25-fadvise union tip the clause unioned upon) ==
+dc9e237395dbca68ca5d79042e9e876fcebf79475336bd527b9979f53db035f6  /tmp/tgt-fu-base/x86_64-unknown-none/release/vmm_smoke
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x08e000 0x08e000 R E 0x1000
+  LOAD           0x08f000 0x000000000048e000 0x000000000048e000 0x00f8f8 0x00f8f8 R   0x1000
+  LOAD           0x09f000 0x000000000049e000 0x000000000049e000 0x00a9c8 0x00a9c8 RW  0x1000
+
+== /tmp/tgt-fu-lanetip (LANE TIP df6e20640) ==
+dc2b866164cee7f2b649fe0f36a2492f3b18e9d706a3e15fcaaf0fa6822a1b5d  /tmp/tgt-fu-lanetip/x86_64-unknown-none/release/vmm_smoke
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x08f000 0x08f000 R E 0x1000
+  LOAD           0x090000 0x000000000048f000 0x000000000048f000 0x00f9b0 0x00f9b0 R   0x1000
+  LOAD           0x0a0000 0x000000000049f000 0x000000000049f000 0x00a9c8 0x00a9c8 RW  0x1000
+
+== /tmp/tgt-fu-merged (MERGED TIP a404731f9) ==
+dc2b866164cee7f2b649fe0f36a2492f3b18e9d706a3e15fcaaf0fa6822a1b5d  /tmp/tgt-fu-merged/x86_64-unknown-none/release/vmm_smoke
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x08f000 0x08f000 R E 0x1000
+  LOAD           0x090000 0x000000000048f000 0x000000000048f000 0x00f9b0 0x00f9b0 R   0x1000
+  LOAD           0x0a0000 0x000000000049f000 0x000000000049f000 0x00a9c8 0x00a9c8 RW  0x1000
+
+ceil(filesz/4096) per LOAD + 16 stack + 1 DDENV:
+  base:   0x08e000=142 + 0x00f8f8=16 + 0x00a9c8=11 = 169 PT_LOAD -> demand 186
+  lanetip:0x08f000=143 + 0x00f9b0=16 + 0x00a9c8=11 = 170 PT_LOAD -> demand 187
+  merged: 0x08f000=143 + 0x00f9b0=16 + 0x00a9c8=11 = 170 PT_LOAD -> demand 187
+
+verdict: lane-tip sha dc2b8661.. AND merged-tip sha
+dc2b8661.. reproduce byte-exact -- they are the SAME binary
+(the graft added only the loader comment clause + TRACK-U/
+lib.rs rows, all outside the vmm_smoke ELF). The F-W25PP-REV-1
+critical class does NOT recur.
+
+antecedent TRUE: the unioned-upon tip (lane base 578590baf)
+measures first LOAD 142 pages; the lane's own union grew it
+ONE page (142 -> 143) -- the recorded antecedent is honest
+(the F-W25FSD-REV-2 miscount class does NOT recur).
+
+armed 3888..4075 covers demand 187 exactly (3888+187=4075).

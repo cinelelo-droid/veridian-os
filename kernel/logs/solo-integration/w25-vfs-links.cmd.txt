@@ -1,0 +1,170 @@
+# w25-vfs-links -- r01a host pin + verbatim leg evidence
+# (sidecar file; the solo-integration convention is a cmd.txt per
+# lane -- this records what was run and the live-check read-out).
+
+TIMESTAMP: 2026-10-06T16:14-16:2xZ (iter-2 carrier run; iter-1
+           parked on `w25vl fail unl` -- persona defect fixed
+           between runs, see the cmd.txt note)
+RUNNER:    tools/run-w3-linux-guest-r2.sh (same door as w3/w7's,
+           --linux-guest-carrier)
+BASE:      origin/wave1-integration @ a404731f9 (w25-futex
+           merge) -- w25-futex + rev-w25-fsync-dir landed
+           between dispatch and landing; this branch merged
+           the tip and grafted all END-chain artifacts
+           chronologically (loader mega-line clause, census
+           prints, decls, gitignore negations, TRACK-U row).
+           stage_span re-measured on the MERGED union tree:
+           171 PT_LOAD (144+16+11) = demand 188 -> armed
+           `limit: 4075 -> 4076` (futex's clause + sha stay
+           verbatim upstream; its pin's `limit: 4075` needle
+           is the sanctioned sibling-drift expected-red)
+BRANCH:    feat/w25-vfs-links
+LANE:      w25-vfs-links
+VERDICT:   FIXED (goal evidence below; the census print and leg
+           machinery pins are the mechanism bind)
+
+GOAL EVIDENCE (verbatim, carrier log):
+  kernel/logs/w25-vfs-links/carrier-release.host-smp1-m768.log
+  :45803  [guest] ver1idian-ldd guest: w25vh echo-off rc=0
+            (UART-interleaved hush mark, uncounted w25vh class --
+            the classic COM1 single-byte artifact every lane log
+            carries; the persona's printk-mute mark never landed)
+  :46792  [guest] veridian-ldd guest: w25vh mounts=0
+  :48191  [guest] veridian-ldd guest: w25vl ini pid=1 ppid=0 ok=1
+  :51142  [guest] veridian-ldd guest: w25vl mnt rc=0 dev=vda1
+            fstype=ext4 rw=1 hit=1 tr=0 pd=253:1 ps=128 pz=2048
+            ok=1
+            (the kernel's own /proc/mounts row parsed BEFORE the
+            mark printed: dev vda1, fstype ext4, flags rw --
+            F-W25MF-REV-3; tr=0 honest: devtmpfs carried /dev/vda1
+            before the wait loop ever slept; pd/ps/pz are the
+            sysfs dev/start/size fields verbatim)
+  :52809  [guest] veridian-ldd guest: w25vl crt fd=3 w=48 ino=12
+            nl=1 ok=1
+            (the fresh inode latches S_IFREG + nlink=1)
+  :53970  [guest] veridian-ldd guest: w25vl lnk rc=0 ok=1
+            (link(2) /mnt/w25vl-a.txt -> /mnt/w25vl-b.txt)
+  :55488  [guest] veridian-ldd guest: w25vl hst ino=12 nl=2 eq=1
+            ok=1
+            (the shared-inode proof: stat(b).st_ino == stat(a)
+            .st_ino AND nlink decayed 1 -> 2 on both names)
+  :56618  [guest] veridian-ldd guest: w25vl sym rc=0 ok=1
+            (symlink(2) /mnt/w25vl-a.txt -> /mnt/w25vl-s)
+  :58233  [guest] veridian-ldd guest: w25vl rlk n=16 eq=1 fo=1
+            li=1 ok=1
+            (readlink(2) round-trips the 16-byte target byte-
+            exact; stat(s) followed to the target's inode (fo=1)
+            while lstat(s) reported the link's own S_IFLNK
+            inode (li=1) -- the follow-vs-nofollow distinguish)
+  :59438  [guest] veridian-ldd guest: w25vl eex rc=-17 ok=1
+            (link(2) onto the existing s-name refuses -EEXIST)
+  :61097  [guest] veridian-ldd guest: w25vl rnm rc=0 ino=12 nl=2
+            en=2 ok=1
+            (same-dir rename b -> c keeps the inode's identity
+            (ino=12, nl=2) and both old names -- b via open and
+            s via readlink -- answer -ENOENT, en=2)
+  :62302  [guest] veridian-ldd guest: w25vl exd rc=-18 ok=1
+            (rename(2) across filesystems refuses -EXDEV)
+  :64169  [guest] veridian-ldd guest: w25vl unl rc=0 nl=1 pre=1
+            post=0 keep=1 ok=1
+            (the getdents64 pair brackets unlink(2): the c-name
+            listed before (pre=1), absent after (post=0); the
+            surviving a-name stays listed (keep=1); stat(a)
+            nlink decays 2 -> 1)
+  :65612  [guest] veridian-ldd guest: w25vl eof rc=0 n=48 eq=1
+            ok=1
+            (pread64 at st_size answers 0 bytes; the full-range
+            readback re-reads the pattern byte-exact)
+  :67011  [guest] veridian-ldd guest: w25vl eno rc=-2 rc2=-2 ok=1
+            (-ENOENT verbatim on the unlinked-name open AND the
+            missing-source link(2) door)
+  :68150  [guest] veridian-ldd guest: w25vl cls u=1 ok=1
+  :69553  [guest] veridian-ldd guest: w25vl umn rc=0 post=2 ok=1
+            (umount2 detached; the post-detach open answers
+            -ENOENT, post=2)
+  :71592  [guest] veridian-ldd guest: w25vl cnt lk=3 sy=1 rl=1
+            rn=2 un=1 st=7 gd=3 ok=1
+            (the leg ledger: three link doors (lnk, eex, eno),
+            one symlink, one readlink, two renames (rnm, exd),
+            one unlink, seven stat/lstat calls, three getdents64
+            listing passes)
+  :75213  [guest] veridian-ldd guest: w25vl all ini=1 mnt=1
+            crt=1 lnk=1 hst=1 sym=1 rlk=1 eex=1 rnm=1 exd=1
+            unl=1 eof=1 eno=1 cls=1 umn=1 ok=1
+  :119740 [vmm_smoke] w25vl done: ini=1 mnt=1 crt=1 lnk=1 hst=1
+            sym=1 rlk=1 eex=1 rnm=1 exd=1 unl=1 eof=1 eno=1
+            cls=1 umn=1 cnt=1 all=1 lk=3 sy=1 rl=1 rn=2 un=1
+            st=7 gd=3 img=1 gen=0
+  :119747 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+  log sha256: ecf2790e86076ef44893eb68601ef3fad3c40092b598d3b721e5ba05a0af659f
+  lines: 119,747 -- zero kernel faults / unhandled faults /
+  panics / \bBUG\b lines anywhere in the run.
+  .cmd.txt sidecar: iter1_terminal_marker=observed,
+  marker_misses=0, exit_status=0.
+
+  iter-1 note (recorded verbatim): the first carrier pass
+  parked on `w25vl fail unl` (`rc=0 nl=1 pre=1 post=0 keep=0
+  ok=0`) -- the post-removal getdents pass reused the same
+  directory fd after the first pass consumed its stream to
+  EOF, so the live a-name read as absent. Fixed by opening a
+  fresh directory fd per listing pass (vl_dir_has). The log
+  above is the clean iter-2 run.
+
+  the kernel choice, verbatim:
+    the committed Alpine 6.6.14-0-virt stock payload carries
+    virtio_pci + virtio_blk as MODULES (host-verified under
+    stock qemu: `-drive if=virtio` enumerates 1af4:1001 at pci
+    00:04.0, no storage driver ever binds -- a module-less
+    initramfs has nothing to modprobe, and the committed
+    Alpine initramfs carries zero .ko files). Every
+    block-device lane on this tree runs the buildroot 7.1.13
+    payload (w25-mount-fs / w25-mount-api /
+    w25-blk-write-path / w25-fanotify / w25-inotify /
+    w25-syncfs), built by tools/linux-guest/build.sh
+    (sha256-pinned buildroot-2026.08, `CONFIG_VIRTIO_BLK=y`
+    `CONFIG_DEVTMPFS=y` `CONFIG_DEVTMPFS_MOUNT=y`); this lane
+    does the same -- `target/linux-guest/bzImage` = linux
+    7.1.13 bytes 14,595,072 (HdrS/0x020f), this lane's
+    standalone cpio sha256
+    4d291b4ab5eb6bd1abc925191d7bf7a142f792347d2a7e2265e84d83085ab7f8
+    replacing the stock busybox one.
+
+  the filesystem choice, verbatim (same resolution as
+  w25-mount-fs / w25-syncfs):
+    target/linux-guest/buildroot-2026.08/output/build/linux-*/
+    .config carries CONFIG_EXT4_FS=y, "# CONFIG_EXT2_FS is not
+    set", CONFIG_MSDOS_PARTITION=y, CONFIG_VIRTIO_BLK=y,
+    CONFIG_DEVTMPFS=y + CONFIG_DEVTMPFS_MOUNT=y. No ext2
+    driver exists to register for `mount -t`, so the honest
+    mount is the ext4 driver reading the deterministic
+    mke2fs-built ext2-layout image (`file` reports "Linux rev
+    1.0 ext2 filesystem"); the mount is rw (mount flags 0) --
+    the lane's claim is inode-op mutations, which require rw.
+
+  foreign staged feeds disclosed verbatim (F-W25FP-REV-3
+  precedent):
+    :11268  [vmm_smoke] w24 m fed gen=0 @exits=1
+    :108770 [vmm_smoke] w25fp fed gen=0 @exits=18151
+    inert -- the persona opens /dev/ttyS0 only for the
+    ECHO-off ioctl and never reads the console; the
+    fileio/mmap post-check censuses report the ambient staged
+    streams (`w25fp done: ... stq=250`, `w25fm done: ...
+    stq=83`) and the mount persona's census reports its
+    u64::MAX-absent sentinel fields, byte-identical shape to
+    sibling logs.
+
+  ambient census nonzero classes disclosed verbatim
+  (F-W25SR-REV-3):
+    the w14 virtio-blk/w22/w25 post-check censuses carry REAL
+    nonzeros this run -- the lane's own ext4 mount + inode-op
+    mutations produced genuine guest IO that the device-model
+    census must count:
+      :119639 w14 done: q_live=1 maps=1 bell=1 chains=31
+              empty=17412 in=14 out=11 flush=6 rsec=58 wsec=22
+              ok=31 irq=16 dsc=118
+      :119652 w22 done: img=1 sectors=2176 b2_in=14 b2_rsec=58
+      :119653 w25 done: img=1 out=11 wsec=22 flush=6 wb=9
+      :119654 w14 blk done: en=1 vprog=2 msi=16
+    claimed, not ambient: the mount + create/write/rename/
+    unlink flush paths' own media IO.

@@ -1775,6 +1775,24 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/corr-w25-fsync-dir/**/*.log
 !kernel/logs/corr-w25-fsync-dir/**/*.txt
 
+# w25-vfs-links lane's carrier + gate logs (see
+# kernel/logs/w25-vfs-links/).
+!kernel/logs/w25-vfs-links/**/*.log
+!kernel/logs/w25-vfs-links/**/*.txt
+# rev-w25-futex lane's review evidence (mark slices, source
+# audit, pack re-run, host probe, stage-span measure, sidecar
+# literals) under kernel/logs/rev-w25-futex/.
+!kernel/logs/rev-w25-futex/**/*.log
+!kernel/logs/rev-w25-futex/**/*.txt
+
+# corr-w25-syncfs corrective lane gate logs (paired
+# base-vs-head suite legs + FAILED-name comm) under
+# kernel/logs/corr-w25-syncfs/.
+!kernel/logs/corr-w25-syncfs/**/*.log
+!kernel/logs/corr-w25-syncfs/**/*.txt
+!kernel/logs/ext-timer-correctness/**/*.log
+!kernel/logs/ext-timer-correctness/**/*.txt
+
 # w25-statfs lane's carrier + gate logs (see
 # kernel/logs/w25-statfs/).
 !kernel/logs/w25-statfs/**/*.log

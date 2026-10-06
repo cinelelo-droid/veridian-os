@@ -23,7 +23,7 @@ def item(text, needle):
     raise ValueError(needle)
 
 
-def build(repo, harness, out, pre=False):
+def build(repo, harness, out, pre=False, timer=False):
     repo, harness, out = repo.resolve(), harness.resolve(), out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     inputs, slices = {}, []
@@ -41,11 +41,14 @@ def build(repo, harness, out, pre=False):
     code += f'#[path="{src / "interrupt_witnesses.rs"}"] mod witnesses;\n'
     for rel in ["vmm_smoke/src/boot/consumer.rs", "vmm_smoke/src/boot/ioapic_guest.rs", "vmm_smoke/src/boot/pit.rs", "kernel/src/guest_apic.rs"]:
         read(rel)
-    if pre:
+    if pre and not timer:
         code += 'fn main(){witnesses::run();}\n'
     else:
         code += f'#[path="{repo / "kernel/src/guest_apic.rs"}"] mod guest_apic;\n'
         code += f'#[path="{src / "interrupt_products.rs"}"] mod products;\n'
+        if timer:
+            read("vmm_smoke/src/boot/rtc.rs")
+            code += f'#[path="{src / "timer_products.rs"}"] mod timer_products;\n'
         # Reuse the existing deep-audit hardware/storage facade. Its type
         # visibility is widened only to permit this nested module wrapper.
         # The actual door epilogue and VMX injection-ordering slice execute.
@@ -80,6 +83,9 @@ pub fn snapshot()->String{STATE.with(|s|format!("{:?}/{:?}",s.borrow().vm,s.borr
 pub fn run(){crate::products::legacy_destination_bound();}
 }\n'''
         code += door_code
+        consumer = read("vmm_smoke/src/boot/consumer.rs")
+        arm = ('lapic.write_deadline_at(value, now);' if 'pub fn write_deadline_at(' in consumer
+               else 'lapic.write(con::LAPIC_TSCD_MSR, value);')
         leg = read("vmm_smoke/src/linux_leg.rs")
         section = leg[leg.index("let want_vector = if lapic.pending_nmi()") :]
         pick = section[:section.index("if let Some(vector) = want_vector {")].rstrip()
@@ -109,6 +115,7 @@ pub fn lapic_drain(lapic:&mut con::Lapic,rf:u64,ap_noisy:bool,refused:bool)->Opt
     let mut w16_tick_credit=0; let mut w16_deferred=0; let mut w10_inject_log=0;
 '''
         code += pick + "\n" + lapic_commit + '\nDOOR.with(|d|d.borrow().1)\n}\n'
+        code += 'pub fn arm_at(lapic:&mut con::Lapic,value:u64,now:u64){'+arm+'}\n'
         code += '''pub fn io_drain(ioapic:&mut IoApic,rf:u64,refused:bool)->Option<u8> {
     DOOR.with(|d| *d.borrow_mut()=(refused,None));
     let ap_noisy=false; let mut w15_inj_in_flight=false; let vm_cptr=0;
@@ -120,11 +127,38 @@ pub fn lapic_drain(lapic:&mut con::Lapic,rf:u64,ap_noisy:bool,refused:bool)->Opt
         # This prefix contains the exact two enclosing IF gates and loop.
         # Only close its two outer braces; omit the separate PIC drain.
         code += io_commit + '\n}}\nDOOR.with(|d|d.borrow().1)\n}\n}\n'
-        code += 'fn main(){products::run();}\n'
+        if timer:
+            runtime = read("kernel/src/vm/guest_apic_runtime.rs")
+            writes = runtime[runtime.index("        0x320 => {"):runtime.index("        0x300 if matches!")]
+            slices.append(writes)
+            sleeping = item(runtime, "pub fn sleeping(")
+            tail = sleeping[sleeping.index("    Ok(!legacy"):]
+            slices.append(tail)
+            code += 'mod timer_projection { use crate::{guest_apic::Bus,boot::{consumer as con,pit,rtc,ioapic_guest::IoApic}};\n'
+            code += 'pub fn write(bus:&mut Bus,target:usize,offset:u64,value:u64){let _complete=match offset {\n'+writes+'_=>false,};}\n'
+            code += 'pub fn sleeping(bus:&Bus,cpu:usize,flags:u64,shadow:u64,legacy:bool)->Result<bool,()>{struct Slot{table_slot:usize} let v=Slot{table_slot:cpu};\n'+tail+'\n'
+            # One real arbitration block with shared door occupancy across
+            # LAPIC and IOAPIC. Do not reset the door between these sources.
+            code += '''pub fn drain(lapic:&mut con::Lapic,ioapic:&mut IoApic,rf:u64,ap_noisy:bool,refused:bool)->Option<u8>{
+use crate::projection::{DOOR,vm_inject_interrupt,print,print_u64,print_hex,w23_inj_trace};
+DOOR.with(|d| *d.borrow_mut()=(refused,None));
+let vm_cptr=0;let exits=0;let mut w17_ipi_gate=0;let mut w15_inj_in_flight=false;
+let mut w14_msi_inj=0;let mut w23_src=[0u64;6];let mut w23_inj_log=0;
+let mut w16_tick_credit=0;let mut w16_deferred=0;let mut w10_inject_log=0;
+let mut w11_injects=0;let mut w16_injects=0;let mut w13_injects=0;
+use crate::boot::uart16550;
+'''
+            code += pick+'\n'+lapic_commit+'\n'+io_commit+'\n}}\nDOOR.with(|d|d.borrow().1)\n}\n}\n'
+            code += 'fn main(){timer_products::run('+str(pre).lower()+');}\n'
+            # Visibility changes are restricted to the hardware/door facade.
+            for name in ['DOOR','vm_inject_interrupt','print','print_u64','print_hex','w23_inj_trace']:
+                code = code.replace('static '+name+':','pub(crate) static '+name+':') if name=='DOOR' else code.replace('fn '+name+'(', 'pub(crate) fn '+name+'(')
+        else:
+            code += 'fn main(){products::run();}\n'
     for body in slices:
         assert body in code
     inputs["compiled_exact_slices"] = [hashlib.sha256(s.encode()).hexdigest() for s in slices]
-    for rel in ["pm_tests/virtq_graph_products.rs", "interrupt_witnesses.rs"] + ([] if pre else ["interrupt_products.rs"]):
+    for rel in ["pm_tests/virtq_graph_products.rs", "interrupt_witnesses.rs"] + ([] if pre and not timer else ["interrupt_products.rs"]) + (["timer_products.rs"] if timer else []):
         inputs[str(src / rel)] = hashlib.sha256((src / rel).read_bytes()).hexdigest()
     generated = out / "production-executed.rs"
     generated.write_text(code)
@@ -142,5 +176,6 @@ if __name__ == "__main__":
     p.add_argument("--harness", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--pre", action="store_true")
+    p.add_argument("--timer", action="store_true")
     a = p.parse_args()
-    raise SystemExit(build(a.repo, a.harness, a.out, a.pre))
+    raise SystemExit(build(a.repo, a.harness, a.out, a.pre, a.timer))

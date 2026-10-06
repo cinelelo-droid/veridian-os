@@ -115,17 +115,33 @@ GOAL EVIDENCE (verbatim, carrier log):
       :117619 w14 done: q_live=1 maps=1 bell=1 chains=53
               empty=17033 in=40 out=6 flush=7 rsec=2058
               wsec=12 ok=53 irq=22 dsc=205
-      :117620 w22 done: img=1 sectors=2176 b2_in=40
+      :117627 w22 done: img=1 sectors=2176 b2_in=40
               b2_rsec=2058
-      :117621 w25 done: img=1 out=6 wsec=12 flush=7 wb=4
-      :117622 w14 blk done: en=1 vprog=2 dec=22,0,0,0
+      :117628 w25 done: img=1 out=6 wsec=12 flush=7 wb=4
+      :117629 w14 blk done: en=1 vprog=2 dec=22,0,0,0
               msi=22,0,0,0,0,0
+    (heal corr-w25-syncfs, F-W25FS-REV-1: the three offsets
+    re-derived against the committed carrier -- the recorded
+    pairings were seven lines early and named the w15 blk /
+    w22 b2 staging / w22 img wb rows instead.)
     `wsec=12`/`flush=7`/`wb=4` + `msi=22` are the flush path's
     own media writes -- the VMM recorded real writeback the
     persona's syncfs/sync_file_range doors caused. These are
     the lane's claimed nonzero classes, not ambient noise.
     The siblings' persona census rows stay all-zero post-check
-    (their personas are absent -- inert).
+    -- scoped to the mark-driven persona counters (heal
+    corr-w25-syncfs, F-W25FS-REV-4): the same run's wire
+    carries nonzero ambient/device classes that tick without
+    their personas, and the sweep now names them -- w25gr's
+    getrandom-queue counters (:117698 `rqf=2 rqb=128 rqq=2`,
+    the guest's real early-boot entropy pulls counted by the
+    VMM), w25rtc's device-ambient counters (:117659 `idx=32
+    drd=30 dwr=2 uip=6 bcd=19 sts=5`), and w25mf's u64::MAX
+    never-staged sentinel fields (:117663). The foreign-feed
+    rows w25fp :117664 / w25fm :117665 likewise carry
+    `img=1` + `stq=250`/`stq=66` nonzeros (the staged
+    streams disclosed above). Inert stays true only of the
+    staged personas' own mark-driven rows.
 
 GATES (verbatim tails):
 

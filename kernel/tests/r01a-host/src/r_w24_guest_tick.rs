@@ -122,7 +122,7 @@ mod tests {
             "pub fn deadline_armed(&self) -> bool",
             "pub fn tsc_deadline(&self) -> u64",
             "pub fn tsc_fires(&self) -> u64",
-            "&& guest_tsc() >= self.tsc_deadline",
+            "self.tsc_deadline != 0 && now >= self.tsc_deadline", /* heal (integrator, ext-timer union): comparator refactored to tick_at(now) with now = guest_tsc(); needle re-anchored to the same one-shot check */
             "self.tsc_fires += 1;",
         ] {
             assert!(consumer.contains(needle), "consumer missing {needle}");
