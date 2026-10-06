@@ -11770,6 +11770,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_landlock", /* Re-aim (corr-w25-landlock): corr pin mod admitted sorted */
         "r_corr_w25_memfd_seal", /* Re-aim (corr-w25-memfd-seal): corr pin mod admitted sorted */
         "r_corr_w25_mmap_fault", /* Re-aim (corr-w25-mmap-fault): corr pin mod admitted sorted */
+        "r_corr_w25_mremap", /* Re-aim (corr-w25-mremap): corr pin mod admitted sorted */
         "r_corr_w25_mount_api", /* Re-aim (corr-w25-mount-api): corr pin mod admitted sorted */
         "r_corr_w25_mount_fs", /* Re-aim (corr-w25-mount-fs): corr pin mod admitted sorted */
         "r_corr_w25_netlink_route", /* Re-aim (corr-w25-netlink-route): corr pin mod admitted sorted */
@@ -13539,6 +13540,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-madvise |", /* Re-aim (w25-madvise): this lane's ledger row admitted pair-adjacent to w25-mremap */
         "| w25-mremap-rev |", /* Re-aim (rev-w25-mremap): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-madvise-rev |", /* Re-aim (rev-w25-madvise): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-mremap |", /* Re-aim (corr-w25-mremap): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-netlink-route |", /* Re-aim (w25-netlink-route): this lane's ledger row admitted sorted */
         "| w25-netlink-route-rev |", /* Re-aim (rev-w25-netlink-route): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-netlink-route |", /* Re-aim (corr-w25-netlink-route): corr ledger row admitted sorted (pair-adjacent to the review row) */
@@ -26139,3 +26141,26 @@ pub mod r_w25_ppoll;
 // successor_admits hatch.
 /* Re-aim (rev-w25-madvise): this lane's END decl */
 pub mod r_rev_w25_madvise;
+// LANE corr-w25-mremap -- the corrective lane closing the
+// three findings of rev-w25-mremap
+// (docs/tracku/reviews/w25-mremap.md, REVISE --
+// 0C/0M/2m/1nn; branched off origin/wave1/integration tip
+// 336d76130 -- the tip carrying this review's own merge
+// 05461c5d2): the inverted comm direction is re-filed
+// honestly (comm-head-only.txt carries the 12 true
+// head-only lines, comm-healed.txt empty), the
+// host-verify overclaim is scoped to what a real kernel
+// produces (same-size MAYMOVE returns the old VA; the
+// wire's mov relocation is veridian-specific), and the
+// sibling-census sweep names w25rtc's ambient counters +
+// w25mf's sentinel ledgers. Corr doc
+// docs/tracku/CORR_W25_MREMAP.md; sidecar
+// kernel/logs/solo-integration/corr-w25-mremap.cmd.txt;
+// gate logs kernel/logs/corr-w25-mremap/*; gitignore
+// !kernel/logs/corr-w25-mremap/**/*.{log,txt}. TRACK-U
+// +1 END row | corr-w25-mremap |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (corr-w25-mremap): this lane's END decl */
+pub mod r_corr_w25_mremap;
+

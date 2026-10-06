@@ -373,3 +373,30 @@ Expected-red pins this lane adds:
 `defect_n_w25mr_rev3_sibling_census_zeroed` -- all
 asserting the FIXED states above, red until the
 corrective lane lands them.
+
+## Corrective addendum (corr-w25-mremap)
+
+The corrective lane `corr/w25-mremap` (PR `corr-w25-mremap:
+x3`) closed all three findings. The findings above stand
+verbatim -- they describe the record as it existed at
+review time; the closures below describe the committed
+state after corr-w25-mremap landed.
+
+| id | status | closure |
+|----|--------|---------|
+| F-W25MR-REV-1 | CLOSED | The comm direction is honest: `kernel/logs/w25-mremap/comm-head-only.txt` carries exactly the 12 true head-only lines (recomputed `comm -23` of the two committed suite failed lists, asserted line-equal in-pin) and `comm-healed.txt` is empty (the `comm -13` direction names nothing). The impl sidecar's SECOND PASS records the honest direction, files the 12 under their two true classes (4 stage_span-family armed-literal displacements + 8 review_bookkeeping dirty-tree scope trips), and discloses the earlier serial base re-run as circular evidence. The inverted record's literals are gone from the sidecar. |
+| F-W25MR-REV-2 | CLOSED | The host-verification claim is scoped to the verdicts a real Linux host can reach: a same-size `mremap(.., MREMAP_MAYMOVE)` returns the old VA on the 6.8 host kernel (re-verified by the corr lane's re-compiled in-pin probe; `MREMAP_DONTUNMAP` same-size still relocates with the old VMA zero-refaulting), so the persona's `mov` verdict (`nva != map`) cannot print on the host -- the persona parks there, and the wire's `mov` relocation is recorded as a veridian-specific kernel choice. |
+| F-W25MR-REV-3 | CLOSED | The census sweep is scoped to mark-driven censuses and names both exceptions verbatim: `w25rtc done:` carries device-ambient nonzero counters (idx=32 drd=30 dwr=2 uip=6 bcd=19 sts=5) and `w25mf done:` carries u64::MAX sentinel ledgers -- both re-parsed off the frozen carrier in-pin. |
+
+Defect pins: the three `defect_*_w25mr_rev*` pins in
+`kernel/tests/r01a-host/src/r_rev_w25_mremap.rs` asserted
+the FIXED states and were red on the integration tip;
+corr-w25-mremap flips all three green without touching
+the review pin file or this report's findings. The corr
+lane's own pin file `r_corr_w25_mremap.rs` re-derives
+each healed state host-side (comm sets recomputed from
+the committed suite failed lists; the mremap host probe
+re-compiled and re-run; the carrier census lines
+re-parsed) and guards the corr delta to record surfaces.
+Corr doc: `docs/tracku/CORR_W25_MREMAP.md`; sidecar:
+`kernel/logs/solo-integration/corr-w25-mremap.cmd.txt`.
