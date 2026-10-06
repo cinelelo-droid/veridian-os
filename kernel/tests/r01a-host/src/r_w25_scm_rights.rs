@@ -657,7 +657,7 @@ mod tests {
         // w25-mremap union re-aim (4067 -> 4068 -> 4069 after
         // the w25-madvise union); the lane + integrator clauses
         // are preserved verbatim upstream.
-        for needle in ["limit: 4069", "base: 3888", "Re-aim (w25-scm-rights"] {
+        for needle in ["limit: 4073", "base: 3888", "Re-aim (w25-scm-rights"] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
         // The lane-tip measure (160 PT_LOAD = demand 177, limit

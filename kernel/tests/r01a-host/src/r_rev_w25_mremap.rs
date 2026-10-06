@@ -416,19 +416,19 @@ mod tests {
         // 44 unguarded arms = 22 stages x 2 sites.
         assert_eq!(count(&leg, ".contains(\"w25mr "), 44, "arm count drifted");
         // heal (integrator): arm-site line numbers drifted under
-        // the w25-scm-rights + w25-madvise + w25-ppoll union
-        // appends (18647 -> 18769, 24607 -> 24869).
+        // the w25-scm-rights + w25-madvise + w25-ppoll + ext-interrupt
+        // + w25-fsync-dir union appends (18647 -> 18769 -> 18878,
+        // 24607 -> 24869 -> 25094; tails 18836 -> 18945,
+        // 24936 -> 25161).
         for (site, first, last) in [
-            (18769usize, "w25mr ini ", "w25mr all "),
-            (24869, "w25mr ini ", "w25mr all "),
+            (18878usize, "w25mr ini ", "w25mr all "),
+            (25094, "w25mr ini ", "w25mr all "),
         ] {
             assert!(
                 line_at(&leg, site).contains(first),
                 "{site} not the {first} arm"
             );
-            // heal (integrator): tail arm-site literals re-based on
-            // the drifted first sites (+67 rows each).
-            assert!(line_at(&leg, if site == 18769 { 18836 } else { 24936 }).contains(last));
+            assert!(line_at(&leg, if site == 18878 { 18945 } else { 25161 }).contains(last));
         }
         assert!(
             leg.contains("fn w25mr_dec_field(line: &str, name: &str) -> u64"),
@@ -516,7 +516,7 @@ mod tests {
         // heal (integrator): armed literal superseded by the
         // w25-madvise union re-aim (4068 -> 4069); the recorded
         // merge-point literal at at(MERGE) below stays 4068.
-        for needle in ["limit: 4069", "base: 3888", "Re-aim (w25-mremap"] {
+        for needle in ["limit: 4073", "base: 3888", "Re-aim (w25-mremap"] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
         for needle in [

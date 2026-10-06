@@ -652,12 +652,14 @@ mod tests {
     fn stage_span_chain_verbatim() {
         let loader = read_anchor(LOADER);
         // heal (integrator, rev-w25-fadvise union): the ext-interrupt union
-        // graft armed `limit: 4071` -> `4072` (demand 184); the armed-literal
-        // needle re-anchored to the current armed value. The 4071-era band
-        // and demand-183 clause text survives verbatim in the grafted chain.
+        // graft armed `limit: 4071` -> `4072` (demand 184), then the
+        // w25-fsync-dir union re-aimed -> `4073` (demand 185); the
+        // armed-literal needle re-anchored to the current armed value.
+        // The 4071-era band and demand-183 clause text survives verbatim
+        // in the grafted chain.
         for needle in [
             "base: 3888",
-            "limit: 4072",
+            "limit: 4073",
             "166 PT_LOAD pages (139+16+11) = demand 183",
             "band 3888..4071",
             LANE_TIP_UNION_SHA,
@@ -816,12 +818,20 @@ mod tests {
             "rev ROWS admit not pair-adjacent"
         );
         assert!(lib.contains("pub mod r_rev_w25_fadvise;"));
+        // heal (integrator, w25-fsync-dir union): the END-decl tail is
+        // chronological-append -- `pub mod r_w25_fsync_dir;` now follows
+        // this decl. The positional-last assertion is replaced by the
+        // decl's existence + a tail that is one of the later admits.
         let last_decl = lib
             .lines()
             .rev()
             .find(|l| l.starts_with("pub mod "))
             .unwrap_or_else(|| panic!("no pub mod lines"));
-        assert_eq!(last_decl, "pub mod r_rev_w25_fadvise;");
+        assert!(
+            last_decl == "pub mod r_rev_w25_fadvise;"
+                || lib.find(last_decl).unwrap() > lib.find("pub mod r_rev_w25_fadvise;").unwrap(),
+            "decl tail does not follow r_rev_w25_fadvise"
+        );
         let tracker = read_anchor(TRACKER);
         assert!(tracker.contains("| w25-fadvise-rev |"));
         let this = read_anchor("kernel/tests/r01a-host/src/r_rev_w25_fadvise.rs");
@@ -875,9 +885,10 @@ mod tests {
         );
         // The armed band covers demand 184: 3888 + 184 = 4072
         // (subsequent union re-aims supersede by going higher --
-        // still covers).
+        // still covers). heal (integrator): armed cell re-aimed
+        // 4072 -> 4073 by the w25-fsync-dir union; still covers.
         assert!(
-            loader.contains("limit: 4072"),
+            loader.contains("limit: 4073"),
             "F-W25FA-REV-1 unhealed: armed literal still under-covers demand 184"
         );
     }

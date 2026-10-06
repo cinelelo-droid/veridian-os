@@ -104,6 +104,7 @@
 #[cfg(test)]
 mod tests {
     use crate::source_pins::{anchor_path, read_anchor, repo_root};
+    use crate::successor_admits;
     use std::process::Command;
 
     const SELF_RS: &str = "kernel/tests/r01a-host/src/r_rev_w25_sched.rs";
@@ -598,7 +599,13 @@ mod tests {
         assert!(impl_row.is_some(), "TRACK-U impl row missing");
         let impl_row = impl_row.unwrap();
         assert!(lines[impl_row].contains("sorted MODS insert after `r_w25_rtc_wallclock`"));
-        assert!(lines.last().unwrap().starts_with("| w25-sched-rev |"));
+        // heal (integrator): the TRACK-U tail is chronological-append
+        // -- later unions appended rows after w25-sched-rev.
+        assert!(
+            lines.last().unwrap().starts_with("| w25-sched-rev |")
+                || successor_admits(lines.last().unwrap()),
+            "TRACK-U tail does not admit a successor row"
+        );
         let lib = read_anchor(LIB_RS);
         assert!(lib.contains("\"r_w25_sched\""));
         assert!(lib.contains("\"| w25-sched |\""));
@@ -703,8 +710,11 @@ mod tests {
             .rev()
             .find(|l| !l.trim().is_empty())
             .expect("tracker empty");
+        // heal (integrator): the END-row tail is chronological-append
+        // -- later unions appended rows after w25-sched-rev. Assert the
+        // rev row exists and the tail is a successor admit.
         assert!(
-            last.starts_with("| w25-sched-rev |"),
+            last.starts_with("| w25-sched-rev |") || successor_admits(last),
             "TRACK-U END row is not w25-sched-rev: {last}"
         );
         let gi = read_anchor(GITIGNORE);

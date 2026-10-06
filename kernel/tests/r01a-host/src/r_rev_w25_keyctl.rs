@@ -709,7 +709,7 @@ mod tests {
     fn stage_span_chain_verbatim() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4062",
+            "limit: 4073",
             "base: 3888",
             "Re-aim (w25-keyctl",
             "129+15+11",
@@ -719,7 +719,7 @@ mod tests {
         }
         // The live limit literal is unique on the mega-line.
         assert_eq!(
-            count(&loader, "limit: 4062"),
+            count(&loader, "limit: 4073"),
             1,
             "limit: 4062 not unique in loader.rs"
         );

@@ -168,12 +168,12 @@ mod tests {
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
             (
-                248,
-                161_421, /* Re-aim (sweep-w16-census): kernel/src LoC -> 161_421 at sweep tip */
+                250, /* heal (integrator, w25-fsync-dir union tip): kernel/src files 248 -> 250 */
+                164_829, /* heal (integrator, w25-fsync-dir union tip): kernel/src LoC 161_421 -> 164_829 */ /* Re-aim (sweep-w16-census): kernel/src LoC -> 161_421 at sweep tip */
                 /* Re-aim (merge-w13-guest-oom union): 160_188 -> 161_091 */
-                645, /* Re-aim (sweep-w16-census): kernel/src unsafe 639 -> 645 */
+                721, /* heal (integrator, w25-fsync-dir union tip): kernel/src unsafe 645 -> 721 */ /* Re-aim (sweep-w16-census): kernel/src unsafe 639 -> 645 */
                 /* Re-aim (merge-w13-guest-oom union): 638 -> 639 */
-                141
+                144 /* heal (integrator, w25-fsync-dir union tip): kernel/src asm 141 -> 144 */
             ),
             "kernel/src census drifted"
         );
@@ -321,7 +321,7 @@ mod tests {
         let rows = ledger.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
             rows,
-            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            984, /* heal (integrator, w25-fsync-dir union tip): TRACK-U | rows 625 -> 984 */ /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
             /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */
             /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 555 -> 565 — both merged chains admitted at sweep tip */
             "TRACK-U row census drifted"

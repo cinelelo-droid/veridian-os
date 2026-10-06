@@ -561,7 +561,10 @@ mod tests {
     #[test]
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
-        for needle in ["limit: 4071", "base: 3888", "Re-aim (w25-fadvise"] {
+        // heal (integrator): armed literal 4071 superseded by the
+        // w25-fsync-dir union re-aim -> 4073 (ext-interrupt graft
+        // 4072 in between); the fadvise clause below stays verbatim.
+        for needle in ["limit: 4073", "base: 3888", "Re-aim (w25-fadvise"] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
         assert!(

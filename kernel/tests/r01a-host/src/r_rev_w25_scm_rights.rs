@@ -789,7 +789,7 @@ mod tests {
             // heal (integrator): armed literal superseded by the
             // w25-mremap + w25-madvise union re-aims (4067 ->
             // 4068 -> 4069); clauses preserved verbatim upstream.
-            "limit: 4069",
+            "limit: 4073",
             "Re-aim (w25-scm-rights union",
             "Re-aim (integrator, w25-scm-rights union)",
             "160 PT_LOAD pages (134+15+11) = demand 177",
@@ -906,7 +906,7 @@ mod tests {
             "w25_recvmsg(b",
             // heal (integrator): impl pin's armed-literal needle
             // re-binds the mremap+madvise-superseded 4069.
-            "limit: 4069",
+            "limit: 4073",
             "base: 3888",
             "160 PT_LOAD pages (134+15+11) = demand 177",
             "162 PT_LOAD pages (135+16+11) = demand 179",

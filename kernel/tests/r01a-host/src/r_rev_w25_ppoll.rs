@@ -452,17 +452,20 @@ mod tests {
         assert_eq!(count(&leg, ".contains(\"w25pp "), 42, "arm count drifted");
         // heal (integrator): arm-site literals drifted under the
         // fadvise union (18911 -> 18967, 25007 -> 25126; tails
-        // 18976 -> 19032, 25072 -> 25191).
+        // 18976 -> 19032, 25072 -> 25191), then again under the
+        // ext-interrupt + w25-fsync-dir union appends (18967 ->
+        // 19020, 25126 -> 25232; tails 19032 -> 19085,
+        // 25191 -> 25297).
         for (site, first, last) in [
-            (18967usize, "w25pp ini ", "w25pp all "),
-            (25126, "w25pp ini ", "w25pp all "),
+            (19020usize, "w25pp ini ", "w25pp all "),
+            (25232, "w25pp ini ", "w25pp all "),
         ] {
             assert!(
                 line_at(&leg, site).contains(first),
                 "{site} not the {first} arm"
             );
             assert!(
-                line_at(&leg, if site == 18967 { 19032 } else { 25191 }).contains(last),
+                line_at(&leg, if site == 19020 { 19085 } else { 25297 }).contains(last),
                 "{site} block tail not the {last} arm"
             );
         }
@@ -577,9 +580,10 @@ mod tests {
     fn stage_span_chain_verbatim() {
         let loader = read_anchor(LOADER_RS);
         // heal (integrator): armed literal 4069 superseded by the
-        // w25-fadvise union re-aim -> 4071 (the ppoll clause
-        // literals below stay verbatim in-chain).
-        for needle in ["limit: 4071", "base: 3888", "Re-aim (w25-ppoll"] {
+        // w25-fadvise union re-aim -> 4071 -> 4073 (ext-interrupt
+        // graft 4072, w25-fsync-dir union re-aim 4073); the ppoll
+        // clause literals below stay verbatim in-chain.
+        for needle in ["limit: 4073", "base: 3888", "Re-aim (w25-ppoll"] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
         for needle in [
@@ -833,9 +837,10 @@ mod tests {
             loader.contains(TIP_ELF_SHA),
             "F-W25PP-REV-1 unhealed: true merged-tip ELF sha not recorded"
         );
-        // FIXED: the armed literal covers demand 183.
+        // FIXED: the armed literal covers demand 183 (heal: the
+        // armed cell has since re-aimed 4071 -> 4073; still covers).
         assert!(
-            loader.contains("limit: 4071"),
+            loader.contains("limit: 4073"),
             "F-W25PP-REV-1 unhealed: armed literal still under-covers"
         );
         // FIXED: 0cc0094f is no longer attributed "merged-tip".

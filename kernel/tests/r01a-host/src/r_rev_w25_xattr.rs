@@ -725,7 +725,7 @@ mod tests {
     fn stage_span_chain_verbatim() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4064",
+            "limit: 4073",
             "base: 3888",
             "Re-aim (w25-xattr union",
             "158 PT_LOAD pages (132+15+11) = demand 175",
@@ -1041,7 +1041,7 @@ mod tests {
         // Re-anchor the premises: the armed literal + clause body
         // still live on the mega-line.
         for needle in [
-            "limit: 4064",
+            "limit: 4073",
             "Re-aim (w25-xattr union",
             "ext-virtq",
             "97f0477c1c8099c74e3a56f8b12f84ea27466957a5868b62e9f8302e2b3aabcc",
