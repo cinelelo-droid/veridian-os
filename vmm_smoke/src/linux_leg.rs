@@ -11036,6 +11036,24 @@ fn w25cp_dec_field(line: &str, name: &str) -> u64 {
     v
 }
 
+/// W25 (xattr): parse `name=<decimal>` out of a census mark
+/// line (the persona's verbatim ledger fields); 0 when the
+/// field is absent. Same shape as w25cp_dec_field, kept
+/// lane-local so each lane's machinery pins stay independent.
+fn w25xa_dec_field(line: &str, name: &str) -> u64 {
+    let bytes = line.as_bytes();
+    let Some(off) = line.find(name) else {
+        return 0;
+    };
+    let mut v = 0u64;
+    let mut i = off + name.len();
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        v = v * 10 + (bytes[i] - b'0') as u64;
+        i += 1;
+    }
+    v
+}
+
 /// The run leg: returns after the guest halts/shuts down, the bound
 /// trips, or the count of named wedge exits crosses their caps.
 pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
@@ -13519,6 +13537,51 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25cp_cg = 0u64;
     let mut w25cp_cs = 0u64;
     let mut w25cp_pc = 0u64;
+    // W25 (xattr): the extended-attributes persona's stage
+    // marks (`w25xa <stage>`). ini = persona identity; mnt =
+    // the tmpfs attach under test; sd = the seeded file +
+    // symlink; set = the user.w25xa write; get = the size
+    // probe + byte-exact read; up2 = the update-in-place
+    // re-set + verify; lst = listxattr name hit; eno = the
+    // absent-file -ENOENT; ndt = the absent-name -ENODATA;
+    // crp = the XATTR_CREATE/-EEXIST + XATTR_REPLACE/-ENODATA
+    // flags pair; lsu = the user.*-on-symlink VFS bound;
+    // lnk = the trusted.* link-not-target trio; fds = the f*
+    // fd doors; rmv/lrm/frm = the removexattr/lremovexattr/
+    // fremovexattr legs each followed by the -ENODATA verify;
+    // cls = the umount teardown; cnt = the sx/gx/lx/rx
+    // per-family call ledger; all = aggregate; `bnd` is the
+    // -ENOSYS/-EPERM refusal mark (a zero is the refusal door
+    // never having fired). Every mark emits AFTER its own rc
+    // check carrying the rc verbatim -- a zero is a stage the
+    // wire never saw.
+    let mut w25xa_ini = 0u64;
+    let mut w25xa_mnt = 0u64;
+    let mut w25xa_sd = 0u64;
+    let mut w25xa_set = 0u64;
+    let mut w25xa_get = 0u64;
+    let mut w25xa_up2 = 0u64;
+    let mut w25xa_lst = 0u64;
+    let mut w25xa_eno = 0u64;
+    let mut w25xa_ndt = 0u64;
+    let mut w25xa_crp = 0u64;
+    let mut w25xa_lsu = 0u64;
+    let mut w25xa_lnk = 0u64;
+    let mut w25xa_fds = 0u64;
+    let mut w25xa_rmv = 0u64;
+    let mut w25xa_lrm = 0u64;
+    let mut w25xa_frm = 0u64;
+    let mut w25xa_bnd = 0u64;
+    let mut w25xa_cls = 0u64;
+    let mut w25xa_cnt = 0u64;
+    let mut w25xa_all = 0u64;
+    // The cnt mark's sx=/gx=/lx=/rx= fields accumulated
+    // verbatim -- the census' own per-family call ledgers the
+    // done line binds.
+    let mut w25xa_sx = 0u64;
+    let mut w25xa_gx = 0u64;
+    let mut w25xa_lx = 0u64;
+    let mut w25xa_rx = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -18041,6 +18104,83 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25cp all ") {
                                             w25cp_all += 1;
+                                        }
+
+                                        // W25 (xattr): the
+                                        // extended-attributes
+                                        // persona's stage
+                                        // marks (`w25xa
+                                        // <stage>`) -- every
+                                        // mark emits AFTER
+                                        // its own rc check,
+                                        // so no fail-mark
+                                        // exclusion exists;
+                                        // `bnd` counts the
+                                        // -ENOSYS/-EPERM
+                                        // refusal doors.
+                                        if uart.line(n).contains("w25xa ini ") {
+                                            w25xa_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25xa mnt ") {
+                                            w25xa_mnt += 1;
+                                        }
+                                        if uart.line(n).contains("w25xa sd ") {
+                                            w25xa_sd += 1;
+                                        }
+                                        if uart.line(n).contains("w25xa set ") {
+                                            w25xa_set += 1;
+                                        }
+                                        if uart.line(n).contains("w25xa get ") {
+                                            w25xa_get += 1;
+                                        }
+                                        if uart.line(n).contains("w25xa up2 ") {
+                                            w25xa_up2 += 1;
+                                        }
+                                        if uart.line(n).contains("w25xa lst ") {
+                                            w25xa_lst += 1;
+                                        }
+                                        if uart.line(n).contains("w25xa eno ") {
+                                            w25xa_eno += 1;
+                                        }
+                                        if uart.line(n).contains("w25xa ndt ") {
+                                            w25xa_ndt += 1;
+                                        }
+                                        if uart.line(n).contains("w25xa crp ") {
+                                            w25xa_crp += 1;
+                                        }
+                                        if uart.line(n).contains("w25xa lsu ") {
+                                            w25xa_lsu += 1;
+                                        }
+                                        if uart.line(n).contains("w25xa lnk ") {
+                                            w25xa_lnk += 1;
+                                        }
+                                        if uart.line(n).contains("w25xa fds ") {
+                                            w25xa_fds += 1;
+                                        }
+                                        if uart.line(n).contains("w25xa rmv ") {
+                                            w25xa_rmv += 1;
+                                        }
+                                        if uart.line(n).contains("w25xa lrm ") {
+                                            w25xa_lrm += 1;
+                                        }
+                                        if uart.line(n).contains("w25xa frm ") {
+                                            w25xa_frm += 1;
+                                        }
+                                        if uart.line(n).contains("w25xa bnd ") {
+                                            w25xa_bnd += 1;
+                                        }
+                                        if uart.line(n).contains("w25xa cls ") {
+                                            w25xa_cls += 1;
+                                        }
+                                        if uart.line(n).contains("w25xa cnt ") {
+                                            w25xa_cnt += 1;
+                                            w25xa_sx += w25xa_dec_field(uart.line(n), "sx=");
+                                            w25xa_gx += w25xa_dec_field(uart.line(n), "gx=");
+                                            w25xa_lx += w25xa_dec_field(uart.line(n), "lx=");
+                                            w25xa_rx += w25xa_dec_field(uart.line(n), "rx=");
+                                        }
+                                        if uart.line(n).contains("w25xa all ") {
+                                            w25xa_all += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -23662,6 +23802,76 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25cp all ") {
             w25cp_all += 1;
         }
+
+        // W25 (xattr): the extended-attributes persona's stage
+        // marks (`w25xa <stage>`), tail-flush mirror of the
+        // THR-line arm -- every mark emits after its own rc
+        // check, so no fail-mark exclusion exists; `bnd` counts
+        // the -ENOSYS/-EPERM refusal doors.
+        if uart.line(uart.pending()).contains("w25xa ini ") {
+            w25xa_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25xa mnt ") {
+            w25xa_mnt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25xa sd ") {
+            w25xa_sd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25xa set ") {
+            w25xa_set += 1;
+        }
+        if uart.line(uart.pending()).contains("w25xa get ") {
+            w25xa_get += 1;
+        }
+        if uart.line(uart.pending()).contains("w25xa up2 ") {
+            w25xa_up2 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25xa lst ") {
+            w25xa_lst += 1;
+        }
+        if uart.line(uart.pending()).contains("w25xa eno ") {
+            w25xa_eno += 1;
+        }
+        if uart.line(uart.pending()).contains("w25xa ndt ") {
+            w25xa_ndt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25xa crp ") {
+            w25xa_crp += 1;
+        }
+        if uart.line(uart.pending()).contains("w25xa lsu ") {
+            w25xa_lsu += 1;
+        }
+        if uart.line(uart.pending()).contains("w25xa lnk ") {
+            w25xa_lnk += 1;
+        }
+        if uart.line(uart.pending()).contains("w25xa fds ") {
+            w25xa_fds += 1;
+        }
+        if uart.line(uart.pending()).contains("w25xa rmv ") {
+            w25xa_rmv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25xa lrm ") {
+            w25xa_lrm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25xa frm ") {
+            w25xa_frm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25xa bnd ") {
+            w25xa_bnd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25xa cls ") {
+            w25xa_cls += 1;
+        }
+        if uart.line(uart.pending()).contains("w25xa cnt ") {
+            w25xa_cnt += 1;
+            w25xa_sx += w25xa_dec_field(uart.line(uart.pending()), "sx=");
+            w25xa_gx += w25xa_dec_field(uart.line(uart.pending()), "gx=");
+            w25xa_lx += w25xa_dec_field(uart.line(uart.pending()), "lx=");
+            w25xa_rx += w25xa_dec_field(uart.line(uart.pending()), "rx=");
+        }
+        if uart.line(uart.pending()).contains("w25xa all ") {
+            w25xa_all += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -26122,6 +26332,66 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25cp_cs);
     print(" pc=");
     print_u64(w25cp_pc);
+    print("\n");
+
+    // W25 (xattr): per-stage marker census for the extended-
+    // attributes persona (ini = persona identity, mnt = the
+    // tmpfs attach, sd = the seeded file+symlink, set/get/up2/
+    // lst = the write/read/update/list legs, eno/ndt/crp = the
+    // refusal doors, lsu = the user.*-on-symlink bound, lnk =
+    // the link-not-target trio, fds = the fd doors, rmv/lrm/
+    // frm = the remove legs, bnd = the -ENOSYS/-EPERM refusal
+    // door count, cls = the umount teardown, cnt = the call
+    // ledger, all = aggregate). sx/gx/lx/rx are the cnt mark's
+    // verbatim per-family call-count fields.
+    print("[vmm_smoke] w25xa done: ini=");
+    print_u64(w25xa_ini);
+    print(" mnt=");
+    print_u64(w25xa_mnt);
+    print(" sd=");
+    print_u64(w25xa_sd);
+    print(" set=");
+    print_u64(w25xa_set);
+    print(" get=");
+    print_u64(w25xa_get);
+    print(" up2=");
+    print_u64(w25xa_up2);
+    print(" lst=");
+    print_u64(w25xa_lst);
+    print(" eno=");
+    print_u64(w25xa_eno);
+    print(" ndt=");
+    print_u64(w25xa_ndt);
+    print(" crp=");
+    print_u64(w25xa_crp);
+    print(" lsu=");
+    print_u64(w25xa_lsu);
+    print(" lnk=");
+    print_u64(w25xa_lnk);
+    print(" fds=");
+    print_u64(w25xa_fds);
+    print(" rmv=");
+    print_u64(w25xa_rmv);
+    print(" lrm=");
+    print_u64(w25xa_lrm);
+    print(" frm=");
+    print_u64(w25xa_frm);
+    print(" bnd=");
+    print_u64(w25xa_bnd);
+    print(" cls=");
+    print_u64(w25xa_cls);
+    print(" cnt=");
+    print_u64(w25xa_cnt);
+    print(" all=");
+    print_u64(w25xa_all);
+    print(" sx=");
+    print_u64(w25xa_sx);
+    print(" gx=");
+    print_u64(w25xa_gx);
+    print(" lx=");
+    print_u64(w25xa_lx);
+    print(" rx=");
+    print_u64(w25xa_rx);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged
