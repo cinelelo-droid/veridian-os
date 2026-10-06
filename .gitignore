@@ -1722,3 +1722,5 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/rev-w25-ppoll/).
 !kernel/logs/rev-w25-ppoll/**/*.log
 !kernel/logs/rev-w25-ppoll/**/*.txt
+!kernel/logs/ext-interrupt-correctness/**/*.log
+!kernel/logs/ext-interrupt-correctness/**/*.txt

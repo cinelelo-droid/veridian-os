@@ -1,0 +1,16 @@
+{
+  "/workspace/veridian-os/kernel/tests/r01a-host/src/interrupt_witnesses.rs": "9905ce2bdcfe05dacf8939cbeabe8e7659da34860946b0aab708934bf0c55e58",
+  "/workspace/veridian-os/kernel/tests/r01a-host/src/pm_tests/virtq_graph_products.rs": "3a73b4260c8c0bbdbff5322e83ef3b91256e31fc3e30d7e2102541c1a0d71d95",
+  "compiled_exact_slices": [],
+  "compiler_config": [
+    "nightly-2026-09-02",
+    "--edition=2024",
+    "--cfg feature=\"hypervisor-vmx\"",
+    "-O"
+  ],
+  "generated_compiler_input_sha256": "0f7eabc836007f7b60b320ef1e89dce6c727bde1f723f4c126e22e4de1a89844",
+  "kernel/src/guest_apic.rs": "f6ee4dfe2cb027db3634f396148d083168609c5a30b61681eb31d5e00496b59e",
+  "vmm_smoke/src/boot/consumer.rs": "d00eb8abf686cd0c3c08bde4cd7b001ec58778be1e866395cc742248192f80c9",
+  "vmm_smoke/src/boot/ioapic_guest.rs": "6b7701df2da8ce3d64e7a74f906f86f50430b0f489c5555e7cfedd76c9134f56",
+  "vmm_smoke/src/boot/pit.rs": "7fba74201cede6ac19200bfaafda4af4365cf5f5c6dbe62ea416dd4036b178c7"
+}

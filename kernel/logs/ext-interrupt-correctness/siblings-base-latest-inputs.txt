@@ -1,0 +1,27 @@
+{
+  "/tmp/ext-cap-base/kernel/tests/r01a-host/src/lib.rs": "843c07082aee76c0c6c544f499891893376189a2378dea7317fb5a2ebede3e15",
+  "/tmp/ext-cap-base/kernel/tests/r01a-host/src/r_corr_w10_guest_tick.rs": "536630eeaf4e55db03f14372bd8894b33036b3d11d819647db518e3b1d23358c",
+  "/tmp/ext-cap-base/kernel/tests/r01a-host/src/r_corr_w11_hpet_ioapic.rs": "fb99df525f658da93e39835619ad78cc6bf664b62b53a6cd7b5a2d9e813e2c72",
+  "/tmp/ext-cap-base/kernel/tests/r01a-host/src/r_corr_w12_pit_rtc.rs": "0aeee2702ac2114b502c8ecdf0e9dcc29c7a30ba22c90b37ee3602865eb53cac",
+  "/tmp/ext-cap-base/kernel/tests/r01a-host/src/r_corr_w13_self_ipi.rs": "fa46ab60e41b204f52caef616dcff4597f2af17297eb06c6975631f3f4351381",
+  "/tmp/ext-cap-base/kernel/tests/r01a-host/src/r_corr_w24_guest_tick.rs": "f354a233c55274e2631ce7cb9a94e97e282dca1871e0038038e260d2d983040d",
+  "/tmp/ext-cap-base/kernel/tests/r01a-host/src/r_w10_guest_tick.rs": "4f092daade29526ce2b1d6e0a40bead0283eb19673cfab90e4d100406b1bad0b",
+  "/tmp/ext-cap-base/kernel/tests/r01a-host/src/r_w11_hpet_ioapic.rs": "e03ae93ebaf3456ac99be16268f628ef6496448583a27842a6a62d18e1907890",
+  "/tmp/ext-cap-base/kernel/tests/r01a-host/src/r_w12_pit_rtc.rs": "9a5cac240608f91d9d36bcfab3d360ee4b740745170e41d31e4fdb09508638bc",
+  "/tmp/ext-cap-base/kernel/tests/r01a-host/src/r_w13_self_ipi.rs": "e5054bc4c92c8f73818e845b382611e5ffe3304fa179eaa23145537f54ef40da",
+  "/tmp/ext-cap-base/kernel/tests/r01a-host/src/r_w24_guest_tick.rs": "fe9d10a2b5b0de327e4353532c93d59ba48943696ef2b12a2f2c6e3066135630",
+  "bound": "selected pins only; every unrelated host module omitted; full paired red sets unavailable",
+  "exact_successor_body_sha256": "ba6e54eeb72a278e63ad8680c8bfa069bffd6eb897b8afebbc41e206d956be46",
+  "selected_modules": [
+    "r_w10_guest_tick",
+    "r_corr_w10_guest_tick",
+    "r_w11_hpet_ioapic",
+    "r_corr_w11_hpet_ioapic",
+    "r_w12_pit_rtc",
+    "r_corr_w12_pit_rtc",
+    "r_w13_self_ipi",
+    "r_corr_w13_self_ipi",
+    "r_w24_guest_tick",
+    "r_corr_w24_guest_tick"
+  ]
+}

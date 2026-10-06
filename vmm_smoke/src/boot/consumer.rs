@@ -1312,45 +1312,61 @@ impl Lapic {
         }
     }
 
-    /// xAPIC DCR divisor — encodings 0..7 → 2,4,8,16,32,64,128,1.
+    /// xAPIC DCR divisor selected by architectural bits 3, 1, 0.
     fn divisor(&self) -> u64 {
-        let dcr = self.regs[(LAPIC_DCR - LAPIC_MSR_FIRST) as usize] & 0b111;
-        [2u64, 4, 8, 16, 32, 64, 128, 1][dcr as usize]
+        // Architectural selector bits are 3, 1, 0; bit 2 is reserved.
+        let dcr = self.regs[(LAPIC_DCR - LAPIC_MSR_FIRST) as usize] & 0xb;
+        match dcr {
+            0 => 2,
+            1 => 4,
+            2 => 8,
+            3 => 16,
+            8 => 32,
+            9 => 64,
+            10 => 128,
+            _ => 1,
+        }
     }
 
     /// Per-serviced-exit debit — same cadence as `Pit2::tick`.
     pub fn tick(&mut self) {
+        self.tick_at(guest_tsc());
+    }
+
+    /// One service quantum with an explicit comparator sample. Masking
+    /// suppresses new requests, never the underlying counter or expiry.
+    pub fn tick_at(&mut self, now: u64) {
         let lvtt = self.regs[(LAPIC_LVTT - LAPIC_MSR_FIRST) as usize];
         let masked = lvtt & (1 << 16) != 0;
         let vector = lvtt & 0xff;
         // A masked/vectorless LVT expires silently — the latch only
         // sets when the fire can actually assert.
-        let can_fire = !masked && vector != 0;
+        let can_fire = !masked && vector >= 16;
         match (lvtt >> 17) & 0b11 {
             0b10 => {
                 // TSC-deadline -- one-shot comparator on the
                 // guest's REAL TSC: the armed deadline fires when
                 // host time reaches it, not on the next exit.
-                if can_fire && !self.pending && self.tsc_deadline != 0
-                    && guest_tsc() >= self.tsc_deadline
-                {
-                    self.pending = true;
-                    self.due_vec = vector as u8; // the fire-time vector
+                if self.tsc_deadline != 0 && now >= self.tsc_deadline {
                     self.tsc_deadline = 0;
-                    self.tsc_fires += 1;
+                    if can_fire && !self.pending {
+                        self.pending = true;
+                        self.due_vec = vector as u8;
+                        self.tsc_fires += 1;
+                    }
                 }
             }
-            _ => {
-                // One-shot (00) / periodic (01) — TMCCT debit. 11 is
-                // reserved; treat as one-shot, same as hw's benign
-                // reads of the other two mode bits.
-                if !can_fire || self.tmict == 0 || self.tmcct == 0 {
+            0 | 1 => {
+                // One-shot (00) / periodic (01) use the service clock.
+                if self.tmict == 0 || self.tmcct == 0 {
                     return;
                 }
                 let elapse = LAPIC_TICKS_PER_EXIT / self.divisor();
                 if self.tmcct <= elapse {
-                    self.pending = true;
-                    self.due_vec = vector as u8; // the fire-time vector
+                    if can_fire && !self.pending {
+                        self.pending = true;
+                        self.due_vec = vector as u8;
+                    }
                     if lvtt & (0b01 << 17) != 0 {
                         // Periodic: wrap MODULO the reload — a debit
                         // spanning several periods (divisor-1 or a
@@ -1365,6 +1381,8 @@ impl Lapic {
                     self.tmcct -= elapse;
                 }
             }
+            // Reserved timer mode has no modeled expiry.
+            _ => {}
         }
     }
 

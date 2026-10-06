@@ -1,0 +1,28 @@
+{
+  "view": "head",
+  "elf_sha256": "c56df6f160b98f04c042101b78a52b360f59538d0aa5f552d6be6acbf09a2c4f",
+  "segments": [
+    {
+      "vaddr": "0x0000000000400000",
+      "memsz": "0x08b000",
+      "pages": 139
+    },
+    {
+      "vaddr": "0x000000000048b000",
+      "memsz": "0x00f5f0",
+      "pages": 16
+    },
+    {
+      "vaddr": "0x000000000049b000",
+      "memsz": "0x00a9c8",
+      "pages": 11
+    }
+  ],
+  "PT_LOAD_pages": 166,
+  "stack": 16,
+  "DDENV": 1,
+  "demand": 183,
+  "base": 3888,
+  "required_limit": 4071,
+  "armed_limit": 4069
+}

@@ -1,0 +1,28 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/crates/microtensor-core/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/roottask/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/provider_svc/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/roottask_exit/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/ipc_timeout/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/ipc_copyout/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/vmm_smoke/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/tcg_driver/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/veridian-os/crates/e1000-claim-stub/Cargo.toml
+workspace: /workspace/veridian-os/Cargo.toml
+     Removed 9 files, 1.4MiB total

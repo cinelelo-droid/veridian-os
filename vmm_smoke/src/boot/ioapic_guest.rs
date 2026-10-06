@@ -106,6 +106,8 @@ pub struct IoApic {
     irr: u32,
     pend: u32,
     out: u32,
+    // Accepted requests keep their vector even if the guest rewrites RTE.
+    out_vectors: [u8; PIN_COUNT as usize],
     asserts: u64,
     delivered: u64,
     last: (u8, u8),
@@ -121,6 +123,7 @@ impl IoApic {
             irr: 0,
             pend: 0,
             out: 0,
+            out_vectors: [0; PIN_COUNT as usize],
             asserts: 0,
             delivered: 0,
             last: (0, 0),
@@ -271,7 +274,7 @@ impl IoApic {
                         if rte.level {
                             self.irr |= 1 << idx;
                         }
-                        self.out |= 1 << idx;
+                        self.latch_out(pin, rte.vector);
                         self.last = (pin, rte.vector);
                         return Some(IoOutcome::DeliverNow {
                             pin,
@@ -295,6 +298,11 @@ impl IoApic {
         self.asserts += 1;
         let idx = pin as usize;
         let rte = Self::decode_rte(pin, self.redtbl[idx]);
+        // An in-flight level request cannot gain a second pending token
+        // through a mask/assert/unmask cycle. Only EOI can retire remote IRR.
+        if rte.level && self.irr & (1 << idx) != 0 {
+            return IoOutcome::Coalesced { pin };
+        }
         if rte.masked {
             if rte.level {
                 self.pend |= 1 << idx;
@@ -323,7 +331,7 @@ impl IoApic {
         if rte.level {
             self.irr |= 1 << idx;
         }
-        self.out |= 1 << idx;
+        self.latch_out(pin, rte.vector);
         self.last = (pin, rte.vector);
         IoOutcome::Inject {
             pin,
@@ -342,7 +350,7 @@ impl IoApic {
             return None;
         }
         let pin = self.out.trailing_zeros() as u8;
-        let vector = Self::decode_rte(pin, self.redtbl[pin as usize]).vector;
+        let vector = self.out_vectors[pin as usize];
         Some((pin, vector))
     }
 
@@ -357,8 +365,17 @@ impl IoApic {
         }
         let pin = self.out.trailing_zeros() as u8;
         self.out &= !(1 << pin);
-        let vector = Self::decode_rte(pin, self.redtbl[pin as usize]).vector;
+        let vector = self.out_vectors[pin as usize];
         self.delivered += 1;
         Some((pin, vector))
+    }
+
+    fn latch_out(&mut self, pin: u8, vector: u8) {
+        // Multiple edges before delivery coalesce on the pending bit.
+        // The first accepted vector owns that bit until commit.
+        if self.out & (1 << pin) == 0 {
+            self.out_vectors[pin as usize] = vector;
+            self.out |= 1 << pin;
+        }
     }
 }

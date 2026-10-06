@@ -196,7 +196,7 @@ impl Pit {
         // silicon: a running channel keeps decrementing the old
         // count in the new mode until the new reload lands; only
         // OUT takes its new initial state immediately.
-        c.out = mode == 3;
+        c.out = mode == 2 || mode == 3;
     }
 
     /// BCD-pair decode for BCD-armed reloads (0x9999 max -> 9999).
@@ -243,6 +243,7 @@ impl Pit {
             c.count = u64::from(c.reload);
             c.loaded = true;
             c.fired = false;
+            c.out = c.mode == 2 || c.mode == 3;
         }
     }
 
@@ -300,15 +301,16 @@ impl Pit {
                 while t >= c.count {
                     t -= c.count;
                     c.count = reload;
-                    if c.mode == 2 {
-                        c.out = !c.out;
-                    }
                     if i == 0 {
                         edges = edges.saturating_add(1);
                     }
                 }
                 c.count -= t;
-                if c.mode == 3 {
+                if c.mode == 2 {
+                    // Rate generator: low for the last input clock of
+                    // each period, high after the reload/rising edge.
+                    c.out = c.count != 1;
+                } else if c.mode == 3 {
                     // Square wave: OUT rides high through the
                     // period's upper half and low through the
                     // lower -- the flip lands at N/2 (odd N gives

@@ -1,0 +1,27 @@
+{
+  "base": [
+    "r_corr_w12_pit_rtc::tests::corr_bookkeeping",
+    "r_corr_w24_guest_tick::tests::corr_rev4_authored_bytes_ascii",
+    "r_corr_w24_guest_tick::tests::corr_scope_is_test_domain",
+    "r_w10_guest_tick::tests::evidence_and_bookkeeping",
+    "r_w11_hpet_ioapic::tests::evidence_and_bookkeeping",
+    "r_w12_pit_rtc::tests::evidence_and_bookkeeping",
+    "r_w13_self_ipi::tests::evidence_and_bookkeeping"
+  ],
+  "head": [
+    "r_corr_w10_guest_tick::tests::corr_rev6_tmcct_wrap_is_modular",
+    "r_corr_w12_pit_rtc::tests::corr_bookkeeping",
+    "r_corr_w24_guest_tick::tests::corr_rev4_authored_bytes_ascii",
+    "r_corr_w24_guest_tick::tests::corr_scope_is_test_domain",
+    "r_w10_guest_tick::tests::evidence_and_bookkeeping",
+    "r_w11_hpet_ioapic::tests::evidence_and_bookkeeping",
+    "r_w12_pit_rtc::tests::evidence_and_bookkeeping",
+    "r_w13_self_ipi::tests::evidence_and_bookkeeping",
+    "r_w24_guest_tick::tests::consumer_model_faithful_tsc_deadline"
+  ],
+  "newly_red": [
+    "r_corr_w10_guest_tick::tests::corr_rev6_tmcct_wrap_is_modular",
+    "r_w24_guest_tick::tests::consumer_model_faithful_tsc_deadline"
+  ],
+  "healed": []
+}

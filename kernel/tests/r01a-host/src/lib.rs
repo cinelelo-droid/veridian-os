@@ -11833,6 +11833,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_exp_irq",      /* Re-aim (exp-irq): this lane's mod admitted sorted */
         "r_ext_cap_rights",
         "r_ext_ept_correctness", /* EXT-EPT: bounded production evidence */
+        "r_ext_interrupt_correctness",
         "r_ext_reset_correctness", /* Re-aim (ext-reset-correctness): sorted module admit */
         "r_ext_smp_concurrency", /* Re-aim (ext-smp-concurrency): sorted module admit */
         "r_ext_smp_ipi",  /* Re-aim (ext-smp-ipi): module admit */
@@ -12992,6 +12993,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| exp-irq |",             /* Re-aim (exp-irq): this lane's ledger row admitted sorted */
         "| ext-cap-rights |",
         "| ext-ept-correctness |", /* EXT-EPT: pair-adjacent sorted row */
+        "| ext-interrupt-correctness |",
         "| ext-reset-correctness |", /* Re-aim (ext-reset-correctness): sorted row admit */
         "| ext-smp-concurrency |", /* Re-aim (ext-smp-concurrency): sorted row admit */
         "| ext-smp-ipi |",         /* Re-aim (ext-smp-ipi): row admit */
@@ -26230,3 +26232,6 @@ pub mod r_corr_w25_madvise;
 // successor_admits hatch.
 /* Re-aim (rev-w25-ppoll): this lane's END decl */
 pub mod r_rev_w25_ppoll;
+
+// EXT-INTERRUPT: production composition, local fixes, explicit delivery bounds.
+pub mod r_ext_interrupt_correctness;
