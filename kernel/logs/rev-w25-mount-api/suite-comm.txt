@@ -1,0 +1,23 @@
+# rev-w25-mount-api paired suite comm -- base = detached
+# b5f338c20 (the merge under review / wave1-integration tip),
+# head = review/w25-mount-api tip. The suite is intentionally
+# self-referential and red until this comm + head-failed
+# exist on head -- the first head run measured the real
+# diff (the five defect pins + the bootstrap
+# suite_second_pass_honest, which parses THIS file); the
+# second head run (recorded here) verifies the pinned comm
+# verbatim.
+#
+# The head-only section names this review's five defect_*
+# pins (EXPECTED-RED asserting the FIXED state until the
+# corr lane lands). Every ambient committed-delta expected-red
+# (corr_scope_* guards, r_rev_w16_unsafe_docs::bookkeeping,
+# superseded stage_span/band literals, audit drift) is red
+# on BOTH legs, so none surface in either comm section.
+# head-only
+r_rev_w25_mount_api::tests::defect_n_w25ma_rev1_tracku_stagespan_measure
+r_rev_w25_mount_api::tests::defect_n_w25ma_rev2_move_mount_mask_stale
+r_rev_w25_mount_api::tests::defect_n_w25ma_rev3_statfs_fsid_wide
+r_rev_w25_mount_api::tests::defect_n_w25ma_rev4_sidecar_clk_gloss
+r_rev_w25_mount_api::tests::defect_n_w25ma_rev5_src_comment_empty
+# base-only

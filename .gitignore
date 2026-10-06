@@ -1529,3 +1529,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/w25-mount-api/).
 !kernel/logs/w25-mount-api/**/*.log
 !kernel/logs/w25-mount-api/**/*.txt
+
+# rev-w25-mount-api review lane: keep the gate logs +
+# source-audit/evidence slices under
+# kernel/logs/rev-w25-mount-api/.
+!kernel/logs/rev-w25-mount-api/**/*.log
+!kernel/logs/rev-w25-mount-api/**/*.txt
