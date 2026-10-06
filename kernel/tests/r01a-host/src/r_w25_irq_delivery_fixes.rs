@@ -74,7 +74,7 @@ mod tests {
     /// The lane's own content head -- pins diff the
     /// literal lane window `353e7add7..LANE_HEAD`, never a
     /// moving HEAD or a merge-base.
-    const LANE_HEAD: &str = "PENDING";
+    const LANE_HEAD: &str = "4d45dd1ae";
     const VM_RS: &str = "kernel/src/vm.rs";
     const VMXRUN_RS: &str = "kernel/src/arch/x86_64/vmxrun.rs";
     const SPACE_RS: &str = "kernel/src/cap/space.rs";
