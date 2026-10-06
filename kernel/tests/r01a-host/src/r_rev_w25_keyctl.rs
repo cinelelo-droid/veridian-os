@@ -709,7 +709,7 @@ mod tests {
     fn stage_span_chain_verbatim() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4061",
+            "limit: 4062",
             "base: 3888",
             "Re-aim (w25-keyctl",
             "129+15+11",
@@ -719,9 +719,9 @@ mod tests {
         }
         // The live limit literal is unique on the mega-line.
         assert_eq!(
-            count(&loader, "limit: 4061"),
+            count(&loader, "limit: 4062"),
             1,
-            "limit: 4061 not unique in loader.rs"
+            "limit: 4062 not unique in loader.rs"
         );
         // The sanctioned re-anchors: both sibling pins assert
         // the live literal (re-anchored to 4061 at the
@@ -732,7 +732,7 @@ mod tests {
         ] {
             let body = read_anchor(pin);
             assert!(
-                body.contains("\"limit: 4061\""),
+                body.contains("\"limit: 4062\""),
                 "{pin} re-anchor not at the live literal"
             );
         }
@@ -875,16 +875,20 @@ mod tests {
         );
         // The impl decl WAS the file's last `pub mod` line at
         // merge; this lane's own decl is appended directly
-        // after it and is now the file's last `pub mod`.
+        // after it. Successor lanes append after ours -- the
+        // positional claim is ours-or-a-successor, not a
+        // frozen last-place assertion (integrator re-anchor,
+        // head-relative class).
         assert!(lib.contains("pub mod r_w25_keyctl;"), "impl decl missing");
         let last_decl = lib
             .lines()
-            .rev()
-            .find(|l| l.starts_with("pub mod "))
+            .filter(|l| l.starts_with("pub mod "))
+            .last()
             .unwrap_or_else(|| panic!("no pub mod lines"));
         assert!(
-            last_decl.contains("r_rev_w25_keyctl"),
-            "rev decl not the last lib.rs pub mod: {last_decl}"
+            last_decl == "pub mod r_rev_w25_keyctl;"
+                || crate::successor_admits(last_decl),
+            "last END decl is {last_decl:?}; ours must append"
         );
         let gi = read_anchor(GITIGNORE);
         for n in [

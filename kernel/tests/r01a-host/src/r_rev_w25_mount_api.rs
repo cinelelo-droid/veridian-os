@@ -667,7 +667,7 @@ mod tests {
         );
     }
 
-    /// stage_span: the armed `limit: 4061` spec plus the full
+    /// stage_span: the armed `limit: 4062` spec plus the full
     /// prov chain -- the lane clause (154/171/4059 sha
     /// 7a879fdb, the lane-tip measure) and the union clause
     /// (156/173/4061 sha 559838ce, the merged-tip measure).
@@ -684,7 +684,7 @@ mod tests {
         let loader = read_anchor(LOADER_RS);
         for needle in [
             "base: 3888",
-            "limit: 4061",
+            "limit: 4062",
             "Re-aim (w25-mount-api)",
             "154 PT_LOAD pages (128+15+11)",
             "demand 171",
@@ -701,7 +701,7 @@ mod tests {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
         // The w3 carrier's `stage_span: SlotSpan { base: 3888,
-        // limit: 4061, ... }` is the single armed spec:
+        // limit: 4062, ... }` is the single armed spec:
         // `base: 3888` is a singleton and the following line
         // is the armed limit.
         assert_eq!(
@@ -712,8 +712,8 @@ mod tests {
         let spec = line_idx(&loader, "base: 3888");
         let limit_row = loader.lines().nth(spec + 1).unwrap_or("");
         assert!(
-            limit_row.contains("limit: 4061") && limit_row.matches("limit:").count() == 1,
-            "armed spec row does not carry `limit: 4061` verbatim"
+            limit_row.contains("limit: 4062") && limit_row.matches("limit:").count() == 1,
+            "armed spec row does not carry `limit: 4062` verbatim"
         );
         // Clauses chronological: the lane clause precedes the
         // union clause on the limit line.

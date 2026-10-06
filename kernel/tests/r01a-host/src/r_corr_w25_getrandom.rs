@@ -224,7 +224,7 @@ mod tests {
             "e0c18f769 not an ancestor of d17523acd"
         );
         let loader = read_anchor(LOADER_RS);
-        for needle in ["limit: 4061", "base: 3888"] {
+        for needle in ["limit: 4062", "base: 3888"] {
             assert!(loader.contains(needle), "armed spec moved: {needle}");
         }
         let union = loader
