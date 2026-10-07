@@ -357,7 +357,10 @@ mod tests {
         let (a, _b, ecx, edx) = con::cpuid_result(1, 0);
         assert_eq!(a, 1);
         assert_ne!(edx & (1 << 5), 0, "MSR bit absent");
-        assert_ne!(edx & (1 << 7), 0, "PAE? no — MCE bit present");
+        // Re-aim (ext-cpuid-msr, F-ENUM-5): PAE is bit 6; MCE is
+        // suppressed because its MSR facility is only zero/drop.
+        assert_ne!(edx & (1 << 6), 0, "PAE bit absent");
+        assert_eq!(edx & (1 << 7), 0, "unimplemented MCE advertised");
         assert_ne!(ecx & (1 << 24), 0, "TSCD absent");
         let (_a, _b, _c, edx) = con::cpuid_result(0x8000_0001, 0);
         assert_ne!(edx & (1 << 29), 0, "LM absent");
@@ -366,7 +369,7 @@ mod tests {
         let (a, _b, _c, _d) = con::cpuid_result(0x8000_0000, 0);
         assert_eq!(a, 0x8000_0008);
         let (a, _b, _c, _d) = con::cpuid_result(0x8000_0008, 0);
-        assert_eq!(a, 0x3028, "phys48/virt40 drift");
+        assert_eq!(a, 0x3028, "phys40/virt48 drift");
         let (_a, _b, _c, edx) = con::cpuid_result(0x8000_0007, 0);
         assert_eq!(edx, 1 << 8, "invariant-TSC bit drift");
         // Unknown leaf reads zeros.

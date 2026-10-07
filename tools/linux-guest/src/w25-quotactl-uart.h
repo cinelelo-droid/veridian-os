@@ -143,7 +143,15 @@ struct w25qc_dqblk {
 };
 
 struct w25qc_nextdqblk {
-    struct w25qc_dqblk b;
+    unsigned long long dqb_bhardlimit;
+    unsigned long long dqb_bsoftlimit;
+    unsigned long long dqb_curspace;
+    unsigned long long dqb_ihardlimit;
+    unsigned long long dqb_isoftlimit;
+    unsigned long long dqb_curinodes;
+    unsigned long long dqb_btime;
+    unsigned long long dqb_itime;
+    unsigned int dqb_valid;
     unsigned int dqb_id;
 };
 

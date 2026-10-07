@@ -1948,6 +1948,12 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/ext-iommu-dma/**/*.txt
 
 
+# w25-mempolicy lane gate logs (paired suite tails +
+# the carrier + host-probe + dry-run evidence) live under
+# kernel/logs/w25-mempolicy/.
+!kernel/logs/w25-mempolicy/**/*.log
+!kernel/logs/w25-mempolicy/**/*.txt
+
 # w25-mincore lane gate logs (paired suite tails +
 # attribution comms + carrier/probe tails) under
 # kernel/logs/w25-mincore/.
@@ -2043,6 +2049,12 @@ kernel/logs/w13-virtio-rng/**/target/
 # see kernel/logs/corr-w25-bpf/).
 !kernel/logs/corr-w25-bpf/**/*.log
 !kernel/logs/corr-w25-bpf/**/*.txt
+
+
+# corr-w25-quotactl lane evidence dir (paired suite tails --
+# see kernel/logs/corr-w25-quotactl/).
+!kernel/logs/corr-w25-quotactl/**/*.log
+!kernel/logs/corr-w25-quotactl/**/*.txt
 
 # EXT-ENUM production-executed products, gates and verbatim witnesses.
 !kernel/logs/ext-cpuid-msr-policy/**/*.log

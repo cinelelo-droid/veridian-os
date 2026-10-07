@@ -119,18 +119,14 @@ mod tests {
         ] {
             assert!(consumer.contains(needle), "model lost {needle}");
         }
-        // The leg maps those kinds onto u64 locals -- the reply's
-        // `v` is genuinely 64-bit on every named kind.
+        // Re-aim (ext-cpuid-msr, F-ENUM-2/3): read the live u64 sreg
+        // image, retaining the u64 shadow only on door refusal. The
+        // 64-bit reply and RDX preservation contracts remain unchanged.
         let leg = read_anchor(LEG);
         for needle in [
-            "con::MsrWrite::Efer => {",
-            /* Re-aim (corr-ext-smp-pins): the ext-smp-concurrency grant
-               split the Efer reply arm into a cfg-gated block -- the
-               feature arm reads VCPU_SREG_EFER live and the
-               not(feature) arm keeps the cached `efer`
-               (linux_leg.rs:18223,18298). */
-            "con::MsrWrite::FsBase => fs_base,",
-            "con::MsrWrite::GsBase => gs_base,",
+            "vcpu_sreg_read(vcpu_cptr, VCPU_SREG_EFER).unwrap_or(efer)",
+            "vcpu_sreg_read(vcpu_cptr, VCPU_SREG_FS_BASE).unwrap_or(fs_base)",
+            "vcpu_sreg_read(vcpu_cptr, VCPU_SREG_GS_BASE).unwrap_or(gs_base)",
             "con::MsrWrite::Apic => lapic.read(msr),",
         ] {
             assert!(leg.contains(needle), "leg kind arm lost {needle}");

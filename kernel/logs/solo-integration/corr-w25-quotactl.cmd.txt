@@ -1,0 +1,226 @@
+LANE:      corr-w25-quotactl (corr/w25-quotactl)
+           -- the corrective lane closing the three
+           findings of the hostile review
+           rev-w25-quotactl
+           (docs/tracku/reviews/w25-quotactl.md, verdict
+           REVISE -- 1C/1M/0m/1nit). The frozen
+           defect_F_w25qc_rev* pins in
+           kernel/tests/r01a-host/src/r_rev_w25_quotactl.rs
+           assert the corrected states; this lane's
+           heal + the integrator's merge-time heals
+           close the findings. (Dispatch brief
+           /home/ubuntu/brief_corr_w25_quotactl.txt was
+           absent on this box -- lives on the parent
+           VM; the contract was reconstructed from the
+           dispatch + review doc + defect pins + the
+           sibling corr shape, the same condition
+           corr-w25-bpf recorded.)
+TIMESTAMP: 2026-10-07 UTC
+RUNNER:    /home/ubuntu/repos/veridian-os
+           (lane branched off origin/wave1/integration
+           tip a742a967d -- the tip carrying the
+           review merge 64ffe46f6 + integrator heal
+           b42d9948b + successor re-aims)
+BASE:      wave1/integration @a742a967d (paired
+           worktree /tmp/corr-w25qc-base, detached)
+BRANCH:    corr/w25-quotactl (lane corr-w25-quotactl)
+PR:        base wave1/integration, title
+           `corr-w25-quotactl: close rev findings
+           (nextdqblk flat layout)`
+VERDICT:   the three findings closed -- F-1 + F-3
+           integrator-healed at the merge and verified
+           green at tip; F-2 healed on this lane's
+           sanctioned tools surface (the uart.h
+           struct flatten), and every defect pin's
+           FIXED condition holds at head.
+
+           Closure:
+           (1) F-W25QC-REV-1 (critical): the grafted
+               `stage_span` 3888..4094 under-provisioned
+               the merged-tip union demand 209 (188
+               PT_LOAD + 20 stack + DDENV) and no legal
+               20-page arming fit the 208-slot
+               INIT_ROOT_SLOTS=4096 window. CLOSED
+               integrator-side: `domain_stack_pages` arms
+               18 pages and `limit:` is armed 4096 ->
+               live demand 207 (188+18+1) fits
+               3888..4096; verified at tip by the defect
+               pin's own live parse (corr lane authors
+               zero loader bytes).
+           (2) F-W25QC-REV-2 (major): `w25qc_nextdqblk`
+               nested `w25qc_dqblk b` so `dqb_id` sat at
+               offset 72, four bytes past the kernel's
+               72-byte if_nextdqblk write -- the gnx
+               `id=`/`v_gnx` verdict read never-written
+               slack. Healed on this lane: the struct is
+               the flat uapi shape (8 x unsigned long
+               long + `unsigned int dqb_valid;` +
+               `unsigned int dqb_id;` = 72 bytes,
+               dqb_valid at offset 64, dqb_id at offset
+               68); parity re-derived against installed
+               uapi /usr/include/linux/quota.h's
+               if_nextdqblk (member run identical) and a
+               gcc offsetof probe returns 72/64/68.
+               w25-quotactl-init.c needs no edit --
+               `ndq.dqb_id` still resolves and the
+               pre-zero spans the struct (sizeof 72/4
+               = 18 words); the compiled persona now
+               reads `ndq.0+0x44` = offset 68.
+           (3) F-W25QC-REV-3 (nit): stale 16-page
+               provision prose in
+               r_corr_w22_blk_persist.rs (:213 doc
+               `16 * 4096` literal, :223 panic "leg lost
+               the 16-page budget"). CLOSED
+               integrator-side: the ext-cfgspace fence
+               re-aim removed both strings; verified
+               absent at tip, the `Re-aim (integrator,
+               ext-cfgspace union)` provenance survives.
+
+FINDINGS CLOSED: 3 / 3
+  F-W25QC-REV-1 (critical) -- integrator-healed;
+    verified at tip (armed 3888..4096, demand 207)
+  F-W25QC-REV-2 (major) -- lane heal: w25qc_nextdqblk
+    flattened to the uapi if_nextdqblk shape
+    (dqb_valid @64, dqb_id @68, size 72) -- the one
+    sanctioned tools byte
+  F-W25QC-REV-3 (nit) -- integrator-healed; both stale
+    strings verified absent at tip
+
+SCOPE: record surfaces + the single sanctioned
+  tools/linux-guest/src/w25-quotactl-uart.h struct
+  flatten (one real tools production byte). Zero
+  kernel/src / shared / libveridian / pm / vmm_smoke /
+  init committed bytes; zero init.c edits. The frozen
+  review pin's defect_* assertions are byte-identical;
+  the review doc delta is append-only (`## Corrective
+  addendum (corr-w25-quotactl)` at END, zero
+  deletions); the TRACK-U delta touches only the new
+  `| corr-w25-quotactl |` END row; the persona source
+  (init.c), pack script, carrier log + cmd, and the
+  whole kernel/logs/w25-quotactl/ + rev evidence are
+  byte-identical. Everything else sits on declared
+  record surfaces (.gitignore negations, corr doc, this
+  sidecar, the corr pin file + lib.rs x3 admits, gate
+  logs under kernel/logs/corr-w25-quotactl/).
+
+EXPECTED-RED (integrator-owned, not chased) --
+  head-relative self-purity pins on prior lanes reading
+  this lane's committed bytes inside their frozen
+  scopes (corr_scope_* / zero_production /
+  records-domain / bookkeeping classes -- a prior lane's
+  frozen scope cannot name a successor lane's files;
+  this lane carries a REAL tools byte, so the class
+  enlarges past the records-only baseline the way the
+  earlier tools-touching corr lanes recorded; all
+  integrator-owned, re-healing at merge). Named in the
+  paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim;
+  full suite logs + sorted FAILED lists under
+  kernel/logs/corr-w25-quotactl/):
+  base: /tmp/corr-w25qc-base detached @ a742a967d --
+    12065 passed / 994 failed (265.56s)
+  head: corr/w25-quotactl committed tip --
+    12038 passed / 1027 failed (253.41s)
+  base-only (healed), 1:
+    r_rev_w25_quotactl::tests::defect_F_w25qc_rev2_nextdqblk_layout
+  (the F-2 closure: the defect pin asserted the FIXED
+  flat decl, red at base, green at head on the healed
+  uart.h. The F-1/F-3 defect pins are green at BOTH
+  ends via the integrator heal, so they never enter
+  the comm -- verified green-at-base directly.)
+  head-only (successor-scope), 34:
+    r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+    r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+    r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+    r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+    r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+    r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+    r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+    r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+    r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+    r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes
+    r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+    r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+    r_corr_w25_futex::tests::corr_scope_declared_surfaces
+    r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+    r_corr_w25_madvise::tests::corr_scope_record_surfaces_only
+    r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+    r_corr_w25_sched::tests::corr_scope_zero_production_bytes
+    r_corr_w25_scm_rights::tests::corr_scope_record_surfaces_only
+    r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+    r_rev_w15_blk_mount::tests::zero_production_bytes
+    r_rev_w15_exception_delivery::tests::zero_production_bytes_rederived
+    r_rev_w15_net_bind::tests::zero_production_bytes_rederived
+    r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+    r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+    r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+    r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+    r_rev_w25_file_mmap::tests::impl_scope_zero_production
+    r_sweep_ext_virtq::tests::t::scope_declared_surfaces
+    r_w24_http_complete::tests::lane_scope_is_evidence_only
+  (the 23 corr_scope_*/records-domain pins + the 8
+  zero_(unowned_)production_bytes* pins +
+  impl_scope_zero_production + lane_scope_is_evidence_
+  only + scope_declared_surfaces are frozen-scope/
+  self-purity pins that cannot name a successor lane's
+  files, tripped by construction on this lane's new
+  docs/TRACK-U/lib.rs/kernel-tests/logs entries --
+  representative panic strings: "corr lane authored
+  tools bytes: [tools/linux-guest/src/w25-quotactl-
+  uart.h]", "corr lane authored production bytes:
+  [tools/linux-guest/src/w25-quotactl-uart.h]",
+  "reviewed-lane byte touched: docs/tracku/
+  CORR_W25_QUOTACTL.md", "rev lane touched production
+  path: tools/" -- the class runs 34 for this
+  tools-carrying lane; all integrator-owned,
+  re-healing at merge. Zero own-authored regression:
+  this lane's six r_corr_w25_quotactl pins and the
+  healed defect pin are all green at head.)
+
+GATES (verbatim tails):
+  * paired base-vs-head `r01a-host --lib` (the
+    attribution above): own pins
+    `r_corr_w25_quotactl::*` 6/6 green at tip;
+    base-only = the F-2 defect closure only, zero
+    non-defect heals owed -- base `test result:
+    FAILED. 12065 passed; 994 failed; 22 ignored; 0
+    measured; 0 filtered out; finished in 265.56s` /
+    head `test result: FAILED. 12038 passed; 1027
+    failed; 22 ignored; 0 measured; 0 filtered out;
+    finished in 253.41s`
+  * `bash tools/check-abi-freeze.sh` -- PASS (exit 0;
+    "no manifest-touching commits since latest gated
+    manifest commit 3553a7e24ba7 -- provenance walk
+    empty"; "frozen surface identical to committed
+    manifest (regen provenance verified)")
+  * gcc layout probe (w25qc_nextdqblk vs installed uapi
+    if_nextdqblk) -- 72/64/68 parity, PASS
+    (w25qc_nextdqblk size=72 dqb_valid@64 dqb_id@68 ==
+     if_nextdqblk size=72 dqb_valid@64 dqb_id@68)
+  * persona compile -- `gcc -static -nostdlib
+    -ffreestanding -fno-stack-protector -fno-pie
+    -no-pie -Os -Wall -Wextra` on
+    tools/linux-guest/src/w25-quotactl-init.c: PASS;
+    disassembly reads `ndq.0+0x44` = offset 68 (the
+    kernel-written dqb_id word)
+  * `rustfmt --edition 2021` on
+    kernel/tests/r01a-host/src/r_corr_w25_quotactl.rs
+    -- clean
+  * US-ASCII: every authored file scans zero non-ASCII
+    bytes (TRACK-U/.gitignore/lib.rs carry pre-existing
+    non-ASCII; this lane's authored files and appended
+    lines are ASCII).
+
+test result: FAILED. 12038 passed; 1027 failed; 22
+  ignored; 0 measured; 0 filtered out; finished in
+  253.41s (head leg; the 1027 are the ambient
+  expected-red + 34 sanctioned head-only
+  successor-scope classes; base leg FAILED. 12065
+  passed; 994 failed; 22 ignored; finished in
+  265.56s)

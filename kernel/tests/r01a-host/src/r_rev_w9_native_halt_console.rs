@@ -63,12 +63,18 @@ mod tests {
         for needle in [
             "let ebx: u64 = (1 << 16) | (8 << 8);",
             "0 => (0x21, 0x0140_003f, 0x3ff, 0)",
-            "(0, (1 << 0) | (1 << 3) | (1 << 7) | (1 << 8), 0, 0)",
+            "(0, super::enumeration::LEAF7_EBX, 0, 0)",
             "0x8000_0006 => (0, 0, 0x0400_0840, 0)",
             "INVPCID stays out",
         ] {
             assert!(con.contains(needle), "consumer.rs missing {needle}");
         }
+        // Re-aim (ext-cpuid-msr, F-ENUM-1): the advertise subset now
+        // lives in the capability table; retain the exact feature word
+        // and verify the indexed leaf terminates without INVPCID.
+        let leaf7 = crate::vmm_boot::consumer::cpuid_result(7, 0);
+        assert_eq!(leaf7.1, (1 << 0) | (1 << 3) | (1 << 7) | (1 << 8));
+        assert_eq!(crate::vmm_boot::consumer::cpuid_result(7, 1), (0, 0, 0, 0));
     }
 
     /// Injection plumbing: the pre-existing vm.rs doors/fields are
