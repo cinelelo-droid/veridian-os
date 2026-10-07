@@ -104,7 +104,7 @@ mod tests {
     /// landing later never enter the window -- same class
     /// as the cfg8-fixes/corr-w25-mempolicy LANE_HEAD heal.
     const BASE_SHA: &str = "8663685dad6fb9b553c3efcdffa2ade3bc9cf5d4";
-    const LANE_HEAD: &str = "0000000000000000000000000000000000000000";
+    const LANE_HEAD: &str = "e3a322edf2ca5c4f1e8184d5f979f8e38d9ce30c";
 
     /// The `| <lane> |` row of the TRACK-U ledger.
     fn tracker_row<'a>(tracker: &'a str, lane: &str) -> &'a str {
