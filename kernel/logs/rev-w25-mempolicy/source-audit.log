@@ -1,0 +1,89 @@
+================================================================
+rev-w25-mempolicy -- source audit (hostile re-derivation)
+================================================================
+Reviewed object: merge 0db9fce9b "w25-mempolicy: x1" onto
+wave1/integration (parent a742a967d; single-parent squash-style
+merge commit).  Review tree tip at authorship: 2dcf8d5df.
+
+1. MERGE WINDOW -- 22 files, +189666/-2:
+   .gitignore (+6) TRACK-U-NATIVE-USERLAND.md (+1)
+   docs/tracku/W25_MEMPOLICY.md (+175) init/src/loader.rs (+1/-1
+   mega-line graft only) kernel/logs/solo-integration/
+   w25-mempolicy.cmd.txt (+179) kernel/logs/w25-mempolicy/* (9
+   evidence files) kernel/tests/r01a-host/src/lib.rs (+5/-1)
+   kernel/tests/r01a-host/src/r_w25_mempolicy.rs (+422)
+   tools/linux-guest/pack-w25-mempolicy-initramfs.sh (+94,
+   mode 100755) tools/linux-guest/src/w25-mempolicy-init.c (+943)
+   tools/linux-guest/src/w25-mempolicy-uart.h (+164)
+   vmm_smoke/src/linux_leg.rs (+63/-0).
+   ZERO kernel/src, shared/, libveridian/, pm/, init/src
+   (beyond the one-line graft) bytes -- contract held.
+   NOTE: TRACK-U row claims linux_leg.rs "+65/-0"; numstat
+   measures +63/-0 (the sidecar's own "+63/-0" is honest) --
+   folded into F-W25MP-REV-2.
+
+2. DOOR-LEDGER RECOUNT (committed init.c vs the cnt mark):
+   get_mempolicy call sites (w25mp_get): gpd gdf gdn gpa gpn gpu
+     eai gpx gpe gnz (10) + read-backs in smp sml smb spi sil
+     smn (6) + mbd's dual F_ADDR+F_NODE read-backs (2) + mbp mbl
+     mb0 mny read-backs (4) = 22 == cnt mp=22.  The child's two
+     reads ride w25mp_get_mempolicy DIRECTLY (not tallied) --
+     strace shows pid-14487 get_mempolicy x2 -- consistent.
+   set_mempolicy call sites (w25mp_set): smp sml smb spi sil (5)
+     + rst (1) + sbl sdm lcm ile (4) + smn emn (2) + ems x3
+     (STATIC/RELATIVE/BALANCING) + emh ebm emx emz efu (5) +
+     rst2 (1) + iarm (1) + rst3 (1) = 23 == cnt sp=23.
+   mbind call sites (w25mp_mb): mbd mbp mbl mb0 mny (5) + mrst0
+     (1) + ml0 eba mbs mem mfl mmv mef (7) + mrst (1) + iarm2
+     (1) = 15 == cnt mb=15.
+   ch=1 == the single pipe report.  Ledger EXACT -- verified
+   door-for-door three ways (source sites / guest cnt mark /
+   host strace: get_mempolicy 24 = 22 parent + 2 child, set 23,
+   mbind 15).
+
+3. EMIT DISCIPLINE: every counted `w25mp <stage>` mark emits
+   only after its own rc check (park-on-mismatch everywhere);
+   `w25mp fail <stage>` puts `fail` between prefix and stage --
+   no 3-char stage name is `fail`, alias-impossible; `w25xz`
+   hush preamble uncounted; the inh child writes a 16-byte
+   pipe pair and never touches COM1.  `cnt`/`all` are ledger
+   marks not verdicts (ok=1 unconditional -- honest shape).
+   The 43-name census blob W25MP_STAGES == wire emission order;
+   the two arm sites (THR-line :21442, tail-flush :28799) each
+   run rest.starts_with(name) && rest[name.len()] == b' ' --
+   no stage-name aliasing; the cnt-line dec_field needles are
+   anchored by `rest.starts_with("cnt ")`.  VERIFIED.
+   Weakness noted (wire-moot, live-family only): the mbd stage
+   comment claims the F_ADDR readback verifies "pol 2 + mask
+   {node0}" but the ok-expression asserts mask + node only --
+   w25mp_pol is overwritten by the F_NODE readback before the
+   BIND mode could be bound.  F-W25MP-REV-5.
+
+4. FIRSTNESS: `mempolicy|mbind|MPOL_` across tools/, vmm_smoke/,
+   kernel/tests/, docs/tracku/, kernel/src, shared, libveridian
+   -- the ONLY hits outside the merge are the merge's own two
+   comment lines in linux_leg.rs.  Corpus-virgin claim VERIFIED.
+
+5. CONFLICT-MARKER AUDIT: ^<<<<<<<^=======$^>>>>>>>^||||||| over
+   all 22 merge files -> the only hits are `|||||||` runs inside
+   the carrier log's guest-UART 7-bit noise (lines ~80108+,
+   the bootloader page dump) -- wire bytes, not diff3.  CLEAN.
+
+6. PROVENANCE SCAN -- guest-kernel identity claimed four ways:
+     docs/tracku/W25_MEMPOLICY.md :6 + :97 "Alpine 7.1.13"
+     kernel/logs/solo-integration/w25-mempolicy.cmd.txt :35
+       "Alpine 7.1.13"
+     tools/linux-guest/src/w25-mempolicy-init.c :25-26
+       "buildroot 7.1.13"
+     kernel/logs/w25-mempolicy/host-probe.log :17 + :180
+       "buildroot 7.1.13"
+   vs the wire's own uname: "Linux version 6.6.14-0-virt ...
+   #1-Alpine".  TWO DIFFERENT WRONG LABELS -- F-W25MP-REV-1.
+   (The impl pin file's "Alpine bzImage" is version-free and
+   honest; TRACK-U row carries "the guest bzImage" only.)
+
+7. rustfmt --edition 2021 --check r_w25_mempolicy.rs: clean.
+   US-ASCII: all merge-authored files byte-clean (init.c,
+   uart.h, pack.sh, doc, pin, sidecar, probe/dry-run logs).
+   linux_leg.rs is ambient non-ASCII but the merge's own +63
+   lines are pure ASCII (checked the + lines only).

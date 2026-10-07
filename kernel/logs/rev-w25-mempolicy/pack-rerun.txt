@@ -1,0 +1,23 @@
+================================================================
+rev-w25-mempolicy -- persona + pack determinism re-derivation
+================================================================
+$ gcc -static -nostdlib -ffreestanding -fno-stack-protector
+    -fno-pie -no-pie -Os -Wall -Wextra -o <work>/init
+    tools/linux-guest/src/w25-mempolicy-init.c
+  -> rc=0; ambient unused-static-fn warnings only.
+  init sha256:
+    40522e06f3ade469d3212a2f270ad3e742e81477d492ba97a3cf6874b0964247
+  BYTE-EXACT vs the sidecar's recorded init sha.
+
+$ tools/linux-guest/pack-w25-mempolicy-initramfs.sh
+    /tmp/mp-pack/initramfs.cpio
+  cpio sha256:
+    dab5e5ccc2828623c939995ae8d89275768695320508439f64de39c3801a6f85
+  BYTE-EXACT vs the sidecar's recorded cpio sha.
+
+  listing: dev proc sys init dev/console dev/null dev/ttyS0
+    dev/zero TRAILER (newc 070701, 39 blocks) -- matches the
+    committed script's member set.
+
+Determinism holds: gcc build + newc pack both reproduce the
+recorded digests byte-exact on this box.
