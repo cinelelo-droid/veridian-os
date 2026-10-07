@@ -1,0 +1,365 @@
+w25-copy-file-range lane -- carrier invocation + evidence record
+
+DISCLOSURE:
+  This file is the lane's own sidecar: it records the exact
+  runner invocation, the persona/carrier identities, the
+  staged feeds it did not consume, and the gate tails. The
+  carrier log itself lives beside it under
+  kernel/logs/w25-copy-file-range/ (unignored per lane).
+
+TIMESTAMP: 2026-10-06 (UTC)
+RUNNER: devin session w25-copy-file-range lane
+  (spawned by parent devin-d5e58cd3fe8b41a79e2534f1d62100d3;
+  session
+  https://app.devin.ai/sessions/c57117e6da6a46129d4b092bff9448ea)
+BASE: origin/wave1/integration @ 58a78787d
+BRANCH: feat/w25-copy-file-range
+LANE: w25-copy-file-range -- copy_file_range(2) kernel-side
+  file-to-file copy e2e in the guest; copy_file_range(326)
+  was never called anywhere in the corpus -- the family's
+  content moves all rode read/write pairs, and nr 326 is
+  the w25 family's FIRST six-argument door (arg4..arg6 ride
+  r10/r8/r9 via the lane header's w25cf_sc6). True firsts:
+  the NULL-offset door advancing BOTH fd positions, the
+  explicit-offset door freezing f_pos while the passed
+  pointers advance, the EOF-clamp short-copies, the
+  eof/len-0 no-ops, the same-inode trio, the twelve-refusal
+  taxonomy, the -EXDEV superblock bound across a fresh
+  tmpfs mount, the 10-op teardown, the cf/io/mt ledger.
+VERDICT: GREEN -- the full copy_file_range surface
+  exercised and counted: the identity probe (ini pid=1
+  ppid=0 -- the persona IS /init), the fixture (fix rc=0
+  rc2=0 w=64: psrc 64-byte pattern + pdst + pmix + pmpt
+  mount point + pipe pf[]; fi O_RDONLY + fo O_RDWR + frw
+  second O_RDWR OFD on psrc), the offset protocol (nul
+  NULL-NULL rc=64 BOTH f_pos -> 64/64; ofx explicit
+  oi=24/oo=20 rc=16 EOF-clamped, f_pos frozen pa=64 pb=64,
+  eq=1 byte-identical; par off-48 len-32 rc=16), the
+  no-ops (eof rc=0; zln len=0 rc=0 pa=64), the same-inode
+  trio (sam cfr(fi,&oi,frw,&oo,32,0) oi=0 oo=128 rc=32
+  grows psrc past EOF eq=1; ovl oi=0 oo=16 -EINVAL
+  overlap; snf cfr(frw,0,frw,0) NULL-NULL same-fd -EINVAL),
+  the twelve refusals verbatim (neg -75 EOVERFLOW off_out
+  ceiling; efl -22 flags!=0; efa -14 bad off_in pointer;
+  app/rir/row/clo -9 EBADF x4 -- O_APPEND fd_out,
+  O_RDONLY fd_in, O_WRONLY fd_out, closed fd; pin/pou/nre
+  -22 EINVAL x3 -- pipe in, pipe out, /dev/null; dir/dro
+  -21 EISDIR x2), the superblock bound (xdv mrc=0 mounts
+  fresh tmpfs on pmpt, same-sb copy inside it xr=8,
+  cross-sb rc=-18 EXDEV), the teardown cls u=10 (2 mount
+  unlinks + umount2 + 2 rootfs unlinks + 2 rmdir + 3 fd
+  closes), the call ledger cnt cf=22 io=51 mt=2, the
+  aggregate all ok=1; all 26 stage marks + cnt/all +
+  `w25cf done:` census all=1, ledger cf=22 io=51 mt=2.
+
+GOAL EVIDENCE (verbatim, carrier log
+kernel/logs/w25-copy-file-range/carrier-release.host-smp1-m768.log
+-- the guest's own marks, line-numbered):
+  :32930 w25cf ini pid=1 ppid=0 ok=1
+  :34053 w25cf fix rc=0 rc2=0 w=64 ok=1
+  :35221 w25cf nul rc=64 pa=64 pb=64 ok=1
+  :36763 w25cf ofx rc=16 pa=64 pb=64 oi=24 oo=20 eq=1 ok=1
+  :37799 w25cf par rc=16 pa=64 ok=1
+  :38681 w25cf eof rc=0 ok=1
+  :39694 w25cf zln rc=0 pa=64 ok=1
+  :40708 w25cf sam rc=32 eq=1 ok=1
+  :41634 w25cf ovl rc=-22 ok=1
+  :42560 w25cf snf rc=-22 ok=1
+  :43485 w25cf neg rc=-75 ok=1
+  :44411 w25cf efl rc=-22 ok=1
+  :45356 w25cf efa rc=-14 ok=1
+  :46259 w25cf app rc=-9 ok=1
+  :47163 w25cf rir rc=-9 ok=1
+  :48066 w25cf row rc=-9 ok=1
+  :48970 w25cf clo rc=-9 ok=1
+  :49896 w25cf pin rc=-22 ok=1
+  :50821 w25cf pou rc=-22 ok=1
+  :51747 w25cf nre rc=-22 ok=1
+  :52673 w25cf dir rc=-21 ok=1
+  :53598 w25cf dro rc=-21 ok=1
+  :54792 w25cf xdv mrc=0 rc=-18 xr=8 ok=1
+  :55674 w25cf cls u=10 ok=1
+  :56820 w25cf cnt cf=22 io=51 mt=2 ok=1
+  :60761 w25cf all ini=1 fix=1 nul=1 ofx=1 par=1 eof=1
+         zln=1 sam=1 ovl=1 snf=1 neg=1 efl=1 efa=1 app=1
+         rir=1 row=1 clo=1 pin=1 pou=1 nre=1 dir=1 dro=1
+         xdv=1 cls=1 ok=1
+  :106245 [vmm_smoke] w25cf done: ini=1 fix=1 nul=1 ofx=1
+          par=1 eof=1 zln=1 sam=1 ovl=1 snf=1 neg=1 efl=1
+          efa=1 app=1 rir=1 row=1 clo=1 pin=1 pou=1 nre=1
+          dir=1 dro=1 xdv=1 cls=1 cnt=1 all=1 cf=22 io=51
+          mt=2
+  :106253 [vmm_smoke] exiting; teardown via
+          SYS_PROCESS_EXIT
+  What the wire proves, stage by stage:
+    ini  -- pid=1 ppid=0 persona boot (the w25xz hush
+            preamble mounts devtmpfs/proc/sysfs and mutes
+            printk before the first counted mark).
+    fix  -- the fixture: mkdir /w25cf.d, psrc written with
+            the 64-byte pattern (w=64), pdst/pmix/pmpt
+            paths minted, pipe pf[] created, fi O_RDONLY
+            on psrc, fo O_RDWR on pdst, frw a SECOND O_RDWR
+            OFD on psrc (the same-inode door needs a
+            writable destination on the source's inode).
+    nul  -- THE NULL-offset door: cfr(fi,NULL,fo,NULL,64,0)
+            rc=64 and BOTH fd positions advanced to 64
+            (pa=64 pb=64 via lseek CUR) -- f_pos is the
+            offset when the pointers are NULL.
+    ofx  -- THE explicit-offset door: cfr(fi,&oi,fo,&oo,40,0)
+            oi=24 oo=20 -> rc=16 (EOF clamp at psrc's 64
+            bytes) while BOTH fd positions stay frozen at
+            pa=64 pb=64 -- the passed pointers carried the
+            copy, not f_pos; eq=1 byte-identical verify.
+    par  -- the second explicit window: off 48 len 32 into
+            pmix -> rc=16, pa=64 (source position
+            untouched).
+    eof  -- fd_in's pointer AT the EOF boundary: rc=0, no
+            bytes move.
+    zln  -- len=0: rc=0 and pa=64 unmoved -- the no-op
+            does not even consult the offsets.
+    sam  -- THE same-inode door: cfr(fi,&oi,frw,&oo,32,0)
+            oi=0 oo=128 -> rc=32: the copy writes past
+            psrc's EOF through the second OFD, growing the
+            inode; pread verify eq=1 (bytes 128..160 mirror
+            bytes 0..32).
+    ovl  -- the overlapping window on the same inode
+            (oi=0 oo=16 len 32) -> -EINVAL verbatim.
+    snf  -- cfr(frw,NULL,frw,NULL): same fd on both sides
+            shares one f_pos -> -EINVAL verbatim.
+    neg  -- off_out beyond the inode-size ceiling ->
+            -EOVERFLOW (rc=-75).
+    efl  -- flags=1 -> -EINVAL (rc=-22): the flags word
+            must be zero.
+    efa  -- a bad off_in pointer -> -EFAULT (rc=-14).
+    app  -- O_APPEND fd_out -> -EBADF (rc=-9): the fd was
+            opened write-only-append, copy_file_range
+            refuses it.
+    rir  -- O_RDONLY fd_in -> -EBADF (rc=-9).
+    row  -- O_WRONLY fd_out on a write-only source ->
+            -EBADF (rc=-9): read side must be readable.
+    clo  -- a closed fd -> -EBADF (rc=-9).
+    pin  -- a pipe end as fd_in -> -EINVAL (rc=-22): no
+            file offsets exist on a pipe.
+    pou  -- a pipe end as fd_out -> -EINVAL (rc=-22).
+    nre  -- /dev/null as fd_in -> -EINVAL (rc=-22): a
+            chardev has no copyable page cache.
+    dir  -- a directory as fd_in -> -EISDIR (rc=-21).
+    dro  -- a directory as fd_out -> -EISDIR (rc=-21).
+    xdv  -- THE superblock bound: mount(tmpfs,pmpt) mrc=0,
+            a same-superblock copy inside the fresh mount
+            succeeds (xr=8), then cfr from the initramfs
+            rootfs (tmpfs instance A) into the new tmpfs
+            (instance B) -> -EXDEV (rc=-18): cross-
+            superblock copies refuse even between like
+            filesystems.
+    cls  -- teardown u=10: 2 unlinks inside the mount +
+            umount2 + 2 rootfs unlinks + 2 rmdir + 3 fd
+            closes (fi/fo/frw) -- every op rc=0.
+    cnt  -- the call ledger: 22 copy_file_range calls, 51
+            auxiliary io/namespace ops, 2 mount/umount2
+            calls.
+    all  -- every stage verdict 1, aggregate ok=1.
+
+PERSONA:
+  tools/linux-guest/src/w25-copy-file-range-init.c +
+  tools/linux-guest/src/w25-copy-file-range-uart.h (over
+  the shared w25-proc-uart.h), built -static -nostdlib by
+  tools/linux-guest/pack-w25-copy-file-range-initramfs.sh
+  (index mode 100755).
+  init ELF sha256
+  cd635a8d899a60f9f86d12414894928e4df32fcda9415308e6101335eafc80fe
+  initramfs.cpio sha256
+  6c8a3d0492bd8f850bd2f67f81382021a16b8640c198be7227904c1046b55979
+  initramfs census (newc members, ino= verbatim):
+    ino=1 dev/        ino=7 proc/    ino=9 sys/
+    ino=2 init        ino=3 dev/console
+    ino=4 dev/null    ino=5 dev/ttyS0
+    ino=8 dev/zero    ino=6 TRAILER!!!
+  FEATURED union ELF (the carrier binary, verbatim
+  RUSTFLAGS rebuild on this lane tree) sha256
+  f06d3b92e73b679d6df6ac10a4c6bf77bb776075d6c8c6992350a5d229c82fac
+  -- 175 PT_LOAD pages (148+16+11) = demand 192 -> loader
+  band armed 3888..4080 (limit: 4080) in the mega-line
+  `Re-aim (w25-copy-file-range, FEATURED re-measure)`
+  clause.
+
+CARRIER INVOCATION (verbatim):
+  sudo -n chmod 666 /dev/kvm;
+  VMM_SMOKE_FEATURES=w22-virtio-console
+  tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+    --cpu host --smp 1 --memory 768 --release
+    --timeout 900 --run-root /tmp/w25cf-run3
+    --log kernel/logs/w25-copy-file-range/carrier-release.host-smp1-m768.log
+  The pack step runs BEFORE staging the payload pair (this
+  lane packed initramfs.cpio into target/linux-guest/ and
+  cp'd kernel/payloads/linux/bzImage beside it; the runner
+  cp's target/linux-guest/{bzImage,initramfs.cpio} into
+  target/ then tar-stages them).
+  QEMU: qemu-system-x86_64 -accel kvm -cpu host -m 768M
+  -smp 1 -serial stdio -no-reboot -no-shutdown + OVMF
+  pflash; terminal marker observed, marker_misses=0,
+  exit_status=0, log sha256
+  58f92f5753ad35c120fb18344785c5e43354aec7897a0ff17149eba7ec27f2bb,
+  106,254 lines.
+  Ordering followed the itimer/fadvise/statx lanes'
+  recorded lesson: measure -> re-aim -> run -- the census
+  arms landed in linux_leg.rs and the band was re-aimed
+  to 4080 BEFORE this carrier pass, so the union ELF
+  staged clean (demand 192 <= armed band's headroom). The
+  persona's verdict taxonomy was host-probed on
+  6.8.0-1061-aws under sudo unshare BEFORE the guest run
+  (NULL offsets advance both f_pos; explicit offsets
+  freeze f_pos and advance the passed pointers; second
+  O_RDWR OFD same-inode past-EOF rc=32 eq=1; overlap and
+  same-fd NULL-NULL -EINVAL; off_out ceiling -EOVERFLOW;
+  flags!=0 -EINVAL; bad ptr -EFAULT; O_APPEND/O_RDONLY-in/
+  O_WRONLY-out/closed -EBADF x4; pipe/chardev -EINVAL x3;
+  dir -EISDIR x2; cross-sb tmpfs -EXDEV; eof/len-0 rc 0)
+  -- the guest kernel ran the same wire field-for-field.
+
+  ONE GROUND-TRUTH CORRECTION rode the contract honestly
+  (caught by the host probe BEFORE the guest run): the
+  same-inode stages were first sketched with the O_RDONLY
+  `fi` as fd_out -- refused -EBADF on any kernel (an
+  O_RDONLY fd carries no write file mode) -- so the
+  persona opens a second O_RDWR OFD `frw` on `psrc` for
+  sam/ovl/snf, and teardown's unop count grew to u=10
+  (the third fd's close). The guest wire confirmed:
+  `w25cf sam rc=32 eq=1 ok=1`, `w25cf cls u=10 ok=1`.
+  The census machinery stayed honest throughout -- no
+  `w25cf fail` mark ever emitted, so no stage field can
+  alias an abort.
+
+  CARRIER EVIDENCE CAVEAT (integrator-owned upstream
+  defect, disclosed verbatim): the lane-base tip
+  58a78787d wedges every carrier-gated guest before /init.
+  Root cause proven this lane: F-IRQ-7 (merge
+  3ae9b7d35/4d45dd1ae) makes every resolved-source inject
+  call `vcpu_kick(vcpu_cptr)` first to store inject_dest;
+  `VcpuObject::kick` unconditionally sets kick_pending;
+  the next `VcpuObject::run` consumes it and early-returns
+  VmExit::Kick BEFORE dispatching to the backend -- so
+  pending_vector/staged_inject are never consumed
+  ("inject slot occupied" forever); the leg re-kicks on
+  every refused commit so all subsequent runs early-return
+  Kick too. The guest FROZES: 2048 identical RIP samples
+  in delay_tsc inside wait_for_nmi() during the nmi/
+  local-IPI selftest. The witness suite cannot see it:
+  door_bound::kick() in docs/verification/
+  interrupt_projection.py models only the inject_dest
+  store -- kick_pending does not exist in the facade.
+  Bisect: 46c8e0597 (pre-irq-fixes) boots fully green
+  (`w25tx ini pid=1 ok=1`, `due=7988 fires=7988`); tip
+  wedges identically under `--cpu host` and
+  `Icelake-Server-v5,+vmx`. This carrier log was produced
+  with a LOCAL-ONLY kernel/src/vm.rs experiment patch
+  (the kick consume keeps inject_dest-clearing but the
+  early VmExit::Kick return is skipped; the patch was
+  NEVER committed -- kernel/src is integrator surface) so
+  the guest could reach /init. The w25cf verdicts are
+  guest-executed copy_file_range results delivered over
+  UART -- they do not depend on the patch (the patch gates
+  only WHEN the backend runs, never what copy_file_range
+  answers); under it the leg's own interrupt cohort drains
+  clean (`w23 done: ... nmi=1 ipi=1 due=7036 ... fires=7036`).
+  Reported upstream to the orchestrator as a
+  global-scope defect.
+
+FOREIGN STAGED FEEDS:
+  The carrier stages a UART input feed for the
+  w22-virtio-console persona; this lane's persona opens
+  /dev/ttyS0 ONLY for the TCSETS echo-off during hush() and
+  never reads the console -- delivered-and-unconsumed,
+  inert by construction. Recorded, not asserted. The
+  sibling lanes' mark-driven censuses print all-zero on
+  this run (the `[vmm_smoke] w25** done:` block at
+  :106197+ zeroes every sibling counter) -- honest zeros:
+  the wire never saw their marks under this persona,
+  exactly the counter convention's meaning. Ambient
+  non-mark counters disclosed verbatim:
+  `w25rtc done: idx=21 ird=0 drd=19 dwr=2 uip=4 bcd=11
+  sts=4 ram=0` at :106185 (the RTC device's own ambient
+  counters, not mark-driven) and `w25mf done: mnt=
+  18446744073709551615 ... marks=0 ...` at :106189
+  (u64::MAX sentinels, the memfd persona never ran).
+
+GATES:
+  go/ack emit gate: every counted `w25cf <stage> ` mark is
+  emitted AFTER the stage's rc/verdict check inside the
+  persona (marks carry the verbatim rc -- a -EINVAL prints
+  as itself). No fork, no signal handlers; every mark
+  emits from the main flow (emit-after-check: no COM1
+  write can precede its own verdict). The census arms
+  count the mark literal at both the THR-line and
+  tail-flush sites; the done line counts each stage
+  exactly once.
+  staged feeds: proven inert above.
+  rustfmt: `rustfmt --edition 2021` on the authored
+  kernel/tests/r01a-host/src/r_w25_copy_file_range.rs only
+  (never cargo fmt, never on shared/upstream files) --
+  clean.
+  US-ASCII: all authored files scan zero non-ASCII bytes.
+  abi-freeze: `bash tools/check-abi-freeze.sh` PASS --
+  `PASS: frozen surface identical to committed manifest
+  (regen provenance verified)`.
+  cargo check: `cargo +nightly-2026-09-02 check -p
+  vmm_smoke --target x86_64-unknown-none` clean (3
+  pre-existing warnings only).
+  FEATURED vmm_smoke build: the verbatim RUSTFLAGS union
+  ELF rebuild Finished clean (sha f06d3b92.. recorded
+  above and in the loader clause).
+  gcc persona rebuild: `gcc -static -nostdlib
+  -ffreestanding -fno-stack-protector -fno-pie -no-pie -Os
+  -Wall -Wextra` clean on the authored files (shared-header
+  unused-function warnings only, as every lane carries);
+  emitted init sha256 cd635a8d.. matches the packed init
+  byte-exact.
+  pack determinism: the pack script re-produces cpio
+  sha256 6c8a3d04.. byte-exact vs the staged
+  target/linux-guest/initramfs.cpio.
+  r01a-host paired suite (base 58a78787d worktree vs HEAD
+  working tree, `cd /tmp` + RUST_MIN_STACK=16777216 +
+  R01A_HOST_REPO_ROOT=<wt>, isolated CARGO_TARGET_DIRs):
+  base FAILED 919 / head FAILED 973; comm diff: 54
+  head-only, 0 base-only; this lane's 8
+  r_w25_copy_file_range pins all green at head. Head-only
+  decomposes to:
+  (a) the superseded armed-literal class: the
+      `stage_span_reaimed`/`stage_span_chain_verbatim`/
+      under-armed defect_C pins across 30+ sibling lanes
+      bound to `limit: 4079` or the prior provenance
+      chain -- falsified by this lane's sanctioned
+      `limit: 4079 -> 4080` re-aim (the armed cell records
+      demand 192);
+  (b) the census line-drift + production-byte classes:
+      rev_w18 x2 + rev_w19 x6 `review_bookkeeping`
+      (`vmm_smoke/src/linux_leg.rs` / `init/src/loader.rs`
+      touched -- declared test domain for the census
+      machinery), `r_rev_w10_guest_tick`/`r_w10_guest_tick`
+      bookkeeping (the TRACK-U +1 END row census),
+      `r_rev_w25_mremap`/`r_rev_w25_ppoll`
+      `census_machinery_verbatim` (their pinned arm line
+      numbers drifted with the new decls+arms), and the
+      defect_n merge-cascade literals (w25fs_rev3/
+      w25fs_rev5/w25vl_rev5/w25vl_rev6/w25xa_rev2) plus the
+      corr_rev* merged-tip provenance pins (fadvise
+      corr_rev1 / itimer corr_rev4 / syncfs corr_rev5 /
+      vfs_links corr_rev5+rev6).
+  All of (a)+(b) are the integrator-owned merge-cascade
+  classes every prior lane recorded identically --
+  EXPECTED-RED, left for the integrator at merge.
+  The earlier dirty head pass (973+ patch extras) was
+  rerun after reverting the uncommitted vm.rs experiment:
+  its extra 25 names (r36_1 kick-consume x6 + r37_x
+  PoisonError cascade x19) were patch contamination, not
+  lane state -- the committed tree carries zero kernel/src
+  bytes and they do not appear in this comm diff.
+  zero kernel/src/shared/libveridian/pm committed bytes:
+  git diff confirms only .gitignore, init/src/loader.rs
+  (the armed cell's limit + the mega-line clause), TRACK-U
+  + docs, kernel/tests/r01a-host/src/lib.rs (x3) +
+  r_w25_copy_file_range.rs, vmm_smoke/src/linux_leg.rs
+  (census arms + helper + print), tools/linux-guest/
+  persona + pack, and the lane logs touched. The vm.rs
+  experiment patch is UNCOMMITTED in the working tree --
+  excluded from the commit set and reverted before the PR.

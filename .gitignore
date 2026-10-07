@@ -1869,3 +1869,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/w25-sched-affinity/).
 !kernel/logs/w25-sched-affinity/**/*.log
 !kernel/logs/w25-sched-affinity/**/*.txt
+
+# w25-copy-file-range lane's carrier + gate logs (see
+# kernel/logs/w25-copy-file-range/).
+!kernel/logs/w25-copy-file-range/**/*.log
+!kernel/logs/w25-copy-file-range/**/*.txt
