@@ -9,6 +9,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 import subprocess
 from interrupt_projection import item
 
@@ -22,6 +23,12 @@ def build(repo, harness, out):
         raw = (root / rel).read_bytes()
         inputs[str(root / rel)] = hashlib.sha256(raw).hexdigest()
         return raw.decode()
+
+    def constant(source, name):
+        found = re.findall(r'^(?:pub\(crate\) )?const ' + name + r'\b[^\n]+;', source, re.M)
+        assert len(found) == 1, name
+        slices.append(found[0])
+        return found[0] + '\n'
 
     src = harness / 'kernel/tests/r01a-host/src'
     runner = read('kernel/tests/r01a-host/src/interrupt_products.rs', harness)
@@ -114,10 +121,15 @@ pub fn mapped(gpa:u64)->Option<u64>{STORE.with(|s|s.borrow().maps.get(&gpa).copi
     chain = read('kernel/src/pci/capchain.rs')
     read('kernel/src/pci/device.rs')
     code += f'mod native {{#[path="{repo / "kernel/src/pci/device.rs"}"] pub mod device;\n'
-    code += 'mod capchain { const STATUS_CAP_LIST:u16=0x10;const STANDARD_CAP_MIN:u16=0x40;const STANDARD_CAP_MAX:u16=0xfc;pub const CAP_PTR_OFFSET:usize=0x34;pub const MAX_STANDARD_CAP_HOPS:usize=48;\n'
+    code += 'mod capchain {\n'
+    for name in ['STATUS_CAP_LIST', 'STANDARD_CAP_MIN', 'STANDARD_CAP_MAX',
+                 'CAP_PTR_OFFSET', 'MAX_STANDARD_CAP_HOPS']:
+        code += constant(chain, name)
     for needle in ['pub fn status_declares_cap_list(', 'pub fn standard_cap_link_valid(']:
         body = item(chain, needle); slices.append(body); code += body + '\n'
-    code += '}\nmod ecam {use super::{capchain,device::Bdf};struct McfgEntry{bytes:[u8;256]} #[derive(Debug)]struct PciError; const CAP_ID_MSI:u8=5;const CAP_ID_MSIX:u8=17;\n'
+    code += '}\nmod ecam {use super::{capchain,device::Bdf};struct McfgEntry{bytes:[u8;256]} #[derive(Debug)]struct PciError;\n'
+    for name in ['CAP_ID_MSI', 'CAP_ID_MSIX']:
+        code += constant(native, name)
     code += 'fn read_config_u32(e:&McfgEntry,_:Bdf,off:u16)->Result<u32,PciError>{let off=usize::from(off);let b=e.bytes.get(off..off+4).ok_or(PciError)?;Ok(u32::from_le_bytes(b.try_into().unwrap()))}\n'
     body = item(native, 'fn read_capability_evidence('); slices.append(body); code += body
     code += '\npub fn walk(bytes:[u8;256])->super::device::PciCapabilityEvidence{read_capability_evidence(&McfgEntry{bytes},Bdf{segment:0,bus:0,device:2,function:0},0x10).unwrap()}\n}\npub use ecam::walk; }\n'

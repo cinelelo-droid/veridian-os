@@ -3,6 +3,7 @@
 Branch `feat/ext-cfgspace`, PR base `wave1/integration`. Initial and freshly
 fetched integration tip: `1b4ec7f35c6766dd73931165eafdc6d20f50fe41`.
 Implementation cut: `dba09fe3ffc1d41132804d7191917f34da41c18b`.
+Final production/auxiliary scope cut: `7c8de464f4bb777361f5a97f7bd683ebb5415b83`.
 Actual local integration union merge:
 `fe67b5034736e64da6e1b7b8e7c7467a16682c79` (parents integration and
 implementation). This is measurement provenance, not an assertion that the
@@ -222,8 +223,15 @@ directory, with verbatim final tails in both cmd sidecars. The +1 END
 TRACK-U row changes the integrator-owned r_rev_w10_guest_tick row census
 from 1026 to 1027; a newly red census pin is named as expected, not edited.
 
-Ambient lexical counts are disclosed verbatim in `source-census.log`;
-they include comments and are not represented as a zero unsafe/asm
+Ambient lexical counts are disclosed verbatim in `source-census.log`:
+
+```text
+ambient kernel/src: files=250 unsafe=886 asm!=144
+ambient shared: files=20 unsafe=0 asm!=0
+ambient libveridian: files=6 unsafe=101 asm!=25
+```
+
+They include comments and are not represented as a zero unsafe/asm
 baseline. Newly authored files/lines and all evidence are US-ASCII.
 Inherited compiler/suite Unicode is displayed with backslash escapes;
 lossless raw bytes and SHA256 are retained in Base64 text files where

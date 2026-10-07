@@ -4,7 +4,7 @@
 mod tests {
     use std::{fs, path::PathBuf, process::Command, sync::OnceLock};
     const BASE: &str = "1b4ec7f35c6766dd73931165eafdc6d20f50fe41";
-    const SOURCE_HEAD: &str = "dba09fe3ffc1d41132804d7191917f34da41c18b";
+    const SOURCE_HEAD: &str = "7c8de464f4bb777361f5a97f7bd683ebb5415b83";
     fn root() -> PathBuf {
         std::env::var_os("R01A_HOST_REPO_ROOT")
             .map(PathBuf::from)
@@ -109,6 +109,24 @@ mod tests {
                 &source("kernel/src/pci/ecam.rs"),
                 "fn read_capability_evidence("
             )));
+            for name in [
+                /* Native constants share the exact-body provenance fence. */
+                "STATUS_CAP_LIST",
+                "STANDARD_CAP_MIN",
+                "STANDARD_CAP_MAX",
+                "CAP_PTR_OFFSET",
+                "MAX_STANDARD_CAP_HOPS",
+            ] {
+                let src = source("kernel/src/pci/capchain.rs");
+                let line = src
+                    .lines()
+                    .find(|l| {
+                        l.starts_with(&format!("const {name}:"))
+                            || l.starts_with(&format!("pub(crate) const {name}:"))
+                    })
+                    .unwrap();
+                assert!(compiler.contains(line), "native constant modified: {name}");
+            }
             for needle in [
                 /* Existing exact-prefix driver and shared production-product BFS. */
                 "pub(crate) struct Trace {",
@@ -281,7 +299,6 @@ mod tests {
                 "kernel/src",
                 "shared",
                 "libveridian",
-                "init/src",
             ])
             .current_dir(root())
             .output()
