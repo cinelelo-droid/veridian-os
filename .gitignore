@@ -2063,3 +2063,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # see kernel/logs/corr-w25-quotactl/).
 !kernel/logs/corr-w25-quotactl/**/*.log
 !kernel/logs/corr-w25-quotactl/**/*.txt
+# w25-sched-attr lane gate logs (carrier log + host probe +
+# stage census + paired suite tails) under
+# kernel/logs/w25-sched-attr/.
+!kernel/logs/w25-sched-attr/**/*.log
+!kernel/logs/w25-sched-attr/**/*.txt
