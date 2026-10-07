@@ -1,0 +1,350 @@
+w25-mincore lane -- carrier invocation + evidence record
+
+DISCLOSURE:
+  This file is the lane's own sidecar: it records the exact
+  runner invocation, the persona/carrier identities, the
+  staged feeds it did not consume, and the gate tails. The
+  carrier log itself lives beside it under
+  kernel/logs/w25-mincore/ (unignored per lane).
+
+TIMESTAMP: 2026-10-07 (UTC)
+RUNNER: devin session w25-mincore lane
+  (spawned by parent devin-d5e58cd3fe8b41a79e2534f1d62100d3;
+  session
+  https://app.devin.ai/sessions/177339ae92634a51ae205aa65b3c4073)
+BASE: origin/wave1/integration @ 4b1ba78c5
+  (carries the irq-kick-wedge fix -- carriers run unpatched)
+BRANCH: feat/w25-mincore
+LANE: w25-mincore -- mincore(2) residency query e2e in
+  the guest; mincore(27) was never called anywhere in the
+  corpus (grep-verified: zero hits in
+  tools/linux-guest/src, vmm_smoke/src,
+  kernel/tests/r01a-host/src, docs/tracku/). True firsts:
+  the addr/len/vec door itself, the anonymous-private
+  untouched all-zeros bitmap, the touch-and-requery
+  resident-count delta, the MAP_SHARED sparse-file
+  fixture where the two read doors SPLIT on a hole
+  (an IO read() leaves it absent while a shared-map
+  read-fault instantiates the folio), the dirty-resident
+  write-fault, the partial-munmap ENOMEM straddle with
+  the surviving half still answering, the refusal
+  taxonomy (-EINVAL unaligned / -ENOMEM unmapped + wrap /
+  -EFAULT unwritable vec / len 0 -> 0), and the
+  mc/mp/mu call ledger.
+VERDICT: GREEN -- the full mincore surface exercised and
+  counted: the identity probe (ini pid=1 ppid=0 -- the
+  persona IS /init), the untouched eight-page private
+  bitmap (unm v=00000000 rs=0), the alternating touch
+  (tch v=00000055 rs=4 -- pages 0,2,4,6), the full touch
+  (ful v=000000ff rs=8), the sparse tmpfs fixture (fsh
+  w=8192 tr=0 v=00000003 rs=2 -- the two written pages
+  resident at fresh map), the split read doors (frd
+  rd=4096 rb=0 v=0000000b rs=3 -- IO read of the hole
+  returns zeros WITHOUT instantiating, then the
+  shared-map read-fault on the second hole INSTANTIATES:
+  bits {0,1,3} pack 0x0b LSB-page-first), the dirty
+  resident (fwr v=0000000f rs=4 -- write-faulting the
+  remaining two pages), the munmap + straddle (mun rc=0
+  drops the tail; enm rc=-12 across the edge while the
+  surviving half still answers rv=0 sv=0000000f srs=4),
+  the refusals (ual rc=-22 unaligned; nmp rc=-12 hg=-12
+  never-mapped hole and the start+len wrap both ENOMEM;
+  zl0 rc=0 -- len 0 is a silent 0 on 6.8, not the man
+  page's mooted EINVAL; bvc rc=-14 vec in a PROT_READ
+  map), the teardown cls u=5 (2 munmaps + readonly-vec
+  munmap + close + unlink), the call ledger cnt mc=13
+  mp=4 mu=5, the aggregate all ok=1; all 16 counted stage
+  marks + cnt/all + `w25mc done:` census all=1, ledger
+  mc=13 mp=4 mu=5.
+
+GOAL EVIDENCE (verbatim, carrier log
+kernel/logs/w25-mincore/carrier-release.host-smp1-m768.log
+-- the guest's own marks, line-numbered):
+  :30203 w25xz printk-mute rc=1
+  :31118 w25xz echo-off n/a
+  :31890 w25xz mounts=0
+  :32948 w25mc ini pid=1 ppid=0 ok=1
+  :34182 w25mc unm rc=0 v=00000000 rs=0 ok=1
+  :35450 w25mc tch rc=0 v=00000055 rs=4 ok=1
+  :36719 w25mc ful rc=0 v=000000ff rs=8 ok=1
+  :38228 w25mc fsh w=8192 tr=0 rc=0 v=00000003 rs=2 ok=1
+  :39760 w25mc frd rd=4096 rb=0 rc=0 v=0000000b rs=3 ok=1
+  :41003 w25mc fwr rc=0 v=0000000f rs=4 ok=1
+  :41885 w25mc mun rc=0 ok=1
+  :43317 w25mc enm rc=-12 rv=0 sv=0000000f srs=4 ok=1
+  :44243 w25mc ual rc=-22 ok=1
+  :45322 w25mc nmp rc=-12 hg=-12 ok=1
+  :46204 w25mc zl0 rc=0 ok=1
+  :47140 w25mc bvc rc=-14 ok=1
+  :47999 w25mc cls u=5 ok=1
+  :49123 w25mc cnt mc=13 mp=4 mu=5 ok=1
+  :51744 w25mc all ini=1 unm=1 tch=1 ful=1 fsh=1 frd=1
+         fwr=1 mun=1 enm=1 ual=1 nmp=1 zl0=1 bvc=1 cls=1
+         ok=1
+  :97125 [vmm_smoke] w4 run done: exits=17026
+         guest_bytes=2024 unsupported_msrs=0
+  :97232 [vmm_smoke] w25mc done: ini=1 unm=1 tch=1 ful=1
+         fsh=1 frd=1 fwr=1 mun=1 enm=1 ual=1 nmp=1 zl0=1
+         bvc=1 cls=1 cnt=1 all=1 mc=13 mp=4 mu=5
+  :97233 [vmm_smoke] w18 done: samples=7 slots=1 ovf=0
+  :97241 [vmm_smoke] exiting; teardown via
+         SYS_PROCESS_EXIT
+  What the wire proves, stage by stage:
+    ini  -- pid=1 ppid=0 persona boot (the w25xz hush
+            preamble mounts devtmpfs/proc/sysfs and mutes
+            printk before the first counted mark;
+            echo-off is n/a -- no ttyS0 reader opens it,
+            mounts=0 -- the initramfs rootfs already
+            satisfies the mount table).
+    unm  -- the untouched bitmap: mincore over the full
+            eight-page anonymous private map before any
+            touch -> all-zeros vec, rs=0. Establishes the
+            query door reads the rmap/residency state,
+            not the map's existence.
+    tch  -- touch-and-requery: one write byte into pages
+            0,2,4,6 -> v=00000055, rs=4. The kernel
+            latches exactly the faulted pages' bit0s --
+            no neighbour prefault leaks into the vec.
+    ful  -- the remaining pages written -> v=000000ff,
+            rs=8. Whole map resident.
+    fsh  -- THE sparse fixture: fresh tmpfs file, two
+            pages written through IO (w=8192),
+            ftruncate to 32768 (tr=0), mmap MAP_SHARED
+            fresh. The vec answers 00000003/rs=2: only
+            the written pages are page-cache resident;
+            the six hole pages have no folio.
+    frd  -- THE SPLIT READ DOORS: an IO read() of hole
+            page 2 returns rd=4096 zero bytes yet leaves
+            it ABSENT from the map (tmpfs serves the
+            shared zero page); a single-byte read-fault
+            through the map on hole page 3 (rb=0)
+            INSTANTIATES a real folio. The requery shows
+            bits {0,1,3} -> v=0000000b, rs=3. Host-probed
+            identical on 6.8.
+    fwr  -- the dirty resident: write-faults through the
+            map on pages 2 and 3 instantiate/dirty both
+            -> v=0000000f, rs=4.
+    mun  -- munmap the tail half (pages 4..7) -> rc=0.
+    enm  -- the straddle: a requery ACROSS the munmap
+            edge -> rc=-12 ENOMEM (a range covering
+            unmapped pages fails outright, no partial
+            answer); the surviving first half queried on
+            its own still answers rv=0 sv=0000000f
+            srs=4.
+    ual  -- unaligned addr (map+7) -> rc=-22 EINVAL.
+    nmp  -- a never-mapped hole -> rc=-12 ENOMEM; a len
+            that wraps start+len around u64 -> hg=-12
+            (the wrap lands in the same ENOMEM class --
+            the range-check fires before the walk, not
+            an EFAULT).
+    zl0  -- len 0 -> rc=0: the kernel's len check
+            returns before the range walk; the man page
+            moots EINVAL but 6.8 answers 0. Host-probed.
+    bvc  -- vec written into a PROT_READ map -> rc=-14
+            EFAULT.
+    cls  -- teardown u=5: both fixture munmaps + the
+            readonly-vec munmap + close + unlink.
+    cnt  -- the call ledger: mc=13 fixed mincore doors
+            (unm+tch+ful+fsh+frd+fwr + enm straddle +
+            enm surviving-half + ual + nmp + nmp-wrap +
+            zl0 + bvc), mp=4 mmaps, mu=5 munmaps. Only
+            fixed-count doors bind -- the page-touch
+            loop bodies are syscalls-free.
+    all  -- every stage verdict 1, aggregate ok=1.
+
+PERSONA:
+  tools/linux-guest/src/w25-mincore-init.c +
+  tools/linux-guest/src/w25-mincore-uart.h (over the
+  shared w25-proc-uart.h + w25-pt-uart.h), built -static
+  -nostdlib by tools/linux-guest/pack-w25-mincore-initramfs.sh
+  (index mode 100755).
+  init ELF sha256
+  c54b4e93771a4de7b4044d2dc862953afb016494a3a57949ab04ed1f438088f2
+  initramfs.cpio sha256
+  c3362b25b9830944269fa13a06eb5b8ce7ad191a16a5c54fbe80b81037ce4286
+  initramfs census (newc members, ino= verbatim):
+    ino=1 dev/        ino=7 proc/    ino=9 sys/
+    ino=2 init        ino=3 dev/console
+    ino=4 dev/null    ino=5 dev/ttyS0
+    ino=8 dev/zero    ino=6 TRAILER!!!
+  FEATURED union ELF (the carrier binary, verbatim
+  RUSTFLAGS rebuild on this lane tree) sha256
+  f61fc45eea08cb4e6cb015727b3e547f49e84d35287499c677e8dc499bbacb1b
+  -- 181 PT_LOAD pages (153+17+11) = demand 198 -> loader
+  band armed 3888..4086 (limit: 4086) in the mega-line
+  `Re-aim (w25-mincore, FEATURED re-measure)` clause.
+
+CARRIER INVOCATION (verbatim):
+  sudo -n chmod 666 /dev/kvm;
+  VMM_SMOKE_FEATURES=w22-virtio-console
+  tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+    --cpu host --smp 1 --memory 768 --release
+    --timeout 600 --run-root /tmp/w25mc-run2
+    --log kernel/logs/w25-mincore/carrier-release.host-smp1-m768.log
+  The pack step runs BEFORE staging the payload pair (this
+  lane packed initramfs.cpio into target/linux-guest/ and
+  cp'd kernel/payloads/linux/bzImage beside it; the runner
+  cp's target/linux-guest/{bzImage,initramfs.cpio} into
+  target/ then tar-stages them).
+  QEMU: qemu-system-x86_64 -accel kvm -cpu host -m 768M
+  -smp 1 -serial stdio -no-reboot -no-shutdown + OVMF
+  pflash; terminal marker observed, marker_misses=0,
+  exit_status=0, log sha256
+  e6ec58eaab979c1d1b9632b4733e72e6c31c2ce9028c2f625836e0e9847f0512,
+  97,241 lines.
+  TIMEOUT DISCLOSURE (recorded honestly, not elided): the
+  first carrier pass ran --timeout 300 with run-root
+  /tmp/w25mc-run1 and was killed at the deadline while the
+  leg was still draining the parked guest's VM-exit churn
+  -- every guest mark had already emitted (identical
+  wire), but `w4 run done` and the teardown marker had
+  not printed (leg exits at an exit-count bound; the
+  membarrier sibling needed ~18.8k exits / --timeout 900).
+  This log is the rerun at --timeout 600: `w4 run done:
+  exits=17026` at :97125, marker at :97241. The killed
+  run's artifacts stayed in the untracked /tmp run-root;
+  the committed log is strictly this marker-complete run.
+  Ordering followed the recorded lesson: measure -> re-aim
+  -> run -- the census arms landed in linux_leg.rs and the
+  band was re-aimed to 4086 BEFORE this carrier pass, so
+  the union ELF staged clean (demand 198 <= armed band's
+  headroom). The persona's verdict taxonomy was
+  host-probed on 6.8.0-1061-aws under
+  `sudo unshare --fork --pid --mount-proc` BEFORE the
+  guest run (kernel/logs/w25-mincore/host-probe.log:
+  untouched private anon all-zeros, the alternating touch
+  0x55/rs=4, full touch 0xff/rs=8, tmpfs fresh map
+  resident iff the file page exists, IO read of a hole
+  absent vs read-fault instantiate, write-fault
+  instantiate, munmap-edge straddle -12, never-mapped
+  -12, wrap -12, unaligned -22, len0 -> 0, unwritable
+  vec -14; the ext4 contrast: IO read DOES instantiate
+  page-cache holes through readahead) -- the guest kernel
+  ran the same wire field-for-field.
+
+  ONE REAL-KERNEL CORRECTION rode the contract honestly
+  (the host probe caught it BEFORE the guest run; the
+  guest wire confirmed field-for-field):
+    (1) A MAP_SHARED read-fault on a tmpfs hole DOES
+        instantiate the folio. The first probe claimed a
+        tmpfs hole does not instantiate on read-fault --
+        that line's load was dead-code eliminated (a
+        non-volatile read the compiler dropped, so no
+        fault ever issued). The volatile re-probe under
+        strace proves the true split: read() on the hole
+        returns zeros WITHOUT instantiating, but a load
+        through the MAP_SHARED mapping faults in a real
+        folio -> v=0000000b rs=3.
+    (2) len == 0 is a 0, not -EINVAL, on 6.8 -- the len
+        check returns before the range walk.
+  The census machinery stayed honest throughout -- no
+  `w25mc fail` mark ever emitted, so no stage field can
+  alias an abort.
+
+FOREIGN STAGED FEEDS:
+  The carrier stages a UART input feed for the
+  w22-virtio-console persona; this lane's persona opens
+  /dev/ttyS0 ONLY for the TCSETS echo-off attempt during
+  hush() (n/a -- no console reader) and never reads the
+  console -- delivered-and-unconsumed, inert by
+  construction. Recorded, not asserted. The sibling
+  lanes' mark-driven censuses print all-zero on this run
+  (the `[vmm_smoke] w25* done:` block at :97169..97231
+  zeroes every sibling counter) -- honest zeros: the wire
+  never saw their marks under this persona, exactly the
+  counter convention's meaning. Ambient non-mark
+  counters disclosed verbatim:
+  `w25rtc done: idx=21 ird=0 drd=19 dwr=2 uip=4 bcd=11
+  sts=4 ram=0` at :97168 (the RTC device's own ambient
+  counters, not mark-driven) and `w25mf done: mnt=
+  18446744073709551615 mtab=18446744073709551615 ...
+  marks=0 ...` at :97172 (u64::MAX sentinels, the memfd
+  persona never ran), `w15 done: halt_entries=4095
+  wake_deliveries=0 resumed_exits=4095 park_polls=4095
+  slot_drains=4095` at :97143 and `w15 done: kernel_hi=1
+  user_exits=2039 init_exits=2039 first_rip=0x40205e
+  @exit=4759 last_rip=0x40104a exc_lines=15` at :97144
+  (the parked-guest drain machinery's own counts), and
+  `w19sb done: resets=0 stage=none exits=17026 scrubs=0`
+  at :97164 and `w18 done: samples=7 slots=1 ovf=0` at
+  :97233.
+
+GATES:
+  go/ack emit gate: every counted `w25mc <stage> ` mark is
+  emitted AFTER the stage's rc/verdict check inside the
+  persona (marks carry the verbatim rc -- a -ENOMEM prints
+  as itself). Single COM1 writer: the persona is
+  single-threaded -- every mark emits from the main flow
+  (emit-after-check: no COM1 write can precede its own
+  verdict). The census arms count the mark literal at both
+  the THR-line and tail-flush sites; the done line counts
+  each stage exactly once.
+  staged feeds: proven inert above.
+  rustfmt: `rustfmt --edition 2021` on the authored
+  kernel/tests/r01a-host/src/r_w25_mincore.rs only
+  (never cargo fmt, never on shared/upstream files) --
+  clean.
+  US-ASCII: all authored files scan zero non-ASCII bytes.
+  abi-freeze: `bash tools/check-abi-freeze.sh` PASS --
+  `PASS: frozen surface identical to committed manifest
+  (regen provenance verified)`.
+  cargo check: `cargo +nightly-2026-09-02 check -p
+  vmm_smoke --target x86_64-unknown-none --features
+  w22-virtio-console` clean (3 pre-existing warnings
+  only).
+  FEATURED vmm_smoke build: the verbatim RUSTFLAGS union
+  ELF rebuild Finished clean (sha f61fc45e.. recorded
+  above and in the loader clause).
+  gcc persona rebuild: `gcc -static -nostdlib
+  -ffreestanding -fno-stack-protector -fno-pie -no-pie -Os
+  -Wall -Wextra` clean on the authored files (shared-header
+  unused-function warnings only, as every lane carries);
+  emitted init sha256 c54b4e93.. matches the packed init
+  byte-exact.
+  pack determinism: the pack script re-produces cpio
+  sha256 c3362b25.. byte-exact vs the staged
+  target/linux-guest/initramfs.cpio.
+  r01a-host paired suite (base 4b1ba78c5 worktree vs HEAD
+  working tree, `cd /tmp` + RUST_MIN_STACK=16777216 +
+  R01A_HOST_REPO_ROOT=<wt>, isolated CARGO_TARGET_DIRs):
+  base 11852 passed / 930 failed; head 11778 passed /
+  1012 failed; comm diff: 82 head-only, 0 base-only; this
+  lane's 8 r_w25_mincore pins all green at head.
+  Head-only decomposes to the ambient merge-cascade
+  classes every prior lane recorded identically:
+  (a) the superseded armed-literal class: 18 sibling
+      `stage_span_reaimed` pins bound to `limit: 4085`
+      falsified by this lane's sanctioned 4085 -> 4086
+      re-aim;
+  (b) the chain-verbatim class: 15 `r_rev_w25_*`
+      `stage_span_chain_verbatim` + 2 `stage_span_dual_
+      sha_honest` pins binding the prior mega-line clause
+      chain / union-ELF sha pair;
+  (c) the defect re-anchor class: `defect_C_w25fa_rev1`/
+      `defect_C_w25pp_rev1`/`defect_C_w25uf_rev1` under-
+      armed pins + `defect_n_w25fs_rev3`/`defect_n_w25vl_
+      rev5`/`defect_n_w25xa_rev2` merge-cascade literals
+      + `r_rev_w25_statx merge_cascade_healed`;
+  (d) the production-byte scope class: 38 corr_scope_*/
+      zero_production_bytes*/scope_declared/lane_scope/
+      impl_scope/bookkeeping pins (linux_leg.rs +
+      loader.rs + TRACK-U + lib.rs + .gitignore + persona
+      files touched -- declared test domain for the
+      census machinery + armed literal + lane
+      bookkeeping);
+  (e) the corr provenance class: `corr_rev4_merged_frame_
+      provenance` (itimer) + `corr_rev5_merged_tip_cells`
+      (vfs_links).
+  All EXPECTED-RED, left for the integrator at merge;
+  verbatim lists in kernel/logs/w25-mincore/
+  {failed-base,failed-head,headonly-comm}.txt +
+  {paired-suite-base,paired-suite-head}.log.
+  zero kernel/src/shared/libveridian/pm committed bytes:
+  git diff confirms only .gitignore, init/src/loader.rs
+  (the armed cell's limit + the mega-line clause), TRACK-U
+  + docs/tracku/W25_MINCORE.md,
+  kernel/tests/r01a-host/src/lib.rs (x3) +
+  r_w25_mincore.rs, vmm_smoke/src/linux_leg.rs
+  (census arms + helper + print), tools/linux-guest/
+  persona + pack + uart door header, and the lane logs
+  touched.

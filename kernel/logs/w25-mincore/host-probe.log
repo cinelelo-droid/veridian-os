@@ -1,0 +1,32 @@
+# w25-mincore host probe -- 6.8.0-1061-aws under sudo unshare --fork --pid --mount-proc
+# Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+# mincore(27, addr, len, vec) rcs: vec bytes printed LSB-page-first, bit0 = resident
+anon mmap rc=0x7a3a7ba2e000
+anon untouched                       rc=0    errno=0   v=0000000000000000
+anon touch pages 0,2,4,6             rc=0    errno=0   v=0100010001000100
+anon all touched                     rc=0    errno=0   v=0101010101010101
+open tmpfs fd=3
+ftruncate rc=0
+shared file mmap rc=0x7a3a7ba1d000
+tmpfs sparse fresh MAP_SHARED        rc=0    errno=0   v=0101000000000000
+tmpfs after read() page              rc=0    errno=0   v=0101000000000000
+read-fault hole p3 byte=0
+tmpfs after read-fault hole p3       rc=0    errno=0   v=0101000100000000
+tmpfs after write-touch 2,3          rc=0    errno=0   v=0101010100000000
+munmap tail rc=0
+requery across munmap edge           rc=-12  errno=12  v=(n/a)
+requery surviving first half         rc=0    errno=0   v=01010101
+tmpfs full-file fresh map            rc=0    errno=0   v=0101010101010101
+unaligned addr (a+1)                 rc=-22  errno=22  v=(n/a)
+unmapped hole (ex-map)               rc=-12  errno=12  v=(n/a)
+straddle map end                     rc=0    errno=0   v=(n/a)
+len 0                                rc=0    errno=0   v=(n/a)
+huge len wrap (a+len wraps)          rc=-12  errno=12  v=(n/a)
+huge len -1                          rc=-12  errno=12  v=(n/a)
+vec in readonly map                  rc=-14  errno=14  v=(n/a)
+vec into unmapped hole               rc=-14  errno=14  v=(n/a)
+sane single page                     rc=0    errno=0   v=01
+ext4 fresh MAP_SHARED (cached)       rc=0    errno=0   v=0101010101010101
+ext4 after DONTNEED+sync             rc=0    errno=0   v=0101010101010101
+ext4 after read() 2 pages            rc=0    errno=0   v=0101010101010101
+ext4 after write-touch p2            rc=0    errno=0   v=0101010101010101

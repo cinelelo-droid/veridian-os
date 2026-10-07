@@ -1933,3 +1933,10 @@ kernel/logs/w13-virtio-rng/**/target/
 
 !kernel/logs/ext-iommu-dma/**/*.log
 !kernel/logs/ext-iommu-dma/**/*.txt
+
+
+# w25-mincore lane gate logs (paired suite tails +
+# attribution comms + carrier/probe tails) under
+# kernel/logs/w25-mincore/.
+!kernel/logs/w25-mincore/**/*.log
+!kernel/logs/w25-mincore/**/*.txt

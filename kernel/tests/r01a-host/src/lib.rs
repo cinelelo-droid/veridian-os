@@ -12510,6 +12510,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_madvise", /* Re-aim (w25-madvise): this lane's pin mod admitted sorted */
         "r_w25_membarrier", /* Re-aim (w25-membarrier): this lane's pin mod admitted sorted */
         "r_w25_memfd_seal", /* Re-aim (w25-memfd-seal): this lane's pin mod admitted sorted */
+        "r_w25_mincore", /* Re-aim (w25-mincore): this lane's pin mod admitted sorted */
         "r_w25_mmap_fault", /* Re-aim (w25-mmap-fault): this lane's pin mod admitted sorted */
         "r_w25_mount_api", /* Re-aim (w25-mount-api): this lane's pin mod admitted sorted */
         "r_w25_mount_fs", /* Re-aim (w25-mount-fs): this lane's pin mod admitted sorted */
@@ -13598,6 +13599,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-memfd-seal |", /* Re-aim (w25-memfd-seal): this lane's ledger row admitted sorted */
         "| w25-memfd-seal-rev |", /* Re-aim (rev-w25-memfd-seal): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-memfd-seal |", /* Re-aim (corr-w25-memfd-seal): corr ledger row admitted sorted (pair-adjacent to the review row) */
+        "| w25-mincore |", /* Re-aim (w25-mincore): this lane's ledger row admitted sorted */
         "| w25-mmap-fault |", /* Re-aim (w25-mmap-fault): this lane's ledger row admitted sorted */
         "| w25-mmap-fault-rev |", /* Re-aim (rev-w25-mmap-fault): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-mount-api |", /* Re-aim (w25-mount-api): this lane's ledger row admitted sorted */
@@ -27172,3 +27174,7 @@ pub mod r_corr_w25_membarrier;
 // EXT-IOMMU-DMA: minimal host-controlled VT-d, production BFS and native witness.
 // END-reaching readers pass the full pub mod prefix to successor_admits.
 pub mod r_ext_iommu_dma;
+
+/* Re-aim (w25-mincore): this lane's END decl -- every prior
+   END-reaching reader carries the successor_admits hatch. */
+pub mod r_w25_mincore;

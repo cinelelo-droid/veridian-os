@@ -11417,6 +11417,25 @@ fn w25rq_dec_field(line: &str, name: &str) -> u64 {
     v
 }
 
+
+/// W25 (mincore): parse `name=<decimal>` out of a census
+/// mark line (the persona's verbatim ledger fields); 0 when
+/// the field is absent. Same shape as w25mb_dec_field, kept
+/// lane-local so each lane's machinery pins stay independent.
+fn w25mc_dec_field(line: &str, name: &str) -> u64 {
+    let bytes = line.as_bytes();
+    let Some(off) = line.find(name) else {
+        return 0;
+    };
+    let mut v = 0u64;
+    let mut i = off + name.len();
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        v = v * 10 + (bytes[i] - b'0') as u64;
+        i += 1;
+    }
+    v
+}
+
 /// The run leg: returns after the guest halts/shuts down, the bound
 /// trips, or the count of named wedge exits crosses their caps.
 /// F-IRQ-7 (corr-w25-irq-delivery-fixes): the designate-kick's cptr
@@ -14679,6 +14698,29 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25rq_rq = 0u64;
     let mut w25rq_crq = 0u64;
     let mut w25rq_ch = 0u64;
+
+    // W25 (mincore): per-stage census -- one counter per
+    // emitted `w25mc <stage>` mark, plus the cnt ledger's
+    // verbatim mc/mp/mu fields.
+    let mut w25mc_ini = 0u64;
+    let mut w25mc_unm = 0u64;
+    let mut w25mc_tch = 0u64;
+    let mut w25mc_ful = 0u64;
+    let mut w25mc_fsh = 0u64;
+    let mut w25mc_frd = 0u64;
+    let mut w25mc_fwr = 0u64;
+    let mut w25mc_mun = 0u64;
+    let mut w25mc_enm = 0u64;
+    let mut w25mc_ual = 0u64;
+    let mut w25mc_nmp = 0u64;
+    let mut w25mc_zl0 = 0u64;
+    let mut w25mc_bvc = 0u64;
+    let mut w25mc_cls = 0u64;
+    let mut w25mc_cnt = 0u64;
+    let mut w25mc_all = 0u64;
+    let mut w25mc_mc = 0u64;
+    let mut w25mc_mp = 0u64;
+    let mut w25mc_mu = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -20734,6 +20776,58 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25rq all ") {
                                             w25rq_all += 1;
+                                        }
+
+                                        if uart.line(n).contains("w25mc ini ") {
+                                            w25mc_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25mc unm ") {
+                                            w25mc_unm += 1;
+                                        }
+                                        if uart.line(n).contains("w25mc tch ") {
+                                            w25mc_tch += 1;
+                                        }
+                                        if uart.line(n).contains("w25mc ful ") {
+                                            w25mc_ful += 1;
+                                        }
+                                        if uart.line(n).contains("w25mc fsh ") {
+                                            w25mc_fsh += 1;
+                                        }
+                                        if uart.line(n).contains("w25mc frd ") {
+                                            w25mc_frd += 1;
+                                        }
+                                        if uart.line(n).contains("w25mc fwr ") {
+                                            w25mc_fwr += 1;
+                                        }
+                                        if uart.line(n).contains("w25mc mun ") {
+                                            w25mc_mun += 1;
+                                        }
+                                        if uart.line(n).contains("w25mc enm ") {
+                                            w25mc_enm += 1;
+                                        }
+                                        if uart.line(n).contains("w25mc ual ") {
+                                            w25mc_ual += 1;
+                                        }
+                                        if uart.line(n).contains("w25mc nmp ") {
+                                            w25mc_nmp += 1;
+                                        }
+                                        if uart.line(n).contains("w25mc zl0 ") {
+                                            w25mc_zl0 += 1;
+                                        }
+                                        if uart.line(n).contains("w25mc bvc ") {
+                                            w25mc_bvc += 1;
+                                        }
+                                        if uart.line(n).contains("w25mc cls ") {
+                                            w25mc_cls += 1;
+                                        }
+                                        if uart.line(n).contains("w25mc cnt ") {
+                                            w25mc_cnt += 1;
+                                            w25mc_mc += w25mc_dec_field(uart.line(n), " mc=");
+                                            w25mc_mp += w25mc_dec_field(uart.line(n), " mp=");
+                                            w25mc_mu += w25mc_dec_field(uart.line(n), " mu=");
+                                        }
+                                        if uart.line(n).contains("w25mc all ") {
+                                            w25mc_all += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -27684,6 +27778,58 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25rq all ") {
             w25rq_all += 1;
         }
+
+        if uart.line(uart.pending()).contains("w25mc ini ") {
+            w25mc_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mc unm ") {
+            w25mc_unm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mc tch ") {
+            w25mc_tch += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mc ful ") {
+            w25mc_ful += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mc fsh ") {
+            w25mc_fsh += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mc frd ") {
+            w25mc_frd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mc fwr ") {
+            w25mc_fwr += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mc mun ") {
+            w25mc_mun += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mc enm ") {
+            w25mc_enm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mc ual ") {
+            w25mc_ual += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mc nmp ") {
+            w25mc_nmp += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mc zl0 ") {
+            w25mc_zl0 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mc bvc ") {
+            w25mc_bvc += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mc cls ") {
+            w25mc_cls += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mc cnt ") {
+            w25mc_cnt += 1;
+            w25mc_mc += w25mc_dec_field(uart.line(uart.pending()), " mc=");
+            w25mc_mp += w25mc_dec_field(uart.line(uart.pending()), " mp=");
+            w25mc_mu += w25mc_dec_field(uart.line(uart.pending()), " mu=");
+        }
+        if uart.line(uart.pending()).contains("w25mc all ") {
+            w25mc_all += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -31419,6 +31565,59 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25rq_crq);
     print(" ch=");
     print_u64(w25rq_ch);
+    print("\n");
+
+
+    // W25 (mincore): the leg-level census summary -- the
+    // identity probe (ini), the anon-private untouched bitmap
+    // (unm), the touch/requery delta (tch), the full-touch
+    // requery (ful), the MAP_SHARED tmpfs fixture fresh map
+    // (fsh), the split read doors -- IO read stays absent,
+    // the shared-map read-fault instantiates (frd) -- the
+    // write-fault dirty resident (fwr), the partial munmap
+    // (mun), the ENOMEM straddle requery (enm), the refusal
+    // doors (unal/never-mapped/len0/bad-vec -- ual/nmp/zl0/
+    // bvc), the teardown (cls), the call ledger (cnt, with
+    // the mc/mp/mu fields accumulated verbatim), and the
+    // aggregate. A zero is a stage the wire never saw.
+    print("[vmm_smoke] w25mc done: ini=");
+    print_u64(w25mc_ini);
+    print(" unm=");
+    print_u64(w25mc_unm);
+    print(" tch=");
+    print_u64(w25mc_tch);
+    print(" ful=");
+    print_u64(w25mc_ful);
+    print(" fsh=");
+    print_u64(w25mc_fsh);
+    print(" frd=");
+    print_u64(w25mc_frd);
+    print(" fwr=");
+    print_u64(w25mc_fwr);
+    print(" mun=");
+    print_u64(w25mc_mun);
+    print(" enm=");
+    print_u64(w25mc_enm);
+    print(" ual=");
+    print_u64(w25mc_ual);
+    print(" nmp=");
+    print_u64(w25mc_nmp);
+    print(" zl0=");
+    print_u64(w25mc_zl0);
+    print(" bvc=");
+    print_u64(w25mc_bvc);
+    print(" cls=");
+    print_u64(w25mc_cls);
+    print(" cnt=");
+    print_u64(w25mc_cnt);
+    print(" all=");
+    print_u64(w25mc_all);
+    print(" mc=");
+    print_u64(w25mc_mc);
+    print(" mp=");
+    print_u64(w25mc_mp);
+    print(" mu=");
+    print_u64(w25mc_mu);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged
