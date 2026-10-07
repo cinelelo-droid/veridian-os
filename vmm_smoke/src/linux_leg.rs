@@ -11474,6 +11474,25 @@ fn w25bp_dec_field(line: &str, name: &str) -> u64 {
     v
 }
 
+/// W25 (aio) dec_field: same shape as w25bp_dec_field, kept
+/// lane-local so each lane's machinery pins stay independent.
+/// Reads the decimal value of a ` name=` field on a `w25ao`
+/// mark line (the persona's verbatim su/ds/sb/cn/ge ledger
+/// fields); 0 when the field is absent.
+fn w25ao_dec_field(line: &str, name: &str) -> u64 {
+    let bytes = line.as_bytes();
+    let Some(off) = line.find(name) else {
+        return 0;
+    };
+    let mut v = 0u64;
+    let mut i = off + name.len();
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        v = v * 10 + (bytes[i] - b'0') as u64;
+        i += 1;
+    }
+    v
+}
+
 /// The run leg: returns after the guest halts/shuts down, the bound
 /// trips, or the count of named wedge exits crosses their caps.
 /// F-IRQ-7 (corr-w25-irq-delivery-fixes): the designate-kick's cptr
@@ -14818,6 +14837,28 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25bp_all = 0u64;
     let mut w25bp_bp = 0u64;
     let mut w25bp_cl = 0u64;
+    // W25 (aio): per-stage census -- one counter per emitted
+    // `w25ao <stage>` mark, plus the cnt ledger's verbatim
+    // su/ds/sb/cn/ge fields.
+    let mut w25ao_ini = 0u64;
+    let mut w25ao_stp = 0u64;
+    let mut w25ao_edg = 0u64;
+    let mut w25ao_sub = 0u64;
+    let mut w25ao_bat = 0u64;
+    let mut w25ao_cnc = 0u64;
+    let mut w25ao_ein = 0u64;
+    let mut w25ao_efd = 0u64;
+    let mut w25ao_ect = 0u64;
+    let mut w25ao_etm = 0u64;
+    let mut w25ao_efa = 0u64;
+    let mut w25ao_dst = 0u64;
+    let mut w25ao_cnt = 0u64;
+    let mut w25ao_all = 0u64;
+    let mut w25ao_su = 0u64;
+    let mut w25ao_ds = 0u64;
+    let mut w25ao_sb = 0u64;
+    let mut w25ao_cn = 0u64;
+    let mut w25ao_ge = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -21045,6 +21086,53 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25bp all ") {
                                             w25bp_all += 1;
+                                        }
+                                        if uart.line(n).contains("w25ao ini ") {
+                                            w25ao_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25ao stp ") {
+                                            w25ao_stp += 1;
+                                        }
+                                        if uart.line(n).contains("w25ao edg ") {
+                                            w25ao_edg += 1;
+                                        }
+                                        if uart.line(n).contains("w25ao sub ") {
+                                            w25ao_sub += 1;
+                                        }
+                                        if uart.line(n).contains("w25ao bat ") {
+                                            w25ao_bat += 1;
+                                        }
+                                        if uart.line(n).contains("w25ao cnc ") {
+                                            w25ao_cnc += 1;
+                                        }
+                                        if uart.line(n).contains("w25ao ein ") {
+                                            w25ao_ein += 1;
+                                        }
+                                        if uart.line(n).contains("w25ao efd ") {
+                                            w25ao_efd += 1;
+                                        }
+                                        if uart.line(n).contains("w25ao ect ") {
+                                            w25ao_ect += 1;
+                                        }
+                                        if uart.line(n).contains("w25ao etm ") {
+                                            w25ao_etm += 1;
+                                        }
+                                        if uart.line(n).contains("w25ao efa ") {
+                                            w25ao_efa += 1;
+                                        }
+                                        if uart.line(n).contains("w25ao dst ") {
+                                            w25ao_dst += 1;
+                                        }
+                                        if uart.line(n).contains("w25ao cnt ") {
+                                            w25ao_cnt += 1;
+                                            w25ao_su += w25ao_dec_field(uart.line(n), " su=");
+                                            w25ao_ds += w25ao_dec_field(uart.line(n), " ds=");
+                                            w25ao_sb += w25ao_dec_field(uart.line(n), " sb=");
+                                            w25ao_cn += w25ao_dec_field(uart.line(n), " cn=");
+                                            w25ao_ge += w25ao_dec_field(uart.line(n), " ge=");
+                                        }
+                                        if uart.line(n).contains("w25ao all ") {
+                                            w25ao_all += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -28167,6 +28255,53 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25bp all ") {
             w25bp_all += 1;
         }
+        if uart.line(uart.pending()).contains("w25ao ini ") {
+            w25ao_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ao stp ") {
+            w25ao_stp += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ao edg ") {
+            w25ao_edg += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ao sub ") {
+            w25ao_sub += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ao bat ") {
+            w25ao_bat += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ao cnc ") {
+            w25ao_cnc += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ao ein ") {
+            w25ao_ein += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ao efd ") {
+            w25ao_efd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ao ect ") {
+            w25ao_ect += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ao etm ") {
+            w25ao_etm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ao efa ") {
+            w25ao_efa += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ao dst ") {
+            w25ao_dst += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ao cnt ") {
+            w25ao_cnt += 1;
+            w25ao_su += w25ao_dec_field(uart.line(uart.pending()), " su=");
+            w25ao_ds += w25ao_dec_field(uart.line(uart.pending()), " ds=");
+            w25ao_sb += w25ao_dec_field(uart.line(uart.pending()), " sb=");
+            w25ao_cn += w25ao_dec_field(uart.line(uart.pending()), " cn=");
+            w25ao_ge += w25ao_dec_field(uart.line(uart.pending()), " ge=");
+        }
+        if uart.line(uart.pending()).contains("w25ao all ") {
+            w25ao_all += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -32057,6 +32192,49 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25bp_bp);
     print(" cl=");
     print_u64(w25bp_cl);
+    print("\n");
+
+    // W25 (aio) census: per-stage mark counts + the persona's
+    // verbatim su/ds/sb/cn/ge ledger fields. Prints after
+    // w25bp done, still inside the same serial-budget window.
+    print("[vmm_smoke] w25ao done: ini=");
+    print_u64(w25ao_ini);
+    print(" stp=");
+    print_u64(w25ao_stp);
+    print(" edg=");
+    print_u64(w25ao_edg);
+    print(" sub=");
+    print_u64(w25ao_sub);
+    print(" bat=");
+    print_u64(w25ao_bat);
+    print(" cnc=");
+    print_u64(w25ao_cnc);
+    print(" ein=");
+    print_u64(w25ao_ein);
+    print(" efd=");
+    print_u64(w25ao_efd);
+    print(" ect=");
+    print_u64(w25ao_ect);
+    print(" etm=");
+    print_u64(w25ao_etm);
+    print(" efa=");
+    print_u64(w25ao_efa);
+    print(" dst=");
+    print_u64(w25ao_dst);
+    print(" cnt=");
+    print_u64(w25ao_cnt);
+    print(" all=");
+    print_u64(w25ao_all);
+    print(" su=");
+    print_u64(w25ao_su);
+    print(" ds=");
+    print_u64(w25ao_ds);
+    print(" sb=");
+    print_u64(w25ao_sb);
+    print(" cn=");
+    print_u64(w25ao_cn);
+    print(" ge=");
+    print_u64(w25ao_ge);
     print("\n");
 
 

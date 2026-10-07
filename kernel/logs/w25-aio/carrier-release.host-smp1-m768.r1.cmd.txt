@@ -1,0 +1,26 @@
+timestamp_start=2026-10-07T11:49:47+00:00
+mode=linux-guest-carrier
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor
+smp=1
+memory_mib=768
+timeout_s=600
+iteration=1 of 1
+backend=nested-VMX-KVM-Intel
+carrier_cpu=host
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 11:55:44 up  1:11,  0 users,  load average: 1.00, 0.87, 0.51
+command=qemu-system-x86_64 -accel kvm -cpu host -m 768M -smp 1 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:/tmp/w25ao-run/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/w25ao-run/ovmf/OVMF_VARS-w3lgr2.fd -display none
+iter1_terminal_marker=absent
+iter1_log_sha256=af4ae6ba2b563bd327ed3c75e3e6eea2b742e5291be7efd5a168539ce3713db1
+timestamp_end=2026-10-07T11:55:44+00:00
+marker_misses=1
+exit_status=1
+
+# wedge signature (verbatim):
+#   4505:[vmm_smoke] w22 virtio-console present: pci 00:05.0 id 0x1043
+#   28944:[#PF-EMERG] cr2=0x00007ffffffdff10 rip=0x0000000000406a97 rsp=0x00007ffffffdff10 err=0x0000000000000006
+#   28946:[USERFAULT] ring-3 fault, no fault_handler — parking thread 7 as Faulted (vector=14 rip=0x406a97)
+#   29027:[vmm_smoke] w25 stall exits=4713 quiet_us=5015734
+#   29106:[vmm_smoke] w25 stall exits=4713 quiet_us=10044538
+#   29186:[vmm_smoke] w25 stall exits=4713 quiet_us=15066637

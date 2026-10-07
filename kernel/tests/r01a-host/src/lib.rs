@@ -12481,6 +12481,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_acct", /* Re-aim (w25-acct): this lane's pin mod admitted sorted */
         "r_w25_acpi_poweroff", /* Re-aim (w25-acpi-poweroff): this lane's pin mod admitted sorted */
 
+        "r_w25_aio", /* Re-aim (w25-aio): this lane's pin mod admitted sorted */
         "r_w25_blk_write_path", /* Re-aim (w25-blk-write-path): this lane's pin mod admitted sorted */
         "r_w25_bpf", /* Re-aim (w25-bpf): this lane's pin mod admitted sorted */
         "r_w25_cap_prctl", /* Re-aim (w25-cap-prctl): this lane's pin mod admitted sorted */
@@ -13524,6 +13525,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-acct |", /* Re-aim (corr-w25-acct): corr ledger row admitted pair-adjacent to the impl/rev rows */
         "| w25-acpi-poweroff |", /* Re-aim (w25-acpi-poweroff): this lane's ledger row admitted sorted */
         "| w25-acpi-poweroff-rev |", /* Re-aim (rev-w25-acpi-poweroff): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-aio |", /* Re-aim (w25-aio): this lane's ledger row admitted sorted */
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
         "| w25-blk-write-path-rev |", /* Re-aim (rev-w25-blk-write-path): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-bpf |", /* Re-aim (w25-bpf): this lane's ledger row admitted sorted */
@@ -27299,3 +27301,21 @@ pub mod r_w25_perf_event;
 // the successor_admits hatch.
 /* Re-aim (w25-bpf): this lane's END decl */
 pub mod r_w25_bpf;
+
+// Lane `w25-aio`: the libaio-era Linux AIO door -- io_setup /
+// io_getevents / io_submit / io_cancel / io_destroy (nrs
+// 206..210) measured in the KVM-carried guest for the first
+// time (never called anywhere in the corpus; disjoint from
+// the w25-io-uring lane's ring door). Persona
+// tools/linux-guest/src/w25-aio-init.c over w25-aio-uart.h on
+// the shared w25-proc door; pack
+// tools/linux-guest/pack-w25-aio-initramfs.sh; census
+// machinery in vmm_smoke/src/linux_leg.rs; pins in
+// kernel/tests/r01a-host/src/r_w25_aio.rs; doc
+// docs/tracku/W25_AIO.md; sidecar
+// kernel/logs/solo-integration/w25-aio.cmd.txt; evidence
+// kernel/logs/w25-aio/. TRACK-U +1 END row | w25-aio |.
+// Decl at END -- every prior END-reaching reader carries
+// the successor_admits hatch.
+/* Re-aim (w25-aio): this lane's END decl */
+pub mod r_w25_aio;
