@@ -2085,3 +2085,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # paired suite logs) under kernel/logs/rev-w25-mempolicy/.
 !kernel/logs/rev-w25-mempolicy/**/*.log
 !kernel/logs/rev-w25-mempolicy/**/*.txt
+
+# rev-w25-close-range lane's review evidence (ELF re-measure,
+# source audit, kernel-semantics, evidence slices, pack rerun,
+# paired suite logs) under kernel/logs/rev-w25-close-range/.
+!kernel/logs/rev-w25-close-range/**/*.log
+!kernel/logs/rev-w25-close-range/**/*.txt

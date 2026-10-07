@@ -12192,6 +12192,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_bpf", /* Re-aim (rev-w25-bpf): review pin mod admitted sorted */
         "r_rev_w25_cap_prctl", /* Re-aim (rev-w25-cap-prctl): review pin mod admitted sorted */
         "r_rev_w25_chroot_pivot", /* Re-aim (rev-w25-chroot-pivot): review pin mod admitted sorted */
+        "r_rev_w25_close_range", /* Re-aim (rev-w25-close-range): review pin mod admitted sorted */
         "r_rev_w25_copy_file_range", /* Re-aim (rev-w25-copy-file-range): review pin mod admitted sorted */
         "r_rev_w25_dns_resolve", /* Re-aim (rev-w25-dns-resolve): review pin mod admitted sorted */
         "r_rev_w25_epoll", /* Re-aim (rev-w25-epoll): review pin mod admitted sorted */
@@ -13561,6 +13562,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-chroot-pivot |", /* Re-aim (corr-w25-chroot-pivot): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-clone3 |", /* Re-aim (w25-clone3): this lane's ledger row admitted sorted */
         "| w25-close-range |", /* Re-aim (w25-close-range): this lane's ledger row admitted sorted */
+        "| w25-close-range-rev |", /* Re-aim (rev-w25-close-range): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-copy-file-range |", /* Re-aim (w25-copy-file-range): this lane's ledger row admitted sorted */
         "| w25-copy-file-range-rev |", /* Re-aim (rev-w25-copy-file-range): review ledger row admitted pair-adjacent */
         "| corr-w25-copy-file-range |", /* Re-aim (corr-w25-copy-file-range): corr ledger row admitted pair-adjacent */
@@ -27679,3 +27681,16 @@ pub mod r_ext_cpuid_msr_policy;
 // successor_admits hatch.
 /* Re-aim (w25-close-range): this lane's END decl */
 pub mod r_w25_close_range;
+
+// Lane `rev-w25-close-range`: the hostile independent review
+// of the w25-close-range merge 8c36d0a9b; review doc
+// docs/tracku/reviews/w25-close-range.md, this pin, the
+// kernel/logs/solo-integration/rev-w25-close-range.cmd.txt
+// sidecar, kernel/logs/rev-w25-close-range/ evidence.
+// TRACK-U +1 END row | w25-close-range-rev |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (rev-w25-close-range): this lane's END decl -- the
+hostile review of the w25-close-range merge; pair-adjacent to
+the impl decl. Rev lanes author zero loader bytes. */
+pub mod r_rev_w25_close_range;
