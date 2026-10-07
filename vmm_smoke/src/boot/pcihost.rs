@@ -137,7 +137,7 @@ impl PciCf8 {
     /// lanes that fall past lane 3 drop.
     pub fn write(&mut self, port_off: u8, size: u8, val: u32) {
         let mut raw = self.raw.to_le_bytes();
-        for i in 0..usize::from(size) {
+        for i in 0..usize::from(size.min(4)) {
             let at = usize::from(port_off) + i;
             if at < raw.len() {
                 raw[at] = val.to_le_bytes()[i];
