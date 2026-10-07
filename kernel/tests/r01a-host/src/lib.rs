@@ -12495,6 +12495,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_futex", /* Re-aim (w25-futex): this lane's pin mod admitted sorted */
         "r_w25_getrandom", /* Re-aim (w25-getrandom): this lane's pin mod admitted sorted */
         "r_w25_guest_shell", /* Re-aim (w25-guest-shell): this lane's pin mod admitted sorted */
+        "r_w25_handle_at", /* Re-aim (w25-handle-at): this lane's pin mod admitted sorted */
         "r_w25_inotify", /* Re-aim (w25-inotify): this lane's pin mod admitted sorted */
         "r_w25_io_uring", /* Re-aim (w25-io-uring): this lane's pin mod admitted sorted */
         "r_w25_ipv6", /* Re-aim (w25-ipv6): this lane's pin mod admitted sorted */
@@ -13561,6 +13562,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-getrandom |", /* Re-aim (corr-w25-getrandom): corr ledger row admitted sorted (pair-adjacent to the review row) */
         "| w25-guest-shell |", /* Re-aim (w25-guest-shell): this lane's ledger row admitted sorted */
         "| w25-guest-shell-rev |", /* Re-aim (rev-w25-guest-shell): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-handle-at |", /* Re-aim (w25-handle-at): this lane's ledger row admitted sorted */
         "| w25-inotify |", /* Re-aim (w25-inotify): this lane's ledger row admitted sorted */
         "| w25-inotify-rev |", /* Re-aim (rev-w25-inotify): review ledger row admitted sorted */
         "| w25-io-uring |", /* Re-aim (w25-io-uring): this lane's ledger row admitted sorted */
@@ -27050,3 +27052,30 @@ pub mod r_fix_w25_irq_kick_wedge;
 // carries the successor_admits hatch.
 /* Re-aim (corr-w25-copy-file-range): this lane's END decl */
 pub mod r_corr_w25_copy_file_range;
+
+// W25 (handle-at): the name_to_handle_at(2) /
+// open_by_handle_at(2) lane lands its host pin at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch, so this decl sorts here rather
+// than in the main mod list. The lane: tmpfs-mounted
+// fixture persona (generic_fh ino+generation mints), the
+// dirfd/EMPTY_PATH/symlink/FID doors, the obh re-open
+// same-inode + payload readback + the mount_fd contract
+// (any open fd on the same sb works, O_PATH -EBADF), the
+// cross-superblock -ESTALE bound, the CAP_DAC_READ_SEARCH
+// gate via a setuid(65534) child (-EPERM obh / unpriv n2h
+// still succeeds), the nine-refusal taxonomy (-EOVERFLOW
+// size band + need= writeback, -EINVAL, -EFAULT x3,
+// -ENOENT x2, -EBADF, -ENOTDIR, -EOPNOTSUPP x3,
+// -ESTALE x2 plus the advisory-type finding), the cls
+// teardown, the cnt ledger, the all aggregate. Pin file
+// kernel/tests/r01a-host/src/r_w25_handle_at.rs, census in
+// vmm_smoke/src/linux_leg.rs (w25ha done: prints after
+// w25cf's), doc docs/tracku/W25_HANDLE_AT.md, sidecar
+// kernel/logs/solo-integration/w25-handle-at.cmd.txt,
+// log kernel/logs/w25-handle-at/carrier-release.
+// host-smp1-m768.log; gitignore
+// !kernel/logs/w25-handle-at/**/*.{log,txt}. TRACK-U +1
+// END row | w25-handle-at |.
+/* Re-aim (w25-handle-at): this lane's END decl */
+pub mod r_w25_handle_at;

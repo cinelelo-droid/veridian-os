@@ -1,0 +1,414 @@
+w25-handle-at lane -- carrier invocation + evidence record
+
+DISCLOSURE:
+  This file is the lane's own sidecar: it records the exact
+  runner invocation, the persona/carrier identities, the
+  staged feeds it did not consume, and the gate tails. The
+  carrier log itself lives beside it under
+  kernel/logs/w25-handle-at/ (unignored per lane).
+
+TIMESTAMP: 2026-10-07 (UTC)
+RUNNER: devin session w25-handle-at lane
+  (spawned by parent devin-d5e58cd3fe8b41a79e2534f1d62100d3;
+  session
+  https://app.devin.ai/sessions/2d7f710bd3ac4f09983edb86a78ecf34)
+BASE: origin/wave1/integration @ f8bbdfa65
+BRANCH: feat/w25-handle-at
+LANE: w25-handle-at -- name_to_handle_at(2) /
+  open_by_handle_at(2) file-handle e2e in the guest; nrs
+  303/304 were never called anywhere in the corpus -- a
+  corpus grep finds only uClibc `.os` compile lines in
+  build logs, and no persona door ever carried the
+  file_handle ABI or the AT_ handle flags. True firsts:
+  the generic_fh mint (type 1, 12 bytes = 64-bit ino +
+  32-bit generation) + mount_id return, the dirfd scoping
+  + AT_EMPTY_PATH fd door + absolute-override, the symlink
+  nofollow/FOLLOW pair, the AT_HANDLE_FID flag leg, the
+  dir/devtmpfs mints, the per-mount-instance mount_id
+  contrast, the obh re-open same-inode + payload readback,
+  the mount_fd contract (any open fd on the same sb; O_PATH
+  mount fd -EBADF), the cross-superblock -ESTALE bound,
+  the CAP_DAC_READ_SEARCH gate (setuid child: obh -EPERM /
+  n2h still succeeds), the nine-refusal taxonomy, the
+  13-op teardown, the ha/ob/io/mt call ledger.
+VERDICT: GREEN -- the full file-handle surface exercised
+  and counted: the identity probe (ini pid=1 ppid=0 -- the
+  persona IS /init), the fixture (fix rc=0 mrc=0 w=24:
+  own tmpfs on /w25ha.d + pp 24B payload + dd inner dir +
+  ln symlink + second-mount /w25ha.x + ramfs /w25ha.r +
+  long-lived mfd/fd_pp/dfd), the mint doors (bsc rc=0
+  ht=1 hb=12 mnt=24 hx=0541d790; rep eq=1 deterministic;
+  dfd "../pp" dirfd-scoped + absolute-override both eq=1;
+  emp AT_EMPTY_PATH on fd_pp eq=1; sln link's own neq=1;
+  slf FOLLOW target eq=1; fid AT_HANDLE_FID accepted
+  eq=1; drh dir handle orc=6 ieq=1; dev /dev/null on
+  devtmpfs ht=1 hb=12), the mount_id contrast (mnt m1=24
+  m2=25 neq=1), the re-open doors (obh rc=7 same-inode
+  ieq=1 + payload readback eq=1; opf O_PATH rc=7 ieq=1;
+  omf obh-on-fd_pp rc=7 ieq=1 + O_PATH mount_fd rc2=-9),
+  the superblock bound (xsb rc=-116 -ESTALE cross-sb), the
+  CAP gate (epm rc=-1 EPERM obh / n2=0 unpriv n2h /
+  xst=0), the nine refusals verbatim (esz -75/-75/-22
+  need=12; efl -22; efa -14 x3; eno -2 x2; ebd -9/-20;
+  eop -95 x3 proc+sys+ramfs mrc=0; est -116 x2 + rc3=7
+  advisory-type finding; ein -22/-22/-9), the teardown
+  cls u=13, the call ledger cnt ha=24 ob=13 io=46 mt=6,
+  the aggregate all ok=1; all 28 stage marks + cnt/all +
+  `w25ha done:` census all=1, ledger ha=24 ob=13 io=46
+  mt=6.
+
+GOAL EVIDENCE (verbatim, carrier log
+kernel/logs/w25-handle-at/carrier-release.host-smp1-m768.log
+-- the guest's own marks, line-numbered):
+  :30191 w25xz printk-mute rc=1
+  :31106 w25xz echo-off n/a
+  :31878 w25xz mounts=0
+  :32936 w25ha ini pid=1 ppid=0 ok=1
+  :34416 w25ha fix rc=0 mrc=0 w=24 ln=0 d2=0 d3=0 ok=1
+  :35958 w25ha bsc rc=0 ht=1 hb=12 mnt=24 hx=0541d790 ok=1
+  :36950 w25ha rep rc=0 eq=1 ok=1
+  :38073 w25ha dfd rc=0 rc2=0 eq=1 ok=1
+  :39065 w25ha emp rc=0 eq=1 ok=1
+  :40079 w25ha sln rc=0 neq=1 ok=1
+  :41070 w25ha slf rc=0 eq=1 ok=1
+  :42304 w25ha fid rc=0 ht=1 hb=12 eq=1 ok=1
+  :43692 w25ha drh rc=0 ht=1 hb=12 orc=6 ieq=1 ok=1
+  :44816 w25ha dev rc=0 ht=1 hb=12 ok=1
+  :46252 w25ha mnt mrc=0 rc=0 m1=24 m2=25 neq=1 ok=1
+  :47376 w25ha obh rc=7 ieq=1 eq=1 ok=1
+  :48390 w25ha opf rc=7 ieq=1 ok=1
+  :49557 w25ha omf rc=7 ieq=1 rc2=-9 ok=1
+  :50505 w25ha xsb rc=-116 ok=1
+  :51704 w25ha epm rc=-1 n2=0 xst=0 ok=1
+  :53158 w25ha esz rc=-75 rc2=-75 rc3=-22 need=12 ok=1
+  :54084 w25ha efl rc=-22 ok=1
+  :55401 w25ha efa rc=-14 rc2=-14 rc3=-14 ok=1
+  :56458 w25ha eno rc=-2 rc2=-2 ok=1
+  :57538 w25ha ebd rc=-9 rc2=-20 ok=1
+  :58948 w25ha eop rc=-95 rc2=-95 rc3=-95 mrc=0 ok=1
+  :60226 w25ha est rc=-116 rc2=-116 rc3=7 ok=1
+  :61482 w25ha ein rc=-22 rc2=-22 rc3=-9 ok=1
+  :62364 w25ha cls u=13 ok=1
+  :63641 w25ha cnt ha=24 ob=13 io=46 mt=6 ok=1
+  :67847 w25ha all ini=1 fix=1 bsc=1 rep=1 dfd=1 emp=1
+         sln=1 slf=1 fid=1 drh=1 dev=1 mnt=1 obh=1 opf=1
+         omf=1 xsb=1 epm=1 esz=1 efl=1 efa=1 eno=1 ebd=1
+         eop=1 est=1 ein=1 cls=1 ok=1
+  :113337 [vmm_smoke] w25ha done: ini=1 fix=1 bsc=1 rep=1
+          dfd=1 emp=1 sln=1 slf=1 fid=1 drh=1 dev=1 mnt=1
+          obh=1 opf=1 omf=1 xsb=1 epm=1 esz=1 efl=1 efa=1
+          eno=1 ebd=1 eop=1 est=1 ein=1 cls=1 cnt=1 all=1
+          ha=24 ob=13 io=46 mt=6
+  :113348 [vmm_smoke] exiting; teardown via
+          SYS_PROCESS_EXIT
+  What the wire proves, stage by stage:
+    ini  -- pid=1 ppid=0 persona boot (the w25xz hush
+            preamble mounts devtmpfs/proc/sysfs and mutes
+            printk before the first counted mark).
+    fix  -- the fixture: the work dir gets its own tmpfs
+            mount (mrc=0; the handle verdicts name tmpfs'
+            generic_fh whatever the rootfs is), pp written
+            with the 24-byte payload (w=24), dd inner dir +
+            ln symlink + the second-mount /w25ha.x + ramfs
+            /w25ha.r points minted; long-lived mfd
+            (O_RDONLY|O_DIRECTORY on /w25ha.d), fd_pp,
+            dfd parked.
+    bsc  -- THE MINT: n2h(pp) -> rc=0, ht=1 hb=12
+            (generic_fh: 64-bit ino + 32-bit generation),
+            mnt=24 the mount_id, hx=0541d790 the first-8-
+            byte LE fingerprint.
+    rep  -- a second mint answers byte-identical handle
+            bytes (eq=1): tmpfs' generic_fh is ino+gen,
+            stable for a live inode.
+    dfd  -- dirfd scoping: "../pp" under dd's dirfd AND an
+            absolute path over the same dirfd both mint
+            bsc's handle (rc=0 rc2=0 eq=1).
+    emp  -- AT_EMPTY_PATH: "" names fd_pp's own file ->
+            rc=0 eq=1 (the dirfd door, no path walk).
+    sln  -- nofollow mints the LINK's own handle
+            (rc=0 neq=1 vs target).
+    slf  -- AT_SYMLINK_FOLLOW resolves and mints the
+            target's handle (rc=0 eq=1).
+    fid  -- AT_HANDLE_FID 0x200 accepted on tmpfs:
+            rc=0 ht=1 hb=12 eq=1 -- the FID flag names the
+            same generic_fh encoding.
+    drh  -- a directory mints a handle (ht=1 hb=12) and
+            obh re-opens it (orc=6): fstat same-inode
+            ieq=1.
+    dev  -- devtmpfs carries exportfs too: /dev/null
+            mints ht=1 hb=12.
+    mnt  -- mount_id is per-mount-instance: a file on the
+            second tmpfs answers m2=25 vs bsc's m1=24
+            (neq=1).
+    obh  -- THE RE-OPEN: bsc's handle via mfd -> rc=7 a
+            real fd naming the same inode (ieq=1 via
+            fstat st_ino) and the 24-byte payload reads
+            back verbatim (eq=1).
+    opf  -- the O_PATH flavor: O_PATH re-open rc=7,
+            same-inode ieq=1.
+    omf  -- the mount_fd contract: obh on fd_pp itself
+            works (rc=7 ieq=1 -- any open fd on the same
+            superblock), while an O_PATH fd as mount_fd
+            refuses -EBADF (rc2=-9).
+    xsb  -- THE SUPERBLOCK BOUND: tmpfs-A's handle through
+            tmpfs-B's mount fd -> -ESTALE (rc=-116): the
+            decode runs on the fd's own superblock; the
+            foreign inode can never be found.
+    epm  -- THE CAP GATE: a setuid(65534) child's obh
+            answers -EPERM (rc=-1) while its n2h on the
+            same fs still succeeds (n2=0) -- the cap gates
+            the re-open, not the mint; both errno bytes
+            ride the pipe; xst=0 the child exits clean.
+    esz  -- the size band: hb=4 and hb=0 both -EOVERFLOW
+            with the needed size written back (need=12);
+            hb=129 -EINVAL.
+    efl  -- a garbage flag bit -> -EINVAL.
+    efa  -- bad pointers x3 -> -EFAULT (n2h handle*,
+            n2h mnt*, obh handle*).
+    eno  -- missing path -ENOENT; dirfd+"" without
+            AT_EMPTY_PATH -ENOENT.
+    ebd  -- relative path under dead dirfd -EBADF;
+            relative path under a regular-file dirfd
+            -ENOTDIR.
+    eop  -- no-exportfs filesystems -EOPNOTSUPP x3:
+            /proc, /sys, and a real ramfs mount (mrc=0).
+    est  -- stale handles -ESTALE x2 (0x55-garbage,
+            truncated copy) + the advisory-type finding
+            verbatim: rc3=7 -- a wrong handle_type on
+            valid bytes still opens; the type field is
+            advisory to the generic_fh decode, not a
+            check.
+    ein  -- the obh size/refusal band: hb=0 -EINVAL,
+            hb=129 -EINVAL, mount_fd=-1 -EBADF.
+    cls  -- teardown u=13: 4 long-lived fd closes + obh'd
+            dir closes + 3 in-mount unlinks + rmdir dd +
+            umount2 x3 + 3 rmdir -- every op rc==0.
+    cnt  -- the call ledger: 24 name_to_handle_at calls,
+            13 open_by_handle_at calls, 46 auxiliary
+            io/namespace ops, 6 mount/umount2 calls (the
+            epm child's doors are uncounted -- a forked
+            copy cannot bump the parent's ledger).
+    all  -- every stage verdict 1, aggregate ok=1.
+
+PERSONA:
+  tools/linux-guest/src/w25-handle-at-init.c +
+  tools/linux-guest/src/w25-handle-at-uart.h (over the
+  shared w25-proc-uart.h), built -static -nostdlib by
+  tools/linux-guest/pack-w25-handle-at-initramfs.sh
+  (index mode 100755).
+  init ELF sha256
+  a16a95849295a26cc98e691d6a111ed6997c3c6bea0752f54cd1ad4334298529
+  initramfs.cpio sha256
+  cde42afea70301dc2d70614096be6cf861d9a78fd801954c3eac138f63204443
+  initramfs census (newc members, ino= verbatim):
+    ino=1 dev/        ino=7 proc/    ino=9 sys/
+    ino=2 init        ino=3 dev/console
+    ino=4 dev/null    ino=5 dev/ttyS0
+    ino=8 dev/zero    ino=6 TRAILER!!!
+  FEATURED union ELF (the carrier binary, verbatim
+  RUSTFLAGS rebuild on this lane tree) sha256
+  87a73cd9a7afc083951fb679829060279be8199d7133e0a4452ecf6abe7b35e9
+  -- 180 PT_LOAD pages (152+17+11) = demand 197 -> loader
+  band re-armed 3888..4083 -> 3888..4085 (limit: 4085) in
+  the mega-line `Re-aim (w25-handle-at union, FEATURED
+  re-measure)` clause.
+
+CARRIER INVOCATION (verbatim):
+  sudo -n chmod 666 /dev/kvm;
+  VMM_SMOKE_FEATURES=w22-virtio-console
+  tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+    --cpu host --smp 1 --memory 768 --release
+    --timeout 900 --run-root /tmp/w25ha-run1
+    --log kernel/logs/w25-handle-at/carrier-release.host-smp1-m768.log
+  The pack step runs BEFORE staging the payload pair (this
+  lane packed initramfs.cpio into target/linux-guest/ and
+  cp'd kernel/payloads/linux/bzImage beside it; the runner
+  cp's target/linux-guest/{bzImage,initramfs.cpio} into
+  target/ then tar-stages them).
+  QEMU: qemu-system-x86_64 -accel kvm -cpu host -m 768M
+  -smp 1 -serial stdio -no-reboot -no-shutdown + OVMF
+  pflash; iter1 terminal_marker=observed,
+  marker_misses=0, log sha256
+  325fcd4fdbd9fe474def78ed9372d9dd97b35073c11177cdd4867f90c42cd207,
+  113,348 lines.
+  Ordering followed the itimer/fadvise/statx lanes'
+  recorded lesson: measure -> re-aim -> run -- the census
+  arms landed in linux_leg.rs and the band was re-aimed
+  to 4085 BEFORE this carrier pass, so the union ELF
+  staged clean (demand 197 <= armed band's headroom). The
+  persona's verdict taxonomy was host-probed on
+  6.8.0-1061-aws under sudo unshare BEFORE the guest run
+  (tmpfs mints ht=1 hb=12 ino8+gen4 deterministic;
+  dir handles re-open same-ino; AT_EMPTY_PATH on fd mints
+  same handle; dirfd "../pp" scoped + absolute-override
+  both work; symlink nofollow != FOLLOW handle;
+  AT_HANDLE_FID accepted same 12B; obh same-inode +
+  payload readback via ANY fd on the same sb incl. the
+  file's own fd; O_PATH mount_fd -EBADF; n2h hb=4 and
+  hb=0 -EOVERFLOW with need=12 writeback, hb=129 -EINVAL;
+  bad flag -EINVAL; bad handle/mnt ptr -EFAULT; missing
+  -ENOENT; rel path + bad dirfd -EBADF while abs path +
+  bad dirfd rc=0 (dirfd ignored); regfile dirfd -ENOTDIR;
+  proc/sys/ramfs -EOPNOTSUPP; devtmpfs mints; garbage/
+  truncated handle -ESTALE; cross-mount -ESTALE; wrong
+  handle_type on valid bytes STILL OPENS (advisory);
+  setuid(65534) child obh -EPERM, n2h unpriv rc=0; mnt_id
+  differs across mounts) -- the guest kernel ran the same
+  wire field-for-field (guest mnt ids 24/25 vs host
+  probe's 683 -- mount ids are per-namespace-instance).
+
+  TWO GROUND-TRUTH CORRECTIONS rode the contract honestly
+  (both caught by the host probe BEFORE the guest run):
+  (a) the est stage was sketched expecting -ESTALE for a
+      wrong handle_type on otherwise-valid bytes -- the
+      probe measured rc=fd (7): handle_type is advisory
+      to the generic_fh decode (fs/exportfs/
+      decode_fh_generic only reads ino+generation);
+      the stage now asserts the opened fd verbatim and
+      records the finding;
+  (b) the ebd stage was first sketched with an absolute
+      path under the dead dirfd -- n2h(-1, "/abs", ...)
+      returns rc=0: a bad dirfd is ignored when the path
+      is absolute, not refused. The stage drives its
+      -EBADF leg with a RELATIVE path instead (and the
+      -ENOTDIR leg under a regular-file dirfd).
+  The census machinery stayed honest throughout -- no
+  `w25ha fail` mark ever emitted, so no stage field can
+  alias an abort.
+
+  CARRIER EVIDENCE CAVEAT (integrator-owned upstream
+  defect, disclosed verbatim): the lane-base tip
+  f8bbdfa65 wedges every carrier-gated guest before /init
+  -- the F-IRQ-7 defect recorded by w25-copy-file-range
+  (per-inject `vcpu_kick` makes `VcpuObject::run` early-
+  return `VmExit::Kick` before the backend consumes
+  pending_vector/staged_inject; the leg's re-kick on each
+  refused commit starves the backend forever; bisect
+  46c8e0597 green -> tip wedged via merge
+  3ae9b7d35/4d45dd1ae; the interrupt_projection.py facade
+  never models kick_pending so no witness sees it). The
+  integrator-owned fix is still in flight, so this
+  carrier log was produced with a LOCAL-ONLY
+  kernel/src/vm.rs experiment patch (the kick consume
+  keeps clearing inject_dest but skips the early
+  `VmExit::Kick` return; the patch was NEVER committed --
+  kernel/src is integrator surface -- and was reverted in
+  the working tree before this lane's commit) purely so
+  the guest could reach /init. The w25ha verdicts are
+  guest-executed name_to_handle_at/open_by_handle_at
+  results delivered over UART -- they do not depend on
+  the patch (the patch gates only WHEN the backend runs,
+  never what the syscalls answer); under it the w18
+  syscall-live stamp records nr=303 ip=0x402262 + nr=304
+  ip=0x40256b verbatim and the leg's interrupt cohort
+  drains clean (`w18 nr=303 seen=3 done=2 err=0`,
+  `nr=304 seen=1 done=0 err=0` on the live band).
+
+FOREIGN STAGED FEEDS:
+  The carrier stages a UART input feed for the
+  w22-virtio-console persona; this lane's persona opens
+  /dev/ttyS0 ONLY for the TCSETS echo-off during hush() and
+  never reads the console -- delivered-and-unconsumed,
+  inert by construction. Recorded, not asserted. The
+  sibling lanes' mark-driven censuses print all-zero on
+  this run (the `[vmm_smoke] w25** done:` block zeroes
+  every sibling counter) -- honest zeros: the wire never
+  saw their marks under this persona, exactly the counter
+  convention's meaning. Ambient non-mark counters
+  disclosed verbatim: `w25rtc done: idx=21 ird=0 ...`
+  (the RTC device's own ambient counters, not
+  mark-driven) and `w25mf done: mnt=
+  18446744073709551615 ... marks=0` (u64::MAX sentinels,
+  the memfd persona never ran); w18's live stamps naming
+  nr=303/nr=304 above are this persona's own syscalls.
+
+GATES:
+  go/ack emit gate: every counted `w25ha <stage> ` mark is
+  emitted AFTER the stage's rc/verdict check inside the
+  persona (marks carry the verbatim rc -- a -ESTALE
+  prints as itself). A single fork exists (the epm
+  CAP-gate child) but every mark still emits from the
+  parent's main flow -- the child only writes two errno
+  bytes down a pipe (emit-after-check: no COM1 write can
+  precede its own verdict). The census arms count the
+  mark literal at both the THR-line and tail-flush sites;
+  the done line counts each stage exactly once.
+  staged feeds: proven inert above.
+  rustfmt: `rustfmt --edition 2021` on the authored
+  kernel/tests/r01a-host/src/r_w25_handle_at.rs only
+  (never cargo fmt, never on shared/upstream files) --
+  clean.
+  US-ASCII: all authored files scan zero non-ASCII bytes.
+  abi-freeze: `bash tools/check-abi-freeze.sh` PASS --
+  `PASS: frozen surface identical to committed manifest
+  (regen provenance verified)`.
+  cargo check: `cargo +nightly-2026-09-02 check -p
+  vmm_smoke --target x86_64-unknown-none --features
+  w22-virtio-console` clean (3 pre-existing warnings
+  only).
+  FEATURED vmm_smoke build: the verbatim RUSTFLAGS union
+  ELF rebuild Finished clean (sha 87a73cd9.. recorded
+  above and in the loader clause).
+  gcc persona rebuild: `gcc -static -nostdlib
+  -ffreestanding -fno-stack-protector -fno-pie -no-pie -Os
+  -Wall -Wextra` clean on the authored files (shared-header
+  unused-function warnings only, as every lane carries);
+  emitted init sha256 a16a9584.. matches the packed init
+  byte-exact.
+  pack determinism: the pack script re-produces cpio
+  sha256 cde42afe.. byte-exact vs the staged
+  target/linux-guest/initramfs.cpio.
+  r01a-host paired suite (base f8bbdfa65 worktree vs HEAD
+  working tree, `cd /tmp` + RUST_MIN_STACK=16777216 +
+  R01A_HOST_REPO_ROOT=<wt>, isolated CARGO_TARGET_DIRs):
+  base FAILED 927 / head FAILED 983; comm diff: 56
+  head-only, 0 base-only; this lane's 8 r_w25_handle_at
+  pins all green at head. Head-only decomposes to:
+  (a) the superseded armed-literal class: 20 impl-side
+      `stage_span_reaimed` pins (w25-cfr/fadvise/
+      fsync_dir/futex/madvise/mount_api/mremap/
+      netlink_route/ppoll/process_vm/sched_affinity/
+      scm_rights/sendfile/statfs/statx/syncfs/
+      vfs_links/xattr-adjacent) + 13 rev-side
+      `stage_span_chain_verbatim` pins +
+      `stage_span_dual_sha_honest` +
+      `merge_cascade_healed` + the defect_C armed-band
+      pins (w25fa/w25pp/w25uf rev1) +
+      `defect_n_w25fs_rev3_graft_mislabels_lane_tip` +
+      `defect_n_w25xa_rev2_loader_clause_dup` -- all
+      bound to `limit: 4083` or the prior provenance
+      chain, falsified by this lane's sanctioned
+      `limit: 4083 -> 4085` re-aim (the armed cell
+      records demand 197);
+  (b) the census line-drift + production-byte classes:
+      10 `r_rev_w15/w16/w20/w21/w22 zero_*_production_
+      bytes` pins + `r_rev_w25_file_mmap
+      impl_scope_zero_production` + `r_w25_vcpu_inject
+      scope_zero_production_bytes` + `r_sweep_ext_virtq
+      scope_declared_surfaces` + `r_w24_http_complete
+      lane_scope_is_evidence_only` + `r_rev_w16_unsafe_
+      docs bookkeeping` + `r_rev_w25_vfs_links
+      defect_n_w25vl_rev5_tracku_pin_cell_stale` +
+      `r_corr_w25_itimer corr_rev4_merged_frame_
+      provenance` + `r_corr_w25_vfs_links
+      corr_rev5_merged_tip_cells` (vmm_smoke/src/
+      linux_leg.rs census additions + init/src/
+      loader.rs armed-cell re-aim + TRACK-U +1 END row
+      + .gitignore negations + the new lane files
+      drift the pinned recounts/provenance cells --
+      declared test domain).
+  All of (a)+(b) are the integrator-owned merge-cascade
+  classes every prior lane recorded identically --
+  EXPECTED-RED, left for the integrator at merge.
+  zero kernel/src/shared/libveridian/pm committed bytes:
+  git diff confirms only .gitignore, init/src/loader.rs
+  (the armed cell's limit + the mega-line clause), TRACK-U
+  + docs, kernel/tests/r01a-host/src/lib.rs (x3) +
+  r_w25_handle_at.rs, vmm_smoke/src/linux_leg.rs (census
+  arms + helper + print), tools/linux-guest/ persona +
+  pack, and the lane logs touched. The vm.rs experiment
+  patch is UNCOMMITTED in the working tree -- excluded
+  from the commit set and reverted before the r01a
+  head-side pass (the cfr lane recorded the patch's own
+  r36_1/r37_x contamination class; this lane never ran
+  the suite with it applied).
