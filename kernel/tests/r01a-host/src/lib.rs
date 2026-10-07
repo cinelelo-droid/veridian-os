@@ -11785,6 +11785,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_mount_fs", /* Re-aim (corr-w25-mount-fs): corr pin mod admitted sorted */
         "r_corr_w25_netlink_route", /* Re-aim (corr-w25-netlink-route): corr pin mod admitted sorted */
         "r_corr_w25_perf_event", /* Re-aim (corr-w25-perf-event): corr pin mod admitted sorted */
+        "r_corr_w25_pkeys", /* Re-aim (corr-w25-pkeys): corr pin mod admitted sorted */
         "r_corr_w25_posix_mq", /* Re-aim (corr-w25-posix-mq): corr pin mod admitted sorted */
         "r_corr_w25_posix_timer", /* Re-aim (corr-w25-posix-timer): corr pin mod admitted sorted */
         "r_corr_w25_ppoll", /* Re-aim (corr-w25-ppoll): corr pin mod admitted sorted */
@@ -13676,6 +13677,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-pidfd |", /* Re-aim (w25-pidfd): this lane's ledger row admitted sorted */
         "| w25-pkeys |", /* Re-aim (w25-pkeys): this lane's ledger row admitted sorted */
         "| w25-pkeys-rev |", /* Re-aim (rev-w25-pkeys): review ledger row admitted pair-adjacent to the impl row */
+        "| corr-w25-pkeys |", /* Re-aim (corr-w25-pkeys): corr ledger row admitted pair-adjacent to the impl/rev rows */
         "| w25-posix-mq |", /* Re-aim (w25-posix-mq): this lane's ledger row admitted sorted */
         "| w25-posix-mq-rev |", /* Re-aim (rev-w25-posix-mq): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-posix-timer |", /* Re-aim (w25-posix-timer): this lane's ledger row admitted sorted */
@@ -27837,3 +27839,7 @@ pub mod r_corr_w25_close_range;
 // successor_admits hatch.
 /* Re-aim (corr-w25-sched-attr): this lane's END decl */
 pub mod r_corr_w25_sched_attr;
+/* Re-aim (corr-w25-pkeys): this lane's END decl -- the
+corrective leg closing rev-w25-pkeys's six findings;
+pair-adjacent to the rev decl. */
+pub mod r_corr_w25_pkeys;

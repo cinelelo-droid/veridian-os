@@ -44,10 +44,12 @@
  * The three families this wire forks on: a kernel whose CPU
  * advertises OSPKE answers the table above (the live host
  * family the probe measured). A kernel that carries the
- * syscalls but sees no OSPKE (the guest's buildroot
- * 6.6.14-0-virt: nrs 329/330/331 exist in its kallsyms, and
- * the VMM's flat CPUID table never advertises leaf7 ECX.PKU)
- * is the -EINVAL family: pkey_allocation_map starts 0 and
+ * syscalls but sees no OSPKE (an MPK-configured build under
+ * the VMM's flat CPUID table, which never advertises leaf7
+ * ECX.PKU -- NOT this guest: the committed Alpine
+ * 6.6.14-0-virt bzImage has !CONFIG_X86_INTEL_MEMORY_
+ * PROTECTION_KEYS, so its pkey SYSCALL_DEFINEs are compiled
+ * out entirely) is the -EINVAL family: pkey_allocation_map starts 0 and
  * execute_only_pkey stays 0 (init_new_context's PKU block is
  * OSPKE-gated), so the FIRST valid pkey_alloc picks key 0,
  * fails the PKRU write (-EINVAL) and leaves bit0 burned --

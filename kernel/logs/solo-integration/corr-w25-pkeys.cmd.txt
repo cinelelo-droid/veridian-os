@@ -1,0 +1,284 @@
+LANE:      corr-w25-pkeys (corr/w25-pkeys)
+           -- the corrective lane closing the six
+           findings of the hostile review
+           rev-w25-pkeys
+           (docs/tracku/reviews/w25-pkeys.md, verdict
+           REVISE -- 1C/0M/2m/3nn). The frozen
+           defect_F_w25pk_rev* pins in
+           kernel/tests/r01a-host/src/r_rev_w25_pkeys.rs
+           assert the corrected states; this lane's
+           heals + the integrator's merge-time heals
+           close the findings.
+TIMESTAMP: 2026-10-07 UTC
+RUNNER:    /home/ubuntu/repos/veridian-os
+           (lane branched off origin/wave1/integration
+           tip 481acf838 -- this review's own merge
+           commit, so the merge-base IS the reviewed
+           tip)
+BASE:      wave1/integration @481acf838 (paired
+           worktree /tmp/corr-w25pk-base, detached)
+BRANCH:    corr/w25-pkeys (lane corr-w25-pkeys)
+PR:        base wave1/integration, title
+           `corr-w25-pkeys: close all 6 rev findings`
+VERDICT:   all six findings closed -- F-2
+           integrator-healed at the merge and verified
+           at tip; F-1 healed demand-side inside the
+           sanctioned linux_leg.rs census machinery
+           (the armed span is integrator-frozen --
+           re-arm is Lelo's radix call, not a lane
+           heal); F-3/F-4/F-5/F-6 healed on the lane's
+           declared persona + record surfaces. Five of
+           six defect pins hold green at head; the F-1
+           pin's `base + 209 <= limit` assert encodes
+           the reserved re-arm arithmetic and stays
+           red as a born-contradictory frozen pin --
+           the sanctioned heal is asserted live in
+           corr_rev1_fence_demand_healed.
+
+           Closure:
+           (1) F-W25PK-REV-1 (critical): merged-tip
+               union ELF 190 PT_LOAD (161+17+12) =
+               demand 209 vs armed 3888..4096 (208) ->
+               stage_demand_fits refuses the vmm_smoke
+               spawn; the grafted clause recorded
+               lane-tip numbers on an unreproducible
+               sha. HEALED demand-side per the
+               integrator's frozen-span directive:
+               vmm_smoke/src/linux_leg.rs's GpaMap
+               committed-GPA census table re-aims
+               256 -> 240 recs (GpaRec = 4 x u64 =
+               32 B -> -512 B in merged LOAD3; the
+               carrier's own `w4 gmem recs=133
+               dropped=0` line measures 133 live
+               records -> ~80% headroom kept, the
+               dropped overflow accounting retained,
+               zero coverage delta, no functional
+               change). LOAD3 0xb128 -> 0xaf28 (12 ->
+               11 pages); healed tree = 189 PT_LOAD
+               (161+17+11) = demand 208 <= 208 --
+               fence-exact inside the frozen band.
+               Byte-exact deterministic sha256
+               7bc1571e1bb52aa7a57999baa4df119e055d4b1
+               78a160e5fbfa92436f02 (two verbatim-
+               RUSTFLAGS rebuilds; receipt
+               kernel/logs/corr-w25-pkeys/
+               elf-remeasure.txt). The loader.rs
+               mega-line now records the merged-tip
+               truth (190/209, sha adca03b4..) + a
+               `Re-aim (corr-w25-pkeys, fence-heal)`
+               clause; the falsified lane-tip
+               literals (7b87fee3, held PT_LOAD at
+               188, 160+17+11)) are purged
+               file-wide; the `limit: 4096` code
+               prefix is byte-identical and
+               `base: 3888` untouched.
+           (2) F-W25PK-REV-2 (minor): .gitignore diff3
+               marker lines -- integrator-healed at
+               the review merge; zero marker lines at
+               tip, both pkeys negation blocks
+               intact. This lane authors no heal
+               bytes for it.
+           (3) F-W25PK-REV-3 (minor): init.c's ein
+               `inh` arm expected the child alloc
+               -ENOSPC, but v6.6 arch_dup_pkeys
+               early-returns without OSPKE -> child
+               pkey_allocation_map stays zeroed ->
+               first valid alloc is -EINVAL. Fixed:
+               cp[1] == -(long)W25PK_EINVAL; header
+               table (:93-97) + both code comments
+               (:687-694, :727-730) narrate the
+               non-inheritance.
+           (4) F-W25PK-REV-4 (nit): uart.h/init.c
+               "buildroot"/"nrs exist in kallsyms"
+               labels -- the guest is the committed
+               Alpine 6.6.14-0-virt bzImage whose
+               !CONFIG_X86_INTEL_MEMORY_PROTECTION_
+               KEYS compiles the SYSCALL_DEFINEs out;
+               absence is structural. Both surfaces
+               reworded (uart.h :44-52, init.c
+               :25-29).
+           (5) F-W25PK-REV-5 (nit): seven stage-
+               narrative slips re-narrated to the
+               init.c header-table truth across the
+               doc's stage table (:46-70) + the impl
+               TRACK-U row.
+           (6) F-W25PK-REV-6 (nit): "gpd's uncounted
+               detector pair" mislabel -- gpd's
+               alloc+free are counted; the off-ledger
+               pair is the inh child's raw door calls
+               at init.c :708-709 (strace 30/29/15 vs
+               ledger 29/28/15). Reworded on all four
+               surfaces (doc, this lane's sidecar,
+               host-probe.log, impl row).
+
+FINDINGS CLOSED: 6 / 6
+  F-W25PK-REV-1 (critical) -- lane heal, demand-side:
+    GpaMap 256 -> 240 in linux_leg.rs; healed demand
+    208 <= armed 208 (fence-exact); merged-tip truth
+    grafted; falsified literals purged
+  F-W25PK-REV-2 (minor) -- integrator-healed;
+    verified zero marker lines at tip
+  F-W25PK-REV-3 (minor) -- lane heal: ein child alloc
+    expects -EINVAL (zeroed map, key0 burn)
+  F-W25PK-REV-4 (nit) -- lane heal: Alpine/!MPK
+    labels on uart.h + init.c
+  F-W25PK-REV-5 (nit) -- lane heal: stage narration
+    corrected on doc + impl row
+  F-W25PK-REV-6 (nit) -- lane heal: off-ledger pair
+    = inh child's raw door calls, x4 surfaces
+
+SCOPE: the two sanctioned heal surfaces
+  (vmm_smoke/src/linux_leg.rs census machinery for
+  F-1; tools/linux-guest/src/w25-pkeys-{init.c,
+  uart.h} for F-3/F-4) + the init/src/loader.rs
+  mega-line comment graft (comment text only; the
+  `base: 3888` / `limit: 4096` literals and
+  INIT_ROOT_SLOTS stay byte-identical per the
+  integrator's frozen-span directive) + record
+  surfaces (lane doc/sidecar/host-probe.log wording,
+  TRACK-U pkeys rows + the new END row, .gitignore
+  +2, the append-only review addendum, corr doc,
+  this sidecar, the corr pin file + lib.rs x3
+  admits, gate logs under
+  kernel/logs/corr-w25-pkeys/). ZERO
+  kernel/src/shared/libveridian/pm committed bytes;
+  zero frozen-pin edits; zero review-doc findings
+  edits.
+
+FROZEN-PIN CLASSIFICATION (integrator-owned, not
+  chased): defect_F_w25pk_rev1_fence_breach's `base +
+  209 <= limit` asserts the re-arm arithmetic the
+  integrator explicitly reserved to Lelo's radix call
+  -- it stays red on this lane's head
+  (born-contradictory under the frozen span; its
+  falsified-literal asserts DO hold verbatim). The
+  other five defect pins go green at head. Head-
+  relative self-purity pins on prior lanes reading
+  this lane's committed bytes inside their frozen
+  scopes (corr_scope_* / zero_production /
+  records-domain / bookkeeping classes) join the
+  ambient expected-red set -- named in the paired
+  attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm,
+  verbatim; full suite logs + sorted FAILED lists
+  under kernel/logs/corr-w25-pkeys/):
+  base: /tmp/corr-w25pk-base detached @ 481acf838 --
+    12189 passed / 1012 failed (230.64s)
+  head: corr/w25-pkeys committed tip cf4bff236 --
+    12165 passed / 1045 failed (252.64s)
+  base-only (healed), 6:
+    r_corr_w25_fadvise::tests::corr_bookkeeping
+    r_corr_w25_getrandom::tests::corr_bookkeeping
+    r_rev_w25_pkeys::tests::defect_F_w25pk_rev3_ein_inheritance
+    r_rev_w25_pkeys::tests::defect_F_w25pk_rev4_guest_labels
+    r_rev_w25_pkeys::tests::defect_F_w25pk_rev5_stage_narrative
+    r_rev_w25_pkeys::tests::defect_F_w25pk_rev6_uncounted_pair
+  (the four defect heals are this lane's F-3/F-4/F-5/
+  F-6 closures -- red at base, green at head. The
+  F-2 defect pin is green at BOTH ends via the
+  integrator's merge-time heal and never enters the
+  comm; the F-1 defect pin is red at BOTH ends --
+  born-contradictory under the frozen span, see the
+  classification above. The two
+  corr_w25_{fadvise,getrandom} corr_bookkeeping
+  heals are ambient: prior-lane bookkeeping pins
+  whose END-admit checks went green when this
+  lane's END row/decl landed -- no defect closure
+  owed them.)
+  head-only (successor-scope), 39:
+    r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+    r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+    r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+    r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+    r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+    r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+    r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+    r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+    r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+    r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes
+    r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+    r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+    r_corr_w25_futex::tests::corr_scope_declared_surfaces
+    r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+    r_corr_w25_madvise::tests::corr_scope_record_surfaces_only
+    r_corr_w25_quotactl::tests::corr_rev1_stage_span_healed_at_tip
+    r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+    r_corr_w25_sched::tests::corr_scope_zero_production_bytes
+    r_corr_w25_scm_rights::tests::corr_scope_record_surfaces_only
+    r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+    r_rev_w15_blk_mount::tests::zero_production_bytes
+    r_rev_w15_exception_delivery::tests::zero_production_bytes_rederived
+    r_rev_w15_net_bind::tests::zero_production_bytes_rederived
+    r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+    r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+    r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+    r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+    r_rev_w21_console_open::tests::zero_unowned_production_bytes
+    r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+    r_rev_w25_file_mmap::tests::impl_scope_zero_production
+    r_sweep_ext_virtq::tests::t::scope_declared_surfaces
+    r_w24_http_complete::tests::lane_scope_is_evidence_only
+    r_w25_enum6_fixes::tests::scope_vmm_smoke_limited_to_proven_site
+    r_w25_vcpu_inject::tests::scope_zero_production_bytes
+  (the 23 corr_scope_*/records-domain pins + the 12
+  zero_(unowned_)production_bytes*/impl_scope/
+  lane_scope/scope_declared pins +
+  scope_vmm_smoke_limited_to_proven_site +
+  corr_rev1_stage_span_healed_at_tip are frozen-
+  scope/self-purity pins that cannot name a
+  successor lane's files, tripped by construction on
+  this lane's new docs/TRACK-U/lib.rs/kernel-tests/
+  logs entries plus its REAL production bytes --
+  representative panic strings: "corr lane authored
+  init bytes", "corr lane authored production
+  bytes", "reviewed-lane byte touched", "rev lane
+  touched production path" -- all integrator-owned,
+  re-healing at merge. Zero own-authored
+  regression: all nine r_corr_w25_pkeys pins are
+  green at head.)
+
+GATES (verbatim tails):
+  * `pkeys` filter at head: 33/34 green -- impl
+    r_w25_pkeys 8/8, rev r_rev_w25_pkeys 16/17 (the
+    one red is the born-contradictory F-1 defect
+    pin, classified above), corr r_corr_w25_pkeys
+    9/9
+  * paired base-vs-head `r01a-host --lib` (the
+    attribution above): base `test result: FAILED.
+    12189 passed; 1012 failed; 19 ignored; 0
+    measured; 0 filtered out; finished in
+    230.64s` / head `test result: FAILED. 12165
+    passed; 1045 failed; 19 ignored; 0 measured; 0
+    filtered out; finished in 252.64s`
+  * FEATURED union rebuild (verbatim dispatch
+    RUSTFLAGS, --features w22-virtio-console): two
+    rebuilds, identical sha256
+    7bc1571e1bb52aa7a57999baa4df119e055d4b17800bd8a160
+    e5fbfa92436f02; LOADs
+    (0x400000,0xa1000,161)+(0x4a1000,0x10fb8,17)+
+    (0x4b2000,0xaf28,11) = 189 PT_LOAD + 18 stack +
+    1 DDENV = demand 208 <= 208 fence-exact. Full
+    receipt kernel/logs/corr-w25-pkeys/
+    elf-remeasure.txt. PASS
+  * `bash tools/check-abi-freeze.sh` -- PASS (exit 0;
+    "all 74 manifest-touching transition(s) since
+    latest gated manifest commit 3bb2feb4a4e3 are
+    amendment-covered"; "frozen surface identical to
+    committed manifest (regen provenance verified)")
+  * persona compile -- `gcc -static -nostdlib
+    -ffreestanding -fno-stack-protector -fno-pie
+    -no-pie -Os -Wall -Wextra` on
+    tools/linux-guest/src/w25-pkeys-init.c: PASS
+    (pre-existing unused-function warnings only)
+  * `rustfmt +nightly-2026-09-02 --edition 2021` on
+    kernel/tests/r01a-host/src/r_corr_w25_pkeys.rs
+    -- clean
+  * US-ASCII: every authored file scans zero
+    non-ASCII bytes; shared files' authored lines
+    are ASCII (pinned in corr_bookkeeping).

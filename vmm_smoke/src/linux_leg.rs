@@ -215,16 +215,23 @@ struct GpaRec {
 /// W9 census: the committed-GPA table the run loop fills while
 /// mapping guest RAM, so the halt arm can read the guest's own
 /// state (stack frame, IDT, page tables) at the silent park.
-/// W21 (cf9-reset): the map lives in BSS (`GPA_MAP` below) -- at
-/// 256 recs the struct is ~8 KiB, too heavy for the domain stack's
-/// deepest census chain.
+/// W21 (cf9-reset): the map lives in BSS (`GPA_MAP` below) -- too
+/// heavy for the domain stack's deepest census chain. F-W25PK-REV-1
+/// (corr-w25-pkeys): the union ELF's LOAD3 (this file's merged
+/// .data/.bss/.got) measured 12 pages on the merged tip -- one page
+/// over the armed 3888..4096 band -- so the table re-aims to 240
+/// recs (~7.5 KiB); the carrier's own `w4 gmem recs=133 dropped=0`
+/// line measures this image at 133 committed records, so 240 keeps
+/// ~80% headroom with zero coverage delta (the `dropped` overflow
+/// accounting below still reports any overflow).
 struct GpaMap {
     // W21 (cf9-reset): 64 slots provably under-covers a 256 MiB
     // guest -- the zero-window pushes alone batch ~128 recs, so
     // top-of-RAM records (percpu image, late task stacks) silently
-    // dropped and every census read there short-stopped. 256 slots
-    // covers this image with room for the authored/pinned pages.
-    recs: [GpaRec; 256],
+    // dropped and every census read there short-stopped. 240 slots
+    // (corr-w25-pkeys re-aim from 256) covers the measured 133 with
+    // room for the authored/pinned pages.
+    recs: [GpaRec; 240],
     len: usize,
     /// Pushes past `recs` capacity land here instead of vanishing
     /// silently -- reported on the `w4 gmem` census line so the next
@@ -260,7 +267,7 @@ impl GpaMap {
                 pages: 0,
                 cptr: 0,
                 cap_pages: 0,
-            }; 256],
+            }; 240],
             len: 0,
             dropped: 0,
             win_base: 0,

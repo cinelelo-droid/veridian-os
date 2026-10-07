@@ -1,0 +1,6 @@
+r_corr_w25_fadvise::tests::corr_bookkeeping
+r_corr_w25_getrandom::tests::corr_bookkeeping
+r_rev_w25_pkeys::tests::defect_F_w25pk_rev3_ein_inheritance
+r_rev_w25_pkeys::tests::defect_F_w25pk_rev4_guest_labels
+r_rev_w25_pkeys::tests::defect_F_w25pk_rev5_stage_narrative
+r_rev_w25_pkeys::tests::defect_F_w25pk_rev6_uncounted_pair
