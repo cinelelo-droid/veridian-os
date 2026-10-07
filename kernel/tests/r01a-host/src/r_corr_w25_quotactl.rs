@@ -168,6 +168,10 @@ mod tests {
                 match toks.len() {
                     2 => Some((toks[0].to_string(), toks[1].to_string())),
                     3 => Some((format!("{} {}", toks[0], toks[1]), toks[2].to_string())),
+                    4 => Some((
+                        format!("{} {} {}", toks[0], toks[1], toks[2]),
+                        toks[3].to_string(),
+                    )),
                     _ => None,
                 }
             })
@@ -499,8 +503,8 @@ mod tests {
                 .iter()
                 .filter(|l| l.trim_start().starts_with("unsigned "))
                 .count(),
-            10,
-            "the flat decl adds 8 u64 + 2 u32 members"
+            9,
+            "the flat decl adds 8 u64 + dqb_valid (dqb_id is unchanged context)"
         );
         assert!(
             added.iter().all(|l| {
