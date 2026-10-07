@@ -2969,9 +2969,12 @@ fn w9_halt_census(gmap: &GpaMap, vcpu_cptr: u64) {
     // live stack depth at STACK_TOP - rsp = 0x4BF8 = 19,448 B. The
     // stack top and the provisioned budget mirror init's loader
     // literals (`stack_top` = 0x7FFF_FFFF_0000;
-    // `domain_stack_pages(vmm_smoke.elf)` = 16 pages = 64 KiB —
-    // w19's reset-commit underrun doubled the provision; the
-    // budget literal tracks it). Re-aim (merge-w22-blk-persist
+    // `domain_stack_pages(vmm_smoke.elf)` = 20 pages = 80 KiB —
+    // w19's reset-commit underrun doubled the provision to 16,
+    // w25-quotactl's carrier wedge (thread-7 pop_avail USERFAULT
+    // ~17-page need) raised it to 20, the largest provision the
+    // staged window admits; the budget literal tracks it).
+    // Re-aim (merge-w22-blk-persist
     // union): theirs noted the assert's literal tracked the stale
     // 8-page budget and fired under the lane's census growth -- the
     // bound now names the actual grant.
@@ -2981,7 +2984,7 @@ fn w9_halt_census(gmap: &GpaMap, vcpu_cptr: u64) {
     // bound -- a loud `[vmm_smoke] PANIC` + process_exit -- instead
     // of silently re-underrunning into the same USERFAULT park.
     const DOMAIN_STACK_TOP: u64 = 0x7FFF_FFFF_0000;
-    const DOMAIN_STACK_BUDGET: u64 = 16 * 4096;
+    const DOMAIN_STACK_BUDGET: u64 = 20 * 4096;
     let depth_probe = core::hint::black_box(0u64);
     let live_depth = DOMAIN_STACK_TOP - core::ptr::addr_of!(depth_probe) as u64;
     assert!(
@@ -4921,6 +4924,40 @@ const W25FS_NEEDLE: &[u8] = b"W25FS-BDEV-f5d2a8c1e6b94037";
 // the needle, kept lane-local so each lane's machinery pins stay
 // independent.
 fn w25fs_find(needle: &[u8], base: u64, len: u64) -> Option<u64> {
+    let n = needle.len() as u64;
+    if len < n {
+        return None;
+    }
+    for i in 0..=len - n {
+        let mut eq = true;
+        for (j, &w) in needle.iter().enumerate() {
+            if unsafe { *((base + i + j as u64) as *const u8) } != w {
+                eq = false;
+                break;
+            }
+        }
+        if eq {
+            return Some(i);
+        }
+    }
+    None
+}
+
+// W25 (quotactl): the 8-byte vfsv1 quota-file head the persona
+// writes into aquota.user/aquota.group on the mounted ext4 --
+// magic 0xd9c01f11 little-endian + version 1 -- is the census's
+// live-backing scan over the virtio_blk image (`bsk=`) and the
+// staged pristine member (`bref=`); quoted verbatim by
+// tools/linux-guest/src/w25-quotactl-uart.h so the two sides
+// cannot drift apart (the w25fs convention).
+const W25QC_NEEDLE: &[u8] = b"\x11\x1f\xc0\xd9\x01\x00\x00\x00";
+
+// First byte offset of `needle` inside `base..base+len` -- the
+// same byte-wise convention as w25fs_find (the tag can straddle
+// the 512 B sector grid inside an ext2 data block), generic over
+// the needle, kept lane-local so each lane's machinery pins stay
+// independent.
+fn w25qc_find(needle: &[u8], base: u64, len: u64) -> Option<u64> {
     let n = needle.len() as u64;
     if len < n {
         return None;
@@ -11417,6 +11454,23 @@ fn w25rq_dec_field(line: &str, name: &str) -> u64 {
     v
 }
 
+// W25 (quotactl): parse `<key><digits>` out of a guest mark line
+// -- the cnt mark's qc=/fdq=/ch= ledger fields (a verbatim
+// copy of the w25rq convention, kept lane-local).
+fn w25qc_dec_field(line: &str, name: &str) -> u64 {
+    let bytes = line.as_bytes();
+    let Some(off) = line.find(name) else {
+        return 0;
+    };
+    let mut v = 0u64;
+    let mut i = off + name.len();
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        v = v * 10 + (bytes[i] - b'0') as u64;
+        i += 1;
+    }
+    v
+}
+
 /// The run leg: returns after the guest halts/shuts down, the bound
 /// trips, or the count of named wedge exits crosses their caps.
 /// F-IRQ-7 (corr-w25-irq-delivery-fixes): the designate-kick's cptr
@@ -14679,6 +14733,53 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25rq_rq = 0u64;
     let mut w25rq_crq = 0u64;
     let mut w25rq_ch = 0u64;
+    let mut w25qc_ini = 0u64;
+    let mut w25qc_nul = 0u64;
+    let mut w25qc_ndv = 0u64;
+    let mut w25qc_bty = 0u64;
+    let mut w25qc_eno = 0u64;
+    let mut w25qc_nbl = 0u64;
+    let mut w25qc_bpt = 0u64;
+    let mut w25qc_mnt = 0u64;
+    let mut w25qc_unm = 0u64;
+    let mut w25qc_bcd = 0u64;
+    let mut w25qc_gqi = 0u64;
+    let mut w25qc_gqu = 0u64;
+    let mut w25qc_fmt = 0u64;
+    let mut w25qc_xst = 0u64;
+    let mut w25qc_wrt = 0u64;
+    let mut w25qc_qon = 0u64;
+    let mut w25qc_fm2 = 0u64;
+    let mut w25qc_gq1 = 0u64;
+    let mut w25qc_sq = 0u64;
+    let mut w25qc_gq2 = 0u64;
+    let mut w25qc_gnx = 0u64;
+    let mut w25qc_gi1 = 0u64;
+    let mut w25qc_sin = 0u64;
+    let mut w25qc_gi2 = 0u64;
+    let mut w25qc_grp = 0u64;
+    let mut w25qc_prj = 0u64;
+    let mut w25qc_sn2 = 0u64;
+    let mut w25qc_xg = 0u64;
+    let mut w25qc_xsv = 0u64;
+    let mut w25qc_xs2 = 0u64;
+    let mut w25qc_xon = 0u64;
+    let mut w25qc_xsy = 0u64;
+    let mut w25qc_fdg = 0u64;
+    let mut w25qc_fdf = 0u64;
+    let mut w25qc_fdb = 0u64;
+    let mut w25qc_fdp = 0u64;
+    let mut w25qc_qof = 0u64;
+    let mut w25qc_gq3 = 0u64;
+    let mut w25qc_qn2 = 0u64;
+    let mut w25qc_gq4 = 0u64;
+    let mut w25qc_chd = 0u64;
+    let mut w25qc_umn = 0u64;
+    let mut w25qc_cnt = 0u64;
+    let mut w25qc_all = 0u64;
+    let mut w25qc_qc = 0u64;
+    let mut w25qc_fdq = 0u64;
+    let mut w25qc_ch = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -20734,6 +20835,141 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25rq all ") {
                                             w25rq_all += 1;
+                                        }
+                                        if uart.line(n).contains("w25qc ini ") {
+                                            w25qc_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25qc nul ") {
+                                            w25qc_nul += 1;
+                                        }
+                                        if uart.line(n).contains("w25qc ndv ") {
+                                            w25qc_ndv += 1;
+                                        }
+                                        if uart.line(n).contains("w25qc bty ") {
+                                            w25qc_bty += 1;
+                                        }
+                                        if uart.line(n).contains("w25qc eno ") {
+                                            w25qc_eno += 1;
+                                        }
+                                        if uart.line(n).contains("w25qc nbl ") {
+                                            w25qc_nbl += 1;
+                                        }
+                                        if uart.line(n).contains("w25qc bpt ") {
+                                            w25qc_bpt += 1;
+                                        }
+                                        if uart.line(n).contains("w25qc mnt ") {
+                                            w25qc_mnt += 1;
+                                        }
+                                        if uart.line(n).contains("w25qc unm ") {
+                                            w25qc_unm += 1;
+                                        }
+                                        if uart.line(n).contains("w25qc bcd ") {
+                                            w25qc_bcd += 1;
+                                        }
+                                        if uart.line(n).contains("w25qc gqi ") {
+                                            w25qc_gqi += 1;
+                                        }
+                                        if uart.line(n).contains("w25qc gqu ") {
+                                            w25qc_gqu += 1;
+                                        }
+                                        if uart.line(n).contains("w25qc fmt ") {
+                                            w25qc_fmt += 1;
+                                        }
+                                        if uart.line(n).contains("w25qc xst ") {
+                                            w25qc_xst += 1;
+                                        }
+                                        if uart.line(n).contains("w25qc wrt ") {
+                                            w25qc_wrt += 1;
+                                        }
+                                        if uart.line(n).contains("w25qc qon ") {
+                                            w25qc_qon += 1;
+                                        }
+                                        if uart.line(n).contains("w25qc fm2 ") {
+                                            w25qc_fm2 += 1;
+                                        }
+                                        if uart.line(n).contains("w25qc gq1 ") {
+                                            w25qc_gq1 += 1;
+                                        }
+                                        if uart.line(n).contains("w25qc sq ") {
+                                            w25qc_sq += 1;
+                                        }
+                                        if uart.line(n).contains("w25qc gq2 ") {
+                                            w25qc_gq2 += 1;
+                                        }
+                                        if uart.line(n).contains("w25qc gnx ") {
+                                            w25qc_gnx += 1;
+                                        }
+                                        if uart.line(n).contains("w25qc gi1 ") {
+                                            w25qc_gi1 += 1;
+                                        }
+                                        if uart.line(n).contains("w25qc sin ") {
+                                            w25qc_sin += 1;
+                                        }
+                                        if uart.line(n).contains("w25qc gi2 ") {
+                                            w25qc_gi2 += 1;
+                                        }
+                                        if uart.line(n).contains("w25qc grp ") {
+                                            w25qc_grp += 1;
+                                        }
+                                        if uart.line(n).contains("w25qc prj ") {
+                                            w25qc_prj += 1;
+                                        }
+                                        if uart.line(n).contains("w25qc sn2 ") {
+                                            w25qc_sn2 += 1;
+                                        }
+                                        if uart.line(n).contains("w25qc xg ") {
+                                            w25qc_xg += 1;
+                                        }
+                                        if uart.line(n).contains("w25qc xsv ") {
+                                            w25qc_xsv += 1;
+                                        }
+                                        if uart.line(n).contains("w25qc xs2 ") {
+                                            w25qc_xs2 += 1;
+                                        }
+                                        if uart.line(n).contains("w25qc xon ") {
+                                            w25qc_xon += 1;
+                                        }
+                                        if uart.line(n).contains("w25qc xsy ") {
+                                            w25qc_xsy += 1;
+                                        }
+                                        if uart.line(n).contains("w25qc fdg ") {
+                                            w25qc_fdg += 1;
+                                        }
+                                        if uart.line(n).contains("w25qc fdf ") {
+                                            w25qc_fdf += 1;
+                                        }
+                                        if uart.line(n).contains("w25qc fdb ") {
+                                            w25qc_fdb += 1;
+                                        }
+                                        if uart.line(n).contains("w25qc fdp ") {
+                                            w25qc_fdp += 1;
+                                        }
+                                        if uart.line(n).contains("w25qc qof ") {
+                                            w25qc_qof += 1;
+                                        }
+                                        if uart.line(n).contains("w25qc gq3 ") {
+                                            w25qc_gq3 += 1;
+                                        }
+                                        if uart.line(n).contains("w25qc qn2 ") {
+                                            w25qc_qn2 += 1;
+                                        }
+                                        if uart.line(n).contains("w25qc gq4 ") {
+                                            w25qc_gq4 += 1;
+                                        }
+                                        if uart.line(n).contains("w25qc chd ") {
+                                            w25qc_chd += 1;
+                                        }
+                                        if uart.line(n).contains("w25qc umn ") {
+                                            w25qc_umn += 1;
+                                        }
+                                        if uart.line(n).contains("w25qc cnt ") {
+                                            w25qc_cnt += 1;
+                                            w25qc_qc += w25qc_dec_field(uart.line(n), " qc=");
+                                            w25qc_fdq += w25qc_dec_field(uart.line(n), " fdq=");
+                                            w25qc_ch += w25qc_dec_field(uart.line(n), " ch=");
+                                        }
+                                        if uart.line(n).contains("w25qc all ") {
+                                            w25qc_all += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -27684,6 +27920,141 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25rq all ") {
             w25rq_all += 1;
         }
+        if uart.line(uart.pending()).contains("w25qc ini ") {
+            w25qc_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25qc nul ") {
+            w25qc_nul += 1;
+        }
+        if uart.line(uart.pending()).contains("w25qc ndv ") {
+            w25qc_ndv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25qc bty ") {
+            w25qc_bty += 1;
+        }
+        if uart.line(uart.pending()).contains("w25qc eno ") {
+            w25qc_eno += 1;
+        }
+        if uart.line(uart.pending()).contains("w25qc nbl ") {
+            w25qc_nbl += 1;
+        }
+        if uart.line(uart.pending()).contains("w25qc bpt ") {
+            w25qc_bpt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25qc mnt ") {
+            w25qc_mnt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25qc unm ") {
+            w25qc_unm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25qc bcd ") {
+            w25qc_bcd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25qc gqi ") {
+            w25qc_gqi += 1;
+        }
+        if uart.line(uart.pending()).contains("w25qc gqu ") {
+            w25qc_gqu += 1;
+        }
+        if uart.line(uart.pending()).contains("w25qc fmt ") {
+            w25qc_fmt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25qc xst ") {
+            w25qc_xst += 1;
+        }
+        if uart.line(uart.pending()).contains("w25qc wrt ") {
+            w25qc_wrt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25qc qon ") {
+            w25qc_qon += 1;
+        }
+        if uart.line(uart.pending()).contains("w25qc fm2 ") {
+            w25qc_fm2 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25qc gq1 ") {
+            w25qc_gq1 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25qc sq ") {
+            w25qc_sq += 1;
+        }
+        if uart.line(uart.pending()).contains("w25qc gq2 ") {
+            w25qc_gq2 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25qc gnx ") {
+            w25qc_gnx += 1;
+        }
+        if uart.line(uart.pending()).contains("w25qc gi1 ") {
+            w25qc_gi1 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25qc sin ") {
+            w25qc_sin += 1;
+        }
+        if uart.line(uart.pending()).contains("w25qc gi2 ") {
+            w25qc_gi2 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25qc grp ") {
+            w25qc_grp += 1;
+        }
+        if uart.line(uart.pending()).contains("w25qc prj ") {
+            w25qc_prj += 1;
+        }
+        if uart.line(uart.pending()).contains("w25qc sn2 ") {
+            w25qc_sn2 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25qc xg ") {
+            w25qc_xg += 1;
+        }
+        if uart.line(uart.pending()).contains("w25qc xsv ") {
+            w25qc_xsv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25qc xs2 ") {
+            w25qc_xs2 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25qc xon ") {
+            w25qc_xon += 1;
+        }
+        if uart.line(uart.pending()).contains("w25qc xsy ") {
+            w25qc_xsy += 1;
+        }
+        if uart.line(uart.pending()).contains("w25qc fdg ") {
+            w25qc_fdg += 1;
+        }
+        if uart.line(uart.pending()).contains("w25qc fdf ") {
+            w25qc_fdf += 1;
+        }
+        if uart.line(uart.pending()).contains("w25qc fdb ") {
+            w25qc_fdb += 1;
+        }
+        if uart.line(uart.pending()).contains("w25qc fdp ") {
+            w25qc_fdp += 1;
+        }
+        if uart.line(uart.pending()).contains("w25qc qof ") {
+            w25qc_qof += 1;
+        }
+        if uart.line(uart.pending()).contains("w25qc gq3 ") {
+            w25qc_gq3 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25qc qn2 ") {
+            w25qc_qn2 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25qc gq4 ") {
+            w25qc_gq4 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25qc chd ") {
+            w25qc_chd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25qc umn ") {
+            w25qc_umn += 1;
+        }
+        if uart.line(uart.pending()).contains("w25qc cnt ") {
+            w25qc_cnt += 1;
+            w25qc_qc += w25qc_dec_field(uart.line(uart.pending()), " qc=");
+            w25qc_fdq += w25qc_dec_field(uart.line(uart.pending()), " fdq=");
+            w25qc_ch += w25qc_dec_field(uart.line(uart.pending()), " ch=");
+        }
+        if uart.line(uart.pending()).contains("w25qc all ") {
+            w25qc_all += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -31419,6 +31790,152 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25rq_crq);
     print(" ch=");
     print_u64(w25rq_ch);
+    print("\n");
+
+    // w25-quotactl census: identity (ini), the door-level
+    // refusals (nul/ndv/bty/eno/nbl/bpt), the usrquota,grpquota
+    // ext4 mount (mnt), the disabled-sb probes (unm/bcd/gqi/
+    // gqu/fmt/xst), the persona-emitted vfsv1 quota files
+    // (wrt), the quotaon live state machine (qon/fm2/gq1/sq/
+    // gq2/gnx/gi1/sin/gi2/grp/prj/sn2), the Q_X* family floor
+    // (xg/xsv/xs2/xon/xsy), the quotactl_fd door (fdg/fdf/
+    // fdb/fdp), the off->on cycle (qof/gq3/qn2/gq4), the
+    // drop-privilege child (chd), the umount detach (umn), the
+    // call ledger (cnt, with the qc/fdq/ch fields accumulated
+    // verbatim), and the aggregate. `img` whether the
+    // initramfs staged a disk.img member, `gen` the boot
+    // generation the run ended on, `bsk` the live-backing
+    // sector the vfsv1-magic scan found (`none` when absent),
+    // `bref` the same scan over the staged pristine copy -- 0
+    // proves the bytes the backing carries arrived through the
+    // guest's fs write path, not the packed image.
+    let w25qc_bsk = if w11_present && w22_img_len != 0 {
+        match w25qc_find(W25QC_NEEDLE, W11_DISK_VA, w22_img_len) {
+            Some(off) => off / 512,
+            None => u64::MAX,
+        }
+    } else {
+        u64::MAX
+    };
+    let mut w25qc_bref = 0u64;
+    if w22_img_ref_va != 0 && w22_img_len != 0 {
+        let mut at = 0u64;
+        while at < w22_img_len {
+            match w25qc_find(W25QC_NEEDLE, w22_img_ref_va + at, w22_img_len - at) {
+                Some(off) => {
+                    w25qc_bref += 1;
+                    at += off + W25QC_NEEDLE.len() as u64;
+                }
+                None => break,
+            }
+        }
+    }
+    print("[vmm_smoke] w25qc done: ini=");
+    print_u64(w25qc_ini);
+    print(" nul=");
+    print_u64(w25qc_nul);
+    print(" ndv=");
+    print_u64(w25qc_ndv);
+    print(" bty=");
+    print_u64(w25qc_bty);
+    print(" eno=");
+    print_u64(w25qc_eno);
+    print(" nbl=");
+    print_u64(w25qc_nbl);
+    print(" bpt=");
+    print_u64(w25qc_bpt);
+    print(" mnt=");
+    print_u64(w25qc_mnt);
+    print(" unm=");
+    print_u64(w25qc_unm);
+    print(" bcd=");
+    print_u64(w25qc_bcd);
+    print(" gqi=");
+    print_u64(w25qc_gqi);
+    print(" gqu=");
+    print_u64(w25qc_gqu);
+    print(" fmt=");
+    print_u64(w25qc_fmt);
+    print(" xst=");
+    print_u64(w25qc_xst);
+    print(" wrt=");
+    print_u64(w25qc_wrt);
+    print(" qon=");
+    print_u64(w25qc_qon);
+    print(" fm2=");
+    print_u64(w25qc_fm2);
+    print(" gq1=");
+    print_u64(w25qc_gq1);
+    print(" sq=");
+    print_u64(w25qc_sq);
+    print(" gq2=");
+    print_u64(w25qc_gq2);
+    print(" gnx=");
+    print_u64(w25qc_gnx);
+    print(" gi1=");
+    print_u64(w25qc_gi1);
+    print(" sin=");
+    print_u64(w25qc_sin);
+    print(" gi2=");
+    print_u64(w25qc_gi2);
+    print(" grp=");
+    print_u64(w25qc_grp);
+    print(" prj=");
+    print_u64(w25qc_prj);
+    print(" sn2=");
+    print_u64(w25qc_sn2);
+    print(" xg=");
+    print_u64(w25qc_xg);
+    print(" xsv=");
+    print_u64(w25qc_xsv);
+    print(" xs2=");
+    print_u64(w25qc_xs2);
+    print(" xon=");
+    print_u64(w25qc_xon);
+    print(" xsy=");
+    print_u64(w25qc_xsy);
+    print(" fdg=");
+    print_u64(w25qc_fdg);
+    print(" fdf=");
+    print_u64(w25qc_fdf);
+    print(" fdb=");
+    print_u64(w25qc_fdb);
+    print(" fdp=");
+    print_u64(w25qc_fdp);
+    print(" qof=");
+    print_u64(w25qc_qof);
+    print(" gq3=");
+    print_u64(w25qc_gq3);
+    print(" qn2=");
+    print_u64(w25qc_qn2);
+    print(" gq4=");
+    print_u64(w25qc_gq4);
+    print(" chd=");
+    print_u64(w25qc_chd);
+    print(" umn=");
+    print_u64(w25qc_umn);
+    print(" cnt=");
+    print_u64(w25qc_cnt);
+    print(" all=");
+    print_u64(w25qc_all);
+    print(" qc=");
+    print_u64(w25qc_qc);
+    print(" fdq=");
+    print_u64(w25qc_fdq);
+    print(" ch=");
+    print_u64(w25qc_ch);
+    print(" img=");
+    print_u64(if w22_img_len != 0 { 1 } else { 0 });
+    print(" gen=");
+    print_u64(w17r_commit as u64);
+    print(" bsk=");
+    if w25qc_bsk == u64::MAX {
+        print("none");
+    } else {
+        print_u64(w25qc_bsk);
+    }
+    print(" bref=");
+    print_u64(w25qc_bref);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged

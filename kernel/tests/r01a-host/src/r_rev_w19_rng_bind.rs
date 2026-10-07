@@ -316,8 +316,9 @@ mod tests {
             "const PLATFORM_CLAIM_SLOTS",
         );
         assert!(
-            arm.contains("\"vmm_smoke.elf\"") && arm.contains("16"),
-            "vmm_smoke stack arm is not 16 at tip"
+            arm.contains("\"vmm_smoke.elf\"") && arm.contains("20"),
+            "vmm_smoke stack arm is not 20 at tip"
+            /* Re-aim (w25-quotactl): domain provision doubled 16 -> 20 pages */
         );
         let lib_claim = loader.contains("stage_span") || loader.contains("4001");
         assert!(lib_claim, "stage_span re-aim evidence missing");

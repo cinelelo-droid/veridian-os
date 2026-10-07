@@ -219,7 +219,7 @@ mod tests {
         let leg = read_anchor(LEG);
         assert!(leg.contains("reboot=t"), "leg lost reboot=t");
         assert!(
-            leg.contains("const DOMAIN_STACK_BUDGET: u64 = 16 * 4096;"),
+            leg.contains("const DOMAIN_STACK_BUDGET: u64 = 20 * 4096;"), /* Re-aim (w25-quotactl): domain provision doubled 16 -> 20 pages */
             "leg lost the 16-page budget"
         );
         let log = read_anchor(CARRIER_LOG);

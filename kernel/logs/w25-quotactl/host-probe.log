@@ -1,0 +1,152 @@
+# w25-quotactl host probe -- quotactl(2) nr 179 + quotactl_fd(2) nr 443
+# verdicts on the real host kernel BEFORE the guest run
+# host: 6.8.0-1061-aws x86_64
+# probes: /tmp/qprobe (raw syscall 179/433 wrapper, glibc-linked -- quotactl
+#   carries no implicit-registration class so the build is honest) run as
+#   root against: /dev/loop5 = journaled ext4 mounted at /tmp/q2mnt with
+#   jqfmt=vfsv1,usrjquota=aquota.user,grpjquota=aquota.group (quota files
+#   present, accounting OFF), /dev/loop6 = xfs at /tmp/xmnt with
+#   usrquota,grpquota,prjquota (accounting ON), /tmp/tm = tmpfs (fd door),
+#   plus /tmp/qprobe2 (quotaon-format door + fd-door variants).
+# host CONFIG_QUOTA=y + CONFIG_QUOTA_TREE=m + CONFIG_QFMT_V1/2=m but NO
+# qfmt modules installed under /lib/modules -- Q_QUOTAON with a format
+# id is UNTESTABLE on this host (fmt module lookup misses); that single
+# verdict is guest-only evidence (the w25-rseq nul-door precedent:
+# divergence disclosed, not charged).
+# dispatch verified against fs/quota/quota.c + fs/ext4/super.c
+# (ext4_qctl_operations) + fs/xfs/xfs_quotaops.c on v6.8.
+
+== phase1 door rejects (dev=/dev/loop5) ==
+sync-null      rc=0 errno=0
+gq-null        rc=-1 errno=19
+gq-null-t2     rc=-1 errno=19
+badtype3       rc=-1 errno=22
+badtype255     rc=-1 errno=22
+badcmd         rc=-1 errno=22
+badcmd0        rc=-1 errno=22
+eno            rc=-1 errno=2
+nuldev         rc=-1 errno=15
+badptr         rc=-1 errno=14
+umvda          rc=-1 errno=3
+file           rc=-1 errno=15
+
+== phase1+2 on journaled-but-off ext4 (dev=/dev/loop5) ==
+sync-null      rc=0 errno=0
+gq-null        rc=-1 errno=19
+gq-null-t2     rc=-1 errno=19
+badtype3       rc=-1 errno=22
+badtype255     rc=-1 errno=22
+badcmd         rc=-1 errno=22
+badcmd0        rc=-1 errno=22
+eno            rc=-1 errno=2
+nuldev         rc=-1 errno=15
+badptr         rc=-1 errno=14
+umvda          rc=-1 errno=3
+file           rc=-1 errno=15
+getfmt-u       rc=-1 errno=3
+  fmt=0
+getfmt-g       rc=-1 errno=3
+  fmt=0
+getfmt-p       rc=-1 errno=3
+  fmt=0
+getq-u0        rc=-1 errno=3
+  bhard=0 bsoft=0 cur=0 ihard=0 curi=0 valid=0x0
+getnext-u0     rc=-1 errno=3
+  next.id=0 valid=0x0
+getnext-hi     rc=-1 errno=3
+  next.id=0 valid=0x0
+setq-u0        rc=-1 errno=3
+getq-u0b       rc=-1 errno=3
+  bhard=0 bsoft=0 valid=0x0
+getinfo-u      rc=-1 errno=3
+  bgrace=0 igrace=0 flags=0x0 valid=0x0
+setinfo-u      rc=-1 errno=3
+getinfo-u2     rc=-1 errno=3
+  bgrace=0 flags=0x0 valid=0x0
+quotaoff-u     rc=0 errno=0
+getq-off       rc=-1 errno=3
+getfmt-off     rc=-1 errno=3
+quotaon-u      rc=-1 errno=2
+getq-on        rc=-1 errno=3
+xgetqstat      rc=-1 errno=38
+xgetqstatv     rc=-1 errno=22
+xgetquota      rc=-1 errno=3
+xquotasync     rc=0 errno=0
+xquotaon       rc=-1 errno=38
+xquotarm       rc=-1 errno=38
+xquotaoff      rc=-1 errno=38
+sync-sb        rc=0 errno=0
+sync-all       rc=0 errno=0
+fd-getfmt      rc=-1 errno=3
+  fd=3 fmt=0
+fd-getq        rc=-1 errno=3
+fd-bad         rc=-1 errno=9
+fd-badtype     rc=-1 errno=22
+fd-nonfd       rc=-1 errno=38
+fd-xqstat      rc=-1 errno=38
+unpriv: own=-1(1) other=-1(1) set=-1(1)
+
+== active-quota xfs (dev=/dev/loop6, usrquota+grpquota+prjquota ON) ==
+getfmt-u       rc=-1 errno=3
+  fmt=0
+getfmt-g       rc=-1 errno=3
+  fmt=0
+getfmt-p       rc=-1 errno=3
+  fmt=0
+getq-u0        rc=0 errno=0
+  bhard=4096 bsoft=2048 cur=0 ihard=0 curi=3 valid=0x3f
+getnext-u0     rc=0 errno=0
+  next.id=0 valid=0x3f
+getnext-hi     rc=-1 errno=2
+  next.id=0 valid=0x0
+setq-u0        rc=0 errno=0
+getq-u0b       rc=0 errno=0
+  bhard=4096 bsoft=2048 valid=0x3f
+getinfo-u      rc=0 errno=0
+  bgrace=4242 igrace=604800 flags=0x10000 valid=0x7
+setinfo-u      rc=0 errno=0
+getinfo-u2     rc=0 errno=0
+  bgrace=4242 flags=0x10000 valid=0x7
+quotaoff-u     rc=0 errno=0
+getq-off       rc=0 errno=0
+getfmt-off     rc=-1 errno=3
+quotaon-u      rc=0 errno=0
+getq-on        rc=0 errno=0
+xgetqstat      rc=0 errno=0
+xgetqstatv     rc=-1 errno=22
+xgetquota      rc=0 errno=0
+xquotasync     rc=0 errno=0
+xquotaon       rc=-1 errno=22
+xquotarm       rc=-1 errno=22
+xquotaoff      rc=0 errno=0
+sync-sb        rc=-1 errno=38
+sync-all       rc=-1 errno=38
+fd-getfmt      rc=-1 errno=3
+  fd=3 fmt=0
+fd-getq        rc=0 errno=0
+fd-bad         rc=-1 errno=9
+fd-badtype     rc=-1 errno=22
+fd-nonfd       rc=-1 errno=38
+fd-xqstat      rc=0 errno=0
+unpriv: own=-1(1) other=-1(1) set=-1(1)
+
+== quotaon-format door + fd-door variants (/tmp/qprobe2) ==
+qon-fmt4       rc=-1 e=3
+qon-fmt0       rc=-1 e=3
+qon-fmt9       rc=-1 e=3
+qon-g4         rc=-1 e=3
+qon-prj        rc=-1 e=3
+qon-enof       rc=-1 e=2
+qon-badptr     rc=-1 e=2
+xqon-fmt0      rc=-1 e=17
+xqon-prj       rc=-1 e=17
+fdpath-fmt     rc=0 e=0
+fdrd-fmt       rc=0 e=0
+fdfil-fmt      rc=0 e=0
+fdproc-fmt     rc=-1 e=38
+fdproc-gq      rc=-1 e=38
+
+== mount context ==
+/dev/loop5 /tmp/q2mnt ext4 rw,relatime,jqfmt=vfsv1,usrjquota=aquota.user,grpjquota=aquota.group 0 0
+tmpfs /tmp/tm tmpfs rw,relatime,inode64 0 0
+/dev/loop6 /tmp/xmnt xfs rw,relatime,attr2,inode64,logbufs=8,logbsize=32k,usrquota,prjquota,grpquota 0 0

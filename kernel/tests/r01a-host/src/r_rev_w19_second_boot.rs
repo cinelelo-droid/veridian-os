@@ -272,7 +272,7 @@ mod tests {
         assert!(loader.contains("33,800"), "underrun bound missing");
         assert!(loader.contains("19,448"), "w14 bound missing");
         let arm = fn_region(&loader, "fn domain_stack_pages", "DOMAIN_STACK_PAGES");
-        assert!(arm.contains("16"), "vmm_smoke arm must be 16 at tip");
+        assert!(arm.contains("20"), "vmm_smoke arm must be 20 at tip"); /* Re-aim (w25-quotactl): provision doubled 16 -> 20 pages */
         // The 33,800 B live-depth figure: rsp 0x7ffffffe7bf8 at
         // the fault vs the 8-page domain-stack top (floor
         // 0x7ffffffe8000 + 32 KiB).
