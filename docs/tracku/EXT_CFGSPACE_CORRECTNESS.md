@@ -32,6 +32,8 @@ W14_BLK_E2E, W22_CONSOLE and their TRACK-U chains. WriteVerdict/DropClass,
 BAR_COUNT/SLOT_COUNT, CfgShadow/ShadowError are preserved. The r32_3
 auxiliary overlap fixture is re-aimed from an impossible three-page BAR to
 a two-page power-of-two BAR; its overlap assertion still tests overlap.
+The r31_2 unassigned-table auxiliary premise is re-aimed from the prior
+Inject{0,0} behavior to the corrected Disabled decision (F-CFG-7).
 
 * A1: virtio vendor `0x1af4`; device blk `0x1042`, net `0x1041`, rng
   `0x1044`, console `0x1043`; revision 1, header type 0; class values
