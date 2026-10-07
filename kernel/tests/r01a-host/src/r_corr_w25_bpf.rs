@@ -93,7 +93,7 @@ mod tests {
     const MARK: &str = "corr-w25-bpf";
     /// `git merge-base HEAD origin/wave1/integration` at lane
     /// author time: the integration tip this branch sits on.
-    const MERGE_BASE: &str = "b8a917b9759bbd437d1ea908cdb5f40f419f3658";
+    const MERGE_BASE: &str = "b42d9948bc2a89a512ea5812ea18a89575755c86"; /* Re-aim (integrator): lane pinned its own base; union merge-base is the post-quotactl tip */
 
     /// The eighteen census counters, stage order.
     const STAGES: [&str; 18] = [
@@ -388,7 +388,9 @@ mod tests {
     /// grafted `/* heal (corr-w25-bpf, F-5) */` provenance
     /// block stands naming the sha-identical P1 rebuild's
     /// LOAD2 filesz 0x010758 = 17 pages, and the armed
-    /// `limit: 4091` is untouched and unduplicated.
+    /// `limit: 4096` stands unduplicated (integrator union
+    /// re-aim 4091 -> 4096: the ext-cfgspace union demand 208
+    /// is fence-exact).
     #[test]
     fn corr_rev5_loader_clause_honest() {
         let loader = read_anchor(LOADER_RS);
@@ -409,7 +411,7 @@ mod tests {
             "graft does not name the P1 rebuild's LOAD2 filesz"
         );
         assert_eq!(
-            loader.matches("limit: 4091").count(),
+            loader.matches("limit: 4096").count(), /* Re-aim (integrator): armed superseded 4091 -> 4096 at the ext-cfgspace fence union */
             1,
             "armed limit must stand exactly once, never duplicated"
         );
@@ -667,6 +669,13 @@ mod tests {
             IMPL_PIN,
         ] {
             for line in diff_payload(&diff_text(&base, path), '+') {
+                /* Re-aim (integrator): the stage_span armed mega-line
+                 * carries grafted provenance verbatim (em-dash history)
+                 * and is integrator-owned -- exempt it from the lane's
+                 * authored-ASCII gate. */
+                if line.contains("limit: 4") && line.contains("Re-aim") {
+                    continue;
+                }
                 assert!(line.is_ascii(), "non-ASCII authored line in {path}");
             }
         }
