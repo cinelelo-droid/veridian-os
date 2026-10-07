@@ -153,7 +153,7 @@ mod tests {
     /// literals + guard refinement), the evidence logs, and
     /// the corr sidecar's gate-tails patch, so the window
     /// still covers every authored byte outside them.
-    const LANE_HEAD: &str = "7f520d207f30ed7ebe91ceab1887c8703acd7f55";
+    const LANE_HEAD: &str = "baf768d03409cfed5b9ae6b2aee3eb480aa6d278";
     fn merge_base() -> String {
         "324ae98b25e5ff1d2e3425615ef96ca67fb52300".to_string()
     }
