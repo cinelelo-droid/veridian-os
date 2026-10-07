@@ -1,0 +1,4 @@
+r_rev_w25_copy_file_range::tests::defect_n_w25cf_rev1_first_six_arg_door
+r_rev_w25_copy_file_range::tests::defect_n_w25cf_rev2_ofx_inputs_transposed
+r_rev_w25_copy_file_range::tests::defect_n_w25cf_rev3_par_fixture_phantoms
+r_rev_w25_copy_file_range::tests::defect_n_w25cf_rev4_neg_operand_mislabeled

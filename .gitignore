@@ -1900,3 +1900,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/irq-kick-wedge/).
 !kernel/logs/irq-kick-wedge/**/*.log
 !kernel/logs/irq-kick-wedge/**/*.txt
+
+# corr-w25-copy-file-range lane gate logs (paired suite
+# tails + defect-pin flip evidence) under
+# kernel/logs/corr-w25-copy-file-range/.
+!kernel/logs/corr-w25-copy-file-range/**/*.log
+!kernel/logs/corr-w25-copy-file-range/**/*.txt

@@ -17,9 +17,14 @@ BRANCH: feat/w25-copy-file-range
 LANE: w25-copy-file-range -- copy_file_range(2) kernel-side
   file-to-file copy e2e in the guest; copy_file_range(326)
   was never called anywhere in the corpus -- the family's
-  content moves all rode read/write pairs, and nr 326 is
-  the w25 family's FIRST six-argument door (arg4..arg6 ride
-  r10/r8/r9 via the lane header's w25cf_sc6). True firsts:
+  content moves all rode read/write pairs; nr 326's
+  arg4..arg6 ride r10/r8/r9 via the lane header's
+  w25cf_sc6 -- a door shape thirteen prior committed *_sc6
+  persona doors already ride (w25-mmap/splice/pt/rlimit/
+  memfd/ipv6, process-vm's w25pv_sc6 which the lane's own
+  uart.h credits, ppoll/madvise/mremap/userfaultfd/
+  io-uring/netlink-route, plus ext-smp-concurrency's sc6);
+  the first claim scopes to the syscall itself. True firsts:
   the NULL-offset door advancing BOTH fd positions, the
   explicit-offset door freezing f_pos while the passed
   pointers advance, the EOF-clamp short-copies, the
@@ -29,23 +34,28 @@ LANE: w25-copy-file-range -- copy_file_range(2) kernel-side
 VERDICT: GREEN -- the full copy_file_range surface
   exercised and counted: the identity probe (ini pid=1
   ppid=0 -- the persona IS /init), the fixture (fix rc=0
-  rc2=0 w=64: psrc 64-byte pattern + pdst + pmix + pmpt
-  mount point + pipe pf[]; fi O_RDONLY + fo O_RDWR + frw
-  second O_RDWR OFD on psrc), the offset protocol (nul
+  rc2=0 w=64: psrc 64-byte pattern + pdst + pmnt the
+  tmpfs mount target; fi O_RDONLY + fo O_RDWR + frw
+  second O_RDWR OFD on psrc; the pipe pf[] is minted in
+  the pin stage), the offset protocol (nul
   NULL-NULL rc=64 BOTH f_pos -> 64/64; ofx explicit
-  oi=24/oo=20 rc=16 EOF-clamped, f_pos frozen pa=64 pb=64,
-  eq=1 byte-identical; par off-48 len-32 rc=16), the
+  oi=8/oo=4 len-16 rc=16 a full copy -- the wire's
+  oi=24/oo=20 are the post-call pointer values -- f_pos
+  frozen pa=64 pb=64, eq=1 byte-identical; par
+  NULL-offset lseek-48 + cfr len-4096 rc=16, the EOF
+  clamp), the
   no-ops (eof rc=0; zln len=0 rc=0 pa=64), the same-inode
   trio (sam cfr(fi,&oi,frw,&oo,32,0) oi=0 oo=128 rc=32
   grows psrc past EOF eq=1; ovl oi=0 oo=16 -EINVAL
   overlap; snf cfr(frw,0,frw,0) NULL-NULL same-fd -EINVAL),
-  the twelve refusals verbatim (neg -75 EOVERFLOW off_out
-  ceiling; efl -22 flags!=0; efa -14 bad off_in pointer;
+  the twelve refusals verbatim (neg -75 EOVERFLOW
+  off_in=-8 negative, the uint64 wrap check; efl -22
+  flags!=0; efa -14 bad off_in pointer;
   app/rir/row/clo -9 EBADF x4 -- O_APPEND fd_out,
   O_RDONLY fd_in, O_WRONLY fd_out, closed fd; pin/pou/nre
   -22 EINVAL x3 -- pipe in, pipe out, /dev/null; dir/dro
   -21 EISDIR x2), the superblock bound (xdv mrc=0 mounts
-  fresh tmpfs on pmpt, same-sb copy inside it xr=8,
+  fresh tmpfs on pmnt, same-sb copy inside it xr=8,
   cross-sb rc=-18 EXDEV), the teardown cls u=10 (2 mount
   unlinks + umount2 + 2 rootfs unlinks + 2 rmdir + 3 fd
   closes), the call ledger cnt cf=22 io=51 mt=2, the
@@ -95,9 +105,10 @@ kernel/logs/w25-copy-file-range/carrier-release.host-smp1-m768.log
     ini  -- pid=1 ppid=0 persona boot (the w25xz hush
             preamble mounts devtmpfs/proc/sysfs and mutes
             printk before the first counted mark).
-    fix  -- the fixture: mkdir /w25cf.d, psrc written with
-            the 64-byte pattern (w=64), pdst/pmix/pmpt
-            paths minted, pipe pf[] created, fi O_RDONLY
+    fix  -- the fixture: mkdir /w25cf.d + mkdir /w25cf.x,
+            psrc written with the 64-byte pattern (w=64),
+            pdst minted empty (the pipe pf[] is created in
+            the pin stage), fi O_RDONLY
             on psrc, fo O_RDWR on pdst, frw a SECOND O_RDWR
             OFD on psrc (the same-inode door needs a
             writable destination on the source's inode).
@@ -105,14 +116,18 @@ kernel/logs/w25-copy-file-range/carrier-release.host-smp1-m768.log
             rc=64 and BOTH fd positions advanced to 64
             (pa=64 pb=64 via lseek CUR) -- f_pos is the
             offset when the pointers are NULL.
-    ofx  -- THE explicit-offset door: cfr(fi,&oi,fo,&oo,40,0)
-            oi=24 oo=20 -> rc=16 (EOF clamp at psrc's 64
-            bytes) while BOTH fd positions stay frozen at
+    ofx  -- THE explicit-offset door: cfr(fi,&oi,fo,&oo,16,0)
+            oi=8 oo=4 -> rc=16, a full copy (8+16=24 < the
+            64-byte EOF, no clamp; the kernel advances the
+            passed pointers to 24/20 -- the wire's oi=/oo=
+            fields print the post-call values) while BOTH
+            fd positions stay frozen at
             pa=64 pb=64 -- the passed pointers carried the
             copy, not f_pos; eq=1 byte-identical verify.
-    par  -- the second explicit window: off 48 len 32 into
-            pmix -> rc=16, pa=64 (source position
-            untouched).
+    par  -- the NULL-offset EOF clamp: lseek fi to 48
+            (SEEK_SET) then cfr(fi,NULL,fo,NULL,4096,0)
+            into pdst -> rc=16 at the 64-byte EOF; pa=64
+            records fi's f_pos riding to EOF.
     eof  -- fd_in's pointer AT the EOF boundary: rc=0, no
             bytes move.
     zln  -- len=0: rc=0 and pa=64 unmoved -- the no-op
@@ -126,8 +141,10 @@ kernel/logs/w25-copy-file-range/carrier-release.host-smp1-m768.log
             (oi=0 oo=16 len 32) -> -EINVAL verbatim.
     snf  -- cfr(frw,NULL,frw,NULL): same fd on both sides
             shares one f_pos -> -EINVAL verbatim.
-    neg  -- off_out beyond the inode-size ceiling ->
-            -EOVERFLOW (rc=-75).
+    neg  -- a negative off_in (oi=-8) -> -EOVERFLOW
+            (rc=-75): the uint64 wrap check
+            (pos_in + count < pos_in) fires before
+            rw_verify_area's own signed check.
     efl  -- flags=1 -> -EINVAL (rc=-22): the flags word
             must be zero.
     efa  -- a bad off_in pointer -> -EFAULT (rc=-14).
@@ -145,7 +162,7 @@ kernel/logs/w25-copy-file-range/carrier-release.host-smp1-m768.log
             chardev has no copyable page cache.
     dir  -- a directory as fd_in -> -EISDIR (rc=-21).
     dro  -- a directory as fd_out -> -EISDIR (rc=-21).
-    xdv  -- THE superblock bound: mount(tmpfs,pmpt) mrc=0,
+    xdv  -- THE superblock bound: mount(tmpfs,pmnt) mrc=0,
             a same-superblock copy inside the fresh mount
             succeeds (xr=8), then cfr from the initramfs
             rootfs (tmpfs instance A) into the new tmpfs
@@ -211,7 +228,8 @@ CARRIER INVOCATION (verbatim):
   (NULL offsets advance both f_pos; explicit offsets
   freeze f_pos and advance the passed pointers; second
   O_RDWR OFD same-inode past-EOF rc=32 eq=1; overlap and
-  same-fd NULL-NULL -EINVAL; off_out ceiling -EOVERFLOW;
+  same-fd NULL-NULL -EINVAL; negative off_in ->
+  -EOVERFLOW (the uint64 wrap check);
   flags!=0 -EINVAL; bad ptr -EFAULT; O_APPEND/O_RDONLY-in/
   O_WRONLY-out/closed -EBADF x4; pipe/chardev -EINVAL x3;
   dir -EISDIR x2; cross-sb tmpfs -EXDEV; eof/len-0 rc 0)

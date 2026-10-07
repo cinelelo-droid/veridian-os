@@ -11751,6 +11751,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_blk_write_path", /* Re-aim (corr-w25-blk-write-path): corr pin mod admitted sorted */
         "r_corr_w25_cap_prctl", /* Re-aim (corr-w25-cap-prctl): corr pin mod admitted sorted */
         "r_corr_w25_chroot_pivot", /* Re-aim (corr-w25-chroot-pivot): corr pin mod admitted sorted */
+        "r_corr_w25_copy_file_range", /* Re-aim (corr-w25-copy-file-range): corr pin mod admitted sorted */
         "r_corr_w25_dns_resolve", /* Re-aim (corr-w25-dns-resolve): corr pin mod admitted sorted */
         "r_corr_w25_epoll", /* Re-aim (corr-w25-epoll): corr pin mod admitted sorted */
         "r_corr_w25_ept_fixes", /* Re-aim (corr-w25-ept-fixes): corr pin mod admitted sorted */
@@ -13519,6 +13520,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-clone3 |", /* Re-aim (w25-clone3): this lane's ledger row admitted sorted */
         "| w25-copy-file-range |", /* Re-aim (w25-copy-file-range): this lane's ledger row admitted sorted */
         "| w25-copy-file-range-rev |", /* Re-aim (rev-w25-copy-file-range): review ledger row admitted pair-adjacent */
+        "| corr-w25-copy-file-range |", /* Re-aim (corr-w25-copy-file-range): corr ledger row admitted pair-adjacent */
         "| w25-dns-resolve |", /* Re-aim (w25-dns-resolve): this lane's ledger row admitted sorted */
         "| w25-dns-resolve-rev |", /* Re-aim (rev-w25-dns-resolve): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-dns-resolve |", /* Re-aim (corr-w25-dns-resolve): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -27011,3 +27013,40 @@ pub mod r_w25_membarrier;
 // successor_admits hatch.
 /* Re-aim (irq-kick-wedge-fix): this lane's END decl */
 pub mod r_fix_w25_irq_kick_wedge;
+
+// Lane corr-w25-copy-file-range (corr/w25-copy-file-range)
+// -- the corrective leg of review/w25-copy-file-range
+// (REVISE 0C/0M/0m/4nn; merged ~61f0e52cf; branched off
+// wave1/integration tip d92f5989c carrying the review merge
+// + integrator heals, no fuse needed). All four findings
+// are record-surface prose drift; the frozen
+// defect_n_w25cf_rev* pins stand VERBATIM and flip green by
+// the real fixes: F-W25CF-REV-1 "the w25 family's FIRST
+// six-argument door" re-scoped to first-as-syscall (nr 326
+// never called corpus-wide; thirteen prior committed *_sc6
+// persona doors -- w25pv_sc6 credited by the lane's own
+// uart.h -- + ext-smp's sc6) across doc + TRACK-U row +
+// impl sidecar + impl-pin header comment; F-W25CF-REV-2 the
+// ofx record carries the true inputs oi=8/oo=4 len-16
+// rc=16 (the wire's oi=24/oo=20 are post-call pointer
+// values, no clamp -- par is the lane's clamp stage);
+// F-W25CF-REV-3 par recorded as the NULL-offset EOF clamp
+// (lseek-48 + cfr len-4096 -> 16 into pdst), the phantom
+// pmix/pmpt names dropped for pmnt, and pipe pf[] credited
+// to the pin stage not fix; F-W25CF-REV-4 neg names the
+// negative off_in=-8 into the uint64 wrap check, not
+// off_out. Zero kernel/src/shared/libveridian/vmm_smoke/
+// pm/init/tools bytes (init.c comments already honest).
+// Pins kernel/tests/r01a-host/src/r_corr_w25_copy_file_
+// range.rs; corr doc docs/tracku/CORR_W25_COPY_FILE_RANGE.
+// md; review addendum docs/tracku/reviews/w25-copy-file-
+// range.md (append-only); sidecar kernel/logs/solo-
+// integration/corr-w25-copy-file-range.cmd.txt; evidence
+// kernel/logs/corr-w25-copy-file-range/*; gitignore
+// !kernel/logs/corr-w25-copy-file-range/**/*.{log,txt}.
+// TRACK-U +1 END row | corr-w25-copy-file-range | + the
+// | w25-copy-file-range | impl row prose corrected in
+// place. Decl at END -- every prior END-reaching reader
+// carries the successor_admits hatch.
+/* Re-aim (corr-w25-copy-file-range): this lane's END decl */
+pub mod r_corr_w25_copy_file_range;
