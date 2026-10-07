@@ -1,0 +1,38 @@
+Scoped defect-pin re-derivation (recorded head leg):
+
+  base c58b9028c (/tmp/corr-w25ha-base, detached):
+    r_rev_w25_handle_at::tests::defect_n_w25ha_rev1_advisory_type_mechanism ... FAILED
+    r_rev_w25_handle_at::tests::defect_n_w25ha_rev2_mount_id_reopen_authority ... FAILED
+
+  head b32120c75 (corr/w25-handle-at, this lane):
+    r_rev_w25_handle_at::tests::defect_n_w25ha_rev1_advisory_type_mechanism ... ok
+    r_rev_w25_handle_at::tests::defect_n_w25ha_rev2_mount_id_reopen_authority ... ok
+
+  Both frozen defect pins assert the FIXED record state and flip
+  green at lane head. The corr module's five tests are green in the
+  recorded head leg (corr_bookkeeping included -- the gate logs
+  landed in the worktree before the recorded leg ran).
+
+  Scoped prelude run (`--lib "w25_handle_at"`, 25 tests, same env):
+    24 ok / 1 red -- corr_bookkeeping red only pre-evidence
+    (expected; the evidence files land on this commit).
+
+Suite totals:
+  base 12835 tests: 11885 ok / 931 red / 19 ignored (1610.42s)
+  head 12840 tests: 11852 ok / 969 red / 19 ignored (1479.14s)
+
+comm attribution (kernel/logs/corr-w25-handle-at/
+suite-failed-diff.txt):
+  base-only (healed): 2 -- the two frozen defect_n_w25ha_rev*
+    pins flipped green by this lane's record-surface fixes.
+  head-only: 40 -- sanctioned integrator-owned classes only:
+    other lanes' frozen live-window scope pins
+    (corr_scope_*, zero_*production*, rev bookkeeping
+    end/census, merge_cascade_*, lane_scope_is_evidence_only)
+    re-derive {merge-base}..HEAD against THIS lane's delta at
+    head and (per their own terms) fail on another lane's
+    windowed edits; ambient drift healed by integrator heal
+    commits (same class as corr-w25-copy-file-range recorded).
+  zero reds attributable to this lane's own surfaces: no w25ha
+    pin, no corr_w25_handle_at pin, no w25-handle-at pin is red
+    at head.
