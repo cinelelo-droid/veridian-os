@@ -15025,6 +15025,13 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // cnt ledger's verbatim mp/sp/mb/ch door-call tallies.
     static W25MP_CTRS: [AtomicU64; 47] = [const { AtomicU64::new(0) }; 47];
     static W25MP_STAGES: &str = "ini gpd gdf gdn gpa gpn gpu eai gpx gpe gnz smp sml smb spi sil sbl sdm lcm ile smn emn ems emh ebm emx emz efu mbd mbp mbl mb0 mny ml0 eba mbs mem mfl mmv mef inh cnt all";
+    // W25 (pkeys): per-stage census -- one fn-scoped static
+    // per emitted `w25pk <stage>` mark, riding the w25pe
+    // convention: AtomicU64 statics stay OFF the pop_avail
+    // faulting chain, plus the cnt ledger's verbatim
+    // al/fr/mp/ch door-call tallies.
+    static W25PK_CTRS: [AtomicU64; 37] = [const { AtomicU64::new(0) }; 37];
+    static W25PK_STAGES: &str = "ini gpd afl aiv alm afx aw1 aw2 aw3 axh af1 mpn mp0 mpa mpu mpz mpg mpb mpv mpo mpw mpi mpq mpr fr0 frd f16 f9n fun mpf inh cnt all";
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -21452,6 +21459,23 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                                 W25MP_CTRS[44].fetch_add(w25qc_dec_field(uart.line(n), " sp="), Ordering::Relaxed);
                                                 W25MP_CTRS[45].fetch_add(w25qc_dec_field(uart.line(n), " mb="), Ordering::Relaxed);
                                                 W25MP_CTRS[46].fetch_add(w25qc_dec_field(uart.line(n), " ch="), Ordering::Relaxed);
+                                            }
+                                        }
+                                        if let Some(p) = uart.line(n).find("w25pk ") {
+                                            let rest = &uart.line(n)[p + 6..];
+                                            for (i, name) in W25PK_STAGES.split(' ').enumerate() {
+                                                if rest.starts_with(name)
+                                                    && rest.as_bytes().get(name.len()) == Some(&b' ')
+                                                {
+                                                    W25PK_CTRS[i].fetch_add(1, Ordering::Relaxed);
+                                                    break;
+                                                }
+                                            }
+                                            if rest.starts_with("cnt ") {
+                                                W25PK_CTRS[33].fetch_add(w25qc_dec_field(uart.line(n), " al="), Ordering::Relaxed);
+                                                W25PK_CTRS[34].fetch_add(w25qc_dec_field(uart.line(n), " fr="), Ordering::Relaxed);
+                                                W25PK_CTRS[35].fetch_add(w25qc_dec_field(uart.line(n), " mp="), Ordering::Relaxed);
+                                                W25PK_CTRS[36].fetch_add(w25qc_dec_field(uart.line(n), " ch="), Ordering::Relaxed);
                                             }
                                         }
                                         print("[guest] ");
@@ -28812,6 +28836,23 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 W25MP_CTRS[46].fetch_add(w25qc_dec_field(uart.line(uart.pending()), " ch="), Ordering::Relaxed);
             }
         }
+        if let Some(p) = uart.line(uart.pending()).find("w25pk ") {
+            let rest = &uart.line(uart.pending())[p + 6..];
+            for (i, name) in W25PK_STAGES.split(' ').enumerate() {
+                if rest.starts_with(name)
+                    && rest.as_bytes().get(name.len()) == Some(&b' ')
+                {
+                    W25PK_CTRS[i].fetch_add(1, Ordering::Relaxed);
+                    break;
+                }
+            }
+            if rest.starts_with("cnt ") {
+                W25PK_CTRS[33].fetch_add(w25qc_dec_field(uart.line(uart.pending()), " al="), Ordering::Relaxed);
+                W25PK_CTRS[34].fetch_add(w25qc_dec_field(uart.line(uart.pending()), " fr="), Ordering::Relaxed);
+                W25PK_CTRS[35].fetch_add(w25qc_dec_field(uart.line(uart.pending()), " mp="), Ordering::Relaxed);
+                W25PK_CTRS[36].fetch_add(w25qc_dec_field(uart.line(uart.pending()), " ch="), Ordering::Relaxed);
+            }
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -32912,6 +32953,26 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(W25MP_CTRS[45].load(Ordering::Relaxed));
     print(" ch=");
     print_u64(W25MP_CTRS[46].load(Ordering::Relaxed));
+    print("\n");
+
+    // W25 (pkeys): the memory-protection-keys leg's census --
+    // every `w25pk <stage>` mark counted, plus the cnt
+    // ledger's verbatim al/fr/mp/ch door-call tallies.
+    print("[vmm_smoke] w25pk done:");
+    for (i, name) in W25PK_STAGES.split(' ').enumerate() {
+        print(" ");
+        print(name);
+        print("=");
+        print_u64(W25PK_CTRS[i].load(Ordering::Relaxed));
+    }
+    print(" al=");
+    print_u64(W25PK_CTRS[33].load(Ordering::Relaxed));
+    print(" fr=");
+    print_u64(W25PK_CTRS[34].load(Ordering::Relaxed));
+    print(" mp=");
+    print_u64(W25PK_CTRS[35].load(Ordering::Relaxed));
+    print(" ch=");
+    print_u64(W25PK_CTRS[36].load(Ordering::Relaxed));
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged

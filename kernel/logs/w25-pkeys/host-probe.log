@@ -1,0 +1,88 @@
+w25-pkeys host probe -- real-kernel verdicts for the
+pkey_mprotect(2)/pkey_alloc(2)/pkey_free(2) doors (x86_64
+nrs 329/330/331, never called anywhere in the corpus --
+grep-verified zero hits for pkey_*/PKEY_ across
+tools/linux-guest/src, vmm_smoke/src,
+kernel/tests/r01a-host/src).
+
+HOST: 6.8.0-1061-aws (uname -r), x86_64, PKU live (cpuinfo
+carries pku+ospke; arch_max_pkey() == 16).
+ENVELOPE: `sudo -n unshare -Urn /tmp/w25pk-probe` --
+passwordless sudo into a user+net namespace pair, the same
+privilege envelope the guest's pid-1 persona runs under
+modulo the guest being init-userns root.
+
+METHOD: one -nostdlib static probe (raw syscall numbers --
+glibc wraps only pkey_mprotect). The probe was written and
+run BEFORE the persona was authored; the persona drives at
+exactly these verdicts and the eno-family flag (the guest's
+Alpine 6.6.14-0-virt bzImage carries no
+CONFIG_X86_INTEL_MEMORY_PROTECTION_KEYS -- every 329/330/331
+slot resolves to sys_ni_syscall; the middle ein family a
+pkeys-enabled kernel would emit under the VMM's flat CPUID
+leaf7 -- ECX.PKU never advertised -- is derived verbatim in
+the persona header) flips every expectation to -38 at
+runtime.
+
+Verdicts as measured (live family):
+  gpd  pkey_alloc(0,0)            1       then free ok
+  afl  alloc(flags=1,0)           -22
+  aiv  alloc(0,init_val=4)        -22     outside ACCESS_MASK
+  alm  alloc(0,init_val=-1)       -22
+  afx  alloc(flags=-1,0)          -22
+  aw1  alloc(0,DISABLE_ACCESS)    1       then free ok
+  aw2  alloc(0,DISABLE_WRITE)     1       then free ok
+  aw3  alloc(0,ACCESS|WRITE)      1       then free ok
+  axh  exhaustion loop x17        n=15, -ENOSPC on 16/17
+  fr0  pkey_free(0)               0       frees the RESERVED
+                                        default key (key0
+                                        is an ordinary
+                                        allocatable slot
+                                        when execute_only
+                                        is unset)
+  f16  pkey_free(16)              -22
+  f9n  pkey_free(-9)              -22
+  fun  pkey_free(7) unallocated   -22
+  frd  alloc->free->free          0, -22  double-free EINVAL
+  mpn  mprotect(buf,16K,R,-1)     0       pkey -1 = real
+                                        mprotect
+  mp0  mprotect(buf,16K,RW,0)     -22     AFTER fr0: key0
+                                        freed so is_alloc
+                                        false (ordering
+                                        matters: run before
+                                        fr0 it returns 0
+                                        with implicit
+                                        alloc)
+  mpa  alloc + mprotect(key)      kp=0, rc=0 (key0 back as
+                                        first free slot
+                                        after fr0)
+  mpu  mprotect(buf+123,4K,RW,7)  -22     unaligned precedes
+                                        the pkey gate
+  mpz  mprotect(buf,0,RW,15)      0       len 0 precedes it
+  mpg  mprotect(..,GROWSDOWN|GROWSUP,-2) -22  grows-both
+                                        precedes it
+  mpb  mprotect(unmapped,4K,RW,5) -22     pkey gate precedes
+                                        the vma walk
+  mpv  mprotect(unmapped,4K,RW,-1)-12     vma walk -> ENOMEM
+  mpo  mprotect(wrap,8K,RW,-1)    -12     wrap -> ENOMEM
+  mpi  mprotect(buf,4K,RW,16)     -22     key >= arch_max
+  mpq  mprotect(buf,4K,RW,-2)     -22     pkey < -1
+  mpr  maps readback R->r--p->RW  rm=0 pv=1 rw=0
+  inh  fork map inheritance       pk=0 c1=0 c2=0 (child's
+                                        copy carries the
+                                        armed key; both
+                                        sides free/alloc it)
+
+Dry-run: the persona itself ran once host-side before the
+carrier leg -- /tmp/w25pk-shim emit twin (w25_com1_raw ->
+fd 1, every other byte identical) under
+`sudo -n unshare --fork --pid --mount-proc -Urn`: all 33
+marks ok=1 on the live wire (kernel/logs/w25-pkeys/
+dry-run.out), and the strace door ledger
+(dry-run.strace) counts 30 allocs + 29 frees + 15
+mprotects = the persona's own cnt tallies (al=29 fr=28
+mp=15) plus gpd's uncounted detector pair.
+
+Guest wire (carrier-release.host-smp1-m768.log): eno
+family -- every stage -38 (ENOSYS), ledger al=29 fr=7
+mp=15 ch=1, all 33 marks ok=1.

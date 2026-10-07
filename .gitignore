@@ -1954,6 +1954,12 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w25-mempolicy/**/*.log
 !kernel/logs/w25-mempolicy/**/*.txt
 
+# w25-pkeys lane gate logs (paired suite tails +
+# the carrier + host-probe + dry-run evidence) live under
+# kernel/logs/w25-pkeys/.
+!kernel/logs/w25-pkeys/**/*.log
+!kernel/logs/w25-pkeys/**/*.txt
+
 # w25-mincore lane gate logs (paired suite tails +
 # attribution comms + carrier/probe tails) under
 # kernel/logs/w25-mincore/.
