@@ -749,11 +749,16 @@ mod tests {
     /// + `w25cf done` print grew the union ELF's first LOAD
     /// one page; the lane's provenance entry records the
     /// measure verbatim in the loader's own chain. The armed
-    /// literal binds the union re-measure.
+    /// literal binds the union re-measure. Re-aim
+    /// (w25-copy-file-range union): the merge onto the
+    /// sched-affinity/sendfile/statx-rev tip grew the LOADs
+    /// two more pages -- live armed cell is the union
+    /// clause's 4083, the lane-side 4080/192/f06d3b92 clause
+    /// stands verbatim in the same chain.
     #[test]
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
-        for needle in ["limit: 4080", "base: 3888", "Re-aim (w25-copy-file-range"] {
+        for needle in ["limit: 4083", "base: 3888", "Re-aim (w25-copy-file-range"] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
         assert!(
