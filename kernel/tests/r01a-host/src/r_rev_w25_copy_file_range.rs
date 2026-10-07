@@ -395,7 +395,7 @@ mod tests {
     fn stage_span_dual_sha_honest() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4083",
+            "limit: 4085",
             "Re-aim (w25-copy-file-range, FEATURED re-measure)",
             "Re-aim (w25-copy-file-range union, FEATURED re-measure)",
             "175 PT_LOAD pages (148+16+11) = demand 192",
