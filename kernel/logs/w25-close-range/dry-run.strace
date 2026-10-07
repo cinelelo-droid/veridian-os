@@ -1,0 +1,173 @@
+16341 execve("/usr/bin/unshare", ["unshare", "--fork", "--pid", "--mount-proc", "/tmp/w25cr-dry/init"], 0x7ffe3a776fb8 /* 13 vars */) = 0
+16341 openat(AT_FDCWD, "/etc/ld.so.cache", O_RDONLY|O_CLOEXEC) = 3
+16341 close(3)                          = 0
+16341 openat(AT_FDCWD, "/lib/x86_64-linux-gnu/libc.so.6", O_RDONLY|O_CLOEXEC) = 3
+16341 close(3)                          = 0
+16341 openat(AT_FDCWD, "/usr/lib/locale/locale-archive", O_RDONLY|O_CLOEXEC) = 3
+16341 close(3)                          = 0
+16341 openat(AT_FDCWD, "/usr/share/locale/locale.alias", O_RDONLY|O_CLOEXEC) = 3
+16341 close(3)                          = 0
+16341 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_IDENTIFICATION", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+16341 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_IDENTIFICATION", O_RDONLY|O_CLOEXEC) = 3
+16341 close(3)                          = 0
+16341 openat(AT_FDCWD, "/usr/lib/x86_64-linux-gnu/gconv/gconv-modules.cache", O_RDONLY) = 3
+16341 close(3)                          = 0
+16341 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_MEASUREMENT", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+16341 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MEASUREMENT", O_RDONLY|O_CLOEXEC) = 3
+16341 close(3)                          = 0
+16341 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_TELEPHONE", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+16341 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_TELEPHONE", O_RDONLY|O_CLOEXEC) = 3
+16341 close(3)                          = 0
+16341 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_ADDRESS", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+16341 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_ADDRESS", O_RDONLY|O_CLOEXEC) = 3
+16341 close(3)                          = 0
+16341 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_NAME", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+16341 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_NAME", O_RDONLY|O_CLOEXEC) = 3
+16341 close(3)                          = 0
+16341 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_PAPER", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+16341 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_PAPER", O_RDONLY|O_CLOEXEC) = 3
+16341 close(3)                          = 0
+16341 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_MESSAGES", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+16341 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MESSAGES", O_RDONLY|O_CLOEXEC) = 3
+16341 close(3)                          = 0
+16341 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MESSAGES/SYS_LC_MESSAGES", O_RDONLY|O_CLOEXEC) = 3
+16341 close(3)                          = 0
+16341 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_MONETARY", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+16341 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MONETARY", O_RDONLY|O_CLOEXEC) = 3
+16341 close(3)                          = 0
+16341 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_COLLATE", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+16341 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_COLLATE", O_RDONLY|O_CLOEXEC) = 3
+16341 close(3)                          = 0
+16341 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_TIME", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+16341 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_TIME", O_RDONLY|O_CLOEXEC) = 3
+16341 close(3)                          = 0
+16341 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_NUMERIC", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+16341 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_NUMERIC", O_RDONLY|O_CLOEXEC) = 3
+16341 close(3)                          = 0
+16341 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_CTYPE", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+16341 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_CTYPE", O_RDONLY|O_CLOEXEC) = 3
+16341 close(3)                          = 0
+16341 clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7cc92b093a10) = 16342
+16341 wait4(16342,  <unfinished ...>
+16342 execve("/tmp/w25cr-dry/init", ["/tmp/w25cr-dry/init"], 0x7fff6f4068e8 /* 13 vars */) = 0
+16342 open("/proc/sys/kernel/printk", O_WRONLY) = 3
+16342 dup2(1, 300)                      = 300
+16342 close(3)                          = 0
+16342 open("/dev/ttyS0", O_RDWR|O_NOCTTY|O_NONBLOCK) = 3
+16342 close(3)                          = 0
+16342 close_range(100, 100, 0)          = 0
+16342 open("/dev/null", O_RDWR)         = 3
+16342 open("/dev/null", O_RDWR)         = 4
+16342 open("/dev/null", O_RDWR)         = 5
+16342 open("/dev/null", O_RDWR)         = 6
+16342 open("/dev/null", O_RDWR)         = 7
+16342 open("/dev/null", O_RDWR)         = 8
+16342 open("/dev/null", O_RDWR)         = 9
+16342 open("/dev/null", O_RDWR)         = 10
+16342 close_range(5, 7, 0)              = 0
+16342 fcntl(5, F_GETFD)                 = -1 EBADF (Bad file descriptor)
+16342 fcntl(6, F_GETFD)                 = -1 EBADF (Bad file descriptor)
+16342 fcntl(7, F_GETFD)                 = -1 EBADF (Bad file descriptor)
+16342 fcntl(3, F_GETFD)                 = 0
+16342 fcntl(4, F_GETFD)                 = 0
+16342 fcntl(8, F_GETFD)                 = 0
+16342 fcntl(9, F_GETFD)                 = 0
+16342 fcntl(10, F_GETFD)                = 0
+16342 close_range(4, 4, 0)              = 0
+16342 fcntl(4, F_GETFD)                 = -1 EBADF (Bad file descriptor)
+16342 fcntl(3, F_GETFD)                 = 0
+16342 close_range(4, 4, 0)              = 0
+16342 close_range(100, 200, 0)          = 0
+16342 close_range(9, 3, 0)              = -1 EINVAL (Invalid argument)
+16342 close_range(8, 8, 0x1 /* CLOSE_RANGE_??? */) = -1 EINVAL (Invalid argument)
+16342 close_range(8, 8, 0x8 /* CLOSE_RANGE_??? */) = -1 EINVAL (Invalid argument)
+16342 close_range(8, 8, 0x80000000 /* CLOSE_RANGE_??? */) = -1 EINVAL (Invalid argument)
+16342 close_range(9, 9, CLOSE_RANGE_UNSHARE|CLOSE_RANGE_CLOEXEC) = 0
+16342 fcntl(9, F_GETFD)                 = 0x1 (flags FD_CLOEXEC)
+16342 fcntl(9, F_GETFD)                 = 0x1 (flags FD_CLOEXEC)
+16342 close_range(8, 8, CLOSE_RANGE_CLOEXEC) = 0
+16342 fcntl(8, F_GETFD)                 = 0x1 (flags FD_CLOEXEC)
+16342 fcntl(3, F_GETFD)                 = 0
+16342 pipe([4, 5])                      = 0
+16342 fork()                            = 2
+16342 close(5 <unfinished ...>
+16343 execve("/tmp/w25cr-dry/init", ["init", "probe", "5"], 0x7ffe183ca930 /* 1 var */ <unfinished ...>
+16342 <... close resumed>)              = 0
+16343 <... execve resumed>)             = 0
+16343 fcntl(0, F_GETFD)                 = 0
+16343 fcntl(1, F_GETFD)                 = 0
+16343 fcntl(2, F_GETFD)                 = 0
+16343 fcntl(3, F_GETFD)                 = 0
+16343 fcntl(4, F_GETFD)                 = 0
+16343 fcntl(5, F_GETFD)                 = 0
+16343 fcntl(6, F_GETFD)                 = -1 EBADF (Bad file descriptor)
+16343 fcntl(7, F_GETFD)                 = -1 EBADF (Bad file descriptor)
+16343 fcntl(8, F_GETFD)                 = -1 EBADF (Bad file descriptor)
+16343 fcntl(9, F_GETFD)                 = -1 EBADF (Bad file descriptor)
+16343 fcntl(10, F_GETFD)                = 0
+16343 fcntl(11, F_GETFD)                = -1 EBADF (Bad file descriptor)
+16343 fcntl(12, F_GETFD)                = -1 EBADF (Bad file descriptor)
+16343 fcntl(13, F_GETFD)                = -1 EBADF (Bad file descriptor)
+16343 fcntl(14, F_GETFD)                = -1 EBADF (Bad file descriptor)
+16343 fcntl(15, F_GETFD)                = -1 EBADF (Bad file descriptor)
+16343 fcntl(16, F_GETFD)                = -1 EBADF (Bad file descriptor)
+16343 fcntl(17, F_GETFD)                = -1 EBADF (Bad file descriptor)
+16343 fcntl(18, F_GETFD)                = -1 EBADF (Bad file descriptor)
+16343 fcntl(19, F_GETFD)                = -1 EBADF (Bad file descriptor)
+16343 fcntl(20, F_GETFD)                = -1 EBADF (Bad file descriptor)
+16343 fcntl(21, F_GETFD)                = -1 EBADF (Bad file descriptor)
+16343 fcntl(22, F_GETFD)                = -1 EBADF (Bad file descriptor)
+16343 fcntl(23, F_GETFD)                = -1 EBADF (Bad file descriptor)
+16343 fcntl(24, F_GETFD)                = -1 EBADF (Bad file descriptor)
+16343 fcntl(25, F_GETFD)                = -1 EBADF (Bad file descriptor)
+16343 fcntl(26, F_GETFD)                = -1 EBADF (Bad file descriptor)
+16343 fcntl(27, F_GETFD)                = -1 EBADF (Bad file descriptor)
+16343 fcntl(28, F_GETFD)                = -1 EBADF (Bad file descriptor)
+16343 fcntl(29, F_GETFD)                = -1 EBADF (Bad file descriptor)
+16343 fcntl(30, F_GETFD)                = -1 EBADF (Bad file descriptor)
+16343 fcntl(31, F_GETFD)                = -1 EBADF (Bad file descriptor)
+16342 wait4(2,  <unfinished ...>
+16343 +++ exited with 0 +++
+16342 <... wait4 resumed>[{WIFEXITED(s) && WEXITSTATUS(s) == 0}], 0, NULL) = 2
+16342 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=2, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+16342 close(4)                          = 0
+16342 close_range(3, 3, CLOSE_RANGE_UNSHARE) = 0
+16342 fcntl(3, F_GETFD)                 = -1 EBADF (Bad file descriptor)
+16342 pipe([3, 4])                      = 0
+16342 open("/dev/null", O_RDWR)         = 5
+16342 open("/dev/null", O_RDWR)         = 6
+16342 clone(child_stack=NULL, flags=CLONE_FILES) = 3
+16344 fcntl(5, F_GETFD <unfinished ...>
+16342 close_range(5, 6, CLOSE_RANGE_UNSHARE <unfinished ...>
+16344 <... fcntl resumed>)              = 0
+16342 <... close_range resumed>)        = 0
+16344 fcntl(6, F_GETFD <unfinished ...>
+16342 fcntl(5, F_GETFD <unfinished ...>
+16344 <... fcntl resumed>)              = 0
+16342 <... fcntl resumed>)              = -1 EBADF (Bad file descriptor)
+16342 fcntl(6, F_GETFD)                 = -1 EBADF (Bad file descriptor)
+16344 +++ exited with 0 +++
+16342 wait4(3, 0x7ffe183ca940, 0, NULL) = -1 ECHILD (No child processes)
+16342 close(3)                          = 0
+16342 close(4)                          = 0
+16342 dup2(10, 20)                      = 20
+16342 close_range(10, 10, 0)            = 0
+16342 fcntl(10, F_GETFD)                = -1 EBADF (Bad file descriptor)
+16342 fcntl(20, F_GETFD)                = 0
+16342 close_range(20, 20, 0)            = 0
+16342 fcntl(20, F_GETFD)                = -1 EBADF (Bad file descriptor)
+16342 close_range(0, 2, 0)              = 0
+16342 fcntl(0, F_GETFD)                 = -1 EBADF (Bad file descriptor)
+16342 fcntl(1, F_GETFD)                 = -1 EBADF (Bad file descriptor)
+16342 fcntl(2, F_GETFD)                 = -1 EBADF (Bad file descriptor)
+16342 open("/dev/null", O_RDWR)         = 0
+16342 open("/dev/null", O_RDWR)         = 1
+16342 open("/dev/null", O_RDWR)         = 2
+16342 close_range(3, 99, 0)             = 0
+16342 fcntl(8, F_GETFD)                 = -1 EBADF (Bad file descriptor)
+16342 fcntl(9, F_GETFD)                 = -1 EBADF (Bad file descriptor)
+16342 fcntl(0, F_GETFD)                 = 0
+16341 <... wait4 resumed>0x7fff6f406728, 0, NULL) = ? ERESTARTSYS (To be restarted if SA_RESTART is set)
+16341 --- SIGCONT {si_signo=SIGCONT, si_code=SI_USER, si_pid=0, si_uid=1000} ---
+16342 --- SIGCONT {si_signo=SIGCONT, si_code=SI_USER, si_pid=0, si_uid=1000} ---
+16341 wait4(16342, 

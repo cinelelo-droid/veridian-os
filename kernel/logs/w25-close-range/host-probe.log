@@ -1,0 +1,177 @@
+w25-close-range -- host probe + dry-run + fence ledger
+=======================================================
+
+Host: 6.8.0-1061-aws (x86_64), /dev/kvm present, passwordless
+`sudo -n`. Probe envelope: `sudo -n unshare -Urn` (user+mount
+ns, same as the carrier's teardown probe door). Every verdict
+below was MEASURED on the real host kernel BEFORE the guest
+run -- probe-first discipline, nothing sketched from man.
+
+close_range(2) basics (measured)
+--------------------------------
+- nr 436 on x86_64; __x64_sys_close_range present in
+  kallsyms on this host AND on the guest's Alpine
+  6.6.14-0-virt bzImage (extracted symbol list) -- the lane
+  expects LIVE verdicts, not -ENOSYS (unlike w25-mempolicy's
+  CONFIG_NUMA gate, close_range has no config gate since
+  5.9 -- the w25cr_eno fork flag is still wired for
+  honesty).
+- flag words: CLOSE_RANGE_UNSHARE = 2 (1<<1),
+  CLOSE_RANGE_CLOEXEC = 4 (1<<2). UNSHARE|CLOEXEC = 6 is a
+  legal combination (measured rc=0).
+- fd > max_fd -> -EINVAL (measured -22).
+- any bit outside {2,4} -> -EINVAL: flag 0x1 (the stale
+  UNSHARE bit position pre-5.9-final), 0x8, and
+  0x80000000 each measured -22.
+
+PROBE RUN (sudo -n unshare -Urn /tmp/w25cr-probe)
+-----------------------------------------------
+Verbatim output (P = probe prefix, one line per stage):
+
+P ini pid=18263 ppid=18261
+P dcr rc=0
+P gfd f3 f4 f5 f6 f7 f8 f9 f10
+P gm m=000007ff
+P sub rc=0 d567=000 a348910=11111
+P sgl rc=0 d4=0 a3=1
+P nid rc=0
+P nrg rc=0
+P inv rc=-22
+P fnb rc=-22
+P fb8 rc=-22
+P fbh rc=-22
+P f40 rc=-22
+P fok rc=0 g9=1
+P cem rc=0 g8=1 g3=0
+P exc m=0000043f want=0000043f eok=1 st=0
+P ush rc=0 d3=0
+P usf f1=5 f2=6 pd1=0 pd2=0 cv=3
+P dup dup=20 rc1=0 a20=1 rc2=0 d20=0
+P c0 rc=0 d012=000 got=96
+P r0 n012=012
+P pre m=0000031f
+P top rc=0 a0=1 d3=0
+P fin m=00000007
+
+Reading the columns:
+- dcr: close_range(100,100,0) on an empty range -> 0.
+- gfd: 8x open("/dev/null", O_RDWR) landed on fds 3..10.
+- gm: fd bitmap probe = 0x7ff (fds 0..10 all open).
+- sub: close_range(5,7,0) -> 0; 5,6,7 dead, 3,4,8,9,10 alive.
+- sgl: close_range(4,4,0) single-element -> 0; 4 dead, 3 live.
+- nid: close_range(4,4,0) on an already-dead single -> 0
+  (close on a nonexistent element is a no-op).
+- nrg: close_range(100,200,0) empty high range -> 0.
+- inv/fnb/fb8/fbh/f40: close_range(9,3,0) and the flag words
+  0x1 / 0x8 / 0x80000000 / CLOSE_RANGE_*|0x40 -> all -EINVAL.
+- fok: close_range(9,9, UNSHARE|CLOEXEC) -> 0; fd9 dead.
+- cem: close_range(8,8,CLOEXEC) -> 0; fd8 still open but now
+  cloexec-marked (g8=1 alive in the caller, dropped at exec).
+- exc: exec'd-instance verifier -- child execve's a copy of
+  the probe and reports its fd bitmap; 0x43f = fds
+  {0,1,2,3,4,5,10} open post-exec: the CLOEXEC-marked fd8 is
+  gone, the unmarked pool members + pipes survived.
+- ush: close_range(3,3,UNSHARE) plain -> 0, fd3 dead.
+- usf: the shared-table leg -- clone(CLONE_FILES) sibling
+  then the child close_range(5,6,UNSHARE) unshared ITS copy;
+  the parent's 5,6 stayed open (pd1=0 pd2=0 alive), child
+  verified three dead fds on its side (cv=3). The guest
+  persona runs the mirror direction (parent calls, child's
+  shared view reports '1').
+- dup: dup2(10,20) -> 20; close_range(10,10,0) kills the
+  source, fd20 alive; close_range(20,20,0) kills it.
+- c0: close_range(0,2,0) destroys the stdio trio (d012=000
+  all dead); the probe's report still lands because the
+  destructive tail runs in a forked child whose report pipe
+  was dup2'd onto fd 2 below the kill band -- the child
+  wrote `got=96` bytes of tail rc rows over fd 2.
+- r0: lowest-free recycle -- three fresh /dev/null opens
+  recycled back onto 0,1,2 exactly (n012=012).
+- pre: pre-top bitmap 0x31f (fds {0,1,2,3,4,8,9} -- the
+  child's open set before the destroy).
+- top: close_range(3,~0U,0) -> 0; fd 0 alive (a0=1), fd3
+  dead (d3=0 -> EBADF probe saw it closed).
+- fin: post-destroy bitmap 0x07 = only the stdio trio
+  remains.
+
+DRY RUN (persona verbatim, emit redirected)
+-------------------------------------------
+The persona is byte-identical to the shipped
+tools/linux-guest/src/w25-close-range-init.c EXCEPT the two
+documented dry patches, needed because on a host there is
+no COM1 and the persona itself destroys the stdio fds:
+
+1. w25-proc-uart.h `w25_com1_raw` -> dup2(1,300) on first
+   call then w25_write(300, ...) -- fd 300 sits outside every
+   range the persona closes (c0 kills 0..2; the pool lives
+   at 3..10; top kills 3..99 in this build), so all 22 marks
+   reach the host wire. (An earlier fd-100 variant was
+   killed by the persona's own `dcr` close_range(100,100,0)
+   -- 300 is outside every stated range.)
+2. The `top` destroy range is bounded 3..99 (guest runs the
+   canonical 3..~0U) -- identical kernel call, narrower band,
+   so the emit fd survives to carry the `top`/`cnt`/`all`
+   marks.
+
+Envelope: `sudo -n strace -f -e trace=close_range,fcntl,
+openat,open,clone,fork,execve,dup2,pipe,close,wait4 -o
+dry-run.strace unshare --fork --pid --mount-proc ./init`
+(the persona becomes pid 1 in a fresh pidns; --mount-proc
+remounts /proc so the hush mounts succeed).
+
+Dry-run wire (verbatim, dry-run.out):
+
+veridian-ldd guest: w25xz printk-mute rc=1
+veridian-ldd guest: w25xz echo-off rc=0
+veridian-ldd guest: w25xz mounts=5
+veridian-ldd guest: w25cr ini pid=1 ppid=0 ok=1
+veridian-ldd guest: w25cr dcr rc=0 ok=1
+veridian-ldd guest: w25cr gfd f=345678910 ok=1
+veridian-ldd guest: w25cr sub rc=0 ok=1
+veridian-ldd guest: w25cr sgl rc=0 ok=1
+veridian-ldd guest: w25cr nid rc=0 ok=1
+veridian-ldd guest: w25cr nrg rc=0 ok=1
+veridian-ldd guest: w25cr inv rc=-22 ok=1
+veridian-ldd guest: w25cr fnb rc=-22 ok=1
+veridian-ldd guest: w25cr fb8 rc=-22 ok=1
+veridian-ldd guest: w25cr fbh rc=-22 ok=1
+veridian-ldd guest: w25cr fok rc=0 g9=1 ok=1
+veridian-ldd guest: w25cr cem rc=0 ok=1
+veridian-ldd guest: w25cr exc m=0000043f want=0000043f ch=1 ok=1
+veridian-ldd guest: w25cr ush rc=0 ok=1
+veridian-ldd guest: w25cr usf rc=0 f=56 pd=-9-9 cv=1 ch=2 ok=1
+veridian-ldd guest: w25cr dup rc=0 d10=-9 a20=0 rc2=0 d20=-9 ok=1
+veridian-ldd guest: w25cr c0 rc=0 ok=1
+veridian-ldd guest: w25cr r0 n=012 ok=1
+veridian-ldd guest: w25cr top rc=0 ok=1
+veridian-ldd guest: w25cr cnt cr=17 op=13 fx=26 ch=2 ok=1
+veridian-ldd guest: w25cr all ini dcr gfd sub sgl nid nrg inv fnb fb8 fbh fok cem exc ush usf dup c0 r0 top cnt ok=1
+
+All 22 marks ok=1 under the live family on
+6.8.0-1061-aws.
+
+Strace ledger (door-for-door vs the cnt mark):
+- close_range(2) calls: 17 lines in strace (the
+  `close_range(5, 6, CLOSE_RANGE_UNSHARE <unfinished ...>` +
+  `<... close_range resumed>` pair is ONE door shown twice,
+  so 18 greps - 1 = 17) == cnt cr=17.
+- fcntl(F_GETFD) calls: 60 = 26 parent-side door checks +
+  32 in the exec'd child's fd scan (fds 0..31) + 2 in the
+  CLONE_FILES sibling == cnt fx=26 parent + child scans
+  (children never emit on COM1; their doors land in the
+  strace only).
+- open("/dev/null") : 13 == cnt op=13 (8 pool + 3 r0
+  recycle + 2 in the exc/usf legs).
+- clone/fork doors: ch=2 children (fork for the exc leg,
+  clone(CLONE_FILES) for the usf leg) == cnt ch=2.
+
+Union ELF measure (radix-12 fence)
+----------------------------------
+Baseline (tip 2dcf8d5df, agent.ld-linked, --features
+w22-virtio-console, readelf per-segment ceil page-span):
+157 + 17 + 10 = 184 PT_LOAD pages; +18 stack +1 DDENV =
+demand 203.
+Lane union (with the W25CR grafts): 160 + 17 + 11 = 188
+PT_LOAD pages; demand 207 (sha256 5447221a..). The armed
+band 3888..4096 (INIT_ROOT_SLOTS=4096) HOLDS fence-exact --
+207 <= 208 slots.
