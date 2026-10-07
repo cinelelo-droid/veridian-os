@@ -1,0 +1,456 @@
+w25-aio lane -- carrier invocation + evidence record
+
+DISCLOSURE:
+  This file is the lane's own sidecar: it records the exact
+  runner invocation, the persona/carrier identities, the
+  featured-build wedge deviation, and the gate tails. The
+  carrier log itself lives beside it under
+  kernel/logs/w25-aio/ (unignored per lane).
+  CONTRACT RECONSTRUCTION NOTE: the dispatched brief path
+  /home/ubuntu/brief_w25_aio.txt did not exist on this
+  box; the contract was reconstructed from the dispatch
+  text plus the merged sibling conventions
+  (docs/tracku/W25_*.md + TRACK-U rows). Disclosed, not
+  elided.
+  NR-TABLE CORRECTION (probe wins over sketch): the
+  dispatch summary listed io_submit 208 / io_cancel 209 /
+  io_getevents 210. The real x86_64 table on
+  6.8.0-1061-aws (asm/unistd_64.h + strace decode) is
+  io_getevents=208, io_submit=209, io_cancel=210; a
+  nr-208 probe call decodes as io_getevents, not
+  io_submit. The lane's door header carries the
+  kernel-table numbers; every guest mark matches the
+  real table's verdicts (kernel/logs/w25-aio/
+  host-probe.log holds the strace proof).
+  SECOND CONTRACT CORRECTION, also probe-verified:
+  io_setup's *ctxp must be 0 on entry -- a nonzero
+  placeholder returns -EINVAL and a refused setup leaves
+  the caller's ctxp untouched (zeroed). The persona's
+  edg stage asserts both.
+
+TIMESTAMP: 2026-10-07 (UTC)
+RUNNER: devin session w25-aio lane
+  (spawned by parent devin-d5e58cd3fe8b41a79e2534f1d62100d3;
+  session
+  https://app.devin.ai/sessions/958cfe1ec82e47eb8f5442231fddb42b)
+BASE: origin/wave1/integration @ f08df0d8d
+  (carries the irq-kick-wedge fix and the w25-bpf union
+  -- carriers run unpatched)
+BRANCH: feat/w25-aio
+LANE: w25-aio -- the libaio-era Linux AIO door set e2e in
+  the guest; io_setup(206) io_destroy(207)
+  io_getevents(208) io_submit(209) io_cancel(210) were
+  never called anywhere in the corpus (grep-verified:
+  zero hits in tools/linux-guest/src, vmm_smoke/src,
+  kernel/tests/r01a-host/src, docs/tracku/ outside this
+  lane's files). Disjoint from the w25-io-uring lane's
+  ring door (nrs 425/426/427/429/332): different object
+  model (opaque aio_context_t + copy-from-user iocb
+  pointer arrays + a bounded completion ring), different
+  submission grammar, different completion model. True
+  firsts measured: two coexisting live contexts;
+  nr_events edge refusals (0/-EINVAL, 1<<30/-EINVAL,
+  NULL ctxp/-EFAULT, refused setup leaves *ctxp==0);
+  PREAD/PWRITE/PREADV/PWRITEV/FSYNC/FDSYNC/POLL opcode
+  coverage; 4-iocb batch submit + a 12-on-8-slot
+  over-capacity submit returning 12; pending-POLL
+  io_cancel -> -EINPROGRESS with the event still
+  landing (res=0, udata ours); completed/never-
+  submitted/NULL-result cancel refusals (-EINVAL/
+  -EINVAL/-EINVAL) vs NULL-iocb -EFAULT; submit nr<0
+  -EINVAL vs nr=0 rc 0; opcode 0xff and the named-but-
+  refused IOCB_CMD_NOOP both -EINVAL; getevents min>nr/
+  min<0/nr<0 all -EINVAL; the unmapped-pointer -EFAULT
+  lattice on all five doors (incl. the staged-event
+  getevents EFAULT -- an empty ring returns 0 without
+  touching the pointer); forked-child cross-mm
+  isolation (every AIO door on the parent ctx -> -EINVAL,
+  exit 0x44); the io_getevents timeout arms (0+ts0,
+  0+ts50, min>0+ts0) and the pipe-poll wakeup reaping
+  POLLIN|POLLRDNORM=65; per-iocb error surfaces
+  (-EBADF at the submit door with NO event for bad-fd
+  and readonly-fd writes, -EFAULT as the EVENT res for
+  unmapped buf, short read res=0 past EOF, FSYNC/FDSYNC
+  clean res=0 events); the destroy taxonomy (live 0,
+  double -EINVAL, dead-ctx submit/getevents/cancel
+  all -EINVAL); and the su/ds/sb/cn/ge call ledger.
+VERDICT: GREEN -- the full libaio-AIO surface exercised
+  and counted: ini pid=1 ppid=0; stp two live distinct
+  ctxs; edg z=-22 nl=-14 hg=-22 hk=1 dk=1 bd=-22;
+  sub s=1 ge=1 res=26 pr=26 ud=1 ob=1 ver=1 (PREAD
+  roundtrip byte-exact, kernel echoes data + obj
+  verbatim); bat s=4 ge=4 r0..r3=8 pw=1 ov=12 og=12;
+  cnc ps=1 cc=-115 ge=1 res=0 ud=1 dn=-22 nv=-22
+  nl=-14 nr=-22 bc=-22; ein ng=-22 z=0 op=-22 np=-22
+  mn=-22 mi=-22 nr=-22; efd se=-14 ui=-14 ub=-14
+  ue=-14 ut=-14 dr=1; ect sb=-22 gb=-22 cb=-22 db=-22
+  xit=68 pv=1; etm e0=0 e1=0 e2=0 ps=1 p0=0 pg=1
+  res=65 ud=1; efa bf=-9 bg=0 bb=-14 eo=0 wr=-9
+  fs=0 fd=0; dst d1=0 d2=-22 os=-22 og=-22 oc=-22
+  fn=0; cnt su=6 ds=5 sb=20 cn=8 ge=23; all ok=1.
+  `w25ao done:` census prints all stage counts =1 with
+  the verbatim ledger.
+
+GOAL EVIDENCE (verbatim, carrier log
+kernel/logs/w25-aio/carrier-release.host-smp1-m768.log
+-- the guest's own marks, line-numbered):
+  :27342 w25xz printk-mute rc=1
+  :28257 w25xz echo-off n/a
+  :29029 w25xz mounts=0
+  :30087 w25ao ini pid=1 ppid=0 ok=1
+  :31409 w25ao stp s=0 s2=0 c1=1 c2=1 neq=1 ok=1
+  :33015 w25ao edg z=-22 nl=-14 hg=-22 hk=1 dk=1
+         bd=-22 ok=1
+  :34634 w25ao sub s=1 ge=1 res=26 pr=26 ud=1 ob=1
+         ver=1 ok=1
+  :36418 w25ao bat s=4 ge=4 r0=8 r1=8 r2=8 r3=8 pw=1
+         ov=12 og=12 ok=1
+  :38618 w25ao cnc ps=1 cc=-115 ge=1 res=0 ud=1 dn=-22
+         nv=-22 nl=-14 nr=-22 bc=-22 ok=1
+  :40402 w25ao ein ng=-22 z=0 op=-22 np=-22 mn=-22
+         mi=-22 nr=-22 ok=1
+  :42120 w25ao efd se=-14 ui=-14 ub=-14 ue=-14 ut=-14
+         dr=1 ok=1
+  :44116 w25ao ect sb=-22 gb=-22 cb=-22 db=-22 xit=68
+         pv=1 ok=1
+  :45935 w25ao etm e0=0 e1=0 e2=0 ps=1 p0=0 pg=1
+         res=65 ud=1 ok=1
+  :47579 w25ao efa bf=-9 bg=0 bb=-14 eo=0 wr=-9 fs=0
+         fd=0 ok=1
+  :49354 w25ao dst d1=0 d2=-22 os=-22 og=-22 oc=-22
+         fn=0 ok=1
+  :50720 w25ao cnt su=6 ds=5 sb=20 cn=8 ge=23 ok=1
+  :53209 w25ao all ini=1 stp=1 edg=1 sub=1 bat=1
+         cnc=1 ein=1 efd=1 ect=1 etm=1 efa=1 dst=1
+         cnt=1 ok=1
+  :98331 [vmm_smoke] w4 run done: exits=17210
+         guest_bytes=2191 unsupported_msrs=0
+  :98437 [vmm_smoke] w25bp done: ini=0 ... all=0 bp=0
+         cl=0 (sibling census, honest zeros)
+  :98438 [vmm_smoke] w25ao done: ini=1 stp=1 edg=1
+         sub=1 bat=1 cnc=1 ein=1 efd=1 ect=1 etm=1
+         efa=1 dst=1 cnt=1 all=1 su=6 ds=5 sb=20 cn=8
+         ge=23
+  :98454 [vmm_smoke] exiting; teardown via
+         SYS_PROCESS_EXIT
+  What the wire proves, stage by stage:
+    ini  -- pid=1 ppid=0 persona boot (the w25xz hush
+            preamble mutes printk before the first
+            counted mark; echo-off n/a -- no ttyS0
+            reader opens it; mounts=0 -- the initramfs
+            rootfs already satisfies the mount table).
+    stp  -- two io_setup calls (8 then 4 slots) mint two
+            live DISTINCT nonzero ctx ids; the door is
+            not a singleton.
+    edg  -- the io_setup edge refusals: nr=0 -> -EINVAL,
+            NULL ctxp -> -EFAULT, nr=1<<30 -> -EINVAL,
+            and a refused setup leaves *ctxp==0 both
+            times (hk/dk); io_destroy(0xDEADBEEF) ->
+            -EINVAL for a ctx that was never minted.
+    sub  -- the minimal pipeline: PREAD 26B of the baked
+            aoprobe/data.txt submits rc=1, reaps rc=1,
+            event res=26; the persona's own pread64
+            readback of the same range is byte-exact
+            (ver=1); the event's data field echoes our
+            udata sentinel (ud=1) and obj echoes our
+            iocb pointer (ob=1).
+    bat  -- four iocbs in ONE io_submit (PREAD@6 +
+            PREADV@0 through an iovec + PWRITEV@0 +
+            PWRITE@8 onto the /aow scratch file) all
+            complete res=8 (ge=4); a pread64 of the
+            written span reads wpay+wpay (pw=1). Then a
+            12-iocb submit on the 8-slot ctx returns
+            rc=12 and reaps 12 -- over-capacity ask on
+            a drained ring still submits in full.
+    cnc  -- a pending POLL iocb on an unwritten pipe's
+            read end cancels to -EINPROGRESS (cc=-115)
+            and the event lands anyway (ge=1 res=0
+            ud=1): the kernel keeps the poll armed and
+            reports the retract failure honestly. A
+            completed iocb -> -EINVAL, a never-
+            submitted iocb -> -EINVAL, NULL iocb ->
+            -EFAULT, NULL result -> -EINVAL (EINVAL
+            precedes the result write), garbage ctx ->
+            -EINVAL.
+    ein  -- the EINVAL lattice: submit nr=-1 -> -EINVAL;
+            nr=0 NULL iocbpp -> rc 0 (submits nothing,
+            honest success); opcode 0xff -> -EINVAL;
+            IOCB_CMD_NOOP (6, named in the enum) ->
+            -EINVAL at submit; getevents min=2>nr=1 ->
+            -EINVAL, min=-1 -> -EINVAL, nr=-1 ->
+            -EINVAL.
+    efd  -- the EFAULT lattice: io_setup unmapped ctxp
+            -> -EFAULT; io_submit unmapped iocb pointer
+            -> -EFAULT; NULL iocbpp nr=1 -> -EFAULT;
+            io_getevents unmapped events pointer WITH a
+            staged pending event -> -EFAULT, then the
+            event drains honestly (dr=1); unmapped
+            timespec -> -EFAULT. Mechanics note
+            (probe-verified): an empty ring returns 0
+            without dereferencing the events pointer --
+            the staging is load-bearing.
+    ect  -- cross-mm isolation: garbage ctx 0xDEADBEEF
+            on submit/getevents/cancel/destroy -> all
+            -EINVAL; a forked child's io_getevents,
+            io_submit, io_cancel, io_destroy on the
+            parent's LIVE ctx -> ALL -EINVAL (child
+            exits 0x40+4 = 68 with the tally encoded);
+            the parent ctx survives (pv=1, a post-child
+            reap returns rc>=0).
+    etm  -- the io_getevents timeout arms: (0,0,ts0)=0,
+            (0,1,ts50ms)=0, (1,1,ts0)=0; then a POLL
+            submit on a pipe a 200ms-sleeping child
+            writes: the zero-time reap returns 0
+            (p0=0), the post-write reap returns 1 with
+            res=POLLIN|POLLRDNORM=65 and our udata --
+            the poll completion model end-to-end.
+    efa  -- the per-iocb error surface split: bad-fd
+            PREAD refuses AT THE SUBMIT DOOR -EBADF
+            (bf=-9) with NO completion (bg=0); unmapped-
+            buf PREAD produces an EVENT whose res is
+            -EFAULT (bb=-14) -- the I/O fault lands in
+            the completion record, not the submit;
+            past-EOF PREAD event res=0 (short read is
+            success); O_RDONLY-fd PWRITE -> -EBADF at
+            the door; FSYNC + FDSYNC land clean res=0
+            events.
+    dst  -- the destroy taxonomy: live io_destroy ->
+            0, double destroy -> -EINVAL, dead-ctx
+            submit/getevents/cancel -> all -EINVAL;
+            final ctx destroy -> 0.
+    cnt  -- the persona's own counted door calls:
+            io_setup x6, io_destroy x5, io_submit x20,
+            io_cancel x8, io_getevents x23 (forked
+            children's probe ops are deliberately
+            uncounted -- the ledger counts the parent's
+            own door traffic; each parent call site is
+            followed by its n_*++ and the pin file
+            cross-checks the counts).
+    all  -- the aggregate: ok=1 only because every one
+            of the 13 stage flags held.
+
+PERSONA / PACK IDENTITIES:
+  tools/linux-guest/src/w25-aio-init.c (the persona) +
+  tools/linux-guest/src/w25-aio-uart.h (the lane door
+  header: the five AIO nrs + pread64 17 + kill 62,
+  errno magnitudes, packed w25ao_iocb/w25ao_io_event,
+  IOCB_CMD opcodes, POLL masks, per-door wrappers) over
+  the FROZEN shared tools/linux-guest/src/w25-proc-uart.h
+  (zero bytes touched in it). gcc flags: -static
+  -nostdlib -ffreestanding -fno-stack-protector -fno-pie
+  -no-pie -Os -Wall -Wextra.
+  init sha256 6f7b60dc07436e4106448f7e22597b26d52ad33d8784523cff4305c083bd1b19
+    (19872 bytes; rebuilt identical on re-compile).
+  pack tools/linux-guest/pack-w25-aio-initramfs.sh
+    (mode 100755, standalone newc cpio, deterministic:
+    two rebuilds hash-identical);
+  cpio sha256 3b2bf754c863e75c89450453ba42a955db3577d784f54ce286dfa09bbd01e56f
+    (21504 bytes; members: init, dev/{console,null,
+    ttyS0}, aoprobe/data.txt 0o444 26B, aow/ 0o777
+    scratch dir).
+  The carrier consumes it via target/linux-guest/
+  initramfs.cpio -- the committed kernel/payloads/linux
+  pair is not modified.
+  vmm_smoke ELF identities (agent.ld-linked release
+  builds staged by the run script):
+    FEATURED (--features w22-virtio-console, the r1
+      wedge iteration's build): sha256
+      9d9fa470b81487ab018019d2ba2d3c9661f1fadc2565c3ab1379a3a2a6b758ff
+      -- the ELF the loader mega-line clause measures
+      (186 PT_LOAD pages 158+17+11 = demand 203).
+    featureless (the accepted run's build): sha256
+      07e85cf207c8160f207237038e16d28952869479ffb9bc229d5c1a8d2115fb11.
+
+CARRIER INVOCATION + THE FEATURED WEDGE (disclosed
+  honestly, not elided):
+  The canonical sibling invocation carries
+  VMM_SMOKE_FEATURES=w22-virtio-console. On THIS box
+  the featured build wedged: the run reached
+  '[vmm_smoke] w22 virtio-console present' :4505 of
+  the frozen r1 log, the guest booted through the
+  early-con printk line, and then a VeridianOS ring-3
+  thread faulted writing its stack guard page --
+  '[#PF-EMERG] cr2=0x00007ffffffdff10
+  rip=0x0000000000406a97 rsp=0x00007ffffffdff10' :28944
+  + '[USERFAULT] ring-3 fault, no fault_handler --
+  parking thread 7 as Faulted' :28946. The RIP
+  symbolizes inside
+  vmm_smoke::virtio::queue::SplitQueue::pop_avail
+  (the virtio-console device model's queue pop prologue
+  touches a >8KB stack frame); the watchdog then
+  printed 'w25 stall exits=4713' :29027 and again at
+  +5s/+10s and QEMU timed out (iter1 terminal marker
+  absent, exit_status=1, marker_misses=1). Zero w25ao
+  marks emitted -- the wedge is BEFORE first mark.
+  This is the SAME wedge class w25-bpf recorded on
+  this box, verbatim-identical down to the faulting
+  instruction: bpf's frozen featured r1 log (in-repo,
+  kernel/logs/w25-bpf/
+  carrier-release.host-smp1-m768.r1.log) shows
+  '[#PF-EMERG] cr2=0x00007ffffffdffe0
+  rip=0x0000000000406a97' :28939 + '[USERFAULT] ...
+  parking thread 7 as Faulted (vector=14
+  rip=0x406a97)' :28941 + 'w25 stall exits=4713'
+  :29022 -- same RIP in SplitQueue::pop_avail, same
+  thread, same stall exits, on a tree carrying ZERO
+  w25ao bytes. The wedge is payload-independent
+  (a w22-virtio-console device-model defect --
+  pop_avail's >8KB frame prologue meets a stack that
+  has run out inside the merged tip's deepest
+  console chain; this lane's census arms are only
+  reachable on completed uart lines, none existed,
+  and its counter decls are the same frame-local
+  `let mut` class every non-perf-event lane uses).
+  The frozen r1 artifacts (carrier-release.host-smp1-
+  m768.r1.{log,cmd.txt}) sit beside the accepted log
+  as the verbatim wedge signature.
+  The committed evidence run is the FEATURELESS
+  carrier (default features -- no w22-virtio-console
+  device, no W25ShFeed strand, no virtqueue churn):
+    bash tools/run-w3-linux-guest-r2.sh
+      --linux-guest-carrier --cpu host --smp 1
+      --memory 768 --release --timeout 600
+      --run-root /tmp/w25ao-run2
+      --log kernel/logs/w25-aio/
+          carrier-release.host-smp1-m768.log
+  Outcome: iter1_terminal_marker=observed,
+  marker_misses=0, exit_status=0, log sha256
+  8524fa026c7e02e5ca11dfcfdb1806d00d87dc51f20fb083a513a8d28948246a
+  (98454 lines; cmd.txt written by the runner beside
+  it). Full w25ao wire emitted and counted.
+  Ordering followed the recorded lesson: measure ->
+  re-aim -> run -- the census arms landed in
+  linux_leg.rs BEFORE the carrier passes; the band
+  holds armed 4091 (union demand 203 slots from base
+  3888: 3888+203=4091 == armed, demand inside fence
+  headroom 4091..4096). The persona's verdict
+  taxonomy was host-probed on 6.8.0-1061-aws under
+  sudo BEFORE the guest run
+  (kernel/logs/w25-aio/host-probe.log) -- the guest
+  kernel answered the same wire field-for-field
+  (host ini=0 by pid!=1; guest ini=1 as pid 1 -- the
+  expected one-field divergence).
+
+CENSUS MACHINERY (vmm_smoke/src/linux_leg.rs -- pure
+  addition, chronological END, zero prior bytes):
+  - `fn w25ao_dec_field` after w25bp_dec_field (the
+    `key=val` subfield parser for the cnt ledger).
+  - 19 counter decls after the w25bp decl block:
+    ini/stp/edg/sub/bat/cnc/ein/efd/ect/etm/efa/dst/
+    cnt/all + su/ds/sb/cn/ge.
+  - 14 THR-line arms (one per stage mark literal with
+    the trailing space) after the w25bp arm block --
+    the cnt arm additionally decodes su/ds/sb/cn/ge
+    into the ledger counters.
+  - the identical arm set at the tail-flush site
+    (uart.pending()).
+  - the `w25ao done:` print block after `w25bp done:`,
+    emitting all 14 stage counts + the five ledger
+    values.
+
+FOREIGN STAGED FEEDS:
+  The featureless carrier stages NO UART input feed --
+  the w22-virtio-console feed strand exists only under
+  that feature. This persona opens /dev/ttyS0 ONLY for
+  the TCSETS echo-off attempt during hush() (n/a -- no
+  console reader) and never reads the console. The
+  sibling lanes' mark-driven censuses print all-zero on
+  this run (the `[vmm_smoke] w25* done:` block above
+  zeroes every sibling counter) -- honest zeros: the
+  wire never saw their marks under this persona,
+  exactly the counter convention's meaning. Ambient
+  non-mark counters are disclosed verbatim in the log
+  tail.
+
+GATES:
+  go/ack emit gate: every counted `w25ao <stage> ` mark
+  is emitted AFTER the stage's rc/verdict check inside
+  the persona (marks carry the verbatim rc -- a -22
+  prints as itself). `w25ao fail <stage>` aborts with
+  the fail token BEFORE the stage tag (a
+  contains("w25ao <stage> ") needle can't alias it).
+  `w25ao bnd rc=<neg>` is the honest -ENOSYS/
+  -EOPNOTSUPP bound path (never taken on this kernel).
+  Single COM1 writer: every mark emits from the main
+  flow; the ect/etm forked children never write COM1.
+  The census arms count the mark literal at both the
+  THR-line and tail-flush sites; the done line counts
+  each stage exactly once.
+  staged feeds: none under the featureless build; see
+  the wedge disclosure.
+  rustfmt: `rustfmt --edition 2021` on the authored
+  kernel/tests/r01a-host/src/r_w25_aio.rs only (never
+  cargo fmt, never on shared/upstream files) -- clean.
+  US-ASCII: all authored files scan zero non-ASCII
+  bytes.
+  abi-freeze: `bash tools/check-abi-freeze.sh` PASS --
+  `PASS: frozen surface identical to committed manifest
+  (regen provenance verified)` (8 drifted rows covered
+  by 1 new marker; provenance walk empty since
+  3553a7e24ba7).
+  cargo check: `cargo +nightly-2026-09-02 check -p
+  vmm_smoke --target x86_64-unknown-none --features
+  w22-virtio-console` clean (3 pre-existing warnings
+  only).
+  FEATURED vmm_smoke build: the verbatim RUSTFLAGS
+  union ELF staged for the r1 run (sha 9d9fa470..
+  recorded above and in the loader clause); the
+  featureless build (sha 07e85cf2..) is the one the
+  accepted carrier run executed.
+  gcc persona rebuild: `gcc -static -nostdlib
+  -ffreestanding -fno-stack-protector -fno-pie -no-pie
+  -Os -Wall -Wextra` clean on the authored files
+  (shared-header unused-function warnings only, as
+  every lane carries); emitted init sha256
+  6f7b60dc.. matches the packed init byte-exact.
+  pack determinism: the pack script re-produces cpio
+  sha256 3b2bf754.. byte-exact vs the staged
+  target/linux-guest/initramfs.cpio.
+  r01a-host paired suite (base f08df0d8d worktree vs
+  HEAD working tree, `cd /tmp` + RUST_MIN_STACK=16777216
+  + R01A_HOST_REPO_ROOT=<wt>, isolated
+  CARGO_TARGET_DIRs): base 11933 passed / 982 failed
+  (1295.9s); head 11903 passed / 1020 failed (1821.0s);
+  comm diff: 38 head-only, 0 base-only; this lane's 8
+  r_w25_aio pins all green at head. The `cd /tmp` is
+  load-bearing: running the manifest from inside the
+  worktree picks up the repo's `.cargo/config.toml`
+  `[unstable] build-std` and the lib test dies on
+  `duplicate lang item: sized` -- the recorded
+  invocation dodges it.
+  Head-only decomposes to the ambient merge-cascade
+  classes every prior lane recorded identically:
+  (a) the frozen-surface scope class: 36
+      `corr_w25_*`/`corr_w24_*`/`r_rev_w15|w16|w20|w21|w25`/
+      `r_corr_ext_smp_pins`/`r_sweep_ext_virtq`/
+      `r_w24_http_complete`/`r_w25_vcpu_inject`
+      `scope_zero_production_bytes`/`zero_production_bytes`/
+      `zero_unowned_production_bytes`/`impl_scope_zero_production`/
+      `lane_scope_is_evidence_only`/`corr_scope_is_records_domain`/
+      `corr_scope_record*_surfaces`/`scope_declared_surfaces`/
+      `t::scope_declared_surfaces` pins that run
+      `git diff merge-base..HEAD -- kernel/src shared
+      libveridian init` and flag this lane's sanctioned
+      init/src/loader.rs mega-line clause graft as
+      production bytes (the dispatch's only allowed
+      init-tree byte; the same class falsifies on every
+      lane that grafts a clause);
+  (b) the census/bookkeeping literal class:
+      `r_audit_merge6::ledger_presence_census` +
+      `r_rev_w16_unsafe_docs::bookkeeping` -- pins bound
+      to the prior lib.rs END / census state falsified
+      by this lane's END decl + TRACK-U row.
+  All EXPECTED-RED, left for the integrator at merge;
+  verbatim lists in kernel/logs/w25-aio/
+  {failed-base,failed-head,headonly-comm}.txt +
+  {paired-suite-base,paired-suite-head}.log.
+  zero kernel/src/shared/libveridian/pm committed
+  bytes: git diff confirms only .gitignore,
+  init/src/loader.rs (the mega-line clause graft --
+  the armed cell's literal untouched at limit: 4091),
+  TRACK-U + docs/tracku/W25_AIO.md,
+  kernel/tests/r01a-host/src/lib.rs (x3) +
+  r_w25_aio.rs, vmm_smoke/src/linux_leg.rs (census
+  arms + helper + print), tools/linux-guest/ persona
+  + pack + uart door header, and the lane logs
+  touched.

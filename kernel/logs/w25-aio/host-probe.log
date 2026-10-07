@@ -1,0 +1,86 @@
+# w25-aio host probe -- persona run on the real kernel
+# host: 6.8.0-1061-aws under sudo -n (host sanity copy: COM1 -> stdout)
+# method: strace -f -e trace=io_setup,io_destroy,io_getevents,io_submit,io_cancel ./w25ao-init
+# note: io_getevents=208 io_submit=209 io_cancel=210 (kernel table; the
+#   dispatch sketch's 208/209/210 permutation was wrong -- probe wins).
+
+## strace of the five AIO doors
+veridian-ldd guest: w25xz printk-mute rc=1
+veridian-ldd guest: w25xz echo-off rc=0
+veridian-ldd guest: w25xz mounts=1
+veridian-ldd guest: w25ao ini pid=21149 ppid=21146 ok=0
+io_setup(8, [0x76a32c8c4000])           = 0
+io_setup(4, [0x76a32c8c3000])           = 0
+veridian-ldd guest: w25ao stp s=0 s2=0 c1=1 c2=1 neq=1 ok=1
+io_setup(0, 0x7fff7f9befc0)             = -1 EINVAL (Invalid argument)
+io_setup(8, NULL)                       = -1 EFAULT (Bad address)
+io_setup(1073741824, 0x7fff7f9bf008)    = -1 EINVAL (Invalid argument)
+io_destroy(0xdeadbeef)                  = -1 EINVAL (Invalid argument)
+veridian-ldd guest: w25ao edg z=-22 nl=-14 hg=-22 hk=1 dk=1 bd=-22 ok=1
+io_submit(0x76a32c8c4000, 1, [{aio_data=0xa10a01, aio_lio_opcode=IOCB_CMD_PREAD, aio_fildes=3, aio_buf=0x406800, aio_nbytes=26, aio_offset=0}]) = 1
+io_getevents(0x76a32c8c4000, 1, 1, [{data=0xa10a01, obj=0x4067c0, res=26, res2=0}], {tv_sec=60, tv_nsec=0}) = 1
+veridian-ldd guest: w25ao sub s=1 ge=1 res=26 pr=26 ud=1 ob=1 ver=1 ok=1
+io_submit(0x76a32c8c4000, 4, [{aio_data=0xa10b01, aio_lio_opcode=IOCB_CMD_PREAD, aio_fildes=3, aio_buf=0x406480, aio_nbytes=8, aio_offset=6}, {aio_data=0xa10b02, aio_lio_opcode=IOCB_CMD_PREADV, aio_fildes=3, aio_buf=[{iov_base=0x406500, iov_len=8}], aio_offset=0}, {aio_data=0xa10b03, aio_lio_opcode=IOCB_CMD_PWRITEV, aio_fildes=4, aio_buf=[{iov_base="WRT!ok77", iov_len=8}], aio_offset=0}, {aio_data=0xa10b04, aio_lio_opcode=IOCB_CMD_PWRITE, aio_fildes=4, aio_buf="WRT!ok77", aio_nbytes=8, aio_offset=8}]) = 4
+io_getevents(0x76a32c8c4000, 4, 4, [{data=0xa10b01, obj=0x406380, res=8, res2=0}, {data=0xa10b02, obj=0x4063c0, res=8, res2=0}, {data=0xa10b03, obj=0x406400, res=8, res2=0}, {data=0xa10b04, obj=0x406440, res=8, res2=0}], {tv_sec=60, tv_nsec=0}) = 4
+io_submit(0x76a32c8c4000, 12, [{aio_data=0xa10b40, aio_lio_opcode=IOCB_CMD_PREAD, aio_fildes=3, aio_buf=0x406480, aio_nbytes=1, aio_offset=0}, {aio_data=0xa10b41, aio_lio_opcode=IOCB_CMD_PREAD, aio_fildes=3, aio_buf=0x406480, aio_nbytes=1, aio_offset=0}, {aio_data=0xa10b42, aio_lio_opcode=IOCB_CMD_PREAD, aio_fildes=3, aio_buf=0x406480, aio_nbytes=1, aio_offset=0}, {aio_data=0xa10b43, aio_lio_opcode=IOCB_CMD_PREAD, aio_fildes=3, aio_buf=0x406480, aio_nbytes=1, aio_offset=0}, {aio_data=0xa10b44, aio_lio_opcode=IOCB_CMD_PREAD, aio_fildes=3, aio_buf=0x406480, aio_nbytes=1, aio_offset=0}, {aio_data=0xa10b45, aio_lio_opcode=IOCB_CMD_PREAD, aio_fildes=3, aio_buf=0x406480, aio_nbytes=1, aio_offset=0}, {aio_data=0xa10b46, aio_lio_opcode=IOCB_CMD_PREAD, aio_fildes=3, aio_buf=0x406480, aio_nbytes=1, aio_offset=0}, {aio_data=0xa10b47, aio_lio_opcode=IOCB_CMD_PREAD, aio_fildes=3, aio_buf=0x406480, aio_nbytes=1, aio_offset=0}, {aio_data=0xa10b48, aio_lio_opcode=IOCB_CMD_PREAD, aio_fildes=3, aio_buf=0x406480, aio_nbytes=1, aio_offset=0}, {aio_data=0xa10b49, aio_lio_opcode=IOCB_CMD_PREAD, aio_fildes=3, aio_buf=0x406480, aio_nbytes=1, aio_offset=0}, {aio_data=0xa10b4a, aio_lio_opcode=IOCB_CMD_PREAD, aio_fildes=3, aio_buf=0x406480, aio_nbytes=1, aio_offset=0}, {aio_data=0xa10b4b, aio_lio_opcode=IOCB_CMD_PREAD, aio_fildes=3, aio_buf=0x406480, aio_nbytes=1, aio_offset=0}]) = 12
+io_getevents(0x76a32c8c4000, 12, 12, [{data=0xa10b40, obj=0x406080, res=1, res2=0}, {data=0xa10b41, obj=0x4060c0, res=1, res2=0}, {data=0xa10b42, obj=0x406100, res=1, res2=0}, {data=0xa10b43, obj=0x406140, res=1, res2=0}, {data=0xa10b44, obj=0x406180, res=1, res2=0}, {data=0xa10b45, obj=0x4061c0, res=1, res2=0}, {data=0xa10b46, obj=0x406200, res=1, res2=0}, {data=0xa10b47, obj=0x406240, res=1, res2=0}, {data=0xa10b48, obj=0x406280, res=1, res2=0}, {data=0xa10b49, obj=0x4062c0, res=1, res2=0}, {data=0xa10b4a, obj=0x406300, res=1, res2=0}, {data=0xa10b4b, obj=0x406340, res=1, res2=0}], {tv_sec=60, tv_nsec=0}) = 12
+veridian-ldd guest: w25ao bat s=4 ge=4 r0=8 r1=8 r2=8 r3=8 pw=1 ov=12 og=12 ok=1
+io_submit(0x76a32c8c4000, 1, [{aio_data=0xa10c01, aio_lio_opcode=IOCB_CMD_POLL, aio_fildes=5, aio_buf=POLLIN}]) = 1
+io_cancel(0x76a32c8c4000, {aio_data=0xa10c01, aio_lio_opcode=IOCB_CMD_POLL, aio_fildes=5}, 0x406540) = -1 EINPROGRESS (Operation now in progress)
+io_getevents(0x76a32c8c4000, 1, 1, [{data=0xa10c01, obj=0x406040, res=0, res2=0}], {tv_sec=60, tv_nsec=0}) = 1
+io_cancel(0x76a32c8c4000, {aio_data=0xa10a01, aio_lio_opcode=IOCB_CMD_PREAD, aio_fildes=3}, 0x406540) = -1 EINVAL (Invalid argument)
+io_cancel(0x76a32c8c4000, {aio_data=0, aio_lio_opcode=IOCB_CMD_PREAD, aio_fildes=0}, 0x406540) = -1 EINVAL (Invalid argument)
+io_cancel(0x76a32c8c4000, NULL, 0x406540) = -1 EFAULT (Bad address)
+io_cancel(0x76a32c8c4000, {aio_data=0xa10a01, aio_lio_opcode=IOCB_CMD_PREAD, aio_fildes=3}, NULL) = -1 EINVAL (Invalid argument)
+io_cancel(0xdeadbeef, {aio_data=0xa10a01, aio_lio_opcode=IOCB_CMD_PREAD, aio_fildes=3}, 0x406540) = -1 EINVAL (Invalid argument)
+veridian-ldd guest: w25ao cnc ps=1 cc=-115 ge=1 res=0 ud=1 dn=-22 nv=-22 nl=-14 nr=-22 bc=-22 ok=1
+io_submit(0x76a32c8c4000, -1, 0x406740) = -1 EINVAL (Invalid argument)
+io_submit(0x76a32c8c4000, 0, NULL)      = 0
+io_submit(0x76a32c8c4000, 1, [{aio_data=0xa10e02, aio_lio_opcode=255 /* IOCB_CMD_??? */, aio_fildes=3}]) = -1 EINVAL (Invalid argument)
+io_submit(0x76a32c8c4000, 1, [{aio_data=0xa10e03, aio_lio_opcode=IOCB_CMD_NOOP, aio_fildes=0}]) = -1 EINVAL (Invalid argument)
+io_getevents(0x76a32c8c4000, 2, 1, 0x406540, {tv_sec=0, tv_nsec=0}) = -1 EINVAL (Invalid argument)
+io_getevents(0x76a32c8c4000, -1, 1, 0x406540, {tv_sec=0, tv_nsec=0}) = -1 EINVAL (Invalid argument)
+io_getevents(0x76a32c8c4000, 0, -1, 0x406540, {tv_sec=0, tv_nsec=0}) = -1 EINVAL (Invalid argument)
+veridian-ldd guest: w25ao ein ng=-22 z=0 op=-22 np=-22 mn=-22 mi=-22 nr=-22 ok=1
+io_setup(4, 0xdead0000)                 = -1 EFAULT (Bad address)
+io_submit(0x76a32c8c4000, 1, [0xdead0000]) = -1 EFAULT (Bad address)
+io_submit(0x76a32c8c4000, 1, NULL)      = -1 EFAULT (Bad address)
+io_submit(0x76a32c8c4000, 1, [{aio_data=0xa10e04, aio_lio_opcode=IOCB_CMD_PREAD, aio_fildes=3, aio_buf=0x406800, aio_nbytes=8, aio_offset=0}]) = 1
+io_getevents(0x76a32c8c4000, 1, 1, 0xdead0000, {tv_sec=60, tv_nsec=0}) = -1 EFAULT (Bad address)
+io_getevents(0x76a32c8c4000, 1, 1, [{data=0xa10e04, obj=0x406000, res=8, res2=0}], {tv_sec=60, tv_nsec=0}) = 1
+io_getevents(0x76a32c8c4000, 0, 1, 0x406540, 0xdead0000) = -1 EFAULT (Bad address)
+veridian-ldd guest: w25ao efd se=-14 ui=-14 ub=-14 ue=-14 ut=-14 dr=1 ok=1
+io_submit(0xdeadbeef, 1, [{aio_data=0xa10e04, aio_lio_opcode=IOCB_CMD_PREAD, aio_fildes=3, aio_buf=0x406800, aio_nbytes=8, aio_offset=0}]) = -1 EINVAL (Invalid argument)
+io_getevents(0xdeadbeef, 0, 1, 0x406540, {tv_sec=0, tv_nsec=0}) = -1 EINVAL (Invalid argument)
+io_cancel(0xdeadbeef, {aio_data=0xa10a01, aio_lio_opcode=IOCB_CMD_PREAD, aio_fildes=3}, 0x406540) = -1 EINVAL (Invalid argument)
+io_destroy(0xdeadbeef)                  = -1 EINVAL (Invalid argument)
+[pid 21150] io_getevents(0x76a32c8c4000, 0, 1, 0x7fff7f9bf008, NULL) = -1 EINVAL (Invalid argument)
+[pid 21150] io_submit(0x76a32c8c4000, 1, [{aio_data=0xa10a01, aio_lio_opcode=IOCB_CMD_PREAD, aio_fildes=3, aio_buf=0x406800, aio_nbytes=26, aio_offset=0}]) = -1 EINVAL (Invalid argument)
+[pid 21150] io_cancel(0x76a32c8c4000, {aio_data=0xa10a01, aio_lio_opcode=IOCB_CMD_PREAD, aio_fildes=3}, 0x7fff7f9bf008) = -1 EINVAL (Invalid argument)
+[pid 21150] io_destroy(0x76a32c8c4000)  = -1 EINVAL (Invalid argument)
+[pid 21150] +++ exited with 68 +++
+--- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=21150, si_uid=0, si_status=68, si_utime=0, si_stime=0} ---
+io_getevents(0x76a32c8c4000, 0, 1, [], {tv_sec=0, tv_nsec=0}) = 0
+veridian-ldd guest: w25ao ect sb=-22 gb=-22 cb=-22 db=-22 xit=68 pv=1 ok=1
+io_getevents(0x76a32c8c4000, 0, 0, [], {tv_sec=0, tv_nsec=0}) = 0
+io_getevents(0x76a32c8c4000, 0, 1, [], {tv_sec=0, tv_nsec=50000000}) = 0
+io_getevents(0x76a32c8c4000, 1, 1, [], {tv_sec=0, tv_nsec=0}) = 0
+
+## persona mark wire (host)
+veridian-ldd guest: w25xz printk-mute rc=1
+veridian-ldd guest: w25xz echo-off rc=0
+veridian-ldd guest: w25xz mounts=1
+veridian-ldd guest: w25ao ini pid=20107 ppid=20105 ok=0
+veridian-ldd guest: w25ao stp s=0 s2=0 c1=1 c2=1 neq=1 ok=1
+veridian-ldd guest: w25ao edg z=-22 nl=-14 hg=-22 hk=1 dk=1 bd=-22 ok=1
+veridian-ldd guest: w25ao sub s=1 ge=1 res=26 pr=26 ud=1 ob=1 ver=1 ok=1
+veridian-ldd guest: w25ao bat s=4 ge=4 r0=8 r1=8 r2=8 r3=8 pw=1 ov=12 og=12 ok=1
+veridian-ldd guest: w25ao cnc ps=1 cc=-115 ge=1 res=0 ud=1 dn=-22 nv=-22 nl=-14 nr=-22 bc=-22 ok=1
+veridian-ldd guest: w25ao ein ng=-22 z=0 op=-22 np=-22 mn=-22 mi=-22 nr=-22 ok=1
+veridian-ldd guest: w25ao efd se=-14 ui=-14 ub=-14 ue=-14 ut=-14 dr=1 ok=1
+veridian-ldd guest: w25ao ect sb=-22 gb=-22 cb=-22 db=-22 xit=68 pv=1 ok=1
+veridian-ldd guest: w25ao etm e0=0 e1=0 e2=0 ps=1 p0=0 pg=1 res=65 ud=1 ok=1
+veridian-ldd guest: w25ao efa bf=-9 bg=0 bb=-14 eo=0 wr=-9 fs=0 fd=0 ok=1
+veridian-ldd guest: w25ao dst d1=0 d2=-22 os=-22 og=-22 oc=-22 fn=0 ok=1
+veridian-ldd guest: w25ao cnt su=6 ds=5 sb=20 cn=8 ge=23 ok=1
+veridian-ldd guest: w25ao all ini=0 stp=1 edg=1 sub=1 bat=1 cnc=1 ein=1 efd=1 ect=1 etm=1 efa=1 dst=1 cnt=1 ok=0
