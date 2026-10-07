@@ -1964,3 +1964,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/w25-iommu2-fixes/.
 !kernel/logs/w25-iommu2-fixes/**/*.log
 !kernel/logs/w25-iommu2-fixes/**/*.txt
+
+# corr-w25-rseq lane gate logs (the corrective leg's
+# paired-suite tails -- see kernel/logs/corr-w25-rseq/).
+!kernel/logs/corr-w25-rseq/**/*.log
+!kernel/logs/corr-w25-rseq/**/*.txt

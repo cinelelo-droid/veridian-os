@@ -6,8 +6,11 @@
 #        registration and every register-path door would answer -EINVAL/-EPERM/-EBUSY
 #        off the wrong branch)
 # runner: sudo -n unshare --fork --pid --mount-proc /tmp/w25rq/rseq-nostdlib
-# dispatch verified against kernel/rseq.c (the flexible-length form: len==32 needs
-#   32-align; len!=32 needs 32-align AND len >= offsetof(struct rseq, end)=28 -- so a
+# dispatch verified against kernel/rseq.c (the flexible-length form:
+#   len==32 needs 32-align; len!=32 needs only __alignof__(*rseq)=8 alignment AND len >=
+#   offsetof(struct rseq, end)=28 on the upstream/measured guest -- THIS host tree
+#   probes stricter, 32-align for len!=32 too (independent probe: len64 at
+#   +8/+16/+24 all -EINVAL here) -- so a
 #   64-byte len REGISTERS, len!=32 is not uniformly -EINVAL; sig is stored verbatim at
 #   register, compared at unregister/-EBUSY paths; unregister resets cpu_id to -1
 #   RSEQ_CPU_ID_UNINITIALIZED and cpu_id_start/node_id/mm_cid to 0; rseq_fork copies

@@ -363,3 +363,35 @@ FIXED state: the comment names arg3 `unused`/ignored.
   sibling lanes' own review surfaces.
 - Paired-suite ambient red wall is the merge-cascade backdrop;
   classification lives in suite-comm.txt.
+
+## Corrective addendum (corr-w25-rseq)
+
+Lane `corr/w25-rseq` (branched off
+`origin/wave1/integration` tip `39d200e79` -- the tip
+carrying this review's own merge `cc060b11e` plus the
+integrator heal, so no fuse was needed) closes all four
+findings. Every finding was record-surface mechanism
+prose -- nothing in the measured contract was falsified
+(the child's len-64 register `g64=0`, the `reg rc=0`
+door, `usg rc=-1`, and the `cpu` readback stand verbatim
+on the carrier). The frozen `defect_n_w25rq_rev*` pins
+assert the healed states and all four hold at this
+lane's head. Closures keyed to the FIXED clauses
+verbatim.
+
+| id | status | closure |
+|----|--------|---------|
+| F-W25RQ-REV-1 | CLOSED | init.c (:97-98), uart.h (:40-41), and the host-probe.log `#` header (:9-11) now record `__alignof__(*rseq)`=8 as the len!=32 alignment floor (+ len>=offsetof(end)=28) and attribute the stricter 32-align-for-!=32 gate to the Ubuntu host tree (a third kernel-tree divergence, probe-verified on 6.8.0-1061-aws: len64 at +8/+16/+24 all -EINVAL); the falsified literals are gone from all three defect-scanned surfaces; the honest len==32 32-align gate stands untouched |
+| F-W25RQ-REV-2 | CLOSED | init.c (:100-102) now names the real config form -- `config RSEQ bool "Enable rseq() system call" if EXPERT; default y` under x86's HAVE_RSEQ -- and the `COND_SYSCALL(rseq)` -ENOSYS fallback when n; the door can be compiled out, and the wire's `reg rc=0` proves it enabled in THIS build; both falsified literals are gone |
+| F-W25RQ-REV-3 | CLOSED | `docs/tracku/W25_RSEQ.md` (:124-126), init.c's usg stage gloss (:54-55) + door comment (:385-387), and the impl pin's `//` comment (:532-534) now cite the rseq(2) man page's verbatim EPERM entry for the unregister sig check, and re-scope the undocumented-EPERM nuance to the already-registered wrong-sig re-register door (rseq.c :379, host-probe `epr=-1`) where it is true; all four falsified literals are gone from all three defect-scanned surfaces |
+| F-W25RQ-REV-4 | CLOSED | uart.h (:124-125) and init.c (:334-335) now name getcpu's third argument `unused` -- the kernel ignores it outright (the host probe's tc leg passes 0xdeadbeef and returns 0); both falsified literals are gone |
+
+Defect pins:
+`defect_n_w25rq_rev1_len_neq32_32align`,
+`defect_n_w25rq_rev2_config_rseq_door`,
+`defect_n_w25rq_rev3_man_page_eperm`,
+`defect_n_w25rq_rev4_getcpu_tcache_null` in
+`kernel/tests/r01a-host/src/r_rev_w25_rseq.rs`
+-- all four flip green lane-side (paired
+base-vs-head suite comm, verbatim under
+`kernel/logs/corr-w25-rseq/`).
