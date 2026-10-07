@@ -2001,3 +2001,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # paired suite tails) under kernel/logs/w25-aio/.
 !kernel/logs/w25-aio/**/*.log
 !kernel/logs/w25-aio/**/*.txt
+
+# rev-w25-aio lane evidence dir (the hostile review's own
+# paired-suite tails + re-measure slices) under
+# kernel/logs/rev-w25-aio/.
+!kernel/logs/rev-w25-aio/**/*.log
+!kernel/logs/rev-w25-aio/**/*.txt

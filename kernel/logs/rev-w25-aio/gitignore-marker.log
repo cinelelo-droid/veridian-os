@@ -1,0 +1,51 @@
+rev-w25-aio -- F-W25AO-REV-1 provenance
+=========================================
+
+Site: .gitignore:1997 (tip 0aafb47e7)
+
+    1995 !kernel/logs/corr-w25-perf-event/**/*.log
+    1996 !kernel/logs/corr-w25-perf-event/**/*.txt
+    1997 ||||||| f08df0d8d        <-- committed diff3 base marker
+    1998 (blank)
+    1999 (blank)
+    2000 # w25-aio lane evidence dir ...
+
+Diff3 merge-conflict residue: in a diff3 conflict block the
+`||||||| <base>` line introduces the base hunk. Here the
+integrator's union splice of the .gitignore hunk (the w25-aio
+block vs the corr-w25-perf-event block) left the base-marker
+line itself committed, plus a doubled blank line.
+
+Provenance (git show <rev>:.gitignore | grep -c '|||||||'):
+  04de32af2 (merge-P1):  0
+  f74265a09 (merge-P2):  0
+  92f0d7169 (the merge): 1   <-- authored by the merge
+  0aafb47e7 (tip):       1   <-- still live
+
+Same-class markers the integrator DID heal:
+  2f6d68ed3 "drop the stray base-marker line the TRACK-U
+             union splice left"
+  0aafb47e7 "drop the stray base-marker line the lib.rs union
+             splice left"
+This is the third copy of the same residue -- a partial heal.
+
+Corpus sweep at tip (tracked files, excluding kernel/logs
+carrier-log serial noise):
+  grep -rn '^<<<<<<< \|^>>>>>>> \|^||||||| \|^=======$'
+  -> the ONLY hit is .gitignore:1997.
+
+Independent corroboration -- five pre-existing ambient pins
+flip red at tip vs merge-P1 in this review's own paired
+suite legs (all five are "no conflict markers" asserts that
+catch exactly this residue):
+
+  r_audit_merge17_w1::tests::heal_c_am17_1_gitignore_markers
+  r_audit_merge18::tests::heal_c_am18_1_gitignore_markers
+  r_audit_merge37::tests::heal_c_am37_1_gitignore_markers
+  r_rev_w17_cfg_decode_garbage::tests::n_w17cg_rev3_merge_leaked_diff3
+  r_rev_w25_cap_prctl::tests::defect_n_w25cap_rev4_gitignore_markers
+
+(The base-only pin r_rev_w20_pdptr_shadow::
+zero_unowned_production_bytes flips GREEN at head -- the
+merge healed what it was catching; ambient, not a
+regression.)

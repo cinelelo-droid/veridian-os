@@ -1,0 +1,52 @@
+rev-w25-aio -- carrier evidence slices
+sha256 8524fa026c7e02e5ca11dfcfdb1806d00d87dc51f20fb083a513a8d28948246a (re-hashed byte-exact vs cmd.txt iter1_log_sha256)
+98,454 lines, exits=17210, marker_misses=0, exit_status=0, teardown at last line
+
+-- hush preamble --
+27342:[guest] veridian-ldd guest: w25xz printk-mute rc=1
+28257:[guest] veridian-ldd guest: w25xz echo-off n/a
+29029:[guest] veridian-ldd guest: w25xz mounts=0
+
+-- the 15 counted marks in wire order (14 stages + all) --
+30087:[guest] veridian-ldd guest: w25ao ini pid=1 ppid=0 ok=1
+31409:[guest] veridian-ldd guest: w25ao stp s=0 s2=0 c1=1 c2=1 neq=1 ok=1
+33015:[guest] veridian-ldd guest: w25ao edg z=-22 nl=-14 hg=-22 hk=1 dk=1 bd=-22 ok=1
+34634:[guest] veridian-ldd guest: w25ao sub s=1 ge=1 res=26 pr=26 ud=1 ob=1 ver=1 ok=1
+36418:[guest] veridian-ldd guest: w25ao bat s=4 ge=4 r0=8 r1=8 r2=8 r3=8 pw=1 ov=12 og=12 ok=1
+38618:[guest] veridian-ldd guest: w25ao cnc ps=1 cc=-115 ge=1 res=0 ud=1 dn=-22 nv=-22 nl=-14 nr=-22 bc=-22 ok=1
+40402:[guest] veridian-ldd guest: w25ao ein ng=-22 z=0 op=-22 np=-22 mn=-22 mi=-22 nr=-22 ok=1
+42120:[guest] veridian-ldd guest: w25ao efd se=-14 ui=-14 ub=-14 ue=-14 ut=-14 dr=1 ok=1
+44116:[guest] veridian-ldd guest: w25ao ect sb=-22 gb=-22 cb=-22 db=-22 xit=68 pv=1 ok=1
+45935:[guest] veridian-ldd guest: w25ao etm e0=0 e1=0 e2=0 ps=1 p0=0 pg=1 res=65 ud=1 ok=1
+47579:[guest] veridian-ldd guest: w25ao efa bf=-9 bg=0 bb=-14 eo=0 wr=-9 fs=0 fd=0 ok=1
+49354:[guest] veridian-ldd guest: w25ao dst d1=0 d2=-22 os=-22 og=-22 oc=-22 fn=0 ok=1
+50720:[guest] veridian-ldd guest: w25ao cnt su=6 ds=5 sb=20 cn=8 ge=23 ok=1
+53209:[guest] veridian-ldd guest: w25ao all ini=1 stp=1 edg=1 sub=1 bat=1 cnc=1 ein=1 efd=1 ect=1 etm=1 efa=1 dst=1 cnt=1 ok=1
+
+-- host-side census + teardown --
+98331:[vmm_smoke] w4 run done: exits=17210 guest_bytes=2191 unsupported_msrs=0
+98438:[vmm_smoke] w25ao done: ini=1 stp=1 edg=1 sub=1 bat=1 cnc=1 ein=1 efd=1 ect=1 etm=1 efa=1 dst=1 cnt=1 all=1 su=6 ds=5 sb=20 cn=8 ge=23
+98454:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+zero `w25ao fail` marks, zero panic/BUG/Oops text.
+
+-- FEATURED wedge r1 (frozen beside the accepted run) --
+kernel/logs/w25-aio/carrier-release.host-smp1-m768.r1.log:
+ :4505  [vmm_smoke] w22 virtio-console present: pci 00:05.0 id 0x1043
+        (the features proof -- the build flag itself records
+        kernel-crate features, not vmm_smoke's; the presence
+        mark is the real FEATURED witness)
+ :28944 [#PF-EMERG] cr2=0x00007ffffffdff10 rip=0x0000000000406a97
+        rsp=0x00007ffffffdff10 err=0x6   (cr2 == rsp: the
+        thread faulted pushing onto its own guard page inside
+        virtio::queue::SplitQueue::pop_avail)
+ :28946 [USERFAULT] ... parking thread 7 as Faulted
+        (vector=14 rip=0x406a97)
+ :29027  w25 stall exits=4713   (idem :29106 :29186)
+
+vs kernel/logs/w25-bpf/carrier-release.host-smp1-m768.r1.log:
+        same fault class: #PF-EMERG cr2==rsp (addr differs:
+        0x7ffffffdffe0), same rip=0x406a97 (pop_avail), same
+        parked thread, same stall exits=4713 -- the wedge is
+        payload-independent and precedes the first guest mark,
+        exactly as the lane discloses.
