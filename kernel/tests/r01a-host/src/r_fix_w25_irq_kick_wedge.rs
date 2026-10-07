@@ -81,7 +81,7 @@ mod tests {
     /// The lane's own content head -- pins diff the
     /// literal lane window `d866f50de..LANE_HEAD`, never a
     /// moving HEAD or a merge-base.
-    const LANE_HEAD: &str = "d866f50de"; // fixed to the lane commit by the follow-up
+    const LANE_HEAD: &str = "5a68c6075";
     const BASE: &str = "d866f50de";
     const VM_RS: &str = "kernel/src/vm.rs";
     const SPACE_RS: &str = "kernel/src/cap/space.rs";
@@ -206,32 +206,26 @@ mod tests {
         // The designation latch is still consumed (not deleted):
         // the F-IRQ-7 clear rides `kick_pending.swap`.
         assert!(
-            f.contains("if unsafe { (*vcpu).kick_pending.swap(false, Ordering::AcqRel) } {"),
+            f.contains("(*vcpu).kick_pending.swap(false,Ordering::AcqRel)"),
             "kick_pending consume gone"
         );
         assert!(
-            f.contains("inject_dest.store( crate::vm::INJECT_DEST_NONE, Ordering::Release, )"),
+            f.contains("inject_dest.store(crate::vm::INJECT_DEST_NONE,Ordering::Release"),
             "inject_dest drain gone"
         );
         // The consume-through gate on all three resident
         // surfaces -- at both kick-consume sites.
-        let staged_probe = "let delivery_staged = unsafe { (*vcpu).staged_inject.is_some() || !(*vcpu).staged_inject_tail.is_empty() || (*vm).irq_injection.pending_vector.is_some() }";
+        let staged_probe = "letdelivery_staged=unsafe{(*vcpu).staged_inject.is_some()||!(*vcpu).staged_inject_tail.is_empty()||(*vm).irq_injection.pending_vector.is_some()}";
         assert_eq!(
             f.matches(staged_probe).count(),
             2,
             "delivery_staged gate must sit at both consume sites"
         );
         assert_eq!(
-            f.matches("if !delivery_staged { return Ok(VmExit::Kick); }")
+            f.matches("if!delivery_staged{returnOk(VmExit::Kick);}")
                 .count(),
             2,
             "the Kick early-return is now gated, twice"
-        );
-        // The naked-wake Kick report survives: both gates keep
-        // the row-76 `Ok(VmExit::Kick)` on the else branch.
-        assert!(
-            f.contains("if !delivery_staged { return Ok(VmExit::Kick); }"),
-            "naked-wake Kick report deleted"
         );
         // The lane marker documents the mechanism at the fix
         // site (zero bytes outside the patch).
@@ -284,18 +278,18 @@ mod tests {
         let f = flat(&vm);
         assert!(f.contains("HaltResident"), "variant absent");
         assert!(
-            f.contains("VmExit::Halt => (a::VCPU_RUN_EXIT_HALT, 0, 0),"),
+            f.contains("VmExit::Halt=>(a::VCPU_RUN_EXIT_HALT,0,0),"),
             "plain Halt encode changed"
         );
         assert!(
-            f.contains("VmExit::HaltResident => (a::VCPU_RUN_EXIT_HALT, 1, 0),"),
+            f.contains("VmExit::HaltResident=>(a::VCPU_RUN_EXIT_HALT,1,0),"),
             "HaltResident must encode the same HALT kind with p0=1"
         );
         // The transform: only a `Halt` with a resident staged
         // converts; everything else passes through verbatim.
         assert!(
             f.contains(
-                "let result = if matches!(result, Ok(VmExit::Halt)) && unsafe { (*vcpu).staged_inject.is_some() || !(*vcpu).staged_inject_tail.is_empty() } { Ok(VmExit::HaltResident) } else { result };"
+                "letresult=ifmatches!(result,Ok(VmExit::Halt))&&unsafe{(*vcpu).staged_inject.is_some()||!(*vcpu).staged_inject_tail.is_empty()}{Ok(VmExit::HaltResident)}else{result};"
             ),
             "the shared-tail transform is missing or widened"
         );
@@ -324,20 +318,20 @@ mod tests {
         let f = flat(&leg);
         assert!(
             f.contains(
-                "if p0 != 0 { w15_inj_in_flight = true; w15_resume_pending = true; w15_slot_drains += 1; }"
+                "ifp0!=0{w15_inj_in_flight=true;w15_resume_pending=true;w15_slot_drains+=1;}"
             ),
             "the resident-resume arm is missing or weakened"
         );
         // The park block stays gated on a plain halt.
         assert!(
-            f.contains("if p0 == 0 { if w15_halt_entries == 1 {"),
+            f.contains("ifp0==0{ifw15_halt_entries==1{"),
             "the park block no longer keys on the plain halt"
         );
         // `w15_resume_pending` still lands on
         // `w15_resumed_exits` at the next counted exit.
         assert!(
             f.contains(
-                "if w15_resume_pending { w15_resume_pending = false; w15_resumed_exits += 1; }"
+                "ifw15_resume_pending{w15_resume_pending=false;w15_resumed_exits+=1;}"
             ),
             "resume accounting detached"
         );
@@ -356,25 +350,24 @@ mod tests {
         let space = read_anchor(SPACE_RS);
         let sf = flat(&space);
         assert!(
-            sf.contains("inject_dest .store(table_slot as u8, Ordering::Release)")
-                || space.contains("store(table_slot as u8, Ordering::Release)"),
+            sf.contains("inject_dest.store(table_slotasu8,Ordering::Release)"),
             "the vcpu_kick designation store is gone"
         );
         // The occupied-commit refusal stands verbatim (the
         // lane carries no space.rs diff at all -- asserted by
         // the scope guard; the needle double-locks it).
         assert!(
-            sf.contains("if occupied { return Err(VmmError::InjectOccupied); }"),
+            sf.contains("ifoccupied{returnErr(VmmError::InjectOccupied);}"),
             "inject occupied refusal changed"
         );
         let leg = read_anchor(LEG_RS);
         let lf = flat(&leg);
         assert!(
-            lf.contains("let _ = vcpu_kick(vcpu_cptr);"),
+            lf.contains("let_=vcpu_kick(vcpu_cptr);"),
             "the pre-inject designation kick is gone"
         );
         assert!(
-            lf.contains("let _ = vcpu_kick(ioapic_dest_cptr(ioapic.dest_of(pin), bsp_vcpu));"),
+            lf.contains("let_=vcpu_kick(ioapic_dest_cptr(ioapic.dest_of(pin),bsp_vcpu,));"),
             "the IOAPIC-drain designation kick is gone"
         );
         // vm.rs designation machinery unchanged: pending_dest,
@@ -438,14 +431,17 @@ mod tests {
     //        carrier reaches the terminal marks.
 
     /// `carrier-tip-wedged.*.log` -- the reproduction: the
-    /// guest stalls before userspace (no `w15 userspace`
+    /// guest stalls in kernel boot (no `w15 userspace`
     /// marker) and the leg's census reports `all=0` at
-    /// teardown. Each single-kick neuter leg wedges the same
-    /// way (both designation kicks are load-bearing --
-    /// neither neuter alone unblocks). The
-    /// `carrier-fixed4-persona.log` -- this tree -- carries
-    /// all 18 `w25sa` marks, the leg's `w25sa done:` census
-    /// with `all=1`, `w4 run done`, the 8192-exit
+    /// teardown. Each single-kick neuter wedges with a
+    /// distinct signature: nokick1 (pre-inject kick
+    /// neutered, drain kick live) reaches userspace then
+    /// freezes before marks; nokick2 (drain kick neutered,
+    /// pre-inject kick live) freezes in kernel boot like
+    /// the tip -- both designation kicks are load-bearing.
+    /// The `carrier-fixed4-persona.log` -- this tree --
+    /// carries all 18 `w25sa` marks, the leg's `w25sa done:`
+    /// census with `all=1`, `w4 run done`, the 8192-exit
     /// post-userspace bound, and the `[vmm_smoke] exiting`
     /// terminal marker.
     #[test]
@@ -456,23 +452,31 @@ mod tests {
             "the wedged-tip log reached userspace -- not the stall"
         );
         assert!(
-            !flat(&wedged).contains("w25sa all"),
+            !wedged.contains("w25sa all"),
             "the wedged-tip log claims marks -- reproduction log suspect"
         );
         assert!(
-            flat(&wedged).contains("w25sa done:") && flat(&wedged).contains("all=0"),
+            wedged.contains("w25sa done:") && wedged.contains("all=0"),
             "the wedged census is absent -- reproduction log suspect"
         );
         let nokick1 = read_anchor(BISECT_NOKICK1);
         let nokick2 = read_anchor(BISECT_NOKICK2);
         for (name, log) in [("nokick1", &nokick1), ("nokick2", &nokick2)] {
             assert!(
-                !flat(log).contains("w25sa all") && !log.contains("w15 userspace"),
+                !log.contains("w25sa all") && log.contains("all=0"),
                 "{name} bisect leg claims marks -- the bisect is suspect"
             );
         }
+        // Two distinct signatures of the same wedge: with
+        // only the IOAPIC-drain kick live (nokick1) the guest
+        // reached userspace then froze before marks; with
+        // only the pre-inject kick live (nokick2) it froze
+        // in kernel boot like the tip wedge.
+        assert!(
+            nokick1.contains("w15 userspace") && !nokick2.contains("w15 userspace"),
+            "the bisect signatures do not differ -- evidence suspect"
+        );
         let fixed = read_anchor(CARRIER_FIXED);
-        let ff = flat(&fixed);
         for needle in [
             "w15 userspace",
             "w25sa all ini=1 boo=1 pid=1 wrt=1 nrm=1 zro=1 set=1 emt=1 off=1 mix=1 hib=1 szz=1 kid=1 xst=1 epm=1 esr=1 eft=1 eq0=1 cls=1 ok=1",
@@ -481,10 +485,7 @@ mod tests {
             "w15 post-userspace bound: 8192 kernel exits",
             "[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT",
         ] {
-            assert!(
-                ff.contains(needle) || fixed.contains(needle),
-                "fixed carrier missing `{needle}`"
-            );
+            assert!(fixed.contains(needle), "fixed carrier missing `{needle}`");
         }
         // The fixed census carries `all=1` (every stage
         // verified), not the wedged all-zero.

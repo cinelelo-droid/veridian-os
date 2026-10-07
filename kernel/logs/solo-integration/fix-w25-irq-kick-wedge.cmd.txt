@@ -117,7 +117,22 @@ GATES
           fix_w25_irq_kick_wedge
       ... plus defect_f_irq_7 / ext-interrupt / w25_irq_delivery /
       w25_sched_affinity filters
-    -> [tail appended in the LANE_HEAD commit]
+    -> verbatim results (r01a host suite, /tmp cwd):
+       fix_w25_irq_kick_wedge : 10 passed; 0 failed
+           (consume-through gate x2, fall-through ordering,
+           HaltResident variant/encode/transform + latch,
+           leg resume arm, designation-preserved, defect-pin
+           surfaces untouched, healed products, wedged-vs-
+           bisect-vs-fixed carrier evidence, scope guard,
+           bookkeeping)
+       defect_f_irq           :  7 passed; 0 failed
+           (incl. defect_f_irq_7_ioapic_must_not_inject_on_sibling
+           -- the F-IRQ-7 recipient-isolation pin GREEN)
+       ext_interrupt          : 16 passed; 0 failed
+           (full r_ext_interrupt_correctness suite)
+       irq_delivery           : 10 passed; 0 failed
+           (r_w25_irq_delivery_fixes incl. healed products)
+       w25_sched_affinity     :  8 passed; 0 failed
 
 [8] Instrumentation hygiene: every probe/neuter that produced
     the diagnosis carries ZERO bytes into the commit --
