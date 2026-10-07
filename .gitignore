@@ -2079,3 +2079,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # paired suite logs) under kernel/logs/rev-w25-mempolicy/.
 !kernel/logs/rev-w25-mempolicy/**/*.log
 !kernel/logs/rev-w25-mempolicy/**/*.txt
+
+# corr-w25-mempolicy lane evidence dir (paired suite tails --
+# see kernel/logs/corr-w25-mempolicy/).
+!kernel/logs/corr-w25-mempolicy/**/*.log
+!kernel/logs/corr-w25-mempolicy/**/*.txt

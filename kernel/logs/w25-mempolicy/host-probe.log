@@ -14,9 +14,10 @@ METHOD: two -nostdlib static probes (raw syscall numbers,
 no libnuma -- glibc does not wrap these doors). Probes were
 written and run BEFORE the persona was authored; the persona
 drives at exactly these verdicts and the ENOSYS-family flag
-(the guest's buildroot 7.1.13 carries no CONFIG_NUMA -- all
-mempolicy internals absent from its kallsyms, see the lane
-doc) flips every expectation to -38 at runtime.
+(the guest's committed Alpine 6.6.14-0-virt payload
+carries no CONFIG_NUMA -- all mempolicy internals absent
+from its kallsyms, see the lane doc) flips every
+expectation to -38 at runtime.
 
 Args are hand-built: nodemask = unsigned-long array pointer +
 maxnode in BITS (kernel get_nodes() decrements first -- the
@@ -28,7 +29,7 @@ MPOL_F_STATIC_NODES=1<<15/MPOL_F_RELATIVE_NODES=1<<14/
 MPOL_F_NUMA_BALANCING=1<<13); get_mempolicy flags
 MPOL_F_NODE=1/MPOL_F_ADDR=2/MPOL_F_MEMS_ALLOWED=4;
 mbind flags MPOL_MF_STRICT=1/MPOL_MF_MOVE=2/MPOL_MF_MOVE_ALL=4
-(bit 8 = MPOL_MF_LAZY is kernel-internal -- refused).
+(bit 8 is kernel-internal -- unnamed in this uapi, refused).
 
 === probe 1 (primary verdict table) ===
 P ini rc=8915 ppid=8914
@@ -177,8 +178,8 @@ inheritance (fork):
   child get_mempolicy proc  pol=2 (BIND inherited)
   child get_mempolicy addr  pol=2 (vma BIND inherited)
 
-GUEST FAMILY PREDICTION: the carrier's buildroot 7.1.13
-bzImage carries NO mempolicy internals (mpol_new, mpol_dup,
+GUEST FAMILY PREDICTION: the carrier's committed Alpine
+6.6.14-0-virt payload carries NO mempolicy internals (mpol_new, mpol_dup,
 alloc_pages_mpol, do_mbind, do_get_mempolicy,
 do_set_mempolicy, get_task_policy, queue_pages, mbind_range,
 numa_mem_id, first_online_node, cpumask_of_node all absent
