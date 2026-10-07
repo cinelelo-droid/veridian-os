@@ -385,28 +385,33 @@ mod tests {
     /// 16 unguarded arms at BOTH counting sites, the
     /// space-prefixed ledger parses x2, the done print
     /// strictly after w25pe's.
+    /// Re-aim (corr-w25-bpf): F-1's heal ported the 18
+    /// counters to fn-scoped `static AtomicU64`s (the
+    /// w25pe convention -- same count semantics, zero
+    /// frame cost); the decl needles bind the static
+    /// form.
     #[test]
     fn census_machinery_intact() {
         let leg = read_anchor(LEG_RS);
         for d in [
-            "let mut w25bp_ini",
-            "let mut w25bp_arr",
-            "let mut w25bp_ams",
-            "let mut w25bp_agn",
-            "let mut w25bp_hsh",
-            "let mut w25bp_hfl",
-            "let mut w25bp_pin",
-            "let mut w25bp_pnf",
-            "let mut w25bp_pld",
-            "let mut w25bp_prf",
-            "let mut w25bp_run",
-            "let mut w25bp_rfc",
-            "let mut w25bp_rfm",
-            "let mut w25bp_cls",
-            "let mut w25bp_cnt",
-            "let mut w25bp_all",
-            "let mut w25bp_bp",
-            "let mut w25bp_cl",
+            "static W25BP_INI: AtomicU64",
+            "static W25BP_ARR: AtomicU64",
+            "static W25BP_AMS: AtomicU64",
+            "static W25BP_AGN: AtomicU64",
+            "static W25BP_HSH: AtomicU64",
+            "static W25BP_HFL: AtomicU64",
+            "static W25BP_PIN: AtomicU64",
+            "static W25BP_PNF: AtomicU64",
+            "static W25BP_PLD: AtomicU64",
+            "static W25BP_PRF: AtomicU64",
+            "static W25BP_RUN: AtomicU64",
+            "static W25BP_RFC: AtomicU64",
+            "static W25BP_RFM: AtomicU64",
+            "static W25BP_CLS: AtomicU64",
+            "static W25BP_CNT: AtomicU64",
+            "static W25BP_ALL: AtomicU64",
+            "static W25BP_BP: AtomicU64",
+            "static W25BP_CL: AtomicU64",
         ] {
             assert!(leg.contains(d), "decl missing: {d}");
         }

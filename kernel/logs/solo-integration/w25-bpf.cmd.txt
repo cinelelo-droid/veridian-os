@@ -113,9 +113,9 @@ kernel/logs/w25-bpf/carrier-release.host-smp1-m768.log
             echo-off n/a -- no ttyS0 reader opens it;
             mounts=0 -- the initramfs rootfs already
             satisfies the mount table).
-    arr  -- BPF_MAP_CREATE ARRAY (32 entries, key u32,
-            value u64) -> fd=3; UPDATE key=7
-            v=0x1122334455667788 -> rc=0; LOOKUP key=7
+    arr  -- BPF_MAP_CREATE ARRAY (key u32, value u64,
+            max 16 entries) -> fd=3; UPDATE key=0
+            v=0x1122334455667788 -> rc=0; LOOKUP key=0
             -> rc=0 + the value back. The map door
             create/update/lookup round-trips.
     ams  -- the ARRAY slot semantics: LOOKUP on the
@@ -133,12 +133,13 @@ kernel/logs/w25-bpf/carrier-release.host-smp1-m768.log
             start key (n16) -> rc=0, key 0 (the kernel
             restarts at the first slot). Full
             iteration contract on the array map.
-    hsh  -- the HASH map (16 entries): UPDATE key=0x11
-            v=0xaabbccddeeff0011 -> rc=0; LOOKUP ->
-            rc=0 + the value; GET_NEXT_KEY (n=0/0 ->
-            the sole key); DELETE -> rc=0 (hash DOES
-            delete -- the array/hash split); LOOKUP
-            after delete -> -2 ENOENT.
+    hsh  -- the HASH map (key u32, value u64, max 2
+            entries): UPDATE key=0 v=0xaabbccddeeff0011
+            -> rc=0; LOOKUP -> rc=0 + the value;
+            GET_NEXT_KEY (n=0/0 -> the sole key);
+            DELETE -> rc=0 (hash DOES delete -- the
+            array/hash split); LOOKUP after delete ->
+            -2 ENOENT.
     hfl  -- hash full + flag refusals: two updates
             fill the 2-entry map (u0=0 u1=0); the
             third distinct key -> -7 E2BIG;
@@ -159,20 +160,21 @@ kernel/logs/w25-bpf/carrier-release.host-smp1-m768.log
     pld  -- PROG_LOAD twice: two minimal SOCKET_FILTER
             progs (first returns 42, second returns 0)
             -> a=6 d=7 (two prog fds).
-    prf  -- prog-load refusals: bad-insn prog -> -22
-            EINVAL; wrong-license/bad-attr prog ->
-            -22 EINVAL.
+    prf  -- prog-load refusals: a prog carrying a bad
+            opcode (0xff, no such insn class) -> -22
+            EINVAL; a prog with an out-of-range jump
+            (ja +5 past the 3-insn end) -> -22 EINVAL.
     run  -- PROG_TEST_RUN: prog a over a canned packet
             -> rc=0, retval 42 (a=0/42); prog d -> 0/0;
             run on a map fd (wrong fd kind) -> -22
             EINVAL.
     rfc  -- cmd/attr refusals: an out-of-range cmd ->
             -22 EINVAL; NULL attr pointer -> -14
-            EFAULT; MAP_CREATE with absurd max_entries
-            -> -7 E2BIG.
+            EFAULT; a MAP_CREATE attr whose size field
+            (99999) runs over PAGE_SIZE -> -7 E2BIG.
     rfm  -- map-attr refusals: bad map_type -> -22;
             key_size 0 -> -22; max_entries 0 -> -22;
-            bad flags -> -22; map op on a prog fd ->
+            bad flags -> -22; a map op on fd -1 ->
             -9 EBADF.
     cls  -- teardown u=6: close the five live fds +
             unlinkat the bpffs pin -- u= counts the
@@ -245,15 +247,27 @@ honestly, not elided):
   --repeat 4 lottery) all froze at exits=4712/4713
   (~5.15s guest-time, before initramfs unpack
   completes) -- QEMU pinned at 100% host CPU with
-  zero exits. The signature is the documented
-  dead-deadline cascade of
-  docs/tracku/W25_EXIT_FREEZE.md: `[vmm_smoke] w25
-  stall` watchdog prints then `alive` dies,
-  `[SCHED] IPC_TIMEOUT_LAPSED ... deadline=1
-  now=<frozen>` -- the per-CPU sched clock stops
-  advancing under sustained CORE_QUEUES contention,
-  every deadline recv can never lapse, the run strand
-  wedges inside vcpu_run.
+  zero exits. The wedge's primary entrant on the
+  committed r1 log
+  (carrier-release.host-smp1-m768.r1.log :28939-41)
+  is a thread-7 ring-3 stack-floor userfault:
+  `[#PF-EMERG] cr2=0x00007ffffffdffe0
+  rip=0x406a97 rsp=0x00007ffffffdffe0 err=0x6`
+  then `[USERFAULT] ring-3 fault, no
+  fault_handler -- parking thread 7` -- rip
+  0x406a97 symbolizes to SplitQueue::pop_avail's
+  second probestack probe and cr2 == rsp sits
+  0x20 under the 16-page stack's floor, the
+  exact class and site the w25pe statics fix
+  had just repaired on the same thread. The
+  documented dead-deadline cascade of
+  docs/tracku/W25_EXIT_FREEZE.md follows as the
+  downstream signature: `[vmm_smoke] w25 stall`
+  watchdog prints then `alive` dies, `[SCHED]
+  IPC_TIMEOUT_LAPSED ... deadline=1 now=<frozen>`
+  -- the parked strand starves the per-CPU sched
+  clock, every deadline recv can never lapse, the
+  run strand wedges inside vcpu_run.
   Controls run to isolate the trigger:
     (1) the featured build carrying the SIBLING
         mincore initramfs.cpio (byte-exact recorded
@@ -269,8 +283,9 @@ honestly, not elided):
         marker, exit_status=0. The correlation is
         observed, not proven: six featured freezes
         vs one clean featureless pass on this box;
-        the wedge class itself is the documented
-        ambient residual.
+        the recorded entrant is the stack-floor
+        userfault, its downstream signature the
+        documented ambient dead-deadline flood.
   The w22 feature is an orthogonal lane's machinery
   (a virtio-console device + scripted shell-login
   feed). This persona writes COM1/serial only and
@@ -282,12 +297,15 @@ honestly, not elided):
   featured r1 iteration's log + cmd.txt are
   committed beside it
   (carrier-release.host-smp1-m768.r1.{log,cmd.txt})
-  as the verbatim wedge signature (`w25 stall
+  as the verbatim wedge record (the userfault
+  entrant `[#PF-EMERG] cr2=0x00007ffffffdffe0
+  rip=0x406a97` + `[USERFAULT] ... parking thread
+  7` :28939-41, the downstream `w25 stall
   exits=4713` + `IPC_TIMEOUT_LAPSED deadline=1
-  now=<frozen>` + `w22 virtio-console present`
-  :4501 proving the featured build); the remaining
-  five frozen artifacts stayed in the untracked
-  /tmp run-roots.
+  now=<frozen>` flood, `w22 virtio-console
+  present` :4501 proving the featured build); the
+  remaining five frozen artifacts stayed in the
+  untracked /tmp run-roots.
   Ordering followed the recorded lesson: measure ->
   re-aim -> run -- the census arms landed in
   linux_leg.rs and the band was re-aimed to 4090

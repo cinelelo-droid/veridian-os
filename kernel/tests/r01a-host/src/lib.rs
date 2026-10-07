@@ -11749,6 +11749,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w24_virtio_rng", /* Re-aim (corr-w24-virtio-rng): corr pin mod admitted sorted */
         "r_corr_w25_acct", /* Re-aim (corr-w25-acct): corr pin mod admitted sorted */
         "r_corr_w25_blk_write_path", /* Re-aim (corr-w25-blk-write-path): corr pin mod admitted sorted */
+        "r_corr_w25_bpf", /* Re-aim (corr-w25-bpf): corr pin mod admitted sorted */
         "r_corr_w25_cap_prctl", /* Re-aim (corr-w25-cap-prctl): corr pin mod admitted sorted */
         "r_corr_w25_chroot_pivot", /* Re-aim (corr-w25-chroot-pivot): corr pin mod admitted sorted */
         "r_corr_w25_copy_file_range", /* Re-aim (corr-w25-copy-file-range): corr pin mod admitted sorted */
@@ -13541,6 +13542,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
         "| w25-blk-write-path-rev |", /* Re-aim (rev-w25-blk-write-path): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-bpf |", /* Re-aim (w25-bpf): this lane's ledger row admitted sorted */
+        "| w25-bpf-corr |", /* Re-aim (corr-w25-bpf): corr ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-bpf-rev |", /* Re-aim (rev-w25-bpf): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-cap-prctl |", /* Re-aim (w25-cap-prctl): this lane's ledger row admitted sorted */
         "| w25-cap-prctl-rev |", /* Re-aim (rev-w25-cap-prctl): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -27534,3 +27536,29 @@ pub mod r_w25_exit4713_wedge;
 // author zero loader bytes. Decl at END per convention.
 /* Re-aim (rev-w25-quotactl): this lane's END decl */
 pub mod r_rev_w25_quotactl;
+
+
+
+// Lane `corr-w25-bpf`: the corrective leg closing all 5
+// findings of review/w25-bpf (REVISE 0C/1M/0m/4nn).
+// F-1 (major): the ~144B of frame-resident `let mut
+// w25bp_*` census locals rode the featured wedge's
+// faulting chain (thread-7 stack-floor userfault at
+// SplitQueue::pop_avail's second probestack probe, rip
+// 0x406a97) -- ported to fn-scoped `static AtomicU64`s
+// under the w25pe convention, and the wedge attribution
+// corrected on doc + sidecar + TRACK-U. F-2..F-5
+// record-surface verbatim corrections (sidecar map
+// params + refusal taxonomy, TRACK-U arm count 15->16,
+// the loader clause's phantom second-LOAD shrink). The
+// two broken green pins re-aimed in place with
+// `Re-aim (corr-w25-bpf, F-1)` provenance. Surfaces:
+// docs/tracku/CORR_W25_BPF.md, this pin, the
+// kernel/logs/solo-integration/corr-w25-bpf.cmd.txt
+// sidecar, kernel/logs/corr-w25-bpf/ evidence.
+// TRACK-U +1 END row | w25-bpf-corr | (sorted-form row
+// name per the dispatch, the corr-w25-perf-event
+// precedent). Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (corr-w25-bpf): this lane's END decl */
+pub mod r_corr_w25_bpf;

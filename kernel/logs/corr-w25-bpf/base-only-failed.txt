@@ -1,0 +1,6 @@
+r_corr_w25_udp_datagram::tests::corr_scope_zero_production_bytes
+r_rev_w25_bpf::tests::defect_m_w25bp_rev1_wedge_stack_locals_unexamined
+r_rev_w25_bpf::tests::defect_n_w25bp_rev2_sidecar_map_params_fabricated
+r_rev_w25_bpf::tests::defect_n_w25bp_rev3_sidecar_refusal_misdescriptions
+r_rev_w25_bpf::tests::defect_n_w25bp_rev4_tracku_arm_count
+r_rev_w25_bpf::tests::defect_n_w25bp_rev5_heal_load2_phantom_shrink

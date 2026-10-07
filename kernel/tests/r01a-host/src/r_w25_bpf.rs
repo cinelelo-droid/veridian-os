@@ -109,28 +109,32 @@ mod tests {
     /// dec_field ledger parses, and the `w25bp done` census
     /// print naming every counter -- printing strictly after
     /// w25-mincore's own `w25mc done:` census (source order).
+    /// Re-aim (corr-w25-bpf): the F-1 heal ported the 18
+    /// counters to fn-scoped `static AtomicU64`s (w25pe
+    /// convention, zero frame cost); the decl + increment
+    /// needles bind the static/fetch_add form.
     #[test]
     fn machinery_intact_at_tip() {
         let leg = read_anchor(LEG_RS);
         for needle in [
-            "let mut w25bp_ini",
-            "let mut w25bp_arr",
-            "let mut w25bp_ams",
-            "let mut w25bp_agn",
-            "let mut w25bp_hsh",
-            "let mut w25bp_hfl",
-            "let mut w25bp_pin",
-            "let mut w25bp_pnf",
-            "let mut w25bp_pld",
-            "let mut w25bp_prf",
-            "let mut w25bp_run",
-            "let mut w25bp_rfc",
-            "let mut w25bp_rfm",
-            "let mut w25bp_cls",
-            "let mut w25bp_cnt",
-            "let mut w25bp_all",
-            "let mut w25bp_bp",
-            "let mut w25bp_cl",
+            "static W25BP_INI: AtomicU64",
+            "static W25BP_ARR: AtomicU64",
+            "static W25BP_AMS: AtomicU64",
+            "static W25BP_AGN: AtomicU64",
+            "static W25BP_HSH: AtomicU64",
+            "static W25BP_HFL: AtomicU64",
+            "static W25BP_PIN: AtomicU64",
+            "static W25BP_PNF: AtomicU64",
+            "static W25BP_PLD: AtomicU64",
+            "static W25BP_PRF: AtomicU64",
+            "static W25BP_RUN: AtomicU64",
+            "static W25BP_RFC: AtomicU64",
+            "static W25BP_RFM: AtomicU64",
+            "static W25BP_CLS: AtomicU64",
+            "static W25BP_CNT: AtomicU64",
+            "static W25BP_ALL: AtomicU64",
+            "static W25BP_BP: AtomicU64",
+            "static W25BP_CL: AtomicU64",
             "contains(\"w25bp ini \")",
             "contains(\"w25bp arr \")",
             "contains(\"w25bp ams \")",
@@ -155,22 +159,22 @@ mod tests {
         // Both counting arms ride the same sixteen scans --
         // the THR-line arm and the tail-flush mirror.
         for counter in [
-            "w25bp_ini += 1",
-            "w25bp_arr += 1",
-            "w25bp_ams += 1",
-            "w25bp_agn += 1",
-            "w25bp_hsh += 1",
-            "w25bp_hfl += 1",
-            "w25bp_pin += 1",
-            "w25bp_pnf += 1",
-            "w25bp_pld += 1",
-            "w25bp_prf += 1",
-            "w25bp_run += 1",
-            "w25bp_rfc += 1",
-            "w25bp_rfm += 1",
-            "w25bp_cls += 1",
-            "w25bp_cnt += 1",
-            "w25bp_all += 1",
+            "W25BP_INI.fetch_add(1, Ordering::Relaxed)",
+            "W25BP_ARR.fetch_add(1, Ordering::Relaxed)",
+            "W25BP_AMS.fetch_add(1, Ordering::Relaxed)",
+            "W25BP_AGN.fetch_add(1, Ordering::Relaxed)",
+            "W25BP_HSH.fetch_add(1, Ordering::Relaxed)",
+            "W25BP_HFL.fetch_add(1, Ordering::Relaxed)",
+            "W25BP_PIN.fetch_add(1, Ordering::Relaxed)",
+            "W25BP_PNF.fetch_add(1, Ordering::Relaxed)",
+            "W25BP_PLD.fetch_add(1, Ordering::Relaxed)",
+            "W25BP_PRF.fetch_add(1, Ordering::Relaxed)",
+            "W25BP_RUN.fetch_add(1, Ordering::Relaxed)",
+            "W25BP_RFC.fetch_add(1, Ordering::Relaxed)",
+            "W25BP_RFM.fetch_add(1, Ordering::Relaxed)",
+            "W25BP_CLS.fetch_add(1, Ordering::Relaxed)",
+            "W25BP_CNT.fetch_add(1, Ordering::Relaxed)",
+            "W25BP_ALL.fetch_add(1, Ordering::Relaxed)",
         ] {
             assert_eq!(leg.matches(counter).count(), 2, "{counter} missing a site");
         }
@@ -211,7 +215,7 @@ mod tests {
         ] {
             assert!(leg.contains(needle), "linux_leg.rs missing {needle}");
         }
-        for counter in ["w25bp_bp +=", "w25bp_cl +="] {
+        for counter in ["W25BP_BP.fetch_add(", "W25BP_CL.fetch_add("] {
             assert_eq!(leg.matches(counter).count(), 2, "{counter} missing a site");
         }
     }

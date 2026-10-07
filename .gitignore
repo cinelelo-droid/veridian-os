@@ -2037,3 +2037,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/rev-w25-quotactl/.
 !kernel/logs/rev-w25-quotactl/**/*.log
 !kernel/logs/rev-w25-quotactl/**/*.txt
+
+
+# corr-w25-bpf lane evidence dir (paired suite tails --
+# see kernel/logs/corr-w25-bpf/).
+!kernel/logs/corr-w25-bpf/**/*.log
+!kernel/logs/corr-w25-bpf/**/*.txt

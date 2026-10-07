@@ -146,8 +146,12 @@ verbatim:
     [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
 
 The census arms sit in `vmm_smoke/src/linux_leg.rs`
-(declared test domain): sixteen `let mut w25bp_*`
-counters, the same unguarded `contains("w25bp <stage>
+(declared test domain): eighteen fn-scoped `static
+W25BP_*` AtomicU64 counters (sixteen stage + the two
+ledger fields -- corr-w25-bpf ported the
+frame-resident `let mut w25bp_*` locals to statics
+under the F-1 heal; same count semantics, zero frame
+cost), the same unguarded `contains("w25bp <stage>
 ")` arm in the THR-line path and the tail-flush
 mirror, the `w25bp_dec_field` ledger parser (the
 `bp=`/`cl=` needles ride a leading space so they
@@ -169,11 +173,27 @@ canonical featured invocation
 deterministically on this box -- six attempts all
 froze at exits=4712/4713 (~5.15s guest-time, before
 initramfs unpack completes) with QEMU at 100% host
-CPU and zero exits, the documented dead-deadline
-class of `docs/tracku/W25_EXIT_FREEZE.md`
-(`w25 stall` then `IPC_TIMEOUT_LAPSED deadline=1
-now=<frozen>` -- sustained CORE_QUEUES contention
-freezes the per-CPU sched clock). A featured
+CPU and zero exits. The wedge's primary entrant on
+this lane's own committed r1 log is a thread-7
+ring-3 stack-floor userfault
+(`kernel/logs/w25-bpf/carrier-release.host-smp1-m768.r1.log`
+:28939-41): `[#PF-EMERG] cr2=0x00007ffffffdffe0
+rip=0x406a97 rsp=0x00007ffffffdffe0 err=0x6` then
+`[USERFAULT] ring-3 fault, no fault_handler --
+parking thread 7` -- rip 0x406a97 symbolizes to
+`SplitQueue::pop_avail`'s second probestack probe
+and cr2 == rsp sits 0x20 under the 16-page stack's
+floor, the exact class and site w25pe's statics fix
+had just repaired on the same thread. The `w25
+stall` + `IPC_TIMEOUT_LAPSED deadline=1
+now=<frozen>` flood that follows is the downstream
+signature: the parked run strand starves the
+per-CPU sched clock, so every post-fault lapse
+prints the same frozen `now`. The lane's ~144B of
+frame-resident `let mut w25bp_*` census locals rode
+run()'s frame on that faulting chain -- healed by
+corr-w25-bpf: the counters are fn-scoped static
+AtomicU64s at zero frame cost. A featured
 control carrying the sibling mincore cpio froze
 identically at 4713 -> payload-independent. The
 committed log
@@ -188,8 +208,10 @@ and the census machinery is not feature-gated; the
 wire above is verbatim from that run. The
 correlation is observed, not proven (six featured
 freezes vs one clean featureless pass on this
-box); the wedge class itself is the documented
-ambient residual.
+box); the recorded entrant is the stack-floor
+userfault, with the documented
+`docs/tracku/W25_EXIT_FREEZE.md` dead-deadline
+flood as its downstream signature.
 
 Scope: persona + pack + leg census arms + evidence +
 pins + docs + bookkeeping + the loader band
