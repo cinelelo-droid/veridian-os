@@ -687,7 +687,7 @@ mod tests {
         // 162/179 clause + sha are preserved verbatim upstream.
         // Lane-era armed literal "limit: 4069" recorded
         // verbatim (the live needle tracks supersessions).
-        for needle in ["limit: 4081" /* heal (integrator, w25-sendfile union tip): armed literal superseded 4069 -> 4080 through the madvise..sendfile re-measure chain (merged-tip FEATURED 175 PT_LOAD = demand 192, sha 94bfbd8f) */ /* heal (integrator, w25-sched-affinity union tip): armed literal superseded 4080 -> 4081 at the sched-affinity FEATURED re-measure (176 PT_LOAD 149+16+11 = demand 193, sha 053fb5a0 on the merged tree) */, "base: 3888", "Re-aim (w25-mremap"] {
+        for needle in ["limit: 4083" /* heal (integrator, w25-sendfile union tip): armed literal superseded 4069 -> 4080 through the madvise..sendfile re-measure chain (merged-tip FEATURED 175 PT_LOAD = demand 192, sha 94bfbd8f) */ /* heal (integrator, w25-sched-affinity union tip): armed literal superseded 4080 -> 4081 at the sched-affinity FEATURED re-measure (176 PT_LOAD 149+16+11 = demand 193, sha 053fb5a0 on the merged tree) */ /* heal (integrator, corr-w25-statx union tip): armed literal superseded 4081 -> 4083 at the copy-file-range FEATURED re-measure (178 PT_LOAD 150+17+11 = demand 195, sha 22c154eb on the merged tree) */, "base: 3888", "Re-aim (w25-mremap"] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
         assert!(
