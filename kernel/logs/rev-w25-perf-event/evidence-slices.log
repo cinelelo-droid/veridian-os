@@ -1,0 +1,41 @@
+rev-w25-perf-event -- carrier evidence slices
+sha256 d2dce679038f7dc767a9470b075ca6aba883732c0982beb9cd0792d13983c754 (re-hashed byte-exact vs cmd.txt iter1_log_sha256)
+101964 lines, exits=17891, marker_misses=0, exit_status=0, teardown at last line
+
+-- hush preamble --
+[guest] veridian-ldd guest: w25xz printk-mute rc=1
+[guest] veridian-ldd guest: w25xz echo-off n/a
+[guest] veridian-ldd guest: w25xz mounts=0
+
+-- the 22 counted marks in wire order --
+33064:[guest] veridian-ldd guest: w25pe ini pid=1 ppid=0 par=2 ok=1
+33967:[guest] veridian-ldd guest: w25pe szl rc=-7 ok=1
+34871:[guest] veridian-ldd guest: w25pe szb rc=-7 ok=1
+35775:[guest] veridian-ldd guest: w25pe typ rc=-2 ok=1
+36700:[guest] veridian-ldd guest: w25pe flg rc=-22 ok=1
+37626:[guest] veridian-ldd guest: w25pe pcc rc=-22 ok=1
+38552:[guest] veridian-ldd guest: w25pe cpb rc=-22 ok=1
+39455:[guest] veridian-ldd guest: w25pe gfb rc=-9 ok=1
+40359:[guest] veridian-ldd guest: w25pe gnp rc=-9 ok=1
+41263:[guest] veridian-ldd guest: w25pe swn rc=-2 ok=1
+42454:[guest] veridian-ldd guest: w25pe opn fd=3 ok=1
+43446:[guest] veridian-ldd guest: w25pe idr rc=0 id=4 ok=1
+44372:[guest] veridian-ldd guest: w25pe ioc rc=-25 ok=1
+45363:[guest] veridian-ldd guest: w25pe cex fd=4 cx=1 ok=1
+46487:[guest] veridian-ldd guest: w25pe ena rc=0 v1=1015661 ok=1
+47479:[guest] veridian-ldd guest: w25pe dis rc=0 fz=1 ok=1
+48471:[guest] veridian-ldd guest: w25pe rst rc=0 zv=0 ok=1
+49704:[guest] veridian-ldd guest: w25pe grp gl=1 gc=1 rc=40 nr=2 ok=1
+51302:[guest] veridian-ldd guest: w25pe mmp mp=1 doff=4096 dsz=32768 ver=0 mun=0 ok=1
+52183:[guest] veridian-ldd guest: w25pe cls rc=0 ok=1
+53329:[guest] veridian-ldd guest: w25pe cnt pe=13 ioc=5 rd=5 ok=1
+56742:[guest] veridian-ldd guest: w25pe all ini=1 szl=1 szb=1 typ=1 flg=1 pcc=1 cpb=1 gfb=1 gnp=1 swn=1 opn=1 idr=1 ioc=1 cex=1 ena=1 dis=1 rst=1 grp=1 mmp=1 cls=1 ok=1
+
+-- census + teardown --
+101955:[vmm_smoke] w25mc done: ini=0 unm=0 tch=0 ful=0 fsh=0 frd=0 fwr=0 mun=0 enm=0 ual=0 nmp=0 zl0=0 bvc=0 cls=0 cnt=0 all=0 mc=0 mp=0 mu=0
+101956:[vmm_smoke] w25pe done: ini=1 szl=1 szb=1 typ=1 flg=1 pcc=1 cpb=1 gfb=1 gnp=1 swn=1 opn=1 idr=1 ioc=1 cex=1 ena=1 dis=1 rst=1 grp=1 mmp=1 cls=1 cnt=1 all=1 pe=13 ioc=5 rd=5
+[vmm_smoke] w4 run done: exits=17891 guest_bytes=2242 unsupported_msrs=0
+[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+-- zero fail marks --
+0

@@ -1,0 +1,103 @@
+rev-w25-perf-event -- source audit ledger
+=========================================
+
+persona tools/linux-guest/src/w25-perf-event-init.c (675 lines)
+--------------------------------------------------------------
+Call-site recount (grep, not trusted from docs):
+
+  w25pe_pe( call sites = 13:
+    :252 szl  (attr.size=8   -> -E2BIG)
+    :267 szb  (attr.size=4224 -> -E2BIG)
+    :281 typ  (attr.type=0xdeadbeef -> -ENOENT)
+    :297 flg  (flags=0x10 -> -EINVAL)
+    :310 pcc  (pid=-1 cpu=-1 -> -EINVAL)
+    :323 cpb  (cpu=1024 -> -EINVAL)
+    :335 gfb  (group_fd=9999 -> -EBADF)        [records say 77]
+    :349 gnp  (group_fd=/dev/null fd -> -EBADF)
+    :367 swn  (SW config=0xdeadbeef -> -ENOENT)
+    :383 opn  (SOFTWARE/CPU_CLOCK open -> fd=3)
+    :427 cex  (FLAG_CLOEXEC open -> cfd=4)
+    :524 grp leader (TASK_CLOCK GROUP|ID -> gl)
+    :529 grp child  (group_fd=gl -> gc)
+
+  w25_ioctl perf doors = 5:
+    :397 idr IOC_ID, :412 ioc 0x2460, :447 ena ENABLE,
+    :471 dis DISABLE, :499 rst RESET          == wire ioc=5.
+    NO bad-fd ioctl call exists; the records' "bad-fd ioctl
+    folded into the same stage" is a phantom call
+    (F-W25PE-REV-3). Had one shipped, ioc would read 6.
+
+  w25_read on perf fds = 5:
+    :451 ena window 32B, :474/:481 dis freeze pair,
+    :502 rst zero read, :533 grp 64B image    == wire rd=5.
+
+  NO "straggler" pe call: the doc/sidecar/pin-comment
+  "grp leader/child/straggler = 13" invents a door; the 13th
+  call is cex's CLOEXEC open (:427), which the docs' call
+  ledgers omit entirely (F-W25PE-REV-4).
+
+  emit-after-check: every stage computes its verdict into
+  v_<stage> BEFORE emitting `w25pe <stage> ... ok=<v>`; a
+  miss calls fail(&ln, "<stage>") which parks the persona --
+  `w25pe fail` token sits between prefix and stage and cannot
+  alias a stage needle (the census arms needle the trailing
+  space `w25pe <stage> `; "w25pe fail ini" has no "w25pe ini "
+  substring). Zero `w25pe fail` lines in the carrier.
+  `all` ok=1 is reachability-guaranteed.
+
+w25-perf-event-uart.h (156 lines)
+---------------------------------
+  W25PE_SYS_perf_event_open = 298; w25pe_pe() = w25_sc5(298,
+  attr, pid, cpu, group_fd, flags) -- arg order matches
+  SYSCALL_DEFINE5. ATTR_V0=64, RF_MAIN=0x7, RF_GROUP=0xc,
+  IOC_ENABLE 0x2400 / DISABLE 0x2401 / RESET 0x2403 /
+  ID 0x80082407 / BOGUS 0x2460, FLAG_CLOEXEC=8,
+  MMAP_PAGES=9, errnos ENOENT=2 E2BIG=7 EBADF=9 EINVAL=22
+  ENOTTY=25. w25pe_i64 prints signed longs safely
+  (-(v+1)+1, LONG_MIN-safe).
+
+vmm_smoke/src/linux_leg.rs census machinery (+255)
+-------------------------------------------------
+  fn w25pe_dec_field(line, name) -> u64 -- the ledger parser.
+  25 fn-scoped `static AtomicU64` inside `pub fn run`
+  (W25PE_{INI..ALL,PE,IO,RD}) -- NOT frame locals. This is
+  the frame-pressure witness fix: the lane's own disclosure
+  (sidecar STACK-MARGIN DISCLOSURE) records run-1 freezing at
+  exits=4712 with frame locals pushing the run() frame past
+  the pop_avail probe's page-under-floor guard (thread-7
+  userfault cr2=0x7ffffffdff80 vs the 0x7ffffffe0000 floor);
+  statics moved the +320B off the frame, run() re-measured
+  2856B. The statics claim VERIFIED in source: the decls are
+  fn-scoped statics, and the +320B LOAD2/.rodata growth plus
+  +200B LOAD3/.data growth in the ELF re-measure corroborate
+  the machinery's real size (25 x 8B statics = 200B exact).
+  Unguarded contains arms `contains("w25pe <stage> ")` at
+  BOTH feed sites (~:20883 uart.line drain + ~:27954
+  uart.pending flush); the cnt arm parses pe/ioc/rd via
+  dec_field at both sites; the `w25pe done:` print at :31826
+  sits strictly after `w25mc done:` at :31777 (source order).
+
+init/src/loader.rs:2804
+-----------------------
+  `limit: 4091` + the w25pe Re-aim clause on the mega-line.
+  Clause claims 186 PT_LOAD (157+18+11) = demand 203, sha
+  4ae386ad.. The sha is byte-exact; the arithmetic is wrong
+  by one page -- the code's own elf_load_pages (:844/:858)
+  gives 185 (157+17+11) = demand 202 on the identical bytes.
+  Armed cell over-provisions by 1, inside the fence
+  (F-W25PE-REV-7). See elf-remeasure.txt.
+
+pack determinism
+----------------
+  tools/linux-guest/pack-w25-perf-event-initramfs.sh rerun on
+  this tree: init sha256 7289eae5d394a18460ca34e613dd1336723c2884136fbd9eaf1a558b9ad03b98,
+  initramfs.cpio sha256 e98cc6ea825c34ae171b069c4d9ae97183c0152b6b3d380b289d458b450047e8
+  -- both byte-exact vs the sidecar's records (gcc 11.4.0,
+  -static -nostdlib -Os; newc entries all fixed
+  ino/mode/mtime=0, only /init bytes vary).
+
+firstness
+---------
+  nr 298 / perf_event_open: zero callers anywhere outside
+  this lane's own files (tools/, vmm_smoke/, kernel/tests/).
+  The only corpus hits are the lane's census comments.

@@ -1,0 +1,64 @@
+rev-w25-perf-event -- stage_span FEATURED union ELF re-measure
+================================================================
+
+Invocation (verbatim from the lane clause family):
+
+  RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start
+    -C link-arg=-z -C link-arg=max-page-size=4096
+    -C relocation-model=static -C code-model=small
+    -C link-arg=-static -C link-arg=--no-dynamic-linker"
+  cargo build -p vmm_smoke --target x86_64-unknown-none
+    --release --features w22-virtio-console
+
+Toolchain: rustc 1.100.0-nightly (5db7f4be8 2026-09-01), the
+nightly-2026-09-02 toolchain the repo pins.
+
+merged tip `1a721ca83` (the review tree itself, clean):
+  sha256 4ae386ad826b236c3bcbe53b6f4cfebb0e37cdebef74a4bc7f518f4861850d5c
+  == the loader clause's recorded sha, byte-exact.
+  program headers:
+    LOAD  off 0x001000 vaddr 0x400000 memsz 0x09d000 R E
+    LOAD  off 0x09e000 vaddr 0x49d000 memsz 0x010758 R
+    LOAD  off 0x0af000 vaddr 0x4ae000 memsz 0x00aac0 RW
+  under elf_load_pages' own arithmetic
+  ((align_up(vaddr+memsz,4096) - align_down(vaddr,4096))/4096
+  per segment -- init/src/loader.rs:844 + :858-859):
+    LOAD1 (0x49d000-0x400000)/0x1000  = 157 pages
+    LOAD2 (0x4ae000-0x49d000)/0x1000  =  17 pages
+    LOAD3 (0x4b9000-0x4ae000)/0x1000  =  11 pages
+    TOTAL = 185 PT_LOAD pages (157+17+11)
+  demand = 185 + 16 stack + 1 DDENV = 202
+  armed `limit: 4091` = band 3888..4091 = 203 slots
+  -> covers demand 202 with ONE slot of slack.
+
+merge-P1 `31e81804e` (pre-lane integration tip):
+  sha256 87fd4b09a8cc7dba8296550648c79e66a3ca69d4c60b1ff0f277a36903929161
+  == the rev-w25-mincore-recorded merged-tip sha, byte-exact
+  (the intervening unions carried zero vmm_smoke bytes).
+  program headers:
+    LOAD  off 0x001000 vaddr 0x400000 memsz 0x09b000 R E
+    LOAD  off 0x09c000 vaddr 0x49b000 memsz 0x010618 R
+    LOAD  off 0x0ad000 vaddr 0x4ac000 memsz 0x00a9f8 RW
+    LOAD1 = 155  LOAD2 = 17  LOAD3 = 11  TOTAL = 183
+  demand = 200 == prior armed `limit: 4088` (3888+200).
+
+The growth the lane actually shipped:
+  LOAD1 .text   0x09b000 -> 0x09d000  (+0x2000 = +2 pages:
+                the 22 census arms x2 sites + dec_field +
+                ledger parses + done print code)
+  LOAD2 .rodata 0x010618 -> 0x010758  (+0x140 = 320 bytes:
+                the "w25pe <stage> " needles + census print
+                literals -- inside the SAME 17-page span)
+  LOAD3 .data   0x00a9f8 -> 0x00aac0  (+0xc8 = 200 bytes:
+                the 25 fn-scoped AtomicU64 statics -- inside
+                the SAME 11-page span)
+  PT_LOAD total 183 -> 185 = +2 pages, demand 200 -> 202.
+
+The clause (init/src/loader.rs:2804) records:
+  "186 PT_LOAD pages (157+18+11) = demand 203" -- overclaims
+  by one page: the second LOAD never left its 17-page span
+  (17 -> 17, not 17 -> 18). The armed cell 4091 sits one
+  slot above the true minimum 3888+202 = 4090 -- still
+  inside fence headroom 4091..4096, still strictly
+  over-covers the real demand: the arm is safe, the
+  recorded derivation is falsified. F-W25PE-REV-7.

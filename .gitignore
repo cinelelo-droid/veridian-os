@@ -1976,3 +1976,10 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/w25-perf-event/.
 !kernel/logs/w25-perf-event/**/*.log
 !kernel/logs/w25-perf-event/**/*.txt
+
+
+# rev-w25-perf-event lane gate logs (the hostile review leg's
+# paired-suite tails + evidence files) under
+# kernel/logs/rev-w25-perf-event/.
+!kernel/logs/rev-w25-perf-event/**/*.log
+!kernel/logs/rev-w25-perf-event/**/*.txt
