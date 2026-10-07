@@ -218,3 +218,33 @@ review's own defect_* pins are expected-red by design.
   sidecar.
 - TRACK-U `| w25-quotactl-rev |` END row; lib.rs x3 admits;
   `.gitignore` negations for the evidence tree.
+
+## Corrective addendum (corr-w25-quotactl)
+
+Lane `corr-w25-quotactl` (branch `corr/w25-quotactl`
+off `origin/wave1/integration` tip `a742a967d`, the tip
+carrying this review's merge `64ffe46f6` + the
+integrator heal `b42d9948b` + successor re-aims)
+closed all three findings. Zero edits to the
+`defect_*` assertions in
+`kernel/tests/r01a-host/src/r_rev_w25_quotactl.rs`
+and zero edits to this doc's findings (this section is
+append-only).
+
+| id | status | closure |
+|----|--------|---------|
+| F-W25QC-REV-1 (critical) | CLOSED | integrator-healed at this review's merge + successor re-aims: `domain_stack_pages("vmm_smoke.elf")` arms 18 pages and `stage_span limit:` is armed 4096, so the live demand 207 (188 PT_LOAD + 18 stack + 1 DDENV) fits 3888..4096 inside the INIT_ROOT_SLOTS fence -- the defect pin's own arithmetic parses green on the committed loader.rs; the corr lane authors zero loader bytes and verifies the healed state at tip |
+| F-W25QC-REV-2 (major) | CLOSED | `tools/linux-guest/src/w25-quotactl-uart.h`'s `w25qc_nextdqblk` is now the flat uapi `if_nextdqblk` shape (8 x `unsigned long long` + `unsigned int dqb_valid;` + `unsigned int dqb_id;` = 72 bytes) so `dqb_id` sits at offset 68 inside the kernel's 72-byte write -- the gnx `id=`/`v_gnx` verdict now observes the kernel's returned id instead of pre-zeroed slack; layout re-derived against installed uapi `<linux/quota.h>` (member run + a gcc offsetof probe: 72/64/68 parity) |
+| F-W25QC-REV-3 (nit) | CLOSED | integrator-healed: the ext-cfgspace fence re-aim removed both flagged strings from `r_corr_w22_blk_persist.rs` (the `16 * 4096` doc literal and the "leg lost the 16-page budget" panic); verified absent at tip, the re-aim provenance survives |
+
+Defect pins: `defect_F_w25qc_rev1_stage_span_demand`,
+`defect_F_w25qc_rev2_nextdqblk_layout`,
+`defect_F_w25qc_rev3_stale_16page_prose` -- all three
+assert the FIXED states and hold on this lane's head
+(F-1/F-3 green at both ends of the paired suite via
+the integrator heal; F-2 flipped by this lane's
+sanctioned uart.h flatten). Corr pin
+`kernel/tests/r01a-host/src/r_corr_w25_quotactl.rs`;
+corr doc `docs/tracku/CORR_W25_QUOTACTL.md`; sidecar
+`kernel/logs/solo-integration/corr-w25-quotactl.cmd.txt`;
+paired suite evidence `kernel/logs/corr-w25-quotactl/`.

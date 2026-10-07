@@ -1,0 +1,179 @@
+w25-mempolicy lane -- carrier invocation + evidence record
+
+DISCLOSURE:
+  This file is the lane's own sidecar: it records the exact
+  runner invocation, the persona/carrier identities, the
+  gate tails, and the paired-suite comm classification. The
+  carrier log itself lives beside it under
+  kernel/logs/w25-mempolicy/ (unignored per lane).
+
+TIMESTAMP: 2026-10-07 (UTC)
+RUNNER: devin session w25-mempolicy lane
+  (spawned by parent devin-d5e58cd3fe8b41a79e2534f1d62100d3;
+  session
+  https://app.devin.ai/sessions/3062ea6c93504df580ea6beb98a46477)
+BASE: origin/wave1/integration @ a742a967d (re-derived
+  after the integrator's ext-cfgspace merge + the 18-page/
+  4096 fence re-aim)
+BRANCH: feat/w25-mempolicy
+LANE: w25-mempolicy -- the FIRST dedicated NUMA
+  memory-policy surface as the measured object in the
+  guest: mbind (nr 237), set_mempolicy (nr 238),
+  get_mempolicy (nr 239) -- never called anywhere in the
+  corpus (grep-verified zero hits for mempolicy/mbind/MPOL_
+  across tools/linux-guest/src, vmm_smoke/src,
+  kernel/tests/r01a-host/src; disjoint from
+  mincore/madvise/mremap which never touch the policy
+  layer). Every verdict host-probed on 6.8.0-1061-aws
+  under `sudo -n unshare -Urn` BEFORE the guest run --
+  kernel/logs/w25-mempolicy/host-probe.log (the live
+  family: MEMS_ALLOWED full-mask, default/read-back
+  verdicts, EINVAL/EFAULT/EPERM edges; two corrections
+  over the sketch: mode 5 MPOL_PREFERRED_MANY is legal
+  since 5.15 so the bad-mode edge sits at >=6, and mode
+  bit 15 is MPOL_F_STATIC_NODES so the bad-flag edge sits
+  at bit 16). The guest's Alpine 7.1.13 bzImage lacks
+  CONFIG_NUMA (kallsyms-verified): the whole family
+  answers -ENOSYS, so the wire is the first measured
+  mempolicy refusal-taxonomy surface. 43 stages: `ini` ->
+  the get readout family (`gpd` arms `w25mp_eno`,
+  `gdf`/`gdn` defaults, `gpa`/`gpn` F_ADDR/F_NODE verdicts,
+  `gpu` read-back, `eai` invalid combo, `gpx` NULL-pol,
+  `gpe` unmapped -EFAULT, `gnz` maxnode=0) -> the set
+  family (`smp`/`sml`/`smb` round-trips, `spi`/`sil`/`sbl`/
+  `sdm` mask-polarity edges, `lcm` LOCAL|MEMS_ALLOWED
+  conflict, `ile` INTERLEAVE+empty mask) -> the refusal
+  taxonomy (`smn` mode-5, `emn` mode>=6, `ems`
+  STATIC_NODES, `emh` bit16, `ebm`/`emx`/`emz`
+  nodemask/maxnode edges, `efu` EFAULT mask) -> the mbind
+  family (`mbd`/`mbp`/`mbl` + read-backs, `mb0` len-0,
+  `mny` empty mask, `ml0` reset, `eba` unaligned, `mbs`
+  MF_STRICT|MF_MOVE own-mm, `mem` mode-5, `mfl` bad flag,
+  `mmv` MOVE_ALL cap-gated probed-not-staged, `mef`
+  unmapped -EFAULT) -> `inh` fork inheritance -> `cnt`
+  ledger -> `all`. Emit discipline: every counted mark
+  after its own rc check; `w25mp fail <s>` alias-
+  impossible; `w25xz` hush uncounted; single COM1 writer.
+
+VERDICT: GREEN -- all 43 stage marks rc=-38 ok=1 (the
+  -ENOSYS family exactly as probed), `inh` cp=-38 cv=-38
+  ch=1, `cnt` mp=22 sp=23 mb=15 ch=1 == the strace-
+  verified host ledger door-for-door; census `w25mp done:`
+  :125406 all stages =1 strictly after `w25qc done:`
+  :125405, teardown :125414; carrier log 125,414 lines
+  sha256
+  961a1e753e99089a2396d8b25e67dddef725b7a3306730fa908c00eb6e414028,
+  iter1_terminal_marker=observed, marker_misses=0,
+  exit_status=0 (timeout 900s; a first 300s attempt timed
+  out mid post-halt phase -- the wire was already complete,
+  witness retained in the run-root).
+
+GOAL EVIDENCE (verbatim, carrier log
+kernel/logs/w25-mempolicy/carrier-release.host-smp1-m768.log
+-- the guest's own marks):
+  :32941 w25mp ini pid=1 ppid=0 ok=1
+  :32942+ w25mp gpd..all family -- every stage rc=-38 ok=1
+      (the -ENOSYS family; `gpd` armed the fork, every
+      later verdict branched on it)
+  :79911 w25mp all ini gpd gdf ... inh cnt ok=1 (the
+      presence-list aggregate)
+  :125406 w25mp done: ini=1 gpd=1 ... all=1 mp=22 sp=23
+      mb=15 ch=1 (leg-side census, strictly after
+      w25qc done: :125405)
+  :125414 [vmm_smoke] exiting; teardown via
+      SYS_PROCESS_EXIT
+
+FENCE STORY (the lane's ambient finding + resolution):
+  F-W25MP-1 -- at the first measure tip the merge unions
+  (+817 lines into linux_leg.rs) had pushed the baseline
+  FEATURED union to 188 PT_LOAD + 20 stack + DDENV =
+  demand 209 > the 208-slot radix-12 window at base 3888;
+  integrator resolved via domain_stack_pages 20 -> 18 +
+  limit 4094 -> 4096 (fence-exact, zero headroom). Lane
+  directive: union PT_LOAD delta = 0 required.
+  A per-stage literal-arm census measured +3 pages
+  (191/210, breach) -> rewritten to the COMPACT form:
+  packed `W25MP_STAGES` 43-name blob + `static
+  W25MP_CTRS: [AtomicU64; 47]` + shared prefix-scan arm
+  x2 sites (THR-line + tail-flush) + generic
+  `w25qc_dec_field` reuse + loop-driven done print.
+  Union ELF re-measured: 188 PT_LOAD (160+17+11) demand
+  207 vs baseline 189/208 -- DELTA -1, deterministic
+  sha256 bfbd4049b4d4c2501a48d02836f68bbbf27300367d09d2607d41f5908de6fa0d.
+  loader.rs mega-line graft records the HELD band.
+
+GATES (verbatim tails):
+  scoped pins: `cd /tmp && RUST_MIN_STACK=16777216
+    R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated>
+    cargo test --manifest-path
+    kernel/tests/r01a-host/Cargo.toml --lib r_w25_mempolicy`
+    -> test result: ok. 8 passed; 0 failed (13081
+    filtered out).
+  abi-freeze: `bash tools/check-abi-freeze.sh` ->
+    PASS (bound proof @ 3553a7e24ba7) (amendment-backed
+    drift): 8 drifted row(s) covered by 1 new marker(s)
+    PASS: no manifest-touching commits since latest
+    gated manifest commit -- provenance walk empty
+    PASS: frozen surface identical to committed manifest
+  vmm_smoke check: `cargo +nightly-2026-09-02 check -p
+    vmm_smoke --target x86_64-unknown-none --features
+    w22-virtio-console` -> clean (carrier build itself
+    compiled the same config before the run).
+  gcc persona: `gcc -static -nostdlib -ffreestanding
+    -fno-stack-protector -fno-pie -no-pie -Os -Wall
+    -Wextra` -> rc=0, ambient unused-static-fn warnings
+    only; init sha256
+    40522e06f3ade469d3212a2f270ad3e742e81477d492ba97a3cf6874b0964247
+    matches the packed init byte-exact.
+  pack determinism: pack script re-produces cpio sha256
+    dab5e5cc.. byte-exact vs the staged
+    target/linux-guest/initramfs.cpio.
+  rustfmt: `rustfmt --edition 2021 --check
+    kernel/tests/r01a-host/src/r_w25_mempolicy.rs` ->
+    clean.
+  US-ASCII: all authored files byte-clean (init.c,
+    uart.h, pack.sh, doc, pins).
+  r01a-host paired suite (base a742a967d worktree at
+    /tmp/w25mp-base vs this lane worktree; `cd /tmp` +
+    RUST_MIN_STACK=16777216 + R01A_HOST_REPO_ROOT=<wt>,
+    isolated CARGO_TARGET_DIRs):
+    BASE: test result: FAILED. 12065 passed; 994
+      failed; 22 ignored.
+    HEAD: test result: FAILED. 12067 passed; 1000
+      failed; 22 ignored (234.66s).
+    comm -13 (healed / base-only reds): 2 lines --
+      r_audit_merge12_w1::defect_am12_1_dup_loader_arm,
+      r_audit_merge31::defect_m_am31_1_loader_census_arm_stale
+      (the lane's loader.rs clause graft incidentally
+      satisfies the pinned fix-shapes).
+    comm -23 (head-only reds): 8 lines, ALL one class:
+      r_rev_w18_starve_bound, r_rev_w18_syscall_census,
+      r_rev_w19_net_traffic, r_rev_w19_probe_wedge,
+      r_rev_w19_reset_trampoline, r_rev_w19_rng_bind,
+      r_rev_w19_second_boot, r_rev_w19_vm_reset_op --
+      review_bookkeeping pins whose recorded TRACK-U /
+      bookkeeping state predates this lane's END row +
+      doc + sidecar (integrator-owned drift; every prior
+      lane's row lands the same wave). ZERO of the
+      stage_span/stack-provision/sha classes: the lane
+      held armed 3888..4096, 18 stack pages, and PT_LOAD
+      delta -1, so no armed literal moved.
+      The arithmetic reconciles exactly: 12065 base
+      passed - 8 drifted + 2 healed + 8 new green lane
+      pins = 12067 head; all 994 base reds shared save
+      the 2 healed; ZERO r_w25_mempolicy reds (8/8 lane
+      pins green).
+    artifacts committed in kernel/logs/w25-mempolicy/:
+      paired-suite-base.log, paired-suite-head.log,
+      failed-base.txt (994), failed-head.txt (1000),
+      headonly-comm.txt (8), healed-comm.txt (2).
+
+  zero kernel/src/shared/libveridian/pm committed
+  bytes: git diff confirms only .gitignore,
+  init/src/loader.rs (mega-line clause graft, +1/-1),
+  TRACK-U + docs/tracku/W25_MEMPOLICY.md,
+  kernel/tests/r01a-host/src/lib.rs (x4: MODS/ROWS/END
+  decl + expected_count cell re-arm 5_273 -> 5_292) +
+  r_w25_mempolicy.rs, vmm_smoke/src/linux_leg.rs (+63/-0
+  compact census), tools/linux-guest persona + header +
+  pack, and the lane logs.
