@@ -1,0 +1,283 @@
+w25-rseq lane -- carrier invocation + evidence record
+
+DISCLOSURE:
+  This file is the lane's own sidecar: it records the exact
+  runner invocation, the persona/carrier identities, the
+  staged feeds it did not consume, and the gate tails. The
+  carrier log itself lives beside it under
+  kernel/logs/w25-rseq/ (unignored per lane).
+
+TIMESTAMP: 2026-10-07 (UTC)
+RUNNER: devin session w25-rseq lane
+  (spawned by parent devin-d5e58cd3fe8b41a79e2534f1d62100d3;
+  session
+  https://app.devin.ai/sessions/583396249d5c42f4838a8f661e7f471d)
+BASE: origin/wave1/integration @ c04064bb5 (carries the
+  irq-kick-wedge fix -- the carrier ran UNPATCHED, no
+  local vm.rs workaround needed or allowed)
+BRANCH: feat/w25-rseq
+LANE: w25-rseq -- rseq(2) restartable-sequences
+  registration e2e in the guest; rseq(334) was never
+  called anywhere in the corpus (grep-verified: zero hits
+  in tools/, vmm_smoke/, kernel/tests/, docs/tracku/ --
+  the only `*RSEQ*` hits anywhere were the w25-membarrier
+  lane's `*_RSEQ` command names, which share nothing of
+  the rseq ABI but the name). True firsts: the
+  registration state machine (register/unregister/re-
+  register), the NULL-area inert-register divergence
+  between the guest kernel and the host probe, the
+  sig-as-stored-cookie semantics (wrong-sig register
+  succeeds; unregister demands the STORED cookie, -EPERM
+  on mismatch), the kernel's cpu_id_start/cpu_id/node_id/
+  mm_cid writeback read against getcpu, the
+  already-registered refusals (-EBUSY same-ptr /
+  -EINVAL different-ptr), the four-field reset to
+  RSEQ_CPU_ID_UNINITIALIZED, the fork-inherit semantics
+  (rseq_fork copies the registration; the child's COW
+  page carries the kernel-written cpu_id), and the
+  flexible-len door (len 64 registers).
+VERDICT: GREEN -- the full rseq surface exercised and
+  counted: the identity probe (ini pid=1 ppid=0 -- the
+  persona IS /init), the NULL-area door (nul rc=0 -- NULL
+  REGISTERS inertly on 6.6.14, the lane's kernel-version
+  divergence vs the host's synchronous -14), the len/
+  flags gates (lnl -22, flf -22), unregister-before-
+  register (unb -22), the cookie pair (bsg 0, ubd 0 +
+  rst=-1), register (reg 0 after the 0xdeadbeef sentinel
+  pre-write makes writeback provably observable), the
+  field writeback (cpu st=0 cp=0 nid=0 cid=0 gc=0), the
+  registered refusals (dbs -16, dbd -22), the unregister
+  contract (usg -1, unr 0 + rst=-1, uag -22), re-register
+  (rrg 0 cp=0), fork-inherit (frk inh=0 un=0 g64=0
+  pk=-16), teardown (cls 0), the ledger (cnt rq=15
+  crq=2 ch=1), the aggregate all ok=1; all 19 stage marks
+  + cnt/all + `w25rq done:` census all=1, ledger rq=15
+  crq=2 ch=1.
+
+GOAL EVIDENCE (verbatim, carrier log
+kernel/logs/w25-rseq/carrier-release.host-smp1-m768.log
+-- the guest's own marks, line-numbered):
+  :30205 w25xz printk-mute rc=1
+  :31120 w25xz echo-off n/a
+  :31892 w25xz mounts=0
+  :32950 w25rq ini pid=1 ppid=0 ok=1
+  :33831 w25rq nul rc=0 ok=1
+  :34757 w25rq lnl rc=-22 ok=1
+  :35683 w25rq flf rc=-22 ok=1
+  :36608 w25rq unb rc=-22 ok=1
+  :37490 w25rq bsg rc=0 ok=1
+  :38526 w25rq ubd rc=0 rst=-1 ok=1
+  :39407 w25rq reg rc=0 ok=1
+  :40773 w25rq cpu st=0 cp=0 nid=0 cid=0 gc=0 ok=1
+  :41699 w25rq dbs rc=-16 ok=1
+  :42625 w25rq dbd rc=-22 ok=1
+  :43528 w25rq usg rc=-1 ok=1
+  :44564 w25rq unr rc=0 rst=-1 ok=1
+  :45490 w25rq uag rc=-22 ok=1
+  :46481 w25rq rrg rc=0 cp=0 ok=1
+  :47826 w25rq frk inh=0 un=0 g64=0 pk=-16 ok=1
+  :48708 w25rq cls rc=0 ok=1
+  :49854 w25rq cnt rq=15 crq=2 ch=1 ok=1
+  :52871 w25rq all ini=1 nul=1 lnl=1 flf=1 unb=1 bsg=1
+         ubd=1 reg=1 cpu=1 dbs=1 dbd=1 usg=1 unr=1 uag=1
+         rrg=1 frk=1 cls=1 ok=1
+  :98360 [vmm_smoke] w25rq done: ini=1 nul=1 lnl=1 flf=1
+         unb=1 bsg=1 ubd=1 reg=1 cpu=1 dbs=1 dbd=1 usg=1
+         unr=1 uag=1 rrg=1 frk=1 cls=1 cnt=1 all=1 rq=15
+         crq=2 ch=1
+  :98371 [vmm_smoke] exiting; teardown via
+         SYS_PROCESS_EXIT
+  What the wire proves, stage by stage:
+    ini  -- pid=1 ppid=0 persona boot (the w25xz hush
+            preamble mounts devtmpfs/proc/sysfs and mutes
+            printk before the first counted mark).
+    nul  -- rseq(NULL, 32, 0, SIG) -> 0 ON THIS GUEST:
+            NULL is 32-aligned and access_ok is a range-
+            only check (0+32 < TASK_SIZE), so the NULL
+            area registers inertly -- current->rseq stays
+            NULL and the deferred writeback's SIGSEGV is
+            swallowed by pid-1. The 6.8.0-1061-aws host
+            probes -14 for the same call (its tree faults
+            the area synchronously inside sys_rseq); the
+            divergence is recorded verbatim in
+            host-probe.log's post-carrier addendum.
+    lnl  -- len 16 < ORIG_RSEQ_SIZE 32 -> -EINVAL.
+    flf  -- a non-unregister flag bit -> -EINVAL.
+    unb  -- unregister-before-register -> -EINVAL (the
+            branch checks current->rseq != rseq ||
+            !current->rseq).
+    bsg  -- register under sig 0xdeadbeef -> 0: sig is
+            stored verbatim, never compared to the
+            0x53053053 ABI constant.
+    ubd  -- unregister under the STORED wrong cookie -> 0;
+            rst=-1 is the kernel's cpu_id reset to
+            RSEQ_CPU_ID_UNINITIALIZED on the persona's own
+            page.
+    reg  -- the clean register -> 0 (after a 0xdeadbeef
+            sentinel pre-write makes the kernel's
+            writeback provably observable, not leftover
+            zeros).
+    cpu  -- field readback: st=0 cp=0 nid=0 cid=0 gc=0 --
+            cpu_id_start/cpu_id equal getcpu()'s cpu on
+            the 1-vCPU guest and were kernel-written over
+            the sentinel.
+    dbs  -- same ptr + same len + same sig -> -EBUSY.
+    dbd  -- a different ptr -> -EINVAL (mismatches
+            current->rseq before the sig check runs).
+    usg  -- unregister wrong cookie -> -EPERM.
+    unr  -- unregister -> 0; rst=-1 the reset.
+    uag  -- unregister again -> -EINVAL (cleared).
+    rrg  -- re-register -> 0; cp=0 live writeback again.
+    frk  -- fork-inherit: inh=0 (the child's inherited
+            kernel-written cpu byte), un=0 (child
+            unregisters its own state), g64=0 (child
+            re-registers with len 64 -- the flexible-len
+            door: len!=32 is legal when aligned and >=
+            offsetof(end)=28), pk=-16 (the parent's
+            post-join same-ptr re-register -> -EBUSY:
+            the child's unregister never touched the
+            parent's registration). The child writes
+            three longs to a pipe and sys_exit()s --
+            single COM1 writer discipline.
+    cls  -- teardown unregister -> 0.
+    cnt  -- the call ledger: rq=15 parent rseq calls,
+            crq=2 child rseq calls, ch=1 child created.
+    all  -- every stage verdict 1, aggregate ok=1.
+
+PERSONA:
+  tools/linux-guest/src/w25-rseq-init.c +
+  tools/linux-guest/src/w25-rseq-uart.h (over the shared
+  w25-proc-uart.h + w25-pt-uart.h), built -static
+  -nostdlib by tools/linux-guest/pack-w25-rseq-initramfs.sh
+  (mode 100755).
+  init ELF sha256
+  4dbb6ebbfe646392e6d3c59f7427c06b2766abe46806247595626fb23421b1c5
+  initramfs.cpio sha256
+  d5d47dea250602e3a78de5120c4d50986d376a283d85463f880652ee07d8a4c5
+  initramfs census (newc members, verbatim pack listing):
+    dev/  proc/  sys/  init  dev/console  dev/null
+    dev/ttyS0  dev/zero  TRAILER!!!
+  FEATURED union ELF (the carrier binary, verbatim
+  RUSTFLAGS rebuild on this lane tree) sha256
+  12b02e41823346c6201ae03617819a3ba64a0156f01dbff93e55bb32c1eb30dc
+  -- 181 PT_LOAD pages (153+17+11) = demand 198 -> loader
+  band armed 3888..4086 (limit: 4086) in the mega-line
+  `Re-aim (w25-rseq, FEATURED re-measure)` clause.
+
+CARRIER INVOCATION (verbatim):
+  sudo -n chmod 666 /dev/kvm;
+  VMM_SMOKE_FEATURES=w22-virtio-console
+  tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+    --cpu host --smp 1 --memory 768 --release
+    --timeout 900 --run-root /tmp/w25rq-runroot
+    --log kernel/logs/w25-rseq/carrier-release.host-smp1-m768.log
+  The pack step runs BEFORE staging the payload pair (this
+  lane packed initramfs.cpio into target/linux-guest/ and
+  cp'd kernel/payloads/linux/bzImage beside it; the runner
+  cp's target/linux-guest/{bzImage,initramfs.cpio} into
+  target/ then tar-stages them).
+  QEMU: qemu-system-x86_64 -accel kvm -cpu host -m 768M
+  -smp 1 -serial stdio -no-reboot -no-shutdown + OVMF
+  pflash; terminal marker observed, marker_misses=0,
+  exit_status=0, log sha256
+  07a8fece312af8d3d345b87023d80a0a19af310ea1a4850fdd1aac61a236d4fb.
+  smp 1 is the lane's own choice: the measured object is
+  the registration state machine + fork-inherit, which
+  need exactly one vCPU (every cpu readback asserts 0);
+  no ordering story wants a second CPU.
+  Ordering followed the recorded lesson: measure -> re-aim
+  -> run -- the census arms landed in linux_leg.rs and the
+  band was re-aimed to 4086 BEFORE this carrier pass, so
+  the union ELF staged clean (demand 198 <= armed band's
+  headroom). The persona's verdict taxonomy was
+  host-probed on 6.8.0-1061-aws under
+  `sudo unshare --fork --pid --mount-proc` BEFORE the
+  guest run (kernel/logs/w25-rseq/host-probe.log:
+  nul32 -14 / nul0 -22 / badptr -22 / len16 -22 /
+  len0a -22 / fl10 -22 / unb -22 / unbb -22 / badsg 0 /
+  dbs -16 / unrws -1 / unrgd 0 / post-unreg cpu -1 /
+  reg 0 / cpu readback == getcpu / dbd2 -22 / usg -1 /
+  unr 0 / uag -22 / rrg 0 / fork-inherit + len-64 door
+  both 0) and cross-verified against kernel/rseq.c --
+  upstream v6.6 and v6.8 are byte-identical; the guest's
+  6.6.14 ran the same wire field-for-field except the
+  nul door, whose divergence the addendum records.
+
+  ONE MEASURED DIVERGENCE rode the contract honestly
+  (the FIRST carrier run caught it -- `w25rq nul rc=0
+  ok=0` then `w25rq fail nul`, the emit-then-fail
+  discipline working as designed):
+    the guest's 6.6.14 registers a NULL area inertly
+    (rc=0): align gate passes, access_ok is a range-only
+    check, current->rseq stores NULL -- a no-op vs the
+    never-registered state, and the deferred writeback's
+    force_sigsegv is swallowed by pid-1. The Ubuntu
+    6.8.0-1061-aws host faults the area synchronously
+    at syscall time (-14; an aligned-but-unmapped
+    0x1000 probes -14 too). The persona asserts the
+    guest-probed 0; host-probe.log records both.
+  The sig-cookie and flexible-len facts stand on both
+  kernels verbatim: register stores sig without
+  comparing it to 0x53053053 (bsg 0 host + guest), and
+  len 64 registers (child reg64=0 host + guest).
+  The census machinery stayed honest throughout -- no
+  `w25rq fail` mark ever emitted on the final run, so
+  no stage field can alias an abort.
+
+FOREIGN STAGED FEEDS:
+  The carrier stages a UART input feed for the
+  w22-virtio-console persona; this lane's persona opens
+  /dev/ttyS0 ONLY for the TCSETS echo-off during hush()
+  and never reads the console -- delivered-and-unconsumed,
+  inert by construction. Recorded, not asserted. The
+  sibling lanes' mark-driven censuses print all-zero on
+  this run -- honest zeros: the wire never saw their
+  marks under this persona, exactly the counter
+  convention's meaning.
+
+GATES:
+  go/ack emit gate: every counted `w25rq <stage> ` mark is
+  emitted AFTER the stage's rc/verdict check inside the
+  persona (marks carry the verbatim rc -- a -EINVAL prints
+  as itself). Single COM1 writer: the forked child writes
+  only its three longs to a pipe and sys_exit()s -- every
+  mark emits from the main flow (emit-after-check: no COM1
+  write can precede its own verdict). The census arms
+  count the mark literal at both the THR-line and
+  tail-flush sites; the done line counts each stage
+  exactly once.
+  staged feeds: proven inert above.
+  rustfmt: `rustfmt --edition 2021` on the authored
+  kernel/tests/r01a-host/src/r_w25_rseq.rs only (never
+  cargo fmt, never on shared/upstream files) -- clean.
+  US-ASCII: all authored files scan zero non-ASCII bytes.
+  abi-freeze: `bash tools/check-abi-freeze.sh` PASS --
+  `PASS: frozen surface identical to committed manifest
+  (regen provenance verified)`.
+  cargo check: `cargo +nightly-2026-09-02 check -p
+  vmm_smoke --target x86_64-unknown-none --features
+  w22-virtio-console` clean (3 pre-existing warnings
+  only).
+  FEATURED vmm_smoke build: the verbatim RUSTFLAGS union
+  ELF rebuild Finished clean (sha 12b02e41.. recorded
+  above and in the loader clause).
+  gcc persona rebuild: `gcc -static -nostdlib
+  -ffreestanding -fno-stack-protector -fno-pie -no-pie -Os
+  -Wall -Wextra` clean on the authored files (shared-header
+  unused-function warnings only, as every lane carries);
+  emitted init sha256 4dbb6ebb.. matches the packed init
+  byte-exact.
+  pack determinism: the pack script re-produces cpio
+  sha256 d5d47dea.. byte-exact vs the staged
+  target/linux-guest/initramfs.cpio.
+  r01a-host paired suite (base c04064bb5 worktree vs HEAD
+  working tree, `cd /tmp` + RUST_MIN_STACK=16777216 +
+  R01A_HOST_REPO_ROOT=<wt>, isolated CARGO_TARGET_DIRs):
+  __PAIRED__
+  zero kernel/src/shared/libveridian/pm committed bytes:
+  git diff confirms only .gitignore, init/src/loader.rs
+  (the armed cell's limit + the mega-line clause), TRACK-U
+  + docs, kernel/tests/r01a-host/src/lib.rs (x3) +
+  r_w25_rseq.rs, vmm_smoke/src/linux_leg.rs (census arms
+  + helper + print), tools/linux-guest/ persona + pack,
+  and the lane logs touched.

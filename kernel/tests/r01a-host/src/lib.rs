@@ -12519,6 +12519,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_pthread", /* Re-aim (w25-pthread): this lane's pin mod admitted sorted */
         "r_w25_ptrace", /* Re-aim (w25-ptrace): this lane's pin mod admitted sorted */
         "r_w25_rlimit_rusage", /* Re-aim (w25-rlimit-rusage): this lane's pin mod admitted sorted */
+        "r_w25_rseq", /* Re-aim (w25-rseq): this lane's pin mod admitted sorted */
 
         "r_w25_rtc_wallclock", /* Re-aim (w25-rtc-wallclock): this lane's pin mod admitted sorted */
         "r_w25_sched", /* Re-aim (w25-sched): this lane's pin mod admitted sorted */ /* Re-aim (corr-w25-sched): F-W25SD-REV-2 -- seat re-sorted from admission order (was after seccomp) */
@@ -13622,6 +13623,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-rlimit-rusage |", /* Re-aim (w25-rlimit-rusage): this lane's ledger row admitted sorted */
         "| w25-rlimit-rusage-rev |", /* Re-aim (rev-w25-rlimit-rusage): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-rlimit-rusage |", /* Re-aim (corr-w25-rlimit-rusage): corr ledger row admitted (pair-adjacent to the rev row) */
+        "| w25-rseq |", /* Re-aim (w25-rseq): this lane's ledger row admitted sorted */
         "| w25-rtc-wallclock |", /* Re-aim (w25-rtc-wallclock): this lane's ledger row admitted sorted */
         "| w25-rtc-wallclock-rev |", /* Re-aim (rev-w25-rtc-wallclock): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-sched |", /* Re-aim (w25-sched): this lane's ledger row admitted sorted */ /* Re-aim (corr-w25-sched): F-W25SD-REV-2 -- seat re-sorted from admission order (was after seccomp) */
@@ -27011,3 +27013,25 @@ pub mod r_w25_membarrier;
 // successor_admits hatch.
 /* Re-aim (irq-kick-wedge-fix): this lane's END decl */
 pub mod r_fix_w25_irq_kick_wedge;
+
+// w25-rseq: the FIRST dedicated rseq(2) surface as the
+// measured object in the guest -- nr 334 never called
+// anywhere in the corpus (the membarrier lane's RSEQ
+// commands proved the door's membarrier side only). The
+// persona (tools/linux-guest/src/w25-rseq-init.c over
+// w25-rseq-uart.h + the frozen w25-proc-uart.h +
+// w25-pt-uart.h, -nostdlib so no glibc pre-registration)
+// walks the refusal taxonomy -> the sig-as-cookie doors
+// -> the register/readback/EBUSY/EPERM/unregister-reset
+// state machine -> the fork-inherit door; the leg counts
+// nineteen w25rq marks plus the rq/crq/ch ledger fields.
+// Evidence kernel/logs/w25-rseq/ (host-probe.log on
+// 6.8.0-1061-aws + carrier log); pins
+// kernel/tests/r01a-host/src/r_w25_rseq.rs; sidecar
+// kernel/logs/solo-integration/w25-rseq.cmd.txt;
+// gitignore !kernel/logs/w25-rseq/**/*.{log,txt}.
+// TRACK-U +1 END row | w25-rseq |. Decl at END -- every
+// prior END-reaching reader carries the successor_admits
+// hatch.
+/* Re-aim (w25-rseq): this lane's END decl */
+pub mod r_w25_rseq;

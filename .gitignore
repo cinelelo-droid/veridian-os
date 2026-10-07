@@ -1895,6 +1895,11 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/w25-membarrier/.
 !kernel/logs/w25-membarrier/**/*.log
 !kernel/logs/w25-membarrier/**/*.txt
+# w25-rseq lane gate logs (paired suite tails +
+# attribution comms + carrier/probe tails) under
+# kernel/logs/w25-rseq/.
+!kernel/logs/w25-rseq/**/*.log
+!kernel/logs/w25-rseq/**/*.txt
 # fix-w25-irq-kick-wedge lane's wedge reproduction + bisection +
 # fixed-verification carrier logs and gate tails (see
 # kernel/logs/irq-kick-wedge/).
