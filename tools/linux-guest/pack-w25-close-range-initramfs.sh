@@ -4,8 +4,9 @@
 # is a busybox shell, so the lane ships a tiny static init
 # that runs the nr 436 door smoke (empty/single/not-in-range/
 # unbounded range), the EINVAL refusals (fd>max_fd, the
-# UNMARKED|CLOEXEC|high-bit flag words), the CLOEXEC flag-mark
-# leg (close_range CLOEXEC + the exec'd-instance bitmap
+# bit-0/bit-3/bit-31 flag words 0x1/0x8/0x80000000), the
+# CLOEXEC flag-mark leg (close_range CLOEXEC + the
+# exec'd-instance bitmap
 # verifier), the UNSHARE legs (single-fd and the CLONE_FILES
 # sibling shared-table unshare with a 1-byte pipe verdict),
 # the dup2 recycle leg, and the destructive closes (the

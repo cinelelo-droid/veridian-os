@@ -245,3 +245,30 @@ reds attributable to this lane.
 - The `nid` "not-in-range repeat" phrasing -- the stage is a
   repeat close on a dead-but-in-range element; loose but
   defensible naming, not falsified. Not a finding.
+
+## Corrective addendum (corr-w25-close-range)
+
+Written after the findings above; nothing in them was
+edited. Lane `corr/w25-close-range` off `wave1/integration`
+tip `e6d787b1d` (this review's own merge tip); pin file
+`kernel/tests/r01a-host/src/r_corr_w25_close_range.rs`;
+corr doc `docs/tracku/CORR_W25_CLOSE_RANGE.md`.
+
+| id | status | closure |
+|---|---|---|
+| F-W25CR-REV-1 | CLOSED | All four surfaces now narrate mark-not-kill: the lane doc `fok` bullet, the TRACK-U `| w25-close-range |` impl row, the impl pin's `//!` header, and host-probe.log now read UNSHARE|CLOEXEC unshares the table and marks fd 9 FD_CLOEXEC -- fd 9 stays open (wire `g9=1`) until the exec'd instance drops the marked pair (`exc m=0000043f`). The "kills fd 9" / "UNSHARE|CLOEXEC kill" / "combo kill" / "fd9 dead" phrasings are gone. |
+| F-W25CR-REV-2 | CLOSED | All four surfaces now record the true clean-tip measure: 188 PT_LOAD (160+17+11) demand 207 at the named tip `2dcf8d5df` (sha256 `bfbd4049..` -- the identical ELF rev-w25-mempolicy recorded), with the union's ZERO PT_LOAD growth (sha256 `5447221a..` byte-exact) standing in place of the invented LOAD1/LOAD3 delta -- loader.rs clause-text inside the `limit: 4096` mega-line (the armed literal itself untouched -- the band was already right), the impl sidecar fence paragraph + an explicit heal note, the TRACK-U impl row, and host-probe.log. Note on the defect pin: `defect_F_w25cr_rev2_baseline_falsified`'s loader.rs re-anchors are unsatisfiable post-fix -- `!loader.contains("184 PT_LOAD")` and `!loader.contains("demand 203")` needle foreign lanes' own honest provenance clauses (the ext-cfgspace union's true 184/203 measure, the w25-aio + w25-perf-event demand-203 records, the corr-w25-perf-event F-7 heal note). The pin stays red at both ends by construction -- integrator-owned (same class as corr-w25-acct's `!leg.contains("w25sh")` re-anchor); the finding's actual surfaces are verified cured and every surviving occurrence is re-derived as foreign in `corr_rev2_true_baseline_healed`. |
+| F-W25CR-REV-3 | CLOSED | host-probe.log's post-exec line now names both marked fds -- "the CLOEXEC-marked pair fd8 (cem) and fd9 (fok) is gone" (both drop from `exc m=0000043f`); the 2 extra opens are attributed to the usf leg alone (strace f1=5 f2=6; exc contributes zero opens); the pack header names the real bit-0/bit-3/bit-31 flag words `0x1/0x8/0x80000000` instead of the coined "UNMARKED". |
+
+Defect pins: `kernel/tests/r01a-host/src/r_rev_w25_close_range.rs`
+frozen verbatim -- `defect_F_w25cr_rev1_fok_kill_narrative` and
+`defect_F_w25cr_rev3_evidence_slips` flip green on the healed
+surfaces; `defect_F_w25cr_rev2_baseline_falsified` stays red at
+both ends (born-broken loader.rs re-anchors, classified above);
+the review file was never touched.
+
+Paired gates in `kernel/logs/corr-w25-close-range/`; verbatim
+tails in `kernel/logs/solo-integration/corr-w25-close-range.cmd.txt`.
+No carrier re-run was owed: every heal lands on
+record/narrative surfaces and the union measure was already
+honest (PT_LOAD delta 0 -- the FENCE directive).

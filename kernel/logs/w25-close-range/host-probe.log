@@ -64,13 +64,16 @@ Reading the columns:
 - nrg: close_range(100,200,0) empty high range -> 0.
 - inv/fnb/fb8/fbh/f40: close_range(9,3,0) and the flag words
   0x1 / 0x8 / 0x80000000 / CLOSE_RANGE_*|0x40 -> all -EINVAL.
-- fok: close_range(9,9, UNSHARE|CLOEXEC) -> 0; fd9 dead.
+- fok: close_range(9,9, UNSHARE|CLOEXEC) -> 0; fd9 stays
+  open, marked FD_CLOEXEC on the caller's now-unshared
+  table (g9=1 -- the exec'd instance drops it).
 - cem: close_range(8,8,CLOEXEC) -> 0; fd8 still open but now
   cloexec-marked (g8=1 alive in the caller, dropped at exec).
 - exc: exec'd-instance verifier -- child execve's a copy of
   the probe and reports its fd bitmap; 0x43f = fds
-  {0,1,2,3,4,5,10} open post-exec: the CLOEXEC-marked fd8 is
-  gone, the unmarked pool members + pipes survived.
+  {0,1,2,3,4,5,10} open post-exec: the CLOEXEC-marked pair
+  fd8 (cem) and fd9 (fok) is gone, the unmarked pool
+  members + pipes survived.
 - ush: close_range(3,3,UNSHARE) plain -> 0, fd3 dead.
 - usf: the shared-table leg -- clone(CLONE_FILES) sibling
   then the child close_range(5,6,UNSHARE) unshared ITS copy;
@@ -161,7 +164,8 @@ Strace ledger (door-for-door vs the cnt mark):
   (children never emit on COM1; their doors land in the
   strace only).
 - open("/dev/null") : 13 == cnt op=13 (8 pool + 3 r0
-  recycle + 2 in the exc/usf legs).
+  recycle + 2 in the usf leg -- its f1/f2 opens; exc
+  contributes zero opens).
 - clone/fork doors: ch=2 children (fork for the exc leg,
   clone(CLONE_FILES) for the usf leg) == cnt ch=2.
 
@@ -169,9 +173,12 @@ Union ELF measure (radix-12 fence)
 ----------------------------------
 Baseline (tip 2dcf8d5df, agent.ld-linked, --features
 w22-virtio-console, readelf per-segment ceil page-span):
-157 + 17 + 10 = 184 PT_LOAD pages; +18 stack +1 DDENV =
-demand 203.
+160 + 17 + 11 = 188 PT_LOAD pages; +18 stack +1 DDENV =
+demand 207 (sha256 bfbd4049.. -- the identical ELF
+rev-w25-mempolicy recorded at this same commit).
 Lane union (with the W25CR grafts): 160 + 17 + 11 = 188
-PT_LOAD pages; demand 207 (sha256 5447221a..). The armed
+PT_LOAD pages; demand 207 (sha256 5447221a..) -- ZERO
+PT_LOAD growth vs the true baseline; the census machinery
+absorbed in existing slack. The armed
 band 3888..4096 (INIT_ROOT_SLOTS=4096) HOLDS fence-exact --
 207 <= 208 slots.
