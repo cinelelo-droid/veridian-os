@@ -214,7 +214,8 @@ mod tests {
     /// The CARRIER-STACK FIX record: the ~17-page fault depth
     /// is honest (cr2 0x7ffffffdfff0 sits 0x11010 bytes under
     /// stack top 0x7fffffff0000 = 17.0 pages deep on the
-    /// 16-page band), the arm is 20 pages at tip, the budget
+    /// 16-page band), the arm is 18 pages at tip (integrator
+    /// re-aim 20 -> 18 at the ext-cfgspace fence union), the budget
     /// literal tracks it, and all six sibling re-aims carry
     /// provision literals with Re-aim tags.
     #[test]
@@ -225,11 +226,11 @@ mod tests {
             .expect("vmm_smoke stack arm");
         let after = &loader[arm..arm + 120];
         assert!(
-            after.contains("{\n        20\n"),
-            "vmm_smoke arm must return 20 at tip"
+            after.contains("{\n        18\n"),
+            "vmm_smoke arm must return 18 at tip" /* heal (integrator, ext-cfgspace union): provision re-aimed 20 -> 18 for the radix-12 fence */
         );
         let leg = read_anchor(LEG_RS);
-        assert!(leg.contains("const DOMAIN_STACK_BUDGET: u64 = 20 * 4096;"));
+        assert!(leg.contains("const DOMAIN_STACK_BUDGET: u64 = 18 * 4096;"));
         // The fault-depth arithmetic this review re-derived:
         // stack top - cr2 = 0x7fffffff0000 - 0x7ffffffdfff0
         // = 0x10010 = 65,552 B -- 16 bytes into page 17 of
@@ -237,7 +238,10 @@ mod tests {
         // ~17-page figure (the chain needed a 17th page).
         assert_eq!(0x7fffffff0000u64 - 0x7ffffffdfff0u64, 0x10010);
         // Six sibling re-aims: all provision literals with
-        // the Re-aim tag.
+        // the Re-aim tag. Heal (integrator): the ext-cfgspace
+        // union re-aimed every site 20 -> 18 pages, so the
+        // surviving tags are the integrator's successor
+        // re-aims at the same counts.
         for (f, count) in [
             ("kernel/tests/r01a-host/src/r_audit_merge24.rs", 2usize),
             ("kernel/tests/r01a-host/src/r_corr_w22_blk_persist.rs", 1),
@@ -248,7 +252,7 @@ mod tests {
         ] {
             let pin = read_anchor(f);
             assert_eq!(
-                pin.matches("Re-aim (w25-quotactl)").count(),
+                pin.matches("Re-aim (integrator, ext-cfgspace union)").count(),
                 count,
                 "{f} re-aim tag count drifted"
             );

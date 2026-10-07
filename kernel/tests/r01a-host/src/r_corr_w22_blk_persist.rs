@@ -210,7 +210,10 @@ mod tests {
     /// The authored diffs are re-derived off the linux leg
     /// and the committed log: linux_leg.rs carries the
     /// `reboot=t` CMDLINE append and the
-    /// `DOMAIN_STACK_BUDGET: u64 = 16 * 4096` literal, and
+    /// `DOMAIN_STACK_BUDGET` literal (provision value tracks
+    /// the armed domain stack; re-aimed 16 -> 20 -> 18 pages by
+    /// the w25-quotactl wedge fix and the ext-cfgspace fence
+    /// union), and
     /// both committed `Command line:` lines (:17057 boot-1,
     /// :95937 boot-2) carry the append. The sidecar SCOPE
     /// block now names both diffs.
@@ -220,7 +223,7 @@ mod tests {
         assert!(leg.contains("reboot=t"), "leg lost reboot=t");
         assert!(
             leg.contains("const DOMAIN_STACK_BUDGET: u64 = 18 * 4096;"), /* Re-aim (integrator, ext-cfgspace union): provision 20 -> 18, fence bound */
-            "leg lost the 16-page budget"
+            "leg lost the stack budget"
         );
         let log = read_anchor(CARRIER_LOG);
         assert_eq!(
