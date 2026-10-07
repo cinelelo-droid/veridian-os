@@ -70,9 +70,11 @@ mod tests {
     const CORR_W22_PIN: &str = "kernel/tests/r01a-host/src/r_corr_w22_blk_persist.rs";
     const UAPI_QUOTA_H: &str = "/usr/include/linux/quota.h";
     const MARK: &str = "corr-w25-quotactl";
-    /// `git merge-base HEAD origin/wave1/integration` at lane
-    /// author time: the integration tip this branch sits on.
-    const MERGE_BASE: &str = "a742a967d800386ec258da9be3409b6d66310561";
+    /// `git merge-base HEAD origin/wave1/integration` at merge
+    /// time: the integration tip this lane lands on (mempolicy
+    /// landed mid-flight).
+    /* Re-aim (integrator, w25-mempolicy union): merge-base a742a967d -> 0db9fce9b */
+    const MERGE_BASE: &str = "0db9fce9b7946e9b7b6fe0997225369c78542072";
 
     /// The `| <lane> |` row of the TRACK-U ledger.
     fn tracker_row<'a>(tracker: &'a str, lane: &str) -> &'a str {
