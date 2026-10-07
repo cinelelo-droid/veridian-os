@@ -163,12 +163,99 @@ FROZEN-PIN CLASSIFICATION (integrator-owned, not
 PAIRED ATTRIBUTION (sorted FAILED-name comm,
   verbatim; full suite logs + sorted FAILED lists
   under kernel/logs/corr-w25-pkeys/):
-  TBD -- filled by the paired run (this file's first
-  commit precedes the worktree runs per lane
-  convention).
+  base: /tmp/corr-w25pk-base detached @ 481acf838 --
+    12189 passed / 1012 failed (230.64s)
+  head: corr/w25-pkeys committed tip cf4bff236 --
+    12165 passed / 1045 failed (252.64s)
+  base-only (healed), 6:
+    r_corr_w25_fadvise::tests::corr_bookkeeping
+    r_corr_w25_getrandom::tests::corr_bookkeeping
+    r_rev_w25_pkeys::tests::defect_F_w25pk_rev3_ein_inheritance
+    r_rev_w25_pkeys::tests::defect_F_w25pk_rev4_guest_labels
+    r_rev_w25_pkeys::tests::defect_F_w25pk_rev5_stage_narrative
+    r_rev_w25_pkeys::tests::defect_F_w25pk_rev6_uncounted_pair
+  (the four defect heals are this lane's F-3/F-4/F-5/
+  F-6 closures -- red at base, green at head. The
+  F-2 defect pin is green at BOTH ends via the
+  integrator's merge-time heal and never enters the
+  comm; the F-1 defect pin is red at BOTH ends --
+  born-contradictory under the frozen span, see the
+  classification above. The two
+  corr_w25_{fadvise,getrandom} corr_bookkeeping
+  heals are ambient: prior-lane bookkeeping pins
+  whose END-admit checks went green when this
+  lane's END row/decl landed -- no defect closure
+  owed them.)
+  head-only (successor-scope), 39:
+    r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+    r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+    r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+    r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+    r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+    r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+    r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+    r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+    r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+    r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes
+    r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+    r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+    r_corr_w25_futex::tests::corr_scope_declared_surfaces
+    r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+    r_corr_w25_madvise::tests::corr_scope_record_surfaces_only
+    r_corr_w25_quotactl::tests::corr_rev1_stage_span_healed_at_tip
+    r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+    r_corr_w25_sched::tests::corr_scope_zero_production_bytes
+    r_corr_w25_scm_rights::tests::corr_scope_record_surfaces_only
+    r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+    r_rev_w15_blk_mount::tests::zero_production_bytes
+    r_rev_w15_exception_delivery::tests::zero_production_bytes_rederived
+    r_rev_w15_net_bind::tests::zero_production_bytes_rederived
+    r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+    r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+    r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+    r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+    r_rev_w21_console_open::tests::zero_unowned_production_bytes
+    r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+    r_rev_w25_file_mmap::tests::impl_scope_zero_production
+    r_sweep_ext_virtq::tests::t::scope_declared_surfaces
+    r_w24_http_complete::tests::lane_scope_is_evidence_only
+    r_w25_enum6_fixes::tests::scope_vmm_smoke_limited_to_proven_site
+    r_w25_vcpu_inject::tests::scope_zero_production_bytes
+  (the 23 corr_scope_*/records-domain pins + the 12
+  zero_(unowned_)production_bytes*/impl_scope/
+  lane_scope/scope_declared pins +
+  scope_vmm_smoke_limited_to_proven_site +
+  corr_rev1_stage_span_healed_at_tip are frozen-
+  scope/self-purity pins that cannot name a
+  successor lane's files, tripped by construction on
+  this lane's new docs/TRACK-U/lib.rs/kernel-tests/
+  logs entries plus its REAL production bytes --
+  representative panic strings: "corr lane authored
+  init bytes", "corr lane authored production
+  bytes", "reviewed-lane byte touched", "rev lane
+  touched production path" -- all integrator-owned,
+  re-healing at merge. Zero own-authored
+  regression: all nine r_corr_w25_pkeys pins are
+  green at head.)
 
 GATES (verbatim tails):
-  * `pkeys` filter suite -- TBD (paired run)
+  * `pkeys` filter at head: 33/34 green -- impl
+    r_w25_pkeys 8/8, rev r_rev_w25_pkeys 16/17 (the
+    one red is the born-contradictory F-1 defect
+    pin, classified above), corr r_corr_w25_pkeys
+    9/9
+  * paired base-vs-head `r01a-host --lib` (the
+    attribution above): base `test result: FAILED.
+    12189 passed; 1012 failed; 19 ignored; 0
+    measured; 0 filtered out; finished in
+    230.64s` / head `test result: FAILED. 12165
+    passed; 1045 failed; 19 ignored; 0 measured; 0
+    filtered out; finished in 252.64s`
   * FEATURED union rebuild (verbatim dispatch
     RUSTFLAGS, --features w22-virtio-console): two
     rebuilds, identical sha256
@@ -179,9 +266,16 @@ GATES (verbatim tails):
     1 DDENV = demand 208 <= 208 fence-exact. Full
     receipt kernel/logs/corr-w25-pkeys/
     elf-remeasure.txt. PASS
-  * `bash tools/check-abi-freeze.sh` -- TBD (paired
-    run)
-  * persona compile -- TBD
+  * `bash tools/check-abi-freeze.sh` -- PASS (exit 0;
+    "all 74 manifest-touching transition(s) since
+    latest gated manifest commit 3bb2feb4a4e3 are
+    amendment-covered"; "frozen surface identical to
+    committed manifest (regen provenance verified)")
+  * persona compile -- `gcc -static -nostdlib
+    -ffreestanding -fno-stack-protector -fno-pie
+    -no-pie -Os -Wall -Wextra` on
+    tools/linux-guest/src/w25-pkeys-init.c: PASS
+    (pre-existing unused-function warnings only)
   * `rustfmt +nightly-2026-09-02 --edition 2021` on
     kernel/tests/r01a-host/src/r_corr_w25_pkeys.rs
     -- clean
