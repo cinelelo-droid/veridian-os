@@ -521,7 +521,7 @@ mod tests {
             "kernel/tests/r01a-host/src/r_w25_syncfs.rs",
         ] {
             let pin = read_anchor(path);
-            for stale in ["\"limit: 4075\"", "\"limit: 4076\"", "\"limit: 4077\"", "\"limit: 4079\"", "\"limit: 4080\"", "\"limit: 4081\"", "\"limit: 4083\"", "\"limit: 4085\"", "\"limit: 4087\""] {
+            for stale in ["\"limit: 4075\"", "\"limit: 4076\"", "\"limit: 4077\"", "\"limit: 4079\"", "\"limit: 4080\"", "\"limit: 4081\"", "\"limit: 4083\"", "\"limit: 4085\"", "\"limit: 4087\"", "\"limit: 4086\""] {
                 if pin.contains(stale) {
                     assert!(
                         /* heal (integrator, w25-statx union tip): the live
