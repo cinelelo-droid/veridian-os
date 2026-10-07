@@ -88,20 +88,24 @@ mod tests {
         })
     }
 
-    /// `git merge-base HEAD origin/wave1/integration`.
+    /// The lane's own window is pinned literally (the
+    /// head-relative class): `git merge-base HEAD
+    /// origin/wave1/integration` resolves to HEAD itself once
+    /// this lane is merged, which would empty every
+    /// `base..HEAD` delta these guards re-derive. Base = the
+    /// integration tip this lane branched off (`8f858235b`
+    /// -- the rev-w25-rseq heal tip); head = this lane's
+    /// last commit `LANE_HEAD`. /* heal (integrator,
+    /// w25-iommu2-fixes union tip): literal window per the
+    /// r_corr_w25_vfs_links pattern */
+    const LANE_HEAD: &str = "98899b961e0d58c08bea64ad995fcc7dd821e233";
     fn merge_base() -> String {
-        let out = Command::new("git")
-            .args(["merge-base", "HEAD", "origin/wave1/integration"])
-            .current_dir(repo_root())
-            .output()
-            .unwrap();
-        assert!(out.status.success());
-        String::from_utf8(out.stdout).unwrap().trim().to_string()
+        "8f858235baedacc979a2a958ef005b2b9c6a5178".to_string()
     }
 
-    /// `git diff --name-only <base>..HEAD -- <paths>`.
+    /// `git diff --name-only <base>..<LANE_HEAD> -- <paths>`.
     fn diff_names(base: &str, paths: &[&str]) -> Vec<String> {
-        let range = format!("{base}..HEAD");
+        let range = format!("{base}..{LANE_HEAD}");
         let mut args = vec!["diff", "--name-only", range.as_str(), "--"];
         args.extend_from_slice(paths);
         let out = Command::new("git")
