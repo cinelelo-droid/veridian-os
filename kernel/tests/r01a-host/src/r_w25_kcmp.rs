@@ -52,10 +52,14 @@
 //! (kc=37 ep=2 op=2 ch=2).
 //!
 //! The leg-side census machinery is the COMPACT form under
-//! the radix-12 fence (the w25-mempolicy shape): a packed
-//! stage-name blob + one `[AtomicU64; 36]` counter array
-//! (32 stages + kc/ep/op/ch ledger fields) + ONE shared
-//! prefix-scan arm `w25kp_arm` called bare at x2 sites (the
+//! the radix-12 fence, re-shaped fence-exact on the
+//! corr-w25-pkeys healed tip (demand 208, LOAD3 headroom
+//! 216B): the stage-name blob rides `.data` as a by-value
+//! `[u8; 127]` + one `[AtomicU16; 36]` counter array
+//! (32 stages + kc/ep/op/ch ledger fields -- every mark is
+//! a singleton, the biggest ledger field measures kc=37)
+//! + ONE shared prefix-scan arm `w25kp_arm` called bare at
+//! x2 sites (the
 //! THR-line site and the tail-flush site) + the generic
 //! w25qc_dec_field reused for the cnt ledger + a
 //! loop-driven `w25kp done` print that emits the same
@@ -163,8 +167,8 @@ mod tests {
             "stage blob must carry 32 names"
         );
         for needle in [
-            "static W25KP_CTRS: [AtomicU64; 36]",
-            "static W25KP_STAGES: &str",
+            "static W25KP_CTRS: [AtomicU16; 36]",
+            "static W25KP_STAGES: [u8; 127]",
             "ini dck slf frk fvm fif ffs fsh fio fsv",
             "epb epe epx epz cnt all",
         ] {
@@ -174,7 +178,7 @@ mod tests {
         // THR-line arm reads uart.line(n), the tail-flush
         // mirror reads uart.line(uart.pending()).
         for site in ["uart.line(n)", "uart.line(uart.pending())"] {
-            let needle = format!("w25kp_arm({site},");
+            let needle = format!("w25kp_arm({site});");
             assert!(
                 leg.contains(&needle),
                 "linux_leg.rs missing arm site {needle}"
@@ -184,7 +188,7 @@ mod tests {
         // helper; the ledger decode reuses the GENERIC w25qc
         // helper -- no lane-local dec_field twin exists.
         for needle in [
-            "fn w25kp_arm(line: &str",
+            "fn w25kp_arm(line: &str)",
             "line.find(\"w25kp \")",
             "w25qc_dec_field(line, \" kc=\")",
             "w25qc_dec_field(line, \" ep=\")",
@@ -201,7 +205,7 @@ mod tests {
         // emits strictly after w25pk's own census tail.
         for needle in [
             "w25kp done:",
-            "ctrs[i].fetch_add(1, Ordering::Relaxed)",
+            "W25KP_CTRS[i].fetch_add(1, Ordering::Relaxed)",
             "W25KP_CTRS[i].load",
             "W25KP_CTRS[32]",
             "W25KP_CTRS[35]",
