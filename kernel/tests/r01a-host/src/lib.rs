@@ -12515,6 +12515,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_getrandom", /* Re-aim (w25-getrandom): this lane's pin mod admitted sorted */
         "r_w25_guest_shell", /* Re-aim (w25-guest-shell): this lane's pin mod admitted sorted */
         "r_w25_handle_at", /* Re-aim (w25-handle-at): this lane's pin mod admitted sorted */
+        "r_w25_inj_fixes", /* Re-aim (w25-inj-fixes): this lane's pin mod admitted sorted */
         "r_w25_inotify", /* Re-aim (w25-inotify): this lane's pin mod admitted sorted */
         "r_w25_io_uring", /* Re-aim (w25-io-uring): this lane's pin mod admitted sorted */
         "r_w25_iommu2_fixes", /* Re-aim (w25-iommu2-fixes): this lane's pin mod admitted sorted */
@@ -13598,6 +13599,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-handle-at |", /* Re-aim (w25-handle-at): this lane's ledger row admitted sorted */
         "| w25-handle-at-rev |", /* Re-aim (rev-w25-handle-at): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-handle-at |", /* Re-aim (corr-w25-handle-at): corr ledger row admitted (pair-adjacent to the rev row) */
+        "| w25-inj-fixes |", /* Re-aim (w25-inj-fixes): this lane's ledger row admitted sorted */
         "| w25-inotify |", /* Re-aim (w25-inotify): this lane's ledger row admitted sorted */
         "| w25-inotify-rev |", /* Re-aim (rev-w25-inotify): review ledger row admitted sorted */
         "| w25-io-uring |", /* Re-aim (w25-io-uring): this lane's ledger row admitted sorted */
@@ -27562,3 +27564,27 @@ pub mod r_rev_w25_quotactl;
 // reader carries the successor_admits hatch.
 /* Re-aim (corr-w25-bpf): this lane's END decl */
 pub mod r_corr_w25_bpf;
+
+
+
+// Lane `w25-inj-fixes`: the kernel-src grant closing all three
+// defects the ext-event-injection formal lane proved with
+// production-executed witnesses and retained expected-red
+// (docs/tracku/EXT_EVENT_INJECTION_CORRECTNESS.md). F-INJ-2: a
+// valid IDT-vectoring word relatches the interrupted legacy event
+// through the deferred channel (the Claim's IRR restore has no
+// reach there; gated off when a Claim holds the vectoring event).
+// F-INJ-3: a blocked retry on a full 4-slot tail re-parks the
+// vacated head slot -- the evict-youngest drop of an accepted
+// element is gone. F-INJ-4: `inject_dest` is commit-consumed only
+// -- the wake-time clears are removed at all four consume sites.
+// kernel/src bytes: arch/x86_64/vmxrun.rs + vm.rs (the proven
+// defect sites) per the ext-smp / w25-ept-fixes / w25-iommu2-fixes
+// grant precedent. Re-anchors: r_ext_event_injection's
+// defect_m_inj_2/3/4 go live; the witness-retained pin
+// re-anchored to the corrected products (3/2/0, 11/10/0, 5/4/0).
+// Surfaces: this pin, the lane doc + sidecar + gate logs, TRACK-U
+// END row | w25-inj-fixes |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-inj-fixes): this lane's END decl */
+pub mod r_w25_inj_fixes;

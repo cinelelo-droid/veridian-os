@@ -2043,3 +2043,10 @@ kernel/logs/w13-virtio-rng/**/target/
 # see kernel/logs/corr-w25-bpf/).
 !kernel/logs/corr-w25-bpf/**/*.log
 !kernel/logs/corr-w25-bpf/**/*.txt
+
+
+# w25-inj-fixes lane gate logs (paired suite tails +
+# product re-derivation + checks) under
+# kernel/logs/w25-inj-fixes/.
+!kernel/logs/w25-inj-fixes/**/*.log
+!kernel/logs/w25-inj-fixes/**/*.txt

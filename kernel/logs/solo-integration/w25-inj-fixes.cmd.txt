@@ -1,0 +1,103 @@
+W25-INJ-FIXES sidecar -- the ext-event-injection-proven kernel/src defects implemented
+Lane:      devin/w25-inj-fixes (worktree /home/ubuntu/repos/veridian-os)
+Base:      origin/wave1/integration @a742a967d (paired worktree /tmp/w25-inj-base, detached)
+Toolchain: nightly-2026-09-02
+Grant:     kernel/src scope authorized for exactly the three ext-event-injection
+           proven defects (docs/tracku/EXT_EVENT_INJECTION_CORRECTNESS.md;
+           production-executed witnesses). ext-smp / w25-ept-fixes /
+           w25-tmr6-fixes / w25-iommu2-fixes precedent: proven defect grants fix.
+
+FIXES:
+  F-INJ-2 (legacy IDT-vectoring event loss): the complete block in
+    kernel/src/arch/x86_64/vmxrun.rs read the IDT-vectoring word
+    (0x4408) and passed bit-31 to `apic_claim.complete` -- which
+    restores a CLAIMED bus event's IRR -- but a consumed legacy
+    event has no Claim, so an in-flight armed delivery vanished.
+    A valid vectoring word now relatches the interrupted vector
+    through the deferred channel (head park slot first -- the
+    consume take just vacated it -- else tail end, dup-absorbed,
+    W17_VECTORING_RELATCH counted, "w17 vectoring relatch" print),
+    gated on `apic_claim.encoding() == 0`: an occupied Claim owns
+    the vectoring delivery itself, a legacy copy would double it.
+  F-INJ-3 (accepted-queue capacity loss): a blocked retry on a full
+    4-slot staged_inject_tail evicted tail[len-1] (the youngest
+    ACCEPTED element) to make room. The retried vector was this
+    pass's selected oldest, so the head park slot it vacated --
+    provably free -- is its true ordinal: it re-parks there with
+    age 0 (W17_TAIL_KEEP counted). No accepted element drops.
+  F-INJ-4 (designation consumed before commit): all four kick-pending
+    consumes (generic entry + ModelOnly racing in kernel/src/vm.rs,
+    SVM fold in vm.rs, VMX fold in vmxrun.rs) cleared
+    irq_injection.inject_dest on wake -- a designate -> wake ->
+    commit interleave latched pending_dest: None and broadcast a
+    directed vector. inject_dest is commit-consumed by contract;
+    the clears are removed at all four sites. Remaining lifetime
+    ends: commit's take_inject_dest, newer kick's overwrite, epoch
+    reset (the sole INJECT_DEST_NONE store left in vm.rs; zero in
+    vmxrun.rs).
+
+HARNESS (records domain): docs/verification/event_projection.py
+  binds entry_failed/apic_claim and feeds the scripted vectoring
+  word into the extracted `if !entry_failed` complete block --
+  the same signal silicon reports. Extraction contract unchanged
+  (`assert body in code`, verbatim bodies).
+
+SCOPE: kernel/src bytes limited to arch/x86_64/vmxrun.rs + vm.rs
+  (pinned by r_w25_inj_fixes::scope_kernel_src_limited_to_proven_sites
+  via diff_names(merge_base..HEAD)). Everything else is
+  records/test domain: r_w25_inj_fixes.rs, r_ext_event_injection.rs
+  defect pins live + witness pin re-anchored (Re-aim (w25-inj-fixes)
+  tags), lib.rs x3 admits, TRACK-U END row, doc+this sidecar, gate
+  logs, .gitignore +2 negations.
+
+CARRIER: carrier unavailable: no /dev/kvm on this box -- all
+  production-executed evidence is the host-native extraction
+  (verbatim production bodies compiled into
+  target/w25-inj-fixes-host/production-executed.rs, run on the
+  shared BFS engine); guest-mark coverage: not-run (same bound as
+  every pin lane on this host).
+
+COLLATERAL EXPECTED-RED (integrator-owned, not chased):
+  - TRACK-U +1-row census drift + kernel/src-content census +
+    frozen-scope "production byte present" classes -- every
+    kernel/src-carrying lane trips the same integrator-owned
+    re-aims (see PAIRED ATTRIBUTION below).
+  - The ext-event-injection lane's own `bookkeeping_successor_...`
+    pin admits this lane via successor_admits (its END-row /
+    END-decl assertions have the hatch built in).
+
+GATE RESULTS (verbatim tails; full logs kernel/logs/w25-inj-fixes/):
+
+Production products (post-fix, products.log):
+RUSTUP_TOOLCHAIN=nightly-2026-09-02 python3 docs/verification/interrupt_projection.py --repo . --harness . --out target/w25-inj-fixes-check --injection
+exit 0
+INJ typed transactions: 222223 states; 222222 transitions; 0 violations
+INJ two-vCPU transactions: 90485 states; 90484 transitions; 0 violations
+INJ class blocking windows: 6145 states; 6144 transitions; 0 violations
+INJ event word census: 32769 states; 32768 transitions; 0 violations
+INJ deep retry IRET replay: 81 states; 80 transitions; 0 violations
+INJ native kick entry composition: 18725 states; 18724 transitions; 0 violations
+INJ native refusal Claim retry: 43 states; 42 transitions; 0 violations
+INJ native admissible reflections: 16 states; 15 transitions; 0 violations
+INJ native HaltResident reentry: 13 states; 12 transitions; 0 violations
+INJ corrected kick wedge: 3 states; 2 transitions; 0 violations
+F-INJ-2 legacy vectoring loss: 3 states; 2 transitions; 0 violations
+  (was 2/2/1 -- the relatch state expands to a terminal safe state)
+F-INJ-3 accepted capacity loss: 11 states; 10 transitions; 0 violations
+  (was 10/10/1 -- the head re-park keeps the accepted element live)
+F-INJ-4 designation consumed before commit: 5 states; 4 transitions; 0 violations
+  (was 4/4/1 -- the designation survives the wake consume)
+WITNESS REGRESSION historical kick wedge: (retained open-direction finding)
+REGRESSION historical kick wedge: 2 states; 2 transitions; 1 violations
+WITNESS SPEC priority direction: (retained open-direction finding)
+SPEC priority direction: 1 states; 1 transitions; 1 violations
+EMIT-AFTER-CHECK: injection production products completed; guest marks not-run
+
+cargo check (vmm-check.log):
+cargo +nightly-2026-09-02 check -p veridian-kernel --features guest-apic-bus -> 0 errors (warnings only)
+cargo +nightly-2026-09-02 check -p vmm_smoke --target x86_64-unknown-none -> Finished dev profile
+
+abi-freeze (abi-freeze.log): recorded after run.
+
+PAIRED SUITE (base-suite.log / head-suite.log, failed comm
+base-failed.txt / head-failed.txt): recorded after run.
