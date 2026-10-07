@@ -119,28 +119,68 @@ SURFACES (declared):
     append-only (findings verbatim).
 
 GATES (verbatim tails):
-  PENDING -- patched with the real run numbers below.
-
   * `cargo +nightly-2026-09-02 check -p vmm_smoke
     --target x86_64-unknown-none --features
-    w22-virtio-console`: PENDING.
+    w22-virtio-console`: PASS (Finished `dev` profile in
+    14.39s; 3 pre-existing warnings).
   * paired base-vs-head `r01a-host --lib`
     (RUST_MIN_STACK=16777216 + R01A_HOST_REPO_ROOT=<wt>
-    + isolated CARGO_TARGET_DIR, cd /tmp): PENDING
-    (expected: the three defect_n_w25snd_rev* pins FAILED
-    at base -> ok at head; sibling frozen-scope /
-    self-purity + END-row census cascade classes
-    head-only, integrator-owned).
-  * `bash tools/check-abi-freeze.sh`: PENDING.
+    + isolated CARGO_TARGET_DIR, cd /tmp):
+    base f424d6b93 (/tmp/corr-sendfile-base): 11780
+      passed, 929 failed, 19 ignored (1127.74s).
+    head 3970fa0ad (this lane): 11769 passed, 947 failed,
+      19 ignored (1485.18s).
+    comm attribution (kernel/logs/corr-w25-sendfile/
+    suite-failed-diff.txt):
+      base-only (healed by this lane), 3:
+        r_rev_w25_sendfile::tests::defect_n_w25snd_rev1_first_claim_overstated
+        r_rev_w25_sendfile::tests::defect_n_w25snd_rev2_wire_damage_underdisclosed
+        r_rev_w25_sendfile::tests::defect_n_w25snd_rev3_foreign_zero_overclaim
+      head-only (sibling frozen-scope walls seeing the new
+        MODS/ROWS/END-row/pin/doc/sidecar bytes + the w10
+        END-row census pair + integrator-heal cascades +
+        the w25fs/w25vl merge-cascade defect pins --
+        integrator-owned, sanctioned -- the same classes
+        corr-w25-statfs recorded), 21; own pins
+        `r_corr_w25_sendfile::*` green at head (7/7) --
+        incl. the +1 END row re-arming the w10 census
+        this lane discloses. defect flips scoped in
+        defect-flip-scoped.txt.
+      (A first head leg predating the evidence commit
+        showed 2 provisional own-pin failures on the
+        gate-evidence existence asserts the evidence
+        commit itself satisfies; the recorded leg above
+        re-ran the suite on the tree carrying the
+        evidence files -- 7/7 green.)
+  * `bash tools/check-abi-freeze.sh`: PASS -- no
+    manifest-touching commits since latest gated
+    manifest commit 3553a7e24ba7; 8 drifted row(s)
+    covered by 1 amendment marker(s); frozen surface
+    identical to committed manifest (regen provenance
+    verified) -- record surfaces + prose edits carry no
+    ABI bytes.
   * `rustfmt --edition 2021
     kernel/tests/r01a-host/src/r_corr_w25_sendfile.rs`:
-    PENDING.
+    clean.
   * US-ASCII scan on every authored/appended surface:
-    PENDING.
+    clean (pin file, corr doc, sidecar, review addendum,
+    lane doc, lane sidecar, evidence files; TRACKER +
+    lib.rs + .gitignore added lines all ASCII).
 
 PAIRED SUITE (cd /tmp; RUST_MIN_STACK=16777216;
 R01A_HOST_REPO_ROOT=<wt>; per-leg CARGO_TARGET_DIR):
-  PENDING.
+  base (detached f424d6b93 = wave1/integration tip):
+    11780 passed / 929 failed / 19 ignored
+    (base-failed.txt 929 records).
+  head (this lane's tree @ 3970fa0ad): 11769 passed /
+    947 failed / 19 ignored (head-failed.txt;
+    suite-failed-diff.txt decomposes the delta -- 3
+    defect pins healed base-only; 21 head-only all
+    sanctioned cascade classes).
+  Green at head: all 7 r_corr_w25_sendfile::* pins + all
+    17 r_rev_w25_sendfile::* pins (the 3 defect_*
+    flipped + integrator_heal_gitignore_restored green
+    at both legs) + all 8 r_w25_sendfile::* impl pins.
 
 PAIRED ATTRIBUTION: base leg is the integration tip
   f424d6b93 (detached worktree /tmp/corr-sendfile-base);
@@ -149,4 +189,37 @@ PAIRED ATTRIBUTION: base leg is the integration tip
   base-only set (the healed defect pins).
 
 --- GATE TAILS ---
-PENDING.
+$ cargo +nightly-2026-09-02 check -p vmm_smoke --target
+  x86_64-unknown-none --features w22-virtio-console
+    Finished `dev` profile [unoptimized + debuginfo]
+    target(s) in 14.39s
+warning: `vmm_smoke` (bin "vmm_smoke") generated 3
+  warnings
+
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 3553a7e24ba7) (amendment-backed
+  drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated
+  manifest commit 3553a7e24ba7 -- provenance walk empty
+PASS: frozen surface identical to committed manifest
+  (regen provenance verified)
+
+$ tail base suite leg (f424d6b93)
+test result: FAILED. 11780 passed; 929 failed; 19
+  ignored; 0 measured; 0 filtered out; finished in
+  1127.74s
+
+$ tail head suite leg (corr/w25-sendfile @ 3970fa0ad)
+test result: FAILED. 11769 passed; 947 failed; 19
+  ignored; 0 measured; 0 filtered out; finished in
+  1485.18s
+
+$ scoped pin run (this lane + its review pair +
+  impl pins), cargo test --lib w25_sendfile:
+test result: ok. 32 passed; 0 failed; 0 ignored; 0
+  measured; 12703 filtered out; finished in 0.79s
+(7/7 r_corr_w25_sendfile + 17/17 r_rev_w25_sendfile --
+  the 3 defect_* pins flipped green +
+  integrator_heal_gitignore_restored -- + 8/8
+  r_w25_sendfile impl pins; verbatim log
+  kernel/logs/corr-w25-sendfile/scoped-w25-sendfile.log)

@@ -1,0 +1,6 @@
+defect-pin flips (FAILED @ base f424d6b93 -> ok @ head 9b506cfc4 + pin commits):
+r_rev_w25_sendfile::tests::defect_n_w25snd_rev1_first_claim_overstated
+r_rev_w25_sendfile::tests::defect_n_w25snd_rev2_wire_damage_underdisclosed
+r_rev_w25_sendfile::tests::defect_n_w25snd_rev3_foreign_zero_overclaim
+(integrator_heal_gitignore_restored green at both legs -- F-W25SND-REV-4
+closed integrator-side at 7fcb5faa6, verify-only)
