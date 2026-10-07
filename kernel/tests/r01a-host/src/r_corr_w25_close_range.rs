@@ -743,7 +743,7 @@ mod tests {
         // blocks (fok verdict / marked-pair / usf opens /
         // fence story).
         for line in diff_payload(&diff_text(&base, PROBE), '-') {
-            let t = line;
+            let t = &line;
             assert!(
                 t.contains("fd9")
                     || t.contains("fd8")
