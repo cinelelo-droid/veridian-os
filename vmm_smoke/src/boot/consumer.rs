@@ -786,6 +786,10 @@ pub const LAPIC_ID: u32 = 0x802;
 /// targeted decode (flat vs cluster) consults both (w13).
 pub const LAPIC_LDR: u32 = 0x80d;
 pub const LAPIC_DFR: u32 = 0x80e;
+/// Version register (`LVER`) — read-only on both windows (x2APIC
+/// MSR 0x803, xAPIC MMIO offset 0x30); the architected
+/// `0x0005_0014` always reads back (F-ENUM-6).
+pub const LAPIC_VER: u32 = 0x803;
 /// LAPIC ticks debited per serviced exit — ≈250 MHz emulated LAPIC
 /// bus at the ~10 ms/exit service latency (`PIT2_TICKS_PER_EXIT`'s
 /// convention). Self-calibrating: `calibrate_APIC_clock` measures
@@ -1302,6 +1306,12 @@ impl Lapic {
                 *self.reg(msr) = value as u32;
                 self.svr_programmed = true;
             }
+            // F-ENUM-6 (w25-enum6-fixes): VERSION is read-only on
+            // both windows -- the store is dropped, the policy the
+            // file already applies to a non-binding write (TMICT
+            // under deadline mode; the `_` arm's swallow), so the
+            // architected 0x0005_0014 always reads back.
+            LAPIC_VER => {}
             LAPIC_MSR_FIRST..=LAPIC_MSR_LAST => {
                 *self.reg(msr) = value as u32;
             }

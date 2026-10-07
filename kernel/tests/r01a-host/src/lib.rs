@@ -12503,6 +12503,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_close_range", /* Re-aim (w25-close-range): this lane's pin mod admitted sorted */
         "r_w25_copy_file_range", /* Re-aim (w25-copy-file-range): this lane's pin mod admitted sorted */
         "r_w25_dns_resolve", /* Re-aim (w25-dns-resolve): this lane's pin mod admitted sorted */
+        "r_w25_enum6_fixes", /* Re-aim (w25-enum6-fixes): this lane's pin mod admitted sorted */
         "r_w25_epoll", /* Re-aim (w25-epoll): this lane's pin mod admitted sorted */
         "r_w25_ept_fixes", /* Re-aim (w25-ept-fixes): this lane's pin mod admitted sorted */
         "r_w25_eventfd", /* Re-aim (w25-eventfd): this lane's pin mod admitted sorted */
@@ -13570,6 +13571,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-dns-resolve |", /* Re-aim (w25-dns-resolve): this lane's ledger row admitted sorted */
         "| w25-dns-resolve-rev |", /* Re-aim (rev-w25-dns-resolve): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-dns-resolve |", /* Re-aim (corr-w25-dns-resolve): corr ledger row admitted (pair-adjacent to the rev row) */
+        "| w25-enum6-fixes |", /* Re-aim (w25-enum6-fixes): this lane's ledger row admitted sorted */
         "| w25-epoll |", /* Re-aim (w25-epoll): this lane's ledger row admitted sorted */
         "| w25-epoll-rev |", /* Re-aim (rev-w25-epoll): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-ept-fixes |", /* Re-aim (w25-ept-fixes): this lane's ledger row admitted sorted */
@@ -27743,3 +27745,28 @@ pub mod r_w25_pkeys;
 // successor_admits hatch.
 /* Re-aim (corr-w25-mempolicy): this lane's END decl */
 pub mod r_corr_w25_mempolicy;
+
+
+// Lane `w25-enum6-fixes`: the fix leg closing the
+// ext-cpuid-msr formal lane's one retained defect
+// (F-ENUM-6, docs/tracku/EXT_CPUID_MSR_POLICY.md) --
+// the LAPIC register model's catch-all write arm bound
+// guest stores into the read-only x2APIC VERSION
+// register (0x803), so a WRMSR/RDMSR pair echoed the
+// store instead of the architected reset value; the
+// store is now dropped (the file's non-binding-write
+// policy) and the read always yields it. The defect
+// site is vmm_smoke-side (consumer.rs's host LAPIC
+// emulation); kernel/src + shared carry zero bytes.
+// The ext-cpuid-msr expected-red pin re-anchors live
+// renamed f_enum_6_fixed_read_only_x2apic_version_never_mutates
+// (corrected product 4/3/0, no WITNESS).
+// Surfaces: docs/tracku/W25_ENUM6_FIXES.md, this pin
+// (kernel/tests/r01a-host/src/r_w25_enum6_fixes.rs), the
+// kernel/logs/solo-integration/w25-enum6-fixes.cmd.txt
+// sidecar, kernel/logs/w25-enum6-fixes/ evidence.
+// TRACK-U +1 END row | w25-enum6-fixes |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (w25-enum6-fixes): this lane's END decl */
+pub mod r_w25_enum6_fixes;

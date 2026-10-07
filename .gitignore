@@ -2101,3 +2101,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # see kernel/logs/corr-w25-mempolicy/).
 !kernel/logs/corr-w25-mempolicy/**/*.log
 !kernel/logs/corr-w25-mempolicy/**/*.txt
+
+# w25-enum6-fixes lane evidence dir (paired suite tails +
+# product re-derivation + featured checks) under
+# kernel/logs/w25-enum6-fixes/.
+!kernel/logs/w25-enum6-fixes/**/*.log
+!kernel/logs/w25-enum6-fixes/**/*.txt

@@ -1,5 +1,13 @@
 //! EXT-ENUM: production filter/dispatch execution on the existing ext BFS.
-//! F-ENUM-6 is a retained APIC/IRQ overlap, with an EXPECTED-RED fixed-state pin.
+//! Re-aim (w25-enum6-fixes): F-ENUM-6 is fixed in vmm_smoke's LAPIC
+//! register model (branch fix/w25-enum6-fixes) -- the read-only
+//! x2APIC VERSION register (0x803) drops guest stores the way every
+//! non-binding write on the file is dropped, so the architected
+//! reset value always reads back and the product proves the
+//! corrected state (4 states, 3 transitions, 0 violations, no
+//! WITNESS edge). The expected-red corrected-state pin goes live
+//! renamed f_enum_6_fixed_*; fixed-state detail lives in
+//! r_w25_enum6_fixes.rs.
 #[cfg(test)]
 mod tests {
     use std::{fs, path::PathBuf, process::Command, sync::OnceLock};
@@ -239,14 +247,16 @@ mod tests {
     fn defect_m_enum_5_zero_drop_facilities_not_advertised() {
         green("F-ENUM-5 absent MSR facilities", 3, 2);
     }
+    /// Re-aim (w25-enum6-fixes): the EXPECTED-RED corrected-state pin
+    /// is now live -- the LAPIC register model drops the VERSION
+    /// store, so the corrected product reports zero violations and
+    /// no read-only-overlap witness in every compiler mode.
     #[test]
-    fn defect_m_enum_6_read_only_x2apic_version_never_mutates() {
-        // EXPECTED-RED: IRQ/APIC overlap; integrator routing, no lane fix.
+    fn f_enum_6_fixed_read_only_x2apic_version_never_mutates() {
+        green("F-ENUM-6 APIC read-only overlap", 4, 3);
         assert!(
-            counts("F-ENUM-6 APIC read-only overlap")
-                .iter()
-                .all(|c| c.2 == 0),
-            "F-ENUM-6 [DECISAO] APIC/IRQ overlap retained"
+            !report().contains("WITNESS F-ENUM-6"),
+            "corrected state still emits a read-only-overlap witness"
         );
     }
     #[test]
