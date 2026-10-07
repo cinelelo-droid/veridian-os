@@ -1,0 +1,33 @@
+=== paired r01a-host suite (cd /tmp; RUST_MIN_STACK=16777216;
+    R01A_HOST_REPO_ROOT=<wt>; per-leg CARGO_TARGET_DIR;
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib)
+
+base  (merge P1 1a721ca83, worktree /tmp/w25bpf-suitebase): 11924 passed / 983 failed / 19 ignored
+head  (this lane's authored tip, review/w25-bpf):           11949 passed / 987 failed / 19 ignored
+
+=== head-only red set (comm -13) -- verbatim
+r_rev_w25_bpf::tests::defect_m_w25bp_rev1_wedge_stack_locals_unexamined
+r_rev_w25_bpf::tests::defect_n_w25bp_rev2_sidecar_map_params_fabricated
+r_rev_w25_bpf::tests::defect_n_w25bp_rev3_sidecar_refusal_misdescriptions
+r_rev_w25_bpf::tests::defect_n_w25bp_rev4_tracku_arm_count
+r_rev_w25_bpf::tests::defect_n_w25bp_rev5_heal_load2_phantom_shrink
+
+=== base-only red set (comm -23) -- verbatim
+r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+
+=== classification
+The five head-only reds are THIS LANE's own defect_*_w25bp_rev*
+pins -- expected-red by design (they assert the FIXED state and
+go green only when a corr lane heals the findings). Zero ambient
+lane-caused reds.
+
+The merge itself adds zero new reds: the pre-authorship pair
+(base 983 vs pre-authorship head 982) had comm head-only 0 /
+base-only 1; the w25bp impl pin's 8 tests are absent at base
+and green at head.
+
+base-only r_rev_w20_pdptr_shadow::zero_unowned_production_bytes:
+ambient self-referential artifact, NOT a merge heal -- the pin diffs
+origin/wave1/integration..HEAD over production paths; on the P1
+checkout that diff IS the w25-bpf window (non-empty by construction),
+at the merged tip it is empty (HEAD == the integration tip).

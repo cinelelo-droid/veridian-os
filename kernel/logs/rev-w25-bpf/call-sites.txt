@@ -1,0 +1,50 @@
+# persona call-site recount
+n_bp++ : 41 (wire bp=41)
+n_cl++ : 5 (wire cl=5)
+
+217:    ma = (n_bp++, w25bp_map_create(W25BP_MAP_TYPE_ARRAY, 4, 8, 16));
+221:             ? (n_bp++, w25bp_update(ma, &k, &v, 0))
+225:             ? (n_bp++, w25bp_lookup(ma, &k, &v))
+248:    rc = (n_bp++, w25bp_lookup(ma, &k, &v));
+250:    r2 = (n_bp++, w25bp_lookup(ma, &k, &v));
+252:    r3 = (n_bp++, w25bp_delete(ma, &k));
+274:    rc = (n_bp++, w25bp_get_next(ma, 0, &nk));
+278:    r3 = (n_bp++, w25bp_get_next(ma, &k, &nk));
+282:    r5 = (n_bp++, w25bp_get_next(ma, &k, &nk));
+285:    r6 = (n_bp++, w25bp_get_next(ma, &k, &nk));
+312:    mh = (n_bp++, w25bp_map_create(W25BP_MAP_TYPE_HASH, 4, 8, 2));
+316:             ? (n_bp++, w25bp_update(mh, &k, &v, 0))
+320:             ? (n_bp++, w25bp_lookup(mh, &k, &v))
+324:             ? (n_bp++, w25bp_get_next(mh, 0, &nk))
+327:             ? (n_bp++, w25bp_delete(mh, &k))
+332:                 ? (n_bp++, w25bp_lookup(mh, &k, &v2))
+366:    rc = (n_bp++, w25bp_update(mh, &k, &v, 0));
+368:    r2 = (n_bp++, w25bp_update(mh, &k, &v, 0));
+370:    r3 = (n_bp++, w25bp_update(mh, &k, &v, 0));
+372:    r4 = (n_bp++, w25bp_update(mh, &k, &v,
+375:    r5 = (n_bp++, w25bp_delete(mh, &k));
+399:             ? (n_bp++, w25bp_obj_pin(ma, W25BP_PIN))
+402:              ? (n_bp++, w25bp_obj_get(W25BP_PIN))
+407:             ? (n_bp++, w25bp_lookup(got, &k, &v))
+430:    rc = (n_bp++, w25bp_obj_get("/bpffs/no-such"));
+431:    r2 = (n_bp++, w25bp_obj_pin(ma, W25BP_PIN));
+449:    pa = (n_bp++, w25bp_prog_load(p42, 2, logbuf,
+451:    pd = (n_bp++, w25bp_prog_load(p0, 2, logbuf,
+472:    rc = (n_bp++, w25bp_prog_load(pbop, 2, logbuf,
+474:    r2 = (n_bp++, w25bp_prog_load(pjmp, 3, logbuf,
+498:             ? (n_bp++, w25bp_test_run(pa, pkt, 64, &rv))
+503:             ? (n_bp++, w25bp_test_run(pd, pkt, 64, &rv))
+506:    r5 = (n_bp++, w25bp_test_run(ma, pkt, 64, &rv));
+529:    rc = (n_bp++, w25bp_bpf(999, &aa, sizeof(aa)));
+530:    r2 = (n_bp++, w25bp_bpf(W25BP_MAP_CREATE, 0,
+537:    r3 = (n_bp++, w25bp_bpf(W25BP_MAP_CREATE, &aa, 99999));
+555:    rc = (n_bp++, w25bp_map_create(999, 4, 8, 4));
+556:    r2 = (n_bp++, w25bp_map_create(W25BP_MAP_TYPE_ARRAY,
+558:    r3 = (n_bp++, w25bp_map_create(W25BP_MAP_TYPE_ARRAY,
+562:    r4 = (n_bp++, w25bp_update(ma, &k, &v, 999));
+564:    r5 = (n_bp++, w25bp_lookup(-1, &k, &v));
+589:        if ((n_cl++, w25_close((int)ma)) == 0)
+593:        if ((n_cl++, w25_close((int)mh)) == 0)
+597:        if ((n_cl++, w25_close((int)got)) == 0)
+601:        if ((n_cl++, w25_close((int)pa)) == 0)
+605:        if ((n_cl++, w25_close((int)pd)) == 0)

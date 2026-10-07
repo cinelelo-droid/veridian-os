@@ -1,0 +1,5 @@
+# pack determinism re-derivation
+rebuilt: init sha256 ab7d13f18272d1712122ef9fb2541879fd3d3e647f597fdfb75e6e3fd84f30ee
+rebuilt: cpio sha256 174a4c16b86ae27c78cd9234bdb64c2dbfc88e25b203535f721b64e962d04ef2
+sidecar records identical values -- BYTE-EXACT
+pack script mode: 100755 (sibling convention 100755)

@@ -1982,3 +1982,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # paired suite tails) under kernel/logs/w25-bpf/.
 !kernel/logs/w25-bpf/**/*.log
 !kernel/logs/w25-bpf/**/*.txt
+
+# rev-w25-bpf lane evidence dir (the hostile review's
+# evidence + suite comms + wedge re-derivation) under
+# kernel/logs/rev-w25-bpf/.
+!kernel/logs/rev-w25-bpf/**/*.log
+!kernel/logs/rev-w25-bpf/**/*.txt

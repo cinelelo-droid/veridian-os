@@ -1,0 +1,20 @@
+# rev-w25-bpf paired-suite FAILED diff
+# base: merge P1 1a721ca83 (983 failed) vs head: this lane's authored tip (987 failed)
+# authored-tree head-only reds: exactly the five defect_*_w25bp_rev* pins
+# (expected-red by design -- each asserts the FIXED state)
+
+--- base-only (present at P1, absent at head) ---
+r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+
+--- head-only (new at head) ---
+r_rev_w25_bpf::tests::defect_m_w25bp_rev1_wedge_stack_locals_unexamined
+r_rev_w25_bpf::tests::defect_n_w25bp_rev2_sidecar_map_params_fabricated
+r_rev_w25_bpf::tests::defect_n_w25bp_rev3_sidecar_refusal_misdescriptions
+r_rev_w25_bpf::tests::defect_n_w25bp_rev4_tracku_arm_count
+r_rev_w25_bpf::tests::defect_n_w25bp_rev5_heal_load2_phantom_shrink
+
+classification: the single base-only is the ambient self-referential
+origin-tip diff artifact (r_rev_w20_pdptr_shadow::tests::zero_unowned_
+production_bytes reads origin/wave1/integration..HEAD; non-empty on the
+detached P1 checkout by construction). The merge itself adds zero reds;
+all five head-only entries are this lane's own authored defect pins.
