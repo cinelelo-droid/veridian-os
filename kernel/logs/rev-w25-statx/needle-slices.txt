@@ -1,0 +1,47 @@
+# rev-w25-statx needle slices -- committed carrier log
+# log kernel/logs/w25-statx/carrier-release.host-smp1-m768.log
+b80f90c223415b9b02da03ef7d41ff5ce2f1cc10dfff74c04057c421f0abf22b  kernel/logs/w25-statx/carrier-release.host-smp1-m768.log
+116876 kernel/logs/w25-statx/carrier-release.host-smp1-m768.log
+
+## w25xz hush (uncounted)
+[guest] veridian-ldd guest: w25xz printk-mute rc=1
+[guest] veridian-ldd guest: w25xz echo-off n/a
+[guest] veridian-ldd guest: w25xz mounts=0
+
+## counted marks (27, singletons)
+33072:[guest] veridian-ldd guest: w25tx ini pid=1 ppid=0 ok=1
+36684:[guest] veridian-ldd guest: w25tx roo rc=0 msk=1fff mod=041777 bs=4096 ino=1 sz=140 blk=0 nl=6 ui=0 gi=0 at=1767225623 ct=1767225624 mt=1767225624 bt=1767225623 mid=1 ok=1
+38116:[guest] veridian-ldd guest: w25tx prc rc=0 msk=17ff mod=040555 bt=0 ok=1
+39438:[guest] veridian-ldd guest: w25tx syf rc=0 msk=17ff mod=040555 ok=1
+40759:[guest] veridian-ldd guest: w25tx dev rc=0 msk=1fff mod=040755 ok=1
+42434:[guest] veridian-ldd guest: w25tx mkd rc=0 rc2=0 rc3=0 fd=3 w=10 lr=0 pre=1fff ok=1
+44592:[guest] veridian-ldd guest: w25tx reg rc=0 msk=1fff mod=100600 sz=10 blk=8 nl=1 ino=14 bt=1767225675 ok=1
+46266:[guest] veridian-ldd guest: w25tx sln nfm=120777 nfi=15 fom=100600 foi=14 eq=1 ok=1
+47368:[guest] veridian-ldd guest: w25tx dfr fd=3 rc=0 eq=1 ok=1
+48756:[guest] veridian-ldd guest: w25tx emp rc=0 mod=040700 ino=11 eq=1 ok=1
+50144:[guest] veridian-ldd guest: w25tx opf fd=4 rc=0 mod=100600 ino=14 ok=1
+51334:[guest] veridian-ldd guest: w25tx bth mb=1 bt=1767225675 ok=1
+52634:[guest] veridian-ldd guest: w25tx nrm req=0001 msk=17ff adv=1 ok=1
+53912:[guest] veridian-ldd guest: w25tx nbk req=0800 msk=17ff bt=0 ok=1
+55326:[guest] veridian-ldd guest: w25tx mnt mrc=0 msk=1fff mid=24 neq=1 ok=1
+56912:[guest] veridian-ldd guest: w25tx cut mrc=0 pre=1fff post=17ff nb=1 mid=25 ok=1
+58300:[guest] veridian-ldd guest: w25tx chr rc=0 mod=020600 rma=5 rmi=1 ok=1
+59622:[guest] veridian-ldd guest: w25tx pip rc=0 mod=010600 msk=17ff ok=1
+60525:[guest] veridian-ldd guest: w25tx eno rc=-2 ok=1
+61429:[guest] veridian-ldd guest: w25tx enp rc=-2 ok=1
+62333:[guest] veridian-ldd guest: w25tx ebd rc=-9 ok=1
+63258:[guest] veridian-ldd guest: w25tx ent rc=-20 ok=1
+64360:[guest] veridian-ldd guest: w25tx ein rc=-22 rc2=-22 ok=1
+65305:[guest] veridian-ldd guest: w25tx eft rc=-14 ok=1
+66164:[guest] veridian-ldd guest: w25tx cls u=8 ok=1
+67310:[guest] veridian-ldd guest: w25tx cnt sx=27 dr=18 mt=4 ok=1
+71384:[guest] veridian-ldd guest: w25tx all ini=1 roo=1 prc=1 syf=1 dev=1 mkd=1 reg=1 sln=1 dfr=1 emp=1 opf=1 bth=1 nrm=1 nbk=1 mnt=1 cut=1 chr=1 pip=1 eno=1 enp=1 ebd=1 ent=1 ein=1 eft=1 cls=1 ok=1
+116867:[vmm_smoke] w25tx done: ini=1 roo=1 prc=1 syf=1 dev=1 mkd=1 reg=1 sln=1 dfr=1 emp=1 opf=1 bth=1 nrm=1 nbk=1 mnt=1 cut=1 chr=1 pip=1 eno=1 enp=1 ebd=1 ent=1 ein=1 eft=1 cls=1 cnt=1 all=1 sx=27 dr=18 mt=4
+
+## done census + teardown
+[vmm_smoke] w25tx done: ini=1 roo=1 prc=1 syf=1 dev=1 mkd=1 reg=1 sln=1 dfr=1 emp=1 opf=1 bth=1 nrm=1 nbk=1 mnt=1 cut=1 chr=1 pip=1 eno=1 enp=1 ebd=1 ent=1 ein=1 eft=1 cls=1 cnt=1 all=1 sx=27 dr=18 mt=4
+[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+## singleton/fail counts
+0
+27

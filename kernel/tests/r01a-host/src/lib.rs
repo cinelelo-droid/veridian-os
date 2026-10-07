@@ -12219,10 +12219,12 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_seccomp", /* Re-aim (rev-w25-seccomp): review pin mod admitted sorted */
         "r_rev_w25_sched", /* Re-aim (rev-w25-sched): review pin mod admitted sorted */
         "r_rev_w25_scm_rights", /* Re-aim (rev-w25-scm-rights): review pin mod admitted sorted */
+        "r_rev_w25_sendfile", /* Re-aim (rev-w25-sendfile): review pin mod admitted sorted */
         "r_rev_w25_signal_delivery", /* Re-aim (rev-w25-signal-delivery): review pin mod admitted sorted */
         "r_rev_w25_signalfd", /* Re-aim (rev-w25-signalfd): review pin mod admitted sorted */
         "r_rev_w25_splice", /* Re-aim (rev-w25-splice): review pin mod admitted sorted */
         "r_rev_w25_statfs", /* Re-aim (rev-w25-statfs): review pin mod admitted sorted */
+        "r_rev_w25_statx", /* Re-aim (rev-w25-statx): review pin mod admitted sorted */
         "r_rev_w25_syncfs", /* Re-aim (rev-w25-syncfs): review pin mod admitted sorted */
         "r_rev_w25_syslog_kmsg", /* Re-aim (rev-w25-syslog-kmsg): review pin mod admitted sorted */
         "r_rev_w25_sysv_msq", /* Re-aim (rev-w25-sysv-msq): review pin mod admitted sorted */
@@ -12515,8 +12517,10 @@ pub fn successor_admits(label: &str) -> bool {
 
         "r_w25_rtc_wallclock", /* Re-aim (w25-rtc-wallclock): this lane's pin mod admitted sorted */
         "r_w25_sched", /* Re-aim (w25-sched): this lane's pin mod admitted sorted */ /* Re-aim (corr-w25-sched): F-W25SD-REV-2 -- seat re-sorted from admission order (was after seccomp) */
+        "r_w25_sched_affinity", /* Re-aim (w25-sched-affinity): this lane's pin mod admitted sorted (family-adjacent to the w25-sched seat) */
         "r_w25_scm_rights", /* Re-aim (w25-scm-rights): this lane's pin mod admitted sorted */
         "r_w25_seccomp", /* Re-aim (w25-seccomp): this lane's pin mod admitted sorted */
+        "r_w25_sendfile", /* Re-aim (w25-sendfile): this lane's pin mod admitted sorted */
         "r_w25_signal_delivery", /* Re-aim (w25-signal-delivery): this lane's pin mod admitted sorted */
         "r_w25_signalfd", /* Re-aim (w25-signalfd): this lane's pin mod admitted sorted */
         "r_w25_splice", /* Re-aim (w25-splice): this lane's pin mod admitted sorted */
@@ -13613,6 +13617,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-rtc-wallclock |", /* Re-aim (w25-rtc-wallclock): this lane's ledger row admitted sorted */
         "| w25-rtc-wallclock-rev |", /* Re-aim (rev-w25-rtc-wallclock): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-sched |", /* Re-aim (w25-sched): this lane's ledger row admitted sorted */ /* Re-aim (corr-w25-sched): F-W25SD-REV-2 -- seat re-sorted from admission order (was after seccomp) */
+        "| w25-sched-affinity |", /* Re-aim (w25-sched-affinity): this lane's ledger row admitted sorted (family-adjacent to the w25-sched seat) */
         "| w25-scm-rights |", /* Re-aim (w25-scm-rights): this lane's ledger row admitted sorted */
         "| w25-scm-rights-rev |", /* Re-aim (rev-w25-scm-rights): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-scm-rights |", /* Re-aim (corr-w25-scm-rights): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -13620,6 +13625,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-seccomp-rev |", /* Re-aim (rev-w25-seccomp): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-seccomp |", /* Re-aim (corr-w25-seccomp): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-sched-rev |", /* Re-aim (rev-w25-sched): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-sendfile |", /* Re-aim (w25-sendfile): this lane's ledger row admitted sorted */
+        "| w25-sendfile-rev |", /* Re-aim (rev-w25-sendfile): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-signal-delivery |", /* Re-aim (w25-signal-delivery): this lane's ledger row admitted sorted */
         "| w25-signal-delivery-rev |", /* Re-aim (rev-w25-signal-delivery): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-signalfd |", /* Re-aim (w25-signalfd): this lane's ledger row admitted sorted */
@@ -13631,6 +13638,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-statfs-rev |", /* Re-aim (rev-w25-statfs): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-statfs |", /* Re-aim (corr-w25-statfs): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-statx |", /* Re-aim (w25-statx): this lane's ledger row admitted sorted */
+        "| w25-statx-rev |", /* Re-aim (rev-w25-statx): review lane's ledger row admitted pair-adjacent its impl row */
         "| w25-syncfs |", /* Re-aim (w25-syncfs): this lane's ledger row admitted sorted */
         "| w25-syncfs-rev |", /* Re-aim (rev-w25-syncfs): review lane's ledger row admitted pair-adjacent its impl row */
         "| corr-w25-syncfs |", /* Re-aim (corr-w25-syncfs): corr ledger row admitted pair-adjacent to the rev row */
@@ -26669,6 +26677,23 @@ pub mod r_w25_tmr6_fixes;
 // hatch.
 /* Re-aim (corr-w25-vfs-links): this lane's END decl */
 pub mod r_corr_w25_vfs_links;
+// w25-sendfile -- the sendfile(2) zero-copy lane (impl leg):
+// file->pipe and file->socketpair transfers proven end to end
+// in the guest, the NULL-offset position advance, the
+// explicit-offset in/out semantics, the partial (EOF-short)
+// accounting, and the six-way refusal taxonomy
+// (-EAGAIN/-ESPIPE/-EINVAL/-EPIPE/-EBADF/-EFAULT); persona
+// tools/linux-guest/src/w25-sendfile-init.c, census arms in
+// vmm_smoke/src/linux_leg.rs, pins
+// kernel/tests/r01a-host/src/r_w25_sendfile.rs, doc
+// docs/tracku/W25_SENDFILE.md, sidecar
+// kernel/logs/solo-integration/w25-sendfile.cmd.txt, carrier
+// log kernel/logs/w25-sendfile/carrier-release.host-smp1-m768.log;
+// gitignore !kernel/logs/w25-sendfile/**/*.{log,txt}. TRACK-U
+// +1 END row | w25-sendfile |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (w25-sendfile): this lane's END decl */
+pub mod r_w25_sendfile;
 
 // Lane corr-w25-statfs (corr/w25-statfs) -- the corrective
 // leg of review/w25-statfs (REVISE 0C/0M/0m/3nn): closes
@@ -26738,6 +26763,75 @@ pub mod r_w25_statx;
 // hatch.
 /* Re-aim (w25-irq-delivery-fixes): this lane's END decl */
 pub mod r_w25_irq_delivery_fixes;
+
+// LANE rev-w25-statx admits the review pin mod + ledger row.
+// Surfaces: docs/tracku/reviews/w25-statx.md + this END decl +
+// sorted MODS + pair-adjacent ROWS + TRACK-U END row
+// | w25-statx-rev | + sidecar
+// kernel/logs/solo-integration/rev-w25-statx.cmd.txt +
+// evidence kernel/logs/rev-w25-statx/*; gitignore
+// !kernel/logs/rev-w25-statx/**/*.{log,txt}. Zero production
+// bytes -- the +1 END row puts the live w10 census pin
+// (rows==1004) expected-red at head; the integrator re-heals
+// at merge (recorded in the review).
+/* Re-aim (rev-w25-statx): this lane's END decl */
+pub mod r_rev_w25_statx;
+
+// Lane rev-w25-sendfile (review/w25-sendfile) -- the hostile
+// review of feat/w25-sendfile (merged d051faa9a; parents
+// 58a78787d integration / cbec9e301 lane tip). VERDICT REVISE
+// 0C/0M/0m/4nn: every load-bearing claim re-derives byte-exact
+// (carrier sha+wire fields+census sf=12 sg=4 rf=8, persona
+// 12/8/2/1/1 call-site ledger, emit-after-check, the dual-sha
+// stage_span graft honest on BOTH tips -- lane 4f546157 173/190
+// merged 94bfbd8f 175/192 armed 4080 exact, zero production
+// bytes, all 14 host-probe doors reproduced on 6.8.0-1061-aws);
+// four record-surface nits -- F-1 "never called anywhere"
+// falsified by busybox nr=40 runtime hits in three prior
+// committed carriers, F-2 WIRE DAMAGE miscounts (three hush
+// marks, two garbled, :43301 omitted), F-3 foreign-zero list
+// names w25fs/w25vl img=1, F-4 .gitignore splice cut
+// corr-w25-statfs negations healed 7fcb5faa6 (CLOSED
+// integrator-side). Pins
+// kernel/tests/r01a-host/src/r_rev_w25_sendfile.rs; review doc
+// docs/tracku/reviews/w25-sendfile.md; sidecar
+// kernel/logs/solo-integration/rev-w25-sendfile.cmd.txt;
+// evidence kernel/logs/rev-w25-sendfile/*; gitignore
+// !kernel/logs/rev-w25-sendfile/**/*.{log,txt}. TRACK-U +1 END
+// row | w25-sendfile-rev |. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (rev-w25-sendfile): this lane's END decl */
+pub mod r_rev_w25_sendfile;
+// LANE w25-sched-affinity -- the dedicated
+// sched_setaffinity(203)/sched_getaffinity(204) surface as
+// the measured object for the first time. The w25-sched
+// sibling rode only the basic {cpu0} narrow/restore
+// round-trip; this lane's persona
+// (tools/linux-guest/src/w25-sched-affinity-init.c,
+// lane-local door src/w25-sched-affinity-uart.h, pack
+// script tools/linux-guest/pack-w25-sched-affinity-initramfs.sh)
+// walks the contract end to end: the boot-mask anchor, the
+// pid identity, the cpumask_size copy bound + undersized/
+// zero-size refusals, the {cpu0} set round-trip, the
+// intersect semantics (empty/all-offline -EINVAL vs the
+// mixed-mask narrowing success, the top-bit + zero-size
+// refusals), fork inheritance, the cross-pid doors, the
+// -EPERM cred boundary against the readable get, the
+// -ESRCH dead-pid pair, the -EFAULT pair, the closing
+// untouched-mask witness, the sa/ga/fx call ledger, the
+// aggregate. Pins
+// kernel/tests/r01a-host/src/r_w25_sched_affinity.rs;
+// census `w25sa done:` in vmm_smoke/src/linux_leg.rs after
+// the w25-statx block; carrier
+// kernel/logs/w25-sched-affinity/carrier-release.host-smp1-m768.log;
+// sidecar
+// kernel/logs/solo-integration/w25-sched-affinity.cmd.txt;
+// gitignore !kernel/logs/w25-sched-affinity/**/*.{log,txt}.
+// TRACK-U +1 END row | w25-sched-affinity |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (w25-sched-affinity): this lane's END decl */
+pub mod r_w25_sched_affinity;
 // LANE w25-copy-file-range -- the FIRST dedicated
 // copy_file_range(2) kernel-side file-to-file copy e2e in
 // the guest: nr 326's six-argument register door (the

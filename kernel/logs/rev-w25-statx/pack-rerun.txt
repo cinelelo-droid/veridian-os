@@ -1,0 +1,21 @@
+# rev-w25-statx pack re-run -- byte-exact reproduction
+# invocation: bash tools/linux-guest/pack-w25-statx-initramfs.sh /tmp/w25tx-re/initramfs.cpio
+
+[w25tx] listing:
+34 blocks
+dev
+proc
+sys
+init
+dev/console
+dev/null
+dev/ttyS0
+dev/zero
+06c413d57372d1aace7f1c89f57e49a308999516850863d328ee771d1327155d  /home/ubuntu/repos/veridian-os-rev-w25-statx/target/w25-statx-initramfs/init
+bd4e4232c2ab6875ac5a08b505e96865792f3f1317ce8f10c17e34e46d326945  /tmp/w25tx-re/initramfs2.cpio
+
+## vs sidecar records
+recorded init sha256: 06c413d57372d1aace7f1c89f57e49a308999516850863d328ee771d1327155d
+06c413d57372d1aace7f1c89f57e49a308999516850863d328ee771d1327155d  target/w25-statx-initramfs/init
+recorded cpio sha256: bd4e4232c2ab6875ac5a08b505e96865792f3f1317ce8f10c17e34e46d326945
+bd4e4232c2ab6875ac5a08b505e96865792f3f1317ce8f10c17e34e46d326945  /tmp/w25tx-re/initramfs2.cpio
