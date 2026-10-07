@@ -46,26 +46,28 @@ The measured chain, in wire order:
 - the alloc refusal family: `afl` bad flag bit,
   `aiv` bad init-val (outside the ACCESS mask),
   `alm` the limited-access-bits polarity, `afx` the
-  0x10 flag edge, `aw1`/`aw2`/`aw3` the
+  all-ones flags (-1) refusal, `aw1`/`aw2`/`aw3` the
   DISABLE_ACCESS/DISABLE_WRITE/both round-trips,
   `axh` the 17-deep exhaustion frontier (16 pkeys
   minus the reserved key0: the 17th always fails),
-  `af1` the flag-1 variant;
+  `af1` the alloc(0,0)+free round-trip;
 - the pkey_mprotect family: `mpn` pkey -1 (the
   ordinary mprotect path -- real flip), `mp0` the
   implicit-alloc readout (mprotect against a pkey
   value the kernel may auto-assign, ordering-
-  dependent -- the probe's live verdict), `mpa`
-  unaligned addr, `mpu` unaligned len, `mpz` len 0,
+  dependent -- the probe's live verdict), `mpa` the
+  real-key alloc+mprotect round-trip, `mpu` the
+  unaligned-start edge (buf+123), `mpz` len 0,
   `mpg` GROWSDOWN|GROWSUP both set (precedence: the
   grows check beats the pkey gate), `mpb` reserved
   pkey bits (the pkey gate beats the no-vma
-  -ENOMEM), `mpv` valid pkey on a bad addr,
-  `mpo`/`mpw`/`mpi` DISABLE_ACCESS on read /
-  DISABLE_WRITE on write / DISABLE_ACCESS on
-  execute, `mpq` the never-allocated pkey index,
-  `mpr` the real protections flip (grows-free,
-  aligned, mapped -- the -ENOSYS/on-PKRU wire);
+  -ENOMEM), `mpv` the pkey -1 passthrough
+  (unmapped -> -ENOMEM, the -1 slot inherits legacy
+  mprotect semantics), `mpo`/`mpw`/`mpi` the
+  wrap-at--1 / wrap-at-key7 / pkey-16 edges, `mpq`
+  pkey -2, `mpr` the real protections flip
+  (grows-free, aligned, mapped -- the -ENOSYS/
+  on-PKRU wire);
 - the free taxonomy: `fr0` frees the RESERVED
   default key0 (probed: legal on live -- returns 0),
   `frd` alloc-after-free (live kd >= 0 -- the freed
@@ -73,9 +75,12 @@ The measured chain, in wire order:
   the kd >= 1 sketch), `f16` out-of-range pkey,
   `f9n` negative pkey, `fun` never-allocated pkey,
   `mpf` mprotect against a freed pkey;
-- `inh` fork inheritance: the child reads back its
-  inherited per-mm pkey map and reports both verdicts
-  over a pipe (c1=/c2= fields, ch=1);
+- `inh` fork inheritance: the child frees the armed
+  key and allocs one of its own, reporting both
+  verdicts over a pipe (c1=/c2= fields, ch=1; on ein
+  the map is NOT inherited -- arch_dup_pkeys
+  early-returns without OSPKE, so the child's own
+  first valid alloc is -EINVAL);
 - `cnt` the per-door call ledger (al/fr/mp/ch) and
   `all` the aggregate presence-list.
 
@@ -148,14 +153,24 @@ arm can match it; `w25xz` lines carry no `w25pk `
 prefix.
 
 Why compact: the armed tail band is 3888..4096 --
-exactly the radix-12 store fence, zero headroom
-after the integrator's 18-stack/4096-limit re-aim.
-A per-stage literal-arm census costs ~3 PT_LOAD
-pages; the blob+array form measures 188 PT_LOAD
-pages (160+17+11), union demand 207 -- delta -1 vs
-the baseline's 189/208 -- so the band HELD
-fence-exact. The loader.rs mega-line graft records
-the measure verbatim (sha256 7b87fee3..).
+exactly the radix-12 store fence (the span itself
+is integrator-frozen; corr-w25-pkeys heals the
+demand side only). A per-stage literal-arm
+census costs ~3 PT_LOAD pages; the blob+array form
+measured 188 PT_LOAD pages on the lane tip but the
+union graft grew the merged-tip ELF to 190 PT_LOAD
+(161+17+12), demand 209 -- one page over the armed
+band (F-W25PK-REV-1). The corrective leg re-aimed
+the GpaMap committed-GPA census table in
+linux_leg.rs 256->240 recs (the carrier's own
+`w4 gmem recs=133 dropped=0` line measures 133 live
+records; the dropped-overflow accounting is kept),
+shrinking merged LOAD3 0xb128 -> 0xaf28, so the
+healed tree re-measures 189 PT_LOAD (161+17+11),
+demand 208 -- one slot of headroom inside the
+fence. The loader.rs mega-line clause records the
+merged-tip truth (sha256 adca03b4..) and the healed
+measure (sha256 7bc1571e..) verbatim.
 
 ## Evidence
 
@@ -169,7 +184,9 @@ the measure verbatim (sha256 7b87fee3..).
   ok=1) under `sudo -n unshare --fork --pid
   --mount-proc -Urn`, strace-verified 74 pkey
   syscalls (30 alloc + 29 free + 15 mprotect +
-  gpd's uncounted detector pair), ledger
+  the inh child's two raw door calls at init.c
+  :708-709, which bypass the w25pk_* tallies),
+  ledger
   al=29 fr=28 mp=15 ch=1.
 - `kernel/logs/w25-pkeys/carrier-release.host-smp1-m768.log`
   -- the guest wire: all 33 marks rc=-38 ok=1,

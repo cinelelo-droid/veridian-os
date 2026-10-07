@@ -307,3 +307,42 @@ corr leg lands the heals. Zero impl-pin reds.
   stale-run artifacts (sidecar :181-188). Cleared.
 - `w25xz` hush marks are uncounted by design; single COM1
   writer; `fail` alias impossible. Cleared.
+
+## Corrective addendum (corr-w25-pkeys)
+
+Lane `corr-w25-pkeys` (branch `corr/w25-pkeys` off
+`origin/wave1/integration` tip `481acf838`, this
+review's own merge commit) closed all six findings.
+Zero edits to the `defect_*` assertions in
+`kernel/tests/r01a-host/src/r_rev_w25_pkeys.rs` and
+zero edits to this doc's findings (this section is
+append-only).
+
+| id | status | closure |
+|----|--------|---------|
+| F-W25PK-REV-1 (critical) | CLOSED | demand-side heal per integrator directive (the armed span is frozen -- re-arming base is a radix decision reserved to Lelo): the `GpaMap` committed-GPA census table in `vmm_smoke/src/linux_leg.rs` re-aimed 256 -> 240 recs -- inside census machinery, no functional change, no census coverage dropped (the carrier's own `w4 gmem recs=133 dropped=0` line measures 133 live records and the `dropped` overflow accounting is kept); merged LOAD3 shrunk 0xb128 -> 0xaf28 so the healed tree re-measures 189 PT_LOAD (161+17+11) = demand 208 <= the armed 208-slot band, byte-exact deterministic sha256 `7bc1571e..` (receipt `kernel/logs/corr-w25-pkeys/elf-remeasure.txt`); the mega-line clause now records the merged-tip truth (190 PT_LOAD 161+17+12, demand 209, sha256 `adca03b4..`) plus a `Re-aim (corr-w25-pkeys, fence-heal)` clause, and the falsified lane-tip literals are purged from loader.rs |
+| F-W25PK-REV-2 (minor) | CLOSED | integrator-healed at this review's merge: `.gitignore` carries zero diff3 marker lines -- verified at tip, the w25-pkeys + rev-w25-pkeys negation blocks both survive |
+| F-W25PK-REV-3 (minor) | CLOSED | `w25-pkeys-init.c`'s ein `inh` expectation now matches the v6.6 source: `arch_dup_pkeys` early-returns without OSPKE so the child mm's map stays zeroed and the child's first valid alloc is -EINVAL (`cp[1] == -W25PK_EINVAL`), not -ENOSPC; the header table + both code comments reworded to the same derivation |
+| F-W25PK-REV-4 (nit) | CLOSED | neither `w25-pkeys-uart.h` nor `w25-pkeys-init.c` calls the Alpine payload "buildroot" or claims its kallsyms carries the pkey nrs: both surfaces now name the committed Alpine 6.6.14-0-virt bzImage whose !CONFIG_X86_INTEL_MEMORY_PROTECTION_KEYS compiles the SYSCALL_DEFINEs out (absence is structural -- eno family) |
+| F-W25PK-REV-5 (nit) | CLOSED | the doc's stage table + the impl TRACK-U row re-narrated to the init.c header-table truth: afx all-ones (-1) flags, af1 alloc(0,0)+free round-trip, mpa real-key alloc+mprotect, mpu unaligned-start buf+123, mpv pkey -1 passthrough, mpo/mpw/mpi wrap -1 / wrap key7 / pkey 16, mpq pkey -2 |
+| F-W25PK-REV-6 (nit) | CLOSED | all four surfaces (doc, lane sidecar, host-probe.log, impl TRACK-U row) now name the off-ledger pair correctly: the `inh` child's two raw door calls at init.c :708-709 (`w25pk_pkey_free(1)` + `w25pk_pkey_alloc(0,0)` bypass the `w25pk_*` tallies -- the strace 30/29/15 vs ledger 29/28/15 delta); gpd's alloc+free are counted inside al/fr |
+
+Defect pins: `defect_F_w25pk_rev1_fence_breach`,
+`defect_F_w25pk_rev2_gitignore_markers`,
+`defect_F_w25pk_rev3_ein_inheritance`,
+`defect_F_w25pk_rev4_guest_labels`,
+`defect_F_w25pk_rev5_stage_narrative`,
+`defect_F_w25pk_rev6_uncounted_pair` -- five assert
+FIXED states that hold on this lane's head. The F-1
+pin's falsified-literal asserts hold verbatim; its
+`base + 209 <= limit` arithmetic encodes the re-arm
+option the integrator explicitly reserved to Lelo
+(the span is frozen), so that one assert stays red
+as a born-contradictory frozen pin -- the sanctioned
+heal is verified by live arithmetic in
+`r_corr_w25_pkeys::corr_rev1_fence_demand_healed`
+(3888 + 208 = 4096 fence-exact). Corr pin
+`kernel/tests/r01a-host/src/r_corr_w25_pkeys.rs`;
+corr doc `docs/tracku/CORR_W25_PKEYS.md`; sidecar
+`kernel/logs/solo-integration/corr-w25-pkeys.cmd.txt`;
+paired suite + heal receipts `kernel/logs/corr-w25-pkeys/`.

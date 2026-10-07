@@ -87,19 +87,36 @@ LIVE-FAMILY PROOF (host side, for the live verdicts the
   ok=1 ledger al=29 fr=28 mp=15 ch=1 under `sudo -n
   unshare --fork --pid --mount-proc -Urn`;
   `dry-run.strace` 74 pkey syscalls (30 alloc + 29 free
-  + 15 mprotect + gpd's uncounted detector pair) -- the
+  + 15 mprotect -- the 30/29 vs ledger 29/28 delta is
+  the inh child's two raw door calls at init.c
+  :708-709, which bypass the w25pk_* tallies) -- the
   persona's cnt tallies match door-for-door.
 
-FENCE STORY:
-  Union ELF FEATURED re-measure (`RUSTFLAGS="-C
-  link-arg=-Tagent.ld ... --no-dynamic-linker" cargo
-  build -p vmm_smoke --target x86_64-unknown-none
-  --release --features w22-virtio-console`): 188
-  PT_LOAD (160+17+11) union demand 207 vs baseline
-  189/208 -- DELTA -1, deterministic sha256
-  7b87fee3..., armed band HELD 3888..4096
-  fence-exact; loader.rs mega-line graft records the
-  HELD band. Lane directive delta=0 honored via the
+FENCE STORY (amended by corr-w25-pkeys): the
+  lane-tip record below was honest against the
+  lane's own tree; the review re-derived the MERGED
+  tip at 190 PT_LOAD (161+17+12), demand 209 -- one
+  page over the armed band (F-W25PK-REV-1). The corr
+  leg re-aimed the GpaMap committed-GPA census
+  table in linux_leg.rs 256->240 recs (the
+  carrier's own `w4 gmem recs=133 dropped=0` line
+  measures 133 live records; the dropped-overflow
+  accounting is kept) -- healed tree re-measures
+  189 PT_LOAD (161+17+11), demand 208, sha256
+  7bc1571e...; armed band stays 3888..4096 (the
+  span is integrator-frozen -- the heal is the
+  demand side only), healed demand parks
+  fence-exact.
+  Lane-tip record verbatim: Union ELF FEATURED
+  re-measure (`RUSTFLAGS="-C link-arg=-Tagent.ld
+  ... --no-dynamic-linker" cargo build -p vmm_smoke
+  --target x86_64-unknown-none --release
+  --features w22-virtio-console`): 188 PT_LOAD
+  union demand 207 vs baseline 189/208 -- DELTA -1
+  on the lane's own tree, armed band HELD
+  3888..4096 fence-exact there; loader.rs mega-line
+  graft records the corrected band. Lane directive
+  delta=0 honored via the
   COMPACT census (packed `W25PK_STAGES` 33-name blob +
   `static W25PK_CTRS: [AtomicU64; 37]` + shared
   prefix-scan arm x2 sites + generic `w25qc_dec_field`

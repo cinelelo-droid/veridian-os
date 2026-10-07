@@ -2121,3 +2121,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # paired suite logs) under kernel/logs/rev-w25-pkeys/.
 !kernel/logs/rev-w25-pkeys/**/*.log
 !kernel/logs/rev-w25-pkeys/**/*.txt
+
+# corr-w25-pkeys lane evidence dir (paired suite tails +
+# healed-ELF re-measure receipts) under
+# kernel/logs/corr-w25-pkeys/.
+!kernel/logs/corr-w25-pkeys/**/*.log
+!kernel/logs/corr-w25-pkeys/**/*.txt

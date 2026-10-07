@@ -81,7 +81,9 @@ marks ok=1 on the live wire (kernel/logs/w25-pkeys/
 dry-run.out), and the strace door ledger
 (dry-run.strace) counts 30 allocs + 29 frees + 15
 mprotects = the persona's own cnt tallies (al=29 fr=28
-mp=15) plus gpd's uncounted detector pair.
+mp=15) plus the inh child's two raw door calls at
+init.c :708-709 (w25pk_pkey_free(1) +
+w25pk_pkey_alloc(0,0) bypass the w25pk_* tallies).
 
 Guest wire (carrier-release.host-smp1-m768.log): eno
 family -- every stage -38 (ENOSYS), ledger al=29 fr=7

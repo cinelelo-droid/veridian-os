@@ -23,8 +23,9 @@
  * host has pku+ospke; cross-checked against v6.6 source --
  * mm/mprotect.c do_mprotect_pkey + arch/x86/include/asm/
  * pkeys.h + arch/x86/include/asm/mmu_context.h). The guest's
- * buildroot 6.6.14-0-virt carries NO pkey doors at all
- * (CONFIG_X86_INTEL_MEMORY_PROTECTION_KEYS unset -- every
+ * committed Alpine 6.6.14-0-virt bzImage carries NO pkey
+ * doors at all (CONFIG_X86_INTEL_MEMORY_PROTECTION_KEYS
+ * unset -- the SYSCALL_DEFINEs compile out, so every
  * 329/330/331 slot resolves to sys_ni_syscall), so the
  * MEASURED wire on this carrier is the eno family: -ENOSYS
  * on every call, every stage. The middle family this fork
@@ -91,9 +92,10 @@
  *   mpf  pkey_mprotect(buf,4K,RW,0) after fr0       -22/-22/-22
  *        live: proof the reserved-key free really took effect
  *   inh  fork: child free(k||1) + alloc             see marks
- *        live c1=0 c2>=0 (map inherited); ein c1=-22 c2=-28
- *        (the burned map itself is inherited -- a child's
- *        first alloc is already -ENOSPC); ch=1
+ *        live c1=0 c2>=0 (map inherited); ein c1=-22 c2=-22
+ *        (the map is NOT inherited -- arch_dup_pkeys early-
+ *        returns without OSPKE, so the child's own first
+ *        valid alloc is -EINVAL too); ch=1
  *   cnt  ledger al=<pkey_alloc> fr=<pkey_free>
  *        mp=<pkey_mprotect> ch=<child reports>
  *   all  presence-list aggregate ok=1
@@ -687,10 +689,12 @@ void w25_main(void)
     /* inh -- fork inheritance: arm a held key in the parent
      * (live: alloc'd; ein/eno: refused), fork, let the child
      * free the armed key and alloc one of its own, report
-     * both rcs over the pipe. On ein the child proves map
-     * inheritance the hard way: its FIRST valid alloc is
-     * already -ENOSPC (bit0 burned in the parent's map,
-     * copied by fork). */
+     * both rcs over the pipe. On ein the child proves the
+     * map is NOT inherited: arch_dup_pkeys early-returns
+     * without OSPKE, so the child mm's pkey_allocation_map
+     * stays zeroed and its FIRST valid alloc burns key0
+     * -EINVAL on its own (the same -EINVAL the parent's own
+     * first alloc took). */
     {
         long pk = w25pk_al(0, 0);
         long pr;
@@ -723,14 +727,16 @@ void w25_main(void)
                 w25pk_fr(pk);
             w25pk_n_ch = 1;
             /* Live: c1=0 (the child's map copy carried the
-             * armed key), c2>=0. Ein: c1=-22, c2=-28. Eno:
-             * -38/-38. */
+             * armed key), c2>=0. Ein: c1=-22, c2=-22 (map
+             * zeroed -- arch_dup_pkeys early-returns without
+             * OSPKE -- so the child's first alloc -EINVALs).
+             * Eno: -38/-38. */
             cok = (got == 16) &&
                   ((w25pk_fam == 1 &&
                     cp[0] == 0 && cp[1] >= 0) ||
                    (w25pk_fam == 2 &&
                     cp[0] == -(long)W25PK_EINVAL &&
-                    cp[1] == -(long)W25PK_ENOSPC) ||
+                    cp[1] == -(long)W25PK_EINVAL) ||
                    (w25pk_fam == 3 &&
                     cp[0] == -(long)W25PK_ENOSYS &&
                     cp[1] == -(long)W25PK_ENOSYS));
