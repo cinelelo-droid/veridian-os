@@ -272,13 +272,20 @@ surfaces carry wrong labels and scrambled stage stories.
 Paired `r01a-host` runs (cd /tmp, `RUST_MIN_STACK=16777216`,
 `R01A_HOST_REPO_ROOT=<wt>`, per-leg `CARGO_TARGET_DIR`):
 base = detached `0cc1cbb1d` (the merge's first parent);
-head = this review's tip. Head-only reds (comm -13): this
-review's six `defect_*` expected-red pins -- see
-`headonly-comm.txt`. Base-only reds (comm -23): none
-attributable to this review. The green re-derivation pins
-all pass; the 6 `defect_*` pins are expected-red, asserting
-the FIXED state -- they go green only when a corr leg
-lands the heals. Zero impl-pin reds.
+head = this review's tip (1faf7ab92). Head-only reds
+(comm -13): this review's six `defect_*` expected-red
+pins + 15 ambient committed-delta scope guards
+(`corr_scope_*` x13, `sweep_ext_virtq` scope,
+`w16_unsafe_docs` bookkeeping) that trip on any lane's
+own files -- see `headonly-comm.txt`. Base-only reds
+(comm -23): one ambient merge-window pin
+(`w20_pdptr_shadow::zero_unowned_production_bytes`) that
+reds on a detached first-parent because the diff-vs-tip
+exposes the reviewed merge's own window; none
+attributable to this review. The green re-derivation
+pins all pass; the 6 `defect_*` pins are expected-red,
+asserting the FIXED state -- they go green only when a
+corr leg lands the heals. Zero impl-pin reds.
 
 ## Non-defects checked and cleared
 

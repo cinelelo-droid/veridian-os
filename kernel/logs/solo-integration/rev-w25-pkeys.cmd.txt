@@ -171,12 +171,39 @@ kernel/logs/rev-w25-pkeys/:
 ================================================================
 PAIRED ATTRIBUTION
 ================================================================
-(See headonly-comm.txt / healed-comm.txt for the raw comms.)
-Head-only reds = this review's six defect_* expected-red
-pins and nothing else attributable: any ambient
-bookkeeping/scope-guard class red at both ends rides on
-other lanes' committed bytes (integrator-owned drift), and
-the lane's own 8 impl pins are green at head.
+Paired r01a-host runs (cd /tmp, RUST_MIN_STACK=16777216,
+R01A_HOST_REPO_ROOT=<wt>, per-leg CARGO_TARGET_DIR):
+base = detached 0cc1cbb1d (the merge's first parent);
+head = this review tip 1faf7ab92. Full logs:
+kernel/logs/rev-w25-pkeys/paired-suite-{base,head}.log;
+failed-{base,head}.txt; comms {headonly,healed}-comm.txt.
+
+base: 12116 passed / 1020 failed / 19 ignored (304s)
+head: 12121 passed / 1040 failed / 19 ignored (279s)
+
+Head-only reds (comm -13, 21 lines) = this review's six
+defect_* expected-reds + 15 ambient committed-delta
+scope guards: corr_scope_* x13 (ext_smp_pins,
+dns_resolve, eventfd, fifo_pipe, fileio_persist, futex,
+ipv6, madvise, scm_rights, signalfd, splice, sysv_msq,
+sysv_shm), r_sweep_ext_virtq::scope_declared_surfaces,
+r_rev_w16_unsafe_docs::bookkeeping. Each asserts the
+current lane delta stays inside ITS declared surface set;
+any lane's own committed files trip them. Not
+attributable to the merge or this review -- the standard
+committed-delta family every lane tip re-aims.
+
+Base-only reds (comm -23, 1 line) =
+r_rev_w20_pdptr_shadow::zero_unowned_production_bytes --
+an ambient merge-window pin: on a detached first-parent
+worktree, `git diff origin/wave1/integration..HEAD`
+exposes the reviewed merge's own window
+(init/src/loader.rs, the w25-pkeys tools files,
+vmm_smoke/src/linux_leg.rs) so it reds at base and is
+green on any rev tip. Not attributable to this review.
+
+Zero impl-pin reds at head: the lane's own 8
+r_w25_pkeys pins are green at head.
 
 ================================================================
 RESIDUALS / NON-DEFECTS
@@ -212,9 +239,31 @@ $ cd /tmp && RUST_MIN_STACK=16777216 \
     --lib r_rev_w25_pkeys
 
 running 17 tests
-11 green re-derivation pins + 6 EXPECTED-RED defect
-pins; see kernel/logs/rev-w25-pkeys/paired-suite-head.log
-for the full tail
+test ...::door_ledger_three_way ... ok
+test ...::defect_F_w25pk_rev5_stage_narrative ... FAILED
+test ...::defect_F_w25pk_rev4_guest_labels ... FAILED
+test ...::defect_F_w25pk_rev6_uncounted_pair ... FAILED
+test ...::defect_F_w25pk_rev3_ein_inheritance ... FAILED
+test ...::defect_F_w25pk_rev2_gitignore_residue ... FAILED
+test ...::pack_determinism_recorded ... ok
+test ...::host_probe_corrections_honest ... ok
+test ...::kernel_semantics_evidence ... ok
+test ...::defect_F_w25pk_rev1_fence_breach ... FAILED
+test ...::rev_bookkeeping ... ok
+test ...::union_elf_remeasure_measured ... ok
+test ...::guest_kernel_identity_on_wire ... ok
+test ...::merge_identity_and_window ... ok
+test ...::firstness_and_window ... ok
+test ...::union_both_census_intact ... ok
+test ...::carrier_census_honest ... ok
+
+test result: FAILED. 11 passed; 6 failed; 0 ignored;
+0 measured; 13163 filtered out
+
+-- the 6 failures are the pinned defect_* expected-reds
+asserting the FIXED state; they go green only when a
+corr leg lands the heals. See paired-suite-head.log for
+the full 12,121-test run.
 
 $ bash tools/check-abi-freeze.sh
 PASS: all 74 manifest-touching transition(s) since latest
@@ -229,10 +278,20 @@ $ rustfmt --edition 2021 \
 $ LC_ALL=C grep -lP '[^\x00-\x7F]' <authored files>
   (no output -- US-ASCII clean)
 
-$ git status --porcelain
- (filled at commit -- review-surface only: .gitignore,
-  TRACK-U-NATIVE-USERLAND.md, kernel/tests/r01a-host/src/
-  lib.rs + r_rev_w25_pkeys.rs, docs/tracku/reviews/
-  w25-pkeys.md, kernel/logs/rev-w25-pkeys/, this sidecar;
-  ZERO kernel/src/shared/libveridian/pm/vmm_smoke/init/src/
-  tools bytes)
+$ git status --porcelain   (at commit 2 -- the paired-suite
+                            artifacts + finalized sidecar/doc)
+ M docs/tracku/reviews/w25-pkeys.md
+ M kernel/logs/solo-integration/rev-w25-pkeys.cmd.txt
+?? kernel/logs/rev-w25-pkeys/failed-base.txt
+?? kernel/logs/rev-w25-pkeys/failed-head.txt
+?? kernel/logs/rev-w25-pkeys/headonly-comm.txt
+?? kernel/logs/rev-w25-pkeys/healed-comm.txt
+?? kernel/logs/rev-w25-pkeys/paired-suite-base.log
+?? kernel/logs/rev-w25-pkeys/paired-suite-head.log
+
+(commit 1 carried: .gitignore, TRACK-U-NATIVE-USERLAND.md,
+lib.rs, r_rev_w25_pkeys.rs, the review doc, the 5 static
+evidence files, this sidecar. ZERO
+kernel/src/shared/libveridian/pm/vmm_smoke/init/src/tools
+bytes across both commits -- review lanes author only
+review surfaces.)
