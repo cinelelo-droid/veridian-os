@@ -626,8 +626,8 @@ mod tests {
         assert_eq!(
             pins,
             vec![
-                SELF_RS.to_string(),
                 LIB_RS.to_string(),
+                SELF_RS.to_string(),
                 IMPL_PINS.to_string()
             ],
             "kernel/tests delta must be exactly the corr pin + lib.rs + impl pin header"

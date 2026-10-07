@@ -101,14 +101,59 @@ FINDINGS CLOSED: 4 (F-W25AT-REV-1..4), defect pins flip
 
 EXPECTED-RED classification (paired suite comm):
 
-           <filled after the paired run>
+           paired full --lib runs, detached base
+           worktree /tmp/corr-at-base @8663685da vs head
+           @0abcb005c+ (pin-const heal + evidence):
+           base 12177 passed / 1007 failed; head
+           12147 passed / 1044 failed.
+
+           base-red -> head-green flips: exactly 3 --
+           defect_F_w25at_rev2_stage_narrative,
+           defect_F_w25at_rev3_union_elf_provenance,
+           defect_F_w25at_rev4_firstness_phrasing.
+           (defect_F_w25at_rev1_gitignore_residue was
+           already green at base -- the integrator-
+           healed class.)
+
+           head-only reds: 39 (plus this pin's own
+           scope test during development -- ordering
+           bug fixed and verified green). All 39 are
+           the ambient integrator-owned family every
+           init-adjacent lane trips: merge-base-drift
+           re-pin assertions in older corr pins
+           (r_corr_w25_bpf, r_corr_w25_mempolicy,
+           r_corr_w25_quotactl expecting their own
+           stale tips -- the integrator re-pins
+           MERGE_BASE post-union) and union-drift
+           scope pins across other lanes
+           (init-bytes / production-bytes /
+           declared-surfaces classes); none touch
+           this lane's surfaces. Logs:
+           kernel/logs/corr-w25-sched-attr/{base,head}-suite.log,
+           {base,head}-failed.txt, flips-green.txt,
+           head-only-reds.txt.
 
 GATES (verbatim tails):
 
-           <filled after the runs>
+           sched_attr filter @head: `test result: ok.
+           30 passed; 0 failed; 0 ignored` (impl 8 +
+           rev 15 + corr 7, 13180 filtered out).
+           abi-freeze: `PASS: all 74
+           manifest-touching transition(s) since
+           latest gated manifest commit 3bb2feb4a4e3
+           are amendment-covered` + `PASS: frozen
+           surface identical to committed manifest`.
+           rustfmt --check on the corr pin: clean.
+           US-ASCII: every authored line on the
+           checked surfaces scans clean (loader.rs
+           mega-line carries a pre-existing em-dash
+           inside another lane's clause -- the corr
+           pin asserts the sched-attr clause itself
+           is ASCII).
 
 PAIRED ATTRIBUTION: integrator-owned head-only reds are
            classified by panic-string class (the ambient
            integrator-owned family every init-adjacent
-           lane trips); the four defect_* flips are this
+           lane trips); the three defect_* flips plus
+           the integrator-healed F-1 green are this
            lane's work.
