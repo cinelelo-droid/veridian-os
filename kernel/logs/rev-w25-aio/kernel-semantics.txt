@@ -1,0 +1,92 @@
+rev-w25-aio -- kernel-semantics re-derivation
+====================================================
+
+Reference: upstream fs/aio.c fetched at v6.8 (2,451 lines);
+the guest kernel under test tracks the same family as the
+host probe (6.8.0-1061-aws). Every distinctive verdict the
+persona ships re-derived against the real code paths.
+
+io_setup ctxp==0 gate (correction #2):
+  SYSCALL_DEFINE2(io_setup) -- get_user(ctx, ctxp), then
+  `ret = -EINVAL; if (unlikely(ctx || nr_events == 0))`.
+  So nonzero *ctxp -> -EINVAL and nr==0 -> -EINVAL; NULL or
+  unmapped ctxp -> -EFAULT from get_user itself. Wire edg
+  z=-22 (nr=0), nl=-14 (NULL ctxp), hg=-22 (1<<30 exceeds the
+  nr_events > 0x10000000/sizeof(io_event) cap in ioctx_alloc),
+  efd se=-14 (unmapped ctxp). VERIFIED.
+
+io_getevents bounds (ein mn/mi/nr):
+  do_io_getevents -> read_events bounds-check returns -EINVAL
+  for min_nr<0, min_nr>nr, nr<0 -- all three wire marks -22.
+  Also `io_getevents` copies the timeout FIRST
+  (`if (timeout && get_timespec64(&ts, timeout)) return -EFAULT`),
+  which is why the ut=-14 mark precedes any ctx validation.
+  VERIFIED.
+
+io_submit nr semantics (ein ng/z, bat ov):
+  `if (unlikely(nr < 0)) return -EINVAL` -> ng=-22;
+  nr==0 -> the loop never runs, `return i ? i : ret` = 0
+  -> z=0. For "over-capacity": `if (nr > ctx->nr_events)
+  nr = ctx->nr_events;` -- the syscall CLAMPS to the
+  effective ring size, and ioctx_alloc computed
+  nr_events = max(nr_events, num_possible_cpus()*4) * 2, i.e.
+  a declared-8 ctx really holds 16 slots on this 1-CPU box.
+  Submitting 12 lands all 12 -> ov=12, og=12. The lane's
+  "over-capacity" wording describes exceeding the DECLARED
+  nr_events=8; the wire honestly records rc=12, which is
+  exactly what the kernel does (declared nr is a floor
+  guarantee, not a ceiling). VERIFIED, and the semantic is
+  more interesting than the man page suggests -- recorded in
+  the review doc's non-defects.
+
+io_cancel taxonomy (cnc):
+  SYSCALL_DEFINE3(io_cancel): default ret=-EINVAL; lookup_ioctx
+  miss (dead ctx) -> -EINVAL (nr=-22, bc=-22); ki_cancel
+  success -> 0; pending poll wait_cancel returns -EINPROGRESS
+  while the event still lands via the ring -> cc=-115 with
+  the subsequent getevents reaping res=0 (the wire's cnc
+  ge=1 res=0 ud=1). Completed op cancel -> -EINVAL (dn=-22),
+  never-submitted iocb -> -EINVAL (nv=-22), NULL iocb ->
+  -EFAULT (nl=-14 from the iocb copy), NULL result pointer
+  is also -EINVAL via the !result check (nr=-22 is the
+  bad-ctx arm; the NULL-result door per the wire is also
+  covered -- the taxonomy holds: EINVAL for logical
+  refusals, EFAULT only on user-pointer faults). VERIFIED.
+
+io_destroy on invalid ctx (dst):
+  lookup_ioctx miss -> -EINVAL (d2=-22 on second destroy,
+  os=-22/og=-22/oc=-22 on post-destroy doors; edg bd=-22,
+  ect db=-22). Live destroy returns 0 (d1=0, fn=0) after
+  kill_ioctx waits on requests_done. VERIFIED.
+
+EFAULT lattice (efd):
+  copy_from_user on the iocb-pointer array entry -> -EFAULT
+  (ui=-14); NULL array pointer itself -> -EFAULT (ub=-14);
+  events-pointer EFAULT only fires when there IS an event to
+  copy out (aio_read_events faults inside the copy loop) --
+  the empty-ring case returns 0 without touching the pointer,
+  which is exactly the dr=1 mark. ue=-14 confirms the fault
+  lands when a staged event exists. VERIFIED -- this is the
+  subtle claim and the source bears it out.
+
+cross-mm isolation (ect):
+  io_submit/getevents/cancel/destroy all start with
+  lookup_ioctx(ctx_id) scoped to current->mm -- a forked
+  child shares no aio ctx table with the parent, so all four
+  doors answer -EINVAL in the child (xit=68 = 4 ne checks
+  passed << ... the persona's own encoding). pv=1 confirms
+  the parent's ctx stayed viable throughout. VERIFIED.
+
+pipe-poll wakeup (etm pg res=65):
+  IOCB_CMD_POLL on a pipe's write end; writing a byte from
+  the child wakes the poll and the event lands
+  res = POLLIN|POLLRDNORM = 0x41 = 65. VERIFIED.
+
+bad-fd vs unmapped-buf ordering (efa):
+  bf=-9: a PREAD on an invalid fd is refused at
+  io_submit_one's fdget -> -EBADF at the SUBMIT door (bg=0
+  shows no event was staged). bb=-14: the iocb-array copy
+  faults at the submit door. wr=-9: a write-family op on a
+  read-only fd also -> -EBADF submit-side. eo=0: a PREAD
+  past EOF completes with res=0 through the ring. fs=0 fd=0:
+  FSYNC/FDSYNC land clean events. VERIFIED.

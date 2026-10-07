@@ -2006,3 +2006,10 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/rev-w25-bpf/.
 !kernel/logs/rev-w25-bpf/**/*.log
 !kernel/logs/rev-w25-bpf/**/*.txt
+
+
+# rev-w25-aio lane evidence dir (the hostile review's own
+# paired-suite tails + re-measure slices) under
+# kernel/logs/rev-w25-aio/.
+!kernel/logs/rev-w25-aio/**/*.log
+!kernel/logs/rev-w25-aio/**/*.txt

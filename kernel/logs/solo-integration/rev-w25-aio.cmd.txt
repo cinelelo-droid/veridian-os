@@ -1,0 +1,219 @@
+rev-w25-aio -- review-lane gate tails (verbatim)
+=========================================================
+
+Cut: rev/w25-aio off wave1/integration tip 0aafb47e7 --
+the merge 92f0d7169 plus its integrator heals 2f6d68ed3
+(TRACK-U) + 0aafb47e7 (lib.rs).
+Review target: feat/w25-aio merged at 92f0d7169 (parents
+04de32af2 integration / f74265a09 lane tip; lane merge-base
+f08df0d8d). Verdict REVISE -- 0C/0M/1m; one defect_* pin
+asserting the FIXED state (expected-red until corr); the
+review authors only its own evidence files + pins +
+bookkeeping -- ZERO kernel/src/shared/libveridian/
+vmm_smoke/init/src/tools bytes and zero impl-pin/doc edits.
+
+DISPATCH-NOTE: /home/ubuntu/brief_rev_w25_aio.txt was absent
+on this box (briefs live on the parent session's box);
+contract reconstructed from the api dispatch text + the
+merged sibling review shape (docs/tracku/reviews/
+w25-perf-event.md). Disclosed in the doc + PR.
+
+1) scoped pin suite (own lane, review worktree):
+
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-w25-aio \
+    CARGO_TARGET_DIR=/tmp/w25ao-rev-own-tgt \
+    cargo test --manifest-path \
+    /home/ubuntu/repos/veridian-os-rev-w25-aio/kernel/tests/r01a-host/Cargo.toml \
+    --lib r_rev_w25_aio
+
+  Final: 16 passed; 1 failed; 12975 filtered out --
+  only the expected-red defect_* pin remains red
+  (defect_F_w25ao_rev1_gitignore_base_marker asserts the
+  FIXED state; F-1 unhealed at tip).
+
+2) paired suite comm diff (the merge's own tight pair):
+
+  base: 04de32af2 (merge-P1) worktree
+    /home/ubuntu/repos/veridian-os-w25aio-base ->
+    /tmp/w25ao-suite-base
+  head: 0aafb47e7 (merge tip + heals) worktree
+    /home/ubuntu/repos/veridian-os-w25aio-tip ->
+    /tmp/w25ao-suite-tip
+  invocation per leg:
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<tgt> \
+      cargo test --manifest-path \
+      <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+
+  base: 11965 passed; 983 failed; 19 ignored (1224.92s)
+  head: 11969 passed; 987 failed; 19 ignored (1230.81s)
+
+  comm -3 on the sorted FAILED name lists:
+    head-only 5 -- ALL catch the same committed residue:
+      r_audit_merge17_w1::heal_c_am17_1_gitignore_markers
+      r_audit_merge18::tests::heal_c_am18_1_gitignore_markers
+      r_audit_merge37::tests::heal_c_am37_1_gitignore_markers
+      r_rev_w17_cfg_decode_garbage::tests::
+        n_w17cg_rev3_merge_leaked_diff3
+      r_rev_w25_cap_prctl::tests::
+        defect_n_w25cap_rev4_gitignore_markers
+      -> five pre-existing "no diff3/gitignore markers"
+      audit pins, all flipped red by the merge's committed
+      `||||||| f08df0d8d` at .gitignore:1997 --
+      F-W25AO-REV-1, independently corroborated.
+    base-only 1:
+      r_rev_w20_pdptr_shadow::tests::
+        zero_unowned_production_bytes -- a heal AT head
+        (the merge restored the purity the pin measures;
+        correct direction, not a regression)
+    LANE-EVIDENCE-CAUSED: ZERO beyond F-1 (the five
+    head-only reds ARE the F-1 residue detection; the impl
+    lane's 8 r_w25_aio pins are green at tip)
+
+  (Lane's own branch-point comm for comparison: base
+  11933p/982f, head 11903p/1020f, 38 head-only / 0
+  base-only -- same ambient classes on its window;
+  different window than this review's merge-P1..tip.)
+
+  Full record: kernel/logs/rev-w25-aio/
+  paired-suite-{base,head}.log + failed-{base,head}.txt +
+  headonly-comm.txt
+
+3) stage_span FEATURED union ELF re-measure (both tips):
+
+  RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start
+    -C link-arg=-z -C link-arg=max-page-size=4096
+    -C relocation-model=static -C code-model=small
+    -C link-arg=-static -C link-arg=--no-dynamic-linker"
+  cargo +nightly-2026-09-02 build -p vmm_smoke
+    --target x86_64-unknown-none --release
+    --features w22-virtio-console
+
+  merged tip 0aafb47e7 (the review tree):
+    sha256 9d9fa470b81487ab018019d2ba2d3c9661f1fadc2565c3ab1379a3a2a6b758ff
+    == the lane clause's recorded sha, byte-exact
+    186 PT_LOAD (158+17+11) demand 203 -- ALL three LOADs
+    page-aligned with memsz==filesz, so filesz-ceil and
+    elf_load_pages' memsz arithmetic coincide. HELD: band
+    3888..4091 inside fence headroom 4091..4096. No
+    F-W25PE-REV-7-class over-measure.
+  merge-P1 04de32af2:
+    sha256 f497ac2b813b9ed90bdd06d32780bb12bfdcac80574db535c00c1851d52b315e
+    185 PT_LOAD (157+17+11) demand 202 -- the union graft
+    grew LOAD1 exactly one page (157 -> 158); graft-attach
+    masking ruled out by building BOTH sides.
+
+  Full table: kernel/logs/rev-w25-aio/elf-remeasure.txt
+
+4) kernel-semantics re-derivation:
+
+  upstream fs/aio.c v6.8 (2,451 lines) fetched to the box;
+  every persona door re-derived: io_setup's get_user ctxp
+  gate (-EINVAL on nonzero *ctxp, -EFAULT on NULL/unmapped,
+  -EINVAL on nr==0); do_io_getevents bounds -EINVAL x3
+  (min_nr<0 / min_nr>nr / nr<0) + the timeout-first EFAULT
+  ordering; io_submit's `nr > ctx->nr_events -> clamp`
+  (effective ring = max(nr,ncpu*4)*2 = 16 on this 1-CPU
+  box, so 12-on-8 legitimately submits all 12, rc=12 --
+  declared nr is a floor guarantee, not a ceiling); the
+  ki_cancel taxonomy (-EINPROGRESS pending-poll with the
+  event still landing via the ring, -EINVAL
+  completed/never/bad-ctx, -EFAULT NULL iocb);
+  lookup_ioctx's per-mm scope (all four doors -EINVAL in
+  the forked child, xit=68); io_destroy -EINVAL on dead
+  ctx; aio_read_events faults ONLY when an event is copied
+  out (empty ring + unmapped events ptr returns 0 = dr=1);
+  POLLIN|POLLRDNORM = 65.
+  Table: kernel/logs/rev-w25-aio/kernel-semantics.txt
+
+5) host-probe re-read
+   (kernel/logs/w25-aio/host-probe.log, 6.8.0-1061-aws,
+   86 lines):
+
+  strace decodes all five doors BY NAME --
+  `io_getevents=208 io_submit=209 io_cancel=210` (the real
+  table order; the dispatch sketch's permutation was
+  wrong, correction verified live); ctxp==0 -EINVAL gate;
+  PREAD res=26 byte-exact with data+obj echo; 12-on-8
+  rc=12; pending-POLL cancel -EINPROGRESS; the EINVAL /
+  EFAULT taxonomies; xit=68 cross-mm.
+
+6) FIRST-surface corpus grep re-run at tip:
+
+  grep -rnw -E 'io_setup|io_destroy|io_getevents|
+    io_submit|io_cancel' tools/linux-guest/src
+    vmm_smoke/src kernel/tests/r01a-host/src docs/tracku
+  -> 5 files, ALL lane-authored (w25-aio-init.c,
+     w25-aio-uart.h, r_w25_aio.rs, W25_AIO.md, and the
+     lane's own lib.rs comment block); zero outside hits.
+     (This review's own files join the lane-file set.)
+
+7) pack determinism + persona rebuild:
+
+  bash tools/linux-guest/pack-w25-aio-initramfs.sh OUT
+    (gcc -static -nostdlib -ffreestanding -Os):
+    init sha256 6f7b60dc07436e4106448f7e22597b26d52ad33d8784523cff4305c083bd1b19 (19872B) == recorded
+    cpio sha256 3b2bf754c863e75c89450453ba42a955db3577d784f54ce286dfa09bbd01e56f (21504B) == recorded
+    second rebuild byte-identical (cmp clean)
+  members: init + dev/{console,null,ttyS0} + proc +
+    aoprobe/data.txt 0o444 26B + aow/ 0o777 + TRAILER!!!
+
+8) carrier wire re-parse:
+
+  sha256 8524fa02.. == cmd.txt iter1_log_sha256;
+  98,454 lines; w4 run done exits=17210 :98331;
+  all 15 marks singletons at :30087/:31409/:33015/:34634/
+  :36418/:38618/:40402/:42120/:44116/:45935/:47579/
+  :49354/:50720/:53209; w25ao done :98438; teardown
+  :98454; zero `w25ao fail`, zero panic/BUG/Oops.
+  slices: kernel/logs/rev-w25-aio/evidence-slices.log
+
+9) wedge r1 signature vs w25-bpf r1:
+
+  r1 log: virtio-console present :4505; #PF-EMERG
+  cr2=0x00007ffffffdff10 == rsp=0x00007ffffffdff10
+  rip=0x0000000000406a97 (SplitQueue::pop_avail guard-page
+  push) :28944; USERFAULT parks thread 7 :28946;
+  `w25 stall exits=4713` :29027+:; ZERO `w25ao ` guest
+  marks (wedge before first mark).
+  w25-bpf r1: same rip 0x406a97, same cr2==rsp class
+  (0x7ffffffdffe0), same stall exits=4713 -- the
+  payload-independent wedge class the lane disclosed.
+
+10) persona call-ledger recount (init.c n_* increments):
+
+  n_su++ x6, n_ds++ x5, n_sb++ x20, n_cn++ x8, n_ge++ x23
+  == wire cnt su=6 ds=5 sb=20 cn=8 ge=23.
+  audit: kernel/logs/rev-w25-aio/source-audit.log
+
+11) residue provenance (F-W25AO-REV-1):
+
+  git show <rev>:.gitignore | grep -c '|||||||'
+    04de32af2 -> 0; f74265a09 -> 0; 92f0d7169 -> 1;
+    0aafb47e7 -> 1 (merge-authored, unhealed at tip)
+  corpus sweep `^<<<<<<< |^>>>>>>> |^||||||| |^=======$`
+  outside kernel/logs serial noise -> the ONLY hit.
+  kernel/logs/rev-w25-aio/gitignore-marker.log
+
+12) abi-freeze:
+
+  bash tools/check-abi-freeze.sh
+  -> PASS (regen provenance verified; amendment-backed
+     drift rows covered by markers, none mine; the single
+     `FAIL ... evidence that does not resolve` line inside
+     the walk is the known ambient cite-resolution flake --
+     terminal verdicts PASS, same as sibling lanes).
+
+13) hygiene:
+
+  rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_rev_w25_aio.rs
+  US-ASCII clean on all authored files:
+    r_rev_w25_aio.rs, docs/tracku/reviews/w25-aio.md,
+    kernel/logs/rev-w25-aio/*, this sidecar, the
+    lib.rs/TRACK-U/.gitignore edits.
+
+EXPECTED-RED by design (the defect_* pin asserts the FIXED
+state -- green only after a corr lane lands):
+  defect_F_w25ao_rev1_gitignore_base_marker

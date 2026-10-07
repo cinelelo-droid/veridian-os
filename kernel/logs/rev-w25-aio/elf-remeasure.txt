@@ -1,0 +1,55 @@
+rev-w25-aio -- stage_span FEATURED union ELF re-measure
+================================================================
+
+Invocation (verbatim from the lane clause family):
+
+  RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start
+    -C link-arg=-z -C link-arg=max-page-size=4096
+    -C relocation-model=static -C code-model=small
+    -C link-arg=-static -C link-arg=--no-dynamic-linker"
+  cargo build -p vmm_smoke --target x86_64-unknown-none
+    --release --features w22-virtio-console
+
+Toolchain: rustc +nightly-2026-09-02, the nightly the repo
+pins; build run under an isolated CARGO_TARGET_DIR on a
+detached worktree at each revision (F-W25FA-REV-1 class
+protection: BOTH sides rebuilt, not just tip).
+
+merged tip `0aafb47e7` (the reviewed tree, integrator heals
+included):
+  sha256 9d9fa470b81487ab018019d2ba2d3c9661f1fadc2565c3ab1379a3a2a6b758ff
+  == the loader clause's recorded sha, byte-exact.
+  program headers (readelf -lW):
+    LOAD  off 0x001000 vaddr 0x400000 filesz/memsz 0x09e000 R E
+    LOAD  off 0x09f000 vaddr 0x49e000 filesz/memsz 0x010938 R
+    LOAD  off 0x0b0000 vaddr 0x4af000 filesz/memsz 0x00aac0 RW
+  every LOAD is page-aligned at vaddr and filesz==memsz, so
+  elf_load_pages' arithmetic
+  ((align_up(vaddr+memsz,4096) - align_down(vaddr,4096))/4096
+  per segment -- init/src/loader.rs) and the plain
+  ceil(filesz/4096) tally coincide:
+    LOAD1 (0x49e000-0x400000)/0x1000  = 158 pages
+    LOAD2 (0x4af000-0x49e000)/0x1000  =  17 pages
+    LOAD3 (0x4ba000-0x4af000)/0x1000  =  11 pages
+    TOTAL = 186 PT_LOAD pages (158+17+11)
+  demand = 186 + 16 stack + 1 DDENV = 203
+  armed `limit: 4091` == base 3888 + 203: band 3888..4091
+  HELD inside the fence headroom 4091..4096. The clause
+  "186 PT_LOAD pages (158+17+11) = demand 203, sha256
+  9d9fa470.." is VERIFIED byte-exact under BOTH arithmetics
+  (no F-W25PE-REV-7-class over-measure here).
+
+merge-P1 `04de32af2` (the union's parent side):
+  sha256 f497ac2b813b9ed90bdd06d32780bb12bfdcac80574db535c00c1851d52b315e
+  program headers:
+    LOAD  off 0x001000 vaddr 0x400000 filesz/memsz 0x09d000 R E
+    LOAD  off 0x09e000 vaddr 0x49d000 filesz/memsz 0x010848 R
+    LOAD  off 0x0af000 vaddr 0x4ae000 filesz/memsz 0x00aac0 RW
+    LOAD1 (0x49d000-0x400000)/0x1000  = 157 pages
+    LOAD2 (0x4ae000-0x49d000)/0x1000  =  17 pages
+    LOAD3 (0x4b9000-0x4ae000)/0x1000  =  11 pages
+    TOTAL = 185 PT_LOAD pages (157+17+11), demand 202
+  The union graft grew the first PT_LOAD by exactly one page
+  (157 -> 158); the clause's "+17 +11" tails are byte-identical
+  on both sides. The graft is the only init/src delta in the
+  lane window and it is what pushed demand 202 -> 203.

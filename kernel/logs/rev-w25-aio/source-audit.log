@@ -1,0 +1,99 @@
+rev-w25-aio -- source audit ledger
+=========================================
+
+persona tools/linux-guest/src/w25-aio-init.c (912 lines)
+--------------------------------------------------------------
+Call-site recount (grep, not trusted from docs; n_* counters
+read at their increment sites -- the cnt stage prints the raw
+counter, no post-processing):
+
+  w25ao_io_setup call sites = 7, countered = 6:
+    :274 su stp   (nr=8 -> ctx)
+    :283 su stp   (nr=4 -> ctx2)
+    :309 edg z    (nr=0 -> -EINVAL)
+    :311 edg nl   (NULL ctxp -> -EFAULT)
+    :315 edg hg   (nr=1<<30 -> -EINVAL or cap; hk flag)
+    :580 efd se   (ctxp=0xDEAD0000 unmapped -> -EFAULT)
+    Wire su=6 VERIFIED.
+
+  w25ao_io_destroy call sites = 6, countered = 5:
+    :319 edg bd   (0xDEADBEEF -> -EINVAL)
+    :634 ect db   (0xDEADBEEF -> -EINVAL)
+    :645 ect CHILD (ctx after fork -> -EINVAL, child only;
+                  correctly NOT in the parent ledger)
+    :810 dst d1   (live ctx2 -> 0)
+    :812 dst d2   (dead ctx2 -> -EINVAL)
+    :820 dst fn   (ctx -> 0)
+    Wire ds=5 VERIFIED (parent-side count; the forked child's
+    destroy probe is in the child, not the ledger -- the doc
+    says "every io_* call the persona makes" and the persona's
+    own counter semantics is parent-side; honest either way,
+    but see the note in the review doc).
+
+  w25ao_io_submit countered = 20:
+    :350 sub :412 bat :435 bat-ov :487 cnc :536/:538/:543/:547
+    ein x4 :585/:587 efd x2 :593 efd :628 ect :693 etm
+    :738/:746/:755 efa x3 :764/:769 efa :778 efa :814 dst
+    Wire sb=20 VERIFIED.
+
+  w25ao_io_cancel countered = 8:
+    :490 cnc cc :496 cnc dn :498 cnc nv :500 cnc nl
+    :502 cnc nr :504 cnc bc :632 ect cb :818 dst oc
+    Wire cn=8 VERIFIED.
+
+  w25ao_io_getevents countered = 23:
+    :353 sub :415 bat :438 bat-og :493 cnc :549/:551/:553
+    ein x3 :597/:600/:603 efd x3 :630 ect :653 ect pv
+    :677/:679/:681 etm x3 :695 etm :707 etm pg
+    :741/:749/:758 efa x3 :772 efa :781 efa :816 dst
+    Wire ge=23 VERIFIED.
+
+  Emit-after-check holds: every stage computes v_<stage>
+  (ok_*) BEFORE the w25_ln_str `w25ao <stage>` emit; the
+  `w25ao fail` token precedes any stage tag so a fail line
+  can never alias a census needle (`w25ao <stage> ` with the
+  trailing space is also distinct from `w25ao fail <stage>` --
+  "w25ao stp " is not a substring of "w25ao fail stp").
+
+  Single-writer wire: the ect/etm fork children emit nothing
+  on COM1 (only exit codes 68/0 via w25_exit); verified -- no
+  w25_ emit call appears inside a child branch.
+
+  nr constants (w25-aio-uart.h :26-30): io_setup 206,
+  io_destroy 207, io_getevents 208, io_submit 209,
+  io_cancel 210 == x86_64 unistd table (host probe strace
+  decodes nr-208 as io_getevents -- the real table order,
+  not the sketch's permutation).
+
+  errno magnitudes (:36-45) match asm-generic/errno-base.h +
+  errno.h: EBADF 9, EAGAIN 11, ENOMEM 12, EFAULT 14,
+  EINVAL 22, ENOSYS 38, EOPNOTSUPP 95, EINPROGRESS 115,
+  ECANCELED 125.
+
+  Packed structs (uart.h): w25ao_iocb 64B
+    data@0 key@8 rw_flags@12 opcode@16 reqprio@18 fildes@20
+    buf@24 nbytes@32 offset@40 reserved2@48 flags@56 resfd@60
+  w25ao_io_event 32B: data@0 obj@8 res@16 res2@24
+  Re-verified byte-for-byte vs <linux/aio_abi.h> via gcc
+  _Static_assert offsetof/sizeof pair compile on this box.
+
+vmm_smoke census machinery (vmm_smoke/src/linux_leg.rs)
+--------------------------------------------------------------
+  w25ao_dec_field fn :11482
+  counter decls `let mut w25ao_*` :14843-14861 = 19
+    (14 stage counters + su/ds/sb/cn/ge ledgers)
+  `w25ao_<tag> += 1` sites: exactly 2 per tag (THR-line feed
+    + tail-flush feed) -- all 19 tags x2, unguarded
+    `contains("w25ao ini ") {` .. `contains("w25ao all ") {`
+    arms at both sites
+  `print("[vmm_smoke] w25ao done: ini=")` :32200 strictly
+    after `w25bp done:` :32159 -- chronological END position
+
+host probe (kernel/logs/w25-aio/host-probe.log, 86 lines)
+--------------------------------------------------------------
+  strace decodes every door by name on 6.8.0-1061-aws:
+    nr-208 decodes io_getevents (the real table order --
+    correction #1 verified live), ctxp==0 gate probed
+    (-EINVAL nonzero, correction #2), PREAD res=26
+    byte-exact, over-capacity rc=12, -EINPROGRESS cancel,
+    the -EINVAL/-EFAULT taxonomies, xit=68 cross-mm.

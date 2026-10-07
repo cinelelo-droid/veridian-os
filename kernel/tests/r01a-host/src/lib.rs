@@ -12182,6 +12182,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w24_virtio_rng", /* Re-aim (rev-w24-virtio-rng): review pin mod admitted sorted */
         "r_rev_w25_acct", /* Re-aim (rev-w25-acct): review pin mod admitted sorted */
         "r_rev_w25_acpi_poweroff", /* Re-aim (rev-w25-acpi-poweroff): review pin mod admitted sorted */
+        "r_rev_w25_aio", /* Re-aim (rev-w25-aio): review pin mod admitted sorted */
         "r_rev_w25_blk_write_path", /* Re-aim (rev-w25-blk-write-path): review pin mod admitted sorted */
         "r_rev_w25_bpf", /* Re-aim (rev-w25-bpf): review pin mod admitted sorted */
         "r_rev_w25_cap_prctl", /* Re-aim (rev-w25-cap-prctl): review pin mod admitted sorted */
@@ -13529,6 +13530,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-acpi-poweroff |", /* Re-aim (w25-acpi-poweroff): this lane's ledger row admitted sorted */
         "| w25-acpi-poweroff-rev |", /* Re-aim (rev-w25-acpi-poweroff): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-aio |", /* Re-aim (w25-aio): this lane's ledger row admitted sorted */
+        "| w25-aio-rev |", /* Re-aim (rev-w25-aio): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
         "| w25-blk-write-path-rev |", /* Re-aim (rev-w25-blk-write-path): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-bpf |", /* Re-aim (w25-bpf): this lane's ledger row admitted sorted */
@@ -27397,3 +27399,35 @@ pub mod r_w25_aio;
 // successor_admits hatch.
 /* Re-aim (rev-w25-bpf): this lane's END decl */
 pub mod r_rev_w25_bpf;
+
+
+// Lane `rev-w25-aio`: the hostile independent review of the
+// w25-aio merge 92f0d7169 (+ integrator heals 2f6d68ed3,
+// 0aafb47e7) -- the libaio-era AIO door io_setup /
+// io_destroy / io_getevents / io_submit / io_cancel
+// (nrs 206..210). Every claim re-derived: merge identity +
+// 22-file window + zero production bytes; FIRST-surface
+// corpus grep zero; nr table vs asm/unistd_64.h + both
+// probe-verified dispatch corrections; carrier wire
+// field-by-field (sha 8524fa02.., 98,454 lines, exits=17210,
+// ledger su=6 ds=5 sb=20 cn=8 ge=23); pack determinism
+// byte-exact (init 6f7b60dc.., cpio 3b2bf754..); stage_span
+// union ELF re-measured BOTH sides (tip 9d9fa470.. 186
+// PT_LOAD = 158+17+11 demand 203 HELD 4091; merge-P1
+// f497ac2b.. 185); census machinery; persona ledger
+// recount; kernel semantics vs upstream fs/aio.c v6.8;
+// struct layouts vs <linux/aio_abi.h>; wedge r1 signature
+// verbatim vs w25-bpf r1; paired comm ambient. Verdict
+// REVISE -- F-W25AO-REV-1 (m): .gitignore:1997 committed
+// diff3 base-marker `||||||| f08df0d8d` (merge-authored,
+// the third residue the integrator's heal missed).
+// Review doc docs/tracku/reviews/w25-aio.md; pins in
+// kernel/tests/r01a-host/src/r_rev_w25_aio.rs; sidecar
+// kernel/logs/solo-integration/rev-w25-aio.cmd.txt;
+// evidence kernel/logs/rev-w25-aio/; gitignore
+// !kernel/logs/rev-w25-aio/**/*.{log,txt}.
+// TRACK-U +1 END row | w25-aio-rev |. Decl at
+// END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (rev-w25-aio): this lane's END decl */
+pub mod r_rev_w25_aio;

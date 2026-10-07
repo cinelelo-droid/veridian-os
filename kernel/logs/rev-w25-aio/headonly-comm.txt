@@ -1,0 +1,5 @@
+r_audit_merge17_w1::tests::heal_c_am17_1_gitignore_markers
+r_audit_merge18::tests::heal_c_am18_1_gitignore_markers
+r_audit_merge37::tests::heal_c_am37_1_gitignore_markers
+r_rev_w17_cfg_decode_garbage::tests::n_w17cg_rev3_merge_leaked_diff3
+r_rev_w25_cap_prctl::tests::defect_n_w25cap_rev4_gitignore_markers
