@@ -22,9 +22,10 @@
  * Host-probe-derived verdict table (kernel/
  * logs/w25-mempolicy/host-probe.log; 6.8.0-1061-aws,
  * `sudo unshare -Urn`, CONFIG_NUMA=y with one node -- the
- * degenerate single-node case). The guest's buildroot
- * 7.1.13 carries no mempolicy internals in its kallsyms
- * (no CONFIG_NUMA): every door is expected on the ni_syscall
+ * degenerate single-node case). The guest's committed
+ * Alpine 6.6.14-0-virt payload carries no mempolicy
+ * internals in its kallsyms (no CONFIG_NUMA): every door
+ * is expected on the ni_syscall
  * stub, i.e. -ENOSYS (-38) with args unevaluated. `gpd`
  * measures the family first and every later verdict forks on
  * it, so the wire is the honest measured truth either way:
@@ -88,7 +89,7 @@
  *   eba  mbind unaligned addr                        rc=-22/-38
  *   mbs  mbind STRICT over unmapped range            rc=-14/-38
  *   mem  mbind mode 6 (>= MPOL_MAX)                  rc=-22/-38
- *   mfl  mbind flags bit 8 (MPOL_MF_LAZY, internal)  rc=-22/-38
+ *   mfl  mbind flag bit 8 (kernel-internal)        rc=-22/-38
  *        (MOVE_ALL is deliberately NOT a stage: its live
  *        verdict is capability-gated -- -EPERM under the
  *        probe's -Urn envelope, 0 for pid-1 init-userns
@@ -614,9 +615,11 @@ void w25_main(void)
         w25mp_fail(l, "rst2");
 
     /* mbd -- mbind the lane range MPOL_BIND{node0}; the
-     * F_ADDR readback sees pol 2 + mask {node0}, the F_NODE
-     * readback sees node 0. Three marks' worth of proof in
-     * one stage line. */
+     * F_ADDR readback's pol field is captured into pv
+     * BEFORE the F_NODE call overwrites w25mp_pol, so the
+     * ok-expression asserts BIND pol 2 + mask {node0} and
+     * the F_NODE readback sees node 0. Three marks' worth
+     * of proof in one stage line. */
     rc = w25mp_mb(w25mp_mb_base, 16384, W25MP_MPOL_BIND,
                   w25mp_node0, 128, 0);
     w25mp_pol = -1;
@@ -624,6 +627,7 @@ void w25_main(void)
     {
         long rb = w25mp_get(&w25mp_pol, w25mp_mask, 128,
                             w25mp_mb_base, W25MP_F_ADDR);
+        long pv = w25mp_pol;
         long nd = w25mp_get(&w25mp_pol, 0, 0, w25mp_mb_base,
                             W25MP_F_NODE | W25MP_F_ADDR);
         long nv = w25mp_pol;
@@ -631,7 +635,8 @@ void w25_main(void)
              (w25mp_eno
                   ? (rb == -(long)W25MP_ENOSYS &&
                      nd == -(long)W25MP_ENOSYS)
-                  : (rb == 0 && w25mp_mask[0] == 1UL &&
+                  : (rb == 0 && pv == W25MP_MPOL_BIND &&
+                     w25mp_mask[0] == 1UL &&
                      nd == 0 && nv == 0));
         w25_ln_reset(l);
         w25_ln_str(l, "veridian-ldd guest: w25mp mbd rc=");
@@ -768,8 +773,9 @@ void w25_main(void)
     rc = w25mp_mb(w25mp_mb_base, 16384, 6, w25mp_node0, 128, 0);
     w25mp_mark_rc(l, "mem", rc, w25mp_xget(-(long)W25MP_EINVAL));
 
-    /* mfl -- flag bit 8 (MPOL_MF_LAZY) is kernel-internal:
-     * refused. */
+    /* mfl -- flag bit 8 is kernel-internal and unnamed in
+     * this uapi (the header's W25MP_MF_* set ends at
+     * MOVE_ALL 4): refused. */
     rc = w25mp_mb(w25mp_mb_base, 16384, W25MP_MPOL_BIND,
                   w25mp_node0, 128, 1UL << 8);
     w25mp_mark_rc(l, "mfl", rc, w25mp_xget(-(long)W25MP_EINVAL));

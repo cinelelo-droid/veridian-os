@@ -3,8 +3,9 @@
 # nr 238, get_mempolicy(2) nr 239 measured as the object for
 # the first time -- every verdict host-probed on
 # 6.8.0-1061-aws under `sudo -n unshare -Urn` BEFORE the
-# guest run; the guest's Alpine 7.1.13 bzImage carries no
-# CONFIG_NUMA, so the whole family answers the -ENOSYS
+# guest run; the guest's committed Alpine
+# 6.6.14-0-virt payload carries no CONFIG_NUMA, so the
+# whole family answers the -ENOSYS
 # refusal and the wire is the first measured mempolicy
 # refusal-taxonomy surface: 43 stages, every rc=-38, the
 # forked child's inheritance probe the same, and the 22/23/
@@ -40,34 +41,41 @@ printer). The measured chain, in wire order:
 
 - `ini` identity (pid=1, ppid=0);
 - the get_mempolicy readout family: `gpd`
-  get_mempolicy(NULL,NULL,0,0,MPOL_F_MEMS_ALLOWED) -- the
-  DETECTOR that arms `w25mp_eno` every later verdict forks
-  on; `gdf` default read; `gdn` F_NODE default; `gpa`
-  F_ADDR over a lane buffer; `gpn` F_NODE|F_ADDR; `gpu`
-  policy read-back; `eai` the F_ADDR|F_MEMS_ALLOWED
-  invalid-combo edge; `gpx` NULL-pol read; `gpe` F_ADDR on
-  an unmapped page (-EFAULT family); `gnz` maxnode=0;
+  get_mempolicy(NULL,mask,128,0,MPOL_F_MEMS_ALLOWED) --
+  the DETECTOR that arms `w25mp_eno` every later verdict
+  forks on; `gdf` default readout (pol + mask); `gdn`
+  F_NODE without F_ADDR (-EINVAL edge); `gpa` F_ADDR over
+  the mapped lane buffer; `gpn` F_NODE|F_ADDR node id;
+  `gpu` F_ADDR over unmapped space (-EFAULT); `eai` the
+  F_ADDR|F_MEMS_ALLOWED invalid-combo edge; `gpx`
+  over-bound maxnode (1<<40, -EINVAL); `gpe` a faulting
+  nodemask pointer (-EFAULT); `gnz` MEMS_ALLOWED at
+  maxnode=1 -- the zero-bit window (mask canary
+  survives);
 - the set_mempolicy family: `smp` MPOL_DEFAULT reset,
-  `sml` MPOL_LOCAL, `smb` MPOL_BIND over a {node0} mask,
-  `spi` MPOL_INTERLEAVE, `sil` INTERLEAVE over the full
-  empty mask, `sbl` BIND over the empty mask, `sdm` DEFAULT
-  with a non-NULL mask, `lcm` LOCAL|MEMS_ALLOWED conflict,
-  `ile` INTERLEAVE+empty mask;
+  `sml` MPOL_LOCAL (pol 4 read-back), `smb` MPOL_BIND over
+  a {node0} mask (pol 2 + mask read-back), `spi`
+  MPOL_PREFERRED{node0} (pol 1 read-back), `sil`
+  MPOL_INTERLEAVE{node0} (pol 3 read-back), `sbl` BIND
+  over a NULL mask (the empty-mask refusal), `sdm`
+  DEFAULT with a set mask bit, `lcm` LOCAL with a set
+  mask bit, `ile` INTERLEAVE over the empty mask window;
 - the refusal taxonomy: `smn` mode=5 MPOL_PREFERRED_MANY
   (the probe's live read-back -- legal since 5.15), `emn`
   mode=6 (>= MPOL_MAX), `ems` mode|STATIC_NODES live flag,
-  `emh` mode|bit16 reserved-mode flag, `ebm` nodemask bits
-  beyond nr_node_ids, `emx` oversized maxnode, `emz`
-  maxnode=0 with a non-empty mask, `efu` EFAULT mask
-  pointer;
+  `emh` mode|bit16 reserved-mode flag, `ebm` mask{node1}
+  beyond node_states[N_MEMORY], `emx` oversized maxnode,
+  `emz` BIND{node0} at maxnode=1 -- the zero-bit window
+  refuses -EINVAL, `efu` EFAULT mask pointer;
 - the mbind family over an mmap'd lane range: `mbd`
   MPOL_BIND+read-back, `mbp` MPOL_PREFERRED+read-back,
-  `mbl` MPOL_LOCAL+read-back, `mb0` len-0 no-op, `mny`
-  empty mask, `ml0` mbind(MPOL_LOCAL) reset, `eba`
-  unaligned addr, `mbs` MF_STRICT|MF_MOVE on own mm, `mem`
-  MPOL_PREFERRED_MANY (mode 5), `mfl` bad flag bit (1<<3),
-  `mmv` MOVE_ALL (-EPERM cap-gated family -- probed, not
-  staged destructive), `mef` unmapped-range -EFAULT;
+  `mbl` MPOL_LOCAL+read-back, `mb0` MPOL_DEFAULT clears
+  the vma policy, `mny` MPOL_PREFERRED_MANY{node0}
+  (pol 5 read-back), `ml0` len-0 no-op, `eba` unaligned
+  addr, `mbs` MF_STRICT over an unmapped range (-EFAULT),
+  `mem` mode 6 (>= MPOL_MAX), `mfl` kernel-internal flag
+  bit 8 (1<<8), `mmv` MF_MOVE|MF_STRICT over the lane's
+  own pages, `mef` nodemask-pointer fault (-EFAULT);
 - `inh` fork inheritance: the child reads back the
   process-scope and VMA-scope policy bindings and reports
   both verdicts over a pipe (cp=/cv= fields, ch=1);
@@ -94,10 +102,10 @@ the sketch -- mode 5 (MPOL_PREFERRED_MANY) is LEGAL since
 and mode bit 15 is MPOL_F_STATIC_NODES (a live flag, not
 reserved) so the bad-flag edge moved to bit 16.
 
-The guest carries none of it: the Alpine 7.1.13 bzImage
-is built without CONFIG_NUMA -- the get_mempolicy gate
-sits at the nr boundary (kallsyms-verified) and EVERY
-door answers -ENOSYS. The persona forks on `gpd`'s
+The guest carries none of it: the committed Alpine
+6.6.14-0-virt payload is built without CONFIG_NUMA -- the
+get_mempolicy gate sits at the nr boundary
+(kallsyms-verified) and EVERY door answers -ENOSYS. The persona forks on `gpd`'s
 verdict: `w25mp_eno` arms on rc=-38 and every later stage
 branches `w25mp_xget(live)` so the same binary measures
 either family honestly. The carrier wire records the

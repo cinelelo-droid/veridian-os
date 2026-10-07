@@ -11777,6 +11777,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_madvise", /* Re-aim (corr-w25-madvise): corr pin mod admitted sorted */
         "r_corr_w25_membarrier", /* Re-aim (corr-w25-membarrier): corr pin mod admitted sorted */
         "r_corr_w25_memfd_seal", /* Re-aim (corr-w25-memfd-seal): corr pin mod admitted sorted */
+        "r_corr_w25_mempolicy", /* Re-aim (corr-w25-mempolicy): corr pin mod admitted sorted */
         "r_corr_w25_mmap_fault", /* Re-aim (corr-w25-mmap-fault): corr pin mod admitted sorted */
         "r_corr_w25_mremap", /* Re-aim (corr-w25-mremap): corr pin mod admitted sorted */
         "r_corr_w25_mount_api", /* Re-aim (corr-w25-mount-api): corr pin mod admitted sorted */
@@ -13639,9 +13640,10 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-membarrier |", /* Re-aim (corr-w25-membarrier): corr ledger row admitted sorted (pair-adjacent to the review row) */
         "| w25-memfd-seal |", /* Re-aim (w25-memfd-seal): this lane's ledger row admitted sorted */
         "| w25-memfd-seal-rev |", /* Re-aim (rev-w25-memfd-seal): review ledger row admitted sorted (pair-adjacent to the impl row) */
-        "| w25-mempolicy |", /* Re-aim (w25-mempolicy): this lane's ledger row admitted sorted */
-        "| w25-mempolicy-rev |", /* Re-aim (rev-w25-mempolicy): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-memfd-seal |", /* Re-aim (corr-w25-memfd-seal): corr ledger row admitted sorted (pair-adjacent to the review row) */
+        "| w25-mempolicy |", /* Re-aim (corr-w25-mempolicy): impl row re-seated OUT of the memfd-seal impl->rev->corr trio (F-W25MP-REV-3) -- the mempolicy family's own impl->rev->corr block opens here */
+        "| w25-mempolicy-rev |", /* Re-aim (rev-w25-mempolicy): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-mempolicy |", /* Re-aim (corr-w25-mempolicy): corr ledger row admitted sorted (pair-adjacent to the review row) */
         "| w25-mincore |", /* Re-aim (w25-mincore): this lane's ledger row admitted sorted */
         "| w25-mincore-rev |", /* Re-aim (rev-w25-mincore): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-mmap-fault |", /* Re-aim (w25-mmap-fault): this lane's ledger row admitted sorted */
@@ -27719,3 +27721,25 @@ pub mod r_w25_sched_attr;
 
 /* Re-aim (w25-pkeys): this lane's END decl */
 pub mod r_w25_pkeys;
+
+
+
+// Lane `corr-w25-mempolicy`: the corrective leg closing the
+// five findings of the hostile review `rev-w25-mempolicy`
+// (docs/tracku/reviews/w25-mempolicy.md, REVISE --
+// 0C/0M/0m/5nn). The five defect_F_w25mp_rev* pins in
+// r_rev_w25_mempolicy.rs assert the corrected states; the
+// heals land on the lane's falsified provenance/narrative
+// surfaces (lane doc + sidecar + init.c + host-probe.log +
+// uart.h + the TRACK-U impl row + the lib.rs ROWS re-seat)
+// with ZERO edits to the review pin file and zero edits to
+// the review doc's findings (append-only `## Corrective
+// addendum (corr-w25-mempolicy)`). Corr doc
+// docs/tracku/CORR_W25_MEMPOLICY.md; sidecar
+// kernel/logs/solo-integration/corr-w25-mempolicy.cmd.txt;
+// paired suite evidence kernel/logs/corr-w25-mempolicy/.
+// TRACK-U +1 END row | corr-w25-mempolicy |. Decl at END
+// -- every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (corr-w25-mempolicy): this lane's END decl */
+pub mod r_corr_w25_mempolicy;

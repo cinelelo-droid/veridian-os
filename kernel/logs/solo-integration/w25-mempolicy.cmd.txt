@@ -32,28 +32,31 @@ LANE: w25-mempolicy -- the FIRST dedicated NUMA
   over the sketch: mode 5 MPOL_PREFERRED_MANY is legal
   since 5.15 so the bad-mode edge sits at >=6, and mode
   bit 15 is MPOL_F_STATIC_NODES so the bad-flag edge sits
-  at bit 16). The guest's Alpine 7.1.13 bzImage lacks
-  CONFIG_NUMA (kallsyms-verified): the whole family
-  answers -ENOSYS, so the wire is the first measured
-  mempolicy refusal-taxonomy surface. 43 stages: `ini` ->
-  the get readout family (`gpd` arms `w25mp_eno`,
-  `gdf`/`gdn` defaults, `gpa`/`gpn` F_ADDR/F_NODE verdicts,
-  `gpu` read-back, `eai` invalid combo, `gpx` NULL-pol,
-  `gpe` unmapped -EFAULT, `gnz` maxnode=0) -> the set
-  family (`smp`/`sml`/`smb` round-trips, `spi`/`sil`/`sbl`/
-  `sdm` mask-polarity edges, `lcm` LOCAL|MEMS_ALLOWED
-  conflict, `ile` INTERLEAVE+empty mask) -> the refusal
-  taxonomy (`smn` mode-5, `emn` mode>=6, `ems`
+  at bit 16). The guest's committed Alpine
+  6.6.14-0-virt payload lacks CONFIG_NUMA
+  (kallsyms-verified): the whole family answers -ENOSYS,
+  so the wire is the first measured mempolicy
+  refusal-taxonomy surface. 43 stages: `ini` -> the get
+  readout family (`gpd` arms `w25mp_eno`, `gdf` default
+  readout, `gdn` F_NODE-without-F_ADDR edge, `gpa`/`gpn`
+  F_ADDR/F_NODE verdicts, `gpu` unmapped-addr -EFAULT,
+  `eai` invalid combo, `gpx` over-bound maxnode, `gpe`
+  faulting nodemask, `gnz` maxnode=1 zero-bit window) ->
+  the set family (`smp`/`sml`/`smb` round-trips, `spi`
+  PREFERRED/`sil` INTERLEAVE/`sbl` NULL-mask/`sdm`/`lcm`
+  mask-bit edges, `ile` INTERLEAVE+empty mask) -> the
+  refusal taxonomy (`smn` mode-5, `emn` mode>=6, `ems`
   STATIC_NODES, `emh` bit16, `ebm`/`emx`/`emz`
   nodemask/maxnode edges, `efu` EFAULT mask) -> the mbind
-  family (`mbd`/`mbp`/`mbl` + read-backs, `mb0` len-0,
-  `mny` empty mask, `ml0` reset, `eba` unaligned, `mbs`
-  MF_STRICT|MF_MOVE own-mm, `mem` mode-5, `mfl` bad flag,
-  `mmv` MOVE_ALL cap-gated probed-not-staged, `mef`
-  unmapped -EFAULT) -> `inh` fork inheritance -> `cnt`
-  ledger -> `all`. Emit discipline: every counted mark
-  after its own rc check; `w25mp fail <s>` alias-
-  impossible; `w25xz` hush uncounted; single COM1 writer.
+  family (`mbd`/`mbp`/`mbl` + read-backs, `mb0` DEFAULT
+  clear, `mny` PREFERRED_MANY{node0}, `ml0` len-0 no-op,
+  `eba` unaligned, `mbs` MF_STRICT unmapped, `mem`
+  mode-6, `mfl` internal flag bit 8, `mmv` MOVE|STRICT
+  own-mm, `mef` nodemask fault) -> `inh` fork
+  inheritance -> `cnt` ledger -> `all`. Emit discipline:
+  every counted mark after its own rc check; `w25mp
+  fail <s>` alias-impossible; `w25xz` hush uncounted;
+  single COM1 writer.
 
 VERDICT: GREEN -- all 43 stage marks rc=-38 ok=1 (the
   -ENOSYS family exactly as probed), `inh` cp=-38 cv=-38
