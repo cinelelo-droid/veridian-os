@@ -170,14 +170,16 @@
     "verbatim_raw_base64": "neighbors-head.log.raw.b64.txt"
   },
   "own-final.log": {
-    "display_sha256": "5ab6518e169e4ca3104df215b835a17cc7d16766095cfa6d13e9952cc43d5e44",
+    "display_sha256": "8a13608293c6da0e2c1fd17ef611a960cefca772a4252f61203e9e3090c04b94",
     "raw_bytes": 5987,
-    "raw_sha256": "5ab6518e169e4ca3104df215b835a17cc7d16766095cfa6d13e9952cc43d5e44"
+    "raw_sha256": "5ab6518e169e4ca3104df215b835a17cc7d16766095cfa6d13e9952cc43d5e44",
+    "verbatim_raw_base64": "own-final.log.raw.b64.txt"
   },
   "own-first.log": {
-    "display_sha256": "e28d2612e03201670fb8ea6473ca7fbe506c556966c768ae1309f2bdfbf934d0",
+    "display_sha256": "9ad8811a3e1354d0dd5af2c34e29caabfda13ddcc74f7ad60efcce9e9812d46e",
     "raw_bytes": 6214,
-    "raw_sha256": "e28d2612e03201670fb8ea6473ca7fbe506c556966c768ae1309f2bdfbf934d0"
+    "raw_sha256": "e28d2612e03201670fb8ea6473ca7fbe506c556966c768ae1309f2bdfbf934d0",
+    "verbatim_raw_base64": "own-first.log.raw.b64.txt"
   },
   "own-inputs.txt": {
     "display_sha256": "8f55d91bac9373f7f5eb26280852d8e08dc2c3b138f0600275b21046c415f6fe",
