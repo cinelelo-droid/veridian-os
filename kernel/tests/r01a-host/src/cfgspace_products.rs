@@ -1197,6 +1197,20 @@ fn script(
 fn bars_one(s: &Trace) -> (String, Option<String>, Counts) {
     bar_trace::<1>(s)
 }
+fn probe_spec(s: &Trace) -> (String, Option<String>, Counts) {
+    let mut d = VirtioPciDevice::<1>::new(0x1042, 0x010000, &[0; 12], 0, 8, 0x10000);
+    let committed = d.cfg_read(0x1c, 4).unwrap();
+    let why = if s.steps.is_empty() {
+        None
+    } else {
+        d.cfg_write(0x1c, 4, u32::MAX).unwrap();
+        let mask = d.cfg_read(0x1c, 4).unwrap();
+        (mask != committed).then(|| {
+            format!("SPEC I2: active sizing read={mask:#x} differs from committed={committed:#x}")
+        })
+    };
+    (format!("{d:?}"), why, Counts::default())
+}
 pub fn run() {
     // Real device constructors, independent constants and header holes.
     let blk_cfg = virtio::blk::BlkDeviceCfg::new(100);
@@ -1282,5 +1296,6 @@ pub fn run() {
         native_caps,
     );
     printed("SPEC I3 passthrough curated BIR", 1, 1, 0, curated_spec);
+    printed("SPEC I2 active sizing read", 1, 1, 1, probe_spec);
     println!("EMIT-AFTER-CHECK: CFGSPACE products completed; guest marks not-run");
 }

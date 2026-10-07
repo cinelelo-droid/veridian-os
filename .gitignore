@@ -1964,3 +1964,5 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/w25-iommu2-fixes/.
 !kernel/logs/w25-iommu2-fixes/**/*.log
 !kernel/logs/w25-iommu2-fixes/**/*.txt
+!kernel/logs/ext-cfgspace/**/*.log
+!kernel/logs/ext-cfgspace/**/*.txt

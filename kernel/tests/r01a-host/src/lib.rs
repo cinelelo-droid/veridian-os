@@ -11844,6 +11844,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_exp_revoke",   /* Re-aim (exp-revoke): this lane's pin mod admitted sorted */
         "r_exp_irq",      /* Re-aim (exp-irq): this lane's mod admitted sorted */
         "r_ext_cap_rights",
+        "r_ext_cfgspace", /* EXT-CFGSPACE: sorted module admit */
         "r_ext_ept_correctness", /* EXT-EPT: bounded production evidence */
         "r_ext_interrupt_correctness",
         "r_ext_iommu_dma", /* EXT-IOMMU-DMA: sorted module admit */
@@ -13036,6 +13037,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| exp-revoke |",          /* Re-aim (exp-revoke): this lane's ledger row admitted sorted */
         "| exp-irq |",             /* Re-aim (exp-irq): this lane's ledger row admitted sorted */
         "| ext-cap-rights |",
+        "| ext-cfgspace |", /* EXT-CFGSPACE: sorted row admit */
         "| ext-ept-correctness |", /* EXT-EPT: pair-adjacent sorted row */
         "| ext-interrupt-correctness |",
         "| ext-iommu-dma |", /* EXT-IOMMU-DMA: pair-adjacent sorted row */
@@ -27239,3 +27241,7 @@ pub mod r_w25_iommu2_fixes;
 // the successor_admits hatch.
 /* Re-aim (rev-w25-mincore): this lane's END decl */
 pub mod r_rev_w25_mincore;
+
+/* EXT-CFGSPACE: production cfg/BAR/cap composition; prior END-reaching
+   readers pass the full pub mod prefix to successor_admits. */
+pub mod r_ext_cfgspace;
