@@ -14,7 +14,8 @@
 # O_PATH fd (the file's inode) -> the btime-honesty bound
 # (mask-advertised iff filled; BTIME-request on /proc cannot
 # conjure it) -> the narrow-request advisory (TYPE-only ->
-# full mask) -> the size=4m tmpfs mount (same mask shape, new
+# the BASIC_STATS|MNT_ID floor 0x17ff) -> the size=4m tmpfs
+# mount (same mask shape, new
 # mnt_id) -> the ramfs cutover (the same path's mask narrows
 # as the superblock swaps) -> /dev/console S_IFCHR rdev 5:1
 # -> a pipe end via EMPTY_PATH (S_IFIFO) -> the refusal

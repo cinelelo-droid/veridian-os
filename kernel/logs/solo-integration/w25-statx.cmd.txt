@@ -49,7 +49,7 @@ VERDICT: GREEN -- the full statx surface exercised and
   dirfd; ein -22 twice on flag 0x80000 + FORCE_SYNC|
   DONT_SYNC; eft -14 bad buffer), the teardown cls u=8, the
   call ledger cnt sx=27 dr=18 mt=4, the aggregate all
-  ok=1; all 26 stage marks + cnt/all + `w25tx done:`
+  ok=1; all 25 stage marks + cnt/all + `w25tx done:`
   census all=1, ledger sx=27 dr=18 mt=4.
 
 GOAL EVIDENCE (verbatim, carrier log
