@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+# Reproduce the FEATURED current-parent/graft footprint from real ELF headers.
+import hashlib
+from pathlib import Path
+import re
+import subprocess
+
+repo = Path('/workspace/veridian-os')
+parent = '7db54d66393f89aabf76fa3fdfb3ab2f248f204a'
+head = subprocess.check_output(['git', '-C', str(repo), 'rev-parse', 'HEAD'], text=True).strip()
+loader = (repo / 'init/src/loader.rs').read_text()
+stack = int(re.search(r'if spec.elf_name == "vmm_smoke.elf" \{\s*(\d+)', loader).group(1))
+descriptor = loader[loader.index('elf_name: "vmm_smoke.elf"'):]
+span = re.search(r'stage_span: SlotSpan \{\s*base: (\d+),\s*limit: (\d+)', descriptor)
+base, limit = map(int, span.groups())
+records = []
+for role, commit, path in [
+    ('parent', parent, Path('/workspace/scratch/enum-elf-parent-7db/x86_64-unknown-none/release/vmm_smoke')),
+    ('head', head, Path('/workspace/scratch/enum-elf-head/x86_64-unknown-none/release/vmm_smoke')),
+]:
+    headers = subprocess.check_output(['readelf', '-lW', str(path)], text=True)
+    loads = []
+    for line in headers.splitlines():
+        words = line.split()
+        if words and words[0] == 'LOAD':
+            address, filesz, memsz = (int(words[i], 16) for i in (2, 4, 5))
+            pages = ((address % 4096) + memsz + 4095) // 4096
+            loads.append((hex(address), hex(filesz), hex(memsz), pages))
+    count = sum(load[3] for load in loads)
+    demand = count + stack + 1
+    fits = demand <= limit - base
+    records.append((role, commit, hashlib.sha256(path.read_bytes()).hexdigest(), loads, count, demand, fits))
+delta = records[1][4] - records[0][4]
+lines = []
+for role, commit, sha, loads, count, demand, fits in records:
+    lines += [f'role={role} commit={commit}', f'sha256={sha}', f'PT_LOAD={loads}',
+              f'load-pages={count} stack-pages={stack} DDENV-pages=1 demand={demand}',
+              f'live-span={base}..{limit} capacity={limit-base} fits={fits}']
+lines.append(f'PT_LOAD-delta={delta}')
+output = '\n'.join(lines) + '\n'
+(repo / 'kernel/logs/ext-cpuid-msr-policy/elf-latest.log').write_text(output)
+print(output, end='')
+assert delta <= 0, 'STOP: enumeration graft grew the PT_LOAD footprint'
+assert all(record[-1] for record in records), 'STOP: union exceeds the armed span'

@@ -279,3 +279,150 @@ PASS: kernel/src/shared/libveridian/init/event_injection/virtio/pt delta zero
 
 VERBATIM ASCII FINAL ABI LINE (complete raw history line retained in abi-final.log)
 PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+PUBLICATION UNION (prior final-union records remain immutable)
+integration_parent=7db54d66393f89aabf76fa3fdfb3ab2f248f204a
+implementation=2737bc846cad9070aab4abe41aa305c43cdfd45c
+COMMAND merge
+git fetch origin wave1/integration
+git -c user.name="Devin" -c user.email="devin@cognition.ai" merge --no-ff --no-commit origin/wave1/integration
+Only TRACK-U and lib.rs END conflicts; both sides preserved, enum last.
+Scope BASE re-aimed to the new integration parent; no incoming kernel,
+event-injection implementation or assertion bytes edited.
+Merge commit used Devin identity without --no-verify.
+
+COMMAND own pins (cwd=/workspace/scratch)
+CARGO_INCREMENTAL=0 RUSTFLAGS="-C debuginfo=0" RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/workspace/veridian-os CARGO_TARGET_DIR=/workspace/scratch/enum-suite-head cargo +nightly-2026-09-02 test --manifest-path /workspace/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib -j1 r_ext_cpuid_msr_policy -- --test-threads=1 --nocapture
+exit=101; 16 passed / 1 expected-red F-ENUM-6; own-latest.log verbatim.
+Exact latest cached binary/sha256/arguments: latest-tests.cmd.txt.
+All four direct gates exit=0: own-green-latest (16/0), reaim-w4/w17/w9-latest (1/0 each).
+Full serial suite pair still refers to the immutable a742a967d/fbe032ead snapshots;
+no final integration-superset full-suite PASS is claimed.
+
+COMMAND ABI
+ABI_FREEZE_REPLAY_BASE=7db54d66393f89aabf76fa3fdfb3ab2f248f204a bash tools/check-abi-freeze.sh
+exit=0; abi-latest.log verbatim.
+COMMAND rustfmt
+rustfmt +nightly-2026-09-02 --edition 2024 --check vmm_smoke/src/boot/enumeration.rs vmm_smoke/src/boot/smp.rs kernel/tests/r01a-host/src/enumeration_products.rs kernel/tests/r01a-host/src/r_ext_cpuid_msr_policy.rs
+exit=0; rustfmt-latest.log.
+COMMAND FEATURED (cwd each actual parent/head checkout)
+CARGO_BUILD_JOBS=1 CARGO_TARGET_DIR=<parent-7db|head-target> RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" cargo +nightly-2026-09-02 build -p vmm_smoke --target x86_64-unknown-none --release --features w22-virtio-console
+Parent=/workspace/enum-parent-7db target=/workspace/scratch/enum-elf-parent-7db.
+Head=/workspace/veridian-os target=/workspace/scratch/enum-elf-head.
+Both exit=0; build-parent-7db.log and build-latest.log verbatim.
+python3 kernel/logs/ext-cpuid-msr-policy/elf-measure-latest.py.txt
+exit=0; 188 LOAD +18 stack +1 DDENV=207; armed 3888..4096; delta0.
+COMMAND source audit
+git diff --check 7db54d663 -- . ':(exclude)kernel/logs/**'
+exit=0; raw-log whitespace preserved. Added source/doc/ledger lines US-ASCII.
+Complete forbidden-scope and exact non-CPUID/non-MSR byte checks pass in own pin.
+carrier-latest.log rechecks /dev/kvm absent: carrier and guest marks not-run.
+
+VERBATIM TAIL (own-latest.log) sha256=72f7110d76e966ad5cbe9a9cdea0dd0588ce60a5cbb64cbf5717e6acf2449f54
+test r_ext_cpuid_msr_policy::tests::defect_m_enum_2_fs_gs_reads_use_live_image ... ok
+test r_ext_cpuid_msr_policy::tests::defect_m_enum_3_efer_read_observes_evolved_lma ... ok
+test r_ext_cpuid_msr_policy::tests::defect_m_enum_4_ap_fallback_matches_bsp ... ok
+test r_ext_cpuid_msr_policy::tests::defect_m_enum_5_zero_drop_facilities_not_advertised ... ok
+test r_ext_cpuid_msr_policy::tests::defect_m_enum_6_read_only_x2apic_version_never_mutates ... 
+thread 'r_ext_cpuid_msr_policy::tests::defect_m_enum_6_read_only_x2apic_version_never_mutates' (37713) panicked at src/r_ext_cpuid_msr_policy.rs:245:9:
+F-ENUM-6 [DECISAO] APIC/IRQ overlap retained
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test r_ext_cpuid_msr_policy::tests::defect_m_enum_7_large_topology_subleaf_terminates ... ok
+test r_ext_cpuid_msr_policy::tests::defect_m_enum_8_intel_reserved_extended_bits_are_zero ... ok
+test r_ext_cpuid_msr_policy::tests::i1_claimed_domain_and_indexed_termination ... ok
+test r_ext_cpuid_msr_policy::tests::i2_exact_documented_capability_subset ... ok
+test r_ext_cpuid_msr_policy::tests::i3_total_msr_classes_and_write_mask ... ok
+test r_ext_cpuid_msr_policy::tests::i4_architected_topology_and_per_cpu_state_exceptions ... ok
+test r_ext_cpuid_msr_policy::tests::i5_four_slot_two_domain_isolation ... ok
+test r_ext_cpuid_msr_policy::tests::i6_exact_prefix_replay_and_ordering ... ok
+test r_ext_cpuid_msr_policy::tests::preserved_shortest_witnesses_and_fence_measure ... ok
+test r_ext_cpuid_msr_policy::tests::source_scope_excludes_sibling_mechanisms_and_kernel_abi ... ok
+
+failures:
+
+failures:
+    r_ext_cpuid_msr_policy::tests::defect_m_enum_6_read_only_x2apic_version_never_mutates
+
+test result: FAILED. 16 passed; 1 failed; 0 ignored; 0 measured; 13102 filtered out; finished in 8.29s
+
+error: test failed, to rerun pass `--lib`
+
+VERBATIM TAIL (own-green-latest.log) sha256=98969b4e633fbd0413d0fdd40a1c64d768076a644fce719a2c3d2a845bff9704
+SPEC-ENUM-2 address widths: phys=40 virt=48 (EAX low byte / next byte)
+carrier=not-run /dev/kvm unavailable; real native MSR reads and instruction support=not-run; explicit hardware-input substitute
+ok
+test r_ext_cpuid_msr_policy::tests::defect_m_enum_2_fs_gs_reads_use_live_image ... ok
+test r_ext_cpuid_msr_policy::tests::defect_m_enum_3_efer_read_observes_evolved_lma ... ok
+test r_ext_cpuid_msr_policy::tests::defect_m_enum_4_ap_fallback_matches_bsp ... ok
+test r_ext_cpuid_msr_policy::tests::defect_m_enum_5_zero_drop_facilities_not_advertised ... ok
+test r_ext_cpuid_msr_policy::tests::defect_m_enum_7_large_topology_subleaf_terminates ... ok
+test r_ext_cpuid_msr_policy::tests::defect_m_enum_8_intel_reserved_extended_bits_are_zero ... ok
+test r_ext_cpuid_msr_policy::tests::i1_claimed_domain_and_indexed_termination ... ok
+test r_ext_cpuid_msr_policy::tests::i2_exact_documented_capability_subset ... ok
+test r_ext_cpuid_msr_policy::tests::i3_total_msr_classes_and_write_mask ... ok
+test r_ext_cpuid_msr_policy::tests::i4_architected_topology_and_per_cpu_state_exceptions ... ok
+test r_ext_cpuid_msr_policy::tests::i5_four_slot_two_domain_isolation ... ok
+test r_ext_cpuid_msr_policy::tests::i6_exact_prefix_replay_and_ordering ... ok
+test r_ext_cpuid_msr_policy::tests::preserved_shortest_witnesses_and_fence_measure ... ok
+test r_ext_cpuid_msr_policy::tests::source_scope_excludes_sibling_mechanisms_and_kernel_abi ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 13103 filtered out; finished in 10.36s
+
+
+VERBATIM TAIL (reaim-w4-latest.log) sha256=3bff8c38f71c15ca4e1ff88ffcdaf669b73c6abc60717f65735d1139c95eefe1
+
+running 1 test
+test r_w4_bzimage_consumer::tests::w4_cpuid_table ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 13118 filtered out; finished in 0.00s
+
+
+VERBATIM TAIL (reaim-w17-latest.log) sha256=e1e3f932d372cdb80b809553117d658fd3fbf935e2d73808af7adedcc69cd07e
+
+running 1 test
+test r_corr_w17_producer_absence::tests::corr_rev1_model_64bit_replies_verbatim ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 13118 filtered out; finished in 0.01s
+
+
+VERBATIM TAIL (reaim-w9-latest.log) sha256=355235af3699442f60847f8ad83029e56b65548f36fafd6b08c9eaa5f5318b04
+
+running 1 test
+test r_rev_w9_native_halt_console::tests::rev_cpudefect_fixes_present ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 13118 filtered out; finished in 0.00s
+
+
+VERBATIM TAIL (elf-latest.log) sha256=861b00e7c29e0067dbd722b03818c19c51d32ab5905271c5a41762e4d90b98cd
+role=parent commit=7db54d66393f89aabf76fa3fdfb3ab2f248f204a
+sha256=bfbd4049b4d4c2501a48d02836f68bbbf27300367d09d2607d41f5908de6fa0d
+PT_LOAD=[('0x400000', '0xa0000', '0xa0000', 160), ('0x4a0000', '0x10d60', '0x10d60', 17), ('0x4b1000', '0xad00', '0xad00', 11)]
+load-pages=188 stack-pages=18 DDENV-pages=1 demand=207
+live-span=3888..4096 capacity=208 fits=True
+role=head commit=2737bc846cad9070aab4abe41aa305c43cdfd45c
+sha256=e51156ab7f6075e642b851c995539fc6e726c893b00db0a1e78db5ac7f7b944c
+PT_LOAD=[('0x400000', '0xa0000', '0xa0000', 160), ('0x4a0000', '0x10d60', '0x10d60', 17), ('0x4b1000', '0xad00', '0xad00', 11)]
+load-pages=188 stack-pages=18 DDENV-pages=1 demand=207
+live-span=3888..4096 capacity=208 fits=True
+PT_LOAD-delta=0
+
+VERBATIM TAIL (scope-latest.log) sha256=c49e78761779306be65702dc004fbbff2a06d6030f4c1acfe054faa640aa87ad
+implementation=2737bc846cad9070aab4abe41aa305c43cdfd45c
+integration-parent=7db54d66393f89aabf76fa3fdfb3ab2f248f204a
+PASS: kernel/src/shared/libveridian/init/event_injection/virtio/pt authored delta zero
+ vmm_smoke/src/boot/consumer.rs       | 21 ++++------
+ vmm_smoke/src/boot/enumeration.rs    | 74 ++++++++++++++++++++++++++++++++++++
+ vmm_smoke/src/boot/mod.rs            |  1 +
+ vmm_smoke/src/boot/smp.rs            |  4 +-
+ vmm_smoke/src/linux_leg.rs           | 17 +++++----
+ vmm_smoke/src/linux_leg/smp_entry.rs |  5 ++-
+ 6 files changed, 98 insertions(+), 24 deletions(-)
+
+VERBATIM TAIL (carrier-latest.log) sha256=93c232c72ea74dbf370fb1115af8acecb7f66135224176c076e39a21e96cf40f
+/dev/kvm exists=False
+carrier unavailable: no /dev/kvm
+guest-mark coverage: not-run
+
+VERBATIM ASCII LATEST ABI LINE (complete raw history line retained in abi-latest.log)
+PASS: frozen surface identical to committed manifest (regen provenance verified)

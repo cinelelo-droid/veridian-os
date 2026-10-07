@@ -1,0 +1,70 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/enum-parent-7db/crates/microtensor-core/Cargo.toml
+workspace: /workspace/enum-parent-7db/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/enum-parent-7db/roottask/Cargo.toml
+workspace: /workspace/enum-parent-7db/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/enum-parent-7db/provider_svc/Cargo.toml
+workspace: /workspace/enum-parent-7db/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/enum-parent-7db/roottask_exit/Cargo.toml
+workspace: /workspace/enum-parent-7db/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/enum-parent-7db/ipc_timeout/Cargo.toml
+workspace: /workspace/enum-parent-7db/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/enum-parent-7db/ipc_copyout/Cargo.toml
+workspace: /workspace/enum-parent-7db/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/enum-parent-7db/vmm_smoke/Cargo.toml
+workspace: /workspace/enum-parent-7db/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/enum-parent-7db/tcg_driver/Cargo.toml
+workspace: /workspace/enum-parent-7db/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspace/enum-parent-7db/crates/e1000-claim-stub/Cargo.toml
+workspace: /workspace/enum-parent-7db/Cargo.toml
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+   Compiling compiler_builtins v0.1.160 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/compiler-builtins/compiler-builtins)
+   Compiling core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+   Compiling alloc v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc)
+   Compiling scopeguard v1.2.0
+   Compiling lock_api v0.4.14
+   Compiling spinning_top v0.2.5
+   Compiling linked_list_allocator v0.10.6
+   Compiling veridian-shared v0.1.0 (/workspace/enum-parent-7db/shared)
+   Compiling libveridian v0.1.0 (/workspace/enum-parent-7db/libveridian)
+   Compiling vmm_smoke v0.1.0 (/workspace/enum-parent-7db/vmm_smoke)
+warning: constant `W24_REIRQ_MAX` is never used
+    --> vmm_smoke/src/linux_leg.rs:1009:7
+     |
+1009 | const W24_REIRQ_MAX: u64 = 8;
+     |       ^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: constant `W24_REIRQ_STRIDE` is never used
+    --> vmm_smoke/src/linux_leg.rs:1014:7
+     |
+1014 | const W24_REIRQ_STRIDE: u64 = 16;
+     |       ^^^^^^^^^^^^^^^^
+
+warning: fields `reirq` and `reirq_tick` are never read
+    --> vmm_smoke/src/linux_leg.rs:5532:5
+     |
+5499 | struct W14Msix {
+     |        ------- fields in this struct
+...
+5532 |     reirq: u64,
+     |     ^^^^^
+...
+5536 |     reirq_tick: u64,
+     |     ^^^^^^^^^^
+
+warning: `vmm_smoke` (bin "vmm_smoke") generated 3 warnings
+    Finished `release` profile [optimized] target(s) in 39.26s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`

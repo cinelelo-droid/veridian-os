@@ -250,7 +250,7 @@ WITNESS F-ENUM-8 Intel reserved extended bits: GenuineIntel CPUID.80000001.EDX r
   2: action=0 prefix=[0]
 ```
 
-## Final integration closure
+## Integration closure at f0324a40e
 
 The integration branch advanced to f0324a40e840261b3d1a234023249e3e390a9ec9.
 It was merged at e813641a1638c380ffbc3469af5618971756a8a2. Conflicts were
@@ -288,3 +288,30 @@ checks are separately identified.
 Raw logs retain inherited non-ASCII diagnostics and trailing whitespace.
 Authored source/docs/sidecar and added source diff lines are US-ASCII.
 The source diff-check excludes evidence logs so those raw bytes stay verbatim.
+
+## Publication union at 7db54d663
+
+Before publication, integration advanced again to
+7db54d66393f89aabf76fa3fdfb3ab2f248f204a (w25-inj-fixes). It was merged at
+2737bc846cad9070aab4abe41aa305c43cdfd45c. Only TRACK-U and lib.rs END
+bookkeeping conflicted; both incoming records/declarations were preserved
+and this lane remains last. No incoming event-injection or kernel assertion
+or implementation bytes were edited. The literal scope pin now compares
+against 7db54d663; forbidden production delta is still zero.
+
+Canonical FEATURED parent/head builds both pass and retain 188 PT_LOAD pages
+(160+17+11), 18 stack pages and one DDENV page: demand 207, capacity 208,
+graft delta zero. The head ELF remains SHA256
+e51156ab7f6075e642b851c995539fc6e726c893b00db0a1e78db5ac7f7b944c.
+elf-measure-latest.py.txt reproduces the page-span calculation from real
+headers and reads the provision and armed span from the actual loader.
+
+own-latest.log is the complete 17-pin run: 16 pass and exactly F-ENUM-6 fails.
+own-green-latest.log explicitly excludes that unchanged retained fixed-state
+pin and reports 16 pass / zero failures. The three re-aims each pass again
+in reaim-w4-latest.log, reaim-w17-latest.log and reaim-w9-latest.log. Fresh
+production inputs are in inputs-latest.json.txt, with the exact compiled
+binary/hash/arguments in latest-tests.cmd.txt. ABI freeze with this exact
+parent, scoped rustfmt and source diff-check pass. The carrier recheck still
+finds no /dev/kvm. The immutable full serial suite pair above is preserved;
+this final integration superset has targeted gates, not a full-suite PASS.
