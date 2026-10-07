@@ -800,27 +800,28 @@ mod tests {
 
     /// Overlap between two installed mirrors refuses model-side.
     /// The 4-window DDENV bound means the fixture splits the claim:
-    /// BAR0 authors 3 pages, BAR2 authors 1.
+    /// BAR0 authors 2 pages, BAR2 authors 1.
     #[test]
     fn bar_overlap_between_installed_mirrors_refuses() {
         let mut img = e1000_image();
         img[0x18..0x1C].copy_from_slice(&0xFE50_0000u32.to_le_bytes());
         let mut door = MockDoor::new(img);
-        let shadow = CfgShadow::build(&mut door, [0x3000, 0, 0x1000, 0, 0, 0, 0])
+        let shadow = CfgShadow::build(&mut door, [0x2000, 0, 0x1000, 0, 0, 0, 0])
             .expect("builds");
-        // 38.2: window RECORDS — BAR0's 3-page span is one record,
+        // Re-aim (ext-cfgspace): a power-of-two BAR, not a 3-page prefix.
+        // 38.2: window RECORDS -- BAR0's 2-page span is one record,
         // BAR2's page another (each 4 KiB-chunked).
         let windows = [
             ClaimedWindow {
                 phys_base: BAR0_PHYS,
-                len: 0x3000,
+                len: 0x2000,
                 cap_slot: SLOT_MMIO0,
-                chunk_count: 3,
+                chunk_count: 2,
             },
             ClaimedWindow {
                 phys_base: 0xFE50_0000,
                 len: 0x1000,
-                cap_slot: SLOT_MMIO0 + 3,
+                cap_slot: SLOT_MMIO0 + 2,
                 chunk_count: 1,
             },
             ClaimedWindow {
@@ -837,20 +838,21 @@ mod tests {
             },
         ];
         let mut m = BarMirror::new(&shadow, &windows);
-        assert_eq!(m.leaf_count(0), 3);
+        assert_eq!(m.leaf_count(0), 2);
         assert_eq!(m.leaf_count(2), 1);
         m.program(&mut door, 0, BAR0_GPA, APERTURE).unwrap();
         assert_eq!(
-            m.program(&mut door, 2, BAR0_GPA + 0x2000, APERTURE),
+            m.program(&mut door, 2, BAR0_GPA + 0x1000, APERTURE),
             Err(MirrorError::Overlap {
-                gpa: BAR0_GPA + 0x2000,
+                gpa: BAR0_GPA + 0x1000,
                 other_bar: 0
             }),
             "BAR2's single page lands inside BAR0's installed run"
         );
         // Just past the run is legal.
-        m.program(&mut door, 2, BAR0_GPA + 0x3000, APERTURE).unwrap();
-        assert_eq!(m.installed_gpa(2), Some(BAR0_GPA + 0x3000));
+        m.program(&mut door, 2, BAR0_GPA + 0x2000, APERTURE)
+            .unwrap();
+        assert_eq!(m.installed_gpa(2), Some(BAR0_GPA + 0x2000));
     }
 
     /// A mid-map door refusal unwinds the mapped prefix in reverse

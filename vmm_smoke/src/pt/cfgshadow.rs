@@ -242,6 +242,8 @@ pub enum BarKind {
 pub enum ShadowError {
     /// Vendor dword read back `0xFFFF` — no function at the handle.
     NoDevice,
+    /// PCI sizing requires a whole-page power-of-two authored extent.
+    InvalidBarExtent { bar: u8, len: u32 },
     /// A `SYS_DEVICE_CFG` read refused during the build.
     DoorRead { offset: u16, code: u64 },
     /// The `PCI_COMMAND` door refused a forwarded write.
@@ -257,6 +259,9 @@ pub enum ShadowError {
 impl core::fmt::Display for ShadowError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
+            Self::InvalidBarExtent { .. } => {
+                write!(f, "BAR extent is not a whole-page power of two")
+            }
             Self::NoDevice => write!(f, "no function at the device handle"),
             Self::DoorRead { .. } => write!(f, "DEVICE_CFG read refused"),
             Self::DoorWrite { .. } => write!(f, "DEVICE_CFG command write refused"),
@@ -270,6 +275,7 @@ impl core::fmt::Display for ShadowError {
 impl super::PtError for ShadowError {}
 
 /// The 256-byte guest-visible config shadow.
+#[derive(Debug)]
 pub struct CfgShadow {
     /// The claim-time image plus shadowed-write state — curated
     /// (un-advertised mem BARs zeroed) at build time; the cap chain is
@@ -312,7 +318,7 @@ pub struct CfgShadow {
     /// not a distinct kind; the flag is evidence + the mirror's
     /// leaf-selection input).
     bar_prefetchable: [bool; SLOT_COUNT],
-    /// Per-slot size-probe latch.
+    /// Per-dword size-probe latch; each half of a 64-bit BAR is independent.
     bar_probe: [bool; SLOT_COUNT],
     /// Declared authored extent per slot in bytes (the 32.2 authoring
     /// leg's `pages * 0x1000`; `0` = not authored / not mirrorable) —
@@ -396,18 +402,21 @@ impl CfgShadow {
     /// Pull the real header: 64 `DEVICE_CFG` dword reads.
     ///
     /// `declared_len[i]` is slot `i`'s authored extent (bytes) — what
-    /// the 32.2 leg committed to the record's `mmio[]`, always a whole
-    /// number of 4 KiB pages; index [`ROM_BAR_INDEX`] is the authored
+    /// the 32.2 leg committed to the record's `mmio[]`, a whole-page
+    /// power of two (otherwise InvalidBarExtent); index [`ROM_BAR_INDEX`] is the authored
     /// ROM window's extent. The shadow advertises exactly this at
     /// probe time, never the real BAR size (DQ-32-6).
-    pub fn build(door: &mut impl PtDoor, declared_len: [u32; SLOT_COUNT]) -> Result<Self, ShadowError> {
+    pub fn build(
+        door: &mut impl PtDoor,
+        declared_len: [u32; SLOT_COUNT],
+    ) -> Result<Self, ShadowError> {
         let mut image = [0u8; CFG_BYTES];
         for i in 0..(CFG_BYTES / 4) {
             let offset = (i * 4) as u16;
             let dword = door
                 .device_cfg_read(offset)
                 .map_err(|code| ShadowError::DoorRead { offset, code })?;
-            if i == 0 && dword == 0xFFFF_FFFF {
+            if i == 0 && dword as u16 == 0xFFFF {
                 return Err(ShadowError::NoDevice);
             }
             image[i * 4..i * 4 + 4].copy_from_slice(&dword.to_le_bytes());
@@ -423,14 +432,18 @@ impl CfgShadow {
             match bar_kind_of(dword) {
                 BarKind::Mem64 if i + 1 < BAR_COUNT => {
                     let hi_off = off + 4;
-                    let hi = u32::from_le_bytes(
-                        image[hi_off..hi_off + 4].try_into().unwrap_or([0; 4]),
-                    );
+                    let hi =
+                        u32::from_le_bytes(image[hi_off..hi_off + 4].try_into().unwrap_or([0; 4]));
                     bar_kind[i] = BarKind::Mem64;
                     bar_kind[i + 1] = BarKind::Mem64High;
                     bar_prefetchable[i] = bar_prefetchable_of(BarKind::Mem64, dword);
                     bar_base[i] = (u64::from(hi) << 32) | u64::from(dword & 0xFFFF_FFF0);
                     i += 2;
+                }
+                BarKind::Mem64 => {
+                    // A low half in the last slot has no legal pair.
+                    bar_kind[i] = BarKind::Reserved;
+                    i += 1;
                 }
                 kind => {
                     bar_kind[i] = kind;
@@ -464,47 +477,71 @@ impl CfgShadow {
         // 36.4 (DQ-33-4 closes by A-36-2): the walked chain is served
         // VERBATIM — no splice, no link rewrite; MSI/MSI-X caps are
         // authored caps recorded in `authored` for the write policy.
+        // A non-power-of-two prefix cannot be represented by a PCI
+        // sizing mask. Refuse it instead of shrinking the claimed window.
+        for bar in 0..SLOT_COUNT {
+            let len = declared_len[bar];
+            if len != 0 && (!len.is_power_of_two() || len < 0x1000) {
+                return Err(ShadowError::InvalidBarExtent {
+                    bar: bar as u8,
+                    len,
+                });
+            }
+        }
         let mut caps = [0u8; CAP_RECORD_MAX];
         let mut cap_count = 0usize;
         let mut authored = [(0u8, 0u8); CAP_RECORD_MAX];
         let mut authored_count = 0usize;
         let mut msix = None;
         let mut cap_walk_truncated = false;
-        let mut ptr = image[CAP_PTR_OFF] & 0xFC;
-        let mut steps = 0usize;
+        let has_caps = image[STATUS_OFF] & 0x10 != 0;
+        let mut ptr = if has_caps { image[CAP_PTR_OFF] } else { 0 };
+        if !has_caps {
+            image[CAP_PTR_OFF] = 0;
+        }
+        let mut visited = 0u64;
+        let mut previous = None;
         while ptr != 0 {
-            if usize::from(ptr) < CAP_MIN_OFF
-                || usize::from(ptr) + 4 > CFG_BYTES
-                || steps >= CAP_WALK_BOUND
-            {
+            let at = usize::from(ptr);
+            let header_ok = at >= CAP_MIN_OFF && ptr % 4 == 0 && at + 4 <= CFG_BYTES;
+            let mut extent = 4;
+            if header_ok {
+                extent = match image[at] {
+                    CAP_ID_MSIX => MSIX_CAP_LEN,
+                    CAP_ID_MSI => msi_cap_len(u16::from_le_bytes([image[at + 2], image[at + 3]])),
+                    0x09 => usize::from(image[at + 2]).max(4),
+                    _ => 4,
+                };
+            }
+            let valid = header_ok
+                && at + extent <= CFG_BYTES
+                && visited & (1u64 << (at / 4)) == 0
+                && cap_count < CAP_RECORD_MAX;
+            if !valid {
                 cap_walk_truncated = true;
+                if let Some(prev) = previous {
+                    image[prev + 1] = 0;
+                } else {
+                    image[CAP_PTR_OFF] = 0;
+                }
                 break;
             }
-            let id = image[usize::from(ptr)];
-            if cap_count < CAP_RECORD_MAX {
-                caps[cap_count] = ptr;
+            let id = image[at];
+            caps[cap_count] = ptr;
+            cap_count += 1;
+            // Reserve the entire known structure, including padding.
+            for d in at / 4..(at + extent).div_ceil(4) {
+                visited |= 1u64 << d;
             }
-            cap_count = cap_count.saturating_add(1);
-            if (id == CAP_ID_MSI || id == CAP_ID_MSIX) && authored_count < CAP_RECORD_MAX {
+            if id == CAP_ID_MSI || id == CAP_ID_MSIX {
                 authored[authored_count] = (ptr, id);
                 authored_count += 1;
                 if id == CAP_ID_MSIX {
                     msix = Some(ptr);
                 }
             }
-            let next = image[usize::from(ptr) + 1] & 0xFC;
-            if next == ptr {
-                cap_walk_truncated = true;
-                break;
-            }
-            ptr = next;
-            steps += 1;
-        }
-        // A chain longer than the record array means the walked tail
-        // can't be re-linked — the guest chain is a strict prefix and
-        // the truncation is journaled.
-        if cap_count > CAP_RECORD_MAX {
-            cap_walk_truncated = true;
+            previous = Some(at);
+            ptr = image[at + 1];
         }
         let hidden = [0u8; CAP_RECORD_MAX];
         let hidden_count = 0usize;
@@ -622,7 +659,9 @@ impl CfgShadow {
     #[must_use]
     pub fn rom_dword(&self) -> u32 {
         u32::from_le_bytes(
-            self.image[ROM_OFF..ROM_OFF + 4].try_into().unwrap_or([0; 4]),
+            self.image[ROM_OFF..ROM_OFF + 4]
+                .try_into()
+                .unwrap_or([0; 4]),
         )
     }
 
@@ -695,7 +734,11 @@ impl CfgShadow {
         if size != 1 && size != 2 && size != 4 {
             return Err(ShadowError::BadAccessSize { size });
         }
-        if off.checked_add(sz).ok_or(ShadowError::OutOfRange { offset, size })? > CFG_BYTES {
+        if off
+            .checked_add(sz)
+            .ok_or(ShadowError::OutOfRange { offset, size })?
+            > CFG_BYTES
+        {
             return Err(ShadowError::OutOfRange { offset, size });
         }
         if off % sz != 0 {
@@ -721,7 +764,7 @@ impl CfgShadow {
             }
             let bar = (at - BAR_OFF) / 4;
             if let Some(owner) = self.bar_owner(bar) {
-                if self.bar_probe[owner] {
+                if self.bar_probe[bar] {
                     let mask = self.probe_mask(owner);
                     // Probe reads return ~(declared-1) fused with the
                     // image's flag nibble — exactly the shape real
@@ -762,9 +805,7 @@ impl CfgShadow {
             self.drops.note(DropClass::BadSize);
             return Err(ShadowError::BadAccessSize { size });
         }
-        let within = off
-            .checked_add(sz)
-            .is_some_and(|end| end <= CFG_BYTES);
+        let within = off.checked_add(sz).is_some_and(|end| end <= CFG_BYTES);
         if !within {
             self.drops.note(DropClass::OutOfRange);
             return Err(ShadowError::OutOfRange { offset, size });
@@ -775,7 +816,7 @@ impl CfgShadow {
         }
 
         // ── BAR region ────────────────────────────────────────────
-        if (BAR_OFF..BAR_OFF + 4 * BAR_COUNT).contains(&off) && off % 4 == 0 {
+        if (BAR_OFF..BAR_OFF + 4 * BAR_COUNT).contains(&off) {
             let bar = (off - BAR_OFF) / 4;
             // A curated (unadvertised) slot drops under the excision
             // class before any kind dispatch — P33-R4.
@@ -797,7 +838,7 @@ impl CfgShadow {
                     class: DropClass::AbsentBar,
                 });
             }
-            if size != 4 {
+            if size != 4 || off % 4 != 0 {
                 self.drops.note(DropClass::BarPartial);
                 return Ok(WriteVerdict::Dropped {
                     class: DropClass::BarPartial,
@@ -819,11 +860,12 @@ impl CfgShadow {
             let field_mask = if lo { mask as u32 } else { (mask >> 32) as u32 };
             // All-writable-bits-set arms the probe (only when a mask
             // exists — an un-authored BAR has no extent to advertise).
-            if field_mask != 0 && value & field_mask == field_mask {
-                self.bar_probe[owner] = true;
+            let address_bits = if lo { 0xFFFF_FFF0 } else { u32::MAX };
+            if field_mask != 0 && value & address_bits == address_bits {
+                self.bar_probe[bar] = true;
                 return Ok(WriteVerdict::BarProbe { bar: owner as u8 });
             }
-            self.bar_probe[owner] = false;
+            self.bar_probe[bar] = false;
             // The low type bits are RO — the stored dword keeps the
             // claim-time image's flag nibble (type + prefetchable),
             // never the guest's value.
@@ -832,12 +874,11 @@ impl CfgShadow {
                 _ => 0xFFFF_FFF0,
             };
             let stored = if lo {
-                let original = u32::from_le_bytes(
-                    self.image[off..off + 4].try_into().unwrap_or([0; 4]),
-                );
-                (value & field_lo) | (original & !field_lo)
+                let original =
+                    u32::from_le_bytes(self.image[off..off + 4].try_into().unwrap_or([0; 4]));
+                (value & field_mask & field_lo) | (original & !field_lo)
             } else {
-                value
+                value & field_mask
             };
             self.image[off..off + 4].copy_from_slice(&stored.to_le_bytes());
             let lo_val = u32::from_le_bytes(
@@ -892,15 +933,16 @@ impl CfgShadow {
                         });
                     }
                     let mask = self.probe_mask(ROM_BAR_INDEX) as u32;
-                    if mask != 0 && value & mask == mask {
+                    if mask != 0 && value & !0x7FF == !0x7FF {
                         self.bar_probe[ROM_BAR_INDEX] = true;
                         return Ok(WriteVerdict::BarProbe {
                             bar: ROM_BAR_INDEX as u8,
                         });
                     }
                     self.bar_probe[ROM_BAR_INDEX] = false;
-                    self.image[off..off + 4].copy_from_slice(&value.to_le_bytes());
-                    let base = u64::from(value & !0x7FF);
+                    let stored = (value & mask & !0x7FF) | (value & 1);
+                    self.image[off..off + 4].copy_from_slice(&stored.to_le_bytes());
+                    let base = u64::from(stored & !0x7FF);
                     self.bar_base[ROM_BAR_INDEX] = base;
                     return Ok(WriteVerdict::BarProgram {
                         bar: ROM_BAR_INDEX as u8,
@@ -985,9 +1027,8 @@ impl CfgShadow {
                     let mc = merged & MSIX_MC_DOOR_MASK;
                     match door.device_cfg_write_msix_mc(cap.into(), mc) {
                         Ok(()) => {
-                            self.image[doff..doff + 4].copy_from_slice(
-                                &((cur & !MSIX_MC_DOOR_MASK) | mc).to_le_bytes(),
-                            );
+                            self.image[doff..doff + 4]
+                                .copy_from_slice(&((cur & !MSIX_MC_DOOR_MASK) | mc).to_le_bytes());
                             return Ok(WriteVerdict::MsixMcForwarded { cap, mc });
                         }
                         Err(code) => {
