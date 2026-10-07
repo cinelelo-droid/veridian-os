@@ -1,0 +1,80 @@
+rev-w25-perf-event -- kernel-semantics re-derivation
+====================================================
+
+Reference source: upstream kernel/events/core.c fetched for
+v6.6 (13,810 lines) and v6.8 (13,891 lines); the guest kernel
+under test tracks the v6.6-v6.8 window. Every verdict the
+persona ships re-derived against the real code paths.
+
+attr.size door (szl size=8, szb size=4224):
+  perf_copy_attr v6.6:12054 -- `size < PERF_ATTR_SIZE_VER0 ||
+  size > PAGE_SIZE` both answer via err_size -> -E2BIG and a
+  sizeof(*attr) writeback. ONE errno for BOTH bounds; the man
+  page's EINVAL-for-small-size text is not what the code
+  does. Lane's "E2BIG pair" claim VERIFIED; host probe agrees
+  (-7/-7 at 6.8.0-1061-aws, paranoid=4 under sudo).
+
+flags door (flg flags=0x10):
+  PERF_FLAG_ALL = 0xf (core.c:360); `flags & ~PERF_FLAG_ALL`
+  -> -EINVAL at v6.6:12371 (v6.8:12440). 0x10 outside the
+  mask -> -22 on both. VERIFIED.
+
+pid/cpu door (pcc pid=-1 cpu=-1, cpb cpu=1024):
+  perf_event_alloc v6.6:11832 -- `if ((unsigned)cpu >=
+  nr_cpu_ids) { if (!task || cpu != -1) return -EINVAL; }`.
+  pid=-1 means task==NULL, so ANY cpu fails the !task branch
+  (the "cpu == -1" save only applies when a task is bound):
+  pcc -EINVAL and cpb -EINVAL both derive. The uart.h/doc
+  "per-cpu form requires a nonnegative cpu" phrasing is the
+  honest mechanism. VERIFIED.
+
+group_fd door (gfb 9999 unopened, gnp /dev/null live):
+  perf_fget_light v6.6:5807 -- bad fd AND non-perf fd both
+  -> -EBADF. VERIFIED (wire: -9/-9).
+
+unknown type door (typ attr.type=0xdeadbeef -- the RECORDS
+misquote 0x7fffffff, F-W25PE-REV-1):
+  perf_init_event's pmu idr lookup miss -> -ENOENT
+  (v6.6:11696). VERIFIED by mechanism; the armed literal is
+  0xdeadbeef in init.c:278.
+
+swn door (PERF_TYPE_SOFTWARE config=0xdeadbeef):
+  perf_swevent_init v6.6:9976 -- config >= PERF_COUNT_SW_MAX
+  -> -ENOENT (same door as typ, one layer down). VERIFIED.
+
+ioc door (command 0x2460):
+  _perf_ioctl default arm -> -ENOTTY (v6.6:5931,
+  v6.8:5978). VERIFIED. The records' "a bad-fd ioctl ->
+  -EBADF folded into the same stage's own checked calls" has
+  NO call site in the persona -- only 5 ioctls exist (idr,
+  0x2460, ENABLE, DISABLE, RESET) = the wire's ioc=5;
+  F-W25PE-REV-3.
+
+cex door (PERF_FLAG_FD_CLOEXEC + F_GETFD):
+  `flags & PERF_FLAG_FD_CLOEXEC` -> f_flags |= O_CLOEXEC at
+  v6.6:12425; F_GETFD reads it back -> cx=1. VERIFIED.
+
+grp door (FORMAT_GROUP|FORMAT_ID leader + 1 child):
+  group read image at v6.6:5534 -- values[0] = 1 +
+  leader->nr_siblings (=2), then nr {value,id} pairs:
+  5 u64 = 40 bytes. Wire rc=40 nr=2 VERIFIED.
+
+mmp door (mmap 9 pages on the MAIN fd -- sidecar's "leader
+fd" is falsified, F-W25PE-REV-6):
+  userpg->data_offset = PAGE_SIZE at v6.6:6040 -- metadata
+  page at offset 0, ring at +4096. Wire doff=4096
+  dsz=32768 (8 pages) ver=0 VERIFIED.
+
+v6.8 parity: same semantics at :5860 (fget_light), :5978
+(ioctl default), :10056 (swevent table bound), :11901
+(perf_event_alloc cpu gate). 6.6 == 6.8 for every door this
+lane exercises.
+
+Host probe re-read (kernel/logs/w25-perf-event/host-probe.log,
+6.8.0-1061-aws, perf_event_paranoid=4, sudo):
+  every guest verdict reproduced on the real host kernel;
+  hwd rc=3 + trc rc=-22 recorded as CONTEXT-ONLY (not counted
+  stages -- consistent with the wire ledger); iocg rc=-9 is
+  the probe-only bad-fd ioctl (the probe carries the call the
+  persona's records only claim); the shipped persona's
+  full-chain parity run reads all ok=1.

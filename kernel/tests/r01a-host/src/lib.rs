@@ -11788,6 +11788,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_pthread", /* Re-aim (corr-w25-pthread): corr pin mod admitted sorted */
         "r_corr_w25_ptrace", /* Re-aim (corr-w25-ptrace): corr pin mod admitted sorted */
         "r_corr_w25_rlimit_rusage", /* Re-aim (corr-w25-rlimit-rusage): corr pin mod admitted sorted */
+        "r_corr_w25_rseq", /* Re-aim (corr-w25-rseq): corr pin mod admitted sorted */
         "r_corr_w25_rtc_wallclock", /* Re-aim (corr-w25-rtc-wallclock): corr pin mod admitted sorted */
         "r_corr_w25_sched", /* Re-aim (corr-w25-sched): corr pin mod admitted sorted */
         "r_corr_w25_scm_rights", /* Re-aim (corr-w25-scm-rights): corr pin mod admitted sorted */
@@ -12219,6 +12220,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_mremap", /* Re-aim (rev-w25-mremap): review pin mod admitted sorted */
         "r_rev_w25_netlink_route", /* Re-aim (rev-w25-netlink-route): review pin mod admitted sorted */
         "r_rev_w25_openat2", /* Re-aim (rev-w25-openat2): review pin mod admitted sorted */
+        "r_rev_w25_perf_event", /* Re-aim (rev-w25-perf-event): review pin mod admitted sorted */
         "r_rev_w25_posix_mq", /* Re-aim (rev-w25-posix-mq): review pin mod admitted sorted */
         "r_rev_w25_posix_timer", /* Re-aim (rev-w25-posix-timer): review pin mod admitted sorted */
         "r_rev_w25_ppoll", /* Re-aim (rev-w25-ppoll): review pin mod admitted sorted */
@@ -12482,6 +12484,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_acpi_poweroff", /* Re-aim (w25-acpi-poweroff): this lane's pin mod admitted sorted */
 
         "r_w25_blk_write_path", /* Re-aim (w25-blk-write-path): this lane's pin mod admitted sorted */
+        "r_w25_bpf", /* Re-aim (w25-bpf): this lane's pin mod admitted sorted */
         "r_w25_cap_prctl", /* Re-aim (w25-cap-prctl): this lane's pin mod admitted sorted */
         "r_w25_chroot_pivot", /* Re-aim (w25-chroot-pivot): this lane's pin mod admitted sorted */
         "r_w25_clone3", /* Re-aim (w25-clone3): this lane's pin mod admitted sorted */
@@ -12522,6 +12525,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_mremap", /* Re-aim (w25-mremap): this lane's pin mod admitted sorted */
         "r_w25_netlink_route", /* Re-aim (w25-netlink-route): this lane's pin mod admitted sorted */
         "r_w25_openat2", /* Re-aim (w25-openat2): this lane's pin mod admitted sorted */
+        "r_w25_perf_event", /* Re-aim (w25-perf-event): this lane's pin mod admitted sorted */
         "r_w25_pidfd", /* Re-aim (w25-pidfd): this lane's pin mod admitted sorted */
         "r_w25_posix_mq", /* Re-aim (w25-posix-mq): this lane's pin mod admitted sorted */
         "r_w25_posix_timer", /* Re-aim (w25-posix-timer): this lane's pin mod admitted sorted */
@@ -13525,6 +13529,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-acpi-poweroff-rev |", /* Re-aim (rev-w25-acpi-poweroff): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
         "| w25-blk-write-path-rev |", /* Re-aim (rev-w25-blk-write-path): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-bpf |", /* Re-aim (w25-bpf): this lane's ledger row admitted sorted */
         "| w25-cap-prctl |", /* Re-aim (w25-cap-prctl): this lane's ledger row admitted sorted */
         "| w25-cap-prctl-rev |", /* Re-aim (rev-w25-cap-prctl): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-cap-prctl |", /* Re-aim (corr-w25-cap-prctl): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -13624,6 +13629,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-netlink-route |", /* Re-aim (corr-w25-netlink-route): corr ledger row admitted sorted (pair-adjacent to the review row) */
         "| w25-openat2 |", /* Re-aim (w25-openat2): this lane's ledger row admitted sorted */
         "| w25-openat2-rev |", /* Re-aim (rev-w25-openat2): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-perf-event |", /* Re-aim (w25-perf-event): this lane's ledger row admitted sorted */
+        "| w25-perf-event-rev |", /* Re-aim (rev-w25-perf-event): review ledger row admitted pair-adjacent to the impl row */
         "| w25-pidfd |", /* Re-aim (w25-pidfd): this lane's ledger row admitted sorted */
         "| w25-posix-mq |", /* Re-aim (w25-posix-mq): this lane's ledger row admitted sorted */
         "| w25-posix-mq-rev |", /* Re-aim (rev-w25-posix-mq): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -13648,6 +13655,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-rlimit-rusage |", /* Re-aim (corr-w25-rlimit-rusage): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-rseq |", /* Re-aim (w25-rseq): this lane's ledger row admitted sorted */
         "| w25-rseq-rev |", /* Re-aim (rev-w25-rseq): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-rseq |", /* Re-aim (corr-w25-rseq): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-rtc-wallclock |", /* Re-aim (w25-rtc-wallclock): this lane's ledger row admitted sorted */
         "| w25-rtc-wallclock-rev |", /* Re-aim (rev-w25-rtc-wallclock): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-sched |", /* Re-aim (w25-sched): this lane's ledger row admitted sorted */ /* Re-aim (corr-w25-sched): F-W25SD-REV-2 -- seat re-sorted from admission order (was after seccomp) */
@@ -27241,6 +27249,81 @@ pub mod r_w25_iommu2_fixes;
 // the successor_admits hatch.
 /* Re-aim (rev-w25-mincore): this lane's END decl */
 pub mod r_rev_w25_mincore;
+
+
+// kernel/tests/r01a-host/src/r_corr_w25_rseq.rs,
+// the corrective leg closing all four findings of
+// review/w25-rseq (REVISE 0C/0M/0m/4nn) -- record
+// surfaces only: init.c + uart.h /* */ comments + the
+// host-probe.log # header + the lane doc + the impl
+// pin's // comment + the append-only review addendum.
+// TRACK-U +1 END row | corr-w25-rseq |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (corr-w25-rseq): this lane's END decl */
+pub mod r_corr_w25_rseq;
+
+
+
+// w25-perf-event: the FIRST dedicated perf_event_open(2)
+// surface as the measured object (nr 298 never called
+// anywhere in the corpus). The persona
+// (tools/linux-guest/src/w25-perf-event-init.c over
+// w25-perf-event-uart.h + the frozen w25-proc-uart.h +
+// w25-pt-uart.h doors) drives the attr taxonomy, the
+// descriptor verbs, the counter lifecycle, the group-read
+// image, and the ring mmap through pid-1 root CAP_SYS_ADMIN
+// parity; the leg census counts the 22 marks plus the
+// pe/ioc/rd ledgers. Evidence kernel/logs/w25-perf-event/
+// (host-probe.log on 6.8.0-1061-aws at paranoid=4 +
+// carrier-release.host-smp1-m768.log); pins
+// kernel/tests/r01a-host/src/r_w25_perf_event.rs; sidecar
+// kernel/logs/solo-integration/w25-perf-event.cmd.txt;
+// gitignore !kernel/logs/w25-perf-event/**/*.{log,txt}.
+// TRACK-U +1 END row | w25-perf-event |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (w25-perf-event): this lane's END decl */
+pub mod r_w25_perf_event;
+
+
+// Lane `w25-bpf`: the bpf(2) object door -- map create /
+// elem ops / bpffs pin / prog load / PROG_TEST_RUN measured
+// in the KVM-carried guest for the first time (nr 321 was
+// never called anywhere in the corpus). Persona
+// tools/linux-guest/src/w25-bpf-init.c over
+// w25-bpf-uart.h on the shared w25-proc/pt doors; pack
+// tools/linux-guest/pack-w25-bpf-initramfs.sh; census
+// machinery in vmm_smoke/src/linux_leg.rs; pins in
+// kernel/tests/r01a-host/src/r_w25_bpf.rs; doc
+// docs/tracku/W25_BPF.md; sidecar
+// kernel/logs/solo-integration/w25-bpf.cmd.txt; evidence
+// kernel/logs/w25-bpf/. TRACK-U +1 END row | w25-bpf |.
+// Decl at END -- every prior END-reaching reader carries
+// the successor_admits hatch.
+/* Re-aim (w25-bpf): this lane's END decl */
+pub mod r_w25_bpf;
+
+
+
+// rev-w25-perf-event: the hostile independent review of
+// feat/w25-perf-event (merged at 1a721ca83 onto
+// wave1/integration; parents 31e81804e/387e13462; lane
+// merge-base 2801ec324). VERDICT REVISE 0C/0M/0m/7nn --
+// every wire claim re-derived byte-exact; seven
+// record-surface nits (typ/gfb literals, the phantom bad-fd
+// ioctl, the grp-straggler invention, the 9-tests
+// miscount, the leader-fd mmap mislabel, the one-page
+// stage_span over-measure), zero production bytes.
+// Review doc docs/tracku/reviews/w25-perf-event.md;
+// evidence kernel/logs/rev-w25-perf-event/; sidecar
+// kernel/logs/solo-integration/rev-w25-perf-event.cmd.txt;
+// gitignore !kernel/logs/rev-w25-perf-event/**/*.{log,txt}.
+// TRACK-U +1 END row | w25-perf-event-rev |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (rev-w25-perf-event): this lane's END decl */
+pub mod r_rev_w25_perf_event;
 
 /* EXT-CFGSPACE: production cfg/BAR/cap composition; prior END-reaching
    readers pass the full pub mod prefix to successor_admits. */
