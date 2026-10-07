@@ -1,4 +1,10 @@
 //! EXT-IOMMU-DMA: real SLPT/cache/DMA composition; native widening retained.
+//! Re-aim (w25-iommu2-fixes): F-IOMMU-2 is fixed in kernel/src (branch
+//! fix/w25-iommu2-fixes) -- `map_domain_page` preserves the caller's
+//! read bit, so a W-only request lands a W-only leaf and the product
+//! proves the corrected state (3 states, 2 transitions, 0 violations,
+//! no WITNESS edge). The expected-red corrected-state pin goes live;
+//! fixed-state detail lives in r_w25_iommu2_fixes.rs.
 #[cfg(test)]
 mod tests {
     use std::{fs, path::PathBuf, process::Command, sync::OnceLock};
@@ -223,15 +229,27 @@ mod tests {
         assert!(source("vmm_smoke/src/main.rs").contains("mod iommu;"));
         assert!(source("vmm_smoke/src/iommu.rs").contains("Host control API only"));
     }
+    /// Re-aim (w25-iommu2-fixes): F-IOMMU-2 is fixed -- the product
+    /// now proves the requested W-only mask lands verbatim (leaf
+    /// 0xa002, a device read faults ReadDenied, zero bytes copied), so
+    /// the former shortest-widening witness is gone, not retained.
     #[test]
-    fn native_kernel_finding_and_shortest_witness_retained() {
+    fn f_iommu_2_fixed_w_only_request_never_widened() {
         identity();
-        assert_eq!(counts("F-IOMMU-2 native write-only widening"), (2, 2, 1));
-        assert!(report().contains("WITNESS F-IOMMU-2 native write-only widening"));
-        assert!(report().contains("2 transitions\n  1: production SYS_DMA_MAP"));
+        assert_eq!(counts("F-IOMMU-2 native write-only widening"), (3, 2, 0));
+        assert!(
+            !report().contains("WITNESS F-IOMMU-2"),
+            "corrected state still emits a widening witness"
+        );
+        assert!(report().contains("native W-only witness leaf=0xa002 DMA-read=Err("));
+        assert!(report().contains("reason: ReadDenied"));
+        assert!(report().contains("copied=0"));
     }
+    /// Re-aim (w25-iommu2-fixes): the EXPECTED-RED corrected-state pin
+    /// is now live -- `map_domain_page` encodes `perms.read` in place
+    /// of the hardwired bit, and the corrected product reports zero
+    /// violations.
     #[test]
-    #[ignore = "EXPECTED-RED F-IOMMU-2 [DECISAO]: kernel map_domain_page hardwires read=true"]
     fn defect_m_iommu_2_write_only_never_adds_read() {
         identity();
         assert_eq!(counts("F-IOMMU-2 native write-only widening").2, 0);

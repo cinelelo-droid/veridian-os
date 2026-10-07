@@ -1,0 +1,126 @@
+W25-IOMMU2-FIXES sidecar -- the ext-iommu-dma-proven kernel/src defect implemented
+Lane:      fix/w25-iommu2-fixes (worktree /home/ubuntu/repos/veridian-os)
+Base:      origin/wave1/integration @8f858235b (paired worktree /tmp/w25-iommu2-base, detached)
+Toolchain: nightly-2026-09-02
+Grant:     kernel/src scope authorized for exactly the one ext-iommu-dma
+           proven defect (docs/tracku/EXT_IOMMU_DMA_CORRECTNESS.md;
+           production-executed witness). ext-smp / w25-ept-fixes /
+           w25-tmr6-fixes precedent: proven defect grants fix.
+
+FIX:
+  F-IOMMU-2 (kernel write-only DMA widening): `map_domain_page`
+    (kernel/src/iommu/intel_vtd.rs) hardwired `read: true` in the SLPT
+    leaf encoding, so a granted W-only DMA request silently landed a
+    read+write leaf (witnessed leaf 0xa003 + DMA-read moved data). The
+    arm now encodes the caller's mask verbatim
+    (`encode_slpt_leaf_entry(hpa.0, perms.read, perms.write)`); the
+    stale Phase-26.6 F-20 comment claiming W-only was inexpressible is
+    retracted on the same site (a W-only leaf is architected --
+    CAP.ZLR describes zero-length reads on write-only pages,
+    `intel_encoding::cap_zlr` decodes it; SPR28-class errata concern
+    device read behavior, never the granted mask). Comment rewrite is
+    line-neutral: kernel/src LoC does not move.
+
+SCOPE: kernel/src bytes limited to iommu/intel_vtd.rs (pinned by
+  r_w25_iommu2_fixes::scope_kernel_src_limited_to_proven_site).
+  Everything else is records/test domain: r_w25_iommu2_fixes.rs,
+  r_ext_iommu_dma.rs defect pin live + witness pin re-anchored
+  (Re-aim (w25-iommu2-fixes) tags), lib.rs x3 admits, TRACK-U END row,
+  this doc+sidecar, gate logs, .gitignore +2 negations.
+
+COLLATERAL EXPECTED-RED (integrator-owned, not chased):
+  - TRACK-U +1-row census drift + kernel/src-content census +
+    frozen-scope "production byte present" classes -- every
+    kernel/src-carrying lane trips the same integrator-owned re-aims
+    (see PAIRED ATTRIBUTION).
+
+GATE RESULTS (verbatim tails; full logs kernel/logs/w25-iommu2-fixes/):
+
+Production products (post-fix, products.log):
+RUSTUP_TOOLCHAIN=nightly-2026-09-02 python3 docs/verification/interrupt_projection.py --repo . --harness . --out target/iommu2-fix-products --iommu
+exit 0
+native W-only witness leaf=0xa002 DMA-read=Err(Fault { request: Request { rid: 8, iova: 16384, access: Read, pasid: None, address_type: 0 }, reason: ReadDenied }) data=[85] copied=0
+F-IOMMU-2 native write-only widening: 3 states; 2 transitions; 0 violations
+  (was 2/2/1; the corrected edge expands to a terminal safe state,
+   no WITNESS line)
+IOMMU RID domain lifecycle: 112348 states; 112347 transitions; 0 violations
+IOMMU cache scope publication: 112348 states; 112347 transitions; 0 violations
+IOMMU hierarchical R/W: 37489 states; 37488 transitions; 0 violations
+IOMMU fault remap copies: 14044 states; 14043 transitions; 0 violations
+IOMMU context TT refusal: 5457 states; 5456 transitions; 0 violations
+IOMMU boundaries reuse overflow: 79 states; 78 transitions; 0 violations
+IOMMU native invalidation policy: 49 states; 48 transitions; 0 violations
+SPEC I1/I3/I5 premise witnesses unchanged at 1/1/1 each
+
+Paired own pins:
+cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/w25-iommu2-base CARGO_BUILD_JOBS=4 CARGO_TARGET_DIR=/tmp/w25iommu2-base-target cargo +nightly-2026-09-02 test --manifest-path /tmp/w25-iommu2-base/kernel/tests/r01a-host/Cargo.toml --lib -- r_ext_iommu_dma r_w25_iommu2_fixes
+(base leg: ext-iommu-dma pins green at base with
+ defect_m_iommu_2_write_only_never_adds_read ignored; r_w25_iommu2_fixes
+ does not exist at base)
+cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os CARGO_BUILD_JOBS=4 CARGO_TARGET_DIR=/tmp/w25iommu2-head-target cargo +nightly-2026-09-02 test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib -- r_ext_iommu_dma r_w25_iommu2_fixes
+exit 0 -- 19 passed; 0 failed (5 r_w25_iommu2_fixes + 14 r_ext_iommu_dma
+  incl. the live defect pin + f_iommu_2_fixed_w_only_request_never_widened;
+  the two uncommitted-state reds -- lane_bookkeeping (sidecar write
+  ordering) + scope_kernel_src_limited_to_proven_site (diff reads HEAD)
+  -- go green on the committed tree; own-pins.log is the committed-head
+  re-run)
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
+  base  /tmp/w25-iommu2-base @8f858235b detached (base-suite.log):
+        test result: FAILED. 11928 passed; 928 failed; 20 ignored;
+        0 measured; 0 filtered out; finished in 1517.67s
+  head  fix/w25-iommu2-fixes (head-suite.log):
+        test result: FAILED. 11919 passed; 943 failed; 19 ignored;
+        0 measured; 0 filtered out; finished in 1194.59s
+  base-only (healed, base-red -> head-green): 0
+  head-only (new red): 15 = 2 own uncommitted-state pins + 13 foreign,
+    all integrator-owned classes:
+    own-lane (2, green on the committed tree):
+      r_w25_iommu2_fixes::tests::lane_bookkeeping
+      r_w25_iommu2_fixes::tests::scope_kernel_src_limited_to_proven_site
+    TRACK-U +1-row / healed-census class (11):
+      r_corr_w25_vfs_links::tests::corr_rev6_integrator_healed_at_base
+        ("own END row absorbed into the healed census")
+      r_rev_w10_guest_tick::tests::rev_bookkeeping_end_and_census
+        ("TRACK-U row census drifted")
+      r_rev_w18_starve_bound::tests::review_bookkeeping
+      r_rev_w18_syscall_census::tests::review_bookkeeping
+      r_rev_w19_net_traffic::tests::review_bookkeeping
+      r_rev_w19_probe_wedge::tests::review_bookkeeping
+      r_rev_w19_reset_trampoline::tests::review_bookkeeping
+      r_rev_w19_rng_bind::tests::review_bookkeeping
+      r_rev_w19_second_boot::tests::review_bookkeeping
+      r_rev_w19_vm_reset_op::tests::review_bookkeeping
+        ("working tree carries a production byte:
+          kernel/src/iommu/intel_vtd.rs" -- frozen-scope class)
+      r_rev_w25_statx::tests::merge_cascade_healed
+        ("TRACK-U live row count")
+    kernel/src content census class (2):
+      r_rev_w10_guest_tick::tests::rev_kernel_census_rederived
+        ("kernel/src census drifted")
+      r_rev_w25_vfs_links::tests::defect_n_w25vl_rev6_merge_cascade_misses
+  (sorted lists kernel/logs/w25-iommu2-fixes/{base,head}-failed.txt;
+  verbatim suite logs {base,head}-suite.log)
+
+GATES:
+  - bash tools/check-abi-freeze.sh: exit 0
+    PASS (bound proof @ 3553a7e24ba7) (amendment-backed drift): 8
+    drifted row(s) covered by 1 new marker(s)
+    PASS: no manifest-touching commits since latest gated manifest
+    commit 3553a7e24ba7 -- provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen
+    provenance verified); no host-boundary ABI change -- the fix is a
+    permission-bit operand inside an existing leaf write; no new
+    syscall or ABI surface. (abi-freeze.log)
+  - featured build: cargo +nightly-2026-09-02 check -p veridian-kernel
+    --target x86_64-unknown-none --features guest-apic-bus: exit 0,
+    3.94s, 664 warnings all pre-existing (featured-build.log).
+  - cargo +nightly-2026-09-02 check -p vmm_smoke
+    --target x86_64-unknown-none: exit 0, 12.93s, 3 warnings
+    pre-existing (vmm-check.log).
+  - rustfmt clean on r_w25_iommu2_fixes.rs; US-ASCII on authored
+    surfaces.
+  - host-bound note: real VT-d remap execution is host-bound (no
+    /dev/kvm on this host), matching the ext-iommu-dma lane's recorded
+    environment; the production-executed products execute the verbatim
+    production bodies under the BFS harness.

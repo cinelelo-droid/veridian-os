@@ -1951,3 +1951,10 @@ kernel/logs/w13-virtio-rng/**/target/
 # re-derivation records -- see kernel/logs/rev-w25-rseq/).
 !kernel/logs/rev-w25-rseq/**/*.log
 !kernel/logs/rev-w25-rseq/**/*.txt
+
+
+# w25-iommu2-fixes lane gate logs (paired suite tails +
+# attribution comms + products tail) under
+# kernel/logs/w25-iommu2-fixes/.
+!kernel/logs/w25-iommu2-fixes/**/*.log
+!kernel/logs/w25-iommu2-fixes/**/*.txt
