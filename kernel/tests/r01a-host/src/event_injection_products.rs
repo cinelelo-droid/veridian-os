@@ -784,6 +784,31 @@ fn native_fields(s: &Trace) -> (String, Option<String>, Counts) {
             &mut why,
             "B-SOFTWARE changed: software trap now intercepted; widen production product",
         );
+        // NMI does not use the exception bitmap. These configurations also
+        // execute its real class encoder and conservative blocking gate.
+        native::native_kick(0);
+        // A host NMI without reported_exception follows the documented
+        // native broadcast contract; do not fabricate a fault reporter.
+        assert!(native::post(2).is_ok());
+        let shadow = [1, 2, 8][s.seed - 12];
+        let blocked = native::native_enter(0, 0, shadow, 0, false);
+        require(
+            blocked.1 == 0 && !native::native_pending(0).is_empty(),
+            &mut why,
+            "I1/I3 native NMI blocked entry lost or armed event",
+        );
+        let open = native::native_enter(0, 0, 0, 0, false);
+        out = open.1;
+        require(
+            open.1 == 0x8000_0202 && open.2 == 0,
+            &mut why,
+            "A1/I3 native NMI type or IF-independent readiness changed",
+        );
+        require(
+            native::native_enter(0, 0, 0, 0, false).1 == 0,
+            &mut why,
+            "I1 native NMI duplicated after shadow cleared",
+        );
     } else {
         require(
             enabled,

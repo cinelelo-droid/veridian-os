@@ -68,8 +68,8 @@ the HaltResident wire-to-VMM-resume leg are also executed.
 
 | Item | Implemented host-model contract | Native or environmental bound |
 | --- | --- | --- |
-| A1 encoding | Explicit ext-int/NMI/hardware/software interrupt/privileged software/software exception classes; valid bit, reserved types/bits, vector, paired error code and instruction length validated before mutation. Invalid valid bit ignores other fields. #DF code is zero; protected-mode error vectors are 8,10..14,17,21. Upper error bits 31:16 refuse. | Frozen native API remains vector-only. Native reflected hardware exceptions admitted by the actual bitmap preserve tested codes through both entry refusals. Software reflection 1/3/4 is not bitmap-enabled. No RIP advancement or full VM-entry control validation is modeled. |
-| A2 pending/injectable | Accepted tokens remain pending while armed; only confirmed delivery removes one. External IF/STI/MOV-SS gates, NMI-active/interruptibility gates, #DB MOV-SS gate, exceptions independent of IF; unreadable state fails closed. | NMI gate conservatively includes STI, as VMX/KVM do. SMI and full guest activity states are outside the host contract. |
+| A1 encoding | Explicit ext-int/NMI/hardware/software interrupt/privileged software/software exception classes; valid bit, unsupported types/reserved bits, vector, paired error code and instruction length validated before mutation. Invalid valid bit ignores other fields. #DF code is zero; protected-mode error vectors are 8,10..14,17,21. Upper error bits 31:16 refuse. | Frozen native API remains vector-only. Native reflected hardware exceptions admitted by the actual bitmap preserve tested codes through both entry refusals. Software reflection 1/3/4 is not bitmap-enabled. Type 7 other-event/MTF is unsupported and refused; it is not claimed architecturally reserved. No RIP advancement or full VM-entry control validation is modeled. |
+| A2 pending/injectable | Accepted tokens remain pending while armed; only confirmed delivery removes one. External IF/STI/MOV-SS gates, NMI-active/interruptibility gates, #DB MOV-SS gate, exceptions independent of IF; unreadable state fails closed. | NMI gate conservatively includes STI, as VMX/KVM do. Native shadow mask is 0xf; typed mask is 0xb with SMI bit 2 outside its contract. Full guest activity states are bounded. |
 | A3 windows/order | Pending blocked classes independently request supported interrupt or NMI windows. Next prepare reevaluates current guest state; synchronous reinjection before NMI before external, FIFO within class. Ordinary incomplete vectoring replay owns its interrupted transaction. | Full SDM priority and actual hardware window exits are bounded. Native legacy order is the synchronous (<32) group before external (>=32), preserving its age/FIFO policy; native NMI is part of that synchronous group. |
 | A4 consume/reentry | Kick consumed even on busy/refused prepare; events retained on entry failure; stage rejects capacity before accepting, keeps repeated-vector tokens distinct. | F-INJ-2 legacy vectoring loss and F-INJ-3 accepted capacity loss need kernel fixes. Prior kick-wedge fix is green by a new production-executed regression. |
 | A5 nested events | Ordinary incomplete delivery can replay the same token and metadata before a fresh event. NMI-vectoring refuses without destroying the armed transaction. | No IDT walk, delivery-raised #PF, #DF escalation, triple fault, or NMI-unblocking-on-fault model. No nested-event success is claimed. |
@@ -103,7 +103,7 @@ hardware liveness theorem.
 | INJ deep retry IRET replay | 81 | 80 | 0 | 8 scripts, 9 phases; capacity, retry, replay, busy kick, mode transition, reserved bit, NMI-vectoring refusal |
 | INJ native kick entry composition | 18725 | 18724 | 0 | 4 seeds, 8 actions, depth 4; real designation/kick, both CPUs and entry failure paths |
 | INJ native refusal Claim retry | 43 | 42 | 0 | 7 scripts, 5 phases; paired #PF, ModelOnly race, real Claim restore, cli/window |
-| INJ native admissible reflections | 16 | 15 | 0 | 12 bitmap-enabled hardware vectors; 3 disabled software trap checks |
+| INJ native admissible reflections | 16 | 15 | 0 | 12 bitmap-enabled hardware vectors; 3 disabled software trap checks plus native NMI STI/MOV-SS/NMI-shadow retry |
 | INJ native HaltResident reentry | 13 | 12 | 0 | 2 CPUs, 5 phases; HLT wire p0=1, actual VMM resume, staged event consumption |
 | INJ corrected kick wedge | 3 | 2 | 0 | 2-phase known-fix regression |
 | REGRESSION historical kick wedge | 2 | 2 | 1 | pre-fix gate, current consumer; shortest 2 macros |
@@ -120,7 +120,7 @@ objects and are not folded into a green total.
 | --- | --- |
 | I1 conservation | Proven for accepted typed tokens in the bounded products and native vector-set/coalescing under the declared atomic protocol. Native general claim REFUTED by F-INJ-2 and F-INJ-3. |
 | I2 ordering | Proven against the named typed synchronous/NMI/external FIFO policy, with interrupted replay first. Original blanket priority corrected below. Native executes its actual group/FIFO policy; no universal native SDM-priority theorem. |
-| I3 blocking | Proven within the tested classes/state census and native hardware/external retry scripts. Unsupported NMI-vectoring and full guest activity states remain bounds. |
+| I3 blocking | Proven within the tested classes/state census and native hardware/external retry scripts and NMI shadow-clear configurations. Unsupported NMI-vectoring and full guest activity states remain bounds. |
 | I4 kick consume | Proven within selected current generic/ModelOnly gates and HaltResident reentry; historical two-step wedge refuted. No full in-flight SVM/VMX scheduling theorem. |
 | I5 recipients | Proven for typed per-CPU tokens and native committed recipients in the atomic macro product; designation lifetime across two separate doors REFUTED by F-INJ-4. |
 | I6 determinism | Proven for each product's identical complete initial state and exact input prefix, including block/read/refusal outcomes. Mutex scheduling, VMCS access and logging are facades/bounds. |
@@ -131,7 +131,10 @@ The typed API deliberately gives accepted events distinct serials. A
 native stage macro includes actual kick designation and commit atomically;
 F-INJ-4 opens that macro into the actual separate calls. Guest IF/shadow,
 VMREAD outcomes, entry refusal and IDT-vectoring information are hardware
-inputs supplied by the facade. Actual VMCS load/entry, scheduler locks,
+inputs supplied by the facade. The Claim projection explicitly selects the enabled guest-apic-bus branch;
+its feature-off case is outside this product. Native atomic recipient
+composition covers >=32 unicast IRQs, not unreported <32 broadcast NMI.
+Actual VMCS load/entry, scheduler locks,
 capability checks, dying/lifetime concurrency, SVM backend and the post-entry
 VMX mid-flight kick fold are not covered. The historical/current generic
 preflight executes the parked, live configuration; it is not a proof over
@@ -228,7 +231,12 @@ bitmap excludes vectors 1/3/4, so that input was outside this reflection
 composition. The rejected exploratory output is archived separately. It is
 not a reachable F-INJ finding or a corrected-state defect pin. The final
 admissible-reflection product compiles the actual bitmap and executes all
-12 enabled hardware vectors. Software metadata limitation of the vector-only
+12 enabled hardware vectors. Its three software-absence configurations also
+execute an unreported host NMI through the real door, then native blocking
+and encoding on CPU 0 (STI/MOV-SS/NMI shadows, IF=0), shadow-clear delivery
+and no duplicate. No fault reporter is fabricated for a host NMI. The
+actual <32 unreported door broadcasts to both CPU queues; that native
+broadcast policy is B-NMI-BROADCAST, not a unicast proof. Software metadata limitation of the vector-only
 door remains B-SOFTWARE, with guest coverage not-run. The extractor's unsafe
 condition brace handling and storage-facade Vec::is_empty were also repaired
 as auxiliary implementation details; production bodies stay byte-identical.
