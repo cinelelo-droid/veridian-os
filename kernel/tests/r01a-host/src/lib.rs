@@ -11789,6 +11789,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_sched", /* Re-aim (corr-w25-sched): corr pin mod admitted sorted */
         "r_corr_w25_scm_rights", /* Re-aim (corr-w25-scm-rights): corr pin mod admitted sorted */
         "r_corr_w25_seccomp", /* Re-aim (corr-w25-seccomp): corr pin mod admitted sorted */
+        "r_corr_w25_sendfile", /* Re-aim (corr-w25-sendfile): corr pin mod admitted sorted */
         "r_corr_w25_signal_delivery", /* Re-aim (corr-w25-signal-delivery): corr pin mod admitted sorted */
         "r_corr_w25_signalfd", /* Re-aim (corr-w25-signalfd): corr pin mod admitted sorted */
         "r_corr_w25_splice", /* Re-aim (corr-w25-splice): corr pin mod admitted sorted */
@@ -13622,6 +13623,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-seccomp |", /* Re-aim (corr-w25-seccomp): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-sched-rev |", /* Re-aim (rev-w25-sched): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-sendfile |", /* Re-aim (w25-sendfile): this lane's ledger row admitted sorted */
+        "| w25-sendfile-corr |", /* Re-aim (corr-w25-sendfile): corr ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-sendfile-rev |", /* Re-aim (rev-w25-sendfile): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-signal-delivery |", /* Re-aim (w25-signal-delivery): this lane's ledger row admitted sorted */
         "| w25-signal-delivery-rev |", /* Re-aim (rev-w25-signal-delivery): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -26798,3 +26800,36 @@ pub mod r_rev_w25_statx;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (rev-w25-sendfile): this lane's END decl */
 pub mod r_rev_w25_sendfile;
+
+// Lane corr-w25-sendfile (corr/w25-sendfile) -- the
+// corrective leg of review/w25-sendfile (REVISE
+// 0C/0M/0m/4nn). Branched off origin/wave1/integration tip
+// f424d6b93 (the tip carrying the review merge b15d28746
+// plus the integrator heal, so no fuse was needed). Three
+// record-surface findings closed: F-1 the lane doc +
+// | w25-sendfile | row qualify the first claim to
+// first-as-measured-object and name the busybox nr=40
+// runtime precedent (w24-hvc0-input :87838 + hits=4,
+// w25-file-mmap :655138, w25-fileio-persist :616888, all
+// ip=0x483a03); F-2 the lane sidecar's WIRE DAMAGE names
+// all three w25snz hush marks and both garbles verbatim
+// (:43301 `?veridian-ldd guest:e w25scnz phrintko-mut e
+// rc=w1` + :44495 echo-off; :45537 mounts=0 clean) and the
+// VERBATIM WIRE block carries :43301; F-3 the foreign
+// sweep scopes to mark counters and names w25fs/w25vl's
+// img=1 nuance (this lane's own staged
+// VERIDIAN-W25SN-IMG disk.img). F-4 closed
+// integrator-side at 7fcb5faa6 (both .gitignore negation
+// blocks verified at tip -- zero lane edits owed). The
+// defect_n_w25snd_rev* pins stand verbatim and flip green
+// by the record fixes. Corr doc
+// docs/tracku/CORR_W25_SENDFILE.md, addendum
+// docs/tracku/reviews/w25-sendfile.md, sidecar
+// kernel/logs/solo-integration/corr-w25-sendfile.cmd.txt,
+// gate logs kernel/logs/corr-w25-sendfile/*; gitignore
+// !kernel/logs/corr-w25-sendfile/**/*.{log,txt}. TRACK-U
+// +1 END row | w25-sendfile-corr | + the corrected
+// | w25-sendfile | row prose. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+/* Re-aim (corr-w25-sendfile): this lane's END decl */
+pub mod r_corr_w25_sendfile;

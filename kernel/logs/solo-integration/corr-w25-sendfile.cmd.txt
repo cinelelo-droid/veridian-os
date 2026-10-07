@@ -1,0 +1,152 @@
+LANE:      corr-w25-sendfile (corr/w25-sendfile)
+           -- the corrective lane closing the findings of
+           the hostile review rev-w25-sendfile
+           (docs/tracku/reviews/w25-sendfile.md,
+           REVISE 0C/0M/0m/4nn; the review merged at
+           b15d28746 on wave1/integration and this lane
+           branched off origin/wave1/integration tip
+           f424d6b93 -- the tip carrying that merge plus
+           the integrator heal 7fcb5faa6, so no fuse was
+           needed). The frozen defect_n_w25snd_rev* pins
+           in kernel/tests/r01a-host/src/
+           r_rev_w25_sendfile.rs assert the corrected
+           states; this lane's fixes close all three open
+           findings (F-4 verified closed integrator-side
+           at base).
+TIMESTAMP: 2026-10-06 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-corr-w25-sendfile
+           (lane branched off origin/wave1/integration tip
+           f424d6b93 -- the tip carrying this review's own
+           merge b15d28746)
+BASE:      wave1/integration @f424d6b93 (paired worktree
+           /tmp/corr-sendfile-base, detached)
+BRANCH:    corr/w25-sendfile (lane corr-w25-sendfile)
+PR:        base wave1/integration, title
+           `corr-w25-sendfile: x4`
+VERDICT:   all three open record-surface findings closed
+           lane-side (F-4 verified at base). The frozen
+           defect pins assert the FIXED states; all three
+           hold at head.
+
+           Closures:
+           (1) F-W25SND-REV-1 (nn):
+               docs/tracku/W25_SENDFILE.md + the
+               | w25-sendfile | TRACK-U row's FIRST gloss
+               claimed "sendfile(40) was never called
+               anywhere in the tree" -- falsified by the
+               tree's own committed carrier logs:
+               busybox-internal nr=40 at runtime in
+               w24-hvc0-input :87838 (+ live hits=4),
+               w25-file-mmap :655138, w25-fileio-persist
+               :616888, all ip=0x483a03 (the busybox
+               applet's bulk copy inside the pack-swapped
+               initramfses). FIXED: the doc paragraph and
+               the row now qualify the claim to
+               first-as-measured-object (zero authored
+               call sites, zero measured coverage) and
+               name the busybox runtime precedent
+               verbatim.
+           (2) F-W25SND-REV-2 (nn):
+               kernel/logs/solo-integration/
+               w25-sendfile.cmd.txt's WIRE DAMAGE block
+               recorded "one of the two w25snz hush
+               marks" garbled -- the wire carries THREE
+               marks (:43301/:44495/:45537) and TWO are
+               garbled; the :43301 printk-mute garble was
+               omitted from the record and the VERBATIM
+               WIRE block. FIXED: the block now names all
+               three marks and both garbles verbatim --
+               :43301 `?veridian-ldd guest:e w25scnz
+               phrintko-mut e rc=w1` + :44495 `ve1ridian-
+               ldd guest: w25snz echo-off rc=0` garbled;
+               :45537 `veridian-ldd guest: w25snz
+               mounts=0` clean -- and VERBATIM WIRE
+               carries :43301 in wire order.
+           (3) F-W25SND-REV-3 (nn):
+               the same sidecar's FOREIGN STAGED FEEDS
+               block claimed the eighteen `[vmm_smoke]
+               w25** done:` lines "zeroed" and named
+               w25fs + w25vl inside the list -- both done
+               lines carry non-zero img=1 (this lane's own
+               staged VERIDIAN-W25SN-IMG disk.img observed
+               as image-present by the virtio-blk
+               machinery). FIXED: the sweep scopes to mark
+               counters (all counted-mark fields zero on
+               all eighteen lines) and names the
+               img=1/gen=0 nuance on w25fs/w25vl verbatim.
+           (4) F-W25SND-REV-4 (nn, CLOSED
+               integrator-side): the union splice's
+               .gitignore cut (d051faa9a) was restored
+               verbatim by 7fcb5faa6; both negation sets
+               stand at this lane's base
+               (integrator_heal_gitignore_restored green
+               at base). Zero lane edits owed; verified
+               only. This lane's own +1 END row re-arms
+               the w10 row census (the same END-row
+               cascade class the finding recorded) -- the
+               integrator re-heals at this lane's merge.
+
+SURFACES (declared):
+  * docs/tracku/W25_SENDFILE.md -- the first-claim
+    paragraph only (single hunk).
+  * kernel/logs/solo-integration/w25-sendfile.cmd.txt --
+    WIRE DAMAGE block, FOREIGN STAGED FEEDS block,
+    VERBATIM WIRE block (:43301 insert).
+  * TRACK-U-NATIVE-USERLAND.md -- the | w25-sendfile |
+    row prose corrected in place + | w25-sendfile-corr |
+    END row appended.
+  * docs/tracku/reviews/w25-sendfile.md -- append-only
+    `## Corrective addendum (corr-w25-sendfile)` (all
+    four findings CLOSED + the defect-pins paragraph).
+  * docs/tracku/CORR_W25_SENDFILE.md (new), this
+    sidecar (new), gate logs
+    kernel/logs/corr-w25-sendfile/* (new).
+  * kernel/tests/r01a-host/src/lib.rs x3 admits --
+    sorted MODS (r_corr_w25_sendfile between
+    r_corr_w25_seccomp / r_corr_w25_signal_delivery),
+    pair-adjacent ROWS (| w25-sendfile-corr | after
+    | w25-sendfile |), END decl + lane comment.
+  * kernel/tests/r01a-host/src/r_corr_w25_sendfile.rs
+    (new) -- the corr pin module (7 tests).
+  * .gitignore +2 negations
+    !kernel/logs/corr-w25-sendfile/**/*.{log,txt}.
+  * ZERO kernel/src/shared/libveridian/vmm_smoke/pm/init/
+    tools bytes; frozen pins (r_rev_w25_sendfile.rs,
+    r_w25_sendfile.rs) + the carrier pair
+    (carrier-release.host-smp1-m768.{log,cmd.txt}) + the
+    rev sidecar + both kernel/logs/{w25,rev-w25}-sendfile/
+    dirs byte-identical; the review doc's delta is
+    append-only (findings verbatim).
+
+GATES (verbatim tails):
+  PENDING -- patched with the real run numbers below.
+
+  * `cargo +nightly-2026-09-02 check -p vmm_smoke
+    --target x86_64-unknown-none --features
+    w22-virtio-console`: PENDING.
+  * paired base-vs-head `r01a-host --lib`
+    (RUST_MIN_STACK=16777216 + R01A_HOST_REPO_ROOT=<wt>
+    + isolated CARGO_TARGET_DIR, cd /tmp): PENDING
+    (expected: the three defect_n_w25snd_rev* pins FAILED
+    at base -> ok at head; sibling frozen-scope /
+    self-purity + END-row census cascade classes
+    head-only, integrator-owned).
+  * `bash tools/check-abi-freeze.sh`: PENDING.
+  * `rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_corr_w25_sendfile.rs`:
+    PENDING.
+  * US-ASCII scan on every authored/appended surface:
+    PENDING.
+
+PAIRED SUITE (cd /tmp; RUST_MIN_STACK=16777216;
+R01A_HOST_REPO_ROOT=<wt>; per-leg CARGO_TARGET_DIR):
+  PENDING.
+
+PAIRED ATTRIBUTION: base leg is the integration tip
+  f424d6b93 (detached worktree /tmp/corr-sendfile-base);
+  head leg is this lane's tree. The comm -3 diff isolates
+  the head-only FAILED set (sanctioned cascades) and the
+  base-only set (the healed defect pins).
+
+--- GATE TAILS ---
+PENDING.

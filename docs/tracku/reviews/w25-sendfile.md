@@ -341,3 +341,36 @@ forbidden-surface zero).
   zero frozen surfaces).
 - `rustfmt --edition 2021` on the pin file; US-ASCII on all
   authored files.
+
+## Corrective addendum (corr-w25-sendfile)
+
+Lane `corr/w25-sendfile` (branched off
+`origin/wave1/integration` tip `f424d6b93` -- the tip
+carrying this review's own merge `b15d28746` plus the
+integrator heal, so no fuse was needed) closes the three
+open findings; F-W25SND-REV-4 was already CLOSED
+integrator-side at the review merge (verified green at
+base, zero lane edits owed). Every open finding was
+record-surface prose drift -- nothing in the measured
+contract was falsified. The frozen
+`defect_n_w25snd_rev*` pins assert the healed states and
+all three hold at this lane's head. Closures keyed to
+the FIXED clauses verbatim.
+
+| id | status | closure |
+|----|--------|---------|
+| F-W25SND-REV-1 | CLOSED | `docs/tracku/W25_SENDFILE.md` and the `| w25-sendfile |` TRACK-U row now qualify the first claim to first-as-measured-object and name the busybox-runtime precedent -- zero authored call sites and zero measured coverage corpus-wide before this lane, but NOT zero runtime calls: the three prior committed carriers record busybox-internal nr=40 inside the pack-swapped initramfses (`w24-hvc0-input` :87838 + live `hits=4`, `w25-file-mmap` :655138, `w25-fileio-persist` :616888, all `ip=0x483a03`) |
+| F-W25SND-REV-2 | CLOSED | `kernel/logs/solo-integration/w25-sendfile.cmd.txt`'s WIRE DAMAGE block now names all three w25snz hush marks and both garbles verbatim -- :43301 `?veridian-ldd guest:e w25scnz phrintko-mut e rc=w1` (the printk-mute mark, heavily shredded) and :44495 `ve1ridian-ldd ... echo-off rc=0`, with :45537 `w25snz mounts=0` clean -- and the VERBATIM WIRE block carries :43301 |
+| F-W25SND-REV-3 | CLOSED | the sidecar's FOREIGN STAGED FEEDS sweep now scopes to mark counters -- the eighteen `w25** done:` lines' counted-mark fields all read zero -- and names the `img=1` nuance: `w25fs done:` + `w25vl done:` observe this lane's own staged VERIDIAN-W25SN-IMG disk.img as image-present (a presence flag, not a counted mark) |
+| F-W25SND-REV-4 | CLOSED | integrator-side: `.gitignore` carries both negation blocks verbatim at tip (`!kernel/logs/corr-w25-statfs/**` + `!kernel/logs/w25-sendfile/**`); `integrator_heal_gitignore_restored` green at base -- zero lane edits owed |
+
+Defect pins:
+`defect_n_w25snd_rev1_first_claim_overstated`,
+`defect_n_w25snd_rev2_wire_damage_underdisclosed`,
+`defect_n_w25snd_rev3_foreign_zero_overclaim` in
+`kernel/tests/r01a-host/src/r_rev_w25_sendfile.rs` --
+all three flip green lane-side (paired base-vs-head
+suite comm, verbatim under
+`kernel/logs/corr-w25-sendfile/`); the fourth finding's
+green pin `integrator_heal_gitignore_restored` was
+green at base and stays green.

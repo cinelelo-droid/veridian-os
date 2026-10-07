@@ -14,12 +14,20 @@
 # -EBADF unopened in_fd, -EFAULT unmapped offset ptr)
 
 This lane lands the first **sendfile(2) surface as the
-measured object** in the guest: sendfile(40) was never
-called anywhere in the tree -- the zero-copy transfer
-path (the kernel's own kernel-buffer copy between fds),
-both its in/out offset semantics and its NULL-offset
-file-position advance, its partial-transfer accounting,
-and its refusal taxonomy were never measured.
+measured object** in the guest: sendfile(40) had zero
+authored call sites and zero measured coverage anywhere
+in the tree before this lane -- though NOT zero runtime
+calls: three earlier committed carrier logs record
+busybox-internal nr=40 calls inside the pack-swapped
+initramfses (`w24-hvc0-input` :87838 + live `hits=4`,
+`w25-file-mmap` :655138, `w25-fileio-persist` :616888 --
+all `ip=0x483a03`, the busybox applet's sendfile-to-stdout
+bulk-copy signature, never a counted mark, never
+measured). The zero-copy transfer path (the kernel's own
+kernel-buffer copy between fds), both its in/out offset
+semantics and its NULL-offset file-position advance, its
+partial-transfer accounting, and its refusal taxonomy
+were never measured.
 
 The persona is the w25-family shape: one static
 `-nostdlib` binary packed as a standalone initramfs (no
