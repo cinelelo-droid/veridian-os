@@ -1,0 +1,103 @@
+Paired suite decomposition -- rev-w25-copy-file-range
+==============================================
+
+Base leg:  merge P1 d866f50de  (detached worktree
+           veridian-os-revw25cf-base, CARGO_TARGET_DIR=/tmp/w25cf-base-tgt)
+Head leg:  merge tip c2af6b0d6 pre-artifacts; re-run at
+           review tip post-commit (CARGO_TARGET_DIR=/tmp/w25cf-head-tgt)
+Recipe:    cd /tmp && RUST_MIN_STACK=16777216
+           R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated>
+           cargo test --manifest-path
+           <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+FAILED list recipe: grep '^test .* FAILED$' <log> | sort -u
+                       (base-failed.txt / head-failed.txt)
+
+BASE    : 11791 passed / 926 failed / 19 ignored   (base-suite.log)
+HEAD    : 11749 passed / 976 failed / 19 ignored   (head-suite.log, merge tip)
+DELTA   : +52 red at head vs base (comm below), 2 healed
+
+HEALED (red at base, green at head) -- comm -23:
+    r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+    r_rev_w25_sched::tests::impl_bookkeeping_verbatim
+  Both are pins the merge-side integrator heals restored --
+  correct direction, unrelated to the w25cf content.
+
+HEAD-ONLY (green at base, red at head) -- comm -13, 52 lines.
+Every entry is a KNOWN ambient class, the same decomposition
+sibling rev lanes record; ZERO w25cf-caused:
+
+  (a) stage_span armed-literal supersessions -- pins bound
+      to the pre-union armed literal `limit: 4081` or prior
+      provenance, falsified by the sanctioned 4081->4083
+      union re-arm (38 entries):
+      r_rev_w25_cap_prctl::tests::stage_span_chain_verbatim
+      r_rev_w25_fadvise::tests::defect_C_w25fa_rev1_stage_span_under_armed
+      r_rev_w25_fadvise::tests::stage_span_chain_verbatim
+      r_rev_w25_fsync_dir::tests::stage_span_chain_verbatim
+      r_rev_w25_futex::tests::stage_span_chain_verbatim
+      r_rev_w25_itimer::tests::stage_span_chain_verbatim
+      r_rev_w25_madvise::tests::stage_span_chain_verbatim
+      r_rev_w25_mount_api::tests::stage_span_chain_verbatim
+      r_rev_w25_mremap::tests::stage_span_chain_verbatim
+      r_rev_w25_netlink_route::tests::stage_span_chain_verbatim
+      r_rev_w25_ppoll::tests::defect_C_w25pp_rev1_stage_span_under_armed
+      r_rev_w25_ppoll::tests::stage_span_chain_verbatim
+      r_rev_w25_process_vm::tests::stage_span_chain_verbatim
+      r_rev_w25_scm_rights::tests::stage_span_chain_verbatim
+      r_rev_w25_sendfile::tests::stage_span_dual_sha_honest
+      r_rev_w25_statfs::tests::stage_span_chain_verbatim
+      r_rev_w25_statx::tests::stage_span_chain_verbatim
+      r_rev_w25_syncfs::tests::stage_span_chain_verbatim
+      r_rev_w25_userfaultfd::tests::defect_C_w25uf_rev1_stage_span_under_armed
+      r_rev_w25_userfaultfd::tests::stage_span_chain_verbatim
+      r_rev_w25_vfs_links::tests::stage_span_chain_verbatim
+      r_rev_w25_xattr::tests::stage_span_chain_verbatim
+      r_w25_fadvise::tests::stage_span_reaimed
+      r_w25_fsync_dir::tests::stage_span_reaimed
+      r_w25_futex::tests::stage_span_reaimed
+      r_w25_madvise::tests::stage_span_reaimed
+      r_w25_mount_api::tests::stage_span_reaimed
+      r_w25_mremap::tests::stage_span_reaimed
+      r_w25_netlink_route::tests::stage_span_reaimed
+      r_w25_ppoll::tests::stage_span_reaimed
+      r_w25_process_vm::tests::stage_span_reaimed
+      r_w25_sched_affinity::tests::stage_span_reaimed
+      r_w25_scm_rights::tests::stage_span_reaimed
+      r_w25_sendfile::tests::stage_span_reaimed
+      r_w25_statfs::tests::stage_span_reaimed
+      r_w25_statx::tests::stage_span_reaimed
+      r_w25_syncfs::tests::stage_span_reaimed
+      r_w25_vfs_links::tests::stage_span_reaimed
+
+  (b) census machinery line-drift + production-byte classes:
+      census decls/arms grew with w25cf machinery:
+      r_corr_w25_syncfs::tests::corr_rev5_integrator_healed_at_base
+      r_corr_w25_vfs_links::tests::corr_rev6_integrator_healed_at_base
+      r_rev_w25_mremap::tests::census_machinery_verbatim
+      r_rev_w25_ppoll::tests::census_machinery_verbatim
+
+  (c) own-ROW cascade -- TRACK-U | rows 1008 -> 1009 with the
+      lane END row (integrator heals at union):
+      r_rev_w10_guest_tick::tests::rev_bookkeeping_end_and_census
+      r_w10_guest_tick::tests::evidence_and_bookkeeping
+
+  (d) merge-cascade / graft bookkeeping pins keyed on merge
+      provenance:
+      r_corr_w25_itimer::tests::corr_rev4_merged_frame_provenance
+      r_corr_w25_vfs_links::tests::corr_rev5_merged_tip_cells
+      r_rev_w25_statx::tests::merge_cascade_healed
+      r_rev_w25_syncfs::tests::defect_n_w25fs_rev3_graft_mislabels_lane_tip
+      r_rev_w25_syncfs::tests::defect_n_w25fs_rev5_merge_cascade_misses
+      r_rev_w25_vfs_links::tests::defect_n_w25vl_rev5_tracku_pin_cell_stale
+      r_rev_w25_vfs_links::tests::defect_n_w25vl_rev6_merge_cascade_misses
+      r_rev_w25_xattr::tests::defect_n_w25xa_rev2_loader_clause_dup
+
+  (e) this review's own expected-red defect pins appear at
+      the review tip (red by design until corr):
+      r_rev_w25_copy_file_range::tests::defect_n_w25cf_rev1_first_six_arg_door
+      r_rev_w25_copy_file_range::tests::defect_n_w25cf_rev2_ofx_inputs_transposed
+      r_rev_w25_copy_file_range::tests::defect_n_w25cf_rev3_par_fixture_phantoms
+      r_rev_w25_copy_file_range::tests::defect_n_w25cf_rev4_neg_operand_mislabeled
+
+Zero r_w25_copy_file_range:: pins fail at head (impl 8/8
+green); zero w25cf/cfr machinery implicated anywhere.

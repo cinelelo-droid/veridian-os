@@ -1,0 +1,57 @@
+=== RECORD-VS-SOURCE MISLABELS -- the four falsified prose literals
+(each quotes the record surface then the committed persona's actual inputs)
+
+--- F-2: ofx call inputs (doc:70-73, sidecar :110-112)
+record: "explicit offsets oi=24/oo=20: rc=16 (clamped ... from off_in 24, request 40 returns 16)"
+source init.c:278-290:
+     * while the passed offsets advance to 24/20. The pread
+     * readback at dst+4 field-equals the payload at +8. */
+    oi = 8;
+    oo = 4;
+    r = w25cf_cfr(fi, &oi, fo, &oo, 16, 0);
+    n_cf++;
+    pa = w25cf_lseek(fi, 0, W25CF_SEEK_CUR);
+    n_io++;
+    pb = w25cf_lseek(fo, 0, W25CF_SEEK_CUR);
+    n_io++;
+    r2 = w25cf_pread(fo, rb, 16, 4);
+    n_io++;
+    v_ofx = (r == 16 && pa == 64 && pb == 64 &&
+             oi == 24 && oo == 20 &&
+             r2 == 16 && w25cf_eq(rb, pay + 8, 16));
+    w25_ln_str(&ln, "veridian-ldd guest: w25cf ofx rc=");
+    w25cf_i64(&ln, r);
+host probe: off_in=24 len=40 on a 64B file returns 40, not 16 -- the recorded call never ran;
+oi=8/oo=4/len=16 -> rc=16 full copy, pointers advance to 24/20 (post-call state, not inputs)
+
+--- F-3: par inputs + fixture names (doc:63-64/74-75, sidecar:32/99/113-114, TRACK-U:1423)
+record: "par copies from off 48 len 32 into pmix"; fix lays "pmix + pmpt + pipe pf[]"
+source init.c:310-318:
+     * the remaining 16 and advances the position to EOF --
+     * a short copy is a success rc, not an error. */
+    w25cf_lseek(fi, 48, W25CF_SEEK_SET);
+    n_io++;
+    r = w25cf_cfr(fi, 0, fo, 0, 4096, 0);
+    n_cf++;
+    pa = w25cf_lseek(fi, 0, W25CF_SEEK_CUR);
+    n_io++;
+    v_par = (r == 16 && pa == 64);
+pmix count in persona/uart/pack: 0 (phantom); mount point is pmnt not pmpt;
+pipe pf[] created at :540 (pin stage), not fix; par is the NULL-offset clamp door (len 4096 -> 16),
+not "the second explicit window"
+
+--- F-4: neg operand (doc:45-46/84-85, sidecar:42-43/129-130, TRACK-U)
+record: "off_out beyond the inode ceiling is -EOVERFLOW"
+source init.c:415-424:
+
+    /* neg -- a negative off_in: the uint64 wrap check
+     * (pos_in + count < pos_in in unsigned domain) fires
+     * before rw_verify_area's own signed check -> -EOVERFLOW
+     * verbatim, not -EINVAL. */
+    oi = -8;
+    oo = 8;
+    r = w25cf_cfr(fi, &oi, fo, &oo, 8, 0);
+    n_cf++;
+    v_neg = (r == -W25CF_EOVERFLOW);
+the persona feeds off_in=-8 (negative -> uint64 wrap check), oo=8; the record names the
+wrong operand and wrong mechanism (off_out/ceiling vs off_in/wrap). Host probe: off_in=-8 -> -75

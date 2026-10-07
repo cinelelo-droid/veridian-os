@@ -12176,6 +12176,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_blk_write_path", /* Re-aim (rev-w25-blk-write-path): review pin mod admitted sorted */
         "r_rev_w25_cap_prctl", /* Re-aim (rev-w25-cap-prctl): review pin mod admitted sorted */
         "r_rev_w25_chroot_pivot", /* Re-aim (rev-w25-chroot-pivot): review pin mod admitted sorted */
+        "r_rev_w25_copy_file_range", /* Re-aim (rev-w25-copy-file-range): review pin mod admitted sorted */
         "r_rev_w25_dns_resolve", /* Re-aim (rev-w25-dns-resolve): review pin mod admitted sorted */
         "r_rev_w25_epoll", /* Re-aim (rev-w25-epoll): review pin mod admitted sorted */
         "r_rev_w25_ept_fixes", /* Re-aim (rev-w25-ept-fixes): review pin mod admitted sorted */
@@ -13512,6 +13513,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-chroot-pivot |", /* Re-aim (corr-w25-chroot-pivot): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-clone3 |", /* Re-aim (w25-clone3): this lane's ledger row admitted sorted */
         "| w25-copy-file-range |", /* Re-aim (w25-copy-file-range): this lane's ledger row admitted sorted */
+        "| w25-copy-file-range-rev |", /* Re-aim (rev-w25-copy-file-range): review ledger row admitted pair-adjacent */
         "| w25-dns-resolve |", /* Re-aim (w25-dns-resolve): this lane's ledger row admitted sorted */
         "| w25-dns-resolve-rev |", /* Re-aim (rev-w25-dns-resolve): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-dns-resolve |", /* Re-aim (corr-w25-dns-resolve): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -26861,3 +26863,34 @@ pub mod r_w25_sched_affinity;
 // TRACK-U +1 END row | w25-copy-file-range |. Decl at END --
 /* Re-aim (w25-copy-file-range): this lane's END decl */
 pub mod r_w25_copy_file_range;
+
+// Lane rev-w25-copy-file-range (review/w25-copy-file-range) --
+// the hostile review of feat/w25-copy-file-range (merged
+// c2af6b0d6; parents d866f50de integration / 322944675 lane
+// union tip). VERDICT REVISE 0C/0M/0m/4nn: every load-bearing
+// claim re-derives byte-exact (carrier sha + all 26 mark
+// offsets + wire fields verbatim, census cf=22 io=51 mt=2,
+// the 22/51/2 call-site ledger, emit-after-check, the dual-sha
+// stage_span graft honest on BOTH trees -- lane f06d3b92
+// 175/192 at 4080 + union 22c154eb 178/195 at 4083 exact,
+// zero production bytes, all host-probe doors reproduced on
+// 6.8.0-1061-aws incl. the EXDEV superblock bound); four
+// record-surface nits -- F-1 "the w25 family's FIRST
+// six-argument door" falsified by thirteen prior committed
+// *_sc6 persona doors (the lane's own uart.h credits
+// w25pv_sc6), F-2 ofx prose transposes post-call pointers
+// into inputs + invents a clamp, F-3 par prose records a
+// phantom `pmix`/`pmpt` + fabricated len-32 on a NULL-offset
+// door + a pipe fix never creates, F-4 neg names off_out
+// where the persona feeds off_in=-8. Pins
+// kernel/tests/r01a-host/src/r_rev_w25_copy_file_range.rs;
+// review doc docs/tracku/reviews/w25-copy-file-range.md;
+// sidecar
+// kernel/logs/solo-integration/rev-w25-copy-file-range.cmd.txt;
+// evidence kernel/logs/rev-w25-copy-file-range/*; gitignore
+// !kernel/logs/rev-w25-copy-file-range/**/*.{log,txt}.
+// TRACK-U +1 END row | w25-copy-file-range-rev |. Decl at
+// END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (rev-w25-copy-file-range): this lane's END decl */
+pub mod r_rev_w25_copy_file_range;

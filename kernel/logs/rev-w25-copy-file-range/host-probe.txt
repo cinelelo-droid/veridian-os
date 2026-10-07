@@ -1,0 +1,56 @@
+=== HOST-KERNEL PROBE -- 6.8.0-1061-aws (same kernel the lane probed)
+6.8.0-1061-aws
+probe sources /tmp/w25cf-probe/{probe.c,probe2.c,probe5.c}; each door's rc reproduced verbatim (glibc -errno form)
+
+--- probe.c: the measured door chain (64-byte fixture) ---
+nul rc=64 pa=64 pb=64
+ofx rc=16 pa=64 pb=64 oi=24 oo=20 eq=1
+par rc=16 pa=64
+eof rc=0
+zln rc=0 pa=64
+sam rc=32 eq=1
+ovl rc=-22
+snf rc=-22
+neg rc=-75
+efl rc=-22
+efa rc=-14
+app rc=-9
+rir rc=-9
+row rc=-9
+clo rc=-9
+pin rc=-22
+pou rc=-22
+nre rc=-22
+dir rc=-21
+dro rc=-21
+
+--- probe2.c: extended refusals + operand probes ---
+ovl rc=-22
+snf rc=-22
+neg rc=-75
+neg1 rc=-75 (off_in=-1)
+efl rc=-22
+efa rc=-14
+efa2 rc=-14 (bad off_out)
+app rc=-9
+rir rc=-9
+row rc=-9
+clo rc=-9
+pin rc=-22
+pou rc=-22
+nre rc=-22
+nro rc=-22 (/dev/null out)
+dir rc=-21
+dro rc=-21
+fi-samefd-explicit rc=-9
+mount failed errno=1 (need root/cap)
+
+--- probe5.c: EXDEV superblock bound (sudo unshare --mount --map-root-user) ---
+mount A rc=0 e=0
+mount B mrc=0 e=0
+w=3 e=0
+fi=3 xi=4
+xdv rc=-18 (tmpfsA -> tmpfsB cross-sb)
+xr rc=8 (same sb inside B)
+xrev rc=-18 (B -> A cross-sb)
+xa rc=8 (same sb inside A)

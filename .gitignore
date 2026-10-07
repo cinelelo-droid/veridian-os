@@ -1874,3 +1874,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/w25-copy-file-range/).
 !kernel/logs/w25-copy-file-range/**/*.log
 !kernel/logs/w25-copy-file-range/**/*.txt
+
+# rev-w25-copy-file-range lane's review evidence (see
+# kernel/logs/rev-w25-copy-file-range/).
+!kernel/logs/rev-w25-copy-file-range/**/*.log
+!kernel/logs/rev-w25-copy-file-range/**/*.txt

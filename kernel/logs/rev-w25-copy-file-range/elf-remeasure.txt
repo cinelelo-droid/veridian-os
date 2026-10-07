@@ -1,0 +1,17 @@
+=== STAGE_SPAN FEATURED RE-MEASURE -- dual-sha graft honest on BOTH trees
+recipe: RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" cargo +nightly-2026-09-02 build -p vmm_smoke --target x86_64-unknown-none --release --features w22-virtio-console
+span math: readelf -lW per-segment ceil((va+filesz)/4096) - va/4096 + 16 stack + 1 DDENV
+
+--- LANE TREE 53b271b04 (clause: 175 PT_LOAD 148+16+11 = demand 192, sha f06d3b92.., band 3888..4080)
+rebuilt sha256: f06d3b92e73b679d6df6ac10a4c6bf77bb776075d6c8c6992350a5d229c82fac
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x094000 0x094000 R E 0x1000
+  LOAD           0x095000 0x0000000000494000 0x0000000000494000 0x00fea0 0x00fea0 R   0x1000
+  LOAD           0x0a5000 0x00000000004a4000 0x00000000004a4000 0x00a9f8 0x00a9f8 RW  0x1000
+spans: 148+16+11 = 175 PT_LOAD pages = demand 192 -> band 3888..4080  VERIFIED byte-exact
+
+--- MERGED TREE c2af6b0d6 (union clause: 178 PT_LOAD 150+17+11 = demand 195, sha 22c154eb.., band 3888..4083)
+rebuilt sha256: 22c154eb76221355eb94f024d8c9f33f705823014d3a1334c4a635dad1cdf5e8
+spans: 150+17+11 = 178 PT_LOAD pages = demand 195 -> band 3888..4083  VERIFIED byte-exact
+
+armed cell init/src/loader.rs:2804 SlotSpan{base: 3888, limit: 4083}
+demand 195 == armed limit 4083 == base 3888 + 195 -- exact cover, no over/under-arm

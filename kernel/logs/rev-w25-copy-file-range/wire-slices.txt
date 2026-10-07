@@ -1,0 +1,37 @@
+=== WIRE SLICES -- kernel/logs/w25-copy-file-range/carrier-release.host-smp1-m768.log
+sha256: 58f92f5753ad35c120fb18344785c5e43354aec7897a0ff17149eba7ec27f2bb  kernel/logs/w25-copy-file-range/carrier-release.host-smp1-m768.log
+lines: 106254
+
+32930:[guest] veridian-ldd guest: w25cf ini pid=1 ppid=0 ok=1
+34053:[guest] veridian-ldd guest: w25cf fix rc=0 rc2=0 w=64 ok=1
+35221:[guest] veridian-ldd guest: w25cf nul rc=64 pa=64 pb=64 ok=1
+36763:[guest] veridian-ldd guest: w25cf ofx rc=16 pa=64 pb=64 oi=24 oo=20 eq=1 ok=1
+37799:[guest] veridian-ldd guest: w25cf par rc=16 pa=64 ok=1
+38681:[guest] veridian-ldd guest: w25cf eof rc=0 ok=1
+39694:[guest] veridian-ldd guest: w25cf zln rc=0 pa=64 ok=1
+40708:[guest] veridian-ldd guest: w25cf sam rc=32 eq=1 ok=1
+41634:[guest] veridian-ldd guest: w25cf ovl rc=-22 ok=1
+42560:[guest] veridian-ldd guest: w25cf snf rc=-22 ok=1
+43485:[guest] veridian-ldd guest: w25cf neg rc=-75 ok=1
+44411:[guest] veridian-ldd guest: w25cf efl rc=-22 ok=1
+45356:[guest] veridian-ldd guest: w25cf efa rc=-14 ok=1
+46259:[guest] veridian-ldd guest: w25cf app rc=-9 ok=1
+47163:[guest] veridian-ldd guest: w25cf rir rc=-9 ok=1
+48066:[guest] veridian-ldd guest: w25cf row rc=-9 ok=1
+48970:[guest] veridian-ldd guest: w25cf clo rc=-9 ok=1
+49896:[guest] veridian-ldd guest: w25cf pin rc=-22 ok=1
+50821:[guest] veridian-ldd guest: w25cf pou rc=-22 ok=1
+51747:[guest] veridian-ldd guest: w25cf nre rc=-22 ok=1
+52673:[guest] veridian-ldd guest: w25cf dir rc=-21 ok=1
+53598:[guest] veridian-ldd guest: w25cf dro rc=-21 ok=1
+54792:[guest] veridian-ldd guest: w25cf xdv mrc=0 rc=-18 xr=8 ok=1
+55674:[guest] veridian-ldd guest: w25cf cls u=10 ok=1
+56820:[guest] veridian-ldd guest: w25cf cnt cf=22 io=51 mt=2 ok=1
+60761:[guest] veridian-ldd guest: w25cf all ini=1 fix=1 nul=1 ofx=1 par=1 eof=1 zln=1 sam=1 ovl=1 snf=1 neg=1 efl=1 efa=1 app=1 rir=1 row=1 clo=1 pin=1 pou=1 nre=1 dir=1 dro=1 xdv=1 cls=1 ok=1
+106245:[vmm_smoke] w25cf done: ini=1 fix=1 nul=1 ofx=1 par=1 eof=1 zln=1 sam=1 ovl=1 snf=1 neg=1 efl=1 efa=1 app=1 rir=1 row=1 clo=1 pin=1 pou=1 nre=1 dir=1 dro=1 xdv=1 cls=1 cnt=1 all=1 cf=22 io=51 mt=2
+
+w18 six-arg window:
+44423:[vmm_smoke] w18 new nr=326 ip=0x401c67 di=0x3 si=0x1 dx=0x4 r10=0x7fffb12fe7c0 @exit=7513
+106249:[vmm_smoke] w18 nr=326 seen=1 done=1 err=0
+
+w25cf fail occurrences: 0

@@ -1,0 +1,40 @@
+=== PRIOR SIX-ARGUMENT DOORS -- falsifying "the w25 family's FIRST six-argument door"
+(doc :23-26, sidecar :21, TRACK-U :1423, commit 53b271b04, pin header r_w25_copy_file_range.rs:7-8)
+
+committed w25_*_sc6-shaped doors BEFORE the lane (all on wave1/integration tip's history, Oct 4-6):
+  tools/linux-guest/src/w25-copy-file-range-uart.h : 69:static inline long w25cf_sc6(long nr, unsigned long a1,|131:    return w25cf_sc6(W25CF_SYS_copy_file_range, (unsigned long)fi,|
+  tools/linux-guest/src/w25-io-uring-uart.h : 119:static inline long w25_sc6(long nr, unsigned long a1,|138:    return w25_sc6(W25_SYS_mmap, addr, len, (unsigned long)prot,|
+  tools/linux-guest/src/w25-ipv6-uart.h : 112:static inline long w25v6_sc6(long nr, unsigned long a1,|270:        return w25v6_sc6(W25V6_SYS_sendto, (unsigned long)fd,|
+  tools/linux-guest/src/w25-madvise-uart.h : 83:static inline long w25mad_sc6(long nr, unsigned long a1, unsigned long a2,|101:    return w25mad_sc6(9, addr, len, (unsigned long)prot,|
+  tools/linux-guest/src/w25-memfd-uart.h : 78:static inline long w25_sc6(long nr, unsigned long a1,|141:    return w25_sc6(W25_SYS_mmap, addr, len, (unsigned long)prot,|
+  tools/linux-guest/src/w25-mmap-uart.h : 71:static inline long w25_sc6(long nr, unsigned long a1, unsigned long a2,|89:    return w25_sc6(W25_SYS_mmap, addr, len, (unsigned long)prot,|
+  tools/linux-guest/src/w25-mremap-uart.h : 75:static inline long w25mr_sc6(long nr, unsigned long a1, unsigned long a2,|93:    return w25mr_sc6(9, addr, len, (unsigned long)prot,|
+  tools/linux-guest/src/w25-netlink-route-uart.h : 165:static inline long w25nl_sc6(long nr, unsigned long a1,|316:        return w25nl_sc6(W25NL_SYS_sendto, (unsigned long)fd,|
+  tools/linux-guest/src/w25-ppoll-uart.h : 113:static inline long w25pp_sc6(long nr, unsigned long a1,|142:    return w25pp_sc6(W25PP_SYS_pselect6, (unsigned long)n,|
+  tools/linux-guest/src/w25-process-vm-uart.h : 61:static inline long w25pv_sc6(long nr, unsigned long a1,|82:    return w25pv_sc6(W25PV_SYS_process_vm_readv,|
+  tools/linux-guest/src/w25-pt-uart.h : 111:static inline long w25_sc6(long nr, unsigned long a1, unsigned long a2,|129:    return w25_sc6(W25_SYS_mmap, addr, len, (unsigned long)prot,|
+  tools/linux-guest/src/w25-rlimit-uart.h : 139:static inline long w25_sc6(long nr, unsigned long a1, unsigned long a2,|161:    return w25_sc6(W25_SYS_mmap, 0, len, W25_PROT_RW,|
+  tools/linux-guest/src/w25-splice-uart.h : 71:static inline long w25_sc6(long nr, unsigned long a1,|90:    return w25_sc6(W25_SYS_splice, (unsigned long)fd_in,|
+  tools/linux-guest/src/w25-userfaultfd-uart.h : 182:static inline long w25uf_sc6(long nr, unsigned long a1,|213:    return w25uf_sc6(W25UF_SYS_mmap, 0, len, prot, flags,|
+
+ext-smp-concurrency sc6:
+16:static long sc6(long nr, unsigned long a, unsigned long b, unsigned long c,
+98:    long mapping = sc6(9, 0, 4096, 3, 1, fd, DOOR);
+106:    long lapic = sc6(9, 0, 4096, 3, 1, fd, 0xfee00000UL);
+110:    long barrier = sc6(9, 0, 4096, 3, 0x21, -1UL, 0);
+127:            long rc = sc6(202, (unsigned long)futex_gate, 0, 0, 0, 0, 0);
+
+git log --follow dates (first commit carrying each sc6 door):
+  w25-mmap-uart.h : 2026-10-04 2b52e1879
+  w25-splice-uart.h : 2026-10-05 ae7e4d5e1
+  w25-process-vm-uart.h : 2026-10-06 c6353eba0
+  w25-ipv6-uart.h : 2026-10-05 9a623adb7
+  w25-ppoll-uart.h : 2026-10-06 0440c6373
+  w25-netlink-route-uart.h : 2026-10-06 9b0732649
+  w25-memfd-uart.h : 2026-10-05 160103084
+  w25-madvise-uart.h : 2026-10-06 30235aace
+  w25-mremap-uart.h : 2026-10-06 daf789df1
+  w25-userfaultfd-uart.h : 2026-10-06 d51c2ecc1
+  w25-io-uring-uart.h : 2026-10-06 b9f9cdefb
+  w25-rlimit-uart.h : 2026-10-05 94758becd
+  w25-pt-uart.h : 2026-10-05 ce53b912d
