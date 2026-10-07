@@ -1,0 +1,6 @@
+Implementation frozen-byte diff: empty
+Owned files: US-ASCII
+Pin assertion bytes identical to first-green commit d6ca89697d37649fa94877f7880f8fd1b00c067f
+Pin SHA256=18f490ebe2ab2daa1e41d1a0eca98a8fcfa0a039e270b54cb47b059c0d96f04b
+Loader change: one append-only clause at line 2804; prior bytes preserved; no armed limit change
+New module and row each admitted exactly once

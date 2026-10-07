@@ -1,0 +1,13 @@
+{
+  "/workspace/veridian-os/kernel/tests/r01a-host/src/interrupt_products.rs": "a52beb1242898ede66f426bc7062040f227e1a670ea18ec6aa4467cd7cce7c99",
+  "/workspace/veridian-os/kernel/tests/r01a-host/src/interrupt_witnesses.rs": "9905ce2bdcfe05dacf8939cbeabe8e7659da34860946b0aab708934bf0c55e58",
+  "/workspace/veridian-os/kernel/tests/r01a-host/src/iommu_products.rs": "e0d0f84ce369018d8a3bbae4fd706c0bcf1ea145a0390de93efb190f01368512",
+  "/workspace/veridian-os/kernel/tests/r01a-host/src/lib.rs": "15d14533fffdaa9a64159afc99242897adef8e096a1e71b753c09c704a0033bd",
+  "/workspace/veridian-os/kernel/tests/r01a-host/src/pm_tests/virtq_graph_products.rs": "3a73b4260c8c0bbdbff5322e83ef3b91256e31fc3e30d7e2102541c1a0d71d95",
+  "/workspace/veridian-os/kernel/tests/r01a-host/src/r_ext_iommu_dma.rs": "18f490ebe2ab2daa1e41d1a0eca98a8fcfa0a039e270b54cb47b059c0d96f04b",
+  "bound": "selected pins only; every unrelated host module omitted; full paired red sets unavailable",
+  "exact_successor_body_sha256": "c8116e4e7d847ba5125a0eb9e2925e00e653056e571a5b1739751bfd258d10c1",
+  "selected_modules": [
+    "r_ext_iommu_dma"
+  ]
+}

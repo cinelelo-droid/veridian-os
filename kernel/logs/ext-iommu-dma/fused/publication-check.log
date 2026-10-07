@@ -1,0 +1,10 @@
+CHECKED SOURCE HEAD=626a1d950dbcd4347fffc80784bcfacd5f2d72a6
+FINAL FUSED BASE=58a78787dec5d24f9df15bfa8c6cc411c2eb9333
+Production/projection/assertion sources used by the final gates are unchanged; final working additions are report/evidence only.
+PASS protected authored diff: zero kernel/src/shared/libveridian bytes
+PASS first-green pin bytes frozen; SHA256=18f490ebe2ab2daa1e41d1a0eca98a8fcfa0a039e270b54cb47b059c0d96f04b
+PASS loader prior full line prefix preserved; one append-only mega-comment delta at line2804; limit4079 unchanged
+PASS END row/declaration and .gitignore exactly2 negations
+PASS TRACK rows base1004/head1005
+PASS own implementation/proof/report/classification US-ASCII
+PASS full paired red sets: zero healed; 38 newly-red classified; zero unexplained; zero newly-red implementation assertions

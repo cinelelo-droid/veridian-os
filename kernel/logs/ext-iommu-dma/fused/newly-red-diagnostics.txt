@@ -1,0 +1,203 @@
+---- r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces stdout ----
+
+thread 'r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces' (230225) panicked at src/r_corr_ext_smp_pins.rs:413:13:
+corr lane authored init bytes: ["init/src/loader.rs"]
+
+---- r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes stdout ----
+
+thread 'r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes' (230707) panicked at src/r_corr_w24_blk_persist_verify.rs:258:9:
+corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"]
+
+---- r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain stdout ----
+
+thread 'r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain' (230716) panicked at src/r_corr_w24_boot_gen3.rs:354:9:
+corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"]
+
+---- r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes stdout ----
+
+thread 'r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes' (230731) panicked at src/r_corr_w24_dns_udp.rs:304:9:
+corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"]
+
+---- r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes stdout ----
+
+thread 'r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes' (230748) panicked at src/r_corr_w24_http_complete.rs:200:9:
+corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"]
+
+---- r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes stdout ----
+
+thread 'r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes' (230769) panicked at src/r_corr_w24_hvc0_input.rs:319:9:
+corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"]
+
+---- r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain stdout ----
+
+thread 'r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain' (230802) panicked at src/r_corr_w24_post_exec_io.rs:466:9:
+corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"]
+
+---- r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes stdout ----
+
+thread 'r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes' (230844) panicked at src/r_corr_w25_blk_write_path.rs:407:9:
+corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"]
+
+---- r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only stdout ----
+
+thread 'r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only' (230892) panicked at src/r_corr_w25_dns_resolve.rs:416:9:
+corr lane authored production/persona bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"]
+
+---- r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only stdout ----
+
+thread 'r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only' (230980) panicked at src/r_corr_w25_eventfd.rs:389:13:
+corr lane authored init bytes: ["init/src/loader.rs"]
+
+---- r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes stdout ----
+
+thread 'r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes' (230993) panicked at src/r_corr_w25_exit_freeze.rs:432:9:
+corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"]
+
+---- r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only stdout ----
+
+thread 'r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only' (231041) panicked at src/r_corr_w25_fifo_pipe.rs:344:13:
+corr lane authored bytes in init: ["init/src/loader.rs"]
+
+---- r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only stdout ----
+
+thread 'r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only' (231070) panicked at src/r_corr_w25_fileio_persist.rs:562:13:
+corr lane authored bytes in init: ["init/src/loader.rs"]
+
+---- r_corr_w25_futex::tests::corr_scope_declared_surfaces stdout ----
+
+thread 'r_corr_w25_futex::tests::corr_scope_declared_surfaces' (231126) panicked at src/r_corr_w25_futex.rs:390:13:
+corr lane authored vmm_smoke bytes: ["vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"]
+
+---- r_corr_w25_ipv6::tests::corr_scope_declared_surfaces stdout ----
+
+thread 'r_corr_w25_ipv6::tests::corr_scope_declared_surfaces' (231182) panicked at src/r_corr_w25_ipv6.rs:413:13:
+corr lane authored init bytes: ["init/src/loader.rs"]
+
+---- r_corr_w25_madvise::tests::corr_scope_record_surfaces_only stdout ----
+
+thread 'r_corr_w25_madvise::tests::corr_scope_record_surfaces_only' (231266) panicked at src/r_corr_w25_madvise.rs:521:13:
+corr lane authored vmm_smoke bytes: ["vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"]
+
+---- r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes stdout ----
+
+thread 'r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes' (231561) panicked at src/r_corr_w25_rtc_wallclock.rs:354:9:
+corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"]
+
+---- r_corr_w25_sched::tests::corr_scope_zero_production_bytes stdout ----
+
+thread 'r_corr_w25_sched::tests::corr_scope_zero_production_bytes' (231568) panicked at src/r_corr_w25_sched.rs:303:9:
+corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"]
+
+---- r_corr_w25_scm_rights::tests::corr_scope_record_surfaces_only stdout ----
+
+thread 'r_corr_w25_scm_rights::tests::corr_scope_record_surfaces_only' (231597) panicked at src/r_corr_w25_scm_rights.rs:550:13:
+corr lane authored vmm_smoke bytes: ["vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"]
+
+---- r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only stdout ----
+
+thread 'r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only' (231631) panicked at src/r_corr_w25_signalfd.rs:387:13:
+corr lane authored init bytes: ["init/src/loader.rs"]
+
+---- r_corr_w25_splice::tests::corr_scope_record_surfaces_only stdout ----
+
+thread 'r_corr_w25_splice::tests::corr_scope_record_surfaces_only' (231644) panicked at src/r_corr_w25_splice.rs:442:13:
+corr lane authored init bytes: ["init/src/loader.rs"]
+
+---- r_corr_w25_syncfs::tests::corr_rev5_integrator_healed_at_base stdout ----
+
+thread 'r_corr_w25_syncfs::tests::corr_rev5_integrator_healed_at_base' (231707) panicked at src/r_corr_w25_syncfs.rs:577:9:
+assertion `left == right` failed: w10 census arm does not hold the live row count
+  left: 1005
+ right: 1004
+
+---- r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only stdout ----
+
+thread 'r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only' (231745) panicked at src/r_corr_w25_sysv_msq.rs:362:13:
+corr lane authored init bytes: ["init/src/loader.rs"]
+
+---- r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only stdout ----
+
+thread 'r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only' (231773) panicked at src/r_corr_w25_sysv_shm.rs:441:13:
+corr lane authored init bytes: ["init/src/loader.rs"]
+
+---- r_corr_w25_vfs_links::tests::corr_rev6_integrator_healed_at_base stdout ----
+
+thread 'r_corr_w25_vfs_links::tests::corr_rev6_integrator_healed_at_base' (231895) panicked at src/r_corr_w25_vfs_links.rs:584:9:
+assertion `left == right` failed: the merged invariant is live == asserted (own END row absorbed into the healed census)
+  left: 1005
+ right: 1004
+
+---- r_rev_w10_guest_tick::tests::rev_bookkeeping_end_and_census stdout ----
+
+thread 'r_rev_w10_guest_tick::tests::rev_bookkeeping_end_and_census' (235733) panicked at src/r_rev_w10_guest_tick.rs:322:9:
+assertion `left == right` failed: TRACK-U row census drifted
+  left: 1005
+ right: 1004
+
+---- r_rev_w16_nohz_broadcast::tests::zero_production_bytes stdout ----
+
+thread 'r_rev_w16_nohz_broadcast::tests::zero_production_bytes' (236072) panicked at src/r_rev_w16_nohz_broadcast.rs:405:13:
+production byte touched: vmm_smoke/src/iommu.rs
+
+---- r_rev_w16_unsafe_docs::tests::bookkeeping stdout ----
+
+thread 'r_rev_w16_unsafe_docs::tests::bookkeeping' (236089) panicked at src/r_rev_w16_unsafe_docs.rs:850:13:
+reviewed-lane byte touched: docs/tracku/EXT_IOMMU_DMA_CORRECTNESS.md
+
+---- r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes stdout ----
+
+thread 'r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes' (236550) panicked at src/r_rev_w20_pdptr_shadow.rs:238:9:
+rev lane carried production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"]
+
+---- r_rev_w21_blk_write::tests::zero_unowned_production_bytes stdout ----
+
+thread 'r_rev_w21_blk_write::tests::zero_unowned_production_bytes' (236587) panicked at src/r_rev_w21_blk_write.rs:416:13:
+production byte touched: vmm_smoke/src/iommu.rs
+
+---- r_rev_w22_blk_persist::tests::zero_unowned_production_bytes stdout ----
+
+thread 'r_rev_w22_blk_persist::tests::zero_unowned_production_bytes' (236646) panicked at src/r_rev_w22_blk_persist.rs:317:13:
+production byte touched: init/src/loader.rs
+
+---- r_rev_w25_file_mmap::tests::impl_scope_zero_production stdout ----
+
+thread 'r_rev_w25_file_mmap::tests::impl_scope_zero_production' (237413) panicked at src/r_rev_w25_file_mmap.rs:624:13:
+rev lane touched production path: vmm_smoke/
+
+---- r_rev_w25_syncfs::tests::defect_n_w25fs_rev5_merge_cascade_misses stdout ----
+
+thread 'r_rev_w25_syncfs::tests::defect_n_w25fs_rev5_merge_cascade_misses' (238481) panicked at src/r_rev_w25_syncfs.rs:1007:9:
+assertion `left == right` failed: F-W25FS-REV-5 unhealed: w10 census 1004 != live 1005
+  left: 1004
+ right: 1005
+
+---- r_rev_w25_vfs_links::tests::defect_n_w25vl_rev6_merge_cascade_misses stdout ----
+
+thread 'r_rev_w25_vfs_links::tests::defect_n_w25vl_rev6_merge_cascade_misses' (238734) panicked at src/r_rev_w25_vfs_links.rs:1292:9:
+assertion `left == right` failed: F-W25VL-REV-6 unhealed: w10 census 1004 != live 1005
+  left: 1004
+ right: 1005
+
+---- r_sweep_ext_virtq::tests::t::scope_declared_surfaces stdout ----
+
+thread 'r_sweep_ext_virtq::tests::t::scope_declared_surfaces' (239410) panicked at src/r_sweep_ext_virtq.rs:166:17:
+sweep lane touched undeclared surface docs/tracku/EXT_IOMMU_DMA_CORRECTNESS.md
+
+---- r_w10_guest_tick::tests::evidence_and_bookkeeping stdout ----
+
+thread 'r_w10_guest_tick::tests::evidence_and_bookkeeping' (240295) panicked at src/r_w10_guest_tick.rs:233:9:
+assertion `left == right` failed: TRACK-U row census drifted
+  left: 1005
+ right: 1004
+
+---- r_w24_http_complete::tests::lane_scope_is_evidence_only stdout ----
+
+thread 'r_w24_http_complete::tests::lane_scope_is_evidence_only' (240935) panicked at src/r_w24_http_complete.rs:694:9:
+lane authored production bytes: init/src/loader.rs
+vmm_smoke/src/iommu.rs
+vmm_smoke/src/main.rs
+
+---- r_w25_vcpu_inject::tests::scope_zero_production_bytes stdout ----
+
+thread 'r_w25_vcpu_inject::tests::scope_zero_production_bytes' (241757) panicked at src/r_w25_vcpu_inject.rs:347:9:
+production bytes changed under the frozen surface: init/src/loader.rs

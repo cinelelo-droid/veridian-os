@@ -80,6 +80,10 @@ mod linux_leg;
 
 mod cap_rights;
 
+// EXT-IOMMU: host-controlled bounded model; guest discovery remains absent.
+#[allow(dead_code)]
+mod iommu;
+
 use core::panic::PanicInfo;
 use core::ptr;
 

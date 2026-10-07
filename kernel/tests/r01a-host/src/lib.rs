@@ -11845,6 +11845,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_ext_cap_rights",
         "r_ext_ept_correctness", /* EXT-EPT: bounded production evidence */
         "r_ext_interrupt_correctness",
+        "r_ext_iommu_dma", /* EXT-IOMMU-DMA: sorted module admit */
         "r_ext_reset_correctness", /* Re-aim (ext-reset-correctness): sorted module admit */
         "r_ext_smp_concurrency", /* Re-aim (ext-smp-concurrency): sorted module admit */
         "r_ext_smp_ipi",  /* Re-aim (ext-smp-ipi): module admit */
@@ -13032,6 +13033,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| ext-cap-rights |",
         "| ext-ept-correctness |", /* EXT-EPT: pair-adjacent sorted row */
         "| ext-interrupt-correctness |",
+        "| ext-iommu-dma |", /* EXT-IOMMU-DMA: pair-adjacent sorted row */
         "| ext-reset-correctness |", /* Re-aim (ext-reset-correctness): sorted row admit */
         "| ext-smp-concurrency |", /* Re-aim (ext-smp-concurrency): sorted row admit */
         "| ext-smp-ipi |",         /* Re-aim (ext-smp-ipi): row admit */
@@ -27166,3 +27168,7 @@ pub mod r_w25_rseq;
 // reader carries the successor_admits hatch.
 /* Re-aim (corr-w25-membarrier): this lane's END decl */
 pub mod r_corr_w25_membarrier;
+
+// EXT-IOMMU-DMA: minimal host-controlled VT-d, production BFS and native witness.
+// END-reaching readers pass the full pub mod prefix to successor_admits.
+pub mod r_ext_iommu_dma;

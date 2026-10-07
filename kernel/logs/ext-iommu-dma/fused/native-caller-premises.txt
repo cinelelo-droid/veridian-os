@@ -1,0 +1,302 @@
+READ-ONLY CALLER PREMISES -- not additional executed graph slices
+Baseline/head source identity checked against 58a78787dec5d24f9df15bfa8c6cc411c2eb9333.
+SYS_DMA_MAP is ledger-only; the graph combines its permission block as a separate anchor with the hardware encoder and broker predicate.
+Hardware install: map_iova -> map_domain_range -> map_domain_page. Requested W-only is authorizable; encoder adds R.
+Full hardware caller/PMM/MMIO stack is not executed by this graph.
+kernel/src/iommu/mod.rs SHA256=9d160a1c1f246bcb89f739cf09cece90e217cfc5c4f715ccc4e60cd30f0d14cf
+kernel/src/iommu/domain.rs SHA256=3a61c03d9e26c5747e354a4b904eff06baabe03ad4e11d188b66f099a11135b9
+kernel/src/platform/broker/authority.rs SHA256=93ea382d920e5d126d6f40f74c5306e86f362c14fc53b112405a5abbff713711
+kernel/src/iommu/intel_vtd.rs SHA256=6ac2ff16fae27b7e368c58548fb0315e42d8b2404149fea6ea673a95ee154133
+kernel/src/cap/space.rs SHA256=f87ad71594f2cefaa61499ef0f277227202fea4790a4306d64bb001fdefbfd11
+
+EXACT SOURCE EXCERPT kernel/src/cap/space.rs:5485..5516 SHA256=8a306b7f5e82c140f2c281ee1d59002bc0530289efb6a4a9286be06c43f03c68
+            return Err(DmaDomainError::NoAuthority);
+        }
+        if cap.cdt_node == CDT_NODE_NONE || !CDT.lock().is_valid_at(cap.cdt_node, cap.cdt_gen) {
+            return Err(DmaDomainError::CdtInvalid);
+        }
+        Ok(cap)
+    }
+
+    /// Resolve and revalidate a `Frame` cap for a mapping operation.
+    fn lookup_dma_frame_cap(
+        &self,
+        root_cnode_id: u64,
+        frame_cptr: u64,
+    ) -> Result<Capability, DmaDomainError> {
+        let cap = self
+            .lookup_slot_cap(root_cnode_id, frame_cptr)
+            .ok_or(DmaDomainError::CapSpace("no Frame cap at cptr"))?;
+        if cap.cap_type != CapType::Frame {
+            return Err(DmaDomainError::CapSpace("cap is not a Frame"));
+        }
+        if cap.cdt_node == CDT_NODE_NONE || !CDT.lock().is_valid_at(cap.cdt_node, cap.cdt_gen) {
+            return Err(DmaDomainError::CdtInvalid);
+        }
+        Ok(cap)
+    }
+
+    /// R0.6 \xa72.5: `SYS_DMA_MAP`. Insert an IOVA \u2192 Frame mapping into a
+    /// `DmaDomain`. The domain cap must have `WRITE`; the Frame cap must
+    /// carry exactly the rights implied by the requested device perms.
+    /// `GRANT` alone is never sufficient (A16-D-5).
+    pub(crate) fn dma_domain_map(
+        &mut self,
+
+EXACT SOURCE EXCERPT kernel/src/cap/space.rs:5596..5619 SHA256=447594e9df497c931ead997ec53a55f7f1c2fcb2f6fc8bbcd667a01e6e87c5cb
+        // manager's `DmaDomain.mappings` already translates, and Ok
+        // would be a silent-success lie. Refuse the bound case; unbound
+        // domains keep the claim-ledger semantics the lifecycle/orphan
+        // machinery is built on. Unmap stays unrestricted -- draining a
+        // stale claim record is subtractive bookkeeping, never a live
+        // translation install.
+        if domain.iommu_domain.is_some() {
+            return Err(DmaDomainError::InvalidState(
+                "DmaDomain bound to a hardware IOMMU domain -- bookkeeping map refused",
+            ));
+        }
+
+        // R0.8 \xa74 / Phase 24.5c: a domain created under a claim's bound
+        // authority carries the claim's identity -- a successful map is
+        // delivered-cap use, the `Bound \u2192 Active` edge.
+        let claim_binding = domain.claim_binding;
+
+        // Reject overlapping IOVA ranges.
+        for mapping in domain.mappings.iter() {
+            let m_end = mapping.iova + mapping.len; // no overflow: both aligned
+            if iova < m_end && mapping.iova < end {
+                return Err(DmaDomainError::InvalidArgument("IOVA overlap"));
+            }
+        }
+
+EXACT SOURCE EXCERPT kernel/src/iommu/mod.rs:412..505 SHA256=88203a66a45397f38df0950a85056c5f7cf2a2c1f7d87a5b353b827bd4cf5d29
+
+    /// Authority-enforced `map_iova` (Objective 5): a `GuestCandidate` domain
+    /// may map only when a bound authority authorizes the exact range +
+    /// permissions, checked BEFORE any hardware side effect.
+    #[cfg(feature = "iommu-program")]
+    pub fn map_iova(
+        &mut self,
+        domain: DmaDomainId,
+        iova: Iova,
+        hpa: Hpa,
+        len: u64,
+        perms: DmaPerms,
+    ) -> Result<(), IommuError> {
+        self::bounds::validate_map_range(iova.0, hpa.0, len, PAGE_SIZE)?;
+
+        // State gate (fail-closed). Blocked/ReadOnlyProbe reject exactly as
+        // dry-run; only GuestCandidate may proceed to the authority gate.
+        match self.domain(domain)?.state {
+            DmaDomainState::Blocked => return Err(IommuError::PermissionDenied),
+            DmaDomainState::ReadOnlyProbe => return Err(IommuError::UnsupportedMapping),
+            DmaDomainState::GuestCandidate => {}
+        }
+
+        // Authority gate: deterministic rejection without a bound, matching
+        // authority (range + permissions), before any MMIO/hardware effect.
+        let permissions = DmaPermissions {
+            read: perms.read,
+            write: perms.write,
+        };
+        match self
+            .domain(domain)?
+            .authorize_mapping(iova.0, len, permissions)
+        {
+            Ok(_kind) => {}
+            Err(AuthorityRejection::NotBound) => return Err(IommuError::PermissionDenied),
+            Err(AuthorityRejection::Rejected(_)) => return Err(IommuError::PermissionDenied),
+        }
+
+        // F-IOMMU-1-4 (audit-iommu-1): refuse a re-map over a range the
+        // domain already recorded \u2014 the ledger is authoritative
+        // (F-1-1's leaf\u21d2record invariant means a live leaf implies a
+        // live record), so the unconditional leaf write below can never
+        // silently replace a translation the door believes it owns.
+        // Refusal beats the documented-replace shape: the tree has no
+        // replace contract and `unmap_iova` is the honest re-map path.
+        let iova_end = iova.0 + len; // bounds-validated above; no wrap
+        for mapping in self.domain(domain)?.mappings.iter() {
+            let m_end = mapping.iova.0 + mapping.len;
+            if iova.0 < m_end && mapping.iova.0 < iova_end {
+                return Err(IommuError::AlreadyMapped);
+            }
+        }
+
+        // Record capacity is checked BEFORE any hardware side effect
+        // (F-3, 25.13b): the in-memory record is bounded
+        // (MAX_DMA_MAPPINGS), and a `CapacityFull` push failure after
+        // the tables were programmed would leave a live translation no
+        // unmap/revoke/verify path could ever see. The manager lock is
+        // held for the whole call, so the check reserves the slot.
+        if self.domain(domain)?.mappings.is_full() {
+            return Err(IommuError::CapacityFull);
+        }
+
+        // Program the second-level tables on the backend this domain's
+        // devices actually resolve to (GAP-25-7): Intel-scope domains
+        // program VT-d SLPTs, AMD-scope domains program AMD-Vi tables,
+        // and a domain whose devices straddle vendors fails closed.
+        let backend = self.domain_table_backend(self.domain(domain)?)?;
+        let root = self.ensure_domain_root(domain, backend)?;
+        match backend {
+            IommuBackendKind::IntelVtd => {
+                let aw = self.domain_intel_aw(self.domain(domain)?)?;
+                intel_vtd::map_domain_range(self, root, iova, hpa, len, perms, aw)?;
+                core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
+                // P25-R4 (25.5): the invalidate names the domain and,
+                // where CAP.PSI covers it, the mapped IOVA range itself.
+                intel_vtd::flush_domain(self, domain, Some((iova, len)))?;
+            }
+            IommuBackendKind::AmdVi => {
+                amd_vi::map_domain_range(self, root, iova, hpa, len, perms)?;
+                amd_vi::flush_domain(self, Some(domain))?;
+            }
+        }
+
+        // Record the mapping in-memory (bounded). The pre-check above
+        // reserves the slot; if a push still fails the hardware leg is
+        // unwound \u2014 a live leaf is never left without its record (F-3).
+        let recorded = {
+            let domain = self.domain_mut(domain)?;
+            domain
+                .mappings
+                .push(DmaMapping {
+                    iova,
+                    hpa,
+
+EXACT SOURCE EXCERPT kernel/src/iommu/domain.rs:133..154 SHA256=a6ae8cdceeb86629fc188f1f2d7b00472b3e1e9569793671dacba6ad66644157
+
+    /// Fail-closed authority gate (Objective 5): authorize a mapping request
+    /// BEFORE any hardware side effect.
+    ///
+    /// Returns the backing kind (pinned/bounce) only when an authority is bound
+    /// and it authorizes the exact range + permissions; otherwise a typed
+    /// rejection. No `unsafe`, no hardware access.
+    pub fn authorize_mapping(
+        &self,
+        iova: u64,
+        len: u64,
+        permissions: DmaPermissions,
+    ) -> Result<DmaBufferKind, AuthorityRejection> {
+        let authority = self
+            .authority
+            .as_ref()
+            .ok_or(AuthorityRejection::NotBound)?;
+        authority
+            .authorize(iova, len, permissions)
+            .map_err(AuthorityRejection::Rejected)
+    }
+}
+
+EXACT SOURCE EXCERPT kernel/src/platform/broker/authority.rs:511..584 SHA256=1c371f5115eaf8724c9a6f10b1c6b30ce0193c3589ff159d8e66d99ac34f6483
+    pub fn add_range(
+        &mut self,
+        iova: u64,
+        len: u64,
+        permissions: DmaPermissions,
+        kind: DmaBufferKind,
+    ) -> Result<(), IntegrationError> {
+        if len == 0 {
+            return Err(IntegrationError::EmptyDescriptor);
+        }
+        if permissions == DmaPermissions::PROHIBITED {
+            return Err(IntegrationError::PermissionDenied);
+        }
+        iova.checked_add(len)
+            .ok_or(IntegrationError::RangeOverflow)?;
+        for prior in self.ranges.iter().flatten() {
+            if prior.overlaps(iova, len)? {
+                return Err(IntegrationError::AuthorityRangeOverlap);
+            }
+        }
+        let slot = self
+            .ranges
+            .iter_mut()
+            .find(|entry| entry.is_none())
+            .ok_or(IntegrationError::RangeCapacityExhausted)?;
+        *slot = Some(AuthorityRange {
+            iova,
+            len,
+            permissions,
+            kind,
+        });
+        Ok(())
+    }
+
+    /// Authorize a request range against the approved ranges.
+    ///
+    /// Returns the backing kind (pinned or bounce) for a request that is
+    /// contained in an approved range with sufficient permissions, or a typed
+    /// rejection (`RangeNotAuthorized` when no range contains it;
+    /// `PermissionDenied` when contained but the permissions are insufficient).
+    ///
+    /// A zero-permission request (`PROHIBITED`) is never authorizable: the
+    /// empty set is a subset of every allowed range, so admitting it would
+    /// let a syscall caller pass a no-access request through any grant.
+    pub fn authorize(
+        &self,
+        iova: u64,
+        len: u64,
+        permissions: DmaPermissions,
+    ) -> Result<DmaBufferKind, IntegrationError> {
+        if len == 0 {
+            return Err(IntegrationError::EmptyDescriptor);
+        }
+        if permissions == DmaPermissions::PROHIBITED {
+            return Err(IntegrationError::PermissionDenied);
+        }
+        iova.checked_add(len)
+            .ok_or(IntegrationError::RangeOverflow)?;
+        let mut matched = false;
+        for allowed in self.ranges.iter().flatten() {
+            if allowed.contains(iova, len)? {
+                matched = true;
+                if allowed.permissions.contains(permissions) {
+                    return Ok(allowed.kind);
+                }
+            }
+        }
+        if matched {
+            Err(IntegrationError::PermissionDenied)
+        } else {
+            Err(IntegrationError::RangeNotAuthorized)
+        }
+    }
+}
+
+EXACT SOURCE EXCERPT kernel/src/iommu/intel_vtd.rs:736..769 SHA256=f248d1e4d3002c523911b024fb51285b398ac1f6e2a5b3e0dd019ba6fa768597
+///
+/// Phase 26.6 (F-20): a VT-d SLPT leaf carries only R and W permission
+/// bits \u2014 write-without-read is inexpressible in hardware (the W bit
+/// has no meaning on a non-present/non-readable leaf; Linux maps the
+/// same way). `read: true` is therefore hardwired in the leaf encoding
+/// and a `perms` of write-only lands as read+write. This documents the
+/// constraint; it is not a behavior change.
+#[cfg(feature = "iommu-program")]
+fn map_domain_page(
+    manager: &mut IommuManager,
+    root: PhysAddr,
+    iova: Iova,
+    hpa: Hpa,
+    perms: DmaPerms,
+    aw: u8,
+) -> Result<(), IommuError> {
+    // SAFETY: callee contract -- `slpt_leaf` returns a leaf slot inside PMM-owned table pages.
+    let leaf = unsafe { slpt_leaf(manager, root, iova.0, aw)? };
+    let entry = encode_slpt_leaf_entry(hpa.0, true, perms.write);
+    // SAFETY: `leaf` names the window/frame mapped or bounded above.
+    unsafe { core::ptr::write_volatile(leaf, entry) };
+    #[cfg(feature = "storage-d1")]
+    crate::serial_println!(
+        "[D1] VT-d leaf iova={:#x} hpa={:#x} pte={:#x}",
+        iova.0,
+        hpa.0,
+        entry
+    );
+    Ok(())
+}
+
+/// Map a page-aligned IOVA range into the domain's second-level tables.
+/// The caller (IommuManager::map_iova) has already validated alignment +
+/// overflow; `len` is a non-zero multiple of the page size. `aw` is the

@@ -1,0 +1,5 @@
+COMMAND: bash tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host --smp 1 --memory 768 --timeout 120 --run-root /workspace/ext-iommu-carrier
+[ERROR] qemu-system-x86_64 not found
+exit=1
+carrier unavailable: no /dev/kvm
+guest-mark coverage: not-run

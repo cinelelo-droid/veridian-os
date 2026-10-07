@@ -1,0 +1,50 @@
+{
+  "base": {
+    "segments": [
+      {
+        "virtaddr": 4194304,
+        "memsz": 602112,
+        "pages": 147
+      },
+      {
+        "virtaddr": 4796416,
+        "memsz": 64832,
+        "pages": 16
+      },
+      {
+        "virtaddr": 4861952,
+        "memsz": 43512,
+        "pages": 11
+      }
+    ],
+    "load_pages": 174,
+    "stack_pages": 16,
+    "ddenv_pages": 1,
+    "demand": 191,
+    "sha256": "dd506a66e9a773567ccac445c5ead244425f8e8bd47555357795c9a40772affd"
+  },
+  "head": {
+    "segments": [
+      {
+        "virtaddr": 4194304,
+        "memsz": 602112,
+        "pages": 147
+      },
+      {
+        "virtaddr": 4796416,
+        "memsz": 64832,
+        "pages": 16
+      },
+      {
+        "virtaddr": 4861952,
+        "memsz": 43512,
+        "pages": 11
+      }
+    ],
+    "load_pages": 174,
+    "stack_pages": 16,
+    "ddenv_pages": 1,
+    "demand": 191,
+    "sha256": "dd506a66e9a773567ccac445c5ead244425f8e8bd47555357795c9a40772affd"
+  }
+}

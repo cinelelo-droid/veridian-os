@@ -1,0 +1,6 @@
+{
+  "base-elf": "088a0fa90488fbcfd1c42e7ec35a5c8d7bd2ebe6d66f58fc2d8b2d0b09e38c91",
+  "base-native-witness": "70284ed2473d70e9ce85fe385a66fb44a60eb7d590d8dae6c8f4fa433d5c772e",
+  "head-elf": "088a0fa90488fbcfd1c42e7ec35a5c8d7bd2ebe6d66f58fc2d8b2d0b09e38c91",
+  "production-products": "50b53c6dda8c95650904b62e3ea4109c17066004314a61c92d0f87ea96eae636"
+}

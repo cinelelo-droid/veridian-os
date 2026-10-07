@@ -1,0 +1,28 @@
+{
+  "kernel-iommu": {
+    "files": 14,
+    "lines": 9024,
+    "unsafe_words": 59,
+    "asm": 2
+  },
+  "cap-space": {
+    "files": 1,
+    "lines": 17047,
+    "unsafe_words": 29,
+    "asm": 1
+  },
+  "broker-authority": {
+    "files": 1,
+    "lines": 584,
+    "unsafe_words": 1,
+    "asm": 0
+  },
+  "new-vmm-iommu": {
+    "files": 1,
+    "lines": 653,
+    "unsafe_words": 0,
+    "asm": 0
+  },
+  "base-track-rows": 1004,
+  "head-track-rows": 1005
+}

@@ -1,0 +1,30 @@
+{
+  "kernel/src/iommu": {
+    "files": 14,
+    "lines": 9024,
+    "unsafe_word_occurrences": 59,
+    "asm_macro_occurrences": 2
+  },
+  "kernel/src/cap/space.rs": {
+    "files": 1,
+    "lines": 17016,
+    "unsafe_word_occurrences": 29,
+    "asm_macro_occurrences": 1
+  },
+  "kernel/src/platform/broker/authority.rs": {
+    "files": 1,
+    "lines": 584,
+    "unsafe_word_occurrences": 1,
+    "asm_macro_occurrences": 0
+  },
+  "vmm_smoke/src/iommu.rs": {
+    "files": 1,
+    "lines": 653,
+    "unsafe_word_occurrences": 0,
+    "asm_macro_occurrences": 0
+  },
+  "tracker_rows": {
+    "base": 1001,
+    "head": 1002
+  }
+}

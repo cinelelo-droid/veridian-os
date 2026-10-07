@@ -1,0 +1,29 @@
+{
+  "/workspace/ext-iommu-base/kernel/tests/r01a-host/src/lib.rs": "892f9bbc8364c5995119d8a682efbbc5605279c411bfe66decba5edd8450c8be",
+  "/workspace/ext-iommu-base/kernel/tests/r01a-host/src/r_corr_w6_dma_bind_perms.rs": "f0bdd4e8f184968d44addc7eea349987495a4ceaa7c56d1e4662dab78aef1f80",
+  "/workspace/ext-iommu-base/kernel/tests/r01a-host/src/r_corr_w6_sf_dma_program.rs": "1de50447121f17cc397318739437b245b2171e37bc68f8e7bff8350c974045ae",
+  "/workspace/ext-iommu-base/kernel/tests/r01a-host/src/r_corr_w7_iommu_multi_device.rs": "17d902c6b0c4ef8e36c5a8efa33f94291ce6c04d48023aab3f5a40c6761ccea1",
+  "/workspace/ext-iommu-base/kernel/tests/r01a-host/src/r_corr_w7_sf_dma_unbind.rs": "7fd6732b256cd69c86771a0478933a179c1584749b3c5892d92b2dd9bb26d4a4",
+  "/workspace/ext-iommu-base/kernel/tests/r01a-host/src/r_corr_w9_iommu_nested_shadow.rs": "355caa4f50270fdaaa1108c54b6246e085a7f630f99f55efb99cb0c93cc0e71e",
+  "/workspace/ext-iommu-base/kernel/tests/r01a-host/src/r_rev_w10_guest_tick.rs": "b11f0cce65bc93b50ed0fef88f75d7d99b2cdf403a95d550424e28a36a7bd137",
+  "/workspace/ext-iommu-base/kernel/tests/r01a-host/src/r_w6_dma_bind_perms.rs": "2e3b2da34877b091a5456fb25685ed24c2212cc52b2141694bfedd480fb8f938",
+  "/workspace/ext-iommu-base/kernel/tests/r01a-host/src/r_w6_sf_dma_program.rs": "90478e7161589a5457cef534b58bcb135a4515b15df21b2ef2d1394bd7f581b5",
+  "/workspace/ext-iommu-base/kernel/tests/r01a-host/src/r_w7_iommu_multi_device.rs": "b96bc8d11b700bbc6cd3ce25b305b03bfcccf3c8ffa902f41b31893ab4e26191",
+  "/workspace/ext-iommu-base/kernel/tests/r01a-host/src/r_w7_sf_dma_unbind.rs": "a09e83e596f2d912e62cbc99101149f959b518063ba738497a79b020d0fb204d",
+  "/workspace/ext-iommu-base/kernel/tests/r01a-host/src/r_w9_iommu_nested_shadow.rs": "49208e10b9b395499d46b23c6a872aaba8bd48f5adbbf79cb6afd1b2ba87efe7",
+  "bound": "selected pins only; every unrelated host module omitted; full paired red sets unavailable",
+  "exact_successor_body_sha256": "8d27bfc4bb66fc3caaaa1fce7501df20489c2409e48148b9081fcb9948f73aef",
+  "selected_modules": [
+    "r_w6_dma_bind_perms",
+    "r_w6_sf_dma_program",
+    "r_w7_iommu_multi_device",
+    "r_w7_sf_dma_unbind",
+    "r_w9_iommu_nested_shadow",
+    "r_corr_w6_dma_bind_perms",
+    "r_corr_w6_sf_dma_program",
+    "r_corr_w7_iommu_multi_device",
+    "r_corr_w7_sf_dma_unbind",
+    "r_corr_w9_iommu_nested_shadow",
+    "r_rev_w10_guest_tick"
+  ]
+}

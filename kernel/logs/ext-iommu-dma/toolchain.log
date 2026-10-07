@@ -1,0 +1,17 @@
+Default host: x86_64-unknown-linux-gnu
+rustup home:  /home/agent/.rustup
+
+installed toolchains
+--------------------
+nightly-2025-09-02-x86_64-unknown-linux-gnu (default)
+nightly-2026-09-02-x86_64-unknown-linux-gnu (active)
+
+active toolchain
+----------------
+name: nightly-2026-09-02-x86_64-unknown-linux-gnu
+active because: overridden by '/workspace/veridian-os/rust-toolchain.toml'
+installed targets:
+  x86_64-unknown-linux-gnu
+  x86_64-unknown-none
+rustc 1.100.0-nightly (5db7f4be8 2026-09-01)
+cargo 1.100.0-nightly (e8cb624d5 2026-08-22)
