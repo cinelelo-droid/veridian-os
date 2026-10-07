@@ -374,3 +374,33 @@ Pin: `defect_n_w25tx_rev5_pack_comment_full_mask`.
   (asserts `|` rows == 1004) into expected-red at head --
   the same END-row cascade class every lane records; the
   integrator re-heals at this review's merge.
+
+## Corrective addendum (corr-w25-statx)
+
+Lane `corr/w25-statx` (branched off
+`origin/wave1/integration` tip `4434f9cef` -- the tip
+carrying this review's own merge `bafeafc4a` plus the
+integrator heals, so no fuse was needed) closes all five
+findings; every finding was record-surface prose drift --
+nothing in the measured contract was falsified. The frozen
+`defect_n_w25tx_rev*` pins assert the healed states and all
+five hold at this lane's head. Closures keyed to the FIXED
+clauses verbatim.
+
+| id | status | closure |
+|----|--------|---------|
+| F-W25TX-REV-1 | CLOSED | `docs/tracku/W25_STATX.md`'s mark-discipline paragraph now records the true emission order -- the stage mark emits unconditionally carrying ok=<v> (on failure it prints ok=0), then a `w25tx fail <stage>` abort line emits and the persona parks; the emit-then-fail structure is re-derived host-side at all 25 `fail(&ln, ...)` sites in `w25-statx-init.c` (each preceded by a fresh `w25_ln_flush(&ln)`; the two late-pass flushes are cnt + all) |
+| F-W25TX-REV-2 | CLOSED | the twenty-six miscount is gone from every surface it touched -- `docs/tracku/W25_STATX.md` now names the twenty-seven stage markers and the twenty-seven w25tx census arms, `kernel/logs/solo-integration/w25-statx.cmd.txt` names all 25 stage marks + cnt/all (=27 counted marks), and the impl pin's own comments name twenty-seven; the merged commit body's stale count is history and stands as the review records |
+| F-W25TX-REV-3 | CLOSED | the impl pin's mkd asserts now name the doors they actually check -- rc2 `mkd mkdir2 rc != 0` (the /w25tx.t mkdir), rc3 `mkd mkdir3 rc != 0` (the /w25tx.sw mkdir), lr `mkd symlink rc != 0` (`w25tx_symlink()`'s return); the swapped labels are gone and rc2's same-class "open rc" mislabel is healed under the same FIXED clause |
+| F-W25TX-REV-4 | CLOSED | `docs/tracku/W25_STATX.md`'s dr gloss now names the real decomposition -- eighteen fd/dir ops: mkdir x3 + symlink x1 + open x5 + close x4 + unlink x2 + rmdir x3, cls's dfd close riding u_ok -- recomputed from the 18 `n_dr++` call sites; no readlink call exists and no pipe op rides the dr ledger |
+| F-W25TX-REV-5 | CLOSED | `tools/linux-guest/pack-w25-statx-initramfs.sh`'s header comment now names the narrow-request floor -- a TYPE-only ask yields the BASIC_STATS|MNT_ID floor `0x17ff` (the wire's `w25tx nrm req=0001 msk=17ff`), not the 1fff full mask |
+
+Defect pins:
+`defect_n_w25tx_rev1_doc_fail_skip_falsified`,
+`defect_n_w25tx_rev2_stage_count_26`,
+`defect_n_w25tx_rev3_pin_lr_readlink_mislabel`,
+`defect_n_w25tx_rev4_doc_ledger_readlink_pipe`,
+`defect_n_w25tx_rev5_pack_comment_full_mask` in
+`kernel/tests/r01a-host/src/r_rev_w25_statx.rs` -- all
+five flip green lane-side (paired base-vs-head suite
+comm, verbatim under `kernel/logs/corr-w25-statx/`).

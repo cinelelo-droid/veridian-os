@@ -120,20 +120,22 @@ The lane proves the whole contract honestly:
   mounts, rmdir's the fixture dir (u= records the done-op
   count, 8). `cnt` carries the per-call ledger
   `sx=27 dr=18 mt=4` (twenty-seven statx calls; eighteen
-  fd/dir ops: open/close/readlink/pipe legs; four
-  mount+umount2 calls). `all` re-prints every per-stage
-  verdict.
+  fd/dir ops: mkdir x3 + symlink x1 + open x5 + close x4 +
+  unlink x2 + rmdir x3 -- cls's dfd close rides u_ok, not
+  the dr ledger; four mount+umount2 calls). `all`
+  re-prints every per-stage verdict.
 
 Marks ride the whole-line COM1 ledger: `w25tx <stage>
 <fields> ok=N`, emitted AFTER each stage's own rc check --
-on failure the stage mark is skipped, a `w25tx fail
-<stage>` abort line emits, and the persona parks; every
-counted mark is a singleton on the wire. The `w25xz` hush
+the stage mark emits unconditionally carrying ok=<v> (on
+failure it prints ok=0), then a `w25tx fail <stage>` abort
+line emits and the persona parks; every counted mark is a
+singleton on the wire. The `w25xz` hush
 preamble (printk-mute / echo-off / mounts) is a separate
 prefix, uncounted. The persona never forks (pid 1, single
 COM1 writer).
 
-The carrier's `w25tx done:` census counts the twenty-six
+The carrier's `w25tx done:` census counts the twenty-seven
 stage markers plus the cnt mark's three ledger fields --
 all stage fields 1 on the wire, ledger verbatim:
 
@@ -186,7 +188,7 @@ host-smp1-m768.log` (+ `.cmd.txt`), sidecar
 pins `kernel/tests/r01a-host/src/r_w25_statx.rs`.
 stage_span: `init/src/loader.rs` mega-line
 `/* Re-aim (w25-statx, FEATURED re-measure) */` -- the
-twenty-six w25tx census arms + the sx/dr/mt ledger parses
+twenty-seven w25tx census arms + the sx/dr/mt ledger parses
 + `w25tx done` print grew the merged-tip FEATURED union
 ELF's first LOAD two pages (agent.ld-linked, readelf
 per-segment ceil(filesz/4096) + 16 stack + DDENV): 174

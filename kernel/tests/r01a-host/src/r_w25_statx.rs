@@ -40,7 +40,7 @@
 //! namespace teardown (cls u=8), the sx/dr/mt call ledger,
 //! and the aggregate. Every mark emits AFTER its own rc
 //! check carrying the rc verbatim. The leg's new `w25tx
-//! done` census counts the twenty-six stage markers plus
+//! done` census counts the twenty-seven stage markers plus
 //! the cnt mark's per-call ledger fields.
 //!
 //! Scope: persona + pack + leg census arms + evidence +
@@ -99,7 +99,7 @@ mod tests {
     }
 
     /// The leg-side census machinery this lane added is all
-    /// present at tip: the twenty-six per-stage marker scans
+    /// present at tip: the twenty-seven per-stage marker scans
     /// in the THR-line arm AND the tail-flush mirror, the
     /// dec_field ledger parses, and the `w25tx done` census
     /// print naming every counter -- printing strictly after
@@ -170,7 +170,7 @@ mod tests {
         ] {
             assert!(leg.contains(needle), "linux_leg.rs missing {needle}");
         }
-        // Both counting arms ride the same twenty-six scans --
+        // Both counting arms ride the same twenty-seven scans --
         // the THR-line arm and the tail-flush mirror.
         for counter in [
             "w25tx_ini += 1",
@@ -503,10 +503,10 @@ mod tests {
             .find(|l| l.contains("w25tx mkd rc="))
             .unwrap_or("");
         assert_eq!(sfield(mkd, "rc="), 0, "mkd mkdir rc != 0");
-        assert_eq!(sfield(mkd, " rc2="), 0, "mkd open rc != 0");
-        assert_eq!(sfield(mkd, " rc3="), 0, "mkd symlink rc != 0");
+        assert_eq!(sfield(mkd, " rc2="), 0, "mkd mkdir2 rc != 0");
+        assert_eq!(sfield(mkd, " rc3="), 0, "mkd mkdir3 rc != 0");
         assert_eq!(field(mkd, " w="), 10, "mkd write != 10 bytes");
-        assert_eq!(sfield(mkd, " lr="), 0, "mkd readlink rc != 0");
+        assert_eq!(sfield(mkd, " lr="), 0, "mkd symlink rc != 0");
         assert!(mkd.contains("pre=1fff"), "pre-mount mask != 1fff");
         assert_eq!(field(mkd, " ok="), 1, "mkd stage verdict != 1");
         // reg: the regular file's STATX_ALL decode -- the
@@ -833,7 +833,7 @@ mod tests {
     /// due: re-measured on the FEATURED union ELF (agent.ld-
     /// linked, readelf per-segment ceil(filesz/4096) page-span
     /// + 16 stack + DDENV, feature w22-virtio-console on) --
-    /// the twenty-six w25tx arms + the sx/dr/mt ledger parses
+    /// the twenty-seven w25tx arms + the sx/dr/mt ledger parses
     /// + `w25tx done` print grew the union ELF's first LOAD
     /// two pages; the lane's provenance entry records the
     /// measure verbatim in the loader's own chain. The armed

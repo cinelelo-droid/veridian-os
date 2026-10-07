@@ -1,0 +1,157 @@
+LANE:      corr-w25-statx (corr/w25-statx)
+           -- the corrective lane closing the five
+           findings of the hostile review rev-w25-statx
+           (docs/tracku/reviews/w25-statx.md,
+           REVISE 0C/0M/0m/5nn; the review merged at
+           bafeafc4a on wave1/integration and this lane
+           branched off origin/wave1/integration tip
+           4434f9cef -- the tip carrying that merge plus
+           the integrator heals, so no fuse was needed).
+           The frozen defect_n_w25tx_rev* pins in
+           kernel/tests/r01a-host/src/r_rev_w25_statx.rs
+           assert the corrected states; this lane's fixes
+           close all five findings.
+TIMESTAMP: 2026-10-06 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-corr-w25-statx
+           (lane branched off origin/wave1/integration tip
+           4434f9cef -- the tip carrying this review's own
+           merge bafeafc4a)
+BASE:      wave1/integration @4434f9cef (paired worktree
+           /tmp/corr-statx-base, detached)
+BRANCH:    corr/w25-statx (lane corr-w25-statx)
+PR:        base wave1/integration, title
+           `corr-w25-statx: x1`
+VERDICT:   all five record-surface findings closed
+           lane-side. The frozen defect pins assert the
+           FIXED states; all five hold at head.
+
+           Closures:
+           (1) F-W25TX-REV-1 (nn):
+               docs/tracku/W25_STATX.md's mark-discipline
+               paragraph claimed "on failure the stage
+               mark is skipped" -- falsified by the
+               persona's emit-then-fail structure
+               (w25_ln_flush(&ln) precedes
+               `if (!v_*) fail(&ln, ...)` at every stage;
+               the mark prints ok=0 and the census counts
+               it; the `w25tx fail <stage>` line is
+               additional). FIXED: the paragraph records
+               the true order (mark emits unconditionally
+               with ok=<v> -- ok=0 on failure -- then
+               `w25tx fail <stage>` and park), verbatim
+               in the healed statfs phrasing.
+           (2) F-W25TX-REV-2 (nn):
+               "twenty-six" miscounted the 27 census arms
+               across W25_STATX.md x2, the impl sidecar
+               ("all 26 stage marks + cnt/all"), the impl
+               pin's own comments, and the merged commit
+               body (history; stands as the review
+               records). The machinery + wire count 27
+               counted marks (25 stage verdicts + cnt +
+               all; 30 decls incl. ledger). FIXED: doc
+               names twenty-seven x2, sidecar names all
+               25 stage marks + cnt/all (=27 on the
+               wire), impl pin comments name
+               twenty-seven.
+           (3) F-W25TX-REV-3 (nn):
+               the impl pin's mkd asserts swapped labels:
+               rc3 was named "symlink rc" where it binds
+               the third mkdir (/w25tx.sw), lr was named
+               "readlink rc" where it binds
+               w25tx_symlink()'s return -- no readlink
+               door exists in this lane. FIXED: each
+               assert names the door it checks (rc2
+               "mkdir2" /w25tx.t -- the adjacent
+               same-class "open rc" mislabel healed under
+               the same FIXED clause; rc3 "mkdir3"; lr
+               "symlink").
+           (4) F-W25TX-REV-4 (nn):
+               W25_STATX.md's dr gloss read "eighteen
+               fd/dir ops: open/close/readlink/pipe legs"
+               -- the real dr=18 decomposes mkdir x3 +
+               symlink x1 + open x5 + close x4 + unlink
+               x2 + rmdir x3; no readlink call exists and
+               no pipe op rides the dr ledger. FIXED: the
+               gloss names the real decomposition
+               verbatim.
+           (5) F-W25TX-REV-5 (nn):
+               pack-w25-statx-initramfs.sh's header
+               comment recorded "TYPE-only -> full mask"
+               -- the wire records `w25tx nrm req=0001
+               msk=17ff`: the BASIC_STATS|MNT_ID floor,
+               not the 1fff full mask. FIXED: the comment
+               names the floor verbatim.
+
+SURFACES (declared):
+  * docs/tracku/W25_STATX.md -- the mark-discipline
+    paragraph + census lead-in + stage_span clause + dr
+    gloss (prose).
+  * kernel/logs/solo-integration/w25-statx.cmd.txt --
+    the stage-marks count line (prose).
+  * kernel/tests/r01a-host/src/r_w25_statx.rs -- mkd
+    assert-label strings + `//`/`//!` comments.
+  * tools/linux-guest/pack-w25-statx-initramfs.sh --
+    header comment only (`#` lines).
+  * docs/tracku/CORR_W25_STATX.md (new), the review
+    doc's append-only addendum, TRACK-U +1 END row,
+    lib.rs admits (sorted MODS + pair-adjacent ROWS +
+    END decl + lane comment), .gitignore +2 negations,
+    this sidecar, gate logs kernel/logs/corr-w25-statx/*.
+  * ZERO kernel/src/shared/libveridian/vmm_smoke/pm/init/
+    init.c bytes; frozen pins + carrier pair + rev
+    sidecar + both evidence dirs byte-identical; review
+    doc findings verbatim.
+
+GATES (verbatim tails):
+  * `cargo +nightly-2026-09-02 check -p vmm_smoke
+    --target x86_64-unknown-none --features
+    w22-virtio-console`: PASS (Finished `dev` profile
+    in 19.45s; 3 pre-existing warnings).
+  * `cargo +nightly-2026-09-02 check -p init`: PASS
+    (Finished `dev` profile in 14.29s; 2 pre-existing
+    warnings).
+  * paired base-vs-head `r01a-host --lib`
+    (RUST_MIN_STACK=16777216 + R01A_HOST_REPO_ROOT=<wt>
+    + isolated CARGO_TARGET_DIR, cd /tmp):
+    base 4434f9cef (/tmp/corr-statx-base): 11767 passed,
+      925 failed, 19 ignored (1544.47s).
+    head 61e81d6f3 (this lane): 11736 passed, 964
+      failed, 19 ignored (1259.91s).
+    comm attribution (kernel/logs/corr-w25-statx/
+    suite-failed-diff.txt):
+      base-only (healed by this lane), 5:
+        r_rev_w25_statx::tests::defect_n_w25tx_rev1_doc_fail_skip_falsified
+        r_rev_w25_statx::tests::defect_n_w25tx_rev2_stage_count_26
+        r_rev_w25_statx::tests::defect_n_w25tx_rev3_pin_lr_readlink_mislabel
+        r_rev_w25_statx::tests::defect_n_w25tx_rev4_doc_ledger_readlink_pipe
+        r_rev_w25_statx::tests::defect_n_w25tx_rev5_pack_comment_full_mask
+      head-only (sibling frozen-scope/self-purity walls
+        seeing the new MODS/ROWS/END-row/lib.rs/tools
+        bytes + END-row census + merge-cascade classes,
+        integrator-owned, sanctioned -- the same classes
+        corr-w25-statfs recorded), 44; own pins
+        `r_corr_w25_statx::*` green at head (8/8 --
+        corr_bookkeeping flips on this evidence commit
+        itself) -- incl. the cascades this lane's +1 END
+        row re-arms (`r_w10_guest_tick::
+        evidence_and_bookkeeping` + `r_rev_w10_guest_tick::
+        rev_bookkeeping_end_and_census`,
+        `r_rev_w25_statx::merge_cascade_healed`, the
+        w25fs/w25vl merge-cascade defect pins + their
+        integrator_healed corr pins) -- all
+        integrator-owned, green at base.
+        defect flips scoped in defect-flip-scoped.txt.
+  * `bash tools/check-abi-freeze.sh`: PASS -- no
+    manifest-touching commits since latest gated
+    manifest commit 3553a7e24ba7; 8 drifted row(s)
+    covered by 1 amendment marker(s); frozen surface
+    identical to committed manifest (regen provenance
+    verified) -- record surfaces + comment-only prose
+    edits carry no ABI bytes.
+  * `rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_corr_w25_statx.rs`:
+    clean.
+  * US-ASCII scan on every authored/appended surface:
+    clean (pin file, corr doc, sidecar, review addendum,
+    lane doc, impl sidecar, impl pin, pack script;
+    TRACKER + lib.rs + .gitignore added lines all ASCII).

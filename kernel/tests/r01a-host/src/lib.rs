@@ -11793,6 +11793,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_signalfd", /* Re-aim (corr-w25-signalfd): corr pin mod admitted sorted */
         "r_corr_w25_splice", /* Re-aim (corr-w25-splice): corr pin mod admitted sorted */
         "r_corr_w25_statfs", /* Re-aim (corr-w25-statfs): corr pin mod admitted sorted */
+        "r_corr_w25_statx", /* Re-aim (corr-w25-statx): corr pin mod admitted sorted */
         "r_corr_w25_syncfs", /* Re-aim (corr-w25-syncfs): corr pin mod admitted sorted */
         "r_corr_w25_syslog_kmsg", /* Re-aim (corr-w25-syslog-kmsg): corr pin mod admitted sorted */
         "r_corr_w25_sysv_sem", /* Re-aim (corr-w25-sysv-sem): corr pin mod admitted sorted */
@@ -13639,6 +13640,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-statfs |", /* Re-aim (corr-w25-statfs): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-statx |", /* Re-aim (w25-statx): this lane's ledger row admitted sorted */
         "| w25-statx-rev |", /* Re-aim (rev-w25-statx): review lane's ledger row admitted pair-adjacent its impl row */
+        "| corr-w25-statx |", /* Re-aim (corr-w25-statx): corr ledger row admitted pair-adjacent to the review row */
         "| w25-syncfs |", /* Re-aim (w25-syncfs): this lane's ledger row admitted sorted */
         "| w25-syncfs-rev |", /* Re-aim (rev-w25-syncfs): review lane's ledger row admitted pair-adjacent its impl row */
         "| corr-w25-syncfs |", /* Re-aim (corr-w25-syncfs): corr ledger row admitted pair-adjacent to the rev row */
@@ -26861,3 +26863,18 @@ pub mod r_w25_sched_affinity;
 // TRACK-U +1 END row | w25-copy-file-range |. Decl at END --
 /* Re-aim (w25-copy-file-range): this lane's END decl */
 pub mod r_w25_copy_file_range;
+
+// LANE corr-w25-statx admits the corrective pin mod +
+// ledger row. Surfaces: docs/tracku/CORR_W25_STATX.md + the
+// review doc's append-only addendum + this END decl +
+// sorted MODS + pair-adjacent ROWS + TRACK-U END row
+// | corr-w25-statx | + sidecar
+// kernel/logs/solo-integration/corr-w25-statx.cmd.txt +
+// gate logs kernel/logs/corr-w25-statx/*; gitignore
+// !kernel/logs/corr-w25-statx/**/*.{log,txt}. Zero
+// production bytes -- the +1 END row puts the live w10
+// census pin expected-red at head; the integrator re-heals
+// at merge. Decl at END -- every prior END-reaching reader
+// carries the successor_admits hatch.
+/* Re-aim (corr-w25-statx): this lane's END decl */
+pub mod r_corr_w25_statx;
