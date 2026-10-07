@@ -11788,6 +11788,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_pthread", /* Re-aim (corr-w25-pthread): corr pin mod admitted sorted */
         "r_corr_w25_ptrace", /* Re-aim (corr-w25-ptrace): corr pin mod admitted sorted */
         "r_corr_w25_rlimit_rusage", /* Re-aim (corr-w25-rlimit-rusage): corr pin mod admitted sorted */
+        "r_corr_w25_rseq", /* Re-aim (corr-w25-rseq): corr pin mod admitted sorted */
         "r_corr_w25_rtc_wallclock", /* Re-aim (corr-w25-rtc-wallclock): corr pin mod admitted sorted */
         "r_corr_w25_sched", /* Re-aim (corr-w25-sched): corr pin mod admitted sorted */
         "r_corr_w25_scm_rights", /* Re-aim (corr-w25-scm-rights): corr pin mod admitted sorted */
@@ -13642,6 +13643,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-rlimit-rusage |", /* Re-aim (corr-w25-rlimit-rusage): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-rseq |", /* Re-aim (w25-rseq): this lane's ledger row admitted sorted */
         "| w25-rseq-rev |", /* Re-aim (rev-w25-rseq): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-rseq |", /* Re-aim (corr-w25-rseq): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-rtc-wallclock |", /* Re-aim (w25-rtc-wallclock): this lane's ledger row admitted sorted */
         "| w25-rtc-wallclock-rev |", /* Re-aim (rev-w25-rtc-wallclock): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-sched |", /* Re-aim (w25-sched): this lane's ledger row admitted sorted */ /* Re-aim (corr-w25-sched): F-W25SD-REV-2 -- seat re-sorted from admission order (was after seccomp) */
@@ -27206,3 +27208,15 @@ pub mod r_corr_w25_handle_at;
 // TRACK-U +1 END row | w25-rseq-rev |.
 /* Re-aim (rev-w25-rseq): this lane's END decl */
 pub mod r_rev_w25_rseq;
+
+// kernel/tests/r01a-host/src/r_corr_w25_rseq.rs,
+// the corrective leg closing all four findings of
+// review/w25-rseq (REVISE 0C/0M/0m/4nn) -- record
+// surfaces only: init.c + uart.h /* */ comments + the
+// host-probe.log # header + the lane doc + the impl
+// pin's // comment + the append-only review addendum.
+// TRACK-U +1 END row | corr-w25-rseq |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (corr-w25-rseq): this lane's END decl */
+pub mod r_corr_w25_rseq;

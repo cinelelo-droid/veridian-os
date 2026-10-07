@@ -1951,3 +1951,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # re-derivation records -- see kernel/logs/rev-w25-rseq/).
 !kernel/logs/rev-w25-rseq/**/*.log
 !kernel/logs/rev-w25-rseq/**/*.txt
+
+# corr-w25-rseq lane gate logs (the corrective leg's
+# paired-suite tails -- see kernel/logs/corr-w25-rseq/).
+!kernel/logs/corr-w25-rseq/**/*.log
+!kernel/logs/corr-w25-rseq/**/*.txt
