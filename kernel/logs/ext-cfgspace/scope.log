@@ -1,0 +1,24 @@
+base=1b4ec7f35c6766dd73931165eafdc6d20f50fe41
+frozen_head=f42b44ead6983b69bc89342696a0d91689680999
+union=fe67b5034736e64da6e1b7b8e7c7467a16682c79
+1b4ec7f35c6766dd73931165eafdc6d20f50fe41..f42b44ead6983b69bc89342696a0d91689680999 scope ['kernel/src', 'shared', 'libveridian']: zero files; zero bytes
+fe67b5034736e64da6e1b7b8e7c7467a16682c79..f42b44ead6983b69bc89342696a0d91689680999 scope ['vmm_smoke/src']: zero files; zero bytes
+authored paths:
+.gitignore
+TRACK-U-NATIVE-USERLAND.md
+docs/tracku/EXT_CFGSPACE_CORRECTNESS.md
+docs/verification/cfgspace_projection.py
+init/src/loader.rs
+kernel/tests/r01a-host/src/cfgspace_products.rs
+kernel/tests/r01a-host/src/lib.rs
+kernel/tests/r01a-host/src/r31_2.rs
+kernel/tests/r01a-host/src/r32_3.rs
+kernel/tests/r01a-host/src/r_ext_cfgspace.rs
+kernel/tests/r01a-host/src/r_ext_virtq_correctness.rs
+vmm_smoke/src/boot/pcihost.rs
+vmm_smoke/src/linux_leg.rs
+vmm_smoke/src/pt/barmirror.rs
+vmm_smoke/src/pt/cfgshadow.rs
+vmm_smoke/src/pt_leg.rs
+vmm_smoke/src/virtio/pci.rs
+all added diff lines US-ASCII

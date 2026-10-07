@@ -1,0 +1,10 @@
+WITNESS F-CFG-8 native capability terminal bound: F-CFG-8 native legal 48-cap chain marked malformed before reading terminal next=0; 1 transitions
+  1: production configuration seed=3
+F-CFG-8 native capability terminal bound: 4 states; 4 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 3 terminal states
+WITNESS SPEC I3 passthrough curated BIR: SPEC I3: documented passthrough curation keeps MSI-X capability over hidden BAR; 1 transitions
+  1: production configuration seed=0
+SPEC I3 passthrough curated BIR: 1 states; 1 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+WITNESS SPEC I2 active sizing read: SPEC I2: active sizing read=0xfffff000 differs from committed=0x0; 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+SPEC I2 active sizing read: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states

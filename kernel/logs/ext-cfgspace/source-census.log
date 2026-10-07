@@ -1,0 +1,20 @@
+EXT-CFGSPACE lexical source census; substring counts include comments.
+kernel/src/pci/ecam.rs: sha256=27ddf5f60ae0969432957a280a81e4633256ecbb781f5c1760a53c9ca03f7c35 unsafe=3 asm!=1 CfgShadow=0 ShadowError=0 BAR_COUNT=0 SLOT_COUNT=0 WriteVerdict=0 DropClass=0
+kernel/src/pci/capchain.rs: sha256=e0607230d05fa2154c8b939f06d59bc120b095c10ff389c21c7f8e82506f0da0 unsafe=6 asm!=0 CfgShadow=0 ShadowError=0 BAR_COUNT=0 SLOT_COUNT=0 WriteVerdict=0 DropClass=0
+kernel/src/pci/device.rs: sha256=0d9213bd700c76bcf313fd57968b51ab74c8a29d109d980192f3eeaa984bce2f unsafe=0 asm!=0 CfgShadow=0 ShadowError=0 BAR_COUNT=0 SLOT_COUNT=0 WriteVerdict=0 DropClass=0
+kernel/src/cap/space.rs: sha256=f87ad71594f2cefaa61499ef0f277227202fea4790a4306d64bb001fdefbfd11 unsafe=36 asm!=1 CfgShadow=0 ShadowError=0 BAR_COUNT=0 SLOT_COUNT=0 WriteVerdict=0 DropClass=0
+kernel/src/platform/iommu_wiring.rs: sha256=df0ebd5d3c40339ef7a25fed5ebb36787eb0681aebef4f828c1bb0d7123ccf36 unsafe=4 asm!=0 CfgShadow=0 ShadowError=0 BAR_COUNT=0 SLOT_COUNT=0 WriteVerdict=0 DropClass=0
+vmm_smoke/src/linux_leg.rs: sha256=3a5755d7065b0b22fb4f83fe5b3089af2d45d1b3645e8cdedbcb850e95f27014 unsafe=57 asm!=1 CfgShadow=0 ShadowError=0 BAR_COUNT=0 SLOT_COUNT=0 WriteVerdict=0 DropClass=0
+vmm_smoke/src/virtio/pci.rs: sha256=74df3cea4b19c5e24b68d8ae0a4efc07f054edb2a89c26936756089d0971e1ca unsafe=1 asm!=0 CfgShadow=0 ShadowError=0 BAR_COUNT=0 SLOT_COUNT=0 WriteVerdict=0 DropClass=0
+vmm_smoke/src/pt/cfgshadow.rs: sha256=6f7a401066ebed4888e3345d783092584114ce04c704b7373aae5c34bebf6518 unsafe=1 asm!=0 CfgShadow=2 ShadowError=18 BAR_COUNT=10 SLOT_COUNT=12 WriteVerdict=27 DropClass=37
+vmm_smoke/src/pt/barmirror.rs: sha256=21064a7348bfb2661a689bfdd4ed1871962f2a01cdbef4922d9fde8e8531745a unsafe=1 asm!=0 CfgShadow=2 ShadowError=0 BAR_COUNT=0 SLOT_COUNT=12 WriteVerdict=0 DropClass=0
+vmm_smoke/src/boot/pcihost.rs: sha256=8f4ba0146ed11bc27b645b34765ad43ea4e5e3cac2883c53b334d3ef55e4c440 unsafe=0 asm!=0 CfgShadow=0 ShadowError=0 BAR_COUNT=0 SLOT_COUNT=0 WriteVerdict=0 DropClass=0
+ambient kernel/src: files=250 unsafe=886 asm!=144
+ambient shared: files=20 unsafe=0 asm!=0
+ambient libveridian: files=6 unsafe=101 asm!=25
+Kernel/shared/libveridian changes versus literal base:
+(zero files; zero bytes)
+TRACK-U | -row census: base=1026 head=1027
+
+Auxiliary ext-virtq manifest: base=27 head=27; stale premise len(i)==26 corrected to exact file-set and SHA256 identity.
+Frozen head gate=f42b44ead6983b69bc89342696a0d91689680999

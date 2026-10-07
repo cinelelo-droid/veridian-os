@@ -1,0 +1,543 @@
+EXT-CFGSPACE correctness execution sidecar
+repo=cinelelo-droid/veridian-os
+branch=feat/ext-cfgspace
+PR=https://github.com/cinelelo-droid/veridian-os/pull/619
+PR_base=wave1/integration
+initial_base=1b4ec7f35c6766dd73931165eafdc6d20f50fe41
+implementation_cut=dba09fe3ffc1d41132804d7191917f34da41c18b
+literal_production_scope_cut=7c8de464f4bb777361f5a97f7bd683ebb5415b83
+paired_frozen_head=f42b44ead6983b69bc89342696a0d91689680999
+initial_union=fe67b5034736e64da6e1b7b8e7c7467a16682c79
+final_integration_parent=33f451b287775706cf941849a29aeb2414b1ff03
+final_union=9d8f8abce17b5fd8d2444fbb9ba02b9213f7af58
+carrier unavailable: no /dev/kvm
+guest-mark coverage: not-run
+Named production-executed BFS products substitute for guest enumeration coverage.
+10 corrected products: 151620 prefix states / 151610 transitions / 0 violations.
+Native F-CFG-8: 4 states / 4 transitions / 1 violation; fixed-state pin expected-red.
+Original I2 active-probe and I3 passthrough BIR premises are falsified verbatim in the doc.
+Final core delta versus current integration parent: kernel/src/shared/libveridian zero files and zero bytes.
+Final ELF: 186 LOAD pages (158+17+11) +16 stack +DDENV =203; inherited armed 4091 holds, no final re-arm.
+Initial cfg-only ELF: 184 LOAD+17=201, then 4088->4089. This clause is historical provenance on the superset line.
+Full paired gate bound is the immutable initial-base/frozen-head pair, not a full later-union suite.
+Final union runs the cfg products and own pins again, with 18 green / 1 native fixed-state red.
+Suite compiled -j1 without SIGKILL/OOM; no OOM fallback claimed.
+Preliminary run stopped for a frozen snapshot; the interrupted frozen run lost its tool session during user interruption.
+Final full frozen gate completed under the persistent script retained below; interrupted/preliminary logs are labeled, never used as full gate results.
+A repo-cwd auxiliary retry hit inherited build-std duplicate core (E0152); retry from /workspace/scratch passed. Both diagnostics are retained.
+ABI provenance failures are identical at base/head: five historical uncovered-drift commits, no lane ABI changes.
+All streams are US-ASCII display; non-ASCII original bytes plus raw SHA256 are in adjacent *.raw.b64.txt files.
+
+COMMAND frozen base suite
+cd /workspace/scratch && CARGO_INCREMENTAL=0 RUSTFLAGS="-C debuginfo=0" RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/workspace/cfgspace-base CARGO_TARGET_DIR=/workspace/scratch/cfgspace-suite-base cargo test --manifest-path /workspace/cfgspace-base/kernel/tests/r01a-host/Cargo.toml --lib -j1
+exit=101
+log=suite-base.log
+ASCII_display_sha256=7f68abed39f924b6a4be0725a81294657c6ccfd378cbc8a5c33df561ea5a03d8
+VERBATIM TAIL (suite-base.log):
+    r_w6_sf_dma_program::tests::tracker_census
+    r_w7_iommu_multi_device::tests::tracker_census
+    r_w7_linux_guest_init::tests::evidence_and_bookkeeping
+    r_w7_sf_dma_unbind::tests::tracker_census
+    r_w8_dma_bind_widen::tests::census_cells_and_bookkeeping
+    r_w8_dma_bind_widen::tests::tracker_census
+    r_w8_sparse_init_null::tests::evidence_and_bookkeeping
+    r_w9_iommu_nested_shadow::tests::tracker_census
+    r_w9_native_halt_console::tests::evidence_and_bookkeeping
+    r_wave4_corr::tests::kernel_recount_measured
+    r_wave5_corr::tests::kernel_src_recount_at_lane_truth
+    r_wave_a_c6::tests::init_src_file_set_and_loc_final
+
+test result: FAILED. 11951 passed; 941 failed; 19 ignored; 0 measured; 0 filtered out; finished in 1722.08s
+
+error: test failed, to rerun pass `--lib`
+
+COMMAND frozen head suite
+cd /workspace/scratch && CARGO_INCREMENTAL=0 RUSTFLAGS="-C debuginfo=0" RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/workspace/cfgspace-gate-head CARGO_TARGET_DIR=/workspace/scratch/cfgspace-suite-final cargo test --manifest-path /workspace/cfgspace-gate-head/kernel/tests/r01a-host/Cargo.toml --lib -j1
+exit=101
+log=suite-head.log
+ASCII_display_sha256=43fc0b4d6587e258a2ae5eda69540489a100b30c4264c6d8f13977758a52e87e
+VERBATIM TAIL (suite-head.log):
+    r_w6_sf_dma_program::tests::tracker_census
+    r_w7_iommu_multi_device::tests::tracker_census
+    r_w7_linux_guest_init::tests::evidence_and_bookkeeping
+    r_w7_sf_dma_unbind::tests::tracker_census
+    r_w8_dma_bind_widen::tests::census_cells_and_bookkeeping
+    r_w8_dma_bind_widen::tests::tracker_census
+    r_w8_sparse_init_null::tests::evidence_and_bookkeeping
+    r_w9_iommu_nested_shadow::tests::tracker_census
+    r_w9_native_halt_console::tests::evidence_and_bookkeeping
+    r_wave4_corr::tests::kernel_recount_measured
+    r_wave5_corr::tests::kernel_src_recount_at_lane_truth
+    r_wave_a_c6::tests::init_src_file_set_and_loc_final
+
+test result: FAILED. 11888 passed; 1023 failed; 19 ignored; 0 measured; 0 filtered out; finished in 395.33s
+
+error: test failed, to rerun pass `--lib`
+
+COMMAND final own pins
+cd /workspace/scratch && CARGO_INCREMENTAL=0 RUSTFLAGS="-C debuginfo=0" RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/workspace/veridian-os CARGO_TARGET_DIR=/workspace/scratch/cfgspace-suite-head cargo test --manifest-path /workspace/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib -j1 r_ext_cfgspace
+exit=101
+log=own-final.log
+ASCII_display_sha256=3be2cf7e51fa76da43d5b472e0fed4692047267fdd8fe0dcff025b2b5cebf555
+VERBATIM TAIL (own-final.log):
+
+---- r_ext_cfgspace::tests::defect_m_cfg_8_valid_terminal_capability_chain_never_malformed stdout ----
+
+thread 'r_ext_cfgspace::tests::defect_m_cfg_8_valid_terminal_capability_chain_never_malformed' (53934) panicked at src/r_ext_cfgspace.rs:288:9:
+assertion `left == right` failed
+  left: 1
+ right: 0
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    r_ext_cfgspace::tests::defect_m_cfg_8_valid_terminal_capability_chain_never_malformed
+
+test result: FAILED. 18 passed; 1 failed; 0 ignored; 0 measured; 12957 filtered out; finished in 18.94s
+
+error: test failed, to rerun pass `--lib`
+
+COMMAND base products
+python3 docs/verification/cfgspace_projection.py --repo /workspace/cfgspace-base --harness /workspace/veridian-os --out /workspace/scratch/cfgspace-products-base
+exit=0
+log=products-base.log
+ASCII_display_sha256=8f5d5c5407fc5a3656462048d059c70c52b684f431ad8cb8b961e216c0e256b9
+VERBATIM TAIL (products-base.log):
+F-CFG-7 direct table index alias: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 1 rejection edges; 0 terminal states
+F-CFG-7 direct table index alias: 2 states cannot reach a terminal via safe edges
+WITNESS F-CFG-8 native capability terminal bound: F-CFG-8 native legal 48-cap chain marked malformed before reading terminal next=0; 1 transitions
+  1: production configuration seed=3
+F-CFG-8 native capability terminal bound: 4 states; 4 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 3 terminal states
+F-CFG-8 native capability terminal bound: 0 states cannot reach a terminal via safe edges
+WITNESS SPEC I3 passthrough curated BIR: SPEC I3: documented passthrough curation keeps MSI-X capability over hidden BAR; 1 transitions
+  1: production configuration seed=0
+SPEC I3 passthrough curated BIR: 1 states; 1 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+SPEC I3 passthrough curated BIR: 1 states cannot reach a terminal via safe edges
+WITNESS SPEC I2 active sizing read: SPEC I2: active sizing read=0xfffff000 differs from committed=0x0; 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+SPEC I2 active sizing read: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+SPEC I2 active sizing read: 2 states cannot reach a terminal via safe edges
+EMIT-AFTER-CHECK: CFGSPACE products completed; guest marks not-run
+
+COMMAND final union products
+python3 docs/verification/cfgspace_projection.py --repo /workspace/veridian-os --harness /workspace/veridian-os --out /workspace/scratch/cfgspace-products-final
+exit=0
+log=products-final.log
+ASCII_display_sha256=95855f25f47ec56e5daedce45ee92e095e9317d3c519dc070b34d65184a5d723
+VERBATIM TAIL (products-final.log):
+F-CFG-7 direct table index alias: 3 states; 2 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 1 rejection edges; 1 terminal states
+F-CFG-7 direct table index alias: 0 states cannot reach a terminal via safe edges
+WITNESS F-CFG-8 native capability terminal bound: F-CFG-8 native legal 48-cap chain marked malformed before reading terminal next=0; 1 transitions
+  1: production configuration seed=3
+F-CFG-8 native capability terminal bound: 4 states; 4 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 3 terminal states
+F-CFG-8 native capability terminal bound: 0 states cannot reach a terminal via safe edges
+WITNESS SPEC I3 passthrough curated BIR: SPEC I3: documented passthrough curation keeps MSI-X capability over hidden BAR; 1 transitions
+  1: production configuration seed=0
+SPEC I3 passthrough curated BIR: 1 states; 1 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+SPEC I3 passthrough curated BIR: 1 states cannot reach a terminal via safe edges
+WITNESS SPEC I2 active sizing read: SPEC I2: active sizing read=0xfffff000 differs from committed=0x0; 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+SPEC I2 active sizing read: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+SPEC I2 active sizing read: 2 states cannot reach a terminal via safe edges
+EMIT-AFTER-CHECK: CFGSPACE products completed; guest marks not-run
+
+COMMAND neighbors
+COMMAND /workspace/scratch/cfgspace-suite-head/debug/build/r01a-host-invariants/b0a71a90fb888fc2/out/r01a_host_invariants-b0a71a90fb888fc2 r31_1:: --nocapture
+COMMAND /workspace/scratch/cfgspace-suite-head/debug/build/r01a-host-invariants/b0a71a90fb888fc2/out/r01a_host_invariants-b0a71a90fb888fc2 r32_3:: --nocapture
+COMMAND /workspace/scratch/cfgspace-suite-head/debug/build/r01a-host-invariants/b0a71a90fb888fc2/out/r01a_host_invariants-b0a71a90fb888fc2 r33_2:: --nocapture
+COMMAND /workspace/scratch/cfgspace-suite-head/debug/build/r01a-host-invariants/b0a71a90fb888fc2/out/r01a_host_invariants-b0a71a90fb888fc2 r33_3:: --nocapture
+COMMAND /workspace/scratch/cfgspace-suite-head/debug/build/r01a-host-invariants/b0a71a90fb888fc2/out/r01a_host_invariants-b0a71a90fb888fc2 r36_1:: --nocapture
+COMMAND /workspace/scratch/cfgspace-suite-head/debug/build/r01a-host-invariants/b0a71a90fb888fc2/out/r01a_host_invariants-b0a71a90fb888fc2 r36_2:: --nocapture
+COMMAND /workspace/scratch/cfgspace-suite-head/debug/build/r01a-host-invariants/b0a71a90fb888fc2/out/r01a_host_invariants-b0a71a90fb888fc2 r36_3:: --nocapture
+COMMAND /workspace/scratch/cfgspace-suite-head/debug/build/r01a-host-invariants/b0a71a90fb888fc2/out/r01a_host_invariants-b0a71a90fb888fc2 r36_4:: --nocapture
+COMMAND /workspace/scratch/cfgspace-suite-head/debug/build/r01a-host-invariants/b0a71a90fb888fc2/out/r01a_host_invariants-b0a71a90fb888fc2 r_w11_virtio_blk:: --nocapture
+COMMAND /workspace/scratch/cfgspace-suite-head/debug/build/r01a-host-invariants/b0a71a90fb888fc2/out/r01a_host_invariants-b0a71a90fb888fc2 r_w12_virtio_net:: --nocapture
+COMMAND /workspace/scratch/cfgspace-suite-head/debug/build/r01a-host-invariants/b0a71a90fb888fc2/out/r01a_host_invariants-b0a71a90fb888fc2 r_w13_pci_hostbridge:: --nocapture
+COMMAND /workspace/scratch/cfgspace-suite-head/debug/build/r01a-host-invariants/b0a71a90fb888fc2/out/r01a_host_invariants-b0a71a90fb888fc2 r_w14_msix:: --nocapture
+COMMAND /workspace/scratch/cfgspace-suite-head/debug/build/r01a-host-invariants/b0a71a90fb888fc2/out/r01a_host_invariants-b0a71a90fb888fc2 r_w22_virtio_console:: --nocapture
+exit=101
+log=neighbors.log
+ASCII_display_sha256=6cf6680b2a62e7441804fa4af09672609db543083b09ab35be9e0bb912356cb4
+VERBATIM TAIL (neighbors.log):
+test r_w22_virtio_console::tests::log_records_the_exchange ... ok
+test r_w22_virtio_console::tests::model_carries_the_memgap_ruling ... ok
+test r_w22_virtio_console::tests::model_is_the_console_device ... ok
+test r_w22_virtio_console::tests::pci_side_binding ... ok
+test r_w22_virtio_console::tests::stack_home_and_gate ... ok
+test r_corr_w22_virtio_console::tests::corr_rev1_canonical_log_current_vs_emitter ... ok
+
+failures:
+
+failures:
+    r_corr_w22_virtio_console::tests::corr_rev2_tracku_count_rederived
+    r_corr_w22_virtio_console::tests::corr_rev3_transitional_mislabel_gone
+
+test result: FAILED. 13 passed; 2 failed; 0 ignored; 0 measured; 12915 filtered out; finished in 0.44s
+
+EXIT 101
+
+COMMAND MSI-X neighbors
+RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/workspace/veridian-os /workspace/scratch/cfgspace-suite-head/debug/build/r01a-host-invariants/b0a71a90fb888fc2/out/r01a_host_invariants-b0a71a90fb888fc2 r_w14_virtio_msix:: --nocapture
+exit=101
+log=neighbors-msix.log
+ASCII_display_sha256=7954db8dad785a3c7c68f46a61f81233e8af127ee3b29a67a3a3d87627943e2c
+VERBATIM TAIL (neighbors-msix.log):
+test r_w14_virtio_msix::tests::msi_write_dispositions_partition ... ok
+test r_w14_virtio_msix::tests::msi_x2apic_forms ... ok
+test r_w14_virtio_msix::tests::msix_cap_chain_and_bir ... ok
+test r_w14_virtio_msix::tests::raise_to_sink_end_to_end ... ok
+test r_w14_virtio_msix::tests::table_entry_roundtrip_and_census ... ok
+test r_w14_virtio_msix::tests::vector_assignment_fields ... ok
+test r_w14_virtio_msix::tests::leg_wiring_and_source_anchors ... ok
+
+failures:
+
+failures:
+    r_corr_w14_virtio_msix::tests::corr_rev3_vec_last_seeds_none
+    r_w14_virtio_msix::tests::evidence_and_bookkeeping
+
+test result: FAILED. 19 passed; 2 failed; 0 ignored; 0 measured; 12909 filtered out; finished in 0.04s
+
+
+COMMAND corrected auxiliary premise
+cd /workspace/scratch && CARGO_INCREMENTAL=0 RUSTFLAGS="-C debuginfo=0" RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/workspace/veridian-os CARGO_TARGET_DIR=/workspace/scratch/cfgspace-suite-head cargo test --manifest-path /workspace/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib -j1 r31_2::tests::msix_hostilities
+exit=0
+log=aux-r31-after.log
+ASCII_display_sha256=7775e148bd1213c0280db2fd6456f2482362b78090ddf9bc46b8783bd3c9c917
+VERBATIM TAIL (aux-r31-after.log):
+
+warning: function `defect_M_w25vl_rev1_name_inode_ops_not_first` should have a snake case name
+    --> src/r_rev_w25_vfs_links.rs:1064:8
+     |
+1064 |     fn defect_M_w25vl_rev1_name_inode_ops_not_first() {
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `defect_m_w25vl_rev1_name_inode_ops_not_first`
+
+warning: `r01a-host-invariants` (lib test) generated 957 warnings (run `cargo fix --lib -p r01a-host-invariants --tests` to apply 182 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2m 00s
+     Running unittests src/lib.rs (cfgspace-suite-head/debug/build/r01a-host-invariants/b0a71a90fb888fc2/out/r01a_host_invariants-b0a71a90fb888fc2)
+
+running 1 test
+test r31_2::tests::msix_hostilities ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 12929 filtered out; finished in 0.00s
+
+
+COMMAND VMM check
+CARGO_TARGET_DIR=/workspace/scratch/cfgspace-check cargo +nightly-2026-09-02 check -p vmm_smoke --target x86_64-unknown-none
+exit=0
+log=check.log
+ASCII_display_sha256=3542788754138fbd75c1c97a1bfa6e8c2c7226a84311acf4fe49dfcbcd5fada7
+VERBATIM TAIL (check.log):
+warning: fields `reirq` and `reirq_tick` are never read
+    --> vmm_smoke/src/linux_leg.rs:5493:5
+     |
+5460 | struct W14Msix {
+     |        ------- fields in this struct
+...
+5493 |     reirq: u64,
+     |     ^^^^^
+...
+5497 |     reirq_tick: u64,
+     |     ^^^^^^^^^^
+
+warning: `vmm_smoke` (bin "vmm_smoke") generated 3 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.73s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+
+COMMAND FEATURED final merged ELF
+CARGO_TARGET_DIR=/workspace/scratch/cfgspace-elf-final RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" cargo build -p vmm_smoke --target x86_64-unknown-none --release --features w22-virtio-console -j2
+exit=0
+log=elf-final-build.log
+ASCII_display_sha256=e2e35adfd39e951d0b38faa72c82a0920f696d54e821e8571f94a5fbdad52ca6
+VERBATIM TAIL (elf-final-build.log):
+warning: fields `reirq` and `reirq_tick` are never read
+    --> vmm_smoke/src/linux_leg.rs:5493:5
+     |
+5460 | struct W14Msix {
+     |        ------- fields in this struct
+...
+5493 |     reirq: u64,
+     |     ^^^^^
+...
+5497 |     reirq_tick: u64,
+     |     ^^^^^^^^^^
+
+warning: `vmm_smoke` (bin "vmm_smoke") generated 3 warnings
+    Finished `release` profile [optimized] target(s) in 0.08s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+
+COMMAND ABI base
+cd /workspace/cfgspace-base && bash tools/check-abi-freeze.sh
+exit=1
+log=abi-base.log
+ASCII_display_sha256=f76a5405bc0a1a7a087abe019c29b7a03647aea18e0a390678a476d313c4d616
+VERBATIM TAIL (abi-base.log):
+PASS (regen provenance @ f58999277d0d) (amendment-backed drift): 3 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 4dcbaed4b8ed) (amendment-backed drift): 24 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ ac6e5e2ae222): no surface drift (3 new marker(s) recorded)
+PASS (regen provenance @ 6d4d83acc567) (amendment-backed drift): 6 drifted row(s) covered by 1 new marker(s)
+FAIL (regen provenance @ 240cc1078e09): amendment marker(s) cite evidence that does not resolve:
+  decision A-IPC5-1-ABSOLUTE-DEADLINE.md: | wording |
+PASS (regen provenance @ 240cc1078e09) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ b88e748fcbfd) (amendment-backed drift): 1 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 885c0704917b) (amendment-backed drift): 20 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 0752d69abb40) (amendment-backed drift): 28 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 4660f9f89ee1) (amendment-backed drift): 1 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ c6a079d557d3) (amendment-backed drift): 18 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 13b421ac1d6c) (amendment-backed drift): 10 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 50da743d9d5f) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 3553a7e24ba7) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+FAIL: 5 of 110 manifest-touching commit(s) carry uncovered drift
+
+COMMAND ABI head
+cd /workspace/veridian-os && bash tools/check-abi-freeze.sh
+exit=1
+log=abi-head.log
+ASCII_display_sha256=f76a5405bc0a1a7a087abe019c29b7a03647aea18e0a390678a476d313c4d616
+VERBATIM TAIL (abi-head.log):
+PASS (regen provenance @ f58999277d0d) (amendment-backed drift): 3 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 4dcbaed4b8ed) (amendment-backed drift): 24 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ ac6e5e2ae222): no surface drift (3 new marker(s) recorded)
+PASS (regen provenance @ 6d4d83acc567) (amendment-backed drift): 6 drifted row(s) covered by 1 new marker(s)
+FAIL (regen provenance @ 240cc1078e09): amendment marker(s) cite evidence that does not resolve:
+  decision A-IPC5-1-ABSOLUTE-DEADLINE.md: | wording |
+PASS (regen provenance @ 240cc1078e09) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ b88e748fcbfd) (amendment-backed drift): 1 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 885c0704917b) (amendment-backed drift): 20 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 0752d69abb40) (amendment-backed drift): 28 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 4660f9f89ee1) (amendment-backed drift): 1 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ c6a079d557d3) (amendment-backed drift): 18 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 13b421ac1d6c) (amendment-backed drift): 10 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 50da743d9d5f) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 3553a7e24ba7) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+FAIL: 5 of 110 manifest-touching commit(s) carry uncovered drift
+
+COMMAND final readelf
+readelf -lW /workspace/scratch/cfgspace-elf-final/x86_64-unknown-none/release/vmm_smoke
+exit=0
+union_merge=9d8f8abce17b5fd8d2444fbb9ba02b9213f7af58
+integration_parent=33f451b287775706cf941849a29aeb2414b1ff03
+feature=w22-virtio-console
+linker=agent.ld
+elf_sha256=53ef23c5fd4d5dffb3b9a53c4f71ba95df334f3cd8ee73091125403f6d0e88be
+LOAD0: VirtAddr=0x400000 MemSiz=0x9e000 ceil((VirtAddr%4096+MemSiz)/4096)=158
+LOAD1: VirtAddr=0x49e000 MemSiz=0x10928 ceil((VirtAddr%4096+MemSiz)/4096)=17
+LOAD2: VirtAddr=0x4af000 MemSiz=0xaaf8 ceil((VirtAddr%4096+MemSiz)/4096)=11
+PT_LOAD_pages=186
+stack=16
+DDENV=1
+demand=203
+stage_base=3888
+required_edge=4091
+armed_at_union=4091
+
+Per-segment page formula: (VirtAddr%4096+MemSiz+4095)//4096; sum +16 stack +1 DDENV.
+
+COMMAND failed-name comm
+LC_ALL=C comm -13 kernel/logs/ext-cfgspace/failed-base.txt kernel/logs/ext-cfgspace/failed-head.txt
+LC_ALL=C comm -23 kernel/logs/ext-cfgspace/failed-base.txt kernel/logs/ext-cfgspace/failed-head.txt
+exit=0
+95 newly red; 13 newly green; every new red classified below.
+
+EXPECTED-RED:
+EXPECTED-RED: complete paired frozen-source classification
+base=1b4ec7f35c6766dd73931165eafdc6d20f50fe41
+head=f42b44ead6983b69bc89342696a0d91689680999
+base: 11951 passed; 941 failed; 19 ignored
+head: 11888 passed; 1023 failed; 19 ignored
+comm -13: 95 newly red; comm -23: 13 newly green
+No unclassified newly red tests. No new positional END admit failure.
+FROZEN_SCOPE_ALLOWLIST: 34
+INTEGRATOR_TRACK_ROW_CENSUS: 3
+LEXICAL_CFG_BAR_PROBE: 4
+LEXICAL_CFG_CARRIER_COMMIT: 2
+LEXICAL_SUPERSEDED_STAGE_4088: 51
+NATIVE_FIXED_STATE_F_CFG_8: 1
+
+Classes:
+NATIVE_FIXED_STATE_F_CFG_8: assert corrected native 48-cap terminal acceptance; expected-red until a kernel correction lane.
+INTEGRATOR_TRACK_ROW_CENSUS: one END row changes 1026 -> 1027; w10, statx and vfs-links cascade pins remain integrator-owned.
+FROZEN_SCOPE_ALLOWLIST: prior records-only/old-lane allowlists reject the authorized VMM cfg implementation, loader staging or new cfg evidence paths.
+LEXICAL_SUPERSEDED_STAGE_4088: old exact live-limit checks retain 4088; the measured union requires and correctly arms 4089. Includes defect_C pins whose predicate is an obsolete literal, not current capacity arithmetic.
+LEXICAL_CFG_BAR_PROBE: old text pins require owner-coupled latches/raw partial merges/full-only probe arm; corrected dword state machine replaces those shapes.
+LEXICAL_CFG_CARRIER_COMMIT: old text pins require ignored unmap results or the old armed local; corrected commits handle refusals explicitly.
+
+Every newly red test with its actual assertion:
+FROZEN_SCOPE_ALLOWLIST	r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces	src/r_corr_ext_smp_pins.rs:413:13	corr lane authored init bytes: ["init/src/loader.rs"]
+FROZEN_SCOPE_ALLOWLIST	r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes	src/r_corr_w24_blk_persist_verify.rs:258:9	corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/boot/pcihost.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/pt/barmirror.rs", "vmm_smoke/src/pt/cfgshadow.rs", "vmm_smoke/src/pt_leg.rs", "vmm_smoke/src/virtio/pci.rs"]
+FROZEN_SCOPE_ALLOWLIST	r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain	src/r_corr_w24_boot_gen3.rs:354:9	corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/boot/pcihost.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/pt/barmirror.rs", "vmm_smoke/src/pt/cfgshadow.rs", "vmm_smoke/src/pt_leg.rs", "vmm_smoke/src/virtio/pci.rs"]
+FROZEN_SCOPE_ALLOWLIST	r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes	src/r_corr_w24_dns_udp.rs:304:9	corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/boot/pcihost.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/pt/barmirror.rs", "vmm_smoke/src/pt/cfgshadow.rs", "vmm_smoke/src/pt_leg.rs", "vmm_smoke/src/virtio/pci.rs"]
+FROZEN_SCOPE_ALLOWLIST	r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes	src/r_corr_w24_http_complete.rs:200:9	corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/boot/pcihost.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/pt/barmirror.rs", "vmm_smoke/src/pt/cfgshadow.rs", "vmm_smoke/src/pt_leg.rs", "vmm_smoke/src/virtio/pci.rs"]
+FROZEN_SCOPE_ALLOWLIST	r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes	src/r_corr_w24_hvc0_input.rs:319:9	corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/boot/pcihost.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/pt/barmirror.rs", "vmm_smoke/src/pt/cfgshadow.rs", "vmm_smoke/src/pt_leg.rs", "vmm_smoke/src/virtio/pci.rs"]
+FROZEN_SCOPE_ALLOWLIST	r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain	src/r_corr_w24_post_exec_io.rs:466:9	corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/boot/pcihost.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/pt/barmirror.rs", "vmm_smoke/src/pt/cfgshadow.rs", "vmm_smoke/src/pt_leg.rs", "vmm_smoke/src/virtio/pci.rs"]
+FROZEN_SCOPE_ALLOWLIST	r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes	src/r_corr_w25_blk_write_path.rs:407:9	corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/boot/pcihost.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/pt/barmirror.rs", "vmm_smoke/src/pt/cfgshadow.rs", "vmm_smoke/src/pt_leg.rs", "vmm_smoke/src/virtio/pci.rs"]
+FROZEN_SCOPE_ALLOWLIST	r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only	src/r_corr_w25_dns_resolve.rs:416:9	corr lane authored production/persona bytes: ["init/src/loader.rs", "vmm_smoke/src/boot/pcihost.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/pt/barmirror.rs", "vmm_smoke/src/pt/cfgshadow.rs", "vmm_smoke/src/pt_leg.rs", "vmm_smoke/src/virtio/pci.rs"]
+FROZEN_SCOPE_ALLOWLIST	r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only	src/r_corr_w25_eventfd.rs:389:13	corr lane authored init bytes: ["init/src/loader.rs"]
+FROZEN_SCOPE_ALLOWLIST	r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes	src/r_corr_w25_exit_freeze.rs:432:9	corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/boot/pcihost.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/pt/barmirror.rs", "vmm_smoke/src/pt/cfgshadow.rs", "vmm_smoke/src/pt_leg.rs", "vmm_smoke/src/virtio/pci.rs"]
+FROZEN_SCOPE_ALLOWLIST	r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only	src/r_corr_w25_fifo_pipe.rs:344:13	corr lane authored bytes in init: ["init/src/loader.rs"]
+FROZEN_SCOPE_ALLOWLIST	r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only	src/r_corr_w25_fileio_persist.rs:562:13	corr lane authored bytes in init: ["init/src/loader.rs"]
+FROZEN_SCOPE_ALLOWLIST	r_corr_w25_futex::tests::corr_scope_declared_surfaces	src/r_corr_w25_futex.rs:390:13	corr lane authored vmm_smoke bytes: ["vmm_smoke/src/boot/pcihost.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/pt/barmirror.rs", "vmm_smoke/src/pt/cfgshadow.rs", "vmm_smoke/src/pt_leg.rs", "vmm_smoke/src/virtio/pci.rs"]
+FROZEN_SCOPE_ALLOWLIST	r_corr_w25_ipv6::tests::corr_scope_declared_surfaces	src/r_corr_w25_ipv6.rs:413:13	corr lane authored init bytes: ["init/src/loader.rs"]
+LEXICAL_SUPERSEDED_STAGE_4088	r_corr_w25_itimer::tests::corr_rev4_merged_frame_provenance	src/r_corr_w25_itimer.rs:334:13	loader premise moved: limit: 4088
+FROZEN_SCOPE_ALLOWLIST	r_corr_w25_madvise::tests::corr_scope_record_surfaces_only	src/r_corr_w25_madvise.rs:521:13	corr lane authored vmm_smoke bytes: ["vmm_smoke/src/boot/pcihost.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/pt/barmirror.rs", "vmm_smoke/src/pt/cfgshadow.rs", "vmm_smoke/src/pt_leg.rs", "vmm_smoke/src/virtio/pci.rs"]
+FROZEN_SCOPE_ALLOWLIST	r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes	src/r_corr_w25_rtc_wallclock.rs:354:9	corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/boot/pcihost.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/pt/barmirror.rs", "vmm_smoke/src/pt/cfgshadow.rs", "vmm_smoke/src/pt_leg.rs", "vmm_smoke/src/virtio/pci.rs"]
+FROZEN_SCOPE_ALLOWLIST	r_corr_w25_sched::tests::corr_scope_zero_production_bytes	src/r_corr_w25_sched.rs:303:9	corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/boot/pcihost.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/pt/barmirror.rs", "vmm_smoke/src/pt/cfgshadow.rs", "vmm_smoke/src/pt_leg.rs", "vmm_smoke/src/virtio/pci.rs"]
+FROZEN_SCOPE_ALLOWLIST	r_corr_w25_scm_rights::tests::corr_scope_record_surfaces_only	src/r_corr_w25_scm_rights.rs:550:13	corr lane authored vmm_smoke bytes: ["vmm_smoke/src/boot/pcihost.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/pt/barmirror.rs", "vmm_smoke/src/pt/cfgshadow.rs", "vmm_smoke/src/pt_leg.rs", "vmm_smoke/src/virtio/pci.rs"]
+FROZEN_SCOPE_ALLOWLIST	r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only	src/r_corr_w25_signalfd.rs:387:13	corr lane authored init bytes: ["init/src/loader.rs"]
+FROZEN_SCOPE_ALLOWLIST	r_corr_w25_splice::tests::corr_scope_record_surfaces_only	src/r_corr_w25_splice.rs:442:13	corr lane authored init bytes: ["init/src/loader.rs"]
+FROZEN_SCOPE_ALLOWLIST	r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only	src/r_corr_w25_sysv_msq.rs:362:13	corr lane authored init bytes: ["init/src/loader.rs"]
+FROZEN_SCOPE_ALLOWLIST	r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only	src/r_corr_w25_sysv_shm.rs:441:13	corr lane authored init bytes: ["init/src/loader.rs"]
+LEXICAL_SUPERSEDED_STAGE_4088	r_corr_w25_vfs_links::tests::corr_rev5_merged_tip_cells	src/r_corr_w25_vfs_links.rs:450:9	armed cell moved off the statfs-union re-arm
+LEXICAL_SUPERSEDED_STAGE_4088	r_corr_w25_vfs_links::tests::corr_rev6_integrator_healed_at_base	src/r_corr_w25_vfs_links.rs:493:9	armed cell moved off the statfs-union re-arm
+NATIVE_FIXED_STATE_F_CFG_8	r_ext_cfgspace::tests::defect_m_cfg_8_valid_terminal_capability_chain_never_malformed	src/r_ext_cfgspace.rs:288:9	assertion `left == right` failed |   left: 1 |  right: 0
+INTEGRATOR_TRACK_ROW_CENSUS	r_rev_w10_guest_tick::tests::rev_bookkeeping_end_and_census	src/r_rev_w10_guest_tick.rs:322:9	assertion `left == right` failed: TRACK-U row census drifted |   left: 1027 |  right: 1026
+FROZEN_SCOPE_ALLOWLIST	r_rev_w16_nohz_broadcast::tests::zero_production_bytes	src/r_rev_w16_nohz_broadcast.rs:405:13	production byte touched: vmm_smoke/src/boot/pcihost.rs
+FROZEN_SCOPE_ALLOWLIST	r_rev_w16_unsafe_docs::tests::bookkeeping	src/r_rev_w16_unsafe_docs.rs:850:13	reviewed-lane byte touched: docs/tracku/EXT_CFGSPACE_CORRECTNESS.md
+LEXICAL_CFG_BAR_PROBE	r_rev_w17_cfg_decode_garbage::tests::bar_high_dword_slot_verified	src/r_rev_w17_cfg_decode_garbage.rs:189:13	pci.rs lost if self.bar_probe[owner] {
+LEXICAL_CFG_BAR_PROBE	r_rev_w17_cfg_decode_garbage::tests::bar_slot_census_verified	src/r_rev_w17_cfg_decode_garbage.rs:147:13	pci.rs lost return Ok(false); // unimplemented BAR
+LEXICAL_CFG_BAR_PROBE	r_rev_w17_cfg_decode_garbage::tests::n_w17cg_rev4_partial_bar_write_raw_merge	src/r_rev_w17_cfg_decode_garbage.rs:452:9	arm gate changed -- re-review the note
+LEXICAL_CFG_BAR_PROBE	r_rev_w17_cfg_decode_garbage::tests::probe_arm_window_verified	src/r_rev_w17_cfg_decode_garbage.rs:214:13	cfg_write lost if size == 4 {
+FROZEN_SCOPE_ALLOWLIST	r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes	src/r_rev_w20_pdptr_shadow.rs:238:9	rev lane carried production bytes: ["init/src/loader.rs", "vmm_smoke/src/boot/pcihost.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/pt/barmirror.rs", "vmm_smoke/src/pt/cfgshadow.rs", "vmm_smoke/src/pt_leg.rs", "vmm_smoke/src/virtio/pci.rs"]
+FROZEN_SCOPE_ALLOWLIST	r_rev_w21_blk_write::tests::zero_unowned_production_bytes	src/r_rev_w21_blk_write.rs:416:13	production byte touched: vmm_smoke/src/boot/pcihost.rs
+LEXICAL_CFG_CARRIER_COMMIT	r_rev_w21_cf9_reset::tests::commit_arm_hygiene_rederived	src/r_rev_w21_cf9_reset.rs:242:13	linux_leg lost let armed = *pin_slot != 0;
+FROZEN_SCOPE_ALLOWLIST	r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes	src/r_rev_w21_cf9_reset.rs:317:9	rev lane carried production bytes: ["init/src/loader.rs"]
+FROZEN_SCOPE_ALLOWLIST	r_rev_w21_console_open::tests::zero_unowned_production_bytes	src/r_rev_w21_console_open.rs:288:9	rev lane carried production bytes: ["init/src/loader.rs"]
+FROZEN_SCOPE_ALLOWLIST	r_rev_w22_blk_persist::tests::zero_unowned_production_bytes	src/r_rev_w22_blk_persist.rs:317:13	production byte touched: init/src/loader.rs
+LEXICAL_SUPERSEDED_STAGE_4088	r_rev_w25_cap_prctl::tests::stage_span_chain_verbatim	src/r_rev_w25_cap_prctl.rs:682:13	loader.rs missing limit: 4088
+LEXICAL_SUPERSEDED_STAGE_4088	r_rev_w25_copy_file_range::tests::stage_span_dual_sha_honest	src/r_rev_w25_copy_file_range.rs:406:13	loader.rs missing limit: 4088
+LEXICAL_SUPERSEDED_STAGE_4088	r_rev_w25_fadvise::tests::defect_C_w25fa_rev1_stage_span_under_armed	src/r_rev_w25_fadvise.rs:890:9	F-W25FA-REV-1 unhealed: armed literal still under-covers demand 184
+LEXICAL_SUPERSEDED_STAGE_4088	r_rev_w25_fadvise::tests::stage_span_chain_verbatim	src/r_rev_w25_fadvise.rs:667:13	loader missing limit: 4088
+FROZEN_SCOPE_ALLOWLIST	r_rev_w25_file_mmap::tests::impl_scope_zero_production	src/r_rev_w25_file_mmap.rs:624:13	rev lane touched production path: vmm_smoke/
+LEXICAL_SUPERSEDED_STAGE_4088	r_rev_w25_fsync_dir::tests::stage_span_chain_verbatim	src/r_rev_w25_fsync_dir.rs:682:13	loader missing limit: 4088
+LEXICAL_SUPERSEDED_STAGE_4088	r_rev_w25_futex::tests::stage_span_chain_verbatim	src/r_rev_w25_futex.rs:679:13	loader missing limit: 4088
+LEXICAL_SUPERSEDED_STAGE_4088	r_rev_w25_handle_at::tests::stage_span_rederived	src/r_rev_w25_handle_at.rs:449:13	loader.rs missing limit: 4088
+LEXICAL_SUPERSEDED_STAGE_4088	r_rev_w25_itimer::tests::stage_span_chain_verbatim	src/r_rev_w25_itimer.rs:594:13	loader.rs missing limit: 4088
+LEXICAL_SUPERSEDED_STAGE_4088	r_rev_w25_madvise::tests::stage_span_chain_verbatim	src/r_rev_w25_madvise.rs:647:13	loader missing limit: 4088
+LEXICAL_SUPERSEDED_STAGE_4088	r_rev_w25_mincore::tests::merge_identity_verbatim	src/r_rev_w25_mincore.rs:161:9	armed literal
+LEXICAL_SUPERSEDED_STAGE_4088	r_rev_w25_mincore::tests::stage_span_chain_verbatim	src/r_rev_w25_mincore.rs:450:13	loader missing limit: 4088
+LEXICAL_SUPERSEDED_STAGE_4088	r_rev_w25_mremap::tests::stage_span_chain_verbatim	src/r_rev_w25_mremap.rs:533:13	loader.rs missing limit: 4088
+LEXICAL_SUPERSEDED_STAGE_4088	r_rev_w25_ppoll::tests::defect_C_w25pp_rev1_stage_span_under_armed	src/r_rev_w25_ppoll.rs:855:9	F-W25PP-REV-1 unhealed: armed literal still under-covers
+LEXICAL_SUPERSEDED_STAGE_4088	r_rev_w25_ppoll::tests::stage_span_chain_verbatim	src/r_rev_w25_ppoll.rs:600:13	loader.rs missing limit: 4088
+LEXICAL_SUPERSEDED_STAGE_4088	r_rev_w25_rseq::tests::stage_span_rederived	src/r_rev_w25_rseq.rs:409:13	loader.rs missing limit: 4088
+LEXICAL_SUPERSEDED_STAGE_4088	r_rev_w25_scm_rights::tests::stage_span_chain_verbatim	src/r_rev_w25_scm_rights.rs:804:13	loader.rs missing limit: 4088
+LEXICAL_SUPERSEDED_STAGE_4088	r_rev_w25_sendfile::tests::stage_span_dual_sha_honest	src/r_rev_w25_sendfile.rs:366:13	loader.rs missing limit: 4088
+LEXICAL_SUPERSEDED_STAGE_4088	r_rev_w25_statfs::tests::stage_span_chain_verbatim	src/r_rev_w25_statfs.rs:714:9	armed limit not 4077
+INTEGRATOR_TRACK_ROW_CENSUS	r_rev_w25_statx::tests::merge_cascade_healed	src/r_rev_w25_statx.rs:914:9	assertion `left == right` failed: TRACK-U live row count |   left: 1027 |  right: 1026
+LEXICAL_SUPERSEDED_STAGE_4088	r_rev_w25_statx::tests::stage_span_chain_verbatim	src/r_rev_w25_statx.rs:806:9	armed limit not 4081
+LEXICAL_SUPERSEDED_STAGE_4088	r_rev_w25_syncfs::tests::defect_n_w25fs_rev3_graft_mislabels_lane_tip	src/r_rev_w25_syncfs.rs:885:9	assertion failed: loader.contains("limit: 4088")
+LEXICAL_SUPERSEDED_STAGE_4088	r_rev_w25_syncfs::tests::stage_span_chain_verbatim	src/r_rev_w25_syncfs.rs:632:13	loader missing limit: 4088
+LEXICAL_SUPERSEDED_STAGE_4088	r_rev_w25_userfaultfd::tests::defect_C_w25uf_rev1_stage_span_under_armed	src/r_rev_w25_userfaultfd.rs:855:9	F-W25UF-REV-1 unhealed: armed literal still under-covers demand 176
+LEXICAL_SUPERSEDED_STAGE_4088	r_rev_w25_userfaultfd::tests::stage_span_chain_verbatim	src/r_rev_w25_userfaultfd.rs:665:13	loader.rs missing limit: 4088
+LEXICAL_SUPERSEDED_STAGE_4088	r_rev_w25_vfs_links::tests::defect_n_w25vl_rev5_tracku_pin_cell_stale	src/r_rev_w25_vfs_links.rs:1204:9	armed cell moved
+INTEGRATOR_TRACK_ROW_CENSUS	r_rev_w25_vfs_links::tests::defect_n_w25vl_rev6_merge_cascade_misses	src/r_rev_w25_vfs_links.rs:1292:9	assertion `left == right` failed: F-W25VL-REV-6 unhealed: w10 census 1026 != live 1027 |   left: 1026 |  right: 1027
+LEXICAL_SUPERSEDED_STAGE_4088	r_rev_w25_vfs_links::tests::stage_span_chain_verbatim	src/r_rev_w25_vfs_links.rs:756:13	loader missing limit: 4088
+LEXICAL_SUPERSEDED_STAGE_4088	r_rev_w25_xattr::tests::defect_n_w25xa_rev2_loader_clause_dup	src/r_rev_w25_xattr.rs:1049:13	F-2 premise gone: loader missing limit: 4088
+LEXICAL_SUPERSEDED_STAGE_4088	r_rev_w25_xattr::tests::stage_span_chain_verbatim	src/r_rev_w25_xattr.rs:736:13	loader.rs missing limit: 4088
+FROZEN_SCOPE_ALLOWLIST	r_sweep_ext_virtq::tests::t::scope_declared_surfaces	src/r_sweep_ext_virtq.rs:166:17	sweep lane touched undeclared surface docs/tracku/EXT_CFGSPACE_CORRECTNESS.md
+LEXICAL_CFG_CARRIER_COMMIT	r_w21_cf9_reset::tests::reset_map_hygiene	src/r_w21_cf9_reset.rs:148:13	linux_leg lost let _ = gmem_unmap(gmem, *bar3_gpa);
+FROZEN_SCOPE_ALLOWLIST	r_w24_http_complete::tests::lane_scope_is_evidence_only	src/r_w24_http_complete.rs:694:9	lane authored production bytes: init/src/loader.rs | vmm_smoke/src/boot/pcihost.rs | vmm_smoke/src/linux_leg.rs | vmm_smoke/src/pt/barmirror.rs
+LEXICAL_SUPERSEDED_STAGE_4088	r_w25_copy_file_range::tests::stage_span_reaimed	src/r_w25_copy_file_range.rs:765:13	loader.rs missing limit: 4088
+LEXICAL_SUPERSEDED_STAGE_4088	r_w25_fadvise::tests::stage_span_reaimed	src/r_w25_fadvise.rs:568:13	loader.rs missing limit: 4088
+LEXICAL_SUPERSEDED_STAGE_4088	r_w25_fsync_dir::tests::stage_span_reaimed	src/r_w25_fsync_dir.rs:572:13	loader.rs missing limit: 4088
+LEXICAL_SUPERSEDED_STAGE_4088	r_w25_futex::tests::stage_span_reaimed	src/r_w25_futex.rs:588:13	loader.rs missing limit: 4088
+LEXICAL_SUPERSEDED_STAGE_4088	r_w25_handle_at::tests::stage_span_reaimed	src/r_w25_handle_at.rs:911:13	loader.rs missing limit: 4088
+LEXICAL_SUPERSEDED_STAGE_4088	r_w25_madvise::tests::stage_span_reaimed	src/r_w25_madvise.rs:607:13	loader.rs missing limit: 4088
+LEXICAL_SUPERSEDED_STAGE_4088	r_w25_membarrier::tests::stage_span_reaimed	src/r_w25_membarrier.rs:781:13	loader.rs missing limit: 4088
+LEXICAL_SUPERSEDED_STAGE_4088	r_w25_mincore::tests::stage_span_reaimed	src/r_w25_mincore.rs:591:13	loader.rs missing limit: 4088
+LEXICAL_SUPERSEDED_STAGE_4088	r_w25_mount_api::tests::stage_span_reaimed	src/r_w25_mount_api.rs:616:13	loader.rs missing limit: 4088
+LEXICAL_SUPERSEDED_STAGE_4088	r_w25_mremap::tests::stage_span_reaimed	src/r_w25_mremap.rs:691:13	loader.rs missing limit: 4088
+LEXICAL_SUPERSEDED_STAGE_4088	r_w25_netlink_route::tests::stage_span_reaimed	src/r_w25_netlink_route.rs:666:13	loader.rs missing limit: 4088
+LEXICAL_SUPERSEDED_STAGE_4088	r_w25_ppoll::tests::stage_span_reaimed	src/r_w25_ppoll.rs:695:13	loader.rs missing limit: 4088
+LEXICAL_SUPERSEDED_STAGE_4088	r_w25_process_vm::tests::stage_span_reaimed	src/r_w25_process_vm.rs:559:13	loader.rs missing limit: 4088
+LEXICAL_SUPERSEDED_STAGE_4088	r_w25_rseq::tests::stage_span_reaimed	src/r_w25_rseq.rs:709:13	loader.rs missing limit: 4088
+LEXICAL_SUPERSEDED_STAGE_4088	r_w25_sched_affinity::tests::stage_span_reaimed	src/r_w25_sched_affinity.rs:670:13	loader.rs missing limit: 4088
+LEXICAL_SUPERSEDED_STAGE_4088	r_w25_scm_rights::tests::stage_span_reaimed	src/r_w25_scm_rights.rs:661:13	loader.rs missing limit: 4088
+LEXICAL_SUPERSEDED_STAGE_4088	r_w25_sendfile::tests::stage_span_reaimed	src/r_w25_sendfile.rs:683:13	loader.rs missing limit: 4088
+LEXICAL_SUPERSEDED_STAGE_4088	r_w25_statfs::tests::stage_span_reaimed	src/r_w25_statfs.rs:680:13	loader.rs missing limit: 4088
+LEXICAL_SUPERSEDED_STAGE_4088	r_w25_statx::tests::stage_span_reaimed	src/r_w25_statx.rs:845:13	loader.rs missing limit: 4088
+LEXICAL_SUPERSEDED_STAGE_4088	r_w25_syncfs::tests::stage_span_reaimed	src/r_w25_syncfs.rs:602:13	loader.rs missing limit: 4088
+FROZEN_SCOPE_ALLOWLIST	r_w25_vcpu_inject::tests::scope_zero_production_bytes	src/r_w25_vcpu_inject.rs:347:9	production bytes changed under the frozen surface: init/src/loader.rs
+LEXICAL_SUPERSEDED_STAGE_4088	r_w25_vfs_links::tests::stage_span_reaimed	src/r_w25_vfs_links.rs:712:13	loader.rs missing limit: 4088
+
+AMBIENT CENSUS (verbatim):
+EXT-CFGSPACE lexical source census; substring counts include comments.
+kernel/src/pci/ecam.rs: sha256=27ddf5f60ae0969432957a280a81e4633256ecbb781f5c1760a53c9ca03f7c35 unsafe=3 asm!=1 CfgShadow=0 ShadowError=0 BAR_COUNT=0 SLOT_COUNT=0 WriteVerdict=0 DropClass=0
+kernel/src/pci/capchain.rs: sha256=e0607230d05fa2154c8b939f06d59bc120b095c10ff389c21c7f8e82506f0da0 unsafe=6 asm!=0 CfgShadow=0 ShadowError=0 BAR_COUNT=0 SLOT_COUNT=0 WriteVerdict=0 DropClass=0
+kernel/src/pci/device.rs: sha256=0d9213bd700c76bcf313fd57968b51ab74c8a29d109d980192f3eeaa984bce2f unsafe=0 asm!=0 CfgShadow=0 ShadowError=0 BAR_COUNT=0 SLOT_COUNT=0 WriteVerdict=0 DropClass=0
+kernel/src/cap/space.rs: sha256=f87ad71594f2cefaa61499ef0f277227202fea4790a4306d64bb001fdefbfd11 unsafe=36 asm!=1 CfgShadow=0 ShadowError=0 BAR_COUNT=0 SLOT_COUNT=0 WriteVerdict=0 DropClass=0
+kernel/src/platform/iommu_wiring.rs: sha256=df0ebd5d3c40339ef7a25fed5ebb36787eb0681aebef4f828c1bb0d7123ccf36 unsafe=4 asm!=0 CfgShadow=0 ShadowError=0 BAR_COUNT=0 SLOT_COUNT=0 WriteVerdict=0 DropClass=0
+vmm_smoke/src/linux_leg.rs: sha256=3a5755d7065b0b22fb4f83fe5b3089af2d45d1b3645e8cdedbcb850e95f27014 unsafe=57 asm!=1 CfgShadow=0 ShadowError=0 BAR_COUNT=0 SLOT_COUNT=0 WriteVerdict=0 DropClass=0
+vmm_smoke/src/virtio/pci.rs: sha256=74df3cea4b19c5e24b68d8ae0a4efc07f054edb2a89c26936756089d0971e1ca unsafe=1 asm!=0 CfgShadow=0 ShadowError=0 BAR_COUNT=0 SLOT_COUNT=0 WriteVerdict=0 DropClass=0
+vmm_smoke/src/pt/cfgshadow.rs: sha256=6f7a401066ebed4888e3345d783092584114ce04c704b7373aae5c34bebf6518 unsafe=1 asm!=0 CfgShadow=2 ShadowError=18 BAR_COUNT=10 SLOT_COUNT=12 WriteVerdict=27 DropClass=37
+vmm_smoke/src/pt/barmirror.rs: sha256=21064a7348bfb2661a689bfdd4ed1871962f2a01cdbef4922d9fde8e8531745a unsafe=1 asm!=0 CfgShadow=2 ShadowError=0 BAR_COUNT=0 SLOT_COUNT=12 WriteVerdict=0 DropClass=0
+vmm_smoke/src/boot/pcihost.rs: sha256=8f4ba0146ed11bc27b645b34765ad43ea4e5e3cac2883c53b334d3ef55e4c440 unsafe=0 asm!=0 CfgShadow=0 ShadowError=0 BAR_COUNT=0 SLOT_COUNT=0 WriteVerdict=0 DropClass=0
+ambient kernel/src: files=250 unsafe=886 asm!=144
+ambient shared: files=20 unsafe=0 asm!=0
+ambient libveridian: files=6 unsafe=101 asm!=25
+Kernel/shared/libveridian changes versus literal base:
+(zero files; zero bytes)
+TRACK-U | -row census: base=1026 head=1027
+
+Auxiliary ext-virtq manifest: base=27 head=27; stale premise len(i)==26 corrected to exact file-set and SHA256 identity.
+Frozen head gate=f42b44ead6983b69bc89342696a0d91689680999
+
+FINAL SCOPE (verbatim):
+Initial frozen pair and final union validation are distinct bounds.
+Initial paired base=1b4ec7f35c6766dd73931165eafdc6d20f50fe41
+Initial paired head=f42b44ead6983b69bc89342696a0d91689680999
+Final union=9d8f8abce17b5fd8d2444fbb9ba02b9213f7af58
+Final integration parent=33f451b287775706cf941849a29aeb2414b1ff03
+Final core scope versus current integration parent: zero files; zero bytes
+Imported integration VMM census additions versus frozen own-lane cut:
+440	0	vmm_smoke/src/linux_leg.rs
+Current integration TRACK-U row census: base=1030 head=1031 (+1 END row)
+
+Persistent full-gate script (verbatim):
+#!/bin/bash
+cd /workspace/scratch
+. "$HOME/.cargo/env"
+CARGO_INCREMENTAL=0 RUSTFLAGS='-C debuginfo=0' RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/workspace/cfgspace-gate-head CARGO_TARGET_DIR=/workspace/scratch/cfgspace-suite-final cargo test --manifest-path /workspace/cfgspace-gate-head/kernel/tests/r01a-host/Cargo.toml --lib -j1 > /workspace/scratch/cfgspace-suite-head.log 2>&1
+rc=$?
+printf '%s\n' "$rc" > /workspace/scratch/cfgspace-suite-head.exit
+exit "$rc"
+
+Raw byte preservation: base64 decode the text after the raw_sha256= header, then SHA256 must match that header.
+
+VERBATIM TAIL (final readelf -lW):
+
+Elf file type is EXEC (Executable file)
+Entry point 0x47dfd3
+There are 3 program headers, starting at offset 64
+
+Program Headers:
+  Type           Offset   VirtAddr           PhysAddr           FileSiz  MemSiz   Flg Align
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x09e000 0x09e000 R E 0x1000
+  LOAD           0x09f000 0x000000000049e000 0x000000000049e000 0x010928 0x010928 R   0x1000
+  LOAD           0x0b0000 0x00000000004af000 0x00000000004af000 0x00aaf8 0x00aaf8 RW  0x1000
+
+ Section to Segment mapping:
+  Segment Sections...
+   00     .text 
+   01     .echo_srv.text .registry_srv.text .shmem_srv.text .console_srv.text .shell.text .rodata 
+   02     .data .got 
+
+VERBATIM TAIL (final ABI provenance):
+PASS (regen provenance @ 885c0704917b) (amendment-backed drift): 20 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 0752d69abb40) (amendment-backed drift): 28 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 4660f9f89ee1) (amendment-backed drift): 1 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ c6a079d557d3) (amendment-backed drift): 18 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 13b421ac1d6c) (amendment-backed drift): 10 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 50da743d9d5f) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 3553a7e24ba7) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+FAIL: 5 of 110 manifest-touching commit(s) carry uncovered drift
+
+FINAL ASCII/SCOPE gate (verbatim):
+US-ASCII: all new code, added diff lines, doc, evidence logs/text and both cmd sidecars pass.
+Core delta versus literal current integration parent: zero files; zero bytes.
+Source/doc diff --check against current integration parent: pass (evidence logs preserve verbatim whitespace).
+Final rustfmt new products/pin and modified PCI/PT modules: pass.
+Head/final product rustc additionally uses --cfg cfgspace_fidelity; baseline does not. This is recorded by carrier_overlap_admission_present in the hashed input manifest.

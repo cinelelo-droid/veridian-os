@@ -244,3 +244,30 @@ lossless raw bytes and SHA256 are retained in Base64 text files where
 needed. `EXPECTED-RED.log` classifies every newly red pin. Source identity,
 literal scope windows, successor `pub mod ` prefix, sorted admits,
 TRACK-U END row and .gitignore two negations are executable own pins.
+
+## Final current-integration union
+
+Integration advanced to `33f451b287775706cf941849a29aeb2414b1ff03`
+with rseq/perf-event/bpf census additions while gates ran. Actual final
+union merge: `9d8f8abce17b5fd8d2444fbb9ba02b9213f7af58`. FEATURED
+agent.ld ELF has LOAD pages 158+17+11=186, +16 stack +DDENV = demand
+203. Current inherited band 3888..4091 covers it exactly, so HOLD 4091;
+no final re-arm. SHA256
+`53ef23c5fd4d5dffb3b9a53c4f71ba95df334f3cd8ee73091125403f6d0e88be`.
+The original 201/4089 clause is preserved on the superset mega-line as
+historical provenance. `elf-final-{build,readelf,span}.log` records the
+actual merged tree, not arithmetic added across lane measurements.
+
+The full paired gate is frozen at original base `1b4ec7f35` versus
+`f42b44ead`: head 11888 passed, 1023 failed, 19 ignored; base 11951
+passed, 941 failed, 19 ignored. All 95 new reds are classified: 34 frozen
+scope allowlists, 51 superseded staging literals, 4 BAR/probe lexical
+pins, 2 carrier-commit lexical pins, 3 integrator TRACK-U census cascades,
+and 1 native F-CFG-8 fixed-state pin. No new positional END-admit failure.
+The 13 resolved failures all come from the corrected ext-virtq source
+manifest oracle. Final union validation re-executes cfg products and own
+pins; the full suite numbers above are scoped to their immutable frozen
+commits, not represented as a new full-suite run on the later union.
+Imported integration evidence has pre-existing whitespace/Unicode;
+source/ASCII checks and new evidence apply to this lane delta against its
+current integration parent. Imported logs are preserved without edits.

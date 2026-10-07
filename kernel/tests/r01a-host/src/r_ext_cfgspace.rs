@@ -357,11 +357,20 @@ mod tests {
             .unwrap()
             .parse()
             .unwrap();
-        assert!(armed >= 3888 + 201);
+        let evidence = source("kernel/logs/ext-cfgspace/elf-final-span.log");
+        let field = |name: &str| {
+            evidence
+                .lines()
+                .find_map(|l| l.strip_prefix(&format!("{name}=")))
+                .unwrap()
+        };
+        let demand: u64 = field("demand").parse().unwrap();
+        let pages: u64 = field("PT_LOAD_pages").parse().unwrap();
+        assert_eq!(demand, pages + 16 + 1);
+        assert!(armed >= 3888 + demand && armed <= 4096);
         assert!(mega.contains("ext-cfgspace union"));
-        let evidence = source("kernel/logs/ext-cfgspace/elf-union-span.log");
-        assert!(evidence.contains("demand=201"));
-        assert!(evidence.contains("union_merge=fe67b5034736e64da6e1b7b8e7c7467a16682c79"));
+        assert!(mega.contains("ext-cfgspace final union"));
+        assert!(mega.contains(field("union_merge")));
     }
     #[test]
     fn bookkeeping_successor_prefix_and_honest_carrier_bound() {

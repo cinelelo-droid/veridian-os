@@ -1,0 +1,4 @@
+impl W12PciDev<'_, '_> {: standalone rustfmt byte-identical
+fn w12_cfg_write(: standalone rustfmt byte-identical
+fn w11_cfg_write(: standalone rustfmt byte-identical
+Untouched inherited carrier and loader lines are outside the formatting gate.

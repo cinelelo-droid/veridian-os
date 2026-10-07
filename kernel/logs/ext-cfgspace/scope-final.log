@@ -1,0 +1,9 @@
+Initial frozen pair and final union validation are distinct bounds.
+Initial paired base=1b4ec7f35c6766dd73931165eafdc6d20f50fe41
+Initial paired head=f42b44ead6983b69bc89342696a0d91689680999
+Final union=9d8f8abce17b5fd8d2444fbb9ba02b9213f7af58
+Final integration parent=33f451b287775706cf941849a29aeb2414b1ff03
+Final core scope versus current integration parent: zero files; zero bytes
+Imported integration VMM census additions versus frozen own-lane cut:
+440	0	vmm_smoke/src/linux_leg.rs
+Current integration TRACK-U row census: base=1030 head=1031 (+1 END row)
