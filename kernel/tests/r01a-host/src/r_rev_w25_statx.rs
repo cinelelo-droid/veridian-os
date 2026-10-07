@@ -803,7 +803,7 @@ mod tests {
     fn stage_span_chain_verbatim() {
         let loader = read_anchor(LOADER);
         assert!(loader.contains("base: 3888"), "armed base moved");
-        assert!(loader.contains("limit: 4080"), "armed limit not 4080");
+        assert!(loader.contains("limit: 4081"), "armed limit not 4081"); //heal (integrator, w25-sched-affinity union tip): armed literal superseded 4080 -> 4081 at the sched-affinity FEATURED re-measure (176 PT_LOAD 149+16+11 = demand 193, sha 053fb5a0 on the merged tree) */
         // Both clause figures: the lane-tree record and the
         // merged-tip integrator record live in the mega-line.
         assert!(
@@ -911,7 +911,7 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(live, 1006, "TRACK-U live row count"); // 1005 + this lane's END row
+        assert_eq!(live, 1008, "TRACK-U live row count"); // 1007 + this lane's END row
         // heal (integrator, rev-w25-statx union): live count
         // re-derived post-union -- the lane's literal predicted
         // 1005 on its pre-heal base; the sendfile END row already
