@@ -88,7 +88,20 @@ mod tests {
     /// `git merge-base HEAD origin/wave1/integration`: the
     /// integration tip this lane lands on (the
     /// rev-w25-mempolicy merge itself).
-    const MERGE_BASE: &str = "755ac52c901c1b75b3877d9391ad686c5946de1e";
+    /// Re-aim (integrator, union): pinned to the union's
+    /// immediate parent -- sched-attr + pkeys landed between
+    /// dispatch and merge, so on the merged tree the live
+    /// merge-base is the pkeys merge `b0b3b029c`, not the
+    /// lane's dispatch base `755ac52c9`. The scope window
+    /// still covers only this lane's content tip.
+    const MERGE_BASE: &str = "b0b3b029c58a970e6448d0bf4eb9004767ad2923";
+    /// Re-aim (integrator, union): the scope/ASCII diff
+    /// windows pin the lane's own commit range
+    /// `BASE_SHA..LANE_HEAD` so union grafts landing later
+    /// (sched-attr/pkeys merges) never enter the window --
+    /// same class as the cfg8-fixes LANE_HEAD heal.
+    const BASE_SHA: &str = "755ac52c901c1b75b3877d9391ad686c5946de1e";
+    const LANE_HEAD: &str = "6fe467ea074af1d844aaabd03a015b86bbea6e58";
 
     /// The `| <lane> |` row of the TRACK-U ledger.
     fn tracker_row<'a>(tracker: &'a str, lane: &str) -> &'a str {
@@ -109,9 +122,15 @@ mod tests {
         String::from_utf8_lossy(&out.stdout).trim().to_string()
     }
 
-    /// `git diff --name-only <base>..HEAD -- <paths...>`.
+    /// `git diff --name-only <range> -- <paths...>`; a plain
+    /// sha means `<base>..HEAD`, a `a..b` string is used
+    /// verbatim (the union-pinned lane window).
     fn diff_names(base: &str, paths: &[&str]) -> Vec<String> {
-        let range = format!("{base}..HEAD");
+        let range = if base.contains("..") {
+            base.to_string()
+        } else {
+            format!("{base}..HEAD")
+        };
         let mut args = vec!["diff", "--name-only", range.as_str(), "--"];
         args.extend(paths);
         let out = Command::new("git")
@@ -126,9 +145,14 @@ mod tests {
             .collect()
     }
 
-    /// `git diff <base>..HEAD -- <path>` (full text).
+    /// `git diff <range> -- <path>` (full text); same
+    /// base-vs-range convention as `diff_names`.
     fn diff_text(base: &str, path: &str) -> String {
-        let range = format!("{base}..HEAD");
+        let range = if base.contains("..") {
+            base.to_string()
+        } else {
+            format!("{base}..HEAD")
+        };
         let out = Command::new("git")
             .args(["diff", range.as_str(), "--", path])
             .current_dir(repo_root())
@@ -443,6 +467,8 @@ mod tests {
             base, MERGE_BASE,
             "merge-base drifted off the lane's pinned base sha"
         );
+        let window = format!("{BASE_SHA}..{LANE_HEAD}");
+        let base = window.as_str();
         for scope in [
             "kernel/src",
             "shared",
@@ -451,7 +477,7 @@ mod tests {
             "vmm_smoke",
             "init",
         ] {
-            let names = diff_names(&base, &[scope]);
+            let names = diff_names(base, &[scope]);
             assert!(
                 names.is_empty(),
                 "corr lane authored bytes in {scope}: {names:?}"
@@ -461,20 +487,20 @@ mod tests {
         // changed line is a comment line or one of the mbd
         // capture/assertion lines -- no syscall-site or
         // mark-emission bytes move.
-        let mut tools = diff_names(&base, &["tools"]);
+        let mut tools = diff_names(base, &["tools"]);
         tools.sort();
         assert_eq!(
             tools,
             vec![INIT_C.to_string(), UART_H.to_string()],
             "tools delta must be exactly init.c + uart.h"
         );
-        for line in diff_payload(&diff_text(&base, UART_H), '-') {
+        for line in diff_payload(&diff_text(base, UART_H), '-') {
             assert!(
                 line.trim_start().starts_with('*'),
                 "uart.h heal removed a non-comment line: {line}"
             );
         }
-        let init_diff = diff_text(&base, INIT_C);
+        let init_diff = diff_text(base, INIT_C);
         for line in diff_payload(&init_diff, '-') {
             let t = line.trim_start();
             assert!(
@@ -493,7 +519,7 @@ mod tests {
         }
         // TRACKER touched only the two mempolicy rows
         // (added blank separator lines are neutral).
-        let tr_diff = diff_text(&base, TRACKER);
+        let tr_diff = diff_text(base, TRACKER);
         for sign in ['+', '-'] {
             for line in diff_payload(&tr_diff, sign) {
                 assert!(
@@ -506,7 +532,7 @@ mod tests {
         }
         // lib.rs touched only the mempolicy ROWS re-seat /
         // admits and the END decl block.
-        for line in diff_payload(&diff_text(&base, LIB_RS), '-') {
+        for line in diff_payload(&diff_text(base, LIB_RS), '-') {
             let t = line.trim();
             assert!(
                 t.contains("w25-mempolicy") || t.contains("w25-memfd-seal"),
@@ -514,14 +540,14 @@ mod tests {
             );
         }
         // The review doc is append-only.
-        let rv_diff = diff_text(&base, REVIEW_DOC);
+        let rv_diff = diff_text(base, REVIEW_DOC);
         assert!(
             diff_payload(&rv_diff, '-').is_empty(),
             "review doc is not append-only"
         );
         // And the frozen pin files were never edited.
         assert!(
-            diff_names(&base, &["kernel/tests/r01a-host/src"])
+            diff_names(base, &["kernel/tests/r01a-host/src"])
                 .iter()
                 .all(|f| f == SELF_RS || f == LIB_RS),
             "corr lane edited a pin file other than its own"
@@ -543,7 +569,7 @@ mod tests {
             UART_H,
             PROBE,
         ];
-        for f in diff_names(&base, &[]) {
+        for f in diff_names(base, &[]) {
             assert!(
                 declared.contains(&f.as_str()) || f.starts_with("kernel/logs/corr-w25-mempolicy/"),
                 "undeclared file in the lane delta: {f}"
@@ -616,9 +642,9 @@ mod tests {
         ] {
             assert!(read_anchor(path).is_ascii(), "non-ASCII in {path}");
         }
-        let base = merge_base();
+        let window = format!("{BASE_SHA}..{LANE_HEAD}");
         for path in [TRACKER, LIB_RS, GITIGNORE, REVIEW_DOC, LANE_DOC] {
-            for line in diff_payload(&diff_text(&base, path), '+') {
+            for line in diff_payload(&diff_text(&window, path), '+') {
                 assert!(line.is_ascii(), "non-ASCII authored line in {path}");
             }
         }
