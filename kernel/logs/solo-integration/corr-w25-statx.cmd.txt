@@ -103,20 +103,55 @@ SURFACES (declared):
     doc findings verbatim.
 
 GATES (verbatim tails):
-  PENDING -- patched with the real run numbers below.
-
   * `cargo +nightly-2026-09-02 check -p vmm_smoke
     --target x86_64-unknown-none --features
-    w22-virtio-console`: PENDING.
-  * `cargo +nightly-2026-09-02 check -p init`: PENDING.
-  * paired base-vs-head `r01a-host --lib`: PENDING
-    (expected: the five defect_n_w25tx_rev* pins FAILED
-    at base -> ok at head; sibling frozen-scope /
-    self-purity + END-row census cascade classes
-    head-only, integrator-owned).
-  * `bash tools/check-abi-freeze.sh`: PENDING.
+    w22-virtio-console`: PASS (Finished `dev` profile
+    in 19.45s; 3 pre-existing warnings).
+  * `cargo +nightly-2026-09-02 check -p init`: PASS
+    (Finished `dev` profile in 14.29s; 2 pre-existing
+    warnings).
+  * paired base-vs-head `r01a-host --lib`
+    (RUST_MIN_STACK=16777216 + R01A_HOST_REPO_ROOT=<wt>
+    + isolated CARGO_TARGET_DIR, cd /tmp):
+    base 4434f9cef (/tmp/corr-statx-base): 11767 passed,
+      925 failed, 19 ignored (1544.47s).
+    head 61e81d6f3 (this lane): 11736 passed, 964
+      failed, 19 ignored (1259.91s).
+    comm attribution (kernel/logs/corr-w25-statx/
+    suite-failed-diff.txt):
+      base-only (healed by this lane), 5:
+        r_rev_w25_statx::tests::defect_n_w25tx_rev1_doc_fail_skip_falsified
+        r_rev_w25_statx::tests::defect_n_w25tx_rev2_stage_count_26
+        r_rev_w25_statx::tests::defect_n_w25tx_rev3_pin_lr_readlink_mislabel
+        r_rev_w25_statx::tests::defect_n_w25tx_rev4_doc_ledger_readlink_pipe
+        r_rev_w25_statx::tests::defect_n_w25tx_rev5_pack_comment_full_mask
+      head-only (sibling frozen-scope/self-purity walls
+        seeing the new MODS/ROWS/END-row/lib.rs/tools
+        bytes + END-row census + merge-cascade classes,
+        integrator-owned, sanctioned -- the same classes
+        corr-w25-statfs recorded), 44; own pins
+        `r_corr_w25_statx::*` green at head (8/8 --
+        corr_bookkeeping flips on this evidence commit
+        itself) -- incl. the cascades this lane's +1 END
+        row re-arms (`r_w10_guest_tick::
+        evidence_and_bookkeeping` + `r_rev_w10_guest_tick::
+        rev_bookkeeping_end_and_census`,
+        `r_rev_w25_statx::merge_cascade_healed`, the
+        w25fs/w25vl merge-cascade defect pins + their
+        integrator_healed corr pins) -- all
+        integrator-owned, green at base.
+        defect flips scoped in defect-flip-scoped.txt.
+  * `bash tools/check-abi-freeze.sh`: PASS -- no
+    manifest-touching commits since latest gated
+    manifest commit 3553a7e24ba7; 8 drifted row(s)
+    covered by 1 amendment marker(s); frozen surface
+    identical to committed manifest (regen provenance
+    verified) -- record surfaces + comment-only prose
+    edits carry no ABI bytes.
   * `rustfmt --edition 2021
     kernel/tests/r01a-host/src/r_corr_w25_statx.rs`:
-    PENDING.
+    clean.
   * US-ASCII scan on every authored/appended surface:
-    PENDING.
+    clean (pin file, corr doc, sidecar, review addendum,
+    lane doc, impl sidecar, impl pin, pack script;
+    TRACKER + lib.rs + .gitignore added lines all ASCII).

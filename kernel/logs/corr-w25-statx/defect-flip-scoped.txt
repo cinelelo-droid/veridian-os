@@ -1,0 +1,5 @@
+r_rev_w25_statx::tests::defect_n_w25tx_rev1_doc_fail_skip_falsified
+r_rev_w25_statx::tests::defect_n_w25tx_rev2_stage_count_26
+r_rev_w25_statx::tests::defect_n_w25tx_rev3_pin_lr_readlink_mislabel
+r_rev_w25_statx::tests::defect_n_w25tx_rev4_doc_ledger_readlink_pipe
+r_rev_w25_statx::tests::defect_n_w25tx_rev5_pack_comment_full_mask
