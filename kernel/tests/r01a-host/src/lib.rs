@@ -12481,6 +12481,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_acpi_poweroff", /* Re-aim (w25-acpi-poweroff): this lane's pin mod admitted sorted */
 
         "r_w25_blk_write_path", /* Re-aim (w25-blk-write-path): this lane's pin mod admitted sorted */
+        "r_w25_bpf", /* Re-aim (w25-bpf): this lane's pin mod admitted sorted */
         "r_w25_cap_prctl", /* Re-aim (w25-cap-prctl): this lane's pin mod admitted sorted */
         "r_w25_chroot_pivot", /* Re-aim (w25-chroot-pivot): this lane's pin mod admitted sorted */
         "r_w25_clone3", /* Re-aim (w25-clone3): this lane's pin mod admitted sorted */
@@ -13523,6 +13524,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-acpi-poweroff-rev |", /* Re-aim (rev-w25-acpi-poweroff): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
         "| w25-blk-write-path-rev |", /* Re-aim (rev-w25-blk-write-path): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-bpf |", /* Re-aim (w25-bpf): this lane's ledger row admitted sorted */
         "| w25-cap-prctl |", /* Re-aim (w25-cap-prctl): this lane's ledger row admitted sorted */
         "| w25-cap-prctl-rev |", /* Re-aim (rev-w25-cap-prctl): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-cap-prctl |", /* Re-aim (corr-w25-cap-prctl): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -27239,3 +27241,20 @@ pub mod r_w25_iommu2_fixes;
 // the successor_admits hatch.
 /* Re-aim (rev-w25-mincore): this lane's END decl */
 pub mod r_rev_w25_mincore;
+
+// Lane `w25-bpf`: the bpf(2) object door -- map create /
+// elem ops / bpffs pin / prog load / PROG_TEST_RUN measured
+// in the KVM-carried guest for the first time (nr 321 was
+// never called anywhere in the corpus). Persona
+// tools/linux-guest/src/w25-bpf-init.c over
+// w25-bpf-uart.h on the shared w25-proc/pt doors; pack
+// tools/linux-guest/pack-w25-bpf-initramfs.sh; census
+// machinery in vmm_smoke/src/linux_leg.rs; pins in
+// kernel/tests/r01a-host/src/r_w25_bpf.rs; doc
+// docs/tracku/W25_BPF.md; sidecar
+// kernel/logs/solo-integration/w25-bpf.cmd.txt; evidence
+// kernel/logs/w25-bpf/. TRACK-U +1 END row | w25-bpf |.
+// Decl at END -- every prior END-reaching reader carries
+// the successor_admits hatch.
+/* Re-aim (w25-bpf): this lane's END decl */
+pub mod r_w25_bpf;

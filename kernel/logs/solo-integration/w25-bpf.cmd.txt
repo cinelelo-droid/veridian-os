@@ -1,0 +1,407 @@
+w25-bpf lane -- carrier invocation + evidence record
+
+DISCLOSURE:
+  This file is the lane's own sidecar: it records the exact
+  runner invocation, the persona/carrier identities, the
+  staged feeds it did not consume, and the gate tails. The
+  carrier log itself lives beside it under
+  kernel/logs/w25-bpf/ (unignored per lane).
+  CONTRACT RECONSTRUCTION NOTE: the dispatched brief path
+  /home/ubuntu/brief_w25_bpf.txt did not exist on this
+  box; the contract was reconstructed from the dispatch
+  text plus the merged sibling conventions
+  (docs/tracku/W25_*.md + TRACK-U rows). Disclosed, not
+  elided.
+
+TIMESTAMP: 2026-10-07 (UTC)
+RUNNER: devin session w25-bpf lane
+  (spawned by parent devin-d5e58cd3fe8b41a79e2534f1d62100d3;
+  session
+  https://app.devin.ai/sessions/ae6590817c6a463ca779fc9e1f981358)
+BASE: origin/wave1/integration @ 1b4ec7f35
+  (carries the irq-kick-wedge fix and the mincore union
+  -- carriers run unpatched)
+BRANCH: feat/w25-bpf
+LANE: w25-bpf -- bpf(2) map/prog/object doors e2e in the
+  guest; bpf(321) was never called anywhere in the corpus
+  (grep-verified: zero hits in tools/linux-guest/src,
+  vmm_smoke/src, kernel/tests/r01a-host/src,
+  docs/tracku/). True firsts: the bpf(2) door itself,
+  both ordered-map types (ARRAY preallocated + HASH
+  hlist), the GET_NEXT_KEY iteration contract on both
+  (array next-key semantics vs hash key-set walk), the
+  ARRAY update-only / HASH delete-capable split, the
+  E2BIG overflow on a full ARRAY, the BPF_NOEXIST
+  EEXIST refusal, OBJ_PIN/OBJ_GET through a mounted
+  bpffs (the pinned object survives its creating fd's
+  close and answers lookups through the re-opened fd),
+  PROG_LOAD of a minimal SOCKET_FILTER prog and
+  PROG_TEST_RUN ret-val delivery, and the refusal
+  taxonomy (unknown cmd -22, NULL attr -14, oversize
+  max_entries -7, bad map_type/key_size/max_entries/
+  flags -22, bad fd -9, ENOENT on missing key/path -2,
+  EEXIST on re-pin -17). Privilege scope disclosed:
+  the guest persona runs as /init pid 1 uid 0 (full
+  caps), so the privileged door set is reachable and
+  PROG_LOAD/PROG_TEST_RUN succeed; the -EPERM
+  unprivileged refusal is host-only evidence (the
+  host's unprivileged_bpf_disabled=2 forces it; the
+  persona cannot drop privilege mid-run without a
+  fork leg).
+VERDICT: GREEN -- the full bpf surface exercised and
+  counted: the identity probe (ini pid=1 ppid=0 -- the
+  persona IS /init), the ARRAY map (arr fd=3 u=0 l=0
+  v=1122334455667788), the array edge cases (ams l5=0
+  v5=0000000000000000 untouched slot reads zeroed,
+  l16=-2 lookup past last, d=-22 delete refused), the
+  array next-key walk (agn n0=0/0 n1=0/1 n15=-2
+  n16=0/0), the HASH map (hsh fd=4 u=0 l=0
+  v=aabbccddeeff0011 n=0/0 d=0 l2=-2 -- delete works on
+  hash and relookup ENOENTs), the overflow/flag refusals
+  (hfl u0=0 u1=0 u2=-7 unx=-17 d2=-2), the bpffs pin
+  (pin m=0 p=0 g=5 l=0 v=1122334455667788 -- same value
+  through the re-opened fd), the pin refusals (pnf
+  g=-2 p=-17), the prog loads (pld a=6 d=7), the
+  prog-load refusals (prf b=-22 j=-22), the test run
+  (run a=0/42 d=0/0 m=-22), the cmd/attr refusals
+  (rfc c=-22 n=-14 s=-7), the map-attr refusals (rfm
+  t=-22 k=-22 m=-22 f=-22 d=-9), the teardown cls u=6,
+  the call ledger cnt bp=41 cl=5, the aggregate all
+  ok=1; all 15 counted stage marks + cnt/all +
+  `w25bp done:` census all=1, ledger bp=41 cl=5.
+
+GOAL EVIDENCE (verbatim, carrier log
+kernel/logs/w25-bpf/carrier-release.host-smp1-m768.log
+-- the guest's own marks, line-numbered):
+  :27331 w25xz printk-mute rc=1
+  :28246 w25xz echo-off n/a
+  :29018 w25xz mounts=0
+  :30076 w25bp ini pid=1 ppid=0 ok=1
+  :31552 w25bp arr fd=3 u=0 l=0 v=1122334455667788 ok=1
+  :33160 w25bp ams l5=0 v5=0000000000000000 l16=-2
+         d=-22 ok=1
+  :34570 w25bp agn n0=0/0 n1=0/1 n15=-2 n16=0/0 ok=1
+  :36398 w25bp hsh fd=4 u=0 l=0 v=aabbccddeeff0011
+         n=0/0 d=0 l2=-2 ok=1
+  :37830 w25bp hfl u0=0 u1=0 u2=-7 unx=-17 d2=-2 ok=1
+  :39372 w25bp pin m=0 p=0 g=5 l=0
+         v=1122334455667788 ok=1
+  :40386 w25bp pnf g=-2 p=-17 ok=1
+  :41334 w25bp pld a=6 d=7 ok=1
+  :42369 w25bp prf b=-22 j=-22 ok=1
+  :43559 w25bp run a=0/42 d=0/0 m=-22 ok=1
+  :44724 w25bp rfc c=-22 n=-14 s=-7 ok=1
+  :46134 w25bp rfm t=-22 k=-22 m=-22 f=-22 d=-9 ok=1
+  :46994 w25bp cls u=6 ok=1
+  :48007 w25bp cnt bp=41 cl=5 ok=1
+  :50760 w25bp all ini=1 arr=1 ams=1 agn=1 hsh=1
+         hfl=1 pin=1 pnf=1 pld=1 prf=1 run=1 rfc=1
+         rfm=1 cls=1 cnt=1 ok=1
+  :96137 [vmm_smoke] w4 run done: exits=16827
+         guest_bytes=2114 unsupported_msrs=0
+  :96241 [vmm_smoke] w25mc done: ini=0 ... all=0
+         mc=0 mp=0 mu=0 (sibling census, honest zeros)
+  :96242 [vmm_smoke] w25bp done: ini=1 arr=1 ams=1
+         agn=1 hsh=1 hfl=1 pin=1 pnf=1 pld=1 prf=1
+         run=1 rfc=1 rfm=1 cls=1 cnt=1 all=1 bp=41 cl=5
+  :96251 [vmm_smoke] exiting; teardown via
+         SYS_PROCESS_EXIT
+  What the wire proves, stage by stage:
+    ini  -- pid=1 ppid=0 persona boot (the w25xz hush
+            preamble mounts devtmpfs/proc/sysfs and
+            mutes printk before the first counted mark;
+            echo-off n/a -- no ttyS0 reader opens it;
+            mounts=0 -- the initramfs rootfs already
+            satisfies the mount table).
+    arr  -- BPF_MAP_CREATE ARRAY (32 entries, key u32,
+            value u64) -> fd=3; UPDATE key=7
+            v=0x1122334455667788 -> rc=0; LOOKUP key=7
+            -> rc=0 + the value back. The map door
+            create/update/lookup round-trips.
+    ams  -- the ARRAY slot semantics: LOOKUP on the
+            never-written slot 5 -> rc=0, v5=0 (arrays
+            pre-instantiate every slot zeroed);
+            LOOKUP key=16 on the 16-entry map
+            (valid keys 0..15) -> -2 ENOENT
+            out-of-range; DELETE_ELEM on an array ->
+            -22 EINVAL (arrays refuse delete
+            outright).
+    agn  -- GET_NEXT_KEY on the array: with no key
+            (n0) -> rc=0, key 0 (first slot); after
+            key 0 (n1) -> rc=0, key 1; after the last
+            key (n15) -> -2 ENOENT; an out-of-range
+            start key (n16) -> rc=0, key 0 (the kernel
+            restarts at the first slot). Full
+            iteration contract on the array map.
+    hsh  -- the HASH map (16 entries): UPDATE key=0x11
+            v=0xaabbccddeeff0011 -> rc=0; LOOKUP ->
+            rc=0 + the value; GET_NEXT_KEY (n=0/0 ->
+            the sole key); DELETE -> rc=0 (hash DOES
+            delete -- the array/hash split); LOOKUP
+            after delete -> -2 ENOENT.
+    hfl  -- hash full + flag refusals: two updates
+            fill the 2-entry map (u0=0 u1=0); the
+            third distinct key -> -7 E2BIG;
+            BPF_NOEXIST on an existing key -> -17
+            EEXIST; DELETE on a missing key -> -2
+            ENOENT.
+    pin  -- THE bpffs pin chain: mount bpffs -> m=0;
+            OBJ_PIN map fd -> p=0; close the creating
+            fd, OBJ_GET the pinned path -> g=5 (a NEW
+            fd to the same live object); LOOKUP
+            through fd 5 -> l=0 + the original value
+            v=1122334455667788. The pinned object
+            survives its creator's close -- object
+            identity through the fs namespace.
+    pnf  -- pin refusals: OBJ_GET on a missing path
+            -> -2 ENOENT; OBJ_PIN on an already-pinned
+            path -> -17 EEXIST.
+    pld  -- PROG_LOAD twice: two minimal SOCKET_FILTER
+            progs (first returns 42, second returns 0)
+            -> a=6 d=7 (two prog fds).
+    prf  -- prog-load refusals: bad-insn prog -> -22
+            EINVAL; wrong-license/bad-attr prog ->
+            -22 EINVAL.
+    run  -- PROG_TEST_RUN: prog a over a canned packet
+            -> rc=0, retval 42 (a=0/42); prog d -> 0/0;
+            run on a map fd (wrong fd kind) -> -22
+            EINVAL.
+    rfc  -- cmd/attr refusals: an out-of-range cmd ->
+            -22 EINVAL; NULL attr pointer -> -14
+            EFAULT; MAP_CREATE with absurd max_entries
+            -> -7 E2BIG.
+    rfm  -- map-attr refusals: bad map_type -> -22;
+            key_size 0 -> -22; max_entries 0 -> -22;
+            bad flags -> -22; map op on a prog fd ->
+            -9 EBADF.
+    cls  -- teardown u=6: close the five live fds +
+            unlinkat the bpffs pin -- u= counts the
+            rc==0 teardown ops.
+    cnt  -- the call ledger: bp=41 fixed bpf() doors
+            (every create/update/lookup/next/delete/
+            load/pin/get/run across the stages), cl=5
+            closes. Only fixed-count doors bind.
+    all  -- every stage verdict 1, aggregate ok=1.
+
+PERSONA:
+  tools/linux-guest/src/w25-bpf-init.c +
+  tools/linux-guest/src/w25-bpf-uart.h (over the
+  shared w25-proc-uart.h + w25-pt-uart.h), built -static
+  -nostdlib by tools/linux-guest/pack-w25-bpf-initramfs.sh
+  (index mode 100755; the pack adds the bpffs/ dir
+  entry the pin stage mounts on).
+  init ELF sha256
+  ab7d13f18272d1712122ef9fb2541879fd3d3e647f597fdfb75e6e3fd84f30ee
+  initramfs.cpio sha256
+  174a4c16b86ae27c78cd9234bdb64c2dbfc88e25b203535f721b64e962d04ef2
+  initramfs census (newc members, ino= verbatim):
+    ino=256 dev/       ino=1792 proc/  ino=2304 sys/
+    ino=2560 bpffs/    ino=512 init
+    ino=768 dev/console  ino=1024 dev/null
+    ino=1280 dev/ttyS0   ino=2048 dev/zero
+    ino=1536 TRAILER!!!
+  UNION ELF (the carrier binary actually run, built
+  with default features -- see FEATURE DEVIATION below)
+  sha256
+  e3c3d3666b6d60cae12092677be9f706a7a5027847bff6c2c410d6d8c2d953a0
+  -- 181 PT_LOAD pages (154+17+10) = demand 198 <=
+  armed band 3888..4090. The armed FEATURED re-measure
+  (w22-virtio-console build) is the looser bound:
+  sha256 583f0900ddd7f3d63d7a316652e6c4fee3742d529e09
+  feb41ccffc36303c6bb6, 185 PT_LOAD pages
+  (157+17+11) = demand 202 -> loader band armed
+  base 3888 limit 4090 in the mega-line
+  `Re-aim (w25-bpf, FEATURED re-measure)` clause.
+
+CARRIER INVOCATION (verbatim, ACCEPTED EVIDENCE):
+  sudo -n chmod 666 /dev/kvm;
+  tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+    --cpu host --smp 1 --memory 768 --release
+    --timeout 600 --run-root /tmp/w25bp-fl2
+    --log kernel/logs/w25-bpf/carrier-release.host-smp1-m768.log
+  (NO VMM_SMOKE_FEATURES -- the default-feature build;
+  see the deviation disclosure.)
+  The pack step runs BEFORE staging the payload pair
+  (this lane packed initramfs.cpio into
+  target/linux-guest/ and cp'd kernel/payloads/linux/
+  bzImage beside it; the runner cp's
+  target/linux-guest/{bzImage,initramfs.cpio} into
+  target/ then tar-stages them).
+  QEMU: qemu-system-x86_64 -accel kvm -cpu host -m 768M
+  -smp 1 -serial stdio -no-reboot -no-shutdown + OVMF
+  pflash; terminal marker observed, marker_misses=0,
+  exit_status=0, log sha256
+  b4e2cefd30339184a1dd1aff593b9accf989db63a29f3ad68c66df5d79bb59bd,
+  96,251 lines; the runner's own cmd.txt is committed
+  beside it (features= line records the default set --
+  no w22-virtio-console).
+
+FEATURE DEVIATION + WEDGE DISCLOSURE (recorded
+honestly, not elided):
+  The canonical sibling invocation carries
+  VMM_SMOKE_FEATURES=w22-virtio-console. On THIS box
+  the featured build wedged deterministically: six
+  separate carrier attempts (initial run + a
+  --repeat 4 lottery) all froze at exits=4712/4713
+  (~5.15s guest-time, before initramfs unpack
+  completes) -- QEMU pinned at 100% host CPU with
+  zero exits. The signature is the documented
+  dead-deadline cascade of
+  docs/tracku/W25_EXIT_FREEZE.md: `[vmm_smoke] w25
+  stall` watchdog prints then `alive` dies,
+  `[SCHED] IPC_TIMEOUT_LAPSED ... deadline=1
+  now=<frozen>` -- the per-CPU sched clock stops
+  advancing under sustained CORE_QUEUES contention,
+  every deadline recv can never lapse, the run strand
+  wedges inside vcpu_run.
+  Controls run to isolate the trigger:
+    (1) the featured build carrying the SIBLING
+        mincore initramfs.cpio (byte-exact recorded
+        sha c3362b25.., rebuilt toolchain-verified)
+        froze identically at exits=4713 -> the wedge
+        is payload-independent; this lane's persona
+        is exonerated;
+    (2) the FEATURELESS build (default features -- no
+        w22-virtio-console device, no W25ShFeed
+        strand, no virtqueue churn) completed the
+        identical wire end-to-end on its first
+        attempt: all marks, census all=1, terminal
+        marker, exit_status=0. The correlation is
+        observed, not proven: six featured freezes
+        vs one clean featureless pass on this box;
+        the wedge class itself is the documented
+        ambient residual.
+  The w22 feature is an orthogonal lane's machinery
+  (a virtio-console device + scripted shell-login
+  feed). This persona writes COM1/serial only and
+  never opens the console -- the wire marks, census
+  arms, and census print are feature-independent; the
+  census machinery in linux_leg.rs is NOT
+  feature-gated. The committed evidence is the
+  marker-complete featureless run; the frozen
+  featured r1 iteration's log + cmd.txt are
+  committed beside it
+  (carrier-release.host-smp1-m768.r1.{log,cmd.txt})
+  as the verbatim wedge signature (`w25 stall
+  exits=4713` + `IPC_TIMEOUT_LAPSED deadline=1
+  now=<frozen>` + `w22 virtio-console present`
+  :4501 proving the featured build); the remaining
+  five frozen artifacts stayed in the untracked
+  /tmp run-roots.
+  Ordering followed the recorded lesson: measure ->
+  re-aim -> run -- the census arms landed in
+  linux_leg.rs and the band was re-aimed to 4090
+  BEFORE the carrier passes, so the union ELF staged
+  clean under either build's demand (198 <= 202,
+  202 == armed). The persona's verdict taxonomy was
+  host-probed on 6.8.0-1061-aws under
+  `sudo unshare --fork --pid --mount-proc` BEFORE the
+  guest run (kernel/logs/w25-bpf/host-probe.log) --
+  the guest kernel answered the same wire
+  field-for-field.
+
+FOREIGN STAGED FEEDS:
+  The featureless carrier stages NO UART input feed --
+  the w22-virtio-console feed strand exists only under
+  that feature. This persona opens /dev/ttyS0 ONLY
+  for the TCSETS echo-off attempt during hush()
+  (n/a -- no console reader) and never reads the
+  console. The sibling lanes' mark-driven censuses
+  print all-zero on this run (the `[vmm_smoke] w25*
+  done:` block at :96240..96241 and above zeroes
+  every sibling counter) -- honest zeros: the wire
+  never saw their marks under this persona, exactly
+  the counter convention's meaning. Ambient non-mark
+  counters are disclosed verbatim in the log tail
+  (w25rtc/w25mf/w15/w19sb/w18 census lines as every
+  carrier run prints).
+
+GATES:
+  go/ack emit gate: every counted `w25bp <stage> `
+  mark is emitted AFTER the stage's rc/verdict check
+  inside the persona (marks carry the verbatim rc --
+  a -22 prints as itself). Single COM1 writer: the
+  persona is single-threaded -- every mark emits
+  from the main flow. The census arms count the mark
+  literal at both the THR-line and tail-flush sites;
+  the done line counts each stage exactly once.
+  staged feeds: none under the featureless build;
+  see the deviation disclosure.
+  rustfmt: `rustfmt --edition 2021` on the authored
+  kernel/tests/r01a-host/src/r_w25_bpf.rs only
+  (never cargo fmt, never on shared/upstream files)
+  -- clean.
+  US-ASCII: all authored files scan zero non-ASCII
+  bytes.
+  abi-freeze: `bash tools/check-abi-freeze.sh` PASS --
+  `PASS: frozen surface identical to committed manifest
+  (regen provenance verified)` (74 manifest-touching
+  transitions amendment-covered; one pre-existing
+  provenance note at 240cc1078e09 is ambient).
+  cargo check: `cargo +nightly-2026-09-02 check -p
+  vmm_smoke --target x86_64-unknown-none --features
+  w22-virtio-console` clean (pre-existing warnings
+  only).
+  FEATURED vmm_smoke build: the verbatim RUSTFLAGS
+  union ELF rebuild Finished clean (sha 583f0900..
+  recorded above and in the loader clause); the
+  featureless build (sha e3c3d366..) is the one the
+  accepted carrier run executed.
+  gcc persona rebuild: `gcc -static -nostdlib
+  -ffreestanding -fno-stack-protector -fno-pie -no-pie
+  -Os -Wall -Wextra` clean on the authored files
+  (shared-header unused-function warnings only, as
+  every lane carries); emitted init sha256
+  ab7d13f1.. matches the packed init byte-exact.
+  pack determinism: the pack script re-produces cpio
+  sha256 174a4c16.. byte-exact vs the staged
+  target/linux-guest/initramfs.cpio.
+  r01a-host paired suite (base 1b4ec7f35 worktree vs
+  HEAD working tree, `cd /tmp` + RUST_MIN_STACK=16777216
+  + R01A_HOST_REPO_ROOT=<wt>, isolated
+  CARGO_TARGET_DIRs): base 11960 passed / 932 failed;
+  head 11906 passed / 994 failed; comm diff: 62
+  head-only, 0 base-only; this lane's 8 r_w25_bpf pins
+  all green at head. The `cd /tmp` is load-bearing:
+  running the manifest from inside the worktree picks
+  up the repo's `.cargo/config.toml` `[unstable]
+  build-std` and the lib test dies on `duplicate lang
+  item: sized` -- the recorded invocation dodges it.
+  Head-only decomposes to the ambient merge-cascade
+  classes every prior lane recorded identically:
+  (a) the superseded armed-literal class: 44 sibling
+      `stage_span_reaimed`/`stage_span_reaim_holds`
+      pins bound to `limit: 4088` (and older literals)
+      falsified by this lane's sanctioned 4088 -> 4090
+      re-aim;
+  (b) the merge-cascade literal class: `r_rev_w25_
+      mincore::merge_identity_verbatim`, `r_rev_w25_
+      statx::merge_cascade_healed`, `r_rev_w25_syncfs::
+      defect_n_w25fs_rev3_graft_mislabels_lane_tip`,
+      `r_rev_w25_vfs_links` rev5/rev6 defect cells,
+      `r_rev_w25_xattr::defect_n_w25xa_rev2_loader_
+      clause_dup` -- pins bound to the pre-append
+      mega-line clause chain / TRACK-U tail;
+  (c) the bookkeeping class: `r_rev_w10_guest_tick`
+      + `r_rev_w18_*` x2 + `r_rev_w19_*` x7
+      `review_bookkeeping`/`rev_bookkeeping_end_and_
+      census` pins binding the prior lib.rs END /
+      census state falsified by this lane's END decl
+      + TRACK-U row;
+  (d) the corr provenance class: `corr_rev4_merged_
+      frame_provenance` (itimer) + `corr_rev5_merged_
+      tip_cells`/`corr_rev6_integrator_healed_at_base`
+      (vfs_links).
+  All EXPECTED-RED, left for the integrator at merge;
+  verbatim lists in kernel/logs/w25-bpf/
+  {failed-base,failed-head,headonly-comm}.txt +
+  {paired-suite-base,paired-suite-head}.log.
+  zero kernel/src/shared/libveridian/pm committed
+  bytes: git diff confirms only .gitignore,
+  init/src/loader.rs (the armed cell's limit + the
+  mega-line clause), TRACK-U + docs/tracku/W25_BPF.md,
+  kernel/tests/r01a-host/src/lib.rs (x3) +
+  r_w25_bpf.rs, vmm_smoke/src/linux_leg.rs (census
+  arms + helper + print), tools/linux-guest/ persona
+  + pack + uart door header, and the lane logs
+  touched.
