@@ -1,0 +1,18 @@
+rev-w25-close-range -- persona + pack determinism re-run
+=========================================================
+
+Re-run on this box (gcc -static -nostdlib -ffreestanding
+-fno-stack-protector -fno-pie -no-pie -Os -Wall -Wextra;
+newc cpio pack, fixed mtimes per the pack script):
+
+  init sha256 c57a6168cddee45bf2d1ea6eb8f88c22772b1a72ca51b5c32d08aa2531c6a7a0
+  cpio sha256 8c12bf8430d7ffc260968f90ff32a146894596bb21bb0e5cf79448e1e380beed
+
+BYTE-EXACT vs the lane's sidecar records (the same two shas in
+kernel/logs/solo-integration/w25-close-range.cmd.txt).
+
+Pack script mode: 100755 (git ls-files -s verified).
+The pack's "UNMARKED|CLOEXEC|high-bit flag words" header phrasing
+is a coined name, not a uapi flag -- the staged flag-word
+refusals are bit0 (0x1), bit3 (0x8), bit31 (0x80000000);
+F-W25CR-REV-3.

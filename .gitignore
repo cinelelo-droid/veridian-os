@@ -2102,6 +2102,12 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/corr-w25-mempolicy/**/*.log
 !kernel/logs/corr-w25-mempolicy/**/*.txt
 
+# rev-w25-close-range lane's review evidence (ELF re-measure,
+# source audit, kernel-semantics, evidence slices, pack rerun,
+# paired suite logs) under kernel/logs/rev-w25-close-range/.
+!kernel/logs/rev-w25-close-range/**/*.log
+!kernel/logs/rev-w25-close-range/**/*.txt
+
 # w25-enum6-fixes lane evidence dir (paired suite tails +
 # product re-derivation + featured checks) under
 # kernel/logs/w25-enum6-fixes/.

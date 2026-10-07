@@ -1,0 +1,94 @@
+rev-w25-close-range -- line-numbered evidence slices
+=====================================================
+
+Carrier: kernel/logs/w25-close-range/carrier-release.host-smp1-m768.log
+sha256 1ad013e2b99cd8213ccbe2af18e459224524183d92f583ef6298f83b111ff0ca
+== iter1_log_sha256 in carrier-release.host-smp1-m768.cmd.txt;
+101,204 lines; iter1_terminal_marker=observed, marker_misses=0,
+exit_status=0; backend=nested-VMX-KVM-Intel, smp=1, m768,
+`qemu ... -accel kvm -cpu host -m 768M -smp 1 -serial stdio`.
+
+Guest kernel uname (the wire's own identity):
+  :7240 [    0.000000] Linux version 6.6.14-0-virt
+        (buildozer@build-3-19-x86_64) (gcc (Alpine
+        13.2.1_git20231014) 13.2.1 20231014, GNU ld (GNU
+        Binutils) 2.41) #1-Alpine SMP PREEMPT_DYNAMIC Fri, 26
+        Jan 2024 11:08:07 +0000
+
+Uncounted hush (w25xz, no `w25cr ` prefix -- never census-armed):
+  :30204 w25xz printk-mute rc=1
+  :31119 w25xz echo-off n/a
+  :31891 w25xz mounts=0        (all three mounts succeeded in
+        the guest; the host dry-run's mounts=5 is the -Urn
+        sandbox's devtmpfs/sysfs refusals -- disclosed)
+
+Stage marks -- 22 singleton `w25cr <stage>` lines, all `ok=1`,
+in W25CR_STAGES order:
+  :32949 w25cr ini pid=1 ppid=0 ok=1
+  :43087 w25cr fok rc=0 g9=1 ok=1
+        (g9=1 == F_GETFD(9) returns FD_CLOEXEC -- the fd is
+        ALIVE + marked; refutes every "kills fd 9" narrative)
+  :45461 w25cr exc m=0000043f want=0000043f ch=1 ok=1
+        (fds {0,1,2,3,4,5,10} survive exec; the marked 8,9 drop)
+  :47765 w25cr usf rc=0 f=56 pd=-9-9 cv=1 ch=2 ok=1
+        (parent's UNSHARE close landed on its private copy --
+        pd=-9-9 = both parent F_GETFDs -EBADF; the CLONE_FILES
+        sibling's shared view reads both alive -- cv=1)
+  :51842 w25cr top rc=0 ok=1
+  :53120 w25cr cnt cr=17 op=13 fx=26 ch=2 ok=1
+        (== call-site recount AND host strace recount)
+  :55697 w25cr all ini dcr gfd sub sgl nid nrg inv fnb fb8 fbh
+        fok cem exc ush usf dup c0 r0 top cnt ok=1
+        (all 21 non-all stage names listed)
+zero `w25cr fail` lines; zero `eno` (ENOSYS fork honestly
+disarmed on the live family).
+
+Census tail:
+  :101193 [vmm_smoke] w25qc done: ... all=0 ... (quotactl not
+          booted this run -- honest zeros)
+  :101194 [vmm_smoke] w25mp done: ... all=0 ... (mempolicy
+          persona not booted this run -- honest zeros)
+  :101195 [vmm_smoke] w25cr done: ini=1 dcr=1 gfd=1 sub=1 sgl=1
+          nid=1 nrg=1 inv=1 fnb=1 fb8=1 fbh=1 fok=1 cem=1 exc=1
+          ush=1 usf=1 dup=1 c0=1 r0=1 top=1 cnt=1 all=1
+          cr=17 op=13 fx=26 ch=2
+          -- strictly after the w25mp tail, all 22 counters =1
+  :101204 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+host-probe.log slices (177 lines, 6.8.0-1061-aws):
+  :13-16  close_range nr 436 on this host AND the guest's
+          Alpine bzImage (extracted symbol list) -- the
+          extraction VERIFIES on this box (see
+          kernel-semantics.txt)
+  :31     P ini pid=18263 ppid=18261 (host-side pid shape)
+  :44     P fok rc=0 g9=1  <-- the probe's OWN record: fd 9
+          ALIVE+marked
+  :67     "fok: close_range(9,9, UNSHARE|CLOEXEC) -> 0; fd9
+          dead."  <-- F-W25CR-REV-1: contradicts its own :44
+          and the wire's g9=1 / exc 0x43f
+  :70-73  exc: "0x43f = fds {0,1,2,3,4,5,10} open post-exec: the
+          CLOEXEC-marked fd8 is gone"  <-- F-W25CR-REV-3: omits
+          fd9 (both 8 and 9 were marked; both drop)
+  :75-80  usf direction note: host ran child-closes mirror,
+          guest runs parent-calls -- disclosed, consistent
+  :127    "veridian-ldd guest: w25cr ini ..." -- the wire mark
+          echoed in the probe's comparison block
+  :163-164 "open(\"/dev/null\") : 13 == cnt op=13 (8 pool + 3 r0
+          recycle + 2 in the exc/usf legs)"  <-- F-W25CR-REV-3:
+          both extra opens are in the usf leg (f1=5,f2=6 at
+          strace :137-138); the exc leg contributes 0 opens
+  :170-173 "Baseline (tip 2dcf8d5df ...): 157 + 17 + 10 = 184
+          PT_LOAD pages; +18 stack +1 DDENV = demand 203."
+          <-- F-W25CR-REV-2: falsified at the named commit
+          (real measure 188/207, sha bfbd4049 -- see
+          elf-remeasure.txt)
+
+dry-run.out (25 lines): all 22 `w25cr` marks ok=1 on the host
+family -- byte-for-byte the same mark set as the guest wire.
+
+dry-run.strace (172 lines): the host ledger door-for-door --
+17 close_range doors (usf's unfinished+resumed pair counted
+once), 13 opens, 60 fcntl F_GETFD (26 parent + 32 exec'd scan
++ 2 sibling), clone(CLONE_FILES)=0x400, wait4=-1 ECHILD on the
+clone sibling, close_range(3,99,0) bounded host variant of the
+guest's 3..~0U.
