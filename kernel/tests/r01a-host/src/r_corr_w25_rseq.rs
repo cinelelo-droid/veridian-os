@@ -653,7 +653,7 @@ mod tests {
                     "tcache arg must be NULL",
                 ],
             ),
-            (UART_H, 4usize, vec!["tcache must be"]),
+            (UART_H, 5usize, vec!["tcache must be"]),
             (PROBE_LOG, 4usize, vec!["len!=32 needs 32-align"]),
             (IMPL_PIN, 4usize, vec!["the man page's EINVAL"]),
         ] {

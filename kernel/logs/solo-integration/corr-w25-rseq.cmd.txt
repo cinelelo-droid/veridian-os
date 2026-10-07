@@ -161,27 +161,72 @@ SURFACES (declared):
 GATES (verbatim tails):
   * `cargo +nightly-2026-09-02 check -p vmm_smoke
     --target x86_64-unknown-none --features
-    w22-virtio-console`: PENDING
+    w22-virtio-console`: PASS (16.26s)
+  * `cargo +nightly-2026-09-02 check -p init`: PASS
+    (12.91s, 2 warnings)
   * scoped pin run `--lib w25_rseq`
     (RUST_MIN_STACK=16777216 +
     R01A_HOST_REPO_ROOT=<wt> + isolated
-    CARGO_TARGET_DIR, cd /tmp): PENDING
+    CARGO_TARGET_DIR, cd /tmp): 31 tests, 30 ok / 1
+    red -- corr_bookkeeping red only pre-evidence
+    (expected; the gate logs land on the evidence
+    commit); all four defect_n_w25rq_rev* pins
+    already GREEN at this lane head.
   * paired base-vs-head `r01a-host --lib`
     (RUST_MIN_STACK=16777216 + R01A_HOST_REPO_ROOT=<wt>
     + isolated CARGO_TARGET_DIR, cd /tmp):
-    base 39d200e79 (/tmp/corr-w25rq-base): PENDING
-    head <LANE_HEAD> (this lane, recorded leg with
+    base 39d200e79 (/tmp/corr-w25rq-base):
+      12891 tests: 11939 ok / 932 red /
+      20 ignored (1549.78s)
+    head 7b37a6e18 (this lane, recorded leg with
       the gate logs already in the worktree):
-      PENDING
+      12898 tests: 11910 ok / 968 red /
+      20 ignored (1299.49s)
     comm attribution (kernel/logs/
-    corr-w25-rseq/suite-failed-diff.txt): PENDING
-  * `bash tools/check-abi-freeze.sh`: PENDING
+    corr-w25-rseq/suite-failed-diff.txt):
+      base-only (healed): 4 --
+        defect_n_w25rq_rev1_len_neq32_32align
+        defect_n_w25rq_rev2_config_rseq_door
+        defect_n_w25rq_rev3_man_page_eperm
+        defect_n_w25rq_rev4_getcpu_tcache_null
+      head-only: 40 -- sanctioned integrator-owned
+        classes: sibling lanes' frozen live-window
+        scope pins (corr_scope_*, zero_*production*,
+        rev bookkeeping end/census, merge_cascade_*,
+        lane_scope_is_evidence_only) re-deriving
+        {merge-base}..HEAD against this lane's delta
+        (ambient drift; integrator heal territory --
+        same class as corr-w25-handle-at recorded).
+        Zero reds attributable to this lane's own
+        surfaces.
+  * `bash tools/check-abi-freeze.sh`: PASS (frozen
+    surface identical; no manifest-touching commits).
   * `rustfmt --edition 2021
     kernel/tests/r01a-host/src/r_corr_w25_rseq
-    .rs`: PENDING
-  * US-ASCII scan on every authored/appended
-    surface: PENDING
+    .rs`: clean (idempotent).
+  * US-ASCII scan on every authored/appended surface:
+    PASS (corr pin + corr doc + sidecar + addendum +
+    doc/init.c/uart.h/impl-pin edits all clean).
 
 --- GATE TAILS ---
-  PENDING -- patched by the evidence commit with the
-  recorded suite numbers + comm attribution.
+  base suite tail:
+    test result: FAILED. 11939 passed; 932 failed;
+    20 ignored; 0 measured; 0 filtered out;
+    finished in 1549.78s
+  head suite tail (recorded leg):
+    test result: FAILED. 11910 passed; 968 failed;
+    20 ignored; 0 measured; 0 filtered out;
+    finished in 1299.49s
+  EXPECTED-RED: the ~930-line ambient expected-red
+    wall is lane-PR ambient state (defect pins of
+    lanes still open, frozen live-window drift) --
+    it does not gate merges.
+  scoped prelude tail (`--lib w25_rseq`):
+    test result: FAILED. 30 passed; 1 failed;
+    0 ignored; 0 measured; 12867 filtered out
+    (the 1 red = corr_bookkeeping pre-evidence;
+    recorded leg shows all 7 corr tests ok).
+  defect flip (kernel/logs/corr-w25-rseq/
+  defect-flip-scoped.txt):
+    base: all four defect_n_w25rq_rev* FAILED
+    head: all four defect_n_w25rq_rev* ok
