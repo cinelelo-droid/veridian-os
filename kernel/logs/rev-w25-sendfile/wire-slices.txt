@@ -1,0 +1,54 @@
+=== WIRE SLICES -- carrier kernel/logs/w25-sendfile/carrier-release.host-smp1-m768.log
+sha256: 9f2d65163b82ce4b29a6fb8b012588f7bd65ddcaf483f53281553f48d92bb723  lines: 122180
+
+--- all 'w25snd' lines with line numbers (singleton check)
+46817:[guest] veridian-ldd guest: w25snd ini pid=1 ppid=0
+47903:[guest] veridian-ldd guest: w25snd pw tries=0
+49606:[guest] veridian-ldd guest: w25snd mnt rc=0 dev=vda1 fstype=ext4
+51107:[guest] veridian-ldd guest: w25snd mkf sfd=3 dfd=4 n=8192
+52885:[guest] veridian-ldd guest: w25snd pip rc=0 skrc=0 r=5 w=6 s0=7 s1=8
+54134:[guest] veridian-ldd guest: w25snd sfp rc=8192 ok=1
+55544:[guest] veridian-ldd guest: w25snd drn n=8192 eq=1 ok=1
+56846:[guest] veridian-ldd guest: w25snd adv pos=8192 ok=1
+58928:[guest] veridian-ldd guest: w25snd off rc=2000 offv=2100 pos=0 n=2000 eq=1 ok=1
+60208:[guest] veridian-ldd guest: w25snd sfs rc=8192 ok=1
+61607:[guest] veridian-ldd guest: w25snd rcv n=8192 eq=1 ok=1
+63779:[guest] veridian-ldd guest: w25snd prt req=8192 rc=2048 pos=8192 drn=2048 eq=1 ok=1
+65654:[guest] veridian-ldd guest: w25snd eag fill=65536 rc=-11 drn=65536 ok=1
+66881:[guest] veridian-ldd guest: w25snd esp rc=-29 ok=1
+68443:[guest] veridian-ldd guest: w25snd eiv a=-22 b=-22 c=-22 ok=1
+69701:[guest] veridian-ldd guest: w25snd epi rc=-32 ok=1
+70906:[guest] veridian-ldd guest: w25snd ebd rc=-9 ok=1
+72183:[guest] veridian-ldd guest: w25snd eft rc=-14 ok=1
+73670:[guest] veridian-ldd guest: w25snd cnt sf=12 sg=4 rf=8 ok=1
+77649:[guest] veridian-ldd guest: w25snd all pw=1 mnt=1 mkf=1 pip=1 sfp=1 drn=1 adv=1 off=1 sfs=1 rcv=1 prt=1 eag=1 esp=1 eiv=1 epi=1 ebd=1 eft=1 ok=1
+122171:[vmm_smoke] w25snd done: ini=1 pw=1 mnt=1 mkf=1 pip=1 sfp=1 drn=1 adv=1 off=1 sfs=1 rcv=1 prt=1 eag=1 esp=1 eiv=1 epi=1 ebd=1 eft=1 cnt=1 all=1 sf=12 sg=4 rf=8
+
+--- w18 live window (nr=40 reference)
+1:41972:[vmm_smoke] w18 new nr=165 ip=0x4011c7 di=0x403002 si=0x40300b dx=0x403002 r10=0x0 @exit=6092
+2:54177:[vmm_smoke] w18 new nr=0 ip=0x4016b4 di=0x5 si=0x405100 dx=0x2000 r10=0x2000 @exit=8332
+3:70918:[vmm_smoke] w18 new nr=40 ip=0x401f49 di=0x6 si=0x3 dx=0xdeadb000 r10=0x40 @exit=11417
+5:122065:[vmm_smoke] w18 live nr=40 ip=0x401f49 di=0x6 si=0x3 dx=0xdeadb000 ax=0xffffffffffffffda hits=2
+7:122173:[vmm_smoke] w18 nr=0 seen=1 done=1 err=0
+8:122174:[vmm_smoke] w18 nr=40 seen=1 done=0 err=0
+9:122175:[vmm_smoke] w18 nr=165 seen=1 done=1 err=0
+10:122176:[vmm_smoke] w18 first-ret nr=18446744073709551615 ip=0xffffffffffffffff ax=0xffffffffffffffff @exit=18446744073709551615
+12:122178:[vmm_smoke] w18 live nr=40 ip=0x401f49 di=0x6 si=0x3 dx=0xdeadb000 ax=0xffffffffffffffda hits=2
+
+--- census + done lines
+[vmm_smoke] w25fa done: ini=0 opn=0 rd0=0 wil=0 rnd=0 seq=0 nrm=0 nrs=0 rng=0 dnt=0 wdn=0 eib=0 ebf=0 wro=0 esp=0 cls=0 cnt=0 all=0 fv=0 op=0 wr=0 pr=0 cl=0
+[vmm_smoke] w25fsd done: ini=0 mkd=0 dfd=0 crt=0 fsy=0 rnm=0 fda=0 unl=0 fil=0 ebf=0 eiv=0 ero=0 cls=0 cnt=0 all=0 fs=0 fd=0 dr=0 rn=0
+[vmm_smoke] w25fs done: ini=0 wrt=0 syf=0 rbk=0 srw=0 ebd=0 eiv=0 sf2=0 mnt=0 bwr=0 srb=0 bsf=0 brd=0 umn=0 cls=0 cnt=0 all=0 sf=0 sr=0 fl=0 img=1 gen=0 bsk=none bref=0
+[vmm_smoke] w25fu done: ini=0 ega=0 ewk=0 tmo=0 map=0 crt=0 wak=0 prv=0 ext=0 zro=0 unm=0 cnt=0 all=0 w=0 e=0 t=0 z=0 k=0 n=0 pw=0 thr=0
+[vmm_smoke] w25vl done: ini=0 mnt=0 crt=0 lnk=0 hst=0 sym=0 rlk=0 eex=0 rnm=0 exd=0 unl=0 eof=0 eno=0 cls=0 umn=0 cnt=0 all=0 lk=0 sy=0 rl=0 rn=0 un=0 st=0 gd=0 img=1 gen=0
+[vmm_smoke] w25st done: ini=0 roo=0 prc=0 syf=0 dev=0 fdr=0 opf=0 mkd=0 mnt=0 fmn=0 gwr=0 ffi=0 cut=0 pip=0 eno=0 ebf=0 eft=0 cls=0 cnt=0 all=0 sf=0 ff=0 dr=0 mt=0
+[vmm_smoke] w25snd done: ini=1 pw=1 mnt=1 mkf=1 pip=1 sfp=1 drn=1 adv=1 off=1 sfs=1 rcv=1 prt=1 eag=1 esp=1 eiv=1 epi=1 ebd=1 eft=1 cnt=1 all=1 sf=12 sg=4 rf=8
+[vmm_smoke] w18 done: samples=4 slots=1 ovf=0
+[vmm_smoke] w18 nr=0 seen=1 done=1 err=0
+[vmm_smoke] w18 nr=40 seen=1 done=0 err=0
+[vmm_smoke] w18 nr=165 seen=1 done=1 err=0
+[vmm_smoke] w18 first-ret nr=18446744073709551615 ip=0xffffffffffffffff ax=0xffffffffffffffff @exit=18446744073709551615
+[vmm_smoke] w18 err bound: band excl -ENOSYS entry stamp; real -ENOSYS completion unobservable live
+[vmm_smoke] w18 live nr=40 ip=0x401f49 di=0x6 si=0x3 dx=0xdeadb000 ax=0xffffffffffffffda hits=2
+[SYSCALL] SYS_CNODE_REVOKE: target slot is empty
+[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT

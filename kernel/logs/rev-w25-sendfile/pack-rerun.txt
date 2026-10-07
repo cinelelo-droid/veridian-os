@@ -1,0 +1,18 @@
+=== PACK RERUN -- pack-w25-sendfile-initramfs.sh rebuild on merged tip 2d3e75557
+
+recorded sidecar values (kernel/logs/solo-integration/w25-sendfile.cmd.txt):
+56:  4651f09ff04d43f7224fad7e9b632d17d57f19c8cc1086e74dc13963bbbaba48
+59:  6418383a6320c64a90b3337fdc0376b3c5b2ce1b6ec43f477d8bcad734a42d46
+79:  e3f87f154199cee05b608ebb323efb08f0d9f633b2ded1ae0ac6ac058da6624b
+
+review re-run artifacts (/tmp/snd-pack-rerun + fs image rebuild):
+4651f09ff04d43f7224fad7e9b632d17d57f19c8cc1086e74dc13963bbbaba48  init
+e81ce824c1742ab7112364b3343bd514ce11b4bb227e126a8da6dcbda023bb5d  initramfs.cpio
+220ab35620f28944a34c7372484e84857785696fbb3b7939a6b977f5ad295e9f  disk fs image (mke2fs rerun)
+
+init ELF byte-exact: 4651f09f == sidecar :56 -- PASS
+initramfs cpio sha differs run-to-run (e81ce824 vs recorded 6418383a);
+fs image sha differs run-to-run (220ab356 vs recorded e3f87f15) -- both
+consistent with the sidecar's own NOT-byte-deterministic disclosure
+(mke2fs hash-seed + cpio header nondeterminism); newc member table
+byte-exact.

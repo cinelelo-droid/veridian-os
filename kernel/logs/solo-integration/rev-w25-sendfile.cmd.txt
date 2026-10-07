@@ -1,0 +1,266 @@
+# rev-w25-sendfile -- hostile independent review of
+# w25-sendfile (merged at d051faa9a onto wave1/integration;
+# parents 58a78787d integration side and cbec9e301 the lane
+# tip). Sidecar file: the solo-integration convention is a
+# cmd.txt per lane -- this records what was re-derived and
+# the gate read-outs.
+
+TIMESTAMP: 2026-10-06 UTC (hostile re-derivation + paired suite)
+RUNNER:    local paired r01a-host suite (base vs lane HEAD)
+BASE:      58a78787d (the reviewed merge's first parent ==
+           this lane's suite base; detached worktree
+           /home/ubuntu/repos/veridian-os-revbase-snd,
+           CARGO_TARGET_DIR=/tmp/tgt-revbase-snd)
+BRANCH:    review/w25-sendfile (off wave1/integration tip
+           2d3e75557 -- the reviewed merge plus the integrator
+           heals 7fcb5faa6/2d3e75557)
+LANE:      w25-sendfile-rev
+PR BASE:   wave1/integration
+VERDICT:   REVISE -- 0C/0M/0m/4nn; four record-surface nits.
+           F-W25SND-REV-1 (nn) -- the doc + TRACK-U row assert
+           flatly that sendfile(2) nr=40 "was never called
+           anywhere in the tree" -- falsified: three committed
+           carrier logs record busybox-internal nr=40 calls at
+           runtime (w24-hvc0-input :87838 `w18 new nr=40
+           ip=0x483a03` + live hits=4; w25-file-mmap :655138;
+           w25-fileio-persist :616888; all ip=0x483a03 busybox
+           signature di=1 si=file dx=0 r10=16MiB). The true
+           claim is first-as-measured-object: zero authored
+           call sites in the corpus (splice/vfs-links/syncfs/
+           and every other persona greps clean of sendfile),
+           zero measured coverage before this lane; the lane's
+           own w18 hits=2 is its own eft probe (byte-exact
+           args 0xdeadb000/-EFAULT), not a violation.
+           F-W25SND-REV-2 (nn) -- the sidecar's WIRE DAMAGE
+           records "one of the two w25snz hush marks" garbled;
+           three w25snz marks exist and TWO are garbled:
+           :43301 `?veridian-ldd guest:e w25scnz phrintko-mut
+           e rc=w1` (the printk-mute mark, omitted from the
+           disclosure AND the VERBATIM WIRE block) and :44495
+           `ve1ridian-ldd guest: w25snz echo-off rc=0` (the
+           disclosed one); :45537 mounts=0 is clean. Harmless
+           -- hush prefix is uncounted, no census arm matches,
+           verdict unaffected -- but under-disclosed.
+           F-W25SND-REV-3 (nn) -- the sidecar's foreign-census
+           "lines zeroed" list names w25fs + w25vl whose done
+           lines carry a non-zero `img=1` (this lane's own
+           staged disk.img observed by their tallies) -- the
+           sweep's zero claim over-reads mark counters vs the
+           image-present flag.
+           F-W25SND-REV-4 (nn, CLOSED integrator-side) -- the
+           union splice at d051faa9a cut corr-w25-statfs's
+           .gitignore negations; restored verbatim by
+           7fcb5faa6, verified at tip. No lane edit owed.
+           Every load-bearing claim otherwise re-derived
+           clean -- merge identity + exact 48-file merge-side
+           window + zero production bytes, all 20 mark
+           offsets + wire fields verbatim, census machinery,
+           persona ledger 12/8/2/1/1, emit-after-check,
+           persona ELF + pack rebuild, host probe
+           field-for-field, the dual-sha stage_span graft
+           honest on BOTH tips, w18 window consistent, impl
+           pins 8/8 green.
+
+HOSTILE METHOD: nothing taken at face value -- every claim
+  re-derived from the committed merged tree, the carrier log
+  re-sliced by line offset, the ELF rebuilt independently on
+  three trees, the host kernel probed for every door
+  semantic, the persona recompiled, the call sites recounted.
+
+REVIEWED SURFACES (committed tree, never trusted):
+  init/src/loader.rs                              armed-cell clause
+    (base: 3888, limit: 4080; lane clause 173 PT_LOAD =
+    demand 190, band 3888..4078, lane-tip sha 4f546157;
+    integrator clause 175 PT_LOAD = demand 192, band re-armed
+    -> 3888..4080, merged-tip sha 94bfbd8f)
+  tools/linux-guest/src/w25-sendfile-init.c       persona
+  tools/linux-guest/src/w25-sendfile-uart.h       door ABI header
+  tools/linux-guest/pack-w25-sendfile-initramfs.sh  pack
+  vmm_smoke/src/linux_leg.rs                      census machinery
+    (dec_field :11320; 23 decls :14406..; 20 arms x2 sites
+    :19967-:20028 + :20031-:20091; sf/sg/rf dec_field parses;
+    `w25snd done:` print :29977 after `w25st done:` :29841)
+  kernel/tests/r01a-host/src/r_w25_sendfile.rs    impl pins (8/8)
+  kernel/logs/w25-sendfile/carrier-release.host-smp1-m768.log
+    122,180 ln sha256 9f2d6516.. + .cmd.txt
+  kernel/logs/solo-integration/w25-sendfile.cmd.txt  sidecar
+  docs/tracku/W25_SENDFILE.md + TRACK-U row + lib.rs admits
+
+RE-DERIVED (all TRUE unless flagged):
+  merge identity: merge d051faa9a parents 58a78787d +
+    cbec9e301; lane window merge-base 3e585d6c6..cbec9e301
+    (13 lane surfaces); merge-side window 58a78787d..
+    2d3e75557 = 48 files (13 lane + 35 integrator heal
+    re-anchors); zero kernel/src/shared/libveridian/pm
+    bytes in BOTH windows; every lane-authored file
+    byte-identical lane-tip -> merged tip except the pin's
+    integrator-healed `limit: 4080` needle.
+  carrier identity byte-exact: 122,180 lines, sha256
+    9f2d65163b82ce4b29a6fb8b012588f7bd65ddcaf483f53281553f48d92bb723
+    == .cmd.txt iter1_log_sha256; terminal marker last line.
+  all twenty counted marks singletons at their recorded
+    offsets in order: ini :46817 -> pw :47903 -> mnt :49606
+    -> mkf :51107 -> pip :52885 -> sfp :54134 -> drn :55544
+    -> adv :56846 -> off :58928 -> sfs :60208 -> rcv :61607
+    -> prt :63779 -> eag :65654 -> esp :66881 -> eiv :68443
+    -> epi :69701 -> ebd :70906 -> eft :72183 -> cnt :73670
+    -> all :77649 -> `w25snd done:` :122171.
+  every wire field verbatim (sfp/sfs rc=8192; off rc=2000
+    offv=2100 pos=0; prt req=8192 rc=2048 pos=8192 drn=2048;
+    eag fill=65536 rc=-11 drn=65536; esp -29; eiv -22x3;
+    epi -32; ebd -9; eft -14; cnt sf=12 sg=4 rf=8; all
+    ok=1); zero `w25snd fail ` occurrences in 122,180 lines.
+  census machinery: dec_field :11320 + 23 decls + 20
+    unguarded arms at both sites + sf/sg/rf dec_field parses
+    + `w25snd done:` print strictly after `w25st done:` --
+    all re-verified on the merged tree.
+  emit-after-check line-by-line: every stage's ok-binding
+    precedes its mark (pw_ok= :204 -> mark -> fail); fail
+    token between prefix and stage = alias-impossible;
+    persona is pid 1, single COM1 writer.
+  persona door ledger recomputed from call sites: 12
+    sendfile + 8 lseek + 2 socketpair + 1 pipe2 + 1
+    rt_sigaction (stubs live once each in w25-sendfile-uart.h)
+    == cnt sf=12 sg=4 rf=8.
+  persona ELF rebuild byte-exact (init sha 4651f09f.. ==
+    sidecar :56); initramfs cpio sha differs run-to-run
+    (e81ce824 vs 6418383a) -- consistent with the sidecar's
+    own NOT-byte-deterministic disclosure; newc member table
+    byte-exact (evidence: pack-rerun.txt).
+  host-kernel probe on this box (Linux 6.8.0-1061-aws)
+    reproduces all fourteen doors field-for-field:
+    sfp NULL rc=8192; off &off rc=2000 offv=2100 pos=0; sfs
+    sock rc=8192; prt eof-short rc=2048; eag full -11
+    fill=drain=65536; esp pipe-in -29 + NULL-pipe -22; eiv
+    -22 x3 (NULL out, off=-5, O_APPEND); epi closed-peer -32
+    (SIGPIPE ignored first); ebd fd42 -9; eft badptr -14
+    (evidence: host-probe.txt).
+  stage_span re-derived by independent rebuild on THREE
+    trees (the F-W25UF-REV-1/F-W25FA-REV-1 lesson: never
+    trust the recorded tip): merge-base 3e585d6c6 -> sha
+    088a0fa9.. 172 PT_LOAD (145+16+11) demand 189 = armed
+    4077; lane tip cbec9e301 -> sha 4f546157.. 173 PT_LOAD
+    (146+16+11) demand 190 = armed 4078 BYTE-EXACT the lane
+    clause; merged tip 2d3e75557 -> sha 94bfbd8f.. 175
+    PT_LOAD (148+16+11) demand 192 = armed 4080 BYTE-EXACT
+    the integrator clause. The lane's graft was true on ITS
+    tip and the integrator's supersession honest -- the
+    F-W25FA-REV-1 class does not recur (evidence:
+    elf-remeasure.txt).
+  w18 window consistent: carrier :70918 `w18 new nr=40
+    ip=0x401f49 di=0x6 si=0x3 dx=0xdeadb000 r10=0x40` = the
+    eft call byte-exact (persona callers all ip=0x401f49
+    class; busybox hits are ip=0x483a03); live tally hits=2
+    :122065/:122178 (entry-side), :122174 seen=1; the HYP
+    fault on 0xdeadb000 witnesses the -EFAULT. Not a FIRST
+    violation -- the lane's own eft probe is nr=40 by design
+    (that IS the lane's coverage); it does not claim the
+    w18 guest-eye never saw nr=40.
+  FIRST-as-authored: zero `sendfile` call sites across the
+    corpus incl. splice/vfs-links/syncfs personas; the
+    FIRST claim's defect is only its runtime gloss (F-1).
+  impl pins r_w25_sendfile.rs 8/8 green at base AND head.
+  suite records: base-failed.txt records at merge P1
+    58a78787d; head leg + comm in
+    kernel/logs/rev-w25-sendfile/.
+  bookkeeping: TRACK-U +1 END row `| w25-sendfile-rev |` +
+    lib.rs x3 (sorted MODS between r_rev_w25_scm_rights/
+    r_rev_w25_signal_delivery + pair-adjacent ROWS
+    `| w25-sendfile-rev |` after `| w25-sendfile |` + END
+    decl + lane comment) + .gitignore +2 + doc + sidecar --
+    all present; authored files US-ASCII.
+
+REVIEW INVOCATION:
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated> \
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+  (per-leg worktrees: base 58a78787d detached, head = this
+  branch; paired FAILED-list + comm -3 evidence under
+  kernel/logs/rev-w25-sendfile/)
+
+EVIDENCE (kernel/logs/rev-w25-sendfile/):
+  wire-slices.txt    carrier needle offsets + w18 window +
+                     census tail verbatim
+  call-sites.txt     persona door recount + emit-after-check
+                     ordering lines
+  foreign-census.txt sidecar zero-list vs img=1 lines
+  scope.diffstat     both windows' diffstats + forbidden
+                     surface check (empty)
+  elf-remeasure.txt  three-tree ELF rebuild + PT_LOAD
+                     page-span demand + armed cells
+  host-probe.txt     14 doors on 6.8.0-1061-aws
+  pack-rerun.txt     init sha byte-exact + cpio
+                     nondeterminism note
+  base-suite.log / head-suite.log / base-failed.txt /
+  head-failed.txt / suite-comm.txt   paired suite tails
+
+PAIRED SUITE (cd /tmp; RUST_MIN_STACK=16777216;
+R01A_HOST_REPO_ROOT=<wt>; per-leg CARGO_TARGET_DIR):
+  base (detached 58a78787d = d051faa9a~1): 11741 passed /
+    920 failed / 19 ignored (base-failed.txt 920 records).
+  head (this lane's tree): 11742 passed / 944 failed / 19
+    ignored (head-failed.txt; suite-comm.txt decomposes the
+    +29/-5 delta -- 3 defect pins expected-red, 7 own-row
+    census cascade, 14 corr-scope flips, 5 loader-armed
+    merge cascade; 5 healed all merge-side heals' own pins).
+  head-only red set: the three defect_*_w25snd_rev* pins
+    EXPECTED-RED + any ambient supersessions.
+  Green re-derivation pins passing at head: all non-defect
+    tests in r_rev_w25_sendfile.
+
+GATES:
+  cargo test r01a-host --lib: head leg tail verbatim --
+    test result: FAILED. 11742 passed; 944 failed; 19
+    ignored; 0 measured; 0 filtered out; finished in
+    1860.88s
+    (the 944 include this review's three expected-red defect
+    pins + ambient cascades; all 14 re-derivation +
+    bookkeeping pins green)
+  base leg tail verbatim --
+    test result: FAILED. 11741 passed; 920 failed; 19
+    ignored; 0 measured; 0 filtered out; finished in
+    1917.20s
+  abi-freeze:  bash tools/check-abi-freeze.sh -> PASS
+    (verbatim tail below)
+  rustfmt own file + US-ASCII own files (tr -d '\\000-\\177'
+    == 0 bytes).
+
+PAIRED ATTRIBUTION: base leg is the reviewed merge's first
+  parent 58a78787d (the integration side the lane merged
+  onto); head leg is this review branch. The comm -3 diff
+  isolates the head-only FAILED set (the defect pins plus
+  ambient drift).
+
+RESIDUALS: the carrier was re-verified (sha256 + needle
+  offsets + field decodes + `done:` presence) not re-run --
+  no guest execution in this review; the ELF + initramfs
+  were rebuilt byte-exact where the toolchain permits; the
+  host-kernel probe is this review's own run on the box
+  (6.8.0-1061-aws).
+
+--- GATE TAILS ---
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 3553a7e24ba7) (amendment-backed drift): 8
+  drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated
+  manifest commit 3553a7e24ba7 -- provenance walk empty
+PASS: frozen surface identical to committed manifest (regen
+  provenance verified)
+
+$ tail base suite leg (58a78787d)
+    r_w9_native_halt_console::tests::evidence_and_bookkeeping
+    r_wave4_corr::tests::kernel_recount_measured
+    r_wave5_corr::tests::kernel_src_recount_at_lane_truth
+    r_wave_a_c6::tests::init_src_file_set_and_loc_final
+
+test result: FAILED. 11741 passed; 920 failed; 19 ignored; 0
+  measured; 0 filtered out; finished in 1917.20s
+
+$ tail head suite leg (review/w25-sendfile)
+    r_w9_native_halt_console::tests::evidence_and_bookkeeping
+    r_wave4_corr::tests::kernel_recount_measured
+    r_wave5_corr::tests::kernel_src_recount_at_lane_truth
+    r_wave_a_c6::tests::init_src_file_set_and_loc_final
+
+test result: FAILED. 11742 passed; 944 failed; 19 ignored; 0
+  measured; 0 filtered out; finished in 1860.88s

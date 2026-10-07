@@ -1858,6 +1858,13 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w25-sendfile/**/*.log
 !kernel/logs/w25-sendfile/**/*.txt
 
+# rev-w25-sendfile lane gate logs (paired suite tails +
+# evidence files: elf remeasure, host probe, pack rerun,
+# wire slices, call sites, foreign census, scope diffstat)
+# under kernel/logs/rev-w25-sendfile/.
+!kernel/logs/rev-w25-sendfile/**/*.log
+!kernel/logs/rev-w25-sendfile/**/*.txt
+
 # w25-sched-affinity lane's carrier + gate logs (see
 # kernel/logs/w25-sched-affinity/).
 !kernel/logs/w25-sched-affinity/**/*.log
