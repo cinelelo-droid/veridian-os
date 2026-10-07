@@ -175,9 +175,9 @@ kernel/logs/w25-handle-at/carrier-release.host-smp1-m768.log
     est  -- stale handles -ESTALE x2 (0x55-garbage,
             truncated copy) + the advisory-type finding
             verbatim: rc3=7 -- a wrong handle_type on
-            valid bytes still opens; the type field is
-            advisory to the generic_fh decode, not a
-            check.
+            valid bytes still opens; tmpfs'
+            shmem_fh_to_dentry never reads fh_type --
+            the type field is opaque to the decode.
     ein  -- the obh size/refusal band: hb=0 -EINVAL,
             hb=129 -EINVAL, mount_fd=-1 -EBADF.
     cls  -- teardown u=13: 4 long-lived fd closes + obh'd
@@ -261,9 +261,9 @@ CARRIER INVOCATION (verbatim):
   (both caught by the host probe BEFORE the guest run):
   (a) the est stage was sketched expecting -ESTALE for a
       wrong handle_type on otherwise-valid bytes -- the
-      probe measured rc=fd (7): handle_type is advisory
-      to the generic_fh decode (fs/exportfs/
-      decode_fh_generic only reads ino+generation);
+      probe measured rc=fd (7): tmpfs' fh_to_dentry is
+      shmem_fh_to_dentry, which never reads fh_type
+      (FILEID_INVALID is the encode-side sentinel);
       the stage now asserts the opened fd verbatim and
       records the finding;
   (b) the ebd stage was first sketched with an absolute

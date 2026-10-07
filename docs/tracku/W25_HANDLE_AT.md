@@ -25,8 +25,10 @@ corpus -- a grep over the guest corpus finds only uClibc
 `.os` compile lines in build logs (no runtime call, no
 persona door, no AT_HANDLE_FID user) -- and the
 exportfs-shaped contract (the opaque f_handle minted per
-filesystem, the mount_id the caller hands back for
-re-open authority, the capability gate on the re-open but
+filesystem, the mount FD on the same superblock plus
+CAP_DAC_READ_SEARCH as the re-open authority -- the
+mount_id n2h reports is informational output the kernel
+never reads back -- the capability gate on the re-open but
 not on the mint, the ESTALE/EOPNOTSUPP refusal lattice)
 was never measured. The handles are minted against a
 tmpfs the fixture mounts itself, so the verdict names
@@ -56,9 +58,10 @@ assumptions before they reached the guest:
 - **The advisory-type finding (est).** The stage was
   sketched expecting -ESTALE for a wrong `handle_type` on
   otherwise-valid bytes. The probe measured rc=fd: the
-  type field is advisory to the generic_fh decode, not a
-  check -- generic_fh decodes only ino+generation and
-  `exportfs_decode_fh` never consults it on this kernel.
+  type field is opaque to tmpfs' `shmem_fh_to_dentry`
+  decoder, which never reads `fh_type` -- FILEID_INVALID
+  is the encode-side sentinel and nothing on the tmpfs
+  decode path consults the type on this kernel.
   The stage now asserts the fd verbatim and records the
   finding.
 - **The ebd dirfd anomaly.** `name_to_handle_at(-1,

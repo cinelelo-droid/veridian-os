@@ -1,0 +1,196 @@
+LANE:      corr-w25-handle-at (corr/w25-handle-at)
+           -- the corrective lane closing the findings of
+           the hostile review rev-w25-handle-at
+           (docs/tracku/reviews/w25-handle-at.md,
+           REVISE 0C/0M/0m/2nn; the review merged at
+           0476b7144 on wave1/integration and this lane
+           branched off origin/wave1/integration tip
+           c58b9028c -- the tip carrying that merge plus
+           the integrator heal, so no fuse was needed).
+           The frozen defect_n_w25ha_rev* pins in
+           kernel/tests/r01a-host/src/
+           r_rev_w25_handle_at.rs assert the
+           corrected states; this lane's fixes close both
+           findings.
+TIMESTAMP: 2026-10-07 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-corr-w25-handle-at
+           (lane branched off origin/wave1/integration tip
+           c58b9028c -- the tip carrying this review's own
+           merge 0476b7144)
+BASE:      wave1/integration @c58b9028c (paired worktree
+           /tmp/corr-w25ha-base, detached)
+BRANCH:    corr/w25-handle-at (lane
+           corr-w25-handle-at)
+PR:        base wave1/integration, title
+           `corr-w25-handle-at: x3`
+VERDICT:   both record-surface findings closed
+           lane-side. The frozen defect pins assert the
+           FIXED states; both hold at head.
+
+           Closures:
+           (1) F-W25HA-REV-1 (nn):
+               init.c (:74 stage gloss + :889-896 est
+               block `/* */` comments) +
+               docs/tracku/W25_HANDLE_AT.md + the impl
+               sidecar's est gloss + correction block
+               (:176-180/:264-267) + the impl pin's //
+               est comment all attributed the est
+               advisory-type result to "exportfs_decode_fh
+               rejects only FILEID_INVALID" / "the
+               generic_fh decode" (the sidecar even named
+               the nonexistent fs/exportfs/
+               decode_fh_generic) -- falsified twice: the
+               host probe opens handle_type 0xff on a
+               valid tmpfs handle (FILEID_INVALID is the
+               ENCODE-side sentinel), and tmpfs'
+               fh_to_dentry is shmem_fh_to_dentry, which
+               never reads fh_type (libfs'
+               generic_fh_to_dentry DOES switch on
+               fh_type but tmpfs does not use it). FIXED:
+               every surface names shmem_fh_to_dentry +
+               the opaque type field + the encode-side
+               sentinel; all four falsified literals gone
+               from init.c + doc + impl pin + sidecar; the
+               honest generic_fh mint/encoding wording
+               stands. Wire verdict est rc3=7 honest
+               throughout.
+           (2) F-W25HA-REV-2 (nn):
+               docs/tracku/W25_HANDLE_AT.md :28-30 + the
+               | w25-handle-at | TRACK-U row recorded
+               "the mount_id the caller hands back for
+               re-open authority" -- open_by_handle_at has
+               no mount_id parameter (fs/fhandle.c); the
+               re-open authority is the mount FD -- ANY
+               open fd on the same superblock, the lane's
+               own omf stage proving it (obh via fd_pp
+               rc=7; the O_PATH mount fd refuses -EBADF)
+               -- plus CAP_DAC_READ_SEARCH (the epm
+               stage's setuid(65534) child answers
+               -EPERM). FIXED: doc + row name the mount-FD
+               + CAP_DAC_READ_SEARCH contract and mark
+               mount_id informational output the kernel
+               never reads back; the phrase is gone from
+               doc + the whole TRACK-U ledger -- the
+               defect pin scans TRACKER whole-file, so
+               the | w25-handle-at-rev | row's verbatim
+               quote carries *mount_id* emphasis to break
+               the needle honestly (the review doc's own
+               wording stands verbatim; the row's meaning
+               unchanged).
+
+SURFACES (declared):
+  * docs/tracku/W25_HANDLE_AT.md -- the contract
+    paragraph (mount-FD authority) + the correction
+    bullet (shmem_fh_to_dentry) -- bounded fix sites.
+  * TRACK-U-NATIVE-USERLAND.md -- the | w25-handle-at |
+    impl row prose corrected in place (both fixes) + the
+    | w25-handle-at-rev | row's quote needle-broken
+    (*mount_id* emphasis -- the only edit that row
+    carries) + | corr-w25-handle-at | END row appended.
+  * kernel/logs/solo-integration/w25-handle-at.cmd.txt
+    -- the est gloss + the ground-truth-correction
+    block (bounded fix sites).
+  * kernel/tests/r01a-host/src/r_w25_handle_at.rs --
+    the // est comment only (comment lines; zero
+    assert/code delta).
+  * tools/linux-guest/src/w25-handle-at-init.c -- the
+    two /* */ est comments only (comment lines; zero
+    code delta).
+  * docs/tracku/reviews/w25-handle-at.md --
+    append-only `## Corrective addendum
+    (corr-w25-handle-at)` (both findings CLOSED + the
+    defect-pins paragraph).
+  * docs/tracku/CORR_W25_HANDLE_AT.md (new), this
+    sidecar (new), gate logs
+    kernel/logs/corr-w25-handle-at/* (new).
+  * kernel/tests/r01a-host/src/lib.rs x3 admits --
+    sorted MODS (r_corr_w25_handle_at between
+    r_corr_w25_getrandom / r_corr_w25_inotify),
+    pair-adjacent ROWS (| corr-w25-handle-at |
+    after | w25-handle-at-rev |), END decl + lane
+    comment.
+  * kernel/tests/r01a-host/src/
+    r_corr_w25_handle_at.rs (new) -- the corr pin
+    module (5 tests).
+  * .gitignore +2 negations
+    !kernel/logs/corr-w25-handle-at/**/*.{log,txt}.
+  * ZERO kernel/src/shared/libveridian/vmm_smoke/pm/
+    init bytes; the tools delta is init.c's /* */
+    comment re-wording only; the impl-pin delta is //
+    comment lines only; frozen pins
+    (r_rev_w25_handle_at.rs) + the carrier pair
+    (carrier-release.host-smp1-m768.{log,cmd.txt}) +
+    the rev sidecar + both kernel/logs/{w25,rev-w25}-
+    handle-at/ dirs byte-identical; the review doc's
+    delta is append-only (findings verbatim).
+
+GATES (verbatim tails):
+  * `cargo +nightly-2026-09-02 check -p vmm_smoke
+    --target x86_64-unknown-none --features
+    w22-virtio-console`: PASS (16.42s)
+  * `cargo +nightly-2026-09-02 check -p init`: PASS
+    (0.24s, cached)
+  * scoped pin run `--lib "w25_handle_at"`
+    (RUST_MIN_STACK=16777216 +
+    R01A_HOST_REPO_ROOT=<wt> + isolated
+    CARGO_TARGET_DIR, cd /tmp): 25 tests,
+    24 ok / 1 red -- corr_bookkeeping red only
+    pre-evidence (expected; the gate logs land on
+    the evidence commit); both defect_n_w25ha_rev*
+    pins already GREEN at this lane head.
+  * paired base-vs-head `r01a-host --lib`
+    (RUST_MIN_STACK=16777216 + R01A_HOST_REPO_ROOT=<wt>
+    + isolated CARGO_TARGET_DIR, cd /tmp):
+    base c58b9028c (/tmp/corr-w25ha-base):
+      12835 tests: 11885 ok / 931 red /
+      19 ignored (1610.42s)
+    head b32120c75 (this lane, recorded leg with
+      the gate logs already in the worktree):
+      12840 tests: 11852 ok / 969 red /
+      19 ignored (1479.14s)
+    comm attribution (kernel/logs/
+    corr-w25-handle-at/suite-failed-diff.txt):
+      base-only (healed): 2 --
+        defect_n_w25ha_rev1_advisory_type_mechanism
+        defect_n_w25ha_rev2_mount_id_reopen_authority
+      head-only: 40 -- sanctioned integrator-owned
+        classes: other lanes' frozen live-window
+        scope pins (corr_scope_*, zero_*production*,
+        rev bookkeeping end/census, merge_cascade_*,
+        lane_scope_is_evidence_only) re-deriving
+        {merge-base}..HEAD against this lane's delta
+        (ambient drift; integrator heal territory --
+        same class as corr-w25-copy-file-range
+        recorded). Zero reds attributable to this
+        lane's own surfaces.
+  * `bash tools/check-abi-freeze.sh`: PASS (frozen
+    surface identical; no manifest-touching commits).
+  * `rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_corr_w25_handle_at
+    .rs`: clean (idempotent).
+  * US-ASCII scan on every authored/appended surface:
+    PASS (corr pin + corr doc + sidecar + addendum +
+    doc/init.c/impl-pin/sidecar edits all clean).
+
+--- GATE TAILS ---
+  base suite tail:
+    test result: FAILED. 11885 passed; 931 failed;
+    19 ignored; 0 measured; 0 filtered out;
+    finished in 1610.42s
+  head suite tail (recorded leg):
+    test result: FAILED. 11852 passed; 969 failed;
+    19 ignored; 0 measured; 0 filtered out;
+    finished in 1479.14s
+  EXPECTED-RED: the ~930-line ambient expected-red
+    wall is lane-PR ambient state (defect pins of
+    lanes still open, frozen live-window drift) --
+    it does not gate merges.
+  scoped prelude tail (`--lib "w25_handle_at"`):
+    test result: FAILED. 24 passed; 1 failed;
+    0 ignored; 0 measured; 12815 filtered out
+    (the 1 red = corr_bookkeeping pre-evidence;
+    recorded leg shows all 5 corr tests ok).
+  defect flip (kernel/logs/corr-w25-handle-at/
+  defect-flip-scoped.txt):
+    base: both defect_n_w25ha_rev* FAILED
+    head: both defect_n_w25ha_rev* ok

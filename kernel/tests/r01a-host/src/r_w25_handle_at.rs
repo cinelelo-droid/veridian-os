@@ -728,8 +728,9 @@ mod tests {
         assert_eq!(field(eop, " ok="), 1, "eop stage verdict != 1");
         // est: stale handles refuse -ESTALE (garbage bytes and
         // a truncated copy); a wrong handle_type on VALID bytes
-        // still opens -- the type field is advisory to the
-        // generic_fh decode, not a check (rc3 is the opened fd).
+        // still opens -- tmpfs' shmem_fh_to_dentry never
+        // reads fh_type, the type field is opaque to the
+        // decode (rc3 is the opened fd).
         let est = log
             .lines()
             .find(|l| l.contains("w25ha est rc="))
