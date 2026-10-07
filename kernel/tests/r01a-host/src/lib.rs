@@ -12493,6 +12493,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_blk_write_path", /* Re-aim (w25-blk-write-path): this lane's pin mod admitted sorted */
         "r_w25_bpf", /* Re-aim (w25-bpf): this lane's pin mod admitted sorted */
         "r_w25_cap_prctl", /* Re-aim (w25-cap-prctl): this lane's pin mod admitted sorted */
+        "r_w25_cfg8_fixes", /* Re-aim (w25-cfg8-fixes): this lane's pin mod admitted sorted */
         "r_w25_chroot_pivot", /* Re-aim (w25-chroot-pivot): this lane's pin mod admitted sorted */
         "r_w25_clone3", /* Re-aim (w25-clone3): this lane's pin mod admitted sorted */
         "r_w25_copy_file_range", /* Re-aim (w25-copy-file-range): this lane's pin mod admitted sorted */
@@ -13547,6 +13548,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-cap-prctl |", /* Re-aim (w25-cap-prctl): this lane's ledger row admitted sorted */
         "| w25-cap-prctl-rev |", /* Re-aim (rev-w25-cap-prctl): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-cap-prctl |", /* Re-aim (corr-w25-cap-prctl): corr ledger row admitted (pair-adjacent to the rev row) */
+        "| w25-cfg8-fixes |", /* Re-aim (w25-cfg8-fixes): this lane's ledger row admitted sorted */
         "| w25-chroot-pivot |", /* Re-aim (w25-chroot-pivot): this lane's ledger row admitted sorted */
         "| w25-chroot-pivot-rev |", /* Re-aim (rev-w25-chroot-pivot): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-chroot-pivot |", /* Re-aim (corr-w25-chroot-pivot): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -27562,3 +27564,24 @@ pub mod r_rev_w25_quotactl;
 // reader carries the successor_admits hatch.
 /* Re-aim (corr-w25-bpf): this lane's END decl */
 pub mod r_corr_w25_bpf;
+
+
+// Lane `w25-cfg8-fixes`: the kernel-src-grant fix leg
+// closing the ext-cfgspace formal lane's one retained
+// defect (F-CFG-8, docs/tracku/EXT_CFGSPACE_CORRECTNESS.md)
+// -- ecam.rs's `read_capability_evidence` read the terminal
+// next byte only after the 48-hop bound, so a legal 48-cap
+// chain ending next=0 was marked list_malformed; the bound
+// now fires only on a chain that would continue past it.
+// kernel/src delta is ecam.rs only; the ext-cfgspace
+// witness-retained pin re-anchors to the corrected product
+// (5/4/0, no WITNESS) and defect_m_cfg_8 goes live.
+// Surfaces: docs/tracku/W25_CFG8_FIXES.md, this pin
+// (kernel/tests/r01a-host/src/r_w25_cfg8_fixes.rs), the
+// kernel/logs/solo-integration/w25-cfg8-fixes.cmd.txt
+// sidecar, kernel/logs/w25-cfg8-fixes/ evidence.
+// TRACK-U +1 END row | w25-cfg8-fixes |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (w25-cfg8-fixes): this lane's END decl */
+pub mod r_w25_cfg8_fixes;

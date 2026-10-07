@@ -1,5 +1,11 @@
 //! EXT-CFGSPACE: production cfg/BAR/cap/table composition on the shared BFS.
-//! F-CFG-8 is a retained native defect; its fixed-state pin is EXPECTED-RED.
+//! Re-aim (w25-cfg8-fixes): F-CFG-8 is fixed in kernel/src (branch
+//! fix/w25-cfg8-fixes) -- `read_capability_evidence` reads the terminal
+//! next byte before the hop bound decides, so a legal 48-cap chain
+//! ending next=0 is well-formed and the product proves the corrected
+//! state (5 states, 4 transitions, 0 violations, no WITNESS edge). The
+//! expected-red corrected-state pin goes live; fixed-state detail
+//! lives in r_w25_cfg8_fixes.rs.
 #[cfg(test)]
 mod tests {
     use std::{fs, path::PathBuf, process::Command, sync::OnceLock};
@@ -272,17 +278,24 @@ mod tests {
             "F-CFG-7 direct table index alias",
         ]);
     }
+    /// Re-aim (w25-cfg8-fixes): F-CFG-8 is fixed -- the product now
+    /// proves a legal 48-cap chain ending next=0 is well-formed, so
+    /// the former shortest-witness is gone, not retained.
     #[test]
-    fn native_cfg_8_shortest_witness_retained() {
+    fn f_cfg_8_fixed_terminal_chain_never_malformed() {
         assert_eq!(
             counts("F-CFG-8 native capability terminal bound"),
-            (4, 4, 1)
+            (5, 4, 0)
         );
-        assert!(report().contains("WITNESS F-CFG-8 native capability terminal bound:"));
-        assert!(report().contains("production configuration seed=3"));
+        assert!(
+            !report().contains("WITNESS F-CFG-8"),
+            "corrected state still emits a terminal-bound witness"
+        );
     }
-    /// EXPECTED-RED: native walker rejects the terminal 48th legal cap.
-    /// Assert the corrected state; kernel/src is read-only in this lane.
+    /// Re-aim (w25-cfg8-fixes): the EXPECTED-RED corrected-state pin
+    /// is now live -- the walker reads the terminal next byte before
+    /// the bound decides, and the corrected product reports zero
+    /// violations.
     #[test]
     fn defect_m_cfg_8_valid_terminal_capability_chain_never_malformed() {
         assert_eq!(counts("F-CFG-8 native capability terminal bound").2, 0);
