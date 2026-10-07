@@ -102,14 +102,24 @@ sudo unshare, probe sources in /tmp/w25snd/probe*.c --
   NB sock 300000 req -> rc 262144 partial.
   The guest kernel ran the same wire field-for-field.
 
-WIRE DAMAGE disclosed (record-side): one of the two
-  w25snz hush marks carries garbled bytes on the wire --
+WIRE DAMAGE disclosed (record-side): three w25snz hush
+  marks ride the wire and TWO carry garbled bytes --
+  :43301 `[guest] ?veridian-ldd guest:e w25scnz
+  phrintko-mut e rc=w1` (the persona's `w25snz
+  printk-mute` mark, heavily shredded -- leading `?`,
+  `guest:e`, `w25scnz`, `phrintko-mut e`, `rc=w1`;
+  harmless: the hush prefix is uncounted, no census arm
+  matches it, printk-mute carries no rc gate, and the
+  record's verdict use of the mark class is
+  unaffected);
   :44495 `[guest] ve1ridian-ldd guest: w25snz echo-off
   rc=0` (leading `1` shredded into `veridian`; rc=0
-  reads clean and the verdict is used verbatim). The
-  garble is named here rather than normalized -- the
-  w25iz/splice precedent's disclosure class. Every
-  counted w25snd mark is clean on the wire.
+  reads clean and the verdict is used verbatim);
+  :45537 `[guest] veridian-ldd guest: w25snz mounts=0`
+  is clean. Both garbles are named here rather than
+  normalized -- the w25iz/splice precedent's disclosure
+  class. Every counted w25snd mark is clean on the
+  wire.
 
 FOREIGN STAGED FEEDS:
   The carrier stages a UART input feed for the
@@ -118,13 +128,21 @@ FOREIGN STAGED FEEDS:
   and never reads the console -- delivered-and-
   unconsumed, inert by construction. Recorded, not
   asserted. The sibling lanes' mark-driven censuses
-  print all-zero on this run (the `[vmm_smoke] w25**
-  done:` lines zeroed: w25nl, w25pv, w25kc, w25ma,
+  print all-zero mark counters on this run (the
+  `[vmm_smoke] w25** done:` lines whose counted-mark
+  fields all read zero: w25nl, w25pv, w25kc, w25ma,
   w25cp, w25xa, w25uf, w25it, w25sr, w25mr, w25mad,
   w25pp, w25fa, w25fsd, w25fs, w25fu, w25vl, w25st) --
   honest zeros: the wire never saw their marks under
   this initramfs (each lane's marks live in its own
-  persona's initramfs).
+  persona's initramfs). Two of the eighteen lines are
+  NOT all-zero: `w25fs done:` and `w25vl done:` carry
+  `img=1` (plus `gen=0`) -- their censuses observe THIS
+  lane's own staged disk.img (the VERIDIAN-W25SN-IMG
+  member the virtio-blk machinery reports as
+  image-present); the img field is a presence flag, not
+  a counted mark, so the zero claim scopes to the mark
+  counters.
 
 CARRIER invocation (run from repo root):
   tools/linux-guest/build.sh   # buildroot-2026.08,
@@ -161,6 +179,8 @@ CARRIER invocation (run from repo root):
 VERBATIM WIRE (the guest marks, line numbers in the
   carrier log; hush marks uncounted, every `w25snd
   <stage>` mark emitted only after its own rc check):
+  :43301 [guest] ?veridian-ldd guest:e w25scnz phrintko-mut e rc=w1
+         (garbled on the wire -- disclosed above)
   :44495 [guest] ve1ridian-ldd guest: w25snz echo-off rc=0
          (garbled on the wire -- disclosed above)
   :45537 [guest] veridian-ldd guest: w25snz mounts=0

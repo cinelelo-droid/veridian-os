@@ -1879,3 +1879,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/corr-w25-statx/.
 !kernel/logs/corr-w25-statx/**/*.log
 !kernel/logs/corr-w25-statx/**/*.txt
+
+# corr-w25-sendfile lane gate logs (paired suite tails +
+# defect-pin flip evidence) under
+# kernel/logs/corr-w25-sendfile/.
+!kernel/logs/corr-w25-sendfile/**/*.log
+!kernel/logs/corr-w25-sendfile/**/*.txt
