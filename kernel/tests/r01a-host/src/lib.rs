@@ -12244,6 +12244,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_rtc_wallclock", /* Re-aim (rev-w25-rtc-wallclock): review pin mod admitted sorted */
         "r_rev_w25_seccomp", /* Re-aim (rev-w25-seccomp): review pin mod admitted sorted */
         "r_rev_w25_sched", /* Re-aim (rev-w25-sched): review pin mod admitted sorted */
+        "r_rev_w25_sched_attr", /* Re-aim (rev-w25-sched-attr): review pin mod admitted sorted */
         "r_rev_w25_scm_rights", /* Re-aim (rev-w25-scm-rights): review pin mod admitted sorted */
         "r_rev_w25_sendfile", /* Re-aim (rev-w25-sendfile): review pin mod admitted sorted */
         "r_rev_w25_signal_delivery", /* Re-aim (rev-w25-signal-delivery): review pin mod admitted sorted */
@@ -13702,6 +13703,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-sched |", /* Re-aim (w25-sched): this lane's ledger row admitted sorted */ /* Re-aim (corr-w25-sched): F-W25SD-REV-2 -- seat re-sorted from admission order (was after seccomp) */
         "| w25-sched-affinity |", /* Re-aim (w25-sched-affinity): this lane's ledger row admitted sorted (family-adjacent to the w25-sched seat) */
         "| w25-sched-attr |", /* Re-aim (w25-sched-attr): this lane's ledger row admitted sorted (family-adjacent to the w25-sched seat, after sched-affinity) */
+        "| w25-sched-attr-rev |", /* Re-aim (rev-w25-sched-attr): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-scm-rights |", /* Re-aim (w25-scm-rights): this lane's ledger row admitted sorted */
         "| w25-scm-rights-rev |", /* Re-aim (rev-w25-scm-rights): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-scm-rights |", /* Re-aim (corr-w25-scm-rights): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -27785,3 +27787,11 @@ pub mod r_rev_w25_close_range;
 // successor_admits hatch.
 /* Re-aim (w25-enum6-fixes): this lane's END decl */
 pub mod r_w25_enum6_fixes;
+
+// Re-aim (merge rev-w25-sched-attr): the sched-attr review's
+// pin file (r_rev_w25_sched_attr -- green re-derivations +
+// defect_* expected-red per finding + bookkeeping) appends
+// after the impl decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (rev-w25-sched-attr): this lane's END decl */
+pub mod r_rev_w25_sched_attr;

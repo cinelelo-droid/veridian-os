@@ -1,0 +1,85 @@
+================================================================
+rev-w25-sched-attr -- kernel-semantics re-derivation
+================================================================
+uapi audit (vs host /usr/include + the lane's own
+w25-sched-attr-uart.h):
+
+Syscall numbers (x86_64):
+  sched_setattr 314 / sched_getattr 315
+  -- verified vs /usr/include/x86_64-linux-gnu/asm/unistd_64.h
+     (the pre-merge corpus never invokes them: zero call
+     sites for nrs 314/315 in tools/linux-guest/src,
+     vmm_smoke/src, kernel/tests/r01a-host/src at the merge
+     parent -- BUT see F-W25AT-REV-4: the NAMES appear in
+     W25_SCHED.md + w25-sched-uart.h comments/docs).
+
+struct sched_attr wire shape (host sched/types.h):
+  u32 size; u32 sched_policy; u64 sched_flags;
+  s32 sched_nice; u32 sched_priority;
+  u64 sched_runtime; u64 sched_deadline; u64 sched_period;
+  u32 sched_util_min; u32 sched_util_max;
+  = 56 bytes -- the lane's `struct w25at_attr` field-for-
+  field identical (uart.h VER0=48 VER1=56).
+
+Policy space: OTHER 0 / FIFO 1 / RR 2 / BATCH 3 /
+  IDLE 5 / DEADLINE 6; SCHED_ISO(4) reserved; INVALID
+  range is 7.. -- the persona's sp4 (pol 4), sp7 (pol 7),
+  spn (pol 0xffffffff) chain matches.
+Flags: RESET_ON_FORK 0x01 / RECLAIM 0x02 / DL_OVERRUN 0x04 /
+  KEEP_POLICY 0x08 / KEEP_PARAMS 0x10 / UTIL_CLAMP_MIN 0x20 /
+  UTIL_CLAMP_MAX 0x40 -- the header constants match host.
+Errno magnitudes: EPERM 1 / ESRCH 3 / E2BIG 7 / EFAULT 14 /
+  EINVAL 22 / ENOSYS 38 / EOPNOTSUPP 95 -- all match host.
+
+Host-probe log audit (kernel/logs/w25-sched-attr/
+host-probe.log): PROBE1 (sudo -n unshare -Urn,
+cap-free): RT/DEADLINE policies, nice raise and the ROF arm
+on a privileged param all answer -EPERM; the IDLE set is
+nice-blind rc=0 uncapped. PROBE2 (root, unshare --fork
+--pid --mount-proc): the live family end to end. ELEVEN
+probe-forced corrections recorded and each is consistent
+with the committed persona's armed branches:
+  (1) nice clamps to [-20,+19] never EINVALs -- init.c sne
+      sends nice=20 -> readback 19; snl sends -21 -> -20.
+      Wire: sne rbn=19 ok=1, snl rbn=-20 ok=1.
+  (2) set-door undersize is -E2BIG where the get door's is
+      -EINVAL -- the asymmetric taxonomy. Wire: es1/esb/ebz
+      rc=-7 vs gsz/gsn/gsb rc=-22.
+  (3) size=0 on set is an all-defaults reset rc=0 -- esz.
+  (4) KEEP_POLICY/KEEP_PARAMS legal on set -- ekp/ekm rc=0.
+  (5) IDLE set nice-blind -- sim rbn=0 (nice=-7 sent, not
+      applied; host readback nice=0 -- strace :334-335).
+  (6) EINVAL arg-validation fires BEFORE the cap check --
+      PROBE1 P-lines show -EINVAL wins over -EPERM.
+  (7) RT/DEADLINE/uclamp/ROF-on-privileged are the cap doors.
+  (8) RT/DL readback pins uclamp 1024/1024 (host) -- wire
+      sfr umn=0 on the guest (no CONFIG_UCLAMP_TASK).
+  (9) ROF child reads OTHER/nice=0 -- inh cpol=0 cnic=0.
+  (10) KEEP_PARAMS keeps the POLICY too -- ekm pol=0 rbn=7
+       (host strace: policy stays OTHER under KEEP_PARAMS).
+  (11) RESET_ON_FORK reverts only PRIVILEGED params --
+       nice=-5 arm reverts; nice=+5 would inherit.
+
+Dry-run.out vs carrier log: the two persona runs carry the
+SAME ledger (sa=45 ga=35 fx=12 ch=1) and per-stage rc tails;
+the dry run's uclamp family answers differ honestly
+(ucf uc=1 rc=0 + ucr 100/900 vs guest uc=0 rc=-95) -- the
+detector fork works as designed, divergence disclosed in
+the doc's "guest lacks CONFIG_UCLAMP_TASK" claim.
+
+Dry-run.strace ledger recount (door-for-door):
+  sched_setattr call sites: 45 parent calls
+  sched_getattr call sites: 35 parent calls + 1 child call
+    (pid 28030 unfinished->resumed split line)
+  == wire `cnt` sa=45 ga=35 fx=12 ch=1 exactly; the child's
+  own getattr is excluded from the parent tally and
+  counted as ch=1 (the child report).
+  fx=12 = pipe(2x2) + fork(2) + read(1) + write(1) +
+    wait4(2) + close(4) fixture ops (init.c :740-819 +
+    :1063-1065).
+
+Guest identity: uname "Linux version 6.6.14-0-virt
+(buildozer@build-3-19-x86_64) #1-Alpine SMP PREEMPT_DYNAMIC"
+on the wire (:7249) -- the committed Alpine payload, no
+ni_syscall stubs for 314/315 (kallsyms-proven, see
+pack-rerun.txt).
