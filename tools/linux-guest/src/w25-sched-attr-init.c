@@ -76,11 +76,11 @@
  *   dlp   set DEADLINE dl>per -> -EINVAL.
  *   dpo   set DEADLINE prio=1 -> -EINVAL.
  *   drn   set OTHER -> rc 0 (leave DEADLINE if it landed).
- *   rof   set OTHER nice=5 + RESET_ON_FORK -> rc 0: arms
+ *   rof   set OTHER nice=-5 + RESET_ON_FORK -> rc 0: arms
  *         the reset-on-fork bit for inh.
  *   inh   fork a child that getattr's itself and reports
  *         over the ack pipe: RESET_ON_FORK reverts it to
- *         OTHER/nice 0 instead of inheriting nice=5.
+ *         OTHER/nice 0 instead of inheriting nice=-5.
  *   xpg   fork a parked-on-pipe child; parent's getattr on
  *         it -> rc 0 pol 0 (cross-pid get needs no cap).
  *   xps   parent's setattr(child, IDLE) -> rc 0.
@@ -93,7 +93,8 @@
  *   ekp   set flags=KEEP_POLICY nice=7 -> rc 0: policy
  *         kept, nice applied (readback pol 0 nice 7).
  *   ekm   set flags=KEEP_PARAMS policy=BATCH -> rc 0:
- *         params kept, policy applied (readback pol 3).
+ *         params kept wholesale -- the policy is kept
+ *         too (readback pol 0).
  *   ekb   set flags=KEEP_POLICY|KEEP_PARAMS -> rc 0.
  *   erc   set flags=RECLAIM on OTHER -> rc 0 (accepted,
  *         deadline-scoped no-op on OTHER).
@@ -1073,13 +1074,15 @@ void w25_main(void)
     if (!v_cls)
         w25at_fail(&ln, "cls");
 
-    /* cnt -- the leg ledger: sa= setattr calls (the 28
-     * policy/nice legs + 6 deadline sets + 8 flag sets +
-     * 7 size/tail edges + esr/spd/xps/eft/sfa/ekb-source
-     * splits), ga= getattr calls (the 15 get-door legs
-     * plus every set leg's readback), fx= fixture ops,
-     * ch= child reports. The tallies print verbatim and
-     * bind the predicted live-family counts. */
+    /* cnt -- the leg ledger: sa= setattr calls (the 9
+     * baseline sets + 3 RT + 7 EINVAL arg + 6 deadline +
+     * 5 flag/edge sets + 3 uclamp + 5 size/tail edges +
+     * rof/xps/esr/spd/efl singles + eft/sfa raw pairs),
+     * ga= getattr calls (the 12 get-door legs + the 18
+     * set-side read-backs + 3 cross-pid + eft/sfa raw
+     * pairs), fx= fixture ops, ch= child reports. The
+     * tallies print verbatim and bind the predicted
+     * live-family counts. */
     v_cnt = (w25at_n_sa == 45 && w25at_n_ga == 35 &&
              w25at_n_fx == 12 && w25at_n_ch == 1);
     w25at_pre(&ln, "cnt");

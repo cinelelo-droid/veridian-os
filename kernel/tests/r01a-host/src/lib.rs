@@ -11795,6 +11795,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_rseq", /* Re-aim (corr-w25-rseq): corr pin mod admitted sorted */
         "r_corr_w25_rtc_wallclock", /* Re-aim (corr-w25-rtc-wallclock): corr pin mod admitted sorted */
         "r_corr_w25_sched", /* Re-aim (corr-w25-sched): corr pin mod admitted sorted */
+        "r_corr_w25_sched_attr", /* Re-aim (corr-w25-sched-attr): corr pin mod admitted sorted */
         "r_corr_w25_scm_rights", /* Re-aim (corr-w25-scm-rights): corr pin mod admitted sorted */
         "r_corr_w25_seccomp", /* Re-aim (corr-w25-seccomp): corr pin mod admitted sorted */
         "r_corr_w25_sendfile", /* Re-aim (corr-w25-sendfile): corr pin mod admitted sorted */
@@ -13704,6 +13705,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-sched-affinity |", /* Re-aim (w25-sched-affinity): this lane's ledger row admitted sorted (family-adjacent to the w25-sched seat) */
         "| w25-sched-attr |", /* Re-aim (w25-sched-attr): this lane's ledger row admitted sorted (family-adjacent to the w25-sched seat, after sched-affinity) */
         "| w25-sched-attr-rev |", /* Re-aim (rev-w25-sched-attr): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-sched-attr |", /* Re-aim (corr-w25-sched-attr): corr ledger row admitted sorted (pair-adjacent to the review row) */
         "| w25-scm-rights |", /* Re-aim (w25-scm-rights): this lane's ledger row admitted sorted */
         "| w25-scm-rights-rev |", /* Re-aim (rev-w25-scm-rights): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-scm-rights |", /* Re-aim (corr-w25-scm-rights): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -27795,3 +27797,12 @@ pub mod r_w25_enum6_fixes;
 // reader carries the successor_admits hatch.
 /* Re-aim (rev-w25-sched-attr): this lane's END decl */
 pub mod r_rev_w25_sched_attr;
+
+// Re-aim (corr-w25-sched-attr): the sched-attr corrective
+// lane's pin file (r_corr_w25_sched_attr -- per-finding
+// re-derivations + defect pins verbatim + scope guard +
+// bookkeeping) appends after the review decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (corr-w25-sched-attr): this lane's END decl */
+pub mod r_corr_w25_sched_attr;

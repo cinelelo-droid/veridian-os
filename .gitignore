@@ -2115,3 +2115,9 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w25-enum6-fixes/**/*.txt
 !kernel/logs/rev-w25-sched-attr/**/*.log
 !kernel/logs/rev-w25-sched-attr/**/*.txt
+
+# corr-w25-sched-attr lane evidence dir (paired suite tails +
+# the corr-side FEATURED union ELF re-measure -- see
+# kernel/logs/corr-w25-sched-attr/).
+!kernel/logs/corr-w25-sched-attr/**/*.log
+!kernel/logs/corr-w25-sched-attr/**/*.txt

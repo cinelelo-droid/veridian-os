@@ -20,8 +20,9 @@
 //! (OTHER, the nice weaken/raise and BOTH clamp edges
 //! [-20,+19] -- clamp never EINVALs, the host probe's first
 //! correction), BATCH/IDLE/the nice-blind IDLE set ->
-//! FIFO/RR RT round-trips -> the EINVAL family (policy 4/7,
-//! prio 99/128/130 on OTHER, negative prio) -> the DEADLINE
+//! FIFO/RR RT round-trips -> the EINVAL family (FIFO prio
+//! 0/100, OTHER/IDLE nonzero prio, policy 4/7/0xffffffff)
+//! -> the DEADLINE
 //! detector + the runtime/deadline/period malformed refusals
 //! -> RESET_ON_FORK fork inheritance (the child reads
 //! pol=0/nice=0 -- the probe's finding that ROF reverts only

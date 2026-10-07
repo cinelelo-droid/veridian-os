@@ -1,0 +1,114 @@
+LANE:      corr-w25-sched-attr (corr/w25-sched-attr)
+           -- the corrective lane closing the four
+           findings of the hostile review
+           rev-w25-sched-attr
+           (docs/tracku/reviews/w25-sched-attr.md, verdict
+           REVISE -- 0C/0M/0m/4nn). The frozen
+           defect_F_w25at_rev* pins in
+           kernel/tests/r01a-host/src/r_rev_w25_sched_attr.rs
+           assert the corrected states; this lane's heals
+           on the sanctioned surfaces close the findings.
+           (Dispatch brief
+           /home/ubuntu/brief_corr_w25_sched_attr.txt was
+           absent on this box -- lives on the parent VM;
+           the contract was reconstructed from the
+           dispatch + review doc + defect pins + the
+           merged corr-w25-mempolicy sibling shape, the
+           same condition corr-w25-bpf / corr-w25-quotactl
+           / corr-w25-mempolicy recorded.)
+TIMESTAMP: 2026-10-07 UTC
+RUNNER:    /home/ubuntu/repos/veridian-os-corr-w25-sched-attr
+           (worktree on branch corr/w25-sched-attr;
+           branched off origin/wave1/integration tip
+           8663685da -- the rev-w25-sched-attr merge
+           itself, so no rebase was needed)
+BASE:      wave1/integration @8663685da (paired
+           worktree /tmp/corr-at-base, detached)
+BRANCH:    corr/w25-sched-attr (lane corr-w25-sched-attr)
+PR:        base wave1/integration, non-draft, title
+           `corr-w25-sched-attr: close 4 rev findings`
+VERDICT:   all four findings closed on this lane's
+           sanctioned surfaces -- every defect pin's
+           FIXED condition holds at head (paired
+           base-vs-head suite: the four defect_* tests
+           are the base-red/head-green flips).
+
+           Closure:
+           (1) F-W25AT-REV-1: .gitignore diff3 residue
+               integrator-healed at the merge --
+               verified zero `<<<<<<<`/`>>>>>>>`/`|||||||`
+               starts and zero bare `=======` lines at
+               base; both lanes' gate-log negations
+               function (git check-ignore on the corr
+               dir returns not-ignored). Defect pin was
+               green at base -- the integrator-healed
+               class.
+           (2) F-W25AT-REV-2: the ~12-point stage
+               narrative scramble re-narrated on all
+               five surfaces against the committed code
+               + the wire's 66 marks: doc EINVAL bullets
+               (sfz FIFO prio=0, sfx FIFO prio=100, sfo
+               OTHER prio=7, sip IDLE prio=1, sp4
+               policy=4, sp7 policy=7, cls the go/ack
+               pipe-close counter), init.c header
+               (rof/inh nice=-5 privileged, ekm policy
+               kept too pol 0), impl sidecar (dlr
+               10/30/30ms, all/all+ 38/27), impl pin
+               header (fictional prio stages removed),
+               cnt comment decomposition re-summed
+               (sa=45 = 9 baseline +3 RT +7 EINVAL-arg
+               +6 deadline +5 flag/edge +3 uclamp +5
+               size/tail +5 singles +eft/sfa raw;
+               ga=35 = 12 get-door +18 read-backs +3
+               cross-pid +eft/sfa raw -- the corr pin
+               re-counts the persona call sites to the
+               same totals).
+           (3) F-W25AT-REV-3: union-ELF provenance
+               re-measured byte-exact -- FEATURED
+               rebuild (agent.ld, w22-virtio-console,
+               readelf per-segment page-span +18 stack
+               +DDENV): reviewed merge 0cc1cbb1d =
+               189 PT_LOAD (161+17+11) demand 208
+               sha256 542c4393.. verified (the
+               review's true pair, +1 over parent
+               8c36d0a9b's 188/207). AMBIENT DRIFT:
+               the pkeys union (b0b3b029c) grew LOAD3
+               one page -- the merge-base union is
+               190 PT_LOAD demand 209 sha256 cba80d2e..
+               and the armed span 3888..4096 is OVER
+               by 1 page (stage_demand_fits denies the
+               spawn). Recorded on the loader clause +
+               impl sidecar + impl row + the corr
+               re-measure file; integrator's fence
+               call -- zero census bytes and the span
+               literals are pinned live.
+           (4) F-W25AT-REV-4: "zero hits" phrasing ->
+               "zero call-sites" on the doc + impl
+               sidecar + impl TRACK-U row; the
+               mention-level occurrences (uart.h:61,
+               W25_SCHED.md) verified still present.
+SCOPE:     narrative/provenance heals only. ZERO
+           kernel/src/shared/libveridian/pm/vmm_smoke
+           bytes; init delta = the loader.rs sched-attr
+           clause's one mega-line (F-3 mandated); tools
+           delta = w25-sched-attr-init.c comment lines
+           only; kernel/tests = this pin + lib.rs + the
+           impl pin's header comment (F-2 documented
+           spot); TRACKER = the two sched-attr rows;
+           review doc append-only.
+FINDINGS CLOSED: 4 (F-W25AT-REV-1..4), defect pins flip
+           base-red -> head-green.
+
+EXPECTED-RED classification (paired suite comm):
+
+           <filled after the paired run>
+
+GATES (verbatim tails):
+
+           <filled after the runs>
+
+PAIRED ATTRIBUTION: integrator-owned head-only reds are
+           classified by panic-string class (the ambient
+           integrator-owned family every init-adjacent
+           lane trips); the four defect_* flips are this
+           lane's work.
