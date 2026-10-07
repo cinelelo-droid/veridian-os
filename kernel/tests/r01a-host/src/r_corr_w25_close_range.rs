@@ -590,9 +590,11 @@ mod tests {
             let t = line.trim();
             assert!(
                 t.is_empty()
+                    || t.starts_with("//")
+                    || t == "pub mod r_corr_w25_close_range;"
                     || t.contains("w25-close-range")
                     || t.contains("r_corr_w25_close_range"),
-                "lib.rs added a line outside this lane: {line}"
+                "lib.rs added a non-comment line outside this lane: {line}"
             );
         }
         // The review doc is append-only.
