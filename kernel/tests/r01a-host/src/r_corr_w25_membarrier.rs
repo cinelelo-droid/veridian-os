@@ -261,7 +261,7 @@ mod tests {
             "bad cpu a silent no-op -- observed via the single-mm early return, mm_users==1 pre-clone; the cpu_id gate is unexercised by this wire",
             "bc=0 bad cpu 9999 a silent no-op via the single-mm early return -- the cpu_id gate unexercised",
             "The observed bc=0 lands on the dispatch's single-mm early return (mm_users==1 at both calls, pre-ord clone); the cpu_id gate is real in 6.6 but unexercised",
-            "the observed 0 comes via the single-mm early return; the cpu_id gate is unexercised (the single-threaded host probe rides the same shadow)",
+            "The cpu_id no-op path is real in the 6.6 dispatch but unexercised by this wire (the single-threaded host probe rides the same shadow)",
         ] {
             assert!(
                 sidecar.contains(needle),
@@ -341,9 +341,10 @@ mod tests {
                 "F-W25MB-REV-2 unhealed: {p} still dates it 6.4"
             );
         }
+        let tracker = read_anchor(TRACKER);
         for row in ["w25-membarrier", "corr-w25-membarrier"] {
             assert!(
-                !tracker_row(row).contains("joined the uapi at 6.4"),
+                !tracker_row(&tracker, row).contains("joined the uapi at 6.4"),
                 "F-W25MB-REV-2 unhealed: | {row} | still dates it 6.4"
             );
         }
@@ -516,7 +517,7 @@ mod tests {
         let mut removed: Vec<&str> = Vec::new();
         for l in doc_diff.lines() {
             if l.starts_with('-') && !l.starts_with("---") {
-                removed.push(&l[1..]);
+                removed.push(l[1..].trim());
             }
         }
         assert!(
@@ -538,7 +539,7 @@ mod tests {
         let mut sc_removed: Vec<&str> = Vec::new();
         for l in sc_diff.lines() {
             if l.starts_with('-') && !l.starts_with("---") {
-                sc_removed.push(&l[1..]);
+                sc_removed.push(l[1..].trim());
             }
         }
         assert!(
