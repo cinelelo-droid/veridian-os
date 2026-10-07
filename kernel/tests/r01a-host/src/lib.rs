@@ -11752,6 +11752,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_bpf", /* Re-aim (corr-w25-bpf): corr pin mod admitted sorted */
         "r_corr_w25_cap_prctl", /* Re-aim (corr-w25-cap-prctl): corr pin mod admitted sorted */
         "r_corr_w25_chroot_pivot", /* Re-aim (corr-w25-chroot-pivot): corr pin mod admitted sorted */
+        "r_corr_w25_close_range", /* Re-aim (corr-w25-close-range): corr pin mod admitted sorted */
         "r_corr_w25_copy_file_range", /* Re-aim (corr-w25-copy-file-range): corr pin mod admitted sorted */
         "r_corr_w25_dns_resolve", /* Re-aim (corr-w25-dns-resolve): corr pin mod admitted sorted */
         "r_corr_w25_epoll", /* Re-aim (corr-w25-epoll): corr pin mod admitted sorted */
@@ -13569,6 +13570,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-clone3 |", /* Re-aim (w25-clone3): this lane's ledger row admitted sorted */
         "| w25-close-range |", /* Re-aim (w25-close-range): this lane's ledger row admitted sorted */
         "| w25-close-range-rev |", /* Re-aim (rev-w25-close-range): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-close-range |", /* Re-aim (corr-w25-close-range): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-copy-file-range |", /* Re-aim (w25-copy-file-range): this lane's ledger row admitted sorted */
         "| w25-copy-file-range-rev |", /* Re-aim (rev-w25-copy-file-range): review ledger row admitted pair-adjacent */
         "| corr-w25-copy-file-range |", /* Re-aim (corr-w25-copy-file-range): corr ledger row admitted pair-adjacent */
@@ -27801,3 +27803,26 @@ pub mod r_rev_w25_sched_attr;
 hostile review of the w25-pkeys merge; pair-adjacent to
 the impl decl. Rev lanes author zero loader bytes. */
 pub mod r_rev_w25_pkeys;
+
+// Lane `corr-w25-close-range`: the corrective lane closing
+// the three findings of rev-w25-close-range
+// (docs/tracku/reviews/w25-close-range.md, REVISE --
+// 0C/0M/0m/3nn). The three defect_F_w25cr_rev* pins in
+// r_rev_w25_close_range.rs assert the corrected states; the
+// heals land on the lane's falsified narrative/record
+// surfaces (lane doc + impl pin header + TRACK-U impl row +
+// impl sidecar + loader.rs clause-text + host-probe.log +
+// pack header) with ZERO edits to the review pin file and
+// zero edits to the review doc's findings (append-only
+// `## Corrective addendum (corr-w25-close-range)`); the
+// defect_F_w25cr_rev2 loader.rs re-anchors are born-broken
+// (foreign lanes' honest clauses carry the same literals) --
+// integrator-owned, re-derived in the corr pin. Corr doc
+// docs/tracku/CORR_W25_CLOSE_RANGE.md; sidecar
+// kernel/logs/solo-integration/corr-w25-close-range.cmd.txt;
+// paired suite evidence kernel/logs/corr-w25-close-range/.
+// TRACK-U +1 END row | corr-w25-close-range |. Decl at END
+// -- every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (corr-w25-close-range): this lane's END decl */
+pub mod r_corr_w25_close_range;

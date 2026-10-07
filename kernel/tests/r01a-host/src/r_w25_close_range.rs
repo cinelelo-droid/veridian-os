@@ -19,7 +19,8 @@
 //! -> the EINVAL refusals (`inv` fd>max_fd; `fnb`/`fb8`/`fbh`
 //! the flag words 0x1/0x8/0x80000000 outside {UNSHARE,
 //! CLOEXEC}) -> the flag semantics (`fok` UNSHARE|CLOEXEC
-//! combo kill; `cem` CLOEXEC mark leg) -> `exc` exec'd-
+//! combo mark -- fd 9 stays open, FD_CLOEXEC-armed;
+//! `cem` CLOEXEC mark leg) -> `exc` exec'd-
 //! instance bitmap verifier (the marked fd drops out across
 //! execve, pipe-carried) -> the UNSHARE legs (`ush` plain
 //! single-element; `usf` clone(CLONE_FILES) shared-table

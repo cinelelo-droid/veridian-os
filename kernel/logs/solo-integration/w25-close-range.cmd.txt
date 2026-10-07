@@ -115,13 +115,21 @@ FENCE STORY (the lane's compact-census rule):
   blob + `static W25CR_CTRS: [AtomicU64; 26]` + shared
   prefix-scan arm x2 sites (THR-line + tail-flush) +
   generic `w25qc_dec_field` reuse + loop-driven done
-  print. Union ELF measured: clean-tip baseline 184
-  PT_LOAD (157+17+10) demand 203; the lane's unions
-  grew LOAD1 157 -> 160 and LOAD3 10 -> 11 -> 188
+  print. Union ELF measured: the true clean-tip
+  baseline is 188 PT_LOAD (160+17+11) demand 207 at
+  the named tip 2dcf8d5df (sha256 bfbd4049.. -- the
+  identical ELF rev-w25-mempolicy recorded there);
+  the lane's census machinery netted ZERO PT_LOAD
+  pages of growth -> 188
   PT_LOAD + 18 stack + DDENV = demand 207 vs the
   208-slot window -- band HOLDS fence-exact,
   deterministic sha256
   5447221ae0c0490af79512daaa2da64ad08d15aaab0aecde40527b76c8d9c6f0.
+  heal (corr-w25-close-range, F-W25CR-REV-2): the
+  earlier "baseline-184/demand-203 + LOAD1/LOAD3
+  delta" record was falsified -- grafted-era
+  provenance re-attributed to 2dcf8d5df without a
+  rebuild; the real delta is zero.
   loader.rs mega-line
   graft records the measure verbatim (`Re-aim
   (w25-close-range, FEATURED re-measure)`).

@@ -1,0 +1,2 @@
+r_rev_w25_close_range::tests::defect_F_w25cr_rev1_fok_kill_narrative
+r_rev_w25_close_range::tests::defect_F_w25cr_rev3_evidence_slips

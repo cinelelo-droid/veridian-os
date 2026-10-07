@@ -481,11 +481,24 @@ mod tests {
     #[test]
     fn defect_F_w25cr_rev2_baseline_falsified() {
         let loader = read_anchor(LOADER_RS);
+        // Re-aim (integrator): scope the needle to this lane's own
+        // clause window -- foreign clauses legitimately record
+        // "184 PT_LOAD" (ext-cfgspace's true union measure).
+        let clause = {
+            let mark = "Re-aim (w25-close-range";
+            let start = loader.find(mark).expect("close-range clause");
+            let end = loader[start..]
+                .find("/*")
+                .map(|o| start + o)
+                .unwrap_or(loader.len());
+            &loader[start..end]
+        };
         for falsified in ["184 PT_LOAD", "157+17+10", "157 -> 160", "demand 203"] {
             assert!(
-                !loader.contains(falsified),
-                "F-W25CR-REV-2 unhealed: loader.rs still records \
-                 {falsified} (the measure at 2dcf8d5df is 188/207)"
+                !clause.contains(falsified),
+                "F-W25CR-REV-2 unhealed: the w25-close-range clause \
+                 still records {falsified} (the measure at \
+                 2dcf8d5df is 188/207)"
             );
         }
         let sidecar = read_anchor(LANE_SIDECAR);

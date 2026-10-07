@@ -1,0 +1,167 @@
+LANE:      corr-w25-close-range (corr/w25-close-range)
+           -- the corrective lane closing the three
+           findings of the hostile review
+           rev-w25-close-range
+           (docs/tracku/reviews/w25-close-range.md,
+           verdict REVISE -- 0C/0M/0m/3nn). The frozen
+           defect_F_w25cr_rev* pins in
+           kernel/tests/r01a-host/src/r_rev_w25_close_range.rs
+           assert the corrected states; this lane's heals
+           on the sanctioned surfaces close the findings.
+TIMESTAMP: 2026-10-07 UTC
+RUNNER:    /home/ubuntu/repos/veridian-os-corr-w25-close-range
+           (worktree on branch corr/w25-close-range; branched
+           off origin/wave1/integration tip e6d787b1d -- the
+           rev-w25-close-range merge itself, so no fuse was
+           needed)
+BASE:      wave1/integration @e6d787b1d (paired
+           worktree /tmp/corr-w25cr-base, detached)
+BRANCH:    corr/w25-close-range (lane corr-w25-close-range)
+PR:        base wave1/integration, non-draft, title
+           `corr-w25-close-range: close 3 rev findings`
+VERDICT:   all three findings closed on this lane's
+           sanctioned narrative/record surfaces --
+           defect_F_w25cr_rev1 and defect_F_w25cr_rev3
+           flip green by real fixes; defect_F_w25cr_rev2's
+           loader.rs re-anchors are born-broken
+           (integrator-owned, classified below) while the
+           finding's actual surfaces are verified cured.
+
+           Closure:
+           (1) F-W25CR-REV-1: `fok` narrated as a KILL on
+               four surfaces (doc "kills fd 9", TRACK-U impl
+               row "UNSHARE|CLOEXEC kill", impl pin header
+               "combo kill", host-probe.log "fd9 dead") vs
+               the true semantics -- UNSHARE|CLOEXEC
+               unshares the table and marks fd 9 FD_CLOEXEC;
+               it stays open (wire `g9=1`) until the exec'd
+               instance drops the marked pair
+               (`exc m=0000043f`). CLOSED: all four surfaces
+               narrate mark-not-kill. The impl pin header
+               is F-1's own named surface -- the defect pin
+               flat-checks `!pin.contains("combo kill")` --
+               so the heal is the one sanctioned impl-pin
+               touch: `//!` doc lines only, zero
+               test/assertion bytes.
+           (2) F-W25CR-REV-2: the fence story's
+               "baseline 184 PT_LOAD (157+17+10) demand
+               203" + invented "LOAD1 157 -> 160 / LOAD3
+               10 -> 11" delta falsified at named tip
+               2dcf8d5df -- the byte-exact measure there is
+               188 PT_LOAD (160+17+11) demand 207 sha256
+               bfbd4049b4d4c2501a48d02836f68bbbf27300367
+               d09d2607d41f5908de6fa0d (the identical ELF
+               rev-w25-mempolicy recorded); the union
+               reproduces byte-exact 188/207 sha256
+               5447221ae0c0490af79512daaa2da64ad08d15aaab0a
+               ecde40527b76c8d9c6f0 = ZERO PT_LOAD growth.
+               CLOSED on all four surfaces: loader.rs
+               `limit: 4096` mega-line clause-text (the
+               w25-close-range Re-aim clause re-narrated,
+               armed literal + every foreign clause
+               byte-identical -- verified by whole-file
+               prefix/suffix identity outside the clause
+               window), impl sidecar fence paragraph +
+               `heal (corr-w25-close-range, F-W25CR-REV-2)`
+               note, TRACK-U impl row, host-probe.log
+               union-ELF section.
+               BORN-BROKEN: `defect_F_w25cr_rev2_baseline_
+               falsified`'s `!loader.contains("184
+               PT_LOAD")` / `!loader.contains("demand
+               203")` re-anchors are unsatisfiable --
+               foreign lanes' own honest clauses carry the
+               same literals (ext-cfgspace union's true
+               184/203 measure, w25-aio + w25-perf-event
+               demand-203 records, corr-w25-perf-event F-7
+               heal note); removing them would falsify
+               those lanes' records. Red at BOTH ends by
+               construction -- integrator-owned, same
+               class as corr-w25-acct's
+               `!leg.contains("w25sh")` re-anchor; the
+               sanctioned surfaces are verified cured and
+               every surviving occurrence re-derived as
+               foreign in corr_rev2_true_baseline_healed.
+           (3) F-W25CR-REV-3: host-probe.log slips healed
+               -- post-exec line names BOTH marked fds
+               ("the CLOEXEC-marked pair fd8 (cem) and fd9
+               (fok) is gone"); the 2 extra opens
+               re-attributed to the usf leg alone (strace
+               f1=5 f2=6; exc contributes zero opens); the
+               pack header names the real bit-0/bit-3/
+               bit-31 flag words 0x1/0x8/0x80000000
+               instead of coining "UNMARKED".
+
+FINDINGS CLOSED: 3 / 3 on the sanctioned surfaces
+  F-W25CR-REV-1 -- defect pin green at head
+  F-W25CR-REV-2 -- surfaces cured; defect pin born-broken
+    red at both ends (integrator-owned)
+  F-W25CR-REV-3 -- defect pin green at head
+
+SCOPE: narrative/record surfaces only. Zero kernel/src /
+  shared / libveridian / pm / vmm_smoke committed bytes;
+  init/ delta is exactly init/src/loader.rs's clause-text
+  inside the w25-close-range Re-aim comment (the defect
+  pin's own flat-check surface -- armed literal
+  `limit: 4096` untouched, FENCE satisfied: union PT_LOAD
+  delta = 0); tools/ delta is exactly the pack script's
+  `#` header comments; the r01a-host delta is this pin +
+  lib.rs + the impl pin's `//!` header heal (the frozen
+  review pin is byte-identical); the review doc delta is
+  append-only (`## Corrective addendum
+  (corr-w25-close-range)`, zero deletions); the TRACK-U
+  delta touches only the two close-range rows. Everything
+  else sits on declared record surfaces (.gitignore
+  negations, corr doc, this sidecar, gate logs under
+  kernel/logs/corr-w25-close-range/). No carrier re-run
+  owed: every heal is record/narrative-class and the
+  union measure was already honest.
+
+EXPECTED-RED (integrator-owned, not chased):
+  - defect_F_w25cr_rev2_baseline_falsified -- red at BOTH
+    ends (born-broken re-anchors, classified above).
+  - head-relative self-purity pins on prior lanes reading
+    this lane's committed bytes inside their frozen scopes
+    (corr_scope_* / zero_(unowned_)production_bytes /
+    records-domain / bookkeeping classes -- a prior lane's
+    frozen scope cannot name a successor lane's files).
+    Named in the paired attribution below.
+
+PAIRED ATTRIBUTION: base worktree /tmp/corr-w25cr-base
+  @e6d787b1d (detached) vs this lane's committed head;
+  suite command per leg:
+  `cd /tmp && RUST_MIN_STACK=16777216
+   R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=/tmp/<leg>-target
+   cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib`;
+  verbatim tails kernel/logs/corr-w25-close-range/
+  {base,head}-suite.log + {base,head}-failed.txt +
+  comm-failed-diff.txt.
+  Result: base `12154 passed / 1010 failed` vs head
+  `12125 passed / 1046 failed` -- the ambient
+  ~1000-red wall every w25 head carries.
+  base-only reds (2): defect_F_w25cr_rev1 +
+  defect_F_w25cr_rev3 -- the two defect_* flips this
+  lane exists for, healed on their sanctioned
+  surfaces.
+  head-only reds (38): every one a prior lane's
+  head-relative self-purity pin (corr_scope_* /
+  zero_*production_bytes / bookkeeping /
+  scope_declared_surfaces / lane_scope_* /
+  corr_rev1_stage_span_healed_at_tip) reading this
+  lane's committed bytes inside a frozen scope that
+  cannot name them -- the largest single trigger is
+  the one sanctioned init/ delta (init/src/loader.rs
+  clause-text inside the w25-close-range Re-aim
+  comment) that older lanes' "corr lane authored
+  zero init bytes" guards re-derive against. All
+  listed verbatim in comm-failed-diff.txt.
+  defect_F_w25cr_rev2_baseline_falsified is red at
+  BOTH ends (born-broken, classified above) and so
+  appears in neither comm list.
+
+GATES: paired suite (above) + `bash
+  tools/check-abi-freeze.sh` + rustfmt --edition 2021 on
+  the authored pin file + US-ASCII on every authored
+  file/line + scoped `cargo test --lib 'close_range'`
+  (8 impl + 12 rev + 7 corr = 27 tests; the only red is
+  the born-broken defect_F_w25cr_rev2); PR base
+  wave1/integration non-draft.

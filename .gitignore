@@ -2121,3 +2121,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # paired suite logs) under kernel/logs/rev-w25-pkeys/.
 !kernel/logs/rev-w25-pkeys/**/*.log
 !kernel/logs/rev-w25-pkeys/**/*.txt
+
+# corr-w25-close-range lane evidence dir (the paired
+# base-vs-head suite tails + gate logs -- see
+# kernel/logs/corr-w25-close-range/).
+!kernel/logs/corr-w25-close-range/**/*.log
+!kernel/logs/corr-w25-close-range/**/*.txt

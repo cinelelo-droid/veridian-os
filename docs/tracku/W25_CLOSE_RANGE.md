@@ -65,7 +65,9 @@ order:
   close_range(8,8, 0x1), (8,8, 0x8), (8,8, 0x80000000)
   all -EINVAL (only bits 1<<1 and 1<<2 are legal);
 - `fok` close_range(9,9, UNSHARE|CLOEXEC) -- the legal
-  flag combination kills fd 9 (measured rc=0);
+  flag combination unshares the table and marks fd 9
+  FD_CLOEXEC (measured rc=0, g9=1: fd 9 stays open
+  until the exec'd instance drops it);
 - `cem` close_range(8,8, CLOEXEC) -- fd 8 stays open but
   is marked cloexec (the caller-side F_GETFD stays
   alive, the exec'd instance loses it);
