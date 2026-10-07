@@ -271,12 +271,15 @@ mod tests {
             0,
             "F-W25TX-REV-2 unhealed: doc still carries a twenty-six miscount"
         );
+        // The healed claims wrap mid-phrase at the doc's
+        // 72-col discipline -- match on the flattened text.
+        let flat = doc.replace('\n', " ");
         for needle in [
-            "twenty-seven stage markers",
-            "twenty-seven w25tx census arms",
+            "the twenty-seven stage markers",
+            "the twenty-seven w25tx census arms",
         ] {
             assert!(
-                doc.contains(needle),
+                flat.contains(needle),
                 "F-W25TX-REV-2 unhealed: doc missing {needle}"
             );
         }
