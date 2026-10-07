@@ -12211,6 +12211,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_madvise", /* Re-aim (rev-w25-madvise): review pin mod admitted sorted */
         "r_rev_w25_membarrier", /* Re-aim (rev-w25-membarrier): review pin mod admitted sorted */
         "r_rev_w25_memfd_seal", /* Re-aim (rev-w25-memfd-seal): review pin mod admitted sorted */
+        "r_rev_w25_mincore", /* Re-aim (rev-w25-mincore): review pin mod admitted sorted */
         "r_rev_w25_mmap_fault", /* Re-aim (rev-w25-mmap-fault): review pin mod admitted sorted */
         "r_rev_w25_mount_api", /* Re-aim (rev-w25-mount-api): review pin mod admitted sorted */
         "r_rev_w25_mount_fs", /* Re-aim (rev-w25-mount-fs): review pin mod admitted sorted */
@@ -13605,6 +13606,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-memfd-seal-rev |", /* Re-aim (rev-w25-memfd-seal): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-memfd-seal |", /* Re-aim (corr-w25-memfd-seal): corr ledger row admitted sorted (pair-adjacent to the review row) */
         "| w25-mincore |", /* Re-aim (w25-mincore): this lane's ledger row admitted sorted */
+        "| w25-mincore-rev |", /* Re-aim (rev-w25-mincore): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-mmap-fault |", /* Re-aim (w25-mmap-fault): this lane's ledger row admitted sorted */
         "| w25-mmap-fault-rev |", /* Re-aim (rev-w25-mmap-fault): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-mount-api |", /* Re-aim (w25-mount-api): this lane's ledger row admitted sorted */
@@ -27228,3 +27230,12 @@ pub mod r_rev_w25_rseq;
 // successor_admits hatch.
 /* Re-aim (w25-iommu2-fixes): this lane's END decl */
 pub mod r_w25_iommu2_fixes;
+
+
+// kernel/tests/r01a-host/src/r_rev_w25_mincore.rs,
+// the hostile review of w25-mincore (SOUND 0C/0M/0m/0nn)
+// -- every claim re-derived byte-exact or re-probed.
+// Decl at END -- every prior END-reaching reader carries
+// the successor_admits hatch.
+/* Re-aim (rev-w25-mincore): this lane's END decl */
+pub mod r_rev_w25_mincore;

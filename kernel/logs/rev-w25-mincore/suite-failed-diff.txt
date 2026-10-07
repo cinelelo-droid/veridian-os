@@ -1,0 +1,47 @@
+rev-w25-mincore paired suite -- FAILED comm diff
+================================================
+
+Pair: base afb1cf66b (merge-P1 of 275b1abad) vs head 7e9a70e66
+(post-heal merged tip). Invocation (both legs):
+
+  cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+    CARGO_TARGET_DIR=/tmp/w25mcrev-<leg>-tgt \
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+
+FAILED-name extraction: names inside the LAST `^failures:$` block,
+lines matching `^    [a-zA-Z0-9_:]+$`.
+
+Leg results:
+  base leg: 11910 passed; 933 failed; 20 ignored  (1277.83s)
+  head leg: 11918 passed; 933 failed; 20 ignored  (1315.62s)
+
+Delta: +8 pass at head = exactly the 8 r_w25_mincore impl tests
+(they exist only post-merge) -- independent green confirmation.
+
+comm -3 diff (2 names):
+
+  HEAD-ONLY (red at head, green at base): 1
+    r_rev_slot_498::tests::slot_499_census_independent
+      class: census/count ambient -- a sibling rev lane's
+      slot-census pin; head carries more merged lane rows than
+      base, so the count pin red at head is the ambient cascade
+      class (integrator re-heals at merge). NOT w25mc-caused:
+      no w25mc/w25-mincore surface touched by the pin; the
+      merged lane's own files are test-domain only.
+
+  BASE-ONLY (red at base, green at head): 1
+    r_rev_w25_xattr::tests::defect_n_w25xa_rev2_loader_clause_dup
+      class: healed-at-head defect pin -- the w25-xattr defect
+      pin asserts the FIXED loader-clause state; red on the
+      pre-merge base, green on the post-heal tip. Correct
+      direction; unrelated to w25-mincore (its heal chain is
+      w25-xattr's own).
+
+LANE-CAUSED newly-reds: ZERO. No pin in the comm diff reads a
+w25-mincore surface (grep -c 'w25mc\|w25_mincore' = 0 over comm).
+
+Self-bootstrap note: this review's own r_rev_w25_mincore pins
+are not in either leg (the pair is the lane's merge pair, not
+the review worktree). The scoped run
+`cargo test --lib r_rev_w25_mincore` on the review worktree is
+the pin gate; its tail is in the rev sidecar.
