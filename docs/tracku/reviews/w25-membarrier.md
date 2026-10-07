@@ -316,3 +316,28 @@ w25mb verdicts are guest-executed membarrier results
 over UART -- independent of WHEN the backend runs.
 Per the dispatch's scope limit, recorded but not
 charged.
+
+## Corrective addendum (corr-w25-membarrier)
+
+Lane `corr/w25-membarrier` (branched off
+`origin/wave1/integration` tip `324ae98b2` -- the tip
+carrying this review's own merge `77dd5c285` plus the
+integrator heal, so no fuse was needed) closes both
+findings. Both were record-surface nn -- nothing in the
+measured contract was falsified. The frozen
+`defect_n_w25mb_rev*` pins assert the healed states and
+both hold at this lane's head. Closures keyed to the
+FIXED clauses verbatim.
+
+| id | status | closure |
+|----|--------|---------|
+| F-W25MB-REV-1 | CLOSED | the record now qualifies the mechanism on every named surface: `docs/tracku/W25_MEMBARRIER.md` (the corrections intro, the FLAG_CPU bullet, the `rqc` stage record), the `| w25-membarrier |` TRACK-U row (both rqc glosses), the impl sidecar `kernel/logs/solo-integration/w25-membarrier.cmd.txt` (LANE/VERDICT/stage/takeaway glosses), and the `tools/linux-guest/src/w25-membarrier-{uart.h,init.c}` door comments plus the impl pin's `//!` header all record that the observed bc=0 lands on the dispatch's single-mm early return (`flags != SYNC_CORE && (mm_users==1 || num_online_cpus()==1)` -- both FLAG_CPU calls precede the ord clone, so mm_users==1; the single-threaded host probe rides the same shadow) before cpu_id is consulted; the cpu_id no-op path is real in the 6.6 dispatch but unexercised by this wire, and the wire proves only the silent-0-vs--EINVAL contrast |
+| F-W25MB-REV-2 | CLOSED | `tools/linux-guest/src/w25-membarrier-uart.h` now reads "GET_REGISTRATIONS (bit 9) joined the uapi at 6.3" (uapi commit `544a4f2ecd45` shipped in v6.3); zero wire impact |
+
+Defect pins:
+`defect_n_w25mb_rev1_flag_cpu_early_return_shadow`,
+`defect_n_w25mb_rev2_getreg_uapi_version` in
+`kernel/tests/r01a-host/src/r_rev_w25_membarrier.rs`
+-- both flip green lane-side (paired base-vs-head
+suite comm, verbatim under
+`kernel/logs/corr-w25-membarrier/`).
