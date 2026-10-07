@@ -203,8 +203,8 @@ re-derived it byte-exact, sha256 542c4393..), demand
 fence-exact then (zero headroom). AMBIENT DRIFT:
 the pkeys union grew the third LOAD one page, so the
 merge-base measure is now 190 PT_LOAD pages, demand
-209 -- the armed span is over by 1 page, the
-integrator's fence call. The loader.rs mega-line
+209 (sha256 cba80d2e..) -- the armed span is over
+by 1 page, the integrator's fence call. The loader.rs mega-line
 graft records both measures verbatim.
 
 ## Evidence
