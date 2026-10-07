@@ -11313,6 +11313,25 @@ fn w25tx_dec_field(line: &str, name: &str) -> u64 {
     v
 }
 
+/// W25 (copy-file-range): parse `name=<decimal>` out of a
+/// census mark line (the persona's verbatim ledger fields);
+/// 0 when the field is absent. Same shape as
+/// w25tx_dec_field, kept lane-local so each lane's machinery
+/// pins stay independent.
+fn w25cf_dec_field(line: &str, name: &str) -> u64 {
+    let bytes = line.as_bytes();
+    let Some(off) = line.find(name) else {
+        return 0;
+    };
+    let mut v = 0u64;
+    let mut i = off + name.len();
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        v = v * 10 + (bytes[i] - b'0') as u64;
+        i += 1;
+    }
+    v
+}
+
 /// The run leg: returns after the guest halts/shuts down, the bound
 /// trips, or the count of named wedge exits crosses their caps.
 /// F-IRQ-7 (corr-w25-irq-delivery-fixes): the designate-kick's cptr
@@ -14381,6 +14400,40 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25tx_sx = 0u64;
     let mut w25tx_dr = 0u64;
     let mut w25tx_mt = 0u64;
+    // W25 (copy-file-range): the persona's stage counters,
+    // one per emitted `w25cf <stage>` mark, plus the cnt
+    // mark's verbatim ledger fields.
+    let mut w25cf_ini = 0u64;
+    let mut w25cf_fix = 0u64;
+    let mut w25cf_nul = 0u64;
+    let mut w25cf_ofx = 0u64;
+    let mut w25cf_par = 0u64;
+    let mut w25cf_eof = 0u64;
+    let mut w25cf_zln = 0u64;
+    let mut w25cf_sam = 0u64;
+    let mut w25cf_ovl = 0u64;
+    let mut w25cf_snf = 0u64;
+    let mut w25cf_neg = 0u64;
+    let mut w25cf_efl = 0u64;
+    let mut w25cf_efa = 0u64;
+    let mut w25cf_app = 0u64;
+    let mut w25cf_rir = 0u64;
+    let mut w25cf_row = 0u64;
+    let mut w25cf_clo = 0u64;
+    let mut w25cf_pin = 0u64;
+    let mut w25cf_pou = 0u64;
+    let mut w25cf_nre = 0u64;
+    let mut w25cf_dir = 0u64;
+    let mut w25cf_dro = 0u64;
+    let mut w25cf_xdv = 0u64;
+    let mut w25cf_cls = 0u64;
+    let mut w25cf_cnt = 0u64;
+    let mut w25cf_all = 0u64;
+    // The cnt mark's cf=/io=/mt= fields accumulated verbatim
+    // -- the persona's per-call ledger.
+    let mut w25cf_cf = 0u64;
+    let mut w25cf_io = 0u64;
+    let mut w25cf_mt = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -19910,6 +19963,93 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25tx all ") {
                                             w25tx_all += 1;
+                                        }
+                                        // W25 (copy-file-range): the
+                                        // persona's stage marks
+                                        // (`w25cf <stage>`) -- every
+                                        // mark emits AFTER its own
+                                        // rc check, so no fail-mark
+                                        // exclusion exists.
+                                        if uart.line(n).contains("w25cf ini ") {
+                                            w25cf_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25cf fix ") {
+                                            w25cf_fix += 1;
+                                        }
+                                        if uart.line(n).contains("w25cf nul ") {
+                                            w25cf_nul += 1;
+                                        }
+                                        if uart.line(n).contains("w25cf ofx ") {
+                                            w25cf_ofx += 1;
+                                        }
+                                        if uart.line(n).contains("w25cf par ") {
+                                            w25cf_par += 1;
+                                        }
+                                        if uart.line(n).contains("w25cf eof ") {
+                                            w25cf_eof += 1;
+                                        }
+                                        if uart.line(n).contains("w25cf zln ") {
+                                            w25cf_zln += 1;
+                                        }
+                                        if uart.line(n).contains("w25cf sam ") {
+                                            w25cf_sam += 1;
+                                        }
+                                        if uart.line(n).contains("w25cf ovl ") {
+                                            w25cf_ovl += 1;
+                                        }
+                                        if uart.line(n).contains("w25cf snf ") {
+                                            w25cf_snf += 1;
+                                        }
+                                        if uart.line(n).contains("w25cf neg ") {
+                                            w25cf_neg += 1;
+                                        }
+                                        if uart.line(n).contains("w25cf efl ") {
+                                            w25cf_efl += 1;
+                                        }
+                                        if uart.line(n).contains("w25cf efa ") {
+                                            w25cf_efa += 1;
+                                        }
+                                        if uart.line(n).contains("w25cf app ") {
+                                            w25cf_app += 1;
+                                        }
+                                        if uart.line(n).contains("w25cf rir ") {
+                                            w25cf_rir += 1;
+                                        }
+                                        if uart.line(n).contains("w25cf row ") {
+                                            w25cf_row += 1;
+                                        }
+                                        if uart.line(n).contains("w25cf clo ") {
+                                            w25cf_clo += 1;
+                                        }
+                                        if uart.line(n).contains("w25cf pin ") {
+                                            w25cf_pin += 1;
+                                        }
+                                        if uart.line(n).contains("w25cf pou ") {
+                                            w25cf_pou += 1;
+                                        }
+                                        if uart.line(n).contains("w25cf nre ") {
+                                            w25cf_nre += 1;
+                                        }
+                                        if uart.line(n).contains("w25cf dir ") {
+                                            w25cf_dir += 1;
+                                        }
+                                        if uart.line(n).contains("w25cf dro ") {
+                                            w25cf_dro += 1;
+                                        }
+                                        if uart.line(n).contains("w25cf xdv ") {
+                                            w25cf_xdv += 1;
+                                        }
+                                        if uart.line(n).contains("w25cf cls ") {
+                                            w25cf_cls += 1;
+                                        }
+                                        if uart.line(n).contains("w25cf cnt ") {
+                                            w25cf_cnt += 1;
+                                            w25cf_cf += w25cf_dec_field(uart.line(n), " cf=");
+                                            w25cf_io += w25cf_dec_field(uart.line(n), " io=");
+                                            w25cf_mt += w25cf_dec_field(uart.line(n), " mt=");
+                                        }
+                                        if uart.line(n).contains("w25cf all ") {
+                                            w25cf_all += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -26448,6 +26588,90 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25tx all ") {
             w25tx_all += 1;
         }
+        // W25 (copy-file-range): the same mark census on the
+        // tail flush -- a persona mark can land in the
+        // pending line the THR drain never indexed.
+        if uart.line(uart.pending()).contains("w25cf ini ") {
+            w25cf_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cf fix ") {
+            w25cf_fix += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cf nul ") {
+            w25cf_nul += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cf ofx ") {
+            w25cf_ofx += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cf par ") {
+            w25cf_par += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cf eof ") {
+            w25cf_eof += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cf zln ") {
+            w25cf_zln += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cf sam ") {
+            w25cf_sam += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cf ovl ") {
+            w25cf_ovl += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cf snf ") {
+            w25cf_snf += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cf neg ") {
+            w25cf_neg += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cf efl ") {
+            w25cf_efl += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cf efa ") {
+            w25cf_efa += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cf app ") {
+            w25cf_app += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cf rir ") {
+            w25cf_rir += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cf row ") {
+            w25cf_row += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cf clo ") {
+            w25cf_clo += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cf pin ") {
+            w25cf_pin += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cf pou ") {
+            w25cf_pou += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cf nre ") {
+            w25cf_nre += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cf dir ") {
+            w25cf_dir += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cf dro ") {
+            w25cf_dro += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cf xdv ") {
+            w25cf_xdv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cf cls ") {
+            w25cf_cls += 1;
+        }
+        if uart.line(uart.pending()).contains("w25cf cnt ") {
+            w25cf_cnt += 1;
+            w25cf_cf += w25cf_dec_field(uart.line(uart.pending()), " cf=");
+            w25cf_io += w25cf_dec_field(uart.line(uart.pending()), " io=");
+            w25cf_mt += w25cf_dec_field(uart.line(uart.pending()), " mt=");
+        }
+        if uart.line(uart.pending()).contains("w25cf all ") {
+            w25cf_all += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -29782,6 +30006,76 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25tx_dr);
     print(" mt=");
     print_u64(w25tx_mt);
+    print("\n");
+
+    // W25 (copy-file-range): the persona's stage census --
+    // the fixture (fix), the NULL-offset door (nul), the
+    // explicit-offset door (ofx), the EOF clamp (par, eof),
+    // the zero-length door (zln), the same-inode trio (sam
+    // copy / ovl overlap / snf shared-position), the refusal
+    // taxonomy (neg/efl/efa/app/rir/row/clo/pin/pou/nre/dir/
+    // dro), the cross-superblock bound (xdv), the teardown
+    // (cls), the call ledger (cnt, with the cf/io/mt fields
+    // accumulated verbatim), and the aggregate. A zero is a
+    // stage the wire never saw.
+    print("[vmm_smoke] w25cf done: ini=");
+    print_u64(w25cf_ini);
+    print(" fix=");
+    print_u64(w25cf_fix);
+    print(" nul=");
+    print_u64(w25cf_nul);
+    print(" ofx=");
+    print_u64(w25cf_ofx);
+    print(" par=");
+    print_u64(w25cf_par);
+    print(" eof=");
+    print_u64(w25cf_eof);
+    print(" zln=");
+    print_u64(w25cf_zln);
+    print(" sam=");
+    print_u64(w25cf_sam);
+    print(" ovl=");
+    print_u64(w25cf_ovl);
+    print(" snf=");
+    print_u64(w25cf_snf);
+    print(" neg=");
+    print_u64(w25cf_neg);
+    print(" efl=");
+    print_u64(w25cf_efl);
+    print(" efa=");
+    print_u64(w25cf_efa);
+    print(" app=");
+    print_u64(w25cf_app);
+    print(" rir=");
+    print_u64(w25cf_rir);
+    print(" row=");
+    print_u64(w25cf_row);
+    print(" clo=");
+    print_u64(w25cf_clo);
+    print(" pin=");
+    print_u64(w25cf_pin);
+    print(" pou=");
+    print_u64(w25cf_pou);
+    print(" nre=");
+    print_u64(w25cf_nre);
+    print(" dir=");
+    print_u64(w25cf_dir);
+    print(" dro=");
+    print_u64(w25cf_dro);
+    print(" xdv=");
+    print_u64(w25cf_xdv);
+    print(" cls=");
+    print_u64(w25cf_cls);
+    print(" cnt=");
+    print_u64(w25cf_cnt);
+    print(" all=");
+    print_u64(w25cf_all);
+    print(" cf=");
+    print_u64(w25cf_cf);
+    print(" io=");
+    print_u64(w25cf_io);
+    print(" mt=");
+    print_u64(w25cf_mt);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged

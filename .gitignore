@@ -1844,3 +1844,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # sidecar evidence) under kernel/logs/w25-irq-delivery-fixes/.
 !kernel/logs/w25-irq-delivery-fixes/**/*.log
 !kernel/logs/w25-irq-delivery-fixes/**/*.txt
+
+# w25-copy-file-range lane's carrier + gate logs (see
+# kernel/logs/w25-copy-file-range/).
+!kernel/logs/w25-copy-file-range/**/*.log
+!kernel/logs/w25-copy-file-range/**/*.txt

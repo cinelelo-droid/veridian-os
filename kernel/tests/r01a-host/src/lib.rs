@@ -12470,6 +12470,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_cap_prctl", /* Re-aim (w25-cap-prctl): this lane's pin mod admitted sorted */
         "r_w25_chroot_pivot", /* Re-aim (w25-chroot-pivot): this lane's pin mod admitted sorted */
         "r_w25_clone3", /* Re-aim (w25-clone3): this lane's pin mod admitted sorted */
+        "r_w25_copy_file_range", /* Re-aim (w25-copy-file-range): this lane's pin mod admitted sorted */
         "r_w25_dns_resolve", /* Re-aim (w25-dns-resolve): this lane's pin mod admitted sorted */
         "r_w25_epoll", /* Re-aim (w25-epoll): this lane's pin mod admitted sorted */
         "r_w25_ept_fixes", /* Re-aim (w25-ept-fixes): this lane's pin mod admitted sorted */
@@ -13506,6 +13507,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-chroot-pivot-rev |", /* Re-aim (rev-w25-chroot-pivot): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-chroot-pivot |", /* Re-aim (corr-w25-chroot-pivot): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-clone3 |", /* Re-aim (w25-clone3): this lane's ledger row admitted sorted */
+        "| w25-copy-file-range |", /* Re-aim (w25-copy-file-range): this lane's ledger row admitted sorted */
         "| w25-dns-resolve |", /* Re-aim (w25-dns-resolve): this lane's ledger row admitted sorted */
         "| w25-dns-resolve-rev |", /* Re-aim (rev-w25-dns-resolve): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-dns-resolve |", /* Re-aim (corr-w25-dns-resolve): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -26736,3 +26738,32 @@ pub mod r_w25_statx;
 // hatch.
 /* Re-aim (w25-irq-delivery-fixes): this lane's END decl */
 pub mod r_w25_irq_delivery_fixes;
+// LANE w25-copy-file-range -- the FIRST dedicated
+// copy_file_range(2) kernel-side file-to-file copy e2e in
+// the guest: nr 326's six-argument register door (the
+// r10/r8/r9 trio re-declared in the lane header) was never
+// called anywhere in the corpus -- the family's content moves
+// all rode read/write pairs. The chain: the NULL-offset
+// door advancing BOTH fd positions, the explicit-offset
+// door freezing f_pos while the passed pointers advance, the
+// EOF clamp short-copy + the eof/len-0 no-ops, the
+// same-inode trio (a second O_RDWR OFD's non-overlapping
+// copy past EOF, the overlapping -EINVAL, the same-fd
+// NULL-NULL shared-f_pos -EINVAL), the twelve-refusal
+// taxonomy verbatim (EOVERFLOW/EINVAL/EFAULT/EBADF x4/
+// EINVAL pipe+chardev x3/EISDIR x2), the -EXDEV
+// superblock bound across a fresh tmpfs mount (with the
+// same-sb copy inside it succeeding), the 10-op teardown,
+// the cf/io/mt call ledger, the aggregate. Pins
+// kernel/tests/r01a-host/src/r_w25_copy_file_range.rs;
+// persona tools/linux-guest/src/w25-copy-file-range-init.c;
+// door tools/linux-guest/src/w25-copy-file-range-uart.h;
+// pack tools/linux-guest/pack-w25-copy-file-range-initramfs.sh;
+// census `w25cf done:` in vmm_smoke/src/linux_leg.rs after
+// the w25-statx block; carrier
+// kernel/logs/w25-copy-file-range/carrier-release.host-smp1-m768.log;
+// sidecar kernel/logs/solo-integration/w25-copy-file-range.cmd.txt;
+// gitignore !kernel/logs/w25-copy-file-range/**/*.{log,txt}.
+// TRACK-U +1 END row | w25-copy-file-range |. Decl at END --
+/* Re-aim (w25-copy-file-range): this lane's END decl */
+pub mod r_w25_copy_file_range;
