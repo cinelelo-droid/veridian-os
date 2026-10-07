@@ -1,0 +1,74 @@
+rev-w25-quotactl: kernel-semantics audit (guest 7.1.13 vs
+uapi/upstream vs host 6.8.0-1061-aws)
+====================================================================
+
+Permission model (fs/quota/quota.c check_quotactl_permission,
+upstream + v6.8 source-verified):
+- Free (no CAP_SYS_ADMIN): Q_GETFMT Q_SYNC Q_GETINFO
+  Q_XGETQSTAT Q_XGETQSTATV Q_XQUOTASYNC.
+- Own-dquot allowance: Q_GETQUOTA/Q_XGETQUOTA on USRQUOTA with
+  id == current_euid() (or GRPQUOTA id in egroups) -> allowed;
+  otherwise CAP_SYS_ADMIN or -EPERM.
+- Everything else (incl. Q_SETQUOTA/Q_QUOTAON/OFF/SETINFO):
+  CAP_SYS_ADMIN.
+
+Guest `chd` stage (init.c :888-941): child drops
+setgroups(0)+setuid(65534), probes over a pipe:
+  own-id GETQUOTA 65534 -> 0     (upstream-consistent: the
+                                own-dquot allowance)
+  other-id GETQUOTA 0 -> -EPERM  (upstream-consistent)
+  SETQUOTA -> -EPERM             (upstream-consistent)
+  GETFMT -> 0 (fmt=4 vfsv1)      (upstream-consistent free cmd)
+Guest ledger 0/-EPERM/-EPERM/0 == upstream table. VERIFIED.
+
+Host probe (kernel/logs/w25-quotactl/host-probe.log :87/:131):
+`unpriv: own=-1(1) other=-1(1) set=-1(1)` -- the host held the
+own-id door at -EPERM under BOTH mounts (quota-off ext4 AND
+active-quota xfs). The lane discloses this as "host's LSM held
+it at -EPERM". The host probe binary/script is NOT committed,
+so the host-side anomaly is not byte-re-derivable; plausible
+causes (an aws-tree LSM hook, or a userns where kuid 65534 is
+unmapped, or the probe child querying an id != euid) are
+consistent with upstream's check shape. The GUEST verdict --
+the load-bearing evidence -- is upstream-correct either way.
+Recorded as residual note, not a chargeable falsification
+(the divergence is disclosed and the asserted side is the
+upstream-correct one).
+
+Wire constants (w25-quotactl-uart.h vs uapi):
+- nrs: quotactl 179, quotactl_fd 443, setgroups 116,
+  setuid 105, umount2 166 -- x86_64 table correct.
+- Q_CMD encoding ((cmd << SUBCMDSHIFT) | type), QFMT ids
+  VFS_V0=2 VFS_V1=4, QIF_ALL 0x3f, IIF_BGRACE 1,
+  FS_*_QUOTA bits (user 1<<0, proj 1<<1, group 1<<2),
+  FS_QSTATV_VERSION1=1, XQM subcmd range incl.
+  XGETNEXTQUOTA=9 -- all match uapi/linux/quota.h + dqblk_xfs.h.
+- O_PATH 010000000 / O_CREAT 0100 / O_TRUNC 01000: asm-generic
+  octal values correct.
+- STRUCT LAYOUTS: w25qc_dqblk/if_dqblk and w25qc_dqinfo/
+  if_dqinfo byte-exact; w25qc_nextdqblk/if_nextdqblk WRONG
+  (dqb_id at persona offset 72 vs kernel offset 68; the kernel
+  writes 72 bytes total) -- F-W25QC-REV-2.
+
+Dispatch doors observed in the committed carrier log:
+- gqi/gqu/fmt -ESRCH x3 on the not-yet-enabled sb; the grp
+  type's measured -EINVAL/-ESRCH pair; prj -ESRCH; the XQM
+  floor (xst/xg/xsv/xs2/xon/xsy) -ENOSYS/-ENODEV on a
+  non-XFS sb; the fd door (fdg 0 / fdf 0 fmt=4 / fdb -EBADF /
+  fdp -ENOSYS on the non-quota fd); qof -ENODEV off-teardown.
+  All consistent with upstream dispatch for
+  CONFIG_QUOTA y + ext4 usrquota + no qfmt for group/prj.
+
+Livelock defenses vs committed init.c (7.1 quota-writeback
+wedge disclosed by the lane):
+- sn2 Q_SYNC|USR runs BEFORE the first dirty write -- clean
+  window.
+- qn2 (QUOTAOFF|GRP no-op + QUOTAON|USR -EBUSY) inside the
+  clean window.
+- grp-type probes run before qon, while nothing is enabled
+  (the -EINVAL refusal cannot force a writeback).
+- dirty ops (sq setquota, gq2 readback, gnx, sin, gi2) emit
+  AFTER chd -- the livelock window is entered last.
+- umn = umount2("/mnt", 2) = MNT_DETACH teardown; mount opts
+  "usrquota" only (grpquota dropped -- recorded in TRACK-U).
+Structural defenses match the committed source. VERIFIED.

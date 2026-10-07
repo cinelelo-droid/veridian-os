@@ -2018,3 +2018,10 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/rev-w25-aio/.
 !kernel/logs/rev-w25-aio/**/*.log
 !kernel/logs/rev-w25-aio/**/*.txt
+
+# rev-w25-quotactl lane evidence dir (the hostile review's own
+# re-derivation tails: three-way ELF re-measure, source audit,
+# kernel-semantics audit, wire slices) under
+# kernel/logs/rev-w25-quotactl/.
+!kernel/logs/rev-w25-quotactl/**/*.log
+!kernel/logs/rev-w25-quotactl/**/*.txt

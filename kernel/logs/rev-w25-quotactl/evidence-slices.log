@@ -1,0 +1,90 @@
+rev-w25-quotactl: evidence slices (all re-derived from the
+committed carrier log kernel/logs/w25-quotactl/
+carrier-release.host-smp1-m768.log, line numbers verbatim)
+=================================================================
+
+Carrier log identity:
+  152,715 lines; sha256
+  b16076c2b68c22b76ceee02daf9c05dcfefc35d6ec8f155cb48a2b4836eb9feb
+  (recomputed sha256sum byte-exact).
+  .cmd.txt: exit_status=0, marker_misses=0,
+  iter1_terminal_marker=observed, features
+  r02b-i1-logical-topology,pci-program,iommu-program-confirm,
+  hypervisor; smp=1 m=768; nested VMX KVM Intel.
+
+44 stage marks, all emitted after their own rc check, none
+truncated (every mark ends " ok=1\r"; the done line is the
+only non-ok=1 w25qc line):
+  :48172  ini pid=1 ppid=0 ok=1
+  :49332  nul rc=0
+  :50537  ndv rc=-19   (ENODEV)
+  :51773  bty rc=-22   (EINVAL)
+  :52956  eno rc=-2    (ENOENT)
+  :54161  nbl rc=-15   (ENOTBLK)
+  :55385  bpt rc=-14   (EFAULT)
+  :56772  mnt rc=0 tr=0
+  :58008  unm rc=-19   (unmounted sync ENODEV)
+  :59213  bcd rc=-22   (bad cmd EINVAL)
+  :83751  fdg rc=0 fd=3
+  :85106  fdf rc=0 fmt=4
+  :86289  fdb rc=-9    (EBADF)
+  :87636  fdp rc=-38 fd=4  (ENOSYS on non-quota fd)
+  :88872  qof rc=-19
+  :93052  chd own=0 oth=-1 set=-1 fmt=0 ok=1
+           (0/-EPERM/-EPERM/0 ledger)
+  :101175 cnt qc=35 fdq=4 ch=1 ok=1
+  :106997 all <43 names + cnt> ok=1 (presence list; umn is
+          teardown and correctly not in the aggregate)
+  :108158 umn rc=0 ok=1 (umount2 MNT_DETACH)
+  :152705 w25qc done: ini=1 nul=1 ndv=1 bty=1 eno=1 nbl=1
+          bpt=1 mnt=1 unm=1 bcd=1 gqi=1 gqu=1 fmt=1 xst=1
+          wrt=1 qon=1 fm2=1 gq1=1 sq=1 gq2=1 gnx=1 gi1=1
+          sin=1 gi2=1 grp=1 prj=1 sn2=1 xg=1 xsv=1 xs2=1
+          xon=1 xsy=1 fdg=1 fdf=1 fdb=1 fdp=1 qof=1 gq3=1
+          qn2=1 gq4=1 chd=1 umn=1 cnt=1 all=1 qc=35 fdq=4
+          ch=1 img=1 gen=0 bsk=172 bref=0
+  :152704 w25rq done: ... (strictly before w25qc done)
+  :152715 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+Call-ledger recount from the committed init.c:
+  n_qc++ sites: nul ndv bty eno nbl bpt unm bcd gqi gqu fmt
+    xst grp(x2) qon fm2 gq1 sn2 qn2(x2) gi1 prj xg xsv xs2 xon
+    xsy qof gq3 gq4 sq gq2 gnx sin gi2 = 35 == qc=35
+  fd door calls: fdg fdf fdb fdp = 4 == fdq=4
+  forked-child probes: 4 calls, uncounted == ch=1
+  img=1 iff w22_img_len != 0 (staged blk image present);
+  gen = w17r_commit generation = 0; bsk = byte offset of the
+  vfsv1 magic needle (0xd9c01f11 LE + version 1) in the live
+  backing image /512 = sector 172; bref = pristine-reference
+  scan count = 0. All decode against the committed source.
+
+w18 syscall census consistency:
+  :54173  w18 new nr=179 @exit=8039 (first quotactl in flight)
+  :152577 w18 live nr=179 hits=2
+  :152709 w18 nr=179 seen=2 done=1 err=0
+  nr=443 absent -- consistent: w18 is a live-frame SAMPLER
+  (9 samples, 2 slots); -ENOSYS entry stamps are excluded by
+  design and the 4 fd-door calls were never caught in flight.
+  NOT evidence against the fd door: fdg rc=0 / fdf rc=0 fmt=4 /
+  fdb -EBADF / fdp -ENOSYS are real per-fd semantics that only
+  nr-443 dispatch produces.
+
+FIRST/dedicatedness: `quotactl` across the corpus outside the
+lane's files hits only uClibc compile lines
+(`CC libc/sysdeps/linux/common/quotactl.os`) in old build logs
+(w25-vcpu-inject, r42-3, kvm-linux-guest). Zero guest-runtime
+or doc hits elsewhere. FIRST verified.
+
+Pack determinism rerun (this review): emitted init ELF sha256
+34ee59e1eeecd1dd5c32350617c835a5865a94448755cd6ab4744e20d18db07b
+byte-exact; newc cpio sha256
+62310d2a05755cf5641b8a5389f1d52d17b467512d6b44d99f822f5615ab256d
+byte-exact.
+
+Paired-suite artifacts: failed-base.txt 930 / failed-head.txt
+1019 / headonly-comm.txt 91 / healed-comm.txt 2 -- arithmetic
+reconciles (11900 - 91 + 2 + 10 = 11821; 930 - 2 + 91 = 1019).
+
+Wire-truncated marks: zero in the committed log (run-14's
+mid-line cut predates the presence-list re-aim; the committed
+log is the run-15 fixed form -- disclosure honest).
