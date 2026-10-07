@@ -11851,6 +11851,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_ext_virtq_correctness",
         "r_ext_vmcs_state", /* Re-aim (ext-vmcs-state): sorted module admit */
         "r_fabric_hygiene", /* Re-aim (fabric-hygiene): this lane's mod admitted sorted */
+        "r_fix_w25_irq_kick_wedge", /* Re-aim (irq-kick-wedge-fix): sorted module admit */
         "r_fp1",
         "r_fp1_corr",
         "r_fp_rev1",
@@ -13075,6 +13076,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| ipc-fase6-rev |",        /* Re-aim (rev-ipc-fase6): review ledger row admitted sorted */
         "| ipc-r1-corr |",
         "| ipc-rev-1 |",
+        "| irq-kick-wedge-fix |", /* Re-aim (irq-kick-wedge-fix): ledger row admitted sorted */
         "| kvcache-r1-corr |",
         "| kvcache-r1-rev1 |",
         "| kvcache-r2-corr |",
@@ -26977,3 +26979,35 @@ pub mod r_rev_w25_copy_file_range;
 // successor_admits hatch.
 /* Re-aim (w25-membarrier): this lane's END decl */
 pub mod r_w25_membarrier;
+
+// fix-w25-irq-kick-wedge: the fix lane for the F-IRQ-7
+// designation-kick wedge -- `VcpuObject::run`'s kick consume
+// early-returned `VmExit::Kick` before the backend could
+// consume the staged delivery (the designate-kick lands
+// ahead of every inject commit, so each Kick exit re-entered
+// the leg drain whose re-kick re-latched the flag: the guest
+// starved in a Kick-exit storm with its vector permanently
+// staged), and a `staged_inject`/`staged_inject_tail`
+// resident parked behind a Halt had no leg-visible drain
+// channel (the LVTT tick demoted behind the #PF storm). The
+// fix: the consume is conditional on nothing staged
+// (naked-wake kicks keep the row-76 `Kick` report), and a
+// resident-staged `Halt` re-encodes as `VmExit::HaltResident`
+// -- the same `VCPU_RUN_EXIT_HALT` kind with p0=1 -- which
+// the leg's `p0 != 0` arm resumes into the next entry's
+// halted-path consume. kernel/src delta: vm.rs only (gate +
+// variant/encode/transform); vmm_smoke/src/linux_leg.rs
+// resume arm is test-domain. The F-IRQ-7 designation
+// machinery stands verbatim (zero space.rs/vmxrun.rs lane
+// bytes). Evidence kernel/logs/irq-kick-wedge/ (wedged-tip +
+// bisect legs vs carrier-fixed4-persona all-18-marks +
+// terminal marker). Pins
+// kernel/tests/r01a-host/src/r_fix_w25_irq_kick_wedge.rs;
+// sidecar
+// kernel/logs/solo-integration/fix-w25-irq-kick-wedge.cmd.txt;
+// gitignore !kernel/logs/irq-kick-wedge/**/*.{log,txt}.
+// TRACK-U +1 END row | irq-kick-wedge-fix |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (irq-kick-wedge-fix): this lane's END decl */
+pub mod r_fix_w25_irq_kick_wedge;
