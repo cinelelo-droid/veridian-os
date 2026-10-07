@@ -12232,6 +12232,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_process_vm", /* Re-aim (rev-w25-process-vm): review pin mod admitted sorted */
         "r_rev_w25_pthread", /* Re-aim (rev-w25-pthread): review pin mod admitted sorted */
         "r_rev_w25_ptrace", /* Re-aim (rev-w25-ptrace): review pin mod admitted sorted */
+        "r_rev_w25_quotactl", /* Re-aim (rev-w25-quotactl): review pin mod admitted sorted */
         "r_rev_w25_rlimit_rusage", /* Re-aim (rev-w25-rlimit-rusage): review pin mod admitted sorted */
         "r_rev_w25_rseq", /* Re-aim (rev-w25-rseq): review pin mod admitted sorted */
         "r_rev_w25_rtc_wallclock", /* Re-aim (rev-w25-rtc-wallclock): review pin mod admitted sorted */
@@ -13664,6 +13665,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-ptrace-rev |", /* Re-aim (rev-w25-ptrace): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-ptrace |", /* Re-aim (corr-w25-ptrace): corr ledger row admitted pair-adjacent to the impl/rev rows */
         "| w25-quotactl |", /* Re-aim (w25-quotactl): this lane's ledger row admitted sorted */
+        "| w25-quotactl-rev |", /* Re-aim (rev-w25-quotactl): review ledger row pair-adjacent */
         "| w25-rlimit-rusage |", /* Re-aim (w25-rlimit-rusage): this lane's ledger row admitted sorted */
         "| w25-rlimit-rusage-rev |", /* Re-aim (rev-w25-rlimit-rusage): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-rlimit-rusage |", /* Re-aim (corr-w25-rlimit-rusage): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -27511,3 +27513,24 @@ pub mod r_ext_cfgspace;
 // successor_admits hatch.
 /* Re-aim (w25-exit4713-wedge): this lane's END decl */
 pub mod r_w25_exit4713_wedge;
+
+// === rev-w25-quotactl: hostile review of the w25-quotactl
+// merge 01e6f1de1 (parents 60b12e8fb / ca7be4cb9;
+// merge-base 918a20999). VERDICT REVISE 1C/1M/0m/1nit:
+// F-W25QC-REV-1 the armed stage_span 3888..4094
+// under-provisions the merged-tip union demand 209 (188
+// PT_LOAD + 20 stack + DDENV) and the demand overflows the
+// INIT_ROOT_SLOTS fence itself (208-slot ceiling at base
+// 3888) -- every vmm_smoke.elf spawn on the merged tip
+// refuses at preflight. F-W25QC-REV-2 the persona's
+// w25qc_nextdqblk nests w25qc_dqblk so dqb_id lands at
+// offset 72 vs the kernel's offset-68 write -- the gnx
+// id= verdict is vacuous slack. F-W25QC-REV-3 stale
+// 16-page prose in r_corr_w22_blk_persist (:213/:223).
+// Doc docs/tracku/reviews/w25-quotactl.md; sidecar
+// kernel/logs/solo-integration/rev-w25-quotactl.cmd.txt;
+// evidence kernel/logs/rev-w25-quotactl/*; TRACK-U +1
+// END row | w25-quotactl-rev | pair-adjacent. Rev lanes
+// author zero loader bytes. Decl at END per convention.
+/* Re-aim (rev-w25-quotactl): this lane's END decl */
+pub mod r_rev_w25_quotactl;

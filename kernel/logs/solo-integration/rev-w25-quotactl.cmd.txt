@@ -1,0 +1,118 @@
+=========================================================
+rev-w25-quotactl -- review-lane gate tails (verbatim)
+=========================================================
+
+Cut: rev/w25-quotactl off wave1/integration tip 01e6f1de1 --
+the merge's own tip (no integrator heals in the reviewed
+window).
+Review target: feat/w25-quotactl merged at 01e6f1de1
+(parents 60b12e8fb integration tip / ca7be4cb9 lane tip
+"w25-quotactl: x1"; lane merge-base 918a20999 == the
+recorded branch point). Verdict REVISE -- 1C/1M/0m/1nit;
+three defect_* pins asserting the FIXED state
+(expected-red until corr); the review authors only its own
+evidence files + pins + bookkeeping -- ZERO
+kernel/src/shared/libveridian/vmm_smoke/init/src/tools
+bytes and zero impl-pin/doc edits.
+
+Findings:
+  F-W25QC-REV-1 (critical): grafted `stage_span limit: 4094`
+    under-provisions the merged-tip union -- lane-tip ELF
+    measure (185 PT_LOAD / sha 5cc3b6f5..) is honest but the
+    merged tip rebuild measures 188 PT_LOAD / sha 7ffe6379..
+    => demand 209 > armed 206 AND > the 208-slot fence
+    window at base 3888. Every vmm_smoke.elf spawn on the
+    merged tip refuses at preflight; no legal 20-page arming
+    exists inside base/fence (heal: re-base <=3887 or
+    stack <=19 or union shrink -- integrator-owned; this
+    lane authors zero loader bytes).
+  F-W25QC-REV-2 (major): `w25qc_nextdqblk` nests
+    `w25qc_dqblk b` => `dqb_id` at offset 72 vs uapi
+    `if_nextdqblk` offset 68; kernel writes 72 bytes so the
+    persona reads pre-zeroed slack -- the gnx `id=0` /
+    `v_gnx` verdict is vacuous (rc=0 still honest).
+  F-W25QC-REV-3 (nit): stale 16-page prose at
+    r_corr_w22_blk_persist.rs :213 (doc names the
+    `16 * 4096` literal) + :223 (panic "leg lost the
+    16-page budget" while asserting `20 * 4096`).
+
+Evidence tree: kernel/logs/rev-w25-quotactl/
+  elf-remeasure.txt  -- three-way FEATURED union ELF rebuild
+    (verbatim dispatch RUSTFLAGS, isolated CARGO_TARGET_DIRs):
+    lane tip ca7be4cb9 sha 5cc3b6f5.. LOADs 157+17+11 = 185
+    (byte-exact vs the lane record); merge P1 60b12e8fb sha
+    9d9fa470.. LOADs 158+17+11 = 186 (byte-exact vs
+    rev-w25-aio's record); merged tip 01e6f1de1 sha
+    7ffe6379.. LOADs 160+17+11 = 188 => demand 209.
+  source-audit.log   -- wire-struct diff vs uapi headers,
+    merge window/diffstat, six sibling re-aim audit,
+    conflict-marker audit (clean), fmt spot-check.
+  kernel-semantics.txt -- upstream fs/quota/quota.c
+    permission-model proof vs guest chd ledger + host-probe
+    anomaly note; dispatch-door re-derivation.
+  evidence-slices.log -- line-numbered census slices
+    (44 marks + ledger + done census + teardown + w18).
+
+Host gates below are verbatim tails; defect_* pins are
+expected-red by design (they go green only when a corr leg
+lands the heal).
+
+=========================================================
+GATE TAILS (verbatim, this box, 2026-10-07)
+=========================================================
+
+$ cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=/tmp/r01a-rev-w25qc \
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml \
+    --lib r_rev_w25_quotactl
+
+running 9 tests
+test r_rev_w25_quotactl::tests::carrier_census_honest ... ok
+test r_rev_w25_quotactl::tests::carrier_stack_fix_verified ... ok
+test r_rev_w25_quotactl::tests::kernel_semantics_evidence ... ok
+test r_rev_w25_quotactl::tests::merge_identity_and_window ... ok
+test r_rev_w25_quotactl::tests::persona_defenses_verified ... ok
+test r_rev_w25_quotactl::tests::rev_bookkeeping ... ok
+test r_rev_w25_quotactl::tests::defect_F_w25qc_rev1_stage_span_demand ... FAILED (EXPECTED-RED)
+  panicked: F-W25QC-REV-1 unhealed: armed span 3888..4094
+  cannot stage demand 209 (188 PT_LOAD + 20 stack + 1 DDENV)
+  inside fence 4096
+test r_rev_w25_quotactl::tests::defect_F_w25qc_rev2_nextdqblk_layout ... FAILED (EXPECTED-RED)
+  panicked: F-W25QC-REV-2 unhealed: w25qc_nextdqblk still
+  nests w25qc_dqblk -- dqb_id sits at offset 72, past the
+  kernel's 72-byte if_nextdqblk write
+test r_rev_w25_quotactl::tests::defect_F_w25qc_rev3_stale_16page_prose ... FAILED (EXPECTED-RED)
+  panicked: F-W25QC-REV-3 unhealed: pin doc still names the
+  16 * 4096 literal
+
+test result: FAILED. 6 passed; 3 failed; 0 ignored;
+0 measured; 13023 filtered out
+-- the 3 failures are the pinned defect_* expected-reds
+asserting the FIXED state; they green only when a corr leg
+or integrator graft lands the heals. Zero other reds.
+
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 3553a7e24ba7) (amendment-backed drift):
+8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated
+manifest commit 3553a7e24ba7 -- provenance walk empty
+PASS: frozen surface identical to committed manifest
+(regen provenance verified)
+
+$ git status --porcelain
+ M .gitignore
+ M TRACK-U-NATIVE-USERLAND.md
+ M kernel/tests/r01a-host/src/lib.rs
+?? docs/tracku/reviews/w25-quotactl.md
+?? kernel/logs/rev-w25-quotactl/
+?? kernel/logs/solo-integration/rev-w25-quotactl.cmd.txt
+?? kernel/tests/r01a-host/src/r_rev_w25_quotactl.rs
+-- ZERO kernel/src/shared/libveridian/pm/init/src/tools
+  bytes authored; rev lanes do not touch armed literals.
+
+$ rustfmt --edition 2021 kernel/tests/r01a-host/src/
+  r_rev_w25_quotactl.rs
+  (clean)
+
+$ LC_ALL=C grep -lP '[^\x00-\x7F]' <authored files>
+  (no output -- US-ASCII clean)

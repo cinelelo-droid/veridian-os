@@ -1,0 +1,109 @@
+rev-w25-quotactl: source audit log
+==================================
+
+A. struct-layout audit (persona vs uapi ground truth)
+----------------------------------------------------
+uapi ground truth: /usr/src/linux-aws-6.8-headers-6.8.0-1061
+/include/uapi/linux/quota.h + dqblk_xfs.h; upstream
+fs/quota/quota.c check_quotactl_permission.
+
+if_dqblk   = 8 x u64 + u32 valid                = 72 bytes.
+  persona w25qc_dqblk { 8 x u64 + u32 valid }   = 72 bytes. EXACT.
+if_dqinfo  = 2 x u64 + 2 x u32                  = 24 bytes.
+  persona w25qc_dqinfo                          = 24. EXACT.
+if_nextdqblk (quota.h :123-134):
+  8 x u64 (offsets 0..63) + u32 dqb_valid (64) + u32 dqb_id (68)
+  = 72 bytes; dqb_id AT OFFSET 68.
+persona w25qc_nextdqblk (w25-quotactl-uart.h :146-148):
+  { struct w25qc_dqblk b; unsigned int dqb_id; }
+  w25qc_dqblk has 8-byte alignment => sizeof(b) = 72 (4 bytes of
+  tail padding at offsets 68..71), so persona dqb_id sits at
+  OFFSET 72. The kernel's copy_to_user writes exactly
+  sizeof(if_nextdqblk) = 72 bytes => persona dqb_id (bytes
+  72..75) is NEVER written by the kernel.
+  init.c :984-995: ndq pre-zeroed (`for i < sizeof ndq/4`), the
+  verdict `v_gnx = (r == 0 && ndq.dqb_id == 0)` and the mark's
+  printed `id=` both read the slack word. The check can never
+  observe the kernel's returned id: vacuous (any kernel id
+  prints 0 and passes). The door rc (0) is real; the field
+  evidence is falsified; "field-exact" claim in the header
+  comment (:132) is falsified for this member.
+  => F-W25QC-REV-2 (major).
+
+B. CARRIER-STACK FIX audit
+--------------------------
+Sidecar narrative (kernel/logs/solo-integration/
+w25-quotactl.cmd.txt :282-297): thread-7 SplitQueue::pop_avail
+USERFAULT, rsp 0x7ffffffdfff8 / cr2 0x7ffffffdfff0 (8 bytes
+past the 16-page floor 0x7ffffffe0000), rip 0x406a97, wedge at
+exits~5537; fix = domain_stack_pages(vmm_smoke.elf) 16 -> 20 +
+DOMAIN_STACK_BUDGET 20*4096 + limit 4090 -> 4094 + six sibling
+pin literals re-aimed.
+
+Honesty check: DOMAIN_STACK_TOP = 0x7FFF_FFFF_0000
+(linux_leg.rs). Fault depth from top = 0x7fffffff0000 -
+0x7ffffffdfff0 = 0x10010 = 65,552 B -- 16 bytes into page 17
+of the 16-page band. "~17 pages over the 16-page band" reads
+honestly: the faulting chain reached into the 17th page.
+Same class signature corroborated independently by
+rev-w25-bpf F-1 (#PF-EMERG cr2=0x7ffffffdffe0 rip=0x406a97,
+same floor, parked thread 7) -- the deficit is ambient
+provision, not lane code: VERIFIED.
+
+Six re-aimed sibling literals -- all provision literals, each
+tagged `Re-aim (w25-quotactl)`:
+  r_audit_merge24.rs :295 `DOMAIN_STACK_BUDGET: u64 = 20 * 4096`
+  r_audit_merge24.rs :582 same
+  r_corr_w22_blk_persist.rs :222 `const DOMAIN_STACK_BUDGET:
+    u64 = 20 * 4096;`
+  r_rev_w19_rng_bind.rs :321 (stack-arm needle `20`)
+  r_rev_w19_second_boot.rs :275 (arm `20` + tag)
+  r_rev_w21_arp_resolve.rs :191 `const ... 20 * 4096;`
+  r_rev_w22_blk_persist.rs :100 `const ... 20 * 4096;`
+All assert the 20-page arm -- re-aims themselves correct.
+
+BUT the re-aim left stale 16-page prose (partial heal):
+  r_corr_w22_blk_persist.rs :213 doc names
+    "`DOMAIN_STACK_BUDGET: u64 = 16 * 4096` literal" -- the
+    literal the pin now checks is 20 * 4096.
+  r_corr_w22_blk_persist.rs :223 panic message still reads
+    "leg lost the 16-page budget" while asserting 20 * 4096.
+  r_audit_merge24.rs :51  header prose "16-page re-aim)".
+  r_audit_merge24.rs :553 `/// authored DOMAIN_STACK_BUDGET
+    16-page provision.` on a pin asserting 20 * 4096.
+  r_rev_w19_rng_bind.rs :559 `doc.contains("16-page")`
+    needles the pre-fix provision inside an OR-chain that
+    still passes on "union"/"16" history.
+=> F-W25QC-REV-3 (nit): stale prose/panic/needle residue.
+
+C. Conflict-marker / diff3 audit on the merge tree
+--------------------------------------------------
+The merge 01e6f1de1 touches 26 files (60b12e8fb..01e6f1de1).
+grep `^(<<<<<<<|=======$|>>>>>>>|\|\|\|\|\|\|\|)` over those
+files at tip: ZERO hits. No F-W25AO-REV-1-class residue.
+(repo-wide hits exist only inside old committed guest logs'
+mangled binary output and sidecar `=======` separators --
+pre-existing, not authored by this merge.)
+
+D. fmt-contamination spot-check
+-------------------------------
+Lane diff vmm_smoke/src/linux_leg.rs (918a20999..ca7be4cb9):
+8 hunks / +525 -15 -- the stack-budget comment + literal, the
+w25qc_find helper, w25qc_dec_field, the 48 `let mut` decls,
+the 44 arms x2 feed sites, the done-print block. No wholesale
+`cargo fmt` reflow; every hunk is needle-matched lane
+machinery. The ~227-file foreign-fmt disclosure is
+consistent: committed diff carries lane bytes only.
+
+E. Loader arming surface (merged tip)
+-------------------------------------
+init/src/loader.rs :2123 domain_stack_pages(vmm_smoke.elf)
+returns 20 with the carrier-wedge provenance block;
+:2816-2818 stage_span { base: 3888, limit: 4094 } on the
+vmm_smoke.elf spec (spec's elf_name at :2351); the grafted
+w25-quotactl clause records the lane-tip measure 185/206
+verbatim with no union supersession re-derivation (every
+prior clause in the chain says "re-measured on this merged
+tree" or marks verbatim grafts "supersession not a defect"
+when the union coincided -- here it did not).
+F-W25QC-REV-1 (critical).

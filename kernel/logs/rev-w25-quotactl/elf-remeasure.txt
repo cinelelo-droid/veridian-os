@@ -1,0 +1,68 @@
+rev-w25-quotactl: FEATURED union ELF re-measure, three-way
+=========================================================
+
+Recipe (verbatim, per dispatch):
+  RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z \
+    -C link-arg=max-page-size=4096 -C relocation-model=static \
+    -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" \
+    cargo build -p vmm_smoke --target x86_64-unknown-none --release \
+    --features w22-virtio-console
+  + readelf -lW per-segment page-span ceil (loader arithmetic:
+    (align_up(vaddr+memsz,4096) - align_down(vaddr,4096))/4096).
+
+Trees measured (separate worktrees, isolated CARGO_TARGET_DIRs):
+
+1. LANE TIP ca7be4cb9 (worktree /tmp/w25qc-lanetip):
+   sha256 5cc3b6f57513a43ff10d6c6ca87c04eb078099249d0f42b98b5603d51fb07102
+   LOAD R-E  vaddr 0x400000 filesz/memsz 0x09d000 -> pages [0x400000,0x49d000) = 157
+   LOAD R    vaddr 0x49d000 filesz/memsz 0x0107b0 -> pages [0x49d000,0x4af000) = 17
+   LOAD RW   vaddr 0x4ae000 filesz/memsz 0x00a9f8 -> pages [0x4ae000,0x4b9000) = 11
+   PT_LOAD total = 185 (157+17+11)  == the lane's recorded
+   measure. Demand = 185 + 20 stack + 1 DDENV = 206; armed
+   band 3888..4094 = 206 slots fits exactly ON THE LANE TIP.
+   => the lane's own-tree record is honest (sha byte-exact).
+
+2. MERGE P1 60b12e8fb (wave1/integration tip pre-merge,
+   worktree /tmp/w25qc-p1):
+   sha256 9d9fa470b81487ab018019d2ba2d3c9661f1fadc2565c3ab1379a3a2a6b758ff
+   LOAD R-E  vaddr 0x400000 filesz/memsz 0x09e000 -> 158
+   LOAD R    vaddr 0x49e000 filesz/memsz 0x010938 -> 17
+   LOAD RW   vaddr 0x4af000 filesz/memsz 0x00aac0 -> 11
+   PT_LOAD total = 186 (158+17+11) == rev-w25-aio's recorded
+   merged-tip measure, byte-exact sha. P1's armed band
+   3888..4091 = 203 slots = 186 + 16 stack + 1 consistent.
+   => nine merges landed 918a20999..60b12e8fb
+      (fix/w25-iommu2-fixes, review/w25-mincore, corr/w25-rseq,
+      feat/w25-perf-event, rev/w25-perf-event, corr/w25-perf-event,
+      feat/w25-aio, review/w25-bpf, rev/w25-aio); the aio/bpf
+      census grafts grew LOAD1 155 -> 158 (+3) past the lane's
+      branch point.
+
+3. MERGED TIP 01e6f1de1 (this review's base, worktree
+   /home/ubuntu/repos/veridian-os-rev-w25-quotactl):
+   sha256 7ffe63794afaa3db05863162bd597186b82d2af9870205971e415ee2ae8908fb
+   LOAD R-E  vaddr 0x400000 filesz/memsz 0x0a0000 -> 160
+   LOAD R    vaddr 0x4a0000 filesz/memsz 0x010bc0 -> 17
+   LOAD RW   vaddr 0x4b1000 filesz/memsz 0x00aac0 -> 11
+   PT_LOAD total = 188 (160+17+11) = P1's 186 + the w25qc
+   graft's +2 LOAD1 pages (the union is additive: lane base
+   LOAD1 155 -> 157, so P1's 158 + 2 = 160).
+
+Merged-tip demand = 188 + 20 stack + 1 DDENV = 209.
+Armed span on the merged tip: stage_span 3888..4094 = 206 slots.
+claim_span::stage_demand_fits = base + demand <= limit:
+  3888 + 209 = 4097 > 4094 => "[loader] staging demand 209
+  exceeds declared span 3888..4094; denied" -- every
+  vmm_smoke.elf spawn on the merged tip refuses at preflight.
+Window ceiling: INIT_ROOT_SLOTS = 4096 (radix-12 root CNode);
+band max = 3888..4096 = 208 slots < 209 => NO legal arming of
+the 20-page stack exists. Heal requires re-basing (base <=
+3887), stack <= 19 (exact edge at limit 4096), or a union
+shrink -- integrator-owned; rev lanes author zero loader.rs
+armed literals.
+
+Verdict: the recorded 185/202/206 measure is honest for the
+lane tip; grafted verbatim onto the merged tip it is falsified
+by +3 pages. Same class as F-W25FA-REV-1 (grafted lane-frame
+measure onto a superset chain), strictly worse: the demand
+overflows the fence itself, not just the armed band.
