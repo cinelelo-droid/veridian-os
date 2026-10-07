@@ -138,17 +138,132 @@ EXPECTED-RED (integrator-owned, not chased) --
   lane's files; this lane carries REAL
   vmm_smoke + init bytes (the two sanctioned
   heals), so the class enlarges past the
-  records-only ~5 baseline to the ~27-file class
-  the earlier vmm_smoke-touching corr lanes
-  recorded; all integrator-owned, re-healing at
+  records-only ~5 baseline to the ~27+ class the
+  earlier vmm_smoke-touching corr lanes recorded
+  (35 this run -- the set grows as each corr lane
+  lands); all integrator-owned, re-healing at
   merge). Named in the paired attribution below.
 
 PAIRED ATTRIBUTION (sorted FAILED-name comm,
   verbatim; full suite logs + sorted FAILED lists
   under kernel/logs/corr-w25-bpf/):
-  PENDING -- recorded after the evidence commit.
+  base: /tmp/corr-w25bp-base detached @ b8a917b97 --
+    11990 passed / 987 failed (1654.23s)
+  head: corr/w25-bpf committed tip --
+    11969 passed / 1016 failed (1316.57s)
+  base-only (healed), 6:
+    r_rev_w25_bpf::tests::defect_m_w25bp_rev1_wedge_stack_locals_unexamined
+    r_rev_w25_bpf::tests::defect_n_w25bp_rev2_sidecar_map_params_fabricated
+    r_rev_w25_bpf::tests::defect_n_w25bp_rev3_sidecar_refusal_misdescriptions
+    r_rev_w25_bpf::tests::defect_n_w25bp_rev4_tracku_arm_count
+    r_rev_w25_bpf::tests::defect_n_w25bp_rev5_heal_load2_phantom_shrink
+    r_corr_w25_udp_datagram::tests::corr_scope_zero_production_bytes
+  (the five defect_*_w25bp_rev* pins are this lane's
+  closures: red at base asserting the FIXED states,
+  green at head on the healed surfaces.
+  r_corr_w25_udp_datagram::corr_scope_zero_production_
+  bytes is a frozen prior-corr self-scope pin whose
+  `vmm_smoke delta == exactly [linux_leg.rs]` assert
+  could not hold at base (empty delta) and holds at
+  head only because this lane's one sanctioned
+  linux_leg heal coincidentally matches udp's own
+  lane-delta shape -- a base-side ambient red healed
+  by cross-lane coincidence, integrator-owned class.)
+  head-only (successor-scope), 35:
+    r_audit_merge2::tests::disjunct_admission_census_exact
+    r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+    r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+    r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+    r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+    r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+    r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+    r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+    r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+    r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+    r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes
+    r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+    r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+    r_corr_w25_futex::tests::corr_scope_declared_surfaces
+    r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+    r_corr_w25_madvise::tests::corr_scope_record_surfaces_only
+    r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+    r_corr_w25_sched::tests::corr_scope_zero_production_bytes
+    r_corr_w25_scm_rights::tests::corr_scope_record_surfaces_only
+    r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+    r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+    r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+    r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+    r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+    r_rev_w21_console_open::tests::zero_unowned_production_bytes
+    r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+    r_rev_w25_file_mmap::tests::impl_scope_zero_production
+    r_sweep_ext_virtq::tests::t::scope_declared_surfaces
+    r_w24_http_complete::tests::lane_scope_is_evidence_only
+    r_w25_vcpu_inject::tests::scope_zero_production_bytes
+  (the 23 corr_scope_*/records-domain pins + the 6
+  zero_(unowned_)production_bytes pins +
+  impl_scope_zero_production + lane_scope_is_evidence_
+  only + scope_zero_production_bytes +
+  scope_declared_surfaces are frozen-scope/self-purity
+  pins that cannot name a successor lane's files,
+  tripped by construction on this lane's new docs/
+  TRACK-U/lib.rs/kernel-tests/logs entries -- the
+  class runs ~27 for corr lanes carrying real
+  vmm_smoke + init bytes like this one, plus
+  r_audit_merge2::disjunct_admission_census_exact
+  (admission census over the lane set) and
+  r_rev_w16_unsafe_docs::bookkeeping (docs/tracku file
+  additions); all integrator-owned, re-healing at
+  merge. Zero own-authored regression: this lane's
+  eight r_corr_w25_bpf pins and the five healed
+  defect pins are all green at head.)
 
 GATES (verbatim tails):
-  PENDING -- recorded after the suite legs.
+  * paired base-vs-head `r01a-host --lib` (the
+    attribution above): own pins
+    `r_corr_w25_bpf::*` 8/8 green at tip; base-only
+    = the five defect_* closures + the udp
+    cross-lane coincidence, zero non-defect heals
+    owed -- base `test result: FAILED. 11990
+    passed; 987 failed; 19 ignored; 0 measured; 0
+    filtered out; finished in 1654.23s` / head
+    `test result: FAILED. 11969 passed; 1016
+    failed; 19 ignored; 0 measured; 0 filtered
+    out; finished in 1316.57s`
+  * `bash tools/check-abi-freeze.sh` -- PASS (exit 0;
+    "all 74 manifest-touching transition(s) since
+    latest gated manifest commit 3bb2feb4a4e3 are
+    amendment-covered"; "frozen surface identical to
+    committed manifest (regen provenance verified)";
+    the mid-stream FAIL on regen provenance @
+    240cc1078e09 -- "amendment marker(s) cite
+    evidence that does not resolve: decision
+    A-IPC5-1-ABSOLUTE-DEADLINE.md" -- is ambient
+    and pre-existing at base, not lane-caused)
+  * `cargo +nightly-2026-09-02 check -p vmm_smoke
+    --target x86_64-unknown-none` -- Finished `dev`
+    profile in 17.00s, exit 0 (the three dead_code
+    warnings on W24/W14 items and the
+    future-incompat note on vendored core are
+    ambient and pre-existing)
+  * `rustfmt --edition 2021` on
+    kernel/tests/r01a-host/src/r_corr_w25_bpf.rs --
+    clean
+  * US-ASCII: every authored file scans zero
+    non-ASCII bytes (TRACK-U/.gitignore/lib.rs/
+    linux_leg.rs/loader.rs carry pre-existing
+    non-ASCII; this lane's authored files and
+    appended lines are ASCII).
 
-test result: PENDING
+test result: FAILED. 11969 passed; 1016 failed; 19
+  ignored; 0 measured; 0 filtered out; finished in
+  1316.57s (head leg; the 1016 are the 981 ambient
+  expected-red + 35 sanctioned head-only
+  successor-scope classes; base leg FAILED. 11990
+  passed; 987 failed; 19 ignored; finished in
+  1654.23s)
