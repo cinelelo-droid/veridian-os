@@ -154,7 +154,7 @@ mod tests {
     /// literals + guard refinement) and the evidence logs,
     /// so the window still covers every authored byte
     /// outside them.
-    const LANE_HEAD: &str = "4434f9cef3bab5f7cb83f07bcd877a5e1a39e9dc";
+    const LANE_HEAD: &str = "9004e8ff265e615e0b968a8552beb1762484aa8c";
     fn merge_base() -> String {
         "4434f9cef3bab5f7cb83f07bcd877a5e1a39e9dc".to_string()
     }
