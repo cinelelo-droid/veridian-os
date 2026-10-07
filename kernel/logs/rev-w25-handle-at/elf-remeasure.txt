@@ -1,0 +1,43 @@
+== FEATURED union-ELF re-measure, THREE-way (graft-attach masking check) ==
+invocation (verbatim, recorded in loader.rs clause + sidecar):
+  RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z
+  -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small
+  -C link-arg=-static -C link-arg=--no-dynamic-linker" cargo build -p vmm_smoke
+  --target x86_64-unknown-none --release --features w22-virtio-console
+
+merged tip 27326bbfe (fresh worktree /tmp/w25harev-elf-head):
+  sha256 f780087f397df90cc69ad629fecf391dd2ed52a820416241701aca12bd7a6719
+  PT_LOAD: 182 total = 154 payload + 17 + 11; demand = 182+16+1 = 199
+  armed `limit: 4087` at init/src/loader.rs:2804 = base 3888 + 199 EXACT COVER
+  == heal commit 58a68839f recorded "182 PT_LOAD 154+17+11 = demand 199,
+     sha f780087f" -- REPRODUCES VERBATIM.
+
+lane tip b461d37c5 (fresh worktree /tmp/w25harev-elf-lanetip):
+  sha256 87a73cd9a7afc083951fb679829060279be8199d7133e0a4452ecf6abe7b35e9
+  PT_LOAD: 180 total = 152 payload + 17 + 11; demand = 180+16+1 = 197
+  armed `limit: 4085` = base 3888 + 197 EXACT COVER on the lane tree
+  == lane record (doc :218-223, TRACK-U :1432, pin :909-927) -- VERBATIM.
+
+merge-P1 base 4b1ba78c5 (worktree /tmp/w25harev-base):
+  sha256 964ff26ae6091a71dcead10afe90153f6e347e6e4f325bc406b52ca13b09ca8f
+  PT_LOAD: 180 total = 152 payload + 17 + 11; demand = 197
+  armed `limit: 4085` = EXACT COVER on the base tree.
+  NOTE: sha differs from rev-w25-membarrier's recorded 2ca05d26 --
+  expected: the F-IRQ-7 fix's w15 p0 hunk (+19 lines linux_leg.rs,
+  p0 != 0 -> w15_inj_in_flight + w15_resume_pending + w15_slot_drains)
+  landed on integration between; it fit inside the existing 152nd
+  payload page (PT_LOAD unchanged, demand still 197).
+
+== graft-attach masking analysis ==
+cfr-era base (d92f5989c family): 178 PT_LOAD (150+17+11) demand 195.
+  + w25-membarrier union graft  -> 180 (152+17+11) demand 197 [merge-P1]
+  + w15 p0 wedge-fix hunk        -> 180 (152+17+11) demand 197 [merge-P1,
+                                  fits inside existing page]
+  + w25ha union graft            -> 182 (154+17+11) demand 199 [merged tip]
+lane line: cfr-era 178 + w25ha graft alone -> 180 (152+17+11) [lane tip].
+The w25ha graft's +2-page growth is independently visible BOTH ways
+(178->180 on the cfr line, 180->182 on the merged line). The
+base-vs-lane-tip demand coincidence (197 = 197) is two parallel
++2 grafts off the same 178 base, NOT masking: the merged tip's
+182 proves the graft still adds its own pages on top of the
+membarrier union. Armed literals cover exactly on all three trees.

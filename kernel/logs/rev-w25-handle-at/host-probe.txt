@@ -1,0 +1,38 @@
+== host probe re-read (6.8.0-1061-aws, sudo unshare) ==
+source: this dir's host-probe.c (+ earlier type sweep)
+
+-- full taxonomy transcript --
+n2h hb=4 rc=-1 errno=75 hb=12
+n2h hb=0 rc=-1 errno=75 hb=12
+n2h hb=129 rc=-1 errno=22
+n2h flag=0x800 rc=-1 errno=22
+n2h fh=0x1 rc=-1 errno=14
+n2h mnt=0x1 rc=-1 errno=14
+obh fh=0x1 rc=-1 errno=14
+n2h missing rc=-1 errno=2
+n2h dfd+'' no AT_EMPTY rc=-1 errno=2
+n2h rel+dfd=-1 rc=-1 errno=9
+n2h abs+dfd=-1 rc=0 errno=0
+n2h rel+regfile-dfd rc=-1 errno=20
+n2h /proc rc=-1 errno=95
+n2h /sys rc=-1 errno=95
+n2h ramfs rc=-1 errno=95
+obh 0x55 rc=-1 errno=116
+obh trunc rc=-1 errno=116
+obh hb=0 rc=-1 errno=22
+obh hb=129 rc=-1 errno=22
+obh mfd=-1 rc=-1 errno=9
+unpriv obh rc=-1 errno=1
+unpriv n2h rc=0 ht=1 hb=8
+n2h hb=4 rc=-1 errno=75 hb=12
+n2h hb=0 rc=-1 errno=75 hb=12
+n2h hb=129 rc=-1 errno=22
+n2h flag=0x800 rc=-1 errno=22
+n2h fh=0x1 rc=-1 errno=14
+n2h mnt=0x1 rc=-1 errno=14
+obh fh=0x1 rc=-1 errno=14
+n2h missing rc=-1 errno=2
+
+-- handle_type sweep on a valid tmpfs handle (earlier probe) --
+handle_type in {99,0,2,-1,0xff(FILEID_INVALID),0x80,0x100} -> ALL open (rc>=4)
+=> type=0xff opens: 'rejects only FILEID_INVALID' FALSIFIED

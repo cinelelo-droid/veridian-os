@@ -1,0 +1,18 @@
+== firstness of nrs 303/304 on merge-P1 4b1ba78c5 ==
+git grep -il 'name_to_handle_at\|open_by_handle_at' on merge-P1:
+  kernel/logs/kvm-linux-guest/build-run.log
+  kernel/logs/r42-3/linux-guest-build1.log
+  kernel/logs/r42-3/release-verify.log
+  kernel/logs/r42-rev/build-verify.log
+  kernel/logs/w25-vcpu-inject/payload-build.log
+  (5 files, all build logs: uClibc `.os` compile lines -- never a
+   runtime call, persona door, census arm, or syscall-table entry)
+git grep 'nr=303\|nr=304\|SYS_name_to_handle' over
+  tools/ vmm_smoke/ kernel/tests/ init/ on merge-P1: ZERO hits.
+Syscall-number table scan: no 303/304 door in any persona header,
+no census arm, no w18 stamp prior to this lane.
+=> name_to_handle_at(2)/open_by_handle_at(2) first-called claim
+   stands on merge-P1.
+== post-merge sanity (27326bbfe) ==
+persona + door header + census machinery exist exactly in this
+lane's surfaces; no other lane carries nrs 303/304 doors.

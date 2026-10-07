@@ -1,0 +1,75 @@
+== kernel semantics audit vs v6.6 sources (guest kernel is Alpine
+   6.6.14-0-virt; semantics identical to upstream v6.6 fhandle/
+   exportfs/shmem; host probe on 6.8.0-1061-aws re-derives the
+   same verdicts -- surface-stable) ==
+
+fs/fhandle.c (v6.6) do_sys_name_to_handle:
+  :32-35  !mnt->mnt_sb->s_export_op (or FID-less with no
+          fh_to_dentry) -> -EOPNOTSUPP          [eop verified]
+  :37     copy_from_user handle_bytes -> -EFAULT [efa leg1]
+  :40     handle_bytes > MAX_HANDLE_SZ(128) -> -EINVAL [esz hb=129]
+  :59-79  encoder needs more space -> -EOVERFLOW with the needed
+          byte count written back through userland copy
+          [esz hb=4/hb=0 -75 need=12]
+  :107    flag mask ~(AT_SYMLINK_FOLLOW|AT_EMPTY_PATH|
+          AT_HANDLE_FID) -> -EINVAL             [efl 0x800 -22]
+  path resolution: missing -> -ENOENT [eno]; dirfd dead + relative
+          -> -EBADF [ebd]; dirfd dead + ABSOLUTE -> dirfd ignored
+          rc=0 [ebd anomaly, host-verified]; dirfd regular file +
+          relative -> -ENOTDIR [ebd rc2=-20]; dirfd+"" without
+          AT_EMPTY_PATH -> -ENOENT [eno rc2=-2].
+  mnt_id put_user bad ptr -> -EFAULT [efa leg2].
+  NO capability check on the mint [epm n2=0 unpriv].
+
+fs/fhandle.c do_sys_open_by_handle_at:
+  get_vfsmount_from_fd :132-134 -> fdget -> __fget(fd,FMODE_PATH)
+  => O_PATH mount_fd -> -EBADF [omf rc2=-9, host-verified]
+  handle_to_path :186 capable(CAP_DAC_READ_SEARCH) FIRST -> -EPERM
+          [epm rc=-1 unpriv, host-verified]
+  :194-195 handle_bytes > MAX_HANDLE_SZ || == 0 -> -EINVAL
+          [ein rc=-22 rc2=-22]
+  copy_from_user bad handle* -> -EFAULT [efa leg3]
+  mount_fd=-1 -> -EBADF [ein rc3=-9]
+  decode runs on mount_fd's OWN superblock -> foreign handle
+          -ESTALE [xsb rc=-116, host-verified].
+
+exportfs_decode_fh_raw -> nop->fh_to_dentry(sb, fid, fh_len,
+fileid_type); NULL/IS_ERR -> -ESTALE wrapper (fs/exportfs/expfs.c
+:461, :594-610). For tmpfs the decoder is shmem_fh_to_dentry
+(mm/shmem.c:3771-3828): it reads fid->raw[] ino64+gen via
+ilookup5 + shmem_match and NEVER READS fh_type at all.
+
+>>> RECORD DEFECT (F-W25HA-REV-1, nn): the est/advisory-type
+mechanism attribution in the committed record is wrong twice.
+  Lane record: "exportfs_decode_fh rejects only FILEID_INVALID
+  outright, so the type field is advisory to the generic_fh
+  decode" (init.c:74, :889-891; W25_HANDLE_AT.md:56-60;
+  w25-handle-at.cmd.txt:264-266; TRACK-U :1432 "(advisory)";
+  pin comment r_w25_handle_at.rs:731-732).
+  Falsified on two counts:
+  (a) FILEID_INVALID (0xff) does NOT refuse: host probe
+      handle_type=0xff on a valid tmpfs handle -> rc=fd OPEN
+      (also 0,2,-1,0x80,0x100 all open). FILEID_INVALID is the
+      ENCODE-side sentinel (encoder returns it when space short);
+      nothing rejects it on decode for shmem.
+  (b) the decoder is shmem_fh_to_dentry, which never reads
+      fh_type -- the "generic_fh decode" name is wrong (the
+      generic_fh_to_dentry in libfs.c:1322-1338 DOES switch on
+      fh_type and would NULL->ESTALE unknown types; tmpfs simply
+      does not use it). Correct claim: "type is advisory to
+      tmpfs' own decoder (shmem_fh_to_dentry ignores fh_type)".
+  Wire verdict itself (est rc3=7 opens) is honest; the named
+  mechanism is a record-surface defect only (nn). A corr pin can
+  bind the corrected mechanism text.
+
+== misc verified ==
+- devtmpfs carries exportfs (tmpfs-based): /dev/null mints
+  ht=1 hb=12 [host + guest].
+- mount_id is per-mount-instance (m1=24 m2=25), returned but
+  never consumed by obh -- obh keys on the mount FD.
+- w18 census is a SAMPLING observer at VM exits (24-slot frame
+  table, nr_seen bumps on (nr,ip) transitions); seen=3/done=2
+  for nr=303 is consistent with 25 calls under sampling; the
+  live/new stamps prove in-flight execution verbatim. ax=-38 on
+  a live frame = entry -ENOSYS park, not a returned error
+  (code comment :3576-3583 honest).

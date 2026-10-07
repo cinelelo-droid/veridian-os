@@ -1,0 +1,68 @@
+== rev-w25-handle-at: fresh paired r01a suite + comm diff ==
+recipe (both legs, isolated target dirs):
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<iso> \
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+
+base  4b1ba78c5 (merge first parent, detached /tmp/w25harev-base,
+      CARGO_TARGET_DIR=/tmp/w25harev-base-tgt):
+      11851 passed / 931 failed / 19 ignored (1272.55s)
+head  27326bbfe (merged tip incl. heals, detached
+      /tmp/w25harev-head,
+      CARGO_TARGET_DIR=/tmp/w25harev-head-tgt):
+      11862 passed / 928 failed / 19 ignored (1199.18s)
+
+FAILED-name comm (in-stream 'test ... FAILED' lines, sorted):
+  comm -23 base head = 5   (names red at base only: healed/reset)
+  comm -13 base head = 2   (names red at head only: newly-red)
+
+head-only newly-reds (2) -- classification:
+  r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+      class: production_bytes -- pinned-window flap, NOT
+      w25ha-caused. The pin does `git rev-list --merges -n1 HEAD`
+      then asserts an empty file diff over
+      kernel/src shared vmm_smoke/src init/src tools. At head the
+      window is 22661a129..27326bbfe = heal 58a68839f, which
+      touched init/src/loader.rs (the stage_span armed-literal
+      re-aim 4085->4087). Every census lane's union heal flips
+      this pin class the same way; it heals itself green on the
+      next merge's window reset. The merge window itself lands
+      ZERO bytes under those roots (see scope.diffstat).
+  r_rev_w21_console_open::tests::zero_unowned_production_bytes
+      class: production_bytes -- identical mechanism.
+
+base-only names (5, healed/reset direction):
+  r_corr_w25_vfs_links::tests::corr_rev6_integrator_healed_at_base
+      class: corr_ -- heal-anchored pin went green.
+  r_rev_w10_guest_tick::tests::rev_bookkeeping_end_and_census
+      class: census -- heal 27326bbfe re-anchored w10's census
+      (TRACK-U rows 1008->1016, kernel/src census
+      165_023->165_085, unsafe 730->733).
+  r_rev_w10_guest_tick::tests::rev_kernel_census_rederived
+      class: census -- same heal.
+  r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+      class: production_bytes -- window flap in the other
+      direction: this pin diffs origin/wave1/integration..HEAD;
+      at base that window contained the FUTURE merge+heals
+      (vm.rs wedge fix + loader.rs re-aim), red; at head HEAD ==
+      remote tip, window empty, green.
+  r_rev_w25_vfs_links::tests::defect_n_w25vl_rev6_merge_cascade_misses
+      class: defect_states -- defect pin healed by this cycle's
+      grafts/heals.
+
+count cross-check: +11 pass / -3 fail net = 8 new r_w25_handle_at
+pins (all green in head leg -- verified in-stream) + 5 healed
+- 2 newly-flapped.
+
+impl pins at merged tip: r_w25_handle_at::* = 8/8 ok in the head
+leg stream (machinery_intact_at_tip, guest_init_wired,
+carrier_log_handle_at_proof, census_honest, stage_span_reaimed,
+docs_hold_mechanism, sidecar_holds_invocation, lane_bookkeeping).
+
+ambient red wall: 926 names red on BOTH legs (merge-cascade +
+stale-pin classes) -- unchanged by this merge.
+
+at review tip: this lane's defect pin
+defect_n_w25ha_rev1_advisory_type_mechanism in
+r_rev_w25_handle_at.rs joins head-only red-by-design (asserts
+the FIXED mechanism text until a corr lane lands).

@@ -1,0 +1,129 @@
+TIMESTAMP
+  2026-10-07 (rev-w25-handle-at lane)
+
+RUNNER
+  this Devin session (review lane on
+  cinelelo-droid/veridian-os)
+
+BASE
+  4b1ba78c5 (wave1/integration, merge first parent)
+HEAD
+  27326bbfe (merged tip incl. integrator heals 58a68839f +
+  27326bbfe -- the review tree)
+
+LANE
+  rev-w25-handle-at -- hostile independent review of
+  feat/w25-handle-at
+BRANCH
+  review/w25-handle-at
+PR BASE
+  wave1/integration
+PR
+  (pending at sidecar write -- created after push)
+
+VERDICT
+  REVISE -- 0C/0M/0m/2nn
+
+HOSTILE METHOD
+  Every load-bearing claim re-derived from the committed
+  tree at 27326bbfe; nothing taken on the lane's word:
+  - merge identity + both windows via git rev-list/diff
+  - carrier identity: sha256 + line count + all 28 mark
+    offsets + every field decode vs the doc's record
+  - census machinery read in vmm_smoke/src/linux_leg.rs
+  - persona call sites + ledger increments recounted from
+    source; emit-after-check idiom read line-by-line
+  - door ABI literals vs uapi headers
+  - kernel semantics audited against v6.6 fs/fhandle.c,
+    fs/exportfs/expfs.c, mm/shmem.c, libfs.c
+  - FULL refusal taxonomy + cap gate + ebd anomaly + omf
+    contract re-run on this host's kernel (6.8.0-1061-aws)
+    under sudo unshare -- including a handle_type sweep
+    {99,0,2,-1,0xff,0x80,0x100} that FALSIFIED the est
+    mechanism record
+  - stage_span FEATURED union ELF rebuilt THREE ways:
+    merged tip / lane tip / merge-P1 -- all sha256s
+    reproduce their records; armed literals exact-cover
+  - pack script re-run: init + cpio shas byte-exact
+  - nrs 303/304 firstness grep on merge-P1
+  - fresh paired r01a suite (base 11851/931 vs head
+    11862/928) + FAILED-name comm + per-name
+    classification
+
+REVIEW INVOCATION
+  Parent orchestrator dispatch: "Read the full lane
+  contract file /home/ubuntu/brief_rev_w25_handle_at.txt
+  and execute it exactly. You are the rev-w25-handle-at
+  lane on cinelelo-droid/veridian-os." The brief file lives
+  on the orchestrator's machine (absent on this box); the
+  contract was reconstructed from the sibling
+  rev-w25-membarrier dispatch + lane convention +
+  memory: findings F-W25HA-REV-N {severity, file:line,
+  claim, falsification evidence}; try hard to FALSIFY;
+  push review/w25-handle-at; PR base wave1/integration
+  draft=false; do not fix code.
+
+EVIDENCE
+  kernel/logs/rev-w25-handle-at/
+    scope.diffstat       merge identity + 13-file window +
+                         zero production bytes + linux_leg
+                         graft attribution + P2 graft
+                         (vm.rs wedge fix) + heals
+    wire-slices.txt      carrier sha/lines + 28 mark
+                         offsets + fields + w25xz hush +
+                         w18 stamps + census ordering +
+                         teardown + zero fails
+    call-sites.txt       25/14/3/3/1 sites + ledger
+                         24/13/46/6 recount + emit
+                         discipline + single-writer
+    kernel-semantics.txt v6.6 audit of every refusal +
+                         the F-1 falsification detail
+    host-probe.txt + .c  full-taxonomy host re-run +
+                         the handle_type sweep
+    firstness.txt        merge-P1 greps (nrs 303/304)
+    elf-remeasure.txt    three-way FEATURED rebuild:
+                         tip f780087f / lane 87a73cd9 /
+                         base 964ff26a -- all exact cover
+    pack-rerun.txt       init a16a9584.. + cpio
+                         cde42afe.. byte-exact
+    base-failed.txt      931 names (base leg)
+    head-failed.txt      928 names (head leg)
+    suite-comm.txt       comm + per-name classification +
+                         impl-pin check + defect-pin note
+
+GATES
+  - r01a module self-check: 10 green pins pass; 2 defect_*
+    pins red-by-design (assert FIXED states)
+  - paired suite: zero w25ha-caused newly-reds
+  - bash tools/check-abi-freeze.sh: (run at commit time)
+  - rustfmt --edition 2021 on the pin file only
+  - US-ASCII on all authored files
+  - the +1 TRACK-U END row puts the live w10 census
+    rows==1016 pin expected-red at head (standard
+    integrator cascade)
+
+PAIRED ATTRIBUTION
+  head-only newly-reds (2): r_rev_w21_cf9_reset +
+  r_rev_w21_console_open zero_unowned_production_bytes --
+  class production_bytes, pinned-window ambient flap
+  (heal 58a68839f touched init/src/loader.rs inside
+  (latest-merge..HEAD)); NOT w25ha-caused.
+  base-only (5): w10 census x2 (healed by 27326bbfe),
+  vfs_links corr+defect heals, w20 production_bytes
+  window reset.
+  ambient red wall: 926 names red on both legs.
+
+RESIDUALS
+  F-W25HA-REV-1 (nn): est mechanism attribution falsified
+    twice -- "rejects only FILEID_INVALID" (0xff opens) +
+    "the generic_fh decode"/"decode_fh_generic" (the tmpfs
+    decoder is shmem_fh_to_dentry, which never reads
+    fh_type; libfs generic_fh_to_dentry would switch on it
+    but tmpfs does not use it). Record surfaces:
+    init.c :74/:890-891, doc :56-60, sidecar :176-179/
+    :264-266, impl pin :731-732. Wire verdict honest.
+  F-W25HA-REV-2 (nn): "the mount_id the caller hands back
+    for re-open authority" (doc :28-29, TRACK-U :1432) --
+    obh consumes a mount FD on the same sb + the cap, never
+    the mount_id; informational output only.
+  Both expected-red until a corr lane lands.
