@@ -1,0 +1,92 @@
+# rev-w25-bpf evidence slices -- re-derived, not trusted
+# review tree: f08df0d8ddfd6987eab9b122218f5f5c179446d9
+# merge: 7101da960 parents: 1a721ca83b85557d187cd5a89c3e311a361c3df5 e6a34c75df7ca5907d15b871adb5bec828d0e893
+# integrator heal: f08df0d8d
+# merge-base: 1b4ec7f35c6766dd73931165eafdc6d20f50fe41
+
+=== carrier log identity ===
+96251 kernel/logs/w25-bpf/carrier-release.host-smp1-m768.log
+b4e2cefd30339184a1dd1aff593b9accf989db63a29f3ad68c66df5d79bb59bd  kernel/logs/w25-bpf/carrier-release.host-smp1-m768.log
+b9c7e3e0952fc3494af0e8b5538d79e414d9f3d7f41eda40cd10fdfe36fd5c49  -
+0
+(w25bp fail count above: 0 expected; grep -c exits 1 on zero)
+
+=== 16 stage marks, verbatim offsets, in order ===
+30076:[guest] veridian-ldd guest: w25bp ini pid=1 ppid=0 ok=1
+31552:[guest] veridian-ldd guest: w25bp arr fd=3 u=0 l=0 v=1122334455667788 ok=1
+33160:[guest] veridian-ldd guest: w25bp ams l5=0 v5=0000000000000000 l16=-2 d=-22 ok=1
+34570:[guest] veridian-ldd guest: w25bp agn n0=0/0 n1=0/1 n15=-2 n16=0/0 ok=1
+36398:[guest] veridian-ldd guest: w25bp hsh fd=4 u=0 l=0 v=aabbccddeeff0011 n=0/0 d=0 l2=-2 ok=1
+37830:[guest] veridian-ldd guest: w25bp hfl u0=0 u1=0 u2=-7 unx=-17 d2=-2 ok=1
+39372:[guest] veridian-ldd guest: w25bp pin m=0 p=0 g=5 l=0 v=1122334455667788 ok=1
+40386:[guest] veridian-ldd guest: w25bp pnf g=-2 p=-17 ok=1
+41334:[guest] veridian-ldd guest: w25bp pld a=6 d=7 ok=1
+42369:[guest] veridian-ldd guest: w25bp prf b=-22 j=-22 ok=1
+43559:[guest] veridian-ldd guest: w25bp run a=0/42 d=0/0 m=-22 ok=1
+44724:[guest] veridian-ldd guest: w25bp rfc c=-22 n=-14 s=-7 ok=1
+46134:[guest] veridian-ldd guest: w25bp rfm t=-22 k=-22 m=-22 f=-22 d=-9 ok=1
+46994:[guest] veridian-ldd guest: w25bp cls u=6 ok=1
+48007:[guest] veridian-ldd guest: w25bp cnt bp=41 cl=5 ok=1
+50760:[guest] veridian-ldd guest: w25bp all ini=1 arr=1 ams=1 agn=1 hsh=1 hfl=1 pin=1 pnf=1 pld=1 prf=1 run=1 rfc=1 rfm=1 cls=1 cnt=1 ok=1
+
+=== census + teardown ===
+96137:[vmm_smoke] w4 run done: exits=16827 guest_bytes=2114 unsupported_msrs=0
+96241:[vmm_smoke] w25mc done: ini=0 unm=0 tch=0 ful=0 fsh=0 frd=0 fwr=0 mun=0 enm=0 ual=0 nmp=0 zl0=0 bvc=0 cls=0 cnt=0 all=0 mc=0 mp=0 mu=0
+96242:[vmm_smoke] w25bp done: ini=1 arr=1 ams=1 agn=1 hsh=1 hfl=1 pin=1 pnf=1 pld=1 prf=1 run=1 rfc=1 rfm=1 cls=1 cnt=1 all=1 bp=41 cl=5
+96251:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+=== hush uncounted ===
+27331:[guest] veridian-ldd guest: w25xz printk-mute rc=1
+28246:[guest] veridian-ldd guest: w25xz echo-off n/a
+29018:[guest] veridian-ldd guest: w25xz mounts=0
+
+=== per-stage singleton recount ===
+      1 w25bp agn
+      1 w25bp all
+      1 w25bp ams
+      1 w25bp arr
+      1 w25bp cls
+      1 w25bp cnt
+      1 w25bp don
+      1 w25bp hfl
+      1 w25bp hsh
+      1 w25bp ini
+      1 w25bp pin
+      1 w25bp pld
+      1 w25bp pnf
+      1 w25bp prf
+      1 w25bp rfc
+      1 w25bp rfm
+      1 w25bp run
+
+=== WEDGE RE-DERIVATION (the FEATURED-carrier question) ===
+
+r1 frozen featured log: 29103 lines, sha256 6375d20e0bb29d0b9aeb057913de3b4da3b68d4e072e6a09be0bfa027384ab85
+
+-- featured-build proof --
+4501:[vmm_smoke] w22 virtio-console present: pci 00:05.0 id 0x1043
+
+-- the PRIMARY entrant (chronologically first anomaly) --
+[ASCII note: the source line's em-dash U+2014 in
+ "no fault_handler -- parking" transcribed as "--" here]
+28939:[#PF-EMERG] cr2=0x00007ffffffdffe0 rip=0x0000000000406a97 rsp=0x00007ffffffdffe0 err=0x0000000000000006
+28940:[#PF DEBUG] addr=0x7ffffffdffe0 RIP=0x406a97 CS=0x23 err=0x6 RSP=0x7ffffffdffe0
+28941:[USERFAULT] ring-3 fault, no fault_handler -- parking thread 7 as Faulted (vector=14 rip=0x406a97)
+
+-- downstream dead-deadline signature (follows the fault) --
+4537:[vmm_smoke] w25 alive exits=[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+28999:[vmm_smoke] w25 alive exits=4713
+29022:[vmm_smoke] w25 stall exits=4713 quiet_us=5015884
+29101:[vmm_smoke] w25 stall exits=4713 quiet_us=10034608
+IPC_TIMEOUT_LAPSED total: 210, first at :4530, frozen now=now=2250001 now=2260001 now=2288001 now=2294001 now=2309001 now=2366001 now=2398001 now=2434001 now=2486001 now=2523001 now=2560001 now=2604001 now=2651001 now=2699001 now=2749001 now=2801001 now=2854001 now=2904001 now=2960001 now=3016001 now=3070001 now=3128001 now=3187001 now=3242001 now=3302001 now=3362001 now=3422001 now=3483001 now=3543001 now=3600001 now=3661001 now=3719001 now=3780001 now=3842001 now=3901001 now=3962001 now=4025001 now=4087001 now=4150001 now=4212001 now=4270001 now=4333001 now=4397001 now=4461001 now=4525001 now=4589001 now=4649001 now=4711001 now=4773001 now=4835001 now=4897001 now=4959001 now=4994001 
+
+-- fault RIP symbolization on the merged-tip featured ELF --
+rip=0x406a97 = SplitQueue::pop_avail second probestack probe (movq $0x0,(%rsp)):
+  406a90:	48 81 ec 00 10 00 00 	sub    $0x1000,%rsp
+  406a97:	48 c7 04 24 00 00 00 	movq   $0x0,(%rsp)
+  406a9e:	00 
+  406a9f:	48 83 ec 78          	sub    $0x78,%rsp
+cr2=rsp=0x7ffffffdffe0 = 0x20 bytes under stack base 0x7ffffffe0000 (the 16-page floor)
+w25pe run-1 freeze (sidecar-verbatim): same thread 7, same floor, cr2=0x7ffffffdff80, same pop_avail probe class -- fixed there via fn-scoped static AtomicU64 counters
+w25pe committed featured run: completed exits=17891 clean (w25pe census as STATICS)
+this lane's census counters: 18 'let mut w25bp_*' u64 locals in the same run() frame (~144B) -- the chain run()->virtio-console service->pop_avail rides it; observed overrun 0x20 < 144B

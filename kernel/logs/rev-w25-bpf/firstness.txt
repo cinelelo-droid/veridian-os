@@ -1,0 +1,10 @@
+# firstness re-derivation: sys_bpf nr 321 on merge-base 1b4ec7f35
+
+git grep SYS_bpf/__NR_bpf/'nr 321' across the tree at merge-base:
+  -> ZERO callers (the 138 'bpf' hits decompose to:
+     w25-seccomp persona's classic-BPF filter-checker context,
+     r_rev_w25_seccomp pin names, suite logs/reviews, and the
+     precompiled kernel/payloads/linux/bzImage binary).
+
+conclusion: w25-bpf persona's w25bp_bpf() is the FIRST nr-321
+caller in the corpus -- the lane's firstness claim VERIFIED.

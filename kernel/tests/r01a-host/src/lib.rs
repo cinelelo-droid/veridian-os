@@ -12183,6 +12183,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_acct", /* Re-aim (rev-w25-acct): review pin mod admitted sorted */
         "r_rev_w25_acpi_poweroff", /* Re-aim (rev-w25-acpi-poweroff): review pin mod admitted sorted */
         "r_rev_w25_blk_write_path", /* Re-aim (rev-w25-blk-write-path): review pin mod admitted sorted */
+        "r_rev_w25_bpf", /* Re-aim (rev-w25-bpf): review pin mod admitted sorted */
         "r_rev_w25_cap_prctl", /* Re-aim (rev-w25-cap-prctl): review pin mod admitted sorted */
         "r_rev_w25_chroot_pivot", /* Re-aim (rev-w25-chroot-pivot): review pin mod admitted sorted */
         "r_rev_w25_copy_file_range", /* Re-aim (rev-w25-copy-file-range): review pin mod admitted sorted */
@@ -13531,6 +13532,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
         "| w25-blk-write-path-rev |", /* Re-aim (rev-w25-blk-write-path): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-bpf |", /* Re-aim (w25-bpf): this lane's ledger row admitted sorted */
+        "| w25-bpf-rev |", /* Re-aim (rev-w25-bpf): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-cap-prctl |", /* Re-aim (w25-cap-prctl): this lane's ledger row admitted sorted */
         "| w25-cap-prctl-rev |", /* Re-aim (rev-w25-cap-prctl): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-cap-prctl |", /* Re-aim (corr-w25-cap-prctl): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -27375,3 +27377,23 @@ pub mod r_corr_w25_perf_event;
 // the successor_admits hatch.
 /* Re-aim (w25-aio): this lane's END decl */
 pub mod r_w25_aio;
+
+
+
+// Lane `rev-w25-bpf`: the hostile independent review of
+// feat/w25-bpf (merge 7101da960 + integrator heal
+// f08df0d8d) -- REVISE 0C/1M/0m/4nn; the featured-carrier
+// wedge's primary entrant is a thread-7 stack-floor
+// userfault at pop_avail's probestack probe (the class
+// w25pe's statics repaired), with the lane's ~144B census
+// locals riding the faulting chain unexamined; four
+// record-surface fabrications ride alongside. Surfaces:
+// docs/tracku/reviews/w25-bpf.md,
+// kernel/logs/rev-w25-bpf/ evidence, the
+// kernel/logs/solo-integration/rev-w25-bpf.cmd.txt
+// sidecar, kernel/tests/r01a-host/src/r_rev_w25_bpf.rs.
+// TRACK-U +1 END row | w25-bpf-rev |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (rev-w25-bpf): this lane's END decl */
+pub mod r_rev_w25_bpf;

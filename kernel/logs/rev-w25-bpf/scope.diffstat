@@ -1,0 +1,31 @@
+# merge window scope diffstat: git diff --name-only 1a721ca83 7101da960
+ tools/linux-guest/pack-w25-bpf-initramfs.sh        |    99 +
+ tools/linux-guest/src/w25-bpf-init.c               |   676 +
+ tools/linux-guest/src/w25-bpf-uart.h               |   360 +
+ vmm_smoke/src/linux_leg.rs                         |   185 +
+ 21 files changed, 191084 insertions(+), 1 deletion(-)
+
+.gitignore
+TRACK-U-NATIVE-USERLAND.md
+docs/tracku/W25_BPF.md
+init/src/loader.rs
+kernel/logs/solo-integration/w25-bpf.cmd.txt
+kernel/logs/w25-bpf/carrier-release.host-smp1-m768.cmd.txt
+kernel/logs/w25-bpf/carrier-release.host-smp1-m768.log
+kernel/logs/w25-bpf/carrier-release.host-smp1-m768.r1.cmd.txt
+kernel/logs/w25-bpf/carrier-release.host-smp1-m768.r1.log
+kernel/logs/w25-bpf/failed-base.txt
+kernel/logs/w25-bpf/failed-head.txt
+kernel/logs/w25-bpf/headonly-comm.txt
+kernel/logs/w25-bpf/host-probe.log
+kernel/logs/w25-bpf/paired-suite-base.log
+kernel/logs/w25-bpf/paired-suite-head.log
+kernel/tests/r01a-host/src/lib.rs
+kernel/tests/r01a-host/src/r_w25_bpf.rs
+tools/linux-guest/pack-w25-bpf-initramfs.sh
+tools/linux-guest/src/w25-bpf-init.c
+tools/linux-guest/src/w25-bpf-uart.h
+vmm_smoke/src/linux_leg.rs
+
+zero production bytes: no kernel/src, shared/, libveridian/, pm/ paths
+(vmm_smoke + tools/linux-guest + tests are declared test domain)

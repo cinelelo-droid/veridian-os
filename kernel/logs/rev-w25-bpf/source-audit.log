@@ -1,0 +1,111 @@
+# rev-w25-bpf source audit -- re-derived at f08df0d8ddfd6987eab9b122218f5f5c179446d9
+
+=== census machinery storage class (the brief's question) ===
+14803:    let mut w25bp_ini = 0u64;
+14804:    let mut w25bp_arr = 0u64;
+14805:    let mut w25bp_ams = 0u64;
+14806:    let mut w25bp_agn = 0u64;
+14807:    let mut w25bp_hsh = 0u64;
+14808:    let mut w25bp_hfl = 0u64;
+14809:    let mut w25bp_pin = 0u64;
+14810:    let mut w25bp_pnf = 0u64;
+14811:    let mut w25bp_pld = 0u64;
+14812:    let mut w25bp_prf = 0u64;
+14813:    let mut w25bp_run = 0u64;
+14814:    let mut w25bp_rfc = 0u64;
+14815:    let mut w25bp_rfm = 0u64;
+14816:    let mut w25bp_cls = 0u64;
+14817:    let mut w25bp_cnt = 0u64;
+14818:    let mut w25bp_all = 0u64;
+14819:    let mut w25bp_bp = 0u64;
+14820:    let mut w25bp_cl = 0u64;
+(18 u64 locals in run()'s frame ~144B -- NOT the w25pe fn-scoped static AtomicU64 convention; see F-W25BP-REV-1)
+
+-- w25pe precedent (verbatim comment) --
+    // names so the stage counter W25PE_IOC stays distinct).
+    // The counters are fn-scoped STATICS, not run() locals: the
+    // merged tip's deepest virtio-console chain sat ~192B inside
+    // the agent's 16-page stack provision, and 25 frame-resident
+    // counters (~320B measured) pushed pop_avail's probe one page
+    // under the floor -- thread-7 userfault, cr2=0x7ffffffdff80.
+    // Same count semantics, zero frame cost.
+    static W25PE_INI: AtomicU64 = AtomicU64::new(0);
+
+=== dec_field helper + parse sites ===
+11463:fn w25bp_dec_field(line: &str, name: &str) -> u64 {
+32
+(=32 arm lines: 16 stages x 2 sites)
+11463:fn w25bp_dec_field(line: &str, name: &str) -> u64 {
+21043:                                            w25bp_bp += w25bp_dec_field(uart.line(n), " bp=");
+21044:                                            w25bp_cl += w25bp_dec_field(uart.line(n), " cl=");
+28164:            w25bp_bp += w25bp_dec_field(uart.line(uart.pending()), " bp=");
+28165:            w25bp_cl += w25bp_dec_field(uart.line(uart.pending()), " cl=");
+
+=== census print ordering ===
+31920:    print("[vmm_smoke] w25mc done: ini=");
+31969:    print("[vmm_smoke] w25pe done: ini=");
+32024:    print("[vmm_smoke] w25bp done: ini=");
+
+=== persona ledger recount ===
+n_bp++ sites in w25-bpf-init.c: 41 (wire: bp=41)
+n_cl++ sites: 5 (wire: cl=5)
+fail() emit form: 'w25bp fail <stage>' -- stage name AFTER 'fail ', cannot alias 'w25bp <stage> ' needles
+emit discipline: mark flushes with ok=<v> then 'if (!v) fail(&ln, <stage>)' -- emit-after-check + mark-then-fail
+hush prefix: 'w25xz' distinct from 'w25bp' -- uncounted by design
+
+=== syscall constants vs x86_64 uapi ===
+59:#define W25BP_SYS_bpf       321
+60:#define W25BP_SYS_unlinkat  263
+64:#define W25BP_MAP_CREATE       0
+72:#define W25BP_PROG_TEST_RUN    10
+75:#define W25BP_MAP_TYPE_HASH   1
+76:#define W25BP_MAP_TYPE_ARRAY  2
+80:#define W25BP_PROG_SOCKET_FILTER 1
+81:#define W25BP_UPDATE_NOEXIST     1
+92:#define W25BP_AT_FDCWD (-100)
+152:    return w25_sc3(W25BP_SYS_bpf, cmd, (unsigned long)attr,
+159:    return w25_sc3(W25BP_SYS_unlinkat,
+160:                   (unsigned long)W25BP_AT_FDCWD,
+182:    return w25bp_bpf(W25BP_MAP_CREATE, &a, sizeof(a));
+252:    a.prog.prog_type = W25BP_PROG_SOCKET_FILTER;
+273:    rc = w25bp_bpf(W25BP_PROG_TEST_RUN, &a, sizeof(a));
+
+=== kernel semantics vs v6.8 kernel/bpf/ (re-derived) ===
+cmd numbering: MAP_CREATE=0 LOOKUP=1 UPDATE=2 DELETE=3 GET_NEXT_KEY=4 PROG_LOAD=5 OBJ_PIN=6 OBJ_GET=7 PROG_TEST_RUN==PROG_RUN=10 -- VERIFIED
+map types: HASH=1 ARRAY=2; prog: SOCKET_FILTER=1; update flags: ANY=0 NOEXIST=1 EXIST=2 -- VERIFIED
+ARRAY: pre-instantiated zero slots (lookup unwritten -> rc0 zeros); lookup idx>=max -> -ENOENT;
+       DELETE -> -EINVAL (no map_delete_elem); GET_NEXT_KEY: NULL->first(0), k->k+1,
+       last index -> -ENOENT, index>=max -> next=0 rc=0 (wrap -- the upstream array quirk,
+       NOT -ENOENT; wire n16=0/0 + sidecar "restarts at the first slot" both correct) -- VERIFIED
+HASH (htab): absent lookup -ENOENT; over-max update -E2BIG; NOEXIST-on-live -EEXIST; delete-absent -ENOENT -- VERIFIED
+bpffs: mount+OBJ_PIN persists object past fd close; OBJ_GET new fd same object; missing path -ENOENT; re-pin -EEXIST -- VERIFIED
+PROG_LOAD socket-filter: bad opcode -> -EINVAL; jump out of range -> -EINVAL (verifier) -- VERIFIED
+PROG_TEST_RUN: retval = prog r0 (42/0); TEST_RUN on map fd -> -EINVAL (wrong fd kind) -- VERIFIED
+dispatch: cmd>=range -> -EINVAL; uattr NULL -> -EFAULT; attr.size>PAGE_SIZE -> -E2BIG;
+          map_type999/key_size0/max0/flags999 -> -EINVAL; fd -1 -> -EBADF; unpriv -> -EPERM
+          (host unprivileged_bpf_disabled=2) -- VERIFIED vs host-probe.log field-for-field
+nr: bpf=321, unlinkat=263, AT_FDCWD=-100 -- VERIFIED
+
+=== firstness: bpf nr 321 on merge-base 1b4ec7f35 ===
+SYS_bpf/nr-321/__NR_bpf hits at merge-base: 0 (only w25-seccomp filter-context 'bpf' strings)
+
+=== stage_span THREE-way featured re-measure (agent.ld, release) ===
+merged tip  f08df0d8d: sha256 f497ac2b813b9ed90bdd06d32780bb12bfdcac80574db535c00c1851d52b315e LOAD filesz 0x09d000/0x010848/0x00aac0 -> 157+17+11=185 pages, demand 202 -> armed 4091 (3888+203 headroom 4091..4096)
+lane tip    e6a34c75d: sha256 583f0900ddd7f3d63d7a316652e6c4fee3742d529e09feb41ccffc36303c6bb6 LOAD 0x09d000/0x010710/0x00a9f8 -> 157+17+11=185, demand 202 -> lane armed 4090
+lane-tip featureless:  sha256 e3c3d3666b6d60cae12092677be9f706a7a5027847bff6c2c410d6d8c2d953a0 LOAD 0x09a000/0x010290/0x009780 -> 154+17+10=181, demand 198
+
+=== pack determinism ===
+init sha256 ab7d13f18272d1712122ef9fb2541879fd3d3e647f597fdfb75e6e3fd84f30ee (rebuilt: matches sidecar byte-exact)
+cpio sha256 174a4c16b86ae27c78cd9234bdb64c2dbfc88e25b203535f721b64e962d04ef2 (rebuilt: matches)
+
+=== integrator heals ===
+END-decl: r_w25_bpf block lands after r_w25_perf_event's (chronological) -- lib.rs MODS sorted + ROWS pair-adjacent | w25-bpf |
+TRACK-U row :1454 '| w25-bpf |' -- persona params stated correctly (k4/v8/max16, k=0)
+census union: w25bp arms/decls/done placed after w25pe's machinery (done :32024 > w25pe :31969)
+needle re-anchor f08df0d8d: r_w25_bpf.rs 'limit: 4091' + clause '185 PT_LOAD pages (157+17+11) = demand 202, sha256 f497ac2b..' -- byte-exact re-verified above
+
+=== US-ASCII on authored ===
+6 authored files: zero non-ASCII bytes
+=== merge hygiene ===
+conflict markers in committed tree: 0
+.gitignore: +2 negations !kernel/logs/w25-bpf/**/*.{log,txt} (+2 blank separator lines; zero trailing-ws)

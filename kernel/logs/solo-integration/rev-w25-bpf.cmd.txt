@@ -1,0 +1,216 @@
+rev-w25-bpf -- review-lane gate tails (verbatim)
+================================================
+
+Cut: review/w25-bpf off wave1/integration tip f08df0d8d
+(== the merge 7101da960 + integrator heal f08df0d8d).
+Review target: feat/w25-bpf merged at 7101da960 (parents
+1a721ca83 / e6a34c75d; merge-base 1b4ec7f35; heal
+f08df0d8d re-anchored the impl pin's stage_span needle
+limit: 4090 -> 4091, r_w25_bpf.rs-only +7/-1).
+Verdict REVISE -- 0C/1M/0m/4nn; five defect_*_w25bp_rev*
+pins are expected-red by design; the review authors only
+its own evidence + records.
+
+Brief note: /home/ubuntu/brief_rev_w25_bpf.txt was absent
+on this box; the contract is reconstructed from the
+dispatch's verbatim summary + sibling rev-lane records.
+
+1) merge identity + window (re-derived):
+
+  git log -1 --format="%H %P" 7101da960
+    -> 7101da960b8a..  1a721ca83b85.. e6a34c75df7c..
+  git merge-base 1a721ca83 e6a34c75d -> 1b4ec7f35
+  git diff --name-only 1a721ca83 7101da960 -> 21 files,
+    all lane surfaces; zero bytes under kernel/src/,
+    shared/, libveridian/, pm/.
+
+2) committed featureless carrier re-parse:
+
+  kernel/logs/w25-bpf/carrier-release.host-smp1-m768.log
+    96,251 lines; sha256 b4e2cefd30339184a1dd1aff593b9a
+    ccf989db63a29f3ad68c66df5d79bb59bd == cmd.txt
+    iter1_log_sha256; marker_misses=0; exit_status=0.
+  All 16 `w25bp <stage>` marks verbatim singletons in
+  order (:30076 ini -> :50760 all); `w25bp done:` :96242
+  all=1 bp=41 cl=5 after `w25mc done:` :96241 (honest
+  zero ledger); `w25bp fail` count 0; `w25xz` hush x3
+  uncounted; zero truncated mark forms anywhere on the
+  wire (the wire-truncation question resolves honest);
+  `w18 live nr=321` door stamps x2 + `w18 nr=321
+  seen=1`; teardown :96251.
+
+3) census machinery (merged tip linux_leg.rs):
+
+  18 `let mut w25bp_* = 0u64` decls :14803-14820 --
+  FRAME-RESIDENT run() locals (~144B), NOT the w25pe
+  fn-scoped static AtomicU64 convention (see F-1);
+  16 unguarded `contains("w25bp <stage> ")` arms at BOTH
+  disjoint sites (:20999-21046 THR-line + :28120-28167
+  tail-flush = 32 arm lines); `w25bp_dec_field` :11463
+  called x2 needle sites (space-prefixed " bp="/" cl="
+  at :21043-44 + :28164-65); `w25bp done:` print :32024
+  strictly after `w25pe done:` :31969.
+
+4) FEATURED-carrier wedge re-derivation (F-W25BP-REV-1):
+
+  kernel/logs/w25-bpf/carrier-release.host-smp1-m768.r1.log
+    29,103 lines; featured build (`w22 virtio-console
+    present` :4501); froze exits=4713.
+  PRIMARY ENTRANT (chronologically first anomaly):
+    :28939 [#PF-EMERG] cr2=0x00007ffffffdffe0
+           rip=0x0000000000406a97 rsp=0x00007ffffffdffe0
+           err=0x6
+    :28940 [#PF DEBUG] addr=0x7ffffffdffe0 RIP=0x406a97
+           CS=0x23 err=0x6 RSP=0x7ffffffdffe0
+    :28941 [USERFAULT] ring-3 fault, no fault_handler --
+           parking thread 7 as Faulted (vector=14)
+  rip 0x406a97 symbolizes on the merged-tip FEATURED ELF
+  (sha f497ac2b..) to SplitQueue::pop_avail's second
+  probestack probe: `sub $0x1000,%rsp; movq $0x0,(%rsp)`
+  at 406a90/406a97 -- the EXACT class and site w25pe's
+  run-1 freeze hit on the same thread-7 16-page stack
+  (cr2=0x7ffffffdff80) and repaired by moving its census
+  counters to fn-scoped statics (~192B slack recorded).
+  cr2==rsp==0x7ffffffdffe0 = 0x20 under the stack base
+  0x7ffffffe0000 (thread 7 auto-provisioned 64KB stack,
+  :4507). run()'s probed frame ~56KB (sub $0xd000,%r11 +
+  tail sub $0xc08); the lane's own 18 w25bp locals
+  (~144B) ride that frame on the faulting chain
+  run()->virtio-console service->pop_avail.
+  w25pe's committed FEATURED run completed clean at
+  exits=17891 (101,964 lines) -- the feature alone does
+  not wedge; the +144B locals are the best-supported
+  delta. Observed overrun 32B < 144B.
+  DOWNSTREAM: the 210 `IPC_TIMEOUT_LAPSED deadline=1
+  now=<frozen>` lines are real but follow the parked
+  strand (all post-fault prints carry now=4994001; the
+  earlier increasing `now` lapses were healthy). The
+  dead-deadline signature is the mechanism of the stall,
+  not the entrant.
+  The doc (:166-192), sidecar (:255-290), and TRACK-U
+  wedge cell cite ONLY the ambient dead-deadline class;
+  no record names the userfault. Falsified on the lane's
+  own committed log. FIXED: statics conversion + honest
+  record (pin defect_m_w25bp_rev1_*).
+
+5) stage_span three-way FEATURED union rebuild
+   (agent.ld, --release, --features w22-virtio-console;
+   readelf per-segment ceil((va%4096+filesz)/4096)
+   + 16 stack + 1 DDENV):
+
+  merged tip f08df0d8d:
+    sha256 f497ac2b813b9ed90bdd06d32780bb12bfdcac80574
+           db535c00c1851d52b315e
+    LOADs 0x09d000/0x010848/0x00aac0 -> 157+17+11 = 185
+    demand 202; armed limit: 4091 (3888..4091 inside
+    fence headroom 4091..4096) -- heal clause TRUE.
+  lane tip e6a34c75d:
+    sha256 583f0900ddd7f3d63d7a316652e6c4fee3742d529e0
+           9feb41ccffc36303c6bb6
+    LOADs 0x09d000/0x010710/0x00a9f8 -> 157+17+11 = 185
+    demand 202; lane-armed 4090 correct for its tree --
+    superseded, not a defect.
+  merge P1 1a721ca83 (w25-perf-event tip):
+    sha256 4ae386ad826b236c3bcbe53b6f4cfebb0e37cdebe
+           f74a4bc7f518f4861850d5c  == the w25pe clause's
+           recorded sha byte-identical
+    LOADs 0x09d000/0x010758/0x00aac0 -> 157+17+11 = 185
+    demand 202. The w25pe clause records 186 (157+18+11)
+    = 203 on the identical ELF: second LOAD was 17, not
+    18 (off-by-one; armed 4091 covers true 202 either
+    way -- safe direction). The w25bp heal clause's
+    "second LOAD 18 -> 17" is thus a phantom shrink --
+    the graft HELD both LOADs. F-W25BP-REV-5.
+  lane-tip featureless control:
+    sha256 e3c3d3666b6d60cae12092677be9f706a7a5027847bf
+           f6c2c410d6d8c2d953a0 -> 154+17+10 = 181,
+    demand 198 <= armed.
+
+6) pack determinism (re-run on this box):
+
+  init sha256 ab7d13f18272d1712122ef9fb2541879fd3d3e64
+             7f597fdfb75e6e3fd84f30ee
+  cpio sha256 174a4c16b86ae27c78cd9234bdb64c2dbfc88e25
+             b203535f721b64e962d04ef2
+  both match the sidecar byte-exact; pack script mode
+  100755.
+
+7) firstness nr 321 (merge-base 1b4ec7f35):
+
+  git grep SYS_bpf/__NR_bpf/' nr 321' -> zero callers;
+  the only `bpf` source hits are the w25-seccomp cBPF
+  filter-checker context. VERIFIED.
+
+8) paired r01a-host suite (this box, per-leg
+   CARGO_TARGET_DIR, `cd /tmp` load-bearing):
+
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<tgt> \
+    cargo test --manifest-path \
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+
+  base (merge P1 1a721ca83, worktree /tmp/w25bpf-suitebase):
+    11924 passed / 983 failed / 19 ignored (1941s)
+  head (this lane's authored tip, review/w25-bpf):
+    11949 passed / 987 failed / 19 ignored (1956s)
+  comm on FAILED-name sets: head-only 5, base-only 1.
+  The five head-only reds are THIS LANE's own
+  defect_*_w25bp_rev* pins -- expected-red by design
+  (they assert the FIXED state). The merge itself adds
+  zero reds: the pre-authorship pair (base 983 vs
+  merged tip f08df0d8d head 982) had head-only 0.
+  base-only: r_rev_w20_pdptr_shadow::tests::zero_unowned_
+    production_bytes -- ambient self-referential
+    origin-tip diff artifact, NOT a merge heal.
+  LANE-CAUSED AMBIENT: ZERO.
+  Record: kernel/logs/rev-w25-bpf/suite-comm.txt +
+  suite-failed-diff.txt + {base,head}-failed.txt.
+
+9) record-surface fabrications (nn class):
+
+  sidecar :116-118 `arr` records "ARRAY (32 entries,
+  key u32, value u64) -> fd=3; UPDATE key=7" -- the
+  persona creates k4/v8/max16 and updates key=0 (doc
+  :77-79, host-probe, and this file's own wire quotes
+  all agree). F-W25BP-REV-2.
+  sidecar :136 `hsh` records "the HASH map (16 entries):
+  UPDATE key=0x11" -- the persona creates k4/v8/max2
+  and updates key=0. F-W25BP-REV-2.
+  sidecar :169-172 `rfc` "MAP_CREATE with absurd
+  max_entries -> -7 E2BIG" -- the leg is attr.size over
+  PAGE_SIZE -> -E2BIG; :175-176 `rfm` "map op on a prog
+  fd -> -9" is fd -1 -> -EBADF; :162-164 `prf`
+  "wrong-license/bad-attr prog" is bad opcode + bad
+  jump. F-W25BP-REV-3.
+  TRACK-U `| w25-bpf |` records "15 `contains(\"w25bp
+  <stage> \")` arms x2 sites" twice -- the machinery
+  carries 16 arms x2 (the impl pin itself says "the
+  thirty-two w25bp arms"). F-W25BP-REV-4.
+
+10) this lane's own pins:
+
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<fresh> \
+    cargo test --manifest-path \
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib \
+    r_rev_w25_bpf
+
+  green pins: 16 pass on the merged tip.
+  expected-red (assert the corrected state):
+    defect_m_w25bp_rev1_wedge_stack_locals_unexamined
+    defect_n_w25bp_rev2_sidecar_map_params_fabricated
+    defect_n_w25bp_rev3_sidecar_refusal_misdescriptions
+    defect_n_w25bp_rev4_tracku_arm_count
+    defect_n_w25bp_rev5_heal_load2_phantom_shrink
+
+11) abi-freeze:
+
+  bash tools/check-abi-freeze.sh -> PASS (tail in
+  kernel/logs/rev-w25-bpf/abi-freeze.txt).
+
+12) housekeeping:
+
+  rustfmt --edition 2021 kernel/tests/r01a-host/src/
+    r_rev_w25_bpf.rs (this lane's authored pin file
+    only); US-ASCII on every authored file; zero
+    production bytes authored.

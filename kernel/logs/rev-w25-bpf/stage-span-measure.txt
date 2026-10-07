@@ -1,0 +1,38 @@
+# stage_span three-way featured re-measure (agent.ld, release,
+# --features w22-virtio-console), readelf per-segment
+# ceil((va%4096+filesz)/4096) + 16 stack + 1 DDENV
+
+== merged tip f08df0d8d (healed union) ==
+f497ac2b813b9ed90bdd06d32780bb12bfdcac80574db535c00c1851d52b315e  /tmp/ctd-merged/x86_64-unknown-none/release/vmm_smoke
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x09d000 0x09d000 R E 0x1000
+  LOAD           0x09e000 0x000000000049d000 0x000000000049d000 0x010848 0x010848 R   0x1000
+  LOAD           0x0af000 0x00000000004ae000 0x00000000004ae000 0x00aac0 0x00aac0 RW  0x1000
+-> 157+17+11 = 185 PT_LOAD pages, demand 202; armed 4091
+   (3888..4091 inside fence headroom 4091..4096)
+   heal clause records this verbatim + sha f497ac2b -- TRUE
+
+== lane tip e6a34c75d ==
+583f0900ddd7f3d63d7a316652e6c4fee3742d529e09feb41ccffc36303c6bb6  /tmp/ctd-lanetip/x86_64-unknown-none/release/vmm_smoke
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x09d000 0x09d000 R E 0x1000
+  LOAD           0x09e000 0x000000000049d000 0x000000000049d000 0x010710 0x010710 R   0x1000
+  LOAD           0x0af000 0x00000000004ae000 0x00000000004ae000 0x00a9f8 0x00a9f8 RW  0x1000
+-> 157+17+11 = 185, demand 202; lane armed 4090 -- clause
+   records verbatim -- TRUE (superseded, not a defect)
+
+== merge P1 1a721ca83 (w25-perf-event tip) ==
+4ae386ad826b236c3bcbe53b6f4cfebb0e37cdebef74a4bc7f518f4861850d5c  /tmp/ctd-p1feat/x86_64-unknown-none/release/vmm_smoke
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x09d000 0x09d000 R E 0x1000
+  LOAD           0x09e000 0x000000000049d000 0x000000000049d000 0x010758 0x010758 R   0x1000
+  LOAD           0x0af000 0x00000000004ae000 0x00000000004ae000 0x00aac0 0x00aac0 RW  0x1000
+-> 157+17+11 = 185, demand 202 -- the w25pe union clause
+   records '186 PT_LOAD (157+18+11) = demand 203' + sha
+   4ae386ad (sha byte-identical to this rebuild): the
+   second-LOAD page count was 17, not 18 -- w25pe clause
+   over-counted by one (armed 4091 still covers true 202;
+   safe direction, record-level).
+
+== graft consequence ==
+heal clause 'second LOAD 18 -> 17' records a phantom shrink:
+P1 LOAD2 was already 17 pages; the w25bp graft HELD both
+LOADs (157 held, 17 held) -- '18 -> 17' inherits w25pe's
+off-by-one. F-W25BP-REV-5.

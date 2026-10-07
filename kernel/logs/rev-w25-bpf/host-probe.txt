@@ -1,0 +1,43 @@
+# host-probe.log re-read verdicts (86 lines, verified field-for-field
+# vs the persona's asserted semantics)
+
+2:# uname: 6.8.0-1061-aws (x86_64)
+7:MAP_CREATE array k4 v8 max16                   rc=3      errno=0
+8:UPDATE k0 <- 0x1122334455667788                rc=0      errno=0
+9:LOOKUP k0                                      rc=0      errno=0
+11:LOOKUP array unwritten k5                      rc=0      errno=0
+13:LOOKUP array out-of-range k16                  rc=-1     errno=2
+14:GET_NEXT_KEY array NULL                        rc=0      errno=0
+16:GET_NEXT_KEY array k0                          rc=0      errno=0
+18:GET_NEXT_KEY array k15                         rc=-1     errno=2
+20:GET_NEXT_KEY array k16                         rc=0      errno=0
+22:DELETE on array                                rc=-1     errno=22
+23:MAP_CREATE hash k4 v8 max2                     rc=4      errno=0
+24:UPDATE hash k0                                 rc=0      errno=0
+25:LOOKUP hash k0                                 rc=0      errno=0
+27:GET_NEXT_KEY hash NULL                         rc=0      errno=0
+29:DELETE hash k0                                 rc=0      errno=0
+30:LOOKUP hash deleted k0                         rc=-1     errno=2
+31:DELETE hash absent k0 again                    rc=-1     errno=2
+32:UPDATE hash k0 (fill 1)                        rc=0      errno=0
+33:UPDATE hash k1 (fill 2)                        rc=0      errno=0
+34:UPDATE hash k2 over max                        rc=-1     errno=7
+35:UPDATE_NOEXIST on existing k0                  rc=-1     errno=17
+36:mkdir /tmp/w25bpfs (EEXIST ok)                 rc=0      errno=17
+37:mount bpffs                                    rc=0      errno=17
+38:OBJ_PIN array -> /tmp/w25bpfs/m0               rc=0      errno=0
+39:OBJ_GET /tmp/w25bpfs/m0                        rc=5      errno=0
+40:LOOKUP via gotten fd k0                        rc=0      errno=0
+42:OBJ_GET missing path                           rc=-1     errno=2
+43:OBJ_PIN over existing pin                      rc=-1     errno=17
+44:PROG_LOAD accept (r0=-1;exit)                  rc=6      errno=0
+46:PROG_LOAD drop (r0=0;exit)                     rc=7      errno=0
+47:PROG_LOAD bad opcode 0xff                      rc=-1     errno=22
+49:PROG_LOAD jump-out-of-range                    rc=-1     errno=22
+50:socketpair AF_UNIX DGRAM|NONBLOCK              rc=0      errno=22
+51:SO_ATTACH_BPF accept                           rc=-1     errno=22
+52:send 8B                                        rc=8      errno=22
+53:recv after accept                              rc=8      errno=22
+55:SO_ATTACH_BPF drop (replace)                   rc=-1     errno=22
+56:send 8B (drop)                                 rc=8      errno=22
+57:recv after drop (want EAGAIN)                  rc=8      errno=22

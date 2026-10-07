@@ -1994,10 +1994,15 @@ kernel/logs/w13-virtio-rng/**/target/
 # paired-suite tails -- see kernel/logs/corr-w25-perf-event/).
 !kernel/logs/corr-w25-perf-event/**/*.log
 !kernel/logs/corr-w25-perf-event/**/*.txt
-||||||| f08df0d8d
-
 
 # w25-aio lane evidence dir (carrier log + host probe +
 # paired suite tails) under kernel/logs/w25-aio/.
 !kernel/logs/w25-aio/**/*.log
 !kernel/logs/w25-aio/**/*.txt
+
+
+# rev-w25-bpf lane evidence dir (the hostile review's
+# evidence + suite comms + wedge re-derivation) under
+# kernel/logs/rev-w25-bpf/.
+!kernel/logs/rev-w25-bpf/**/*.log
+!kernel/logs/rev-w25-bpf/**/*.txt
