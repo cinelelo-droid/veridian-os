@@ -382,3 +382,30 @@ bytes authored by this lane; ZERO impl-pin/doc edits (the
 +1 TRACK-U END row puts the live w10 census `rows==1016`
 pin expected-red at head -- the standard integrator
 cascade, re-heals at the next merge).
+
+## Corrective addendum (corr-w25-handle-at)
+
+Lane `corr/w25-handle-at` (branched off
+`origin/wave1/integration` tip `c58b9028c` -- the tip
+carrying this review's own merge `0476b7144` plus the
+integrator heal, so no fuse was needed) closes both
+findings. Every finding was record-surface mechanism
+prose -- nothing in the measured contract was falsified
+(the est wire verdict `rc3=7` opens and the omf fd_pp
+re-open `rc=7` stand verbatim on the carrier). The frozen
+`defect_n_w25ha_rev*` pins assert the healed states and
+both hold at this lane's head. Closures keyed to the
+FIXED clauses verbatim.
+
+| id | status | closure |
+|----|--------|---------|
+| F-W25HA-REV-1 | CLOSED | init.c (:74 + :889-896), `docs/tracku/W25_HANDLE_AT.md`, the impl sidecar's est gloss + correction block, and the impl pin's est comment now name tmpfs' `shmem_fh_to_dentry` decoder, which never reads `fh_type` -- the type field is opaque to the decode, and FILEID_INVALID is the encode-side sentinel; the falsified literals (`advisory to the generic_fh decode`, `rejects only FILEID_INVALID`, `decode_fh_generic`, `generic_fh decodes only`) are gone from all four surfaces; the honest `generic_fh` encoding wording (ino+generation mint shape) stands untouched |
+| F-W25HA-REV-2 | CLOSED | `docs/tracku/W25_HANDLE_AT.md` and the `| w25-handle-at |` TRACK-U row now name the real re-open authority -- a mount FD on the same superblock plus CAP_DAC_READ_SEARCH (the lane's own omf stage proves it: `w25ha_obh(fd_pp, ...)` opens rc=7 while the O_PATH mount fd refuses -EBADF) -- and mark the mount_id n2h reports as informational output the kernel never reads back; the phrase is gone from the doc and the whole ledger, including the `| w25-handle-at-rev |` row's verbatim quote which carries `*mount_id*` emphasis to keep the whole-file needle clean |
+
+Defect pins:
+`defect_n_w25ha_rev1_advisory_type_mechanism`,
+`defect_n_w25ha_rev2_mount_id_reopen_authority` in
+`kernel/tests/r01a-host/src/r_rev_w25_handle_at.rs`
+-- both flip green lane-side (paired base-vs-head
+suite comm, verbatim under
+`kernel/logs/corr-w25-handle-at/`).

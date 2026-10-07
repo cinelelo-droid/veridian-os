@@ -11766,6 +11766,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_fsync_dir", /* Re-aim (corr-w25-fsync-dir): corr pin mod admitted sorted */
         "r_corr_w25_futex", /* Re-aim (corr-w25-futex): corr pin mod admitted sorted */
         "r_corr_w25_getrandom", /* Re-aim (corr-w25-getrandom): corr pin mod admitted sorted */
+        "r_corr_w25_handle_at", /* Re-aim (corr-w25-handle-at): corr pin mod admitted sorted */
         "r_corr_w25_inotify", /* Re-aim (corr-w25-inotify): corr pin mod admitted sorted */
         "r_corr_w25_io_uring", /* Re-aim (corr-w25-io-uring): corr pin mod admitted sorted */
         "r_corr_w25_ipv6", /* Re-aim (corr-w25-ipv6): corr pin mod admitted sorted */
@@ -13566,6 +13567,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-guest-shell-rev |", /* Re-aim (rev-w25-guest-shell): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-handle-at |", /* Re-aim (w25-handle-at): this lane's ledger row admitted sorted */
         "| w25-handle-at-rev |", /* Re-aim (rev-w25-handle-at): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-handle-at |", /* Re-aim (corr-w25-handle-at): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-inotify |", /* Re-aim (w25-inotify): this lane's ledger row admitted sorted */
         "| w25-inotify-rev |", /* Re-aim (rev-w25-inotify): review ledger row admitted sorted */
         "| w25-io-uring |", /* Re-aim (w25-io-uring): this lane's ledger row admitted sorted */
@@ -27108,3 +27110,14 @@ pub mod r_rev_w25_membarrier;
 // 22661a129) -- REVISE 0C/0M/0m/2nn; defect_* pins are
 // red-by-design until corr.
 pub mod r_rev_w25_handle_at;
+// kernel/tests/r01a-host/src/r_corr_w25_handle_at.rs,
+// the corrective leg closing both findings of
+// review/w25-handle-at (REVISE 0C/0M/0m/2nn) -- record
+// surfaces only: lane doc + TRACK-U impl row + impl
+// sidecar + impl-pin comment + init.c comments + the
+// rev row's quoted literal needle-broken. TRACK-U +1
+// END row | corr-w25-handle-at |. Decl at END -- every
+// prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (corr-w25-handle-at): this lane's END decl */
+pub mod r_corr_w25_handle_at;

@@ -71,8 +71,9 @@
  *   est   stale/garbage handles: all-0x55 bytes and a
  *         truncated copy of bsc's handle answer -ESTALE,
  *         while a wrong handle_type on VALID bytes still
- *         opens -- the type is advisory to the generic_fh
- *         decode, not a check (recorded verbatim).
+ *         opens -- tmpfs' shmem_fh_to_dentry never reads
+ *         fh_type, so the type is opaque to the decode
+ *         (recorded verbatim).
  *   ein   obh size/refusals: hb=0 -> -EINVAL, hb=129 ->
  *         -EINVAL, mount_fd=-1 -> -EBADF.
  *   cls   teardown: close the long-lived fds, unlink inside
@@ -886,10 +887,11 @@ void w25_main(void)
     /* est -- stale/garbage handles on the mount fd: an
      * all-0x55 payload and a truncated copy of bsc's handle
      * both answer -ESTALE, but a wrong handle_type on valid
-     * bytes still opens -- exportfs_decode_fh rejects only
-     * FILEID_INVALID outright, so the type field is advisory
-     * to the generic_fh decode, not a check (the fd is
-     * closed after counting; rc3 records it verbatim). */
+     * bytes still opens -- tmpfs' shmem_fh_to_dentry never
+     * reads fh_type, so the type field is opaque to the
+     * decode (FILEID_INVALID is the encode-side sentinel;
+     * the fd is closed after counting; rc3 records it
+     * verbatim). */
     fh_reset(&fh_b);
     for (i = 0; i < 12; i++)
         fh_b.f_handle[i] = 0x55;
