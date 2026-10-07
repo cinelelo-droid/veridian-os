@@ -11789,6 +11789,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_process_vm", /* Re-aim (corr-w25-process-vm): corr pin mod admitted sorted */
         "r_corr_w25_pthread", /* Re-aim (corr-w25-pthread): corr pin mod admitted sorted */
         "r_corr_w25_ptrace", /* Re-aim (corr-w25-ptrace): corr pin mod admitted sorted */
+        "r_corr_w25_quotactl", /* Re-aim (corr-w25-quotactl): corr pin mod admitted sorted */
         "r_corr_w25_rlimit_rusage", /* Re-aim (corr-w25-rlimit-rusage): corr pin mod admitted sorted */
         "r_corr_w25_rseq", /* Re-aim (corr-w25-rseq): corr pin mod admitted sorted */
         "r_corr_w25_rtc_wallclock", /* Re-aim (corr-w25-rtc-wallclock): corr pin mod admitted sorted */
@@ -13668,6 +13669,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-ptrace |", /* Re-aim (corr-w25-ptrace): corr ledger row admitted pair-adjacent to the impl/rev rows */
         "| w25-quotactl |", /* Re-aim (w25-quotactl): this lane's ledger row admitted sorted */
         "| w25-quotactl-rev |", /* Re-aim (rev-w25-quotactl): review ledger row pair-adjacent */
+        "| corr-w25-quotactl |", /* Re-aim (corr-w25-quotactl): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-rlimit-rusage |", /* Re-aim (w25-rlimit-rusage): this lane's ledger row admitted sorted */
         "| w25-rlimit-rusage-rev |", /* Re-aim (rev-w25-rlimit-rusage): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-rlimit-rusage |", /* Re-aim (corr-w25-rlimit-rusage): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -27562,3 +27564,29 @@ pub mod r_rev_w25_quotactl;
 // reader carries the successor_admits hatch.
 /* Re-aim (corr-w25-bpf): this lane's END decl */
 pub mod r_corr_w25_bpf;
+
+
+
+// Lane `corr-w25-quotactl`: the corrective leg closing
+// the 3 findings of review/w25-quotactl (REVISE
+// 1C/1M/0m/1nit; the review merged at 64ffe46f6 plus the
+// integrator heal b42d9948b; lane branched off the tip
+// a742a967d carrying both). F-1 (critical): the armed
+// stage_span under-provisioned the merged-tip union --
+// integrator-healed at merge (domain_stack_pages 18,
+// armed limit 4096 -> demand 207 inside the 208-slot
+// window); verified at tip, zero loader bytes. F-2
+// (major): w25qc_nextdqblk nested w25qc_dqblk so dqb_id
+// sat at offset 72 past the kernel's 72-byte
+// if_nextdqblk write -- flattened to the uapi shape
+// (dqb_id at offset 68), the lane's single tools byte.
+// F-3 (nit): stale 16-page provision prose --
+// integrator-healed, verified absent. Surfaces:
+// docs/tracku/CORR_W25_QUOTACTL.md, this pin, the
+// kernel/logs/solo-integration/corr-w25-quotactl.cmd.txt
+// sidecar, kernel/logs/corr-w25-quotactl/ evidence.
+// TRACK-U +1 END row | corr-w25-quotactl |. Decl at END
+// -- every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (corr-w25-quotactl): this lane's END decl */
+pub mod r_corr_w25_quotactl;
