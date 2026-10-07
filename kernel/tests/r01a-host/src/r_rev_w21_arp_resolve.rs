@@ -188,7 +188,7 @@ mod tests {
         for n in [
             "static mut W12_WIRE: W12Wire",
             "addr_of_mut!(W12_WIRE)",
-            "const DOMAIN_STACK_BUDGET: u64 = 16 * 4096;",
+            "const DOMAIN_STACK_BUDGET: u64 = 20 * 4096;", /* Re-aim (w25-quotactl): domain provision doubled 16 -> 20 pages */
             "rx_armed",
         ] {
             assert!(leg.contains(n), "linux_leg.rs missing {n}");

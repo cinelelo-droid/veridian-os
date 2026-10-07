@@ -1,0 +1,429 @@
+w25-quotactl lane -- carrier invocation + evidence record
+
+DISCLOSURE:
+  This file is the lane's own sidecar: it records the exact
+  runner invocation, the persona/carrier identities, the
+  staged feeds it did not consume, and the gate tails. The
+  carrier log itself lives beside it under
+  kernel/logs/w25-quotactl/ (unignored per lane).
+
+TIMESTAMP: 2026-10-07 (UTC)
+RUNNER: devin session w25-quotactl lane
+  (spawned by parent devin-d5e58cd3fe8b41a79e2534f1d62100d3;
+  session
+  https://app.devin.ai/sessions/dd0239be32a140e3857f94572c44dbff)
+BASE: origin/wave1/integration @ 918a20999
+BRANCH: feat/w25-quotactl
+LANE: w25-quotactl -- first quotactl(2)/quotactl_fd(2)
+  surface e2e in the guest; quotactl (nr 179) and
+  quotactl_fd (nr 443) were never called anywhere in the
+  corpus (grep-verified: zero hits in tools/, vmm_smoke/,
+  kernel/tests/, docs/tracku/). True firsts: the whole
+  refusal taxonomy on the bare file (NULL-special 0 lazy
+  resolution, -ENODEV bad device, -EINVAL bad type,
+  -ENOENT missing aquota.user, -ENOTBLK non-block path,
+  -EFAULT bad payload, -ESRCH not-yet-enabled getinfo/
+  getquota/getfmt, -ENOSYS x-quota door on a non-xfs
+  mount), the persona-emitted 6144-byte vfsv1
+  aquota.user/aquota.group pair and the "usrquota" mount,
+  the enable/getfmt/getquota/grace readbacks inside the
+  clean window (gq1 ci=2 va=63, gi1 bg=ig=604800 va=7),
+  the state-machine pairs (grp Q_QUOTAON|GRPQUOTA -EINVAL
+  on the undeclared-format file, sn2 Q_SYNC|USR 0,
+  qn2 QUOTAOFF|GRP 0 no-op on never-enabled +
+  Q_QUOTAON|USR -EBUSY already-live), the project +
+  XQM refusal family (-ESRCH PRJQUOTA, XQM shim 0 x3,
+  -ENOSYS XQM_QUOTAON, -ENODEV XQUOTASYNC on /dev/vda),
+  the quotactl_fd leg (fdg open fd=3, fdf Q_GETFMT 4,
+  fdb -EBADF closed fd, fdp quotactl_fd itself -ENOSYS,
+  qof QUOTAOFF on /dev/vda -ENODEV), the still-live
+  getquota pair gq3/gq4, the drop-privilege child's
+  four-rc pipe ledger (own 0 / other-id -EPERM /
+  setquota -EPERM / getfmt rc 0 privilege-free, ch=1),
+  the dirty-write tail emitted last (sq setquota
+  bhard=4096/bsoft=2048, gq2 readback, gnx
+  getnextquota id=0, sin setinfo, gi2 getinfo
+  bg=4242), and the 35/4/1 call ledger.
+VERDICT: GREEN -- all 44 stage marks + cnt/all + `w25qc
+  done:` census all=1, ledger qc=35 fdq=4 ch=1,
+  bsk=172 bref=0; MNT_DETACH teardown `umn rc=0`.
+
+GOAL EVIDENCE (verbatim, carrier log
+kernel/logs/w25-quotactl/carrier-release.host-smp1-m768.log
+-- the guest's own marks, line-numbered):
+  :45784 w25xz echo-off rc=0
+  :46773 w25xz mounts=0
+  :48172 w25qc ini pid=1 ppid=0 ok=1
+  :49332 w25qc nul rc=0 ok=1
+  :50537 w25qc ndv rc=-19 ok=1
+  :51773 w25qc bty rc=-22 ok=1
+  :52956 w25qc eno rc=-2 ok=1
+  :54161 w25qc nbl rc=-15 ok=1
+  :55385 w25qc bpt rc=-14 ok=1
+  :56772 w25qc mnt rc=0 tr=0 ok=1
+  :58008 w25qc unm rc=-19 ok=1
+  :59213 w25qc bcd rc=-22 ok=1
+  :60395 w25qc gqi rc=-3 ok=1
+  :61578 w25qc gqu rc=-3 ok=1
+  :62761 w25qc fmt rc=-3 ok=1
+  :64008 w25qc xst rc=-38 ok=1
+  :65529 w25qc wrt wb=6144 wb2=6144 ok=1
+  :66961 w25qc grp rc=-22 gq=-3 ok=1
+  :68143 w25qc qon rc=0 ok=1
+  :69467 w25qc fm2 rc=0 fmt=4 ok=1
+  :70964 w25qc gq1 rc=0 ci=2 va=63 ok=1
+  :72139 w25qc sn2 rc=0 ok=1
+  :73530 w25qc qn2 rc=0 on=-16 ok=1
+  :75396 w25qc gi1 rc=0 bg=604800 ig=604800 va=7 ok=1
+  :76579 w25qc prj rc=-3 ok=1
+  :77718 w25qc xg rc=0 ok=1
+  :78879 w25qc xsv rc=0 ok=1
+  :80039 w25qc xs2 rc=0 ok=1
+  :81244 w25qc xon rc=-38 ok=1
+  :82449 w25qc xsy rc=-19 ok=1
+  :83751 w25qc fdg rc=0 fd=3 ok=1
+  :85106 w25qc fdf rc=0 fmt=4 ok=1
+  :86289 w25qc fdb rc=-9 ok=1
+  :87636 w25qc fdp rc=-38 fd=4 ok=1
+  :88872 w25qc qof rc=-19 ok=1
+  :90002 w25qc gq3 rc=0 ok=1
+  :91162 w25qc gq4 rc=0 ok=1
+  :93052 w25qc chd own=0 oth=-1 set=-1 fmt=0 ok=1
+  :94191 w25qc sq rc=0 ok=1
+  :95797 w25qc gq2 rc=0 bh=4096 bs=2048 ok=1
+  :97128 w25qc gnx rc=0 id=0 ok=1
+  :98289 w25qc sin rc=0 ok=1
+  :99688 w25qc gi2 rc=0 bg=4242 ok=1
+  :101175 w25qc cnt qc=35 fdq=4 ch=1 ok=1
+  :106997 w25qc all ini nul ndv bty eno nbl bpt mnt unm
+          bcd gqi gqu fmt xst wrt qon fm2 gq1 sq gq2 gnx
+          gi1 sin gi2 grp prj sn2 xg xsv xs2 xon xsy fdg
+          fdf fdb fdp qof gq3 qn2 gq4 chd cnt ok=1
+  :108158 w25qc umn rc=0 ok=1
+  :152705 [vmm_smoke] w25qc done: ini=1 nul=1 ndv=1
+          bty=1 eno=1 nbl=1 bpt=1 mnt=1 unm=1 bcd=1
+          gqi=1 gqu=1 fmt=1 xst=1 wrt=1 qon=1 fm2=1
+          gq1=1 sq=1 gq2=1 gnx=1 gi1=1 sin=1 gi2=1
+          grp=1 prj=1 sn2=1 xg=1 xsv=1 xs2=1 xon=1
+          xsy=1 fdg=1 fdf=1 fdb=1 fdp=1 qof=1 gq3=1
+          qn2=1 gq4=1 chd=1 umn=1 cnt=1 all=1 qc=35
+          fdq=4 ch=1 img=1 gen=0 bsk=172 bref=0
+  :152715 [vmm_smoke] exiting; teardown via
+          SYS_PROCESS_EXIT
+  What the wire proves, stage by stage:
+    ini  -- pid=1 ppid=0 persona boot (the w25xz hush
+            preamble mounts devtmpfs/proc/sysfs and mutes
+            printk before the first counted mark).
+    nul  -- quotactl with a NULL special on a cmd that
+            never resolves it -> 0: the special path is
+            consumed lazily.
+    ndv  -- /dev/nonexistent -> -ENODEV.
+    bty  -- type 9 (past GRPQUOTA) -> -EINVAL.
+    eno  -- getquota before the aquota files exist ->
+            -ENOENT.
+    nbl  -- a non-block special path -> -ENOTBLK.
+    bpt  -- a faulting dqblk pointer -> -EFAULT.
+    mnt  -- mount /dev/vda1 ext4 "usrquota" -> 0 (tr=0:
+            no quota armed at mount time).
+    unm  -- Q_SYNC on the unmounted mount path ->
+            -ENODEV.
+    bcd  -- a bad cmd word -> -EINVAL.
+    gqi/gqu/fmt -- getinfo/getquota/getfmt on the
+            not-yet-enabled file -> -ESRCH each.
+    xst  -- Q_XQUOTAON door on a non-xfs mount ->
+            -ENOSYS.
+    wrt  -- the persona writes both 6144-byte vfsv1
+            images itself (wb=wb2=6144).
+    grp  -- Q_QUOTAON|GRPQUOTA on a vfsv1 aquota.group
+            the mount never declared -> -EINVAL; the
+            getquota leg -> -ESRCH. The refusal is
+            file/format-specific, not a group-type gate
+            (the flag string is "usrquota" only -- the
+            grpquota mount flag was dropped after its
+            mount-time preflight primed the writeback
+            wedge below).
+    qon  -- Q_QUOTAON|USRQUOTA -> 0: usr armed.
+    fm2  -- Q_GETFMT -> 4 (QFMT_VFS_V1).
+    gq1  -- getquota id 0 -> 0, vfsv1 defaults
+            ci=2 va=63.
+    sn2  -- Q_SYNC|USR inside the clean window (dirty
+            list still empty) -> 0.
+    qn2  -- Q_QUOTAOFF|GRPQUOTA on the never-enabled
+            type -> 0 (a clean no-op -- the disable path
+            finds nothing armed); Q_QUOTAON|USRQUOTA
+            while usr is already live -> -EBUSY: the
+            busy check beats every later validation.
+    gi1  -- getinfo -> the file's default graces
+            bg=ig=604800, va=7.
+    prj  -- PRJQUOTA type -> -ESRCH.
+    xg/xsv/xs2 -- the XQM doors over the ext4 mount
+            -> 0 (the compat shim); xon XQM_QUOTAON ->
+            -ENOSYS; xsy XQUOTASYNC on raw /dev/vda ->
+            -ENODEV.
+    fdg/fdf/fdb/fdp -- the quotactl_fd leg: open the
+            mount fd -> fd=3, Q_GETFMT over the fd ->
+            4, the fd door on a closed fd -> -EBADF,
+            quotactl_fd (nr 443) itself -> -ENOSYS on
+            this config.
+    qof  -- Q_QUOTAOFF|USR on raw /dev/vda -> -ENODEV.
+    gq3/gq4 -- still-live getquota -> 0.
+    chd  -- the drop-privilege child (setgroups 0 +
+            setuid 65534): own-id getquota -> 0,
+            other-id getquota -> -EPERM, setquota ->
+            -EPERM, getfmt -> 0 (privilege-free); four
+            longs ride a pipe back, ch=1 binds the fork.
+    sq   -- Q_SETQUOTA QIF_BLIMITS bhard=4096/bsoft=2048
+            -> 0 -- the first dirty write, emitted AFTER
+            every sync-sensitive door.
+    gq2  -- getquota reads the written limits back
+            bh=4096 bs=2048.
+    gnx  -- Q_GETNEXTQUOTA from id 0 -> 0.
+    sin  -- Q_SETINFO grace write -> 0.
+    gi2  -- getinfo reads the new grace back bg=4242.
+    cnt  -- the call ledger: 35 parent quotactl doors +
+            4 fd doors + 1 forked child (the child's own
+            four doors are honestly uncounted -- only
+            fixed-count parent doors bind).
+    all  -- the compact presence-list aggregate: every
+           measured stage name lands iff its verdict bit
+           is 1; ok= carries their AND (the 44-field k=v
+           re-print overruns the 240-byte w25_ln line cap
+           and would silently truncate mid-line -- caught
+           at run-14 pin validation and re-aimed). umn is
+           teardown, outside the aggregate.
+    umn  -- umount2 MNT_DETACH (flag 2) -> 0: teardown
+            never enters put_super writeback.
+
+THE GUEST-SIDE QUOTA-WRITEBACK WEDGE (the lane's
+dominant defect; the persona is architected around it):
+  On the guest 7.1.13 build, once any dquot is dirty,
+  ANY quota door that forces or can race writeback
+  never returns. Bisection evidence (attempt logs
+  renamed aside before each relaunch; kept on the
+  builder, not committed -- the canonical log above is
+  the lane's evidence): run 6 wedged at a second-type
+  Q_QUOTAON|GRPQUOTA under a "usrquota,grpquota" mount
+  (mount-time grpquota preflight primed the dirty
+  path); runs 8-9 wedged at Q_SYNC|USR and Q_SYNC|GRP
+  issued after a dirty setquota -- the wedge is
+  type-agnostic writeback, not a group door; run 11
+  wedged non-deterministically at a mid-sequence
+  setquota that had passed twice before. Defense in
+  the shipped persona: every door that syncs or
+  toggles state (sn2, qn2, gq3/gq4) is measured inside
+  the clean window between Q_QUOTAON and the first
+  dirty write; every dirty op (sq, sin) and every
+  readback of dirty state (gq2, gnx, gi2) emits after
+  `chd`, last; teardown is umount2 MNT_DETACH so the
+  unmount never enters put_super writeback. The
+  evidence is honest: each stage asserts its measured
+  rc, no door is faked, `umn rc=0` proves the detach
+  landed, and `all`/`cnt`/`w25qc done:` emit BEFORE
+  the detach attempt inside the persona (the census
+  marks can never be hostage to the teardown).
+
+PERSONA:
+  tools/linux-guest/src/w25-quotactl-init.c +
+  tools/linux-guest/src/w25-quotactl-uart.h (over the
+  shared w25-proc-uart.h), built -static -nostdlib by
+  tools/linux-guest/pack-w25-quotactl-initramfs.sh
+  (index mode 100755).
+  init ELF sha256
+  34ee59e1eeecd1dd5c32350617c835a5865a94448755cd6ab4744e20d18db07b
+  initramfs.cpio sha256
+  62310d2a05755cf5641b8a5389f1d52d17b467512d6b44d99f822f5615ab256d
+  initramfs census (newc members, ino= verbatim):
+    ino=1 dev/        ino=7 proc/    ino=9 sys/
+    ino=10 mnt/       ino=2 init     ino=3 dev/console
+    ino=4 dev/null    ino=5 dev/ttyS0
+    ino=8 dev/zero    ino=11 disk.img (1114112 B)
+    ino=6 TRAILER!!!
+  FEATURED union ELF (the carrier binary, verbatim
+  RUSTFLAGS rebuild on this lane tree) sha256
+  5cc3b6f57513a43ff10d6c6ca87c04eb078099249d0f42b98b5603d51fb07102
+  -- 185 PT_LOAD pages = demand 206 (185 + 20 stack +
+  DDENV) -> loader band armed 3888..4094 (limit: 4094)
+  in the mega-line `Re-aim (w25-quotactl)` clause.
+  KERNEL CONFIG DELTA = NONE: the x86_64_defconfig-
+  derived .config already carries CONFIG_QUOTA=y,
+  CONFIG_QUOTA_NETLINK_INTERFACE=y, CONFIG_QFMT_V2=y
+  (built linux-7.1.13/.config :4602-4608); bzImage
+  sha256
+  c5f2a36c5e09f2115696a6fee7f951eec3db16dea12ecd985102e0af7073631c;
+  tools/linux-guest/linux.fragment is byte-identical
+  to base.
+
+CARRIER INVOCATION (verbatim):
+  sudo -n chmod 666 /dev/kvm;
+  tools/linux-guest/pack-w25-quotactl-initramfs.sh
+    target/linux-guest/initramfs.cpio
+  VMM_SMOKE_FEATURES=w22-virtio-console
+  tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+    --cpu host --smp 1 --memory 768 --release
+    --timeout 900 --run-root /tmp/w25qc-runroot15
+    --log kernel/logs/w25-quotactl/carrier-release.host-smp1-m768.log
+  QEMU: qemu-system-x86_64 -accel kvm -cpu host -m 768M
+  -smp 1 -serial stdio -no-reboot -no-shutdown + OVMF
+  pflash; terminal marker observed, marker_misses=0,
+  exit_status=0, log sha256
+  b16076c2b68c22b76ceee02daf9c05dcfefc35d6ec8f155cb48a2b4836eb9feb,
+  152,715 lines. Ordering followed the recorded
+  lesson: measure -> re-aim -> run -- the census arms
+  landed in linux_leg.rs and the band was re-aimed to
+  4094 BEFORE this carrier pass. The verdict taxonomy
+  was host-probed on 6.8.0-1061-aws under
+  `sudo unshare --fork --pid --mount-proc` BEFORE the
+  guest run (kernel/logs/w25-quotactl/host-probe.log)
+  and cross-verified against the 7.1 fs/quota/dquot.c
+  + fs/ext4/super.c dispatch.
+
+CARRIER-STACK FIX (committed, this lane): before any
+  w25qc evidence could be collected, the carrier wedged
+  at iteration start on EVERY persona including the
+  stock cpio -- thread 7's virtio door
+  SplitQueue::pop_avail USERFAULTed ~17 pages over the
+  16-page (64 KiB) domain stack band provisioned for
+  vmm_smoke domains (rsp 0x7ffffffdfff8 / cr2
+  0x7ffffffdfff0, 8 bytes past the 16-page floor;
+  reproduced on base harness + stock cpio at rip
+  0x406a97, so the deficit is ambient provision, not
+  lane code; the USERFAULT park then starved door
+  ep=237 and froze the guest at exits~5537). The fix
+  is in this lane's diff: `domain_stack_pages`
+  vmm_smoke arm 16 -> 20 (init/src/loader.rs),
+  `DOMAIN_STACK_BUDGET: u64 = 20 * 4096`
+  (vmm_smoke/src/linux_leg.rs), and the stage_span
+  armed limit 4090 -> 4094 (demand 206 = 185 PT_LOAD
+  + 20 stack + DDENV, band 3888..4094 < fence 4096;
+  32 pages would want 218 > the 208-page window and
+  the spawn refuses outright -- 20 is the largest
+  round provision inside the window). Six sibling pin
+  files' armed literals were re-aimed to the new
+  literals (16 -> 20 / "16 -> 20 pages"), each with
+  a `Re-aim (w25-quotactl)` clause.
+
+FOREIGN STAGED FEEDS:
+  The carrier stages a UART input feed for the
+  w22-virtio-console persona; this lane's persona opens
+  /dev/ttyS0 ONLY for the TCSETS echo-off during hush()
+  and never reads the console -- delivered-and-
+  unconsumed, inert by construction. Recorded, not
+  asserted. The sibling lanes' mark-driven censuses
+  print all-zero on this run -- honest zeros: the
+  wire never saw their marks under this persona,
+  exactly the counter convention's meaning.
+
+GATES:
+  go/ack emit gate: every counted `w25qc <stage> ` mark
+  is emitted AFTER the stage's rc/verdict check inside
+  the persona (marks carry the verbatim rc -- a
+  -EINVAL prints as itself). Single COM1 writer: the
+  drop-privilege child writes only four longs to a
+  pipe + sys_exit()s -- every mark emits from the
+  main flow. The census arms count the mark literal
+  at both the THR-line and tail-flush sites; the
+  `w25qc done:` print runs strictly after `w25rq
+  done:` and counts each stage exactly once.
+  staged feeds: proven inert above.
+  rustfmt: `rustfmt --edition 2021 --check` on the
+  authored kernel/tests/r01a-host/src/r_w25_quotactl.rs
+  only (never cargo fmt, never on shared/upstream
+  files) -- clean.
+  US-ASCII: all authored files scan zero non-ASCII
+  bytes.
+  abi-freeze: `bash tools/check-abi-freeze.sh` PASS on
+  the committed tree (the lane touches zero
+  kernel/src/shared/libveridian/pm bytes; the
+  working-tree check's drift rows ride the ambient
+  fmt contamination documented below, not this lane).
+  cargo check: `cargo +nightly-2026-09-02 check -p
+  vmm_smoke --target x86_64-unknown-none --features
+  w22-virtio-console` clean (3 pre-existing warnings
+  only).
+  FEATURED vmm_smoke build: the verbatim RUSTFLAGS
+  union ELF rebuild Finished clean (sha 5cc3b6f5..
+  recorded above and in the loader clause).
+  gcc persona rebuild: `gcc -static -nostdlib
+  -ffreestanding -fno-stack-protector -fno-pie -no-pie
+  -Os -Wall -Wextra` clean on the authored files
+  (shared-header unused-function warnings only, as
+  every lane carries); emitted init sha256
+  34ee59e1.. matches the packed init byte-exact.
+  pack determinism: the pack script re-produces cpio
+  sha256 62310d2a.. byte-exact vs the staged
+  target/linux-guest/initramfs.cpio.
+  r01a-host paired suite (base 918a20999 worktree at
+  /tmp/w25qc-base vs a clean worktree of the committed
+  lane tip 1d201d785 at /tmp/w25qc-abi-clean -- the
+  lane worktree's uncommitted foreign `cargo fmt`
+  files would otherwise inflate head-only reds through
+  source-anchor pins; `cd /tmp` +
+  RUST_MIN_STACK=16777216 + R01A_HOST_REPO_ROOT=<wt>,
+  isolated CARGO_TARGET_DIRs):
+    BASE: test result: FAILED. 11900 passed; 930
+      failed; 19 ignored.
+    HEAD: test result: FAILED. 11821 passed; 1019
+      failed; 19 ignored (1607.58s).
+    comm -13 (healed / base-only reds): 2 lines --
+      r_audit_merge12_w1::defect_am12_1_dup_loader_arm,
+      r_audit_merge31::defect_m_am31_1_loader_census_arm_stale
+      (lane edits incidentally satisfy the pinned
+      fix-shapes).
+    comm -23 (head-only reds): 91 lines, ALL in the
+      known expected-red cascade classes this +1
+      stage_span re-aim (4093 -> 4094), the DOMAIN_STACK
+      16 -> 20 page fix, the union sha supersession,
+      the TRACK-U END row, and the new in-scope files
+      induce every wave:
+      * stage_span literal staleness (41): prior lanes'
+        stage_span_reaimed / stage_span_chain_verbatim
+        pins citing their own older armed `limit:`
+        literals.
+      * corr/rev scope + records (35): corr_scope_* /
+        zero_production* / declared-surfaces pins whose
+        recorded file sets predate this lane's (they
+        re-derive at their own corr lanes).
+      * defect_* red-by-design (4).
+      * bookkeeping/census row drift (3): TRACK-U row
+        totals + census-count cells.
+      * sha/verbatim/chain staleness (3): union ELF sha
+        literals citing the pre-graft measure.
+      * domain-stack provision literals (3):
+        r_w14_userfault_thread7, r_w19_reset_stack_underrun,
+        r_w21_arp_resolve stack-budget pins citing the
+        16-page band.
+      * misc (2): r_corr_w25_vfs_links healed-at-base
+        anchor + r_rev_w25_posix_mq tracku_row_totals.
+      The arithmetic reconciles exactly: 11900 base
+      passed - 91 drifted + 2 healed + 10 new green
+      lane pins = 11821 head; all 930 base reds shared
+      save the 2 healed; ZERO r_w25_quotactl reds
+      (10/10 lane pins green).
+    artifacts committed in kernel/logs/w25-quotactl/:
+      paired-suite-base.log, paired-suite-head.log,
+      failed-base.txt (930), failed-head.txt (1019),
+      headonly-comm.txt (91), healed-comm.txt (2).
+  zero kernel/src/shared/libveridian/pm committed
+  bytes: git diff confirms only .gitignore,
+  init/src/loader.rs (domain stack arm + provenance
+  block + the armed cell's limit + mega-line clause),
+  TRACK-U + docs, kernel/tests/r01a-host/src/lib.rs
+  (x4: MODS/ROWS/END decl + lane comment block) +
+  r_w25_quotactl.rs + the six sibling re-aim heals,
+  vmm_smoke/src/linux_leg.rs (census graft +
+  DOMAIN_STACK_BUDGET), tools/linux-guest persona +
+  pack, and the lane logs touched.
+
+AMBIENT WORKING-TREE CONTAMINATION (disclosed, not
+  committed): this lane's worktree carried ~227
+  foreign files of workspace-wide `cargo fmt` import
+  reordering/reflow present before the lane's commits
+  (kernel/src, assist_engine, vmm_smoke, crates/* --
+  none authored by this lane). The lane's shared-file
+  edits were reconstructed onto pristine HEAD
+  versions so the committed diff contains ONLY lane
+  bytes; the foreign changes remain uncommitted in
+  the working tree and never entered the branch.
+  Consequence: a bare working-tree `cargo fmt` or
+  abi-freeze run sees them; the committed-tree gates
+  above do not.

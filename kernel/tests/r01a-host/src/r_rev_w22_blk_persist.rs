@@ -97,7 +97,7 @@ mod tests {
             "w22 img wb sec=",
             "w22 img delta_sectors=",
             "reboot=t",
-            "const DOMAIN_STACK_BUDGET: u64 = 16 * 4096;",
+            "const DOMAIN_STACK_BUDGET: u64 = 20 * 4096;", /* Re-aim (w25-quotactl): domain provision doubled 16 -> 20 pages */
         ] {
             assert!(leg.contains(n), "linux_leg.rs missing {n}");
         }
