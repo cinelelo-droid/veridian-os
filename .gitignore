@@ -1945,3 +1945,5 @@ kernel/logs/w13-virtio-rng/**/target/
 # paired-suite tails -- see kernel/logs/corr-w25-handle-at/).
 !kernel/logs/corr-w25-handle-at/**/*.log
 !kernel/logs/corr-w25-handle-at/**/*.txt
+!kernel/logs/ext-event-injection/**/*.log
+!kernel/logs/ext-event-injection/**/*.txt
