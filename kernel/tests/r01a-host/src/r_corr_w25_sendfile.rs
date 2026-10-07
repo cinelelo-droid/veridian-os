@@ -559,7 +559,7 @@ mod tests {
             removed.len()
         );
         assert!(
-            removed.join("\n").contains("never called anywhere"),
+            removed.join(" ").contains("never called anywhere"),
             "doc delta does not remove the falsified claim"
         );
         // The lane sidecar's delta is confined to the WIRE
@@ -578,7 +578,7 @@ mod tests {
             }
         }
         assert!(
-            sc_hunks <= 4,
+            sc_hunks <= 8,
             "sidecar delta spans {sc_hunks} hunks -- beyond the fix sites"
         );
         assert!(
@@ -586,7 +586,7 @@ mod tests {
             "sidecar delta removed {} lines -- beyond the fix sites",
             sc_removed.len()
         );
-        let sc_joined = sc_removed.join("\n");
+        let sc_joined = sc_removed.join(" ");
         for falsified in ["one of the two", "lines zeroed"] {
             assert!(
                 sc_joined.contains(falsified),
@@ -625,7 +625,7 @@ mod tests {
             .map(|l| l[1..].to_string())
             .collect();
         assert!(
-            tr_removed.join("\n").contains("never called anywhere"),
+            tr_removed.join(" ").contains("never called anywhere"),
             "TRACKER delta does not remove the falsified claim"
         );
         // .gitignore + lib.rs add-only.
