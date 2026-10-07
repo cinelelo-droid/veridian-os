@@ -1,0 +1,6 @@
+
+running 1 test
+test r_w4_bzimage_consumer::tests::w4_cpuid_table ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 13111 filtered out; finished in 0.00s
+

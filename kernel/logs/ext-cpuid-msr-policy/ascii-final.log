@@ -1,0 +1,2 @@
+PASS: authored files and all added source diff lines versus final integration parent are US-ASCII
+Raw evidence logs preserved, including inherited UTF-8 diagnostics and whitespace.

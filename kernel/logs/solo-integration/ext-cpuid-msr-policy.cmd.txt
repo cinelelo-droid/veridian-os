@@ -108,3 +108,174 @@ compiler-profile=single
 WITNESS F-ENUM-8 Intel reserved extended bits: GenuineIntel CPUID.80000001.EDX reserved bits0/8 expected=0 actual=0x101; 2 transitions
   1: production configuration seed=0
   2: action=0 prefix=[0]
+
+FINAL UNION
+integration_parent=f0324a40e840261b3d1a234023249e3e390a9ec9
+merge=e813641a1638c380ffbc3469af5618971756a8a2
+Conflicts resolved only in .gitignore/TRACK-U/lib.rs END bookkeeping; both branches retained.
+Current parent and final FEATURED ELF: 188 PT_LOAD +18 stack +1 DDENV =207.
+Graft delta=0; existing span 3888..4096 held. Initial 189-page measure above is historical.
+Final ELF SHA256=e51156ab7f6075e642b851c995539fc6e726c893b00db0a1e78db5ac7f7b944c
+Paired full suite bound=a742a967d/fbe032ead; final integration superset full suite not rerun.
+Base: 12056 passed; 1003 failed; 22 ignored. Head: 12038 passed; 1038 failed; 22 ignored.
+Inherited=1003; head-only=35; base-only=0; no SIGKILL/OOM retry required.
+Head-only=31 historical scope guards +3 obsolete premises +F-ENUM-6.
+The three premises (w4 MCE/PAE, w17 live u64 sregs, w9 leaf7 table) re-aimed and pass.
+Final own gate: 16 green; complete gate: exactly F-ENUM-6 expected-red.
+Green-only command explicitly skips the unchanged fixed-state defect assertion.
+Final forbidden production scope delta versus integration parent is zero.
+Raw logs contain inherited Unicode diagnostics and trailing whitespace; retained verbatim.
+Authored files and source diff additions US-ASCII; source diff-check excludes raw evidence.
+
+COMMAND union footprint
+manifest=/workspace/enum-union/Cargo.toml
+parent=f0324a40e840261b3d1a234023249e3e390a9ec9
+production_patch=git diff a742a967d fbe032ead -- vmm_smoke
+CARGO_BUILD_JOBS=1 CARGO_TARGET_DIR=/workspace/scratch/enum-elf-union RUSTFLAGS=<canonical agent.ld flags above> cargo +nightly-2026-09-02 build --manifest-path /workspace/enum-union/Cargo.toml -p vmm_smoke --target x86_64-unknown-none --release --features w22-virtio-console
+Parent/grafted builds PASS; actual final checkout rebuilt with same canonical flags.
+
+COMMAND final own pins
+cd /workspace/scratch
+CARGO_INCREMENTAL=0 RUSTFLAGS="-C debuginfo=0" RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/workspace/veridian-os CARGO_TARGET_DIR=/workspace/scratch/enum-suite-head cargo +nightly-2026-09-02 test --manifest-path /workspace/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib -j1 r_ext_cpuid_msr_policy -- --test-threads=1 --nocapture
+exit=101; 16 passed; 1 expected-red; log=own-final.log
+The cached final test binary runs each of the three re-aimed tests with --exact,
+and own positives with --skip defect_m_enum_6_read_only_x2apic_version_never_mutates.
+Exact binary and arguments: final-tests.cmd.txt. All four exit=0.
+
+COMMAND final ABI
+ABI_FREEZE_REPLAY_BASE=f0324a40e840261b3d1a234023249e3e390a9ec9 bash tools/check-abi-freeze.sh
+exit=0; raw complete UTF-8 output=abi-final.log
+
+COMMAND format/source checks
+rustfmt +nightly-2026-09-02 --edition 2024 --check vmm_smoke/src/boot/enumeration.rs vmm_smoke/src/boot/smp.rs kernel/tests/r01a-host/src/enumeration_products.rs kernel/tests/r01a-host/src/r_ext_cpuid_msr_policy.rs
+exit=0; existing carrier files retain their unowned formatting.
+git diff --check f0324a40e -- . ':(exclude)kernel/logs/**'
+exit=0; raw log whitespace preserved.
+
+VERBATIM TAIL (suite-base.log) sha256=bb2a75f806218cc2ab817fdf59494ac1711915ea3a7c6e9383339f1d026da63b
+    r_w6_dma_bind_perms::tests::tracker_census
+    r_w6_gmem_large_map::tests::tracker_census
+    r_w6_sf_dma_program::tests::tracker_census
+    r_w7_iommu_multi_device::tests::tracker_census
+    r_w7_linux_guest_init::tests::evidence_and_bookkeeping
+    r_w7_sf_dma_unbind::tests::tracker_census
+    r_w8_dma_bind_widen::tests::census_cells_and_bookkeeping
+    r_w8_dma_bind_widen::tests::tracker_census
+    r_w8_sparse_init_null::tests::evidence_and_bookkeeping
+    r_w9_iommu_nested_shadow::tests::tracker_census
+    r_w9_native_halt_console::tests::evidence_and_bookkeeping
+    r_wave4_corr::tests::kernel_recount_measured
+    r_wave5_corr::tests::kernel_src_recount_at_lane_truth
+    r_wave_a_c6::tests::init_src_file_set_and_loc_final
+
+test result: FAILED. 12056 passed; 1003 failed; 22 ignored; 0 measured; 0 filtered out; finished in 678.91s
+
+error: test failed, to rerun pass `--lib`
+
+VERBATIM TAIL (suite-head.log) sha256=a3c0db9e4356101892d87a77d3f7d0fb00d9028914b91b39e476a0f615530a07
+    r_w6_dma_bind_perms::tests::tracker_census
+    r_w6_gmem_large_map::tests::tracker_census
+    r_w6_sf_dma_program::tests::tracker_census
+    r_w7_iommu_multi_device::tests::tracker_census
+    r_w7_linux_guest_init::tests::evidence_and_bookkeeping
+    r_w7_sf_dma_unbind::tests::tracker_census
+    r_w8_dma_bind_widen::tests::census_cells_and_bookkeeping
+    r_w8_dma_bind_widen::tests::tracker_census
+    r_w8_sparse_init_null::tests::evidence_and_bookkeeping
+    r_w9_iommu_nested_shadow::tests::tracker_census
+    r_w9_native_halt_console::tests::evidence_and_bookkeeping
+    r_wave4_corr::tests::kernel_recount_measured
+    r_wave5_corr::tests::kernel_src_recount_at_lane_truth
+    r_wave_a_c6::tests::init_src_file_set_and_loc_final
+
+test result: FAILED. 12038 passed; 1038 failed; 22 ignored; 0 measured; 0 filtered out; finished in 676.11s
+
+error: test failed, to rerun pass `--lib`
+
+VERBATIM TAIL (own-final.log) sha256=ead05b0e2c02e8350b1ee3b12771f6ab65609c58bf0954572c40e287b952133c
+test r_ext_cpuid_msr_policy::tests::defect_m_enum_8_intel_reserved_extended_bits_are_zero ... ok
+test r_ext_cpuid_msr_policy::tests::i1_claimed_domain_and_indexed_termination ... ok
+test r_ext_cpuid_msr_policy::tests::i2_exact_documented_capability_subset ... ok
+test r_ext_cpuid_msr_policy::tests::i3_total_msr_classes_and_write_mask ... ok
+test r_ext_cpuid_msr_policy::tests::i4_architected_topology_and_per_cpu_state_exceptions ... ok
+test r_ext_cpuid_msr_policy::tests::i5_four_slot_two_domain_isolation ... ok
+test r_ext_cpuid_msr_policy::tests::i6_exact_prefix_replay_and_ordering ... ok
+test r_ext_cpuid_msr_policy::tests::preserved_shortest_witnesses_and_fence_measure ... ok
+test r_ext_cpuid_msr_policy::tests::source_scope_excludes_sibling_mechanisms_and_kernel_abi ... ok
+
+failures:
+
+failures:
+    r_ext_cpuid_msr_policy::tests::defect_m_enum_6_read_only_x2apic_version_never_mutates
+
+test result: FAILED. 16 passed; 1 failed; 0 ignored; 0 measured; 13095 filtered out; finished in 7.70s
+
+error: test failed, to rerun pass `--lib`
+
+VERBATIM TAIL (own-green-final.log) sha256=78941afd7febe497eee415e2808ddc5af4f3ce3a80ed038b1489ab3ca6140c1b
+test r_ext_cpuid_msr_policy::tests::defect_m_enum_1_nonzero_leaf7_subleaves_are_zero ... ok
+test r_ext_cpuid_msr_policy::tests::defect_m_enum_2_fs_gs_reads_use_live_image ... ok
+test r_ext_cpuid_msr_policy::tests::defect_m_enum_3_efer_read_observes_evolved_lma ... ok
+test r_ext_cpuid_msr_policy::tests::defect_m_enum_4_ap_fallback_matches_bsp ... ok
+test r_ext_cpuid_msr_policy::tests::defect_m_enum_5_zero_drop_facilities_not_advertised ... ok
+test r_ext_cpuid_msr_policy::tests::defect_m_enum_7_large_topology_subleaf_terminates ... ok
+test r_ext_cpuid_msr_policy::tests::defect_m_enum_8_intel_reserved_extended_bits_are_zero ... ok
+test r_ext_cpuid_msr_policy::tests::i1_claimed_domain_and_indexed_termination ... ok
+test r_ext_cpuid_msr_policy::tests::i2_exact_documented_capability_subset ... ok
+test r_ext_cpuid_msr_policy::tests::i3_total_msr_classes_and_write_mask ... ok
+test r_ext_cpuid_msr_policy::tests::i4_architected_topology_and_per_cpu_state_exceptions ... ok
+test r_ext_cpuid_msr_policy::tests::i5_four_slot_two_domain_isolation ... ok
+test r_ext_cpuid_msr_policy::tests::i6_exact_prefix_replay_and_ordering ... ok
+test r_ext_cpuid_msr_policy::tests::preserved_shortest_witnesses_and_fence_measure ... ok
+test r_ext_cpuid_msr_policy::tests::source_scope_excludes_sibling_mechanisms_and_kernel_abi ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 13096 filtered out; finished in 7.69s
+
+
+VERBATIM TAIL (reaim-w4.log) sha256=8b74f56a1e8a470b0fef0b9874351c16e9173ca8416829ed6a1812274d3c3b87
+
+running 1 test
+test r_w4_bzimage_consumer::tests::w4_cpuid_table ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 13111 filtered out; finished in 0.00s
+
+
+VERBATIM TAIL (reaim-w17.log) sha256=fff734d6eaec7dd3f5d9e3298604b18ca253a34ed6965a2a56030e53f68a318d
+
+running 1 test
+test r_corr_w17_producer_absence::tests::corr_rev1_model_64bit_replies_verbatim ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 13111 filtered out; finished in 0.01s
+
+
+VERBATIM TAIL (reaim-w9.log) sha256=76c0d55e55ca32a2fad13b1fe74c45ab77612357b9171a48ad8f0053afd46fee
+
+running 1 test
+test r_rev_w9_native_halt_console::tests::rev_cpudefect_fixes_present ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 13111 filtered out; finished in 0.00s
+
+
+VERBATIM TAIL (elf-final.log) sha256=6944340ac72a31df36410941a077ca4ef5f619b2c5fb9dc9cdbb98b6694eff3a
+implementation=e813641a1638c380ffbc3469af5618971756a8a2
+integration-parent=f0324a40e840261b3d1a234023249e3e390a9ec9
+sha256=e51156ab7f6075e642b851c995539fc6e726c893b00db0a1e78db5ac7f7b944c
+PT_LOAD=[('0x400000', '0xa0000', '0xa0000', 160), ('0x4a0000', '0x10d60', '0x10d60', 17), ('0x4b1000', '0xad00', '0xad00', 11)]
+load-pages=188 stack-pages=18 DDENV-pages=1 demand=207
+live-span=3888..4096 capacity=208 fits=True
+PT_LOAD-delta=0
+
+VERBATIM TAIL (scope-final.log) sha256=8d19537d707ad7f0b1719bbbdc5e4098b2958ed472f4577cafa595134590d440
+implementation=e813641a1638c380ffbc3469af5618971756a8a2
+integration-parent=f0324a40e840261b3d1a234023249e3e390a9ec9
+PASS: kernel/src/shared/libveridian/init/event_injection/virtio/pt delta zero
+ vmm_smoke/src/boot/consumer.rs       | 21 ++++------
+ vmm_smoke/src/boot/enumeration.rs    | 74 ++++++++++++++++++++++++++++++++++++
+ vmm_smoke/src/boot/mod.rs            |  1 +
+ vmm_smoke/src/boot/smp.rs            |  4 +-
+ vmm_smoke/src/linux_leg.rs           | 17 +++++----
+ vmm_smoke/src/linux_leg/smp_entry.rs |  5 ++-
+ 6 files changed, 98 insertions(+), 24 deletions(-)
+
+VERBATIM ASCII FINAL ABI LINE (complete raw history line retained in abi-final.log)
+PASS: frozen surface identical to committed manifest (regen provenance verified)

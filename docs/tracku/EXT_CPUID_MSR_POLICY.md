@@ -249,3 +249,42 @@ WITNESS F-ENUM-8 Intel reserved extended bits: GenuineIntel CPUID.80000001.EDX r
   1: production configuration seed=0
   2: action=0 prefix=[0]
 ```
+
+## Final integration closure
+
+The integration branch advanced to f0324a40e840261b3d1a234023249e3e390a9ec9.
+It was merged at e813641a1638c380ffbc3469af5618971756a8a2. Conflicts were
+limited to .gitignore, TRACK-U and lib.rs END bookkeeping; both lanes survive,
+with this lane's row/declaration last. The MSR-arm merge was automatic.
+The scope pin now compares against this integration parent. All original
+pre-fix witnesses remain bound to a742a967d and the full-suite pair remains
+bound to a742a967d/fbe032ead, before integration changed.
+
+Final FEATURED parent and merged head both have 188 PT_LOAD pages (160+17+11),
+18 stack pages and one DDENV page: demand 207 in the existing 208-slot span.
+This smaller union is inherited from current integration; this lane's graft
+has delta zero. No loader or stack change is authored. Final ELF SHA256 is
+e51156ab7f6075e642b851c995539fc6e726c893b00db0a1e78db5ac7f7b944c.
+
+The immutable serial pair completed without SIGKILL: base 12056 passed /
+1003 failed / 22 ignored; implementation snapshot 12038 passed / 1038 failed /
+22 ignored. All 1003 baseline failures recur, and no baseline failure heals
+in that snapshot. The 35 head-only failures are F-ENUM-6, three obsolete
+CPUID/MSR premises and 31 historical scope guards. Each failure name is
+retained in head-only.txt. The three premises are re-aimed with provenance:
+w4 now checks PAE bit 6 and suppressed MCE, w17 binds live u64 sreg replies,
+and w9 checks the capability-table feature word plus indexed termination.
+All three targeted tests pass at final union. Historical scope guards remain
+integrator cascades; they are not presented as base-identical failures.
+
+At final union, all 16 positive own pins pass. The complete 17-pin run has
+exactly F-ENUM-6 expected-red; the green-only gate explicitly skips that
+unchanged fixed-state assertion. No ignore/should_panic is added. ABI freeze
+with the final PR replay base, scoped rustfmt, source diff-check, and source/
+ABI scope checks pass. The final full integration superset is not claimed to
+have a rerun full-suite PASS; the immutable paired suite and final targeted
+checks are separately identified.
+
+Raw logs retain inherited non-ASCII diagnostics and trailing whitespace.
+Authored source/docs/sidecar and added source diff lines are US-ASCII.
+The source diff-check excludes evidence logs so those raw bytes stay verbatim.

@@ -1,0 +1,21 @@
+
+running 16 tests
+test r_ext_cpuid_msr_policy::tests::bookkeeping_and_honest_carrier_bound ... ok
+test r_ext_cpuid_msr_policy::tests::defect_m_enum_1_nonzero_leaf7_subleaves_are_zero ... ok
+test r_ext_cpuid_msr_policy::tests::defect_m_enum_2_fs_gs_reads_use_live_image ... ok
+test r_ext_cpuid_msr_policy::tests::defect_m_enum_3_efer_read_observes_evolved_lma ... ok
+test r_ext_cpuid_msr_policy::tests::defect_m_enum_4_ap_fallback_matches_bsp ... ok
+test r_ext_cpuid_msr_policy::tests::defect_m_enum_5_zero_drop_facilities_not_advertised ... ok
+test r_ext_cpuid_msr_policy::tests::defect_m_enum_7_large_topology_subleaf_terminates ... ok
+test r_ext_cpuid_msr_policy::tests::defect_m_enum_8_intel_reserved_extended_bits_are_zero ... ok
+test r_ext_cpuid_msr_policy::tests::i1_claimed_domain_and_indexed_termination ... ok
+test r_ext_cpuid_msr_policy::tests::i2_exact_documented_capability_subset ... ok
+test r_ext_cpuid_msr_policy::tests::i3_total_msr_classes_and_write_mask ... ok
+test r_ext_cpuid_msr_policy::tests::i4_architected_topology_and_per_cpu_state_exceptions ... ok
+test r_ext_cpuid_msr_policy::tests::i5_four_slot_two_domain_isolation ... ok
+test r_ext_cpuid_msr_policy::tests::i6_exact_prefix_replay_and_ordering ... ok
+test r_ext_cpuid_msr_policy::tests::preserved_shortest_witnesses_and_fence_measure ... ok
+test r_ext_cpuid_msr_policy::tests::source_scope_excludes_sibling_mechanisms_and_kernel_abi ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 13096 filtered out; finished in 7.69s
+
