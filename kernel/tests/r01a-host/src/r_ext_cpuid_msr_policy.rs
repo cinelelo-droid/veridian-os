@@ -5,7 +5,7 @@ mod tests {
     use std::{fs, path::PathBuf, process::Command, sync::OnceLock};
     // Re-aim (ext-cpuid-msr union): literal scope is relative to the new
     // integration parent; original a742a967d witnesses remain immutable.
-    const BASE: &str = "7db54d66393f89aabf76fa3fdfb3ab2f248f204a";
+    const BASE: &str = "2dcf8d5dfe58932e63d43ed0d7f6fd82fcd47340";
     fn root() -> PathBuf {
         std::env::var_os("R01A_HOST_REPO_ROOT")
             .map(PathBuf::from)

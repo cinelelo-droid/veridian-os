@@ -180,11 +180,12 @@ fn read_capability_evidence(
             _ => {}
         }
         hops += 1;
-        if hops >= capchain::MAX_STANDARD_CAP_HOPS {
+        let next = ((dword >> 8) & 0xff) as u16;
+        if next != 0 && hops >= capchain::MAX_STANDARD_CAP_HOPS { // F-CFG-8
             evidence.list_malformed = true;
             break;
         }
-        pointer = ((dword >> 8) & 0xff) as u16;
+        pointer = next;
     }
     Ok(evidence)
 }
