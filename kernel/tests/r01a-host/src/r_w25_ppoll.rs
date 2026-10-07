@@ -685,6 +685,9 @@ mod tests {
     /// The armed literal binds the union re-measure: 164
     /// PT_LOAD pages (137+16+11) = demand 181, band
     /// 3888..4069, ELF sha256 0cc0094f...9cd1.
+    /// The lane-era armed literal was "limit: 4069"
+    /// (recorded verbatim; the live needle tracks the
+    /// supersession chain through later unions).
     #[test]
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
