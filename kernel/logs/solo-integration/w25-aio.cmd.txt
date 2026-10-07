@@ -283,17 +283,27 @@ CARRIER INVOCATION + THE FEATURED WEDGE (disclosed
   absent, exit_status=1, marker_misses=1). Zero w25ao
   marks emitted -- the wedge is BEFORE first mark.
   This is the SAME wedge class w25-bpf recorded on
-  this box (featured freeze at exits=4713 ~5.15s
-  guest-time, payload-independent, documented
-  dead-deadline cascade per docs/tracku/
-  W25_EXIT_FREEZE.md): a w22-virtio-console device-
-  model defect, not a lane defect -- the faulting
-  module is virtio queue machinery, and the census
-  arms this lane added are only reachable on completed
-  uart lines (none existed). The frozen r1 artifacts
-  (carrier-release.host-smp1-m768.r1.{log,cmd.txt})
-  sit beside the accepted log as the verbatim wedge
-  signature.
+  this box, verbatim-identical down to the faulting
+  instruction: bpf's frozen featured r1 log (in-repo,
+  kernel/logs/w25-bpf/
+  carrier-release.host-smp1-m768.r1.log) shows
+  '[#PF-EMERG] cr2=0x00007ffffffdffe0
+  rip=0x0000000000406a97' :28939 + '[USERFAULT] ...
+  parking thread 7 as Faulted (vector=14
+  rip=0x406a97)' :28941 + 'w25 stall exits=4713'
+  :29022 -- same RIP in SplitQueue::pop_avail, same
+  thread, same stall exits, on a tree carrying ZERO
+  w25ao bytes. The wedge is payload-independent
+  (a w22-virtio-console device-model defect --
+  pop_avail's >8KB frame prologue meets a stack that
+  has run out inside the merged tip's deepest
+  console chain; this lane's census arms are only
+  reachable on completed uart lines, none existed,
+  and its counter decls are the same frame-local
+  `let mut` class every non-perf-event lane uses).
+  The frozen r1 artifacts (carrier-release.host-smp1-
+  m768.r1.{log,cmd.txt}) sit beside the accepted log
+  as the verbatim wedge signature.
   The committed evidence run is the FEATURELESS
   carrier (default features -- no w22-virtio-console
   device, no W25ShFeed strand, no virtqueue churn):
