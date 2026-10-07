@@ -911,7 +911,7 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(live, 1010, "TRACK-U live row count"); /* heal (integrator, corr-w25-statx union tip): live census re-anchored 1008 -> 1010 (w25-copy-file-range + corr-w25-statx END rows) */
+        assert_eq!(live, 1011, "TRACK-U live row count"); /* heal (integrator, corr-w25-statx union tip): live census re-anchored 1008 -> 1010 (w25-copy-file-range + corr-w25-statx END rows) */ /* heal (integrator, corr-w25-sendfile union tip): 1010 -> 1011 (w25-sendfile-corr END row) */
         // heal (integrator, rev-w25-statx union): live count
         // re-derived post-union -- the lane's literal predicted
         // 1005 on its pre-heal base; the sendfile END row already
