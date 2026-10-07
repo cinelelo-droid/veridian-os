@@ -1969,3 +1969,10 @@ kernel/logs/w13-virtio-rng/**/target/
 # paired-suite tails -- see kernel/logs/corr-w25-rseq/).
 !kernel/logs/corr-w25-rseq/**/*.log
 !kernel/logs/corr-w25-rseq/**/*.txt
+
+
+# w25-perf-event lane gate logs (paired suite tails +
+# attribution comms + carrier/probe tails) under
+# kernel/logs/w25-perf-event/.
+!kernel/logs/w25-perf-event/**/*.log
+!kernel/logs/w25-perf-event/**/*.txt

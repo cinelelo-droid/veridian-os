@@ -1,0 +1,351 @@
+w25-perf-event lane -- carrier invocation + evidence record
+
+DISCLOSURE:
+  This file is the lane's own sidecar: it records the exact
+  runner invocation, the persona/carrier identities, the
+  staged feeds it did not consume, and the gate tails. The
+  carrier log itself lives beside it under
+  kernel/logs/w25-perf-event/ (unignored per lane).
+
+DISPATCH NOTE: the dispatched brief file
+  /home/ubuntu/brief_w25_perf_event.txt is absent on this
+  box (never shipped). Per convention the dispatch message
+  itself is the authoritative spec; this contract was
+  reconstructed from the dispatch + merged sibling
+  conventions (docs/tracku/W25_*.md + the TRACK-U rows) and
+  is noted here + in the lane doc + PR.
+
+TIMESTAMP: 2026-10-07 (UTC)
+RUNNER: devin session w25-perf-event lane
+  (spawned by parent devin-d5e58cd3fe8b41a79e2534f1d62100d3;
+  session
+  https://app.devin.ai/sessions/348e244db9d04001a0359f98859b1f9a)
+BASE: origin/wave1/integration @ 2801ec324
+  (the iommu2-fixes union heal tip; carriers run unpatched)
+BRANCH: feat/w25-perf-event
+LANE: w25-perf-event -- perf_event_open(2) e2e in the guest;
+  nr 298 was never called anywhere in the corpus
+  (grep-verified: zero hits in tools/linux-guest/src,
+  vmm_smoke/src, kernel/tests/r01a-host/src, docs/tracku/ --
+  the perf counter surface was never the measured object).
+  True firsts: the perf_event_open door itself, the attr
+  size/type/flags/pid-cpu/group_fd taxonomy verbatim, the
+  perf descriptor verbs (IOC_ID, bogus-ioctl ENOTTY,
+  FD_CLOEXEC readback), the enable/disable/reset counter
+  lifecycle with the frozen-window identity proof, the
+  PERF_FORMAT_GROUP|PERF_FORMAT_ID leader read image, the
+  1+8-page metadata+data mmap, and the pe/ioc/rd call
+  ledger.
+VERDICT: GREEN -- the full perf_event_open surface
+  exercised and counted: the identity stamp (ini pid=1
+  ppid=0 par=2 -- the persona IS /init, par= the guest's
+  perf_event_paranoid sysctl verbatim), the attr taxonomy
+  (szl -7 / szb -7 -- both size doors land -E2BIG, the
+  honest-mechanics headline: the man page's EINVAL text is
+  not what kernel/events/core.c's err_size path answers;
+  typ -2 unknown-type ENOENT; flg -22 flags out of
+  PERF_FLAG_ALL; pcc -22 pid=-1 cpu=-1; cpb -22 cpu 1024;
+  gfb -9 / gnp -9 group_fd EBADF pair; swn -2 SW config
+  0xdeadbeef off the swevent table), the descriptor verbs
+  (opn fd=3 the real CPU_CLOCK software-counter open;
+  idr rc=0 id=4 nonzero; ioc rc=-25 bogus command word
+  ENOTTY; cex fd=4 cx=1 FD_CLOEXEC readback), the counter
+  lifecycle (ena rc=0 v1=1015661 ns counted; dis fz=1 the
+  frozen-window identity; rst zv=0 the zeroed readback),
+  the group image (grp gl=1 gc=1 rc=40 nr=2 -- the 40-byte
+  GROUP|ID leader read), the metadata mmap (mmp mp=1
+  doff=4096 dsz=32768 ver=0 mun=0), the teardown cls rc=0,
+  the call ledger cnt pe=13 ioc=5 rd=5, the aggregate all
+  ok=1; all 22 counted stage marks + cnt/all + the `w25pe
+  done:` census all=1, ledger pe=13 ioc=5 rd=5.
+
+GOAL EVIDENCE (verbatim, carrier log
+kernel/logs/w25-perf-event/carrier-release.host-smp1-m768.log
+-- the guest's own marks, line-numbered):
+  :30187 w25xz printk-mute rc=1
+  :31102 w25xz echo-off n/a
+  :31874 w25xz mounts=0
+  :33064 w25pe ini pid=1 ppid=0 par=2 ok=1
+  :33967 w25pe szl rc=-7 ok=1
+  :34871 w25pe szb rc=-7 ok=1
+  :35775 w25pe typ rc=-2 ok=1
+  :36700 w25pe flg rc=-22 ok=1
+  :37626 w25pe pcc rc=-22 ok=1
+  :38552 w25pe cpb rc=-22 ok=1
+  :39455 w25pe gfb rc=-9 ok=1
+  :40359 w25pe gnp rc=-9 ok=1
+  :41263 w25pe swn rc=-2 ok=1
+  :42454 w25pe opn fd=3 ok=1
+  :43446 w25pe idr rc=0 id=4 ok=1
+  :44372 w25pe ioc rc=-25 ok=1
+  :45363 w25pe cex fd=4 cx=1 ok=1
+  :46487 w25pe ena rc=0 v1=1015661 ok=1
+  :47479 w25pe dis rc=0 fz=1 ok=1
+  :48471 w25pe rst rc=0 zv=0 ok=1
+  :49704 w25pe grp gl=1 gc=1 rc=40 nr=2 ok=1
+  :51302 w25pe mmp mp=1 doff=4096 dsz=32768 ver=0 mun=0 ok=1
+  :52183 w25pe cls rc=0 ok=1
+  :53329 w25pe cnt pe=13 ioc=5 rd=5 ok=1
+  :56742 w25pe all ini=1 szl=1 szb=1 typ=1 flg=1 pcc=1
+         cpb=1 gfb=1 gnp=1 swn=1 opn=1 idr=1 ioc=1 cex=1
+         ena=1 dis=1 rst=1 grp=1 mmp=1 cls=1 ok=1
+  :101846 [vmm_smoke] w4 run done: exits=17891
+          guest_bytes=2242 unsupported_msrs=0
+  :101956 [vmm_smoke] w25pe done: ini=1 szl=1 szb=1 typ=1
+          flg=1 pcc=1 cpb=1 gfb=1 gnp=1 swn=1 opn=1 idr=1
+          ioc=1 cex=1 ena=1 dis=1 rst=1 grp=1 mmp=1 cls=1
+          cnt=1 all=1 pe=13 ioc=5 rd=5
+  :101957 [vmm_smoke] w18 done: samples=6 slots=1 ovf=0
+  :101964 [vmm_smoke] exiting; teardown via
+          SYS_PROCESS_EXIT
+  What the wire proves, stage by stage:
+    ini  -- pid=1 ppid=0 persona boot (the w25xz hush
+            preamble mounts devtmpfs/proc/sysfs and mutes
+            printk before the first counted mark; par=2 is
+            the guest image's perf_event_paranoid sysctl
+            read verbatim off /proc -- pid-1 root's
+            CAP_SYS_ADMIN bypasses it either way, same as
+            the host probe's paranoid=4).
+    szl  -- attr.size 8 under PERF_ATTR_SIZE_VER0(64) ->
+            -7 (-E2BIG). Real-kernel correction on the man
+            page: err_size in kernel/events/core.c answers
+            -E2BIG, not the documented -EINVAL; the host
+            probe measured -7 at 6.8.0-1061-aws BEFORE the
+            guest run, the guest wire confirms verbatim.
+    szb  -- attr.size 4224 over PAGE_SIZE -> -7 (the same
+            err_size door from above).
+    typ  -- attr.type 0x7fffffff hits no PMU in the idr ->
+            -2 (-ENOENT).
+    flg  -- flags 0x10 outside PERF_FLAG_ALL(0xf) -> -22.
+    pcc  -- pid=-1 + cpu=-1 -> -22 (the per-cpu system
+            form requires a nonnegative cpu).
+    cpb  -- cpu 1024 beyond possible cpus -> -22.
+    gfb  -- group_fd 77 unopened -> -9 (-EBADF).
+    gnp  -- group_fd on a live /dev/null descriptor ->
+            -9 (perf_fget_light refuses a non-perf fd the
+            same way).
+    swn  -- PERF_TYPE_SOFTWARE config 0xdeadbeef off the
+            swevent table -> -2.
+    opn  -- the measured open: TYPE_SOFTWARE +
+            PERF_COUNT_SW_CPU_CLOCK, pid 0 self-monitoring,
+            disabled=1, read_format TOTAL_TIME_ENABLED|
+            RUNNING|ID -> fd=3.
+    idr  -- PERF_EVENT_IOC_ID on fd=3 -> rc=0, id=4
+            (nonzero -- the event carried PERF_FORMAT_ID).
+    ioc  -- command word 0x2460 outside the perf ioctl
+            table -> -25 (-ENOTTY); a bad-fd ioctl folded
+            into the same stage's own checked calls -> -9.
+    cex  -- a PERF_FLAG_FD_CLOEXEC open -> fd=4, F_GETFD
+            reads FD_CLOEXEC back (cx=1); this second
+            descriptor is closed in-stage, not counted in
+            cls.
+    ena  -- PERF_EVENT_IOC_ENABLE on the main counter + a
+            busy window + the 32-byte {value,time_enabled,
+            time_running,id} read: v1=1015661 ns > 0 -- the
+            guest's perf core really counted cpu clock for
+            the persona task.
+    dis  -- PERF_EVENT_IOC_DISABLE freezes the count: two
+            reads across a second busy window byte-identical
+            (fz=1).
+    rst  -- PERF_EVENT_IOC_RESET zeroes the count: the
+            post-reset read carries zv=0.
+    grp  -- a GROUP|ID leader (TASK_CLOCK this time -- the
+            second software config) + one child opened with
+            group_fd=leader: the leader's read returns the
+            group image {nr=2, {value,id} x2} = 40 bytes
+            (rc=40); gl=1 leader opened, gc=1 child opened;
+            a straggler open on the live group accounted for
+            in pe=13.
+    mmp  -- mmap(9 pages: 1 metadata + 8 data) on the
+            leader fd: metadata page ver=0, data_offset=4096
+            (page 1), data_size=32768 (8 pages of ring);
+            munmap returns 0.
+    cls  -- the final close on the main fd -> 0.
+    cnt  -- the call ledger: pe=13 perf_event_open doors,
+            ioc=5 perf ioctls (IDR, bogus, ENABLE, DISABLE,
+            RESET), rd=5 counter reads (ena + dis x2 + rst +
+            grp image). Only fixed-count doors bind.
+    all  -- every stage verdict 1, aggregate ok=1.
+
+PERSONA:
+  tools/linux-guest/src/w25-perf-event-init.c +
+  tools/linux-guest/src/w25-perf-event-uart.h (over the
+  frozen w25-proc-uart.h + w25-pt-uart.h), built -static
+  -nostdlib by tools/linux-guest/pack-w25-perf-event-initramfs.sh
+  (index mode 100755).
+  init ELF sha256
+  7289eae5d394a18460ca34e613dd1336723c2884136fbd9eaf1a558b9ad03b98
+  initramfs.cpio sha256
+  e98cc6ea825c34ae171b069c4d9ae97183c0152b6b3d380b289d458b450047e8
+  initramfs census (newc members, ino= verbatim):
+    ino=1 dev/        ino=7 proc/    ino=9 sys/
+    ino=2 init        ino=3 dev/console
+    ino=4 dev/null    ino=5 dev/ttyS0
+    ino=8 dev/zero    ino=6 TRAILER!!!
+  FEATURED union ELF (the carrier binary, verbatim
+  RUSTFLAGS rebuild on this lane tree) sha256
+  4ae386ad826b236c3bcbe53b6f4cfebb0e37cdebef74a4bc7f518f4861850d5c
+  -- 186 PT_LOAD pages (157+18+11) = demand 203 -> loader
+  band armed 3888..4091 (limit: 4091) in the mega-line
+  `Re-aim (w25-perf-event, FEATURED re-measure)` clause.
+
+STACK-MARGIN DISCLOSURE (recorded honestly, not elided):
+  This lane's FIRST carrier pass (run-root /tmp/w25pe-run1,
+  the census counters carried as 25 `let mut` locals in
+  run()) froze the guest at exits=4712 with zero marks:
+  thread 7 userfaulted at rip=0x406a97, cr2=
+  0x00007ffffffdff80 -- the `movq $0x0,(%rsp)` stack probe
+  inside SplitQueue::pop_avail (the virtio-console queue
+  path, probestack-guarded 1934-byte frame) touched one
+  page under the agent's 16-page stack floor
+  0x7ffffffe0000. Frame A/B measured: linux_leg::run grew
+  3064 -> 3384B (+320B) purely from the census locals; the
+  merged tip already sat ~192B inside the provision. The
+  counters are now 25 fn-scoped `static AtomicU64`s --
+  identical count semantics, zero frame cost; run() frame
+  re-measured 2856B on the shipped build. This committed
+  log is strictly the marker-complete run 2; the killed
+  run's artifacts stayed in the untracked /tmp run-root.
+
+CARRIER INVOCATION (verbatim):
+  sudo -n chmod 666 /dev/kvm;
+  VMM_SMOKE_FEATURES=w22-virtio-console
+  tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+    --cpu host --smp 1 --memory 768 --release
+    --timeout 600 --run-root /tmp/w25pe-run2
+    --log kernel/logs/w25-perf-event/carrier-release.host-smp1-m768.log
+  The pack step runs BEFORE staging the payload pair (this
+  lane packed initramfs.cpio into target/linux-guest/ and
+  cp'd kernel/payloads/linux/bzImage beside it; the runner
+  cp's target/linux-guest/{bzImage,initramfs.cpio} into
+  target/ then tar-stages them).
+  QEMU: qemu-system-x86_64 -accel kvm -cpu host -m 768M
+  -smp 1 -serial stdio -no-reboot -no-shutdown + OVMF
+  pflash; terminal marker observed, marker_misses=0,
+  exit_status=0, log sha256
+  d2dce679038f7dc767a9470b075ca6aba883732c0982beb9cd0792d13983c754,
+  101,964 lines.
+  Ordering followed the recorded lesson: measure -> re-aim
+  -> run -- the census arms landed in linux_leg.rs and the
+  band was re-aimed to 4091 BEFORE this carrier pass, so
+  the union ELF staged clean (demand 203 <= armed band's
+  headroom). The persona's verdict taxonomy was
+  host-probed on 6.8.0-1061-aws under
+  `sudo -n unshare -pfm --mount-proc` BEFORE the guest run
+  (kernel/logs/w25-perf-event/host-probe.log: size doors
+  -7/-7, unknown-type -2, flag-mask -22, pid/cpu pair -22,
+  cpu range -22, group_fd -9/-9, SW config -2, open fd,
+  IOC_ID id, bogus -25, bad-fd -9, CLOEXEC flag readback,
+  ENABLE+read {v,te,tr,id}, DISABLE frozen identity, RESET
+  zero, GROUP|ID 40-byte image, mmap metadata page; the
+  hardware and tracepoint doors opened under root context
+  recorded verbatim but NOT counted -- a vPMU present
+  under the carrier is not a uapi guarantee) -- the guest
+  kernel ran the same wire field-for-field (par=2 vs the
+  host's 4: the sysctl differs, the door behavior does not).
+
+FOREIGN STAGED FEEDS:
+  `w24 m fed gen=0 @exits=1` :4513 -- the staged memory
+  feed w24 delivered at boot; this lane's persona opens
+  /dev/ttyS0 ONLY for the TCSETS echo-off attempt during
+  hush() (n/a -- no console reader) and never reads the
+  console -- delivered-and-unconsumed, inert by
+  construction. Recorded, not asserted. The sibling lanes'
+  mark-driven censuses print all-zero on this run (the
+  `[vmm_smoke] w25* done:` block at :101861..101955 zeroes
+  every sibling counter -- w25sd :101920, w25mc :101955 --
+  honest zeros: the wire never saw their marks under this
+  persona). Ambient non-mark counters disclosed verbatim:
+  `w25rtc done: idx=21 ird=0 drd=19 dwr=2 uip=4 bcd=11
+  sts=4 ram=0` :101889 (the RTC device's own ambient
+  counters), `w25mf done: mnt=18446744073709551615 ...
+  marks=0` :101893 (u64::MAX sentinels -- the memfd
+  persona never ran), `w25fp done: ... stq=0 ...` :101894
+  and `w25fm done: ...` :101895 (the fileio/file-mmap
+  personas never ran), `w15 done: halt_entries=4098
+  wake_deliveries=0 resumed_exits=4098 park_polls=4098
+  slot_drains=4098` :101864 and `w15 done: kernel_hi=1
+  user_exits=2465 init_exits=2465 first_rip=0x40221c
+  @exit=4757 last_rip=0x40104a exc_lines=4` :101865 (the
+  parked-guest drain machinery's own counts), `w19sb done:
+  resets=0 stage=none exits=17891 scrubs=0` :101885, and
+  `w18 done: samples=6 slots=1 ovf=0` :101957.
+
+GATES:
+  go/ack emit gate: every counted `w25pe <stage> ` mark is
+  emitted AFTER the stage's rc/verdict check inside the
+  persona (marks carry the verbatim rc -- a -E2BIG prints
+  as itself). Single COM1 writer: the persona is
+  single-threaded -- every mark emits from the main flow
+  (emit-after-check: no COM1 write can precede its own
+  verdict). The census arms count the mark literal at both
+  the THR-line and tail-flush sites; the done line counts
+  each stage exactly once.
+  staged feeds: proven inert above.
+  rustfmt: `rustfmt --edition 2021` on the authored
+  kernel/tests/r01a-host/src/r_w25_perf_event.rs only
+  (never cargo fmt, never on shared/upstream files) --
+  clean.
+  US-ASCII: all authored files scan zero non-ASCII bytes.
+  abi-freeze: `bash tools/check-abi-freeze.sh` PASS --
+  `PASS: frozen surface identical to committed manifest
+  (regen provenance verified)`.
+  cargo check: `cargo +nightly-2026-09-02 check -p
+  vmm_smoke --target x86_64-unknown-none --features
+  w22-virtio-console` clean (3 pre-existing warnings
+  only).
+  FEATURED vmm_smoke build: the verbatim RUSTFLAGS union
+  ELF rebuild Finished clean (sha 4ae386ad.. recorded
+  above and in the loader clause).
+  gcc persona rebuild: `gcc -static -nostdlib
+  -ffreestanding -fno-stack-protector -fno-pie -no-pie -Os
+  -Wall -Wextra` clean on the authored files (shared-header
+  unused-function warnings only, as every lane carries);
+  emitted init sha256 7289eae5.. matches the packed init
+  byte-exact.
+  pack determinism: the pack script re-produces cpio
+  sha256 e98cc6ea.. byte-exact vs the staged
+  target/linux-guest/initramfs.cpio.
+  r01a-host paired suite (base 2801ec324 worktree vs HEAD
+  working tree, `cd /tmp` + RUST_MIN_STACK=16777216 +
+  R01A_HOST_REPO_ROOT=<wt>, isolated CARGO_TARGET_DIRs):
+  base 11945 passed / 932 failed; head 11893 passed / 992 failed; comm
+  diff: 60 head-only, 0 base-only; this
+  lane's 8 r_w25_perf_event pins all green at head.
+  Head-only decomposes to the ambient merge-cascade
+  classes every prior lane recorded identically:
+  (a) the superseded armed-literal class: 21 sibling
+      `stage_span_reaimed` + 2 `stage_span_rederived`
+      pins bound to band literals falsified by this
+      lane's sanctioned 4088 -> 4091 re-aim;
+  (b) the chain-verbatim class: 15 `r_rev_w25_*`
+      `stage_span_chain_verbatim` + 2 `stage_span_dual_
+      sha_honest` pins binding the prior mega-line
+      clause chain / union-ELF sha pair;
+  (c) the defect re-anchor class: `defect_C_w25fa_rev1`/
+      `defect_C_w25pp_rev1`/`defect_C_w25uf_rev1` under-
+      armed pins + `defect_n_w25vl_rev5` (stale pin cell)
+      + `defect_n_w25vl_rev6`/`defect_n_w25fs_rev3`/
+      `defect_n_w25xa_rev2` merge-cascade literals +
+      `r_rev_w25_statx merge_cascade_healed`;
+  (d) the census bookkeeping class: 8 review_bookkeeping
+      pins + `rev_bookkeeping_end_and_census` binding the
+      END-row/decl census literals this lane's +1 row
+      drifts (integrator-owned);
+  (e) the corr provenance class: `corr_rev4_merged_frame_
+      provenance` (itimer) + `corr_rev5_merged_tip_cells`
+      (vfs_links) + `corr_rev6_integrator_healed_at_base`
+      (vfs_links).
+  All EXPECTED-RED, left for the integrator at merge;
+  verbatim lists in kernel/logs/w25-perf-event/
+  {failed-base,failed-head,headonly-comm}.txt +
+  {paired-suite-base,paired-suite-head}.log.
+  zero kernel/src/shared/libveridian/pm committed bytes:
+  git diff confirms only .gitignore, init/src/loader.rs
+  (the armed cell's limit + the mega-line clause), TRACK-U
+  + docs/tracku/W25_PERF_EVENT.md,
+  kernel/tests/r01a-host/src/lib.rs (x3) +
+  r_w25_perf_event.rs, vmm_smoke/src/linux_leg.rs
+  (census arms + helper + print), tools/linux-guest/
+  persona + pack + uart door header, and the lane logs
+  touched.

@@ -12522,6 +12522,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_mremap", /* Re-aim (w25-mremap): this lane's pin mod admitted sorted */
         "r_w25_netlink_route", /* Re-aim (w25-netlink-route): this lane's pin mod admitted sorted */
         "r_w25_openat2", /* Re-aim (w25-openat2): this lane's pin mod admitted sorted */
+        "r_w25_perf_event", /* Re-aim (w25-perf-event): this lane's pin mod admitted sorted */
         "r_w25_pidfd", /* Re-aim (w25-pidfd): this lane's pin mod admitted sorted */
         "r_w25_posix_mq", /* Re-aim (w25-posix-mq): this lane's pin mod admitted sorted */
         "r_w25_posix_timer", /* Re-aim (w25-posix-timer): this lane's pin mod admitted sorted */
@@ -13623,6 +13624,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-netlink-route |", /* Re-aim (corr-w25-netlink-route): corr ledger row admitted sorted (pair-adjacent to the review row) */
         "| w25-openat2 |", /* Re-aim (w25-openat2): this lane's ledger row admitted sorted */
         "| w25-openat2-rev |", /* Re-aim (rev-w25-openat2): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-perf-event |", /* Re-aim (w25-perf-event): this lane's ledger row admitted sorted */
         "| w25-pidfd |", /* Re-aim (w25-pidfd): this lane's ledger row admitted sorted */
         "| w25-posix-mq |", /* Re-aim (w25-posix-mq): this lane's ledger row admitted sorted */
         "| w25-posix-mq-rev |", /* Re-aim (rev-w25-posix-mq): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -27254,3 +27256,25 @@ pub mod r_rev_w25_mincore;
 // successor_admits hatch.
 /* Re-aim (corr-w25-rseq): this lane's END decl */
 pub mod r_corr_w25_rseq;
+
+
+// w25-perf-event: the FIRST dedicated perf_event_open(2)
+// surface as the measured object (nr 298 never called
+// anywhere in the corpus). The persona
+// (tools/linux-guest/src/w25-perf-event-init.c over
+// w25-perf-event-uart.h + the frozen w25-proc-uart.h +
+// w25-pt-uart.h doors) drives the attr taxonomy, the
+// descriptor verbs, the counter lifecycle, the group-read
+// image, and the ring mmap through pid-1 root CAP_SYS_ADMIN
+// parity; the leg census counts the 22 marks plus the
+// pe/ioc/rd ledgers. Evidence kernel/logs/w25-perf-event/
+// (host-probe.log on 6.8.0-1061-aws at paranoid=4 +
+// carrier-release.host-smp1-m768.log); pins
+// kernel/tests/r01a-host/src/r_w25_perf_event.rs; sidecar
+// kernel/logs/solo-integration/w25-perf-event.cmd.txt;
+// gitignore !kernel/logs/w25-perf-event/**/*.{log,txt}.
+// TRACK-U +1 END row | w25-perf-event |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (w25-perf-event): this lane's END decl */
+pub mod r_w25_perf_event;
