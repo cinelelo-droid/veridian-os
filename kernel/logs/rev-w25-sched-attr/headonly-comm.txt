@@ -1,0 +1,4 @@
+r_rev_w25_sched_attr::tests::defect_F_w25at_rev1_gitignore_residue
+r_rev_w25_sched_attr::tests::defect_F_w25at_rev2_stage_narrative
+r_rev_w25_sched_attr::tests::defect_F_w25at_rev3_union_elf_provenance
+r_rev_w25_sched_attr::tests::defect_F_w25at_rev4_firstness_phrasing

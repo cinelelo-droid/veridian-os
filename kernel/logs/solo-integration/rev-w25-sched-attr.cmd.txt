@@ -1,0 +1,282 @@
+=========================================================
+rev-w25-sched-attr -- review-lane sidecar
+=========================================================
+
+TIMESTAMP: 2026-10-07 UTC (hostile re-derivation + paired suite)
+RUNNER: this box, rev/w25-sched-attr worktree
+BASE: origin/wave1-integration tip 0cc1cbb1d -- the reviewed
+  merge IS the tip (nothing has landed on top)
+BRANCH: rev/w25-sched-attr
+PR: base wave1/integration, non-draft, "HOSTILE REVIEW --
+  rev-w25-sched-attr"
+
+Review target: feat/w25-sched-attr merged at 0cc1cbb1d (a real
+  two-parent merge -- parents 8c36d0a9b + 5fbd5874a -- with
+  `# Conflicts:` recorded in .gitignore /
+  TRACK-U-NATIVE-USERLAND.md / init/src/loader.rs /
+  kernel/tests/r01a-host/src/lib.rs / vmm_smoke/src/
+  linux_leg.rs).
+
+CONTRACT RECOVERY (disclosed in the PR): the dispatch's brief
+  file /home/ubuntu/brief_rev_w25_sched_attr.txt was absent on
+  this box, AND the dispatch's named contract sibling
+  (rev-w25-close-range: docs/tracku/reviews/w25-close-range.md
+  + r_rev_w25_close_range.rs + sidecar) does not exist on
+  origin/wave1/integration at 0cc1cbb1d -- the impl lane
+  feat/w25-close-range merged but its review lane never did.
+  The contract was reconstructed from the merged
+  rev-w25-mempolicy sibling (PR #634, identical lane shape:
+  review doc + r_rev_w25_mempolicy.rs + sidecar +
+  kernel/logs/rev-w25-mempolicy/ evidence set) plus the lane's
+  own committed artifacts. The impl lane's own sidecar records
+  the identical recovery on its side (its brief never reached
+  its box either).
+
+VERDICT: REVISE -- 0C/0M/0m/4nn; four defect_* pins asserting
+  the FIXED state (expected-red until corr); the review
+  authors only its own evidence files + pins + bookkeeping --
+  ZERO kernel/src/shared/libveridian/pm/vmm_smoke/init/src/
+  tools bytes and zero impl-pin/doc edits.
+
+HOSTILE METHOD: every load-bearing claim re-derived from
+  primary sources on this box, none of the lane's recorded
+  numbers trusted -- carrier log re-hashed and re-parsed
+  (sha256 == iter1_log_sha256, 155,060 lines, all 66 marks
+  singleton + ok=1, presence-list split 38/27, ledger recount
+  vs BOTH the committed init.c call sites AND the host strace
+  door-for-door: 45 set / 35+child get / fx=12 / ch=1);
+  persona + pack rebuilt byte-exact (init sha d1c4298c..,
+  cpio sha a2aaf552..); FEATURED union ELF rebuilt with the
+  verbatim dispatch RUSTFLAGS FOUR ways (merged tip / merge
+  parent / lane tip / lane base); uapi audit vs host
+  sched.h + unistd_64.h; guest kernel identity read off the
+  wire's own uname; kallsyms re-derived from the committed
+  bzImage's gzip stream at offset 16057; ledger, emit
+  discipline, firstness, conflict-marker and ASCII audits.
+
+Findings:
+  F-W25AT-REV-1 (nn): committed .gitignore diff3 conflict
+    residue -- `<<<<<<< HEAD` :2072, `||||||| 7db54d663`
+    :2089, `=======` :2090, `>>>>>>> 5fbd5874a454b32c9b8432
+    787fe967414d95f40c` :2096 (to EOF). Both sides' negation
+    lines survived inside the markers so the file still
+    functions (git check-ignore verifies), but committed
+    markers are residue the merge must not carry
+    (F-W25EF-REV-1 class).
+  F-W25AT-REV-2 (nn): the stage narrative is scrambled on ~12
+    points across five authored surfaces while the code and
+    wire are honest:
+    - docs/tracku/W25_SCHED_ATTR.md :68-71 EINVAL family --
+      `sfz` "prio=99 on OTHER" (code: FIFO prio=0), `sfx`
+      "prio=128 on OTHER" (code: FIFO prio=100), `sfo`
+      "policy=7 on OTHER" (code: OTHER prio=7), `sip`
+      "policy=4 (SCHED_ISO)" (code: IDLE prio=1), `sp4`
+      "prio=-4" (code: policy=4), `sp7` "nice=40+prio=7
+      ordering" (code: policy=7); :109 `cls` "unused-field
+      counter" (code: u=4 counts the four pipe-fd closes).
+    - init.c header chain :79-80 `rof` "set OTHER nice=5"
+      (code arms nice=-5 -- the privileged value, per probe
+      correction #11); :95-96 `ekm` "policy applied
+      (readback pol 3)" (code asserts pol==0 -- KEEP_PARAMS
+      keeps the policy, per correction #10; wire agrees).
+    - sidecar :111 "10ms runtime/20ms deadline/period"
+      (code: 10/30/30); :130-131 "all <40>" / "all+ <26>"
+      (wire: 38/27).
+    - impl pin header :30-31 "prio 99/128/130 on OTHER,
+      negative prio" -- no such stages exist.
+  F-W25AT-REV-3 (nn): union-ELF fence provenance falsified --
+    a transposed pair. Doc :196 / sidecar :158-167 / TRACK-U
+    / loader clause record "188 PT_LOAD demand 207 vs
+    baseline 189/208 delta -1" with union sha 4d2c06e0.. as
+    "re-measured on this tree". Re-derived on this box:
+    merged tip 0cc1cbb1d sha 542c4393.. = LOADs 161+17+11 =
+    189 PT_LOAD demand 208; merge parent 8c36d0a9b sha
+    2d84fe5f.. = 188/207; lane tip 5fbd5874a sha 4d2c06e0..
+    byte-exact == the recorded "union" sha (the lane tip's
+    measure recorded as the merged tree's); lane base
+    7db54d663 sha bfbd4049.. = 188/207 (== the mempolicy
+    merge-tip measure). The union GREW +1 page; "baseline
+    189/208" is mempolicy's parent story; the clause's
+    "netted LOAD1 161 -> 160" is inverted (true 160 -> 161).
+    The band still HOLDS fence-exact: demand 208 == armed
+    3888..4096 with zero headroom.
+  F-W25AT-REV-4 (nn): "grep-verified zero hits" falsified --
+    doc :22 + sidecar :30-31 claim zero hits for
+    sched_setattr/sched_getattr/sched_attr/W25AT_ across
+    tools/linux-guest/src, vmm_smoke/src, r01a-host/src,
+    docs/tracku/, but pre-merge tree carries the names at
+    tools/linux-guest/src/w25-sched-uart.h :61 (which the
+    sidecar itself cites at :36) and docs/tracku/W25_SCHED.md
+    :202/:204/:232. Substance (never CALLED; disjoint from
+    w25-sched's nr set and sched-affinity's cpumask door)
+    holds.
+
+Non-findings (checked, hold): guest uname honest
+  (6.6.14-0-virt #1-Alpine on the wire + committed bzImage's
+  own banner; the F-W25MP-REV-1 class does not apply -- no
+  7.1.13/buildroot anywhere); union-both graft intact
+  (W25AT + W25CR statics/arms/done all present); census
+  machinery honest; done-line ordering qc<mp<at; ledger
+  three ways; E2BIG-vs-EINVAL asymmetry; ROF/KEEP_PARAMS/
+  uclamp(-EOPNOTSUPP)/DEADLINE all honest vs host probe;
+  kallsyms-verified real doors re-derived; pack byte-exact;
+  ROWS/MODS seats + END decl + expected_count 5_292; all 8
+  impl pins honest; ambient ROWS dupes (w25-signalfd x2,
+  audit-merge-24, corr-w2-choreo-pool-headroom,
+  rev-w5-sharedframe-nested, w5-sharedframe-nested) are
+  identical at parent 8c36d0a9b -- NOT attributable.
+
+REVIEW INVOCATION: dispatch "hostile independent review of
+  the w25-sched-attr merge on cinelelo-droid/veridian-os
+  (wave1/integration tip 0cc1cbb1d)" -- re-derive every
+  load-bearing claim from primary sources; author the review
+  doc + expected-red defect pins + bookkeeping; ZERO
+  production bytes.
+
+EVIDENCE: kernel/logs/rev-w25-sched-attr/
+  elf-remeasure.txt  -- four-way FEATURED union ELF rebuild:
+    merged tip 542c4393.. LOADs 161+17+11 = 189 -> demand
+    208; merge parent 2d84fe5f.. 160+17+11 = 188 -> 207;
+    lane tip 4d2c06e0.. 188/207 (byte-exact vs the recorded
+    "union" sha); lane base bfbd4049.. 188/207.
+  source-audit.log   -- merge identity + 17-file window
+    recount (+292522/-1), carrier re-hash/re-parse, census
+    audit, uname scan, firstness audit, conflict-marker
+    audit, ROWS/MODS/END seats, expected_count live recount,
+    impl-pin green run, fmt + ASCII.
+  kernel-semantics.txt -- uapi nrs 314/315 + policy/flag/errno
+    constants vs host sched.h + unistd_64.h; the eleven
+    probe-correction cross-check; the strace door-for-door
+    ledger recount; uclamp/DEADLINE guest-vs-host divergence.
+  evidence-slices.log -- line-numbered verbatim witnesses
+    (uname :7249, stage cites, census tail :155046-:155048,
+    exit :155060, .gitignore residue :2072-2096, every F-2
+    scramble item).
+  pack-rerun.txt     -- init sha d1c4298c.. + cpio sha
+    a2aaf552.. byte-exact rebuild + bzImage kallsyms probe.
+  paired-suite-base.log / paired-suite-head.log /
+    failed-base.txt / failed-head.txt / headonly-comm.txt /
+    healed-comm.txt / suite-comm.txt -- the paired r01a-host
+    suite, base at detached 0cc1cbb1d vs head.
+
+PAIRED ATTRIBUTION: paired r01a-host runs (cd /tmp,
+  RUST_MIN_STACK=16777216, R01A_HOST_REPO_ROOT=<wt>, per-leg
+  CARGO_TARGET_DIR): base = detached 0cc1cbb1d (the reviewed
+  merge -- the review's own base); head = this review tip.
+  head-only reds (comm -13): exactly this review's four
+  defect_* expected-red pins and NOTHING else. base-only
+  reds (comm -23): NONE. Zero impl-pin reds; the impl's own
+  8 r_w25_sched_attr pins are green at both ends. The
+  ambient corr_scope_*/bookkeeping committed-delta family is
+  identical at both ends (the same 1019-name base set) --
+  not attributable to this review.
+
+Host gates below are verbatim tails; defect_* pins are
+expected-red by design (they go green only when a corr leg
+lands the heal).
+
+=========================================================
+GATE TAILS (verbatim, this box, 2026-10-07)
+=========================================================
+
+$ cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=/tmp/r01a-rev-w25at \
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml \
+    --lib r_rev_w25_sched_attr
+
+running 15 tests
+test r_rev_w25_sched_attr::tests::carrier_census_honest ... ok
+test r_rev_w25_sched_attr::tests::door_ledger_three_way ... ok
+test r_rev_w25_sched_attr::tests::firstness_and_window ... ok
+test r_rev_w25_sched_attr::tests::guest_kernel_identity_on_wire ... ok
+test r_rev_w25_sched_attr::tests::host_probe_corrections_honest ... ok
+test r_rev_w25_sched_attr::tests::kernel_semantics_evidence ... ok
+test r_rev_w25_sched_attr::tests::merge_identity_and_window ... ok
+test r_rev_w25_sched_attr::tests::pack_determinism_recorded ... ok
+test r_rev_w25_sched_attr::tests::rev_bookkeeping ... ok
+test r_rev_w25_sched_attr::tests::union_elf_remeasure_held ... ok
+test r_rev_w25_sched_attr::tests::union_graft_keeps_both_families ... ok
+test r_rev_w25_sched_attr::tests::defect_F_w25at_rev1_gitignore_residue ... FAILED (EXPECTED-RED)
+  panicked: F-W25AT-REV-1 unhealed: .gitignore still carries
+  committed diff3 conflict markers
+test r_rev_w25_sched_attr::tests::defect_F_w25at_rev2_stage_narrative ... FAILED (EXPECTED-RED)
+  panicked: F-W25AT-REV-2 unhealed: doc still narrates prio=99
+test r_rev_w25_sched_attr::tests::defect_F_w25at_rev3_union_elf_provenance ... FAILED (EXPECTED-RED)
+  panicked: F-W25AT-REV-3 unhealed: the loader's sched-attr
+  clause still records the lane-tip measure (188 PT_LOAD
+  demand 207 sha 4d2c06e0) as the merged union's -- the real
+  union is 189 PT_LOAD demand 208 sha 542c4393
+test r_rev_w25_sched_attr::tests::defect_F_w25at_rev4_firstness_phrasing ... FAILED (EXPECTED-RED)
+  panicked: F-W25AT-REV-4 unhealed: docs/tracku/
+  W25_SCHED_ATTR.md still claims grep-verified zero hits
+
+test result: FAILED. 11 passed; 4 failed; 0 ignored;
+0 measured; 13155 filtered out
+-- the 4 failures are the pinned defect_* expected-reds
+asserting the FIXED state; they green only when a corr leg
+or integrator graft lands the heals. Zero other reds.
+
+$ bash tools/check-abi-freeze.sh
+
+PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift):
+8 drifted row(s) covered by 1 new marker(s)
+provenance walk: 74 manifest-touching commit(s) since latest
+gated manifest commit 3bb2feb4a4e3
+PASS: all 74 manifest-touching transition(s) since latest
+gated manifest commit 3bb2feb4a4e3 are amendment-covered
+PASS: frozen surface identical to committed manifest
+(regen provenance verified)
+
+$ paired suite comm
+
+base (detached 0cc1cbb1d): test result: FAILED.
+  12117 passed; 1019 failed; 19 ignored   (283.38s)
+head (review tip):          test result: FAILED.
+  12128 passed; 1023 failed; 19 ignored   (284.44s)
+head-only reds (comm -13): this review's four defect_*
+  expected-red pins -- NOTHING else:
+    r_rev_w25_sched_attr::tests::defect_F_w25at_rev1_gitignore_residue
+    r_rev_w25_sched_attr::tests::defect_F_w25at_rev2_stage_narrative
+    r_rev_w25_sched_attr::tests::defect_F_w25at_rev3_union_elf_provenance
+    r_rev_w25_sched_attr::tests::defect_F_w25at_rev4_firstness_phrasing
+base-only reds (comm -23): NONE.
+  +11 pass / +4 fail = this file's 15 tests exactly; zero
+  impl-pin reds; the ambient corr_scope_*/bookkeeping class
+  is identical at both ends -- not attributable.
+  (failed lists: kernel/logs/rev-w25-sched-attr/
+  failed-{base,head}.txt, comms {headonly,healed}-comm.txt,
+  suite-comm.txt)
+
+$ git status --porcelain
+
+ M .gitignore
+ M TRACK-U-NATIVE-USERLAND.md
+ M kernel/tests/r01a-host/src/lib.rs
+?? docs/tracku/reviews/w25-sched-attr.md
+?? kernel/logs/rev-w25-sched-attr/
+?? kernel/logs/solo-integration/rev-w25-sched-attr.cmd.txt
+?? kernel/tests/r01a-host/src/r_rev_w25_sched_attr.rs
+-- ZERO kernel/src/shared/libveridian/pm/vmm_smoke/init/src/
+  tools bytes authored; rev lanes do not touch armed
+  literals.
+
+$ rustfmt --edition 2021 kernel/tests/r01a-host/src/
+  r_rev_w25_sched_attr.rs
+  (clean)
+
+$ LC_ALL=C grep -lP '[^\x00-\x7F]' <authored files>
+  (no output -- US-ASCII clean)
+
+POST-MERGE NOTE (integrator tip 4e5512139, union-merged into
+this PR): upstream healed the .gitignore diff3 residue before
+this review merged -- defect_F_w25at_rev1_gitignore_residue
+flips GREEN at the merged head (integrator-owned heal; the
+finding stands verbatim against the recorded merge
+0cc1cbb1d, where the residue was committed :2072-EOF).
+Post-merge module state: 12 green + exactly the remaining
+three defect pins red (rev2/rev3/rev4 unhealed). The
+rev-w25-close-range sibling review also landed upstream in
+the same window; the contract-recovery disclosure above
+remains accurate for the reviewed base (the sibling's review
+was absent at 0cc1cbb1d when this contract was recovered
+from rev-w25-mempolicy).

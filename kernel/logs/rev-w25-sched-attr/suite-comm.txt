@@ -1,0 +1,41 @@
+# rev-w25-sched-attr paired suite comm -- base = detached
+# 0cc1cbb1d (the reviewed merge tip itself: merge-identity
+# pins bind the merge object + its parents, so the review
+# reads the committed merge bytes), head = rev/w25-sched-attr
+# tip carrying this review's record files.
+# Measured tails:
+#   base (detached 0cc1cbb1d): test result: FAILED.
+#     12117 passed; 1019 failed; 19 ignored  (283.38s)
+#   head (rev tip 246b133c1):  test result: FAILED.
+#     12128 passed; 1023 failed; 19 ignored  (284.44s)
+# per-leg CARGO_TARGET_DIR; RUST_MIN_STACK=16777216;
+# R01A_HOST_REPO_ROOT=<wt>; `cargo test --manifest-path
+# <wt>/kernel/tests/r01a-host/Cargo.toml --lib`
+#
+# the head set classifies: the four defect_* pins assert
+# FIXED states and are red-by-design until the corr lane --
+# nothing else trips head-only (zero self-bootstrap reds: a
+# module-scoped re-run after the evidence commit verified the
+# 4-pin shape; the full-suite leg was re-run committed).
+#
+# the base set classifies: NONE -- the merge added no pins,
+# so nothing heals under head.
+#
+# post-merge note (tip 4e5512139 union-merged into this PR):
+# upstream healed the .gitignore residue -- rev1's defect
+# pin flips green at the merged head; module state post-merge
+# = 12 green + rev2/rev3/rev4 red. The recorded comm above
+# remains the measured pair at review-recording time.
+#
+# +11 pass / +4 fail = this file's 15 tests exactly
+# (11 green re-derivations + 4 expected-red defect_*).
+# zero impl-pin reds -- the impl's own pins all pass on the
+# merged bytes.
+#
+# head-only
+r_rev_w25_sched_attr::tests::defect_F_w25at_rev1_gitignore_residue
+r_rev_w25_sched_attr::tests::defect_F_w25at_rev2_stage_narrative
+r_rev_w25_sched_attr::tests::defect_F_w25at_rev3_union_elf_provenance
+r_rev_w25_sched_attr::tests::defect_F_w25at_rev4_firstness_phrasing
+# base-only
+# end

@@ -2096,7 +2096,6 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/w25-sched-attr/.
 !kernel/logs/w25-sched-attr/**/*.log
 !kernel/logs/w25-sched-attr/**/*.txt
-
 # corr-w25-mempolicy lane evidence dir (paired suite tails --
 # see kernel/logs/corr-w25-mempolicy/).
 !kernel/logs/corr-w25-mempolicy/**/*.log
@@ -2113,3 +2112,5 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/w25-enum6-fixes/.
 !kernel/logs/w25-enum6-fixes/**/*.log
 !kernel/logs/w25-enum6-fixes/**/*.txt
+!kernel/logs/rev-w25-sched-attr/**/*.log
+!kernel/logs/rev-w25-sched-attr/**/*.txt

@@ -1,0 +1,127 @@
+================================================================
+rev-w25-sched-attr -- verbatim evidence slices
+================================================================
+All byte-exact quotes from committed artifacts; line numbers
+are the committed files' own.
+
+-- carrier cmd.txt (kernel/logs/w25-sched-attr/
+   carrier-release.host-smp1-m768.cmd.txt) --
+  :15  iter1_log_sha256=b20e3eadaadb4722f05300551b1fa423
+       9c27957c68f57a09b81902c8828b88c8
+  (re-hashed on this box: identical)
+
+-- wire uname (carrier log :7249) --
+  [guest] [    0.000000] Linux version 6.6.14-0-virt
+  (buildozer@build-3-19-x86_64) (gcc (Alpine
+  13.2.1_git20231014) 13.2.1 20231014, GNU ld (GNU
+  Binutils) 2.41) #1-Alpine SMP PREEMPT_DYNAMIC Fri,
+  26 Jan 2024 ...
+
+-- stage marks (carrier log) --
+  :33090  w25at ini pid=1 ppid=0 rc=0 ok=1
+  :39479  w25at gs4 sz=48 rc=0 ok=1
+  :56887  w25at sfr pol=1 prio=7 umn=0 rc=0 ok=1
+  :69007  w25at dlr pol=6 rt=10000000 rc=0 ok=1
+  :76465  w25at rof rc=0 ok=1
+  :78359  w25at inh pid=376 crc=0 cpol=0 cnic=0
+          cfl=0000000000000000 ok=1
+  :81481  w25at xpr pol=5 rc=0 ok=1
+  :82703  w25at esr w=377 grc=-3 src=-3 ok=1
+  :86846  w25at ekm pol=0 rbn=7 rc=0 ok=1
+  :90658  w25at ucf uc=0 rc=-95 ok=1
+  :91804  w25at ucr umn=0 umx=0 rc=0 ok=1
+  :102539 w25at cnt sa=45 ga=35 fx=12 ch=1 ok=1
+  :106657 w25at all <38 names> ok=1
+  :109828 w25at all+ <27 names> ok=1
+  E2BIG-vs-EINVAL asymmetry on the wire:
+    es1/esb/ebz rc=-7 (set door undersize) vs
+    gsz/gsn/gsb rc=-22 (get door undersize) -- verified.
+
+-- census tail (carrier log) --
+  :155046 [vmm_smoke] w25qc done: ini=0 nul=0 ... (all-zero,
+          qc leg not in this carrier's persona set)
+  :155047 [vmm_smoke] w25mp done: ini=0 gpd=0 ... (all-zero)
+  :155048 [vmm_smoke] w25at done: ini=1 gdf=1 ... all=1
+          sa=45 ga=35 fx=12 ch=1 -- 70 fields, every stage
+          field =1, ledger verbatim. (No `w25cr done` on
+          this wire -- pre-union carrier run, honest.)
+  :155060 [vmm_smoke] exiting; teardown via
+          SYS_PROCESS_EXIT
+
+-- merged census machinery (vmm_smoke/src/linux_leg.rs) --
+  :15033 static W25CR_STAGES / :15034 static W25CR_CTRS:
+        [AtomicU64; 26]   (w25-close-range graft intact)
+  :15034+ static W25AT_STAGES / static W25AT_CTRS:
+        [AtomicU64; 70]   (sched-attr graft, right after)
+  :21472 `w25cr ` THR-line arm; :21486 `w25at ` THR-line
+        arm; :28864 w25cr tail arm; :28878 w25at tail arm
+  :33003 w25cr done print; :33017+ w25at done print
+        (loop over W25AT_STAGES + sa/ga/fx/ch)
+
+-- loader.rs armed span + graft (init/src/loader.rs) --
+  :2837 limit: 4096 (the giant Re-aim comment chain carries
+       the sched-attr clause):
+       "Re-aim (w25-sched-attr, FEATURED re-measure):
+        FEATURED union ELF re-measured on this tree
+        (agent.ld-linked, --features w22-virtio-console,
+        readelf per-segment ceil page-span + 18 stack +
+        DDENV): the lane's compact census ... netted LOAD1
+        161 -> 160 via an inlining-boundary shift -> 188
+        PT_LOAD, demand 207 (sha256 4d2c06e0..); armed band
+        HOLDS 3888..4096 fence-exact"
+       -- the recorded measure is the LANE TIP's sha
+       (byte-exact); the merged tree actually measures
+       161+17+11 = 189 PT_LOAD demand 208 sha 542c4393..
+       (see elf-remeasure.txt). F-W25AT-REV-3.
+
+-- .gitignore committed diff3 residue (F-W25AT-REV-1) --
+  :2072  <<<<<<< HEAD
+  :2089  ||||||| 7db54d663
+  :2090  =======
+  :2096  >>>>>>> 5fbd5874a454b32c9b8432787fe967414d95f40c
+  (file ends at :2096; both sides' negation lines survived
+  inside the markers; negations still function)
+
+-- stage-narrative scramble witnesses (F-W25AT-REV-2) --
+  docs/tracku/W25_SCHED_ATTR.md EINVAL family line vs
+  tools/linux-guest/src/w25-sched-attr-init.c stage bodies:
+    doc "sfz prio=99 on OTHER"     -> code FIFO prio=0
+    doc "sfx prio=128 on OTHER"    -> code FIFO prio=100
+    doc "sfo policy=7 on OTHER"    -> code OTHER prio=7
+    doc "sip policy=4 (SCHED_ISO)" -> code IDLE prio=1
+    doc "sp4 prio=-4"              -> code policy=4
+    doc "sp7 nice=40+prio=7"       -> code policy=7
+    doc "cls the unused-field counter (u=4 -- size/flags/
+         uclamp fields the persona never arms)"
+                                 -> code counts the 4
+                                    go/ack pipe-fd closes
+  init.c header chain:
+    :79-80 "rof set OTHER nice=5" -> code A.sched_nice=-5
+        (:724)
+    :95-96 "ekm KEEP_PARAMS policy=BATCH -> ... policy
+        applied (readback pol 3)" -> code asserts
+        B.sched_policy==0 && B.sched_nice==7 (KEEP_PARAMS
+        keeps the policy too; probe correction #10)
+  init.c cnt comment :1077-1079 "28 policy/nice legs + 6
+    deadline sets + 8 flag sets + 7 size/tail edges +
+    splits" -- cannot sum to the asserted 45 (strace-verified
+    ledger is exact; the prose decomposition is stale).
+  sidecar :111 "(DEADLINE live: 10ms runtime/20ms
+    deadline/period)" -> code rt=10ms dl=30ms per=30ms.
+  sidecar :130-131 "all <40 names>" / "all+ <26 names>" ->
+    wire carries 38 / 27.
+  impl pin header (r_w25_sched_attr.rs :30-31) "EINVAL
+    family (policy 4/7, prio 99/128/130 on OTHER, negative
+    prio)" -> no such stages exist (FIFO 0/100, OTHER 7,
+    IDLE 1, policies 4/7/0xffffffff).
+
+-- firstness wording (F-W25AT-REV-4) --
+  doc :22 + sidecar :30-31: "grep-verified zero hits for
+  sched_setattr/sched_getattr/sched_attr/W25AT_ across
+  tools/linux-guest/src, vmm_smoke/src,
+  kernel/tests/r01a-host/src, docs/tracku/" -- but the
+  pre-merge tree DOES contain sched_attr mentions at
+  tools/linux-guest/src/w25-sched-uart.h:61 (which the
+  sidecar itself cites at :36) and docs/tracku/
+  W25_SCHED.md :202/:204/:232. The substance (never CALLED)
+  is true; the zero-hits claim is not.

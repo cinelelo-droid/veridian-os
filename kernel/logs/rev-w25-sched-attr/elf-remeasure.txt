@@ -1,0 +1,70 @@
+================================================================
+rev-w25-sched-attr -- three-way FEATURED union ELF re-derivation
+================================================================
+Verbatim dispatch RUSTFLAGS, isolated CARGO_TARGET_DIRs:
+  RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start
+    -C link-arg=-z -C link-arg=max-page-size=4096
+    -C relocation-model=static -C code-model=small
+    -C link-arg=-static -C link-arg=--no-dynamic-linker"
+  cargo build -p vmm_smoke --target x86_64-unknown-none
+    --release --features w22-virtio-console
+
+Reviewed tree (0cc1cbb1d, the w25-sched-attr two-parent merge
+tip -- parents 8c36d0a9b + 5fbd5874a):
+  vmm_smoke sha256:
+    542c439317f6bd837add5e5b900f611e682efe09e295570bf5417e804ff13261
+  LOADs (vaddr,filesz,pages):
+    (0x400000,0xa1000,161) (0x4a1000,0x10f08,17)
+    (0x4b2000,0xb000,11) = 189 PT_LOAD +18 stack +1 DDENV
+    = demand 208 -> armed 3888..4096 HOLDS FENCE-EXACT
+    (208 slots: 3888 + 208 = 4096, zero headroom).
+
+Merge parent 8c36d0a9b (the w25-close-range merge tip):
+  vmm_smoke sha256:
+    2d84fe5f287ccafb8848f1afc2afe39fdd9c3e29bf3974459e1a92f3c6b8dc26
+  LOADs (0x400000,0xa0000,160) (0x4a0000,0x10de0,17)
+    (0x4b1000,0xadd0,11) = 188 PT_LOAD -> demand 207.
+  The parent's own loader clause records demand 207
+  (sha 5447221a.. -- byte-different sha on this box, same
+  188/207 measure; toolchain drift on the recorded sha,
+  the page-span arithmetic agrees).
+
+Lane tip 5fbd5874a (feat/w25-sched-attr head):
+  vmm_smoke sha256:
+    4d2c06e0ac3fdece7e4cf672a815bc0a053dcd76832b45e5a0766834c86d6047
+  LOADs (0x400000,0xa0000,160) (0x4a0000,0x10e88,17)
+    (0x4b1000,0xaf30,11) = 188 PT_LOAD -> demand 207.
+  BYTE-EXACT vs the lane's recorded "union" measure
+  (sha 4d2c06e0 / 188 pages / demand 207) -- i.e. the
+  recorded union sha is the LANE TIP's ELF, not the merged
+  tree's.
+
+Lane base 7db54d663 (the branch point the TRACK-U row names):
+  vmm_smoke sha256:
+    bfbd4049b4d4c2501a48d02836f68bbbf27300367d09d2607d41f5908de6fa0d
+  LOADs (0x400000,0xa0000,160) (0x4a0000,0x10d60,17)
+    (0x4b1000,0xad00,11) = 188 PT_LOAD -> demand 207.
+  Identical sha to the w25-mempolicy merge tip's recorded
+  measure -- consistent with 7db54d663 post-dating that
+  merge with no linux_leg.rs growth in between.
+
+WHAT THE LANE RECORDED (doc :196, sidecar :158-167,
+TRACK-U row, loader.rs sched-attr clause):
+  "188 PT_LOAD (160+17+11) = demand 207 vs baseline
+  189/208 -- DELTA -1" + "netted LOAD1 161 -> 160 via an
+  inlining-boundary shift" + union sha256 4d2c06e0..
+
+WHAT THE MEASURE SAYS:
+  parent 188/207 -> merged tip 189/208. The union GREW +1
+  PT_LOAD page (LOAD1 160 -> 161): the +62-line census
+  graft on the close-range union does not inline-shrink.
+  The recorded pair is exactly transposed -- the true
+  merged-tip measure (189/208) was recorded as the
+  "baseline" and the true baseline (188/207) was recorded
+  as the union result. The baseline figure 189/208 was
+  lifted from the w25-mempolicy lane's own parent measure
+  (a742a967d = 161+17+11).
+  The band still HOLDS: demand 208 = the 3888..4096 fence
+  capacity exactly -- fence-exact, zero headroom, same
+  tightness class as the mempolicy merge's parent.
+  F-W25AT-REV-3.
