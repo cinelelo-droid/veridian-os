@@ -156,6 +156,15 @@ static W17_PEND_QUEUED: AtomicU64 = AtomicU64::new(0);
 static W17_PEND_KEPT: AtomicU64 = AtomicU64::new(0);
 static W17_PEND_DUP: AtomicU64 = AtomicU64::new(0);
 static W17_PHANTOM: AtomicU64 = AtomicU64::new(0);
+/// w25-inj-fixes (F-INJ-3): a blocked retry that found a full tail
+/// re-parks on the vacated head slot instead of evicting the
+/// youngest accepted element -- counted keeps.
+static W17_TAIL_KEEP: AtomicU64 = AtomicU64::new(0);
+/// w25-inj-fixes (F-INJ-2): a valid IDT-vectoring word means the
+/// entry-armed delivery was interrupted -- the consumed legacy event
+/// relatches through the deferred channel (the Claim's IRR restore
+/// has no reach there).
+static W17_VECTORING_RELATCH: AtomicU64 = AtomicU64::new(0);
 /// W21 (efer-door): fold-side refusal count for guest `WRMSR` writes
 /// to EFER that silicon rejects with `#GP(0)`.
 static W21_EFER_GP: AtomicU64 = AtomicU64::new(0);
@@ -641,35 +650,37 @@ pub(crate) fn vcpu_run(
                         // keeps its tail ordinal -- re-insert at
                         // index 0, the slot a tail-origin head just
                         // vacated (a reparked or pending head equally
-                        // predates the queued elements). A full tail
-                        // here can only hold the rotate path's
-                        // appended fresh commit -- the youngest -- so
-                        // it takes the loss with census and the retry
-                        // re-takes its place.
+                        // predates the queued elements).
+                        // w25-inj-fixes (F-INJ-3): a full tail must
+                        // NOT evict the youngest element to make room
+                        // -- its door already reported Ok, so the drop
+                        // is an accepted-queue capacity loss, not a
+                        // bounded one. The retried vector was the
+                        // selected oldest this pass, so the head park
+                        // slot it just vacated (the consume take above
+                        // guarantees it is free) is its true ordinal:
+                        // re-park there -- the same defer channel the
+                        // nohz park uses -- and the next consume takes
+                        // it first. Age 0 keeps it a fresh head so the
+                        // rotate still cycles the queue fairly when
+                        // the block persists.
                         } else if (*vcpu)
                             .staged_inject_tail
                             .insert(0, (vector, None))
                             .is_err()
                         {
-                            let lost = (*vcpu).staged_inject_tail.remove(
-                                (&(*vcpu).staged_inject_tail).len() - 1,
-                            );
+                            (*vcpu).staged_inject = Some(vector);
+                            (*vcpu).staged_inject_code = exc
+                                .and_then(|(v, c)| if v == vector { c } else { None });
+                            (*vcpu).staged_inject_age = 0;
                             let n =
-                                W17_TAIL_DROP.fetch_add(1, Ordering::Relaxed);
+                                W17_TAIL_KEEP.fetch_add(1, Ordering::Relaxed);
                             if n < 8 {
                                 crate::serial_println!(
-                                    "[HYP] w17 tail drop vec={:#x}",
-                                    lost.0
-                                );
-                            } else if n % 8 == 0 {
-                                crate::serial_println!(
-                                    "[HYP] w17 tail drop vec={:#x} n={}",
-                                    lost.0,
-                                    n + 1
+                                    "[HYP] w17 tail keep vec={:#x}",
+                                    vector
                                 );
                             }
-                            let _ =
-                                (*vcpu).staged_inject_tail.insert(0, (vector, None));
                         }
                     }
                     deferred_ext = ty == 0 && intst & 0b0100 == 0;
@@ -1110,6 +1121,60 @@ pub(crate) fn vcpu_run(
     if !entry_failed {
         let vectoring = unsafe { vmx::vmread_field(0x4408) }
             .map_err(|e| vmx_err_to_vmm(e, "ICR vectoring read"))?;
+        // w25-inj-fixes (F-INJ-2): a valid IDT-vectoring word means
+        // the delivery this entry armed was still in flight when the
+        // exit fired -- the event never landed. The Claim below
+        // restores a bus event's IRR on this same signal, but a
+        // consumed legacy event has no Claim: relatch it through the
+        // deferred channel the refused-entry arms already use (the
+        // consume take above dropped it before delivery). Head slot
+        // first -- the consume just vacated it -- else the tail's
+        // end; dup-absorbed; never a silent drop. An occupied Claim
+        // owns this path itself: `encoding() != 0` means the
+        // vectoring names the CLAIMED bus delivery, which the
+        // complete below restores -- a legacy copy would double it.
+        if apic_claim.encoding() == 0 && vectoring & (1u64 << 31) != 0 {
+            unsafe {
+                let interrupted = (vectoring & 0xff) as u8;
+                let code = if vectoring & 0x800 != 0 {
+                    vmx::vmread_field(0x440a).ok().map(|c| c as u32)
+                } else {
+                    None
+                };
+                if (*vcpu).staged_inject.is_none() {
+                    (*vcpu).staged_inject = Some(interrupted);
+                    (*vcpu).staged_inject_code = code;
+                    (*vcpu).staged_inject_age = 0;
+                } else if !(*vcpu)
+                    .staged_inject_tail
+                    .iter()
+                    .any(|(v, _)| *v == interrupted)
+                {
+                    if (*vcpu)
+                        .staged_inject_tail
+                        .push((interrupted, code))
+                        .is_err()
+                    {
+                        let n =
+                            W17_TAIL_DROP.fetch_add(1, Ordering::Relaxed);
+                        if n < 8 {
+                            crate::serial_println!(
+                                "[HYP] w17 tail drop vec={:#x}",
+                                interrupted
+                            );
+                        }
+                    }
+                }
+                let n =
+                    W17_VECTORING_RELATCH.fetch_add(1, Ordering::Relaxed);
+                if n < 8 {
+                    crate::serial_println!(
+                        "[HYP] w17 vectoring relatch vec={:#x}",
+                        interrupted
+                    );
+                }
+            }
+        }
         apic_claim.complete(vectoring & (1 << 31) != 0);
     }
     // W17 (pf-rev F-W16PF-REV-2): an armed event whose entry
@@ -1304,12 +1369,9 @@ pub(crate) fn vcpu_run(
     // precedence — but VMX has no host INTR intercept this lane, so the
     // mid-flight kick only lands via the next entry's generic consume.
     if unsafe { (*vcpu).kick_pending.swap(false, Ordering::AcqRel) } {
-        unsafe {
-            (*vm).irq_injection.inject_dest.store(
-                crate::vm::INJECT_DEST_NONE,
-                Ordering::Release,
-            );
-        }
+        // w25-inj-fixes (F-INJ-4): same designation lifetime as the
+        // SVM twin and the entry consumes -- `inject_dest` is
+        // commit-consumed, never wake-consumed.
         return Ok(VmExit::Kick);
     }
     if ctx.basic_reason == crate::vm::VM_VMX_EXIT_REASON_HLT && pause_consumed {

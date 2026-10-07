@@ -2170,12 +2170,15 @@ impl VcpuObject {
             // the backend's own consume point (the SVM exit fold).
             unsafe { (*vcpu).resident_cpu.store(cpu, Ordering::Release) };
             if unsafe { (*vcpu).kick_pending.swap(false, Ordering::AcqRel) } {
-                unsafe {
-                    (*vm).irq_injection.inject_dest.store(
-                        crate::vm::INJECT_DEST_NONE,
-                        Ordering::Release,
-                    );
-                }
+                // w25-inj-fixes (F-INJ-4): consuming the wake does NOT
+                // consume the designation. `inject_dest` names the NEXT
+                // `vm_inject_interrupt` commit's destination (the
+                // F-IRQ-7 contract's literal promise), so it survives
+                // this entry until that commit's `take_inject_dest` --
+                // or a newer kick's overwrite / the epoch reset.
+                // Clearing it here broke the designate -> wake -> commit
+                // interleave: the post latched `pending_dest: None` and
+                // the directed vector broadcast to a sibling.
                 // fix-w25-irq-kick-wedge: the F-IRQ-7 designate-kick
                 // latches `kick_pending` immediately ahead of an inject
                 // commit, so with a delivery staged the consuming entry
@@ -2220,12 +2223,11 @@ impl VcpuObject {
                     // entry window (latched between the generic consume
                     // above and this arm) is consumed here.
                     if unsafe { (*vcpu).kick_pending.swap(false, Ordering::AcqRel) } {
-                        unsafe {
-                            (*vm).irq_injection.inject_dest.store(
-                                crate::vm::INJECT_DEST_NONE,
-                                Ordering::Release,
-                            );
-                        }
+                        // w25-inj-fixes (F-INJ-4): designation is
+                        // commit-consumed, not wake-consumed -- see the
+                        // generic consume's protocol note; `inject_dest`
+                        // survives this racing consume for the next
+                        // `vm_inject_interrupt` commit.
                         // fix-w25-irq-kick-wedge: same consume-through
                         // as the generic consume -- a racing designate-
                         // kick with a delivery staged still reaches the
@@ -3535,12 +3537,11 @@ fn svm_vcpu_run(
     // report `Kick` BEFORE the exit-code fold, so the run never reports
     // the kick IPI as a host-vector `ExternalInterrupt`.
     if unsafe { (*vcpu).kick_pending.swap(false, Ordering::AcqRel) } {
-        unsafe {
-            (*vm).irq_injection.inject_dest.store(
-                crate::vm::INJECT_DEST_NONE,
-                Ordering::Release,
-            );
-        }
+        // w25-inj-fixes (F-INJ-4): the mid-flight kick consume obeys
+        // the same designation lifetime as the entry consumes --
+        // `inject_dest` is commit-consumed, never wake-consumed, so a
+        // designate -> exit-kick -> commit interleave keeps its
+        // destination.
         return Ok(VmExit::Kick);
     }
     // F-VMM-1-5: a guest HLT reached with a pause consumed at this
