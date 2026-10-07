@@ -11847,6 +11847,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_exp_irq",      /* Re-aim (exp-irq): this lane's mod admitted sorted */
         "r_ext_cap_rights",
         "r_ext_ept_correctness", /* EXT-EPT: bounded production evidence */
+        "r_ext_event_injection", /* EXT-INJECTION: sorted production-proof admit */
         "r_ext_interrupt_correctness",
         "r_ext_iommu_dma", /* EXT-IOMMU-DMA: sorted module admit */
         "r_ext_reset_correctness", /* Re-aim (ext-reset-correctness): sorted module admit */
@@ -13046,6 +13047,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| exp-irq |",             /* Re-aim (exp-irq): this lane's ledger row admitted sorted */
         "| ext-cap-rights |",
         "| ext-ept-correctness |", /* EXT-EPT: pair-adjacent sorted row */
+        "| ext-event-injection |", /* EXT-INJECTION: paired row admit */
         "| ext-interrupt-correctness |",
         "| ext-iommu-dma |", /* EXT-IOMMU-DMA: pair-adjacent sorted row */
         "| ext-reset-correctness |", /* Re-aim (ext-reset-correctness): sorted row admit */
@@ -27467,3 +27469,4 @@ pub mod r_rev_w25_aio;
 // successor_admits hatch.
 /* Re-aim (w25-quotactl): this lane's END decl */
 pub mod r_w25_quotactl;
+pub mod r_ext_event_injection;

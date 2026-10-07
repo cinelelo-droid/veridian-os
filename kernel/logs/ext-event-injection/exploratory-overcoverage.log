@@ -1,0 +1,49 @@
+INJ model_present=true; host API only; guest-mark coverage: not-run
+WITNESS REGRESSION historical kick wedge: I4 kick stopped entry with staged producer: (true, 0, 0); flags=[false, false]; pending=[(64, None)]; 3 transitions
+  1: production script phase=0
+  2: production script phase=1
+  3: production script phase=2
+REGRESSION historical kick wedge: 3 states; 3 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+REGRESSION historical kick wedge: 3 states cannot reach a terminal via safe edges
+INJ typed transactions: 222223 states; 222222 transitions; 0 violations; 3880 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 200000 terminal states
+INJ typed transactions: 0 states cannot reach a terminal via safe edges
+INJ two-vCPU transactions: 90485 states; 90484 transitions; 0 violations; 372 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 82944 terminal states
+INJ two-vCPU transactions: 0 states cannot reach a terminal via safe edges
+INJ class blocking windows: 6145 states; 6144 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 6144 terminal states
+INJ class blocking windows: 0 states cannot reach a terminal via safe edges
+INJ event word census: 32769 states; 32768 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 32768 terminal states
+INJ event word census: 0 states cannot reach a terminal via safe edges
+INJ deep retry IRET replay: 81 states; 80 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 8 terminal states
+INJ deep retry IRET replay: 0 states cannot reach a terminal via safe edges
+INJ native kick entry composition: 18725 states; 18724 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 16384 terminal states
+INJ native kick entry composition: 0 states cannot reach a terminal via safe edges
+INJ native refusal Claim retry: 43 states; 42 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 7 terminal states
+INJ native refusal Claim retry: 0 states cannot reach a terminal via safe edges
+INJ corrected kick wedge: 4 states; 3 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+INJ corrected kick wedge: 0 states cannot reach a terminal via safe edges
+WITNESS F-INJ-2 software class erased: A1 exit type6/vector3 reflected as entry 0x80000303, expected 0x80000603; instruction length absent; 1 transitions
+  1: production script phase=0
+F-INJ-2 software class erased: 1 states; 1 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-INJ-2 software class erased: 1 states cannot reach a terminal via safe edges
+WITNESS F-INJ-3 legacy vectoring loss: I1 incomplete IDT vectoring after entry (false, 2147483712, 0): no staged, tail or VM latch; Claim occupied/None; 2 transitions
+  1: production script phase=0
+  2: production script phase=1
+F-INJ-3 legacy vectoring loss: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-INJ-3 legacy vectoring loss: 2 states cannot reach a terminal via safe edges
+WITNESS F-INJ-4 accepted capacity loss: I1 accepted vectors {64, 65, 66, 67, 68} became {64, 65, 66, 67} after blocked consume; youngest accepted IRQ dropped; 10 transitions
+  1: production script phase=0
+  2: production script phase=1
+  3: production script phase=2
+  4: production script phase=3
+  5: production script phase=4
+  6: production script phase=5
+  7: production script phase=6
+  8: production script phase=7
+  9: production script phase=8
+  10: production script phase=9
+F-INJ-4 accepted capacity loss: 10 states; 10 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-INJ-4 accepted capacity loss: 10 states cannot reach a terminal via safe edges
+WITNESS SPEC priority direction: original NMI > ext-int > exception contradicts synchronous fault priority; PF chosen ahead of NMI; 1 transitions
+  1: production script phase=0
+SPEC priority direction: 1 states; 1 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+SPEC priority direction: 1 states cannot reach a terminal via safe edges

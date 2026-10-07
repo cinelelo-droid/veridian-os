@@ -1,0 +1,38 @@
+INJ model_present=false; host API only; guest-mark coverage: not-run
+WITNESS REGRESSION historical kick wedge: I4 kick stopped entry with staged producer: (true, 0, 0); flags=[false, false]; pending=[(64, None)]; 2 transitions
+  1: real kick(A)+commit(0x40); Ok
+  2: entry(A, IF=1, shadow=0)
+REGRESSION historical kick wedge: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+REGRESSION historical kick wedge: 2 states cannot reach a terminal via safe edges
+INJ corrected kick wedge: 3 states; 2 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+INJ corrected kick wedge: 0 states cannot reach a terminal via safe edges
+WITNESS F-INJ-2 legacy vectoring loss: I1 incomplete IDT vectoring after entry (false, 2147483712, 0): no staged, tail or VM latch; Claim occupied/None; 2 transitions
+  1: real kick(A)+commit(0x40); Ok
+  2: entry(A, IF=1, shadow=0, IDT-vectoring=0x80000040)
+F-INJ-2 legacy vectoring loss: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-INJ-2 legacy vectoring loss: 2 states cannot reach a terminal via safe edges
+WITNESS F-INJ-3 accepted capacity loss: I1 accepted vectors {64, 65, 66, 67, 68} became {64, 65, 66, 67} after blocked consume; youngest accepted IRQ dropped; 10 transitions
+  1: real kick(A)+commit(0x40); Ok
+  2: entry(A, IF=1, STI shadow=1); external not armed
+  3: real kick(A)+commit(0x41); Ok
+  4: entry(A, IF=1, STI shadow=1); external not armed
+  5: real kick(A)+commit(0x42); Ok
+  6: entry(A, IF=1, STI shadow=1); external not armed
+  7: real kick(A)+commit(0x43); Ok
+  8: entry(A, IF=1, STI shadow=1); external not armed
+  9: real kick(A)+commit(0x44); Ok
+  10: entry(A, IF=1, STI shadow=1); external not armed
+F-INJ-3 accepted capacity loss: 10 states; 10 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-INJ-3 accepted capacity loss: 10 states cannot reach a terminal via safe edges
+WITNESS F-INJ-4 designation consumed before commit: I5 A designation cleared by A naked entry; intended A producer 0x40 staged broadcast and injected on B: (false, 2147483712, 0); 4 transitions
+  1: real vcpu_kick(A)
+  2: entry(A, IF=1, shadow=0); naked Kick clears designation
+  3: real vm_inject_interrupt(0x40), no remaining designation
+  4: entry(B, IF=1, shadow=0)
+F-INJ-4 designation consumed before commit: 4 states; 4 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-INJ-4 designation consumed before commit: 4 states cannot reach a terminal via safe edges
+WITNESS SPEC priority direction: original NMI > ext-int > exception is not the native reinjection contract: reflected PF precedes prior IRQ (false, 2147486478, 5); typed PF precedes NMI; full SDM priority bounded; 1 transitions
+  1: typed PF+NMI priority; real prior IRQ+reflected PF(code=5)+entry
+SPEC priority direction: 1 states; 1 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+SPEC priority direction: 1 states cannot reach a terminal via safe edges
+EMIT-AFTER-CHECK: native injection witnesses completed; absent baseline model; guest marks not-run

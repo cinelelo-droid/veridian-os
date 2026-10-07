@@ -2018,3 +2018,5 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/rev-w25-aio/.
 !kernel/logs/rev-w25-aio/**/*.log
 !kernel/logs/rev-w25-aio/**/*.txt
+!kernel/logs/ext-event-injection/**/*.log
+!kernel/logs/ext-event-injection/**/*.txt

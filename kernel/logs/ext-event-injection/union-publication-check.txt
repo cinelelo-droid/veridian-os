@@ -1,0 +1,10 @@
+{
+  "base": "f08df0d8ddfd6987eab9b122218f5f5c179446d9",
+  "head": "ffcc95e498dbaf9ac27dff905bcca37f5e1943d8",
+  "protected_delta": "zero",
+  "frozen_pin_sha256": "3f1bce7662dc386978cbc3c69e1f2ae7500734bc5d728beaa0e6bc9af100b9dc",
+  "loader": "append-only line2804; limit4091 held",
+  "ignore": "exactly2 negations",
+  "tracker_rows_base": 1029,
+  "tracker_rows_head": 1030
+}

@@ -1,0 +1,15 @@
+["rustfmt", "+nightly-2026-09-02", "--edition", "2024", "--check", "--config", "skip_children=true", "--unstable-features", "--file-lines", "[{\"file\": \"/workspace/veridian-os/vmm_smoke/src/main.rs\", \"range\": [89, 89]}]", "/workspace/veridian-os/vmm_smoke/src/main.rs"]
+["rustfmt", "+nightly-2026-09-02", "--edition", "2024", "--check", "--config", "skip_children=true", "--unstable-features", "--file-lines", "[{\"file\": \"/workspace/veridian-os/kernel/tests/r01a-host/src/lib.rs\", \"range\": [11849, 11849]}, {\"file\": \"/workspace/veridian-os/kernel/tests/r01a-host/src/lib.rs\", \"range\": [13044, 13044]}, {\"file\": \"/workspace/veridian-os/kernel/tests/r01a-host/src/lib.rs\", \"range\": [27304, 27304]}]", "/workspace/veridian-os/kernel/tests/r01a-host/src/lib.rs"]
+Diff in /workspace/veridian-os/kernel/tests/r01a-host/src/lib.rs:27300:
+ // Decl at END -- every prior END-reaching reader carries
+ // the successor_admits hatch.
+ /* Re-aim (w25-bpf): this lane's END decl */
+-pub mod r_w25_bpf;
+ pub mod r_ext_event_injection;
++pub mod r_w25_bpf;
+
+Traceback (most recent call last):
+  File "<stdin>", line 7, in <module>
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/subprocess.py", line 571, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['rustfmt', '+nightly-2026-09-02', '--edition', '2024', '--check', '--config', 'skip_children=true', '--unstable-features', '--file-lines', '[{"file": "/workspace/veridian-os/kernel/tests/r01a-host/src/lib.rs", "range": [11849, 11849]}, {"file": "/workspace/veridian-os/kernel/tests/r01a-host/src/lib.rs", "range": [13044, 13044]}, {"file": "/workspace/veridian-os/kernel/tests/r01a-host/src/lib.rs", "range": [27304, 27304]}]', '/workspace/veridian-os/kernel/tests/r01a-host/src/lib.rs']' returned non-zero exit status 1.

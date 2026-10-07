@@ -1,0 +1,5 @@
+KVM path: /dev/kvm
+kvm_exists=false
+qemu-system-x86_64=None
+carrier unavailable: no /dev/kvm
+guest-mark coverage: not-run

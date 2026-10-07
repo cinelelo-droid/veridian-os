@@ -1,0 +1,9 @@
+{
+  "changed_whole_source_hashes": [
+    "vmm_smoke/src/linux_leg.rs"
+  ],
+  "exact_slices": 35,
+  "slice_hashes_match_initial": true,
+  "generated_compiler_input_sha256": "6786387871109336b403aeb50578cc56981ddb37a2602703aafc350067a6fafe",
+  "product_stdout_sha256": "b078aa9f175ffb6004a1bedf2b6cfe819a0baece2b9c545455d97cd63627b854"
+}

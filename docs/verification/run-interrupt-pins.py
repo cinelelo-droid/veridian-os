@@ -20,6 +20,7 @@ p.add_argument("--ignored", action="store_true")
 p.add_argument("--siblings", action="store_true")
 p.add_argument("--timer", action="store_true")
 p.add_argument("--iommu", action="store_true")
+p.add_argument("--injection", action="store_true")
 a = p.parse_args()
 repo, out = a.repo.resolve(), a.out.resolve()
 out.mkdir(parents=True, exist_ok=True)
@@ -29,7 +30,7 @@ original = (src / "lib.rs").read_text()
 # brace is a line delimiter, so quoted labels never affect extraction.
 start = original.index("pub fn successor_admits(")
 successor = original[start:original.index("\n}", start) + 2]
-own = "r_ext_iommu_dma" if a.iommu else ("r_ext_timer" if a.timer else "r_ext_interrupt_correctness")
+own = "r_ext_event_injection" if a.injection else "r_ext_iommu_dma" if a.iommu else ("r_ext_timer" if a.timer else "r_ext_interrupt_correctness")
 modules = [own]
 code = successor + '\n'
 generated = None
@@ -74,6 +75,8 @@ if not a.siblings:
         rels += ["timer_products.rs"]
     if a.iommu:
         rels += ["iommu_products.rs"]
+    if a.injection:
+        rels += ["event_injection_products.rs"]
 inputs = {str(src / rel): hashlib.sha256((src / rel).read_bytes()).hexdigest() for rel in rels}
 inputs["exact_successor_body_sha256"] = hashlib.sha256(successor.encode()).hexdigest()
 inputs["bound"] = "selected pins only; every unrelated host module omitted; full paired red sets unavailable"
