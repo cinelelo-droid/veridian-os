@@ -23,9 +23,13 @@ kcmp(2) basics (measured + kernel-source verified)
 --------------------------------------------------
 - nr 312 on x86_64; __x64_sys_kcmp present in kallsyms on
   this host AND on the guest's Alpine 6.6.14-0-virt bzImage
-  (extracted symbol list) -- the lane expects LIVE verdicts,
-  not -ENOSYS (the w25kp_eno fork flag is still wired for
-  honesty).
+  -- extraction VERIFIED on this box: the payload's gzip
+  stream at byte offset 16057 (kernel/payloads/linux/
+  bzImage) decompresses to 33,856,000 bytes and carries
+  __x64_sys_kcmp + __x64_sys_epoll_create1 +
+  __x64_sys_epoll_ctl once each. The lane expects LIVE
+  verdicts, not -ENOSYS (the w25kp_eno fork flag is still
+  wired for honesty).
 - signature: kcmp(pid1, pid2, type, idx1, idx2); types
   FILE=0 VM=1 FILES=2 FS=3 SIGHAND=4 IO=5 SYSVSEM=6
   EPOLL_TFD=7. rc=0 same/equal; rc>0 ordering of kernel-
