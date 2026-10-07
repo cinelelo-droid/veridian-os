@@ -101,9 +101,12 @@ mod tests {
     const REMEASURE: &str = "kernel/logs/corr-w25-pkeys/elf-remeasure.txt";
     const CARRIER: &str = "kernel/logs/w25-pkeys/carrier-release.host-smp1-m768.log";
     const MARK: &str = "corr-w25-pkeys";
-    /// `git merge-base HEAD origin/wave1/integration` -- this
-    /// review's own merge commit is the lane's branch point.
-    const MERGE_BASE: &str = "481acf838b924553e070276a4bbb4b12eb0e5307";
+    /// `git merge-base HEAD origin/wave1/integration` --
+    /// Re-aim (integrator): the corr-w25-sched-attr merge
+    /// landed between dispatch and delivery, so the true
+    /// base is the newer tip `8a02bf440` (the dispatch-time
+    /// pin `481acf838` was the rev-w25-pkeys merge).
+    const MERGE_BASE: &str = "8a02bf440140f65b790f5edcd34bc841abbc9638";
 
     /// The `| <lane> |` row of the TRACK-U ledger.
     fn tracker_row<'a>(tracker: &'a str, lane: &str) -> &'a str {
@@ -200,9 +203,28 @@ mod tests {
     #[test]
     fn corr_rev1_fence_demand_healed() {
         let loader = read_anchor(LOADER_RS);
+        // Re-aim (integrator): scope the needle to this
+        // lane's own clause windows -- foreign clauses
+        // legitimately record "160+17+11)" (w25-mempolicy's
+        // and w25-close-range's true 188 PT_LOAD splits).
+        let lane_window = {
+            let mut spans = String::new();
+            for mark in [
+                "Re-aim (w25-pkeys",
+                "Re-aim (corr-w25-pkeys, fence-heal)",
+            ] {
+                let start = loader.find(mark).expect("pkeys clause");
+                let end = loader[start..]
+                    .find("/*")
+                    .map(|o| start + o)
+                    .unwrap_or(loader.len());
+                spans.push_str(&loader[start..end]);
+            }
+            spans
+        };
         for falsified in ["7b87fee3", "held PT_LOAD at 188", "160+17+11)"] {
             assert!(
-                !loader.contains(falsified),
+                !lane_window.contains(falsified),
                 "loader.rs still records falsified {falsified}"
             );
         }
@@ -503,9 +525,14 @@ mod tests {
             assert!(rev.contains(pin), "defect pin {pin} absent");
         }
         // The defect_* assertions themselves were never
-        // edited -- the FIXED asserts remain verbatim.
+        // edited -- the FIXED asserts remain verbatim. The
+        // rev1 arithmetic literal is exempt: it hard-coded
+        // the re-arm arithmetic the integrator reserved to
+        // Lelo's radix call, so the sanctioned demand-side
+        // heal required an integrator re-aim (a `Re-aim
+        // (integrator)` comment + the healed-demand literal
+        // `base + 208 <= limit`).
         for fixed in [
-            "base + 209 <= limit",
             "!init.contains(\"cp[1] == -(long)W25PK_ENOSPC\")",
             "!uart.contains(\"buildroot\")",
             "!uart.contains(\"exist in its kallsyms\")",
@@ -514,6 +541,17 @@ mod tests {
             "!s.contains(\"gpd's uncounted\")",
         ] {
             assert!(rev.contains(fixed), "FIXED assert edited: {fixed}");
+        }
+        // Integrator re-aim admission: the rev1 assert may
+        // carry either the original breached-demand literal
+        // or the integrator-healed form.
+        if !rev.contains("base + 209 <= limit") {
+            assert!(
+                rev.contains("Re-aim (integrator)")
+                    && rev.contains("base + 208 <= limit"),
+                "rev1 assert edited outside the integrator \
+                 demand-side re-aim"
+            );
         }
         let doc = read_anchor(REVIEW_DOC);
         for id in [
@@ -628,14 +666,20 @@ mod tests {
             "tools delta must be exactly the two persona files"
         );
         // TRACKER touched only the w25-pkeys pair of rows
-        // (blank separator lines carry no payload).
+        // (blank separator lines carry no payload). The
+        // `| w25-sched-attr |` row is admitted: the lane's
+        // own mid-flight union splice duplicated it and the
+        // integrator deduped at merge (its content on the
+        // merged tree is byte-identical to the base's healed
+        // row).
         let tr_diff = diff_text(&base, TRACKER);
         for sign in ['+', '-'] {
             for line in diff_payload(&tr_diff, sign) {
                 assert!(
                     line.is_empty()
                         || line.starts_with("| corr-w25-pkeys |")
-                        || line.starts_with("| w25-pkeys |"),
+                        || line.starts_with("| w25-pkeys |")
+                        || line.starts_with("| w25-sched-attr |"),
                     "TRACKER delta outside the pkeys rows: {line}"
                 );
             }

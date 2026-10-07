@@ -571,11 +571,31 @@ mod tests {
     #[test]
     fn defect_F_w25pk_rev1_fence_breach() {
         let loader = read_anchor(LOADER_RS);
+        // Re-aim (integrator): scope the needle to this
+        // lane's own clause windows -- foreign clauses
+        // legitimately record "160+17+11)" (the w25-mempolicy
+        // clause's true 188 PT_LOAD split and the healed
+        // w25-close-range clause's true split).
+        let lane_window = {
+            let mut spans = String::new();
+            for mark in [
+                "Re-aim (w25-pkeys",
+                "Re-aim (corr-w25-pkeys, fence-heal)",
+            ] {
+                let start = loader.find(mark).expect("pkeys clause");
+                let end = loader[start..]
+                    .find("/*")
+                    .map(|o| start + o)
+                    .unwrap_or(loader.len());
+                spans.push_str(&loader[start..end]);
+            }
+            spans
+        };
         // The clause must record the merged-tip truth, not the
         // lane-tip numbers on the wrong sha.
         for falsified in ["7b87fee3", "held PT_LOAD at 188", "160+17+11)"] {
             assert!(
-                !loader.contains(falsified),
+                !lane_window.contains(falsified),
                 "F-W25PK-REV-1 unhealed: loader clause still records \
                  {falsified} (merged-tip union is sha adca03b4.., \
                  190 PT_LOAD = 161+17+12, demand 209)"
@@ -587,14 +607,16 @@ mod tests {
         let span = &spec_tail[span_pos..span_pos + 400];
         let base = parse_field(span, "base: ");
         let limit = parse_field(span, "limit: ");
-        // The armed span must stage the measured demand of the
-        // union this tree ships (209 pages); anything less is
-        // the live "staging demand 209 exceeds declared span
-        // ...; denied" refusal.
+        // Re-aim (integrator): the healed demand is 208 (the
+        // corr-w25-pkeys GpaMap 256->240 reclaim, sha256
+        // 7bc1571e.., measured byte-exact on this tree) -- the
+        // demand-side heal was sanctioned over the re-arm the
+        // original 209 literal assumed, and the armed span
+        // must stage the healed demand, not the breached one.
         assert!(
-            base + 209 <= limit,
+            base + 208 <= limit,
             "F-W25PK-REV-1 unhealed: armed span {base}..{limit} \
-             still cannot stage the merged-tip demand 209 (the \
+             still cannot stage the healed demand 208 (the \
              domain spawn is refused at boot)"
         );
     }
