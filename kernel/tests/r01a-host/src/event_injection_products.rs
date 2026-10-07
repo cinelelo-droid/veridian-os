@@ -968,7 +968,12 @@ fn findings(historical: bool) {
         let fault = m.stage(0, pf(), true).unwrap();
         m.stage(0, nmi(), true).unwrap();
         let entry = m.prepare(0, guest(0x200, 0)).unwrap();
-        matches!(entry,Prepared::Entry(e) if e.token==Some(fault)).then(||"original NMI > ext-int > exception contradicts synchronous fault priority; PF chosen ahead of NMI".into())
+        native::native_reset();
+        assert!(native::native_stage(0, 0x40, None));
+        assert!(native::native_stage_reflection(0x8000_0b0e, Some(5)));
+        let reflected = native::native_enter(0, 0x200, 0, 0, false);
+        assert_eq!((reflected.1, reflected.2), (0x8000_0b0e, 5));
+        matches!(entry,Prepared::Entry(e) if e.token==Some(fault)).then(||format!("original NMI > ext-int > exception is not the native reinjection contract: reflected PF precedes prior IRQ {reflected:?}; typed PF precedes NMI; full SDM priority bounded"))
     });
     c.print("SPEC priority direction");
 }

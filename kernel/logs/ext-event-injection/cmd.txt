@@ -1,0 +1,4 @@
+EXT-EVENT-INJECTION gate receipts in progress.
+BASE=8f858235baedacc979a2a958ef005b2b9c6a5178
+carrier unavailable: no /dev/kvm
+guest-mark coverage: not-run
