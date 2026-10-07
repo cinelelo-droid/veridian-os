@@ -509,6 +509,14 @@ impl Drop for ActiveVcpuGuard {
 #[allow(dead_code)] // all variants are consumed by the decode model
 pub enum VmExit {
     Halt,
+    /// fix-w25-irq-kick-wedge: the guest parked in `hlt` while a
+    /// committed delivery still waited on this vCPU -- a deferred
+    /// `staged_inject` head or a queued `staged_inject_tail`
+    /// element. Encodes on the same `VCPU_RUN_EXIT_HALT` kind with
+    /// p0=1 so the leg resumes into the next entry's consume instead
+    /// of parking on model-latch sources that cannot name a
+    /// vCPU-resident vector.
+    HaltResident,
     Io { port: u16, size: u8, write: bool, value: u64 },
     Msr { index: u32, write: bool, value: u64 },
     Cpuid { leaf: u32, subleaf: u32 },
@@ -551,6 +559,7 @@ impl VmExit {
         use crate::syscall as a;
         match self {
             VmExit::Halt => (a::VCPU_RUN_EXIT_HALT, 0, 0),
+            VmExit::HaltResident => (a::VCPU_RUN_EXIT_HALT, 1, 0),
             VmExit::Pause => (a::VCPU_RUN_EXIT_PAUSE, 0, 0),
             VmExit::Io { port, size, write, value } => {
                 let p0 = (port as u64)
@@ -2167,7 +2176,25 @@ impl VcpuObject {
                         Ordering::Release,
                     );
                 }
-                return Ok(VmExit::Kick);
+                // fix-w25-irq-kick-wedge: the F-IRQ-7 designate-kick
+                // latches `kick_pending` immediately ahead of an inject
+                // commit, so with a delivery staged the consuming entry
+                // must still reach the backend's inject path -- an
+                // unconditional `Kick` early-return never runs the
+                // staged/pending consume, and each Kick exit re-enters
+                // the leg drain whose re-kick (refused commits included)
+                // re-latches the flag; the guest starves in a Kick-exit
+                // storm with its vector permanently staged. A naked
+                // wake kick -- nothing staged -- keeps the row-76
+                // `Kick` report the w9 sampler consumes.
+                let delivery_staged = unsafe {
+                    (*vcpu).staged_inject.is_some()
+                        || !(*vcpu).staged_inject_tail.is_empty()
+                        || (*vm).irq_injection.pending_vector.is_some()
+                };
+                if !delivery_staged {
+                    return Ok(VmExit::Kick);
+                }
             }
 
             #[cfg(feature = "guest-apic-bus")]
@@ -2199,7 +2226,19 @@ impl VcpuObject {
                                 Ordering::Release,
                             );
                         }
-                        return Ok(VmExit::Kick);
+                        // fix-w25-irq-kick-wedge: same consume-through
+                        // as the generic consume -- a racing designate-
+                        // kick with a delivery staged still reaches the
+                        // staged/pending take below instead of parking
+                        // the vector behind a `Kick` report.
+                        let delivery_staged = unsafe {
+                            (*vcpu).staged_inject.is_some()
+                                || !(*vcpu).staged_inject_tail.is_empty()
+                                || (*vm).irq_injection.pending_vector.is_some()
+                        };
+                        if !delivery_staged {
+                            return Ok(VmExit::Kick);
+                        }
                     }
 
                     // Consume the staged controls.  We use raw-pointer
@@ -2374,6 +2413,29 @@ impl VcpuObject {
                 }
             }
         }
+
+        // fix-w25-irq-kick-wedge: a `Halt` reported while a committed
+        // delivery still waits parked on this vCPU (a deferred
+        // `staged_inject` head or a queued `staged_inject_tail`
+        // element) must tell the leg. The park machinery only wakes
+        // on fresh door commits and cannot name a vCPU-resident
+        // vector, so a resident that survived a non-deliverable
+        // window (the LVTT tick behind the exception storm) never
+        // drains and the guest's producer starves it permanently --
+        // the W17 producer-absence bound one layer down. The report
+        // rides the same HALT kind with p0=1; `last_exit_hlt` was
+        // already latched above on the plain `Halt` value, so the
+        // resumed entry's halted-path consume delivers the resident.
+        let result = if matches!(result, Ok(VmExit::Halt))
+            && unsafe {
+                (*vcpu).staged_inject.is_some()
+                    || !(*vcpu).staged_inject_tail.is_empty()
+            }
+        {
+            Ok(VmExit::HaltResident)
+        } else {
+            result
+        };
 
         // §9.4: the vCPU is returned to `Parked` on every return path.
         latch.run_state = VcpuRunState::Parked;

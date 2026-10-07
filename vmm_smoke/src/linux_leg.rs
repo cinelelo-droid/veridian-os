@@ -22226,6 +22226,25 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         // not an interrupt wait.
                         if exit == VCPU_RUN_EXIT_HALT {
                             w15_halt_entries += 1;
+                            // fix-w25-irq-kick-wedge: p0 marks a
+                            // committed delivery still parked on the
+                            // vCPU -- a deferred `staged_inject` head
+                            // or a queued `staged_inject_tail`
+                            // element. The resident itself is the
+                            // deliverable wake (the W17
+                            // producer-absence class one layer
+                            // down): the park's latch sources
+                            // cannot name a vCPU-resident vector,
+                            // so resume into the next entry's
+                            // consume instead of polling producers
+                            // that stay empty -- the guest halted
+                            // for the tick the tail holds.
+                            if p0 != 0 {
+                                w15_inj_in_flight = true;
+                                w15_resume_pending = true;
+                                w15_slot_drains += 1;
+                            }
+                            if p0 == 0 {
                             if w15_halt_entries == 1 {
                                 // The park dump answers the wake
                                 // question verbatim -- which sources
@@ -22846,6 +22865,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 // froze.
                                 w16_task_census(&gmap, vcpu_cptr);
                                 break;
+                            }
                             }
                         }
                         continue;

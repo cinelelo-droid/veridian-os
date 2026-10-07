@@ -1,0 +1,128 @@
+fix-w25-irq-kick-wedge -- gate record
+=====================================
+
+Lane: fix/w25-irq-kick-wedge off origin/wave1/integration tip
+d866f50de. Fixes the F-IRQ-7 designation-kick wedge: the
+w22-virtio-console carrier's guest stalled before first marks
+at merged tip (merge 3ae9b7d35, disclosed by the
+w25-sched-affinity lane PR #596; mechanism confirmed by the
+w25-copy-file-range lane bisect 46c8e0597 -> tip).
+
+GATES
+-----
+
+[1] Wedge reproduction at tip (d866f50de, zero lane bytes):
+      VMM_SMOKE_FEATURES="w22-virtio-console" \
+      bash tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+          --cpu host --smp 1 --memory 768 --release --timeout 300 \
+          --run-root /tmp/irqkw-tip \
+          --log kernel/logs/irq-kick-wedge/carrier-tip-wedged.host-smp1-m768.log
+    -> kernel/logs/irq-kick-wedge/carrier-tip-wedged.host-smp1-m768.log
+    STALL CONFIRMED: no "w15 userspace" line (guest never left
+    kernel boot); leg teardown at "w4 run done: exits=4930
+    guest_bytes=1011 unsupported_msrs=0"; census
+    "w25sa done: ini=0 boo=0 pid=0 ... all=0 sa=0 ga=0 fx=0".
+
+[2] Bisection -- each designation kick alone (tree-local
+    neuters, never committed):
+      nokick1 = leg's pre-inject `vcpu_kick(vcpu_cptr)` (~:16289)
+                neutered; ioapic-drain kick live ->
+                carrier-bisect-nokick1.log: same stall
+                (no w15 userspace; w4 run done exits=4946;
+                census all=0).
+      nokick2 = ioapic-drain
+                `vcpu_kick(ioapic_dest_cptr(ioapic.dest_of(pin), bsp_vcpu))`
+                (~:16407) neutered; pre-inject kick live ->
+                carrier-bisect-nokick2.log: same stall
+                (no w15 userspace; w4 run done exits=4928;
+                census all=0).
+    Both kicks are load-bearing -- two distinct signatures of
+    the same designation-wedge (a single live designation kick
+    sustains the Kick-storm; both neutered unblocks).
+
+[3] Fixed-tree carrier (this lane's vm.rs + linux_leg.rs),
+    w25-sched-affinity persona initramfs
+    (tools/linux-guest/pack-w25-sched-affinity-initramfs.sh):
+      bash tools/linux-guest/pack-w25-sched-affinity-initramfs.sh \
+          target/linux-guest/initramfs.cpio
+      VMM_SMOKE_FEATURES="w22-virtio-console" \
+      bash tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+          --cpu host --smp 1 --memory 768 --release --timeout 600 \
+          --run-root /tmp/irqkw-persona \
+          --log kernel/logs/irq-kick-wedge/carrier-fixed4-persona.log
+    -> kernel/logs/irq-kick-wedge/carrier-fixed4-persona.log
+    GREEN, full carrier contract:
+      [vmm_smoke] w15 userspace: rip=0x4022fa @exit=4759
+      [guest] veridian-ldd guest: w25sa all ini=1 boo=1 pid=1
+              wrt=1 nrm=1 zro=1 set=1 emt=1 off=1 mix=1 hib=1
+              szz=1 kid=1 xst=1 epm=1 esr=1 eft=1 eq0=1 cls=1
+              ok=1                                              (:58190)
+      [vmm_smoke] w4 guest halt after exits=10008               (:58202)
+      [vmm_smoke] w15 post-userspace bound: 8192 kernel exits,
+              last user rip=0x40104a                            (:103556)
+      [vmm_smoke] w4 run done: exits=18198 guest_bytes=2318
+              unsupported_msrs=0                                (:103573)
+      [vmm_smoke] w25sa done: ini=1 boo=1 pid=1 wrt=1 nrm=1
+              zro=1 set=1 emt=1 off=1 mix=1 hib=1 szz=1 kid=1
+              xst=1 epm=1 esr=1 eft=1 eq0=1 cls=1 cnt=1 all=1
+              sa=11 ga=16 fx=13                                 (:103677)
+      [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT        (:103689)
+      (terminal marker observed; exit_status=0)
+    Intermediate fixed-tree legs kept for the record:
+      carrier-fixed.host-smp1-m768.log, carrier-fixed-dbg1.log,
+      carrier-fixed2-dbg.log (stub-initramfs legs -- marks are
+      persona-only), carrier-fixed3-persona.log (all 18 marks at
+      :58183; 300s timeout fell short of the 8192-exit bound).
+
+[4] F-IRQ-6/F-IRQ-7 healed witnesses re-executed on this tree:
+      python3 docs/verification/interrupt_projection.py \
+          --repo . --harness . \
+          --out target/fix-w25-irq-kick-wedge-host
+      (RUSTUP_TOOLCHAIN=nightly-2026-09-02)
+    F-IRQ-6 missing level EOI bridge: 4 states; 3 transitions;
+        0 violations                                            (GREEN)
+    F-IRQ-7 legacy VM door destination: 1563 states; 1562
+        transitions; 0 violations                               (GREEN)
+    The extractor's door_bound::kick deliberately does not model
+    kick_pending (arm-side bookkeeping); the wedge lived in
+    VcpuObject::run entry code outside the extracted surface --
+    no model byte changed, and the healed closures stand
+    verbatim.
+
+[5] ABI freeze:
+      bash tools/check-abi-freeze.sh
+    PASS (bound proof @ 3553a7e24ba7) (amendment-backed drift):
+        8 drifted row(s) covered by 1 new marker(s)
+    PASS: no manifest-touching commits since latest gated
+        manifest commit 3553a7e24ba7 -- provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen
+        provenance verified)
+    Zero frozen-surface bytes (VmExit::HaltResident encodes onto
+    the existing VCPU_RUN_EXIT_HALT kind with p0=1 -- same kind,
+    payload in a formerly-zero slot, the VmExit::Eoi precedent).
+
+[6] vmm_smoke check:
+      cargo +nightly-2026-09-02 check -p vmm_smoke \
+          --target x86_64-unknown-none --features w22-virtio-console
+    Finished; 3 warnings -- all pre-existing dead-code
+    (W24_REIRQ_MAX constant, W14Msix::reirq/reirq_tick fields);
+    zero warnings introduced by this lane's bytes.
+
+[7] Scoped pin suite (this lane's pins + the defect pins +
+    sibling lanes that anchor the same machinery):
+      cd /tmp && RUST_MIN_STACK=16777216 \
+          R01A_HOST_REPO_ROOT=<worktree> CARGO_TARGET_DIR=<isolated> \
+          cargo test --manifest-path \
+          <worktree>/kernel/tests/r01a-host/Cargo.toml --lib -- \
+          fix_w25_irq_kick_wedge
+      ... plus defect_f_irq_7 / ext-interrupt / w25_irq_delivery /
+      w25_sched_affinity filters
+    -> [tail appended in the LANE_HEAD commit]
+
+[8] Instrumentation hygiene: every probe/neuter that produced
+    the diagnosis carries ZERO bytes into the commit --
+    `git status` lists only kernel/src/vm.rs +
+    vmm_smoke/src/linux_leg.rs modifications besides this
+    lane's authored surfaces; space.rs/consumer.rs/linux_leg
+    DBG fields all reverted to HEAD (verified by diff before
+    commit).
