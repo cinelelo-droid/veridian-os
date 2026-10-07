@@ -4,8 +4,11 @@
 //! time -- TRACK-U checked: copy_file_range appeared nowhere
 //! in the guest corpus (the w25 family's file-content moves
 //! all rode read(2)/write(2) pairs; nr 326 was never called
-//! anywhere, and its six-argument register shape rode no
-//! persona door) -- inside the guest's own Linux kernel under
+//! anywhere -- the first claim scopes to the syscall itself:
+//! the r10/r8/r9 six-argument register shape already rode
+//! thirteen committed `*_sc6` persona doors, `w25pv_sc6`
+//! among them, which this lane's own uart.h credits) --
+//! inside the guest's own Linux kernel under
 //! the carrier. Evidence carried verbatim in
 //! `kernel/logs/w25-copy-file-range/carrier-release.host-smp1-m768.log`.
 //!

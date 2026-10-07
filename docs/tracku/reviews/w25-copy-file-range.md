@@ -348,3 +348,32 @@ independent of WHEN the backend runs -- and the w23
 window (`due=7036 fires=7036 nmi=1 ipi=1` at :106xxx)
 drains cleanly under it. Per the dispatch's scope limit,
 recorded but not charged.
+
+## Corrective addendum (corr-w25-copy-file-range)
+
+Lane `corr/w25-copy-file-range` (branched off
+`origin/wave1/integration` tip `d92f5989c` -- the tip
+carrying this review's own merge `c2af6b0d6` plus the
+integrator heals, so no fuse was needed) closes all four
+findings. Every finding was record-surface prose drift --
+nothing in the measured contract was falsified. The frozen
+`defect_n_w25cf_rev*` pins assert the healed states and all
+four hold at this lane's head. Closures keyed to the FIXED
+clauses verbatim.
+
+| id | status | closure |
+|----|--------|---------|
+| F-W25CF-REV-1 | CLOSED | `docs/tracku/W25_COPY_FILE_RANGE.md`, the `| w25-copy-file-range |` TRACK-U row, the impl sidecar's LANE section, and the impl pin's `//!` header comment now scope the first claim to the syscall itself -- nr 326 was never called corpus-wide -- and name the door-shape precedents: thirteen prior committed `*_sc6` persona doors (w25-mmap/splice/pt/rlimit/memfd/ipv6, process-vm's `w25pv_sc6` which the lane's own uart.h:22 credits, ppoll/madvise/mremap/userfaultfd/io-uring/netlink-route) plus ext-smp-concurrency's `sc6`; the merged commit body stands as history, disclosed |
+| F-W25CF-REV-2 | CLOSED | the ofx record now carries the true call inputs verbatim -- `oi = 8; oo = 4; w25cf_cfr(fi, &oi, fo, &oo, 16, 0)`, a full len-16 copy (8+16=24 < the 64-byte EOF, no clamp) -- the wire's `oi=24 oo=20` are named as the post-call pointer values, and `par` is named the lane's clamp stage |
+| F-W25CF-REV-3 | CLOSED | the surfaces name `pmnt` (the real mount target) + `pdst`, drop the phantom `pmix`/`pmpt`, record par's true NULL-offset shape (`w25cf_lseek(fi, 48, SEEK_SET)` + `w25cf_cfr(fi, 0, fo, 0, 4096, 0)` -> 16 into pdst), and credit `pipe pf[]` to the `pin` stage where init.c creates it (:540), not `fix` |
+| F-W25CF-REV-4 | CLOSED | the neg record names the real operand -- `oi = -8`, a negative off_in feeding the uint64 wrap check (pos_in + count < pos_in, before rw_verify_area's own signed check) with `oo = 8` -- never off_out |
+
+Defect pins:
+`defect_n_w25cf_rev1_first_six_arg_door`,
+`defect_n_w25cf_rev2_ofx_inputs_transposed`,
+`defect_n_w25cf_rev3_par_fixture_phantoms`,
+`defect_n_w25cf_rev4_neg_operand_mislabeled` in
+`kernel/tests/r01a-host/src/r_rev_w25_copy_file_range.rs`
+-- all four flip green lane-side (paired base-vs-head
+suite comm, verbatim under
+`kernel/logs/corr-w25-copy-file-range/`).

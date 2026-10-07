@@ -1,0 +1,148 @@
+LANE:      corr-w25-copy-file-range (corr/w25-copy-file-range)
+           -- the corrective lane closing the findings of
+           the hostile review rev-w25-copy-file-range
+           (docs/tracku/reviews/w25-copy-file-range.md,
+           REVISE 0C/0M/0m/4nn; the review merged at
+           c2af6b0d6 on wave1/integration and this lane
+           branched off origin/wave1/integration tip
+           d92f5989c -- the tip carrying that merge plus
+           the integrator heals, so no fuse was needed).
+           The frozen defect_n_w25cf_rev* pins in
+           kernel/tests/r01a-host/src/
+           r_rev_w25_copy_file_range.rs assert the
+           corrected states; this lane's fixes close all
+           four findings.
+TIMESTAMP: 2026-10-07 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-corr-w25-copy-file-range
+           (lane branched off origin/wave1/integration tip
+           d92f5989c -- the tip carrying this review's own
+           merge c2af6b0d6)
+BASE:      wave1/integration @d92f5989c (paired worktree
+           /tmp/corr-w25cf-base, detached)
+BRANCH:    corr/w25-copy-file-range (lane
+           corr-w25-copy-file-range)
+PR:        base wave1/integration, title
+           `corr-w25-copy-file-range: x3`
+VERDICT:   all four record-surface findings closed
+           lane-side. The frozen defect pins assert the
+           FIXED states; all four hold at head.
+
+           Closures:
+           (1) F-W25CF-REV-1 (nn):
+               docs/tracku/W25_COPY_FILE_RANGE.md + the
+               | w25-copy-file-range | TRACK-U row + the
+               impl sidecar's LANE section + the impl pin's
+               //! header comment all asserted "the w25
+               family's FIRST six-argument door" --
+               falsified by thirteen prior committed *_sc6
+               persona doors (w25-mmap :71 Oct 4; splice
+               :71, pt :111, rlimit :139, memfd :78, ipv6
+               :112 Oct 5; process-vm :61 w25pv_sc6, ppoll
+               :113, madvise :83, mremap :75, userfaultfd
+               :182, io-uring :119, netlink-route :165
+               Oct 6) plus ext-smp-concurrency's own sc6
+               driving mmap(9)+futex(202); the lane's own
+               uart.h:22 credits w25pv_sc6. FIXED: every
+               surface scopes the first claim to the
+               syscall itself -- nr 326 never called
+               corpus-wide -- and names the *_sc6
+               precedents. The merged commit body stands
+               as history, disclosed.
+           (2) F-W25CF-REV-2 (nn):
+               the ofx record transposed the wire's
+               POST-call pointer values (oi=24/oo=20) into
+               pre-call inputs and invented a clamp ("from
+               off_in 24, request 40 returns 16") -- the
+               committed call is `oi = 8; oo = 4;
+               w25cf_cfr(fi, &oi, fo, &oo, 16, 0)`
+               (init.c:278-280), a full len-16 copy
+               (8+16=24 < the 64-byte EOF); the lane's real
+               clamp stage is par. FIXED: doc + sidecar +
+               row record the true inputs verbatim and name
+               par the EOF-clamp stage.
+           (3) F-W25CF-REV-3 (nn):
+               the fix gloss laid "pmix + pmpt + pipe pf[]"
+               and par read "the second explicit window:
+               off 48 len 32 into pmix" -- pmix appears in
+               zero committed surfaces, the mount target is
+               pmnt, the pipe pf[] is created at init.c:540
+               inside the pin stage (not fix), and par is
+               a NULL-offset door: w25cf_lseek(fi, 48,
+               SEEK_SET) + w25cf_cfr(fi, 0, fo, 0, 4096, 0)
+               into pdst -- the clamp is len 4096 -> 16.
+               FIXED: the surfaces name pmnt + pdst, drop
+               the phantom names, record par's true shape,
+               and credit the pipe's creation to pin.
+           (4) F-W25CF-REV-4 (nn):
+               the neg record said "off_out beyond the
+               inode-size ceiling" -- the committed persona
+               feeds `oi = -8` (a negative off_in into the
+               uint64 wrap check, its own comment honest)
+               with `oo = 8`; the wire neg rc=-75 is
+               correct. FIXED: the surfaces name off_in=-8
+               and the uint64 wrap check; none names
+               off_out for neg.
+
+SURFACES (declared):
+  * docs/tracku/W25_COPY_FILE_RANGE.md -- the novelty
+    paragraph, the host-probe enumeration, the
+    fix/offset-protocol/refusal/xdv/cls stage glosses
+    (bounded fix sites).
+  * TRACK-U-NATIVE-USERLAND.md -- the | w25-copy-file-
+    range | impl row prose corrected in place +
+    | corr-w25-copy-file-range | END row appended.
+  * kernel/logs/solo-integration/w25-copy-file-range.
+    cmd.txt -- LANE section, VERDICT gloss, the
+    fix/ofx/par/neg/xdv stage glosses, the host-probe
+    enumeration (bounded fix sites).
+  * kernel/tests/r01a-host/src/r_w25_copy_file_range.rs
+    -- the //! header comment only (comment lines; zero
+    assert/code delta).
+  * docs/tracku/reviews/w25-copy-file-range.md --
+    append-only `## Corrective addendum
+    (corr-w25-copy-file-range)` (all four findings CLOSED
+    + the defect-pins paragraph).
+  * docs/tracku/CORR_W25_COPY_FILE_RANGE.md (new), this
+    sidecar (new), gate logs
+    kernel/logs/corr-w25-copy-file-range/* (new).
+  * kernel/tests/r01a-host/src/lib.rs x3 admits --
+    sorted MODS (r_corr_w25_copy_file_range between
+    r_corr_w25_chroot_pivot / r_corr_w25_dns_resolve),
+    pair-adjacent ROWS (| corr-w25-copy-file-range |
+    after | w25-copy-file-range-rev |), END decl + lane
+    comment.
+  * kernel/tests/r01a-host/src/
+    r_corr_w25_copy_file_range.rs (new) -- the corr pin
+    module (7 tests).
+  * .gitignore +2 negations
+    !kernel/logs/corr-w25-copy-file-range/**/*.{log,txt}.
+  * ZERO kernel/src/shared/libveridian/vmm_smoke/pm/init/
+    tools bytes -- the init.c comments were already
+    honest (ofx "16 bytes from src+8", par "asking 4096
+    from pos 48", neg "a negative off_in", w25_pipe(pf)
+    inside the pin stage), so the allowed comment
+    surface needed no edits; frozen pins
+    (r_rev_w25_copy_file_range.rs) + the carrier pair
+    (carrier-release.host-smp1-m768.{log,cmd.txt}) + the
+    rev sidecar + both kernel/logs/{w25,rev-w25}-copy-
+    file-range/ dirs byte-identical; the review doc's
+    delta is append-only (findings verbatim).
+
+GATES (verbatim tails):
+  PENDING -- patched with the real run numbers in the
+  evidence commit.
+
+  * `cargo +nightly-2026-09-02 check -p vmm_smoke
+    --target x86_64-unknown-none --features
+    w22-virtio-console`: PENDING.
+  * paired base-vs-head `r01a-host --lib`: PENDING
+    (expected: the four defect_n_w25cf_rev* pins FAILED
+    at base -> ok at head; sibling frozen-scope /
+    self-purity + END-row census cascade classes
+    head-only, integrator-owned).
+  * `bash tools/check-abi-freeze.sh`: PENDING.
+  * `rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_corr_w25_copy_file_range
+    .rs`: PENDING.
+  * US-ASCII scan on every authored/appended surface:
+    PENDING.

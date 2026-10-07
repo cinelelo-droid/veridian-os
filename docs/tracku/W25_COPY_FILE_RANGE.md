@@ -20,10 +20,17 @@ read/write pairs, and the kernel-side copy contract (the
 per-call offset-pointer protocol, the same-inode overlap
 refusals, the EXDEV superblock bound, the mode/fd-state
 EBADF taxonomy, the len-0/eof no-ops) was never measured.
-It is also the FIRST six-argument syscall any w25 lane
-doors on: nr 326's arg4..arg6 ride r10/r8/r9, so the lane
-header re-declares the full `w25cf_sc6` register window
-rather than reusing the 3-arg `w25_sc3` helper.
+nr 326's arg4..arg6 ride r10/r8/r9, a door shape thirteen
+prior committed `*_sc6` persona doors already ride
+(w25-mmap, splice, pt, rlimit, memfd, ipv6, process-vm's
+`w25pv_sc6`, ppoll, madvise, mremap, userfaultfd,
+io-uring, netlink-route, plus ext-smp-concurrency's `sc6`);
+the lane's own `w25-copy-file-range-uart.h` credits
+`w25pv_sc6` as the shape's precedent. The first claim
+scopes to the syscall itself -- copy_file_range was never
+called corpus-wide before this lane -- so the lane header
+re-declares the full `w25cf_sc6` register window rather
+than reusing the 3-arg `w25_sc3` helper.
 
 The persona is the w25-family shape: one static `-nostdlib`
 binary packed as a standalone initramfs (no busybox), the
@@ -42,8 +49,9 @@ f_pos and advance the passed pointers; a second O_RDWR OFD
 on the same inode takes a non-overlapping copy past EOF --
 rc=32, oi 0->32, oo 128->160, byte-identical; the same
 inode's overlapping window and the same-fd NULL-NULL call
-are both -EINVAL; off_out beyond the inode ceiling is
--EOVERFLOW; flags!=0 is -EINVAL; a bad offset pointer is
+are both -EINVAL; a negative off_in is
+-EOVERFLOW (the uint64 wrap check); flags!=0 is -EINVAL;
+a bad offset pointer is
 -EFAULT; O_APPEND fd_out, O_RDONLY fd_in, O_WRONLY fd_out,
 and a closed fd are all -EBADF; a pipe end and /dev/null
 as either fd are -EINVAL; a directory as either fd is
@@ -59,20 +67,24 @@ and teardown's unop count grows to 10.
 The lane proves the whole contract honestly:
 
 - **The identity + fixture probes.** `ini` records pid=1
-  ppid=0 (the persona IS /init). `fix` lays `psrc` (64
-  bytes of pattern) + `pdst` + `pmix` + `pmpt` (the tmpfs
-  mount point) + the pipe `pf[]`, opens `fi` O_RDONLY,
-  `fo` O_RDWR on pdst, `frw` O_RDWR on psrc; w=64 confirms
-  the pattern write.
+  ppid=0 (the persona IS /init). `fix` creates `pdir` and
+  `pmnt` (the tmpfs mount target) and writes `psrc` (64
+  bytes of pattern) plus the empty `pdst`, opens `fi`
+  O_RDONLY, `fo` O_RDWR on pdst, `frw` O_RDWR on psrc;
+  w=64 confirms the pattern write. (The pipe `pf[]` is
+  created later, inside the `pin` stage.)
 - **The offset protocol.** `nul` copy_file_range(fi, NULL,
   fo, NULL, 64, 0) returns 64 and BOTH f_pos advance
   (pa=64 pb=64 via lseek CUR). `ofx` passes explicit
-  offsets oi=24/oo=20: rc=16 (clamped at psrc's 64-byte
-  EOF -- from off_in 24, request 40 returns 16), the fd
-  positions stay frozen at pa=64 pb=64 while the passed
-  pointers carried the copy, eq=1 on the byte compare.
-  `par` copies from off 48 len 32 into pmix: rc=16 (the
-  second clamp), pa=64 on the untouched source.
+  offsets oi=8/oo=4 with len 16: rc=16, a full copy -- the
+  fd positions stay frozen at pa=64 pb=64 while the kernel
+  advances the PASSED offset pointers (the wire's
+  oi=24 oo=20 fields are their post-call values), eq=1 on
+  the byte compare. `par` is the NULL-offset EOF clamp:
+  the persona lseek's `fi` to 48 and calls cfr(fi, NULL,
+  fo, NULL, 4096, 0) into `pdst`; the 4096 request clamps
+  at the 64-byte EOF to rc=16 and `fi`'s f_pos rides to
+  EOF -- pa=64.
 - **The no-ops.** `eof` rc=0 with fd_in's pointer at the
   EOF boundary; `zln` rc=0 len=0 and pa=64 unmoved.
 - **The same-inode trio.** `sam` cfr(fi,&oi,frw,&oo,32,0)
@@ -81,20 +93,20 @@ The lane proves the whole contract honestly:
   oi=0 oo=16: -EINVAL (ranges overlap). `snf`
   cfr(frw,0,frw,0,32,0): -EINVAL (same fd, NULL-NULL
   shares one f_pos).
-- **The refusal taxonomy.** `neg` -EOVERFLOW (off_out
-  beyond ceiling), `efl` -EINVAL (flags=1), `efa` -EFAULT
-  (bad off_in pointer), `app`/`rir`/`row`/`clo` -EBADF
+- **The refusal taxonomy.** `neg` -EOVERFLOW (a negative
+  off_in=-8, the uint64 wrap check), `efl` -EINVAL
+  (flags=1), `efa` -EFAULT (bad off_in pointer), `app`/`rir`/`row`/`clo` -EBADF
   (O_APPEND fd_out / O_RDONLY fd_in / O_WRONLY fd_out /
   closed fd), `pin`/`pou`/`nre` -EINVAL (pipe end, pipe
   out, /dev/null), `dir`/`dro` -EISDIR (directory fd_in /
   fd_out).
 - **The superblock bound.** `xdv` mounts a fresh tmpfs on
-  pmpt (mrc=0), copies fi->fd inside it, then crosses
+  pmnt (mrc=0), copies fi->fd inside it, then crosses
   source tmpfs (initramfs rootfs) into the new mount:
   rc=-EXDEV; xr=8 records the successful same-sb copy
   length inside the mount.
 - **The teardown + ledger.** `cls` unlinks both mounts'
-  files, umount2's pmpt, unlinks the rootfs files, rmdir's
+  files, umount2's pmnt, unlinks the rootfs files, rmdir's
   both dirs, closes fi/fo/frw: u=10. `cnt` cf=22 io=51
   mt=2 -- twenty-two copy_file_range calls, fifty-one
   auxiliary io syscalls, two mounts. `all` re-derives
