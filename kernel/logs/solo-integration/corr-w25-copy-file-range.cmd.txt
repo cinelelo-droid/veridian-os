@@ -129,20 +129,71 @@ SURFACES (declared):
     delta is append-only (findings verbatim).
 
 GATES (verbatim tails):
-  PENDING -- patched with the real run numbers in the
-  evidence commit.
-
   * `cargo +nightly-2026-09-02 check -p vmm_smoke
     --target x86_64-unknown-none --features
-    w22-virtio-console`: PENDING.
-  * paired base-vs-head `r01a-host --lib`: PENDING
-    (expected: the four defect_n_w25cf_rev* pins FAILED
-    at base -> ok at head; sibling frozen-scope /
-    self-purity + END-row census cascade classes
-    head-only, integrator-owned).
-  * `bash tools/check-abi-freeze.sh`: PENDING.
+    w22-virtio-console`: PASS (Finished `dev` profile
+    in 21.73s; 3 pre-existing warnings).
+  * `cargo +nightly-2026-09-02 check -p init`: PASS
+    (Finished `dev` profile in 13.47s; 2 pre-existing
+    warnings).
+  * scoped pin run `--lib w25_copy_file_range::`
+    (RUST_MIN_STACK=16777216 + R01A_HOST_REPO_ROOT=<wt>
+    + isolated CARGO_TARGET_DIR, cd /tmp): preliminary
+    31 passed / 1 failed (corr_bookkeeping -- the gate
+    logs not yet landed), recorded 32 passed / 0 failed
+    in 0.72s post-evidence: all four defect_n_w25cf_rev*
+    pins ok at head, all seven r_corr_w25_copy_file_range
+    pins ok, impl + rev w25cf pins ok.
+  * paired base-vs-head `r01a-host --lib`
+    (RUST_MIN_STACK=16777216 + R01A_HOST_REPO_ROOT=<wt>
+    + isolated CARGO_TARGET_DIR, cd /tmp):
+    base d92f5989c (/tmp/corr-w25cf-base): 11826 passed,
+      931 failed, 19 ignored (1652.28s).
+    head b929824ad (this lane): 11820 passed, 944
+      failed, 19 ignored (1282.85s).
+    comm attribution (kernel/logs/
+    corr-w25-copy-file-range/suite-failed-diff.txt):
+      base-only (healed by this lane), 4:
+        r_rev_w25_copy_file_range::tests::defect_n_w25cf_rev1_first_six_arg_door
+        r_rev_w25_copy_file_range::tests::defect_n_w25cf_rev2_ofx_inputs_transposed
+        r_rev_w25_copy_file_range::tests::defect_n_w25cf_rev3_par_fixture_phantoms
+        r_rev_w25_copy_file_range::tests::defect_n_w25cf_rev4_neg_operand_mislabeled
+      head-only (sibling frozen-scope/self-purity walls
+        seeing the new MODS/ROWS/END-row/lib.rs bytes +
+        merge-cascade/bookkeeping census classes,
+        integrator-owned, sanctioned -- the same classes
+        corr-w25-statx recorded), 17:
+        twelve sibling w25 corr_scope_* walls +
+        r_corr_ext_smp_pins::corr_scope_declared_surfaces,
+        r_sweep_ext_virtq::scope_declared_surfaces,
+        r_rev_w16_unsafe_docs::bookkeeping,
+        r_rev_w25_statx::merge_cascade_healed, and this
+        lane's own corr_bookkeeping -- which flips on
+        this evidence commit itself (own pins
+        r_corr_w25_copy_file_range::* green at head 7/7
+        on the recorded re-run). The w10 census pair is
+        red at base AND head (ambient, re-armed by the
+        base's own heal commit) -- not in the comm.
+        defect flips scoped in defect-flip-scoped.txt.
+  * `bash tools/check-abi-freeze.sh`: PASS -- all 74
+    manifest-touching transition(s) since latest gated
+    manifest commit 3bb2feb4a4e3 amendment-covered;
+    frozen surface identical to committed manifest
+    (regen provenance verified) -- record surfaces +
+    comment-only prose edits carry no ABI bytes.
   * `rustfmt --edition 2021
     kernel/tests/r01a-host/src/r_corr_w25_copy_file_range
-    .rs`: PENDING.
+    .rs`: clean.
   * US-ASCII scan on every authored/appended surface:
-    PENDING.
+    clean (pin file, corr doc, this sidecar, review
+    addendum, lane doc, impl sidecar, impl pin header;
+    TRACKER + lib.rs + .gitignore added lines all
+    ASCII).
+
+--- GATE TAILS ---
+  The head-leg suite log records corr_bookkeeping red:
+  the gate logs land on this same evidence commit, so
+  the bookkeeping pin flips on it -- the recorded
+  scoped re-run above shows 7/7 green. The committed
+  head carries this same tree plus the gate logs +
+  this sidecar's gate-numbers patch.
