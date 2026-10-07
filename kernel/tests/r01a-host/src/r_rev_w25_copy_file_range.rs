@@ -395,7 +395,7 @@ mod tests {
     fn stage_span_dual_sha_honest() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4085",
+            "limit: 4087", /* heal (integrator, w25-handle-at union tip): armed literal superseded 4085 -> 4087 at the w25ha FEATURED re-measure (182 PT_LOAD 154+17+11 = demand 199, sha f780087f on the merged tree) */
             "Re-aim (w25-copy-file-range, FEATURED re-measure)",
             "Re-aim (w25-copy-file-range union, FEATURED re-measure)",
             "175 PT_LOAD pages (148+16+11) = demand 192",
