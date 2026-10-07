@@ -15054,6 +15054,40 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // al/fr/mp/ch door-call tallies.
     static W25PK_CTRS: [AtomicU64; 37] = [const { AtomicU64::new(0) }; 37];
     static W25PK_STAGES: &str = "ini gpd afl aiv alm afx aw1 aw2 aw3 axh af1 mpn mp0 mpa mpu mpz mpg mpb mpv mpo mpw mpi mpq mpr fr0 frd f16 f9n fun mpf inh cnt all";
+    // W25 (kcmp): per-stage census -- one fn-scoped static
+    // per emitted `w25kp <stage>` mark, riding the w25pe
+    // convention: AtomicU64 statics stay OFF the pop_avail
+    // faulting chain, plus the cnt ledger's verbatim
+    // kc/ep/op/ch door-call tallies. (The dispatch tag
+    // `w25kc` collided with w25-keyctl's live census; the
+    // wire rides `w25kp` -- see tools/linux-guest/src/
+    // w25-kcmp-init.c's NOTE.)
+    static W25KP_CTRS: [AtomicU64; 36] = [const { AtomicU64::new(0) }; 36];
+    static W25KP_STAGES: &str = "ini dck slf frk fvm fif ffs fsh fio fsv cln cvm cif cfs csh cio csv fdl ded bty bix eph epm ept epn epc epb epe epx epz cnt all";
+    // One shared prefix-scan arm for both uart sites (the
+    // w25-kcmp fence squeezed the graft under a helper: the
+    // line scan + cnt ledger live once here, the two arms are
+    // bare calls).
+    fn w25kp_arm(line: &str, ctrs: &[AtomicU64; 36],
+                 stages: &str) {
+        if let Some(p) = line.find("w25kp ") {
+            let rest = &line[p + 6..];
+            for (i, name) in stages.split(' ').enumerate() {
+                if rest.starts_with(name)
+                    && rest.as_bytes().get(name.len()) == Some(&b' ')
+                {
+                    ctrs[i].fetch_add(1, Ordering::Relaxed);
+                    break;
+                }
+            }
+            if rest.starts_with("cnt ") {
+                ctrs[32].fetch_add(w25qc_dec_field(line, " kc="), Ordering::Relaxed);
+                ctrs[33].fetch_add(w25qc_dec_field(line, " ep="), Ordering::Relaxed);
+                ctrs[34].fetch_add(w25qc_dec_field(line, " op="), Ordering::Relaxed);
+                ctrs[35].fetch_add(w25qc_dec_field(line, " ch="), Ordering::Relaxed);
+            }
+        }
+    }
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -21534,6 +21568,8 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                                 W25PK_CTRS[36].fetch_add(w25qc_dec_field(uart.line(n), " ch="), Ordering::Relaxed);
                                             }
                                         }
+                                        w25kp_arm(uart.line(n), &W25KP_CTRS,
+                                                  W25KP_STAGES);
                                         print("[guest] ");
                                         print(uart.line(n));
                                         if !uart.line(n).ends_with('\n') {
@@ -28943,6 +28979,8 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 W25PK_CTRS[36].fetch_add(w25qc_dec_field(uart.line(uart.pending()), " ch="), Ordering::Relaxed);
             }
         }
+        w25kp_arm(uart.line(uart.pending()), &W25KP_CTRS,
+                  W25KP_STAGES);
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -33103,6 +33141,26 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(W25PK_CTRS[35].load(Ordering::Relaxed));
     print(" ch=");
     print_u64(W25PK_CTRS[36].load(Ordering::Relaxed));
+    print("\n");
+
+    // W25 (kcmp): the kcmp(2) leg's census -- every `w25kp
+    // <stage>` mark counted, plus the cnt ledger's verbatim
+    // kc/ep/op/ch door-call tallies.
+    print("[vmm_smoke] w25kp done:");
+    for (i, name) in W25KP_STAGES.split(' ').enumerate() {
+        print(" ");
+        print(name);
+        print("=");
+        print_u64(W25KP_CTRS[i].load(Ordering::Relaxed));
+    }
+    print(" kc=");
+    print_u64(W25KP_CTRS[32].load(Ordering::Relaxed));
+    print(" ep=");
+    print_u64(W25KP_CTRS[33].load(Ordering::Relaxed));
+    print(" op=");
+    print_u64(W25KP_CTRS[34].load(Ordering::Relaxed));
+    print(" ch=");
+    print_u64(W25KP_CTRS[35].load(Ordering::Relaxed));
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged
