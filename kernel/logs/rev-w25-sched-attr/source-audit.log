@@ -1,0 +1,142 @@
+================================================================
+rev-w25-sched-attr -- hostile source audit (re-derivation trail)
+================================================================
+Contract source: /home/ubuntu/brief_rev_w25_sched_attr.txt was
+ABSENT on this box; the dispatch's named sibling
+(docs/tracku/reviews/w25-close-range.md +
+r_rev_w25_close_range.rs + the close-range sidecar) is ALSO
+absent -- no rev-w25-close-range artifacts exist on
+wave1/integration tip 0cc1cbb1d and no
+origin/rev/w25-close-range branch exists. Substitute
+contract: the merged rev-w25-mempolicy sibling (merged at
+2dcf8d5df; doc + pin file + sidecar + evidence dir read via
+git show origin/wave1/integration:...) -- disclosed in the
+review doc + PR body per the recovery convention.
+
+MERGE IDENTITY:
+  0cc1cbb1d -- two-parent merge (parents 8c36d0a9b +
+  5fbd5874a), commit message records "# Conflicts:" in
+  .gitignore/TRACK-U/init/src/loader.rs/kernel/tests/
+  r01a-host/src/lib.rs/vmm_smoke/src/linux_leg.rs.
+  Merge window (git diff 8c36d0a9b 0cc1cbb1d): 17 files,
+  +292522/-1. ZERO kernel/src/shared/libveridian/pm bytes
+  (name-only diff filtered). Window contents: .gitignore,
+  TRACK-U row, loader.rs mega-line graft, lib.rs admits,
+  linux_leg.rs union graft, persona sources, doc, evidence,
+  pins.
+
+CARRIER LOG (kernel/logs/w25-sched-attr/carrier-release.
+host-smp1-m768.log):
+  sha256 re-hashed on this box:
+    b20e3eadaadb4722f05300551b1fa4239c27957c68f57a09b81902c8828b88c8
+  == the recorded iter1_log_sha256 in
+  carrier-release.host-smp1-m768.cmd.txt. 155,060 lines.
+  Companion cmd.txt: iter1_terminal_marker=observed,
+  marker_misses=0, exit_status=0.
+  timeout1 witness present + hashed:
+    carrier-release.host-smp1-m768.timeout1.log sha256
+    1f0d0f258c... (the 900s mid-teardown attempt; the
+    2400s re-run carried the census echo).
+  All 66 `w25at` stage marks singleton + ok=1 (grep -c per
+  name, exact token match "w25at <stage> "). `w25at all`
+  presence list 38 names; `w25at all+` 27 names
+  (65 enumerated: the aggregate excludes itself). Sidecar
+  line-cites (:33090 ini .. :155048 done, :155060 exit) all
+  land verbatim.
+
+CENSUS MACHINERY (vmm_smoke/src/linux_leg.rs merged union):
+  static W25AT_STAGES: &str = "ini gdf ... cls cnt all"
+    (66 names packed blob, :15035)
+  static W25AT_CTRS: [AtomicU64; 70] (:15034 -- 66 stage
+    counters + sa/ga/fx/ch ledger tallies at 66..69)
+  union-both graft: W25CR_CTRS[26]/W25CR_STAGES intact at
+    :15033-34; arm sites :21472 (w25cr THR-line) + :21486
+    (w25at THR-line) + :28864 (w25cr tail) + :28878 (w25at
+    tail); done prints w25cr :33003 then w25at :33017+
+    (loop-driven, strictly after w25mp).
+  w25qc_dec_field reused (31 refs); no let-mut census
+    locals in the arm code.
+  Census honesty: done-line has exactly 70 fields; every
+    stage field =1; ledger sa=45 ga=35 fx=12 ch=1.
+  `all+` can never alias: the arm keys "all " (space-
+    terminated); the wire carries `w25at all+` uncounted --
+    honest by design.
+
+GUEST IDENTITY: uname on the wire reads "Linux version
+  6.6.14-0-virt (buildozer@build-3-19-x86_64) #1-Alpine SMP
+  PREEMPT_DYNAMIC Fri, 26 Jan 2024" (carrier :7249). The
+  lane's authored surfaces agree -- NO "7.1.13"/"buildroot"
+  claims anywhere (grep -rn over doc/init.c/uart.h/
+  sidecar/probe/TRACK-U: zero hits). The F-W25MP-REV-1
+  provenance class does NOT apply.
+
+FIRSTNESS: the door was never CALLED pre-merge -- zero
+  sched_setattr/sched_getattr call sites and no nr-314/315
+  syscall sites anywhere in the pre-merge corpus.
+  BUT the names ARE mentioned (docs/tracku/W25_SCHED.md
+  :202/:204/:232; tools/linux-guest/src/w25-sched-uart.h
+  :61 -- the sidecar's own line-36 citation). The lane's
+  "grep-verified zero hits" phrasing is falsified --
+  F-W25AT-REV-4.
+
+CONFLICT-MARKER AUDIT (merge tree):
+  grep -nE '^(<{7}|={7}|>{7}|\|{7})' over the tree: the ONLY
+  cluster is .gitignore :2072-2096 (to EOF) --
+  `<<<<<<< HEAD`, `||||||| 7db54d663`, `=======`,
+  `>>>>>>> 5fbd5874a454b32c9b8432787fe967414d95f40c`. Both
+  sides' negation content survived inside the markers; the
+  file still parses and the negations function
+  (git check-ignore -v on kernel/logs/w25-sched-attr/*
+  reports unignored). Committed diff3 residue --
+  F-W25AT-REV-1 (F-W25EF-REV-1 class).
+
+ROWS/MODS/END seats (kernel/tests/r01a-host/src/lib.rs):
+  MODS: "r_w25_sched_attr" sorted between
+    "r_w25_sched_affinity" and "r_w25_scm_rights" (:12559).
+  ROWS: "| w25-sched-attr |" sorted between
+    "| w25-sched-affinity |" and "| w25-scm-rights |"
+    (:13696).
+  END decl: `pub mod r_w25_sched_attr;` is the FINAL decl
+    in lib.rs (no trailing newline) -- the END decl claim
+    holds.
+  (Ambient, not attributed: "| w25-signalfd |" appears
+    twice in ROWS (:13708/:13711) -- identical at the merge
+    parent 8c36d0a9b and lane tip 5fbd5874a, so not this
+    merge's doing; likewise | audit-merge-24 |,
+    | corr-w2-choreo-pool-headroom |,
+    | rev-w5-sharedframe-nested |, | w5-sharedframe-nested |.)
+  expected_count arm: init/src/loader.rs live-recounts to
+    5292 == the armed 5_292 cell (TRACK-U claim honest).
+
+IMPL PINS (kernel/tests/r01a-host/src/r_w25_sched_attr.rs):
+  8 tests, all green on the merged tip (scoped run:
+  `cargo test --lib r_w25_sched_attr` -> 8 passed, 13147
+  filtered). Pin internals verified honest: machinery
+  asserts (blob + [AtomicU64;70] + 2-site arm + dec_field
+  reuse + done-after-w25mp) all present in the merged
+  linux_leg.rs; the census-honest pin's field recount
+  matches the wire; the guest_init_wired pin's literals
+  (66 stage names, nrs, fork/wait4 legs, pack wiring) are
+  all real.
+
+US-ASCII: all authored files byte-clean (init.c, uart.h,
+  pack.sh, W25_SCHED_ATTR.md, r_w25_sched_attr.rs,
+  sidecar, host-probe.log, dry-run.out/.strace, carrier
+  .cmd.txt). The two carrier .log files carry 394 non-ASCII
+  bytes each -- the VERIDIAN KERNEL's own UTF-8 boot output
+  (U+2713 checkmarks, U+00D7 multiplication signs) captured
+  on the wire; identical byte histogram in both logs;
+  ambient, not authored.
+
+rustfmt: `rustfmt --edition 2021 --check
+  kernel/tests/r01a-host/src/r_w25_sched_attr.rs` -> clean.
+
+STAGE-NARRATIVE SCRAMBLES (F-W25AT-REV-2): every slip
+  itemized in the review doc -- the code and the wire are
+  honest; only the prose/comment layer is wrong.
+
+UNION ELF (F-W25AT-REV-3): see elf-remeasure.txt -- the
+  recorded sha/demand/baseline are the lane tip's measure
+  and mempolicy's parent, transposed; the true union is
+  189/208 at merged tip (sha 542c4393..), +1 vs parent
+  188/207, fence-exact held at the limit.

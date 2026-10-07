@@ -1,0 +1,55 @@
+================================================================
+rev-w25-sched-attr -- persona + pack determinism re-run
+================================================================
+Persona rebuild (verbatim sidecar recipe):
+  LC_ALL=C gcc -static -nostdlib -ffreestanding
+    -fno-stack-protector -fno-pie -no-pie -Os -Wall -Wextra
+    -o /tmp/w25at-pack/init
+    tools/linux-guest/src/w25-sched-attr-init.c
+  -> rc=0; warnings are the ambient unused-static-fn set in
+     the frozen w25-proc-uart.h (w25_ln_hex8, w25_nanosleep,
+     w25_execve, w25_dup2, ...), same class the sidecar
+     records.
+  init sha256:
+    d1c4298cb6f7b2edf203caad332b40ff0626c9defddb5ad42e791d3186bfffc3
+  BYTE-EXACT vs the sidecar's recorded init sha
+  (d1c4298c..) and vs the pack script's own rebuilt
+  staging binary.
+
+Pack re-run (verbatim):
+  LC_ALL=C tools/linux-guest/pack-w25-sched-attr-initramfs.sh
+    /tmp/w25at-pack2/initramfs.cpio
+  -> rc=0; "[w25at-sched-attr] packed /init 19480 bytes,
+     wrote ... (20992 bytes)"; member list init + dev/ +
+     dev/{console,null,ttyS0,zero} + proc/ + sys/.
+  cpio sha256:
+    a2aaf552cef9d9e5bf4c41be7e57b9fddcc98680a3e75a1373eea7ae6ead534e
+  BYTE-EXACT vs the sidecar's recorded pack sha
+  (a2aaf552..).
+  The committed kernel/payloads/linux/initramfs.cpio is a
+  different stock payload (sha cd4d0416..) and is not
+  modified -- matches the pack script's comment.
+
+bzImage kallsyms probe (the lane's "kallsyms-verified real
+doors" claim -- mempolicy's box could not extract a
+compression stream; this bzImage carries a gzip stream at
+byte offset 16057, decompressed to a 33,856,000-byte
+vmlinux):
+  strings over the decompressed image:
+    __x64_sys_sched_getattr        present
+    __x64_sys_sched_setattr        present
+    sched_attr_copy_to_user        present
+    init_dl_bw                     present
+    sched_dl_entity                present
+    "SCHED_DEADLINE"               present
+  -> the committed 6.6.14-0-virt payload carries real
+     sched_setattr/sched_getattr bodies and the DEADLINE
+     machinery; the lane's kallsyms claim re-derives TRUE.
+
+bzImage boot banner (file(1) header parse):
+  "Linux kernel x86 boot executable bzImage, version
+   6.6.14-0-virt (buildozer@build-3-19-x86_64) #1-Alpine"
+  -- consistent with the wire uname; NO "7.1.13" or
+  "buildroot" claim anywhere on the lane's authored
+  surfaces (the F-W25MP-REV-1 provenance class does not
+  apply to this lane).

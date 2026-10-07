@@ -2094,3 +2094,5 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w25-sched-attr/**/*.log
 !kernel/logs/w25-sched-attr/**/*.txt
 >>>>>>> 5fbd5874a454b32c9b8432787fe967414d95f40c
+!kernel/logs/rev-w25-sched-attr/**/*.log
+!kernel/logs/rev-w25-sched-attr/**/*.txt
