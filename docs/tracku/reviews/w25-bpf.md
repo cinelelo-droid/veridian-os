@@ -482,3 +482,31 @@ ride the same chain the prior merge had just un-narrowed; a
 plausible self-inflicted margin loss the record never weighs.
 Four record fabrications ride alongside. Nothing here
 contaminates the committed featureless evidence path.
+
+## Corrective addendum (corr-w25-bpf)
+
+Lane `corr-w25-bpf` (branch `corr/w25-bpf` off
+`origin/wave1/integration` tip `b8a917b97`, the tip
+carrying this review's merge + the integrator heal)
+closed all five findings. Zero edits to the `defect_*`
+assertions in `kernel/tests/r01a-host/src/r_rev_w25_bpf.rs`
+and zero edits to this doc's findings (this section is
+append-only). The two green pins the F-1 heal legitimately
+broke (`census_machinery_intact` here,
+`machinery_intact_at_tip` in `r_w25_bpf.rs`) were re-aimed
+in place to the static-AtomicU64 form, each tagged
+`Re-aim (corr-w25-bpf)`.
+
+| id | status | closure |
+|----|--------|---------|
+| F-W25BP-REV-1 (major) | CLOSED | the 18 frame-resident `let mut w25bp_*` census locals are fn-scoped `static W25BP_*` AtomicU64s at zero frame cost (the w25pe convention; the defect pin's own sanctioned linux_leg heal); the wedge attribution corrected on all three record surfaces -- doc, sidecar, and TRACK-U now name the thread-7 stack-floor userfault (`[#PF-EMERG] cr2=0x00007ffffffdffe0 rip=0x406a97` at `SplitQueue::pop_avail`'s second probestack probe, r1 :28939-41) as the primary entrant, with the dead-deadline `IPC_TIMEOUT_LAPSED` flood recorded as the downstream signature of the parked strand; the payload-independence control + `marker_misses=0` featureless evidence stand |
+| F-W25BP-REV-2 (nn) | CLOSED | the sidecar's fabricated map params are gone: `arr` records the committed ARRAY k4/v8/max16 + UPDATE/LOOKUP key=0; `hsh` records the committed HASH k4/v8/max2 + key=0 |
+| F-W25BP-REV-3 (nn) | CLOSED | the refusal taxonomy is honest: `rfc` names the attr-size-over-PAGE_SIZE (size=99999) -> -E2BIG leg; `rfm` names the map op on fd -1 -> -EBADF leg; `prf` names the bad-opcode (0xff) + out-of-range-jump (ja +5) legs |
+| F-W25BP-REV-4 (nn) | CLOSED | the TRACK-U `| w25-bpf |` row records the true 16-arm census in both cells; the banned-literal quote in this row's own F-4 finding text was reworded so the defect pin's tracker-wide scan goes green |
+| F-W25BP-REV-5 (nn) | CLOSED | the loader clause's phantom second-LOAD shrink is corrected in place: the clause now records both LOADs HELD (157 held, 17 held) and carries the grafted `/* heal (corr-w25-bpf, F-5) */` provenance block naming the sha-identical P1 rebuild's LOAD2 filesz 0x010758 = 17 pages and the w25pe clause's off-by-one it inherited; armed `limit: 4091` untouched, never duplicated |
+
+Scope: record surfaces + the single sanctioned
+`vmm_smoke/src/linux_leg.rs` statics heal + the one-word
+`init/src/loader.rs` clause heal. ZERO
+kernel/src/shared/libveridian/pm/tools committed bytes.
+Wire + evidence untouched.

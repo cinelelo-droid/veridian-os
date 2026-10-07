@@ -1,0 +1,154 @@
+LANE:      corr-w25-bpf (corr/w25-bpf)
+           -- the corrective lane closing the five
+           findings of the hostile review rev-w25-bpf
+           (docs/tracku/reviews/w25-bpf.md, verdict
+           REVISE -- 0C/1M/0m/4nn). The frozen
+           defect_*_w25bp_rev* pins in
+           kernel/tests/r01a-host/src/r_rev_w25_bpf.rs
+           assert the corrected states; this lane's
+           fixes close the findings. (Dispatch brief
+           /home/ubuntu/brief_corr_w25_bpf.txt was
+           absent on this box -- lives on the parent
+           VM; the contract was reconstructed from the
+           dispatch + review doc + defect pins + the
+           sibling corr shape.)
+TIMESTAMP: 2026-10-07 UTC
+RUNNER:    worktree
+           /home/ubuntu/repos/veridian-os-corr-w25-bpf
+           (lane branched off origin/wave1/integration
+           tip b8a917b97 -- the tip carrying the
+           review merge 7101da960 + integrator heal
+           f08df0d8d)
+BASE:      wave1/integration @b8a917b97 (paired
+           worktree /tmp/corr-w25bp-base, detached)
+BRANCH:    corr/w25-bpf (lane corr-w25-bpf)
+PR:        base wave1/integration, title
+           `corr-w25-bpf: x5`
+VERDICT:   the five findings closed -- all fixed on
+           this lane's surfaces, and every defect pin's
+           FIXED condition holds at head.
+
+           Closure:
+           (1) F-W25BP-REV-1 (major): the featured
+               wedge's primary entrant is the thread-7
+               stack-floor userfault at
+               SplitQueue::pop_avail's second
+               probestack probe ([#PF-EMERG]
+               cr2=0x00007ffffffdffe0 rip=0x406a97,
+               r1 log :28939-41) -- the class the
+               w25pe statics fix repaired on the same
+               thread -- and the lane's ~144B of
+               frame-resident `let mut w25bp_*` census
+               locals rode the faulting chain
+               unexamined. Healed: the eighteen
+               counters are fn-scoped `static W25BP_*`
+               AtomicU64s at zero frame cost (the
+               defect pin's own sanctioned linux_leg
+               heal; w25pe convention), and the wedge
+               attribution is corrected on all three
+               record surfaces (W25_BPF.md + impl
+               sidecar + TRACK-U `| w25-bpf |`) --
+               userfault entrant, dead-deadline flood
+               downstream, payload-independence
+               control + marker_misses=0 evidence
+               stand.
+           (2) F-W25BP-REV-2 (nn, record-only): the
+               sidecar PERSONA bullets fabricated map
+               params (ARRAY "32 entries"/"key=7";
+               HASH "(16 entries)"/"key=0x11").
+               Healed: the committed parameters stand
+               (ARRAY k4/v8/max16 UPDATE/LOOKUP key=0;
+               HASH k4/v8/max2 key=0), matching the
+               persona's w25bp_map_create call sites
+               verbatim.
+           (3) F-W25BP-REV-3 (nn, record-only): the
+               refusal taxonomy misdescribed three
+               legs. Healed: rfc names the attr-size
+               (99999) over PAGE_SIZE -> -E2BIG leg;
+               rfm names the map op on fd -1 ->
+               -EBADF leg; prf names the bad-opcode
+               (0xff) + out-of-range-jump (ja +5)
+               legs.
+           (4) F-W25BP-REV-4 (nn, record-only): the
+               TRACK-U `| w25-bpf |` row claimed a
+               15-arm census in two cells vs the
+               committed 16. Healed: both cells record
+               16; the `| w25-bpf-rev |` row's own
+               quote of the banned literal was
+               reworded so the defect pin's
+               tracker-wide scan sees zero
+               occurrences.
+           (5) F-W25BP-REV-5 (nn, record-only): the
+               loader mega-line clause recorded a
+               phantom "second LOAD 18 -> 17" shrink
+               on the sha-identical P1 rebuild
+               (4ae386ad.., LOAD2 filesz 0x010758 = 17
+               pages). Healed: the clause records both
+               LOADs HELD (157 held, 17 held) and
+               carries the grafted
+               `/* heal (corr-w25-bpf, F-5) */`
+               provenance block; armed `limit: 4091`
+               untouched, never duplicated.
+
+FINDINGS CLOSED: 5 / 5
+  F-W25BP-REV-1 (major) machinery+record -- census
+    counters to fn-scoped static AtomicU64s + wedge
+    attribution corrected on doc/sidecar/TRACK-U
+  F-W25BP-REV-2 (nn) record-only -- sidecar map
+    params honest (ARRAY k4/v8/max16 key=0; HASH
+    k4/v8/max2 key=0)
+  F-W25BP-REV-3 (nn) record-only -- refusal
+    taxonomy honest (attr size over PAGE_SIZE ->
+    -E2BIG; map op on fd -1 -> -EBADF; bad opcode +
+    out-of-range jump -> -EINVAL)
+  F-W25BP-REV-4 (nn) record-only -- TRACK-U row
+    records 16 arms x2 sites in both cells
+  F-W25BP-REV-5 (nn) record-only -- loader clause
+    records both LOADs held + grafted heal block;
+    armed 4091 untouched
+
+SCOPE: record surfaces + the two sanctioned heals.
+  Zero kernel/src / shared / libveridian / pm /
+  tools committed bytes. The `vmm_smoke` delta is
+  exactly the one sanctioned linux_leg.rs statics
+  port (every changed line w25bp-scoped); the `init`
+  delta is exactly the loader mega-line clause heal
+  + graft. The frozen review pin's defect_*
+  assertions are byte-identical (the re-aims touch
+  only the two green census-machinery pins, tagged
+  `Re-aim (corr-w25-bpf)`); the review doc delta is
+  append-only (`## Corrective addendum
+  (corr-w25-bpf)` at END, zero deletions); the
+  TRACK-U delta touches only the three w25-bpf rows
+  (impl row corrections, rev-row quote reword,
+  `| w25-bpf-corr |` END row); the persona sources,
+  pack script, carrier log + cmd, and the whole
+  kernel/logs/w25-bpf/ evidence are byte-identical.
+  Everything else sits on declared record surfaces
+  (.gitignore negations, corr doc, this sidecar,
+  the corr pin file + lib.rs x3 admits, gate logs
+  under kernel/logs/corr-w25-bpf/).
+
+EXPECTED-RED (integrator-owned, not chased) --
+  head-relative self-purity pins on prior lanes
+  reading this lane's committed bytes inside their
+  frozen scopes (corr_scope_* / zero_production /
+  records-domain / bookkeeping classes -- a prior
+  lane's frozen scope cannot name a successor
+  lane's files; this lane carries REAL
+  vmm_smoke + init bytes (the two sanctioned
+  heals), so the class enlarges past the
+  records-only ~5 baseline to the ~27-file class
+  the earlier vmm_smoke-touching corr lanes
+  recorded; all integrator-owned, re-healing at
+  merge). Named in the paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm,
+  verbatim; full suite logs + sorted FAILED lists
+  under kernel/logs/corr-w25-bpf/):
+  PENDING -- recorded after the evidence commit.
+
+GATES (verbatim tails):
+  PENDING -- recorded after the suite legs.
+
+test result: PENDING

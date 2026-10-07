@@ -14818,25 +14818,33 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
 
     // W25 (bpf): per-stage census -- one counter per
     // emitted `w25bp <stage>` mark, plus the cnt ledger's
-    // verbatim bp/cl fields.
-    let mut w25bp_ini = 0u64;
-    let mut w25bp_arr = 0u64;
-    let mut w25bp_ams = 0u64;
-    let mut w25bp_agn = 0u64;
-    let mut w25bp_hsh = 0u64;
-    let mut w25bp_hfl = 0u64;
-    let mut w25bp_pin = 0u64;
-    let mut w25bp_pnf = 0u64;
-    let mut w25bp_pld = 0u64;
-    let mut w25bp_prf = 0u64;
-    let mut w25bp_run = 0u64;
-    let mut w25bp_rfc = 0u64;
-    let mut w25bp_rfm = 0u64;
-    let mut w25bp_cls = 0u64;
-    let mut w25bp_cnt = 0u64;
-    let mut w25bp_all = 0u64;
-    let mut w25bp_bp = 0u64;
-    let mut w25bp_cl = 0u64;
+    // verbatim bp/cl fields. The counters are fn-scoped
+    // STATICS, not run() locals -- the w25pe convention:
+    // the featured carrier's thread-7 stack-floor
+    // userfault at pop_avail's second probestack probe
+    // (rip 0x406a97, cr2=0x7ffffffdffe0 -- the frozen r1
+    // log's :28939-41) rode a 16-page stack the ~144B of
+    // frame-resident w25bp_* locals pressured. heal
+    // (corr-w25-bpf, F-1): same count semantics, zero
+    // frame cost.
+    static W25BP_INI: AtomicU64 = AtomicU64::new(0);
+    static W25BP_ARR: AtomicU64 = AtomicU64::new(0);
+    static W25BP_AMS: AtomicU64 = AtomicU64::new(0);
+    static W25BP_AGN: AtomicU64 = AtomicU64::new(0);
+    static W25BP_HSH: AtomicU64 = AtomicU64::new(0);
+    static W25BP_HFL: AtomicU64 = AtomicU64::new(0);
+    static W25BP_PIN: AtomicU64 = AtomicU64::new(0);
+    static W25BP_PNF: AtomicU64 = AtomicU64::new(0);
+    static W25BP_PLD: AtomicU64 = AtomicU64::new(0);
+    static W25BP_PRF: AtomicU64 = AtomicU64::new(0);
+    static W25BP_RUN: AtomicU64 = AtomicU64::new(0);
+    static W25BP_RFC: AtomicU64 = AtomicU64::new(0);
+    static W25BP_RFM: AtomicU64 = AtomicU64::new(0);
+    static W25BP_CLS: AtomicU64 = AtomicU64::new(0);
+    static W25BP_CNT: AtomicU64 = AtomicU64::new(0);
+    static W25BP_ALL: AtomicU64 = AtomicU64::new(0);
+    static W25BP_BP: AtomicU64 = AtomicU64::new(0);
+    static W25BP_CL: AtomicU64 = AtomicU64::new(0);
     // W25 (aio): per-stage census -- one counter per emitted
     // `w25ao <stage>` mark, plus the cnt ledger's verbatim
     // su/ds/sb/cn/ge fields.
@@ -21038,54 +21046,54 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                             W25PE_ALL.fetch_add(1, Ordering::Relaxed);
                                         }
                                         if uart.line(n).contains("w25bp ini ") {
-                                            w25bp_ini += 1;
+                                            W25BP_INI.fetch_add(1, Ordering::Relaxed);
                                         }
                                         if uart.line(n).contains("w25bp arr ") {
-                                            w25bp_arr += 1;
+                                            W25BP_ARR.fetch_add(1, Ordering::Relaxed);
                                         }
                                         if uart.line(n).contains("w25bp ams ") {
-                                            w25bp_ams += 1;
+                                            W25BP_AMS.fetch_add(1, Ordering::Relaxed);
                                         }
                                         if uart.line(n).contains("w25bp agn ") {
-                                            w25bp_agn += 1;
+                                            W25BP_AGN.fetch_add(1, Ordering::Relaxed);
                                         }
                                         if uart.line(n).contains("w25bp hsh ") {
-                                            w25bp_hsh += 1;
+                                            W25BP_HSH.fetch_add(1, Ordering::Relaxed);
                                         }
                                         if uart.line(n).contains("w25bp hfl ") {
-                                            w25bp_hfl += 1;
+                                            W25BP_HFL.fetch_add(1, Ordering::Relaxed);
                                         }
                                         if uart.line(n).contains("w25bp pin ") {
-                                            w25bp_pin += 1;
+                                            W25BP_PIN.fetch_add(1, Ordering::Relaxed);
                                         }
                                         if uart.line(n).contains("w25bp pnf ") {
-                                            w25bp_pnf += 1;
+                                            W25BP_PNF.fetch_add(1, Ordering::Relaxed);
                                         }
                                         if uart.line(n).contains("w25bp pld ") {
-                                            w25bp_pld += 1;
+                                            W25BP_PLD.fetch_add(1, Ordering::Relaxed);
                                         }
                                         if uart.line(n).contains("w25bp prf ") {
-                                            w25bp_prf += 1;
+                                            W25BP_PRF.fetch_add(1, Ordering::Relaxed);
                                         }
                                         if uart.line(n).contains("w25bp run ") {
-                                            w25bp_run += 1;
+                                            W25BP_RUN.fetch_add(1, Ordering::Relaxed);
                                         }
                                         if uart.line(n).contains("w25bp rfc ") {
-                                            w25bp_rfc += 1;
+                                            W25BP_RFC.fetch_add(1, Ordering::Relaxed);
                                         }
                                         if uart.line(n).contains("w25bp rfm ") {
-                                            w25bp_rfm += 1;
+                                            W25BP_RFM.fetch_add(1, Ordering::Relaxed);
                                         }
                                         if uart.line(n).contains("w25bp cls ") {
-                                            w25bp_cls += 1;
+                                            W25BP_CLS.fetch_add(1, Ordering::Relaxed);
                                         }
                                         if uart.line(n).contains("w25bp cnt ") {
-                                            w25bp_cnt += 1;
-                                            w25bp_bp += w25bp_dec_field(uart.line(n), " bp=");
-                                            w25bp_cl += w25bp_dec_field(uart.line(n), " cl=");
+                                            W25BP_CNT.fetch_add(1, Ordering::Relaxed);
+                                            W25BP_BP.fetch_add(w25bp_dec_field(uart.line(n), " bp="), Ordering::Relaxed);
+                                            W25BP_CL.fetch_add(w25bp_dec_field(uart.line(n), " cl="), Ordering::Relaxed);
                                         }
                                         if uart.line(n).contains("w25bp all ") {
-                                            w25bp_all += 1;
+                                            W25BP_ALL.fetch_add(1, Ordering::Relaxed);
                                         }
                                         if uart.line(n).contains("w25ao ini ") {
                                             w25ao_ini += 1;
@@ -28206,54 +28214,54 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
             W25PE_ALL.fetch_add(1, Ordering::Relaxed);
         }
         if uart.line(uart.pending()).contains("w25bp ini ") {
-            w25bp_ini += 1;
+            W25BP_INI.fetch_add(1, Ordering::Relaxed);
         }
         if uart.line(uart.pending()).contains("w25bp arr ") {
-            w25bp_arr += 1;
+            W25BP_ARR.fetch_add(1, Ordering::Relaxed);
         }
         if uart.line(uart.pending()).contains("w25bp ams ") {
-            w25bp_ams += 1;
+            W25BP_AMS.fetch_add(1, Ordering::Relaxed);
         }
         if uart.line(uart.pending()).contains("w25bp agn ") {
-            w25bp_agn += 1;
+            W25BP_AGN.fetch_add(1, Ordering::Relaxed);
         }
         if uart.line(uart.pending()).contains("w25bp hsh ") {
-            w25bp_hsh += 1;
+            W25BP_HSH.fetch_add(1, Ordering::Relaxed);
         }
         if uart.line(uart.pending()).contains("w25bp hfl ") {
-            w25bp_hfl += 1;
+            W25BP_HFL.fetch_add(1, Ordering::Relaxed);
         }
         if uart.line(uart.pending()).contains("w25bp pin ") {
-            w25bp_pin += 1;
+            W25BP_PIN.fetch_add(1, Ordering::Relaxed);
         }
         if uart.line(uart.pending()).contains("w25bp pnf ") {
-            w25bp_pnf += 1;
+            W25BP_PNF.fetch_add(1, Ordering::Relaxed);
         }
         if uart.line(uart.pending()).contains("w25bp pld ") {
-            w25bp_pld += 1;
+            W25BP_PLD.fetch_add(1, Ordering::Relaxed);
         }
         if uart.line(uart.pending()).contains("w25bp prf ") {
-            w25bp_prf += 1;
+            W25BP_PRF.fetch_add(1, Ordering::Relaxed);
         }
         if uart.line(uart.pending()).contains("w25bp run ") {
-            w25bp_run += 1;
+            W25BP_RUN.fetch_add(1, Ordering::Relaxed);
         }
         if uart.line(uart.pending()).contains("w25bp rfc ") {
-            w25bp_rfc += 1;
+            W25BP_RFC.fetch_add(1, Ordering::Relaxed);
         }
         if uart.line(uart.pending()).contains("w25bp rfm ") {
-            w25bp_rfm += 1;
+            W25BP_RFM.fetch_add(1, Ordering::Relaxed);
         }
         if uart.line(uart.pending()).contains("w25bp cls ") {
-            w25bp_cls += 1;
+            W25BP_CLS.fetch_add(1, Ordering::Relaxed);
         }
         if uart.line(uart.pending()).contains("w25bp cnt ") {
-            w25bp_cnt += 1;
-            w25bp_bp += w25bp_dec_field(uart.line(uart.pending()), " bp=");
-            w25bp_cl += w25bp_dec_field(uart.line(uart.pending()), " cl=");
+            W25BP_CNT.fetch_add(1, Ordering::Relaxed);
+            W25BP_BP.fetch_add(w25bp_dec_field(uart.line(uart.pending()), " bp="), Ordering::Relaxed);
+            W25BP_CL.fetch_add(w25bp_dec_field(uart.line(uart.pending()), " cl="), Ordering::Relaxed);
         }
         if uart.line(uart.pending()).contains("w25bp all ") {
-            w25bp_all += 1;
+            W25BP_ALL.fetch_add(1, Ordering::Relaxed);
         }
         if uart.line(uart.pending()).contains("w25ao ini ") {
             w25ao_ini += 1;
@@ -32157,41 +32165,41 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // verbatim bp/cl ledger fields. Prints after w25mc done,
     // still inside the same serial-budget window.
     print("[vmm_smoke] w25bp done: ini=");
-    print_u64(w25bp_ini);
+    print_u64(W25BP_INI.load(Ordering::Relaxed));
     print(" arr=");
-    print_u64(w25bp_arr);
+    print_u64(W25BP_ARR.load(Ordering::Relaxed));
     print(" ams=");
-    print_u64(w25bp_ams);
+    print_u64(W25BP_AMS.load(Ordering::Relaxed));
     print(" agn=");
-    print_u64(w25bp_agn);
+    print_u64(W25BP_AGN.load(Ordering::Relaxed));
     print(" hsh=");
-    print_u64(w25bp_hsh);
+    print_u64(W25BP_HSH.load(Ordering::Relaxed));
     print(" hfl=");
-    print_u64(w25bp_hfl);
+    print_u64(W25BP_HFL.load(Ordering::Relaxed));
     print(" pin=");
-    print_u64(w25bp_pin);
+    print_u64(W25BP_PIN.load(Ordering::Relaxed));
     print(" pnf=");
-    print_u64(w25bp_pnf);
+    print_u64(W25BP_PNF.load(Ordering::Relaxed));
     print(" pld=");
-    print_u64(w25bp_pld);
+    print_u64(W25BP_PLD.load(Ordering::Relaxed));
     print(" prf=");
-    print_u64(w25bp_prf);
+    print_u64(W25BP_PRF.load(Ordering::Relaxed));
     print(" run=");
-    print_u64(w25bp_run);
+    print_u64(W25BP_RUN.load(Ordering::Relaxed));
     print(" rfc=");
-    print_u64(w25bp_rfc);
+    print_u64(W25BP_RFC.load(Ordering::Relaxed));
     print(" rfm=");
-    print_u64(w25bp_rfm);
+    print_u64(W25BP_RFM.load(Ordering::Relaxed));
     print(" cls=");
-    print_u64(w25bp_cls);
+    print_u64(W25BP_CLS.load(Ordering::Relaxed));
     print(" cnt=");
-    print_u64(w25bp_cnt);
+    print_u64(W25BP_CNT.load(Ordering::Relaxed));
     print(" all=");
-    print_u64(w25bp_all);
+    print_u64(W25BP_ALL.load(Ordering::Relaxed));
     print(" bp=");
-    print_u64(w25bp_bp);
+    print_u64(W25BP_BP.load(Ordering::Relaxed));
     print(" cl=");
-    print_u64(w25bp_cl);
+    print_u64(W25BP_CL.load(Ordering::Relaxed));
     print("\n");
 
     // W25 (aio) census: per-stage mark counts + the persona's
