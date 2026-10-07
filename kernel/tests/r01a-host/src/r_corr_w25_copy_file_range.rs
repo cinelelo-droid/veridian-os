@@ -159,10 +159,10 @@ mod tests {
     /// `c2af6b0d6` plus the integrator heals); head = this
     /// lane's last content commit `LANE_HEAD`. The commits
     /// above `LANE_HEAD` touch only this pin file (window
-    /// literals + guard refinement) and the evidence logs,
-    /// so the window still covers every authored byte
-    /// outside them.
-    const LANE_HEAD: &str = "LANE_HEAD_TO_PIN"; // anchored by the pin-only follow-up commit
+    /// literals + guard refinement), the evidence logs, and
+    /// the corr sidecar's gate-tails patch, so the window
+    /// still covers every authored byte outside them.
+    const LANE_HEAD: &str = "20df17751c7acd5e54a83291d2c46dc43cb02562";
     fn merge_base() -> String {
         "d92f5989c85a1ec12cd2fe073e41176712f1c528".to_string()
     }
