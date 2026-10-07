@@ -1,0 +1,199 @@
+TIMESTAMP:      2026-10-07T20:30:00Z
+RUNNER:         w25-enum6-fixes
+BASE:           68dcca0bf674a4ae4922f28ead04a45cab51d801 (wave1/integration tip at branch)
+BRANCH:         fix/w25-enum6-fixes
+TOOLCHAIN:      rustc +nightly-2026-09-02 (cargo +nightly-2026-09-02; rustc 1.93.0-nightly)
+GRANT:          kernel-src (dispatch) -- resolved vmm_smoke-side: the
+                one defect the ext-cpuid-msr formal lane proved with a
+                production-executed witness lives in the host LAPIC
+                register model (vmm_smoke/src/boot/consumer.rs), not
+                kernel/src. Fixed THERE per the dispatch's own grant
+                resolution ("if the defect site is vmm_smoke-side, fix
+                THERE and say so"); kernel/src carries zero bytes.
+
+DISCLOSURE:     /home/ubuntu/brief_w25_enum6_fixes.txt was ABSENT on
+                this box. The contract was recovered from the merged
+                w25-cfg8-fixes sibling (kernel/tests/r01a-host/src/
+                r_w25_cfg8_fixes.rs + docs/tracku/W25_CFG8_FIXES.md +
+                its sidecar) and the ext-cpuid-msr expected-red pin
+                defect_m_enum_6_read_only_x2apic_version_never_mutates,
+                per the dispatch's recovery clause.
+
+FIX (grant x1 -- vmm_smoke/src/boot/consumer.rs only, the proven site):
+
+  F-ENUM-6  consumer.rs Lapic::write ~L1160 -- the window catch-all
+            `LAPIC_MSR_FIRST..=LAPIC_MSR_LAST => { *self.reg(msr) = ... }`
+            bound guest stores into the read-only x2APIC VERSION
+            register (MSR index 0x803; the dispatch's "0x808" is a
+            typo -- 0x800 | (LAPIC offset 0x30 >> 4) = 0x803), so a
+            WRMSR/RDMSR pair echoed the store (witness 0xdeadbeef)
+            instead of the architected 0x0005_0014 the constructor
+            seeds at regs[(0x803 - 0x800)]. The production-executed
+            witness (F-ENUM-6 APIC read-only overlap product,
+            enumeration_products.rs drives con::Lapic directly):
+            pre-fix 3 states / 3 transitions / 1 violation in all
+            three compiler modes. Fix: a named
+            `pub const LAPIC_VER: u32 = 0x803;` + a dedicated
+            `LAPIC_VER => {}` drop arm seated between LAPIC_SVR and
+            the catch-all -- the store is dropped on both windows
+            (x2APIC MSR and xAPIC MMIO offset 0x30 share the one reg
+            file). This is the file's own non-binding-write policy:
+            TMICT under deadline mode `return`s without storing; the
+            `_` arm swallows. NOT a #GP -- the model has no fault
+            plumbing and no sibling MSR arm faults. Post-fix product:
+            4 states / 3 transitions / 0 violations, no WITNESS line --
+            the formerly violating edge expands to a terminal safe
+            state (the F-CFG-8 / F-IOMMU-2 witness shape). The
+            catch-all arm, the read path
+            (`LAPIC_MSR_FIRST..=LAPIC_MSR_LAST => *self.reg(msr) as u64`),
+            the constructor seed, and every other MSR index are
+            byte-identical. Out of scope (integrator routing, disclosed
+            in docs/tracku/W25_ENUM6_FIXES.md): the other read-only
+            x2APIC registers (0x802 ID, 0x80a LDR, 0x80d IRR/ISR/TMR
+            banks, 0x828 ICR-hi, 0x839 self-IPI semantics) still take
+            the catch-all -- several are MMIO-writable through the same
+            reg file, so blanketing them would cross the dispatch's
+            STOP boundary (APIC/IRQ routing beyond read-only
+            semantics).
+
+  SCOPE
+    vmm_smoke/src diff-names == [vmm_smoke/src/boot/consumer.rs] ONLY;
+    kernel/src + shared + libveridian + init/src carry zero bytes --
+    pinned by
+    r_w25_enum6_fixes::scope_vmm_smoke_limited_to_proven_site.
+    Everything else is test/record domain: the lane's own pin
+    (kernel/tests/r01a-host/src/r_w25_enum6_fixes.rs), the ext-cpuid-msr
+    re-anchors in r_ext_cpuid_msr_policy.rs (Re-aim
+    (w25-enum6-fixes)-tagged), lib.rs x3 admits (sorted MODS + sorted
+    ROWS + END decl), the TRACK-U-NATIVE-USERLAND +1 END row
+    | w25-enum6-fixes |, the .gitignore +2 negations,
+    docs/tracku/W25_ENUM6_FIXES.md, this sidecar, and the
+    kernel/logs/w25-enum6-fixes/ evidence tails.
+
+  COLLATERAL EXPECTED-RED
+    Head-only classes a vmm_smoke-carrying fix lane cannot avoid --
+    recorded verbatim by the paired attribution below;
+    integrator-owned. Note on the ext lane's own
+    source_scope_excludes_sibling_mechanisms_and_kernel_abi: it is a
+    SHARED red, not head-only -- it was already failing at BASE on
+    its first assertion (the drifted-2dcf8d5df frozen diff window),
+    so it contributes zero attribution delta even though its
+    unreachable third assertion names this lane's LAPIC write-arm
+    edit by class ("non-CPUID consumer bytes").
+
+  GATE RESULTS
+
+  products
+    $ cd docs/verification && python3 interrupt_projection.py
+      --repo <wt> --harness <wt> --enum --out <wt>/target/w25-enum6-fixes-host
+    F-ENUM-6 now "4 states; 3 transitions; 0 violations"
+    (was "3 states; 3 transitions; 1 violations" with a WITNESS
+    block) + "0 states cannot reach a terminal via safe edges" in all
+    three compiler modes; every other enumeration product
+    (F-ENUM-1..5/7/8, SPEC-ENUM-1/2) byte-identical.
+    tail: kernel/logs/w25-enum6-fixes/products.log
+
+  own-pins
+    $ cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=/tmp/enum6-head-target \
+      cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml \
+      --lib r_w25_enum6_fixes
+    exit 0 -- 5 passed; 0 failed (defect_f_enum_6_version_store_dropped
+      + positive_products_unchanged + ext_cpuid_msr_re_anchors_f_enum_6_live
+      + scope_vmm_smoke_limited_to_proven_site + lane_bookkeeping)
+    tail: kernel/logs/w25-enum6-fixes/own-pins.log
+    $ same shape --lib r_ext_cpuid_msr_policy
+    exit 101 -- 16 passed; 1 failed: the live re-anchored
+      f_enum_6_fixed_read_only_x2apic_version_never_mutates is
+      GREEN (and all 15 other siblings). The one failure is
+      source_scope_excludes_sibling_mechanisms_and_kernel_abi -- a
+      SHARED red, already failing at BASE on its first assertion
+      (the drifted-2dcf8d5df diff window, not this lane; it never
+      reaches the consumer.rs non-CPUID-bytes assertion my edit
+      would trip). In BOTH failed lists -> comm -3 drops it; zero
+      attribution delta.
+    tail: kernel/logs/w25-enum6-fixes/ext-cpuid-msr-pins.log
+
+  abi-freeze
+    $ bash tools/check-abi-freeze.sh
+    exit 0 -- PASS (zero kernel/src bytes; vmm_smoke is host-side, not
+    the frozen ABI surface).
+    tail: kernel/logs/w25-enum6-fixes/abi-freeze.log
+
+  vmm-check
+    $ cargo +nightly-2026-09-02 check -p vmm_smoke \
+      --target x86_64-unknown-none
+    exit 0 -- Finished dev profile; warnings only, no errors.
+    tail: kernel/logs/w25-enum6-fixes/vmm-check.log
+
+  PAIRED ATTRIBUTION (the gate that settles the strategy flag --
+  ticket-integrity own-crate parity arm)
+
+    $ BASE:  cd /tmp && RUST_MIN_STACK=16777216 \
+        R01A_HOST_REPO_ROOT=<base-wt> CARGO_TARGET_DIR=/tmp/enum6-base-target \
+        cargo test --manifest-path <base-wt>/kernel/tests/r01a-host/Cargo.toml --lib
+      (base worktree = git worktree of BASE 68dcca0bf, pristine --
+      BEFORE the lane commit)
+    $ HEAD:  cd /tmp && RUST_MIN_STACK=16777216 \
+        R01A_HOST_REPO_ROOT=<this-wt> CARGO_TARGET_DIR=/tmp/enum6-head-target \
+        cargo test --manifest-path <this-wt>/kernel/tests/r01a-host/Cargo.toml --lib
+
+    base  /home/ubuntu/repos/veridian-os-enum6-base @68dcca0bf detached (base-suite.log):
+        test result: FAILED. 12145 passed; 1007 failed; 19 ignored;
+        0 measured; 0 filtered out; finished in 278.70s
+    head  fix/w25-enum6-fixes @c78f04094 (suite ran on this commit; sidecar+logs land on top) (head-suite.log):
+        test result: FAILED. 12118 passed; 1039 failed; 19 ignored;
+        0 measured; 0 filtered out; finished in 273.15s
+
+    comm -3 of the two sorted FAILED-name lists:
+
+    base-only (<):
+    1 = the healed flip -- the EXPECTED-RED defect pin goes green:
+      r_ext_cpuid_msr_policy::tests::defect_m_enum_6_read_only_x2apic_version_never_mutates
+
+    head-only (>) -- every line classified:
+    33 = 0 own + 33 foreign, all integrator-owned classes (32 panic
+    messages name vmm_smoke/src/boot/consumer.rs or
+    docs/tracku/W25_ENUM6_FIXES.md verbatim; the 33rd reports at
+    directory granularity -- "rev lane touched production path:
+    vmm_smoke/" -- and consumer.rs is the only vmm_smoke path this
+    lane touched):
+    frozen-scope diff-window class (33): sibling corr/rev/impl/sweep
+      pins asserting zero (or lane-declared) bytes under vmm_smoke +
+      kernel/src + friends across `git diff merge-base..HEAD` or
+      their frozen sha ranges re-derived over the working tree --
+      each panic reports "corr lane authored vmm_smoke bytes:
+      [vmm_smoke/src/boot/consumer.rs]" / "sweep lane touched
+      undeclared surface docs/tracku/W25_ENUM6_FIXES.md" / "rev
+      lane touched production path: vmm_smoke/". Sorted name list
+      kernel/logs/w25-enum6-fixes/head-only.txt.
+
+    Notably NOT head-only: the ext lane's own
+      source_scope_excludes_sibling_mechanisms_and_kernel_abi is a
+      SHARED red -- it fails at BASE and at HEAD on the SAME first
+      assertion (git diff 2dcf8d5df over the frozen window, a
+      drifted integration-parent pin that predates this lane), so
+      comm -3 drops it; this lane adds zero delta. Its third
+      assertion (consumer.rs non-CPUID bytes) would honestly trip
+      on this lane's LAPIC write-arm edit were the first ever to
+      pass -- integrator-owned when it becomes reachable.
+
+    No real regressions: the lane's own five pins are green at head;
+    the only base->head green flip is the defect pin itself; every
+    head-only red names this lane's declared grant file or
+    bookkeeping surface.
+    (sorted lists kernel/logs/w25-enum6-fixes/{base,head}-failed.txt;
+    verbatim suite logs {base,head}-suite.log)
+
+    (sorted lists kernel/logs/w25-enum6-fixes/{base,head}-failed.txt;
+    verbatim suite logs {base,head}-suite.log)
+
+  GATES
+    rustfmt: rustfmt --edition 2021 --check on the lane's authored
+      surfaces (r_w25_enum6_fixes.rs, r_ext_cpuid_msr_policy.rs) --
+      clean.
+    ASCII: LC_ALL=C grep -nP '[^\x00-\x7F]' on authored files -- clean
+      (consumer.rs keeps its file-local comment style; the authored
+      pin/doc/row/sidecar surfaces are US-ASCII).
+    .gitignore: kernel/logs/w25-enum6-fixes/**/*.{log,txt} carried
+      (the two negations).

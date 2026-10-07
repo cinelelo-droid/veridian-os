@@ -99,13 +99,14 @@ asserting the corrected product directly), lib.rs x3 admits, TRACK-U END
 row, `.gitignore` +2 negations.
 
 Collateral expected-red (integrator-owned): the head-only class every
-production-byte-carrying lane triggers -- sibling corr/scope pins whose
-frozen windows cannot name a successor lane's bytes (including the ext
-lane's own `source_scope_excludes_sibling_mechanisms_and_kernel_abi`
-non-CPUID consumer check, which the LAPIC bytes honestly trip), the
-TRACK-U +1-row census drift, and content census pins (see the
-w25-cfg8-fixes / w25-iommu2-fixes sidecars' PAIRED ATTRIBUTION for the
-class list).
+production-byte-carrying lane triggers -- 33 sibling corr/rev/impl/sweep
+scope pins whose frozen windows cannot name a successor lane's bytes
+(panics name `vmm_smoke/src/boot/consumer.rs` or this doc). The ext
+lane's own `source_scope_excludes_sibling_mechanisms_and_kernel_abi` is
+NOT among them: it is a shared red, already failing at base on its
+drifted-`2dcf8d5df` window before reaching the non-CPUID consumer check
+the LAPIC bytes would trip -- zero attribution delta. See the sidecar's
+PAIRED ATTRIBUTION for the class list.
 
 Disclosed sibling shape (out of grant): the same catch-all still binds
 the other architecturally read-only x2APIC registers (ID 0x802, PPR
