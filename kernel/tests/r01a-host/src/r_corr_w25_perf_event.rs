@@ -129,7 +129,7 @@ mod tests {
         assert!(text.is_ascii(), "{name} carries non-ASCII bytes");
     }
 
-    const LANE_HEAD: &str = "0000000000000000000000000000000000000000"; // patched post-commit
+    const LANE_HEAD: &str = "8cee1352e21829b703ce20b3a4938fdae257b226"; // last content commit; above it: pin patch + gate evidence
     const SELF_RS: &str = "kernel/tests/r01a-host/src/r_corr_w25_perf_event.rs";
     const REV_PIN: &str = "kernel/tests/r01a-host/src/r_rev_w25_perf_event.rs";
     const IMPL_PIN: &str = "kernel/tests/r01a-host/src/r_w25_perf_event.rs";
