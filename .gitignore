@@ -686,6 +686,14 @@ kernel/logs/w13-virtio-rng/**/target/
 # whichever serviced-exit loop still runs when exits stop).
 !kernel/logs/w25-exit-freeze/**/*.log
 !kernel/logs/w25-exit-freeze/**/*.txt
+# w25-exit4713-wedge lane evidence dir (the verbatim gate
+# carriers: the pre-merge wedge repro recording the
+# `#PF-EMERG cr2==rsp` USERFAULT at pop_avail's second
+# probestack page that parked thread 7 and froze the exit
+# stream at exits=4713, plus the post-merge featured carrier
+# running 3x marker-complete and the featureless control).
+!kernel/logs/w25-exit4713-wedge/**/*.log
+!kernel/logs/w25-exit4713-wedge/**/*.txt
 # rev-w24-post-exec-io lane evidence dir (the hostile review's
 # re-derived needle slices + source audit + suite-diff).
 !kernel/logs/rev-w24-post-exec-io/**/*.log
