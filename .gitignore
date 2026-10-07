@@ -1890,3 +1890,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/rev-w25-copy-file-range/).
 !kernel/logs/rev-w25-copy-file-range/**/*.log
 !kernel/logs/rev-w25-copy-file-range/**/*.txt
+# w25-membarrier lane gate logs (paired suite tails +
+# attribution comms + carrier/probe tails) under
+# kernel/logs/w25-membarrier/.
+!kernel/logs/w25-membarrier/**/*.log
+!kernel/logs/w25-membarrier/**/*.txt

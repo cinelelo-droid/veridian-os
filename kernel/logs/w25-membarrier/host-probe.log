@@ -1,0 +1,33 @@
+# w25-membarrier host probe -- 6.8.0-1061-aws under sudo unshare --fork --pid --mount-proc
+# Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+# raw membarrier(324, cmd, flags, cpu_id) rcs vs the 6.6 kernel/sched/membarrier.c expectations
+qry   rc=1023   want=1023   MATCH
+qf    rc=-22    want=-22    MATCH
+qc    rc=1023   want=1023   MATCH
+neg   rc=-22    want=-22    MATCH
+big   rc=-22    want=-22    MATCH
+odd   rc=-22    want=-22    MATCH
+glb   rc=0      want=0      MATCH
+glf   rc=-22    want=-22    MATCH
+glc   rc=0      want=0      MATCH
+gxp   rc=0      want=0      MATCH
+gxf   rc=-22    want=-22    MATCH
+rge   rc=0      want=0      MATCH
+gxe   rc=0      want=0      MATCH
+rgf   rc=-22    want=-22    MATCH
+pxf   rc=-22    want=-22    MATCH
+pxp   rc=-1     want=-1     MATCH
+rpe   rc=0      want=0      MATCH
+pxe   rc=0      want=0      MATCH
+sxp   rc=-1     want=-1     MATCH
+rsc   rc=0      want=0      MATCH
+sxs   rc=0      want=0      MATCH
+rqp   rc=-1     want=-1     MATCH
+rrs   rc=0      want=0      MATCH
+rqx   rc=0      want=0      MATCH
+rqf   rc=-22    want=-22    MATCH
+rqc0  rc=0      want=0      MATCH
+rqcb  rc=0      want=0      MATCH
+rqcn  rc=0      want=0      MATCH
+grf   rc=-22    want=-22    MATCH
+grg   rc=340    want=340    MATCH
