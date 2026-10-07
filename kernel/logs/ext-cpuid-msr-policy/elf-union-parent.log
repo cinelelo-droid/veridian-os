@@ -1,0 +1,5 @@
+integration-parent=f0324a40e840261b3d1a234023249e3e390a9ec9
+sha256=bfbd4049b4d4c2501a48d02836f68bbbf27300367d09d2607d41f5908de6fa0d
+PT_LOAD=[('0x400000', '0xa0000', '0xa0000', 160), ('0x4a0000', '0x10d60', '0x10d60', 17), ('0x4b1000', '0xad00', '0xad00', 11)]
+load-pages=188 stack-pages=18 DDENV-pages=1 demand=207
+live-span=3888..4096 capacity=208 fits=True

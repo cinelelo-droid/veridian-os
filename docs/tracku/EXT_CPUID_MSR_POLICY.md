@@ -178,3 +178,74 @@ failed-name comparison distinguishes inherited failures, F-ENUM-6 and scope/
 census cascades. ABI freeze uses the explicitly supplied PR replay base and
 checks the unchanged frozen surface. Final gate results are recorded in the
 sidecar and PR; no blanket full-suite PASS is inferred from own-pin success.
+
+## Verbatim pre-fix witnesses
+
+Source: products-base.log, raw SHA256 7f1936b5408f35524d6bebab36daa57bdfe0ca4b6452130df7ec34003df316fa.
+
+Compiler profile: single; F-ENUM-1.
+
+```text
+WITNESS F-ENUM-1 indexed leaf7: CPUID(7,1) expected=zero actual=(0, 189, 0, 0); 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+```
+
+Compiler profile: single; F-ENUM-2.
+
+```text
+WITNESS F-ENUM-2 FS GS live read: I3 read live sreg MSR=0xc0000100 expected=0x123456789abc actual=0x0; 3 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+  3: action=0 prefix=[0, 0]
+```
+
+Compiler profile: single; F-ENUM-3.
+
+```text
+WITNESS F-ENUM-3 EFER LMA live read: I3 read live sreg MSR=0xc0000080 expected=0xd01 actual=0x901; 3 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+  3: action=0 prefix=[0, 0]
+```
+
+Compiler profile: smp; F-ENUM-4.
+
+```text
+WITNESS F-ENUM-4 AP fallback symmetry: I3/I4 fallback MSR=0xc0000081 write=false cpu=1 expected=zero/drop live actual=0xffffffffffffffff stopped=true; 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+```
+
+Compiler profile: single; F-ENUM-5.
+
+```text
+WITNESS F-ENUM-5 absent MSR facilities: CPUID.1.EDX advertises zero/drop MCE MTRR MCA PAT: 0x15080; 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+```
+
+Compiler profile: single; F-ENUM-6.
+
+```text
+WITNESS F-ENUM-6 APIC read-only overlap: WRMSR x2APIC VERSION=0xdeadbeef; RDMSR expected=0x50014 actual=0xdeadbeef; overlap IRQ/APIC owner; 3 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+  3: action=0 prefix=[0, 0]
+```
+
+Compiler profile: smp; F-ENUM-7.
+
+```text
+WITNESS F-ENUM-7 topology terminator: CPUID(0xb,256) expected-type=0 actual=(0, 0, 100, 1); 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+```
+
+Compiler profile: single; F-ENUM-8.
+
+```text
+WITNESS F-ENUM-8 Intel reserved extended bits: GenuineIntel CPUID.80000001.EDX reserved bits0/8 expected=0 actual=0x101; 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+```

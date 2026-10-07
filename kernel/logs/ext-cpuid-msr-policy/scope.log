@@ -1,0 +1,10 @@
+implementation=fbe032ead02def130482232c91261b934611b86a
+base=a742a967d800386ec258da9be3409b6d66310561
+PASS: kernel/src/shared/libveridian/init/src/event_injection/virtio/pt delta zero
+ vmm_smoke/src/boot/consumer.rs       | 21 ++++------
+ vmm_smoke/src/boot/enumeration.rs    | 74 ++++++++++++++++++++++++++++++++++++
+ vmm_smoke/src/boot/mod.rs            |  1 +
+ vmm_smoke/src/boot/smp.rs            |  4 +-
+ vmm_smoke/src/linux_leg.rs           | 17 +++++----
+ vmm_smoke/src/linux_leg/smp_entry.rs |  5 ++-
+ 6 files changed, 98 insertions(+), 24 deletions(-)

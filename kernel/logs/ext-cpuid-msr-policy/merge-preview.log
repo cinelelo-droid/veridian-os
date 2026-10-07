@@ -1,0 +1,18 @@
+0e124be27ab211b1b964d3393c91d9d51597f9eb
+100644 b694afc82bbf4b0eecc1664f0231498184e2cafd 1	.gitignore
+100644 1807729ef03e6b855f5fa4ec3ad15a20858e7c1a 2	.gitignore
+100644 10936860e0907907e359c7192be8c8e5bdb1dabd 3	.gitignore
+100644 269640fef53ea6cd630ba90dd0e1a4e9c9c16c08 1	TRACK-U-NATIVE-USERLAND.md
+100644 51a4c7f580a711bc526e6fba8db906f9de516b4b 2	TRACK-U-NATIVE-USERLAND.md
+100644 4f6f674940cb63f57fe2651e3613e7c24090bc09 3	TRACK-U-NATIVE-USERLAND.md
+100644 891c271f6f06e9d5edd22cac9136cd9e6ddcbbeb 1	kernel/tests/r01a-host/src/lib.rs
+100644 d206d1809d496c62f521ec1b1d3cfc0be87db26e 2	kernel/tests/r01a-host/src/lib.rs
+100644 0df85a0eb9e15a6c64a9c113a1530838ac07979f 3	kernel/tests/r01a-host/src/lib.rs
+
+Auto-merging .gitignore
+CONFLICT (content): Merge conflict in .gitignore
+Auto-merging TRACK-U-NATIVE-USERLAND.md
+CONFLICT (content): Merge conflict in TRACK-U-NATIVE-USERLAND.md
+Auto-merging kernel/tests/r01a-host/src/lib.rs
+CONFLICT (content): Merge conflict in kernel/tests/r01a-host/src/lib.rs
+Auto-merging vmm_smoke/src/linux_leg.rs

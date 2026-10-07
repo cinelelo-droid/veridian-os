@@ -53,3 +53,58 @@ PASS: no manifest-touching commits since a742a967d800386ec258da9be3409b6d6631056
 PASS: frozen surface identical to committed manifest (regen provenance verified)
 
 Gate closure and verbatim evidence follow after execution.
+
+Implementation snapshot=fbe032ead02def130482232c91261b934611b86a
+Eight corrected products: 15885 states / 15861 transitions / 0 violations.
+Host user-mode CPUID audit: final native masks all missing=0; guest execution not-run.
+The first host audit exposed F-ENUM-8 reserved Intel extended aliases; pre-f8 log retained.
+
+COMMAND serial head suite
+cd /workspace/scratch
+CARGO_INCREMENTAL=0 RUSTFLAGS="-C debuginfo=0" RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/workspace/veridian-os CARGO_TARGET_DIR=/workspace/scratch/enum-suite-head cargo +nightly-2026-09-02 test --manifest-path /workspace/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib -j1 -- --test-threads=1
+log=suite-head.log; result follows on completion.
+
+VERBATIM PRE-FIX SHORTEST WITNESSES (one configuration edge plus named actions):
+
+compiler-profile=single
+WITNESS F-ENUM-1 indexed leaf7: CPUID(7,1) expected=zero actual=(0, 189, 0, 0); 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+
+compiler-profile=single
+WITNESS F-ENUM-2 FS GS live read: I3 read live sreg MSR=0xc0000100 expected=0x123456789abc actual=0x0; 3 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+  3: action=0 prefix=[0, 0]
+
+compiler-profile=single
+WITNESS F-ENUM-3 EFER LMA live read: I3 read live sreg MSR=0xc0000080 expected=0xd01 actual=0x901; 3 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+  3: action=0 prefix=[0, 0]
+
+compiler-profile=smp
+WITNESS F-ENUM-4 AP fallback symmetry: I3/I4 fallback MSR=0xc0000081 write=false cpu=1 expected=zero/drop live actual=0xffffffffffffffff stopped=true; 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+
+compiler-profile=single
+WITNESS F-ENUM-5 absent MSR facilities: CPUID.1.EDX advertises zero/drop MCE MTRR MCA PAT: 0x15080; 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+
+compiler-profile=single
+WITNESS F-ENUM-6 APIC read-only overlap: WRMSR x2APIC VERSION=0xdeadbeef; RDMSR expected=0x50014 actual=0xdeadbeef; overlap IRQ/APIC owner; 3 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+  3: action=0 prefix=[0, 0]
+
+compiler-profile=smp
+WITNESS F-ENUM-7 topology terminator: CPUID(0xb,256) expected-type=0 actual=(0, 0, 100, 1); 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+
+compiler-profile=single
+WITNESS F-ENUM-8 Intel reserved extended bits: GenuineIntel CPUID.80000001.EDX reserved bits0/8 expected=0 actual=0x101; 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
