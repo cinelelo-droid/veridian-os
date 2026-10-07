@@ -1941,6 +1941,12 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w25-mincore/**/*.log
 !kernel/logs/w25-mincore/**/*.txt
 
+# rev-w25-mincore review evidence (three-way ELF re-measure
+# + host re-probe + paired suite tails + comm diff) under
+# kernel/logs/rev-w25-mincore/.
+!kernel/logs/rev-w25-mincore/**/*.log
+!kernel/logs/rev-w25-mincore/**/*.txt
+
 # corr-w25-handle-at lane gate logs (the corrective leg's
 # paired-suite tails -- see kernel/logs/corr-w25-handle-at/).
 !kernel/logs/corr-w25-handle-at/**/*.log

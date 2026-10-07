@@ -1,0 +1,45 @@
+== FEATURED union-ELF three-way re-measure (stage_span graft-attach check) ==
+invocation (verbatim, per the loader.rs clause convention + the
+rev-w25-membarrier recorded method):
+  RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" cargo build -p vmm_smoke --target x86_64-unknown-none --release --features w22-virtio-console
+  (fresh CARGO_TARGET_DIR per tree; readelf -lW per-segment
+   ceil((va%4096 + filesz)/4096) page-span + 16 stack + 1 DDENV
+   = demand; sha256 the emitted ELF)
+
+lane tip c1865189e (worktree /tmp/w25mcrev-lanetip):
+  sha256 f61fc45eea08cb4e6cb015727b3e547f49e84d35287499c677e8dc499bbacb1b
+  LOAD1 filesz 0x099000 -> 153 pages; LOAD2 0x010390 -> 17; LOAD3 0x00a9f8 -> 11
+  PT_LOAD total 181; demand = 181 + 16 + 1 = 198
+  MATCHES the lane clause verbatim (181 PT_LOAD (153+17+11),
+  demand 198, sha f61fc45e..) -> lane measure honest.
+
+merged tip 7e9a70e66 (worktree /tmp/w25mcrev-head):
+  sha256 87fd4b09a8cc7dba8296550648c79e66a3ca69d4c60b1ff0f277a36903929161
+  LOAD1 filesz 0x09b000 -> 155 pages; LOAD2 0x010618 -> 17; LOAD3 0x00a9f8 -> 11
+  PT_LOAD total 183; demand = 183 + 16 + 1 = 200
+  MATCHES the integrator heal clause verbatim (183 PT_LOAD
+  (155+17+11), demand 200, sha 87fd4b09..) -> heal measure
+  honest; armed band 3888..4088 covers demand 200 exactly.
+
+merge-P1 base afb1cf66b (detached worktree /tmp/w25mcrev-base):
+  sha256 e8b3843e439a1066263566a88a08b4bfcf964d6ddb07960a093fca44649f096f
+  LOAD1 filesz 0x09b000 -> 155 pages; LOAD2 0x010520 -> 17; LOAD3 0x00a9f8 -> 11
+  PT_LOAD total 183; demand = 183 + 16 + 1 = 200
+  Byte-identical to the recorded w25-rseq-union /
+  ext-iommu-dma union ELF sha e8b3843e.. -> the base state
+  independently reproduces; graft-attach masking ruled out.
+
+deltas (byte-level, from readelf):
+  base -> merged head: LOAD2 filesz 0x010520 -> 0x010618
+  (the w25mc census graft), LOAD1 held 0x09b000, LOAD3 held --
+  exactly the heal clause's "fit inside the first LOAD's
+  existing 155th page (the second LOAD grew 0x10520 ->
+  0x10618, still 17 pages)".
+  lane parent chain -> lane tip: LOAD1 0x098000 -> 0x099000
+  (152 -> 153), per the lane clause "grew the union ELF's
+  first PT_LOAD one page".
+
+VERDICT: all three shas re-derived byte-exact on this box;
+the recorded measures and the supersession narrative are
+honest. armed `limit: 4088` = base 3888 + demand 200, band
+3888..4088 inside fence headroom 4088..4096.
