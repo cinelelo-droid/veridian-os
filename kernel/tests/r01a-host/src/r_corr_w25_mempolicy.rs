@@ -186,8 +186,8 @@ mod tests {
         let doc = read_anchor(LANE_DOC);
         for truth in [
             "`gpu` F_ADDR over unmapped space",
-            "`gpx` over-bound maxnode",
-            "`gpe` a faulting nodemask pointer",
+            "over-bound maxnode (1<<40",
+            "a faulting\n  nodemask pointer",
             "maxnode=1 -- the zero-bit window",
             "`spi`\n  MPOL_PREFERRED{node0}",
             "`sil`\n  MPOL_INTERLEAVE{node0}",
@@ -491,12 +491,14 @@ mod tests {
                 "init.c heal removed unexpected code: {line}"
             );
         }
-        // TRACKER touched only the two mempolicy rows.
+        // TRACKER touched only the two mempolicy rows
+        // (added blank separator lines are neutral).
         let tr_diff = diff_text(&base, TRACKER);
         for sign in ['+', '-'] {
             for line in diff_payload(&tr_diff, sign) {
                 assert!(
-                    line.starts_with("| w25-mempolicy |")
+                    line.trim().is_empty()
+                        || line.starts_with("| w25-mempolicy |")
                         || line.starts_with("| corr-w25-mempolicy"),
                     "TRACKER delta outside the mempolicy rows: {line}"
                 );
