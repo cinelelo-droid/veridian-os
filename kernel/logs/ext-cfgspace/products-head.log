@@ -1,0 +1,69 @@
+PRODUCTION CHECK blk identity=0x10421af4
+PRODUCTION CHECK net identity=0x10411af4
+PRODUCTION CHECK rng identity=0x10441af4
+PRODUCTION CHECK console identity=0x10431af4
+PRODUCTION CHECK host bridge identity=0x12378086 hole-fill=0; absent/disabled-fill=0xff
+CFG header capability integrity: 6221 states; 6220 transitions; 0 violations; 6216 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 5184 terminal states
+CFG header capability integrity: 0 states cannot reach a terminal via safe edges
+CFG BAR per-dword lifecycle: 93621 states; 93620 transitions; 0 violations; 93600 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 81920 terminal states
+CFG BAR per-dword lifecycle: 0 states cannot reach a terminal via safe edges
+CFG canonical sizing composition: 49 states; 48 transitions; 0 violations; 6 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 6 terminal states
+CFG canonical sizing composition: 0 states cannot reach a terminal via safe edges
+CFG MSI-X table PBA indexing: 9363 states; 9362 transitions; 0 violations; 0 completion edges; 215 fired edges; 207 suppressed edges; 0 reset edges; 1170 rejection edges; 8192 terminal states
+CFG MSI-X table PBA indexing: 0 states cannot reach a terminal via safe edges
+CFG passthrough mirror composition: 13996 states; 13995 transitions; 0 violations; 7770 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 11664 terminal states
+CFG passthrough mirror composition: 0 states cannot reach a terminal via safe edges
+CFG passthrough hostile capabilities: 9 states; 8 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 8 terminal states
+CFG passthrough hostile capabilities: 0 states cannot reach a terminal via safe edges
+CFG passthrough register readback: 4682 states; 4681 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 4096 terminal states
+CFG passthrough register readback: 0 states cannot reach a terminal via safe edges
+CFG BDF latch lane isolation: 1453 states; 1452 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 972 terminal states
+CFG BDF latch lane isolation: 0 states cannot reach a terminal via safe edges
+CFG declared claimed extent integrity: 3 states; 2 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 2 terminal states
+CFG declared claimed extent integrity: 0 states cannot reach a terminal via safe edges
+CFG two-device carrier routing: 22223 states; 22222 transitions; 0 violations; 22220 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 4444 rejection edges; 20000 terminal states
+CFG two-device carrier routing: 0 states cannot reach a terminal via safe edges
+F-CFG-1 partial BAR type and latch: 3 states; 2 transitions; 0 violations; 1 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+F-CFG-1 partial BAR type and latch: 0 states cannot reach a terminal via safe edges
+F-CFG-2 64-bit independent probe halves: 3 states; 2 transitions; 0 violations; 1 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+F-CFG-2 64-bit independent probe halves: 0 states cannot reach a terminal via safe edges
+F-CFG-3 legal top page commit: 3 states; 2 transitions; 0 violations; 1 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+F-CFG-3 legal top page commit: 0 states cannot reach a terminal via safe edges
+F-CFG-4 nonrepresentable extent: 2 states; 1 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+F-CFG-4 nonrepresentable extent: 0 states cannot reach a terminal via safe edges
+F-CFG-4 claimed extent mismatch: 2 states; 1 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+F-CFG-4 claimed extent mismatch: 0 states cannot reach a terminal via safe edges
+F-CFG-5 cyclic guest capability chain: 2 states; 1 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+F-CFG-5 cyclic guest capability chain: 0 states cannot reach a terminal via safe edges
+F-CFG-5 truncated MSI-X capability: 2 states; 1 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+F-CFG-5 truncated MSI-X capability: 0 states cannot reach a terminal via safe edges
+F-CFG-6 carrier reserved readback: 3 states; 2 transitions; 0 violations; 1 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+F-CFG-6 carrier reserved readback: 0 states cannot reach a terminal via safe edges
+F-CFG-6 cross-device window overlap: 4 states; 3 transitions; 0 violations; 2 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+F-CFG-6 cross-device window overlap: 0 states cannot reach a terminal via safe edges
+F-CFG-6 unassign maps RAM0: 4 states; 3 transitions; 0 violations; 2 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+F-CFG-6 unassign maps RAM0: 0 states cannot reach a terminal via safe edges
+F-CFG-6 map refusal stale claim: 4 states; 3 transitions; 0 violations; 2 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 1 rejection edges; 1 terminal states
+F-CFG-6 map refusal stale claim: 0 states cannot reach a terminal via safe edges
+F-CFG-6 unmap refusal stale route: 4 states; 3 transitions; 0 violations; 2 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 1 rejection edges; 1 terminal states
+F-CFG-6 unmap refusal stale route: 0 states cannot reach a terminal via safe edges
+F-CFG-6 notify rewrite stale route: 4 states; 3 transitions; 0 violations; 2 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+F-CFG-6 notify rewrite stale route: 0 states cannot reach a terminal via safe edges
+F-CFG-7 unassigned MSI-X delivery: 3 states; 2 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+F-CFG-7 unassigned MSI-X delivery: 0 states cannot reach a terminal via safe edges
+F-CFG-7 direct table index alias: 3 states; 2 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 1 rejection edges; 1 terminal states
+F-CFG-7 direct table index alias: 0 states cannot reach a terminal via safe edges
+WITNESS F-CFG-8 native capability terminal bound: F-CFG-8 native legal 48-cap chain marked malformed before reading terminal next=0; 1 transitions
+  1: production configuration seed=3
+F-CFG-8 native capability terminal bound: 4 states; 4 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 3 terminal states
+F-CFG-8 native capability terminal bound: 0 states cannot reach a terminal via safe edges
+WITNESS SPEC I3 passthrough curated BIR: SPEC I3: documented passthrough curation keeps MSI-X capability over hidden BAR; 1 transitions
+  1: production configuration seed=0
+SPEC I3 passthrough curated BIR: 1 states; 1 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+SPEC I3 passthrough curated BIR: 1 states cannot reach a terminal via safe edges
+WITNESS SPEC I2 active sizing read: SPEC I2: active sizing read=0xfffff000 differs from committed=0x0; 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+SPEC I2 active sizing read: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+SPEC I2 active sizing read: 2 states cannot reach a terminal via safe edges
+EMIT-AFTER-CHECK: CFGSPACE products completed; guest marks not-run

@@ -218,6 +218,28 @@ pub const TRANSPORT_FEATURES: u64 =
 /// MSI-X vector meaning "not assigned".
 pub const MSIX_VECTOR_NONE: u16 = 0xFFFF;
 
+/// A programmed decode, reserved even before COMMAND enables it.
+/// Zero means unassigned; the carrier rejects cross-function overlaps.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct BarRegion {
+    pub device: u8,
+    pub bar: u8,
+    pub base: u64,
+    pub len: u64,
+    pub memory: bool,
+}
+
+impl BarRegion {
+    pub fn conflicts(self, other: Self) -> bool {
+        self.base != 0
+            && other.base != 0
+            && self.memory == other.memory
+            && (self.device, self.bar) != (other.device, other.bar)
+            && self.base < other.base.saturating_add(other.len)
+            && other.base < self.base.saturating_add(self.len)
+    }
+}
+
 /// Named transport-level errors. Queue-surface violations arrive as
 /// [`VirtioPciError::Queue`] carrying the [`VirtqError`].
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -266,6 +288,8 @@ pub enum VirtioPciError {
     NotifyUnconfiguredQueue { qid: u16 },
     /// MSI-X table/PBA read or write failed inside guest RAM.
     MsixMem { source: MemError },
+    /// Direct table consults must stay inside the declared table.
+    MsixVectorOutOfRange { vector: u16 },
     /// A queue-surface violation (`VirtqError` from the engine).
     Queue(VirtqError),
 }
@@ -293,6 +317,7 @@ impl core::fmt::Display for VirtioPciError {
             NotifyGpaOutOfRange { .. } => "doorbell gpa out of range",
             NotifyUnconfiguredQueue { .. } => "doorbell on unconfigured queue",
             MsixMem { .. } => "msi-x table access failed",
+            MsixVectorOutOfRange { .. } => "msi-x vector outside table",
             Queue(_) => "queue error",
         };
         f.write_str(s)
@@ -413,6 +438,8 @@ impl<'a, const NQ: usize> VirtioPciDevice<'a, NQ> {
         queue_max_size: u16,
         ram_len: u64,
     ) -> Self {
+        // Table before PBA; device config inside the 256-byte IO BAR.
+        assert!(NQ > 0 && NQ < 128 && device_cfg.len() <= 192);
         let mut cfg = [0u8; CFG_SPACE_BYTES];
         cfg[CFG_VENDOR..CFG_VENDOR + 2].copy_from_slice(&PCI_VENDOR_VIRTIO.to_le_bytes());
         cfg[CFG_DEVICE_ID..CFG_DEVICE_ID + 2].copy_from_slice(&pci_device_id.to_le_bytes());
@@ -599,7 +626,7 @@ impl<'a, const NQ: usize> VirtioPciDevice<'a, NQ> {
             }
             let bar = (at - CFG_BAR0) / 4;
             if let Some(owner) = self.bar_owner(bar) {
-                if self.bar_probe[owner] {
+                if self.bar_probe[bar] {
                     *b = self.bar_probe_value(bar, owner).to_le_bytes()[at % 4];
                 }
             }
@@ -627,46 +654,16 @@ impl<'a, const NQ: usize> VirtioPciDevice<'a, NQ> {
         }
         let was_io = self.io_decode_enabled();
 
-        // BAR writes: a full-dword all-address-bits write arms the probe.
-        if (CFG_BAR0..CFG_BAR0 + 24).contains(&off) && off % 4 == 0 {
-            let bar = (off - CFG_BAR0) / 4;
-            if let Some(owner) = self.bar_owner(bar) {
-                if size == 4 {
-                    let lo = bar == owner;
-                    let mask64 = !(u64::from(self.bar_size[owner]) - 1);
-                    let field_mask = if lo {
-                        mask64 as u32
-                    } else {
-                        (mask64 >> 32) as u32
-                    };
-                    if field_mask != 0 && value & field_mask == field_mask {
-                        self.bar_probe[owner] = true;
-                        return Ok(false);
-                    }
-                    self.bar_probe[owner] = false;
-                    let stored = if lo {
-                        let type_bits = if owner == self.io_bar {
-                            0x01
-                        } else if self.bar_is_64[owner] {
-                            0x04
-                        } else {
-                            0x00
-                        };
-                        (value & field_mask) | type_bits
-                    } else {
-                        value & field_mask
-                    };
-                    self.cfg[off..off + 4].copy_from_slice(&stored.to_le_bytes());
-                    return Ok(self.io_decode_enabled() != was_io);
+        // Each dword owns a latch. Merge against committed bytes, then
+        // apply size/type masks; partial writes retire the touched latch.
+        for bar in 0..6 {
+            if let Some((probe, stored)) = self.bar_update(&self.cfg, bar, off, size, value) {
+                self.bar_probe[bar] = probe;
+                if !probe {
+                    let at = CFG_BAR0 + bar * 4;
+                    self.cfg[at..at + 4].copy_from_slice(&stored.to_le_bytes());
                 }
-                // Partial BAR write: byte-merge into the field.
-                let bytes = value.to_le_bytes();
-                for (i, b) in bytes[..usize::from(size)].iter().enumerate() {
-                    self.cfg[off + i] = *b;
-                }
-                return Ok(self.io_decode_enabled() != was_io);
             }
-            return Ok(false); // unimplemented BAR — write dropped
         }
 
         let bytes = value.to_le_bytes();
@@ -697,6 +694,105 @@ impl<'a, const NQ: usize> VirtioPciDevice<'a, NQ> {
     }
 
     // ── BAR decode state ────────────────────────────────────────────
+
+    fn bar_update(
+        &self,
+        cfg: &[u8; CFG_SPACE_BYTES],
+        bar: usize,
+        off: usize,
+        size: u8,
+        value: u32,
+    ) -> Option<(bool, u32)> {
+        let owner = self.bar_owner(bar)?;
+        let at = CFG_BAR0 + bar * 4;
+        let end = off + usize::from(size);
+        if off >= at + 4 || end <= at {
+            return None;
+        }
+        let low = bar == owner;
+        let address = if !low {
+            u32::MAX
+        } else if owner == IO_BAR {
+            !3
+        } else {
+            !15
+        };
+        // Probe ALL address bits. 0xffff_f000 is a legal page base.
+        if off == at && size == 4 && value & address == address {
+            return Some((true, 0));
+        }
+        let mut bytes: [u8; 4] = cfg[at..at + 4].try_into().unwrap();
+        for i in 0..usize::from(size) {
+            if (at..at + 4).contains(&(off + i)) {
+                bytes[off + i - at] = value.to_le_bytes()[i];
+            }
+        }
+        let mask64 = !(u64::from(self.bar_size[owner]) - 1);
+        // This carrier claims a 16-bit x86 IO-port decode.
+        let field = if !low {
+            (mask64 >> 32) as u32
+        } else if owner == IO_BAR {
+            mask64 as u32 & 0x0000_fffc
+        } else {
+            mask64 as u32 & !15
+        };
+        let flags = if !low {
+            0
+        } else if owner == IO_BAR {
+            1
+        } else if self.bar_is_64[owner] {
+            4
+        } else {
+            0
+        };
+        Some((false, (u32::from_le_bytes(bytes) & field) | flags))
+    }
+
+    /// Guest decodes: BAR3's internal pin is replaced by the guest shadow.
+    /// BAR1 consumes BAR2, which never claims its own region.
+    pub fn cfg_regions(&self, device: u8, msix_guest: u32) -> [BarRegion; 3] {
+        self.cfg_regions_after(device, msix_guest, 0, 0, 0)
+    }
+
+    /// Preflight the same register transition without changing the device.
+    pub fn cfg_regions_after(
+        &self,
+        device: u8,
+        msix_guest: u32,
+        offset: u16,
+        size: u8,
+        value: u32,
+    ) -> [BarRegion; 3] {
+        let mut cfg = self.cfg;
+        cfg[CFG_BAR0 + 4 * MSIX_BAR..CFG_BAR0 + 4 * MSIX_BAR + 4]
+            .copy_from_slice(&(msix_guest & !0xfff).to_le_bytes());
+        if matches!(size, 1 | 2 | 4) {
+            for bar in 0..6 {
+                if let Some((false, stored)) =
+                    self.bar_update(&cfg, bar, usize::from(offset), size, value)
+                {
+                    let at = CFG_BAR0 + 4 * bar;
+                    cfg[at..at + 4].copy_from_slice(&stored.to_le_bytes());
+                }
+            }
+        }
+        [IO_BAR, NOTIFY_BAR, MSIX_BAR].map(|bar| {
+            let at = CFG_BAR0 + bar * 4;
+            let lo = u32::from_le_bytes(cfg[at..at + 4].try_into().unwrap());
+            let hi = if self.bar_is_64[bar] {
+                u32::from_le_bytes(cfg[at + 4..at + 8].try_into().unwrap())
+            } else {
+                0
+            };
+            BarRegion {
+                device,
+                bar: bar as u8,
+                base: (u64::from(hi) << 32) | u64::from(lo & !(self.bar_size[bar] - 1)),
+                len: u64::from(self.bar_size[bar]),
+                memory: bar != IO_BAR,
+            }
+        })
+    }
 
     /// Decoded base of `bar` (0 when unassigned); 64-bit BARs read the
     /// pair.
@@ -1323,6 +1419,9 @@ impl<'a, const NQ: usize> VirtioPciDevice<'a, NQ> {
         mem: &GuestMem,
         vector: u16,
     ) -> Result<(u64, u32, u32), VirtioPciError> {
+        if usize::from(vector) >= NQ + 1 {
+            return Err(VirtioPciError::MsixVectorOutOfRange { vector });
+        }
         self.msix_tbl_rd.set(self.msix_tbl_rd.get() + 1);
         let gpa = self.msix_table_gpa() + u64::from(vector) * 16;
         let lo = mem
@@ -1364,7 +1463,7 @@ impl<'a, const NQ: usize> VirtioPciDevice<'a, NQ> {
         if vector == MSIX_VECTOR_NONE || usize::from(vector) >= NQ + 1 {
             return Ok(InjectDecision::Unmapped);
         }
-        if !self.msix_enabled() || !self.mem_decode_enabled() {
+        if !self.msix_enabled() || !self.mem_decode_enabled() || self.msix_bar_base() == 0 {
             return Ok(InjectDecision::Disabled);
         }
         let (addr, data, ctrl) = self.msix_table_entry(mem, vector)?;

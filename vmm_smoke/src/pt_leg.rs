@@ -384,6 +384,7 @@ fn verdict_name(v: WriteVerdict) -> &'static str {
 
 fn mirror_err_name(e: MirrorError) -> &'static str {
     match e {
+        MirrorError::ExtentMismatch { .. } => "ExtentMismatch",
         MirrorError::IoBarUnmirrored { .. } => "IoBarUnmirrored",
         MirrorError::BarAbsent { .. } => "BarAbsent",
         MirrorError::NoWindows { .. } => "NoWindows",

@@ -1,0 +1,14 @@
+union_merge=fe67b5034736e64da6e1b7b8e7c7467a16682c79
+feature=w22-virtio-console
+linker=agent.ld
+elf_sha256=c32300ccbdf2a3cfa6b67d41d6578337576091dae54090ef900826c157a47eb6
+LOAD0: VirtAddr=0x400000 MemSiz=0x9c000 ceil((VirtAddr%4096+MemSiz)/4096)=156
+LOAD1: VirtAddr=0x49c000 MemSiz=0x106f0 ceil((VirtAddr%4096+MemSiz)/4096)=17
+LOAD2: VirtAddr=0x4ad000 MemSiz=0xaa30 ceil((VirtAddr%4096+MemSiz)/4096)=11
+PT_LOAD_pages=184
+stack=16
+DDENV=1
+demand=201
+stage_base=3888
+required_edge=4089
+armed_at_union=4088

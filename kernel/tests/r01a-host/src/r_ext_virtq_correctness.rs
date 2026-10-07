@@ -45,7 +45,11 @@ mod tests {
             // Independently check every snapshot input hash against current
             // source. The builder writes hashes before adding scaffolding.
             let check = Command::new("python3").arg("-c").arg(
-                "import hashlib,json,pathlib,sys; r=pathlib.Path(sys.argv[1]); p=pathlib.Path(sys.argv[2]); i=json.loads(p.read_text()); assert len(i)==26; assert all(hashlib.sha256((r/f).read_bytes()).hexdigest()==h for f,h in i.items())"
+                /* Re-aim (ext-cfgspace): boot gained eoi_bus.rs before
+                 * this lane. Validate the entire current source file set
+                 * and every hash; a positional 26-input census poisoned
+                 * OnceLock and reran the graph for every dependent pin. */
+                "import hashlib,json,pathlib,sys; r=pathlib.Path(sys.argv[1]); p=pathlib.Path(sys.argv[2]); i=json.loads(p.read_text()); expected={str(f.relative_to(r)) for d in ['vmm_smoke/src/boot','vmm_smoke/src/virtio'] for f in (r/d).glob('*.rs')}|{'vmm_smoke/src/linux_leg.rs'}; assert set(i)==expected; assert all(hashlib.sha256((r/f).read_bytes()).hexdigest()==h for f,h in i.items())"
             ).arg(root()).arg(dir.join("inputs.json")).output().unwrap();
             assert!(check.status.success(), "snapshot/current-source mismatch");
             stdout

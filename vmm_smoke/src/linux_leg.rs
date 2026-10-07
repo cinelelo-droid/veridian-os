@@ -2969,11 +2969,13 @@ fn w9_halt_census(gmap: &GpaMap, vcpu_cptr: u64) {
     // live stack depth at STACK_TOP - rsp = 0x4BF8 = 19,448 B. The
     // stack top and the provisioned budget mirror init's loader
     // literals (`stack_top` = 0x7FFF_FFFF_0000;
-    // `domain_stack_pages(vmm_smoke.elf)` = 20 pages = 80 KiB —
+    // `domain_stack_pages(vmm_smoke.elf)` = 18 pages = 72 KiB —
     // w19's reset-commit underrun doubled the provision to 16,
     // w25-quotactl's carrier wedge (thread-7 pop_avail USERFAULT
-    // ~17-page need) raised it to 20, the largest provision the
-    // staged window admits; the budget literal tracks it).
+    // ~17-page need) raised it to 20, then the ext-cfgspace union
+    // demand growth (PT_LOAD 185 -> 189) forced the re-aim to 18:
+    // 189 + 18 + DDENV = 208 exactly fills the 3888..4096 window;
+    // the budget literal tracks it).
     // Re-aim (merge-w22-blk-persist
     // union): theirs noted the assert's literal tracked the stale
     // 8-page budget and fired under the lane's census growth -- the
@@ -2984,7 +2986,7 @@ fn w9_halt_census(gmap: &GpaMap, vcpu_cptr: u64) {
     // bound -- a loud `[vmm_smoke] PANIC` + process_exit -- instead
     // of silently re-underrunning into the same USERFAULT park.
     const DOMAIN_STACK_TOP: u64 = 0x7FFF_FFFF_0000;
-    const DOMAIN_STACK_BUDGET: u64 = 20 * 4096;
+    const DOMAIN_STACK_BUDGET: u64 = 18 * 4096;
     let depth_probe = core::hint::black_box(0u64);
     let live_depth = DOMAIN_STACK_TOP - core::ptr::addr_of!(depth_probe) as u64;
     assert!(
@@ -5016,6 +5018,31 @@ enum W12PciDev<'a, 'b> {
 }
 
 impl W12PciDev<'_, '_> {
+    fn regions_after(
+        &self,
+        device: u8,
+        shadow: u32,
+        off: u16,
+        size: u8,
+        val: u32,
+    ) -> [crate::virtio::pci::BarRegion; 3] {
+        match self {
+            Self::Blk(d) => d
+                .transport()
+                .cfg_regions_after(device, shadow, off, size, val),
+            Self::Net(d) => d
+                .transport()
+                .cfg_regions_after(device, shadow, off, size, val),
+            Self::Rng(d) => d
+                .transport()
+                .cfg_regions_after(device, shadow, off, size, val),
+            #[cfg(feature = "w22-virtio-console")]
+            Self::Con(d) => d
+                .transport()
+                .cfg_regions_after(device, shadow, off, size, val),
+        }
+    }
+
     /// PCI config-space read — forwarded verbatim to the model.
     fn cfg_read(&self, off: u16, size: u8) -> Result<u32, VirtioPciError> {
         match self {
@@ -5052,15 +5079,10 @@ fn w11_bar3_span(off: u16, size: u8) -> (usize, usize) {
     }
 }
 
-/// W12: PCI cfg write to one of our slots — the device-generic body
-/// behind [`w11_cfg_write`]. Everything except the BAR3 low dword
-/// forwards verbatim. BAR3 is the transport-internal pinned page
-/// (`pin` — `ram_size` for blk, `ram_size + W12_BAR3_PIN_OFF` for
-/// net): the guest's own value is accumulated in `shadow` (returned
-/// verbatim on read-back), while the transport is fed the pinned
-/// base — probe writes (the all-ones-in-address-bits full-dword
-/// write) pass through so the transport's mask answer stays honest.
-/// `tag` is the lane's log prefix (`"w11"`/`"w12"`).
+/// Shared cfg commit for the mounted functions. BAR3 has a normalized
+/// guest shadow and a separate internal pin. Preflight rejects overlapping
+/// decodes, and mapping refusals never publish an unmapped table claim.
+/// Sizing leaves both the committed shadow and installed page intact.
 fn w12_cfg_write(
     dev: &mut W12PciDev,
     tag: &str,
@@ -5079,97 +5101,109 @@ fn w12_cfg_write(
     log: &mut u64,
     win_len: &mut u64,
     gmap: &mut GpaMap,
+    regions: &[crate::virtio::pci::BarRegion],
+    notify_base: &mut u64,
+    notify_bits: &mut u64,
 ) {
+    if dev.cfg_read(off, size).is_err() {
+        print("[vmm_smoke] ext-cfg malformed write\n");
+        return;
+    }
+    let owner = match tag {
+        "w11" => 0,
+        "w12" => 1,
+        "w13" => 3,
+        _ => 4,
+    };
+    let next = dev.regions_after(owner, *shadow, off, size, val);
+    if next.iter().any(|r| {
+        r.base != 0
+            && (r.base.checked_add(r.len).is_none()
+                || regions.iter().any(|other| r.conflicts(*other)))
+    }) {
+        print("[vmm_smoke] ext-cfg overlapping BAR refused\n");
+        return;
+    }
+    let before = dev.regions_after(owner, *shadow, 0, 0, 0);
+    if before[1].base != next[1].base {
+        // Retire every installed notify page before publishing the new
+        // decode. A refused unmap keeps the old register and live suffix.
+        while *notify_bits != 0 {
+            let bit = notify_bits.trailing_zeros();
+            if gmem_unmap(gmem, *notify_base + (u64::from(bit) << 12)).is_err() {
+                print("[vmm_smoke] ext-cfg notify unmap refused\n");
+                return;
+            }
+            *notify_bits &= !(1u64 << bit);
+        }
+        *notify_base = 0;
+    }
     let (s, e) = w11_bar3_span(off, size);
     let mut v = val;
     if s != e {
         let full = off == CFG_BAR3_LO && size == 4;
-        let addr_bits = val & !0xFFFu32; // BAR3 is one page → 4K mask
-        if full && addr_bits == 0xFFFF_F000 {
-            // Probe pass-through: the transport must answer the size
-            // mask on the next read — the shadow stays out of it.
+        if full && val & !15 == !15 {
             *probe = true;
-            *written = false;
-            if dev.cfg_write(off, size, v).is_err() && *log < 8 {
-                *log += 1;
-                print("[vmm_smoke] ");
-                print(tag);
-                print(" cfg_write bar3 probe err\n");
-            }
+            // The committed shadow and installed page survive sizing.
+            let _ = dev.cfg_write(off, size, v);
             return;
         }
-        *probe = false;
         let mut sh = shadow.to_le_bytes();
         let mut eff = val.to_le_bytes();
         let pin = (pin_gpa as u32).to_le_bytes();
         for i in s..e {
-            // `s..e` indexes the value image; cfg byte `off + i` maps to
-            // BAR3-dword byte `off + i - CFG_BAR3_LO`.
             let lane = off as usize + i - CFG_BAR3_LO as usize;
             sh[lane] = val.to_le_bytes()[i];
             eff[i] = pin[lane];
         }
-        *shadow = u32::from_le_bytes(sh);
-        *written = true;
+        let committed = u32::from_le_bytes(sh) & !0xfff;
         v = u32::from_le_bytes(eff);
-        // Commit the internal page at the guest-visible base so the
-        // guest's table writes land (eager, not NPF-driven — the
-        // table is written before the doorbell rings).
-        let guest_gpa = u64::from(*shadow) & !0xFFF;
-        if *bar3_gpa != guest_gpa {
-            // A moved base leaves a stale gmem route that hijacks the
-            // new owner's writes into this pin frame (a later device's
-            // commit at this GPA would write its table into a
-            // sibling's page). Drop it before arming the new one.
-            if *bar3_gpa != 0 {
-                let _ = gmem_unmap(gmem, *bar3_gpa);
+        let guest_gpa = u64::from(committed);
+        let old_gpa = *bar3_gpa;
+        if old_gpa != guest_gpa {
+            if old_gpa != 0 {
+                if gmem_unmap(gmem, old_gpa).is_err() {
+                    print("[vmm_smoke] ext-cfg table unmap refused\n");
+                    return;
+                }
+                *bar3_gpa = 0;
             }
-            // W21 (cf9-reset): the pin frame and its flat-window VA
-            // are model-side state that persist across a platform
-            // reset like the transport itself -- a later generation's
-            // commit only re-arms the guest-gpa bridge onto the
-            // recorded pin slot (re-mapping the VA fails on the
-            // existing binding, which is what broke every gen-2
-            // commit).
-            let armed = *pin_slot != 0;
-            if (armed
-                && gmem_map(
-                    gmem,
-                    *pin_slot,
-                    guest_gpa,
-                    GMAP_PERM_READ | GMAP_PERM_WRITE,
-                )
-                .is_ok())
-                || (!armed
-                    && cur.frame(*slot)
-                    && vspace_map_frame(*slot, W11_GVA_BASE + pin_gpa, FRAME_MAP_WRITE)
-                        == 0
-                    && gmem_map(
-                        gmem,
-                        *slot,
-                        guest_gpa,
-                        GMAP_PERM_READ | GMAP_PERM_WRITE,
-                    )
-                    .is_ok())
-            {
-                if !armed {
-                    *pin_slot = *slot;
+            if guest_gpa != 0 {
+                if *pin_slot == 0 && cur.frame(*slot) {
+                    let frame = *slot;
                     *slot += 1;
+                    if vspace_map_frame(frame, W11_GVA_BASE + pin_gpa, FRAME_MAP_WRITE) == 0 {
+                        // The host pin survives a guest-map refusal, so
+                        // a retry never remints or remaps the same VA.
+                        *pin_slot = frame;
+                    }
+                }
+                let mapped = *pin_slot != 0
+                    && gmem_map(gmem, *pin_slot, guest_gpa, GMAP_PERM_READ | GMAP_PERM_WRITE)
+                        .is_ok();
+                if !mapped {
+                    // Failure does not publish a new region. Restore the
+                    // previous map if possible; otherwise expose unassigned.
+                    if old_gpa != 0
+                        && gmem_map(gmem, *pin_slot, old_gpa, GMAP_PERM_READ | GMAP_PERM_WRITE)
+                            .is_ok()
+                    {
+                        *bar3_gpa = old_gpa;
+                    } else {
+                        *shadow = 0;
+                        *written = true;
+                        *probe = false;
+                        let _ = dev.cfg_write(CFG_BAR3_LO, 4, 0);
+                    }
+                    if *log < 8 {
+                        *log += 1;
+                        print("[vmm_smoke] ext-cfg table map refused\n");
+                    }
+                    return;
                 }
                 *bar3_gpa = guest_gpa;
-                // The flat window is shared across devices — a
-                // later commit at a lower pin must not shrink it
-                // below an earlier pin's page (net's BAR3 sits one
-                // page above blk's; a net-then-blk order would
-                // otherwise orphan net's MSI-X page).
                 *win_len = (*win_len).max(pin_gpa + 0x1000);
-                // The map's own bound also stays stretched over the
-                // LAPIC stub (0xFEE0_0000) — a commit at a lower pin
-                // must not fence `mmio_sync` back out (W13).
-                gmap.set_window(
-                    W11_GVA_BASE,
-                    (*win_len).max(con::LAPIC_STUB_GPA + 0x1000),
-                );
+                gmap.set_window(W11_GVA_BASE, (*win_len).max(con::LAPIC_STUB_GPA + 0x1000));
                 print("[vmm_smoke] ");
                 print(tag);
                 print(" bar3 committed gpa=");
@@ -5177,14 +5211,20 @@ fn w12_cfg_write(
                 print(" (internal=");
                 print_hex(pin_gpa);
                 print(")\n");
-            } else if *log < 8 {
-                *log += 1;
-                print("[vmm_smoke] ");
-                print(tag);
-                print(" bar3 map failed gpa=");
-                print_hex(guest_gpa);
-                print("\n");
             }
+        }
+        *shadow = committed;
+        *written = true;
+        *probe = false;
+        // Full internal commit also retires a latch after an unaligned
+        // partial write. Base zero disables table reads and never maps RAM0.
+        let internal = if guest_gpa == 0 { 0 } else { pin_gpa as u32 };
+        let _ = dev.cfg_write(CFG_BAR3_LO, 4, internal);
+        if guest_gpa == 0 {
+            for i in s..e {
+                eff[i] = 0;
+            }
+            v = u32::from_le_bytes(eff);
         }
     }
     if dev.cfg_write(off, size, v).is_err() && *log < 8 {
@@ -5219,6 +5259,9 @@ fn w11_cfg_write(
     log: &mut u64,
     win_len: &mut u64,
     gmap: &mut GpaMap,
+    regions: &[crate::virtio::pci::BarRegion],
+    notify_base: &mut u64,
+    notify_bits: &mut u64,
 ) {
     w12_cfg_write(
         &mut W12PciDev::Blk(dev),
@@ -5238,6 +5281,9 @@ fn w11_cfg_write(
         log,
         win_len,
         gmap,
+        regions,
+        notify_base,
+        notify_bits,
     );
 }
 
@@ -12272,6 +12318,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // GPA of the currently gmem-mapped notify page (0 = unmapped);
     // re-keyed on a BAR re-write so a moved notify BAR re-maps.
     let mut w11_notify_gpa = 0u64;
+    let mut w11_notify_map = 0u64;
     let mut w11_notify_log = 0u64;
     let mut w11_svc_log = 0u64;
     let mut w11_scratch = [None::<ValidatedDesc>; { W11_QMAX as usize + 8 }];
@@ -12417,6 +12464,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // Notify-BAR leg state: one doorbell page (the single requestq),
     // gmem-mapped lazily on first NPF -- blk's single-cursor scheme.
     let mut w13_notify_gpa = 0u64;
+    let mut w13_notify_map = 0u64;
     let mut w13_notify_log = 0u64;
     let mut w13_svc_log = 0u64;
     // W19 (rng-bind): served-request counter -- one bump per
@@ -15461,6 +15509,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         w11_bar3_probe = false;
                         w11_bar3_gpa = 0;
                         w11_notify_gpa = 0;
+                        w11_notify_map = 0;
                         w12_bar3_shadow = 0;
                         w12_bar3_written = false;
                         w12_bar3_probe = false;
@@ -15472,6 +15521,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         w13_bar3_probe = false;
                         w13_bar3_gpa = 0;
                         w13_notify_gpa = 0;
+                        w13_notify_map = 0;
                         #[cfg(feature = "w22-virtio-console")]
                         {
                             w22_bar3_shadow = 0;
@@ -21789,6 +21839,29 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 if cfc_n != 0 {
                                     w13_pci.data_writes += 1;
                                     let (pci_slot, off) = w11_cfg_decode(&w11_cf8, cfc_port);
+                                    let mut cfg_regions =
+                                        [crate::virtio::pci::BarRegion::default(); 12];
+                                    if w11_present {
+                                        cfg_regions[0..3].copy_from_slice(
+                                            &w11_blk.transport().cfg_regions(0, w11_bar3_shadow),
+                                        );
+                                    }
+                                    if w12_present {
+                                        cfg_regions[3..6].copy_from_slice(
+                                            &w12_net.transport().cfg_regions(1, w12_bar3_shadow),
+                                        );
+                                    }
+                                    if w13_present {
+                                        cfg_regions[6..9].copy_from_slice(
+                                            &w13_rng.transport().cfg_regions(3, w13_bar3_shadow),
+                                        );
+                                    }
+                                    #[cfg(feature = "w22-virtio-console")]
+                                    if w22_present {
+                                        cfg_regions[9..12].copy_from_slice(
+                                            &w22_con.transport().cfg_regions(4, w22_bar3_shadow),
+                                        );
+                                    }
                                     match pci_slot {
                                         0 if w11_present => {
                                             w13_pci.blk += 1;
@@ -21825,6 +21898,9 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                                 &mut w11_bar3_log,
                                                 &mut w11_win_len,
                                                 &mut gmap,
+                                                &cfg_regions,
+                                                &mut w11_notify_gpa,
+                                                &mut w11_notify_map,
                                             );
                                         }
                                         1 if w12_present => {
@@ -21862,6 +21938,9 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                                 &mut w12_bar3_log,
                                                 &mut w11_win_len,
                                                 &mut gmap,
+                                                &cfg_regions,
+                                                &mut w12_notify_base,
+                                                &mut w12_notify_map,
                                             );
                                         }
                                         2 => {
@@ -21906,6 +21985,9 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                                 &mut w13_bar3_log,
                                                 &mut w11_win_len,
                                                 &mut gmap,
+                                                &cfg_regions,
+                                                &mut w13_notify_gpa,
+                                                &mut w13_notify_map,
                                             );
                                         }
                                         #[cfg(feature = "w22-virtio-console")]
@@ -21940,6 +22022,9 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                                 &mut w22_bar3_log,
                                                 &mut w11_win_len,
                                                 &mut gmap,
+                                                &cfg_regions,
+                                                &mut w22_notify_base,
+                                                &mut w22_notify_map,
                                             );
                                         }
                                         _ => {
@@ -22824,6 +22909,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     .is_ok()
                                 {
                                     w11_notify_gpa = nb;
+                                    w11_notify_map = 1;
                                     slot += 1;
                                     w14_cen.maps += 1;
                                     print("[vmm_smoke] w11 notify page gmem gpa=");
@@ -23040,6 +23126,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     .is_ok()
                                 {
                                     w13_notify_gpa = nb3;
+                                    w13_notify_map = 1;
                                     slot += 1;
                                     print("[vmm_smoke] w13 notify page gmem gpa=");
                                     print_hex(nb3);

@@ -1,0 +1,4 @@
+US-ASCII: all new code, added diff lines, doc, evidence logs/text and both cmd sidecars pass.
+Core delta versus literal current integration parent: zero files; zero bytes.
+Source/doc diff --check against current integration parent: pass (evidence logs preserve verbatim whitespace).
+Final rustfmt new products/pin and modified PCI/PT modules: pass.

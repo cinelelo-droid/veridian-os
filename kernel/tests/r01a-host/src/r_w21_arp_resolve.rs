@@ -134,7 +134,7 @@ mod tests {
         for needle in [
             "static mut W12_WIRE: W12Wire = unsafe { core::mem::zeroed() };",
             "let w12_wire = unsafe { &mut *core::ptr::addr_of_mut!(W12_WIRE) };",
-            "DOMAIN_STACK_BUDGET: u64 = 16 * 4096",
+            "DOMAIN_STACK_BUDGET: u64 = 18 * 4096",
             "live_depth < DOMAIN_STACK_BUDGET",
         ] {
             assert!(leg.contains(needle), "linux_leg.rs lost {needle}");

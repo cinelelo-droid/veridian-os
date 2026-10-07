@@ -2020,3 +2020,5 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/rev-w25-aio/**/*.txt
 !kernel/logs/ext-event-injection/**/*.log
 !kernel/logs/ext-event-injection/**/*.txt
+!kernel/logs/ext-cfgspace/**/*.log
+!kernel/logs/ext-cfgspace/**/*.txt

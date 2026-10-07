@@ -1,0 +1,355 @@
+COMMAND /workspace/scratch/cfgspace-suite-head/debug/build/r01a-host-invariants/b0a71a90fb888fc2/out/r01a_host_invariants-b0a71a90fb888fc2 r31_1:: --nocapture
+
+running 25 tests
+test r31_1::tests::device_cfg_region_reads ... ok
+test r31_1::tests::event_idx_vring_need_event_wrap ... ok
+test r31_1::tests::guestmem_empty_ram ... ok
+test r31_1::tests::guestmem_off_ram_is_typed_error ... ok
+test r31_1::tests::guestmem_typed_access_bounds_and_endian ... ok
+test r31_1::tests::doorbell_service_end_to_end ... ok
+test r31_1::tests::msix_decision_paths ... ok
+test r31_1::tests::negotiation_legal_path ... ok
+test r31_1::tests::isr_and_queue_irq_paths ... ok
+test r31_1::tests::negotiation_ordering_and_reset ... ok
+test r31_1::tests::negotiation_rejects_unknown_features ... ok
+test r31_1::tests::notify_gpa_to_queue_mapping ... ok
+test r31_1::tests::pci_cfg_access_bounds ... ok
+test r31_1::tests::pci_bar_probe_and_decode ... ok
+test r31_1::tests::pci_io_decode_gating ... ok
+test r31_1::tests::pci_header_and_capability_layout ... ok
+test r31_1::tests::pci_queue_enable_rules ... ok
+test r31_1::tests::queue_irq_suppression ... ok
+test r31_1::tests::queue_layout_validation_set ... ok
+test r31_1::tests::queue_pop_and_complete_round_trip ... ok
+test r31_1::tests::walk_chain_full_table_next_still_terminates ... ok
+test r31_1::tests::walk_chain_indirect ... ok
+test r31_1::tests::walk_chain_boundary_exactly_qsize ... ok
+test r31_1::tests::walk_chain_violations_named ... ok
+test r31_1::tests::walk_chain_well_formed ... ok
+
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 12905 filtered out; finished in 0.01s
+
+EXIT 0
+COMMAND /workspace/scratch/cfgspace-suite-head/debug/build/r01a-host-invariants/b0a71a90fb888fc2/out/r01a_host_invariants-b0a71a90fb888fc2 r32_3:: --nocapture
+
+running 22 tests
+test r32_3::tests::bar_overlap_between_installed_mirrors_refuses ... ok
+test r32_3::tests::attach_gate_dma_eq_gmem ... ok
+test r32_3::tests::bar_unassign_unmaps_only ... ok
+test r32_3::tests::bar_probe_advertises_declared_extent ... ok
+test r32_3::tests::bar_write_maps_declared_pages_in_order ... ok
+test r32_3::tests::broken_unmap_order_fails_the_witness ... ok
+test r32_3::tests::door_encodings_source_pin ... ok
+test r32_3::tests::cap_walk_self_loop_terminates ... ok
+test r32_3::tests::eoi_decodes_current_rte ... ok
+test r32_3::tests::hostile_gpas_refuse_typed ... ok
+test r32_3::tests::intx_chain_bind_inject_eoi_ack ... ok
+test r32_3::tests::mid_map_refusal_unwinds_prefix ... ok
+test r32_3::tests::hostile_writes_counted_by_class ... ok
+test r32_3::tests::refused_command_write_leaves_shadow_untouched ... ok
+test r32_3::tests::rewrite_unmaps_first ... ok
+test r32_3::tests::rte_reconstruction_variants ... ok
+test r32_3::tests::shadow_build_from_captured_dump ... ok
+test r32_3::tests::shadow_read_bounds ... ok
+test r32_3::tests::teardown_halts_on_door_refusal ... ok
+test r32_3::tests::teardown_skips_absent_legs ... ok
+test r32_3::tests::teardown_order_on_syscall_log ... ok
+test r32_3::tests::whitelist_each_allowed_write_observed ... ok
+
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 12908 filtered out; finished in 0.00s
+
+EXIT 0
+COMMAND /workspace/scratch/cfgspace-suite-head/debug/build/r01a-host-invariants/b0a71a90fb888fc2/out/r01a_host_invariants-b0a71a90fb888fc2 r33_2:: --nocapture
+
+running 6 tests
+test r33_2::tests::bar_walk_at_u64_top_journals_range_overflow ... ok
+test r33_2::tests::bar_base_past_last_page_journals_range_overflow ... ok
+test r33_2::tests::cap_walk_into_header_truncates ... ok
+test r33_2::tests::read_misaligned_refuses_aligned_reads_served ... ok
+test r33_2::tests::unmap_partial_failure_retry_converges ... ok
+test r33_2::tests::bar_walk_overflow_after_first_page ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 12924 filtered out; finished in 0.00s
+
+EXIT 0
+COMMAND /workspace/scratch/cfgspace-suite-head/debug/build/r01a-host-invariants/b0a71a90fb888fc2/out/r01a_host_invariants-b0a71a90fb888fc2 r33_3:: --nocapture
+
+running 9 tests
+test r33_3::tests::r33_3_authored_caps_stay_in_chain ... ok
+test r33_3::tests::r33_3_authored_cap_writes_program_or_forward ... ok
+test r33_3::tests::r33_3_curated_bars_read_zero_and_writes_drop ... ok
+test r33_3::tests::r33_3_io_bar_real_dword_read_only ... ok
+test r33_3::tests::r33_3_claim_set_bound_covers_real_program ... ok
+test r33_3::tests::r33_3_mirror_binds_full_128kib_span ... ok
+test r33_3::tests::r33_3_non_page_multiple_and_zero_len_still_refuse ... ok
+test r33_3::tests::r33_3_multi_page_window_mints_per_page_caps ... ok
+test r33_3::tests::r33_3_over_budget_window_refuses_whole_claim ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 12921 filtered out; finished in 0.01s
+
+EXIT 0
+COMMAND /workspace/scratch/cfgspace-suite-head/debug/build/r01a-host-invariants/b0a71a90fb888fc2/out/r01a_host_invariants-b0a71a90fb888fc2 r36_1:: --nocapture
+
+running 10 tests
+test r36_1::tests::abi_row_76_and_exit_class_16_allocated ... ok
+test r36_1::tests::double_kick_coalesces_and_consumes_once ... ok
+test r36_1::tests::kick_door_dispatch_shim_and_runner_landed ... ok
+test r36_1::tests::kick_ipi_vector_254_wired ... ok
+test r36_1::tests::entry_consumed_kick_writes_no_currency_records ... ok
+test r36_1::tests::kick_on_latch_held_entered_vcpu_lands_flag_without_spinning ... ok
+test r36_1::tests::kick_on_parked_vcpu_latches_flag_and_next_run_reports_kick ... ok
+test r36_1::tests::vcpu_kick_gate_refuses_wrong_type_missing_write_and_dead_slot ... ok
+test r36_1::tests::vm_kick_path_ordering_pins ... ok
+test r36_1::tests::vcpu_kick_refuses_dying_vcpu ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 12920 filtered out; finished in 0.03s
+
+EXIT 0
+COMMAND /workspace/scratch/cfgspace-suite-head/debug/build/r01a-host-invariants/b0a71a90fb888fc2/out/r01a_host_invariants-b0a71a90fb888fc2 r36_2:: --nocapture
+
+running 18 tests
+test r36_2::tests::child_bounds_refuses ... ok
+test r36_2::tests::bootstrap_pair_always_defended ... ok
+test r36_2::tests::disjoint_window_is_admitted ... ok
+test r36_2::tests::e1000_collision_shape_refuses ... ok
+test r36_2::tests::current_spec_windows_pass ... ok
+test r36_2::tests::module_mount_source_pin ... ok
+
+thread 'r36_2::tests::migrated_span_bounds_source_pin' (28589) panicked at src/r36_2.rs:462:13:
+assertion `left == right` failed: declared stage span missing or duplicated: stage_span:SlotSpan{base:3888,limit:3989,
+  left: 0
+ right: 1
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test r36_2::tests::migrated_span_bounds_source_pin ... FAILED
+test r36_2::tests::refusal_precedence_pinned ... ok
+test r36_2::tests::service_band_defended_conditionally ... ok
+test r36_2::tests::span_escape_refuses ... ok
+test r36_2::tests::spec_table_declares_the_contract_fields ... ok
+test r36_2::tests::resolve_preflight_wiring_source_pin ... ok
+test r36_2::tests::sync_pair_defended_conditionally ... ok
+test r36_2::tests::vblk_collision_shape_refuses ... ok
+test r36_2::tests::vfs_staging_collision_shape_refuses ... ok
+test r36_2::tests::stage_demand_bound_wiring_source_pin ... ok
+test r36_2::tests::window_overlap_refuses ... ok
+test r36_2::tests::vmm_claim_span_ladder_source_pin ... ok
+
+failures:
+
+failures:
+    r36_2::tests::migrated_span_bounds_source_pin
+
+test result: FAILED. 17 passed; 1 failed; 0 ignored; 0 measured; 12912 filtered out; finished in 0.04s
+
+EXIT 101
+COMMAND /workspace/scratch/cfgspace-suite-head/debug/build/r01a-host-invariants/b0a71a90fb888fc2/out/r01a_host_invariants-b0a71a90fb888fc2 r36_3:: --nocapture
+
+running 12 tests
+test r36_3::tests::r36_3_encode_irte_authored_shape ... ok
+test r36_3::tests::r36_3_dead_notification_reap_releases_route ... ok
+test r36_3::tests::r36_3_ir_absent_no_unit_and_unarmed ... ok
+test r36_3::tests::r36_3_irte_band_top_down_and_sid_guard ... ok
+test r36_3::tests::r36_3_irte_band_exhaustion_and_empty_band ... ok
+test r36_3::tests::r36_3_mint_path_and_teardown ... ok
+test r36_3::tests::r36_3_msi_vector_set_shape ... ok
+test r36_3::tests::r36_3_no_compat_format_fallback ... ok
+test r36_3::tests::r36_3_refusal_matrix ... ok
+test r36_3::tests::r36_3_resources_list_msi_declaration_mints ... ok
+test r36_3::tests::r36_3_vector_band_exhaustion ... ok
+test r36_3::tests::r36_3_row77_source_wiring ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 12918 filtered out; finished in 0.03s
+
+EXIT 0
+COMMAND /workspace/scratch/cfgspace-suite-head/debug/build/r01a-host-invariants/b0a71a90fb888fc2/out/r01a_host_invariants-b0a71a90fb888fc2 r36_4:: --nocapture
+
+running 8 tests
+test r36_4::tests::r36_4_msi_model_bind_program_notify_ack ... ok
+test r36_4::tests::r36_4_msi_model_bind_refusal_carries_the_door_code ... ok
+test r36_4::tests::r36_4_door_msix_cap_offset_walk ... ok
+test r36_4::tests::r36_4_msix_mc_write_is_claim_authority_gated ... ok
+test r36_4::tests::r36_4_msix_mc_write_refusals_are_typed_and_write_nothing ... ok
+test r36_4::tests::r36_4_shadow_authored_caps_and_write_policy ... ok
+test r36_4::tests::r36_4_source_wiring ... ok
+test r36_4::tests::r36_4_msix_mc_write_is_masked_rmw_on_the_cap_dword ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 12922 filtered out; finished in 0.01s
+
+EXIT 0
+COMMAND /workspace/scratch/cfgspace-suite-head/debug/build/r01a-host-invariants/b0a71a90fb888fc2/out/r01a_host_invariants-b0a71a90fb888fc2 r_w11_virtio_blk:: --nocapture
+
+running 34 tests
+test r_corr_w11_virtio_blk::tests::corr_defect_pins_verbatim ... ok
+test r_corr_w11_virtio_blk::tests::corr_rev1_legal_status_desc_still_completes ... ok
+test r_corr_w11_virtio_blk::tests::corr_rev1_len0_status_desc_rules ... ok
+test r_corr_w11_virtio_blk::tests::corr_rev2_type_table_boundaries ... ok
+test r_corr_w11_virtio_blk::tests::corr_bookkeeping ... ok
+test r_corr_w11_virtio_blk::tests::corr_rev4_self_admits_present ... ok
+test r_corr_w11_virtio_blk::tests::corr_rev3_bar3_splice_lanes ... ok
+test r_corr_w11_virtio_blk::tests::corr_rev6_adr_names_fixed ... ok
+test r_w11_virtio_blk::tests::backend_error_completes_ioerr ... ok
+test r_w11_virtio_blk::tests::chain_too_short_violates ... ok
+test r_w11_virtio_blk::tests::data_not_sector_multiple_violates ... ok
+test r_w11_virtio_blk::tests::desc_overlapping_mem_gap_violates ... ok
+test r_w11_virtio_blk::tests::feature_set_and_negotiation ... ok
+test r_w11_virtio_blk::tests::flush_completes_when_negotiated ... ok
+test r_w11_virtio_blk::tests::flush_with_data_violates ... ok
+test r_w11_virtio_blk::tests::flush_without_feature_violates ... ok
+test r_w11_virtio_blk::tests::gated_type_violates ... ok
+test r_w11_virtio_blk::tests::get_id_returns_serial ... ok
+test r_w11_virtio_blk::tests::header_short_violates ... ok
+test r_w11_virtio_blk::tests::header_writable_violates ... ok
+test r_w11_virtio_blk::tests::identity_and_devcfg ... ok
+test r_w11_virtio_blk::tests::in_with_readonly_data_violates ... ok
+test r_w11_virtio_blk::tests::malformed_chain_is_engine_error ... ok
+test r_w11_virtio_blk::tests::msix_delivery_decision ... ok
+test r_w11_virtio_blk::tests::out_with_writable_data_violates ... ok
+test r_w11_virtio_blk::tests::read_request_fills_buffer ... ok
+test r_w11_virtio_blk::tests::read_split_across_data_descs ... ok
+test r_w11_virtio_blk::tests::read_via_indirect_table ... ok
+test r_w11_virtio_blk::tests::reset_recovers_after_violation ... ok
+test r_w11_virtio_blk::tests::sector_past_capacity_violates ... ok
+test r_w11_virtio_blk::tests::status_readonly_violates ... ok
+test r_w11_virtio_blk::tests::unknown_type_violates ... ok
+test r_w11_virtio_blk::tests::write_then_read_roundtrip ... ok
+test r_corr_w11_virtio_blk::tests::corr_rev5_bar3_bounds_named ... ok
+
+test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 12896 filtered out; finished in 0.07s
+
+EXIT 0
+COMMAND /workspace/scratch/cfgspace-suite-head/debug/build/r01a-host-invariants/b0a71a90fb888fc2/out/r01a_host_invariants-b0a71a90fb888fc2 r_w12_virtio_net:: --nocapture
+
+running 33 tests
+test r_corr_w12_virtio_net::tests::corr_defect_pins_verbatim ... ok
+test r_corr_w12_virtio_net::tests::corr_bookkeeping ... ok
+test r_corr_w12_virtio_net::tests::corr_rev2_rx_header_is_12 ... ok
+test r_corr_w12_virtio_net::tests::corr_rev2_short_first_desc_rules ... ok
+test r_corr_w12_virtio_net::tests::corr_rev2_tx_header_is_12 ... ok
+test r_corr_w12_virtio_net::tests::corr_rev1_win_len_max_updates ... ok
+test r_corr_w12_virtio_net::tests::corr_rev3_rxq_doorbell_service_is_live ... ok
+test r_corr_w12_virtio_net::tests::corr_rev4_tracku_census_honest ... ok
+test r_w12_virtio_net::tests::adr_names_contract_and_bounds ... ok
+test r_w12_virtio_net::tests::backend_error_completes_silently ... ok
+test r_w12_virtio_net::tests::desc_overlapping_mem_gap_violates ... ok
+test r_corr_w12_virtio_net::tests::corr_rev3_rxq_doorbell_routes_service_rx ... ok
+test r_w12_virtio_net::tests::feature_set_and_negotiation ... ok
+test r_w12_virtio_net::tests::identity_and_devcfg ... ok
+
+thread 'r_w12_virtio_net::tests::evidence_and_bookkeeping' (28672) panicked at src/r_w12_virtio_net.rs:1053:9:
+assertion `left == right` failed: TRACK-U row census drifted
+  left: 1027
+ right: 625
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test r_w12_virtio_net::tests::evidence_and_bookkeeping ... FAILED
+test r_w12_virtio_net::tests::malformed_chain_is_engine_error ... ok
+test r_w12_virtio_net::tests::reset_recovers_after_violation ... ok
+test r_w12_virtio_net::tests::rx_buffers_held_while_wire_empty ... ok
+test r_w12_virtio_net::tests::rx_header_short_violates ... ok
+test r_w12_virtio_net::tests::rx_oversize_packet_truncates ... ok
+test r_w12_virtio_net::tests::rx_packet_fills_posted_buffer ... ok
+test r_w12_virtio_net::tests::rx_readable_desc_violates ... ok
+test r_w12_virtio_net::tests::rx_without_buffers_idles ... ok
+test r_w12_virtio_net::tests::tx_chain_streams_post_header_frame ... ok
+test r_w12_virtio_net::tests::tx_header_short_violates ... ok
+test r_w12_virtio_net::tests::tx_header_writable_violates ... ok
+test r_w12_virtio_net::tests::tx_msix_delivery_decision ... ok
+test r_w12_virtio_net::tests::tx_multi_desc_frame ... ok
+test r_w12_virtio_net::tests::tx_offload_bits_violate ... ok
+test r_w12_virtio_net::tests::tx_via_indirect_table ... ok
+test r_w12_virtio_net::tests::tx_writable_desc_violates ... ok
+test r_w12_virtio_net::tests::unconfigured_queue_violates ... ok
+test r_w12_virtio_net::tests::leg_wiring_and_source_anchors ... ok
+
+failures:
+
+failures:
+    r_w12_virtio_net::tests::evidence_and_bookkeeping
+
+test result: FAILED. 32 passed; 1 failed; 0 ignored; 0 measured; 12897 filtered out; finished in 0.24s
+
+EXIT 101
+COMMAND /workspace/scratch/cfgspace-suite-head/debug/build/r01a-host-invariants/b0a71a90fb888fc2/out/r01a_host_invariants-b0a71a90fb888fc2 r_w13_pci_hostbridge:: --nocapture
+
+running 18 tests
+test r_corr_w13_pci_hostbridge::tests::corr_defect_pins_verbatim ... ok
+test r_corr_w13_pci_hostbridge::tests::corr_bookkeeping ... ok
+test r_corr_w13_pci_hostbridge::tests::corr_rev1_rng_dev4_routes ... ok
+test r_corr_w13_pci_hostbridge::tests::corr_rev2_fused_surface_carried ... ok
+test r_corr_w13_pci_hostbridge::tests::corr_rev1_rng_dev4_dispatch_serves ... ok
+test r_w13_pci_hostbridge::tests::census_fields_zeroed ... ok
+test r_w13_pci_hostbridge::tests::cf8_latch_fields ... ok
+test r_w13_pci_hostbridge::tests::cf8_sub_dword_lanes_and_windowed_reads ... ok
+test r_w13_pci_hostbridge::tests::docs_name_contract_and_bounds ... ok
+
+thread 'r_w13_pci_hostbridge::tests::evidence_and_bookkeeping' (28704) panicked at src/r_w13_pci_hostbridge.rs:402:9:
+assertion `left == right` failed: TRACK-U row census drifted
+  left: 1027
+ right: 625
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test r_w13_pci_hostbridge::tests::evidence_and_bookkeeping ... FAILED
+test r_w13_pci_hostbridge::tests::guest_scan_enumerates_topology_in_dev_order ... ok
+test r_w13_pci_hostbridge::tests::host_bridge_identity_satisfies_sanity ... ok
+test r_w13_pci_hostbridge::tests::host_bridge_malformed_accesses_counted ... ok
+test r_w13_pci_hostbridge::tests::host_bridge_ro_vs_rw_matrix ... ok
+test r_w13_pci_hostbridge::tests::leg_wiring_and_source_anchors ... ok
+test r_w13_pci_hostbridge::tests::route_cfc_window_offset_forms ... ok
+test r_w13_pci_hostbridge::tests::route_dispatch_matrix ... ok
+
+thread 'r_corr_w13_pci_hostbridge::tests::corr_rev3_malformed_ledger_consumed' (28699) panicked at src/r_corr_w13_pci_hostbridge.rs:176:9:
+assertion `left == right` failed: both census call sites pass the ledger
+  left: 3
+ right: 2
+test r_corr_w13_pci_hostbridge::tests::corr_rev3_malformed_ledger_consumed ... FAILED
+
+failures:
+
+failures:
+    r_corr_w13_pci_hostbridge::tests::corr_rev3_malformed_ledger_consumed
+    r_w13_pci_hostbridge::tests::evidence_and_bookkeeping
+
+test result: FAILED. 16 passed; 2 failed; 0 ignored; 0 measured; 12912 filtered out; finished in 0.13s
+
+EXIT 101
+COMMAND /workspace/scratch/cfgspace-suite-head/debug/build/r01a-host-invariants/b0a71a90fb888fc2/out/r01a_host_invariants-b0a71a90fb888fc2 r_w14_msix:: --nocapture
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 12930 filtered out; finished in 0.00s
+
+EXIT 0
+COMMAND /workspace/scratch/cfgspace-suite-head/debug/build/r01a-host-invariants/b0a71a90fb888fc2/out/r01a_host_invariants-b0a71a90fb888fc2 r_w22_virtio_console:: --nocapture
+
+running 15 tests
+test r_corr_w22_virtio_console::tests::corr_defect_pins_verbatim ... ok
+test r_corr_w22_virtio_console::tests::corr_bookkeeping ... ok
+
+thread 'r_corr_w22_virtio_console::tests::corr_rev2_tracku_count_rederived' (28717) panicked at src/r_corr_w22_virtio_console.rs:171:9:
+TRACK-U w22 row must name 10 tests
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test r_corr_w22_virtio_console::tests::corr_rev2_tracku_count_rederived ... FAILED
+
+thread 'r_corr_w22_virtio_console::tests::corr_rev3_transitional_mislabel_gone' (28718) panicked at src/r_corr_w22_virtio_console.rs:193:13:
+assertion `left == right` failed: TRACK-U-NATIVE-USERLAND.md pairs "transitional" with 0x1003 as the served id
+  left: 1
+ right: 0
+test r_corr_w22_virtio_console::tests::corr_rev3_transitional_mislabel_gone ... FAILED
+test r_w22_virtio_console::tests::byte_exchange_machinery ... ok
+test r_w22_virtio_console::tests::dispatch_arms_bound ... ok
+test r_w22_virtio_console::tests::docs_hold_mechanism ... ok
+test r_w22_virtio_console::tests::guest_persona_contract ... ok
+test r_w22_virtio_console::tests::lane_bookkeeping ... ok
+test r_w22_virtio_console::tests::log_records_the_exchange ... ok
+test r_w22_virtio_console::tests::model_carries_the_memgap_ruling ... ok
+test r_w22_virtio_console::tests::model_is_the_console_device ... ok
+test r_w22_virtio_console::tests::pci_side_binding ... ok
+test r_w22_virtio_console::tests::stack_home_and_gate ... ok
+test r_corr_w22_virtio_console::tests::corr_rev1_canonical_log_current_vs_emitter ... ok
+
+failures:
+
+failures:
+    r_corr_w22_virtio_console::tests::corr_rev2_tracku_count_rederived
+    r_corr_w22_virtio_console::tests::corr_rev3_transitional_mislabel_gone
+
+test result: FAILED. 13 passed; 2 failed; 0 ignored; 0 measured; 12915 filtered out; finished in 0.44s
+
+EXIT 101

@@ -1,0 +1,43 @@
+
+running 21 tests
+test r_corr_w14_virtio_msix::tests::corr_defect_pins_verbatim ... ok
+test r_corr_w14_virtio_msix::tests::corr_bookkeeping ... ok
+test r_corr_w14_virtio_msix::tests::corr_rev1_rh_decodes_dest_set ... ok
+test r_corr_w14_virtio_msix::tests::corr_rev2_x2apic_destid_field_map ... ok
+
+thread 'r_corr_w14_virtio_msix::tests::corr_rev3_vec_last_seeds_none' (29027) panicked at src/r_corr_w14_virtio_msix.rs:178:9:
+assertion `left == right` failed: one def + the blk/net/rng construction sites
+  left: 5
+ right: 4
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test r_corr_w14_virtio_msix::tests::corr_rev3_vec_last_seeds_none ... FAILED
+test r_w14_virtio_msix::tests::bar_probe_sizing_semantics ... ok
+test r_w14_virtio_msix::tests::decision_gating_is_named ... ok
+test r_corr_w14_virtio_msix::tests::corr_rev4_nmi_leg_attributed ... ok
+test r_w14_virtio_msix::tests::docs_name_contract_and_bounds ... ok
+test r_w14_virtio_msix::tests::ipi_source_attribution ... ok
+
+thread 'r_w14_virtio_msix::tests::evidence_and_bookkeeping' (29032) panicked at src/r_w14_virtio_msix.rs:545:9:
+assertion `left == right` failed: TRACK-U row census drifted
+  left: 1027
+ right: 625
+test r_w14_virtio_msix::tests::evidence_and_bookkeeping ... FAILED
+test r_w14_virtio_msix::tests::latch_latent_under_disabled_unit ... ok
+test r_w14_virtio_msix::tests::masked_latches_pba_bit ... ok
+test r_w14_virtio_msix::tests::msi_write_delivers_fixed ... ok
+test r_w14_virtio_msix::tests::msi_write_dispositions_partition ... ok
+test r_w14_virtio_msix::tests::msi_x2apic_forms ... ok
+test r_w14_virtio_msix::tests::msix_cap_chain_and_bir ... ok
+test r_w14_virtio_msix::tests::raise_to_sink_end_to_end ... ok
+test r_w14_virtio_msix::tests::table_entry_roundtrip_and_census ... ok
+test r_w14_virtio_msix::tests::vector_assignment_fields ... ok
+test r_w14_virtio_msix::tests::leg_wiring_and_source_anchors ... ok
+
+failures:
+
+failures:
+    r_corr_w14_virtio_msix::tests::corr_rev3_vec_last_seeds_none
+    r_w14_virtio_msix::tests::evidence_and_bookkeeping
+
+test result: FAILED. 19 passed; 2 failed; 0 ignored; 0 measured; 12909 filtered out; finished in 0.04s
+

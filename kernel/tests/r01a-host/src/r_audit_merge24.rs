@@ -292,7 +292,7 @@ mod tests {
             "w22_service_tx",
             "w22_img_ref_va",
             "w22_page0_dirty",
-            "DOMAIN_STACK_BUDGET: u64 = 20 * 4096", /* Re-aim (w25-quotactl): domain provision doubled 16 -> 20 pages, budget literal tracks */
+            "DOMAIN_STACK_BUDGET: u64 = 18 * 4096", /* Re-aim (integrator, ext-cfgspace union): provision 20 -> 18, fence bound */
             "rdai_armed",
             "wire_pending",
             "dsc",
@@ -579,7 +579,7 @@ mod tests {
         // union (corr-w22-blk-persist's F-3 documents it).
         let leg = read_anchor("vmm_smoke/src/linux_leg.rs");
         assert!(
-            leg.contains("DOMAIN_STACK_BUDGET: u64 = 20 * 4096"), /* Re-aim (w25-quotactl): 16 -> 20 pages */
+            leg.contains("DOMAIN_STACK_BUDGET: u64 = 18 * 4096"), /* Re-aim (integrator, ext-cfgspace union): 20 -> 18 pages */
             "blk-persist budget supersession missing"
         );
     }

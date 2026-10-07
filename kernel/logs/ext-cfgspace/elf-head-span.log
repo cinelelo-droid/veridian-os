@@ -1,0 +1,5 @@
+elf=/workspace/scratch/cfgspace-elf-head/x86_64-unknown-none/release/vmm_smoke
+sha256=c32300ccbdf2a3cfa6b67d41d6578337576091dae54090ef900826c157a47eb6
+PT_LOAD=[(4194304, 638976, 156), (4833280, 67312, 17), (4902912, 43568, 11)]
+load-pages=184 stack-pages=16 DDENV-pages=1 demand=201
+live-span=3888..4088 required-edge=4089 capacity=200 fits=False

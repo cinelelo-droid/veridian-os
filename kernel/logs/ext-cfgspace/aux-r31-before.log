@@ -1,0 +1,17 @@
+
+running 1 test
+
+thread 'r31_2::tests::msix_hostilities' (28506) panicked at src/r31_2.rs:1701:13:
+assertion `left == right` failed
+  left: Ok(Disabled)
+ right: Ok(Inject { addr: 0, data: 0 })
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test r31_2::tests::msix_hostilities ... FAILED
+
+failures:
+
+failures:
+    r31_2::tests::msix_hostilities
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 12929 filtered out; finished in 0.00s
+

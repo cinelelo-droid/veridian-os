@@ -33,7 +33,7 @@
 #![forbid(unsafe_code)]
 
 use super::cfgshadow::{BarKind, CfgShadow, SLOT_COUNT};
-use super::{ClaimedWindow, PtDoor, for_each_chunk, GMAP_RW, MAX_CLAIM_WINDOWS};
+use super::{ClaimedWindow, GMAP_RW, MAX_CLAIM_WINDOWS, PtDoor, for_each_chunk};
 
 /// One page.
 pub const PAGE: u64 = 0x1000;
@@ -83,6 +83,12 @@ impl Installed {
 /// Mirror refusals — typed, no partial state left behind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MirrorError {
+    /// The authored chunks must cover exactly the advertised BAR extent.
+    ExtentMismatch {
+        bar: u8,
+        declared: u64,
+        claimed: u64,
+    },
     /// The BAR is an I/O BAR — un-mirrored by DQ-32-10.
     IoBarUnmirrored { bar: u8 },
     /// No BAR occupies the slot, or it is a reserved encoding.
@@ -112,6 +118,7 @@ pub enum MirrorError {
 impl core::fmt::Display for MirrorError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
+            Self::ExtentMismatch { .. } => write!(f, "claimed BAR extent differs from sizing mask"),
             Self::IoBarUnmirrored { .. } => write!(f, "I/O BAR is never mirrored"),
             Self::BarAbsent { .. } => write!(f, "no BAR in slot"),
             Self::NoWindows { .. } => write!(f, "no declared windows for BAR"),
@@ -128,6 +135,7 @@ impl core::fmt::Display for MirrorError {
 impl super::PtError for MirrorError {}
 
 /// The mirror: claim-minted IoMem windows bound to guest-chosen GPAs.
+#[derive(Debug)]
 pub struct BarMirror {
     /// The DDENV's declared window RECORDS, in authored order
     /// (`spans` bound the live range) — chunk occupancy is derived
@@ -138,6 +146,7 @@ pub struct BarMirror {
     spans: [BarSpan; SLOT_COUNT],
     /// Each slot's decoded kind, taken from the shadow at derive time.
     kinds: [BarKind; SLOT_COUNT],
+    declared: [u64; SLOT_COUNT],
     /// Installed leaves per slot.
     installed: [Installed; SLOT_COUNT],
 }
@@ -263,6 +272,7 @@ impl BarMirror {
             windows: stored,
             spans,
             kinds,
+            declared: core::array::from_fn(|i| u64::from(shadow.declared_len(i))),
             installed: [Installed::EMPTY; SLOT_COUNT],
         }
     }
@@ -277,7 +287,9 @@ impl BarMirror {
     /// BAR `bar`'s installed GPA when mapped.
     #[must_use]
     pub fn installed_gpa(&self, bar: usize) -> Option<u64> {
-        self.installed[bar].mapped.then_some(self.installed[bar].gpa)
+        self.installed[bar]
+            .mapped
+            .then_some(self.installed[bar].gpa)
     }
 
     /// Number of leaf chunks a BAR's span would install — the claim's
@@ -318,12 +330,7 @@ impl BarMirror {
 
     /// Refuse-before-acting validation for `program` — pure checks,
     /// no door calls.
-    fn validate(
-        &self,
-        bar: usize,
-        gpa: u64,
-        aperture: Aperture,
-    ) -> Result<(), MirrorError> {
+    fn validate(&self, bar: usize, gpa: u64, aperture: Aperture) -> Result<(), MirrorError> {
         let span = self.spans[bar];
         let len = span_len(&self.windows, span);
         // Overflow check precedes the alignment walk so leaf-GPA
@@ -345,11 +352,7 @@ impl BarMirror {
             return Err(MirrorError::Misaligned { gpa, bits });
         }
         if gpa < aperture.lo || end > aperture.hi {
-            return Err(MirrorError::OutsideAperture {
-                gpa,
-                len,
-                aperture,
-            });
+            return Err(MirrorError::OutsideAperture { gpa, len, aperture });
         }
         for other in 0..SLOT_COUNT {
             if other == bar || !self.installed[other].mapped {
@@ -443,6 +446,14 @@ impl BarMirror {
             });
         }
         self.validate(bar, gpa, aperture)?;
+        let claimed = span_len(&self.windows, self.spans[bar]);
+        if claimed != self.declared[bar] {
+            return Err(MirrorError::ExtentMismatch {
+                bar: bar as u8,
+                declared: self.declared[bar],
+                claimed,
+            });
+        }
         if self.installed[bar].mapped {
             self.unmap_bar(door, bar)?;
         }

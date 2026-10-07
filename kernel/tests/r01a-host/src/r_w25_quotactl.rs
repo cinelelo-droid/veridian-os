@@ -845,14 +845,14 @@ mod tests {
         let loader = read_anchor(LOADER_RS);
         for needle in [
             "w25-quotactl-carrier-wedge",
-            "if spec.elf_name == \"vmm_smoke.elf\" {\n        20",
+            "if spec.elf_name == \"vmm_smoke.elf\" {\n        18",
         ] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
         let leg = read_anchor("vmm_smoke/src/linux_leg.rs");
         assert!(
-            leg.contains("const DOMAIN_STACK_BUDGET: u64 = 20 * 4096;"),
-            "budget literal does not track the 20-page provision"
+            leg.contains("const DOMAIN_STACK_BUDGET: u64 = 18 * 4096;"),
+            "budget literal does not track the 18-page provision"
         );
     }
 

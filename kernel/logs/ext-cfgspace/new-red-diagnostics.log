@@ -1,0 +1,487 @@
+r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+thread 'r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces' (41019) panicked at src/r_corr_ext_smp_pins.rs:413:13:
+corr lane authored init bytes: ["init/src/loader.rs"]
+
+
+r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+thread 'r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes' (41501) panicked at src/r_corr_w24_blk_persist_verify.rs:258:9:
+corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/boot/pcihost.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/pt/barmirror.rs", "vmm_smoke/src/pt/cfgshadow.rs", "vmm_smoke/src/pt_leg.rs", "vmm_smoke/src/virtio/pci.rs"]
+
+
+r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+thread 'r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain' (41510) panicked at src/r_corr_w24_boot_gen3.rs:354:9:
+corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/boot/pcihost.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/pt/barmirror.rs", "vmm_smoke/src/pt/cfgshadow.rs", "vmm_smoke/src/pt_leg.rs", "vmm_smoke/src/virtio/pci.rs"]
+
+
+r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+thread 'r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes' (41525) panicked at src/r_corr_w24_dns_udp.rs:304:9:
+corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/boot/pcihost.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/pt/barmirror.rs", "vmm_smoke/src/pt/cfgshadow.rs", "vmm_smoke/src/pt_leg.rs", "vmm_smoke/src/virtio/pci.rs"]
+
+
+r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+thread 'r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes' (41542) panicked at src/r_corr_w24_http_complete.rs:200:9:
+corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/boot/pcihost.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/pt/barmirror.rs", "vmm_smoke/src/pt/cfgshadow.rs", "vmm_smoke/src/pt_leg.rs", "vmm_smoke/src/virtio/pci.rs"]
+
+
+r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+thread 'r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes' (41563) panicked at src/r_corr_w24_hvc0_input.rs:319:9:
+corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/boot/pcihost.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/pt/barmirror.rs", "vmm_smoke/src/pt/cfgshadow.rs", "vmm_smoke/src/pt_leg.rs", "vmm_smoke/src/virtio/pci.rs"]
+
+
+r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+thread 'r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain' (41590) panicked at src/r_corr_w24_post_exec_io.rs:466:9:
+corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/boot/pcihost.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/pt/barmirror.rs", "vmm_smoke/src/pt/cfgshadow.rs", "vmm_smoke/src/pt_leg.rs", "vmm_smoke/src/virtio/pci.rs"]
+
+
+r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+thread 'r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes' (41632) panicked at src/r_corr_w25_blk_write_path.rs:407:9:
+corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/boot/pcihost.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/pt/barmirror.rs", "vmm_smoke/src/pt/cfgshadow.rs", "vmm_smoke/src/pt_leg.rs", "vmm_smoke/src/virtio/pci.rs"]
+
+
+r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+thread 'r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only' (41713) panicked at src/r_corr_w25_dns_resolve.rs:416:9:
+corr lane authored production/persona bytes: ["init/src/loader.rs", "vmm_smoke/src/boot/pcihost.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/pt/barmirror.rs", "vmm_smoke/src/pt/cfgshadow.rs", "vmm_smoke/src/pt_leg.rs", "vmm_smoke/src/virtio/pci.rs"]
+
+
+r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+thread 'r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only' (41801) panicked at src/r_corr_w25_eventfd.rs:389:13:
+corr lane authored init bytes: ["init/src/loader.rs"]
+
+
+r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes
+thread 'r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes' (41814) panicked at src/r_corr_w25_exit_freeze.rs:432:9:
+corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/boot/pcihost.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/pt/barmirror.rs", "vmm_smoke/src/pt/cfgshadow.rs", "vmm_smoke/src/pt_leg.rs", "vmm_smoke/src/virtio/pci.rs"]
+
+
+r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+thread 'r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only' (41862) panicked at src/r_corr_w25_fifo_pipe.rs:344:13:
+corr lane authored bytes in init: ["init/src/loader.rs"]
+
+
+r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+thread 'r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only' (41891) panicked at src/r_corr_w25_fileio_persist.rs:562:13:
+corr lane authored bytes in init: ["init/src/loader.rs"]
+
+
+r_corr_w25_futex::tests::corr_scope_declared_surfaces
+thread 'r_corr_w25_futex::tests::corr_scope_declared_surfaces' (41947) panicked at src/r_corr_w25_futex.rs:390:13:
+corr lane authored vmm_smoke bytes: ["vmm_smoke/src/boot/pcihost.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/pt/barmirror.rs", "vmm_smoke/src/pt/cfgshadow.rs", "vmm_smoke/src/pt_leg.rs", "vmm_smoke/src/virtio/pci.rs"]
+
+
+r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+thread 'r_corr_w25_ipv6::tests::corr_scope_declared_surfaces' (42036) panicked at src/r_corr_w25_ipv6.rs:413:13:
+corr lane authored init bytes: ["init/src/loader.rs"]
+
+
+r_corr_w25_itimer::tests::corr_rev4_merged_frame_provenance
+thread 'r_corr_w25_itimer::tests::corr_rev4_merged_frame_provenance' (42050) panicked at src/r_corr_w25_itimer.rs:334:13:
+loader premise moved: limit: 4088
+
+
+r_corr_w25_madvise::tests::corr_scope_record_surfaces_only
+thread 'r_corr_w25_madvise::tests::corr_scope_record_surfaces_only' (42122) panicked at src/r_corr_w25_madvise.rs:521:13:
+corr lane authored vmm_smoke bytes: ["vmm_smoke/src/boot/pcihost.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/pt/barmirror.rs", "vmm_smoke/src/pt/cfgshadow.rs", "vmm_smoke/src/pt_leg.rs", "vmm_smoke/src/virtio/pci.rs"]
+
+
+r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+thread 'r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes' (42451) panicked at src/r_corr_w25_rtc_wallclock.rs:354:9:
+corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/boot/pcihost.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/pt/barmirror.rs", "vmm_smoke/src/pt/cfgshadow.rs", "vmm_smoke/src/pt_leg.rs", "vmm_smoke/src/virtio/pci.rs"]
+
+
+r_corr_w25_sched::tests::corr_scope_zero_production_bytes
+thread 'r_corr_w25_sched::tests::corr_scope_zero_production_bytes' (42458) panicked at src/r_corr_w25_sched.rs:303:9:
+corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/boot/pcihost.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/pt/barmirror.rs", "vmm_smoke/src/pt/cfgshadow.rs", "vmm_smoke/src/pt_leg.rs", "vmm_smoke/src/virtio/pci.rs"]
+
+
+r_corr_w25_scm_rights::tests::corr_scope_record_surfaces_only
+thread 'r_corr_w25_scm_rights::tests::corr_scope_record_surfaces_only' (42487) panicked at src/r_corr_w25_scm_rights.rs:550:13:
+corr lane authored vmm_smoke bytes: ["vmm_smoke/src/boot/pcihost.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/pt/barmirror.rs", "vmm_smoke/src/pt/cfgshadow.rs", "vmm_smoke/src/pt_leg.rs", "vmm_smoke/src/virtio/pci.rs"]
+
+
+r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+thread 'r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only' (42560) panicked at src/r_corr_w25_signalfd.rs:387:13:
+corr lane authored init bytes: ["init/src/loader.rs"]
+
+
+r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+thread 'r_corr_w25_splice::tests::corr_scope_record_surfaces_only' (42573) panicked at src/r_corr_w25_splice.rs:442:13:
+corr lane authored init bytes: ["init/src/loader.rs"]
+
+
+r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+thread 'r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only' (42710) panicked at src/r_corr_w25_sysv_msq.rs:362:13:
+corr lane authored init bytes: ["init/src/loader.rs"]
+
+
+r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+thread 'r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only' (42738) panicked at src/r_corr_w25_sysv_shm.rs:441:13:
+corr lane authored init bytes: ["init/src/loader.rs"]
+
+
+r_corr_w25_vfs_links::tests::corr_rev5_merged_tip_cells
+thread 'r_corr_w25_vfs_links::tests::corr_rev5_merged_tip_cells' (42858) panicked at src/r_corr_w25_vfs_links.rs:450:9:
+armed cell moved off the statfs-union re-arm
+
+
+r_corr_w25_vfs_links::tests::corr_rev6_integrator_healed_at_base
+thread 'r_corr_w25_vfs_links::tests::corr_rev6_integrator_healed_at_base' (42860) panicked at src/r_corr_w25_vfs_links.rs:493:9:
+armed cell moved off the statfs-union re-arm
+
+
+r_ext_cfgspace::tests::defect_m_cfg_8_valid_terminal_capability_chain_never_malformed
+thread 'r_ext_cfgspace::tests::defect_m_cfg_8_valid_terminal_capability_chain_never_malformed' (43500) panicked at src/r_ext_cfgspace.rs:288:9:
+assertion `left == right` failed
+  left: 1
+ right: 0
+
+
+r_rev_w10_guest_tick::tests::rev_bookkeeping_end_and_census
+thread 'r_rev_w10_guest_tick::tests::rev_bookkeeping_end_and_census' (46317) panicked at src/r_rev_w10_guest_tick.rs:322:9:
+assertion `left == right` failed: TRACK-U row census drifted
+  left: 1027
+ right: 1026
+
+
+r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+thread 'r_rev_w16_nohz_broadcast::tests::zero_production_bytes' (46663) panicked at src/r_rev_w16_nohz_broadcast.rs:405:13:
+production byte touched: vmm_smoke/src/boot/pcihost.rs
+
+
+r_rev_w16_unsafe_docs::tests::bookkeeping
+thread 'r_rev_w16_unsafe_docs::tests::bookkeeping' (46680) panicked at src/r_rev_w16_unsafe_docs.rs:850:13:
+reviewed-lane byte touched: docs/tracku/EXT_CFGSPACE_CORRECTNESS.md
+
+
+r_rev_w17_cfg_decode_garbage::tests::bar_high_dword_slot_verified
+thread 'r_rev_w17_cfg_decode_garbage::tests::bar_high_dword_slot_verified' (46696) panicked at src/r_rev_w17_cfg_decode_garbage.rs:189:13:
+pci.rs lost if self.bar_probe[owner] {
+
+
+r_rev_w17_cfg_decode_garbage::tests::bar_slot_census_verified
+thread 'r_rev_w17_cfg_decode_garbage::tests::bar_slot_census_verified' (46697) panicked at src/r_rev_w17_cfg_decode_garbage.rs:147:13:
+pci.rs lost return Ok(false); // unimplemented BAR
+
+
+r_rev_w17_cfg_decode_garbage::tests::n_w17cg_rev4_partial_bar_write_raw_merge
+thread 'r_rev_w17_cfg_decode_garbage::tests::n_w17cg_rev4_partial_bar_write_raw_merge' (46705) panicked at src/r_rev_w17_cfg_decode_garbage.rs:452:9:
+arm gate changed -- re-review the note
+
+
+r_rev_w17_cfg_decode_garbage::tests::probe_arm_window_verified
+thread 'r_rev_w17_cfg_decode_garbage::tests::probe_arm_window_verified' (46706) panicked at src/r_rev_w17_cfg_decode_garbage.rs:214:13:
+cfg_write lost if size == 4 {
+
+
+r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+thread 'r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes' (47141) panicked at src/r_rev_w20_pdptr_shadow.rs:238:9:
+rev lane carried production bytes: ["init/src/loader.rs", "vmm_smoke/src/boot/pcihost.rs", "vmm_smoke/src/linux_leg.rs", "vmm_smoke/src/pt/barmirror.rs", "vmm_smoke/src/pt/cfgshadow.rs", "vmm_smoke/src/pt_leg.rs", "vmm_smoke/src/virtio/pci.rs"]
+
+
+r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+thread 'r_rev_w21_blk_write::tests::zero_unowned_production_bytes' (47178) panicked at src/r_rev_w21_blk_write.rs:416:13:
+production byte touched: vmm_smoke/src/boot/pcihost.rs
+
+
+r_rev_w21_cf9_reset::tests::commit_arm_hygiene_rederived
+thread 'r_rev_w21_cf9_reset::tests::commit_arm_hygiene_rederived' (47182) panicked at src/r_rev_w21_cf9_reset.rs:242:13:
+linux_leg lost let armed = *pin_slot != 0;
+
+
+r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+thread 'r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes' (47193) panicked at src/r_rev_w21_cf9_reset.rs:317:9:
+rev lane carried production bytes: ["init/src/loader.rs"]
+
+
+r_rev_w21_console_open::tests::zero_unowned_production_bytes
+thread 'r_rev_w21_console_open::tests::zero_unowned_production_bytes' (47209) panicked at src/r_rev_w21_console_open.rs:288:9:
+rev lane carried production bytes: ["init/src/loader.rs"]
+
+
+r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+thread 'r_rev_w22_blk_persist::tests::zero_unowned_production_bytes' (47237) panicked at src/r_rev_w22_blk_persist.rs:317:13:
+production byte touched: init/src/loader.rs
+
+
+r_rev_w25_cap_prctl::tests::stage_span_chain_verbatim
+thread 'r_rev_w25_cap_prctl::tests::stage_span_chain_verbatim' (47722) panicked at src/r_rev_w25_cap_prctl.rs:682:13:
+loader.rs missing limit: 4088
+
+
+r_rev_w25_copy_file_range::tests::stage_span_dual_sha_honest
+thread 'r_rev_w25_copy_file_range::tests::stage_span_dual_sha_honest' (47754) panicked at src/r_rev_w25_copy_file_range.rs:406:13:
+loader.rs missing limit: 4088
+
+
+r_rev_w25_fadvise::tests::defect_C_w25fa_rev1_stage_span_under_armed
+thread 'r_rev_w25_fadvise::tests::defect_C_w25fa_rev1_stage_span_under_armed' (47899) panicked at src/r_rev_w25_fadvise.rs:890:9:
+F-W25FA-REV-1 unhealed: armed literal still under-covers demand 184
+
+
+r_rev_w25_fadvise::tests::stage_span_chain_verbatim
+thread 'r_rev_w25_fadvise::tests::stage_span_chain_verbatim' (47927) panicked at src/r_rev_w25_fadvise.rs:667:13:
+loader missing limit: 4088
+
+
+r_rev_w25_file_mmap::tests::impl_scope_zero_production
+thread 'r_rev_w25_file_mmap::tests::impl_scope_zero_production' (48017) panicked at src/r_rev_w25_file_mmap.rs:624:13:
+rev lane touched production path: vmm_smoke/
+
+
+r_rev_w25_fsync_dir::tests::stage_span_chain_verbatim
+thread 'r_rev_w25_fsync_dir::tests::stage_span_chain_verbatim' (48143) panicked at src/r_rev_w25_fsync_dir.rs:682:13:
+loader missing limit: 4088
+
+
+r_rev_w25_futex::tests::stage_span_chain_verbatim
+thread 'r_rev_w25_futex::tests::stage_span_chain_verbatim' (48214) panicked at src/r_rev_w25_futex.rs:679:13:
+loader missing limit: 4088
+
+
+r_rev_w25_handle_at::tests::stage_span_rederived
+thread 'r_rev_w25_handle_at::tests::stage_span_rederived' (48270) panicked at src/r_rev_w25_handle_at.rs:449:13:
+loader.rs missing limit: 4088
+
+
+r_rev_w25_itimer::tests::stage_span_chain_verbatim
+thread 'r_rev_w25_itimer::tests::stage_span_chain_verbatim' (48384) panicked at src/r_rev_w25_itimer.rs:594:13:
+loader.rs missing limit: 4088
+
+
+r_rev_w25_madvise::tests::stage_span_chain_verbatim
+thread 'r_rev_w25_madvise::tests::stage_span_chain_verbatim' (48476) panicked at src/r_rev_w25_madvise.rs:647:13:
+loader missing limit: 4088
+
+
+r_rev_w25_mincore::tests::merge_identity_verbatim
+thread 'r_rev_w25_mincore::tests::merge_identity_verbatim' (48526) panicked at src/r_rev_w25_mincore.rs:161:9:
+armed literal
+
+
+r_rev_w25_mincore::tests::stage_span_chain_verbatim
+thread 'r_rev_w25_mincore::tests::stage_span_chain_verbatim' (48534) panicked at src/r_rev_w25_mincore.rs:450:13:
+loader missing limit: 4088
+
+
+r_rev_w25_mremap::tests::stage_span_chain_verbatim
+thread 'r_rev_w25_mremap::tests::stage_span_chain_verbatim' (48657) panicked at src/r_rev_w25_mremap.rs:533:13:
+loader.rs missing limit: 4088
+
+
+r_rev_w25_ppoll::tests::defect_C_w25pp_rev1_stage_span_under_armed
+thread 'r_rev_w25_ppoll::tests::defect_C_w25pp_rev1_stage_span_under_armed' (48763) panicked at src/r_rev_w25_ppoll.rs:855:9:
+F-W25PP-REV-1 unhealed: armed literal still under-covers
+
+
+r_rev_w25_ppoll::tests::stage_span_chain_verbatim
+thread 'r_rev_w25_ppoll::tests::stage_span_chain_verbatim' (48791) panicked at src/r_rev_w25_ppoll.rs:600:13:
+loader.rs missing limit: 4088
+
+
+r_rev_w25_rseq::tests::stage_span_rederived
+thread 'r_rev_w25_rseq::tests::stage_span_rederived' (48933) panicked at src/r_rev_w25_rseq.rs:409:13:
+loader.rs missing limit: 4088
+
+
+r_rev_w25_scm_rights::tests::stage_span_chain_verbatim
+thread 'r_rev_w25_scm_rights::tests::stage_span_chain_verbatim' (49002) panicked at src/r_rev_w25_scm_rights.rs:804:13:
+loader.rs missing limit: 4088
+
+
+r_rev_w25_sendfile::tests::stage_span_dual_sha_honest
+thread 'r_rev_w25_sendfile::tests::stage_span_dual_sha_honest' (49037) panicked at src/r_rev_w25_sendfile.rs:366:13:
+loader.rs missing limit: 4088
+
+
+r_rev_w25_statfs::tests::stage_span_chain_verbatim
+thread 'r_rev_w25_statfs::tests::stage_span_chain_verbatim' (49150) panicked at src/r_rev_w25_statfs.rs:714:9:
+armed limit not 4077
+
+
+r_rev_w25_statx::tests::merge_cascade_healed
+thread 'r_rev_w25_statx::tests::merge_cascade_healed' (49168) panicked at src/r_rev_w25_statx.rs:914:9:
+assertion `left == right` failed: TRACK-U live row count
+  left: 1027
+ right: 1026
+
+
+r_rev_w25_statx::tests::stage_span_chain_verbatim
+thread 'r_rev_w25_statx::tests::stage_span_chain_verbatim' (49196) panicked at src/r_rev_w25_statx.rs:806:9:
+armed limit not 4081
+
+
+r_rev_w25_syncfs::tests::defect_n_w25fs_rev3_graft_mislabels_lane_tip
+thread 'r_rev_w25_syncfs::tests::defect_n_w25fs_rev3_graft_mislabels_lane_tip' (49209) panicked at src/r_rev_w25_syncfs.rs:885:9:
+assertion failed: loader.contains("limit: 4088")
+
+
+r_rev_w25_syncfs::tests::stage_span_chain_verbatim
+thread 'r_rev_w25_syncfs::tests::stage_span_chain_verbatim' (49231) panicked at src/r_rev_w25_syncfs.rs:632:13:
+loader missing limit: 4088
+
+
+r_rev_w25_userfaultfd::tests::defect_C_w25uf_rev1_stage_span_under_armed
+thread 'r_rev_w25_userfaultfd::tests::defect_C_w25uf_rev1_stage_span_under_armed' (49419) panicked at src/r_rev_w25_userfaultfd.rs:855:9:
+F-W25UF-REV-1 unhealed: armed literal still under-covers demand 176
+
+
+r_rev_w25_userfaultfd::tests::stage_span_chain_verbatim
+thread 'r_rev_w25_userfaultfd::tests::stage_span_chain_verbatim' (49435) panicked at src/r_rev_w25_userfaultfd.rs:665:13:
+loader.rs missing limit: 4088
+
+
+r_rev_w25_vfs_links::tests::defect_n_w25vl_rev5_tracku_pin_cell_stale
+thread 'r_rev_w25_vfs_links::tests::defect_n_w25vl_rev5_tracku_pin_cell_stale' (49461) panicked at src/r_rev_w25_vfs_links.rs:1204:9:
+armed cell moved
+
+
+r_rev_w25_vfs_links::tests::defect_n_w25vl_rev6_merge_cascade_misses
+thread 'r_rev_w25_vfs_links::tests::defect_n_w25vl_rev6_merge_cascade_misses' (49462) panicked at src/r_rev_w25_vfs_links.rs:1292:9:
+assertion `left == right` failed: F-W25VL-REV-6 unhealed: w10 census 1026 != live 1027
+  left: 1026
+ right: 1027
+
+
+r_rev_w25_vfs_links::tests::stage_span_chain_verbatim
+thread 'r_rev_w25_vfs_links::tests::stage_span_chain_verbatim' (49507) panicked at src/r_rev_w25_vfs_links.rs:756:13:
+loader missing limit: 4088
+
+
+r_rev_w25_xattr::tests::defect_n_w25xa_rev2_loader_clause_dup
+thread 'r_rev_w25_xattr::tests::defect_n_w25xa_rev2_loader_clause_dup' (49531) panicked at src/r_rev_w25_xattr.rs:1049:13:
+F-2 premise gone: loader missing limit: 4088
+
+
+r_rev_w25_xattr::tests::stage_span_chain_verbatim
+thread 'r_rev_w25_xattr::tests::stage_span_chain_verbatim' (49570) panicked at src/r_rev_w25_xattr.rs:736:13:
+loader.rs missing limit: 4088
+
+
+r_sweep_ext_virtq::tests::t::scope_declared_surfaces
+thread 'r_sweep_ext_virtq::tests::t::scope_declared_surfaces' (50135) panicked at src/r_sweep_ext_virtq.rs:166:17:
+sweep lane touched undeclared surface docs/tracku/EXT_CFGSPACE_CORRECTNESS.md
+
+
+r_w21_cf9_reset::tests::reset_map_hygiene
+thread 'r_w21_cf9_reset::tests::reset_map_hygiene' (51538) panicked at src/r_w21_cf9_reset.rs:148:13:
+linux_leg lost let _ = gmem_unmap(gmem, *bar3_gpa);
+
+
+r_w24_http_complete::tests::lane_scope_is_evidence_only
+thread 'r_w24_http_complete::tests::lane_scope_is_evidence_only' (51657) panicked at src/r_w24_http_complete.rs:694:9:
+lane authored production bytes: init/src/loader.rs
+vmm_smoke/src/boot/pcihost.rs
+vmm_smoke/src/linux_leg.rs
+vmm_smoke/src/pt/barmirror.rs
+vmm_smoke/src/pt/cfgshadow.rs
+vmm_smoke/src/pt_leg.rs
+
+r_w25_copy_file_range::tests::stage_span_reaimed
+thread 'r_w25_copy_file_range::tests::stage_span_reaimed' (51815) panicked at src/r_w25_copy_file_range.rs:765:13:
+loader.rs missing limit: 4088
+
+
+r_w25_fadvise::tests::stage_span_reaimed
+thread 'r_w25_fadvise::tests::stage_span_reaimed' (51900) panicked at src/r_w25_fadvise.rs:568:13:
+loader.rs missing limit: 4088
+
+
+r_w25_fsync_dir::tests::stage_span_reaimed
+thread 'r_w25_fsync_dir::tests::stage_span_reaimed' (51960) panicked at src/r_w25_fsync_dir.rs:572:13:
+loader.rs missing limit: 4088
+
+
+r_w25_futex::tests::stage_span_reaimed
+thread 'r_w25_futex::tests::stage_span_reaimed' (51968) panicked at src/r_w25_futex.rs:588:13:
+loader.rs missing limit: 4088
+
+
+r_w25_handle_at::tests::stage_span_reaimed
+thread 'r_w25_handle_at::tests::stage_span_reaimed' (51992) panicked at src/r_w25_handle_at.rs:911:13:
+loader.rs missing limit: 4088
+
+
+r_w25_madvise::tests::stage_span_reaimed
+thread 'r_w25_madvise::tests::stage_span_reaimed' (52167) panicked at src/r_w25_madvise.rs:607:13:
+loader.rs missing limit: 4088
+
+
+r_w25_membarrier::tests::stage_span_reaimed
+thread 'r_w25_membarrier::tests::stage_span_reaimed' (52175) panicked at src/r_w25_membarrier.rs:781:13:
+loader.rs missing limit: 4088
+
+
+r_w25_mincore::tests::stage_span_reaimed
+thread 'r_w25_mincore::tests::stage_span_reaimed' (52191) panicked at src/r_w25_mincore.rs:591:13:
+loader.rs missing limit: 4088
+
+
+r_w25_mount_api::tests::stage_span_reaimed
+thread 'r_w25_mount_api::tests::stage_span_reaimed' (52207) panicked at src/r_w25_mount_api.rs:616:13:
+loader.rs missing limit: 4088
+
+
+r_w25_mremap::tests::stage_span_reaimed
+thread 'r_w25_mremap::tests::stage_span_reaimed' (52222) panicked at src/r_w25_mremap.rs:691:13:
+loader.rs missing limit: 4088
+
+
+r_w25_netlink_route::tests::stage_span_reaimed
+thread 'r_w25_netlink_route::tests::stage_span_reaimed' (52230) panicked at src/r_w25_netlink_route.rs:666:13:
+loader.rs missing limit: 4088
+
+
+r_w25_ppoll::tests::stage_span_reaimed
+thread 'r_w25_ppoll::tests::stage_span_reaimed' (52278) panicked at src/r_w25_ppoll.rs:695:13:
+loader.rs missing limit: 4088
+
+
+r_w25_process_vm::tests::stage_span_reaimed
+thread 'r_w25_process_vm::tests::stage_span_reaimed' (52294) panicked at src/r_w25_process_vm.rs:559:13:
+loader.rs missing limit: 4088
+
+
+r_w25_rseq::tests::stage_span_reaimed
+thread 'r_w25_rseq::tests::stage_span_reaimed' (52337) panicked at src/r_w25_rseq.rs:709:13:
+loader.rs missing limit: 4088
+
+
+r_w25_sched_affinity::tests::stage_span_reaimed
+thread 'r_w25_sched_affinity::tests::stage_span_reaimed' (52366) panicked at src/r_w25_sched_affinity.rs:670:13:
+loader.rs missing limit: 4088
+
+
+r_w25_scm_rights::tests::stage_span_reaimed
+thread 'r_w25_scm_rights::tests::stage_span_reaimed' (52374) panicked at src/r_w25_scm_rights.rs:661:13:
+loader.rs missing limit: 4088
+
+
+r_w25_sendfile::tests::stage_span_reaimed
+thread 'r_w25_sendfile::tests::stage_span_reaimed' (52394) panicked at src/r_w25_sendfile.rs:683:13:
+loader.rs missing limit: 4088
+
+
+r_w25_statfs::tests::stage_span_reaimed
+thread 'r_w25_statfs::tests::stage_span_reaimed' (52426) panicked at src/r_w25_statfs.rs:680:13:
+loader.rs missing limit: 4088
+
+
+r_w25_statx::tests::stage_span_reaimed
+thread 'r_w25_statx::tests::stage_span_reaimed' (52434) panicked at src/r_w25_statx.rs:845:13:
+loader.rs missing limit: 4088
+
+
+r_w25_syncfs::tests::stage_span_reaimed
+thread 'r_w25_syncfs::tests::stage_span_reaimed' (52442) panicked at src/r_w25_syncfs.rs:602:13:
+loader.rs missing limit: 4088
+
+
+r_w25_vcpu_inject::tests::scope_zero_production_bytes
+thread 'r_w25_vcpu_inject::tests::scope_zero_production_bytes' (52591) panicked at src/r_w25_vcpu_inject.rs:347:9:
+production bytes changed under the frozen surface: init/src/loader.rs
+
+
+
+r_w25_vfs_links::tests::stage_span_reaimed
+thread 'r_w25_vfs_links::tests::stage_span_reaimed' (52601) panicked at src/r_w25_vfs_links.rs:712:13:
+loader.rs missing limit: 4088
+

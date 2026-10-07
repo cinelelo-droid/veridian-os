@@ -1601,8 +1601,9 @@ mod tests {
     // ═══ J. MSI-X — lazy decide over a RAM-backed table ═══
 
     /// The 0xFFFF / out-of-table / masked-at-injection / disabled /
-    /// table-unmapped surface — plus the observed "BAR unassigned reads
-    /// GPA 0" corner. `msix_decide` errors never latch NEEDS_RESET: the
+    /// table-unmapped surface -- plus unassigned BAR suppression.
+    /// Re-aim (ext-cfgspace, F-CFG-7): GPA 0 is not an assigned table.
+    /// `msix_decide` errors never latch NEEDS_RESET: the
     /// table lives inside the model's own BAR, so a read failure there
     /// is a construction/mapping fault, not a queue violation.
     #[test]
@@ -1681,11 +1682,9 @@ mod tests {
             ));
             assert_clean(&d);
         }
-        // BAR3 never assigned: the table GPA is 0 — the model reads the
-        // first page of guest RAM (it IS RAM here; the VMM's mapping
-        // contract is what makes it a table). Zeroed RAM reads as a
-        // {0,0,0} entry → Inject{0,0}. Observed, not a violation — the
-        // injection door owns the sanity of the address.
+        // Re-aim (ext-cfgspace, F-CFG-7): an unassigned BAR3 disables
+        // the table decision; it cannot reinterpret guest RAM0 as a
+        // zero-address/vector entry. This is table admission only.
         {
             let mut d = dev();
             let mut m = ram();
@@ -1698,10 +1697,7 @@ mod tests {
             )
             .unwrap();
             msix_on(&mut d, false);
-            assert_eq!(
-                d.msix_decide(&mut m, 0),
-                Ok(InjectDecision::Inject { addr: 0, data: 0 })
-            );
+            assert_eq!(d.msix_decide(&mut m, 0), Ok(InjectDecision::Disabled));
             assert_clean(&d);
         }
         // The queue-irq path end to end on a queue with its vector
