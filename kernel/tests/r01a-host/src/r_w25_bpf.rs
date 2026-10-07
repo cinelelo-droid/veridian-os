@@ -642,7 +642,7 @@ mod tests {
         // 4091, so the band HELD -- needle re-anchored to the
         // armed literal, the lane's measure clause/sha kept
         // verbatim in the chain.
-        for needle in ["limit: 4091", "base: 3888", "Re-aim (w25-bpf"] {
+        for needle in ["limit: 4096", "base: 3888", "Re-aim (w25-bpf"] /* Re-aim (integrator, ext-cfgspace fence): armed superseded 4091 -> 4096 */ {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
         assert!(

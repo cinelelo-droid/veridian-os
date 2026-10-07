@@ -207,7 +207,7 @@ mod tests {
             );
         }
         let loader = read_anchor(LOADER_RS);
-        assert!(loader.contains("limit: 4091"), "armed literal");
+        assert!(loader.contains("limit: 4096"), "armed literal"); /* Re-aim (integrator, ext-cfgspace fence): armed superseded 4091 -> 4096, demand 208 fence-exact */
         assert!(
             loader.contains("Re-aim (w25-bpf, FEATURED re-measure)"),
             "lane clause"
@@ -545,20 +545,20 @@ mod tests {
     fn stage_span_chain_verbatim() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4091",
+            "limit: 4096", /* Re-aim (integrator, ext-cfgspace fence): armed superseded 4091 -> 4096 */
             "base: 3888",
             "Re-aim (w25-bpf, FEATURED re-measure)",
             "185 PT_LOAD pages (157+17+11) = demand 202",
             "583f0900ddd7f3d63d7a316652e6c4fee3742d529e09feb41ccffc36303c6bb6",
             "heal (integrator, w25-bpf union)",
             "f497ac2b813b9ed90bdd06d32780bb12bfdcac80574db535c00c1851d52b315e",
-            "3888..4091",
+            "3888..4096",
         ] {
             assert!(loader.contains(needle), "loader missing {needle}");
         }
         let impin = read_anchor(IMPL_PIN);
         assert!(
-            impin.contains("\"limit: 4091\""),
+            impin.contains("\"limit: 4096\""),
             "impl pin expects the armed literal"
         );
         assert!(
