@@ -1925,3 +1925,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # re-derivation records -- see kernel/logs/rev-w25-handle-at/).
 !kernel/logs/rev-w25-handle-at/**/*.log
 !kernel/logs/rev-w25-handle-at/**/*.txt
+
+# rev-w25-rseq lane evidence dir (the hostile review's
+# re-derivation records -- see kernel/logs/rev-w25-rseq/).
+!kernel/logs/rev-w25-rseq/**/*.log
+!kernel/logs/rev-w25-rseq/**/*.txt

@@ -1,0 +1,66 @@
+== rev-w25-rseq independent host probe (this session) ==
+-nostdlib raw-syscall binary written independently for this
+review (tools absent on this box -> authored from the door spec,
+NOT the lane's source). Fresh forked child per fresh-register
+verdict so a successful register can't poison later doors.
+Host 6.8.0-1061-aws, run unshared as a normal process.
+
+verdict set re-derived (field-for-field vs the lane record):
+  nul32 -14   (Ubuntu sync-EFAULT divergence vs upstream deferred
+               writeback -- matches the lane's recorded divergence)
+  nul0  -22   (len<32)
+  badptr-22   (4-aligned len32 needs 32-align)
+  len16 -22   len0a -22   fl10 -22   unb -22   unbb -22
+  badsg 0     (wrong sig registers -- sig is only a cookie)
+  dbs2  -16   (same ptr+len+sig -> -EBUSY)
+  dbd2  -22   (different ptr -> -EINVAL)
+  usg   -1    (unregister wrong sig -> -EPERM)
+  epr   -1    (already-registered wrong-sig register -> -EPERM,
+               the door the man page does NOT document)
+  lenmis-22   (same ptr different len -> -EINVAL)
+  uregln-22   (unregister len mismatch -> -EINVAL)
+  unr   0     (unregister stored sig -> 0)
+  fork child: inh=cpu un=0 g64=0 ; pk=-16 (parent still registered)
+  cvm flag=0x18000 (CLONE_VM child sees inherited cpu byte, own
+               unregister -EINVAL -- rseq_fork NULLs under VM share)
+
+rev-lane falsification probes:
+  a8l64 -22  a16l64 -22  a24l64 -22  a4l64 -22  l28a8 -22  l27a8 -22
+    -> the 6.8-aws HOST requires 32-align for len!=32 (a third
+       kernel-tree divergence from upstream v6.6/v6.8 where
+       __alignof__(*rseq)=8 suffices). The record's '32-align'
+       claim is true of the host, false of the guest/upstream.
+  tc    0     (getcpu ignores the tcache arg entirely)
+
+verbatim output:
+rev-w25-rseq host probe
+nul32 -14
+nul0  -22
+badptr-22
+len16 -22
+len0a -22
+fl10  -22
+unb   -22
+unbb  -22
+a8l64 -22
+a16l64-22
+a24l64-22
+a4l64 -22
+l28a8 -22
+l27a8 -22
+badsg 0
+dbs2  -16
+dbd2  -22
+usg   -1
+epr   -1
+lenmis-22
+uregln-22
+unr   0
+tc    0
+  child inh=3
+  child un=0
+  child g64=0
+  pk=-16
+fork  0
+  cvm flag=98304
+cvm   0

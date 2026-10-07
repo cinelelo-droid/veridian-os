@@ -1,0 +1,14 @@
+== pack determinism re-run at review tip c2f5983e4 ==
+bash tools/linux-guest/pack-w25-rseq-initramfs.sh /tmp/w25rq-pack-rerun.cpio
+
+init ELF sha256:
+4dbb6ebbfe646392e6d3c59f7427c06b2766abe46806247595626fb23421b1c5  target/w25-rseq-initramfs/init
+recorded: 4dbb6ebbfe646392e6d3c59f7427c06b2766abe46806247595626fb23421b1c5
+
+cpio sha256:
+d5d47dea250602e3a78de5120c4d50986d376a283d85463f880652ee07d8a4c5  /tmp/w25rq-pack-rerun.cpio
+recorded: d5d47dea250602e3a78de5120c4d50986d376a283d85463f880652ee07d8a4c5
+
+BYTE-EXACT on both -- pack determinism verified.
+cpio listing mirrors the stock shape: init + dev/console dev/null
+dev/ttyS0 dev/zero + dev proc sys dirs.

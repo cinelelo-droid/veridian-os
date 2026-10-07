@@ -1,0 +1,39 @@
+== stage_span three-way FEATURED union rebuild (rev-w25-rseq) ==
+verbatim recipe per loader clause:
+RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" cargo +nightly-2026-09-02 build -p vmm_smoke --target x86_64-unknown-none --release --features w22-virtio-console
+
+== tip ==
+e8b3843e439a1066263566a88a08b4bfcf964d6ddb07960a093fca44649f096f  /tmp/w25rq-tip-target/x86_64-unknown-none/release/vmm_smoke
+0x0000000000400000 0x0000000000400000 0x09b000
+0x000000000049b000 0x000000000049b000 0x010520
+0x00000000004ac000 0x00000000004ac000 0x00a9f8
+demand = 183+16+1 = 200
+
+== p1 ==
+f780087f397df90cc69ad629fecf391dd2ed52a820416241701aca12bd7a6719  /tmp/w25rq-p1-target/x86_64-unknown-none/release/vmm_smoke
+0x0000000000400000 0x0000000000400000 0x09a000
+0x000000000049a000 0x000000000049a000 0x010408
+0x00000000004ab000 0x00000000004ab000 0x00a9f8
+demand = 182+16+1 = 199
+
+== lane ==
+12b02e41823346c6201ae03617819a3ba64a0156f01dbff93e55bb32c1eb30dc  /tmp/w25rq-lane-target/x86_64-unknown-none/release/vmm_smoke
+0x0000000000400000 0x0000000000400000 0x099000
+0x0000000000499000 0x0000000000499000 0x0103b0
+0x00000000004aa000 0x00000000004aa000 0x00a9f8
+demand = 181+16+1 = 198
+
+== armed literals ==
+limit: 4088
+limit: 4087
+limit: 4086
+
+tip c2f5983e4: sha e8b3843e.. 183 PT_LOAD (155+17+11) demand = 200 == armed 4088 exact cover (3888+200)
+P1  c58b9028c: sha f780087f.. 182 PT_LOAD (154+17+11) demand = 199 == armed 4087 exact cover (3888+199)
+lane 2d8b4a51f: sha 12b02e41.. 181 PT_LOAD (153+17+11) demand = 198 == armed 4086 exact cover (3888+198)
+
+graft-attach masking analysis: three DISTINCT demands (198<199<200),
+the w25rq graft's +1-page growth is visible on the union line
+(P1 154 -> union 155 first LOAD; lane-tree line 153). No lane-vs-base
+demand coincidence exists to mask -- each armed literal covers its own
+tree's measured demand exactly.
