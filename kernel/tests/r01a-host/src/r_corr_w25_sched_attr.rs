@@ -96,9 +96,12 @@ mod tests {
     const EVID: &str = "kernel/logs/corr-w25-sched-attr/elf-remeasure.txt";
     const MARK: &str = "corr-w25-sched-attr";
     /// `git merge-base HEAD origin/wave1/integration`: the
-    /// integration tip this lane lands on (the
-    /// rev-w25-sched-attr merge itself).
-    const MERGE_BASE: &str = "8663685dad6fb9b553c3efcdffa2ade3bc9cf5d4";
+    /// integration tip this lane lands on. Re-aim
+    /// (integrator): the corr-w25-close-range merge landed
+    /// between dispatch and delivery, so the true base is
+    /// the newer tip `9d3a46e0` (the dispatch-time pin
+    /// `8663685d` was the rev-w25-sched-attr merge).
+    const MERGE_BASE: &str = "9d3a46e009c518e0ceb5f07a9257468df7a9fac0";
     /// The scope/ASCII diff windows pin the lane's own
     /// commit range `BASE_SHA..LANE_HEAD` so union grafts
     /// landing later never enter the window -- same class
