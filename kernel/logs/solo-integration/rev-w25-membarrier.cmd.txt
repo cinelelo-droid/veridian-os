@@ -1,0 +1,127 @@
+# rev-w25-membarrier -- hostile independent review of
+# w25-membarrier (merged at 4588e2cac onto
+# wave1/integration; parents d92f5989c integration side and
+# f2aacaffa the lane union tip; integrator heal 14f74b26f
+# re-aims ~41 pin files' armed literals 4083 -> 4085 + w10
+# live census 1012 -> 1013 = review tree tip). Sidecar
+# file: the solo-integration convention is a cmd.txt per
+# lane -- this records what was re-derived and the gate
+# read-outs.
+
+TIMESTAMP: 2026-10-07 UTC (hostile re-derivation + paired suite)
+RUNNER:    local paired r01a-host suite (merge-P1 base vs
+           merged tip HEAD)
+BASE:      d92f5989c (the reviewed merge's first parent ==
+           this lane's suite base; detached worktree
+           /tmp/w25mbrev-base,
+           CARGO_TARGET_DIR=/tmp/w25mbrev-base-tgt)
+HEAD:      14f74b26f (merged tip incl. integrator heal;
+           detached worktree /tmp/w25mbrev-head,
+           CARGO_TARGET_DIR=/tmp/w25mbrev-head-tgt)
+LANE:      w25-membarrier-rev
+BRANCH:    review/w25-membarrier
+PR BASE:   wave1/integration
+VERDICT:   REVISE -- 0C/0M/0m/2nn; two record-surface nits.
+           F-W25MB-REV-1 (nn) -- the `rqc` bad-cpu record
+           attributes bc=0 to the v6.6
+           `cpu_id >= nr_cpu_ids || !cpu_online -> goto out
+           -> 0` path, but BOTH FLAG_CPU calls (init.c
+           :544 self cpu_id=0 / :546 cpu_id=9999) precede the
+           `ord` clone (:606): at call time mm_users==1, so
+           the `flags != SYNC_CORE && (mm_users==1 ||
+           num_online_cpus()==1)` early return answers 0
+           BEFORE cpu_id is consulted. The host probe's
+           `rqcb rc=0` rides the same shadow (single-threaded
+           process). The wire is honest (rc=0 is the true
+           kernel answer) but the NAMED mechanism is never
+           exercised -- in guest or host. Fix would restage
+           a FLAG_CPU call inside the clone-live window
+           (clone < call < munmap-join at ~:671) or qualify
+           the mechanism in the record.
+           F-W25MB-REV-2 (nn) -- `w25-membarrier-uart.h:18`
+           records "GET_REGISTRATIONS (bit 9) joined the
+           uapi at 6.4"; the uapi commit 544a4f2ecd45
+           ("sched/membarrier: Introduce
+           MEMBARRIER_CMD_GET_REGISTRATIONS") merged into
+           tip/sched/core 2023-01-07 and shipped in v6.3.
+           Provenance mislabel, single site.
+           Every load-bearing claim otherwise re-derived
+           clean -- merge identity + exact 19-file window +
+           zero production bytes BOTH windows, all 28 mark
+           offsets + wire fields verbatim, census machinery
+           + mb=155 call-site recount, emit-after-check,
+           persona+pack rebuilds byte-exact, the dual-sha
+           stage_span graft honest on BOTH trees (4083/4085
+           armed = 195/197 demand exact covers), nr-324
+           firstness vs merge-P1 (6 HDRINST hits only), host
+           probe 30/30 MATCH, impl pins 8/8 green at tip.
+
+HOSTILE METHOD: nothing taken at face value -- every claim
+  re-derived from the committed merged tree, the carrier log
+  re-sliced by line offset, the ELF rebuilt independently on
+  both trees (merged tip + merge-P1), the v6.6
+  kernel/sched/membarrier.c dispatch read directly (all
+  ten commands audited: which door checks READY, which
+  parses FLAG_CPU, which early-returns on mm_users==1),
+  the host kernel probe re-read field-for-field, the persona
+  call sites recounted, the pack script re-run for byte-exact
+  shas, nr-324 firstness grepped across the merge-P1 tree.
+
+REVIEWED SURFACES (committed tree, never trusted):
+  init/src/loader.rs                              armed-cell clause
+    (base: 3888, limit: 4085; union clause 180 PT_LOAD =
+    152+17+11 demand 197 == armed band exact cover,
+    merged-tip sha 2ca05d26; prior armed 4083 vs base-tree
+    re-measure 178 PT_LOAD demand 195 sha 22c154eb)
+  tools/linux-guest/src/w25-membarrier-init.c     persona
+  tools/linux-guest/src/w25-membarrier-uart.h     door ABI
+  tools/linux-guest/pack-w25-membarrier-initramfs.sh
+  vmm_smoke/src/linux_leg.rs                      census
+    (dec_field :11375; 31 decls :14561-14591; 28 arms x2
+    sites :20407-20492/:27185-27270; done print :30813
+    after w25cf :30743)
+  kernel/tests/r01a-host/src/r_w25_membarrier.rs  pins (8/8)
+  kernel/logs/w25-membarrier/carrier-release.*    carrier
+  kernel/logs/solo-integration/w25-membarrier.cmd.txt
+  TRACK-U-NATIVE-USERLAND.md:1427                 END row
+  .gitignore:1893-1897                            negations
+
+EXPECTED-RED: the two defect_* pins assert the FIXED state
+  and fail by design until a corr lane or integrator graft
+  lands -- defect_n_w25mb_rev1_flag_cpu_early_return_shadow,
+  defect_n_w25mb_rev2_getreg_uapi_version.
+
+PAIRED SUITE (verbatim tails in evidence dir):
+  recipe: cd /tmp && RUST_MIN_STACK=16777216
+          R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<iso>
+          cargo test --manifest-path
+          <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+  base  d92f5989c : 11825 passed / 932 failed / 19 ignored
+  head  14f74b26f : 11834 passed / 931 failed / 19 ignored
+        (result line verbatim: "test result: FAILED. 11834
+        passed; 931 failed; 19 ignored; 0 measured; 0
+        filtered out; finished in 1287.66s")
+  comm  : 0 head-only, 1 base-only -- ZERO w25mb-caused
+          newly-reds; the one base-only entry
+          (r_rev_w20_pdptr_shadow::
+          zero_unowned_production_bytes) is a pin HEALED at
+          the merged tip -- correct direction, same
+          classification rev-w25-copy-file-range recorded.
+          Count cross-check exact: +9 pass = 8 new impl
+          tests + 1 healed; -1 fail = the same pin.
+          At review tip the two defect_* pins join head-only
+          red-by-design.
+  (sidecar-vs-measured: the lane's own cmd.txt recorded 50
+  head-only ambient classes on ITS pair 7fc26d3e7/lane-tip
+  -- a ~30-merge-wide window; every one is red on both legs
+  of this review's tight pair, none w25mb-implicated:
+  grep 'w25mb|membarrier' over the lane's headonly-comm.txt
+  -> 0 hits.)
+
+CARRIER EVIDENCE CAVEAT (disclosed, integrator-owned, not
+charged): the tip wedge F-IRQ-7 vcpu_kick stalls guests
+before marks; the carrier log was produced under the
+sanctioned local kick-consume patch (never committed). The
+w25mb verdicts are guest-executed membarrier results over
+UART -- independent of WHEN the backend runs. w25mb itself
+is not implicated.

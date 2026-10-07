@@ -1,0 +1,26 @@
+== rev-w25-membarrier: host-probe re-verification ==
+source: kernel/logs/w25-membarrier/host-probe.log (committed by impl lane)
+probe env: 6.8.0-1061-aws under `sudo unshare --fork --pid --mount-proc`,
+           raw membarrier(324, cmd, flags, cpu_id) vs 6.6 semantics.
+
+$ grep -c 'MATCH$' kernel/logs/w25-membarrier/host-probe.log
+30
+$ grep -cE 'MISMATCH|FAIL' kernel/logs/w25-membarrier/host-probe.log
+0
+
+All 30 probes MATCH the recorded expectations:
+qry=1023, qf=-22, qc=1023, neg=-22, big=-22, odd=-22,
+glb=0, glf=-22, glc=0, gxp=0, gxf=-22, rge=0, gxe=0, rgf=-22,
+pxf=-22, pxp=-1, rpe=0, pxe=0, sxp=-1, rsc=0, sxs=0,
+rqp=-1, rrs=0, rqx=0, rqf=-22, rqc0=0, rqcb=0, rqcn=0,
+grf=-22, grg=340.
+
+Review note (feeds F-W25MB-REV-1): the probe is a
+SINGLE-THREADED process, so `rqcb` (FLAG_CPU + bad cpu_id)
+rides the v6.6 `mm_users==1` early return to 0 -- the probe
+corroborates the OBSERVED rc=0 but cannot distinguish the
+named `cpu_id >= nr_cpu_ids || !cpu_online -> out -> 0`
+mechanism from the shadowing early return. Same shadow as
+the guest persona (FLAG_CPU calls at init.c:544/:546 precede
+the clone at :606). The wire record is honest; the named
+mechanism is unexercised in BOTH surfaces.

@@ -1,0 +1,50 @@
+== persona call-site recount (n_mb++ per w25mb_mb call) ==
+28
+-- call sites by stage (fixed 27 + 128 loop) --
+  267:    r = w25mb_mb(W25MB_CMD_QUERY, 0, 0);
+  269:    r2 = w25mb_mb(W25MB_CMD_QUERY, 0, 7);
+  284:    r = w25mb_mb(W25MB_CMD_QUERY, 1, 0);
+  298:    r = w25mb_mb(1024, 0, 0);
+  300:    r2 = w25mb_mb(-1, 0, 0);
+  315:    r = w25mb_mb(3, 0, 0);
+  330:    r = w25mb_mb(W25MB_CMD_GLOBAL, 0, 0);
+  332:    r2 = w25mb_mb(W25MB_CMD_GLOBAL, 0, 7);
+  346:    r = w25mb_mb(W25MB_CMD_GLOBAL, 1, 0);
+  362:    r = w25mb_mb(W25MB_CMD_GEXP, 0, 0);
+  375:    r = w25mb_mb(W25MB_CMD_RGEXP, 0, 0);
+  389:    r = w25mb_mb(W25MB_CMD_GEXP, 0, 0);
+  403:    r = w25mb_mb(W25MB_CMD_PEXP, W25MB_FLAG_CPU, 0);
+  416:    r = w25mb_mb(W25MB_CMD_PEXP, 0, 0);
+  428:    r = w25mb_mb(W25MB_CMD_RPEXP, 0, 0);
+  440:    r = w25mb_mb(W25MB_CMD_PEXP, 0, 0);
+  453:    r = w25mb_mb(W25MB_CMD_PSC, 0, 0);
+  465:    r = w25mb_mb(W25MB_CMD_RPSC, 0, 0);
+  480:    r = w25mb_mb(W25MB_CMD_PSC, 0, 0);
+  492:    r = w25mb_mb(W25MB_CMD_RSEQ, 0, 0);
+  504:    r = w25mb_mb(W25MB_CMD_RRSEQ, 0, 0);
+  516:    r = w25mb_mb(W25MB_CMD_RSEQ, 0, 0);
+  530:    r = w25mb_mb(W25MB_CMD_RSEQ, 3, 0);
+  544:    r = w25mb_mb(W25MB_CMD_RSEQ, W25MB_FLAG_CPU, 0);
+  546:    r2 = w25mb_mb(W25MB_CMD_RSEQ, W25MB_FLAG_CPU, 9999);
+  562:    r = w25mb_mb(W25MB_CMD_GETREG, 0, 0);
+  574:    r = w25mb_mb(W25MB_CMD_GETREG, 1, 0);
+  631:            r = w25mb_mb(W25MB_CMD_PSC, 0, 0);
+
+== ord litmus loop site ==
+481:    n_mb++;
+493:    n_mb++;
+505:    n_mb++;
+517:    n_mb++;
+531:    n_mb++;
+545:    n_mb++;
+547:    n_mb++;
+563:    n_mb++;
+575:    n_mb++;
+624:        for (it = 0; it < W25MB_ITER; it++) {
+632:            n_mb++;
+641:    v_ord = (rc_ord > 0 && it == W25MB_ITER && forb == 0);
+664:    for (;;) {
+686:    v_cnt = (n_mb == (unsigned long)(27 + W25MB_ITER) &&
+687:             it == W25MB_ITER && thr == 1);
+
+== census mb=155 math: 27 fixed + 128 loop = 155 ==

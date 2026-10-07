@@ -1,0 +1,84 @@
+== w25mb marks at recorded offsets (line:mark) ==
+32942:[guest] veridian-ldd guest: w25mb ini pid=1 ppid=0 ok=1
+34043:[guest] veridian-ldd guest: w25mb qry m=1023 cp=1023 ok=1
+34969:[guest] veridian-ldd guest: w25mb ufl rc=-22 ok=1
+36049:[guest] veridian-ldd guest: w25mb unk rc=-22 nb=-22 ok=1
+36975:[guest] veridian-ldd guest: w25mb mlt rc=-22 ok=1
+37966:[guest] veridian-ldd guest: w25mb glb rc=0 cp=0 ok=1
+38892:[guest] veridian-ldd guest: w25mb glf rc=-22 ok=1
+39774:[guest] veridian-ldd guest: w25mb gxp rc=0 ok=1
+40655:[guest] veridian-ldd guest: w25mb rge rc=0 ok=1
+41537:[guest] veridian-ldd guest: w25mb gxe rc=0 ok=1
+42462:[guest] veridian-ldd guest: w25mb pxf rc=-22 ok=1
+43366:[guest] veridian-ldd guest: w25mb pxp rc=-1 ok=1
+44248:[guest] veridian-ldd guest: w25mb rpe rc=0 ok=1
+45129:[guest] veridian-ldd guest: w25mb pxe rc=0 ok=1
+46033:[guest] veridian-ldd guest: w25mb sxp rc=-1 ok=1
+46915:[guest] veridian-ldd guest: w25mb rsc rc=0 ok=1
+47796:[guest] veridian-ldd guest: w25mb sxs rc=0 ok=1
+48700:[guest] veridian-ldd guest: w25mb rqp rc=-1 ok=1
+49581:[guest] veridian-ldd guest: w25mb rrs rc=0 ok=1
+50463:[guest] veridian-ldd guest: w25mb rqx rc=0 ok=1
+51389:[guest] veridian-ldd guest: w25mb rqf rc=-22 ok=1
+52380:[guest] veridian-ldd guest: w25mb rqc rc=0 bc=0 ok=1
+53306:[guest] veridian-ldd guest: w25mb grg rc=340 ok=1
+54232:[guest] veridian-ldd guest: w25mb grf rc=-22 ok=1
+55499:[guest] veridian-ldd guest: w25mb ord crt=374 it=128 forb=0 ok=1
+56358:[guest] veridian-ldd guest: w25mb cls u=3 ok=1
+57570:[guest] veridian-ldd guest: w25mb cnt mb=155 it=128 thr=1 ok=1
+61776:[guest] veridian-ldd guest: w25mb all ini=1 qry=1 ufl=1 unk=1 mlt=1 glb=1 glf=1 gxp=1 rge=1 gxe=1 pxf=1 pxp=1 rpe=1 pxe=1 sxp=1 rsc=1 sxs=1 rqp=1 rrs=1 rqx=1 rqf=1 rqc=1 grg=1 grf=1 ord=1 cls=1 ok=1
+107266:[vmm_smoke] w25mb done: ini=1 qry=1 ufl=1 unk=1 mlt=1 glb=1 glf=1 gxp=1 rge=1 gxe=1 pxf=1 pxp=1 rpe=1 pxe=1 sxp=1 rsc=1 sxs=1 rqp=1 rrs=1 rqx=1 rqf=1 rqc=1 grg=1 grf=1 ord=1 cls=1 cnt=1 all=1 mb=155 it=128 thr=1
+
+== w25xz hush preamble ==
+30197:[guest] veridian-ldd guest: w25xz printk-mute rc=1
+31112:[guest] veridian-ldd guest: w25xz echo-off n/a
+31884:[guest] veridian-ldd guest: w25xz mounts=0
+
+== zero w25mb fail occurrences ==
+0
+== mark singleton check (each stage literal once) ==
+w25mb ini -> 1
+w25mb qry -> 1
+w25mb ufl -> 1
+w25mb unk -> 1
+w25mb mlt -> 1
+w25mb glb -> 1
+w25mb glf -> 1
+w25mb gxp -> 1
+w25mb rge -> 1
+w25mb gxe -> 1
+w25mb pxf -> 1
+w25mb pxp -> 1
+w25mb rpe -> 1
+w25mb pxe -> 1
+w25mb sxp -> 1
+w25mb rsc -> 1
+w25mb sxs -> 1
+w25mb rqp -> 1
+w25mb rrs -> 1
+w25mb rqx -> 1
+w25mb rqf -> 1
+w25mb rqc -> 1
+w25mb grg -> 1
+w25mb grf -> 1
+w25mb ord -> 1
+w25mb cls -> 1
+w25mb cnt -> 1
+w25mb all -> 1
+
+== census + teardown ==
+[vmm_smoke] w25mb done: ini=1 qry=1 ufl=1 unk=1 mlt=1 glb=1 glf=1 gxp=1 rge=1 gxe=1 pxf=1 pxp=1 rpe=1 pxe=1 sxp=1 rsc=1 sxs=1 rqp=1 rrs=1 rqx=1 rqf=1 rqc=1 grg=1 grf=1 ord=1 cls=1 cnt=1 all=1 mb=155 it=128 thr=1
+[vmm_smoke] w18 done: samples=6 slots=1 ovf=0
+[vmm_smoke] w18 nr=2 seen=1 done=0 err=0
+[vmm_smoke] w18 nr=165 seen=1 done=1 err=0
+[vmm_smoke] w18 first-ret nr=18446744073709551615 ip=0xffffffffffffffff ax=0xffffffffffffffff @exit=18446744073709551615
+[vmm_smoke] w18 err bound: band excl -ENOSYS entry stamp; real -ENOSYS completion unobservable live
+[vmm_smoke] w18 live nr=2 ip=0x401361 di=0x403083 si=0x902 dx=0x0 ax=0xffffffffffffffda hits=5
+[SYSCALL] SYS_CNODE_REVOKE: target slot is empty
+[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+== kernel + uname line ==
+7254:[guest] [    0.000000] Linux version 6.6.14-0-virt (buildozer@build-3-19-x86_64) (gcc (Alpine 13.2.1_git20231014) 13.2.1 20231014, GNU ld (GNU Binutils) 2.41) #1-Alpine SMP PREEMPT_DYNAMIC Fri, 26 Jan 2024 11:08:07 +0000
+61972:initcall_blacklisted||||||||||||initcall_blacklist||||||||||||||run_init_process||||||||do_initcalls||||||||||||print_unknown_bootoptions|strcpy||||||||||||||||setup_command_line||||||||||||||__fortify_strlen||||||||strnlen|initcall_debug||initcall||||||||Linux version 6.6.14-0-virt (buildozer@build-3-19-x86_64) (gcc (Alpine 13.2.1_git20231014) 13.2.1 20231014, GNU ld (GNU Binutils) 2.41) #1-Alpine SMP PREEMPT_DYNAMIC Fri, 26 Jan 2024 11:08:07 +0000
+61984:|||||||||||||||||||||||||A|||A|||||||||||||||||||||||||||B||@B||"|||D|||||||||||||||||||||||||||h|||p|||h|||p|||||||||||||||||||(|||(||| ||| |||h|||p||| |||(|||P|||X|||`|||(||||||| |||h|||p|||H|||@|||8|||0|||||||||||||||||||||kvm||xen||||||||||||||||||||||Linux version 6.6.14-0-virt (buildozer@build-3-19-x86_64) (gcc (Alpine 13.2.1_git20231014) 13.2.1 20231014, GNU ld (GNU Binutils) 2.41) #1-Alpine SMP PREEMPT_DYNAMIC Fri, 26 Jan 2024 11:08:07 +0000
+62012:||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||Linux version 6.6.14-0-virt (buildozer@build-3-19-x86_64) (gcc (Alpine 13.2.1_git20231014) 13.2.1 20231014, GNU ld (GNU Binutils) 2.41) #1-Alpine SMP PREEMPT_DYNAMIC Fri, 26 Jan 2024 11:08:07 +000000

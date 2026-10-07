@@ -1,0 +1,43 @@
+== merge-side window d92f5989c..4588e2cac diffstat ==
+ tools/linux-guest/pack-w25-membarrier-initramfs.sh |     93 +
+ tools/linux-guest/src/w25-membarrier-init.c        |    766 +
+ tools/linux-guest/src/w25-membarrier-uart.h        |    129 +
+ vmm_smoke/src/linux_leg.rs                         |    301 +
+ 19 files changed, 172489 insertions(+), 1 deletion(-)
+
+== lane window files (merge P2 vs P1..P2 range) ==
+ .../solo-integration/corr-w25-sendfile.cmd.txt     |   225 +
+ .../rev-w25-copy-file-range.cmd.txt                |   140 +
+ kernel/logs/solo-integration/w25-sendfile.cmd.txt  |    38 +-
+ kernel/tests/r01a-host/src/lib.rs                  |    68 +
+ kernel/tests/r01a-host/src/r_corr_w25_sendfile.rs  |   793 +
+ .../r01a-host/src/r_rev_w25_copy_file_range.rs     |   780 +
+ kernel/tests/r01a-host/src/r_rev_w25_statx.rs      |     2 +-
+ 33 files changed, 74984 insertions(+), 17 deletions(-)
+
+== kernel/src+shared+libveridian+pm bytes: merge window ==
+0
+== lane-window prod bytes: kernel/src shared libveridian pm vmm_smoke/src init/src tools ==
+0
+
+== merge window file list (names only) ==
+19
+.gitignore
+TRACK-U-NATIVE-USERLAND.md
+docs/tracku/W25_MEMBARRIER.md
+init/src/loader.rs
+kernel/logs/solo-integration/w25-membarrier.cmd.txt
+kernel/logs/w25-membarrier/carrier-release.host-smp2-m768.cmd.txt
+kernel/logs/w25-membarrier/carrier-release.host-smp2-m768.log
+kernel/logs/w25-membarrier/failed-base.txt
+kernel/logs/w25-membarrier/failed-head.txt
+kernel/logs/w25-membarrier/headonly-comm.txt
+kernel/logs/w25-membarrier/host-probe.log
+kernel/logs/w25-membarrier/paired-suite-base.log
+kernel/logs/w25-membarrier/paired-suite-head.log
+kernel/tests/r01a-host/src/lib.rs
+kernel/tests/r01a-host/src/r_w25_membarrier.rs
+tools/linux-guest/pack-w25-membarrier-initramfs.sh
+tools/linux-guest/src/w25-membarrier-init.c
+tools/linux-guest/src/w25-membarrier-uart.h
+vmm_smoke/src/linux_leg.rs

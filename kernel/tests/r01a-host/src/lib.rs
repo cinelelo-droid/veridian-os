@@ -12205,6 +12205,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_keyctl", /* Re-aim (rev-w25-keyctl): review pin mod admitted sorted */
         "r_rev_w25_landlock", /* Re-aim (rev-w25-landlock): review pin mod admitted sorted */
         "r_rev_w25_madvise", /* Re-aim (rev-w25-madvise): review pin mod admitted sorted */
+        "r_rev_w25_membarrier", /* Re-aim (rev-w25-membarrier): review pin mod admitted sorted */
         "r_rev_w25_memfd_seal", /* Re-aim (rev-w25-memfd-seal): review pin mod admitted sorted */
         "r_rev_w25_mmap_fault", /* Re-aim (rev-w25-mmap-fault): review pin mod admitted sorted */
         "r_rev_w25_mount_api", /* Re-aim (rev-w25-mount-api): review pin mod admitted sorted */
@@ -13586,6 +13587,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-madvise-rev |", /* Re-aim (rev-w25-madvise): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-madvise |", /* Re-aim (corr-w25-madvise): corr ledger row admitted sorted (pair-adjacent to the review row) */
         "| w25-membarrier |", /* Re-aim (w25-membarrier): this lane's ledger row admitted sorted */
+        "| w25-membarrier-rev |", /* Re-aim (rev-w25-membarrier): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-memfd-seal |", /* Re-aim (w25-memfd-seal): this lane's ledger row admitted sorted */
         "| w25-memfd-seal-rev |", /* Re-aim (rev-w25-memfd-seal): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-memfd-seal |", /* Re-aim (corr-w25-memfd-seal): corr ledger row admitted sorted (pair-adjacent to the review row) */
@@ -27079,3 +27081,23 @@ pub mod r_corr_w25_copy_file_range;
 // END row | w25-handle-at |.
 /* Re-aim (w25-handle-at): this lane's END decl */
 pub mod r_w25_handle_at;
+
+// Lane `rev-w25-membarrier`: the hostile independent
+// review of the merged w25-membarrier chain at `4588e2cac`
+// (parents `d92f5989c`/`f2aacaffa`; integrator heal
+// `14f74b26f` = review tree tip) -- REVISE 0C/0M/0m/2nn.
+// Two record-surface findings: the `rqc` bad-cpu record
+// rides the mm_users==1 early return (the named cpu_id
+// no-op path is unexercised in guest and host probe), and
+// uart.h:18 dates GET_REGISTRATIONS to "6.4" where the
+// uapi commit 544a4f2ecd45 shipped in v6.3. Review doc
+// docs/tracku/reviews/w25-membarrier.md; pins
+// kernel/tests/r01a-host/src/r_rev_w25_membarrier.rs;
+// evidence kernel/logs/rev-w25-membarrier/; sidecar
+// kernel/logs/solo-integration/rev-w25-membarrier.cmd.txt;
+// gitignore !kernel/logs/rev-w25-membarrier/**/*.{log,txt}.
+// TRACK-U +1 END row | w25-membarrier-rev |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (rev-w25-membarrier): this lane's END decl */
+pub mod r_rev_w25_membarrier;

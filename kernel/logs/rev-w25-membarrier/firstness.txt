@@ -1,0 +1,21 @@
+== 'nr 324 never called' firsts verification ==
+merge-P1 base d92f5989c: git grep -i membarrier ->
+kernel/logs/kvm-linux-guest/build-run.log:24855:  HDRINST usr/include/linux/membarrier.h
+kernel/logs/r42-3/linux-guest-build1.log:24874:  HDRINST usr/include/linux/membarrier.h
+kernel/logs/r42-3/release-verify.log:29196:  HDRINST usr/include/linux/membarrier.h
+kernel/logs/r42-rev/build-verify.log:35431:  HDRINST usr/include/linux/membarrier.h
+kernel/logs/r42-rev/build-verify.log:101218:  HDRINST usr/include/linux/membarrier.h
+kernel/logs/w25-vcpu-inject/payload-build.log:24855:  HDRINST usr/include/linux/membarrier.h
+
+-- hits by file --
+      1 kernel/logs/kvm-linux-guest/build-run.log
+      1 kernel/logs/r42-3/linux-guest-build1.log
+      1 kernel/logs/r42-3/release-verify.log
+      2 kernel/logs/r42-rev/build-verify.log
+      1 kernel/logs/w25-vcpu-inject/payload-build.log
+
+-- any prior w25*_sc / syscall-324 door usage in tools/linux-guest --
+
+-- prior committed carriers mentioning nr 324 --
+VERDICT: membarrier(2) nr-324 absent from the base tree's persona/leg/census surfaces;
+the only base hits are HDRINST/provenance lines in kernel build logs. First claim stands.

@@ -1,0 +1,19 @@
+== FEATURED union-ELF re-measure, dual-sha ==
+invocation (verbatim, recorded in loader.rs clause + sidecar):
+  RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" cargo build -p vmm_smoke --target x86_64-unknown-none --release --features w22-virtio-console
+
+merged tip 14f74b26f (fresh worktree /tmp/w25mbrev-elf-head):
+  sha256 2ca05d2636af0d556f86c882ebf55365112bc15b53d0b52e359152f4916ddec1
+  PT_LOAD: 180 total = 152 payload + 17 + 11; demand = 180+16+1 = 197
+  armed `limit: 4085` at init/src/loader.rs = base 3888 + demand 197 EXACT COVER
+  clause records: Re-aim (w25-membarrier, FEATURED re-measure) 180 PT_LOAD (152+17+11) demand 197
+
+merge-P1 base d92f5989c (detached worktree /tmp/w25mbrev-base):
+  sha256 22c154eb76221355eb94f024d8c9f33f705823014d3a1334c4a635dad1cdf5e8
+  PT_LOAD: 178 total = 150 payload + 17 + 11; demand = 178+16+1 = 195 -> prior armed 4083
+  payload growth 150 -> 152 CONFIRMED = the w25mb census machinery
+  (28 arms x2 sites + 31 decls + w25mb_dec_field + done print)
+
+VERDICT: the union graft is honest on BOTH trees; the graft-attach
+masking class is ruled out (the base measure independently
+reproduces the recorded prior sha + armed literal 4083).
