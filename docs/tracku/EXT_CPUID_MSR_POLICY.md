@@ -289,7 +289,7 @@ Raw logs retain inherited non-ASCII diagnostics and trailing whitespace.
 Authored source/docs/sidecar and added source diff lines are US-ASCII.
 The source diff-check excludes evidence logs so those raw bytes stay verbatim.
 
-## Publication union at 7db54d663
+## Publication candidate at 7db54d663
 
 Before publication, integration advanced again to
 7db54d66393f89aabf76fa3fdfb3ab2f248f204a (w25-inj-fixes). It was merged at
@@ -315,3 +315,26 @@ binary/hash/arguments in latest-tests.cmd.txt. ABI freeze with this exact
 parent, scoped rustfmt and source diff-check pass. The carrier recheck still
 finds no /dev/kvm. The immutable full serial suite pair above is preserved;
 this final integration superset has targeted gates, not a full-suite PASS.
+
+## Final draft PR union at 2dcf8d5df
+
+Draft PR: https://github.com/cinelelo-droid/veridian-os/pull/633.
+The base received w25-cfg8-fixes during PR creation and became
+2dcf8d5dfe58932e63d43ed0d7f6fd82fcd47340. The bookkeeping conflicts were
+resolved at 9cccf7078ee1a1947512137df22a1a19704d0349: incoming .gitignore,
+TRACK-U and lib.rs records survive, with enum last. Incoming PCI/kernel
+implementation and cfgspace assertion bytes are untouched. The scope pin's
+BASE is this exact integration parent; authored forbidden delta remains zero.
+
+own-pr.log again reports 16 passing pins and exactly F-ENUM-6 expected-red.
+own-green-pr.log and the three reaim-*-pr.log files are the serial positive
+gates; pr-tests.cmd.txt records the exact new binary and arguments, and
+inputs-pr.json.txt records the freshly executed production input hashes.
+ABI freeze with this parent and scoped rustfmt pass. Canonical parent/head
+FEATURED builds remain 188 LOAD +18 stack +1 DDENV=207, graft delta zero,
+with unchanged parent/head ELF hashes. elf-measure-pr.py.txt reproduces the
+actual measurements. The immutable full-suite pair is not rerun or relabeled.
+
+Local merge-tree confirms no conflicts against 2dcf8d5df. GitHub also confirmed
+the open draft mergeable after the bookkeeping merge. Evidence is retained
+verbatim with prior records; F-ENUM-6 remains an integrator routing decision.

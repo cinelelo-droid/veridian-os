@@ -1,0 +1,8 @@
+source=9cccf7078ee1a1947512137df22a1a19704d0349
+binary=/workspace/scratch/enum-suite-head/debug/build/r01a-host-invariants/b0a71a90fb888fc2/out/r01a_host_invariants-b0a71a90fb888fc2
+binary-sha256=9e8f40f12ceb74afb09a4115d3510da2fcb078ce8c076af88a8e3e65ee739f15
+R01A_HOST_REPO_ROOT=/workspace/veridian-os
+own-green-pr: ['/workspace/scratch/enum-suite-head/debug/build/r01a-host-invariants/b0a71a90fb888fc2/out/r01a_host_invariants-b0a71a90fb888fc2', 'r_ext_cpuid_msr_policy', '--test-threads=1', '--nocapture', '--skip', 'defect_m_enum_6_read_only_x2apic_version_never_mutates'] exit=0
+reaim-w4-pr: ['/workspace/scratch/enum-suite-head/debug/build/r01a-host-invariants/b0a71a90fb888fc2/out/r01a_host_invariants-b0a71a90fb888fc2', '--exact', 'r_w4_bzimage_consumer::tests::w4_cpuid_table', '--test-threads=1', '--nocapture'] exit=0
+reaim-w17-pr: ['/workspace/scratch/enum-suite-head/debug/build/r01a-host-invariants/b0a71a90fb888fc2/out/r01a_host_invariants-b0a71a90fb888fc2', '--exact', 'r_corr_w17_producer_absence::tests::corr_rev1_model_64bit_replies_verbatim', '--test-threads=1', '--nocapture'] exit=0
+reaim-w9-pr: ['/workspace/scratch/enum-suite-head/debug/build/r01a-host-invariants/b0a71a90fb888fc2/out/r01a_host_invariants-b0a71a90fb888fc2', '--exact', 'r_rev_w9_native_halt_console::tests::rev_cpudefect_fixes_present', '--test-threads=1', '--nocapture'] exit=0

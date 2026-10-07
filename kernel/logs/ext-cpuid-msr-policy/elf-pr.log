@@ -1,0 +1,11 @@
+role=parent commit=2dcf8d5dfe58932e63d43ed0d7f6fd82fcd47340
+sha256=bfbd4049b4d4c2501a48d02836f68bbbf27300367d09d2607d41f5908de6fa0d
+PT_LOAD=[('0x400000', '0xa0000', '0xa0000', 160), ('0x4a0000', '0x10d60', '0x10d60', 17), ('0x4b1000', '0xad00', '0xad00', 11)]
+load-pages=188 stack-pages=18 DDENV-pages=1 demand=207
+live-span=3888..4096 capacity=208 fits=True
+role=head commit=9cccf7078ee1a1947512137df22a1a19704d0349
+sha256=e51156ab7f6075e642b851c995539fc6e726c893b00db0a1e78db5ac7f7b944c
+PT_LOAD=[('0x400000', '0xa0000', '0xa0000', 160), ('0x4a0000', '0x10d60', '0x10d60', 17), ('0x4b1000', '0xad00', '0xad00', 11)]
+load-pages=188 stack-pages=18 DDENV-pages=1 demand=207
+live-span=3888..4096 capacity=208 fits=True
+PT_LOAD-delta=0

@@ -1,0 +1,37 @@
+#!/usr/bin/env python3
+# Run the final positive gate and provenance re-aims serially on the exact binary.
+from pathlib import Path
+import hashlib
+import os
+import re
+import shutil
+import subprocess
+
+repo = Path('/workspace/veridian-os')
+logs = repo / 'kernel/logs/ext-cpuid-msr-policy'
+match = re.search(r'Running unittests src/lib.rs \(([^)]+)\)', (logs / 'own-pr.log').read_text())
+binary = Path('/workspace/scratch') / match.group(1)
+assert binary.is_file(), binary
+commands = [
+    ('own-green-pr', ['r_ext_cpuid_msr_policy', '--test-threads=1', '--nocapture', '--skip', 'defect_m_enum_6_read_only_x2apic_version_never_mutates']),
+    ('reaim-w4-pr', ['--exact', 'r_w4_bzimage_consumer::tests::w4_cpuid_table', '--test-threads=1', '--nocapture']),
+    ('reaim-w17-pr', ['--exact', 'r_corr_w17_producer_absence::tests::corr_rev1_model_64bit_replies_verbatim', '--test-threads=1', '--nocapture']),
+    ('reaim-w9-pr', ['--exact', 'r_rev_w9_native_halt_console::tests::rev_cpudefect_fixes_present', '--test-threads=1', '--nocapture']),
+]
+source = subprocess.check_output(['git', '-C', str(repo), 'rev-parse', 'HEAD'], text=True).strip()
+ledger = [f'source={source}', f'binary={binary}',
+          f'binary-sha256={hashlib.sha256(binary.read_bytes()).hexdigest()}',
+          'R01A_HOST_REPO_ROOT=/workspace/veridian-os']
+enum_env = os.environ.copy()
+enum_env['R01A_HOST_REPO_ROOT'] = str(repo)
+for name, args in commands:
+    command = [str(binary), *args]
+    with (logs / f'{name}.log').open('wb') as out:
+        result = subprocess.run(command, stdout=out, stderr=subprocess.STDOUT,
+                                cwd='/workspace/scratch', env=enum_env)
+    (logs / f'{name}.exit.txt').write_text(f'{result.returncode}\n')
+    ledger.append(f'{name}: {command!r} exit={result.returncode}')
+    print(name, result.returncode, (logs / f'{name}.log').read_text().split('test result:')[-1].strip())
+    assert result.returncode == 0, name
+(logs / 'pr-tests.cmd.txt').write_text('\n'.join(ledger) + '\n')
+shutil.copyfile(repo / 'target/ext-cpuid-msr-policy-products/inputs.json', logs / 'inputs-pr.json.txt')
