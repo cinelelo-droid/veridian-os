@@ -1,0 +1,111 @@
+rev-w25-close-range -- source audit (all re-derived on this box)
+================================================================
+
+Reviewed merge: 8c36d0a9b "Merge branch 'feat/w25-close-range'"
+parents 755ac52c9 (wave1/integration incl. rev-w25-mempolicy)
++ 6e294564c (the lane's single impl commit, itself a single
+child of merge-base 2dcf8d5df).
+
+MERGE WINDOW / DIFFSTAT recount
+-------------------------------
+git diff 755ac52c9..8c36d0a9b --numstat (non-log files):
+  .gitignore                                            +6/-0
+  TRACK-U-NATIVE-USERLAND.md                            +1/-0
+  docs/tracku/W25_CLOSE_RANGE.md                       +217/-0
+  init/src/loader.rs                                    +1/-1
+  kernel/tests/r01a-host/src/lib.rs                    +21/-1
+  kernel/tests/r01a-host/src/r_w25_close_range.rs     +427/-0
+  tools/linux-guest/pack-w25-close-range-initramfs.sh  +96/-0  (mode 100755)
+  tools/linux-guest/src/w25-close-range-init.c        +729/-0
+  tools/linux-guest/src/w25-close-range-uart.h        +119/-0
+  vmm_smoke/src/linux_leg.rs                           +61/-0
+plus 10 files under kernel/logs/w25-close-range/ (carrier log
++ cmd.txt + host-probe.log + dry-run.out/.strace +
+paired-suite-{base,head}.log + failed-{base,head}.txt +
+{headonly,healed}-comm.txt) and the sidecar
+kernel/logs/solo-integration/w25-close-range.cmd.txt (+200/-0).
+ZERO kernel/src, shared/, libveridian/, pm/ bytes; init/src is
+touched only by the single-line loader.rs mega-line clause
+graft (+1/-1, the clause appended on the existing limit line);
+tools/ is touched only inside linux-guest/. The window is
+exactly the lane's own surface.
+
+DOOR LEDGER recount (three ways)
+--------------------------------
+Call-site recount in tools/linux-guest/src/w25-close-range-init.c
+(w25cr_range( call sites, minus the wrapper's own definition):
+  dcr,sub,sgl,nid,nrg,inv,fnb,fb8,fbh,fok,cem,ush,usf,dup x2,
+  c0,top = 17 close_range doors -> wire `cnt cr=17` MATCH.
+  w25cr_open( sites: gfd x8 + usf x2 + r0 x3 = 13 -> op=13 MATCH.
+  w25cr_getfd( (F_GETFD) sites: 26 parent-side -> fx=26 MATCH.
+  fork()+clone() children: exc's fork + usf's CLONE_FILES
+  sibling = 2 -> ch=2 MATCH.
+Host dry-run strace recount (kernel/logs/w25-close-range/
+dry-run.strace, 172 lines): 17 close_range doors counting the
+unfinished+resumed usf pair once; 13 open("/dev/null"); 26
+parent F_GETFD + 32 exec'd-child scan + 2 sibling = 60 fcntl
+total; clone(CLONE_FILES)=0x400 at the usf leg; wait4 on the
+clone sibling returns -1 ECHILD (the sibling is not waitable --
+the persona's wait4 tolerates it; the pipe verdict is what
+gates ok); the dry-run-only patches are exactly the two
+recorded ones (emit fd dup2'd to 300; top bounded to 3..99 vs
+the guest's 3..~0U).
+
+EMIT DISCIPLINE
+---------------
+Every `w25cr <stage>` mark emits strictly after its own rc
+check (`w25cr_mark_rc` shape); the abort path prints
+`w25cr fail <stage>` -- the census arm's needles all end in a
+space after the stage name so a fail token can never alias a
+counted stage. Single COM1 writer: hush + marks emit only from
+the persona's main process; the forked/clone/exec'd children
+report over pipes only (the exec'd probe writes its 4-byte
+bitmap, never COM1); `w25xz` lines carry no `w25cr ` prefix
+and are uncounted by design. The `w25cr_eno` arm is disarmed
+honestly: zero `eno` in the carrier (the live family answered,
+so the ENOSYS detector never tripped -- consistent with the
+wire's `dcr rc=0`).
+
+FIRSTNESS (close_range corpus claim)
+------------------------------------
+git grep close_range|CLOSE_RANGE|"nr 436" at merge parent
+755ac52c9 over tools/linux-guest/src, vmm_smoke/src,
+kernel/tests, docs/tracku: ZERO hits outside build-log noise
+-> the corpus-virgin claim VERIFIED (disjoint from w25-fd's
+dup2/close legs as claimed).
+
+CONFLICT-MARKER AUDIT
+---------------------
+grep '^<<<<<<<|^=======$|^>>>>>>>|^|||||||' over the merge
+window: zero diff3 residue. (`|` runs inside the carrier log
+are guest-UART noise, not markers.)
+
+PROVENANCE SCAN
+---------------
+Every authored surface names the guest kernel "Alpine
+6.6.14-0-virt" (doc :7, :127-128; sidecar :45-46; init.c :25;
+uart.h :36; host-probe.log :13-14; impl pin :39) -- consistent
+with the wire's own uname `Linux version 6.6.14-0-virt
+(buildozer@build-3-19-x86_64) (gcc (Alpine 13.2.1_git20231014)
+13.2.1 20231014, GNU ld 2.41) #1-Alpine` at carrier :7240.
+No "7.1.13"/buildroot mislabels anywhere (the F-W25MP-REV-1
+class is NOT repeated).
+kallsyms proof re-derived on this box: the committed
+kernel/payloads/linux/bzImage (10,342,208 bytes) decompresses
+from a gzip stream at offset 16057 (zlib wbits 31, 33,856,000
+bytes out); `__x64_sys_close_range` appears exactly once in
+the extracted image -- the lane's "(extracted symbol list)"
+claim VERIFIES here (stronger than the mempolicy review could
+do -- its box found no stream; this box's extraction recipe
+and count are recorded verbatim).
+
+FMT / ASCII
+-----------
+rustfmt --edition 2021 --check on the lane's authored .rs
+(r_w25_close_range.rs): clean. All authored files US-ASCII
+(byte-scan zero non-ASCII).
+
+PINS self-check
+---------------
+r_w25_close_range.rs carries exactly 8 #[test] fns, matching
+the TRACK-U row's "8 tests" claim.

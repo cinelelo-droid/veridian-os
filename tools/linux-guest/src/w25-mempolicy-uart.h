@@ -24,7 +24,8 @@
  *   maxnode=1 call reads zero bits (a BIND over it is the
  *   empty-mask -EINVAL, and MEMS_ALLOWED writes nothing).
  *   modes: MPOL_DEFAULT=0 MPOL_PREFERRED=1 MPOL_BIND=2
- *   MPOL_INTERLEAVE=3 MPOL_LOCAL=4 (>= 5 is -EINVAL), OR'd
+ *   MPOL_INTERLEAVE=3 MPOL_LOCAL=4 MPOL_PREFERRED_MANY=5
+ *   (>= MPOL_MAX=6 is -EINVAL), OR'd
  *   with the legal mode flags MPOL_F_STATIC_NODES (1<<15) /
  *   MPOL_F_RELATIVE_NODES (1<<14) / MPOL_F_NUMA_BALANCING
  *   (1<<13) -- any other high bit is -EINVAL.

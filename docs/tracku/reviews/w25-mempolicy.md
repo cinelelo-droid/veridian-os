@@ -256,3 +256,27 @@ leg lands the heals. Zero impl-pin reds.
   has no extractable stream -- but two independent oracles
   confirm !CONFIG_NUMA. Recorded as unverifiable-here, not
   falsified.
+
+## Corrective addendum (corr-w25-mempolicy)
+
+The corrective lane `corr/w25-mempolicy` closed all five
+findings; the `defect_F_w25mp_rev{1..5}_*` pins now stand
+green at head.
+
+| id | status | closure |
+|----|--------|---------|
+| F-W25MP-REV-1 | CLOSED | All four surfaces (lane doc x2, impl sidecar, init.c header, host-probe.log x2) now name the committed Alpine 6.6.14-0-virt payload the wire booted; the "Alpine 7.1.13"/"buildroot 7.1.13" split is gone. |
+| F-W25MP-REV-2 | CLOSED | Doc stage bullets, impl sidecar chain, and the TRACK-U impl row now narrate the true verdicts: `gnz` maxnode=1 zero-bit window, `gpu` unmapped -EFAULT, `gpx` over-bound maxnode, `gpe` faulting nodemask, `spi` PREFERRED/`sil` INTERLEAVE read-backs, `sbl` NULL-mask, `mb0` DEFAULT clear, `mny` PREFERRED_MANY{node0}, `ml0` len-0 no-op, `mbs` MF_STRICT unmapped, `mem` mode-6, `mfl` internal flag bit 8, `mmv` MOVE|STRICT own-mm, `mef` nodemask fault. |
+| F-W25MP-REV-3 | CLOSED | `| w25-mempolicy |` re-seated out of the memfd-seal trio; the mempolicy family's own impl->rev->corr block sits after `| corr-w25-memfd-seal |`, pair-adjacent. |
+| F-W25MP-REV-4 | CLOSED | uart.h now reads ">= MPOL_MAX=6 is -EINVAL" beside its own MPOL_PREFERRED_MANY=5 constant. |
+| F-W25MP-REV-5 | CLOSED | init.c's mbd block captures `long pv = w25mp_pol` between the F_ADDR and F_NODE readbacks and asserts `pv == W25MP_MPOL_BIND` on the live family; bit 8 is kernel-internal/unnamed on every lane surface; TRACK-U reads the measured +63/-0. |
+
+Defect pins: `defect_F_w25mp_rev1_guest_provenance`,
+`defect_F_w25mp_rev2_stage_narrative`,
+`defect_F_w25mp_rev3_rows_seat`,
+`defect_F_w25mp_rev4_uart_stale_prose`,
+`defect_F_w25mp_rev5_persona_and_tracker` -- all flipped
+green in the paired base-vs-head suite (evidence
+`kernel/logs/corr-w25-mempolicy/`); corr pin file
+`kernel/tests/r01a-host/src/r_corr_w25_mempolicy.rs`
+re-derives each healed state.

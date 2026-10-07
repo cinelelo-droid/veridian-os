@@ -21,6 +21,12 @@
 # the base set classifies: NONE -- the merge added no pins,
 # so nothing heals under head.
 #
+# post-merge note (tip 4e5512139 union-merged into this PR):
+# upstream healed the .gitignore residue -- rev1's defect
+# pin flips green at the merged head; module state post-merge
+# = 12 green + rev2/rev3/rev4 red. The recorded comm above
+# remains the measured pair at review-recording time.
+#
 # +11 pass / +4 fail = this file's 15 tests exactly
 # (11 green re-derivations + 4 expected-red defect_*).
 # zero impl-pin reds -- the impl's own pins all pass on the

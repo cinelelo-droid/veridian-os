@@ -266,3 +266,17 @@ $ rustfmt --edition 2021 kernel/tests/r01a-host/src/
 
 $ LC_ALL=C grep -lP '[^\x00-\x7F]' <authored files>
   (no output -- US-ASCII clean)
+
+POST-MERGE NOTE (integrator tip 4e5512139, union-merged into
+this PR): upstream healed the .gitignore diff3 residue before
+this review merged -- defect_F_w25at_rev1_gitignore_residue
+flips GREEN at the merged head (integrator-owned heal; the
+finding stands verbatim against the recorded merge
+0cc1cbb1d, where the residue was committed :2072-EOF).
+Post-merge module state: 12 green + exactly the remaining
+three defect pins red (rev2/rev3/rev4 unhealed). The
+rev-w25-close-range sibling review also landed upstream in
+the same window; the contract-recovery disclosure above
+remains accurate for the reviewed base (the sibling's review
+was absent at 0cc1cbb1d when this contract was recovered
+from rev-w25-mempolicy).

@@ -1,0 +1,206 @@
+w25-pkeys lane -- carrier invocation + evidence record
+
+DISCLOSURE:
+  This file is the lane's own sidecar: it records the exact
+  runner invocation, the persona/carrier identities, the
+  gate tails, and the paired-suite comm classification. The
+  carrier log itself lives beside it under
+  kernel/logs/w25-pkeys/ (unignored per lane).
+
+TIMESTAMP: 2026-10-07 (UTC)
+RUNNER: devin session w25-pkeys lane
+  (spawned by parent devin-d5e58cd3fe8b41a79e2534f1d62100d3;
+  session
+  https://app.devin.ai/sessions/74ae4b9005fb463b99f0041f6fd739e4)
+BASE: origin/wave1/integration @ 755ac52c9 (re-derived
+  after the integrator's rev-w25-mempolicy + w25-cfg8-fixes
+  + ext-cpuid-msr landings)
+BRANCH: feat/w25-pkeys
+LANE: w25-pkeys -- the FIRST dedicated
+  memory-protection-keys surface as the measured object in
+  the guest: pkey_mprotect (nr 329), pkey_alloc (nr 330),
+  pkey_free (nr 331) -- never called anywhere in the
+  corpus (grep-verified zero hits for
+  pkey_alloc/pkey_mprotect/pkey_free/MPK/PKU across
+  tools/linux-guest/src, vmm_smoke/src,
+  kernel/tests/r01a-host/src; disjoint from
+  mprotect/madvise/mremap which never touch the per-mm
+  pkey layer). Every live verdict host-probed on
+  6.8.0-1061-aws under `sudo -n unshare --fork --pid
+  --mount-proc -Urn` BEFORE the guest run --
+  kernel/logs/w25-pkeys/host-probe.log (the live family:
+  alloc indices 1..15 then -ENOSPC at the 17-deep
+  frontier; two probe-forced corrections over the sketch:
+  pkey_free(0) legally frees the RESERVED default key0 so
+  `frd`'s live expectation is kd >= 0, and `mp0`'s
+  implicit-alloc verdict is ordering-dependent across
+  that free). The guest's Alpine 6.6.14-0-virt bzImage
+  lacks CONFIG_X86_INTEL_MEMORY_PROTECTION_KEYS (no
+  ikconfig, no config strings in the binary): all three
+  slots sit at sys_ni_syscall, so the wire is the first
+  measured pkey refusal-taxonomy surface (eno family).
+  The middle ein family (pkeys kernel under the VMM's
+  flat CPUID: first alloc burns map bit0 -EINVAL, later
+  allocs -ENOSPC, frees -EINVAL) stays derived-and-
+  covered in the persona header; `w25pk_fam` = 1 live /
+  2 ein / 3 eno. 33 stages `ini` -> `gpd` detector -> the
+  alloc refusal family (`afl`/`aiv`/`alm`/`afx`/`aw1`/
+  `aw2`/`aw3`/`axh`/`af1`) -> the mprotect family
+  (`mpn`/`mp0`/`mpa`/`mpu`/`mpz`/`mpg`/`mpb`/`mpv`/
+  `mpo`/`mpw`/`mpi`/`mpq`/`mpr`) -> the free taxonomy
+  (`fr0`/`frd`/`f16`/`f9n`/`fun`/`mpf`) -> `inh` fork
+  inheritance over pipe -> `cnt` ledger -> `all`. Emit
+  discipline: every counted mark after its own rc check;
+  `w25pk fail <s>` alias-impossible; `w25xz` hush
+  uncounted; single COM1 writer.
+
+VERDICT: GREEN -- all 33 stage marks rc=-38 ok=1 (the
+  eno family exactly as derived), `inh` child c1=-38
+  c2=-38 ch=1, `cnt` al=29 fr=7 mp=15 ch=1; census
+  `w25pk done:` :112532 all stages =1 strictly after
+  `w25mp done:` :112531, teardown :112540; carrier log
+  112,540 lines sha256
+  7459474200a0ec369524ebad4bfc3f05692dbb502fc7829bf29b365f8413ee80,
+  iter1_terminal_marker=observed, marker_misses=0,
+  exit_status=0 (timeout 600s).
+
+GOAL EVIDENCE (verbatim, carrier log
+kernel/logs/w25-pkeys/carrier-release.host-smp1-m768.log
+-- the guest's own marks):
+  :32958 w25pk ini pid=1 ppid=0 ok=1
+  :32959+ w25pk gpd..all family -- every stage rc=-38
+      ok=1 (the eno family; `gpd` armed fam=3, every
+      later verdict branched on it)
+  :67036 w25pk all ini gpd ... inh cnt ok=1 (the
+      presence-list aggregate)
+  :112532 w25pk done: ini=1 gpd=1 ... all=1 al=29 fr=7
+      mp=15 ch=1 (leg-side census, strictly after
+      w25mp done: :112531 -- the w25mp census records
+      all=0 zeros because the mempolicy persona is not
+      packed on this carrier, the ambient ok=0 lines
+      are sibling lanes' absent census tails)
+  :112540 [vmm_smoke] exiting; teardown via
+      SYS_PROCESS_EXIT
+
+LIVE-FAMILY PROOF (host side, for the live verdicts the
+  guest kernel cannot reach): `dry-run.out` 33/33 marks
+  ok=1 ledger al=29 fr=28 mp=15 ch=1 under `sudo -n
+  unshare --fork --pid --mount-proc -Urn`;
+  `dry-run.strace` 74 pkey syscalls (30 alloc + 29 free
+  + 15 mprotect + gpd's uncounted detector pair) -- the
+  persona's cnt tallies match door-for-door.
+
+FENCE STORY:
+  Union ELF FEATURED re-measure (`RUSTFLAGS="-C
+  link-arg=-Tagent.ld ... --no-dynamic-linker" cargo
+  build -p vmm_smoke --target x86_64-unknown-none
+  --release --features w22-virtio-console`): 188
+  PT_LOAD (160+17+11) union demand 207 vs baseline
+  189/208 -- DELTA -1, deterministic sha256
+  7b87fee3..., armed band HELD 3888..4096
+  fence-exact; loader.rs mega-line graft records the
+  HELD band. Lane directive delta=0 honored via the
+  COMPACT census (packed `W25PK_STAGES` 33-name blob +
+  `static W25PK_CTRS: [AtomicU64; 37]` + shared
+  prefix-scan arm x2 sites + generic `w25qc_dec_field`
+  reuse + loop-driven done print).
+
+CARRIER INVOCATION (verbatim):
+  sudo -n chmod 666 /dev/kvm;
+  VMM_SMOKE_FEATURES=w22-virtio-console
+  tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+  --cpu host --smp 1 --memory 768 --release
+  --timeout 600 --run-root /tmp/w25pk-run
+  --log kernel/logs/w25-pkeys/carrier-release.host-smp1-m768.log
+  (pack first: initramfs.cpio + bzImage staged into
+  target/linux-guest/ via
+  tools/linux-guest/pack-w25-pkeys-initramfs.sh)
+
+GATES (verbatim tails):
+  scoped pins: `cd /tmp && RUST_MIN_STACK=16777216
+    R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated>
+    cargo test --manifest-path
+    kernel/tests/r01a-host/Cargo.toml --lib r_w25_pkeys`
+    -> test result: ok. 8 passed; 0 failed (see the
+    scoped re-run note below).
+  abi-freeze: `bash tools/check-abi-freeze.sh` ->
+    PASS (bound proof @ 3553a7e24ba7) (amendment-backed
+    drift): 8 drifted row(s) covered by 1 new marker(s)
+    PASS: no manifest-touching commits since latest
+    gated manifest commit -- provenance walk empty
+    PASS: frozen surface identical to committed
+    manifest.
+  vmm_smoke check: `cargo +nightly-2026-09-02 check -p
+    vmm_smoke --target x86_64-unknown-none --features
+    w22-virtio-console` -> clean (3 ambient warnings;
+    carrier build itself compiled the same config
+    before the run). `-p init` also clean (2 ambient).
+  gcc persona: `gcc -static -nostdlib -ffreestanding
+    -fno-stack-protector -fno-pie -no-pie -Os -Wall
+    -Wextra` -> rc=0, ambient unused-static-fn
+    warnings only; init sha256
+    b671c186df3f9bf627d573377ecb81d8d535ba8a6b718706e25ec00d8075988a
+    matches the packed init byte-exact.
+  pack determinism: pack script re-produces cpio
+    sha256 d82868cca1060ab03bd2abd3736c7b97238d5b03
+    a4d4b98b1bf915cd82b74248 byte-exact vs the
+    staged target/linux-guest/initramfs.cpio.
+  rustfmt: `rustfmt --edition 2021 --check
+    kernel/tests/r01a-host/src/r_w25_pkeys.rs` ->
+    clean.
+  US-ASCII: all authored files byte-clean (init.c,
+    uart.h, pack.sh, doc, pins, sidecar).
+  r01a-host paired suite (base 755ac52c9 worktree at
+    /tmp/w25pk-base vs this lane worktree; `cd /tmp` +
+    RUST_MIN_STACK=16777216 + R01A_HOST_REPO_ROOT=<wt>,
+    isolated CARGO_TARGET_DIRs):
+    BASE: test result: FAILED. 12119 passed; 1001
+      failed; 19 ignored (346.91s).
+    HEAD: test result: FAILED. 12116 passed; 1012
+      failed; 19 ignored (316.07s).
+    comm -13 (healed / base-only reds): 0 lines.
+    comm -23 (head-only reds): 11 lines, two classes,
+      ALL integrator-owned drift:
+      (a) 8x review_bookkeeping -- r_rev_w18_starve_bound,
+      r_rev_w18_syscall_census, r_rev_w19_net_traffic,
+      r_rev_w19_probe_wedge, r_rev_w19_reset_trampoline,
+      r_rev_w19_rng_bind, r_rev_w19_second_boot,
+      r_rev_w19_vm_reset_op -- review bookkeeping pins
+      whose recorded TRACK-U / bookkeeping state
+      predates this lane's END row + doc + sidecar
+      (every prior lane's row lands the same wave);
+      (b) 1x r_ext_cpuid_msr_policy
+      ::source_scope_excludes_sibling_mechanisms_and_kernel_abi
+      -- a frozen-scope census pin that diffs
+      `kernel/src shared libveridian init/src
+      vmm_smoke/src/{event_injection,virtio,pt}` against
+      its base and cannot name this lane's SANCTIONED
+      loader.rs mega-line graft (the only init/src
+      byte line the contract permits; every prior
+      grafting lane lands this same class);
+      plus 2 self-inflicted laneside reds at the first
+      head run -- r_w25_pkeys::bookkeeping_landed
+      (sidecar written after the run; this file is
+      that artifact) and r_w25_pkeys::host_probe_verdicts
+      (probe log carried `-38` without the `ENOSYS`
+      literal; log amended in place, no verdict text
+      changed). Both re-run green in the scoped pin
+      pass below.
+      ZERO of the stage_span/stack-provision/sha
+      classes: the lane held armed 3888..4096, 18
+      stack pages, and PT_LOAD delta -1, so no armed
+      literal moved.
+    artifacts committed in kernel/logs/w25-pkeys/:
+      paired-suite-base.log, paired-suite-head.log,
+      failed-base.txt (1001), failed-head.txt (1012),
+      headonly-comm.txt (11), healed-comm.txt (0).
+
+  zero kernel/src/shared/libveridian/pm committed
+  bytes: git diff confirms only .gitignore,
+  init/src/loader.rs (mega-line clause graft, +1/-1),
+  TRACK-U + docs/tracku/W25_PKEYS.md,
+  kernel/tests/r01a-host/src/lib.rs (x4: sorted MODS +
+  sorted ROWS + END decl + expected_count cell tag)
+  + r_w25_pkeys.rs, vmm_smoke/src/linux_leg.rs
+  (compact census), tools/linux-guest persona +
+  header + pack, and the lane logs.

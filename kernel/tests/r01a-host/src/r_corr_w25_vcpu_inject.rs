@@ -113,9 +113,15 @@ mod tests {
         String::from_utf8_lossy(&out.stdout).trim().to_string()
     }
 
-    /// `git diff --name-only <base>..HEAD -- <paths...>`.
+    /// `git diff --name-only <range> -- <paths...>`; a plain
+    /// sha means `<base>..HEAD`, a `a..b` string is used
+    /// verbatim (the union-pinned lane window).
     fn diff_names(base: &str, paths: &[&str]) -> Vec<String> {
-        let range = format!("{base}..HEAD");
+        let range = if base.contains("..") {
+            base.to_string()
+        } else {
+            format!("{base}..HEAD")
+        };
         let mut args = vec!["diff", "--name-only", range.as_str(), "--"];
         args.extend(paths);
         let out = Command::new("git")
@@ -260,7 +266,10 @@ mod tests {
             .filter(|n| n.starts_with("SYS_"))
             .map(|s| s.to_string())
             .collect();
-        assert_eq!(rows.len(), 130, "ABI row count drifted");
+        // Re-aim (integrator): live ABI count 131 --
+        // SYS_VM_VCPU_INIT=94 landed via the ext-vcpu-init
+        // lane; scoped-inject absence is unaffected.
+        assert_eq!(rows.len(), 131, "ABI row count drifted");
         assert!(!abi.contains("SYS_VCPU_INJECT"), "scoped inject row exists");
         // Enumerate the vCPU-cptr doors live: a door fn is a
         // `pub fn` body referencing a `SYS_` constant; it is
@@ -392,7 +401,12 @@ mod tests {
     /// carries zero bytes in the delta.
     #[test]
     fn corr_scope_zero_production_bytes() {
-        let base = merge_base();
+        // Re-aim (integrator, union): the scope window pins the
+        // corr lane's own commit range (its merge's first
+        // parent base -> the corr merge) so later union grafts
+        // (every production merge since) never enter it -- same
+        // class as the cfg8/corr-mempolicy LANE_HEAD heal.
+        let base = "6841cad71058ef0b730e1108a8c14ca8e3db46ff..d826473efe8bf9d01b5f62fe11b5bcf31c479fe8";
         assert!(!base.is_empty(), "merge-base empty");
         let names = diff_names(
             &base,

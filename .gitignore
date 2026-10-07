@@ -1960,6 +1960,12 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w25-close-range/**/*.log
 !kernel/logs/w25-close-range/**/*.txt
 
+# w25-pkeys lane gate logs (paired suite tails +
+# the carrier + host-probe + dry-run evidence) live under
+# kernel/logs/w25-pkeys/.
+!kernel/logs/w25-pkeys/**/*.log
+!kernel/logs/w25-pkeys/**/*.txt
+
 # w25-mincore lane gate logs (paired suite tails +
 # attribution comms + carrier/probe tails) under
 # kernel/logs/w25-mincore/.
@@ -2069,7 +2075,6 @@ kernel/logs/w13-virtio-rng/**/target/
 # see kernel/logs/corr-w25-quotactl/).
 !kernel/logs/corr-w25-quotactl/**/*.log
 !kernel/logs/corr-w25-quotactl/**/*.txt
-<<<<<<< HEAD
 
 
 # w25-cfg8-fixes lane evidence dir (gate tails: products,
@@ -2086,13 +2091,26 @@ kernel/logs/w13-virtio-rng/**/target/
 # paired suite logs) under kernel/logs/rev-w25-mempolicy/.
 !kernel/logs/rev-w25-mempolicy/**/*.log
 !kernel/logs/rev-w25-mempolicy/**/*.txt
-||||||| 7db54d663
-=======
 # w25-sched-attr lane gate logs (carrier log + host probe +
 # stage census + paired suite tails) under
 # kernel/logs/w25-sched-attr/.
 !kernel/logs/w25-sched-attr/**/*.log
 !kernel/logs/w25-sched-attr/**/*.txt
->>>>>>> 5fbd5874a454b32c9b8432787fe967414d95f40c
+# corr-w25-mempolicy lane evidence dir (paired suite tails --
+# see kernel/logs/corr-w25-mempolicy/).
+!kernel/logs/corr-w25-mempolicy/**/*.log
+!kernel/logs/corr-w25-mempolicy/**/*.txt
+
+# rev-w25-close-range lane's review evidence (ELF re-measure,
+# source audit, kernel-semantics, evidence slices, pack rerun,
+# paired suite logs) under kernel/logs/rev-w25-close-range/.
+!kernel/logs/rev-w25-close-range/**/*.log
+!kernel/logs/rev-w25-close-range/**/*.txt
+
+# w25-enum6-fixes lane evidence dir (paired suite tails +
+# product re-derivation + featured checks) under
+# kernel/logs/w25-enum6-fixes/.
+!kernel/logs/w25-enum6-fixes/**/*.log
+!kernel/logs/w25-enum6-fixes/**/*.txt
 !kernel/logs/rev-w25-sched-attr/**/*.log
 !kernel/logs/rev-w25-sched-attr/**/*.txt

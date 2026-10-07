@@ -1,0 +1,104 @@
+rev-w25-close-range -- hostile three-way union ELF re-measure
+=============================================================
+
+Recipe (dispatch verbatim):
+  RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start \
+-C link-arg=-z -C link-arg=max-page-size=4096 \
+-C relocation-model=static -C code-model=small \
+-C link-arg=-static -C link-arg=--no-dynamic-linker" \
+  cargo build -p vmm_smoke --target x86_64-unknown-none \
+    --release --features w22-virtio-console
+Toolchain: nightly-2026-09-02 (the repo's rust-toolchain.toml pin).
+Each commit built in a detached git worktree with its own
+CARGO_TARGET_DIR; the parent 755ac52c9 and the lane tip
+6e294564c also built because the graft-attach class demands a
+three-way check (merged tip / lane tip / merge base) -- plus
+a742a967d (the pre-mempolicy tip) to locate where the recorded
+"184/203" number actually lived.
+demand = sum of PT_LOAD page-spans (readelf -lW, per-segment
+ceil of the vaddr range) + 18 domain_stack_pages + 1 DDENV.
+
+
+a742a967d  (pre-mempolicy tip = mempolicy impl's parent)
+-------------------------------------------------------
+Entry point 0x480b7a
+LOAD  off 0x001000 vaddr 0x400000 filesz 0x0a1000  -> 161 pages
+LOAD  off 0x0a2000 vaddr 0x4a1000 filesz 0x010c98  ->  17 pages
+LOAD  off 0x0b3000 vaddr 0x4b2000 filesz 0x00ab88  ->  11 pages
+= 189 PT_LOAD, +18 stack +1 DDENV = demand 208 (fence-exact at
+the 3888..4096 store fence).
+sha256 732b61d419bd4194f301c5d8c40c64aed3022a3c55512b4f40df51866d4fc086
+BYTE-EXACT vs rev-w25-mempolicy's recorded parent measure (its
+elf-remeasure.txt carries the same sha) -- the toolchain and
+the recipe reproduce byte-for-byte across reviews.
+
+
+2dcf8d5df  (the lane's branch point; the lane records this as
+            "clean-tip baseline 184 PT_LOAD (157+17+10) demand 203")
+--------------------------------------------------------------------
+Entry point 0x47fb8a
+LOAD  off 0x001000 vaddr 0x400000 filesz 0x0a0000  -> 160 pages
+LOAD  off 0x0a1000 vaddr 0x4a0000 filesz 0x010d60  ->  17 pages
+LOAD  off 0x0b2000 vaddr 0x4b1000 filesz 0x00ad00  ->  11 pages
+= 188 PT_LOAD, demand 207.
+sha256 bfbd4049b4d4c2501a48d02836f68bbbf27300367d09d2607d41f5908de6fa0d
+BYTE-EXACT vs rev-w25-mempolicy's recorded measure at this same
+commit (independent rebuild, identical bytes).
+>>> F-W25CR-REV-2: the claimed "184/203" baseline is FALSIFIED
+    at the named commit. The real measure is 188/207.
+
+
+755ac52c9  (the reviewed merge's first parent)
+----------------------------------------------
+Entry point 0x47f96b
+LOAD  off 0x001000 vaddr 0x400000 filesz 0x0a0000  -> 160 pages
+LOAD  off 0x0a1000 vaddr 0x4a0000 filesz 0x010d60  ->  17 pages
+LOAD  off 0x0b2000 vaddr 0x4b1000 filesz 0x00ad00  ->  11 pages
+= 188 PT_LOAD, demand 207.
+sha256 e51156ab7f6075e642b851c995539fc6e726c893b00db0a1e78db5ac7f7b944c
+
+
+6e294564c  (the lane's impl tip; the lane records its union sha
+            verbatim in the loader.rs clause and the sidecar)
+-------------------------------------------------------------
+Entry point 0x47feb1
+LOAD  off 0x001000 vaddr 0x400000 filesz 0x0a0000  -> 160 pages
+LOAD  off 0x0a1000 vaddr 0x4a0000 filesz 0x010de0  ->  17 pages
+LOAD  off 0x0b2000 vaddr 0x4b1000 filesz 0x00add0  ->  11 pages
+= 188 PT_LOAD, demand 207.
+sha256 5447221ae0c0490af79512daaa2da64ad08d15aaab0aecde40527b76c8d9c6f0
+BYTE-EXACT vs the lane's recorded
+"5447221ae0c0490af79512daaa2da64ad08d15aaab0aecde40527b76c8d9c6f0".
+>>> The union measure itself is honest -- the sha and the 188/207
+    totals reproduce byte-for-byte. What is invented is the DELTA
+    story: "LOAD1 157 -> 160 and LOAD3 10 -> 11" never happened;
+    LOAD1 already measured 160 and LOAD3 already 11 at the real
+    baseline. The union grew ZERO PT_LOAD pages vs 2dcf8d5df --
+    the census machinery (+61 lines of linux_leg.rs) absorbed in
+    existing slack.
+
+
+8c36d0a9b  (the reviewed merge -- the union the armed band must hold)
+--------------------------------------------------------------------
+Entry point 0x47ff24
+LOAD  off 0x001000 vaddr 0x400000 filesz 0x0a0000  -> 160 pages
+LOAD  off 0x0a1000 vaddr 0x4a0000 filesz 0x010de0  ->  17 pages
+LOAD  off 0x0b2000 vaddr 0x4b1000 filesz 0x00add0  ->  11 pages
+= 188 PT_LOAD, demand 207.
+sha256 2d84fe5f287ccafb8848f1afc2afe39fdd9c3e29bf3974459e1a92f3c6b8dc26
+Armed band (init/src/loader.rs): stage_span SlotSpan
+{ base: 3888, limit: 4096 } = 208 slots (INIT_ROOT_SLOTS).
+demand 207 <= 208 -- the armed band HOLDS.
+
+
+Provenance of the falsified baseline
+------------------------------------
+184/203 is not the measure at ANY commit in this lane's
+ancestry: the pre-mempolicy tip measures 189/208 and every
+commit from 0db9fce9b forward measures 188/207. 184/203 is
+the figure the earlier wave-era lanes recorded in their own
+fence stories -- re-attributed to 2dcf8d5df without a rebuild
+(the graft-attach F-W25FA-REV-1 class: a number true at some
+older tip, grafted onto the named commit). The lane's own
+byte-exact union sha proves it did run the recipe -- just not
+on the baseline it names.

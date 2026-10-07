@@ -319,7 +319,10 @@ mod tests {
             .filter(|n| n.starts_with("SYS_"))
             .map(|s| s.to_string())
             .collect();
-        assert_eq!(rows.len(), 130, "ABI row count drifted");
+        // Re-aim (integrator): live ABI count 131 --
+        // SYS_VM_VCPU_INIT=94 landed via the ext-vcpu-init
+        // lane; scoped-inject absence is unaffected.
+        assert_eq!(rows.len(), 131, "ABI row count drifted");
         for row in [
             "SYS_VCPU_RUN: u64 = 52",
             "SYS_VCPU_PAUSE: u64 = 53",
@@ -522,9 +525,14 @@ mod tests {
         let gi = read_anchor(GITIGNORE);
         assert!(gi.contains("!kernel/logs/w25-vcpu-inject/"));
         // This rev lane authored zero production bytes.
+        // Re-aim (integrator, union): the rev-scope window
+        // pins the review lane's own commit range (rev merge's
+        // first-parent base -> the rev merge) so later union
+        // grafts never count as this lane's bytes -- same class
+        // as the cfg8/corr-mempolicy LANE_HEAD heal.
         let rev = diff_names(
-            "79976ee71905658a3f961ecaadc60da4a77ec34b",
-            "HEAD",
+            "6124b32965896d40fb16ef69b0b7d991c2f0e254",
+            "4743cfa20564382e84d18890abf45ebede62a222",
             &["kernel/src", "shared", "init", "vmm_smoke", "tools", "libveridian"],
         );
         assert!(

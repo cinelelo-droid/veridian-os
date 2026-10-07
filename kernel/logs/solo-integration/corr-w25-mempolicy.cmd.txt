@@ -1,0 +1,149 @@
+LANE:      corr-w25-mempolicy (corr/w25-mempolicy)
+           -- the corrective lane closing the five
+           findings of the hostile review
+           rev-w25-mempolicy
+           (docs/tracku/reviews/w25-mempolicy.md, verdict
+           REVISE -- 0C/0M/0m/5nn). The frozen
+           defect_F_w25mp_rev* pins in
+           kernel/tests/r01a-host/src/r_rev_w25_mempolicy.rs
+           assert the corrected states; this lane's heals
+           on the sanctioned surfaces close the findings.
+           (Dispatch brief
+           /home/ubuntu/brief_corr_w25_mempolicy.txt was
+           absent on this box -- lives on the parent VM;
+           the contract was reconstructed from the
+           dispatch + review doc + defect pins + the
+           sibling corr shape, the same condition
+           corr-w25-bpf and corr-w25-quotactl recorded.)
+TIMESTAMP: 2026-10-07 UTC
+RUNNER:    /home/ubuntu/repos/veridian-os-corr-w25-mempolicy
+           (worktree on branch corr/w25-mempolicy; branched
+           off origin/wave1/integration tip 755ac52c9 --
+           the rev-w25-mempolicy merge itself, so no
+           rebase was needed)
+BASE:      wave1/integration @755ac52c9 (paired
+           worktree /tmp/corr-w25mp-base, detached)
+BRANCH:    corr/w25-mempolicy (lane corr-w25-mempolicy)
+PR:        base wave1/integration, non-draft, title
+           `corr-w25-mempolicy: close 5 rev findings`
+VERDICT:   all five findings closed on this lane's
+           sanctioned surfaces -- every defect pin's FIXED
+           condition holds at head (paired base-vs-head
+           suite: the five defect_* tests are the
+           base-red/head-green flips).
+
+           Closure:
+           (1) F-W25MP-REV-1: the four provenance
+               surfaces falsified the guest kernel two
+               contradictory ways (doc x2 + impl sidecar
+               "Alpine 7.1.13" vs init.c + host-probe.log
+               x2 "buildroot 7.1.13"). CLOSED: all four
+               now name the committed Alpine
+               6.6.14-0-virt payload the wire booted
+               (uname 6.14-0-virt #1-Alpine; no
+               CONFIG_NUMA -> the -ENOSYS family).
+           (2) F-W25MP-REV-2: ~17 of the 43 stage
+               narratives in the doc (echoed by the
+               sidecar + the TRACK-U impl row) described
+               stages the committed persona does not run.
+               CLOSED: doc bullets + sidecar chain +
+               impl row now read the true verdicts --
+               gnz maxnode=1 zero-bit window, gpu
+               unmapped-addr -EFAULT, gpx over-bound
+               maxnode, gpe faulting nodemask, spi
+               PREFERRED / sil INTERLEAVE read-backs,
+               sbl NULL-mask refusal, mb0 DEFAULT clear,
+               mny PREFERRED_MANY{node0} pol 5, ml0
+               len-0 no-op, mbs MF_STRICT unmapped,
+               mem mode-6 (>= MPOL_MAX), mfl internal
+               flag bit 8, mmv MOVE|STRICT own-mm, mef
+               nodemask fault.
+           (3) F-W25MP-REV-3: `| w25-mempolicy |` sat
+               inside the memfd-seal impl->rev->corr trio
+               in lib.rs ROWS. CLOSED: the mempolicy
+               family's contiguous impl->rev->corr block
+               re-seated after `| corr-w25-memfd-seal |`,
+               pair-adjacent.
+           (4) F-W25MP-REV-4: uart.h claimed
+               "(>= 5 is -EINVAL)" beside its own
+               MPOL_PREFERRED_MANY=5 + MPOL_MAX=6
+               constants. CLOSED: bound prose now reads
+               ">= MPOL_MAX=6 is -EINVAL".
+           (5) F-W25MP-REV-5: init.c's mbd ok-expression
+               read w25mp_pol after the F_NODE readback
+               overwrote it -- the BIND-mode assertion
+               was dead; "MPOL_MF_LAZY" misnamed bit 8;
+               TRACK-U claimed linux_leg.rs +65/-0 vs the
+               measured +63/-0. CLOSED: `long pv =
+               w25mp_pol` captured between the F_ADDR and
+               F_NODE readbacks and `pv ==
+               W25MP_MPOL_BIND` conjuncted into `ok` on
+               the live family; bit 8 described as
+               kernel-internal/unnamed on every lane
+               surface; impl row reads +63/-0.
+
+FINDINGS CLOSED: 5 / 5
+  F-W25MP-REV-1 .. F-W25MP-REV-5 -- all healed on this
+  lane's sanctioned surfaces; the five defect_* pins are
+  the base-red/head-green flips of the paired suite.
+
+SCOPE: the falsified provenance/narrative surfaces only
+  -- W25_MEMPOLICY.md, w25-mempolicy.cmd.txt (impl
+  sidecar), w25-mempolicy-init.c (header comment + mbd
+  capture + mfl comment + verdict-table row),
+  w25-mempolicy-uart.h (bound prose), host-probe.log
+  (provenance + bit-8 name), TRACK-U impl row + this
+  lane's END row, lib.rs (ROWS re-seat + x3 admits),
+  review doc append-only addendum, corr doc, corr pin
+  file, this sidecar, kernel/logs/corr-w25-mempolicy/
+  evidence. ZERO kernel/src/shared/libveridian/pm/
+  vmm_smoke/init bytes; ZERO edits to r_w25_mempolicy.rs
+  (frozen impl pin) and r_rev_w25_mempolicy.rs (frozen
+  review pin); ZERO edits to the review doc's findings.
+
+EXPECTED-RED (base leg) / classification (head leg):
+  base: 1001 failed / 12119 passed (the ambient wall);
+    the five defect_F_w25mp_rev* pins are in the base
+    failed set exactly as designed (the FIXED state is
+    authored by this lane).
+  head: 1032 failed / 12096 passed -- the five defect_*
+    pins flipped green (the only base->head green flips)
+    and all 8 r_corr_w25_mempolicy tests pass. The 36
+    head-only reds are all the sanctioned integrator-owned
+    class every tools-carrying lane trips -- frozen
+    sibling scope pins that cannot name a successor
+    lane's production bytes:
+    - 35 x *scope*/zero_production_bytes family, panic
+      shape `corr lane authored production bytes:
+      ["tools/linux-guest/src/w25-mempolicy-init.c",
+      "tools/linux-guest/src/w25-mempolicy-uart.h"]`
+      (siblings: r_corr_ext_smp_pins, r_corr_w24_*,
+      r_corr_w25_* records-domain pins, r_rev_w15..w22
+      zero_unowned_production_bytes, r_rev_w25_file_mmap
+      impl_scope, r_w24_http_complete
+      lane_scope_is_evidence_only, r_sweep_ext_virtq
+      scope_declared_surfaces) -- all trip on exactly the
+      two sanctioned tools files.
+    - r_rev_w16_unsafe_docs::bookkeeping -- `reviewed-lane
+      byte touched: docs/tracku/CORR_W25_MEMPOLICY.md`
+      (a frozen "reviewed lanes gain no new files" pin
+      seeing this lane's corr doc).
+    - r_corr_ipc_fase1-style TRACK-U census pins ride in
+      the same ambient wall at both legs (not head-only).
+    Verbatim lists: kernel/logs/corr-w25-mempolicy/
+    {base,head}-failed.txt; panic strings in the suite
+    logs.
+
+PAIRED ATTRIBUTION: base worktree
+  /tmp/corr-w25mp-base @755ac52c9 (detached) vs this
+  lane's committed head; suite command per leg:
+  `cd /tmp && RUST_MIN_STACK=16777216
+   R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=/tmp/<leg>-target
+   cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib`;
+  verbatim tails kernel/logs/corr-w25-mempolicy/
+  {base,head}-suite.log + {base,head}-failed.txt.
+
+GATES: paired suite (above) + `bash
+  tools/check-abi-freeze.sh` + rustfmt --edition 2021 on
+  the authored pin file + US-ASCII on every authored
+  file/line; PR base wave1/integration non-draft.

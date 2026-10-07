@@ -1,0 +1,82 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-w25-enum6-fixes/crates/microtensor-core/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-w25-enum6-fixes/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-w25-enum6-fixes/roottask/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-w25-enum6-fixes/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-w25-enum6-fixes/provider_svc/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-w25-enum6-fixes/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-w25-enum6-fixes/roottask_exit/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-w25-enum6-fixes/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-w25-enum6-fixes/ipc_timeout/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-w25-enum6-fixes/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-w25-enum6-fixes/ipc_copyout/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-w25-enum6-fixes/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-w25-enum6-fixes/vmm_smoke/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-w25-enum6-fixes/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-w25-enum6-fixes/tcg_driver/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-w25-enum6-fixes/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-w25-enum6-fixes/crates/e1000-claim-stub/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-w25-enum6-fixes/Cargo.toml
+    Updating crates.io index
+ Downloading crates ...
+  Downloaded linked_list_allocator v0.10.6
+  Downloaded scopeguard v1.2.0
+  Downloaded lock_api v0.4.14
+  Downloaded spinning_top v0.2.5
+    Updating crates.io index
+ Downloading crates ...
+  Downloaded hashbrown v0.17.1
+  Downloaded rustc-literal-escaper v0.0.8
+  Downloaded cfg-if v1.0.4
+  Downloaded foldhash v0.2.0
+  Downloaded getopts v0.2.24
+  Downloaded libc v0.2.189
+  Downloaded rustc-demangle v0.1.28
+   Compiling compiler_builtins v0.1.160 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/compiler-builtins/compiler-builtins)
+   Compiling core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+   Compiling alloc v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc)
+    Checking scopeguard v1.2.0
+    Checking veridian-shared v0.1.0 (/home/ubuntu/repos/veridian-os-w25-enum6-fixes/shared)
+    Checking lock_api v0.4.14
+    Checking spinning_top v0.2.5
+    Checking linked_list_allocator v0.10.6
+    Checking libveridian v0.1.0 (/home/ubuntu/repos/veridian-os-w25-enum6-fixes/libveridian)
+    Checking vmm_smoke v0.1.0 (/home/ubuntu/repos/veridian-os-w25-enum6-fixes/vmm_smoke)
+warning: constant `W24_REIRQ_MAX` is never used
+    --> vmm_smoke/src/linux_leg.rs:1009:7
+     |
+1009 | const W24_REIRQ_MAX: u64 = 8;
+     |       ^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: constant `W24_REIRQ_STRIDE` is never used
+    --> vmm_smoke/src/linux_leg.rs:1014:7
+     |
+1014 | const W24_REIRQ_STRIDE: u64 = 16;
+     |       ^^^^^^^^^^^^^^^^
+
+warning: fields `reirq` and `reirq_tick` are never read
+    --> vmm_smoke/src/linux_leg.rs:5532:5
+     |
+5499 | struct W14Msix {
+     |        ------- fields in this struct
+...
+5532 |     reirq: u64,
+     |     ^^^^^
+...
+5536 |     reirq_tick: u64,
+     |     ^^^^^^^^^^
+
+warning: `vmm_smoke` (bin "vmm_smoke") generated 3 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.83s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
