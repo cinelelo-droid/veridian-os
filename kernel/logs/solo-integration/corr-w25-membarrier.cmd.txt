@@ -122,28 +122,83 @@ SURFACES (declared):
     append-only (findings verbatim).
 
 GATES (verbatim tails):
-  PENDING -- patched with the real run numbers in the
-  evidence commit.
-
   * `cargo +nightly-2026-09-02 check -p vmm_smoke
     --target x86_64-unknown-none --features
-    w22-virtio-console`: PENDING.
-  * paired base-vs-head `r01a-host --lib`: PENDING
-    (expected: both defect_n_w25mb_rev* pins FAILED at
-    base -> ok at head; sibling frozen-scope /
-    self-purity + END-row census cascade classes
-    head-only, integrator-owned; the comment-only tools
-    delta may enlarge the head-only sibling-class set --
-    classify by pin class below).
-  * `bash tools/check-abi-freeze.sh`: PENDING.
+    w22-virtio-console`: PASS (Finished `dev` profile
+    in 14.64s; 3 pre-existing warnings).
+  * `cargo +nightly-2026-09-02 check -p init`: PASS
+    (Finished `dev` profile in 11.13s; 2 pre-existing
+    warnings).
+  * scoped pin run `--lib w25_membarrier::`
+    (RUST_MIN_STACK=16777216 + R01A_HOST_REPO_ROOT=<wt>
+    + isolated CARGO_TARGET_DIR, cd /tmp): recorded
+    26 passed / 1 failed in 0.81s post-evidence -- the
+    single failure is r_rev_w25_membarrier::
+    stage_span_dual_sha_honest ("loader.rs missing
+    limit: 4085"), the ambient armed-literal class red
+    at base AND head (integrator re-arms loader.rs at
+    merge; not in the comm). Both defect_n_w25mb_rev*
+    pins ok at head; scoped `--lib r_corr_w25_
+    membarrier::` shows this lane's five tests 5/5 ok
+    in 0.12s.
+  * paired base-vs-head `r01a-host --lib`
+    (RUST_MIN_STACK=16777216 + R01A_HOST_REPO_ROOT=<wt>
+    + isolated CARGO_TARGET_DIR, cd /tmp):
+    base 324ae98b2 (/tmp/corr-w25mb-base): 11875
+      passed, 929 failed, 19 ignored (1618.16s).
+    head 2fbe88474 (this lane): 11841 passed, 968
+      failed, 19 ignored (1202.45s).
+    comm attribution (kernel/logs/
+    corr-w25-membarrier/suite-failed-diff.txt):
+      base-only (healed by this lane), 2:
+        r_rev_w25_membarrier::tests::defect_n_w25mb_rev1_flag_cpu_early_return_shadow
+        r_rev_w25_membarrier::tests::defect_n_w25mb_rev2_getreg_uapi_version
+      head-only (sibling frozen-scope/self-purity walls
+        seeing the new MODS/ROWS/END-row/lib.rs +
+        tools/comment bytes, plus census +
+        merge-cascade classes, integrator-owned,
+        sanctioned -- the same classes corr-w25-statx
+        recorded, enlarged by the comment-only tools
+        delta), 41:
+        thirty-three sibling corr_scope_*/zero_
+        production_bytes*/zero_unowned_production_
+        bytes*/impl_scope/lane_scope walls +
+        r_corr_ext_smp_pins::corr_
+        scope_declared_surfaces, r_sweep_ext_virtq::
+        scope_declared_surfaces, r_rev_w10_guest_tick::
+        rev_bookkeeping_end_and_census, r_rev_w16_
+        unsafe_docs::bookkeeping, r_rev_w25_statx::
+        merge_cascade_healed, r_corr_w25_vfs_links::
+        corr_rev6_integrator_healed_at_base, r_rev_w25_
+        vfs_links::defect_n_w25vl_rev6_merge_cascade_
+        misses, and this lane's own corr_bookkeeping --
+        which flips on this evidence commit itself (own
+        pins r_corr_w25_membarrier::* green at head 5/5
+        on the recorded re-run). defect flips scoped in
+        defect-flip-scoped.txt.
+  * `bash tools/check-abi-freeze.sh`: PASS -- all 8
+    drifted row(s) amendment-covered; no manifest-
+    touching commits since gated manifest commit
+    3553a7e24ba7 (provenance walk empty); frozen
+    surface identical to committed manifest (regen
+    provenance verified) -- record surfaces +
+    comment-only tools delta carry no ABI bytes.
   * `rustfmt --edition 2021
-    kernel/tests/r01a-host/src/r_corr_w25_membarrier.rs`:
-    PENDING.
+    kernel/tests/r01a-host/src/r_corr_w25_membarrier
+    .rs`: clean.
+  * US-ASCII scan on every authored/appended surface:
+    clean (pin file, corr doc, this sidecar, review
+    addendum, lane doc, impl sidecar, impl pin header,
+    uart.h/init.c comment edits; TRACKER + lib.rs +
+    .gitignore added lines all ASCII).
 
 --- GATE TAILS ---
   The head-leg suite log records corr_bookkeeping red:
   the gate logs land on this same evidence commit, so
   the bookkeeping pin flips on it -- the recorded
-  scoped re-run will show 5/5 green. The committed head
-  carries this same tree plus the gate logs + this
-  sidecar's gate-numbers patch.
+  scoped re-run shows 5/5 green (and the w25_membarrier
+  scope 26/1, the one failure the ambient
+  stage_span_dual_sha_honest armed-literal class red
+  on both legs). The committed head carries this same
+  tree plus the gate logs + this sidecar's
+  gate-numbers patch.
