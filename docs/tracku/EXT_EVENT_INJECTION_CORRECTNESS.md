@@ -354,3 +354,117 @@ No native type-fidelity theorem for that interval is claimed.
 
 Receipt SHA256: `0db6dd9ee665f8572158001f1b2dc1a89e0bd7074e9f900ca53bd618c14d5513`. Final product stdout SHA256: `b1970399ff65802f34be0c99e949f90f65a715d5e5112000c08e3153d0532e38` (ASCII-equal raw output). All source, extracted-slice, generated-input,
 executed-binary and raw/display hashes are in the receipt and manifest files.
+
+## Resolved integration snapshot
+
+The post-publication status check found four conflicts after integration
+advanced. The resolved union imports fetched base
+`f08df0d8ddfd6987eab9b122218f5f5c179446d9` in merge
+`0f97896a456715fd5aa2e0b2d319a6d3938e23f6`; measurement provenance is
+`ffcc95e498dbaf9ac27dff905bcca37f5e1943d8`. Upstream records and loader
+clauses are preserved, the own END row and declaration follow them, and the
+entire assertion file retains its first-green SHA256. The upstream VT-d
+read-bit correction is imported, not authored here. The PR diff against
+this fetched base has zero kernel/src, shared, or libveridian bytes.
+
+The nine composition products and native witnesses re-derive unchanged.
+All 35 extracted slices, generated compiler input, helpers and model hashes
+match the initial product manifest; only the whole linux_leg.rs source hash
+changes with the upstream perf/BPF census additions. The current manifest
+is `kernel/logs/ext-event-injection/union-products-inputs.txt`.
+
+The FEATURED base/head ELF is byte-identical at SHA256
+`f497ac2b813b9ed90bdd06d32780bb12bfdcac80574db535c00c1851d52b315e`.
+LOAD MemSiz spans are 157+17+11 pages: 185 LOAD +16 stack +1 DDENV =202.
+The armed limit remains 4091; no re-arm and no PT_LOAD change. The earlier
+demand 200 clause records the initial 8f858235b snapshot and is retained.
+TRACK-U row census is 1029 at fetched base and 1030 at the resolved head.
+
+The ABI check with the explicit CI-style PR-base replay range passes:
+`ABI_FREEZE_REPLAY_BASE=f08df0d8ddfd6987eab9b122218f5f5c179446d9 bash tools/check-abi-freeze.sh`.
+The unqualified local fallback instead walks 110 historical manifest
+transitions and fails on five uncovered provenance commits identically at
+fetched base and head. That historical replay is not reported as a PASS;
+its verbatim output is archived alongside the successful PR-range gate.
+The current frozen manifest and derived ABI surface are identical.
+
+B-ADMISSION: the typed host API admits external vectors 16..255 and hardware
+exceptions 0..14,16..21 excluding NMI2. Lower external vectors and hardware
+vectors outside that declared set refuse. These are model admission bounds,
+not a claim that every refused vector form is architecturally invalid for
+VM-entry. PIC delivery below 16 and full VM-entry validation remain outside
+the contract. Other-event/type 7 is also unsupported rather than claimed
+architecturally reserved. The word census proves the declared API contract.
+
+Final paired gate at this resolved snapshot (both from /tmp,
+CARGO_INCREMENTAL=0, CARGO_BUILD_JOBS=2, RUST_MIN_STACK=16777216,
+R01A_HOST_REPO_ROOT per leg, shared CARGO_TARGET_DIR,
+cargo +nightly-2026-09-02 test -j2 --manifest-path <leg>/kernel/tests/r01a-host/Cargo.toml --lib):
+
+```text
+base: 11924 passed; 991 failed; 19 ignored; 12934 total
+head: 11904 passed; 1025 failed; 22 ignored; 12951 total
+comm -23 base-failed.txt head-failed.txt: empty (0 healed)
+comm -13 base-failed.txt head-failed.txt: 34 newly-red
+own filtered original host crate: 14 passed; 0 failed; 3 ignored; 12934 filtered out
+explicit correction pins: 0 passed; 3 failed; 12948 filtered out
+```
+
+All34 newly-red pins are SIBLING_SCOPE:32 production/loader guards and2
+prior record whitelists. Their names and actual diagnostics are enumerated
+below and in the final sidecar. Zero unexplained and zero new implementation-
+property reds. The row-census pins are already red at fetched base; the
+TRACK+1 request does not introduce another red in this pair. All991 ambient
+fetched-base failures are retained. The initial8f858235b pair above remains
+an archive of the earlier snapshot, not the final gate basis.
+
+The first merged-head compile failed with ENOSPC; that same interval
+contaminated the first merged-base run with temporary-file failures. Both
+initial attempts are archived. Only Cargo debug/incremental caches were
+removed, and both complete legs were rerun with incremental compilation
+disabled. The final runs have no ENOSPC or SIGKILL. There is no paired-suite
+execution bound. The explicit expected-red run still fails on precisely
+F-INJ-2/3/4 with one violation against each immutable zero assertion.
+
+Own Rust files pass default rustfmt. The main/lib insertion ranges pass
+with skip_children=true,reorder_modules=false: module sorting is disabled
+for the required chronological END declaration. The default range attempt
+that wanted to move the declaration away from END is retained as evidence.
+This is a formatter configuration, not an assertion change.
+
+| Final newly-red pin | Class |
+| --- | --- |
+| `r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces` | SIBLING_SCOPE |
+| `r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes` | SIBLING_SCOPE |
+| `r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain` | SIBLING_SCOPE |
+| `r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes` | SIBLING_SCOPE |
+| `r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes` | SIBLING_SCOPE |
+| `r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes` | SIBLING_SCOPE |
+| `r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain` | SIBLING_SCOPE |
+| `r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes` | SIBLING_SCOPE |
+| `r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only` | SIBLING_SCOPE |
+| `r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only` | SIBLING_SCOPE |
+| `r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes` | SIBLING_SCOPE |
+| `r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only` | SIBLING_SCOPE |
+| `r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only` | SIBLING_SCOPE |
+| `r_corr_w25_futex::tests::corr_scope_declared_surfaces` | SIBLING_SCOPE |
+| `r_corr_w25_ipv6::tests::corr_scope_declared_surfaces` | SIBLING_SCOPE |
+| `r_corr_w25_madvise::tests::corr_scope_record_surfaces_only` | SIBLING_SCOPE |
+| `r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes` | SIBLING_SCOPE |
+| `r_corr_w25_sched::tests::corr_scope_zero_production_bytes` | SIBLING_SCOPE |
+| `r_corr_w25_scm_rights::tests::corr_scope_record_surfaces_only` | SIBLING_SCOPE |
+| `r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only` | SIBLING_SCOPE |
+| `r_corr_w25_splice::tests::corr_scope_record_surfaces_only` | SIBLING_SCOPE |
+| `r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only` | SIBLING_SCOPE |
+| `r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only` | SIBLING_SCOPE |
+| `r_rev_w16_nohz_broadcast::tests::zero_production_bytes` | SIBLING_SCOPE |
+| `r_rev_w16_unsafe_docs::tests::bookkeeping` | SIBLING_SCOPE |
+| `r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes` | SIBLING_SCOPE |
+| `r_rev_w21_blk_write::tests::zero_unowned_production_bytes` | SIBLING_SCOPE |
+| `r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes` | SIBLING_SCOPE |
+| `r_rev_w21_console_open::tests::zero_unowned_production_bytes` | SIBLING_SCOPE |
+| `r_rev_w22_blk_persist::tests::zero_unowned_production_bytes` | SIBLING_SCOPE |
+| `r_rev_w25_file_mmap::tests::impl_scope_zero_production` | SIBLING_SCOPE |
+| `r_sweep_ext_virtq::tests::t::scope_declared_surfaces` | SIBLING_SCOPE |
+| `r_w24_http_complete::tests::lane_scope_is_evidence_only` | SIBLING_SCOPE |
+| `r_w25_vcpu_inject::tests::scope_zero_production_bytes` | SIBLING_SCOPE |
