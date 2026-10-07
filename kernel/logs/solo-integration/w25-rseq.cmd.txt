@@ -273,7 +273,16 @@ GATES:
   r01a-host paired suite (base c04064bb5 worktree vs HEAD
   working tree, `cd /tmp` + RUST_MIN_STACK=16777216 +
   R01A_HOST_REPO_ROOT=<wt>, isolated CARGO_TARGET_DIRs):
-  __PAIRED__
+  base 11841 passed / 934 failed / 19 ignored (1128s),
+  head 11769 passed / 1015 failed / 19 ignored (1137s),
+  comm -23 base-only = 0, comm -13 head-only = 81 all in
+  ambient classes (38 stage_span supersession + 25 corr
+  provenance + 19 scope/production-byte + defect re-anchor
+  + bookkeeping + 2 scope-declared recounts);
+  r_w25_rseq 9/9 PASS. Artifacts:
+  kernel/logs/w25-rseq/{paired-suite-base.log,
+  paired-suite-head.log, failed-base.txt, failed-head.txt,
+  headonly-comm.txt}.
   zero kernel/src/shared/libveridian/pm committed bytes:
   git diff confirms only .gitignore, init/src/loader.rs
   (the armed cell's limit + the mega-line clause), TRACK-U
