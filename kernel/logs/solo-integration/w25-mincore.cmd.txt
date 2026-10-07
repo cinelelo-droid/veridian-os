@@ -307,17 +307,38 @@ GATES:
   r01a-host paired suite (base 4b1ba78c5 worktree vs HEAD
   working tree, `cd /tmp` + RUST_MIN_STACK=16777216 +
   R01A_HOST_REPO_ROOT=<wt>, isolated CARGO_TARGET_DIRs):
-  numbers + verbatim head-only decomposition recorded
-  under kernel/logs/w25-mincore/paired-suite-* and
-  failed-{base,head,headonly-comm}.txt -- the ambient
-  merge-cascade classes every prior lane recorded
-  (superseded armed-literal pins bound to 4085, the
-  chain-verbatim + dual-sha pins bound to the prior
-  mega-line / union-ELF sha pair, the defect re-anchor
-  + merge-cascade literals, the production-byte scope
-  rev_w18/rev_w19 review_bookkeeping pins, the corr
-  provenance pins). All EXPECTED-RED, left for the
-  integrator at merge.
+  base 11852 passed / 930 failed; head 11778 passed /
+  1012 failed; comm diff: 82 head-only, 0 base-only; this
+  lane's 8 r_w25_mincore pins all green at head.
+  Head-only decomposes to the ambient merge-cascade
+  classes every prior lane recorded identically:
+  (a) the superseded armed-literal class: 18 sibling
+      `stage_span_reaimed` pins bound to `limit: 4085`
+      falsified by this lane's sanctioned 4085 -> 4086
+      re-aim;
+  (b) the chain-verbatim class: 15 `r_rev_w25_*`
+      `stage_span_chain_verbatim` + 2 `stage_span_dual_
+      sha_honest` pins binding the prior mega-line clause
+      chain / union-ELF sha pair;
+  (c) the defect re-anchor class: `defect_C_w25fa_rev1`/
+      `defect_C_w25pp_rev1`/`defect_C_w25uf_rev1` under-
+      armed pins + `defect_n_w25fs_rev3`/`defect_n_w25vl_
+      rev5`/`defect_n_w25xa_rev2` merge-cascade literals
+      + `r_rev_w25_statx merge_cascade_healed`;
+  (d) the production-byte scope class: 38 corr_scope_*/
+      zero_production_bytes*/scope_declared/lane_scope/
+      impl_scope/bookkeeping pins (linux_leg.rs +
+      loader.rs + TRACK-U + lib.rs + .gitignore + persona
+      files touched -- declared test domain for the
+      census machinery + armed literal + lane
+      bookkeeping);
+  (e) the corr provenance class: `corr_rev4_merged_frame_
+      provenance` (itimer) + `corr_rev5_merged_tip_cells`
+      (vfs_links).
+  All EXPECTED-RED, left for the integrator at merge;
+  verbatim lists in kernel/logs/w25-mincore/
+  {failed-base,failed-head,headonly-comm}.txt +
+  {paired-suite-base,paired-suite-head}.log.
   zero kernel/src/shared/libveridian/pm committed bytes:
   git diff confirms only .gitignore, init/src/loader.rs
   (the armed cell's limit + the mega-line clause), TRACK-U
