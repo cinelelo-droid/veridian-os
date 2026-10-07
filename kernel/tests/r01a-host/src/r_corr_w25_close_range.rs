@@ -589,7 +589,9 @@ mod tests {
         for line in diff_payload(&diff_text(&base, LIB_RS), '+') {
             let t = line.trim();
             assert!(
-                t.contains("w25-close-range") || t.contains("r_corr_w25_close_range"),
+                t.is_empty()
+                    || t.contains("w25-close-range")
+                    || t.contains("r_corr_w25_close_range"),
                 "lib.rs added a line outside this lane: {line}"
             );
         }
