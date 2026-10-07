@@ -1,0 +1,25 @@
+veridian-ldd guest: w25xz printk-mute rc=1
+veridian-ldd guest: w25xz echo-off rc=0
+veridian-ldd guest: w25xz mounts=5
+veridian-ldd guest: w25cr ini pid=1 ppid=0 ok=1
+veridian-ldd guest: w25cr dcr rc=0 ok=1
+veridian-ldd guest: w25cr gfd f=345678910 ok=1
+veridian-ldd guest: w25cr sub rc=0 ok=1
+veridian-ldd guest: w25cr sgl rc=0 ok=1
+veridian-ldd guest: w25cr nid rc=0 ok=1
+veridian-ldd guest: w25cr nrg rc=0 ok=1
+veridian-ldd guest: w25cr inv rc=-22 ok=1
+veridian-ldd guest: w25cr fnb rc=-22 ok=1
+veridian-ldd guest: w25cr fb8 rc=-22 ok=1
+veridian-ldd guest: w25cr fbh rc=-22 ok=1
+veridian-ldd guest: w25cr fok rc=0 g9=1 ok=1
+veridian-ldd guest: w25cr cem rc=0 ok=1
+veridian-ldd guest: w25cr exc m=0000043f want=0000043f ch=1 ok=1
+veridian-ldd guest: w25cr ush rc=0 ok=1
+veridian-ldd guest: w25cr usf rc=0 f=56 pd=-9-9 cv=1 ch=2 ok=1
+veridian-ldd guest: w25cr dup rc=0 d10=-9 a20=0 rc2=0 d20=-9 ok=1
+veridian-ldd guest: w25cr c0 rc=0 ok=1
+veridian-ldd guest: w25cr r0 n=012 ok=1
+veridian-ldd guest: w25cr top rc=0 ok=1
+veridian-ldd guest: w25cr cnt cr=17 op=13 fx=26 ch=2 ok=1
+veridian-ldd guest: w25cr all ini dcr gfd sub sgl nid nrg inv fnb fb8 fbh fok cem exc ush usf dup c0 r0 top cnt ok=1

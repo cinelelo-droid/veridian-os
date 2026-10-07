@@ -1,0 +1,200 @@
+w25-close-range lane -- carrier invocation + evidence record
+
+DISCLOSURE:
+  This file is the lane's own sidecar: it records the exact
+  runner invocation, the persona/carrier identities, the
+  gate tails, and the paired-suite comm classification. The
+  carrier log itself lives beside it under
+  kernel/logs/w25-close-range/ (unignored per lane).
+
+  CONTRACT RECONSTRUCTION: the dispatch referenced
+  /home/ubuntu/brief_w25_close_range.txt, which does not
+  exist on this box (the parent session also returned 403
+  on the message path). The full contract was therefore
+  reconstructed from the w25-mempolicy sibling lane --
+  identical lane shape: probe discipline, stage sketch,
+  compact-census fence rule, persona emit rules,
+  paired-suite + abi-freeze gates, deliverables list. The
+  reconstruction is recorded here, in
+  docs/tracku/W25_CLOSE_RANGE.md, and in the TRACK-U END
+  row's fence cell.
+
+TIMESTAMP: 2026-10-07 (UTC)
+RUNNER: devin session w25-close-range lane
+  (spawned by parent devin-d5e58cd3fe8b41a79e2534f1d62100d3;
+  session
+  https://app.devin.ai/sessions/edcc8ce2f6634b6b90e3e8573299baa7)
+BASE: origin/wave1/integration @ 2dcf8d5df (re-derived at
+  lane start; the integrator's 18-stack/4096-fence re-aim
+  already in place)
+BRANCH: feat/w25-close-range
+LANE: w25-close-range -- the FIRST dedicated close_range(2)
+  surface as the measured object in the guest: nr 436,
+  `close_range(fd, max_fd, flags)` -- never called anywhere
+  in the corpus (grep-verified zero hits for
+  close_range/CLOSE_RANGE across tools/linux-guest/src,
+  vmm_smoke/src, kernel/tests/r01a-host/src). Every verdict
+  host-probed on 6.8.0-1061-aws under `sudo -n unshare
+  -Urn` BEFORE the guest run --
+  kernel/logs/w25-close-range/host-probe.log (the live
+  family: EINVAL refusals for fd>max_fd and flags outside
+  {UNSHARE, CLOEXEC, UNSHARE|CLOEXEC}, the combo UNSHARE|
+  CLOEXEC legal at rc=0, the exec-bitmap read-back, the
+  CLONE_FILES shared-table proof -- parent UNSHARE drops
+  its own copies while the sibling's shared table keeps
+  the view: pd=-9-9 cv=1). The guest's Alpine
+  6.6.14-0-virt bzImage carries __x64_sys_close_range in
+  kallsyms and close_range has had no config gate since
+  5.9 -- the wire records the live family (the w25cr_eno
+  arm is still armed at `dcr` for honesty, per the
+  w25-mempolicy discipline). 22 stages: `ini` -> `dcr`
+  first door + ENOSYS arm -> `gfd` fd-pool open -> `sub`/
+  `sgl` sub-range/single-fd closes -> `nid` no-op range
+  -> `nrg` range over no open fds at all (rc=0) -> the
+  EINVAL family `inv`
+  (fd>max_fd), `fnb` (flag bit 0), `fb8` (flag bit 3),
+  `fbh` (high flag bits) -> `fok` UNSHARE|CLOEXEC legal
+  -> `cem` CLOEXEC marks -> `exc` exec bitmap 0x43f via
+  fork+execve self-exec -> `ush` UNSHARE alone -> `usf`
+  UNSHARE under CLONE_FILES sibling -> `dup` dup2
+  independence -> the destructive tail `c0` (0..2),
+  `r0` (re-emit check), `top` (3..~0U) -> `cnt` ledger
+  -> `all`. Emit discipline: every counted mark after
+  its own rc check; `w25cr fail <s>` alias-impossible;
+  `w25xz` hush uncounted; single COM1 writer.
+
+VERDICT: GREEN -- all 22 stage marks ok=1 (the live
+  family exactly as probed), `exc` m=0000043f == want=
+  ch=1, `usf` pd=-9-9 cv=1 ch=2, `cnt` cr=17 op=13
+  fx=26 ch=2 == the strace-verified host ledger
+  door-for-door; census `w25cr done:` :101195 all
+  stages =1 strictly after `w25mp done:` :101194;
+  carrier log 101,204 lines sha256
+  1ad013e2b99cd8213ccbe2af18e459224524183d92f583ef6298f83b111ff0ca,
+  iter1_terminal_marker=observed, marker_misses=0,
+  exit_status=0 (timeout 900s).
+
+GOAL EVIDENCE (verbatim, carrier log
+kernel/logs/w25-close-range/carrier-release.host-smp1-m768.log
+-- the guest's own marks):
+  :32949 w25cr ini pid=1 ppid=0 ok=1
+  :33830 w25cr dcr rc=0 ok=1 (live family -- the arm
+      stayed disarmed)
+  :35748+ w25cr sub..all family -- every stage ok=1;
+      refusals inv/fnb/fb8/fbh rc=-22; kills
+      fok/cem/ush/usf/dup/c0/r0/top rc=0
+  :45461 w25cr exc m=0000043f want=0000043f ch=1
+  :47765 w25cr usf rc=0 f=56 pd=-9-9 cv=1 ch=2
+  :53120 w25cr cnt cr=17 op=13 fx=26 ch=2
+  :55697 w25cr all ini dcr ... top cnt ok=1 (the
+      presence-list aggregate)
+  :101195 w25cr done: ini=1 dcr=1 ... all=1 cr=17 op=13
+      fx=26 ch=2 (leg-side census, strictly after
+      w25mp done: :101194)
+  :101204 [vmm_smoke] exiting; teardown
+
+HOST NOTES:
+  /dev/kvm was root:kvm 060 on this box; healed via
+  `sudo -n setfacl -m u:ubuntu:rw /dev/kvm` (passwordless
+  sudo) before the carrier run. The persona's host
+  dry-run needed two documented patches: emit rides fd
+  300 (a dup of stdout made once -- outside every range
+  the persona closes; an fd-100 variant was killed by
+  the persona's own `dcr` close_range(100,100,0)), and
+  the `top` destroy range is bounded 3..99 on host
+  (guest runs the canonical 3..~0U). Both recorded in
+  host-probe.log + dry-run.out.
+
+FENCE STORY (the lane's compact-census rule):
+  The armed tail band is 3888..4096 -- exactly the
+  radix-12 store fence, zero headroom after the
+  integrator's 18-stack/4096-limit re-aim. Lane
+  directive: union PT_LOAD delta = 0 required. The
+  census was authored compact from the start (the
+  w25-mempolicy shape): packed `W25CR_STAGES` 22-name
+  blob + `static W25CR_CTRS: [AtomicU64; 26]` + shared
+  prefix-scan arm x2 sites (THR-line + tail-flush) +
+  generic `w25qc_dec_field` reuse + loop-driven done
+  print. Union ELF measured: clean-tip baseline 184
+  PT_LOAD (157+17+10) demand 203; the lane's unions
+  grew LOAD1 157 -> 160 and LOAD3 10 -> 11 -> 188
+  PT_LOAD + 18 stack + DDENV = demand 207 vs the
+  208-slot window -- band HOLDS fence-exact,
+  deterministic sha256
+  5447221ae0c0490af79512daaa2da64ad08d15aaab0aecde40527b76c8d9c6f0.
+  loader.rs mega-line
+  graft records the measure verbatim (`Re-aim
+  (w25-close-range, FEATURED re-measure)`).
+
+GATES (verbatim tails):
+  scoped pins: `cd /tmp && RUST_MIN_STACK=16777216
+    R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated>
+    cargo test --manifest-path
+    kernel/tests/r01a-host/Cargo.toml --lib
+    r_w25_close_range` -> test result: ok. 8 passed;
+    0 failed (13107 filtered out).
+  abi-freeze: `bash tools/check-abi-freeze.sh` ->
+    PASS (bound proof @ 3553a7e24ba7) (amendment-backed
+    drift): 8 drifted row(s) covered by 1 new marker(s)
+    PASS: no manifest-touching commits since latest
+    gated manifest commit -- provenance walk empty
+    PASS: frozen surface identical to committed manifest
+  vmm_smoke check: `cargo +nightly-2026-09-02 check -p
+    vmm_smoke --target x86_64-unknown-none --features
+    w22-virtio-console` -> clean (carrier build itself
+    compiled the same config before the run).
+  gcc persona: `gcc -static -nostdlib -ffreestanding
+    -fno-stack-protector -fno-pie -no-pie -Os -Wall
+    -Wextra` -> rc=0; init sha256
+    c57a6168cddee45bf2d1ea6eb8f88c22772b1a72ca51b5c32d08aa2531c6a7a0
+    matches the packed init byte-exact.
+  pack determinism: pack script re-produces cpio sha256
+    8c12bf8430d7ffc260968f90ff32a146894596bb21bb0e5cf79448e1e380beed
+    byte-exact vs the staged
+    target/linux-guest/initramfs.cpio.
+  rustfmt: `rustfmt --edition 2021 --check
+    kernel/tests/r01a-host/src/r_w25_close_range.rs` ->
+    clean.
+  US-ASCII: all authored files byte-clean (init.c,
+    uart.h, pack.sh, doc, pins, this file).
+  r01a-host paired suite (base 2dcf8d5df worktree at
+    /tmp/w25cr-base vs this lane worktree; `cd /tmp` +
+    RUST_MIN_STACK=16777216 + R01A_HOST_REPO_ROOT=<wt>,
+    isolated CARGO_TARGET_DIRs):
+    BASE: test result: FAILED. 12094 passed; 994
+      failed; 19 ignored (274.77s).
+    HEAD: test result: FAILED. 12094 passed; 1002
+      failed; 19 ignored (240.72s).
+    comm -23 (healed / base-only reds): 0 lines.
+    comm -13 (head-only reds): 8 lines, ALL one class:
+      r_rev_w18_starve_bound, r_rev_w18_syscall_census,
+      r_rev_w19_net_traffic, r_rev_w19_probe_wedge,
+      r_rev_w19_reset_trampoline, r_rev_w19_rng_bind,
+      r_rev_w19_second_boot, r_rev_w19_vm_reset_op --
+      review_bookkeeping pins whose recorded TRACK-U /
+      bookkeeping state predates this lane's END row +
+      doc + sidecar (integrator-owned drift; every prior
+      lane's row lands the same wave). ZERO of the
+      stage_span/stack-provision/sha classes: the lane
+      held armed 3888..4096, 18 stack pages, and PT_LOAD
+      delta bounded by the fence, so no armed literal
+      moved.
+      The arithmetic reconciles exactly: 12094 base
+      passed + 8 new green lane pins - 8 new bookkeeping
+      reds = 12094 head passed; all 994 base reds
+      shared; ZERO r_w25_close_range reds (8/8 lane
+      pins green).
+    artifacts committed in kernel/logs/w25-close-range/:
+      paired-suite-base.log, paired-suite-head.log,
+      failed-base.txt (994), failed-head.txt (1002),
+      headonly-comm.txt (8), healed-comm.txt (0).
+
+  zero kernel/src/shared/libveridian/pm committed
+  bytes: git status confirms only .gitignore,
+  init/src/loader.rs (mega-line clause graft, +1/-1),
+  TRACK-U + docs/tracku/W25_CLOSE_RANGE.md,
+  kernel/tests/r01a-host/src/lib.rs (x4: MODS/ROWS/END
+  decl + expected_count cell arm-hold 5_292) +
+  r_w25_close_range.rs, vmm_smoke/src/linux_leg.rs
+  (+61/-0 compact census), tools/linux-guest persona +
+  header + pack, and the lane logs.
