@@ -114,13 +114,13 @@ kernel/logs/w25-perf-event/carrier-release.host-smp1-m768.log
             guest run, the guest wire confirms verbatim.
     szb  -- attr.size 4224 over PAGE_SIZE -> -7 (the same
             err_size door from above).
-    typ  -- attr.type 0x7fffffff hits no PMU in the idr ->
+    typ  -- attr.type 0xdeadbeef hits no PMU in the idr ->
             -2 (-ENOENT).
     flg  -- flags 0x10 outside PERF_FLAG_ALL(0xf) -> -22.
     pcc  -- pid=-1 + cpu=-1 -> -22 (the per-cpu system
             form requires a nonnegative cpu).
     cpb  -- cpu 1024 beyond possible cpus -> -22.
-    gfb  -- group_fd 77 unopened -> -9 (-EBADF).
+    gfb  -- group_fd 9999 unopened -> -9 (-EBADF).
     gnp  -- group_fd on a live /dev/null descriptor ->
             -9 (perf_fget_light refuses a non-perf fd the
             same way).
@@ -133,8 +133,12 @@ kernel/logs/w25-perf-event/carrier-release.host-smp1-m768.log
     idr  -- PERF_EVENT_IOC_ID on fd=3 -> rc=0, id=4
             (nonzero -- the event carried PERF_FORMAT_ID).
     ioc  -- command word 0x2460 outside the perf ioctl
-            table -> -25 (-ENOTTY); a bad-fd ioctl folded
-            into the same stage's own checked calls -> -9.
+            table -> -25 (-ENOTTY). The stage ships this one
+            ioctl only (the cnt ledger's ioc=5 counts IDR +
+            this word + ENABLE + DISABLE + RESET); the host
+            probe's extra ioctl on a bad descriptor (iocg
+            rc=-9) is probe-only and never shipped in the
+            persona.
     cex  -- a PERF_FLAG_FD_CLOEXEC open -> fd=4, F_GETFD
             reads FD_CLOEXEC back (cx=1); this second
             descriptor is closed in-stage, not counted in
@@ -153,11 +157,13 @@ kernel/logs/w25-perf-event/carrier-release.host-smp1-m768.log
             second software config) + one child opened with
             group_fd=leader: the leader's read returns the
             group image {nr=2, {value,id} x2} = 40 bytes
-            (rc=40); gl=1 leader opened, gc=1 child opened;
-            a straggler open on the live group accounted for
-            in pe=13.
+            (rc=40); gl=1 leader opened, gc=1 child opened.
+            The thirteenth open of pe=13 is cex's
+            PERF_FLAG_FD_CLOEXEC call (above), not a third
+            grp-stage open.
     mmp  -- mmap(9 pages: 1 metadata + 8 data) on the
-            leader fd: metadata page ver=0, data_offset=4096
+            main fd (the grp leader was already closed
+            in-stage): metadata page ver=0, data_offset=4096
             (page 1), data_size=32768 (8 pages of ring);
             munmap returns 0.
     cls  -- the final close on the main fd -> 0.
@@ -185,9 +191,19 @@ PERSONA:
   FEATURED union ELF (the carrier binary, verbatim
   RUSTFLAGS rebuild on this lane tree) sha256
   4ae386ad826b236c3bcbe53b6f4cfebb0e37cdebef74a4bc7f518f4861850d5c
-  -- 186 PT_LOAD pages (157+18+11) = demand 203 -> loader
+  -- 185 PT_LOAD pages (157+17+11) = demand 202 -> loader
   band armed 3888..4091 (limit: 4091) in the mega-line
-  `Re-aim (w25-perf-event, FEATURED re-measure)` clause.
+  `Re-aim (w25-perf-event, FEATURED re-measure)` clause +
+  the grafted `/* heal (corr-w25-perf-event, F-7) */`.
+  (Healed under corr-w25-perf-event F-7: the lane's
+  original record over-measured by one page -- under
+  elf_load_pages' per-segment arithmetic this byte-identical
+  ELF measures 185 (157+17+11) = demand 202; the second
+  LOAD's +320B stayed inside its existing 17-page span and
+  the real growth was the first LOAD's +2 = 155 -> 157.
+  Armed 4091 sits one slot above the true minimum 4090,
+  still inside fence 4091..4096, still strictly
+  over-covering the real demand -- safe direction.)
 
 STACK-MARGIN DISCLOSURE (recorded honestly, not elided):
   This lane's FIRST carrier pass (run-root /tmp/w25pe-run1,
@@ -228,7 +244,7 @@ CARRIER INVOCATION (verbatim):
   Ordering followed the recorded lesson: measure -> re-aim
   -> run -- the census arms landed in linux_leg.rs and the
   band was re-aimed to 4091 BEFORE this carrier pass, so
-  the union ELF staged clean (demand 203 <= armed band's
+  the union ELF staged clean (demand 202 <= armed band's
   headroom). The persona's verdict taxonomy was
   host-probed on 6.8.0-1061-aws under
   `sudo -n unshare -pfm --mount-proc` BEFORE the guest run

@@ -1989,3 +1989,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/rev-w25-perf-event/.
 !kernel/logs/rev-w25-perf-event/**/*.log
 !kernel/logs/rev-w25-perf-event/**/*.txt
+
+# corr-w25-perf-event lane gate logs (the corrective leg's
+# paired-suite tails -- see kernel/logs/corr-w25-perf-event/).
+!kernel/logs/corr-w25-perf-event/**/*.log
+!kernel/logs/corr-w25-perf-event/**/*.txt

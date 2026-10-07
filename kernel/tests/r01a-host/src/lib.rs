@@ -11781,6 +11781,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_mount_api", /* Re-aim (corr-w25-mount-api): corr pin mod admitted sorted */
         "r_corr_w25_mount_fs", /* Re-aim (corr-w25-mount-fs): corr pin mod admitted sorted */
         "r_corr_w25_netlink_route", /* Re-aim (corr-w25-netlink-route): corr pin mod admitted sorted */
+        "r_corr_w25_perf_event", /* Re-aim (corr-w25-perf-event): corr pin mod admitted sorted */
         "r_corr_w25_posix_mq", /* Re-aim (corr-w25-posix-mq): corr pin mod admitted sorted */
         "r_corr_w25_posix_timer", /* Re-aim (corr-w25-posix-timer): corr pin mod admitted sorted */
         "r_corr_w25_ppoll", /* Re-aim (corr-w25-ppoll): corr pin mod admitted sorted */
@@ -13628,6 +13629,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-openat2 |", /* Re-aim (w25-openat2): this lane's ledger row admitted sorted */
         "| w25-openat2-rev |", /* Re-aim (rev-w25-openat2): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-perf-event |", /* Re-aim (w25-perf-event): this lane's ledger row admitted sorted */
+        "| w25-perf-event-corr |", /* Re-aim (corr-w25-perf-event): corr ledger row admitted pair-adjacent to the impl row */
         "| w25-perf-event-rev |", /* Re-aim (rev-w25-perf-event): review ledger row admitted pair-adjacent to the impl row */
         "| w25-pidfd |", /* Re-aim (w25-pidfd): this lane's ledger row admitted sorted */
         "| w25-posix-mq |", /* Re-aim (w25-posix-mq): this lane's ledger row admitted sorted */
@@ -27322,3 +27324,33 @@ pub mod r_w25_bpf;
 // successor_admits hatch.
 /* Re-aim (rev-w25-perf-event): this lane's END decl */
 pub mod r_rev_w25_perf_event;
+
+
+
+
+// corr-w25-perf-event: the corrective leg of
+// review/w25-perf-event (merged at 33f451b28 onto
+// wave1/integration; lane merge-base 33f451b28). Closes
+// all seven record-surface findings -- doc + sidecar +
+// TRACK-U record the armed 0xdeadbeef typ literal and
+// group_fd 9999, retract the phantom bad-fd ioctl (the
+// persona ships five ioctls, probe-only iocg attributed),
+// name cex as the 13th perf_event_open call (the invented
+// grp straggler dropped), record the true 8 impl-pin
+// tests, name the mmp main fd, and record the true
+// stage_span measure (185 PT_LOAD pages (157+17+11) =
+// demand 202 on the sha-identical ELF) with a grafted
+// /* heal */ clause on the loader mega-line -- armed
+// limit: 4091 NOT re-armed (one slot over the true
+// minimum 4090, inside fence 4091..4096, safe direction).
+// Review doc findings + review pin file verbatim
+// (defect_n_w25pe_rev* flip green); corrective addendum
+// append-only. Corr doc docs/tracku/CORR_W25_PERF_EVENT.md;
+// sidecar kernel/logs/solo-integration/corr-w25-perf-event.cmd.txt;
+// evidence kernel/logs/corr-w25-perf-event/; gitignore
+// !kernel/logs/corr-w25-perf-event/**/*.{log,txt}.
+// TRACK-U +1 END row | w25-perf-event-corr |. Decl at END
+// -- every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (corr-w25-perf-event): this lane's END decl */
+pub mod r_corr_w25_perf_event;
