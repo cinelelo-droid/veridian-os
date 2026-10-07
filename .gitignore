@@ -1906,3 +1906,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/corr-w25-copy-file-range/.
 !kernel/logs/corr-w25-copy-file-range/**/*.log
 !kernel/logs/corr-w25-copy-file-range/**/*.txt
+
+# w25-mincore lane gate logs (paired suite tails +
+# attribution comms + carrier/probe tails) under
+# kernel/logs/w25-mincore/.
+!kernel/logs/w25-mincore/**/*.log
+!kernel/logs/w25-mincore/**/*.txt
