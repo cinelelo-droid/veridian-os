@@ -1,0 +1,2 @@
+PASS: authored files and diff additions US-ASCII
+Verbatim log non-ASCII byte counts: {"abi-base.log": 3, "build-base.log": 0, "build-head.log": 0, "elf-base.log": 0, "elf-head.log": 0, "own-head.log": 243, "products-base.log": 0, "products-base.preliminary.log": 0, "products-head.log": 0, "rustfmt.log": 0, "suite-base.log": 467}

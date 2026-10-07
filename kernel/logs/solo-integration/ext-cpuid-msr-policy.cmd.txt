@@ -1,0 +1,55 @@
+EXT-CPUID-MSR policy execution sidecar
+repo=cinelelo-droid/veridian-os
+branch=feat/ext-cpuid-msr-policy
+PR_base=wave1/integration
+initial_base=a742a967d800386ec258da9be3409b6d66310561
+carrier unavailable: no /dev/kvm
+guest-mark coverage: not-run
+Production CPUID/MSR exit arms and native interception predicates execute with
+explicit register/hardware-input facades on the existing ext BFS.
+Native RDMSR, VM entry, exception delivery and host instruction support: not-run.
+F-ENUM-1/2/3/4/5/7/8 fixed in vmm_smoke.
+F-ENUM-6 [DECISAO] STOP at APIC/IRQ overlap; witness retained verbatim;
+defect_m_enum_6_read_only_x2apic_version_never_mutates EXPECTED-RED, integrator routing.
+ZERO kernel/src/shared/libveridian/init/PCI/injection/IRQ/timer implementation bytes.
+Authored sources/docs/sidecar and added diff lines are US-ASCII; logs verbatim.
+FEATURED canonical agent.ld base/head PT_LOAD: 189 (161+17+11), delta=0.
+18 stack + 1 DDENV = demand 208; live span 3888..4096 exactly covers it.
+
+COMMAND checkout
+git clone --branch wave1/integration https://github.com/cinelelo-droid/veridian-os.git /workspace/veridian-os
+git rev-parse HEAD origin/wave1/integration
+a742a967d800386ec258da9be3409b6d66310561
+a742a967d800386ec258da9be3409b6d66310561
+git checkout -b feat/ext-cpuid-msr-policy origin/wave1/integration
+git worktree add --detach /workspace/enum-base a742a967d800386ec258da9be3409b6d66310561
+
+COMMAND toolchain
+rustup toolchain install nightly-2026-09-02 --profile minimal --component rust-src,rustfmt,llvm-tools-preview --target x86_64-unknown-none
+rustc=1.100.0-nightly (5db7f4be8 2026-09-01)
+
+COMMAND production products base/head
+python3 docs/verification/interrupt_projection.py --repo /workspace/enum-base --harness /workspace/veridian-os --out /workspace/scratch/enum-products-base --enum
+python3 docs/verification/interrupt_projection.py --repo /workspace/veridian-os --harness /workspace/veridian-os --out /workspace/scratch/enum-products-head --enum
+logs=kernel/logs/ext-cpuid-msr-policy/products-{base,head}.log
+The preliminary log is superseded; its unreachable EFER hardware input and
+missing concurrency LMA-mask oracle were corrected before the final base run.
+
+COMMAND featured base/head build (cwd = each source checkout)
+CARGO_BUILD_JOBS=1 CARGO_TARGET_DIR=/workspace/scratch/enum-elf-<base|head> RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" cargo +nightly-2026-09-02 build -p vmm_smoke --target x86_64-unknown-none --release --features w22-virtio-console
+logs=build-{base,head}.log and elf-{base,head}.log
+
+COMMAND serial base suite
+cd /workspace/scratch
+CARGO_INCREMENTAL=0 RUSTFLAGS="-C debuginfo=0" RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/workspace/enum-base CARGO_TARGET_DIR=/workspace/scratch/enum-suite-base cargo +nightly-2026-09-02 test --manifest-path /workspace/enum-base/kernel/tests/r01a-host/Cargo.toml --lib -j1 -- --test-threads=1
+log=suite-base.log
+exit=101
+test result: FAILED. 12056 passed; 1003 failed; 22 ignored; 0 measured; 0 filtered out; finished in 678.91s
+
+COMMAND ABI freeze with the exact PR replay base
+ABI_FREEZE_REPLAY_BASE=a742a967d800386ec258da9be3409b6d66310561 bash tools/check-abi-freeze.sh
+base exit=0
+PASS: no manifest-touching commits since a742a967d800386ec258da9be3409b6d66310561 merge-base a742a967d800 - provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+Gate closure and verbatim evidence follow after execution.

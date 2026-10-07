@@ -1,0 +1,5 @@
+Host user-mode CPUID audit; guest carrier not-run; native MSR reads not-run
+leaf=0x1 reg=2 required=0xd80203 host=0xfffa3203 missing=0x0 machinery=native SSE3 PCLMUL SSSE3 SSE4.1 SSE4.2 MOVBE POPCNT
+leaf=0x1 reg=3 required=0x788a169 host=0x1f8bfbff missing=0x0 machinery=native FPU PSE MSR PAE CX8 PGE CMOV CLFLUSH MMX FXSR SSE SSE2
+leaf=0x7 reg=1 required=0x189 host=0xf1bf2fbb missing=0x0 machinery=native FSGSBASE BMI1 SMEP BMI2
+leaf=0x80000001 reg=3 required=0x24100901 host=0x2c100800 missing=0x101 machinery=native FPU CX8 SYSCALL NX 1GiB-pages LM; EFER and syscall swap

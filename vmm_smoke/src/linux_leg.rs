@@ -22784,14 +22784,15 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             }
                         } else {
                             let v = match con::msr_read_kind(msr) {
-                                con::MsrWrite::Efer => {
-                                    #[cfg(feature = "ext-smp-concurrency")]
-                                    { vcpu_sreg_read(vcpu_cptr, VCPU_SREG_EFER).unwrap_or(efer) }
-                                    #[cfg(not(feature = "ext-smp-concurrency"))]
-                                    { efer }
-                                },
-                                con::MsrWrite::FsBase => fs_base,
-                                con::MsrWrite::GsBase => gs_base,
+                                // F-ENUM-2/3: hardware FSGSBASE and
+                                // CR0.PG/LMA evolution can change the
+                                // live image without a VMM MSR write.
+                                con::MsrWrite::Efer =>
+                                    vcpu_sreg_read(vcpu_cptr, VCPU_SREG_EFER).unwrap_or(efer),
+                                con::MsrWrite::FsBase =>
+                                    vcpu_sreg_read(vcpu_cptr, VCPU_SREG_FS_BASE).unwrap_or(fs_base),
+                                con::MsrWrite::GsBase =>
+                                    vcpu_sreg_read(vcpu_cptr, VCPU_SREG_GS_BASE).unwrap_or(gs_base),
                                 con::MsrWrite::Apic => lapic.read(msr),
                                 _ => 0,
                             };

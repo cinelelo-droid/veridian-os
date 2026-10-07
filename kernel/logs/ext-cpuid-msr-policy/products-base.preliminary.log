@@ -1,0 +1,291 @@
+ENUM compiler mode=single
+WITNESS ENUM CPUID contract I1 I2 I4 I6: I2 advertise subset leaf=0x1 reg=3 expected=0x788ab79 actual=0x789fbf9; 2 transitions
+  1: production configuration seed=7
+  2: action=0 prefix=[0]
+ENUM CPUID contract I1 I2 I4 I6: 1919 states; 1932 transitions; 14 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1092 terminal states
+ENUM CPUID contract I1 I2 I4 I6: 7 states cannot reach a terminal via safe edges
+WITNESS ENUM MSR live state I3 I5 I6: I3 read live sreg MSR=0xc0000080 expected=0x400 actual=0x0; 3 transitions
+  1: production configuration seed=0
+  2: action=1 prefix=[1]
+  3: action=2 prefix=[1, 2]
+ENUM MSR live state I3 I5 I6: 1459 states; 1518 transitions; 60 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1206 terminal states
+ENUM MSR live state I3 I5 I6: 0 states cannot reach a terminal via safe edges
+ENUM fallback policy I3 I4 I5 I6: 778 states; 777 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 592 terminal states
+ENUM fallback policy I3 I4 I5 I6: 0 states cannot reach a terminal via safe edges
+ENUM bitmap all 16384 indexes: 169 states; 168 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 128 terminal states
+ENUM bitmap all 16384 indexes: 0 states cannot reach a terminal via safe edges
+ENUM EFER legality classes: 293 states; 292 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 256 terminal states
+ENUM EFER legality classes: 0 states cannot reach a terminal via safe edges
+WITNESS F-ENUM-1 indexed leaf7: CPUID(7,1) expected=zero actual=(0, 189, 0, 0); 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+F-ENUM-1 indexed leaf7: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-ENUM-1 indexed leaf7: 2 states cannot reach a terminal via safe edges
+WITNESS F-ENUM-2 FS GS live read: I3 read live sreg MSR=0xc0000100 expected=0x123456789abc actual=0x0; 3 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+  3: action=0 prefix=[0, 0]
+F-ENUM-2 FS GS live read: 3 states; 3 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-ENUM-2 FS GS live read: 3 states cannot reach a terminal via safe edges
+WITNESS F-ENUM-3 EFER LMA live read: I3 read live sreg MSR=0xc0000080 expected=0x400 actual=0x0; 3 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+  3: action=0 prefix=[0, 0]
+F-ENUM-3 EFER LMA live read: 3 states; 3 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-ENUM-3 EFER LMA live read: 3 states cannot reach a terminal via safe edges
+F-ENUM-4 AP fallback symmetry: 3 states; 2 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+F-ENUM-4 AP fallback symmetry: 0 states cannot reach a terminal via safe edges
+WITNESS F-ENUM-5 absent MSR facilities: CPUID.1.EDX advertises zero/drop MCE MTRR MCA PAT: 0x15080; 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+F-ENUM-5 absent MSR facilities: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-ENUM-5 absent MSR facilities: 2 states cannot reach a terminal via safe edges
+WITNESS F-ENUM-6 APIC read-only overlap: WRMSR x2APIC VERSION=0xdeadbeef; RDMSR expected=0x50014 actual=0xdeadbeef; overlap IRQ/APIC owner; 3 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+  3: action=0 prefix=[0, 0]
+F-ENUM-6 APIC read-only overlap: 3 states; 3 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-ENUM-6 APIC read-only overlap: 3 states cannot reach a terminal via safe edges
+VERDICT MSR 0x00000000 read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x00000010 read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x0000001b read=Apic write=Apic bitmap-r=true bitmap-w=true
+VERDICT MSR 0x0000003a read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x0000003b read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x000000c1 read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x00000174 read=Swallow write=Swallow bitmap-r=false bitmap-w=false
+VERDICT MSR 0x00000175 read=Swallow write=Swallow bitmap-r=false bitmap-w=false
+VERDICT MSR 0x00000176 read=Swallow write=Swallow bitmap-r=false bitmap-w=false
+VERDICT MSR 0x00000179 read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x0000017a read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x000001a0 read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x000001d9 read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x00000200 read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x00000277 read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x000002ff read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x00000309 read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x0000038f read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x00000400 read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x00000480 read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x000006df read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x000006e0 read=Apic write=Apic bitmap-r=true bitmap-w=true
+VERDICT MSR 0x000006e1 read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x000007ff read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x00000800 read=Apic write=Apic bitmap-r=true bitmap-w=true
+VERDICT MSR 0x000008ff read=Apic write=Apic bitmap-r=true bitmap-w=true
+VERDICT MSR 0x00000900 read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x00001fff read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x00002000 read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0xc0000080 read=Efer write=Efer bitmap-r=true bitmap-w=true
+VERDICT MSR 0xc0000081 read=Unsupported write=Unsupported bitmap-r=false bitmap-w=false
+VERDICT MSR 0xc0000082 read=Unsupported write=Unsupported bitmap-r=false bitmap-w=false
+VERDICT MSR 0xc0000083 read=Unsupported write=Unsupported bitmap-r=false bitmap-w=false
+VERDICT MSR 0xc0000084 read=Swallow write=Swallow bitmap-r=false bitmap-w=false
+VERDICT MSR 0xc0000100 read=FsBase write=FsBase bitmap-r=true bitmap-w=true
+VERDICT MSR 0xc0000101 read=GsBase write=GsBase bitmap-r=true bitmap-w=true
+VERDICT MSR 0xc0000102 read=Unsupported write=Unsupported bitmap-r=false bitmap-w=false
+SPEC-ENUM-2 address widths: phys=40 virt=48 (EAX low byte / next byte)
+carrier=not-run /dev/kvm unavailable; real native MSR reads and instruction support=not-run; explicit hardware-input substitute
+ENUM compiler mode=smp
+WITNESS ENUM CPUID contract I1 I2 I4 I6: I2 advertise subset leaf=0x1 reg=3 expected=0x1788ab79 actual=0x1789fbf9; 2 transitions
+  1: production configuration seed=7
+  2: action=0 prefix=[0]
+ENUM CPUID contract I1 I2 I4 I6: 1907 states; 1924 transitions; 18 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1084 terminal states
+ENUM CPUID contract I1 I2 I4 I6: 9 states cannot reach a terminal via safe edges
+WITNESS ENUM MSR live state I3 I5 I6: I3 read live sreg MSR=0xc0000080 expected=0x400 actual=0x0; 3 transitions
+  1: production configuration seed=0
+  2: action=1 prefix=[1]
+  3: action=2 prefix=[1, 2]
+ENUM MSR live state I3 I5 I6: 1507 states; 1536 transitions; 30 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1251 terminal states
+ENUM MSR live state I3 I5 I6: 0 states cannot reach a terminal via safe edges
+WITNESS ENUM fallback policy I3 I4 I5 I6: I3/I4 fallback MSR=0xc0000081 write=false cpu=1 expected=zero/drop live actual=0xffffffffffffffff stopped=true; 2 transitions
+  1: production configuration seed=30
+  2: action=2 prefix=[2]
+ENUM fallback policy I3 I4 I5 I6: 722 states; 745 transitions; 24 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 544 terminal states
+ENUM fallback policy I3 I4 I5 I6: 0 states cannot reach a terminal via safe edges
+ENUM bitmap all 16384 indexes: 169 states; 168 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 128 terminal states
+ENUM bitmap all 16384 indexes: 0 states cannot reach a terminal via safe edges
+ENUM EFER legality classes: 293 states; 292 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 256 terminal states
+ENUM EFER legality classes: 0 states cannot reach a terminal via safe edges
+WITNESS F-ENUM-1 indexed leaf7: CPUID(7,1) expected=zero actual=(0, 189, 0, 0); 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+F-ENUM-1 indexed leaf7: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-ENUM-1 indexed leaf7: 2 states cannot reach a terminal via safe edges
+WITNESS F-ENUM-2 FS GS live read: I3 read live sreg MSR=0xc0000100 expected=0x123456789abc actual=0x0; 3 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+  3: action=0 prefix=[0, 0]
+F-ENUM-2 FS GS live read: 3 states; 3 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-ENUM-2 FS GS live read: 3 states cannot reach a terminal via safe edges
+WITNESS F-ENUM-3 EFER LMA live read: I3 read live sreg MSR=0xc0000080 expected=0x400 actual=0x0; 3 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+  3: action=0 prefix=[0, 0]
+F-ENUM-3 EFER LMA live read: 3 states; 3 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-ENUM-3 EFER LMA live read: 3 states cannot reach a terminal via safe edges
+WITNESS F-ENUM-4 AP fallback symmetry: I3/I4 fallback MSR=0xc0000081 write=false cpu=1 expected=zero/drop live actual=0xffffffffffffffff stopped=true; 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+F-ENUM-4 AP fallback symmetry: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-ENUM-4 AP fallback symmetry: 2 states cannot reach a terminal via safe edges
+WITNESS F-ENUM-5 absent MSR facilities: CPUID.1.EDX advertises zero/drop MCE MTRR MCA PAT: 0x15080; 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+F-ENUM-5 absent MSR facilities: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-ENUM-5 absent MSR facilities: 2 states cannot reach a terminal via safe edges
+WITNESS F-ENUM-6 APIC read-only overlap: WRMSR x2APIC VERSION=0xdeadbeef; RDMSR expected=0x50014 actual=0xdeadbeef; overlap IRQ/APIC owner; 3 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+  3: action=0 prefix=[0, 0]
+F-ENUM-6 APIC read-only overlap: 3 states; 3 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-ENUM-6 APIC read-only overlap: 3 states cannot reach a terminal via safe edges
+WITNESS F-ENUM-7 topology terminator: CPUID(0xb,256) expected-type=0 actual=(0, 0, 100, 1); 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+F-ENUM-7 topology terminator: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-ENUM-7 topology terminator: 2 states cannot reach a terminal via safe edges
+WITNESS SPEC-ENUM-1 raw symmetry: architected initial APIC ID differs: cpu0=(1, 20800, 1f80203, 1789fbf9) cpu1=(1, 1020800, 1f80203, 1789fbf9); 3 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+  3: action=0 prefix=[0, 0]
+SPEC-ENUM-1 raw symmetry: 3 states; 3 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+SPEC-ENUM-1 raw symmetry: 3 states cannot reach a terminal via safe edges
+VERDICT MSR 0x00000000 read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x00000010 read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x0000001b read=Apic write=Apic bitmap-r=true bitmap-w=true
+VERDICT MSR 0x0000003a read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x0000003b read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x000000c1 read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x00000174 read=Swallow write=Swallow bitmap-r=false bitmap-w=false
+VERDICT MSR 0x00000175 read=Swallow write=Swallow bitmap-r=false bitmap-w=false
+VERDICT MSR 0x00000176 read=Swallow write=Swallow bitmap-r=false bitmap-w=false
+VERDICT MSR 0x00000179 read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x0000017a read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x000001a0 read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x000001d9 read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x00000200 read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x00000277 read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x000002ff read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x00000309 read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x0000038f read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x00000400 read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x00000480 read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x000006df read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x000006e0 read=Apic write=Apic bitmap-r=true bitmap-w=true
+VERDICT MSR 0x000006e1 read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x000007ff read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x00000800 read=Apic write=Apic bitmap-r=true bitmap-w=true
+VERDICT MSR 0x000008ff read=Apic write=Apic bitmap-r=true bitmap-w=true
+VERDICT MSR 0x00000900 read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x00001fff read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x00002000 read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0xc0000080 read=Efer write=Efer bitmap-r=true bitmap-w=true
+VERDICT MSR 0xc0000081 read=Unsupported write=Unsupported bitmap-r=false bitmap-w=false
+VERDICT MSR 0xc0000082 read=Unsupported write=Unsupported bitmap-r=false bitmap-w=false
+VERDICT MSR 0xc0000083 read=Unsupported write=Unsupported bitmap-r=false bitmap-w=false
+VERDICT MSR 0xc0000084 read=Swallow write=Swallow bitmap-r=false bitmap-w=false
+VERDICT MSR 0xc0000100 read=FsBase write=FsBase bitmap-r=true bitmap-w=true
+VERDICT MSR 0xc0000101 read=GsBase write=GsBase bitmap-r=true bitmap-w=true
+VERDICT MSR 0xc0000102 read=Unsupported write=Unsupported bitmap-r=false bitmap-w=false
+SPEC-ENUM-2 address widths: phys=40 virt=48 (EAX low byte / next byte)
+carrier=not-run /dev/kvm unavailable; real native MSR reads and instruction support=not-run; explicit hardware-input substitute
+ENUM compiler mode=concurrency
+WITNESS ENUM CPUID contract I1 I2 I4 I6: I2 advertise subset leaf=0x1 reg=3 expected=0x1788ab79 actual=0x1789fbf9; 2 transitions
+  1: production configuration seed=7
+  2: action=0 prefix=[0]
+ENUM CPUID contract I1 I2 I4 I6: 1907 states; 1924 transitions; 18 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1084 terminal states
+ENUM CPUID contract I1 I2 I4 I6: 9 states cannot reach a terminal via safe edges
+WITNESS ENUM MSR live state I3 I5 I6: I5 adjacent sreg/cpu/domain mutation c=0; 3 transitions
+  1: production configuration seed=0
+  2: action=1 prefix=[1]
+  3: action=0 prefix=[1, 0]
+ENUM MSR live state I3 I5 I6: 1489 states; 1530 transitions; 42 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1234 terminal states
+ENUM MSR live state I3 I5 I6: 0 states cannot reach a terminal via safe edges
+WITNESS ENUM fallback policy I3 I4 I5 I6: I3/I4 fallback MSR=0xc0000081 write=false cpu=1 expected=zero/drop live actual=0xffffffffffffffff stopped=true; 2 transitions
+  1: production configuration seed=30
+  2: action=2 prefix=[2]
+ENUM fallback policy I3 I4 I5 I6: 722 states; 745 transitions; 24 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 544 terminal states
+ENUM fallback policy I3 I4 I5 I6: 0 states cannot reach a terminal via safe edges
+ENUM bitmap all 16384 indexes: 169 states; 168 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 128 terminal states
+ENUM bitmap all 16384 indexes: 0 states cannot reach a terminal via safe edges
+ENUM EFER legality classes: 293 states; 292 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 256 terminal states
+ENUM EFER legality classes: 0 states cannot reach a terminal via safe edges
+WITNESS F-ENUM-1 indexed leaf7: CPUID(7,1) expected=zero actual=(0, 189, 0, 0); 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+F-ENUM-1 indexed leaf7: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-ENUM-1 indexed leaf7: 2 states cannot reach a terminal via safe edges
+WITNESS F-ENUM-2 FS GS live read: I3 read live sreg MSR=0xc0000100 expected=0x123456789abc actual=0x0; 3 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+  3: action=0 prefix=[0, 0]
+F-ENUM-2 FS GS live read: 3 states; 3 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-ENUM-2 FS GS live read: 3 states cannot reach a terminal via safe edges
+F-ENUM-3 EFER LMA live read: 4 states; 3 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+F-ENUM-3 EFER LMA live read: 0 states cannot reach a terminal via safe edges
+WITNESS F-ENUM-4 AP fallback symmetry: I3/I4 fallback MSR=0xc0000081 write=false cpu=1 expected=zero/drop live actual=0xffffffffffffffff stopped=true; 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+F-ENUM-4 AP fallback symmetry: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-ENUM-4 AP fallback symmetry: 2 states cannot reach a terminal via safe edges
+WITNESS F-ENUM-5 absent MSR facilities: CPUID.1.EDX advertises zero/drop MCE MTRR MCA PAT: 0x15080; 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+F-ENUM-5 absent MSR facilities: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-ENUM-5 absent MSR facilities: 2 states cannot reach a terminal via safe edges
+WITNESS F-ENUM-6 APIC read-only overlap: WRMSR x2APIC VERSION=0xdeadbeef; RDMSR expected=0x50014 actual=0xdeadbeef; overlap IRQ/APIC owner; 3 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+  3: action=0 prefix=[0, 0]
+F-ENUM-6 APIC read-only overlap: 3 states; 3 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-ENUM-6 APIC read-only overlap: 3 states cannot reach a terminal via safe edges
+WITNESS F-ENUM-7 topology terminator: CPUID(0xb,256) expected-type=0 actual=(0, 0, 100, 1); 2 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+F-ENUM-7 topology terminator: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-ENUM-7 topology terminator: 2 states cannot reach a terminal via safe edges
+WITNESS SPEC-ENUM-1 raw symmetry: architected initial APIC ID differs: cpu0=(1, 20800, 1f80203, 1789fbf9) cpu1=(1, 1020800, 1f80203, 1789fbf9); 3 transitions
+  1: production configuration seed=0
+  2: action=0 prefix=[0]
+  3: action=0 prefix=[0, 0]
+SPEC-ENUM-1 raw symmetry: 3 states; 3 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+SPEC-ENUM-1 raw symmetry: 3 states cannot reach a terminal via safe edges
+VERDICT MSR 0x00000000 read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x00000010 read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x0000001b read=Apic write=Apic bitmap-r=true bitmap-w=true
+VERDICT MSR 0x0000003a read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x0000003b read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x000000c1 read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x00000174 read=Swallow write=Swallow bitmap-r=false bitmap-w=false
+VERDICT MSR 0x00000175 read=Swallow write=Swallow bitmap-r=false bitmap-w=false
+VERDICT MSR 0x00000176 read=Swallow write=Swallow bitmap-r=false bitmap-w=false
+VERDICT MSR 0x00000179 read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x0000017a read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x000001a0 read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x000001d9 read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x00000200 read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x00000277 read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x000002ff read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x00000309 read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x0000038f read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x00000400 read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x00000480 read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x000006df read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x000006e0 read=Apic write=Apic bitmap-r=true bitmap-w=true
+VERDICT MSR 0x000006e1 read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x000007ff read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x00000800 read=Apic write=Apic bitmap-r=true bitmap-w=true
+VERDICT MSR 0x000008ff read=Apic write=Apic bitmap-r=true bitmap-w=true
+VERDICT MSR 0x00000900 read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x00001fff read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0x00002000 read=Swallow write=Swallow bitmap-r=true bitmap-w=true
+VERDICT MSR 0xc0000080 read=Efer write=Efer bitmap-r=true bitmap-w=true
+VERDICT MSR 0xc0000081 read=Unsupported write=Unsupported bitmap-r=false bitmap-w=false
+VERDICT MSR 0xc0000082 read=Unsupported write=Unsupported bitmap-r=false bitmap-w=false
+VERDICT MSR 0xc0000083 read=Unsupported write=Unsupported bitmap-r=false bitmap-w=false
+VERDICT MSR 0xc0000084 read=Swallow write=Swallow bitmap-r=false bitmap-w=false
+VERDICT MSR 0xc0000100 read=FsBase write=FsBase bitmap-r=true bitmap-w=true
+VERDICT MSR 0xc0000101 read=GsBase write=GsBase bitmap-r=true bitmap-w=true
+VERDICT MSR 0xc0000102 read=Unsupported write=Unsupported bitmap-r=false bitmap-w=false
+SPEC-ENUM-2 address widths: phys=40 virt=48 (EAX low byte / next byte)
+carrier=not-run /dev/kvm unavailable; real native MSR reads and instruction support=not-run; explicit hardware-input substitute

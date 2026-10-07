@@ -24,7 +24,7 @@ def item(text, needle):
     raise ValueError(needle)
 
 
-def build(repo, harness, out, pre=False, timer=False, iommu=False, injection=False):
+def build(repo, harness, out, pre=False, timer=False, iommu=False, injection=False, enumeration=False):
     repo, harness, out = repo.resolve(), harness.resolve(), out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     inputs, slices = {}, []
@@ -33,6 +33,30 @@ def build(repo, harness, out, pre=False, timer=False, iommu=False, injection=Fal
         raw = (repo / rel).read_bytes()
         inputs[str(rel)] = hashlib.sha256(raw).hexdigest()
         return raw.decode()
+
+    if enumeration:
+        # EXT-ENUM uses the same compiler/provenance gate and production BFS.
+        # No interrupt consumption, PCI, IRQ arbitration or timer slices.
+        from enumeration_projection import extend
+        code = extend(repo, harness, read, item, slices, inputs)
+        for body in slices:
+            assert body in code
+        inputs["compiled_exact_slices"] = [hashlib.sha256(s.encode()).hexdigest() for s in slices]
+        generated = out / "production-executed.rs"
+        generated.write_text(code)
+        inputs["generated_compiler_input_sha256"] = hashlib.sha256(code.encode()).hexdigest()
+        common = ["rustc", "+nightly-2026-09-02", "--edition=2024", "-O"]
+        modes = [("single", []), ("smp", ["--cfg", 'feature="ext-smp-ipi"']),
+                 ("concurrency", ["--cfg", 'feature="ext-smp-ipi"', "--cfg", 'feature="ext-smp-concurrency"'])]
+        inputs["compiler_config"] = {mode: common + flags for mode, flags in modes}
+        (out / "inputs.json").write_text(json.dumps(inputs, indent=2, sort_keys=True) + "\n")
+        # The featureless BSP shadow and the SMP/concurrency paths both execute.
+        for mode, flags in modes:
+            binary = out / ("products-" + mode)
+            subprocess.run(common + flags + [str(generated), "-o", str(binary)], check=True)
+            print("ENUM compiler mode=" + mode, flush=True)
+            subprocess.run([str(binary)], check=True)
+        return 0
 
     boot = repo / "vmm_smoke/src/boot/mod.rs"
     src = harness / "kernel/tests/r01a-host/src"
@@ -264,5 +288,6 @@ if __name__ == "__main__":
     p.add_argument("--timer", action="store_true")
     p.add_argument("--iommu", action="store_true")
     p.add_argument("--injection", action="store_true")
+    p.add_argument("--enum", action="store_true", dest="enumeration")
     a = p.parse_args()
-    raise SystemExit(build(a.repo, a.harness, a.out, a.pre, a.timer, a.iommu, a.injection))
+    raise SystemExit(build(a.repo, a.harness, a.out, a.pre, a.timer, a.iommu, a.injection, a.enumeration))

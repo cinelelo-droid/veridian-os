@@ -116,7 +116,9 @@ pub fn cpuid(id: u32, leaf: u32, sub: u32) -> (u64, u64, u64, u64) {
         0xb => match sub {
             0 => (0, 1, 1 << 8, u64::from(id)),
             1 => (1, 2, (2 << 8) | 1, u64::from(id)),
-            _ => (0, 0, u64::from(sub), u64::from(id)),
+            // ECX[7:0] is the level number; reserved bits and level
+            // type remain zero for every terminal subleaf (F-ENUM-7).
+            _ => (0, 0, u64::from(sub & 0xff), u64::from(id)),
         },
         _ => (a, b, c, d),
     }

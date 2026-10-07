@@ -1,0 +1,11 @@
+#[path="/workspace/veridian-os/vmm_smoke/src/boot/enumeration.rs"] mod policy;
+fn main(){
+ println!("Host user-mode CPUID audit; guest carrier not-run; native MSR reads not-run");
+ for &(leaf,reg,mask,machinery) in policy::CAPABILITIES {
+  let v=unsafe{core::arch::x86_64::__cpuid_count(leaf,0)};
+  let r=[v.eax as u64,v.ebx as u64,v.ecx as u64,v.edx as u64];
+  if machinery.contains("native") {
+   println!("leaf={leaf:#x} reg={reg} required={mask:#x} host={:#x} missing={:#x} machinery={machinery}",r[reg],mask&!r[reg]);
+  }
+ }
+}

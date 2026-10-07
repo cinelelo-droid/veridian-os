@@ -1,0 +1,6 @@
+elf=/workspace/scratch/enum-elf-head/x86_64-unknown-none/release/vmm_smoke
+sha256=e1dba958256d15171ef10562986bd0f8137df2f89bf4f5bc3145e6cdc4ee22f8
+PT_LOAD=[('0x400000', '0xa1000', '0xa1000', 161), ('0x4a1000', '0x10c98', '0x10c98', 17), ('0x4b2000', '0xab88', '0xab88', 11)]
+load-pages=189 stack-pages=18 DDENV-pages=1 demand=208
+live-span=3888..4096 capacity=208 fits=True
+PT_LOAD-delta=0

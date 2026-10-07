@@ -512,13 +512,14 @@ impl Ap {
                             let _ = vcpu_reg_write(cap, VCPU_REG_RDX, value >> 32);
                         }
                     }
-                    con::MsrWrite::Swallow => {
+                    // F-ENUM-4: match the BSP's zero/drop fallback
+                    // when the native syscall MSR bitmap is absent.
+                    con::MsrWrite::Swallow | con::MsrWrite::Unsupported => {
                         if !con::msr_is_write(p0) {
                             let _ = vcpu_reg_write(cap, VCPU_REG_RAX, 0);
                             let _ = vcpu_reg_write(cap, VCPU_REG_RDX, 0);
                         }
                     }
-                    con::MsrWrite::Unsupported => self.stop("unhandled-AP-MSR"),
                 }
             }
             VCPU_RUN_EXIT_EPT_VIOLATION | VCPU_RUN_EXIT_NPF => {

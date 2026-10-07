@@ -11848,6 +11848,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_exp_irq",      /* Re-aim (exp-irq): this lane's mod admitted sorted */
         "r_ext_cap_rights",
         "r_ext_cfgspace", /* EXT-CFGSPACE: sorted module admit */
+        "r_ext_cpuid_msr_policy", /* EXT-ENUM: sorted module admit */
         "r_ext_ept_correctness", /* EXT-EPT: bounded production evidence */
         "r_ext_event_injection", /* EXT-INJECTION: sorted production-proof admit */
         "r_ext_interrupt_correctness",
@@ -13051,6 +13052,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| exp-irq |",             /* Re-aim (exp-irq): this lane's ledger row admitted sorted */
         "| ext-cap-rights |",
         "| ext-cfgspace |", /* EXT-CFGSPACE: sorted row admit */
+        "| ext-cpuid-msr |", /* EXT-ENUM: sorted row admit */
         "| ext-ept-correctness |", /* EXT-EPT: pair-adjacent sorted row */
         "| ext-event-injection |", /* EXT-INJECTION: paired row admit */
         "| ext-interrupt-correctness |",
@@ -27562,3 +27564,8 @@ pub mod r_rev_w25_quotactl;
 // reader carries the successor_admits hatch.
 /* Re-aim (corr-w25-bpf): this lane's END decl */
 pub mod r_corr_w25_bpf;
+
+// EXT-ENUM: CPUID/MSR production products on the existing ext BFS.
+// F-ENUM-6 APIC/IRQ overlap retained; ZERO kernel/src/shared/libveridian.
+// TRACK-U +1 END row; source identity and disjoint carrier-arm scope pins.
+pub mod r_ext_cpuid_msr_policy;

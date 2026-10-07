@@ -636,16 +636,12 @@ pub fn cpuid_result(leaf: u32, _subleaf: u32) -> (u64, u64, u64, u64) {
             // roundup-by-alignment math folds to kzalloc(0) → the
             // fortify memset panic (w9-native-halt-console bound).
             let ebx: u64 = (1 << 16) | (8 << 8);
-            // EDX: FPU VME DE PSE TSC MSR PAE MCE CX8 APIC SEP MTRR PGE
-            // MCA CMOV PAT CLFLUSH MMX FXSR SSE SSE2 — a warm baseline.
-            let edx: u64 = (1 << 0) | (1 << 3) | (1 << 4) | (1 << 5) | (1 << 6)
-                | (1 << 7) | (1 << 8) | (1 << 9) | (1 << 11) | (1 << 12)
-                | (1 << 13) | (1 << 14) | (1 << 15) | (1 << 16) | (1 << 19)
-                | (1 << 23) | (1 << 24) | (1 << 25) | (1 << 26);
+            // EXT-ENUM F-5: MCE/MCA/MTRR/PAT have only zero/drop MSR
+            // replies on this dispatcher, so they are not advertised.
+            let edx = super::enumeration::LEAF1_EDX;
             // ECX: SSE3 PCLMUL SSSE3 SSE4.1 SSE4.2 MOVBE POPCNT x2APIC
             // TSCD — modest and all-emulable.
-            let ecx: u64 = (1 << 0) | (1 << 1) | (1 << 9) | (1 << 19) | (1 << 20)
-                | (1 << 22) | (1 << 23) | (1 << 24) | (1 << 21);
+            let ecx = super::enumeration::LEAF1_ECX;
             (1, ebx, ecx, edx)
         }
         4 => {
@@ -658,7 +654,7 @@ pub fn cpuid_result(leaf: u32, _subleaf: u32) -> (u64, u64, u64, u64) {
             }
         }
 
-        7 => {
+        7 if _subleaf == 0 => {
             // EBX: FSGSBASE BMI1 BMI2 SMEP — the kernel probes these
             // for the low-level feature word. INVPCID stays out of
             // the advertised word (the carrier has no INVPCID
@@ -668,7 +664,7 @@ pub fn cpuid_result(leaf: u32, _subleaf: u32) -> (u64, u64, u64, u64) {
             // expose PCID, so INVPCID must not appear either (the w9
             // native_halt park was that early invpcid_flush_all #UD →
             // early_idt, halting with IF=0 before trap_init).
-            (0, (1 << 0) | (1 << 3) | (1 << 7) | (1 << 8), 0, 0)
+            (0, super::enumeration::LEAF7_EBX, 0, 0)
         }
         0x15 => {
             // Nominal TSC frequency: crystal Hz × numerator /
@@ -696,8 +692,7 @@ pub fn cpuid_result(leaf: u32, _subleaf: u32) -> (u64, u64, u64, u64) {
             // `Code: ... <0f> 01 f9 ...`, "Attempted to kill init").
             // With the bit clear the alternatives stay on `rdtsc`,
             // which exits cleanly.
-            let edx: u64 = (1 << 11) | (1 << 20) | (1 << 29)
-                | (1 << 0) | (1 << 8) | (1 << 26);
+            let edx = super::enumeration::EXT1_EDX;
             (0, 0, 0, edx)
         }
         0x8000_0002..=0x8000_0004 => {
@@ -716,7 +711,7 @@ pub fn cpuid_result(leaf: u32, _subleaf: u32) -> (u64, u64, u64, u64) {
         }
         0x8000_0006 => (0, 0, 0x0400_0840, 0), // L2: 1 MB, 8-way, 64B line.
         0x8000_0007 => (0, 0, 0, 1 << 8),      // EDX bit 8 — invariant TSC.
-        0x8000_0008 => (0x0000_3028, 0, 0, 0), // phys 48 / virt 40.
+        0x8000_0008 => (0x0000_3028, 0, 0, 0), // phys 40 / virt 48 (SPEC-ENUM-2).
         _ => (0, 0, 0, 0),
     }
 }
