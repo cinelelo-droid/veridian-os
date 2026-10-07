@@ -1,0 +1,39 @@
+== v6.6 kernel/sched/membarrier.c dispatch audit ==
+fetched: torvalds/linux v6.6 kernel/sched/membarrier.c
+
+-- dispatch arms (do_sys_membarrier) --
+flags!=0 && cmd not RSEQ -> -EINVAL   (default arm, every cmd except RSEQ/FLAG_CPU)
+flags==0 -> cpu_id forced -1 (cpu_id silently ignored without FLAG_CPU)
+
+-- GLOBAL_EXPEDITED: NO READY gate --
+membarrier_global_expedited() iterates cpu_online_mask, IPIs rqs carrying the mm; unregistered caller -> 0.
+  (man page's -EPERM shape is the private family's; the lane's real-kernel correction is TRUE in source)
+
+-- private doors (PEXP/PSC/RSEQ): per-door READY-bit gate --
+membarrier_private_expedited(flags, cpu_id):
+  if (!(mm->membarrier_state & ready_bit)) -> -EPERM
+  if (flags != MEMBARRIER_FLAG_SYNC_CORE &&
+      (atomic_read(&mm->mm_users) == 1 || num_online_cpus() == 1)) return 0;   <-- EARLY RETURN
+  if (cpu_id >= nr_cpu_ids || !cpu_online(cpu_id)) goto out;   <-- bad-cpu silent no-op
+  out: return 0;
+
+-- SYNC_CORE skips the single-mm/UP early return --
+  flags==MEMBARRIER_FLAG_SYNC_CORE -> full path even mm_users==1:
+  tmpmask = runqueues carrying this mm; on_each_cpu_mask(tmpmask, ipi_sync_core) incl self.
+
+-- REGISTER_* : already-registered -> 0 (idempotent; ready_state bit set -> early return 0)
+-- GET_REGISTRATIONS: returns mm->membarrier_state & (4|16|64|256) = REGISTER_* mask -> 340
+-- QUERY: returns MEMBARRIER_CMD_ALL = 0x3ff = 1023 (bit9 GETREG joined uapi at v6.3,
+   commit 544a4f2ecd45 sched/membarrier: Introduce MEMBARRIER_CMD_GET_REGISTRATIONS,
+   kernelnewbies Linux_6.3 changelog) -- NOT 6.4 as uart.h:18 records
+
+== F-W25MB-REV-1 evidence: rqc rides the early return ==
+persona: rqc calls at init.c :544 (FLAG_CPU,cpu=0) and :546 (FLAG_CPU,cpu=9999)
+clone happens later at ord :587-:606 (CLONE_VM+CHILD_CLEARTID) -> mm_users==1 at rqc time
+num_online_cpus()==2 on the --smp 2 guest -> the early return predicate is mm_users==1
+=> both rqc calls return 0 via the early return BEFORE cpu_id is consulted;
+   the bad-cpu 'goto out' no-op path is never reached in guest OR host probe
+   (probe is single-threaded on 6.8.0-1061-aws -- same early return).
+wire rc=0/bc=0 is consistent with BOTH mechanisms; the named mechanism is unexercised.
+likewise pxe/rqx 'register -> 0' outcomes ride the early return; only sxs (SYNC_CORE
+flag) exercises the real expedited path pre-ord, and ord post-clone (mm_users==2).

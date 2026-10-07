@@ -1,0 +1,10 @@
+== pack determinism rerun on merged tip 14f74b26f (worktree /tmp/w25mbrev-head) ==
+invocation: bash tools/linux-guest/pack-w25-membarrier-initramfs.sh /tmp/w25mbrev-head-initramfs.cpio
+
+emitted init sha256:
+  e5a8a7826e4d7c45370dd471312d0257b0d748de0300d5092191bbedc7149e3d  /tmp/w25mbrev-head/target/w25-membarrier-initramfs/init
+cpio sha256:
+  a12006b9bf95308a561e897d14d2fbd6c7dea18604ab70dec5a18afd54e22f9b  /tmp/w25mbrev-head-initramfs.cpio
+listing: dev proc sys init dev/console dev/null dev/ttyS0 dev/zero (33 blocks, 16896 B)
+
+VERDICT: byte-exact vs the lane-recorded init sha e5a8a782.. + cpio sha a12006b9..
