@@ -1945,3 +1945,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # paired-suite tails -- see kernel/logs/corr-w25-handle-at/).
 !kernel/logs/corr-w25-handle-at/**/*.log
 !kernel/logs/corr-w25-handle-at/**/*.txt
+
+# w25-iommu2-fixes lane gate logs (paired suite tails +
+# attribution comms + products tail) under
+# kernel/logs/w25-iommu2-fixes/.
+!kernel/logs/w25-iommu2-fixes/**/*.log
+!kernel/logs/w25-iommu2-fixes/**/*.txt

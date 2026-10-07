@@ -12503,6 +12503,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_handle_at", /* Re-aim (w25-handle-at): this lane's pin mod admitted sorted */
         "r_w25_inotify", /* Re-aim (w25-inotify): this lane's pin mod admitted sorted */
         "r_w25_io_uring", /* Re-aim (w25-io-uring): this lane's pin mod admitted sorted */
+        "r_w25_iommu2_fixes", /* Re-aim (w25-iommu2-fixes): this lane's pin mod admitted sorted */
         "r_w25_ipv6", /* Re-aim (w25-ipv6): this lane's pin mod admitted sorted */
         "r_w25_irq_delivery_fixes", /* Re-aim (w25-irq-delivery-fixes): this lane's pin mod admitted sorted */
         "r_w25_itimer", /* Re-aim (w25-itimer): this lane's pin mod admitted sorted */
@@ -13578,6 +13579,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-io-uring |", /* Re-aim (w25-io-uring): this lane's ledger row admitted sorted */
         "| w25-io-uring-rev |", /* Re-aim (rev-w25-io-uring): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-io-uring |", /* Re-aim (corr-w25-io-uring): corr ledger row admitted sorted (pair-adjacent to the review row) */
+        "| w25-iommu2-fixes |", /* Re-aim (w25-iommu2-fixes): this lane's ledger row admitted sorted */
         "| w25-ipv6 |", /* Re-aim (w25-ipv6): this lane's ledger row admitted sorted */
         "| w25-ipv6-rev |", /* Re-aim (rev-w25-ipv6): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-ipv6 |", /* Re-aim (corr-w25-ipv6): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -27192,3 +27194,22 @@ pub mod r_w25_mincore;
 // successor_admits hatch.
 /* Re-aim (corr-w25-handle-at): this lane's END decl */
 pub mod r_corr_w25_handle_at;
+
+// Lane `w25-iommu2-fixes`: implements the one defect the
+// ext-iommu-dma formal lane proved with a production-
+// executed witness (docs/tracku/EXT_IOMMU_DMA_CORRECTNESS.md
+// F-IOMMU-2): kernel/src/iommu/intel_vtd.rs's
+// map_domain_page now encodes the caller's read bit
+// verbatim instead of hardwiring `true` -- a W-only DMA
+// request lands a W-only SLPT leaf (architected; CAP.ZLR
+// decodes in intel_encoding.rs), and a device read through
+// it faults instead of moving data. kernel/src bytes
+// limited to intel_vtd.rs; records/test-domain everywhere
+// else. Doc docs/tracku/W25_IOMMU2_FIXES.md; sidecar
+// kernel/logs/solo-integration/w25-iommu2-fixes.cmd.txt;
+// pins kernel/tests/r01a-host/src/r_w25_iommu2_fixes.rs;
+// TRACK-U +1 END row | w25-iommu2-fixes |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (w25-iommu2-fixes): this lane's END decl */
+pub mod r_w25_iommu2_fixes;

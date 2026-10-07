@@ -734,12 +734,13 @@ unsafe fn slpt_leaf_existing(root: PhysAddr, iova: u64, aw: u8) -> Option<*mut u
 
 /// Program one 4 KiB second-level mapping (leaf PTE).
 ///
-/// Phase 26.6 (F-20): a VT-d SLPT leaf carries only R and W permission
-/// bits — write-without-read is inexpressible in hardware (the W bit
-/// has no meaning on a non-present/non-readable leaf; Linux maps the
-/// same way). `read: true` is therefore hardwired in the leaf encoding
-/// and a `perms` of write-only lands as read+write. This documents the
-/// constraint; it is not a behavior change.
+/// F-IOMMU-2 (w25-iommu2-fixes): a VT-d SLPT leaf carries independent
+/// R/W permission bits; the entry is present while either bit is set,
+/// so a W-only leaf is architected (CAP.ZLR describes zero-length reads
+/// on write-only pages -- `intel_encoding::cap_zlr` decodes it; SPR28
+/// errata concern device reads, never the granted mask). The requested
+/// mask is preserved verbatim -- Phase-26.6 F-20's W-only-inexpressible
+/// premise retracted; an empty request encodes a not-present leaf.
 #[cfg(feature = "iommu-program")]
 fn map_domain_page(
     manager: &mut IommuManager,
@@ -751,7 +752,7 @@ fn map_domain_page(
 ) -> Result<(), IommuError> {
     // SAFETY: callee contract -- `slpt_leaf` returns a leaf slot inside PMM-owned table pages.
     let leaf = unsafe { slpt_leaf(manager, root, iova.0, aw)? };
-    let entry = encode_slpt_leaf_entry(hpa.0, true, perms.write);
+    let entry = encode_slpt_leaf_entry(hpa.0, perms.read, perms.write);
     // SAFETY: `leaf` names the window/frame mapped or bounded above.
     unsafe { core::ptr::write_volatile(leaf, entry) };
     #[cfg(feature = "storage-d1")]
