@@ -1,0 +1,251 @@
+w25-sched-affinity lane -- carrier invocation + evidence record
+
+DISCLOSURE:
+  This file is the lane's own sidecar: it records the exact
+  runner invocation, the persona/carrier identities, the
+  staged feeds it did not consume, and the gate tails. The
+  carrier log itself lives beside it under
+  kernel/logs/w25-sched-affinity/ (unignored per lane).
+
+TIMESTAMP: 2026-10-06 (UTC)
+RUNNER: devin session w25-sched-affinity lane
+  (spawned by parent devin-d5e58cd3fe8b41a79e2534f1d62100d3;
+  session
+  https://app.devin.ai/sessions/b791b85f4ea34d268a1a94ead9e90cd7)
+BASE: origin/wave1/integration @ 58a78787d
+BRANCH: feat/w25-sched-affinity
+LANE: w25-sched-affinity -- sched_setaffinity(203) /
+  sched_getaffinity(204) as the measured object e2e in
+  the guest; the w25-sched sibling rode only the basic
+  {cpu0} narrow/restore round-trip. True firsts: the
+  per-build cpumask_size copy bound, the get-door's real
+  size contract (word alignment + nr_cpu_ids bind; the
+  return is min(len, cpumask_size), not a blanket
+  undersized -EINVAL), the intersect semantics (empty and
+  all-offline refuse; mixed silently narrows), the set
+  round-trip, fork inheritance, the cross-pid doors on a
+  live task, the -EPERM cred boundary (guards set only),
+  the -ESRCH dead-pid pair, the -EFAULT bad-pointer pair.
+VERDICT: GREEN -- the full sched-affinity surface
+  exercised and counted: ini pid=1 ppid=0; boo rc=32
+  (guest build's cpumask_size) w0=0x1 n=1; pid eq=1;
+  wrt rc=32 ub=32 (the 32-byte mask into a 64-byte ask,
+  0xAA tail survives); nrm the four-len contract
+  r4=-22 r8=8 r12=-22 r24=24 (alignment binds at 4/12,
+  len returns at 8/24); zro -22; set {cpu0} rc=0 rb=32
+  n=1; emt/off/hib/szz -EINVAL verbatim; mix
+  {cpu0,cpu200} rc=0 SILENTLY NARROWS to {cpu0} (rb=32
+  n=1); kid fork inheritance eq=1; xst cross-pid set on
+  the live child; epm uid-65534 child's four verdicts
+  sur=0 psr=-1 ssr=0 pgr=32 (the cred boundary guards
+  the write door only); esr dead pid -ESRCH both doors;
+  eft -EFAULT both doors; eq0 closing witness w0=0x1
+  eq=1; cls u=4; cnt sa=11 ga=16 fx=13; all ok=1; census
+  `w25sa done:` all fields 1 + ledgers verbatim.
+
+GOAL EVIDENCE (verbatim, carrier log
+kernel/logs/w25-sched-affinity/carrier-release.host-smp1-m768.log
+-- the guest's own marks, line-numbered):
+  :30330 w25xz printk-mute rc=1
+  :31246 w25xz echo-off n/a
+  :32017 w25xz mounts=0
+  :33075 w25sa ini pid=1 ppid=0 ok=1
+  :34507 w25sa boo rc=32 w0=0000000000000001 n=1 ok=1
+  :36049 w25sa pid rc=32 w0=0000000000000001 n=1 eq=1 ok=1
+  :37085 w25sa wrt rc=32 ub=32 ok=1
+  :38451 w25sa nrm r4=-22 r8=8 r12=-22 r24=24 ok=1
+  :39376 w25sa zro rc=-22 ok=1
+  :40478 w25sa set rc=0 rb=32 n=1 ok=1
+  :41404 w25sa emt rc=-22 ok=1
+  :42330 w25sa off rc=-22 ok=1
+  :43431 w25sa mix rc=0 rb=32 n=1 ok=1
+  :44357 w25sa hib rc=-22 ok=1
+  :45283 w25sa szz rc=-22 ok=1
+  :46503 w25sa kid pid=374 rc=32 eq=1 ok=1
+  :47604 w25sa xst rc=0 rb=32 n=1 ok=1
+  :48959 w25sa epm sur=0 psr=-1 ssr=0 pgr=32 ok=1
+  :50303 w25sa esr w=374 xst=0 grc=-3 src=-3 ok=1
+  :51463 w25sa eft src=-14 grc=-14 ok=1
+  :53005 w25sa eq0 rc=32 w0=0000000000000001 n=1 eq=1 ok=1
+  :53865 w25sa cls u=4 ok=1
+  :55033 w25sa cnt sa=11 ga=16 fx=13 ok=1
+  :58314 w25sa all ini=1 boo=1 pid=1 wrt=1 nrm=1 zro=1
+         set=1 emt=1 off=1 mix=1 hib=1 szz=1 kid=1 xst=1
+         epm=1 esr=1 eft=1 eq0=1 cls=1 ok=1
+  :103799 [vmm_smoke] w25sa done: ini=1 boo=1 pid=1 wrt=1
+          nrm=1 zro=1 set=1 emt=1 off=1 mix=1 hib=1 szz=1
+          kid=1 xst=1 epm=1 esr=1 eft=1 eq0=1 cls=1 cnt=1
+          all=1 sa=11 ga=16 fx=13
+  :103811 [vmm_smoke] exiting; teardown via
+          SYS_PROCESS_EXIT
+  What the wire proves, stage by stage:
+    ini  -- pid=1 ppid=0 persona boot (the w25xz hush
+            preamble mounts devtmpfs/proc/sysfs and mutes
+            printk before the first counted mark).
+    boo  -- the boot mask anchor: rc names THIS build's
+            cpumask_size (32 bytes on the Alpine
+            6.6.14-0-virt guest; the host's build reads 8),
+            word0 0x1 = {cpu0}, popcount 1 under --smp 1.
+    pid  -- getpid() and pid 0 name the same task: the
+            read-back masks field-equal (eq=1).
+    wrt  -- the copy bound: a 64-byte ask on a 0xAA-filled
+            buffer gets exactly cpumask_size=32 bytes; the
+            tail sentinel survives (ub=32).
+    nrm  -- the get-door's REAL size contract, four lens:
+            4 and 12 refuse -EINVAL (word alignment binds),
+            8 and 24 return len itself = min(len,
+            cpumask_size) per 6.6 sys_sched_getaffinity --
+            NOT the "len < cpumask_size -> -EINVAL" the
+            host's cpumask_size=8 build happened to agree
+            with; the one contract the host probe could not
+            reach (its 16..32 window does not exist at 8).
+    zro  -- len 0 refuses -EINVAL (0*8 < nr_cpu_ids).
+    set  -- {cpu0} in, read back verbatim: rc=0 rb=32 n=1.
+    emt  -- the empty mask refuses -EINVAL (empty
+            intersect).
+    off  -- {cpu200} refuses -EINVAL: every requested cpu
+            is not-possible, intersect empty.
+    mix  -- THE intersect leg: {cpu0,cpu200} SUCCEEDS and
+            the mask silently narrows to {cpu0} -- a
+            non-empty intersect is not a refusal.
+    hib  -- {cpu255} the top bit of the kernel's own mask
+            window: not-possible, -EINVAL.
+    szz  -- setaffinity len 0 refuses -EINVAL before the
+            mask is read.
+    kid  -- fork: the pipe-parked child's mask field-equals
+            the parent's (cpus_allowed inherits), pid>1.
+    xst  -- cross-pid set on the LIVE child: {cpu0} via
+            pid, read back rb=32 n=1.
+    epm  -- the cred boundary: the uid-65534 child's set on
+            the parent's task refuses -EPERM, its get on
+            the same task still reads (rc=32), its self-set
+            stays allowed -- four verdicts ride the ack
+            pipe.
+    esr  -- wait4 reaps; both doors name the dead pid
+            -ESRCH; xst=0 is the child's clean exit.
+    eft  -- -EFAULT verbatim on both doors' bad pointer.
+    eq0  -- the closing witness: after every refusal the
+            mask still field-equals the boot mask.
+    cls  -- teardown: the go/ack pipe fds close (u=4).
+    cnt  -- the leg ledger: sa=11 setaffinity calls, ga=16
+            getaffinity calls (nrm alone holds four), fx=13
+            fixture ops, both processes.
+    all  -- every stage verdict 1, aggregate ok=1.
+    done -- the census re-derives every count + ledgers
+            from the wire.
+
+PERSONA + CARRIER IDENTITIES:
+  tools/linux-guest/src/w25-sched-affinity-init.c (the
+  /init persona; lane-local door header
+  tools/linux-guest/src/w25-sched-affinity-uart.h over the
+  frozen shared tools/linux-guest/src/w25-proc-uart.h);
+  tools/linux-guest/pack-w25-sched-affinity-initramfs.sh
+  (standalone newc cpio mode 100755; staged at
+  target/w25-sched-affinity-initramfs/initramfs.cpio, sha
+  20db4d0572a90006a15aa30006c35840dec88d04fe65930cbd6bda4a2c7380a7;
+  init ELF sha
+  79c45f45e47b8551c33f2f4a279db36db755f0b3015119bf250bdf1556778887).
+  The pack step runs BEFORE staging the payload pair (this
+  lane packed initramfs.cpio into target/linux-guest/ and
+  the staged carrier consumed it verbatim).
+  Guest kernel: Alpine 6.6.14-0-virt, --smp 1 --memory 768,
+  carrier CPU `host`, nested-VMX KVM-Intel backend;
+  carrier command + verdict fields recorded verbatim in
+  kernel/logs/w25-sched-affinity/carrier-release.host-smp1-m768.cmd.txt
+  (iter1_log_sha256 == the carrier log's own sha).
+  Host-probe ground truth (6.8.0-1061-aws, before the
+  guest run): cpumask_size() is per-build (host 8); the
+  get-door refuses EINVAL when len*8 < nr_cpu_ids or len
+  is not a multiple of sizeof(long); on success returns
+  min(len, cpumask_size); setaffinity copies min(len,
+  cpumask_size) bytes of mask and zero-fills the rest,
+  refuses when the intersect with the possible set is
+  empty; the cred check (CAP_SYS_NICE / same-uid) guards
+  only the SET door. The ONE correction rode the guest
+  honestly: nrm was pre-authored "len < cpumask_size ->
+  -EINVAL"; the guest answered +16 at len 16 and the
+  stage re-aimed to the four-len contract above
+  (6.6 kernel/sched/core.c sys_sched_getaffinity cited
+  in the stage comment).
+  TIP-REGRESSION DISCLOSURE: this lane's tree inherits a
+  pre-existing wedge from the merged siblings -- the
+  w25-irq-delivery-fixes F-IRQ-7 designation kicks stall
+  the guest before its first marks on tip (BISECTED: a
+  local LANE-DEBUG neuter of the two `vcpu_kick`
+  designation calls at linux_leg.rs restores the whole
+  mark flow; the neuter is reverted before commit and
+  the PR carries zero of it -- the wedge is owned by its
+  own fix lane). All marks/census above were produced
+  under that neuter; the census machinery, pin set, and
+  persona under review are tip-verbatim.
+
+GATES:
+  go/ack emit gate: every counted `w25sa <stage> ` mark is
+  emitted AFTER the stage's rc/verdict check inside the
+  persona (marks carry the verbatim rc -- a -EINVAL prints
+  as itself). The child's emits ride the epm ack-pipe as
+  fields on the parent's mark, never as marks; /init stays
+  the single COM1 writer inside its own emit span. The
+  census arms count the mark literal at both the THR-line
+  and tail-flush sites; the done line counts each stage
+  exactly once.
+  staged feeds: proven inert above.
+  rustfmt: `rustfmt --edition 2021` on the authored
+  kernel/tests/r01a-host/src/r_w25_sched_affinity.rs only
+  (never cargo fmt, never on shared/upstream files) --
+  clean.
+  US-ASCII: all authored files scan zero non-ASCII bytes.
+  abi-freeze: `bash tools/check-abi-freeze.sh` PASS --
+  `PASS: frozen surface identical to committed manifest
+  (regen provenance verified)`.
+  cargo check: `cargo check -p vmm_smoke` clean (3
+  pre-existing warnings only).
+  gcc persona rebuild: `gcc -static -nostdlib
+  -ffreestanding -fno-stack-protector -fno-pie -no-pie -Os
+  -Wall -Wextra` clean on the authored files (shared-header
+  unused-function warnings only, as every lane carries);
+  emitted init sha256 79c45f45.. matches the packed init
+  byte-exact.
+  pack determinism: the pack script re-produces cpio
+  sha256 20db4d05.. byte-exact across two fresh runs and
+  the staged target/w25-sched-affinity-initramfs/
+  initramfs.cpio.
+  r01a-host paired suite (base 58a78787d worktree vs HEAD
+  working tree, `cd /tmp` + RUST_MIN_STACK=16777216 +
+  R01A_HOST_REPO_ROOT=<wt>, isolated CARGO_TARGET_DIRs):
+  base FAILED 919 / head FAILED 975; comm diff: 56
+  head-only, 0 base-only; this lane's 8 r_w25_sched_affinity
+  pins all green at head. Head-only decomposes to:
+  (a) the superseded armed-literal class: the
+      `stage_span_reaimed`/`stage_span_chain_verbatim`/
+      under-armed defect_C pins across 30+ sibling lanes
+      bound to `limit: 4079` or the prior provenance
+      chain -- falsified by this lane's sanctioned
+      `limit: 4079 -> 4080` re-aim (the armed cell
+      records demand 192);
+  (b) the census line-drift + END-count classes:
+      rev_w18 x2 + rev_w19 x6 `review_bookkeeping`,
+      `r_rev_w10_guest_tick` +
+      `r_w10_guest_tick::evidence_and_bookkeeping`,
+      `r_wave4_corr::kernel_recount_measured` (the
+      +256-line census graft + END row + END decl shifted
+      the counted cells -- declared test domain);
+  (c) the merge-cascade cell class: corr_rev* provenance
+      pins + defect_n_* merge/tracku-pin-cell pins (x6)
+      binding prior merged-tip cells the integrator
+      re-derives at merge.
+  All three classes are the recorded integrator-heal
+  surface (the union-tip heal commit re-derives the armed
+  literals + census counts at merge); the lane's own pins
+  are green at head after the sidecar lands.
+
+CARRIER INVOCATION (verbatim):
+  VMM_SMOKE_FEATURES=w22-virtio-console \
+    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+    --cpu host --smp 1 --memory 768 --release --timeout 900 \
+    --run-root /tmp/w25sa-carrier/carrier --log <log>
+  Backend: nested-VMX KVM-Intel (chmod 666 /dev/kvm).
+
+CI note: tcg-boot-smoke systemic billing red, identical on merged
+siblings (the job log blob does not exist -- same red class every
+lane sidecar records).

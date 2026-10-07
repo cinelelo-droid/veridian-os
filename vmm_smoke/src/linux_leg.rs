@@ -11331,6 +11331,25 @@ fn w25snd_dec_field(line: &str, name: &str) -> u64 {
     v
 }
 
+/// W25 (sched-affinity): parse `name=<decimal>` out of a
+/// census mark line (the persona's verbatim ledger fields);
+/// 0 when the field is absent. Same shape as
+/// w25tx_dec_field, kept lane-local so each lane's machinery
+/// pins stay independent.
+fn w25sa_dec_field(line: &str, name: &str) -> u64 {
+    let bytes = line.as_bytes();
+    let Some(off) = line.find(name) else {
+        return 0;
+    };
+    let mut v = 0u64;
+    let mut i = off + name.len();
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        v = v * 10 + (bytes[i] - b'0') as u64;
+        i += 1;
+    }
+    v
+}
+
 /// The run leg: returns after the guest halts/shuts down, the bound
 /// trips, or the count of named wedge exits crosses their caps.
 /// F-IRQ-7 (corr-w25-irq-delivery-fixes): the designate-kick's cptr
@@ -14434,6 +14453,37 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25tx_sx = 0u64;
     let mut w25tx_dr = 0u64;
     let mut w25tx_mt = 0u64;
+    // W25 (sched-affinity): the persona's stage marks
+    // (`w25sa <stage>`) -- every mark emits AFTER its own rc
+    // check, so no fail-mark exclusion exists. Declaration
+    // order is wire order; a stuck zero is a stage the wire
+    // never saw.
+    let mut w25sa_ini = 0u64;
+    let mut w25sa_boo = 0u64;
+    let mut w25sa_pid = 0u64;
+    let mut w25sa_wrt = 0u64;
+    let mut w25sa_nrm = 0u64;
+    let mut w25sa_zro = 0u64;
+    let mut w25sa_set = 0u64;
+    let mut w25sa_emt = 0u64;
+    let mut w25sa_off = 0u64;
+    let mut w25sa_mix = 0u64;
+    let mut w25sa_hib = 0u64;
+    let mut w25sa_szz = 0u64;
+    let mut w25sa_kid = 0u64;
+    let mut w25sa_xst = 0u64;
+    let mut w25sa_epm = 0u64;
+    let mut w25sa_esr = 0u64;
+    let mut w25sa_eft = 0u64;
+    let mut w25sa_eq0 = 0u64;
+    let mut w25sa_cls = 0u64;
+    let mut w25sa_cnt = 0u64;
+    let mut w25sa_all = 0u64;
+    // The cnt mark's sa=/ga=/fx= fields accumulated
+    // verbatim -- the persona's per-call ledger.
+    let mut w25sa_sa = 0u64;
+    let mut w25sa_ga = 0u64;
+    let mut w25sa_fx = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -20092,6 +20142,76 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                             w25snd_all += 1;
                                         }
 
+                                        // W25 (sched-affinity): the persona's stage marks
+                                        // (`w25sa <stage>`), THR-line arm -- every mark
+                                        // emits after its own rc check, so no fail-mark
+                                        // exclusion exists.
+                                        if uart.line(n).contains("w25sa ini ") {
+                                            w25sa_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25sa boo ") {
+                                            w25sa_boo += 1;
+                                        }
+                                        if uart.line(n).contains("w25sa pid ") {
+                                            w25sa_pid += 1;
+                                        }
+                                        if uart.line(n).contains("w25sa wrt ") {
+                                            w25sa_wrt += 1;
+                                        }
+                                        if uart.line(n).contains("w25sa nrm ") {
+                                            w25sa_nrm += 1;
+                                        }
+                                        if uart.line(n).contains("w25sa zro ") {
+                                            w25sa_zro += 1;
+                                        }
+                                        if uart.line(n).contains("w25sa set ") {
+                                            w25sa_set += 1;
+                                        }
+                                        if uart.line(n).contains("w25sa emt ") {
+                                            w25sa_emt += 1;
+                                        }
+                                        if uart.line(n).contains("w25sa off ") {
+                                            w25sa_off += 1;
+                                        }
+                                        if uart.line(n).contains("w25sa mix ") {
+                                            w25sa_mix += 1;
+                                        }
+                                        if uart.line(n).contains("w25sa hib ") {
+                                            w25sa_hib += 1;
+                                        }
+                                        if uart.line(n).contains("w25sa szz ") {
+                                            w25sa_szz += 1;
+                                        }
+                                        if uart.line(n).contains("w25sa kid ") {
+                                            w25sa_kid += 1;
+                                        }
+                                        if uart.line(n).contains("w25sa xst ") {
+                                            w25sa_xst += 1;
+                                        }
+                                        if uart.line(n).contains("w25sa epm ") {
+                                            w25sa_epm += 1;
+                                        }
+                                        if uart.line(n).contains("w25sa esr ") {
+                                            w25sa_esr += 1;
+                                        }
+                                        if uart.line(n).contains("w25sa eft ") {
+                                            w25sa_eft += 1;
+                                        }
+                                        if uart.line(n).contains("w25sa eq0 ") {
+                                            w25sa_eq0 += 1;
+                                        }
+                                        if uart.line(n).contains("w25sa cls ") {
+                                            w25sa_cls += 1;
+                                        }
+                                        if uart.line(n).contains("w25sa cnt ") {
+                                            w25sa_cnt += 1;
+                                            w25sa_sa += w25sa_dec_field(uart.line(n), " sa=");
+                                            w25sa_ga += w25sa_dec_field(uart.line(n), " ga=");
+                                            w25sa_fx += w25sa_dec_field(uart.line(n), " fx=");
+                                        }
+                                        if uart.line(n).contains("w25sa all ") {
+                                            w25sa_all += 1;
+                                        }
                                         print("[guest] ");
                                         print(uart.line(n));
                                         if !uart.line(n).ends_with('\n') {
@@ -26629,6 +26749,76 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25tx all ") {
             w25tx_all += 1;
         }
+        // W25 (sched-affinity): the persona's stage marks
+        // (`w25sa <stage>`), tail-flush mirror of the THR-line
+        // arm -- every mark emits after its own rc check, so
+        // no fail-mark exclusion exists.
+        if uart.line(uart.pending()).contains("w25sa ini ") {
+            w25sa_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sa boo ") {
+            w25sa_boo += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sa pid ") {
+            w25sa_pid += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sa wrt ") {
+            w25sa_wrt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sa nrm ") {
+            w25sa_nrm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sa zro ") {
+            w25sa_zro += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sa set ") {
+            w25sa_set += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sa emt ") {
+            w25sa_emt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sa off ") {
+            w25sa_off += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sa mix ") {
+            w25sa_mix += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sa hib ") {
+            w25sa_hib += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sa szz ") {
+            w25sa_szz += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sa kid ") {
+            w25sa_kid += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sa xst ") {
+            w25sa_xst += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sa epm ") {
+            w25sa_epm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sa esr ") {
+            w25sa_esr += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sa eft ") {
+            w25sa_eft += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sa eq0 ") {
+            w25sa_eq0 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sa cls ") {
+            w25sa_cls += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sa cnt ") {
+            w25sa_cnt += 1;
+            w25sa_sa += w25sa_dec_field(uart.line(uart.pending()), " sa=");
+            w25sa_ga += w25sa_dec_field(uart.line(uart.pending()), " ga=");
+            w25sa_fx += w25sa_dec_field(uart.line(uart.pending()), " fx=");
+        }
+        if uart.line(uart.pending()).contains("w25sa all ") {
+            w25sa_all += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -30023,6 +30213,72 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print("\n");
 
 
+
+    // W25 (sched-affinity) census: the UART-carried stage
+    // ledger -- the identity probes (ini the persona, boo
+    // the boot mask anchor, pid the self-vs-0 field-equal),
+    // the copy bound (wrt the sentinel-tail write limit,
+    // nrm the undersized refusal, zro the zero-size), the
+    // set round-trip (set), the intersect semantics (emt
+    // the empty mask, off the all-offline mask, mix the
+    // narrowing non-empty intersect, hib the top-bit, szz
+    // the zero-size set), the fixture arc (kid fork
+    // inheritance, xst the cross-pid set+read, epm the
+    // -EPERM boundary vs readable get, esr the reaped
+    // -ESRCH pair), the fault refusal (eft), the untouched
+    // closing witness (eq0), the teardown (cls), the call
+    // ledger (cnt, with the sa/ga/fx fields accumulated
+    // verbatim), and the aggregate. A zero is a stage the
+    // wire never saw.
+    print("[vmm_smoke] w25sa done: ini=");
+    print_u64(w25sa_ini);
+    print(" boo=");
+    print_u64(w25sa_boo);
+    print(" pid=");
+    print_u64(w25sa_pid);
+    print(" wrt=");
+    print_u64(w25sa_wrt);
+    print(" nrm=");
+    print_u64(w25sa_nrm);
+    print(" zro=");
+    print_u64(w25sa_zro);
+    print(" set=");
+    print_u64(w25sa_set);
+    print(" emt=");
+    print_u64(w25sa_emt);
+    print(" off=");
+    print_u64(w25sa_off);
+    print(" mix=");
+    print_u64(w25sa_mix);
+    print(" hib=");
+    print_u64(w25sa_hib);
+    print(" szz=");
+    print_u64(w25sa_szz);
+    print(" kid=");
+    print_u64(w25sa_kid);
+    print(" xst=");
+    print_u64(w25sa_xst);
+    print(" epm=");
+    print_u64(w25sa_epm);
+    print(" esr=");
+    print_u64(w25sa_esr);
+    print(" eft=");
+    print_u64(w25sa_eft);
+    print(" eq0=");
+    print_u64(w25sa_eq0);
+    print(" cls=");
+    print_u64(w25sa_cls);
+    print(" cnt=");
+    print_u64(w25sa_cnt);
+    print(" all=");
+    print_u64(w25sa_all);
+    print(" sa=");
+    print_u64(w25sa_sa);
+    print(" ga=");
+    print_u64(w25sa_ga);
+    print(" fx=");
+    print_u64(w25sa_fx);
+    print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged
     // errno-band return a live frame carried (nr=MAX means none

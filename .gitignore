@@ -1846,6 +1846,7 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w25-irq-delivery-fixes/**/*.log
 !kernel/logs/w25-irq-delivery-fixes/**/*.txt
 
+
 # rev-w25-statx review evidence (mark slices + source audit +
 # host probe + pack re-run + stage-span measure + suite comms);
 # see kernel/logs/rev-w25-statx/.
@@ -1863,3 +1864,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # under kernel/logs/rev-w25-sendfile/.
 !kernel/logs/rev-w25-sendfile/**/*.log
 !kernel/logs/rev-w25-sendfile/**/*.txt
+
+# w25-sched-affinity lane's carrier + gate logs (see
+# kernel/logs/w25-sched-affinity/).
+!kernel/logs/w25-sched-affinity/**/*.log
+!kernel/logs/w25-sched-affinity/**/*.txt
