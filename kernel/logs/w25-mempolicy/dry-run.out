@@ -1,0 +1,46 @@
+veridian-ldd guest: w25xz printk-mute rc=1
+veridian-ldd guest: w25xz echo-off rc=0
+veridian-ldd guest: w25xz mounts=5
+veridian-ldd guest: w25mp ini pid=1 ppid=0 ok=1
+veridian-ldd guest: w25mp gpd rc=0 m0=00000001 m3=ffffffff ok=1
+veridian-ldd guest: w25mp gdf rc=0 pol=0 m0=00000000 ok=1
+veridian-ldd guest: w25mp gdn rc=-22 ok=1
+veridian-ldd guest: w25mp gpa rc=0 pol=0 ok=1
+veridian-ldd guest: w25mp gpn rc=0 pol=0 ok=1
+veridian-ldd guest: w25mp gpu rc=-14 ok=1
+veridian-ldd guest: w25mp eai rc=-22 ok=1
+veridian-ldd guest: w25mp gpx rc=-22 ok=1
+veridian-ldd guest: w25mp gpe rc=-14 ok=1
+veridian-ldd guest: w25mp gnz rc=0 m0=ffffffff ok=1
+veridian-ldd guest: w25mp smp rc=0 pol=0 ok=1
+veridian-ldd guest: w25mp sml rc=0 pol=4 ok=1
+veridian-ldd guest: w25mp smb rc=0 pol=2 m0=00000001 ok=1
+veridian-ldd guest: w25mp spi rc=0 pol=1 ok=1
+veridian-ldd guest: w25mp sil rc=0 pol=3 ok=1
+veridian-ldd guest: w25mp sbl rc=-22 ok=1
+veridian-ldd guest: w25mp sdm rc=-22 ok=1
+veridian-ldd guest: w25mp lcm rc=-22 ok=1
+veridian-ldd guest: w25mp ile rc=-22 ok=1
+veridian-ldd guest: w25mp smn rc=0 pol=5 ok=1
+veridian-ldd guest: w25mp emn rc=-22 ok=1
+veridian-ldd guest: w25mp ems rc=0 ok=1
+veridian-ldd guest: w25mp emh rc=-22 ok=1
+veridian-ldd guest: w25mp ebm rc=-22 ok=1
+veridian-ldd guest: w25mp emx rc=-22 ok=1
+veridian-ldd guest: w25mp emz rc=-22 ok=1
+veridian-ldd guest: w25mp efu rc=-14 ok=1
+veridian-ldd guest: w25mp mbd rc=0 rb=0 m0=00000001 nd=0 ok=1
+veridian-ldd guest: w25mp mbp rc=0 pol=1 ok=1
+veridian-ldd guest: w25mp mbl rc=0 pol=4 ok=1
+veridian-ldd guest: w25mp mb0 rc=0 pol=0 ok=1
+veridian-ldd guest: w25mp mny rc=0 pol=5 ok=1
+veridian-ldd guest: w25mp ml0 rc=0 ok=1
+veridian-ldd guest: w25mp eba rc=-22 ok=1
+veridian-ldd guest: w25mp mbs rc=-14 ok=1
+veridian-ldd guest: w25mp mem rc=-22 ok=1
+veridian-ldd guest: w25mp mfl rc=-22 ok=1
+veridian-ldd guest: w25mp mmv rc=0 ok=1
+veridian-ldd guest: w25mp mef rc=-14 ok=1
+veridian-ldd guest: w25mp inh cp=2 cv=2 ch=1 ok=1
+veridian-ldd guest: w25mp cnt mp=22 sp=23 mb=15 ch=1 ok=1
+veridian-ldd guest: w25mp all ini gpd gdf gdn gpa gpn gpu eai gpx gpe gnz smp sml smb spi sil sbl sdm lcm ile smn emn ems emh ebm emx emz efu mbd mbp mbl mb0 mny ml0 eba mbs mem mfl mmv mef inh cnt ok=1

@@ -1,0 +1,280 @@
+w25-mempolicy host probe -- real-kernel verdicts for the
+mbind(2)/set_mempolicy(2)/get_mempolicy(2) doors (x86_64 nrs
+237/238/239, never called anywhere in the corpus).
+
+HOST: 6.8.0-1061-aws (uname -r), x86_64, CONFIG_NUMA=y, one
+NUMA node (node 0 only -- the degenerate single-node case).
+ENVELOPE: `sudo -n unshare -Urn /tmp/w25mp-probe{,2}` --
+passwordless sudo into a user+net namespace pair, the same
+privilege envelope the guest's pid-1 persona runs under modulo
+the guest being init-userns root (records the CAP_SYS_NICE
+divergence on MPOL_MF_MOVE_ALL honestly).
+
+METHOD: two -nostdlib static probes (raw syscall numbers,
+no libnuma -- glibc does not wrap these doors). Probes were
+written and run BEFORE the persona was authored; the persona
+drives at exactly these verdicts and the ENOSYS-family flag
+(the guest's buildroot 7.1.13 carries no CONFIG_NUMA -- all
+mempolicy internals absent from its kallsyms, see the lane
+doc) flips every expectation to -38 at runtime.
+
+Args are hand-built: nodemask = unsigned-long array pointer +
+maxnode in BITS (kernel get_nodes() decrements first -- the
+effective bit window is [0, maxnode-1), so mask{node0} needs
+maxnode >= 2 to read non-empty, measured below at emz).
+Modes MPOL_DEFAULT=0/MPOL_PREFERRED=1/MPOL_BIND=2/
+MPOL_INTERLEAVE=3/MPOL_LOCAL=4 (+mode flags
+MPOL_F_STATIC_NODES=1<<15/MPOL_F_RELATIVE_NODES=1<<14/
+MPOL_F_NUMA_BALANCING=1<<13); get_mempolicy flags
+MPOL_F_NODE=1/MPOL_F_ADDR=2/MPOL_F_MEMS_ALLOWED=4;
+mbind flags MPOL_MF_STRICT=1/MPOL_MF_MOVE=2/MPOL_MF_MOVE_ALL=4
+(bit 8 = MPOL_MF_LAZY is kernel-internal -- refused).
+
+=== probe 1 (primary verdict table) ===
+P ini rc=8915 ppid=8914
+P gpd rc=0 m0=0x0000000000000001 m1=0x0000000000000000
+P gdf rc=0 pol=0
+P gdn rc=-22 pol=-7
+P gnm rc=0 pol=0 m0=0x0000000000000000
+P mmap rc=0 p=0x00007e0d8967b000
+P gpa rc=0 pol=0
+P gpn rc=0 pol=0
+P gpu rc=-14 pol=-7
+P gpf rc=-22 pol=-7
+P gpb rc=-22 pol=-7
+P gpx rc=-22
+P gpe rc=-14
+P gnz rc=-22 m0=0x0000000000000000
+P smp rc=0
+P smp2 rc=0 pol=0
+P sml rc=0
+P sml2 rc=0 pol=4
+P smb rc=0
+P smb2 rc=0 pol=2 m0=0x0000000000000001
+P spi rc=0
+P spi2 rc=0 pol=1
+P spn rc=0
+P sil rc=0
+P sbl rc=-22
+P sbe rc=-22
+P sdm rc=-22
+P emn rc=-22
+P emh rc=-22
+P ems rc=0
+P emr rc=0
+P emn2 rc=0
+P ebm rc=-22
+P ebm2 rc=-22
+P emx rc=-22
+P emz rc=-22
+P efu rc=-14
+P rst rc=0
+P mbd rc=0
+P mbd2 rc=0 pol=2 m0=0x0000000000000001
+P mbd3 rc=0 pol=0
+P mbn rc=-14
+P mbs rc=-14
+P mbp rc=0
+P mbp2 rc=0 pol=1
+P mbl rc=0
+P mbl2 rc=0 pol=4
+P mbd0 rc=0
+P mbd0b rc=0 pol=0
+P mem rc=-22
+P mfl rc=-22
+P mmv rc=0
+P mma rc=-1
+P mef rc=-14
+P memx rc=-22
+P mba rc=-22
+P ml0 rc=0
+P inh rc=0 cpol=-4294967294 cvma=-4294967294
+P fin rc=0
+
+=== probe 2 (edge taxonomy + clean inheritance) ===
+P bn1 rc=-22
+P bmx1 rc=-22
+P ile rc=-22
+P lcm rc=-22
+P pf1 rc=-22
+P il1 rc=-22
+P bm01 rc=0
+P gpn0 rc=0
+P gpnm rc=0
+P gpw1 rc=0 m0=0xffffffffffffffff m1=0xffffffffffffffff
+P gpw33 rc=0 m0=0x0000000000000001 m1=0xffffffffffffffff
+P gpu0 rc=-14 pol=-7
+P gan rc=0 pol=0 m0=0x0000000000000000
+P mbp1 rc=-14
+P mbs1 rc=-14
+P mbs0 rc=0
+P mblz rc=0
+P mbbe rc=-22
+P mbms rc=0
+P mblz8 rc=-22
+P gstk rc=0 pol=0
+P gbss rc=0 pol=0
+P inh rc=12 cp=2 cv=2
+P fin rc=0
+
+=== verdict digest (host family = live NUMA, single node) ===
+get_mempolicy:
+  MEMS_ALLOWED        rc=0, mask{node0} (bit0 set) -- writes
+                      ceil((maxnode-1)/64) ulongs only
+                      (maxnode=1 writes NOTHING, rc=0; the
+                      untouched ulong keeps its caller bytes)
+  flags=0 (default)   rc=0 pol=MPOL_DEFAULT(0), nmask empty
+  F_NODE alone        rc=-EINVAL (F_NODE requires F_ADDR)
+  F_ADDR lane         rc=0 pol=0 (default policy over the vma)
+  F_NODE|F_ADDR       rc=0 pol=0 (node 0 on the single node)
+  F_ADDR unmapped     rc=-EFAULT
+  F_ADDR|MEMS_ALLOWED rc=-EINVAL (flag-combo refusal)
+  unknown flag bit    rc=-EINVAL
+  maxnode 1<<40       rc=-EINVAL
+  nmask EFAULT        rc=-EFAULT
+  policy=NULL/NULL    rc=0 (both outputs optional)
+set_mempolicy:
+  DEFAULT             rc=0 round-trip (pol reads 0 back)
+  LOCAL               rc=0, pol=4
+  BIND {node0}        rc=0, pol=2 + mask readback {node0}
+  PREFERRED {node0}   rc=0, pol=1
+  PREFERRED NULL      rc=0
+  INTERLEAVE {node0}  rc=0, pol=3
+  BIND NULL/empty     rc=-EINVAL x2 (BIND needs non-empty)
+  DEFAULT + mask      rc=-EINVAL
+  LOCAL + mask        rc=-EINVAL
+  INTERLEAVE empty    rc=-EINVAL
+  mode 5 (>= MPOL_MAX) rc=-EINVAL
+  mode 0x8000         rc=-EINVAL
+  STATIC|REL|BAL|BIND rc=0 x3 (the three mode flags legal;
+                      NUMA_BALANCING accepted on 6.8-aws)
+  BIND {node1}        rc=-EINVAL (beyond node_states[N_MEMORY])
+  BIND bit65 @128     rc=-EINVAL (beyond the possible set)
+  maxnode 1<<40       rc=-EINVAL
+  BIND{n0} maxnode=1  rc=-EINVAL (window clips to empty)
+  nodemask EFAULT     rc=-EFAULT
+mbind (16KiB anon lane):
+  BIND{node0}         rc=0, F_ADDR readback pol=2 m0={node0},
+                      F_NODE readback pol=0 (node 0)
+  PREFERRED{node0}    rc=0, pol=1
+  LOCAL               rc=0, pol=4
+  DEFAULT             rc=0, pol=0
+  len 0               rc=0 (no-op)
+  unaligned addr      rc=-EINVAL
+  unmapped range      rc=-EFAULT (strict AND non-strict alike
+                      -- the range must be vma-covered; doc:
+                      "-EFAULT part/all of range not mapped")
+  mode 5              rc=-EINVAL
+  flags 0x100 / bit8  rc=-EINVAL (MOVE|STRICT|MOVE_ALL only)
+  MOVE|STRICT         rc=0 (own-mm pages, no cap needed)
+  MOVE_ALL            rc=-EPERM in this ns envelope (userns
+                      root lacks CAP_SYS_NICE on init userns;
+                      the guest's pid-1 init-userns root holds
+                      it -- a genuine CAP divergence class)
+  nodemask EFAULT     rc=-EFAULT
+  maxnode 1<<40       rc=-EINVAL
+inheritance (fork):
+  child get_mempolicy proc  pol=2 (BIND inherited)
+  child get_mempolicy addr  pol=2 (vma BIND inherited)
+
+GUEST FAMILY PREDICTION: the carrier's buildroot 7.1.13
+bzImage carries NO mempolicy internals (mpol_new, mpol_dup,
+alloc_pages_mpol, do_mbind, do_get_mempolicy,
+do_set_mempolicy, get_task_policy, queue_pages, mbind_range,
+numa_mem_id, first_online_node, cpumask_of_node all absent
+from the kallsyms -- `sys_mbind`-family names survive only as
+__x64_sys_* syscall-table aliases on the ni_syscall stub).
+Prediction: every door answers -ENOSYS (-38) -- the persona
+detects this at its first call (eno flag) and each later
+stage's expectation forks to -38, making the lane the first
+measured mempolicy -ENOSYS refusal-taxonomy surface. If the
+guest instead answers the live family, the probe table above
+is the asserted table verbatim.
+
+=== probe 3 (PREFERRED_MANY + mode bounds follow-up) ===
+P base=124854563893248
+P mny rc=0      mbind(mode=5 PREFERRED_MANY,{node0}) legal
+P mnyr rc=0 pol=5 m0=1    F_ADDR readback: mode stored as 5
+P m6 rc=-22     mbind(mode=6) -> -EINVAL (>= MPOL_MAX)
+P mneg rc=-22   mbind(mode=-1) -> -EINVAL
+P mnyma rc=-1   mbind(mode=5, MF_MOVE_ALL) -> -EPERM (-Urn env)
+P smny rc=0     set_mempolicy(mode=5,{node0},128) LEGAL
+                (probe-1 emn -EINVAL was set(5,NULL,0) --
+                the empty-mask rule, NOT a mode refusal)
+
+=== probe 4 (mode-flag window bounds) ===
+P h16 rc=-22    set(0x10000|BIND) -> -EINVAL (bit16 outside)
+P h12 rc=-22    set(0x1000|BIND) -> -EINVAL (bit12 outside)
+P h17 rc=-22    set(0x20000|BIND) -> -EINVAL
+P negm rc=-22   set(mode=-1) -> -EINVAL
+
+CORRECTION RECORDED (probe wins over sketch): mode 5 is
+uapi MPOL_PREFERRED_MANY (5.15+), legal on BOTH mbind and
+set_mempolicy when the nodemask is non-empty; it stores as
+pol=5 on readback. The true "mode out of range" refusal is
+>= MPOL_MAX = 6 (or negative). The persona's emn/mem stages
+measure mode 6; smn/mny measure the legal mode-5 door;
+emh measures flag bit 16 (bit 15 IS STATIC_NODES -- an
+earlier sketch of "0x8000 unknown" was wrong: 0x8000|BIND
+is legal, 0x8000|DEFAULT's -EINVAL rides the DEFAULT+mask
+rule instead).
+
+=== persona host dry-run (strace door-name proof) ===
+Method: persona built verbatim then dry-run patched
+(w25_com1_raw -> write(1)) under
+`timeout 12 sudo -n strace -f -e
+trace=mbind,set_mempolicy,get_mempolicy -o <log>
+unshare --fork --pid --mount-proc ./w25mp-dry`.
+Result: all 43 counted marks emitted ok=1 on the LIVE
+family (host is CONFIG_NUMA=y single-node); strace shows
+62 door syscalls by name (60 parent: 22 get_mempolicy +
+23 set_mempolicy + 15 mbind; 2 get_mempolicy in the
+forked child) -- the persona's own ledger line reads
+`cnt mp=22 sp=23 mb=15 ch=1`, an exact match. Full mark
+wire (dry-run.out) and syscall decode (dry-run.strace)
+sit beside this file.
+
+=== CARRIER RUN (guest-side wire) ====================================
+Invocation: VMM_SMOKE_FEATURES="w22-virtio-console" bash tools/run-w3-linux-guest-r2.sh \
+  --linux-guest-carrier --cpu host --smp 1 --memory 768 --release --timeout 300 \
+  --run-root target/w25-mempolicy-run --log kernel/logs/w25-mempolicy/carrier-release.host-smp1-m768.log
+Result: DENIED AT SPAWN -- kernel/logs/w25-mempolicy/carrier-release.host-smp1-m768.log:218
+  [loader] staging demand 212 exceeds declared span 3888..4094; denied
+Zero guest marks produced; the loader refuses the domain before any ELF byte stages.
+
+=== UNION ELF MEASURE BISECT (the ambient overshoot) =================
+Method (lane convention): agent.ld-linked union ELF, --features w22-virtio-console,
+readelf -lW per-segment ceil page-span + 20 stack pages + 1 DDENV slot.
+  quotactl lane tip   1d201d785/ca7be4cb9 : LOAD 157+17+11 = 185 -> demand 206 (matches its record, honest)
+  merged clean tip    01e6f1de1           : LOAD 160+17+11 = 188 -> demand 209  (+3 ambient pages)
+  lane worktree       this branch         : LOAD 163+17+11 = 191 -> demand 212  (+3 census pages)
+Baseline sha256 7ffe63794afaa3db05863162bd597186b82d2af9870205971e415ee2ae8908fb
+Lane     sha256 f72c8bcb49e3bfa88d140a2718743589ac8c1d23f56bf1912ed1fe0307af907d
+Window arithmetic: stage_span base 3888 + radix-12 store fence 4096 -> physical max demand 208.
+  Clean tip demand 209 ALREADY exceeds the physical window by 1 slot, and the armed
+  capacity (limit 4094 = 206 slots) by 3 -- an ambient tip defect independent of this lane.
+  Merge 01e6f1de1 unioned +817 lines into linux_leg.rs (aio/perf-event/mincore/bpf unions
+  absent from the quotactl lane's ancestry -- merge-base verified) over the lane's honest
+  185-page measure; no re-aim was recorded at merge.
+Consequence: NO lane can run the carrier at this tip; every subsequent carrier invocation
+  is denied before spawn. Re-arm of limit: impossible (demand > 208 hard cap).
+  Finding F-W25MP-1; window reclaim is integrator-owned (band base relocation or
+  union ELF text reclaim). Witness = the denial line above + the measure bisect.
+
+=== NEW-TIP RE-MEASURE (ext-cfgspace merge 97c5b60f8, stack 18, limit 4096) ======
+Integrator note: domain_stack_pages(vmm_smoke) re-aimed 20 -> 18; armed limit now 4096
+(exact radix-12 fence, zero headroom); union PT_LOAD recorded 189.
+Clean-tip baseline ELF (this worktree's measure, same method): LOAD 161+17+11 = 189
+  -> demand 208 == fence, confirmed.
+Union ELF (this lane's +437-line census diff applied onto 97c5b60f8, applied clean):
+  LOAD 163+17+11 = 191 -> demand 210 > 208 = FENCE BREACH (+2 slots).
+  sha256 (union ELF, new tip): measured in /tmp/w25mp-union-target
+Headroom: LOAD1 memsz 0xa1000 = exactly 161.0 pages (zero slack -- ANY new .text
+  spills a page); LOAD2 872B free; LOAD3 1288B free.
+Compression floor: a table-driven census (47 needles + (idx,&AtomicU64) table into
+  LOAD2/LOAD3 headroom, one contains-loop x2 sites) still costs >= ~0.4KB of .text
+  -> LOAD1 162 -> PT_LOAD 190 -> demand 209 > 208. The ONLY union that fits the
+  208 fence is ZERO new code (no census machinery at all) = baseline 189.
+F-W25MP-1 stands and sharpens: the fleet is now AT the fence; this lane cannot land
+  its census machinery under the armed span -- integrator-owned reclaim required,
+  or a census-free landing shape, or a stack re-aim below 18 (wedge-risk unknown).
