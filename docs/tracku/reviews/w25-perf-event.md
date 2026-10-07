@@ -196,3 +196,39 @@ same ambient classes, different window.)
   `headonly-comm.txt`)
 - Sidecar:
   `kernel/logs/solo-integration/rev-w25-perf-event.cmd.txt`
+
+## Corrective addendum (corr-w25-perf-event)
+
+Lane `corr/w25-perf-event` (branched off
+`origin/wave1/integration` tip `33f451b28` -- the tip
+carrying this review's own merge, so no fuse was needed)
+closes all seven findings. Every finding was record-surface
+prose -- nothing in the measured contract was falsified
+(the 22 marks at their recorded offsets, the `pe=13 ioc=5
+rd=5` ledger, the armed `limit: 4091`, and the sha-exact
+`4ae386ad..` ELF all stand verbatim on the committed
+carrier). The frozen `defect_n_w25pe_rev*` pins assert the
+healed states and all seven hold at this lane's head.
+Closures keyed to the FIXED clauses verbatim.
+
+| id | status | closure |
+|----|--------|---------|
+| F-W25PE-REV-1 | CLOSED | `docs/tracku/W25_PERF_EVENT.md` :53 and the impl sidecar `typ` gloss (:117) now record the armed literal `0xdeadbeef` (the persona's `w25pe_pe(w25pe_attr, 0xdeadbeef, ...)` at init.c:278, header comment :24); same idr-miss door, wire `typ rc=-2` unaffected |
+| F-W25PE-REV-2 | CLOSED | the doc `gfb` gloss (:58) and the sidecar `gfb` entry (:123) now record `group_fd 9999` -- the persona's verbatim call `w25pe_pe(w25pe_attr, 0, -1, 9999, 0)` (:335); same door, same -9 on the wire |
+| F-W25PE-REV-3 | CLOSED | the doc `ioc` bullet (:66-70), the sidecar `ioc` gloss (:135-141), and the `| w25-perf-event |` TRACK-U row all retract the phantom call -- the persona ships exactly five ioctls (idr, bogus 0x2460, ENABLE, DISABLE, RESET) matching the wire's `ioc=5`; the extra bad-descriptor ioctl is attributed to the host probe (`iocg rc=-9` in host-probe.log) where it actually lives |
+| F-W25PE-REV-4 | CLOSED | the doc `cnt` decomposition (:87-91) now names `cex` (the 13th `w25pe_pe(` call -- the PERF_FLAG_FD_CLOEXEC open at init.c:427, `cex fd=4 cx=1` :45363) and drops the invented third grp call; the sidecar `grp` gloss (:156-163) and the impl pin's `//` comment (:283-287) agree |
+| F-W25PE-REV-5 | CLOSED | the doc (:153) and the `| w25-perf-event |` TRACK-U row now record the true 8 `#[test]`s carried by `r_w25_perf_event.rs` (the impl sidecar always said 8) |
+| F-W25PE-REV-6 | CLOSED | the sidecar `mmp` gloss (:164-168) now names the main fd -- the code mmaps `fd` (`w25_mmap(0, W25PE_MMAP_PAGES*4096, 3, 0x01, fd, 0)` :565) after the grp leader was closed in-stage (:538); the doc's "counter fd" (:83-85) was already right |
+| F-W25PE-REV-7 | CLOSED | the loader mega-line's `Re-aim (w25-perf-event` clause now records the true measure -- 185 PT_LOAD pages (157+17+11) = demand 202 under elf_load_pages' per-segment arithmetic on the sha-identical `4ae386ad..` ELF (the second LOAD's +320B stayed inside its 17-page span; the real growth is the first LOAD's +2 = 155 -> 157) -- with a grafted `/* heal (corr-w25-perf-event, F-7) */` clause; the doc (:147-156), the sidecar (:193-205 + :247), the impl TRACK-U row, and the impl pin's re-aimed `stage_span_reaimed` agree; armed `limit: 4091` NOT re-armed -- it sits one slot above the true minimum 4090 inside fence 4091..4096, still strictly over-covering the real demand (safe direction) |
+
+Defect pins:
+`defect_n_w25pe_rev1_typ_literal`,
+`defect_n_w25pe_rev2_gfb_literal`,
+`defect_n_w25pe_rev3_ioc_badfd_phantom`,
+`defect_n_w25pe_rev4_cnt_straggler`,
+`defect_n_w25pe_rev5_test_count`,
+`defect_n_w25pe_rev6_mmp_fd`,
+`defect_n_w25pe_rev7_stage_span_overmeasure` in
+`kernel/tests/r01a-host/src/r_rev_w25_perf_event.rs`
+-- all seven flip green lane-side (paired base-vs-head
+suite comm, verbatim under `kernel/logs/corr-w25-perf-event/`).

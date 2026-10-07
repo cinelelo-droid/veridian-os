@@ -50,12 +50,12 @@ parity is honest).
   page's EINVAL claim is not what kernel/events/core.c's
   err_size path answers on a real kernel -- the host probe
   measured -E2BIG on 6.8.0-1061-aws and the guest agrees.
-- `typ` -- attr.type 0x7fffffff misses the PMU idr -> -ENOENT.
+- `typ` -- attr.type 0xdeadbeef misses the PMU idr -> -ENOENT.
 - `flg` -- flags outside PERF_FLAG_ALL -> -EINVAL.
 - `pcc` -- pid=-1 with cpu=-1 (the per-cpu form requires a
   nonnegative cpu) -> -EINVAL.
 - `cpb` -- cpu 1024 beyond the map -> -EINVAL.
-- `gfb` / `gnp` -- group_fd 77 (bad descriptor) and group_fd
+- `gfb` / `gnp` -- group_fd 9999 (bad descriptor) and group_fd
   on a live /dev/null descriptor both -> -EBADF.
 - `swn` -- PERF_TYPE_SOFTWARE with config 0xdeadbeef off the
   swevent table -> -ENOENT (same door unknown-type takes).
@@ -64,8 +64,10 @@ parity is honest).
   + PERF_FORMAT_TOTAL_TIME_ENABLED|RUNNING|ID -> fd=3.
 - `idr` -- PERF_EVENT_IOC_ID answers the event's nonzero id.
 - `ioc` -- command word 0x2460 outside the perf ioctl table
-  -> -ENOTTY; a bad-fd ioctl -> -EBADF (folded into the same
-  stage's own checked calls).
+  -> -ENOTTY. The stage ships this one ioctl only (the cnt
+  ledger's ioc=5 counts IDR + this word + ENABLE + DISABLE +
+  RESET); the host probe's extra ioctl on a bad descriptor
+  (iocg rc=-9) is probe-only and never shipped in the persona.
 - `cex` -- a PERF_FLAG_FD_CLOEXEC open -> F_GETFD reads
   FD_CLOEXEC back (cx=1).
 - `ena` -- PERF_EVENT_IOC_ENABLE + a busy window + the 32-byte
@@ -84,7 +86,7 @@ parity is honest).
 - `cls` -- last close -> 0.
 - `cnt` -- the persona's own call ledger: pe=13
   perf_event_open calls (szl szb typ flg pcc cpb gfb gnp swn
-  opn + grp leader/child/straggler), ioc=5 ioctls
+  opn cex + grp leader/child), ioc=5 ioctls
   (IDR + bogus + ENABLE + DISABLE + RESET), rd=5 reads
   (ena v1 + dis pair + rst zv + grp image).
 - `all` -- every per-stage verdict aggregated: `w25pe all
@@ -144,13 +146,20 @@ frame cost; run 2 shipped all marks + the census.
 3888..4088 -> 3888..4091 on this lane's FEATURED union ELF
 re-measure (agent.ld-linked, `--features w22-virtio-console`,
 readelf per-PT_LOAD ceil page-span + 16 stack + DDENV):
-186 PT_LOAD pages (157+18+11) = demand 203, sha256
+185 PT_LOAD pages (157+17+11) = demand 202, sha256
 4ae386ad826b236c3bcbe53b6f4cfebb0e37cdebef74a4bc7f518f4861850d5c
--- band 3888..4091 inside fence headroom 4091..4096.
+-- band 3888..4091 inside fence headroom 4091..4096
+(healed under corr-w25-perf-event F-7: the lane's original
+record over-measured by one page -- under elf_load_pages'
+per-segment arithmetic the byte-identical ELF measures 185
+(157+17+11) = demand 202, the second LOAD's +320B staying
+inside its existing 17-page span while the first LOAD grew
+155 -> 157; armed 4091 sits one slot above the true minimum
+4090, still inside the fence, safe direction).
 
 ## Pins + bookkeeping
 
-`kernel/tests/r01a-host/src/r_w25_perf_event.rs` (9 tests):
+`kernel/tests/r01a-host/src/r_w25_perf_event.rs` (8 tests):
 machinery_intact_at_tip (statics decls + unguarded arms x2
 + census print order + ledger parses), guest_init_wired
 (persona marks + 13 door call sites + header defines +

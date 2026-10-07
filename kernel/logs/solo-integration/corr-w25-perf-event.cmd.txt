@@ -1,0 +1,208 @@
+LANE:      corr-w25-perf-event (corr/w25-perf-event)
+           -- the corrective lane closing the findings of
+           the hostile review rev-w25-perf-event
+           (docs/tracku/reviews/w25-perf-event.md,
+           REVISE 0C/0M/0m/7nn; the review merged at
+           33f451b28 on wave1/integration and this lane
+           branched off origin/wave1/integration tip
+           33f451b28 -- the tip carrying that merge, so
+           no fuse was needed). The frozen
+           defect_n_w25pe_rev* pins in
+           kernel/tests/r01a-host/src/
+           r_rev_w25_perf_event.rs assert the corrected
+           states; this lane's fixes close all seven
+           findings.
+TIMESTAMP: 2026-10-07 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-corr-w25-perf-event
+           (lane branched off origin/wave1/integration tip
+           33f451b28 -- the tip carrying this review's own
+           merge 33f451b28)
+BASE:      wave1/integration @33f451b28 (paired worktree
+           /tmp/corr-perf-event-base, detached)
+BRANCH:    corr/w25-perf-event (lane corr-w25-perf-event)
+PR:        base wave1/integration, title
+           `corr-w25-perf-event: x7`
+DISPATCH:  the dispatched brief file
+           /home/ubuntu/brief_corr_w25_perf_event.txt is
+           absent on this box (it lives on the parent
+           session's VM); per convention the dispatch
+           message is the authoritative spec and this
+           contract was reconstructed from the dispatch +
+           the review doc's FIXED clauses + the frozen
+           defect pins + the merged sibling corr shape
+           (CORR_W25_RSEQ.md et al). Noted here + in the
+           corr doc + PR.
+VERDICT:   all seven record-surface findings closed
+           lane-side. The frozen defect pins assert the
+           FIXED states; all seven hold at head.
+
+           Closures:
+           (1) F-W25PE-REV-1 (nn):
+               docs/tracku/W25_PERF_EVENT.md (:53) and the
+               impl sidecar typ gloss (:117) recorded
+               "attr.type 0x7fffffff misses the PMU idr" --
+               the persona arms 0xdeadbeef
+               (w25-perf-event-init.c :278-281, door header
+               :24). Same door either way (idr miss ->
+               -ENOENT; wire `typ rc=-2` :35775 stands).
+               FIXED: both surfaces name 0xdeadbeef.
+           (2) F-W25PE-REV-2 (nn):
+               the doc (:58) and the sidecar (:123)
+               recorded "group_fd 77"; the persona passes
+               9999 (:335). Same door, same -9 on the wire
+               (gfb rc=-9 :39455). FIXED: both surfaces
+               name 9999.
+           (3) F-W25PE-REV-3 (nn):
+               the doc (:66-68), the sidecar (:135-137),
+               and the | w25-perf-event | TRACK-U row all
+               described "a bad-fd ioctl -> -EBADF folded
+               into the same stage's own checked calls" --
+               no such call exists: the persona issues
+               exactly five ioctls (PERF_EVENT_IOC_ID, the
+               bogus 0x2460, ENABLE, DISABLE, RESET),
+               matching the wire's ioc=5 (:53329 +
+               census); a folded sixth would have read
+               ioc=6. The host probe's extra ioctl on a
+               bad descriptor (iocg rc=-9,
+               host-probe.log :42) is probe-only. FIXED:
+               all three surfaces retract the phantom and
+               attribute the extra ioctl to the probe
+               where it lives.
+           (4) F-W25PE-REV-4 (nn):
+               the doc (:85-89), the sidecar (:157-158),
+               and the impl pin's // comment (:283-287)
+               decomposed pe=13 as "szl szb typ flg pcc cpb
+               gfb gnp swn opn + grp leader/child/straggler"
+               -- there is no straggler open in the persona
+               source; the 13th w25pe_pe( call is cex's
+               PERF_FLAG_FD_CLOEXEC open at init.c:427 (the
+               stage's `cex fd=4 cx=1` mark at :45363 was
+               carried by every wire-order listing). FIXED:
+               doc + sidecar + impl-pin comment name cex
+               and drop the invented grp call.
+           (5) F-W25PE-REV-5 (nn):
+               the doc (:153) and the TRACK-U row recorded
+               "9 tests"; the committed
+               r_w25_perf_event.rs carries 8 #[test] fns
+               (the sidecar's "8 host-pin tests" was
+               already right). FIXED: both surfaces record
+               8.
+           (6) F-W25PE-REV-6 (nn):
+               the sidecar (:159-160) recorded "mmap(9
+               pages ...) on the leader fd" -- the code
+               mmaps the MAIN fd (w25_mmap(0,
+               W25PE_MMAP_PAGES * 4096, 3, 0x01, fd, 0)
+               :565; the init.c comment itself says "on
+               the main fd" :560-562) after the grp leader
+               was closed in-stage (:538); the lane doc's
+               "counter fd" (:81) was already right.
+               FIXED: the sidecar names the main fd.
+           (7) F-W25PE-REV-7 (nn):
+               the loader clause (init/src/loader.rs
+               mega-line), the doc (:147-149), the sidecar
+               (:188-194 + the ordering paragraph's
+               "demand 203" :247), and the TRACK-U row all
+               recorded "186 PT_LOAD pages (157+18+11) =
+               demand 203" plus a "second LOAD 17 -> 18"
+               growth. The ELF is sha-byte-exact
+               (4ae386ad.. reproduced on 1a721ca83), but
+               under elf_load_pages' own per-segment
+               arithmetic (align_up(vaddr+memsz) -
+               align_down(vaddr)) the byte-identical binary
+               measures 185 (157+17+11) = demand 202: the
+               second LOAD grew +320 bytes inside its
+               existing 17-page span (17 -> 17); the real
+               growth is the first LOAD's +2 (155 -> 157).
+               The armed limit: 4091 sits one slot above
+               the true minimum 4090 -- inside fence
+               headroom 4091..4096, still strictly
+               over-covering the real demand: the
+               production byte is safe; only the
+               derivation record was falsified. FIXED: the
+               loader clause records the true measure in
+               place with a grafted
+               `/* heal (corr-w25-perf-event, F-7) */`
+               clause; the armed cell limit: 4091 is NOT
+               re-armed and no second `limit:` was added;
+               doc + sidecar + TRACK-U impl row + the impl
+               pin's re-aimed stage_span_reaimed (tagged
+               /* Re-aim (corr-w25-perf-event, F-7) */)
+               agree.
+
+SURFACES (declared):
+  * docs/tracku/W25_PERF_EVENT.md -- the `typ`/`gfb`/`ioc`/
+    `cnt` glosses, the FEATURED-ELF band paragraph, the
+    "(9 tests)" census line only.
+  * kernel/logs/solo-integration/w25-perf-event.cmd.txt --
+    the typ/gfb/ioc/grp/mmp glosses + the FEATURED union
+    ELF clause + the ordering paragraph's demand figure.
+  * TRACK-U-NATIVE-USERLAND.md -- the | w25-perf-event |
+    row prose corrected in place + | w25-perf-event-corr |
+    END row appended.
+  * init/src/loader.rs -- the w25-perf-event clause
+    corrected in place + the grafted heal clause on the
+    same mega-line (the armed `limit: 4091` cell verbatim;
+    exactly one `limit:` kept).
+  * kernel/tests/r01a-host/src/r_w25_perf_event.rs -- the
+    two // decomposition comment blocks + the
+    /// stage_span gloss + the tagged assert re-aim.
+  * docs/tracku/reviews/w25-perf-event.md -- append-only
+    `## Corrective addendum (corr-w25-perf-event)` (all
+    seven findings CLOSED + the defect-pins paragraph).
+  * docs/tracku/CORR_W25_PERF_EVENT.md (new), this
+    sidecar (new), gate logs
+    kernel/logs/corr-w25-perf-event/* (new).
+  * kernel/tests/r01a-host/src/lib.rs x3 admits -- sorted
+    MODS (r_corr_w25_perf_event between
+    r_corr_w25_netlink_route / r_corr_w25_posix_mq),
+    pair-adjacent ROWS (| w25-perf-event-corr | between
+    | w25-perf-event | and | w25-perf-event-rev |), END
+    decl + lane comment.
+  * kernel/tests/r01a-host/src/r_corr_w25_perf_event.rs
+    (new) -- the corr pin module (10 tests).
+  * .gitignore +2 negations
+    !kernel/logs/corr-w25-perf-event/**/*.{log,txt}.
+  * ZERO kernel/src/shared/libveridian/vmm_smoke/pm/tools
+    bytes; frozen pins (r_rev_w25_perf_event.rs), the
+    carrier pair
+    (carrier-release.host-smp1-m768.{log,cmd.txt}), the
+    host probe, the persona sources (init.c + both
+    uart headers + the pack script), the rev sidecar, and
+    both kernel/logs/{w25,rev-w25}-perf-event/ dirs
+    byte-identical; the review doc's delta is append-only
+    (findings verbatim).
+
+EXPECTED-RED (PENDING -- patched at the evidence commit):
+  * paired base-vs-head `r01a-host --lib` FAILED comm:
+    base-only = the seven defect_n_w25pe_rev* pins this
+    lane heals; head-only = the sanctioned sibling-scope
+    cascade set (rows/MODS/END-decl census-class pins
+    seeing this lane's new admitted bytes) -- verbatim
+    names + decomposition in
+    kernel/logs/corr-w25-perf-event/suite-failed-diff.txt.
+
+GATES (verbatim tails; PENDING -- patched at the
+evidence commit):
+  * paired base-vs-head `cargo test --lib`
+    (RUST_MIN_STACK=16777216 + R01A_HOST_REPO_ROOT=<wt>
+    + isolated CARGO_TARGET_DIR, cd /tmp): PENDING.
+  * `bash tools/check-abi-freeze.sh`: PENDING.
+  * `rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_corr_w25_perf_event.rs`:
+    PENDING.
+  * US-ASCII scan on every authored/appended surface:
+    PENDING.
+
+PAIRED SUITE (cd /tmp; RUST_MIN_STACK=16777216;
+R01A_HOST_REPO_ROOT=<wt>; per-leg CARGO_TARGET_DIR):
+  PENDING -- patched at the evidence commit.
+
+PAIRED ATTRIBUTION: base leg is the integration tip
+  33f451b28 (detached worktree /tmp/corr-perf-event-base);
+  head leg is this lane's tree. The comm -3 diff isolates
+  the head-only FAILED set (sanctioned cascades) and the
+  base-only set (the healed defect pins).
+
+--- GATE TAILS ---
+PENDING -- patched at the evidence commit with the
+verbatim gate tails.

@@ -282,9 +282,9 @@ mod tests {
         }
         // The measured door fires the real syscall the
         // evidence claims: thirteen w25pe_pe call sites (szl,
-        // szb, typ, flg, pcc, cpb, gfb, gnp, swn, opn, grp
-        // leader, grp child, grp straggler = 13), each
-        // accounting itself into the persona's cnt ledger.
+        // szb, typ, flg, pcc, cpb, gfb, gnp, swn, opn, cex,
+        // grp leader, grp child = 13), each accounting
+        // itself into the persona's cnt ledger.
         assert_eq!(
             init.matches("w25pe_pe(").count(),
             13,
@@ -674,9 +674,10 @@ mod tests {
     /// + DDENV, feature w22-virtio-console on) -- the
     /// twenty-two w25pe arms + the pe/ioc/rd ledger parses +
     /// the `w25pe done` print + the dec_field helper grew the
-    /// union ELF three pages (first LOAD 155 -> 157, second
-    /// LOAD 17 -> 18); the lane's provenance entry records
-    /// the measure verbatim in the loader's own chain. The
+    /// union ELF two pages (first LOAD 155 -> 157; the second
+    /// LOAD's +320B stayed inside its existing 17-page
+    /// span); the lane's provenance entry records the
+    /// measure verbatim in the loader's own chain. The
     /// armed literal binds the re-measure.
     #[test]
     fn stage_span_reaimed() {
@@ -684,8 +685,11 @@ mod tests {
         for needle in ["limit: 4091", "base: 3888", "Re-aim (w25-perf-event"] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
+        // Re-aim (corr-w25-perf-event, F-7): the healed
+        // clause records the true measure -- the pre-heal
+        // literal over-measured by one page.
         assert!(
-            loader.contains("186 PT_LOAD pages (157+18+11) = demand 203"),
+            loader.contains("185 PT_LOAD pages (157+17+11) = demand 202"),
             "union re-measure clause missing"
         );
         assert!(
