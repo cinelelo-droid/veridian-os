@@ -1,4 +1,12 @@
 //! EXT-INJECTION: typed transactions and exact native kick/entry bodies.
+//! Re-aim (w25-inj-fixes): F-INJ-2/3/4 are fixed in kernel/src (branch
+//! devin/w25-inj-fixes) -- a valid IDT-vectoring word relatches the
+//! interrupted legacy event, a blocked retry on a full tail re-parks
+//! the vacated head slot instead of evicting an accepted element, and
+//! `inject_dest` survives every kick consume until its inject commit.
+//! The three expected-red corrected-state pins go live; the former
+//! shortest-witness pin now asserts the corrected products. Fixed-state
+//! detail lives in r_w25_inj_fixes.rs.
 #[cfg(test)]
 mod tests {
     use std::{fs, path::PathBuf, process::Command, sync::OnceLock};
@@ -253,32 +261,45 @@ mod tests {
                 .contains("does not expose this typed interface")
         );
     }
+    /// Re-aim (w25-inj-fixes): F-INJ-2/3/4 are fixed -- each product
+    /// re-derives its corrected bounded state (zero violations, the
+    /// witness edges are gone, not retained).
     #[test]
-    fn native_kernel_findings_and_shortest_bounded_witnesses_retained() {
+    fn m_inj_2_3_4_fixed_corrected_products_no_witness() {
         identity();
         for (name, expected) in [
-            ("F-INJ-2 legacy vectoring loss", (2, 2, 1)),
-            ("F-INJ-3 accepted capacity loss", (10, 10, 1)),
-            ("F-INJ-4 designation consumed before commit", (4, 4, 1)),
+            ("F-INJ-2 legacy vectoring loss", (3, 2, 0)),
+            ("F-INJ-3 accepted capacity loss", (11, 10, 0)),
+            ("F-INJ-4 designation consumed before commit", (5, 4, 0)),
         ] {
             assert_eq!(counts(name), expected);
-            assert!(report().contains(&format!("WITNESS {name}:")));
+        }
+        for stem in ["F-INJ-2", "F-INJ-3", "F-INJ-4"] {
+            assert!(
+                !report().contains(&format!("WITNESS {stem}")),
+                "corrected state still emits a {stem} witness"
+            );
         }
     }
+    /// Re-aim (w25-inj-fixes): live -- a valid IDT-vectoring word
+    /// relatches the interrupted legacy event through the deferred
+    /// channel, so the corrected product reports zero violations.
     #[test]
-    #[ignore = "EXPECTED-RED F-INJ-2 [DECISAO]: legacy IDT-vectoring retention needs kernel scope"]
     fn defect_m_inj_2_legacy_vectoring_is_retained() {
         identity();
         assert_eq!(counts("F-INJ-2 legacy vectoring loss").2, 0);
     }
+    /// Re-aim (w25-inj-fixes): live -- a blocked retry on a full tail
+    /// re-parks its vacated head slot; no accepted element is dropped.
     #[test]
-    #[ignore = "EXPECTED-RED F-INJ-3 [DECISAO]: accepted queue capacity needs kernel scope"]
     fn defect_m_inj_3_accepted_capacity_is_conserved() {
         identity();
         assert_eq!(counts("F-INJ-3 accepted capacity loss").2, 0);
     }
+    /// Re-aim (w25-inj-fixes): live -- `inject_dest` is commit-consumed
+    /// only, so a designate -> wake -> commit interleave keeps its
+    /// destination.
     #[test]
-    #[ignore = "EXPECTED-RED F-INJ-4 [DECISAO]: designation lifetime across entry needs kernel protocol scope"]
     fn defect_m_inj_4_designation_survives_consuming_entry() {
         identity();
         assert_eq!(counts("F-INJ-4 designation consumed before commit").2, 0);

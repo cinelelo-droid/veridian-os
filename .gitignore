@@ -2051,6 +2051,14 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/corr-w25-bpf/**/*.txt
 
 
+
+# w25-inj-fixes lane gate logs (paired suite tails +
+# product re-derivation + checks) under
+# kernel/logs/w25-inj-fixes/.
+!kernel/logs/w25-inj-fixes/**/*.log
+!kernel/logs/w25-inj-fixes/**/*.txt
+
+
 # corr-w25-quotactl lane evidence dir (paired suite tails --
 # see kernel/logs/corr-w25-quotactl/).
 !kernel/logs/corr-w25-quotactl/**/*.log
