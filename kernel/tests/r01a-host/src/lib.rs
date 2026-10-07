@@ -12229,6 +12229,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_netlink_route", /* Re-aim (rev-w25-netlink-route): review pin mod admitted sorted */
         "r_rev_w25_openat2", /* Re-aim (rev-w25-openat2): review pin mod admitted sorted */
         "r_rev_w25_perf_event", /* Re-aim (rev-w25-perf-event): review pin mod admitted sorted */
+        "r_rev_w25_pkeys", /* Re-aim (rev-w25-pkeys): review pin mod admitted sorted */
         "r_rev_w25_posix_mq", /* Re-aim (rev-w25-posix-mq): review pin mod admitted sorted */
         "r_rev_w25_posix_timer", /* Re-aim (rev-w25-posix-timer): review pin mod admitted sorted */
         "r_rev_w25_ppoll", /* Re-aim (rev-w25-ppoll): review pin mod admitted sorted */
@@ -13664,6 +13665,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-perf-event-rev |", /* Re-aim (rev-w25-perf-event): review ledger row admitted pair-adjacent to the impl row */
         "| w25-pidfd |", /* Re-aim (w25-pidfd): this lane's ledger row admitted sorted */
         "| w25-pkeys |", /* Re-aim (w25-pkeys): this lane's ledger row admitted sorted */
+        "| w25-pkeys-rev |", /* Re-aim (rev-w25-pkeys): review ledger row admitted pair-adjacent to the impl row */
         "| w25-posix-mq |", /* Re-aim (w25-posix-mq): this lane's ledger row admitted sorted */
         "| w25-posix-mq-rev |", /* Re-aim (rev-w25-posix-mq): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-posix-timer |", /* Re-aim (w25-posix-timer): this lane's ledger row admitted sorted */
@@ -27719,3 +27721,7 @@ pub mod r_w25_sched_attr;
 
 /* Re-aim (w25-pkeys): this lane's END decl */
 pub mod r_w25_pkeys;
+/* Re-aim (rev-w25-pkeys): this lane's END decl -- the
+hostile review of the w25-pkeys merge; pair-adjacent to
+the impl decl. Rev lanes author zero loader bytes. */
+pub mod r_rev_w25_pkeys;

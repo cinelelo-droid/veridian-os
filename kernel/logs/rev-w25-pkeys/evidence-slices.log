@@ -1,0 +1,55 @@
+================================================================
+rev-w25-pkeys -- evidence slices, committed carrier log
+file: kernel/logs/w25-pkeys/carrier-release.host-smp1-m768.log
+sha256: 7459474200a0ec369524ebad4bfc3f05692dbb502fc7829bf29b365f8413ee80
+lines: 112540
+================================================================
+---- uname / guest identity
+7241:[guest] [    0.000000] Linux version 6.6.14-0-virt (buildozer@build-3-19-x86_64) (gcc (Alpine 13.2.1_git20231014) 13.2.1 20231014, GNU ld (GNU Binutils) 2.41) #1-Alpine SMP PREEMPT_DYNAMIC Fri, 26 Jan 2024 11:08:07 +0000
+67232:initcall_blacklisted||||||||||||initcall_blacklist||||||||||||||run_init_process||||||||do_initcalls||||||||||||print_unknown_bootoptions|strcpy||||||||||||||||setup_command_line||||||||||||||__fortify_strlen||||||||strnlen|initcall_debug||initcall||||||||Linux version 6.6.14-0-virt (buildozer@build-3-19-x86_64) (gcc (Alpine 13.2.1_git20231014) 13.2.1 20231014, GNU ld (GNU Binutils) 2.41) #1-Alpine SMP PREEMPT_DYNAMIC Fri, 26 Jan 2024 11:08:07 +0000
+67244:|||||||||||||||||||||||||A|||A|||||||||||||||||||||||||||B||@B||"|||D|||||||||||||||||||||||||||h|||p|||h|||p|||||||||||||||||||(|||(||| ||| |||h|||p||| |||(|||P|||X|||`|||(||||||| |||h|||p|||H|||@|||8|||0|||||||||||||||||||||kvm||xen||||||||||||||||||||||Linux version 6.6.14-0-virt (buildozer@build-3-19-x86_64) (gcc (Alpine 13.2.1_git20231014) 13.2.1 20231014, GNU ld (GNU Binutils) 2.41) #1-Alpine SMP PREEMPT_DYNAMIC Fri, 26 Jan 2024 11:08:07 +0000
+67272:||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||Linux version 6.6.14-0-virt (buildozer@build-3-19-x86_64) (gcc (Alpine 13.2.1_git20231014) 13.2.1 20231014, GNU ld (GNU Binutils) 2.41) #1-Alpine SMP PREEMPT_DYNAMIC Fri, 26 Jan 2024 11:08:07 +000000
+---- w25pk mark census (per stage: count + first line)
+  [1] 32958:[guest] veridian-ldd guest: w25pk ini pid=1 ppid=0 ok=1
+  [1] 33894:[guest] veridian-ldd guest: w25pk gpd rc=-38 ok=1
+  [1] 34820:[guest] veridian-ldd guest: w25pk afl rc=-38 ok=1
+  [1] 35746:[guest] veridian-ldd guest: w25pk aiv rc=-38 ok=1
+  [1] 36671:[guest] veridian-ldd guest: w25pk alm rc=-38 ok=1
+  [1] 37597:[guest] veridian-ldd guest: w25pk afx rc=-38 ok=1
+  [1] 38523:[guest] veridian-ldd guest: w25pk aw1 rc=-38 ok=1
+  [1] 39448:[guest] veridian-ldd guest: w25pk aw2 rc=-38 ok=1
+  [1] 40374:[guest] veridian-ldd guest: w25pk aw3 rc=-38 ok=1
+  [1] 41388:[guest] veridian-ldd guest: w25pk axh rc=-38 n=0 ok=1
+  [1] 42467:[guest] veridian-ldd guest: w25pk af1 rc=-38 fr=-38 ok=1
+  [1] 43393:[guest] veridian-ldd guest: w25pk mpn rc=-38 ok=1
+  [1] 44319:[guest] veridian-ldd guest: w25pk mp0 rc=-38 ok=1
+  [1] 45399:[guest] veridian-ldd guest: w25pk mpa kp=-38 mc=-38 ok=1
+  [1] 46324:[guest] veridian-ldd guest: w25pk mpu rc=-38 ok=1
+  [1] 47250:[guest] veridian-ldd guest: w25pk mpz rc=-38 ok=1
+  [1] 48175:[guest] veridian-ldd guest: w25pk mpg rc=-38 ok=1
+  [1] 49101:[guest] veridian-ldd guest: w25pk mpb rc=-38 ok=1
+  [1] 50027:[guest] veridian-ldd guest: w25pk mpv rc=-38 ok=1
+  [1] 50952:[guest] veridian-ldd guest: w25pk mpo rc=-38 ok=1
+  [1] 51878:[guest] veridian-ldd guest: w25pk mpw rc=-38 ok=1
+  [1] 52804:[guest] veridian-ldd guest: w25pk mpi rc=-38 ok=1
+  [1] 53729:[guest] veridian-ldd guest: w25pk mpq rc=-38 ok=1
+  [1] 54941:[guest] veridian-ldd guest: w25pk mpr rm=-38 pv=-1 rw=-38 ok=1
+  [1] 55867:[guest] veridian-ldd guest: w25pk fr0 rc=-38 ok=1
+  [1] 57101:[guest] veridian-ldd guest: w25pk frd kd=-38 f1=-38 f2=-38 ok=1
+  [1] 58026:[guest] veridian-ldd guest: w25pk f16 rc=-38 ok=1
+  [1] 58952:[guest] veridian-ldd guest: w25pk f9n rc=-38 ok=1
+  [1] 59878:[guest] veridian-ldd guest: w25pk fun rc=-38 ok=1
+  [1] 60803:[guest] veridian-ldd guest: w25pk mpf rc=-38 ok=1
+  [1] 62190:[guest] veridian-ldd guest: w25pk inh rc=-38 c1=-38 c2=-38 ch=1 ok=1
+  [1] 63446:[guest] veridian-ldd guest: w25pk cnt al=29 fr=7 mp=15 ch=1 ok=1
+  [1] 67036:[guest] veridian-ldd guest: w25pk all ini gpd afl aiv alm afx aw1 aw2 aw3 axh af1 mpn mp0 mpa mpu mpz mpg mpb mpv mpo mpw mpi mpq mpr fr0 frd f16 f9n fun mpf inh cnt ok=1
+---- duplicate mark check (uniq -d over stage lines)
+(empty = zero duplicates)
+---- 'w25pk fail' occurrences: 0
+---- done ordering
+112530:[vmm_smoke] w25qc done: ini=0 nul=0 ndv=0 bty=0 eno=0 nbl=0 bpt=0 mnt=0 unm=0 bcd=0 gqi=0 gqu=0 fmt=0 xst=0 wrt=0 qon=0 fm2=0 gq1=0 sq=0 gq2=0 gnx=0 gi1=0 sin=0 gi2=0 grp=0 prj=0 sn2=0 xg=0 xsv=0 xs2=0 xon=0 xsy=0 fdg=0 fdf=0 fdb=0 fdp=0 qof=0 gq3=0 qn2=0 gq4=0 chd=0 umn=0 cnt=0 all=0 qc=0 fdq=0 ch=0 img=0 gen=0 bsk=none bref=0
+112531:[vmm_smoke] w25mp done: ini=0 gpd=0 gdf=0 gdn=0 gpa=0 gpn=0 gpu=0 eai=0 gpx=0 gpe=0 gnz=0 smp=0 sml=0 smb=0 spi=0 sil=0 sbl=0 sdm=0 lcm=0 ile=0 smn=0 emn=0 ems=0 emh=0 ebm=0 emx=0 emz=0 efu=0 mbd=0 mbp=0 mbl=0 mb0=0 mny=0 ml0=0 eba=0 mbs=0 mem=0 mfl=0 mmv=0 mef=0 inh=0 cnt=0 all=0 mp=0 sp=0 mb=0 ch=0
+112532:[vmm_smoke] w25pk done: ini=1 gpd=1 afl=1 aiv=1 alm=1 afx=1 aw1=1 aw2=1 aw3=1 axh=1 af1=1 mpn=1 mp0=1 mpa=1 mpu=1 mpz=1 mpg=1 mpb=1 mpv=1 mpo=1 mpw=1 mpi=1 mpq=1 mpr=1 fr0=1 frd=1 f16=1 f9n=1 fun=1 mpf=1 inh=1 cnt=1 all=1 al=29 fr=7 mp=15 ch=1
+---- teardown
+     1	[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+112540:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT

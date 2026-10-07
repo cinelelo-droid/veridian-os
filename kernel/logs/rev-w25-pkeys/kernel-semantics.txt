@@ -1,0 +1,115 @@
+================================================================
+rev-w25-pkeys -- kernel-semantics re-derivation (v6.6 source)
+================================================================
+Source: kernel.org stable mirror, linux-6.6.59 files --
+arch/x86/entry/syscalls/syscall_64.tbl,
+include/uapi/asm-generic/mman-common.h,
+mm/mprotect.c, arch/x86/mm/pkeys.c,
+arch/x86/include/asm/mmu_context.h,
+arch/x86/include/asm/pkeys.h. All quotes verbatim.
+
+UAPI + NUMBERS:
+  syscall_64.tbl :340-342 (lines 329-331 of the table):
+    329 common pkey_mprotect sys_pkey_mprotect
+    330 common pkey_alloc    sys_pkey_alloc
+    331 common pkey_free     sys_pkey_free
+  mman-common.h :17-18,:85-88:
+    PROT_GROWSDOWN 0x01000000  PROT_GROWSUP 0x02000000
+    PKEY_DISABLE_ACCESS 0x1  PKEY_DISABLE_WRITE 0x2
+    PKEY_ACCESS_MASK (0x1 | 0x2) == 0x3
+  uart.h's literals (329/330/331, GROWS*, DISABLE_*,
+  ACCESS_MASK 0x3, errnos 12/22/28/38) all match VERBATIM.
+
+CONFIG GATING (the eno family):
+  mm/mprotect.c :843-896 -- the SYSCALL_DEFINE4
+    (pkey_mprotect) sits inside #ifdef CONFIG_ARCH_HAS_PKEYS;
+    mm/pkeys.c's pkey_alloc/pkey_free likewise. A kernel
+    built without the config (the guest's Alpine
+    6.6.14-0-virt: no ikconfig stream in the bzImage, and
+    the wire itself answers -38 on every call) resolves
+    nrs 329/330/331 to sys_ni_syscall via the cond-syscall
+    weak-alias mechanism -> -ENOSYS everywhere. The wire's
+    uniform rc=-38 proves the slot bodies are absent -- a
+    kernel carrying the SYSCALL_DEFINEs could never answer
+    -ENOSYS on them. uart.h :47-48's claim that the guest
+    "carries the syscalls ... nrs 329/330/331 exist in its
+    kallsyms" is thereby falsified twice: it contradicts
+    the wire's own measured family AND is unverifiable
+    from the compressed bzImage (the lane's own doc :112-113
+    admits "no ikconfig, no config strings in the binary").
+
+LIVE FAMILY ORDER OF CHECKS (mm/mprotect.c
+do_mprotect_pkey), re-derived:
+  strip GROWSDOWN|GROWSUP off prot -> both-set is -EINVAL
+    (mpg); unaligned start is -EINVAL (mpu); len==0 -> 0
+    (mpz); end<=start wrap -> -ENOMEM (mpo/mpw);
+    arch_validate_prot -> mmap_write_lock ->
+    pkey!=-1 && !mm_pkey_is_allocated -> -EINVAL (mpb/mpi/
+    mpq/mpf under the bad-key cases) BEFORE the vma walk's
+    -ENOMEM (mpv). The gate order the persona stages is the
+    kernel's real order VERIFIED.
+
+ALLOC/FREE SEMANTICS (arch/x86/include/asm/pkeys.h +
+arch/x86/mm/pkeys.c):
+  mm_pkey_alloc: all_pkeys_mask = (1<<arch_max_pkey())-1;
+    map==mask -> -1 -> sys_pkey_alloc -> -ENOSPC; else ffz
+    -> first free bit -> mm_set_pkey_allocated -> the
+    pkey_alloc tail calls arch_set_user_pkey_access which
+    is -EINVAL without X86_FEATURE_OSPKE, then the error
+    path calls mm_pkey_free(pkey) to undo.
+  mm_pkey_is_allocated: pkey<0 -> false; pkey >=
+    arch_max_pkey() -> false; pkey == execute_only_pkey ->
+    false; else the map bit.
+  arch_max_pkey(): OSPKE -> 16, else 1.
+  init_new_context (mmu_context.h :149-155): inside
+    #ifdef CONFIG_X86_INTEL_MEMORY_PROTECTION_KEYS,
+    `if (cpu_feature_enabled(X86_FEATURE_OSPKE)) {
+    pkey_allocation_map = 0x1; execute_only_pkey = -1; }`
+    -- the key0-reserve + execute_only==-1 init is
+    OSPKE-gated; without OSPKE the zeroed context leaves
+    map==0 AND execute_only_pkey==0.
+  -> the ein middle family as the persona derives it:
+    first valid pkey_alloc picks key0 (map=0, mask=1,
+    ffz->0), the PKRU write is -EINVAL (no OSPKE), the
+    undo mm_pkey_free(0) fails because
+    mm_pkey_is_allocated(0) is false (pkey 0 aliases
+    execute_only_pkey 0) -> bit0 stays burned -> map=1;
+    every later alloc sees map==mask -> -ENOSPC; every
+    pkey_free sees is_allocated false -> -EINVAL;
+    pkey_mprotect with pkey!=-1 -> -EINVAL; pkey -1 keeps
+    legacy mprotect. EVERY ein clause of the persona
+    header (init.c :30-37) + uart.h :44-58 VERIFIED --
+    EXCEPT the fork-inheritance clause (below).
+
+PROBE-FORCED CORRECTIONS verified vs source:
+  pkey_free(0) on live: map=0x1 means is_allocated(0) is
+    true (0 != execute_only=-1, bit0 set) -> free rc=0 --
+    then bit0 is a free slot (frd live kd>=0; the dry run
+    measured kd=0).
+  mp0 ordering: mprotect with pkey=0 before fr0 sees
+    is_allocated(0)=true -> real mprotect rc=0; after fr0
+    sees it false -> -EINVAL. Probe's -22 was the post-fr0
+    order; the persona runs mp0 BEFORE fr0 -> live 0.
+    Internally consistent; disclosed in probe :49-55.
+
+F-W25PK-REV-3 (m) -- the ein fork-inheritance clause is
+FALSIFIED by the source it cites:
+  arch_dup_pkeys (mmu_context.h :195-205):
+    `if (!cpu_feature_enabled(X86_FEATURE_OSPKE)) return;
+    ... mm->context.pkey_allocation_map =
+    oldmm->context.pkey_allocation_map;`
+  Under the ein family (config present, OSPKE absent) the
+  copy EARLY-RETURNS: the child's pkey_allocation_map is
+  NOT the parent's burned map -- the child's own
+  init_new_context leaves it 0 (execute_only_pkey==0).
+  So the child's first valid pkey_alloc on an ein kernel
+  picks key0, fails the PKRU write -EINVAL, fails the
+  undo (exec_only alias) and returns -EINVAL -- NOT the
+  -ENOSPC init.c :694-736 expects (`w25pk_fam == 2 &&
+  cp[0] == -EINVAL && cp[1] == -ENOSPC`, with the comment
+  "the burned map itself is inherited"). cp[0]'s -EINVAL
+  expectation is right (child frees key1, is_allocated
+  false); cp[1] would be -EINVAL, so a real ein-family
+  wire parks at `inh` ok=0. Unmeasurable on the eno
+  guest; the derived family's only multi-mm stage is the
+  one it gets wrong.

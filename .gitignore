@@ -2104,3 +2104,9 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w25-sched-attr/**/*.log
 !kernel/logs/w25-sched-attr/**/*.txt
 >>>>>>> 5fbd5874a454b32c9b8432787fe967414d95f40c
+
+# rev-w25-pkeys lane's review evidence (ELF re-measure,
+# source audit, kernel-semantics, evidence slices, pack rerun,
+# paired suite logs) under kernel/logs/rev-w25-pkeys/.
+!kernel/logs/rev-w25-pkeys/**/*.log
+!kernel/logs/rev-w25-pkeys/**/*.txt
