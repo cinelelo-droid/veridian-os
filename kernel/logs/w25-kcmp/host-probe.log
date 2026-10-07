@@ -1,0 +1,232 @@
+w25-kcmp -- host probe + dry-run + fence ledger
+=================================================
+
+Host: 6.8.0-1061-aws (x86_64), /dev/kvm present, passwordless
+`sudo -n`. Probe envelope: `sudo -n unshare -Urn` (user+mount
+ns, same as the carrier's teardown probe door). Every verdict
+below was MEASURED on the real host kernel BEFORE the guest
+run -- probe-first discipline, nothing sketched from man.
+
+DISCLOSURE -- wire prefix: the dispatch's wire tag `w25kc`
+collides with the MERGED w25-keyctl lane's live census (same
+prefix). The wire, door constants, and census statics ride
+`w25kp`/`W25KP_*` instead; file names keep the dispatch's
+`w25-kcmp-*` shape (precedent: w25-eventfd's F-W25EF ->
+w25ept).
+
+DISCLOSURE -- brief absence: the lane brief file
+(/home/ubuntu/brief_w25_kcmp.txt) was absent on this box; the
+contract was reconstructed from the w25-mempolicy/
+w25-sched-attr/w25-close-range sibling lanes.
+
+kcmp(2) basics (measured + kernel-source verified)
+--------------------------------------------------
+- nr 312 on x86_64; __x64_sys_kcmp present in kallsyms on
+  this host AND on the guest's Alpine 6.6.14-0-virt bzImage
+  -- extraction VERIFIED on this box: the payload's gzip
+  stream at byte offset 16057 (kernel/payloads/linux/
+  bzImage) decompresses to 33,856,000 bytes and carries
+  __x64_sys_kcmp + __x64_sys_epoll_create1 +
+  __x64_sys_epoll_ctl once each. The lane expects LIVE
+  verdicts, not -ENOSYS (the w25kp_eno fork flag is still
+  wired for honesty).
+- signature: kcmp(pid1, pid2, type, idx1, idx2); types
+  FILE=0 VM=1 FILES=2 FS=3 SIGHAND=4 IO=5 SYSVSEM=6
+  EPOLL_TFD=7. rc=0 same/equal; rc>0 ordering of kernel-
+  obfuscated pointers (1 vs 2 is PER-BOOT UNSTABLE -- both
+  were observed across probe invocations -- so the persona
+  asserts the rc>0 class only, never a literal); rc<0 errno.
+- EPOLL_TFD is ABI-special (kernel/kcmp.c): idx1 is the
+  TARGET fd in pid1; idx2 is a USERSPACE POINTER to
+  `struct kcmp_epoll_slot {__u32 efd; __u32 tfd; __u32 toff}`
+  whose efd selects pid2's epoll instance, tfd pid2's
+  registration target, toff the slot offset. Passing 0 for
+  idx2 is -EFAULT, not -ESRCH-for-idx2. (An earlier probe
+  guessed idx1=efd/idx2=tfd and measured -ESRCH/-EINVAL
+  garbage until the kernel source settled it; also BOTH
+  pids must resolve -- pid2=0 answers -ESRCH even for
+  EPOLL_TFD.) The epoll doors riding this family:
+  epoll_create1 nr 291, epoll_ctl nr 233 -- both present in
+  the guest bzImage's kallsyms too.
+
+PROBE RUN (sudo -n unshare -Urn /tmp/w25kp/probe)
+-----------------------------------------------
+Verbatim output (K = probe prefix, one line per verdict):
+
+K self pid=20176
+K slf t0 rc=0
+K slf t1 rc=0
+K slf t2 rc=0
+K slf t3 rc=0
+K slf t4 rc=0
+K slf t5 rc=0
+K slf t6 rc=0
+K slf t7 rc=-14
+K slf2 fdi=0 dup=0 open2=1
+K frk cp=20177
+K f_VM rc=2
+K f_FILES rc=2
+K f_FS rc=1
+K f_SIGHAND rc=1
+K f_IO rc=0
+K f_SYSVSEM rc=0
+K f_inh rc=0 (d0=3)
+K f_open pfd=6 cfd=7 rc=1
+K cln sp=20178
+K c_VM rc=0
+K c_FILES rc=0
+K c_FS rc=0
+K c_SIGHAND rc=0
+K c_IO rc=0
+K c_SYSVSEM rc=0
+K cln_reap st=0
+K ded rc=-3 st=0
+K ded_file rc=-3
+K bty t8=-22 tneg=-22 t99=-22
+K bix i999=-9 i9999=-9
+K epl efd=11 ec=0 ec2=0 tp0=12 tp1=13 tp2_0=14
+K epl hit=0 miss=1 toff=-2
+K epl hit2=0 ord=1
+K epl badfd1=-9
+K epl badefd=-9
+K epl notepl=-22
+K epl noreg=-2
+K epl nullp=-14
+
+Reading the rows:
+- slf t0..t6: every non-EPOLL type vs self -> rc=0; t7
+  EPOLL_TFD vs self with a NULL slot pointer -> -EFAULT (-14)
+  (idx2 is a userspace pointer -- the fork catches it).
+- slf2: FILE type vs self: inherited fd i=0, dup2'd fd 0,
+  independently-opened fd ordering rc>0.
+- frk: fork child (cp=20177), pipe rendezvous.
+- f_VM/f_FILES/f_FS/f_SIGHAND: after plain fork all four
+  diverge -- ordering verdicts (rc 1 or 2, per-boot).
+- f_IO/f_SYSVSEM: still rc=0 -- a forked child's io_context
+  and sysvsem undo list are both NULL == parent's NULL.
+- f_inh: FILE compare of an inherited fd -> rc=0 (the child's
+  table entry points at the same open file description).
+- f_open: FILE compare parent-fd vs the child's OWN fresh
+  /dev/null open (served over the rendezvous pipe) ->
+  ordering (distinct open file descriptions).
+- cln + c_VM..c_SYSVSEM: the CLONE_VM|CLONE_FILES|CLONE_FS|
+  CLONE_SIGHAND|CLONE_IO|CLONE_SYSVSEM sibling shares every
+  table -- all six types rc=0. (The sibling runs on a naked
+  leaf stub with its entry RIP pre-seeded on the new stack's
+  top -- an inlined clone drops the child into the caller's
+  frame and deadlocks.)
+- ded/ded_file: dead pid -> -ESRCH (-3) for VM and FILE.
+- bty: type words 8, -1, 99 -> all -EINVAL (-22).
+- bix: FILE compare against fd indices 999/9999 -> -EBADF
+  (-9).
+- epl: EPOLL_TFD doors -- epoll_create1+EPOLL_CTL_ADD land
+  (ec=0 ec2=0); a registered target fd HITS rc=0 (hit=0,
+  hit2=0 re-checked post-hoc), an unregistered one misses
+  ordering (miss=1/2 class), out-of-range toff=7 -ENOENT
+  (-2), unregistered-tfd -ENOENT (noreg=-2), bad idx1 fd
+  -EBADF (badfd1=-9), bad efd -EBADF (badefd=-9), a
+  non-epoll fd as efd -EINVAL (notepl=-22), NULL slot
+  pointer -EFAULT (nullp=-14).
+
+DRY RUN (persona verbatim, emit redirected)
+-------------------------------------------
+The persona is byte-identical to the shipped
+tools/linux-guest/src/w25-kcmp-init.c EXCEPT the one
+documented dry patch, needed because on a host there is no
+COM1:
+
+1. w25-proc-uart.h `w25_com1_raw` -> dup2(1,300) on first
+   call then w25_write(300, ...) -- fd 300 stays outside
+   every door the persona opens (kcmp touches no fds;
+   epoll lives at its own fd; the pipe members are 3..8),
+   so all 32 marks reach the host wire.
+
+Envelope: `sudo -n strace -f -e trace=kcmp,epoll_create1,
+epoll_ctl,openat,open,clone,fork,dup2,pipe,wait4,write,
+exit_group -o dry-run.strace timeout 15 unshare --fork
+--pid --mount-proc ./init` -- `timeout` rides OUTSIDE
+unshare so the persona still becomes pid 1 in the fresh
+pidns (an earlier envelope put timeout inside and the
+persona ran as pid 2, breaking the ini pid=1 check).
+
+Dry-run wire (verbatim, dry-run.out):
+
+veridian-ldd guest: w25xz printk-mute rc=1
+veridian-ldd guest: w25xz echo-off rc=0
+veridian-ldd guest: w25xz mounts=5
+veridian-ldd guest: w25kp ini pid=1 ppid=0 ok=1
+veridian-ldd guest: w25kp dck rc=0 ok=1
+veridian-ldd guest: w25kp slf t=0000000 ok=1
+veridian-ldd guest: w25kp frk cp=2 ok=1
+veridian-ldd guest: w25kp fvm rc=1 ok=1
+veridian-ldd guest: w25kp fif rc=2 ok=1
+veridian-ldd guest: w25kp ffs rc=2 ok=1
+veridian-ldd guest: w25kp fsh rc=1 ok=1
+veridian-ldd guest: w25kp fio rc=0 ok=1
+veridian-ldd guest: w25kp fsv rc=0 ok=1
+veridian-ldd guest: w25kp cln sp=3 ok=1
+veridian-ldd guest: w25kp cvm rc=0 ok=1
+veridian-ldd guest: w25kp cif rc=0 ok=1
+veridian-ldd guest: w25kp cfs rc=0 ok=1
+veridian-ldd guest: w25kp csh rc=0 ok=1
+veridian-ldd guest: w25kp cio rc=0 ok=1
+veridian-ldd guest: w25kp csv rc=0 ok=1
+veridian-ldd guest: w25kp fdl i=0 o=2 d=0 ok=1
+veridian-ldd guest: w25kp ded rc=-3 ok=1
+veridian-ldd guest: w25kp bty t8=-22 t42=-22 ok=1
+veridian-ldd guest: w25kp bix i1=-9 i2=-9 ok=1
+veridian-ldd guest: w25kp eph rc=0 ok=1
+veridian-ldd guest: w25kp epm rc=1 ok=1
+veridian-ldd guest: w25kp ept rc=-2 ok=1
+veridian-ldd guest: w25kp epn rc=-2 ok=1
+veridian-ldd guest: w25kp epc rc=0 st=0 ok=1
+veridian-ldd guest: w25kp epb rc=-9 ok=1
+veridian-ldd guest: w25kp epe rc=-9 ok=1
+veridian-ldd guest: w25kp epx rc=-22 ok=1
+veridian-ldd guest: w25kp epz rc=-14 ok=1
+veridian-ldd guest: w25kp cnt kc=37 ep=2 op=2 ch=2 ok=1
+veridian-ldd guest: w25kp all ini dck slf frk fvm fif ffs fsh fio fsv cln cvm cif cfs csh cio csv fdl ded bty bix eph epm ept epn epc epb epe epx epz cnt ok=1
+
+All 32 marks ok=1 under the live family on
+6.8.0-1061-aws.
+
+Strace ledger (door-for-door vs the cnt mark):
+- kcmp(2) calls: 37 lines in strace == cnt kc=37 (slf
+  battery 8 + fork family 6 + fdl 3 + clone family 6 + ded
+  2 + bty 2 + bix 2 + EPOLL_TFD 8 = 37).
+- epoll doors: epoll_create1 x1 + epoll_ctl x1 == cnt ep=2.
+- open("/dev/null"): op=2 counts the persona's own tallying
+  door calls (the fdl child's served open + the epe
+  non-epoll door); the strace's /dev/null lines include the
+  persona's open plus namespace startup noise -- the cnt
+  ledger is the persona's own tally, recorded verbatim.
+- clone/fork doors: ch=2 children (fork for the pipe
+  rendezvous, raw clone CLONE_VM|FILES|FS|SIGHAND|IO|
+  SYSVSEM for the sibling) == cnt ch=2.
+
+Union ELF measure (radix-12 fence)
+----------------------------------
+Baseline (tip 4e5512139, agent.ld-linked, --features
+w22-virtio-console, readelf per-segment ceil page-span):
+161 + 17 + 12 = 190 PT_LOAD pages; +18 stack +1 DDENV =
+demand 209 (sha256 cba80d2e..).
+Lane union (with the W25KP compact graft: packed
+W25KP_STAGES blob + static W25KP_CTRS[36] + the shared
+w25kp_arm prefix-scan helper called bare at both uart sites
++ w25qc_dec_field reuse + the loop-driven w25kp done
+print): 161 + 18 + 12 = 191 PT_LOAD pages; demand 210
+(sha256 dc03c1e2..) -- delta +1.
+
+FENCE STATUS: demand 209 at BASELINE already exceeds the
+armed 3888..4096 band's 208 slots (tree drift since the
+last recorded 188/207 measure -- corr-w25-keyctl's
+old-style census + heals landed without a loader
+re-measure; rev-w25-pkeys proved the breach independently:
+claim_span refuses vmm_smoke boot at tip). The union diet
+is owned by corr-w25-pkeys per the integrator note -- this
+lane does NOT duplicate it. The lane's own graft is the
+minimum conforming shape (~160B unique rodata vs the 72B
+segment-boundary headroom; delta +1 is the floor at the
+current tip). The loader.rs clause records this lane's
+FEATURED re-measure vs the healed baseline once the diet
+lands; carrier proof is held until then.

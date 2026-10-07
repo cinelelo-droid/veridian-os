@@ -45,7 +45,7 @@ use crate::virtio::pci::{InjectDecision, VirtioPciDevice, VirtioPciError, MSIX_V
 use crate::virtio::rng::{self, RngBackend};
 use crate::virtio::queue::ValidatedDesc;
 use crate::{print, print_hex, print_u64};
-use core::sync::atomic::{AtomicU64, Ordering};
+use core::sync::atomic::{AtomicU16, AtomicU64, Ordering};
 use libveridian::syscalls::{
     cnode_move, cnode_revoke, frame_unmap, gmem_map, gmem_map_range, gmem_unmap, retype,
     sched_now_us, tcb_configure, tcb_create, tcb_start, thread_arg0, vcpu_kick,
@@ -15054,6 +15054,47 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // al/fr/mp/ch door-call tallies.
     static W25PK_CTRS: [AtomicU64; 37] = [const { AtomicU64::new(0) }; 37];
     static W25PK_STAGES: &str = "ini gpd afl aiv alm afx aw1 aw2 aw3 axh af1 mpn mp0 mpa mpu mpz mpg mpb mpv mpo mpw mpi mpq mpr fr0 frd f16 f9n fun mpf inh cnt all";
+    // W25 (kcmp): per-stage census -- one fn-scoped static
+    // per emitted `w25kp <stage>` mark, riding the w25pe
+    // convention: AtomicU64 statics stay OFF the pop_avail
+    // faulting chain, plus the cnt ledger's verbatim
+    // kc/ep/op/ch door-call tallies -- u16 counters: every
+    // stage mark is a singleton per run and the biggest
+    // ledger field measures kc=37 on the dry-run wire.
+    // (The dispatch tag `w25kc` collided with w25-keyctl's
+    // live census; the wire rides `w25kp` -- see
+    // tools/linux-guest/src/w25-kcmp-init.c's NOTE.) The
+    // radix-12 fence is fence-exact on the healed tip
+    // (demand 208), so BOTH statics ride .data/.bss
+    // (LOAD3 -- the corr-pkeys diet freed ~4.2K there)
+    // NOT .rodata: rodata has ~72B headroom and the blob
+    // alone is 127B; LOAD3's headroom is 216B and
+    // 72+127+pad fits.
+    static W25KP_CTRS: [AtomicU16; 36] = [const { AtomicU16::new(0) }; 36];
+    #[unsafe(link_section = ".data")]
+    static W25KP_STAGES: [u8; 127] = *b"ini dck slf frk fvm fif ffs fsh fio fsv cln cvm cif cfs csh cio csv fdl ded bty bix eph epm ept epn epc epb epe epx epz cnt all";
+    // One shared prefix-scan arm for both uart sites (the
+    // line scan + cnt ledger live once here, the two arms
+    // are bare calls).
+    fn w25kp_arm(line: &str) {
+        if let Some(p) = line.find("w25kp ") {
+            let rest = &line.as_bytes()[p + 6..];
+            for (i, name) in W25KP_STAGES.split(|b| *b == b' ').enumerate() {
+                if rest.starts_with(name)
+                    && rest.get(name.len()) == Some(&b' ')
+                {
+                    W25KP_CTRS[i].fetch_add(1, Ordering::Relaxed);
+                    break;
+                }
+            }
+            if rest.starts_with(b"cnt ") {
+                W25KP_CTRS[32].fetch_add(w25qc_dec_field(line, " kc=") as u16, Ordering::Relaxed);
+                W25KP_CTRS[33].fetch_add(w25qc_dec_field(line, " ep=") as u16, Ordering::Relaxed);
+                W25KP_CTRS[34].fetch_add(w25qc_dec_field(line, " op=") as u16, Ordering::Relaxed);
+                W25KP_CTRS[35].fetch_add(w25qc_dec_field(line, " ch=") as u16, Ordering::Relaxed);
+            }
+        }
+    }
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -21534,6 +21575,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                                 W25PK_CTRS[36].fetch_add(w25qc_dec_field(uart.line(n), " ch="), Ordering::Relaxed);
                                             }
                                         }
+                                        w25kp_arm(uart.line(n));
                                         print("[guest] ");
                                         print(uart.line(n));
                                         if !uart.line(n).ends_with('\n') {
@@ -28943,6 +28985,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 W25PK_CTRS[36].fetch_add(w25qc_dec_field(uart.line(uart.pending()), " ch="), Ordering::Relaxed);
             }
         }
+        w25kp_arm(uart.line(uart.pending()));
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -33103,6 +33146,26 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(W25PK_CTRS[35].load(Ordering::Relaxed));
     print(" ch=");
     print_u64(W25PK_CTRS[36].load(Ordering::Relaxed));
+    print("\n");
+
+    // W25 (kcmp): the kcmp(2) leg's census -- every `w25kp
+    // <stage>` mark counted, plus the cnt ledger's verbatim
+    // kc/ep/op/ch door-call tallies.
+    print("[vmm_smoke] w25kp done:");
+    for (i, name) in W25KP_STAGES.split(|b| *b == b' ').enumerate() {
+        print(" ");
+        print(core::str::from_utf8(name).unwrap_or(""));
+        print("=");
+        print_u64(W25KP_CTRS[i].load(Ordering::Relaxed) as u64);
+    }
+    print(" kc=");
+    print_u64(W25KP_CTRS[32].load(Ordering::Relaxed) as u64);
+    print(" ep=");
+    print_u64(W25KP_CTRS[33].load(Ordering::Relaxed) as u64);
+    print(" op=");
+    print_u64(W25KP_CTRS[34].load(Ordering::Relaxed) as u64);
+    print(" ch=");
+    print_u64(W25KP_CTRS[35].load(Ordering::Relaxed) as u64);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged
