@@ -35,6 +35,12 @@ auxiliary overlap fixture is re-aimed from an impossible three-page BAR to
 a two-page power-of-two BAR; its overlap assertion still tests overlap.
 The r31_2 unassigned-table auxiliary premise is re-aimed from the prior
 Inject{0,0} behavior to the corrected Disabled decision (F-CFG-7).
+The r_ext_virtq auxiliary source-identity check is also corrected: its
+positional 26-input premise was already false at the base (27 inputs,
+including boot/eoi_bus.rs). It now compares the complete boot/virtio
+source file set plus linux_leg.rs and checks every hash. Product semantics
+and delivery/kick helpers are unchanged; the corrected check avoids
+poisoning OnceLock and repeating an expensive graph for each dependent pin.
 
 * A1: virtio vendor `0x1af4`; device blk `0x1042`, net `0x1041`, rng
   `0x1044`, console `0x1043`; revision 1, header type 0; class values
@@ -138,7 +144,7 @@ generated compiler input have SHA256 provenance in the product inputs.
 
 States are exact input-prefix nodes, including the synthetic root; they
 are not minimized distinct hardware states. Seed construction is a
-transition. Depth-0 products have a root and each seed terminal. Each
+transition. Depth-0 positive products have a root and each safe seed terminal. Each
 prefix executes twice and compares full state/ordered result snapshots.
 The existing runner labels a mismatch I5; in this lane it discharges I6.
 Corrected PT snapshots include every shadow/mirror field via Debug. RAM
