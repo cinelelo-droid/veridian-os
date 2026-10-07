@@ -18,10 +18,13 @@
 This lane lands the first **sched_attr ABI surface as the
 measured object** in the guest: sched_setattr (syscall nr
 314) and sched_getattr (nr 315) were never called anywhere
-in the corpus -- grep-verified zero hits for
-`sched_setattr`/`sched_getattr`/`sched_attr`/`W25AT_`
-across tools/linux-guest/src, vmm_smoke/src,
-kernel/tests/r01a-host/src, and docs/tracku/. The
+in the corpus -- grep-verified zero call-sites for the
+314/315 door across tools/linux-guest/src,
+vmm_smoke/src, kernel/tests/r01a-host/src, and
+docs/tracku/ (the door names do occur mention-level:
+`w25-sched-uart.h:61` names sched_attr 314/315 "a
+different door" and W25_SCHED.md references it -- zero
+CALL sites). The
 w25-sched lane covered nr 24 plus the 140-148/203-204
 doors; w25-sched-affinity owns the cpumask door
 (`w25-sched-uart.h:61` names sched_attr 314/315 "a
@@ -65,12 +68,13 @@ The measured chain, in wire order:
 - the RT family: `sfr` FIFO prio 7 (pol=1, prio=7
   read-back + the util-clamp pin the RT policy shows),
   `srr` RR prio 3, `sro` RT->OTHER restore;
-- the EINVAL family: `sfz` prio=99 on OTHER, `sfx`
-  prio=128 on OTHER, `sfo` policy=7 on OTHER, `sip`
-  policy=4 (SCHED_ISO, reserved), `sp4` prio=-4,
-  `sp7` nice=40+prio=7 EINVAL arg-validation ordering
-  (fires BEFORE the cap check), `spn` policy=INVALID
-  numeric;
+- the EINVAL family: `sfz` FIFO prio=0 (RT policies
+  need prio in 1..99), `sfx` FIFO prio=100 (above the
+  RT bound), `sfo` OTHER prio=7 (non-RT demands
+  prio=0), `sip` IDLE prio=1 (same), `sp4` policy=4
+  (SCHED_ISO), `sp7` policy=7, `spn`
+  policy=0xffffffff -- every malformed set refuses
+  -EINVAL arg-validation BEFORE the cap check;
 - the DEADLINE family: `dlf` the detector arm (rc fork
   on CAP_SYS_NICE + CONFIG_DEADLINE), `dlr` pol=6
   read-back with the rt/deadline/period triple, `dlz`
@@ -106,8 +110,8 @@ The measured chain, in wire order:
   the 64-byte zero-tail ok, `ebz` the nonzero-tail
   -E2BIG, `eft` the EFAULT pair (src=-14 grc=-14),
   `sfa` the flags!=0 pair (src=-22 grc=-22);
-- `cls` the unused-field counter (u=4 -- size/flags/
-  uclamp fields the persona never arms), `cnt` the
+- `cls` the teardown pipe-close counter (u=4 -- the
+  go/ack fds all close rc=0), `cnt` the
   per-door call ledger (sa/ga/fx/ch), `all` + `all+`
   the aggregate presence-list pair.
 
@@ -124,10 +128,10 @@ never touches the UART).
 
 The 66-name presence list overflows the `w25_ln` 240-byte
 line bound the shared header arms. The wire ships it as
-two marks: `w25at all <first 40 names> ok=<v>` is the
+two marks: `w25at all <first 38 names> ok=<v>` is the
 counted aggregate (the census's name+space terminator
 rule counts it exactly once), and `w25at all+ <remaining
-26 names> ok=<v>` is the continuation -- the `+` byte at
+27 names> ok=<v>` is the continuation -- the `+` byte at
 the name boundary can never satisfy any stage's
 `starts_with(name) && next == ' '` arm, so the tail is
 unguarded text the census skips by construction.
@@ -192,10 +196,16 @@ exactly the radix-12 store fence, zero headroom (the
 integrator's 18-stack/4096-limit re-aim settling the
 ambient F-W25MP-1 overshoot). A per-stage literal-arm
 census this size cannot fit; the blob+array form
-measures 188 PT_LOAD pages (160+17+11), demand 207 --
-delta -1 vs the merged baseline's 189/208 -- so the
-band HELD fence-exact. The loader.rs mega-line graft
-records the measure verbatim.
+measures 189 PT_LOAD pages (161+17+11) on the
+reviewed merge 0cc1cbb1d (corr-w25-sched-attr
+re-derived it byte-exact, sha256 542c4393..), demand
+208 -- delta +1 vs the merge parent's 188/207 --
+fence-exact then (zero headroom). AMBIENT DRIFT:
+the pkeys union grew the third LOAD one page, so the
+merge-base measure is now 190 PT_LOAD pages, demand
+209 (sha256 cba80d2e..) -- the armed span is over
+by 1 page, the integrator's fence call. The loader.rs mega-line
+graft records both measures verbatim.
 
 ## Evidence
 

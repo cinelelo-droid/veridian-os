@@ -27,8 +27,8 @@ LANE: w25-sched-attr -- the FIRST dedicated
   object in the guest: sched_setattr (nr 314),
   sched_getattr (nr 315) -- the negotiated-size
   `struct sched_attr` ABI door (VER0=48, VER1=56) never
-  called anywhere in the corpus (grep-verified zero hits
-  for sched_setattr/sched_getattr/sched_attr/W25AT_ across
+  called anywhere in the corpus (grep-verified zero
+  call-sites for the 314/315 door across
   tools/linux-guest/src, vmm_smoke/src,
   kernel/tests/r01a-host/src, docs/tracku/; disjoint from
   w25-sched's nr-24/140-148/203-204 set and from
@@ -108,7 +108,8 @@ kernel/logs/w25-sched-attr/carrier-release.host-smp1-m768.log
   :56887  w25at sfr pol=1 prio=7 umn=0 rc=0 ok=1 (FIFO RT
           round-trip)
   :69007  w25at dlr pol=6 rt=10000000 rc=0 ok=1
-          (DEADLINE live: 10ms runtime/20ms deadline/period)
+          (DEADLINE live: 10ms runtime/30ms deadline/30ms
+          period)
   :76465  w25at rof rc=0 ok=1 (RESET_ON_FORK arm on nice=-5)
   :78359  w25at inh pid=376 crc=0 cpol=0 cnic=0
           cfl=0000000000000000 ok=1 (child read-back: pol
@@ -127,8 +128,8 @@ kernel/logs/w25-sched-attr/carrier-release.host-smp1-m768.log
   :92730/:93656 w25at uc0/uci rc=-95 ok=1
   :102539 w25at cnt sa=45 ga=35 fx=12 ch=1 ok=1 (the ledger ==
           the strace-verified host counts door-for-door)
-  :106657 w25at all <40 names> ok=1
-  :109828 w25at all+ <26 names> ok=1 (the 240-byte-bound
+  :106657 w25at all <38 names> ok=1
+  :109828 w25at all+ <27 names> ok=1 (the 240-byte-bound
           split aggregate)
   :155046 w25qc done: ... bref=0
   :155047 w25mp done: ... all=0 ... (mempolicy leg silent in
@@ -155,15 +156,23 @@ FENCE STORY (the lane's compact-census requirement):
   tail-flush) + generic `w25qc_dec_field` reuse +
   loop-driven `w25at done` print strictly after
   `w25mp done`.
-  Union ELF re-measured (agent.ld-linked, --features
-  w22-virtio-console, readelf -lW per-segment ceil
-  page-span + 18 stack + DDENV): 188 PT_LOAD
-  (160+17+11) = demand 207 vs baseline 189/208 --
-  DELTA -1, deterministic sha256
-  4d2c06e0ac3fdece7e4cf672a815bc0a053dcd76832b45e5a0766834c86d6047
-  (the same inlining-boundary shift mempolicy's compact
-  form produced: LOAD1 161 -> 160).
-  loader.rs mega-line graft records the HELD band;
+  Union ELF re-measured by corr-w25-sched-attr,
+  byte-exact, on the reviewed merge 0cc1cbb1d
+  (agent.ld-linked, --features w22-virtio-console,
+  readelf -lW per-segment ceil page-span + 18 stack +
+  DDENV): 189 PT_LOAD (161+17+11) = demand 208 vs the
+  merge parent's 188/207 -- DELTA +1, deterministic
+  sha256
+  542c439317f6bd837add5e5b900f611e682efe09e295570bf5417e804ff13261
+  (the union grew LOAD1 160 -> 161 over the close-range
+  union -- the earlier record transposed the lane tip's
+  own measure into the union's slot). AMBIENT DRIFT:
+  the pkeys union landing (b0b3b029c) grew the third
+  LOAD one page; the corr lane's merge-base re-measure
+  gives 190 PT_LOAD = demand 209 sha256 cba80d2e.. --
+  the armed span 3888..4096 is OVER by 1 page
+  (integrator's fence call).
+  loader.rs mega-line graft records both measures;
   armed literal UNTOUCHED at 4096.
 
 GATES (verbatim tails):

@@ -318,3 +318,27 @@ family is identical at both ends (the same 1019-name set).
 The green re-derivation pins all pass; the 4 `defect_*` pins
 are expected-red, asserting the FIXED state -- they go green
 only when a corr leg lands the heals. Zero impl-pin reds.
+
+## Corrective addendum (corr-w25-sched-attr)
+
+Corrective lane `corr/w25-sched-attr` branched off the
+review's own merge tip `8663685da`. All four findings are
+narrative/provenance-class; the wire was never falsified.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25AT-REV-1 | CLOSED | integrator-healed at the merge: `.gitignore` carries zero diff3 conflict-marker lines at the review tip (line starts `<<<<<<<`/`>>>>>>>`/`|||||||` and bare `=======` all absent); both sides' negation lines survived the merge and the lane's gate-log negations still function. Verified green at the corr base -- the defect pin was already green at base, per the integrator-healed class. |
+| F-W25AT-REV-2 | CLOSED | every falsified narration re-written against the committed code + the wire's 66 marks: doc EINVAL bullets now narrate `sfz` FIFO prio=0 / `sfx` FIFO prio=100 / `sfo` OTHER prio=7 / `sip` IDLE prio=1 / `sp4` policy=4 / `sp7` policy=7 (SCHED_ISO reads policy=4 on `sp4` only) and `cls` is the go/ack pipe-close counter; init.c header `rof`/`inh` carry nice=-5 (the privileged value) and `ekm` reads params kept wholesale (pol stays 0); impl sidecar narrates `dlr` 10ms runtime / 30ms deadline / 30ms period and `all`/`all+` 38/27; the impl pin header's nonexistent EINVAL-family narration is replaced; the init.c `cnt` comment now re-sums sa=45 (9 baseline + 3 RT + 7 EINVAL-arg + 6 deadline + 5 flag/edge + 3 uclamp + 5 size/tail + 5 singles + eft/sfa raw) and ga=35 (12 get-door + 18 read-backs + 3 cross-pid + eft/sfa raw). |
+| F-W25AT-REV-3 | CLOSED | this lane rebuilt the FEATURED union byte-exact on the reviewed merge `0cc1cbb1d`: 189 PT_LOAD pages (161+17+11), demand 208, sha256 542c4393.. -- the union GREW +1 over the real merge parent `8c36d0a9b`'s 188/207 (LOAD1 160 -> 161; nothing netted down). The loader.rs sched-attr clause, the impl sidecar's fence paragraph, and the impl TRACK-U row's FENCE sentence all record that true pair now. AMBIENT DRIFT surfaced by the same re-measure: the pkeys union landing (`b0b3b029c`, after the review's measure point) grew the third LOAD one page, so at this lane's merge base the union measures 190 PT_LOAD demand 209 sha256 cba80d2e.. -- the armed span 3888..4096 is OVER by 1 page (`stage_demand_fits` denies the spawn); recorded on all three surfaces + the corr sidecar's fence paragraph, integrator's fence call (the lane's hard rules add no census bytes and the span literals are pinned live by green tests). Evidence: `kernel/logs/corr-w25-sched-attr/elf-remeasure.txt`. |
+| F-W25AT-REV-4 | CLOSED | the firstness phrasing now reads "zero call-sites" on the lane doc, the impl sidecar, and the impl TRACK-U row -- the door names do occur mention-level pre-merge (w25-sched-uart.h:61 + W25_SCHED.md); the substance (nrs 314/315 never CALLED) was true all along. |
+
+Defect pins: `defect_F_w25at_rev1_gitignore_residue`,
+`defect_F_w25at_rev2_stage_narrative`,
+`defect_F_w25at_rev3_union_elf_provenance`,
+`defect_F_w25at_rev4_firstness_phrasing` -- all four assert
+the FIXED state and flip green on this lane's committed
+head. Zero edits to this doc's findings text, zero edits to
+`r_rev_w25_sched_attr.rs`, zero defect-assertion edits; the
+impl pin file was touched only at its header comment, at
+the exact spot F-2 documents (the nonexistent EINVAL-family
+narration).
