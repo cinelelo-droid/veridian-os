@@ -112,7 +112,11 @@ mod tests {
     /// integration tip this lane branched off (`a742a967d`
     /// -- the w25-bpf heal tip); head = this lane's
     /// content commit.
-    const LANE_HEAD: &str = "HEAD";
+    // Re-aim (integrator, union with w25-inj-fixes): pinned to
+    // the lane's content tip so the scope window covers only
+    // this lane's commits -- at merged HEAD the diff would also
+    // carry inj-fixes' vmxrun.rs/vm.rs kernel/src bytes.
+    const LANE_HEAD: &str = "6f2b1b68f54b4ed574f83291057fe14c97da1db5";
     fn merge_base() -> String {
         "a742a967d800386ec258da9be3409b6d66310561".to_string()
     }
