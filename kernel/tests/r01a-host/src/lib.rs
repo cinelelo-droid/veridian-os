@@ -11773,6 +11773,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_keyctl", /* Re-aim (corr-w25-keyctl): corr pin mod admitted sorted */
         "r_corr_w25_landlock", /* Re-aim (corr-w25-landlock): corr pin mod admitted sorted */
         "r_corr_w25_madvise", /* Re-aim (corr-w25-madvise): corr pin mod admitted sorted */
+        "r_corr_w25_membarrier", /* Re-aim (corr-w25-membarrier): corr pin mod admitted sorted */
         "r_corr_w25_memfd_seal", /* Re-aim (corr-w25-memfd-seal): corr pin mod admitted sorted */
         "r_corr_w25_mmap_fault", /* Re-aim (corr-w25-mmap-fault): corr pin mod admitted sorted */
         "r_corr_w25_mremap", /* Re-aim (corr-w25-mremap): corr pin mod admitted sorted */
@@ -13591,6 +13592,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-madvise |", /* Re-aim (corr-w25-madvise): corr ledger row admitted sorted (pair-adjacent to the review row) */
         "| w25-membarrier |", /* Re-aim (w25-membarrier): this lane's ledger row admitted sorted */
         "| w25-membarrier-rev |", /* Re-aim (rev-w25-membarrier): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-membarrier |", /* Re-aim (corr-w25-membarrier): corr ledger row admitted sorted (pair-adjacent to the review row) */
         "| w25-memfd-seal |", /* Re-aim (w25-memfd-seal): this lane's ledger row admitted sorted */
         "| w25-memfd-seal-rev |", /* Re-aim (rev-w25-memfd-seal): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-memfd-seal |", /* Re-aim (corr-w25-memfd-seal): corr ledger row admitted sorted (pair-adjacent to the review row) */
@@ -27132,3 +27134,35 @@ pub mod r_rev_w25_handle_at;
 // hatch.
 /* Re-aim (w25-rseq): this lane's END decl */
 pub mod r_w25_rseq;
+
+// Lane `corr-w25-membarrier`: the corrective leg of
+// `review/w25-membarrier` (REVISE 0C/0M/0m/2nn; the
+// review merged at `77dd5c285` on `wave1/integration`
+// and this lane branched off the integration tip
+// `324ae98b2` -- the tip carrying that merge plus the
+// integrator heal, so no fuse was needed). Both
+// findings are record-surface nn: F-W25MB-REV-1 --
+// every named surface (lane doc, TRACK-U impl row,
+// impl sidecar, uart.h + init.c door comments, impl
+// pin header) now qualifies the mechanism: the
+// observed bc=0 lands on the dispatch's single-mm
+// early return (mm_users==1 at both FLAG_CPU calls,
+// pre-clone); the cpu_id no-op path is real in 6.6
+// but unexercised by this wire. F-W25MB-REV-2 --
+// uart.h now dates GET_REGISTRATIONS to 6.3 (uapi
+// commit 544a4f2ecd45). The defect_n_w25mb_rev*
+// pins stand verbatim and flip green lane-side.
+// Pin kernel/tests/r01a-host/src/
+// r_corr_w25_membarrier.rs; corr doc docs/tracku/
+// CORR_W25_MEMBARRIER.md; review addendum
+// docs/tracku/reviews/w25-membarrier.md
+// (append-only); sidecar kernel/logs/solo-
+// integration/corr-w25-membarrier.cmd.txt; evidence
+// kernel/logs/corr-w25-membarrier/*; gitignore
+// !kernel/logs/corr-w25-membarrier/**/*.{log,txt}.
+// TRACK-U +1 END row | corr-w25-membarrier | + the
+// | w25-membarrier | impl row prose qualified in
+// place. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (corr-w25-membarrier): this lane's END decl */
+pub mod r_corr_w25_membarrier;

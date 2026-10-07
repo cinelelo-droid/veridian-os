@@ -1,0 +1,204 @@
+LANE:      corr-w25-membarrier (corr/w25-membarrier)
+           -- the corrective lane closing the findings of
+           the hostile review rev-w25-membarrier
+           (docs/tracku/reviews/w25-membarrier.md,
+           REVISE 0C/0M/0m/2nn; the review merged at
+           77dd5c285 on wave1/integration and this lane
+           branched off origin/wave1/integration tip
+           324ae98b2 -- the tip carrying that merge plus
+           the integrator heal, so no fuse was needed).
+           The frozen defect_n_w25mb_rev* pins in
+           kernel/tests/r01a-host/src/
+           r_rev_w25_membarrier.rs assert the corrected
+           states; this lane's fixes close both findings.
+TIMESTAMP: 2026-10-07 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-corr-w25-membarrier
+           (lane branched off origin/wave1/integration tip
+           324ae98b2 -- the tip carrying this review's own
+           merge 77dd5c285)
+BASE:      wave1/integration @324ae98b2 (paired worktree
+           /tmp/corr-w25mb-base, detached)
+BRANCH:    corr/w25-membarrier (lane
+           corr-w25-membarrier)
+PR:        base wave1/integration, title
+           `corr-w25-membarrier: x3`
+VERDICT:   both record-surface findings closed
+           lane-side. The frozen defect pins assert the
+           FIXED states; both hold at head.
+
+           Closures:
+           (1) F-W25MB-REV-1 (nn):
+               the lane doc (:96-97), the
+               | w25-membarrier | TRACK-U row, and the
+               uart.h door comment attributed the rqc
+               bc=0 on cpu 9999 to the named
+               `cpu_id >= nr_cpu_ids || !cpu_online ->
+               out` no-op -- but both FLAG_CPU calls sit
+               at init.c pre-clone sites (:544/:546,
+               ord clone ~:606), so mm_users==1 at call
+               time and the 6.6 dispatch's
+               `flags != MEMBARRIER_FLAG_SYNC_CORE &&
+               (mm_users==1 || num_online_cpus()==1)`
+               early return answers 0 BEFORE cpu_id is
+               consulted; the single-threaded host probe
+               rides the same shadow. The wire's bc=0
+               confirms only the silent-0-vs--EINVAL
+               contrast -- the cpu_id gate is real in
+               the 6.6 dispatch but unexercised by either
+               wire. FIXED: every record surface now
+               attributes the observed bc=0 to the
+               single-mm early return and names the
+               cpu_id gate real-but-unexercised (lane doc
+               intro + FLAG_CPU bullet + rqc gloss,
+               TRACK-U row glosses, impl sidecar LANE /
+               VERDICT / stage / takeaway, the uart.h
+               FLAG_CPU bullet, the init.c rqc comment,
+               the impl pin's //! header). The defect
+               pin's restaged arm (a FLAG_CPU call inside
+               the clone-live window) is untouched --
+               the record-qualification arm is the
+               sanctioned close; zero persona call sites
+               moved.
+           (2) F-W25MB-REV-2 (nn):
+               tools/linux-guest/src/w25-membarrier-uart.h
+               claimed "GET_REGISTRATIONS (bit 9) joined
+               the uapi at 6.4" -- the uapi commit
+               544a4f2ecd45 ("sched/membarrier: Introduce
+               MEMBARRIER_CMD_GET_REGISTRATIONS") merged
+               into tip/sched/core 2023-01-07 and shipped
+               in v6.3; v6.4 carried no membarrier uapi
+               change. Zero wire impact (the guest's
+               6.6.14 advertises bit 9 either way) --
+               single-site provenance mislabel. FIXED:
+               the comment now reads "joined the uapi at
+               6.3" and names the uapi commit verbatim.
+
+SURFACES (declared):
+  * docs/tracku/W25_MEMBARRIER.md -- the corrections
+    intro, the FLAG_CPU mechanism bullet, the rqc stage
+    gloss (bounded fix sites).
+  * TRACK-U-NATIVE-USERLAND.md -- the | w25-membarrier |
+    impl row prose qualified in place +
+    | corr-w25-membarrier | END row appended.
+  * kernel/logs/solo-integration/w25-membarrier.cmd.txt
+    -- the LANE enumeration, the VERDICT enumeration,
+    the rqc stage gloss, takeaway (2) (bounded fix
+    sites).
+  * tools/linux-guest/src/w25-membarrier-uart.h --
+    comment lines only (the 6.3 provenance + the
+    FLAG_CPU shadow note on the door comments).
+  * tools/linux-guest/src/w25-membarrier-init.c -- the
+    rqc stage comment only (comment lines; zero code
+    delta).
+  * kernel/tests/r01a-host/src/r_w25_membarrier.rs --
+    the //! header comment only (zero assert/code
+    delta).
+  * docs/tracku/reviews/w25-membarrier.md -- append-only
+    `## Corrective addendum (corr-w25-membarrier)` (both
+    findings CLOSED + the defect-pins paragraph).
+  * docs/tracku/CORR_W25_MEMBARRIER.md (new), this
+    sidecar (new), gate logs
+    kernel/logs/corr-w25-membarrier/* (new).
+  * kernel/tests/r01a-host/src/lib.rs x3 admits --
+    sorted MODS (r_corr_w25_membarrier between
+    r_corr_w25_madvise / r_corr_w25_memfd_seal),
+    pair-adjacent ROWS (| corr-w25-membarrier | after
+    | w25-membarrier-rev |), END decl + lane comment.
+  * kernel/tests/r01a-host/src/
+    r_corr_w25_membarrier.rs (new) -- the corr pin
+    module (5 tests).
+  * .gitignore +2 negations
+    !kernel/logs/corr-w25-membarrier/**/*.{log,txt}.
+  * ZERO kernel/src/shared/libveridian/vmm_smoke/pm/init
+    bytes; the tools/ delta is comment-only on the two
+    named files (the door comments ARE the named record
+    surfaces -- disclosed as a comment-only tools
+    delta). Frozen pins
+    (r_rev_w25_membarrier.rs) + the carrier pair
+    (carrier-release.host-smp2-m768.{log,cmd.txt}) +
+    the host probe + the rev sidecar + both
+    kernel/logs/{w25,rev-w25}-membarrier/ dirs
+    byte-identical; the review doc's delta is
+    append-only (findings verbatim).
+
+GATES (verbatim tails):
+  * `cargo +nightly-2026-09-02 check -p vmm_smoke
+    --target x86_64-unknown-none --features
+    w22-virtio-console`: PASS (Finished `dev` profile
+    in 14.64s; 3 pre-existing warnings).
+  * `cargo +nightly-2026-09-02 check -p init`: PASS
+    (Finished `dev` profile in 11.13s; 2 pre-existing
+    warnings).
+  * scoped pin run `--lib w25_membarrier::`
+    (RUST_MIN_STACK=16777216 + R01A_HOST_REPO_ROOT=<wt>
+    + isolated CARGO_TARGET_DIR, cd /tmp): recorded
+    26 passed / 1 failed in 0.81s post-evidence -- the
+    single failure is r_rev_w25_membarrier::
+    stage_span_dual_sha_honest ("loader.rs missing
+    limit: 4085"), the ambient armed-literal class red
+    at base AND head (integrator re-arms loader.rs at
+    merge; not in the comm). Both defect_n_w25mb_rev*
+    pins ok at head; scoped `--lib r_corr_w25_
+    membarrier::` shows this lane's five tests 5/5 ok
+    in 0.12s.
+  * paired base-vs-head `r01a-host --lib`
+    (RUST_MIN_STACK=16777216 + R01A_HOST_REPO_ROOT=<wt>
+    + isolated CARGO_TARGET_DIR, cd /tmp):
+    base 324ae98b2 (/tmp/corr-w25mb-base): 11875
+      passed, 929 failed, 19 ignored (1618.16s).
+    head 2fbe88474 (this lane): 11841 passed, 968
+      failed, 19 ignored (1202.45s).
+    comm attribution (kernel/logs/
+    corr-w25-membarrier/suite-failed-diff.txt):
+      base-only (healed by this lane), 2:
+        r_rev_w25_membarrier::tests::defect_n_w25mb_rev1_flag_cpu_early_return_shadow
+        r_rev_w25_membarrier::tests::defect_n_w25mb_rev2_getreg_uapi_version
+      head-only (sibling frozen-scope/self-purity walls
+        seeing the new MODS/ROWS/END-row/lib.rs +
+        tools/comment bytes, plus census +
+        merge-cascade classes, integrator-owned,
+        sanctioned -- the same classes corr-w25-statx
+        recorded, enlarged by the comment-only tools
+        delta), 41:
+        thirty-three sibling corr_scope_*/zero_
+        production_bytes*/zero_unowned_production_
+        bytes*/impl_scope/lane_scope walls +
+        r_corr_ext_smp_pins::corr_
+        scope_declared_surfaces, r_sweep_ext_virtq::
+        scope_declared_surfaces, r_rev_w10_guest_tick::
+        rev_bookkeeping_end_and_census, r_rev_w16_
+        unsafe_docs::bookkeeping, r_rev_w25_statx::
+        merge_cascade_healed, r_corr_w25_vfs_links::
+        corr_rev6_integrator_healed_at_base, r_rev_w25_
+        vfs_links::defect_n_w25vl_rev6_merge_cascade_
+        misses, and this lane's own corr_bookkeeping --
+        which flips on this evidence commit itself (own
+        pins r_corr_w25_membarrier::* green at head 5/5
+        on the recorded re-run). defect flips scoped in
+        defect-flip-scoped.txt.
+  * `bash tools/check-abi-freeze.sh`: PASS -- all 8
+    drifted row(s) amendment-covered; no manifest-
+    touching commits since gated manifest commit
+    3553a7e24ba7 (provenance walk empty); frozen
+    surface identical to committed manifest (regen
+    provenance verified) -- record surfaces +
+    comment-only tools delta carry no ABI bytes.
+  * `rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_corr_w25_membarrier
+    .rs`: clean.
+  * US-ASCII scan on every authored/appended surface:
+    clean (pin file, corr doc, this sidecar, review
+    addendum, lane doc, impl sidecar, impl pin header,
+    uart.h/init.c comment edits; TRACKER + lib.rs +
+    .gitignore added lines all ASCII).
+
+--- GATE TAILS ---
+  The head-leg suite log records corr_bookkeeping red:
+  the gate logs land on this same evidence commit, so
+  the bookkeeping pin flips on it -- the recorded
+  scoped re-run shows 5/5 green (and the w25_membarrier
+  scope 26/1, the one failure the ambient
+  stage_span_dual_sha_honest armed-literal class red
+  on both legs). The committed head carries this same
+  tree plus the gate logs + this sidecar's
+  gate-numbers patch.

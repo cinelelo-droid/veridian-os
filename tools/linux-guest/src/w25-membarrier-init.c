@@ -540,7 +540,11 @@ void w25_main(void)
 
     /* rqc -- RSEQ FLAG_CPU: cpu_id=0 (self) -> 0, and
      * cpu_id=9999 (>= nr_cpu_ids, or offline) is a silent
-     * no-op -> 0, not -EINVAL. */
+     * no-op -> 0, not -EINVAL. The observed bc=0 lands on
+     * the dispatch's single-mm early return (both calls
+     * precede the ord clone, so mm_users==1) before
+     * cpu_id is consulted -- the cpu_id no-op path is
+     * real in the 6.6 dispatch but unexercised here. */
     r = w25mb_mb(W25MB_CMD_RSEQ, W25MB_FLAG_CPU, 0);
     n_mb++;
     r2 = w25mb_mb(W25MB_CMD_RSEQ, W25MB_FLAG_CPU, 9999);

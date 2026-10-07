@@ -1925,3 +1925,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # re-derivation records -- see kernel/logs/rev-w25-handle-at/).
 !kernel/logs/rev-w25-handle-at/**/*.log
 !kernel/logs/rev-w25-handle-at/**/*.txt
+# corr-w25-membarrier lane gate logs (paired suite tails +
+# defect-pin flip evidence) under
+# kernel/logs/corr-w25-membarrier/.
+!kernel/logs/corr-w25-membarrier/**/*.log
+!kernel/logs/corr-w25-membarrier/**/*.txt

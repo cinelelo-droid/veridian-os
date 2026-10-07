@@ -1,0 +1,2 @@
+r_rev_w25_membarrier::tests::defect_n_w25mb_rev1_flag_cpu_early_return_shadow
+r_rev_w25_membarrier::tests::defect_n_w25mb_rev2_getreg_uapi_version

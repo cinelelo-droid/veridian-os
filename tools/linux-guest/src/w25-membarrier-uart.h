@@ -15,8 +15,11 @@
  *
  * Command values (uapi/linux/membarrier.h, 6.6 tree): every
  * command is a single bit; QUERY is the odd zero value.
- * GET_REGISTRATIONS (bit 9) joined the uapi at 6.4, so a
- * 6.6 guest advertises the full ten-command mask 0x3ff.
+ * GET_REGISTRATIONS (bit 9) joined the uapi at 6.3
+ * (uapi commit 544a4f2ecd45, "sched/membarrier:
+ * Introduce MEMBARRIER_CMD_GET_REGISTRATIONS",
+ * shipped in v6.3), so a 6.6 guest advertises the
+ * full ten-command mask 0x3ff.
  *
  *   MEMBARRIER_CMD_QUERY                                0
  *   MEMBARRIER_CMD_GLOBAL                             (1 << 0)
@@ -50,7 +53,14 @@
  *     (each private door checks its READY bit).
  *   - PRIVATE_EXPEDITED/RSEQ FLAG_CPU doors: bad or offline
  *     cpu_id is a silent no-op returning 0
- *     (cpu_id >= nr_cpu_ids || !cpu_online -> out).
+ *     (cpu_id >= nr_cpu_ids || !cpu_online -> out). The
+ *     mechanism is real in the 6.6 dispatch, but this
+ *     persona's two FLAG_CPU calls run before the ord
+ *     clone -- mm_users==1 at both, so the observed rc=0
+ *     lands on the dispatch's single-mm early return
+ *     (flags != SYNC_CORE && mm_users==1 -> 0) before
+ *     cpu_id is consulted; the cpu_id gate is unexercised
+ *     by this wire.
  *   - GET_REGISTRATIONS returns the mask of the REGISTER_*
  *     commands the calling mm issued.
  *

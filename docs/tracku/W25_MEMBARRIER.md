@@ -47,8 +47,11 @@ self -> 0 / bad cpu silent 0, GET_REGISTRATIONS 340) and
 cross-verified against the 6.6 kernel/sched/membarrier.c
 dispatch.
 
-Two real-kernel-vs-docs corrections the host probe + the
-guest wire both confirm:
+Two real-kernel-vs-docs corrections the host probe +
+6.6-dispatch cross-verification confirm; the guest wire
+confirms each outcome verdict (for FLAG_CPU the observed
+0 rides the single-mm early return -- the named mechanism
+is real but unexercised by this wire, see below):
 
 - **GLOBAL_EXPEDITED has no registration gate.** The man
   page shape implies -EPERM unregistered; the 6.6
@@ -61,7 +64,19 @@ guest wire both confirm:
   (the only command accepting FLAG_CPU) treats
   cpu_id >= nr_cpu_ids or an offline cpu as a no-op
   returning 0 -- not -EINVAL. A nonzero cpu_id on a
-  non-FLAG_CPU call is dropped, never validated.
+  non-FLAG_CPU call is dropped, never validated. The
+  mechanism is real in the v6.6 dispatch
+  (membarrier_private_expedition's
+  `cpu_id >= nr_cpu_ids || !cpu_online -> out`), but
+  this wire never reaches it: both FLAG_CPU calls run
+  before the ord clone, so mm_users==1 and the
+  dispatch's `flags != SYNC_CORE && (mm_users==1 ||
+  num_online_cpus()==1)` early return answers 0 before
+  cpu_id is consulted -- the observed bc=0 lands on the
+  single-mm early return, and the single-threaded host
+  probe rides the same shadow. The cpu_id gate is
+  unexercised; the wire proves only the
+  silent-0-vs--EINVAL contrast.
 
 The lane proves the whole contract honestly:
 
@@ -94,7 +109,10 @@ The lane proves the whole contract honestly:
   own READY bit, so every -EPERM probe precedes its
   REGISTER_* counterpart in wire order.
 - **The FLAG_CPU doors.** `rqc` rc=0 on cpu 0 (self); bc=0
-  on cpu 9999 -- the bad-cpu no-op, silent and valid.
+  on cpu 9999 -- a silent no-op, valid. The observed 0
+  comes via the single-mm early return (mm_users==1 at
+  both calls, pre-clone); the cpu_id gate is unexercised
+  by this wire.
 - **The registrations readback.** `grg` rc=340 -- the mask
   of the four REGISTER_* commands this mm holds (4|16|64|
   256).

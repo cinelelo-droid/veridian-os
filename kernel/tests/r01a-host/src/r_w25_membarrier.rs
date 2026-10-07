@@ -37,7 +37,11 @@
 //! docs: GLOBAL_EXPEDITED carries no registration gate on
 //! 6.6 (rc=0 unregistered -- the man page's -EPERM claim is
 //! the private family's shape only), and FLAG_CPU bad/offline
-//! cpu_id is a silent no-op rc=0, not -EINVAL.
+//! cpu_id is a silent no-op rc=0, not -EINVAL (the
+//! mechanism is real in the 6.6 dispatch; this wire's
+//! observed 0 lands on the single-mm early return --
+//! mm_users==1 at both calls pre-clone -- so the cpu_id
+//! gate is unexercised).
 //!
 //! Scope: persona + pack + leg census arms + evidence +
 //! pins + docs + bookkeeping + the loader band re-measure

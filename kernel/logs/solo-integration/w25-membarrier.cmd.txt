@@ -26,7 +26,10 @@ LANE: w25-membarrier -- membarrier(2) inter-CPU barrier
   expedited registration state machine (GLOBAL_EXPEDITED's
   missing READY gate -- 0 unregistered -- vs the private
   family's -EPERM -> register -> 0 cycles), the FLAG_CPU
-  doors on RSEQ (self cpu -> 0, bad cpu a silent no-op),
+  doors on RSEQ (self cpu -> 0, bad cpu a silent no-op --
+  observed via the single-mm early return, mm_users==1
+  pre-clone; the cpu_id gate is unexercised by this
+  wire),
   the GET_REGISTRATIONS mask readback (340), and a REAL
   ordering interaction: a CLONE_VM child's
   {r1=y;barrier;r2=x} sampled against the parent's
@@ -45,7 +48,9 @@ VERDICT: GREEN -- the full membarrier surface exercised and
   the man page's -EPERM shape; rge/gxe 0; the three
   private cycles pxp -1 -> rpe 0 -> pxe 0, sxp -1 -> rsc 0
   -> sxs 0, rqp -1 -> rrs 0 -> rqx 0), the FLAG_CPU doors
-  (rqc rc=0 self cpu 0, bc=0 bad cpu 9999 a silent no-op),
+  (rqc rc=0 self cpu 0, bc=0 bad cpu 9999 a silent no-op
+  via the single-mm early return -- the cpu_id gate
+  unexercised),
   the registrations readback (grg rc=340 = 4|16|64|256),
   the ordering litmus (ord crt=374 it=128 forb=0 -- a real
   second thread on the 2-vCPU guest, zero forbidden
@@ -146,7 +151,11 @@ kernel/logs/w25-membarrier/carrier-release.host-smp2-m768.log
     rqf  -- RSEQ flags=3 (FLAG_CPU|bad-bit) -> -EINVAL.
     rqc  -- RSEQ FLAG_CPU: cpu 0 (self) -> 0; bc=0 is cpu
             9999 -- a bad/offline cpu_id is a silent no-op
-            returning 0, not -EINVAL.
+            returning 0, not -EINVAL. The observed bc=0
+            lands on the dispatch's single-mm early
+            return (mm_users==1 at both calls, pre-ord
+            clone); the cpu_id gate is real in 6.6 but
+            unexercised by this wire.
     grg  -- GET_REGISTRATIONS -> 340: the mask of the four
             REGISTER_* doors this mm holds (4|16|64|256).
     grf  -- GET_REGISTRATIONS with flags=1 -> -EINVAL.
@@ -243,8 +252,14 @@ CARRIER INVOCATION (verbatim):
         The man page's implied -EPERM is the private
         family's shape only.
     (2) FLAG_CPU's bad cpu is a silent no-op -> 0, not
-        -EINVAL: cpu_id >= nr_cpu_ids or !cpu_online exits
-        early with success (rqc bc=0 on cpu 9999).
+        -EINVAL (rqc bc=0 on cpu 9999): the observed 0
+        lands on the dispatch's single-mm early return
+        (flags != SYNC_CORE && mm_users==1 at both
+        calls, pre-ord clone) BEFORE cpu_id is
+        consulted. The cpu_id no-op path is real in
+        the 6.6 dispatch but unexercised by this wire
+        (the single-threaded host probe rides the same
+        shadow).
   The census machinery stayed honest throughout -- no
   `w25mb fail` mark ever emitted, so no stage field can
   alias an abort.
