@@ -102,16 +102,37 @@ SCOPE: the falsified provenance/narrative surfaces only
   review pin); ZERO edits to the review doc's findings.
 
 EXPECTED-RED (base leg) / classification (head leg):
-  base: the five defect_F_w25mp_rev* pins are expected-red
-    at base (the FIXED state is authored by this lane);
-    every other pin green.
-  head: the five defect_* pins flip green. Head-only reds
-    beyond that are the sanctioned integrator-owned
-    classes every lane trips -- records-domain/frozen-scope
-    census pins that cannot name a successor lane's bytes
-    and bookkeeping hatches awaiting the integrator's
-    admit; each classified verbatim in
-    kernel/logs/corr-w25-mempolicy/head-failed.txt.
+  base: 1001 failed / 12119 passed (the ambient wall);
+    the five defect_F_w25mp_rev* pins are in the base
+    failed set exactly as designed (the FIXED state is
+    authored by this lane).
+  head: 1032 failed / 12096 passed -- the five defect_*
+    pins flipped green (the only base->head green flips)
+    and all 8 r_corr_w25_mempolicy tests pass. The 36
+    head-only reds are all the sanctioned integrator-owned
+    class every tools-carrying lane trips -- frozen
+    sibling scope pins that cannot name a successor
+    lane's production bytes:
+    - 35 x *scope*/zero_production_bytes family, panic
+      shape `corr lane authored production bytes:
+      ["tools/linux-guest/src/w25-mempolicy-init.c",
+      "tools/linux-guest/src/w25-mempolicy-uart.h"]`
+      (siblings: r_corr_ext_smp_pins, r_corr_w24_*,
+      r_corr_w25_* records-domain pins, r_rev_w15..w22
+      zero_unowned_production_bytes, r_rev_w25_file_mmap
+      impl_scope, r_w24_http_complete
+      lane_scope_is_evidence_only, r_sweep_ext_virtq
+      scope_declared_surfaces) -- all trip on exactly the
+      two sanctioned tools files.
+    - r_rev_w16_unsafe_docs::bookkeeping -- `reviewed-lane
+      byte touched: docs/tracku/CORR_W25_MEMPOLICY.md`
+      (a frozen "reviewed lanes gain no new files" pin
+      seeing this lane's corr doc).
+    - r_corr_ipc_fase1-style TRACK-U census pins ride in
+      the same ambient wall at both legs (not head-only).
+    Verbatim lists: kernel/logs/corr-w25-mempolicy/
+    {base,head}-failed.txt; panic strings in the suite
+    logs.
 
 PAIRED ATTRIBUTION: base worktree
   /tmp/corr-w25mp-base @755ac52c9 (detached) vs this
