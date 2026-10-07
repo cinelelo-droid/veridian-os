@@ -172,37 +172,100 @@ SURFACES (declared):
     byte-identical; the review doc's delta is append-only
     (findings verbatim).
 
-EXPECTED-RED (PENDING -- patched at the evidence commit):
+EXPECTED-RED:
   * paired base-vs-head `r01a-host --lib` FAILED comm:
-    base-only = the seven defect_n_w25pe_rev* pins this
-    lane heals; head-only = the sanctioned sibling-scope
-    cascade set (rows/MODS/END-decl census-class pins
-    seeing this lane's new admitted bytes) -- verbatim
-    names + decomposition in
-    kernel/logs/corr-w25-perf-event/suite-failed-diff.txt.
+    base-only == exactly the seven defect_n_w25pe_rev*
+    pins this lane heals (all flipped green at head);
+    head-only == 32 sanctioned sibling-scope cascade pins
+    (other lanes' corr_scope_*/zero_production/scope_
+    declared/bookkeeping guards seeing this lane's new
+    admitted bytes -- the same cascade class every corr
+    lane records; verbatim names in
+    kernel/logs/corr-w25-perf-event/suite-failed-diff.txt).
 
-GATES (verbatim tails; PENDING -- patched at the
-evidence commit):
+GATES (verbatim tails):
   * paired base-vs-head `cargo test --lib`
     (RUST_MIN_STACK=16777216 + R01A_HOST_REPO_ROOT=<wt>
-    + isolated CARGO_TARGET_DIR, cd /tmp): PENDING.
-  * `bash tools/check-abi-freeze.sh`: PENDING.
+    + isolated CARGO_TARGET_DIR, cd /tmp):
+    base 33f451b28 (/tmp/corr-perf-event-base): 11949
+      passed, 989 failed, 19 ignored (1811.96s).
+    head d7a7a700d (this lane): 11934 passed, 1014
+      failed, 19 ignored (1823.00s).
+    comm attribution
+      (kernel/logs/corr-w25-perf-event/suite-failed-diff.txt):
+      base-only (healed by this lane), 7:
+        r_rev_w25_perf_event::tests::defect_n_w25pe_rev1_typ_literal
+        r_rev_w25_perf_event::tests::defect_n_w25pe_rev2_gfb_literal
+        r_rev_w25_perf_event::tests::defect_n_w25pe_rev3_ioc_badfd_phantom
+        r_rev_w25_perf_event::tests::defect_n_w25pe_rev4_cnt_straggler
+        r_rev_w25_perf_event::tests::defect_n_w25pe_rev5_test_count
+        r_rev_w25_perf_event::tests::defect_n_w25pe_rev6_mmp_fd
+        r_rev_w25_perf_event::tests::defect_n_w25pe_rev7_stage_span_overmeasure
+      head-only (sibling-scope cascade pins -- other lanes'
+        corr_scope_*/zero_production/scope_declared/
+        bookkeeping guards seeing this lane's new
+        MODS/ROWS/END-row/pin/doc/sidecar bytes; the
+        ambient merge-cascade class every lane records;
+        integrator-owned, sanctioned), 32; own pins
+        `r_corr_w25_perf_event::*` green at head (10/10).
+  * `bash tools/check-abi-freeze.sh`: PASS -- no
+    manifest-touching commits since latest gated
+    manifest commit 3553a7e24ba7; 8 drifted row(s)
+    covered by 1 amendment marker(s); frozen surface
+    identical to committed manifest (regen provenance
+    verified) -- record surfaces carry no ABI bytes.
   * `rustfmt --edition 2021
     kernel/tests/r01a-host/src/r_corr_w25_perf_event.rs`:
-    PENDING.
+    clean.
   * US-ASCII scan on every authored/appended surface:
-    PENDING.
+    clean (pin file, corr doc, sidecar, review addendum,
+    lane doc, lane sidecar, evidence files; TRACKER +
+    lib.rs + .gitignore added lines all ASCII).
 
 PAIRED SUITE (cd /tmp; RUST_MIN_STACK=16777216;
 R01A_HOST_REPO_ROOT=<wt>; per-leg CARGO_TARGET_DIR):
-  PENDING -- patched at the evidence commit.
+  base (detached 33f451b28 = wave1/integration tip):
+    11949 passed / 989 failed / 19 ignored
+    (base-failed.txt 989 records).
+  head (this lane's tree @ d7a7a700d): 11934 passed /
+    1014 failed / 19 ignored (head-failed.txt;
+    suite-failed-diff.txt decomposes the delta -- 7
+    defect pins healed base-only; 32 head-only all
+    sanctioned cascade classes).
+  Green at head: all 10 r_corr_w25_perf_event::* pins +
+    all 22 r_rev_w25_perf_event::* pins (the 7 defect_*
+    flipped) + all 8 r_w25_perf_event::* impl pins.
 
 PAIRED ATTRIBUTION: base leg is the integration tip
   33f451b28 (detached worktree /tmp/corr-perf-event-base);
-  head leg is this lane's tree. The comm -3 diff isolates
-  the head-only FAILED set (sanctioned cascades) and the
-  base-only set (the healed defect pins).
+  head leg is this lane's tree @ d7a7a700d. The comm -3
+  diff isolates the head-only FAILED set (sanctioned
+  cascades) and the base-only set (the healed defect
+  pins).
 
 --- GATE TAILS ---
-PENDING -- patched at the evidence commit with the
-verbatim gate tails.
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 3553a7e24ba7) (amendment-backed
+  drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated
+  manifest commit 3553a7e24ba7 -- provenance walk empty
+PASS: frozen surface identical to committed manifest
+  (regen provenance verified)
+
+$ tail base suite leg (33f451b28)
+test result: FAILED. 11949 passed; 989 failed; 19
+  ignored; 0 measured; 0 filtered out; finished in
+  1811.96s
+
+$ tail head suite leg (corr/w25-perf-event @ d7a7a700d)
+test result: FAILED. 11934 passed; 1014 failed; 19
+  ignored; 0 measured; 0 filtered out; finished in
+  1823.00s
+
+$ scoped pin run (this lane + its review pair +
+  impl pins), cargo test --lib w25_perf_event:
+test result: ok. 41 passed; 0 failed; 0 ignored; 0
+  measured; 12926 filtered out
+(10/10 r_corr_w25_perf_event + 22/22 r_rev_w25_perf_event
+  -- the 7 defect_* pins flipped green + 15 re-derivation
+  pins -- + 8/8 r_w25_perf_event impl pins + 1 shared)
