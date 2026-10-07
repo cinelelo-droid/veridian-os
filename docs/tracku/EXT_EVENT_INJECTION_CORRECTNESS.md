@@ -231,7 +231,9 @@ bitmap excludes vectors 1/3/4, so that input was outside this reflection
 composition. The rejected exploratory output is archived separately. It is
 not a reachable F-INJ finding or a corrected-state defect pin. The final
 admissible-reflection product compiles the actual bitmap and executes all
-12 enabled hardware vectors. Its three software-absence configurations also
+12 enabled hardware vectors, with zero error payload for #DF/#AC and
+representative code 5 for the other error-bearing vectors. Error generation
+from actual guest faults is outside the hardware-input facade. Its three software-absence configurations also
 execute an unreported host NMI through the real door, then native blocking
 and encoding on CPU 0 (STI/MOV-SS/NMI shadows, IF=0), shadow-clear delivery
 and no duplicate. No fault reporter is fabricated for a host NMI. The

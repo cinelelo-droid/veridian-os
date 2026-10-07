@@ -816,7 +816,7 @@ fn native_fields(s: &Trace) -> (String, Option<String>, Counts) {
             "native field fixture not admitted by real exception bitmap",
         );
         let code = if [8, 10, 11, 12, 13, 14, 17, 21].contains(&v) {
-            Some(if v == 8 { 0 } else { 5 })
+            Some(if matches!(v, 8 | 17) { 0 } else { 5 })
         } else {
             None
         };
@@ -909,12 +909,33 @@ fn script(name: &str, length: u8, execute: impl Fn(u8) -> Option<String>) -> Cou
             let why = a
                 .clone()
                 .or_else(|| (a != b).then(|| "I6 unequal script replay".into()));
-            vec![(
-                format!("production script phase={s}"),
-                s + 1,
-                why,
-                Counts::default(),
-            )]
+            let label = match (name, s) {
+                ("F-INJ-4 designation consumed before commit", 0) => "real vcpu_kick(A)".into(),
+                ("F-INJ-4 designation consumed before commit", 1) => {
+                    "entry(A, IF=1, shadow=0); naked Kick clears designation".into()
+                }
+                ("F-INJ-4 designation consumed before commit", 2) => {
+                    "real vm_inject_interrupt(0x40), no remaining designation".into()
+                }
+                ("F-INJ-4 designation consumed before commit", _) => {
+                    "entry(B, IF=1, shadow=0)".into()
+                }
+                ("F-INJ-3 accepted capacity loss", phase) if phase % 2 == 0 => {
+                    format!("real kick(A)+commit({:#x}); Ok", 0x40 + phase / 2)
+                }
+                ("F-INJ-3 accepted capacity loss", _) => {
+                    "entry(A, IF=1, STI shadow=1); external not armed".into()
+                }
+                ("SPEC priority direction", _) => {
+                    "typed PF+NMI priority; real prior IRQ+reflected PF(code=5)+entry".into()
+                }
+                (_, 0) => "real kick(A)+commit(0x40); Ok".into(),
+                ("F-INJ-2 legacy vectoring loss", _) => {
+                    "entry(A, IF=1, shadow=0, IDT-vectoring=0x80000040)".into()
+                }
+                _ => "entry(A, IF=1, shadow=0)".into(),
+            };
+            vec![(label, s + 1, why, Counts::default())]
         },
         |&s| s == length,
     )
