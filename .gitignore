@@ -2063,3 +2063,10 @@ kernel/logs/w13-virtio-rng/**/target/
 # see kernel/logs/corr-w25-quotactl/).
 !kernel/logs/corr-w25-quotactl/**/*.log
 !kernel/logs/corr-w25-quotactl/**/*.txt
+
+
+# w25-cfg8-fixes lane evidence dir (gate tails: products,
+# own-pins, paired suite logs + failed lists, abi-freeze,
+# featured/vmm checks) under kernel/logs/w25-cfg8-fixes/.
+!kernel/logs/w25-cfg8-fixes/**/*.log
+!kernel/logs/w25-cfg8-fixes/**/*.txt
