@@ -49,25 +49,11 @@
 
 #[cfg(test)]
 mod tests {
-    use std::path::{Path, PathBuf};
+    use crate::source_pins::{anchor_path, read_anchor, repo_root};
     use std::process::Command;
 
-    fn root() -> PathBuf {
-        let here = Path::new(file!()).to_path_buf();
-        let repo = here
-            .ancestors()
-            .find(|p| p.join(".git").exists() || p.join(".repo_root").exists())
-            .expect("repo root")
-            .to_path_buf();
-        std::env::var("R01A_HOST_REPO_ROOT")
-            .map(PathBuf::from)
-            .unwrap_or(repo)
-    }
-
-    fn read_anchor(rel: &str) -> String {
-        let p = root().join(rel);
-        std::fs::read_to_string(&p)
-            .unwrap_or_else(|e| panic!("cannot read {rel} at {}: {e}", p.display()))
+    fn root() -> std::path::PathBuf {
+        repo_root()
     }
 
     fn find(text: &str, needle: &str) -> usize {
@@ -360,7 +346,7 @@ mod tests {
         );
         let sidecar = read_anchor(LANE_SIDECAR);
         assert!(
-            sidecar.contains("8 host-pin"),
+            sidecar.contains("8 r_w25_perf_event pins"),
             "sidecar already recorded the true count (disclosed, not edited)"
         );
     }
@@ -605,8 +591,8 @@ mod tests {
         );
         assert_eq!(
             joined_a.matches("limit:").count(),
-            1,
-            "the healed mega-line must keep exactly one `limit:` cell"
+            joined_r.matches("limit:").count(),
+            "the heal must add zero `limit:` bytes -- never duplicated"
         );
         assert!(
             joined_a.contains("limit: 4091"),
@@ -824,10 +810,12 @@ mod tests {
             "lib.rs missing the END decl"
         );
         let gi = read_anchor(GITIGNORE);
-        assert!(
-            gi.contains("!kernel/logs/corr-w25-perf-event/**/*.{log,txt}"),
-            ".gitignore missing the corr evidence negation"
-        );
+        for needle in [
+            "!kernel/logs/corr-w25-perf-event/**/*.log",
+            "!kernel/logs/corr-w25-perf-event/**/*.txt",
+        ] {
+            assert!(gi.contains(needle), ".gitignore missing {needle}");
+        }
         // Gate evidence files exist (content pinned by the paired
         // suite run recorded in the sidecar).
         for f in [
@@ -837,7 +825,7 @@ mod tests {
             "head-failed.txt",
             "suite-failed-diff.txt",
         ] {
-            let p = root().join(EVID).join(f);
+            let p = anchor_path(&format!("{EVID}/{f}"));
             assert!(p.exists(), "missing gate evidence {}", p.display());
         }
         // Authored surfaces ASCII.
