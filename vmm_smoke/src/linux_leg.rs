@@ -11436,6 +11436,44 @@ fn w25mc_dec_field(line: &str, name: &str) -> u64 {
     v
 }
 
+/// W25 (perf_event_open): parse `name=<decimal>` out of a
+/// census mark line (the persona's verbatim ledger fields); 0
+/// when the field is absent. Same shape as w25mc_dec_field,
+/// kept lane-local so each lane's machinery pins stay
+/// independent.
+fn w25pe_dec_field(line: &str, name: &str) -> u64 {
+    let bytes = line.as_bytes();
+    let Some(off) = line.find(name) else {
+        return 0;
+    };
+    let mut v = 0u64;
+    let mut i = off + name.len();
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        v = v * 10 + (bytes[i] - b'0') as u64;
+        i += 1;
+    }
+    v
+}
+
+
+/// W25 (bpf): parse `name=<decimal>` out of a census
+/// mark line (the persona's verbatim ledger fields); 0 when
+/// the field is absent. Same shape as w25mc_dec_field, kept
+/// lane-local so each lane's machinery pins stay independent.
+fn w25bp_dec_field(line: &str, name: &str) -> u64 {
+    let bytes = line.as_bytes();
+    let Some(off) = line.find(name) else {
+        return 0;
+    };
+    let mut v = 0u64;
+    let mut i = off + name.len();
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        v = v * 10 + (bytes[i] - b'0') as u64;
+        i += 1;
+    }
+    v
+}
+
 /// The run leg: returns after the guest halts/shuts down, the bound
 /// trips, or the count of named wedge exits crosses their caps.
 /// F-IRQ-7 (corr-w25-irq-delivery-fixes): the designate-kick's cptr
@@ -14721,6 +14759,65 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25mc_mc = 0u64;
     let mut w25mc_mp = 0u64;
     let mut w25mc_mu = 0u64;
+    // W25 (perf_event_open): per-stage census -- one counter per
+    // emitted `w25pe <stage>` mark, plus the cnt ledger's
+    // verbatim pe/io/rd fields (io/rd carry the ledger's ioc=/rd=
+    // names so the stage counter W25PE_IOC stays distinct).
+    // The counters are fn-scoped STATICS, not run() locals: the
+    // merged tip's deepest virtio-console chain sat ~192B inside
+    // the agent's 16-page stack provision, and 25 frame-resident
+    // counters (~320B measured) pushed pop_avail's probe one page
+    // under the floor -- thread-7 userfault, cr2=0x7ffffffdff80.
+    // Same count semantics, zero frame cost.
+    static W25PE_INI: AtomicU64 = AtomicU64::new(0);
+    static W25PE_SZL: AtomicU64 = AtomicU64::new(0);
+    static W25PE_SZB: AtomicU64 = AtomicU64::new(0);
+    static W25PE_TYP: AtomicU64 = AtomicU64::new(0);
+    static W25PE_FLG: AtomicU64 = AtomicU64::new(0);
+    static W25PE_PCC: AtomicU64 = AtomicU64::new(0);
+    static W25PE_CPB: AtomicU64 = AtomicU64::new(0);
+    static W25PE_GFB: AtomicU64 = AtomicU64::new(0);
+    static W25PE_GNP: AtomicU64 = AtomicU64::new(0);
+    static W25PE_SWN: AtomicU64 = AtomicU64::new(0);
+    static W25PE_OPN: AtomicU64 = AtomicU64::new(0);
+    static W25PE_IDR: AtomicU64 = AtomicU64::new(0);
+    static W25PE_IOC: AtomicU64 = AtomicU64::new(0);
+    static W25PE_CEX: AtomicU64 = AtomicU64::new(0);
+    static W25PE_ENA: AtomicU64 = AtomicU64::new(0);
+    static W25PE_DIS: AtomicU64 = AtomicU64::new(0);
+    static W25PE_RST: AtomicU64 = AtomicU64::new(0);
+    static W25PE_GRP: AtomicU64 = AtomicU64::new(0);
+    static W25PE_MMP: AtomicU64 = AtomicU64::new(0);
+    static W25PE_CLS: AtomicU64 = AtomicU64::new(0);
+    static W25PE_CNT: AtomicU64 = AtomicU64::new(0);
+    static W25PE_ALL: AtomicU64 = AtomicU64::new(0);
+    static W25PE_PE: AtomicU64 = AtomicU64::new(0);
+    static W25PE_IO: AtomicU64 = AtomicU64::new(0);
+    static W25PE_RD: AtomicU64 = AtomicU64::new(0);
+
+
+
+    // W25 (bpf): per-stage census -- one counter per
+    // emitted `w25bp <stage>` mark, plus the cnt ledger's
+    // verbatim bp/cl fields.
+    let mut w25bp_ini = 0u64;
+    let mut w25bp_arr = 0u64;
+    let mut w25bp_ams = 0u64;
+    let mut w25bp_agn = 0u64;
+    let mut w25bp_hsh = 0u64;
+    let mut w25bp_hfl = 0u64;
+    let mut w25bp_pin = 0u64;
+    let mut w25bp_pnf = 0u64;
+    let mut w25bp_pld = 0u64;
+    let mut w25bp_prf = 0u64;
+    let mut w25bp_run = 0u64;
+    let mut w25bp_rfc = 0u64;
+    let mut w25bp_rfm = 0u64;
+    let mut w25bp_cls = 0u64;
+    let mut w25bp_cnt = 0u64;
+    let mut w25bp_all = 0u64;
+    let mut w25bp_bp = 0u64;
+    let mut w25bp_cl = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -20828,6 +20925,126 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25mc all ") {
                                             w25mc_all += 1;
+                                        }
+
+                                        if uart.line(n).contains("w25pe ini ") {
+                                            W25PE_INI.fetch_add(1, Ordering::Relaxed);
+                                        }
+                                        if uart.line(n).contains("w25pe szl ") {
+                                            W25PE_SZL.fetch_add(1, Ordering::Relaxed);
+                                        }
+                                        if uart.line(n).contains("w25pe szb ") {
+                                            W25PE_SZB.fetch_add(1, Ordering::Relaxed);
+                                        }
+                                        if uart.line(n).contains("w25pe typ ") {
+                                            W25PE_TYP.fetch_add(1, Ordering::Relaxed);
+                                        }
+                                        if uart.line(n).contains("w25pe flg ") {
+                                            W25PE_FLG.fetch_add(1, Ordering::Relaxed);
+                                        }
+                                        if uart.line(n).contains("w25pe pcc ") {
+                                            W25PE_PCC.fetch_add(1, Ordering::Relaxed);
+                                        }
+                                        if uart.line(n).contains("w25pe cpb ") {
+                                            W25PE_CPB.fetch_add(1, Ordering::Relaxed);
+                                        }
+                                        if uart.line(n).contains("w25pe gfb ") {
+                                            W25PE_GFB.fetch_add(1, Ordering::Relaxed);
+                                        }
+                                        if uart.line(n).contains("w25pe gnp ") {
+                                            W25PE_GNP.fetch_add(1, Ordering::Relaxed);
+                                        }
+                                        if uart.line(n).contains("w25pe swn ") {
+                                            W25PE_SWN.fetch_add(1, Ordering::Relaxed);
+                                        }
+                                        if uart.line(n).contains("w25pe opn ") {
+                                            W25PE_OPN.fetch_add(1, Ordering::Relaxed);
+                                        }
+                                        if uart.line(n).contains("w25pe idr ") {
+                                            W25PE_IDR.fetch_add(1, Ordering::Relaxed);
+                                        }
+                                        if uart.line(n).contains("w25pe ioc ") {
+                                            W25PE_IOC.fetch_add(1, Ordering::Relaxed);
+                                        }
+                                        if uart.line(n).contains("w25pe cex ") {
+                                            W25PE_CEX.fetch_add(1, Ordering::Relaxed);
+                                        }
+                                        if uart.line(n).contains("w25pe ena ") {
+                                            W25PE_ENA.fetch_add(1, Ordering::Relaxed);
+                                        }
+                                        if uart.line(n).contains("w25pe dis ") {
+                                            W25PE_DIS.fetch_add(1, Ordering::Relaxed);
+                                        }
+                                        if uart.line(n).contains("w25pe rst ") {
+                                            W25PE_RST.fetch_add(1, Ordering::Relaxed);
+                                        }
+                                        if uart.line(n).contains("w25pe grp ") {
+                                            W25PE_GRP.fetch_add(1, Ordering::Relaxed);
+                                        }
+                                        if uart.line(n).contains("w25pe mmp ") {
+                                            W25PE_MMP.fetch_add(1, Ordering::Relaxed);
+                                        }
+                                        if uart.line(n).contains("w25pe cls ") {
+                                            W25PE_CLS.fetch_add(1, Ordering::Relaxed);
+                                        }
+                                        if uart.line(n).contains("w25pe cnt ") {
+                                            W25PE_CNT.fetch_add(1, Ordering::Relaxed);
+                                            W25PE_PE.fetch_add(w25pe_dec_field(uart.line(n), " pe="), Ordering::Relaxed);
+                                            W25PE_IO.fetch_add(w25pe_dec_field(uart.line(n), " ioc="), Ordering::Relaxed);
+                                            W25PE_RD.fetch_add(w25pe_dec_field(uart.line(n), " rd="), Ordering::Relaxed);
+                                        }
+                                        if uart.line(n).contains("w25pe all ") {
+                                            W25PE_ALL.fetch_add(1, Ordering::Relaxed);
+                                        }
+                                        if uart.line(n).contains("w25bp ini ") {
+                                            w25bp_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25bp arr ") {
+                                            w25bp_arr += 1;
+                                        }
+                                        if uart.line(n).contains("w25bp ams ") {
+                                            w25bp_ams += 1;
+                                        }
+                                        if uart.line(n).contains("w25bp agn ") {
+                                            w25bp_agn += 1;
+                                        }
+                                        if uart.line(n).contains("w25bp hsh ") {
+                                            w25bp_hsh += 1;
+                                        }
+                                        if uart.line(n).contains("w25bp hfl ") {
+                                            w25bp_hfl += 1;
+                                        }
+                                        if uart.line(n).contains("w25bp pin ") {
+                                            w25bp_pin += 1;
+                                        }
+                                        if uart.line(n).contains("w25bp pnf ") {
+                                            w25bp_pnf += 1;
+                                        }
+                                        if uart.line(n).contains("w25bp pld ") {
+                                            w25bp_pld += 1;
+                                        }
+                                        if uart.line(n).contains("w25bp prf ") {
+                                            w25bp_prf += 1;
+                                        }
+                                        if uart.line(n).contains("w25bp run ") {
+                                            w25bp_run += 1;
+                                        }
+                                        if uart.line(n).contains("w25bp rfc ") {
+                                            w25bp_rfc += 1;
+                                        }
+                                        if uart.line(n).contains("w25bp rfm ") {
+                                            w25bp_rfm += 1;
+                                        }
+                                        if uart.line(n).contains("w25bp cls ") {
+                                            w25bp_cls += 1;
+                                        }
+                                        if uart.line(n).contains("w25bp cnt ") {
+                                            w25bp_cnt += 1;
+                                            w25bp_bp += w25bp_dec_field(uart.line(n), " bp=");
+                                            w25bp_cl += w25bp_dec_field(uart.line(n), " cl=");
+                                        }
+                                        if uart.line(n).contains("w25bp all ") {
+                                            w25bp_all += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -27830,6 +28047,126 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25mc all ") {
             w25mc_all += 1;
         }
+
+        if uart.line(uart.pending()).contains("w25pe ini ") {
+            W25PE_INI.fetch_add(1, Ordering::Relaxed);
+        }
+        if uart.line(uart.pending()).contains("w25pe szl ") {
+            W25PE_SZL.fetch_add(1, Ordering::Relaxed);
+        }
+        if uart.line(uart.pending()).contains("w25pe szb ") {
+            W25PE_SZB.fetch_add(1, Ordering::Relaxed);
+        }
+        if uart.line(uart.pending()).contains("w25pe typ ") {
+            W25PE_TYP.fetch_add(1, Ordering::Relaxed);
+        }
+        if uart.line(uart.pending()).contains("w25pe flg ") {
+            W25PE_FLG.fetch_add(1, Ordering::Relaxed);
+        }
+        if uart.line(uart.pending()).contains("w25pe pcc ") {
+            W25PE_PCC.fetch_add(1, Ordering::Relaxed);
+        }
+        if uart.line(uart.pending()).contains("w25pe cpb ") {
+            W25PE_CPB.fetch_add(1, Ordering::Relaxed);
+        }
+        if uart.line(uart.pending()).contains("w25pe gfb ") {
+            W25PE_GFB.fetch_add(1, Ordering::Relaxed);
+        }
+        if uart.line(uart.pending()).contains("w25pe gnp ") {
+            W25PE_GNP.fetch_add(1, Ordering::Relaxed);
+        }
+        if uart.line(uart.pending()).contains("w25pe swn ") {
+            W25PE_SWN.fetch_add(1, Ordering::Relaxed);
+        }
+        if uart.line(uart.pending()).contains("w25pe opn ") {
+            W25PE_OPN.fetch_add(1, Ordering::Relaxed);
+        }
+        if uart.line(uart.pending()).contains("w25pe idr ") {
+            W25PE_IDR.fetch_add(1, Ordering::Relaxed);
+        }
+        if uart.line(uart.pending()).contains("w25pe ioc ") {
+            W25PE_IOC.fetch_add(1, Ordering::Relaxed);
+        }
+        if uart.line(uart.pending()).contains("w25pe cex ") {
+            W25PE_CEX.fetch_add(1, Ordering::Relaxed);
+        }
+        if uart.line(uart.pending()).contains("w25pe ena ") {
+            W25PE_ENA.fetch_add(1, Ordering::Relaxed);
+        }
+        if uart.line(uart.pending()).contains("w25pe dis ") {
+            W25PE_DIS.fetch_add(1, Ordering::Relaxed);
+        }
+        if uart.line(uart.pending()).contains("w25pe rst ") {
+            W25PE_RST.fetch_add(1, Ordering::Relaxed);
+        }
+        if uart.line(uart.pending()).contains("w25pe grp ") {
+            W25PE_GRP.fetch_add(1, Ordering::Relaxed);
+        }
+        if uart.line(uart.pending()).contains("w25pe mmp ") {
+            W25PE_MMP.fetch_add(1, Ordering::Relaxed);
+        }
+        if uart.line(uart.pending()).contains("w25pe cls ") {
+            W25PE_CLS.fetch_add(1, Ordering::Relaxed);
+        }
+        if uart.line(uart.pending()).contains("w25pe cnt ") {
+            W25PE_CNT.fetch_add(1, Ordering::Relaxed);
+            W25PE_PE.fetch_add(w25pe_dec_field(uart.line(uart.pending()), " pe="), Ordering::Relaxed);
+            W25PE_IO.fetch_add(w25pe_dec_field(uart.line(uart.pending()), " ioc="), Ordering::Relaxed);
+            W25PE_RD.fetch_add(w25pe_dec_field(uart.line(uart.pending()), " rd="), Ordering::Relaxed);
+        }
+        if uart.line(uart.pending()).contains("w25pe all ") {
+            W25PE_ALL.fetch_add(1, Ordering::Relaxed);
+        }
+        if uart.line(uart.pending()).contains("w25bp ini ") {
+            w25bp_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25bp arr ") {
+            w25bp_arr += 1;
+        }
+        if uart.line(uart.pending()).contains("w25bp ams ") {
+            w25bp_ams += 1;
+        }
+        if uart.line(uart.pending()).contains("w25bp agn ") {
+            w25bp_agn += 1;
+        }
+        if uart.line(uart.pending()).contains("w25bp hsh ") {
+            w25bp_hsh += 1;
+        }
+        if uart.line(uart.pending()).contains("w25bp hfl ") {
+            w25bp_hfl += 1;
+        }
+        if uart.line(uart.pending()).contains("w25bp pin ") {
+            w25bp_pin += 1;
+        }
+        if uart.line(uart.pending()).contains("w25bp pnf ") {
+            w25bp_pnf += 1;
+        }
+        if uart.line(uart.pending()).contains("w25bp pld ") {
+            w25bp_pld += 1;
+        }
+        if uart.line(uart.pending()).contains("w25bp prf ") {
+            w25bp_prf += 1;
+        }
+        if uart.line(uart.pending()).contains("w25bp run ") {
+            w25bp_run += 1;
+        }
+        if uart.line(uart.pending()).contains("w25bp rfc ") {
+            w25bp_rfc += 1;
+        }
+        if uart.line(uart.pending()).contains("w25bp rfm ") {
+            w25bp_rfm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25bp cls ") {
+            w25bp_cls += 1;
+        }
+        if uart.line(uart.pending()).contains("w25bp cnt ") {
+            w25bp_cnt += 1;
+            w25bp_bp += w25bp_dec_field(uart.line(uart.pending()), " bp=");
+            w25bp_cl += w25bp_dec_field(uart.line(uart.pending()), " cl=");
+        }
+        if uart.line(uart.pending()).contains("w25bp all ") {
+            w25bp_all += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -31619,6 +31956,109 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print(" mu=");
     print_u64(w25mc_mu);
     print("\n");
+
+    // W25 (perf_event_open): per-stage census -- the init/paranoid
+    // stamp (ini), the attr doors (size-low/size-big/type/flags/
+    // pid-cpu/cpu-bounds/group-fd-bad/group-fd-nonperf/sw-config
+    // -- szl/szb/typ/flg/pcc/cpb/gfb/gnp/swn), the open + ID read
+    // (opn/idr), the ioctl doors (ioc/cex), the enable/disable/
+    // reset readbacks (ena/dis/rst), the group-read image (grp),
+    // the ring mmap (mmp), the teardown (cls), the call ledger
+    // (cnt, with the pe/ioc/rd fields accumulated verbatim), and
+    // the aggregate. A zero is a stage the wire never saw.
+    print("[vmm_smoke] w25pe done: ini=");
+    print_u64(W25PE_INI.load(Ordering::Relaxed));
+    print(" szl=");
+    print_u64(W25PE_SZL.load(Ordering::Relaxed));
+    print(" szb=");
+    print_u64(W25PE_SZB.load(Ordering::Relaxed));
+    print(" typ=");
+    print_u64(W25PE_TYP.load(Ordering::Relaxed));
+    print(" flg=");
+    print_u64(W25PE_FLG.load(Ordering::Relaxed));
+    print(" pcc=");
+    print_u64(W25PE_PCC.load(Ordering::Relaxed));
+    print(" cpb=");
+    print_u64(W25PE_CPB.load(Ordering::Relaxed));
+    print(" gfb=");
+    print_u64(W25PE_GFB.load(Ordering::Relaxed));
+    print(" gnp=");
+    print_u64(W25PE_GNP.load(Ordering::Relaxed));
+    print(" swn=");
+    print_u64(W25PE_SWN.load(Ordering::Relaxed));
+    print(" opn=");
+    print_u64(W25PE_OPN.load(Ordering::Relaxed));
+    print(" idr=");
+    print_u64(W25PE_IDR.load(Ordering::Relaxed));
+    print(" ioc=");
+    print_u64(W25PE_IOC.load(Ordering::Relaxed));
+    print(" cex=");
+    print_u64(W25PE_CEX.load(Ordering::Relaxed));
+    print(" ena=");
+    print_u64(W25PE_ENA.load(Ordering::Relaxed));
+    print(" dis=");
+    print_u64(W25PE_DIS.load(Ordering::Relaxed));
+    print(" rst=");
+    print_u64(W25PE_RST.load(Ordering::Relaxed));
+    print(" grp=");
+    print_u64(W25PE_GRP.load(Ordering::Relaxed));
+    print(" mmp=");
+    print_u64(W25PE_MMP.load(Ordering::Relaxed));
+    print(" cls=");
+    print_u64(W25PE_CLS.load(Ordering::Relaxed));
+    print(" cnt=");
+    print_u64(W25PE_CNT.load(Ordering::Relaxed));
+    print(" all=");
+    print_u64(W25PE_ALL.load(Ordering::Relaxed));
+    print(" pe=");
+    print_u64(W25PE_PE.load(Ordering::Relaxed));
+    print(" ioc=");
+    print_u64(W25PE_IO.load(Ordering::Relaxed));
+    print(" rd=");
+    print_u64(W25PE_RD.load(Ordering::Relaxed));
+    print("\n");
+
+    // W25 (bpf) census: per-stage mark counts + the persona's
+    // verbatim bp/cl ledger fields. Prints after w25mc done,
+    // still inside the same serial-budget window.
+    print("[vmm_smoke] w25bp done: ini=");
+    print_u64(w25bp_ini);
+    print(" arr=");
+    print_u64(w25bp_arr);
+    print(" ams=");
+    print_u64(w25bp_ams);
+    print(" agn=");
+    print_u64(w25bp_agn);
+    print(" hsh=");
+    print_u64(w25bp_hsh);
+    print(" hfl=");
+    print_u64(w25bp_hfl);
+    print(" pin=");
+    print_u64(w25bp_pin);
+    print(" pnf=");
+    print_u64(w25bp_pnf);
+    print(" pld=");
+    print_u64(w25bp_pld);
+    print(" prf=");
+    print_u64(w25bp_prf);
+    print(" run=");
+    print_u64(w25bp_run);
+    print(" rfc=");
+    print_u64(w25bp_rfc);
+    print(" rfm=");
+    print_u64(w25bp_rfm);
+    print(" cls=");
+    print_u64(w25bp_cls);
+    print(" cnt=");
+    print_u64(w25bp_cnt);
+    print(" all=");
+    print_u64(w25bp_all);
+    print(" bp=");
+    print_u64(w25bp_bp);
+    print(" cl=");
+    print_u64(w25bp_cl);
+    print("\n");
+
 
     // samples, slots, per-nr seen/done/err, the first staged
     // errno-band return a live frame carried (nr=MAX means none

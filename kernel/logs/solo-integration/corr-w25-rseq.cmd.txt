@@ -1,0 +1,232 @@
+LANE:      corr-w25-rseq (corr/w25-rseq)
+           -- the corrective lane closing the findings of
+           the hostile review rev-w25-rseq
+           (docs/tracku/reviews/w25-rseq.md,
+           REVISE 0C/0M/0m/4nn; the review merged at
+           cc060b11e on wave1/integration and this lane
+           branched off origin/wave1/integration tip
+           39d200e79 -- the tip carrying that merge plus
+           the integrator heal, so no fuse was needed).
+           The frozen defect_n_w25rq_rev* pins in
+           kernel/tests/r01a-host/src/r_rev_w25_rseq.rs
+           assert the corrected states; this lane's fixes
+           close all four findings.
+TIMESTAMP: 2026-10-07 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-corr-w25-rseq
+           (lane branched off origin/wave1/integration tip
+           39d200e79 -- the tip carrying this review's own
+           merge cc060b11e)
+BASE:      wave1/integration @39d200e79 (paired worktree
+           /tmp/corr-w25rq-base, detached)
+BRANCH:    corr/w25-rseq (lane corr-w25-rseq)
+PR:        base wave1/integration, title
+           `corr-w25-rseq: x3`
+VERDICT:   all four record-surface findings closed
+           lane-side. The frozen defect pins assert the
+           FIXED states; all four hold at head.
+
+           Closures:
+           (1) F-W25RQ-REV-1 (nn):
+               init.c (:97-98 dispatch block /* */
+               comment) + uart.h (:40-41 register-path
+               /* */ comment) + host-probe.log (:9-11 #
+               header) all recorded "len!=32 needs
+               32-align" / "len!=32 needs 32-byte
+               alignment" -- upstream rseq.c :417-419
+               needs only __alignof__(*rseq)=8 alignment
+               plus len>=offsetof(end)=28 for len!=32;
+               the 32-align necessity exists only for
+               len==32. The review's host probe disclosed
+               the wrinkle: the 6.8.0-1061-aws Ubuntu
+               host DOES return -EINVAL for len64 at
+               +8/+16/+24 -- that tree requires 32-align
+               for len!=32 too, a third kernel-tree
+               divergence the record did not note. FIXED:
+               every surface records __alignof__(*rseq)=8
+               as the len!=32 floor (+ len>=28) and
+               attributes the stricter 32-align-for-!=32
+               gate to the Ubuntu host tree; both
+               falsified literals gone from all three
+               defect-scanned surfaces; the honest
+               len==32 32-align gate stands. Wire
+               verdicts g64=0 + reg64=0 honest
+               throughout.
+           (2) F-W25RQ-REV-2 (nn):
+               init.c (:100-102) recorded "CONFIG_RSEQ is
+               def_bool under x86's HAVE_RSEQ -- there is
+               no config byte that can absent the door" --
+               upstream init/Kconfig :1761-1764 is
+               `config RSEQ bool "Enable rseq() system
+               call" if EXPERT; default y; depends on
+               HAVE_RSEQ` (a real bool option under
+               EXPERT, defaulting y) and sys_ni.c :375
+               COND_SYSCALL(rseq) provides the -ENOSYS
+               fallback when n. FIXED: init.c names the
+               real config form + the COND_SYSCALL
+               fallback and scopes the wire's proof to
+               this build (reg rc=0 proves the door
+               enabled HERE); both falsified literals
+               gone.
+           (3) F-W25RQ-REV-3 (nn):
+               docs/tracku/W25_RSEQ.md (:125), init.c's
+               usg stage gloss (:54-55) + door comment
+               (:386-387), and the impl pin's // comment
+               (:532-533) claimed the rseq(2) man page
+               understates usg's EPERM or groups it under
+               EINVAL -- the man page documents
+               `EPERM -- The sig argument does not match
+               the sig received on registration` verbatim
+               for the unregister door. The review
+               disclosed the nuance: EPERM does fire
+               undocumented on the already-registered
+               wrong-sig re-register door (rseq.c :379,
+               host-probe epr=-1), but the record cited
+               usg, the door the man page covers exactly.
+               FIXED: doc + gloss + pin comment cite the
+               man page's verbatim EPERM entry; init.c's
+               door comment re-scopes the undocumented
+               nuance to the re-register door where it is
+               true; all four falsified literals gone
+               from all three defect-scanned surfaces.
+               Wire verdict usg rc=-1 honest throughout.
+           (4) F-W25RQ-REV-4 (nn):
+               uart.h (:124-125) + init.c (:334-335)
+               recorded "tcache must be NULL on the
+               kernels this lane measures" / "(getcpu's
+               tcache arg must be NULL)" -- kernel/sys.c
+               :2730 names the third argument
+               `struct getcpu_cache __user *unused`: the
+               kernel ignores it outright (the review's
+               host probe tc leg passes 0xdeadbeef and
+               returns 0). FIXED: both comments name arg3
+               `unused` and record that the kernel
+               ignores it outright (uart.h carries the
+               probe detail); both falsified literals
+               gone. No measured verdict changes -- the
+               persona passes NULL anyway; the cpu
+               readback stands verbatim.
+
+SURFACES (declared):
+  * tools/linux-guest/src/w25-rseq-init.c -- the
+    dispatch block's len!=32 clause + CONFIG_RSEQ
+    clause (F-1/F-2), the usg stage gloss + door
+    comment (F-3), the getcpu parenthesis (F-4) --
+    all /* */ comment text, zero code delta.
+  * tools/linux-guest/src/w25-rseq-uart.h -- the
+    register-path comment's len!=32 clause (F-1) +
+    the getcpu door comment (F-4) -- /* */ comment
+    text only.
+  * kernel/logs/w25-rseq/host-probe.log -- the #
+    dispatch header (F-1) only; every verdict line
+    byte-identical.
+  * docs/tracku/W25_RSEQ.md -- the
+    unregister-contract bullet (F-3).
+  * kernel/tests/r01a-host/src/r_w25_rseq.rs -- the
+    // usg comment only (comment lines; zero
+    assert/code delta).
+  * docs/tracku/reviews/w25-rseq.md -- append-only
+    `## Corrective addendum (corr-w25-rseq)` (all
+    four findings CLOSED + the defect-pins
+    paragraph).
+  * TRACK-U-NATIVE-USERLAND.md -- | corr-w25-rseq |
+    END row appended (no impl/rev row edits: no
+    defect pin scans the ledger for these literals,
+    so the rev row's verbatim finding quotes stand).
+  * docs/tracku/CORR_W25_RSEQ.md (new), this
+    sidecar (new), gate logs
+    kernel/logs/corr-w25-rseq/* (new).
+  * kernel/tests/r01a-host/src/lib.rs x3 admits --
+    sorted MODS (r_corr_w25_rseq between
+    r_corr_w25_rlimit_rusage /
+    r_corr_w25_rtc_wallclock), pair-adjacent ROWS
+    (| corr-w25-rseq | after | w25-rseq-rev |), END
+    decl + lane comment.
+  * kernel/tests/r01a-host/src/
+    r_corr_w25_rseq.rs (new) -- the corr pin module
+    (7 tests).
+  * .gitignore +2 negations
+    !kernel/logs/corr-w25-rseq/**/*.{log,txt}.
+  * ZERO kernel/src/shared/libveridian/vmm_smoke/pm/
+    init bytes; the tools delta is init.c + uart.h
+    /* */ comment re-wording only; the impl-pin
+    delta is // comment lines only; the
+    host-probe.log delta is # header lines only;
+    frozen pins (r_rev_w25_rseq.rs) + the carrier
+    pair (carrier-release.host-smp1-m768.{log,cmd.
+    txt}) + the impl + rev sidecars + both
+    kernel/logs/{w25,rev-w25}-rseq/ dirs
+    byte-identical; the review doc's delta is
+    append-only (findings verbatim).
+
+GATES (verbatim tails):
+  * `cargo +nightly-2026-09-02 check -p vmm_smoke
+    --target x86_64-unknown-none --features
+    w22-virtio-console`: PASS (16.26s)
+  * `cargo +nightly-2026-09-02 check -p init`: PASS
+    (12.91s, 2 warnings)
+  * scoped pin run `--lib w25_rseq`
+    (RUST_MIN_STACK=16777216 +
+    R01A_HOST_REPO_ROOT=<wt> + isolated
+    CARGO_TARGET_DIR, cd /tmp): 31 tests, 30 ok / 1
+    red -- corr_bookkeeping red only pre-evidence
+    (expected; the gate logs land on the evidence
+    commit); all four defect_n_w25rq_rev* pins
+    already GREEN at this lane head.
+  * paired base-vs-head `r01a-host --lib`
+    (RUST_MIN_STACK=16777216 + R01A_HOST_REPO_ROOT=<wt>
+    + isolated CARGO_TARGET_DIR, cd /tmp):
+    base 39d200e79 (/tmp/corr-w25rq-base):
+      12891 tests: 11939 ok / 932 red /
+      20 ignored (1549.78s)
+    head 7b37a6e18 (this lane, recorded leg with
+      the gate logs already in the worktree):
+      12898 tests: 11910 ok / 968 red /
+      20 ignored (1299.49s)
+    comm attribution (kernel/logs/
+    corr-w25-rseq/suite-failed-diff.txt):
+      base-only (healed): 4 --
+        defect_n_w25rq_rev1_len_neq32_32align
+        defect_n_w25rq_rev2_config_rseq_door
+        defect_n_w25rq_rev3_man_page_eperm
+        defect_n_w25rq_rev4_getcpu_tcache_null
+      head-only: 40 -- sanctioned integrator-owned
+        classes: sibling lanes' frozen live-window
+        scope pins (corr_scope_*, zero_*production*,
+        rev bookkeeping end/census, merge_cascade_*,
+        lane_scope_is_evidence_only) re-deriving
+        {merge-base}..HEAD against this lane's delta
+        (ambient drift; integrator heal territory --
+        same class as corr-w25-handle-at recorded).
+        Zero reds attributable to this lane's own
+        surfaces.
+  * `bash tools/check-abi-freeze.sh`: PASS (frozen
+    surface identical; no manifest-touching commits).
+  * `rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_corr_w25_rseq
+    .rs`: clean (idempotent).
+  * US-ASCII scan on every authored/appended surface:
+    PASS (corr pin + corr doc + sidecar + addendum +
+    doc/init.c/uart.h/impl-pin edits all clean).
+
+--- GATE TAILS ---
+  base suite tail:
+    test result: FAILED. 11939 passed; 932 failed;
+    20 ignored; 0 measured; 0 filtered out;
+    finished in 1549.78s
+  head suite tail (recorded leg):
+    test result: FAILED. 11910 passed; 968 failed;
+    20 ignored; 0 measured; 0 filtered out;
+    finished in 1299.49s
+  EXPECTED-RED: the ~930-line ambient expected-red
+    wall is lane-PR ambient state (defect pins of
+    lanes still open, frozen live-window drift) --
+    it does not gate merges.
+  scoped prelude tail (`--lib w25_rseq`):
+    test result: FAILED. 30 passed; 1 failed;
+    0 ignored; 0 measured; 12867 filtered out
+    (the 1 red = corr_bookkeeping pre-evidence;
+    recorded leg shows all 7 corr tests ok).
+  defect flip (kernel/logs/corr-w25-rseq/
+  defect-flip-scoped.txt):
+    base: all four defect_n_w25rq_rev* FAILED
+    head: all four defect_n_w25rq_rev* ok

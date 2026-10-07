@@ -1941,9 +1941,46 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w25-mincore/**/*.log
 !kernel/logs/w25-mincore/**/*.txt
 
+# rev-w25-mincore review evidence (three-way ELF re-measure
+# + host re-probe + paired suite tails + comm diff) under
+# kernel/logs/rev-w25-mincore/.
+!kernel/logs/rev-w25-mincore/**/*.log
+!kernel/logs/rev-w25-mincore/**/*.txt
+
 # corr-w25-handle-at lane gate logs (the corrective leg's
 # paired-suite tails -- see kernel/logs/corr-w25-handle-at/).
 !kernel/logs/corr-w25-handle-at/**/*.log
 !kernel/logs/corr-w25-handle-at/**/*.txt
+
+
+# rev-w25-rseq lane evidence dir (the hostile review's
+# re-derivation records -- see kernel/logs/rev-w25-rseq/).
+!kernel/logs/rev-w25-rseq/**/*.log
+!kernel/logs/rev-w25-rseq/**/*.txt
+
+
+# w25-iommu2-fixes lane gate logs (paired suite tails +
+# attribution comms + products tail) under
+# kernel/logs/w25-iommu2-fixes/.
+!kernel/logs/w25-iommu2-fixes/**/*.log
+!kernel/logs/w25-iommu2-fixes/**/*.txt
+
+# corr-w25-rseq lane gate logs (the corrective leg's
+# paired-suite tails -- see kernel/logs/corr-w25-rseq/).
+!kernel/logs/corr-w25-rseq/**/*.log
+!kernel/logs/corr-w25-rseq/**/*.txt
+
+
+# w25-perf-event lane gate logs (paired suite tails +
+# attribution comms + carrier/probe tails) under
+# kernel/logs/w25-perf-event/.
+!kernel/logs/w25-perf-event/**/*.log
+!kernel/logs/w25-perf-event/**/*.txt
+
+
+# w25-bpf lane evidence dir (carrier log + host probe +
+# paired suite tails) under kernel/logs/w25-bpf/.
+!kernel/logs/w25-bpf/**/*.log
+!kernel/logs/w25-bpf/**/*.txt
 !kernel/logs/ext-event-injection/**/*.log
 !kernel/logs/ext-event-injection/**/*.txt

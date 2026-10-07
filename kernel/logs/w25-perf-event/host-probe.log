@@ -1,0 +1,87 @@
+# w25-perf-event host probe -- perf_event_open(2) nr 298 verdicts on the
+# real host kernel
+# host: 6.8.0-1061-aws x86_64, kernel.perf_event_paranoid=4
+# probe: /tmp/w25pe/probe2 (-nostdlib -static, raw sc5 door -- NO libc;
+#        run under `sudo -n` so the probe holds the same CAP_SYS_ADMIN
+#        context the guest's pid-1 /init holds -- paranoid>=3 blocks only
+#        unprivileged callers, so the parity is honest on both sides)
+# runner: sudo -n /tmp/w25pe/probe2
+# dispatch verified against kernel/events/core.c (the attr taxonomy:
+#   attr.size < PERF_ATTR_SIZE_VER0(64) OR > PAGE_SIZE lands the same
+#   err_size -E2BIG -- the man page's -EINVAL-for-small claim is not what
+#   the kernel answers; flags & ~PERF_FLAG_ALL -> -EINVAL; pid==-1 &&
+#   cpu<0 -> -EINVAL; cpu>=nr_cpu_ids -> -EINVAL; unknown attr.type misses
+#   the PMU idr -> -ENOENT; a PERF_TYPE_SOFTWARE config off the swevent
+#   table -> -ENOENT the same door; group_fd !is_perf_file -> -EBADF for
+#   both the bad and the non-perf descriptor; PERF_FLAG_FD_CLOEXEC lands
+#   O_CLOEXEC; PERF_EVENT_IOC_ID answers the nonzero event id when the
+#   event carries PERF_FORMAT_ID; unknown ioctl -> -ENOTTY; a disabled SW
+#   counter's read is FROZEN across a busy window; IOC_RESET zeroes the
+#   count; a GROUP|ID leader read is {nr, nr x {value,id}} = 40 bytes with
+#   one child; mmap of 1+8 pages lands the metadata page with
+#   version=0/data_offset=4096/data_size=32768)
+
+# perf_event_open nostdlib probe
+paranoid=4
+szl rc=-7
+szb rc=-7
+typ rc=-2
+flg rc=-22
+pcc rc=-22
+cpb rc=-22
+gfb rc=-9
+nfd=3
+gnp rc=-9
+swn rc=-2
+hwd rc=3
+trc rc=-22
+opn fd=3
+idr rc=0
+idr id=28
+ioc rc=-25
+iocg rc=-9
+cex fd=4
+cex fl=1
+ena rc=0
+rd1 rc=32
+rd1 v=3790647
+rd1 te=3790980
+rd1 tr=3790980
+rd1 id=28
+dis rc=0
+rdz v2=3801959
+rdz v3=3801959
+rdz fz=1
+rst rc=0
+rdr v4=0
+mmp ptr=124408544370688
+mmp ver=0
+mmp doff=4096
+mmp dsz=32768
+mun rc=0
+cls rc=0
+gl fd=3
+gc fd=4
+grp rc=40
+grp nr=2
+grp v1=0
+grp i1=30
+pid=8614
+
+# --- additional context -----------------------------------------------
+# hwd rc=3 is a PERF_TYPE_HARDWARE+CPU_CYCLES open succeeding on the
+# host's real PMU -- the door is recorded here for context but is not a
+# counted persona stage: a vPMU under the carrier is not a uapi
+# guarantee (exposure depends on the -cpu model), and the lane's
+# software-counter chain measures every semantic the door owes without
+# it. trc rc=-22 is PERF_TYPE_TRACEPOINT with id 0 refusing -EINVAL; it
+# is likewise context, not a counted stage (a nonzero tracepoint id
+# would bind /sys tracefs state the initramfs never mounts).
+# Full-chain persona parity check (the stdout-redirected debug build of
+# the shipped init.c, run as pid 1 under unshare -pfm --mount-proc):
+# every stage emitted ok=1 on this host -- ini pid=1 ppid=0 par=4 /
+# szl -7 / szb -7 / typ -2 / flg -22 / pcc -22 / cpb -22 / gfb -9 /
+# gnp -9 / swn -2 / opn fd=3 / idr 0 id=20 / ioc -25 / cex fd=4 cx=1 /
+# ena 0 v1=3399616 / dis 0 fz=1 / rst 0 zv=0 / grp 40 nr=2 /
+# mmp doff=4096 dsz=32768 ver=0 mun=0 / cls 0 / cnt pe=13 ioc=5 rd=5 /
+# all ok=1.

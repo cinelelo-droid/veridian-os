@@ -530,7 +530,8 @@ mod tests {
         assert_eq!(sfield(dbd, "rc="), -22, "dbd door != -EINVAL");
         assert_eq!(field(dbd, " ok="), 1, "dbd stage verdict != 1");
         // usg: unregister with the wrong sig -> -EPERM (the
-        // sig check's real errno, not the man page's EINVAL).
+        // sig check's errno -- the rseq(2) man page lists it
+        // verbatim for the unregister door).
         let usg = log
             .lines()
             .find(|l| l.contains("w25rq usg rc="))

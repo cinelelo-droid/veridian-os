@@ -1,0 +1,171 @@
+TIMESTAMP
+  2026-10-07 (rev-w25-rseq lane)
+
+RUNNER
+  this Devin session (review lane on
+  cinelelo-droid/veridian-os)
+
+BASE
+  c58b9028c (wave1/integration, merge first parent)
+HEAD
+  c2f5983e4 (the merge under review itself -- no
+  integrator heals landed inside this review window;
+  review tree tip IS the merge)
+
+LANE
+  rev-w25-rseq -- hostile independent review of
+  feat/w25-rseq
+BRANCH
+  review/w25-rseq
+PR BASE
+  wave1/integration
+PR
+  (pending at sidecar write -- created after push)
+
+VERDICT
+  REVISE -- 0C/0M/0m/4nn
+
+HOSTILE METHOD
+  Every load-bearing claim re-derived from the committed
+  tree at c2f5983e4; nothing taken on the lane's word:
+  - merge identity + both windows via git
+    rev-list/diff-tree (64-file merge-side window; zero
+    kernel/src/shared/libveridian/pm bytes; init/src =
+    the loader.rs armed-literal clause alone;
+    linux_leg.rs +210 = exactly the w25rq census graft)
+  - carrier identity: sha256 + line count + all 19 mark
+    offsets + every field decode vs the doc's record
+  - census machinery read in vmm_smoke/src/linux_leg.rs
+    (w25rq_dec_field :11406 + 22 decls :14659-14681 +
+    19 unguarded arms x2 sites + rq/crq/ch ledger
+    parses x2 + w25rq done: print :31378)
+  - persona call sites + ledger increments recounted
+    from source (17 w25rq_rseq( sites == rq=15 crq=2)
+  - kernel semantics audited against upstream v6.6
+    kernel/rseq.c (sha
+    264ee15b37ddc70bb832b47a90ab5493a80d251dbf9213df575b740cb7cc03f2,
+    byte-identical v6.8) + init/Kconfig :1761 +
+    kernel/sys_ni.c :375 COND_SYSCALL + kernel/sys.c
+    :2730
+  - INDEPENDENT -nostdlib host probe authored from
+    scratch (this session's own source, not the lane's
+    -- absent on this box) on 6.8.0-1061-aws: every
+    lane verdict re-derived + falsification probes
+    (epr -1 already-registered wrong-sig EPERM; cvm
+    CLONE_VM child flag 0x18000 NULLed registration;
+    a8/a16/a24 l64 all -22 proving the Ubuntu host's
+    stricter 32-align-for-len!=32 divergence; tc 0
+    getcpu ignores arg3)
+  - stage_span FEATURED union ELF rebuilt THREE ways:
+    merge tip e8b3843e 183 PT_LOAD demand 200 == armed
+    4088; lane 12b02e41 181 demand 198 == armed 4086;
+    merge-P1 f780087f 182 demand 199 == armed 4087 --
+    three distinct demands, graft growth visible on the
+    union line, masking ruled out
+  - pack script re-run: init 4dbb6ebb.. + cpio
+    d5d47dea.. byte-exact
+  - nr-334 firstness grep on merge-P1 (only membarrier
+    *_RSEQ command names + build logs + payload libc
+    symbols; zero doors/personas/census)
+  - fresh paired r01a suite + FAILED-name comm +
+    per-name classification
+
+REVIEW INVOCATION
+  Parent orchestrator dispatch: "Read the full lane
+  contract file /home/ubuntu/brief_rev_w25_rseq.txt
+  and execute it exactly. You are the rev-w25-rseq
+  lane on cinelelo-droid/veridian-os." The brief file
+  lives on the orchestrator's machine (absent on this
+  box); the contract was reconstructed from the
+  sibling rev-w25-handle-at dispatch + lane convention
+  + memory: findings F-W25RQ-REV-N {severity,
+  file:line, claim, falsification evidence}; try hard
+  to FALSIFY; push review/w25-rseq; PR base
+  wave1/integration draft=false; do not fix code.
+
+EVIDENCE
+  kernel/logs/rev-w25-rseq/
+    scope.diffstat       merge identity + 64-file window +
+                         zero production bytes + linux_leg
+                         graft attribution + P2 union graft
+    wire-slices.txt      carrier sha/lines + 19 mark
+                         offsets + fields + w25xz hush +
+                         w18 stamps + census ordering +
+                         teardown + zero fails + zero nr=334
+    call-sites.txt       17 w25rq_rseq( sites + ledger
+                         recount + emit discipline +
+                         single-writer
+    kernel-semantics.txt v6.6 audit of every refusal + the
+                         F-1..F-4 falsification detail
+    host-probe.txt + .c  independent probe source + full
+                         verbatim output (all lane verdicts
+                         re-derived + falsification probes)
+    firstness.txt        merge-P1 greps (rseq / w25rq)
+    elf-remeasure.txt    three-way FEATURED rebuild:
+                         tip e8b3843e / lane 12b02e41 /
+                         P1 f780087f -- all exact cover
+    pack-rerun.txt       init 4dbb6ebb.. + cpio
+                         d5d47dea.. byte-exact
+    base-failed.txt      base leg FAILED names
+    head-failed.txt      head leg FAILED names
+    suite-comm.txt       comm + per-name classification +
+                         impl-pin check + defect-pin note
+
+GATES
+  - r01a module self-check: 10 green pins pass; 4
+    defect_* pins red-by-design (assert FIXED states);
+    paired_suite_and_bookkeeping joins green once the
+    comm files land (bootstrap order)
+  - paired suite: zero w25rq-caused newly-reds
+  - bash tools/check-abi-freeze.sh: (run at commit time)
+  - rustfmt --edition 2021 on the pin file only
+  - US-ASCII on all authored files
+  - the +1 TRACK-U END row puts the live w10 census
+    rows pin expected-red at head (standard integrator
+    cascade, re-heals at merge)
+
+PAIRED ATTRIBUTION
+  head-only newly-reds: ZERO. base-only: ZERO.
+  comm empty both directions; failed-name sets
+  identical (932 names each leg).
+  +9 pass / +0 fail = the 9 new r_w25_rseq::* impl
+  tests admitted by the merge, all green at tip.
+  ambient red wall: 932 names red on both legs.
+  (An earlier head leg inside the review worktree
+  raced the in-flight admits and flipped 169
+  successor-end pins transiently -- discarded; the
+  recorded pair is the clean detached-worktree leg
+  on the merge tree alone, sibling convention.)
+
+RESIDUALS
+  F-W25RQ-REV-1 (nn): "len!=32 needs 32-align AND
+    len>=offsetof(end)=28" falsified -- upstream v6.6
+    rseq.c :417-419 needs only __alignof__(*rseq)=8 +
+    len>=28 for len!=32; the Ubuntu host's stricter
+    32-align-for-!=32 is a third tree divergence the
+    record does not attribute (probe-verified a8/a16/
+    a24 l64 all -EINVAL on 6.8.0-1061-aws). Sites:
+    init.c :97-98, uart.h :40-41, host-probe.log :9-11.
+  F-W25RQ-REV-2 (nn): "CONFIG_RSEQ is def_bool under
+    x86's HAVE_RSEQ -- no config byte that can absent
+    the door" falsified -- init/Kconfig :1761 is
+    `config RSEQ bool "Enable rseq() system call" if
+    EXPERT; default y; depends on HAVE_RSEQ`, and
+    kernel/sys_ni.c :375 COND_SYSCALL(rseq) gives the
+    ENOSYS fallback. Site: init.c :100-102.
+  F-W25RQ-REV-3 (nn): "the errno the man page
+    understates" / "not the -EINVAL the man page
+    groups it under" falsified for the usg door -- the
+    rseq(2) man page documents EPERM verbatim for
+    unregister sig mismatch. (EPERM does also fire
+    undocumented on the already-registered wrong-sig
+    register door -- probe epr=-1 -- but the record
+    cites usg.) Sites: doc :125, init.c :54-55 and
+    :386-387, impl pin :532-533.
+  F-W25RQ-REV-4 (nn): "tcache must be NULL on the
+    kernels this lane measures" falsified -- v6.6
+    kernel/sys.c :2730 names getcpu's arg3
+    `struct getcpu_cache __user *unused`; host probe
+    tc=0 with a garbage third arg. Sites: uart.h
+    :124-125, init.c :334-335.
+  All four expected-red until a corr lane lands.

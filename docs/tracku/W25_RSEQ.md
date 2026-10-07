@@ -122,7 +122,8 @@ The lane proves the whole contract honestly:
   different ptr mismatches `current->rseq` before the
   sig check even runs).
 - **The unregister contract.** `usg` -EPERM (wrong sig
-  -- the errno the man page understates); `unr` rc=0 +
+  -- the errno the rseq(2) man page documents verbatim
+  for unregister sig mismatch); `unr` rc=0 +
   rst=-1 (the four-field reset); `uag` -EINVAL (cleared);
   `rrg` rc=0 + cp=0 (clean re-register, live writeback
   again).

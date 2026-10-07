@@ -1,0 +1,118 @@
+== kernel semantics re-derived vs upstream v6.6 kernel/rseq.c ==
+(fetched torvalds/linux v6.6 -- byte-identical to v6.8 per the lane's own record, re-verified: sha256 both =)
+264ee15b37ddc70bb832b47a90ab5493a80d251dbf9213df575b740cb7cc03f2  /tmp/rseq-review/rseq-v6.6.c
+264ee15b37ddc70bb832b47a90ab5493a80d251dbf9213df575b740cb7cc03f2  /tmp/rseq-review/rseq-v6.8.c
+
+== upstream v6.6 kernel/rseq.c sys_rseq dispatch (:416-425) ==
+	 * size, the required alignment is the original struct rseq alignment.
+	 *
+	 * In order to be valid, rseq_len is either the original rseq size, or
+	 * large enough to contain all supported fields, as communicated to
+	 * user-space through the ELF auxiliary vector AT_RSEQ_FEATURE_SIZE.
+	 */
+	if (rseq_len < ORIG_RSEQ_SIZE ||
+	    (rseq_len == ORIG_RSEQ_SIZE && !IS_ALIGNED((unsigned long)rseq, ORIG_RSEQ_SIZE)) ||
+	    (rseq_len != ORIG_RSEQ_SIZE && (!IS_ALIGNED((unsigned long)rseq, __alignof__(*rseq)) ||
+					    rseq_len < offsetof(struct rseq, end))))
+		return -EINVAL;
+	if (!access_ok(rseq, rseq_len))
+		return -EFAULT;
+	current->rseq = rseq;
+	current->rseq_len = rseq_len;
+	current->rseq_sig = sig;
+
+  align-gate: len==32 needs ORIG_RSEQ_SIZE(32)-align; len!=32 needs
+  __alignof__(*rseq)=8 align AND len>=offsetof(struct rseq,end)=28.
+  THE CLAIM 'len!=32 needs 32-align AND len>=28' IS FALSIFIED on
+  upstream: 8-align suffices for len!=32 (F-W25RQ-REV-1, nn).
+  Ubuntu 6.8.0-1061-aws host diverges: probe shows len=64 at
+  +8/+16/+24 all -EINVAL (host needs 32-align for len!=32 too) --
+  a THIRD tree difference the record does not attribute; the claim
+  is true of the host kernel only.
+
+== CONFIG_RSEQ is NOT def_bool (upstream v6.6 init/Kconfig:1761) ==
+config RSEQ
+	bool "Enable rseq() system call" if EXPERT
+	default y
+	depends on HAVE_RSEQ
+	select MEMBARRIER
+  'config RSEQ bool "Enable rseq() system call" if EXPERT; default y'
+  -- a real config byte; COND_SYSCALL(rseq) (kernel/sys_ni.c:375)
+  provides the ENOSYS fallback when n. The 'def_bool -- no config
+  byte that can absent the door' claim falsified (F-W25RQ-REV-2, nn).
+375:COND_SYSCALL(rseq);
+
+== unregister doors: -EINVAL ptr/len, -EPERM sig (rseq.c:399-403) ==
+		 * If rseq is already registered, check whether
+		 * the provided address differs from the prior
+		 * one.
+		 */
+		if (current->rseq != rseq || rseq_len != current->rseq_len)
+			return -EINVAL;
+		if (current->rseq_sig != sig)
+			return -EPERM;
+		/* Already registered. */
+		return -EBUSY;
+	}
+  order: EINVAL on ptr-or-len mismatch, EPERM on sig mismatch,
+  then already-registered re-register: EINVAL ptr/len :371-377,
+  EPERM sig :379, EBUSY identical :403.
+	int ret;
+
+	if (flags & RSEQ_FLAG_UNREGISTER) {
+		if (flags & ~RSEQ_FLAG_UNREGISTER)
+			return -EINVAL;
+		/* Unregister rseq for current thread. */
+		if (current->rseq != rseq || !current->rseq)
+			return -EINVAL;
+		if (rseq_len != current->rseq_len)
+			return -EINVAL;
+		if (current->rseq_sig != sig)
+			return -EPERM;
+		ret = rseq_reset_rseq_cpu_node_id(current);
+		if (ret)
+			return ret;
+
+== unregister reset + registration-writeback contract ==
+	u32 cpu_id_start = 0, cpu_id = RSEQ_CPU_ID_UNINITIALIZED, node_id = 0,
+	    mm_cid = 0;
+
+	/*
+	 * Reset cpu_id_start to its initial state (0).
+	 */
+	if (put_user(cpu_id_start, &t->rseq->cpu_id_start))
+		return -EFAULT;
+	/*
+	 * Reset cpu_id to RSEQ_CPU_ID_UNINITIALIZED, so any user coming
+	 * in after unregistration can figure out that rseq needs to be
+	 * registered again.
+	 */
+  cpu_id->-1 (UNINITIALIZED), cpu_id_start/node_id/mm_cid->0.
+
+== rseq_fork: CLONE_VM NULLs the registration ==
+
+== getcpu third arg literally 'unused' (v6.6 kernel/sys.c:2730) ==
+}
+
+SYSCALL_DEFINE3(getcpu, unsigned __user *, cpup, unsigned __user *, nodep,
+		struct getcpu_cache __user *, unused)
+{
+	int err = 0;
+	int cpu = raw_smp_processor_id();
+
+	if (cpup)
+		err |= put_user(cpu, cpup);
+	if (nodep)
+		err |= put_user(cpu_to_node(cpu), nodep);
+	return err ? -EFAULT : 0;
+  'tcache must be NULL on the kernels this lane measures' falsified:
+  kernel ignores arg3 entirely (F-W25RQ-REV-4, nn); host probe tc=0.
+
+== man page ERRORS documents EPERM verbatim for unregister sig ==
+  'EPERM  The sig argument does not match the sig received on
+   registration' -- the 'man page understates / groups under EINVAL'
+  claim falsified for the unregister door (F-W25RQ-REV-3, nn).
+  (nuance: EPERM ALSO fires on the already-registered wrong-sig
+  register door -- rseq.c:379, probe epr=-1 -- which the man page
+  does NOT document; the record cites the understating for usg,
+  the door the man page covers verbatim.)

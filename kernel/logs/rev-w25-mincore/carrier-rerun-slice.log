@@ -1,0 +1,27 @@
+# rev-w25-mincore independent live carrier re-run (retry)
+# invocation: tools/run-qemu-linux-kvm.sh --linux-guest-carrier --release --memory 768 --run-timeout 600 --vendor intel
+# on review worktree @8f858235b -- same -accel kvm -cpu host -m 768M -smp 1 shape as the recorded carrier
+# log: 94,397 lines; w4 run done: exits=16477 guest_bytes=2024 unsupported_msrs=0; teardown via SYS_PROCESS_EXIT observed; BUILD_RC=0
+# NOTE: first attempt (same invocation) wedged pre-marks at exits=4716 -- the F-IRQ-7 vcpu_kick residual (fix merged at 5a68c6075; residual instance is integrator-owned, probabilistic; verdicts are guest-executed over UART and identical here).
+# Every w25mc line in the rerun log is byte-exact present in the committed carrier:
+30111:[guest] veridian-ldd guest: w25mc ini pid=1 ppid=0 ok=1
+31344:[guest] veridian-ldd guest: w25mc unm rc=0 v=00000000 rs=0 ok=1
+32613:[guest] veridian-ldd guest: w25mc tch rc=0 v=00000055 rs=4 ok=1
+33882:[guest] veridian-ldd guest: w25mc ful rc=0 v=000000ff rs=8 ok=1
+35391:[guest] veridian-ldd guest: w25mc fsh w=8192 tr=0 rc=0 v=00000003 rs=2 ok=1
+36922:[guest] veridian-ldd guest: w25mc frd rd=4096 rb=0 rc=0 v=0000000b rs=3 ok=1
+38166:[guest] veridian-ldd guest: w25mc fwr rc=0 v=0000000f rs=4 ok=1
+39048:[guest] veridian-ldd guest: w25mc mun rc=0 ok=1
+40480:[guest] veridian-ldd guest: w25mc enm rc=-12 rv=0 sv=0000000f srs=4 ok=1
+41406:[guest] veridian-ldd guest: w25mc ual rc=-22 ok=1
+42485:[guest] veridian-ldd guest: w25mc nmp rc=-12 hg=-12 ok=1
+43367:[guest] veridian-ldd guest: w25mc zl0 rc=0 ok=1
+44303:[guest] veridian-ldd guest: w25mc bvc rc=-14 ok=1
+45162:[guest] veridian-ldd guest: w25mc cls u=5 ok=1
+46286:[guest] veridian-ldd guest: w25mc cnt mc=13 mp=4 mu=5 ok=1
+48907:[guest] veridian-ldd guest: w25mc all ini=1 unm=1 tch=1 ful=1 fsh=1 frd=1 fwr=1 mun=1 enm=1 ual=1 nmp=1 zl0=1 bvc=1 cls=1 ok=1
+94283:[vmm_smoke] w18 live nr=27 ip=0x401d7a di=0x7fbaae5d6000 si=0x1000 dx=0x7fbaae5d5000 ax=0xffffffffffffffda hits=1
+94284:[vmm_smoke] w4 run done: exits=16477 guest_bytes=2024 unsupported_msrs=0
+94388:[vmm_smoke] w25mc done: ini=1 unm=1 tch=1 ful=1 fsh=1 frd=1 fwr=1 mun=1 enm=1 ual=1 nmp=1 zl0=1 bvc=1 cls=1 cnt=1 all=1 mc=13 mp=4 mu=5
+94395:[vmm_smoke] w18 live nr=27 ip=0x401d7a di=0x7fbaae5d6000 si=0x1000 dx=0x7fbaae5d5000 ax=0xffffffffffffffda hits=1
+94397:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT

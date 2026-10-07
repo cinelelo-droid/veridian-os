@@ -1,0 +1,6 @@
+defect-pin flip (paired base-vs-head r01a-host --lib):
+
+  defect_n_w25rq_rev1_len_neq32_32align: base FAILED -> head ok
+  defect_n_w25rq_rev2_config_rseq_door: base FAILED -> head ok
+  defect_n_w25rq_rev3_man_page_eperm: base FAILED -> head ok
+  defect_n_w25rq_rev4_getcpu_tcache_null: base FAILED -> head ok

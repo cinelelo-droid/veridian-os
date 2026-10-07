@@ -1,0 +1,54 @@
+== rev-w25-mincore evidence slices ==
+carrier: kernel/logs/w25-mincore/carrier-release.host-smp1-m768.log
+  sha256 (re-derived off the committed file, matches
+  iter1_log_sha256 in the .cmd.txt):
+  e6ec58eaab979c1d1b9632b4733e72e6c31c2ce9028c2f625836e0e9847f0512
+  lines: 97,241
+
+-- the 16 counted marks, verbatim, in wire order --
+:32948  [guest] veridian-ldd guest: w25mc ini pid=1 ppid=0 ok=1
+:34182  [guest] veridian-ldd guest: w25mc unm rc=0 v=00000000 rs=0 ok=1
+:35450  [guest] veridian-ldd guest: w25mc tch rc=0 v=00000055 rs=4 ok=1
+:36719  [guest] veridian-ldd guest: w25mc ful rc=0 v=000000ff rs=8 ok=1
+:38228  [guest] veridian-ldd guest: w25mc fsh w=8192 tr=0 rc=0 v=00000003 rs=2 ok=1
+:39760  [guest] veridian-ldd guest: w25mc frd rd=4096 rb=0 rc=0 v=0000000b rs=3 ok=1
+:41003  [guest] veridian-ldd guest: w25mc fwr rc=0 v=0000000f rs=4 ok=1
+:41885  [guest] veridian-ldd guest: w25mc mun rc=0 ok=1
+:43317  [guest] veridian-ldd guest: w25mc enm rc=-12 rv=0 sv=0000000f srs=4 ok=1
+:44243  [guest] veridian-ldd guest: w25mc ual rc=-22 ok=1
+:45322  [guest] veridian-ldd guest: w25mc nmp rc=-12 hg=-12 ok=1
+:46204  [guest] veridian-ldd guest: w25mc zl0 rc=0 ok=1
+:47140  [guest] veridian-ldd guest: w25mc bvc rc=-14 ok=1
+:47999  [guest] veridian-ldd guest: w25mc cls u=5 ok=1
+:49123  [guest] veridian-ldd guest: w25mc cnt mc=13 mp=4 mu=5 ok=1
+:51744  [guest] veridian-ldd guest: w25mc all ini=1 unm=1 tch=1 ful=1 fsh=1 frd=1 fwr=1 mun=1 enm=1 ual=1 nmp=1 zl0=1 bvc=1 cls=1 ok=1
+
+-- census + teardown, verbatim --
+:97125  [vmm_smoke] w4 run done: exits=17026 guest_bytes=2024 unsupported_msrs=0
+:97232  [vmm_smoke] w25mc done: ini=1 unm=1 tch=1 ful=1 fsh=1 frd=1 fwr=1 mun=1 enm=1 ual=1 nmp=1 zl0=1 bvc=1 cls=1 cnt=1 all=1 mc=13 mp=4 mu=5
+:97240  [vmm_smoke] w18 live nr=27 ip=0x401d7a di=0x7fbd2f2e7000 si=0x1000 dx=0x7fbd2f2e6000 ax=0xffffffffffffffda hits=1
+:97241  [SYSCALL] SYS_CNODE_REVOKE: target slot is empty / [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+-- host probe, kernel/logs/w25-mincore/host-probe.log (32 lines) --
+  re-derived end-to-end on this box (same 6.8.0-1061-aws):
+  see evidence/host_reprobe.{py,log}. Every printed rc/vec
+  matches the committed probe lines, including the two
+  subtle ones: `straddle map end rc=0` (the straddled tail
+  still covered by an adjacent live vma) and `huge len -1
+  rc=-12` (the kernel's len-round arithmetic lands the wrap
+  check, not the empty-range success).
+
+-- bitmap decode spot-check (LSB-page-first, bit0=resident) --
+  frd v=0000000b = bits {0,1,3}: written pages 0,1 + the
+  read-fault-instantiated hole page 3; hole page 2 (IO
+  read) absent. fwr v=0000000f adds page 2 (write fault).
+  enm sv=0000000f: surviving half reads the same 4 bits.
+
+-- re-run carrier (this session's own live re-derivation) --
+  tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+  --cpu host --smp 1 --memory 768 --release --timeout 600
+  --run-root /tmp/w25mc-revrun --log /tmp/w25mc-revrun-carrier.log
+  packed via pack-w25-mincore-initramfs.sh (init sha
+  c54b4e93.. / cpio sha c3362b25.. re-derived byte-exact);
+  outcome recorded in the sidecar (same 16 marks, same
+  census values, exits in the same class).

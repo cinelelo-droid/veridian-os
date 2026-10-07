@@ -1,0 +1,139 @@
+== rev-w25-mincore source audit ==
+base afb1cf66b (merge P1) -> merge 275b1abad (P2 lane tip c1865189e)
+review cut: head 7e9a70e66 (post-heal) on tip 8f858235b tree
+
+MERGE WINDOW (git diff --name-status afb1cf66b 275b1abad):
+  19 paths, all additive or record-surface:
+    .gitignore                          (+2 negations, tail)
+    TRACK-U-NATIVE-USERLAND.md          (+1 END row :1440)
+    docs/tracku/W25_MINCORE.md          (new, 131 lines)
+    init/src/loader.rs                  (mega-line clause +
+                                         armed literal, comment-only
+                                         besides the armed cell)
+    kernel/logs/solo-integration/w25-mincore.cmd.txt (new, 350 lines)
+    kernel/logs/w25-mincore/            (carrier log 97,241 lines +
+                                         cmd.txt + host-probe.log +
+                                         failed-{base,head}.txt +
+                                         headonly-comm.txt +
+                                         paired-suite-{base,head}.log)
+    kernel/tests/r01a-host/src/lib.rs   (+3 admits, sorted)
+    kernel/tests/r01a-host/src/r_w25_mincore.rs (new, 676 lines, 8 pins)
+    tools/linux-guest/pack-w25-mincore-initramfs.sh (new, 90 lines)
+    tools/linux-guest/src/w25-mincore-init.c     (new, 595 lines)
+    tools/linux-guest/src/w25-mincore-uart.h     (new, 140 lines)
+    vmm_smoke/src/linux_leg.rs          (+199, census machinery,
+                                         declared test domain)
+  ZERO kernel/src / shared / libveridian / pm committed bytes.
+  The only production-surface byte is the loader.rs armed
+  literal + comment clause (the sanctioned stage_span
+  convention: merge resolved P1's healed 4088 over the
+  lane's 4086; ancestor had 4079; no committed conflict
+  residue).
+
+DIFF3 / CONFLICT RESIDUE: grep of the merged tree for
+  ^<<<<<<< / ^======= / ^>>>>>>> / ^\|\|\|\|\|\|\| hits only
+  shredded serial bytes inside a pre-existing committed
+  corr-w18 carrier log (shredded serial, not markers). The
+  loader.rs combined diff shows the ancestor marker only
+  inside the diff machinery itself. CLEAN.
+
+ARMED LITERAL / STALE-LIST: merge took P1's 4088 (healed);
+  integrator heals 918366ebe (pin's stale 4086 -> 4088
+  needle) + 7e9a70e66 (held-4088 clause + census pins in
+  r_corr_w25_vfs_links / r_rev_w10_guest_tick /
+  r_rev_w25_statx) applied the standard supersession.
+
+PERSONA (tools/linux-guest/src/w25-mincore-init.c, 595 lines):
+  16 stages, emit-after-check discipline verified: each
+  stage computes v_x from the real rcs, emits
+  `w25mc <stage> ... ok=v_x`, then `if (!v_x) fail(<stage>)`
+  parks. `w25mc fail <stage>` cannot alias a census needle
+  (fail is not a stage name; needles are exact
+  `w25mc <stage> `). `all` hardcodes ok=1 -- reachable only
+  when every stage passed (fail() parks otherwise), so the
+  literal is honest by construction. 13 w25mc_mc door call
+  sites (pin-asserted): unm/tch/ful/fsh/frd/fwr = 6,
+  enm straddle + surviving requery = 8, ual = 9,
+  nmp hole + nmp wrap = 11, zl0 = 12, bvc = 13.
+  mmap doors 4 (a/f/h/r), munmap doors 5
+  (mun + nmp-mint + cls x3). rd=4096 IO read lands on hole
+  page 2 via the natural file position after the two 4096
+  writes (no lseek door needed); rb=0 is a volatile load
+  through the shared map (a real fault, not a
+  dead-code-eliminated read -- the memory-noted trap).
+
+CENSUS MACHINERY (vmm_smoke/src/linux_leg.rs, test domain):
+  19 counter decls + 16 `contains("w25mc <stage> ")` arms
+  at BOTH counting sites (in-loop lines + trailing pending
+  line -- disjoint, singleton marks => counts are 1) +
+  w25mc_dec_field parsing ` mc=`/` mp=`/` mu=` off the cnt
+  line (space-prefixed needles, no suffix collision) +
+  `w25mc done: ini=` print strictly after `w25mb done:` in
+  source AND on the wire (:97232 follows w25mb's done).
+  A failed stage emits ok=0 then parks => later marks
+  absent => census honestly shows zeros; no masking path.
+
+REFUSAL TAXONOMY (host-reprobed on this 6.8.0-1061-aws box,
+evidence/host_reprobe.{py,log}): every host-probe.log verdict
+re-derived bit-exact: unaligned -EINVAL, unmapped/-ENOMEM
+(munmap-edge straddle AND never-mapped hole AND start+len
+wrap AND len=-1), len 0 -> 0, vec PROT_READ / vec hole ->
+-EFAULT, straddle into an adjacent live vma -> 0 (the
+probe's `straddle map end rc=0` subtlety reproduced),
+sane page -> 0. The SPLIT READ DOOR reproduces:
+pread() on the tmpfs hole leaves it absent
+(0101000000000000 unchanged) while a shared-map read-fault
+on the hole instantiates the folio
+(0101000100000000), and write-touch instantiates
+(0101010100000000).
+
+FIRSTS: nr 27 (mincore) has zero pre-lane callers -- every
+base-tree `mincore`/` nr 27` hit is a substring artifact
+inside ` nr 27x` syscall-number comments (splice 275, tee
+276, sync_file_range 277, pselect6 270, ppoll 271, unshare
+272) or doc/pin mentions. FIRST dedicated mincore surface
+holds. Live wire proof: the carrier's w18 syscall tracer
+observed `w18 live nr=27 ip=0x401d7a di=.. si=0x1000 dx=..`
+(:97240) -- the persona really issued syscall 27.
+
+CARRIER: sha256 e6ec58ea.. re-derived off the committed
+file = the recorded iter1_log_sha256; 97,241 lines;
+`w4 run done: exits=17026` :97125; marker_misses=0;
+exit_status=0; terminal marker :97241 (last line). The
+300s first-pass kill is disclosed verbatim in the sidecar
+(:196-204) -- rerun at --timeout 600, honestly recorded.
+Wire order strictly increasing: ini :32948 < unm :34182 <
+tch :35450 < ful :36719 < fsh :38228 < frd :39760 <
+fwr :41003 < mun :41885 < enm :43317 < ual :44243 <
+nmp :45322 < zl0 :46204 < bvc :47140 < cls :47999 <
+cnt :49123 < all :51744 < done :97232. Every field value
+matches the persona's asserted verdict AND the host
+re-probe.
+
+PACK: gcc -static -nostdlib clean (shared-header unused
+warnings only, as disclosed); emitted init sha256
+c54b4e93.. byte-exact vs recorded; cpio sha256 c3362b25..
+byte-exact; newc member census matches (ino= verbatim).
+
+BOOKKEEPING: TRACK-U END row :1440 (impl row; my -rev row
+admitted pair-adjacent); lib.rs x3 sorted admits (MODS
+:12513 between memfd_seal/mmap_fault; ROWS :13602; END decl
+:27180 with hatch comment); .gitignore +2 negations
+:1941-1942; US-ASCII clean on all authored files;
+`successor_admits` helpers used.
+
+KNOWN NON-DEFECTS (checked, ruled out):
+  - `all` ok=1 literal: reachability-guaranteed, not a
+    fabrication (fail() parks before it).
+  - census counts stage marks even on ok=0 failure: the
+    following `fail` parks, so later marks are absent and
+    `all`/`done` show the truncation honestly.
+  - carrier cmd.txt `features=` (build-time) vs
+    `VMM_SMOKE_FEATURES=` (runtime console select) --
+    same shape as every sibling carrier record.
+  - the persona's `v_cnt` is consumed by `if (!v_cnt)
+    fail("cnt")` -- not dead.
+  - ext4 probe lines: DONTNEED+sync stays resident (folios
+    remain cached) -- plausible and consistent; ext4 is a
+    doc-side contrast the guest cannot stage (rootfs IS
+    tmpfs) and is labelled as such.

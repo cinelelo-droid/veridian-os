@@ -51,8 +51,8 @@
  *   dbd   rseq(&area2, 32, 0, SIG) -> -EINVAL: a different
  *         ptr mismatches current->rseq.
  *   usg   rseq(&area, 32, UNREG, 0xdeadbeef) -> -EPERM: the
- *         unregister sig check is the errno one man page
- *         understates.
+ *         unregister sig check's errno -- the rseq(2) man
+ *         page documents EPERM verbatim for this door.
  *   unr   rseq(&area, 32, UNREG, SIG) -> 0; rst= reads the
  *         kernel's cpu_id reset to -1 (UNINITIALIZED).
  *   uag   rseq(&area, 32, UNREG, SIG) -> -EINVAL: cleared.
@@ -93,13 +93,18 @@
  * answers off the already-registered branch instead. The
  * dispatch was re-verified against kernel/rseq.c on both
  * sides of the staging pair (6.8.0-1061-aws host and the
- * Alpine 6.6.14-0-virt payload: same flexible-len form --
- * len==32 needs 32-align; len!=32 needs 32-align AND len >=
- * offsetof(end)=28; sig stored verbatim; unregister resets
+ * Alpine 6.6.14-0-virt payload: same flexible-len form on
+ * the measured guest -- len==32 needs 32-align; len!=32
+ * needs only __alignof__(*rseq)=8 alignment AND len >=
+ * offsetof(end)=28 (the Ubuntu host tree probes stricter:
+ * 32-align for len!=32 too -- a third kernel-tree
+ * divergence); sig stored verbatim; unregister resets
  * cpu_id to -1; rseq_fork copies on a plain fork, NULLs
- * under CLONE_VM, execve clears). CONFIG_RSEQ is def_bool
- * under x86's HAVE_RSEQ -- there is no config byte that can
- * absent the door; the wire's reg rc=0 is the proof.
+ * under CLONE_VM, execve clears). CONFIG_RSEQ is
+ * `config RSEQ bool "Enable rseq() system call" if EXPERT;
+ * default y` under x86's HAVE_RSEQ, with COND_SYSCALL(rseq)
+ * the -ENOSYS fallback when n -- the door can be compiled
+ * out; the wire's reg rc=0 proves it enabled in THIS build.
  *
  * Single-writer COM1 discipline: the forked child writes
  * only its pipe (three longs) and sys_exit()s -- every mark
@@ -332,7 +337,8 @@ void w25_main(void)
     /* cpu -- the kernel's field writeback: cpu_id_start
      * and cpu_id hold the current cpu by the time user
      * space resumes; gc= is the sched_getcpu contrast
-     * (getcpu's tcache arg must be NULL). nid=/cid= are
+     * (getcpu's third arg is `unused` -- the kernel
+     * ignores it outright). nid=/cid= are
      * reported verbatim -- the kernel's node_id/mm_cid
      * writes ride the same notify-resume path but their
      * values are mm/topology state, not asserted. */
@@ -383,8 +389,10 @@ void w25_main(void)
         fail(&ln, "dbd");
 
     /* usg -- unregister with the wrong sig while
-     * registered: the sig check answers -EPERM, not the
-     * -EINVAL the man page groups it under. */
+     * registered: the sig check answers -EPERM -- the errno
+     * the rseq(2) man page lists verbatim for this door
+     * (EPERM also fires undocumented on the
+     * already-registered wrong-sig re-register door). */
     r = w25rq_rseq(&w25rq_area, 32, W25RQ_FLAG_UNREGISTER,
                    0xdeadbeefUL);
     n_rq++;

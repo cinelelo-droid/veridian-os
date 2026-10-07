@@ -36,9 +36,10 @@
  *   - register path (flags == 0): nonzero flags -> -EINVAL.
  *     Already registered: ptr or rseq_len mismatch -> -EINVAL,
  *     sig mismatch -> -EPERM, same ptr+len+sig -> -EBUSY.
- *     Fresh register: rseq_len < 32 -> -EINVAL; len==32 needs
- *     32-byte alignment (unaligned -> -EINVAL); len!=32 needs
- *     32-align AND len >= offsetof(struct rseq, end) = 28 -- a
+ *     Fresh register: rseq_len < 32 -> -EINVAL; len==32 needs 32-align
+ *     (unaligned -> -EINVAL); len!=32 needs only
+ *     __alignof__(*rseq)=8 alignment AND len >=
+ *     offsetof(struct rseq, end) = 28 -- a
  *     64-byte len REGISTERS (len!=32 is not uniformly -EINVAL);
  *     !access_ok -> -EFAULT (NULL with len 32 lands here: NULL
  *     is 32-aligned so it passes the align gate and fails the
@@ -121,8 +122,10 @@ static long w25rq_rseq(void *rseq, unsigned int len, int flags,
                    (unsigned long)sig);
 }
 
-/* getcpu for the cpu_id-readback contrast -- tcache must be
- * NULL on the kernels this lane measures. */
+/* getcpu for the cpu_id-readback contrast -- its third arg
+ * is named `unused`; the kernel ignores it outright (the
+ * host probe's tc leg passes 0xdeadbeef and still returns
+ * 0). */
 static long w25rq_getcpu(unsigned int *cpu, unsigned int *node)
 {
     return w25_sc3(W25RQ_SYS_getcpu, (unsigned long)cpu,
