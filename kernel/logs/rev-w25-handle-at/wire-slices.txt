@@ -1,0 +1,59 @@
+== carrier identity re-measured on 27326bbfe ==
+325fcd4fdbd9fe474def78ed9372d9dd97b35073c11177cdd4867f90c42cd207  kernel/logs/w25-handle-at/carrier-release.host-smp1-m768.log
+113348 kernel/logs/w25-handle-at/carrier-release.host-smp1-m768.log
+0
+(0 = zero fail marks)
+
+== 28 w25ha stage marks, sidecar-recorded offsets, singleton check ==
+32936:[guest] veridian-ldd guest: w25ha ini pid=1 ppid=0 ok=1
+34416:[guest] veridian-ldd guest: w25ha fix rc=0 mrc=0 w=24 ln=0 d2=0 d3=0 ok=1
+35958:[guest] veridian-ldd guest: w25ha bsc rc=0 ht=1 hb=12 mnt=24 hx=0541d790 ok=1
+36950:[guest] veridian-ldd guest: w25ha rep rc=0 eq=1 ok=1
+38073:[guest] veridian-ldd guest: w25ha dfd rc=0 rc2=0 eq=1 ok=1
+39065:[guest] veridian-ldd guest: w25ha emp rc=0 eq=1 ok=1
+40079:[guest] veridian-ldd guest: w25ha sln rc=0 neq=1 ok=1
+41070:[guest] veridian-ldd guest: w25ha slf rc=0 eq=1 ok=1
+42304:[guest] veridian-ldd guest: w25ha fid rc=0 ht=1 hb=12 eq=1 ok=1
+43692:[guest] veridian-ldd guest: w25ha drh rc=0 ht=1 hb=12 orc=6 ieq=1 ok=1
+44816:[guest] veridian-ldd guest: w25ha dev rc=0 ht=1 hb=12 ok=1
+46252:[guest] veridian-ldd guest: w25ha mnt mrc=0 rc=0 m1=24 m2=25 neq=1 ok=1
+47376:[guest] veridian-ldd guest: w25ha obh rc=7 ieq=1 eq=1 ok=1
+48390:[guest] veridian-ldd guest: w25ha opf rc=7 ieq=1 ok=1
+49557:[guest] veridian-ldd guest: w25ha omf rc=7 ieq=1 rc2=-9 ok=1
+50505:[guest] veridian-ldd guest: w25ha xsb rc=-116 ok=1
+51704:[guest] veridian-ldd guest: w25ha epm rc=-1 n2=0 xst=0 ok=1
+53158:[guest] veridian-ldd guest: w25ha esz rc=-75 rc2=-75 rc3=-22 need=12 ok=1
+54084:[guest] veridian-ldd guest: w25ha efl rc=-22 ok=1
+55401:[guest] veridian-ldd guest: w25ha efa rc=-14 rc2=-14 rc3=-14 ok=1
+56458:[guest] veridian-ldd guest: w25ha eno rc=-2 rc2=-2 ok=1
+57538:[guest] veridian-ldd guest: w25ha ebd rc=-9 rc2=-20 ok=1
+58948:[guest] veridian-ldd guest: w25ha eop rc=-95 rc2=-95 rc3=-95 mrc=0 ok=1
+60226:[guest] veridian-ldd guest: w25ha est rc=-116 rc2=-116 rc3=7 ok=1
+61482:[guest] veridian-ldd guest: w25ha ein rc=-22 rc2=-22 rc3=-9 ok=1
+62364:[guest] veridian-ldd guest: w25ha cls u=13 ok=1
+63641:[guest] veridian-ldd guest: w25ha cnt ha=24 ob=13 io=46 mt=6 ok=1
+67847:[guest] veridian-ldd guest: w25ha all ini=1 fix=1 bsc=1 rep=1 dfd=1 emp=1 sln=1 slf=1 fid=1 drh=1 dev=1 mnt=1 obh=1 opf=1 omf=1 xsb=1 epm=1 esz=1 efl=1 efa=1 eno=1 ebd=1 eop=1 est=1 ein=1 cls=1 ok=1
+
+== census + ordering ==
+113336:[vmm_smoke] w25cf done: ini=0 fix=0 nul=0 ofx=0 par=0 eof=0 zln=0 sam=0 ovl=0 snf=0 neg=0 efl=0 efa=0 app=0 rir=0 row=0 clo=0 pin=0 pou=0 nre=0 dir=0 dro=0 xdv=0 cls=0 cnt=0 all=0 cf=0 io=0 mt=0
+113337:[vmm_smoke] w25ha done: ini=1 fix=1 bsc=1 rep=1 dfd=1 emp=1 sln=1 slf=1 fid=1 drh=1 dev=1 mnt=1 obh=1 opf=1 omf=1 xsb=1 epm=1 esz=1 efl=1 efa=1 eno=1 ebd=1 eop=1 est=1 ein=1 cls=1 cnt=1 all=1 ha=24 ob=13 io=46 mt=6
+
+== hush + stamps ==
+30191:[guest] veridian-ldd guest: w25xz printk-mute rc=1
+31106:[guest] veridian-ldd guest: w25xz echo-off n/a
+31878:[guest] veridian-ldd guest: w25xz mounts=0
+50552:[vmm_smoke] w18 new nr=303 ip=0x402262 di=0xffffffffffffff9c si=0x4033f0 dx=0x405000 r10=0x7fffa1b40f28 @exit=8619
+54120:[vmm_smoke] w18 new nr=304 ip=0x40256b di=0x4 si=0x1 dx=0x0 r10=0xfffffffffffffff2 @exit=9264
+113229:[vmm_smoke] w18 live nr=304 ip=0x40256b di=0x4 si=0x1 dx=0x0 ax=0xffffffffffffffda hits=2
+113230:[vmm_smoke] w18 live nr=303 ip=0x402262 di=0xffffffffffffff9c si=0x4033f0 dx=0x405000 ax=0xffffffffffffffda hits=1
+113341:[vmm_smoke] w18 nr=303 seen=3 done=2 err=0
+113342:[vmm_smoke] w18 nr=304 seen=1 done=0 err=0
+113345:[vmm_smoke] w18 live nr=304 ip=0x40256b di=0x4 si=0x1 dx=0x0 ax=0xffffffffffffffda hits=2
+113346:[vmm_smoke] w18 live nr=303 ip=0x402262 di=0xffffffffffffff9c si=0x4033f0 dx=0x405000 ax=0xffffffffffffffda hits=1
+
+== teardown ==
+[vmm_smoke] w18 live nr=303 ip=0x402262 di=0xffffffffffffff9c si=0x4033f0 dx=0x405000 ax=0xffffffffffffffda hits=1
+[SYSCALL] SYS_CNODE_REVOKE: target slot is empty
+[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+iter1 marker:
+1

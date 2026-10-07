@@ -12198,6 +12198,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_futex", /* Re-aim (rev-w25-futex): review pin mod admitted sorted */
         "r_rev_w25_getrandom", /* Re-aim (rev-w25-getrandom): review pin mod admitted sorted */
         "r_rev_w25_guest_shell", /* Re-aim (rev-w25-guest-shell): review pin mod admitted sorted */
+        "r_rev_w25_handle_at", /* Re-aim (rev-w25-handle-at): review pin mod admitted sorted */
         "r_rev_w25_inotify", /* Re-aim (rev-w25-inotify): review pin mod admitted sorted */
         "r_rev_w25_io_uring", /* Re-aim (rev-w25-io-uring): review pin mod admitted sorted */
         "r_rev_w25_ipv6", /* Re-aim (rev-w25-ipv6): review pin mod admitted sorted */
@@ -13564,6 +13565,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-guest-shell |", /* Re-aim (w25-guest-shell): this lane's ledger row admitted sorted */
         "| w25-guest-shell-rev |", /* Re-aim (rev-w25-guest-shell): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-handle-at |", /* Re-aim (w25-handle-at): this lane's ledger row admitted sorted */
+        "| w25-handle-at-rev |", /* Re-aim (rev-w25-handle-at): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-inotify |", /* Re-aim (w25-inotify): this lane's ledger row admitted sorted */
         "| w25-inotify-rev |", /* Re-aim (rev-w25-inotify): review ledger row admitted sorted */
         "| w25-io-uring |", /* Re-aim (w25-io-uring): this lane's ledger row admitted sorted */
@@ -27101,3 +27103,8 @@ pub mod r_w25_handle_at;
 // successor_admits hatch.
 /* Re-aim (rev-w25-membarrier): this lane's END decl */
 pub mod r_rev_w25_membarrier;
+// kernel/tests/r01a-host/src/r_rev_w25_handle_at.rs,
+// the hostile review of feat/w25-handle-at (merge
+// 22661a129) -- REVISE 0C/0M/0m/2nn; defect_* pins are
+// red-by-design until corr.
+pub mod r_rev_w25_handle_at;

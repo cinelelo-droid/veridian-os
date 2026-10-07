@@ -1,0 +1,47 @@
+== merge identity ==
+merge commit 22661a12977cf138dc1c7fcf18ae72f55942c32b
+  P1 4b1ba78c532ab0cd0842df4b0d731763ac6a1fe4 (wave1/integration at merge)
+  P2 b461d37c5c3c85f7611b4bb0b7489078f5711dde (feat/w25-handle-at tip)
+  subject: merge w25-handle-at into wave1/integration (chronological union)
+review tree tip: 27326bbfe (heals 58a68839f armed 4085->4087 + w10 census 1016,
+                               27326bbfe TRACK-U census ->1016 + kernel/src census)
+
+== merge-side window P1..merge (13 files, all lane surfaces) ==
+ .gitignore                                         |      5 +
+ TRACK-U-NATIVE-USERLAND.md                         |      1 +
+ docs/tracku/W25_HANDLE_AT.md                       |    223 +
+ init/src/loader.rs                                 |      2 +-
+ kernel/logs/solo-integration/w25-handle-at.cmd.txt  |    414 +
+ kernel/logs/w25-handle-at/carrier-release.host-smp1-m768.cmd.txt | 18 +
+ kernel/logs/w25-handle-at/carrier-release.host-smp1-m768.log | 113348 +
+ kernel/tests/r01a-host/src/lib.rs                   |     29 +
+ kernel/tests/r01a-host/src/r_w25_handle_at.rs       |   1002 +
+ tools/linux-guest/pack-w25-handle-at-initramfs.sh   |     97 +
+ tools/linux-guest/src/w25-handle-at-init.c          |   1090 +
+ tools/linux-guest/src/w25-handle-at-uart.h          |    208 +
+ vmm_smoke/src/linux_leg.rs                          |    317 +
+ 13 files changed, 116753 insertions(+), 1 deletion(-)
+
+== production bytes P1..merge ==
+git diff 4b1ba78c5..22661a129 -- kernel/src/ shared/ libveridian/ pm/
+=> 0 bytes (empty diff) -- the merge lands ZERO kernel-production bytes.
+
+== linux_leg.rs +317 = exactly the w25ha census graft (5 hunks) ==
+ @@ -11367  w25ha_dec_field fn (after w25cf_dec_field)
+ @@ -14589  32 w25ha_* decl block inside run()
+ @@ -20491  census arm site 1 (28 unguarded contains("w25ha <stage> ") arms
+          + ha=/ob=/io=/mt= dec_field parses inside cnt arm)
+ @@ -27289  census arm site 2 (mirror)
+ @@ -30894  `w25ha done:` print (strictly after `w25cf done:`)
+ 188 w25ha-tagged + dec_field body + print(" <name>=") fragments + braces.
+ Zero functional non-census lines in the graft.
+
+== P2-side graft lane-tip..merge (other lanes inside the merge) ==
+106 files, 655839 insertions, 115 deletions:
+ corr-w25-copy-file-range + fix-w25-irq-kick-wedge (incl. kernel/src/vm.rs
+ 64+/2- = the F-IRQ-7 kick-consume wedge fix, integrator-owned) +
+ rev-w25-membarrier records + w25-membarrier merge graft.
+
+== heals after merge ==
+58a68839f armed 4085->4087 + stale-list + w10 census 1016 (demand 199 re-aim)
+27326bbfe TRACK-U census ->1016 + kernel/src census 165_023->165_085, unsafe 730->733

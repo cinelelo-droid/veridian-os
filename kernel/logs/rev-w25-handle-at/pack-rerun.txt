@@ -1,0 +1,12 @@
+== pack determinism rerun at 27326bbfe ==
+bash tools/linux-guest/pack-w25-handle-at-initramfs.sh /tmp/w25harev-pack.cpio
+  (3 x -Wunused-function warnings on frozen w25-proc-uart.h -- pre-existing,
+   upstream header, not a defect)
+emitted:
+  init  sha256 a16a95849295a26cc98e691d6a111ed6997c3c6bea0752f54cd1ad4334298529
+  cpio  sha256 cde42afea70301dc2d70614096be6cf861d9a78fd801954c3eac138f63204443
+recorded (sidecar :200-202):
+  init  a16a95849295a26cc98e691d6a111ed6997c3c6bea0752f54cd1ad4334298529
+  cpio  cde42afea70301dc2d70614096be6cf861d9a78fd801954c3eac138f63204443
+=> BYTE-EXACT both members. Newc listing: dev proc sys init
+   dev/console dev/null dev/ttyS0 dev/zero, 17920 bytes, 35 blocks.

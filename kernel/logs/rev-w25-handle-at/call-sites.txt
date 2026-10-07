@@ -1,0 +1,28 @@
+== persona call-site recount (tools/linux-guest/src/w25-handle-at-init.c, at 27326bbfe) ==
+static call sites:
+  w25ha_n2h(      25   (24 parent + 1 in epm setuid child)
+  w25ha_obh(      14   (13 parent + 1 in epm setuid child)
+  w25ha_mount_fs(  3   (fix tmpfs + mnt second tmpfs + eop ramfs)
+  w25ha_umount2(   3   (cls: pram :864, pmnt :982, pdir :985)
+  w25ha_setuid(    1   (epm child)
+== ledger recount ==
+  n_ha++ x24                     = 24
+  n_ob++ x13                     = 13
+  n_io++ x38 + (n_io += 2) x4    = 46   (:460 :544 :576 :603)
+  n_mt++ x6 (3 mount + 3 umount) =  6
+=> cnt mark ha=24 ob=13 io=46 mt=6 :63641 -- ledger math honest.
+The epm child's 2 doors carry no ledger bump: a forked copy cannot
+increment the parent's counters (comment at :645-715 verified --
+child calls w25ha_obh+w25ha_n2h bare, writes two errno bytes to
+the pipe, w25_exit_group(0), never touches COM1).
+== emit-after-check ==
+uniform idiom per stage: door call -> n_*++ -> v_* = (rc predicate)
+-> build "w25ha <stage> ..." line via w25_ln_str + flush ->
+`if (!v_*) fail(&ln, "<stage>")`. The mark carries its own verdict;
+fail() (:131) emits `w25ha fail <stage>` then park()s forever.
+Carrier: `w25ha fail ` count = 0 -> no stage failed, no mark lost.
+w25xz hush preamble (printk-mute/echo-off/mounts) emits under a
+DIFFERENT prefix -> uncounted, no alias into the census arms.
+== single-writer check ==
+Only the persona writes "veridian-ldd guest: w25ha" to COM1;
+the epm child writes 2 raw errno bytes down a pipe, never UART.

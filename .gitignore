@@ -1916,3 +1916,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/rev-w25-membarrier/.
 !kernel/logs/rev-w25-membarrier/**/*.log
 !kernel/logs/rev-w25-membarrier/**/*.txt
+# rev-w25-handle-at lane evidence dir (the hostile review's
+# re-derivation records -- see kernel/logs/rev-w25-handle-at/).
+!kernel/logs/rev-w25-handle-at/**/*.log
+!kernel/logs/rev-w25-handle-at/**/*.txt
