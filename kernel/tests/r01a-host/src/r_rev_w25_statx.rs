@@ -803,7 +803,7 @@ mod tests {
     fn stage_span_chain_verbatim() {
         let loader = read_anchor(LOADER);
         assert!(loader.contains("base: 3888"), "armed base moved");
-        assert!(loader.contains("limit: 4083"), "armed limit not 4081"); //heal (integrator, w25-sched-affinity union tip): armed literal superseded 4080 -> 4081 at the sched-affinity FEATURED re-measure (176 PT_LOAD 149+16+11 = demand 193, sha 053fb5a0 on the merged tree) */
+        assert!(loader.contains("limit: 4085"), "armed limit not 4081"); //heal (integrator, w25-sched-affinity union tip): armed literal superseded 4080 -> 4081 at the sched-affinity FEATURED re-measure (176 PT_LOAD 149+16+11 = demand 193, sha 053fb5a0 on the merged tree) */
         // Both clause figures: the lane-tree record and the
         // merged-tip integrator record live in the mega-line.
         assert!(
@@ -911,7 +911,7 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(live, 1012, "TRACK-U live row count"); /* heal (integrator, corr-w25-statx union tip): live census re-anchored 1008 -> 1010 (w25-copy-file-range + corr-w25-statx END rows) */ /* heal (integrator, corr-w25-sendfile union tip): 1010 -> 1011 (w25-sendfile-corr END row) */ /* heal (integrator, rev-w25-copy-file-range union tip): 1011 -> 1012 (w25-copy-file-range-rev END row) */
+        assert_eq!(live, 1014, "TRACK-U live row count"); /* heal (integrator, corr-w25-statx union tip): live census re-anchored 1008 -> 1010 (w25-copy-file-range + corr-w25-statx END rows) */ /* heal (integrator, corr-w25-sendfile union tip): 1010 -> 1011 (w25-sendfile-corr END row) */ /* heal (integrator, rev-w25-copy-file-range union tip): 1011 -> 1012 (w25-copy-file-range-rev END row) */ /* heal (integrator, w25-membarrier union tip): 1012 -> 1013 (w25-membarrier END row) */ /* heal (integrator, fix-w25-irq-kick-wedge union tip): 1013 -> 1014 (irq-kick-wedge-fix END row) */
         // heal (integrator, rev-w25-statx union): live count
         // re-derived post-union -- the lane's literal predicted
         // 1005 on its pre-heal base; the sendfile END row already

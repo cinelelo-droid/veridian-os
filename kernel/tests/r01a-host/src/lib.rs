@@ -11852,6 +11852,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_ext_virtq_correctness",
         "r_ext_vmcs_state", /* Re-aim (ext-vmcs-state): sorted module admit */
         "r_fabric_hygiene", /* Re-aim (fabric-hygiene): this lane's mod admitted sorted */
+        "r_fix_w25_irq_kick_wedge", /* Re-aim (irq-kick-wedge-fix): sorted module admit */
         "r_fp1",
         "r_fp1_corr",
         "r_fp_rev1",
@@ -12502,6 +12503,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_keyctl", /* Re-aim (w25-keyctl): this lane's pin mod admitted sorted */
         "r_w25_landlock", /* Re-aim (w25-landlock): this lane's pin mod admitted sorted */
         "r_w25_madvise", /* Re-aim (w25-madvise): this lane's pin mod admitted sorted */
+        "r_w25_membarrier", /* Re-aim (w25-membarrier): this lane's pin mod admitted sorted */
         "r_w25_memfd_seal", /* Re-aim (w25-memfd-seal): this lane's pin mod admitted sorted */
         "r_w25_mmap_fault", /* Re-aim (w25-mmap-fault): this lane's pin mod admitted sorted */
         "r_w25_mount_api", /* Re-aim (w25-mount-api): this lane's pin mod admitted sorted */
@@ -13075,6 +13077,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| ipc-fase6-rev |",        /* Re-aim (rev-ipc-fase6): review ledger row admitted sorted */
         "| ipc-r1-corr |",
         "| ipc-rev-1 |",
+        "| irq-kick-wedge-fix |", /* Re-aim (irq-kick-wedge-fix): ledger row admitted sorted */
         "| kvcache-r1-corr |",
         "| kvcache-r1-rev1 |",
         "| kvcache-r2-corr |",
@@ -13580,6 +13583,7 @@ pub fn successor_admits(label: &str) -> bool {
         /* Re-aim (corr-w25-madvise): pair moved to sorted position (F-W25MAD-REV-3) */
         "| w25-madvise-rev |", /* Re-aim (rev-w25-madvise): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-madvise |", /* Re-aim (corr-w25-madvise): corr ledger row admitted sorted (pair-adjacent to the review row) */
+        "| w25-membarrier |", /* Re-aim (w25-membarrier): this lane's ledger row admitted sorted */
         "| w25-memfd-seal |", /* Re-aim (w25-memfd-seal): this lane's ledger row admitted sorted */
         "| w25-memfd-seal-rev |", /* Re-aim (rev-w25-memfd-seal): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-memfd-seal |", /* Re-aim (corr-w25-memfd-seal): corr ledger row admitted sorted (pair-adjacent to the review row) */
@@ -26948,6 +26952,67 @@ pub mod r_corr_w25_sendfile;
 // successor_admits hatch.
 /* Re-aim (rev-w25-copy-file-range): this lane's END decl */
 pub mod r_rev_w25_copy_file_range;
+
+// LANE w25-membarrier admits the pin mod + ledger row. The
+// object: the guest's membarrier(2) door -- the QUERY mask
+// readback, the flag/refusal taxonomy (flags word -EINVAL
+// except on RSEQ, cpu_id silently ignored without FLAG_CPU,
+// unknown/negative/multi-bit cmd -EINVAL), the expedited
+// registration state machine (GLOBAL_EXPEDITED's missing
+// READY gate -- 0 unregistered, the real-kernel correction
+// vs the man page's -EPERM shape; the three private family
+// -EPERM -> register -> 0 cycles), the FLAG_CPU doors (self
+// cpu -> 0, bad cpu a silent no-op), the GET_REGISTRATIONS
+// mask readback, the ordering litmus (a CLONE_VM thread's
+// {r1=y;barrier;r2=x} against the parent's {x=1; SYNC_CORE
+// door; y=1} window over 128 iterations), the teardown, the
+// mb/it/thr call ledger, the aggregate. Pins
+// kernel/tests/r01a-host/src/r_w25_membarrier.rs; persona
+// tools/linux-guest/src/w25-membarrier-init.c; door
+// tools/linux-guest/src/w25-membarrier-uart.h; pack
+// tools/linux-guest/pack-w25-membarrier-initramfs.sh; census
+// `w25mb done:` in vmm_smoke/src/linux_leg.rs after the
+// w25-copy-file-range block; carrier
+// kernel/logs/w25-membarrier/carrier-release.host-smp2-m768.log;
+// sidecar kernel/logs/solo-integration/w25-membarrier.cmd.txt;
+// gitignore !kernel/logs/w25-membarrier/**/*.{log,txt}.
+// TRACK-U +1 END row | w25-membarrier |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (w25-membarrier): this lane's END decl */
+pub mod r_w25_membarrier;
+
+// fix-w25-irq-kick-wedge: the fix lane for the F-IRQ-7
+// designation-kick wedge -- `VcpuObject::run`'s kick consume
+// early-returned `VmExit::Kick` before the backend could
+// consume the staged delivery (the designate-kick lands
+// ahead of every inject commit, so each Kick exit re-entered
+// the leg drain whose re-kick re-latched the flag: the guest
+// starved in a Kick-exit storm with its vector permanently
+// staged), and a `staged_inject`/`staged_inject_tail`
+// resident parked behind a Halt had no leg-visible drain
+// channel (the LVTT tick demoted behind the #PF storm). The
+// fix: the consume is conditional on nothing staged
+// (naked-wake kicks keep the row-76 `Kick` report), and a
+// resident-staged `Halt` re-encodes as `VmExit::HaltResident`
+// -- the same `VCPU_RUN_EXIT_HALT` kind with p0=1 -- which
+// the leg's `p0 != 0` arm resumes into the next entry's
+// halted-path consume. kernel/src delta: vm.rs only (gate +
+// variant/encode/transform); vmm_smoke/src/linux_leg.rs
+// resume arm is test-domain. The F-IRQ-7 designation
+// machinery stands verbatim (zero space.rs/vmxrun.rs lane
+// bytes). Evidence kernel/logs/irq-kick-wedge/ (wedged-tip +
+// bisect legs vs carrier-fixed4-persona all-18-marks +
+// terminal marker). Pins
+// kernel/tests/r01a-host/src/r_fix_w25_irq_kick_wedge.rs;
+// sidecar
+// kernel/logs/solo-integration/fix-w25-irq-kick-wedge.cmd.txt;
+// gitignore !kernel/logs/irq-kick-wedge/**/*.{log,txt}.
+// TRACK-U +1 END row | irq-kick-wedge-fix |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (irq-kick-wedge-fix): this lane's END decl */
+pub mod r_fix_w25_irq_kick_wedge;
 
 // Lane corr-w25-copy-file-range (corr/w25-copy-file-range)
 // -- the corrective leg of review/w25-copy-file-range
