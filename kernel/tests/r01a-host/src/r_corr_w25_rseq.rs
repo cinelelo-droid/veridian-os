@@ -151,7 +151,7 @@ mod tests {
     /// logs, and the corr sidecar's gate-tails patch, so
     /// the window still covers every authored byte outside
     /// them.
-    const LANE_HEAD: &str = "PLACEHOLDER_BEFORE_FIRST_COMMIT";
+    const LANE_HEAD: &str = "7b37a6e1862ff8de24a8b48a8f4a63438a0ad265";
     fn merge_base() -> String {
         "39d200e79cd902a3ef71305c597524090f264452".to_string()
     }
