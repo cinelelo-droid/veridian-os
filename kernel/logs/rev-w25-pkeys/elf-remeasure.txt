@@ -1,0 +1,69 @@
+================================================================
+rev-w25-pkeys -- three-way FEATURED union ELF re-derivation
+================================================================
+Verbatim dispatch RUSTFLAGS, per-tree default target dirs,
+each build verified deterministic (same-tree rebuild re-hashes
+byte-exact):
+  RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start
+    -C link-arg=-z -C link-arg=max-page-size=4096
+    -C relocation-model=static -C code-model=small
+    -C link-arg=-static -C link-arg=--no-dynamic-linker"
+  cargo build -p vmm_smoke --target x86_64-unknown-none
+    --release --features w22-virtio-console
+(toolchain nightly-2026-09-02 via the repo pin; demand
+convention = per-segment ceil((vaddr%4096+filesz)/4096)
+page-span sum + 18 stack + 1 DDENV)
+
+Merge tip b0b3b029c (the review base -- the tree this review
+  reads, `rev/w25-pkeys` worktree):
+  vmm_smoke sha256:
+    adca03b4e66c021bf104cd480faaafabb35cb8bf675f44bff0bdd2e02186d35d
+  LOADs (vaddr,filesz,pages):
+    (0x400000,0xa1000,161) (0x4a1000,0x10fb8,17)
+    (0x4b2000,0xb128,12) = 190 PT_LOAD +18 stack +1 DDENV
+    = demand 209.
+  ARMED BAND base 3888 limit 4096 (208 slots) -> 3888+209 =
+  4097 > 4096: THE BAND IS BREACHED BY ONE PAGE. The merge's
+  published "held 188 / demand 207 / band HOLDS fence-exact"
+  does NOT hold on the committed tree.
+
+Merge parent 0cc1cbb1d (b0b3b029c first parent -- the
+  sched-attr union the lane grafts onto):
+  vmm_smoke sha256:
+    542c439317f6bd837add5e5b900f611e682efe09e295570bf5417e804ff13261
+  LOADs (0x400000,0xa1000,161) (0x4a1000,0x10f08,17)
+    (0x4b2000,0xb000,11) = 189 PT_LOAD -> demand 208 ==
+  fence-exact at 3888..4096 (zero headroom).
+  == the lane clause's "baseline 189/208" -- that figure is
+  the MERGE PARENT, not a stale base.
+
+Lane tip 81903af85 (the lane's own last commit):
+  vmm_smoke sha256:
+    6673335069f4dea90866feef3e853a58d6e6fc236d67cdbfe8431f9e4bdb50a5
+  LOADs (0x400000,0xa0000,160) (0x4a0000,0x10e18,17)
+    (0x4b1000,0xae28,11) = 188 PT_LOAD -> demand 207.
+  == the clause's "188 (160+17+11) demand 207" numbers
+  reproduce EXACTLY -- but only on the lane tip, and with a
+  different sha (66733350, not the recorded 7b87fee3).
+
+The recorded sha256 7b87fee3.. (loader clause, doc :158,
+sidecar :99-100, TRACK-U row) reproduces on NO committed
+tree this box can measure: lane tip 66733350, merge parent
+542c4393, merge tip adca03b4. Its numbers are the lane-tip
+measure pasted into the merge-graft clause that claims
+"FEATURED union ELF re-measured on this merged tree".
+
+Story: the parent union already stood at 189/208. The
+union-both graft of the w25pk compact census grew LOAD3
+11 -> 12 (the [AtomicU64;37] statics + packed stage blob)
+while LOAD1 held 161 -> merge tip 190/209. The clause's
+"held PT_LOAD at 188" is the lane-tip number (pk census on
+the mempolicy-era tree); against the real parent the merge
+is delta +1 page, not -1, and the armed band no longer
+stages the union ELF.
+
+F-W25PK-REV-1 (M): armed band breach + stale measure +
+non-reproducing sha. The natural heal is a stage_span
+re-aim (base 3888 -> 3887) or a census shrink re-measure;
+either way the clause must record the real merged-tip
+numbers.

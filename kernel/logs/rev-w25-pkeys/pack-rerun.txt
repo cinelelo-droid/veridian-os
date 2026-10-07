@@ -1,0 +1,103 @@
+================================================================
+rev-w25-pkeys -- pack determinism re-derivation
+================================================================
+$ gcc -static -nostdlib -ffreestanding -fno-stack-protector -fno-pie -no-pie -Os -Wall -Wextra -o /tmp/w25pk-init.rerun tools/linux-guest/src/w25-pkeys-init.c
+  In file included from tools/linux-guest/src/w25-pkeys-uart.h:70,
+                   from tools/linux-guest/src/w25-pkeys-init.c:104:
+  tools/linux-guest/src/w25-pt-uart.h:172:13: warning: 'w25_arch_prctl' defined but not used [-Wunused-function]
+    172 | static long w25_arch_prctl(int code, unsigned long addr)
+        |             ^~~~~~~~~~~~~~
+  tools/linux-guest/src/w25-pt-uart.h:167:13: warning: 'w25_yield' defined but not used [-Wunused-function]
+    167 | static long w25_yield(void)
+        |             ^~~~~~~~~
+  tools/linux-guest/src/w25-pt-uart.h:162:13: warning: 'w25_gettid' defined but not used [-Wunused-function]
+    162 | static long w25_gettid(void)
+        |             ^~~~~~~~~~
+  tools/linux-guest/src/w25-pt-uart.h:151:13: warning: 'w25_futex' defined but not used [-Wunused-function]
+    151 | static long w25_futex(int *uaddr, int op, int val)
+        |             ^~~~~~~~~
+  tools/linux-guest/src/w25-pt-uart.h:138:13: warning: 'w25_clone' defined but not used [-Wunused-function]
+    138 | static long w25_clone(unsigned long flags, unsigned long cstk,
+        |             ^~~~~~~~~
+  tools/linux-guest/src/w25-pt-uart.h:133:13: warning: 'w25_munmap' defined but not used [-Wunused-function]
+    133 | static long w25_munmap(unsigned long addr, unsigned long len)
+        |             ^~~~~~~~~~
+  In file included from tools/linux-guest/src/w25-pt-uart.h:62,
+                   from tools/linux-guest/src/w25-pkeys-uart.h:70,
+                   from tools/linux-guest/src/w25-pkeys-init.c:104:
+  tools/linux-guest/src/w25-proc-uart.h:310:13: warning: 'w25_ln_hex8' defined but not used [-Wunused-function]
+    310 | static void w25_ln_hex8(struct w25_ln *l, unsigned long v)
+        |             ^~~~~~~~~~~
+  tools/linux-guest/src/w25-proc-uart.h:214:13: warning: 'w25_nanosleep' defined but not used [-Wunused-function]
+    214 | static long w25_nanosleep(long sec, long nsec)
+        |             ^~~~~~~~~~~~~
+  tools/linux-guest/src/w25-proc-uart.h:191:13: warning: 'w25_execve' defined but not used [-Wunused-function]
+    191 | static long w25_execve(const char *path, char *const *argv,
+        |             ^~~~~~~~~~
+  tools/linux-guest/src/w25-proc-uart.h:162:13: warning: 'w25_dup2' defined but not used [-Wunused-function]
+    162 | static long w25_dup2(int oldfd, int newfd)
+        |             ^~~~~~~~
+  rc=0
+init sha256: b671c186df3f9bf627d573377ecb81d8d535ba8a6b718706e25ec00d8075988a
+  lane sidecar records: b671c186df3f9bf627d573377ecb81d8d535ba8a6b718706e25ec00d8075988a
+$ bash tools/linux-guest/pack-w25-pkeys-initramfs.sh /tmp/w25pk-initramfs.rerun.cpio
+  In file included from /home/ubuntu/repos/veridian-os-rev-w25-pkeys/tools/linux-guest/src/w25-pkeys-uart.h:70,
+                   from /home/ubuntu/repos/veridian-os-rev-w25-pkeys/tools/linux-guest/src/w25-pkeys-init.c:104:
+  /home/ubuntu/repos/veridian-os-rev-w25-pkeys/tools/linux-guest/src/w25-pt-uart.h:172:13: warning: 'w25_arch_prctl' defined but not used [-Wunused-function]
+    172 | static long w25_arch_prctl(int code, unsigned long addr)
+        |             ^~~~~~~~~~~~~~
+  /home/ubuntu/repos/veridian-os-rev-w25-pkeys/tools/linux-guest/src/w25-pt-uart.h:167:13: warning: 'w25_yield' defined but not used [-Wunused-function]
+    167 | static long w25_yield(void)
+        |             ^~~~~~~~~
+  /home/ubuntu/repos/veridian-os-rev-w25-pkeys/tools/linux-guest/src/w25-pt-uart.h:162:13: warning: 'w25_gettid' defined but not used [-Wunused-function]
+    162 | static long w25_gettid(void)
+        |             ^~~~~~~~~~
+  /home/ubuntu/repos/veridian-os-rev-w25-pkeys/tools/linux-guest/src/w25-pt-uart.h:151:13: warning: 'w25_futex' defined but not used [-Wunused-function]
+    151 | static long w25_futex(int *uaddr, int op, int val)
+        |             ^~~~~~~~~
+  /home/ubuntu/repos/veridian-os-rev-w25-pkeys/tools/linux-guest/src/w25-pt-uart.h:138:13: warning: 'w25_clone' defined but not used [-Wunused-function]
+    138 | static long w25_clone(unsigned long flags, unsigned long cstk,
+        |             ^~~~~~~~~
+  /home/ubuntu/repos/veridian-os-rev-w25-pkeys/tools/linux-guest/src/w25-pt-uart.h:133:13: warning: 'w25_munmap' defined but not used [-Wunused-function]
+    133 | static long w25_munmap(unsigned long addr, unsigned long len)
+        |             ^~~~~~~~~~
+  In file included from /home/ubuntu/repos/veridian-os-rev-w25-pkeys/tools/linux-guest/src/w25-pt-uart.h:62,
+                   from /home/ubuntu/repos/veridian-os-rev-w25-pkeys/tools/linux-guest/src/w25-pkeys-uart.h:70,
+                   from /home/ubuntu/repos/veridian-os-rev-w25-pkeys/tools/linux-guest/src/w25-pkeys-init.c:104:
+  /home/ubuntu/repos/veridian-os-rev-w25-pkeys/tools/linux-guest/src/w25-proc-uart.h:310:13: warning: 'w25_ln_hex8' defined but not used [-Wunused-function]
+    310 | static void w25_ln_hex8(struct w25_ln *l, unsigned long v)
+        |             ^~~~~~~~~~~
+  /home/ubuntu/repos/veridian-os-rev-w25-pkeys/tools/linux-guest/src/w25-proc-uart.h:214:13: warning: 'w25_nanosleep' defined but not used [-Wunused-function]
+    214 | static long w25_nanosleep(long sec, long nsec)
+        |             ^~~~~~~~~~~~~
+  /home/ubuntu/repos/veridian-os-rev-w25-pkeys/tools/linux-guest/src/w25-proc-uart.h:191:13: warning: 'w25_execve' defined but not used [-Wunused-function]
+    191 | static long w25_execve(const char *path, char *const *argv,
+        |             ^~~~~~~~~~
+  /home/ubuntu/repos/veridian-os-rev-w25-pkeys/tools/linux-guest/src/w25-proc-uart.h:162:13: warning: 'w25_dup2' defined but not used [-Wunused-function]
+    162 | static long w25_dup2(int oldfd, int newfd)
+        |             ^~~~~~~~
+  [w25pk-pkeys] packed /init 15424 bytes, wrote /tmp/w25pk-initramfs.rerun.cpio (16896 bytes)
+  [w25pk-pkeys] listing (init + dev nodes + proc/sys must be present):
+  33 blocks
+  dev
+  proc
+  sys
+  init
+  dev/console
+  dev/null
+  dev/ttyS0
+  dev/zero
+  b671c186df3f9bf627d573377ecb81d8d535ba8a6b718706e25ec00d8075988a  /home/ubuntu/repos/veridian-os-rev-w25-pkeys/target/w25-pkeys-initramfs/init
+  d82868cca1060ab03bd2abd3736c7b97238d5b03a4d4b98b1bf915cd82b74248  /tmp/w25pk-initramfs.rerun.cpio
+cpio sha256: d82868cca1060ab03bd2abd3736c7b97238d5b03a4d4b98b1bf915cd82b74248
+  lane sidecar records: d82868cca1060ab03bd2abd3736c7b97238d5b03a4d4b98b1bf915cd82b74248
+cpio contents:
+  dev
+  proc
+  sys
+  init
+  dev/console
+  dev/null
+  dev/ttyS0
+  dev/zero
+VERDICT: BYTE-EXACT vs sidecar records on both shas.

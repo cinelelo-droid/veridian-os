@@ -1,0 +1,297 @@
+================================================================
+rev-w25-pkeys -- HOSTILE REVIEW sidecar
+================================================================
+TIMESTAMP: 2026-10-07 (UTC)
+RUNNER: devin session db67a4fc37224df38a47d18792ae91e7
+BASE:    rev/w25-pkeys cut at wave1/integration tip
+         b0b3b029c (the reviewed merge itself; nothing
+         landed after it)
+BRANCH:  rev/w25-pkeys
+PR:      pending (base wave1/integration)
+
+Review target: the w25-pkeys merge b0b3b029c
+("Merge branch 'feat/w25-pkeys'", Merge: 0cc1cbb1d
+81903af85; lane commit 81903af85 "w25-pkeys: first pkey
+surface (nr 329/330/331)", 22 files +176885/-4).
+
+VERDICT: REVISE -- 1C/0M/2m/3nn.
+
+NOTE ON THE BRIEF: /home/ubuntu/brief_rev_w25_pkeys.txt was
+absent on this box. The contract was recovered from the
+merged rev-w25-mempolicy sibling (doc + pins + sidecar
+shape) and the lane's own committed artifacts
+(docs/tracku/W25_PKEYS.md, kernel/logs/w25-pkeys/,
+r_w25_pkeys.rs); the recovery is disclosed in the review
+doc and PR body.
+
+================================================================
+HOSTILE METHOD
+================================================================
+No lane number trusted. Every substantive claim re-derived
+from committed bytes:
+  * carrier log sha256 + line count + per-mark census
+    recomputed on this box;
+  * door ledger recounted from the committed init.c call
+    sites and reconciled against the host dry-run strace;
+  * pack script re-run end to end (gcc build + newc cpio)
+    for byte-exact shas;
+  * the union ELF rebuilt three ways (merge parent, lane
+    tip, merge tip) with the verbatim dispatch RUSTFLAGS;
+  * every kernel-semantics clause checked against v6.6
+    stable sources (syscall_64.tbl, mman-common.h,
+    mm/mprotect.c, arch/x86 pkeys + mmu_context.h);
+  * the .gitignore union inspected line-by-line (found the
+    committed conflict markers);
+  * lib.rs seats + expected_count live-verified;
+  * the lane's own paired-suite reds audited (stale-run
+    artifacts, honestly disclosed by the lane).
+
+================================================================
+FINDINGS
+================================================================
+F-W25PK-REV-1 (C) -- union ELF demand breach on the merged
+tree. Merged tip measures sha256 adca03b4.., 190 PT_LOAD
+(161+17+12), demand 209 vs armed stage_span 3888..4096
+(208 slots): claim_span::stage_demand_fits returns false
+(loader.rs :4098-4112) and the vmm_smoke domain spawn is
+REFUSED at boot on this tree. The grafted clause still
+records the lane-tip measure "188 (160+17+11) demand 207
+sha256 7b87fee3" as "re-measured on this merged tree" --
+7b87fee3 reproduces on NO committed tree (lane tip is
+66733350.., parent 542c4393.., merge tip adca03b4..); the
+parent union was already 189/208 so the true delta is +1.
+Evidence: kernel/logs/rev-w25-pkeys/elf-remeasure.txt.
+Pin: defect_F_w25pk_rev1_fence_breach (EXPECTED-RED).
+
+F-W25PK-REV-2 (m) -- .gitignore committed diff3 residue.
+:1957-1972 <<<<<<< HEAD / ||||||| 755ac52c9 / ======= /
+>>>>>>> 81903af85 (this merge's own unresolved
+close-range-vs-pkeys negation hunk) + :2082-2106 inherited
+block (>>>>>>> 5fbd5874a, committed dirty at parent
+0cc1cbb1d by the sched-attr merge -- integrator-owned,
+attribution noted not charged). All negation lines survive
+inside the blocks so ignore behavior is unaffected; the
+defect is committed merge residue on a tracked file.
+Pin: defect_F_w25pk_rev2_gitignore_residue.
+
+F-W25PK-REV-3 (m) -- ein fork-inheritance falsified by its
+own source. init.c :692-736 expects ein cp[1] == -ENOSPC
+("the burned map itself is inherited"). v6.6
+arch_dup_pkeys (mmu_context.h :195-205) early-returns on
+!OSPKE, so under ein the child mm's pkey_allocation_map is
+NOT inherited (init_new_context leaves it 0): the child's
+first ein alloc picks key0, fails the PKRU write (-EINVAL),
+fails the undo (key0 aliases execute_only_pkey 0) ->
+cp[1] = -EINVAL, and a real ein wire parks at inh ok=0.
+Latent: unmeasurable on the eno guest. Evidence:
+kernel-semantics.txt.
+Pin: defect_F_w25pk_rev3_ein_inheritance.
+
+F-W25PK-REV-4 (nn) -- guest provenance labels. uart.h
+:47-48 "the guest's buildroot 6.6.14-0-virt" + "nrs
+329/330/331 exist in its kallsyms" -- the guest is the
+committed Alpine bzImage (wire uname #1-Alpine), eno
+family, and a !CONFIG_X86_INTEL_MEMORY_PROTECTION_KEYS
+build compiles the SYSCALL_DEFINEs out so the kallsyms
+could not carry them; unverifiable either way from the
+compressed payload. init.c :26 repeats "buildroot".
+Pin: defect_F_w25pk_rev4_guest_labels.
+
+F-W25PK-REV-5 (nn) -- stage narrative slips, seven names.
+Doc :42-80 + TRACK-U row narrate afx as "0x10 flag edge"
+(actually pkey_alloc(-1,0) all-ones), af1 as "flag-1
+variant" (alloc+free round-trip), mpa as "unaligned addr"
+(real-key round-trip), mpu as "unaligned len" (it is the
+unaligned-START buf+123; mpz is len-0), mpv as "valid pkey
+on a bad addr" (pkey -1 passthrough), mpo/mpw/mpi as
+"DISABLE_ACCESS read / DISABLE_WRITE write /
+DISABLE_ACCESS execute" (wrap -1 / wrap key7 / pkey 16;
+TRACK-U: "owner/write/read"), mpq as "never-allocated
+pkey index" (pkey -2; TRACK-U: "reserved pkey"). init.c's
+own header table is accurate; the doc narrative diverged.
+Pin: defect_F_w25pk_rev5_stage_narrative.
+
+F-W25PK-REV-6 (nn) -- "gpd's uncounted detector pair"
+mislabel on doc :172 + this-lane sidecar + host-probe.log
+:84 + the TRACK-U row. gpd's alloc+free ARE inside the
+al/fr tallies; the off-ledger pair is the inh child's raw
+door calls (init.c :708-709) that explain strace 30/29/15
+vs ledger 29/28/15.
+Pin: defect_F_w25pk_rev6_uncounted_pair.
+
+================================================================
+REVIEW INVOCATION
+================================================================
+Re-aim (rev-w25-pkeys): TRACK-U +1 END row
+`| w25-pkeys-rev |`; lib.rs x3 (sorted MODS
+`"r_rev_w25_pkeys"` between perf_event/posix-mq +
+pair-adjacent ROWS `"| w25-pkeys-rev |"` after
+`"| w25-pkeys |"` + END decl `pub mod r_rev_w25_pkeys;`
+with lane comment); `.gitignore` +2 negations
+`!kernel/logs/rev-w25-pkeys/**/*.{log,txt}` (appended at
+EOF, outside the committed conflict blocks). ZERO
+kernel/src/shared/libveridian/pm/vmm_smoke/init/src/tools
+bytes authored; ZERO lane-file edits (review lanes never
+fix -- the committed .gitignore markers are classified and
+pinned, not healed).
+
+================================================================
+EVIDENCE
+================================================================
+kernel/logs/rev-w25-pkeys/:
+  elf-remeasure.txt     three-way FEATURED union rebuild:
+                        parent 542c4393 -> 189/208
+                        fence-exact; lane tip 66733350 ->
+                        188/207; merge tip adca03b4 ->
+                        190/209 BREACH (recorded 7b87fee3
+                        reproduces nowhere).
+  source-audit.log      merge window recount (22 files,
+                        +176885/-4, zero out-of-scope
+                        bytes); .gitignore marker evidence;
+                        ledger site recount; census graft +
+                        done order; lib.rs seats; firstness;
+                        stale-run disclosure; fmt/ASCII.
+  kernel-semantics.txt  v6.6 verbatim: tbl nrs, uapi
+                        literals, do_mprotect_pkey order,
+                        alloc/free/is_allocated,
+                        init_new_context + arch_dup_pkeys
+                        (the ein derivation + the F-3
+                        falsification), ni_syscall proof.
+  evidence-slices.log   line-numbered carrier slices:
+                        uname :7241, all 33 singletons
+                        :32958-:67036, cnt :63446, done
+                        order :112531-:112532, teardown
+                        :112540; zero dups, zero fails.
+  pack-rerun.txt        init b671c186.. + cpio d82868cc..
+                        BYTE-EXACT.
+  paired-suite-{base,head}.log + failed-{base,head}.txt +
+    headonly-comm.txt + healed-comm.txt -- paired r01a-host
+    suite, base detached 0cc1cbb1d vs head (this tip).
+
+================================================================
+PAIRED ATTRIBUTION
+================================================================
+Paired r01a-host runs (cd /tmp, RUST_MIN_STACK=16777216,
+R01A_HOST_REPO_ROOT=<wt>, per-leg CARGO_TARGET_DIR):
+base = detached 0cc1cbb1d (the merge's first parent);
+head = this review tip 1faf7ab92. Full logs:
+kernel/logs/rev-w25-pkeys/paired-suite-{base,head}.log;
+failed-{base,head}.txt; comms {headonly,healed}-comm.txt.
+
+base: 12116 passed / 1020 failed / 19 ignored (304s)
+head: 12121 passed / 1040 failed / 19 ignored (279s)
+
+Head-only reds (comm -13, 21 lines) = this review's six
+defect_* expected-reds + 15 ambient committed-delta
+scope guards: corr_scope_* x13 (ext_smp_pins,
+dns_resolve, eventfd, fifo_pipe, fileio_persist, futex,
+ipv6, madvise, scm_rights, signalfd, splice, sysv_msq,
+sysv_shm), r_sweep_ext_virtq::scope_declared_surfaces,
+r_rev_w16_unsafe_docs::bookkeeping. Each asserts the
+current lane delta stays inside ITS declared surface set;
+any lane's own committed files trip them. Not
+attributable to the merge or this review -- the standard
+committed-delta family every lane tip re-aims.
+
+Base-only reds (comm -23, 1 line) =
+r_rev_w20_pdptr_shadow::zero_unowned_production_bytes --
+an ambient merge-window pin: on a detached first-parent
+worktree, `git diff origin/wave1/integration..HEAD`
+exposes the reviewed merge's own window
+(init/src/loader.rs, the w25-pkeys tools files,
+vmm_smoke/src/linux_leg.rs) so it reds at base and is
+green on any rev tip. Not attributable to this review.
+
+Zero impl-pin reds at head: the lane's own 8
+r_w25_pkeys pins are green at head.
+
+================================================================
+RESIDUALS / NON-DEFECTS
+================================================================
+* The .gitignore :2082-2106 marker block is inherited --
+  committed at parent 0cc1cbb1d by the sched-attr merge;
+  integrator-owned, classified inside F-W25PK-REV-2 as
+  attribution detail.
+* The lane's own paired-suite head reds
+  (bookkeeping_landed + host_probe_verdicts) are stale-run
+  artifacts the lane disclosed verbatim (w25-pkeys.cmd.txt
+  :181-188); both pass on the committed tree -- honest
+  disclosure, not a defect.
+* w25cr/w25at done lines do not print in this carrier --
+  those personas are not packed in this initramfs; the
+  grafted code order mp->cr->at->pk is what the review
+  verifies (qc/mp print their tails, pk prints live).
+* The "lane directive delta=0" claim is honest vs the
+  lane's OWN base (755ac52c9 tree measured 188/207 == lane
+  tip); the breach materializes only across the union onto
+  the sched-attr tree -- which is exactly what the merge
+  was required to re-measure.
+* mp0's probe -22 was the post-fr0 experiment order; the
+  persona stages mp0 before fr0 -> live 0. Consistent.
+
+================================================================
+GATE TAILS (verbatim, this box, 2026-10-07)
+================================================================
+
+$ cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated> \
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml \
+    --lib r_rev_w25_pkeys
+
+running 17 tests
+test ...::door_ledger_three_way ... ok
+test ...::defect_F_w25pk_rev5_stage_narrative ... FAILED
+test ...::defect_F_w25pk_rev4_guest_labels ... FAILED
+test ...::defect_F_w25pk_rev6_uncounted_pair ... FAILED
+test ...::defect_F_w25pk_rev3_ein_inheritance ... FAILED
+test ...::defect_F_w25pk_rev2_gitignore_residue ... FAILED
+test ...::pack_determinism_recorded ... ok
+test ...::host_probe_corrections_honest ... ok
+test ...::kernel_semantics_evidence ... ok
+test ...::defect_F_w25pk_rev1_fence_breach ... FAILED
+test ...::rev_bookkeeping ... ok
+test ...::union_elf_remeasure_measured ... ok
+test ...::guest_kernel_identity_on_wire ... ok
+test ...::merge_identity_and_window ... ok
+test ...::firstness_and_window ... ok
+test ...::union_both_census_intact ... ok
+test ...::carrier_census_honest ... ok
+
+test result: FAILED. 11 passed; 6 failed; 0 ignored;
+0 measured; 13163 filtered out
+
+-- the 6 failures are the pinned defect_* expected-reds
+asserting the FIXED state; they go green only when a
+corr leg lands the heals. See paired-suite-head.log for
+the full 12,121-test run.
+
+$ bash tools/check-abi-freeze.sh
+PASS: all 74 manifest-touching transition(s) since latest
+  gated manifest commit 3bb2feb4a4e3 are amendment-covered
+PASS: frozen surface identical to committed manifest
+  (regen provenance verified)
+
+$ rustfmt --edition 2021 \
+    kernel/tests/r01a-host/src/r_rev_w25_pkeys.rs
+  (clean)
+
+$ LC_ALL=C grep -lP '[^\x00-\x7F]' <authored files>
+  (no output -- US-ASCII clean)
+
+$ git status --porcelain   (at commit 2 -- the paired-suite
+                            artifacts + finalized sidecar/doc)
+ M docs/tracku/reviews/w25-pkeys.md
+ M kernel/logs/solo-integration/rev-w25-pkeys.cmd.txt
+?? kernel/logs/rev-w25-pkeys/failed-base.txt
+?? kernel/logs/rev-w25-pkeys/failed-head.txt
+?? kernel/logs/rev-w25-pkeys/headonly-comm.txt
+?? kernel/logs/rev-w25-pkeys/healed-comm.txt
+?? kernel/logs/rev-w25-pkeys/paired-suite-base.log
+?? kernel/logs/rev-w25-pkeys/paired-suite-head.log
+
+(commit 1 carried: .gitignore, TRACK-U-NATIVE-USERLAND.md,
+lib.rs, r_rev_w25_pkeys.rs, the review doc, the 5 static
+evidence files, this sidecar. ZERO
+kernel/src/shared/libveridian/pm/vmm_smoke/init/src/tools
+bytes across both commits -- review lanes author only
+review surfaces.)

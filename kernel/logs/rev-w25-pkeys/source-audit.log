@@ -1,0 +1,163 @@
+================================================================
+rev-w25-pkeys -- source audit of merge b0b3b029c
+================================================================
+Reviewed merge: b0b3b029c "Merge branch 'feat/w25-pkeys'"
+Merge: 0cc1cbb1d (sched-attr union tip, first parent) +
+       81903af85 (lane tip "w25-pkeys: first pkey surface
+       (nr 329/330/331)"). Single lane commit, date
+       2026-10-07. Reviewed tree: rev/w25-pkeys worktree
+       cut AT the merge tip (it is the wave1/integration
+       tip -- nothing landed after).
+
+MERGE WINDOW (git show --stat --format=): 22 files,
++176885/-4 -- every file inside the lane's sanctioned
+surface:
+  .gitignore                                          +10
+  TRACK-U-NATIVE-USERLAND.md                          +1
+  docs/tracku/W25_PKEYS.md                            +196
+  init/src/loader.rs                                  +2/-1
+    (the stage_span mega-line graft clause)
+  kernel/logs/solo-integration/w25-pkeys.cmd.txt      +206
+  kernel/logs/w25-pkeys/carrier.cmd.txt               +18
+  kernel/logs/w25-pkeys/carrier-release.host-smp1-m768.log
+                                                    +112540
+  kernel/logs/w25-pkeys/dry-run.out                   +36
+  kernel/logs/w25-pkeys/dry-run.strace                +76
+  kernel/logs/w25-pkeys/failed-base.txt               +1001
+  kernel/logs/w25-pkeys/failed-head.txt               +1012
+  kernel/logs/w25-pkeys/headonly-comm.txt             +11
+  kernel/logs/w25-pkeys/healed-comm.txt               +0
+  kernel/logs/w25-pkeys/host-probe.log                +88
+  kernel/logs/w25-pkeys/paired-suite-base.log         +30044
+  kernel/logs/w25-pkeys/paired-suite-head.log         +30120
+  kernel/tests/r01a-host/src/lib.rs                   +11/-3
+    (sorted MODS + sorted ROWS + END decl +
+     expected_count cell tag + merge graft)
+  kernel/tests/r01a-host/src/r_w25_pkeys.rs           +401
+  tools/linux-guest/pack-w25-pkeys-initramfs.sh       +96
+  tools/linux-guest/src/w25-pkeys-init.c              +817
+  tools/linux-guest/src/w25-pkeys-uart.h              +142
+  vmm_smoke/src/linux_leg.rs                          +61
+    (the compact census graft onto the union tree)
+ZERO kernel/src/shared/libveridian/pm committed bytes;
+the only init/src byte line touched is the loader.rs
+stage_span mega-line graft -- sanctioned scope.
+
+CONFLICT-MARKER AUDIT -- FAILS (F-W25PK-REV-2):
+.gitignore carries committed diff3 residue in TWO hunks:
+  :1957-1972  <<<<<<< HEAD ... w25-close-range negations
+              ||||||| 755ac52c9 / ======= ...
+              w25-pkeys negations ... >>>>>>> 81903af85
+              -- THIS merge's own unresolved hunk.
+  :2082-2106  <<<<<<< HEAD ... (cfg8/ext/rev-w25mp side)
+              ||||||| 7db54d663 / ======= ...
+              w25-sched-attr negations ... >>>>>>> 5fbd5874a
+              -- inherited unresolved from the sched-attr
+              merge 0cc1cbb1d (markers already committed
+              in the parent's .gitignore at :2072-2096).
+Both sides' negation lines survive inside the blocks
+(functional fallout: nil -- gitignore still parses, every
+needed !kernel/logs/... line is live), but raw merge
+residue is committed on a tracked file. All other merge
+files (TRACK-U, loader.rs, lib.rs, linux_leg.rs, doc,
+persona, pack) carry ZERO markers. Audit docs under
+docs/audits/* that grep `<<<<<<<` are describing merges,
+outside this window.
+
+UNION-BOTH GRAFT (vmm_smoke/src/linux_leg.rs) -- intact:
+  W25MP_STAGES 43-name blob :15027 + W25MP_CTRS[47] :15026
+  W25CR_STAGES 21-name blob :15034 + W25CR_CTRS[26] :15033
+  W25AT_STAGES 66-name blob :15042 + W25AT_CTRS[70] :15041
+  W25PK_STAGES 33-name blob :15049 + W25PK_CTRS[37] :15048
+  THR-line arm site ~:21464-21525 in order mp->cr->at->pk
+  (each `rest.starts_with(name) && next==' '` prefix-scan
+  + `w25qc_dec_field` for the cnt fields; pk fields are
+  " al="/" fr="/" mp="/" ch=" -> CTRS[33..36]).
+  Tail-flush mirror arms :28885..28936 same shape.
+  Done prints :33024 w25mp, :33044 w25cr, :33064 w25at,
+  :33084 w25pk -- order mp->cr->at->pk CONFIRMED. All four
+  census statics + both arm sites + all four done blocks
+  survive the union graft byte-plausibly; the census-vs-
+  wire consensus is pinned by the carrier log recount.
+
+lib.rs SEATS -- clean:
+  MODS `"r_w25_pkeys"` :12545 sorted between
+    `"r_w25_pidfd"` and `"r_w25_posix_mq"`.
+  ROWS `"| w25-pkeys |"` :13666 sorted between
+    `"| w25-pidfd |"` and `"| w25-posix-mq |"` -- impl
+    row NOT wedged inside any impl->rev->corr trio
+    (F-W25MP-REV-3 class cleared).
+  END decl `pub mod r_w25_pkeys;` is the LAST line of
+    lib.rs (27,720 lines; file ends without trailing
+    newline after the decl) -- END decl final.
+  expected_count cell `"init/src/loader.rs" => 5_292`
+    at :14053 = live `wc -l init/src/loader.rs` 5,292.
+
+STAGE-TABLE RECOUNT (init.c :338-748 vs W25PK_STAGES):
+  wire order ini gpd afl aiv alm afx aw1 aw2 aw3 axh af1
+  mpn mp0 mpa mpu mpz mpg mpb mpv mpo mpw mpi mpq mpr fr0
+  frd f16 f9n fun mpf inh cnt all == the committed blob.
+  Every stage verified against code: emit discipline via
+  w25pk_mark_rc (:153, prints then parks on mismatch),
+  w25pk_fail (:141, `w25pk fail <s>` alias-impossible),
+  w25pk_want (:126, fam 3 -> -38 / fam 2 -> ein / else
+  live), ledger w25pk_al/fr/mt (:178/:184/:190) +
+  w25pk_n_ch (:117), hush w25xz uncounted (:263), single
+  COM1 writer (inh child writes 16 bytes down a pipe
+  :707-711, never COM1). init.c's own stage table
+  (:42-99) is ACCURATE against the code -- the DOC's
+  narrative is the divergent surface (F-W25PK-REV-5).
+
+DOOR LEDGER RECOUNT (call sites, executed on each family):
+  w25pk_al sites: gpd:345 afl:366 aiv:371 alm:376 afx:381
+    aw1:388 aw2:405 aw3:422 axh:446(in-loop x17) af1:473
+    mpa:508 frd:635 inh:695 = 12 sites + axh loop -> 29
+    calls on EVERY family (allocs never gate on fam).
+    wire cnt al=29 -- MATCH.
+  w25pk_fr sites executed on eno (all unguarded): af1:474
+    fr0:626 frd:636+637 f16:661 f9n:667 fun:673 = 7 calls.
+    Live adds the fam==1/k>=0-gated frees: gpd:348 aw1:392
+    aw2:409 aw3:426 axh:453 (n=15 frees live) mpa:517
+    inh-parent:723 = 21 -> live fr=28. wire fr=7, dry-run
+    fr=28 -- MATCH. The "fork short-circuit" claim is
+    arithmetic-exact.
+  w25pk_mt sites: mpn:493 mp0:500 mpa:509 mpu:533 mpz:541
+    mpg:546 mpb:555 mpv:563 mpo:569 mpw:576 mpi:582
+    mpq:590 mpr:600+604 mpf:681 = 15 -> wire mp=15 MATCH.
+  ch=1 (one child pipe report :724) MATCH.
+  strace delta: 30 allocs + 29 frees + 15 mprotects on the
+    host = ledger 29/28/15 + the inh CHILD's two raw door
+    calls (init.c:708-709 w25pk_pkey_free +
+    w25pk_pkey_alloc bypass the w25pk_* counters). gpd's
+    calls are all counted -- the "gpd's uncounted
+    detector pair" label is a mislabel on 4 surfaces
+    (F-W25PK-REV-6): doc :172, sidecar :90,
+    host-probe.log :84, TRACK-U row.
+
+PERSONA BUILD: gcc -static -nostdlib -ffreestanding
+  -fno-stack-protector -fno-pie -no-pie -Os -Wall -Wextra
+  -> rc=0, ambient unused-static-fn warnings only
+  (w25-pt-uart.h helpers), init sha256
+  b671c186df3f9bf627d573377ecb81d8d535ba8a6b718706e25ec00d8075988a
+  byte-exact vs sidecar record; pack-rerun.txt has the
+  cpio sha d82868cca1060ab03bd2abd3736c7b97238d5b03a4d4b98b1bf915cd82b74248.
+
+FIRSTNESS: `git grep -lE "pkey_alloc|pkey_mprotect|pkey_free|
+  \bMPK\b|\bPKU\b|PKEY_" 0cc1cbb1d -- tools/linux-guest/src
+  vmm_smoke/src kernel/tests/r01a-host/src` -> ZERO hits.
+  Corpus-virgin claim VERIFIED.
+
+fmt: `rustfmt --edition 2021 --check
+  kernel/tests/r01a-host/src/r_w25_pkeys.rs` clean.
+US-ASCII: all lane files byte-clean (LC_ALL=C grep -lP
+  '[^\x00-\x7F]' -> empty over the authored set).
+
+STALE-RUN DISCLOSURE (honest, not a defect): the lane's
+paired-suite head log carries 2 own-pin reds --
+bookkeeping_landed ("missing committed file
+...w25-pkeys.cmd.txt") and host_probe_verdicts ("missing
+ENOSYS") -- the suite ran before the final artifacts were
+written; sidecar :181-188 discloses this verbatim (probe
+log amended in place to carry the ENOSYS literal; no
+verdict text changed). Both pins pass on the committed
+tree.
