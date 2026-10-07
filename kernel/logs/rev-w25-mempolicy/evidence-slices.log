@@ -1,0 +1,64 @@
+================================================================
+rev-w25-mempolicy -- evidence slices (carrier wire + dry-run)
+================================================================
+All line numbers are committed bytes of
+kernel/logs/w25-mempolicy/carrier-release.host-smp1-m768.log
+(125,414 lines, sha256
+961a1e753e99089a2396d8b25e67dddef725b7a3306730fa908c00eb6e414028
+== carrier-release.host-smp1-m768.cmd.txt iter1_log_sha256).
+
+GUEST KERNEL IDENTITY (the wire's own record):
+  :7240  [guest] kernel banner -- "Linux version
+         6.6.14-0-virt (buildozer@build-3-19-x86_64)
+         (gcc (Alpine 13.2.1_git20231014) 13.2.1 20231014,
+         GNU ld 2.41) #1-Alpine SMP PREEMPT_DYNAMIC Fri,
+         26 Jan 2024 11:08:07 +0000"
+  :80107/:80119/:80147  the same uname string echoed inside
+         the bootloader page-dump region (the ||||||| runs
+         there are UART 7-bit noise, not diff3 markers)
+
+THE 43 MARKS -- singletons, all rc=-38 ok=1 (-ENOSYS family):
+  :32941 w25mp ini pid=1 ppid=0 ok=1
+  :32942..:74163 gpd..inh family -- each stage exactly once
+    (uniq -d over the mark stream: zero duplicates)
+  `w25mp fail` occurrences in the wire: 0
+
+LEDGER + CENSUS:
+  :75441 w25mp cnt mp=22 sp=23 mb=15 ch=1 ok=1
+  :79911 w25mp all <42-name presence list> ok=1
+  :125405 [vmm_smoke] w25qc done: ini=0 ... bref=0
+          (all-zero -- the quotactl persona was not booted
+          this run; counters armed, honest zeros)
+  :125406 [vmm_smoke] w25mp done: ini=1 gpd=1 ... all=1
+          mp=22 sp=23 mb=15 ch=1  -- strictly after qc's tail
+  :125414 [vmm_smoke] exiting -- teardown
+
+DRY-RUN (kernel/logs/w25-mempolicy/dry-run.out) -- the persona
+patched write(1) for COM1 and run on the host's live family:
+  all 43 marks rc-verdicts LIVE: gpd rc=0 m0=00000001, smb
+  rc=0 pol=2 m0=00000001, spi pol=1, sil pol=3, smn pol=5,
+  mbd rc=0 rb=0 m0=00000001 nd=0, mny pol=5, mmv rc=0,
+  inh cp=2 cv=2 ch=1, cnt mp=22 sp=23 mb=15 ch=1 -- the same
+  ledger values on BOTH families (the tally is family-blind).
+dry-run.strace: get_mempolicy x24 (pid 14486 x22 + forked
+  14487 x2), set_mempolicy x23, mbind x15 -- matches cnt.
+
+HOST-PROBE (kernel/logs/w25-mempolicy/host-probe.log, the
+pre-authored verdict table on 6.8.0-1061-aws `unshare -Urn`):
+  four probe binaries recorded: primary verdict table, edge
+  taxonomy + clean inheritance (P inh rc=12 cp=2 cv=2), the
+  probe-3 mode-5 correction (PREFERRED_MANY legal on both
+  doors with a non-empty mask; reads back pol=5), probe-4
+  flag-window bounds (bit16/12/17 -> -EINVAL).  The two
+  recorded corrections -- mode-5-legal and bit15=STATIC_NODES
+  (bad-flag edge moved to bit 16) -- match the committed
+  persona's emn/mem (mode 6) and emh (0x10000) stages.
+  MOVE_ALL recorded -EPERM under -Urn and deliberately not
+  staged (cap-gated) -- consistent with mm/mempolicy.c.
+
+CARRIER METADATA (carrier-release.host-smp1-m768.cmd.txt):
+  timeout_s=900, iteration 1 of 1, backend nested-VMX-KVM,
+  cpu host, smp 1, mem 768; iter1_terminal_marker=observed,
+  marker_misses=0, exit_status=0.  The features= field is the
+  carrier script's fixed metadata string (identical on every
+  sibling lane's cmd.txt); VMM_SMOKE_FEATURES rides the env.

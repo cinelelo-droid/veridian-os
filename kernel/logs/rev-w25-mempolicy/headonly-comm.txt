@@ -1,0 +1,5 @@
+r_rev_w25_mempolicy::tests::defect_F_w25mp_rev1_guest_provenance
+r_rev_w25_mempolicy::tests::defect_F_w25mp_rev2_stage_narrative
+r_rev_w25_mempolicy::tests::defect_F_w25mp_rev3_rows_seat
+r_rev_w25_mempolicy::tests::defect_F_w25mp_rev4_uart_stale_prose
+r_rev_w25_mempolicy::tests::defect_F_w25mp_rev5_persona_and_tracker

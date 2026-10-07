@@ -1,0 +1,89 @@
+================================================================
+rev-w25-mempolicy -- kernel-semantics audit (uapi + config oracles)
+================================================================
+Object: the guest's NUMA memory-policy syscall family --
+x86_64 mbind(2) nr 237, set_mempolicy(2) nr 238,
+get_mempolicy(2) nr 239, as wired by
+tools/linux-guest/src/w25-mempolicy-uart.h and driven by
+tools/linux-guest/src/w25-mempolicy-init.c.
+
+1. Syscall numbers vs arch/x86/entry/syscalls/syscall_64.tbl
+   (upstream): 237 mbind / 238 set_mempolicy / 239 get_mempolicy
+   -- all three CORRECT in the lane header:
+     W25MP_SYS_mbind          237
+     W25MP_SYS_set_mempolicy  238
+     W25MP_SYS_get_mempolicy  239
+
+2. uapi constant set vs include/uapi/linux/mempolicy.h:
+   modes:  MPOL_DEFAULT 0 / MPOL_PREFERRED 1 / MPOL_BIND 2 /
+           MPOL_INTERLEAVE 3 / MPOL_LOCAL 4 /
+           MPOL_PREFERRED_MANY 5 (5.15+) -- header carries all
+           six + the MPOL_MAX==6 prose note.  CORRECT.
+   mode flags OR'd into the mode word (set/mbind):
+           MPOL_F_NUMA_BALANCING 1<<13 / MPOL_F_RELATIVE_NODES
+           1<<14 / MPOL_F_STATIC_NODES 1<<15 -- CORRECT.
+   get_mempolicy flags word:
+           MPOL_F_NODE 1 / MPOL_F_ADDR 2 / MPOL_F_MEMS_ALLOWED 4
+           -- CORRECT.
+   mbind movement flags:
+           MPOL_MF_STRICT 1 / MPOL_MF_MOVE 2 / MPOL_MF_MOVE_ALL 4
+           (MPOL_MF_VALID == 7) -- CORRECT.
+   errnos: ENOSYS 38 / EINVAL 22 / EFAULT 14 / EPERM 1 --
+           CORRECT.
+   Door arg maps ride the x86_64 syscall ABI via w25_sc6
+   (mbind: addr,len,mode,nmask,maxnode,flags), w25_sc3
+   (set: mode,nmask,maxnode), w25_sc5 (get: pol,nmask,maxnode,
+   addr,flags) -- all three present and correctly ordered in
+   tools/linux-guest/src/w25-pt-uart.h.
+
+3. Refusal edges re-derived against mm/mempolicy.c semantics:
+   get_nodes() decrements maxnode FIRST then copies
+   BITS_TO_LONGS bits -- a maxnode=1 call reads a zero-bit
+   window (gnz/emz edges honestly modelled).  F_NODE without
+   F_ADDR -> -EINVAL.  F_ADDR|F_MEMS_ALLOWED -> -EINVAL.
+   Unknown flag bit -> -EINVAL.  BIND/INTERLEAVE/
+   PREFERRED_MANY over an empty mask -> -EINVAL; DEFAULT/LOCAL
+   over a non-empty mask -> -EINVAL.  mode >= MPOL_MAX(6) or
+   negative -> -EINVAL.  mbind flags outside
+   STRICT|MOVE|MOVE_ALL -> -EINVAL; MOVE_ALL additionally
+   wants CAP_SYS_NICE on the init user namespace (the persona
+   correctly leaves it UNSTAGED -- the host -Urn envelope
+   measured -EPERM while a guest pid-1 init-userns root holds
+   the cap, so no honest guest expectation exists; the probe
+   records it probe-only).  All consistent with the committed
+   persona's expectations.
+
+4. Guest CONFIG_NUMA claim -- two independent oracles:
+   (a) FUNCTIONAL: the carrier wire itself -- all 62 door calls
+       answer rc=-38 (ni_syscall), never a live verdict; the
+       `gpd` detector armed w25mp_eno and the cnt ledger
+       mp=22 sp=23 mb=15 ch=1 matches the strace door-for-door.
+   (b) PUBLISHED CONFIG: Alpine linux-virt x86_64 APKBUILD
+       configs for the 6.6.x series carry
+       "# CONFIG_NUMA is not set" (verified vs the published
+       6.6.31-0-virt and
+       6.6.76-0-virt configs; the linux-lts flavor carries
+       NUMA=y -- the virt flavor specifically does not).
+   The lane's own provenance claim -- kallsyms-verified absence
+   of mpol_new/mpol_dup/do_mbind/do_set_mempolicy/
+   do_get_mempolicy -- could NOT be re-derived on this box:
+   the committed kernel/payloads/linux/bzImage exposes no
+   extractable gzip/xz/lzma/zstd/lzo/lz4/bzip2 stream (magic
+   scan run + offsets attempted), so the vmlinux kallsyms
+   table is unreachable here.  Nothing contradicts it; the
+   config oracle + functional wire both hold.  RESIDUAL: the
+   "kallsyms" provenance string itself is unverified-but-
+   plausible; the claim it supports is independently true.
+
+5. GUEST KERNEL IDENTITY -- the wire's own uname
+   (carrier log :80119/:80147, bootloader-page dump region):
+     "Linux version 6.6.14-0-virt (buildozer@build-3-19-x86_64)
+      (gcc (Alpine 13.2.1_git20231014) 13.2.1 20231014)
+      #1-Alpine SMP PREEMPT_DYNAMIC Fri, 26 Jan 2024"
+   The running guest is the committed Alpine 6.6.14-0-virt
+   payload -- NOT "Alpine 7.1.13" and NOT "buildroot 7.1.13".
+   (7.1.13 is the tools/linux-guest/build.sh buildroot kernel
+   the block-device lanes carry; this lane's persona needs no
+   disk so it rode the committed stock payload.)  The version
+   labels in the lane's authored surfaces are falsified --
+   see finding F-W25MP-REV-1.
