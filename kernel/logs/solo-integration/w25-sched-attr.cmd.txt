@@ -1,0 +1,232 @@
+w25-sched-attr lane -- carrier invocation + evidence record
+
+DISCLOSURE:
+  This file is the lane's own sidecar: it records the exact
+  runner invocation, the persona/carrier identities, the
+  gate tails, and the paired-suite comm classification. The
+  carrier log itself lives beside it under
+  kernel/logs/w25-sched-attr/ (unignored per lane).
+
+TIMESTAMP: 2026-10-07 (UTC)
+RUNNER: devin session w25-sched-attr lane
+  (spawned by parent devin-d5e58cd3fe8b41a79e2534f1d62100d3;
+  session
+  https://app.devin.ai/sessions/f1c28fbe830d4bcf8faab681fca35e66)
+  BRIEF NOTE: the dispatch's brief file
+  /home/ubuntu/brief_w25_sched_attr.txt never reached this
+  VM (briefs live on the parent orchestrator's box; the
+  child->parent message channel returns 403). The contract
+  was recovered from the w25-mempolicy sibling's verbatim
+  inline contract + merged artifacts per the lane-memory
+  recovery convention, and the user was notified
+  non-blocking.
+BASE: origin/wave1/integration @ 7db54d663
+BRANCH: feat/w25-sched-attr
+LANE: w25-sched-attr -- the FIRST dedicated
+  sched_setattr(2)/sched_getattr(2) surface as the measured
+  object in the guest: sched_setattr (nr 314),
+  sched_getattr (nr 315) -- the negotiated-size
+  `struct sched_attr` ABI door (VER0=48, VER1=56) never
+  called anywhere in the corpus (grep-verified zero hits
+  for sched_setattr/sched_getattr/sched_attr/W25AT_ across
+  tools/linux-guest/src, vmm_smoke/src,
+  kernel/tests/r01a-host/src, docs/tracku/; disjoint from
+  w25-sched's nr-24/140-148/203-204 set and from
+  w25-sched-affinity's cpumask door -- w25-sched-uart.h:61
+  itself names sched_attr 314/315 "a different door").
+  Every verdict host-probed on 6.8.0-1061-aws under BOTH
+  envelopes BEFORE the guest run --
+  kernel/logs/w25-sched-attr/host-probe.log: PROBE1
+  `sudo -n unshare -Urn` (no CAP_SYS_NICE) maps the
+  cap-gated family (RT/DEADLINE policies, the nice raise,
+  the ROF arm on a privileged param all answer -EPERM;
+  the IDLE set is nice-blind rc=0 uncapped); PROBE2
+  (`sudo -n` root) maps the live family end to end.
+  ELEVEN probe-forced corrections recorded: (1) nice
+  clamps to [-20,+19] never EINVALs; (2) the set door's
+  undersized-size answer is -E2BIG where the get door's
+  is -EINVAL -- asymmetric taxonomy; (3) size=0 on set
+  is an all-defaults reset rc=0; (4) KEEP_POLICY and
+  KEEP_PARAMS are legal on set; (5) the IDLE set is
+  nice-blind (rc=0 without cap while OTHER answers
+  -EPERM); (6) EINVAL arg-validation fires BEFORE the
+  cap check; (7) RT/DEADLINE/uclamp/ROF-raising are the
+  CAP_SYS_NICE doors; (8) RT/DL tasks report util clamp
+  pinned 1024/1024; (9) ROF child reads OTHER/nice=0;
+  (10) KEEP_PARAMS keeps the POLICY too -- the kernel
+  skips __setscheduler_params wholesale under it
+  (kernel/sched/core.c:7870 on 6.8), so pol stays 0;
+  (11) RESET_ON_FORK reverts only the PRIVILEGED params
+  (nice=-5 resets to 0, nice=+5 would legitimately
+  inherit).
+  The guest's 6.6.14-0-virt bzImage carries real
+  __x64_sys_sched_setattr/sched_getattr bodies
+  (kallsyms-verified, not ni_syscall stubs) +
+  SCHED_DEADLINE/sched_attr_copy/init_dl_bw/
+  sched_dl_entity strings: the whole family lands LIVE.
+  Persona (`tools/linux-guest/src/w25-sched-attr-init.c`,
+  single-process -nostdlib static /init + one forked
+  `inh` child reporting over a pipe + one go-pipe-parked
+  `xpg` fixture child; lane-local door
+  `w25-sched-attr-uart.h` over frozen `w25-proc-uart.h`;
+  pack `tools/linux-guest/pack-w25-sched-attr-initramfs.sh`
+  standalone newc cpio mode 100755): 66 counted stages
+  `ini` -> get door (gdf/gpz/gsz/gsn/gs4/gsg/gsb +
+  gfl/gfk/gft/gpd/gpn) -> set baseline (sot/sni/snr +
+  sne/snl clamps + sbt/sid/sim/sor) -> RT (sfr/srr/sro)
+  -> EINVAL family (sfz/sfx/sfo/sip/sp4/sp7/spn) ->
+  DEADLINE (dlf/dlr + dlz/dli/dlp/dpo + drn) -> fork
+  (rof/inh) -> cross-pid (xpg/xps/xpr) -> reaped esr ->
+  flags (spd/efl/ekp/ekm/ekb/erc/edo) -> uclamp
+  (ucf/ucr/uc0/uci) -> set-door taxonomy (esz/es1/esb/
+  ebt/ebz/eft/sfa) -> cls -> cnt -> all/all+ (the
+  66-name presence list overflows the 240-byte line
+  bound; the `all+` continuation's `+` terminator can
+  never alias a census stage). Emit discipline: every
+  counted `w25at <stage>` mark emits only after its own
+  rc check; aborts `w25at fail <s>` alias-impossible;
+  `w25xz` hush uncounted; single COM1 writer.
+
+VERDICT: GREEN -- all 66 stage marks ok=1 on the guest's
+  6.6.14-0-virt payload; `cnt` sa=45 ga=35 fx=12 ch=1 ==
+  the strace-verified host ledger door-for-door; the lone
+  guest-divergent family is uclamp (guest lacks
+  CONFIG_UCLAMP_TASK: `ucf uc=0 rc=-95`, `uc0`/`uci`
+  -EOPNOTSUPP -- the forkable binds stay honest); census
+  `w25at done:` strictly after `w25mp done:`. First
+  carrier invocation hit the 900s timeout mid-teardown
+  (guest wire complete, census print pending -- witness
+  retained
+  kernel/logs/w25-sched-attr/carrier-release.host-smp1-m768.timeout1.log);
+  re-run at 2400s carried the full wire + census.
+
+GOAL EVIDENCE (verbatim, carrier log
+kernel/logs/w25-sched-attr/carrier-release.host-smp1-m768.log
+-- the guest's own marks):
+  :33090  w25at ini pid=1 ppid=0 rc=0 ok=1
+  :39479  w25at gs4 sz=48 rc=0 ok=1 (VER0=48 read-back)
+  :56887  w25at sfr pol=1 prio=7 umn=0 rc=0 ok=1 (FIFO RT
+          round-trip)
+  :69007  w25at dlr pol=6 rt=10000000 rc=0 ok=1
+          (DEADLINE live: 10ms runtime/20ms deadline/period)
+  :76465  w25at rof rc=0 ok=1 (RESET_ON_FORK arm on nice=-5)
+  :78359  w25at inh pid=376 crc=0 cpol=0 cnic=0
+          cfl=0000000000000000 ok=1 (child read-back: pol
+          OTHER, nice reverted, flags cleared)
+  :81481  w25at xpr pol=5 rc=0 ok=1 (cross-pid set read-back
+          on the parked child)
+  :82703  w25at esr w=377 grc=-3 src=-3 ok=1 (reaped-pid
+          -ESRCH both doors)
+  :86846  w25at ekm pol=0 rbn=7 rc=0 ok=1 (KEEP_PARAMS keeps
+          the policy -- probe correction #10 lands live in
+          the guest)
+  :90658  w25at ucf uc=0 rc=-95 ok=1 (uclamp detector:
+          -EOPNOTSUPP, no CONFIG_UCLAMP_TASK)
+  :91804  w25at ucr umn=0 umx=0 rc=0 ok=1 (not-armed read-back
+          binds honest)
+  :92730/:93656 w25at uc0/uci rc=-95 ok=1
+  :102539 w25at cnt sa=45 ga=35 fx=12 ch=1 ok=1 (the ledger ==
+          the strace-verified host counts door-for-door)
+  :106657 w25at all <40 names> ok=1
+  :109828 w25at all+ <26 names> ok=1 (the 240-byte-bound
+          split aggregate)
+  :155046 w25qc done: ... bref=0
+  :155047 w25mp done: ... all=0 ... (mempolicy leg silent in
+          this carrier's persona set)
+  :155048 w25at done: ini=1 gdf=1 ... all=1 sa=45 ga=35
+          fx=12 ch=1 (leg-side census, strictly after
+          w25mp done:)
+  :155060 [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+  carrier log 155,060 lines sha256
+  b20e3eadaadb4722f05300551b1fa4239c27957c68f57a09b81902c8828b88c8,
+  carrier .cmd.txt: iter1_terminal_marker=observed,
+  marker_misses=0, exit_status=0
+
+FENCE STORY (the lane's compact-census requirement):
+  The armed tail band is 3888..4096 -- exactly the
+  radix-12 store fence, zero headroom (the integrator's
+  18-stack/4096-limit re-aim settling the ambient
+  F-W25MP-1 overshoot that w25-mempolicy bisected).
+  This lane's census is the same COMPACT form that held
+  the fence for mempolicy: packed `W25AT_STAGES` 66-name
+  blob + `static W25AT_CTRS: [AtomicU64; 70]` (66 stage
+  counters + the cnt ledger's sa/ga/fx/ch tallies at
+  66..69) + shared prefix-scan arm x2 sites (THR-line +
+  tail-flush) + generic `w25qc_dec_field` reuse +
+  loop-driven `w25at done` print strictly after
+  `w25mp done`.
+  Union ELF re-measured (agent.ld-linked, --features
+  w22-virtio-console, readelf -lW per-segment ceil
+  page-span + 18 stack + DDENV): 188 PT_LOAD
+  (160+17+11) = demand 207 vs baseline 189/208 --
+  DELTA -1, deterministic sha256
+  4d2c06e0ac3fdece7e4cf672a815bc0a053dcd76832b45e5a0766834c86d6047
+  (the same inlining-boundary shift mempolicy's compact
+  form produced: LOAD1 161 -> 160).
+  loader.rs mega-line graft records the HELD band;
+  armed literal UNTOUCHED at 4096.
+
+GATES (verbatim tails):
+  scoped pins: `cd /tmp && RUST_MIN_STACK=16777216
+    R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated>
+    cargo test --manifest-path
+    kernel/tests/r01a-host/Cargo.toml --lib r_w25_sched_attr`
+    -> test result: ok. 8 passed; 0 failed (13102
+    filtered out).
+  abi-freeze: `bash tools/check-abi-freeze.sh` ->
+    PASS (bound proof @ 3553a7e24ba7) (amendment-backed
+    drift): 8 drifted row(s) covered by 1 new marker(s)
+    PASS: no manifest-touching commits since latest
+    gated manifest commit -- provenance walk empty
+    PASS: frozen surface identical to committed manifest
+    (regen provenance verified)
+  vmm_smoke check: `cargo +nightly-2026-09-02 check -p
+    vmm_smoke --target x86_64-unknown-none --features
+    w22-virtio-console` -> Finished dev profile clean
+    (3 ambient warnings + the ambient core
+    future-incompat note; carrier build itself compiled
+    the same config before the run).
+  gcc persona: `gcc -static -nostdlib -ffreestanding
+    -fno-stack-protector -fno-pie -no-pie -Os -Wall
+    -Wextra` -> rc=0, ambient unused-static-fn warnings
+    only; init sha256
+    d1c4298cb6f7b2edf203caad332b40ff0626c9defddb5ad42e791d3186bfffc3
+    matches the packed init byte-exact.
+  pack determinism: pack script re-produces cpio sha256
+    a2aaf552cef9d9e5bf4c41be7e57b9fddcc98680a3e75a1373eea7ae6ead534e
+    byte-exact vs the staged
+    target/linux-guest/initramfs.cpio.
+  rustfmt: `rustfmt --edition 2021 --check
+    kernel/tests/r01a-host/src/r_w25_sched_attr.rs` ->
+    clean.
+  US-ASCII: all authored files byte-clean (init.c,
+    uart.h, pack.sh, doc, pins, sidecar, probe log,
+    dry-run artifacts; TRACK-U row verified ASCII --
+    the file's own head non-ASCII glyphs are
+    pre-existing base bytes).
+
+CARRIER INVOCATION (verbatim):
+  VMM_SMOKE_FEATURES="w22-virtio-console" \
+    bash tools/run-w3-linux-guest-r2.sh \
+    --linux-guest-carrier --cpu host --smp 1 \
+    --memory 768 --release --timeout 2400 \
+    --run-root target/w25-sched-attr-run \
+    --log kernel/logs/w25-sched-attr/carrier-release.host-smp1-m768.log
+  (first attempt: --timeout 900 -- the post-halt carrier
+  program runs ~10+ min wall-clock on this persona; the
+  wire completed but teardown was cut before the census
+  print; witness retained as
+  carrier-release.host-smp1-m768.timeout1.log)
+
+PERSONA BUILD (verbatim):
+  gcc -static -nostdlib -ffreestanding -fno-stack-protector
+    -fno-pie -no-pie -Os -Wall -Wextra -o
+    target/w25-sched-attr-initramfs/init
+    tools/linux-guest/src/w25-sched-attr-init.c
+
+PACK (verbatim):
+  tools/linux-guest/pack-w25-sched-attr-initramfs.sh
+    target/linux-guest/initramfs.cpio
+  (newc 070701 cpio: /init + dev/{console,null,ttyS0,zero}
+    + proc/ + sys/ mount-point dirs; deterministic
+    sha256-verified rebuild)

@@ -1,0 +1,293 @@
+w25-sched-attr host probe -- sched_setattr(2)/sched_getattr(2)
+(x86_64 nrs 314/315). Every guest-side verdict below was first
+measured on the host kernel BEFORE the carrier run, under two
+capability envelopes; the probe wins over the sketch.
+
+== HOST ==
+uname: Linux 6.8.0-1061-aws x86_64 (running kernel)
+guest bzImage: Linux 6.6.14-0-virt (kernel/payloads/linux/bzImage)
+
+== ENVELOPE ==
+probe1: `sudo -n unshare -Urn /tmp/w25at-probe` -- a user+root
+namespace child: uid 0 inside, no CAP_SYS_NICE on the init
+userns (the classic w25 envelope; cap-gated doors answer their
+refusal taxonomy).
+probe2: `sudo -n /tmp/w25at-probe` -- real root, CAP_SYS_NICE
+held: the envelope the guest's pid-1 init-userns root diverges
+to on every cap-gated door (the w25-sched leg already proved
+pid-1's sched_setscheduler(FIFO) lands rc=0 in-guest).
+Both probes are the same -static -nostdlib binary; syscall
+ground truth captured under `strace -f -e
+trace=sched_setattr,sched_getattr`.
+
+== METHOD / args ==
+attr layout (uapi linux/sched/types.h): {u32 size; u32
+sched_policy; u64 sched_flags; s32 sched_nice; u32
+sched_priority; u64 sched_runtime; u64 sched_deadline; u64
+sched_period; u32 sched_util_min; u32 sched_util_max} = 56
+bytes. VER0=48 (through sched_period), VER1=56 (adds
+sched_util_min/max). policies: OTHER=0 FIFO=1 RR=2 BATCH=3
+IDLE=5 DEADLINE=6 (4=SCHED_ISO reserved, 7+ invalid).
+flag bits: RESET_ON_FORK=0x01 RECLAIM=0x02 DL_OVERRUN=0x04
+KEEP_POLICY=0x08 KEEP_PARAMS=0x10 UTIL_CLAMP_MIN=0x20
+UTIL_CLAMP_MAX=0x40. The set door's 3rd arg (flags) must be 0;
+the get door's 4th arg (flags) must be 0.
+
+== PROBE1 P-LINES (unshare -Urn; NO CAP_SYS_NICE) ==
+P ini rc=<pid> ppid=-22         (a raw sched_getattr(0,NULL,0,0) -> -EINVAL;
+                                  NULL uattr refuses before anything else)
+P gdf rc=0                       getattr(0, sizeof=56)
+P gdfa sz=56 pol=0 fl=0x0 nice=10 prio=0 rt=0 dl=0 per=0 umin=0 umax=1024
+                                 (defaults: OTHER, prio 0, util 0/1024 --
+                                  umax=1024 proves CONFIG_UCLAMP_TASK=y)
+P gpz rc=0 pol=0                 getattr(getpid()): pid 0 == self
+P gs0 rc=-22                     getattr size=0   -> -EINVAL
+P gs1 rc=-22                     getattr size=47  -> -EINVAL
+P gs2 rc=0 sz=48                 getattr size=48  -> rc=0, kernel answers the
+                                 VER0 48-byte form (no util fields)
+P gsg rc=0                       getattr size=4096 (== PAGE) -> rc=0
+P gsb rc=-22                     getattr size=4104 (> PAGE)  -> -EINVAL
+P gfl rc=-22                     getattr flags=1             -> -EINVAL
+P gfk rc=-22                     getattr flags=KEEP_POLICY   -> -EINVAL
+P gft rc=-14                     getattr uattr=0xdead0000    -> -EFAULT
+P gpd rc=-3                      getattr pid=0x7fffffff      -> -ESRCH
+P sot rc=-1    set OTHER nice=0 while nice=10 -> -EPERM (nice raise)
+P sn5 rc=-1    nice=5 (raise) -> -EPERM
+P sn5r rc=0 nice=10             (unchanged)
+P snm rc=-1    nice=-5 (raise) -> -EPERM
+P sn9 rc=0     nice=19 -> 0
+P sne rc=0     nice=20 -> 0  *** CLAMPED to 19 (no EINVAL!)
+P snl rc=-1    nice=-21 -> clamps to -20 then raise -> -EPERM
+P sbt rc=-1    BATCH nice=0 (raise) -> -EPERM
+P sbtr rc=0 pol=0
+P sid rc=0     IDLE nice=0 -> rc=0  *** nice-blind: IDLE set skips the
+                                 nice cap check entirely (pol->IDLE lands
+                                 even while the attr requests a raise)
+P sidr rc=0 pol=5               (nice stayed 19)
+P sfr rc=-1    FIFO prio=7 -> -EPERM (cap-gated)
+P sfrr rc=0 pol=5
+P srr rc=-1    RR prio=3 -> -EPERM
+P sfz rc=-22   FIFO prio=0 -> -EINVAL (prio bound beats the cap check)
+P sfx rc=-22   FIFO prio=100 -> -EINVAL
+P sfo rc=-22   OTHER prio=7 -> -EINVAL
+P sip rc=-22   IDLE prio=1 -> -EINVAL
+P sp4 rc=-22   policy 4 (SCHED_ISO) -> -EINVAL
+P sp7 rc=-22   policy 7 -> -EINVAL
+P spn rc=-22   policy 0xffffffff -> -EINVAL
+P sdl rc=-1    DEADLINE rt=10ms dl=30ms per=30ms -> -EPERM (cap-gated;
+                                 params valid -- the -EPERM, not -EINVAL,
+                                 proves the deadline machinery exists)
+P sdlr rc=0 pol=5 rt=0
+P dlz rc=-22   DEADLINE rt=0 -> -EINVAL
+P dli rc=-22   rt>dl -> -EINVAL
+P dlp rc=-22   dl>per -> -EINVAL
+P dlpo rc=-22  DEADLINE prio=1 -> -EINVAL
+P srof rc=-1   RESET_ON_FORK nice=9 -> -EPERM (the nice raise)
+P efl rc=-22   flags bit16 -> -EINVAL
+P ekp rc=0     flags=KEEP_POLICY -> rc=0  *** legal on the SET door:
+                                 keep the policy, apply the rest
+P ekm rc=-1    flags=KEEP_PARAMS alone -> -EPERM (params applied ->
+                                 nice-raise path taken)
+P ekb rc=0     flags=KEEP_POLICY|KEEP_PARAMS -> rc=0
+P erc rc=-1    flags=RECLAIM on OTHER -> -EPERM
+P edo rc=-1    flags=DL_OVERRUN on OTHER -> -EPERM
+P ucl rc=-1    UTIL_CLAMP_MIN|MAX umin=100 umax=900 -> -EPERM (cap-gated)
+P uclr rc=0 umin=0     (unchanged)
+P uclr2 rc=0 umax=1024 (unchanged)
+P ucl0 rc=-1   clamp restore -> -EPERM
+P uci rc=-1    umin>umax -> -EPERM (cap check beats the bound check)
+P ucw rc=-1    umin=55 with NO flag bits -> -EPERM (the raw util field
+                                 still trips the cap path)
+P esz rc=-1    size=0 -> -EPERM *** size=0 is NOT a size error: the
+                                 kernel treats it as "apply all defaults"
+                                 (zeroed attr -> nice raise -> EPERM)
+P es1 rc=-7    size=47 -> -E2BIG  *** setattr small size is E2BIG,
+                                 NOT EINVAL (getattr's is EINVAL --
+                                 the doors' size taxonomies differ)
+P esb rc=-7    size=4104 -> -E2BIG
+P ebt rc=-1    size=64 zero tail -> -EPERM (parses clean -> cap path)
+P ebz rc=-7    size=64 nonzero tail byte -> -E2BIG
+P eft rc=-14   uattr=0xdead0000 -> -EFAULT
+P esr rc=-3    pid=0x7fffffff -> -ESRCH
+P sfa rc=-22   flags arg=1 -> -EINVAL
+P inh rc=32 crc=0 cpol=5 cnice=19 cfl=0x0
+               fork child getattr: policy+nice INHERITED (IDLE/19) --
+               RESET_ON_FORK arm had failed EPERM, so plain inheritance
+P xpg rc=0 pol=5    cross-pid getattr(child) -> 0
+P xps rc=0          cross-pid setattr(child, IDLE) -> 0
+                    (same-owner non-privileged change needs no cap)
+P xpr rc=0 pol=5    readback lands
+P fin rc=0
+
+== PROBE2 P-LINES (sudo root; CAP_SYS_NICE held) ==
+P gdfa sz=56 pol=0 fl=0x0 nice=10 prio=0 rt=0 dl=0 per=0 umin=0 umax=1024
+P sot rc=0     OTHER nice=0 -> 0
+P sn5 rc=0     nice=5 -> 0 ; readback nice=5
+P snm rc=0     nice=-5 -> 0
+P sn9 rc=0     nice=19 -> 0
+P sne rc=0     nice=20 -> 0 *** CLAMPED to 19 (readback shows 19)
+P snl rc=0     nice=-21 -> 0 *** CLAMPED to -20
+P sbt rc=0     BATCH -> 0 ; readback pol=3
+P sid rc=0     IDLE -> 0 ; readback pol=5
+P sfr rc=0     FIFO prio=7 -> 0 ; readback pol=1 prio=7
+               umin=1024 umax=1024 (an RT task reports util clamp
+               pinned at 1024 -- the kernel forces it)
+P srr rc=0     RR prio=3 -> 0
+P sdl rc=0     DEADLINE rt=10ms dl=30ms per=30ms -> 0 *** live
+P sdlr rc=0 pol=6 rt=10000000 (readback echoes dl/per, prio=0)
+P srof rc=0    RESET_ON_FORK nice=9 -> 0
+P ekp rc=0  P ekm rc=0  P ekb rc=0   (KEEP bits legal on set)
+P erc rc=0  P edo rc=0              (RECLAIM/DL_OVERRUN accepted on
+                                    OTHER as no-ops under cap)
+P ucl rc=0     umin=100 umax=900 -> 0
+P uclr rc=0 umin=100 / uclr2 umax=900  (clamps land and read back)
+P ucl0 rc=0    restore 0/1024 -> 0
+P uci rc=-22   umin>umax -> -EINVAL
+P ucw rc=0     umin=55 no flag bits -> 0 (parsed, not applied)
+P esz rc=0     size=0 -> 0 *** "apply all defaults" confirmed:
+               resets policy/nice/flags/clamps in one shot
+P ebt rc=0     size=64 zero tail -> 0 (bigger struct accepted when
+               the extension bytes are 0)
+P eft/esr/sfa  -14 / -3 / -22 (cap-independent edges, same as probe1)
+P inh crc=0 cpol=0 cnice=0 cfl=0x0
+               fork child reads OTHER/nice=0/fl=0 -- RESET_ON_FORK
+               reset landed (no KEEP bits are reported on the child;
+               those report only when explicitly set on a task)
+P xpg/xps/xpr  cross-pid get/set/readback all rc=0 under root
+
+== CORRECTION RECORDED (probe wins over sketch) ==
+1. sched_nice is CLAMPED into [-20,19], never EINVAL'd:
+   nice=20/-21 return rc=0 and read back as 19/-20
+   (kernel/sched/core.c sched_copy_attr clamps). The "EINVAL on
+   out-of-range nice" doc claim is wrong for this kernel.
+2. sched_setattr size<VER0 -> -E2BIG, and size>PAGE -> -E2BIG,
+   while sched_getattr small/big sizes -> -EINVAL. The doors'
+   size-refusal taxonomies are ASYMMETRIC: set=E2BIG, get=EINVAL.
+3. sched_setattr size=0 is not an error at all: it is the
+   "apply all defaults" ABI quirk (zeroed attr body). Under cap
+   it returns 0 and resets everything; under no-cap it fails on
+   the nice-raise EPERM like any OTHER nice=0 set.
+4. SCHED_FLAG_KEEP_POLICY / KEEP_PARAMS are legal SET flags
+   (rc=0), not get-only as a naive read suggests.
+5. IDLE set is nice-blind: set(policy=IDLE, any nice) skips the
+   CAP_SYS_NICE nice check entirely (rc=0 under no-cap), while
+   the same nice on OTHER/BATCH is -EPERM.
+6. EINVAL arg-validity (prio bound, policy id, deadline shape,
+   flag bits, nonzero tail) fires BEFORE the cap/EPERM check:
+   under no-cap the bad shapes still answer -EINVAL.
+7. RT/DEADLINE/UCLAMP/RESET_ON_FORK-raising are CAP_SYS_NICE
+   doors: -EPERM under unshare -Urn, rc=0 under root.
+8. An RT or DEADLINE task's getattr reports util clamp pinned
+   umin=1024 umax=1024 regardless of what was requested.
+9. RESET_ON_FORK produces a child read back at OTHER/nice=0;
+   the child's flags field does NOT report KEEP bits.
+
+
+10. SCHED_FLAG_KEEP_PARAMS keeps the POLICY too: under
+    KEEP_PARAMS the kernel skips __setscheduler_params()
+    entirely (kernel/sched/core.c:7869-7871 on 6.8), and
+    that routine is where p->policy is assigned (:7590) --
+    so set(flags=KEEP_PARAMS, policy=BATCH) lands rc=0 but
+    pol stays OTHER. Only flags/util-clamps can move under
+    KEEP_PARAMS (uclamp update runs unguarded at :7873).
+11. RESET_ON_FORK reverts only the PRIVILEGED params: an
+    rof-armed parent's child reads pol=0/nice=0 when the
+    parent carried nice=-5, but cnice=5 when the parent
+    carried nice=5 -- a positive nice is unprivileged state
+    and legitimately inherits. (sched_fork resets RT/DL
+    policy and nice<0 only.)
+
+== GUEST FAMILY PREDICTION ==
+Guest kernel 6.6.14-0-virt carries real __x64_sys_sched_setattr/
+__x64_sys_sched_getattr symbols (NOT ni_syscall stubs), plus
+SCHED_DEADLINE / sched_attr_copy / __sched_setscheduler /
+init_dl_bw strings -- the live family is expected, not an
+-ENOSYS refusal wire. The guest's pid-1 init-userns root holds
+CAP_SYS_NICE (w25-sched proved setscheduler(FIFO) rc=0), so the
+PROBE2 root envelope is the predicted family for every
+cap-gated door. Config-dependent expectations the persona
+forks honestly on:
+  dlf -- DEADLINE set: rc=0 predicted (strings present); forks
+         to the observed rc if -EINVAL/-EPERM comes back.
+  ucf -- UCLAMP set: rc=0 predicted (umax=1024 default shape);
+         forks likewise.
+Everything else binds the probe1/probe2 literals.
+
+== PERSONA HOST DRY-RUN ==
+The persona was dry-run on the host kernel with
+w25_com1_raw patched to write(1) (COM1 ioperm is
+unavailable on the host; the syscall stream is what the
+guest wire rides). Invocation:
+  timeout 15 sudo -n unshare --fork --pid --mount-proc
+    /tmp/w25at-dryrun
+(all 66 stages ok=1; the parks at the end are the pid-1
+invariant -- timeout terminates the parked binary)
+veridian-ldd guest: w25xz printk-mute rc=1
+veridian-ldd guest: w25xz echo-off rc=0
+veridian-ldd guest: w25xz mounts=5
+veridian-ldd guest: w25at ini pid=1 ppid=0 rc=0 ok=1
+veridian-ldd guest: w25at gdf sz=56 pol=0 fl=0000000000000000 nice=10 prio=0 rt=0 dl=0 per=0 umn=0 umx=1024 rc=0 ok=1
+veridian-ldd guest: w25at gpz pol=0 rc=0 ok=1
+veridian-ldd guest: w25at gsz rc=-22 ok=1
+veridian-ldd guest: w25at gsn rc=-22 ok=1
+veridian-ldd guest: w25at gs4 sz=48 rc=0 ok=1
+veridian-ldd guest: w25at gsg rc=0 ok=1
+veridian-ldd guest: w25at gsb rc=-22 ok=1
+veridian-ldd guest: w25at gfl rc=-22 ok=1
+veridian-ldd guest: w25at gfk rc=-22 ok=1
+veridian-ldd guest: w25at gft rc=-14 ok=1
+veridian-ldd guest: w25at gpd rc=-3 ok=1
+veridian-ldd guest: w25at gpn rc=-22 ok=1
+veridian-ldd guest: w25at sot rbc=0 pol=0 rc=0 ok=1
+veridian-ldd guest: w25at sni rbn=5 rc=0 ok=1
+veridian-ldd guest: w25at snr rbn=-5 rc=0 ok=1
+veridian-ldd guest: w25at sne rbn=19 rc=0 ok=1
+veridian-ldd guest: w25at snl rbn=-20 rc=0 ok=1
+veridian-ldd guest: w25at sbt pol=3 rc=0 ok=1
+veridian-ldd guest: w25at sid pol=5 rc=0 ok=1
+veridian-ldd guest: w25at sim rbn=0 rc=0 ok=1
+veridian-ldd guest: w25at sor pol=0 rc=0 ok=1
+veridian-ldd guest: w25at sfr pol=1 prio=7 umn=1024 rc=0 ok=1
+veridian-ldd guest: w25at srr pol=2 prio=3 rc=0 ok=1
+veridian-ldd guest: w25at sro pol=0 rc=0 ok=1
+veridian-ldd guest: w25at sfz rc=-22 ok=1
+veridian-ldd guest: w25at sfx rc=-22 ok=1
+veridian-ldd guest: w25at sfo rc=-22 ok=1
+veridian-ldd guest: w25at sip rc=-22 ok=1
+veridian-ldd guest: w25at sp4 rc=-22 ok=1
+veridian-ldd guest: w25at sp7 rc=-22 ok=1
+veridian-ldd guest: w25at spn rc=-22 ok=1
+veridian-ldd guest: w25at dlf dl=1 rc=0 ok=1
+veridian-ldd guest: w25at dlr pol=6 rt=10000000 rc=0 ok=1
+veridian-ldd guest: w25at dlz rc=-22 ok=1
+veridian-ldd guest: w25at dli rc=-22 ok=1
+veridian-ldd guest: w25at dlp rc=-22 ok=1
+veridian-ldd guest: w25at dpo rc=-22 ok=1
+veridian-ldd guest: w25at drn pol=0 rc=0 ok=1
+veridian-ldd guest: w25at rof rc=0 ok=1
+veridian-ldd guest: w25at inh pid=2 crc=0 cpol=0 cnic=0 cfl=0000000000000000 ok=1
+veridian-ldd guest: w25at xpg pid=3 pol=0 rc=0 ok=1
+veridian-ldd guest: w25at xps rc=0 ok=1
+veridian-ldd guest: w25at xpr pol=5 rc=0 ok=1
+veridian-ldd guest: w25at esr w=3 grc=-3 src=-3 ok=1
+veridian-ldd guest: w25at spd rc=-22 ok=1
+veridian-ldd guest: w25at efl rc=-22 ok=1
+veridian-ldd guest: w25at ekp pol=0 rbn=7 rc=0 ok=1
+veridian-ldd guest: w25at ekm pol=0 rbn=7 rc=0 ok=1
+veridian-ldd guest: w25at ekb pol=0 rc=0 ok=1
+veridian-ldd guest: w25at erc rc=0 ok=1
+veridian-ldd guest: w25at edo rc=0 ok=1
+veridian-ldd guest: w25at ucf uc=1 rc=0 ok=1
+veridian-ldd guest: w25at ucr umn=100 umx=900 rc=0 ok=1
+veridian-ldd guest: w25at uc0 rc=0 ok=1
+veridian-ldd guest: w25at uci rc=-22 ok=1
+veridian-ldd guest: w25at esz rc=0 ok=1
+veridian-ldd guest: w25at es1 rc=-7 ok=1
+veridian-ldd guest: w25at esb rc=-7 ok=1
+veridian-ldd guest: w25at ebt rc=0 ok=1
+veridian-ldd guest: w25at ebz rc=-7 ok=1
+veridian-ldd guest: w25at eft src=-14 grc=-14 ok=1
+veridian-ldd guest: w25at sfa src=-22 grc=-22 ok=1
+veridian-ldd guest: w25at cls u=4 ok=1
+veridian-ldd guest: w25at cnt sa=45 ga=35 fx=12 ch=1
+veridian-ldd guest: w25at all ini=1 gdf=1 gpz=1 gsz=1 gsn=1 gs4=1 gsg=1 gsb=1 gfl=1 gfk=1 gft=1 gpd=1 gpn=1 sot=1 sni=1 snr=1 sne=1 snl=1 sbt=1 sid=1 sim=1 sor=1 sfr=1 srr=1 sro=1 sfz=1 sfx=1 sfo=1 sip=1 sp4=1 sp7=1 spn=1 dlf=1 dlr=1 dlz=
