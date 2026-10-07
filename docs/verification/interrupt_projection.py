@@ -14,7 +14,8 @@ import subprocess
 
 def item(text, needle):
     start = text.index(needle)
-    brace = text.index("{", start)
+    # An unsafe expression may itself be the condition, before the if body.
+    brace = text.index("{", start + len(needle) if needle.startswith("if unsafe {") else start)
     depth = 0
     for i in range(brace, len(text)):
         depth += (text[i] == "{") - (text[i] == "}")
@@ -23,7 +24,7 @@ def item(text, needle):
     raise ValueError(needle)
 
 
-def build(repo, harness, out, pre=False, timer=False, iommu=False):
+def build(repo, harness, out, pre=False, timer=False, iommu=False, injection=False):
     repo, harness, out = repo.resolve(), harness.resolve(), out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     inputs, slices = {}, []
@@ -41,7 +42,7 @@ def build(repo, harness, out, pre=False, timer=False, iommu=False):
     code += f'#[path="{src / "interrupt_witnesses.rs"}"] mod witnesses;\n'
     for rel in ["vmm_smoke/src/boot/consumer.rs", "vmm_smoke/src/boot/eoi_bus.rs", "vmm_smoke/src/boot/ioapic_guest.rs", "vmm_smoke/src/boot/pit.rs", "kernel/src/guest_apic.rs"]:
         read(rel)
-    if pre and not timer and not iommu:
+    if pre and not timer and not iommu and not injection:
         code += 'fn main(){witnesses::run();}\n'
     else:
         code += f'#[path="{repo / "kernel/src/guest_apic.rs"}"] mod guest_apic;\n'
@@ -61,6 +62,11 @@ def build(repo, harness, out, pre=False, timer=False, iommu=False):
         prelude = prelude.replace("struct VmObject {", "pub(crate) struct VmObject {")
         # 'gen' became reserved in Rust 2024; only the old facade uses it.
         prelude = prelude.replace("let (gen,mut census)", "let (generation,mut census)").replace("Ok((gen,census))", "Ok((generation,census))")
+        if injection:
+            from event_projection import prelude_extension, extension
+            helper = harness / "docs/verification/event_projection.py"
+            inputs[str(helper)] = hashlib.sha256(helper.read_bytes()).hexdigest()
+            prelude = prelude_extension(prelude)
         vm = read("kernel/src/vm.rs")
         run = read("kernel/src/arch/x86_64/vmxrun.rs")
         cap = read("kernel/src/cap/space.rs")
@@ -78,6 +84,8 @@ def build(repo, harness, out, pre=False, timer=False, iommu=False):
         consume = run[run.index("let (inject_vector, exc, staged_slot)"):run.index("// W16 (pf-delivery): delivery-side census")]
         slices.append(consume); door_code += consume
         door_code += 'Ok(Event{intr_info,exc_code,inject_vector,exc,deferred_vector,deferred_ext})}\n'
+        if injection:
+            door_code += extension(repo, harness, read, item, slices, vm, run, cap)
         door_code += '''
 std::thread_local! { static STATE:std::cell::RefCell<System>=std::cell::RefCell::new(System::new(2)); }
 pub fn reset(){STATE.with(|s| *s.borrow_mut()=System::new(2));crate::boot::eoi_bus::reset();}
@@ -166,6 +174,15 @@ use crate::boot::uart16550;
             # Visibility changes are restricted to the hardware/door facade.
             for name in ['DOOR','vm_inject_interrupt','print','print_u64','print_hex','w23_inj_trace','vcpu_kick','ioapic_dest_cptr']:
                 code = code.replace('static '+name+':','pub(crate) static '+name+':') if name=='DOOR' else code.replace('fn '+name+'(', 'pub(crate) fn '+name+'(')
+        elif injection:
+            present = (repo / "vmm_smoke/src/event_injection.rs").exists()
+            model = (repo if present else harness) / "vmm_smoke/src/event_injection.rs"
+            inputs[str(model)] = hashlib.sha256(model.read_bytes()).hexdigest()
+            inputs["injection_model_present_in_production_repo"] = present
+            inputs["historical_kick_body_commit"] = "5a68c6075^"
+            code += f'#[path="{model}"] mod event_injection;\n'
+            code += f'#[path="{src / "event_injection_products.rs"}"] mod event_injection_products;\n'
+            code += 'fn main(){event_injection_products::run('+str(pre).lower()+','+str(present).lower()+');}\n'
         elif iommu:
             # Reuse the same exact-prefix runner and graph engine. Only the
             # native mapper's PMM leaf storage and caller-cap lookup are
@@ -226,7 +243,7 @@ pub fn authority(read:bool,write:bool)->bool{
     for body in slices:
         assert body in code
     inputs["compiled_exact_slices"] = [hashlib.sha256(s.encode()).hexdigest() for s in slices]
-    for rel in ["pm_tests/virtq_graph_products.rs", "interrupt_witnesses.rs"] + ([] if pre and not timer and not iommu else ["interrupt_products.rs"]) + (["timer_products.rs"] if timer else []) + (["iommu_products.rs"] if iommu else []):
+    for rel in ["pm_tests/virtq_graph_products.rs", "interrupt_witnesses.rs"] + ([] if pre and not timer and not iommu and not injection else ["interrupt_products.rs"]) + (["timer_products.rs"] if timer else []) + (["iommu_products.rs"] if iommu else []) + (["event_injection_products.rs"] if injection else []):
         inputs[str(src / rel)] = hashlib.sha256((src / rel).read_bytes()).hexdigest()
     generated = out / "production-executed.rs"
     generated.write_text(code)
@@ -246,5 +263,6 @@ if __name__ == "__main__":
     p.add_argument("--pre", action="store_true")
     p.add_argument("--timer", action="store_true")
     p.add_argument("--iommu", action="store_true")
+    p.add_argument("--injection", action="store_true")
     a = p.parse_args()
-    raise SystemExit(build(a.repo, a.harness, a.out, a.pre, a.timer, a.iommu))
+    raise SystemExit(build(a.repo, a.harness, a.out, a.pre, a.timer, a.iommu, a.injection))

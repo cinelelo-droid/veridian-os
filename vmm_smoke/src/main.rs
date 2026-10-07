@@ -84,6 +84,10 @@ mod cap_rights;
 #[allow(dead_code)]
 mod iommu;
 
+// EXT-INJECTION: typed host model; hardware entry stays behind the frozen door.
+#[allow(dead_code)]
+mod event_injection;
+
 use core::panic::PanicInfo;
 use core::ptr;
 
