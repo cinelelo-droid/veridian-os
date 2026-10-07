@@ -249,19 +249,25 @@ FOREIGN STAGED FEEDS:
   console -- delivered-and-unconsumed, inert by
   construction. Recorded, not asserted. The sibling
   lanes' mark-driven censuses print all-zero on this run
-  (the `[vmm_smoke] w25* done:` block at :97230+ zeroes
-  every sibling counter) -- honest zeros: the wire never
-  saw their marks under this persona, exactly the counter
-  convention's meaning. Ambient non-mark counters
-  disclosed verbatim: `w15 done: halt_entries=4095
+  (the `[vmm_smoke] w25* done:` block at :97169..97231
+  zeroes every sibling counter) -- honest zeros: the wire
+  never saw their marks under this persona, exactly the
+  counter convention's meaning. Ambient non-mark
+  counters disclosed verbatim:
+  `w25rtc done: idx=21 ird=0 drd=19 dwr=2 uip=4 bcd=11
+  sts=4 ram=0` at :97168 (the RTC device's own ambient
+  counters, not mark-driven) and `w25mf done: mnt=
+  18446744073709551615 mtab=18446744073709551615 ...
+  marks=0 ...` at :97172 (u64::MAX sentinels, the memfd
+  persona never ran), `w15 done: halt_entries=4095
   wake_deliveries=0 resumed_exits=4095 park_polls=4095
   slot_drains=4095` at :97143 and `w15 done: kernel_hi=1
   user_exits=2039 init_exits=2039 first_rip=0x40205e
   @exit=4759 last_rip=0x40104a exc_lines=15` at :97144
-  (the parked-guest drain machinery's own counts, not
-  mark-driven) and `w19sb done: resets=0 stage=none
-  exits=17026 scrubs=0` at :97164 and `w18 done:
-  samples=7 slots=1 ovf=0` at :97233.
+  (the parked-guest drain machinery's own counts), and
+  `w19sb done: resets=0 stage=none exits=17026 scrubs=0`
+  at :97164 and `w18 done: samples=7 slots=1 ovf=0` at
+  :97233.
 
 GATES:
   go/ack emit gate: every counted `w25mc <stage> ` mark is
