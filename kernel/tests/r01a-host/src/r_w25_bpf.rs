@@ -632,7 +632,13 @@ mod tests {
     #[test]
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
-        for needle in ["limit: 4090", "base: 3888", "Re-aim (w25-bpf"] {
+        // heal (integrator, w25-bpf union): the lane armed
+        // `limit: 4090` against its own tip; the merged tree's
+        // union ELF re-measure gives demand 202 <= HEAD's armed
+        // 4091, so the band HELD -- needle re-anchored to the
+        // armed literal, the lane's measure clause/sha kept
+        // verbatim in the chain.
+        for needle in ["limit: 4091", "base: 3888", "Re-aim (w25-bpf"] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
         assert!(
