@@ -1,0 +1,48 @@
+{
+  "base": {
+    "loads": [
+      {
+        "virtual_address": "0x0000000000400000",
+        "memsz": "0x09b000",
+        "pages": 155
+      },
+      {
+        "virtual_address": "0x000000000049b000",
+        "memsz": "0x010618",
+        "pages": 17
+      },
+      {
+        "virtual_address": "0x00000000004ac000",
+        "memsz": "0x00a9f8",
+        "pages": 11
+      }
+    ],
+    "stack": 16,
+    "ddenv": 1,
+    "demand": 200,
+    "sha256": "87fd4b09a8cc7dba8296550648c79e66a3ca69d4c60b1ff0f277a36903929161"
+  },
+  "head": {
+    "loads": [
+      {
+        "virtual_address": "0x0000000000400000",
+        "memsz": "0x09b000",
+        "pages": 155
+      },
+      {
+        "virtual_address": "0x000000000049b000",
+        "memsz": "0x010618",
+        "pages": 17
+      },
+      {
+        "virtual_address": "0x00000000004ac000",
+        "memsz": "0x00a9f8",
+        "pages": 11
+      }
+    ],
+    "stack": 16,
+    "ddenv": 1,
+    "demand": 200,
+    "sha256": "87fd4b09a8cc7dba8296550648c79e66a3ca69d4c60b1ff0f277a36903929161"
+  }
+}

@@ -1,0 +1,7 @@
+kernel/src/vm.rs: lines=4239; unsafe={ count=56; asm! count=1; lexical includes comments
+kernel/src/arch/x86_64/vmxrun.rs: lines=1471; unsafe={ count=52; asm! count=0; lexical includes comments
+kernel/src/vm/guest_apic_runtime.rs: lines=348; unsafe={ count=15; asm! count=0; lexical includes comments
+kernel/src/cap/space.rs: lines=17047; unsafe={ count=27; asm! count=1; lexical includes comments
+vmm_smoke/src/event_injection.rs: lines=362; unsafe={ count=0; asm! count=0; lexical includes comments
+kernel/tests/r01a-host/src/event_injection_products.rs: lines=1067; unsafe={ count=0; asm! count=0; lexical includes comments
+TRACK-U | rows: base=1023; head=1024

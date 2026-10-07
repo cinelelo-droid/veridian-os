@@ -1,0 +1,5 @@
+PASS: zero authored kernel/src/shared/libveridian bytes versus literal fetched base 8f858235baedacc979a2a958ef005b2b9c6a5178
+PASS: entire assertion file frozen SHA256=3f1bce7662dc386978cbc3c69e1f2ae7500734bc5d728beaa0e6bc9af100b9dc
+PASS: loader line 2804 append-only; prior mega-comment and limit: 4088 unchanged
+PASS: .gitignore exactly two negations
+PASS: all new source/report files US-ASCII

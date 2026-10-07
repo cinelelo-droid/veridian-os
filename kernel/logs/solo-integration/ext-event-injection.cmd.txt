@@ -1,0 +1,396 @@
+EXT-EVENT-INJECTION -- EXECUTED GATE RECEIPT
+Fetched base / paired merge-base=8f858235baedacc979a2a958ef005b2b9c6a5178
+Implementation scope source=1fc66fa817c95f01fb663bb4ebe89185d317a5a6; pin literals BASE..SOURCE_HEAD.
+First-green assertion commit=de5669f60edeb390f9a487655d89e5125b2b70d5; entire pin SHA256=3f1bce7662dc386978cbc3c69e1f2ae7500734bc5d728beaa0e6bc9af100b9dc
+Final auxiliary proof/witness source=d6a1b54279f27c579f2cd44070ebfd57c679f26c; source hashes below.
+Full paired head began from52fd6a0c5; later auxiliary NMI/fixture/label refinements were re-derived in original-host filtered pins and standalone products. Production model/kernel and frozen assertions unchanged.
+Production VMM model SHA256=2b3e311d46fb15b0d7de127077fd0716368647fb4601de185629fcc34eb0d555
+Toolchain nightly-2026-09-02; rustc 1.100.0-nightly (5db7f4be8 2026-09-01).
+
+CARRIER: exactly one attempted command:
+  bash tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host --smp 1 --memory 768 --timeout 120 --run-root /workspace/ext-injection-carrier
+  [ERROR] qemu-system-x86_64 not found
+  exit=1
+carrier unavailable: no /dev/kvm
+guest-mark coverage: not-run
+Accepted substitute: production-executed BFS; compiled dormant host model, not a live typed guest door.
+Carrier raw SHA256=0becefbf7de69f9a9b07d1ff302f0d0d0530fc9867d7af5a71e8958b0b56cd1a
+Final product stdout raw SHA256=b1970399ff65802f34be0c99e949f90f65a715d5e5112000c08e3153d0532e38
+
+PRODUCTION PRODUCTS:
+  python3 docs/verification/interrupt_projection.py --repo /workspace/veridian-os --harness /workspace/veridian-os --out /workspace/ext-injection-gates/products --injection
+  python3 docs/verification/interrupt_projection.py --repo /workspace/ext-iommu-base --harness /workspace/veridian-os --out /workspace/ext-injection-gates/products-base --injection --pre
+Baseline contains no typed VMM model. --pre mounts head model only for the explicit priority macro; native witnesses use baseline production bodies.
+Nine composition products370500/370491/0; corrected kick regression3/2/0 separately.
+Native F-INJ-2/3/4=2/2/1,10/10/1,4/4/1; kernel correction threads stopped [DECISAO], no kernel edits.
+Historical kick gate5a68c6075^ + current consumer=2/2/1 (not a complete historical guest rerun).
+SPEC priority original NMI > ext-int > exception narrowed to named reinjection contracts; macro1/1/1 preserved.
+B-NESTED: no IDT walk/#DF escalation/triple fault/NMI-vectoring; B-SOFTWARE: bitmap excludes1/3/4; B-NMI-BROADCAST: native unreported <32 events broadcast.
+Bounded prefixes/atomic stage macros; F-INJ-4 separately opens the two-door protocol. No full VMCS/scheduler/SVM/weak-memory theorem.
+
+OWN ORIGINAL HOST-CRATE PINS:
+  cd /tmp && CARGO_BUILD_JOBS=1 RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/workspace/veridian-os CARGO_TARGET_DIR=/workspace/ext-interrupt-full-host cargo +nightly-2026-09-02 test -j1 --manifest-path /workspace/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib r_ext_event_injection -- --nocapture
+Exit0: 14 passed /0 failed /3 ignored /12876 filtered out.
+  same command with --ignored: exit101, 0 passed /3 failed /12890 filtered out; each corrected-state assertion requires violation count0, actual1.
+Earlier selected fallback harness also14/0/3. It is not substituted for the completed full paired gate.
+
+COMPLETE PAIRED SUITE (both from /tmp):
+  CARGO_BUILD_JOBS=2 RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/workspace/ext-iommu-base CARGO_TARGET_DIR=/workspace/ext-interrupt-full-host cargo +nightly-2026-09-02 test -j2 --manifest-path /workspace/ext-iommu-base/kernel/tests/r01a-host/Cargo.toml --lib
+  CARGO_BUILD_JOBS=2 RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/workspace/veridian-os CARGO_TARGET_DIR=/workspace/ext-interrupt-full-host cargo +nightly-2026-09-02 test -j2 --manifest-path /workspace/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+Base11919 passed /937 failed /20 ignored /12876 total; head11895 passed /975 failed /23 ignored /12893 total. Both exit101, full assertions complete.
+  LC_ALL=C comm -23 base-failed.txt head-failed.txt
+  LC_ALL=C comm -13 base-failed.txt head-failed.txt
+0 healed;38 newly red;34 SIBLING_SCOPE +4 STALE_LITERAL row census;0 unexplained;0 new implementation-property reds.
+No suite compile bound: no SIGKILL, so no -j1 retry required.
+
+ABI / FORMAT / VMM:
+  bash tools/check-abi-freeze.sh: unqualified head PASS.
+  ABI_FREEZE_REPLAY_BASE=8f858235baedacc979a2a958ef005b2b9c6a5178 bash tools/check-abi-freeze.sh: base/head PASS.
+  cargo +nightly-2026-09-02 check -p vmm_smoke --target x86_64-unknown-none: exit0,3 existing warnings.
+  rustfmt +nightly-2026-09-02 --edition 2024 --check vmm_smoke/src/event_injection.rs kernel/tests/r01a-host/src/event_injection_products.rs kernel/tests/r01a-host/src/r_ext_event_injection.rs
+Own main/lib insertion ranges checked with skip_children=true --unstable-features --file-lines; PASS.
+Zero authored kernel/src/shared/libveridian bytes. Loader change one append-only mega-comment; old limit: 4088 literal preserved.
+
+FEATURED FUSED BASE/HEAD UNION:
+  CARGO_BUILD_JOBS=1 CARGO_TARGET_DIR=/workspace/veridian-os/target RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" cargo +nightly-2026-09-02 build -p vmm_smoke --target x86_64-unknown-none --release --features w22-virtio-console
+  readelf -lW /workspace/ext-injection-gates/elf-base
+  readelf -lW /workspace/ext-injection-gates/elf-head
+ceil((VirtAddr%4096+MemSiz)/4096):155+17+11=183 LOAD +16 stack +1 DDENV=200 demand. Both SHA256=87fd4b09a8cc7dba8296550648c79e66a3ca69d4c60b1ff0f277a36903929161.
+Armed3888..4088 held;8 fence pages remain. No PT_LOAD change; dormant model dead-code eliminated.
+
+CENSUS / ANTI-FABRICATION:
+Kernel lexical unsafe/asm nonzeros and source lines are recorded verbatim below; comments included. New model362/0/0.
+TRACK-U rows base1023/head1024; integrator census not healed.
+Every completion mark emits after production execution; guest PASS marks absent/not-run.
+All authored evidence US-ASCII. Display escapes Unicode and strips trailing whitespace; .raw.b64.txt reconstructs exact raw bytes with separate raw/display SHA256.
+Exploratory-overcoverage log is explicitly rejected: software trap fixture outside production bitmap. Its provisional IDs are not final findings.
+
+
+--- VERBATIM ASCII DISPLAY toolchain.log (raw SHA256 7b16d3b0d9009a04b2d9c68b3e0e0e4f660d816721bb75c16dd65973bbf815a5) ---
+rustc 1.100.0-nightly (5db7f4be8 2026-09-01)
+cargo 1.100.0-nightly (e8cb624d5 2026-08-22)
+
+--- VERBATIM ASCII DISPLAY environment-probe.log (raw SHA256 a230242b67b6bd2a87b3c0507dfc148d8eb2a882e5bfdf5463bc38cc07255396) ---
+KVM path: /dev/kvm
+kvm_exists=false
+qemu-system-x86_64=None
+carrier unavailable: no /dev/kvm
+guest-mark coverage: not-run
+
+--- VERBATIM ASCII DISPLAY publication-check.log (raw SHA256 7c31d743d821d3bc977324c2f016edc4050a7e23c8ebc1866baaf94b7d1e9e70) ---
+PASS: zero authored kernel/src/shared/libveridian bytes versus literal fetched base 8f858235baedacc979a2a958ef005b2b9c6a5178
+PASS: entire assertion file frozen SHA256=3f1bce7662dc386978cbc3c69e1f2ae7500734bc5d728beaa0e6bc9af100b9dc
+PASS: loader line 2804 append-only; prior mega-comment and limit: 4088 unchanged
+PASS: .gitignore exactly two negations
+PASS: all new source/report files US-ASCII
+
+--- VERBATIM ASCII DISPLAY abi-head.log (raw SHA256 794a81001976317d202c99116f1ddf4a5212d2510c32ba8d185a664af882302b) ---
+PASS (bound proof @ 3553a7e24ba7) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 3553a7e24ba7 \u2014 provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+exit=0
+Exact raw reconstruction: abi-head.log.raw.b64.txt
+
+--- VERBATIM ASCII DISPLAY abi-head-pr-range.log (raw SHA256 f5b7c92f53adf8e5a43c9f51fc8d0d426cc9fbd6af5cd802fe60a1a412bda2a5) ---
+PASS: no manifest-touching commits since 8f858235baedacc979a2a958ef005b2b9c6a5178 merge-base 8f858235baed \u2014 provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+exit=0
+Exact raw reconstruction: abi-head-pr-range.log.raw.b64.txt
+
+--- VERBATIM ASCII DISPLAY abi-base-pr-range.log (raw SHA256 f5b7c92f53adf8e5a43c9f51fc8d0d426cc9fbd6af5cd802fe60a1a412bda2a5) ---
+PASS: no manifest-touching commits since 8f858235baedacc979a2a958ef005b2b9c6a5178 merge-base 8f858235baed \u2014 provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+exit=0
+Exact raw reconstruction: abi-base-pr-range.log.raw.b64.txt
+
+--- VERBATIM ASCII DISPLAY vmm-check.log (raw SHA256 14e351d1af91a5f943c8da68b50026580e4d8a23e3f1431e23c5025763094102) ---
+5453 |     reirq_tick: u64,
+     |     ^^^^^^^^^^
+
+warning: `vmm_smoke` (bin "vmm_smoke") generated 3 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 12.27s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+exit=0
+
+--- VERBATIM ASCII DISPLAY own-final-host.log (raw SHA256 08db2cf72e1a4318027d0561e9ad04bf1869e170dee762c76c82a0610edac0f7) ---
+test r_ext_event_injection::tests::production_body_identity_and_shared_engine ... ok
+test r_ext_event_injection::tests::literal_scope_and_ascii ... ok
+
+test result: ok. 14 passed; 0 failed; 3 ignored; 0 measured; 12876 filtered out; finished in 28.92s
+
+
+exit=0
+Exact raw reconstruction: own-final-host.log.raw.b64.txt
+
+--- VERBATIM ASCII DISPLAY expected-red-final-host.log (raw SHA256 e03f5db8ad09ddaedbc893198a3c74e17e8056af79846089c7e41b0eb0630364) ---
+thread 'r_ext_event_injection::tests::defect_m_inj_4_designation_survives_consuming_entry' (272683) panicked at src/r_ext_event_injection.rs:284:9:
+assertion `left == right` failed
+  left: 1
+ right: 0
+test r_ext_event_injection::tests::defect_m_inj_4_designation_survives_consuming_entry ... FAILED
+
+failures:
+
+failures:
+    r_ext_event_injection::tests::defect_m_inj_2_legacy_vectoring_is_retained
+    r_ext_event_injection::tests::defect_m_inj_3_accepted_capacity_is_conserved
+    r_ext_event_injection::tests::defect_m_inj_4_designation_survives_consuming_entry
+
+test result: FAILED. 0 passed; 3 failed; 0 ignored; 0 measured; 12890 filtered out; finished in 33.38s
+
+error: test failed, to rerun pass `--lib`
+
+exit=101
+Exact raw reconstruction: expected-red-final-host.log.raw.b64.txt
+
+--- VERBATIM ASCII DISPLAY base-j2.log (raw SHA256 253abdef247fccfcf547b5857d7ef93a169fa8b8d535c460ca51ea66bc603a80) ---
+    r_wave5_corr::tests::kernel_src_recount_at_lane_truth
+    r_wave_a_c6::tests::init_src_file_set_and_loc_final
+
+test result: FAILED. 11919 passed; 937 failed; 20 ignored; 0 measured; 0 filtered out; finished in 3687.75s
+
+error: test failed, to rerun pass `--lib`
+
+exit=101
+Exact raw reconstruction: base-j2.log.raw.b64.txt
+
+--- VERBATIM ASCII DISPLAY head-j2.log (raw SHA256 2ed3440cf568048cdcf133623e722fff3d213f544cd4037eaf1dc1850ea2dbf4) ---
+    r_wave5_corr::tests::kernel_src_recount_at_lane_truth
+    r_wave_a_c6::tests::init_src_file_set_and_loc_final
+
+test result: FAILED. 11895 passed; 975 failed; 23 ignored; 0 measured; 0 filtered out; finished in 3290.89s
+
+error: test failed, to rerun pass `--lib`
+
+exit=101
+Exact raw reconstruction: head-j2.log.raw.b64.txt
+
+--- VERBATIM ASCII DISPLAY elf-base-build.log (raw SHA256 269366adb9c6fa2c5867478c5cb8cc63c987bc879c596998c1652feb1e84ebe2) ---
+warning: `vmm_smoke` (bin "vmm_smoke") generated 3 warnings
+    Finished `release` profile [optimized] target(s) in 31.45s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+
+exit=0
+
+--- VERBATIM ASCII DISPLAY elf-head-build.log (raw SHA256 cc3163e89f6d849d4533e16821b711998eb344292e25b080bd199e44645f66e5) ---
+warning: `vmm_smoke` (bin "vmm_smoke") generated 3 warnings
+    Finished `release` profile [optimized] target(s) in 0.30s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+
+exit=0
+
+--- VERBATIM ASCII DISPLAY elf-base-readelf.log (raw SHA256 0d0990412655c7b9a3ffaf2f31e157256c11ab7a6d835a626a71a56a69fec68c) ---
+
+Elf file type is EXEC (Executable file)
+Entry point 0x47b3f4
+There are 3 program headers, starting at offset 64
+
+Program Headers:
+  Type           Offset   VirtAddr           PhysAddr           FileSiz  MemSiz   Flg Align
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x09b000 0x09b000 R E 0x1000
+  LOAD           0x09c000 0x000000000049b000 0x000000000049b000 0x010618 0x010618 R   0x1000
+  LOAD           0x0ad000 0x00000000004ac000 0x00000000004ac000 0x00a9f8 0x00a9f8 RW  0x1000
+
+ Section to Segment mapping:
+  Segment Sections...
+   00     .text
+   01     .echo_srv.text .registry_srv.text .shmem_srv.text .console_srv.text .shell.text .rodata
+   02     .data .got
+Exact raw reconstruction: elf-base-readelf.log.raw.b64.txt
+
+--- VERBATIM ASCII DISPLAY elf-head-readelf.log (raw SHA256 0d0990412655c7b9a3ffaf2f31e157256c11ab7a6d835a626a71a56a69fec68c) ---
+
+Elf file type is EXEC (Executable file)
+Entry point 0x47b3f4
+There are 3 program headers, starting at offset 64
+
+Program Headers:
+  Type           Offset   VirtAddr           PhysAddr           FileSiz  MemSiz   Flg Align
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x09b000 0x09b000 R E 0x1000
+  LOAD           0x09c000 0x000000000049b000 0x000000000049b000 0x010618 0x010618 R   0x1000
+  LOAD           0x0ad000 0x00000000004ac000 0x00000000004ac000 0x00a9f8 0x00a9f8 RW  0x1000
+
+ Section to Segment mapping:
+  Segment Sections...
+   00     .text
+   01     .echo_srv.text .registry_srv.text .shmem_srv.text .console_srv.text .shell.text .rodata
+   02     .data .got
+Exact raw reconstruction: elf-head-readelf.log.raw.b64.txt
+
+--- VERBATIM ASCII DISPLAY rustfmt-own.log (raw SHA256 3c696c094e2a1323fa00cf0974a861af0cd6824b1672248c1d12791a70a61e4e) ---
+
+exit=0
+
+--- VERBATIM ASCII DISPLAY census.txt (raw SHA256 7298df1bdc84e7ec4e4625bcc4f2ee0e624cbab5be2d6866893ff3bfb84866ec) ---
+kernel/src/vm.rs: lines=4239; unsafe={ count=56; asm! count=1; lexical includes comments
+kernel/src/arch/x86_64/vmxrun.rs: lines=1471; unsafe={ count=52; asm! count=0; lexical includes comments
+kernel/src/vm/guest_apic_runtime.rs: lines=348; unsafe={ count=15; asm! count=0; lexical includes comments
+kernel/src/cap/space.rs: lines=17047; unsafe={ count=27; asm! count=1; lexical includes comments
+vmm_smoke/src/event_injection.rs: lines=362; unsafe={ count=0; asm! count=0; lexical includes comments
+kernel/tests/r01a-host/src/event_injection_products.rs: lines=1067; unsafe={ count=0; asm! count=0; lexical includes comments
+TRACK-U | rows: base=1023; head=1024
+
+--- VERBATIM ASCII DISPLAY authored-source-hashes.txt (raw SHA256 ad8bdc2685fb3e3168afb1a182d63ed5de22498c78c58307806c791b20bfb5d2) ---
+2b3e311d46fb15b0d7de127077fd0716368647fb4601de185629fcc34eb0d555  vmm_smoke/src/event_injection.rs
+436311a72fe3bfed5a554fac4cbe9aa6d9e1b60c4bb85ffe358b90229e7ef222  kernel/tests/r01a-host/src/event_injection_products.rs
+3f1bce7662dc386978cbc3c69e1f2ae7500734bc5d728beaa0e6bc9af100b9dc  kernel/tests/r01a-host/src/r_ext_event_injection.rs
+9061fdf89b6d963f579e83d98f9476a38325d6a8d359fbf7b37bf84939ee27ce  docs/verification/interrupt_projection.py
+8957f2792d72d33e009eb4efa353e7b17f5437806bd63ab0866ef8f37aeed711  docs/verification/event_projection.py
+834d183f88f65393abc7c7be4a5447c0b31167d9ec89d483e6c26448e0425a44  docs/verification/run-interrupt-pins.py
+
+--- VERBATIM ASCII DISPLAY executed-binary-hashes.txt (raw SHA256 617197153f91f5f2963f4eb4f913984fb1a95da59506369f2b4dd873427c4247) ---
+8af8bc4cf1df588d17f30883e34b22eb69ceb5026d06e35fe775d0c0d6b7c49a  products/products
+2a43418ff4f3590e441713c41221afb725df84dc0394f9b4074d18ed1aabdee9  products-base/products
+
+--- VERBATIM ASCII DISPLAY products-base.log (raw SHA256 01d44a114bbf989c8077ecd7696a7ce4fca086997d8b4a96ec358bb7f54560e3) ---
+INJ model_present=false; host API only; guest-mark coverage: not-run
+WITNESS REGRESSION historical kick wedge: I4 kick stopped entry with staged producer: (true, 0, 0); flags=[false, false]; pending=[(64, None)]; 2 transitions
+  1: real kick(A)+commit(0x40); Ok
+  2: entry(A, IF=1, shadow=0)
+REGRESSION historical kick wedge: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+REGRESSION historical kick wedge: 2 states cannot reach a terminal via safe edges
+INJ corrected kick wedge: 3 states; 2 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+INJ corrected kick wedge: 0 states cannot reach a terminal via safe edges
+WITNESS F-INJ-2 legacy vectoring loss: I1 incomplete IDT vectoring after entry (false, 2147483712, 0): no staged, tail or VM latch; Claim occupied/None; 2 transitions
+  1: real kick(A)+commit(0x40); Ok
+  2: entry(A, IF=1, shadow=0, IDT-vectoring=0x80000040)
+F-INJ-2 legacy vectoring loss: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-INJ-2 legacy vectoring loss: 2 states cannot reach a terminal via safe edges
+WITNESS F-INJ-3 accepted capacity loss: I1 accepted vectors {64, 65, 66, 67, 68} became {64, 65, 66, 67} after blocked consume; youngest accepted IRQ dropped; 10 transitions
+  1: real kick(A)+commit(0x40); Ok
+  2: entry(A, IF=1, STI shadow=1); external not armed
+  3: real kick(A)+commit(0x41); Ok
+  4: entry(A, IF=1, STI shadow=1); external not armed
+  5: real kick(A)+commit(0x42); Ok
+  6: entry(A, IF=1, STI shadow=1); external not armed
+  7: real kick(A)+commit(0x43); Ok
+  8: entry(A, IF=1, STI shadow=1); external not armed
+  9: real kick(A)+commit(0x44); Ok
+  10: entry(A, IF=1, STI shadow=1); external not armed
+F-INJ-3 accepted capacity loss: 10 states; 10 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-INJ-3 accepted capacity loss: 10 states cannot reach a terminal via safe edges
+WITNESS F-INJ-4 designation consumed before commit: I5 A designation cleared by A naked entry; intended A producer 0x40 staged broadcast and injected on B: (false, 2147483712, 0); 4 transitions
+  1: real vcpu_kick(A)
+  2: entry(A, IF=1, shadow=0); naked Kick clears designation
+  3: real vm_inject_interrupt(0x40), no remaining designation
+  4: entry(B, IF=1, shadow=0)
+F-INJ-4 designation consumed before commit: 4 states; 4 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-INJ-4 designation consumed before commit: 4 states cannot reach a terminal via safe edges
+WITNESS SPEC priority direction: original NMI > ext-int > exception is not the native reinjection contract: reflected PF precedes prior IRQ (false, 2147486478, 5); typed PF precedes NMI; full SDM priority bounded; 1 transitions
+  1: typed PF+NMI priority; real prior IRQ+reflected PF(code=5)+entry
+SPEC priority direction: 1 states; 1 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+SPEC priority direction: 1 states cannot reach a terminal via safe edges
+EMIT-AFTER-CHECK: native injection witnesses completed; absent baseline model; guest marks not-run
+
+exit=0
+
+--- VERBATIM ASCII DISPLAY products.log (raw SHA256 b1970399ff65802f34be0c99e949f90f65a715d5e5112000c08e3153d0532e38) ---
+INJ model_present=true; host API only; guest-mark coverage: not-run
+WITNESS REGRESSION historical kick wedge: I4 kick stopped entry with staged producer: (true, 0, 0); flags=[false, false]; pending=[(64, None)]; 2 transitions
+  1: real kick(A)+commit(0x40); Ok
+  2: entry(A, IF=1, shadow=0)
+REGRESSION historical kick wedge: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+REGRESSION historical kick wedge: 2 states cannot reach a terminal via safe edges
+INJ typed transactions: 222223 states; 222222 transitions; 0 violations; 3880 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 200000 terminal states
+INJ typed transactions: 0 states cannot reach a terminal via safe edges
+INJ two-vCPU transactions: 90485 states; 90484 transitions; 0 violations; 372 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 82944 terminal states
+INJ two-vCPU transactions: 0 states cannot reach a terminal via safe edges
+INJ class blocking windows: 6145 states; 6144 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 6144 terminal states
+INJ class blocking windows: 0 states cannot reach a terminal via safe edges
+INJ event word census: 32769 states; 32768 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 32768 terminal states
+INJ event word census: 0 states cannot reach a terminal via safe edges
+INJ deep retry IRET replay: 81 states; 80 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 8 terminal states
+INJ deep retry IRET replay: 0 states cannot reach a terminal via safe edges
+INJ native kick entry composition: 18725 states; 18724 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 16384 terminal states
+INJ native kick entry composition: 0 states cannot reach a terminal via safe edges
+INJ native refusal Claim retry: 43 states; 42 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 7 terminal states
+INJ native refusal Claim retry: 0 states cannot reach a terminal via safe edges
+INJ native admissible reflections: 16 states; 15 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 15 terminal states
+INJ native admissible reflections: 0 states cannot reach a terminal via safe edges
+INJ native HaltResident reentry: 13 states; 12 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 2 terminal states
+INJ native HaltResident reentry: 0 states cannot reach a terminal via safe edges
+INJ corrected kick wedge: 3 states; 2 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 1 terminal states
+INJ corrected kick wedge: 0 states cannot reach a terminal via safe edges
+WITNESS F-INJ-2 legacy vectoring loss: I1 incomplete IDT vectoring after entry (false, 2147483712, 0): no staged, tail or VM latch; Claim occupied/None; 2 transitions
+  1: real kick(A)+commit(0x40); Ok
+  2: entry(A, IF=1, shadow=0, IDT-vectoring=0x80000040)
+F-INJ-2 legacy vectoring loss: 2 states; 2 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-INJ-2 legacy vectoring loss: 2 states cannot reach a terminal via safe edges
+WITNESS F-INJ-3 accepted capacity loss: I1 accepted vectors {64, 65, 66, 67, 68} became {64, 65, 66, 67} after blocked consume; youngest accepted IRQ dropped; 10 transitions
+  1: real kick(A)+commit(0x40); Ok
+  2: entry(A, IF=1, STI shadow=1); external not armed
+  3: real kick(A)+commit(0x41); Ok
+  4: entry(A, IF=1, STI shadow=1); external not armed
+  5: real kick(A)+commit(0x42); Ok
+  6: entry(A, IF=1, STI shadow=1); external not armed
+  7: real kick(A)+commit(0x43); Ok
+  8: entry(A, IF=1, STI shadow=1); external not armed
+  9: real kick(A)+commit(0x44); Ok
+  10: entry(A, IF=1, STI shadow=1); external not armed
+F-INJ-3 accepted capacity loss: 10 states; 10 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-INJ-3 accepted capacity loss: 10 states cannot reach a terminal via safe edges
+WITNESS F-INJ-4 designation consumed before commit: I5 A designation cleared by A naked entry; intended A producer 0x40 staged broadcast and injected on B: (false, 2147483712, 0); 4 transitions
+  1: real vcpu_kick(A)
+  2: entry(A, IF=1, shadow=0); naked Kick clears designation
+  3: real vm_inject_interrupt(0x40), no remaining designation
+  4: entry(B, IF=1, shadow=0)
+F-INJ-4 designation consumed before commit: 4 states; 4 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-INJ-4 designation consumed before commit: 4 states cannot reach a terminal via safe edges
+WITNESS SPEC priority direction: original NMI > ext-int > exception is not the native reinjection contract: reflected PF precedes prior IRQ (false, 2147486478, 5); typed PF precedes NMI; full SDM priority bounded; 1 transitions
+  1: typed PF+NMI priority; real prior IRQ+reflected PF(code=5)+entry
+SPEC priority direction: 1 states; 1 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+SPEC priority direction: 1 states cannot reach a terminal via safe edges
+EMIT-AFTER-CHECK: injection production products completed; guest marks not-run
+
+exit=0
+
+--- VERBATIM ASCII DISPLAY newly-red-classification.txt (raw SHA256 e662e1a064e7dcb6114282ab6fc2fd38753a053eafdd0ea17f5f549970bb3824) ---
+EXPECTED-RED paired classification: 38 newly red; 0 healed; 0 unexplained.
+SIBLING_SCOPE=34 (32 production/loader scope guards; 2 sibling record whitelists).
+STALE_LITERAL=4 (TRACK-U count 1023 versus own END-row total 1024; integrator-owned).
+No new event-injection implementation assertion red; three fixed-state kernel pins are separately ignored and explicitly run red.
+
+r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces => SIBLING_SCOPE / head-relative production delta: authorized VMM event model/main and/or append-only loader measurement fall outside this sibling lane scope; zero frozen bytes.
+r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes => SIBLING_SCOPE / head-relative production delta: authorized VMM event model/main and/or append-only loader measurement fall outside this sibling lane scope; zero frozen bytes.
+r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain => SIBLING_SCOPE / head-relative production delta: authorized VMM event model/main and/or append-only loader measurement fall outside this sibling lane scope; zero frozen bytes.
+r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes => SIBLING_SCOPE / head-relative production delta: authorized VMM event model/main and/or append-only loader measurement fall outside this sibling lane scope; zero frozen bytes.
+r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes => SIBLING_SCOPE / head-relative production delta: authorized VMM event model/main and/or append-only loader measurement fall outside this sibling lane scope; zero frozen bytes.
+r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes => SIBLING_SCOPE / head-relative production delta: authorized VMM event model/main and/or append-only loader measurement fall outside this sibling lane scope; zero frozen bytes.
+r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain => SIBLING_SCOPE / head-relative production delta: authorized VMM event model/main and/or append-only loader measurement fall outside this sibling lane scope; zero frozen bytes.
+r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes => SIBLING_SCOPE / head-relative production delta: authorized VMM event model/main and/or append-only loader measurement fall outside this sibling lane scope; zero frozen bytes.
+r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only => SIBLING_SCOPE / head-relative production delta: authorized VMM event model/main and/or append-only loader measurement fall outside this sibling lane scope; zero frozen bytes.
+r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only => SIBLING_SCOPE / head-relative production delta: authorized VMM event model/main and/or append-only loader measurement fall outside this sibling lane scope; zero frozen bytes.
+r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes => SIBLING_SCOPE / head-relative production delta: authorized VMM event model/main and/or append-only loader measurement fall outside this sibling lane scope; zero frozen bytes.
+r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only => SIBLING_SCOPE / head-relative production delta: authorized VMM event model/main and/or append-only loader measurement fall outside this sibling lane scope; zero frozen bytes.
+r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only => SIBLING_SCOPE / head-relative production delta: authorized VMM event model/main and/or append-only loader measurement fall outside this sibling lane scope; zero frozen bytes.
+r_corr_w25_futex::tests::corr_scope_declared_surfaces => SIBLING_SCOPE / head-relative production delta: authorized VMM event model/main and/or append-only loader measurement fall outside this sibling lane scope; zero frozen bytes.
+r_corr_w25_ipv6::tests::corr_scope_declared_surfaces => SIBLING_SCOPE / head-relative production delta: authorized VMM event model/main and/or append-only loader measurement fall outside this sibling lane scope; zero frozen bytes.
+r_corr_w25_madvise::tests::corr_scope_record_surfaces_only => SIBLING_SCOPE / head-relative production delta: authorized VMM event model/main and/or append-only loader measurement fall outside this sibling lane scope; zero frozen bytes.
+r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes => SIBLING_SCOPE / head-relative production delta: authorized VMM event model/main and/or append-only loader measurement fall outside this sibling lane scope; zero frozen bytes.
+r_corr_w25_sched::tests::corr_scope_zero_production_bytes => SIBLING_SCOPE / head-relative production delta: authorized VMM event model/main and/or append-only loader measurement fall outside this sibling lane scope; zero frozen bytes.
+r_corr_w25_scm_rights::tests::corr_scope_record_surfaces_only => SIBLING_SCOPE / head-relative production delta: authorized VMM event model/main and/or append-only loader measurement fall outside this sibling lane scope; zero frozen bytes.
+r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only => SIBLING_SCOPE / head-relative production delta: authorized VMM event model/main and/or append-only loader measurement fall outside this sibling lane scope; zero frozen bytes.
+r_corr_w25_splice::tests::corr_scope_record_surfaces_only => SIBLING_SCOPE / head-relative production delta: authorized VMM event model/main and/or append-only loader measurement fall outside this sibling lane scope; zero frozen bytes.
+r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only => SIBLING_SCOPE / head-relative production delta: authorized VMM event model/main and/or append-only loader measurement fall outside this sibling lane scope; zero frozen bytes.
+r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only => SIBLING_SCOPE / head-relative production delta: authorized VMM event model/main and/or append-only loader measurement fall outside this sibling lane scope; zero frozen bytes.
+r_corr_w25_vfs_links::tests::corr_rev6_integrator_healed_at_base => STALE_LITERAL / ambient row-census: actual1024 versus pinned1023; requested +1 END row; no healing of integrator-owned assertions.
+r_rev_w10_guest_tick::tests::rev_bookkeeping_end_and_census => STALE_LITERAL / ambient row-census: actual1024 versus pinned1023; requested +1 END row; no healing of integrator-owned assertions.
+r_rev_w16_nohz_broadcast::tests::zero_production_bytes => SIBLING_SCOPE / head-relative production delta: authorized VMM event model/main and/or append-only loader measurement fall outside this sibling lane scope; zero frozen bytes.
+r_rev_w16_unsafe_docs::tests::bookkeeping => SIBLING_SCOPE / record whitelist: own EXT_EVENT_INJECTION_CORRECTNESS.md is outside the older review/sweep lane delta.
+r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes => SIBLING_SCOPE / head-relative production delta: authorized VMM event model/main and/or append-only loader measurement fall outside this sibling lane scope; zero frozen bytes.
+r_rev_w21_blk_write::tests::zero_unowned_production_bytes => SIBLING_SCOPE / head-relative production delta: authorized VMM event model/main and/or append-only loader measurement fall outside this sibling lane scope; zero frozen bytes.
+r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes => SIBLING_SCOPE / head-relative production delta: authorized VMM event model/main and/or append-only loader measurement fall outside this sibling lane scope; zero frozen bytes.
+r_rev_w21_console_open::tests::zero_unowned_production_bytes => SIBLING_SCOPE / head-relative production delta: authorized VMM event model/main and/or append-only loader measurement fall outside this sibling lane scope; zero frozen bytes.
+r_rev_w22_blk_persist::tests::zero_unowned_production_bytes => SIBLING_SCOPE / head-relative production delta: authorized VMM event model/main and/or append-only loader measurement fall outside this sibling lane scope; zero frozen bytes.
+r_rev_w25_file_mmap::tests::impl_scope_zero_production => SIBLING_SCOPE / head-relative production delta: authorized VMM event model/main and/or append-only loader measurement fall outside this sibling lane scope; zero frozen bytes.
+r_rev_w25_statx::tests::merge_cascade_healed => STALE_LITERAL / ambient row-census: actual1024 versus pinned1023; requested +1 END row; no healing of integrator-owned assertions.
+r_rev_w25_vfs_links::tests::defect_n_w25vl_rev6_merge_cascade_misses => STALE_LITERAL / ambient row-census: actual1024 versus pinned1023; requested +1 END row; no healing of integrator-owned assertions.
+r_sweep_ext_virtq::tests::t::scope_declared_surfaces => SIBLING_SCOPE / record whitelist: own EXT_EVENT_INJECTION_CORRECTNESS.md is outside the older review/sweep lane delta.
+r_w24_http_complete::tests::lane_scope_is_evidence_only => SIBLING_SCOPE / head-relative production delta: authorized VMM event model/main and/or append-only loader measurement fall outside this sibling lane scope; zero frozen bytes.
+r_w25_vcpu_inject::tests::scope_zero_production_bytes => SIBLING_SCOPE / head-relative production delta: authorized VMM event model/main and/or append-only loader measurement fall outside this sibling lane scope; zero frozen bytes.

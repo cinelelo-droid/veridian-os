@@ -288,3 +288,69 @@ TRACK END row and two .gitignore negations are present.
 Complete paired-suite results, every newly-red name/class, raw/display
 hashes, verbatim tails and reproduction commands are finalized in
 `kernel/logs/ext-event-injection/cmd.txt` and its solo-integration copy.
+
+## Completed paired-suite red-set gate
+
+Both full lib legs completed at -j2 without SIGKILL: base 11919 passed /
+937 failed / 20 ignored (12876 tests); head 11895 passed / 975 failed /
+23 ignored (12893 tests). The 937 ambient baseline reds are disclosed, not
+healed. LC_ALL=C comm reports zero healed and 38 newly red. All 38 are
+classified: 34 SIBLING_SCOPE and 4 STALE_LITERAL row-census assertions.
+Zero unexplained reds; zero new implementation-property reds. Own final
+original-host-crate run is 14/0/3; explicit corrected-state run is 0/3/0.
+The final auxiliary NMI and witness-label refinements were re-derived in
+standalone products and the filtered original host crate; the full paired
+assertion file and production VMM/kernel source bodies are unchanged.
+No suite environment bound is invoked.
+
+Every newly-red pin, with its actual diagnostic archived in
+`newly-red-diagnostics.txt`:
+
+| Pin | Sanctioned class |
+| --- | --- |
+| `r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces` | SIBLING_SCOPE / production or loader guard |
+| `r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes` | SIBLING_SCOPE / production or loader guard |
+| `r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain` | SIBLING_SCOPE / production or loader guard |
+| `r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes` | SIBLING_SCOPE / production or loader guard |
+| `r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes` | SIBLING_SCOPE / production or loader guard |
+| `r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes` | SIBLING_SCOPE / production or loader guard |
+| `r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain` | SIBLING_SCOPE / production or loader guard |
+| `r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes` | SIBLING_SCOPE / production or loader guard |
+| `r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only` | SIBLING_SCOPE / production or loader guard |
+| `r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only` | SIBLING_SCOPE / production or loader guard |
+| `r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes` | SIBLING_SCOPE / production or loader guard |
+| `r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only` | SIBLING_SCOPE / production or loader guard |
+| `r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only` | SIBLING_SCOPE / production or loader guard |
+| `r_corr_w25_futex::tests::corr_scope_declared_surfaces` | SIBLING_SCOPE / production or loader guard |
+| `r_corr_w25_ipv6::tests::corr_scope_declared_surfaces` | SIBLING_SCOPE / production or loader guard |
+| `r_corr_w25_madvise::tests::corr_scope_record_surfaces_only` | SIBLING_SCOPE / production or loader guard |
+| `r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes` | SIBLING_SCOPE / production or loader guard |
+| `r_corr_w25_sched::tests::corr_scope_zero_production_bytes` | SIBLING_SCOPE / production or loader guard |
+| `r_corr_w25_scm_rights::tests::corr_scope_record_surfaces_only` | SIBLING_SCOPE / production or loader guard |
+| `r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only` | SIBLING_SCOPE / production or loader guard |
+| `r_corr_w25_splice::tests::corr_scope_record_surfaces_only` | SIBLING_SCOPE / production or loader guard |
+| `r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only` | SIBLING_SCOPE / production or loader guard |
+| `r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only` | SIBLING_SCOPE / production or loader guard |
+| `r_corr_w25_vfs_links::tests::corr_rev6_integrator_healed_at_base` | STALE_LITERAL / row census |
+| `r_rev_w10_guest_tick::tests::rev_bookkeeping_end_and_census` | STALE_LITERAL / row census |
+| `r_rev_w16_nohz_broadcast::tests::zero_production_bytes` | SIBLING_SCOPE / production or loader guard |
+| `r_rev_w16_unsafe_docs::tests::bookkeeping` | SIBLING_SCOPE / records whitelist |
+| `r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes` | SIBLING_SCOPE / production or loader guard |
+| `r_rev_w21_blk_write::tests::zero_unowned_production_bytes` | SIBLING_SCOPE / production or loader guard |
+| `r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes` | SIBLING_SCOPE / production or loader guard |
+| `r_rev_w21_console_open::tests::zero_unowned_production_bytes` | SIBLING_SCOPE / production or loader guard |
+| `r_rev_w22_blk_persist::tests::zero_unowned_production_bytes` | SIBLING_SCOPE / production or loader guard |
+| `r_rev_w25_file_mmap::tests::impl_scope_zero_production` | SIBLING_SCOPE / production or loader guard |
+| `r_rev_w25_statx::tests::merge_cascade_healed` | STALE_LITERAL / row census |
+| `r_rev_w25_vfs_links::tests::defect_n_w25vl_rev6_merge_cascade_misses` | STALE_LITERAL / row census |
+| `r_sweep_ext_virtq::tests::t::scope_declared_surfaces` | SIBLING_SCOPE / records whitelist |
+| `r_w24_http_complete::tests::lane_scope_is_evidence_only` | SIBLING_SCOPE / production or loader guard |
+| `r_w25_vcpu_inject::tests::scope_zero_production_bytes` | SIBLING_SCOPE / production or loader guard |
+
+The native vector-only inference for external vectors 16..31 is outside
+the native unicast product (which uses 0x40/0x51). The new typed word
+census covers those class/vector combinations only in the host API.
+No native type-fidelity theorem for that interval is claimed.
+
+Receipt SHA256: `0db6dd9ee665f8572158001f1b2dc1a89e0bd7074e9f900ca53bd618c14d5513`. Final product stdout SHA256: `b1970399ff65802f34be0c99e949f90f65a715d5e5112000c08e3153d0532e38` (ASCII-equal raw output). All source, extracted-slice, generated-input,
+executed-binary and raw/display hashes are in the receipt and manifest files.

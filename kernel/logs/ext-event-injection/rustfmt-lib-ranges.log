@@ -1,0 +1,2 @@
+ranges=[{"file": "/workspace/veridian-os/kernel/tests/r01a-host/src/lib.rs", "range": [11848, 11848]}, {"file": "/workspace/veridian-os/kernel/tests/r01a-host/src/lib.rs", "range": [13038, 13038]}, {"file": "/workspace/veridian-os/kernel/tests/r01a-host/src/lib.rs", "range": [27197, 27197]}]
+exit=0
