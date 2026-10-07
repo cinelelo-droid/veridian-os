@@ -12498,6 +12498,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_epoll", /* Re-aim (w25-epoll): this lane's pin mod admitted sorted */
         "r_w25_ept_fixes", /* Re-aim (w25-ept-fixes): this lane's pin mod admitted sorted */
         "r_w25_eventfd", /* Re-aim (w25-eventfd): this lane's pin mod admitted sorted */
+        "r_w25_exit4713_wedge", /* Re-aim (w25-exit4713-wedge): this lane's pin mod admitted sorted */
         "r_w25_exit_freeze", /* Re-aim (w25-exit-freeze): this lane's pin mod admitted sorted */
         "r_w25_fadvise", /* Re-aim (w25-fadvise): this lane's pin mod admitted sorted */
         "r_w25_fanotify", /* Re-aim (w25-fanotify): this lane's pin mod admitted sorted */
@@ -13562,6 +13563,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-eventfd-rev |", /* Re-aim (rev-w25-eventfd): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-exit-freeze |", /* Re-aim (w25-exit-freeze): this lane's ledger row admitted sorted */
         "| w25-exit-freeze-rev |", /* Re-aim (rev-w25-exit-freeze): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-exit4713-wedge |", /* Re-aim (w25-exit4713-wedge): this lane's ledger row admitted sorted */
         "| w25-fadvise |", /* Re-aim (w25-fadvise): this lane's ledger row admitted sorted (pair-adjacent seat superseded; reseated by integrator) */
         "| w25-fadvise-rev |", /* Re-aim (rev-w25-fadvise): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-fadvise |", /* Re-aim (corr-w25-fadvise): corr ledger row admitted pair-adjacent to the review row */
@@ -27476,3 +27478,36 @@ pub mod r_ext_event_injection;
 /* EXT-CFGSPACE: production cfg/BAR/cap composition; prior END-reaching
    readers pass the full pub mod prefix to successor_admits. */
 pub mod r_ext_cfgspace;
+// Lane `w25-exit4713-wedge`: verification + record for the
+// deterministic FEATURED-carrier freeze at exits=4712/4713 --
+// a ring-3 stack-floor USERFAULT on thread 7 (`#PF-EMERG
+// cr2==rsp err=0x6` at pop_avail+0x20, the SECOND probestack
+// write of its 0x2078-byte frame over `walk_chain`'s inlined
+// `visited: [u64; 1024]` bitmap; the chain measured ~16.03
+// pages live against the 16-page floor). The parked strand
+// starved the virtio door ep and the exit stream died at the
+// census boundary -- 4713 downstream, not a budget boundary.
+// The mechanism fix landed on tip inside the w25-quotactl
+// merge (`domain_stack_pages("vmm_smoke.elf")` 16 -> 20 =
+// 80 KiB, armed `limit: 4094` for union demand 206); this
+// lane verifies the bump is the true mechanism for the other
+// personas' 4713 signature (~16 KiB landing margin under the
+// new floor; ~3.7 pages of headroom on the worst observed
+// chain), runs the previously-wedging invocation 3x
+// marker-complete + the featureless control, and records a
+// verified demand-side alternative (the bitmap was redundant
+// state -- `out[..count]` IS the visited set; rescan drops
+// the frame to `sub $0x98` and the carrier sailed past 4713
+// on the pre-merge tree). Scope: ZERO production bytes --
+// records only (pin + lib.rs x3 + TRACK-U row + lane doc +
+// gitignore negations + the committed log set).
+// Host pins kernel/tests/r01a-host/src/
+// r_w25_exit4713_wedge.rs; lane doc docs/tracku/
+// W25_EXIT4713_WEDGE.md; sidecar + evidence
+// kernel/logs/w25-exit4713-wedge/*; gitignore
+// !kernel/logs/w25-exit4713-wedge/**/*.{log,txt}.
+// TRACK-U +1 END row | w25-exit4713-wedge |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (w25-exit4713-wedge): this lane's END decl */
+pub mod r_w25_exit4713_wedge;
