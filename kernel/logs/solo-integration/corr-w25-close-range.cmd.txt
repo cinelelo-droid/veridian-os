@@ -135,6 +135,28 @@ PAIRED ATTRIBUTION: base worktree /tmp/corr-w25cr-base
   verbatim tails kernel/logs/corr-w25-close-range/
   {base,head}-suite.log + {base,head}-failed.txt +
   comm-failed-diff.txt.
+  Result: base `12154 passed / 1010 failed` vs head
+  `12125 passed / 1046 failed` -- the ambient
+  ~1000-red wall every w25 head carries.
+  base-only reds (2): defect_F_w25cr_rev1 +
+  defect_F_w25cr_rev3 -- the two defect_* flips this
+  lane exists for, healed on their sanctioned
+  surfaces.
+  head-only reds (38): every one a prior lane's
+  head-relative self-purity pin (corr_scope_* /
+  zero_*production_bytes / bookkeeping /
+  scope_declared_surfaces / lane_scope_* /
+  corr_rev1_stage_span_healed_at_tip) reading this
+  lane's committed bytes inside a frozen scope that
+  cannot name them -- the largest single trigger is
+  the one sanctioned init/ delta (init/src/loader.rs
+  clause-text inside the w25-close-range Re-aim
+  comment) that older lanes' "corr lane authored
+  zero init bytes" guards re-derive against. All
+  listed verbatim in comm-failed-diff.txt.
+  defect_F_w25cr_rev2_baseline_falsified is red at
+  BOTH ends (born-broken, classified above) and so
+  appears in neither comm list.
 
 GATES: paired suite (above) + `bash
   tools/check-abi-freeze.sh` + rustfmt --edition 2021 on
