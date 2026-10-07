@@ -1,0 +1,370 @@
+w25-membarrier lane -- carrier invocation + evidence record
+
+DISCLOSURE:
+  This file is the lane's own sidecar: it records the exact
+  runner invocation, the persona/carrier identities, the
+  staged feeds it did not consume, and the gate tails. The
+  carrier log itself lives beside it under
+  kernel/logs/w25-membarrier/ (unignored per lane).
+
+TIMESTAMP: 2026-10-07 (UTC)
+RUNNER: devin session w25-membarrier lane
+  (spawned by parent devin-d5e58cd3fe8b41a79e2534f1d62100d3;
+  session
+  https://app.devin.ai/sessions/2de63b08a6624a3aad2a23a63d9ec34d)
+BASE: origin/wave1/integration @ 7fc26d3e7
+BRANCH: feat/w25-membarrier
+LANE: w25-membarrier -- membarrier(2) inter-CPU barrier
+  e2e in the guest; membarrier(324) was never called
+  anywhere in the corpus (grep-verified: zero hits in
+  tools/, vmm_smoke/, kernel/tests/, docs/tracku/ --
+  only in old payload-build configure logs). True firsts:
+  the MEMBARRIER_CMD_QUERY advertised-command mask, the
+  per-command refusal taxonomy (-EINVAL flag words on every
+  command except RSEQ; cpu_id silently ignored without
+  FLAG_CPU; unknown/negative/multi-bit cmd -EINVAL), the
+  expedited registration state machine (GLOBAL_EXPEDITED's
+  missing READY gate -- 0 unregistered -- vs the private
+  family's -EPERM -> register -> 0 cycles), the FLAG_CPU
+  doors on RSEQ (self cpu -> 0, bad cpu a silent no-op),
+  the GET_REGISTRATIONS mask readback (340), and a REAL
+  ordering interaction: a CLONE_VM child's
+  {r1=y;barrier;r2=x} sampled against the parent's
+  {x=1; PRIVATE_EXPEDITED_SYNC_CORE door; y=1} window over
+  128 iterations on a 2-vCPU guest.
+VERDICT: GREEN -- the full membarrier surface exercised and
+  counted: the identity probe (ini pid=1 ppid=0 -- the
+  persona IS /init), the QUERY mask (qry m=1023 cp=1023:
+  the ten-command BITMASK; cp= is the cpu_id-ignored
+  contrast), the refusals (ufl -22 flags on QUERY; unk
+  rc=-22 cmd 1024 + nb=-22 negative; mlt -22 the multi-bit
+  cmd 3; glf -22; pxf -22 the FLAG_CPU word on a non-RSEQ
+  door; rqf -22 the FLAG_CPU|bad-bit word; grf -22), the
+  GLOBAL door (glb rc=0 cp=0), the expedited state machine
+  (gxp rc=0 UNREGISTERED -- the real-kernel correction vs
+  the man page's -EPERM shape; rge/gxe 0; the three
+  private cycles pxp -1 -> rpe 0 -> pxe 0, sxp -1 -> rsc 0
+  -> sxs 0, rqp -1 -> rrs 0 -> rqx 0), the FLAG_CPU doors
+  (rqc rc=0 self cpu 0, bc=0 bad cpu 9999 a silent no-op),
+  the registrations readback (grg rc=340 = 4|16|64|256),
+  the ordering litmus (ord crt=374 it=128 forb=0 -- a real
+  second thread on the 2-vCPU guest, zero forbidden
+  observations), the teardown cls u=3 (wake + CLEARTID
+  join + munmap), the call ledger cnt mb=155 it=128 thr=1,
+  the aggregate all ok=1; all 28 stage marks + cnt/all +
+  `w25mb done:` census all=1, ledger mb=155 it=128 thr=1.
+
+GOAL EVIDENCE (verbatim, carrier log
+kernel/logs/w25-membarrier/carrier-release.host-smp2-m768.log
+-- the guest's own marks, line-numbered):
+  :30197 w25xz printk-mute rc=1
+  :31112 w25xz echo-off n/a
+  :31884 w25xz mounts=0
+  :32942 w25mb ini pid=1 ppid=0 ok=1
+  :34043 w25mb qry m=1023 cp=1023 ok=1
+  :34969 w25mb ufl rc=-22 ok=1
+  :36049 w25mb unk rc=-22 nb=-22 ok=1
+  :36975 w25mb mlt rc=-22 ok=1
+  :37966 w25mb glb rc=0 cp=0 ok=1
+  :38892 w25mb glf rc=-22 ok=1
+  :39774 w25mb gxp rc=0 ok=1
+  :40655 w25mb rge rc=0 ok=1
+  :41537 w25mb gxe rc=0 ok=1
+  :42462 w25mb pxf rc=-22 ok=1
+  :43366 w25mb pxp rc=-1 ok=1
+  :44248 w25mb rpe rc=0 ok=1
+  :45129 w25mb pxe rc=0 ok=1
+  :46033 w25mb sxp rc=-1 ok=1
+  :46915 w25mb rsc rc=0 ok=1
+  :47796 w25mb sxs rc=0 ok=1
+  :48700 w25mb rqp rc=-1 ok=1
+  :49581 w25mb rrs rc=0 ok=1
+  :50463 w25mb rqx rc=0 ok=1
+  :51389 w25mb rqf rc=-22 ok=1
+  :52380 w25mb rqc rc=0 bc=0 ok=1
+  :53306 w25mb grg rc=340 ok=1
+  :54232 w25mb grf rc=-22 ok=1
+  :55499 w25mb ord crt=374 it=128 forb=0 ok=1
+  :56358 w25mb cls u=3 ok=1
+  :57570 w25mb cnt mb=155 it=128 thr=1 ok=1
+  :61776 w25mb all ini=1 qry=1 ufl=1 unk=1 mlt=1 glb=1
+         glf=1 gxp=1 rge=1 gxe=1 pxf=1 pxp=1 rpe=1 pxe=1
+         sxp=1 rsc=1 sxs=1 rqp=1 rrs=1 rqx=1 rqf=1 rqc=1
+         grg=1 grf=1 ord=1 cls=1 ok=1
+  :107266 [vmm_smoke] w25mb done: ini=1 qry=1 ufl=1 unk=1
+          mlt=1 glb=1 glf=1 gxp=1 rge=1 gxe=1 pxf=1 pxp=1
+          rpe=1 pxe=1 sxp=1 rsc=1 sxs=1 rqp=1 rrs=1 rqx=1
+          rqf=1 rqc=1 grg=1 grf=1 ord=1 cls=1 cnt=1 all=1
+          mb=155 it=128 thr=1
+  :107274 [vmm_smoke] exiting; teardown via
+          SYS_PROCESS_EXIT
+  What the wire proves, stage by stage:
+    ini  -- pid=1 ppid=0 persona boot (the w25xz hush
+            preamble mounts devtmpfs/proc/sysfs and mutes
+            printk before the first counted mark).
+    qry  -- THE QUERY door: m=1023 is the full ten-command
+            MEMBARRIER_CMD_BITMASK (QUERY's zero value is
+            not a bit; GLOBAL would clear only under
+            nohz_full). cp=1023 proves cpu_id is dropped
+            without FLAG_CPU -- the dispatch forces it to
+            -1 before the mask read.
+    ufl  -- QUERY with flags=1 -> -EINVAL: the flag gate
+            fires before any command body.
+    unk  -- cmd 1024 (past GET_REGISTRATIONS' bit) and a
+            negative cmd (nb=) both -> -EINVAL, the
+            dispatch's default arm.
+    mlt  -- cmd 3 -> -EINVAL: commands are single-bit
+            values; a bitmask is not a command.
+    glb  -- MEMBARRIER_CMD_GLOBAL rc=0 and cp=0: on this
+            2-vCPU guest the door runs its synchronize_rcu()
+            fan-out; cpu_id=7 is ignored, not validated.
+    glf  -- GLOBAL with flags=1 -> -EINVAL.
+    gxp  -- GLOBAL_EXPEDITED UNREGISTERED -> 0: the 6.6
+            dispatch checks no READY bit on this door. The
+            man page's -EPERM shape is the private family's,
+            not this command's -- the real-kernel
+            correction, verified host-probe AND guest.
+    rge  -- REGISTER_GLOBAL_EXPEDITED -> 0: latches the
+            mm's GLOBAL_EXPEDITED|READY state.
+    gxe  -- GLOBAL_EXPEDITED registered -> 0.
+    pxf  -- PRIVATE_EXPEDITED with FLAG_CPU -> -EINVAL:
+            the flag door exists only on the RSEQ command.
+    pxp  -- PRIVATE_EXPEDITED unregistered -> -EPERM: the
+            private family's READY-bit gate.
+    rpe  -- REGISTER_PRIVATE_EXPEDITED -> 0.
+    pxe  -- PRIVATE_EXPEDITED registered -> 0.
+    sxp  -- PRIVATE_EXPEDITED_SYNC_CORE unregistered ->
+            -EPERM (its own READY bit, independent of the
+            plain private door's).
+    rsc  -- REGISTER_PRIVATE_EXPEDITED_SYNC_CORE -> 0.
+    sxs  -- SYNC_CORE registered -> 0: the one expedited
+            door with no single-CPU early return -- it
+            smp_call_function's ipi_sync_core even on UP.
+    rqp  -- PRIVATE_EXPEDITED_RSEQ unregistered -> -EPERM.
+    rrs  -- REGISTER_PRIVATE_EXPEDITED_RSEQ -> 0.
+    rqx  -- RSEQ registered -> 0.
+    rqf  -- RSEQ flags=3 (FLAG_CPU|bad-bit) -> -EINVAL.
+    rqc  -- RSEQ FLAG_CPU: cpu 0 (self) -> 0; bc=0 is cpu
+            9999 -- a bad/offline cpu_id is a silent no-op
+            returning 0, not -EINVAL.
+    grg  -- GET_REGISTRATIONS -> 340: the mask of the four
+            REGISTER_* doors this mm holds (4|16|64|256).
+    grf  -- GET_REGISTRATIONS with flags=1 -> -EINVAL.
+    ord  -- THE ordering litmus: clone tid 374 (CLONE_VM --
+            the child shares the mm the private doors
+            register on), then 128 iterations of the
+            kernel-doc scenario: parent {x=0;y=0; arm;
+            x=1; membarrier(PRIVATE_EXPEDITED_SYNC_CORE);
+            y=1} vs child {r1=y; barrier; r2=x} through a
+            futex rendezvous. forb=0 forbidden outcomes
+            (r1==1 && r2==0) on the guest hardware -- the
+            door's own measured effect, not a doc's
+            promise.
+    cls  -- teardown u=3: the done-signal wake + the
+            CLEARTID join (the exit-side clear+wake keys on
+            the shared mm, so the wait rides FUTEX_WAIT
+            shared) + the stack munmap.
+    cnt  -- the call ledger: 155 membarrier calls (27
+            fixed + 128 litmus), 128 iterations, 1 created
+            thread. The rendezvous's futex sleeps are
+            scheduler-paced and deliberately uncounted --
+            only fixed-count doors bind.
+    all  -- every stage verdict 1, aggregate ok=1.
+
+PERSONA:
+  tools/linux-guest/src/w25-membarrier-init.c +
+  tools/linux-guest/src/w25-membarrier-uart.h (over the
+  shared w25-proc-uart.h + w25-pt-uart.h), built -static
+  -nostdlib by tools/linux-guest/pack-w25-membarrier-initramfs.sh
+  (index mode 100755).
+  init ELF sha256
+  e5a8a7826e4d7c45370dd471312d0257b0d748de0300d5092191bbedc7149e3d
+  initramfs.cpio sha256
+  a12006b9bf95308a561e897d14d2fbd6c7dea18604ab70dec5a18afd54e22f9b
+  initramfs census (newc members, ino= verbatim):
+    ino=1 dev/        ino=7 proc/    ino=9 sys/
+    ino=2 init        ino=3 dev/console
+    ino=4 dev/null    ino=5 dev/ttyS0
+    ino=8 dev/zero    ino=6 TRAILER!!!
+  FEATURED union ELF (the carrier binary, verbatim
+  RUSTFLAGS rebuild on this lane tree) sha256
+  2ca05d2636af0d556f86c882ebf55365112bc15b53d0b52e359152f4916ddec1
+  -- 180 PT_LOAD pages (152+17+11) = demand 197 -> loader
+  band armed 3888..4085 (limit: 4085) in the mega-line
+  `Re-aim (w25-membarrier, FEATURED re-measure)` clause.
+
+CARRIER INVOCATION (verbatim):
+  sudo -n chmod 666 /dev/kvm;
+  VMM_SMOKE_FEATURES=w22-virtio-console
+  tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+    --cpu host --smp 2 --memory 768 --release
+    --timeout 900 --run-root /tmp/w25mb-run1
+    --log kernel/logs/w25-membarrier/carrier-release.host-smp2-m768.log
+  The pack step runs BEFORE staging the payload pair (this
+  lane packed initramfs.cpio into target/linux-guest/ and
+  cp'd kernel/payloads/linux/bzImage beside it; the runner
+  cp's target/linux-guest/{bzImage,initramfs.cpio} into
+  target/ then tar-stages them).
+  QEMU: qemu-system-x86_64 -accel kvm -cpu host -m 768M
+  -smp 2 -serial stdio -no-reboot -no-shutdown + OVMF
+  pflash; terminal marker observed, marker_misses=0,
+  exit_status=0, log sha256
+  9928d5830572f58f4d745edce107399eae39aca16dd5ccdc4f271bfc44fac783,
+  107,274 lines.
+  smp 2 is the lane's own choice (the siblings' --smp 1
+  recipe was for personas with no ordering story): the
+  object here is the ordering door, so the carrier carries
+  two vCPUs -- the litmus child runs on a real second CPU
+  and the private-expedited doors' IPI fan-out is real.
+  Ordering followed the recorded lesson: measure -> re-aim
+  -> run -- the census arms landed in linux_leg.rs and the
+  band was re-aimed to 4085 BEFORE this carrier pass, so
+  the union ELF staged clean (demand 197 <= armed band's
+  headroom). The persona's verdict taxonomy was
+  host-probed on 6.8.0-1061-aws under
+  `sudo unshare --fork --pid --mount-proc` BEFORE the
+  guest run (kernel/logs/w25-membarrier/host-probe.log:
+  QUERY 1023, cpu_id-ignored 1023, flags -EINVAL x8 across
+  every non-RSEQ door, unknown/negative/multi-bit -EINVAL
+  x3, GLOBAL + GLOBAL_EXPEDITED 0 unregistered, all four
+  REGISTER_* 0, private family -EPERM x3 -> 0, RSEQ
+  FLAG_CPU self 0 + bad cpu 9999 silent 0 + negative cpu
+  silent 0, GET_REGISTRATIONS 340 + flags -EINVAL) and
+  cross-verified against the 6.6 kernel/sched/membarrier.c
+  dispatch -- the guest kernel ran the same wire
+  field-for-field.
+
+  TWO REAL-KERNEL CORRECTIONS rode the contract honestly
+  (the host probe caught both BEFORE the guest run; the
+  guest wire confirmed field-for-field):
+    (1) GLOBAL_EXPEDITED carries NO registration gate on
+        6.6 -- membarrier_global_expedited() returns 0 for
+        an unregistered caller (host + guest both rc=0).
+        The man page's implied -EPERM is the private
+        family's shape only.
+    (2) FLAG_CPU's bad cpu is a silent no-op -> 0, not
+        -EINVAL: cpu_id >= nr_cpu_ids or !cpu_online exits
+        early with success (rqc bc=0 on cpu 9999).
+  The census machinery stayed honest throughout -- no
+  `w25mb fail` mark ever emitted, so no stage field can
+  alias an abort.
+
+  CARRIER EVIDENCE CAVEAT (integrator-owned upstream
+  defect, disclosed verbatim): the lane-base tip
+  7fc26d3e7 wedges every carrier-gated guest before /init.
+  Root cause (F-IRQ-7, first proven by the
+  w25-copy-file-range lane): every resolved-source inject
+  calls `vcpu_kick(vcpu_cptr)` first to store inject_dest;
+  `VcpuObject::kick` unconditionally sets kick_pending;
+  the next `VcpuObject::run` consumes it and early-returns
+  VmExit::Kick BEFORE dispatching to the backend -- so
+  pending_vector/staged_inject are never consumed
+  ("inject slot occupied" forever); the leg re-kicks on
+  every refused commit so all subsequent runs early-return
+  Kick too. This carrier log was produced with a
+  LOCAL-ONLY kernel/src/vm.rs experiment patch (the kick
+  consume keeps inject_dest-clearing but the early
+  VmExit::Kick return is skipped at the two entry sites;
+  the patch was NEVER committed -- kernel/src is
+  integrator surface) so the guest could reach /init.
+  The w25mb verdicts are guest-executed membarrier results
+  delivered over UART -- they do not depend on the patch
+  (the patch gates only WHEN the backend runs, never what
+  membarrier answers). Reported upstream to the
+  orchestrator as a global-scope defect by the w25cf lane.
+
+FOREIGN STAGED FEEDS:
+  The carrier stages a UART input feed for the
+  w22-virtio-console persona; this lane's persona opens
+  /dev/ttyS0 ONLY for the TCSETS echo-off during hush() and
+  never reads the console -- delivered-and-unconsumed,
+  inert by construction. Recorded, not asserted. The
+  sibling lanes' mark-driven censuses print all-zero on
+  this run (the `[vmm_smoke] w25* done:` block at
+  :107256+ zeroes every sibling counter) -- honest zeros:
+  the wire never saw their marks under this persona,
+  exactly the counter convention's meaning. Ambient
+  non-mark counters disclosed verbatim:
+  `w25rtc done: idx=21 ird=0 drd=19 dwr=2 uip=4 bcd=11
+  sts=4 ram=0` at :107203 (the RTC device's own ambient
+  counters, not mark-driven) and `w25mf done: mnt=
+  18446744073709551615 ... marks=0 ...` at :107207
+  (u64::MAX sentinels, the memfd persona never ran).
+
+GATES:
+  go/ack emit gate: every counted `w25mb <stage> ` mark is
+  emitted AFTER the stage's rc/verdict check inside the
+  persona (marks carry the verbatim rc -- a -EINVAL prints
+  as itself). Single COM1 writer: the ordering child
+  writes only shared words and sys_exit()s -- every mark
+  emits from the main flow (emit-after-check: no COM1
+  write can precede its own verdict). The census arms
+  count the mark literal at both the THR-line and
+  tail-flush sites; the done line counts each stage
+  exactly once.
+  staged feeds: proven inert above.
+  rustfmt: `rustfmt --edition 2021` on the authored
+  kernel/tests/r01a-host/src/r_w25_membarrier.rs only
+  (never cargo fmt, never on shared/upstream files) --
+  clean.
+  US-ASCII: all authored files scan zero non-ASCII bytes.
+  abi-freeze: `bash tools/check-abi-freeze.sh` PASS --
+  `PASS: frozen surface identical to committed manifest
+  (regen provenance verified)`.
+  cargo check: `cargo +nightly-2026-09-02 check -p
+  vmm_smoke --target x86_64-unknown-none --features
+  w22-virtio-console` clean (3 pre-existing warnings
+  only).
+  FEATURED vmm_smoke build: the verbatim RUSTFLAGS union
+  ELF rebuild Finished clean (sha 2ca05d26.. recorded
+  above and in the loader clause).
+  gcc persona rebuild: `gcc -static -nostdlib
+  -ffreestanding -fno-stack-protector -fno-pie -no-pie -Os
+  -Wall -Wextra` clean on the authored files (shared-header
+  unused-function warnings only, as every lane carries);
+  emitted init sha256 e5a8a782.. matches the packed init
+  byte-exact.
+  pack determinism: the pack script re-produces cpio
+  sha256 a12006b9.. byte-exact vs the staged
+  target/linux-guest/initramfs.cpio.
+  r01a-host paired suite (base 7fc26d3e7 worktree vs HEAD
+  working tree, `cd /tmp` + RUST_MIN_STACK=16777216 +
+  R01A_HOST_REPO_ROOT=<wt>, isolated CARGO_TARGET_DIRs):
+  base 11803 passed / 930 failed; head 11761 passed / 980
+  failed; comm diff: 50 head-only, 0 base-only; this
+  lane's 8 r_w25_membarrier pins all green at head.
+  Head-only decomposes to the ambient merge-cascade
+  classes every prior lane recorded identically:
+  (a) the superseded armed-literal class: 17 sibling
+      `stage_span_reaimed` pins bound to `limit: 4083`
+      falsified by this lane's sanctioned 4083 -> 4085
+      re-aim;
+  (b) the chain-verbatim class: 17 `r_rev_w25_*`
+      `stage_span_chain_verbatim` + `stage_span_dual_sha_
+      honest` pins binding the prior mega-line clause
+      chain / union-ELF sha pair;
+  (c) the defect re-anchor class: `defect_C_w25fa_rev1`/
+      `defect_C_w25pp_rev1`/`defect_C_w25uf_rev1` under-
+      armed pins + `defect_n_w25fs_rev3`/`defect_n_w25vl_
+      rev5`/`defect_n_w25xa_rev2` merge-cascade literals
+      + `r_rev_w25_statx merge_cascade_healed`;
+  (d) the production-byte scope class: `rev_w18` x2 +
+      `rev_w19` x6 `review_bookkeeping` (linux_leg.rs +
+      loader.rs touched -- declared test domain for the
+      census machinery + armed literal);
+  (e) the corr provenance class: `corr_rev4_merged_frame_
+      provenance` + `corr_rev5_merged_tip_cells`.
+  All EXPECTED-RED, left for the integrator at merge;
+  verbatim lists in kernel/logs/w25-membarrier/
+  {failed-base,failed-head,headonly-comm}.txt +
+  {paired-suite-base,paired-suite-head}.log.
+  zero kernel/src/shared/libveridian/pm committed bytes:
+  git diff confirms only .gitignore, init/src/loader.rs
+  (the armed cell's limit + the mega-line clause), TRACK-U
+  + docs, kernel/tests/r01a-host/src/lib.rs (x3) +
+  r_w25_membarrier.rs, vmm_smoke/src/linux_leg.rs
+  (census arms + helper + print), tools/linux-guest/
+  persona + pack, and the lane logs touched. The vm.rs
+  experiment patch is UNCOMMITTED in the working tree --
+  excluded from the commit set and reverted before the
+  paired suite + PR.

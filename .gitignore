@@ -1879,3 +1879,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/corr-w25-statx/.
 !kernel/logs/corr-w25-statx/**/*.log
 !kernel/logs/corr-w25-statx/**/*.txt
+# w25-membarrier lane gate logs (paired suite tails +
+# attribution comms + carrier/probe tails) under
+# kernel/logs/w25-membarrier/.
+!kernel/logs/w25-membarrier/**/*.log
+!kernel/logs/w25-membarrier/**/*.txt
