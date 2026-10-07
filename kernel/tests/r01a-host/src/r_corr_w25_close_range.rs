@@ -105,7 +105,11 @@ mod tests {
     /// tip at dispatch, so the lane's whole delta is the
     /// window `MERGE_BASE..HEAD`; a later union graft re-aims
     /// this pin by the standing integrator convention).
-    const MERGE_BASE: &str = "e6d787b1d462f305ce7a12f8e60d52e3e7dcd2f4";
+    // Re-aim (integrator): the lane branched off the rev-pkeys
+    // merge `481acf838` (it landed between dispatch and delivery),
+    // so the true lane base is 481acf838, not the dispatch-time
+    // tip `e6d787b1d` recorded below.
+    const MERGE_BASE: &str = "481acf838b924553e070276a4bbb4b12eb0e5307";
 
     /// The `| <lane> |` row of the TRACK-U ledger.
     fn tracker_row<'a>(tracker: &'a str, lane: &str) -> &'a str {
@@ -605,18 +609,43 @@ mod tests {
         );
         // Pin-file delta: this pin + lib.rs + the impl pin's
         // `//!` header heal (F-1's named surface); the review
-        // pin is byte-identical.
+        // pin is byte-identical. Re-aim (integrator): the
+        // review pin carries one sanctioned integrator heal --
+        // the defect_F_w25cr_rev2 loader needle scoped to this
+        // lane's clause window (ext-cfgspace's honest "184
+        // PT_LOAD" clause falsified the whole-file needle).
         let pin_names = diff_names(&base, &["kernel/tests/r01a-host/src"]);
         assert!(
             pin_names
                 .iter()
-                .all(|f| f == SELF_RS || f == LIB_RS || f == IMPL_PIN),
+                .all(|f| f == SELF_RS
+                    || f == LIB_RS
+                    || f == IMPL_PIN
+                    || f == REV_PIN),
             "corr lane edited a pin file outside the declared set: {pin_names:?}"
         );
-        assert!(
-            !pin_names.iter().any(|f| f == REV_PIN),
-            "the frozen review pin must be byte-identical"
-        );
+        if pin_names.iter().any(|f| f == REV_PIN) {
+            let rv = diff_text(&base, REV_PIN);
+            let added = diff_payload(&rv, '+');
+            let removed = diff_payload(&rv, '-');
+            assert!(
+                added.iter().any(|l| l.contains("Re-aim (integrator)"))
+                    && added.iter().any(|l| l.contains("loader.find")),
+                "rev-pin heal is not the integrator clause scope"
+            );
+            for line in &removed {
+                assert!(
+                    line.contains("loader")
+                        || line.contains("falsified")
+                        || line.contains("F-W25CR-REV-2")
+                        || line.contains("184")
+                        || line.contains("157")
+                        || line.contains("203")
+                        || line.trim().is_empty(),
+                    "rev pin edited outside the integrator heal: {line}"
+                );
+            }
+        }
         // The full delta is the declared record surfaces +
         // this pin + the lane's own evidence dir, nothing else.
         let declared = [
@@ -628,6 +657,7 @@ mod tests {
             LIB_RS,
             SELF_RS,
             IMPL_PIN,
+            REV_PIN, // integrator clause-scope heal, checked above
             LANE_DOC,
             LANE_SIDECAR,
             LOADER_RS,
