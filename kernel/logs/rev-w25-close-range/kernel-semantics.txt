@@ -1,0 +1,63 @@
+rev-w25-close-range -- kernel semantics re-derivation
+======================================================
+
+close_range(2) on x86_64
+------------------------
+- nr: 436 (`w25-close-range-uart.h` W25CR_SYS_close_range 436;
+  host strace decodes the door as `close_range(...)`; uapi
+  arch/x86/entry/syscalls/syscall_64.tbl line is
+  "436 common close_range sys_close_range").
+- uapi flags (host /usr/include/linux/close_range.h verified):
+    #define CLOSE_RANGE_UNSHARE (1U << 1)   /* = 2 */
+    #define CLOSE_RANGE_CLOEXEC (1U << 2)   /* = 4 */
+  Matches the persona's W25CR_UNSHARE/W25CR_CLOEXEC defines.
+- No config gate: close_range is unconditional in the syscall
+  table since v5.9 (no `CONFIG_` prefix on the tbl line; the
+  guest's Alpine 6.6.14-0-virt bzImage carries
+  `__x64_sys_close_range` in its extracted symbol list -- the
+  bzImage's gzip stream at offset 16057 decompresses 33,856,000
+  bytes and the symbol appears once).
+- Semantics (kernel fs/file.c __close_range re-derived):
+  * fd > max_fd            -> -EINVAL  (the `inv` stage: (9,3,0))
+  * flags outside {1<<1, 1<<2} -> -EINVAL
+    (the `fnb`/`fb8`/`fbh` doors: 0x1, 0x8, 0x80000000; the
+    probe additionally ran CLOSE_RANGE_*|0x40 -> -EINVAL)
+  * flags == 0             -> close fds in [fd, max_fd]
+  * UNSHARE                -> copy the fd table first, then
+    close on the PRIVATE copy (shared-table siblings keep
+    their view; the persona's `ush`/`usf` legs prove it:
+    parent's F_GETFD on 5,6 reads -EBADF while the
+    CLONE_FILES sibling's shared view still reports both
+    open -> cv=1)
+  * CLOEXEC                -> mark FD_CLOEXEC instead of
+    closing (the `cem` leg: F_GETFD stays alive = 1, the
+    exec'd instance loses the fd)
+  * UNSHARE|CLOEXEC        -> legal combination: unshare the
+    table, then MARK the range cloexec on the private copy.
+    THE FD STAYS OPEN. Wire proof: `w25cr fok rc=0 g9=1`
+    (:43087) -- g9=1 is F_GETFD(fd 9) == 1 = FD_CLOEXEC flag
+    set, fd alive. The fd drops only at the exec'd instance
+    (`exc m=0000043f` drops 8,9 -- both marked).
+    >>> the lane's "fok ... kills fd 9" narrative is wrong;
+        F-W25CR-REV-1.
+- A repeat close_range on a dead element in range is a no-op
+  returning 0 (`nid`), an empty range is a no-op rc=0
+  (`dcr`/`nrg`), close_range(0,2,0) destroys the stdio trio
+  and the next three opens land 0,1,2 (`c0`/`r0`), and
+  close_range(3, ~0U, 0) is the canonical kill-everything-from-3
+  (`top`; the host dry-run patches the bound to 99 to protect
+  its dup'd emit fd 300 -- recorded in the probe log).
+- close_range does NOT exist as a waitable-child concern:
+  the persona's clone(CLONE_FILES) sibling exits without
+  SIGCHLD-class waitability; the host strace records
+  wait4(3, ...) = -1 ECHILD -- the persona tolerates it; the
+  sibling verdict travels the pipe, not wait4.
+
+Wire-vs-kernel agreement
+------------------------
+All 22 stages' rc/verdict fields match the uapi semantics on
+both oracles: the host dry-run (6.8.0-1061-aws under
+`sudo -n unshare -Urn`, documented in host-probe.log) and the
+guest carrier (Alpine 6.6.14-0-virt bzImage). The guest runs
+the LIVE family -- every refusal is -EINVAL, every close/mark
+lands, `w25cr_eno` never arms (zero `eno` on the wire).

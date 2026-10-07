@@ -1,0 +1,239 @@
+=========================================================
+rev-w25-close-range -- review-lane sidecar
+=========================================================
+
+TIMESTAMP: 2026-10-07 UTC (hostile re-derivation + paired suite)
+RUNNER: this box, rev/w25-close-range worktree
+BASE: origin/wave1-integration tip 8c36d0a9b -- the reviewed
+  merge IS the integration tip at review time (the merge is
+  the newest commit; re-derived against it as landed)
+BRANCH: rev/w25-close-range
+PR: base wave1/integration, non-draft, "HOSTILE REVIEW --
+  rev-w25-close-range"
+
+Review target: feat/w25-close-range merged at 8c36d0a9b
+  (two-parent merge: base 755ac52c9 + impl tip 6e294564c,
+  single impl commit over merge-base 2dcf8d5df).
+VERDICT: REVISE -- 0C/0M/0m/3nn; three defect_* pins
+  asserting the FIXED state (expected-red until corr); the
+  review authors only its own evidence files + pins +
+  bookkeeping -- ZERO kernel/src/shared/libveridian/pm/
+  vmm_smoke/init/src/tools bytes and zero impl-pin/doc
+  edits.
+
+DISCLOSURE: the lane brief file
+  (/home/ubuntu/brief_rev_w25_close_range.txt) was absent on
+  this box and the parent session refused messaging (HTTP
+  403). The review contract was reconstructed from the
+  merged sibling rev-w25-mempolicy lane (sidecar + pin file
+  + paired-suite artifacts, same wave contract) and from the
+  impl lane's own disclosed reconstruction of the lane
+  contract; the identical shape (review doc + expected-red
+  defect_* pins + evidence dir + bookkeeping + ZERO
+  production bytes) was executed.
+
+HOSTILE METHOD: every load-bearing claim re-derived from
+  primary sources on this box, none of the lane's recorded
+  numbers trusted -- carrier log re-hashed and re-parsed
+  (sha256 == the lane's recorded sha, 101,204 lines, all 22
+  marks singleton + ok=1, ledger recount vs BOTH the
+  committed init.c call instances AND the host strace
+  door-for-door, census done ordering + presence list);
+  persona + pack rebuilt byte-exact (init sha c57a6168..,
+  cpio sha 8c12bf84..); FEATURED union ELF rebuilt with the
+  verbatim dispatch RUSTFLAGS at FIVE commits (a742a967d,
+  2dcf8d5df, 755ac52c9, 6e294564c, 8c36d0a9b -- the merge
+  tip's own sha 2d84fe5f.. reproduces byte-exact, and the
+  lane's recorded union sha 5447221a.. reproduces at
+  6e294564c); uapi audit vs syscall_64.tbl + close_range.h;
+  guest kernel identity read off the wire's own uname
+  (:7240); the kallsyms extraction re-derived on THIS box
+  (gzip stream @16057 -> __x64_sys_close_range x1);
+  __close_range semantics read in kernel/close.c (UNSHARE
+  copies-then-closes on the private table; CLOEXEC marks
+  FD_CLOEXEC; the combo marks only); ledger, emit
+  discipline, firstness (22 hits total, all scoped to this
+  lane + corr placeholders + this review), conflict-marker
+  and ASCII audits.
+
+Findings:
+  F-W25CR-REV-1 (nn): the `fok` stage is narrated as a KILL
+    on four surfaces -- docs/tracku/W25_CLOSE_RANGE.md "the
+    legal flag combination kills fd 9", the TRACK-U impl row
+    "`fok` UNSHARE|CLOEXEC kill", the impl pin header "combo
+    kill", host-probe.log "fd9 dead" -- while the wire
+    records rc=0 g9=1 (fd 9 ALIVE, merely FD_CLOEXEC-marked)
+    and kernel/close.c confirms UNSHARE|CLOEXEC never
+    closes: it marks the range CLOEXEC on the private table;
+    the fds die only at the exec'd instance (exc m=0000043f
+    drops exactly the marked pair fd8+fd9). The impl's own
+    init.c :368-370 comment states the correct mark
+    semantics -- the prose surfaces contradict the lane's
+    own code and wire.
+  F-W25CR-REV-2 (nn): the fence baseline record is
+    falsified at the named commit AND the growth delta is
+    invented. loader.rs records "clean-tip baseline 184
+    PT_LOAD (157+17+10) demand 203; ... grew LOAD1 157 ->
+    160 and LOAD3 10 -> 11 -> 188 PT_LOAD, demand 207" --
+    but the byte-exact rebuild at the named baseline
+    2dcf8d5df measures 188 PT_LOAD (160+17+11) demand 207,
+    sha bfbd4049..: the union grew ZERO pages vs the true
+    baseline. The "184/203" figure is the grafted
+    pre-mempolicy-era number (its own parent a742a967d
+    measures 189/208 -- never 184). Same falsified numbers
+    on the impl sidecar :118-120, the impl TRACK-U row
+    ("baseline 184/203"), and host-probe.log
+    ("157 + 17 + 10 = 184" + "demand 203").
+  F-W25CR-REV-3 (nn): host-probe.log narrative slips -- :72
+    "the CLOEXEC-marked fd8 is gone" omits the equally
+    marked fd9 (the same line's own dump shows both marked);
+    "exc/usf legs" attributes the +2 fcntl reads to both
+    legs where the strace shows the usf CLONE_FILES sibling
+    alone; pack-w25-close-range-initramfs.sh :7 coins the
+    flag name "UNMARKED" (uapi knows only
+    CLOSE_RANGE_UNSHARE | CLOSE_RANGE_CLOEXEC).
+
+REVIEW INVOCATION: dispatch "hostile independent review of
+  the w25-close-range merge on wave1/integration" --
+  re-derive every load-bearing claim from primary sources;
+  author the review doc + expected-red defect pins +
+  bookkeeping; ZERO production bytes.
+
+EVIDENCE: kernel/logs/rev-w25-close-range/
+  elf-remeasure.txt  -- five-commit FEATURED union ELF
+    rebuild at verbatim dispatch RUSTFLAGS: a742a967d
+    189/208 sha 732b61d4.. (== rev-w25-mempolicy's recorded
+    parent sha), 2dcf8d5df 188/207 sha bfbd4049..,
+    755ac52c9 188/207 sha e51156ab.., 6e294564c 188/207 sha
+    5447221a.. (== the lane's recorded union sha),
+    8c36d0a9b 188/207 sha 2d84fe5f..; verbatim readelf
+    tables; the falsified 184/203 record quoted as
+    falsified; graft-attach provenance.
+  source-audit.log   -- merge window/diffstat recount
+    (impl-side files + ZERO production bytes), door-ledger
+    three-way recount (cr=17 op=13 fx=26 ch=2 vs init.c
+    call instances AND host strace), emit discipline,
+    firstness, conflict-marker audit, provenance scan,
+    kallsyms extraction, fmt + ASCII, pin count.
+  kernel-semantics.txt -- nr 436 vs syscall_64.tbl +
+    close_range.h (CLOSE_RANGE_UNSHARE (1U<<1),
+    CLOSE_RANGE_CLOEXEC (1U<<2)); kernel/close.c semantics
+    per stage incl. the fok mark-not-kill proof; the
+    bzImage kallsyms extraction on this box; wire-vs-kernel
+    agreement.
+  evidence-slices.log -- line-numbered carrier slices
+    (uname :7240, mark run :32949..:55697, census :101195,
+    teardown :101204), probe + strace recounts, the four
+    contradiction slices for F-1/F-2/F-3.
+  pack-rerun.txt     -- init sha c57a6168.. + cpio sha
+    8c12bf84.. byte-exact rebuild; mode 100755; the UNMARKED
+    coinage note.
+  paired-suite-base.log / paired-suite-head.log /
+    failed-base.txt / failed-head.txt / headonly-comm.txt /
+    healed-comm.txt -- the paired r01a-host suite, base at
+    detached 8c36d0a9b vs head.
+
+PAIRED ATTRIBUTION: paired r01a-host runs (cd /tmp,
+  RUST_MIN_STACK=16777216, R01A_HOST_REPO_ROOT=<wt>,
+  per-leg CARGO_TARGET_DIR): base = detached 8c36d0a9b (the
+  reviewed merge as landed); head = this review tip.
+  head-only reds (comm -13) = this review's three defect_*
+  expected-reds + the ambient committed-delta bookkeeping /
+  scope-guard family that trips on any lane's own files
+  (MODS/ROWS/TRACK-U counts + census literals). base-only
+  reds (comm -23): none attributable to the merge. Zero
+  impl-pin reds; the impl's own 8 r_w25_close_range pins
+  are green at both ends.
+
+RESIDUALS: none beyond the three findings. The lane's
+  kallsyms provenance claim (unverifiable-here for the
+  mempolicy review) IS verifiable for this lane -- the
+  committed bzImage's gzip stream decompresses and carries
+  __x64_sys_close_range exactly once. The ambient
+  corr_scope_* / scope-guard red class predates this review
+  on other lanes' committed bytes.
+
+Host gates below are verbatim tails; defect_* pins are
+expected-red by design (they go green only when a corr leg
+lands the heal).
+
+=========================================================
+GATE TAILS (verbatim, this box, 2026-10-07)
+=========================================================
+
+$ cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=/tmp/w25cr-rev/tgt-suite-head \
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml \
+    --lib r_rev_w25_close_range
+
+running 12 tests
+test r_rev_w25_close_range::tests::carrier_census_honest ... ok
+test r_rev_w25_close_range::tests::door_ledger_three_way ... ok
+test r_rev_w25_close_range::tests::firstness_and_window ... ok
+test r_rev_w25_close_range::tests::guest_kernel_identity_on_wire ... ok
+test r_rev_w25_close_range::tests::kernel_semantics_evidence ... ok
+test r_rev_w25_close_range::tests::merge_identity_and_window ... ok
+test r_rev_w25_close_range::tests::pack_determinism_recorded ... ok
+test r_rev_w25_close_range::tests::rev_bookkeeping ... ok
+test r_rev_w25_close_range::tests::union_elf_remeasure_held ... ok
+test r_rev_w25_close_range::tests::defect_F_w25cr_rev1_fok_kill_narrative ... FAILED (EXPECTED-RED)
+  panicked: F-W25CR-REV-1 unhealed: W25_CLOSE_RANGE.md still
+  narrates fok as killing fd 9 (UNSHARE|CLOEXEC only marks
+  it FD_CLOEXEC)
+test r_rev_w25_close_range::tests::defect_F_w25cr_rev2_baseline_falsified ... FAILED (EXPECTED-RED)
+  panicked: F-W25CR-REV-2 unhealed: loader.rs still records
+  184 PT_LOAD (the measure at 2dcf8d5df is 188/207)
+test r_rev_w25_close_range::tests::defect_F_w25cr_rev3_evidence_slips ... FAILED (EXPECTED-RED)
+  panicked: F-W25CR-REV-3 unhealed: host-probe.log still
+  records exc/usf legs
+
+test result: FAILED. 9 passed; 3 failed; 0 ignored;
+0 measured; 13147 filtered out
+-- the 3 failures are the pinned defect_* expected-reds
+asserting the FIXED state; they green only when a corr leg
+or integrator graft lands the heals. Zero other reds.
+
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 3553a7e24ba7) (amendment-backed drift):
+8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated
+manifest commit 3553a7e24ba7 -- provenance walk empty
+PASS: frozen surface identical to committed manifest
+(regen provenance verified)
+
+$ paired suite comm
+base (detached 8c36d0a9b): test result: FAILED.
+  12126 passed; 1002 failed; 19 ignored   (293.62s)
+head (review tip):          test result: FAILED.
+  12135 passed; 1005 failed; 19 ignored   (272.67s)
+head-only reds (comm -13): this review's three defect_*
+  expected-red pins -- NOTHING else:
+    r_rev_w25_close_range::tests::defect_F_w25cr_rev1_fok_kill_narrative
+    r_rev_w25_close_range::tests::defect_F_w25cr_rev2_baseline_falsified
+    r_rev_w25_close_range::tests::defect_F_w25cr_rev3_evidence_slips
+base-only reds (comm -23): NONE.
+  +9 pass / +3 fail = this file's 12 tests exactly; zero
+  impl-pin reds; the ambient corr_scope_*/scope-guard class
+  is red at both ends on other lanes' committed bytes --
+  not attributable to this review.
+  (failed lists: kernel/logs/rev-w25-close-range/
+  failed-{base,head}.txt, comms {headonly,healed}-comm.txt)
+
+$ git status --porcelain
+ M .gitignore
+ M TRACK-U-NATIVE-USERLAND.md
+ M kernel/tests/r01a-host/src/lib.rs
+?? docs/tracku/reviews/w25-close-range.md
+?? kernel/logs/rev-w25-close-range/
+?? kernel/logs/solo-integration/rev-w25-close-range.cmd.txt
+?? kernel/tests/r01a-host/src/r_rev_w25_close_range.rs
+-- ZERO kernel/src/shared/libveridian/pm/vmm_smoke/init/src/
+  tools bytes authored; rev lanes do not touch armed
+  literals.
+
+$ rustfmt --edition 2021 kernel/tests/r01a-host/src/
+  r_rev_w25_close_range.rs
+  (clean)
+
+$ LC_ALL=C grep -lP '[^\x00-\x7F]' <authored files>
+  (no output -- US-ASCII clean)
