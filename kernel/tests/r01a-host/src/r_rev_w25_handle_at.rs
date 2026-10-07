@@ -60,7 +60,7 @@
 //!   on this host (6.8.0-1061-aws) field-for-field;
 //! - stage_span: THREE-way FEATURED union rebuild --
 //!   merged tip sha `f780087f` 182 PT_LOAD (154+17+11)
-//!   demand 199 == armed `limit: 4087` exact cover;
+//!   demand 199 == armed `limit: 4088` exact cover;
 //!   lane tip sha `87a73cd9` 180 (152+17+11) demand 197 ==
 //!   armed 4085 on the lane tree; merge-P1 sha `964ff26a`
 //!   180 demand 197 (armed 4085 exact); the +2-page graft
@@ -445,7 +445,7 @@ mod tests {
             assert!(ev.contains(needle), "elf-remeasure missing {needle}");
         }
         let loader = read_anchor(LOADER_RS);
-        for needle in ["limit: 4087", "base: 3888", "Re-aim (w25-handle-at"] {
+        for needle in ["limit: 4088", "base: 3888", "Re-aim (w25-handle-at"] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
         // 4087 = 3888 + 199: armed covers the tip demand.

@@ -1,0 +1,70 @@
+# w25-rseq host probe -- rseq(2) nr 334 verdicts on the real host kernel
+# host: 6.8.0-1061-aws x86_64
+# probe: /tmp/w25rq/rseq-nostdlib (-nostdlib -static, raw sc4 door -- NO glibc rseq
+#        pre-registration, so the probe sees the genuinely-unregistered first call the
+#        -nostdlib guest persona sees; a libc-linked probe would inherit glibc's own
+#        registration and every register-path door would answer -EINVAL/-EPERM/-EBUSY
+#        off the wrong branch)
+# runner: sudo -n unshare --fork --pid --mount-proc /tmp/w25rq/rseq-nostdlib
+# dispatch verified against kernel/rseq.c (the flexible-length form: len==32 needs
+#   32-align; len!=32 needs 32-align AND len >= offsetof(struct rseq, end)=28 -- so a
+#   64-byte len REGISTERS, len!=32 is not uniformly -EINVAL; sig is stored verbatim at
+#   register, compared at unregister/-EBUSY paths; unregister resets cpu_id to -1
+#   RSEQ_CPU_ID_UNINITIALIZED and cpu_id_start/node_id/mm_cid to 0; rseq_fork copies
+#   the registration on a plain fork, NULLs it under CLONE_VM)
+
+# rseq(334) nostdlib probe
+nul32 rc=-14
+nul0  rc=-22
+badptr rc=-22
+len16 rc=-22
+len0a rc=-22
+fl10  rc=-22
+unb   rc=-22
+unbb  rc=-22
+badsg rc=0
+postbadsg cpu=1 -- still registered?
+dbs   rc=-16
+unrws rc=-1
+unrgd rc=0
+post-unreg cpu=4294967295 start=0
+reg   rc=0
+cpu   start=1 cpu=1 nid=0 cid=0
+getcpu cpu=1 node=0
+dbs2  rc=-16
+dbd2  rc=-22
+usg   rc=-1
+unr   rc=0
+post-unr cpu=4294967295
+uag   rc=-22
+rrg   rc=0
+rrgcpu cpu=1
+child inh=7 unreg=0 reg64=0 cpu2=7
+postfk rc=-16
+
+# --- post-carrier addendum (guest-vs-host divergence) ----------
+# The first carrier run on the Alpine 6.6.14-0-virt payload
+# answered `w25rq nul rc=0` where this host probes -14.
+# Re-probes of the NULL door on the host (same -nostdlib
+# harness, raw sc4):
+nul32-reprobe rc=-14
+nul32-then-register rc2=0
+nul32-then-unregister-NULL rc3=-22
+# Alignment-resolved re-probe (fresh task per call):
+rseq(0x1000,32) rc=-14        # aligned, unmapped -> -EFAULT
+rseq(NULL,32)   rc=-14        # NULL -> -EFAULT
+rseq(&area,32)  rc=0          # valid slot -> registers
+# Mechanism: kernel/rseq.c is byte-identical v6.6<->v6.8
+# upstream -- register is align-gate then access_ok(rseq,len)
+# (a RANGE-only check that 0+32 clears), store ptr/len/sig,
+# and DEFER the cpu_id/node_id/mm_cid writeback to
+# rseq_set_notify_resume; a bad area faults there into
+# force_sigsegv, which the pid-1 init swallows. On this
+# 6.8.0-1061-aws Ubuntu host an unmapped-ALIGNED area also
+# faults AT SYSCALL time (-14) -- the Ubuntu tree performs
+# the writeback (or an equivalent user-write test) inside
+# sys_rseq, so NULL/unmapped never reach the store.
+# Guest truth (the measured object, Alpine 6.6.14-0-virt):
+# nul rc=0 -- NULL registers INERTLY (current->rseq stays
+# NULL; the deferred writeback's fault is ignored by pid-1),
+# so the unb/bsg/reg chain runs unperturbed.
