@@ -1885,3 +1885,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/corr-w25-sendfile/.
 !kernel/logs/corr-w25-sendfile/**/*.log
 !kernel/logs/corr-w25-sendfile/**/*.txt
+
+# w25-handle-at lane's carrier + gate logs (see
+# kernel/logs/w25-handle-at/).
+!kernel/logs/w25-handle-at/**/*.log
+!kernel/logs/w25-handle-at/**/*.txt

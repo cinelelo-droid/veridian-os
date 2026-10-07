@@ -11367,6 +11367,23 @@ fn w25cf_dec_field(line: &str, name: &str) -> u64 {
     }
     v
 }
+/// W25 (handle-at): parse `name=<decimal>` out of a census
+/// mark line (the persona's verbatim ledger fields); 0 when
+/// the field is absent. Same shape as w25tx_dec_field, kept
+/// lane-local so each lane's machinery pins stay independent.
+fn w25ha_dec_field(line: &str, name: &str) -> u64 {
+    let bytes = line.as_bytes();
+    let Some(off) = line.find(name) else {
+        return 0;
+    };
+    let mut v = 0u64;
+    let mut i = off + name.len();
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        v = v * 10 + (bytes[i] - b'0') as u64;
+        i += 1;
+    }
+    v
+}
 
 /// The run leg: returns after the guest halts/shuts down, the bound
 /// trips, or the count of named wedge exits crosses their caps.
@@ -14536,6 +14553,43 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25cf_cf = 0u64;
     let mut w25cf_io = 0u64;
     let mut w25cf_mt = 0u64;
+    // W25 (handle-at): the persona's stage counters, one per
+    // emitted `w25ha <stage>` mark, plus the cnt mark's
+    // verbatim ledger fields.
+    let mut w25ha_ini = 0u64;
+    let mut w25ha_fix = 0u64;
+    let mut w25ha_bsc = 0u64;
+    let mut w25ha_rep = 0u64;
+    let mut w25ha_dfd = 0u64;
+    let mut w25ha_emp = 0u64;
+    let mut w25ha_sln = 0u64;
+    let mut w25ha_slf = 0u64;
+    let mut w25ha_fid = 0u64;
+    let mut w25ha_drh = 0u64;
+    let mut w25ha_dev = 0u64;
+    let mut w25ha_mnt = 0u64;
+    let mut w25ha_obh = 0u64;
+    let mut w25ha_opf = 0u64;
+    let mut w25ha_omf = 0u64;
+    let mut w25ha_xsb = 0u64;
+    let mut w25ha_epm = 0u64;
+    let mut w25ha_esz = 0u64;
+    let mut w25ha_efl = 0u64;
+    let mut w25ha_efa = 0u64;
+    let mut w25ha_eno = 0u64;
+    let mut w25ha_ebd = 0u64;
+    let mut w25ha_eop = 0u64;
+    let mut w25ha_est = 0u64;
+    let mut w25ha_ein = 0u64;
+    let mut w25ha_cls = 0u64;
+    let mut w25ha_cnt = 0u64;
+    let mut w25ha_all = 0u64;
+    // The cnt mark's ha=/ob=/io=/mt= fields accumulated
+    // verbatim -- the persona's per-call ledger.
+    let mut w25ha_ha = 0u64;
+    let mut w25ha_ob = 0u64;
+    let mut w25ha_io = 0u64;
+    let mut w25ha_mt = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -20350,6 +20404,100 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25cf all ") {
                                             w25cf_all += 1;
+                                        }
+                                        // W25 (handle-at): the
+                                        // persona's stage marks
+                                        // (`w25ha <stage>`) -- every
+                                        // mark emits AFTER its own
+                                        // rc check, so no fail-mark
+                                        // exclusion exists.
+                                        if uart.line(n).contains("w25ha ini ") {
+                                            w25ha_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25ha fix ") {
+                                            w25ha_fix += 1;
+                                        }
+                                        if uart.line(n).contains("w25ha bsc ") {
+                                            w25ha_bsc += 1;
+                                        }
+                                        if uart.line(n).contains("w25ha rep ") {
+                                            w25ha_rep += 1;
+                                        }
+                                        if uart.line(n).contains("w25ha dfd ") {
+                                            w25ha_dfd += 1;
+                                        }
+                                        if uart.line(n).contains("w25ha emp ") {
+                                            w25ha_emp += 1;
+                                        }
+                                        if uart.line(n).contains("w25ha sln ") {
+                                            w25ha_sln += 1;
+                                        }
+                                        if uart.line(n).contains("w25ha slf ") {
+                                            w25ha_slf += 1;
+                                        }
+                                        if uart.line(n).contains("w25ha fid ") {
+                                            w25ha_fid += 1;
+                                        }
+                                        if uart.line(n).contains("w25ha drh ") {
+                                            w25ha_drh += 1;
+                                        }
+                                        if uart.line(n).contains("w25ha dev ") {
+                                            w25ha_dev += 1;
+                                        }
+                                        if uart.line(n).contains("w25ha mnt ") {
+                                            w25ha_mnt += 1;
+                                        }
+                                        if uart.line(n).contains("w25ha obh ") {
+                                            w25ha_obh += 1;
+                                        }
+                                        if uart.line(n).contains("w25ha opf ") {
+                                            w25ha_opf += 1;
+                                        }
+                                        if uart.line(n).contains("w25ha omf ") {
+                                            w25ha_omf += 1;
+                                        }
+                                        if uart.line(n).contains("w25ha xsb ") {
+                                            w25ha_xsb += 1;
+                                        }
+                                        if uart.line(n).contains("w25ha epm ") {
+                                            w25ha_epm += 1;
+                                        }
+                                        if uart.line(n).contains("w25ha esz ") {
+                                            w25ha_esz += 1;
+                                        }
+                                        if uart.line(n).contains("w25ha efl ") {
+                                            w25ha_efl += 1;
+                                        }
+                                        if uart.line(n).contains("w25ha efa ") {
+                                            w25ha_efa += 1;
+                                        }
+                                        if uart.line(n).contains("w25ha eno ") {
+                                            w25ha_eno += 1;
+                                        }
+                                        if uart.line(n).contains("w25ha ebd ") {
+                                            w25ha_ebd += 1;
+                                        }
+                                        if uart.line(n).contains("w25ha eop ") {
+                                            w25ha_eop += 1;
+                                        }
+                                        if uart.line(n).contains("w25ha est ") {
+                                            w25ha_est += 1;
+                                        }
+                                        if uart.line(n).contains("w25ha ein ") {
+                                            w25ha_ein += 1;
+                                        }
+                                        if uart.line(n).contains("w25ha cls ") {
+                                            w25ha_cls += 1;
+                                        }
+                                        if uart.line(n).contains("w25ha cnt ") {
+                                            w25ha_cnt += 1;
+                                            w25ha_ha += w25ha_dec_field(uart.line(n), " ha=");
+                                            w25ha_ob += w25ha_dec_field(uart.line(n), " ob=");
+                                            w25ha_io += w25ha_dec_field(uart.line(n), " io=");
+                                            w25ha_mt += w25ha_dec_field(uart.line(n), " mt=");
+                                        }
+                                        if uart.line(n).contains("w25ha all ") {
+                                            w25ha_all += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -27042,6 +27190,97 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25cf all ") {
             w25cf_all += 1;
         }
+        // W25 (handle-at): the same mark census on the tail
+        // flush -- a persona mark can land in the pending
+        // line the THR drain never indexed.
+        if uart.line(uart.pending()).contains("w25ha ini ") {
+            w25ha_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ha fix ") {
+            w25ha_fix += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ha bsc ") {
+            w25ha_bsc += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ha rep ") {
+            w25ha_rep += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ha dfd ") {
+            w25ha_dfd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ha emp ") {
+            w25ha_emp += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ha sln ") {
+            w25ha_sln += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ha slf ") {
+            w25ha_slf += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ha fid ") {
+            w25ha_fid += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ha drh ") {
+            w25ha_drh += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ha dev ") {
+            w25ha_dev += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ha mnt ") {
+            w25ha_mnt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ha obh ") {
+            w25ha_obh += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ha opf ") {
+            w25ha_opf += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ha omf ") {
+            w25ha_omf += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ha xsb ") {
+            w25ha_xsb += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ha epm ") {
+            w25ha_epm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ha esz ") {
+            w25ha_esz += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ha efl ") {
+            w25ha_efl += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ha efa ") {
+            w25ha_efa += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ha eno ") {
+            w25ha_eno += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ha ebd ") {
+            w25ha_ebd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ha eop ") {
+            w25ha_eop += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ha est ") {
+            w25ha_est += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ha ein ") {
+            w25ha_ein += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ha cls ") {
+            w25ha_cls += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ha cnt ") {
+            w25ha_cnt += 1;
+            w25ha_ha += w25ha_dec_field(uart.line(uart.pending()), " ha=");
+            w25ha_ob += w25ha_dec_field(uart.line(uart.pending()), " ob=");
+            w25ha_io += w25ha_dec_field(uart.line(uart.pending()), " io=");
+            w25ha_mt += w25ha_dec_field(uart.line(uart.pending()), " mt=");
+        }
+        if uart.line(uart.pending()).contains("w25ha all ") {
+            w25ha_all += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -30571,6 +30810,84 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25cf_io);
     print(" mt=");
     print_u64(w25cf_mt);
+    print("\n");
+
+    // W25 (handle-at): the persona's stage census -- the
+    // fixture (fix), the basic mint (bsc), the deterministic
+    // repeat (rep), the dirfd trio (dfd scoping, emp the
+    // AT_EMPTY_PATH fd door, plus the abs-override leg inside
+    // dfd), the symlink pair (sln/slf), the flag leg (fid),
+    // the dir and devtmpfs mints (drh/dev), the mount_id
+    // contrast (mnt), the re-open doors (obh/opf/omf), the
+    // cross-superblock bound (xsb), the CAP gate (epm), the
+    // refusal taxonomy (esz/efl/efa/eno/ebd/eop/est/ein), the
+    // teardown (cls), the call ledger (cnt, with the ha/ob/
+    // io/mt fields accumulated verbatim), and the aggregate.
+    // A zero is a stage the wire never saw.
+    print("[vmm_smoke] w25ha done: ini=");
+    print_u64(w25ha_ini);
+    print(" fix=");
+    print_u64(w25ha_fix);
+    print(" bsc=");
+    print_u64(w25ha_bsc);
+    print(" rep=");
+    print_u64(w25ha_rep);
+    print(" dfd=");
+    print_u64(w25ha_dfd);
+    print(" emp=");
+    print_u64(w25ha_emp);
+    print(" sln=");
+    print_u64(w25ha_sln);
+    print(" slf=");
+    print_u64(w25ha_slf);
+    print(" fid=");
+    print_u64(w25ha_fid);
+    print(" drh=");
+    print_u64(w25ha_drh);
+    print(" dev=");
+    print_u64(w25ha_dev);
+    print(" mnt=");
+    print_u64(w25ha_mnt);
+    print(" obh=");
+    print_u64(w25ha_obh);
+    print(" opf=");
+    print_u64(w25ha_opf);
+    print(" omf=");
+    print_u64(w25ha_omf);
+    print(" xsb=");
+    print_u64(w25ha_xsb);
+    print(" epm=");
+    print_u64(w25ha_epm);
+    print(" esz=");
+    print_u64(w25ha_esz);
+    print(" efl=");
+    print_u64(w25ha_efl);
+    print(" efa=");
+    print_u64(w25ha_efa);
+    print(" eno=");
+    print_u64(w25ha_eno);
+    print(" ebd=");
+    print_u64(w25ha_ebd);
+    print(" eop=");
+    print_u64(w25ha_eop);
+    print(" est=");
+    print_u64(w25ha_est);
+    print(" ein=");
+    print_u64(w25ha_ein);
+    print(" cls=");
+    print_u64(w25ha_cls);
+    print(" cnt=");
+    print_u64(w25ha_cnt);
+    print(" all=");
+    print_u64(w25ha_all);
+    print(" ha=");
+    print_u64(w25ha_ha);
+    print(" ob=");
+    print_u64(w25ha_ob);
+    print(" io=");
+    print_u64(w25ha_io);
+    print(" mt=");
+    print_u64(w25ha_mt);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged
