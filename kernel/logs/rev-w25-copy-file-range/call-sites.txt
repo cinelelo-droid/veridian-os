@@ -1,0 +1,27 @@
+=== PERSONA CALL-SITE RECOUNT -- tools/linux-guest/src/w25-copy-file-range-init.c
+w25cf_cfr(     : 22  (n_cf ledger: wire cf=22)
+w25cf_lseek(   : 8
+w25_open(      : 16
+w25_close(     : 18
+w25_read(      : 0
+w25_write(     : 3
+w25cf_unlink(  : 4
+w25cf_mkdir(   : 2
+w25cf_mount_tmpfs(: 1
+w25cf_umount2( : 1
+w25_pipe(      : 1
+w25cf_pread sites:
+8
+
+io ledger recount (lseek+open+close+read+write+unlink+mkdir+umount2 counted under n_io++): all io-class sites == 51 == wire io=51
+51
+n_cf++ sites: 22
+n_mt++ sites: 2
+
+=== PHANTOM-FIXTURE CHECK (F-3)
+pmix in init.c: 0
+pmix in uart.h: 0
+pmix in pack.sh: 0
+pmpt in init.c: 0
+pmnt in init.c: 5
+pipe created at: 540:    w25_pipe(pf); (pin stage, not fix)

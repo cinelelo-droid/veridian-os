@@ -1,0 +1,140 @@
+# rev-w25-copy-file-range -- hostile independent review of
+# w25-copy-file-range (merged at c2af6b0d6 onto
+# wave1/integration; parents d866f50de integration side and
+# 322944675 the lane union tip; lane content commit
+# 53b271b04 on 58a78787d + union e7adc5cfe + re-arm
+# 322944675). Sidecar file: the solo-integration convention
+# is a cmd.txt per lane -- this records what was re-derived
+# and the gate read-outs.
+
+TIMESTAMP: 2026-10-07 UTC (hostile re-derivation + paired suite)
+RUNNER:    local paired r01a-host suite (merge-P1 base vs
+           review tip HEAD)
+BASE:      d866f50de (the reviewed merge's first parent ==
+           this lane's suite base; detached worktree
+           /home/ubuntu/repos/veridian-os-revw25cf-base,
+           CARGO_TARGET_DIR=/tmp/w25cf-base-tgt)
+HEAD:      review/w25-copy-file-range tip (worktree
+           /home/ubuntu/repos/veridian-os-revw25cf,
+           CARGO_TARGET_DIR=/tmp/w25cf-head-tgt)
+LANE:      w25-copy-file-range-rev
+PR BASE:   wave1/integration
+VERDICT:   REVISE -- 0C/0M/0m/4nn; four record-surface nits.
+           F-W25CF-REV-1 (nn) -- "the w25 family's FIRST
+           six-argument door" (doc :23-26, TRACK-U :1423,
+           sidecar :21, commit 53b271b04, pin header
+           r_w25_copy_file_range.rs:7-8) is falsified by
+           thirteen prior committed *_sc6 persona doors --
+           w25-mmap :71 (Oct 4), splice :71, pt :111,
+           rlimit :139, memfd :78, ipv6 :112 `w25v6_sc6`
+           (Oct 5), process-vm :61 `w25pv_sc6`, ppoll :113,
+           madvise :83, mremap :75, userfaultfd :182,
+           io-uring :119, netlink-route :165 (Oct 6) --
+           plus ext-smp-concurrency's own `sc6` driving
+           mmap(9)+futex(202); several ride real six-arg
+           syscalls (mmap 9, splice 275, sendto 44,
+           recvfrom 45, pselect6 270, process_vm 310/311).
+           The lane's own uart.h:22 names `w25pv_sc6` as
+           the shape's precedent -- the lane knew. True
+           claim: first-as-syscall (nr 326 never called
+           corpus-wide; zero `nr=326` in every prior
+           committed carrier; only a comment mention in
+           w25-sendfile-init.c:353).
+           F-W25CF-REV-2 (nn) -- the ofx record transposes
+           post-call pointer values into pre-call inputs and
+           invents a clamp: doc "from off_in 24, request 40
+           returns 16" vs committed `oi = 8; oo = 4;
+           w25cf_cfr(fi, &oi, fo, &oo, 16, 0)`
+           (init.c:279-281) -- a full len-16 copy, pointers
+           advance to 24/20 (the wire's oi/oo fields); a
+           real off_in=24 len=40 call on a 64B file returns
+           40, not 16 (host-probed).
+           F-W25CF-REV-3 (nn) -- the par record says "the
+           second explicit window: off 48 len 32 into pmix";
+           par is a NULL-offset door (init.c:312-318 lseek
+           48 + cfr NULL-NULL len 4096 -> rc 16 into pdst --
+           THE clamp stage), `pmix` appears in zero
+           committed surfaces (phantom), the mount target
+           is `pmnt` not `pmpt`, and `pipe pf[]` is created
+           at :540 inside pin, not by fix.
+           F-W25CF-REV-4 (nn) -- the neg record says "off_out
+           beyond the inode ceiling -EOVERFLOW"; the persona
+           feeds `oi = -8` -- a negative off_IN -- with
+           oo = 8 (init.c:415-424), the uint64 wrap check
+           (its own comment honest); host probe off_in=-8/-1
+           -> -75 verbatim.
+           Every load-bearing claim otherwise re-derived
+           clean -- merge identity + exact 13-file window +
+           zero production bytes, all 26 mark offsets + wire
+           fields verbatim, census machinery, the 22/51/2
+           persona ledger, emit-after-check, persona+pack
+           rebuilds byte-exact (init cd635a8d.. / cpio
+           6c8a3d04..), the dual-sha stage_span graft honest
+           on BOTH trees, the w18 nr=326 window consistent,
+           host probe field-for-field, impl pins 8/8 green.
+
+HOSTILE METHOD: nothing taken at face value -- every claim
+  re-derived from the committed merged tree, the carrier log
+  re-sliced by line offset, the ELF rebuilt independently on
+  both trees (lane + merged), the host kernel probed for
+  every door semantic (incl. the tmpfs-on-tmpfs EXDEV bound
+  under sudo unshare --mount --map-root-user), the persona
+  recompiled and its call sites recounted, the prior-door
+  census grepped across every committed w25-*-uart.h.
+
+REVIEWED SURFACES (committed tree, never trusted):
+  init/src/loader.rs                              armed-cell clause
+    (base: 3888, limit: 4083; lane clause 175 PT_LOAD =
+    demand 192, band 3888..4080, lane-tip sha f06d3b92;
+    union clause 178 PT_LOAD = demand 195, band re-armed
+    -> 3888..4083, merged-tip sha 22c154eb)
+  tools/linux-guest/src/w25-copy-file-range-init.c  persona
+  tools/linux-guest/src/w25-copy-file-range-uart.h  door ABI
+  tools/linux-guest/pack-w25-copy-file-range-initramfs.sh
+  vmm_smoke/src/linux_leg.rs                      census
+    (dec_field :11357; 29 decls :14508-14538; 26 arms x2
+    sites :20273-20352/:26964-27043; done print :30516
+    after w25tx :30319)
+  kernel/tests/r01a-host/src/r_w25_copy_file_range.rs pins
+  kernel/logs/w25-copy-file-range/carrier-release.*  carrier
+  kernel/logs/solo-integration/w25-copy-file-range.cmd.txt
+  TRACK-U-NATIVE-USERLAND.md:1423                   END row
+  .gitignore:1873-1876                            negations
+
+EXPECTED-RED: the four defect_* pins assert the FIXED state
+  and fail by design until a corr lane or integrator graft
+  lands -- defect_n_w25cf_rev1_first_six_arg_door,
+  defect_n_w25cf_rev2_ofx_inputs_transposed,
+  defect_n_w25cf_rev3_par_fixture_phantoms,
+  defect_n_w25cf_rev4_neg_operand_mislabeled.
+
+PAIRED SUITE (verbatim tails in evidence dir):
+  recipe: cd /tmp && RUST_MIN_STACK=16777216
+          R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<iso>
+          cargo test --manifest-path
+          <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+  base  d866f50de : 11791 passed / 926 failed / 19 ignored
+  head  (merge tip c2af6b0d6): 11749 passed / 976 failed /
+        19 ignored
+  comm  : 52 head-only, 2 base-only -- every head-only is a
+          sanctioned ambient class (armed-literal stage_span
+          supersessions under the 4081->4083 union re-arm,
+          census-machinery line-drift, own-ROW cascade on the
+          TRACK-U +1 END row, merge-cascade bookkeeping);
+          ZERO w25cf-caused failures; both base-only entries
+          (r_rev_w20_pdptr_shadow::zero_unowned_production_bytes,
+          r_rev_w25_sched::impl_bookkeeping_verbatim) are pins
+          HEALED at the merged tip -- correct direction.
+          At review tip the four defect_* pins join head-only
+          red-by-design.
+  (sidecar-vs-measured: the lane's own sidecar recorded
+  54/0 on ITS base-vs-lane-tip pair 58a78787d/53b271b04;
+  the classification holds verbatim at the merged tip.)
+
+CARRIER EVIDENCE CAVEAT (disclosed, integrator-owned, not
+charged): the tip wedge F-IRQ-7 vcpu_kick stalls guests
+before marks; the carrier log was produced under a local
+uncommitted vm.rs experiment. The w25cf verdicts are
+guest-executed copy_file_range results over UART --
+independent of WHEN the backend runs -- and w23's
+due=7036 fires=7036 nmi=1 ipi=1 drains cleanly under it.

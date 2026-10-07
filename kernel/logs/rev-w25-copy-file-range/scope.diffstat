@@ -1,0 +1,41 @@
+=== LANE WINDOW DIFFSTAT -- merge-base 58a78787d..lane-tip 53b271b04
+ .gitignore                                         |      5 +
+ TRACK-U-NATIVE-USERLAND.md                         |      1 +
+ docs/tracku/W25_COPY_FILE_RANGE.md                 |    174 +
+ init/src/loader.rs                                 |      2 +-
+ .../solo-integration/w25-copy-file-range.cmd.txt   |    365 +
+ .../carrier-release.host-smp1-m768.cmd.txt         |     18 +
+ .../carrier-release.host-smp1-m768.log             | 106254 ++++++++++++++++++
+ kernel/tests/r01a-host/src/lib.rs                  |     31 +
+ .../tests/r01a-host/src/r_w25_copy_file_range.rs   |    849 +
+ .../pack-w25-copy-file-range-initramfs.sh          |     95 +
+ tools/linux-guest/src/w25-copy-file-range-init.c   |    772 +
+ tools/linux-guest/src/w25-copy-file-range-uart.h   |    173 +
+ vmm_smoke/src/linux_leg.rs                         |    294 +
+ 13 files changed, 109032 insertions(+), 1 deletion(-)
+
+=== MERGE-SIDE WINDOW -- first-parent d866f50de..merge c2af6b0d6
+ .gitignore                                         |      5 +
+ TRACK-U-NATIVE-USERLAND.md                         |      2 +-
+ docs/tracku/W25_COPY_FILE_RANGE.md                 |    174 +
+ init/src/loader.rs                                 |      2 +-
+ .../solo-integration/w25-copy-file-range.cmd.txt   |    365 +
+ .../carrier-release.host-smp1-m768.cmd.txt         |     18 +
+ .../carrier-release.host-smp1-m768.log             | 106254 ++++++++++++++++++
+ kernel/tests/r01a-host/src/lib.rs                  |     31 +
+ .../tests/r01a-host/src/r_w25_copy_file_range.rs   |    854 +
+ .../pack-w25-copy-file-range-initramfs.sh          |     95 +
+ tools/linux-guest/src/w25-copy-file-range-init.c   |    772 +
+ tools/linux-guest/src/w25-copy-file-range-uart.h   |    173 +
+ vmm_smoke/src/linux_leg.rs                         |    293 +
+ 13 files changed, 109036 insertions(+), 2 deletions(-)
+
+=== UNION RE-ARM -- e7adc5cfe..322944675
+ init/src/loader.rs                                  | 2 +-
+ kernel/tests/r01a-host/src/r_w25_copy_file_range.rs | 9 +++++++--
+ 2 files changed, 8 insertions(+), 3 deletions(-)
+
+kernel/src+shared+libveridian+pm bytes:
+0
+lane-window prod bytes:
+0

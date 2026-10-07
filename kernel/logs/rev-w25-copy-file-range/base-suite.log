@@ -1,0 +1,8 @@
+    r_w9_native_halt_console::tests::evidence_and_bookkeeping
+    r_wave4_corr::tests::kernel_recount_measured
+    r_wave5_corr::tests::kernel_src_recount_at_lane_truth
+    r_wave_a_c6::tests::init_src_file_set_and_loc_final
+
+test result: FAILED. 11791 passed; 926 failed; 19 ignored; 0 measured; 0 filtered out; finished in 1742.93s
+
+error: test failed, to rerun pass `--lib`

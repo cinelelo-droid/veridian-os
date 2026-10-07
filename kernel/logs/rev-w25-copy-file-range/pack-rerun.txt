@@ -1,0 +1,12 @@
+=== PACK REBUILD -- tools/linux-guest/pack-w25-copy-file-range-initramfs.sh verbatim re-run
+recorded (sidecar):
+  init sha256  cd635a8d899a60f9f86d12414894928e4df32fcda9415308e6101335eafc80fe
+  cpio sha256  6c8a3d0492bd8f850bd2f67f81382021a16b8640c198be7227904c1046b55979
+
+re-run:
+dev/console
+dev/null
+dev/ttyS0
+dev/zero
+cd635a8d899a60f9f86d12414894928e4df32fcda9415308e6101335eafc80fe  /home/ubuntu/repos/veridian-os-revw25cf/target/w25-copy-file-range-initramfs/init
+6c8a3d0492bd8f850bd2f67f81382021a16b8640c198be7227904c1046b55979  /tmp/w25cf-pack-verify/initramfs.cpio
