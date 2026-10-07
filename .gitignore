@@ -1976,3 +1976,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/w25-perf-event/.
 !kernel/logs/w25-perf-event/**/*.log
 !kernel/logs/w25-perf-event/**/*.txt
+
+
+# w25-bpf lane evidence dir (carrier log + host probe +
+# paired suite tails) under kernel/logs/w25-bpf/.
+!kernel/logs/w25-bpf/**/*.log
+!kernel/logs/w25-bpf/**/*.txt

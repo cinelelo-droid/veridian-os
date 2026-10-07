@@ -11455,6 +11455,25 @@ fn w25pe_dec_field(line: &str, name: &str) -> u64 {
     v
 }
 
+
+/// W25 (bpf): parse `name=<decimal>` out of a census
+/// mark line (the persona's verbatim ledger fields); 0 when
+/// the field is absent. Same shape as w25mc_dec_field, kept
+/// lane-local so each lane's machinery pins stay independent.
+fn w25bp_dec_field(line: &str, name: &str) -> u64 {
+    let bytes = line.as_bytes();
+    let Some(off) = line.find(name) else {
+        return 0;
+    };
+    let mut v = 0u64;
+    let mut i = off + name.len();
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        v = v * 10 + (bytes[i] - b'0') as u64;
+        i += 1;
+    }
+    v
+}
+
 /// The run leg: returns after the guest halts/shuts down, the bound
 /// trips, or the count of named wedge exits crosses their caps.
 /// F-IRQ-7 (corr-w25-irq-delivery-fixes): the designate-kick's cptr
@@ -14775,6 +14794,30 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     static W25PE_PE: AtomicU64 = AtomicU64::new(0);
     static W25PE_IO: AtomicU64 = AtomicU64::new(0);
     static W25PE_RD: AtomicU64 = AtomicU64::new(0);
+
+
+
+    // W25 (bpf): per-stage census -- one counter per
+    // emitted `w25bp <stage>` mark, plus the cnt ledger's
+    // verbatim bp/cl fields.
+    let mut w25bp_ini = 0u64;
+    let mut w25bp_arr = 0u64;
+    let mut w25bp_ams = 0u64;
+    let mut w25bp_agn = 0u64;
+    let mut w25bp_hsh = 0u64;
+    let mut w25bp_hfl = 0u64;
+    let mut w25bp_pin = 0u64;
+    let mut w25bp_pnf = 0u64;
+    let mut w25bp_pld = 0u64;
+    let mut w25bp_prf = 0u64;
+    let mut w25bp_run = 0u64;
+    let mut w25bp_rfc = 0u64;
+    let mut w25bp_rfm = 0u64;
+    let mut w25bp_cls = 0u64;
+    let mut w25bp_cnt = 0u64;
+    let mut w25bp_all = 0u64;
+    let mut w25bp_bp = 0u64;
+    let mut w25bp_cl = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -20952,6 +20995,56 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25pe all ") {
                                             W25PE_ALL.fetch_add(1, Ordering::Relaxed);
+                                        }
+                                        if uart.line(n).contains("w25bp ini ") {
+                                            w25bp_ini += 1;
+                                        }
+                                        if uart.line(n).contains("w25bp arr ") {
+                                            w25bp_arr += 1;
+                                        }
+                                        if uart.line(n).contains("w25bp ams ") {
+                                            w25bp_ams += 1;
+                                        }
+                                        if uart.line(n).contains("w25bp agn ") {
+                                            w25bp_agn += 1;
+                                        }
+                                        if uart.line(n).contains("w25bp hsh ") {
+                                            w25bp_hsh += 1;
+                                        }
+                                        if uart.line(n).contains("w25bp hfl ") {
+                                            w25bp_hfl += 1;
+                                        }
+                                        if uart.line(n).contains("w25bp pin ") {
+                                            w25bp_pin += 1;
+                                        }
+                                        if uart.line(n).contains("w25bp pnf ") {
+                                            w25bp_pnf += 1;
+                                        }
+                                        if uart.line(n).contains("w25bp pld ") {
+                                            w25bp_pld += 1;
+                                        }
+                                        if uart.line(n).contains("w25bp prf ") {
+                                            w25bp_prf += 1;
+                                        }
+                                        if uart.line(n).contains("w25bp run ") {
+                                            w25bp_run += 1;
+                                        }
+                                        if uart.line(n).contains("w25bp rfc ") {
+                                            w25bp_rfc += 1;
+                                        }
+                                        if uart.line(n).contains("w25bp rfm ") {
+                                            w25bp_rfm += 1;
+                                        }
+                                        if uart.line(n).contains("w25bp cls ") {
+                                            w25bp_cls += 1;
+                                        }
+                                        if uart.line(n).contains("w25bp cnt ") {
+                                            w25bp_cnt += 1;
+                                            w25bp_bp += w25bp_dec_field(uart.line(n), " bp=");
+                                            w25bp_cl += w25bp_dec_field(uart.line(n), " cl=");
+                                        }
+                                        if uart.line(n).contains("w25bp all ") {
+                                            w25bp_all += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -28024,6 +28117,56 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25pe all ") {
             W25PE_ALL.fetch_add(1, Ordering::Relaxed);
         }
+        if uart.line(uart.pending()).contains("w25bp ini ") {
+            w25bp_ini += 1;
+        }
+        if uart.line(uart.pending()).contains("w25bp arr ") {
+            w25bp_arr += 1;
+        }
+        if uart.line(uart.pending()).contains("w25bp ams ") {
+            w25bp_ams += 1;
+        }
+        if uart.line(uart.pending()).contains("w25bp agn ") {
+            w25bp_agn += 1;
+        }
+        if uart.line(uart.pending()).contains("w25bp hsh ") {
+            w25bp_hsh += 1;
+        }
+        if uart.line(uart.pending()).contains("w25bp hfl ") {
+            w25bp_hfl += 1;
+        }
+        if uart.line(uart.pending()).contains("w25bp pin ") {
+            w25bp_pin += 1;
+        }
+        if uart.line(uart.pending()).contains("w25bp pnf ") {
+            w25bp_pnf += 1;
+        }
+        if uart.line(uart.pending()).contains("w25bp pld ") {
+            w25bp_pld += 1;
+        }
+        if uart.line(uart.pending()).contains("w25bp prf ") {
+            w25bp_prf += 1;
+        }
+        if uart.line(uart.pending()).contains("w25bp run ") {
+            w25bp_run += 1;
+        }
+        if uart.line(uart.pending()).contains("w25bp rfc ") {
+            w25bp_rfc += 1;
+        }
+        if uart.line(uart.pending()).contains("w25bp rfm ") {
+            w25bp_rfm += 1;
+        }
+        if uart.line(uart.pending()).contains("w25bp cls ") {
+            w25bp_cls += 1;
+        }
+        if uart.line(uart.pending()).contains("w25bp cnt ") {
+            w25bp_cnt += 1;
+            w25bp_bp += w25bp_dec_field(uart.line(uart.pending()), " bp=");
+            w25bp_cl += w25bp_dec_field(uart.line(uart.pending()), " cl=");
+        }
+        if uart.line(uart.pending()).contains("w25bp all ") {
+            w25bp_all += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -31874,6 +32017,48 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print(" rd=");
     print_u64(W25PE_RD.load(Ordering::Relaxed));
     print("\n");
+
+    // W25 (bpf) census: per-stage mark counts + the persona's
+    // verbatim bp/cl ledger fields. Prints after w25mc done,
+    // still inside the same serial-budget window.
+    print("[vmm_smoke] w25bp done: ini=");
+    print_u64(w25bp_ini);
+    print(" arr=");
+    print_u64(w25bp_arr);
+    print(" ams=");
+    print_u64(w25bp_ams);
+    print(" agn=");
+    print_u64(w25bp_agn);
+    print(" hsh=");
+    print_u64(w25bp_hsh);
+    print(" hfl=");
+    print_u64(w25bp_hfl);
+    print(" pin=");
+    print_u64(w25bp_pin);
+    print(" pnf=");
+    print_u64(w25bp_pnf);
+    print(" pld=");
+    print_u64(w25bp_pld);
+    print(" prf=");
+    print_u64(w25bp_prf);
+    print(" run=");
+    print_u64(w25bp_run);
+    print(" rfc=");
+    print_u64(w25bp_rfc);
+    print(" rfm=");
+    print_u64(w25bp_rfm);
+    print(" cls=");
+    print_u64(w25bp_cls);
+    print(" cnt=");
+    print_u64(w25bp_cnt);
+    print(" all=");
+    print_u64(w25bp_all);
+    print(" bp=");
+    print_u64(w25bp_bp);
+    print(" cl=");
+    print_u64(w25bp_cl);
+    print("\n");
+
 
     // samples, slots, per-nr seen/done/err, the first staged
     // errno-band return a live frame carried (nr=MAX means none

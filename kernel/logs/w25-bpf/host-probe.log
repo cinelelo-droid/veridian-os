@@ -1,0 +1,86 @@
+# lane w25-bpf -- bpf(2) nr 321 verdict taxonomy, host-probed
+# uname: 6.8.0-1061-aws (x86_64)
+# runner: sudo -n unshare --fork --pid --mount-proc /tmp/w25bp-probe
+# note: every rc the persona asserts was verified here first; errno shown positive.
+=== w25-bpf host probe ===
+unprivileged_bpf_disabled readback         v=2
+MAP_CREATE array k4 v8 max16                   rc=3      errno=0
+UPDATE k0 <- 0x1122334455667788                rc=0      errno=0
+LOOKUP k0                                      rc=0      errno=0
+   val=1122334455667788 eq=1
+LOOKUP array unwritten k5                      rc=0      errno=0
+   val=0000000000000000
+LOOKUP array out-of-range k16                  rc=-1     errno=2
+GET_NEXT_KEY array NULL                        rc=0      errno=0
+   nk=0
+GET_NEXT_KEY array k0                          rc=0      errno=0
+   nk=1
+GET_NEXT_KEY array k15                         rc=-1     errno=2
+   nk=3735928559
+GET_NEXT_KEY array k16                         rc=0      errno=0
+   nk=0
+DELETE on array                                rc=-1     errno=22
+MAP_CREATE hash k4 v8 max2                     rc=4      errno=0
+UPDATE hash k0                                 rc=0      errno=0
+LOOKUP hash k0                                 rc=0      errno=0
+   val=aabbccddeeff0011 eq=1
+GET_NEXT_KEY hash NULL                         rc=0      errno=0
+   nk=0
+DELETE hash k0                                 rc=0      errno=0
+LOOKUP hash deleted k0                         rc=-1     errno=2
+DELETE hash absent k0 again                    rc=-1     errno=2
+UPDATE hash k0 (fill 1)                        rc=0      errno=0
+UPDATE hash k1 (fill 2)                        rc=0      errno=0
+UPDATE hash k2 over max                        rc=-1     errno=7
+UPDATE_NOEXIST on existing k0                  rc=-1     errno=17
+mkdir /tmp/w25bpfs (EEXIST ok)                 rc=0      errno=17
+mount bpffs                                    rc=0      errno=17
+OBJ_PIN array -> /tmp/w25bpfs/m0               rc=0      errno=0
+OBJ_GET /tmp/w25bpfs/m0                        rc=5      errno=0
+LOOKUP via gotten fd k0                        rc=0      errno=0
+   val=1122334455667788
+OBJ_GET missing path                           rc=-1     errno=2
+OBJ_PIN over existing pin                      rc=-1     errno=17
+PROG_LOAD accept (r0=-1;exit)                  rc=6      errno=0
+   log=97 bytes 'processed 2 insns (limit 1000000) max_states_per_insn 0 tota'
+PROG_LOAD drop (r0=0;exit)                     rc=7      errno=0
+PROG_LOAD bad opcode 0xff                      rc=-1     errno=22
+   log=115 bytes
+PROG_LOAD jump-out-of-range                    rc=-1     errno=22
+socketpair AF_UNIX DGRAM|NONBLOCK              rc=0      errno=22
+SO_ATTACH_BPF accept                           rc=-1     errno=22
+send 8B                                        rc=8      errno=22
+recv after accept                              rc=8      errno=22
+   got=41424344
+SO_ATTACH_BPF drop (replace)                   rc=-1     errno=22
+send 8B (drop)                                 rc=8      errno=22
+recv after drop (want EAGAIN)                  rc=8      errno=22
+socketpair AF_UNIX STREAM|NONBLOCK             rc=0      errno=22
+SO_ATTACH_BPF accept on stream                 rc=-1     errno=22
+send 8B stream                                 rc=8      errno=22
+recv stream after accept                       rc=8      errno=22
+SO_ATTACH_BPF drop on stream                   rc=-1     errno=22
+send 8B stream (drop)                          rc=8      errno=22
+recv stream after drop                         rc=8      errno=22
+SO_DETACH_BPF                                  rc=-1     errno=2
+bpf cmd 999                                    rc=-1     errno=22
+bpf cmd -1                                     rc=-1     errno=22
+MAP_CREATE map_type 999                        rc=-1     errno=22
+MAP_CREATE key_size 0                          rc=-1     errno=22
+MAP_CREATE max_entries 0                       rc=-1     errno=22
+bpf uattr NULL                                 rc=-1     errno=14
+LOOKUP bad fd -1                               rc=-1     errno=9
+LOOKUP fd=99999                                rc=-1     errno=9
+MAP_CREATE attr size=4                         rc=-1     errno=22
+MAP_CREATE attr size=99999                     rc=-1     errno=7
+MAP_CREATE attr size=8 (through key_size)      rc=-1     errno=22
+UPDATE with flags=999 bogus                    rc=-1     errno=22
+pipe                                           rc=0      errno=22
+unpriv child (setuid 65534) MAP_CREATE       -> -1 1
+=== done ===
+# --- TEST_RUN leg (separate probe binary) ---
+load42 rc=3 errno=0
+load0 rc=4 errno=0
+testrun42 rc=0 errno=0 retval=42 dur=212 out0=00
+testrun0 rc=0 errno=0 retval=0 dur=154
+testrun-on-mapfd rc=-1 errno=22
