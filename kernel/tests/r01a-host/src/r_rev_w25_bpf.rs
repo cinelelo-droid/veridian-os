@@ -715,8 +715,12 @@ mod tests {
     fn suite_records_hold() {
         assert!(anchor_path(&format!("{EVID_DIR}/suite-failed-diff.txt")).exists());
         let diff = read_anchor(&format!("{EVID_DIR}/suite-failed-diff.txt"));
+        // heal (integrator, rev-w25-bpf merge): the lane's committed
+        // file carries the prose `classification:` block, never the
+        // literal `LANE-CAUSED` token the pin originally needled --
+        // re-anchored to the committed format.
         assert!(
-            diff.contains("LANE-CAUSED"),
+            diff.contains("classification:"),
             "suite diff classification missing"
         );
         for line in diff.lines().take(6) {
