@@ -1,0 +1,491 @@
+28027 execve("/usr/bin/timeout", ["timeout", "15", "unshare", "--fork", "--pid", "--mount-proc", "/tmp/w25at-dryrun"], 0x7ffcf5fcbff8 /* 13 vars */) = 0
+28027 brk(NULL)                         = 0x56ae26f1d000
+28027 arch_prctl(0x3001 /* ARCH_??? */, 0x7ffc2a49f7c0) = -1 EINVAL (Invalid argument)
+28027 mmap(NULL, 8192, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0) = 0x765b0e5a0000
+28027 access("/etc/ld.so.preload", R_OK) = -1 ENOENT (No such file or directory)
+28027 openat(AT_FDCWD, "/etc/ld.so.cache", O_RDONLY|O_CLOEXEC) = 3
+28027 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=56936, ...}, AT_EMPTY_PATH) = 0
+28027 mmap(NULL, 56936, PROT_READ, MAP_PRIVATE, 3, 0) = 0x765b0e592000
+28027 close(3)                          = 0
+28027 openat(AT_FDCWD, "/lib/x86_64-linux-gnu/libc.so.6", O_RDONLY|O_CLOEXEC) = 3
+28027 read(3, "\177ELF\2\1\1\3\0\0\0\0\0\0\0\0\3\0>\0\1\0\0\0P\237\2\0\0\0\0\0"..., 832) = 832
+28027 pread64(3, "\6\0\0\0\4\0\0\0@\0\0\0\0\0\0\0@\0\0\0\0\0\0\0@\0\0\0\0\0\0\0"..., 784, 64) = 784
+28027 pread64(3, "\4\0\0\0 \0\0\0\5\0\0\0GNU\0\2\0\0\300\4\0\0\0\3\0\0\0\0\0\0\0"..., 48, 848) = 48
+28027 pread64(3, "\4\0\0\0\24\0\0\0\3\0\0\0GNU\0\"\312\n\203\244\0A\"\343\ni\265\227\276\226\341"..., 68, 896) = 68
+28027 newfstatat(3, "", {st_mode=S_IFREG|0755, st_size=2220400, ...}, AT_EMPTY_PATH) = 0
+28027 pread64(3, "\6\0\0\0\4\0\0\0@\0\0\0\0\0\0\0@\0\0\0\0\0\0\0@\0\0\0\0\0\0\0"..., 784, 64) = 784
+28027 mmap(NULL, 2264656, PROT_READ, MAP_PRIVATE|MAP_DENYWRITE, 3, 0) = 0x765b0e200000
+28027 mprotect(0x765b0e228000, 2023424, PROT_NONE) = 0
+28027 mmap(0x765b0e228000, 1658880, PROT_READ|PROT_EXEC, MAP_PRIVATE|MAP_FIXED|MAP_DENYWRITE, 3, 0x28000) = 0x765b0e228000
+28027 mmap(0x765b0e3bd000, 360448, PROT_READ, MAP_PRIVATE|MAP_FIXED|MAP_DENYWRITE, 3, 0x1bd000) = 0x765b0e3bd000
+28027 mmap(0x765b0e416000, 24576, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_FIXED|MAP_DENYWRITE, 3, 0x215000) = 0x765b0e416000
+28027 mmap(0x765b0e41c000, 52816, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_FIXED|MAP_ANONYMOUS, -1, 0) = 0x765b0e41c000
+28027 close(3)                          = 0
+28027 mmap(NULL, 12288, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0) = 0x765b0e58f000
+28027 arch_prctl(ARCH_SET_FS, 0x765b0e58f740) = 0
+28027 set_tid_address(0x765b0e58fa10)   = 28027
+28027 set_robust_list(0x765b0e58fa20, 24) = 0
+28027 rseq(0x765b0e5900e0, 0x20, 0, 0x53053053) = 0
+28027 mprotect(0x765b0e416000, 16384, PROT_READ) = 0
+28027 mprotect(0x56adee744000, 4096, PROT_READ) = 0
+28027 mprotect(0x765b0e5da000, 8192, PROT_READ) = 0
+28027 prlimit64(0, RLIMIT_STACK, NULL, {rlim_cur=8192*1024, rlim_max=RLIM64_INFINITY}) = 0
+28027 munmap(0x765b0e592000, 56936)     = 0
+28027 getrandom("\xb4\x8a\x1d\xa2\xd1\x96\x79\x26", 8, GRND_NONBLOCK) = 8
+28027 brk(NULL)                         = 0x56ae26f1d000
+28027 brk(0x56ae26f3e000)               = 0x56ae26f3e000
+28027 openat(AT_FDCWD, "/usr/lib/locale/locale-archive", O_RDONLY|O_CLOEXEC) = 3
+28027 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=3048928, ...}, AT_EMPTY_PATH) = 0
+28027 mmap(NULL, 3048928, PROT_READ, MAP_PRIVATE, 3, 0) = 0x765b0de00000
+28027 close(3)                          = 0
+28027 openat(AT_FDCWD, "/usr/share/locale/locale.alias", O_RDONLY|O_CLOEXEC) = 3
+28027 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=2996, ...}, AT_EMPTY_PATH) = 0
+28027 read(3, "# Locale name alias data base.\n#"..., 4096) = 2996
+28027 read(3, "", 4096)                 = 0
+28027 close(3)                          = 0
+28027 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_IDENTIFICATION", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+28027 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_IDENTIFICATION", O_RDONLY|O_CLOEXEC) = 3
+28027 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=258, ...}, AT_EMPTY_PATH) = 0
+28027 mmap(NULL, 258, PROT_READ, MAP_PRIVATE, 3, 0) = 0x765b0e5d9000
+28027 close(3)                          = 0
+28027 openat(AT_FDCWD, "/usr/lib/x86_64-linux-gnu/gconv/gconv-modules.cache", O_RDONLY) = 3
+28027 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=27002, ...}, AT_EMPTY_PATH) = 0
+28027 mmap(NULL, 27002, PROT_READ, MAP_SHARED, 3, 0) = 0x765b0e599000
+28027 close(3)                          = 0
+28027 futex(0x765b0e41ba6c, FUTEX_WAKE_PRIVATE, 2147483647) = 0
+28027 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_MEASUREMENT", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+28027 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MEASUREMENT", O_RDONLY|O_CLOEXEC) = 3
+28027 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=23, ...}, AT_EMPTY_PATH) = 0
+28027 mmap(NULL, 23, PROT_READ, MAP_PRIVATE, 3, 0) = 0x765b0e598000
+28027 close(3)                          = 0
+28027 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_TELEPHONE", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+28027 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_TELEPHONE", O_RDONLY|O_CLOEXEC) = 3
+28027 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=47, ...}, AT_EMPTY_PATH) = 0
+28027 mmap(NULL, 47, PROT_READ, MAP_PRIVATE, 3, 0) = 0x765b0e597000
+28027 close(3)                          = 0
+28027 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_ADDRESS", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+28027 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_ADDRESS", O_RDONLY|O_CLOEXEC) = 3
+28027 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=127, ...}, AT_EMPTY_PATH) = 0
+28027 mmap(NULL, 127, PROT_READ, MAP_PRIVATE, 3, 0) = 0x765b0e596000
+28027 close(3)                          = 0
+28027 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_NAME", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+28027 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_NAME", O_RDONLY|O_CLOEXEC) = 3
+28027 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=62, ...}, AT_EMPTY_PATH) = 0
+28027 mmap(NULL, 62, PROT_READ, MAP_PRIVATE, 3, 0) = 0x765b0e595000
+28027 close(3)                          = 0
+28027 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_PAPER", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+28027 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_PAPER", O_RDONLY|O_CLOEXEC) = 3
+28027 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=34, ...}, AT_EMPTY_PATH) = 0
+28027 mmap(NULL, 34, PROT_READ, MAP_PRIVATE, 3, 0) = 0x765b0e594000
+28027 close(3)                          = 0
+28027 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_MESSAGES", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+28027 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MESSAGES", O_RDONLY|O_CLOEXEC) = 3
+28027 newfstatat(3, "", {st_mode=S_IFDIR|0755, st_size=4096, ...}, AT_EMPTY_PATH) = 0
+28027 close(3)                          = 0
+28027 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MESSAGES/SYS_LC_MESSAGES", O_RDONLY|O_CLOEXEC) = 3
+28027 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=48, ...}, AT_EMPTY_PATH) = 0
+28027 mmap(NULL, 48, PROT_READ, MAP_PRIVATE, 3, 0) = 0x765b0e593000
+28027 close(3)                          = 0
+28027 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_MONETARY", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+28027 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MONETARY", O_RDONLY|O_CLOEXEC) = 3
+28027 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=270, ...}, AT_EMPTY_PATH) = 0
+28027 mmap(NULL, 270, PROT_READ, MAP_PRIVATE, 3, 0) = 0x765b0e592000
+28027 close(3)                          = 0
+28027 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_COLLATE", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+28027 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_COLLATE", O_RDONLY|O_CLOEXEC) = 3
+28027 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=1406, ...}, AT_EMPTY_PATH) = 0
+28027 mmap(NULL, 1406, PROT_READ, MAP_PRIVATE, 3, 0) = 0x765b0e58e000
+28027 close(3)                          = 0
+28027 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_TIME", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+28027 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_TIME", O_RDONLY|O_CLOEXEC) = 3
+28027 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=3360, ...}, AT_EMPTY_PATH) = 0
+28027 mmap(NULL, 3360, PROT_READ, MAP_PRIVATE, 3, 0) = 0x765b0e58d000
+28027 close(3)                          = 0
+28027 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_NUMERIC", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+28027 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_NUMERIC", O_RDONLY|O_CLOEXEC) = 3
+28027 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=50, ...}, AT_EMPTY_PATH) = 0
+28027 mmap(NULL, 50, PROT_READ, MAP_PRIVATE, 3, 0) = 0x765b0e58c000
+28027 close(3)                          = 0
+28027 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_CTYPE", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+28027 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_CTYPE", O_RDONLY|O_CLOEXEC) = 3
+28027 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=353616, ...}, AT_EMPTY_PATH) = 0
+28027 mmap(NULL, 353616, PROT_READ, MAP_PRIVATE, 3, 0) = 0x765b0e535000
+28027 close(3)                          = 0
+28027 setpgid(0, 0)                     = 0
+28027 rt_sigaction(SIGALRM, {sa_handler=0x56adee740c10, sa_mask=[], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x765b0e242520}, NULL, 8) = 0
+28027 rt_sigaction(SIGINT, {sa_handler=0x56adee740c10, sa_mask=[], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x765b0e242520}, NULL, 8) = 0
+28027 rt_sigaction(SIGQUIT, {sa_handler=0x56adee740c10, sa_mask=[], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x765b0e242520}, NULL, 8) = 0
+28027 rt_sigaction(SIGHUP, {sa_handler=0x56adee740c10, sa_mask=[], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x765b0e242520}, NULL, 8) = 0
+28027 rt_sigaction(SIGTERM, {sa_handler=0x56adee740c10, sa_mask=[], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x765b0e242520}, NULL, 8) = 0
+28027 rt_sigaction(SIGTERM, {sa_handler=0x56adee740c10, sa_mask=[], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x765b0e242520}, NULL, 8) = 0
+28027 rt_sigaction(SIGTTIN, {sa_handler=SIG_IGN, sa_mask=[TTIN], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x765b0e242520}, {sa_handler=SIG_DFL, sa_mask=[], sa_flags=0}, 8) = 0
+28027 rt_sigaction(SIGTTOU, {sa_handler=SIG_IGN, sa_mask=[TTOU], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x765b0e242520}, {sa_handler=SIG_DFL, sa_mask=[], sa_flags=0}, 8) = 0
+28027 rt_sigaction(SIGCHLD, {sa_handler=0x56adee73e260, sa_mask=[], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x765b0e242520}, NULL, 8) = 0
+28027 rt_sigprocmask(SIG_UNBLOCK, [CHLD], NULL, 8) = 0
+28027 clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x765b0e58fa10) = 28028
+28028 set_robust_list(0x765b0e58fa20, 24 <unfinished ...>
+28027 rt_sigprocmask(SIG_UNBLOCK, [ALRM],  <unfinished ...>
+28028 <... set_robust_list resumed>)    = 0
+28027 <... rt_sigprocmask resumed>NULL, 8) = 0
+28027 timer_create(CLOCK_REALTIME, {sigev_signo=SIGALRM, sigev_notify=SIGEV_SIGNAL},  <unfinished ...>
+28028 rt_sigaction(SIGTTIN, {sa_handler=SIG_DFL, sa_mask=[TTIN], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x765b0e242520},  <unfinished ...>
+28027 <... timer_create resumed>[0])    = 0
+28028 <... rt_sigaction resumed>{sa_handler=SIG_IGN, sa_mask=[TTIN], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x765b0e242520}, 8) = 0
+28027 timer_settime(0, 0, {it_interval={tv_sec=0, tv_nsec=0}, it_value={tv_sec=15, tv_nsec=0}},  <unfinished ...>
+28028 rt_sigaction(SIGTTOU, {sa_handler=SIG_DFL, sa_mask=[TTOU], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x765b0e242520},  <unfinished ...>
+28027 <... timer_settime resumed>NULL)  = 0
+28028 <... rt_sigaction resumed>{sa_handler=SIG_IGN, sa_mask=[TTOU], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x765b0e242520}, 8) = 0
+28027 rt_sigprocmask(SIG_BLOCK, [HUP INT QUIT ALRM TERM CHLD], [], 8) = 0
+28028 execve("/usr/local/sbin/unshare", ["unshare", "--fork", "--pid", "--mount-proc", "/tmp/w25at-dryrun"], 0x7ffc2a49f9c8 /* 13 vars */ <unfinished ...>
+28027 wait4(28028, 0x7ffc2a49f6f8, WNOHANG, NULL) = 0
+28028 <... execve resumed>)             = -1 ENOENT (No such file or directory)
+28027 rt_sigsuspend([], 8 <unfinished ...>
+28028 execve("/usr/local/bin/unshare", ["unshare", "--fork", "--pid", "--mount-proc", "/tmp/w25at-dryrun"], 0x7ffc2a49f9c8 /* 13 vars */) = -1 ENOENT (No such file or directory)
+28028 execve("/usr/sbin/unshare", ["unshare", "--fork", "--pid", "--mount-proc", "/tmp/w25at-dryrun"], 0x7ffc2a49f9c8 /* 13 vars */) = -1 ENOENT (No such file or directory)
+28028 execve("/usr/bin/unshare", ["unshare", "--fork", "--pid", "--mount-proc", "/tmp/w25at-dryrun"], 0x7ffc2a49f9c8 /* 13 vars */) = 0
+28028 brk(NULL)                         = 0x593233942000
+28028 arch_prctl(0x3001 /* ARCH_??? */, 0x7ffc64968520) = -1 EINVAL (Invalid argument)
+28028 mmap(NULL, 8192, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0) = 0x76b4b7328000
+28028 access("/etc/ld.so.preload", R_OK) = -1 ENOENT (No such file or directory)
+28028 openat(AT_FDCWD, "/etc/ld.so.cache", O_RDONLY|O_CLOEXEC) = 3
+28028 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=56936, ...}, AT_EMPTY_PATH) = 0
+28028 mmap(NULL, 56936, PROT_READ, MAP_PRIVATE, 3, 0) = 0x76b4b731a000
+28028 close(3)                          = 0
+28028 openat(AT_FDCWD, "/lib/x86_64-linux-gnu/libc.so.6", O_RDONLY|O_CLOEXEC) = 3
+28028 read(3, "\177ELF\2\1\1\3\0\0\0\0\0\0\0\0\3\0>\0\1\0\0\0P\237\2\0\0\0\0\0"..., 832) = 832
+28028 pread64(3, "\6\0\0\0\4\0\0\0@\0\0\0\0\0\0\0@\0\0\0\0\0\0\0@\0\0\0\0\0\0\0"..., 784, 64) = 784
+28028 pread64(3, "\4\0\0\0 \0\0\0\5\0\0\0GNU\0\2\0\0\300\4\0\0\0\3\0\0\0\0\0\0\0"..., 48, 848) = 48
+28028 pread64(3, "\4\0\0\0\24\0\0\0\3\0\0\0GNU\0\"\312\n\203\244\0A\"\343\ni\265\227\276\226\341"..., 68, 896) = 68
+28028 newfstatat(3, "", {st_mode=S_IFREG|0755, st_size=2220400, ...}, AT_EMPTY_PATH) = 0
+28028 pread64(3, "\6\0\0\0\4\0\0\0@\0\0\0\0\0\0\0@\0\0\0\0\0\0\0@\0\0\0\0\0\0\0"..., 784, 64) = 784
+28028 mmap(NULL, 2264656, PROT_READ, MAP_PRIVATE|MAP_DENYWRITE, 3, 0) = 0x76b4b7000000
+28028 mprotect(0x76b4b7028000, 2023424, PROT_NONE) = 0
+28028 mmap(0x76b4b7028000, 1658880, PROT_READ|PROT_EXEC, MAP_PRIVATE|MAP_FIXED|MAP_DENYWRITE, 3, 0x28000) = 0x76b4b7028000
+28028 mmap(0x76b4b71bd000, 360448, PROT_READ, MAP_PRIVATE|MAP_FIXED|MAP_DENYWRITE, 3, 0x1bd000) = 0x76b4b71bd000
+28028 mmap(0x76b4b7216000, 24576, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_FIXED|MAP_DENYWRITE, 3, 0x215000) = 0x76b4b7216000
+28028 mmap(0x76b4b721c000, 52816, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_FIXED|MAP_ANONYMOUS, -1, 0) = 0x76b4b721c000
+28028 close(3)                          = 0
+28028 mmap(NULL, 12288, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0) = 0x76b4b7317000
+28028 arch_prctl(ARCH_SET_FS, 0x76b4b7317740) = 0
+28028 set_tid_address(0x76b4b7317a10)   = 28028
+28028 set_robust_list(0x76b4b7317a20, 24) = 0
+28028 rseq(0x76b4b73180e0, 0x20, 0, 0x53053053) = 0
+28028 mprotect(0x76b4b7216000, 16384, PROT_READ) = 0
+28028 mprotect(0x59321f1b3000, 4096, PROT_READ) = 0
+28028 mprotect(0x76b4b7362000, 8192, PROT_READ) = 0
+28028 prlimit64(0, RLIMIT_STACK, NULL, {rlim_cur=8192*1024, rlim_max=RLIM64_INFINITY}) = 0
+28028 munmap(0x76b4b731a000, 56936)     = 0
+28028 geteuid()                         = 0
+28028 getegid()                         = 0
+28028 getrandom("\x25\x98\x8f\xa3\x6e\xee\x82\xd9", 8, GRND_NONBLOCK) = 8
+28028 brk(NULL)                         = 0x593233942000
+28028 brk(0x593233963000)               = 0x593233963000
+28028 openat(AT_FDCWD, "/usr/lib/locale/locale-archive", O_RDONLY|O_CLOEXEC) = 3
+28028 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=3048928, ...}, AT_EMPTY_PATH) = 0
+28028 mmap(NULL, 3048928, PROT_READ, MAP_PRIVATE, 3, 0) = 0x76b4b6c00000
+28028 close(3)                          = 0
+28028 openat(AT_FDCWD, "/usr/share/locale/locale.alias", O_RDONLY|O_CLOEXEC) = 3
+28028 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=2996, ...}, AT_EMPTY_PATH) = 0
+28028 read(3, "# Locale name alias data base.\n#"..., 4096) = 2996
+28028 read(3, "", 4096)                 = 0
+28028 close(3)                          = 0
+28028 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_IDENTIFICATION", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+28028 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_IDENTIFICATION", O_RDONLY|O_CLOEXEC) = 3
+28028 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=258, ...}, AT_EMPTY_PATH) = 0
+28028 mmap(NULL, 258, PROT_READ, MAP_PRIVATE, 3, 0) = 0x76b4b7361000
+28028 close(3)                          = 0
+28028 openat(AT_FDCWD, "/usr/lib/x86_64-linux-gnu/gconv/gconv-modules.cache", O_RDONLY) = 3
+28028 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=27002, ...}, AT_EMPTY_PATH) = 0
+28028 mmap(NULL, 27002, PROT_READ, MAP_SHARED, 3, 0) = 0x76b4b7321000
+28028 close(3)                          = 0
+28028 futex(0x76b4b721ba6c, FUTEX_WAKE_PRIVATE, 2147483647) = 0
+28028 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_MEASUREMENT", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+28028 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MEASUREMENT", O_RDONLY|O_CLOEXEC) = 3
+28028 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=23, ...}, AT_EMPTY_PATH) = 0
+28028 mmap(NULL, 23, PROT_READ, MAP_PRIVATE, 3, 0) = 0x76b4b7320000
+28028 close(3)                          = 0
+28028 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_TELEPHONE", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+28028 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_TELEPHONE", O_RDONLY|O_CLOEXEC) = 3
+28028 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=47, ...}, AT_EMPTY_PATH) = 0
+28028 mmap(NULL, 47, PROT_READ, MAP_PRIVATE, 3, 0) = 0x76b4b731f000
+28028 close(3)                          = 0
+28028 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_ADDRESS", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+28028 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_ADDRESS", O_RDONLY|O_CLOEXEC) = 3
+28028 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=127, ...}, AT_EMPTY_PATH) = 0
+28028 mmap(NULL, 127, PROT_READ, MAP_PRIVATE, 3, 0) = 0x76b4b731e000
+28028 close(3)                          = 0
+28028 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_NAME", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+28028 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_NAME", O_RDONLY|O_CLOEXEC) = 3
+28028 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=62, ...}, AT_EMPTY_PATH) = 0
+28028 mmap(NULL, 62, PROT_READ, MAP_PRIVATE, 3, 0) = 0x76b4b731d000
+28028 close(3)                          = 0
+28028 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_PAPER", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+28028 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_PAPER", O_RDONLY|O_CLOEXEC) = 3
+28028 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=34, ...}, AT_EMPTY_PATH) = 0
+28028 mmap(NULL, 34, PROT_READ, MAP_PRIVATE, 3, 0) = 0x76b4b731c000
+28028 close(3)                          = 0
+28028 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_MESSAGES", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+28028 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MESSAGES", O_RDONLY|O_CLOEXEC) = 3
+28028 newfstatat(3, "", {st_mode=S_IFDIR|0755, st_size=4096, ...}, AT_EMPTY_PATH) = 0
+28028 close(3)                          = 0
+28028 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MESSAGES/SYS_LC_MESSAGES", O_RDONLY|O_CLOEXEC) = 3
+28028 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=48, ...}, AT_EMPTY_PATH) = 0
+28028 mmap(NULL, 48, PROT_READ, MAP_PRIVATE, 3, 0) = 0x76b4b731b000
+28028 close(3)                          = 0
+28028 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_MONETARY", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+28028 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MONETARY", O_RDONLY|O_CLOEXEC) = 3
+28028 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=270, ...}, AT_EMPTY_PATH) = 0
+28028 mmap(NULL, 270, PROT_READ, MAP_PRIVATE, 3, 0) = 0x76b4b731a000
+28028 close(3)                          = 0
+28028 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_COLLATE", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+28028 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_COLLATE", O_RDONLY|O_CLOEXEC) = 3
+28028 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=1406, ...}, AT_EMPTY_PATH) = 0
+28028 mmap(NULL, 1406, PROT_READ, MAP_PRIVATE, 3, 0) = 0x76b4b7316000
+28028 close(3)                          = 0
+28028 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_TIME", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+28028 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_TIME", O_RDONLY|O_CLOEXEC) = 3
+28028 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=3360, ...}, AT_EMPTY_PATH) = 0
+28028 mmap(NULL, 3360, PROT_READ, MAP_PRIVATE, 3, 0) = 0x76b4b7315000
+28028 close(3)                          = 0
+28028 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_NUMERIC", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+28028 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_NUMERIC", O_RDONLY|O_CLOEXEC) = 3
+28028 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=50, ...}, AT_EMPTY_PATH) = 0
+28028 mmap(NULL, 50, PROT_READ, MAP_PRIVATE, 3, 0) = 0x76b4b7314000
+28028 close(3)                          = 0
+28028 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_CTYPE", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+28028 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_CTYPE", O_RDONLY|O_CLOEXEC) = 3
+28028 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=353616, ...}, AT_EMPTY_PATH) = 0
+28028 mmap(NULL, 353616, PROT_READ, MAP_PRIVATE, 3, 0) = 0x76b4b72bd000
+28028 close(3)                          = 0
+28028 unshare(CLONE_NEWNS|CLONE_NEWPID) = 0
+28028 rt_sigaction(SIGINT, {sa_handler=SIG_IGN, sa_mask=[INT], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x76b4b7042520}, {sa_handler=SIG_DFL, sa_mask=[], sa_flags=0}, 8) = 0
+28028 rt_sigaction(SIGTERM, {sa_handler=SIG_IGN, sa_mask=[TERM], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x76b4b7042520}, {sa_handler=SIG_DFL, sa_mask=[], sa_flags=0}, 8) = 0
+28028 clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x76b4b7317a10) = 28029
+28028 wait4(28029,  <unfinished ...>
+28029 set_robust_list(0x76b4b7317a20, 24) = 0
+28029 mount("none", "/", NULL, MS_REC|MS_PRIVATE, NULL) = 0
+28029 mount("none", "/proc", NULL, MS_REC|MS_PRIVATE, NULL) = 0
+28029 mount("proc", "/proc", "proc", MS_NOSUID|MS_NODEV|MS_NOEXEC, NULL) = 0
+28029 execve("/tmp/w25at-dryrun", ["/tmp/w25at-dryrun"], 0x7ffc64968718 /* 13 vars */) = 0
+28029 mount("devtmpfs", "/dev", "devtmpfs", 0, NULL) = -1 EBUSY (Device or resource busy)
+28029 mount("proc", "/proc", "proc", 0, NULL) = 0
+28029 mount("sysfs", "/sys", "sysfs", 0, NULL) = -1 EBUSY (Device or resource busy)
+28029 open("/proc/sys/kernel/printk", O_WRONLY) = 3
+28029 write(3, "0", 1)                  = 1
+28029 write(1, "veridian-ldd guest: w25xz printk"..., 43) = 43
+28029 close(3)                          = 0
+28029 open("/dev/ttyS0", O_RDWR|O_NOCTTY|O_NONBLOCK) = 3
+28029 ioctl(3, TCGETS, {B9600 opost -isig -icanon -echo ...}) = 0
+28029 ioctl(3, SNDCTL_TMR_START or TCSETS, {B9600 opost -isig -icanon -echo ...}) = 0
+28029 write(1, "veridian-ldd guest: w25xz echo-o"..., 40) = 40
+28029 close(3)                          = 0
+28029 write(1, "veridian-ldd guest: w25xz mounts"..., 35) = 35
+28029 getpid()                          = 1
+28029 getppid()                         = 0
+28029 getpid()                          = 1
+28029 getppid()                         = 0
+28029 write(1, "veridian-ldd guest: w25at ini pi"..., 53) = 53
+28029 sched_getattr(0, {size=56, sched_policy=SCHED_OTHER, sched_flags=0, sched_nice=10, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=1024}, 56, 0) = 0
+28029 write(1, "veridian-ldd guest: w25at gdf sz"..., 118) = 118
+28029 getpid()                          = 1
+28029 sched_getattr(1, {size=56, sched_policy=SCHED_OTHER, sched_flags=0, sched_nice=10, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=1024}, 56, 0) = 0
+28029 write(1, "veridian-ldd guest: w25at gpz po"..., 46) = 46
+28029 sched_getattr(0, 0x406000, 0, 0)  = -1 EINVAL (Invalid argument)
+28029 write(1, "veridian-ldd guest: w25at gsz rc"..., 42) = 42
+28029 sched_getattr(0, 0x406000, 47, 0) = -1 EINVAL (Invalid argument)
+28029 write(1, "veridian-ldd guest: w25at gsn rc"..., 42) = 42
+28029 sched_getattr(0, {size=48, sched_policy=SCHED_OTHER, sched_flags=0, sched_nice=10, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0}, 48, 0) = 0
+28029 write(1, "veridian-ldd guest: w25at gs4 sz"..., 46) = 46
+28029 sched_getattr(0, {size=56, sched_policy=SCHED_OTHER, sched_flags=0, sched_nice=10, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=1024}, 4096, 0) = 0
+28029 write(1, "veridian-ldd guest: w25at gsg rc"..., 40) = 40
+28029 sched_getattr(0, 0x406000, 4104, 0) = -1 EINVAL (Invalid argument)
+28029 write(1, "veridian-ldd guest: w25at gsb rc"..., 42) = 42
+28029 sched_getattr(0, 0x406000, 56, 1) = -1 EINVAL (Invalid argument)
+28029 write(1, "veridian-ldd guest: w25at gfl rc"..., 42) = 42
+28029 sched_getattr(0, 0x406000, 56, 8) = -1 EINVAL (Invalid argument)
+28029 write(1, "veridian-ldd guest: w25at gfk rc"..., 42) = 42
+28029 sched_getattr(0, 0x1, 56, 0)      = -1 EFAULT (Bad address)
+28029 write(1, "veridian-ldd guest: w25at gft rc"..., 42) = 42
+28029 sched_getattr(2147483647, 0x406000, 56, 0) = -1 ESRCH (No such process)
+28029 write(1, "veridian-ldd guest: w25at gpd rc"..., 41) = 41
+28029 sched_getattr(-1, 0x406000, 56, 0) = -1 EINVAL (Invalid argument)
+28029 write(1, "veridian-ldd guest: w25at gpn rc"..., 42) = 42
+28029 sched_setattr(0, {size=56, sched_policy=SCHED_OTHER, sched_flags=0, sched_nice=0, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=0}, 0) = 0
+28029 sched_getattr(0, {size=56, sched_policy=SCHED_OTHER, sched_flags=0, sched_nice=0, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=1024}, 56, 0) = 0
+28029 write(1, "veridian-ldd guest: w25at sot rb"..., 52) = 52
+28029 sched_setattr(0, {size=56, sched_policy=SCHED_OTHER, sched_flags=0, sched_nice=5, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=0}, 0) = 0
+28029 sched_getattr(0, {size=56, sched_policy=SCHED_OTHER, sched_flags=0, sched_nice=5, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=1024}, 56, 0) = 0
+28029 write(1, "veridian-ldd guest: w25at sni rb"..., 46) = 46
+28029 sched_setattr(0, {size=56, sched_policy=SCHED_OTHER, sched_flags=0, sched_nice=-5, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=0}, 0) = 0
+28029 sched_getattr(0, {size=56, sched_policy=SCHED_OTHER, sched_flags=0, sched_nice=-5, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=1024}, 56, 0) = 0
+28029 write(1, "veridian-ldd guest: w25at snr rb"..., 47) = 47
+28029 sched_setattr(0, {size=56, sched_policy=SCHED_OTHER, sched_flags=0, sched_nice=20, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=0}, 0) = 0
+28029 sched_getattr(0, {size=56, sched_policy=SCHED_OTHER, sched_flags=0, sched_nice=19, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=1024}, 56, 0) = 0
+28029 write(1, "veridian-ldd guest: w25at sne rb"..., 47) = 47
+28029 sched_setattr(0, {size=56, sched_policy=SCHED_OTHER, sched_flags=0, sched_nice=-21, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=0}, 0) = 0
+28029 sched_getattr(0, {size=56, sched_policy=SCHED_OTHER, sched_flags=0, sched_nice=-20, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=1024}, 56, 0) = 0
+28029 write(1, "veridian-ldd guest: w25at snl rb"..., 48) = 48
+28029 sched_setattr(0, {size=56, sched_policy=SCHED_BATCH, sched_flags=0, sched_nice=0, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=0}, 0) = 0
+28029 sched_getattr(0, {size=56, sched_policy=SCHED_BATCH, sched_flags=0, sched_nice=0, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=1024}, 56, 0) = 0
+28029 write(1, "veridian-ldd guest: w25at sbt po"..., 46) = 46
+28029 sched_setattr(0, {size=56, sched_policy=SCHED_IDLE, sched_flags=0, sched_nice=0, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=0}, 0) = 0
+28029 sched_getattr(0, {size=56, sched_policy=SCHED_IDLE, sched_flags=0, sched_nice=0, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=1024}, 56, 0) = 0
+28029 write(1, "veridian-ldd guest: w25at sid po"..., 46) = 46
+28029 sched_setattr(0, {size=56, sched_policy=SCHED_IDLE, sched_flags=0, sched_nice=-7, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=0}, 0) = 0
+28029 sched_getattr(0, {size=56, sched_policy=SCHED_IDLE, sched_flags=0, sched_nice=0, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=1024}, 56, 0) = 0
+28029 write(1, "veridian-ldd guest: w25at sim rb"..., 46) = 46
+28029 sched_setattr(0, {size=56, sched_policy=SCHED_OTHER, sched_flags=0, sched_nice=0, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=0}, 0) = 0
+28029 sched_getattr(0, {size=56, sched_policy=SCHED_OTHER, sched_flags=0, sched_nice=0, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=1024}, 56, 0) = 0
+28029 write(1, "veridian-ldd guest: w25at sor po"..., 46) = 46
+28029 sched_setattr(0, {size=56, sched_policy=SCHED_FIFO, sched_flags=0, sched_nice=0, sched_priority=7, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=0}, 0) = 0
+28029 sched_getattr(0, {size=56, sched_policy=SCHED_FIFO, sched_flags=0, sched_nice=0, sched_priority=7, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=1024, sched_util_max=1024}, 56, 0) = 0
+28029 write(1, "veridian-ldd guest: w25at sfr po"..., 62) = 62
+28029 sched_setattr(0, {size=56, sched_policy=SCHED_RR, sched_flags=0, sched_nice=0, sched_priority=3, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=0}, 0) = 0
+28029 sched_getattr(0, {size=56, sched_policy=SCHED_RR, sched_flags=0, sched_nice=0, sched_priority=3, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=1024, sched_util_max=1024}, 56, 0) = 0
+28029 write(1, "veridian-ldd guest: w25at srr po"..., 53) = 53
+28029 sched_setattr(0, {size=56, sched_policy=SCHED_OTHER, sched_flags=0, sched_nice=0, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=0}, 0) = 0
+28029 sched_getattr(0, {size=56, sched_policy=SCHED_OTHER, sched_flags=0, sched_nice=0, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=1024}, 56, 0) = 0
+28029 write(1, "veridian-ldd guest: w25at sro po"..., 46) = 46
+28029 sched_setattr(0, {size=56, sched_policy=SCHED_FIFO, sched_flags=0, sched_nice=0, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=0}, 0) = -1 EINVAL (Invalid argument)
+28029 write(1, "veridian-ldd guest: w25at sfz rc"..., 42) = 42
+28029 sched_setattr(0, {size=56, sched_policy=SCHED_FIFO, sched_flags=0, sched_nice=0, sched_priority=100, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=0}, 0) = -1 EINVAL (Invalid argument)
+28029 write(1, "veridian-ldd guest: w25at sfx rc"..., 42) = 42
+28029 sched_setattr(0, {size=56, sched_policy=SCHED_OTHER, sched_flags=0, sched_nice=0, sched_priority=7, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=0}, 0) = -1 EINVAL (Invalid argument)
+28029 write(1, "veridian-ldd guest: w25at sfo rc"..., 42) = 42
+28029 sched_setattr(0, {size=56, sched_policy=SCHED_IDLE, sched_flags=0, sched_nice=0, sched_priority=1, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=0}, 0) = -1 EINVAL (Invalid argument)
+28029 write(1, "veridian-ldd guest: w25at sip rc"..., 42) = 42
+28029 sched_setattr(0, {size=56, sched_policy=SCHED_ISO, sched_flags=0, sched_nice=0, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=0}, 0) = -1 EINVAL (Invalid argument)
+28029 write(1, "veridian-ldd guest: w25at sp4 rc"..., 42) = 42
+28029 sched_setattr(0, {size=56, sched_policy=0x7 /* SCHED_??? */, sched_flags=0, sched_nice=0, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=0}, 0) = -1 EINVAL (Invalid argument)
+28029 write(1, "veridian-ldd guest: w25at sp7 rc"..., 42) = 42
+28029 sched_setattr(0, {size=56, sched_policy=0xffffffff /* SCHED_??? */, sched_flags=0, sched_nice=0, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=0}, 0) = -1 EINVAL (Invalid argument)
+28029 write(1, "veridian-ldd guest: w25at spn rc"..., 42) = 42
+28029 sched_setattr(0, {size=56, sched_policy=SCHED_DEADLINE, sched_flags=0, sched_nice=0, sched_priority=0, sched_runtime=10000000, sched_deadline=30000000, sched_period=30000000, sched_util_min=0, sched_util_max=0}, 0) = 0
+28029 write(1, "veridian-ldd guest: w25at dlf dl"..., 45) = 45
+28029 sched_getattr(0, {size=56, sched_policy=SCHED_DEADLINE, sched_flags=0, sched_nice=0, sched_priority=0, sched_runtime=10000000, sched_deadline=30000000, sched_period=30000000, sched_util_min=1024, sched_util_max=1024}, 56, 0) = 0
+28029 write(1, "veridian-ldd guest: w25at dlr po"..., 58) = 58
+28029 sched_setattr(0, {size=56, sched_policy=SCHED_DEADLINE, sched_flags=0, sched_nice=0, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=0}, 0) = -1 EINVAL (Invalid argument)
+28029 write(1, "veridian-ldd guest: w25at dlz rc"..., 42) = 42
+28029 sched_setattr(0, {size=56, sched_policy=SCHED_DEADLINE, sched_flags=0, sched_nice=0, sched_priority=0, sched_runtime=20000000, sched_deadline=10000000, sched_period=10000000, sched_util_min=0, sched_util_max=0}, 0) = -1 EINVAL (Invalid argument)
+28029 write(1, "veridian-ldd guest: w25at dli rc"..., 42) = 42
+28029 sched_setattr(0, {size=56, sched_policy=SCHED_DEADLINE, sched_flags=0, sched_nice=0, sched_priority=0, sched_runtime=5000000, sched_deadline=30000000, sched_period=10000000, sched_util_min=0, sched_util_max=0}, 0) = -1 EINVAL (Invalid argument)
+28029 write(1, "veridian-ldd guest: w25at dlp rc"..., 42) = 42
+28029 sched_setattr(0, {size=56, sched_policy=SCHED_DEADLINE, sched_flags=0, sched_nice=0, sched_priority=1, sched_runtime=10000000, sched_deadline=30000000, sched_period=30000000, sched_util_min=0, sched_util_max=0}, 0) = -1 EINVAL (Invalid argument)
+28029 write(1, "veridian-ldd guest: w25at dpo rc"..., 42) = 42
+28029 sched_setattr(0, {size=56, sched_policy=SCHED_OTHER, sched_flags=0, sched_nice=0, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=0}, 0) = 0
+28029 sched_getattr(0, {size=56, sched_policy=SCHED_OTHER, sched_flags=0, sched_nice=0, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=1024}, 56, 0) = 0
+28029 write(1, "veridian-ldd guest: w25at drn po"..., 46) = 46
+28029 sched_setattr(0, {size=56, sched_policy=SCHED_OTHER, sched_flags=SCHED_FLAG_RESET_ON_FORK, sched_nice=-5, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=0}, 0) = 0
+28029 write(1, "veridian-ldd guest: w25at rof rc"..., 40) = 40
+28029 pipe([3, 4])                      = 0
+28029 fork()                            = 2
+28030 sched_getattr(0,  <unfinished ...>
+28029 read(3,  <unfinished ...>
+28030 <... sched_getattr resumed>{size=56, sched_policy=SCHED_OTHER, sched_flags=0, sched_nice=0, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=1024}, 56, 0) = 0
+28030 write(4, "\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 32) = 32
+28029 <... read resumed>"\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 32) = 32
+28030 exit_group(0)                     = ?
+28030 +++ exited with 0 +++
+28029 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=2, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+28029 wait4(2, [{WIFEXITED(s) && WEXITSTATUS(s) == 0}], 0, NULL) = 2
+28029 write(1, "veridian-ldd guest: w25at inh pi"..., 82) = 82
+28029 pipe([5, 6])                      = 0
+28029 fork( <unfinished ...>
+28031 read(5,  <unfinished ...>
+28029 <... fork resumed>)               = 3
+28029 sched_getattr(3, {size=56, sched_policy=SCHED_OTHER, sched_flags=0, sched_nice=0, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=1024}, 56, 0) = 0
+28029 write(1, "veridian-ldd guest: w25at xpg pi"..., 52) = 52
+28029 sched_setattr(3, {size=56, sched_policy=SCHED_IDLE, sched_flags=0, sched_nice=0, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=0}, 0) = 0
+28029 write(1, "veridian-ldd guest: w25at xps rc"..., 40) = 40
+28029 sched_getattr(3, {size=56, sched_policy=SCHED_IDLE, sched_flags=0, sched_nice=0, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=1024}, 56, 0) = 0
+28029 write(1, "veridian-ldd guest: w25at xpr po"..., 46) = 46
+28029 write(6, "g", 1 <unfinished ...>
+28031 <... read resumed>"g", 1)         = 1
+28029 <... write resumed>)              = 1
+28031 exit_group(0)                     = ?
+28031 +++ exited with 0 +++
+28029 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=3, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+28029 wait4(3, [{WIFEXITED(s) && WEXITSTATUS(s) == 0}], 0, NULL) = 3
+28029 sched_getattr(3, 0x406000, 56, 0) = -1 ESRCH (No such process)
+28029 sched_setattr(3, {size=56, sched_policy=SCHED_IDLE, sched_flags=0, sched_nice=0, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=0}, 0) = -1 ESRCH (No such process)
+28029 write(1, "veridian-ldd guest: w25at esr w="..., 53) = 53
+28029 sched_setattr(-1, {size=56, sched_policy=SCHED_OTHER, sched_flags=0, sched_nice=0, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=0}, 0) = -1 EINVAL (Invalid argument)
+28029 write(1, "veridian-ldd guest: w25at spd rc"..., 42) = 42
+28029 sched_setattr(0, {size=56, sched_policy=SCHED_OTHER, sched_flags=0x10000 /* SCHED_FLAG_??? */, sched_nice=0, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=0}, 0) = -1 EINVAL (Invalid argument)
+28029 write(1, "veridian-ldd guest: w25at efl rc"..., 42) = 42
+28029 sched_setattr(0, {size=56, sched_flags=SCHED_FLAG_KEEP_POLICY, sched_nice=7, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=0}, 0) = 0
+28029 sched_getattr(0, {size=56, sched_policy=SCHED_OTHER, sched_flags=SCHED_FLAG_RESET_ON_FORK, sched_nice=7, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=1024}, 56, 0) = 0
+28029 write(1, "veridian-ldd guest: w25at ekp po"..., 52) = 52
+28029 sched_setattr(0, {size=56, sched_flags=SCHED_FLAG_KEEP_PARAMS, sched_util_min=0, sched_util_max=0}, 0) = 0
+28029 sched_getattr(0, {size=56, sched_policy=SCHED_OTHER, sched_flags=0, sched_nice=7, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=1024}, 56, 0) = 0
+28029 write(1, "veridian-ldd guest: w25at ekm po"..., 52) = 52
+28029 sched_setattr(0, {size=56, sched_flags=SCHED_FLAG_KEEP_POLICY|SCHED_FLAG_KEEP_PARAMS, sched_util_min=0, sched_util_max=0}, 0) = 0
+28029 sched_getattr(0, {size=56, sched_policy=SCHED_OTHER, sched_flags=0, sched_nice=7, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=1024}, 56, 0) = 0
+28029 write(1, "veridian-ldd guest: w25at ekb po"..., 46) = 46
+28029 sched_setattr(0, {size=56, sched_policy=SCHED_OTHER, sched_flags=SCHED_FLAG_RECLAIM, sched_nice=0, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=0}, 0) = 0
+28029 write(1, "veridian-ldd guest: w25at erc rc"..., 40) = 40
+28029 sched_setattr(0, {size=56, sched_policy=SCHED_OTHER, sched_flags=SCHED_FLAG_DL_OVERRUN, sched_nice=0, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=0}, 0) = 0
+28029 write(1, "veridian-ldd guest: w25at edo rc"..., 40) = 40
+28029 sched_setattr(0, {size=56, sched_policy=SCHED_OTHER, sched_flags=SCHED_FLAG_UTIL_CLAMP_MIN|SCHED_FLAG_UTIL_CLAMP_MAX, sched_nice=0, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=100, sched_util_max=900}, 0) = 0
+28029 write(1, "veridian-ldd guest: w25at ucf uc"..., 45) = 45
+28029 sched_getattr(0, {size=56, sched_policy=SCHED_OTHER, sched_flags=0, sched_nice=0, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=100, sched_util_max=900}, 56, 0) = 0
+28029 write(1, "veridian-ldd guest: w25at ucr um"..., 56) = 56
+28029 sched_setattr(0, {size=56, sched_policy=SCHED_OTHER, sched_flags=SCHED_FLAG_UTIL_CLAMP_MIN|SCHED_FLAG_UTIL_CLAMP_MAX, sched_nice=0, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=1024}, 0) = 0
+28029 write(1, "veridian-ldd guest: w25at uc0 rc"..., 40) = 40
+28029 sched_setattr(0, {size=56, sched_policy=SCHED_OTHER, sched_flags=SCHED_FLAG_UTIL_CLAMP_MIN|SCHED_FLAG_UTIL_CLAMP_MAX, sched_nice=0, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=900, sched_util_max=100}, 0) = -1 EINVAL (Invalid argument)
+28029 write(1, "veridian-ldd guest: w25at uci rc"..., 42) = 42
+28029 sched_setattr(0, {size=0, sched_policy=SCHED_OTHER, sched_flags=0, sched_nice=0, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0}, 0) = 0
+28029 write(1, "veridian-ldd guest: w25at esz rc"..., 40) = 40
+28029 sched_setattr(0, {size=47} => {size=56}, 0) = -1 E2BIG (Argument list too long)
+28029 write(1, "veridian-ldd guest: w25at es1 rc"..., 41) = 41
+28029 sched_setattr(0, {size=4104, sched_policy=SCHED_OTHER, sched_flags=0, sched_nice=0, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=0, ...} => {size=56}, 0) = -1 E2BIG (Argument list too long)
+28029 write(1, "veridian-ldd guest: w25at esb rc"..., 41) = 41
+28029 sched_setattr(0, {size=64, sched_policy=SCHED_OTHER, sched_flags=0, sched_nice=0, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=0, ...}, 0) = 0
+28029 write(1, "veridian-ldd guest: w25at ebt rc"..., 40) = 40
+28029 sched_setattr(0, {size=64, sched_policy=SCHED_OTHER, sched_flags=0, sched_nice=0, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=0, ...} => {size=56}, 0) = -1 E2BIG (Argument list too long)
+28029 write(1, "veridian-ldd guest: w25at ebz rc"..., 41) = 41
+28029 sched_setattr(0, 0x1, 0)          = -1 EFAULT (Bad address)
+28029 sched_getattr(0, 0x1, 56, 0)      = -1 EFAULT (Bad address)
+28029 write(1, "veridian-ldd guest: w25at eft sr"..., 51) = 51
+28029 sched_setattr(0, {size=56, sched_policy=SCHED_OTHER, sched_flags=0, sched_nice=0, sched_priority=0, sched_runtime=0, sched_deadline=0, sched_period=0, sched_util_min=0, sched_util_max=0}, 1) = -1 EINVAL (Invalid argument)
+28029 sched_getattr(0, 0x406000, 56, 1) = -1 EINVAL (Invalid argument)
+28029 write(1, "veridian-ldd guest: w25at sfa sr"..., 51) = 51
+28029 close(5)                          = 0
+28029 close(6)                          = 0
+28029 close(3)                          = 0
+28029 close(4)                          = 0
+28029 write(1, "veridian-ldd guest: w25at cls u="..., 39) = 39
+28029 write(1, "veridian-ldd guest: w25at cnt sa"..., 58) = 58
+28029 write(1, "veridian-ldd guest: w25at all in"..., 187) = 187
+28029 write(1, "veridian-ldd guest: w25at all+ d"..., 144) = 144
+28029 pause( <unfinished ...>
+28027 <... rt_sigsuspend resumed>)      = ? ERESTARTNOHAND (To be restarted if no handler)
+28027 --- SIGALRM {si_signo=SIGALRM, si_code=SI_TIMER, si_timerid=0, si_overrun=0, si_int=0, si_ptr=NULL} ---
+28027 kill(28028, SIGTERM)              = 0
+28027 rt_sigaction(SIGTERM, {sa_handler=SIG_IGN, sa_mask=[TERM], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x765b0e242520},  <unfinished ...>
+28028 <... wait4 resumed>0x7ffc64968558, 0, NULL) = ? ERESTARTSYS (To be restarted if SA_RESTART is set)
+28027 <... rt_sigaction resumed>{sa_handler=0x56adee740c10, sa_mask=[], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x765b0e242520}, 8) = 0
+28028 --- SIGTERM {si_signo=SIGTERM, si_code=SI_USER, si_pid=28027, si_uid=0} ---
+28027 kill(0, SIGTERM <unfinished ...>
+28028 wait4(28029,  <unfinished ...>
+28027 <... kill resumed>)               = 0
+28027 --- SIGTERM {si_signo=SIGTERM, si_code=SI_USER, si_pid=0, si_uid=0} ---
+28028 <... wait4 resumed>0x7ffc64968558, 0, NULL) = ? ERESTARTSYS (To be restarted if SA_RESTART is set)
+28027 kill(28028, SIGCONT <unfinished ...>
+28028 --- SIGTERM {si_signo=SIGTERM, si_code=SI_USER, si_pid=0, si_uid=0} ---
+28027 <... kill resumed>)               = 0
+28028 wait4(28029,  <unfinished ...>
+28027 rt_sigaction(SIGCONT, {sa_handler=SIG_IGN, sa_mask=[CONT], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x765b0e242520}, {sa_handler=SIG_DFL, sa_mask=[], sa_flags=0}, 8) = 0
+28028 <... wait4 resumed>0x7ffc64968558, 0, NULL) = ? ERESTARTSYS (To be restarted if SA_RESTART is set)
+28027 kill(0, SIGCONT <unfinished ...>
+28029 <... pause resumed>)              = ? ERESTARTNOHAND (To be restarted if no handler)
+28027 <... kill resumed>)               = 0
+28029 --- SIGTERM {si_signo=SIGTERM, si_code=SI_USER, si_pid=0, si_uid=0} ---
+28029 --- SIGCONT {si_signo=SIGCONT, si_code=SI_USER, si_pid=0, si_uid=0} ---
+28029 pause( <unfinished ...>
+28028 --- SIGCONT {si_signo=SIGCONT, si_code=SI_USER, si_pid=28027, si_uid=0} ---
+28028 wait4(28029,  <unfinished ...>
+28027 --- SIGCONT {si_signo=SIGCONT, si_code=SI_USER, si_pid=0, si_uid=0} ---
+28027 rt_sigreturn({mask=[HUP INT QUIT ALRM TERM CHLD]}) = -1 EINTR (Interrupted system call)
+28027 wait4(28028, 0x7ffc2a49f6f8, WNOHANG, NULL) = 0
+28027 rt_sigsuspend([], 8
