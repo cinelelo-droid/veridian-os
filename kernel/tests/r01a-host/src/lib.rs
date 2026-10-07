@@ -12219,6 +12219,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_mremap", /* Re-aim (rev-w25-mremap): review pin mod admitted sorted */
         "r_rev_w25_netlink_route", /* Re-aim (rev-w25-netlink-route): review pin mod admitted sorted */
         "r_rev_w25_openat2", /* Re-aim (rev-w25-openat2): review pin mod admitted sorted */
+        "r_rev_w25_perf_event", /* Re-aim (rev-w25-perf-event): review pin mod admitted sorted */
         "r_rev_w25_posix_mq", /* Re-aim (rev-w25-posix-mq): review pin mod admitted sorted */
         "r_rev_w25_posix_timer", /* Re-aim (rev-w25-posix-timer): review pin mod admitted sorted */
         "r_rev_w25_ppoll", /* Re-aim (rev-w25-ppoll): review pin mod admitted sorted */
@@ -13627,6 +13628,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-openat2 |", /* Re-aim (w25-openat2): this lane's ledger row admitted sorted */
         "| w25-openat2-rev |", /* Re-aim (rev-w25-openat2): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-perf-event |", /* Re-aim (w25-perf-event): this lane's ledger row admitted sorted */
+        "| w25-perf-event-rev |", /* Re-aim (rev-w25-perf-event): review ledger row admitted pair-adjacent to the impl row */
         "| w25-pidfd |", /* Re-aim (w25-pidfd): this lane's ledger row admitted sorted */
         "| w25-posix-mq |", /* Re-aim (w25-posix-mq): this lane's ledger row admitted sorted */
         "| w25-posix-mq-rev |", /* Re-aim (rev-w25-posix-mq): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -27299,3 +27301,24 @@ pub mod r_w25_perf_event;
 // the successor_admits hatch.
 /* Re-aim (w25-bpf): this lane's END decl */
 pub mod r_w25_bpf;
+
+
+
+// rev-w25-perf-event: the hostile independent review of
+// feat/w25-perf-event (merged at 1a721ca83 onto
+// wave1/integration; parents 31e81804e/387e13462; lane
+// merge-base 2801ec324). VERDICT REVISE 0C/0M/0m/7nn --
+// every wire claim re-derived byte-exact; seven
+// record-surface nits (typ/gfb literals, the phantom bad-fd
+// ioctl, the grp-straggler invention, the 9-tests
+// miscount, the leader-fd mmap mislabel, the one-page
+// stage_span over-measure), zero production bytes.
+// Review doc docs/tracku/reviews/w25-perf-event.md;
+// evidence kernel/logs/rev-w25-perf-event/; sidecar
+// kernel/logs/solo-integration/rev-w25-perf-event.cmd.txt;
+// gitignore !kernel/logs/rev-w25-perf-event/**/*.{log,txt}.
+// TRACK-U +1 END row | w25-perf-event-rev |. Decl at END --
+// every prior END-reaching reader carries the
+// successor_admits hatch.
+/* Re-aim (rev-w25-perf-event): this lane's END decl */
+pub mod r_rev_w25_perf_event;

@@ -1,0 +1,195 @@
+rev-w25-perf-event -- review-lane gate tails (verbatim)
+=========================================================
+
+Cut: rev/w25-perf-event off wave1/integration tip
+1a721ca83 -- the merge itself.
+Review target: feat/w25-perf-event merged at 1a721ca83
+(parents 31e81804e integration / 387e13462 lane tip; lane
+merge-base 2801ec324). Verdict REVISE -- 0C/0M/0m/7nn;
+seven defect_* pins asserting FIXED states
+(expected-red until corr); the review authors only its own
+evidence files + pins + bookkeeping -- ZERO
+kernel/src/shared/libveridian/vmm_smoke/init/src/tools
+bytes and zero impl-pin/doc edits.
+
+1) scoped pin suite (own lane, review worktree):
+
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-w25-perf-event \
+    CARGO_TARGET_DIR=/tmp/w25pe-rev-own-tgt \
+    cargo test --manifest-path \
+    /home/ubuntu/repos/veridian-os-rev-w25-perf-event/kernel/tests/r01a-host/Cargo.toml \
+    --lib r_rev_w25_perf_event
+
+  First pass: 14 passed; 9 failed -- the sanctioned
+  self-bootstrap reds (rev_bookkeeping: this sidecar did
+  not exist yet; stage_span_remeasured: elf evidence
+  needle phrasing) plus the 7 expected-red defect_* pins.
+
+  Final: 16 passed; 7 failed; 12926 filtered out --
+  only the 7 expected-red defect_* pins remain red.
+
+2) paired suite comm diff (the merge's own tight pair):
+
+  base: 31e81804e (merge-P1) worktree /tmp/w25pe-rev-base ->
+    /tmp/w25pe-rev-base-target
+  head: 1a721ca83 (the merge) worktree /tmp/w25pe-rev-head ->
+    /tmp/w25pe-rev-head-target
+  invocation per leg:
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<tgt> \
+      cargo test --manifest-path \
+      <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+
+  base: 11966 passed; 933 failed; 19 ignored (1837.60s)
+  head: 11925 passed; 982 failed; 19 ignored (1828.03s)
+
+  comm -3 on LAST `^failures:$` blocks
+  (`^    [a-zA-Z0-9_:]+::`):
+    head-only 50 -- ALL ambient integrator-cascade classes:
+      stage_span re-arm cascade 41 (21 stage_span_reaimed
+        + 16 stage_span_chain_verbatim + 2
+        stage_span_rederived + 2 stage_span_dual_sha_honest
+        -- the union ELF grew, every prior lane's band
+        needle re-arms)
+      merge_identity drift 1
+        (r_rev_w25_mincore::merge_identity_verbatim -- its
+        window needles moved under the new union)
+      defect_* supersession breaks 6
+        (defect_C_w25uf_rev1/defect_C_w25pp_rev1/
+        defect_C_w25fa_rev1_stage_span_under_armed --
+        the armed literal superseded past their recorded
+        heal chains; defect_n_w25xa_rev2_loader_clause_dup,
+        defect_n_w25vl_rev5_tracku_pin_cell_stale,
+        defect_n_w25fs_rev3_graft_mislabels_lane_tip --
+        record-needle drift; all integrator-owned)
+      corr provenance 2
+        (corr_rev4_merged_frame_provenance +
+        corr_rev5_merged_tip_cells)
+    base-only 1:
+      r_rev_w20_pdptr_shadow::tests::
+        zero_unowned_production_bytes -- a heal AT head
+        (the union restored the purity the pin measures;
+        correct direction, not a regression)
+    LANE-CAUSED: ZERO (grep w25pe|w25_perf_event over the
+    comm = 0 hits; the impl lane's 8 r_w25_perf_event pins
+    are green at tip)
+  (Lane's own branch-point comm for comparison: base
+  11945p/932f, head 11893p/992f, 60 head-only / 0
+  base-only -- same ambient classes; different window.)
+
+  Full record: kernel/logs/rev-w25-perf-event/
+  paired-suite-{base,head}.log + failed-{base,head}.txt +
+  headonly-comm.txt
+
+3) stage_span FEATURED union ELF re-measure (both tips):
+
+  RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start
+    -C link-arg=-z -C link-arg=max-page-size=4096
+    -C relocation-model=static -C code-model=small
+    -C link-arg=-static -C link-arg=--no-dynamic-linker"
+  cargo build -p vmm_smoke --target x86_64-unknown-none
+    --release --features w22-virtio-console
+
+  merged tip 1a721ca83 (the review tree):
+    sha256 4ae386ad826b236c3bcbe53b6f4cfebb0e37cdebef74a4bc7f518f4861850d5c
+    == the lane clause's recorded sha, byte-exact
+    185 PT_LOAD (157+17+11) demand 202 under
+    elf_load_pages' own arithmetic -- the clause records
+    186 (157+18+11) demand 203: one-page over-measure,
+    F-W25PE-REV-7. Armed `limit: 4091` still covers the
+    true demand (safe direction, inside fence
+    4091..4096).
+  merge-P1 31e81804e:
+    sha256 87fd4b09a8cc7dba8296550648c79e66a3ca69d4c60b1ff0f277a36903929161
+    183 PT_LOAD (155+17+11) demand 200 == armed 4088
+    == the rev-w25-mincore-recorded union sha (the
+    intervening unions carried zero vmm_smoke bytes --
+    graft-attach masking ruled out)
+
+  Real lane growth: LOAD1 .text +2 pages (155->157);
+  LOAD2 .rodata +320B inside its span (needles/literals);
+  LOAD3 .data +200B inside its span (25 x 8B census
+  statics). The clause's "second LOAD 17 -> 18" never
+  happened.
+
+  Full table: kernel/logs/rev-w25-perf-event/elf-remeasure.txt
+
+4) kernel-semantics re-derivation:
+
+  upstream kernel/events/core.c v6.6 (13,810 lines) + v6.8
+  (13,891 lines) fetched to the box; every persona door
+  re-derived: perf_copy_attr's single -E2BIG for both size
+  bounds (:12054 -- the lane's man-page-divergence claim is
+  TRUE), flags mask -EINVAL :12371, perf_event_alloc's
+  pid=-1/task=NULL cpu gate :11832, perf_fget_light -EBADF
+  :5807, idr miss -ENOENT :11696, swevent bound -ENOENT
+  :9976, _perf_ioctl default -ENOTTY :5931, O_CLOEXEC
+  :12425, group image 1+nr_siblings {value,id} = 40B :5534,
+  data_offset=PAGE_SIZE :6040; v6.8 parity confirmed.
+  Table: kernel/logs/rev-w25-perf-event/kernel-semantics.txt
+
+5) host-probe re-read
+   (kernel/logs/w25-perf-event/host-probe.log,
+   6.8.0-1061-aws, paranoid=4, sudo):
+
+  every guest verdict reproduced on the host kernel; the
+  hwd rc=3 + trc rc=-22 extras recorded context-only (not
+  counted stages -- consistent with the wire ledger); the
+  iocg rc=-9 bad-fd ioctl is probe-only -- the call the
+  lane's DOCS claim the persona folds (it does not:
+  F-W25PE-REV-3); shipped-persona parity run all ok=1.
+
+6) carrier evidence re-derivation:
+
+  kernel/logs/w25-perf-event/carrier-release.host-smp1-m768.log
+    sha256 d2dce679038f7dc767a9470b075ca6aba883732c0982beb9cd0792d13983c754
+    == cmd.txt iter1_log_sha256, byte-exact
+    101,964 lines; w4 run done: exits=17891 (:101846);
+    w25pe done :101956 (22 fields all=1, pe=13 ioc=5
+    rd=5); teardown SYS_PROCESS_EXIT last line :101964;
+    marker_misses=0, exit_status=0; zero `w25pe fail`;
+    zero panic/BUG/Oops; w25xz hush :30187/:31102/:31874.
+  All 22 marks singletons at their recorded offsets in
+  strict wire order; every field decodes verbatim.
+  Slices: kernel/logs/rev-w25-perf-event/evidence-slices.log
+
+7) pack determinism + persona rebuild:
+
+  gcc -static -nostdlib -ffreestanding -fno-stack-protector
+    -fno-pie -no-pie -Os -Wall -Wextra (gcc 11.4.0):
+    init sha256 7289eae5d394a18460ca34e613dd1336723c2884136fbd9eaf1a558b9ad03b98 == recorded
+  pack-w25-perf-event-initramfs.sh rerun:
+    initramfs.cpio sha256 e98cc6ea825c34ae171b069c4d9ae97183c0152b6b3d380b289d458b450047e8 == recorded
+  Both byte-exact.
+
+8) nr-298 firsts:
+
+  git grep -l perf_event_open 2801ec324 -> empty (zero
+  base-tree callers); at the lane tip only this lane's
+  files match.
+
+9) abi-freeze:
+
+  bash tools/check-abi-freeze.sh
+  -> PASS (regen provenance verified; amendment-backed
+     drift rows covered by markers, none mine).
+
+10) hygiene:
+
+  rustfmt --edition 2021
+    kernel/tests/r01a-host/src/r_rev_w25_perf_event.rs
+  US-ASCII clean on all authored files:
+    r_rev_w25_perf_event.rs, docs/tracku/reviews/
+    w25-perf-event.md, kernel/logs/rev-w25-perf-event/*,
+    this sidecar, the lib.rs/TRACK-U/.gitignore edits.
+
+EXPECTED-RED by design (the defect_* pins assert FIXED
+states -- green only after a corr lane lands):
+  defect_n_w25pe_rev1_typ_literal
+  defect_n_w25pe_rev2_gfb_literal
+  defect_n_w25pe_rev3_ioc_badfd_phantom
+  defect_n_w25pe_rev4_cnt_straggler
+  defect_n_w25pe_rev5_test_count
+  defect_n_w25pe_rev6_mmp_fd
+  defect_n_w25pe_rev7_stage_span_overmeasure
