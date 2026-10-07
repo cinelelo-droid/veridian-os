@@ -1,3 +1,311 @@
+EXT-IOMMU-DMA -- FINAL FUSED-TREE EXECUTED GATES
+Initial fetched baseline=3e585d6c60807cd02a9ce4c985c6fd03a20bb24d
+Final fused paired base=58a78787dec5d24f9df15bfa8c6cc411c2eb9333
+Integration merge=ef02b8bf8cd8e8b9c560f3c9faf4e350f83b5219
+Implementation/projection source commit=aad80d997015998b55c36b428a6ecfe18a11cf47
+Frozen implementation scope literals=eca5e30549a66fcd58a007b468536aef6990d54b..aad80d997015998b55c36b428a6ecfe18a11cf47
+First-green assertion commit=d6ca89697d37649fa94877f7880f8fd1b00c067f
+Pin SHA256=18f490ebe2ab2daa1e41d1a0eca98a8fcfa0a039e270b54cb47b059c0d96f04b (entire file frozen)
+Model/projection/assertions unchanged after the source-proof commits; later changes only receipts/docs and append-only loader measurement.
+Toolchain nightly-2026-09-02; rustc 1.100.0-nightly (5db7f4be8 2026-09-01).
+
+CARRIER (one historical attempt, no fabricated retry/marks):
+  bash tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host --smp 1 --memory 768 --timeout 120 --run-root /workspace/ext-iommu-carrier
+Exit1: qemu-system-x86_64 not found.
+carrier unavailable: no /dev/kvm
+guest-mark coverage: not-run
+Production-executed BFS products are the accepted substitute. Host API only: no guest DMAR/MMIO frontend or live virtio DMA integration.
+Carrier raw SHA256=472da5add5965071dcd84c4f44889dc4a61c05e2398d6ff85e1be3b027ae5348
+Product stdout raw SHA256=7537488c3a5e3c1861e5773b3783e96f4876f7537cab74d4f976a2d998cbb996
+
+PRODUCTION PRODUCTS:
+  python3 docs/verification/interrupt_projection.py --repo /workspace/veridian-os --harness /workspace/veridian-os --out /workspace/ext-iommu-gates/fused/products --iommu
+  python3 docs/verification/interrupt_projection.py --repo /workspace/ext-iommu-base --harness /workspace/veridian-os --out /workspace/ext-iommu-gates/fused/products-base --iommu --pre
+Baseline has no VMM model: --pre mounts the new head walker explicitly as native leaf consumer, not a baseline guest carrier.
+Seven positive products 281814 states /281807 transitions /0 violations. F-IOMMU-2 kernel product2/2/1; each of three preserved premise witnesses1/1/1.
+Fixed-state kernel defect pin is EXPECTED-RED [DECISAO], assertion requires zero; no kernel edit.
+
+OWN ORIGINAL PIN FILE:
+  python3 docs/verification/run-interrupt-pins.py --repo /workspace/veridian-os --out /workspace/ext-iommu-gates/fused/own --iommu
+13 passed /0 failed /1 ignored. Selected fallback is separate from the complete paired suite.
+  python3 docs/verification/run-interrupt-pins.py --repo /workspace/veridian-os --out /workspace/ext-iommu-gates/fused/expected-red --iommu --ignored
+Exit101 expected: 0 passed /1 failed; violation count left1/right0.
+
+COMPLETE PAIRED LIB SUITE:
+  cd /tmp && CARGO_BUILD_JOBS=2 RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/workspace/ext-iommu-base CARGO_TARGET_DIR=/workspace/ext-interrupt-full-host cargo +nightly-2026-09-02 test -j2 --manifest-path /workspace/ext-iommu-base/kernel/tests/r01a-host/Cargo.toml --lib
+  cd /tmp && CARGO_BUILD_JOBS=2 RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/workspace/veridian-os CARGO_TARGET_DIR=/workspace/ext-interrupt-full-host cargo +nightly-2026-09-02 test -j2 --manifest-path /workspace/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+base: 11733 passed /928 failed /19 ignored; 12680 tests, 0 filtered out; exit101 (assertions, complete). Log base-j2.log.
+head: 11708 passed /966 failed /20 ignored; 12694 tests, 0 filtered out; exit101 (assertions, complete). Log head-j2.log.
+  LC_ALL=C comm -23 base-failed.txt head-failed.txt
+  LC_ALL=C comm -13 base-failed.txt head-failed.txt
+0 healed; 38 newly red; every name/cause in newly-red-classification.txt; zero unexplained and zero new implementation assertion red.
+No final suite bound: both full legs compile and run. Historical SIGKILL at -j2/-j1 retained; /tmp worktree moved to disk, original source/evidence preserved.
+
+ABI:
+  bash tools/check-abi-freeze.sh (unqualified head PASS)
+  ABI_FREEZE_REPLAY_BASE=58a78787dec5d24f9df15bfa8c6cc411c2eb9333 bash tools/check-abi-freeze.sh (base/head PASS)
+Zero authored kernel/src/shared/libveridian bytes. Incoming integration corrections unchanged.
+
+VMM CHECK:
+  cargo +nightly-2026-09-02 check -p vmm_smoke --target x86_64-unknown-none
+Exit0, 3 existing warnings.
+
+FEATURED BASE/HEAD ELF:
+  CARGO_BUILD_JOBS=1 CARGO_TARGET_DIR=/workspace/veridian-os/target RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" cargo +nightly-2026-09-02 build -p vmm_smoke --target x86_64-unknown-none --release --features w22-virtio-console
+  readelf -lW <base-or-head-elf>
+ceil((VirtAddr%4096+MemSiz)/4096): 147+16+11=174 LOAD +16 stack +1 DDENV =191; armed3888..4079 unchanged.
+Both ELF SHA256=dd506a66e9a773567ccac445c5ead244425f8e8bd47555357795c9a40772affd.
+One append-only mega-comment line; old historical own189 and incoming191 clauses preserved.
+
+FORMAT/CENSUS:
+  rustfmt +nightly-2026-09-02 --edition 2024 --check vmm_smoke/src/iommu.rs kernel/tests/r01a-host/src/iommu_products.rs kernel/tests/r01a-host/src/r_ext_iommu_dma.rs
+Own main.rs83..85/lib.rs11844,13020,26743 insertion ranges checked with --config skip_children=true --unstable-features --file-lines; PASS.
+Native lexical census includes comments: iommu14 files/9024 lines/59 unsafe/2 asm; cap-space17047/29/1; broker584/1/0; new Vtd653/0/0.
+TRACK-U rows base1004/head1005. Census literals not healed.
+All authored evidence US-ASCII; displays escape Unicode. .raw.b64.txt decodes verbatim raw outputs with separate hashes.
+
+--- VERBATIM ASCII DISPLAY fused/toolchain.log (raw SHA256 6fe16f49d00ae01797c4469648c6028158f485d7421d6f3f69e7bebff83e5796) ---
+nightly-2026-09-02-x86_64-unknown-linux-gnu (overridden by '/workspace/veridian-os/rust-toolchain.toml')
+rustc 1.100.0-nightly (5db7f4be8 2026-09-01)
+
+--- VERBATIM ASCII DISPLAY fused/publication-check.log (raw SHA256 c576052ef4e488dbb755de724812021a98ea0b05dd5eeec03e4a57b2812fe5cf) ---
+CHECKED SOURCE HEAD=626a1d950dbcd4347fffc80784bcfacd5f2d72a6
+FINAL FUSED BASE=58a78787dec5d24f9df15bfa8c6cc411c2eb9333
+Production/projection/assertion sources used by the final gates are unchanged; final working additions are report/evidence only.
+PASS protected authored diff: zero kernel/src/shared/libveridian bytes
+PASS first-green pin bytes frozen; SHA256=18f490ebe2ab2daa1e41d1a0eca98a8fcfa0a039e270b54cb47b059c0d96f04b
+PASS loader prior full line prefix preserved; one append-only mega-comment delta at line2804; limit4079 unchanged
+PASS END row/declaration and .gitignore exactly2 negations
+PASS TRACK rows base1004/head1005
+PASS own implementation/proof/report/classification US-ASCII
+PASS full paired red sets: zero healed; 38 newly-red classified; zero unexplained; zero newly-red implementation assertions
+
+--- VERBATIM ASCII DISPLAY fused/abi-head.log (raw SHA256 f46cebee81570aedc5c4ced4af2cec9cd236b2a07e1685d9b8f8e63164bf50ed) ---
+PASS (bound proof @ 3553a7e24ba7) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 3553a7e24ba7 \u2014 provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+Raw verbatim reconstruction: fused/abi-head.log.raw.b64.txt
+
+--- VERBATIM ASCII DISPLAY fused/abi-head-pr-range.log (raw SHA256 00563c86d88aa5ae156468d79357a51a321e992b5e6e1b5010b8121d9e3887a2) ---
+PASS: no manifest-touching commits since 58a78787dec5d24f9df15bfa8c6cc411c2eb9333 merge-base 58a78787dec5 \u2014 provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+Raw verbatim reconstruction: fused/abi-head-pr-range.log.raw.b64.txt
+
+--- VERBATIM ASCII DISPLAY fused/abi-base-pr-range.log (raw SHA256 00563c86d88aa5ae156468d79357a51a321e992b5e6e1b5010b8121d9e3887a2) ---
+PASS: no manifest-touching commits since 58a78787dec5d24f9df15bfa8c6cc411c2eb9333 merge-base 58a78787dec5 \u2014 provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+Raw verbatim reconstruction: fused/abi-base-pr-range.log.raw.b64.txt
+
+--- VERBATIM ASCII DISPLAY fused/vmm-check.log (raw SHA256 733d8601eec4ed749b03760f6056e245274f52d65615fc138ed5d91b86f343b6) ---
+     |     ^^^^^^^^^^
+
+warning: `vmm_smoke` (bin "vmm_smoke") generated 3 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.16s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+
+--- VERBATIM ASCII DISPLAY fused/own.log (raw SHA256 2c9d2e68cd8dbb48c3f9773dc164a6ef5c952e5924855023664955a3d7a4495b) ---
+test r_ext_iommu_dma::tests::native_kernel_finding_and_shortest_witness_retained ... ok
+test r_ext_iommu_dma::tests::part_a_context_fault_capacity_and_overlap_contracts ... ok
+test r_ext_iommu_dma::tests::production_body_identity_and_shared_engine ... ok
+test r_ext_iommu_dma::tests::literal_scope_and_ascii ... ok
+
+test result: ok. 13 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 48.42s
+Raw verbatim reconstruction: fused/own.log.raw.b64.txt
+
+--- VERBATIM ASCII DISPLAY fused/expected-red.log (raw SHA256 f4c9e02e4732de8207edfd6e2a7925c29db47152cd8bc0dd80cb38eb492c2689) ---
+thread 'r_ext_iommu_dma::tests::defect_m_iommu_2_write_only_never_adds_read' (213753) panicked at /workspace/veridian-os/kernel/tests/r01a-host/src/r_ext_iommu_dma.rs:237:9:
+assertion `left == right` failed
+  left: 1
+ right: 0
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test r_ext_iommu_dma::tests::defect_m_iommu_2_write_only_never_adds_read ... FAILED
+
+failures:
+
+failures:
+    r_ext_iommu_dma::tests::defect_m_iommu_2_write_only_never_adds_read
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 13 filtered out; finished in 30.72s
+
+error: test failed, to rerun pass `--lib`
+
+--- VERBATIM ASCII DISPLAY fused/base-j2.log (raw SHA256 6c091164d35ed1a9f00a985d1e59a3f902bec2a577ac0996933ec6c285ec324a) ---
+    r_w9_native_halt_console::tests::evidence_and_bookkeeping
+    r_wave4_corr::tests::kernel_recount_measured
+    r_wave5_corr::tests::kernel_src_recount_at_lane_truth
+    r_wave_a_c6::tests::init_src_file_set_and_loc_final
+
+test result: FAILED. 11733 passed; 928 failed; 19 ignored; 0 measured; 0 filtered out; finished in 2545.73s
+
+error: test failed, to rerun pass `--lib`
+
+exit=101
+Raw verbatim reconstruction: fused/base-j2.log.raw.b64.txt
+
+--- VERBATIM ASCII DISPLAY fused/head-j2.log (raw SHA256 f0e996d82da95059eb2f068b7ae3c30b5b06aa92abafe3736fd33e1a9b9fd570) ---
+    r_w9_native_halt_console::tests::evidence_and_bookkeeping
+    r_wave4_corr::tests::kernel_recount_measured
+    r_wave5_corr::tests::kernel_src_recount_at_lane_truth
+    r_wave_a_c6::tests::init_src_file_set_and_loc_final
+
+test result: FAILED. 11708 passed; 966 failed; 20 ignored; 0 measured; 0 filtered out; finished in 1887.79s
+
+error: test failed, to rerun pass `--lib`
+
+exit=101
+Raw verbatim reconstruction: fused/head-j2.log.raw.b64.txt
+
+--- VERBATIM ASCII DISPLAY fused/elf-base-build.log (raw SHA256 e459140af211ab8f255b3e7603b302cd055ca65fe0b891112053a06980c27df6) ---
+
+warning: `vmm_smoke` (bin "vmm_smoke") generated 3 warnings
+    Finished `release` profile [optimized] target(s) in 23.32s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+exit=0
+
+--- VERBATIM ASCII DISPLAY fused/elf-head-build.log (raw SHA256 e96a604a4c3dfda5485bfea20a72da510bd7449f30aeb1895f61010151699608) ---
+
+warning: `vmm_smoke` (bin "vmm_smoke") generated 3 warnings
+    Finished `release` profile [optimized] target(s) in 0.27s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/agent/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+exit=0
+
+--- VERBATIM ASCII DISPLAY fused/elf-base-readelf.log (raw SHA256 748a6ea2ac55c3de8c1e1862f7b150e9d4bab49735ebbf72a2ffb38e746b4ede) ---
+
+Elf file type is EXEC (Executable file)
+Entry point 0x472863
+There are 3 program headers, starting at offset 64
+
+Program Headers:
+  Type           Offset   VirtAddr           PhysAddr           FileSiz  MemSiz   Flg Align
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x093000 0x093000 R E 0x1000
+  LOAD           0x094000 0x0000000000493000 0x0000000000493000 0x00fd40 0x00fd40 R   0x1000
+  LOAD           0x0a4000 0x00000000004a3000 0x00000000004a3000 0x00a9f8 0x00a9f8 RW  0x1000
+
+ Section to Segment mapping:
+  Segment Sections...
+   00     .text
+   01     .echo_srv.text .registry_srv.text .shmem_srv.text .console_srv.text .shell.text .rodata
+   02     .data .got
+Raw verbatim reconstruction: fused/elf-base-readelf.log.raw.b64.txt
+
+--- VERBATIM ASCII DISPLAY fused/elf-head-readelf.log (raw SHA256 748a6ea2ac55c3de8c1e1862f7b150e9d4bab49735ebbf72a2ffb38e746b4ede) ---
+
+Elf file type is EXEC (Executable file)
+Entry point 0x472863
+There are 3 program headers, starting at offset 64
+
+Program Headers:
+  Type           Offset   VirtAddr           PhysAddr           FileSiz  MemSiz   Flg Align
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x093000 0x093000 R E 0x1000
+  LOAD           0x094000 0x0000000000493000 0x0000000000493000 0x00fd40 0x00fd40 R   0x1000
+  LOAD           0x0a4000 0x00000000004a3000 0x00000000004a3000 0x00a9f8 0x00a9f8 RW  0x1000
+
+ Section to Segment mapping:
+  Segment Sections...
+   00     .text
+   01     .echo_srv.text .registry_srv.text .shmem_srv.text .console_srv.text .shell.text .rodata
+   02     .data .got
+Raw verbatim reconstruction: fused/elf-head-readelf.log.raw.b64.txt
+
+--- VERBATIM ASCII DISPLAY fused/products-base.log (raw SHA256 000fb68f843a0ac3f6e50abff6de0648936f116cf8701456814675d5fc6e20d2) ---
+PRODUCTION CHECK blk ACCESS_PLATFORM offered=0 features=0x130000200
+PRODUCTION CHECK net ACCESS_PLATFORM offered=0 features=0x130010020
+PRODUCTION CHECK rng ACCESS_PLATFORM offered=0 features=0x130000000
+PRODUCTION CHECK console ACCESS_PLATFORM offered=0 features=0x130000001
+SOURCE INVENTORY: guest VT-d frontend absent; host model source present=false; pre-mode=true
+native W-only witness leaf=0xa003 DMA-read=Ok(()) data=[145] copied=1
+WITNESS F-IOMMU-2 native write-only widening: F-IOMMU-2 requested W-only became R+W; DMA read moved data; 2 transitions
+  1: production SYS_DMA_MAP frame gate + broker admit W-only
+  2: exact kernel map_domain_page(false,true) -> production DMA read
+F-IOMMU-2 native write-only widening: 2 states; 2 transitions; 1 violations; 1 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-IOMMU-2 native write-only widening: 2 states cannot reach a terminal via safe edges
+BASE BOUND: no VMM IOMMU model; kernel witness uses new host walk as a leaf consumer, not a baseline guest carrier
+
+--- VERBATIM ASCII DISPLAY fused/products.log (raw SHA256 7537488c3a5e3c1861e5773b3783e96f4876f7537cab74d4f976a2d998cbb996) ---
+PRODUCTION CHECK blk ACCESS_PLATFORM offered=0 features=0x130000200
+PRODUCTION CHECK net ACCESS_PLATFORM offered=0 features=0x130010020
+PRODUCTION CHECK rng ACCESS_PLATFORM offered=0 features=0x130000000
+PRODUCTION CHECK console ACCESS_PLATFORM offered=0 features=0x130000001
+SOURCE INVENTORY: guest VT-d frontend absent; host model source present=true; pre-mode=false
+native W-only witness leaf=0xa003 DMA-read=Ok(()) data=[145] copied=1
+WITNESS F-IOMMU-2 native write-only widening: F-IOMMU-2 requested W-only became R+W; DMA read moved data; 2 transitions
+  1: production SYS_DMA_MAP frame gate + broker admit W-only
+  2: exact kernel map_domain_page(false,true) -> production DMA read
+F-IOMMU-2 native write-only widening: 2 states; 2 transitions; 1 violations; 1 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+F-IOMMU-2 native write-only widening: 2 states cannot reach a terminal via safe edges
+IOMMU RID domain lifecycle: 112348 states; 112347 transitions; 0 violations; 20286 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 7800 rejection edges; 98304 terminal states
+IOMMU RID domain lifecycle: 0 states cannot reach a terminal via safe edges
+IOMMU cache scope publication: 112348 states; 112347 transitions; 0 violations; 37330 completion edges; 0 fired edges; 0 suppressed edges; 28086 reset edges; 4799 rejection edges; 98304 terminal states
+IOMMU cache scope publication: 0 states cannot reach a terminal via safe edges
+IOMMU hierarchical R/W: 37489 states; 37488 transitions; 0 violations; 2358 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 20106 rejection edges; 30000 terminal states
+IOMMU hierarchical R/W: 0 states cannot reach a terminal via safe edges
+IOMMU fault remap copies: 14044 states; 14043 transitions; 0 violations; 1328 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 2182 rejection edges; 12288 terminal states
+IOMMU fault remap copies: 0 states cannot reach a terminal via safe edges
+IOMMU context TT refusal: 5457 states; 5456 transitions; 0 violations; 1830 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 2250 rejection edges; 4096 terminal states
+IOMMU context TT refusal: 0 states cannot reach a terminal via safe edges
+IOMMU boundaries reuse overflow: 79 states; 78 transitions; 0 violations; 72 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 6 terminal states
+IOMMU boundaries reuse overflow: 0 states cannot reach a terminal via safe edges
+IOMMU native invalidation policy: 49 states; 48 transitions; 0 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 32 terminal states
+IOMMU native invalidation policy: 0 states cannot reach a terminal via safe edges
+WITNESS SPEC I1 bypass premise: original isolation without TE premise: TE=0 legally returns IOVA, not attached domain leaf; 1 transitions
+  1: original isolation without TE premise: TE=0 legally returns IOVA, not attached domain leaf
+SPEC I1 bypass premise: 1 states; 1 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+SPEC I1 bypass premise: 1 states cannot reach a terminal via safe edges
+WITNESS SPEC I3 publish premise: original live-leaf permission rule without invalidation: cached prior R remains authorized; 1 transitions
+  1: original live-leaf permission rule without invalidation: cached prior R remains authorized
+SPEC I3 publish premise: 1 states; 1 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+SPEC I3 publish premise: 1 states cannot reach a terminal via safe edges
+WITNESS SPEC I5 omitted context: same map-set and DMA/invalidation trace, different initial RID binding -> different legal translation; 1 transitions
+  1: same map-set and DMA/invalidation trace, different initial RID binding -> different legal translation
+SPEC I5 omitted context: 1 states; 1 transitions; 1 violations; 0 completion edges; 0 fired edges; 0 suppressed edges; 0 reset edges; 0 rejection edges; 0 terminal states
+SPEC I5 omitted context: 1 states cannot reach a terminal via safe edges
+EMIT-AFTER-CHECK: IOMMU production products completed; guest marks not-run
+
+--- VERBATIM ASCII DISPLAY fused/newly-red-classification.txt (raw SHA256 b99fd89af1be9a267b37d5525b81d2213cb052682bbea5aed1533f0d0524d038) ---
+Final base 58a78787d: 0 healed / 38 newly red = 32 sibling scope + 6 ambient census; 0 unexplained; 0 newly-red implementation assertions.
+r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces | sibling head-relative scope pin | corr lane authored init bytes: ["init/src/loader.rs"]
+r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes | sibling head-relative scope pin | corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"]
+r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain | sibling head-relative scope pin | corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"]
+r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes | sibling head-relative scope pin | corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"]
+r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes | sibling head-relative scope pin | corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"]
+r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes | sibling head-relative scope pin | corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"]
+r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain | sibling head-relative scope pin | corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"]
+r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes | sibling head-relative scope pin | corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"]
+r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only | sibling head-relative scope pin | corr lane authored production/persona bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"]
+r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only | sibling head-relative scope pin | corr lane authored init bytes: ["init/src/loader.rs"]
+r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes | sibling head-relative scope pin | corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"]
+r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only | sibling head-relative scope pin | corr lane authored bytes in init: ["init/src/loader.rs"]
+r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only | sibling head-relative scope pin | corr lane authored bytes in init: ["init/src/loader.rs"]
+r_corr_w25_futex::tests::corr_scope_declared_surfaces | sibling head-relative scope pin | corr lane authored vmm_smoke bytes: ["vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"]
+r_corr_w25_ipv6::tests::corr_scope_declared_surfaces | sibling head-relative scope pin | corr lane authored init bytes: ["init/src/loader.rs"]
+r_corr_w25_madvise::tests::corr_scope_record_surfaces_only | sibling head-relative scope pin | corr lane authored vmm_smoke bytes: ["vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"]
+r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes | sibling head-relative scope pin | corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"]
+r_corr_w25_sched::tests::corr_scope_zero_production_bytes | sibling head-relative scope pin | corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"]
+r_corr_w25_scm_rights::tests::corr_scope_record_surfaces_only | sibling head-relative scope pin | corr lane authored vmm_smoke bytes: ["vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"]
+r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only | sibling head-relative scope pin | corr lane authored init bytes: ["init/src/loader.rs"]
+r_corr_w25_splice::tests::corr_scope_record_surfaces_only | sibling head-relative scope pin | corr lane authored init bytes: ["init/src/loader.rs"]
+r_corr_w25_syncfs::tests::corr_rev5_integrator_healed_at_base | ambient TRACK-U census | 1004 -> 1005 required END-row append; integrator-owned w10 census/dependent assertion untouched
+r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only | sibling head-relative scope pin | corr lane authored init bytes: ["init/src/loader.rs"]
+r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only | sibling head-relative scope pin | corr lane authored init bytes: ["init/src/loader.rs"]
+r_corr_w25_vfs_links::tests::corr_rev6_integrator_healed_at_base | ambient TRACK-U census | 1004 -> 1005 required END-row append; integrator-owned w10 census/dependent assertion untouched
+r_rev_w10_guest_tick::tests::rev_bookkeeping_end_and_census | ambient TRACK-U census | 1004 -> 1005 required END-row append; integrator-owned w10 census/dependent assertion untouched
+r_rev_w16_nohz_broadcast::tests::zero_production_bytes | sibling head-relative scope pin | production byte touched: vmm_smoke/src/iommu.rs
+r_rev_w16_unsafe_docs::tests::bookkeeping | sibling head-relative scope pin | reviewed-lane byte touched: docs/tracku/EXT_IOMMU_DMA_CORRECTNESS.md
+r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes | sibling head-relative scope pin | rev lane carried production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"]
+r_rev_w21_blk_write::tests::zero_unowned_production_bytes | sibling head-relative scope pin | production byte touched: vmm_smoke/src/iommu.rs
+r_rev_w22_blk_persist::tests::zero_unowned_production_bytes | sibling head-relative scope pin | production byte touched: init/src/loader.rs
+r_rev_w25_file_mmap::tests::impl_scope_zero_production | sibling head-relative scope pin | rev lane touched production path: vmm_smoke/
+r_rev_w25_syncfs::tests::defect_n_w25fs_rev5_merge_cascade_misses | ambient TRACK-U census | 1004 -> 1005 required END-row append; integrator-owned w10 census/dependent assertion untouched
+r_rev_w25_vfs_links::tests::defect_n_w25vl_rev6_merge_cascade_misses | ambient TRACK-U census | 1004 -> 1005 required END-row append; integrator-owned w10 census/dependent assertion untouched
+r_sweep_ext_virtq::tests::t::scope_declared_surfaces | sibling head-relative scope pin | sweep lane touched undeclared surface docs/tracku/EXT_IOMMU_DMA_CORRECTNESS.md
+r_w10_guest_tick::tests::evidence_and_bookkeeping | ambient TRACK-U census | 1004 -> 1005 required END-row append; integrator-owned w10 census/dependent assertion untouched
+r_w24_http_complete::tests::lane_scope_is_evidence_only | sibling head-relative scope pin | lane authored production bytes: init/src/loader.rs; vmm_smoke/src/iommu.rs; vmm_smoke/src/main.rs
+r_w25_vcpu_inject::tests::scope_zero_production_bytes | sibling head-relative scope pin | production bytes changed under the frozen surface: init/src/loader.rs
+
+HISTORICAL ECA5E3054 RECEIPT (distinct base/counts/measure, retained verbatim):
 EXT-IOMMU-DMA -- executed gates and measured verdicts
 Initial baseline=3e585d6c60807cd02a9ce4c985c6fd03a20bb24d
 Fused paired base=eca5e30549a66fcd58a007b468536aef6990d54b

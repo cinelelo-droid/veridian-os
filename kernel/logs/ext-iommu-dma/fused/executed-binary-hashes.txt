@@ -1,0 +1,26 @@
+{
+  "production-products": {
+    "path": "/workspace/ext-iommu-gates/fused/products/products",
+    "sha256": "e5c676cb02902514a596223d2bb1cbda79c811ea22671e88090520a9b4b9dc2f"
+  },
+  "base-native-witness": {
+    "path": "/workspace/ext-iommu-gates/fused/products-base/products",
+    "sha256": "679e7a7e581b61a8410a450e0c51df112a0b5c90cc2a4a4271f3fd36ec6f5be6"
+  },
+  "base-elf": {
+    "path": "/workspace/ext-iommu-gates/fused/elf-base.bin",
+    "sha256": "dd506a66e9a773567ccac445c5ead244425f8e8bd47555357795c9a40772affd"
+  },
+  "head-elf": {
+    "path": "/workspace/ext-iommu-gates/fused/elf-head.bin",
+    "sha256": "dd506a66e9a773567ccac445c5ead244425f8e8bd47555357795c9a40772affd"
+  },
+  "full-base-suite": {
+    "path": "/workspace/ext-interrupt-full-host/debug/build/r01a-host-invariants/6b6ce5d9caf334e2/out/r01a_host_invariants-6b6ce5d9caf334e2",
+    "sha256": "28627023476d93d58cc38369aef48aa1d1aa4feb24ce47e451d0815e5222ce8a"
+  },
+  "full-head-suite": {
+    "path": "/workspace/ext-interrupt-full-host/debug/build/r01a-host-invariants/28f475d31176605f/out/r01a_host_invariants-28f475d31176605f",
+    "sha256": "8471af568e0e5147a67a0aa9a2d96e335d0b1ef9f99a9688595c9f6718cdaa25"
+  }
+}

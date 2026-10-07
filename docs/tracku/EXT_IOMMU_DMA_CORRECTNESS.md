@@ -424,3 +424,83 @@ current ELF segment measurements, ASCII displays and lossless raw logs live
 under `kernel/logs/ext-iommu-dma/fused/`. Historical eca5e3054 artifacts and
 the one carrier attempt remain intact. The accepted carrier bound remains
 `carrier unavailable: no /dev/kvm`; guest-mark coverage is not-run.
+
+
+## Final full paired-suite red-set verdict
+
+Both complete lib suites ran at -j2 against the final fused base 58a78787d.
+There is no final suite compile or red-set environment bound:
+
+- Base: 11733 passed, 928 failed, 19 ignored, 0 filtered out; 12680 tests;
+  exit 101 from assertions, 2545.73 seconds.
+- Head: 11708 passed, 966 failed, 20 ignored, 0 filtered out; 12694 tests;
+  exit 101 from assertions, 1887.79 seconds.
+- `LC_ALL=C comm -23 base-failed.txt head-failed.txt`: **0 healed**.
+- `LC_ALL=C comm -13 base-failed.txt head-failed.txt`: **38 newly red**,
+  **32 sibling head-relative scope pins + 6 ambient TRACK-U census pins**.
+  Every observed cause is listed below; **0 unexplained, 0 newly-red
+  implementation assertions**. The full head run passes all 13 default own
+  pins and ignores only the named corrected-state kernel defect.
+
+The final required END row changes the live TRACK-U count from 1004 to 1005;
+all integrator-owned census literals remain unchanged. Sibling scope pins
+attribute this lane's allowed VMM, append-only loader comment or report bytes
+to their own old lane windows. No protected production bytes are authored.
+The two historical newly-red cf9/console scope pins are already red at this
+new integration base and are not newly red in this final pair.
+
+Both full runs also retain the pre-existing virtqueue source-manifest mismatch
+(expected 26 boot/virtio source files, fused tree has 27). Its failed OnceLock
+initialization repeats expensive products; it is not a reason to discard
+those test results. No old assertion or source manifest was changed. Complete
+logs, red sets and failure diagnostics are in `fused/` with raw/display hashes.
+
+| Every newly-red pin | Sanctioned class | Observed cause |
+| --- | --- | --- |
+| r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces | sibling head-relative scope pin | corr lane authored init bytes: ["init/src/loader.rs"] |
+| r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes | sibling head-relative scope pin | corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"] |
+| r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain | sibling head-relative scope pin | corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"] |
+| r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes | sibling head-relative scope pin | corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"] |
+| r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes | sibling head-relative scope pin | corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"] |
+| r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes | sibling head-relative scope pin | corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"] |
+| r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain | sibling head-relative scope pin | corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"] |
+| r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes | sibling head-relative scope pin | corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"] |
+| r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only | sibling head-relative scope pin | corr lane authored production/persona bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"] |
+| r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only | sibling head-relative scope pin | corr lane authored init bytes: ["init/src/loader.rs"] |
+| r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes | sibling head-relative scope pin | corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"] |
+| r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only | sibling head-relative scope pin | corr lane authored bytes in init: ["init/src/loader.rs"] |
+| r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only | sibling head-relative scope pin | corr lane authored bytes in init: ["init/src/loader.rs"] |
+| r_corr_w25_futex::tests::corr_scope_declared_surfaces | sibling head-relative scope pin | corr lane authored vmm_smoke bytes: ["vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"] |
+| r_corr_w25_ipv6::tests::corr_scope_declared_surfaces | sibling head-relative scope pin | corr lane authored init bytes: ["init/src/loader.rs"] |
+| r_corr_w25_madvise::tests::corr_scope_record_surfaces_only | sibling head-relative scope pin | corr lane authored vmm_smoke bytes: ["vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"] |
+| r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes | sibling head-relative scope pin | corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"] |
+| r_corr_w25_sched::tests::corr_scope_zero_production_bytes | sibling head-relative scope pin | corr lane authored production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"] |
+| r_corr_w25_scm_rights::tests::corr_scope_record_surfaces_only | sibling head-relative scope pin | corr lane authored vmm_smoke bytes: ["vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"] |
+| r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only | sibling head-relative scope pin | corr lane authored init bytes: ["init/src/loader.rs"] |
+| r_corr_w25_splice::tests::corr_scope_record_surfaces_only | sibling head-relative scope pin | corr lane authored init bytes: ["init/src/loader.rs"] |
+| r_corr_w25_syncfs::tests::corr_rev5_integrator_healed_at_base | ambient TRACK-U census | 1004 -> 1005 required END-row append; integrator-owned w10 census/dependent assertion untouched |
+| r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only | sibling head-relative scope pin | corr lane authored init bytes: ["init/src/loader.rs"] |
+| r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only | sibling head-relative scope pin | corr lane authored init bytes: ["init/src/loader.rs"] |
+| r_corr_w25_vfs_links::tests::corr_rev6_integrator_healed_at_base | ambient TRACK-U census | 1004 -> 1005 required END-row append; integrator-owned w10 census/dependent assertion untouched |
+| r_rev_w10_guest_tick::tests::rev_bookkeeping_end_and_census | ambient TRACK-U census | 1004 -> 1005 required END-row append; integrator-owned w10 census/dependent assertion untouched |
+| r_rev_w16_nohz_broadcast::tests::zero_production_bytes | sibling head-relative scope pin | production byte touched: vmm_smoke/src/iommu.rs |
+| r_rev_w16_unsafe_docs::tests::bookkeeping | sibling head-relative scope pin | reviewed-lane byte touched: docs/tracku/EXT_IOMMU_DMA_CORRECTNESS.md |
+| r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes | sibling head-relative scope pin | rev lane carried production bytes: ["init/src/loader.rs", "vmm_smoke/src/iommu.rs", "vmm_smoke/src/main.rs"] |
+| r_rev_w21_blk_write::tests::zero_unowned_production_bytes | sibling head-relative scope pin | production byte touched: vmm_smoke/src/iommu.rs |
+| r_rev_w22_blk_persist::tests::zero_unowned_production_bytes | sibling head-relative scope pin | production byte touched: init/src/loader.rs |
+| r_rev_w25_file_mmap::tests::impl_scope_zero_production | sibling head-relative scope pin | rev lane touched production path: vmm_smoke/ |
+| r_rev_w25_syncfs::tests::defect_n_w25fs_rev5_merge_cascade_misses | ambient TRACK-U census | 1004 -> 1005 required END-row append; integrator-owned w10 census/dependent assertion untouched |
+| r_rev_w25_vfs_links::tests::defect_n_w25vl_rev6_merge_cascade_misses | ambient TRACK-U census | 1004 -> 1005 required END-row append; integrator-owned w10 census/dependent assertion untouched |
+| r_sweep_ext_virtq::tests::t::scope_declared_surfaces | sibling head-relative scope pin | sweep lane touched undeclared surface docs/tracku/EXT_IOMMU_DMA_CORRECTNESS.md |
+| r_w10_guest_tick::tests::evidence_and_bookkeeping | ambient TRACK-U census | 1004 -> 1005 required END-row append; integrator-owned w10 census/dependent assertion untouched |
+| r_w24_http_complete::tests::lane_scope_is_evidence_only | sibling head-relative scope pin | lane authored production bytes: init/src/loader.rs; vmm_smoke/src/iommu.rs; vmm_smoke/src/main.rs |
+| r_w25_vcpu_inject::tests::scope_zero_production_bytes | sibling head-relative scope pin | production bytes changed under the frozen surface: init/src/loader.rs |
+
+
+The current canonical `kernel/logs/ext-iommu-dma/cmd.txt` and identical
+solo-integration sidecar lead with this final receipt, commands and verbatim
+gate tails, then retain the historical eca5e3054 receipt distinctly. The
+current source/compiler manifests, executed-binary hashes and the read-only
+native caller premises accompany the complete final logs. Lossless raw
+reconstruction is kept separately whenever an ASCII display escapes inherited
+Unicode or removes trailing whitespace. Carrier coverage remains not-run.
