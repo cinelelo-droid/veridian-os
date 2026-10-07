@@ -1,0 +1,52 @@
+== wire marks (line-offset : content), carrier-release.host-smp1-m768.log ==
+32950:[guest] veridian-ldd guest: w25rq ini pid=1 ppid=0 ok=1
+33831:[guest] veridian-ldd guest: w25rq nul rc=0 ok=1
+34757:[guest] veridian-ldd guest: w25rq lnl rc=-22 ok=1
+35683:[guest] veridian-ldd guest: w25rq flf rc=-22 ok=1
+36608:[guest] veridian-ldd guest: w25rq unb rc=-22 ok=1
+37490:[guest] veridian-ldd guest: w25rq bsg rc=0 ok=1
+38526:[guest] veridian-ldd guest: w25rq ubd rc=0 rst=-1 ok=1
+39407:[guest] veridian-ldd guest: w25rq reg rc=0 ok=1
+40773:[guest] veridian-ldd guest: w25rq cpu st=0 cp=0 nid=0 cid=0 gc=0 ok=1
+41699:[guest] veridian-ldd guest: w25rq dbs rc=-16 ok=1
+42625:[guest] veridian-ldd guest: w25rq dbd rc=-22 ok=1
+43528:[guest] veridian-ldd guest: w25rq usg rc=-1 ok=1
+44564:[guest] veridian-ldd guest: w25rq unr rc=0 rst=-1 ok=1
+45490:[guest] veridian-ldd guest: w25rq uag rc=-22 ok=1
+46481:[guest] veridian-ldd guest: w25rq rrg rc=0 cp=0 ok=1
+47826:[guest] veridian-ldd guest: w25rq frk inh=0 un=0 g64=0 pk=-16 ok=1
+48708:[guest] veridian-ldd guest: w25rq cls rc=0 ok=1
+49854:[guest] veridian-ldd guest: w25rq cnt rq=15 crq=2 ch=1 ok=1
+52871:[guest] veridian-ldd guest: w25rq all ini=1 nul=1 lnl=1 flf=1 unb=1 bsg=1 ubd=1 reg=1 cpu=1 dbs=1 dbd=1 usg=1 unr=1 uag=1 rrg=1 frk=1 cls=1 ok=1
+98360:[vmm_smoke] w25rq done: ini=1 nul=1 lnl=1 flf=1 unb=1 bsg=1 ubd=1 reg=1 cpu=1 dbs=1 dbd=1 usg=1 unr=1 uag=1 rrg=1 frk=1 cls=1 cnt=1 all=1 rq=15 crq=2 ch=1
+
+== w25rq fail occurrences ==
+0
+=> 0
+
+== hush/uncounted marks ==
+30205:[guest] veridian-ldd guest: w25xz printk-mute rc=1
+31120:[guest] veridian-ldd guest: w25xz echo-off n/a
+31892:[guest] veridian-ldd guest: w25xz mounts=0
+
+== done census + teardown ==
+206:[MM] identity window above 1 GiB retired (finalize_identity_teardown)
+98360:[vmm_smoke] w25rq done: ini=1 nul=1 lnl=1 flf=1 unb=1 bsg=1 ubd=1 reg=1 cpu=1 dbs=1 dbd=1 usg=1 unr=1 uag=1 rrg=1 frk=1 cls=1 cnt=1 all=1 rq=15 crq=2 ch=1
+98371:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+4:smp=1
+13:command=qemu-system-x86_64 -accel kvm -cpu host -m 768M -smp 1 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:/tmp/w25rq-runroot/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/w25rq-runroot/ovmf/OVMF_VARS-w3lgr2.fd -display none
+14:iter1_terminal_marker=observed
+17:marker_misses=0
+18:exit_status=0
+
+== carrier identity ==
+98371 kernel/logs/w25-rseq/carrier-release.host-smp1-m768.log
+07a8fece312af8d3d345b87023d80a0a19af310ea1a4850fdd1aac61a236d4fb  kernel/logs/w25-rseq/carrier-release.host-smp1-m768.log
+153:  init ELF sha256
+155:  initramfs.cpio sha256
+161:  RUSTFLAGS rebuild on this lane tree) sha256
+182:  exit_status=0, log sha256
+[vmm_smoke] w18 live nr=0 ip=0x401add di=0x3 si=0x7ffc4cef1ee8 dx=0x18 ax=0x18 hits=2
+[vmm_smoke] w18 live nr=57 ip=0x401a27 di=0x7ffc4cef1ee0 si=0x8 dx=0x0 ax=0x0 hits=1
+[SYSCALL] SYS_CNODE_REVOKE: target slot is empty
+[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT

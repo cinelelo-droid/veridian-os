@@ -1,0 +1,101 @@
+== w25rq_rseq( call sites in tools/linux-guest/src/w25-rseq-init.c ==
+224:    r = w25rq_rseq((void *)0, 32, 0, W25RQ_SIG);
+240:    r = w25rq_rseq(&w25rq_area, 16, 0, W25RQ_SIG);
+253:    r = w25rq_rseq(&w25rq_area, 32, 0x10, W25RQ_SIG);
+266:    r = w25rq_rseq(&w25rq_area, 32, W25RQ_FLAG_UNREGISTER,
+282:    r = w25rq_rseq(&w25rq_area, 32, 0, 0xdeadbeefUL);
+298:    r = w25rq_rseq(&w25rq_area, 32, W25RQ_FLAG_UNREGISTER,
+321:    r = w25rq_rseq(&w25rq_area, 32, 0, W25RQ_SIG);
+361:    r = w25rq_rseq(&w25rq_area, 32, 0, W25RQ_SIG);
+374:    r = w25rq_rseq(&w25rq_area2, 32, 0, W25RQ_SIG);
+388:    r = w25rq_rseq(&w25rq_area, 32, W25RQ_FLAG_UNREGISTER,
+402:    r = w25rq_rseq(&w25rq_area, 32, W25RQ_FLAG_UNREGISTER,
+419:    r = w25rq_rseq(&w25rq_area, 32, W25RQ_FLAG_UNREGISTER,
+434:    r = w25rq_rseq(&w25rq_area, 32, 0, W25RQ_SIG);
+464:            outv[1] = w25rq_rseq(&w25rq_area, 32,
+467:            outv[2] = w25rq_rseq(&w25rq_area, 64, 0,
+486:    pk_rc = w25rq_rseq(&w25rq_area, 32, 0, W25RQ_SIG);
+506:    r = w25rq_rseq(&w25rq_area, 32, W25RQ_FLAG_UNREGISTER,
+17 sites: 15 parent + 2 child (:464 un + :467 g64) -- matches cnt rq=15 crq=2
+
+== census machinery in vmm_smoke/src/linux_leg.rs (merged tip) ==
+11406:fn w25rq_dec_field(line: &str, name: &str) -> u64 {
+14660:    let mut w25rq_ini = 0u64;
+14661:    let mut w25rq_nul = 0u64;
+14662:    let mut w25rq_lnl = 0u64;
+14663:    let mut w25rq_flf = 0u64;
+14664:    let mut w25rq_unb = 0u64;
+14665:    let mut w25rq_bsg = 0u64;
+14666:    let mut w25rq_ubd = 0u64;
+14667:    let mut w25rq_reg = 0u64;
+14668:    let mut w25rq_cpu = 0u64;
+14669:    let mut w25rq_dbs = 0u64;
+14670:    let mut w25rq_dbd = 0u64;
+14671:    let mut w25rq_usg = 0u64;
+14672:    let mut w25rq_unr = 0u64;
+14673:    let mut w25rq_uag = 0u64;
+14674:    let mut w25rq_rrg = 0u64;
+14675:    let mut w25rq_frk = 0u64;
+14676:    let mut w25rq_cls = 0u64;
+14677:    let mut w25rq_cnt = 0u64;
+14678:    let mut w25rq_all = 0u64;
+14679:    let mut w25rq_rq = 0u64;
+14680:    let mut w25rq_crq = 0u64;
+14681:    let mut w25rq_ch = 0u64;
+22 counter decls (19 stage + 3 ledger)
+
+20678:                                        if uart.line(n).contains("w25rq ini ") {
+20681:                                        if uart.line(n).contains("w25rq nul ") {
+20684:                                        if uart.line(n).contains("w25rq lnl ") {
+20687:                                        if uart.line(n).contains("w25rq flf ") {
+20690:                                        if uart.line(n).contains("w25rq unb ") {
+20693:                                        if uart.line(n).contains("w25rq bsg ") {
+20696:                                        if uart.line(n).contains("w25rq ubd ") {
+20699:                                        if uart.line(n).contains("w25rq reg ") {
+20702:                                        if uart.line(n).contains("w25rq cpu ") {
+20705:                                        if uart.line(n).contains("w25rq dbs ") {
+20708:                                        if uart.line(n).contains("w25rq dbd ") {
+20711:                                        if uart.line(n).contains("w25rq usg ") {
+20714:                                        if uart.line(n).contains("w25rq unr ") {
+20717:                                        if uart.line(n).contains("w25rq uag ") {
+20720:                                        if uart.line(n).contains("w25rq rrg ") {
+20723:                                        if uart.line(n).contains("w25rq frk ") {
+20726:                                        if uart.line(n).contains("w25rq cls ") {
+20729:                                        if uart.line(n).contains("w25rq cnt ") {
+20735:                                        if uart.line(n).contains("w25rq all ") {
+27627:        if uart.line(uart.pending()).contains("w25rq ini ") {
+27630:        if uart.line(uart.pending()).contains("w25rq nul ") {
+27633:        if uart.line(uart.pending()).contains("w25rq lnl ") {
+27636:        if uart.line(uart.pending()).contains("w25rq flf ") {
+27639:        if uart.line(uart.pending()).contains("w25rq unb ") {
+27642:        if uart.line(uart.pending()).contains("w25rq bsg ") {
+27645:        if uart.line(uart.pending()).contains("w25rq ubd ") {
+27648:        if uart.line(uart.pending()).contains("w25rq reg ") {
+27651:        if uart.line(uart.pending()).contains("w25rq cpu ") {
+27654:        if uart.line(uart.pending()).contains("w25rq dbs ") {
+27657:        if uart.line(uart.pending()).contains("w25rq dbd ") {
+27660:        if uart.line(uart.pending()).contains("w25rq usg ") {
+27663:        if uart.line(uart.pending()).contains("w25rq unr ") {
+27666:        if uart.line(uart.pending()).contains("w25rq uag ") {
+27669:        if uart.line(uart.pending()).contains("w25rq rrg ") {
+27672:        if uart.line(uart.pending()).contains("w25rq frk ") {
+27675:        if uart.line(uart.pending()).contains("w25rq cls ") {
+27678:        if uart.line(uart.pending()).contains("w25rq cnt ") {
+27684:        if uart.line(uart.pending()).contains("w25rq all ") {
+19 unguarded arms x 2 parse sites (THR drain + tail-flush) = 38
+
+== ledger parses ==
+7:19115:                                            w25kc_srch += w25kc_dec_field(uart.line(n), "srch=");
+92:20731:                                            w25rq_rq += w25rq_dec_field(uart.line(n), " rq=");
+93:20732:                                            w25rq_crq += w25rq_dec_field(uart.line(n), " crq=");
+94:20733:                                            w25rq_ch += w25rq_dec_field(uart.line(n), " ch=");
+101:26259:            w25kc_srch += w25kc_dec_field(uart.line(uart.pending()), "srch=");
+180:27680:            w25rq_rq += w25rq_dec_field(uart.line(uart.pending()), " rq=");
+181:27681:            w25rq_crq += w25rq_dec_field(uart.line(uart.pending()), " crq=");
+182:27682:            w25rq_ch += w25rq_dec_field(uart.line(uart.pending()), " ch=");
+
+== done prints ==
+31228:    print("[vmm_smoke] w25mb done: ini=");
+31304:    print("[vmm_smoke] w25ha done: ini=");
+31378:    print("[vmm_smoke] w25rq done: ini=");
+w25rq done print strictly after w25mb's + w25ha's

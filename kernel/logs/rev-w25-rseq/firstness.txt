@@ -1,0 +1,32 @@
+== firstness (rseq(2) nr-334) on merge-P1 c58b9028c ==
+git grep -il 'rseq' on P1 = 20 hits:
+  TRACK-U-NATIVE-USERLAND.md
+  docs/tracku/W25_MEMBARRIER.md
+  docs/tracku/reviews/w25-membarrier.md
+  kernel/logs/corr-w25-ppoll/host-verify.txt
+  kernel/logs/kvm-linux-guest/build-run.log
+  kernel/logs/r42-3/linux-guest-build1.log
+  kernel/logs/r42-3/release-verify.log
+  kernel/logs/r42-rev/build-verify.log
+  kernel/logs/rev-w25-membarrier/call-sites.txt
+  kernel/logs/rev-w25-membarrier/kernel-semantics.txt
+  kernel/logs/solo-integration/w25-membarrier.cmd.txt
+  kernel/logs/w25-itimer/host-strace-repro.log
+  kernel/logs/w25-vcpu-inject/payload-build.log
+  kernel/payloads/linux/initramfs.cpio
+  kernel/tests/r01a-host/src/lib.rs
+  kernel/tests/r01a-host/src/r_rev_w25_membarrier.rs
+  kernel/tests/r01a-host/src/r_w25_membarrier.rs
+  tools/linux-guest/pack-w25-membarrier-initramfs.sh
+  tools/linux-guest/src/w25-membarrier-init.c
+  tools/linux-guest/src/w25-membarrier-uart.h
+
+every hit is a w25-membarrier lane surface (its *_RSEQ
+MEMBARRIER_CMD command names: W25MB_CMD_RSEQ 128, RRSEQ 256),
+a build/run log line, TRACK-U/lib.rs prose, or the stock
+payload cpio's embedded libc symbols -- ZERO door headers,
+persona call sites, census arms, or w25rq tokens:
+git grep -l 'w25rq' = 0
+git grep nr-334-in-persona = 0 (only SYS_rseq define in this lane's
+uart.h, absent on P1)
+ZERO hits for the door itself -> first-called claim stands.

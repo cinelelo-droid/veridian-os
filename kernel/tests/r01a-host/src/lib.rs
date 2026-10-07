@@ -12225,6 +12225,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_pthread", /* Re-aim (rev-w25-pthread): review pin mod admitted sorted */
         "r_rev_w25_ptrace", /* Re-aim (rev-w25-ptrace): review pin mod admitted sorted */
         "r_rev_w25_rlimit_rusage", /* Re-aim (rev-w25-rlimit-rusage): review pin mod admitted sorted */
+        "r_rev_w25_rseq", /* Re-aim (rev-w25-rseq): review pin mod admitted sorted */
         "r_rev_w25_rtc_wallclock", /* Re-aim (rev-w25-rtc-wallclock): review pin mod admitted sorted */
         "r_rev_w25_seccomp", /* Re-aim (rev-w25-seccomp): review pin mod admitted sorted */
         "r_rev_w25_sched", /* Re-aim (rev-w25-sched): review pin mod admitted sorted */
@@ -13640,6 +13641,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-rlimit-rusage-rev |", /* Re-aim (rev-w25-rlimit-rusage): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-rlimit-rusage |", /* Re-aim (corr-w25-rlimit-rusage): corr ledger row admitted (pair-adjacent to the rev row) */
         "| w25-rseq |", /* Re-aim (w25-rseq): this lane's ledger row admitted sorted */
+        "| w25-rseq-rev |", /* Re-aim (rev-w25-rseq): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-rtc-wallclock |", /* Re-aim (w25-rtc-wallclock): this lane's ledger row admitted sorted */
         "| w25-rtc-wallclock-rev |", /* Re-aim (rev-w25-rtc-wallclock): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-sched |", /* Re-aim (w25-sched): this lane's ledger row admitted sorted */ /* Re-aim (corr-w25-sched): F-W25SD-REV-2 -- seat re-sorted from admission order (was after seccomp) */
@@ -27192,3 +27194,15 @@ pub mod r_w25_mincore;
 // successor_admits hatch.
 /* Re-aim (corr-w25-handle-at): this lane's END decl */
 pub mod r_corr_w25_handle_at;
+
+
+// rev-w25-rseq: the hostile independent review of
+// feat/w25-rseq (merge c2f5983e4) -- REVISE 0C/0M/0m/4nn;
+// defect_* pins are red-by-design until corr. Surfaces:
+// docs/tracku/reviews/w25-rseq.md,
+// kernel/logs/rev-w25-rseq/ evidence, the
+// kernel/logs/solo-integration/rev-w25-rseq.cmd.txt
+// sidecar, kernel/tests/r01a-host/src/r_rev_w25_rseq.rs.
+// TRACK-U +1 END row | w25-rseq-rev |.
+/* Re-aim (rev-w25-rseq): this lane's END decl */
+pub mod r_rev_w25_rseq;

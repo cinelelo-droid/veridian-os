@@ -1945,3 +1945,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # paired-suite tails -- see kernel/logs/corr-w25-handle-at/).
 !kernel/logs/corr-w25-handle-at/**/*.log
 !kernel/logs/corr-w25-handle-at/**/*.txt
+
+
+# rev-w25-rseq lane evidence dir (the hostile review's
+# re-derivation records -- see kernel/logs/rev-w25-rseq/).
+!kernel/logs/rev-w25-rseq/**/*.log
+!kernel/logs/rev-w25-rseq/**/*.txt

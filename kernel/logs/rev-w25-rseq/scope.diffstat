@@ -1,0 +1,114 @@
+== merge under review ==
+c2f5983e4 merge w25-rseq into wave1/integration (chronological union) -- first rseq(2) nr-334 e2e; demand 200 re-armed 4088 (183 PT_LOAD sha e8b3843e); heals swept
+c58b9028cf90aa0d606dfcda8e3e33f7e63ea791 2d8b4a51fc2ac48804ffb277c3762e587dadf69b
+
+== merge-side window c58b9028c..c2f5983e4 diffstat ==
+ kernel/tests/r01a-host/src/r_w25_sendfile.rs       |     2 +-
+ kernel/tests/r01a-host/src/r_w25_statfs.rs         |     2 +-
+ kernel/tests/r01a-host/src/r_w25_statx.rs          |     2 +-
+ kernel/tests/r01a-host/src/r_w25_syncfs.rs         |     2 +-
+ kernel/tests/r01a-host/src/r_w25_vfs_links.rs      |     2 +-
+ tools/linux-guest/pack-w25-rseq-initramfs.sh       |    98 +
+ tools/linux-guest/src/w25-rseq-init.c              |   583 +
+ tools/linux-guest/src/w25-rseq-uart.h              |   158 +
+ vmm_smoke/src/linux_leg.rs                         |   210 +
+ 64 files changed, 163710 insertions(+), 70 deletions(-)
+
+== kernel/src+shared+libveridian+pm bytes: merge window ==
+0
+=> 0 bytes
+
+== init/src bytes: merge window (the loader.rs armed-literal clause, legit merge surface) ==
+101391
+ init/src/loader.rs | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+== vmm_smoke linux_leg.rs merge-side: census graft attribution ==
+ vmm_smoke/src/linux_leg.rs | 210 +++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 210 insertions(+)
+the linux_leg.rs +210 is exactly the w25rq census graft:
+  w25rq_dec_field fn + 22 counter decls + 19 unguarded
+  contains("w25rq <stage> ") arms at BOTH parse sites
+  + rq/crq/ch dec_field ledger parses x2 + w25rq done print
+  after w25ha's -- zero functional non-census lines.
+
+== other r_*.rs touches: integrator stage_span needle sweeps only ==
+66
+heal-sweep +lines naming the re-armed literal (one per prior impl pin)
+
+== P2-side graft 2d8b4a51f..c2f5983e4 (other lanes unioned in) ==
+ kernel/tests/r01a-host/src/r_w25_statx.rs          |      2 +-
+ kernel/tests/r01a-host/src/r_w25_syncfs.rs         |      2 +-
+ kernel/tests/r01a-host/src/r_w25_vfs_links.rs      |      2 +-
+ tools/linux-guest/pack-w25-handle-at-initramfs.sh  |     97 +
+ tools/linux-guest/src/w25-handle-at-init.c         |   1090 +
+ tools/linux-guest/src/w25-handle-at-uart.h         |    208 +
+ vmm_smoke/src/linux_leg.rs                         |    317 +
+ 98 files changed, 187261 insertions(+), 119 deletions(-)
+
+== merge-side window file list (names only) ==
+64
+.gitignore
+TRACK-U-NATIVE-USERLAND.md
+docs/tracku/W25_RSEQ.md
+init/src/loader.rs
+kernel/logs/solo-integration/w25-rseq.cmd.txt
+kernel/logs/w25-rseq/carrier-release.host-smp1-m768.cmd.txt
+kernel/logs/w25-rseq/carrier-release.host-smp1-m768.log
+kernel/logs/w25-rseq/failed-base.txt
+kernel/logs/w25-rseq/failed-head.txt
+kernel/logs/w25-rseq/headonly-comm.txt
+kernel/logs/w25-rseq/host-probe.log
+kernel/logs/w25-rseq/paired-suite-base.log
+kernel/logs/w25-rseq/paired-suite-head.log
+kernel/tests/r01a-host/src/lib.rs
+kernel/tests/r01a-host/src/r_corr_w25_fadvise.rs
+kernel/tests/r01a-host/src/r_corr_w25_itimer.rs
+kernel/tests/r01a-host/src/r_corr_w25_vfs_links.rs
+kernel/tests/r01a-host/src/r_rev_w10_guest_tick.rs
+kernel/tests/r01a-host/src/r_rev_w25_cap_prctl.rs
+kernel/tests/r01a-host/src/r_rev_w25_copy_file_range.rs
+kernel/tests/r01a-host/src/r_rev_w25_fadvise.rs
+kernel/tests/r01a-host/src/r_rev_w25_fsync_dir.rs
+kernel/tests/r01a-host/src/r_rev_w25_futex.rs
+kernel/tests/r01a-host/src/r_rev_w25_handle_at.rs
+kernel/tests/r01a-host/src/r_rev_w25_itimer.rs
+kernel/tests/r01a-host/src/r_rev_w25_keyctl.rs
+kernel/tests/r01a-host/src/r_rev_w25_madvise.rs
+kernel/tests/r01a-host/src/r_rev_w25_mount_api.rs
+kernel/tests/r01a-host/src/r_rev_w25_mremap.rs
+kernel/tests/r01a-host/src/r_rev_w25_netlink_route.rs
+kernel/tests/r01a-host/src/r_rev_w25_ppoll.rs
+kernel/tests/r01a-host/src/r_rev_w25_process_vm.rs
+kernel/tests/r01a-host/src/r_rev_w25_scm_rights.rs
+kernel/tests/r01a-host/src/r_rev_w25_sendfile.rs
+kernel/tests/r01a-host/src/r_rev_w25_statfs.rs
+kernel/tests/r01a-host/src/r_rev_w25_statx.rs
+kernel/tests/r01a-host/src/r_rev_w25_syncfs.rs
+kernel/tests/r01a-host/src/r_rev_w25_userfaultfd.rs
+kernel/tests/r01a-host/src/r_rev_w25_vfs_links.rs
+kernel/tests/r01a-host/src/r_rev_w25_xattr.rs
+kernel/tests/r01a-host/src/r_w25_copy_file_range.rs
+kernel/tests/r01a-host/src/r_w25_fadvise.rs
+kernel/tests/r01a-host/src/r_w25_fsync_dir.rs
+kernel/tests/r01a-host/src/r_w25_futex.rs
+kernel/tests/r01a-host/src/r_w25_handle_at.rs
+kernel/tests/r01a-host/src/r_w25_madvise.rs
+kernel/tests/r01a-host/src/r_w25_membarrier.rs
+kernel/tests/r01a-host/src/r_w25_mount_api.rs
+kernel/tests/r01a-host/src/r_w25_mremap.rs
+kernel/tests/r01a-host/src/r_w25_netlink_route.rs
+kernel/tests/r01a-host/src/r_w25_ppoll.rs
+kernel/tests/r01a-host/src/r_w25_process_vm.rs
+kernel/tests/r01a-host/src/r_w25_rseq.rs
+kernel/tests/r01a-host/src/r_w25_sched_affinity.rs
+kernel/tests/r01a-host/src/r_w25_scm_rights.rs
+kernel/tests/r01a-host/src/r_w25_sendfile.rs
+kernel/tests/r01a-host/src/r_w25_statfs.rs
+kernel/tests/r01a-host/src/r_w25_statx.rs
+kernel/tests/r01a-host/src/r_w25_syncfs.rs
+kernel/tests/r01a-host/src/r_w25_vfs_links.rs
+tools/linux-guest/pack-w25-rseq-initramfs.sh
+tools/linux-guest/src/w25-rseq-init.c
+tools/linux-guest/src/w25-rseq-uart.h
+vmm_smoke/src/linux_leg.rs
