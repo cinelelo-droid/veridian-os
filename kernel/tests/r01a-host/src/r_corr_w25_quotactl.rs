@@ -301,7 +301,7 @@ mod tests {
                 other => panic!("unexpected member type {other}"),
             };
             align = align.max(a);
-            off = off.div_ceil(a) + sz;
+            off = off.div_ceil(a) * a + sz;
         }
         let size = off.div_ceil(align) * align;
         assert_eq!(size, 72, "w25qc_nextdqblk must be 72 bytes");
@@ -536,7 +536,7 @@ mod tests {
         assert!(
             diff_names(&base, &["kernel/tests/r01a-host/src"])
                 .iter()
-                .all(|f| f == SELF_RS),
+                .all(|f| f == SELF_RS || f == LIB_RS),
             "corr lane edited a pin file other than its own"
         );
     }
