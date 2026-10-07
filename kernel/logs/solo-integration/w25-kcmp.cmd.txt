@@ -199,12 +199,33 @@ GATES (verbatim tails):
     /tmp/w25kp/tipwt vs this lane worktree; `cd /tmp` +
     RUST_MIN_STACK=16777216 + R01A_HOST_REPO_ROOT=<wt>,
     isolated CARGO_TARGET_DIRs):
-    BASE/HEAD tails in kernel/logs/w25-kcmp/
-    paired-suite-{base,head}.log; comm -13 (healed /
-    base-only reds) -> healed-comm.txt; comm -23
-    (head-only reds) -> headonly-comm.txt, classified
-    below. [TAILS RECORDED ONCE THE PAIRED RUNS
-    SETTLE -- see final counts there.]
+    BASE: test result: FAILED. 12218 passed; 1006
+      failed; 19 ignored (313.53s).
+    HEAD: test result: FAILED. 12188 passed; 1044
+      failed; 19 ignored (290.60s).
+    comm -13 (healed / base-only reds): 0 lines.
+    comm -23 (head-only reds): 44 lines, one class --
+      ALL integrator-owned drift: frozen scope /
+      bookkeeping census pins recorded before this lane
+      (r_corr_*::corr_scope_*/corr_bookkeeping x21,
+      r_rev_*::zero_(unowned_)production_bytes x10,
+      r_sweep_ext_virtq::scope_declared_surfaces,
+      r_w24_http_complete::lane_scope_is_evidence_only,
+      r_w25_vcpu_inject::scope_zero_production_bytes,
+      r_rev_w16_unsafe_docs::bookkeeping, etc.) -- each
+      diffs its frozen kernel/src|shared|libveridian|
+      init/src|vmm_smoke/src|TRACK-U|lib.rs surface
+      against its own recorded baseline and cannot name
+      this lane's SANCTIONED grafts (linux_leg.rs
+      census + loader.rs clause + TRACK-U END row +
+      lib.rs MODS/ROWS/END/arm-hold; every grafting
+      lane lands the same class, e.g. the lib.rs
+      arm-row + line re-carries inherited UTF-8 bytes
+      inside the mega-row text). ZERO lane-authored
+      reds: all 8 r_w25_kcmp pins green at head.
+      ZERO stage_span/stack-provision/sha classes:
+      armed 3888..4096 held, 18 stack pages, PT_LOAD
+      delta 0 vs the healed baseline.
     artifacts committed in kernel/logs/w25-kcmp/:
       paired-suite-base.log, paired-suite-head.log,
       failed-base.txt, failed-head.txt,
