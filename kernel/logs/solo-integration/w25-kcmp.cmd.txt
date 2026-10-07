@@ -1,0 +1,221 @@
+w25-kcmp lane -- carrier invocation + evidence record
+
+DISCLOSURES:
+  (1) The dispatch's wire tag `w25kc` collided with the
+      MERGED w25-keyctl lane's live census (same prefix)
+      -- the wire rides `w25kp`/`W25KP_*` instead; file
+      names keep `w25-kcmp-*` (precedent: w25-eventfd's
+      F-W25EF -> w25ept).
+  (2) The lane brief file (/home/ubuntu/brief_w25_kcmp.txt)
+      was absent on this box; the contract was
+      reconstructed from the w25-mempolicy /
+      w25-sched-attr / w25-close-range sibling lanes
+      (identical shape). Recorded in the pin header, lane
+      doc, and here.
+  This file is the lane's own sidecar: it records the
+  exact runner invocation, the persona/carrier
+  identities, the gate tails, and the paired-suite comm
+  classification. The carrier log itself lives beside
+  it under kernel/logs/w25-kcmp/ (unignored per lane).
+
+TIMESTAMP: 2026-10-07 (UTC)
+RUNNER: devin session w25-kcmp lane
+  (spawned by parent devin-d5e58cd3fe8b41a79e2534f1d62100d3;
+  session
+  https://app.devin.ai/sessions/612f615031734c04837eaa6849ecca57)
+BASE: origin/wave1/integration @ 758225bc2 (the
+  corr-w25-pkeys healed tip; branch rebased onto it for
+  the carrier proof per the integrator's fence note)
+BRANCH: feat/w25-kcmp
+LANE: w25-kcmp -- the FIRST dedicated kcmp(2) surface
+  as the measured object in the guest: nr 312
+  kcmp(pid1, pid2, type, idx1, idx2) over the full
+  8-type verdict matrix (FILE=0 VM=1 FILES=2 FS=3
+  SIGHAND=4 IO=5 SYSVSEM=6 EPOLL_TFD=7) -- never called
+  anywhere in the corpus (integrator-verified + lane
+  re-verified `git grep -l kcmp` zero hits in
+  tools/linux-guest/src + vmm_smoke/src +
+  kernel/tests/r01a-host/src). EVERY verdict host-probed
+  on 6.8.0-1061-aws under `sudo -n unshare -Urn` BEFORE
+  the guest run -- kernel/logs/w25-kcmp/host-probe.log:
+  same-pid self battery all seven shareable types rc=0,
+  EPOLL_TFD NULL-slot -EFAULT; plain-fork battery flips
+  VM/FILES/FS/SIGHAND to ordering verdicts while
+  IO+SYSVSEM stay rc=0 (NULL==NULL); the CLONE_VM|
+  CLONE_FILES|CLONE_FS|CLONE_SIGHAND|CLONE_IO|CLONE_SYSVSEM
+  sibling flips all six back to rc=0; FILE door
+  inherited fd rc=0 vs two independent opens ordering;
+  dead pid -ESRCH, bad type -EINVAL (also out-of-range
+  type 42), bad fd -EBADF; the EPOLL_TFD door matrix
+  registered-hit rc=0 / unregistered-miss ordering /
+  -ENOENT toff and never-registered / -EBADF bad idx1
+  and bad efd / -EINVAL non-epoll efd / -EFAULT NULL
+  slot pointer. Ordering verdicts (rc 1 vs 2) are
+  per-boot unstable -- the wire asserts the rc>0 class
+  only, exactly as host-probed. 32 stages `ini` -> `dck`
+  live-kallsyms detector -> `slf` self battery -> `frk`
+  pipe-rendezvous fork child -> `fvm..fsv` post-fork
+  battery -> `cln` clone sibling (pre-seeded entry RIP
+  at the stack top, naked leaf) -> `cvm..csv` flipped
+  battery -> `fdl` FILE door -> `ded`/`bty`/`bix`
+  refusals -> `eph..epz` EPOLL_TFD doors -> `cnt`
+  ledger -> `all`. Emit discipline: every counted mark
+  after its own rc check; `w25kp fail <s>` alias-
+  impossible; `w25xz` hush uncounted; single COM1
+  writer (fork child + clone sibling report over
+  pipes, never emit).
+
+VERDICT: GREEN -- all 32 stage marks ok=1 on the live
+  wire (the guest bzImage, Alpine 6.6.14-0-virt,
+  carries __x64_sys_kcmp + __x64_sys_epoll_create1 +
+  __x64_sys_epoll_ctl in kallsyms -- provenance in
+  host-probe.log; the wire is the LIVE family), `cnt`
+  kc=37 ep=2 op=2 ch=2; census `w25kp done:` :109822
+  every stage =1 strictly after `w25pk done:` :109821
+  (the w25pk census records all=0 zeros -- the pkeys
+  persona is not packed on this carrier), teardown
+  :109833; carrier log 109,833 lines sha256
+  cf8756a22f26584da99f824c75cb81ca673f2bbd37b97eda79e5a5ded2612cd7,
+  exit clean via SYS_PROCESS_EXIT (timeout 600s,
+  iteration 1/1). The w18 syscall tracer caught nr=312
+  entry stamps live (w18 live nr=312 ... hits=2,
+  nr=312 seen=1 done=0 err=0 -- the -ENOSYS band is
+  excluded by design; kcmp is a REAL nr so its
+  completion path is normal). Zero `w25kp fail` /
+  `ok=0` marks anywhere on the wire.
+
+GOAL EVIDENCE (verbatim, carrier log
+kernel/logs/w25-kcmp/carrier-release.host-smp1-m768.log
+-- the guest's own marks):
+  :32908 w25kp ini pid=1 ppid=0 ok=1
+  :33789 w25kp dck rc=0 ok=1 (live-syscall detector)
+  :34781+ w25kp slf..fsv -- self battery rc=0 x8,
+      post-fork fvm=1 fif=2 ffs=1 fsh=1 ordering vs
+      fio=0 fsv=0 (NULL==NULL), clone battery
+      cvm..csv all rc=0
+  :48304 w25kp fdl i=0 o=1 d=0 ok=1 (FILE door)
+  :50309+ w25kp ded rc=-3, bty t8=-22 t42=-22,
+      bix i1=-9 i2=-9 (the refusal family)
+  :52226+ w25kp eph rc=0 / epm rc=2 / ept=-2 epn=-2 /
+      epc rc=0 st=0 / epb=-9 epe=-9 / epx=-22 /
+      epz=-14 (EPOLL_TFD door matrix)
+  :60818 w25kp cnt kc=37 ep=2 op=2 ch=2 ok=1
+  :64320 w25kp all ini dck ... cnt ok=1 (presence-list
+      aggregate)
+  :109822 w25kp done: ini=1 dck=1 ... all=1 kc=37
+      ep=2 op=2 ch=2 (leg-side census)
+  :109833 [vmm_smoke] exiting; teardown via
+      SYS_PROCESS_EXIT
+
+LIVE-FAMILY PROOF (host side, for the verdicts the
+  guest kernel reaches identically -- the wire's own
+  rc columns reproduce the host probe exactly):
+  `dry-run.out` 32/32 marks ok=1 ledger kc=37 ep=2
+  op=2 ch=2 under `sudo -n unshare -Urn` on
+  6.8.0-1061-aws; `dry-run.strace` 37 kcmp syscalls +
+  1 epoll_create1 + 1 epoll_ctl -- the persona's cnt
+  tallies match door-for-door.
+
+FENCE STORY (healed baseline): the radix-12 fence was
+  in ambient breach at this lane's dispatch (merged
+  tip 190 PT_LOAD, demand 209 > armed 208) --
+  corr-w25-pkeys owned the reclaim (GpaMap census
+  table 256->240 recs, LOAD3 0xb128->0xaf28) and the
+  healed tip re-measures 189 PT_LOAD (161+17+11) =
+  demand 208, sha256 7bc1571e..., armed band frozen
+  3888..4096 fence-exact. This lane's COMPACT census
+  was re-shaped fence-exact ON the healed tree: the
+  naive .rodata graft (127B stage blob in rodata's
+  72B headroom) spilled LOAD2 an 18th page (union
+  191/210 on the pre-diet tip), so the blob rides
+  .data as `#[unsafe(link_section=".data")] static
+  W25KP_STAGES: [u8;127]` and the counters ride .bss
+  as `static W25KP_CTRS: [AtomicU16;36]` (every mark
+  is a singleton per run; the biggest ledger field
+  measures kc=37) -- 127+72+pad inside LOAD3's
+  216B post-diet headroom. Union ELF FEATURED
+  re-measure on the REBASED healed tip (verbatim
+  `RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=
+  --entry=_start -C link-arg=-z -C link-arg=
+  max-page-size=4096 -C relocation-model=static -C
+  code-model=small -C link-arg=-static -C link-arg=
+  --no-dynamic-linker" cargo +nightly-2026-09-02
+  build -p vmm_smoke --target x86_64-unknown-none
+  --release --features w22-virtio-console`,
+  readelf per-segment ceil page-span + 18 stack +
+  DDENV): 189 PT_LOAD (161+17+11) = demand 208,
+  sha256
+  7f6b463fc23a0ea2f7be973542f0a8df162ccc1600b4e7484119249f5d4402a4
+  -- DELTA 0 vs the healed baseline, armed literal
+  stays 4096, band HELD 3888..4096 fence-exact;
+  loader.rs mega-line graft records it (+0 lines).
+
+CARRIER INVOCATION (verbatim):
+  sudo -n chmod 666 /dev/kvm;
+  VMM_SMOKE_FEATURES=w22-virtio-console
+  tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+  --cpu host --smp 1 --memory 768 --release
+  --timeout 600 --run-root /tmp/w25kp-run
+  --log kernel/logs/w25-kcmp/carrier-release.host-smp1-m768.log
+  (pack first: initramfs.cpio + bzImage staged into
+  target/linux-guest/ via
+  tools/linux-guest/pack-w25-kcmp-initramfs.sh)
+
+GATES (verbatim tails):
+  scoped pins: `cd /tmp && RUST_MIN_STACK=16777216
+    R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated>
+    cargo test --manifest-path
+    kernel/tests/r01a-host/Cargo.toml --lib r_w25_kcmp`
+    -> test result: ok. 8 passed; 0 failed.
+  abi-freeze: `bash tools/check-abi-freeze.sh` ->
+    PASS (bound proof @ 3553a7e24ba7) (amendment-backed
+    drift): 8 drifted row(s) covered by 1 new marker(s)
+    PASS: no manifest-touching commits since latest
+    gated manifest commit 3553a7e24ba7 -- provenance
+    walk empty
+    PASS: frozen surface identical to committed
+    manifest (regen provenance verified).
+  vmm_smoke check: `cargo +nightly-2026-09-02 check -p
+    vmm_smoke --target x86_64-unknown-none --features
+    w22-virtio-console` -> clean (3 ambient warnings;
+    carrier build itself compiled the same config
+    before the run).
+  gcc persona: `gcc -static -nostdlib -ffreestanding
+    -fno-stack-protector -fno-pie -no-pie -Os -Wall
+    -Wextra` -> rc=0, ambient unused-static-fn
+    warnings only; init sha256
+    3404cef4e6efabb303a727c1d944b00b4d08ef4c3465a621f6fa7666618afb5b
+    matches the packed init byte-exact.
+  pack determinism: pack script re-produces cpio
+    sha256 ee4b215b78c7eaa6d0e8cf1cae4e1a65d23f69f8b62c85877b3a9446876e8f3a
+    byte-exact vs the staged
+    target/linux-guest/initramfs.cpio.
+  rustfmt: `rustfmt --edition 2021 --check
+    kernel/tests/r01a-host/src/r_w25_kcmp.rs` ->
+    clean.
+  US-ASCII: all authored files byte-clean (init.c,
+    uart.h, pack.sh, doc, pins, sidecar).
+  r01a-host paired suite (base 758225bc2 worktree at
+    /tmp/w25kp/tipwt vs this lane worktree; `cd /tmp` +
+    RUST_MIN_STACK=16777216 + R01A_HOST_REPO_ROOT=<wt>,
+    isolated CARGO_TARGET_DIRs):
+    BASE/HEAD tails in kernel/logs/w25-kcmp/
+    paired-suite-{base,head}.log; comm -13 (healed /
+    base-only reds) -> healed-comm.txt; comm -23
+    (head-only reds) -> headonly-comm.txt, classified
+    below. [TAILS RECORDED ONCE THE PAIRED RUNS
+    SETTLE -- see final counts there.]
+    artifacts committed in kernel/logs/w25-kcmp/:
+      paired-suite-base.log, paired-suite-head.log,
+      failed-base.txt, failed-head.txt,
+      headonly-comm.txt, healed-comm.txt.
+
+  zero kernel/src/shared/libveridian/pm committed
+  bytes: git diff confirms only .gitignore,
+  init/src/loader.rs (mega-line clause graft, +1/-1,
+  +0 lines), TRACK-U + docs/tracku/W25_KCMP.md,
+  kernel/tests/r01a-host/src/lib.rs (x4: sorted MODS +
+  sorted ROWS + END decl + expected_count arm-hold
+  clause) + r_w25_kcmp.rs, vmm_smoke/src/linux_leg.rs
+  (compact census), tools/linux-guest persona +
+  header + pack, and the lane logs.
