@@ -483,20 +483,15 @@ mod tests {
             );
         }
         // The uart.h diff is the one struct flatten: the
-        // removed payload is the nested decl's lines, the
+        // removed payload is the nested member line, the
         // added payload is the flat member run -- nothing
         // outside the `struct w25qc_nextdqblk` block.
         let uart_diff = diff_text(&base, UART_H);
         let removed = diff_payload(&uart_diff, '-');
         assert_eq!(
             removed,
-            vec![
-                "struct w25qc_nextdqblk {",
-                "    struct w25qc_dqblk b;",
-                "    unsigned int dqb_id;",
-                "};",
-            ],
-            "uart.h heal must remove exactly the nested decl"
+            vec!["    struct w25qc_dqblk b;",],
+            "uart.h heal must remove exactly the nested member"
         );
         let added = diff_payload(&uart_diff, '+');
         assert_eq!(
