@@ -2292,3 +2292,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # under kernel/logs/rev-w25-fchmodat2/.
 !kernel/logs/rev-w25-fchmodat2/**/*.log
 !kernel/logs/rev-w25-fchmodat2/**/*.txt
+
+# corr-w25-fchmodat2 corrective-lane evidence dir (paired
+# suite logs + init-check + marker scan) under
+# kernel/logs/corr-w25-fchmodat2/.
+!kernel/logs/corr-w25-fchmodat2/**/*.log
+!kernel/logs/corr-w25-fchmodat2/**/*.txt

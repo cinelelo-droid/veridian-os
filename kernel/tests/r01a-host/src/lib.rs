@@ -11760,6 +11760,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_eventfd", /* Re-aim (corr-w25-eventfd): corr pin mod admitted sorted */
         "r_corr_w25_exit_freeze", /* Re-aim (corr-w25-exit-freeze): corr pin mod admitted sorted */
         "r_corr_w25_fadvise", /* Re-aim (corr-w25-fadvise): corr pin mod admitted sorted */
+        "r_corr_w25_fchmodat2", /* Re-aim (corr-w25-fchmodat2): corr pin mod admitted sorted */
         "r_corr_w25_fd_notify", /* Re-aim (corr-w25-fd-notify): corr pin mod admitted sorted */
         "r_corr_w25_file_mmap", /* Re-aim (corr-w25-file-mmap): corr pin mod admitted sorted */
         "r_corr_w25_fileio_persist", /* Re-aim (corr-w25-fileio-persist): corr pin mod admitted sorted */
@@ -13621,6 +13622,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-fanotify-rev |", /* Re-aim (rev-w25-fanotify): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fchmodat2 |", /* Re-aim (w25-fchmodat2): this lane's ledger row admitted sorted */
         "| w25-fchmodat2-rev |", /* Re-aim (rev-w25-fchmodat2): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| corr-w25-fchmodat2 |", /* Re-aim (corr-w25-fchmodat2): corr ledger row admitted pair-adjacent to the review row */
         "| w25-fcntl-lock |",  /* Re-aim (w25-fcntl-lock): this lane's ledger row admitted sorted */
         "| w25-fcntl-lock-rev |", /* Re-aim (rev-w25-fcntl-lock): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-file-mmap |", /* Re-aim (w25-file-mmap): this lane's ledger row admitted sorted */
@@ -28174,3 +28176,23 @@ pub mod r_rev_w25_map_shadow_stack;
 // the successor_admits hatch.
 /* Re-aim (rev-w25-fchmodat2): this lane's END decl */
 pub mod r_rev_w25_fchmodat2;
+// LANE corr-w25-fchmodat2 -- the corrective leg closing the
+// findings of rev-w25-fchmodat2 (VERDICT REVISE --
+// 1C/0M/1m/0nn). F-W25F2-REV-1 (C) ALREADY CLOSED
+// integrator-side: heal 63e8ef7ba folded the diff3 markers
+// out of init/src/loader.rs (0 `^<<<<<<<`/`^=======`/
+// `^>>>>>>>`/`^|||||||` lines at base; `cargo check -p init`
+// green). F-W25F2-REV-2 (m) CLOSED: stage_span_held in
+// r_w25_fchmodat2.rs now scans every lane-touched .rs file
+// for conflict-marker lines before trusting the presence
+// needles. Zero kernel/src/shared/libveridian/pm/init/src/
+// tools/vmm_smoke bytes; zero edits to the review pin or the
+// review doc's findings (append-only addendum at file END).
+// Corr doc docs/tracku/CORR_W25_FCHMODAT2.md; sidecar
+// kernel/logs/solo-integration/corr-w25-fchmodat2.cmd.txt;
+// evidence kernel/logs/corr-w25-fchmodat2/;
+// TRACK-U +1 END row | corr-w25-fchmodat2 |.
+// Decl at END -- every prior END-reaching reader carries
+// the successor_admits hatch.
+/* Re-aim (corr-w25-fchmodat2): this lane's END decl */
+pub mod r_corr_w25_fchmodat2;
