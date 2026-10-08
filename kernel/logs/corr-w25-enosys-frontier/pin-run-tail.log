@@ -1,0 +1,20 @@
+warning: `r01a-host-invariants` (lib test) generated 1060 warnings (5 duplicates) (run `cargo fix --lib -p r01a-host-invariants --tests` to apply 188 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 18.72s
+     Running unittests src/lib.rs (host-target/debug/deps/r01a_host_invariants-5380e345d93b9667)
+
+running 12 tests
+test r_rev_w25_enosys_frontier::tests::defect_m_w25enf_rev3_listmount_bogus_cell ... ok
+test r_rev_w25_enosys_frontier::tests::defect_n_w25enf_rev4_stub_bindings ... ok
+test r_rev_w25_enosys_frontier::tests::host_probe_rederivation_recorded ... ok
+test r_rev_w25_enosys_frontier::tests::defect_m_w25enf_rev2_nr202_omits_futex ... ok
+test r_rev_w25_enosys_frontier::tests::kallsyms_absence_rederived ... ok
+test r_rev_w25_enosys_frontier::tests::census_zero_overclaim_and_coverage ... ok
+test r_rev_w25_enosys_frontier::tests::stage_span_held ... ok
+test r_rev_w25_enosys_frontier::tests::defect_M_w25enf_rev1_census_misbucket ... ok
+test r_rev_w25_enosys_frontier::tests::bookkeeping_and_ascii ... ok
+test r_rev_w25_enosys_frontier::tests::wire_leg_integrity ... ok
+test r_rev_w25_enosys_frontier::tests::merge_identity_and_records ... ok
+test r_rev_w25_enosys_frontier::tests::carrier_log_proof_recounted ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 13789 filtered out; finished in 0.47s
+
