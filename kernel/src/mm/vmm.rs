@@ -13,7 +13,7 @@
 //! - Reading/writing arbitrary physical memory
 
 use super::address::{
-    DIRECT_MAP_OFFSET, GIGANTIC_PAGE_SIZE, HUGE_PAGE_SIZE, PAGE_SIZE, PhysAddr, VirtAddr,
+    PhysAddr, VirtAddr, DIRECT_MAP_OFFSET, GIGANTIC_PAGE_SIZE, HUGE_PAGE_SIZE, PAGE_SIZE,
 };
 // PhysFrame and FrameAllocator available via super::frame if needed in future.
 use super::pmm::{BuddyAllocator, PMM};
@@ -223,7 +223,11 @@ pub fn map_mmio_region(phys: u64, len: u64) -> Result<(), &'static str> {
     // shootdown is fail-closed: proceeding would leave stale WB
     // translations live on other CPUs. The VMM guard is dropped before
     // each shootdown so a remote walker never blocks on the install.
-    const MMIO_SHOOTDOWN_CHUNK: usize = 32;
+    // F-VMM-4: every install is journaled so a failure restores the
+    // pre-call tree — prior leaf values, un-split direct-map leaves,
+    // and freshly allocated tables — instead of clearing new leaves.
+    let mut journal = MMIO_JOURNAL.lock();
+    journal.clear();
     let mut page = first;
     while page < last {
         // Installed pages are contiguous from `first`: the completed
@@ -252,7 +256,10 @@ pub fn map_mmio_region(phys: u64, len: u64) -> Result<(), &'static str> {
                     | PageFlags::NO_CACHE
                     | PageFlags::WRITE_THROUGH
                     | PageFlags::NO_EXECUTE;
-                if let Err(e) = vmm.map_page_no_flush(virt, p, flags) {
+                // F-VMM-4: journal the install — the rollback can then
+                // restore prior leaf values and un-split direct-map
+                // leaves instead of clearing them.
+                if let Err(e) = vmm.map_page_install(virt, p, flags, &mut journal) {
                     install_err = Some(e);
                     break;
                 }
@@ -273,9 +280,9 @@ pub fn map_mmio_region(phys: u64, len: u64) -> Result<(), &'static str> {
         // invalidation anywhere. Every chunk installed so far rolls
         // back, not just this one (R-MM-RRC-1-4).
         if let Some(e) = install_err {
-            rollback_mmio_installs(first, chunk_start, &batch[..n]);
+            rollback_mmio_installs(first, chunk_start, &batch[..n], &journal, root);
             crate::serial_println!(
-                "[VMM] map_mmio_region: install refused ({e}); all installed pages rolled back"
+                "[VMM] map_mmio_region: install refused ({e}); install state restored"
             );
             return Err(e);
         }
@@ -288,9 +295,11 @@ pub fn map_mmio_region(phys: u64, len: u64) -> Result<(), &'static str> {
             // installed leaves back, invlpg locally, and refuse.
             // R-MM-RRC-1-4: the rollback covers the completed prefix
             // chunks too — no partial install survives an Err.
-            rollback_mmio_installs(first, chunk_start, &batch[..n]);
+            // F-VMM-4: restore, not clear — prior leaves and un-split
+            // direct-map state come back.
+            rollback_mmio_installs(first, chunk_start, &batch[..n], &journal, root);
             crate::serial_println!(
-                "[VMM] map_mmio_region: shootdown failed ({error:?}); all installed pages rolled back"
+                "[VMM] map_mmio_region: shootdown failed ({error:?}); install state restored"
             );
             return Err("map_mmio_region: TLB shootdown failed; rolled back");
         }
@@ -298,19 +307,75 @@ pub fn map_mmio_region(phys: u64, len: u64) -> Result<(), &'static str> {
     Ok(())
 }
 
-/// R-MM-RRC-1-4 (a-mm-rrc-corr): unmap every page `map_mmio_region`
+/// R-MM-RRC-1-4 (a-mm-rrc-corr): undo every page `map_mmio_region`
 /// installed before a failure — the contiguous completed prefix
-/// [first, chunk_start) plus the current chunk's installed tail —
-/// with a local `invlpg` on each, under one VMM hold.
-fn rollback_mmio_installs(first: u64, chunk_start: u64, tail: &[VirtAddr]) {
-    let mut vmm = VMM.lock();
-    let mut p = first;
-    while p < chunk_start {
-        if let Some(v) = PhysAddr::new(p).checked_to_virt() {
-            let _ = vmm.unmap_page_no_flush(v);
+/// [first, chunk_start) plus the current chunk's installed tail.
+/// F-VMM-4: restore, not clear — the journal brings back the
+/// pre-install tree (overwritten leaves get their prior
+/// translations, split 2 MiB leaves un-split, created intermediate
+/// tables detach and free), a local `invlpg` runs on each installed
+/// page, and an acknowledged shootdown then covers every installed
+/// page so remote CPUs drop any new translation they briefly cached
+/// (the old rollback ran local `invlpg` only and left remotes
+/// stale).
+fn rollback_mmio_installs(
+    first: u64,
+    chunk_start: u64,
+    tail: &[VirtAddr],
+    journal: &InstallJournal<MMIO_JOURNAL_TABLES, MMIO_JOURNAL_LEAVES>,
+    root: PhysAddr,
+) {
+    {
+        let mut vmm = VMM.lock();
+        vmm.rollback_install(journal);
+        let mut p = first;
+        while p < chunk_start {
+            if let Some(v) = PhysAddr::new(p).checked_to_virt() {
+                // SAFETY: `invlpg [{}]` -- privileged op; operands/options declare the effects.
+                unsafe {
+                    core::arch::asm!("invlpg [{}]", in(reg) v.as_u64(), options(nostack));
+                }
+            }
+            match p.checked_add(PAGE_SIZE as u64) {
+                Some(next) => p = next,
+                None => break,
+            }
+        }
+        for &v in tail {
             // SAFETY: `invlpg [{}]` -- privileged op; operands/options declare the effects.
             unsafe {
                 core::arch::asm!("invlpg [{}]", in(reg) v.as_u64(), options(nostack));
+            }
+        }
+    }
+    // F-VMM-4: an acknowledged shootdown over the rolled-back range —
+    // [first, chunk_start) plus the contiguous tail — so a remote CPU
+    // that cached a freshly installed entry between publish and
+    // rollback drops it. A failure here degrades, never panics: the
+    // caller's Err is what propagates, and the software tables
+    // already hold the restored state.
+    let rollback_end = match chunk_start.checked_add((tail.len() as u64) * PAGE_SIZE as u64) {
+        Some(e) => e,
+        None => return,
+    };
+    let mut group = [VirtAddr::ZERO; MMIO_SHOOTDOWN_CHUNK];
+    let mut m = 0usize;
+    let mut p = first;
+    while p < rollback_end {
+        if let Some(v) = PhysAddr::new(p).checked_to_virt() {
+            group[m] = v;
+            m += 1;
+            if m == MMIO_SHOOTDOWN_CHUNK {
+                if let Err(e) = crate::mm::tlb::flush_kernel_mappings_batched(
+                    root,
+                    &group,
+                    crate::mm::tlb_protocol::ShootdownOperation::Map,
+                ) {
+                    crate::serial_println!(
+                        "[VMM] mmio rollback shootdown failed ({e:?}); remotes may hold stale installs"
+                    );
+                }
+                m = 0;
             }
         }
         match p.checked_add(PAGE_SIZE as u64) {
@@ -318,11 +383,15 @@ fn rollback_mmio_installs(first: u64, chunk_start: u64, tail: &[VirtAddr]) {
             None => break,
         }
     }
-    for &v in tail {
-        let _ = vmm.unmap_page_no_flush(v);
-        // SAFETY: `invlpg [{}]` -- privileged op; operands/options declare the effects.
-        unsafe {
-            core::arch::asm!("invlpg [{}]", in(reg) v.as_u64(), options(nostack));
+    if m != 0 {
+        if let Err(e) = crate::mm::tlb::flush_kernel_mappings_batched(
+            root,
+            &group[..m],
+            crate::mm::tlb_protocol::ShootdownOperation::Map,
+        ) {
+            crate::serial_println!(
+                "[VMM] mmio rollback shootdown failed ({e:?}); remotes may hold stale installs"
+            );
         }
     }
 }
@@ -333,6 +402,90 @@ fn rollback_mmio_installs(first: u64, chunk_start: u64, tail: &[VirtAddr]) {
 /// F-MEM-1-2: `pub(crate)` so the explicit-VSpace copy path can hold the
 /// same lock across a leaf-flag check + direct-map store pair.
 pub(crate) static PAGE_TABLE_EDIT_LOCK: Mutex<()> = Mutex::new(());
+
+/// F-VMM-1/F-VMM-2/F-VMM-4: journaled undo for page-table installs.
+/// Every parent-slot publish `map_page_install` performs is appended
+/// in order; a rollback walks the log last-to-first writing the
+/// recorded old value back and freeing freshly allocated table
+/// frames, so a refused install leaves the pre-install tree
+/// bit-identical instead of cleared-but-changed (the old
+/// `unmap_page_no_flush` rollback dropped an overwritten leaf's
+/// prior translation and leaked every intermediate table the walk
+/// had allocated).
+#[derive(Clone, Copy)]
+struct TableCreate {
+    /// The table whose slot was published (its own frame).
+    parent_phys: PhysAddr,
+    /// Entry index inside `parent_phys`.
+    idx: u16,
+    /// The slot's value before the publish — 0 for an absent slot,
+    /// the prior huge leaf for a split (restoring it un-splits).
+    old_entry: u64,
+    /// The freshly allocated child table frame, freed on rollback.
+    child_phys: PhysAddr,
+}
+
+/// One install's mutation log. `T` bounds intermediate-table
+/// creates/splits and `L` bounds leaf records (the final PTE write's
+/// prior value per installed page — `0` records an absent slot so
+/// the restore writes it back to absent). The single-page paths fit
+/// in a handful of entries; `map_mmio_region` scales the log to its
+/// region under `MMIO_JOURNAL`.
+struct InstallJournal<const T: usize, const L: usize> {
+    tables: heapless::Vec<TableCreate, T>,
+    leaves: heapless::Vec<(u64, u64), L>,
+}
+
+impl<const T: usize, const L: usize> InstallJournal<T, L> {
+    const fn new() -> Self {
+        Self {
+            tables: heapless::Vec::new(),
+            leaves: heapless::Vec::new(),
+        }
+    }
+    fn clear(&mut self) {
+        self.tables.clear();
+        self.leaves.clear();
+    }
+    /// Record a parent-slot publish; journal exhaustion refuses the
+    /// install BEFORE the slot is written.
+    fn table(
+        &mut self,
+        parent_phys: PhysAddr,
+        idx: usize,
+        old_entry: u64,
+        child_phys: PhysAddr,
+    ) -> Result<(), &'static str> {
+        self.tables
+            .push(TableCreate {
+                parent_phys,
+                idx: idx as u16,
+                old_entry,
+                child_phys,
+            })
+            .map_err(|_| "install journal exhausted")
+    }
+    /// Record the final leaf write's prior value (`0` = absent slot).
+    fn leaf(&mut self, virt: VirtAddr, old_pte: u64) -> Result<(), &'static str> {
+        self.leaves
+            .push((virt.as_u64(), old_pte))
+            .map_err(|_| "install journal exhausted")
+    }
+}
+
+/// F-VMM-4: `map_mmio_region`'s whole-call journal — bounded to the
+/// device-BAR regions the door serves (virtio capability structures
+/// and MSI-X windows are KiB-scale; the documented bound is a
+/// ~128 MiB fresh subtree or ~16 MiB of pre-existing leaves per
+/// call, reported as `install journal exhausted`).
+/// Install-invalidate batch size for `map_mmio_region` and its
+/// rollback — one acknowledged shootdown covers up to this many
+/// contiguous pages at a time.
+const MMIO_SHOOTDOWN_CHUNK: usize = 32;
+const MMIO_JOURNAL_TABLES: usize = 256;
+const MMIO_JOURNAL_LEAVES: usize = 4096;
+static MMIO_JOURNAL: Mutex<InstallJournal<MMIO_JOURNAL_TABLES, MMIO_JOURNAL_LEAVES>> =
+    Mutex::new(InstallJournal::new());
 
 /// Manages the kernel's page tables.
 pub struct PageTableManager {
@@ -583,15 +736,18 @@ impl PageTableManager {
         }
     }
 
-    /// Map a single 4 KiB page without flushing the TLB.
-    ///
-    /// This is useful during early boot before the Local APIC direct-map
-    /// mapping exists, because the normal shootdown path reads the LAPIC ID.
-    pub fn map_page_no_flush(
+    /// F-VMM-1/F-VMM-2: the install half of `map_page_no_flush`,
+    /// split off so every mutation is journaled BEFORE it publishes —
+    /// a caller keeping `journal` can restore the pre-install tree
+    /// verbatim on a later failure (shootdown timeout, MMIO chunk
+    /// abort), and a caller that does not gets the unwind free on any
+    /// `Err` (the old `?` propagation orphaned intermediate tables).
+    fn map_page_install<const T: usize, const L: usize>(
         &mut self,
         virt: VirtAddr,
         phys: PhysAddr,
         flags: PageFlags,
+        journal: &mut InstallJournal<T, L>,
     ) -> Result<(), &'static str> {
         // W^X enforcement
         if flags.contains(PageFlags::WRITABLE) && !flags.contains(PageFlags::NO_EXECUTE) {
@@ -628,14 +784,15 @@ impl PageTableManager {
 
             // Walk/create PDPT
             if !PageTable::pte_present(pml4.entries[pml4_idx]) {
-                let frame = self.alloc_zeroed_table().ok_or("page table OOM")?;
+                let frame = self.alloc_table_journaled(journal, self.pml4_phys, pml4_idx, 0)?;
                 pml4.entries[pml4_idx] = frame.as_u64() | PageFlags::TABLE_FLAGS.0;
             }
-            let pdpt = Self::table_at(PageTable::pte_addr(pml4.entries[pml4_idx]));
+            let pdpt_phys = PageTable::pte_addr(pml4.entries[pml4_idx]);
+            let pdpt = Self::table_at(pdpt_phys);
 
             // Walk/create PD
             if !PageTable::pte_present(pdpt.entries[pdpt_idx]) {
-                let frame = self.alloc_zeroed_table().ok_or("page table OOM")?;
+                let frame = self.alloc_table_journaled(journal, pdpt_phys, pdpt_idx, 0)?;
                 pdpt.entries[pdpt_idx] = frame.as_u64() | PageFlags::TABLE_FLAGS.0;
             }
             // F-MM-1-3: a present PDPT PS leaf is a 1 GiB leaf, not a
@@ -644,7 +801,8 @@ impl PageTableManager {
             if PageTable::pte_huge(pdpt.entries[pdpt_idx]) {
                 return Err("present 1 GiB PDPT leaf (unsupported)");
             }
-            let pd = Self::table_at(PageTable::pte_addr(pdpt.entries[pdpt_idx]));
+            let pd_phys = PageTable::pte_addr(pdpt.entries[pdpt_idx]);
+            let pd = Self::table_at(pd_phys);
 
             // Walk/create PT — handle existing huge page by splitting
             if PageTable::pte_present(pd.entries[pd_idx]) && PageTable::pte_huge(pd.entries[pd_idx])
@@ -660,10 +818,14 @@ impl PageTableManager {
                 if virt.pml4_index() < 256 {
                     return Err("2 MiB region already mapped");
                 }
-                // Split 2 MiB huge page into 512 × 4 KiB PTEs
-                let huge_phys = PageTable::pte_addr(pd.entries[pd_idx]).as_u64();
-                let huge_flags = pd.entries[pd_idx] & !PTE_ADDR_MASK & !PageFlags::HUGE_PAGE.0;
-                let new_pt_frame = self.alloc_zeroed_table().ok_or("page table OOM")?;
+                // Split 2 MiB huge page into 512 × 4 KiB PTEs.
+                // F-VMM-4: the leaf PDE is journaled before the split
+                // replaces it — a rollback writes it back and frees
+                // the split PT.
+                let old_pde = pd.entries[pd_idx];
+                let huge_phys = PageTable::pte_addr(old_pde).as_u64();
+                let huge_flags = old_pde & !PTE_ADDR_MASK & !PageFlags::HUGE_PAGE.0;
+                let new_pt_frame = self.alloc_table_journaled(journal, pd_phys, pd_idx, old_pde)?;
                 let new_pt = Self::table_at(new_pt_frame);
                 for i in 0..512u64 {
                     let offset = match i.checked_mul(PAGE_SIZE as u64) {
@@ -678,7 +840,7 @@ impl PageTableManager {
                 }
                 pd.entries[pd_idx] = new_pt_frame.as_u64() | PageFlags::TABLE_FLAGS.0;
             } else if !PageTable::pte_present(pd.entries[pd_idx]) {
-                let frame = self.alloc_zeroed_table().ok_or("page table OOM")?;
+                let frame = self.alloc_table_journaled(journal, pd_phys, pd_idx, 0)?;
                 pd.entries[pd_idx] = frame.as_u64() | PageFlags::TABLE_FLAGS.0;
             }
             let pt = Self::table_at(PageTable::pte_addr(pd.entries[pd_idx]));
@@ -686,40 +848,182 @@ impl PageTableManager {
             // Set the final PTE — mask phys to the address field so no
             // out-of-range or stray bit can ever bleed into PTE flags
             // (alignment is rejected above; the mask is the belt).
+            // F-VMM-1: the slot's prior value is journaled before the
+            // overwrite — a rollback writes it back (0 for an absent
+            // slot = the old clear) instead of dropping the prior
+            // translation.
+            journal.leaf(virt, pt.entries[pt_idx])?;
             pt.entries[pt_idx] = (phys.as_u64() & PTE_ADDR_MASK) | flags.bits();
         }
         Ok(())
+    }
+
+    /// Map a single 4 KiB page without flushing the TLB.
+    ///
+    /// This is useful during early boot before the Local APIC direct-map
+    /// mapping exists, because the normal shootdown path reads the LAPIC ID.
+    pub fn map_page_no_flush(
+        &mut self,
+        virt: VirtAddr,
+        phys: PhysAddr,
+        flags: PageFlags,
+    ) -> Result<(), &'static str> {
+        // F-VMM-2: the journal rides every direct caller for free — any
+        // Err unwinds the intermediate tables the walk already published
+        // (the old `?` propagation orphaned them on the walk).
+        let mut journal = InstallJournal::<4, 1>::new();
+        match self.map_page_install(virt, phys, flags, &mut journal) {
+            Ok(()) => Ok(()),
+            Err(e) => {
+                self.rollback_install(&journal);
+                Err(e)
+            }
+        }
     }
 
     /// Map a single 4 KiB page.
     ///
     /// Creates intermediate page tables as needed (allocating from PMM).
     /// Enforces W^X: panics if both WRITABLE and executable (no NO_EXECUTE).
-    pub fn map_page(&mut self, virt: VirtAddr, phys: PhysAddr, flags: PageFlags) -> Result<(), &'static str> {
+    pub fn map_page(
+        &mut self,
+        virt: VirtAddr,
+        phys: PhysAddr,
+        flags: PageFlags,
+    ) -> Result<(), &'static str> {
         let _page_table_edit = PAGE_TABLE_EDIT_LOCK.lock();
-        self.map_page_no_flush(virt, phys, flags)?;
+        // F-VMM-1/F-VMM-2: journal the install so a refused map —
+        // mid-walk OOM or a timed-out shootdown — restores the
+        // pre-install tree verbatim instead of clearing whatever was
+        // installed.
+        let mut journal = InstallJournal::<4, 1>::new();
+        if let Err(e) = self.map_page_install(virt, phys, flags, &mut journal) {
+            self.rollback_install(&journal);
+            return Err(e);
+        }
 
         // Invalidate TLB for this page coherently across cores.
-        // F-20-9: a timed-out shootdown must not panic — the page is NEW
-        // (no remote CPU can hold a prior translation we must preserve),
-        // so rolling the PTE back and a local invlpg is the fail-closed
-        // exit; the caller propagates the error and the frame stays
-        // owned.
+        // F-20-9: a timed-out shootdown must not panic — the fail-closed
+        // exit restores the journaled pre-install state (an overwritten
+        // leaf's prior translation returns, a fresh insert clears, a
+        // split un-splits), invlpg's locally, and re-runs one
+        // acknowledged pass so a remote CPU that briefly cached the new
+        // entry drops it; the caller propagates the error and the frame
+        // stays owned.
         if let Err(error) = super::tlb::flush_vspace_invalidations_batched(
             self.pml4_phys,
             &[virt],
             super::tlb_protocol::ShootdownOperation::Map,
         ) {
-            let _ = self.unmap_page_no_flush(virt);
+            self.rollback_install(&journal);
             // SAFETY: `invlpg [{}]` -- privileged op; operands/options declare the effects.
             unsafe {
                 core::arch::asm!("invlpg [{}]", in(reg) virt.as_u64(), options(nostack));
             }
+            // F-VMM-1/F-VMM-4: a second acknowledged pass over the
+            // restored address — best-effort remote invalidation of
+            // the briefly-installed new entry.
+            if let Err(e2) = super::tlb::flush_vspace_invalidations_batched(
+                self.pml4_phys,
+                &[virt],
+                super::tlb_protocol::ShootdownOperation::Map,
+            ) {
+                crate::serial_println!(
+                    "[TLB] map rollback shootdown failed ({e2:?}); remotes may hold stale installs"
+                );
+            }
             crate::serial_println!(
-                "[TLB] map shootdown failed ({:?}); PTE rolled back",
+                "[TLB] map shootdown failed ({:?}); install state restored",
                 error
             );
             return Err("map shootdown failed; mapping rolled back");
+        }
+        Ok(())
+    }
+
+    /// F-VMM-2: the install half of `map_huge_page`, journaled — the
+    /// PDPT/PD creates record their parent slots so a refused install
+    /// unwinds them instead of orphaning the frames.
+    fn map_huge_install(
+        &mut self,
+        virt: VirtAddr,
+        phys: PhysAddr,
+        flags: PageFlags,
+        journal: &mut InstallJournal<2, 0>,
+    ) -> Result<(), &'static str> {
+        let pml4_idx = virt.pml4_index();
+        let pdpt_idx = virt.pdpt_index();
+        let pd_idx = virt.pd_index();
+        // SAFETY: callee contract -- table frames are PMM-owned and direct-mapped.
+        unsafe {
+            let pml4 = Self::table_at(self.pml4_phys);
+
+            // Walk/create PDPT
+            if !PageTable::pte_present(pml4.entries[pml4_idx]) {
+                let frame = self.alloc_table_journaled(journal, self.pml4_phys, pml4_idx, 0)?;
+                pml4.entries[pml4_idx] = frame.as_u64() | PageFlags::TABLE_FLAGS.0;
+            }
+            let pdpt_phys = PageTable::pte_addr(pml4.entries[pml4_idx]);
+            let pdpt = Self::table_at(pdpt_phys);
+
+            // Walk/create PD
+            if !PageTable::pte_present(pdpt.entries[pdpt_idx]) {
+                let frame = self.alloc_table_journaled(journal, pdpt_phys, pdpt_idx, 0)?;
+                pdpt.entries[pdpt_idx] = frame.as_u64() | PageFlags::TABLE_FLAGS.0;
+            }
+            // F-MM-1-3 parity (a-pdpt-corr): a present PDPT PS leaf is a
+            // 1 GiB leaf, not a table — refuse before the walk routes PD
+            // writes into the leaf's phys base; the arm is verbatim
+            // `map_page_no_flush`'s.
+            if PageTable::pte_huge(pdpt.entries[pdpt_idx]) {
+                return Err("present 1 GiB PDPT leaf (unsupported)");
+            }
+            let pd = Self::table_at(PageTable::pte_addr(pdpt.entries[pdpt_idx]));
+
+            // The leaf slot must be entirely free: a present PDE is
+            // either a PT (a 4 KiB page already landed in this span) or
+            // another huge leaf — both refuse.
+            if PageTable::pte_present(pd.entries[pd_idx]) {
+                return Err("2 MiB region already mapped");
+            }
+            pd.entries[pd_idx] =
+                (phys.as_u64() & PTE_ADDR_MASK) | flags.bits() | PageFlags::HUGE_PAGE.0;
+        }
+        Ok(())
+    }
+
+    /// F-VMM-2: the install half of `map_gigantic_page`, journaled the
+    /// same way (one possible PDPT create).
+    fn map_gigantic_install(
+        &mut self,
+        virt: VirtAddr,
+        phys: PhysAddr,
+        flags: PageFlags,
+        journal: &mut InstallJournal<1, 0>,
+    ) -> Result<(), &'static str> {
+        let pml4_idx = virt.pml4_index();
+        let pdpt_idx = virt.pdpt_index();
+        // SAFETY: callee contract -- table frames are PMM-owned and direct-mapped.
+        unsafe {
+            let pml4 = Self::table_at(self.pml4_phys);
+
+            // Walk/create PDPT
+            if !PageTable::pte_present(pml4.entries[pml4_idx]) {
+                let frame = self.alloc_table_journaled(journal, self.pml4_phys, pml4_idx, 0)?;
+                pml4.entries[pml4_idx] = frame.as_u64() | PageFlags::TABLE_FLAGS.0;
+            }
+            let pdpt = Self::table_at(PageTable::pte_addr(pml4.entries[pml4_idx]));
+
+            // The leaf slot must be entirely free: a present PDPTE is
+            // either a PD (a 2 MiB leaf or 4 KiB page already landed in
+            // this span) or another gigantic leaf — both refuse, the
+            // same entirely-free rule `map_huge_page` applies one level
+            // down.
+            if PageTable::pte_present(pdpt.entries[pdpt_idx]) {
+                return Err("1 GiB region already mapped");
+            }
+            pdpt.entries[pdpt_idx] =
+                (phys.as_u64() & PTE_ADDR_MASK) | flags.bits() | PageFlags::HUGE_PAGE.0;
         }
         Ok(())
     }
@@ -760,39 +1064,13 @@ impl PageTableManager {
         let pd_idx = virt.pd_index();
 
         let _page_table_edit = PAGE_TABLE_EDIT_LOCK.lock();
-        // SAFETY: callee contract -- table frames are PMM-owned and direct-mapped.
-        unsafe {
-            let pml4 = Self::table_at(self.pml4_phys);
-
-            // Walk/create PDPT
-            if !PageTable::pte_present(pml4.entries[pml4_idx]) {
-                let frame = self.alloc_zeroed_table().ok_or("page table OOM")?;
-                pml4.entries[pml4_idx] = frame.as_u64() | PageFlags::TABLE_FLAGS.0;
-            }
-            let pdpt = Self::table_at(PageTable::pte_addr(pml4.entries[pml4_idx]));
-
-            // Walk/create PD
-            if !PageTable::pte_present(pdpt.entries[pdpt_idx]) {
-                let frame = self.alloc_zeroed_table().ok_or("page table OOM")?;
-                pdpt.entries[pdpt_idx] = frame.as_u64() | PageFlags::TABLE_FLAGS.0;
-            }
-            // F-MM-1-3 parity (a-pdpt-corr): a present PDPT PS leaf is a
-            // 1 GiB leaf, not a table — refuse before the walk routes PD
-            // writes into the leaf's phys base; the arm is verbatim
-            // `map_page_no_flush`'s.
-            if PageTable::pte_huge(pdpt.entries[pdpt_idx]) {
-                return Err("present 1 GiB PDPT leaf (unsupported)");
-            }
-            let pd = Self::table_at(PageTable::pte_addr(pdpt.entries[pdpt_idx]));
-
-            // The leaf slot must be entirely free: a present PDE is
-            // either a PT (a 4 KiB page already landed in this span) or
-            // another huge leaf — both refuse.
-            if PageTable::pte_present(pd.entries[pd_idx]) {
-                return Err("2 MiB region already mapped");
-            }
-            pd.entries[pd_idx] =
-                (phys.as_u64() & PTE_ADDR_MASK) | flags.bits() | PageFlags::HUGE_PAGE.0;
+        // F-VMM-2: journal the walk's table allocations so a refused
+        // install unwinds them instead of orphaning the frames.
+        let mut journal = InstallJournal::<2, 0>::new();
+        let installed = self.map_huge_install(virt, phys, flags, &mut journal);
+        if let Err(e) = installed {
+            self.rollback_install(&journal);
+            return Err(e);
         }
 
         if let Err(error) = super::tlb::flush_vspace_invalidations_batched(
@@ -800,7 +1078,10 @@ impl PageTableManager {
             &[virt],
             super::tlb_protocol::ShootdownOperation::Map,
         ) {
+            // F-VMM-2: clear the leaf, then unwind the tables the walk
+            // created — the old `?`/clear path orphaned them.
             let _ = self.unmap_page_no_flush(virt);
+            self.rollback_install(&journal);
             // SAFETY: `invlpg [{}]` -- privileged op; operands/options declare the effects.
             unsafe {
                 core::arch::asm!("invlpg [{}]", in(reg) virt.as_u64(), options(nostack));
@@ -849,27 +1130,13 @@ impl PageTableManager {
         let pdpt_idx = virt.pdpt_index();
 
         let _page_table_edit = PAGE_TABLE_EDIT_LOCK.lock();
-        // SAFETY: callee contract -- table frames are PMM-owned and direct-mapped.
-        unsafe {
-            let pml4 = Self::table_at(self.pml4_phys);
-
-            // Walk/create PDPT
-            if !PageTable::pte_present(pml4.entries[pml4_idx]) {
-                let frame = self.alloc_zeroed_table().ok_or("page table OOM")?;
-                pml4.entries[pml4_idx] = frame.as_u64() | PageFlags::TABLE_FLAGS.0;
-            }
-            let pdpt = Self::table_at(PageTable::pte_addr(pml4.entries[pml4_idx]));
-
-            // The leaf slot must be entirely free: a present PDPTE is
-            // either a PD (a 2 MiB leaf or 4 KiB page already landed in
-            // this span) or another gigantic leaf — both refuse, the
-            // same entirely-free rule `map_huge_page` applies one level
-            // down.
-            if PageTable::pte_present(pdpt.entries[pdpt_idx]) {
-                return Err("1 GiB region already mapped");
-            }
-            pdpt.entries[pdpt_idx] =
-                (phys.as_u64() & PTE_ADDR_MASK) | flags.bits() | PageFlags::HUGE_PAGE.0;
+        // F-VMM-2: journal the walk's table allocations so a refused
+        // install unwinds them instead of orphaning the frames.
+        let mut journal = InstallJournal::<1, 0>::new();
+        let installed = self.map_gigantic_install(virt, phys, flags, &mut journal);
+        if let Err(e) = installed {
+            self.rollback_install(&journal);
+            return Err(e);
         }
 
         if let Err(error) = super::tlb::flush_vspace_invalidations_batched(
@@ -877,7 +1144,10 @@ impl PageTableManager {
             &[virt],
             super::tlb_protocol::ShootdownOperation::Map,
         ) {
+            // F-VMM-2: clear the leaf, then unwind the tables the walk
+            // created — the old `?`/clear path orphaned them.
             let _ = self.unmap_page_no_flush(virt);
+            self.rollback_install(&journal);
             // SAFETY: `invlpg [{}]` -- privileged op; operands/options declare the effects.
             unsafe {
                 core::arch::asm!("invlpg [{}]", in(reg) virt.as_u64(), options(nostack));
@@ -968,7 +1238,9 @@ impl PageTableManager {
         crate::mm::tlb::r01d_vmm_edit_attempt(virt);
         let _page_table_edit = PAGE_TABLE_EDIT_LOCK.lock();
         crate::mm::tlb::r01d_vmm_edit_locked(virt);
-        let phys = self.unmap_page_no_flush(virt).ok_or(UnmapError::NotMapped)?;
+        let phys = self
+            .unmap_page_no_flush(virt)
+            .ok_or(UnmapError::NotMapped)?;
         // A timed-out shootdown forbids reclaim: propagate instead of
         // panicking — this path is reachable from syscalls and from
         // delete_thread, which must not take the kernel down.
@@ -1199,7 +1471,9 @@ impl PageTableManager {
             }
 
             let base = PageTable::pte_addr(pt.entries[pt_idx]);
-            base.as_u64().checked_add(virt.page_offset()).map(PhysAddr::new)
+            base.as_u64()
+                .checked_add(virt.page_offset())
+                .map(PhysAddr::new)
         }
     }
 
@@ -1384,6 +1658,69 @@ impl PageTableManager {
             }
         }
         (count, hits)
+    }
+
+    /// F-VMM-1/F-VMM-2/F-VMM-4: restore the tree an install journaled —
+    /// every journaled leaf value is written back first (its tables are
+    /// still linked; a write under a created table is moot but
+    /// harmless), then each created table is unlinked in reverse
+    /// creation order and freed, so the tree is bit-identical to the
+    /// pre-install state instead of cleared-but-changed.
+    fn rollback_install<const T: usize, const L: usize>(&mut self, journal: &InstallJournal<T, L>) {
+        // SAFETY: callee contract -- table frames are PMM-owned and direct-mapped.
+        unsafe {
+            for &(virt, old) in journal.leaves.iter().rev() {
+                let v = VirtAddr::new(virt);
+                let pml4 = Self::table_at(self.pml4_phys);
+                let pml4e = pml4.entries[v.pml4_index()];
+                if !PageTable::pte_present(pml4e) || PageTable::pte_huge(pml4e) {
+                    continue;
+                }
+                let pdpt = Self::table_at(PageTable::pte_addr(pml4e));
+                let pdpte = pdpt.entries[v.pdpt_index()];
+                if !PageTable::pte_present(pdpte) || PageTable::pte_huge(pdpte) {
+                    continue;
+                }
+                let pd = Self::table_at(PageTable::pte_addr(pdpte));
+                let pde = pd.entries[v.pd_index()];
+                if !PageTable::pte_present(pde) || PageTable::pte_huge(pde) {
+                    continue;
+                }
+                Self::table_at(PageTable::pte_addr(pde)).entries[v.pt_index()] = old;
+            }
+            for c in journal.tables.iter().rev() {
+                Self::table_at(c.parent_phys).entries[c.idx as usize] = c.old_entry;
+                // F-VMM-2: the frame this walk allocated goes back to
+                // the PMM — a free failure leaves a live table on no
+                // list, so it is loud, not silent.
+                let mut pmm = PMM.lock();
+                if let Err(e) = pmm.free(c.child_phys, 0) {
+                    crate::serial_println!(
+                        "[VMM] rollback_install: table frame {:#x} free failed ({e:?})",
+                        c.child_phys.as_u64()
+                    );
+                }
+            }
+        }
+    }
+
+    /// F-VMM-2: allocate a page-table frame and journal the parent-slot
+    /// publish together — a journal-exhausted install frees the frame
+    /// it just took instead of leaking it.
+    fn alloc_table_journaled<const T: usize, const L: usize>(
+        &mut self,
+        journal: &mut InstallJournal<T, L>,
+        parent_phys: PhysAddr,
+        idx: usize,
+        old_entry: u64,
+    ) -> Result<PhysAddr, &'static str> {
+        let frame = self.alloc_zeroed_table().ok_or("page table OOM")?;
+        if let Err(e) = journal.table(parent_phys, idx, old_entry, frame) {
+            let mut pmm = PMM.lock();
+            let _ = pmm.free(frame, 0);
+            return Err(e);
+        }
+        Ok(frame)
     }
 
     /// Allocate a zeroed page for use as a page table.
@@ -1611,16 +1948,14 @@ pub fn self_test() {
     #[cfg(feature = "bringup-self-tests")]
     {
         let test_virt = VirtAddr::new(0xFFFF_FE00_0000_0000);
-        let frame = PMM
-            .lock()
-            .allocate(0)
-            .expect("[F209] allocate frame");
+        let frame = PMM.lock().allocate(0).expect("[F209] allocate frame");
 
         crate::mm::tlb::test_set_force_timeout(true);
         {
             let mut vmm = VMM.lock();
             assert!(
-                vmm.map_page(test_virt, frame, PageFlags::KERNEL_DATA).is_err(),
+                vmm.map_page(test_virt, frame, PageFlags::KERNEL_DATA)
+                    .is_err(),
                 "[F209] map must fail on forced shootdown timeout"
             );
             assert!(
@@ -1735,10 +2070,7 @@ pub fn vspace_registration_state(root: PhysAddr) -> VSpaceRegistration {
 /// and stamps the dead record's own generation for a tracked one, so a
 /// victim-of-race generation is always covered while an older
 /// incarnation's tombstone never condemns a re-issue.
-pub fn vspace_registration_state_at(
-    root: PhysAddr,
-    generation: u64,
-) -> VSpaceRegistration {
+pub fn vspace_registration_state_at(root: PhysAddr, generation: u64) -> VSpaceRegistration {
     {
         let registry = CREATED_VSPACES.lock();
         if let Some(entry) = registry.iter().flatten().find(|e| e.root == root) {
@@ -1781,7 +2113,11 @@ pub fn vspace_generation_of(root: PhysAddr) -> u64 {
 /// established order is CREATED_VSPACES → DESTROYED_VSPACES.
 pub(crate) fn note_vspace_destroyed(root: PhysAddr, generation: u64) {
     let mut ring = DESTROYED_VSPACES.lock();
-    if ring.roots.iter().any(|(r, g)| *r == root && *g == generation) {
+    if ring
+        .roots
+        .iter()
+        .any(|(r, g)| *r == root && *g == generation)
+    {
         return;
     }
     let cursor = ring.cursor;
@@ -2023,7 +2359,10 @@ pub fn destroy_vspace(
                 }
             }
         }
-        note_vspace_destroyed(root, tombstone_generation.unwrap_or_else(next_vspace_generation));
+        note_vspace_destroyed(
+            root,
+            tombstone_generation.unwrap_or_else(next_vspace_generation),
+        );
     }
 
     let mut report = DestroyVSpaceReport {
@@ -2216,10 +2555,8 @@ pub fn a1_vspace_destroy_self_test() {
                 None => break,
             };
             let va = VirtAddr::new(MAP_BASE + (i as u64) * 4096);
-            let flags = PageFlags::PRESENT
-                | PageFlags::USER
-                | PageFlags::WRITABLE
-                | PageFlags::NO_EXECUTE;
+            let flags =
+                PageFlags::PRESENT | PageFlags::USER | PageFlags::WRITABLE | PageFlags::NO_EXECUTE;
             if vmm.map_page(va, frame, flags).is_err() {
                 crate::serial_println!("[A1] vspace destroy: FAIL reason=map");
                 return;

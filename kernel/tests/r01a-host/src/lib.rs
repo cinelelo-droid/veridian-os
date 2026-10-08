@@ -12618,6 +12618,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_userfaultfd", /* Re-aim (w25-userfaultfd): this lane's pin mod admitted sorted */
         "r_w25_vcpu_inject", /* Re-aim (w25-vcpu-inject): this lane's pin mod admitted sorted */
         "r_w25_vfs_links", /* Re-aim (w25-vfs-links): this lane's pin mod admitted sorted */
+        "r_w25_vmm_atomicity", /* Re-aim (w25-vmm-atomicity): this lane's pin mod admitted sorted */
         "r_w25_xattr", /* Re-aim (w25-xattr): this lane's pin mod admitted sorted */
 
         "r_w2_choreo_pool_headroom", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -13827,6 +13828,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-vfs-links |", /* Re-aim (w25-vfs-links): this lane's ledger row admitted sorted */
         "| w25-vfs-links-rev |", /* Re-aim (rev-w25-vfs-links): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-vfs-links |", /* Re-aim (corr-w25-vfs-links): corr ledger row admitted (pair-adjacent to the rev row) */
+        "| w25-vmm-atomicity |", /* Re-aim (w25-vmm-atomicity): this lane's ledger row admitted sorted */
         "| w25-xattr |", /* Re-aim (w25-xattr): this lane's ledger row admitted sorted */
         "| w25-xattr-rev |", /* Re-aim (rev-w25-xattr): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-xattr |", /* Re-aim (corr-w25-xattr): corr ledger row admitted (pair-adjacent to the rev row) */
@@ -28344,3 +28346,26 @@ pub mod r_corr_w25_mount_setattr;
 // the successor_admits hatch.
 /* Re-aim (dma-record-fix): this lane's END decl */
 pub mod r_fix_w25_dma_record;
+
+// LANE w25-vmm-atomicity -- the kernel-src grant closing the three
+// VSpace/memory transactional defects the static audit ledger
+// (docs/tracku/AUDIT_FINDINGS.md) assigned `w25-vmm-atomicity`:
+// F-VMM-1 (P1) map_page's shootdown-fail rollback cleared an
+// overwritten leaf's prior translation instead of restoring it;
+// F-VMM-2 (P2) intermediate page-table frames orphaned on
+// mid-walk OOM/propagated Err; F-VMM-4 (P1) map_mmio_region's
+// rollback cleared new leaves with local invlpg only -- no prior
+// state restore, no acknowledged remote shootdown. The lane adds
+// a journaled install: every parent-slot publish + leaf write's
+// prior value recorded (heapless::Vec logs, no alloc), every Err
+// or shootdown failure walks the log last-to-first restoring old
+// values + freeing created tables + restoring prior leaf
+// translations, and the MMIO rollback ends in an acknowledged
+// batched shootdown over every installed page. kernel/src bytes
+// limited to mm/vmm.rs. Doc docs/tracku/W25_VMM_ATOMICITY.md;
+// sidecar kernel/logs/solo-integration/w25-vmm-atomicity.cmd.txt;
+// evidence kernel/logs/w25-vmm-atomicity/; TRACK-U +1 END row
+// | w25-vmm-atomicity |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (w25-vmm-atomicity): this lane's END decl */
+pub mod r_w25_vmm_atomicity;

@@ -2334,7 +2334,6 @@ kernel/logs/w13-virtio-rng/**/target/
 # under kernel/logs/w25-dma-atomicity/.
 !kernel/logs/w25-dma-atomicity/**/*.log
 !kernel/logs/w25-dma-atomicity/**/*.txt
-
 # fix-w25-dma-record lane gate logs + evidence -- keep files under
 # kernel/logs/fix-w25-dma-record/ (paired suite logs + comm diffs).
 !kernel/logs/fix-w25-dma-record/**/*.log
@@ -2343,3 +2342,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # needed in some trees -- belt-and-suspenders: "allow the
 # solo-integration sidecar".
 !kernel/logs/solo-integration/fix-w25-dma-record.cmd.txt
+# kernel/logs/w25-vmm-atomicity/ are the lane gate evidence
+# (host suite tail, abi-freeze, cargo check): .log/.txt files
+# kept under kernel/logs/w25-vmm-atomicity/.
+!kernel/logs/w25-vmm-atomicity/**/*.log
+!kernel/logs/w25-vmm-atomicity/**/*.txt
