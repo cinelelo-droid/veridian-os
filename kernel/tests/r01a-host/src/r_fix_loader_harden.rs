@@ -95,7 +95,7 @@ mod tests {
     /// lane window `BASE..LANE_HEAD`, never a moving HEAD or
     /// a merge-base. Frozen by the lane's pin-only anchor
     /// commit (PENDING_UNTIL_CONTENT_COMMIT guard below).
-    const LANE_HEAD: &str = "PENDING_UNTIL_CONTENT_COMMIT";
+    const LANE_HEAD: &str = "d15cb790f1a3838ae380170fd45b3815e57a2aa4";
     const BASE: &str = "e18cb3b84";
     const LOADER: &str = "init/src/loader.rs";
     const TAR: &str = "init/src/tar.rs";
