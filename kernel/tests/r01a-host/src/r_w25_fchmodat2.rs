@@ -432,8 +432,37 @@ mod tests {
     /// union re-measure against the armed band (the
     /// STOP-and-report condition; the armed literals stay
     /// integrator-frozen).
+    ///
+    /// Heal (corr-w25-fchmodat2, F-W25F2-REV-2): the needles
+    /// below mean nothing while the needled file sits inside
+    /// unresolved diff3 conflict markers -- the merge
+    /// `cefc5ce29` shipped loader.rs with `limit: 4096`
+    /// present *inside* `<<<<<<<`/`>>>>>>>` debris and this
+    /// pin stayed green on a tip that did not compile. Scan
+    /// every .rs file this lane touched for `^<<<<<<<` /
+    /// `^=======` / `^>>>>>>>` / `^|||||||` lines BEFORE
+    /// trusting any presence check.
     #[test]
     fn stage_span_held() {
+        for path in [
+            LOADER_RS,
+            LEG_RS,
+            LIB_RS,
+            "kernel/tests/r01a-host/src/r_w25_fchmodat2.rs",
+        ] {
+            let text = read_anchor(path);
+            for (i, line) in text.lines().enumerate() {
+                for marker in ["<<<<<<<", "=======", ">>>>>>>", "|||||||"] {
+                    assert!(
+                        !line.starts_with(marker),
+                        "{path}:{} unresolved conflict marker {marker:?} -- \
+                         presence checks below are meaningless on an \
+                         uncompilable file",
+                        i + 1
+                    );
+                }
+            }
+        }
         let loader = read_anchor(LOADER_RS);
         for needle in [
             "limit: 4096",

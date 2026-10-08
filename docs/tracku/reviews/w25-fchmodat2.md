@@ -234,3 +234,39 @@ pin_marker_blindness` asserts its presence, expected-red.
   `.gitignore` +2 negations for the rev evidence dir.
 - Zero kernel/src + shared + libveridian + pm + vmm_smoke +
   init/src + tools bytes (REVIEW ONLY).
+
+## Corrective addendum (corr-w25-fchmodat2)
+
+The corr lane closed the findings; pin
+`kernel/tests/r01a-host/src/r_corr_w25_fchmodat2.rs` asserts
+the FIXED states live, corr doc
+`docs/tracku/CORR_W25_FCHMODAT2.md`, evidence
+`kernel/logs/corr-w25-fchmodat2/`.
+
+- F-W25F2-REV-1 (C): CLOSED integrator-side (verified) --
+  the heal commit `63e8ef7ba` (inside the rev-cachestat
+  merge) folded the unresolved diff3 block out of
+  `init/src/loader.rs` chronologically and appended the f2
+  clause at the end of the loader clause chain. On the corr
+  lane's base `dbf9a2e00`: zero `^<<<<<<<`/`^=======`/
+  `^>>>>>>>`/`^|||||||` lines in loader.rs and `cargo check
+  -p init` finishes green (2 dead-code warnings only) --
+  transcript `kernel/logs/corr-w25-fchmodat2/init-check.txt`.
+  The corr lane touched zero init/src bytes.
+- F-W25F2-REV-2 (m): CLOSED -- `stage_span_held` in
+  `kernel/tests/r01a-host/src/r_w25_fchmodat2.rs` now scans
+  every .rs file the lane touched (init/src/loader.rs,
+  vmm_smoke/src/linux_leg.rs, kernel/tests/r01a-host/src/
+  lib.rs, the pin file itself) for `^<<<<<<<`/`^=======`/
+  `^>>>>>>>`/`^|||||||` lines BEFORE trusting the presence
+  needles, so the pin can no longer sit green on a needled
+  file parked inside unresolved conflict markers. The guard
+  text carries the marker literals this pin's defect
+  assertion requires; `kernel/logs/corr-w25-fchmodat2/
+  marker-scan.txt` records the functional re-derivation
+  (zero marker lines on all four files at head).
+
+Defect pins: `defect_F_w25f2_rev1_loader_diff3_markers` is
+green at base AND head (integrator-healed, never red on this
+lane's window); `defect_F_w25f2_rev2_pin_marker_blindness`
+flips green at head on the healed impl pin.
