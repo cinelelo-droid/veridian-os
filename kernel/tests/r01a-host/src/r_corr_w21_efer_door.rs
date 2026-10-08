@@ -272,11 +272,11 @@ mod tests {
     // === F-W21ED-REV-3 (n): the LMA=1/LME=0 residual named ===
 
     /// `emulate_cr0_write` is re-parsed from vmx.rs: its PG=1
-    /// arm is `efer |= EFER_LMA` with NO LME term anywhere in
-    /// the function body -- a legal CR0 write that lands PG=1
-    /// composes LMA=1/LME=0 (silicon reads LMA = LME && PG).
-    /// The doc names the residual and the impossible-state
-    /// claim is bounded to the named wedge.
+    /// arm is `efer |= EFER_LMA`, now gated on the LME conjunct
+    /// (silicon reads LMA = LME && PG) -- the residual this test
+    /// was bound to is closed by w25-vmx-ept (F-VMX-02). The doc
+    /// still names the historical residual and the impossible-state
+    /// claim stays bounded to the named wedge.
     #[test]
     fn corr_rev3_cr0_lma_residual_named() {
         let vmx = read_anchor(VMX);
@@ -288,15 +288,17 @@ mod tests {
             .find("sync_ia32e_entry_bit(efer)")
             .expect("emulate_cr0_write tail gone");
         let body = &tail[..end];
+        // Re-aim (w25-vmx-ept): the tripwire fired -- LME gates the
+        // LMA force, so the bound now asserts the fixed conjunct.
         assert!(
-            body.contains("if value & CR0_PG != 0") && body.contains("efer |= EFER_LMA;"),
-            "emulate_cr0_write no longer forces LMA on PG"
+            body.contains("if value & CR0_PG != 0 && efer & EFER_LME != 0")
+                && body.contains("efer |= EFER_LMA;"),
+            "emulate_cr0_write lost the LME && PG conjunction"
         );
-        assert!(
-            !body.contains("EFER_LME"),
-            "LME now gates the LMA force -- the residual is fixed, \
-             re-aim the bound"
-        );
+        // Re-aim (w25-vmx-ept): was `!body.contains("EFER_LME")` --
+        // the residual is fixed, so the conjunct's presence is now
+        // the asserted shape.
+        assert!(body.contains("EFER_LME"), "the LME conjunct regressed");
         let doc = read_anchor(LANE_DOC);
         assert!(
             doc.contains("LMA=1") && doc.contains("emulate_cr0_write"),
