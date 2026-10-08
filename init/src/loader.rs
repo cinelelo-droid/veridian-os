@@ -2939,17 +2939,18 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
                 1 DDENV = demand 212, band 3840..4096 covering with +44
                 headroom; armed limit untouched */
              /* Re-aim (w25-mempolicy-home, FEATURED re-measure): this lane's census
-                graft re-measured on the merged tip -- BASELINE pre-graft sha256
-                b2c17f4f4f5b1325979424a5a42c8b1a95ecffbdd566c9f55dce40ebc94cbf04 (193
-                PT_LOAD 163+18+12, demand 212 -- the w25-faccessat2 grafted tip,
-                stash-verified verbatim), GRAFTED sha256
-                2fd1f03fbf0104827ab723d079f6d918f182f4b3ffeb3c0bd3b4a23e7feb4727 (193
-                PT_LOAD 163+18+12, demand 212) -- ZERO PT_LOAD growth: the
+                graft re-measured on the healed merged tip (post-F-BOOT-1,
+                580f72c15 union carrying w25-epoll-pwait2) -- BASELINE pre-graft
+                sha256 1da3267bf8f6ad589d74ce988cc694f6202b9dfbb75ec25b3c6b6696ac4685f1
+                (193 PT_LOAD 163+18+12, demand 212), GRAFTED sha256
+                1db528cadce8a92cd0b52eb84149c60c63bca1552ceb3acd43387c6121b72167
+                (194 PT_LOAD 164+18+12, demand 213) -- DELTA +1 page: the
                 w25hn_arm prefix-scan fn + call sites + loop-driven done print
-                fit LOAD1's slack (0xa3000 unchanged); LOAD2 +32B rodata
-                literals and LOAD3 +192B (148B .data stage blob + 42B u8
-                counters) stay in-page; band 3840..4096 covering with +44
-                headroom; armed limit untouched
+                cross LOAD1's boundary (0xa3000->0xa4000, the w25pw union left
+                the tail slack thin); LOAD2 +32B rodata literals
+                (0x11208->0x11228) and LOAD3 +192B (0xb650->0xb710: the 148B
+                .data stage blob + 42B u8 counters) stay in-page; band
+                3840..4096 covering with +43 headroom; armed limit untouched
                 (kernel/logs/w25-mempolicy-home/elf-measure.txt) */
         },
         grant_untyped: true,
