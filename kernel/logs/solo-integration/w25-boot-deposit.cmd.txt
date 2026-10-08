@@ -60,3 +60,25 @@ GATE TAILS:
   ESP-staged one).
 - cargo check -p init / cargo check -p veridian-kernel / pin suite /
   abi-freeze tails appended below at commit time.
+
+GATE TAILS (run at committed tip c390e7728 over content 6526f98d7):
+- pin suite r_fix_boot_deposit: 6/6 green (lane-pins-green.log):
+  deposit_claim_order_and_consumers + deposit_relocates_on_foreign_
+  window + fail_closed_panic_carries_map_type + fix_scope_
+  defect_sites_only + stage_span_mega_line_untouched +
+  fix_bookkeeping.
+- cargo check -p init --target x86_64-unknown-none: Finished dev
+  (2 pre-existing warnings).
+- cargo check -p veridian-kernel --target x86_64-unknown-none:
+  Finished dev (warnings-only, 578 dead-code/cfg class).
+- bash tools/check-abi-freeze.sh: PASS x3 (bound proof @
+  ecf5fd01e99b; provenance walk empty; frozen surface identical).
+- rustfmt --edition 2021 bootloader/src/main.rs applied; authored
+  surfaces (pin file, lane doc, sidecar) US-ASCII clean.
+- EXPECTED-RED (confirmed): r_fix_loader_harden::f_boot_1_fail_closed
+  (`PendingReservedSink::push(KERNEL_PHYS_LOAD` literal superseded),
+  r_boot_corr::f_boot_1_4_5_6_claim_and_fail_closed ("the image copy
+  moved"), r_boot_audit1::f_boot_1_4_unclaimed_kernel_phys_write
+  ("dest write moved") -- the destination literals moved to the
+  runtime-selected deposit_phys; fail-closed semantics preserved
+  verbatim. Integrator-owned re-aims.

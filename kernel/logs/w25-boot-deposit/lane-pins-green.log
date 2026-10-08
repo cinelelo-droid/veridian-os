@@ -1,0 +1,12 @@
+     Running unittests src/lib.rs (w25bd/r01a-target/debug/deps/r01a_host_invariants-07e573051fc32229)
+
+running 6 tests
+test r_fix_boot_deposit::tests::fail_closed_panic_carries_map_type ... ok
+test r_fix_boot_deposit::tests::deposit_relocates_on_foreign_window ... ok
+test r_fix_boot_deposit::tests::deposit_claim_order_and_consumers ... ok
+test r_fix_boot_deposit::tests::stage_span_mega_line_untouched ... ok
+test r_fix_boot_deposit::tests::fix_bookkeeping ... ok
+test r_fix_boot_deposit::tests::fix_scope_defect_sites_only ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 13615 filtered out; finished in 0.06s
+
