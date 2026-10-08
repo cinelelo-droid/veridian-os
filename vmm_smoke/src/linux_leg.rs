@@ -15492,6 +15492,34 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
             }
         }
     }
+    static W25PW_CTRS: [AtomicU16; 28] = [const { AtomicU16::new(0) }; 28];
+    #[unsafe(link_section = ".data")]
+    static W25PW_STAGES: [u8; 83] = *b"ini ins epc pip efd tfd add par nil twf ns1 tmo eiv ssz mxz efa msk ein cls cnt all";
+    // One shared prefix-scan arm for both uart sites (the
+    // line scan + cnt ledger live once here, the two arms
+    // are bare calls).
+    fn w25pw_arm(line: &str) {
+        if let Some(p) = line.find("w25pw ") {
+            let rest = &line.as_bytes()[p + 6..];
+            for (i, name) in W25PW_STAGES.split(|b| *b == b' ').enumerate() {
+                if rest.starts_with(name)
+                    && rest.get(name.len()) == Some(&b' ')
+                {
+                    W25PW_CTRS[i].fetch_add(1, Ordering::Relaxed);
+                    break;
+                }
+            }
+            if rest.starts_with(b"cnt ") {
+                W25PW_CTRS[21].fetch_add(w25qc_dec_field(line, " pw=") as u16, Ordering::Relaxed);
+                W25PW_CTRS[22].fetch_add(w25qc_dec_field(line, " ew=") as u16, Ordering::Relaxed);
+                W25PW_CTRS[23].fetch_add(w25qc_dec_field(line, " ct=") as u16, Ordering::Relaxed);
+                W25PW_CTRS[24].fetch_add(w25qc_dec_field(line, " tm=") as u16, Ordering::Relaxed);
+                W25PW_CTRS[25].fetch_add(w25qc_dec_field(line, " fr=") as u16, Ordering::Relaxed);
+                W25PW_CTRS[26].fetch_add(w25qc_dec_field(line, " kl=") as u16, Ordering::Relaxed);
+                W25PW_CTRS[27].fetch_add(w25qc_dec_field(line, " dl=") as u16, Ordering::Relaxed);
+            }
+        }
+    }
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -21974,6 +22002,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         w25ft_arm(uart.line(n));
                                         w25mv_arm(uart.line(n));
                                         w25pi_arm(uart.line(n));
+                                        w25pw_arm(uart.line(n));
                                         print("[guest] ");
                                         print(uart.line(n));
                                         if !uart.line(n).ends_with('\n') {
@@ -29381,6 +29410,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         w25ft_arm(uart.line(uart.pending()));
         w25mv_arm(uart.line(uart.pending()));
         w25pi_arm(uart.line(uart.pending()));
+        w25pw_arm(uart.line(uart.pending()));
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -33741,6 +33771,35 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(W25PI_CTRS[37].load(Ordering::Relaxed) as u64);
     print(" um=");
     print_u64(W25PI_CTRS[38].load(Ordering::Relaxed) as u64);
+    print("\n");
+
+    // W25 (epoll-pwait2): the nr-441 leg's census -- every
+    // `w25pw <stage>` mark counted, plus the cnt ledger's
+    // verbatim pw/ew/ct/tm/fr/kl/dl door tallies. The
+    // pooled "[vmm_smoke] " prefix is reused; the only new
+    // literal here is "w25pw done:".
+    print("[vmm_smoke] ");
+    print("w25pw done:");
+    for (i, name) in W25PW_STAGES.split(|b| *b == b' ').enumerate() {
+        print(" ");
+        print(core::str::from_utf8(name).unwrap_or(""));
+        print("=");
+        print_u64(W25PW_CTRS[i].load(Ordering::Relaxed) as u64);
+    }
+    print(" pw=");
+    print_u64(W25PW_CTRS[21].load(Ordering::Relaxed) as u64);
+    print(" ew=");
+    print_u64(W25PW_CTRS[22].load(Ordering::Relaxed) as u64);
+    print(" ct=");
+    print_u64(W25PW_CTRS[23].load(Ordering::Relaxed) as u64);
+    print(" tm=");
+    print_u64(W25PW_CTRS[24].load(Ordering::Relaxed) as u64);
+    print(" fr=");
+    print_u64(W25PW_CTRS[25].load(Ordering::Relaxed) as u64);
+    print(" kl=");
+    print_u64(W25PW_CTRS[26].load(Ordering::Relaxed) as u64);
+    print(" dl=");
+    print_u64(W25PW_CTRS[27].load(Ordering::Relaxed) as u64);
     print("\n");
 
     // samples, slots, per-nr seen/done/err, the first staged

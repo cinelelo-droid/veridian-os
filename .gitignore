@@ -2452,3 +2452,10 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w25-fspick/**/*.txt
 # w25-fspick sidecar rides kernel/logs/solo-integration/
 !kernel/logs/solo-integration/w25-fspick.cmd.txt
+# kernel/logs/w25-epoll-pwait2/ are the lane gate evidence
+# (host-probe, dry-run, strace, carrier log, paired-suite
+# tails): .log/.txt files kept under kernel/logs/w25-epoll-pwait2/.
+!kernel/logs/w25-epoll-pwait2/**/*.log
+!kernel/logs/w25-epoll-pwait2/**/*.txt
+# w25-epoll-pwait2 sidecar rides kernel/logs/solo-integration/
+!kernel/logs/solo-integration/w25-epoll-pwait2.cmd.txt

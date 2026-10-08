@@ -1,0 +1,256 @@
+w25-epoll-pwait2 lane -- carrier invocation + evidence record
+
+DISCLOSURES:
+  (1) F-BOOT-1 INCIDENT + HEAL: the first carrier attempt
+      on the dispatch-time tip died in the loader:
+        [BOOT] 775/2325 kernel deposit pages pre-owned --
+        refusing to boot (F-BOOT-1 fail-closed)
+      (bootloader/src/main.rs:132, merged in
+      w25-loader-harden d15cb790f). Deterministic at m768
+      x2 and m1024; w25-faccessat2's committed carrier log
+      carries the identical 775/2325 count as the pre-fix
+      WARN -- i.e. this lane was the first guest lane to
+      exercise a carrier at the post-harden tip, and the
+      panic was a tip-level regression outside the lane
+      grant. STOP-and-reported; integrator dispatched
+      fix/w25-boot-deposit. Root cause per integrator: 242
+      ACPI_NON_VOLATILE + 533 BOOT_SERVICES_DATA foreign
+      pages in the link-fixed deposit window; the heal is a
+      relocatable claim_deposit_span() (merged @03fc8a1f0 +
+      sibling heals @d3a373a96; rebase tip 0739b3ed7). The
+      committed carrier log below is the post-heal
+      FEATURED run on the rebased tree.
+  (2) PROBE ENVELOPE: host legs ran under
+      `sudo -n unshare -Ur --fork --pid --mount-proc`
+      (userns root, fresh pid+mount ns). Unlike the
+      AT_EACCESS surface, epoll_pwait2's taxonomy needs no
+      real-vs-effective uid split, so the dispatch's -Ur
+      envelope held verbatim.
+  (3) STRACE PLACEMENT (same class as siblings): strace
+      OUTSIDE unshare so the persona stays pid 1 in the new
+      ns; the parked ns-init is SIGKILLed after the wire
+      completes.
+  (4) GUEST-CLOCK GRANULARITY: the ns1 leg measures
+      CLOCK_MONOTONIC elapsed around a {0,1}ns wait. On the
+      guest the printed el_ns=38469928 (~38.5ms for a 1ns
+      timeout) -- the guest's clock races the wall at
+      roughly 6000x under this carrier; the assertion is
+      therefore a lower bound only (ns1 proves the nanosecond
+      door PARSES and returns, never the sub-ms precision the
+      ABI advertises). Host probe measures the honest value:
+      the 1ns wait returns in ~microseconds, i.e. precision
+      exists but is scheduler-granular, not nanosecond-accurate.
+      This is narrated honestly in docs/tracku/
+      W25_EPOLL_PWAIT2.md.
+  (5) FENCE: FEATURED union re-measure on the healed tip
+      (verbatim RUSTFLAGS recipe, kernel/logs/rev-w25-pkeys/
+      elf-remeasure.txt pattern; --features w22-virtio-console):
+        BASELINE (0739b3ed7 detached): 193 PT_LOAD
+          (163+18+12) sha256
+          b2c17f4f4f5b1325979424a5a42c8b1a95ecffbdd566c9f55dce40ebc94cbf04
+          -- byte-identical to w25-faccessat2's recorded
+          GRAFTED sha: deterministic build confirmed.
+        GRAFTED: 193 PT_LOAD (163+18+12) sha256
+          fe5f440ee56fa7ea7fffd690075592352ef582987a0745e7a51ad0f86aa41b6d
+          -- LOAD2 +40B and LOAD3 +136B both stay in-page;
+          PT_LOAD delta ZERO. demand = 193 + 18 stack +
+          1 DDENV = 212 inside the armed 3840..4096 =
+          256-slot band, +44 declared headroom;
+          `limit: 4096` untouched.
+      (Pre-heal measure on the e9059b8fe-era tree had shown
+      delta +1: faccessat2's own +1 LOAD1 page on the healed
+      tip moved the boundary, so the post-heal graft rides
+      that slack and nets zero.)
+  This file is the lane's own sidecar: the exact runner
+  invocation, persona/carrier identities, gate tails,
+  and the paired-suite comm classification.
+
+TIMESTAMP: 2026-10-08 (UTC)
+RUNNER: devin session w25-epoll-pwait2 lane
+  (spawned by parent devin-d5e58cd3fe8b41a79e2534f1d62100d3;
+  session
+  https://app.devin.ai/sessions/f8706c3167f744eb81e95e3286e7a17b)
+BASE: origin/wave1/integration @ 0739b3ed7 (rebased tip
+  after the F-BOOT-1 heal; dispatch-time base was the
+  pre-heal tip carrying d15cb790f loader-harden)
+BRANCH: feat/w25-epoll-pwait2
+LANE: w25-epoll-pwait2 -- the FIRST dedicated
+  epoll_pwait2(2) surface (x86_64 nr 441, live since
+  linux 5.11) as the measured object in the guest: the
+  64-bit-timespec sibling of epoll_pwait -- int timeout_ms
+  replaced by `const struct timespec *timeout` plus an
+  in-call `const sigset_t *sigmask, size_t sigsetsize`
+  install+restore. The honest measurement is the
+  timespec-ABI + sigmask taxonomy: nanosecond-precision
+  grammar vs the ms door, -EINVAL on bad sigsetsize and
+  nsec-out-of-range, masked-vs-unmasked signal behavior,
+  and parity with epoll_wait/epoll_pwait on the same
+  interest set. Integrator grep-verified virgin: zero
+  `epoll_pwait2`/nr-441 hits in tools/linux-guest/src,
+  vmm_smoke/src, kernel/tests/r01a-host/src (re-verified).
+
+GUEST PERSONA: tools/linux-guest/src/w25-epoll-pwait2-init.c
+  single-process -nostdlib static /init (built by the lane
+  pack script; init sha256
+  e741becf6b609413c15f87f7be60dd9991fea258a47631e0e48540ea349806f6,
+  15712 bytes) + lane door
+  tools/linux-guest/src/w25-epoll-pwait2-uart.h
+  (W25PW_SYS_epoll_pwait2=441, packed epoll_event,
+  w25pw_sc6 + wrappers) over frozen w25-proc-uart.h +
+  w25-sig-uart.h + pack
+  tools/linux-guest/pack-w25-epoll-pwait2-initramfs.sh
+  (0755, deterministic newc: cpio sha256
+  06038cdc0403e43ac38e62312fa458074d17ea28090782fbeb4780ae3153d63d,
+  16896 bytes, byte-exact on rerun). Wire tag w25pw; hush
+  tag w25xz uncounted; single COM1 writer (the killer
+  children nanosleep+kill+exit_group and the SA_SIGINFO
+  handler is memory-only -- children never touch COM1).
+  21 counted stages emitted ONLY after each rc check:
+  ini ins epc pip efd tfd add par nil twf ns1 tmo eiv ssz
+  mxz efa msk ein cls cnt all. `w25pw fail <s>` keeps
+  `fail` between prefix and stage so a stage name can
+  never alias.
+
+HOST PROBE (kernel/logs/w25-epoll-pwait2/host-probe.log
+  + dry-run.out + dry-run.strace): every verdict measured
+  on 6.8.0-1061-aws BEFORE the guest run:
+    par: parity leg epoll_wait vs epoll_pwait2 on the same
+      ready self-pipe -- same events mask both doors
+      (n1=2 n2=2 pr=1 ef=1 incl. EPOLLET edge drain).
+    twf: {tv_sec=0,tv_nsec=1} immediate-ready leg returns
+      the pending event without sleeping (rc=1, ev=1).
+    ns1: minimum-sleep leg -- see disclosure (4): host
+      elapsed ~microseconds (scheduler granularity),
+      guest lower-bound only.
+    tmo: {0,50ms} on empty interest set times out rc=0
+      (el~68ms wall).
+    eiv: timespec grammar -- tv_nsec=1_000_000_000 and
+      tv_nsec=-1 both -EINVAL; tv_sec=-1 -EINVAL
+      (n1=-22 n2=-22 s1=-22).
+    ssz: sigsetsize battery -- 0/4/7/9/16/128 all -EINVAL;
+      only sizeof(sigset_t)/8=8 accepted, and ONLY when
+      sigmask is non-NULL (NULL sigmask ignores sigsetsize).
+    mxz: maxevents 0 and -1 -> -EINVAL (m0=-22 mn=-22).
+    efa: -EFAULT legs on events, timespec, sigset pointers
+      (ev=-14 ts=-14 ms=-14; EFAULT only fires when an
+      event is ready to copy out on the events leg).
+    msk: masked-wait leg -- SIGUSR1|SIGCHLD blocked via the
+      in-call sigmask, a pending SIGUSR1 does NOT interrupt
+      (runs the full window, rc=0 el=355ms), and the
+      SIGINFO decode catches it on restore
+      (hit=1 sig=10 sno=10 code=0 SI_USER).
+    ein: unmasked leg -- caught SIGUSR1 mid-wait -> -EINTR
+      (rc=-4 hit=2).
+    nil/cls/cnt/all: NULL-events grammar, close semantics,
+      ledger, done.
+  kallsyms on the committed guest bzImage (Alpine
+  6.6.14-0-virt payload): __x64_sys_epoll_pwait2 present --
+  the door is LIVE.
+  dry-run.out: all 21 counted marks ok=1 + w25xz hush
+  uncounted. dry-run.strace: 22 epoll_pwait2( doors (24
+  grep hits incl. resumed/unfinished) + 1 epoll_wait( +
+  3 clock_gettime( + 1 timerfd + 2 fork + 2 kill + 2 wait4
+  == ledger pw=22 ew=1 ct=3 tm=1 fr=2 kl=2 dl=2.
+
+CARRIER INVOCATION (verbatim):
+  mkdir -p target/linux-guest && cp kernel/payloads/linux/
+    bzImage target/linux-guest/bzImage &&
+    tools/linux-guest/pack-w25-epoll-pwait2-initramfs.sh
+    target/linux-guest/initramfs.cpio;
+  sudo -n chmod 666 /dev/kvm;
+  VMM_SMOKE_FEATURES=w22-virtio-console
+  tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+  --cpu host --smp 1 --memory 768 --release
+  --timeout 900 --run-root /tmp/w25pw-run
+  --log kernel/logs/w25-epoll-pwait2/
+       carrier-release.host-smp1-m768.log
+
+CARRIER PROOF (kernel/logs/w25-epoll-pwait2/
+carrier-release.host-smp1-m768.log; guest uname
+`Linux version 6.6.14-0-virt (buildozer@build-3-19-x86_64)
+(gcc (Alpine 13.2.1_git20231014) 13.2.1 20231014, GNU ld
+(GNU Binutils) 2.41) #1-Alpine SMP PREEMPT_DYNAMIC` --
+the Alpine virt payload carried at kernel/payloads/linux/
+bzImage, provenance narrated honestly):
+  all 21 counted marks present exactly once, ok=1;
+  zero `w25pw fail` / `ok=0` marks on the wire.
+  [guest] veridian-ldd guest: w25pw cnt pw=22 ew=1 ct=3
+      tm=1 fr=2 kl=2 dl=2
+  [guest] veridian-ldd guest: w25pw all ini=1 ins=1 epc=1
+      pip=1 efd=1 tfd=1 add=1 par=1 nil=1 twf=1 ns1=1
+      tmo=1 eiv=1 ssz=1 mxz=1 efa=1 msk=1 ein=1 cls=1 ok=1
+  [vmm_smoke] w25pw done: ini=1 ins=1 epc=1 pip=1 efd=1
+      tfd=1 add=1 par=1 nil=1 twf=1 ns1=1 tmo=1 eiv=1
+      ssz=1 mxz=1 efa=1 msk=1 ein=1 cls=1 cnt=1 all=1
+      pw=22 ew=1 ct=3 tm=1 fr=2 kl=2 dl=2
+      (census echo; ledger exact vs guest).
+  The guest wire answers the same measured verdicts as the
+  host probe on every leg -- par n1=2 n2=2 pr=1 ef=1;
+  twf rc=1 ev=00000001; eiv n1=-22 n2=-22 s1=-22; ssz
+  s0/s4/s7/s9/s16/s128=-22; mxz m0=-22 mn=-22; efa
+  ev=-14 ts=-14 ms=-14; msk rc=0 el=355 hit=1 sig=10
+  sno=10 code=0; ein rc=-4 hit=2; cls u=5.
+  Clean teardown via SYS_PROCESS_EXIT.
+
+GATES (verbatim tails):
+  scoped pins: `cd /tmp && RUST_MIN_STACK=16777216
+    R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated>
+    cargo test --manifest-path
+    kernel/tests/r01a-host/Cargo.toml --lib
+    r_w25_epoll_pwait2` -> 8 passed; 0 failed on the
+    committed tree (bookkeeping_landed was red pre-sidecar
+    by design -- it asserts this file exists).
+  abi-freeze: `bash tools/check-abi-freeze.sh` ->
+    PASS (bound proof @ ecf5fd01e99b) + PASS provenance
+    walk empty + PASS frozen surface identical.
+  vmm_smoke check: `cargo +nightly-2026-09-02 check -p
+    vmm_smoke --target x86_64-unknown-none --features
+    w22-virtio-console` -> Finished dev profile, 3 ambient
+    warnings only (all pre-existing).
+  gcc persona: `gcc -static -nostdlib -ffreestanding
+    -fno-stack-protector -fno-pie -no-pie -Os -Wall
+    -Wextra` -> rc=0, ambient unused-static-fn warnings
+    only (frozen w25-proc-uart.h/w25-sig-uart.h); init
+    sha256 e741becf... matches the packed init byte-exact.
+  pack determinism: cpio sha256 06038cdc... byte-exact
+    on rerun (16896 bytes).
+  rustfmt: own files clean (rustfmt --edition 2021).
+  US-ASCII: all authored files byte-clean.
+  r01a-host paired suite: see PAIRED below.
+
+  PAIRED (base worktree /tmp/w25pw-base detached at
+  0739b3ed7 vs this lane worktree; `cd /tmp` +
+  RUST_MIN_STACK=16777216 + R01A_HOST_REPO_ROOT=<wt>,
+  isolated CARGO_TARGET_DIRs, legs run SEQUENTIALLY):
+    base  (0739b3ed7): `test result: FAILED. 12531
+      passed; 1088 failed; 19 ignored` (263.96s) --
+      ambient reds.
+    head  (this lane): `test result: FAILED. 12488
+      passed; 1139 failed; 19 ignored` (239.90s).
+    comm -13 (headonly): 51 unique names -- ALL the
+      ambient re-derive/scope-census class
+      (corr_scope_*/scope_declared_*/zero_production_bytes/
+      heal_*_gitignore_markers/lane bookkeeping) re-
+      deriving against this lane's grafts to the shared
+      surfaces (linux_leg.rs census arm, loader.rs clause
+      chain, lib.rs/TRACK-U rows, .gitignore keeps), PLUS
+      exactly one of this lane's own:
+      r_w25_epoll_pwait2::tests::bookkeeping_landed --
+      red at suite time by design (asserts this sidecar
+      exists) and green on the committed tree.
+    comm -23 (healed): 0 names -- the lane fixes no
+      pre-existing red, and regresses none of its own
+      (scoped rerun post-sidecar: 8/8).
+    files: kernel/logs/w25-epoll-pwait2/{failed-base,
+      failed-head,headonly-comm,healed-comm}.txt.
+
+  zero kernel/src/shared/libveridian/pm bytes: git diff
+  confirms only .gitignore (+3 negations), init/src/
+  loader.rs (mega-line clause graft inside the existing
+  comment chain, +0 span literals), TRACK-U + docs/tracku/
+  W25_EPOLL_PWAIT2.md, kernel/tests/r01a-host/src/lib.rs
+  (x3: sorted MODS + pair-adjacent ROWS + END decl) +
+  r_w25_epoll_pwait2.rs, tools/linux-guest/ x3 (init.c +
+  uart.h + pack.sh), vmm_smoke/src/linux_leg.rs (compact
+  census graft at the END of the census region), and the
+  evidence dir + this sidecar.

@@ -2921,6 +2921,23 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
                 stage blob + 78B [AtomicU16;39] .bss ledger) stay in-page; band
                 3840..4096 covering with +44 headroom; armed limit untouched
                 (kernel/logs/w25-fspick/elf-measure.txt) */
+             /* Re-aim (w25-epoll-pwait2, FEATURED re-measure): the w25pw
+                compact census graft (83B .data packed stage blob +
+                [AtomicU16;28] ctrs + one w25pw_arm prefix-scan x2 sites +
+                generic w25qc_dec_field ledger decode + loop-driven done
+                print after w25sb's) nets ZERO PT_LOAD pages of growth --
+                grafted union re-measure on this healed tree
+                (agent.ld-linked, verbatim RUSTFLAGS recipe, readelf
+                per-segment ceil page-span): BASELINE 193 PT_LOAD pages
+                (163+18+12) sha256
+                b2c17f4f4f5b1325979424a5a42c8b1a95ecffbdd566c9f55dce40ebc94cbf04
+                (0739b3ed7 detached, byte-identical to the w25-faccessat2
+                grafted sha verbatim -- determinism confirmed), GRAFTED
+                193 PT_LOAD pages (163+18+12) sha256
+                fe5f440ee56fa7ea7fffd690075592352ef582987a0745e7a51ad0f86aa41b6d
+                -- LOAD2 +40B and LOAD3 +136B stay in-page; +18 stack +
+                1 DDENV = demand 212, band 3840..4096 covering with +44
+                headroom; armed limit untouched */
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,

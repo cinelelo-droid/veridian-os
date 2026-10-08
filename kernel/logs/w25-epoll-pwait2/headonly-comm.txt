@@ -1,0 +1,102 @@
+    r_audit_merge17_w1::tests::heal_c_am17_1_gitignore_markers
+    r_audit_merge18::tests::heal_c_am18_1_gitignore_markers
+    r_audit_merge37::tests::heal_c_am37_1_gitignore_markers
+    r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+    r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+    r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+    r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+    r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+    r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+    r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+    r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+    r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+    r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes
+    r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+    r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+    r_corr_w25_futex::tests::corr_scope_declared_surfaces
+    r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+    r_corr_w25_madvise::tests::corr_scope_record_surfaces_only
+    r_corr_w25_pkeys::tests::corr_rev2_gitignore_clean
+    r_corr_w25_quotactl::tests::corr_rev1_stage_span_healed_at_tip
+    r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+    r_corr_w25_sched::tests::corr_scope_zero_production_bytes
+    r_corr_w25_sched_attr::tests::corr_rev1_gitignore_residue_healed
+    r_corr_w25_scm_rights::tests::corr_scope_record_surfaces_only
+    r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+    r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+    r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+    r_rev_w15_blk_mount::tests::zero_production_bytes
+    r_rev_w15_exception_delivery::tests::zero_production_bytes_rederived
+    r_rev_w15_net_bind::tests::zero_production_bytes_rederived
+    r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+    r_rev_w17_cfg_decode_garbage::tests::n_w17cg_rev3_merge_leaked_diff3
+    r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+    r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+    r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+    r_rev_w21_console_open::tests::zero_unowned_production_bytes
+    r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+    r_rev_w25_aio::tests::defect_F_w25ao_rev1_gitignore_base_marker
+    r_rev_w25_bpf::tests::merge_identity_verbatim
+    r_rev_w25_cap_prctl::tests::defect_n_w25cap_rev4_gitignore_markers
+    r_rev_w25_file_mmap::tests::impl_scope_zero_production
+    r_rev_w25_kcmp::tests::ascii_and_no_residue
+    r_rev_w25_pkeys::tests::defect_F_w25pk_rev2_gitignore_residue
+    r_rev_w25_sched_attr::tests::defect_F_w25at_rev1_gitignore_residue
+    r_sweep_ext_virtq::tests::t::scope_declared_surfaces
+    r_w24_http_complete::tests::lane_scope_is_evidence_only
+    r_w25_epoll_pwait2::tests::bookkeeping_landed
+    r_w25_vcpu_inject::tests::scope_zero_production_bytes
+test r_audit_merge17_w1::tests::heal_c_am17_1_gitignore_markers ... FAILED
+test r_audit_merge18::tests::heal_c_am18_1_gitignore_markers ... FAILED
+test r_audit_merge37::tests::heal_c_am37_1_gitignore_markers ... FAILED
+test r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces ... FAILED
+test r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes ... FAILED
+test r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain ... FAILED
+test r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes ... FAILED
+test r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes ... FAILED
+test r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes ... FAILED
+test r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain ... FAILED
+test r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes ... FAILED
+test r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only ... FAILED
+test r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only ... FAILED
+test r_corr_w25_exit_freeze::tests::corr_scope_zero_production_bytes ... FAILED
+test r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only ... FAILED
+test r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only ... FAILED
+test r_corr_w25_futex::tests::corr_scope_declared_surfaces ... FAILED
+test r_corr_w25_ipv6::tests::corr_scope_declared_surfaces ... FAILED
+test r_corr_w25_madvise::tests::corr_scope_record_surfaces_only ... FAILED
+test r_corr_w25_pkeys::tests::corr_rev2_gitignore_clean ... FAILED
+test r_corr_w25_quotactl::tests::corr_rev1_stage_span_healed_at_tip ... FAILED
+test r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes ... FAILED
+test r_corr_w25_sched::tests::corr_scope_zero_production_bytes ... FAILED
+test r_corr_w25_sched_attr::tests::corr_rev1_gitignore_residue_healed ... FAILED
+test r_corr_w25_scm_rights::tests::corr_scope_record_surfaces_only ... FAILED
+test r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only ... FAILED
+test r_corr_w25_splice::tests::corr_scope_record_surfaces_only ... FAILED
+test r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only ... FAILED
+test r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only ... FAILED
+test r_rev_w15_blk_mount::tests::zero_production_bytes ... FAILED
+test r_rev_w15_exception_delivery::tests::zero_production_bytes_rederived ... FAILED
+test r_rev_w15_net_bind::tests::zero_production_bytes_rederived ... FAILED
+test r_rev_w16_nohz_broadcast::tests::zero_production_bytes ... FAILED
+test r_rev_w16_unsafe_docs::tests::bookkeeping ... FAILED
+test r_rev_w17_cfg_decode_garbage::tests::n_w17cg_rev3_merge_leaked_diff3 ... FAILED
+test r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes ... FAILED
+test r_rev_w21_blk_write::tests::zero_unowned_production_bytes ... FAILED
+test r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes ... FAILED
+test r_rev_w21_console_open::tests::zero_unowned_production_bytes ... FAILED
+test r_rev_w22_blk_persist::tests::zero_unowned_production_bytes ... FAILED
+test r_rev_w25_aio::tests::defect_F_w25ao_rev1_gitignore_base_marker ... FAILED
+test r_rev_w25_bpf::tests::merge_identity_verbatim ... FAILED
+test r_rev_w25_cap_prctl::tests::defect_n_w25cap_rev4_gitignore_markers ... FAILED
+test r_rev_w25_file_mmap::tests::impl_scope_zero_production ... FAILED
+test r_rev_w25_kcmp::tests::ascii_and_no_residue ... FAILED
+test r_rev_w25_pkeys::tests::defect_F_w25pk_rev2_gitignore_residue ... FAILED
+test r_rev_w25_sched_attr::tests::defect_F_w25at_rev1_gitignore_residue ... FAILED
+test r_sweep_ext_virtq::tests::t::scope_declared_surfaces ... FAILED
+test r_w24_http_complete::tests::lane_scope_is_evidence_only ... FAILED
+test r_w25_epoll_pwait2::tests::bookkeeping_landed ... FAILED
+test r_w25_vcpu_inject::tests::scope_zero_production_bytes ... FAILED
