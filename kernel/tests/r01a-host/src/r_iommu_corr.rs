@@ -283,7 +283,15 @@ mod tests {
             !tail.contains("let _ ="),
             "map_iova unwind regained a swallow"
         );
-        assert!(tail.contains("map_iova unwind residue"));
+        // Re-aim (w25-dma-atomicity, F-DMA-1): the residue logging
+        // lives in the shared `unwind_installed_range` teardown the
+        // `!recorded` arm now delegates to.
+        assert!(tail.contains("unwind_installed_range"));
+        assert!(
+            fn_body(&modrs, "fn unwind_installed_range(")
+                .contains("map_iova unwind residue"),
+            "the unwind helper lost residue logging"
+        );
     }
 
     // ── F-IOMMU-1-2: did-parameterized AMD flush ───────────────────

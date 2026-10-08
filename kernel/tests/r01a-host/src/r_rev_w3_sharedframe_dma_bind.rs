@@ -359,7 +359,10 @@ mod tests {
         for needle in [
             "slot_matches_handle(CapType::DmaDomain",
             "position(|m| *m == dma.mapping)",
-            "if removed",
+            // Re-aim (w25-dma-atomicity, F-DMA-4): removal is
+            // `mappings.remove(idx)` after the hardware drains —
+            // the decrement still fires only on a real retire.
+            "mappings.remove(idx)",
             "dma_ref_count",
         ] {
             assert!(drop.contains(needle), "release path lost {needle}");

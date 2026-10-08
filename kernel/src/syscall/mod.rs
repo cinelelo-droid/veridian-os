@@ -7190,8 +7190,24 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         // flush to the unmapped domain's DID — the
                         // domain-less global wrapper was redundant but
                         // correct; the domain-scoped plan is tighter.
-                        if crate::iommu::flush_iotlb_domain(domain).is_err() {
-                            return u64::MAX;
+                        // F-DMA-3 (audit-dma-1): this invalidate is
+                        // redundant — `unmap_domain_iova` already
+                        // cleared the leaf, published the scoped
+                        // invalidation, and removed the record above.
+                        // A failure here must not wedge the
+                        // bookkeeping halves: the translation is
+                        // already dead and the record already
+                        // consumed, so an early return would strand
+                        // positive retention with no path back (the
+                        // record that could release it is gone).
+                        // Residue is serial-logged, never discarded,
+                        // and the drain below always runs.
+                        if let Err(err) = crate::iommu::flush_iotlb_domain(domain) {
+                            crate::serial_println!(
+                                "[SYSCALL] DMA_UNMAP redundant invalidate residue: {:?} domain={:?}",
+                                err,
+                                domain
+                            );
                         }
                         // F-39-2-A: the two bookkeeping halves retire
                         // in this same hold — the retired SLPT record's
@@ -7208,9 +7224,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         // window — retire the stale `entry.window`
                         // inside the same table hold (the record's
                         // lifecycle completing under the same authority
-                        // that registered it). Failure arms return
-                        // before this; a failed unmap keeps the window
-                        // live, and the record with it.
+                        // that registered it). A failed unmap returns
+                        // before this and keeps the window live, and
+                        // the record with it; the redundant invalidate
+                        // above no longer gates the drain (F-DMA-3).
                         if let Some(e) = table[idx].as_mut() {
                             e.clear_window_on_unmap(iova, len);
                         }
@@ -8716,19 +8733,29 @@ fn dma_map_and_record(
     if space.dma_retain_phys_range(hpa, len).is_err() {
         return u64::MAX;
     }
-    if crate::iommu::map_domain_iova(
+    if let Err(err) = crate::iommu::map_domain_iova(
         bdf,
         domain,
         crate::iommu::Iova(vaddr),
         crate::iommu::Hpa(hpa),
         len,
         perms,
-    )
-    .is_err()
-    {
-        // The install failed — the retention unwinds; nothing lives to
-        // release against.
-        space.dma_release_phys_range(hpa, len);
+    ) {
+        // F-DMA-1 (audit-dma-1): a quarantined install means the unwind
+        // could not prove the leaf dead — the SLPT record is retained
+        // and the frames' retention MUST stay (the drain path releases
+        // it later by the record's own hpa; SYS_VIRTIO_DMA_UNMAP on
+        // this iova finds the quarantined record and retires it).
+        // Every other failure left nothing live to release against.
+        if matches!(err, crate::iommu::IommuError::TranslationResidue) {
+            crate::serial_println!(
+                "[SYSCALL] DMA_MAP quarantine at vaddr={:#x} hpa={:#x} -- retention kept",
+                vaddr,
+                hpa
+            );
+        } else {
+            space.dma_release_phys_range(hpa, len);
+        }
         return u64::MAX;
     }
     if record_window(
@@ -8741,10 +8768,24 @@ fn dma_map_and_record(
     )
     .is_err()
     {
-        // No live record to verify against — the install and the
-        // retention unwind so nothing stays mapped unrecorded.
-        let _ = crate::iommu::unmap_domain_iova(domain, crate::iommu::Iova(vaddr), len);
-        space.dma_release_phys_range(hpa, len);
+        // F-DMA-1 (audit-dma-1): the install unwinds through the
+        // record — a drained record releases the frames; a failed
+        // drain keeps BOTH the record and the retention (the leaf
+        // may still translate; a later DMA_UNMAP on this iova finds
+        // the record and retires it). Releasing against a live
+        // record was the same orphan class as the map arm above.
+        match crate::iommu::unmap_domain_iova(domain, crate::iommu::Iova(vaddr), len) {
+            Ok(_) => {
+                space.dma_release_phys_range(hpa, len);
+            }
+            Err(err) => {
+                crate::serial_println!(
+                    "[SYSCALL] DMA_MAP window-record unwind residue: {:?} at iova={:#x} -- record+retention kept",
+                    err,
+                    vaddr
+                );
+            }
+        }
         return u64::MAX;
     }
     vaddr

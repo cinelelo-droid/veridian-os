@@ -273,17 +273,29 @@ mod tests {
             &modrs[second..]
         };
         let belt = &map_iova[map_iova.find("if !recorded").expect("belt")..];
+        // Re-aim (w25-dma-atomicity, F-DMA-1): the belt's Intel arm --
+        // the aw resolve + its typed residue — moved into the shared
+        // `unwind_installed_range` teardown the arm delegates to.
         assert!(
-            belt.contains("match self.domain_intel_aw"),
+            belt.contains("unwind_installed_range"),
+            "the belt lost the shared teardown leg"
+        );
+        let helper = fn_body(&modrs, "fn unwind_installed_range(");
+        assert!(
+            helper.contains("match aw"),
             "the aw resolve lost its handled match"
         );
         assert!(
-            belt.contains("map_iova unwind residue: aw resolve"),
+            helper.contains("map_iova unwind residue: aw resolve"),
             "the aw-Err arm is unlogged again"
         );
         assert!(
-            !belt.contains("if let Ok(aw)"),
+            !helper.contains("if let Ok(aw)"),
             "the silent aw-skip arm survived"
+        );
+        assert!(
+            !helper.contains("let _ ="),
+            "the unwind helper regained a swallow"
         );
         let block = fn_body(&modrs, "pub(crate) fn allocate_table_block(");
         assert!(

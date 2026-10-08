@@ -155,12 +155,21 @@ mod tests {
             !arm[none_arm..].contains("clear_window_on_unmap"),
             "the domain-less branch must not touch the record"
         );
-        // The clear cannot be reached without the flush succeeding:
-        // the flush's error return precedes it.
-        let flush_err = arm
-            .find("flush_iotlb_domain(domain).is_err()")
-            .expect("flush error gate absent");
-        assert!(flush_err < clear, "the flush error gate must precede the clear");
+        // Re-aim (w25-dma-atomicity, F-DMA-3): the redundant post-unmap
+        // invalidate is now log-and-continue — it still precedes the
+        // bookkeeping legs, but its failure no longer wedges the
+        // release + window clear (that early-return WAS the defect).
+        let flush_pos = arm
+            .find("if let Err(err) = crate::iommu::flush_iotlb_domain(domain)")
+            .expect("redundant flush call absent");
+        assert!(
+            flush_pos < clear,
+            "the redundant flush must precede the clear"
+        );
+        assert!(
+            arm[flush_pos..clear].contains("DMA_UNMAP redundant invalidate residue"),
+            "the redundant flush's residue log is gone"
+        );
         let unmap_err = arm
             .find("crate::iommu::unmap_domain_iova(")
             .unwrap();
