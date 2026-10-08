@@ -154,18 +154,23 @@ a loop-driven `w25ms done` print emitting after
 w25kp's.
 
 **FENCE DISCLOSURE (radix-12, integrator-frozen
-3888..4096 demand<=208):** the FEATURED union ELF
-on this lane's tip measures **191 PT_LOAD
-(161+18+12) = demand 210**, sha256
-`3516a974e407b6eeeaeb640031cc6d0b92184a3654ce8c4461a7d38a74d4b501`,
-vs the byte-exact-reproduced baseline 189/208 sha
-`7f6b463f..`. LOAD3's post-diet slack was ~16B
-after w25-kcmp landed (this lane's 211B census)
-and LOAD2's ~32B < the arm/done literals. Per the
-dispatch's STOP-and-report the armed literal stays
-4096; the loader.rs mega-line records the
-over-fence measurement verbatim, and the radix
-call is integrator-owned.
+3888..4096 demand<=208):** the lane's first
+FEATURED union measure on the pre-rebase tip
+`9493ffe59` recorded **191 PT_LOAD (161+18+12) =
+demand 210** (sha `3516a974..`) -- OVER the band,
+STOP-and-reported; the integrator's second GpaMap
+diet (`c224467a2`, recs 240->224) then freed LOAD3
+~528B and the lane rebased onto it. On the
+rebased tip the compact census keeps **delta 0**:
+the 211B .data census fits and new .rodata was
+held to 22B by literal pooling (`w25ms ` shared
+arm/banner, `done`+`:`, pooled `[vmm_smoke] `/
+`cnt `/` mm=`/` ch=`; only ` ms=`/` ft=` new) --
+FEATURED union re-measured **189 PT_LOAD
+(161+17+11) = demand 208**, sha256
+`ca59466b2e3d54dec8a90bc5adb4f7deca221888bf8080c0f5e3789f08a108b8`,
+band HELD 3888..4096 fence-exact, armed literal
+stays 4096.
 
 ## Deliverables
 

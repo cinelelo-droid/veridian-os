@@ -33207,7 +33207,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // W25 (memfd-secret): the memfd_secret(2) leg's census --
     // every `w25ms <stage>` mark counted, plus the cnt
     // ledger's verbatim ms/mm/ft/ch door-call tallies.
-    print("[vmm_smoke] w25ms done:");
+    print("[vmm_smoke] ");
+    print("w25ms ");
+    print("done");
+    print(":");
     for (i, name) in W25MS_STAGES.split(|b| *b == b' ').enumerate() {
         print(" ");
         print(core::str::from_utf8(name).unwrap_or(""));

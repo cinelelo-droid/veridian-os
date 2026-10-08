@@ -72,16 +72,19 @@
 //! ledger + a loop-driven `w25ms done` print that emits the
 //! same ` name=count` field shape strictly after w25kp's.
 //!
-//! FENCE DISCLOSURE: the FEATURED union re-measure on this
-//! lane's tip is 191 PT_LOAD (161+18+12) = demand 210 --
-//! OVER the integrator-frozen 3888..4096 band's 208-slot
-//! demand. The compact-census recipe could not fit: LOAD3's
-//! post-diet slack was ~16B after w25-kcmp landed (this
-//! lane's 135B blob + 76B ctrs = 211B) and LOAD2's slack
-//! ~32B < the arm/done-print literals. Per the dispatch's
-//! STOP-and-report the armed span is NOT re-armed -- the
-//! loader.rs mega-line records the over-fence measurement
-//! verbatim and the lane's radix call is integrator-owned.
+//! FENCE DISCLOSURE: the lane's first FEATURED union
+//! re-measure (pre-rebase tip `9493ffe59`) recorded 191
+//! PT_LOAD demand 210 -- OVER the frozen 3888..4096 band;
+//! the integrator's second GpaMap diet (`c224467a2`,
+//! 240->224 recs) then freed LOAD3 ~528B and the lane
+//! rebased onto it. On the rebased tip the compact census
+//! keeps delta 0: the 211B .data census fits LOAD3's new
+//! slack and the new .rodata was held to 22B by literal
+//! pooling (`w25ms ` shared arm/banner, `done`+`:`, pooled
+//! `[vmm_smoke] `/`cnt `/` mm=`/` ch=`; only ` ms=`/` ft=`
+//! new) -- FEATURED union 189 PT_LOAD (161+17+11) = demand
+//! 208, sha256 `ca59466b..`, band HELD fence-exact. The
+//! loader.rs mega-line records the healed measure verbatim.
 //!
 //! Scope: persona + pack + leg census arms + evidence +
 //! pins + docs + bookkeeping + the loader band re-measure.
@@ -208,7 +211,8 @@ mod tests {
         // The done print is loop-driven over the stage blob and
         // emits strictly after w25kp's own census tail.
         for needle in [
-            "w25ms done:",
+            "\"w25ms \"",
+            "\"done\"",
             "W25MS_CTRS[i].fetch_add(1, Ordering::Relaxed)",
             "W25MS_CTRS[i].load",
             "W25MS_CTRS[34]",
@@ -217,9 +221,12 @@ mod tests {
             assert!(leg.contains(needle), "linux_leg.rs missing {needle}");
         }
         // The w25kp census's done print precedes this lane's --
-        // the w25ms done print must follow it.
+        // the w25ms done print must follow it (the banner is
+        // composed over pooled literals -- `w25ms ` is shared
+        // with the arm and `done`+`:` are separate prints, so
+        // the census-echo loop is the position proof).
         let kp = leg.find("w25kp done:").unwrap();
-        let mine = leg.find("w25ms done:").unwrap();
+        let mine = leg.find("W25MS_CTRS[i].load").unwrap();
         assert!(kp < mine, "memfd-secret census must print after w25kp's");
     }
 
