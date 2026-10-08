@@ -11912,6 +11912,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_fix_sched_idle", /* Re-aim (w25-sched-idle): sorted module admit */
         "r_fix_ipc_signal_gen", /* Re-aim (w25-ipc-signal-gen): sorted module admit */
         "r_fix_arch_diag", /* Re-aim (w25-arch-diag): this lane's mod admitted sorted */
+        "r_fix_boot_deposit", /* Re-aim (w25-boot-deposit): this lane's mod admitted sorted */
         "r_ext_vmcs_state",     /* Re-aim (ext-vmcs-state): sorted module admit */
         "r_fabric_hygiene",     /* Re-aim (fabric-hygiene): this lane's mod admitted sorted */
         "r_fix_sched_idle",     /* Re-aim (w25-sched-idle): sorted module admit */
@@ -13639,6 +13640,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-aio-rev |", /* Re-aim (rev-w25-aio): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
         "| w25-blk-write-path-rev |", /* Re-aim (rev-w25-blk-write-path): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-boot-deposit |", /* Re-aim (w25-boot-deposit): this lane's ledger row admitted sorted */
         "| w25-bpf |", /* Re-aim (w25-bpf): this lane's ledger row admitted sorted */
         "| w25-bpf-corr |", /* Re-aim (corr-w25-bpf): corr ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-bpf-rev |", /* Re-aim (rev-w25-bpf): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -28635,3 +28637,27 @@ pub mod r_w25_faccessat2;
 // END-reaching reader carries the successor_admits hatch.
 /* Re-aim (w25-v03-virtio-enable): this lane's END decl */
 pub mod r_fix_v03_virtio_enable;
+
+// w25-boot-deposit lane: repairs the F-BOOT-1 fail-closed
+// overshoot (w25-loader-harden d15cb790f) that hard-blocked every
+// guest carrier run at `775/2325 kernel deposit pages pre-owned`.
+// The deposit census proved the colliders are FOREIGN firmware
+// structures (242 ACPI_NON_VOLATILE + 533 BOOT_SERVICES_DATA pages
+// inside the link-fixed 0x200000 window), so no claim ordering can
+// evict them and the kernel's link-fixed phys identity forbids a
+// kernel-side rebase: the deposit relocates loader-side --
+// claim_deposit_span prefers KERNEL_PHYS_LOAD when the firmware
+// kept the window free, else claims the lowest free 2 MiB-aligned
+// contiguous CONVENTIONAL span under the identity window and feeds
+// the actual base to the copy dest, the pending-reserved push,
+// setup_page_tables, and boot_info.kernel_phys_start. The per-page
+// AllocateType::Address claims and the census-digest panic stay
+// fail-closed on residual foreign pages. Pin file
+// kernel/tests/r01a-host/src/r_fix_boot_deposit.rs; doc
+// docs/tracku/W25_BOOT_DEPOSIT.md; sidecar
+// kernel/logs/solo-integration/w25-boot-deposit.cmd.txt; evidence
+// kernel/logs/w25-boot-deposit/; TRACK-U +1 END row
+// | w25-boot-deposit |. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+/* Re-aim (w25-boot-deposit): this lane's END decl */
+pub mod r_fix_boot_deposit;

@@ -114,36 +114,41 @@ fn main() -> Status {
     // span is already owned — a page already owned is also a page
     // the firmware allocator can never hand to our other handoff
     // allocations, so a rejected page is a safely-covered page.
+    //
+    // The link-fixed KERNEL_PHYS_LOAD window is only the preferred
+    // base: the deposit census (kernel/logs/w25-boot-deposit/
+    // deposit-census.log) proved this machine's window carries foreign
+    // firmware structures the loader can never evict -- 242
+    // ACPI_NON_VOLATILE + 533 BOOT_SERVICES_DATA pages. Wherever that
+    // happens the deposit relocates to the lowest free, 2 MiB-aligned,
+    // contiguous CONVENTIONAL span under the identity window; the
+    // per-page claims still run fail-closed so a map snapshot that lied
+    // (or drifted) refuses to boot rather than copy over a
+    // maybe-foreign page.
     let kernel_pages = (kernel_data.len() + 4095) / 4096;
-    let mut unclaimed = 0usize;
-    for p in 0..kernel_pages {
-        let phys = KERNEL_PHYS_LOAD + p as u64 * 4096;
-        if boot::allocate_pages(AllocateType::Address(phys), MemoryType::LOADER_DATA, 1)
-            .is_err()
-        {
-            unclaimed += 1;
-        }
-    }
-    // F-BOOT-1: fail-closed — a pre-owned deposit page is
-    // firmware-owned: the copy would write the kernel over whatever
-    // lives there, and the pending-reserved push only shields OUR
-    // later allocations. Refuse to boot on any unclaimed page.
-    if unclaimed != 0 {
-        panic!(
-            "[BOOT] {unclaimed}/{kernel_pages} kernel deposit pages pre-owned — refusing to boot (F-BOOT-1 fail-closed)"
+    let mut failed_pages: Vec<u64> = Vec::new();
+    let Some(deposit_phys) = claim_deposit_span(kernel_pages, &mut failed_pages) else {
+        let unclaimed = failed_pages.len();
+        log::error!(
+            "[BOOT-CENSUS] kernel_data buffer {:#x}..{:#x}",
+            kernel_data.as_ptr() as u64,
+            kernel_data.as_ptr() as u64 + kernel_data.len() as u64
         );
-    }
-    PendingReservedSink::push(
-        KERNEL_PHYS_LOAD,
-        KERNEL_PHYS_LOAD + kernel_pages as u64 * 4096,
-    );
+        let digest = deposit_census(&failed_pages);
+        dump_low_window();
+        panic!(
+            "[BOOT] {unclaimed}/{kernel_pages} kernel deposit pages pre-owned ({digest}) — refusing to boot (F-BOOT-1 fail-closed)"
+        );
+    };
+    log::info!("[BOOT] Kernel deposit: {kernel_pages} pages at {deposit_phys:#x}");
+    PendingReservedSink::push(deposit_phys, deposit_phys + kernel_pages as u64 * 4096);
 
     // Copy kernel to its physical load address
     unsafe {
-        let dest = KERNEL_PHYS_LOAD as *mut u8;
+        let dest = deposit_phys as *mut u8;
         core::ptr::copy_nonoverlapping(kernel_data.as_ptr(), dest, kernel_data.len());
     }
-    log::info!("[BOOT] Kernel placed at phys {:#x}", KERNEL_PHYS_LOAD);
+    log::info!("[BOOT] Kernel placed at phys {:#x}", deposit_phys);
 
     // ── Step 2: Acquire GOP framebuffer ────────────────────────────────
     let framebuffer_info = get_framebuffer_info();
@@ -242,7 +247,7 @@ fn main() -> Status {
     // ── Step 5: Set up page tables ─────────────────────────────────────
     log::info!("[BOOT] Setting up page tables...");
     let pml4_phys =
-        paging::setup_page_tables(KERNEL_PHYS_LOAD, kernel_size, stack_phys, KERNEL_STACK_SIZE);
+        paging::setup_page_tables(deposit_phys, kernel_size, stack_phys, KERNEL_STACK_SIZE);
     log::info!("[BOOT] PML4 at {:#x}", pml4_phys);
 
     // ── Step 6: Allocate and prepare BootInfo ──────────────────────────
@@ -307,7 +312,7 @@ fn main() -> Status {
     boot_info.magic = BootInfo::MAGIC;
     boot_info.memory_map = MemoryMap::empty();
     boot_info.framebuffer = framebuffer_info;
-    boot_info.kernel_phys_start = KERNEL_PHYS_LOAD;
+    boot_info.kernel_phys_start = deposit_phys;
     boot_info.kernel_virt_start = KERNEL_VIRT_BASE;
     boot_info.kernel_size = kernel_size;
     boot_info.rsdp_address = rsdp_address;
@@ -383,6 +388,156 @@ fn main() -> Status {
     }
 }
 
+/// Claim `kernel_pages` contiguous physical pages for the kernel
+/// deposit and return the claimed base.
+///
+/// KERNEL_PHYS_LOAD stays the preferred base -- on firmware that keeps
+/// the link-fixed window free the deposit lands exactly where the
+/// loader historically placed it. When the map reports foreign-owned
+/// pages inside that window (ACPI NVS, boot-services data owned by the
+/// firmware before our image ran), no claim can succeed there: the
+/// deposit relocates to the lowest free, 2 MiB-aligned contiguous span
+/// the map reports as CONVENTIONAL, bounded below the identity window.
+///
+/// Every candidate is claimed per-page with AllocateType::Address --
+/// the map scan only *selects* the span; the claims are what make it
+/// ours. A page that rejects its claim is collected into `failed` for
+/// the census: a snapshot that lied means ownership is uncertain, and
+/// the caller refuses to boot rather than copy over a maybe-foreign
+/// page. Pages claimed from a rejected candidate stay ours
+/// (LOADER_DATA), so a later candidate's free run can never overlap
+/// them.
+fn claim_deposit_span(kernel_pages: usize, failed: &mut Vec<u64>) -> Option<u64> {
+    let span = kernel_pages as u64 * 4096;
+    let map = boot::memory_map(MemoryType::LOADER_DATA).ok()?;
+
+    // Candidate bases: the link-fixed window when it is wholly free,
+    // then the aligned head of every qualifying CONVENTIONAL run.
+    let mut bases: Vec<u64> = Vec::new();
+    if map_window_free(&map, KERNEL_PHYS_LOAD, span) {
+        bases.push(KERNEL_PHYS_LOAD);
+    }
+    for d in map.entries() {
+        if d.ty != MemoryType::CONVENTIONAL {
+            continue;
+        }
+        let base = (d.phys_start + 0x1F_FFFF) & !0x1F_FFFFu64;
+        let end = d.phys_start + d.page_count * 4096;
+        if end > base
+            && end - base >= span
+            && base + span <= IDENTITY_WINDOW_MAX + 1
+            && base != KERNEL_PHYS_LOAD
+        {
+            bases.push(base);
+        }
+    }
+    bases.sort_unstable();
+    bases.dedup();
+
+    for &base in &bases {
+        let mut ok = true;
+        for p in 0..kernel_pages {
+            let phys = base + p as u64 * 4096;
+            if boot::allocate_pages(AllocateType::Address(phys), MemoryType::LOADER_DATA, 1)
+                .is_err()
+            {
+                ok = false;
+                failed.push(phys);
+            }
+        }
+        if ok {
+            return Some(base);
+        }
+    }
+    None
+}
+
+/// True when every page of `[base, base + span)` sits inside
+/// CONVENTIONAL descriptors -- the firmware reports no owner anywhere
+/// in the window. A gap or a non-CONVENTIONAL overlap fails it.
+fn map_window_free(map: &uefi::mem::memory_map::MemoryMapOwned, base: u64, span: u64) -> bool {
+    let mut cursor = base;
+    let want = base + span;
+    for d in map.entries() {
+        if d.ty != MemoryType::CONVENTIONAL {
+            continue;
+        }
+        let hi = d.phys_start + d.page_count * 4096;
+        if d.phys_start <= cursor && cursor < hi {
+            cursor = hi;
+            if cursor >= want {
+                return true;
+            }
+        }
+    }
+    cursor >= want
+}
+
+/// F-BOOT-1 memory-map census for the deposit claim's refused
+/// pages: each run of consecutive same-type pages logs once, so the
+/// refusal names what actually owns the span. LOADER_* /
+/// BOOT_SERVICES_* pages are our own earlier loader allocations;
+/// RESERVED / RUNTIME_SERVICES_* / ACPI_* / UNUSABLE / UNACCEPTED are
+/// foreign firmware structures that make the copy illegitimate.
+/// Returns a compact `TYPE=n` digest for the panic line itself.
+fn deposit_census(failed: &[u64]) -> alloc::string::String {
+    use alloc::string::String;
+    use core::fmt::Write;
+
+    let Ok(map) = boot::memory_map(MemoryType::LOADER_DATA) else {
+        return String::from("memory-map-snapshot-failed");
+    };
+    let kind_of = |phys: u64| -> Option<MemoryType> {
+        map.entries()
+            .find(|d| phys >= d.phys_start && phys < d.phys_start + d.page_count * 4096)
+            .map(|d| d.ty)
+    };
+    let mut digest = String::new();
+    let mut i = 0;
+    while i < failed.len() {
+        let ty = kind_of(failed[i]);
+        let mut j = i + 1;
+        while j < failed.len() && failed[j] == failed[j - 1] + 4096 && kind_of(failed[j]) == ty {
+            j += 1;
+        }
+        log::error!(
+            "[BOOT-CENSUS] pre-owned run {:#x}..{:#x} pages={} type={:?}",
+            failed[i],
+            failed[j - 1] + 4096,
+            j - i,
+            ty
+        );
+        if !digest.is_empty() {
+            let _ = write!(digest, "+");
+        }
+        let _ = write!(digest, "{:?}={}", ty.unwrap_or(MemoryType::MAX), j - i);
+        i = j;
+    }
+    digest
+}
+
+/// Temporary lane diagnostic: dump every memory-map descriptor
+/// overlapping 0..32 MiB so the deposit budget can be sized against
+/// real firmware regions.
+fn dump_low_window() {
+    let Ok(map) = boot::memory_map(MemoryType::LOADER_DATA) else {
+        return;
+    };
+    for d in map.entries() {
+        let end = d.phys_start + d.page_count * 4096;
+        if end <= 0x100000 || d.phys_start >= 0x2000000 {
+            continue;
+        }
+        log::error!(
+            "[BOOT-MAP] {:#x}..{:#x} pages={} type={:?}",
+            d.phys_start,
+            end,
+            d.page_count,
+            d.ty
+        );
+    }
+}
+
 /// Load the kernel binary from the EFI filesystem.
 fn load_kernel_file() -> Vec<u8> {
     load_file(KERNEL_PATH).expect("[BOOT] Failed to load kernel file")
@@ -448,28 +603,18 @@ fn get_framebuffer_info() -> Option<FramebufferInfo> {
     let pixel_format = match mode_info.pixel_format() {
         uefi::proto::console::gop::PixelFormat::Bgr => PixelFormat::Bgr,
         uefi::proto::console::gop::PixelFormat::Rgb => PixelFormat::Rgb,
-        uefi::proto::console::gop::PixelFormat::Bitmask => {
-            match mode_info.pixel_bitmask() {
-                Some(m)
-                    if m.red == 0x00FF_0000
-                        && m.green == 0x0000_FF00
-                        && m.blue == 0x0000_00FF =>
-                {
-                    PixelFormat::Bgr
-                }
-                Some(m)
-                    if m.red == 0x0000_00FF
-                        && m.green == 0x0000_FF00
-                        && m.blue == 0x00FF_0000 =>
-                {
-                    PixelFormat::Rgb
-                }
-                _ => {
-                    log::warn!("[BOOT] GOP Bitmask layout not Bgr/Rgb — refusing framebuffer");
-                    return None;
-                }
+        uefi::proto::console::gop::PixelFormat::Bitmask => match mode_info.pixel_bitmask() {
+            Some(m) if m.red == 0x00FF_0000 && m.green == 0x0000_FF00 && m.blue == 0x0000_00FF => {
+                PixelFormat::Bgr
             }
-        }
+            Some(m) if m.red == 0x0000_00FF && m.green == 0x0000_FF00 && m.blue == 0x00FF_0000 => {
+                PixelFormat::Rgb
+            }
+            _ => {
+                log::warn!("[BOOT] GOP Bitmask layout not Bgr/Rgb — refusing framebuffer");
+                return None;
+            }
+        },
         uefi::proto::console::gop::PixelFormat::BltOnly => {
             log::warn!("[BOOT] GOP BltOnly mode has no linear framebuffer — refusing");
             return None;
@@ -498,10 +643,7 @@ fn get_framebuffer_info() -> Option<FramebufferInfo> {
         log::warn!("[BOOT] GOP framebuffer contract violated (stride*height*4 > size) — refusing");
         return None;
     }
-    if width > u32::MAX as usize
-        || height > u32::MAX as usize
-        || stride > u32::MAX as usize
-    {
+    if width > u32::MAX as usize || height > u32::MAX as usize || stride > u32::MAX as usize {
         log::warn!("[BOOT] GOP framebuffer geometry exceeds the u32 handoff contract — refusing");
         return None;
     }

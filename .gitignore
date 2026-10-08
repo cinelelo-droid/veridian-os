@@ -2420,3 +2420,10 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w25-v03-virtio-enable/**/*.txt
 # w25-v03-virtio-enable sidecar rides kernel/logs/solo-integration/
 # unignored.
+# w25-boot-deposit lane evidence dir (deposit census + carrier log)
+# under kernel/logs/w25-boot-deposit/.
+!kernel/logs/w25-boot-deposit/**/*.log
+!kernel/logs/w25-boot-deposit/**/*.txt
+# w25-boot-deposit sidecar rides kernel/logs/solo-integration/
+# unignored.
+!kernel/logs/solo-integration/w25-boot-deposit.cmd.txt
