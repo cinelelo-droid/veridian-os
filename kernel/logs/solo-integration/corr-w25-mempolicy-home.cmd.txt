@@ -70,24 +70,37 @@ SCOPE: the lane's own record surfaces only --
   evidence dir.
 
 GATES (at head, per dispatch -- ONE filter per run; head =
-  freeze commit on corr/w25-mempolicy-home off
-  wave1/integration @b8e1c55b3):
+  freeze commit 0687a0433, content commit 19983ffaa
+  + pin-file fixes fdce31066 on corr/w25-mempolicy-home
+  off wave1/integration @b8e1c55b3):
   $ cd /tmp && RUST_MIN_STACK=16777216 \
       R01A_HOST_REPO_ROOT=<wt> \
       CARGO_TARGET_DIR=<isolated> \
       cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml \
       --lib defect_F_w25mh
-    <<DEFECT_TAIL>>
+    test r_rev_w25_mempolicy_home::tests::defect_F_w25mh_rev2_prc_wire_seat ... ok
+    test r_rev_w25_mempolicy_home::tests::defect_F_w25mh_rev1_stale_graft_narrative ... ok
+    test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured;
+      13731 filtered out; finished in 0.02s
   $ same cmd --lib r_rev_w25_mempolicy_home
-    <<REV_TAIL>>
+    test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured;
+      13718 filtered out; finished in 1.03s
   $ same cmd --lib r_w25_mempolicy_home
-    <<IMPL_TAIL>>
+    test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured;
+      13719 filtered out; finished in 0.26s
+    (filter is a substring match: 8 impl r_w25_mempolicy_home +
+     6 corr r_corr_w25_mempolicy_home)
   $ same cmd --lib r_corr_w25_mempolicy_home
-    <<CORR_TAIL>>
+    test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured;
+      13727 filtered out; finished in 0.11s
   $ bash tools/check-abi-freeze.sh
-    <<ABI_TAIL>>
+    PASS: all 76 manifest-touching transition(s) since latest
+      gated manifest commit 3bb2feb4a4e3 are amendment-covered
+    PASS: frozen surface identical to committed manifest
+      (regen provenance verified)
   $ cargo check -p init
-    <<INIT_TAIL>>
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+      in 14.30s -- 2 pre-existing warnings, zero errors
 
 PAIRED ATTRIBUTION: both defect pins were expected-red at
   base (asserting FIXED states) and flip green under the
