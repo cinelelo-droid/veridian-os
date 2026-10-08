@@ -2534,3 +2534,12 @@ kernel/logs/w13-virtio-rng/**/target/
 # corr-w25-mempolicy-home sidecar rides kernel/logs/
 # solo-integration/ (not the lane's own dir).
 !kernel/logs/solo-integration/corr-w25-mempolicy-home.cmd.txt
+
+# rev-integrator-union review evidence dir (per-merge diff
+# logs, marker sweep, decl census, ROWS seating, mega-line
+# arity, heal catalog -- see kernel/logs/rev-integrator-union/).
+!kernel/logs/rev-integrator-union/**/*.log
+!kernel/logs/rev-integrator-union/**/*.txt
+# rev-integrator-union sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir).
+!kernel/logs/solo-integration/rev-integrator-union.cmd.txt

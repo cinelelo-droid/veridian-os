@@ -1,0 +1,17 @@
+# marker sweep -- real diff3 marker lines (^<<<<<<< /^>>>>>>> /^||||||| /^=======$) per merge tree
+# screened legit hits: carrier-release logs (memblock ||||||| console), fuzz/corpus binary,
+# docs/tracku/reviews/w25-fchmodat2.md (quotes F-W25F2-REV-1), evidence-slices.log, *.cmd.txt (quoted findings)
+a4483279b: real marker files = NONE
+ecefc4818: real marker files = NONE
+a83d9fa47: real marker files = NONE
+cd2f7c133: real marker files = NONE
+b8e1c55b3: real marker files = NONE
+96630cbde: real marker files = NONE
+f934b5f80: real marker files = NONE
+2324b0e99: real marker files = NONE
+e1adbd4d9: real marker files = NONE
+580f72c15: real marker files = NONE
+be81cae5d: real marker files = NONE
+44a513b88: real marker files = NONE
+71d7a79f4: real marker files = NONE
+HEAD: real marker files = NONE
