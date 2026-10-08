@@ -25,6 +25,11 @@ mod tests {
     static TEST_LOCK: Mutex<()> = Mutex::new(());
 
     const BASE_SHA: &str = "fea32d094bd7fad75cda5ade3c14678118899849";
+    // heal (integrator, merge-frame-bound scope pins): frozen lane head —
+    // the scope/in-flight/disjoint pins must diff the lane's own authored
+    // window BASE..LANE_HEAD; BASE..HEAD at merged tip contains every
+    // later lane's work (init/src/loader.rs, r_rev_integrator_union, r26_2)
+    const LANE_HEAD: &str = "95139315b8ec25a42e22774546ed958fa4273a05";
     const SELF_RS: &str = "kernel/tests/r01a-host/src/r_w25_heal_derived.rs";
     const LOG_MD: &str = "docs/tracku/HEAL_DERIVED_LOG.md";
     const CATALOG: &str = "docs/tracku/AMBIENT_RED.md";
@@ -79,7 +84,7 @@ mod tests {
     #[test]
     fn scope_only_test_files_and_records() {
         let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let names = diff_names(BASE_SHA, "HEAD");
+        let names = diff_names(BASE_SHA, LANE_HEAD);
         for n in &names {
             assert!(
                 is_test_r_file(n) || in_record_surfaces(n),
@@ -120,7 +125,7 @@ mod tests {
     #[test]
     fn in_flight_files_untouched() {
         let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let names = diff_names(BASE_SHA, "HEAD");
+        let names = diff_names(BASE_SHA, LANE_HEAD);
         for f in [
             "kernel/tests/r01a-host/src/r_corr_w25_pidfd.rs",
             "kernel/tests/r01a-host/src/r_rev_integrator_union.rs",
@@ -176,7 +181,7 @@ mod tests {
         let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let catalog = read_anchor(CATALOG);
         let classes = module_classes(&catalog);
-        let names = diff_names(BASE_SHA, "HEAD");
+        let names = diff_names(BASE_SHA, LANE_HEAD);
         for n in &names {
             if !is_test_r_file(n) {
                 continue;
