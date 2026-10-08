@@ -19,7 +19,7 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 |----|-----|---------|------|----------|--------|
 | F-VMM-1 | P1 | map_page_no_flush overwrites present PTE; shootdown-fail rollback clears instead of restoring | kernel/src/mm/vmm.rs:590-725 | w25-vmm-atomicity | IN-LANE |
 | F-VMM-2 | P2 | intermediate page-table frames orphaned on mid-walk OOM | kernel/src/mm/vmm.rs:625-683 | w25-vmm-atomicity | IN-LANE |
-| F-VMM-3 | P2 | usercopy validate->copy TOCTOU: partial transfer on concurrent unmap (documented in-source) | kernel/src/mm/usercopy.rs:59-187,289-347 | unassigned | OPEN (design work — usercopy transaction contract) |
+| F-VMM-3 | P2 | usercopy validate->copy TOCTOU: partial transfer on concurrent unmap (documented in-source) | kernel/src/mm/usercopy.rs:59-187,289-347 | -- | BENIGN (ruling 2026-10-08): contract already documented in-source (F-MM-1-10) and matches the Linux model -- non-atomic validate-then-copy, Err on fault, partial-prefix possible; safety enforced by the per-CPU recovery window; Err semantics honest (caller must not trust dst). Hardening note: optional caller-audit for dst-use-after-Err; bytes-copied return would improve diagnostics but Err is correct |
 | F-VMM-4 | P1 | MMIO rollback clears new leaves but never restores prior leaf/attrs nor remote-invalidates | kernel/src/mm/vmm.rs:198-328 | w25-vmm-atomicity | IN-LANE |
 | F-VMM-5 | P2 | destroy_vspace tombstones before walk; mid-walk Err leaves unresumable partial reclaim (documented F-MEM-REV-1-5) | kernel/src/mm/vmm.rs:1987-2137 | unassigned | OPEN (design work — resumable destroy cursor) |
 
