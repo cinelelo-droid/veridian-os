@@ -600,7 +600,9 @@ pub extern "C" fn machine_check_handler(frame: &InterruptFrame) {
     crate::serial::emergency_write_hex(frame.rip);
     // The FATAL wedge marker stays verbatim too -- same
     // census/FORBIDDEN contract as the #DF marker above.
-    crate::serial::emergency_write_str("\n[FATAL] Machine Check -- possible hardware failure, halting\n");
+    crate::serial::emergency_write_str(
+        "\n[FATAL] Machine Check -- possible hardware failure, halting\n",
+    );
     // F-ARCH-REV-1-1 (arch-r1-corr): kernel-only — #MC is hardware-
     // sourced (MCE banks), never a ring-3 instruction's exception.
     halt_loop();
