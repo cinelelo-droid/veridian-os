@@ -90,15 +90,21 @@ three scratch probes):
     cut short -> rc=-4, handler has run (hit=2).
 
 PERSONA DRY-RUN (dry-run.out): the real /init binary under
-the same envelope, marks re-emitted to fd 1 -- all 21
-counted marks ini..all ok=1, `w25pw cnt pw=22 ew=1 ct=3
-tm=1 fr=2 kl=2 dl=2`. dry-run.strace is the same run under
+the same envelope, marks re-emitted to fd 1 -- 20 of the
+21 counted marks ini..all carry ok=1; the `w25pw cnt
+pw=22 ew=1 ct=3 tm=1 fr=2 kl=2 dl=2` ledger line carries
+no `ok=` field. dry-run.strace is the same run under
 `strace -f` (strace OUTSIDE wrapping unshare -- the
 rev-w25-memfd-secret lesson): 22 epoll_pwait2 doors +
 1 epoll_wait + 3 epoll_ctl + 1 timerfd_settime + 2 fork +
-2 kill, door-for-door with the ledger, and the same
-verdicts (the SIGCHLD mask bit keeps msk tracer-
-identical).
+2 kill + 4 wait4( text lines = 3 logical calls: the
+persona's two reaps (:226 wait4(2) + :240 wait4(3), ==
+ledger dl=2) plus the unshare-envelope's wait4(10191)
+unfinished+resumed pair (:120 unfinished -> :251 resumed
+ERESTARTSYS -> :255 re-issued unfinished) and one
+envelope clone(:119) -- door-for-door with the persona
+ledger, and the same verdicts (the SIGCHLD mask bit
+keeps msk tracer-identical).
 
 HOST <-> GUEST KERNEL PARITY: the guest rides the committed
 Alpine bzImage 6.6.14-0-virt (nr 441 landed in 5.11, so the
