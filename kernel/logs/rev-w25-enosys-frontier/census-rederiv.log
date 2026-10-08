@@ -1,0 +1,66 @@
+rev-w25-enosys-frontier: independent census re-derivation
+method A (doc-claims-vs-source): for every measured(<lane>) claim, scan
+  tools/linux-guest/src/ persona sources for a probe of that nr.
+  probe forms: #define W25*_SYS_* nr + w25_sc<N>(define|literal nr,..).
+  463 rows, 256 nrs claimed measured by 87 lane labels: ZERO overclaims
+  (every claimed lane defines or literally calls the nr).
+
+method B (nr semantics vs authority): classify each nr against upstream
+  linux v6.6 arch/x86/entry/syscalls/syscall_64.tbl (fetched verbatim)
+  PLUS __x64_sys_* presence in the committed guest vmlinux PLUS
+  host 6.8 runtime verdict (raw-asm probe, glibc syscall() flattens
+  -errno to -1 -- unusable, raw door required).
+
+== MISCLASSIFIED ROWS (13) ==
+
+(a) marked -ENOSYS(6.6) but REAL implemented doors on 6.6 (tbl has a
+    real sys_* entry AND __x64_sys_* present in committed vmlinux):
+    |  26 | -ENOSYS(6.6) |   truth: msync   sys_msync   __x64_sys_msync   PRESENT
+    | 167 | -ENOSYS(6.6) |   truth: swapon  sys_swapon  __x64_sys_swapon  PRESENT
+    | 259 | -ENOSYS(6.6) |   truth: mknodat sys_mknodat __x64_sys_mknodat PRESENT
+
+(b) marked present-uncalled(6.6) but NI stubs (tbl entry blank/ni AND
+    runtime verdict -38 on host 6.8, unchanged on 6.6):
+    | 134 | present-uncalled(6.6) |  truth: uselib        -38 NI (name present:
+        weak COND_SYSCALL stub -- name-presence method itself is flawed)
+    | 156 | present-uncalled(6.6) |  truth: _sysctl       -38 NI name ABSENT
+    | 177 | present-uncalled(6.6) |  truth: get_kernel_syms -38 NI name ABSENT
+    | 180 | present-uncalled(6.6) |  truth: nfsservctl    -38 NI name ABSENT
+    | 181 | present-uncalled(6.6) |  truth: getpmsg       -38 NI name ABSENT
+    | 182 | present-uncalled(6.6) |  truth: putpmsg       -38 NI name ABSENT
+    | 205 | present-uncalled(6.6) |  truth: set_thread_area -38 NI (weak stub
+        name present -- implemented on i386 only, ni on x86_64)
+    | 211 | present-uncalled(6.6) |  truth: get_thread_area -38 NI (as 205)
+    | 214 | present-uncalled(6.6) |  truth: epoll_ctl_old -38 NI name ABSENT
+    | 215 | present-uncalled(6.6) |  truth: epoll_wait_old -38 NI name ABSENT
+    (self-inconsistent by the lane's OWN name-presence method: 7 of
+     these 10 have their __x64_sys_* name ABSENT from the committed
+     vmlinux yet are labeled 'present'.)
+
+(c) measured() underclaims: | 202 | measured(futex_waitv/pt/userfaultfd) |
+    omits `futex` -- w25-futex-init.c calls nr 202 via W25_SYS_futex at
+    15+ sites, but the define lives in included w25-pt-uart.h:71, not in
+    the futex lane's own uart.h -- define-scan blind spot. Same shape:
+    w25-madvise-uart.h:107 + w25-mremap-uart.h:99 call w25_sc2(11,..)
+    literally -- madvise/mremap absent from nr 11's measured() list.
+
+(d) 'one genuine covered-uncalled gap' claim falsified: doc says 438
+    (pidfd_getfd) is 'the one genuine' real door uncalled -- 26/167/259
+    are three more.
+
+== ROOT CAUSE ==
+doc stub prose misbinds nr->name: 'uselib 26' (real 134), 'query_module
+167' (real 178), 'get_kernel_syms 178' (real 177), 'getpmsg 188' (real
+181), 'putpmsg 189' (real 182), 'nfsservctl 259' (real 180); misses
+156/205/211/214/215 entirely.
+
+== CORRECTED TOTALS ==
+measured 254 (unchanged) / -ENOSYS 98-3+10=105 / present-uncalled
+111+3-10=104. Doc claims 254/98/111 -- WRONG.
+
+== WHAT HOLDS ==
+every measured(<lane>) claim names a real merged lane that probes that
+nr -- zero fabrication/overclaim; table covers 0..463 + aux rows;
+all nine frontier names absent from guest __x64_sys_* (see
+kallsyms-rederiv.log); stubs the doc does list (174/178/183/184/185/
+236 rows) are classified correctly.

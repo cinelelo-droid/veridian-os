@@ -2565,3 +2565,12 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/corr-integrator-union/**/*.{log,txt}
 # corr-integrator-union sidecar rides kernel/logs/
 !kernel/logs/solo-integration/corr-integrator-union.cmd.txt
+# kernel/logs/rev-w25-enosys-frontier/ are the hostile-review
+# evidence files (carrier mark recount + kallsyms re-derivation +
+# census re-derivation + elf re-measure + own host re-probe):
+!kernel/logs/rev-w25-enosys-frontier/**/*.log
+!kernel/logs/rev-w25-enosys-frontier/**/*.txt
+# rev-w25-enosys-frontier sidecar rides kernel/logs/
+# solo-integration/ (not the lane's own dir):
+!kernel/logs/solo-integration/rev-w25-enosys-frontier.cmd.txt
+

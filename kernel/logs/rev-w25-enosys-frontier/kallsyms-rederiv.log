@@ -1,0 +1,25 @@
+rev-w25-enosys-frontier: independent bzImage kallsyms re-derivation
+method: scan kernel/payloads/linux/bzImage for gzip magic, decompress, scan
+  __x64_sys_* string pool; lane's own kernel/logs/w25-enosys-frontier/
+  kallsyms-absence.log NOT trusted -- raw stream re-parsed here.
+bzImage size: 10342208 bytes
+gzip magic offsets: [16057]
+vmlinux decompressed: 33856000 bytes
+__x64_sys_* names: 435
+  __x64_sys_futex_wake: ABSENT
+  __x64_sys_futex_wait: ABSENT
+  __x64_sys_futex_requeue: ABSENT
+  __x64_sys_statmount: ABSENT
+  __x64_sys_listmount: ABSENT
+  __x64_sys_lsm_get_self_attr: ABSENT
+  __x64_sys_lsm_set_self_attr: ABSENT
+  __x64_sys_lsm_list_modules: ABSENT
+  __x64_sys_mseal: ABSENT
+  __x64_sys_pidfd_getfd (control): PRESENT
+  __x64_sys_uselib (control): PRESENT
+  __x64_sys_setxattr (control): PRESENT
+  __x64_sys_getpid (control): ABSENT
+  __x64_sys_msync (control): PRESENT
+  __x64_sys_swapon (control): PRESENT
+  __x64_sys_mknodat (control): PRESENT
+  __x64_sys_mknod (control): PRESENT
