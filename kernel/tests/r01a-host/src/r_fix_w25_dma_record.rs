@@ -200,12 +200,14 @@ mod tests {
             "the no-record refusal is gone"
         );
         // Ordering: consult < backend resolve < table clear.
+        // (Call-shaped needles -- the body's own F-DMA-2 comment names
+        // the same identifiers in prose.)
         let consult = pos(&unmap, "position(|mapping|");
         for later in [
-            "domain_table_backend",
-            "ensure_domain_root",
-            "unmap_domain_range",
-            "flush_domain",
+            "self.domain_table_backend(",
+            "self.ensure_domain_root(",
+            "unmap_domain_range(",
+            "flush_domain(",
             "mappings.remove(index)",
         ] {
             assert!(
@@ -354,9 +356,11 @@ mod tests {
             "the window consult left the stamp hold"
         );
         let consult = pos(&map, "if window_live");
+        // (Call-shaped needles -- the body's own comments name the
+        // same identifiers in prose.)
         for later in [
-            "dma_retain_phys_range",
-            "map_domain_iova",
+            "space.dma_retain_phys_range(hpa, len)",
+            "crate::iommu::map_domain_iova(",
             "record_window(",
         ] {
             assert!(
