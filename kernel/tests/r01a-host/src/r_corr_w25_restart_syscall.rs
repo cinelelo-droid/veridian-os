@@ -144,7 +144,10 @@ mod tests {
     /// Live merge-base cross-check: identical to BASE_SHA at
     /// dispatch; assert it so a drifted union graft is caught
     /// rather than silently widening the frozen window.
-    const MERGE_BASE: &str = "6d879ecec0466a2192283c6fc588aa2bcf928f06";
+    /// Re-anchored integrator-side to `2bec7de0e` (the
+    /// w25-cachestat merge the lane head now descends from);
+    /// BASE_SHA..LANE_HEAD still isolates the lane delta.
+    const MERGE_BASE: &str = "2bec7de0e17f363be9d9e67531d7e6edbbe0acb5";
 
     /// The `| <lane> |` row of the TRACK-U ledger.
     fn tracker_row<'a>(tracker: &'a str, lane: &str) -> &'a str {
