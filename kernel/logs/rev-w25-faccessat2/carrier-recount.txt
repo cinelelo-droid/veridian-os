@@ -1,0 +1,42 @@
+rev-w25-faccessat2 -- independent recount of
+kernel/logs/w25-faccessat2/carrier-release.host-smp1-m768.log
+
+log lines: 126786 (wc -l)
+sha256:    ff1811148fab4f1fbaea19e5731a95b607009fcbe904b9ca3724ccda2ef57dbc
+           == carrier-release.host-smp1-m768.cmd.txt
+              iter1_log_sha256 BYTE-EXACT.
+
+Every `w25ft <stage>` mark exactly once, all `ok=1`
+(43 counted marks: ini gpd msk mnt dmd fcr apl awf axf fok
+rtf dfd ndf bad abs f20 f80 f4x mx sln slf slp slv cfw pfl
+emp epf epg epn epc eac eb2 nbd lnk dtr nul nxe rom lgc
+lgw cnt all all+):
+  per-stage count: 1 each (grep -c "w25ft <s> " = 1)
+  `w25ft fail` occurrences:   0
+  `w25ft ` lines with ok=0:   0
+
+Wire verdicts spot-re-derived against host uapi +
+independent host reprobe (host-reprobe.c/.log):
+  axf rc=-13 (X_OK on 0644); rtf rc3=-13 (root X on 0600);
+  f80 rc=-22 (AT_NO_AUTOMOUNT rejected: not legal on this
+  door); f4x -22 x3 (0x4/0x4000/0xffffffff);
+  mx -22/-22/-13 (mode 8 / 0xffff / 7);
+  sln 0 (NOFOLLOW checks the LINK inode) vs slf -2
+  (follow through dangling); slp/slv/cfw/magic all 0;
+  emp -2; epf 0/-13; epg 0/0; epn -20/0; epc wst=0;
+  eac ru=0 eu=65534 v=0,-13,0,-13,0,-13,0,-13,0;
+  eb2 ru=65534 eu=0 v=-13,0,-13,0,-13,0;
+  nbd -13,0,-13,0,0; lnk -13,0,0,0; dtr wst=13;
+  nul -14; nxe -13/0; rom -30/0; lgc -2/-2; lgw 0/-2;
+  msk rc=18 (= old umask 022; accept 0||022 -- wire honest).
+
+Ledger mark: `w25ft cnt fa=45 lg=3 ac=1 ch=6` at :76109.
+Census echo: `[vmm_smoke] w25ft done:` at :126774 strictly
+after `w25sb done:` :126773 (w25rs done: :126769); every
+stage =1 and fa=45 lg=3 ac=1 ch=6 verbatim.
+w18 door watcher: `w18 nr=439 seen=6 done=4 err=0` at
+:126780 + two live frames di=0xffffffffffffff9c (AT_FDCWD)
+-- real nr-439 door calls in flight, not faked marks.
+Terminal: teardown via SYS_PROCESS_EXIT.
+hush tag `w25xz`: present in dry-run.out x3, never counted
+(census arm matches only "w25ft ").

@@ -1,0 +1,200 @@
+rev-w25-faccessat2 lane -- hostile review invocation + evidence record
+
+TIMESTAMP: 2026-10-08 (UTC)
+RUNNER: devin session rev-w25-faccessat2 lane
+  (spawned by parent devin-d5e58cd3fe8b41a79e2534f1d62100d3;
+  session
+  https://app.devin.ai/sessions/85cd1770980849e88468deb755bd0db8)
+BASE: the merge tip itself -- `rev/w25-faccessat2` cut at
+  `6d1955153` ("merge feat/w25-faccessat2 into
+  wave1/integration"; parents `e9059b8fe` + `762b86572`;
+  merge-base `fe41b3c0f`; lane tip `762b86572`).
+BRANCH: rev/w25-faccessat2
+OBJECT UNDER REVIEW: the first dedicated faccessat2(2)
+  surface (guest persona tools/linux-guest/src/
+  w25-faccessat2-init.c wire tag `w25ft` hush `w25xz`, door
+  header w25-faccessat2-uart.h, pack script
+  pack-w25-faccessat2-initramfs.sh, host pins
+  r_w25_faccessat2.rs, census graft + stage_span clause,
+  evidence kernel/logs/w25-faccessat2/, doc + TRACK-U row).
+
+VERDICT: REVISE -- 0C/0M/2m/0nn
+  F-W25FT-REV-1 (m): linux_leg.rs:15405 comment "the 47B of
+    u16 counters ride .bss" -- [AtomicU16;47] is 94 bytes;
+    the lane's own elf-measure.txt + loader.rs clause record
+    the true 94B. Doc-grade mislabel inside the
+    fence-justified region.
+  F-W25FT-REV-2 (m): init.c:60 doc table `msk` row lists
+    expected `0`; the wire legitimately emits rc=18 (umask(0)
+    returns the PREVIOUS mask = 022 on the initramfs /init;
+    code accepts 0||022). Wire honest, doc column not.
+  Everything else re-derives TRUE (see REVIEW below).
+
+HOSTILE METHOD (what was independently re-derived, nothing
+trusted):
+  - nr 439 = faccessat2: host uapi (__NR_faccessat2 439,
+    __NR_faccessat 269, __NR_access 21) AND the committed
+    guest payload's own kallsyms -- bzImage gzip member at
+    offset 16057 -> vmlinux 33,856,000B "Linux version
+    6.6.14-0-virt", NUL-bounded hits __x64_sys_faccessat2 +
+    __x64_sys_faccessat + __x64_sys_access (the door is LIVE).
+  - Flag taxonomy vs /usr/include uapi: AT_FDCWD -100,
+    AT_SYMLINK_NOFOLLOW 0x100, AT_EACCESS 0x200,
+    AT_NO_AUTOMOUNT 0x800, AT_EMPTY_PATH 0x1000 -- all
+    correct; NO mislabeled flag (the sibling-lane
+    NOFOLLOW-wrong-bit precedent NOT present).
+  - Host re-probe with THIS review's own code:
+    kernel/logs/rev-w25-faccessat2/host-reprobe.c (libc
+    syscall() + one asm stuffed-r10 leg -- deliberately not
+    the lane's nostdlib probe.c), run under the same
+    `sudo -n unshare --fork --pid --mount-proc` envelope:
+    all ~40 verdicts reproduced verbatim -- flag battery,
+    mode battery, dirfd grammar, EINVAL-before-walk ordering
+    (missing+badflag -22 vs missing+flags0 -2), link
+    taxonomy (dangling NOFOLLOW 0 vs follow -2, chain,
+    procfs magic), empty-path fd/CWD door, AT_EACCESS splits
+    both directions (r0/e65534: 0,-13,-13,0,0; r65534/e0:
+    -13,0,-13), nobody legs, traversal -13, noexec -13/0,
+    remount-ro -30/0, NULL -14, stuffed-r10 drop -2.
+    Transcript: host-reprobe.log.
+  - Emit-after-check audited in source: every w25ft_head
+    follows the rc it reports; w25ft_tail prints ok= then
+    parks on a miss (a failed check cannot hide); `w25ft
+    fail <s>` keeps `fail` between prefix and stage and the
+    census arm requires `<stage><space>` -- alias-impossible;
+    single COM1 writer (six children report via wait4 +
+    results pipe only); counted vs hush discipline holds
+    (w25xz uncounted, census matches only "w25ft ").
+  - Persona value vs the legacy door: AT_EACCESS
+    real-vs-effective splits BOTH directions + group leg,
+    NOFOLLOW link-inode verdicts, EMPTY_PATH fd/CWD grammar
+    -- none expressible on nr 269/21. Real surface, not a
+    vocabulary repeat.
+  - Carrier re-counted by hand (126,786 lines, sha256
+    ff1811148fab4f1fbaea19e5731a95b607009fcbe904b9ca3724ccda2ef57dbc
+    == cmd.txt): all 43 w25ft marks singleton ok=1; zero
+    `w25ft fail`/`ok=0`; `w25ft cnt fa=45 lg=3 ac=1 ch=6`
+    :76109; `[vmm_smoke] w25ft done:` :126774 strictly after
+    `w25sb done:` :126773; every stage =1 + ledger verbatim.
+    w18 watcher: `w18 nr=439 seen=6 done=4 err=0` + live
+    frames di=0xffffffffffffff9c (AT_FDCWD). Evidence:
+    carrier-recount.txt.
+  - Strace ledger re-tallied: faccessat2( x73 = 45 parent
+    (pid 11319) + 28 child (11320 epc x3, 11321 eac x9,
+    11322 eb2 x6, 11323 nbd x5, 11324 lnk x4, 11325 dtr x1);
+    faccessat( x3; access( x2 (1 persona dl + 1 tracer
+    ld.so.preload -- honestly excluded); fork( x6 ==
+    ch=6. Evidence: strace-recount.txt.
+  - Census graft delta-0: +62/-0 lines on linux_leg.rs; the
+    shared w25ft_arm hooks both existing uart drains
+    (:21910, :29315) chained after sibling arms; the
+    loop-driven `w25ft done:` print :33613 sits strictly
+    after w25sb's block; no unrelated mark touched.
+  - ELF fence re-measured BOTH legs on this tree (verbatim
+    RUSTFLAGS recipe, --features w22-virtio-console,
+    isolated CARGO_TARGET_DIRs): GRAFTED sha256
+    b2c17f4f4f5b1325979424a5a42c8b1a95ecffbdd566c9f55dce40ebc94cbf04
+    193 PT_LOAD (163+18+12) demand 212; BASELINE (linux_leg
+    reverted to merge-base bytes) sha256
+    7e520db465205976deab322bcb9ee0d951d00915d190ea944ad8227daab2e83e
+    192 PT_LOAD (162+18+12) demand 211 -- BOTH byte-exact vs
+    the lane's elf-measure.txt; band 3840..4096 +44;
+    `limit: 4096` armed literal untouched. Evidence:
+    elf-remeasure.txt.
+  - Pack determinism: pack script rerun twice -> init sha256
+    d4d3fc38e48d81e36109c7857d7ebc9a1ed25a4ddd34fdaa91a4b89063c04fff
+    (20128B) + cpio sha256
+    515d5726891c3ac7d3e6a7b98d6413ebc5fa1b4320ef3c85d9cfc946873332fe
+    byte-exact == sidecar record.
+  - Scope: lane delta (fe41b3c0f..762b86572) touches only
+    lane surfaces + grafts + bookkeeping -- ZERO kernel/src +
+    shared + libveridian + pm + bootloader + crates bytes.
+    US-ASCII clean on every authored surface. Firstness:
+    zero faccessat2 call-sites outside lane files. Evidence:
+    scope-audit.txt.
+
+REVIEW INVOCATION:
+  reprobe build:  gcc -O2 -o /tmp/revft-probe/reprobe
+                    kernel/logs/rev-w25-faccessat2/host-reprobe.c
+  reprobe run:    sudo -n unshare --fork --pid --mount-proc
+                    /tmp/revft-probe/reprobe >
+                    host-reprobe.log
+  elf builds:     RUSTFLAGS="-C link-arg=-Tagent.ld
+                    -C link-arg=--entry=_start -C link-arg=-z
+                    -C link-arg=max-page-size=4096
+                    -C relocation-model=static
+                    -C code-model=small -C link-arg=-static
+                    -C link-arg=--no-dynamic-linker"
+                  cargo +nightly-2026-09-02 build -p vmm_smoke
+                    --target x86_64-unknown-none --release
+                    --features w22-virtio-console
+                  (grafted tree as-is; baseline tree =
+                  linux_leg.rs @ fe41b3c0f swapped in,
+                  restored after)
+  pack rerun:     tools/linux-guest/pack-w25-faccessat2-initramfs.sh
+                    /tmp/revft-pack{1,2}.cpio
+
+GATES (verbatim tails):
+  scoped pins: `cd /tmp && RUST_MIN_STACK=16777216
+    R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=<isolated>
+    cargo test --manifest-path
+    kernel/tests/r01a-host/Cargo.toml --lib
+    r_rev_w25_faccessat2` -> see PAIRED below.
+  abi-freeze: `bash tools/check-abi-freeze.sh` -> see tails.
+  init check: `cargo +nightly-2026-09-02 check -p init`.
+  vmm_smoke check: `cargo +nightly-2026-09-02 check -p
+    vmm_smoke --target x86_64-unknown-none --features
+    w22-virtio-console`.
+  rustfmt: own file clean.
+  US-ASCII: all authored files byte-clean.
+
+  PAIRED ATTRIBUTION (base = detached worktree AT the merge
+  tip 6d1955153; head = this lane's tip):
+    the r01a-host suite is expected-red ONLY on this lane's
+    own two `defect_F_w25ft_rev*` pins; every other delta
+    class must be ambient. comm tails land in
+    kernel/logs/rev-w25-faccessat2/{failed-base,failed-head,
+    headonly-comm,healed-comm}.txt once the paired suite
+    completes; the tails are pasted verbatim below.
+
+  PAIRED SUITE TAILS (recorded at gate time, 2026-10-08):
+    base @6d1955153: test result: FAILED. 12503 passed;
+      1086 failed; 19 ignored; finished in 333.73s
+    head @5e1c85590: test result: FAILED. 12497 passed;
+      1103 failed; 19 ignored; finished in 255.01s
+    headonly (comm -13, 17 names) = the lane's own two
+      expected-red defect pins
+      (r_rev_w25_faccessat2::tests::defect_F_w25ft_rev1_leg
+      _comment_47b + defect_F_w25ft_rev2_msk_doc_understates)
+      + 15 ambient bootstrap reds, ALL one class: ledger-
+      scope tripwires firing on the new review doc path
+      docs/tracku/reviews/w25-faccessat2.md --
+      r_rev_w16_unsafe_docs::tests::bookkeeping
+      ("reviewed-lane byte touched"), 13x
+      corr_scope_*/sweep "undeclared file in the lane
+      delta" watchers, r_sweep_ext_virtq
+      ::t::scope_declared_surfaces. These are the standard
+      self-bootstrap reds every rev lane pays; none asserts
+      an impl defect.
+    healed (comm -23): 0 names -- the review healed nothing
+      and regressed nothing.
+
+DISCLOSURES:
+  (1) The review found NO correctness or mechanism defect:
+      every measured claim the lane made reproduces
+      byte-exact or verdict-exact under independent
+      re-derivation. The two findings are doc-grade
+      mislabels (a stale byte-count comment; a doc-table
+      expected column that does not match the honest wire
+      value). Defect pins assert the FIXED state and are
+      expected-red until a corr lane lands.
+  (2) This lane touched ZERO production bytes and ZERO impl
+      bytes -- review doc + pins + evidence + sidecar +
+      bookkeeping admits only.
+  (3) The reprobe box is the same class the lane probed on
+      (6.8.0-1061-aws via sudo -n unshare); the -Urn userns
+      deviation is inherent to the AT_EACCESS surface and
+      was honestly disclosed by the lane -- this review
+      verified the deviation's mechanism (sparse uid_map
+      EINVALs setresuid to unmapped uids) rather than
+      trusting it.
