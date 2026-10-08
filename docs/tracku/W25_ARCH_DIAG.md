@@ -12,7 +12,7 @@ branch `fix/w25-arch-diag`; ledger
 
 The grant is `kernel/src` for this class only
 (`arch/x86_64/interrupts.rs` + the bounded-read helper it
-carries) -- verified: `git diff b02ff4228..46d39d259 --
+carries) -- verified: `git diff b02ff4228..f9c14064e --
 kernel/src` names exactly that one file.
 
 ## F-ARCH-A2 (P2) -- #GP stack dump dereferences unvalidated rsp-derived addrs -- CLOSED
@@ -75,9 +75,9 @@ rip+rsp+cs+rflags+error_code).
 ## Discipline kept
 
 - kernel/src bytes confined to `interrupts.rs` + its helper;
-  `git diff b02ff4228..46d39d259 -- kernel/src` is exactly that.
+  `git diff b02ff4228..f9c14064e -- kernel/src` is exactly that.
 - Pins mirror the sibling fix-lane shape: `LANE_HEAD` frozen to
-  the content-sha literal `46d39d259`, `BASE` = integration tip
+  the content-sha literal `f9c14064e`, `BASE` = integration tip
   `b02ff4228`, window assertions literal.
 - US-ASCII on every authored surface; the pre-existing box-drawing
   bytes in the file are untouched (the #DF box was deleted, not

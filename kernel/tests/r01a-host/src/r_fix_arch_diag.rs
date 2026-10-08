@@ -45,7 +45,7 @@ mod tests {
     const SELF_RS: &str = "kernel/tests/r01a-host/src/r_fix_arch_diag.rs";
     /// The lane's own content head -- pins diff the literal lane
     /// window `BASE..LANE_HEAD`, never a moving HEAD.
-    const LANE_HEAD: &str = "46d39d259";
+    const LANE_HEAD: &str = "f9c14064e";
     const BASE: &str = "b02ff4228";
     const LANE: &str = "w25-arch-diag";
     const INT_RS: &str = "kernel/src/arch/x86_64/interrupts.rs";
