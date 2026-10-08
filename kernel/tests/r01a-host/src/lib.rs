@@ -12571,6 +12571,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_quotactl", /* Re-aim (w25-quotactl): this lane's pin mod admitted sorted */
         "r_w25_rlimit_rusage", /* Re-aim (w25-rlimit-rusage): this lane's pin mod admitted sorted */
         "r_w25_rseq", /* Re-aim (w25-rseq): this lane's pin mod admitted sorted */
+        "r_w25_restart_syscall", /* Re-aim (w25-restart-syscall): this lane's pin mod admitted sorted */
 
         "r_w25_rtc_wallclock", /* Re-aim (w25-rtc-wallclock): this lane's pin mod admitted sorted */
         "r_w25_sched", /* Re-aim (w25-sched): this lane's pin mod admitted sorted */ /* Re-aim (corr-w25-sched): F-W25SD-REV-2 -- seat re-sorted from admission order (was after seccomp) */
@@ -13725,6 +13726,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-rseq |", /* Re-aim (w25-rseq): this lane's ledger row admitted sorted */
         "| w25-rseq-rev |", /* Re-aim (rev-w25-rseq): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-rseq |", /* Re-aim (corr-w25-rseq): corr ledger row admitted (pair-adjacent to the rev row) */
+        "| w25-restart-syscall |", /* Re-aim (w25-restart-syscall): this lane's ledger row admitted sorted */
         "| w25-rtc-wallclock |", /* Re-aim (w25-rtc-wallclock): this lane's ledger row admitted sorted */
         "| w25-rtc-wallclock-rev |", /* Re-aim (rev-w25-rtc-wallclock): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-sched |", /* Re-aim (w25-sched): this lane's ledger row admitted sorted */ /* Re-aim (corr-w25-sched): F-W25SD-REV-2 -- seat re-sorted from admission order (was after seccomp) */
@@ -27972,3 +27974,18 @@ pub mod r_corr_w25_futex_waitv;
 // TRACK-U +1 END row | corr-w25-memfd-secret |.
 /* Re-aim (corr-w25-memfd-secret): this lane's END decl */
 pub mod r_corr_w25_memfd_secret;
+// Re-aim (w25-restart-syscall): the first dedicated
+// restart_syscall(2) surface (nr 219) -- the kernel-internal
+// resume door, last unmeasured entry in the w25 frontier;
+// the honest surface IS the -EINTR refusal taxonomy plus the
+// staged armed-block legs. The persona
+// (tools/linux-guest/src/w25-restart-syscall-init.c) emits
+// 18 counted `w25rs` marks under the vmm_smoke KVM carrier;
+// evidence tails
+// kernel/logs/solo-integration/w25-restart-syscall.cmd.txt
+// + kernel/logs/w25-restart-syscall/ (host-probe + dry-run
+// + carrier). TRACK-U +1 END row | w25-restart-syscall |.
+// Decl at END -- every prior END-reaching reader carries
+// the successor_admits hatch.
+/* Re-aim (w25-restart-syscall): this lane's END decl */
+pub mod r_w25_restart_syscall;
