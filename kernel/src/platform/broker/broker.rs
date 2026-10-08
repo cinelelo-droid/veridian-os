@@ -565,8 +565,18 @@ impl<'a> DeviceBroker<'a> {
         &mut self,
         session: DriverSession<MAX_RANGES, S, D>,
     ) -> Result<(), BrokerError> {
-        let index = self.find_index(session.id)?;
         let mut session = session;
+        // F-PU-5: every error return between the armed session's
+        // move-in and the commit defuse below must disarm the
+        // DropBomb first -- an early `?` drops the session and
+        // panics instead of returning the error.
+        let index = match self.find_index(session.id) {
+            Ok(index) => index,
+            Err(e) => {
+                session.bomb.defuse();
+                return Err(e);
+            }
+        };
         if self.states[index] != DeviceLifecycle::Bound
             && self.states[index] != DeviceLifecycle::Active
         {
@@ -584,9 +594,15 @@ impl<'a> DeviceBroker<'a> {
         self.attachment_domain[index] = None;
         // F-9: the revoked device's attachment epoch advances — a token
         // minted before revocation can never equal a later one.
-        self.attachment_epoch[index] = self.attachment_epoch[index]
-            .checked_add(1)
-            .ok_or(BrokerError::DeviceCapacityExceeded)?;
+        // F-PU-5: the overflow arm is also an error return -- disarm
+        // before returning.
+        self.attachment_epoch[index] = match self.attachment_epoch[index].checked_add(1) {
+            Some(epoch) => epoch,
+            None => {
+                session.bomb.defuse();
+                return Err(BrokerError::DeviceCapacityExceeded);
+            }
+        };
         let mut retained = 0;
         for read in 0..self.issued_mmio_count {
             if self.issued_mmio[read].0 != Some(session.id) {
