@@ -35,24 +35,71 @@ ELF re-verification: kernel/logs/corr-w25-fspick/
   f934b5f80 builds 1db528ca.. (w25mh graft drift,
   disclosed; band +43).
 
-Gates (verbatim tails below):
-  (1) scoped pin suite on the frozen head -- the two
-      defect_* pins in the frozen r_rev_w25_fspick flip
-      green plus r_corr_w25_fspick green:
-        PENDING-UNTIL-HEAD-LEG-RECORDED
-  (2) paired base-vs-head suite comm -- base detached at
-      f934b5f80 vs head: only own defect_* pins flip
-      red -> green:
-        PENDING-UNTIL-HEAD-LEG-RECORDED
-  (3) bash tools/check-abi-freeze.sh:
-        PENDING-UNTIL-HEAD-LEG-RECORDED
-  (4) cargo check -p init (clause comment still parses):
-        PENDING-UNTIL-HEAD-LEG-RECORDED
-  (5) gcc -Wall probe compile:
-        PENDING-UNTIL-HEAD-LEG-RECORDED
-  (6) rustfmt --check own file + US-ASCII authored
-      surfaces:
-        PENDING-UNTIL-HEAD-LEG-RECORDED
+GATES (at head = freeze commit 148b86aa3, content commit
+dfe915779 + evidence commit ddaad0a53 = LANE_HEAD, on
+corr/w25-fspick off wave1/integration @f934b5f80; ONE
+filter per run):
+  $ cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=<wt> \
+      CARGO_TARGET_DIR=/tmp/ct-pi-head \
+      cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml \
+      --lib defect_F_w25pi
+    test r_rev_w25_fspick::tests::defect_F_w25pi_rev2_pickfd_pin_attribution ... ok
+    test r_rev_w25_fspick::tests::defect_F_w25pi_rev1_elf_sha_provenance ... ok
+    test result: ok. 2 passed; 0 failed; 0 ignored; 0
+      measured; 13699 filtered out
+  $ same cmd --lib r_w25_fspick   (substring match:
+      impl r_w25_fspick x8 + corr r_corr_w25_fspick x6)
+    test result: ok. 14 passed; 0 failed; 0 ignored; 0
+      measured; 13687 filtered out
+  $ bash tools/check-abi-freeze.sh
+    PASS: all 76 manifest-touching transition(s) since
+      latest gated manifest commit 3bb2feb4a4e3 are
+      amendment-covered
+    PASS: frozen surface identical to committed manifest
+      (regen provenance verified)
+  $ cargo check -p init
+    Finished `dev` profile [unoptimized + debuginfo] --
+      2 pre-existing dead-code warnings, zero errors
+  $ gcc -Wall -Wextra corr-probe.c: clean (no warnings)
+  $ rustfmt --edition 2021 --check r_corr_w25_fspick.rs:
+    clean; US-ASCII on all authored surfaces.
+
+PAIRED ATTRIBUTION (full --lib suite, base detached at
+f934b5f80 vs head = this lane's committed tip; failed-name
+lists + comms in kernel/logs/corr-w25-fspick/):
+  base-failed 1091 vs head-failed 1124. Healed direction
+  (red at base -> green at head) is exactly the own
+  defect pair PLUS two ambient turnovers:
+    defect_F_w25pi_rev1_elf_sha_provenance   RED->GREEN
+    defect_F_w25pi_rev2_pickfd_pin_attribution RED->GREEN
+    r_rev_w25_sched::impl_bookkeeping_verbatim -- ambient:
+      TRACK-U END row turnover (base tail admitted no
+      successor row; this lane's END row is admitted).
+    r_w25_exit4713_wedge::scope_zero_production_bytes --
+      ambient: its live-window assert EXPECTS init/src to
+      carry exactly loader.rs; base showed [], head shows
+      the sanctioned clause heal.
+  Head-only reds (37): foreign corr/rev scope guards whose
+  live BASE..HEAD windows see this lane's sanctioned
+  record-surface touches (init/src/loader.rs, TRACK-U,
+  lib.rs, .gitignore) -- the integrator-owned ambient
+  class every corr lane emits -- PLUS:
+    r_corr_w25_fspick::tests::corr_* x3 -- own pins, red
+      only while LANE_HEAD was PENDING (bootstrap);
+      verified green at the freeze commit.
+    r_rev_w25_fspick::tests::rev_bookkeeping_landed --
+      inherent collision: the dispatch-mandated ROWS name
+      `| w25-fspick-corr |` matches the frozen rev pin's
+      `"| w25-fspick` impl+rev pair filter (asserts
+      exactly 2). The frozen pin file is uneditable and
+      the row name is verbatim from dispatch; classified
+      ambient turnover, not a healed-surface regression.
+      Its 13 sibling asserts in r_rev_w25_fspick stay
+      green, both defect pins included.
+
+EXPECTED-RED (by design): none self-authored beyond the
+bootstrap above.
 
 This file is the corr lane's own sidecar: healed-surface
 inventory, gate tails, and the paired-suite comm
