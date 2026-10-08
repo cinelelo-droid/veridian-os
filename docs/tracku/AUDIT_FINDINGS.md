@@ -27,9 +27,9 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
-| F-CAP-1 | P1 | destroy_cspace_with traversal crosses registered-root boundary (no root-boundary check) | kernel/src/cap/space.rs:14814-14839 | w25-cap-destroy | QUEUED (brief staged) |
-| F-CAP-2 | P1 | destroy traversal follows cap.object_ref without object_gen/CDT-edge validation | kernel/src/cap/space.rs:14824-14838 | w25-cap-destroy | QUEUED (brief staged) |
-| F-CAP-3 | P2 | cspace_reaches_cnode containment follows stale edges (documented conservative choice) | kernel/src/cap/space.rs:3399-3459 | w25-cap-destroy | QUEUED (brief staged) |
+| F-CAP-1 | P1 | destroy_cspace_with traversal crosses registered-root boundary (no root-boundary check) | kernel/src/cap/space.rs:14814-14839 | w25-cap-destroy | IN-LANE (8564759e) |
+| F-CAP-2 | P1 | destroy traversal follows cap.object_ref without object_gen/CDT-edge validation | kernel/src/cap/space.rs:14824-14838 | w25-cap-destroy | IN-LANE (8564759e) |
+| F-CAP-3 | P2 | cspace_reaches_cnode containment follows stale edges (documented conservative choice) | kernel/src/cap/space.rs:3399-3459 | w25-cap-destroy | IN-LANE (8564759e) |
 
 ## IPC / threads (audit 2026-10-08, 1 finding — verified)
 
