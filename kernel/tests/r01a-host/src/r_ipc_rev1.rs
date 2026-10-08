@@ -129,8 +129,6 @@ mod tests {
         assert_eq!(
             sys.matches("remove_thread_from_ipc_queues_if_generation(target_idx")
                 .count(),
-            sys.matches("remove_thread_from_ipc_queues(target_idx)")
-                .count(),
             1,
             "the SYS_TCB_SUSPEND door's gen-pinned unlink moved"
         );
