@@ -2152,3 +2152,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/corr-w25-pkeys/.
 !kernel/logs/corr-w25-pkeys/**/*.log
 !kernel/logs/corr-w25-pkeys/**/*.txt
+
+# w25-process-mrelease lane evidence dir (host probe +
+# FEATURED union ELF fence measure + dry-run wire) under
+# kernel/logs/w25-process-mrelease/.
+!kernel/logs/w25-process-mrelease/**/*.log
+!kernel/logs/w25-process-mrelease/**/*.txt

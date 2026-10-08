@@ -1,0 +1,59 @@
+================================================================
+w25-process-mrelease -- FEATURED union ELF re-measure (FENCE)
+================================================================
+Verbatim dispatch RUSTFLAGS, per-tree default target dirs,
+toolchain nightly-2026-09-02 via the repo pin; demand
+convention = per-segment ceil((VirtAddr%4096+FileSiz)/4096)
+page-span sum + 18 stack + 1 DDENV:
+  RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start
+    -C link-arg=-z -C link-arg=max-page-size=4096
+    -C relocation-model=static -C code-model=small
+    -C link-arg=-static -C link-arg=--no-dynamic-linker"
+  cargo build -p vmm_smoke --target x86_64-unknown-none
+    --release --features w22-virtio-console
+
+BASE 758225bc2 (origin/wave1/integration tip -- detached
+  worktree /tmp/w25mr-base-elf, this lane's branch point):
+  vmm_smoke sha256:
+    7bc1571e1bb52aa7a57999baa4df119e055d4b17800bd8a160e5fbfa92436f02
+  LOADs (vaddr,filesz,pages):
+    (0x400000,0xa1000,161) (0x4a1000,0x10fb8,17)
+    (0x4b2000,0xaf28,11) = 189 PT_LOAD + 18 stack + 1 DDENV
+    = demand 208.
+  ARMED BAND base 3888 limit 4096 (208 slots) -> 3888+208 =
+  4096: fence-exact, ZERO headroom. Byte-identical sha to the
+  one recorded in the healed corr-w25-pkeys loader clause
+  (7bc1571e..) -- the recipe reproduces on the committed tree.
+
+HEAD feat/w25-process-mrelease graft tree (lane worktree,
+  census arms grafted at all four sites -- packed stage blob
+  + [AtomicU64;36] fn-scoped + shared w25qc_dec_field reuse +
+  loop-driven done print after the w25pk tail):
+  vmm_smoke sha256:
+    525c46bd16426f6f361e37a60da2298d65111bc71105b922f5896839bbba260d
+  LOADs (vaddr,filesz,pages):
+    (0x400000,0xa1000,161) (0x4a1000,0x11058,18)
+    (0x4b3000,0xb048,12) = 191 PT_LOAD + 18 stack + 1 DDENV
+    = demand 210.
+  Section deltas (base -> head): .rodata 0x10fb8 -> 0x11058
+  (+0xa0 = 160B: the packed stage blob + mark/print strings
+  over a 72B slack); .data 0xad88 -> 0xaea8 (+0x120 = 288B =
+  the W25MR_CTRS array verbatim over a 216B slack; this ELF
+  emits no .bss, the zero-init statics land in .data).
+
+DELTA: +2 PT_LOAD pages (189 -> 191), demand 208 -> 210.
+The graft is two pages OVER the 208-slot armed band --
+3888+210 = 4098 > 4096 radix-12 wall -- and no placement of
+the mandatory census content (~680B of file bytes vs ~288B
+of combined segment slack) reaches delta <= 0 while the
+fence holds. Verified deterministic: the base sha is the
+same sha the corr-w25-pkeys heal clause recorded verbatim.
+
+VERDICT: FENCE BREACHED (+2). Per dispatch:
+STOP-and-report -- the lane's pins / loader clause /
+TRACK-U row / carrier run park here pending the
+integrator's fence call (band re-aim beyond 4096 is
+structurally impossible; a demand-side heal must come from
+outside this lane's scope, e.g. the corr-w25-pkeys
+precedent's table-shrink class or an integrator
+stack-provision re-aim).
