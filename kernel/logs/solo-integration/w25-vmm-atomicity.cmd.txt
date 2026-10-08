@@ -1,0 +1,58 @@
+w25-vmm-atomicity -- fix lane sidecar (F-VMM-1, F-VMM-2, F-VMM-4 in kernel/src/mm/vmm.rs)
+
+SCOPE
+- kernel/src bytes limited to mm/vmm.rs (the proven defect site --
+  pinned by r_w25_vmm_atomicity::scope_kernel_src_limited_to_vmm).
+- Records/test-domain: r_w25_vmm_atomicity.rs + lib.rs x3 admits +
+  TRACK-U +1 END row + docs/tracku/W25_VMM_ATOMICITY.md + this
+  sidecar + kernel/logs/w25-vmm-atomicity/ + .gitignore x2.
+
+DISCLOSURE
+- The lane brief file (/tmp/brief_fix_vmm_atomicity.txt) was absent
+  on the box -- the same situation w25-enum6-fixes recorded. The
+  contract was reconstructed from docs/tracku/AUDIT_FINDINGS.md,
+  which names `w25-vmm-atomicity | IN-LANE` for exactly
+  F-VMM-1/F-VMM-2/F-VMM-4. F-VMM-3 + F-VMM-5 stay unassigned design
+  work per the ledger and are outside this lane.
+
+FIXES
+- F-VMM-1: map_page_install journals the leaf slot's prior value
+  (journal.leaf(virt, pt.entries[pt_idx])) before the overwrite;
+  map_page's shootdown-fail arm calls rollback_install -- restoring
+  the prior translation / clearing a fresh insert / un-splitting --
+  then invlpg's locally and re-runs one acknowledged batched
+  shootdown over the restored address.
+- F-VMM-2: alloc_table_journaled records every parent-slot publish
+  before the write; rollback_install walks the log last-to-first --
+  leaves restored first (tables still linked), created tables
+  detached in reverse order and freed to the PMM. Every install
+  path rides it: map_page_install (all map_page_no_flush callers),
+  map_page, map_huge_install, map_gigantic_install,
+  map_mmio_region.
+- F-VMM-4: map_mmio_region installs under MMIO_JOURNAL (static
+  Mutex, InstallJournal<256, 4096>); rollback_mmio_installs restores
+  the journaled pre-call tree under VMM and then runs an
+  acknowledged flush_kernel_mappings_batched over every installed
+  page so remote CPUs drop a briefly-cached fresh entry.
+
+GATES (verbatim tails under kernel/logs/w25-vmm-atomicity/)
+- cargo +nightly-2026-09-02 check -p veridian-kernel --features
+  guest-apic-bus            -- cargo-check.txt  (Finished dev profile)
+- bash tools/check-abi-freeze.sh
+                            -- abi-freeze.txt   (3x PASS)
+- rustfmt --edition 2021 --check kernel/src/mm/vmm.rs
+  kernel/tests/r01a-host/src/r_w25_vmm_atomicity.rs
+                            -- fmt clean
+- host suite (module run):
+  cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+  CARGO_TARGET_DIR=/tmp/w25va-target \
+  cargo test --manifest-path \
+    kernel/tests/r01a-host/Cargo.toml --lib r_w25_vmm_atomicity
+                            -- suite.txt
+
+EXPECTED-RED
+- The head-only classes every kernel/src-carrying lane triggers:
+  frozen-scope census pins that cannot name a successor lane's
+  production bytes. Attribution belongs to the paired base-vs-head
+  comm diff recorded at integration time, per the lane convention.

@@ -2320,3 +2320,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/corr-w25-map-shadow-stack/.
 !kernel/logs/corr-w25-map-shadow-stack/**/*.log
 !kernel/logs/corr-w25-map-shadow-stack/**/*.txt
+# kernel/logs/w25-vmm-atomicity/ are the lane gate evidence
+# (host suite tail, abi-freeze, cargo check): .log/.txt files
+# kept under kernel/logs/w25-vmm-atomicity/.
+!kernel/logs/w25-vmm-atomicity/**/*.log
+!kernel/logs/w25-vmm-atomicity/**/*.txt
+
