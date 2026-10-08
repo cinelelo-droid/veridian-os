@@ -2373,3 +2373,12 @@ kernel/logs/w13-virtio-rng/**/target/
 # w25-ipc-signal-gen sidecar rides
 # kernel/logs/solo-integration/ unignored.
 !kernel/logs/solo-integration/w25-ipc-signal-gen.cmd.txt
+
+# w25-arch-diag kernel-fix lane evidence dir (paired-suite
+# base/head tails + comm diffs + cargo-check + abi-freeze
+# receipts) under kernel/logs/w25-arch-diag/.
+!kernel/logs/w25-arch-diag/**/*.log
+!kernel/logs/w25-arch-diag/**/*.txt
+# w25-arch-diag sidecar rides kernel/logs/solo-integration/
+# unignored.
+!kernel/logs/solo-integration/w25-arch-diag.cmd.txt

@@ -11911,6 +11911,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_fabric_hygiene", /* Re-aim (fabric-hygiene): this lane's mod admitted sorted */
         "r_fix_sched_idle", /* Re-aim (w25-sched-idle): sorted module admit */
         "r_fix_ipc_signal_gen", /* Re-aim (w25-ipc-signal-gen): sorted module admit */
+        "r_fix_arch_diag", /* Re-aim (w25-arch-diag): this lane's mod admitted sorted */
         "r_fix_w25_dma_record", /* Re-aim (dma-record-fix): sorted module admit */
         "r_fix_cap_destroy", /* Re-aim (w25-cap-destroy): this lane's mod admitted sorted */
         "r_fix_w25_irq_kick_wedge", /* Re-aim (irq-kick-wedge-fix): sorted module admit */
@@ -13624,6 +13625,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-acct |", /* Re-aim (corr-w25-acct): corr ledger row admitted pair-adjacent to the impl/rev rows */
         "| w25-acpi-poweroff |", /* Re-aim (w25-acpi-poweroff): this lane's ledger row admitted sorted */
         "| w25-acpi-poweroff-rev |", /* Re-aim (rev-w25-acpi-poweroff): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-arch-diag |", /* Re-aim (w25-arch-diag): this lane's ledger row admitted sorted */
         "| w25-aio |", /* Re-aim (w25-aio): this lane's ledger row admitted sorted */
         "| w25-aio-rev |", /* Re-aim (rev-w25-aio): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
@@ -28505,3 +28507,23 @@ pub mod r_fix_vmm_destroy;
 // reader carries the successor_admits hatch.
 /* Re-aim (w25-ipc-signal-gen): this lane's END decl */
 pub mod r_fix_ipc_signal_gen;
+// LANE w25-arch-diag -- the kernel-fix leg closing audit
+// findings F-ARCH-A2 + F-ARCH-A3 (+ F-INT-03, the NMI-site
+// duplicate) inside arch/x86_64/interrupts.rs: the #GP-class
+// stack dumps now walk only bytes sharing the live
+// InterruptFrame's own stack page via bounded_stack_dump
+// (provably mapped -- the CPU pushed the frame there; the old
+// bare higher-half deref was a #PF inside the handler = double
+// fault), applied to all three identical loops in-file (#GP
+// cited, #UD/#PF same class), and the NMI/#DF/#MC handlers
+// emit end-to-end on the lock-free emergency_write_* path
+// instead of the SERIAL-mutex serial_println! (an IST delivery
+// mid-print deadlocked with no record). kernel/src bytes
+// confined to interrupts.rs. Fix doc docs/tracku/
+// W25_ARCH_DIAG.md; sidecar kernel/logs/solo-integration/
+// w25-arch-diag.cmd.txt; evidence kernel/logs/w25-arch-diag/;
+// TRACK-U +1 END row | w25-arch-diag |.
+// Decl at END -- every prior END-reaching reader carries
+// the successor_admits hatch.
+/* Re-aim (w25-arch-diag): this lane's END decl */
+pub mod r_fix_arch_diag;

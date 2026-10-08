@@ -1,0 +1,61 @@
+TIMESTAMP: 2026-10-08T12:47Z
+RUNNER: Devin session 1531566e (kernel-fix lane w25-arch-diag)
+BRANCH: fix/w25-arch-diag (branched off origin/wave1/integration tip b02ff4228)
+VERDICT: PASS -- F-ARCH-A2 + F-ARCH-A3 (+F-INT-03 dup) closed in kernel/src/arch/x86_64/interrupts.rs
+
+SCOPE:
+  kernel/src grant: arch/x86_64/interrupts.rs + the bounded-read
+  helper it carries ONLY. Verified:
+    git diff --name-only b02ff4228..f9c14064e -- kernel/src
+  -> kernel/src/arch/x86_64/interrupts.rs (exactly the grant).
+  LANE_HEAD frozen to content sha f9c14064e literal in the pin.
+
+FINDINGS CLOSED:
+  F-ARCH-A2 (P2): #GP diagnostic stack dump ran `*(addr as
+    *const u64)` on rsp-derived addresses under a bare
+    `addr >= 0xffff_8000_0000_0000` numeric check -- a higher-half
+    hole is a #PF inside #GP = double fault, diagnostics lost.
+    FIX: bounded_stack_dump walks only bytes sharing the live
+    InterruptFrame's own stack page (provably mapped -- the CPU
+    pushed the frame there). Applied to all three identical
+    copies in-file (#GP cited :422-431, #UD + #PF same class).
+    Residual class documented in-source (frame-page bound, not
+    full stack bounds -- module-private statics).
+  F-ARCH-A3 (P2, = F-INT-03): nmi_handler, double_fault_handler,
+    machine_check_handler called serial_println! (SERIAL mutex);
+    an IST-delivered exception preempting a serial critical
+    section deadlocked with no record. FIX: all three emit
+    end-to-end on the existing lock-free emergency_write_* path.
+    NMI/#MC keep the `[EXCEPTION]` marker shape verbatim so the
+    TCG exception_hit gate keeps counting live deliveries, and
+    #DF/#MC keep the `[FATAL] ...` wedge markers verbatim
+    (FORBIDDEN-scan + r_tcg_gate frozen census of 2 FATAL arms
+    needling `[FATAL] Double Fault is unrecoverable` and
+    `[FATAL] Machine Check`) -- detected via three sibling pins
+    (r_rev_tcg_gate_r1, r_tcg_gate_r2, r_tcg_gate); marker parity
+    healed them all, zero re-aims.
+
+EXPECTED-RED CLASSIFICATION (head-only comm diff):
+  50 head-only reds vs base -- all sanctioned ambient classes a
+  kernel/src-carrying lane triggers late in wave1 (sibling
+  scope_zero/scope/production_bytes/frozen/census/bookkeeping/
+  declared_surfaces/zero_unowned pins counting the new committed
+  bytes). Zero tcg-gate or arch_diag names in the diff: the
+  three marker pins that tripped on early emit spellings were
+  healed by keeping the [EXCEPTION] and [FATAL] marker shapes
+  verbatim (see FINDINGS) -- no re-aims, no real regression.
+
+PAIRED ATTRIBUTION:
+  base leg:  worktree at b02ff4228 -- 12441p / 1079f
+    (kernel/logs/w25-arch-diag/base-suite.log + base-failed.txt)
+  head leg:  lane tip worktree -- 12398p / 1130f
+    (kernel/logs/w25-arch-diag/head-suite.log + head-failed.txt)
+  comm diff: kernel/logs/w25-arch-diag/head-only.txt (50 names)
+
+GATES:
+  cargo check -p veridian-kernel ................ PASS (cargo-check.txt)
+  bash tools/check-abi-freeze.sh ................ PASS (abi-freeze.txt)
+  rustfmt --check (authored files) .............. PASS
+  paired r01a-host suite --lib .................. recorded below
+  module gate r_fix_arch_diag ................... 8/8 (post-evidence)
+  US-ASCII authored surfaces .................... PASS (0 non-ASCII added lines in kernel/src diff)
