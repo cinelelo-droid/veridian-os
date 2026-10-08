@@ -1,0 +1,3 @@
+r_rev_w25_futex_waitv::tests::defect_F_w25fv_rev2_dry_run_provenance
+r_rev_w25_futex_waitv::tests::defect_F_w25fv_rev3_strace_envelope
+r_rev_w25_futex_waitv::tests::defect_F_w25fv_rev4_all_presence_conditional
