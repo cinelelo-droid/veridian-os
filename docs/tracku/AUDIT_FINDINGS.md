@@ -68,8 +68,8 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
-| F-VMX-01 | P1 | EPT/NPT unmap on live GuestMemory issues no INVEPT/invalidation — cached guest translations survive unmap | kernel/src/vm.rs:1360-1445 (caller, no flush); kernel/src/arch/x86_64/vmx.rs:877-985 (unmap_4k/unmap_leaf, no INVEPT); svm.rs:495/632 (NPT same class) | w25-vmx-ept | QUEUED (brief staged) |
-| F-VMX-02 | P1 | emulate_cr0_write sets EFER.LMA from CR0.PG alone, no LME check -> architecturally illegal guest state | kernel/src/arch/x86_64/vmx.rs:2543-2552 | w25-vmx-ept | QUEUED (brief staged) |
+| F-VMX-01 | P1 | EPT/NPT unmap on live GuestMemory issues no INVEPT/invalidation — cached guest translations survive unmap | kernel/src/vm.rs:1360-1445 (caller, no flush); kernel/src/arch/x86_64/vmx.rs:877-985 (unmap_4k/unmap_leaf, no INVEPT); svm.rs:495/632 (NPT same class) | w25-vmx-ept | IN-LANE (ba1e27a1) |
+| F-VMX-02 | P1 | emulate_cr0_write sets EFER.LMA from CR0.PG alone, no LME check -> architecturally illegal guest state | kernel/src/arch/x86_64/vmx.rs:2543-2552 | w25-vmx-ept | IN-LANE (ba1e27a1) |
 
 ## VirtIO round-2 audit (verified — honest negative)
 
