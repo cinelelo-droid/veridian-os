@@ -67,26 +67,30 @@ EVIDENCE: kernel/logs/rev-w25-mount-setattr/ -- merge-id.txt
   host-reprobe.out host-reprobe-envelope.txt kallsyms.txt
   census-recount.txt dry-run-recount.txt scope.txt
   bookkeeping.txt impl-pins.txt findings.txt
+  suite-base.txt suite-head.txt comm-base-only.txt
+  comm-head-only.txt comm-classification.txt
 
 GATES:
 - own module r_rev_w25_mount_setattr: 8 green re-derivation
   pins + 2 EXPECTED-RED defect pins asserting FIXED states;
   rev_bookkeeping green on second pass (sidecar landed)
-- paired suite: BASE 63e8ef7ba vs HEAD comm diff = own
-  defect reds + ambient bookkeeping flips (foreign
-  review_bookkeeping guards in r_rev_w18_*/r_rev_w19_* --
-  the ambient class every rev leg records; exact counts
-  patched post-suite)
+- paired suite: BASE 63e8ef7ba = 12389 passed / 1021
+  failed vs HEAD = 12391 passed / 1037 failed; comm = 17
+  head-exclusive + 1 heal (comm-classification.txt)
 - bash tools/check-abi-freeze.sh: PASS
 - rustfmt --edition 2021 r_rev_w25_mount_setattr.rs: clean
 - US-ASCII: all authored files pure ASCII
 
 PAIRED ATTRIBUTION: the HEAD delta decomposes into this
 lane's 2 expected-red defect pins (asserting FIXED states a
-corr leg owns) plus ambient bookkeeping tests flipped by
-the new rev files' presence inside recorded delta windows
--- none caused by the findings themselves. Real numbers
-patched in commit 2 after the suite runs.
+corr leg owns) plus 15 ambient bookkeeping/scope-guard
+tests flipped by the new rev files' presence inside
+recorded delta windows (14 r_corr_* declared/record-scope
+guards + r_rev_w16_unsafe_docs::bookkeeping +
+r_sweep_ext_virtq::t::scope_declared_surfaces) -- none
+caused by the findings themselves; plus 1 foreign heal
+(r_rev_w20_pdptr_shadow::tests::zero_unowned_production_
+bytes passes at head).
 
 RESIDUALS: (a) F-1/F-2 are record-surface heals only (impl
 sidecar + TRACK-U row + loader clause literals); the
