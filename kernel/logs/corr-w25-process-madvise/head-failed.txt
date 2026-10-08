@@ -227,8 +227,6 @@ r_corr_w25_posix_mq::tests::corr_scope_record_surfaces_only
 r_corr_w25_posix_timer::tests::corr_defect_pins_verbatim
 r_corr_w25_posix_timer::tests::corr_scope_declared_surfaces
 r_corr_w25_ppoll::tests::corr_rev1_true_tip_measure_and_band
-r_corr_w25_process_madvise::tests::corr_bookkeeping
-r_corr_w25_process_madvise::tests::corr_rev1_done_line_counter_count
 r_corr_w25_process_mrelease::tests::corr_scope_declared_surfaces
 r_corr_w25_pthread::tests::corr_rev1_heal_verified
 r_corr_w25_pthread::tests::corr_scope_record_surfaces_only
