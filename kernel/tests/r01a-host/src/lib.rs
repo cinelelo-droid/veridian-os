@@ -27878,8 +27878,6 @@ pub mod r_w25_memfd_secret;
 corrective leg closing rev-w25-kcmp's five findings;
 pair-adjacent to the rev decl. */
 pub mod r_corr_w25_kcmp;
-||||||| 3eb23469d
-
 // `r_rev_w25_futex_waitv` -- lane rev-w25-futex-waitv: the
 // hostile review of the w25-futex-waitv merge (merge
 // 3eb23469d). VERDICT REVISE 1C/1M/1m/1nn -- merged-tip

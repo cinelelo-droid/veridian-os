@@ -175,8 +175,8 @@ mod tests {
         // emits strictly after w25mp's own done print.
         for needle in [
             "w25at done:",
-            "W25AT_CTRS[i].fetch_add",
-            "W25AT_CTRS[i].load",
+            "w25_scan_str(rest.as_bytes(), W25AT_STAGES, &W25AT_CTRS)",
+            "w25_echo_str(W25AT_STAGES, &W25AT_CTRS)",
             "W25AT_CTRS[66]",
             "W25AT_CTRS[69]",
             "print(name);",

@@ -110,7 +110,7 @@ mod tests {
     /// Live merge-base cross-check: identical to BASE_SHA at
     /// dispatch; assert it so a drifted union graft is caught
     /// rather than silently widening the frozen window.
-    const MERGE_BASE: &str = "173f3b50e614f3bec63da4d927375374dd8aaac5"; /* Re-aim (corr-w25-kcmp union): merge-base drifted to the post-memfd-secret tip as further merges landed; the frozen window BASE_SHA..LANE_HEAD is unchanged */
+    const MERGE_BASE: &str = "f82af57b9bb1438c6423c040ac54eb7926d9f6a0"; /* Re-aim (integrator): union merge-base drifted to the post-kcmp-corr tip as further merges landed; the frozen window BASE_SHA..LANE_HEAD is unchanged */
 
     /// The `| <lane> |` row of the TRACK-U ledger.
     fn tracker_row<'a>(tracker: &'a str, lane: &str) -> &'a str {

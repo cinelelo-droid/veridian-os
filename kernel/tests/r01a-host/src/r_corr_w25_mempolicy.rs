@@ -94,7 +94,7 @@ mod tests {
     /// merge-base is the pkeys merge `b0b3b029c`, not the
     /// lane's dispatch base `755ac52c9`. The scope window
     /// still covers only this lane's content tip.
-    const MERGE_BASE: &str = "b0b3b029c58a970e6448d0bf4eb9004767ad2923";
+    const MERGE_BASE: &str = "f82af57b9bb1438c6423c040ac54eb7926d9f6a0";
     /// Re-aim (integrator, union): the scope/ASCII diff
     /// windows pin the lane's own commit range
     /// `BASE_SHA..LANE_HEAD` so union grafts landing later
