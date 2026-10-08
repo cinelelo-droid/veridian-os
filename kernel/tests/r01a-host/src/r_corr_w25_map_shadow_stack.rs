@@ -103,9 +103,13 @@ mod tests {
     /// fixes sit above it by the standing convention (frozen
     /// by the "freeze LANE_HEAD" commit).
     const LANE_HEAD: &str = "9996543743d9e20750658879da85a3f631454e11";
-    /// Live merge-base cross-check: identical to BASE_SHA at
-    /// dispatch.
-    const MERGE_BASE: &str = "639cc995cdc0f0d1877ca4e0c1196be6b20f5d94";
+    /// Live merge-base cross-check: 639cc995c at dispatch;
+    /// re-aimed to the merged integration tip `9dbfa5809`
+    /// (corr-w25-fchmodat2 + rev-w25-mount-setattr unions
+    /// grafted onto this lane) by the standing re-aim
+    /// convention -- the frozen `BASE_SHA..LANE_HEAD` window
+    /// is unchanged.
+    const MERGE_BASE: &str = "9dbfa58090b1681d442288b2e85716fe4b02a43e";
 
     /// Occurrences of `needle` in `hay`.
     fn find(hay: &str, needle: &str) -> usize {
