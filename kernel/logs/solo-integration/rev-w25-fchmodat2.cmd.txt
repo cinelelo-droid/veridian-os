@@ -16,7 +16,8 @@ merge-base 460aa7232a, lane tip dada58693.
 BRANCH: rev/w25-fchmodat2 (cut at the merge tip +
 review deliverables only; ZERO production bytes).
 
-PR: <filled at open>
+PR: https://github.com/cinelelo-droid/veridian-os/pull/667
+  (rev/w25-fchmodat2 -> wave1/integration)
 
 VERDICT: REVISE -- 1C/0M/1m/0nn.
   F-W25F2-REV-1 (C): init/src/loader.rs :2837-2843 carries
