@@ -12,19 +12,27 @@ RUNNER: devin session w25-process-madvise lane (spawned by
 parent devin-d5e58cd3fe8b41a79e2534f1d62100d3)
 
 ================================================================
-CARRIER PROOF -- DENIED AT TIP (honest narration)
+CARRIER PROOF -- PENDING TIP HEAL (integrator-notified)
 ================================================================
 
-The w25-loader-harden merge (d15cb790f, landed 2026-10-08
-13:34 UTC inside base e9059b8fe) made F-BOOT-1 fail-closed:
-the bootloader panics when ANY kernel deposit page is
-firmware-pre-owned. This box's OVMF owns ~775/2325 pages of
-the KERNEL_PHYS_LOAD deposit window -- every carrier at this
-tip dies at bootloader/src/main.rs:132 before the kernel
-runs. No guest wire can form; the denial is recorded
-verbatim in kernel/logs/w25-process-madvise/carrier-denied-at-tip.log.
+The carrier could not produce a wire at tip: the
+w25-loader-harden F-BOOT-1 fail-closed (d15cb790f, merged
+into wave1/integration inside base e9059b8fe) panics every
+boot on this box's OVMF -- "[BOOT] 775/2325 kernel deposit pages pre-owned -- refusing to boot" at
+bootloader/src/main.rs:132, before the kernel runs.
 
-Carrier invocation (verbatim, FEATURED build):
+Integrator response (2026-10-08): confirmed a KNOWN tip
+regression -- the pre-owned pages are our own earlier
+loader allocations (F-BOOT-1 remediation overshoot); fix
+lane fix/w25-boot-deposit is dispatched to reorder the
+deposit claim ahead of loader allocations. Per integrator
+direction: no denial log committed, no workaround
+attempted; the carrier leg is DEFERRED and re-runs after
+the tip heals + this lane rebases.
+
+Attempted verbatim invocation (the FEATURED build end to
+end; staged ESP builds and boots the bootloader before the
+panic fires):
 
   sudo -n chmod 666 /dev/kvm
   tools/linux-guest/pack-w25-process-madvise-initramfs.sh target/linux-guest/initramfs.cpio
@@ -35,33 +43,14 @@ Carrier invocation (verbatim, FEATURED build):
     --run-root /tmp/w25mv-run2 \
     --log kernel/logs/w25-process-madvise/carrier-release.host-smp1-m768.log
 
-Verbatim denial tail (renamed to carrier-denied-at-tip.log):
+Post-heal the re-run must land the fam1 wire in
+carrier-release.host-smp1-m768.log: all 32 counted marks
+singleton ok=1, `w25mv done:` census echo strictly after
+`w25sb done:`, cnt mv=29 pf=5 ch=4 mt=3, gpd rc=4096 fam=1,
+ept su=0 rc=-13 (the -EACCES ptrace wall), sdr su=0 rc=-1
+(the -EPERM cap wall), cht r1=4096 r2=4096 r3=-22.
 
-  [ INFO]: bootloader/src/main.rs@101: [BOOT] VeridianOS Bootloader v0.1.0
-  [ INFO]: bootloader/src/main.rs@104: [BOOT] Loading kernel...
-  [ INFO]: bootloader/src/main.rs@107: [BOOT] Kernel loaded: 9522032 bytes
-  [PANIC]: panicked at bootloader/src/main.rs:132:9:
-  [BOOT] 775/2325 kernel deposit pages pre-owned ? refusing to boot (F-BOOT-1 fail-closed)
-
-Probe matrix -- the denial is tip-level, not persona- or
-invocation-level (same staged ESP throughout):
-
-  OVMF_CODE_4M.fd + pc   -m 768   -> 775/2325 PANIC (x2)
-  OVMF_CODE.fd   + pc    -m 768   -> 782/2325 PANIC
-  OVMF_CODE_4M.fd + q35  -m 768   -> 775/2325 PANIC
-  OVMF_CODE_4M.fd + pc   -m 4096  -> 775/2325 PANIC
-
-Precedent: every committed sibling carrier log predates the
-harden (w25-process-mrelease e8fbe2a3d, w25-mount-setattr,
-w25-splice ae7e4d5e1) and shows the same ~772-773/2323
-pre-owned count TOLERATED as
-"[ WARN]: ... pre-owned ? coverage via pending-reserved
-only" -- the harden flipped a standing firmware condition
-into a hard denial. w25-cachestat's committed
-carrier-denied-at-tip.log is the same-precedent pattern
-(this file's naming follows it).
-
-The wire's honest proof is the fam2 dry-run under
+The wire's honest standing proof is the fam2 dry-run under
 `sudo -n strace -f -o dry-run.strace timeout -s KILL 30
 unshare --fork --pid --mount-proc -Urn ./init`:
 33/33 counted marks ok=1, ledger `cnt mv=29 pf=5 ch=4 mt=3`

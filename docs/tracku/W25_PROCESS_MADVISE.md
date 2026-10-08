@@ -141,16 +141,15 @@ ceil((vaddr%4096+filesz)/4096) page-span + 18 stack +
   counted marks ok=1 under `-Urn` (fam2 wire).
 - `kernel/logs/w25-process-madvise/dry-run.strace` -- the
   door ledger, door-for-door vs cnt.
-- `kernel/logs/w25-process-madvise/carrier-denied-at-tip.log`
-  -- the verbatim carrier DENIAL at tip: the merged
-  w25-loader-harden F-BOOT-1 fail-closed (d15cb790f, inside
-  base `e9059b8fe`) panics the boot on this box's OVMF --
-  `775/2325 kernel deposit pages pre-owned` at
-  `bootloader/src/main.rs:132`. Identical across
-  OVMF_CODE_4M/OVMF_CODE firmware, pc/q35 machines, and
-  -m 768/4096 (probe matrix in host-probe.log). Every sibling
-  carrier log predates the harden and shows the same ~773
-  pre-owned pages passing as a WARN. The honest wire is the
+- `kernel/logs/w25-process-madvise/carrier-release.*.log`
+  -- PENDING: the carrier could not produce a wire at tip;
+  the merged w25-loader-harden F-BOOT-1 fail-closed
+  (d15cb790f, inside base `e9059b8fe`) panics every boot on
+  this box's OVMF (`775/2325 kernel deposit pages
+  pre-owned`, `bootloader/src/main.rs:132`). Integrator
+  confirmed it a known tip regression (fix lane
+  fix/w25-boot-deposit dispatched); the carrier re-runs
+  after the heal lands. The honest wire meanwhile is the
   fam2 dry-run: 33/33 counted marks ok=1 under `-Urn`,
   `gpd rc=-1 fam=2`, `ept/sdr rc=-1`, `efd r*=-9`,
   `esr rc*=-3`, ledger `mv=29 pf=5 ch=4 mt=3` matching the
@@ -158,7 +157,7 @@ ceil((vaddr%4096+filesz)/4096) page-span + 18 stack +
   7 pidfd_open = 5+2).
 - `kernel/logs/solo-integration/w25-process-madvise.cmd.txt`
   -- invocations + verbatim tails + paired-suite comm +
-  the denial narration.
+  the pending-carrier narration.
 
 ## Pins
 
