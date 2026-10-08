@@ -2313,3 +2313,11 @@ kernel/logs/w13-virtio-rng/**/target/
 # rev-w25-mount-setattr sidecar rides
 # kernel/logs/solo-integration/ unignored.
 !kernel/logs/solo-integration/rev-w25-mount-setattr.cmd.txt
+# fix-w25-dma-record lane gate logs + evidence -- keep files under
+# kernel/logs/fix-w25-dma-record/ (paired suite logs + comm diffs).
+!kernel/logs/fix-w25-dma-record/**/*.log
+!kernel/logs/fix-w25-dma-record/**/*.txt
+# kernel/logs/solo-integration/ unignored; explicit negation
+# needed in some trees -- belt-and-suspenders: "allow the
+# solo-integration sidecar".
+!kernel/logs/solo-integration/fix-w25-dma-record.cmd.txt
