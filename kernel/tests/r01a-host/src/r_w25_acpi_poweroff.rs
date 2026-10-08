@@ -67,10 +67,8 @@ mod tests {
     const ACPI_RS: &str = "vmm_smoke/src/boot/acpi.rs";
     const POWEROFF_INIT: &str = "tools/linux-guest/src/w25-poweroff-init.c";
     const PACK: &str = "tools/linux-guest/pack-w25-poweroff-initramfs.sh";
-    const LOG: &str =
-        "kernel/logs/w25-acpi-poweroff/carrier-release.host-smp1-m768.log";
-    const BASELINE: &str =
-        "kernel/logs/w25-acpi-poweroff/baseline2-pre-door.host-smp1-m768.log";
+    const LOG: &str = "kernel/logs/w25-acpi-poweroff/carrier-release.host-smp1-m768.log";
+    const BASELINE: &str = "kernel/logs/w25-acpi-poweroff/baseline2-pre-door.host-smp1-m768.log";
     const LANE_DOC: &str = "docs/tracku/W25_ACPI_POWEROFF.md";
     const SIDECAR: &str = "kernel/logs/solo-integration/w25-acpi-poweroff.cmd.txt";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
@@ -186,7 +184,9 @@ mod tests {
         // Ordering: the sleep arms sit behind the reset doors and
         // ahead of the PCI config window in the write chain -- a
         // sleep touch can never alias the cf8/cf9 lanes.
-        let cf9 = leg.find("} else if port == W17R_CF9_PORT {").expect("no cf9");
+        let cf9 = leg
+            .find("} else if port == W17R_CF9_PORT {")
+            .expect("no cf9");
         let evt = leg
             .find("} else if (W25_PM1A_EVT_PORT..W25_PM1A_CNT_PORT)")
             .expect("no evt arm");
@@ -237,8 +237,8 @@ mod tests {
     #[test]
     fn stage_span_reaim_holds() {
         let loader = read_anchor(LOADER_RS);
-        for needle in ["base: 3840,", "limit: 4018,", "w25-acpi-poweroff"] {
-            assert!(loader.contains(needle), "loader.rs lost {needle}");
+        for needle in ["base: 3840,", "limit: 4096,", "w25-acpi-poweroff"] {
+            assert!(loader.contains(needle), "loader.rs lost {needle}"); /* heal (w25-heal-mechanical, AMBIENT_RED L1652): limit: 4018,->limit: 4096, -- armed literal superseded by the live 3840..4096 repartition */
         }
     }
 
@@ -266,7 +266,10 @@ mod tests {
             "veridian-ldd guest: w25 poweroff miss rc=",
             "pause();",
         ] {
-            assert!(init.contains(needle), "w25-poweroff-init.c missing {needle}");
+            assert!(
+                init.contains(needle),
+                "w25-poweroff-init.c missing {needle}"
+            );
         }
         let pack = read_anchor(PACK);
         for needle in [

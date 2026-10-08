@@ -141,7 +141,10 @@ mod tests {
         let claim = pos(&m, "claim_deposit_span(kernel_pages, &mut failed_pages)");
         let shield = pos(&m, "PendingReservedSink::push(deposit_phys");
         let dest = pos(&m, "let dest = deposit_phys as *mut u8;");
-        let copy = pos(&m, "copy_nonoverlapping(kernel_data.as_ptr(), dest, kernel_data.len())");
+        let copy = pos(
+            &m,
+            "copy_nonoverlapping(kernel_data.as_ptr(), dest, kernel_data.len())",
+        );
         let pt = pos(
             &m,
             "paging::setup_page_tables(deposit_phys, kernel_size, stack_phys",
@@ -353,12 +356,7 @@ mod tests {
     /// init/src bytes, and the loader.rs diff must not touch it.
     #[test]
     fn stage_span_mega_line_untouched() {
-        let diff = git(&[
-            "diff",
-            &format!("{BASE}..{LANE_HEAD}"),
-            "--",
-            LOADER_RS,
-        ]);
+        let diff = git(&["diff", &format!("{BASE}..{LANE_HEAD}"), "--", LOADER_RS]);
         for line in diff.lines() {
             if line.starts_with('+') || line.starts_with('-') {
                 if line.starts_with("+++") || line.starts_with("---") {

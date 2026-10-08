@@ -75,9 +75,7 @@ mod tests {
     #[test]
     fn next_arm_reply_alphabet_closed() {
         let door = read_anchor(DOOR);
-        let arm = door
-            .find("sc::SPAWN_OP_NEXT => {")
-            .expect("NEXT arm gone");
+        let arm = door.find("sc::SPAWN_OP_NEXT => {").expect("NEXT arm gone");
         let end = door[arm..].find("_ =>").expect("NEXT arm unterminated") + arm;
         let body = &door[arm..end];
         assert!(
@@ -114,9 +112,20 @@ mod tests {
         // Every seed name — the un-gated producers' set (L-D3R-1) —
         // verified sentinel-free BY ENUMERATION at merged truth.
         for name in [
-            "registry", "llm", "vision", "vfs",
-            "vmm_smoke", "tcg_driver", "virtio_blk_driver", "e1000_claim_stub",
-            "assistant", "vfs_server", "console", "tmpfs", "shell", "bootcheck",
+            "registry",
+            "llm",
+            "vision",
+            "vfs",
+            "vmm_smoke",
+            "tcg_driver",
+            "virtio_blk_driver",
+            "e1000_claim_stub",
+            "assistant",
+            "vfs_server",
+            "console",
+            "tmpfs",
+            "shell",
+            "bootcheck",
             "pm",
         ] {
             assert!(
@@ -126,8 +135,16 @@ mod tests {
         }
         // Every shipped user-program member likewise.
         for name in [
-            "hello", "pmprobe", "fetch", "filereader", "fsbind",
-            "fsprobe", "bulkread", "bye", "ask", "bench",
+            "hello",
+            "pmprobe",
+            "fetch",
+            "filereader",
+            "fsbind",
+            "fsprobe",
+            "bulkread",
+            "bye",
+            "ask",
+            "bench",
         ] {
             assert!(
                 pack(name).iter().all(|&w| !sentinel(w)),
@@ -135,7 +152,13 @@ mod tests {
             );
         }
         // The collision class itself: len ≡ 1 (mod 8) ending w/x.
-        for (name, hits) in [("w", true), ("abcdefghw", true), ("abcdefghijklmnopx", true), ("aw", false), ("wx", false)] {
+        for (name, hits) in [
+            ("w", true),
+            ("abcdefghw", true),
+            ("abcdefghijklmnopx", true),
+            ("aw", false),
+            ("wx", false),
+        ] {
             assert_eq!(
                 pack(name).iter().any(|&w| sentinel(w)),
                 hits,
@@ -150,13 +173,13 @@ mod tests {
     fn refusal_class_is_malformed() {
         let door = flat(&read_anchor(DOOR));
         assert_eq!(
-            door.matches("None=>returnsc::spawn_reply(sc::SPAWN_OP_ERR,sc::SPAWN_ERR_MALFORMED)").count(),
+            door.matches("None=>returnsc::spawn_reply(sc::SPAWN_OP_ERR,sc::SPAWN_ERR_MALFORMED)")
+                .count(),
             2,
             "a decode_name refusal leg changed class or an arm lost it"
         );
         assert!(
-            read_anchor("shared/src/spawn_contract.rs")
-                .contains("SPAWN_ERR_MALFORMED"),
+            read_anchor("shared/src/spawn_contract.rs").contains("SPAWN_ERR_MALFORMED"),
             "malformed code gone"
         );
     }
@@ -230,7 +253,8 @@ mod tests {
     fn latent_record_path_ungated() {
         let pt = read_anchor(PT);
         assert!(
-            pt.contains("SPAWN_OP_DONE") && pt.contains("SPAWN_OP_ERR")
+            pt.contains("SPAWN_OP_DONE")
+                && pt.contains("SPAWN_OP_ERR")
                 && pt.contains("is_lapse_word")
                 && pt.contains("fn name_field_pull_safe"),
             "Re-aim (door-3-l1): proc_table::record lost the funnel \
@@ -301,8 +325,14 @@ mod tests {
     fn report_sections() {
         let r = read_anchor(REPORT);
         for needle in [
-            "SOUND", "L-D3R-1", "N-D3R-1", "N-D3R-2",
-            "exact-word", "decode_name", "mint gate", "F-DOOR2-3",
+            "SOUND",
+            "L-D3R-1",
+            "N-D3R-1",
+            "N-D3R-2",
+            "exact-word",
+            "decode_name",
+            "mint gate",
+            "F-DOOR2-3",
         ] {
             assert!(r.contains(needle), "REV-DOOR3-1.md missing {needle}");
         }
@@ -321,8 +351,7 @@ mod tests {
         // Re-aim (merge shell-envp): END decl admits a successor
         // through the MODS hatch (r_shell_envp now holds END).
         assert!(
-            last_mod.trim() == "pub mod r_rev_door3_1;"
-                || crate::successor_admits(last_mod.trim()),
+            last_mod.trim() == "pub mod r_rev_door3_1;" || crate::successor_admits(last_mod.trim()),
             "r_rev_door3_1 must be the lib.rs END decl or a successor"
         );
         for needle in ["\"r_rev_door3_1\"", "\"| rev-door-3-1 |\""] {

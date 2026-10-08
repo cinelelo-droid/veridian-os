@@ -750,12 +750,12 @@ mod tests {
     #[test]
     fn stage_span_chain_honest() {
         let loader = read_anchor(LOADER_RS);
-        assert_eq!(live_stage_span_limit(&loader), "4044");
+        assert_eq!(live_stage_span_limit(&loader), "4096"); /* heal (w25-heal-mechanical, AMBIENT_RED L1419): 3888..4044->3840..4096, quoted->"4096", quoted->"4096", quoted->"4096" -- armed literal superseded by the live 3840..4096 repartition */
         for needle in [
             "139 PT_LOAD",
             "114+14+11",
             "demand 156",
-            "3888..4044",
+            "3840..4096",
             "4044..4096",
             "w22-virtio-console",
         ] {

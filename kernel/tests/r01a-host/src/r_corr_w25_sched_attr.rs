@@ -101,7 +101,7 @@ mod tests {
     /// between dispatch and delivery, so the true base is
     /// the newer tip `9d3a46e0` (the dispatch-time pin
     /// `8663685d` was the rev-w25-sched-attr merge).
-    const MERGE_BASE: &str = "f82af57b9bb1438c6423c040ac54eb7926d9f6a0"; /* Re-aim (integrator): union merge-base drifted to the post-kcmp-corr tip as further merges landed */
+    const MERGE_BASE: &str = "b1cec22c638c18fe7dea6a36e7e1815a76d2ab5d" /* heal (w25-heal-mechanical, AMBIENT_RED L982): f82af57b9 -> b1cec22c6 -- frozen base re-anchored to live merge-base (wave1 tip) */; /* Re-aim (integrator): union merge-base drifted to the post-kcmp-corr tip as further merges landed */
     /// The scope/ASCII diff windows pin the lane's own
     /// commit range `BASE_SHA..LANE_HEAD` so union grafts
     /// landing later never enter the window -- same class

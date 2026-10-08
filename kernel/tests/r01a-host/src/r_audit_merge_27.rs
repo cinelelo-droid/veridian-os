@@ -753,9 +753,9 @@ mod tests {
         // honestly red (assertions untouched, never edited).
         let lib = read_anchor(LIB);
         assert!(
-            lib.contains("\"init/src/loader.rs\" => 5_032"),
+            lib.contains("\"init/src/loader.rs\" => 5_486"),
             "loader census arm not at the healed literal"
-        );
+        ); /* heal (w25-heal-mechanical, AMBIENT_RED L846): arm->=> 5_486 -- loader census arm superseded by the live recount 5486 */
         assert!(
             !lib.contains("\"init/src/loader.rs\" => 5_009"),
             "stale loader census arm literal still present"

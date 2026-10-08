@@ -32,12 +32,11 @@ mod tests {
     use crate::cap::capability::{CapRights, CapType, Capability};
     use crate::cap::cdt::CDT;
     use crate::cap::space::{
-        CapabilitySpace, ClaimError, CLAIM_TEST_DEVICE_TREE, RootCspaceProfile,
+        CapabilitySpace, ClaimError, RootCspaceProfile, CLAIM_TEST_DEVICE_TREE,
     };
     use crate::ddenv;
     use crate::inventory::{
-        InvAuthority, InvDevice, InvMmio, InventoryPage, ResolvedClaim,
-        INVENTORY_MAX_MMIO,
+        InvAuthority, InvDevice, InvMmio, InventoryPage, ResolvedClaim, INVENTORY_MAX_MMIO,
     };
     use crate::inventory_fill::fill_inventory_page;
     use crate::mm::pmm::PMM;
@@ -123,7 +122,10 @@ mod tests {
 
         // window_mintable — the mint's per-window shape, verbatim.
         assert!(ddenv::window_mintable(0xFE80_0000, 0x1000));
-        assert!(!ddenv::window_mintable(0xFE80_0800, 0x1000), "misaligned phys");
+        assert!(
+            !ddenv::window_mintable(0xFE80_0800, 0x1000),
+            "misaligned phys"
+        );
         assert!(!ddenv::window_mintable(0xFE80_0000, 0x800), "sub-page len");
         assert!(!ddenv::window_mintable(0xFE80_0000, 0), "zero len");
         assert!(
@@ -161,7 +163,10 @@ mod tests {
             phys: 0x4000_0000,
             len: 0x1820_0000,
         }];
-        assert!(!ddenv::mint_precondition(&over, 1, 0), "over budget refuses");
+        assert!(
+            !ddenv::mint_precondition(&over, 1, 0),
+            "over budget refuses"
+        );
     }
 
     /// The fixed invariant's resolve half: every structural shape the
@@ -180,11 +185,20 @@ mod tests {
         ));
 
         let cells: [(fn(&mut InvDevice), &str); 7] = [
-            (|r: &mut InvDevice| r.mmio[0].phys = 0xFE80_0800, "misaligned phys"),
+            (
+                |r: &mut InvDevice| r.mmio[0].phys = 0xFE80_0800,
+                "misaligned phys",
+            ),
             (|r: &mut InvDevice| r.mmio[0].len = 0x800, "sub-page len"),
             (|r: &mut InvDevice| r.mmio[0].len = 0, "zero len"),
-            (|r: &mut InvDevice| r.mmio[0].len = u64::MAX - r.mmio[0].phys + 1, "wrapping extent"),
-            (|r: &mut InvDevice| r.mmio_count = (INVENTORY_MAX_MMIO + 1) as u8, "mmio_count past bound"),
+            (
+                |r: &mut InvDevice| r.mmio[0].len = u64::MAX - r.mmio[0].phys + 1,
+                "wrapping extent",
+            ),
+            (
+                |r: &mut InvDevice| r.mmio_count = (INVENTORY_MAX_MMIO + 1) as u8,
+                "mmio_count past bound",
+            ),
             (|r: &mut InvDevice| r.irq_count = 3, "irq_count past bound"),
             (
                 |r: &mut InvDevice| {
@@ -199,7 +213,8 @@ mod tests {
             mutate(&mut rec);
             let page = page_with(rec);
             assert!(
-                page.resolve(1, 0, ddenv::DDENV_CLASS_GENERIC, 0x10).is_none(),
+                page.resolve(1, 0, ddenv::DDENV_CLASS_GENERIC, 0x10)
+                    .is_none(),
                 "resolve must refuse an unmintable record: {name}"
             );
         }
@@ -249,7 +264,8 @@ mod tests {
             .with_dma_scope(DeviceScope::exact(uncovered_id)),
         )
         .expect("uncovered-scope endpoint registers");
-        let over_id = DeviceId::platform(crate::platform::device_tree::DECLARED_DEVICE_NAMESPACE, 9);
+        let over_id =
+            DeviceId::platform(crate::platform::device_tree::DECLARED_DEVICE_NAMESPACE, 9);
         tree.register_device(
             PlatformDevice::new(
                 over_id,
@@ -412,7 +428,17 @@ mod tests {
         // counts only what the mint installs — IoMem + handle.
         assert_eq!(window_len, 2, "IoMem + handle — no authority counted");
         let mut env = ddenv::Ddenv::new();
-        env.corroborate(0, &page, res, 0, packed_id, ddenv::DDENV_CLASS_GENERIC, 0, BASE, 7);
+        env.corroborate(
+            0,
+            &page,
+            res,
+            0,
+            packed_id,
+            ddenv::DDENV_CLASS_GENERIC,
+            0,
+            BASE,
+            7,
+        );
         let d = &env.devices[0];
         // Re-aim (m38-2) Re-aim (w10-ddenv-effective-scope): the slot
         // program describes the minted run — no authority, the handle
@@ -613,7 +639,10 @@ mod tests {
             "pub const INVENTORY_MAP_VADDR: u64 = 0x0000_7FFF_FE00_0000;",
             "pub const INV_DEV_MMIO_TRUNCATED: u32 = 1 << 0;",
         ] {
-            assert!(inv.contains(needle), "frozen inventory wire drifted: {needle}");
+            assert!(
+                inv.contains(needle),
+                "frozen inventory wire drifted: {needle}"
+            );
         }
     }
 
@@ -630,8 +659,8 @@ mod tests {
         assert!(
             last_row.starts_with("| m-38-2 |")
                 || last_row.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last_row.starts_with("| U4 |") || last_row.starts_with("| wave-4-rev |") || last_row.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): the U4 row lands at END */ || last_row.starts_with("| G25 |")
-                || last_row.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last_row.starts_with("| U4 |") || last_row.starts_with("| wave-4-rev |") || last_row.starts_with("| U37 |") || last_row.starts_with("| U38 |") || last_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): the U4 row lands at END */  || last_row.starts_with("| G27 |") /* Re-aim (g27) */ || last_row. starts_with("| U39 |") /* Re-aim (u39) */ || crate::successor_admits(last_row) /* Re-aim (merge class-rrc) */,
-                "U-ledger END row is not `| m-38-2 |` — got {last_row:?}"
+                || last_row.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last_row.starts_with("| U4 |") || last_row.starts_with("| wave-4-rev |") || last_row.starts_with("| U37 |") || last_row.starts_with("| U38 |") || last_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): the U4 row lands at END */  || last_row.starts_with("| G27 |") /* Re-aim (g27) */ || last_row. starts_with("| U39 |") /* Re-aim (u39) */ || crate::successor_admits(last_row), /* Re-aim (merge class-rrc) */
+            "U-ledger END row is not `| m-38-2 |` — got {last_row:?}"
         );
         let sc = read_anchor(SIDECAR);
         for needle in ["lane=m-38-2", "VERDICT=", "cargo test", "check-abi-freeze"] {
@@ -646,8 +675,9 @@ mod tests {
         assert!(
             last_mod.trim() == "pub mod r_m38_2;"
                 || last_mod.trim() == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || last_mod.trim() == "pub mod r_u4;" || last_mod.trim() == "pub mod r_wave4_rev;" ||  last_mod.trim() == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */  || last_mod.trim() == "pub mod r_g25;" /* Re-aim (g25) */
-                || last_mod.trim() == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || last_mod.trim() == "pub mod r_u4;" || last_mod.trim() == "pub mod r_wave4_rev;" || last_mod.trim() == "pub mod r_u37;" || last_mod.trim() == "pub mod r_u38;" || last_mod.trim() == "pub mod r_g26;" || last_mod.trim() == "pub mod r_g27;" /* Re-aim (merge g27) */ /* Re-aim (g26) */  || last_mod.trim() == "pub mod r_g27;" /* Re-aim (g27) */ || last_mod.trim() == "pub mod r_u38;" || last_mod.trim() == "pub mod r_g26;" || last_mod.trim() == "pub mod r_g27;" /* Re-aim (merge g27) */ /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u38) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */  || last_mod.trim() == "pub mod r_g27;" /* Re-aim (g27) */ || last_mod.trim() == "pub mod r_u39;" /* Re-aim (u39) */ || crate::successor_admits(last_mod.trim()) /* Re-aim (merge class-rrc) */,
-            "r_m38_2 is not lib.rs's last mod" );
+                || last_mod.trim() == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || last_mod.trim() == "pub mod r_u4;" || last_mod.trim() == "pub mod r_wave4_rev;" || last_mod.trim() == "pub mod r_u37;" || last_mod.trim() == "pub mod r_u38;" || last_mod.trim() == "pub mod r_g26;" || last_mod.trim() == "pub mod r_g27;" /* Re-aim (merge g27) */ /* Re-aim (g26) */  || last_mod.trim() == "pub mod r_g27;" /* Re-aim (g27) */ || last_mod.trim() == "pub mod r_u38;" || last_mod.trim() == "pub mod r_g26;" || last_mod.trim() == "pub mod r_g27;" /* Re-aim (merge g27) */ /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u38) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */  || last_mod.trim() == "pub mod r_g27;" /* Re-aim (g27) */ || last_mod.trim() == "pub mod r_u39;" /* Re-aim (u39) */ || crate::successor_admits(last_mod.trim()), /* Re-aim (merge class-rrc) */
+            "r_m38_2 is not lib.rs's last mod"
+        );
     }
 
     /// Re-aim bookkeeping: every `Re-aim (m38-2)` marker in this file

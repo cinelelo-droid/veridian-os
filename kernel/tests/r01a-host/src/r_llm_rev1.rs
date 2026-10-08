@@ -114,10 +114,7 @@ mod tests {
 
     fn between<'a>(src: &'a str, start: &str, end: &str) -> &'a str {
         let s = src.find(start).unwrap_or_else(|| panic!("{start} missing"));
-        let e = src[s..]
-            .find(end)
-            .map(|i| s + i)
-            .unwrap_or(src.len());
+        let e = src[s..].find(end).map(|i| s + i).unwrap_or(src.len());
         &src[s..e]
     }
 
@@ -189,8 +186,8 @@ mod tests {
     /// lane/branch/verdict, files every finding id with grades,
     /// and names the gates the sidecar records.
     #[test]
-/// Re-aim (llm-r1-corr): the finding is CLOSED — the gate now
-/// Re-aim (llm-r1-corr): the doc now carries the LIVE
+    /// Re-aim (llm-r1-corr): the finding is CLOSED — the gate now
+    /// Re-aim (llm-r1-corr): the doc now carries the LIVE
     fn report_present_with_findings_filed() {
         let report = read_anchor(REPORT_MD);
         for needle in [
@@ -247,17 +244,15 @@ mod tests {
     #[test]
     fn u_ledger_row_at_end() {
         let ledger = u_ledger();
-        let rows: Vec<&str> = ledger
-            .lines()
-            .filter(|l| l.starts_with("| "))
-            .collect();
-// Re-aim (llm-r1-corr): the corrective's `| llm-` row lands
+        let rows: Vec<&str> = ledger.lines().filter(|l| l.starts_with("| ")).collect();
+        // Re-aim (llm-r1-corr): the corrective's `| llm-` row lands
         let last = rows.last().expect("U-ledger has no rows");
         // Re-aim (successor lanes): a later lane's row lands at
         // END after this one — the gate admits own-or-successor.
         // Re-aim (llm-r1-corr): the corrective's `| llm-` row lands
         // at END — the family is admitted wholesale.
-        assert!( last.starts_with("| mm-rev-1 |") || last.starts_with("| a-mm-rev-corr |") || last.starts_with("| mm-rrc-rev-1 |") || last.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (mm-rev-1) */ ||
+        assert!(
+            last.starts_with("| mm-rev-1 |") || last.starts_with("| a-mm-rev-corr |") || last.starts_with("| mm-rrc-rev-1 |") || last.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (mm-rev-1) */ ||
             last.starts_with("| llm-rev-1 |") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") /* Re-aim (g23) */ || last.starts_with("| G24 |") /* Re-aim (g24) */  // Re-aim (g22-r2-corr)
 // Re-aim (g23)
 // Re-aim (g24)
@@ -336,14 +331,13 @@ mod tests {
 // Re-aim (class-rev-corr-rev-1)
 // Re-aim (u36)
                 || last.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last.starts_with("| U2 |") || last.starts_with("| wave-4-rev |") || last.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */ || last.starts_with("| G25 |") /* Re-aim (g25) */
-                || last.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last.starts_with("| U2 |") || last.starts_with("| wave-4-rev |") || last.starts_with("| U37 |") || last.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */  || last.starts_with("| G27 |") /* Re-aim (g27) */ || crate::successor_admits(last.trim()) /* Re-aim (class-rrc-rev-1) */ /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (merge class-rrc) */, // Re-aim (u36)
+                || last.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last.starts_with("| U2 |") || last.starts_with("| wave-4-rev |") || last.starts_with("| U37 |") || last.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */  || last.starts_with("| G27 |") /* Re-aim (g27) */ || crate::successor_admits(last.trim()), /* Re-aim (class-rrc-rev-1) */ /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (merge class-rrc) */
+            // Re-aim (u36)
             "the last U-ledger row is not llm-rev-1's or a successor's: {last}"
         );
         // The corr row precedes the review row — positional.
         let corr_pos = ledger.find("| a-llm-corr |").expect("corr row missing");
-        let rev_pos = ledger
-            .find("| llm-rev-1 |")
-            .expect("review row missing");
+        let rev_pos = ledger.find("| llm-rev-1 |").expect("review row missing");
         assert!(corr_pos < rev_pos, "review row must follow corr row");
     }
 
@@ -360,7 +354,8 @@ mod tests {
         // Re-aim (successor lanes): a later lane's mod lands at
         // END — own-or-nothing until then.
         // Re-aim (g18-rev-1): the review lane's mod lands at END.
-        assert!( last.trim() == "pub mod r_mm_rev1;" || last.trim() == "pub mod r_mm_rrc_rev1;" /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (g22-r3-corr) */ /* Re-aim (mm-rev-1) */ ||
+        assert!(
+            last.trim() == "pub mod r_mm_rev1;" || last.trim() == "pub mod r_mm_rrc_rev1;" /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (g22-r3-corr) */ /* Re-aim (mm-rev-1) */ ||
             last.trim() == "pub mod r_llm_rev1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g24;" /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */  || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
 // Re-aim (g24)
 // Re-aim (merge class-rev-1)
@@ -563,17 +558,12 @@ mod tests {
                 ||  last.trim() == "pub mod r_u5;" /* Re-aim (g22-r3-corr) */ /* Re-aim (u5) */
                 || last.trim() == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || last.trim() == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || last.trim() == "pub mod r_u4;" || last.trim() == "pub mod r_wave4_rev;" ||  last.trim() == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ || last.trim() == "pub mod r_g25;" /* Re-aim (g25) */
                 || last.trim() == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || last.trim() == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || last.trim() == "pub mod r_u4;" || last.trim() == "pub mod r_wave4_rev;" || last.trim() == "pub mod r_u37;" || last.trim() == "pub mod r_u38;" || last.trim() == "pub mod r_g26;" || last.trim() == "pub mod r_g27;" /* Re-aim (merge g27) */ /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ || last.trim() == "pub mod r_g27;" /* Re-aim (g27) */ 
-                 || last.trim() == "pub mod r_u39;" /* Re-aim (u39) */ || last.trim() == "pub mod r_wave5_rev;" /* Re-aim (wave5-rev) */ || last.trim() == "pub mod r_vfscore_corr;" /* Re-aim (a-vfscore-corr) */ || crate::successor_admits(last.trim()) /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (g22-r3-corr) */ /* Re-aim (merge class-rrc) */ || last.trim() == "pub mod r_vfscore_rev1;" || last.trim() == "pub mod r_g27;" /* Re-aim (g27) */  || last.starts_with("| w7-linux-guest-init |") || last.starts_with("| rev-w7-linux-guest-init |") || last.starts_with("| corr-w7-linux-guest-init |") || last.starts_with("| w8-dma-bind-widen |") || last.starts_with("| rev-w8-dma-bind-widen |") || last.starts_with("| corr-w8-dma-bind-widen |") || last.starts_with("| ipc-fase0 |") || last.starts_with("| rev-ipc-fase0 |") || last.starts_with("| corr-ipc-fase0 |") /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */,
+                 || last.trim() == "pub mod r_u39;" /* Re-aim (u39) */ || last.trim() == "pub mod r_wave5_rev;" /* Re-aim (wave5-rev) */ || last.trim() == "pub mod r_vfscore_corr;" /* Re-aim (a-vfscore-corr) */ || crate::successor_admits(last.trim()) /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (g22-r3-corr) */ /* Re-aim (merge class-rrc) */ || last.trim() == "pub mod r_vfscore_rev1;" || last.trim() == "pub mod r_g27;" /* Re-aim (g27) */  || last.starts_with("| w7-linux-guest-init |") || last.starts_with("| rev-w7-linux-guest-init |") || last.starts_with("| corr-w7-linux-guest-init |") || last.starts_with("| w8-dma-bind-widen |") || last.starts_with("| rev-w8-dma-bind-widen |") || last.starts_with("| corr-w8-dma-bind-widen |") || last.starts_with("| ipc-fase0 |") || last.starts_with("| rev-ipc-fase0 |") || last.starts_with("| corr-ipc-fase0 |"), /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */
             // Re-aim (u32): the posparams lane lands at END.
-            "the last mod is not r_llm_rev1's or a successor's: {last}"
-// Re-aim (u32): the posparams lane lands at END.
+            "the last mod is not r_llm_rev1's or a successor's: {last}" // Re-aim (u32): the posparams lane lands at END.
         );
-        let corr_pos = lib
-            .find("pub mod r_llm_corr1;")
-            .expect("corr mod missing");
-        let rev_pos = lib
-            .find("pub mod r_llm_rev1;")
-            .expect("review mod missing");
+        let corr_pos = lib.find("pub mod r_llm_corr1;").expect("corr mod missing");
+        let rev_pos = lib.find("pub mod r_llm_rev1;").expect("review mod missing");
         assert!(corr_pos < rev_pos, "review mod must follow corr mod");
     }
 
@@ -592,8 +582,8 @@ mod tests {
     #[test]
     fn f_rev_1_1_subst_arm_present_in_gate_parity_with_shell() {
         let tc = flat(&read_anchor(TOOLCALL_SHARED));
-// Re-aim (g21): the fileedit lane's gated verb joined (17).
-// Re-aim (g22)
+        // Re-aim (g21): the fileedit lane's gated verb joined (17).
+        // Re-aim (g22)
         // The gate's grammar arms exist — segments, stages,
         // quotes, comments, the union census.
         for needle in [
@@ -612,7 +602,7 @@ mod tests {
         // shell's own symbol names stay absent (the gate mirrors
         // the scan shape, never calls into it).
         for present in [
-// Re-aim (llm-r1-corr): the `$(` arm is now REQUIRED —
+            // Re-aim (llm-r1-corr): the `$(` arm is now REQUIRED —
             "b'('",
             "enumRunSubst{Closed(usize),TooDeep,Unclosed,}",
             "fnrun_subst_close(line:&[u8],open:usize)->RunSubst{",
@@ -640,7 +630,10 @@ mod tests {
             "staticmutSUBST_CAP:bool=false;",
             "fnu26_run_file(con:u64,verb:&str,svc:&str,path:&str,startup:bool,args:&[&str])->bool{",
         ] {
-            assert!(shell.contains(needle), "shell `$(` machinery missing `{needle}`");
+            assert!(
+                shell.contains(needle),
+                "shell `$(` machinery missing `{needle}`"
+            );
         }
     }
 
@@ -720,7 +713,7 @@ mod tests {
             // persistent SHELL_VAR_* table: mutation through the
             // assign arm, now refused like the redirect arm.
             "cat $(X=1 cat tmp:x)",
-// Re-aim (llm-r2-corr): F-LLM-R1-REV-1 RESOLVED — a
+            // Re-aim (llm-r2-corr): F-LLM-R1-REV-1 RESOLVED — a
         ] {
             assert!(
                 !tc::run_line_ok(line),
@@ -821,21 +814,30 @@ mod tests {
         // The restated invariant sits in exec_line's body: the
         // live `$(` on tag-sourced lines is named, and the gate
         // owns the full connector grammar for both intakes.
-        let exec = fn_body(&shell, "fnexec_line(&mutself,line:&[u8],out:&mut[u8])->toolcall::ExecOut{");
+        let exec = fn_body(
+            &shell,
+            "fnexec_line(&mutself,line:&[u8],out:&mut[u8])->toolcall::ExecOut{",
+        );
         for needle in [
             "araw`$(`CANreachthisline",
             "isthereforethesharedauthority",
             "connectorgrammar",
             "BOTHtypedandtag-sourceddispatch",
         ] {
-            assert!(exec.contains(needle), "the restated invariant moved: {needle}");
+            assert!(
+                exec.contains(needle),
+                "the restated invariant moved: {needle}"
+            );
         }
         // The falsified sentences are gone.
         for gone in [
             "Noraw`$(`canreachthis",
             "thegateinheritsthefullgrammarforfree",
         ] {
-            assert!(!exec.contains(gone), "the falsified invariant still stands: {gone}");
+            assert!(
+                !exec.contains(gone),
+                "the falsified invariant still stands: {gone}"
+            );
         }
         // The counter-site: exec_line dispatches the raw line —
         // and u19_expand's `$(` arm inside it dispatches the
@@ -985,7 +987,10 @@ mod tests {
         ] {
             assert!(shell.contains(needle), "escape display missing `{needle}`");
         }
-        let propose = fn_body(&shell, "fnpropose(&mutself,line:&[u8])->toolcall::GateVerdict{");
+        let propose = fn_body(
+            &shell,
+            "fnpropose(&mutself,line:&[u8])->toolcall::GateVerdict{",
+        );
         assert!(!propose.contains("con_write(self.con,line)"));
         // F-LLM-1-11 — Re-aim (llm-r1-corr): VERIFIED. The exec
         // arm ORDER is right (run_verb_ok → run_line_ok → bound →
@@ -1005,8 +1010,14 @@ mod tests {
             ],
         );
         let tc = flat(&read_anchor(TOOLCALL_SHARED));
-        assert!(tc.contains("b'('"), "F-LLM-1-11 verified: the `$(` arm exists");
-        assert!(tc.contains("fnrun_subst_close("), "the close-scan twin missing");
+        assert!(
+            tc.contains("b'('"),
+            "F-LLM-1-11 verified: the `$(` arm exists"
+        );
+        assert!(
+            tc.contains("fnrun_subst_close("),
+            "the close-scan twin missing"
+        );
         assert!(tc.contains("run_subst_verb_ok"), "the inner census missing");
     }
 
@@ -1029,8 +1040,8 @@ mod tests {
         // Re-aim (u31): cmd_eval re-enters dispatch_line for the
         // joined text — a 6th call site.
         assert_eq!(
-// Re-aim (u28): the bang-expansion leg dispatches the
-// Re-aim (u31): cmd_eval re-enters dispatch_line for the
+            // Re-aim (u28): the bang-expansion leg dispatches the
+            // Re-aim (u31): cmd_eval re-enters dispatch_line for the
             shell.matches("dispatch_line(").count(),
             9, // Re-aim (u40): cmd_time re-enters dispatch_line — a 9th call site
             "dispatch_line call-site census moved — recount the minting paths"
@@ -1044,12 +1055,12 @@ mod tests {
         // Re-aim (shell-surface-r1-corr): dispatch_line's quote arm
         // judges a quoted `$(` via the same walker — a 6th call site.
         assert_eq!(shell_flat.matches("u25_subst_close(").count(), 6);
-// Re-aim (u30): `u30_arm_head` skips `$(…)` spans via the
-// Re-aim (u33): the `$((expr))` arm closes its span via the
+        // Re-aim (u30): `u30_arm_head` skips `$(…)` spans via the
+        // Re-aim (u33): the `$((expr))` arm closes its span via the
         // Re-aim (u30): `u30_expand` wraps u19_expand for the
         // case word + arm patterns — a 4th call site.
         assert_eq!(shell_flat.matches("u19_expand(con").count(), 4);
-// Re-aim (u30): `u30_expand` wraps u19_expand for the
+        // Re-aim (u30): `u30_expand` wraps u19_expand for the
         assert_eq!(shell_flat.matches("u23_run_segment(con").count(), 3);
         assert_eq!(shell_flat.matches("u26_run_file(con").count(), 3);
         let urt = flat(&read_anchor(TOOLCALL_URT));
@@ -1060,15 +1071,16 @@ mod tests {
         // Re-aim (g21): the edit arm's own propose rides the
         // same gate site — two gated verbs, one gate.
         assert_eq!(urt.matches("gate.propose(").count(), 3); // Re-aim (g22): script arm proposes too
-// Re-aim (g21): the edit arm's own propose rides the
-// Re-aim (g22)
+                                                             // Re-aim (g21): the edit arm's own propose rides the
+                                                             // Re-aim (g22)
         assert_eq!(urt.matches("gate.exec_line(").count(), 1);
         let tc = flat(&read_anchor(TOOLCALL_SHARED));
         // Alphabet sizes pinned — the union census is 23 verbs.
         assert!(tc.contains("pubconstTOOL_RUN_VERBS:[&str;9]"));
         // Re-aim (g21): the fileedit lane's gated verb joined (17).
         assert!(
-            tc.contains(crate::current_value("verbs:tool_flatdecl")) /* Re-aim (succ-table): exact at merged truth via the central table */ /* Re-aim (g22) */ /* Re-aim (g25) */ /* Re-aim (g27) */ /* Re-aim (g22-r3-corr) */);
+            tc.contains(crate::current_value("verbs:tool_flatdecl")) /* Re-aim (succ-table): exact at merged truth via the central table */ /* Re-aim (g22) */ /* Re-aim (g25) */ /* Re-aim (g27) */ /* Re-aim (g22-r3-corr) */
+        );
         assert_eq!(tc.matches("fnrun_verb_union(").count(), 1);
         // Bounds constants — the staging + grammar bounds.
         assert!(tc.contains("TOOL_RUN_CHAIN_MAX:usize=8"));
@@ -1209,9 +1221,8 @@ mod tests {
         // The corr lane's own last-row/last-mod cells admit the
         // review successor — the equal-or-greater shape.
         let corr = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
-        assert!(
-            corr.contains("| llm-")); 
-// Re-aim (g22-r3-corr)
+        assert!(corr.contains("| llm-"));
+        // Re-aim (g22-r3-corr)
         assert!(corr.contains("r_llm_rev1"));
     }
 
@@ -1220,11 +1231,11 @@ mod tests {
     #[test]
     fn merged_recount_cell_at_truth() {
         let g17 = read_anchor("kernel/tests/r01a-host/src/r_g17.rs");
-// Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-// Re-aim (a-class-rrc-rev-corr)
-// Re-aim (a-class-rrc-rev-corr)
-// Re-aim (a-class-rev-corr)
-// Re-aim (a-class-corr)
+        // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
+        // Re-aim (a-class-rrc-rev-corr)
+        // Re-aim (a-class-rrc-rev-corr)
+        // Re-aim (a-class-rev-corr)
+        // Re-aim (a-class-corr)
         let audit = read_anchor("docs/audit/AUDIT-LLM-1.md");
         assert!(audit.contains("F-LLM-1-9"));
         // The corr lane's own recount pin still holds.

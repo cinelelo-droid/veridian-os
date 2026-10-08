@@ -107,9 +107,7 @@ mod tests {
             .vm_derive_gmem(crate::cnode_h(&*space, root), dest_cptr(5), 2, 8)
             .expect("derive gmem");
         let gmem_id = space.vm_object(vm_id).unwrap().gmem_id;
-        space
-            .test_create_frame(destination, 9)
-            .expect("frame");
+        space.test_create_frame(destination, 9).expect("frame");
         (vm_id, gmem_id, dest_cptr(8), dest_cptr(9))
     }
 
@@ -136,12 +134,7 @@ mod tests {
                 .test_create_frame(root, first_frame_slot + i)
                 .expect("frame");
             space
-                .test_copy_cap(
-                    root,
-                    (first_frame_slot + i) as u64,
-                    dest_cptr(10),
-                    i,
-                )
+                .test_copy_cap(root, (first_frame_slot + i) as u64, dest_cptr(10), i)
                 .expect("copy frame into window");
         }
         dest_cptr(10)
@@ -299,9 +292,7 @@ mod tests {
             .expect("inject interrupt");
         let vm = space.vm_object(vm_id).unwrap();
         assert_eq!(vm.irq_injection.pending_vector, Some(0x20));
-        let vcpu = space
-            .vcpu_object(vm.vcpu_table[0].unwrap())
-            .unwrap();
+        let vcpu = space.vcpu_object(vm.vcpu_table[0].unwrap()).unwrap();
         assert_eq!(vcpu.staged_inject, Some(0x20));
     }
 
@@ -401,9 +392,8 @@ mod tests {
     fn f_vmm_1_5_svm_fold_reports_pause_after_consumed_pause() {
         let vm = flat(&read_anchor(VM_RS));
         assert!(vm.contains("letpause_consumed=unsafe{(*vcpu).pause_pending};"));
-        assert!(vm.contains(
-            "ifraw_exitcode==VM_SVM_EXIT_HLT&&pause_consumed{returnOk(VmExit::Pause);}"
-        ));
+        assert!(vm
+            .contains("ifraw_exitcode==VM_SVM_EXIT_HLT&&pause_consumed{returnOk(VmExit::Pause);}"));
         // Ordering inside the run arm: consume precedes the fold.
         let start = vm.find("fnsvm_vcpu_run").expect("svm_vcpu_run missing");
         let body = &vm[start..];
@@ -465,8 +455,14 @@ mod tests {
     fn corr_report_ledger_row_and_sidecar_present() {
         let md = read_anchor(CORR_MD);
         for fid in [
-            "F-VMM-1-1", "F-VMM-1-2", "F-VMM-1-3", "F-VMM-1-4",
-            "F-VMM-1-5", "F-VMM-1-6", "F-VMM-1-7", "F-VMM-1-8",
+            "F-VMM-1-1",
+            "F-VMM-1-2",
+            "F-VMM-1-3",
+            "F-VMM-1-4",
+            "F-VMM-1-5",
+            "F-VMM-1-6",
+            "F-VMM-1-7",
+            "F-VMM-1-8",
         ] {
             assert!(md.contains(fid), "report missing {fid}");
         }
@@ -492,16 +488,28 @@ mod tests {
         // Re-aim (merge): successor lanes append after this row —
         // the END-pin class is positional, so assert the row survives
         // verbatim among the successors instead of asserting END.
-        let successors = tracker[row_end..].lines().filter(|l| {
-            let t = l.trim_start();
-            t.starts_with('|') && t.len() > 2 && t.contains('|')
-        }).count();
+        let successors = tracker[row_end..]
+            .lines()
+            .filter(|l| {
+                let t = l.trim_start();
+                t.starts_with('|') && t.len() > 2 && t.contains('|')
+            })
+            .count();
         assert!(successors >= 1, "a-vmm-corr row lost its successors");
 
         let sidecar = read_anchor(SIDECAR);
         for field in [
-            "TIMESTAMP", "RUNNER", "BASE", "BRANCH", "COMMITS", "SCOPE",
-            "METHOD", "PINS", "GATES", "VERDICT", "corr/vmm-1",
+            "TIMESTAMP",
+            "RUNNER",
+            "BASE",
+            "BRANCH",
+            "COMMITS",
+            "SCOPE",
+            "METHOD",
+            "PINS",
+            "GATES",
+            "VERDICT",
+            "corr/vmm-1",
         ] {
             assert!(sidecar.contains(field), "sidecar missing {field}");
         }

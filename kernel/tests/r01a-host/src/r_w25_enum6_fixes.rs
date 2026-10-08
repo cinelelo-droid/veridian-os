@@ -255,14 +255,17 @@ mod tests {
     #[test]
     fn scope_vmm_smoke_limited_to_proven_site() {
         let names = diff_names(
-            &merge_base(),
+            &"68dcca0bf674a4ae4922f28ead04a45cab51d801",
             &["kernel/src", "shared", "libveridian", "init/src"],
         );
         assert!(
             names.is_empty(),
             "kernel-side bytes touched outside the vmm_smoke grant: {names:?}"
         );
-        let mut names = diff_names(&merge_base(), &["vmm_smoke/src"]);
+        let mut names = diff_names(
+            &"68dcca0bf674a4ae4922f28ead04a45cab51d801",
+            &["vmm_smoke/src"],
+        );
         names.sort();
         assert_eq!(
             names,

@@ -233,7 +233,10 @@ mod tests {
             "!name_field_pull_safe(&field)",
             "is_lapse_word(word)",
         ] {
-            assert!(pt.contains(needle), "proc_table sentinel funnel missing {needle}");
+            assert!(
+                pt.contains(needle),
+                "proc_table sentinel funnel missing {needle}"
+            );
         }
         for needle in ["fn decode_name", "is_lapse_word"] {
             assert!(sd.contains(needle), "door name decode missing {needle}");
@@ -300,7 +303,10 @@ mod tests {
         // F-PMINT-2 hazard evidence at truth: pm's own stage span in
         // init's root occupies the same numbers the pm-root pool uses.
         for needle in ["base: 3760", "limit: 3888", "pm-root territory"] {
-            assert!(deleg.contains(needle), "init-side pm stage span pin missing {needle}");
+            assert!(
+                deleg.contains(needle),
+                "init-side pm stage span pin missing {needle}"
+            );
         }
 
         // Single-threaded write-before-publish: seed replay happens
@@ -317,7 +323,10 @@ mod tests {
         // lane-base bytes verbatim until its own grant lands.
         let base_blob = {
             let out = std::process::Command::new("git")
-                .args(["show", "e18cb3b84e39087bd7cc5b94d35ef471f65deb2b:pm/src/tar.rs"])
+                .args([
+                    "show",
+                    "e18cb3b84e39087bd7cc5b94d35ef471f65deb2b:pm/src/tar.rs",
+                ])
                 .current_dir(repo_root())
                 .output()
                 .expect("git show runs");
@@ -336,14 +345,14 @@ mod tests {
     #[test]
     fn drop_silently_census() {
         for (f, want) in [
-            (PACK, 2usize),   // PROBE_SLOT revokes :39, :54
-            (LOADER, 4),      // spawn_unwind tolerated teardown
-            (RT, 1),          // best-effort print
-            (DOOR, 6),        // Re-aim (pm-internals-r1-corr): F-PMINT-8
-                              // made the rollback delete checked —
-                              // revoke_band ×3 + reap delete +
-                              // revoke_deposits + the doc-comment
-                              // mention remain
+            (PACK, 2usize), // PROBE_SLOT revokes :39, :54
+            (LOADER, 4),    // spawn_unwind tolerated teardown
+            (RT, 1),        // best-effort print
+            (DOOR, 6),      // Re-aim (pm-internals-r1-corr): F-PMINT-8
+                            // made the rollback delete checked —
+                            // revoke_band ×3 + reap delete +
+                            // revoke_deposits + the doc-comment
+                            // mention remain
         ] {
             let n = read_anchor(f).matches("let _ =").count();
             assert_eq!(n, want, "{f}: drop-silently census drifted ({n} != {want})");
@@ -356,18 +365,25 @@ mod tests {
         let r = read_anchor(REPORT);
         for needle in [
             "0 critical / 2 Major / 2 minor / 5 nit",
-            "F-PMINT-1", "F-PMINT-2", "F-PMINT-3", "F-PMINT-4",
-            "F-PMINT-5", "F-PMINT-6", "F-PMINT-7", "F-PMINT-8",
+            "F-PMINT-1",
+            "F-PMINT-2",
+            "F-PMINT-3",
+            "F-PMINT-4",
+            "F-PMINT-5",
+            "F-PMINT-6",
+            "F-PMINT-7",
+            "F-PMINT-8",
             "F-PMINT-9",
-            "eb876f49", "band_base", "vaddr_here", "name_field_pull_safe",
-            "D-PMREG-1", "sentinel",
+            "eb876f49",
+            "band_base",
+            "vaddr_here",
+            "name_field_pull_safe",
+            "D-PMREG-1",
+            "sentinel",
         ] {
             assert!(r.contains(needle), "AUDIT-PM-INTERNALS.md missing {needle}");
         }
-        let rows = r
-            .lines()
-            .filter(|l| l.starts_with("| F-PMINT-"))
-            .count();
+        let rows = r.lines().filter(|l| l.starts_with("| F-PMINT-")).count();
         assert_eq!(rows, 9, "findings row count drifted");
     }
 
@@ -382,8 +398,7 @@ mod tests {
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod in lib.rs");
         assert!(
-            last_mod.trim() == "pub mod r_audit_pmint;"
-                || crate::successor_admits(last_mod.trim()),
+            last_mod.trim() == "pub mod r_audit_pmint;" || crate::successor_admits(last_mod.trim()),
             "r_audit_pmint must be the lib.rs END decl"
         );
         for needle in ["\"r_audit_pmint\"", "\"| audit-pm-internals |\""] {

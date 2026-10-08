@@ -124,36 +124,72 @@ mod tests {
         use crate::door_contract as dc;
         // console + spawn + assist carry the canonical roles at 1..=5
         // (the no-epoch role's NAME varies; the ordinal is shared).
-        assert_eq!(dc::DOOR_ERR_MALFORMED, crate::console_contract::CONSOLE_ERR_MALFORMED as u64);
+        assert_eq!(
+            dc::DOOR_ERR_MALFORMED,
+            crate::console_contract::CONSOLE_ERR_MALFORMED as u64
+        );
         assert_eq!(
             dc::DOOR_ERR_UNSUPPORTED_VERSION,
             crate::console_contract::CONSOLE_ERR_UNSUPPORTED_VERSION as u64
         );
-        assert_eq!(dc::DOOR_ERR_UNKNOWN_OP, crate::console_contract::CONSOLE_ERR_UNKNOWN_OP as u64);
-        assert_eq!(dc::DOOR_ERR_NO_EPOCH, crate::console_contract::CONSOLE_ERR_NO_HELLO as u64);
-        assert_eq!(dc::DOOR_ERR_BUSY, crate::console_contract::CONSOLE_ERR_BUSY as u64);
-        assert_eq!(dc::DOOR_ERR_MALFORMED, crate::spawn_contract::SPAWN_ERR_MALFORMED);
+        assert_eq!(
+            dc::DOOR_ERR_UNKNOWN_OP,
+            crate::console_contract::CONSOLE_ERR_UNKNOWN_OP as u64
+        );
+        assert_eq!(
+            dc::DOOR_ERR_NO_EPOCH,
+            crate::console_contract::CONSOLE_ERR_NO_HELLO as u64
+        );
+        assert_eq!(
+            dc::DOOR_ERR_BUSY,
+            crate::console_contract::CONSOLE_ERR_BUSY as u64
+        );
+        assert_eq!(
+            dc::DOOR_ERR_MALFORMED,
+            crate::spawn_contract::SPAWN_ERR_MALFORMED
+        );
         assert_eq!(
             dc::DOOR_ERR_UNSUPPORTED_VERSION,
             crate::spawn_contract::SPAWN_ERR_UNSUPPORTED_VERSION
         );
-        assert_eq!(dc::DOOR_ERR_UNKNOWN_OP, crate::spawn_contract::SPAWN_ERR_UNKNOWN_OP);
-        assert_eq!(dc::DOOR_ERR_NO_EPOCH, crate::spawn_contract::SPAWN_ERR_NO_HELLO);
+        assert_eq!(
+            dc::DOOR_ERR_UNKNOWN_OP,
+            crate::spawn_contract::SPAWN_ERR_UNKNOWN_OP
+        );
+        assert_eq!(
+            dc::DOOR_ERR_NO_EPOCH,
+            crate::spawn_contract::SPAWN_ERR_NO_HELLO
+        );
         assert_eq!(dc::DOOR_ERR_BUSY, crate::spawn_contract::SPAWN_ERR_BUSY);
-        assert_eq!(dc::DOOR_ERR_MALFORMED, crate::assist_contract::ASSIST_ERR_MALFORMED as u64);
+        assert_eq!(
+            dc::DOOR_ERR_MALFORMED,
+            crate::assist_contract::ASSIST_ERR_MALFORMED as u64
+        );
         assert_eq!(
             dc::DOOR_ERR_UNSUPPORTED_VERSION,
             crate::assist_contract::ASSIST_ERR_UNSUPPORTED_VERSION as u64
         );
-        assert_eq!(dc::DOOR_ERR_UNKNOWN_OP, crate::assist_contract::ASSIST_ERR_UNKNOWN_OP as u64);
-        assert_eq!(dc::DOOR_ERR_NO_EPOCH, crate::assist_contract::ASSIST_ERR_BAD_SID as u64);
-        assert_eq!(dc::DOOR_ERR_BUSY, crate::assist_contract::ASSIST_ERR_BUSY as u64);
+        assert_eq!(
+            dc::DOOR_ERR_UNKNOWN_OP,
+            crate::assist_contract::ASSIST_ERR_UNKNOWN_OP as u64
+        );
+        assert_eq!(
+            dc::DOOR_ERR_NO_EPOCH,
+            crate::assist_contract::ASSIST_ERR_BAD_SID as u64
+        );
+        assert_eq!(
+            dc::DOOR_ERR_BUSY,
+            crate::assist_contract::ASSIST_ERR_BUSY as u64
+        );
         // d3 is the pre-versioning member: `malformed` shares ordinal
         // 1; the rest of its closed set is the older ordinals
         // (unknown-op 2, no-session 3 — the no-epoch role —,
         // sessions-full 4) pinned by value, not by canonical
         // position.
-        assert_eq!(dc::DOOR_ERR_MALFORMED, crate::d3_contract::D3_VFS_ERR_MALFORMED);
+        assert_eq!(
+            dc::DOOR_ERR_MALFORMED,
+            crate::d3_contract::D3_VFS_ERR_MALFORMED
+        );
         assert_eq!(crate::d3_contract::D3_VFS_ERR_UNKNOWN_OP, 2);
         assert_eq!(crate::d3_contract::D3_VFS_ERR_NO_SESSION, 3);
         assert_eq!(crate::d3_contract::D3_VFS_ERR_SESSIONS_FULL, 4);
@@ -192,7 +228,10 @@ mod tests {
             "CONSOLE_ERR_NO_HELLO",
             "CONSOLE_ERR_BUSY",
         ] {
-            assert!(console.contains(needle), "console lost epoch needle `{needle}`");
+            assert!(
+                console.contains(needle),
+                "console lost epoch needle `{needle}`"
+            );
         }
         let spawn = read_anchor(SPAWN_DOOR);
         for needle in [
@@ -203,7 +242,10 @@ mod tests {
             "SPAWN_ERR_BUSY",
             "bound_tid != 0 && bound_tid == sender",
         ] {
-            assert!(spawn.contains(needle), "spawn_door lost epoch needle `{needle}`");
+            assert!(
+                spawn.contains(needle),
+                "spawn_door lost epoch needle `{needle}`"
+            );
         }
         let assist = read_anchor(ASSISTANT);
         for needle in [
@@ -212,7 +254,10 @@ mod tests {
             "ASSIST_OP_HELLO",
             "ASSIST_ERR_BAD_SID",
         ] {
-            assert!(assist.contains(needle), "assistant lost epoch needle `{needle}`");
+            assert!(
+                assist.contains(needle),
+                "assistant lost epoch needle `{needle}`"
+            );
         }
     }
 
@@ -226,7 +271,10 @@ mod tests {
         // typed one-word refusal the contract names.
         for needle in ["D3_OP_NEXT", "D3_OP_DONE", "D3_OP_ERR", "d3_vfs_err("] {
             let f = read_anchor(VFS);
-            assert!(f.contains(needle), "vfs_server lost pull/err needle `{needle}`");
+            assert!(
+                f.contains(needle),
+                "vfs_server lost pull/err needle `{needle}`"
+            );
         }
         for needle in ["D3_OP_NEXT", "D3_OP_DONE", "d3_vfs_err("] {
             let f = read_anchor(TMPFS);
@@ -241,7 +289,10 @@ mod tests {
             "pull.armed",
             "sc::spawn_reply(sc::SPAWN_OP_ERR",
         ] {
-            assert!(spawn.contains(needle), "spawn_door lost pull/err needle `{needle}`");
+            assert!(
+                spawn.contains(needle),
+                "spawn_door lost pull/err needle `{needle}`"
+            );
         }
         let assist = read_anchor(ASSISTANT);
         for needle in [
@@ -252,7 +303,10 @@ mod tests {
             "assist_reply(ASSIST_OP_DONE, 0)",
             "fn err_reply(op: u64, code: u32)",
         ] {
-            assert!(assist.contains(needle), "assistant lost pull/err needle `{needle}`");
+            assert!(
+                assist.contains(needle),
+                "assistant lost pull/err needle `{needle}`"
+            );
         }
         let console = read_anchor(CONSOLE);
         for needle in [
@@ -265,9 +319,15 @@ mod tests {
         }
         // The reply codec every door rides is the contract's packing.
         for (contract, packer) in [
-            ("shared/src/console_contract.rs", "class | ((payload as u64) << 32)"),
+            (
+                "shared/src/console_contract.rs",
+                "class | ((payload as u64) << 32)",
+            ),
             ("shared/src/spawn_contract.rs", "class | (payload << 32)"),
-            ("shared/src/assist_contract.rs", "class | ((payload as u64) << 32)"),
+            (
+                "shared/src/assist_contract.rs",
+                "class | ((payload as u64) << 32)",
+            ),
             ("shared/src/d3_contract.rs", "class | (payload << 32)"),
         ] {
             assert!(
@@ -295,7 +355,10 @@ mod tests {
         {
             let f = read_anchor(TMPFS);
             for needle in ["DOMAIN_SERVICE_PROBE_TCB_SLOT", "tcb_bind_thread("] {
-                assert!(!f.contains(needle), "tmpfs probe needle `{needle}` returned");
+                assert!(
+                    !f.contains(needle),
+                    "tmpfs probe needle `{needle}` returned"
+                );
             }
             let v = read_anchor(VFS);
             assert!(
@@ -308,14 +371,20 @@ mod tests {
             "tcb_bind_thread(SPAWN_DOOR_PROBE_TCB_SLOT, bound_tid)",
             "probe_tcb_armed",
         ] {
-            assert!(!spawn.contains(needle), "spawn_door's probe-is-death idiom returned: {needle}");
+            assert!(
+                !spawn.contains(needle),
+                "spawn_door's probe-is-death idiom returned: {needle}"
+            );
         }
         let registry = read_anchor(REGISTRY);
         for needle in [
             "REGISTRY_PROBE_TCB_SLOT",
             "tcb_bind_thread(REGISTRY_PROBE_TCB_SLOT",
         ] {
-            assert!(registry.contains(needle), "registry lost probe needle `{needle}`");
+            assert!(
+                registry.contains(needle),
+                "registry lost probe needle `{needle}`"
+            );
         }
         // assist's declared-lapse variant: capacity eviction under the
         // sid|epoch mint, and console's no-reclaim operator epoch —
@@ -349,7 +418,10 @@ mod tests {
             "assistant lost the loop-top deposit revoke"
         );
         let spawn = read_anchor(SPAWN_DOOR);
-        for needle in ["fn revoke_deposits(out: &RecvOutput)", "revoke_deposits(&out)"] {
+        for needle in [
+            "fn revoke_deposits(out: &RecvOutput)",
+            "revoke_deposits(&out)",
+        ] {
             assert!(spawn.contains(needle), "spawn_door lost `{needle}`");
         }
         // The reply-bound serve loop on every door.
@@ -391,8 +463,16 @@ mod tests {
         }
         // The helpers ride the contract's envelope constants rather
         // than re-derived offsets.
-        for needle in ["DOOR_ENV_WORDS", "DOOR_ENV_CAPS_COUNT", "DOOR_ENV_CAP_SLOTS", "DOOR_DEPOSIT_MAX"] {
-            assert!(urt.contains(needle), "userland_rt helper bypasses `{needle}`");
+        for needle in [
+            "DOOR_ENV_WORDS",
+            "DOOR_ENV_CAPS_COUNT",
+            "DOOR_ENV_CAP_SLOTS",
+            "DOOR_DEPOSIT_MAX",
+        ] {
+            assert!(
+                urt.contains(needle),
+                "userland_rt helper bypasses `{needle}`"
+            );
         }
         // Adoption is a later lane: no door source touches the new
         // surface yet. Re-aim (userland-rt-r1): assistant adopted

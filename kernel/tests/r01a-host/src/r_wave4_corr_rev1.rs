@@ -119,11 +119,7 @@ mod tests {
         );
         // The ENABLE arm now re-derives the claim post-hold, before
         // the TSS bitmap makes the granted ports drivable.
-        let arm = fn_window(
-            &modrs,
-            "SYS_IOPORT_ENABLE =>",
-            6_000,
-        );
+        let arm = fn_window(&modrs, "SYS_IOPORT_ENABLE =>", 6_000);
         assert!(
             arm.contains("uart_claim_poll")
                 && arm.contains("drop(space)")
@@ -133,11 +129,7 @@ mod tests {
         );
         // The revoke sweep re-polls once at its post-hold exit — the
         // single chokepoint every mutation door funnels through.
-        let sweep = fn_window(
-            &modrs,
-            "pub(crate) fn recompute_ioport_ranges()",
-            3_000,
-        );
+        let sweep = fn_window(&modrs, "pub(crate) fn recompute_ioport_ranges()", 3_000);
         assert!(
             sweep.contains("allowed_io_ranges") && sweep.contains("uart_claim_poll"),
             "W4CR-1 closed: recompute_ioport_ranges lost its post-hold poll"
@@ -247,12 +239,12 @@ mod tests {
         // they read AUTHORITY, not death; only the registry's
         // init-minted WRITE|REVOKE probe survives.
         for (path, slot, calls) in [
-            (REGISTRY, "REGISTRY_PROBE_TCB_SLOT", 6usize) /* Re-aim (registry-lease): +1 NOTIFY_EXIT verify probe */ ,
+            (REGISTRY, "REGISTRY_PROBE_TCB_SLOT", 6usize), /* Re-aim (registry-lease): +1 NOTIFY_EXIT verify probe */
             /* Re-aim (corr-vfs-reap): F-AVS-1 retired vfs's probe —
              * no confirmed-dead oracle exists for a foreign tid on
              * this wire, so the sweep (and the row) is gone. */
             (TMPFS, "DOMAIN_SERVICE_PROBE_TCB_SLOT", 0),
-            (SPAWN_DOOR, "SPAWN_DOOR_PROBE_TCB_SLOT", 0) /* Re-aim (corr-probe-death-siblings): sweep + stale-binding + HELLO reclaim retired */ ,
+            (SPAWN_DOOR, "SPAWN_DOOR_PROBE_TCB_SLOT", 0), /* Re-aim (corr-probe-death-siblings): sweep + stale-binding + HELLO reclaim retired */
         ] {
             let sf = flat(&read_anchor(path));
             assert_eq!(
@@ -279,15 +271,24 @@ mod tests {
             "n-WAVE4-1: slot-index marker survived"
         );
         for (path, bound_needles) in [
-            (ASCONTRACT, &["within the epoch horizon", "the sid MAY collide", "2^24"][..]),
-            (A_U5_1, &["within 2^24 mints of a slot", "the sid MAY collide"][..]),
+            (
+                ASCONTRACT,
+                &["within the epoch horizon", "the sid MAY collide", "2^24"][..],
+            ),
+            (
+                A_U5_1,
+                &["within 2^24 mints of a slot", "the sid MAY collide"][..],
+            ),
             (ASSISTANT, &["2^24-mint", "horizon"][..]),
             (ASK, &["2^24 mints per slot"][..]),
             (TOOLCALL, &["2^24 mints per slot"][..]),
         ] {
             let src = read_anchor(path);
             for n in bound_needles {
-                assert!(src.contains(n), "n-WAVE4-2 bound wording lost in {path}: {n}");
+                assert!(
+                    src.contains(n),
+                    "n-WAVE4-2 bound wording lost in {path}: {n}"
+                );
             }
             let f = flat(&src);
             assert!(
@@ -352,7 +353,11 @@ mod tests {
         );
         // The §13 record row names the drift it legitimized.
         let doc = read_anchor(FREEZE_DOC);
-        for needle in ["| a-wave4-corr ", "SYS_TCB_BIND_THREAD", "configured_priority"] {
+        for needle in [
+            "| a-wave4-corr ",
+            "SYS_TCB_BIND_THREAD",
+            "configured_priority",
+        ] {
             assert!(doc.contains(needle), "§13 record row drifted: {needle}");
         }
     }
@@ -388,8 +393,7 @@ mod tests {
             .last()
             .expect("no ledger rows");
         assert!(
-            last_row.starts_with("| wave4-corr-rev-1 |")
-                || crate::successor_admits(last_row), /* Re-aim (wave4-r2-corr): the corrective's row lands at END after this one */
+            last_row.starts_with("| wave4-corr-rev-1 |") || crate::successor_admits(last_row), /* Re-aim (wave4-r2-corr): the corrective's row lands at END after this one */
             "wave4-corr-rev-1 is not the U-ledger END row: {last_row:.60}"
         );
         let sidecar = read_anchor(SIDECAR);

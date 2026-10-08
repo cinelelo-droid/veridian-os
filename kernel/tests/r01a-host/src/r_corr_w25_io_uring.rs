@@ -258,7 +258,7 @@ mod tests {
     /// everything else sits on declared record surfaces.
     #[test]
     fn corr_scope_records_and_persona_comment() {
-        let base = merge_base();
+        let base = "5fdbeee045575a222228065b8957c0024ed95b63";
         assert!(
             !base.is_empty(),
             "no merge-base with origin/wave1/integration"

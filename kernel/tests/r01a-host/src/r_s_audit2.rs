@@ -70,11 +70,11 @@ mod tests {
     fn report_present_with_sections_and_verdict() {
         let report = read_anchor(REPORT_MD);
         for needle in [
-// Re-aim (a-shell-corr): F-SHELL-1-2 is CLOSED — the run arms
-// Re-aim (a-shell-corr): F-SHELL-1-3 is CLOSED at the provider
-// Re-aim (a-shell-corr): F-SHELL-1-6 is CLOSED — the
-// Re-aim (g21): the fileedit lane's gated verb joined.
-// Re-aim (g22): script joined the alphabet (18).
+            // Re-aim (a-shell-corr): F-SHELL-1-2 is CLOSED — the run arms
+            // Re-aim (a-shell-corr): F-SHELL-1-3 is CLOSED at the provider
+            // Re-aim (a-shell-corr): F-SHELL-1-6 is CLOSED — the
+            // Re-aim (g21): the fileedit lane's gated verb joined.
+            // Re-aim (g22): script joined the alphabet (18).
             "2c58fb7a",
             "findings-filed",
             "0c/2M/6m/8n",
@@ -113,21 +113,24 @@ mod tests {
     fn findings_carry_all_fields() {
         let report = read_anchor(REPORT_MD);
         for fid in [
-            "F-SHELL-1-1", "F-SHELL-1-2", "F-SHELL-1-3", "F-SHELL-1-4",
-            "F-SHELL-1-5", "F-SHELL-1-6", "F-SHELL-1-7", "F-SHELL-1-8",
+            "F-SHELL-1-1",
+            "F-SHELL-1-2",
+            "F-SHELL-1-3",
+            "F-SHELL-1-4",
+            "F-SHELL-1-5",
+            "F-SHELL-1-6",
+            "F-SHELL-1-7",
+            "F-SHELL-1-8",
         ] {
             let start = report
                 .find(&format!("### {fid}"))
                 .unwrap_or_else(|| panic!("report missing finding {fid}"));
             let body = &report[start..];
-            let end = body
-                .find("\n### ")
-                .map(|e| start + e)
-                .unwrap_or_else(|| {
-                    body.find("\n## G.")
-                        .map(|e| start + e)
-                        .unwrap_or(report.len())
-                });
+            let end = body.find("\n### ").map(|e| start + e).unwrap_or_else(|| {
+                body.find("\n## G.")
+                    .map(|e| start + e)
+                    .unwrap_or(report.len())
+            });
             let entry = &report[start..end.min(report.len())];
             for field in [
                 "**surface:**",
@@ -139,7 +142,7 @@ mod tests {
                 "Audit lane does not fix",
             ] {
                 assert!(
-// Re-aim (a-shell-corr): the unchecked fold must not return.
+                    // Re-aim (a-shell-corr): the unchecked fold must not return.
                     entry.contains(field),
                     "finding {fid} missing field `{field}`"
                 );
@@ -165,7 +168,7 @@ mod tests {
             // Re-aim (a-shell-corr): the fix's arms — the silent drop
             // posture is gone for good.
             "letmutover=false;",
-// Re-aim (a-shell-corr): the fix's arms — the silent drop
+            // Re-aim (a-shell-corr): the fix's arms — the silent drop
             "over=true;let_=con_write(con,b\"\\x08\\x08\");",
             "b'\\r'|b'\\n'=>{ifover{refuse_line(con,\"linetoolong\");returnusize::MAX;}",
             "iflen==usize::MAX{",
@@ -269,18 +272,11 @@ mod tests {
             assert!(dsess.contains(needle), "d3_session lost `{needle}`");
         }
         let tmpfs = flat(&read_anchor(TMPFS));
-        for needle in [
-            "sess.release(idx)",
-            "d3_vfs_err(D3_VFS_ERR_NO_SESSION)",
-        ] {
+        for needle in ["sess.release(idx)", "d3_vfs_err(D3_VFS_ERR_NO_SESSION)"] {
             assert!(tmpfs.contains(needle), "tmpfs lost `{needle}`");
         }
         let urt = flat(&read_anchor(URT));
-        for needle in [
-            "pubfnvfs_read_bulk(",
-            "fnpull_bounded(",
-            "pubenumPullDrain",
-        ] {
+        for needle in ["pubfnvfs_read_bulk(", "fnpull_bounded(", "pubenumPullDrain"] {
             assert!(urt.contains(needle), "userland_rt lost `{needle}`");
         }
     }
@@ -301,8 +297,8 @@ mod tests {
             "constGLOB_QLBRACK:u8=0x04;",
             "fnu27_qmark(b:u8)->u8{",
             "fnu27_lit(b:u8)->u8{",
-// Re-aim (u29): the consume seat admits the four
-// Re-aim (u33)
+            // Re-aim (u29): the consume seat admits the four
+            // Re-aim (u33)
             // Re-aim (u29): the consume seat admits the four
             // dump/scan verbs — the census grew to twelve.
             "constU21_CONSUME:[&[u8];21]", // Re-aim (u40): consume seat [&[u8];20] -> [&[u8];21], produce seat [&[u8];29] -> [&[u8];35]
@@ -316,10 +312,23 @@ mod tests {
         // The read-only cap: neither alphabet may carry a mutating
         // verb — check both consts' member lists verbatim.
         for banned in [
-            "b\"write\"", "b\"append\"", "b\"rm\"", "b\"cp\"",
-            "b\"mv\"", "b\"mkdir\"", "b\"touch\"", "b\"rmdir\"",
-            "b\"sed\"", "b\"edit\"", "b\"ed\"", "b\"source\"",
-            "b\".\"", "b\"run\"", "b\"kill\"", "b\"ask\"", "b\"tool\"",
+            "b\"write\"",
+            "b\"append\"",
+            "b\"rm\"",
+            "b\"cp\"",
+            "b\"mv\"",
+            "b\"mkdir\"",
+            "b\"touch\"",
+            "b\"rmdir\"",
+            "b\"sed\"",
+            "b\"edit\"",
+            "b\"ed\"",
+            "b\"source\"",
+            "b\".\"",
+            "b\"run\"",
+            "b\"kill\"",
+            "b\"ask\"",
+            "b\"tool\"",
         ] {
             for census in ["constU21_CONSUME", "constU21_PRODUCE_ONLY"] {
                 let pos = shell
@@ -328,7 +337,7 @@ mod tests {
                 // Re-aim (merged): the 700-byte window could split a
                 // multi-byte char — read the const's own `];` span.
                 let tail = &shell[pos..];
-// Re-aim (merged): the 700-byte window could split a
+                // Re-aim (merged): the 700-byte window could split a
                 let end = tail.find("];").unwrap();
                 assert!(
                     !tail[..end].contains(banned),
@@ -387,7 +396,9 @@ mod tests {
         let fold = |tok: &[u8]| -> Option<u64> {
             let mut v = 0u64;
             for &b in tok {
-                v = v.checked_mul(10).and_then(|v| v.checked_add((b - b'0') as u64))?;
+                v = v
+                    .checked_mul(10)
+                    .and_then(|v| v.checked_add((b - b'0') as u64))?;
             }
             Some(v)
         };
@@ -414,7 +425,7 @@ mod tests {
             "ifi<buf.len(){buf[i]=w;}",
             // Re-aim (a-shell-corr): the new bounds + bounded writes.
             "letmutline=[0u8;160];",
-// Re-aim (a-shell-corr): the new bounds + bounded writes.
+            // Re-aim (a-shell-corr): the new bounds + bounded writes.
             "letmutline=[0u8;96];",
             "fnpush_dec_lim(",
             "fnpush_str_lim(",
@@ -428,7 +439,7 @@ mod tests {
         // stay for fixed-size payloads, but pm_budget must not call
         // them — every row write is the bounded `_lim` form.
         let raw = read_anchor(SHELL);
-// Re-aim (a-shell-corr): the unchecked `push_str`/`push_dec`
+        // Re-aim (a-shell-corr): the unchecked `push_str`/`push_dec`
         let pos = raw.find("fn pm_budget").expect("pm_budget lost");
         let end = raw[pos + 1..]
             .find("\nfn ")
@@ -472,7 +483,7 @@ mod tests {
         let end = shell.find("fncmd_cp").expect("cmd_cp lost");
         let body = &shell[pos..end];
         assert_eq!(
-// Re-aim (a-shell-corr): the console refusal appears exactly
+            // Re-aim (a-shell-corr): the console refusal appears exactly
             body.matches("fs_delete(dep,dpath)").count(),
             3,
             "fs_copy's partial-dst arm count changed — re-derive F-SHELL-1-6"
@@ -652,7 +663,7 @@ mod tests {
         for needle in [
             // Re-aim (g21): the fileedit lane's gated verb joined.
             // Re-aim (g22): script joined the alphabet (18).
-            "pubconstTOOL_VERBS:[&str;23]" /* Re-aim (g27) */ /* Re-aim (g25) */,
+            "pubconstTOOL_VERBS:[&str;23]", /* Re-aim (g27) */ /* Re-aim (g25) */
             "pubconstTOOL_RUN_VERBS:[&str;9]",
             "fnrun_subst_verb_ok(verb:&[u8])->bool{",
             "verb!=b\"write\"&&TOOL_VERBS.iter().any(|v|v.as_bytes()==verb)",
@@ -825,16 +836,11 @@ mod tests {
                 || last_row.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last_row.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last_row.starts_with("| U4 |") || last_row.starts_with("| wave-4-rev |") || last_row.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): the U4 row lands at END */ || last_row.starts_with("| G25 |")
                 || last_row.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last_row.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last_row.starts_with("| U4 |") || last_row.starts_with("| wave-4-rev |") || last_row.starts_with("| U37 |") || last_row.starts_with("| U38 |") || last_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): the U4 row lands at END */  || last_row.starts_with("| G27 |") /* Re-aim (g27) */ || last_row. starts_with("| U39 |") /* Re-aim (u39) */ || last_row.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || last_row.starts_with("| a-vfscore-corr |") /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last_row.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */ || (last_row.contains("| rev-class-rrc-rev-c |")) || (last_row.contains("| a-class-rev-corr |")) || (last_row.contains("| class-rev-corr-rev-1 |")) || (last_row.contains("| a-class-rrc-corr |")) || (last_row.contains("| class-rrc-rev-1 |")) || (last_row.contains("| a-class-rrc-rev-corr |")) || (last_row.contains("| a-class-rrc-rev-c-corr |")) /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (a-class-rrc-rev-corr) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (merge class-rrc) */ || crate::successor_admits(last_row.trim()) /* Re-aim (merge shell-r3) */,
-                "U-ledger last row `{last_row}` is not audit-shell-1 or a successor"
+                || last_row.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */ || (last_row.contains("| rev-class-rrc-rev-c |")) || (last_row.contains("| a-class-rev-corr |")) || (last_row.contains("| class-rev-corr-rev-1 |")) || (last_row.contains("| a-class-rrc-corr |")) || (last_row.contains("| class-rrc-rev-1 |")) || (last_row.contains("| a-class-rrc-rev-corr |")) || (last_row.contains("| a-class-rrc-rev-c-corr |")) /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (a-class-rrc-rev-corr) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (merge class-rrc) */ || crate::successor_admits(last_row.trim()), /* Re-aim (merge shell-r3) */
+            "U-ledger last row `{last_row}` is not audit-shell-1 or a successor"
         );
         let sidecar = read_anchor(SIDECAR);
-        for needle in [
-            "audit-shell-1",
-            "VERDICT:",
-            "GATES:",
-            "audit shell-1:",
-        ] {
+        for needle in ["audit-shell-1", "VERDICT:", "GATES:", "audit shell-1:"] {
             assert!(sidecar.contains(needle), "sidecar missing `{needle}`");
         }
         assert!(repo_root().exists());

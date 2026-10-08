@@ -100,14 +100,12 @@ mod tests {
     /// The committed r1 log's pinned digest — a literal the corr pins
     /// hardcode, so editing the log cannot be masked by re-rolling the
     /// sidecar.
-    const R1_SHA: &str =
-        "5df06716f0435f6fdc2af1a44a1a6e904697c1bcc271393d32af494421bdfc7d";
+    const R1_SHA: &str = "5df06716f0435f6fdc2af1a44a1a6e904697c1bcc271393d32af494421bdfc7d";
     /// The committed r2 log's digest — the literal corr/ts2-r3
     /// hardcodes into the r2 corr pins, closing m-TS2R2-2: neither
     /// the log nor the sidecar can be re-rolled without a literal
     /// compare failing.
-    const R2_SHA: &str =
-        "157c350edf73953e823fbdaeab9a77696524dce54da146450f3c3a784068c1d8";
+    const R2_SHA: &str = "157c350edf73953e823fbdaeab9a77696524dce54da146450f3c3a784068c1d8";
 
     /// sha256sum executed at test time over the anchor's bytes — the
     /// same honest mechanism the corr lane uses.
@@ -318,9 +316,7 @@ mod tests {
         let f = script
             .find("probe_ps_census_dup_pid()")
             .expect("dup-pid fn gone");
-        let dedupe = script[f..]
-            .find("sort -u")
-            .expect("dedupe lost");
+        let dedupe = script[f..].find("sort -u").expect("dedupe lost");
         let extract = script[f..]
             .find("awk '{print $2}'")
             .expect("pid extraction lost");
@@ -418,12 +414,12 @@ mod tests {
             "successor_admits",
             "pub mod r_ts2_r2_corr;",
             "| tcg-smoke-2-r2 |",
-       ] {
+        ] {
             assert!(corr.contains(needle), "corr pins lost {needle:?}");
         }
         // The moved TRACK-U census cells carry this lane's marks.
         /* Re-aim (rev-ts2-r3): rows cells 421 -> 422 — the rev/ts2-r3
-           lane appended its own TRACK-U END row. */
+        lane appended its own TRACK-U END row. */
         for (path, needle) in [
             (
                 "kernel/tests/r01a-host/src/r_audit_merge10.rs",
@@ -456,9 +452,9 @@ mod tests {
     /// the sidecar's declared `log_sha256=` row), so a re-rolled
     /// log+sidecar pair fails the literal.
     /* Re-aim (corr/ts2-r3): defect pin re-derived at repaired truth —
-       binds the FIXED shape: the literal lives in the corr pins, the
-       committed log's recomputed digest == the literal, and the
-       sidecar row == the literal. */
+    binds the FIXED shape: the literal lives in the corr pins, the
+    committed log's recomputed digest == the literal, and the
+    sidecar row == the literal. */
     #[test]
     fn defect_r2_serial_sha_literal_bound() {
         // The literal is pinned in the corr pins and the produced
@@ -508,7 +504,10 @@ mod tests {
             "f89ee7c2",
             "5df06716f0435f6fdc2af1a44a1a6e904697c1bcc271393d32af494421bdfc7d",
         ] {
-            assert!(audit.contains(needle), "REV-TCG-SMOKE-2-R2.md missing {needle:?}");
+            assert!(
+                audit.contains(needle),
+                "REV-TCG-SMOKE-2-R2.md missing {needle:?}"
+            );
         }
         // n-TS2R2-4: each sidecar currently carries exactly one
         // parseable digest row — the first-row binding is unshadowed.
@@ -548,8 +547,7 @@ mod tests {
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod in lib.rs");
         assert!(
-            last_mod.trim() == "pub mod r_rev_ts2_r2;"
-                || crate::successor_admits(last_mod.trim()),
+            last_mod.trim() == "pub mod r_rev_ts2_r2;" || crate::successor_admits(last_mod.trim()),
             "r_rev_ts2_r2 must be the lib.rs END decl or a successor"
         );
         let ledger = read_anchor(TRACKER);
@@ -559,8 +557,7 @@ mod tests {
             .last()
             .expect("no ledger rows");
         assert!(
-            last_row.starts_with("| rev-tcg-smoke-2-r2 |")
-                || crate::successor_admits(last_row),
+            last_row.starts_with("| rev-tcg-smoke-2-r2 |") || crate::successor_admits(last_row),
             "ledger's last row not this lane or a successor: {last_row:?}"
         );
         let sc = read_anchor(SIDECAR);

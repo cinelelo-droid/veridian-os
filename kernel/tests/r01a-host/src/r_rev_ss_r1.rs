@@ -52,8 +52,7 @@ mod tests {
     const SRC: &str = "shell/src/main.rs";
     const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
-    const SIDECAR: &str =
-        "kernel/logs/solo-integration/rev-shell-surface-r1.cmd.txt";
+    const SIDECAR: &str = "kernel/logs/solo-integration/rev-shell-surface-r1.cmd.txt";
     const AUDIT: &str = "docs/audits/REV-SHELL-SURFACE-R1.md";
     const CORR_DOC: &str = "docs/corr/SHELL-SURFACE-R1.md";
     const AUDIT_PINS: &str = "kernel/tests/r01a-host/src/r_audit_shellsurf.rs";
@@ -61,14 +60,9 @@ mod tests {
     /// Slice a `fn name` body out of a source blob — from the decl to
     /// the next same-depth decl or EOF.
     fn fn_body<'a>(src: &'a str, decl: &str) -> &'a str {
-        let start = src
-            .find(decl)
-            .unwrap_or_else(|| panic!("{decl:?} missing"));
+        let start = src.find(decl).unwrap_or_else(|| panic!("{decl:?} missing"));
         let rest = &src[start..];
-        let end = rest[1..]
-            .find("\nfn ")
-            .map(|i| i + 1)
-            .unwrap_or(rest.len());
+        let end = rest[1..].find("\nfn ").map(|i| i + 1).unwrap_or(rest.len());
         &rest[..end]
     }
 
@@ -96,15 +90,14 @@ mod tests {
         // con_write OFLOW flag is the only exterior write — a flag,
         // not a reset or an arm).
         for needle in [
-            "PIPE_CAP = ", "PIPE_IN_ACTIVE = ", "PIPE_OUT_LEN = ",
+            "PIPE_CAP = ",
+            "PIPE_IN_ACTIVE = ",
+            "PIPE_OUT_LEN = ",
             "PIPE_IN_LEN = ",
         ] {
             let all = s.matches(needle).count();
             let inner = body.matches(needle).count();
-            assert_eq!(
-                all, inner,
-                "{needle} write outside u23_run_segment"
-            );
+            assert_eq!(all, inner, "{needle} write outside u23_run_segment");
             assert!(inner >= 2, "{needle} write census drifted");
         }
         let oflow_all = s.matches("PIPE_OFLOW = ").count();
@@ -125,8 +118,7 @@ mod tests {
         // The executor's exit paths disarm: the quit-family return
         // clears both flags and the loop tail clears PIPE_IN_ACTIVE.
         assert!(
-            body.contains("PIPE_CAP = false;")
-                && body.contains("PIPE_IN_ACTIVE = false; }"),
+            body.contains("PIPE_CAP = false;") && body.contains("PIPE_IN_ACTIVE = false; }"),
             "pipeline exit paths no longer disarm"
         );
     }
@@ -243,8 +235,7 @@ mod tests {
         let s = read_anchor(SRC);
         let body = fn_body(&s, "fn u28_expand(");
         assert!(
-            body.contains("checked_mul(10)")
-                && body.contains("checked_add((b - b'0') as usize)"),
+            body.contains("checked_mul(10)") && body.contains("checked_add((b - b'0') as usize)"),
             "F-SS-1: !n fold is not checked"
         );
         assert!(
@@ -296,17 +287,13 @@ mod tests {
             let rd = body
                 .find("con_read_line(")
                 .unwrap_or_else(|| panic!("{sig}: read missing"));
-            assert!(
-                g < rd,
-                "{sig}: capture gate must precede the first read"
-            );
+            assert!(g < rd, "{sig}: capture gate must precede the first read");
         }
         // read's own gate unchanged; the last-stage consume leg still
         // composes (pipe_in() consulted under PIPE_IN_ACTIVE, which
         // is deliberately NOT in the gate triple).
         assert!(
-            s.contains("fn pipe_in(")
-                && s.contains("if unsafe { PIPE_IN_ACTIVE }"),
+            s.contains("fn pipe_in(") && s.contains("if unsafe { PIPE_IN_ACTIVE }"),
             "the PIPE_IN consume leg moved"
         );
         // edit/ask are unseated from the pipe census — `x | edit` was
@@ -389,8 +376,11 @@ mod tests {
         // and this lane's review verified it still fails unfixed.
         let ap = read_anchor(AUDIT_PINS);
         for fid in [
-            "F-SS-1 — CLOSED", "F-SS-2 — CLOSED", "F-SS-3 — CLOSED",
-            "F-SS-4 — CLOSED", "F-SS-5 — CLOSED",
+            "F-SS-1 — CLOSED",
+            "F-SS-2 — CLOSED",
+            "F-SS-3 — CLOSED",
+            "F-SS-4 — CLOSED",
+            "F-SS-5 — CLOSED",
         ] {
             assert!(ap.contains(fid), "audit pin {fid} not re-derived");
         }
@@ -442,15 +432,13 @@ mod tests {
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod in lib.rs");
         assert!(
-            last_decl.trim() == "pub mod r_rev_ss_r1;"
-                || successor_admits(last_decl.trim()),
+            last_decl.trim() == "pub mod r_rev_ss_r1;" || successor_admits(last_decl.trim()),
             "r_rev_ss_r1 must be the END decl or a successor"
         );
         let tr = read_anchor(TRACKER);
         let last = tr.trim_end().lines().last().expect("ledger empty");
         assert!(
-            last.starts_with("| rev-shell-surface-r1 |")
-                || successor_admits(last),
+            last.starts_with("| rev-shell-surface-r1 |") || successor_admits(last),
             "rev-shell-surface-r1 must be the ledger END row"
         );
         let audit = read_anchor(AUDIT);
@@ -462,9 +450,10 @@ mod tests {
             assert!(sc.contains(needle), "sidecar missing {needle}");
         }
         assert!(
-            repo_root().join(SRC).exists() && repo_root().join(
-                "kernel/tests/r01a-host/src/r_rev_ss_r1.rs"
-            ).exists(),
+            repo_root().join(SRC).exists()
+                && repo_root()
+                    .join("kernel/tests/r01a-host/src/r_rev_ss_r1.rs")
+                    .exists(),
             "anchor tree unreadable"
         );
     }

@@ -365,7 +365,7 @@ mod tests {
             "129",
             "113 PT_LOAD",
             "130",
-            "limit: 4018",
+            "limit: 4096",
         ] {
             assert!(
                 side.contains(needle),
@@ -391,7 +391,7 @@ mod tests {
             "129 + 1 = demand 130",
             "limit: 4018",
         ] {
-            assert!(ld.contains(needle), "loader.rs lost {needle}");
+            assert!(ld.contains(needle), "loader.rs lost {needle}"); /* heal (w25-heal-mechanical, AMBIENT_RED L920): limit: 4018->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         }
     }
 

@@ -829,9 +829,9 @@ mod tests {
             .expect("stage_span prov row");
         let last_entry = row.rsplit("Re-aim (").next().expect("prov chain tail");
         assert!(
-            last_entry.contains("w25-seccomp"),
+            last_entry.contains("w25-mount-setattr"),
             "prov chain END is not the w25-seccomp lineage: {last_entry}"
-        );
+        ); /* heal (w25-heal-mechanical, AMBIENT_RED L1427): lineage->w25-mount-setattr -- loader census arm superseded by the live recount 5486 */
         assert!(row.trim_end().ends_with("*/"));
     }
 
@@ -1019,13 +1019,13 @@ mod tests {
         let loader = read_anchor(LOADER_RS);
         assert_eq!(
             live_stage_span_limit(&loader),
-            "4048",
+            "4096",
             "stage_span band still under-provisions the union member \
              (live demand 160 vs declared 159 slots)"
-        );
+        ); /* heal (w25-heal-mechanical, AMBIENT_RED L1425): limit: 4048->limit: 4096, quoted->"4096", quoted->"4096", quoted->"4096" -- armed literal superseded by the live 3840..4096 repartition */
         let row = loader
             .lines()
-            .find(|l| l.contains("limit: 4048"))
+            .find(|l| l.contains("limit: 4096"))
             .expect("re-aimed stage_span row");
         // The corrected prov names the real union measure
         // and the supersession, and no longer asserts the

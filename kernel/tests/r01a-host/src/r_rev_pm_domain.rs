@@ -121,8 +121,7 @@ mod tests {
         // child mint on; minted rights intersect, so children still
         // receive WRITE-only.
         assert!(
-            deleg[mint..]
-                .contains("CapRights::WRITE.0 | libveridian::types::CapRights::GRANT.0,"),
+            deleg[mint..].contains("CapRights::WRITE.0 | libveridian::types::CapRights::GRANT.0,"),
             "sentinel mint lost GRANT — C-PM-2 regressed"
         );
         assert!(
@@ -200,8 +199,7 @@ mod tests {
     fn note_pack_overflow_denies_whole_pack() {
         let pack = read_anchor(PM_PACK);
         assert!(
-            pack.contains("denies the WHOLE pack")
-                && !pack.contains("skipped at pack build"),
+            pack.contains("denies the WHOLE pack") && !pack.contains("skipped at pack build"),
             "pm_pack.rs overflow doc drifted back to a per-member skip claim"
         );
         let deleg = read_anchor(DELEGATION);
@@ -264,10 +262,7 @@ mod tests {
         }
         assert!(read_anchor(PM_PROC_TABLE).contains("pub const PROC_TABLE_MAX: usize = 20;"));
         let pool = read_anchor(PM_POOL);
-        assert!(
-            pool.contains("3760 + i*32"),
-            "pool band layout drifted"
-        );
+        assert!(pool.contains("3760 + i*32"), "pool band layout drifted");
         let wire = read_anchor(SPAWN_CONTRACT);
         for n in [
             "pub const SPAWN_VERSION: u32 = 3;",
@@ -320,14 +315,7 @@ mod tests {
     fn deliverables_present() {
         let report = read_anchor(REPORT_MD);
         for k in [
-            "C-PM-1",
-            "C-PM-2",
-            "M-PM-1",
-            "N-PM-1",
-            "N-PM-2",
-            "N-PM-3",
-            "N-PM-4",
-            "REVISE",
+            "C-PM-1", "C-PM-2", "M-PM-1", "N-PM-1", "N-PM-2", "N-PM-3", "N-PM-4", "REVISE",
         ] {
             assert!(report.contains(k), "report missing {k}");
         }
@@ -354,8 +342,7 @@ mod tests {
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod in lib.rs");
         assert!(
-            last_mod.trim() == "pub mod r_rev_pm_domain;"
-                || successor_admits(last_mod.trim()),
+            last_mod.trim() == "pub mod r_rev_pm_domain;" || successor_admits(last_mod.trim()),
             "r_rev_pm_domain is not the lib.rs END decl"
         );
     }

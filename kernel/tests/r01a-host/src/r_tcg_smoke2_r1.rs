@@ -93,12 +93,12 @@ mod tests {
             "ACK tail write lost the state=live fragment"
         );
         /* Re-aim (tcg-smoke-2-r2): n-TS2R1-1 — the census guards the
-           producer SET, not just the producer site: count the
-           `b" state=live` literal over every .rs outside the pin
-           harness (kernel/tests carries it only inside doc comments
-           and needle strings — never on the wire). A producer landing
-           in pm/kernel/init, or assembled under a different literal
-           shape anywhere in the tree, now moves this cell. */
+        producer SET, not just the producer site: count the
+        `b" state=live` literal over every .rs outside the pin
+        harness (kernel/tests carries it only inside doc comments
+        and needle strings — never on the wire). A producer landing
+        in pm/kernel/init, or assembled under a different literal
+        shape anywhere in the tree, now moves this cell. */
         let mut producers = 0usize;
         let mut stack = vec![repo_root()];
         while let Some(dir) = stack.pop() {
@@ -138,8 +138,7 @@ mod tests {
     fn m_ts2_2_serial_log_content_pinned() {
         let pins = read_anchor(REVIEWED_PINS);
         assert!(
-            pins
-                .lines()
+            pins.lines()
                 .any(|l| l.contains("read_anchor(") && l.contains("serial.log")),
             "r_tcg_smoke2.rs must read_anchor the committed serial log"
         );
@@ -155,8 +154,7 @@ mod tests {
             );
         }
         // And the reviewed log itself still carries every answer.
-        let serial =
-            read_anchor("kernel/logs/solo-integration/tcg-smoke-2.serial.log");
+        let serial = read_anchor("kernel/logs/solo-integration/tcg-smoke-2.serial.log");
         for needle in [
             "spawned bye pid=8 state=live",
             "wait pid=8 exited code=7",
@@ -214,15 +212,15 @@ mod tests {
     #[test]
     fn n_ts2_4_deferred_and_documented() {
         let urt = read_anchor(URT);
-        for needle in ["SPAWN_WAIT_POLLS", "SpawnWait::Running", "SpawnWait::Lapsed"] {
+        for needle in [
+            "SPAWN_WAIT_POLLS",
+            "SpawnWait::Running",
+            "SpawnWait::Lapsed",
+        ] {
             assert!(urt.contains(needle), "userland_rt lost {needle:?}");
         }
         let doc = read_anchor(DOC);
-        for needle in [
-            "n-TS2-4",
-            "SPAWN_WAIT_POLLS",
-            "run-exit",
-        ] {
+        for needle in ["n-TS2-4", "SPAWN_WAIT_POLLS", "run-exit"] {
             assert!(doc.contains(needle), "TCG-SMOKE-2.md missing {needle:?}");
         }
         // The review pins were re-derived to the repaired truth — the
@@ -234,7 +232,10 @@ mod tests {
             "probe_run_exit_answered()",
             "probe_ps_census_bounded()",
         ] {
-            assert!(rev.contains(needle), "review pins not re-derived: {needle:?}");
+            assert!(
+                rev.contains(needle),
+                "review pins not re-derived: {needle:?}"
+            );
         }
     }
 
@@ -270,13 +271,12 @@ mod tests {
             assert!(sc.contains(needle), "sidecar missing {needle}");
         }
         /* Re-aim (tcg-smoke-2-r2): m-TS2R1-1 closed — the lane's own
-           serial evidence is content-pinned like the reviewed log it
-           repaired: read_anchor the committed r1 log and assert the
-           probe answers live in it (existence-only pinning cannot
-           return). The sidecar's `log_sha256=` binding is pinned by
-           r_ts2_r2_corr + the re-derived r_rev_ts2_r1 defect pin. */
-        let serial =
-            read_anchor("kernel/logs/solo-integration/tcg-smoke-2-r1.serial.log");
+        serial evidence is content-pinned like the reviewed log it
+        repaired: read_anchor the committed r1 log and assert the
+        probe answers live in it (existence-only pinning cannot
+        return). The sidecar's `log_sha256=` binding is pinned by
+        r_ts2_r2_corr + the re-derived r_rev_ts2_r1 defect pin. */
+        let serial = read_anchor("kernel/logs/solo-integration/tcg-smoke-2-r1.serial.log");
         for needle in [
             "spawned bye pid=8 state=live",
             "wait pid=8 exited code=7",

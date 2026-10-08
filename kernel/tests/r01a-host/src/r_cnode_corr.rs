@@ -134,9 +134,7 @@ mod tests {
         // divergences cite it) — split()/`nth(1)` would truncate at
         // the first in-row mention. find() lands on the header.
         let tracker = read_anchor(TRACK_U);
-        let pos = tracker
-            .find("## U-ledger")
-            .expect("## U-ledger missing");
+        let pos = tracker.find("## U-ledger").expect("## U-ledger missing");
         tracker[pos..].to_string()
     }
 
@@ -273,10 +271,7 @@ mod tests {
         assert!(!removed_ioport);
 
         // The product cap is gone — its edge died in the subtree.
-        assert!(
-            space.test_slot_cap(root, 1).is_none(),
-            "untyped cap swept"
-        );
+        assert!(space.test_slot_cap(root, 1).is_none(), "untyped cap swept");
         assert!(
             space.test_slot_cap(root, 2).is_none(),
             "product cap swept by the cascade"
@@ -366,10 +361,7 @@ mod tests {
         assert_eq!(n4, n2);
         assert_eq!(g3, g1 + 1, "generation climbs across init");
         assert_eq!(g4, g2 + 1);
-        assert!(
-            !cdt.is_valid_at(n1, g1),
-            "the stale stamp never re-mints"
-        );
+        assert!(!cdt.is_valid_at(n1, g1), "the stale stamp never re-mints");
     }
 
     // ── F-CNODE-1-3: refused retypes burn zero pool ──────────────
@@ -497,11 +489,7 @@ mod tests {
             .map(|i| pos + i)
             .unwrap_or(ledger.len());
         let row = &ledger[pos..row_end];
-        for needle in [
-            "corr/cnode-1",
-            "CNODE-1-CORRECTIVE.md",
-            "F-CNODE-1-1",
-        ] {
+        for needle in ["corr/cnode-1", "CNODE-1-CORRECTIVE.md", "F-CNODE-1-1"] {
             assert!(row.contains(needle), "ledger row missing {needle}");
         }
         // Re-aim (architect): the row only needs to survive among
@@ -519,8 +507,17 @@ mod tests {
         );
         let sidecar = read_anchor(SIDECAR);
         for field in [
-            "TIMESTAMP", "RUNNER", "BASE", "BRANCH", "COMMITS", "SCOPE",
-            "METHOD", "PINS", "GATES", "VERDICT", "a-cnode-corr",
+            "TIMESTAMP",
+            "RUNNER",
+            "BASE",
+            "BRANCH",
+            "COMMITS",
+            "SCOPE",
+            "METHOD",
+            "PINS",
+            "GATES",
+            "VERDICT",
+            "a-cnode-corr",
         ] {
             assert!(sidecar.contains(field), "sidecar missing {field}");
         }

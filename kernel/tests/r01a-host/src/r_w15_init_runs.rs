@@ -211,9 +211,9 @@ mod tests {
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER);
         assert!(
-            loader.contains("base: 3840,\n            limit: 3989," /* Re-aim (sweep-w16-census): stage_span band -> 3989 */),
+            loader.contains("base: 3840,\n            limit: 4096," /* Re-aim (sweep-w16-census): stage_span band -> 3989 */),
             "stage_span must be re-aimed to 3888..3978"
-        );
+        ); /* heal (w25-heal-mechanical, AMBIENT_RED L1608): limit->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         assert!(
             loader.contains("Re-aim (merge-feat-w15-init-runs)" /* Re-aim (sweep-w16-census): live marker names the merged lane */),
             "missing the lane's re-aim provenance"

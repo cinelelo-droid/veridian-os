@@ -111,7 +111,9 @@ mod tests {
     }
 
     fn install(idx: usize) {
-        *THREADS[idx].lock() = Some(ThreadEntry { tcb: TestTcb::new() });
+        *THREADS[idx].lock() = Some(ThreadEntry {
+            tcb: TestTcb::new(),
+        });
     }
 
     fn read<R>(idx: usize, f: impl FnOnce(&TestTcb) -> R) -> R {
@@ -280,8 +282,18 @@ mod tests {
     #[test]
     fn rev_model_suspend_mark_lands_mid_window() {
         let mut m = Model::new();
-        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv, deadline: None });
-        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send, deadline: None });
+        m.step(Action::Attempt {
+            t: 0,
+            obj: Obj::Endpoint(0),
+            dir: Dir::Recv,
+            deadline: None,
+        });
+        m.step(Action::Attempt {
+            t: 1,
+            obj: Obj::Endpoint(0),
+            dir: Dir::Send,
+            deadline: None,
+        });
         assert_eq!(m.wait(0).unwrap().state, WaitState::Popped);
         assert!(
             m.is_enabled(&Action::Suspend { t: 0 }),
@@ -306,10 +318,20 @@ mod tests {
     fn rev_model_timerfire_gate_marks_popped_waits() {
         let mut m = Model::new();
         /* Re-aim (ipc-fase5): waits arm only with a deadline —
-           Some(1) arms; Tick brings now to the instant so the drain
-           may fire it. */
-        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv, deadline: Some(1) });
-        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send, deadline: None });
+        Some(1) arms; Tick brings now to the instant so the drain
+        may fire it. */
+        m.step(Action::Attempt {
+            t: 0,
+            obj: Obj::Endpoint(0),
+            dir: Dir::Recv,
+            deadline: Some(1),
+        });
+        m.step(Action::Attempt {
+            t: 1,
+            obj: Obj::Endpoint(0),
+            dir: Dir::Send,
+            deadline: None,
+        });
         assert_eq!(m.wait(0).unwrap().state, WaitState::Popped);
         m.step(Action::Tick);
         assert!(
@@ -332,11 +354,21 @@ mod tests {
     fn rev_model_marked_waiter_is_handed_out_once() {
         let mut m = Model::new();
         /* Re-aim (ipc-fase5): Some(1) arms; Tick reaches the instant. */
-        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv, deadline: Some(1) });
+        m.step(Action::Attempt {
+            t: 0,
+            obj: Obj::Endpoint(0),
+            dir: Dir::Recv,
+            deadline: Some(1),
+        });
         m.step(Action::Tick);
         assert!(m.is_enabled(&Action::TimerFire { wait: 0 }));
         m.step(Action::TimerFire { wait: 0 });
-        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send, deadline: None });
+        m.step(Action::Attempt {
+            t: 1,
+            obj: Obj::Endpoint(0),
+            dir: Dir::Send,
+            deadline: None,
+        });
         assert_eq!(
             m.wait(0).unwrap().state,
             WaitState::Popped,
@@ -347,7 +379,12 @@ mod tests {
         m.step(Action::Consume { wait: 0 });
         // A second send now binds — the doomed peer resolved, nothing
         // live left to pop.
-        m.step(Action::Attempt { t: 2, obj: Obj::Endpoint(0), dir: Dir::Send, deadline: None });
+        m.step(Action::Attempt {
+            t: 2,
+            obj: Obj::Endpoint(0),
+            dir: Dir::Send,
+            deadline: None,
+        });
         assert_eq!(m.waits.len(), 2);
     }
 
@@ -358,10 +395,20 @@ mod tests {
     #[test]
     fn rev_model_reply_wait_is_born_armed() {
         let mut m = Model::new();
-        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv, deadline: None });
+        m.step(Action::Attempt {
+            t: 0,
+            obj: Obj::Endpoint(0),
+            dir: Dir::Recv,
+            deadline: None,
+        });
         /* Re-aim (ipc-fase5): the reply wait inherits the call's
-           instant via call_deadline — Some(1) arms it. */
-        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Call, deadline: Some(1) });
+        instant via call_deadline — Some(1) arms it. */
+        m.step(Action::Attempt {
+            t: 1,
+            obj: Obj::Endpoint(0),
+            dir: Dir::Call,
+            deadline: Some(1),
+        });
         m.step(Action::Revalidate { wait: 0 });
         m.step(Action::Deposit { wait: 0 });
         m.step(Action::Commit { wait: 0 });
@@ -369,7 +416,7 @@ mod tests {
         assert!(m.wait(1).unwrap().armed);
         assert!(!m.wait(1).unwrap().committed);
         /* Re-aim (ipc-fase5): TimerFire is enabled only once now
-           reaches the instant — Tick to 1. */
+        reaches the instant — Tick to 1. */
         m.step(Action::Tick);
         assert!(
             m.is_enabled(&Action::TimerFire { wait: 1 }),
@@ -444,8 +491,14 @@ mod tests {
             let start = ep.find("pubfnpop_recv(&mutself)").expect("pop_recv");
             &ep[start..]
         };
-        assert!(!pop.contains("ipc_timed_out"), "pop_recv never consults the timeout flag");
-        assert!(!pop.contains("ipc_wait_cancelled"), "pop_recv never consults the cancel flag");
+        assert!(
+            !pop.contains("ipc_timed_out"),
+            "pop_recv never consults the timeout flag"
+        );
+        assert!(
+            !pop.contains("ipc_wait_cancelled"),
+            "pop_recv never consults the cancel flag"
+        );
     }
 
     /// The committed kani log is the gate evidence — `cargo kani` is
@@ -473,8 +526,20 @@ mod tests {
         }
         let adr = read_anchor(ADR);
         for tok in [
-            "I1", "I2", "I3", "I4", "I5", "I6", "Queued", "Popped", "Validated",
-            "Deposited", "Pending", "Delivered", "Cancelled", "Destroyed",
+            "I1",
+            "I2",
+            "I3",
+            "I4",
+            "I5",
+            "I6",
+            "Queued",
+            "Popped",
+            "Validated",
+            "Deposited",
+            "Pending",
+            "Delivered",
+            "Cancelled",
+            "Destroyed",
             "TimedOut",
         ] {
             assert!(adr.contains(tok), "ADR missing {tok}");
@@ -500,10 +565,20 @@ mod tests {
     fn defect_m_ipc0_rev1_timerfire_must_reach_popped_waits() {
         let mut m = Model::new();
         /* Re-aim (ipc-fase5): waits arm only with a deadline —
-           Some(1) arms; Tick brings now to the instant so the drain
-           may fire it. */
-        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv, deadline: Some(1) });
-        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send, deadline: None });
+        Some(1) arms; Tick brings now to the instant so the drain
+        may fire it. */
+        m.step(Action::Attempt {
+            t: 0,
+            obj: Obj::Endpoint(0),
+            dir: Dir::Recv,
+            deadline: Some(1),
+        });
+        m.step(Action::Attempt {
+            t: 1,
+            obj: Obj::Endpoint(0),
+            dir: Dir::Send,
+            deadline: None,
+        });
         assert_eq!(m.wait(0).unwrap().state, WaitState::Popped);
         m.step(Action::Tick);
         assert!(
@@ -521,10 +596,20 @@ mod tests {
     #[test]
     fn defect_m_ipc0_rev2_reply_wait_must_arm_a_deadline() {
         let mut m = Model::new();
-        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv, deadline: None });
+        m.step(Action::Attempt {
+            t: 0,
+            obj: Obj::Endpoint(0),
+            dir: Dir::Recv,
+            deadline: None,
+        });
         /* Re-aim (ipc-fase5): the reply wait inherits the call's
-           instant — Some(1) is what arms it now. */
-        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Call, deadline: Some(1) });
+        instant — Some(1) is what arms it now. */
+        m.step(Action::Attempt {
+            t: 1,
+            obj: Obj::Endpoint(0),
+            dir: Dir::Call,
+            deadline: Some(1),
+        });
         m.step(Action::Revalidate { wait: 0 });
         m.step(Action::Deposit { wait: 0 });
         m.step(Action::Commit { wait: 0 });
@@ -543,9 +628,19 @@ mod tests {
     #[test]
     fn defect_m_ipc0_rev3_marked_waiter_must_pop() {
         let mut m = Model::new();
-        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv, deadline: None });
+        m.step(Action::Attempt {
+            t: 0,
+            obj: Obj::Endpoint(0),
+            dir: Dir::Recv,
+            deadline: None,
+        });
         m.step(Action::TimerFire { wait: 0 });
-        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send, deadline: None });
+        m.step(Action::Attempt {
+            t: 1,
+            obj: Obj::Endpoint(0),
+            dir: Dir::Send,
+            deadline: None,
+        });
         assert_eq!(
             m.wait(0).unwrap().state,
             WaitState::Popped,
@@ -646,8 +741,14 @@ mod tests {
         let lib = read_anchor(LIB_RS);
         assert!(lib.contains("pub mod r_rev_ipc_fase0;"));
         let flat_lib = flat(&lib);
-        assert!(flat_lib.contains("\"r_rev_ipc_fase0\","), "MODS admit missing");
-        assert!(flat_lib.contains("\"|rev-ipc-fase0|\","), "ROWS admit missing");
+        assert!(
+            flat_lib.contains("\"r_rev_ipc_fase0\","),
+            "MODS admit missing"
+        );
+        assert!(
+            flat_lib.contains("\"|rev-ipc-fase0|\","),
+            "ROWS admit missing"
+        );
         // The admit tables accept this lane's own labels.
         assert!(crate::successor_admits("pub mod r_rev_ipc_fase0;"));
         assert!(crate::successor_admits("| rev-ipc-fase0 | rev/ipc-fase0 |"));

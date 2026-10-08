@@ -71,7 +71,9 @@ mod tests {
     }
 
     fn section<'a>(src: &'a str, start: &str, end: &str) -> &'a str {
-        let s = src.find(start).unwrap_or_else(|| panic!("missing marker {start}"));
+        let s = src
+            .find(start)
+            .unwrap_or_else(|| panic!("missing marker {start}"));
         let e = src[s + start.len()..]
             .find(end)
             .map(|i| s + start.len() + i)
@@ -155,7 +157,9 @@ mod tests {
             .find("tcb_fault_get_snapshot(PM_TCB_SLOT, &mut snap) != u64::MAX")
             .expect("no presence oracle on the probe-refused leg");
         assert!(
-            snap > watch.find("tcb_bind_thread(PM_PROBE_TCB_SLOT, tid)").unwrap(),
+            snap > watch
+                .find("tcb_bind_thread(PM_PROBE_TCB_SLOT, tid)")
+                .unwrap(),
             "the presence read must follow the refused probe"
         );
         assert!(
@@ -180,7 +184,9 @@ mod tests {
         );
         // The success leg is unchanged and still first.
         assert!(
-            watch.find("if tcb_delete(PM_TCB_SLOT) != u64::MAX").unwrap()
+            watch
+                .find("if tcb_delete(PM_TCB_SLOT) != u64::MAX")
+                .unwrap()
                 < watch.find("PM_DELETED) = true").unwrap(),
             "the confirmed-delete success leg must stay first"
         );
@@ -205,7 +211,9 @@ mod tests {
         // unarmed, transient-gate, transient-mark (R-PFD-R2-2: the
         // unbudgeted first-refusal confirm print is gone).
         assert_eq!(
-            watch.matches("delete_refusals <= PM_REFUSAL_PRINT_BUDGET").count(),
+            watch
+                .matches("delete_refusals <= PM_REFUSAL_PRINT_BUDGET")
+                .count(),
             3,
             "each printing retry class must be budget-gated"
         );

@@ -48,7 +48,9 @@ mod tests {
     /// Extract a `fn name(` body by brace counting (r_lo_corr's
     /// helper shape).
     fn fn_body<'a>(src: &'a str, needle: &str) -> &'a str {
-        let start = src.find(needle).unwrap_or_else(|| panic!("{needle} missing"));
+        let start = src
+            .find(needle)
+            .unwrap_or_else(|| panic!("{needle} missing"));
         let rest = &src[start..];
         let open = rest.find('{').expect("fn body open missing");
         let mut depth = 0i32;
@@ -218,7 +220,10 @@ mod tests {
         // The binding lands before the lookup loop it serves.
         let reg_call = v.find("userland_rt::register_service_boot_class(").unwrap();
         let lookup = v.find("lookup_msg.words[0] = OP_LOOKUP;").unwrap();
-        assert!(reg_call < lookup, "the member binding must precede the resolve");
+        assert!(
+            reg_call < lookup,
+            "the member binding must precede the resolve"
+        );
     }
 
     /// Wire unchanged: no new op, no LOOKUP reply change — REGISTER's
@@ -260,7 +265,10 @@ mod tests {
     #[test]
     fn report_sections() {
         assert!(anchor_path(REVIEW).exists(), "REVIEW-DOOR2-R1.md missing");
-        assert!(anchor_path(DOC).exists(), "docs/tracku/REGISTRY-TIDPIN.md missing");
+        assert!(
+            anchor_path(DOC).exists(),
+            "docs/tracku/REGISTRY-TIDPIN.md missing"
+        );
         let d = read_anchor(DOC);
         for needle in [
             "RESIDUAL",
@@ -304,8 +312,7 @@ mod tests {
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod in lib.rs");
         assert!(
-            last_mod.trim() == "pub mod r_registry_tidpin;"
-                || successor_admits(last_mod.trim()),
+            last_mod.trim() == "pub mod r_registry_tidpin;" || successor_admits(last_mod.trim()),
             "r_registry_tidpin is not the lib.rs END decl"
         );
     }

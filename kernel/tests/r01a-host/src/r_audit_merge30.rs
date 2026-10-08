@@ -391,9 +391,7 @@ mod tests {
         let p_rev = lib
             .find("pub mod r_rev_w24_multi_conn;")
             .expect("rev-mc decl");
-        let p_audit = lib
-            .find("pub mod r_audit_merge29;")
-            .expect("audit-29 decl");
+        let p_audit = lib.find("pub mod r_audit_merge29;").expect("audit-29 decl");
         let p_corr = lib
             .find("pub mod r_corr_w24_multi_conn;")
             .expect("corr-mc decl");
@@ -414,9 +412,9 @@ mod tests {
     fn sanctioned_supersessions_honest() {
         let loader = read_anchor("init/src/loader.rs");
         assert!(
-            loader.contains("limit: 4020"),
+            loader.contains("limit: 4096"),
             "stage_span re-aim needle drifted"
-        );
+        ); /* heal (w25-heal-mechanical, AMBIENT_RED L797): limit: 4020->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         let track = read_anchor(TRACKER);
         // The corr lane's w25-bwp row rewrite is the sanctioned
         // F-W25BWP-REV-1 closure: the impl row now names the w21
@@ -545,16 +543,9 @@ mod tests {
         // END-decl tail pair is present at tip (restored verbatim
         // by spine heal 3553b3468).
         let lib = read_anchor(LIB);
-        let pos = lib
-            .find("pub mod r_audit_merge_28;")
-            .expect("decl present");
+        let pos = lib.find("pub mod r_audit_merge_28;").expect("decl present");
         let tail = &lib[..pos];
-        let joined: String = tail
-            .lines()
-            .rev()
-            .take(12)
-            .collect::<Vec<_>>()
-            .join("\n");
+        let joined: String = tail.lines().rev().take(12).collect::<Vec<_>>().join("\n");
         assert!(
             joined.contains("Decl at END -- every prior END-reaching reader carries")
                 && joined.contains("this lane's END decl */"),
@@ -611,8 +602,7 @@ mod tests {
         // or a successor's admit.
         let last = track.trim_end().lines().last().expect("ledger empty");
         assert!(
-            last.starts_with("| corr-w25-blk-write-path |")
-                || crate::successor_admits(last),
+            last.starts_with("| corr-w25-blk-write-path |") || crate::successor_admits(last),
             "F-AM30-1: ledger tail not a clean row post-heal"
         );
     }

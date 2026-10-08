@@ -98,7 +98,10 @@ mod tests {
     #[test]
     fn readme_pointer_block() {
         let readme = read_anchor(README);
-        assert!(readme.contains("## Contributing"), "no Contributing section");
+        assert!(
+            readme.contains("## Contributing"),
+            "no Contributing section"
+        );
         assert!(readme.contains("## Docs map"), "no Docs map section");
         assert!(
             readme.contains("[CONTRIBUTING.md](CONTRIBUTING.md)"),

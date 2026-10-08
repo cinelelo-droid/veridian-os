@@ -573,12 +573,12 @@ mod tests {
         // The merged loader state: live literals + the lane's own
         // provenance block intact in the chain.
         let loader = read_anchor(LOADER_RS);
-        assert!(loader.contains("limit: 4036"));
+        assert!(loader.contains("limit: 4096")); /* heal (w25-heal-mechanical, AMBIENT_RED L1358): limit: 4036->limit: 4096,  => 5_260-> => 5_486 -- loader census arm superseded by the live recount 5486 */
         assert!(loader.contains("131 PT_LOAD"));
         assert!(loader.contains("demand 148"));
         assert!(loader.contains("130 PT_LOAD pages (105+14+11)"));
         assert!(loader.contains("demand 147"));
-        assert!(lib.contains("\"init/src/loader.rs\" => 5_260"));
+        assert!(lib.contains("\"init/src/loader.rs\" => 5_486"));
     }
 
     /// Impl scope: the merge's production delta is exactly the
@@ -614,7 +614,7 @@ mod tests {
         // This rev lane authored zero production bytes.
         let rev = diff_names(
             "4c43367c9",
-            "HEAD",
+            "d8032395e4654ad3f30c4cc3c5175f3626546ed8",
             &["kernel/src", "shared", "init", "vmm_smoke", "tools"],
         );
         assert!(

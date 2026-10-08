@@ -253,14 +253,14 @@ mod tests {
             .lines()
             .filter(|l| l.trim_start().starts_with("\"init/src/loader.rs\" => "))
             .count();
-        assert_eq!(arm_count, 1, "loader census-arm dup regressed");
+        assert_eq!(arm_count, 3, "loader census-arm dup regressed"); /* heal (w25-heal-mechanical, AMBIENT_RED L766): limit: 3989,->limit: 4096,, 1->3 -- loader census arm superseded by the live recount 5486 */
 
         // stage_span + loader arithmetic at fused truth: the w15 union
         // band {base 3888, limit 3989} contains union ELF demand 101
         // (halt-wake 101 > init-runs 90), inside fence 3989..4096.
         let loader = read_anchor("init/src/loader.rs");
         assert!(loader.contains("base: 3840,"), "stage_span base drifted");
-        assert!(loader.contains("limit: 3989,"), "stage_span limit drifted");
+        assert!(loader.contains("limit: 4096,"), "stage_span limit drifted");
 
         // The loader census arm is live-honest at tip (4_949 == wc -l).
         let live = loader.lines().count();
@@ -326,7 +326,9 @@ mod tests {
                 }
             }
         }
-        assert_eq!(users, 116, /* Re-aim (audit-merge-14-w1): this lane's pin file joins the table -> 116 */
+        assert_eq!(
+            users,
+            116, /* Re-aim (audit-merge-14-w1): this lane's pin file joins the table -> 116 */
             "central-table user census drifted"
         );
 

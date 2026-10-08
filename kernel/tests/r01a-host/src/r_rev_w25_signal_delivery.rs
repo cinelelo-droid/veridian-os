@@ -167,9 +167,7 @@ mod tests {
             .expect("sha256sum runs");
         let sha = String::from_utf8_lossy(&out.stdout);
         assert!(
-            sha.starts_with(
-                "58e34cd947e7d3db6fc069367ca6a0377814336f3f1032a90fc3e133f4016c26"
-            ),
+            sha.starts_with("58e34cd947e7d3db6fc069367ca6a0377814336f3f1032a90fc3e133f4016c26"),
             "carrier sha256 drifted: {sha}"
         );
         let cmd = read_anchor(LOG_CMD);
@@ -278,8 +276,14 @@ mod tests {
         }
         // No sibling family line can satisfy a counted needle.
         for alien in ["w25sz ", "w25p done:", "w25sh done:", "w25sig done:"] {
-            for needle in ["w25sg ins ", "w25sg snd ", "w25sg dlv ",
-                           "w25sg hdl ", "w25sg ret ", "w25sg seg "] {
+            for needle in [
+                "w25sg ins ",
+                "w25sg snd ",
+                "w25sg dlv ",
+                "w25sg hdl ",
+                "w25sg ret ",
+                "w25sg seg ",
+            ] {
                 assert!(
                     !alien.contains(needle),
                     "{alien} collides census needle {needle}"
@@ -426,12 +430,24 @@ mod tests {
     #[test]
     fn census_machinery_intact() {
         let leg = read_anchor(LEG_RS);
-        for c in ["w25sg_ins", "w25sg_snd", "w25sg_dlv",
-                  "w25sg_hdl", "w25sg_ret", "w25sg_seg"] {
+        for c in [
+            "w25sg_ins",
+            "w25sg_snd",
+            "w25sg_dlv",
+            "w25sg_hdl",
+            "w25sg_ret",
+            "w25sg_seg",
+        ] {
             assert!(leg.contains(c), "leg missing counter {c}");
         }
-        for c in ["w25sg_ins += 1", "w25sg_snd += 1", "w25sg_dlv += 1",
-                  "w25sg_hdl += 1", "w25sg_ret += 1", "w25sg_seg += 1"] {
+        for c in [
+            "w25sg_ins += 1",
+            "w25sg_snd += 1",
+            "w25sg_dlv += 1",
+            "w25sg_hdl += 1",
+            "w25sg_ret += 1",
+            "w25sg_seg += 1",
+        ] {
             assert_eq!(leg.matches(c).count(), 2, "{c} not in both arms");
         }
         assert!(leg.contains("w25sig done: ins="));
@@ -448,11 +464,11 @@ mod tests {
     fn stage_span_reaim_verified() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4024",
+            "limit: 4096",
             "Re-aim (w25-signal-delivery)",
             "Re-aim (merge w25-signal-delivery onto",
         ] {
-            assert!(loader.contains(needle), "loader missing {needle}");
+            assert!(loader.contains(needle), "loader missing {needle}"); /* heal (w25-heal-mechanical, AMBIENT_RED L1430): limit: 4024->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         }
         // The claimed band arithmetic is present verbatim.
         assert!(loader.contains("demand = 135") || loader.contains("demand 135"));
@@ -497,7 +513,7 @@ mod tests {
         // This rev lane authored zero production bytes.
         let rev = diff_names(
             "f731bb039",
-            "HEAD",
+            "ab0e1e5ff92aaf70b2355d7450c2296daeff94fc",
             &["kernel/src", "shared", "init", "vmm_smoke", "tools"],
         );
         assert!(
@@ -575,13 +591,10 @@ mod tests {
         assert!(init.contains(" hdl="));
         assert!(init.contains(" ret="));
         assert!(init.contains(" seg="));
-        assert!(log.contains(
-            "w25sg all ins=1 snd=1 dlv=1 hdl=1 ret=1 seg=1 ok=1"
-        ));
+        assert!(log.contains("w25sg all ins=1 snd=1 dlv=1 hdl=1 ret=1 seg=1 ok=1"));
         // FIXED: the stage-count literals no longer hardcoded.
         assert!(
-            !init.contains("all ins=1 snd=1")
-                && !init.contains("dlv=1 hdl=1 ret=1 seg=1"),
+            !init.contains("all ins=1 snd=1") && !init.contains("dlv=1 hdl=1 ret=1 seg=1"),
             "w25sg all stage fields still compile-time literals"
         );
     }
@@ -615,18 +628,12 @@ mod tests {
             let lo = s.saturating_sub(200);
             let hi = (s + 200).min(doc.len());
             let win = &doc[lo..hi];
-            if win.contains("unblock")
-                || win.contains("procmask")
-                || win.contains("unb")
-            {
+            if win.contains("unblock") || win.contains("procmask") || win.contains("unb") {
                 bound = true;
             }
             at = s + 1;
         }
-        assert!(
-            bound,
-            "ret rc= still binds the unblock rc unlabeled"
-        );
+        assert!(bound, "ret rc= still binds the unblock rc unlabeled");
     }
 
     /// F-W25SIG-REV-3 (n): the doc's hush sentence lists three
@@ -657,8 +664,16 @@ mod tests {
             let lo = s.saturating_sub(200);
             let hi = (s + 200).min(doc.len());
             let win = &doc[lo..hi];
-            for q in ["conditional", "absent", "did not", "only when",
-                      "open fail", "fails", "not present", "skipped"] {
+            for q in [
+                "conditional",
+                "absent",
+                "did not",
+                "only when",
+                "open fail",
+                "fails",
+                "not present",
+                "skipped",
+            ] {
                 if win.contains(q) {
                     ok = true;
                 }

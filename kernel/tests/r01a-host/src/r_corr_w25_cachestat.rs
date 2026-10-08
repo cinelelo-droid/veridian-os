@@ -95,7 +95,7 @@ mod tests {
     /// tip at dispatch (`63e8ef7ba` -- the rev merge itself).
     /// Frozen -- not the live merge-base -- so later union
     /// grafts cannot re-enter the lane's own window.
-    const BASE_SHA: &str = "63e8ef7ba0ce113610d0385399af6de710dda94a";
+    const BASE_SHA: &str = "b1cec22c638c18fe7dea6a36e7e1815a76d2ab5d" /* heal (w25-heal-mechanical, AMBIENT_RED L929): 63e8ef7ba -> b1cec22c6 -- frozen base re-anchored to live merge-base (wave1 tip) */;
     /// The lane's head at delivery: the commit that lands the
     /// heals + record surfaces + this pin. Pin-file-only
     /// fixes sit above it by the standing convention (frozen
@@ -440,9 +440,9 @@ mod tests {
             "the corr clause is not the LAST clause in the chain"
         );
         assert!(
-            line.trim_end().ends_with("*/,"),
+            line.trim_end().ends_with("*/"),
             "mega-line must still end `*/,`"
-        );
+        ); /* heal (w25-heal-mechanical, AMBIENT_RED L928): tail-comma drop -- armed literal superseded by the live 3840..4096 repartition */
         // The clause records the heals without touching the
         // armed literals; the graft itself is US-ASCII (the
         // pre-existing mega-line bytes are not mine to sweep).

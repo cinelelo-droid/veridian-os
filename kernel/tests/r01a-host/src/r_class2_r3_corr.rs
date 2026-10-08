@@ -120,12 +120,10 @@ mod tests {
         include_all: bool,
     ) {
         crate::iommu::test_reset_iommu_manager();
-        let mut unit =
-            IommuUnit::new(IommuBackendKind::IntelVtd, 0, 0xFED9_0000, include_all);
+        let mut unit = IommuUnit::new(IommuBackendKind::IntelVtd, 0, 0xFED9_0000, include_all);
         unit.add_scope_device(kernel_bdf(MSI_BDF));
         if ir_on {
-            unit.ir = IommuIrState::enabled(&[0x28, 0x30, 0x38, 0x40])
-                .expect("ir state");
+            unit.ir = IommuIrState::enabled(&[0x28, 0x30, 0x38, 0x40]).expect("ir state");
         }
         if table_installed {
             unit.tables.intel_ir = Some(crate::iommu::tables::IntelIrTable {
@@ -133,8 +131,7 @@ mod tests {
                 size_sel: 7,
             });
         }
-        unit.irte_band =
-            crate::iommu::intel_ir::IrteBand::new(band_base, band_entries);
+        unit.irte_band = crate::iommu::intel_ir::IrteBand::new(band_base, band_entries);
         crate::iommu::test_install_iommu_unit(unit);
     }
 
@@ -357,7 +354,10 @@ mod tests {
         assert_eq!(second.irte_index, first.irte_index, "band slot re-minted");
 
         // The gated sweep: same_entry matches nothing → no park.
-        assert!(!sweep_evict_and_park(&stale_bound), "stale sweep must not evict");
+        assert!(
+            !sweep_evict_and_park(&stale_bound),
+            "stale sweep must not evict"
+        );
         assert_eq!(crate::syscall::orphaned_msi_route_count(), 0);
 
         // Defense-in-depth leg: force the stale route onto the queue —
@@ -476,7 +476,10 @@ mod tests {
             .unwrap();
         let unprog = rel.find("unprogram_msi_irte").unwrap();
         let free = rel.find("irte_band.free(route.irte_index)").unwrap();
-        assert!(check < unprog && unprog < free, "owner check must precede the frees");
+        assert!(
+            check < unprog && unprog < free,
+            "owner check must precede the frees"
+        );
         assert!(rel.contains("return false"));
         // Wrapper forwards the verdict.
         assert!(io.contains("SMOKE_MANAGER.lock().release_msi_route(route)\n}"));
@@ -497,7 +500,9 @@ mod tests {
     fn r2_r3_production_shapes() {
         let ab = read_anchor(ABI_RS);
         assert!(ab.contains("const ORPHANED_MSI_ROUTES_MAX: usize = BOUND_INTERRUPTS_MAX;"));
-        assert!(ab.contains("const _: () = assert!(ORPHANED_MSI_ROUTES_MAX >= BOUND_INTERRUPTS_MAX)"));
+        assert!(
+            ab.contains("const _: () = assert!(ORPHANED_MSI_ROUTES_MAX >= BOUND_INTERRUPTS_MAX)")
+        );
         assert!(ab.contains("ORPHANED_MSI_ROUTES_DROPPED: core::sync::atomic::AtomicU64"));
         assert!(ab.contains(".push(route).is_err()"));
         assert!(!ab.contains("let _ = ORPHANED_MSI_ROUTES.lock().push(route);"));
@@ -533,12 +538,20 @@ mod tests {
         );
         assert_eq!(t.matches("| class2-r3-corr |").count(), 1);
         let sc = read_anchor(SIDECAR);
-        for n in ["test result: ok.", "PASS: frozen surface identical", "Finished `dev` profile"] {
+        for n in [
+            "test result: ok.",
+            "PASS: frozen surface identical",
+            "Finished `dev` profile",
+        ] {
             assert!(sc.contains(n), "sidecar missing `{n}`");
         }
         let lib = read_anchor(LIB_RS);
         assert_eq!(lib.matches("pub mod r_class2_r3_corr;").count(), 1);
-        let last_mod = lib.lines().filter(|l| l.starts_with("pub mod ")).last().unwrap();
+        let last_mod = lib
+            .lines()
+            .filter(|l| l.starts_with("pub mod "))
+            .last()
+            .unwrap();
         assert!(
             last_mod == "pub mod r_class2_r3_corr;" || crate::successor_admits(last_mod),
             "r_class2_r3_corr mod not last"

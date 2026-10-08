@@ -118,7 +118,10 @@ mod tests {
             "delegation",
             "init-tx",
         ] {
-            assert!(doc.contains(needle), "DIAG-PM-REGISTER.md missing {needle:?}");
+            assert!(
+                doc.contains(needle),
+                "DIAG-PM-REGISTER.md missing {needle:?}"
+            );
         }
         assert!(
             !doc.contains("loader.rs` (`spawn_domain`"),
@@ -138,7 +141,10 @@ mod tests {
             "R-PMREG-3: sidecar still rounds the flood figure"
         );
         // The review doc stands unchanged as the finding's record.
-        assert!(repo_root().join(REV_DOC).exists(), "REV-PM-REGISTER-1.md missing");
+        assert!(
+            repo_root().join(REV_DOC).exists(),
+            "REV-PM-REGISTER-1.md missing"
+        );
     }
 
     /// Every re-derived pin carries its `Re-aim (pm-register-r1)`
@@ -182,7 +188,10 @@ mod tests {
         for needle in ["TIMESTAMP:", "BASE:", "BRANCH:", "VERDICT:", "GATES:"] {
             assert!(s.contains(needle), "sidecar missing `{needle}`");
         }
-        assert!(successor_admits("pub mod r_pm_register_r1;"), "MODS missing");
+        assert!(
+            successor_admits("pub mod r_pm_register_r1;"),
+            "MODS missing"
+        );
         assert!(successor_admits("| pm-register-r1 |"), "ROWS missing");
     }
 }

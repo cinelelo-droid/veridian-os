@@ -80,7 +80,10 @@ mod tests {
             .find("fn member_owner(&self, member: &[u8; 16]) -> Option<u64>")
             .expect("member_owner gone");
         let body = &reg[mo..mo + 700];
-        assert!(body.contains(".map(|i| self.services[i].2)"), "member_owner must return the row's owner tid");
+        assert!(
+            body.contains(".map(|i| self.services[i].2)"),
+            "member_owner must return the row's owner tid"
+        );
         assert!(!body.contains("reply_cap"), "member_owner must never mint");
         // Both compared tids are kernel-written on delivery.
         let sc = read_anchor(SYSCALL);
@@ -121,7 +124,10 @@ mod tests {
         // strictly after the status gate.
         let gate = reg.find("BAD_REQUEST — half-declared member").unwrap();
         let tomb = reg.find("registry.tombstone_index(&req.name)").unwrap();
-        assert!(gate < tomb, "member refusals must precede the tombstone consult");
+        assert!(
+            gate < tomb,
+            "member refusals must precede the tombstone consult"
+        );
         // N-RT-1 binds current truth: no self-member refusal exists.
         assert!(
             !reg.contains("member == req.name") && !reg.contains("member_words() == req.name"),
@@ -233,7 +239,10 @@ mod tests {
         // shape is pinned inside userland_rt.
         let llm = read_anchor(LLM);
         assert!(llm.contains("userland_rt::register_service_boot_class("));
-        assert!(llm.contains("Some(\"vision_agent\")"), "llm must keep the membered frame");
+        assert!(
+            llm.contains("Some(\"vision_agent\")"),
+            "llm must keep the membered frame"
+        );
         let vis = read_anchor(VISION);
         assert!(vis.contains("userland_rt::register_service_boot_class("));
         assert!(

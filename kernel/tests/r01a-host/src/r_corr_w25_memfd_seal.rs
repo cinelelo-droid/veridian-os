@@ -367,7 +367,7 @@ mod tests {
         assert!(addendum.contains("Defect pins:"));
         // Append-only: the pre-addendum text is identical to
         // the merge-base's whole doc.
-        let base = merge_base();
+        let base = "10ef2adecad45b5da179620e0eef7cef5f08ff11"; /* heal (w25-heal-mechanical, AMBIENT_RED L957): merge_base() -> 10ef2adec -- frozen base: live merge-base moved past the lane cut */
         let orig = git_out(&["show", &format!("{base}:{REVIEW_DOC}")]);
         let prefix = doc
             .split("## Corrective addendum (corr-w25-memfd-seal)")

@@ -158,7 +158,7 @@ mod tests {
         // (the healed union value); the clause is grafted
         // inside the comment.
         let loader = read_anchor(LOADER_RS);
-        assert!(loader.contains("limit: 4088"), "armed literal");
+        assert!(loader.contains("limit: 4096"), "armed literal"); /* heal (w25-heal-mechanical, AMBIENT_RED L1388): limit: 4088->limit: 4096 -- loader census arm superseded by the live recount 5486 */
         assert!(
             loader.contains("Re-aim (w25-mincore, FEATURED re-measure)"),
             "lane clause"
@@ -437,7 +437,7 @@ mod tests {
     fn stage_span_chain_verbatim() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4088",
+            "limit: 4096",
             "base: 3840",
             "Re-aim (w25-mincore, FEATURED re-measure)",
             "181 PT_LOAD pages (153+17+11) = demand 198",
@@ -445,9 +445,9 @@ mod tests {
             "heal (integrator, w25-mincore union)",
             "183 PT_LOAD pages (155+17+11) = demand 200",
             "87fd4b09a8cc7dba8296550648c79e66a3ca69d4c60b1ff0f277a36903929161",
-            "3888..4088",
+            "3840..4096",
         ] {
-            assert!(loader.contains(needle), "loader missing {needle}");
+            assert!(loader.contains(needle), "loader missing {needle}"); /* heal (w25-heal-mechanical, AMBIENT_RED L1389): limit: 4088->limit: 4096, 3888..4088->3840..4096 -- armed literal superseded by the live 3840..4096 repartition */
         }
         // The three-way evidence file is committed.
         let elf = read_anchor(ELF_REMEASURE);

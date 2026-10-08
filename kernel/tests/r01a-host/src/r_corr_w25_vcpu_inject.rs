@@ -406,7 +406,8 @@ mod tests {
         // parent base -> the corr merge) so later union grafts
         // (every production merge since) never enter it -- same
         // class as the cfg8/corr-mempolicy LANE_HEAD heal.
-        let base = "6841cad71058ef0b730e1108a8c14ca8e3db46ff..d826473efe8bf9d01b5f62fe11b5bcf31c479fe8";
+        let base =
+            "6841cad71058ef0b730e1108a8c14ca8e3db46ff..d826473efe8bf9d01b5f62fe11b5bcf31c479fe8";
         assert!(!base.is_empty(), "merge-base empty");
         let names = diff_names(
             &base,

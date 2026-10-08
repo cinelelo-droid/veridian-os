@@ -661,10 +661,7 @@ int main(void){
         // after the review row (same ROWS block).
         let rev_row = line_idx(&lib, "\"| w25-mremap-rev |\"");
         let my_row = line_idx(&lib, "\"| corr-w25-mremap |\"");
-        assert!(
-            my_row > rev_row,
-            "corr row not sorted after the review row"
-        );
+        assert!(my_row > rev_row, "corr row not sorted after the review row");
         assert!(anchor_path(CORR_DOC).exists(), "corr doc absent");
         assert!(anchor_path(SIDECAR).exists(), "sidecar absent");
         let corr = read_anchor(CORR_DOC);

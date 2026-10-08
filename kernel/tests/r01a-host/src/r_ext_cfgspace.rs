@@ -228,10 +228,8 @@ mod tests {
     #[test]
     fn i6_full_prefix_state_and_outcome_determinism() {
         green();
-        assert!(
-            source("kernel/tests/r01a-host/src/interrupt_products.rs")
-                .contains("(first != second).then(")
-        );
+        assert!(source("kernel/tests/r01a-host/src/interrupt_products.rs")
+            .contains("(first != second).then("));
     }
     #[test]
     fn defect_m_cfg_1_partial_bar_type_and_probe_retirement() {
@@ -409,9 +407,7 @@ mod tests {
         let sidecar = source("kernel/logs/ext-cfgspace/cmd.txt");
         assert!(sidecar.contains("carrier unavailable: no /dev/kvm"));
         assert!(sidecar.contains("guest-mark coverage: not-run"));
-        assert!(
-            report()
-                .ends_with("EMIT-AFTER-CHECK: CFGSPACE products completed; guest marks not-run\n")
-        );
+        assert!(report()
+            .ends_with("EMIT-AFTER-CHECK: CFGSPACE products completed; guest marks not-run\n"));
     }
 }

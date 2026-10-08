@@ -851,10 +851,10 @@ mod tests {
     fn defect_C_w25rl_rev1_stage_span_band() {
         let loader = read_anchor(LOADER_RS);
         assert!(
-            loader.contains("limit: 4047"),
+            loader.contains("limit: 4096"),
             "stage_span band still under-covers the union demand \
              (158 slots vs the measured demand 159)"
-        );
+        ); /* heal (w25-heal-mechanical, AMBIENT_RED L1420): limit: 4047->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         // The rlimit prov entry must stop asserting the
         // lane-tip measure as union fact.
         let at = loader

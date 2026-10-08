@@ -56,7 +56,10 @@ mod tests {
         // D3_OP_CLOSE precedent, never a reshuffle.
         assert_eq!(sc::SPAWN_OP_RUNV, 0x7B);
         assert_eq!(sc::SPAWN_OP_ARG, 0x7C);
-        assert_eq!(sc::SPAWN_REQUEST_OPS_V3, [sc::SPAWN_OP_RUNV, sc::SPAWN_OP_ARG]);
+        assert_eq!(
+            sc::SPAWN_REQUEST_OPS_V3,
+            [sc::SPAWN_OP_RUNV, sc::SPAWN_OP_ARG]
+        );
         for op in sc::SPAWN_REQUEST_OPS_V3 {
             assert!(op > *sc::SPAWN_REPLY_OPS_V1.iter().max().unwrap());
             assert!(!sc::SPAWN_REQUEST_OPS_V1.contains(&op));
@@ -96,7 +99,10 @@ mod tests {
         assert_eq!(sc::spawn_entry_decode(&zfield, &mut out), Some(0));
         // Refusals: over-cap length, embedded NUL pre-boundary,
         // non-printable byte, dirty tail past the NUL.
-        assert!(!sc::spawn_entry_pack(&[b'x'; sc::SPAWN_ARG_BYTES], &mut field));
+        assert!(!sc::spawn_entry_pack(
+            &[b'x'; sc::SPAWN_ARG_BYTES],
+            &mut field
+        ));
         assert!(!sc::spawn_entry_pack(b"a\x01b", &mut field));
         let mut bad = field;
         bad[3] = 1; // byte past the string's NUL — tail must stay 0
@@ -105,7 +111,10 @@ mod tests {
         nonascii[0] = 0x80 | (b'=' as u64) << 8;
         assert_eq!(sc::spawn_entry_decode(&nonascii, &mut out), None);
         // A 31-byte entry at the boundary packs; 32 refuses.
-        assert!(sc::spawn_entry_pack(&[b'y'; sc::SPAWN_ARG_BYTES - 1], &mut field));
+        assert!(sc::spawn_entry_pack(
+            &[b'y'; sc::SPAWN_ARG_BYTES - 1],
+            &mut field
+        ));
     }
 
     // ── the door arm ──────────────────────────────────────────────
@@ -137,10 +146,14 @@ mod tests {
         assert!(door.contains("p >= 1"));
         // The final push commits through RUN's leg verbatim — the
         // same band acquire, record, and `ACK|pid` reply.
-        assert!(door.contains("spawn_named(&stage.name[..stage.name_len], stage.name_len, Some(&stage.args), pool)"));
+        assert!(door.contains(
+            "spawn_named(&stage.name[..stage.name_len], stage.name_len, Some(&stage.args), pool)"
+        ));
         // The lapse rules mirror the pull's, in both directions —
         // Re-aim (spawn-runv-r1-corr): sender-scoped post R-RUNV-1.
-        assert!(door.contains("op != sc::SPAWN_OP_ARG {\n                            stage.lapse();"));
+        assert!(
+            door.contains("op != sc::SPAWN_OP_ARG {\n                            stage.lapse();")
+        );
         assert!(door.contains("owned_epoch && reply & 0xffff_ffff == sc::SPAWN_OP_ERR {\n                stage.lapse();")); // Re-aim (door9-corr): the non-ARG lapse moved behind the
 
         // The v3 pair gates under epoch negotiation.

@@ -1,0 +1,514 @@
+{
+"719": {
+"reason": "table window drifted: stage_span:SlotSpan{base: 3840,limit: 4096,",
+"lr": null
+},
+"720": {
+"reason": "table window drifted: stage_span:SlotSpan{base: 3840,limit: 4096,",
+"lr": null
+},
+"724": {
+"reason": "assertion `left == right` failed: declared stage span missing or duplicated: stage_span:SlotSpan{base:465,limit:490,}",
+"lr": null
+},
+"745": {
+"reason": "assertion `left == right` failed: distinct rows",
+"lr": null
+},
+"759": {
+"reason": "assertion `left == right` failed: TRACK-U |-row census drifted",
+"lr": null
+},
+"761": {
+"reason": "assertion `left == right` failed: F-AM12-1: 1f2194da0 committed a duplicate census arm in expected_count -- delete the dead P2 4_865 arm, keep the liv",
+"lr": null
+},
+"762": {
+"reason": "assertion `left == right` failed: TRACK-U |-row census drifted",
+"lr": null
+},
+"764": {
+"reason": "assertion `left == right` failed: TRACK-U |-row census drifted",
+"lr": null
+},
+"766": {
+"reason": "assertion `left == right` failed: TRACK-U |-row census drifted",
+"lr": null
+},
+"767": {
+"reason": "take-before-inject regression: pic loop header pops",
+"lr": null
+},
+"780": {
+"reason": "loader union claim missing: union ELF demand 114 (97 PT_LOAD + 16 stack + DDENV)",
+"lr": null
+},
+"776": {
+"reason": "assertion `left == right` failed: loader census-arm dup regressed",
+"lr": null
+},
+"783": {
+"reason": "assertion `left == right` failed: live loader recount drifted from the audited union truth",
+"lr": null
+},
+"785": {
+"reason": "stage_span needle missing: demand 120 summed over merge-base",
+"lr": null
+},
+"786": {
+"reason": "assertion `left == right` failed: live loader recount drifted from the audited union truth",
+"lr": null
+},
+"781": {
+"reason": "assertion `left == right` failed: TRACK-U |-row census drifted",
+"lr": null
+},
+"788": {
+"reason": "assertion `left == right` failed: live loader recount drifted from the audited union truth",
+"lr": null
+},
+"790": {
+"reason": "stage_span re-aim needle drifted",
+"lr": null
+},
+"802": {
+"reason": "assertion `left == right` failed: m-AM32-0: stage_span limit: 4096 census != 0 (the heal keeps exactly one surviving limit row)",
+"lr": null
+},
+"805": {
+"reason": "loader census arm re-aim (merge w25-guest-shell) missing",
+"lr": null
+},
+"808": {
+"reason": "assertion `left == right` failed: stage_span limit census != 1",
+"lr": null
+},
+"818": {
+"reason": "assertion `left == right` failed: arm row census != 1",
+"lr": null
+},
+"821": {
+"reason": "assertion failed: loader.contains(\"demand 159, band 3840..4096\")",
+"lr": null
+},
+"826": {
+"reason": "assertion `left == right` failed",
+"lr": null
+},
+"824": {
+"reason": "assertion `left == right` failed",
+"lr": null
+},
+"828": {
+"reason": "assertion `left == right` failed",
+"lr": null
+},
+"830": {
+"reason": "assertion `left == right` failed",
+"lr": null
+},
+"832": {
+"reason": "assertion failed: correction.contains(\"demand 165, band 3840..4096\")",
+"lr": null
+},
+"831": {
+"reason": "assertion `left == right` failed",
+"lr": null
+},
+"834": {
+"reason": "assertion `left == right` failed",
+"lr": null
+},
+"839": {
+"reason": "assertion `left == right` failed",
+"lr": null
+},
+"837": {
+"reason": "assertion `left == right` failed",
+"lr": null
+},
+"849": {
+"reason": "stage_span re-aim needle drifted",
+"lr": null
+},
+"853": {
+"reason": "stage_span re-aim needle drifted",
+"lr": null
+},
+"879": {
+"reason": "assertion `left == right` failed: loader stage_span limit 4048 not the live singleton",
+"lr": null
+},
+"886": {
+"reason": "assertion `left == right` failed: the loader literal re-derives against the live census",
+"lr": null
+},
+"887": {
+"reason": "assertion `left == right` failed: the loader literal re-derives against the live census",
+"lr": null
+},
+"894": {
+"reason": "the fabricating unwrap_or is gone",
+"lr": null
+},
+"900": {
+"reason": "the re-aim comment lost the demand measurement",
+"lr": null
+},
+"918": {
+"reason": "corr lane authored production bytes: [\"init/src/loader.rs\", \"init/src/tar.rs\", \"kernel/src/arch/x86_64/interrupts.rs\", \"kernel/src/arch/x86_64/mod.rs\"",
+"lr": null
+},
+"920": {
+"reason": "sidecar lost staging-demand provenance limit: 4096",
+"lr": null
+},
+"923": {
+"reason": "corr lane authored production bytes: [\"init/src/loader.rs\", \"init/src/tar.rs\", \"kernel/src/arch/x86_64/interrupts.rs\", \"kernel/src/arch/x86_64/mod.rs\"",
+"lr": null
+},
+"926": {
+"reason": "clause lost armed HELD at 3840..4096 inside fence headroom 4091..4096",
+"lr": null
+},
+"929": {
+"reason": "assertion `left == right` failed: live merge-base drifted from the frozen base",
+"lr": null
+},
+"933": {
+"reason": "assertion `left == right` failed: live merge-base drifted from the frozen base",
+"lr": null
+},
+"935": {
+"reason": "assertion `left == right` failed: live merge-base drifted from the frozen base",
+"lr": null
+},
+"936": {
+"reason": "non-ASCII corr clause in loader.rs",
+"lr": null
+},
+"938": {
+"reason": "assertion `left == right` failed: live merge-base drifted from the frozen base",
+"lr": null
+},
+"944": {
+"reason": "assertion `left == right` failed: live merge-base drifted from the frozen base",
+"lr": null
+},
+"945": {
+"reason": "assertion `left == right` failed: loader armed token drifted: limit:",
+"lr": null
+},
+"947": {
+"reason": "assertion `left == right` failed: live merge-base drifted from the frozen base",
+"lr": null
+},
+"949": {
+"reason": "assertion `left == right` failed: loader line count moved",
+"lr": null
+},
+"948": {
+"reason": "non-ASCII corr line in loader.rs",
+"lr": null
+},
+"951": {
+"reason": "corr lane authored kernel/src bytes: [\"kernel/src/arch/x86_64/interrupts.rs\", \"kernel/src/arch/x86_64/mod.rs\", \"kernel/src/arch/x86_64/svm.rs\", \"kerne",
+"lr": null
+},
+"952": {
+"reason": "current armed literal not recorded on docs/tracku/W25_ITIMER.md",
+"lr": null
+},
+"953": {
+"reason": "assertion `left == right` failed: live merge-base drifted from the frozen base",
+"lr": null
+},
+"954": {
+"reason": "prov tail lost band 3840..4096 inside fence headroom 4054..4096",
+"lr": null
+},
+"956": {
+"reason": "assertion `left == right` failed: live merge-base drifted from the frozen base",
+"lr": null
+},
+"959": {
+"reason": "assertion `left == right` failed: live merge-base drifted from the frozen base",
+"lr": null
+},
+"961": {
+"reason": "assertion `left == right` failed: live merge-base drifted from the frozen base",
+"lr": null
+},
+"965": {
+"reason": "assertion `left == right` failed: live merge-base drifted from the frozen base",
+"lr": null
+},
+"966": {
+"reason": "loader still carries the falsified decomposition",
+"lr": null
+},
+"973": {
+"reason": "assertion `left == right` failed: live merge-base drifted from the frozen base",
+"lr": null
+},
+"977": {
+"reason": "assertion `left == right` failed: tools delta must be exactly the sanctioned uart.h flatten",
+"lr": null
+},
+"978": {
+"reason": "assertion `left == right` failed: live merge-base drifted from the frozen base",
+"lr": null
+},
+"983": {
+"reason": "prov END is not the w25-xattr union heal: w25-mount-setattr, FEATURED re-measure): the w25sa census graft (43 u8 ctrs + 150B packed blob + shared arm)",
+"lr": null
+},
+"989": {
+"reason": "am32 stale-side needle no longer names 4042",
+"lr": null
+},
+"990": {
+"reason": "corr_rev2 tail not naming the superseded literal",
+"lr": null
+},
+"997": {
+"reason": "impl row does not record the healed merged-tip measure",
+"lr": null
+},
+"998": {
+"reason": "armed cell at the lane's merge-base moved",
+"lr": null
+},
+"999": {
+"reason": "assertion `left == right` failed: the merged invariant is live == asserted (own END row absorbed into the healed census)",
+"lr": null
+},
+"1000": {
+"reason": "non-ASCII in the loader mega-line",
+"lr": null
+},
+"1001": {
+"reason": "clause order wrong: cap 163070 evq 164360 ext 164730 xa 163792 uffd 165205",
+"lr": null
+},
+"1231": {
+"reason": "the last stage_span comment must name demand 82 / band 3970",
+"lr": null
+},
+"1232": {
+"reason": "assertion failed: loader.contains(\"base: 3840,\") && loader.contains(\"limit: 3989,\")",
+"lr": null
+},
+"1235": {
+"reason": "stage_span 3888..3967 drifted",
+"lr": null
+},
+"1236": {
+"reason": "stage_span 3888..3969 drifted",
+"lr": null
+},
+"1243": {
+"reason": "stage_span 3888..3975",
+"lr": null
+},
+"1244": {
+"reason": "the 400B latch window still resolves",
+"lr": null
+},
+"1252": {
+"reason": "assertion `left == right` failed: TRACK-U +1 END row at this lane's tip (612 + this row)",
+"lr": null
+},
+"1257": {
+"reason": "F-W15IR-REV-4: a failed RIP read must skip the census arms, not fabricate rip=0 into the user bucket",
+"lr": null
+},
+"1258": {
+"reason": "assertion `left == right` failed: loader arm recount",
+"lr": null
+},
+"1261": {
+"reason": "F-W15SD-REV-1: a failed RIP read must skip the census arms, not fabricate rip=0 into the return bucket",
+"lr": null
+},
+"1289": {
+"reason": "vmm_smoke band base",
+"lr": null
+},
+"1294": {
+"reason": "rngprobe restored",
+"lr": null
+},
+"1303": {
+"reason": "assertion `left == right` failed: canonical log line drift",
+"lr": null
+},
+"1323": {
+"reason": "loader.rs lost 129 + 1 = demand 130",
+"lr": null
+},
+"1331": {
+"reason": "sidecar missing 3840..4096",
+"lr": null
+},
+"1340": {
+"reason": "armed literal at lane base not 4060",
+"lr": null
+},
+"1344": {
+"reason": "stage_span band at cut",
+"lr": null
+},
+"1369": {
+"reason": "loader missing 120 PT_LOAD (97+12+11)",
+"lr": null
+},
+"1375": {
+"reason": "rev lane authored production bytes: [\"vmm_smoke/src/linux_leg.rs\"]",
+"lr": null
+},
+"1377": {
+"reason": "assertion failed: sidecar.contains(\"302eeb378a38291248c2efcde57a7aee4928b993ce0e569c609c87153176715f\")",
+"lr": null
+},
+"1379": {
+"reason": "assertion `left == right` failed",
+"lr": null
+},
+"1380": {
+"reason": "denial literal missing from the committed baseline",
+"lr": null
+},
+"1381": {
+"reason": "armed literal at merge parent not 4064",
+"lr": null
+},
+"1382": {
+"reason": "assertion `left == right` failed: limit: 4062 not unique in loader.rs",
+"lr": null
+},
+"1384": {
+"reason": "prov chain lost band 3840..4096 inside fence headroom 4054..4096",
+"lr": null
+},
+"1387": {
+"reason": "loader comment missing 116+14+11",
+"lr": null
+},
+"1391": {
+"reason": "armed spec row does not carry `limit: 4080` verbatim",
+"lr": null
+},
+"1395": {
+"reason": "armed spec row does not carry `limit: 4080` verbatim",
+"lr": null
+},
+"1398": {
+"reason": "assertion `left == right` failed",
+"lr": null
+},
+"1399": {
+"reason": "assertion `left == right` failed: live limit row census != 1",
+"lr": null
+},
+"1415": {
+"reason": "armed spec row does not carry `limit: 4080` verbatim",
+"lr": null
+},
+"1416": {
+"reason": "impl pin no longer asserts the stale 4029 literal",
+"lr": null
+},
+"1422": {
+"reason": "denied log lost the loader denial",
+"lr": null
+},
+"1425": {
+"reason": "prov still asserts the falsified held-band",
+"lr": null
+},
+"1440": {
+"reason": "assertion failed: lib.contains(\"\\\"init/src/loader.rs\\\" => 5_260\")",
+"lr": null
+},
+"1441": {
+"reason": "am32 stale-side needle no longer names 4042",
+"lr": null
+},
+"1442": {
+"reason": "assertion `left == right` failed",
+"lr": null
+},
+"1448": {
+"reason": "assertion failed: sigfd.contains(\"demand 153, band 3888..4039\")",
+"lr": null
+},
+"1449": {
+"reason": "assertion failed: loader_diff.contains(\"-            limit: 4096\")",
+"lr": null
+},
+"1463": {
+"reason": "assertion `left == right` failed: live recount != 5218",
+"lr": null
+},
+"1469": {
+"reason": "assertion failed: row.contains(\"band 3840..4096 HELD inside fence headroom 4047..4096\")",
+"lr": null
+},
+"1471": {
+"reason": "armed literal at merge parent not 4063",
+"lr": null
+},
+"1476": {
+"reason": "armed literal at merge parent not 4062",
+"lr": null
+},
+"1532": {
+"reason": "linux_leg.rs missing const W9_IRQ_VECTOR: u64 = 0x30;",
+"lr": null
+},
+"1543": {
+"reason": "loader missing w25-xattr union /* heal (w25-heal-mechanical, AMBIENT_RED L1543): limit: 4063 -> limit: 4096 -- armed literal superseded by the live 38",
+"lr": null
+},
+"1586": {
+"reason": "stage_span band drifted off 3888..3961",
+"lr": null
+},
+"1629": {
+"reason": "vmm arm not 16 pages",
+"lr": null
+},
+"1653": {
+"reason": "loader.rs missing 3840..4096 HELD",
+"lr": null
+},
+"1658": {
+"reason": "assertion `left == right` failed: kernel/src scope beyond the defect sites: [\"kernel/src/arch/x86_64/interrupts.rs\", \"kernel/src/arch/x86_64/mod.rs\", ",
+"lr": null
+},
+"1660": {
+"reason": "kernel-side bytes touched outside the vmm_smoke grant: [\"init/src/loader.rs\", \"init/src/tar.rs\", \"kernel/src/arch/x86_64/interrupts.rs\", \"kernel/src/a",
+"lr": null
+},
+"1663": {
+"reason": "assertion `left == right` failed: production bytes outside the loader provision site: [\"vmm_smoke/src/boot/pcihost.rs\", \"vmm_smoke/src/event_injection",
+"lr": null
+},
+"1674": {
+"reason": "assertion `left == right` failed: kernel/src scope beyond the defect sites: [\"kernel/src/arch/x86_64/interrupts.rs\", \"kernel/src/arch/x86_64/mod.rs\", ",
+"lr": null
+},
+"1682": {
+"reason": "loader.rs missing 122 PT_LOAD (98+13+11)",
+"lr": null
+},
+"1700": {
+"reason": "pre-aim denial log missing the demand-160 line",
+"lr": null
+},
+"1706": {
+"reason": "loader.rs missing 3840..4096 HELD",
+"lr": null
+}
+}

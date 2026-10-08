@@ -61,10 +61,7 @@ mod tests {
     #[test]
     fn report_verdict_and_findings_filed() {
         let rep = read_anchor(REPORT);
-        assert!(
-            rep.contains("0c/0M/3m/2n"),
-            "REVIEW-WAVE4 verdict drifted"
-        );
+        assert!(rep.contains("0c/0M/3m/2n"), "REVIEW-WAVE4 verdict drifted");
         for needle in [
             "m-WAVE4-1",
             "m-WAVE4-2",
@@ -98,8 +95,7 @@ mod tests {
             .map(|i| drain + i)
             .expect("DONE check lost");
         assert!(
-            bad_sid < unarmed
-                || (unarmed < bad_sid && bad_sid < done) /* Re-aim (a-wave4-corr): m-WAVE4-1 fixed — the classify sits INSIDE the !armed gate, before DONE; armed-window words stay payload verbatim */,
+            bad_sid < unarmed || (unarmed < bad_sid && bad_sid < done), /* Re-aim (a-wave4-corr): m-WAVE4-1 fixed — the classify sits INSIDE the !armed gate, before DONE; armed-window words stay payload verbatim */
             "BAD_SID classify ordering drifted — re-derive m-WAVE4-1"
         );
         // The armed-window contract it trades against stays quoted.
@@ -125,12 +121,14 @@ mod tests {
             "start <= COM1_PORT_LAST && end >= COM1_PORT_FIRST",
         ] {
             assert!(
-            ser.contains(needle) /* Re-aim (succ-table): exact at merged truth via the central table */, "cover test drifted — re-derive m-WAVE4-2: {needle}");
+                ser.contains(needle), /* Re-aim (succ-table): exact at merged truth via the central table */
+                "cover test drifted — re-derive m-WAVE4-2: {needle}"
+            );
         }
         // The poll consults each Some((start,end)) range individually.
         let f = flat(&ser);
         assert!(
-            f.contains(".any(|&(start,end)|ioport_range_intersects_com1(start,end))") /* Re-aim (succ-table): exact at merged truth via the central table */,
+            f.contains(".any(|&(start,end)|ioport_range_intersects_com1(start,end))"), /* Re-aim (succ-table): exact at merged truth via the central table */
             "poll scan no longer per-range — re-derive m-WAVE4-2"
         );
     }
@@ -141,9 +139,7 @@ mod tests {
     #[test]
     fn finding_m_wave4_3_probe_applies_scratch_priority() {
         let modrs = read_anchor(MODRS);
-        let bind_arm = modrs
-            .find("SYS_TCB_BIND_THREAD =>")
-            .expect("bind arm lost");
+        let bind_arm = modrs.find("SYS_TCB_BIND_THREAD =>").expect("bind arm lost");
         // The arm's success path forwards the bound object's priority
         // into set_thread_priority on the probed target.
         let arm_end = modrs[bind_arm..]
@@ -156,7 +152,7 @@ mod tests {
             "set_thread_priority(target_idx,priority,Some(bound_gen),)",
         ] {
             assert!(
-            arm.contains(needle) /* Re-aim (succ-table): exact at merged truth via the central table */,
+                arm.contains(needle), /* Re-aim (succ-table): exact at merged truth via the central table */
                 "bind priority-apply drifted — re-derive m-WAVE4-3: {needle}"
             );
         }
@@ -170,7 +166,8 @@ mod tests {
         // sites + 1 doc-comment citation.
         let reg = read_anchor(REGISTRY);
         assert_eq!(
-            reg.matches("tcb_bind_thread(REGISTRY_PROBE_TCB_SLOT").count(),
+            reg.matches("tcb_bind_thread(REGISTRY_PROBE_TCB_SLOT")
+                .count(),
             6,
             "probe call-site census drifted — re-derive m-WAVE4-3"
         ); // Re-aim (registry-lease): +1 — the notify arm's death re-probe
@@ -186,7 +183,7 @@ mod tests {
             "emergency_write_str(\"\\n[uart] claimed by \")",
         ] {
             assert!(
-            ser.contains(needle) /* Re-aim (succ-table): exact at merged truth via the central table */ /* Re-aim (a-wave4-corr) */ /* Re-aim (a-wave4-corr) */ /* Re-aim (a-wave4-corr) */ /* Re-aim (a-wave4-corr) */ /* Re-aim (merge class-rrc) */,
+                ser.contains(needle), /* Re-aim (succ-table): exact at merged truth via the central table */ /* Re-aim (a-wave4-corr) */ /* Re-aim (a-wave4-corr) */ /* Re-aim (a-wave4-corr) */ /* Re-aim (a-wave4-corr) */ /* Re-aim (merge class-rrc) */
                 "marker shape drifted — re-derive n-WAVE4-1: {needle}"
             );
         }
@@ -251,11 +248,11 @@ mod tests {
         assert_eq!(
             total,
             /* Re-aim (wave4-r2-corr): W4CR-1 closed — the merge-5034c8e9
-               loss is restored: mod.rs 4 (ENABLE arm + recompute
-               post-hold exit + both self-test sites) + sched/mod.rs 1
-               (probe set_cspace) + scheduler.rs 2 = 7 total; the
-               r_u4::hook_site_census pin asserts every live writer
-               reaches a poll mechanically. */
+            loss is restored: mod.rs 4 (ENABLE arm + recompute
+            post-hold exit + both self-test sites) + sched/mod.rs 1
+            (probe set_cspace) + scheduler.rs 2 = 7 total; the
+            r_u4::hook_site_census pin asserts every live writer
+            reaches a poll mechanically. */
             7,
             "uart_claim_poll site census drifted"
         );
@@ -267,8 +264,7 @@ mod tests {
             "pub fn dump_held_ring()",
             "[uart] released, ",
         ] {
-            assert!(
-            ser.contains(needle), "serial.rs gate lost {needle}");
+            assert!(ser.contains(needle), "serial.rs gate lost {needle}");
         }
     }
 
@@ -289,7 +285,9 @@ mod tests {
         }
         // release frees the deposit then swap-removes the row
         // (manual: tail row copied over i, count decremented).
-        let rel = reg.find("fn release(&mut self, i: usize)").expect("release lost");
+        let rel = reg
+            .find("fn release(&mut self, i: usize)")
+            .expect("release lost");
         let body = flat(&reg[rel..rel + 1200]);
         for needle in [
             "cnode_revoke".to_string(),
@@ -316,10 +314,7 @@ mod tests {
             assert!(dd.contains(needle), "ddenv lost {needle}");
         }
         let space = read_anchor(SPACE);
-        for needle in [
-            "ddenv::CLAIM_IOMEM_MINT_BUDGET",
-            "ddenv::window_mintable",
-        ] {
+        for needle in ["ddenv::CLAIM_IOMEM_MINT_BUDGET", "ddenv::window_mintable"] {
             assert!(space.contains(needle), "space.rs lost {needle}");
         }
         let inv = read_anchor(INVENTORY);
@@ -342,7 +337,7 @@ mod tests {
         assert!(
             last_mod.trim() == "pub mod r_wave4_rev;" || last_mod.trim() == "pub mod r_u37;" || last_mod.trim() == "pub mod r_u38;" || last_mod.trim() == "pub mod r_g26;" || last_mod.trim() == "pub mod r_g27;" /* Re-aim (merge g27) */ /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */  || last_mod.trim() == "pub mod r_g27;" /* Re-aim (g27) */ || last_mod.trim() == "pub mod r_u39;" /* Re-aim (u39) */ || last_mod.trim() == "pub mod r_wave5_rev;" /* Re-aim (wave5-rev) */ || last_mod.trim() == "pub mod r_vfscore_corr;" /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last_mod.trim() == "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */ || crate::successor_admits(last_mod.trim()) /* Re-aim (merge class-rrc) */ || last_mod.trim() == "pub mod r_wave5_corr;" || last_mod.trim() == "pub mod r_vfscore_rev1;" || last_mod.trim() == "pub mod r_g27;" /* Re-aim (g27) */ ,
+                || last_mod.trim() == "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */ || crate::successor_admits(last_mod.trim()) /* Re-aim (merge class-rrc) */ || last_mod.trim() == "pub mod r_wave5_corr;" || last_mod.trim() == "pub mod r_vfscore_rev1;" || last_mod.trim() == "pub mod r_g27;", /* Re-aim (g27) */
             "r_wave4_rev is not the last mod in lib.rs"
         );
         let tracker = read_anchor(TRACKER);
@@ -357,7 +352,7 @@ mod tests {
         assert!(
             last_row.starts_with("| wave-4-rev |") || last_row.starts_with("| U37 |") || last_row.starts_with("| U38 |") || last_row.starts_with("| U38 |") || last_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u38) */  || last_row.starts_with("| G27 |") /* Re-aim (g27) */ || last_row. starts_with("| U39 |") /* Re-aim (u39) */ || last_row.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ /* Re-aim (u37) */ || last_row.starts_with("| a-vfscore-corr |") /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last_row.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */ || crate::successor_admits(last_row) /* Re-aim (merge class-rrc) */,
+                || last_row.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */ || crate::successor_admits(last_row), /* Re-aim (merge class-rrc) */
             "wave-4-rev is not the U-ledger END row — got {last_row:.60}"
         );
         let sidecar = read_anchor(SIDECAR);

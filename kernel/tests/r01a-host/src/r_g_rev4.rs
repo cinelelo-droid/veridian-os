@@ -176,14 +176,14 @@ mod tests {
         }
         // The dirent row shape the census hole keys on.
         let tf = flat(&read_anchor(TMPFS));
-        for needle in [
-            "D3_VFS_DIRENT_WORDS",
-            "TMPFS_MAX_FILES:usize=8",
-        ] {
+        for needle in ["D3_VFS_DIRENT_WORDS", "TMPFS_MAX_FILES:usize=8"] {
             assert!(tf.contains(needle), "tmpfs dirent/bound `{needle}` gone");
         }
         let d3 = flat(&read_anchor(D3_CONTRACT));
-        assert!(d3.contains("D3_VFS_DIRENT_WORDS:usize=6"), "dirent width moved");
+        assert!(
+            d3.contains("D3_VFS_DIRENT_WORDS:usize=6"),
+            "dirent width moved"
+        );
     }
 
     /// (axis 4) `refused wire-ambiguity` is one shared helper emitting
@@ -356,12 +356,12 @@ mod tests {
         let ledger = g_ledger();
         let mut rows: Vec<&str> = ledger
             .lines()
-            .filter(|l| l.starts_with("| ") && !l.contains("Step |") )
+            .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
         let rev4 = rows
             .iter()
-            .find(|l| l.starts_with("| G-rev-4 |") )
+            .find(|l| l.starts_with("| G-rev-4 |"))
             .copied()
             .expect("ledger missing the G-rev-4 row");
         for needle in [
@@ -378,7 +378,7 @@ mod tests {
         // Immediate neighbors: a-g1-corr before, a-g4-corr after.
         let idx = rows
             .iter()
-            .position(|l| l.starts_with("| G-rev-4 |") )
+            .position(|l| l.starts_with("| G-rev-4 |"))
             .unwrap();
         assert!(
             rows[idx - 1].starts_with("| a-g1-corr |") ||
@@ -399,13 +399,14 @@ mod tests {
                 rows[idx - 1].starts_with("| U34 |") ||
                 rows[idx - 1].starts_with("| U35 |") ||
                 rows[idx - 1].starts_with("| G23 |") /* Re-aim (g23) */ || rows[idx - 1].starts_with("| G24 |") /* Re-aim (g24) */ || rows[idx - 1].starts_with("| G26 |") /* Re-aim (g26) */ || rows[idx - 1].starts_with("| G27 |") /* Re-aim (g27) */ 
-                || rows[idx - 1].starts_with("| g22-r2-corr |") || rows[idx - 1].starts_with("| U36 |") || rows[idx - 1].starts_with("| G24 |") || rows[idx - 1].starts_with("| G26 |") /* Re-aim (g26) */ || rows[idx - 1].starts_with("| G27 |") /* Re-aim (g27) */ ,  // Re-aim (u36) /* Re-aim (g24) */
+                || rows[idx - 1].starts_with("| g22-r2-corr |") || rows[idx - 1].starts_with("| U36 |") || rows[idx - 1].starts_with("| G24 |") || rows[idx - 1].starts_with("| G26 |") /* Re-aim (g26) */ || rows[idx - 1].starts_with("| G27 |"), /* Re-aim (g27) */
+            // Re-aim (u36) /* Re-aim (g24) */
             // Re-aim (g22-r2-corr): the g22 corrective's row lands at END.
             "the row before G-rev-4 is `{}`, expected `| a-g1-corr |`",
             rows[idx - 1]
         );
         assert!(
-            rows[idx + 1].starts_with("| a-g4-corr |")  ||             rows[idx + 1].starts_with("| G23") || rows[idx + 1].starts_with("| G24 |") /* Re-aim (g24) */ || rows[idx + 1].starts_with("| G26 |") /* Re-aim (g26) */ || rows[idx + 1].starts_with("| G27 |") /* Re-aim (g27) */ ,
+            rows[idx + 1].starts_with("| a-g4-corr |")  ||             rows[idx + 1].starts_with("| G23") || rows[idx + 1].starts_with("| G24 |") /* Re-aim (g24) */ || rows[idx + 1].starts_with("| G26 |") /* Re-aim (g26) */ || rows[idx + 1].starts_with("| G27 |"), /* Re-aim (g27) */
             "the row after G-rev-4 is `{}`, expected `| a-g4-corr |`",
             rows[idx + 1]
         );
@@ -437,7 +438,7 @@ mod tests {
         let ledger = g_ledger();
         let row = ledger
             .lines()
-            .find(|l| l.starts_with("| G-rev-4 |") )
+            .find(|l| l.starts_with("| G-rev-4 |"))
             .expect("ledger missing the G-rev-4 row");
         assert!(
             report.contains("0c/1M/1m/4n") && row.contains("0c/1M/1m/4n"),

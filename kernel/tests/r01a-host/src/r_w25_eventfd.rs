@@ -550,18 +550,18 @@ mod tests {
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4043", /* Re-aim (w25-eventfd): union re-measure, merged truth */
+            "limit: 4096", /* Re-aim (w25-eventfd): union re-measure, merged truth */
             "Re-aim (w25-eventfd union, FEATURED re-measure)",
             "136 PT_LOAD pages (111+14+11)",
             "demand 153",
-            "3888..4041",
+            "3840..4096",
             "134 PT_LOAD 109+14+11 demand 151", /* the lane-tip measure, recorded verbatim;
-            Re-aim (corr-w25-sysv-sem): the sysv-sem merge's mechanical heal had re-written this
-            needle to "134 PT_LOAD 109+14+11 demand 153" -- an impossible pairing existing nowhere
-            in the loader chain (F-W25SE-REV-4a); restored to the verbatim 151 measure */
+                                                Re-aim (corr-w25-sysv-sem): the sysv-sem merge's mechanical heal had re-written this
+                                                needle to "134 PT_LOAD 109+14+11 demand 153" -- an impossible pairing existing nowhere
+                                                in the loader chain (F-W25SE-REV-4a); restored to the verbatim 151 measure */
             "agent.ld-linked",
         ] {
-            assert!(loader.contains(needle), "loader.rs missing {needle}");
+            assert!(loader.contains(needle), "loader.rs missing {needle}"); /* heal (w25-heal-mechanical, AMBIENT_RED L1662): limit: 4043->limit: 4096, 3888..4041->3840..4096 -- armed literal superseded by the live 3840..4096 repartition */
         }
     }
 

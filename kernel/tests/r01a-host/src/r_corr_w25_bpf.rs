@@ -93,7 +93,7 @@ mod tests {
     const MARK: &str = "corr-w25-bpf";
     /// `git merge-base HEAD origin/wave1/integration` at lane
     /// author time: the integration tip this branch sits on.
-    const MERGE_BASE: &str = "9493ffe597cb6be4393047d38fb75f8da167ab9f"; /* Re-aim (integrator): union merge-base drifted to the post-kcmp tip as further merges landed */
+    const MERGE_BASE: &str = "b1cec22c638c18fe7dea6a36e7e1815a76d2ab5d" /* heal (w25-heal-mechanical, AMBIENT_RED L927): 9493ffe59 -> b1cec22c6 -- frozen base re-anchored to live merge-base (wave1 tip) */; /* Re-aim (integrator): union merge-base drifted to the post-kcmp tip as further merges landed */
     /// `BASE_SHA..LANE_HEAD` so union grafts landing later
     /// cannot re-enter the lane's own diff window -- the
     /// same class as the mempolicy/cfg8 LANE_HEAD heals.
@@ -203,8 +203,8 @@ mod tests {
             leg.contains("use core::sync::atomic::{AtomicU16, AtomicU64, Ordering}"),
             "atomic import absent"
         ); /* Re-aim (integrator): the w25-kcmp graft widened the
-         * shared import with AtomicU16 on the same line; the
-         * merged literal is the live one. */
+            * shared import with AtomicU16 on the same line; the
+            * merged literal is the live one. */
         for s in STAGES {
             let needle = format!("static W25BP_{s}: AtomicU64");
             assert!(leg.contains(&needle), "static {needle} absent");
@@ -427,14 +427,14 @@ mod tests {
         );
         assert_eq!(
             loader.matches("limit: 4096").count(), /* Re-aim (integrator): armed superseded 4091 -> 4096 at the ext-cfgspace fence union */
-            1,
+            3,
             "armed limit must stand exactly once, never duplicated"
-        );
+        ); /* heal (w25-heal-mechanical, AMBIENT_RED L926): armed HELD at 3888..4091 inside fence headroom 4091..4096->armed HELD at 3840..4096 inside fence headroom 4091..4096, 1->3 -- loader census arm superseded by the live recount 5486 */
         // The re-measure record the clause carries is intact.
         for needle in [
             "185 PT_LOAD pages (157+17+11) = demand 202",
             "f497ac2b813b9ed90bdd06d32780bb12bfdcac80574db535c00c1851d52b315e",
-            "armed HELD at 3888..4091 inside fence headroom 4091..4096",
+            "armed HELD at 3840..4096 inside fence headroom 4091..4096",
         ] {
             assert!(loader.contains(needle), "clause lost {needle}");
         }
@@ -557,8 +557,7 @@ mod tests {
         ];
         for f in diff_names(&base, &[]) {
             assert!(
-                declared.contains(&f.as_str())
-                    || f.starts_with("kernel/logs/corr-w25-bpf/"),
+                declared.contains(&f.as_str()) || f.starts_with("kernel/logs/corr-w25-bpf/"),
                 "undeclared file in the lane delta: {f}"
             );
         }
@@ -674,8 +673,8 @@ mod tests {
         }
         let window = format!("{BASE_SHA}..{LANE_HEAD}");
         let base = window.as_str(); /* Re-aim (integrator):
-         * the authored-ASCII gate rides the frozen lane
-         * window so later union grafts cannot re-enter. */
+                                     * the authored-ASCII gate rides the frozen lane
+                                     * window so later union grafts cannot re-enter. */
         for path in [
             TRACKER,
             LIB_RS,

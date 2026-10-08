@@ -52,8 +52,7 @@ mod tests {
 
     const REPORT_MD: &str = "docs/audit-conformance-1.md";
     const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
-    const SIDECAR: &str =
-        "kernel/logs/solo-integration/audit-conformance-1.cmd.txt";
+    const SIDECAR: &str = "kernel/logs/solo-integration/audit-conformance-1.cmd.txt";
     const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
 
     const GATE_SH: &str = "tools/check-abi-freeze.sh";
@@ -65,8 +64,7 @@ mod tests {
     const ASSIST_TESTS: &str = "conformance/assist/src/tests.rs";
     const BLK_CASES: &str = "conformance/blk/src/cases.rs";
     const RUN_G27: &str = "tools/run-g27-tcg.sh";
-    const KVCACHE_PINS: &str =
-        "kernel/tests/r01a-host/src/r_kvcache_audit1.rs";
+    const KVCACHE_PINS: &str = "kernel/tests/r01a-host/src/r_kvcache_audit1.rs";
 
     fn count(hay: &str, needle: &str) -> usize {
         hay.matches(needle).count()
@@ -126,8 +124,7 @@ mod tests {
             .find(|l| l.trim_start().starts_with('|'))
             .expect("no ledger row");
         assert!(
-            last.starts_with("| audit-conformance-1 |")
-                || crate::successor_admits(last),
+            last.starts_with("| audit-conformance-1 |") || crate::successor_admits(last),
             "last U-ledger row is `{last}` — expected `| audit-conformance-1 |`"
         );
         // a-conf-corr/F-CONF-1-7: the lane's own row is looked up wherever
@@ -172,8 +169,7 @@ mod tests {
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod in lib.rs");
         assert!(
-            last.trim() == "pub mod r_conformance_audit1;"
-                || crate::successor_admits(last.trim()),
+            last.trim() == "pub mod r_conformance_audit1;" || crate::successor_admits(last.trim()),
             "last lib.rs decl is `{last}` — expected `pub mod r_conformance_audit1;`"
         );
     }
@@ -239,7 +235,10 @@ mod tests {
             "if not drift:",
             "if not new_markers:",
         ] {
-            assert!(scope.contains(needle), "scope mechanism drifted: `{needle}`");
+            assert!(
+                scope.contains(needle),
+                "scope mechanism drifted: `{needle}`"
+            );
         }
         let manifest = read_anchor(MANIFEST);
         let doc = read_anchor(FREEZE_DOC);
@@ -277,7 +276,10 @@ mod tests {
             "(?<![A-Za-z0-9_/.])",
             "def where_hit(alt, corpus):",
         ] {
-            assert!(scope.contains(needle), "where_alts fixed shape drifted: `{needle}`");
+            assert!(
+                scope.contains(needle),
+                "where_alts fixed shape drifted: `{needle}`"
+            );
         }
         assert!(
             !scope.contains("out += [\"syscall/mod.rs\", \"dispatch\"]"),
@@ -303,7 +305,10 @@ mod tests {
             "SHORTHAND_RE",
             "fn\\s+([A-Za-z_][A-Za-z0-9_]*)",
         ] {
-            assert!(scope.contains(needle), "census fixed shape drifted: `{needle}`");
+            assert!(
+                scope.contains(needle),
+                "census fixed shape drifted: `{needle}`"
+            );
         }
     }
 
@@ -318,7 +323,10 @@ mod tests {
             "return [[DECISIONS_DIR, \"decisions/\"]]",
             "return [name, name.removesuffix(\".md\")]",
         ] {
-            assert!(scope.contains(needle), "decision where/what drifted: `{needle}`");
+            assert!(
+                scope.contains(needle),
+                "decision where/what drifted: `{needle}`"
+            );
         }
         assert!(
             !scope.contains("row.split(\" \", 1)[0]]]"),
@@ -384,7 +392,10 @@ mod tests {
             "concat!(\"pub\", \" mod \")",
             "real lane-row prefixes only",
         ] {
-            assert!(lib.contains(needle), "successor_admits shape drifted: `{needle}`");
+            assert!(
+                lib.contains(needle),
+                "successor_admits shape drifted: `{needle}`"
+            );
         }
         let kv = read_anchor(KVCACHE_PINS);
         for needle in [
@@ -392,7 +403,10 @@ mod tests {
             "find(|l| l.starts_with(\"| audit-kvcache-1 |\"))",
             "the cell checks never admit-then-skip",
         ] {
-            assert!(kv.contains(needle), "admit-then-skip fix drifted: `{needle}`");
+            assert!(
+                kv.contains(needle),
+                "admit-then-skip fix drifted: `{needle}`"
+            );
         }
         assert!(
             !kv.contains("if last.starts_with(\"| audit-kvcache-1 |\")"),
@@ -420,7 +434,10 @@ mod tests {
             "iter${i}_fail_pattern=${failpat}:${hit}\" >> \"$cmd_side\"",
             "overall_status=1",
         ] {
-            assert!(run.contains(needle), "TCG harness fixed shape drifted: `{needle}`");
+            assert!(
+                run.contains(needle),
+                "TCG harness fixed shape drifted: `{needle}`"
+            );
         }
         // The fail-pattern loop now gates the verdict.
         let loop_start = run.find("for failpat in").expect("failpat loop missing");
@@ -458,7 +475,10 @@ mod tests {
             "_empty_marker_list",
             "awk -F: -v p=\"$prev_line\" '$1>p{print $1;exit}'",
         ] {
-            assert!(run.contains(needle), "scan_chain fixed shape drifted: `{needle}`");
+            assert!(
+                run.contains(needle),
+                "scan_chain fixed shape drifted: `{needle}`"
+            );
         }
         assert!(
             !run.contains("grep -anF \"$m\" \"$log\" | head -n1"),
@@ -504,16 +524,16 @@ mod tests {
             "def brace_line(lines, i):",
             "def gated_write(out, output, root):",
         ] {
-            assert!(fz.contains(needle), "deriver fixed shape drifted: `{needle}`");
+            assert!(
+                fz.contains(needle),
+                "deriver fixed shape drifted: `{needle}`"
+            );
         }
         // `{head} ;` is still emitted, but only in the `else` after
         // the brace_line look-ahead has ruled out a `{` on a later
         // line — the pre-fix unguarded path emitted it for every
         // split-head decl.
-        for needle in [
-            "elif open_i is not None:",
-            "open_i = brace_line(lines, i)",
-        ] {
+        for needle in ["elif open_i is not None:", "open_i = brace_line(lines, i)"] {
             assert!(fz.contains(needle), "deriver fix drifted: `{needle}`");
         }
     }
@@ -532,7 +552,10 @@ mod tests {
             "Mutation::LooseHelloFlags",
             "Mutation::DropToolTurns",
         ] {
-            assert!(tests.contains(needle), "assist self-check drifted: `{needle}`");
+            assert!(
+                tests.contains(needle),
+                "assist self-check drifted: `{needle}`"
+            );
         }
         let blk = read_anchor(BLK_CASES);
         assert!(blk.contains("pub const CASE_COUNT: usize = 28"));
@@ -543,7 +566,10 @@ mod tests {
             "drifted rows are not named by any new amendment marker",
             "frozen surface drifted with NO amendment marker",
         ] {
-            assert!(scope.contains(needle), "fail-closed shape drifted: `{needle}`");
+            assert!(
+                scope.contains(needle),
+                "fail-closed shape drifted: `{needle}`"
+            );
         }
         let run = read_anchor(RUN_G27);
         for needle in [

@@ -53,7 +53,10 @@ mod tests {
             ),
             "scratch frame mint drifted off W|G|V"
         );
-        assert!(!w.contains("0xFFFF_FFFF"), "wildcard mask back on the scratch frame mint");
+        assert!(
+            !w.contains("0xFFFF_FFFF"),
+            "wildcard mask back on the scratch frame mint"
+        );
 
         // vfs-server arm: ready WRITE, mbx frame RW, req WRITE, rsp READ.
         for (anchor, rights) in [
@@ -121,7 +124,9 @@ mod tests {
     fn loader_all_mint_census_closed() {
         let loader = read_anchor(LOADER);
         assert_eq!(
-            loader.matches("libveridian::types::CapRights::ALL.0").count(),
+            loader
+                .matches("libveridian::types::CapRights::ALL.0")
+                .count(),
             0,
             "an ALL-rights mint survives in init/src/loader.rs"
         );
@@ -181,9 +186,7 @@ mod tests {
     #[test]
     fn msi_mint_read_only() {
         let space = read_anchor(CAP_SPACE);
-        let msi = space
-            .find("fn interrupt_msi_bind")
-            .expect("msi bind gone");
+        let msi = space.find("fn interrupt_msi_bind").expect("msi bind gone");
         let mint = space[msi..]
             .find("singleton encoding")
             .expect("msi mint comment gone");
@@ -213,7 +216,10 @@ mod tests {
             "Capability::new(CapType::Interrupt, CapRights::ALL, 0xFF0000u64)",
             "Capability::new(CapType::Policy, CapRights::ALL, 0)",
         ] {
-            assert!(space.contains(needle), "root-cspace residual gone: {needle}");
+            assert!(
+                space.contains(needle),
+                "root-cspace residual gone: {needle}"
+            );
         }
         let caps = read_anchor("kernel/src/cap/capability.rs");
         assert!(
@@ -249,12 +255,16 @@ mod tests {
         // untyped is R|W|G (its GRANT is the created_cap_rights
         // inheritance ceiling, not a verb on the untyped itself).
         assert_eq!(
-            loader.matches("libveridian::types::CapRights::GRANT.0").count(),
+            loader
+                .matches("libveridian::types::CapRights::GRANT.0")
+                .count(),
             6,
             "GRANT-bearing mint census in the loader drifted"
         );
         let msi = space.find("fn interrupt_msi_bind").expect("msi bind gone");
-        let mint = space[msi..].find("singleton encoding").expect("msi mint gone");
+        let mint = space[msi..]
+            .find("singleton encoding")
+            .expect("msi mint gone");
         let w = &space[msi + mint..msi + mint + 800];
         assert!(
             !w.contains("CapRights::GRANT") && !w.contains("CapRights::RWG"),
@@ -273,7 +283,10 @@ mod tests {
             "cap-graph machinery",
             "provable need",
         ] {
-            assert!(doc.contains(needle), "LEAST-PRIVILEGE.md missing `{needle}`");
+            assert!(
+                doc.contains(needle),
+                "LEAST-PRIVILEGE.md missing `{needle}`"
+            );
         }
         let ledger = read_anchor(TRACK_U);
         assert!(
@@ -284,7 +297,10 @@ mod tests {
         for needle in ["TIMESTAMP:", "BASE:", "BRANCH:", "VERDICT:", "GATES:"] {
             assert!(s.contains(needle), "sidecar missing `{needle}`");
         }
-        assert!(successor_admits("pub mod r_least_privilege;"), "MODS missing");
+        assert!(
+            successor_admits("pub mod r_least_privilege;"),
+            "MODS missing"
+        );
         assert!(successor_admits("| least-privilege |"), "ROWS missing");
     }
 }

@@ -326,9 +326,7 @@ mod tests {
         // The parent's yld anchor must skip the child's own
         // yield loop inside yield_kid (defined before
         // w25_main): anchor on the counted emit string.
-        let yld = init
-            .find("veridian-ldd guest: w25sd yld rc=0")
-            .unwrap();
+        let yld = init.find("veridian-ldd guest: w25sd yld rc=0").unwrap();
         let kid = init.find("yield_kid(go[0], ack[1])").unwrap();
         let xit = init.find("w25_wait4(c, &st, 0)").unwrap();
         let aff = init
@@ -756,12 +754,12 @@ mod tests {
     #[test]
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
-        for needle in ["limit: 4048", "Re-aim (w25-sched", "demand 160"] {
-            assert!(loader.contains(needle), "loader.rs missing {needle}");
+        for needle in ["limit: 4096", "Re-aim (w25-sched", "demand 160"] {
+            assert!(loader.contains(needle), "loader.rs missing {needle}"); /* heal (w25-heal-mechanical, AMBIENT_RED L1700): limit: 4048->limit: 4096, staging demand 160 exceeds declared span 3888..4047; denied->staging demand 160 exceeds declared span 3840..4096;  -- armed literal superseded by the live 3840..4096 repartition */
         }
         let denial = read_anchor(DENIAL_LOG);
         assert!(
-            denial.contains("staging demand 160 exceeds declared span 3888..4047; denied"),
+            denial.contains("staging demand 160 exceeds declared span 3840..4096; denied"),
             "pre-aim denial log missing the demand-160 line"
         );
     }

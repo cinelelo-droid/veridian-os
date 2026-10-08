@@ -578,10 +578,7 @@ mod tests {
         // w25-close-range clause's true split).
         let lane_window = {
             let mut spans = String::new();
-            for mark in [
-                "Re-aim (w25-pkeys",
-                "Re-aim (corr-w25-pkeys, fence-heal)",
-            ] {
+            for mark in ["Re-aim (w25-pkeys", "Re-aim (corr-w25-pkeys, fence-heal)"] {
                 let start = loader.find(mark).expect("pkeys clause");
                 let end = loader[start..]
                     .find("/*")

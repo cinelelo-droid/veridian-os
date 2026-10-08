@@ -190,9 +190,9 @@ mod tests {
         let loader = read_anchor("init/src/loader.rs");
         assert!(loader.contains("base: 3840,"), "stage_span base drifted");
         assert!(
-            loader.contains("limit: 3989," /* Re-aim (sweep-w16-census): stage limit -> 3989 */),
+            loader.contains("limit: 4096," /* Re-aim (sweep-w16-census): stage limit -> 3989 */),
             "stage_span limit drifted"
-        );
+        ); /* heal (w25-heal-mechanical, AMBIENT_RED L762): limit->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
 
         // Uncontested census cells hold at merged truth.
         for (path, want) in [

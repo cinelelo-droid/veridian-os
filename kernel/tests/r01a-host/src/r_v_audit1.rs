@@ -122,7 +122,9 @@ mod tests {
                 .unwrap_or_else(|| panic!("report missing finding {fid}"));
             let body = &report[start..];
             let end = body.find("\n#### ").map(|e| start + e).unwrap_or(
-                body.find("\n## C.").map(|e| start + e).unwrap_or(report.len()),
+                body.find("\n## C.")
+                    .map(|e| start + e)
+                    .unwrap_or(report.len()),
             );
             let entry = &report[start..end.min(report.len())];
             for field in [
@@ -203,7 +205,9 @@ mod tests {
         let loader = flat(&read_anchor(LOADER));
         assert!(
             loader
-                .matches("libveridian::types::CapRights::RW.0|libveridian::types::CapRights::GRANT.0,")
+                .matches(
+                    "libveridian::types::CapRights::RW.0|libveridian::types::CapRights::GRANT.0,"
+                )
                 .count()
                 >= 2,
             "the service-door/client-EP RW|GRANT mints changed"
@@ -236,8 +240,8 @@ mod tests {
         // the reply-leg deposit gates GRANT on them, then installs the
         // narrowed delivered copy.
         assert!(
-            ksys.contains("ipc_reply_deposit_and_commit(") &&
-            ksys.contains("msg.cap_transfer=caps;"),
+            ksys.contains("ipc_reply_deposit_and_commit(")
+                && ksys.contains("msg.cap_transfer=caps;"),
             "the reply arm's reply-leg deposit moved"
         );
         for needle in [
@@ -285,7 +289,8 @@ mod tests {
     fn a_v1_2_owns_fd_wrap_and_missing_bound() {
         let vfs = flat(&read_anchor(VFS_SERVER));
         assert_eq!(
-            vfs.matches("D3_VFS_MAX_FDSasu64||!sess.owns_fd(idx,out[5]+1)").count(),
+            vfs.matches("D3_VFS_MAX_FDSasu64||!sess.owns_fd(idx,out[5]+1)")
+                .count(),
             3,
             "vfs's fd-bound owns_fd arms moved (READ/READ_BULK/SEEK)"
         );
@@ -401,7 +406,10 @@ mod tests {
             "files[f].generation=files[f].generation.saturating_add(1);",
             "file.used&&file.generation==tf.generation",
         ] {
-            assert!(tmpfs.contains(needle), "tmpfs generation anchor `{needle}` moved");
+            assert!(
+                tmpfs.contains(needle),
+                "tmpfs generation anchor `{needle}` moved"
+            );
         }
         // Host model: 256 claims no longer realign a stale snapshot,
         // and the saturating counter can never wrap at all.
@@ -413,7 +421,11 @@ mod tests {
         assert_ne!(g, snap, "the u8-era realign-at-256 is gone");
         let mut sat = u32::MAX;
         sat = sat.saturating_add(1);
-        assert_eq!(sat, u32::MAX, "saturating never wraps — no stale snapshot can re-occur");
+        assert_eq!(
+            sat,
+            u32::MAX,
+            "saturating never wraps — no stale snapshot can re-occur"
+        );
     }
 
     /// A-V1-5 — the registry `register` path used to append
@@ -441,7 +453,9 @@ mod tests {
         // name refuses typed NAME_TAKEN before the cap check.
         // Re-aim (a-lo-corr): the consult is sweep-aware (probe_armed).
         assert!(
-            registry.contains("ifregistry.lookup(&req.name,probe_armed).is_some(){status=6;//NAME_TAKEN"),
+            registry.contains(
+                "ifregistry.lookup(&req.name,probe_armed).is_some(){status=6;//NAME_TAKEN"
+            ),
             "the NAME_TAKEN dedup gate moved"
         );
         assert!(
@@ -524,7 +538,10 @@ mod tests {
             "fnis_wire_formed(&self)->bool{",
             "core::str::from_utf8(&self.0[..len]).is_ok()",
         ] {
-            assert!(ipc.contains(needle), "ServiceName wire bound `{needle}` moved");
+            assert!(
+                ipc.contains(needle),
+                "ServiceName wire bound `{needle}` moved"
+            );
         }
         assert_eq!(
             ipc.matches("!name.is_wire_formed()").count(),
@@ -553,8 +570,14 @@ mod tests {
         let mut ay = [0u8; 32];
         ay[..3].copy_from_slice(b"a\0y");
         assert!(wire_ok(&a), "the padded designed name passes");
-        assert!(!wire_ok(&ax), "`a\\0x` refuses — the alias never reaches to_str");
-        assert!(!wire_ok(&ay), "`a\\0y` refuses — the alias never reaches to_str");
+        assert!(
+            !wire_ok(&ax),
+            "`a\\0x` refuses — the alias never reaches to_str"
+        );
+        assert!(
+            !wire_ok(&ay),
+            "`a\\0y` refuses — the alias never reaches to_str"
+        );
         let mut nonutf8 = [0u8; 32];
         nonutf8[0] = 0x80;
         assert!(!wire_ok(&nonutf8), "non-UTF8 names refuse");
@@ -588,11 +611,11 @@ mod tests {
         );
         // The tmpfs CLOSE arm itself now carries the fill between the
         // op tag and the ACK — staged read bytes die with the epoch.
-        let close_start = tmpfs
-            .find("D3_OP_CLOSE=>{")
-            .expect("tmpfs CLOSE arm moved");
+        let close_start = tmpfs.find("D3_OP_CLOSE=>{").expect("tmpfs CLOSE arm moved");
         let close_body = &tmpfs[close_start..];
-        let ack_end = close_body.find("D3_OP_ACK").expect("tmpfs CLOSE lost its ACK");
+        let ack_end = close_body
+            .find("D3_OP_ACK")
+            .expect("tmpfs CLOSE lost its ACK");
         let close_arm = &close_body[..ack_end];
         assert!(
             close_arm.contains(stage_fill),
@@ -614,8 +637,14 @@ mod tests {
         let tmpfs = flat(&read_anchor(TMPFS));
         // DELETE resolves the name on the shared table and frees the
         // slot — no session/owner check anywhere in the arm.
-        for needle in ["file_index(&name[..name_len(&name)])", "files[f].used=false;"] {
-            assert!(tmpfs.contains(needle), "tmpfs DELETE posture `{needle}` moved");
+        for needle in [
+            "file_index(&name[..name_len(&name)])",
+            "files[f].used=false;",
+        ] {
+            assert!(
+                tmpfs.contains(needle),
+                "tmpfs DELETE posture `{needle}` moved"
+            );
         }
         // The file namespace is one shared table — no per-session rows.
         assert!(
@@ -625,7 +654,11 @@ mod tests {
         // The memory bound/grammar live in the toolcall client, not
         // the provider.
         let toolcall = flat(&read_anchor(TOOLCALL));
-        for needle in ["tc::mem_name_ok(name)", "tc::TOOL_REFUSED_MEM_BOUND", "mem_census("] {
+        for needle in [
+            "tc::mem_name_ok(name)",
+            "tc::TOOL_REFUSED_MEM_BOUND",
+            "mem_census(",
+        ] {
             assert!(
                 toolcall.contains(needle),
                 "toolcall's client-side fence `{needle}` moved"
@@ -683,7 +716,11 @@ mod tests {
         }
         // The session table's only find surface is the recorded tid.
         let dsess = flat(&read_anchor(D3_SESSION));
-        for needle in ["sess.tid==tid", "self.sessions[idx].take()", "s.pull_off+=8;"] {
+        for needle in [
+            "sess.tid==tid",
+            "self.sessions[idx].take()",
+            "s.pull_off+=8;",
+        ] {
             assert!(dsess.contains(needle), "d3_session lost `{needle}`");
         }
         // The D1 mount validators.
@@ -698,8 +735,14 @@ mod tests {
         }
         // O_RDONLY fidelity + the typed read-only write path.
         let vfs = flat(&read_anchor(VFS_SERVER));
-        for needle in ["OpenFlags::READ", "D3_VFS_CREATE|D3_VFS_WRITE|D3_VFS_DELETE"] {
-            assert!(vfs.contains(needle), "vfs read-only posture `{needle}` moved");
+        for needle in [
+            "OpenFlags::READ",
+            "D3_VFS_CREATE|D3_VFS_WRITE|D3_VFS_DELETE",
+        ] {
+            assert!(
+                vfs.contains(needle),
+                "vfs read-only posture `{needle}` moved"
+            );
         }
         // The registry's badge gate + deposit hygiene.
         let registry = flat(&read_anchor(REGISTRY));
@@ -707,7 +750,10 @@ mod tests {
             "letkept=msg.words[0]==OP_REGISTER&&status==0;",
             "cnode_revoke(out.cap_slots[iasusize])",
         ] {
-            assert!(registry.contains(needle), "registry posture `{needle}` moved");
+            assert!(
+                registry.contains(needle),
+                "registry posture `{needle}` moved"
+            );
         }
         let loader = flat(&read_anchor(LOADER));
         for needle in [
@@ -789,12 +835,12 @@ mod tests {
         let ledger = u_ledger();
         let mut rows: Vec<&str> = ledger
             .lines()
-            .filter(|l| l.starts_with("| ") && !l.contains("Step |") )
+            .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
         let my_pos = rows
             .iter()
-            .position(|l| l.starts_with("| audit-vfs-1 |") )
+            .position(|l| l.starts_with("| audit-vfs-1 |"))
             .expect("the audit-vfs-1 ledger row is gone");
         let last = rows[my_pos];
         // Re-aimed post-cap-rev-1: the `| cap-` lane family appended at END — family whitelist widened.
@@ -829,7 +875,7 @@ mod tests {
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (u31): the eval lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 || next_row.starts_with("| U31 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */ || next_row.starts_with("| G27 |") /* Re-aim (g27) */ 
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (init-r1-corr): the init-r1 corrective lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U34 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U35 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */ || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |") /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */,
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U34 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U35 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */ || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |"), /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */
                 "an unexpected U-ledger row follows audit-vfs-1: {next_row:?}"
             );
         }

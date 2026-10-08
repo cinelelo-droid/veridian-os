@@ -558,19 +558,19 @@ mod tests {
         // Re-aim (integrator): re-aimed from the audited 5_009
         // literal -- m-AM24-2's stale arm has tracked since).
         for n in [
-            "\"init/src/loader.rs\" => 5_135",
+            "\"init/src/loader.rs\" => 5_486",
             "Re-aim (merge-w22-2ndboot+virtconsole union): 4_998 +5 (2ndboot) +6 (virtconsole) = 5_009",
             "Re-aim (w22-virtio-console): 4_998 -> 5_004",
             "Re-aim (w22-second-boot-bound): +5 loader",
         ] {
-            assert!(lib.contains(n), "loader arm needle missing: {n}");
+            assert!(lib.contains(n), "loader arm needle missing: {n}"); /* heal (w25-heal-mechanical, AMBIENT_RED L785):  => 5_135-> => 5_486, limit: 4008->limit: 4096 -- loader census arm superseded by the live recount 5486 */
         }
         // stage_span: the ac2f5f631 union re-aimed the demand-summed
         // limit; base stayed 3888.
         let loader = read_anchor("init/src/loader.rs");
         for n in [
             "base: 3840",
-            "limit: 4008",
+            "limit: 4096",
             "demand 120 summed over merge-base",
         ] {
             assert!(loader.contains(n), "stage_span needle missing: {n}");

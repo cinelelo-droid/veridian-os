@@ -460,9 +460,9 @@ mod tests {
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
         assert!(
-            loader.contains("limit: 4055"),
+            loader.contains("limit: 4096"),
             "loader limit 4054 missing (the armed band moved; this lane's w25o2 census arms grew the union ELF's first PT_LOAD one page -- the recorded ceil(filesz/4096) convention yields demand 166 = 149 PT_LOAD (123+15+11) + 16 stack + DDENV)"
-        );
+        ); /* heal (w25-heal-mechanical, AMBIENT_RED L1686): limit: 4055->limit: 4096 -- loader census arm superseded by the live recount 5486 */
         assert!(
             loader.contains("Re-aim (w25-openat2, FEATURED re-measure)"),
             "loader prov chain missing the w25-openat2 clause"

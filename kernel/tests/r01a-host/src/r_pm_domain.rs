@@ -76,8 +76,15 @@ mod tests {
             );
         }
         for present in [
-            PM_DOOR, PM_PROC_TABLE, PM_SPAWN_POOL, PM_LOADER, PM_PACK_RS,
-            PM_MAIN, PM_RUNTIME, INIT_DELEG, PACK_ABI,
+            PM_DOOR,
+            PM_PROC_TABLE,
+            PM_SPAWN_POOL,
+            PM_LOADER,
+            PM_PACK_RS,
+            PM_MAIN,
+            PM_RUNTIME,
+            INIT_DELEG,
+            PACK_ABI,
         ] {
             assert!(
                 anchor_path(present).exists(),
@@ -153,7 +160,10 @@ mod tests {
             "SPAWN_OP_RUNV:u64=0x7B",
             "SPAWN_OP_ARG:u64=0x7C",
         ] {
-            assert!(sc.contains(needle), "spawn_contract op band moved `{needle}`");
+            assert!(
+                sc.contains(needle),
+                "spawn_contract op band moved `{needle}`"
+            );
         }
         // The door still registers as "pm" — the shell's lookup target
         // is byte-identical post-split.
@@ -188,7 +198,10 @@ mod tests {
             "ArgStage",
             "owned_epoch",
         ] {
-            assert!(door.contains(needle), "corrective shape `{needle}` lost in the move");
+            assert!(
+                door.contains(needle),
+                "corrective shape `{needle}` lost in the move"
+            );
         }
     }
 
@@ -220,10 +233,7 @@ mod tests {
         // Registry exit reports are pm's job now — the door keeps the
         // raw-asm NOTIFY_EXIT leg on the delegated endpoint slot.
         for needle in ["PM_REGISTRY_ENDPOINT_SLOT", "fn notify_registry_exit("] {
-            assert!(
-                door.contains(needle),
-                "pm door lost `{needle}`"
-            );
+            assert!(door.contains(needle), "pm door lost `{needle}`");
         }
     }
 
@@ -324,7 +334,10 @@ mod tests {
             "crate::pm_delegation::record_proc(",
             "crate::pm_delegation::record_boot_domain(",
         ] {
-            assert!(loader.contains(needle), "loader seed redirect `{needle}` gone");
+            assert!(
+                loader.contains(needle),
+                "loader seed redirect `{needle}` gone"
+            );
         }
         // init's main.rs stays at the slimmed census.
         // Re-aim (pm-domain): the slimmed census is the C-pm value.
@@ -380,10 +393,7 @@ mod tests {
     #[test]
     fn ledger_row_at_end_sidecar_and_doc() {
         let track = read_anchor(TRACK_U);
-        let rows: Vec<&str> = track
-            .lines()
-            .filter(|l| l.starts_with("| "))
-            .collect();
+        let rows: Vec<&str> = track.lines().filter(|l| l.starts_with("| ")).collect();
         let last = rows.last().expect("TRACK-U has no `| ` rows");
         // Re-aim (pm-domain-rev-1): the review lane's ledger row is now
         // the END row; `| pm-domain |` is asserted as a row, not the last.
@@ -398,6 +408,9 @@ mod tests {
                 "pm-domain.cmd.txt missing `{field}`"
             );
         }
-        assert!(repo_root().join(DESIGN_DOC).exists(), "PM-DOMAIN.md missing");
+        assert!(
+            repo_root().join(DESIGN_DOC).exists(),
+            "PM-DOMAIN.md missing"
+        );
     }
 }

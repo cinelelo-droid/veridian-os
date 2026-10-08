@@ -130,7 +130,10 @@ mod tests {
         ] {
             assert!(space.contains(needle), "reply mask lost `{needle}`");
         }
-        assert!(!space.contains("fnreply_leg_delivered_cap("), "the eliminated narrowing arm resurfaced");
+        assert!(
+            !space.contains("fnreply_leg_delivered_cap("),
+            "the eliminated narrowing arm resurfaced"
+        );
         // mint() is the rights-masked path the fix leans on: rights
         // intersect, GRANT is a precondition on the SOURCE, Endpoint
         // badges mint verbatim.
@@ -304,7 +307,9 @@ mod tests {
         // Re-aim (a-lo-corr): the consult is sweep-aware (probe_armed)
         // and rows carry owner_tid (F-LO-1-8).
         assert!(
-            registry.contains("ifregistry.lookup(&req.name,probe_armed).is_some(){status=6;//NAME_TAKEN"),
+            registry.contains(
+                "ifregistry.lookup(&req.name,probe_armed).is_some(){status=6;//NAME_TAKEN"
+            ),
             "the NAME_TAKEN dedup gate moved"
         );
         assert!(
@@ -405,7 +410,9 @@ mod tests {
         );
         let close_start = tmpfs.find("D3_OP_CLOSE=>{").expect("tmpfs CLOSE arm moved");
         let close_body = &tmpfs[close_start..];
-        let ack_end = close_body.find("D3_OP_ACK").expect("tmpfs CLOSE lost its ACK");
+        let ack_end = close_body
+            .find("D3_OP_ACK")
+            .expect("tmpfs CLOSE lost its ACK");
         assert!(
             close_body[..ack_end].contains(stage_fill),
             "tmpfs's CLOSE arm lost the stage fill"
@@ -465,7 +472,10 @@ mod tests {
             "NAME_TAKEN",
             "!d3_wire_name_ok(&name)",
         ] {
-            assert!(audit.contains(needle), "re-aim `{needle}` missing in r_v_audit1");
+            assert!(
+                audit.contains(needle),
+                "re-aim `{needle}` missing in r_v_audit1"
+            );
         }
     }
 
@@ -476,12 +486,12 @@ mod tests {
         let ledger = u_ledger();
         let mut rows: Vec<&str> = ledger
             .lines()
-            .filter(|l| l.starts_with("| ") && !l.contains("Step |") )
+            .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
         let corr_pos = rows
             .iter()
-            .position(|l| l.starts_with("| a-v1-corr |") )
+            .position(|l| l.starts_with("| a-v1-corr |"))
             .expect("the a-v1-corr ledger row is missing");
         let last = rows[corr_pos];
         // Successor lanes append at END after a-v1-corr.
@@ -517,7 +527,7 @@ mod tests {
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (u31): the eval lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 || next_row.starts_with("| U31 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */ || next_row.starts_with("| G27 |") /* Re-aim (g27) */ 
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (init-r1-corr): the init-r1 corrective lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U34 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U35 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */ || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |") /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */,
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U34 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U35 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */ || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |"), /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */
                 "an unexpected U-ledger row follows a-v1-corr: {next_row:?}"
             );
         }

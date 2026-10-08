@@ -169,10 +169,7 @@ mod tests {
         }
         // The FAULTED arm arms the census too: exec_sysinfo counts
         // and prints fault= beside live/exit/kill.
-        for needle in [
-            "b\"fault=\"",
-            "fault+=1;",
-        ] {
+        for needle in ["b\"fault=\"", "fault+=1;"] {
             assert!(tc.contains(needle), "exec_sysinfo lost `{needle}`");
         }
         // No whole-word comparison against a bare state constant
@@ -239,8 +236,7 @@ mod tests {
         );
         let vis = read_anchor(VISION);
         assert!(
-            vis.contains("userland_rt::register_service_boot_class(")
-                && !vis.contains("Some(\""),
+            vis.contains("userland_rt::register_service_boot_class(") && !vis.contains("Some(\""),
             "vision_agent's self-claim not on the shared helper"
         );
         assert!(
@@ -327,7 +323,9 @@ mod tests {
         let led = u_ledger();
         // Re-aim (merge): successor lanes append after this row —
         // assert the row survives verbatim among the successors.
-        let pos = led.find("| userland-rt-r1 |").expect("userland-rt-r1 row missing");
+        let pos = led
+            .find("| userland-rt-r1 |")
+            .expect("userland-rt-r1 row missing");
         let row_end = led[pos..].find('\n').map(|i| pos + i).unwrap_or(led.len());
         let successors = led[row_end..]
             .lines()
@@ -342,8 +340,7 @@ mod tests {
             .last()
             .expect("last ledger row missing");
         assert!(
-            last_row.starts_with("| userland-rt-r1 |")
-                || crate::successor_admits(last_row.trim()),
+            last_row.starts_with("| userland-rt-r1 |") || crate::successor_admits(last_row.trim()),
             "ledger last row is `{last_row}`, expected `| userland-rt-r1 |` or a successor"
         );
         let tail = &led[led.rfind(last_row).unwrap() + last_row.len()..];
@@ -390,7 +387,10 @@ mod tests {
         // mod may close lib.rs after this one.
         // Live-count keys for every file this lane moved.
         for (path, want) in [
-            ("userland_rt/src/lib.rs", 1_319usize /* Re-aim (ipc-fase5): +2 — call_deadline_us r15-leg comment pair */),
+            (
+                "userland_rt/src/lib.rs",
+                1_319usize, /* Re-aim (ipc-fase5): +2 — call_deadline_us r15-leg comment pair */
+            ),
             ("userland_rt/src/toolcall.rs", 3_966usize),
             ("llm_agent/src/main.rs", 978usize), /* Re-aim (merge-w13-guest-oom union): llm_agent/main 976 -> 978 at fused tip */
         ] {

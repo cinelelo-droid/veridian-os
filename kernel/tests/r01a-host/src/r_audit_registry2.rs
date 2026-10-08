@@ -151,7 +151,10 @@ mod tests {
         }
         // member_owner mints nothing — the pin is resolve-only: it
         // returns an owner tid read, not a cap.
-        let mo = fn_body(&reg, "fn member_owner(&self, member: &[u8; 16]) -> Option<u64>");
+        let mo = fn_body(
+            &reg,
+            "fn member_owner(&self, member: &[u8; 16]) -> Option<u64>",
+        );
         assert!(!mo.contains("cnode_mint"), "member_owner must never mint");
         assert!(mo.contains("self.services[i].2 != TOMBSTONE_TID"));
 
@@ -177,7 +180,10 @@ mod tests {
             "registry.services[i].2 == dead_tid",
             "registry.tombstone(i)",
         ] {
-            assert!(notify_arm.contains(needle), "NOTIFY_EXIT arm missing {needle}");
+            assert!(
+                notify_arm.contains(needle),
+                "NOTIFY_EXIT arm missing {needle}"
+            );
         }
 
         // Deposit hygiene: only a successful REGISTER keeps
@@ -206,8 +212,7 @@ mod tests {
 
     fn loader_table() -> bool {
         let loader = read_anchor(LOADER);
-        loader.contains("DOMAIN_SERVICE_REGISTRY_SLOT")
-            && loader.contains("grant_untyped: true")
+        loader.contains("DOMAIN_SERVICE_REGISTRY_SLOT") && loader.contains("grant_untyped: true")
     }
 
     /// Defect pins — asserted at the repaired shape; each went
@@ -229,8 +234,7 @@ mod tests {
         // `rights ∩ {NONE}`; the arm carries the CapType doc noting
         // where the type consult lives.
         assert!(
-            register_arm.contains("CapType")
-                || register_arm.contains("cap_type"),
+            register_arm.contains("CapType") || register_arm.contains("cap_type"),
             "F-ARG2-1: REGISTER stores out.cap_slots[0] with no cap-type \
              gate — any GRANT-bearing non-channel cap (e.g. the R|W|G \
              bootstrap untyped on grant_untyped specs) registers as a \
@@ -245,7 +249,10 @@ mod tests {
     fn defect_f_arg2_2_member_name_rebind() {
         let reg = read_anchor(REGISTRY);
         let claim = fn_body(&reg, "fn claim_tombstone(");
-        let mo = fn_body(&reg, "fn member_owner(&self, member: &[u8; 16]) -> Option<u64>");
+        let mo = fn_body(
+            &reg,
+            "fn member_owner(&self, member: &[u8; 16]) -> Option<u64>",
+        );
         // The member pin must bind provenance, not the bare name: a
         // bound member tid (stored on the pinned row or verified
         // against the claimant) — the name→live-owner consult alone
@@ -279,8 +286,7 @@ mod tests {
         // WRITE copy. A sender_tid/janitor-identity consult must
         // gate the arm.
         assert!(
-            notify_arm.contains("sender_tid")
-                || notify_arm.contains("PM_TID"),
+            notify_arm.contains("sender_tid") || notify_arm.contains("PM_TID"),
             "F-ARG2-3: OP_NOTIFY_EXIT's only caller gate is out.badge != 0 \
              — the whole badge-0 class (pm door, init's notify_pm_exit \
              watch, every service domain) can drive the scratch-TCB \
@@ -340,12 +346,24 @@ mod tests {
             "audit-registry-2 must be the ledger END row"
         );
         let sc = read_anchor(SIDECAR);
-        for field in ["LANE:", "TIMESTAMP:", "BASE:", "BRANCH:", "VERDICT:", "GATES:"] {
+        for field in [
+            "LANE:",
+            "TIMESTAMP:",
+            "BASE:",
+            "BRANCH:",
+            "VERDICT:",
+            "GATES:",
+        ] {
             assert!(sc.contains(field), "sidecar missing {field}");
         }
         // Census discipline: the `||`-disjunct census stays at 17 —
         // this lane adds keys, never OR-disjuncts.
         let am2 = read_anchor("kernel/tests/r01a-host/src/r_audit_merge2.rs");
-        assert!(am2.contains("total, 18" /* Re-aim (merge-w4-bzimage-consumer): census 18 -> 17 at merged tip */), "disjunct census drifted from 18");
+        assert!(
+            am2.contains(
+                "total, 18" /* Re-aim (merge-w4-bzimage-consumer): census 18 -> 17 at merged tip */
+            ),
+            "disjunct census drifted from 18"
+        );
     }
 }

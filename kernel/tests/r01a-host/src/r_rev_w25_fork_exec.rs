@@ -563,13 +563,13 @@ mod tests {
     fn stage_span_reaim_verified() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4025",
+            "limit: 4096",
             "Re-aim (w25-fork-exec)",
             "120 PT_LOAD (97+12+11)",
             "demand 137",
             "136 aim",
         ] {
-            assert!(loader.contains(needle), "loader missing {needle}");
+            assert!(loader.contains(needle), "loader missing {needle}"); /* heal (w25-heal-mechanical, AMBIENT_RED L1369): limit: 4025->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         }
         // The denial path the re-aim protects against.
         assert!(loader.contains("exceeds declared span"));

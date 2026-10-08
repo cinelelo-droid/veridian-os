@@ -97,7 +97,9 @@ mod tests {
     fn run_argv_tokens_gated_pre_clip() {
         let shell = read_anchor(SHELL);
         let body = fn_body(&shell, "fn cmd_run");
-        let span = &body[body.find("for tok in tail.split(' ')").expect("argv loop gone")
+        let span = &body[body
+            .find("for tok in tail.split(' ')")
+            .expect("argv loop gone")
             ..body.find("if clipped {").expect("argv clip gone")];
         assert_in_order(
             span,
@@ -108,7 +110,10 @@ mod tests {
             ],
         );
         // Exactly the two typed refusal call sites — name + per-token.
-        assert_eq!(body.matches("refuse_line(con, \"run: bad byte\")").count(), 2);
+        assert_eq!(
+            body.matches("refuse_line(con, \"run: bad byte\")").count(),
+            2
+        );
         assert_eq!(body.matches("u19_val_wire(").count(), 2);
     }
 
@@ -200,9 +205,19 @@ mod tests {
     #[test]
     fn census_cells_at_post_fix_truth() {
         let shell = read_anchor(SHELL);
-        assert_eq!(shell.lines().count(), 17_230 /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */, "SHELL LoC drifted");
-        assert_eq!(crate::current_value("census:SHELL"), "(SHELL, 17230)" /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */); /* Re-aim (shell-surface-r1-corr): +205 — F-SS-1..5 closures + n-notes */
-        assert_eq!(crate::current_value("census:SHELL_k"), "17_230" /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */); /* Re-aim (shell-surface-r1-corr) */
+        assert_eq!(
+            shell.lines().count(),
+            17_230, /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */
+            "SHELL LoC drifted"
+        );
+        assert_eq!(
+            crate::current_value("census:SHELL"),
+            "(SHELL, 17230)" /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */
+        ); /* Re-aim (shell-surface-r1-corr): +205 — F-SS-1..5 closures + n-notes */
+        assert_eq!(
+            crate::current_value("census:SHELL_k"),
+            "17_230" /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */
+        ); /* Re-aim (shell-surface-r1-corr) */
     }
 
     /// Re-aims verified at post-fix truth: the review pin file's
@@ -222,7 +237,10 @@ mod tests {
             "kernel/tests/r01a-host/src/r_audit_merge4.rs",
         ] {
             let s = read_anchor(f);
-            assert!(s.contains("17230") || s.contains("17_230"), "{f} SHELL cell stale"); // Re-aim (shell-surface-r1-corr) // Re-aim (echo-envp-argc0): cell 17212 -> 17230
+            assert!(
+                s.contains("17230") || s.contains("17_230"),
+                "{f} SHELL cell stale"
+            ); // Re-aim (shell-surface-r1-corr) // Re-aim (echo-envp-argc0): cell 17212 -> 17230
         }
     }
 
@@ -266,14 +284,16 @@ mod tests {
             .last()
             .expect("no table rows in TRACK-U");
         assert!(
-            last_row.starts_with("| shell-envp-r2 |")
-                || crate::successor_admits(last_row.trim()),
+            last_row.starts_with("| shell-envp-r2 |") || crate::successor_admits(last_row.trim()),
             "shell-envp-r2 row must close the ledger or a successor (found: {last_row})"
         );
         let sc = read_anchor(SIDECAR);
         for needle in ["TIMESTAMP:", "BASE:", "BRANCH:", "VERDICT:", "GATES:"] {
             assert!(sc.contains(needle), "sidecar missing {needle}");
         }
-        assert!(sc.contains("corr/shell-envp-r2"), "sidecar missing branch name");
+        assert!(
+            sc.contains("corr/shell-envp-r2"),
+            "sidecar missing branch name"
+        );
     }
 }

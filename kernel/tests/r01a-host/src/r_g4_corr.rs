@@ -51,7 +51,8 @@ mod tests {
     }
 
     fn pos(hay: &str, needle: &str) -> usize {
-        hay.find(needle).unwrap_or_else(|| panic!("{needle} not found"))
+        hay.find(needle)
+            .unwrap_or_else(|| panic!("{needle} not found"))
     }
 
     fn g_ledger() -> String {
@@ -282,7 +283,10 @@ mod tests {
             assert!(t.contains(needle), "toolcall doc missing `{needle}`");
         }
         let g = read_anchor(R_G12);
-        for needle in ["same-session ordering", "the epoch\n    /// binds the session"] {
+        for needle in [
+            "same-session ordering",
+            "the epoch\n    /// binds the session",
+        ] {
             assert!(
                 g.contains("same-session") || g.contains(needle),
                 "r_g12 claim missing `{needle}`"
@@ -302,14 +306,8 @@ mod tests {
         }
         // The overstated claim is gone from every claimed site.
         for stale in ["share a hold", "same-hold census"] {
-            assert!(
-                !g12_row.contains(stale),
-                "G12 row still claims `{stale}`"
-            );
-            assert!(
-                !g.contains("share a hold"),
-                "r_g12 still claims `{stale}`"
-            );
+            assert!(!g12_row.contains(stale), "G12 row still claims `{stale}`");
+            assert!(!g.contains("share a hold"), "r_g12 still claims `{stale}`");
         }
     }
 
@@ -321,12 +319,12 @@ mod tests {
         let ledger = g_ledger();
         let mut rows: Vec<&str> = ledger
             .lines()
-            .filter(|l| l.starts_with("| ") && !l.contains("Step |") )
+            .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
         let own_pos = rows
             .iter()
-            .position(|l| l.starts_with("| a-g4-corr |") )
+            .position(|l| l.starts_with("| a-g4-corr |"))
             .expect("the a-g4-corr ledger row is gone");
         let last = rows[own_pos];
         // Successors append at END — G13 followed a-g4-corr; the
@@ -352,7 +350,7 @@ mod tests {
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 || next_row.unwrap().starts_with("| U31 |") || next_row.unwrap().starts_with("| G23") || next_row.unwrap().starts_with("| G24 |") /* Re-aim (g24) */ || next_row.unwrap().starts_with("| G26 |") /* Re-aim (g26) */ || next_row.unwrap().starts_with("| G27 |") /* Re-aim (g27) */ 
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (init-r1-corr): the init-r1 corrective lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 || next_row.unwrap(). starts_with("| G24 |")  /* Re-aim (g24) */
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || next_row.unwrap().starts_with("| init-r1-corr |") || next_row.unwrap().starts_with("| G23") || next_row.unwrap().starts_with("| G24 |") /* Re-aim (g24) */ || next_row.unwrap().starts_with("| G26 |") /* Re-aim (g26) */  || next_row.unwrap().starts_with("| G27 |") /* Re-aim (g27) */ || next_row.unwrap().starts_with("| U34 |") || next_row.unwrap().starts_with("| G23") || next_row.unwrap().starts_with("| G24 |") /* Re-aim (g24) */ || next_row.unwrap().starts_with("| G26 |") /* Re-aim (g26) */  || next_row.unwrap().starts_with("| G27 |") /* Re-aim (g27) */ || next_row.unwrap().starts_with("| init-r1-corr |") || next_row.unwrap().starts_with("| G23") || next_row.unwrap().starts_with("| G24 |") /* Re-aim (g24) */ || next_row.unwrap().starts_with("| G26 |") /* Re-aim (g26) */  || next_row.unwrap().starts_with("| G27 |") /* Re-aim (g27) */ || next_row.unwrap().starts_with("| U35 |") || next_row.unwrap().starts_with("| G23") || next_row.unwrap().starts_with("| G24 |") /* Re-aim (g24) */ || next_row.unwrap().starts_with("| G26 |") /* Re-aim (g26) */ || next_row.unwrap().starts_with("| G27 |") /* Re-aim (g27) */ ,
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || next_row.unwrap().starts_with("| init-r1-corr |") || next_row.unwrap().starts_with("| G23") || next_row.unwrap().starts_with("| G24 |") /* Re-aim (g24) */ || next_row.unwrap().starts_with("| G26 |") /* Re-aim (g26) */  || next_row.unwrap().starts_with("| G27 |") /* Re-aim (g27) */ || next_row.unwrap().starts_with("| U34 |") || next_row.unwrap().starts_with("| G23") || next_row.unwrap().starts_with("| G24 |") /* Re-aim (g24) */ || next_row.unwrap().starts_with("| G26 |") /* Re-aim (g26) */  || next_row.unwrap().starts_with("| G27 |") /* Re-aim (g27) */ || next_row.unwrap().starts_with("| init-r1-corr |") || next_row.unwrap().starts_with("| G23") || next_row.unwrap().starts_with("| G24 |") /* Re-aim (g24) */ || next_row.unwrap().starts_with("| G26 |") /* Re-aim (g26) */  || next_row.unwrap().starts_with("| G27 |") /* Re-aim (g27) */ || next_row.unwrap().starts_with("| U35 |") || next_row.unwrap().starts_with("| G23") || next_row.unwrap().starts_with("| G24 |") /* Re-aim (g24) */ || next_row.unwrap().starts_with("| G26 |") /* Re-aim (g26) */ || next_row.unwrap().starts_with("| G27 |"), /* Re-aim (g27) */
             "an unexpected G-ledger row follows a-g4-corr: {next_row:?}"
         );
         for needle in [
@@ -402,8 +400,7 @@ mod tests {
         );
         let sidecar_path = repo_root().join(SIDECAR);
         assert!(sidecar_path.exists(), "missing sidecar {SIDECAR}");
-        let sidecar =
-            std::fs::read_to_string(&sidecar_path).expect("sidecar unreadable");
+        let sidecar = std::fs::read_to_string(&sidecar_path).expect("sidecar unreadable");
         for needle in [
             "TIMESTAMP:",
             "RUNNER:",

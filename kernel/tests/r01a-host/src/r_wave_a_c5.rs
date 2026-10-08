@@ -187,10 +187,7 @@ mod tests {
             "crate::runtime::CPTR_REGISTRY_ENDPOINT",
             "crate::loader::AGENT_TCB_SLOT",
         ] {
-            assert!(
-                main.contains(needle),
-                "provision leg missing `{needle}`"
-            );
+            assert!(main.contains(needle), "provision leg missing `{needle}`");
         }
         let sl = read_anchor(SLOT_LAYOUT);
         for needle in [
@@ -209,10 +206,7 @@ mod tests {
     fn feature_flag_folded() {
         let init_cargo = read_anchor("init/Cargo.toml");
         for gone in ["experimental-multiprocess", "bootcheck"] {
-            assert!(
-                !init_cargo.contains(gone),
-                "init/Cargo.toml kept `{gone}`"
-            );
+            assert!(!init_cargo.contains(gone), "init/Cargo.toml kept `{gone}`");
         }
         let bc_cargo = read_anchor("bootcheck/Cargo.toml");
         assert!(
@@ -227,11 +221,19 @@ mod tests {
         // Runner surfaces: the flag's plumbing is gone (the
         // wave-a-c5 provenance comment may still name it).
         let kvm = read_anchor("tools/run-qemu-linux-kvm.sh");
-        for gone in ["--disable-multiprocess", "--enable-multiprocess", "experimental_multiprocess"] {
+        for gone in [
+            "--disable-multiprocess",
+            "--enable-multiprocess",
+            "experimental_multiprocess",
+        ] {
             assert!(!kvm.contains(gone), "run-qemu-linux-kvm kept `{gone}`");
         }
         let ps1 = read_anchor("tools/create-disk.ps1");
-        for gone in ["$DisableMultiProcess", "$EnableMultiProcess", "experimental_multiprocess"] {
+        for gone in [
+            "$DisableMultiProcess",
+            "$EnableMultiProcess",
+            "experimental_multiprocess",
+        ] {
             assert!(!ps1.contains(gone), "create-disk.ps1 kept `{gone}`");
         }
     }
@@ -369,8 +371,7 @@ mod tests {
             .last()
             .expect("no mod decls");
         assert!(
-            last_mod.trim() == "pub mod r_wave_a_c5;"
-                || successor_admits(last_mod.trim()),
+            last_mod.trim() == "pub mod r_wave_a_c5;" || successor_admits(last_mod.trim()),
             "lib.rs END decl is not r_wave_a_c5"
         );
         assert!(

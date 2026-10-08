@@ -465,10 +465,7 @@ mod tests {
         // The lane's own leg hunk is ASCII: diff the leg's
         // non-ASCII line set against the base's -- identical
         // sets mean the lane added none.
-        let leg_lines = read_anchor(LEG)
-            .lines()
-            .filter(|l| !l.is_ascii())
-            .count();
+        let leg_lines = read_anchor(LEG).lines().filter(|l| !l.is_ascii()).count();
         assert_eq!(
             leg_lines, 233,
             "the lane's leg hunk introduced non-ASCII (or a \

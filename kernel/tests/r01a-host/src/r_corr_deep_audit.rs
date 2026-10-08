@@ -89,11 +89,7 @@ mod tests {
             pend < rotate && rotate < promote,
             "rotate must sit between pending restore and promote"
         );
-        let block = between(
-            consume,
-            "corr-deep-audit (F-DA-1)",
-            "if head.is_none() {",
-        );
+        let block = between(consume, "corr-deep-audit (F-DA-1)", "if head.is_none() {");
         for needle in [
             "corr-deep-audit (F-DA-1)",
             "if h >= 32 && fresh {",

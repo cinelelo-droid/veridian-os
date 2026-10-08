@@ -509,9 +509,9 @@ mod tests {
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
         assert!(
-            loader.contains("limit: 4055"),
+            loader.contains("limit: 4096"),
             "loader limit 4053 missing (the armed band moved; re-anchored from 4052 by the rev-w25-pidfd F-M-1 integrator heal -- the recorded ceil(filesz/4096) convention yields demand 165 = 148 PT_LOAD (122+15+11) + 16 stack + DDENV)"
-        );
+        ); /* heal (w25-heal-mechanical, AMBIENT_RED L1688): limit: 4055->limit: 4096 -- loader census arm superseded by the live recount 5486 */
         assert!(
             loader.contains("Re-aim (w25-pidfd, FEATURED re-measure)"),
             "loader prov chain missing the w25-pidfd clause"

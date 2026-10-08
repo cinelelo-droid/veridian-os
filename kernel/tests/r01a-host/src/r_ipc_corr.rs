@@ -77,9 +77,9 @@ mod tests {
         // The settled-wait arm marks+arms then post-hold unlinks —
         // the call runs outside CQ+THREADS (CAP_SPACE outermost).
         assert!(suspend_body.contains("unlink_ipc_waiter=true;"));
-        assert!(suspend_body.contains(
-            "crate::cap::space::remove_thread_from_ipc_queues(thread_idx);"
-        ));
+        assert!(
+            suspend_body.contains("crate::cap::space::remove_thread_from_ipc_queues(thread_idx);")
+        );
         // block_current admits Suspended as a mark-preserving leg.
         let bc = flat_sched
             .find("pubfnblock_current(")
@@ -112,8 +112,10 @@ mod tests {
         let m = read_anchor(SYSCALL_MOD);
         let flat_m = flat(&m);
         assert_eq!(
-            flat_m.matches("tcb.pending_send_error=Some(u64::MAX)").count(),
-            4 /* Re-aim (ipc-fase2): 2 -> 4 */,
+            flat_m
+                .matches("tcb.pending_send_error=Some(u64::MAX)")
+                .count(),
+            4, /* Re-aim (ipc-fase2): 2 -> 4 */
             "expected the two SYS_RECV arm sites"
         );
         assert_eq!(
@@ -144,7 +146,9 @@ mod tests {
         let fp = read_anchor(FASTPATH);
         let flat_fp = flat(&fp);
         assert_eq!(
-            flat_fp.matches("CPU_LOCAL[cpu].target_rdi=endpoint_cap.badge;").count(),
+            flat_fp
+                .matches("CPU_LOCAL[cpu].target_rdi=endpoint_cap.badge;")
+                .count(),
             1,
             "only the CALL arm may write endpoint_cap.badge"
         );
@@ -211,7 +215,9 @@ mod tests {
             "sched: delete + 3 consumes + fault_reply parity"
         );
         assert_eq!(
-            flat_fp.matches("client_entry.tcb.reply_thread=None;").count(),
+            flat_fp
+                .matches("client_entry.tcb.reply_thread=None;")
+                .count(),
             2,
             "fastpath: chained + no-next delivery arms"
         );
@@ -294,7 +300,9 @@ mod tests {
         );
         assert_eq!(
             flat_ep
-                .matches("is_bound_here(next_entry.tcb.blocked_on){next_entry.tcb.prev_blocked=None;")
+                .matches(
+                    "is_bound_here(next_entry.tcb.blocked_on){next_entry.tcb.prev_blocked=None;"
+                )
                 .count(),
             4,
             "expected the 4 gated already_locked head-advance writes"
@@ -302,9 +310,9 @@ mod tests {
         let flat_n = flat(&read_anchor(NOTIFICATION));
         let pw = flat_n.find("pubfnpop_wait(").expect("pop_wait missing");
         let pw_body = &flat_n[pw..flat_n.len().min(pw + 4000)];
-        assert!(pw_body.contains(
-            "is_bound_here(entry.tcb.blocked_on){entry.tcb.prev_blocked=None;"
-        ));
+        assert!(
+            pw_body.contains("is_bound_here(entry.tcb.blocked_on){entry.tcb.prev_blocked=None;")
+        );
     }
 
     /// F-IPC-1-10 — the wake-flag consumes clear the sibling flags
@@ -314,7 +322,9 @@ mod tests {
     fn f_ipc_1_10_symmetric_wake_flag_clears() {
         let sched = read_anchor(SCHED);
         let flat_sched = flat(&sched);
-        let t = flat_sched.find("pubfntake_ipc_timeout()").expect("take_ipc_timeout");
+        let t = flat_sched
+            .find("pubfntake_ipc_timeout()")
+            .expect("take_ipc_timeout");
         let d = flat_sched
             .find("pubfntake_ipc_object_destroyed()")
             .expect("take_ipc_object_destroyed");
@@ -328,9 +338,11 @@ mod tests {
             .expect("wake_with_object_destroyed");
         let cancel_body = &flat_sched[c..w];
         for body in [timeout_body, destroyed_body, cancel_body] {
-            assert!(body.contains("entry.tcb.ipc_wait_cancelled=false;")
-                || body.contains("entry.tcb.ipc_timed_out=false;")
-                || body.contains("entry.tcb.ipc_object_destroyed=false;"));
+            assert!(
+                body.contains("entry.tcb.ipc_wait_cancelled=false;")
+                    || body.contains("entry.tcb.ipc_timed_out=false;")
+                    || body.contains("entry.tcb.ipc_object_destroyed=false;")
+            );
         }
         assert!(cancel_body.contains("entry.tcb.ipc_object_destroyed=false;"));
         assert!(timeout_body.contains("entry.tcb.ipc_wait_cancelled=false;"));
@@ -362,9 +374,9 @@ mod tests {
         assert!(flat_fp.contains("next_client_entry.tcb.is_migrating"));
         let m = read_anchor(SYSCALL_MOD);
         let flat_m = flat(&m);
-        assert!(flat_m.contains(
-            "letmigrating=scheduler::with_tcb_mut(peer.idx,|tcb|tcb.is_migrating)"
-        ));
+        assert!(
+            flat_m.contains("letmigrating=scheduler::with_tcb_mut(peer.idx,|tcb|tcb.is_migrating)")
+        );
         assert!(flat_m.contains("ep.push_send_front(peer.idx)"));
     }
 
@@ -398,7 +410,12 @@ mod tests {
         assert!(flat_fp.contains("reply_thread!=Some(current_idx)"));
         assert!(flat_m.contains("reply_thread==Some(server_idx)"));
         // reply_thread consumed at delivery — both paths.
-        assert_eq!(flat_fp.matches("client_entry.tcb.reply_thread=None;").count(), 2);
+        assert_eq!(
+            flat_fp
+                .matches("client_entry.tcb.reply_thread=None;")
+                .count(),
+            2
+        );
         assert!(flat_m.contains("tcb.reply_thread=None;"));
         // is_migrating skip — both paths.
         assert!(flat_fp.contains("next_client_entry.tcb.is_migrating"));
@@ -472,15 +489,18 @@ mod tests {
     fn ledger_row_at_end_and_sidecar_fields() {
         let tracker = read_anchor(TRACKER);
         assert!(tracker.contains("## U-ledger"));
-        let mut rows: Vec<&str> = tracker
-            .lines()
-            .filter(|l| l.starts_with("| ") && !l.contains("Step |") || l.starts_with("| G24 |")) /* Re-aim (g24) */
-// Re-aim (g24)
-            .collect();
+        let mut rows: Vec<&str> =
+            tracker
+                .lines()
+                .filter(|l| {
+                    l.starts_with("| ") && !l.contains("Step |") || l.starts_with("| G24 |")
+                }) /* Re-aim (g24) */
+                // Re-aim (g24)
+                .collect();
         rows.retain(|l| !l.starts_with("|-"));
         let pos = rows
             .iter()
-            .position(|l| l.starts_with("| a-ipc-corr |") )
+            .position(|l| l.starts_with("| a-ipc-corr |"))
             .expect("the a-ipc-corr ledger row is missing");
         let row = rows[pos];
         for needle in [
@@ -496,7 +516,8 @@ mod tests {
         }
         // END: only successor-family rows may follow.
         for next_row in &rows[pos + 1..] {
-            assert!( next_row.starts_with("| mm-rev-1 |") || next_row.starts_with("| a-mm-rev-corr |") || next_row.starts_with("| mm-rrc-rev-1 |") || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (mm-rev-1) */ ||
+            assert!(
+                next_row.starts_with("| mm-rev-1 |") || next_row.starts_with("| a-mm-rev-corr |") || next_row.starts_with("| mm-rrc-rev-1 |") || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (mm-rev-1) */ ||
                     // Re-aim (llm-rev-1): the review lane's `| llm-`
                     // family row lands at END — admitted here.
                     // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |`
@@ -647,14 +668,14 @@ mod tests {
 
  || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| U34 |") || next_row.starts_with("| U35 |") || next_row.starts_with("| rev-class-1 |") || next_row.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ || next_row.starts_with("| G24 |") /* Re-aim (merge class-rev-1) */
                 || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */ || next_row.starts_with("| G25 |") 
-                || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| U37 |") || next_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(next_row.trim()) /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (merge class-rrc) */|| next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |") /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */,
-                    "an unexpected U-ledger row follows a-ipc-corr: {next_row:?}"
-    );
+                || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| U37 |") || next_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(next_row.trim()) /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (merge class-rrc) */|| next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |"), /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */
+                "an unexpected U-ledger row follows a-ipc-corr: {next_row:?}"
+            );
         }
         assert_eq!(
             rows.iter()
                 .filter(|l| l.starts_with("| a-ipc-corr |")) /* Re-aim (g24) */
-// Re-aim (g24)
+                // Re-aim (g24)
                 .count(),
             1,
             "a-ipc-corr row duplicated"

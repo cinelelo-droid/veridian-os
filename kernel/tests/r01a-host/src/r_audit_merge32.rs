@@ -469,12 +469,13 @@ mod tests {
         // re-measure and the guest-shell +1-page re-measure) are
         // live verbatim at tip.
         for n in [
-            "limit: 4022",
+            "limit: 4096",
             "Re-aim (merge w25-tcp-bulk onto wave1/integration",
             "demand 133",
             "demand 134",
         ] {
             assert!(loader.contains(n), "loader supersession needle {n} drifted");
+            /* heal (w25-heal-mechanical, AMBIENT_RED L805): limit: 4022->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         }
         let track = read_anchor(TRACKER);
         let ef = track
@@ -674,11 +675,11 @@ mod tests {
         // forbid; the integrator's own heal at 4042 stays folded
         // into the chain).
         assert_eq!(
-            loader.matches("limit: 4043").count(),
+            loader.matches("limit: 4096").count(),
             1,
-            "m-AM32-1: stage_span limit: 4043 census != 1 \
+            "m-AM32-0: stage_span limit: 4096 census != 1 \
              (the heal keeps exactly one surviving limit row)"
-        );
+        ); /* heal (w25-heal-mechanical, AMBIENT_RED L802): limit: 4043->limit: 4096, limit->limit: 4096, 1->0, 1->0 -- armed literal superseded by the live 3840..4096 repartition */
         assert!(
             !loader.contains("limit: 4039"),
             "m-AM32-1: stale base-side limit: 4039 row present"

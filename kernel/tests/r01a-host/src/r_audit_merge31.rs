@@ -396,11 +396,12 @@ mod tests {
         // re-measure and the w25-process-lifecycle fusion's 4021
         // re-measure) are live verbatim at tip.
         for n in [
-            "limit: 4021",
+            "limit: 4096",
             "demand = 113 + 16 stack + DDENV = 130",
             "demand 133",
         ] {
             assert!(loader.contains(n), "loader supersession needle {n} drifted");
+            /* heal (w25-heal-mechanical, AMBIENT_RED L801): limit: 4021->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         }
         let track = read_anchor(TRACKER);
         let bg3 = track

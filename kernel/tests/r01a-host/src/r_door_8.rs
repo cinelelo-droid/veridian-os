@@ -117,7 +117,8 @@ mod tests {
         // IRQ delivery writes the bound badge into the same word.
         let irq_abi = read_anchor("kernel/src/syscall/abi.rs");
         assert!(
-            irq_abi.contains("signal_notification_word_deliver(&entry.notification, entry.badge)"), /* Re-aim (corr-ipc-fase4): F-IPC4-REV-2 -- the drain delivers through the shared bound-consult word legs */ /* Re-aim (merge-corr-w9-native-halt-console): F-EXPIRQ-REV-3 deferred leg — delivery moved to abi.rs drain_pending_irq_deliveries */
+            irq_abi.contains("signal_notification_word_deliver(&entry.notification, entry.badge)"), /* Re-aim (corr-ipc-fase4): F-IPC4-REV-2 -- the drain delivers through the shared bound-consult word legs */
+            /* Re-aim (merge-corr-w9-native-halt-console): F-EXPIRQ-REV-3 deferred leg — delivery moved to abi.rs drain_pending_irq_deliveries */
             "hardware IRQ badge delivery shape changed"
         );
         // cptr resolution descends through CNode caps — a cap to a
@@ -131,7 +132,10 @@ mod tests {
         );
         // Delegation funnels both require GRANT on the source.
         assert!(
-            space.matches("source capability missing GRANT right").count() >= 1,
+            space
+                .matches("source capability missing GRANT right")
+                .count()
+                >= 1,
             "resolve_source_grantable GRANT gate gone"
         );
     }
@@ -289,7 +293,10 @@ mod tests {
             "child_i2d_slot:71,init_d2i_slot:SVC_D2I_SLOT,child_d2i_slot:72",
             "child_i2d_slot:112,init_d2i_slot:PT_D2I_SLOT,child_d2i_slot:113",
         ] {
-            assert!(loader.contains(pair), "sync spec child slots drifted: {pair}");
+            assert!(
+                loader.contains(pair),
+                "sync spec child slots drifted: {pair}"
+            );
         }
     }
 
@@ -322,7 +329,11 @@ mod tests {
         // the badge constants sum to the same word mask.
         let protocol_and_gen: u64 = (1 << 40) - 1; // bits 0..39
         let msi_band: u64 = 0x1f << 40; // bits 40..44
-        assert_eq!((1u64 << 45) & protocol_and_gen, 0, "badge inside protocol+gen band");
+        assert_eq!(
+            (1u64 << 45) & protocol_and_gen,
+            0,
+            "badge inside protocol+gen band"
+        );
         assert_eq!((1u64 << 45) & msi_band, 0, "badge inside MSI band");
         // tcg and vblk bind their IRQ legs onto SEPARATE notifications
         // (self-retyped IRQ_NOTIF / DOMAIN_SERVICE_IRQ_NOTIF) — only
@@ -376,18 +387,11 @@ mod tests {
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod in lib.rs");
         assert!(
-            last_mod.trim() == "pub mod r_door_8;"
-                || crate::successor_admits(last_mod.trim()),
+            last_mod.trim() == "pub mod r_door_8;" || crate::successor_admits(last_mod.trim()),
             "r_door_8 must be the lib.rs END decl"
         );
-        assert!(
-            crate::successor_admits("pub mod r_door_8"),
-            "MODS missing"
-        );
-        assert!(
-            crate::successor_admits("| door-8 |"),
-            "ROWS missing"
-        );
+        assert!(crate::successor_admits("pub mod r_door_8"), "MODS missing");
+        assert!(crate::successor_admits("| door-8 |"), "ROWS missing");
         let tr = read_anchor(TRACKER);
         let last = tr.trim_end().lines().last().expect("ledger empty");
         assert!(
@@ -396,7 +400,14 @@ mod tests {
         );
         assert!(repo_root().join(DOC).exists(), "doc missing");
         let sc = read_anchor(SIDECAR);
-        for needle in ["TIMESTAMP:", "BASE:", "BRANCH:", "VERDICT:", "GATES:", "test result"] {
+        for needle in [
+            "TIMESTAMP:",
+            "BASE:",
+            "BRANCH:",
+            "VERDICT:",
+            "GATES:",
+            "test result",
+        ] {
             assert!(sc.contains(needle), "sidecar missing {needle}");
         }
     }

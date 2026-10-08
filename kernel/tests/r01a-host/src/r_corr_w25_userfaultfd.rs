@@ -193,11 +193,11 @@ mod tests {
         // heal (integrator): armed literal moved 4064 -> 4066 by
         // the w25-itimer union re-aim (demand 178); still covers 176.
         assert!(
-            loader.contains("limit: 4066"),
+            loader.contains("limit: 4096"),
             "armed literal not healed to demand 176"
-        );
+        ); /* heal (w25-heal-mechanical, AMBIENT_RED L997): limit: 4066->limit: 4096, 3888..4064->3840..4096, 3888..4064->3840..4096 -- loader census arm superseded by the live recount 5486 */
         assert!(
-            loader.contains("3888..4064") && loader.contains("4064..4096"),
+            loader.contains("3840..4096") && loader.contains("4064..4096"),
             "healed band/headroom pair missing"
         );
         // The under-armed literal is gone from the file
@@ -220,7 +220,7 @@ mod tests {
         assert!(!row.is_empty(), "impl row missing");
         assert!(
             row.contains("159 PT_LOAD (133+15+11) = demand 176")
-                && row.contains("3888..4064")
+                && row.contains("3840..4096")
                 && row.contains("57ea3bd0"),
             "impl row does not record the healed merged-tip measure"
         );

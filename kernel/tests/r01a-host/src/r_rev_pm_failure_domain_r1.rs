@@ -86,7 +86,9 @@ mod tests {
     }
 
     fn section<'a>(src: &'a str, start: &str, end: &str) -> &'a str {
-        let s = src.find(start).unwrap_or_else(|| panic!("missing marker {start}"));
+        let s = src
+            .find(start)
+            .unwrap_or_else(|| panic!("missing marker {start}"));
         let e = src[s + start.len()..]
             .find(end)
             .map(|i| s + start.len() + i)
@@ -106,7 +108,10 @@ mod tests {
         let park = section(&isr, "fn park_faulted", "fn ");
         let stamp = park.find("record_exit_status").unwrap();
         let block = park.find("block_current").unwrap();
-        assert!(stamp < block, "the record must publish before the park's switch");
+        assert!(
+            stamp < block,
+            "the record must publish before the park's switch"
+        );
         let s = read_anchor(SCHED);
         // The deferred-save flag's release edge: cpu-keyed clear on
         // the owning core's next entry path.
@@ -153,7 +158,9 @@ mod tests {
     fn repoll_ordering_success_gated() {
         let src = read_anchor(INIT_PM);
         let watch = section(&src, "fn watch_pm", "\n}\n");
-        let del = watch.find("if tcb_delete(PM_TCB_SLOT) != u64::MAX").unwrap();
+        let del = watch
+            .find("if tcb_delete(PM_TCB_SLOT) != u64::MAX")
+            .unwrap();
         let mark = watch.find("PM_DELETED) = true").unwrap();
         let notif = watch.find("notify_pm_exit(tid)").unwrap();
         let handled = watch.find("pm failure handled").unwrap();
@@ -169,13 +176,17 @@ mod tests {
         // The retry rides the loop: poll < delete < yield.
         let poll = watch.find("tcb_exit_status(PM_TCB_SLOT)").unwrap();
         let y = watch.rfind("yield_now();").unwrap();
-        assert!(poll < del && del < y, "delete must sit between poll and yield");
+        assert!(
+            poll < del && del < y,
+            "delete must sit between poll and yield"
+        );
         // Both latches exist and the death latch no longer gates success.
-        for k in ["PM_LOST:bool=false", "PM_DELETED:bool=false", "PM_LOST)=true"] {
-            assert!(
-                flat(&src).contains(&flat(k)),
-                "watch latch {k} missing"
-            );
+        for k in [
+            "PM_LOST:bool=false",
+            "PM_DELETED:bool=false",
+            "PM_LOST)=true",
+        ] {
+            assert!(flat(&src).contains(&flat(k)), "watch latch {k} missing");
         }
     }
 
@@ -285,8 +296,14 @@ mod tests {
     fn nit_dispositions_match_code() {
         let reg = read_anchor(REG);
         let lookup = section(&reg, "fn lookup", "\n}\n");
-        assert!(lookup.contains("tcb_bind_thread"), "lookup must probe the owner");
-        assert!(lookup.contains("tombstone"), "lookup must tombstone dead owners");
+        assert!(
+            lookup.contains("tcb_bind_thread"),
+            "lookup must probe the owner"
+        );
+        assert!(
+            lookup.contains("tombstone"),
+            "lookup must tombstone dead owners"
+        );
         let s = read_anchor(SCHED);
         let fr = section(&s, "fn fault_reply_thread", "\n}\n");
         assert!(
@@ -294,7 +311,10 @@ mod tests {
             "FAULT_REPLY revival path missing — the doc boundary is stale"
         );
         let src = read_anchor(INIT_PM);
-        assert!(src.contains("WATCH_NOTIFY_DEADLINE_US"), "notify deadline missing");
+        assert!(
+            src.contains("WATCH_NOTIFY_DEADLINE_US"),
+            "notify deadline missing"
+        );
         let doc = read_anchor(DOC);
         for k in [
             "per blocking leg",

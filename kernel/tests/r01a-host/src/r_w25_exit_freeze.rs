@@ -127,15 +127,23 @@ mod tests {
             "yield_now();",
             "w15_timed_recv(W15_WATCHDOG_EP_SLOT, &mut out, 1)",
         ] {
-            assert!(leg.contains(needle), "linux_leg missing fix marker {needle}");
+            assert!(
+                leg.contains(needle),
+                "linux_leg missing fix marker {needle}"
+            );
         }
         // The strand may not block on the deadline-recv path anymore:
         // the only timed_recv left is the non-blocking courtesy poll
         // (the fn definition also matches `w15_timed_recv(`, so count
         // the callsite by its args).
         let f = flat(&leg);
-        let calls = f.matches("w15_timed_recv(W15_WATCHDOG_EP_SLOT,&mutout,1)").count();
-        assert_eq!(calls, 1, "watchdog must keep exactly the non-blocking courtesy recv");
+        let calls = f
+            .matches("w15_timed_recv(W15_WATCHDOG_EP_SLOT,&mutout,1)")
+            .count();
+        assert_eq!(
+            calls, 1,
+            "watchdog must keep exactly the non-blocking courtesy recv"
+        );
     }
 
     /// kernel/src stays frozen: the instruments live entirely in
@@ -171,7 +179,10 @@ mod tests {
             "lib.rs END decl missing"
         );
         let sidecar = read_anchor(SIDECAR);
-        assert!(sidecar.contains("test result:"), "sidecar gate line missing");
+        assert!(
+            sidecar.contains("test result:"),
+            "sidecar gate line missing"
+        );
         assert!(anchor_path(LEG_RS).exists());
         assert!(successor_admits("pub mod r_w25_exit_freeze;"));
         assert!(successor_admits("| w25-exit-freeze |"));
@@ -196,8 +207,7 @@ mod tests {
         let postfix = anchor_path(POSTFIX_LOG);
         assert!(postfix.exists(), "postfix carrier log not committed");
         let wedge = anchor_path("kernel/logs/w25-exit-freeze/wedge-init-s234-diag.txt");
-        let wedge_txt = std::fs::read_to_string(&wedge)
-            .expect("live-wedge diag missing");
+        let wedge_txt = std::fs::read_to_string(&wedge).expect("live-wedge diag missing");
         assert!(
             wedge_txt.contains("execute_switch") && wedge_txt.contains("yield_now"),
             "live-wedge diag must name the yield/switch storm"

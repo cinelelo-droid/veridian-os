@@ -59,8 +59,7 @@ mod tests {
     const SRC: &str = "shell/src/main.rs";
     const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
-    const SIDECAR: &str =
-        "kernel/logs/solo-integration/shell-surface-r1-corr.cmd.txt";
+    const SIDECAR: &str = "kernel/logs/solo-integration/shell-surface-r1-corr.cmd.txt";
     const DOC: &str = "docs/corr/SHELL-SURFACE-R1.md";
     const AUDIT_PINS: &str = "kernel/tests/r01a-host/src/r_audit_shellsurf.rs";
 
@@ -78,8 +77,7 @@ mod tests {
             .next()
             .unwrap_or("");
         assert!(
-            body.contains("checked_mul(10)")
-                && body.contains("checked_add((b - b'0') as usize)"),
+            body.contains("checked_mul(10)") && body.contains("checked_add((b - b'0') as usize)"),
             "F-SS-1: !n fold is not checked"
         );
         assert!(
@@ -175,10 +173,7 @@ mod tests {
                 body.contains("PIPE_CAP || SUBST_CAP || SCRIPT_CAP"),
                 "{sig}: capture gate missing"
             );
-            assert!(
-                body.contains(gate),
-                "{sig}: `{gate}` refusal missing"
-            );
+            assert!(body.contains(gate), "{sig}: `{gate}` refusal missing");
         }
     }
 
@@ -204,10 +199,10 @@ mod tests {
             .unwrap_or("");
         assert!(
             quote_arm.contains("u25_subst_close"),
-            "F-SS-5: quote arm does not judge $(");
+            "F-SS-5: quote arm does not judge $("
+        );
         assert!(
-            quote_arm.contains("U25Close::TooDeep")
-                && quote_arm.contains("U25Close::Unclosed"),
+            quote_arm.contains("U25Close::TooDeep") && quote_arm.contains("U25Close::Unclosed"),
             "F-SS-5: quote arm drops a grammar verdict"
         );
     }
@@ -275,8 +270,7 @@ mod tests {
         );
         // F-SS-12a — a dropped scan byte arms the whole-line refusal.
         assert!(
-            s.contains("line_over")
-                && s.contains("refuse_line(con, \": too long\")"),
+            s.contains("line_over") && s.contains("refuse_line(con, \": too long\")"),
             "F-SS-12: LINE_CAP drop still silent"
         );
         // F-SS-12b — the U36 getopts class comment names Mutating.
@@ -309,8 +303,11 @@ mod tests {
             "audit pin file missing this lane's re-aim marker"
         );
         for fid in [
-            "F-SS-1 — CLOSED", "F-SS-2 — CLOSED", "F-SS-3 — CLOSED",
-            "F-SS-4 — CLOSED", "F-SS-5 — CLOSED",
+            "F-SS-1 — CLOSED",
+            "F-SS-2 — CLOSED",
+            "F-SS-3 — CLOSED",
+            "F-SS-4 — CLOSED",
+            "F-SS-5 — CLOSED",
         ] {
             assert!(ap.contains(fid), "audit pin {fid} not re-derived");
         }
@@ -341,15 +338,13 @@ mod tests {
         let tr = read_anchor(TRACKER);
         let last = tr.trim_end().lines().last().expect("ledger empty");
         assert!(
-            last.starts_with("| shell-surface-r1-corr |")
-                || crate::successor_admits(last),
+            last.starts_with("| shell-surface-r1-corr |") || crate::successor_admits(last),
             "shell-surface-r1-corr must be the ledger END row"
         );
         let doc = read_anchor(DOC);
         for id in [
-            "F-SS-1", "F-SS-2", "F-SS-3", "F-SS-4", "F-SS-5",
-            "F-SS-6", "F-SS-7", "F-SS-8", "F-SS-9", "F-SS-10",
-            "F-SS-11", "F-SS-12",
+            "F-SS-1", "F-SS-2", "F-SS-3", "F-SS-4", "F-SS-5", "F-SS-6", "F-SS-7", "F-SS-8",
+            "F-SS-9", "F-SS-10", "F-SS-11", "F-SS-12",
         ] {
             assert!(doc.contains(id), "corrective doc missing {id}");
         }

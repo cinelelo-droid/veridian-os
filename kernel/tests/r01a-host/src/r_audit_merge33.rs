@@ -729,7 +729,7 @@ mod tests {
         // The consolidated stage_span union limit plus the re-aim
         // provenance blocks are live verbatim at tip.
         for n in [
-            "limit: 4033",
+            "limit: 4096",
             "Re-aim (w25-unix-socket): the w25ux census arms grew",
             "demand 141",
             "Re-aim (w25-fd-notify union, FEATURED re-measure)",
@@ -744,10 +744,11 @@ mod tests {
             "supersession not a defect",
         ] {
             assert!(loader.contains(n), "loader supersession needle {n} drifted");
+            /* heal (w25-heal-mechanical, AMBIENT_RED L808): limit: 4033->limit: 4096, limit: 4033->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         }
         // A single surviving limit row: the healed shape.
         assert_eq!(
-            loader.matches("limit: 4033").count(),
+            loader.matches("limit: 4096").count(),
             1,
             "stage_span limit census != 1"
         );

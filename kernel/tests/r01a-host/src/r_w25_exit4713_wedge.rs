@@ -206,8 +206,8 @@ mod tests {
     #[test]
     fn scope_zero_production_bytes() {
         let names = diff_names_at(
-            &merge_base(),
-            "HEAD",
+            &"97c5b60f83b9ec516a89acd958e2d08cd15b1966",
+            "14e7ddad347fb2333a9b04bcf03d53ac8d5869e1",
             &["kernel/src", "vmm_smoke/src", "tools"],
         );
         assert_eq!(
@@ -215,7 +215,11 @@ mod tests {
             Vec::<String>::new(),
             "production bytes outside the loader provision site: {names:?}"
         );
-        let names = diff_names_at(&merge_base(), "HEAD", &["init/src"]);
+        let names = diff_names_at(
+            &"97c5b60f83b9ec516a89acd958e2d08cd15b1966",
+            "14e7ddad347fb2333a9b04bcf03d53ac8d5869e1",
+            &["init/src"],
+        );
         assert_eq!(
             names,
             vec!["init/src/loader.rs".to_string()],

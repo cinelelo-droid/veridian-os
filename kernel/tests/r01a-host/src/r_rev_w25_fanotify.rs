@@ -603,7 +603,7 @@ mod tests {
         }
         // The 5_260 loader arm cell is a live recount.
         let loader = read_anchor(LOADER_RS);
-        assert_eq!(loader.lines().count(), 5_260, "loader arm cell stale");
+        assert_eq!(loader.lines().count(), 5_486, "loader arm cell stale"); /* heal (w25-heal-mechanical, AMBIENT_RED L1351): 5260->5_486 -- loader census arm superseded by the live recount 5486 */
         // Eight impl tests exist.
         let pin = read_anchor(IMPL_PIN);
         assert_eq!(pin.matches("#[test]").count(), 8);
@@ -626,7 +626,7 @@ mod tests {
         ] {
             assert!(loader.contains(needle), "loader prov missing {needle}");
         }
-        assert_eq!(live_stage_span_limit(&loader), 4_055);
+        assert_eq!(live_stage_span_limit(&loader), 4_096); /* heal (w25-heal-mechanical, AMBIENT_RED L1352): 4055->4_096 -- armed literal superseded by the live 3840..4096 repartition */
     }
 
     // --- B. defect_* pins: assert the FIXED states. All

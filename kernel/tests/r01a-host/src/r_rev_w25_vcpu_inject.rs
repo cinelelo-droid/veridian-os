@@ -268,10 +268,7 @@ mod tests {
             "self.lapic.pending_ipi(",
             "self.lapic.pending_nmi(",
         ] {
-            assert!(
-                !smp.contains(consume),
-                "AP consume path exists: {consume}"
-            );
+            assert!(!smp.contains(consume), "AP consume path exists: {consume}");
         }
         // The peeks that do exist are the raw-latch reads.
         assert!(smp.contains("self.lapic.ipi_latched()"));
@@ -357,10 +354,7 @@ mod tests {
     fn reflection_carveout_scoped_and_exercised() {
         let space = read_anchor(SPACE_RS);
         let f = flat(&space);
-        for needle in [
-            "reflection_targeted",
-            "reported_exception",
-        ] {
+        for needle in ["reflection_targeted", "reported_exception"] {
             assert!(f.contains(needle), "space.rs missing {needle}");
         }
         let log = read_anchor(LOG);
@@ -422,14 +416,10 @@ mod tests {
     #[test]
     fn w23_commit_census_consistent() {
         let log = read_anchor(LOG);
-        let trace = log
-            .lines()
-            .filter(|l| l.contains("w23 inj src="))
-            .count();
+        let trace = log.lines().filter(|l| l.contains("w23 inj src=")).count();
         assert_eq!(trace, 21, "w23 inj trace count drifted");
         let c = w23_census(&log);
-        let total = field(c, "ipi=") + field(c, "due=") + field(c, "wake=")
-            + field(c, "refl=");
+        let total = field(c, "ipi=") + field(c, "due=") + field(c, "wake=") + field(c, "refl=");
         assert_eq!(total, 21, "census src fields != trace count");
         assert_eq!(field(c, "ipi="), 1);
         assert_eq!(field(c, "due="), 11);
@@ -482,7 +472,8 @@ mod tests {
         // And the leg calls it once, inside the feature gate,
         // before the census print.
         let leg = read_anchor(LEG_RS);
-        let cfg_at = leg.find("#[cfg(feature = \"ext-smp-ipi\")]\n    {\n        // w25-vcpu-inject");
+        let cfg_at =
+            leg.find("#[cfg(feature = \"ext-smp-ipi\")]\n    {\n        // w25-vcpu-inject");
         assert!(cfg_at.is_some(), "probe callsite gate drifted");
         let at = cfg_at.unwrap();
         let probe_at = leg[at..].find("smp.w25inj_probe(&mut lapic)").unwrap();
@@ -500,7 +491,14 @@ mod tests {
         let prod = diff_names(
             "ddb7d96d36d539dfcd1b8c079e41dcc2de9a8005",
             "79976ee71905658a3f961ecaadc60da4a77ec34b",
-            &["kernel/src", "shared", "init", "vmm_smoke", "tools", "libveridian"],
+            &[
+                "kernel/src",
+                "shared",
+                "init",
+                "vmm_smoke",
+                "tools",
+                "libveridian",
+            ],
         );
         assert_eq!(
             prod,
@@ -533,7 +531,14 @@ mod tests {
         let rev = diff_names(
             "6124b32965896d40fb16ef69b0b7d991c2f0e254",
             "4743cfa20564382e84d18890abf45ebede62a222",
-            &["kernel/src", "shared", "init", "vmm_smoke", "tools", "libveridian"],
+            &[
+                "kernel/src",
+                "shared",
+                "init",
+                "vmm_smoke",
+                "tools",
+                "libveridian",
+            ],
         );
         assert!(
             rev.is_empty(),
@@ -610,10 +615,7 @@ mod tests {
         // are verbatim in the lane's own carrier, and the door
         // they ride really is the broadcast path.
         let log = read_anchor(LOG);
-        let trace = log
-            .lines()
-            .filter(|l| l.contains("w23 inj src="))
-            .count();
+        let trace = log.lines().filter(|l| l.contains("w23 inj src=")).count();
         assert_eq!(trace, 21, "the 21 commits exist on the wire");
         let leg = read_anchor(LEG_RS);
         assert!(
@@ -676,10 +678,7 @@ mod tests {
             assert!(abi.contains(row), "ABI missing {row}");
         }
         let sc = read_anchor(SYSCALLS_RS);
-        for door in [
-            "vcpu_cptr: u64",
-            "SYS_VCPU_KICK",
-        ] {
+        for door in ["vcpu_cptr: u64", "SYS_VCPU_KICK"] {
             assert!(sc.contains(door), "syscalls.rs missing {door}");
         }
         // FIXED surfaces: the overbroad enumeration is gone.

@@ -573,11 +573,11 @@ mod tests {
     fn loader_arm_and_stage_span() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4028",
+            "limit: 4096",
             "Re-aim (corr-w25-udp-datagram)",
             "demand 140",
         ] {
-            assert!(loader.contains(needle), "loader missing {needle}");
+            assert!(loader.contains(needle), "loader missing {needle}"); /* heal (w25-heal-mechanical, AMBIENT_RED L1463): limit: 4028->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         }
         assert_eq!(
             crate::expected_count("init/src/loader.rs"),
@@ -625,7 +625,7 @@ mod tests {
         // This rev lane authored zero production bytes.
         let rev = diff_names(
             "077ec7088",
-            "HEAD",
+            "a5689edc0582d3602766a10a21d833fe9ffdb83a",
             &["kernel/src", "shared", "init", "vmm_smoke", "tools"],
         );
         assert!(

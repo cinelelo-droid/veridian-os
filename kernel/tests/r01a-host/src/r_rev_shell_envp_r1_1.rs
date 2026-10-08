@@ -309,16 +309,12 @@ mod tests {
         let body = fn_body(&shell, "fn cmd_run");
         // The name/token path must carry the wire gate before the
         // door opens — the envp leg's own remedy.
-        assert_in_order(
-            body,
-            &[
-                "u19_val_wire",
-                "let Some(ep) = pm_open()",
-            ],
-        );
+        assert_in_order(body, &["u19_val_wire", "let Some(ep) = pm_open()"]);
         // The argv leg itself must refuse typed, not defer to the
         // pack probe's generic `malformed`.
-        let argv_span = &body[body.find("for tok in tail.split(' ')").expect("argv loop gone")
+        let argv_span = &body[body
+            .find("for tok in tail.split(' ')")
+            .expect("argv loop gone")
             ..body.find("if clipped {").expect("argv clip gone")];
         assert!(
             argv_span.contains("u19_val_wire"),
@@ -372,12 +368,7 @@ mod tests {
     #[test]
     fn report_present() {
         let r = read_anchor(REPORT);
-        for needle in [
-            "Verdict: REVISE",
-            "R-SER1-1",
-            "n-SE-R1-1",
-            "n-SE-R1-2",
-        ] {
+        for needle in ["Verdict: REVISE", "R-SER1-1", "n-SE-R1-1", "n-SE-R1-2"] {
             assert!(r.contains(needle), "report missing `{needle}`");
         }
     }
@@ -403,7 +394,10 @@ mod tests {
             "r_rev_shell_envp_r1_1 must be the lib.rs END decl or a successor"
         );
         let tracker = read_anchor(TRACKER);
-        assert!(tracker.contains("| rev-shell-envp-r1-1 |"), "ledger row missing");
+        assert!(
+            tracker.contains("| rev-shell-envp-r1-1 |"),
+            "ledger row missing"
+        );
         // The lane row is the ledger's last `| ` row.
         let last_row = tracker
             .lines()

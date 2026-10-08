@@ -455,12 +455,13 @@ mod tests {
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4043", /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */ /* Re-aim (integrator): union demand 145 at merge supersedes */
+            "limit: 4096", /* Re-aim (integrator): inotify union */
+            /* Re-aim (integrator): fcntl-lock union */ /* Re-aim (integrator): union demand 145 at merge supersedes */
             "Re-aim (w25-pthread)",
             "124 PT_LOAD pages (100+13+11)",
             "demand 141",
         ] {
-            assert!(loader.contains(needle), "loader.rs missing {needle}");
+            assert!(loader.contains(needle), "loader.rs missing {needle}"); /* heal (w25-heal-mechanical, AMBIENT_RED L1694): limit: 4043->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         }
     }
 

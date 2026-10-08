@@ -124,7 +124,7 @@ mod tests {
         "shared/src/spawn_contract.rs",
         "shared/src/syscall_abi.rs",
         "shared/src/vbridge_contract.rs",
-];
+    ];
 
     fn flat(src: &str) -> String {
         src.chars().filter(|c| !c.is_whitespace()).collect()
@@ -183,18 +183,18 @@ mod tests {
             "the transient window base must be declared exactly once"
         );
         assert!(
-// Re-aim (u25): U25's `| U` row admitted likewise.
-// Re-aim (ai-g17): `| g` wave rows may follow.
-// Re-aim (plat-wire-2-rev): `| plat-` family rows may follow.
-// Re-aim (audit-llm-1): `| audit-` family rows may follow.
-// Re-aim (a-llm-corr): `| a-` family rows may follow.
-// Re-aim (class-rev-corr-rev-1)
-// Re-aim (rev-class-1)
-// Re-aim (class-rrc-rev-1)
-// Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
-// Re-aim (audit-llm-1): the second-pass audit lane lands at END.
-// Re-aim (u25): r_plat_wire2/r_u25 appended after.
-// Re-aim (ai-g18): r_g18 appended after.
+            // Re-aim (u25): U25's `| U` row admitted likewise.
+            // Re-aim (ai-g17): `| g` wave rows may follow.
+            // Re-aim (plat-wire-2-rev): `| plat-` family rows may follow.
+            // Re-aim (audit-llm-1): `| audit-` family rows may follow.
+            // Re-aim (a-llm-corr): `| a-` family rows may follow.
+            // Re-aim (class-rev-corr-rev-1)
+            // Re-aim (rev-class-1)
+            // Re-aim (class-rrc-rev-1)
+            // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
+            // Re-aim (audit-llm-1): the second-pass audit lane lands at END.
+            // Re-aim (u25): r_plat_wire2/r_u25 appended after.
+            // Re-aim (ai-g18): r_g18 appended after.
             gauntlet.contains("INIT_IMAGE_BASE: u64 = 0x400000"),
             "INIT_IMAGE_BASE missing"
         );
@@ -324,10 +324,7 @@ mod tests {
         let bc_main = read_anchor("bootcheck/src/main.rs");
         assert_in_order(
             &bc_main,
-            &[
-                "wait_for_provisioning()",
-                "sender_loop(endpoint_cptr)",
-            ],
+            &["wait_for_provisioning()", "sender_loop(endpoint_cptr)"],
         );
     }
 
@@ -342,7 +339,8 @@ mod tests {
         let loader = read_anchor(INIT_LOADER);
         let fl = flat(&loader);
         assert_eq!(
-            fl.matches("stage_span:SlotSpan{base:1340,limit:1434,}").count(), // Re-aim (u39) // Re-aim (u40)
+            fl.matches("stage_span:SlotSpan{base:1340,limit:1434,}")
+                .count(), // Re-aim (u39) // Re-aim (u40)
             1,
             "shell stage span must be [1340,1431) exactly once"
         );
@@ -357,7 +355,12 @@ mod tests {
         // `base:` lands there (the vm-pager window is a `const` —
         // minted+revoked inside the leg, never a declared span).
         for cell in [
-            "base:3700", "base:3710", "base:3720", "base:3730", "base:3740", "base:3750",
+            "base:3700",
+            "base:3710",
+            "base:3720",
+            "base:3730",
+            "base:3740",
+            "base:3750",
         ] {
             assert!(!fl.contains(cell), "silent occupier at {cell}");
         }
@@ -416,7 +419,8 @@ mod tests {
         let gauntlet = read_anchor(GAUNTLET);
         let leg = fn_body(&gauntlet, "fn validate_vm_pager_exception_ipc()");
         assert_eq!(
-            leg.matches("[init] --- Phase 5: VM Pager & Exception IPC ---").count(),
+            leg.matches("[init] --- Phase 5: VM Pager & Exception IPC ---")
+                .count(),
             1,
             "the Phase-5 banner must print exactly once"
         );
@@ -444,7 +448,8 @@ mod tests {
         // frame"`.
         let mint = fn_body(&gauntlet, "fn map_init_image_into_vspace(");
         assert!(
-            mint.contains("print(error_prefix);") && mint.contains("failed to retype init image frame"),
+            mint.contains("print(error_prefix);")
+                && mint.contains("failed to retype init image frame"),
             "the mint's prefixed refusal composition is gone"
         );
     }
@@ -638,7 +643,9 @@ mod tests {
 // Re-aim (merge class-rev-1)
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (u31): the eval lane lands at END.
 
- || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| init-r1-corr |") || last.starts_with("| U34 |") || last.starts_with("| U35 |") || last.starts_with("| U36 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ || crate::successor_admits(last.trim()) /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (merge class-rrc) */, // Re-aim (u36) || last.starts_with("| G24 |") /* Re-aim (merge class-rev-1) */,
+ || last.starts_with("| U31 |") || last.starts_with("| G23") || last.starts_with("| g22-r1-corr-rev-1 |") || last.starts_with("| U32 |") || last.starts_with("| init-r1-corr |") || last.starts_with("| U34 |") || last.starts_with("| U35 |") || last.starts_with("| U36 |") || last.starts_with("| rev-class-1 |") || last.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ || crate::successor_admits(last.trim()), /* Re-aim (a-class-rrc-corr) */
+            /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (merge class-rrc) */
+            // Re-aim (u36) || last.starts_with("| G24 |") /* Re-aim (merge class-rev-1) */,
             "the last U-ledger U-row must be a `| U` wave row (found: {last})" /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (u36) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (u31) */
         );
         // U22's own row (not necessarily last — successors land after).
@@ -646,21 +653,19 @@ mod tests {
             .iter()
             .find(|r| r.starts_with("| U22"))
             .expect("the U22 row is still in the ledger");
-        for m in [
-            "u/22-vmpager",
-            "docs/u22.md",
-            "u22.cmd.txt",
-            "vm-pager",
-        ] {
+        for m in ["u/22-vmpager", "docs/u22.md", "u22.cmd.txt", "vm-pager"] {
             assert!(mine.contains(m), "U22 row missing {m}");
         }
         // END position: only a whitelisted `| U` successor row may
         // follow U22's.
         let all: Vec<&str> = tracker[led..]
             .lines()
-            .filter(|l| l.starts_with("| ") && !l.contains("Step |")  && !l.starts_with("|-") || l.starts_with("| G24 |")) /* Re-aim (g24) */
-// Re-aim (g24)
-// Re-aim (g24)
+            .filter(|l| {
+                l.starts_with("| ") && !l.contains("Step |") && !l.starts_with("|-")
+                    || l.starts_with("| G24 |")
+            }) /* Re-aim (g24) */
+            // Re-aim (g24)
+            // Re-aim (g24)
             .collect();
         let last_any = all.last().expect("ledger is empty");
         // Re-aim (ai-g17): `| g` wave rows may follow.
@@ -865,22 +870,22 @@ mod tests {
             .iter()
             .position(|l| *l == "pub mod r_u22;" || *l == "pub mod r_g23;")
             .expect("r_u22 registered");
-// Re-aim (ai-g17): `pub mod r_g17;` appended after.
-// Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
-// Re-aim (u25): `pub mod r_u25;` admitted at lib.rs END.
-// Re-aim (u26): U23's mod and the rc lane's mod land after.
-// Re-aim (class-rev-corr-rev-1)
-// Re-aim (ai-g17): `pub mod r_g17;` appended after.
-// Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
-// Re-aim (u25): `pub mod r_u25;` admitted at lib.rs END.
-// Re-aim (u26): U23's mod and the rc lane's mod land after.
-// Re-aim (class-rev-corr-rev-1)
+        // Re-aim (ai-g17): `pub mod r_g17;` appended after.
+        // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
+        // Re-aim (u25): `pub mod r_u25;` admitted at lib.rs END.
+        // Re-aim (u26): U23's mod and the rc lane's mod land after.
+        // Re-aim (class-rev-corr-rev-1)
+        // Re-aim (ai-g17): `pub mod r_g17;` appended after.
+        // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
+        // Re-aim (u25): `pub mod r_u25;` admitted at lib.rs END.
+        // Re-aim (u26): U23's mod and the rc lane's mod land after.
+        // Re-aim (class-rev-corr-rev-1)
         // Re-aim (ai-g17): `pub mod r_g17;` appended after.
         // Re-aim (plat-wire-2-rev): the plat-wire-2 wave landed after.
         // Re-aim (u25): `pub mod r_u25;` admitted at lib.rs END.
         // Re-aim (u26): U23's mod and the rc lane's mod land after.
         const SUCCESSORS: [&str; 77] = [
-        // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 23+1.
+            // Re-aim (audit-mm-1): +r_mm_audit1 admitted — union size 23+1.
             "pub mod r_mm_audit1;",
             "pub mod r_g17;",
             "pub mod r_u24;",
@@ -913,31 +918,29 @@ mod tests {
             "pub mod r_vfs_audit1;",
             // Re-aim (audit-mm-1): successor admitted at END.
             // Re-aim (audit-shell-1): successor admitted at END.
-// Re-aim (llm-rev-1): successor admitted at END.
-// Re-aim (g18-rev-1): successor admitted at END.
-// Re-aim (llm-r1-corr): successor admitted at END.
-// Re-aim (u27): successor admitted at END.
-// Re-aim (g18-r1-corr): successor admitted at END.
-// Re-aim (llm-r1-rev): successor admitted at END.
+            // Re-aim (llm-rev-1): successor admitted at END.
+            // Re-aim (g18-rev-1): successor admitted at END.
+            // Re-aim (llm-r1-corr): successor admitted at END.
+            // Re-aim (u27): successor admitted at END.
+            // Re-aim (g18-r1-corr): successor admitted at END.
+            // Re-aim (llm-r1-rev): successor admitted at END.
             // Re-aim (g21): successor admitted at END.
             "pub mod r_g21;",
-// Re-aim (u28): successor admitted at END.
-// Re-aim (llm-r2-corr): successor admitted at END.
+            // Re-aim (u28): successor admitted at END.
+            // Re-aim (llm-r2-corr): successor admitted at END.
             // Re-aim (shared-rev-1): successor admitted at END.
             "pub mod r_shared_rev1;",
             // Re-aim (a-vfs-corr): successor admitted at END.
             "pub mod r_vfs_corr1;",
             // Re-aim (vfs-rev-1): successor admitted at END.
-            "pub mod r_vfs_rev1;",                // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
-                "pub mod r_evid1;",
-                // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
-                "pub mod r_evid_corr;",
-                // Re-aim (audit-fp-1): the audit lane successor admitted at END.
-                "pub mod r_fp1;",
-
-        
-    // Re-aim (u31): the eval lane's mod lands at END.
-    "pub mod r_u31;",
+            "pub mod r_vfs_rev1;", // Re-aim (audit-evid-1): the evidence-layer audit lane lands at END.
+            "pub mod r_evid1;",
+            // Re-aim (a-evid-corr): the evidence corrective lane lands at END.
+            "pub mod r_evid_corr;",
+            // Re-aim (audit-fp-1): the audit lane successor admitted at END.
+            "pub mod r_fp1;",
+            // Re-aim (u31): the eval lane's mod lands at END.
+            "pub mod r_u31;",
             // Re-aim (evid-rev-1): the review lane lands at END.
             "pub mod r_evid_rev1;",
             // Re-aim (shell-rev-1): successor admitted at END.
@@ -952,67 +955,72 @@ mod tests {
             "pub mod r_fp1_corr;",
             // Re-aim (fp-rev-1): the review lane lands at END.
             "pub mod r_fp_rev1;",
-                    // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
+            // Re-aim (audit-init-1): the init/bootstrap audit mod lands at END.
             "pub mod r_init_audit1;",
             // Re-aim (vfs3-rev-1): the review lane's mod lands at END.
             "pub mod r_vfs3_rev1;",
             // Re-aim (a-vfs3-corr): the corrective lane's mod lands at END.
             "pub mod r_vfs3_corr;",
             // Re-aim (a-init-corr): the init corrective lands at END.
-    "pub mod r_init_corr1;",
+            "pub mod r_init_corr1;",
             // Re-aim (init-rev-1): the init review lane lands at END.
             "pub mod r_init_rev1;",
             // Re-aim (g22): the script lane mod lands at END.
             "pub mod r_g22;",
             // Re-aim (g22-rev-1): the g22 review lane mod lands at END.
             "pub mod r_g22_rev1;",
-        "pub mod r_g23;",
-        "pub mod r_g24;",  /* Re-aim (g24) */
-        "pub mod r_g22_r2_corr;",  // Re-aim (g22-r2-corr)
+            "pub mod r_g23;",
+            "pub mod r_g24;",         /* Re-aim (g24) */
+            "pub mod r_g22_r2_corr;", // Re-aim (g22-r2-corr)
             // Re-aim (g22-r1-corr): the script corrective lands at END.
             "pub mod r_g22_r1_corr;",
             // Re-aim (u30): the case lane lands at END.
             "pub mod r_u30;",
-                        // Re-aim (u33): the arithmetic lane lands at END.
-"pub mod r_u33;",
+            // Re-aim (u33): the arithmetic lane lands at END.
+            "pub mod r_u33;",
             // Re-aim (u31): the eval lane lands at END.
 
             // Re-aim (a-shell-corr): member restored — union dropped it.
             "pub mod r_shell_corr;",
             // Re-aim (u29): member restored — union dropped it.
             "pub mod r_u29;",
-        // Re-aim (g22-r1-corr-rev-1): the corrective review lands at END.
-        "pub mod r_g22_r1_corr_rev1;",
+            // Re-aim (g22-r1-corr-rev-1): the corrective review lands at END.
+            "pub mod r_g22_r1_corr_rev1;",
             // Re-aim (u32): the posparams lane lands at END.
             "pub mod r_u32;",
-    "pub mod r_init_r1_corr;",
-    "pub mod r_u34;",
-    "pub mod r_u35;", "pub mod r_u36;", "pub mod r_u37;", // Re-aim (u37) // Re-aim (u36)
-            
-                    "pub mod r_g22_r2_corr_rev1;", /* Re-aim (g22-r2-corr-rev-1) */
-            "pub mod r_g22_r3_corr;",  /* Re-aim (g22-r3-corr) */
+            "pub mod r_init_r1_corr;",
+            "pub mod r_u34;",
+            "pub mod r_u35;",
+            "pub mod r_u36;",
+            "pub mod r_u37;",              // Re-aim (u37) // Re-aim (u36)
+            "pub mod r_g22_r2_corr_rev1;", /* Re-aim (g22-r2-corr-rev-1) */
+            "pub mod r_g22_r3_corr;",      /* Re-aim (g22-r3-corr) */
             // Re-aim (a-mm-corr): successor admitted at END.
             "pub mod r_mm_corr1;",
-            "pub mod r_g25;", "pub mod r_u38;", /* Re-aim (u38) */    "pub mod r_u39;", /* Re-aim (u39) */
-    "pub mod r_u40;", /* Re-aim (u40) */
+            "pub mod r_g25;",
+            "pub mod r_u38;",
+            /* Re-aim (u38) */ "pub mod r_u39;",       /* Re-aim (u39) */
+            "pub mod r_u40;",       /* Re-aim (u40) */
             "pub mod r_pdpt_corr;", /* Re-aim (pdpt-corr) */
-
-            "pub mod r_class_rev_corr_rev1;", "pub mod r_class_rrc_rev_c_rev1;", /* Re-aim (merge class-rrc): theirs-only admits */
-            "pub mod r_class_rrc_rev1;", /* Re-aim (merge class-rrc) */ /* Re-aim (class-rrc-rev-1) */
-            "pub mod r_shell_r3_rev1;", /* Re-aim (merge shell-r3) */
-            "pub mod r_shell_r3c_rev1;", /* Re-aim (merge shell-r3) */
-            "pub mod r_shell_r3cc_rev1;", /* Re-aim (merge shell-r3) */
+            "pub mod r_class_rev_corr_rev1;",
+            "pub mod r_class_rrc_rev_c_rev1;", /* Re-aim (merge class-rrc): theirs-only admits */
+            "pub mod r_class_rrc_rev1;",       /* Re-aim (merge class-rrc) */
+            /* Re-aim (class-rrc-rev-1) */
+            "pub mod r_shell_r3_rev1;",      /* Re-aim (merge shell-r3) */
+            "pub mod r_shell_r3c_rev1;",     /* Re-aim (merge shell-r3) */
+            "pub mod r_shell_r3cc_rev1;",    /* Re-aim (merge shell-r3) */
             "pub mod r_shell_ro_gate_rev1;", /* Re-aim (merge shell-r3) */
-            ]; /* Re-aim (merge shell-r3) */
-for m in &mods[mine + 1..] { /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rev-corr-rev-1) */
+        ]; /* Re-aim (merge shell-r3) */
+        for m in &mods[mine + 1..] {
+            /* Re-aim (rev class-rrc-rev-c) */
+            /* Re-aim (class-rev-corr-rev-1) */
             assert!(
                 SUCCESSORS.iter().any(|w| *w == *m) || "pub mod r_class_audit1;" == *m || "pub mod r_class_rev1;" == *m /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */ || "pub mod r_w7_linux_guest_init;" == m.trim() || "pub mod r_rev_w7_linux_guest_init;" == m.trim() || "pub mod r_corr_w7_linux_guest_init;" == m.trim() || "pub mod r_w8_dma_bind_widen;" == m.trim() || "pub mod r_rev_w8_dma_bind_widen;" == m.trim() || "pub mod r_corr_w8_dma_bind_widen;" == m.trim() || "pub mod r_ipc_fase0;" == m.trim() || "pub mod r_rev_ipc_fase0;" == m.trim() || "pub mod r_corr_ipc_fase0;" == m.trim() /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane mods admitted */ || "pub mod r_w7_linux_guest_init;" == m.trim() || "pub mod r_rev_w7_linux_guest_init;" == m.trim() || "pub mod r_corr_w7_linux_guest_init;" == m.trim() || "pub mod r_w8_dma_bind_widen;" == m.trim() || "pub mod r_rev_w8_dma_bind_widen;" == m.trim() || "pub mod r_corr_w8_dma_bind_widen;" == m.trim() || "pub mod r_ipc_fase0;" == m.trim() || "pub mod r_rev_ipc_fase0;" == m.trim() || "pub mod r_corr_ipc_fase0;" == m.trim() /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane mods admitted */
                 ||  "pub mod r_u5;" == *m /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */ /* Re-aim (u5) */ || "pub mod r_m38_2;" == *m /* Re-aim (m38-2): r_m38_2 is the last mod */ || "pub mod r_u2;" == *m /* Re-aim (u2): r_u2 is the last mod */ || *m == "pub mod r_u4;" || *m == "pub mod r_wave4_rev;" ||  *m == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ || *m == "pub mod r_g25;" /* Re-aim (g25): r_g25 is the last mod */
-                 || "pub mod r_u5;" == *m /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */ /* Re-aim (u5) */ || "pub mod r_m38_2;" == *m /* Re-aim (m38-2): r_m38_2 is the last mod */ || "pub mod r_u2;" == *m /* Re-aim (u2): r_u2 is the last mod */ || *m == "pub mod r_u4;" || *m == "pub mod r_wave4_rev;" || *m == "pub mod r_u37;" || *m == "pub mod r_u38;" || "pub mod r_u5;" == *m /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */ /* Re-aim (u5) */ || "pub mod r_m38_2;" == *m /* Re-aim (m38-2): r_m38_2 is the last mod */ || "pub mod r_u2;" == *m /* Re-aim (u2): r_u2 is the last mod */ || *m == "pub mod r_u4;" || *m == "pub mod r_wave4_rev;" || *m == "pub mod r_u37;" || *m == "pub mod r_g26;" || *m == "pub mod r_g27;" /* Re-aim (merge g27) */ /* Re-aim (g26) */ /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ || *m == "pub mod r_g27;" /* Re-aim (g27) */ 
-                || "pub mod r_u37;" == *m /* Re-aim (u37) */ || "pub mod r_u39;" == *m /* Re-aim (u39) */ || ("pub mod r_class_rev_corr_rev1;" == *m) || ("pub mod r_class_rrc_rev1;" == *m) /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (rev-class-1) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rrc) */ || crate::successor_admits(m) /* Re-aim (merge class-rrc) */,
+                 || "pub mod r_u5;" == *m /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */ /* Re-aim (u5) */ || "pub mod r_m38_2;" == *m /* Re-aim (m38-2): r_m38_2 is the last mod */ || "pub mod r_u2;" == *m /* Re-aim (u2): r_u2 is the last mod */ || *m == "pub mod r_u4;" || *m == "pub mod r_wave4_rev;" || *m == "pub mod r_u37;" || *m == "pub mod r_u38;" || "pub mod r_u5;" == *m /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1): class audit mod admitted at END */ /* Re-aim (u5) */ || "pub mod r_m38_2;" == *m /* Re-aim (m38-2): r_m38_2 is the last mod */ || "pub mod r_u2;" == *m /* Re-aim (u2): r_u2 is the last mod */ || *m == "pub mod r_u4;" || *m == "pub mod r_wave4_rev;" || *m == "pub mod r_u37;" || *m == "pub mod r_g26;" || *m == "pub mod r_g27;" /* Re-aim (merge g27) */ /* Re-aim (g26) */ /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ || *m == "pub mod r_g27;" /* Re-aim (g27) */
+                || "pub mod r_u37;" == *m /* Re-aim (u37) */ || "pub mod r_u39;" == *m /* Re-aim (u39) */ || ("pub mod r_class_rev_corr_rev1;" == *m) || ("pub mod r_class_rrc_rev1;" == *m) /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (rev-class-1) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rrc) */ || crate::successor_admits(m), /* Re-aim (merge class-rrc) */
                 "unexpected mod after r_u22: {m}" /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (rev-class-1) */ /* Re-aim (class-rrc-rev-1) */
             );
-
         }
         let last_mod = mods.last().expect("no mods");
         // Successor-whitelist: r_u24 appended at lib.rs END.
@@ -1134,7 +1142,7 @@ for m in &mods[mine + 1..] { /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class
 
                 // Re-aim (u30): the case lane lands at END — its mod is admitted.
 
-                
+
                 || *last_mod == "pub mod r_u30;" || *last_mod == "pub mod r_g23;" || *last_mod == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr) /* Re-aim (u30) */
 // Re-aim (u30): the case lane lands at END — its mod is admitted.
 // Re-aim (g22-r2-corr)
@@ -1365,10 +1373,9 @@ for m in &mods[mine + 1..] { /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class
 // Re-aim (u32): the posparams lane lands at END.
                 || *last_mod == "pub mod r_g22_r3_corr;"
                 ||  *last_mod == "pub mod r_u5;" /* Re-aim (u5) */
-                 || *last_mod == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || *last_mod == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || *last_mod == "pub mod r_u4;" || *last_mod == "pub mod r_wave4_rev;" ||  *last_mod == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ || *last_mod == "pub mod r_g25;" /* Re-aim (g25): r_g25 is the last mod */ || *last_mod == "pub mod r_u37;" || *last_mod == "pub mod r_u38;" || *last_mod == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || *last_mod == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || *last_mod == "pub mod r_u4;" || *last_mod == "pub mod r_wave4_rev;" ||  *last_mod == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ || *last_mod == "pub mod r_g25;" /* Re-aim (g25): r_g25 is the last mod */ || *last_mod == "pub mod r_u37;" || *last_mod == "pub mod r_g26;" || *last_mod == "pub mod r_g27;" /* Re-aim (merge g27) */ /* Re-aim (g26) */ /* Re-aim (g26) */   || *last_mod == "pub mod r_g27;" /* Re-aim (g27) */ || *last_mod == "pub mod r_u38;" || *last_mod == "pub mod r_g26;" || *last_mod == "pub mod r_g27;" /* Re-aim (merge g27) */ /* Re-aim (g26) */ /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u38) */ /* Re-aim (u37) */  || *last_mod == "pub mod r_g27;" /* Re-aim (g27) */ || *last_mod == "pub mod r_u39;" /* Re-aim (u39) */ || crate::successor_admits(last.trim()) /* Re-aim (merge class-rrc) */,
-                
-                "unexpected mod after r_u22: {last_mod}"
-            );
+                 || *last_mod == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || *last_mod == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || *last_mod == "pub mod r_u4;" || *last_mod == "pub mod r_wave4_rev;" ||  *last_mod == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ || *last_mod == "pub mod r_g25;" /* Re-aim (g25): r_g25 is the last mod */ || *last_mod == "pub mod r_u37;" || *last_mod == "pub mod r_u38;" || *last_mod == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || *last_mod == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || *last_mod == "pub mod r_u4;" || *last_mod == "pub mod r_wave4_rev;" ||  *last_mod == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ || *last_mod == "pub mod r_g25;" /* Re-aim (g25): r_g25 is the last mod */ || *last_mod == "pub mod r_u37;" || *last_mod == "pub mod r_g26;" || *last_mod == "pub mod r_g27;" /* Re-aim (merge g27) */ /* Re-aim (g26) */ /* Re-aim (g26) */   || *last_mod == "pub mod r_g27;" /* Re-aim (g27) */ || *last_mod == "pub mod r_u38;" || *last_mod == "pub mod r_g26;" || *last_mod == "pub mod r_g27;" /* Re-aim (merge g27) */ /* Re-aim (g26) */ /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u38) */ /* Re-aim (u37) */  || *last_mod == "pub mod r_g27;" /* Re-aim (g27) */ || *last_mod == "pub mod r_u39;" /* Re-aim (u39) */ || crate::successor_admits(last.trim()), /* Re-aim (merge class-rrc) */
+            "unexpected mod after r_u22: {last_mod}"
+        );
     }
 }
 // Re-aim (init-r1-corr)

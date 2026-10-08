@@ -82,9 +82,7 @@ mod tests {
     }
 
     fn between(src: &str, start: &str, end: &str) -> String {
-        let s = src
-            .find(start)
-            .unwrap_or_else(|| panic!("{start} gone"));
+        let s = src.find(start).unwrap_or_else(|| panic!("{start} gone"));
         let e = src[s + 1..]
             .find(end)
             .map(|i| s + 1 + i)
@@ -166,11 +164,7 @@ mod tests {
 
     /// A Vm + derived GuestMemory cap in `destination` — slot layout:
     /// 4 = authority, 5 = vm cap, 8 = gmem cap. Returns the gmem cptr.
-    fn model_vm_with_gmem(
-        space: &mut CapabilitySpace,
-        root: u64,
-        destination: u64,
-    ) -> u64 {
+    fn model_vm_with_gmem(space: &mut CapabilitySpace, root: u64, destination: u64) -> u64 {
         install_authority(space, root, 4);
         space
             .vm_create(
@@ -191,10 +185,7 @@ mod tests {
 
     /// A second registered root owning its own untyped + Frame —
     /// the foreign-owner fixture for the reproducer rows.
-    fn foreign_root_with_frame(
-        space: &mut CapabilitySpace,
-        base: u64,
-    ) -> (u64, Capability) {
+    fn foreign_root_with_frame(space: &mut CapabilitySpace, base: u64) -> (u64, Capability) {
         let root_b = space.test_create_cnode(6).expect("foreign root CNode");
         space
             .test_insert_cap(
@@ -221,7 +212,8 @@ mod tests {
                 CapType::Frame,
                 12,
                 1,
-                space.test_untyped_cap_edge(handle.id))
+                space.test_untyped_cap_edge(handle.id),
+            )
             .expect("foreign retype");
         (root_b, frame_cap)
     }
@@ -245,10 +237,7 @@ mod tests {
             ),
         ] {
             let start = space.find(door).unwrap_or_else(|| panic!("{door} gone"));
-            let end = space[start..]
-                .find("\n    ///")
-                .map(|i| start + i)
-                .unwrap();
+            let end = space[start..].find("\n    ///").map(|i| start + i).unwrap();
             let body = flat(&space[start..end]);
             assert!(
                 body.contains(needle),
@@ -261,9 +250,7 @@ mod tests {
         }
         // Sibling gates preserved — SYS_FRAME_MAP, IPC deposit, iomem.
         let syscall = read_anchor(KSYSCALL);
-        assert!(syscall.contains(
-            "frame mapping across CSpace roots requires REVOKE share right"
-        ));
+        assert!(syscall.contains("frame mapping across CSpace roots requires REVOKE share right"));
         assert!(flat_space.contains("frame.owner_cspace_root()!=root_cnode")); // iomem strict arm
         assert!(space.contains("Frame IPC transfer across CSpaces requires REVOKE"));
     }
@@ -325,7 +312,8 @@ mod tests {
                 CapType::Frame,
                 12,
                 1,
-                space.test_untyped_cap_edge(handle.id))
+                space.test_untyped_cap_edge(handle.id),
+            )
             .expect("caller retype");
         let mut own_rw = own_frame.clone();
         own_rw.rights = CapRights::RW;
@@ -417,7 +405,7 @@ mod tests {
     fn m_rev_3_1_per_type_mask_and_fail_closed() {
         let space = read_anchor(CAPSPACE);
         /* Re-aim (merge-corr-ipc-fase3): verbatim delivery — the reply
-           leg's per-type narrowing helper + IpcDepositLeg are gone */
+        leg's per-type narrowing helper + IpcDepositLeg are gone */
         assert!(
             !space.contains("fn reply_leg_delivered_cap("),
             "reply_leg_delivered_cap reappeared"
@@ -491,7 +479,11 @@ mod tests {
         // F-CAP-1-10: the claim installer's IoMem + Interrupt arms
         // stamp the DeviceHandle sibling's curated mask — ALL survives
         // only on the boot-installed global caps (:1843/:1848/:1852/:1856).
-        let claim = between(&space, "fn install_claim_slot", "let installed = self.insert_derived_cap");
+        let claim = between(
+            &space,
+            "fn install_claim_slot",
+            "let installed = self.insert_derived_cap",
+        );
         assert_eq!(
             claim.matches("CapRights::RWG|CapRights::REVOKE").count(),
             3,
@@ -513,9 +505,8 @@ mod tests {
         // F-CAP-1-11 verbatim: created_cap_rights' unintersected
         // EXECUTE-from-family-mask arm is untouched (amendment-class).
         let capability = read_anchor("kernel/src/cap/capability.rs");
-        assert!(flat(&capability).contains(
-            "letinherited=CapRights(family.0&(authority.0|!INTERSECTED.0));"
-        ));
+        assert!(flat(&capability)
+            .contains("letinherited=CapRights(family.0&(authority.0|!INTERSECTED.0));"));
     }
 
     // ── Re-aim bookkeeping ───────────────────────────────────────────
@@ -557,12 +548,12 @@ mod tests {
         let ledger = u_ledger();
         let mut rows: Vec<&str> = ledger
             .lines()
-            .filter(|l| l.starts_with("| ") && !l.contains("Step |") )
+            .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
         let pos = rows
             .iter()
-            .position(|l| l.starts_with("| a-cap-corr |") )
+            .position(|l| l.starts_with("| a-cap-corr |"))
             .expect("the a-cap-corr ledger row is missing");
         let row = rows[pos];
         for needle in ["corr/cap-1", "corr a-cap:", "F-CAP-1-1"] {
@@ -601,7 +592,7 @@ mod tests {
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (u31): the eval lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 || next_row.starts_with("| U31 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */ || next_row.starts_with("| G27 |") /* Re-aim (g27) */ 
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (init-r1-corr): the init-r1 corrective lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U34 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U35 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */ || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |") /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */,
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U34 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U35 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */ || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |"), /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */
                 "an unexpected U-ledger row follows a-cap-corr: {next_row:?}"
             );
         }

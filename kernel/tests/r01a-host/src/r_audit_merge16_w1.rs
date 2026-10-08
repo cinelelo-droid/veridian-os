@@ -272,7 +272,8 @@ mod tests {
         // -2 dup + 1 row); +1 this lane -> 642.
         let rows = track.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows, 643, /* Re-aim (merge audit-16 -> tip): +1 END row over window-tip 641 lands at 643 once the corr END row union rides in */
+            rows,
+            643, /* Re-aim (merge audit-16 -> tip): +1 END row over window-tip 641 lands at 643 once the corr END row union rides in */
             "TRACK-U |-row census drifted"
         );
 

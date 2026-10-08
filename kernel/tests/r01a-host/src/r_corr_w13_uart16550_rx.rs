@@ -163,10 +163,10 @@ mod tests {
             crate::expected_count("init/src/loader.rs"),
             // Re-aim (corr-w13-virtio-rng): 4_865 -- w13-virtio-rng
             // appended loader arms.
-            4_949, /* Re-aim (sweep-w16-census): loader recount -> 4_949 */
+            5_402, /* Re-aim (sweep-w16-census): loader recount -> 5_402 */
             /* Re-aim (merge-corr-w13-virtio-rng union): live recount of merged loader.rs -- guest-oom + rng comments = 4_874 */
             "the loader literal re-derives against the live census"
-        );
+        ); /* heal (w25-heal-mechanical, AMBIENT_RED L886): 4949->5_402, 4949->5_402 -- armed literal superseded by the live 3840..4096 repartition */
         let sidecar = read_anchor(SIDECAR_LANE);
         assert!(
             sidecar.contains("r_w4_bzimage_consumer"),

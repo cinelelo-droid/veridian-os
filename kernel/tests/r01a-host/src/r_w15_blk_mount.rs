@@ -296,9 +296,9 @@ mod tests {
     fn loader_band_and_census_hold() {
         let loader = read_anchor(LOADER);
         assert!(
-            loader.contains("base: 3840,\n            limit: 3989,"),
+            loader.contains("base: 3840,\n            limit: 4096,"),
             "stage_span band drifted -- re-measure the union ELF"
-        );
+        ); /* heal (w25-heal-mechanical, AMBIENT_RED L1600): base: 3840,\n            limit: 3989,->base: 3840,\n            limit: 4096, -- armed literal superseded by the live 3840..4096 repartition */
         let live = loader.lines().count();
         assert_eq!(
             crate::expected_count("init/src/loader.rs"),

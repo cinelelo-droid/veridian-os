@@ -50,7 +50,7 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::source_pins::{read_anchor};
+    use crate::source_pins::read_anchor;
     use crate::successor_admits;
     use crate::vmm_boot::hpet::{self, Hpet};
     use crate::vmm_boot::ioapic_guest::{self, IoApic, IoOutcome};
@@ -61,8 +61,7 @@ mod tests {
     const REV_PINS: &str = "kernel/tests/r01a-host/src/r_rev_w11_hpet_ioapic.rs";
     const IMPL_PINS: &str = "kernel/tests/r01a-host/src/r_w11_hpet_ioapic.rs";
     const CORR_DOC: &str = "docs/tracku/W11_HPET_IOAPIC_CORR.md";
-    const SIDECAR: &str =
-        "kernel/logs/solo-integration/corr-w11-hpet-ioapic.cmd.txt";
+    const SIDECAR: &str = "kernel/logs/solo-integration/corr-w11-hpet-ioapic.cmd.txt";
 
     fn prog(ap: &mut IoApic, pin: u8, lo: u32) -> Option<IoOutcome> {
         ap.mmio_write(ioapic_guest::IOREGSEL_OFF, (0x10 + 2 * pin) as u64, 4);
@@ -88,7 +87,10 @@ mod tests {
         // RTE to Fixed still delivers the latched level assert.
         assert!(matches!(
             prog(&mut ap, 3, 0x40 | (1 << 15)),
-            Some(IoOutcome::DeliverNow { pin: 3, vector: 0x40 })
+            Some(IoOutcome::DeliverNow {
+                pin: 3,
+                vector: 0x40
+            })
         ));
         assert_eq!(ap.take_pending(), Some((3, 0x40)));
         // (b) Vector below the 0x10 floor.
@@ -97,7 +99,10 @@ mod tests {
         assert!(matches!(ap.assert_line(4), IoOutcome::PendLatch { pin: 4 }));
         assert!(matches!(
             prog(&mut ap, 4, 0x05 | (1 << 15)),
-            Some(IoOutcome::BogusVector { pin: 4, vector: 0x05 })
+            Some(IoOutcome::BogusVector {
+                pin: 4,
+                vector: 0x05
+            })
         ));
         assert_eq!(ap.take_pending(), None);
         // (c) Logical destination mode.
@@ -116,7 +121,10 @@ mod tests {
         assert!(matches!(ap.assert_line(7), IoOutcome::PendLatch { pin: 7 }));
         assert!(matches!(
             prog(&mut ap, 7, 0x66 | (1 << 15)),
-            Some(IoOutcome::DeliverNow { pin: 7, vector: 0x66 })
+            Some(IoOutcome::DeliverNow {
+                pin: 7,
+                vector: 0x66
+            })
         ));
         assert_eq!(ap.take_pending(), Some((7, 0x66)));
     }
@@ -248,8 +256,7 @@ mod tests {
             .last()
             .expect("last row");
         assert!(
-            last_row.starts_with("| w11-hpet-ioapic-corr |")
-                || successor_admits(last_row),
+            last_row.starts_with("| w11-hpet-ioapic-corr |") || successor_admits(last_row),
             "the corr row must sit at END (or an admitted successor)"
         );
         for row_label in ["| w11-hpet-ioapic |", "| w11-hpet-ioapic-rev |"] {
@@ -277,8 +284,7 @@ mod tests {
             .last()
             .expect("lib.rs mod decls");
         assert!(
-            last_mod == "pub mod r_corr_w11_hpet_ioapic;"
-                || successor_admits(last_mod),
+            last_mod == "pub mod r_corr_w11_hpet_ioapic;" || successor_admits(last_mod),
             "lib.rs END decl drifted"
         );
         // The review file is untouched -- its defect pins assert

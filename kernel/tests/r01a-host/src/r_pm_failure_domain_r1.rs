@@ -58,7 +58,9 @@ mod tests {
     }
 
     fn section<'a>(src: &'a str, start: &str, end: &str) -> &'a str {
-        let s = src.find(start).unwrap_or_else(|| panic!("missing marker {start}"));
+        let s = src
+            .find(start)
+            .unwrap_or_else(|| panic!("missing marker {start}"));
         let e = src[s + start.len()..]
             .find(end)
             .map(|i| s + start.len() + i)
@@ -85,7 +87,9 @@ mod tests {
         // The retry rides the loop: the delete gate sits after the
         // record poll and before the loop's `yield_now()`.
         let poll = watch.find("tcb_exit_status(PM_TCB_SLOT)").unwrap();
-        let del = watch.find("if tcb_delete(PM_TCB_SLOT) != u64::MAX").unwrap();
+        let del = watch
+            .find("if tcb_delete(PM_TCB_SLOT) != u64::MAX")
+            .unwrap();
         let yield_now = watch.rfind("yield_now();").unwrap();
         assert!(
             poll < del && del < yield_now,
@@ -105,7 +109,9 @@ mod tests {
     fn handled_marker_and_notify_gate_on_confirmed_delete() {
         let src = read_anchor(INIT_PM);
         let watch = section(&src, "fn watch_pm", "\n}\n");
-        let del = watch.find("if tcb_delete(PM_TCB_SLOT) != u64::MAX").unwrap();
+        let del = watch
+            .find("if tcb_delete(PM_TCB_SLOT) != u64::MAX")
+            .unwrap();
         let mark = watch
             .find("PM_DELETED) = true")
             .expect("no post-delete handled latch");
@@ -123,7 +129,11 @@ mod tests {
             "the refusal print must be the else leg after the handled marker"
         );
         // The death latch still fires exactly once on the record.
-        for k in ["PM_LOST:bool=false", "PM_LOST)=true", "PM_DELETED:bool=false"] {
+        for k in [
+            "PM_LOST:bool=false",
+            "PM_LOST)=true",
+            "PM_DELETED:bool=false",
+        ] {
             assert!(
                 flat(&src).contains(&flat(k)),
                 "watch latch decl {k} missing"
@@ -193,10 +203,10 @@ mod tests {
     fn doc_carries_the_nits() {
         let doc = read_anchor(DOC);
         for k in [
-            "per blocking leg",   // R-PFD-3: r15 re-arms per leg
+            "per blocking leg",    // R-PFD-3: r15 re-arms per leg
             "belt-and-suspenders", // R-PFD-4: notify not load-bearing
             "SYS_TCB_FAULT_REPLY", // R-PFD-5: revival boundary stated
-            "best-effort",        // R-PFD-6: reclaim can retain
+            "best-effort",         // R-PFD-6: reclaim can retain
         ] {
             assert!(doc.contains(k), "PM-FAILURE-DOMAIN.md missing nit {k}");
         }

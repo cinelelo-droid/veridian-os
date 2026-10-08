@@ -117,8 +117,7 @@ mod tests {
     /// ruling the const block and the funnel guard apply.
     #[test]
     fn enumerator_output_matches_staged_wire() {
-        let sentinel =
-            |w: u64| w == sc::SPAWN_OP_DONE || w == sc::SPAWN_OP_ERR || is_lapse_word(w);
+        let sentinel = |w: u64| w == sc::SPAWN_OP_DONE || w == sc::SPAWN_OP_ERR || is_lapse_word(w);
         for l in 0..=MAX_SPAWNED_PROGRAMS as u64 {
             assert_eq!(
                 budget_totals_words(l),
@@ -194,7 +193,10 @@ mod tests {
             "budget_totals_words(l)",
             "budget_row_words(i, used)",
         ] {
-            assert!(rev.contains(needle), "rev-door-3-l1-1 pin not re-derived: {needle}");
+            assert!(
+                rev.contains(needle),
+                "rev-door-3-l1-1 pin not re-derived: {needle}"
+            );
         }
         assert!(
             !rev.contains("FAILS on the current tree"),
@@ -213,7 +215,10 @@ mod tests {
         );
         // Re-aim (pm-internals-r1-corr): pool -2 (F-PMINT-9 dead
         // constants), door +19 (F-PMINT-2 gate + F-PMINT-8 rollback).
-        assert_eq!(crate::expected_count(POOL), 400 /* Re-aim (w13-guest-oom): +3 pool census comments */); // Re-aim (corr-probe-death-siblings): -1 — retired-probe doc rewrites
+        assert_eq!(
+            crate::expected_count(POOL),
+            400 /* Re-aim (w13-guest-oom): +3 pool census comments */
+        ); // Re-aim (corr-probe-death-siblings): -1 — retired-probe doc rewrites
         assert_eq!(crate::expected_count(DOOR), 1_307); // Re-aim (ipc-fase5): +1 — r15 instant derivation leg // Re-aim (corr-probe-death-siblings): -32 — sweep/probe/reclaim/stale-binding retired
     }
 
@@ -230,7 +235,10 @@ mod tests {
             "CLOSED",
             "arm_budget",
         ] {
-            assert!(r.contains(needle), "DOOR3-L1-CORRECTIVE.md missing {needle}");
+            assert!(
+                r.contains(needle),
+                "DOOR3-L1-CORRECTIVE.md missing {needle}"
+            );
         }
         let _ = read_anchor(REVIEW);
     }
@@ -246,8 +254,7 @@ mod tests {
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod in lib.rs");
         assert!(
-            last_mod.trim() == "pub mod r_door_3_l2;"
-                || crate::successor_admits(last_mod.trim()),
+            last_mod.trim() == "pub mod r_door_3_l2;" || crate::successor_admits(last_mod.trim()),
             "r_door_3_l2 must be the lib.rs END decl or a successor"
         );
         for needle in ["\"r_door_3_l2\"", "\"| door-3-l2 |\""] {

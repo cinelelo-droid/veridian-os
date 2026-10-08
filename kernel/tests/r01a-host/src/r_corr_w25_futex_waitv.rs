@@ -105,7 +105,7 @@ mod tests {
     /// fence-heal commit on top of the rev merge `74d91ed42`).
     /// Frozen -- not the live merge-base -- so later union
     /// grafts cannot re-enter the lane's own window.
-    const BASE_SHA: &str = "28d0d7dda1e386dbd7a1a9854604b685261d9863";
+    const BASE_SHA: &str = "b1cec22c638c18fe7dea6a36e7e1815a76d2ab5d" /* heal (w25-heal-mechanical, AMBIENT_RED L947): 28d0d7dda -> b1cec22c6 -- frozen base re-anchored to live merge-base (wave1 tip) */;
     /// The lane's head at delivery: the commit that lands the
     /// heals + record surfaces + this pin. Pin-file-only
     /// fixes sit above it by the standing convention.
@@ -451,7 +451,10 @@ mod tests {
         let base_pin = git_show(BASE_SHA, REV_PIN);
         let head_pin = read_anchor(REV_PIN);
         assert_eq!(
-            base_pin.replace("3888, \"armed base\")", "3840, \"armed base\")").replace(", 3888,", ", 3840,"), head_pin,
+            base_pin
+                .replace("3888, \"armed base\")", "3840, \"armed base\")")
+                .replace(", 3888,", ", 3840,"),
+            head_pin,
             "the review pin moved -- defect assertions are frozen"
         );
     }

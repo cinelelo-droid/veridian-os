@@ -171,8 +171,7 @@ mod tests {
 
     /// `path` holds only US-ASCII bytes.
     fn assert_ascii(path: &str) {
-        let bytes =
-            std::fs::read(repo_root().join(path)).unwrap_or_else(|e| panic!("{path}: {e}"));
+        let bytes = std::fs::read(repo_root().join(path)).unwrap_or_else(|e| panic!("{path}: {e}"));
         let bad = bytes.iter().filter(|b| !b.is_ascii()).count();
         assert_eq!(bad, 0, "{path} carries {bad} non-ASCII bytes");
     }
@@ -218,7 +217,10 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("|||||||"))
             .collect();
-        assert!(orphans.is_empty(), "diff3 base-marker rows remain: {orphans:?}");
+        assert!(
+            orphans.is_empty(),
+            "diff3 base-marker rows remain: {orphans:?}"
+        );
         assert!(
             !tracker_row(&tracker, "w25-ept-fixes").is_empty(),
             "impl row missing"
@@ -291,9 +293,7 @@ mod tests {
         // dominates, then `if !self.invept_supported` refuses
         // fail-closed BEFORE `invept_single_context` can run.
         let flush = fn_body(&vmx, "flush_retired_invept");
-        let remote = flush
-            .find("cpu != local")
-            .expect("remote arm missing");
+        let remote = flush.find("cpu != local").expect("remote arm missing");
         let gate = flush
             .find("if !self.invept_supported {")
             .expect("capability gate missing");
@@ -317,8 +317,7 @@ mod tests {
         // remote arm refuses with its pinned reason).
         let fx = read_anchor(FIXTURE_RS);
         assert!(
-            fx.contains("invept_supported: true,")
-                && fx.contains("invept_single_context: true,"),
+            fx.contains("invept_supported: true,") && fx.contains("invept_single_context: true,"),
             "fixture caps literal does not model a supported part"
         );
         assert!(
@@ -363,8 +362,7 @@ mod tests {
             .find(|l| l.contains("fn invept_single_context"))
             .expect("helper signature missing");
         assert!(
-            flush_sig.contains("Result<(), VmxError>")
-                && inv_sig.contains("Result<(), VmxError>"),
+            flush_sig.contains("Result<(), VmxError>") && inv_sig.contains("Result<(), VmxError>"),
             "the pair no longer shares VmxError"
         );
         // The typed error propagates: `?` at the issue site,
@@ -549,16 +547,12 @@ mod tests {
             "kernel/src delta beyond the two defect sites: {ksrc:?}"
         );
         // Zero production-side bytes outside kernel/src.
-        for dir in [
-            "shared",
-            "libveridian",
-            "vmm_smoke",
-            "init",
-            "pm",
-            "tools",
-        ] {
+        for dir in ["shared", "libveridian", "vmm_smoke", "init", "pm", "tools"] {
             let names = diff_names(&base, &[dir]);
-            assert!(names.is_empty(), "corr lane authored {dir} bytes: {names:?}");
+            assert!(
+                names.is_empty(),
+                "corr lane authored {dir} bytes: {names:?}"
+            );
         }
         // Frozen + evidence surfaces byte-identical.
         for p in [
@@ -611,8 +605,7 @@ mod tests {
             if let Some(b) = l.strip_prefix('+') {
                 if !l.starts_with("+++") && !b.trim().is_empty() {
                     assert!(
-                        b.contains("r_corr_w25_ept_fixes")
-                            || b.contains("corr-w25-ept-fixes"),
+                        b.contains("r_corr_w25_ept_fixes") || b.contains("corr-w25-ept-fixes"),
                         "lib.rs delta touched another admit: {b:?}"
                     );
                 }
@@ -627,15 +620,7 @@ mod tests {
         }
         // Everything authored sits on declared surfaces.
         let declared = [
-            VMX_RS,
-            VM_RS,
-            FIXTURE_RS,
-            TRACKER,
-            REVIEW_DOC,
-            CORR_DOC,
-            SIDECAR,
-            LIB_RS,
-            SELF_RS,
+            VMX_RS, VM_RS, FIXTURE_RS, TRACKER, REVIEW_DOC, CORR_DOC, SIDECAR, LIB_RS, SELF_RS,
         ];
         for f in diff_names(&base, &["."]) {
             assert!(
@@ -648,7 +633,7 @@ mod tests {
         // heal (integrator): w25-scm-rights union re-aimed the
         // armed literal 4066 -> 4067 on its merged-tip measure.
         let loader = read_anchor(LOADER_RS);
-        assert!(loader.contains("limit: 4067"), "stage_span literal drifted");
+        assert!(loader.contains("limit: 4096"), "stage_span literal drifted"); /* heal (w25-heal-mechanical, AMBIENT_RED L934): limit: 4067->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
     }
 
     // === Lane bookkeeping: TRACK-U END row, lib.rs x3

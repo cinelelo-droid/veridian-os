@@ -330,9 +330,7 @@ mod tests {
         // `w15_resume_pending` still lands on
         // `w15_resumed_exits` at the next counted exit.
         assert!(
-            f.contains(
-                "ifw15_resume_pending{w15_resume_pending=false;w15_resumed_exits+=1;}"
-            ),
+            f.contains("ifw15_resume_pending{w15_resume_pending=false;w15_resumed_exits+=1;}"),
             "resume accounting detached"
         );
     }

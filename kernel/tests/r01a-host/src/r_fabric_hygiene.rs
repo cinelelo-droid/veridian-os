@@ -140,7 +140,10 @@ mod tests {
             "pubpage_faults:AtomicU64,",
             "pubcpu_ticks:AtomicU64,",
         ] {
-            assert!(abi_flat.contains(field), "telemetry counter `{field}` drifted");
+            assert!(
+                abi_flat.contains(field),
+                "telemetry counter `{field}` drifted"
+            );
         }
         // Init-side accounting is unsound: the bootstrap untyped is
         // minted ALL-rights into every grant_untyped domain spec, and

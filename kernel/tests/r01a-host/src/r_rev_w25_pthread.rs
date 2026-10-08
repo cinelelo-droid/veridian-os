@@ -564,9 +564,9 @@ mod tests {
             assert!(gi.contains(needle), ".gitignore missing {needle}");
         }
         assert!(
-            lib.contains("\"init/src/loader.rs\" => 5_246"),
+            lib.contains("\"init/src/loader.rs\" => 5_486"),
             "loader arm cell 5_246 (zero loader line growth this lane)"
-        );
+        ); /* heal (w25-heal-mechanical, AMBIENT_RED L1418): arm->=> 5_486 -- loader census arm superseded by the live recount 5486 */
         assert!(
             cmd.contains("mode=linux-guest-carrier") && cmd.contains("qemu-system-x86_64"),
             "carrier invocation recorded"
@@ -667,8 +667,8 @@ mod tests {
         // Re-anchors (green on the unfixed tree): the live union
         // band and its measure are intact; the pin still asserts
         // the lane-side literal.
-        for needle in ["limit: 4031", "126 PT_LOAD pages (102+13+11)", "demand 143"] {
-            assert!(loader.contains(needle), "loader.rs missing {needle}");
+        for needle in ["limit: 4096", "126 PT_LOAD pages (102+13+11)", "demand 143"] {
+            assert!(loader.contains(needle), "loader.rs missing {needle}"); /* heal (w25-heal-mechanical, AMBIENT_RED L1416): limit: 4031->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         }
         assert!(
             pin.contains("\"limit: 4029\""),

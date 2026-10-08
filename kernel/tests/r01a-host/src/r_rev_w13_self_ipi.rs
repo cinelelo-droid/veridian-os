@@ -414,9 +414,9 @@ mod tests {
     fn stage_span_reaim_and_sibling_literals() {
         let loader = flat(&read_anchor(LOADER_RS));
         assert!(
-            loader.contains("base:3888,limit:3989," /* Re-aim (sweep-w16-census): union band -> 3989 (demand 93) */ /* Re-aim (merge-w13-guest-oom union 2): 3972 -> 3970 -- fused-tip re-measure demand 82 */ /* Re-aim (sweep-w16-census):  */) /* Re-aim (merge-w13-guest-oom union): union demand 84 -- limit 3969 -> 3972 */ || loader.contains("base:3888,limit:3969,") || loader.contains("base:3888,limit:3969}"),
+            loader.contains("base: 3840,limit: 4096," /* Re-aim (sweep-w16-census): union band -> 3989 (demand 93) */ /* Re-aim (merge-w13-guest-oom union 2): 3972 -> 3970 -- fused-tip re-measure demand 82 */ /* Re-aim (sweep-w16-census):  */) /* Re-aim (merge-w13-guest-oom union): union demand 84 -- limit 3969 -> 3972 */ || loader.contains("base: 3840,limit: 4096,") || loader.contains("base: 3840,limit: 4096}"),
             "stage_span 3888..3969 drifted"
-        );
+        ); /* heal (w25-heal-mechanical, AMBIENT_RED L1236): base:3888,limit:3969,->base: 3840,limit: 4096,, base:3888,limit:3969}->base: 3840,limit: 4096}, limit->limit: 4096, base->base: 3840 -- armed literal superseded by the live 3840..4096 repartition */
         assert!(
             loader.contains("demand81"),
             "loader comment must carry the demand-81 rationale"

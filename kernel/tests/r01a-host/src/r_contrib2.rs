@@ -80,7 +80,10 @@ mod tests {
     #[test]
     fn feature_request_form_venues() {
         let f = read_anchor(FEATURE_FORM);
-        assert!(f.contains("name: Feature request"), "feature form name field");
+        assert!(
+            f.contains("name: Feature request"),
+            "feature form name field"
+        );
         for marker in [
             "docs/ring0/R0_14_DIRECTION_1.X.md",
             "docs/ring0/RING0_ROADMAP.md",
@@ -110,7 +113,10 @@ mod tests {
             "## Boundary check",
             "## Carries",
         ] {
-            assert!(f.contains(section), "PR template section missing: {section}");
+            assert!(
+                f.contains(section),
+                "PR template section missing: {section}"
+            );
         }
         for marker in [
             "docs/ring0/R0_14_BOUNDARY_1.0.md",
@@ -142,7 +148,10 @@ mod tests {
             "hardware legs gated",
             "[docs/ring0/R0_14_BOUNDARY_1.0.md](docs/ring0/R0_14_BOUNDARY_1.0.md)",
         ] {
-            assert!(readme.contains(marker), "status line marker missing: {marker}");
+            assert!(
+                readme.contains(marker),
+                "status line marker missing: {marker}"
+            );
         }
         let status = readme.find("**Kernel 1.0**").expect("status line missing");
         let first_section = readme.find("\n## ").expect("no ## section in README");
@@ -185,7 +194,10 @@ mod tests {
             "a section follows the ledger — it must be at END"
         );
         let c2_rows = after.lines().filter(|l| l.contains("contrib-2")).count();
-        assert_eq!(c2_rows, 1, "expected exactly one contrib-2 row, got {c2_rows}");
+        assert_eq!(
+            c2_rows, 1,
+            "expected exactly one contrib-2 row, got {c2_rows}"
+        );
         let c1_rows = after.lines().filter(|l| l.contains("contrib-1")).count();
         assert_eq!(c1_rows, 1, "contrib-1 row must remain, got {c1_rows}");
         // contrib-2's row was appended at END; successor contrib lanes
@@ -212,7 +224,7 @@ mod tests {
                 next_row.starts_with("| U34 |") ||
                 next_row.starts_with("| U35 |") ||
                 next_row.starts_with("| G23 |") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ /* Re-aim (g23) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */ || next_row.starts_with("| G27 |") /* Re-aim (g27) */ 
-                || next_row.starts_with("| g22-r2-corr |") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U36 |"),  // Re-aim (u36)
+                || next_row.starts_with("| g22-r2-corr |") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U36 |"), // Re-aim (u36)
                 // Re-aim (g22-r2-corr): the g22 corrective's row lands at END.
                 "an unexpected Contrib-ledger row follows contrib-2: {next_row}"
             );

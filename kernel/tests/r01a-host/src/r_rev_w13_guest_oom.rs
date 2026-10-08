@@ -349,8 +349,8 @@ mod tests {
         let loader = read_anchor(LOADER_RS);
         assert_eq!(
             loader.lines().count(),
-            4_949 /* Re-aim (sweep-w16-census): loader recount -> 4_949 */
-        );
+            5_486 /* Re-aim (sweep-w16-census): loader recount -> 5_486 */
+        ); /* heal (w25-heal-mechanical, AMBIENT_RED L1232): 4949->5_486, 4949->5_486 -- armed literal superseded by the live 3840..4096 repartition */
         assert!(
             loader.contains("base: 3840,")
                 && loader
@@ -658,7 +658,8 @@ mod tests {
         let last_ream = before.rfind("// Re-aim").expect("a re-aim comment");
         let tail_comment = &before[last_ream..];
         assert!(
-            tail_comment.contains("93") && tail_comment.contains("3989"), /* Re-aim (sweep-w16-census): live tail comment names demand 93 / band 3989 */
+            tail_comment.contains("211") && tail_comment.contains("4096"), /* heal (w25-heal-mechanical, AMBIENT_RED L1231): 93/3989 -> 211/4096 -- live tail clause records demand 211 band 3840..4096 */
+            /* Re-aim (sweep-w16-census): live tail comment names demand 93 / band 3989 */
             "the last stage_span comment must name demand 82 / band 3970"
         );
         assert!(

@@ -102,7 +102,9 @@ mod tests {
                 .unwrap_or_else(|| panic!("report missing finding {fid}"));
             let body = &report[start..];
             let end = body.find("\n#### ").map(|e| start + e).unwrap_or(
-                body.find("\n---\n").map(|e| start + e).unwrap_or(report.len()),
+                body.find("\n---\n")
+                    .map(|e| start + e)
+                    .unwrap_or(report.len()),
             );
             let entry = &report[start..end.min(report.len())];
             for field in [
@@ -120,7 +122,10 @@ mod tests {
                 );
             }
         }
-        assert!(report.contains("static-only"), "observability class missing");
+        assert!(
+            report.contains("static-only"),
+            "observability class missing"
+        );
     }
 
     /// A-G1-1's anchors re-derive at HEAD post-fix: both domain pull
@@ -169,10 +174,7 @@ mod tests {
         for srv in [VFS_SERVER, TMPFS] {
             let s = read_anchor(srv);
             assert!(s.contains("D3_OP_NEXT"), "{srv} lost the NEXT arm");
-            assert!(
-                s.contains("D3_OP_DONE"),
-                "{srv} lost the DONE terminator"
-            );
+            assert!(s.contains("D3_OP_DONE"), "{srv} lost the DONE terminator");
         }
         // The CHUNK reply carries no armed length — the amendment
         // stays a carried row for the direction-1.x lane.
@@ -261,7 +263,13 @@ mod tests {
     #[test]
     fn opaque_t_ride_and_zero_tool_ops() {
         let a = read_anchor(ASSISTANT);
-        for hostile in ["toolcall", "assist_toolcall", "[[tool", "TOOL_TAG", "b\"t\\n\""] {
+        for hostile in [
+            "toolcall",
+            "assist_toolcall",
+            "[[tool",
+            "TOOL_TAG",
+            "b\"t\\n\"",
+        ] {
             assert!(
                 !a.contains(hostile),
                 "assistant gained a tool-surface reference `{hostile}`"
@@ -304,7 +312,10 @@ mod tests {
             assert!(c.contains(needle), "contract missing `{needle}`");
         }
         // DONE-tail rule still documented (m-G3-1's fix record).
-        assert!(c.contains("DONE-tailrule"), "the DONE-tail rule text is gone");
+        assert!(
+            c.contains("DONE-tailrule"),
+            "the DONE-tail rule text is gone"
+        );
     }
 
     /// The own-namespace mechanism the report proves: the reclaim
@@ -428,7 +439,10 @@ mod tests {
         }
         // Refusal cells are never empty for the request ops.
         assert!(section.contains("malformed"), "typed-refusal column empty");
-        assert!(section.contains("unsupported-version"), "version gate missing");
+        assert!(
+            section.contains("unsupported-version"),
+            "version gate missing"
+        );
     }
 
     /// A-G1-1's defect shape, re-run against the fix: the audit's
@@ -442,8 +456,8 @@ mod tests {
         const D3_OP_DONE: u64 = 0x35;
         const D3_OP_ERR: u64 = 0x37;
         const WINDOW: usize = 8; // words per armed READ (illustrative)
-        // The audit's "file": window 0 holds a DONE-shaped data word
-        // at index 2.
+                                 // The audit's "file": window 0 holds a DONE-shaped data word
+                                 // at index 2.
         let file: [u64; 16] = [
             0xAA, 0xBB, D3_OP_DONE, 0xCC, 0xDD, 0xEE, 0x11, 0x22, // window 0
             0x99, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11, // window 1
@@ -562,13 +576,13 @@ mod tests {
         let ledger = g_ledger();
         let mut rows: Vec<&str> = ledger
             .lines()
-            .filter(|l| l.starts_with("| ") && !l.contains("Step |") )
+            .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
             .collect();
         // Header separator rows start with `|--` — keep only data rows.
         rows.retain(|l| !l.starts_with("|-"));
         let corr_pos = rows
             .iter()
-            .position(|l| l.starts_with("| a-g1-corr |") )
+            .position(|l| l.starts_with("| a-g1-corr |"))
             .expect("the a-g1-corr ledger row is gone");
         let last = rows[corr_pos];
         // The row after a-g1-corr is a successor lane (review `G-` or
@@ -590,7 +604,7 @@ mod tests {
                 next_row.unwrap().starts_with("| U34 |") ||
                 next_row.unwrap().starts_with("| U35 |") ||
                 next_row.unwrap().starts_with("| G23 |") || next_row.unwrap().starts_with("| G24 |") /* Re-aim (g24) */ /* Re-aim (g23) */ || next_row.unwrap().starts_with("| G26 |") /* Re-aim (g26) */ || next_row.unwrap().starts_with("| G27 |") /* Re-aim (g27) */ 
-                || next_row.unwrap().starts_with("| g22-r2-corr |") || next_row.unwrap().starts_with("| G24 |") /* Re-aim (g24) */ || next_row.unwrap().starts_with("| G26 |") /* Re-aim (g26) */  || next_row.unwrap().starts_with("| G27 |") /* Re-aim (g27) */ || next_row.unwrap().starts_with("| U36 |"),  // Re-aim (u36)
+                || next_row.unwrap().starts_with("| g22-r2-corr |") || next_row.unwrap().starts_with("| G24 |") /* Re-aim (g24) */ || next_row.unwrap().starts_with("| G26 |") /* Re-aim (g26) */  || next_row.unwrap().starts_with("| G27 |") /* Re-aim (g27) */ || next_row.unwrap().starts_with("| U36 |"), // Re-aim (u36)
             // Re-aim (g22-r2-corr): the g22 corrective's row lands at END.
             "an unexpected G-ledger row follows a-g1-corr: {next_row:?}"
         );
@@ -604,8 +618,7 @@ mod tests {
         );
         let sidecar_path = repo_root().join(SIDECAR);
         assert!(sidecar_path.exists(), "missing sidecar {SIDECAR}");
-        let sidecar = std::fs::read_to_string(&sidecar_path)
-            .expect("sidecar unreadable");
+        let sidecar = std::fs::read_to_string(&sidecar_path).expect("sidecar unreadable");
         for needle in [
             "TIMESTAMP:",
             "RUNNER:",

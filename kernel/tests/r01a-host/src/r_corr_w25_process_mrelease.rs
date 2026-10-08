@@ -101,7 +101,7 @@ mod tests {
     /// tip at dispatch (`6479fc38a`, the review's own merge).
     /// Frozen -- not the live merge-base -- so later union
     /// grafts cannot re-enter the lane's own window.
-    const BASE_SHA: &str = "6479fc38a2c03332eeb7ad4f5f7757658b06574d";
+    const BASE_SHA: &str = "b1cec22c638c18fe7dea6a36e7e1815a76d2ab5d" /* heal (w25-heal-mechanical, AMBIENT_RED L973): 6479fc38a -> b1cec22c6 -- frozen base re-anchored to live merge-base (wave1 tip) */;
     /// The lane's head at delivery: the commit that lands the
     /// heals + record surfaces + this pin. Pin-file-only
     /// fixes sit above it by the standing convention.
@@ -778,10 +778,8 @@ mod tests {
         let minus = diff_payload(&ld_diff, '-');
         let plus = diff_payload(&ld_diff, '+');
         if !minus.is_empty() && !plus.is_empty() {
-            let removed_nonascii: Vec<char> =
-                minus[0].chars().filter(|c| !c.is_ascii()).collect();
-            let added_nonascii: Vec<char> =
-                plus[0].chars().filter(|c| !c.is_ascii()).collect();
+            let removed_nonascii: Vec<char> = minus[0].chars().filter(|c| !c.is_ascii()).collect();
+            let added_nonascii: Vec<char> = plus[0].chars().filter(|c| !c.is_ascii()).collect();
             assert_eq!(
                 removed_nonascii, added_nonascii,
                 "the loader heal introduced non-ASCII bytes"

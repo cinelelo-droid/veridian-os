@@ -117,7 +117,7 @@ mod tests {
         let f0 = create(&mut files).unwrap();
         files[f0].generation = u32::MAX; // drive to horizon
         files[f0].used = false; // fd dies at the ceiling
-        // The slot is now a tombstone: create must refuse, never alias.
+                                // The slot is now a tombstone: create must refuse, never alias.
         assert_eq!(
             create(&mut files),
             Err(TOO_MANY_FILES),
@@ -159,13 +159,15 @@ mod tests {
             "recv_out.words[1..].iter().all(|&w| w == 0)",
             "recv_out.extra_caps_count == 1",
         ] {
-            assert!(s.contains(needle), "sender-shape conjunct missing: {needle}");
+            assert!(
+                s.contains(needle),
+                "sender-shape conjunct missing: {needle}"
+            );
         }
         assert_eq!(
             s.matches("VISION_RECV_BUDGET").count(),
             4,
-            "refusal budget decl/use census drifted"
-            // Re-aim (door2-r1-corr): +1 — the nondelivery bound shares the budget
+            "refusal budget decl/use census drifted" // Re-aim (door2-r1-corr): +1 — the nondelivery bound shares the budget
         );
         // The deposit is type-checked by the kernel map — a non-frame
         // cap rejoins the refusal path, never the read path.
@@ -205,7 +207,9 @@ mod tests {
             "strike must precede the budget check"
         );
         // Accept leg: the consume reads before the release.
-        let read_at = s.find("from_raw_parts(SHARED_VADDR as *const u8, 32)").unwrap();
+        let read_at = s
+            .find("from_raw_parts(SHARED_VADDR as *const u8, 32)")
+            .unwrap();
         let release_at = s.rfind("cnode_revoke(recv_out.cap_slots[0])").unwrap();
         assert!(
             read_at < release_at,
@@ -296,8 +300,7 @@ mod tests {
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod in lib.rs");
         assert!(
-            last_mod.trim() == "pub mod r_door2_corr;"
-                || crate::successor_admits(last_mod.trim()),
+            last_mod.trim() == "pub mod r_door2_corr;" || crate::successor_admits(last_mod.trim()),
             "r_door2_corr must be the lib.rs END decl"
         );
         for needle in ["\"r_door2_corr\"", "\"| door2-corr |\""] {

@@ -70,7 +70,10 @@ mod tests {
         // yield_now -> reschedule_current_inner requeues the current
         // thread at its own priority's tail, then re-picks highest.
         let yn = sched.find("pub fn yield_now()").expect("yield_now gone");
-        let yn_end = sched[yn..].find("pub fn block_current").expect("next fn gone") + yn;
+        let yn_end = sched[yn..]
+            .find("pub fn block_current")
+            .expect("next fn gone")
+            + yn;
         assert!(
             sched[yn..yn_end].contains("reschedule_current_inner(&mut q, cpu)"),
             "yield_now no longer reschedules the current thread"
@@ -108,7 +111,11 @@ mod tests {
     #[test]
     fn lookup_retry_parks_blocked_not_ready() {
         let syscalls = read_anchor(SYSCALLS);
-        let recv = body(&syscalls, "pub fn ipc_receive(", "pub fn ipc_receive_zero_copy");
+        let recv = body(
+            &syscalls,
+            "pub fn ipc_receive(",
+            "pub fn ipc_receive_zero_copy",
+        );
         assert!(
             recv.contains("SYS_RECV"),
             "ipc_receive no longer lowers to SYS_RECV"
@@ -138,7 +145,9 @@ mod tests {
         );
         let demote = soak
             .find("tcb_set_priority(CPTR_AUX_TCB, AMBIENT_PRIORITY)")
-            .expect("Phase-9 demote gone — soak would run elevated and its send-error yield re-wedges");
+            .expect(
+                "Phase-9 demote gone — soak would run elevated and its send-error yield re-wedges",
+            );
         let online = soak
             .find("[init-tx] sender online")
             .expect("sender online marker gone");
@@ -211,8 +220,17 @@ mod tests {
             "fn validate_console_and_shell() -> bool {",
             "fn role_thread_entry()",
         );
-        assert_eq!(console.matches("if !con_simulate_type(CPTR_CON_NOTIF").count(), 2);
-        let sim = body(&gauntlet, "fn con_simulate_type(", "fn retype_phase6_frame(");
+        assert_eq!(
+            console
+                .matches("if !con_simulate_type(CPTR_CON_NOTIF")
+                .count(),
+            2
+        );
+        let sim = body(
+            &gauntlet,
+            "fn con_simulate_type(",
+            "fn retype_phase6_frame(",
+        );
         // The queue it can spin on really is consumer-drained only:
         // depth-128 ring, write/read indices advanced by push/pop.
         let q = read_anchor(SHMEMQ);
@@ -275,7 +293,10 @@ mod tests {
             let mut i = 0usize;
             while let Some(off) = b[i..].find("for _ in 0..") {
                 let mut j = i + off;
-                j += b[j..].find('{').map(|k| k + 1).expect("settle loop unterminated");
+                j += b[j..]
+                    .find('{')
+                    .map(|k| k + 1)
+                    .expect("settle loop unterminated");
                 while j < b.len() && b.as_bytes()[j].is_ascii_whitespace() {
                     j += 1;
                 }
@@ -307,8 +328,7 @@ mod tests {
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod in lib.rs");
         assert!(
-            last_mod.trim() == "pub mod r_rev_uart_rx_1;"
-                || successor_admits(last_mod.trim()),
+            last_mod.trim() == "pub mod r_rev_uart_rx_1;" || successor_admits(last_mod.trim()),
             "lib.rs END decl is not r_rev_uart_rx_1"
         );
         let ledger = read_anchor(TRACK_U);

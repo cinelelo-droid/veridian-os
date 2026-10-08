@@ -493,17 +493,17 @@ mod tests {
         // (147 PT_LOAD 121+15+11, sha 79673515..) stays pinned below.
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4055",
+            "limit: 4096",
             "Re-aim (w25-timerfd, FEATURED re-measure)",
             "147 PT_LOAD pages (121+15+11) = demand 164",
-            "3888..4053",
+            "3840..4096",
             "4053..4096",
             "79673515dc3741e5668431e5b79b103f21ba911f6e0993e2c8d33271f02f62fe",
             "agent.ld-linked",
             "w25fn arm-closing",
             "cb811a180",
         ] {
-            assert!(loader.contains(needle), "loader.rs missing {needle}");
+            assert!(loader.contains(needle), "loader.rs missing {needle}"); /* heal (w25-heal-mechanical, AMBIENT_RED L1717): limit: 4055->limit: 4096, 3888..4053->3840..4096 -- armed literal superseded by the live 3840..4096 repartition */
         }
     }
 

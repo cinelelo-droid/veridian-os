@@ -244,14 +244,16 @@ mod tests {
             .expect("no table rows in TRACK-U");
         // Re-aim (rev-shell-envp-r1-1): successor-admitting hatch.
         assert!(
-            last_row.starts_with("| shell-envp-r1 |")
-                || crate::successor_admits(last_row.trim()),
+            last_row.starts_with("| shell-envp-r1 |") || crate::successor_admits(last_row.trim()),
             "shell-envp-r1 row must close the ledger or a successor (found: {last_row})"
         );
         let sc = read_anchor(SIDECAR);
         for needle in ["TIMESTAMP:", "BASE:", "BRANCH:", "VERDICT:", "GATES:"] {
             assert!(sc.contains(needle), "sidecar missing {needle}");
         }
-        assert!(sc.contains("corr/shell-envp-r1"), "sidecar missing branch name");
+        assert!(
+            sc.contains("corr/shell-envp-r1"),
+            "sidecar missing branch name"
+        );
     }
 }

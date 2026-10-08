@@ -69,60 +69,132 @@ mod tests {
     /// therefore atomic on the wire (a racing domain's write can land
     /// between calls; observed as `'vfs_server.elf[VBLK] boot arg0=`).
     /// The pin splits on '|' and asserts every fragment verbatim.
-    const MARKERS: &[(&str, &[(&str, &str)])] = &[/* Re-aim (tcg-gate-r1) */
+    const MARKERS: &[(&str, &[(&str, &str)])] = &[
+        /* Re-aim (tcg-gate-r1) */
         // init spine (program order).
-        ("[init] Initramfs loaded successfully at ring 3!", &[
-            (MAIN, "[init] Initramfs loaded successfully at ring 3!")]),
-        ("[init] Found and spawning 'registry.elf' (Naming Server)...", &[
-            (MAIN, "[init] Found and spawning 'registry.elf' (Naming Server)...")]),
-        ("[loader] Spawning driver domain '|virtio_blk_driver.elf|'...", &[
-            (LOADER, "[loader] Spawning driver domain '"),
-            (LOADER, "elf_name: \"virtio_blk_driver.elf\"")]),
-        ("[loader] Spawning driver domain '|vfs_server.elf|'...", &[
-            (LOADER, "[loader] Spawning driver domain '"),
-            (LOADER, "elf_name: \"vfs_server.elf\"")]),
-        ("[loader] Spawning driver domain '|console.elf|'...", &[
-            (LOADER, "[loader] Spawning driver domain '"),
-            (LOADER, "elf_name: \"console.elf\"")]),
-        ("[loader] Spawning driver domain '|tmpfs.elf|'...", &[
-            (LOADER, "[loader] Spawning driver domain '"),
-            (LOADER, "elf_name: \"tmpfs.elf\"")]),
-        ("[loader] Spawning driver domain '|shell.elf|'...", &[
-            (LOADER, "[loader] Spawning driver domain '"),
-            (LOADER, "elf_name: \"shell.elf\"")]),
-        ("[loader] Spawning driver domain '|bootcheck.elf|'...", &[
-            (LOADER, "[loader] Spawning driver domain '"),
-            (LOADER, "elf_name: \"bootcheck.elf\"")]),
-        ("[init] Found and spawning 'pm.elf' (process manager)...", &[
-            (PM_DELEGATION, "[init] Found and spawning 'pm.elf' (process manager)...")]),
-        ("[loader] Spawning driver domain '|pm.elf|'...", &[
-            (LOADER, "[loader] Spawning driver domain '"),
-            (PM_DELEGATION, "elf_name: \"pm.elf\"")]),
-        ("[SPAWN] delegation pack delivered", &[
-            (PM_DELEGATION, "[SPAWN] delegation pack delivered")]),
-        ("[SPAWN] pm delegated (pack + registry endpoint)", &[
-            (PM_DELEGATION, "[SPAWN] pm delegated (pack + registry endpoint)")]),
+        (
+            "[init] Initramfs loaded successfully at ring 3!",
+            &[(MAIN, "[init] Initramfs loaded successfully at ring 3!")],
+        ),
+        (
+            "[init] Found and spawning 'registry.elf' (Naming Server)...",
+            &[(
+                MAIN,
+                "[init] Found and spawning 'registry.elf' (Naming Server)...",
+            )],
+        ),
+        (
+            "[loader] Spawning driver domain '|virtio_blk_driver.elf|'...",
+            &[
+                (LOADER, "[loader] Spawning driver domain '"),
+                (LOADER, "elf_name: \"virtio_blk_driver.elf\""),
+            ],
+        ),
+        (
+            "[loader] Spawning driver domain '|vfs_server.elf|'...",
+            &[
+                (LOADER, "[loader] Spawning driver domain '"),
+                (LOADER, "elf_name: \"vfs_server.elf\""),
+            ],
+        ),
+        (
+            "[loader] Spawning driver domain '|console.elf|'...",
+            &[
+                (LOADER, "[loader] Spawning driver domain '"),
+                (LOADER, "elf_name: \"console.elf\""),
+            ],
+        ),
+        (
+            "[loader] Spawning driver domain '|tmpfs.elf|'...",
+            &[
+                (LOADER, "[loader] Spawning driver domain '"),
+                (LOADER, "elf_name: \"tmpfs.elf\""),
+            ],
+        ),
+        (
+            "[loader] Spawning driver domain '|shell.elf|'...",
+            &[
+                (LOADER, "[loader] Spawning driver domain '"),
+                (LOADER, "elf_name: \"shell.elf\""),
+            ],
+        ),
+        (
+            "[loader] Spawning driver domain '|bootcheck.elf|'...",
+            &[
+                (LOADER, "[loader] Spawning driver domain '"),
+                (LOADER, "elf_name: \"bootcheck.elf\""),
+            ],
+        ),
+        (
+            "[init] Found and spawning 'pm.elf' (process manager)...",
+            &[(
+                PM_DELEGATION,
+                "[init] Found and spawning 'pm.elf' (process manager)...",
+            )],
+        ),
+        (
+            "[loader] Spawning driver domain '|pm.elf|'...",
+            &[
+                (LOADER, "[loader] Spawning driver domain '"),
+                (PM_DELEGATION, "elf_name: \"pm.elf\""),
+            ],
+        ),
+        (
+            "[SPAWN] delegation pack delivered",
+            &[(PM_DELEGATION, "[SPAWN] delegation pack delivered")],
+        ),
+        (
+            "[SPAWN] pm delegated (pack + registry endpoint)",
+            &[(
+                PM_DELEGATION,
+                "[SPAWN] pm delegated (pack + registry endpoint)",
+            )],
+        ),
         // pm trio (pm main is serial: pack::mount -> spawn_door::serve).
-        ("[SPAWN] delegation pack mapped (frames+seeds)", &[
-            (PM_PACK, "[SPAWN] delegation pack mapped (frames+seeds)")]),
-        ("[SPAWN] door thread armed", &[
-            (PM_DOOR, "[SPAWN] door thread armed")]),
-        ("[SPAWN] registered as pm", &[
-            (PM_DOOR, "[SPAWN] registered as pm")]),
+        (
+            "[SPAWN] delegation pack mapped (frames+seeds)",
+            &[(PM_PACK, "[SPAWN] delegation pack mapped (frames+seeds)")],
+        ),
+        (
+            "[SPAWN] door thread armed",
+            &[(PM_DOOR, "[SPAWN] door thread armed")],
+        ),
+        (
+            "[SPAWN] registered as pm",
+            &[(PM_DOOR, "[SPAWN] registered as pm")],
+        ),
         // racing domains (presence-only).
         ("[bootcheck] up", &[(BOOTCHECK, "[bootcheck] up")]),
-        ("[REG] reply-failure tolerated: PASS", &[
-            (GAUNTLET, "[REG] reply-failure tolerated: PASS")]),
-        ("[D3] vfs server: mount ok", &[(VFS, "[D3] vfs server: mount ok")]),
+        (
+            "[REG] reply-failure tolerated: PASS",
+            &[(GAUNTLET, "[REG] reply-failure tolerated: PASS")],
+        ),
+        (
+            "[D3] vfs server: mount ok",
+            &[(VFS, "[D3] vfs server: mount ok")],
+        ),
         ("[VFS] serving", &[(VFS, "[VFS] serving")]),
-        ("[CONSOLE] provider ready", &[(CONSOLE, "[CONSOLE] provider ready")]),
+        (
+            "[CONSOLE] provider ready",
+            &[(CONSOLE, "[CONSOLE] provider ready")],
+        ),
         ("[SHELL] prompt up", &[(SHELL, "[SHELL] prompt up")]),
         // choreo arm — both profile arms pinned so the conditional in
         // the script tracks the real prints either way.
-        ("[init-svc] svc choreo suppressed (blk-conf profile)", &[
-            (LOADER, "[init-svc] svc choreo suppressed (blk-conf profile)")]),
-        ("[bootcheck] choreo: no doorbell cap - no program pending", &[
-            (CHOREO, "[bootcheck] choreo: no doorbell cap - no program pending")]),
+        (
+            "[init-svc] svc choreo suppressed (blk-conf profile)",
+            &[(
+                LOADER,
+                "[init-svc] svc choreo suppressed (blk-conf profile)",
+            )],
+        ),
+        (
+            "[bootcheck] choreo: no doorbell cap - no program pending",
+            &[(
+                CHOREO,
+                "[bootcheck] choreo: no doorbell cap - no program pending",
+            )],
+        ),
         ("bundle installed", &[(LOADER, " bundle installed")]),
         ("[init-svc] choreo up", &[(CHOREO, "[init-svc] choreo up")]),
         // UART-direct markers (claimed mode): console writes COM1 via
@@ -133,8 +205,10 @@ mod tests {
         // serving (the ("vfs", "vfs") namespace row via fs_open), `ps`
         // proves the pm door LIST path serves.
         ("vfs:", &[(SHELL, "(\"vfs\", \"vfs\")")]),
-        ("processes (pm door LIST):", &[
-            (SHELL, "processes (pm door LIST):")]),
+        (
+            "processes (pm door LIST):",
+            &[(SHELL, "processes (pm door LIST):")],
+        ),
         // Mode detector: the claim marker itself rides the emergency
         // path and must exist in kernel serial source.
         ("[uart] claimed by", &[(SERIAL, "[uart] claimed by")]),
@@ -170,7 +244,10 @@ mod tests {
     #[test]
     fn fatal_census_and_forbidden_coverage() {
         let script = read_anchor(SCRIPT);
-        assert!(script.contains("\"FATAL\""), "script FORBIDDEN list lost FATAL");
+        assert!(
+            script.contains("\"FATAL\""),
+            "script FORBIDDEN list lost FATAL"
+        );
 
         let cases: &[(&str, &str, &str)] = &[
             (LOADER, "census:fatal_loader", "FATAL:"),
@@ -263,7 +340,10 @@ mod tests {
             "\"claimed\"",
             "\"unclaimed\"",
         ] {
-            assert!(script.contains(needle), "script lost mode-switch {needle:?}");
+            assert!(
+                script.contains(needle),
+                "script lost mode-switch {needle:?}"
+            );
         }
         let doc = read_anchor(DOC);
         assert!(doc.contains("UART-claim"), "doc lost the diversion caveat");
@@ -282,10 +362,9 @@ mod tests {
             .expect("no pub mod in lib.rs");
         /* Re-aim (merge rev/pm-failure-domain-r1-1): later lanes admit via successor_admits */
         /* Re-aim (merge corr/uart-rx): END decl admits a successor
-           through the MODS hatch (r_uart_rx now holds END). */
+        through the MODS hatch (r_uart_rx now holds END). */
         assert!(
-            last_mod.trim() == "pub mod r_tcg_gate;"
-                || crate::successor_admits(last_mod.trim()),
+            last_mod.trim() == "pub mod r_tcg_gate;" || crate::successor_admits(last_mod.trim()),
             "r_tcg_gate must be the lib.rs END decl or a successor"
         );
         let ledger = read_anchor(TRACK_U);

@@ -786,8 +786,8 @@ mod tests {
     #[test]
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
-        for needle in ["limit: 4064", "base: 3840", "Re-aim (w25-xattr"] {
-            assert!(loader.contains(needle), "loader.rs missing {needle}");
+        for needle in ["limit: 4096", "base: 3840", "Re-aim (w25-xattr"] {
+            assert!(loader.contains(needle), "loader.rs missing {needle}"); /* heal (w25-heal-mechanical, AMBIENT_RED L1723): limit: 4064->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         }
         assert!(
             loader.contains("158 PT_LOAD pages (132+15+11) = demand 175"),

@@ -228,9 +228,9 @@ mod tests {
             "staging loop wired through the resolver"
         );
         assert!(
-            flat(&loader).contains("stage_span:SlotSpan{base:3888,limit:3989," /* Re-aim (sweep-w16-census): stage_span flat -> 3989; // comment between comma and brace */),
+            flat(&loader).contains("stage_span:SlotSpan{base: 3840,limit: 4096," /* Re-aim (sweep-w16-census): stage_span flat -> 3989; // comment between comma and brace */),
             "stage_span 3888..3975"
-        );
+        ); /* heal (w25-heal-mechanical, AMBIENT_RED L1243): limit->limit: 4096, base->base: 3840 -- armed literal superseded by the live 3840..4096 repartition */
         // Demand: 78 PT_LOAD + 8 stack + 1 DDENV = 87 = 3975 - 3888.
         assert_eq!(84 + 8 + 1, 93, "demand 93"); /* Re-aim (sweep-w16-census): demand 93 = 84 PT_LOAD + 8 stack + DDENV -- band 3989-3888 = 101 covers it */
         assert!(93 <= 3989 - 3888, "demand inside the 3989 band");

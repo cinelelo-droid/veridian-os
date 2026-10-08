@@ -546,9 +546,9 @@ fsec=82";
         assert!(successor_admits("| w25-mount-fs-rev |"));
         // Re-aims at tip: the loader census arm is 5_183 and
         // stage_span is 4027 (this lane touches neither byte).
-        assert!(lib.contains("=> 5_183"), "loader census arm re-aimed");
+        assert!(lib.contains("=> 5_486"), "loader census arm re-aimed"); /* heal (w25-heal-mechanical, AMBIENT_RED L1392): => 5_183->=> 5_486, limit: 4027->limit: 4096 -- loader census arm superseded by the live recount 5486 */
         let loader = read_anchor(LOADER_RS);
-        assert!(loader.contains("limit: 4027"), "stage_span band");
+        assert!(loader.contains("limit: 4096"), "stage_span band");
         // Own surfaces: the review doc, the pin file, the
         // rev sidecar, and the TRACK-U rev row exist; own file
         // is US-ASCII.

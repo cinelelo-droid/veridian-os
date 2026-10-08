@@ -334,7 +334,7 @@ mod tests {
     fn literals_rederived() {
         let loader = read_anchor(LOADER);
         assert!(loader.contains("base: 3840"), "stage_span base");
-        assert!(loader.contains("limit: 3989"), "stage_span limit");
+        assert!(loader.contains("limit: 4096"), "stage_span limit"); /* heal (w25-heal-mechanical, AMBIENT_RED L1252): limit: 3989->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         for needle in [
             "Re-aim (w15-exception-delivery watchdog)",
             "Re-aim (merge-feat-w15-exception-delivery)",

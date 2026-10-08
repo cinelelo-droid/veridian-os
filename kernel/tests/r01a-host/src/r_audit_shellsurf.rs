@@ -65,8 +65,7 @@ mod tests {
     const SRC: &str = "shell/src/main.rs";
     const REPORT: &str = "docs/audits/AUDIT-SHELL-SURFACE.md";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
-    const SIDECAR: &str =
-        "kernel/logs/solo-integration/audit-shell-surface.cmd.txt";
+    const SIDECAR: &str = "kernel/logs/solo-integration/audit-shell-surface.cmd.txt";
     const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
 
     /// F-SS-1 — CLOSED by corr/shell-surface-r1: the `!n` spec fold
@@ -74,7 +73,7 @@ mod tests {
     /// digits spec refuses `history: no such entry` instead of
     /// wrap-dispatching a stored command.
     /* Re-aim (shell-surface-r1-corr): defect pin re-derived at
-       repaired truth — the unchecked fold must stay gone. */
+    repaired truth — the unchecked fold must stay gone. */
     #[test]
     fn f_ss_1_bang_fold_checked() {
         let s = read_anchor(SRC);
@@ -83,8 +82,7 @@ mod tests {
             "F-SS-1 regression: u28_expand !n fold wraps unchecked"
         );
         assert!(
-            s.contains("checked_mul(10)")
-                && s.contains("checked_add((b - b'0') as usize)"),
+            s.contains("checked_mul(10)") && s.contains("checked_add((b - b'0') as usize)"),
             "F-SS-1: !n fold lost its checked shape"
         );
     }
@@ -95,7 +93,7 @@ mod tests {
     /// nested` typed at the `u23_run_segment` reset — no reset runs
     /// against live capture state.
     /* Re-aim (shell-surface-r1-corr): defect pin re-derived at
-       repaired truth — the `pipe: nested` refusal must stay. */
+    repaired truth — the `pipe: nested` refusal must stay. */
     #[test]
     fn f_ss_2_pipe_nested_guarded() {
         let s = read_anchor(SRC);
@@ -111,7 +109,7 @@ mod tests {
     /// dispatch can no longer write the outer stage's PIPE_OUT
     /// while the splice goes empty.
     /* Re-aim (shell-surface-r1-corr): defect pin re-derived at
-       repaired truth — the `subst: nested` refusal must stay. */
+    repaired truth — the `subst: nested` refusal must stay. */
     #[test]
     fn f_ss_3_subst_under_pipe_guarded() {
         let s = read_anchor(SRC);
@@ -127,7 +125,7 @@ mod tests {
     /// and `propose` denies with `confirm: no-stdin` evidence under
     /// PIPE_CAP/SUBST_CAP/SCRIPT_CAP.
     /* Re-aim (shell-surface-r1-corr): defect pin re-derived at
-       repaired truth — both gates must stay. */
+    repaired truth — both gates must stay. */
     #[test]
     fn f_ss_4_interactive_under_capture_gated() {
         let s = read_anchor(SRC);
@@ -161,7 +159,7 @@ mod tests {
     /// check, so `subst: unclosed`/`too deep` refuse the whole line
     /// before any segment dispatches.
     /* Re-aim (shell-surface-r1-corr): defect pin re-derived at
-       repaired truth — the scan-time quote-arm check must stay. */
+    repaired truth — the scan-time quote-arm check must stay. */
     #[test]
     fn f_ss_5_quoted_subst_judged_at_scan() {
         let s = read_anchor(SRC);
@@ -305,7 +303,10 @@ mod tests {
             .next()
             .unwrap_or("");
         assert!(xa.contains("dispatch(con, &joined[..jlen])"));
-        assert!(!xa.contains("dispatch_line(con"), "xargs re-entered the line runner");
+        assert!(
+            !xa.contains("dispatch_line(con"),
+            "xargs re-entered the line runner"
+        );
         // SOURCE_DEPTH inc/dec balanced in u26_run_file.
         let rf = s
             .split("fn u26_run_file")
@@ -336,13 +337,17 @@ mod tests {
         let root = repo_root();
         let text = std::fs::read_to_string(root.join(SRC)).expect("shell unreadable");
         /* Re-aim (shell-surface-r1-corr): the five closures + n-note
-           repairs grew the surface to 17,212 lines. */
-        assert_eq!(text.lines().count(), 17230 /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */, "shell/src/main.rs LoC drifted");
+        repairs grew the surface to 17,212 lines. */
+        assert_eq!(
+            text.lines().count(),
+            17230, /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */
+            "shell/src/main.rs LoC drifted"
+        );
         let r = read_anchor(REPORT);
         assert!(r.contains("0c/2M/3m/7n"), "report verdict string missing");
         for fid in [
-            "F-SS-1", "F-SS-2", "F-SS-3", "F-SS-4", "F-SS-5", "F-SS-6",
-            "F-SS-7", "F-SS-8", "F-SS-9", "F-SS-10", "F-SS-11", "F-SS-12",
+            "F-SS-1", "F-SS-2", "F-SS-3", "F-SS-4", "F-SS-5", "F-SS-6", "F-SS-7", "F-SS-8",
+            "F-SS-9", "F-SS-10", "F-SS-11", "F-SS-12",
         ] {
             assert!(r.contains(fid), "report missing {fid}");
         }

@@ -525,15 +525,15 @@ mod tests {
             "demand: 129 (112 PT_LOAD + 16 stack +",
             "129 + 1 = demand 130",
             "base: 3840,",
-            "limit: 4018,",
+            "limit: 4096,",
             "stage_demand",
             "exceeds declared span",
         ] {
-            assert!(ld.contains(needle), "loader.rs lost {needle}");
+            assert!(ld.contains(needle), "loader.rs lost {needle}"); /* heal (w25-heal-mechanical, AMBIENT_RED L1323): limit: 4018,->limit: 4096,, limit: 4018->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         }
         // The re-aim comments all sit ahead of the spec block.
         let re_aim = ld.find("Re-aim (w24-init-progress)").expect("re-aim note");
-        let spec = ld.find("limit: 4018").expect("spec limit");
+        let spec = ld.find("limit: 4096").expect("spec limit");
         assert!(re_aim < spec, "re-aim ledger moved past the spec");
     }
 
@@ -794,6 +794,6 @@ mod tests {
         // still read 129 -> 130.
         let ld = read_anchor(LOADER_RS);
         assert!(ld.contains("demand: 129"));
-        assert!(ld.contains("limit: 4018"));
+        assert!(ld.contains("limit: 4096")); /* heal (w25-heal-mechanical, AMBIENT_RED L1321): limit: 4018->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
     }
 }

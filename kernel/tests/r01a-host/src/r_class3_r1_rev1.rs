@@ -103,7 +103,8 @@ mod tests {
     #[test]
     fn r1_rev_none_redrive_arm_unguarded() {
         let sched = read_anchor(SCHED);
-        let sweep = sched.find("let due: [(usize, crate::mm::address::PhysAddr, u64, bool); 8] = {")
+        let sweep = sched
+            .find("let due: [(usize, crate::mm::address::PhysAddr, u64, bool); 8] = {")
             .expect("sweep due-snapshot gone");
         let tail = &sched[sweep..];
         // Re-aim (class3-r2-corr): the arm is committed-gated; the
@@ -157,7 +158,9 @@ mod tests {
             0,
             "idx-only committed restore resurfaced"
         );
-        let sweep = sched.find("for (idx, vspace, vspace_gen, committed) in due.iter()").unwrap();
+        let sweep = sched
+            .find("for (idx, vspace, vspace_gen, committed) in due.iter()")
+            .unwrap();
         let tail = &sched[sweep..];
         assert!(tail.contains("_ => None"), "conservative skip arm gone");
         assert!(
@@ -216,11 +219,14 @@ mod tests {
     fn r2r3_verified_shapes_hold() {
         let t = read_anchor(TMPFS);
         assert_eq!(
-            t.matches("arena[f][..files[f].len as usize].fill(0);").count(),
+            t.matches("arena[f][..files[f].len as usize].fill(0);")
+                .count(),
             2
         );
         let arm = t.find("Existing name").unwrap();
-        let fill = t[arm..].find("arena[f][..files[f].len as usize].fill(0);").unwrap();
+        let fill = t[arm..]
+            .find("arena[f][..files[f].len as usize].fill(0);")
+            .unwrap();
         let lenz = t[arm..].find("files[f].len = 0;").unwrap();
         assert!(fill < lenz);
         let mt = read_anchor(MICROTENSOR);
@@ -260,7 +266,11 @@ mod tests {
             1,
             "r_class3_r1_rev1 declared != 1 time"
         );
-        let last_mod = lib.lines().filter(|l| l.starts_with("pub mod ")).last().unwrap();
+        let last_mod = lib
+            .lines()
+            .filter(|l| l.starts_with("pub mod "))
+            .last()
+            .unwrap();
         assert!(
             last_mod == "pub mod r_class3_r1_rev1;" || crate::successor_admits(last_mod),
             "r_class3_r1_rev1 is not the END decl"

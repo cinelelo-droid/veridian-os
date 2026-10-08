@@ -90,7 +90,9 @@ mod tests {
         assert!(ab.contains("ORPHANED_MSI_ROUTES_DROPPED"));
         assert!(ab.contains("Mutex<heapless::Vec<MsiRoute, ORPHANED_MSI_ROUTES_MAX>>"));
         assert!(ab.contains("Mutex<[Option<BoundInterrupt>; BOUND_INTERRUPTS_MAX]>"));
-        assert!(ab.contains("const _: () = assert!(ORPHANED_MSI_ROUTES_MAX >= BOUND_INTERRUPTS_MAX)"));
+        assert!(
+            ab.contains("const _: () = assert!(ORPHANED_MSI_ROUTES_MAX >= BOUND_INTERRUPTS_MAX)")
+        );
     }
 
     /// R-CLASS2-R2-1-3 (filed — nit): CLOSED by class2-r3 —
@@ -131,7 +133,10 @@ mod tests {
         assert_eq!(body.matches("core::ptr::write_volatile(").count(), 1);
         let map = body.find(".map(|manager|").unwrap();
         let closure = &body[map..close];
-        assert!(!closure.contains(".lock("), "closure takes a lock — leaf broken");
+        assert!(
+            !closure.contains(".lock("),
+            "closure takes a lock — leaf broken"
+        );
         assert!(closure.contains("is_allocated(route.irte_index)"));
         assert!(closure.contains("owner(route.irte_index)"));
         assert!(closure.contains("== Some(route.irte_owner_tag)"));
@@ -143,10 +148,16 @@ mod tests {
     #[test]
     fn r2_happy_path_sound() {
         let ab = read_anchor(ABI_RS);
-        for path in ["pub fn unbind_irq_lines_for_claim(", "pub fn reap_dead_bound_interrupts("] {
+        for path in [
+            "pub fn unbind_irq_lines_for_claim(",
+            "pub fn reap_dead_bound_interrupts(",
+        ] {
             let body = &ab[ab.find(path).unwrap()..];
             let body = &body[..body.find("\n}\n").unwrap_or(body.len())];
-            assert!(body.contains("drain_orphaned_msi_routes()"), "{path} lost its drain");
+            assert!(
+                body.contains("drain_orphaned_msi_routes()"),
+                "{path} lost its drain"
+            );
         }
         let drain = &ab[ab.find("pub fn drain_orphaned_msi_routes(").unwrap()..];
         let drain = &drain[..drain.find("\n}\n").unwrap_or(drain.len())];
@@ -154,7 +165,10 @@ mod tests {
         assert!(drain.contains("MSI_VECTORS.lock().free(route.vector)"));
         // Park precedes quiesce — a failed try-lock is never final.
         let body = sweep_body();
-        assert!(body.find("orphan_msi_route(route)").unwrap() < body.find("quiesce_msi_route(&route)").unwrap());
+        assert!(
+            body.find("orphan_msi_route(route)").unwrap()
+                < body.find("quiesce_msi_route(&route)").unwrap()
+        );
     }
 
     /// Verified sound — R-4: refuse before mutate at the ceiling.
@@ -164,7 +178,9 @@ mod tests {
         let alloc = &ir[ir.find("pub fn alloc_stamped(").unwrap()..];
         let alloc = &alloc[..alloc.find("\n    }\n").unwrap_or(alloc.len())];
         let refuse = alloc.find("if self.stamp_seq == u64::MAX {").unwrap();
-        let bit = alloc.find("let bit = 63 - self.free_map.leading_zeros();").unwrap();
+        let bit = alloc
+            .find("let bit = 63 - self.free_map.leading_zeros();")
+            .unwrap();
         assert!(refuse < bit);
     }
 
@@ -174,11 +190,21 @@ mod tests {
     #[test]
     fn merge_preservation() {
         let t = read_anchor(TRACK_U);
-        for row in ["| audit-class-2 |", "| a-class2-corr |", "| class2-corr-rev-1 |", "| class2-r2-corr |"] {
+        for row in [
+            "| audit-class-2 |",
+            "| a-class2-corr |",
+            "| class2-corr-rev-1 |",
+            "| class2-r2-corr |",
+        ] {
             assert_eq!(t.matches(row).count(), 1, "ledger row missing/dup: {row}");
         }
         let lib = read_anchor(LIB_RS);
-        for m in ["pub mod r_class_audit2;", "pub mod r_class2_corr;", "pub mod r_class2_corr_rev1;", "pub mod r_class2_r2_corr;"] {
+        for m in [
+            "pub mod r_class_audit2;",
+            "pub mod r_class2_corr;",
+            "pub mod r_class2_corr_rev1;",
+            "pub mod r_class2_r2_corr;",
+        ] {
             assert_eq!(lib.matches(m).count(), 1, "mod decl missing/dup: {m}");
         }
     }
@@ -190,9 +216,13 @@ mod tests {
     fn deliverables_pinned() {
         let r = read_anchor(REVIEW_MD);
         for n in [
-            "REVIEW-CLASS2-R2", "REVISE", "0c/1M/0m/3n",
-            "R-CLASS2-R2-1-1", "R-CLASS2-R2-1-4",
-            "rev/class-2-r2", "class2-r2-rev-1",
+            "REVIEW-CLASS2-R2",
+            "REVISE",
+            "0c/1M/0m/3n",
+            "R-CLASS2-R2-1-1",
+            "R-CLASS2-R2-1-4",
+            "rev/class-2-r2",
+            "class2-r2-rev-1",
         ] {
             assert!(r.contains(n), "review report missing `{n}`");
         }
@@ -205,11 +235,19 @@ mod tests {
         );
         assert_eq!(t.matches("| class2-r2-rev-1 |").count(), 1);
         let sc = read_anchor(SIDECAR);
-        for n in ["test result: ok.", "PASS: frozen surface identical", "Finished `dev` profile"] {
+        for n in [
+            "test result: ok.",
+            "PASS: frozen surface identical",
+            "Finished `dev` profile",
+        ] {
             assert!(sc.contains(n), "sidecar missing `{n}`");
         }
         let lib = read_anchor(LIB_RS);
-        let last_mod = lib.lines().filter(|l| l.starts_with("pub mod ")).last().unwrap();
+        let last_mod = lib
+            .lines()
+            .filter(|l| l.starts_with("pub mod "))
+            .last()
+            .unwrap();
         assert!(
             last_mod == "pub mod r_class2_r2_rev1;" || crate::successor_admits(last_mod),
             "r_class2_r2_rev1 mod not last"

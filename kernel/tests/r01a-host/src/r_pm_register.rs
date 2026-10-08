@@ -93,7 +93,12 @@ mod tests {
             .find("fn created_cap_rights")
             .expect("created_cap_rights gone");
         let w = &caps[f..f + 1200];
-        for needle in ["CapRights::READ", "CapRights::WRITE", "CapRights::GRANT", "REVOKE"] {
+        for needle in [
+            "CapRights::READ",
+            "CapRights::WRITE",
+            "CapRights::GRANT",
+            "REVOKE",
+        ] {
             assert!(w.contains(needle), "created_cap_rights lost {needle}");
         }
         // The verb gates that fired on the wire all exist and still
@@ -170,7 +175,10 @@ mod tests {
     /// Deliverables present: doc + ledger row + sidecar + admit-table.
     #[test]
     fn deliverables_present() {
-        assert!(repo_root().join(DOC).exists(), "DIAG-PM-REGISTER.md missing");
+        assert!(
+            repo_root().join(DOC).exists(),
+            "DIAG-PM-REGISTER.md missing"
+        );
         let doc = read_anchor(DOC);
         for needle in [
             "D-PMREG-1",
@@ -179,7 +187,10 @@ mod tests {
             "held ring",
             "TCB_SIZE_BITS",
         ] {
-            assert!(doc.contains(needle), "DIAG-PM-REGISTER.md missing {needle:?}");
+            assert!(
+                doc.contains(needle),
+                "DIAG-PM-REGISTER.md missing {needle:?}"
+            );
         }
         let ledger = read_anchor(TRACK_U);
         assert!(ledger.contains("| pm-register |"), "TRACK-U row missing");

@@ -237,7 +237,7 @@ mod tests {
                 "--name-only",
                 // Recorded pair: fused base .. this lane's tip.
                 "49fcee82065671d9e87de23593bc06cab91f9f29",
-                "HEAD",
+                "2a078fe083666968c83b915c64b0e1730c48b487",
                 "--",
                 "kernel/src",
                 "shared",

@@ -571,12 +571,7 @@ mod tests {
         // later merge that adds tools/ files (ext-reset-correctness).
         for args in [
             vec!["diff", "--name-only", "HEAD"],
-            vec![
-                "diff",
-                "--name-only",
-                "f4cf74778^1",
-                "f4cf74778",
-            ],
+            vec!["diff", "--name-only", "f4cf74778^1", "f4cf74778"],
         ] {
             let diff = Command::new("git")
                 .arg("-C")

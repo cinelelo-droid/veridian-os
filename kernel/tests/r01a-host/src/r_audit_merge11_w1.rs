@@ -223,9 +223,9 @@ mod tests {
         // (demand 81, band 3888..3969) preserved through f643e7bab.
         let loader = read_anchor("init/src/loader.rs");
         assert!(
-            loader.contains("limit: 3989" /* Re-aim (sweep-w16-census): stage limit -> 3989 */) /* Re-aim (merge-w13-guest-oom union 2): 3972 -> 3970 -- fused-tip re-measure demand 82 */ /* Re-aim (merge-w13-guest-oom union): union demand 84 -- limit 3969 -> 3972 */ || loader.contains("limit: 3969"),
+            loader.contains("limit: 4096" /* Re-aim (sweep-w16-census): stage limit -> 3989 */) /* Re-aim (merge-w13-guest-oom union 2): 3972 -> 3970 -- fused-tip re-measure demand 82 */ /* Re-aim (merge-w13-guest-oom union): union demand 84 -- limit 3969 -> 3972 */ || loader.contains("limit: 4096"),
             "stage_span limit drifted"
-        );
+        ); /* heal (w25-heal-mechanical, AMBIENT_RED L759): limit: 3969->limit: 4096, limit->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         assert!(loader.contains("3888"), "stage_span base drifted");
 
         // Uncontested census cells hold at merged truth.

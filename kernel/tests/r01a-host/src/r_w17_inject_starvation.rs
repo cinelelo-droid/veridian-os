@@ -81,11 +81,9 @@ mod tests {
     const VM_RS: &str = "kernel/src/vm.rs";
     const VMXRUN_RS: &str = "kernel/src/arch/x86_64/vmxrun.rs";
     const SPACE_RS: &str = "kernel/src/cap/space.rs";
-    const NEW_LOG: &str =
-        "kernel/logs/w17-inject-starvation/carrier-release.host-smp1-m768.log";
+    const NEW_LOG: &str = "kernel/logs/w17-inject-starvation/carrier-release.host-smp1-m768.log";
     const LANE_DOC: &str = "docs/tracku/W17_INJECT_STARVATION.md";
-    const SIDECAR: &str =
-        "kernel/logs/solo-integration/w17-inject-starvation.cmd.txt";
+    const SIDECAR: &str = "kernel/logs/solo-integration/w17-inject-starvation.cmd.txt";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
     const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
     const GITIGNORE: &str = ".gitignore";
@@ -164,9 +162,7 @@ mod tests {
             assert!(space.contains(needle), "space.rs lost {needle}");
         }
         assert!(
-            vm.contains(
-                "pub fn inject_pending_demotable(&self, vector: u8) -> bool"
-            ),
+            vm.contains("pub fn inject_pending_demotable(&self, vector: u8) -> bool"),
             "vm.rs lost inject_pending_demotable"
         );
         assert!(
@@ -181,12 +177,8 @@ mod tests {
             "pending writes belong to vm.rs/vmxrun.rs only"
         );
         // Occupancy is decided before either write side runs.
-        let occ = space
-            .find("let occupied =")
-            .expect("occupied pre-pass");
-        let vmw = space
-            .find(".inject_interrupt(vector)?;")
-            .expect("vm write");
+        let occ = space.find("let occupied =").expect("occupied pre-pass");
+        let vmw = space.find(".inject_interrupt(vector)?;").expect("vm write");
         let vcw = space
             .find("inject_interrupt_vcpu(vcpu, vector)?;")
             .expect("vcpu write");
@@ -302,8 +294,7 @@ mod tests {
             .find("[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT")
             .expect("teardown");
         assert!(warn < done, "teardown must follow the WARN");
-        let occupied =
-            log.matches("interrupt inject slot occupied").count();
+        let occupied = log.matches("interrupt inject slot occupied").count();
         assert!(
             occupied < 16,
             "occupied census stormed: {occupied} (probe: refused\
@@ -418,7 +409,8 @@ mod tests {
             "the single pending writer drifted"
         );
         assert_eq!(
-            vm.matches("let code = match vcpu.reported_exception").count(),
+            vm.matches("let code = match vcpu.reported_exception")
+                .count(),
             2,
             "code-capture arms drifted"
         );
@@ -469,8 +461,7 @@ mod tests {
         }
         let gitignore = read_anchor(GITIGNORE);
         assert!(
-            gitignore
-                .contains("!kernel/logs/w17-inject-starvation/**/*.log"),
+            gitignore.contains("!kernel/logs/w17-inject-starvation/**/*.log"),
             "gitignore negation missing"
         );
         assert!(successor_admits("pub mod r_w17_inject_starvation;"));

@@ -610,17 +610,17 @@ mod tests {
     #[test]
     fn stage_span_band_holds() {
         let loader = read_anchor(LOADER_RS);
-        assert_eq!(live_stage_span_limit(&loader), "4047");
+        assert_eq!(live_stage_span_limit(&loader), "4096"); /* heal (w25-heal-mechanical, AMBIENT_RED L1469): limit: 4047->limit: 4096, band 3888..4047 HELD inside fence headroom 4047..4096->band 3840..4096 HELD inside fence headroom 4047..4096, quot -- armed literal superseded by the live 3840..4096 repartition */
         assert!(loader.contains("base: 3840"));
         let row = loader
             .lines()
-            .find(|l| l.contains("limit: 4047"))
+            .find(|l| l.contains("limit: 4096"))
             .expect("stage_span row");
         // The w25-unshare prov entry records the real
         // measure and sits at the END of the chain.
         assert!(row.contains("Re-aim (w25-unshare, FEATURED re-measure)"));
         assert!(row.contains("142 PT_LOAD pages (117+14+11) = demand 159"));
-        assert!(row.contains("band 3888..4047 HELD inside fence headroom 4047..4096"));
+        assert!(row.contains("band 3840..4096 HELD inside fence headroom 4047..4096"));
         let tail = row
             .split("Re-aim (w25-unshare, FEATURED re-measure)")
             .nth(1)

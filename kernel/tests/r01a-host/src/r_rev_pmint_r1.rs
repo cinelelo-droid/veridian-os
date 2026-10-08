@@ -84,15 +84,11 @@ mod tests {
         let mut files: Vec<_> = std::fs::read_dir(repo_root().join("pm/src"))
             .expect("pm/src unreadable")
             .filter_map(|e| e.ok())
-            .filter(|e| {
-                e.file_name().to_string_lossy().ends_with(".rs")
-            })
+            .filter(|e| e.file_name().to_string_lossy().ends_with(".rs"))
             .collect();
         files.sort_by_key(|e| e.file_name());
         for e in files {
-            out.push_str(
-                &std::fs::read_to_string(e.path()).expect("pm source"),
-            );
+            out.push_str(&std::fs::read_to_string(e.path()).expect("pm source"));
             out.push('\n');
         }
         out
@@ -101,14 +97,9 @@ mod tests {
     /// Slice a `fn name(` body out of a source blob (up to the next
     /// same-depth `fn ` decl or EOF).
     fn fn_body<'a>(src: &'a str, decl: &str) -> &'a str {
-        let start = src
-            .find(decl)
-            .unwrap_or_else(|| panic!("{decl:?} missing"));
+        let start = src.find(decl).unwrap_or_else(|| panic!("{decl:?} missing"));
         let rest = &src[start..];
-        let end = rest[1..]
-            .find("\nfn ")
-            .map(|i| i + 1)
-            .unwrap_or(rest.len());
+        let end = rest[1..].find("\nfn ").map(|i| i + 1).unwrap_or(rest.len());
         &rest[..end]
     }
 
@@ -131,10 +122,7 @@ mod tests {
 
         // Exactly two record() producers across pm/src, both honest.
         let sites = pm_all.matches("proc_table::record(").count();
-        assert_eq!(
-            sites, 2,
-            "proc_table::record( call-site census drifted"
-        );
+        assert_eq!(sites, 2, "proc_table::record( call-site census drifted");
         assert!(
             door.contains("proc_table::record(name_str, band.cnode_slot, true)"),
             "door commit must mint spawned=true"
@@ -214,10 +202,7 @@ mod tests {
         let geom = body
             .find("band_index_of(row.band_base)")
             .expect("geometric resolve missing");
-        assert!(
-            prov < geom,
-            "band_index_of reached before the spawned gate"
-        );
+        assert!(prov < geom, "band_index_of reached before the spawned gate");
         let mut seen = 0;
         for _ in body.match_indices("SPAWN_ERR_NOT_SPAWNED") {
             seen += 1;
@@ -254,9 +239,10 @@ mod tests {
             pm.contains("malformed segment file range"),
             "malformed-range unwind missing"
         );
-        assert!(pm.contains("p_filesz > phdr.p_memsz")
-            || pm.contains("phdr.p_filesz > phdr.p_memsz"),
-            "filesz>memsz refusal missing");
+        assert!(
+            pm.contains("p_filesz > phdr.p_memsz") || pm.contains("phdr.p_filesz > phdr.p_memsz"),
+            "filesz>memsz refusal missing"
+        );
         // Destination scratch base differs by name only.
         assert!(pm.contains("(SCRATCH + byte as u64)"));
         assert!(init.contains("(scratch_base + byte as u64)"));
@@ -321,9 +307,7 @@ mod tests {
         let reg = read_anchor(REGISTRY);
         assert!(reg.contains("LEASE_OWNER_LIVE"));
         assert!(
-            reg.contains(
-                "tcb_bind_thread(REGISTRY_PROBE_TCB_SLOT, dead_tid).is_ok()"
-            ),
+            reg.contains("tcb_bind_thread(REGISTRY_PROBE_TCB_SLOT, dead_tid).is_ok()"),
             "registry no longer re-proves dead_tid"
         );
         // The dead init-era door constants stay deleted (F-PMINT-9).
@@ -333,10 +317,7 @@ mod tests {
             "SPAWN_DOOR_STACK_PAGES",
         ] {
             let pm_all = pm_sources();
-            assert!(
-                !pm_all.contains(dead),
-                "dead constant {dead:?} resurrected"
-            );
+            assert!(!pm_all.contains(dead), "dead constant {dead:?} resurrected");
         }
     }
 
@@ -398,23 +379,18 @@ mod tests {
     #[test]
     fn lane_bookkeeping() {
         let lib = read_anchor(LIB);
-        for needle in [
-            "\"r_rev_pmint_r1\"",
-            "\"| rev-pm-internals-r1 |\"",
-        ] {
+        for needle in ["\"r_rev_pmint_r1\"", "\"| rev-pm-internals-r1 |\""] {
             assert!(lib.contains(needle), "successor_admits missing {needle}");
         }
         let last_decl = lib.trim_end().lines().last().unwrap_or("").trim_end();
         assert!(
-            last_decl == "pub mod r_rev_pmint_r1;"
-                || successor_admits(last_decl),
+            last_decl == "pub mod r_rev_pmint_r1;" || successor_admits(last_decl),
             "r_rev_pmint_r1 must be the END decl or a successor"
         );
         let tr = read_anchor(TRACK_U);
         let last = tr.trim_end().lines().last().expect("ledger empty");
         assert!(
-            last.starts_with("| rev-pm-internals-r1 |")
-                || successor_admits(last),
+            last.starts_with("| rev-pm-internals-r1 |") || successor_admits(last),
             "rev-pm-internals-r1 must be the ledger END row"
         );
         let audit = read_anchor(AUDIT);

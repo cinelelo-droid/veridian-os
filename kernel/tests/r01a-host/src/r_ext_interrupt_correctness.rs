@@ -145,27 +145,25 @@ mod tests {
     fn i2_level_mask_coalescing_with_eoi_refutation() {
         green();
         /* Re-aim (corr-w25-irq-delivery-fixes): F-IRQ-6 fixed -- the
-           EOI->IOAPIC deassert bridge retires remote-IRR and
-           retriggers the still-asserted level line, so the witness
-           closes green at (4, 3, 0) with no I2 violation. */
+        EOI->IOAPIC deassert bridge retires remote-IRR and
+        retriggers the still-asserted level line, so the witness
+        closes green at (4, 3, 0) with no I2 violation. */
         assert_eq!(counts("F-IRQ-6 missing level EOI bridge"), (4, 3, 0));
     }
     #[test]
     fn i3_acceptance_masks_and_guest_if_gate() {
         green();
         assert_eq!(counts("SPEC original mask invariant"), (4679, 4681, 3));
-        assert!(
-            report().contains("masking after acceptance does not recall a pending IRR request")
-        );
+        assert!(report().contains("masking after acceptance does not recall a pending IRR request"));
     }
     #[test]
     fn i4_icr_isolation_with_legacy_door_refutation() {
         green();
         /* Re-aim (corr-w25-irq-delivery-fixes): F-IRQ-7 fixed -- the
-           designate-kick isolates the IOAPIC physical destination, so
-           the 26 leaked deliveries now fire on the named vCPU alone
-           (26 fired edges, 0 violations) and the graph closes at
-           (1563, 1562, 0). */
+        designate-kick isolates the IOAPIC physical destination, so
+        the 26 leaked deliveries now fire on the named vCPU alone
+        (26 fired edges, 0 violations) and the graph closes at
+        (1563, 1562, 0). */
         assert_eq!(
             counts("F-IRQ-7 legacy VM door destination"),
             (1563, 1562, 0)
@@ -243,11 +241,9 @@ mod tests {
         let label = last.trim_end_matches(';');
         assert!(label == "pub mod r_ext_interrupt_correctness" || crate::successor_admits(label));
         let tracker = source("TRACK-U-NATIVE-USERLAND.md");
-        assert!(
-            tracker
-                .lines()
-                .any(|l| l.starts_with("| ext-interrupt-correctness |"))
-        );
+        assert!(tracker
+            .lines()
+            .any(|l| l.starts_with("| ext-interrupt-correctness |")));
         let last = tracker.lines().rev().find(|l| l.starts_with('|')).unwrap();
         let row = format!("| {} |", last.split('|').nth(1).unwrap().trim());
         assert!(row == "| ext-interrupt-correctness |" || crate::successor_admits(&row));

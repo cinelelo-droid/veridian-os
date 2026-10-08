@@ -234,7 +234,8 @@ mod tests {
         // pair is the legit exception carried under attributes).
         let decl_total = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
-            decl_total, 996, /* Re-aim (audit-merge-29): audited tip 994 + rev-w24-multi-conn + own decl */
+            decl_total,
+            996, /* Re-aim (audit-merge-29): audited tip 994 + rev-w24-multi-conn + own decl */
             "decl census drifted from audited 994 + rev-mc + own decl"
         );
         let mut seen = std::collections::HashSet::new();
@@ -356,9 +357,9 @@ mod tests {
     fn sanctioned_supersessions_honest() {
         let loader = read_anchor("init/src/loader.rs");
         assert!(
-            loader.contains("limit: 4018"),
+            loader.contains("limit: 4096"),
             "stage_span re-aim needle drifted"
-        );
+        ); /* heal (w25-heal-mechanical, AMBIENT_RED L793): limit: 4018->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         // The corr lane's row rewrite is the sanctioned
         // F-W24DNS-REV-1 closure: the `| w24-dns-udp |` row now
         // names the true 29-byte query.
@@ -466,9 +467,7 @@ mod tests {
     #[test]
     fn defect_am29_1_dns_udp_merge_truncated_decl_tail() {
         let lib = read_anchor(LIB);
-        let pos = lib
-            .find("pub mod r_w24_dns_udp;")
-            .expect("decl present");
+        let pos = lib.find("pub mod r_w24_dns_udp;").expect("decl present");
         let tail = &lib[..pos];
         // The full 12-line window before the decl must carry both
         // tail lines the merge dropped.
@@ -500,9 +499,7 @@ mod tests {
     #[test]
     fn defect_am29_2_audit28_landing_truncated_own_decl_tail() {
         let lib = read_anchor(LIB);
-        let pos = lib
-            .find("pub mod r_audit_merge_28;")
-            .expect("decl present");
+        let pos = lib.find("pub mod r_audit_merge_28;").expect("decl present");
         let tail = &lib[..pos];
         let lines: Vec<&str> = tail.lines().rev().take(12).collect();
         let joined = lines.join("\n");

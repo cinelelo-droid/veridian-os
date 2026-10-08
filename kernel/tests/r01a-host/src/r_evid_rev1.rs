@@ -47,7 +47,9 @@ mod tests {
     /// The `[section file]` body of the committed manifest.
     fn manifest_section<'a>(manifest: &'a str, header: &str) -> &'a str {
         let tag = format!("[{header}]");
-        let start = manifest.find(&tag).unwrap_or_else(|| panic!("{tag} missing"));
+        let start = manifest
+            .find(&tag)
+            .unwrap_or_else(|| panic!("{tag} missing"));
         let body = &manifest[start + tag.len()..];
         match body.find("\n[") {
             Some(i) => &body[..i],
@@ -76,14 +78,14 @@ mod tests {
         // Re-aim (evid-r1-corr): the corrective lands — the branch now
         // sums the whole consumed signature span, the underflow is dead.
         assert!(
-// Re-aim (evid-r1-corr): the corrective lands — the branch now
-// Re-aim (evid-r1-corr): the corrective lands — §-carrying refs
-// Re-aim (evid-r1-corr): F-EVID-REV-1-4 lands — the mask check
-// Re-aim (evid-r1-corr): F-EVID-REV-1-6 lands — the census is
-// Re-aim (rev class-rrc-rev-c)
-// Re-aim (g24)
-// Re-aim (merge class-rev-1)
-// Re-aim (g22-r2-corr)
+            // Re-aim (evid-r1-corr): the corrective lands — the branch now
+            // Re-aim (evid-r1-corr): the corrective lands — §-carrying refs
+            // Re-aim (evid-r1-corr): F-EVID-REV-1-4 lands — the mask check
+            // Re-aim (evid-r1-corr): F-EVID-REV-1-6 lands — the census is
+            // Re-aim (rev class-rrc-rev-c)
+            // Re-aim (g24)
+            // Re-aim (merge class-rev-1)
+            // Re-aim (g22-r2-corr)
             fn_branch.contains("while sig is None and i + 1 < n:")
                 && fn_branch.contains("sig_lo = i")
                 && fn_branch.contains("for k in range(sig_lo, i + 1):")
@@ -97,8 +99,7 @@ mod tests {
         // The correct accounting exists one branch above — the
         // attribute path walks every consumed line.
         assert!(
-            py.contains("for k in range(i, j + 1):")
-                && py.contains("depth += bd(lines[k])"),
+            py.contains("for k in range(i, j + 1):") && py.contains("depth += bd(lines[k])"),
             "the attr branch's per-line accounting is gone — re-derive"
         );
     }
@@ -112,7 +113,7 @@ mod tests {
         // Re-aim (evid-r1-corr): the corrective lands — the census
         // inverts: the eight items the underflow hid are enumerated now.
         let manifest = read_anchor(MANIFEST);
-// Re-aim (evid-r1-corr): the corrective lands — the census
+        // Re-aim (evid-r1-corr): the corrective lands — the census
         let abi_structs = manifest_section(&manifest, "structs kernel/src/syscall/abi.rs");
         for invisible in ["SyscallFrame", "RecvOutput"] {
             assert!(
@@ -121,11 +122,7 @@ mod tests {
             );
         }
         let abi_fns = manifest_section(&manifest, "fns kernel/src/syscall/abi.rs");
-        for invisible in [
-            "reap_dead_bound_interrupts",
-            "msi_rearm",
-            "irq_ack_allowed",
-        ] {
+        for invisible in ["reap_dead_bound_interrupts", "msi_rearm", "irq_ack_allowed"] {
             assert!(
                 abi_fns.contains(invisible),
                 "{invisible} no longer enumerated — the underflow is back; re-derive"
@@ -245,7 +242,7 @@ mod tests {
             // Re-aim (evid-r1-corr): F-EVID-REV-1-6 — the census is
             // recursive; rows carry relative paths under the hash.
             "relative_to",
-// Re-aim (evid-r1-corr): F-EVID-REV-1-6 — the census is
+            // Re-aim (evid-r1-corr): F-EVID-REV-1-6 — the census is
             "sha256:{h}",
             "match-sites",
             "body_sha256",
@@ -283,8 +280,7 @@ mod tests {
         // Re-aim (evid-r1-corr): F-EVID-REV-1-4 lands — the mask check
         // is left-anchored now; `premask=` no longer rides.
         assert!(
-            ilc.contains("(^|[[:space:]])mask=")
-                && ilc.contains("(^|[[:space:]])target_count="),
+            ilc.contains("(^|[[:space:]])mask=") && ilc.contains("(^|[[:space:]])target_count="),
             "ilc mask lost left anchoring — re-derive F-EVID-REV-1-4"
         );
         let u17 = read_anchor("tools/run-u17-tcg.sh");
@@ -459,15 +455,18 @@ mod tests {
         }
         // The pw2r SUCCESSORS-size table grew +1 everywhere again.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-// Re-aim (a-vfs3-corr): the corrective lane lands at END.
-// Re-aim (class-rev-corr-rev-1)
-// Re-aim (g22-r3-corr)
-// Re-aim (g22-r2-corr-rev-1)
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in crate::SUCCESSORS_SIZES /* Re-aim (succ-table) */ /* Re-aim (merge u40): sizes +1 */ /* Re-aim (merge shell-r3) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37): sizes re-derived +1 */ /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1 /* Re-aim (class-rev-corr-rev-1) */
+        // Re-aim (class-rev-corr-rev-1)
+        // Re-aim (g22-r3-corr)
+        // Re-aim (g22-r2-corr-rev-1)
+        // Re-aim (a-vfs3-corr): the corrective lane lands at END.
+        for n in crate::SUCCESSORS_SIZES
+        /* Re-aim (succ-table) */ /* Re-aim (merge u40): sizes +1 */ /* Re-aim (merge shell-r3) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37): sizes re-derived +1 */ /* Re-aim (g22-r3-corr) */
+        {
+            // Re-aim (g22-r2-corr-rev-1): sizes re-derived +1 /* Re-aim (class-rev-corr-rev-1) */
             assert!(
-            pw2.contains(&format!("{n})")) /* Re-aim (succ-table): exact at merged truth via the central table */ /* Re-aim (evid-r1-corr) */,
-// Re-aim (evid-r1-corr): unions grew +1 again — sizes
+                pw2.contains(&format!("{n})")), /* Re-aim (succ-table): exact at merged truth via the central table */ /* Re-aim (evid-r1-corr) */
+                // Re-aim (evid-r1-corr): unions grew +1 again — sizes
                 "r_plat_wire2_rev size table lost the evid-r1-corr +1"
             );
         }
@@ -482,17 +481,18 @@ mod tests {
             .nth(1)
             .expect("## U-ledger missing")
             .to_string();
-        let mut rows: Vec<&str> = ledger
-            .lines()
-            .filter(|l| l.starts_with("| "))
-            .collect();
-// Re-aim (a-fp-corr): census own row — a successor's row may be last.
+        let mut rows: Vec<&str> = ledger.lines().filter(|l| l.starts_with("| ")).collect();
+        // Re-aim (a-fp-corr): census own row — a successor's row may be last.
         rows.retain(|l| !l.starts_with("|-"));
         // Re-aim (a-fp-corr): census own row — a successor's row may be last.
         // Re-aim (evid-r1-corr): the corrective lane row `| evid-r1-corr |` lands at END.
-        let mine = *rows.iter().rev().find(|l| l.starts_with("| evid-rev-1 |") ).expect("own ledger row missing");
-// Re-aim (a-fp-corr): census own row — a successor's row may be last.
-// Re-aim (evid-r1-corr): the corrective lane row `| evid-r1-corr |` lands at END.
+        let mine = *rows
+            .iter()
+            .rev()
+            .find(|l| l.starts_with("| evid-rev-1 |"))
+            .expect("own ledger row missing");
+        // Re-aim (a-fp-corr): census own row — a successor's row may be last.
+        // Re-aim (evid-r1-corr): the corrective lane row `| evid-r1-corr |` lands at END.
         for needle in [
             "rev/evid-1",
             "evid rev-1:",
@@ -667,11 +667,13 @@ mod tests {
                  || mods.last().map(|l| l.trim()) == Some("pub mod r_u39;") /* Re-aim (u39) */ || mods.last().map(|l| l.trim()) == Some("pub mod r_u39;") /* Re-aim (u39) */ || mods.last().map(|l| l.trim()) == Some("pub mod r_wave5_rev;") /* Re-aim (wave5-rev) */ || mods.last().map(|l| l.trim()) == Some("pub mod r_vfscore_corr;") /* Re-aim (a-vfscore-corr) */
                              || mods.last().map(|l| l.trim()) == Some("pub mod r_vfscore_corr;") /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || mods.last().map(|l| l.trim()) == Some("pub mod r_pdpt_corr;") /* Re-aim (pdpt-corr) */ || crate::successor_admits(mods.last().map(|l| l.trim()).unwrap_or("")) /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (g22-r3-corr) */ /* Re-aim (g22-r2-corr-rev-1) */ /* Re-aim (merge class-rrc) */,
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_pdpt_corr;") /* Re-aim (pdpt-corr) */ || crate::successor_admits(mods.last().map(|l| l.trim()).unwrap_or("")), /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (g22-r3-corr) */ /* Re-aim (g22-r2-corr-rev-1) */ /* Re-aim (merge class-rrc) */
             "r_evid_rev1 is not the last module"
         );
         assert_eq!(
-            mods.iter().filter(|l| l.trim() == "pub mod r_evid_rev1;").count(),
+            mods.iter()
+                .filter(|l| l.trim() == "pub mod r_evid_rev1;")
+                .count(),
             1,
             "r_evid_rev1 declared more than once"
         );

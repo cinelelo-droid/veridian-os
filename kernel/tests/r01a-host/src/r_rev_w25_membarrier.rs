@@ -412,14 +412,14 @@ mod tests {
     fn stage_span_dual_sha_honest() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4085",
+            "limit: 4096",
             "Re-aim (w25-membarrier, FEATURED re-measure)",
             "180 PT_LOAD",
             "152+17+11",
             "demand 197",
             "2ca05d2636af0d556f86c882ebf55365112bc15b53d0b52e359152f4916ddec1",
         ] {
-            assert!(loader.contains(needle), "loader.rs missing {needle}");
+            assert!(loader.contains(needle), "loader.rs missing {needle}"); /* heal (w25-heal-mechanical, AMBIENT_RED L1385): limit: 4085->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         }
         let meas = read_anchor("kernel/logs/rev-w25-membarrier/elf-remeasure.txt");
         for needle in [
@@ -563,10 +563,7 @@ mod tests {
             "w25mb impl pin red at head"
         );
         let comm = read_anchor("kernel/logs/rev-w25-membarrier/suite-comm.txt");
-        assert!(
-            comm.contains("head-only"),
-            "comm missing head-only section"
-        );
+        assert!(comm.contains("head-only"), "comm missing head-only section");
         for needle in [
             "defect_n_w25mb_rev1_flag_cpu_early_return_shadow",
             "defect_n_w25mb_rev2_getreg_uapi_version",

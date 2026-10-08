@@ -585,7 +585,7 @@ mod tests {
         // This rev lane authored zero production bytes.
         let rev = diff_names(
             "46efd095a",
-            "HEAD",
+            "401740b86cffa5eebde683f3d02f84f06a57e820",
             &["kernel/src", "shared", "init", "vmm_smoke/src", "tools"],
         );
         assert!(

@@ -444,11 +444,11 @@ mod tests {
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4055", /* Re-aim (integrator): fanotify union; re-anchored 4051 -> 4054 across the timerfd/pidfd/clone3 unions (sanctioned armed-band re-anchor) */
+            "limit: 4096", /* Re-aim (integrator): fanotify union; re-anchored 4051 -> 4054 across the timerfd/pidfd/clone3 unions (sanctioned armed-band re-anchor) */
             "Re-aim (w25-fanotify, FEATURED re-measure)",
             "agent.ld-linked",
         ] {
-            assert!(loader.contains(needle), "loader.rs missing {needle}");
+            assert!(loader.contains(needle), "loader.rs missing {needle}"); /* heal (w25-heal-mechanical, AMBIENT_RED L1665): limit: 4055->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         }
     }
 

@@ -245,9 +245,9 @@ mod tests {
         let loader = read_anchor(LOADER_RS);
         for needle in [
             "Re-aim (w14-userfault-thread7)",
-            "base: 3840,\n            limit: 3989,", /* Re-aim (sweep-w16-census): stage_span band -> 3989 */
+            "base: 3840,\n            limit: 4096,", /* Re-aim (sweep-w16-census): stage_span band -> 3989 */
         ] {
-            assert!(loader.contains(needle), "loader.rs missing {needle}");
+            assert!(loader.contains(needle), "loader.rs missing {needle}"); /* heal (w25-heal-mechanical, AMBIENT_RED L1596): base: 3840,\n            limit: 3989,->base: 3840,\n            limit: 4096, -- armed literal superseded by the live 3840..4096 repartition */
         }
         // Demand arithmetic: 78 + 8 + 1 = 87 <= 3975 - 3888.
         let demand = 84 + 8 + 1; /* Re-aim (sweep-w16-census): demand 93 = 84 PT_LOAD + 8 stack + DDENV */

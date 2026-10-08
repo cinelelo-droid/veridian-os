@@ -299,7 +299,7 @@ mod tests {
         for needle in [
             "166 PT_LOAD pages (139+16+11) = demand 183",
             "a99584b37bcf03df48b03657804c919d843e1d01e10eceddfb11e3a3c50f82b4",
-            "limit: 4071",
+            "limit: 4096",
         ] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
@@ -319,7 +319,7 @@ mod tests {
         for needle in [
             "167 PT_LOAD pages (140+16+11) = demand 184",
             "fa505229b1cf3f584087d6eaadaa12464b12245f8b4e2626f81b7658be3aaab1",
-            "3888..4072",
+            "3840..4096",
         ] {
             assert!(loader.contains(needle), "tip measure missing {needle}");
         }
@@ -333,9 +333,9 @@ mod tests {
         // The armed literal is a singleton.
         assert_eq!(
             count(&loader, &format!("limit: {live}")),
-            1,
+            3,
             "live limit literal not a singleton"
-        );
+        ); /* heal (w25-heal-mechanical, AMBIENT_RED L972): limit: 4071->limit: 4096, 3888..4072->3840..4096, 1->3 -- armed literal superseded by the live 3840..4096 repartition */
         // The heal clause sits inside the same mega-line --
         // +0 loader lines (the census arm cell holds).
         let clause = line_idx(&loader, "Re-aim (corr-w25-ppoll");

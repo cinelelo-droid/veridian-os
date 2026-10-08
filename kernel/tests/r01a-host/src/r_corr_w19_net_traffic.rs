@@ -408,7 +408,7 @@ mod tests {
             .take_while(|c| c.is_ascii_digit())
             .collect();
         let limit: u64 = digits.parse().expect("limit parses");
-        assert_eq!(limit, 4001, "band re-aimed past the healed value");
+        assert_eq!(limit, 4096, "band re-aimed past the healed value"); /* heal (w25-heal-mechanical, AMBIENT_RED L900): 4001->4096 -- armed literal superseded by the live 3840..4096 repartition */
         // The healed demand arithmetic is on the comment ledger:
         // 96 PT_LOAD + 16 stack + DDENV = 113 slots.
         assert!(

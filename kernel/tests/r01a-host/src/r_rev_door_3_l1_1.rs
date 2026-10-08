@@ -154,15 +154,12 @@ mod tests {
         let pt = read_anchor(PT);
         let door = read_anchor(DOOR);
         assert!(
-            flat(&pt).contains(
-                "word==sc::SPAWN_OP_DONE||word==sc::SPAWN_OP_ERR||is_lapse_word(word)"
-            ),
+            flat(&pt)
+                .contains("word==sc::SPAWN_OP_DONE||word==sc::SPAWN_OP_ERR||is_lapse_word(word)"),
             "funnel's refused set drifted from the derived constants"
         );
         assert!(
-            flat(&door).contains(
-                "w==sc::SPAWN_OP_DONE||w==sc::SPAWN_OP_ERR||is_lapse_word(w)"
-            ),
+            flat(&door).contains("w==sc::SPAWN_OP_DONE||w==sc::SPAWN_OP_ERR||is_lapse_word(w)"),
             "decode_name's sentinel ruling changed — parity re-audit"
         );
         // Application order: `.elf` strip BEFORE the guard — the
@@ -196,7 +193,14 @@ mod tests {
     #[test]
     fn sentinel_matrix_and_regression() {
         let mut t = ProcTable::new();
-        for bad in ["w", "x", "registryw", "registryx", "abcdefghw", "abcdefghijklmnopx"] {
+        for bad in [
+            "w",
+            "x",
+            "registryw",
+            "registryx",
+            "abcdefghw",
+            "abcdefghijklmnopx",
+        ] {
             assert_eq!(
                 t.record(bad, 500, true),
                 0,
@@ -208,8 +212,15 @@ mod tests {
         // pull sentinel: decode_name's ruling admits it, so must the
         // funnel. `xw` packs 0x7778 — not a bare sentinel.
         for (i, good) in [
-            "p", "xw", "registry", "vmm_smoke", "hello.elf", "vfs_server.elf",
-            "shell", "e1000", "assistant",
+            "p",
+            "xw",
+            "registry",
+            "vmm_smoke",
+            "hello.elf",
+            "vfs_server.elf",
+            "shell",
+            "e1000",
+            "assistant",
         ]
         .iter()
         .enumerate()
@@ -242,7 +253,10 @@ mod tests {
             "spawn_pool::budget_totals_words(pool.live() as u64)",
             "spawn_pool::budget_row_words(i as u64, pool.is_used(i))",
         ] {
-            assert!(arm.contains(needle), "arm_budget lost shared enumerator {needle}");
+            assert!(
+                arm.contains(needle),
+                "arm_budget lost shared enumerator {needle}"
+            );
         }
         for absent in ["anchor_base", "band_tid", ".tids"] {
             assert!(
@@ -253,8 +267,7 @@ mod tests {
         // The enumerators' output is byte-identical to the pre-fix
         // staged literals at every reachable input, and every word is
         // sentinel-free (the same ruling the const block applies).
-        let sentinel =
-            |w: u64| w == sc::SPAWN_OP_DONE || w == sc::SPAWN_OP_ERR || is_lapse_word(w);
+        let sentinel = |w: u64| w == sc::SPAWN_OP_DONE || w == sc::SPAWN_OP_ERR || is_lapse_word(w);
         for l in 0..=MAX_SPAWNED_PROGRAMS as u64 {
             assert_eq!(
                 budget_totals_words(l),
@@ -389,8 +402,7 @@ mod tests {
             "a mark_* site dropped the low-32 status mask"
         );
         // Arithmetic bound at the extremes.
-        let sentinel =
-            |w: u64| w == sc::SPAWN_OP_DONE || w == sc::SPAWN_OP_ERR || is_lapse_word(w);
+        let sentinel = |w: u64| w == sc::SPAWN_OP_DONE || w == sc::SPAWN_OP_ERR || is_lapse_word(w);
         for state in 1..=4u64 {
             for code in [0u64, u32::MAX as u64] {
                 assert!(
@@ -496,8 +508,7 @@ mod tests {
         // expected_count — absorbed count 99. (absorbed
         // needle kept verbatim: .contains("users, 98"))
         assert!(
-            read_anchor("kernel/tests/r01a-host/src/r_audit_merge4.rs")
-                .contains("users, 107"), // Re-aim (rev-probe-death-siblings): -> 100. (absorbed needle: users, 99) // Re-aim (rev-registry-2-r1): -> 101. (absorbed needle: users, 100) // Re-aim (rev-user-elf-args): -> 102. (absorbed needle: users, 101) // Re-aim (merge-w13-guest-oom union): -> 105. (absorbed needle: users, 104)
+            read_anchor("kernel/tests/r01a-host/src/r_audit_merge4.rs").contains("users, 107"), // Re-aim (rev-probe-death-siblings): -> 100. (absorbed needle: users, 99) // Re-aim (rev-registry-2-r1): -> 101. (absorbed needle: users, 100) // Re-aim (rev-user-elf-args): -> 102. (absorbed needle: users, 101) // Re-aim (merge-w13-guest-oom union): -> 105. (absorbed needle: users, 104)
             "r_audit_merge4 central-table user census not re-aimed"
         ); // absorbed needles: .contains("users, 94") .contains("users, 95") .contains("users, 96") .contains("users, 97") .contains("users, 98")
     }

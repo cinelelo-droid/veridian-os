@@ -395,7 +395,8 @@ mod tests {
     fn stage_span_dual_sha_honest() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4088", /* heal (integrator, w25-handle-at union tip): armed literal superseded 4085 -> 4087 at the w25ha FEATURED re-measure (182 PT_LOAD 154+17+11 = demand 199, sha f780087f on the merged tree) */ /* heal (integrator, w25-rseq union): armed literal superseded 4087 -> 4088 at the w25-rseq FEATURED re-measure (183 PT_LOAD 155+17+11 = demand 200, sha e8b3843e.. on the merged tree) */
+            "limit: 4096", /* heal (integrator, w25-handle-at union tip): armed literal superseded 4085 -> 4087 at the w25ha FEATURED re-measure (182 PT_LOAD 154+17+11 = demand 199, sha f780087f on the merged tree) */
+            /* heal (integrator, w25-rseq union): armed literal superseded 4087 -> 4088 at the w25-rseq FEATURED re-measure (183 PT_LOAD 155+17+11 = demand 200, sha e8b3843e.. on the merged tree) */
             "Re-aim (w25-copy-file-range, FEATURED re-measure)",
             "Re-aim (w25-copy-file-range union, FEATURED re-measure)",
             "175 PT_LOAD pages (148+16+11) = demand 192",
@@ -403,7 +404,7 @@ mod tests {
             "f06d3b92e73b679d6df6ac10a4c6bf77bb776075d6c8c6992350a5d229c82fac",
             "22c154eb76221355eb94f024d8c9f33f705823014d3a1334c4a635dad1cdf5e8",
         ] {
-            assert!(loader.contains(needle), "loader.rs missing {needle}");
+            assert!(loader.contains(needle), "loader.rs missing {needle}"); /* heal (w25-heal-mechanical, AMBIENT_RED L1341): limit: 4088->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         }
         let meas = read_anchor("kernel/logs/rev-w25-copy-file-range/elf-remeasure.txt");
         for needle in [

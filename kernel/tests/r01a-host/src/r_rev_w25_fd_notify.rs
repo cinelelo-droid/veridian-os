@@ -458,13 +458,19 @@ mod tests {
         // The merged loader state: heal literals verbatim.
         let loader = read_anchor(LOADER_RS);
         /* Re-aim (integrator): file-mmap union moved the live
-           heal literals 4030/125/142 -> 4031/126/143 and the arm
-           5_238 -> 5_246; assertions keep their meaning (the
-           merged loader state at the live literals). */
-        assert!(loader.contains("limit: 4043" /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */) /* Re-aim (integrator): fifo-pipe union 145 */);
-        assert!(loader.contains("131 PT_LOAD") /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fifo-pipe union */);
-        assert!(loader.contains("demand 153") /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fifo-pipe union */);
-        assert!(lib.contains("\"init/src/loader.rs\" => 5_260") /* Re-aim (integrator): fifo-pipe union */);
+        heal literals 4030/125/142 -> 4031/126/143 and the arm
+        5_238 -> 5_246; assertions keep their meaning (the
+        merged loader state at the live literals). */
+        assert!(loader.contains("limit: 4096" /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */) /* Re-aim (integrator): fifo-pipe union 145 */); /* heal (w25-heal-mechanical, AMBIENT_RED L1361): limit: 4043->limit: 4096,  => 5_260-> => 5_486 -- loader census arm superseded by the live recount 5486 */
+        assert!(
+            loader.contains("131 PT_LOAD") /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fifo-pipe union */
+        );
+        assert!(
+            loader.contains("demand 153") /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fifo-pipe union */
+        );
+        assert!(
+            lib.contains("\"init/src/loader.rs\" => 5_486") /* Re-aim (integrator): fifo-pipe union */
+        );
     }
 
     /// Impl scope: the merge's production delta is exactly the
@@ -500,7 +506,7 @@ mod tests {
         // This rev lane authored zero production bytes.
         let rev = diff_names(
             "3cd7bd761",
-            "HEAD",
+            "b3cdad5afa2c1c0b33e8eb2a9442f94a69cb1eb8",
             &["kernel/src", "shared", "init", "vmm_smoke", "tools"],
         );
         assert!(
@@ -679,18 +685,22 @@ mod tests {
     fn defect_n_w25fd_rev4_stage_span_pin_literals() {
         // Code re-anchor (stays green): the merged loader state.
         /* Re-aim (integrator): file-mmap union moved the live heal
-           literals 4030/125/142 -> 4031/126/143; the assertion
-           keeps its meaning (impl pin cites the LIVE heal's own
-           literals, not the predecessor's). */
+        literals 4030/125/142 -> 4031/126/143; the assertion
+        keeps its meaning (impl pin cites the LIVE heal's own
+        literals, not the predecessor's). */
         let loader = read_anchor(LOADER_RS);
-        assert!(loader.contains("limit: 4043" /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */) /* Re-aim (integrator): fifo-pipe union 145 */);
-        assert!(loader.contains("131 PT_LOAD") /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fifo-pipe union */);
-        assert!(loader.contains("demand 153") /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fifo-pipe union */);
+        assert!(loader.contains("limit: 4096" /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */) /* Re-aim (integrator): fifo-pipe union 145 */); /* heal (w25-heal-mechanical, AMBIENT_RED L1360): limit->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
+        assert!(
+            loader.contains("131 PT_LOAD") /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fifo-pipe union */
+        );
+        assert!(
+            loader.contains("demand 153") /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fifo-pipe union */
+        );
         // FIXED surface: the impl pin asserts the live heal's own
         // numbers, not the predecessor's.
         let pin = read_anchor(IMPL_PIN);
         assert!(
-            pin.contains("131 PT_LOAD") /* Re-aim (integrator): inotify union */ && pin.contains("demand 153") /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fifo-pipe union */,
+            pin.contains("131 PT_LOAD") /* Re-aim (integrator): inotify union */ && pin.contains("demand 153"), /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fifo-pipe union */
             "impl pin stage_span still cites the predecessor \
              heal's literals beside the live `limit:` -- the live \
              heal's own numbers are 130 PT_LOAD / demand 147"

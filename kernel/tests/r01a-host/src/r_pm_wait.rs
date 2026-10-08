@@ -175,7 +175,10 @@ mod tests {
         );
         // The spawn ACK's single-write `state=live` shape survives —
         // the scripted session greps `pid=N` and `state=live`.
-        for needle in ["build_dec_tail(&mut tail, b\" pid=\"", "b\" state=live\\r\\n\""] {
+        for needle in [
+            "build_dec_tail(&mut tail, b\" pid=\"",
+            "b\" state=live\\r\\n\"",
+        ] {
             assert!(shell.contains(needle), "run ACK lost `{needle}`");
         }
     }
@@ -247,9 +250,7 @@ mod tests {
         // STATUS is still a sweep entry point — the row it serves
         // is fresh because each ask reaps first.
         let f = flat(&door);
-        let arm = f
-            .find("sc::SPAWN_OP_STATUS=>{")
-            .expect("STATUS arm gone");
+        let arm = f.find("sc::SPAWN_OP_STATUS=>{").expect("STATUS arm gone");
         let arm_body = &f[arm..arm + 700];
         // Re-aim (corr-probe-death-siblings): the domain sweep leg is
         // retired — band_dead_status (pm's own cap + exit-status) is
@@ -288,10 +289,7 @@ mod tests {
             "docs/tracku/PM-WAIT.md missing"
         );
         let track = read_anchor(TRACK_U);
-        let rows: Vec<&str> = track
-            .lines()
-            .filter(|l| l.starts_with("| "))
-            .collect();
+        let rows: Vec<&str> = track.lines().filter(|l| l.starts_with("| ")).collect();
         let last = rows.last().expect("TRACK-U has no `| ` rows");
         assert!(
             last.starts_with("| pm-wait |") || crate::successor_admits(last),
@@ -299,10 +297,7 @@ mod tests {
         );
         let sidecar = read_anchor(SIDECAR);
         for field in ["TIMESTAMP:", "BASE:", "BRANCH:", "VERDICT:", "GATES:"] {
-            assert!(
-                sidecar.contains(field),
-                "pm-wait.cmd.txt missing `{field}`"
-            );
+            assert!(sidecar.contains(field), "pm-wait.cmd.txt missing `{field}`");
         }
         let lib = read_anchor(LIB);
         let last_mod = lib
@@ -311,8 +306,7 @@ mod tests {
             .last()
             .expect("lib.rs has no pub mod decls");
         assert!(
-            last_mod.trim() == "pub mod r_pm_wait;"
-                || crate::successor_admits(last_mod.trim()),
+            last_mod.trim() == "pub mod r_pm_wait;" || crate::successor_admits(last_mod.trim()),
             "r_pm_wait is not the lib.rs END decl: {last_mod}"
         );
         assert!(

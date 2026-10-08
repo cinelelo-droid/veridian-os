@@ -52,8 +52,8 @@ mod tests {
     /// re-admitting it. The non-marked path keeps the demote +
     /// replenish + pending_migration_target handoff + push verbatim.
     #[test]
-/// Re-aim (tcb-r1-corr): the consult landed — the arm now reads
-/// Re-aim (tcb-r1-corr): begin_remote_migration gained the
+    /// Re-aim (tcb-r1-corr): the consult landed — the arm now reads
+    /// Re-aim (tcb-r1-corr): begin_remote_migration gained the
     fn f_tcb_rev_1_1_demote_arm_lacks_dying_consult() {
         let f = flat(&read_anchor(SCHED_RS));
         let rs_start = f
@@ -76,8 +76,7 @@ mod tests {
                 "ifentry.tcb.dying{entry.tcb.state=ThreadState::Inactive;}else{state_is_running=true;entry.tcb.state=ThreadState::Ready;entry.sched_ctx.replenish(q.local_ticks);"
             )
             .expect("dying gate before the re-queue");
-        assert!(arm[running_if..running_if + gate_rel]
-            .contains("a-tcb-r1-corr(F-TCB-REV-1-1)"));
+        assert!(arm[running_if..running_if + gate_rel].contains("a-tcb-r1-corr(F-TCB-REV-1-1)"));
         // Callers: the timer IRQ arm reaches it on exhaustion.
         let tt_start = f
             .find("fntimer_tick_inner(q:&mutCoreQueue,cpu:usize,elapsed_micros:u64)")
@@ -108,12 +107,17 @@ mod tests {
             .expect("block_current call");
         assert!(mark < block, "mark must precede block_current");
         // A serial_println sits in the IRQ-live window between them.
-        assert!(exit[mark..block].contains("serial_println!"), "window body drifted");
+        assert!(
+            exit[mark..block].contains("serial_println!"),
+            "window body drifted"
+        );
 
         let f = flat(&read_anchor(SCHED_RS));
         // block_current's blockable-state set excludes Ready — a demoted
         // dying thread cannot be re-parked by its own exit call.
-        let bc_start = f.find("pubfnblock_current(state:ThreadState)").expect("block_current");
+        let bc_start = f
+            .find("pubfnblock_current(state:ThreadState)")
+            .expect("block_current");
         let bc = &f[bc_start..bc_start + 2500];
         // Re-aim (w1-reclaim-thread): G-19-1 adds the reclaim-thread park state.
         assert!(bc.contains(
@@ -128,13 +132,15 @@ mod tests {
         // The wedge's terminal probes: pick excludes dying; the reaper
         // probe requires dying && Inactive; the door delete refuses a
         // committed pending exit (non-reaper).
-        assert!(f.contains("entry.tcb.state==ThreadState::Ready&&!entry.tcb.is_migrating&&!entry.tcb.dying,"));
         assert!(f.contains(
-// Re-aim (tcb-r1-corr): begin_remote_migration's signature
+            "entry.tcb.state==ThreadState::Ready&&!entry.tcb.is_migrating&&!entry.tcb.dying,"
+        ));
+        assert!(f.contains(
+            // Re-aim (tcb-r1-corr): begin_remote_migration's signature
             "Some(entry)ifentry.tcb.dying&&entry.tcb.state==ThreadState::Inactive&&*committed=>" // Re-aim (class3-r3-corr): the arm is committed-gated (R-CLASS3-R2-1)
         ));
         assert_eq!(
-// Re-aim (tcb-r1-corr): probe hold + Ready-arm mutation hold +
+            // Re-aim (tcb-r1-corr): probe hold + Ready-arm mutation hold +
             f.matches("if!reaping&&pending_exit_committed(thread_idx){")
                 .count(),
             2,
@@ -166,7 +172,8 @@ mod tests {
         // direct-write arm hold + same-CPU arm hold — four re-checks,
         // every mutation hold now inside the (idx, gen) discipline.
         assert_eq!(
-            sa.matches("ifletSome(expected_gen)=expected_generation").count(),
+            sa.matches("ifletSome(expected_gen)=expected_generation")
+                .count(),
             4,
             "set_affinity gained/lost an expected_gen re-check — recount"
         );
@@ -186,7 +193,8 @@ mod tests {
             .expect("request fn follows migrate");
         let mg = &f[mg_start..mg_start + mg_len];
         assert_eq!(
-            mg.matches("ifletSome(expected_gen)=expected_generation").count(),
+            mg.matches("ifletSome(expected_gen)=expected_generation")
+                .count(),
             1,
             "migrate gained/lost an expected_gen re-check — recount"
         );
@@ -196,7 +204,7 @@ mod tests {
         // Re-aim (tcb-r1-corr): the caller forwards the probe-bound
         // incarnation into the mutation hold.
         let begin_call = mg
-// Re-aim (tcb-r1-corr): the caller forwards the probe-bound
+            // Re-aim (tcb-r1-corr): the caller forwards the probe-bound
             .find("begin_remote_migration(thread_idx,source_cpu,target_cpu,expected_generation)")
             .expect("begin call");
         assert!(check < begin_call, "migrate gen check must precede begin");
@@ -211,16 +219,18 @@ mod tests {
         assert!(f.contains(
             "fnbegin_remote_migration(thread_idx:usize,source_cpu:usize,target_cpu:usize,expected_generation:Option<u64>,)->Result<placement::MigrationMessage,&'staticstr>{"
         ));
-        let b_start = f
-            .find("fnbegin_remote_migration(")
-            .expect("begin fn");
-        let b_end = f[b_start..].find("fnrollback_remote_migration").expect("rollback fn");
+        let b_start = f.find("fnbegin_remote_migration(").expect("begin fn");
+        let b_end = f[b_start..]
+            .find("fnrollback_remote_migration")
+            .expect("rollback fn");
         let b = &f[b_start..b_start + b_end];
         assert!(b.contains(
             "ifletSome(expected_gen)=expected_generation{ifentry.tcb.generation!=expected_gen{returnErr(\"threadincarnationchangedsincethecapabilityprobe\");}"
         ));
         assert!(b.contains("message.generation=entry.tcb.generation;"));
-        assert!(f.contains("begin_remote_migration(cur_idx,cpu,assignedasusize,Some(incumbent_gen),)"));
+        assert!(
+            f.contains("begin_remote_migration(cur_idx,cpu,assignedasusize,Some(incumbent_gen),)")
+        );
         assert!(f.contains("begin_remote_migration(idx,my_cpu,thief_cpu,Some(stolen_gen),)"));
         // Contrast: request_current_thread_migration's check IS inside
         // its mutation hold (the ThreadState::Running self-arm).
@@ -307,9 +317,7 @@ mod tests {
         assert!(f.contains(
             "entry.tcb.state==ThreadState::Ready&&!entry.tcb.is_migrating&&!entry.tcb.dying,"
         ));
-        assert!(f.contains(
-            "&&!entry.tcb.dying&&(entry.tcb.affinity_mask&(1<<thief_cpu))!=0"
-        ));
+        assert!(f.contains("&&!entry.tcb.dying&&(entry.tcb.affinity_mask&(1<<thief_cpu))!=0"));
         // begin's produce-time stamp under the pinning hold.
         let b_start = f.find("fnbegin_remote_migration(").expect("begin");
         let b = &f[b_start..b_start + 3500];
@@ -342,14 +350,16 @@ mod tests {
             1
         );
         assert_eq!(
-            f.matches("delete_thread_impl(thread_idx,expected_generation,false,").count(),
+            f.matches("delete_thread_impl(thread_idx,expected_generation,false,")
+                .count(),
             2,
             "exactly the two non-reaping callers (delete_thread + delete_thread_door)"
         );
         assert!(f.contains("crate::syscall::EXIT_REASON_KERNEL_TEARDOWN"));
         assert!(f.contains("crate::syscall::EXIT_REASON_TCB_DELETE"));
         assert_eq!(
-            f.matches("delete_thread_impl(thread_idx,expected_generation,true,0)").count(),
+            f.matches("delete_thread_impl(thread_idx,expected_generation,true,0)")
+                .count(),
             1,
             "a second reaping=true caller appeared — re-review reachability"
         );
@@ -386,7 +396,10 @@ mod tests {
             6,
             "conditional-restore census drifted"
         );
-        assert!(!f.contains("tcb.dying=false"), "a dying=false TCB write appeared");
+        assert!(
+            !f.contains("tcb.dying=false"),
+            "a dying=false TCB write appeared"
+        );
         // The space.rs `dying = false` hits are the vcpu latch — not a TCB.
         let sp = flat(&read_anchor(SPACE_RS));
         assert!(!sp.contains("entry.tcb.dying=false"));
@@ -395,9 +408,7 @@ mod tests {
         assert!(sp.contains("bound_thread:Option<(usize,u64)>"));
         let hp = flat(&read_anchor(HELPERS_RS));
         assert!(hp.contains("tcb.generation==generation"));
-        assert!(hp.contains(
-            "expected_generation.is_some_and(|expected|tcb.generation!=expected)"
-        ));
+        assert!(hp.contains("expected_generation.is_some_and(|expected|tcb.generation!=expected)"));
     }
 
     /// The `(idx, gen)` surface census: 12 `expected_generation`
@@ -430,9 +441,12 @@ mod tests {
                 .matches("(target_idx,target_gen)=matchbound_tcb_thread_idx(&tcb_cap)")
                 .count()
                 + flat_md
-                    .matches("(target_idx,target_gen)=matchscheduler::bound_tcb_thread_idx(&tcb_cap)")
+                    .matches(
+                        "(target_idx,target_gen)=matchscheduler::bound_tcb_thread_idx(&tcb_cap)"
+                    )
                     .count(),
-            14, /* Re-aim (merge-w13-guest-oom union): 13 -> 14 -- ipc-fase4 bind-notification door probes the target Tcb cap */ /* Re-aim (ipc-fase1): +1 — SYS_TCB_SET_IPC_BUFFER probes the target Tcb cap */ /* Re-aim (cnode-gates-d1): +1 — SYS_TCB_MIGRATE probes the target Tcb cap (d-CG-1) */
+            14, /* Re-aim (merge-w13-guest-oom union): 13 -> 14 -- ipc-fase4 bind-notification door probes the target Tcb cap */
+            /* Re-aim (ipc-fase1): +1 — SYS_TCB_SET_IPC_BUFFER probes the target Tcb cap */ /* Re-aim (cnode-gates-d1): +1 — SYS_TCB_MIGRATE probes the target Tcb cap (d-CG-1) */
             "door probe census drifted"
         );
         assert!(flat_md.matches("Some(target_gen)").count() >= 20);
@@ -489,9 +503,7 @@ mod tests {
     fn report_ledger_row_and_sidecar() {
         assert!(anchor_path(REV_MD).exists(), "review report missing");
         let md = read_anchor(REV_MD);
-        assert!(md.contains(
-            "Verdict: **REVISE** — 0 critical / 1 major / 1 minor / 2 notes"
-        ));
+        assert!(md.contains("Verdict: **REVISE** — 0 critical / 1 major / 1 minor / 2 notes"));
         for fid in [
             "F-TCB-REV-1-1",
             "F-TCB-REV-1-2",
@@ -501,8 +513,13 @@ mod tests {
             assert!(md.contains(fid), "report missing {fid}");
         }
         for fid in [
-            "F-TCB-1-1", "F-TCB-1-2", "F-TCB-1-3", "F-TCB-1-4",
-            "F-TCB-1-5", "F-TCB-1-6", "F-TCB-1-7",
+            "F-TCB-1-1",
+            "F-TCB-1-2",
+            "F-TCB-1-3",
+            "F-TCB-1-4",
+            "F-TCB-1-5",
+            "F-TCB-1-6",
+            "F-TCB-1-7",
         ] {
             assert!(md.contains(fid), "report missing verdict for {fid}");
         }
@@ -512,14 +529,12 @@ mod tests {
             .split("\n## U-ledger")
             .nth(1)
             .expect("U-ledger section");
-        let row_start = ledger
-            .find("| tcb-rev-1 |")
-            .expect("| tcb-rev-1 | row");
+        let row_start = ledger.find("| tcb-rev-1 |").expect("| tcb-rev-1 | row");
         let tail = &ledger[row_start..];
         // Re-aim (architect): the row only needs to survive among
         // successors — later lanes append below it.
         let successors = tail
-// Re-aim (architect): the row only needs to survive among
+            // Re-aim (architect): the row only needs to survive among
             .lines()
             .skip(1)
             .filter(|l| {
@@ -535,13 +550,14 @@ mod tests {
         // the END-pin class is positional; successors must be a
         // whitelisted family.
         for line in tail.lines().skip(1) {
-// Re-aim (tcb-r1-corr): successor lanes append after this row —
+            // Re-aim (tcb-r1-corr): successor lanes append after this row —
             let line = line.trim();
             if line.is_empty() {
                 continue;
             }
             if line.starts_with('|') && line.len() > 2 {
-                assert!( line.starts_with("| mm-rev-1 |") || line.starts_with("| a-mm-rev-corr |") || line.starts_with("| mm-rrc-rev-1 |") || line.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || line.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
+                assert!(
+                    line.starts_with("| mm-rev-1 |") || line.starts_with("| a-mm-rev-corr |") || line.starts_with("| mm-rrc-rev-1 |") || line.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || line.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
                     // Re-aim (llm-rev-1): the `| llm-` family lands at END.
                     // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |`
                     // row lands at END — admitted here.
@@ -646,9 +662,9 @@ mod tests {
                 || line.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || line.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || line.starts_with("| wave-4-rev |") || line.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */
             || line.starts_with("| G24 |") || line.starts_with("| wave-4-rev |") || line.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (g22-r2-corr) // Re-aim (u36) */
                 || line.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || line.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || line.starts_with("| wave-4-rev |") || line.starts_with("| U37 |") /* Re-aim (u37) */ /* Re-aim (wave4-rev) */
-            || line.starts_with("| G24 |") || line.starts_with("| wave-4-rev |") || line.starts_with("| U37 |") || line.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (merge class-rev-1) */  /* Re-aim (g22-r2-corr) // Re-aim (u36) */  || line.starts_with("| G27 |") /* Re-aim (g27) */ || line.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(line.trim()) /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rrc) */ || line.starts_with("| w7-linux-guest-init |") || line.starts_with("| rev-w7-linux-guest-init |") || line.starts_with("| corr-w7-linux-guest-init |") || line.starts_with("| w8-dma-bind-widen |") || line.starts_with("| rev-w8-dma-bind-widen |") || line.starts_with("| corr-w8-dma-bind-widen |") || line.starts_with("| ipc-fase0 |") || line.starts_with("| rev-ipc-fase0 |") || line.starts_with("| corr-ipc-fase0 |") /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */,
+            || line.starts_with("| G24 |") || line.starts_with("| wave-4-rev |") || line.starts_with("| U37 |") || line.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (merge class-rev-1) */  /* Re-aim (g22-r2-corr) // Re-aim (u36) */  || line.starts_with("| G27 |") /* Re-aim (g27) */ || line.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(line.trim()) /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rrc) */ || line.starts_with("| w7-linux-guest-init |") || line.starts_with("| rev-w7-linux-guest-init |") || line.starts_with("| corr-w7-linux-guest-init |") || line.starts_with("| w8-dma-bind-widen |") || line.starts_with("| rev-w8-dma-bind-widen |") || line.starts_with("| corr-w8-dma-bind-widen |") || line.starts_with("| ipc-fase0 |") || line.starts_with("| rev-ipc-fase0 |") || line.starts_with("| corr-ipc-fase0 |"), /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */
                     "ledger row after | tcb-rev-1 | not whitelisted: {line}"
-    );
+                );
             }
         }
         let row_end = tail.find('\n').unwrap_or(tail.len());

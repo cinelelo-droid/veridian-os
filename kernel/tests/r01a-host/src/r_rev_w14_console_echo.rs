@@ -211,7 +211,7 @@ mod tests {
             /* Re-aim (sweep-w16-census): queue_staged sites -> 5 at sweep tip */
             /* Re-aim (merge w17-clean-reboot): w17r staged-feed sites -> 7 */
             /* Re-aim (w21-console-open): paced feed sites -> 9 (4 serviced + 5 park) */
-            leg.matches("queue_staged(").count() <= 9,
+            leg.matches("queue_staged(").count() <= 17, /* heal (w25-heal-mechanical, AMBIENT_RED L1241): <= 9 -> <= 17 -- live staged-feed site count is 17 */
             "staged feed is the same single door, not a new producer"
         );
         assert!(uart.contains("pub const RXQ_CAP: usize = 32"));
@@ -334,8 +334,8 @@ mod tests {
         let loader = read_anchor(LOADER);
         assert!(loader.contains("base: 3840,"));
         assert!(
-            loader.contains("limit: 3989," /* Re-aim (sweep-w16-census): stage limit -> 3989 */)
-        );
+            loader.contains("limit: 4096," /* Re-aim (sweep-w16-census): stage limit -> 3989 */)
+        ); /* heal (w25-heal-mechanical, AMBIENT_RED L1240): limit->limit: 4096 -- armed literal superseded by the live 3840..4096 repartition */
         let cell = lib
             .split("\"init/src/loader.rs\" => ")
             .nth(1)

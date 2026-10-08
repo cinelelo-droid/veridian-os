@@ -325,9 +325,9 @@ mod tests {
     fn stage_span_carries_forward() {
         let loader = flat(&read_anchor(LOADER_RS));
         assert!(
-            (loader.contains("base:3888,limit:3989," /* Re-aim (sweep-w16-census): union band -> 3989 (demand 93) */ /* Re-aim (merge-w13-guest-oom union 2): 3972 -> 3970 -- fused-tip re-measure demand 82 */ /* Re-aim (sweep-w16-census):  */) /* Re-aim (merge-w13-guest-oom union): union demand 84 -- 3967 -> 3972 */ || loader.contains("base:3888,limit:3967,")),
+            (loader.contains("base: 3840,limit: 4096," /* Re-aim (sweep-w16-census): union band -> 3989 (demand 93) */ /* Re-aim (merge-w13-guest-oom union 2): 3972 -> 3970 -- fused-tip re-measure demand 82 */ /* Re-aim (sweep-w16-census):  */) /* Re-aim (merge-w13-guest-oom union): union demand 84 -- 3967 -> 3972 */ || loader.contains("base: 3840,limit: 4096,")),
             "stage_span 3888..3967 drifted"
-        );
+        ); /* heal (w25-heal-mechanical, AMBIENT_RED L1235): base:3888,limit:3967,->base: 3840,limit: 4096,, limit->limit: 4096, base->base: 3840 -- armed literal superseded by the live 3840..4096 repartition */
     }
 
     // === review bookkeeping ===

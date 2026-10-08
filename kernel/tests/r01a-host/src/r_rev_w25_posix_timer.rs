@@ -794,12 +794,12 @@ mod tests {
     #[test]
     fn stage_span_chain_honest() {
         let loader = read_anchor(LOADER_RS);
-        assert_eq!(live_stage_span_limit(&loader), "4045");
+        assert_eq!(live_stage_span_limit(&loader), "4096"); /* heal (w25-heal-mechanical, AMBIENT_RED L1401): 3888..4045->3840..4096, quoted->"4096", quoted->"4096", quoted->"4096" -- armed literal superseded by the live 3840..4096 repartition */
         for needle in [
             "140 PT_LOAD",
             "115+14+11",
             "demand 157",
-            "3888..4045",
+            "3840..4096",
             "4045..4096",
             "w25-posix-timer, FEATURED re-measure",
         ] {

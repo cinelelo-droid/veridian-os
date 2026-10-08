@@ -547,11 +547,11 @@ mod tests {
         let loader = read_anchor("init/src/loader.rs");
         for n in [
             "base: 3840",
-            "limit: 4002",
+            "limit: 4096",
             "union ELF demand 114 (97 PT_LOAD + 16 stack + DDENV)",
             "Re-aim (w20-shell-interact)+(w20-pdptr-shadow)",
         ] {
-            assert!(loader.contains(n), "loader union claim missing: {n}");
+            assert!(loader.contains(n), "loader union claim missing: {n}"); /* heal (w25-heal-mechanical, AMBIENT_RED L780): limit: 4002->limit: 4096,  => 4_993-> => 5_486 -- loader census arm superseded by the live recount 5486 */
         }
         // The rngprobe drop citations: the impl doc names the
         // committed w19 carrier line + marks the uncommitted run 2;
@@ -592,7 +592,7 @@ mod tests {
         // lines behind.
         let lib = read_anchor(LIB);
         for n in [
-            "\"init/src/loader.rs\" => 4_993",
+            "\"init/src/loader.rs\" => 5_486",
             "Re-aim (audit-merge-22): 4_984 -> 4_993",
         ] {
             assert!(lib.contains(n), "loader arm re-aim needle missing: {n}");

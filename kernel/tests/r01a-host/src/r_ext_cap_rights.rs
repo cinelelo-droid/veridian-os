@@ -169,10 +169,8 @@ mod tests {
                 assert!(b.find(gate).unwrap() < b.find("insert_cap_slot").unwrap());
             }
         }
-        assert!(
-            item(&s, "fn resolve_source_grantable(")
-                .contains("source_cap.has_right(CapRights::GRANT)")
-        );
+        assert!(item(&s, "fn resolve_source_grantable(")
+            .contains("source_cap.has_right(CapRights::GRANT)"));
         assert!(item(&s, "fn resolve_dest_cnode(").contains("destination_cnode_allows_insert"));
     }
     #[test]
@@ -194,10 +192,8 @@ mod tests {
         assert!(b.find("door.mark(").unwrap() > b.find("if !(checked && revoked)").unwrap());
         let loader = source("init/src/loader.rs");
         assert!(loader.contains("window_slot: 200,"));
-        assert!(
-            loader
-                .contains("cnode_move(PAYLOAD_WINDOW_PARK, spec.cnode_slot, payload.window_slot)")
-        );
+        assert!(loader
+            .contains("cnode_move(PAYLOAD_WINDOW_PARK, spec.cnode_slot, payload.window_slot)"));
         assert!(
             loader.contains("retype_cnode_from_into(spec.untyped_source, PAYLOAD_WINDOW_PARK, 12)")
         );
@@ -216,10 +212,7 @@ mod tests {
         // hatch's MODS-admission path sees the declared form; the
         // ppoll END append moved the last decl off this lane's own.
         let label = last.trim_end_matches(';');
-        assert!(
-            label == "pub mod r_ext_cap_rights"
-                || crate::successor_admits(label)
-        );
+        assert!(label == "pub mod r_ext_cap_rights" || crate::successor_admits(label));
         let tracker = source("TRACK-U-NATIVE-USERLAND.md");
         assert!(tracker.lines().any(|l| l.starts_with("| ext-cap-rights |")));
         let last = tracker.lines().rev().find(|l| l.starts_with('|')).unwrap();

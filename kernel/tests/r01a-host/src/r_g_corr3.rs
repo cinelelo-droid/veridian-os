@@ -113,10 +113,7 @@ mod tests {
             "ask no longer rides the shared len-bound turn"
         );
         let df = flat(&read_anchor(ASSISTANT));
-        for m in [
-            "letbound=olenasusize;",
-            "ifn>=bound{",
-        ] {
+        for m in ["letbound=olenasusize;", "ifn>=bound{"] {
             assert!(df.contains(m), "mbx len-bound drain missing {m}");
         }
     }
@@ -136,11 +133,11 @@ mod tests {
         // Re-aim (ai-g18): the bound is now a local — `raw` (the
         // toolseq verbatim emitter) takes the 120B stage, every
         // tag-emitting verb still takes INNER_MAX.
-        for m in [
-            "arg.len()>bound",
-            "else{tc::TOOL_TAG_INNER_MAX}",
-        ] {
-            assert!(sf.contains(m), "the tool gate still admits the dead 95-96 band");
+        for m in ["arg.len()>bound", "else{tc::TOOL_TAG_INNER_MAX}"] {
+            assert!(
+                sf.contains(m),
+                "the tool gate still admits the dead 95-96 band"
+            );
         }
     }
 
@@ -301,7 +298,7 @@ mod tests {
         let ledger = g_ledger();
         let row = ledger
             .lines()
-            .find(|l| l.starts_with("| G-corr-3 |") )
+            .find(|l| l.starts_with("| G-corr-3 |"))
             .expect("ledger missing the G-corr-3 row");
         for needle in [
             "M-G3-1",

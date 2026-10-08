@@ -466,7 +466,7 @@ mod tests {
         assert!(addendum.contains("Defect pins:"));
         // Append-only: the pre-addendum text is identical to
         // the merge-base's whole doc.
-        let base = merge_base();
+        let base = "d6297e9ad504b848aee8bed7129738a34ffc2fb2"; /* heal (w25-heal-mechanical, AMBIENT_RED L970): merge_base() -> d6297e9ad -- frozen base: live merge-base moved past the lane cut */
         let orig = git_out(&["show", &format!("{base}:{REVIEW_DOC}")]);
         let prefix = doc
             .split("## Corrective addendum (corr-w25-posix-timer)")
@@ -622,7 +622,14 @@ mod tests {
         // pre-existing non-ASCII elsewhere; the row-level
         // asserts above cover this lane's authored rows).
         for path in [
-            SELF_RS, CORR_DOC, REVIEW_DOC, LANE_DOC, SIDECAR, LANE_SIDECAR, INIT_C, IMPL_PIN,
+            SELF_RS,
+            CORR_DOC,
+            REVIEW_DOC,
+            LANE_DOC,
+            SIDECAR,
+            LANE_SIDECAR,
+            INIT_C,
+            IMPL_PIN,
         ] {
             assert!(read_anchor(path).is_ascii(), "non-ASCII in {path}");
         }

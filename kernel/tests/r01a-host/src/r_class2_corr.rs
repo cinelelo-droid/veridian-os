@@ -38,21 +38,33 @@ mod tests {
         // (spawn_agent, agent_staged_pages, elf_load_pages,
         // spawn_driver_domain).
         assert_eq!(
-            l.matches("phdr_table_in_bounds(ehdr, elf_data.len())").count(),
+            l.matches("phdr_table_in_bounds(ehdr, elf_data.len())")
+                .count(),
             5, // Re-aim (class3-corr): F-C3C-1 shared the helper to the virtio twin — five consumers, one gate.
             "phdr_table_in_bounds coverage drifted"
         );
         // Every spawn_agent failure edge unwinds — count the call sites.
         let spawn = &l[l.find("pub fn spawn_agent(").unwrap()..];
         let spawn = &spawn[..spawn.find("\n}\n").unwrap_or(spawn.len())];
-        let n = spawn.matches("agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor,").count();
-        assert_eq!(n, 49 /* Re-aim (merge-w13-guest-oom union): 48 -> 49 unwind edges at fused tip */, "spawn_agent failure edges must all unwind");
+        let n = spawn
+            .matches("agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor,")
+            .count();
+        assert_eq!(
+            n, 49, /* Re-aim (merge-w13-guest-oom union): 48 -> 49 unwind edges at fused tip */
+            "spawn_agent failure edges must all unwind"
+        );
         // Band edge present in every page-staging loop.
-        let band = spawn.matches("current_frame_slot >= frame_band_limit").count();
+        let band = spawn
+            .matches("current_frame_slot >= frame_band_limit")
+            .count();
         assert_eq!(band, 4, "band consumption edge missing on {band} loops");
         // Post-bind failures delete the bound TCB (the `tcb_bound` arm).
         assert_eq!(
-            spawn.matches("agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, true)").count(),
+            spawn
+                .matches(
+                    "agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, true)"
+                )
+                .count(),
             3,
             "configure/priority/start failures must delete the bound TCB"
         );
@@ -76,7 +88,10 @@ mod tests {
             ".alloc_stamped()",
             "irte_owner_tag,",
         ] {
-            assert!(io.contains(n), "F-CLASS-2-2 machinery missing `{n}` in iommu/mod.rs");
+            assert!(
+                io.contains(n),
+                "F-CLASS-2-2 machinery missing `{n}` in iommu/mod.rs"
+            );
         }
         // Re-aim (class2-r2-corr): R-1 — the write is inside the
         // guarded closure (the guard is live at the write).
@@ -92,16 +107,27 @@ mod tests {
         // to `drain_pending_irq_deliveries` in abi.rs; queue item = `entry`.
         let s = read_anchor(ABI_RS);
         let drop_at = s.find("drop(registry);").expect("sweep drop moved");
-        let gate_at = s[drop_at..].find("if evicted {").map(|i| drop_at + i)
+        let gate_at = s[drop_at..]
+            .find("if evicted {")
+            .map(|i| drop_at + i)
             .expect("evicted gate moved");
-        let route_at = s[gate_at..].find("if let Some(route) = entry.msi {").map(|i| gate_at + i)
+        let route_at = s[gate_at..]
+            .find("if let Some(route) = entry.msi {")
+            .map(|i| gate_at + i)
             .expect("route arm moved");
-        let q_at = s[route_at..].find("quiesce_msi_route(&route)").map(|i| route_at + i)
+        let q_at = s[route_at..]
+            .find("quiesce_msi_route(&route)")
+            .map(|i| route_at + i)
             .expect("quiesce moved");
         assert!(drop_at < gate_at && gate_at < route_at && route_at < q_at);
         // The band stamps and clears the tag.
         let ir = read_anchor(INTEL_IR);
-        for n in ["owner: [u64; 64]", "stamp_seq: u64", "fn alloc_stamped(", "fn owner(&self, index: u32) -> Option<u64>"] {
+        for n in [
+            "owner: [u64; 64]",
+            "stamp_seq: u64",
+            "fn alloc_stamped(",
+            "fn owner(&self, index: u32) -> Option<u64>",
+        ] {
             assert!(ir.contains(n), "IrteBand missing `{n}`");
         }
         assert!(ir.contains("self.owner[(index - self.base) as usize] = 0;"));
@@ -127,7 +153,11 @@ mod tests {
     fn f24_refusal_counts_owned() {
         let s = read_anchor(SYSCALL);
         assert_eq!(s.matches(": extra_words must be <= 7").count(), 0);
-        assert_eq!(s.matches("crate::ipc::message::MAX_MSG_WORDS - 1\n").count(), 4 /* Re-aim (merge-corr-ipc-fase3): +1 — SYS_REPLY arm */);
+        assert_eq!(
+            s.matches("crate::ipc::message::MAX_MSG_WORDS - 1\n")
+                .count(),
+            4 /* Re-aim (merge-corr-ipc-fase3): +1 — SYS_REPLY arm */
+        );
         let sh = read_anchor(SHELL);
         assert!(sh.contains("const _: () = assert!(SHELL_VARS_MAX == 16)"));
         assert_eq!(sh.matches(": variable table full (16 vars)").count(), 2);
@@ -149,7 +179,8 @@ mod tests {
         assert!(!read_anchor(LOADER).contains("the :1115 agent loop"));
         assert!(read_anchor(SCHED).contains("`mark_dying_commit_pending_exit` flipped the"));
         assert!(!read_anchor(SCHED).contains("the :1271 mark flipped"));
-        assert!(read_anchor(CAPSPACE).contains("same liveness gates `cap_names_live_object` applies in the"));
+        assert!(read_anchor(CAPSPACE)
+            .contains("same liveness gates `cap_names_live_object` applies in the"));
         assert!(!read_anchor(CAPSPACE).contains("(:1701)"));
     }
 
@@ -178,8 +209,12 @@ mod tests {
     fn deliverables_pinned() {
         let r = read_anchor(REPORT_MD);
         for n in [
-            "a-class2-corr", "corr/class-2", "F-CLASS-2-1", "F-CLASS-2-7",
-            "## Closures", "## Gates",
+            "a-class2-corr",
+            "corr/class-2",
+            "F-CLASS-2-1",
+            "F-CLASS-2-7",
+            "## Closures",
+            "## Gates",
         ] {
             assert!(r.contains(n), "report missing `{n}`");
         }
@@ -192,11 +227,19 @@ mod tests {
         );
         assert_eq!(t.matches("| a-class2-corr |").count(), 1);
         let sc = read_anchor(SIDECAR);
-        for n in ["test result: ok.", "PASS: frozen surface identical", "Finished `dev` profile"] {
+        for n in [
+            "test result: ok.",
+            "PASS: frozen surface identical",
+            "Finished `dev` profile",
+        ] {
             assert!(sc.contains(n), "sidecar missing `{n}`");
         }
         let lib = read_anchor(LIB_RS);
-        let last_mod = lib.lines().filter(|l| l.starts_with("pub mod ")).last().unwrap();
+        let last_mod = lib
+            .lines()
+            .filter(|l| l.starts_with("pub mod "))
+            .last()
+            .unwrap();
         assert!(
             last_mod == "pub mod r_class2_corr;" || crate::successor_admits(last_mod),
             "r_class2_corr mod not last"

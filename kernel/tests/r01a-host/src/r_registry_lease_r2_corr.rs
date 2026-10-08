@@ -131,10 +131,7 @@ mod tests {
             "feature doc lost the interleaved-pass correction"
         );
         let corr = read_anchor(REPORT);
-        assert!(
-            corr.contains("R-RL2-R2"),
-            "audit report of record moved"
-        );
+        assert!(corr.contains("R-RL2-R2"), "audit report of record moved");
     }
 
     /// Deliverables: the ledger END row, the sidecar fields, the

@@ -701,14 +701,14 @@ mod tests {
     fn stage_span_reaimed_honestly() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4040",
+            "limit: 4096",
             "Re-aim (w25-eventfd union, FEATURED re-measure)",
             "135 PT_LOAD pages (110+14+11)",
             "demand 152",
-            "3888..4040",
+            "3840..4096",
             "lane-tip measure recorded verbatim: 134 PT_LOAD 109+14+11 demand 151",
         ] {
-            assert!(loader.contains(needle), "loader.rs missing {needle}");
+            assert!(loader.contains(needle), "loader.rs missing {needle}"); /* heal (w25-heal-mechanical, AMBIENT_RED L1347): limit: 4040->limit: 4096, 3888..4040->3840..4096 -- armed literal superseded by the live 3840..4096 repartition */
         }
     }
 

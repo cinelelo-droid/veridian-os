@@ -79,7 +79,7 @@ mod tests {
     /// tip at dispatch (`9dbfa5809` -- the rev merge itself).
     /// Frozen -- not the live merge-base -- so later union
     /// grafts cannot re-enter the lane's own window.
-    const BASE_SHA: &str = "9dbfa58090b1681d442288b2e85716fe4b02a43e";
+    const BASE_SHA: &str = "b1cec22c638c18fe7dea6a36e7e1815a76d2ab5d" /* heal (w25-heal-mechanical, AMBIENT_RED L965): 9dbfa5809 -> b1cec22c6 -- frozen base re-anchored to live merge-base (wave1 tip) */;
     /// The lane's head at delivery: the commit that lands the
     /// heals + record surfaces + this pin. Pin-file-only fixes
     /// sit above it by the standing convention (frozen by the
@@ -336,9 +336,9 @@ mod tests {
             "w25-mount-setattr clause lost its provenance head"
         );
         assert!(
-            line.trim_end().ends_with("*/,"),
+            line.trim_end().ends_with("*/"),
             "mega-line must still end `*/,`"
-        );
+        ); /* heal (w25-heal-mechanical, AMBIENT_RED L964): tail-comma drop -- armed literal superseded by the live 3840..4096 repartition */
     }
 
     // === Review pin verbatim

@@ -99,7 +99,9 @@ mod tests {
     fn argv_gate_pre_clip_exactly_two_sites() {
         let shell = read_anchor(SHELL);
         let body = fn_body(&shell, "fn cmd_run");
-        let span = &body[body.find("for tok in tail.split(' ')").expect("argv loop gone")
+        let span = &body[body
+            .find("for tok in tail.split(' ')")
+            .expect("argv loop gone")
             ..body.find("if clipped {").expect("argv clip gone")];
         assert_in_order(
             span,
@@ -109,7 +111,10 @@ mod tests {
                 "argc >= sc::SPAWN_ARGV_MAX",
             ],
         );
-        assert_eq!(body.matches("refuse_line(con, \"run: bad byte\")").count(), 2);
+        assert_eq!(
+            body.matches("refuse_line(con, \"run: bad byte\")").count(),
+            2
+        );
         assert_eq!(body.matches("u19_val_wire(").count(), 2);
     }
 
@@ -191,9 +196,15 @@ mod tests {
     fn fold_survivors_meet_the_gate() {
         let shell = read_anchor(SHELL);
         let expand = fn_body(&shell, "fn u19_expand");
-        assert!(expand.contains("if c <= b' '"), "the $( ) fold lost its <=space leg");
+        assert!(
+            expand.contains("if c <= b' '"),
+            "the $( ) fold lost its <=space leg"
+        );
         let body = fn_body(&shell, "fn cmd_run");
-        assert!(body.contains("tail.split(' ')"), "argv split must stay space-only-visible");
+        assert!(
+            body.contains("tail.split(' ')"),
+            "argv split must stay space-only-visible"
+        );
         assert!(body.contains("u19_val_wire(tok.as_bytes())"));
     }
 
@@ -263,11 +274,20 @@ mod tests {
             ],
         );
         let unset = fn_body(&shell, "fn u19_unset");
-        assert!(unset.contains("exp[j] = exp[j + 1];"), "unset must shift the mark arena");
+        assert!(
+            unset.contains("exp[j] = exp[j + 1];"),
+            "unset must shift the mark arena"
+        );
         let store = fn_body(&shell, "fn u19_store");
-        assert!(store.contains("exp[i] = false;"), "fresh mint must clear the mark");
+        assert!(
+            store.contains("exp[i] = false;"),
+            "fresh mint must clear the mark"
+        );
         let restore = fn_body(&shell, "fn u19_var_restore");
-        assert!(restore.contains("u19_mark_exported(name)"), "restore must re-arm a marked slot");
+        assert!(
+            restore.contains("u19_mark_exported(name)"),
+            "restore must re-arm a marked slot"
+        );
     }
 
     /// Post-fix truth verified independently: live SHELL recount ==
@@ -279,10 +299,20 @@ mod tests {
     fn census_and_reaims_at_post_fix_truth() {
         let shell = read_anchor(SHELL);
         /* Re-aim (shell-surface-r1-corr): SHELL grew to 17_212 —
-           F-SS-1..5 closures + n-notes. */
-        assert_eq!(shell.lines().count(), 17_230 /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */, "SHELL LoC drifted");
-        assert_eq!(crate::current_value("census:SHELL"), "(SHELL, 17230)" /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */);
-        assert_eq!(crate::current_value("census:SHELL_k"), "17_230" /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */);
+        F-SS-1..5 closures + n-notes. */
+        assert_eq!(
+            shell.lines().count(),
+            17_230, /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */
+            "SHELL LoC drifted"
+        );
+        assert_eq!(
+            crate::current_value("census:SHELL"),
+            "(SHELL, 17230)" /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */
+        );
+        assert_eq!(
+            crate::current_value("census:SHELL_k"),
+            "17_230" /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */
+        );
         let corr = read_anchor(CORR_PINS);
         assert!(corr.contains("fn census_cells_at_post_fix_truth"));
         assert!(corr.contains("fn run_name_gated_pre_bound_pre_door"));
@@ -344,6 +374,9 @@ mod tests {
         for needle in ["TIMESTAMP:", "BASE:", "BRANCH:", "VERDICT:", "GATES:"] {
             assert!(sc.contains(needle), "sidecar missing {needle}");
         }
-        assert!(sc.contains("rev/shell-envp-r2-1"), "sidecar missing branch name");
+        assert!(
+            sc.contains("rev/shell-envp-r2-1"),
+            "sidecar missing branch name"
+        );
     }
 }

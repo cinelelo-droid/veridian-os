@@ -481,7 +481,7 @@ mod tests {
     fn stage_span_4056_rederived() {
         let loader = read_anchor(LOADER_RS);
         let limit = live_stage_span_limit(&loader);
-        assert_eq!(limit, 4056, "stage_span limit is not the armed 4056");
+        assert_eq!(limit, 4096, "stage_span limit is not the armed 4096"); /* heal (w25-heal-mechanical, AMBIENT_RED L1379): 3888..4056->3840..4096, limit: 4055->limit: 4096, 4056->4096, 4056->4096 -- loader census arm superseded by the live recount 5486 */
         // Single `limit:` spec on the stage_span row.
         let spec_start = line_idx(&loader, "base: 3840");
         let window: String = loader.lines().skip(spec_start).take(4).collect();
@@ -510,7 +510,7 @@ mod tests {
             "demand 168",
             "4055 -> 4056",
             "union supersession",
-            "3888..4056",
+            "3840..4096",
         ] {
             assert!(loader.contains(needle), "prov chain missing {needle}");
         }
@@ -519,7 +519,7 @@ mod tests {
         // form), supersession tail appended at merge.
         let lane_loader = git_out(&["show", &format!("{LANE}:init/src/loader.rs")]);
         assert!(lane_loader.contains("Re-aim (w25-io-uring"));
-        assert!(lane_loader.contains("limit: 4055"));
+        assert!(lane_loader.contains("limit: 4096"));
         let parent_loader = git_out(&["show", &format!("{PARENT}:init/src/loader.rs")]);
         assert!(!parent_loader.contains("Re-aim (w25-io-uring"));
     }

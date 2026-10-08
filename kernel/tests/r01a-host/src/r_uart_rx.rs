@@ -66,7 +66,9 @@ mod tests {
         let start = gauntlet
             .find("pub(crate) fn sender_loop(endpoint_cptr: u64) -> ! {")
             .expect("sender_loop missing");
-        let end = gauntlet.find("fn ioport_test_thread()").expect("anchor missing");
+        let end = gauntlet
+            .find("fn ioport_test_thread()")
+            .expect("anchor missing");
         let body = &gauntlet[start..end];
 
         // Every terminal park site goes through the demoting helper —
@@ -175,7 +177,10 @@ mod tests {
             "[CONSOLE] rx drained n=",
             "rx_push(byte)",
         ] {
-            assert!(console.contains(needle), "console lost RX marker {needle:?}");
+            assert!(
+                console.contains(needle),
+                "console lost RX marker {needle:?}"
+            );
         }
         let script = read_anchor(SCRIPT);
         for needle in [
@@ -200,8 +205,7 @@ mod tests {
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod in lib.rs");
         assert!(
-            last_mod.trim() == "pub mod r_uart_rx;"
-                || successor_admits(last_mod.trim()),
+            last_mod.trim() == "pub mod r_uart_rx;" || successor_admits(last_mod.trim()),
             "lib.rs END decl is not r_uart_rx"
         );
         let ledger = read_anchor(TRACK_U);

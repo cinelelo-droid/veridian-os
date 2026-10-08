@@ -44,16 +44,39 @@ mod tests {
         let r = read_anchor(REPORT);
         for needle in [
             // merges (first-parent order)
-            "4c018c49", "281636a9", "4199af3b", "a298651b",
-            "ff205c3d", "807036ff", "66e50121", "c822c173",
-            "b6756bff", "20585e15", "6e00e694", "5c14ab1d",
+            "4c018c49",
+            "281636a9",
+            "4199af3b",
+            "a298651b",
+            "ff205c3d",
+            "807036ff",
+            "66e50121",
+            "c822c173",
+            "b6756bff",
+            "20585e15",
+            "6e00e694",
+            "5c14ab1d",
             "851ab2b1",
             // paired repair commits
-            "e128ea22", "a34740f2", "5ae44535", "ad6676f3",
-            "d1083f8f", "eaded5ce", "fe206e99", "c6e1dec3",
-            "901e0bdb", "7365f223", "8a63ead1", "24cc77f0",
-            "f5e9d8e7", "153d6d3f", "ea89b81e", "fda76cf6",
-            "0c/0M/1m/1n", "F-AM6-1", "F-AM6-2",
+            "e128ea22",
+            "a34740f2",
+            "5ae44535",
+            "ad6676f3",
+            "d1083f8f",
+            "eaded5ce",
+            "fe206e99",
+            "c6e1dec3",
+            "901e0bdb",
+            "7365f223",
+            "8a63ead1",
+            "24cc77f0",
+            "f5e9d8e7",
+            "153d6d3f",
+            "ea89b81e",
+            "fda76cf6",
+            "0c/0M/1m/1n",
+            "F-AM6-1",
+            "F-AM6-2",
         ] {
             assert!(r.contains(needle), "AUDIT-MERGE-6.md missing {needle}");
         }
@@ -157,8 +180,7 @@ mod tests {
         // Every ROWS entry maps back to a ledger row — admits cover the
         // whole TRACKER (the R-U-* rows live in their own section), so
         // collect every `| name |` first cell in the doc.
-        let mut all_rows: std::collections::BTreeSet<String> =
-            std::collections::BTreeSet::new();
+        let mut all_rows: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
         for l in tr.lines() {
             let ls = l.trim_start();
             if !ls.starts_with("| ") {
@@ -235,10 +257,7 @@ mod tests {
             LIB,
         ] {
             let t = read_anchor(f);
-            assert!(
-                !t.contains("<<<<<<<"),
-                "conflict marker residual in {f}"
-            );
+            assert!(!t.contains("<<<<<<<"), "conflict marker residual in {f}");
         }
         let m = read_anchor("conformance/abi-freeze-1.0.manifest.txt");
         for needle in [
@@ -254,10 +273,7 @@ mod tests {
             assert!(m.contains(needle), "manifest missing restored row {needle}");
         }
         // Central-table defect cells at post-fix truth (fda76cf6).
-        assert_eq!(
-            crate::current_value("census:spawn_door_op_run_defs"),
-            "1"
-        );
+        assert_eq!(crate::current_value("census:spawn_door_op_run_defs"), "1");
         assert_eq!(
             crate::current_value("census:spawn_door_decode_name_refs"),
             "3"

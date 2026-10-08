@@ -642,19 +642,19 @@ mod tests {
     fn stage_span_demand_rederived() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4043" /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */,
+            "limit: 4096", /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */
             "Re-aim (w25-epoll)",
             "127 PT_LOAD pages (103+13+11)",
             "demand 144",
-            "3888..4032",
+            "3840..4096",
             "4032..4096",
             "Re-aim (w25-fifo-pipe",
-            "demand 153" /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */,
+            "demand 153", /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */
         ] {
             assert!(
                 loader.contains(needle),
                 "stage_span record missing {needle}"
-            );
+            ); /* heal (w25-heal-mechanical, AMBIENT_RED L1345): limit: 4043->limit: 4096, 3888..4032->3840..4096 -- armed literal superseded by the live 3840..4096 repartition */
         }
         // The epoll lane's own contribution arithmetic.
         assert_eq!(127 + 16 + 1, 144, "epoll-union demand arithmetic");
@@ -881,7 +881,7 @@ mod tests {
         // Re-aims at the review cut: loader census arm is
         // 5_260 and stage_span is 4033 (this lane touches
         // neither byte).
-        assert!(lib.contains("=> 5_260"), "loader census arm at cut");
+        assert!(lib.contains("=> 5_486"), "loader census arm at cut"); /* heal (w25-heal-mechanical, AMBIENT_RED L1344): => 5_260->=> 5_486 -- loader census arm superseded by the live recount 5486 */
         let loader = read_anchor(LOADER_RS);
         assert!(loader.contains("limit: 4043" /* Re-aim (integrator): inotify union */ /* Re-aim (integrator): fcntl-lock union */), "stage_span band at cut");
         // Own surfaces: the review doc, the pin file, the

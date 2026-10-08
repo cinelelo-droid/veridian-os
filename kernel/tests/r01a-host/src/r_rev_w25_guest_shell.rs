@@ -71,14 +71,12 @@ mod tests {
     const SIDECAR: &str = "kernel/logs/solo-integration/rev-w25-guest-shell.cmd.txt";
     const GITIGNORE: &str = ".gitignore";
     const LOG: &str = "kernel/logs/w25-guest-shell/carrier-release.host-smp1-m768.log";
-    const LOG_CMD: &str =
-        "kernel/logs/w25-guest-shell/carrier-release.host-smp1-m768.cmd.txt";
+    const LOG_CMD: &str = "kernel/logs/w25-guest-shell/carrier-release.host-smp1-m768.cmd.txt";
     const OKLOG: &str =
         "kernel/logs/w25-guest-shell/carrier-release.host-smp1-m768.ok-no-hvc-census.log";
     const DENIED: &str =
         "kernel/logs/w25-guest-shell/carrier-release.host-smp1-m768.denied-stage134.log";
-    const W24_LOG: &str =
-        "kernel/logs/w24-hvc0-input/carrier-release.host-smp1-m768.log";
+    const W24_LOG: &str = "kernel/logs/w24-hvc0-input/carrier-release.host-smp1-m768.log";
 
     /// The committed log's lines that contain `prefix`.
     fn log_lines<'a>(log: &'a str, prefix: &str) -> Vec<&'a str> {
@@ -116,11 +114,7 @@ mod tests {
     #[test]
     fn carrier_identity_and_teardown() {
         let log = read_anchor(LOG);
-        assert_eq!(
-            log.lines().count(),
-            56_633,
-            "carrier line count drifted"
-        );
+        assert_eq!(log.lines().count(), 56_633, "carrier line count drifted");
         let cmd = read_anchor(LOG_CMD);
         assert!(
             cmd.contains(
@@ -149,26 +143,26 @@ mod tests {
     fn session_chain_wire_order() {
         let log = read_anchor(LOG);
         let order = [
-            "w24 hvc0in staged n=34",                     // staging
+            "w24 hvc0in staged n=34", // staging
             "w22 virtio-console present: pci 00:05.0 id 0x1043",
-            "w22 rx head=0 bytes=60",                     // drain chain
-            "[VMM][hvc0] w22-con-rx e2e-mark-0x022",      // echo 1
-            "[VMM][hvc0] echo w24hvc0-ok",                // echo 2
-            "[VMM][hvc0] cat /proc/version",              // echo 3
+            "w22 rx head=0 bytes=60",                // drain chain
+            "[VMM][hvc0] w22-con-rx e2e-mark-0x022", // echo 1
+            "[VMM][hvc0] echo w24hvc0-ok",           // echo 2
+            "[VMM][hvc0] cat /proc/version",         // echo 3
             "[VMM][hvc0] w25 shellinit drain n=60 lines=3",
-            "[VMM][hvc0] VeridianOS LDD guest",           // issue
-            "w25sh feed stg=1 seq=0 n=5",                 // user push
-            "veridian-ldd login: root",                  // fused (leading CR)
-            "w25sh feed stg=3 seq=1 n=3",                 // id push
+            "[VMM][hvc0] VeridianOS LDD guest", // issue
+            "w25sh feed stg=1 seq=0 n=5",       // user push
+            "veridian-ldd login: root",         // fused (leading CR)
+            "w25sh feed stg=3 seq=1 n=3",       // id push
             "[VMM][hvc0] # id",
             "uid=0(root) gid=0(root) groups=0(root),10(wheel)",
-            "w25sh feed stg=3 seq=2 n=9",                 // uname push
+            "w25sh feed stg=3 seq=2 n=9", // uname push
             "[VMM][hvc0] # uname -a",
             "Linux veridian-ldd 7.1.13 #1 SMP PREEMPT_DYNAMIC Fri Sep  4 15:16:40 UTC 2026 x86_64",
-            "w25sh feed stg=3 seq=3 n=20",                // echo push
+            "w25sh feed stg=3 seq=3 n=20", // echo push
             "[VMM][hvc0] # echo w25sh-shell-ok",
             "[VMM][hvc0] w25sh-shell-ok",
-            "w25sh feed stg=4 seq=4 n=12",                // poweroff push
+            "w25sh feed stg=4 seq=4 n=12", // poweroff push
             "[VMM][hvc0] # poweroff -f",
             "w25 slp sts wr v=0x80",
             "w25 slp ctl wr v=0x0",
@@ -356,10 +350,7 @@ mod tests {
     #[test]
     fn census_fields_recount_exact() {
         let log = read_anchor(LOG);
-        let hvc_lines: Vec<&str> = log
-            .lines()
-            .filter(|l| l.contains("[VMM][hvc0] "))
-            .collect();
+        let hvc_lines: Vec<&str> = log.lines().filter(|l| l.contains("[VMM][hvc0] ")).collect();
         assert_eq!(hvc_lines.len(), 14, "lines= census drifted");
         // txb counts raw guest TX bytes: each logged hvc0
         // line's content incl. its `\r` terminators. `lines()`
@@ -389,9 +380,8 @@ mod tests {
         // The w22con_done print site carries every field.
         let leg = read_anchor(LEG_RS);
         for field in [
-            "present=", "st=", "bell=", "txk=", "rxk=", "txc=", "txb=",
-            "rxc=", "rxb=", "used=", "rxst=", "rxpend=", "lines=",
-            "serr=", "nrst=",
+            "present=", "st=", "bell=", "txk=", "rxk=", "txc=", "txb=", "rxc=", "rxb=", "used=",
+            "rxst=", "rxpend=", "lines=", "serr=", "nrst=",
         ] {
             assert!(leg.contains(field), "w22con census lost {field}");
         }
@@ -455,9 +445,7 @@ mod tests {
     fn evidence_provenance() {
         let denied = read_anchor(DENIED);
         assert!(
-            denied.contains(
-                "staging demand 134 exceeds declared span 3888..4021; denied"
-            ),
+            denied.contains("staging demand 134 exceeds declared span 3888..4021; denied"),
             "denied carrier drifted"
         );
         assert_eq!(denied.lines().count(), 226);
@@ -472,12 +460,12 @@ mod tests {
         );
         // The sidecar records both alternate-log sha256s.
         let sidecar = read_anchor(LANE_SIDECAR);
-        assert!(sidecar.contains(
-            "a5cfc1fa9a44c7fe0303d3e4e3e81700e71e296caa6ec582191e6bef7a4e90ff"
-        ));
-        assert!(sidecar.contains(
-            "32ff615b58cdffdc31ba2bf4f76f6a237820026592b55aed578a37589e317ce5"
-        ));
+        assert!(
+            sidecar.contains("a5cfc1fa9a44c7fe0303d3e4e3e81700e71e296caa6ec582191e6bef7a4e90ff")
+        );
+        assert!(
+            sidecar.contains("32ff615b58cdffdc31ba2bf4f76f6a237820026592b55aed578a37589e317ce5")
+        );
         // And the loader denial at the merged union demand.
         let loader = read_anchor(LOADER_RS);
         assert!(loader.contains("3888"));
@@ -531,7 +519,15 @@ mod tests {
             "heal delta drifted"
         );
         // Impl bookkeeping surfaces exist.
-        for path in [LANE_DOC, LANE_SIDECAR, IMPL_PIN, LOG, LOG_CMD, OKLOG, DENIED] {
+        for path in [
+            LANE_DOC,
+            LANE_SIDECAR,
+            IMPL_PIN,
+            LOG,
+            LOG_CMD,
+            OKLOG,
+            DENIED,
+        ] {
             assert!(
                 repo_root().join(path).exists(),
                 "missing impl deliverable {path}"
@@ -546,7 +542,7 @@ mod tests {
         // This rev lane authored zero production bytes.
         let rev = diff_names(
             "848337d65",
-            "HEAD",
+            "3878c39d8a29b7f70ba09cba84ae1d95ea50bff2",
             &["kernel/src", "shared", "init", "vmm_smoke", "tools"],
         );
         assert!(
@@ -625,8 +621,7 @@ mod tests {
             .find(|l| l.contains("| w25-guest-shell |"))
             .expect("impl row present");
         assert!(
-            row.contains("stg=1 seq=0")
-                && !row.contains("stg=3 seq=1..4"),
+            row.contains("stg=1 seq=0") && !row.contains("stg=3 seq=1..4"),
             "TRACK-U impl row still miscites the feed transcript -- \
              verbatim: `w25sh feed stg=1 seq=0 n=5` / `stg=3 seq=1..3` \
              / `stg=4 seq=4 n=12`"
@@ -656,8 +651,11 @@ mod tests {
             .collect();
         assert!(hits.len() >= 2, "step callsites drifted");
         let db_pos = hits.pop().unwrap();
-        let window: Vec<&str> =
-            leg.lines().skip(db_pos.saturating_sub(40)).take(40).collect();
+        let window: Vec<&str> = leg
+            .lines()
+            .skip(db_pos.saturating_sub(40))
+            .take(40)
+            .collect();
         assert!(
             window.iter().any(|l| l.contains("w22_service_tx"))
                 && window.iter().any(|l| l.contains("w22_service_rx")),

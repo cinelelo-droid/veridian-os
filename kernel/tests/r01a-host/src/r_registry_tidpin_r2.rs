@@ -129,8 +129,7 @@ mod tests {
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod in lib.rs");
         assert!(
-            last_mod.trim() == "pub mod r_registry_tidpin_r2;"
-                || successor_admits(last_mod.trim()),
+            last_mod.trim() == "pub mod r_registry_tidpin_r2;" || successor_admits(last_mod.trim()),
             "r_registry_tidpin_r2 is not the lib.rs END decl"
         );
     }

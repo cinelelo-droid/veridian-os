@@ -47,7 +47,12 @@ mod tests {
             .find("let reserved = out.words[3]")
             .expect("reserved fold gone — F-DOOR-9 regressed");
         assert!(hello < fold, "reserved fold escaped the HELLO arm");
-        for w in ["| out.words[4]", "| out.words[5]", "| out.words[6]", "| out.words[7];"] {
+        for w in [
+            "| out.words[4]",
+            "| out.words[5]",
+            "| out.words[6]",
+            "| out.words[7];",
+        ] {
             assert!(door.contains(w), "reserved fold missing {w}");
         }
         let gate = door
@@ -57,7 +62,10 @@ mod tests {
         let malformed = door[gate..]
             .find("sc::spawn_reply(sc::SPAWN_OP_ERR, sc::SPAWN_ERR_MALFORMED)")
             .expect("HELLO reserved refusal is not the typed malformed reply");
-        assert!(malformed < 4096, "malformed reply drifted out of the HELLO gate");
+        assert!(
+            malformed < 4096,
+            "malformed reply drifted out of the HELLO gate"
+        );
         // No panic path: the reserved leg is a value check + reply.
         assert_eq!(
             door[hello..hello + 2048].matches("panic!").count()
@@ -103,9 +111,7 @@ mod tests {
         let loop_revoke = door
             .rfind("revoke_deposits(&out);")
             .expect("serve-loop revoke gone");
-        let op_decode = door
-            .find("let op = out.words[0];")
-            .expect("op decode gone");
+        let op_decode = door.find("let op = out.words[0];").expect("op decode gone");
         assert!(loop_revoke < op_decode, "revoke must precede dispatch");
         let dispatch = door
             .find("let reply: u64 = match op {")
@@ -141,7 +147,10 @@ mod tests {
         let gated_lapse = door
             .find("if op != sc::SPAWN_OP_ARG {\n                            stage.lapse();")
             .expect("owner-scoped non-ARG lapse gone");
-        assert!(busy_arm < gated_lapse, "non-ARG lapse precedes the busy gate");
+        assert!(
+            busy_arm < gated_lapse,
+            "non-ARG lapse precedes the busy gate"
+        );
         // The ERR lapse is owner-scoped — a foreign refusal cannot
         // lapse a stage it never armed.
         // Re-aim (merge door-9): the merged tree keeps r1-corr's
@@ -167,7 +176,10 @@ mod tests {
             .find("stage.lapse(); // the stage is consumed")
             .expect("op_arg commit lapse gone")
             + commit;
-        assert!(claim < commit && commit < consume, "op_arg ordering drifted");
+        assert!(
+            claim < commit && commit < consume,
+            "op_arg ordering drifted"
+        );
         // Re-aim (corr-probe-death-siblings): six stage lapses —
         // the HELLO dead-epoch reclaim (and its stage.lapse) is
         // retired: 2 in op_arg, then HELLO bind, CLOSE, the gated
@@ -195,12 +207,18 @@ mod tests {
     fn merge_mangle_repaired() {
         let door = read_anchor(DOOR);
         for (needle, why) in [
-            ("fn program_preflight", "preflight must exist once at file scope"),
+            (
+                "fn program_preflight",
+                "preflight must exist once at file scope",
+            ),
             ("fn op_run(", "the duplicated nested op_run is gone"),
             ("fn op_runv(", "RUNV arm helper singleton"),
             ("fn op_arg(", "ARG arm helper singleton"),
             ("fn op_kill(", "KILL arm helper singleton"),
-            ("fn notify_registry_exit", "registry-lease notify helper singleton"),
+            (
+                "fn notify_registry_exit",
+                "registry-lease notify helper singleton",
+            ),
             // Re-aim (corr-probe-death-siblings): the domain sweep
             // is retired — its R|W|G probe could not prove a foreign
             // tid dead. The name survives only in the retirement note.
@@ -230,23 +248,18 @@ mod tests {
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod in lib.rs");
         assert!(
-            last_mod.trim() == "pub mod r_door9_corr;"
-                || crate::successor_admits(last_mod.trim()), /* Re-aim (merge registry-lease-rev-1): later lanes append at END */
+            last_mod.trim() == "pub mod r_door9_corr;" || crate::successor_admits(last_mod.trim()), /* Re-aim (merge registry-lease-rev-1): later lanes append at END */
             "r_door9_corr must be the lib.rs END decl"
         );
         assert!(
             crate::successor_admits("pub mod r_door9_corr"),
             "MODS missing"
         );
-        assert!(
-            crate::successor_admits("| door-9-corr |"),
-            "ROWS missing"
-        );
+        assert!(crate::successor_admits("| door-9-corr |"), "ROWS missing");
         let tr = read_anchor(TRACKER);
         let last = tr.trim_end().lines().last().expect("ledger empty");
         assert!(
-            last.starts_with("| door-9-corr |")
-                || crate::successor_admits(last), /* Re-aim (merge registry-lease-rev-1): later lanes append at END */
+            last.starts_with("| door-9-corr |") || crate::successor_admits(last), /* Re-aim (merge registry-lease-rev-1): later lanes append at END */
             "door-9-corr must be the ledger END row"
         );
         assert!(repo_root().join(DOC).exists(), "doc missing");

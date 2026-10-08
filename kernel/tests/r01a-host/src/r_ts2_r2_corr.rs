@@ -51,8 +51,7 @@ mod tests {
     const R2_SERIAL: &str = "kernel/logs/solo-integration/tcg-smoke-2-r2.serial.log";
     const R2_SIDECAR: &str = "kernel/logs/solo-integration/tcg-smoke-2-r2.cmd.txt";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
-    const R1_SHA: &str =
-        "5df06716f0435f6fdc2af1a44a1a6e904697c1bcc271393d32af494421bdfc7d";
+    const R1_SHA: &str = "5df06716f0435f6fdc2af1a44a1a6e904697c1bcc271393d32af494421bdfc7d";
     /// The committed r2 log's pinned digest — Re-aim (corr/ts2-r3),
     /// m-TS2R2-2: the same literal binding the r1 log carries, so an
     /// edited log cannot be masked by re-rolling the sidecar. The
@@ -61,8 +60,7 @@ mod tests {
     /// interleave, rebuild-dependent byte counts), so the gate keeps
     /// emitting the sidecar `log_sha256=` consistency row for produced
     /// logs while this literal pins the committed evidence.
-    const R2_SHA: &str =
-        "157c350edf73953e823fbdaeab9a77696524dce54da146450f3c3a784068c1d8";
+    const R2_SHA: &str = "157c350edf73953e823fbdaeab9a77696524dce54da146450f3c3a784068c1d8";
 
     fn sha256_of(path: &str) -> String {
         let out = std::process::Command::new("sha256sum")
@@ -125,9 +123,9 @@ mod tests {
     fn m_ts2r1_1_serial_evidence_content_pinned() {
         let pins = read_anchor(CORR_PINS);
         assert!(
-            pins
-                .lines()
-                .any(|l| l.contains("read_anchor(\"kernel/logs/solo-integration/tcg-smoke-2-r1.serial.log\")")),
+            pins.lines().any(|l| l.contains(
+                "read_anchor(\"kernel/logs/solo-integration/tcg-smoke-2-r1.serial.log\")"
+            )),
             "r1 serial log not read_anchor-pinned in the corrective pins"
         );
         for needle in [
@@ -204,7 +202,10 @@ mod tests {
             "ps_census_dup_pid=",
             "census:state_live_b_literal",
         ] {
-            assert!(rev.contains(needle), "re-derived review pin lost {needle:?}");
+            assert!(
+                rev.contains(needle),
+                "re-derived review pin lost {needle:?}"
+            );
         }
         let corr = read_anchor(CORR_PINS);
         assert!(
@@ -212,7 +213,7 @@ mod tests {
             "corrective pins carry no lane Re-aim mark"
         );
         /* Re-aim (rev-ts2-r3): TRACK-U | -row cells re-aimed
-           421 -> 422 — the review lane appended its own END row. */
+        421 -> 422 — the review lane appended its own END row. */
         for (path, needle) in [
             ("kernel/tests/r01a-host/src/r_audit_merge4.rs", "users, 96"),
             (
@@ -258,9 +259,9 @@ mod tests {
     /// r1 log it repaired, its digest literal-bound (`R2_SHA`), and
     /// the r2 sidecar bound to that literal.
     /* Re-aim (corr/ts2-r3): m-TS2R2-2 — the produced log's digest is
-       compared against the R2_SHA literal, not only against the
-       sidecar's declared row: sha256(log) == literal and sidecar ==
-       literal, so neither artifact re-rolls alone. */
+    compared against the R2_SHA literal, not only against the
+    sidecar's declared row: sha256(log) == literal and sidecar ==
+    literal, so neither artifact re-rolls alone. */
     #[test]
     fn r2_serial_evidence_content_pinned() {
         let serial = read_anchor(R2_SERIAL);
@@ -298,9 +299,9 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .collect();
         /* Re-aim (rev-tcg-smoke-2-r2): m-TS2R2-1 — this END-reaching
-           assert was hatchless; gained the successor_admits hatch the
-           lib.rs convention requires (the lane stays last or an
-           admitted successor is). */
+        assert was hatchless; gained the successor_admits hatch the
+        lib.rs convention requires (the lane stays last or an
+        admitted successor is). */
         let last = mods.last().map(|l| l.trim());
         assert!(
             last == Some("pub mod r_ts2_r2_corr;")
@@ -313,8 +314,13 @@ mod tests {
         let tracker = read_anchor(TRACKER);
         // Re-aim (merge): successors append after this row — assert
         // the row survives verbatim among them.
-        let pos = tracker.find("| tcg-smoke-2-r2 |").expect("lane row missing");
-        let row_end = tracker[pos..].find('\n').map(|i| pos+i).unwrap_or(tracker.len());
+        let pos = tracker
+            .find("| tcg-smoke-2-r2 |")
+            .expect("lane row missing");
+        let row_end = tracker[pos..]
+            .find('\n')
+            .map(|i| pos + i)
+            .unwrap_or(tracker.len());
         let successors = tracker[row_end..]
             .lines()
             .filter(|l| l.trim_start().starts_with('|'))

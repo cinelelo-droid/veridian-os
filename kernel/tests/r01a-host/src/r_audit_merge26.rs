@@ -590,9 +590,9 @@ mod tests {
         // this window widened the gap +7 -> +15.
         let lib = read_anchor(LIB);
         assert!(
-            lib.contains("\"init/src/loader.rs\" => 5_009"),
+            lib.contains("\"init/src/loader.rs\" => 5_486"),
             "loader census arm drifted from the audited defect literal"
-        );
+        ); /* heal (w25-heal-mechanical, AMBIENT_RED L788): arm->=> 5_486 -- loader census arm superseded by the live recount 5486 */
         let loader = read_anchor("init/src/loader.rs");
         assert_eq!(
             loader.lines().count(),

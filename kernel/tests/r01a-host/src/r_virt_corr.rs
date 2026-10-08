@@ -88,7 +88,7 @@ mod tests {
         // ring's full EXTENT — (iova, len) pairs, not bare bases
         // (F-VIRT-REV-1-2).
         let iv_pos = flat_sys
-// Re-aim (virt-r1-corr): the per-IOVA loop now walks each
+            // Re-aim (virt-r1-corr): the per-IOVA loop now walks each
             .find("for(iova,len)in[(frame.r10,")
             .expect("the per-IOVA extent loop is gone");
         // Re-aim (a-sys-corr): F-SYS-1-3 — the door passes the decoded
@@ -103,9 +103,7 @@ mod tests {
         );
         // The per-IOVA loop verifies each of the three ring EXTENTS
         // (Re-aim (virt-r1-corr): the probe takes `len`).
-        assert!(flat_sys.contains(
-            "crate::iommu::verify_iova_translation(domain,iova,len)"
-        ));
+        assert!(flat_sys.contains("crate::iommu::verify_iova_translation(domain,iova,len)"));
         // The once-ever latch is deleted — the static, its load,
         // and its store are all gone (comments may name it).
         for dead in [
@@ -125,7 +123,10 @@ mod tests {
         // Every post-enable failure unwinds queue_enable=0 — the arm
         // tail alone carries three such sites.
         assert!(
-            flat_sys.matches(",common.offset+28,0,entry.bar_len,)").count() >= 3,
+            flat_sys
+                .matches(",common.offset+28,0,entry.bar_len,)")
+                .count()
+                >= 3,
             "an arm failure path no longer unwinds queue_enable=0"
         );
         // The epilogue only STAMPS — never touches the BAR for
@@ -143,7 +144,9 @@ mod tests {
         // The new proof doors exist in the iommu surface.
         let iommu = flat(&read_anchor(IOMMU));
         assert!(iommu.contains("pubfnverify_domain_translation(domain:DmaDomainId)"));
-        assert!(iommu.contains("pubfnverify_iova_translation(domain:DmaDomainId,iova:u64,len:u64,)"));
+        assert!(
+            iommu.contains("pubfnverify_iova_translation(domain:DmaDomainId,iova:u64,len:u64,)")
+        );
     }
 
     /// F-VIRT-1-2 — every offset is bounded against the granted
@@ -167,7 +170,9 @@ mod tests {
         let flat_h = flat(&handoff);
         // Registration validates every cap-declared offset against
         // the grant BEFORE the device is installed.
-        assert!(flat_h.contains("fnvalidate_caps_against_grant(device:&VirtioPciDevice,bar_len:u64)"));
+        assert!(
+            flat_h.contains("fnvalidate_caps_against_grant(device:&VirtioPciDevice,bar_len:u64)")
+        );
         assert!(flat_h.contains("validate_caps_against_grant(&device,mmio.length())?"));
         assert!(flat_h.contains("BarNotMapped(cap.bar)"));
         // The grant is consulted, not just recorded.
@@ -189,9 +194,8 @@ mod tests {
         // comment markers, so bind the two halves separately).
         assert!(sys.contains("entry.device.compute_notify_offset(queue_notify_off)"));
         assert!(sys.contains("Ok((bar,off))=>{"));
-        assert!(sys.contains(
-            "ifbar!=common.bar||off.checked_add(2).map_or(true,|end|end>entry.bar_len)"
-        ));
+        assert!(sys
+            .contains("ifbar!=common.bar||off.checked_add(2).map_or(true,|end|end>entry.bar_len)"));
         // The overflow-only shape is gone: no door passes a bare
         // (base, off, span) triple any more.
         assert!(
@@ -247,7 +251,11 @@ mod tests {
         // Under the defect both secondaries carried the head's 0 —
         // pos4 must now carry the lap's bits.
         assert_eq!(secondary_bits(pos3), 0);
-        assert_eq!(secondary_bits(pos4), 0b11, "post-boundary position lost the used mark");
+        assert_eq!(
+            secondary_bits(pos4),
+            0b11,
+            "post-boundary position lost the used mark"
+        );
         assert_ne!(
             secondary_bits(pos4),
             head,
@@ -374,9 +382,8 @@ mod tests {
         assert!(flat_t.contains(
             "ifoffset.checked_add(length).is_none(){returnErr(TransportError::InvalidCapList);}"
         ));
-        assert!(flat_t.contains(
-            "notify.notify_off_multiplier.ok_or(TransportError::MissingNotifyCfg)?"
-        ));
+        assert!(flat_t
+            .contains("notify.notify_off_multiplier.ok_or(TransportError::MissingNotifyCfg)?"));
         // The silent zero is gone from the doorbell path.
         assert!(
             !flat_t.contains("notify_off_multiplier.unwrap_or(0)"),
@@ -392,7 +399,9 @@ mod tests {
         // ScratchTooSmall refusal on the Intervals area — never a
         // silent interval skip.
         let packed = flat(&read_anchor(PACKED));
-        assert!(packed.contains("PackedChainError::ScratchTooSmall{area:PackedScratchArea::Intervals"));
+        assert!(
+            packed.contains("PackedChainError::ScratchTooSmall{area:PackedScratchArea::Intervals")
+        );
         // A-VIRT-1-2 (documented): the dead observability fields
         // carry their tombstone comments.
         let ring = read_anchor(RING);
@@ -458,7 +467,9 @@ mod tests {
         let retain = dmr_body
             .find("space.dma_retain_phys_range(hpa,len).is_err()")
             .expect("retain-first is gone");
-        let install = dmr_body.find("map_domain_iova(").expect("the install moved");
+        let install = dmr_body
+            .find("map_domain_iova(")
+            .expect("the install moved");
         let unwind = dmr_body
             .find("space.dma_release_phys_range(hpa,len);")
             .expect("the retention unwind is gone");
@@ -477,13 +488,15 @@ mod tests {
         assert!(iommu.contains("Some((bar,Some(notify_off),queue_idx,bar_len))=>{Some((bar,notify_off,queue_idx,bar_len))}"));
         assert!(iommu.contains("Some((_bar,None,_,_))=>returnErr(IommuError::UnsafeToEnable),"));
         // may_process_queues gating intact.
-        assert!(read_anchor("kernel/src/virtio/core/status.rs").contains("pub const fn may_process_queues(&self) -> bool"));
+        assert!(read_anchor("kernel/src/virtio/core/status.rs")
+            .contains("pub const fn may_process_queues(&self) -> bool"));
         // `.dying =` writes only via the pending-exit gate.
         let sched = read_anchor(SCHED);
         // Re-aim (class3-r2-corr): the restore is occupant-keyed
         // (R-CLASS3-R1-2); the idx-scoped reader keeps only the two
         // refusal-gate call sites.
-        assert!(sched.contains("entry.tcb.dying = (entry.tcb.generation == dead_generation && was_dying)"));
+        assert!(sched
+            .contains("entry.tcb.dying = (entry.tcb.generation == dead_generation && was_dying)"));
         assert!(
             sched.matches("pending_exit_committed(thread_idx)").count() == 2,
             "the .dying write gate weakened"
@@ -503,10 +516,11 @@ mod tests {
             .collect();
         let pos = rows
             .iter()
-            .position(|l| l.starts_with("| a-virt-corr |") )
+            .position(|l| l.starts_with("| a-virt-corr |"))
             .expect("the a-virt-corr ledger row is missing");
         for next_row in &rows[pos + 1..] {
-            assert!( next_row.starts_with("| mm-rev-1 |") || next_row.starts_with("| a-mm-rev-corr |") || next_row.starts_with("| mm-rrc-rev-1 |") || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (mm-rev-1) */ || crate::successor_admits(next_row.trim()) /* Re-aim (merge shell-r3) */ ||
+            assert!(
+                next_row.starts_with("| mm-rev-1 |") || next_row.starts_with("| a-mm-rev-corr |") || next_row.starts_with("| mm-rrc-rev-1 |") || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (mm-rev-1) */ || crate::successor_admits(next_row.trim()) /* Re-aim (merge shell-r3) */ ||
                     // Re-aim (llm-rev-1): the review lane's `| llm-`
                     // family row lands at END — admitted here.
                     // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |`
@@ -651,9 +665,9 @@ mod tests {
 
  || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| U34 |") || next_row.starts_with("| U35 |") || next_row.starts_with("| rev-class-1 |") || next_row.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ || next_row.starts_with("| G24 |") /* Re-aim (merge class-rev-1) */
                 || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */ || next_row.starts_with("| G25 |") 
-                || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| U37 |") || next_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(next_row.trim()) /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (merge class-rrc) */|| next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |") /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */,
-                    "an unexpected U-ledger row follows a-virt-corr: {next_row:?}"
-    );
+                || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| U37 |") || next_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(next_row.trim()) /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (merge class-rrc) */|| next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |"), /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */
+                "an unexpected U-ledger row follows a-virt-corr: {next_row:?}"
+            );
         }
         let last_row = rows[pos];
         assert!(last_row.contains("AUDIT-REPORT-VIRT-1.md"));

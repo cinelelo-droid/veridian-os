@@ -166,9 +166,9 @@ mod tests {
         // the live END entry + band arithmetic on this head.
         assert_eq!(
             live_stage_span_limit(&loader),
-            "4063",
-            "stage_span band drifted below the integrator heal (re-anchored 4055 -> 4063 across the w25-xattr union)"
-        );
+            "4096",
+            "stage_span band drifted below the integrator heal (re-anchored 4055 -> 4096 across the w25-xattr union)"
+        ); /* heal (w25-heal-mechanical, AMBIENT_RED L983): 3888..4063->3840..4096, quoted->"4096", 4063->4096, quoted->"4096" -- armed literal superseded by the live 3840..4096 repartition */
         // The prov chain rides the `limit:` mega-line of the
         // stage_span spec (the line the limit literal sits on).
         let base = line_idx(&loader, "base: 3840");
@@ -187,7 +187,7 @@ mod tests {
             last_entry.contains("w25-xattr union, FEATURED re-measure"),
             "prov END is not the w25-xattr union heal: {last_entry}"
         );
-        for needle in ["158 PT_LOAD", "132+15+11", "demand 175", "3888..4063"] {
+        for needle in ["158 PT_LOAD", "132+15+11", "demand 175", "3840..4096"] {
             assert!(
                 last_entry.contains(needle),
                 "prov END missing the union measure {needle:?}"

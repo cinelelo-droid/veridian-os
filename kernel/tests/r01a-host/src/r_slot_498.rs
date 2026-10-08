@@ -175,7 +175,7 @@ mod tests {
         let order = [
             "let mask = CHOREO_PENDING.load(Ordering::Relaxed);",
             "if mask == 0 {",
-            "retype_notification_from(untyped_source, CHOREO_DOORBELL_SLOT)" /* Re-aim (w2-choreo-pool-headroom): doorbell retype draws spec.untyped_source (the reserve pool) */,
+            "retype_notification_from(untyped_source, CHOREO_DOORBELL_SLOT)", /* Re-aim (w2-choreo-pool-headroom): doorbell retype draws spec.untyped_source (the reserve pool) */
             "[init-choreo] FATAL: doorbell retype failed",
             "for spec in DRIVER_DOMAINS.iter() {\n        if mask & choreo_arm(spec)",
             "[init-choreo] FATAL: doorbell copy failed",

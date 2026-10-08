@@ -114,15 +114,23 @@ mod tests {
     fn findings_carry_all_fields() {
         let report = read_anchor(REPORT_MD);
         for fid in [
-            "F-VIRT-1-1", "F-VIRT-1-2", "F-VIRT-1-3", "F-VIRT-1-4",
-            "F-VIRT-1-5", "F-VIRT-1-6", "F-VIRT-1-7", "F-VIRT-1-8",
+            "F-VIRT-1-1",
+            "F-VIRT-1-2",
+            "F-VIRT-1-3",
+            "F-VIRT-1-4",
+            "F-VIRT-1-5",
+            "F-VIRT-1-6",
+            "F-VIRT-1-7",
+            "F-VIRT-1-8",
         ] {
             let start = report
                 .find(&format!("#### {fid}"))
                 .unwrap_or_else(|| panic!("report missing finding {fid}"));
             let body = &report[start..];
             let end = body.find("\n#### ").map(|e| start + e).unwrap_or(
-                body.find("\n## C.").map(|e| start + e).unwrap_or(report.len()),
+                body.find("\n## C.")
+                    .map(|e| start + e)
+                    .unwrap_or(report.len()),
             );
             let entry = &report[start..end.min(report.len())];
             for field in [
@@ -134,7 +142,7 @@ mod tests {
                 "**owner suggestion:**",
             ] {
                 assert!(
-// Re-aim (a-virt-corr): the note is dispositioned CARRY — the
+                    // Re-aim (a-virt-corr): the note is dispositioned CARRY — the
                     entry.contains(field),
                     "finding {fid} missing field `{field}`"
                 );
@@ -169,17 +177,26 @@ mod tests {
         // precede the first BAR write (`mmio::setup_queue`).
         for (name, needle) in [
             ("domain-consult", "letdomain=matchentry.iommu_domain{"),
-            ("domain-verify", "crate::iommu::verify_domain_translation(domain)"),
+            (
+                "domain-verify",
+                "crate::iommu::verify_domain_translation(domain)",
+            ),
             // Re-aim (virt-r1-corr): the probe verifies the ring's
             // full extent — signature takes `len` (F-VIRT-REV-1-2).
-            ("iova-verify", "crate::iommu::verify_iova_translation(domain,iova,len)"),
-// Re-aim (virt-r1-corr): the probe verifies the ring's
+            (
+                "iova-verify",
+                "crate::iommu::verify_iova_translation(domain,iova,len)",
+            ),
+            // Re-aim (virt-r1-corr): the probe verifies the ring's
             ("first-bar-write", "mmio::setup_queue("),
             // Re-aim (a-sys-corr): F-SYS-1-3 — epilogue consumes the decoded
             // `queue_idx` local; the same re-aim lands on the
             // setup_queue call-site and the NOTIFY doorbell below.
-            ("epilogue", "setup_queue_epilogue(cap.object_ref,notify_off,queue_idx)"),
-// Re-aim (a-sys-corr): F-SYS-1-3 — epilogue consumes the decoded
+            (
+                "epilogue",
+                "setup_queue_epilogue(cap.object_ref,notify_off,queue_idx)",
+            ),
+            // Re-aim (a-sys-corr): F-SYS-1-3 — epilogue consumes the decoded
         ] {
             assert!(
                 flat_arm.contains(needle),
@@ -187,8 +204,12 @@ mod tests {
             );
         }
         let domain = flat_arm.find("letdomain=matchentry.iommu_domain{").unwrap();
-        let dv = flat_arm.find("crate::iommu::verify_domain_translation(domain)").unwrap();
-        let iova = flat_arm.find("crate::iommu::verify_iova_translation(domain,iova,len)").unwrap();
+        let dv = flat_arm
+            .find("crate::iommu::verify_domain_translation(domain)")
+            .unwrap();
+        let iova = flat_arm
+            .find("crate::iommu::verify_iova_translation(domain,iova,len)")
+            .unwrap();
         let setup = flat_arm.find("mmio::setup_queue(").unwrap();
         let epi = flat_arm
             .find("setup_queue_epilogue(cap.object_ref,notify_off,queue_idx)")
@@ -201,7 +222,7 @@ mod tests {
         // Re-aim (virt-r1-corr): the ring-IOVA proof iterates all
         // three ring EXTENTS as (iova, len) pairs (F-VIRT-REV-1-2).
         assert!(flat_arm.contains("for(iova,len)in[(frame.r10,"));
-// Re-aim (virt-r1-corr): the ring-IOVA proof iterates all
+        // Re-aim (virt-r1-corr): the ring-IOVA proof iterates all
         // Without the iommu gate the arm refuses outright.
         assert!(flat_arm.contains("iommu-gate-absent"));
         // Every post-enable failure unwinds queue_enable=0 bounded by
@@ -248,8 +269,7 @@ mod tests {
             "the once-ever latch survived — re-aim"
         );
         assert!(
-            !read_anchor("kernel/src/virtio/boot_selftest.rs")
-                .contains("TRANSLATION_LOGGED"),
+            !read_anchor("kernel/src/virtio/boot_selftest.rs").contains("TRANSLATION_LOGGED"),
             "the producer latch survived — re-aim"
         );
     }
@@ -290,8 +310,11 @@ mod tests {
         assert!(isr.contains("read_isr_status(bar_phys,isr_off,bar_len,)"));
         // GET/SET_STATUS: grant-bound byte R/W.
         assert!(syscall.contains("get_device_status(entry.bar_phys,common.offset,entry.bar_len,)"));
-        assert!(syscall.contains("set_device_status(entry.bar_phys,common.offset,status|0x08,entry.bar_len,)"));
-        assert!(syscall.contains("set_device_status(entry.bar_phys,common.offset,status,entry.bar_len,)"));
+        assert!(syscall.contains(
+            "set_device_status(entry.bar_phys,common.offset,status|0x08,entry.bar_len,)"
+        ));
+        assert!(syscall
+            .contains("set_device_status(entry.bar_phys,common.offset,status,entry.bar_len,)"));
         // Transport: overflow AND grant-extent bound, new typed refusal.
         let transport = read_anchor(TRANSPORT);
         let flat_t = flat(&transport);
@@ -306,7 +329,9 @@ mod tests {
         // probe + teardown reset carry the bound.
         let handoff = flat(&read_anchor(HANDOFF));
         assert!(handoff.contains("pubbar_len:u64"));
-        assert!(handoff.contains("fnvalidate_caps_against_grant(device:&VirtioPciDevice,bar_len:u64)"));
+        assert!(
+            handoff.contains("fnvalidate_caps_against_grant(device:&VirtioPciDevice,bar_len:u64)")
+        );
         assert!(handoff.contains("cap.bar!=common.bar"));
         assert!(handoff.contains("TransportError::BarNotMapped(cap.bar)"));
         assert!(handoff.contains("TransportError::MmioOutsideGrant"));
@@ -391,7 +416,9 @@ mod tests {
         let body = &packed[ds..ds + 4000.min(packed.len() - ds)];
         let flat_body = flat(body);
         assert!(
-            flat_body.contains("heapsort_events(&mutscratch.event_buf_mut()[..ev_needed],&mutcomparisons,)"),
+            flat_body.contains(
+                "heapsort_events(&mutscratch.event_buf_mut()[..ev_needed],&mutcomparisons,)"
+            ),
             "the heapsort call is missing — re-aim"
         );
         assert!(
@@ -456,7 +483,8 @@ mod tests {
         assert!(flat_arm.contains("echo&0x08==0"));
         assert!(flat_arm.contains("features-ok-not-set"));
         // The verbatim write leg exists for non-negotiated statuses.
-        assert!(flat_arm.contains("set_device_status(entry.bar_phys,common.offset,status,entry.bar_len,)"));
+        assert!(flat_arm
+            .contains("set_device_status(entry.bar_phys,common.offset,status,entry.bar_len,)"));
     }
 
     /// F-VIRT-1-7 — the round-trip latch. Re-aim (a-virt-corr):
@@ -487,7 +515,10 @@ mod tests {
         let pass_pos = flat_body
             .find("singleround-tripPASS")
             .expect("PASS print moved");
-        assert!(latch_pos < pass_pos, "the latch must precede the PASS print");
+        assert!(
+            latch_pos < pass_pos,
+            "the latch must precede the PASS print"
+        );
         // The verification reads the recorded window's pages via the
         // direct map — honestly labelled driver-owned frames.
         assert!(flat_body.contains("win.hpa+crate::mm::address::DIRECT_MAP_OFFSET"));
@@ -508,9 +539,8 @@ mod tests {
         assert!(transport.contains("ifcap_len<16{returnErr(TransportError::InvalidCapList);}"));
         assert!(transport.contains("cap_len>=20"));
         assert!(transport.contains("offset.checked_add(length).is_none()"));
-        assert!(transport.contains(
-            "notify.notify_off_multiplier.ok_or(TransportError::MissingNotifyCfg)?"
-        ));
+        assert!(transport
+            .contains("notify.notify_off_multiplier.ok_or(TransportError::MissingNotifyCfg)?"));
         assert!(
             !transport.contains("unwrap_or(0)"),
             "a zero-default multiplier survived — re-aim"
@@ -616,12 +646,12 @@ mod tests {
         assert!(tracker.contains("## U-ledger"));
         let mut rows: Vec<&str> = tracker
             .lines()
-            .filter(|l| l.starts_with("| ") && !l.contains("Step |") )
+            .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
         let pos = rows
             .iter()
-            .position(|l| l.starts_with("| audit-virt-1 |") )
+            .position(|l| l.starts_with("| audit-virt-1 |"))
             .expect("the audit-virt-1 ledger row is missing");
         let row = rows[pos];
         for needle in [
@@ -635,7 +665,8 @@ mod tests {
         }
         // END: only successor-family rows may follow.
         for next_row in &rows[pos + 1..] {
-            assert!( next_row.starts_with("| mm-rev-1 |") || next_row.starts_with("| a-mm-rev-corr |") || next_row.starts_with("| mm-rrc-rev-1 |") || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (mm-rev-1) */ ||
+            assert!(
+                next_row.starts_with("| mm-rev-1 |") || next_row.starts_with("| a-mm-rev-corr |") || next_row.starts_with("| mm-rrc-rev-1 |") || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (mm-rev-1) */ ||
                     // Re-aim (llm-rev-1): the review lane's `| llm-`
                     // family row lands at END — admitted here.
                     // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |`
@@ -780,9 +811,9 @@ mod tests {
 
  || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| U34 |") || next_row.starts_with("| U35 |") || next_row.starts_with("| rev-class-1 |") || next_row.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ || next_row.starts_with("| G24 |") /* Re-aim (merge class-rev-1) */
                 || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */ || next_row.starts_with("| G25 |") 
-                || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| U37 |") || next_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(next_row.trim()) /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (merge class-rrc) */|| next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |") /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */,
-                    "an unexpected U-ledger row follows audit-virt-1: {next_row:?}"
-    );
+                || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| U37 |") || next_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(next_row.trim()) /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (merge class-rrc) */|| next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |"), /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */
+                "an unexpected U-ledger row follows audit-virt-1: {next_row:?}"
+            );
         }
         let sidecar_path = repo_root().join(SIDECAR);
         assert!(sidecar_path.exists(), "missing sidecar {SIDECAR}");

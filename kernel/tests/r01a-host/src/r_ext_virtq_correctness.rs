@@ -89,10 +89,8 @@ mod tests {
         ] {
             assert!(machine.contains(needle), "missing graph machinery {needle}");
         }
-        assert!(
-            source("kernel/tests/r01a-host/src/pm_tests.rs")
-                .contains("pub mod virtq_graph_products;")
-        );
+        assert!(source("kernel/tests/r01a-host/src/pm_tests.rs")
+            .contains("pub mod virtq_graph_products;"));
         let counts = crate::pm_tests::virtq_graph_products::Counts::default();
         assert_eq!((counts.states, counts.violations), (0, 0));
     }
@@ -113,10 +111,8 @@ mod tests {
     #[test]
     fn descriptor_conservation_and_fair_progress() {
         green("composition aggregate", 294216, 3085632);
-        assert!(
-            products()
-                .contains("188448 completion edges; 72480 fired edges; 115968 suppressed edges;")
-        );
+        assert!(products()
+            .contains("188448 completion edges; 72480 fired edges; 115968 suppressed edges;"));
         green("devices aggregate", 84, 144);
     }
     #[test]
@@ -159,9 +155,7 @@ mod tests {
     #[test]
     fn indirect_event_support_and_ring_reset_honest_refusal() {
         assert!(products().contains("feature absence: 8 actual negotiations refused; RING_RESET and RING_PACKED never offered by all four devices"));
-        assert!(
-            products().contains("indirect unnegotiated: refused; avail/used cursors unchanged")
-        );
+        assert!(products().contains("indirect unnegotiated: refused; avail/used cursors unchanged"));
         let pci = source("vmm_smoke/src/virtio/pci.rs");
         for bit in [
             "pub const VIRTIO_F_INDIRECT_DESC: u64 = 1 << 28;",
@@ -171,10 +165,8 @@ mod tests {
         }
         assert!(!pci.contains("VIRTIO_F_RING_RESET: u64"));
         for name in ["blk", "net", "rng", "console"] {
-            assert!(
-                source(&format!("vmm_smoke/src/virtio/{name}.rs"))
-                    .contains("VirtioPciDevice::new(")
-            );
+            assert!(source(&format!("vmm_smoke/src/virtio/{name}.rs"))
+                .contains("VirtioPciDevice::new("));
         }
     }
     #[test]
@@ -194,10 +186,8 @@ mod tests {
         let body = function(&pci, "pub fn raise_queue_irq(");
         assert!(body.find("e.note_irq_eval();").unwrap() < body.find("if !fire").unwrap());
         let queue = source("vmm_smoke/src/virtio/queue.rs");
-        assert!(
-            function(&queue, "pub fn needs_irq(")
-                .contains("self.used_published == self.used_at_last_irq_eval")
-        );
+        assert!(function(&queue, "pub fn needs_irq(")
+            .contains("self.used_published == self.used_at_last_irq_eval"));
     }
     #[test]
     fn defect_needs_reset_latch_refuses_repaired_chain_until_reset() {
@@ -293,11 +283,8 @@ mod tests {
             source("kernel/logs/ext-virtq-correctness/carrier-release.host-smp1-m768.log");
         assert!(carrier.contains("carrier unavailable: no /dev/kvm"));
         assert!(carrier.contains("guest-mark coverage: not-run"));
-        assert!(
-            carrier.contains(
-                "composition aggregate: 294216 states; 3085632 transitions; 0 violations;"
-            )
-        );
+        assert!(carrier
+            .contains("composition aggregate: 294216 states; 3085632 transitions; 0 violations;"));
         let record = source("docs/verification/EXT_VIRTQ_CORRECTNESS.md");
         assert!(
             record.contains("virtq-event-direction.rs")
@@ -325,8 +312,7 @@ mod tests {
             .last()
             .unwrap_or("");
         assert!(
-            last_decl == "pub mod r_ext_virtq_correctness;"
-                || crate::successor_admits(last_decl),
+            last_decl == "pub mod r_ext_virtq_correctness;" || crate::successor_admits(last_decl),
             "last END decl is {last_decl:?}; ours must append"
         );
         let modules = &lib[lib.find("const MODS:").unwrap()..lib.find("const ROWS:").unwrap()];
@@ -350,8 +336,7 @@ mod tests {
         let tracku = source("TRACK-U-NATIVE-USERLAND.md");
         let last_row = tracku.trim_end().lines().last().unwrap_or("");
         assert!(
-            last_row.starts_with("| ext-virtq-correctness |")
-                || crate::successor_admits(last_row),
+            last_row.starts_with("| ext-virtq-correctness |") || crate::successor_admits(last_row),
             "TRACK-U last row is {last_row:?}; ours must append"
         );
         assert!(source("init/src/loader.rs").contains("ext-virtq-correctness"));

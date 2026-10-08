@@ -219,8 +219,8 @@ mod tests {
         for needle in [
             "inlateout(\"rax\") 33u64 => ret",
             /* Re-aim (ipc-fase5): R15 carries a derived absolute instant —
-                 `ipc_deadline_after(timeout_us)` computes sched_now +
-                 budget; the raw budget is revoked from the register. */
+            `ipc_deadline_after(timeout_us)` computes sched_now +
+            budget; the raw budget is revoked from the register. */
             "inout(\"r15\") libveridian::syscalls::ipc_deadline_after(timeout_us) => _",
             "let extra_count = msg.info.length.saturating_sub(1) as u64",
             "decode_cap_transfer_window(msg, &mut cptrs)",
@@ -230,7 +230,10 @@ mod tests {
             assert!(urt.contains(needle), "call leg drifted: {needle}");
         }
         for needle in ["pub fn ipc_call", "cap_slots", "pub const MAX_EXTRA_CAPS"] {
-            assert!(lvt.contains(needle) || lvs.contains(needle), "libveridian IPC contract drifted: {needle}");
+            assert!(
+                lvt.contains(needle) || lvs.contains(needle),
+                "libveridian IPC contract drifted: {needle}"
+            );
         }
 
         // Bounded pull machinery: the total verdict map, lapse-band
@@ -268,7 +271,10 @@ mod tests {
             // recheck is gone — a delivered cap IS the success read.
             "out.extra_caps_count > 0",
         ] {
-            assert!(urt.contains(needle), "registry wire shape drifted: {needle}");
+            assert!(
+                urt.contains(needle),
+                "registry wire shape drifted: {needle}"
+            );
         }
         for needle in [
             "reply_msg.words[0] = status",
@@ -276,7 +282,10 @@ mod tests {
             "status = 6; // NAME_TAKEN",
             "status = 8; // TOMBSTONE_SCOPE",
         ] {
-            assert!(registry.contains(needle), "registry wire truth drifted: {needle}");
+            assert!(
+                registry.contains(needle),
+                "registry wire truth drifted: {needle}"
+            );
         }
         // Re-aim (userland-rt-r1): both hand-rolled scoped sites
         // migrated onto the shared helper — the scope/member words
@@ -284,9 +293,18 @@ mod tests {
         // closed at truth, not just in shape).
         let llm = read_anchor(LLM);
         let vision = read_anchor(VISION);
-        assert!(llm.contains("userland_rt::register_service_boot_class("), "llm scoped register evidence missing");
-        assert!(llm.contains("Some(\"vision_agent\")"), "llm member claim missing");
-        assert!(vision.contains("userland_rt::register_service_boot_class("), "vision scoped register evidence missing");
+        assert!(
+            llm.contains("userland_rt::register_service_boot_class("),
+            "llm scoped register evidence missing"
+        );
+        assert!(
+            llm.contains("Some(\"vision_agent\")"),
+            "llm member claim missing"
+        );
+        assert!(
+            vision.contains("userland_rt::register_service_boot_class("),
+            "vision scoped register evidence missing"
+        );
 
         // spawn_wait decodes the pack correctly (the same-crate
         // reference shape F-AURT-2 points at).
@@ -298,9 +316,15 @@ mod tests {
             "SpawnWait::Killed(code)",
             "SpawnWait::Faulted(code)",
         ] {
-            assert!(urt.contains(needle), "spawn_wait reference decode drifted: {needle}");
+            assert!(
+                urt.contains(needle),
+                "spawn_wait reference decode drifted: {needle}"
+            );
         }
-        assert!(scc.contains("SPAWN_ROW_WORDS"), "spawn contract row bound missing");
+        assert!(
+            scc.contains("SPAWN_ROW_WORDS"),
+            "spawn contract row bound missing"
+        );
 
         // Run-hold epoch tables + door helpers at audited shape.
         for needle in [
@@ -352,14 +376,20 @@ mod tests {
         // enforcement, the page-aligned stack top, and the hlt→Faulted
         // park path.
         for needle in ["(raw_rsp & 0xF) != 0"] {
-            assert!(helpers.contains(needle), "stack-top validation drifted: {needle}");
+            assert!(
+                helpers.contains(needle),
+                "stack-top validation drifted: {needle}"
+            );
         }
         assert!(
             consumer.contains("0x7FFF_FFFF_F000"),
             "STACK_TOP constant drifted"
         );
         for needle in ["handle_user_fault", "ThreadState::Faulted"] {
-            assert!(interrupts.contains(needle), "user-fault park path drifted: {needle}");
+            assert!(
+                interrupts.contains(needle),
+                "user-fault park path drifted: {needle}"
+            );
         }
 
         // Consumer cross-check: shell's epoch ordering (note →
@@ -375,7 +405,10 @@ mod tests {
             "SOURCE_DEPTH_MAX",
             "register_service(REG, \"shell\"",
         ] {
-            assert!(shell.contains(needle), "shell consumer shape drifted: {needle}");
+            assert!(
+                shell.contains(needle),
+                "shell consumer shape drifted: {needle}"
+            );
         }
         // Re-aim (userland-rt-r1): A-AURT-12 closed — assistant's
         // door loop rides the shared deposit-revoke/request legs.
@@ -393,7 +426,10 @@ mod tests {
             "pub fn print_dec(mut v: u64)",
             "pub fn print_hex(v: u64)",
         ] {
-            assert!(urt.contains(needle), "lifecycle/print surface drifted: {needle}");
+            assert!(
+                urt.contains(needle),
+                "lifecycle/print surface drifted: {needle}"
+            );
         }
     }
 
@@ -402,8 +438,8 @@ mod tests {
     #[test]
     fn drop_silently_census() {
         for (f, want) in [
-            (URT, 2usize),   // probe-armed + held-close sites
-            (TC, 14),        // tolerated CLOSE/revoke tails
+            (URT, 2usize), // probe-armed + held-close sites
+            (TC, 14),      // tolerated CLOSE/revoke tails
             (D3L, 0),
         ] {
             let n = read_anchor(f).matches("let _ =").count();
@@ -417,18 +453,29 @@ mod tests {
         let r = read_anchor(REPORT);
         for needle in [
             "0 critical / 0 Major / 4 minor / 10 nit",
-            "F-AURT-1", "F-AURT-2", "F-AURT-3", "F-AURT-4",
-            "A-AURT-5", "A-AURT-6", "A-AURT-7", "A-AURT-8", "A-AURT-9",
-            "A-AURT-10", "A-AURT-11", "A-AURT-12", "A-AURT-13", "A-AURT-14",
-            "admit_hello", "REGISTER_SCOPE_BOOT_CLASS", "state|code<<32",
-            "jmp", "rsp",
+            "F-AURT-1",
+            "F-AURT-2",
+            "F-AURT-3",
+            "F-AURT-4",
+            "A-AURT-5",
+            "A-AURT-6",
+            "A-AURT-7",
+            "A-AURT-8",
+            "A-AURT-9",
+            "A-AURT-10",
+            "A-AURT-11",
+            "A-AURT-12",
+            "A-AURT-13",
+            "A-AURT-14",
+            "admit_hello",
+            "REGISTER_SCOPE_BOOT_CLASS",
+            "state|code<<32",
+            "jmp",
+            "rsp",
         ] {
             assert!(r.contains(needle), "AUDIT-USERLAND-RT.md missing {needle}");
         }
-        let rows = r
-            .lines()
-            .filter(|l| l.starts_with("| F-AURT-"))
-            .count();
+        let rows = r.lines().filter(|l| l.starts_with("| F-AURT-")).count();
         assert_eq!(rows, 4, "findings row count drifted");
     }
 

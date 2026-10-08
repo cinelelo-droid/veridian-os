@@ -115,9 +115,16 @@ mod tests {
         assert!(body.contains("PENDING_VSPACES[cpu].load(Ordering::Acquire) == root_u64"));
         // ACTIVE store precedes the PENDING clear — never a both-zero
         // window where a live CR3 could read inactive.
-        let pa = fn_body(&t, "pub fn publish_active_vspace(cpu: usize, pml4: PhysAddr) {");
-        let active_at = pa.find("ACTIVE_VSPACES[cpu].store").expect("ACTIVE store gone");
-        let clear_at = pa.find("PENDING_VSPACES[cpu].store(0").expect("PENDING clear gone");
+        let pa = fn_body(
+            &t,
+            "pub fn publish_active_vspace(cpu: usize, pml4: PhysAddr) {",
+        );
+        let active_at = pa
+            .find("ACTIVE_VSPACES[cpu].store")
+            .expect("ACTIVE store gone");
+        let clear_at = pa
+            .find("PENDING_VSPACES[cpu].store(0")
+            .expect("PENDING clear gone");
         assert!(active_at < clear_at, "PENDING cleared before ACTIVE store");
         let v = read_anchor(VMM);
         assert!(v.contains("crate::mm::tlb::vspace_recorded_live(root)"));
@@ -137,14 +144,20 @@ mod tests {
             3,
             "a fastpath CR3-install arm lost its pending publish"
         );
-        assert_eq!(f.matches("return 1;").count(), 3, "a new fastpath install arm appeared unreviewed");
+        assert_eq!(
+            f.matches("return 1;").count(),
+            3,
+            "a new fastpath install arm appeared unreviewed"
+        );
         assert!(f.contains("synchronize_current_vspace(cpu)"));
         let s = read_anchor(SCHED);
         let sw = fn_body(&s, "fn execute_switch(");
         assert!(sw.contains("publish_pending_vspace(cpu, pending.new_vspace)"));
         assert!(sw.contains("publish_active_vspace(cpu, pending.new_vspace)"));
         let pend_at = sw.find("publish_pending_vspace").unwrap();
-        let mov_at = sw.find("mov cr3, {}").expect("execute_switch CR3 install gone");
+        let mov_at = sw
+            .find("mov cr3, {}")
+            .expect("execute_switch CR3 install gone");
         assert!(pend_at < mov_at, "pending publish must precede the install");
         let smp = read_anchor(SMP);
         assert!(smp.contains("register_online_cpu("));
@@ -170,7 +183,10 @@ mod tests {
         let li = fn_body(&t, "fn local_invalidate(pages: &[VirtAddr]) {");
         assert!(li.contains("invlpg [{}]"));
         let handler = fn_body(&t, "pub fn handle_tlb_shootdown_ipi() {");
-        assert!(handler.contains("mov cr3, {}"), "remote full-CR3 reload gone");
+        assert!(
+            handler.contains("mov cr3, {}"),
+            "remote full-CR3 reload gone"
+        );
         let tg = read_anchor(TLB_TARGETS);
         assert!(tg.contains("shared_kernel_shootdown_targets"));
     }
@@ -185,13 +201,20 @@ mod tests {
         let body = fn_body(&v, "pub fn map_page_no_flush(");
         let refuse_at = body.find("present 1 GiB PDPT leaf").unwrap();
         let pd_walk_at = body.find("let pd = Self::table_at(").unwrap();
-        assert!(refuse_at < pd_walk_at, "PS refuse must precede the PD deref");
+        assert!(
+            refuse_at < pd_walk_at,
+            "PS refuse must precede the PD deref"
+        );
         let huge = fn_body(&v, "pub fn map_huge_page(");
         // Re-aim (merge mm-rrc): a-pdpt-corr landed first and closed the
         // carried residual — map_huge_page now carries the verbatim
         // PDPT-PS refuse arm before the PD walk.
-        let huge_refuse = huge.find("present 1 GiB PDPT leaf").expect("PS refuse arm present");
-        let huge_pd = huge.find("let pd = Self::table_at(").expect("PD walk present");
+        let huge_refuse = huge
+            .find("present 1 GiB PDPT leaf")
+            .expect("PS refuse arm present");
+        let huge_pd = huge
+            .find("let pd = Self::table_at(")
+            .expect("PD walk present");
         assert!(huge_refuse < huge_pd, "PS refuse must precede the PD deref");
     }
 
@@ -211,7 +234,9 @@ mod tests {
             2,
             "helper not shared by both doors"
         );
-        assert!(u.contains("REQUIRED_LEAF_FLAGS: u64 = PageFlags::WRITABLE.bits() | PageFlags::USER.bits()"));
+        assert!(u.contains(
+            "REQUIRED_LEAF_FLAGS: u64 = PageFlags::WRITABLE.bits() | PageFlags::USER.bits()"
+        ));
         assert!(u.contains("F-MM-1-10 contract"));
     }
 
@@ -230,7 +255,9 @@ mod tests {
         let h = read_anchor(HELPERS);
         assert!(h.contains("map_flags & !FRAME_MAP_KNOWN_BITS"));
         let a = read_anchor(ABI);
-        assert!(a.contains("FRAME_MAP_KNOWN_BITS: u64 = FRAME_MAP_WRITE | FRAME_MAP_EXEC | FRAME_MAP_WC"));
+        assert!(a.contains(
+            "FRAME_MAP_KNOWN_BITS: u64 = FRAME_MAP_WRITE | FRAME_MAP_EXEC | FRAME_MAP_WC"
+        ));
         let sp = read_anchor(SPACE);
         assert!(sp.contains("pub(crate) const MAX_MAPPINGS: usize = 4"));
         assert_eq!(
@@ -253,14 +280,18 @@ mod tests {
         assert!(v.contains("pub enum ExpectReprotect"));
         let body = fn_body(&v, "pub fn reprotect_page_expect(");
         let lock_at = body.find("PAGE_TABLE_EDIT_LOCK.lock()").unwrap();
-        let shoot_at = body.find("ShootdownOperation::Protect").expect("Protect shootdown gone");
+        let shoot_at = body
+            .find("ShootdownOperation::Protect")
+            .expect("Protect shootdown gone");
         assert!(lock_at < shoot_at, "shootdown escaped the edit hold");
         assert!(body.contains("ExpectReprotect::PhysMismatch"));
         assert!(body.contains("ExpectReprotect::Absent"));
         assert!(body.contains("ExpectReprotect::Reprotected"));
         let s = read_anchor(SYSCALL);
         assert!(s.contains("vmm.reprotect_page_expect("));
-        assert!(s.contains("frame_obj.mark_mapping_pending(mapping.vspace_root, mapping.user_vaddr)"));
+        assert!(
+            s.contains("frame_obj.mark_mapping_pending(mapping.vspace_root, mapping.user_vaddr)")
+        );
     }
 
     /// (ix) R-MM-REV-1-1 — CLOSED by `a-mm-rev-corr`: `map_ecam_page`
@@ -327,7 +358,9 @@ mod tests {
         // rollback_mmio_installs — the install and shootdown arms both
         // call it, and the helper carries both unmap+invlpg loops.
         assert!(
-            mm.matches("rollback_mmio_installs(first, chunk_start, &batch[..n])").count() == 2,
+            mm.matches("rollback_mmio_installs(first, chunk_start, &batch[..n])")
+                .count()
+                == 2,
             "a rollback arm (install / shootdown) lost its whole-install rollback"
         );
         let rb = fn_body(&v, "fn rollback_mmio_installs(first: u64, chunk_start: u64");
@@ -350,8 +383,14 @@ mod tests {
             "a map_mmio_region caller went missing — re-review propagation"
         );
         assert!(
-            flat(&bt).matches("map_mmio_region(bar_phys,0x1_0000).is_err()").count() == 1
-                && flat(&bt).matches("map_mmio_region(bar_phys,bar_len).is_err()").count() == 1,
+            flat(&bt)
+                .matches("map_mmio_region(bar_phys,0x1_0000).is_err()")
+                .count()
+                == 1
+                && flat(&bt)
+                    .matches("map_mmio_region(bar_phys,bar_len).is_err()")
+                    .count()
+                    == 1,
             "a map_mmio_region caller ignores the refusal"
         );
     }
@@ -393,13 +432,19 @@ mod tests {
         assert!(init.contains("lapic_virt") && init.contains("ioapic_virt"));
         // Sites 6-7 — IOMMU windows: per-page local invlpg, justified
         // F-IOMMU-1-15 ("only the mapping core dereferences the window").
-        for f in ["kernel/src/iommu/amd_vi.rs", "kernel/src/iommu/intel_vtd.rs"] {
+        for f in [
+            "kernel/src/iommu/amd_vi.rs",
+            "kernel/src/iommu/intel_vtd.rs",
+        ] {
             let t = read_anchor(f);
             assert!(
                 t.contains("map_page_no_flush(") && t.contains("invlpg [{}]"),
                 "{f} lost its per-page local invlpg — re-census"
             );
-            assert!(t.contains("F-IOMMU-1-15"), "{f} lost its census justification");
+            assert!(
+                t.contains("F-IOMMU-1-15"),
+                "{f} lost its census justification"
+            );
         }
         // Site 8 — ecam.rs: leaf-change gate + acknowledged shootdown +
         // rollback (closed above).
@@ -429,7 +474,11 @@ mod tests {
     #[test]
     fn own_artifacts_and_reaim_positions() {
         let lib = read_anchor(LIB_RS);
-        assert_eq!(lib.matches("pub mod r_mm_rev1;").count(), 1, "module declared twice or not at all");
+        assert_eq!(
+            lib.matches("pub mod r_mm_rev1;").count(),
+            1,
+            "module declared twice or not at all"
+        );
         let last_mod = lib
             .lines()
             .filter(|l| l.starts_with("pub mod "))
@@ -437,31 +486,39 @@ mod tests {
             .unwrap();
         // Re-aim (mm-rrc-rev-1): the review lane's mod lands at END.
         assert!(
-            last_mod == "pub mod r_mm_rev1;" || last_mod == "pub mod r_mm_rrc_rev1;" /* Re-aim (mm-rrc-rev-1) */ || crate::successor_admits(last_mod) /* Re-aim (merge shell-r3) */ /* Re-aim (merge vfscore-rev) */,
+            last_mod == "pub mod r_mm_rev1;" || last_mod == "pub mod r_mm_rrc_rev1;" /* Re-aim (mm-rrc-rev-1) */ || crate::successor_admits(last_mod), /* Re-aim (merge shell-r3) */ /* Re-aim (merge vfscore-rev) */
             "own module not at lib.rs END"
         );
         let t = read_anchor(TRACK_U);
-        let last_row = t
-            .lines()
-            .filter(|l| l.starts_with("| "))
-            .last()
-            .unwrap();
+        let last_row = t.lines().filter(|l| l.starts_with("| ")).last().unwrap();
         // Re-aim (a-mm-rev-corr): the corrective's own ledger row sits
         // below ours — admit it without dropping this row's check.
         assert!(
-            last_row.starts_with("| mm-rev-1 |") || last_row.starts_with("| a-mm-rev-corr |") || last_row.starts_with("| mm-rrc-rev-1 |") || last_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || last_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ || crate::successor_admits(last_row.trim()) /* Re-aim (merge shell-r3) */ /* Re-aim (a-vfscore-r1-corr) */,
+            last_row.starts_with("| mm-rev-1 |") || last_row.starts_with("| a-mm-rev-corr |") || last_row.starts_with("| mm-rrc-rev-1 |") || last_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || last_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ || crate::successor_admits(last_row.trim()), /* Re-aim (merge shell-r3) */ /* Re-aim (a-vfscore-r1-corr) */
             "ledger row not at END"
         );
         let sc = read_anchor(SIDECAR);
         assert!(sc.contains("test result:"), "sidecar missing gate tail");
         // Prior-lane last-mod pins must have been re-aimed to admit us.
         let mc = read_anchor("kernel/tests/r01a-host/src/r_mm_corr1.rs");
-        assert!(mc.contains("pub mod r_mm_rev1;"), "r_mm_corr1 last-mod pin not re-aimed");
+        assert!(
+            mc.contains("pub mod r_mm_rev1;"),
+            "r_mm_corr1 last-mod pin not re-aimed"
+        );
         let ma = read_anchor("kernel/tests/r01a-host/src/r_mm_audit1.rs");
-        assert!(ma.contains("pub mod r_mm_rev1;"), "r_mm_audit1 last-mod pin not re-aimed");
+        assert!(
+            ma.contains("pub mod r_mm_rev1;"),
+            "r_mm_audit1 last-mod pin not re-aimed"
+        );
         let ca = read_anchor("kernel/tests/r01a-host/src/r_class_audit1.rs");
-        assert!(ca.contains("pub mod r_mm_rev1;"), "r_class_audit1 last-mod pin not re-aimed");
+        assert!(
+            ca.contains("pub mod r_mm_rev1;"),
+            "r_class_audit1 last-mod pin not re-aimed"
+        );
         let cr = read_anchor("kernel/tests/r01a-host/src/r_class_rev1.rs");
-        assert!(cr.contains("pub mod r_mm_rev1;"), "r_class_rev1 last-mod pin not re-aimed");
+        assert!(
+            cr.contains("pub mod r_mm_rev1;"),
+            "r_class_rev1 last-mod pin not re-aimed"
+        );
     }
 }

@@ -55,7 +55,9 @@ mod tests {
     }
 
     fn region<'a>(flat_src: &'a str, start: &str, end: &str) -> &'a str {
-        let s = flat_src.find(start).unwrap_or_else(|| panic!("{start} missing"));
+        let s = flat_src
+            .find(start)
+            .unwrap_or_else(|| panic!("{start} missing"));
         let e = flat_src[s..]
             .find(end)
             .map(|i| s + i)
@@ -74,7 +76,10 @@ mod tests {
     #[test]
     fn derive_under_untyped_totality_needles() {
         let sp = flat(&read_anchor(SPACE_RS));
-        assert!(sp.contains("source_edge:(u32,u32)"), "source_edge param gone");
+        assert!(
+            sp.contains("source_edge:(u32,u32)"),
+            "source_edge param gone"
+        );
         assert!(sp.contains(
             "ifsource_edge.0!=CDT_NODE_NONE{let(node,edge_gen)=matchSelf::derive_cdt_node(source_edge.0,source_edge.1)"
         ));
@@ -141,9 +146,9 @@ mod tests {
         assert!(clear.contains("slot.object=None;"));
         assert!(clear.contains("slot.parent=ParentRef::None;"));
         // Generic arm: the derived edge is the caller's to release.
-        assert!(sp.contains(
-            "ifnew_cap.cdt_node!=CDT_NODE_NONE{CDT.lock().revoke(new_cap.cdt_node);}"
-        ));
+        assert!(
+            sp.contains("ifnew_cap.cdt_node!=CDT_NODE_NONE{CDT.lock().revoke(new_cap.cdt_node);}")
+        );
         // Covered arm: insert-failure revokes the stamped edge; bind-
         // failure removes the cap + unbinds + revokes + aborts.
         assert!(sp.contains("CDT.lock().revoke(node);returnself.abort_retype("));
@@ -227,15 +232,15 @@ mod tests {
             2,
             "live-object+edge gate census drifted (lookup + move)"
         );
-        assert!(sp.contains(
-            "if!Self::cptr_has_remaining_bits(cptr,bit_offset){returnSome(cap);}"
-        ));
+        assert!(sp.contains("if!Self::cptr_has_remaining_bits(cptr,bit_offset){returnSome(cap);}"));
         assert!(sp.contains("F-CNODE-1-12:leftovercptrbits"));
         assert!(sp.contains("ifcap.cap_type!=CapType::CNode{returnNone;}"));
         // F-13: orphan flags inside note_swept_cap — unbind refusal,
         // released.push overflow, anchor_dead.push overflow.
         let note = region(&sp, "fnnote_swept_cap", "fnrelease_swept_handoff_latch");
-        assert!(note.contains("if!ownership::unbind_cap(slot_cap.cdt_node,slot_cap.cdt_gen){mark_orphan_work();}"));
+        assert!(note.contains(
+            "if!ownership::unbind_cap(slot_cap.cdt_node,slot_cap.cdt_gen){mark_orphan_work();}"
+        ));
         assert!(note.contains("anchor_dead.push(claim).is_err()"));
         assert_eq!(
             note.matches("mark_orphan_work()").count(),
@@ -315,20 +320,20 @@ mod tests {
     #[test]
     fn recount_and_cluster_cells() {
         for (file, lines) in [
-// Re-aim (cnode-r1-corr): +19 documented-dead comment
-// Re-aim (a-iommu-corr): F-IOMMU-1-3's bound-domain refusal
-// Re-aim (a-plat-corr): declares_msi synthetic-primary
-// Re-aim (plat-wire-1): the evidence-consuming declares_msi
-// Re-aim (plat-wire-r1-corr): declares_msi's record-bdf
-// Re-aim (a-class-corr)
-// Re-aim (a-mm-corr)
-// Re-aim (cnode-r1-corr): +19 documented-dead comment
-// Re-aim (a-iommu-corr): F-IOMMU-1-3's bound-domain refusal
-// Re-aim (a-plat-corr): declares_msi synthetic-primary
-// Re-aim (plat-wire-1): the evidence-consuming declares_msi
-// Re-aim (plat-wire-r1-corr): declares_msi's record-bdf
-// Re-aim (a-class-corr)
-// Re-aim (a-mm-corr)
+            // Re-aim (cnode-r1-corr): +19 documented-dead comment
+            // Re-aim (a-iommu-corr): F-IOMMU-1-3's bound-domain refusal
+            // Re-aim (a-plat-corr): declares_msi synthetic-primary
+            // Re-aim (plat-wire-1): the evidence-consuming declares_msi
+            // Re-aim (plat-wire-r1-corr): declares_msi's record-bdf
+            // Re-aim (a-class-corr)
+            // Re-aim (a-mm-corr)
+            // Re-aim (cnode-r1-corr): +19 documented-dead comment
+            // Re-aim (a-iommu-corr): F-IOMMU-1-3's bound-domain refusal
+            // Re-aim (a-plat-corr): declares_msi synthetic-primary
+            // Re-aim (plat-wire-1): the evidence-consuming declares_msi
+            // Re-aim (plat-wire-r1-corr): declares_msi's record-bdf
+            // Re-aim (a-class-corr)
+            // Re-aim (a-mm-corr)
             // Re-aim (cnode-r1-corr): +19 documented-dead comment
             // lines on the three registry twins → 10,740.
             // Re-aim (a-iommu-corr): F-IOMMU-1-3's bound-domain refusal
@@ -340,12 +345,31 @@ mod tests {
             // Re-aim (plat-wire-r1-corr): declares_msi's record-bdf
             // binding + the list_malformed refusal arms — 10,777 ->
             // 10,788.
-            (SPACE_RS, 16_663usize /* Re-aim (merge-w13-guest-oom union): 16,338 -> 16,663 -- ipc-fase4 badged-signal per-word slot machinery (+336/-11) */ /* Re-aim (w13-guest-oom): space.rs recount 16,325 -> 16,338 -- probe-and-stop carve + fmt-partial-revert */ /* Re-aim (sweep-w13): space.rs 16,324 -> 16,325 — corr-w10-guest-tick hunk +1 */ /* Re-aim (merge-corr-ipc-fase3): space.rs recount — narrowing removal + consolidation */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr space.rs legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-iommu-multi-device): dma-program union + bind_perms + A-D1-11 legs fused */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +623 dma-program legs */ /* Re-aim (merge-w4-bzimage-consumer): +30 space.rs at merged tip */ /* Re-aim (merge-w3-sharedframe-protect): +370 — protect door + paired-record helpers */  /* Re-aim (corr-w3-sharedframe-2mib): +2 space.rs LoC — door doc re-aim */ /* Re-aim (w3-sharedframe-2mib): +88 space.rs LoC — sharedframe_map huge leg + test helper */) /* Re-aim (merge-w2-sharedframe-d1+sregs): merged space.rs tip */ /* Re-aim (w2-sharedframe-d1): +796 — SharedFrame object + 3 doors */ /* Re-aim (w1-reclaim-thread): +311 — reclaim thread mechanism */ /* Re-aim (corr-registry-2-r1): +6 — F-ARG2-1 inert reply-leg delivery */ /* Re-aim (exit-status-1): +15 — TcbObject dead_thread breadcrumb */ /* Re-aim (a-class2-corr): +9 — F-CLASS-2-3 checked region_end */ /* Re-aim (merge mm-rrc) */ /* Re-aim (merge class-rrc): space.rs re-derived */, /* Re-aim (a-wave4-corr): +16 — priority_configured flag + configured_priority() */ /* Re-aim (a-class-rev-corr): +20 epoch */ // Re-aim (a-class-corr): +11 dying_mirror + MAX_IO_RANGES // Re-aim (a-mm-corr): +2 — MAX_MAPPINGS pub(crate) + comment /* Re-aim (m38-2): +3 space.rs LoC 10,821 -> 10,824 */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
-            (CDT_RS, 514 /* Re-aim (merge-exp-revoke): +58 cdt.rs legs */ /* Re-aim (merge-w4-bzimage-consumer): +6 const-assert */), /* Re-aim (w4-bzimage-consumer): +18 — u16 worklists + N=6144 doc re-price */ /* Re-aim (a-class-corr) */ /* Re-aim (a-mm-corr) */ /* Re-aim (cnode-r1-corr) */ /* Re-aim (a-iommu-corr) */ /* Re-aim (a-plat-corr) */ /* Re-aim (plat-wire-1) */ /* Re-aim (plat-wire-r1-corr) */
-            (SPACE_RS, 16_663usize /* Re-aim (merge-w13-guest-oom union): 16,338 -> 16,663 -- ipc-fase4 badged-signal per-word slot machinery (+336/-11) */ /* Re-aim (w13-guest-oom): space.rs recount 16,325 -> 16,338 -- probe-and-stop carve + fmt-partial-revert */ /* Re-aim (sweep-w13): space.rs 16,324 -> 16,325 — corr-w10-guest-tick hunk +1 */ /* Re-aim (merge-corr-ipc-fase3): space.rs recount — narrowing removal + consolidation */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr space.rs legs *//* Re-aim (ipc-fase1): +343 — IPC-FASE1 window-fit/deposit/bind legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-iommu-multi-device): dma-program union + bind_perms + A-D1-11 legs fused */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +623 dma-program legs */ /* Re-aim (merge-w4-bzimage-consumer): +30 space.rs at merged tip */ /* Re-aim (merge-w3-sharedframe-protect): +370 — protect door + paired-record helpers */  /* Re-aim (corr-w3-sharedframe-2mib): +2 space.rs LoC — door doc re-aim */ /* Re-aim (w3-sharedframe-2mib): +88 space.rs LoC — sharedframe_map huge leg + test helper */) /* Re-aim (merge-w2-sharedframe-d1+sregs): merged space.rs tip */ /* Re-aim (w2-sharedframe-d1): +796 — SharedFrame object + 3 doors */ /* Re-aim (w1-reclaim-thread): +311 — reclaim thread mechanism */ /* Re-aim (corr-registry-2-r1): +6 — F-ARG2-1 inert reply-leg delivery */ /* Re-aim (exit-status-1): +15 — TcbObject dead_thread breadcrumb */ /* Re-aim (a-class2-corr): +9 — F-CLASS-2-3 checked region_end */ /* Re-aim (merge mm-rrc) */ /* Re-aim (merge class-rrc): space.rs re-derived */, /* Re-aim (a-wave4-corr): +16 — priority_configured flag + configured_priority() */ /* Re-aim (a-class-rev-corr): +20 epoch */ // Re-aim (a-class-corr): +11 dying_mirror + MAX_IO_RANGES // Re-aim (a-mm-corr): +2 — MAX_MAPPINGS pub(crate) + comment /* Re-aim (m38-2): +3 space.rs LoC 10,821 -> 10,824 */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
-            (CDT_RS, 514 /* Re-aim (merge-corr-ipc-fase1): cdt.rs live at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): +6 const-assert */), /* Re-aim (w4-bzimage-consumer): +18 — u16 worklists + N=6144 doc re-price */ /* Re-aim (a-class-corr) */ /* Re-aim (a-mm-corr) */ /* Re-aim (cnode-r1-corr) */ /* Re-aim (a-iommu-corr) */ /* Re-aim (a-plat-corr) */ /* Re-aim (plat-wire-1) */ /* Re-aim (plat-wire-r1-corr) */
-            (CNODE_RS, 248) /* Re-aim (a-class-rev-corr): +7 epoch seals */ ,
-            (CAPABILITY_RS, 685 /* Re-aim (w2-sharedframe-d1): +24 — SharedFrame cap-type wiring */),
+            (
+                SPACE_RS,
+                16_663usize, /* Re-aim (merge-w13-guest-oom union): 16,338 -> 16,663 -- ipc-fase4 badged-signal per-word slot machinery (+336/-11) */ /* Re-aim (w13-guest-oom): space.rs recount 16,325 -> 16,338 -- probe-and-stop carve + fmt-partial-revert */ /* Re-aim (sweep-w13): space.rs 16,324 -> 16,325 — corr-w10-guest-tick hunk +1 */ /* Re-aim (merge-corr-ipc-fase3): space.rs recount — narrowing removal + consolidation */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr space.rs legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-iommu-multi-device): dma-program union + bind_perms + A-D1-11 legs fused */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +623 dma-program legs */ /* Re-aim (merge-w4-bzimage-consumer): +30 space.rs at merged tip */ /* Re-aim (merge-w3-sharedframe-protect): +370 — protect door + paired-record helpers */  /* Re-aim (corr-w3-sharedframe-2mib): +2 space.rs LoC — door doc re-aim */ /* Re-aim (w3-sharedframe-2mib): +88 space.rs LoC — sharedframe_map huge leg + test helper */
+            ), /* Re-aim (merge-w2-sharedframe-d1+sregs): merged space.rs tip */ /* Re-aim (w2-sharedframe-d1): +796 — SharedFrame object + 3 doors */ /* Re-aim (w1-reclaim-thread): +311 — reclaim thread mechanism */ /* Re-aim (corr-registry-2-r1): +6 — F-ARG2-1 inert reply-leg delivery */ /* Re-aim (exit-status-1): +15 — TcbObject dead_thread breadcrumb */ /* Re-aim (a-class2-corr): +9 — F-CLASS-2-3 checked region_end */ /* Re-aim (merge mm-rrc) */ /* Re-aim (merge class-rrc): space.rs re-derived */
+            /* Re-aim (a-wave4-corr): +16 — priority_configured flag + configured_priority() */ /* Re-aim (a-class-rev-corr): +20 epoch */ // Re-aim (a-class-corr): +11 dying_mirror + MAX_IO_RANGES // Re-aim (a-mm-corr): +2 — MAX_MAPPINGS pub(crate) + comment /* Re-aim (m38-2): +3 space.rs LoC 10,821 -> 10,824 */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+            (
+                CDT_RS,
+                514, /* Re-aim (merge-exp-revoke): +58 cdt.rs legs */ /* Re-aim (merge-w4-bzimage-consumer): +6 const-assert */
+            ), /* Re-aim (w4-bzimage-consumer): +18 — u16 worklists + N=6144 doc re-price */
+            /* Re-aim (a-class-corr) */ /* Re-aim (a-mm-corr) */ /* Re-aim (cnode-r1-corr) */ /* Re-aim (a-iommu-corr) */ /* Re-aim (a-plat-corr) */ /* Re-aim (plat-wire-1) */ /* Re-aim (plat-wire-r1-corr) */
+            (
+                SPACE_RS,
+                16_663usize, /* Re-aim (merge-w13-guest-oom union): 16,338 -> 16,663 -- ipc-fase4 badged-signal per-word slot machinery (+336/-11) */ /* Re-aim (w13-guest-oom): space.rs recount 16,325 -> 16,338 -- probe-and-stop carve + fmt-partial-revert */ /* Re-aim (sweep-w13): space.rs 16,324 -> 16,325 — corr-w10-guest-tick hunk +1 */ /* Re-aim (merge-corr-ipc-fase3): space.rs recount — narrowing removal + consolidation */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr space.rs legs *//* Re-aim (ipc-fase1): +343 — IPC-FASE1 window-fit/deposit/bind legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-iommu-multi-device): dma-program union + bind_perms + A-D1-11 legs fused */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +623 dma-program legs */ /* Re-aim (merge-w4-bzimage-consumer): +30 space.rs at merged tip */ /* Re-aim (merge-w3-sharedframe-protect): +370 — protect door + paired-record helpers */  /* Re-aim (corr-w3-sharedframe-2mib): +2 space.rs LoC — door doc re-aim */ /* Re-aim (w3-sharedframe-2mib): +88 space.rs LoC — sharedframe_map huge leg + test helper */
+            ), /* Re-aim (merge-w2-sharedframe-d1+sregs): merged space.rs tip */ /* Re-aim (w2-sharedframe-d1): +796 — SharedFrame object + 3 doors */ /* Re-aim (w1-reclaim-thread): +311 — reclaim thread mechanism */ /* Re-aim (corr-registry-2-r1): +6 — F-ARG2-1 inert reply-leg delivery */ /* Re-aim (exit-status-1): +15 — TcbObject dead_thread breadcrumb */ /* Re-aim (a-class2-corr): +9 — F-CLASS-2-3 checked region_end */ /* Re-aim (merge mm-rrc) */ /* Re-aim (merge class-rrc): space.rs re-derived */
+            /* Re-aim (a-wave4-corr): +16 — priority_configured flag + configured_priority() */ /* Re-aim (a-class-rev-corr): +20 epoch */ // Re-aim (a-class-corr): +11 dying_mirror + MAX_IO_RANGES // Re-aim (a-mm-corr): +2 — MAX_MAPPINGS pub(crate) + comment /* Re-aim (m38-2): +3 space.rs LoC 10,821 -> 10,824 */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+            (
+                CDT_RS,
+                514, /* Re-aim (merge-corr-ipc-fase1): cdt.rs live at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): +6 const-assert */
+            ), /* Re-aim (w4-bzimage-consumer): +18 — u16 worklists + N=6144 doc re-price */
+            /* Re-aim (a-class-corr) */ /* Re-aim (a-mm-corr) */ /* Re-aim (cnode-r1-corr) */ /* Re-aim (a-iommu-corr) */ /* Re-aim (a-plat-corr) */ /* Re-aim (plat-wire-1) */ /* Re-aim (plat-wire-r1-corr) */
+            (CNODE_RS, 248), /* Re-aim (a-class-rev-corr): +7 epoch seals */
+            (
+                CAPABILITY_RS,
+                685, /* Re-aim (w2-sharedframe-d1): +24 — SharedFrame cap-type wiring */
+            ),
             (UNTYPED_RS, 263),
             (CAP_MOD_RS, 178),
             (TRANSFER_RS, 9),
@@ -357,8 +381,16 @@ mod tests {
             );
         }
         let sp = read_anchor(SPACE_RS);
-        assert_eq!(sp.matches("CDT.lock()").count(), 36 /* Re-aim (merge-exp-revoke): +2 CDT.lock */ /* Re-aim (merge-corr-w8-dma-bind-widen): +1 CDT.lock — linux-init chain */ /* Re-aim (merge-w7-sf-dma-unbind): +2 unbind consults */ /* Re-aim (merge-w6-sf-dma-program): +2 sweep consults */, "CDT.lock census drifted");
-        assert_eq!(sp.matches("debug_assert!").count(), 4 /* Re-aim (merge-w3-sharedframe-protect): +1 — wedged-arm debug_assert */, "debug_assert census drifted");
+        assert_eq!(
+            sp.matches("CDT.lock()").count(),
+            36, /* Re-aim (merge-exp-revoke): +2 CDT.lock */ /* Re-aim (merge-corr-w8-dma-bind-widen): +1 CDT.lock — linux-init chain */ /* Re-aim (merge-w7-sf-dma-unbind): +2 unbind consults */ /* Re-aim (merge-w6-sf-dma-program): +2 sweep consults */
+            "CDT.lock census drifted"
+        );
+        assert_eq!(
+            sp.matches("debug_assert!").count(),
+            4, /* Re-aim (merge-w3-sharedframe-protect): +1 — wedged-arm debug_assert */
+            "debug_assert census drifted"
+        );
         let mut unsafe_count = 0usize;
         for file in [
             SPACE_RS,
@@ -374,7 +406,11 @@ mod tests {
                 + flat_src.matches("unsafefn").count()
                 + flat_src.matches("unsafeimpl").count();
         }
-        assert_eq!(unsafe_count, 16 /* Re-aim (merge-w2-vcpu-sregs-72): +3 sregs door */ /* Re-aim (w1-reclaim-thread): +1 — sti block */, "cap-cluster unsafe census drifted");
+        assert_eq!(
+            unsafe_count,
+            16, /* Re-aim (merge-w2-vcpu-sregs-72): +3 sregs door */ /* Re-aim (w1-reclaim-thread): +1 — sti block */
+            "cap-cluster unsafe census drifted"
+        );
     }
 
     // ── report + ledger + sidecar ────────────────────────────────────
@@ -389,10 +425,20 @@ mod tests {
         assert!(md.contains("Verdict: **REVISE**"));
         assert!(md.contains("0c/0M/0m/1n"));
         for fid in [
-            "F-CNODE-1-1", "F-CNODE-1-2", "F-CNODE-1-3", "F-CNODE-1-4",
-            "F-CNODE-1-5", "F-CNODE-1-6", "F-CNODE-1-7", "F-CNODE-1-8",
-            "F-CNODE-1-9", "F-CNODE-1-10", "F-CNODE-1-11", "F-CNODE-1-12",
-            "F-CNODE-1-13", "F-CNODE-1-14",
+            "F-CNODE-1-1",
+            "F-CNODE-1-2",
+            "F-CNODE-1-3",
+            "F-CNODE-1-4",
+            "F-CNODE-1-5",
+            "F-CNODE-1-6",
+            "F-CNODE-1-7",
+            "F-CNODE-1-8",
+            "F-CNODE-1-9",
+            "F-CNODE-1-10",
+            "F-CNODE-1-11",
+            "F-CNODE-1-12",
+            "F-CNODE-1-13",
+            "F-CNODE-1-14",
         ] {
             assert!(md.contains(fid), "report missing {fid}");
         }
@@ -445,7 +491,7 @@ mod tests {
         // Re-aim (architect): the row only needs to survive among
         // successors — later lanes append below it.
         let successors = tracker[row_end..]
-// Re-aim (architect): the row only needs to survive among
+            // Re-aim (architect): the row only needs to survive among
             .lines()
             .filter(|l| {
                 let t = l.trim_start();
@@ -458,8 +504,17 @@ mod tests {
         );
         let sidecar = read_anchor(SIDECAR);
         for field in [
-            "TIMESTAMP", "RUNNER", "BASE", "BRANCH", "COMMITS", "SCOPE",
-            "METHOD", "PINS", "GATES", "VERDICT", "review/cnode-1",
+            "TIMESTAMP",
+            "RUNNER",
+            "BASE",
+            "BRANCH",
+            "COMMITS",
+            "SCOPE",
+            "METHOD",
+            "PINS",
+            "GATES",
+            "VERDICT",
+            "review/cnode-1",
         ] {
             assert!(sidecar.contains(field), "sidecar missing {field}");
         }

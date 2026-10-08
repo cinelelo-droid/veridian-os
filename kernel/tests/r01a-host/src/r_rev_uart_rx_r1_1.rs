@@ -56,8 +56,15 @@ mod tests {
             gauntlet.contains("const CON_PUSH_TRIES: u64 = 64;"),
             "CON_PUSH_TRIES bound missing"
         );
-        let sim = body(&gauntlet, "fn con_simulate_type(", "fn retype_phase6_frame(");
-        assert!(!sim.contains("while !shmem_push("), "unbounded wait restored");
+        let sim = body(
+            &gauntlet,
+            "fn con_simulate_type(",
+            "fn retype_phase6_frame(",
+        );
+        assert!(
+            !sim.contains("while !shmem_push("),
+            "unbounded wait restored"
+        );
         assert!(
             sim.contains("for _ in 0..CON_PUSH_TRIES")
                 && sim.contains("-> bool")
@@ -70,7 +77,9 @@ mod tests {
             "fn role_thread_entry()",
         );
         assert_eq!(
-            console.matches("if !con_simulate_type(CPTR_CON_NOTIF").count(),
+            console
+                .matches("if !con_simulate_type(CPTR_CON_NOTIF")
+                .count(),
             2,
             "callers lost the checked bool"
         );
@@ -98,15 +107,21 @@ mod tests {
             .find("tcb_set_priority(CPTR_AUX_TCB, AMBIENT_PRIORITY)")
             .expect("pre-interaction demote missing");
         assert!(
-            console[demote..].contains("con_fail!(\"[init] ambient demote before console interaction failed"),
+            console[demote..]
+                .contains("con_fail!(\"[init] ambient demote before console interaction failed"),
             "demote failure must con_fail, not swallow"
         );
         assert!(
-            console.find("tcb_start(CPTR_SHELL_TCB)").expect("shell start") < demote,
+            console
+                .find("tcb_start(CPTR_SHELL_TCB)")
+                .expect("shell start")
+                < demote,
             "demote must follow the thread starts"
         );
         assert_eq!(
-            console[demote..].matches("con_simulate_type(CPTR_CON_NOTIF").count(),
+            console[demote..]
+                .matches("con_simulate_type(CPTR_CON_NOTIF")
+                .count(),
             2,
             "both con_simulate_type calls must run post-demote"
         );
@@ -217,7 +232,9 @@ mod tests {
             .find("if tcb_set_priority(CPTR_AUX_TCB, AMBIENT_PRIORITY) == u64::MAX {")
             .expect("Phase-9 demote check gone");
         assert!(
-            p9 < soak.find("[init-tx] sender online").expect("online marker gone"),
+            p9 < soak
+                .find("[init-tx] sender online")
+                .expect("online marker gone"),
             "Phase-9 demote moved past sender online"
         );
         assert!(
@@ -288,7 +305,10 @@ mod tests {
             "fn con_simulate_type(con_notif: u64, s: &str) -> bool {",
             "census:gauntlet_elevated_settle_yields",
         ] {
-            assert!(corr.contains(needle), "r_uart_rx_r1 missing post-fix needle `{needle}`");
+            assert!(
+                corr.contains(needle),
+                "r_uart_rx_r1 missing post-fix needle `{needle}`"
+            );
         }
         let rev = read_anchor("kernel/tests/r01a-host/src/r_rev_uart_rx_1.rs");
         assert!(
@@ -314,7 +334,10 @@ mod tests {
     /// Doc + ledger + END admission per lane convention.
     #[test]
     fn lane_bookkeeping() {
-        assert!(successor_admits("pub mod r_rev_uart_rx_r1_1;"), "MODS missing");
+        assert!(
+            successor_admits("pub mod r_rev_uart_rx_r1_1;"),
+            "MODS missing"
+        );
         assert!(successor_admits("| uart-rx-r1-rev |"), "ROWS missing");
         let lib = read_anchor("kernel/tests/r01a-host/src/lib.rs");
         let last_mod = lib
@@ -323,8 +346,7 @@ mod tests {
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod in lib.rs");
         assert!(
-            last_mod.trim() == "pub mod r_rev_uart_rx_r1_1;"
-                || successor_admits(last_mod.trim()),
+            last_mod.trim() == "pub mod r_rev_uart_rx_r1_1;" || successor_admits(last_mod.trim()),
             "lib.rs END decl is not r_rev_uart_rx_r1_1"
         );
         let ledger = read_anchor(TRACK_U);

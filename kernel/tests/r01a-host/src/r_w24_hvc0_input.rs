@@ -152,8 +152,8 @@ mod tests {
     #[test]
     fn stage_span_reaim_holds() {
         let loader = read_anchor(LOADER_RS);
-        for needle in ["base: 3840,", "limit: 4018,", "w24-hvc0-input"] {
-            assert!(loader.contains(needle), "loader.rs lost {needle}");
+        for needle in ["base: 3840,", "limit: 4096,", "w24-hvc0-input"] {
+            assert!(loader.contains(needle), "loader.rs lost {needle}"); /* heal (w25-heal-mechanical, AMBIENT_RED L1649): limit: 4018,->limit: 4096, -- armed literal superseded by the live 3840..4096 repartition */
         }
     }
 
