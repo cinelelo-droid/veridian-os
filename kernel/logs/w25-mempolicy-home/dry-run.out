@@ -1,0 +1,40 @@
+veridian-ldd guest: w25xz printk-mute rc=1
+veridian-ldd guest: w25xz echo-off rc=0
+veridian-ldd guest: w25xz mounts=5
+veridian-ldd guest: w25hn ini pid=1 ppid=0 ok=1
+veridian-ldd guest: w25hn gpd rc=0 ok=1
+veridian-ldd guest: w25hn arm rc=0 ok=1
+veridian-ldd guest: w25hn hn0 rc=0 ok=1
+veridian-ldd guest: w25hn hnr rc=0 ok=1
+veridian-ldd guest: w25hn fl1 rc=-22 ok=1
+veridian-ldd guest: w25hn fl2 rc=-22 ok=1
+veridian-ldd guest: w25hn flh rc=-22 ok=1
+veridian-ldd guest: w25hn nd1 rc=-22 ok=1
+veridian-ldd guest: w25hn n99 rc=-22 ok=1
+veridian-ldd guest: w25hn nmx rc=-22 ok=1
+veridian-ldd guest: w25hn nbg rc=-22 ok=1
+veridian-ldd guest: w25hn lz0 rc=0 ok=1
+veridian-ldd guest: w25hn lz1 rc=0 ok=1
+veridian-ldd guest: w25hn lwf rc=-22 ok=1
+veridian-ldd guest: w25hn lov rc=-22 ok=1
+veridian-ldd guest: w25hn ual rc=-22 ok=1
+veridian-ldd guest: w25hn unm rc=-2 ok=1
+veridian-ldd guest: w25hn nop rc=-2 ok=1
+veridian-ldd guest: w25hn dfl rc=-2 s=0,0 ok=1
+veridian-ldd guest: w25hn loc rc=-95 s=0,0 ok=1
+veridian-ldd guest: w25hn ilv rc=-95 s=0,0 ok=1
+veridian-ldd guest: w25hn prf rc=-95 s=0,0 ok=1
+veridian-ldd guest: w25hn pmy rc=0 s=0,0 ok=1
+veridian-ldd guest: w25hn pmyr rc=0 pol=0 ok=1
+veridian-ldd guest: w25hn hol rc=0 s=0,0 ok=1
+veridian-ldd guest: w25hn prt rc=0 ok=1
+veridian-ldd guest: w25hn led rc=0 ok=1
+veridian-ldd guest: w25hn mix rc=-95 s=0,0 ok=1
+veridian-ldd guest: w25hn prc rc=-2 s=0,0 ok=1
+veridian-ldd guest: w25hn ord rc=-22 ok=1
+veridian-ldd guest: w25hn ofl rc=-22 ok=1
+veridian-ldd guest: w25hn ond rc=-22 ok=1
+veridian-ldd guest: w25hn onu rc=-22 ok=1
+veridian-ldd guest: w25hn nul rc=-2 ok=1
+veridian-ldd guest: w25hn cnt hn=32 mb=11 mm=10 gp=1 sp=2 ok=1
+veridian-ldd guest: w25hn all ini gpd arm hn0 hnr fl1 fl2 flh nd1 n99 nmx nbg lz0 lz1 lwf lov ual unm nop dfl loc ilv prf pmy pmyr hol prt led mix prc ord ofl ond onu nul cnt ok=1

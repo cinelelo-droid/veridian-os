@@ -1,0 +1,14 @@
+=== paired r01a-host suite (own module) -- post-heal landed run ===
+invocation: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> CARGO_TARGET_DIR=/tmp/r01a-w25hn-t cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib r_w25_mempolicy_home
+
+running 8 tests
+test r_w25_mempolicy_home::tests::ascii_and_admit ... ok
+test r_w25_mempolicy_home::tests::bookkeeping_landed ... ok
+test r_w25_mempolicy_home::tests::carrier_log_mempolicy_home_proof ... ok
+test r_w25_mempolicy_home::tests::census_honest ... ok
+test r_w25_mempolicy_home::tests::guest_init_wired ... ok
+test r_w25_mempolicy_home::tests::host_probe_verdicts ... ok
+test r_w25_mempolicy_home::tests::machinery_intact_at_tip ... ok
+test r_w25_mempolicy_home::tests::stage_span_held ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 13662 filtered out

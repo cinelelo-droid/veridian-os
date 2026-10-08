@@ -1,0 +1,237 @@
+w25-mempolicy-home host probe -- real-kernel verdicts for the
+set_mempolicy_home_node(2) door (x86_64 nr 450, landed 6.0,
+never called anywhere in the corpus), plus the mbind(2) /
+set_mempolicy(2) / get_mempolicy(2) staging doors it steers.
+
+HOST: 6.8.0-1061-aws (uname -r), x86_64, CONFIG_NUMA=y,
+CONFIG_NODES_SHIFT=10 (MAX_NUMNODES 1024), one NUMA node
+(node 0 only -- the degenerate single-node case).
+ENVELOPE: `sudo -n unshare --fork --pid --mount-proc -Urn
+/tmp/w25hn-probe/probe` -- passwordless sudo into a user+net
+namespace pair plus a fresh pid/mount namespace, the same
+privilege envelope the guest's pid-1 persona runs under
+modulo the guest being init-userns root.
+
+METHOD: one libc-linked probe issuing raw syscall() numbers
+(glibc on this box wraps none of these doors; nr 450 has no
+wrapper on any glibc). The probe was written and run BEFORE
+the persona was authored; the persona drives at exactly these
+verdicts and the ENOSYS-family flag flips every expectation
+to -38 at runtime. Kernel-side ground truth read on the
+v6.8 mm/mempolicy.c SYSCALL_DEFINE4 body: check order is
+unaligned start -> -EINVAL; flags != 0 -> -EINVAL; home_node
+>= MAX_NUMNODES || !node_online -> -EINVAL; len PAGE_ALIGNs
+up and start+len must not wrap (-EINVAL) nor equal start
+(len 0 -> 0 no-op); then the vma walk over [start,end) --
+err inits -ENOENT, vmas with no stored policy are skipped,
+modes outside {MPOL_BIND, MPOL_PREFERRED_MANY} trip
+-EOPNOTSUPP, holes between vmas are never checked.
+
+=== probe (primary verdict table) ===
+P ini pid=1 ppid=0
+P gpd rc=0 (len-0 short-circuit on arbitrary aligned addr)
+P map base=0x74882aac8000
+P arm rc=0 (mbind lane range MPOL_BIND{node0})
+P hn0 rc=0 (the nominal door: bound range -> node 0)
+P hnr rc=0 (idempotent repeat)
+P fl1 rc=-22
+P fl2 rc=-22
+P flh rc=-22 (flags 0x80000000)
+P nd1 rc=-22 (node 1: in-range, offline)
+P n99 rc=-22 (node 99)
+P nmx rc=-22 (node MAX_NUMNODES=1024)
+P nbg rc=-22 (node 0x100000)
+P lz0 rc=0 (len 0)
+P lz1 rc=0 (len 1 -- PAGE_ALIGNs up to one page)
+P lwf rc=-22 (len 0xfffffffffffff000 -- end wraps below start)
+P lov rc=-22 (len 0xffffffffffff0000 -- end wraps below start)
+P ual rc=-22 (unaligned base+123)
+P unm rc=-2 (0x700000000000 -- ENOENT, NOT EFAULT)
+P nop rc=-2 (fresh vma, default policy -- skipped)
+P dfl rc=-2 (bind=0 default=0 -- DEFAULT clears the stored
+             policy; same -ENOENT class as never-bound)
+P loc rc=-95 (mbind LOCAL=0)
+P ilv rc=-95 (mbind INTERLEAVE=0)
+P prf rc=-95 (mbind PREFERRED=0)
+P pmy rc=0 (mbind PREFERRED_MANY=0 -- the other legal mode)
+P pmyr rb=0 pol=0 (get_mempolicy F_NODE|F_ADDR reads home
+                   node 0 back)
+P hol rc=0 (munmap=0 bind=0,0 -- interior hole skipped)
+P prt rc=0 (bound region + 48K unmapped tail)
+P led rc=0 (leading unmapped page)
+P mix rc=-95 (bind=0 local=0 -- the LOCAL leg trips the
+              break)
+P prc rc=-2 (proc BIND=0, fresh vma -- the process-scope
+             policy never attaches to vmas)
+P ord rc=-22 (unaligned + flags + bad node stacked)
+P ofl rc=-22 (len 0 + flags 1 -- flags checked first)
+P ond rc=-22 (len 0 + node 99 -- node checked first)
+P onu rc=-22 (node 99 + unmapped -- node precedes the walk)
+P nul rc=-2 (start 0 -- the NULL page is unmapped)
+
+=== verdict digest (host family = live NUMA, single node) ===
+set_mempolicy_home_node:
+  BIND{node0} range -> node 0   rc=0 (hn0), idempotent (hnr)
+  PREFERRED_MANY{node0} range   rc=0 (pmy); F_NODE|F_ADDR
+                                readback pol=0 (pmyr) -- the
+                                single-node host can only
+                                ever re-aim at node 0, so the
+                                honest measurement is the
+                                taxonomy, not the effect
+  flags 1 / 2 / 0x80000000      rc=-EINVAL x3 (fl1 fl2 flh)
+  node 1 (offline) / 99 /
+    MAX_NUMNODES / 0x100000     rc=-EINVAL x4 (nd1 n99 nmx
+                                nbg) -- EINVAL on ALL bad
+                                nodes; ENODEV appears nowhere
+                                on this kernel (the
+                                !node_online leg maps EINVAL)
+  len 0                         rc=0 (lz0 -- end==start
+                                no-op AFTER the start/flags/
+                                node checks, so ond/ofl still
+                                refuse)
+  len 1                         rc=0 (lz1 -- rounds up to one
+                                page)
+  len end-wrap x2               rc=-EINVAL (lwf lov -- NOT
+                                -ENOMEM: 6.8 returns EINVAL
+                                on the end < start check)
+  unaligned start               rc=-EINVAL (ual)
+  unmapped range                rc=-ENOENT (unm -- NOT
+                                EFAULT; no vma intersects and
+                                err stays -ENOENT)
+  mapped, no vma policy         rc=-ENOENT (nop -- policy-less
+                                vmas are skipped)
+  mbind'd back to DEFAULT       rc=-ENOENT (dfl -- the stored
+                                policy clears)
+  vma MPOL_LOCAL / MPOL_INTERLEAVE
+    / MPOL_PREFERRED            rc=-EOPNOTSUPP x3 (loc ilv
+                                prf -- only MPOL_BIND and
+                                MPOL_PREFERRED_MANY steer)
+  interior hole, both sides
+    bound                       rc=0 (hol -- gaps skipped)
+  unmapped tail / leading hole  rc=0 (prt led)
+  BIND vma + LOCAL vma range    rc=-EOPNOTSUPP (mix)
+  process-scope BIND + fresh
+    default vma                 rc=-ENOENT (prc -- process
+                                policy never attaches)
+  stacked refusals              rc=-EINVAL x4 (ord ofl ond
+                                onu -- every ordering lands
+                                EINVAL; which check fired is
+                                unobservable)
+  start 0                       rc=-ENOENT (nul)
+mbind (staging door, 16KiB anon):
+  BIND{node0}                   rc=0 (arm and every staged
+                                leg, s= fields on the wire)
+  LOCAL/INTERLEAVE/PREFERRED/
+    PREFERRED_MANY{node0}       rc=0 (all five store fine)
+  DEFAULT                       rc=0 (clears the stored
+                                policy)
+set_mempolicy (process scope):  rc=0 BIND arm + DEFAULT
+                                restore (prc's s= field and
+                                the rst path)
+get_mempolicy F_NODE|F_ADDR:    rc=0 pol=0 (pmyr)
+
+GUEST FAMILY PREDICTION: the carrier's committed Alpine
+6.6.14-0-virt payload carries NO mempolicy internals (no
+mpol_dup/mbind_range/numa_node_id symbols; nr 450 present in
+kallsyms ONLY as the WEAK __x64_sys_set_mempolicy_home_node
+stub at ffffffff810d0000, disassembled `mov
+$0xffffffffffffffda,%rax; jmp __x86_return_thunk` = -38
+/-ENOSYS on the ni_syscall path, identical to
+__x64_sys_ni_syscall). Prediction: every door answers
+-ENOSYS (-38), args unevaluated -- the persona detects this
+at gpd (eno flag) and each later stage's expectation forks
+to -38, making the lane the first measured
+set_mempolicy_home_node -ENOSYS surface. If the guest
+instead answers the live family, the probe table above is
+the asserted table verbatim.
+
+=== persona host dry-run (strace door-name proof) ===
+Method: persona built verbatim then dry-run patched
+(w25_com1_raw -> w25_write(1)) under
+`timeout -s KILL 15 sudo -n strace -f -e trace=%memory -o
+dry-run.strace unshare --fork --pid --mount-proc
+/tmp/w25hn-dry/init > dry-run.out`. (strace 5.16 predates the
+nr-450 uapi name, so it decodes the door as syscall_0x1c2 --
+the %memory class still captures it.) The persona parks on
+pause() as the ns-init; the harness SIGKILLed it after the
+wire completed (`w25hn all` is the last counted mark).
+Result: all 37 counted marks emitted ok=1 on the LIVE
+family (host is CONFIG_NUMA=y single-node); strace shows 32
+`syscall_0x1c2(` door calls + 11 `mbind(` + 10 persona
+`mmap(` + 1 `get_mempolicy(` + 2 `set_mempolicy(` -- the
+persona's own ledger line reads `cnt hn=32 mb=11 mm=10 gp=1
+sp=2`, an exact match. Full mark wire (dry-run.out) and
+syscall decode (dry-run.strace) sit beside this file.
+
+GUEST-WIRE FAMILY NOTE: the counted wire `w25hn <tag>
+<fields> ok=1` is shared across the live and -ENOSYS
+families; `gpd` arms `w25hn_eno` on -38 and every later
+verdict binds the family's expectation. Staging doors
+(mmap/munmap/mbind/set_mempolicy) are unconditional, so
+fixtures exist on either family; on the -ENOSYS family the
+staging rcs print -38 in the s= fields while the measured
+door verdict is still the counted one. Single process, no
+children -- the wire is single-writer by construction.
+
+=== CARRIER GATE (guest-side wire) ===
+Invocation (verbatim, sibling convention):
+  mkdir -p target/linux-guest && cp kernel/payloads/linux/
+    bzImage target/linux-guest/bzImage &&
+    tools/linux-guest/pack-w25-mempolicy-home-initramfs.sh
+    target/linux-guest/initramfs.cpio;
+  sudo -n chmod 666 /dev/kvm;
+  VMM_SMOKE_FEATURES=w22-virtio-console
+  tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+  --cpu host --smp 1 --memory 768 --release
+  --timeout 900 --run-root /tmp/w25hn-run
+  --log kernel/logs/w25-mempolicy-home/
+       carrier-release.host-smp1-m768.log
+Outcome 2026-10-08: DENIED at the bootloader -- the
+wave1/integration tip's known F-BOOT-1 regression fired
+verbatim:
+  [ INFO]: [BOOT] Kernel loaded: 9526128 bytes
+  [PANIC]: panicked at bootloader/src/main.rs:132:9:
+  [BOOT] 776/2326 kernel deposit pages pre-owned --
+         refusing to boot (F-BOOT-1 fail-closed)
+QEMU hung on the panic and was killed; the guest wire was
+never reached -- zero `w25hn` marks were emitted, so NO
+carrier log is committed (per the integrator instruction:
+no workarounds, no denial logs; fix/w25-boot-deposit owns
+the tip heal, and this lane rebases + re-runs once it
+lands). The two carrier-dependent pins
+(carrier_log_mempolicy_home_proof, census_honest) are
+EXPECTED-RED until then; every host-side gate is green.
+
+=== CARRIER GATE -- LANDED POST-HEAL ===
+fix/w25-boot-deposit merged @03fc8a1f0 (relocatable deposit:
+claim_deposit_span prefers KERNEL_PHYS_LOAD when wholly
+CONVENTIONAL, else the lowest free 2MiB-aligned contiguous
+span; per-page fail-closed). Lane rebased onto the healed
+tip 580f72c15 and the verbatim invocation re-ran (run-root
+/tmp/w25hn-run3):
+  kernel/logs/w25-mempolicy-home/carrier-release.host-smp1-m768.log
+  116,924 lines, sha256
+  143d0a4e038ddcced4ae4aaa0e03404d468b5e66a64b088fb3a4542454bbc39d
+  guest uname: Alpine 6.6.14-0-virt (the committed bzImage)
+WIRE PROOF:
+  all 37 counted `w25hn <stage>` marks present exactly
+  once, ok=1; zero `w25hn fail` / ok=0 on this lane's wire
+  (the =0 fields in the log are other lanes' empty census
+  ledgers -- their personas don't run in this carrier).
+  `w25hn cnt hn=32 mb=11 mm=10 gp=1 sp=2 ok=1` -- the
+  persona's own door-call ledger matches the dry-run
+  strace tally verbatim.
+  `w25hn all ini gpd arm hn0 hnr fl1 fl2 flh nd1 n99 nmx
+  nbg lz0 lz1 lwf lov ual unm nop dfl loc ilv prf pmy pmyr
+  hol prt led mix prc ord ofl ond onu nul cnt ok=1`
+  [vmm_smoke] w25hn done: ini=1 gpd=1 arm=1 ... cnt=1
+    all=1 hn=32 mb=11 mm=10 gp=1 sp=2
+    at :116916, strictly after `w25pw done:` :116915.
+  Clean teardown via SYS_PROCESS_EXIT; terminal marker
+  observed; QEMU exit 0.
+GUEST VERDICT FAMILY: -ENOSYS across the family as
+predicted (the !CONFIG_NUMA weak stub) -- the wire carries
+the honest refusal taxonomy end to end: every staging rc
+prints -38 in the s= fields and every measured door
+verdict binds the armed family expectation. Per-stage rc
+lines on the wire record each door's measured answer.
