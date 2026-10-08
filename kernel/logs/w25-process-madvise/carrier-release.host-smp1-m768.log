@@ -1,0 +1,8 @@
+BdsDxe: failed to load Boot0001 "UEFI QEMU DVD-ROM QM00003 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Secondary,Master,0x0): Not Found
+BdsDxe: loading Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Primary,Master,0x0)
+BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Primary,Master,0x0)
+[ INFO]: bootloader/src/main.rs@101: [BOOT] VeridianOS Bootloader v0.1.0
+[ INFO]: bootloader/src/main.rs@104: [BOOT] Loading kernel...
+[ INFO]: bootloader/src/main.rs@107: [BOOT] Kernel loaded: 9522032 bytes
+[PANIC]: panicked at bootloader/src/main.rs:132:9:
+[BOOT] 775/2325 kernel deposit pages pre-owned ? refusing to boot (F-BOOT-1 fail-closed)

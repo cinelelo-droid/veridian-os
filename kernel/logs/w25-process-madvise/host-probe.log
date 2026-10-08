@@ -194,3 +194,37 @@ build -p vmm_smoke --target x86_64-unknown-none --release
     PT_LOAD delta +1 page (.text segment grew one page for
     the graft; .rodata blob pinned to .data per the compact
     convention -- 127B stages + 72B u16 counters).
+
+============================================================
+CARRIER DENIAL AT TIP (2026-10-08, this box)
+============================================================
+The FEATURED carrier is DENIED at tip on this box: the
+w25-loader-harden merge (d15cb790f, in wave1/integration
+tip e9059b8fe) made F-BOOT-1 fail-closed -- the bootloader
+refuses to boot when ANY kernel deposit page is
+firmware-pre-owned. This box's OVMF owns ~775/2325 pages of
+the fixed KERNEL_PHYS_LOAD deposit window, so the boot
+panics at bootloader/src/main.rs:132 BEFORE the kernel runs
+-- no guest wire can ever form.
+
+Verbatim panic (carrier-denied-at-tip.log, committed):
+  [BOOT] Kernel loaded: 9522032 bytes
+  [PANIC]: panicked at bootloader/src/main.rs:132:9:
+  [BOOT] 775/2325 kernel deposit pages pre-owned —
+         refusing to boot (F-BOOT-1 fail-closed)
+
+Probe matrix, all identical panic (esp staged from the tip
+build, OVMF vars fresh per run):
+  OVMF_CODE_4M.fd + pc  -m 768   -> 775/2325 PANIC
+  OVMF_CODE.fd   + pc   -m 768   -> 782/2325 PANIC
+  OVMF_CODE_4M.fd + q35 -m 768   -> 775/2325 PANIC
+  OVMF_CODE_4M.fd + pc  -m 4096  -> 775/2325 PANIC
+
+Precedent check: every committed sibling carrier log
+(w25-process-mrelease, w25-mount-setattr, w25-splice, all
+pre-d15cb790f) shows the SAME ~772/2323 pre-owned count
+passing as WARN "coverage via pending-reserved only" -- the
+harden flipped a tolerated firmware condition into a hard
+denial, so EVERY lane at this tip is carrier-denied on this
+hardware. The wire's honest proof is dry-run.out/.strace
+(fam2 envelope, 33/33 marks ok=1, ledger door-for-door).

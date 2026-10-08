@@ -1,0 +1,141 @@
+w25-process-madvise lane -- invocation + evidence record
+==========================================================
+
+SCOPE: the FIRST dedicated process_madvise(2) surface (nr 440)
+in the guest -- the remote-madvise door: madvise(2) advice
+classes driven on ANOTHER task's mm via pidfd + iovec scatter
+lists. Branched off origin/wave1/integration tip e9059b8fe.
+Wire tag `w25mv` (verified free vs linux_leg + all guest inits).
+
+TIMESTAMP: 2026-10-08 (UTC)
+RUNNER: devin session w25-process-madvise lane (spawned by
+parent devin-d5e58cd3fe8b41a79e2534f1d62100d3)
+
+================================================================
+CARRIER PROOF -- DENIED AT TIP (honest narration)
+================================================================
+
+The w25-loader-harden merge (d15cb790f, landed 2026-10-08
+13:34 UTC inside base e9059b8fe) made F-BOOT-1 fail-closed:
+the bootloader panics when ANY kernel deposit page is
+firmware-pre-owned. This box's OVMF owns ~775/2325 pages of
+the KERNEL_PHYS_LOAD deposit window -- every carrier at this
+tip dies at bootloader/src/main.rs:132 before the kernel
+runs. No guest wire can form; the denial is recorded
+verbatim in kernel/logs/w25-process-madvise/carrier-denied-at-tip.log.
+
+Carrier invocation (verbatim, FEATURED build):
+
+  sudo -n chmod 666 /dev/kvm
+  tools/linux-guest/pack-w25-process-madvise-initramfs.sh target/linux-guest/initramfs.cpio
+  cp kernel/payloads/linux/bzImage target/linux-guest/bzImage
+  VMM_SMOKE_FEATURES=w22-virtio-console \
+    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+    --cpu host --smp 1 --memory 768 --release --timeout 2400 \
+    --run-root /tmp/w25mv-run2 \
+    --log kernel/logs/w25-process-madvise/carrier-release.host-smp1-m768.log
+
+Verbatim denial tail (renamed to carrier-denied-at-tip.log):
+
+  [ INFO]: bootloader/src/main.rs@101: [BOOT] VeridianOS Bootloader v0.1.0
+  [ INFO]: bootloader/src/main.rs@104: [BOOT] Loading kernel...
+  [ INFO]: bootloader/src/main.rs@107: [BOOT] Kernel loaded: 9522032 bytes
+  [PANIC]: panicked at bootloader/src/main.rs:132:9:
+  [BOOT] 775/2325 kernel deposit pages pre-owned ? refusing to boot (F-BOOT-1 fail-closed)
+
+Probe matrix -- the denial is tip-level, not persona- or
+invocation-level (same staged ESP throughout):
+
+  OVMF_CODE_4M.fd + pc   -m 768   -> 775/2325 PANIC (x2)
+  OVMF_CODE.fd   + pc    -m 768   -> 782/2325 PANIC
+  OVMF_CODE_4M.fd + q35  -m 768   -> 775/2325 PANIC
+  OVMF_CODE_4M.fd + pc   -m 4096  -> 775/2325 PANIC
+
+Precedent: every committed sibling carrier log predates the
+harden (w25-process-mrelease e8fbe2a3d, w25-mount-setattr,
+w25-splice ae7e4d5e1) and shows the same ~772-773/2323
+pre-owned count TOLERATED as
+"[ WARN]: ... pre-owned ? coverage via pending-reserved
+only" -- the harden flipped a standing firmware condition
+into a hard denial. w25-cachestat's committed
+carrier-denied-at-tip.log is the same-precedent pattern
+(this file's naming follows it).
+
+The wire's honest proof is the fam2 dry-run under
+`sudo -n strace -f -o dry-run.strace timeout -s KILL 30
+unshare --fork --pid --mount-proc -Urn ./init`:
+33/33 counted marks ok=1, ledger `cnt mv=29 pf=5 ch=4 mt=3`
+door-for-door vs strace (31 nr-440 = 29 parent + 2
+children; 7 pidfd_open = 5 parent + 2 children -- the
+unfinished/resumed pair counts once).
+
+================================================================
+GUEST KERNEL PROVENANCE
+================================================================
+
+Guest kernel: Alpine 6.6.14-0-virt #1 (committed
+kernel/payloads/linux/bzImage, staged to
+target/linux-guest/bzImage). __x64_sys_process_madvise +
+__x64_sys_pidfd_open verified present in the bzImage's
+decompressed vmlinux kallsyms (gzip magic @16057).
+
+================================================================
+PERSONA / PACK IDENTITIES
+================================================================
+
+  tools/linux-guest/src/w25-process-madvise-init.c   (32 stages)
+  tools/linux-guest/src/w25-process-madvise-uart.h   (lane door)
+  tools/linux-guest/pack-w25-process-madvise-initramfs.sh (100755)
+  built init sha256 8a7f9f7771ab2795142587af9b251f19da365d8ce34e2502765212b0501e93ac
+  initramfs.cpio sha256 f6016076c3f10b46b6425f3e9bffb7d1bf98230d62ee278d5b40bf388e98c8dd
+
+================================================================
+HOST-PROBE / DRY-RUN (envelope-verbatim)
+================================================================
+
+  host probe: kernel/logs/w25-process-madvise/host-probe.log
+    (three envelopes: -Urn userns-root, bare user, real uid0;
+    gate order + taxonomy + sketch corrections + fence ledger)
+  dry-run.out : 38 lines, 33 counted marks ok=1 (fam2 wire)
+  dry-run.strace : 301 lines; process_madvise x31, pidfd_open x7
+
+================================================================
+FEATURED FENCE RE-MEASURE (recipe kernel/logs/rev-w25-pkeys/elf-remeasure.txt)
+================================================================
+
+  baseline  e9059b8fe  192 PT_LOAD (162+18+12) demand 211
+    sha256 7e520db465205976deab322bcb9ee0d951d00915d190ea944ad8227daab2e83e
+  grafted   lane tip   193 PT_LOAD (163+18+12) demand 212
+    sha256 79b5c8efaa52437a7b562742ca6de03e04bd6247b30ec7396c36e2e343647780
+  PT_LOAD delta +1 page (.text). Armed stage_span
+  {3840..4096} = 256 slots; demand 212 <= 256, 44 headroom.
+
+================================================================
+PIN SUITE
+================================================================
+
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<worktree> CARGO_TARGET_DIR=<isolated> \
+    cargo test --manifest-path <worktree>/kernel/tests/r01a-host/Cargo.toml \
+    --lib r_w25_process_madvise
+
+  Verbatim tail (this worktree):
+
+    test result: ok. 8 passed; 0 failed; 0 ignored
+
+================================================================
+PAIRED SUITE (base e9059b8fe vs lane tip)
+================================================================
+
+  Recorded below in the PAIRED-SUITE section appended after
+  the head leg completes.
+
+================================================================
+CHECKS
+================================================================
+
+  rustfmt --edition 2021 --check kernel/tests/r01a-host/src/r_w25_process_madvise.rs : clean
+  US-ASCII : all lane files grep -P '[\x80-\xFF]' clean
+  kernel/src + shared + libveridian + pm + init bytes : ZERO (loader.rs clause-only graft)
+  git : no --no-verify; commits as Devin <devin@cognition.ai>
+
