@@ -58,8 +58,38 @@ SCOPE: the two sanctioned heal sites only -- one comment
   edits to the review pin, the review doc findings, the
   review sidecar, or the rev evidence dir.
 
-GATES (at head, per dispatch -- ONE filter per run):
-  PENDING -- filled after the recorded head run.
+GATES (at head, per dispatch -- ONE filter per run; head =
+  freeze commit bd0550ad6, content commit 90525fbf5 on
+  corr/w25-faccessat2 off wave1/integration @2725f7394):
+  $ cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=<wt> \
+      CARGO_TARGET_DIR=/tmp/host-target \
+      cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml \
+      --lib defect_F_w25ft
+    test r_rev_w25_faccessat2::tests::defect_F_w25ft_rev2_msk_doc_understates ... ok
+    test r_rev_w25_faccessat2::tests::defect_F_w25ft_rev1_leg_comment_47b ... ok
+    test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured;
+      13630 filtered out; finished in 0.01s
+  $ same cmd --lib r_rev_w25_faccessat2
+    test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured;
+      13621 filtered out; finished in 1.06s
+  $ same cmd --lib r_w25_faccessat2
+    test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured;
+      13618 filtered out; finished in 0.57s
+    (filter is a substring match: 8 impl r_w25_faccessat2 +
+     6 corr r_corr_w25_faccessat2)
+  $ same cmd --lib r_corr_w25_faccessat2
+    test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured;
+      13626 filtered out; finished in 0.11s
+  $ bash tools/check-abi-freeze.sh
+    PASS: all 76 manifest-touching transition(s) since latest
+      gated manifest commit 3bb2feb4a4e3 are amendment-covered
+    PASS: frozen surface identical to committed manifest
+      (regen provenance verified)
+  $ cargo +nightly-2026-09-02 check -p vmm_smoke --target
+      x86_64-unknown-none --features w22-virtio-console
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+      in 17.54s -- 3 pre-existing warnings, zero errors
 
 PAIRED ATTRIBUTION: both defect pins were expected-red at
   base (asserting FIXED states) and flip green under the
