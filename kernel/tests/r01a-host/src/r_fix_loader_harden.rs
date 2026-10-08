@@ -238,7 +238,10 @@ mod tests {
             "offset+=512+size+padding",
             "offset=data_start+size+padding",
         ] {
-            assert!(!f.contains(gone), "unchecked tar arithmetic survives: {gone}");
+            assert!(
+                !f.contains(gone),
+                "unchecked tar arithmetic survives: {gone}"
+            );
         }
     }
 
@@ -333,11 +336,10 @@ mod tests {
             "PAYLOAD_HDR_FRAME",
         ] {
             let needle = format!("cnode_revoke({slot})");
-            let at = body.find(&needle).unwrap_or_else(|| panic!("{needle} missing"));
-            assert!(
-                at > payload_arm,
-                "{slot} revoked outside the payload gate"
-            );
+            let at = body
+                .find(&needle)
+                .unwrap_or_else(|| panic!("{needle} missing"));
+            assert!(at > payload_arm, "{slot} revoked outside the payload gate");
         }
         let stage_band = pos(&body, "for slot in spec.stage_span.base..stage_hi");
         assert!(
@@ -378,7 +380,9 @@ mod tests {
         }
         // CNode revoke is the ladder's last rung (its cascade drops
         // the child-minted caps).
-        let last = body.rfind("cnode_revoke(cnode_slot)").expect("cnode revoke");
+        let last = body
+            .rfind("cnode_revoke(cnode_slot)")
+            .expect("cnode revoke");
         assert!(
             body[last..].trim() == "let _ = cnode_revoke(cnode_slot);\n}"
                 || body[last..].trim().ends_with("}"),
@@ -397,7 +401,8 @@ mod tests {
         // The tcb bind flag feeds the last arm's ladder.
         let flat_spawn = flat(&spawn);
         assert!(
-            flat_spawn.contains("lettcb_bound=tcb_create(tcb_slot,VIRTIO_DRIVER_AGENT_IDX)!=u64::MAX"),
+            flat_spawn
+                .contains("lettcb_bound=tcb_create(tcb_slot,VIRTIO_DRIVER_AGENT_IDX)!=u64::MAX"),
             "the tcb_bound flag is missing"
         );
         assert!(
@@ -445,12 +450,7 @@ mod tests {
     /// window diff.
     #[test]
     fn stage_span_mega_line_untouched() {
-        let diff = git(&[
-            "diff",
-            &format!("{BASE}..{LANE_HEAD}"),
-            "--",
-            LOADER,
-        ]);
+        let diff = git(&["diff", &format!("{BASE}..{LANE_HEAD}"), "--", LOADER]);
         for line in diff.lines() {
             if line.starts_with('+') || line.starts_with('-') {
                 if line.starts_with("+++") || line.starts_with("---") {
@@ -539,7 +539,8 @@ mod tests {
             // earlier lanes; this lane only prepends an ASCII
             // clause there, so those lines are excluded from the
             // authored-line check.
-            if line.contains("\"init/src/loader.rs\" =>") || line.contains("\"init/src/tar.rs\" =>") {
+            if line.contains("\"init/src/loader.rs\" =>") || line.contains("\"init/src/tar.rs\" =>")
+            {
                 continue;
             }
             assert!(line.is_ascii(), "non-ASCII lane line in lib.rs");
