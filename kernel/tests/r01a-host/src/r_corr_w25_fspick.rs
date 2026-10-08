@@ -91,10 +91,12 @@ mod tests {
     /// sit above it by the standing convention (frozen by the
     /// "freeze LANE_HEAD" commit).
     const LANE_HEAD: &str = "ddaad0a536570d12dd3c053226ae9cf9b06affbe";
-    /// Live merge-base cross-check: identical to BASE_SHA at
-    /// dispatch; assert it so a drifted union graft is caught
-    /// rather than silently widening the frozen window.
-    const MERGE_BASE: &str = "f934b5f80e5b38a536d8cd9f97f71a33410b799c";
+    /// Live merge-base cross-check. Identical to BASE_SHA at
+    /// dispatch; advanced to `b8e1c55b3` when the union merge
+    /// into this branch made the newer integration tip an
+    /// ancestor (rev-w25-epoll-pwait2 + rev-w25-mempolicy-home
+    /// merges landed during this lane).
+    const MERGE_BASE: &str = "b8e1c55b3f35821e28f0006a0e72dfe0f2303315";
 
     /// `git merge-base HEAD origin/wave1/integration`.
     fn merge_base() -> String {

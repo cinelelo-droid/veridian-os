@@ -1,0 +1,38 @@
+host 6.8.0-1061-aws (re-probe)
+par             n1=2 n2=2
+nil             rc=2
+twf             rc=1 ev=00000001 exp=1
+eiv             n1=-1(22) n2=-1(22) s1=-1(22)
+ssz             s0=-1(22) s4=-1(22) s7=-1(22) s9=-1(22) s16=-1(22) s128=-1(22) s8=0(0) nul999=0(0)
+sweep           pass=1 lastpass=8 einval=17
+mxz             m0=-1(22) mn=-1(22)
+efa             ev=-1(14) ts=-1(14) ms=-1(14)
+efa_nordy       rc=0
+ebadf           closed=-1(9) neg=-1(9) bogus=-1(9)
+ebadf_eiv       rc=-1 errno=22
+ebadf_pipefd    rc=-1 errno=22
+msk             rc=0 el=301 hit=1 sig=10 code=0 pid=2
+ein             rc=-1 hit=2
+
+--- review commentary (rev-w25-epoll-pwait2) ---
+Own libc-syscall probe (host-reprobe.c), strace OUTSIDE the
+unshare envelope: `strace -f -e trace=epoll_pwait2,epoll_wait,
+epoll_ctl,timerfd_settime,fork,clone,kill,nanosleep,wait4 -o
+host-reprobe.strace unshare -Ur --fork --pid --mount-proc
+./host-reprobe`. 45 raw epoll_pwait2( call-site lines == 45
+coded call sites (par1+nil1+twf1+eiv3+ssz7+NULL-mask1+sweep18+
+mxz2+efa3+efa_nordy1+ebadf3+ebadf_eiv1+ebadf_pipefd1+msk1+
+ein1): closed ledger.
+Verdicts re-derived TRUE on 6.8.0-1061-aws vs the lane's own
+host-probe.log: par n1=2 n2=2; nil infinite-immediate rc=2;
+twf EPOLLIN exp=1; eiv -EINVAL x3; ssz wrong sizes -EINVAL,
+size 8 proceeds, NULL mask skips the gate (nul999 rc=0); sweep
+0..17 only-8 passes (17 EINVAL); mxz -EINVAL x2; efa -EFAULT
+x3; efa_nordy unmapped events + nothing ready -> bare timeout
+rc=0 (kernel copies only on ready events); msk full ~300ms
+window, pending SIGUSR1 delivered on restore sig=10 sno=10
+code=SI_USER; ein -EINTR.
+NEW legs the lane never ran: ebadf closed/-1/99999 -> -EBADF;
+ebadf_eiv dead fd + bad timespec -> -EINVAL (timespec grammar
+checked before fd lookup); ebadf_pipefd live non-epoll fd ->
+-EINVAL (not EBADF).

@@ -1,0 +1,8 @@
+6a89e541b58d340dd8620559e1ee11145c1cb508cb8169e28db4ef946eb053e6  /tmp/w25hn-rev/pack1.cpio
+PACK RERUN (rev-w25-mempolicy-home, this box):
+  bash tools/linux-guest/pack-w25-mempolicy-home-initramfs.sh OUT
+  run x3 -> BYTE-EXACT:
+    init  sha256 426930244e990d3660b5619ccbe40d629c137e19dfbd6a7ffbad58e28d1c7525 (18392 B)
+    cpio  sha256 6a89e541b58d340dd8620559e1ee11145c1cb508cb8169e28db4ef946eb053e6 (19968 B)
+  sidecar records "18392B /init" + "cpio 19968B" -- byte-exact.
+  cpio members: init dev dev/console dev/null dev/ttyS0 dev/zero proc sys (+TRAILER)

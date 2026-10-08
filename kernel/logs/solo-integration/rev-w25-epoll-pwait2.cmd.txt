@@ -1,0 +1,175 @@
+rev-w25-epoll-pwait2 sidecar -- hostile independent review of
+the w25-epoll-pwait2 merge.
+
+TIMESTAMP: 2026-10-08 (UTC)
+RUNNER:    this box (rev worktree /home/ubuntu/repos/
+           veridian-os-rev-w25-epoll-pwait2)
+BASE:      origin/wave1/integration tip = merge tip 580f72c15
+           (the review is cut AT the merge tip)
+BRANCH:    rev/w25-epoll-pwait2
+OBJECT:    feat/w25-epoll-pwait2 merged at 580f72c15
+           (parents be81cae5d + 3b3aa04b3, merge-base
+           0739b3ed7 healed tip; doc docs/tracku/
+           W25_EPOLL_PWAIT2.md; carrier kernel/logs/
+           w25-epoll-pwait2/carrier-release.host-smp1-m768.log)
+
+VERDICT: REVISE 0C/0M/1m/1n
+  F-W25PW-REV-1 (m): sidecar "all 21 counted marks ...
+    ok=1" overclaims -- `w25pw cnt` (:55281) is ledger-only
+    and carries no `ok=` field (20 of 21 carry ok=1).
+  F-W25PW-REV-2 (n): strace itemization "2 wait4" is
+    persona-scoped without disclosing the unshare-envelope
+    wait4(10191) unfinished+resumed pair (4 text lines,
+    3 logical calls).
+
+HOSTILE METHOD (nothing trusted; every claim re-derived on
+this box):
+  - merge identity via git rev-list --parents +
+    git merge-base; merge-side file set vs lane window via
+    two sorted diff --name-only lists (IDENTICAL, 21 files);
+    merge-side diff purely additive +1193/-0.
+  - carrier log wc -l + sha256sum; every stage mark counted
+    singleton + read at its own line number; done ordering +
+    terminal teardown; zero fail/ok=0.
+  - persona source audited line-by-line: n_pw++ site census
+    (17 sites, 22 executions via the ssz 6-loop + proceed +
+    singles), emit-after-check gates, fail() prefix + park.
+  - dry-run.strace re-tallied with grep -oE counts; wait4
+    decomposed persona-vs-envelope.
+  - host re-probe with THIS lane's own libc-syscall C code
+    (host-reprobe.c) under strace outside `unshare -Ur
+    --fork --pid --mount-proc` on 6.8.0-1061-aws -- 45 raw
+    epoll_pwait2( == 45 call sites; lane verdicts all
+    reproduced + EBADF/ordering legs the lane never ran.
+  - pack determinism re-run twice byte-exact.
+  - FEATURED union ELF re-built THREE ways on isolated
+    CARGO_TARGET_DIRs (merge base / lane tip / merged tip),
+    readelf-style PT_LOAD page-span demand recomputed.
+  - TRACK-U row-set at merge base swept for prior
+    epoll_pwait2/441 references: zero outside the lane.
+  - committed bzImage gzip member extracted (offset 16057,
+    zlib-tolerant decode): __x64_sys_epoll_pwait2 present in
+    the 6.6.14-0-virt guest kallsyms.
+  - provenance: 3 lane commits; no denial files; carrier :7
+    relocated-deposit line is the heal's signature.
+
+REVIEW INVOCATION (verbatim):
+  git worktree add /tmp/revpw/wt-base --detach 0739b3ed7
+  git worktree add /tmp/revpw/wt-lane --detach 3b3aa04b3
+  git worktree add /tmp/revpw/wt-base-merged --detach 580f72c15
+  # evidence dir
+  kernel/logs/rev-w25-epoll-pwait2/{scope-audit.txt,
+    carrier-recount.txt, strace-recount.txt,
+    elf-remeasure.txt, pack-redetermin.txt, census-ambient.txt,
+    provenance.txt, host-reprobe.{c,log,strace},
+    failed-base.txt, failed-head.txt, headonly-comm.txt,
+    healed-comm.txt}
+  # own host probe
+  gcc -O0 -g -Wall -o /tmp/revpw/host-reprobe
+    kernel/logs/rev-w25-epoll-pwait2/host-reprobe.c
+  strace -f -e trace=epoll_pwait2,epoll_wait,epoll_ctl,
+    timerfd_settime,fork,clone,kill,nanosleep,wait4
+    -o kernel/logs/rev-w25-epoll-pwait2/host-reprobe.strace
+    unshare -Ur --fork --pid --mount-proc /tmp/revpw/host-reprobe
+    > kernel/logs/rev-w25-epoll-pwait2/host-reprobe.log
+  # ELF re-measure (per tree, isolated target dir)
+  RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start
+    -C link-arg=-z -C link-arg=max-page-size=4096
+    -C relocation-model=static -C code-model=small
+    -C link-arg=-static -C link-arg=--no-dynamic-linker"
+    cargo +nightly-2026-09-02 build -p vmm_smoke --target
+    x86_64-unknown-none --release --features w22-virtio-console
+  # pack determinism
+  tools/linux-guest/pack-w25-epoll-pwait2-initramfs.sh <out>
+    (twice; sha256sum both)
+
+GATES (verbatim tails):
+  rustfmt own file:
+    $ rustfmt --edition 2024 kernel/tests/r01a-host/src/
+      r_rev_w25_epoll_pwait2.rs
+    (silent -- zero output, exit 0; the pin file reformats
+    to the repo's own rustfmt style)
+  US-ASCII authored surfaces:
+    $ grep -rInP '[^\x00-\x7F]' kernel/tests/r01a-host/src/
+      r_rev_w25_epoll_pwait2.rs docs/tracku/reviews/
+      w25-epoll-pwait2.md kernel/logs/rev-w25-epoll-pwait2/
+      kernel/logs/solo-integration/rev-w25-epoll-pwait2.cmd.txt
+    (zero non-ASCII hits across every authored surface)
+  abi-freeze:
+    $ bash tools/check-abi-freeze.sh
+    ... PASS (regen provenance walk: all 76
+    manifest-touching transition(s) since latest gated
+    manifest commit 3bb2feb4a4e3 are amendment-covered)
+    PASS: frozen surface identical to committed manifest
+    (regen provenance verified)
+  own-module pins (pre-commit smoke):
+    $ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=
+      <wt> cargo test --manifest-path <wt>/kernel/tests/
+      r01a-host/Cargo.toml --lib r_rev_w25_epoll_pwait2
+    running 17 tests
+    15 passed; 2 failed (the two EXPECTED-RED defect_* pins);
+    13662 filtered out; finished in 0.36s
+
+PAIRED ATTRIBUTION:
+  base = detached worktree AT THE MERGE TIP 580f72c15
+  (/tmp/revpw/wt-base-merged, the review's base);
+  head = this lane's tip. Sequential legs only (shared
+  scratch + lld flake rule). Head-only reds classified by
+  pin-name class, never by count.
+
+PAIRED SUITE TAILS:
+  base (= merge tip 580f72c15, /tmp/revpw/wt-base-merged):
+    test result: FAILED. 12557 passed; 1086 failed;
+    19 ignored; 0 measured; finished in 246.19s
+    (evidence failed-base.txt, 1086 names)
+  head (this lane's tip, pre-commit identical tree):
+    test result: FAILED. 12572 passed; 1088 failed;
+    19 ignored; 0 measured; finished in 258.07s
+    (evidence failed-head.txt, 1088 names)
+  comm -13 base head (head-only, evidence headonly-comm.txt):
+    r_rev_w25_epoll_pwait2::tests::
+      defect_F_w25pw_rev1_cnt_mark_ok1_overclaim
+      defect_F_w25pw_rev2_wait4_envelope_undisclosed
+    -- classification: EXACTLY the two EXPECTED-RED defect
+    pins; zero other head-only reds; zero surprise greens
+    lost. Class: own defect pins asserting FIXED states
+    (expected-red until the corr lane heals).
+  comm -23 base head (healed, evidence healed-comm.txt):
+    EMPTY -- nothing healed on this lane (a review lane
+    heals nothing by construction).
+  attribution note: a mid-run base snapshot (12557/1086)
+  and an intermediate head snapshot showed the same
+  ambient field modulo the fixed pin literals; the
+  r_audit_merge6::ledger_presence_census red seen
+  mid-development was this lane's own TRACK-U row newline
+  bug (row glued onto the impl row's line) -- fixed, green
+  in the recorded head run, never a finding.
+
+EXPECTED-RED on this head (the corr lane's job to flip):
+  defect_F_w25pw_rev1_cnt_mark_ok1_overclaim
+  defect_F_w25pw_rev2_wait4_envelope_undisclosed
+  plus the rev lane's own bootstrap bookkeeping pins
+  (rev_bookkeeping_landed self-references files landed in
+  the same commit) and the ambient re-derive/scope-census
+  class carried on every lane.
+
+DISCLOSURES:
+  - Ambient census: the carrier wire carries 98 `w25* done:`
+    lines across 91 personas, NOT all-zero -- w25rtc
+    (:103711) real counters, w25mf (:103715) -1 sentinels,
+    7 personas double-print. The lane never claimed
+    otherwise; disclosed verbatim in census-ambient.txt.
+  - `w25pw cnt` is a ledger-only mark with no `ok=` field
+    (F-W25PW-REV-1's substance).
+  - The dry-run.strace's 4 wait4( text lines = 2 persona
+    reaps + ONE unshare-envelope wait rendered
+    unfinished+resumed (F-W25PW-REV-2's substance).
+  - The lane never ran an EBADF dead-epfd leg; this
+    review's re-probe covers it (EBADF x3 + EINVAL
+    precedence ordering + non-epoll EINVAL).
+  - Probe envelope: `unshare -Ur --fork --pid --mount-proc`
+    alone (no sudo -- this box's sudo -n is unavailable;
+    the -Ur user namespace root suffices for the PID+proc
+    envelope). Strace OUTSIDE the envelope.
+  - CI ambient: GitHub Actions billing-block makes every job
+    fail ~3s pre-checkout on all lanes -- not lane signal.
