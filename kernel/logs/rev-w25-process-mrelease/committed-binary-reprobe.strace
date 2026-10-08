@@ -1,0 +1,305 @@
+10662 execve("/usr/bin/unshare", ["unshare", "--fork", "--pid", "--mount-proc", "-Urn", "./init"], 0x7ffd0f1fdbf0 /* 13 vars */) = 0
+10662 brk(NULL)                         = 0x56d9bae16000
+10662 arch_prctl(0x3001 /* ARCH_??? */, 0x7ffde2c5b060) = -1 EINVAL (Invalid argument)
+10662 mmap(NULL, 8192, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0) = 0x7fb8a3674000
+10662 access("/etc/ld.so.preload", R_OK) = -1 ENOENT (No such file or directory)
+10662 openat(AT_FDCWD, "/etc/ld.so.cache", O_RDONLY|O_CLOEXEC) = 3
+10662 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=56936, ...}, AT_EMPTY_PATH) = 0
+10662 mmap(NULL, 56936, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7fb8a3666000
+10662 close(3)                          = 0
+10662 openat(AT_FDCWD, "/lib/x86_64-linux-gnu/libc.so.6", O_RDONLY|O_CLOEXEC) = 3
+10662 read(3, "\177ELF\2\1\1\3\0\0\0\0\0\0\0\0\3\0>\0\1\0\0\0P\237\2\0\0\0\0\0"..., 832) = 832
+10662 pread64(3, "\6\0\0\0\4\0\0\0@\0\0\0\0\0\0\0@\0\0\0\0\0\0\0@\0\0\0\0\0\0\0"..., 784, 64) = 784
+10662 pread64(3, "\4\0\0\0 \0\0\0\5\0\0\0GNU\0\2\0\0\300\4\0\0\0\3\0\0\0\0\0\0\0"..., 48, 848) = 48
+10662 pread64(3, "\4\0\0\0\24\0\0\0\3\0\0\0GNU\0\"\312\n\203\244\0A\"\343\ni\265\227\276\226\341"..., 68, 896) = 68
+10662 newfstatat(3, "", {st_mode=S_IFREG|0755, st_size=2220400, ...}, AT_EMPTY_PATH) = 0
+10662 pread64(3, "\6\0\0\0\4\0\0\0@\0\0\0\0\0\0\0@\0\0\0\0\0\0\0@\0\0\0\0\0\0\0"..., 784, 64) = 784
+10662 mmap(NULL, 2264656, PROT_READ, MAP_PRIVATE|MAP_DENYWRITE, 3, 0) = 0x7fb8a3400000
+10662 mprotect(0x7fb8a3428000, 2023424, PROT_NONE) = 0
+10662 mmap(0x7fb8a3428000, 1658880, PROT_READ|PROT_EXEC, MAP_PRIVATE|MAP_FIXED|MAP_DENYWRITE, 3, 0x28000) = 0x7fb8a3428000
+10662 mmap(0x7fb8a35bd000, 360448, PROT_READ, MAP_PRIVATE|MAP_FIXED|MAP_DENYWRITE, 3, 0x1bd000) = 0x7fb8a35bd000
+10662 mmap(0x7fb8a3616000, 24576, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_FIXED|MAP_DENYWRITE, 3, 0x215000) = 0x7fb8a3616000
+10662 mmap(0x7fb8a361c000, 52816, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_FIXED|MAP_ANONYMOUS, -1, 0) = 0x7fb8a361c000
+10662 close(3)                          = 0
+10662 mmap(NULL, 12288, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0) = 0x7fb8a3663000
+10662 arch_prctl(ARCH_SET_FS, 0x7fb8a3663740) = 0
+10662 set_tid_address(0x7fb8a3663a10)   = 10662
+10662 set_robust_list(0x7fb8a3663a20, 24) = 0
+10662 rseq(0x7fb8a36640e0, 0x20, 0, 0x53053053) = 0
+10662 mprotect(0x7fb8a3616000, 16384, PROT_READ) = 0
+10662 mprotect(0x56d99a6b1000, 4096, PROT_READ) = 0
+10662 mprotect(0x7fb8a36ae000, 8192, PROT_READ) = 0
+10662 prlimit64(0, RLIMIT_STACK, NULL, {rlim_cur=8192*1024, rlim_max=RLIM64_INFINITY}) = 0
+10662 munmap(0x7fb8a3666000, 56936)     = 0
+10662 geteuid()                         = 0
+10662 getegid()                         = 0
+10662 getrandom("\x00\x33\xa8\x9c\xca\x4b\xa2\x31", 8, GRND_NONBLOCK) = 8
+10662 brk(NULL)                         = 0x56d9bae16000
+10662 brk(0x56d9bae37000)               = 0x56d9bae37000
+10662 openat(AT_FDCWD, "/usr/lib/locale/locale-archive", O_RDONLY|O_CLOEXEC) = 3
+10662 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=3048928, ...}, AT_EMPTY_PATH) = 0
+10662 mmap(NULL, 3048928, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7fb8a3000000
+10662 close(3)                          = 0
+10662 openat(AT_FDCWD, "/usr/share/locale/locale.alias", O_RDONLY|O_CLOEXEC) = 3
+10662 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=2996, ...}, AT_EMPTY_PATH) = 0
+10662 read(3, "# Locale name alias data base.\n#"..., 4096) = 2996
+10662 read(3, "", 4096)                 = 0
+10662 close(3)                          = 0
+10662 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_IDENTIFICATION", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+10662 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_IDENTIFICATION", O_RDONLY|O_CLOEXEC) = 3
+10662 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=258, ...}, AT_EMPTY_PATH) = 0
+10662 mmap(NULL, 258, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7fb8a36ad000
+10662 close(3)                          = 0
+10662 openat(AT_FDCWD, "/usr/lib/x86_64-linux-gnu/gconv/gconv-modules.cache", O_RDONLY) = 3
+10662 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=27002, ...}, AT_EMPTY_PATH) = 0
+10662 mmap(NULL, 27002, PROT_READ, MAP_SHARED, 3, 0) = 0x7fb8a366d000
+10662 close(3)                          = 0
+10662 futex(0x7fb8a361ba6c, FUTEX_WAKE_PRIVATE, 2147483647) = 0
+10662 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_MEASUREMENT", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+10662 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MEASUREMENT", O_RDONLY|O_CLOEXEC) = 3
+10662 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=23, ...}, AT_EMPTY_PATH) = 0
+10662 mmap(NULL, 23, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7fb8a366c000
+10662 close(3)                          = 0
+10662 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_TELEPHONE", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+10662 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_TELEPHONE", O_RDONLY|O_CLOEXEC) = 3
+10662 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=47, ...}, AT_EMPTY_PATH) = 0
+10662 mmap(NULL, 47, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7fb8a366b000
+10662 close(3)                          = 0
+10662 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_ADDRESS", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+10662 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_ADDRESS", O_RDONLY|O_CLOEXEC) = 3
+10662 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=127, ...}, AT_EMPTY_PATH) = 0
+10662 mmap(NULL, 127, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7fb8a366a000
+10662 close(3)                          = 0
+10662 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_NAME", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+10662 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_NAME", O_RDONLY|O_CLOEXEC) = 3
+10662 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=62, ...}, AT_EMPTY_PATH) = 0
+10662 mmap(NULL, 62, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7fb8a3669000
+10662 close(3)                          = 0
+10662 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_PAPER", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+10662 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_PAPER", O_RDONLY|O_CLOEXEC) = 3
+10662 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=34, ...}, AT_EMPTY_PATH) = 0
+10662 mmap(NULL, 34, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7fb8a3668000
+10662 close(3)                          = 0
+10662 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_MESSAGES", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+10662 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MESSAGES", O_RDONLY|O_CLOEXEC) = 3
+10662 newfstatat(3, "", {st_mode=S_IFDIR|0755, st_size=4096, ...}, AT_EMPTY_PATH) = 0
+10662 close(3)                          = 0
+10662 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MESSAGES/SYS_LC_MESSAGES", O_RDONLY|O_CLOEXEC) = 3
+10662 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=48, ...}, AT_EMPTY_PATH) = 0
+10662 mmap(NULL, 48, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7fb8a3667000
+10662 close(3)                          = 0
+10662 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_MONETARY", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+10662 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_MONETARY", O_RDONLY|O_CLOEXEC) = 3
+10662 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=270, ...}, AT_EMPTY_PATH) = 0
+10662 mmap(NULL, 270, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7fb8a3666000
+10662 close(3)                          = 0
+10662 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_COLLATE", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+10662 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_COLLATE", O_RDONLY|O_CLOEXEC) = 3
+10662 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=1406, ...}, AT_EMPTY_PATH) = 0
+10662 mmap(NULL, 1406, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7fb8a3662000
+10662 close(3)                          = 0
+10662 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_TIME", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+10662 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_TIME", O_RDONLY|O_CLOEXEC) = 3
+10662 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=3360, ...}, AT_EMPTY_PATH) = 0
+10662 mmap(NULL, 3360, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7fb8a3661000
+10662 close(3)                          = 0
+10662 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_NUMERIC", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+10662 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_NUMERIC", O_RDONLY|O_CLOEXEC) = 3
+10662 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=50, ...}, AT_EMPTY_PATH) = 0
+10662 mmap(NULL, 50, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7fb8a3660000
+10662 close(3)                          = 0
+10662 openat(AT_FDCWD, "/usr/lib/locale/C.UTF-8/LC_CTYPE", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+10662 openat(AT_FDCWD, "/usr/lib/locale/C.utf8/LC_CTYPE", O_RDONLY|O_CLOEXEC) = 3
+10662 newfstatat(3, "", {st_mode=S_IFREG|0644, st_size=353616, ...}, AT_EMPTY_PATH) = 0
+10662 mmap(NULL, 353616, PROT_READ, MAP_PRIVATE, 3, 0) = 0x7fb8a33a9000
+10662 close(3)                          = 0
+10662 unshare(CLONE_NEWNS|CLONE_NEWUSER|CLONE_NEWPID|CLONE_NEWNET) = 0
+10662 rt_sigaction(SIGINT, {sa_handler=SIG_IGN, sa_mask=[INT], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x7fb8a3442520}, {sa_handler=SIG_DFL, sa_mask=[], sa_flags=0}, 8) = 0
+10662 rt_sigaction(SIGTERM, {sa_handler=SIG_IGN, sa_mask=[TERM], sa_flags=SA_RESTORER|SA_RESTART, sa_restorer=0x7fb8a3442520}, {sa_handler=SIG_DFL, sa_mask=[], sa_flags=0}, 8) = 0
+10662 clone(child_stack=NULL, flags=CLONE_CHILD_CLEARTID|CLONE_CHILD_SETTID|SIGCHLD, child_tidptr=0x7fb8a3663a10) = 10663
+10662 wait4(10663,  <unfinished ...>
+10663 set_robust_list(0x7fb8a3663a20, 24) = 0
+10663 openat(AT_FDCWD, "/proc/self/uid_map", O_WRONLY) = 3
+10663 write(3, "0 0 1", 5)              = 5
+10663 close(3)                          = 0
+10663 openat(AT_FDCWD, "/proc/self/setgroups", O_WRONLY) = 3
+10663 write(3, "deny", 4)               = 4
+10663 close(3)                          = 0
+10663 openat(AT_FDCWD, "/proc/self/gid_map", O_WRONLY) = 3
+10663 write(3, "0 0 1", 5)              = 5
+10663 close(3)                          = 0
+10663 mount("none", "/", NULL, MS_REC|MS_PRIVATE, NULL) = 0
+10663 mount("none", "/proc", NULL, MS_REC|MS_PRIVATE, NULL) = 0
+10663 mount("proc", "/proc", "proc", MS_NOSUID|MS_NODEV|MS_NOEXEC, NULL) = 0
+10663 execve("./init", ["./init"], 0x7ffde2c5b260 /* 13 vars */) = 0
+10663 mount("devtmpfs", "/dev", "devtmpfs", 0, NULL) = -1 EPERM (Operation not permitted)
+10663 mount("proc", "/proc", "proc", 0, NULL) = 0
+10663 mount("sysfs", "/sys", "sysfs", 0, NULL) = 0
+10663 open("/proc/sys/kernel/printk", O_WRONLY) = 3
+10663 write(3, "0", 1)                  = 1
+10663 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+10663 close(3)                          = 0
+10663 open("/dev/ttyS0", O_RDWR|O_NOCTTY|O_NONBLOCK) = 3
+10663 ioctl(3, TCGETS, {B9600 opost -isig -icanon -echo ...}) = 0
+10663 ioctl(3, SNDCTL_TMR_START or TCSETS, {B9600 opost -isig -icanon -echo ...}) = 0
+10663 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+10663 close(3)                          = 0
+10663 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+10663 rt_sigprocmask(SIG_BLOCK, [HUP CHLD], NULL, 8) = 0
+10663 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+10663 sched_setaffinity(0, 8, [0])      = 0
+10663 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+10663 getpid()                          = 1
+10663 getppid()                         = 0
+10663 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+10663 process_mrelease(-1, 0)           = -1 EBADF (Bad file descriptor)
+10663 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+10663 pipe([3, 4])                      = 0
+10663 fork( <unfinished ...>
+10664 close(3 <unfinished ...>
+10663 <... fork resumed>)               = 2
+10664 <... close resumed>)              = 0
+10663 ioperm(0x3f8, 0x8, 1 <unfinished ...>
+10664 mmap(NULL, 4194304, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0 <unfinished ...>
+10663 <... ioperm resumed>)             = -1 EPERM (Operation not permitted)
+10664 <... mmap resumed>)               = 0x7febec400000
+10663 read(3,  <unfinished ...>
+10664 write(4, "r", 1)                  = 1
+10663 <... read resumed>"r", 1)         = 1
+10664 write(4, "\0\0\0\0\0\0\0\0", 8 <unfinished ...>
+10663 read(3,  <unfinished ...>
+10664 <... write resumed>)              = 8
+10664 getpid( <unfinished ...>
+10663 <... read resumed>"\0\0\0\0\0\0\0\0", 8) = 8
+10664 <... getpid resumed>)             = 2
+10663 ioperm(0x3f8, 0x8, 1 <unfinished ...>
+10664 kill(2, SIGSTOP <unfinished ...>
+10663 <... ioperm resumed>)             = -1 EPERM (Operation not permitted)
+10664 <... kill resumed>)               = 0
+10663 wait4(2,  <unfinished ...>
+10664 --- SIGSTOP {si_signo=SIGSTOP, si_code=SI_USER, si_pid=2, si_uid=0} ---
+10664 --- stopped by SIGSTOP ---
+10663 <... wait4 resumed>[{WIFSTOPPED(s) && WSTOPSIG(s) == SIGSTOP}], WSTOPPED, NULL) = 2
+10663 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+10663 pidfd_open(2, 0)                  = 5
+10663 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+10663 open("/proc/2/status", O_RDONLY)  = 6
+10663 read(6, "Name:\tinit\nUmask:\t0022\nState:\tt "..., 8191) = 1452
+10663 close(6)                          = 0
+10663 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+10663 process_mrelease(5, 0x1)          = -1 EINVAL (Invalid argument)
+10663 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+10663 process_mrelease(30583, 0)        = -1 EBADF (Bad file descriptor)
+10663 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+10663 process_mrelease(3, 0)            = -1 EBADF (Bad file descriptor)
+10663 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+10663 getpid()                          = 1
+10663 pidfd_open(1, 0)                  = 6
+10663 process_mrelease(6, 0)            = -1 EINVAL (Invalid argument)
+10663 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+10663 close(6)                          = 0
+10663 process_mrelease(5, 0)            = -1 EINVAL (Invalid argument)
+10663 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+10663 pipe([6, 7])                      = 0
+10663 fork( <unfinished ...>
+10665 close(6 <unfinished ...>
+10663 <... fork resumed>)               = 3
+10665 <... close resumed>)              = 0
+10665 geteuid( <unfinished ...>
+10663 ioperm(0x3f8, 0x8, 1 <unfinished ...>
+10665 <... geteuid resumed>)            = 0
+10663 <... ioperm resumed>)             = -1 EPERM (Operation not permitted)
+10665 setuid(65534 <unfinished ...>
+10663 read(6,  <unfinished ...>
+10665 <... setuid resumed>)             = -1 EINVAL (Invalid argument)
+10665 pidfd_open(2, 0)                  = 6
+10665 process_mrelease(6, 0)            = -1 EINVAL (Invalid argument)
+10665 write(7, "\352\377\377\377\377\377\377\377\6\0\0\0\0\0\0\0\352\377\377\377\377\377\377\377", 24) = 24
+10663 <... read resumed>"\352\377\377\377\377\377\377\377\6\0\0\0\0\0\0\0\352\377\377\377\377\377\377\377", 24) = 24
+10665 exit_group(0 <unfinished ...>
+10663 ioperm(0x3f8, 0x8, 1 <unfinished ...>
+10665 <... exit_group resumed>)         = ?
+10663 <... ioperm resumed>)             = -1 EPERM (Operation not permitted)
+10665 +++ exited with 0 +++
+10663 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+10663 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+10663 wait4(3, [{WIFEXITED(s) && WEXITSTATUS(s) == 0}], 0, NULL) = 3
+10663 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+10663 sched_getscheduler(0)             = 0 (SCHED_OTHER)
+10663 sched_setscheduler(0, SCHED_FIFO, [30]) = -1 EPERM (Operation not permitted)
+10663 sched_setaffinity(0, 8, [1])      = 0
+10663 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+10663 kill(2, SIGKILL)                  = 0
+10663 process_mrelease(5, 0)            = -1 ESRCH (No such process)
+10663 process_mrelease(5, 0)            = -1 ESRCH (No such process)
+10663 sched_setscheduler(0, SCHED_OTHER, [0]) = 0
+10663 sched_setaffinity(0, 8, [0] <unfinished ...>
+10664 +++ killed by SIGKILL +++
+10663 <... sched_setaffinity resumed>)  = 0
+10663 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+10663 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+10663 open("/proc/2/status", O_RDONLY)  = 8
+10663 read(8, "Name:\tinit\nState:\tZ (zombie)\nTgi"..., 8191) = 1050
+10663 close(8)                          = 0
+10663 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+10663 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+10663 wait4(2, [{WIFSIGNALED(s) && WTERMSIG(s) == SIGKILL}], 0, NULL) = 2
+10663 process_mrelease(5, 0)            = -1 ESRCH (No such process)
+10663 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+10663 fork( <unfinished ...>
+10666 close(3 <unfinished ...>
+10663 <... fork resumed>)               = 4
+10666 <... close resumed>)              = 0
+10663 ioperm(0x3f8, 0x8, 1 <unfinished ...>
+10666 geteuid()                         = 0
+10663 <... ioperm resumed>)             = -1 EPERM (Operation not permitted)
+10666 setuid(65534 <unfinished ...>
+10663 read(3,  <unfinished ...>
+10666 <... setuid resumed>)             = -1 EINVAL (Invalid argument)
+10666 mmap(NULL, 524288, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0) = 0x7febec97b000
+10666 write(4, "r", 1)                  = 1
+10663 <... read resumed>"r", 1)         = 1
+10666 write(4, "\352\377\377\377\377\377\377\377", 8 <unfinished ...>
+10663 read(3,  <unfinished ...>
+10666 <... write resumed>)              = 8
+10663 <... read resumed>"\352\377\377\377\377\377\377\377", 8) = 8
+10666 getpid( <unfinished ...>
+10663 wait4(4,  <unfinished ...>
+10666 <... getpid resumed>)             = 4
+10666 kill(4, SIGSTOP)                  = 0
+10666 --- SIGSTOP {si_signo=SIGSTOP, si_code=SI_USER, si_pid=4, si_uid=0} ---
+10666 --- stopped by SIGSTOP ---
+10663 <... wait4 resumed>[{WIFSTOPPED(s) && WSTOPSIG(s) == SIGSTOP}], WSTOPPED, NULL) = 4
+10663 open("/proc/4/status", O_RDONLY)  = 8
+10663 read(8, "Name:\tinit\nUmask:\t0022\nState:\tt "..., 8191) = 1452
+10663 close(8)                          = 0
+10663 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+10663 pidfd_open(4, 0)                  = 8
+10663 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+10663 sched_getscheduler(0)             = 0 (SCHED_OTHER)
+10663 sched_setscheduler(0, SCHED_FIFO, [30]) = -1 EPERM (Operation not permitted)
+10663 sched_setaffinity(0, 8, [1])      = 0
+10663 kill(4, SIGKILL)                  = 0
+10663 process_mrelease(8, 0 <unfinished ...>
+10666 +++ killed by SIGKILL +++
+10663 <... process_mrelease resumed>)   = -1 ESRCH (No such process)
+10663 sched_setscheduler(0, SCHED_OTHER, [0]) = 0
+10663 sched_setaffinity(0, 8, [0])      = 0
+10663 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+10663 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+10663 wait4(4, [{WIFSIGNALED(s) && WTERMSIG(s) == SIGKILL}], 0, NULL) = 4
+10663 process_mrelease(8, 0)            = -1 ESRCH (No such process)
+10663 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+10663 close(5)                          = 0
+10663 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+10663 close(8)                          = 0
+10663 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+10663 close(3)                          = 0
+10663 close(4)                          = 0
+10663 close(6)                          = 0
+10663 close(7)                          = 0
+10663 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+10663 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+10663 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+10663 ioperm(0x3f8, 0x8, 1)             = -1 EPERM (Operation not permitted)
+10663 pause(

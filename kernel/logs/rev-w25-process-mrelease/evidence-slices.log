@@ -1,0 +1,76 @@
+# rev-w25-process-mrelease -- evidence slices (recounts)
+#
+# Carrier: kernel/logs/w25-process-mrelease/carrier-release
+#   .host-smp1-m768.log -- sha256 5794a78c8a6f7e08.. ,
+#   121,675 lines, terminal marker observed
+#   ("[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT"
+#   :121675). Alpine 6.6.14-0-virt kernel.
+#
+# WIRE RECOUNT (independent, grep-driven):
+#   `w25mre ` occurrences: 35 = 33 stage marks + `w25mre all`
+#   + `w25mre all+`; `w25mre fail` count: 0.
+#   Each of the 33 stage marks appears exactly once with
+#   ok=1 (ini..all singletons, verified per-name).
+#   `w25mre all  ini..dup ok=1` and `w25mre all+ rip..cnt
+#   ok=1` each singleton; `all+`'s '+' suffix escapes the
+#   census's stage-name match (rest.get(len)=='+' not ' ')
+#   -- the completeness probe rides the wire uncounted, as
+#   designed.
+#   `w25mre cnt mr=11 pf=3 ch=2 r0=4096 r1=-3 ok=1` --
+#   the cnt mark carries the door-call tallies verbatim.
+#   `w25mre done:` at :121667, strictly after `w25kp done:`
+#   :121666: all 33 stage counters =1 + mr=11 pf=3 ch=2 --
+#   the census recount matches the wire recount exactly.
+#   `w25mr done:` at :121641 prints ALL ZEROS (mremap
+#   census) -- the w25mr->w25mre rename holds in both
+#   directions: no w25mr marks emitted, no cross-counting.
+#   Collision mechanism verified at vmm_smoke/src/linux_leg.
+#   rs:~20088 -- the merged w25-mremap census scans
+#   `w25mr ini `/`w25mr cnt ` + parses `mr=`; pre-rename
+#   `w25mr ini`/`w25mr cnt mr=11` marks would have
+#   cross-incremented mremap's ini/cnt/mr counters (the
+#   disclosed attempt-1 log records exactly ini=1 cnt=1
+#   all=1 mr=11).
+#
+# MARK VERDICT SLICES (carrier, live family):
+#   gpd -9, v1f 2, v1r 1, v1s w4 st=4991, fd0 5, rs0 4096,
+#   flg -22, bfd -9, npd -9, slf -22, liv -22, rlf 3,
+#   rld su=0 (guest init-userns root = real root inside),
+#   rlp >=0, rlm -22, rlx 0, kil 0, rel 0, rs1 -3, dup 0,
+#   rip w4 rc=-3, v2f 4, v2u su=0 uid=65534, fd2 8, k2l 0,
+#   prm 0, r2p w4 rc=-3, cl0 0, cl2 0, cls u=4, cnt ledger,
+#   all/all+ ok=1.
+#
+# STRACE SLICES (committed dry-run.strace):
+#   process_mrelease calls x12 = 11 parent (45101) + 1 child
+#   (45103, the drop-priv leg); pidfd_open x4 = 3 parent +
+#   1 child.
+#   :320 `process_mrelease(9, 0) = -1 ESRCH` sits BETWEEN the
+#   k2l and prm mark writes -- it IS the prm measurement:
+#   prm measured -ESRCH under ptrace, not 0 as the records
+#   claim (F-W25MRE-REV-1). The v1 trio's two (6,0)/(5,0)
+#   ESRCH records are rel/dup; rlx-reap probe and rip/r2p
+#   post-reap calls account for the rest.
+#   `sched_setscheduler(0, SCHED_FIFO, [30]) = -1 EPERM`,
+#   `sched_setaffinity(0, 8, [1]) = 0` -- the narrated cover.
+#   `open("/tmp/w25mr-wire.out", O_WRONLY|O_CREAT|O_TRUNC)
+#   = 4` inside the persona (45101) + 40x `write(4, mark)` +
+#   40x `ioperm(0x3f8, 0x8, 1) = -1 EPERM` -- the uncommitted
+#   mirror variant the dry-run.out/strace were produced by
+#   (F-W25MRE-REV-2); no committed source revision carries
+#   that code path.
+#
+# PACK DETERMINISM (reproduced on this box):
+#   tools/linux-guest/pack-w25-process-mrelease-initramfs.sh
+#   -> init sha256 0f8d9e56326d2ae1dea87ac5dba5e5e387b47b9
+#      35cb6fc0e99bdbdefbcca2fd7  (recorded 0f8d9e56..)
+#   -> initramfs.cpio sha256 2cfdec0fa1b6a32e7b5f404f0cd6b03
+#      94ddc6b24e251c5b7758b37357db96b33 (recorded 2cfdec0f..)
+#   byte-exact vs the sidecar's staged-pair record.
+#
+# PAIRED SUITE (committed lane evidence):
+#   paired-base.log tail: 12235 passed; 1013 failed
+#   paired-head.log tail: 12204 passed; 1052 failed
+#   headonly-comm.txt: 39 head-only fails, all integrator-
+#   owned (corr_* scope/bookkeeping pins); healed-comm.txt:
+#   0 -- matches the sidecar's PAIRED ATTRIBUTION.
