@@ -217,11 +217,7 @@ mod tests {
         // emit-after-check mark path -- `all` aggregates
         // through the `w25mre all` presence-list literal.
         for stage in STAGES {
-            let needle = if stage == "all" {
-                "w25mre all".to_string()
-            } else {
-                format!("\"{stage}\"")
-            };
+            let needle = format!("\"{stage}\"");
             assert!(init.contains(&needle), "init.c missing stage {stage}");
         }
         // The family fork (gpd arms w25mre_fam), the emit
@@ -263,11 +259,11 @@ mod tests {
         // The lane-local header rides on the pt mid-layer over
         // the frozen shared door.
         let pt = read_anchor(PT_H);
-        for needle in ["w25_sc1", "w25_sc3", "#include \"w25-proc-uart.h\""] {
+        for needle in ["w25_sc1", "w25_sc6", "#include \"w25-proc-uart.h\""] {
             assert!(pt.contains(needle), "pt-uart.h missing {needle}");
         }
         let shared = read_anchor(SHARED_H);
-        for needle in ["w25_sc1", "w25_sc2", "w25_mark"] {
+        for needle in ["w25_sc1", "w25_sc2", "w25_sc3", "w25_mark"] {
             assert!(shared.contains(needle), "proc-uart.h missing {needle}");
         }
         // The pack script is a standalone newc cpio packer.
