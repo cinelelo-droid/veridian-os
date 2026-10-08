@@ -133,3 +133,10 @@
 #   {base,head}.txt + comm-{head-only,healed}.txt under
 #   kernel/logs/w25-mount-setattr/. Arithmetic reconciles:
 #   12366 - 8 flipped + 8 new pins = 12366.
+# POST-PUSH CI NOTE: tcg-boot-smoke reds on this lane's PR
+#   (#665) with the same signature the union tip already
+#   carries (715225ccc "tcg-boot-smoke ambient on union (PR
+#   #660 same signature, merge tip prior)"; b308e130a "fails
+#   on merge tip itself"; 0df1ed940 "systemic billing red")
+#   -- ambient, not lane-owned; the lane gates are the local
+#   pins + abi-freeze + carrier wire, all green/PASS above.
