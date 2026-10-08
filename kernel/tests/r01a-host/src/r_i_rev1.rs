@@ -237,7 +237,7 @@ mod tests {
         );
         let f = flat(&l);
         for needle in [
-            "letfile_off_base=phdr.p_offset+(page_vaddr-phdr.p_vaddr);",
+            "checked_add(vaddr_here-phdr.p_vaddr)else{continue;};", // Re-aim (w25-loader-harden): F-ELF-1 closed -- the per-byte checked_add/head-skip idiom replaced file_off_base; residual consumed
             "letcopy_file_end=phdr.p_offset+phdr.p_filesz;",
             "file_pos<copy_file_end&&file_pos<elf_data.len()asu64",
             "phdr.p_vaddr.checked_add(phdr.p_memsz).and_then(|end|end.checked_add(0xFFF))",
