@@ -1,0 +1,16 @@
+     Running unittests src/lib.rs (vfs-head-target/debug/deps/r01a_host_invariants-eee60cd1546b1f8d)
+
+running 10 tests
+test r_fix_vfs_mock::tests::f_vfs_2_range_check_before_alloc ... ok
+test r_fix_vfs_mock::tests::f_vfs_1_capacity_gate_scoped_to_growth ... ok
+test r_fix_vfs_mock::tests::f_vfs_3_mount_identity_gates_rename ... ok
+test r_fix_vfs_mock::tests::f_vfs_4_requires_directory_carried ... ok
+test r_fix_vfs_mock::tests::fix_scope_cited_functions_only ... ok
+test r_fix_vfs_mock::tests::fix_bookkeeping ... ok
+test r_fix_vfs_mock::tests::f_vfs_2_drive_refused_write_leaves_pool_unchanged ... ok
+test r_fix_vfs_mock::tests::f_vfs_4_drive_trailing_slash_enforces_directory ... ok
+test r_fix_vfs_mock::tests::f_vfs_3_drive_cross_mount_same_driver_refused ... ok
+test r_fix_vfs_mock::tests::f_vfs_1_drive_same_dir_rename_at_capacity ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 13573 filtered out; finished in 0.18s
+

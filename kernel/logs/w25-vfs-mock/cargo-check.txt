@@ -1,0 +1,28 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-w25-vfs-mock/crates/microtensor-core/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-w25-vfs-mock/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-w25-vfs-mock/roottask/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-w25-vfs-mock/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-w25-vfs-mock/provider_svc/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-w25-vfs-mock/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-w25-vfs-mock/roottask_exit/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-w25-vfs-mock/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-w25-vfs-mock/ipc_timeout/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-w25-vfs-mock/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-w25-vfs-mock/ipc_copyout/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-w25-vfs-mock/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-w25-vfs-mock/vmm_smoke/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-w25-vfs-mock/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-w25-vfs-mock/tcg_driver/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-w25-vfs-mock/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/ubuntu/repos/veridian-os-w25-vfs-mock/crates/e1000-claim-stub/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-w25-vfs-mock/Cargo.toml
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s

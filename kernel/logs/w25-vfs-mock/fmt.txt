@@ -1,0 +1,38 @@
+== rustfmt --check on touched files (lane-window scoped)
+Diff in /home/ubuntu/repos/veridian-os-w25-vfs-mock/crates/veridian-vfs-core/src/server.rs:494:
+             // Pure read, hoisted above all mutations. A TRUNC open
+             // reads the post-truncate size (provably 0), so the call
+             // is skipped rather than moved past the truncation.
+-            let initial_offset = if flags.is_append()
+-                && !is_dir
+-                && !(flags.is_truncate() && flags.can_write())
+-            {
+-                fs.file_size(node_id)? as i64
+-            } else {
+-                0
+-            };
++            let initial_offset =
++                if flags.is_append() && !is_dir && !(flags.is_truncate() && flags.can_write()) {
++                    fs.file_size(node_id)? as i64
++                } else {
++                    0
++                };
+             // First mutation — a failure here has mutated nothing.
+             fs.open_node(node_id)?;
+
+== hunks intersecting the lane's added lines:
+5:@@ -655,0 +656,8 @@ impl InMemoryMockFs {
+14:@@ -664,5 +671,0 @@ impl InMemoryMockFs {
+20:@@ -831,3 +833,0 @@ impl InMemoryMockFs {
+24:@@ -839,0 +840,9 @@ impl InMemoryMockFs {
+38:@@ -3939,0 +3940,6 @@ impl VfsServer {
+45:@@ -4000,0 +4007,13 @@ impl VfsServer {
+59:@@ -4023,0 +4043,5 @@ impl VfsServer {
+65:@@ -4823,2 +4847,4 @@ impl VfsServer {
+72:@@ -4828,3 +4854,3 @@ impl VfsServer {
+
+VERDICT: authored-window clean. rustfmt reports three pre-existing
+foreign hunks in server.rs (494, 4065, 4496) and none in fs_mock.rs;
+none intersect the lane's added ranges (fs_mock +656..663/-671,
++840..848; server +3940..3945, +4007..4019, +4043..4047,
++4847..4856). r_fix_vfs_mock.rs is fully fmt-clean.
