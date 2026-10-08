@@ -1,0 +1,2 @@
+r_rev_w25_epoll_pwait2::tests::defect_F_w25pw_rev1_cnt_mark_ok1_overclaim
+r_rev_w25_epoll_pwait2::tests::defect_F_w25pw_rev2_wait4_envelope_undisclosed

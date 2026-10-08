@@ -2487,4 +2487,10 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/rev-w25-process-madvise/**/*.txt
 # rev-w25-process-madvise sidecar rides kernel/logs/solo-integration/
 !kernel/logs/solo-integration/rev-w25-process-madvise.cmd.txt
-
+# kernel/logs/rev-w25-epoll-pwait2/ are the rev lane's gate
+# evidence (scope audit, recounts, host re-probe, elf
+# re-measure, paired-suite tails): .log/.txt/.strace/.c files
+# kept under kernel/logs/rev-w25-epoll-pwait2/.
+!kernel/logs/rev-w25-epoll-pwait2/**/*
+# rev-w25-epoll-pwait2 sidecar rides kernel/logs/solo-integration/
+!kernel/logs/solo-integration/rev-w25-epoll-pwait2.cmd.txt

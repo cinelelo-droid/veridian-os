@@ -1,0 +1,33 @@
+rev-w25-epoll-pwait2 post-heal provenance audit.
+
+LANE COMMITS ON THE MERGE SIDE (git log be81cae5d..580f72c15,
+three commits + the merge):
+  afa77b89d  w25-epoll-pwait2: first epoll_pwait2 surface
+             (nr 441)
+  a3e51ccc7  w25-epoll-pwait2: rebase onto healed tip
+             0739b3ed7; loader clause + ledgers re-measured
+             (PT_LOAD delta 0, demand 212)
+  3b3aa04b3  w25-epoll-pwait2: carrier proof + sidecar +
+             paired-suite comm (post-heal 0739b3ed7, m768
+             KVM, all 21 marks ok=1, pw=22 ledger exact)
+
+F-BOOT-1 NARRATIVE: the lane's dispatch summary + PR #692
+body narrate the carrier block: the first attempt ran on the
+pre-heal base e9059b8fe where the F-BOOT-1 bootloader
+regression denied the boot; the lane rebased onto healed tip
+0739b3ed7 and re-ran the carrier at m768 KVM.
+
+DENIAL-RECORD RESIDUE SWEEP:
+  no denial log/cmd.txt file was EVER committed on the lane
+  (the window's 21 files enumerated in scope-audit.txt carry
+  none). `VM_DENIED` appears 3x inside the carrier log at
+  :4307/:4310/:4337 -- ambient vmm_smoke refused-op lines
+  (vm_inject_interrupt on non-vm, vcpu_pause/vcpu_kick on
+  non-vcpu), not boot-denial records.
+
+HEAL EVIDENCE ON THE WIRE: carrier log :7
+  `[ INFO]: bootloader/src/main.rs@143: [BOOT] Kernel deposit:
+  2326 pages at 0x1600000`
+  -- the relocated deposit address (0x1600000) is the healed
+  bootloader's signature; the pre-heal deposit landed at the
+  old address that F-BOOT-1 collided with.
