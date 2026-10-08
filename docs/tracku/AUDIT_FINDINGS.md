@@ -50,8 +50,8 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 | ID | Sev | Finding | Site | Fix lane | Status |
 |----|-----|---------|------|----------|--------|
 | F-ARCH-A1 | P1c | usercopy_redirect_target matches ANY CPU's armed window, no execution-context binding | kernel/src/arch/x86_64/interrupts.rs:305-330,388-402,471-488 | unassigned | BENIGN (recover_rip is constant 0x1000 on all CPUs; RIP gate confines matches to copy contexts — keep as hardening note) |
-| F-ARCH-A2 | P2 | #GP diagnostic stack dump dereferences rsp-derived addrs with only higher-half numeric check -> secondary exception | kernel/src/arch/x86_64/interrupts.rs:423-431 | w25-arch-diag | IN-LANE (1531566e) |
-| F-ARCH-A3 | P2 | NMI/#DF handlers use normal serial_println (lock-held) -> diagnostic deadlock | kernel/src/arch/x86_64/interrupts.rs:78-84,229-249,572-577 | w25-arch-diag | IN-LANE (1531566e) |
+| F-ARCH-A2 | P2 | #GP diagnostic stack dump dereferences rsp-derived addrs with only higher-half numeric check -> secondary exception | kernel/src/arch/x86_64/interrupts.rs:423-431 | w25-arch-diag | MERGED @c2a9b7380 |
+| F-ARCH-A3 | P2 | NMI/#DF handlers use normal serial_println (lock-held) -> diagnostic deadlock | kernel/src/arch/x86_64/interrupts.rs:78-84,229-249,572-577 | w25-arch-diag | MERGED @c2a9b7380 |
 
 ## Boot / loader / spawn (audit 2026-10-08, 6 findings — verified)
 
@@ -98,7 +98,7 @@ Consolidated defect queue from the external static-audit agents (gpt6.1 sol), ve
 |----|-----|---------|------|----------|--------|
 | F-INT-01 | P1 | = F-SCHED-1 | scheduler.rs:4920-4965 | w25-sched-idle | MERGED @b18eb0a2f |
 | F-INT-02 | P1 | = F-SCHED-2 | scheduler.rs:2290-2330 | w25-sched-idle | MERGED @b18eb0a2f |
-| F-INT-03 | P1 | = F-ARCH-A3 (+ MCE :572-577 same class, already in arch-diag brief) | interrupts.rs:78-84 | w25-arch-diag | IN-LANE (1531566e) |
+| F-INT-03 | P1 | = F-ARCH-A3 (+ MCE :572-577 same class, already in arch-diag brief) | interrupts.rs:78-84 | w25-arch-diag | MERGED @c2a9b7380 |
 
 ## VFS core (round 2, verified — all in mock backend + server)
 
