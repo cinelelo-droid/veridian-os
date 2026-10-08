@@ -1,0 +1,17 @@
+r_corr_ext_smp_pins::tests::corr_scope_declared_surfaces
+r_corr_w25_dns_resolve::tests::corr_scope_records_and_declared_surfaces_only
+r_corr_w25_eventfd::tests::corr_scope_record_surfaces_only
+r_corr_w25_fifo_pipe::tests::corr_scope_record_surfaces_only
+r_corr_w25_fileio_persist::tests::corr_scope_record_surfaces_only
+r_corr_w25_futex::tests::corr_scope_declared_surfaces
+r_corr_w25_ipv6::tests::corr_scope_declared_surfaces
+r_corr_w25_madvise::tests::corr_scope_record_surfaces_only
+r_corr_w25_scm_rights::tests::corr_scope_record_surfaces_only
+r_corr_w25_signalfd::tests::corr_scope_record_surfaces_only
+r_corr_w25_splice::tests::corr_scope_record_surfaces_only
+r_corr_w25_sysv_msq::tests::corr_scope_record_surfaces_only
+r_corr_w25_sysv_shm::tests::corr_scope_record_surfaces_only
+r_rev_w16_unsafe_docs::tests::bookkeeping
+r_rev_w25_faccessat2::tests::defect_F_w25ft_rev1_leg_comment_47b
+r_rev_w25_faccessat2::tests::defect_F_w25ft_rev2_msk_doc_understates
+r_sweep_ext_virtq::tests::t::scope_declared_surfaces

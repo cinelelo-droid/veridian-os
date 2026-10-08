@@ -157,7 +157,27 @@ GATES (verbatim tails):
     headonly-comm,healed-comm}.txt once the paired suite
     completes; the tails are pasted verbatim below.
 
-  [paired suite tails -- recorded at gate time]
+  PAIRED SUITE TAILS (recorded at gate time, 2026-10-08):
+    base @6d1955153: test result: FAILED. 12503 passed;
+      1086 failed; 19 ignored; finished in 333.73s
+    head @5e1c85590: test result: FAILED. 12497 passed;
+      1103 failed; 19 ignored; finished in 255.01s
+    headonly (comm -13, 17 names) = the lane's own two
+      expected-red defect pins
+      (r_rev_w25_faccessat2::tests::defect_F_w25ft_rev1_leg
+      _comment_47b + defect_F_w25ft_rev2_msk_doc_understates)
+      + 15 ambient bootstrap reds, ALL one class: ledger-
+      scope tripwires firing on the new review doc path
+      docs/tracku/reviews/w25-faccessat2.md --
+      r_rev_w16_unsafe_docs::tests::bookkeeping
+      ("reviewed-lane byte touched"), 13x
+      corr_scope_*/sweep "undeclared file in the lane
+      delta" watchers, r_sweep_ext_virtq
+      ::t::scope_declared_surfaces. These are the standard
+      self-bootstrap reds every rev lane pays; none asserts
+      an impl defect.
+    healed (comm -23): 0 names -- the review healed nothing
+      and regressed nothing.
 
 DISCLOSURES:
   (1) The review found NO correctness or mechanism defect:
