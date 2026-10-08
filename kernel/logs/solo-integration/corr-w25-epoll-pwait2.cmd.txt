@@ -113,31 +113,59 @@ GATES (verbatim tails):
       R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-corr-w25-epoll-pwait2 \
       cargo test --manifest-path /home/ubuntu/repos/veridian-os-corr-w25-epoll-pwait2/kernel/tests/r01a-host/Cargo.toml \
       --lib defect_F_w25pw
-  MODULE RUN -- tail PENDING (lands with the gate
-  records commit)
+  running 2 tests
+  test r_rev_w25_epoll_pwait2::tests::defect_F_w25pw_rev2_wait4_envelope_undisclosed ... ok
+  test r_rev_w25_epoll_pwait2::tests::defect_F_w25pw_rev1_cnt_mark_ok1_overclaim ... ok
+
+  test result: ok. 2 passed; 0 failed; 0 ignored; 0
+  measured; 13716 filtered out; finished in 0.00s
 
   $ cd /tmp && RUST_MIN_STACK=16777216 \
       R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-corr-w25-epoll-pwait2 \
       cargo test --manifest-path /home/ubuntu/repos/veridian-os-corr-w25-epoll-pwait2/kernel/tests/r01a-host/Cargo.toml \
       --lib r_corr_w25_epoll_pwait2
-  MODULE RUN -- tail PENDING (lands with the gate
-  records commit; LANE_HEAD frozen by the pin-only
-  commit above the records commit)
+  running 6 tests
+  test r_corr_w25_epoll_pwait2::tests::corr_rev1_cnt_mark_ok1_scoped ... ok
+  test r_corr_w25_epoll_pwait2::tests::corr_rev2_wait4_envelope_disclosed ... ok
+  test r_corr_w25_epoll_pwait2::tests::corr_defect_pins_verbatim ... ok
+  test r_corr_w25_epoll_pwait2::tests::corr_scope_declared_surfaces ... ok
+  test r_corr_w25_epoll_pwait2::tests::corr_scope_heal_confinement ... ok
+  test r_corr_w25_epoll_pwait2::tests::corr_bookkeeping ... ok
+
+  test result: ok. 6 passed; 0 failed; 0 ignored; 0
+  measured; 13712 filtered out; finished in 0.12s
 
   $ cd /tmp && RUST_MIN_STACK=16777216 \
       R01A_HOST_REPO_ROOT=/tmp/corr-w25pw-base \
       cargo test --manifest-path /tmp/corr-w25pw-base/kernel/tests/r01a-host/Cargo.toml \
       --lib            # BASE LEG (96630cbde, detached)
-  BASE LEG -- tail PENDING
+  test result: FAILED. 12601 passed; 1092 failed; 19
+  ignored; 0 measured; 0 filtered out; finished in
+  280.04s
+  (ambient red wall -- expected-red defect pins +
+  successor-scope pins corpus-wide; full log +
+  base-failed.txt under kernel/logs/
+  corr-w25-epoll-pwait2/)
 
   $ cd /tmp && RUST_MIN_STACK=16777216 \
       R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-corr-w25-epoll-pwait2 \
       cargo test --manifest-path /home/ubuntu/repos/veridian-os-corr-w25-epoll-pwait2/kernel/tests/r01a-host/Cargo.toml \
       --lib            # HEAD LEG (recorded)
-  HEAD LEG -- tail PENDING
+  test result: FAILED. 12594 passed; 1105 failed; 19
+  ignored; 0 measured; 0 filtered out; finished in
+  282.43s
+  (base-only reds == exactly the two own defect pins;
+  head-only reds = 15 foreign scope/bookkeeping
+  cascades, integrator-owned; comm classified in
+  kernel/logs/corr-w25-epoll-pwait2/
+  suite-failed-diff.txt)
 
   $ bash tools/check-abi-freeze.sh
-  ABI FREEZE -- tail PENDING
+  PASS: all 76 manifest-touching transition(s) since
+  latest gated manifest commit 3bb2feb4a4e3 are
+  amendment-covered
+  PASS: frozen surface identical to committed
+  manifest (regen provenance verified)
 
   Paired suite comm: base-failed.txt vs
   head-failed.txt -- the only red->green flips are
