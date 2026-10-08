@@ -1979,6 +1979,11 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/rev-w25-kcmp/**/*.log
 !kernel/logs/rev-w25-kcmp/**/*.txt
 
+# w25-memfd-secret lane gate logs (paired suite tails +
+# the carrier + host-probe + dry-run evidence) live under
+# kernel/logs/w25-memfd-secret/.
+!kernel/logs/w25-memfd-secret/**/*.log
+!kernel/logs/w25-memfd-secret/**/*.txt
 # w25-mincore lane gate logs (paired suite tails +
 # attribution comms + carrier/probe tails) under
 # kernel/logs/w25-mincore/.

@@ -12542,6 +12542,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_madvise", /* Re-aim (w25-madvise): this lane's pin mod admitted sorted */
         "r_w25_membarrier", /* Re-aim (w25-membarrier): this lane's pin mod admitted sorted */
         "r_w25_memfd_seal", /* Re-aim (w25-memfd-seal): this lane's pin mod admitted sorted */
+        "r_w25_memfd_secret", /* Re-aim (w25-memfd-secret): this lane's pin mod admitted sorted */
         "r_w25_mempolicy", /* Re-aim (w25-mempolicy): this lane's pin mod admitted sorted */
         "r_w25_mincore", /* Re-aim (w25-mincore): this lane's pin mod admitted sorted */
         "r_w25_mmap_fault", /* Re-aim (w25-mmap-fault): this lane's pin mod admitted sorted */
@@ -13653,6 +13654,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-membarrier-rev |", /* Re-aim (rev-w25-membarrier): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-membarrier |", /* Re-aim (corr-w25-membarrier): corr ledger row admitted sorted (pair-adjacent to the review row) */
         "| w25-memfd-seal |", /* Re-aim (w25-memfd-seal): this lane's ledger row admitted sorted */
+        "| w25-memfd-secret |", /* Re-aim (w25-memfd-secret): this lane's ledger row admitted sorted */
         "| w25-memfd-seal-rev |", /* Re-aim (rev-w25-memfd-seal): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| corr-w25-memfd-seal |", /* Re-aim (corr-w25-memfd-seal): corr ledger row admitted sorted (pair-adjacent to the review row) */
         "| w25-mempolicy |", /* Re-aim (corr-w25-mempolicy): impl row re-seated OUT of the memfd-seal impl->rev->corr trio (F-W25MP-REV-3) -- the mempolicy family's own impl->rev->corr block opens here */
@@ -27851,3 +27853,5 @@ pub mod r_corr_w25_pkeys;
 pub mod r_w25_kcmp;
 /* Re-aim (rev-w25-kcmp): this lane's END decl */
 pub mod r_rev_w25_kcmp;
+/* Re-aim (w25-memfd-secret): this lane's END decl */
+pub mod r_w25_memfd_secret;
